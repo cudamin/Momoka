@@ -10,6 +10,18 @@ internal static class LocalMediaLayoutTests
 
     internal static void Register()
     {
+        Test("本机整理页面：新库内容类型三选一双向保存，固定库隐藏校正类型切换", () =>
+        {
+            var page = Page("LocalMediaPage.xaml");
+            var picker = Named(page, "LibraryContentType");
+            Assert.Equal("{x:Bind ContentTypeIndex, Mode=TwoWay}", picker.Attribute("SelectedIndex")?.Value);
+            Assert.Equal("{x:Bind Editable, Mode=OneWay}", picker.Attribute("IsEnabled")?.Value);
+            Assert.Equal("请选择内容类型", picker.Attribute("PlaceholderText")?.Value);
+            Assert.Equal("媒体库内容类型", picker.Attribute("AutomationProperties.Name")?.Value);
+            Assert.Equal("电影|电视剧|混合内容", string.Join('|', picker.Elements().Select(item => item.Attribute("Content")?.Value)));
+            Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.CanChooseSearchType), Mode=OneWay}",
+                Named(page, "LocalMediaSearchType").Attribute("Visibility")?.Value);
+        });
         Test("本机整理页面：取消卡片分区，目录列表置顶", () =>
         {
             var page = Page("LocalMediaPage.xaml");

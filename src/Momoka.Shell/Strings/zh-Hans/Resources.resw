@@ -3994,4 +3994,22 @@
   <data name="DetailPage_BangumiRatingText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Bangumi 评分</value>
   </data>
+  <data name="LocalMediaPage_LibraryContentType.Header" xml:space="preserve">
+    <value>内容类型</value>
+  </data>
+  <data name="LocalMediaPage_LibraryContentType.PlaceholderText" xml:space="preserve">
+    <value>请选择内容类型</value>
+  </data>
+  <data name="LocalMediaPage_LibraryContentType.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>媒体库内容类型</value>
+  </data>
+  <data name="LocalMediaPage_LibraryMovies.Content" xml:space="preserve">
+    <value>电影</value>
+  </data>
+  <data name="LocalMediaPage_LibrarySeries.Content" xml:space="preserve">
+    <value>电视剧</value>
+  </data>
+  <data name="LocalMediaPage_LibraryMixed.Content" xml:space="preserve">
+    <value>混合内容</value>
+  </data>
 </root>

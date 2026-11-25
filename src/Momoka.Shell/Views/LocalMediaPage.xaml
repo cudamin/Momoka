@@ -25,6 +25,14 @@
                                 VerticalAlignment="Bottom" Tag="{x:Bind}" Click="OnPickLibraryDirectory" AutomationProperties.Name="选择媒体库目录" />
                         </Grid>
                     </Grid>
+                    <ComboBox x:Uid="LocalMediaPage_LibraryContentType" x:Name="LibraryContentType"
+                        Header="内容类型" PlaceholderText="请选择内容类型" AutomationProperties.Name="媒体库内容类型"
+                        MinWidth="180" MaxWidth="240" HorizontalAlignment="Left"
+                        SelectedIndex="{x:Bind ContentTypeIndex, Mode=TwoWay}" IsEnabled="{x:Bind Editable, Mode=OneWay}">
+                        <ComboBoxItem x:Uid="LocalMediaPage_LibraryMovies" Content="电影" />
+                        <ComboBoxItem x:Uid="LocalMediaPage_LibrarySeries" Content="电视剧" />
+                        <ComboBoxItem x:Uid="LocalMediaPage_LibraryMixed" Content="混合内容" />
+                    </ComboBox>
                     <local:WrapRow Spacing="12" RowSpacing="8">
                         <CheckBox x:Uid="LocalMediaPage_LocalMediaRecursive" x:Name="LibraryRecursive" Content="包含子文件夹"
                             IsChecked="{x:Bind Recursive, Mode=TwoWay}" IsEnabled="{x:Bind Editable, Mode=OneWay}" />
@@ -140,7 +148,7 @@
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBox x:Uid="LocalMediaPage_LocalMediaSearchText" x:Name="LocalMediaSearchText" Header="片名" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <ComboBox x:Uid="LocalMediaPage_LocalMediaSearchType" x:Name="LocalMediaSearchType" Header="类型" Grid.Column="1" SelectedIndex="{x:Bind ViewModel.SearchTypeIndex, Mode=TwoWay}"><ComboBoxItem x:Uid="LocalMediaPage_Localization13" Content="电影" /><ComboBoxItem x:Uid="LocalMediaPage_Localization14" Content="电视剧" /></ComboBox>
+                            <ComboBox x:Uid="LocalMediaPage_LocalMediaSearchType" x:Name="LocalMediaSearchType" Header="类型" Grid.Column="1" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.CanChooseSearchType), Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.SearchTypeIndex, Mode=TwoWay}"><ComboBoxItem x:Uid="LocalMediaPage_Localization13" Content="电影" /><ComboBoxItem x:Uid="LocalMediaPage_Localization14" Content="电视剧" /></ComboBox>
                             <Button x:Uid="LocalMediaPage_LocalMediaSearch" x:Name="LocalMediaSearch" Content="搜索" Grid.Column="2" VerticalAlignment="Bottom" IsEnabled="{x:Bind ViewModel.CanCorrect, Mode=OneWay}" Click="OnSearch" />
                         </Grid>
                         <ComboBox x:Uid="LocalMediaPage_LocalMediaCandidates" x:Name="LocalMediaCandidates" Header="识别结果" ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.Candidate, Mode=TwoWay}" ItemTemplate="{StaticResource CandidateTemplate}" HorizontalAlignment="Stretch" />

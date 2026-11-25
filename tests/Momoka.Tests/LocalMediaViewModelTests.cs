@@ -17,6 +17,65 @@ internal static class LocalMediaViewModelTests
         var loader = new SettingsPageStateTests.ShellFixture(shell, root);
         var assembly = AssemblyLoadContext.Default.Assemblies.Single(item => item.GetName().Name == "Momoka");
         var type = assembly.GetType("Momoka.Shell.ViewModels.LocalMediaViewModel", true)!;
+        Test("本机整理 VM：新建必须选择内容类型，三种类型逐行保存并回显", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            type.GetMethod("NewLibrary")!.Invoke(fixture.Vm, null);
+            var rows = fixture.Get<IList>(fixture.Vm, "Libraries");
+            var row = rows[rows.Count - 1]!;
+            fixture.SetOn(row, "Name", "New library");
+            fixture.SetOn(row, "Directory", Path.GetDirectoryName(fixture.Source)!);
+            Assert.Equal(-1, fixture.Get<int>(row, "ContentTypeIndex"));
+            Assert.False(fixture.Get<bool>(row, "CanSave"));
+            foreach (var (index, content) in new[] { (0, LocalMediaLibraryType.Movies), (1, LocalMediaLibraryType.Series), (2, LocalMediaLibraryType.Mixed) })
+            {
+                fixture.SetOn(row, "ContentTypeIndex", index);
+                Assert.True(fixture.Get<bool>(row, "CanSave"));
+                var settings = (LocalMediaLibrarySettings)row.GetType().GetMethod("ToSettings")!.Invoke(row, null)!;
+                Assert.Equal(content, settings.ContentType);
+                var restored = Activator.CreateInstance(row.GetType(), settings, "saved", true)!;
+                Assert.Equal(index, fixture.Get<int>(restored, "ContentTypeIndex"));
+            }
+            fixture.SetOn(row, "ContentTypeIndex", 3);
+            Assert.False(fixture.Get<bool>(row, "CanSave"));
+        });
+        Test("本机整理 VM：固定类型校正默认与显隐，旧库回显混合", () =>
+        {
+            foreach (var content in Enum.GetValues<LocalMediaLibraryType>())
+            {
+                using var fixture = new Fixture(type, loader, root, content);
+                fixture.Scan();
+                fixture.Set("CurrentRow", fixture.Row);
+                Assert.Equal(content == LocalMediaLibraryType.Mixed, fixture.Get<bool>(fixture.Vm, "CanChooseSearchType"));
+                Assert.Equal(content == LocalMediaLibraryType.Series, fixture.Get<bool>(fixture.Vm, "ShowEpisodeFields"));
+                Assert.Equal(content != LocalMediaLibraryType.Series, fixture.Get<bool>(fixture.Vm, "CanApply"));
+                if (content == LocalMediaLibraryType.Series) Assert.Contains("只能入库剧集", fixture.Get<string>(fixture.Row, "Status"));
+            }
+        });
+        Test("本机整理 VM：保存库类型撤销旧预览并记录待保存状态", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            var row = fixture.Get<IList>(fixture.Vm, "Libraries")[0]!;
+            fixture.SetOn(row, "ContentTypeIndex", 0);
+            Assert.Contains("未保存", fixture.Get<string>(row, "Status"));
+            fixture.Run("SaveLibraryAsync", row);
+            Assert.Equal(LocalMediaLibraryType.Movies, fixture.Settings.Settings.LocalMedia.Libraries.Single().ContentType);
+            Assert.False(fixture.Get<bool>(fixture.Vm, "CanApply"));
+        });
+        Test("本机整理 VM：确认期间库类型改变不能执行相反类型的旧计划", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            fixture.Set("Confirm", (Func<string, Task<bool>>)(_ =>
+            {
+                fixture.Settings.Settings.LocalMedia.Libraries.Single().ContentType = LocalMediaLibraryType.Series;
+                return Task.FromResult(true);
+            }));
+            fixture.Run("ApplyAsync");
+            Assert.False(Directory.Exists(fixture.Metadata));
+            Assert.Contains("只能入库剧集", fixture.Get<string>(fixture.Vm, "Notice"));
+        });
         Test("本机整理 VM：保存的目录启用扫描且识别方式来自全局设置", () =>
         {
             using var fixture = new Fixture(type, loader, root);
@@ -108,11 +167,12 @@ internal static class LocalMediaViewModelTests
         private readonly MoviePilotService _service;
         private readonly IDisposable _coordinator;
         public object Vm { get; }
+        public MemorySettings Settings { get; } = new();
         public string Source { get; }
         public string Metadata { get; }
         public StubTransport Transport { get; } = new();
         public object Row => ((IList)_reflection.Get<object>(Vm, "Rows"))[0]!;
-        public Fixture(Type type, SettingsPageStateTests.ShellFixture reflection, string root)
+        public Fixture(Type type, SettingsPageStateTests.ShellFixture reflection, string root, LocalMediaLibraryType contentType = LocalMediaLibraryType.Mixed)
         {
             _reflection = reflection;
             _directory = Path.Combine(root, "artifacts", "local-media-vm", Guid.NewGuid().ToString("N"));
@@ -121,12 +181,13 @@ internal static class LocalMediaViewModelTests
             Source = Path.Combine(sourceDirectory, "Example.2026.mkv");
             File.WriteAllText(Source, "anonymous fixture video bytes");
             Metadata = Path.Combine(_directory, "metadata");
-            var settings = new MemorySettings();
+            var settings = Settings;
             settings.Settings.LocalMedia.Provider = "moviepilot";
             settings.Settings.LocalMedia.Libraries.Add(new()
             {
                 Id = "one",
                 Name = "Example",
+                ContentType = contentType,
                 SourceDirectory = sourceDirectory,
                 MonitorEnabled = false
             });
@@ -151,8 +212,9 @@ internal static class LocalMediaViewModelTests
             _reflection.Invoke(Vm, "UseLibraries", _coordinator);
         }
         public void Set(string name, object value) => _reflection.Set(Vm, name, value);
+        public void SetOn(object instance, string name, object value) => _reflection.Set(instance, name, value);
         public T Get<T>(object instance, string name) => _reflection.Get<T>(instance, name);
-        public void Run(string name) => ((Task)_reflection.Invoke(Vm, name)!).GetAwaiter().GetResult();
+        public void Run(string name, params object[] args) => ((Task)_reflection.Invoke(Vm, name, args)!).GetAwaiter().GetResult();
         public void Scan() => Run("ScanAsync");
         public void Dispose()
         {

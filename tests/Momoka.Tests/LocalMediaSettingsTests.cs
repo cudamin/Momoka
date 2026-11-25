@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Momoka.Configuration;
+using Momoka.LocalMedia;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -8,6 +9,53 @@ internal static class LocalMediaSettingsTests
 {
     internal static void Register()
     {
+        Test("本地库类型：三种内容类型复制和保存重读", () =>
+        {
+            foreach (var type in Enum.GetValues<LocalMediaLibraryType>())
+            {
+                var library = new LocalMediaLibrarySettings { ContentType = type };
+                Assert.Equal(type, library.Copy().ContentType);
+                var settings = new AppSettings();
+                settings.LocalMedia.Libraries.Add(library);
+                var restored = SettingsMigration.FromJson(JsonSerializer.Serialize(settings), PassthroughSecretProtector.Instance);
+                Assert.Equal(type, restored.LocalMedia.Libraries.Single().ContentType);
+            }
+        });
+        Test("本地库类型：旧库缺字段与旧单目录继续混合内容", () =>
+        {
+            var old = JsonSerializer.Deserialize<LocalMediaLibrarySettings>("{}")!;
+            Assert.Equal(LocalMediaLibraryType.Mixed, old.ContentType);
+            var settings = new LocalMediaSettings { SourceDirectory = @"C:\fixture\movies" };
+            LocalLibrarySettingsMigration.Normalize(settings);
+            Assert.Equal(LocalMediaLibraryType.Mixed, settings.Libraries.Single().ContentType);
+        });
+        Test("本地库类型：固定类型拒绝相反结果，混合接受两种", () =>
+        {
+            foreach (var media in Enum.GetValues<LocalMediaType>()) LocalLibraryContent.EnsureMatches(LocalMediaLibraryType.Mixed, media);
+            LocalLibraryContent.EnsureMatches(LocalMediaLibraryType.Movies, LocalMediaType.Movie);
+            LocalLibraryContent.EnsureMatches(LocalMediaLibraryType.Series, LocalMediaType.Episode);
+            Assert.Throws<InvalidOperationException>(() => LocalLibraryContent.EnsureMatches(LocalMediaLibraryType.Movies, LocalMediaType.Episode));
+            Assert.Throws<InvalidOperationException>(() => LocalLibraryContent.EnsureMatches(LocalMediaLibraryType.Series, LocalMediaType.Movie));
+            Assert.Throws<InvalidOperationException>(() => LocalLibraryContent.Validate((LocalMediaLibraryType)99));
+        });
+        Test("本地库类型：按库解析，电视剧缺季集不猜默认值", () =>
+        {
+            var movie = LocalLibraryContent.Parse("Example.2026.mkv", LocalMediaLibraryType.Movies);
+            Assert.False(movie.IsSeries);
+            Assert.Equal("", movie.Problem);
+            var series = LocalLibraryContent.Parse("Example.S02E03.mkv", LocalMediaLibraryType.Series);
+            Assert.True(series.IsSeries);
+            Assert.Equal("", series.Problem);
+            var missing = LocalLibraryContent.Parse("Example.2026.mkv", LocalMediaLibraryType.Series);
+            Assert.True(missing.IsSeries);
+            Assert.Null(missing.Season);
+            Assert.Null(missing.Episode);
+            Assert.Contains("缺少", missing.Problem);
+            Assert.Contains("季集标记", LocalLibraryContent.Parse("Example.S02E03.mkv", LocalMediaLibraryType.Movies).Problem);
+            Assert.Contains("多集", LocalLibraryContent.Parse("Example.S01E01-E02.mkv", LocalMediaLibraryType.Series).Problem);
+            Assert.True(LocalLibraryContent.Parse("Example.S02E03.mkv", LocalMediaLibraryType.Mixed).IsSeries);
+            Assert.False(LocalLibraryContent.Parse("Example.2026.mkv", LocalMediaLibraryType.Mixed).IsSeries);
+        });
         Test("本地媒体库：旧单目录迁移一次且多个库独立保存", () =>
         {
             var property = typeof(LocalMediaSettings).GetProperty("Libraries");

@@ -21,12 +21,16 @@ public sealed class LocalMediaSettings
     public bool LibrariesMigrated { get; set; }
 }
 
+// 数值写进本机设置；0 保留给缺少此字段的旧媒体库。
+public enum LocalMediaLibraryType { Mixed = 0, Movies = 1, Series = 2 }
+
 /// <summary>一个目录就是一个本地媒体库；文件保持原位，不建立链接也不改名。</summary>
 public sealed class LocalMediaLibrarySettings
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Name { get; set; } = "本地媒体库";
     public string SourceDirectory { get; set; } = "";
+    public LocalMediaLibraryType ContentType { get; set; } = LocalMediaLibraryType.Mixed;
     public bool Recursive { get; set; } = true;
     public bool MonitorEnabled { get; set; }
 
@@ -35,6 +39,7 @@ public sealed class LocalMediaLibrarySettings
         Id = Id,
         Name = Name,
         SourceDirectory = SourceDirectory,
+        ContentType = ContentType,
         Recursive = Recursive,
         MonitorEnabled = MonitorEnabled
     };

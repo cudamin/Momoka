@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Services;
 
 namespace Momoka.Shell.ViewModels;
@@ -55,10 +56,10 @@ public sealed partial class LocalMediaViewModel
     public void NewLibrary()
     {
         if (Busy) return;
-        var row = new LocalMediaLibraryRow(new(), "填写媒体库名称和目录后保存", persisted: false);
+        var row = new LocalMediaLibraryRow(new(), UiText.Translate("填写名称和目录，并选择内容类型后保存"), persisted: false);
         row.PropertyChanged += LibraryRowChanged;
         Libraries.Add(row);
-        Notice = "填写媒体库名称和目录，保存后开始识别与入库。";
+        Notice = UiText.Translate("填写媒体库名称和目录，选择电影、电视剧或混合内容后保存。");
         LibrariesStateChanged();
     }
 
@@ -154,13 +155,14 @@ public sealed partial class LocalMediaViewModel
         foreach (var row in Libraries.Where(row => row.Saved))
             if (_coordinator.Libraries.Any(library => library.Id == row.Id))
                 row.Status = _coordinator.StatusFor(row.Id);
-        LibrariesStateChanged();
+        Changed();
     }
 
     private void LibraryRowChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (sender is not LocalMediaLibraryRow row) return;
         if (row.Saved && args.PropertyName is nameof(LocalMediaLibraryRow.Name) or nameof(LocalMediaLibraryRow.Directory)
+            or nameof(LocalMediaLibraryRow.ContentTypeIndex)
             or nameof(LocalMediaLibraryRow.Recursive) or nameof(LocalMediaLibraryRow.MonitorEnabled))
             row.Status = "有未保存的更改";
         LibrariesStateChanged();

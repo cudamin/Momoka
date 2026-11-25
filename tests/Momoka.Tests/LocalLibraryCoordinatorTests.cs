@@ -16,6 +16,39 @@ internal static class LocalLibraryCoordinatorTests
         var assembly = AssemblyLoadContext.Default.Assemblies.Single(item => item.GetName().Name == "Momoka");
         var coordinatorType = assembly.GetType("Momoka.Shell.Services.LocalLibraryCoordinator", true)!;
         var dispatcherType = assembly.GetType("Momoka.Shell.Platform.IUiDispatcher", true)!;
+        Test("多库协调：类型逐库持久化并拒绝非法类型", async () =>
+        {
+            using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+            foreach (var content in Enum.GetValues<LocalMediaLibraryType>())
+            {
+                var configuration = fixture.Configuration(content.ToString());
+                configuration.ContentType = content;
+                await fixture.SaveAsync(configuration);
+                Assert.Equal(content, fixture.Settings.Settings.LocalMedia.Libraries.Single(value => value.Id == configuration.Id).ContentType);
+            }
+            var invalid = fixture.Configuration("invalid");
+            invalid.ContentType = (LocalMediaLibraryType)99;
+            var rejected = false;
+            try { await fixture.SaveAsync(invalid); } catch (InvalidOperationException) { rejected = true; }
+            Assert.True(rejected);
+            Assert.Equal(3, fixture.Settings.Settings.LocalMedia.Libraries.Count);
+        });
+        Test("多库协调：电视剧库自动监控拒绝电影识别结果", async () =>
+        {
+            using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+            File.WriteAllText(Path.Combine(fixture.Source("a"), "Example.2026.mkv"), "wrong content fixture");
+            var configuration = fixture.Configuration("a", monitor: true);
+            configuration.ContentType = LocalMediaLibraryType.Series;
+            await fixture.SaveAsync(configuration);
+            await fixture.CallAsync("StartAsync");
+            await WaitAsync(() => fixture.Status("a").Contains("只能入库剧集", StringComparison.Ordinal));
+            Assert.Equal(0, fixture.Entries("a"));
+            Assert.False(Directory.Exists(fixture.Output("a")));
+            configuration.ContentType = LocalMediaLibraryType.Movies;
+            await fixture.SaveAsync(configuration);
+            await WaitAsync(() => fixture.Entries("a") == 1);
+            Assert.Equal(1, Directory.GetFiles(fixture.Output("a"), "*.nfo", SearchOption.AllDirectories).Length);
+        });
         foreach (var throws in new[] { false, true })
             Test("多库协调：保存" + (throws ? "异常" : "失败") + "不能留下自动执行规则", async () =>
             {

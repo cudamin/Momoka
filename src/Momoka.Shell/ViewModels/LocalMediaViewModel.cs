@@ -52,7 +52,14 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     public bool CanChooseCandidate => CanCorrect && Candidate is not null;
     public bool ShowCorrection => ProviderReady && CurrentRow is { Attempted: false };
     public string CurrentFileName => CurrentRow?.FileName ?? "";
-    public bool ShowEpisodeFields => SearchTypeIndex == 1;
+    public bool ShowEpisodeFields => CurrentLibrary?.ContentType switch
+    {
+        LocalMediaLibraryType.Movies => false,
+        LocalMediaLibraryType.Series => true,
+        _ => SearchTypeIndex == 1
+    };
+    public bool CanChooseSearchType => CurrentLibrary?.ContentType == LocalMediaLibraryType.Mixed;
+    private LocalMediaLibrarySettings? CurrentLibrary => _coordinator?.Libraries.FirstOrDefault(value => value.Id == CurrentRow?.LibraryId);
     public string TokenStatus => HasToken
         ? "已保存 API 读访问令牌；输入新值可替换。"
         : "填写 TMDB 网站上 API 设置中的 API 读访问令牌。";
@@ -160,6 +167,8 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
                 {
                     // 只发送相对目录文本，不将用户名和驱动器信息交给元数据服务。
                     var context = Path.GetRelativePath(row.Source.RootPath, row.SourcePath);
+                    var library = libraries.Single(value => value.Id == row.LibraryId);
+                    LocalLibraryContent.Validate(library.ContentType);
                     if (IsMoviePilot)
                     {
                         var recognized = await _moviePilot!.RecognizeLocalFileAsync(context, operation.Token);
@@ -167,7 +176,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
                     }
                     else
                     {
-                        var parsed = LocalMediaName.Parse(context);
+                        var parsed = LocalLibraryContent.Parse(context, library.ContentType);
                         if (!string.IsNullOrWhiteSpace(parsed.Problem)) throw new InvalidOperationException(parsed.Problem);
                         var match = await TmdbLocalMedia.FindUniqueAsync(_tmdb!, parsed, operation.Token)
                             ?? throw new InvalidOperationException("未找到唯一匹配，请选择此文件后手动搜索校正。");
@@ -195,9 +204,11 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         using var operation = Begin();
         var revision = _revision;
         var query = SearchText;
-        var series = SearchTypeIndex == 1;
+        var series = ShowEpisodeFields;
         try
         {
+            var library = CurrentLibrary ?? throw new InvalidOperationException("媒体库已移除，请重新扫描。");
+            LocalLibraryContent.EnsureMatches(library.ContentType, series ? LocalMediaType.Episode : LocalMediaType.Movie);
             if (IsMoviePilot)
             {
                 var results = await _moviePilot!.SearchAsync(query, operation.Token);
@@ -228,6 +239,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         ClearPlan(row);
         try
         {
+            LocalLibraryContent.EnsureMatches(library.ContentType, candidate.Series ? LocalMediaType.Episode : LocalMediaType.Movie);
             var season = candidate.Series ? ReadNumber(SeasonText, 0, "季号") : (int?)null;
             var episode = candidate.Series ? ReadNumber(EpisodeText, 1, "集号") : (int?)null;
             if (IsMoviePilot)
@@ -252,6 +264,9 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     private async Task SetPlanAsync(LocalMediaRow row, LocalMediaMetadata metadata, string stamp, int revision, CancellationToken token)
     {
         if (_coordinator is null) throw new InvalidOperationException("媒体库服务不可用。");
+        var library = _coordinator.Libraries.FirstOrDefault(value => value.Id == row.LibraryId)
+            ?? throw new InvalidOperationException("媒体库已移除，请重新扫描。");
+        LocalLibraryContent.EnsureMatches(library.ContentType, metadata.MediaType);
         var metadataRoot = _coordinator.MetadataRoot;
         var plan = await Task.Run(() => LocalMediaOrganizer.Prepare(row.Source, metadataRoot, row.LibraryName, metadata, token), token);
         token.ThrowIfCancellationRequested();
@@ -355,7 +370,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     }
     private void Changed()
     {
-        foreach (var name in new[] { nameof(Editable), nameof(IsMoviePilot), nameof(IsMomoka), nameof(ProviderReady), nameof(CanScan), nameof(CanApply), nameof(CanCorrect), nameof(CanChooseCandidate), nameof(ShowCorrection), nameof(ShowEpisodeFields), nameof(TokenStatus), nameof(ApplyLabel), nameof(CurrentFileName) })
+        foreach (var name in new[] { nameof(Editable), nameof(IsMoviePilot), nameof(IsMomoka), nameof(ProviderReady), nameof(CanScan), nameof(CanApply), nameof(CanCorrect), nameof(CanChooseCandidate), nameof(ShowCorrection), nameof(ShowEpisodeFields), nameof(TokenStatus), nameof(ApplyLabel), nameof(CurrentFileName), nameof(CanChooseSearchType) })
             OnPropertyChanged(name);
         LibrariesStateChanged();
     }
@@ -393,8 +408,14 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         Candidate = null; Candidates.Clear();
         if (value is not null)
         {
-            var name = LocalMediaName.Parse(value.SourcePath);
-            SearchText = name.Title; SearchTypeIndex = name.IsSeries ? 1 : 0;
+            var name = LocalMediaName.Parse(Path.GetRelativePath(value.Source.RootPath, value.SourcePath));
+            SearchText = name.Title;
+            SearchTypeIndex = CurrentLibrary?.ContentType switch
+            {
+                LocalMediaLibraryType.Movies => 0,
+                LocalMediaLibraryType.Series => 1,
+                _ => name.IsSeries ? 1 : 0
+            };
             SeasonText = name.Season?.ToString(CultureInfo.InvariantCulture) ?? "";
             EpisodeText = name.Episode?.ToString(CultureInfo.InvariantCulture) ?? "";
         }

@@ -101,6 +101,9 @@ public sealed class LocalLibraryCoordinator : IDisposable
                 _notices[configuration.Id] = "配置未保存成功，自动监控未启动";
                 throw new IOException(_notices[configuration.Id]);
             }
+            // 类型修正后重新识别先前未写入的失败项；已执行条目的防重记录继续保留。
+            if (previous is not null && previous.ContentType != configuration.ContentType)
+                _library.RetryRecognition(configuration.Id);
             if (_started) await StartLibraryAsync(configuration.Copy());
         }
         finally { _changes.Release(); Notify(); }
@@ -173,6 +176,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
                 ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
             if (!SamePath(configuration.SourceDirectory, plan.Source.RootPath))
                 throw new InvalidOperationException("媒体库目录已经改变，请重新预览。");
+            LocalLibraryContent.EnsureMatches(configuration.ContentType, plan.Metadata.MediaType);
             await StopLibraryAsync(libraryId);
             run = new(CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
             _manual[libraryId] = run;
@@ -250,7 +254,9 @@ public sealed class LocalLibraryCoordinator : IDisposable
                 var result = await _moviePilot.RecognizeLocalFileAsync(Path.GetRelativePath(source.RootPath, source.Path), token);
                 if (mpGeneration != Interlocked.Read(ref _mpGeneration) || !_moviePilot.Available || !_moviePilot.IsCurrentConnection(stamp) || result.Detail.Media.ConnectionStamp != stamp)
                     throw new OperationCanceledException(token);
-                return FromMoviePilot(result);
+                var metadata = FromMoviePilot(result);
+                LocalLibraryContent.EnsureMatches(configuration.ContentType, metadata.MediaType);
+                return metadata;
             };
         }
         else
@@ -265,7 +271,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
             images = client.FetchImageAsync;
             recognize = async (source, token) =>
             {
-                var parsed = LocalMediaName.Parse(Path.GetRelativePath(source.RootPath, source.Path));
+                var parsed = LocalLibraryContent.Parse(Path.GetRelativePath(source.RootPath, source.Path), configuration.ContentType);
                 if (parsed.Problem.Length > 0) throw new InvalidOperationException(parsed.Problem);
                 var selected = await TmdbLocalMedia.FindUniqueAsync(client, parsed, token)
                     ?? throw new InvalidOperationException("没有唯一匹配，请在本机整理中手动校正。");
@@ -315,6 +321,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
 
     private void Validate(LocalMediaLibrarySettings configuration, bool requireSource = true)
     {
+        LocalLibraryContent.Validate(configuration.ContentType);
         if (string.IsNullOrWhiteSpace(configuration.Name) || string.IsNullOrWhiteSpace(configuration.SourceDirectory))
             throw new InvalidOperationException("请填写媒体库名称和目录。");
         if (string.IsNullOrWhiteSpace(configuration.Id))

@@ -3973,4 +3973,22 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DetailPage_BangumiRatingText.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Bangumi rating</value>
   </data>
+  <data name="LocalMediaPage_LibraryContentType.Header" xml:space="preserve">
+    <value>Content type</value>
+  </data>
+  <data name="LocalMediaPage_LibraryContentType.PlaceholderText" xml:space="preserve">
+    <value>Choose a content type</value>
+  </data>
+  <data name="LocalMediaPage_LibraryContentType.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Library content type</value>
+  </data>
+  <data name="LocalMediaPage_LibraryMovies.Content" xml:space="preserve">
+    <value>Movies</value>
+  </data>
+  <data name="LocalMediaPage_LibrarySeries.Content" xml:space="preserve">
+    <value>TV shows</value>
+  </data>
+  <data name="LocalMediaPage_LibraryMixed.Content" xml:space="preserve">
+    <value>Mixed content</value>
+  </data>
 </root>

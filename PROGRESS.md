@@ -16363,3 +16363,15 @@ Shell、主测试和 ServerSettingsReviewTests 当前 Release 编译均 0 警告
 **发布。** `tools/publish.ps1 -NoArchive -Shortcut` 首跑同样被锁挡在 `Momoka.Core.dll`（原发布目录已清、产物写到一半），锁释放后重跑通过：548 文件／290.7 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件。`Momoka.lnk` 回读指向 `C:\Users\89400\Momoka\artifacts\publish\win-x64\Momoka.exe`；`Momoka.exe` 668,160 字节 SHA256 `CF4CB183A63E1C980BA5B9C6EA3787B215D306AD208428F4F044024302DF8D06`，`Momoka.dll` 10,410,496 字节 SHA256 `ABDC5D646C667CF0D5426D4E586046FEDB53E7A0A2BF3BC99DA92DAA9BB0883B`，ProductVersion `0.3.2+e5e41b9`（发布时 master 已叠上另一会话的记录提交 `e5e41b9`，产物按当时 HEAD 构建；产品提交是 `f88e75c`）。发布件 `Momoka.dll` 里按 UTF-16 找到新那一段字面，确认发出去的是改过的这一版。
 
 **待统一验证。** 这条对话框只在发布源上真有比手上这一版新的版本时才会弹（当前本树与最新发布同为 0.3.2，日常按「检查新版本」只会答已是最新），所以两段话在真对话框里的换行、宽窄窗口、五套固定深色与跟随系统、高对比、跨 DPI、英文界面与读屏本轮都没看到，只有单测钉着措辞与中英两段译文。未推送远端。
+
+## 2026-11-25 本机整理新增媒体库内容类型（分支，待合并与统一验证）
+
+用户要求创建本地媒体库时选择电影、电视剧或混合内容。当前工作树为 C:/Users/89400/.codex/worktrees/1ffd/Momoka，临时分支 codex/local-library-categories，本批以 5f4d05b 为起点，接在库内分类浏览之上；对应产品提交以 Git 历史为准。
+
+每行新增原生内容类型下拉框，新建初始未选，选定且名称/目录有效才可保存；每库独立持久化与回显，旧库缺字段默认混合，非法值阻止保存/执行。电影/电视剧限制自动识别、校正候选和最终入库，混合按现有文件名规则判断。等待确认期间再次校验最新保存类型；更改保存撤销预览并重新开放未写入的识别失败项，已写入防重保护不变。固定库隐藏校正的类型切换，电视剧缺季集仍停下校正。既有索引不按新类型删除或重写。
+
+沿用页面原生 ComboBox、隐式样式与 TwoWay SelectedIndex，无新控件类型、基样式、跨字典键或加载顺序；不触发高风险 XAML 例外。中英资源和 UIA 名称已补，固定 Jellyfin 来源及有意差异见本机整理文档。
+
+待统一验证：真实设置页新增行未选/选择/保存/重进、三种类型各自回显、宽窄窗口与长文本、键盘与读屏、五套固定深色/跟随系统深浅/高对比/跨 DPI、真实 TMDB 与 MoviePilot 匹配方向、修改类型与监控恢复。未运行窗口探针/截图、真实媒体扫描/刮削/播放或服务器操作；未合并 master，不销账。
+
+本批离线验证：Core/Shell/Momoka.Tests 及本地库页面专项 Release 编译均 0 警告、0 错误；local-media-fixture 206/206、local-media-layout-fixture 25/25、local-media-vm-fixture 11/11、local-library-coordinator-fixture 9/9（包含类型修正后自动恢复）、Momoka.LocalLibraryPageTests 35/35、ui-language-fixture 7/7、架构 7/7，均 0 失败 0 跳过。定向格式检查通过；Shell 首次格式加载默认 Debug 缺 Core 引用，按 Release/x64 重跑无加载警告、0 文件改动。VM 首跑把正斜杠根目录与 Windows 标准路径作字符串比较失败，改用当前目录规范绝对路径重跑 11/11，未改断言。183 份文档链接/技能索引、5 份文档命令解析、凭据扫描和 19 路径差异检查通过；UIA 新框有 x:Name 与本地化 Name，运行期模板树待验。重复代码 68 段、0.47%，报告 artifacts/local-library-content/duplication/jscpd-report.json。未执行完整主测试、quality 全闸门或其他外部专项。

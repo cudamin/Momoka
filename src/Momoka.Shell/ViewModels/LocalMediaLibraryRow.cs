@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Configuration;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -11,6 +12,13 @@ public sealed partial class LocalMediaLibraryRow : ObservableObject
         Id = settings.Id;
         Name = settings.Name;
         Directory = settings.SourceDirectory;
+        ContentTypeIndex = !persisted ? -1 : settings.ContentType switch
+        {
+            LocalMediaLibraryType.Movies => 0,
+            LocalMediaLibraryType.Series => 1,
+            LocalMediaLibraryType.Mixed => 2,
+            _ => -1
+        };
         Recursive = settings.Recursive;
         MonitorEnabled = settings.MonitorEnabled;
         Status = status;
@@ -26,6 +34,10 @@ public sealed partial class LocalMediaLibraryRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSave))]
     public partial string Directory { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanSave))]
+    public partial int ContentTypeIndex { get; set; } = -1;
 
     [ObservableProperty]
     public partial bool Recursive { get; set; } = true;
@@ -48,7 +60,8 @@ public sealed partial class LocalMediaLibraryRow : ObservableObject
     public partial string Status { get; set; } = "";
 
     public bool Editable => !Busy;
-    public bool CanSave => !Busy && !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Directory);
+    public bool CanSave => !Busy && ContentTypeIndex is >= 0 and <= 2
+        && !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Directory);
     public bool CanRemove => !Busy;
     public string SaveLabel => Saved ? "保存" : "添加";
 
@@ -57,6 +70,13 @@ public sealed partial class LocalMediaLibraryRow : ObservableObject
         Id = Id,
         Name = Name.Trim(),
         SourceDirectory = Directory.Trim(),
+        ContentType = ContentTypeIndex switch
+        {
+            0 => LocalMediaLibraryType.Movies,
+            1 => LocalMediaLibraryType.Series,
+            2 => LocalMediaLibraryType.Mixed,
+            _ => throw new InvalidOperationException(UiText.Translate("请选择电影、电视剧或混合内容。"))
+        },
         Recursive = Recursive,
         MonitorEnabled = MonitorEnabled
     };

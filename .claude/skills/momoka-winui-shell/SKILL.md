@@ -37,6 +37,7 @@ For a new control base style, a key resolved across resource dictionaries, or a 
 - `src/Momoka.Core`: framework-independent domain rules. Read current project references before making package claims.
 - `src/Momoka.Shell/Composition/ShellServices.cs`: dependency registration and lifetimes.
 - `Views/`, `ViewModels/`: presentation and page/identity ownership. Pure UI behavior may remain in code-behind under CLAUDE.
+- `ViewModels/LocalMediaLibraryRow.cs` owns each library's required content-type selection; Core `LocalMedia/LocalLibraryContent.cs` owns recognition and import constraints. See [content types](../../../docs/本机整理.md#媒体库内容类型).
 - `ViewModels/LocalLibraryViewModel.cs` owns local-library category/genre selection and stable visible groups; Core `LocalMedia/LocalLibraryBrowse.cs` owns read-only genre normalization and group matching. See [local-library browsing](../../../docs/本机整理.md#库内分类) for the Jellyfin reference and deliberate local adaptations.
 - `Windowing/HostWindow.cs`, `HostWindow.Backdrop.cs`, `IslandMicaBackdrop.cs`: Win32 HWND plus `DesktopWindowXamlSource`, caller intent, target ownership and HWND activation. Integrated video uses `CompositionVideoTarget`. `Views/SettingsWindow.cs` and `SettingsWindow.Appearance.cs` own a framework Window, its canvas/caption and system observations.
 - `Theme/Palette.xaml`, `Theme/Styles.xaml`, `Theme/ThemeHost.cs`, Core `Theming/UiThemes.cs`: first-frame resources, shared styles, live updates and available palettes.
