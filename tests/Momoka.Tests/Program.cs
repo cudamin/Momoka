@@ -589,6 +589,8 @@ internal static class Program
             return DetailSubjectRemovalTests.Run(removalShell, removalRoot);
         if (args is ["detail-action-readiness-fixture", var readinessShell, var readinessRoot])
             return DetailActionReadinessTests.Run(readinessShell, readinessRoot);
+        if (args is ["local-media-info-fixture", var localInfoShell, var localInfoRoot])
+            return DetailActionReadinessTests.Run(localInfoShell, localInfoRoot, localMediaInfoOnly: true);
         if (args is ["marked-watched-source-fixture"])
             return MarkedWatchedSourceTests.Run();
         if (args is ["moviepilot-episode-group-playback-fixture"])
