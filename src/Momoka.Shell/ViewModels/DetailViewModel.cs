@@ -3011,6 +3011,8 @@ public sealed partial class DetailViewModel : PageViewModel
                 if (PlayTarget is not null) ShowTarget(PlayTarget);
                 _infoEpisode = PlayTarget;
                 _infoSource = SelectedSource?.Source;
+                // ShowTarget 刷新时信息描述目标尚未设置；补齐后重算，首屏与重新加载才能显示文件表。
+                RefreshInfoRows(SelectedSource?.Source);
                 RefreshOtherInfo();
             }
             else if (seed.Type == EmbyItemType.Episode)
