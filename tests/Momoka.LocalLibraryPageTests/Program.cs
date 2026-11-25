@@ -14,6 +14,7 @@ internal static class Program
 {
     public static int Main()
     {
+        BrowseTests.Register();
         LocalLibraryHomeTests.Register();
         LocalLibraryArtworkTests.Register();
         Test("本地库命令栏：有限列与原生溢出，整组能力隐藏且保留原入口", () =>
@@ -146,7 +147,7 @@ internal static class Program
             var groups = vm.Groups;
             var group = groups.Single();
             Assert.Equal("电影库", vm.Title);
-            Assert.Equal("1 项", vm.CountText);
+            Assert.Equal("1 部作品 · 1 个文件", vm.CountText);
             Assert.False(vm.CanPlay);
             service.RaiseChanged();
             actions.Dequeue()();

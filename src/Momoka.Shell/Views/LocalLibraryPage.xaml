@@ -36,7 +36,7 @@
             <Grid ColumnSpacing="{StaticResource EgSpaceL}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <TextBlock x:Name="LocalLibraryCount" Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
-                    Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" MaxWidth="200" TextWrapping="Wrap" />
                 <CommandBar x:Name="LocalLibraryCommands" Grid.Column="1" DefaultLabelPosition="Right" IsOpen="False"
                     Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}">
                     <AppBarButton x:Uid="LocalLibraryPage_LocalLibraryRefresh" x:Name="LocalLibraryRefresh" Icon="Refresh" Label="刷新媒体库" Click="OnRefresh"
@@ -52,6 +52,19 @@
             </Grid>
             <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                 Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <!-- WinUI Gallery 6de91feccadfbb0a796b71caedead5a2284f730e:
+                 Samples/ComboBox/ComboBoxPage.xaml Combo2，原生集合单选，沿用本项目隐式样式。 -->
+            <Grid ColumnSpacing="{StaticResource EgSpaceM}"
+                Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="220" /><ColumnDefinition Width="*" MaxWidth="220" /></Grid.ColumnDefinitions>
+                <ComboBox x:Uid="LocalLibraryPage_LocalLibraryCategory" x:Name="LocalLibraryCategory"
+                    Header="分类" AutomationProperties.Name="分类" HorizontalAlignment="Stretch" MinWidth="0"
+                    ItemsSource="{x:Bind ViewModel.Categories, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.CategoryIndex, Mode=TwoWay}" />
+                <ComboBox x:Uid="LocalLibraryPage_LocalLibraryGenre" x:Name="LocalLibraryGenre" Grid.Column="1"
+                    Header="题材" AutomationProperties.Name="题材" HorizontalAlignment="Stretch" MinWidth="0"
+                    ItemsSource="{x:Bind ViewModel.Genres, Mode=OneWay}" DisplayMemberPath="Label"
+                    SelectedItem="{x:Bind ViewModel.SelectedGenre, Mode=TwoWay}" Visibility="{x:Bind ViewModel.GenreVisibility, Mode=OneWay}" />
+            </Grid>
         </StackPanel>
         <ProgressBar x:Uid="LocalLibraryPage_Localization1" Grid.Row="1" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" AutomationProperties.Name="正在刷新本地媒体库" />
@@ -133,7 +146,7 @@
                 </DataTemplate>
             </ItemsView.ItemTemplate>
         </ItemsView>
-        <TextBlock x:Uid="LocalLibraryPage_Localization2" Grid.Row="3" Text="还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。"
+        <TextBlock Grid.Row="3" Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}"
             Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap"
             Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Grid>

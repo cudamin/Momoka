@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Momoka.LocalMedia;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 
@@ -17,6 +18,49 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     private string _libraryId = "";
     private bool _active;
     private long _visit;
+    private long _filterVersion;
+    private bool _updatingGenres;
+    private readonly LocalLibraryGenre _allGenres = new("", UiText.Translate("全部题材"));
+
+    public IReadOnlyList<string> Categories { get; } =
+        new[] { "全部", "电影", "剧集", "我的最爱" }.Select(UiText.Translate).ToArray();
+    public ObservableCollection<LocalLibraryGenre> Genres { get; } = [];
+
+    [ObservableProperty]
+    public partial int CategoryIndex { get; set; }
+    [ObservableProperty]
+    public partial LocalLibraryGenre? SelectedGenre { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GenreVisibility))]
+    public partial bool HasGenres { get; set; }
+    [ObservableProperty]
+    public partial string EmptyText { get; set; } = UiText.Translate("还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。");
+    public Visibility GenreVisibility => HasGenres && Available ? Visibility.Visible : Visibility.Collapsed;
+
+    public LocalLibraryViewModel()
+    {
+        Genres.Add(_allGenres);
+        SelectedGenre = _allGenres;
+    }
+
+    partial void OnCategoryIndexChanged(int oldValue, int newValue)
+    {
+        if (newValue is < 0 or > 3) { CategoryIndex = oldValue; return; }
+        _filterVersion++;
+        Sync();
+    }
+
+    partial void OnSelectedGenreChanged(LocalLibraryGenre? oldValue, LocalLibraryGenre? newValue)
+    {
+        if (_updatingGenres) return;
+        if (newValue is null || !Genres.Contains(newValue))
+        {
+            SelectedGenre = oldValue is not null && Genres.Contains(oldValue) ? oldValue : _allGenres;
+            return;
+        }
+        _filterVersion++;
+        Sync();
+    }
 
     /// <summary>墙上的作品卡：同一部作品的已入库文件合到一张。</summary>
     public ObservableCollection<LocalLibraryGroup> Groups { get; } = [];
@@ -28,8 +72,9 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     [ObservableProperty]
     public partial string Status { get; set; } = "";
     [ObservableProperty]
-    public partial string CountText { get; set; } = "0 项";
+    public partial string CountText { get; set; } = UiText.Format("{0} 部作品 · {1} 个文件", 0, 0);
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GenreVisibility), nameof(RetryVisibility))]
     public partial bool Available { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
@@ -49,6 +94,10 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         var visit = _visit + 1;
         Cancel();
         if (_visit != visit) return;
+        CategoryIndex = 0;
+        if (_visit != visit) return;
+        SelectedGenre = _allGenres;
+        if (_visit != visit) return;
         _service = service;
         _launcher = launcher;
         _libraryId = id;
@@ -67,6 +116,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     {
         if (!_active || _service is not { } service) return;
         var visit = _visit;
+        var filterVersion = _filterVersion;
         var id = _libraryId;
         var library = service.Libraries.FirstOrDefault(library => library.Id == id && !string.IsNullOrWhiteSpace(library.SourceDirectory));
         if (!Current()) return;
@@ -83,8 +133,14 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             if (!Current()) return;
             Status = "这个本地媒体库已移除。";
             if (!Current()) return;
-            CountText = "0 项";
+            CountText = UiText.Format("{0} 部作品 · {1} 个文件", 0, 0);
+            if (!Current()) return;
+            EmptyText = UiText.Translate("这个本地媒体库已移除。");
+            if (!Current()) return;
             Empty = true;
+            if (!Current()) return;
+            HasGenres = false;
+            if (!Current()) return;
             HasIncomplete = false;
             IsReady = true;
             return;
@@ -99,7 +155,10 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         var entries = service.EntriesFor(id).Where(entry => entry.IsInLibrary)
             .OrderByDescending(entry => entry.AddedAt).ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray();
         if (!Current()) return;
-        var wanted = LocalLibraryGrouping.Build(entries);
+        if (!SyncGenres(entries, Current)) return;
+        var wanted = LocalLibraryGrouping.Build(entries)
+            .Where(group => LocalLibraryBrowse.Matches(group.Entries, (LocalLibraryCategory)CategoryIndex, SelectedGenre?.Value))
+            .ToArray();
         var keys = wanted.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
         for (var index = Groups.Count - 1; index >= 0; index--)
         {
@@ -110,7 +169,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             Groups.RemoveAt(index);
             if (!Current()) return;
         }
-        for (var index = 0; index < wanted.Count; index++)
+        for (var index = 0; index < wanted.Length; index++)
         {
             var group = wanted[index];
             var existing = Groups.FirstOrDefault(current => current.Id == group.Id);
@@ -128,14 +187,57 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             else if (position != index) Groups.Move(position, index);
             if (!Current()) return;
         }
-        CountText = $"{entries.Length} 项";
+        var filtered = CategoryIndex != 0 || !string.IsNullOrEmpty(SelectedGenre?.Value);
+        var visibleFiles = wanted.Sum(group => group.Entries.Count);
+        CountText = filtered
+            ? UiText.Format("{0} 部作品 · {1} 个文件（共 {2} 个文件）", wanted.Length, visibleFiles, entries.Length)
+            : UiText.Format("{0} 部作品 · {1} 个文件", wanted.Length, entries.Length);
+        if (!Current()) return;
+        EmptyText = UiText.Translate(entries.Length == 0
+            ? "还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。"
+            : "没有符合当前分类和题材的作品，请更换分类或选择全部题材。");
         if (!Current()) return;
         Empty = Groups.Count == 0;
         if (!Current()) return;
         HasIncomplete = entries.Any(entry => !entry.Complete);
         if (!Current()) return;
         IsReady = true;
-        bool Current() => _active && visit == _visit && ReferenceEquals(service, _service) && id == _libraryId;
+        bool Current() => _active && visit == _visit && filterVersion == _filterVersion
+            && ReferenceEquals(service, _service) && id == _libraryId;
+    }
+
+    private bool SyncGenres(IReadOnlyList<LocalMediaLibraryEntry> entries, Func<bool> current)
+    {
+        // Jellyfin Web f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68:
+        // src/components/filterdialog/filterdialog.js renderFilters，保留已选题材，空结果不能扩大筛选。
+        var names = LocalLibraryBrowse.Genres(entries).ToList();
+        var selected = SelectedGenre ?? _allGenres;
+        if (selected.Value.Length > 0 && !names.Any(name => LocalLibraryBrowse.SameGenre(name, selected.Value))) names.Add(selected.Value);
+        var wanted = new[] { _allGenres }.Concat(names.Select(name =>
+            Genres.FirstOrDefault(option => LocalLibraryBrowse.SameGenre(option.Value, name))
+            ?? new LocalLibraryGenre(name, name))).ToArray();
+        _updatingGenres = true;
+        try
+        {
+            for (var index = Genres.Count - 1; index >= 0; index--)
+            {
+                if (wanted.Contains(Genres[index])) continue;
+                Genres.RemoveAt(index);
+                if (!current()) return false;
+            }
+            for (var index = 0; index < wanted.Length; index++)
+            {
+                var position = Genres.IndexOf(wanted[index]);
+                if (position < 0) Genres.Insert(index, wanted[index]);
+                else if (position != index) Genres.Move(position, index);
+                if (!current()) return false;
+            }
+            SelectedGenre = wanted.First(option => option.Value == selected.Value);
+            if (!current()) return false;
+        }
+        finally { _updatingGenres = false; }
+        HasGenres = wanted.Length > 1;
+        return current();
     }
 
     public override async Task ReloadAsync()
@@ -194,15 +296,32 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     internal Task ToggleFavoriteAsync(LocalLibraryGroup group)
     {
         if (!_active || !Available || _service is not { } service || !Groups.Contains(group)) return Task.CompletedTask;
+        var visit = _visit;
+        var filterVersion = _filterVersion;
+        var id = _libraryId;
         var favorite = !group.Favorite;
         try
         {
-            if (!service.SetLocalUserState(_libraryId, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), null, favorite))
+            if (!service.SetLocalUserState(id, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), null, favorite))
                 return Task.CompletedTask;
+            if (!Current() || !Groups.Contains(group)) return Task.CompletedTask;
             group.SetUserState(null, favorite);
+            if (!Current()) return Task.CompletedTask;
+            if (CategoryIndex == (int)LocalLibraryCategory.Favorites && !group.Favorite)
+            {
+                group.ReleasePoster();
+                Groups.Remove(group);
+                if (!Current()) return Task.CompletedTask;
+                Empty = Groups.Count == 0;
+                if (!Current()) return Task.CompletedTask;
+                CountText = UiText.Format("{0} 部作品 · {1} 个文件（共 {2} 个文件）", Groups.Count,
+                    Groups.Sum(item => item.Entries.Count), service.EntriesFor(id).Count(entry => entry.IsInLibrary));
+            }
         }
-        catch (Exception error) { Report("无法保存收藏状态", error); }
+        catch (Exception error) { if (Current()) Report("无法保存收藏状态", error); }
         return Task.CompletedTask;
+        bool Current() => _active && visit == _visit && filterVersion == _filterVersion
+            && ReferenceEquals(service, _service) && id == _libraryId;
     }
 
     internal void OpenSourceDirectory()
@@ -282,3 +401,5 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
 
     public override void Dispose() { Cancel(); base.Dispose(); }
 }
+
+public sealed record LocalLibraryGenre(string Value, string Label);

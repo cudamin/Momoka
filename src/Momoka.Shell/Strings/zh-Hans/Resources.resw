@@ -2053,8 +2053,17 @@
   <data name="LocalLibraryPage_LocalLibraryRetry.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>重试未完成项</value>
   </data>
-  <data name="LocalLibraryPage_Localization2.Text" xml:space="preserve">
-    <value>还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。</value>
+  <data name="LocalLibraryPage_LocalLibraryCategory.Header" xml:space="preserve">
+    <value>分类</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>分类</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryGenre.Header" xml:space="preserve">
+    <value>题材</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryGenre.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>题材</value>
   </data>
   <data name="LocalMediaPage_Localization1.Text" xml:space="preserve">
     <value>本机整理</value>

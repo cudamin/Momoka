@@ -2032,8 +2032,17 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="LocalLibraryPage_LocalLibraryRetry.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Retry incomplete items</value>
   </data>
-  <data name="LocalLibraryPage_Localization2.Text" xml:space="preserve">
-    <value>No media files have been added yet. They will appear after background scanning and metadata retrieval finish.</value>
+  <data name="LocalLibraryPage_LocalLibraryCategory.Header" xml:space="preserve">
+    <value>Category</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryCategory.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Category</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryGenre.Header" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryGenre.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Genre</value>
   </data>
   <data name="LocalMediaPage_Localization1.Text" xml:space="preserve">
     <value>Local organization</value>

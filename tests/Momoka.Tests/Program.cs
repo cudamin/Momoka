@@ -112,6 +112,7 @@ internal static class Program
             LocalMediaMonitorTests.Register();
             LocalLibraryHomeTests.Register();
             LocalLibraryArtworkTests.Register();
+            LocalLibraryBrowseTests.Register();
             MoviePilotLocalMediaTests.Register();
             TmdbLocalMediaTests.Register();
             return TestHarness.Run();
@@ -787,6 +788,7 @@ internal static class Program
         LocalMediaMonitorTests.Register();
         LocalLibraryHomeTests.Register();
         LocalLibraryArtworkTests.Register();
+        LocalLibraryBrowseTests.Register();
         MoviePilotLocalMediaTests.Register();
         TmdbLocalMediaTests.Register();
         AniBtTests.Register();

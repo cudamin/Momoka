@@ -445,5 +445,15 @@
   "保存发现的服务器失败": "Could not save the discovered server",
   "条目已删除": "Item deleted",
   "此条目已从服务器移除，请返回媒体库查看其它内容。": "This item was removed from the server. Return to the library to browse other content.",
-  "关闭对话框": "Close"
+  "关闭对话框": "Close",
+  "全部": "All",
+  "电影": "Movies",
+  "剧集": "TV shows",
+  "我的最爱": "Favorites",
+  "全部题材": "All genres",
+  "还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。": "No media files have been added yet. They will appear after background scanning and metadata retrieval finish.",
+  "这个本地媒体库已移除。": "This local library has been removed.",
+  "没有符合当前分类和题材的作品，请更换分类或选择全部题材。": "No titles match this category and genre. Change the category or select All genres.",
+  "{0} 部作品 · {1} 个文件": "{0} titles · {1} files",
+  "{0} 部作品 · {1} 个文件（共 {2} 个文件）": "{0} titles · {1} files ({2} files total)"
 }
