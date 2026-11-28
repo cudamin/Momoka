@@ -170,6 +170,23 @@ internal static class CardPresentationTests
             var title = subs.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SubscriptionTitle");
             Assert.Equal("Center", (string?)title.Attribute("TextAlignment"));
         });
+        Test("集列表卡标题始终向左，不跟全局居中", () => CardImageContext.Run(async () =>
+        {
+            Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Center);
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            var item = fixture.Scope.Bind(new EmbyItem { Id = "episode-pinned-left", Name = "第 1 集", Type = EmbyItemType.Episode });
+            var card = new CardItem(item, fixture.Images, 300, wide: true, captionLeft: true);
+            try
+            {
+                Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Left, card.TitleAlignment);
+                Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 8, 0, 0), card.TextMargin);
+            }
+            finally
+            {
+                card.AbandonPoster();
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Default);
+            }
+        }));
         Test("回退卡片展示：恢复单行标题与图标缺图占位", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

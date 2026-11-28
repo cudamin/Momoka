@@ -36,6 +36,9 @@ public sealed partial class CardShelf : ObservableObject
     private readonly bool _indicators;
     private readonly bool _sourceLine;
 
+    /// <summary>这一排是集列表（详情页「更多来自」、人物页「集」）：标题固定靠左，不跟全局对齐换边。</summary>
+    private readonly bool _captionLeft;
+
     /// <summary>
     /// 这一排卡片自己的高宽比（高 ÷ 宽），null 就是按宽卡那一档走 16:9 或 2:3。
     /// 音乐库那一排是方形的专辑封面（1:1），和音乐墙同一形状；那两档里没有 1 这个值。
@@ -77,9 +80,13 @@ public sealed partial class CardShelf : ObservableObject
     /// 这一排卡片自己的高宽比（高 ÷ 宽），null 就是 <paramref name="wide"/> 那两档。主页音乐库那一排给 1
     /// —— 专辑封面是方的，2:3 的框会把上下裁掉；行高和每张卡的高都从它算，两处必须用同一个数。
     /// </param>
+    /// <param name="captionLeft">
+    /// True for 集列表 shelves. Their captions stay left even when 设置 → 界面 →「封面文字对齐」is 居中; see
+    /// <see cref="CardItem"/>'s <c>captionLeft</c>.
+    /// </param>
     internal CardShelf(string title, EmbyImageStore images, int width, bool wide, bool indicators = true,
         string? libraryId = null, HomeLayout.HomeRowTarget target = HomeLayout.HomeRowTarget.None,
-        bool sourceLine = false, bool preferShowThumb = false, double? aspect = null)
+        bool sourceLine = false, bool preferShowThumb = false, double? aspect = null, bool captionLeft = false)
     {
         Title = title;
         _images = images;
@@ -89,6 +96,7 @@ public sealed partial class CardShelf : ObservableObject
         _sourceLine = sourceLine;
         _preferShowThumb = preferShowThumb;
         _aspect = aspect;
+        _captionLeft = captionLeft;
         LibraryId = libraryId;
         Target = target;
 
@@ -223,7 +231,8 @@ public sealed partial class CardShelf : ObservableObject
         Cards.ResetDeferred(items, item => new CardItem(item, _images, _width, _wide,
             subtitle?.Invoke(item), _indicators, page is not null && ItemDetail.IsCurrentEpisode(item, page),
             title: title?.Invoke(item), rowInfo: rowInfo?.Invoke(item),
-            sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb));
+            sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
+            captionLeft: _captionLeft));
     }
 
     /// <summary>
@@ -313,7 +322,8 @@ public sealed partial class CardShelf : ObservableObject
 
         foreach (var (item, subtitle) in items)
             Cards.Add(new CardItem(item, _images, _width, _wide, subtitle, _indicators,
-                sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb));
+                sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
+                captionLeft: _captionLeft));
     }
 
     /// <summary>
@@ -324,7 +334,8 @@ public sealed partial class CardShelf : ObservableObject
     internal CardItem NewCard(EmbyItem item) =>
         new(item, _images, _width, _wide, _cardSubtitle?.Invoke(item), _indicators,
             title: _cardTitle?.Invoke(item), rowInfo: _cardRowInfo?.Invoke(item),
-            sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb);
+            sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
+            captionLeft: _captionLeft);
 
     /// <summary>
     /// The same, for a shelf drawn as 列表 rows rather than as cards — 详情页's 单集 list. Its own path
@@ -345,6 +356,7 @@ public sealed partial class CardShelf : ObservableObject
         foreach (var item in items)
             Cards.Add(new CardItem(
                 item, _images, _width, _wide, subtitle: null, _indicators,
-                ItemDetail.IsCurrentEpisode(item, page), preferShowThumb: _preferShowThumb));
+                ItemDetail.IsCurrentEpisode(item, page), preferShowThumb: _preferShowThumb,
+                captionLeft: _captionLeft));
     }
 }
