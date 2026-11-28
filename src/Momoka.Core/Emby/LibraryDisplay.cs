@@ -682,8 +682,8 @@ public static class LibraryCardText
     private static string Segment(EmbyItem item, LibraryField field) => field switch
     {
         // 「标题」在卡片上是上面那一行，不进这一行；只有单集例外 —— 一集的名字在「集」那一页上认不出是第几集，
-        // 所以把「S01E02」这一段放在最前面，与详情页的单集列表同一个说法。
-        LibraryField.Title => item.Type == EmbyItemType.Episode ? item.EpisodeCode : "",
+        // 所以把「S01:E02」这一段放在最前面，与详情页的单集列表同一个说法。
+        LibraryField.Title => item.Type == EmbyItemType.Episode ? item.EpisodeDisplayCode : "",
         LibraryField.CommunityRating => item.CommunityRating is { } community and > 0
             ? community.ToString("0.0#", CultureInfo.InvariantCulture)
             : "",
@@ -712,10 +712,10 @@ public static class LibraryCardText
             ? fps.ToString("0.###", CultureInfo.InvariantCulture) + " fps" : "",
         LibraryField.AudioCodec => item.DefaultMediaSource?.AudioStreams.FirstOrDefault()?.Codec ?? "",
 
-        // 单集多出来的两项。集号写 SxxExx 而不是光一个数字：这一页是一条条单集排下来的，脱离季号
+        // 单集多出来的两项。集号写 Sxx:Exx 而不是光一个数字：这一页是一条条单集排下来的，脱离季号
         // 的「5」在表里读不出是第几季的第几集（网页端那一列只写数字，这里没有照抄）。
         LibraryField.SeriesName => item.Type == EmbyItemType.Episode ? item.SeriesName ?? "" : "",
-        LibraryField.EpisodeNumber => item.Type == EmbyItemType.Episode ? item.EpisodeCode : "",
+        LibraryField.EpisodeNumber => item.Type == EmbyItemType.Episode ? item.EpisodeDisplayCode : "",
         _ => ""
     };
 

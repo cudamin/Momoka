@@ -1095,10 +1095,15 @@ public sealed class EmbyItem
         }
     }
 
-    /// <summary>"S01E02" when both numbers are known.</summary>
+    /// <summary>"S01E02" when both numbers are known; download names and player titles keep this form.</summary>
     [JsonIgnore]
     public string EpisodeCode =>
         ParentIndexNumber is { } season && IndexNumber is { } episode ? $"S{season:00}E{episode:00}" : "";
+
+    /// <summary>"S01:E02" for media-library text — cards, table cells and shelf subtitles.</summary>
+    [JsonIgnore]
+    public string EpisodeDisplayCode =>
+        ParentIndexNumber is { } season && IndexNumber is { } episode ? $"S{season:00}:E{episode:00}" : "";
 
     /// <summary>What a poster card shows under the title.</summary>
     [JsonIgnore]
@@ -1108,7 +1113,7 @@ public sealed class EmbyItem
         {
             if (Type == EmbyItemType.Episode)
             {
-                var code = EpisodeCode;
+                var code = EpisodeDisplayCode;
                 return code.Length > 0 ? $"{code}  ·  {SeriesName}" : SeriesName ?? "";
             }
 

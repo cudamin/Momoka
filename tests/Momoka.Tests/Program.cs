@@ -746,6 +746,7 @@ internal static class Program
         HomeLibraryCoverTests.Register();
         LibraryTotalTests.Register();
         HomeResumeTextTests.Register();
+        HomeNextUpTextTests.Register();
         ResumeRowTests.Register();
         UiLifecycleTests.Register();
         StartIntentTests.Register();

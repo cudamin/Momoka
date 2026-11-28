@@ -46,6 +46,10 @@
 
 **合并到本地 master。** 按用户令「合并」，从分支 `8e74a99` 非快进合入 master（合并前 `a356003`），合并提交 `ab7ab55`；本次产品与测试六个路径、Jellyfin 文档与台账合并后与分支逐字节一致，PROGRESS 为双方条目并存。合并后主树 Shell 与测试重编译均 0 警告 0 错误，主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（151893 ms），架构 **7/7**；受影响夹具 **30 通过／23 失败**，本用例通过，其余 23 条与分支相同的既有「单线程夹具等待超时」。按「仅合并不触发全量验证、探针或发布」，未重跑质量闸门、未跑新探针、未刷新主树 `Momoka.lnk`，未推送。桌面「接下来看对齐」快捷方式仍指向分支发布目录。
 
+**卡片文案追加（工作树分支，待合并）。** 用户再附网页端与 Momoka 的「接下来」卡片对照截图，令「显示的文本要和网页端一致」，随后明确「保留SXX:EXX，只修接下来看那一栏」。查 jellyfin-web v10.10.7：`src/components/cardbuilder/cardBuilder.js` 第 526–536 行把单集外置卡片第一行写成 `item.SeriesName`，第 558–570 行再取 `itemHelper.getDisplayName`；`src/components/itemHelper.js` 第 32–52 行对单集写 `S季:E集 - 集名`（如 `S1:E1 - Blade.Runner`，不补零）。Momoka 原先把集名放标题、把 `S01E01 · 剧名` 放第二行。新增 Core 的 `HomeNextUpText`：只接管 Jellyfin 单集的标题与第二行，标题取剧名（缺剧名交回原卡），第二行取现成的 `ItemDetail.EpisodeLabel`；`HomeViewModel` 仅把 `HomeLayout.NextUp` 的标题/副标题回调接到它。继续观看仍走 `HomeResumeText`（`S01E29 - 集名` 含补零），库墙与详情页仍用 `CardSubtitle`（`S01E01 · 剧名`），其它来源也保持原样。产品提交 `83c6fbd`；为了在整合后的代码上验证，随后把 master `831d5e5` 并入分支（合并提交 `fafa7ef`），无冲突。
+
+**追加验证。** 新增 `HomeNextUpTextTests` 9 条（Jellyfin 剧名与 `S1:E1 - 集名`、缺剧名/缺编号、Emby/飞牛/Plex 与电影/剧集/季不接管，并钉住原 `CardSubtitle` 不变）；`LibraryResumePagingTests` 的首页用例增加真实 `HomeViewModel` 卡片 `Title`/`Subtitle` 断言。合并后 Shell 与测试 0 警告 0 错误，主 `Momoka.Tests` **5427/5427**、0 失败 0 跳过（156730 ms）；首页夹具 **30 通过／23 失败**，本用例通过，23 条仍为该夹具既有超时；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-160028`）。体验版重发通过：549 文件／291.8 MB，`ProductVersion=0.3.4+fafa7ef`，`Momoka.exe` 668160 字节 SHA256 `02182C9F399EEC5AC329C7ED8E30522435D8547FC792968313CEB0FFE183F130`，`Momoka.dll` 10489344 字节 SHA256 `EC84F04D4F1D7F9CF1EF046F7EAD600AB066B149AABB49610E02D01A53AC9BC4`；桌面 `接下来看对齐.lnk` 仍回读为本树发布目录。未在实机截图核对新文案，未合并 master、未推送。
+
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
 用户令「在设置关于中新增一个问题反馈栏 https://github.com/cudamin/Momoka/issues」，并要求先读项目规则、新建工作树分支。工作树 `C:\Users\89400\.doubao\worktrees\feedback-entry\Momoka`，基准 `a186024`，分支 `doubao/feedback-entry`。

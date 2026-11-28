@@ -739,6 +739,7 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         HomeLayout.Libraries => _ => "",
         HomeLayout.Resume => HomeResumeText.Subtitle,
+        HomeLayout.NextUp => item => HomeNextUpText.Subtitle(item, SourceKind(item)),
         // 专辑卡的第二行和音乐墙一样写艺术家；专辑名已经在标题那一行。
         _ => IsMusicRow(key) ? (Func<EmbyItem, string?>)(item => MusicCatalog.WallSubtitle(item)) : null
     };
@@ -747,8 +748,12 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         HomeLayout.Libraries => item => SourceCaption.Prefix(item.Name, item.Source, ShowAccountNames),
         HomeLayout.Resume => HomeResumeText.Title,
+        HomeLayout.NextUp => item => HomeNextUpText.Title(item, SourceKind(item)),
         _ => null
     };
+
+    private static MediaServerKind SourceKind(EmbyItem item) =>
+        item.Source?.Connection.ServerKind ?? MediaServerKind.Emby;
 
     /// <summary>
     /// 装到了东西的排一律横着排，并把矮窗档那一排按当前开关搬进搬出。重载和暖恢复共用这一段，

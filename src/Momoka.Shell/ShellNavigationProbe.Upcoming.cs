@@ -61,7 +61,7 @@ internal sealed partial class ShellNavigationProbe
                     .ToString("M月d日dddd", System.Globalization.CultureInfo.GetCultureInfo("zh-CN")), "预告没有按播出日期分组");
             Require(page.ViewModel.UpcomingDays[1].Cards.Count == 4, "同一天的预告没有排在同一组");
             Require(page.ViewModel.Cards[0].Title == "JOJO的奇妙冒险"
-                && page.ViewModel.Cards[0].Subtitle == "S6:E5 - 来自远方的恐怖分子"
+                && page.ViewModel.Cards[0].Subtitle == "S06:E05 - 来自远方的恐怖分子"
                 && page.ViewModel.Cards[0].Item.Name == "来自远方的恐怖分子", "预告两行文案不对或改坏真实条目");
             Require(page.ViewModel.AlphaVisibility == Visibility.Collapsed && page.ViewModel.SettingsVisibility == Visibility.Collapsed,
                 "预告页仍有不生效的字母跳转或设置");

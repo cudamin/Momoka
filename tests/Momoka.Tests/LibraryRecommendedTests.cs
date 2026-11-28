@@ -173,7 +173,7 @@ internal static class LibraryRecommendedTests
 
         Test("推荐页：单集的第二行是「SxxExx - 集名」", () =>
         {
-            Assert.Equal("S01E07 - 敏北", LibraryRecommended.Subtitle(new EmbyItem
+            Assert.Equal("S01:E07 - 敏北", LibraryRecommended.Subtitle(new EmbyItem
             {
                 Type = EmbyItemType.Episode,
                 Name = "敏北",
@@ -182,7 +182,7 @@ internal static class LibraryRecommendedTests
             }));
             // 没有集号时只写集名，没有集名时只写集号 —— 不留下一个孤零零的「 - 」。
             Assert.Equal("敏北", LibraryRecommended.Subtitle(new EmbyItem { Type = EmbyItemType.Episode, Name = "敏北" }));
-            Assert.Equal("S02E05", LibraryRecommended.Subtitle(new EmbyItem
+            Assert.Equal("S02:E05", LibraryRecommended.Subtitle(new EmbyItem
             {
                 Type = EmbyItemType.Episode,
                 Name = "",
