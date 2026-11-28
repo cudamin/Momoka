@@ -1,3 +1,17 @@
+## 2026-11-28 封面说明文字全应用居中（分支未合并／待统一验证）
+
+用户令「主页和媒体库详情页封面下方的文本改为居中」，要求先读项目规则、新增工作树分支并在该分支里动手；澄清「媒体库详情页」时选定「全部封面卡」，范围于是是主页、媒体库页面、条目详情页（含人物页）与音乐库专辑格，不是某一个页。工作树 `C:\Users\89400\.doubao\worktrees\center-cover-text\Momoka`，分支 `doubao/center-cover-text`，基点 master `831d5e5`，产品提交 `f9dd966`。
+
+**改法。** `PosterCard` 四行说明文字（标题、副标题、来源行、宣传语）的 `TextAlignment` 写死 `Center`，注释里记下用户原话与日期；`CardItem` 的 `CenteredText`/`TitleAlignment` 开关随之退役，`TextMargin` 纵向统一走原先居中卡那一档的 4 DIP（Jellyfin 卡式版式仍是 10/6/10/10）。原先只有索引卡、飞牛横幅、收藏、「即将播出」几档居中，其余左对齐，同一面墙两种排法；现在全应用一个口径，`LibraryViewModel` 与收藏卡上的 `centeredText:` 传参一并删除。音乐库 `MusicTileTemplate` 走另一份模板，两行文字同步居中。
+
+**测试（先改契约再改实现口径）。** `CardPresentationTests` 删掉按服务器判断 `CenteredText` 的旧断言，新增「封面说明文字：四行都居中，纵向留白走居中那一档」，读 `PosterCard.xaml` 四个 `TextBlock` 与 `MusicTileTemplate` 两行，并验 `CardItem.TextMargin` 为 `(0,4,0,0)`。索引页探针的「名字居中」改为量实际渲染的 `TitleLine`（`ShellNavigationProbe.LibraryBrowse`），不再读卡片模型开关。
+
+**验证。** 全方案 Release 构建 0 警告，唯一 1 错误是 master 既有 R046 源 pin（`LibMpvBackend.cs` actual `67871a12…` vs pin `84ececff…`，非本批，另一会话未更新），`Momoka.Shell`、`Momoka.PageContractTests`、`Momoka.Tests` 与 8 个编译 `CardItem` 的测试项目均生成成功；`Momoka.PageContractTests` **436/436**（含新增项），主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（157387 ms），`dotnet format whitespace --verify-no-changes` 退出 0，`tools/check-diff.ps1` 7 文件全过。证据 `artifacts/cover-caption-center/`（`solution-build.log`、`pagecontracts.log`、`main-tests.log`、`format.log`、`home-window.png`）。新工作树首轮构建因 `Momoka.DetailImageArrivalTests/SourceExtractor` 未预建而红（仓库既有环境问题，见 2026-11-27 同款记录），显式补建其 Release 程序集后复跑，未改仓库。
+
+**运行证据。** 本树 Release 输出启动，顶层窗口标题 `Momoka`；主页截图目视「媒体库」「继续观看」两排骨架的标题与季集行都居中，卡片左右留白一致。媒体库页面、详情页与人物页未逐页目视（同一 `PosterCard`）。
+
+**未做。** 未发布体验版、未跑探针或验收截图（日常 UI 默认不跑）；五主题、高对比、跨 DPI、760/600 窄窗与英文界面的实际观感未验；未推送。分支与工作树保留，**待用户令合并**，合并时归入待交付批次台账。
+
 ## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
 用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。
