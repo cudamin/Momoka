@@ -1,3 +1,21 @@
+## 2026-11-28 订阅悬停预览的编辑键改为铅笔图标＋「编辑」，共用操作键改矢量圆角（分支 doubao/subscribe-icon，日常界面批次，待合并）
+
+用户先附主页订阅悬停预览截图一句：「这个编辑订阅按钮改为 图标+订阅」；随后又令「订阅改为编辑，然后合并」，并附「播放」键的局部截图说「按钮边缘感觉有锯齿，一起修了」。工作树 `C:\Users\89400\.doubao\worktrees\subscribe-icon\Momoka`，分支 `doubao/subscribe-icon`，基点 master `ee37e4c`，产品提交 `6349fa4`（图标＋「订阅」）与 `c4d0184`（可见字改「编辑」＋共用操作键矢量圆角）。
+
+**文案。** `CardPreview.xaml` 里订阅预览右上角那颗键换成铅笔字形 `E70F` ＋标签「编辑」，图标＋字沿用同一格播放键的排法（横向 `StackPanel`、间距 8、图标字号 `EgCaptionFontSize`）。按钮仍接 `EgPreviewActionButtonStyle`（40 高、14,8 内边距、16 圆角），外层 19 内边距与 `ShowEditSubscription()` 按实测宽度给标题让位的逻辑都没动——字变短，标题自然多占一点。动作语义没有丢：按钮的 `AutomationProperties.Name` 与 `ToolTipService.ToolTip` 仍走 resw 写「编辑订阅」（英文 `Edit subscription`），可见字单独一个键 `CardPreview_EditSubscriptionLabel.Text` 写「编辑」／`Edit`；原来的 `CardPreview_EditSubscription.Content` 键在两份 resw 里一并退役。
+
+**锯齿。** 用户截图里的按钮是封面悬浮的「播放」键，与「编辑」键、侧栏「查看更多」共用 `EgPreviewActionButtonStyle`。默认强调键模板把底色和 1 DIP 边线都交给 `ContentPresenter` 的圆角蒙版，两层分别裁剪，16 DIP 圆角上会出阶梯；这里照 2026-11-05 首页详情键的既有结论，把模板换成同一颗圆角 `Rectangle x:Name="Surface"` 同时画底色和边线，`RadiusX`／`RadiusY` 由 `TopLeftCornerRadiusDoubleValueConverter`／`BottomRightCornerRadiusDoubleValueConverter` 从按钮 `CornerRadius`（`EgMediaActionCornerRadius=16`）转换；`Normal` 走 `TemplateBinding`，`PointerOver`／`Pressed`／`Disabled` 分别换 `AccentButtonBackground*`／`AccentButtonBorderBrush*`／`AccentButtonForeground*`，系统焦点环、键盘与高对比语义不变。底色仍取系统强调键资源（`ThemeHost` 并不覆盖 `AccentButtonBackground`），本次没有改颜色来源。`CardPreview.xaml` 与 `ShellPage.xaml` 里两处过时的「10 圆角」注释一并改成 16。
+
+**测试。** `HoverMotionTests` 那条订阅悬停契约按按钮块断言：按钮块内含 `Glyph="&#xE70F;"`、`x:Uid="CardPreview_EditSubscriptionLabel"`、`Text="编辑"`、`Spacing="8"`，不再有 `Content="编辑订阅"`；两份 resw 都含标签／无障碍名称／提示三个键，且 `CardPreview_EditSubscription.Content` 已不存在。同文件另加共享样式断言：模板含 `Rectangle x:Name="Surface"`、`StrokeThickness="1"`、两个圆角转换器与 `PointerOver`／`Disabled` 的 `Surface.Fill` 换键。
+
+**闸门与回归。** Shell Release/x64 **0 警告 0 错误**（`artifacts/code-review/subscribe-icon-shell-build-3.log`）；`Momoka.PageContractTests` **438/438**、0 失败 0 跳过（3767 ms，`subscribe-icon-pagetests-3.log`）；主 `Momoka.Tests` **5432/5432**、0 失败 0 跳过（160057 ms，`subscribe-icon-tests-3.log`）；`dotnet format whitespace --verify-no-changes` 退出 0，`git diff --check` 干净；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-201907`），架构依赖通过，重复率 0.47%（69 段，预算 70 段／1%）；构建由上面的 Shell Release 编译另行覆盖（全方案构建仍被既有 `R046` 源 pin 挡住）。
+
+**运行证据。** 匿名 `--probe-shell --probe-section shell --screen 1`（`shell-probe-20261128-120155094-18544`）**17 项、16 过、1 红**：红项是「侧边栏模式、导航与宽窄布局」在开关侧栏后要求滚动位置保持 120，实际落到 434（`offset=120/434 extent=1860 viewport=424`）。同一条在 master 基点 `ee37e4c` 的主树发布件上用同命令、同分区复跑同样红（`shell-probe-20261128-120929188-18108`），与本批无关；未改探针或放宽断言。与本批直接相关的「侧边栏媒体库预览封面按钮与宽窄布局」通过；截图 `sidebar-subscription-preview-760-screen.png` 里「查看更多」键的边缘平滑，量得 39–40 px 高、86 px 宽、16 圆角、上下曲线对称，说明模板里的跨字典圆角转换器在运行时可解析、矢量边线已生效（局部 8 倍图 `artifacts/code-review/sidebar-more-edge-8x.png`）。第二轮 shell 复跑（`shell-probe-20261128-120709024-29860`）的「登录页两步流程」还因另一实例的 mpv 窗口压住探针窗口被像素守卫拦下，属桌面占用，不计产品结果。真实订阅悬停的编辑键、五套主题／高对比、760/600 窄窗、英文界面、跨 DPI 与读屏仍未实屏核。
+
+**体验版（分支）。** 最终提交上 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅图标` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+c4d018455b78ffdde513da9382bf4c0f7bde7653`，`Momoka.exe` 668160 字节 SHA256 `1ECBB28D75B714B61C1FFDD0EDD675FDFAA46C86433470368F5154E4A8265FAD`，`Momoka.dll` 10494976 字节 SHA256 `18D7B3D1CFBC2514FD43EAB2720A4C2A0460D1A07CC995CC5E3C8CA635D1FF01`；桌面 `订阅图标.lnk` 的目标与工作目录回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 真实订阅悬停时的观感（图标笔画、字距、按钮宽度与标题让位）、五套固定深色与跟随系统深浅、浅色、高对比、760/600 窄窗、英文界面、跨 DPI、Narrator／触摸都没实屏核过；编辑键本身未进探针截图，运行证据来自同一支样式的「查看更多」键。分支未合入 master、未推送；工作树、分支与 `订阅图标.lnk` 保留待合并后清理，合并后在主树重编译、复验并发布日常 `Momoka.lnk`。
+
 ## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（主树 master，已合并／待统一验证）
 
 用户令两条：「1.参考网页端源码在更多按钮菜单中新增移除识别按钮（集是没有这个按钮的，具体哪些地方要加你参考源码）2.移除识别页面的 移除识别 按钮，搜索按钮调整大小后移动到取消按钮左边，完了自动合并」。同一工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`、分支 `doubao/dialog-button-radius`，接在上一批（`de634ac`／`1d20b54`）之后。

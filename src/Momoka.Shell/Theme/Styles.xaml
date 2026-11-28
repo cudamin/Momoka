@@ -678,14 +678,70 @@
       用主题色、圆角与封面悬浮一致」）：封面悬浮的播放／编辑键和侧栏折叠预览的「查看更多」共用这一份，
       两处各写一遍迟早只改一处。
 
-      底色、悬停、按下、禁用和高对比度都交给系统的强调键模板（EgPrimaryButtonStyle 那条链），
-      换主题时由 ThemeHost 涂的那几支强调色画刷当场跟着变，不在这里另写颜色。
-      几何取封面悬浮原来那颗键的读数：40 高、14,8 内边距、10 圆角 —— 侧栏预览那颗照此对齐。
+      底色、悬停、按下、禁用和高对比度都取系统的强调键资源（AccentButtonBackground* / Foreground* / BorderBrush*），
+      不在这里另写颜色；跟随主题与高对比的那部分仍由主题换色和系统资源负责。
+      几何取封面悬浮原来那颗键的读数：40 高、14,8 内边距、16 圆角（EgMediaActionCornerRadius）—— 侧栏预览那颗照此对齐。
+
+      2026-11-28 用户指着悬停预览的「播放」键说「按钮边缘感觉有锯齿」：默认强调键模板把底色和 1 DIP 边线都交给
+      ContentPresenter 的圆角蒙版，底色与边线分别裁剪，小圆角上会出阶梯。这里照 2026-11-05 首页详情键的矢量做法，
+      改由同一个圆角 Rectangle 同时画底色和边线；三态仍换强调键资源，系统焦点环、键盘、禁用与高对比语义不变。
+      Radius 直接跟按钮的 CornerRadius 走，改 EgMediaActionCornerRadius 时不用再改第二处。
     -->
     <Style x:Key="EgPreviewActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
         <Setter Property="Padding" Value="14,8" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Fill" Value="{ThemeResource AccentButtonBackgroundPointerOver}" />
+                                        <Setter Target="Surface.Stroke" Value="{ThemeResource AccentButtonBorderBrushPointerOver}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Fill" Value="{ThemeResource AccentButtonBackgroundPressed}" />
+                                        <Setter Target="Surface.Stroke" Value="{ThemeResource AccentButtonBorderBrushPressed}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Surface.Fill" Value="{ThemeResource AccentButtonBackgroundDisabled}" />
+                                        <Setter Target="Surface.Stroke" Value="{ThemeResource AccentButtonBorderBrushDisabled}" />
+                                        <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundDisabled}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                        <Rectangle x:Name="Surface"
+                            Fill="{TemplateBinding Background}"
+                            Stroke="{TemplateBinding BorderBrush}"
+                            StrokeThickness="1"
+                            RadiusX="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}}"
+                            RadiusY="{Binding CornerRadius, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource BottomRightCornerRadiusDoubleValueConverter}}"
+                            Stretch="Fill" IsHitTestVisible="False" UseLayoutRounding="False" />
+                        <ContentPresenter x:Name="ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            ContentTransitions="{TemplateBinding ContentTransitions}"
+                            Foreground="{TemplateBinding Foreground}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                            AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!--

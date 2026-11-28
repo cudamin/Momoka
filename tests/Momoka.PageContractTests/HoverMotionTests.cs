@@ -173,10 +173,26 @@ internal static class HoverMotionTests
 
             // 2026-11-24 用户令「右上角添加一个编辑订阅按钮」：媒体预播放键的位置在订阅模式换成编辑键，
             // 标题按它的实际宽度让位；点它抛出 EditRequested，由宿主接上同一条订阅编辑窗口。
-            Assert.Contains("AutomationProperties.AutomationId=\"CardPreviewEditSubscription\"", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
-            Assert.Contains("x:Name=\"EditSubscriptionSlot\"", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
-            Assert.Contains("CardPreview_EditSubscription.Content", Read("src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));
-            Assert.Contains("CardPreview_EditSubscription.Content", Read("src/Momoka.Shell/Strings/en-US/Resources.resw"));
+            // 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」，随后「订阅改为编辑」：可见字只剩「编辑」，
+            // 动作语义交给铅笔图标和仍写「编辑订阅」的无障碍名称／悬停提示；中英资源键一一对齐。
+            var cardXaml = Read("src/Momoka.Shell/Views/CardPreview.xaml");
+            Assert.Contains("AutomationProperties.AutomationId=\"CardPreviewEditSubscription\"", cardXaml);
+            Assert.Contains("x:Name=\"EditSubscriptionSlot\"", cardXaml);
+            var editButton = cardXaml[cardXaml.IndexOf("x:Name=\"EditSubscriptionButton\"", StringComparison.Ordinal)..];
+            editButton = editButton[..editButton.IndexOf("</Button>", StringComparison.Ordinal)];
+            Assert.Contains("Glyph=\"&#xE70F;\"", editButton);
+            Assert.Contains("x:Uid=\"CardPreview_EditSubscriptionLabel\"", editButton);
+            Assert.Contains("Text=\"编辑\"", editButton);
+            Assert.Contains("Spacing=\"8\"", editButton);
+            Assert.DoesNotContain("Content=\"编辑订阅\"", editButton);
+            foreach (var locale in new[] { "zh-Hans", "en-US" })
+            {
+                var resw = Read($"src/Momoka.Shell/Strings/{locale}/Resources.resw");
+                Assert.Contains("CardPreview_EditSubscriptionLabel.Text", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", resw);
+                Assert.DoesNotContain("CardPreview_EditSubscription.Content", resw);
+            }
             Assert.Contains("internal event EventHandler? EditRequested;", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Visible;", preview);
             Assert.Contains("EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
@@ -325,6 +341,14 @@ internal static class HoverMotionTests
             shared = shared[..shared.IndexOf("</Style>", StringComparison.Ordinal)];
             Assert.Contains("BasedOn=\"{StaticResource EgPrimaryButtonStyle}\"", shared);
             Assert.Contains("<Setter Property=\"CornerRadius\" Value=\"{StaticResource EgMediaActionCornerRadius}\" />", shared);
+            // 2026-11-28 用户报「按钮边缘感觉有锯齿」：底色和 1 DIP 边线交给同一颗圆角 Rectangle 画，
+            // 不再让 ContentPresenter 的圆角蒙版把两层分别裁剪；三态仍换强调键资源，半径跟按钮的 CornerRadius 走。
+            Assert.Contains("<ControlTemplate TargetType=\"Button\">", shared);
+            Assert.Contains("<Rectangle x:Name=\"Surface\"", shared);
+            Assert.Contains("StrokeThickness=\"1\"", shared);
+            Assert.Contains("Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}", shared);
+            Assert.Contains("<Setter Target=\"Surface.Fill\" Value=\"{ThemeResource AccentButtonBackgroundPointerOver}\" />", shared);
+            Assert.Contains("<Setter Target=\"Surface.Fill\" Value=\"{ThemeResource AccentButtonBackgroundDisabled}\" />", shared);
 
             var card = Read("src/Momoka.Shell/Views/CardPreview.xaml");
             Assert.DoesNotContain("EgSecondaryButtonStyle", card);
