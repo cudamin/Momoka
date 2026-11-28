@@ -48,7 +48,8 @@ internal static partial class ScrobblingServiceTests
                     _ => [target]
                 };
                 fixture.Douban.SearchDetail = new(84, example == "wrong-detail" ? "示例剧 续篇" : "示例剧 Fixture Original",
-                    example == "wrong-count" ? 2 : 1) { Year = example == "wrong-year" ? 2023 : 2024 };
+                    example == "wrong-count" ? 2 : 1)
+                { Year = example == "wrong-year" ? 2023 : 2024 };
                 using var service = new ScrobblingService(fixture.Settings, PassthroughSecretProtector.Instance,
                     fixture.Bangumi, fixture.Douban, null, identityLookup: moviePilot);
                 await service.CreateAttempt(fixture.Ticket(), fixture.Scope, Request())!.FinishAsync(90, true);

@@ -174,7 +174,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (!forBangumi && !requireEpisode && match is { DoubanId: null, DoubanLookupFailed: false, DoubanSearch: { } search })
             {
                 var found = await RunStageAsync(async () => new LookupResult(match with
-                    { DoubanId = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false) }),
+                { DoubanId = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false) }),
                     Current, token, _ => "豆瓣网站查询失败，请检查登录状态后重试", "豆瓣网站查询超时，已跳过同步",
                     reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
                 if (found?.Match is not { } resolved || !Current() || token.IsCancellationRequested) return null;

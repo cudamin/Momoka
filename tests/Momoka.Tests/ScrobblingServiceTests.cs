@@ -823,7 +823,9 @@ internal static partial class ScrobblingServiceTests
             var bangumi = fixture.BangumiTransport;
             bangumi.SearchResults = JsonSerializer.Serialize(new
             {
-                total = 21, limit = 20, offset = 0,
+                total = 21,
+                limit = 20,
+                offset = 0,
                 data = Enumerable.Range(201, 20).Select(id => new { id, type = 2, name = "Unrelated " + id })
             });
             bangumi.SearchSecondPage = """
