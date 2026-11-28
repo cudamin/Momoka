@@ -12,7 +12,7 @@
 
 ## 2026-11-28 详情按钮改为半透明叠层，按钮亚克力档退役（主树 master，已合并／待统一验证）
 
-用户令「这些按钮改成其他材质」，附图是沉浸详情页的字幕闭合框与「播放/连播/未看/收藏/更多」一排；确认材质为「半透明面色（叠层）」，并选定「退役这组选项」。工作树 `C:/Users/89400/.doubao/worktrees/detail-buttons-material/Momoka`，分支 `doubao/detail-buttons-material`，基点 master `17f43ef`，产品提交 `6efb7ec`。
+用户令「这些按钮改成其他材质」，附图是沉浸详情页的字幕闭合框与「播放/连播/未看/收藏/更多」一排；确认材质为「半透明面色（叠层）」，并选定「退役这组选项」。原工作树 `C:/Users/89400/.doubao/worktrees/detail-buttons-material/Momoka`，原分支 `doubao/detail-buttons-material`，基点 master `17f43ef`，产品提交 `6efb7ec`。
 
 **改法。** 媒体详情与 MoviePilot 订阅详情的按钮、闭合选择框改用 `ControlBackgroundBrushes.Apply(percent, tint)`：非高对比时 `AlwaysUseFallback=true`，`FallbackColor` 为按钮色（当前 `#808080`），`Opacity` 为 `ControlBackgroundOpacity/100`（当前 0.3554），悬停/按下/禁用按原 15/21/8 曲线补档；高对比度落系统实色，商店模式仍走页面固定薄白面。`ControlBackgroundBrushes` 的亚克力分支只为探针与旧夹具保留，产品无入口。
 
@@ -20,7 +20,9 @@
 
 **验证。** `Momoka.Tests` **5415/5415**、0 失败 0 跳过；`Momoka.AppearanceOpacityTests` **64/64**；`Momoka.Core`/`Momoka.Shell`/`Momoka.Tests` Release 均 0 警告 0 错误；`dotnet format whitespace` 通过；质量入口 `-SkipBuild -SkipDuplication` **7/7**（`artifacts/quality/20261128-140850`：脚本、文档链接、官网镜像、文档命令、凭据、架构 7/7、diff 全过）。匿名 `library` 探针 **48 项、41 过、7 红**，按钮相关的「电影/剧/季页面的宽窗沉浸、窄窗紧凑与无图恢复」与三张详情自定义页均通过；`moviepilot` **38 项、37 过、1 红**，订阅详情与沉浸/简洁切换通过，唯一红是已登记的轮播折叠阈值 1128.8→0；`materials` 首条在设置卡片旧断言处停下，`factory-overlay` 读数 `#FF808080`/0.3925 正确，红项与本批无关。实屏 `detail-column-selectors-emby-dark.png`、`mp-subscription-immersive-760.png` 已目视，证据归档 `artifacts/detail-buttons-material/`。
 
-**基线红与待办。** 全方案构建仍被 `Momoka.NaturalContinuationCallerTests` 的 `LibMpvBackend.cs` source pin 挡住（`cd9c7eb` 12:37 改动后实际 `67871a12…`，`SourcePins.json` 期望 `84ececff…`），主树与工作树一致，属另一会话未更新 pin，本批未动播放源 pin；因此未跑全量 `tools/quality.ps1` 编译闸门。五套固定深色/跟随系统、高对比、跨 DPI 与 760/600 窄窗、悬浮播放键逐处截图仍待统一验证时补看；分支已合入本地 master，未推远端。
+**合并到本地 master。** 按用户令「合并」，从 `e039c3f` 非快进合入 master（合并前 `9dd45cb`），合并提交 `07dce66`。双方只在 PROGRESS 顶部冲突：保留反馈入口条目，本条目接在其后；`SettingsEnglish.json` 与 `SettingsPageStateTests` 自动合并。合并后全方案 Release **0 警告、1 错误**，唯一错误仍是上述 R046；主 `Momoka.Tests` **5416/5416**、0 失败 0 跳过（较分支的 5415 多出反馈入口新增项），`Momoka.AppearanceOpacityTests` **64/64**，`dotnet format whitespace` 通过。按「仅合并不触发全量验证、探针或发布」，未重跑探针、未刷新主树快捷方式，未推远端。分支清理：内容已全部进入 master、工作树干净且无独有提交；`git worktree remove --force` 报 `Filename too long`（Git 登记已移除），残留目录用 `\\?\` 长路径递归删除并回读不存在；`git branch -d doubao/detail-buttons-material`（was `e039c3f`）成功；`worktree list` 与 `prune --dry-run` 无残留。
+
+**基线红与待办。** 全方案构建仍被 `Momoka.NaturalContinuationCallerTests` 的 `LibMpvBackend.cs` source pin 挡住（`cd9c7eb` 12:37 改动后实际 `67871a12…`，`SourcePins.json` 期望 `84ececff…`），主树与工作树一致，属另一会话未更新 pin，本批未动播放源 pin；因此未跑全量 `tools/quality.ps1` 编译闸门。五套固定深色/跟随系统、高对比、跨 DPI 与 760/600 窄窗、悬浮播放键逐处截图仍待统一验证时补看；分支已合入本地 master 并清理，未推远端。
 
 ## 2026-11-28 豆瓣与 Bangumi 自动同步修复
 
