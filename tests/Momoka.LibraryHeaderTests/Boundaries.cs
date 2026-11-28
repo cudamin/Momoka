@@ -156,7 +156,7 @@ namespace Momoka.Shell.Views
         public LibraryPage? Page { get => ContentFrame.Content as LibraryPage; set => ContentFrame.Content = value; }
         public int Navigations { get; private set; }
         internal void OpenSearch() { Navigations++; Page = new LibraryPage(); Page.Apply(search: true); }
-        public void FocusTitle() => OnTitleSearchGotFocus(this, new());
+        public void FocusTitle() => ActivateTitleSearch();
     }
     internal static class TitleSearchTransition
     {
