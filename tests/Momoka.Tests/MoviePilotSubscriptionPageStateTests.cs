@@ -206,17 +206,46 @@ internal static class MoviePilotSubscriptionPageStateTests
             Assert.True(ReferenceEquals(Named("HeroOverview").ElementsBeforeSelf().Last(), Named("HeroGrid")));
             Assert.True(ReferenceEquals(Named("HeroOverview").ElementsAfterSelf().First(), Named("DetailActions")));
             var actions = Named("DetailActions");
+            // 2026-11-28 用户令「参考网页端源码美化订阅详情页的按钮」：搜索资源与播放取强调色浅底，
+            // 搜索字幕取信息色浅底，订阅入口取警告色浅底；AniBT、预告片、编辑仍是无色底。每颗带字的键
+            // 都经 ContentTemplate 长出一枚前置图标。Content 仍是字符串，探针与自动化名照旧读它。
+            var tones = new Dictionary<string, string>
+            {
+                ["SearchSubscription"] = "EgAccentActionButtonStyle",
+                ["SearchMediaSubtitles"] = "EgInfoActionButtonStyle",
+                ["ChooseSubscribeSeasons"] = "EgWarningActionButtonStyle",
+                ["PlayMediaLibraryItem"] = "EgAccentActionButtonStyle"
+            };
+            var templates = new Dictionary<string, string>
+            {
+                ["SearchSubscription"] = "EgSearchActionContent",
+                ["SearchAniBt"] = "EgSiteSearchActionContent",
+                ["SearchMediaSubtitles"] = "EgSubtitleActionContent",
+                ["ChooseSubscribeSeasons"] = "EgSubscribeActionContent",
+                ["PlayMediaLibraryItem"] = "EgPlayActionContent",
+                ["PlaySubscriptionTrailer"] = "EgTrailerActionContent",
+                ["EditSubscription"] = "EgEditActionContent"
+            };
             foreach (var name in new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons",
                          "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "EditSubscription", "MoreActions" })
             {
                 var button = Named(name);
-                var key = name == "MoreActions" ? "EgRoundButtonStyle" : "EgActionButtonStyle";
+                var key = name == "MoreActions" ? "EgRoundButtonStyle" : tones.GetValueOrDefault(name, "EgActionButtonStyle");
                 Assert.True(ReferenceEquals(button.Parent, actions));
                 Assert.Equal($"{{StaticResource {key}}}", (string?)button.Attribute("Style"));
                 Assert.Null(button.Attribute("CornerRadius"));
                 var style = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == key);
-                Assert.Equal("{StaticResource EgMediaActionCornerRadius}", (string?)style.Elements()
+                if (key != "EgActionButtonStyle" && key != "EgRoundButtonStyle")
+                    Assert.Equal("{StaticResource EgActionButtonStyle}", (string?)style.Attribute("BasedOn"));
+                Assert.Equal("{StaticResource EgMediaActionCornerRadius}", (string?)document.Descendants()
+                    .Single(element => (string?)element.Attribute(x + "Key") == "EgActionButtonStyle").Elements()
                     .Single(setter => (string?)setter.Attribute("Property") == "CornerRadius").Attribute("Value"));
+                if (name == "MoreActions") continue;
+                Assert.Equal($"{{StaticResource {templates[name]}}}", (string?)button.Attribute("ContentTemplate"));
+                var content = document.Descendants().Single(element =>
+                    (string?)element.Attribute(x + "Key") == templates[name]);
+                Assert.True(content.Descendants().Any(element => element.Name.LocalName == "FontIcon"),
+                    name + " 的前置图标没了");
             }
             // 同日用户令「TMDB IMDb 移到 一场生日，两个世界。 下面」。
             Assert.True(ReferenceEquals(Named("MediaSourceLinks").Parent, Named("HeroContent")));
