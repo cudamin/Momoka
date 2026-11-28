@@ -54,6 +54,10 @@
 
 **追加验证。** 新增 `HomeNextUpTextTests` 9 条（Jellyfin 剧名与 `S1:E1 - 集名`、缺剧名/缺编号、Emby/飞牛/Plex 与电影/剧集/季不接管，并钉住原 `CardSubtitle` 不变）；`LibraryResumePagingTests` 的首页用例增加真实 `HomeViewModel` 卡片 `Title`/`Subtitle` 断言。合并后 Shell 与测试 0 警告 0 错误，主 `Momoka.Tests` **5427/5427**、0 失败 0 跳过（156730 ms）；首页夹具 **30 通过／23 失败**，本用例通过，23 条仍为该夹具既有超时；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-160028`）。体验版重发通过：549 文件／291.8 MB，`ProductVersion=0.3.4+fafa7ef`，`Momoka.exe` 668160 字节 SHA256 `02182C9F399EEC5AC329C7ED8E30522435D8547FC792968313CEB0FFE183F130`，`Momoka.dll` 10489344 字节 SHA256 `EC84F04D4F1D7F9CF1EF046F7EAD600AB066B149AABB49610E02D01A53AC9BC4`；桌面 `接下来看对齐.lnk` 仍回读为本树发布目录。未在实机截图核对新文案，未合并 master、未推送。
 
+**集号补零与合并（2026-11-28，主树 master）。** 用户随后令「给所有媒体库的有用到SXX:EXX 都加上 :」，再令「把用SX:EX的都转换成SXX:EXX」，并要求「然后合并」。查证后把「展示用的集号」与「文件名/播放标题用的集号」拆开：新增 `EmbyItem.EpisodeDisplayCode`（`S01:E02`），库墙副标题、媒体库设置里的标题/集号列、推荐货架第二行、悬停资料行和详情页播放按钮都用它；`EpisodeCode` 仍是 `S01E02`，下载文件名、播放页标题与播放菜单不变。`ItemDetail.EpisodeLabel` 由 `S1:E2` 改成补零的 `S01:E02`，首页接下来、详情副标题、遗漏集、轮播与集页卡片随之统一；`LibraryUpcoming` 的季集与范围也补零（`S06:E05–07`，无季号时 `E05`），探针断言同步。这样拆是因为一开始直接改 `EpisodeCode` 后，下载文件名被 Windows 把冒号换成空格，成了 `攻壳机动队 S01 E02 崛起.mkv`，主套件当场咬住，随后按职责分开。
+
+产品提交 `83c6fbd`（接下来看排布）→ `dc7794e`（冒号）→ `cf4e6a5`（补零），非快进合入 master `8357a15`。合并后主树 Shell 与测试重编译均 0 警告 0 错误，主 `Momoka.Tests` **5428/5428**、0 失败 0 跳过（179523 ms），架构 **7/7**；首页夹具 **30 通过／23 失败**，本用例通过，23 条仍为该夹具既有超时；`quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-163936`）。按「仅合并不触发全量验证、探针或发布」，合并后未重跑质量闸门、未跑新探针，也未刷新主树 `Momoka.lnk`。体验版按最终分支重发：549 文件／291.8 MB，`ProductVersion=0.3.4+cf4e6a5`，`Momoka.exe` 668160 字节 SHA256 `25A9578DB6DED13343239BD3A7F89D24EB3C85920595714A94AA5C62F070D660`，`Momoka.dll` 10483200 字节 SHA256 `44452C6E71DBCF23F0D477F8FD6A9525C355CC049B8640AB7E0D06A41CADC257`；桌面 `接下来看对齐.lnk` 回读仍指向本分支发布目录。未推送，未在实机截图核对补零后的排版。
+
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
 用户令「在设置关于中新增一个问题反馈栏 https://github.com/cudamin/Momoka/issues」，并要求先读项目规则、新建工作树分支。工作树 `C:\Users\89400\.doubao\worktrees\feedback-entry\Momoka`，基准 `a186024`，分支 `doubao/feedback-entry`。
