@@ -97,7 +97,7 @@ internal static class ItemDetailTests
             Assert.Equal("葬送的芙莉莲", ItemDetail.Title(episode));
 
             // The card/table code is zero padded with a colon; the prose line stays unpadded.
-            Assert.Equal("S1:E2 - 旅途的终点", ItemDetail.Subline(episode));
+            Assert.Equal("S01:E02 - 旅途的终点", ItemDetail.Subline(episode));
             Assert.Equal("S01:E02", episode.EpisodeDisplayCode);
             Assert.Equal("S01E02", episode.EpisodeCode);
         });
@@ -203,7 +203,7 @@ internal static class ItemDetailTests
             Assert.Equal(6, ItemDetail.SublineGenres(many).Count);
             Assert.Equal(string.Join("  ·  ", ItemDetail.SublineGenres(many)), ItemDetail.Subline(many));
 
-            // 单集页那一行是「S1:E2 - 集名」，没有类型可点；季页只剩剧名的那一档同理。空表示「照旧画一行字」。
+            // 单集页那一行是「S01:E02 - 集名」，没有类型可点；季页只剩剧名的那一档同理。空表示「照旧画一行字」。
             var episode = new EmbyItem
             {
                 Name = "旅途的终点",
@@ -244,7 +244,7 @@ internal static class ItemDetailTests
 
             var parts = ItemDetail.HeaderFacts(episode).Split("  ·  ");
             Assert.Equal(5, parts.Length);
-            Assert.Equal("S1:E2 - 旅途的终点", parts[0]);
+            Assert.Equal("S01:E02 - 旅途的终点", parts[0]);
             Assert.Equal("8.4 分", parts[1]);
             Assert.Equal("动画 / 奇幻 / 冒险", parts[2]);
             Assert.Equal(premiere.ToLocalTime().ToString("yyyy/M/d", CultureInfo.InvariantCulture), parts[3]);

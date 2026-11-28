@@ -840,7 +840,7 @@ internal static class LibraryResumePagingTests
                     fixture.HomeShelf(home, "接下来看"), "Cards")).Cast<object>().Single();
                 Assert.Equal("Blade Runner 2099", fixture.Read<string>(card, "Title"),
                     "接下来看的标题应写剧名");
-                Assert.Equal("S1:E1 - Blade.Runner", fixture.Read<string>(card, "Subtitle"),
+                Assert.Equal("S01:E01 - Blade.Runner", fixture.Read<string>(card, "Subtitle"),
                     "第二行应是 S季:E集 - 集名，与网页端一致");
             }
             finally { ((IDisposable)home).Dispose(); }

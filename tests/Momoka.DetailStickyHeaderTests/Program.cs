@@ -954,7 +954,7 @@ internal static class Program
             Assert.Equal(Visibility.Visible, DetailPage.HeaderPosterVisibility(new ImageSource()));
             foreach (var empty in new[] { null, "", "  " })
                 Assert.Equal(Visibility.Collapsed, DetailPage.HeaderSubtitleVisibility(empty));
-            Assert.Equal(Visibility.Visible, DetailPage.HeaderSubtitleVisibility("S2:E7 - 测试"));
+            Assert.Equal(Visibility.Visible, DetailPage.HeaderSubtitleVisibility("S02:E07 - 测试"));
         });
         Test("XAML卡片与正文同级，浮层不重排滚动内容", () =>
         {
