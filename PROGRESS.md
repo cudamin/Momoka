@@ -1,3 +1,20 @@
+## 2026-11-28 弹窗按钮统一到系统弹窗形状（分支待合并）
+
+用户先后附「请选择订阅季」与「识别 — 用心棒」两张截图：前者说「这下面的按钮怎么这么圆，请跟其他页面统一」，后者说「还有这个识别页面下面的两个按钮更离谱，形状都不一样」，并指定先读项目规则、新增工作树分支在该分支里动手。工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`，分支 `doubao/dialog-button-radius`，基点 master `8357a15`，产品提交 `de634ac`。
+
+**改法。** 两处弹窗都改接 2026-11-19 已定的那一档 `EgDialogPrimaryButtonStyle`／`EgDialogSecondaryButtonStyle`（32 高、`ControlCornerRadius` 4 DIP、内边距 11,5,11,6，主次只靠底色、字色和字重分开），即系统弹窗与其它弹窗底部按键的几何。`MoviePilotSeasonPicker` 底部原来接 `EgPrimaryButtonStyle`／`EgSecondaryButtonStyle` 的 22／20 胶囊，现在与「取消」同形；`IdentifyDialog` 那一排七颗行动键原来主键接 44 高的 `EgPrimaryButtonStyle`、次键接 40 高的 `EgSecondaryButtonStyle`，再各自补一行 `CornerRadius="{ThemeResource ControlCornerRadius}"` 压圆角 —— 两颗并排一高一矮。现在七颗全接弹窗那一档，本地的圆角、高度、内边距覆盖一并删掉，几何只从样式来（`SearchButton`／`ConfirmRemoveButton`／`ApplyButton` 主键，其余次键）。没动 `Styles.xaml`，也没扩到 `FnNasSubtitleDialog`／`MetadataListEditor` 那两处同类 44 高按钮 —— 用户只指了这两张表。
+
+**测试（先红后绿）。** `DialogChromeTests` 新增「识别弹窗：行动键与底部取消同形，主次只差底色」：两条样式的 `MinHeight`／`Padding`／`CornerRadius` 必须一致，七颗键各接该接的那一档且不许再写本地几何。旧表下首跑 **5428／1 失败**（`IdentifyDialog/SearchButton` 期望 `EgDialogPrimaryButtonStyle`、实际 `EgPrimaryButtonStyle`，日志 `artifacts/code-review/dialog-buttons-before-fix.log`）；改后主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（`artifacts/code-review/dialog-buttons-run1.log`）。`SubscribeSettingsTests` 的季选择 XAML 合同由「`PrimaryButtonStyle` 含 `EgPrimaryButtonStyle`」改成两条等值断言（主键 `EgDialogPrimaryButtonStyle`、关闭键 `EgDialogSecondaryButtonStyle`），专项 `Momoka.MoviePilotSubscribeSettingsTests` **79/79**（`artifacts/code-review/subscribe-suite.log`、`artifacts/regressions/20261128-085742781-…/summary.json`）。原来「详情更多弹窗：操作按钮用紧凑圆角」清单里 `IdentifyDialog/SearchButton` 那一项挪走，同一颗键的 4 DIP 圆角改由上一条按样式断言，覆盖不减。
+
+**闸门 1。** `tools/quality.ps1` **8/10**（`artifacts/quality/20261128-170942`）：空白、脚本、文档链接、官网镜像、文档命令、报告凭据、重复率（0.47%）与 Git 变更检查通过；全方案构建唯一错误是 master 既有 `R046 SOURCE_HASH_MISMATCH src/Momoka.Core/Playback/LibMpvBackend.cs actual=67871a12… expected=84ececff…`（`cd9c7eb` 合入后另一会话未更新 pin，本批未碰该文件，未洗绿），架构因此未由质量入口执行，单独对本次 Shell 产物直跑 **7/7**。前两轮为本工作树未还原（77 个 NETSDK1004）与 `DetailImageArrivalTests/SourceExtractor` 未预建的环境失败，均保留日志（`artifacts/code-review/quality.log`、`artifacts/quality/20261128-165809`、`20261128-170340`），显式还原并预建三份提取器 Release 程序集后重跑。
+
+**运行证据。** 本树发布件 `--probe-shell --probe-section metadata` **8/8、退出 0**（`shell-probe-20261128-091842579-19300`）：含「媒体库弹窗五主题圆角和侧栏底色，MP保持原样」——它在真实模板上核 `IdentifyDialog` 的 `SearchButton` 运行时 `CornerRadius` 等于 `ControlCornerRadius`，主题轮次依次为 `emby-dark`、`graphite`、`midnight`、`oled-black`、`plum`。截图 `library-dialog-IdentifyDialog-*-screen.png`、`library-dialog-mp-unchanged-*-screen.png` 已目视：季选择弹窗底部两颗由胶囊变 32 高小圆角；识别弹窗「移除识别」那一段（`identify-remove-failed-screen.png`）里 `搜索`、`移除识别`、底部 `取消` 三颗同高同圆角，抽点填色 `移除识别` 与 `取消` 同为 `#1D222D`。
+
+**体验版。** 按新树清单把根目录未跟踪的 `libmpv-2.dll` 从主树拷入（101242880 字节）后 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹窗按钮` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+de634ac`，`Momoka.exe` 668160 字节 SHA256 `D9D1ED9BDB72DFF8791ADE2DB122815C4ADE84B301F157B4E708D928EDA2A885`，`Momoka.dll` 10486272 字节 SHA256 `50A552908F83B179B8ECB4FD051B6F3A6BBB6875AC0B5D5B0AFD640422B31C94`。桌面 `弹窗按钮.lnk` 的 `TargetPath` 与 `WorkingDirectory` 回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 跟随系统的浅色实屏、高对比、760/600 窄窗、英文界面、跨 DPI、真实悬停／按下／禁用／键盘焦点与读屏未验（探针只跑了五套固定深色）；未跑自检（闸门 4）；未推送。分支、工作树与桌面快捷方式保留，**待用户令合并**。
+
+
 ## 2026-11-28 设置新增「封面文字对齐」（分支待合并）
 
 用户令「在设置中新增居中还是向左对齐的选项，然后合并」。工作树与分支同前（`doubao/center-cover-text`），产品提交 `7166d45`，接在居中产品 `f9dd966` 与体验版记录 `d6b922d` 之后。
