@@ -278,37 +278,31 @@ internal static class DialogChromeTests
             Assert.False(source.Contains("\"EgPrimaryButtonStyle\"", StringComparison.Ordinal), "编辑订阅的主键又接回胶囊");
         });
 
-        Test("识别弹窗：行动键与底部取消同形，主次只差底色", () =>
+        Test("识别弹窗：行动键就是底栏那三颗，不另起一行、也不另设几何", () =>
         {
             var dialog = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "IdentifyDialog.xaml"));
-            var styles = Styles();
-            var primary = Setters(styles.Single(style => style.Attribute(Xaml + "Key")?.Value == "EgDialogPrimaryButtonStyle"));
-            var secondary = Setters(styles.Single(style => style.Attribute(Xaml + "Key")?.Value == "EgDialogSecondaryButtonStyle"));
 
-            // 2026-11-28 用户令「识别页面下面这两个按钮更离谱，形状都不一样」：这一排和弹窗底部那颗
-            // 「取消」同是系统弹窗的 32 高、4 DIP 圆角，主次只靠底色、字色和字重分开。两条样式的几何
-            // 相同是前提 —— 哪天有人只调其中一条，这一排又会长短不一。
-            Assert.Equal("32", primary.GetValueOrDefault("MinHeight"), "主键不是系统弹窗的 32 高");
-            Assert.Equal(primary.GetValueOrDefault("MinHeight"), secondary.GetValueOrDefault("MinHeight"), "主次键高度不一致");
-            Assert.Equal(primary.GetValueOrDefault("Padding"), secondary.GetValueOrDefault("Padding"), "主次键内边距不一致");
-            Assert.Equal(primary.GetValueOrDefault("CornerRadius"), secondary.GetValueOrDefault("CornerRadius"), "主次键圆角不一致");
+            // 2026-11-28 用户令「移除识别页面的移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」：
+            // 行动键交给系统弹窗自己的底栏（主、次、关闭三颗），位置、尺寸和「取消」天生同排同高。
+            // 谁在这张表里又摆一行自己的按钮，或者给底栏三颗另设样式，就又长出第二套形状。
+            Assert.Equal("OnPrimaryButtonClick", dialog.Root!.Attribute("PrimaryButtonClick")?.Value);
+            Assert.Equal("OnSecondaryButtonClick", dialog.Root!.Attribute("SecondaryButtonClick")?.Value);
+            foreach (var property in new[] { "PrimaryButtonStyle", "SecondaryButtonStyle", "CloseButtonStyle" })
+                Assert.True(dialog.Root!.Attribute(property) is null, $"识别弹窗给底栏另设了 {property}，形状就不再跟「取消」一致");
 
-            // 七个阶段的行动键：刷出哪两颗见 IdentifyDialog.ShowStage。几何全从样式来，
-            // 谁在这张表里另写一份高度、圆角或内边距，就又是一套形状。
-            foreach (var (name, style) in new[]
+            foreach (var name in new[]
             {
-                ("SearchButton", "EgDialogPrimaryButtonStyle"), ("RemoveButton", "EgDialogSecondaryButtonStyle"),
-                ("ConfirmRemoveButton", "EgDialogPrimaryButtonStyle"), ("CancelRemoveButton", "EgDialogSecondaryButtonStyle"),
-                ("ApplyButton", "EgDialogPrimaryButtonStyle"), ("BackToFormButton", "EgDialogSecondaryButtonStyle"),
-                ("BackToResultsButton", "EgDialogSecondaryButtonStyle")
+                "SearchButton", "RemoveButton", "ConfirmRemoveButton", "CancelRemoveButton",
+                "ApplyButton", "BackToFormButton", "BackToResultsButton"
             })
-            {
-                var button = dialog.Descendants().Single(element => element.Name.LocalName == "Button"
-                    && element.Attribute(Xaml + "Name")?.Value == name);
-                Assert.Equal("{StaticResource " + style + "}", button.Attribute("Style")?.Value, "IdentifyDialog/" + name);
-                foreach (var local in new[] { "MinHeight", "CornerRadius", "Padding", "Height" })
-                    Assert.True(button.Attribute(local) is null, $"IdentifyDialog/{name} 自己写了 {local}，几何只从样式来");
-            }
+                Assert.True(dialog.Descendants().All(element => element.Attribute(Xaml + "Name")?.Value != name),
+                    $"IdentifyDialog 又摆了一颗自己的 {name}");
+
+            // 底栏的字按段换（见 IdentifyDialog.ShowStage），所以它们在代码里翻译，英语界面靠这份字典。
+            // 少一条，英文界面那一段就会冒出中文。
+            var english = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Localization", "ShellEnglish.json"));
+            foreach (var label in new[] { "搜索", "识别", "移除识别", "返回搜索条件", "返回搜索结果", "取消移除" })
+                Assert.Contains("\"" + label + "\":", english, "ShellEnglish.json 缺底栏那一句「" + label + "」");
         });
 
         Test("弹窗表面：每张表都接上「点外面关闭」，新增的也不例外", () =>

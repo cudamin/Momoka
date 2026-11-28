@@ -1780,27 +1780,6 @@
   <data name="IdentifyDialog_ReplaceImages.Content" xml:space="preserve">
     <value>替换现有图像</value>
   </data>
-  <data name="IdentifyDialog_SearchButton.Content" xml:space="preserve">
-    <value>搜索</value>
-  </data>
-  <data name="IdentifyDialog_RemoveButton.Content" xml:space="preserve">
-    <value>移除识别</value>
-  </data>
-  <data name="IdentifyDialog_ConfirmRemoveButton.Content" xml:space="preserve">
-    <value>移除识别</value>
-  </data>
-  <data name="IdentifyDialog_CancelRemoveButton.Content" xml:space="preserve">
-    <value>取消</value>
-  </data>
-  <data name="IdentifyDialog_ApplyButton.Content" xml:space="preserve">
-    <value>识别</value>
-  </data>
-  <data name="IdentifyDialog_BackToFormButton.Content" xml:space="preserve">
-    <value>返回搜索条件</value>
-  </data>
-  <data name="IdentifyDialog_BackToResultsButton.Content" xml:space="preserve">
-    <value>返回搜索结果</value>
-  </data>
   <data name="LibraryPage_FavoriteRetry.Content" xml:space="preserve">
     <value>重新加载</value>
   </data>
