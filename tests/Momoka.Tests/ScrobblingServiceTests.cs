@@ -859,6 +859,46 @@ internal static partial class ScrobblingServiceTests
             Assert.True(bangumi.Requests.All(request => request.Host == "api.bgm.tv" && request.HeaderMatched
                 && !request.Query.Contains("synthetic-bangumi-placeholder", StringComparison.Ordinal)));
 
+            const string candidate = """{"media_source":"bangumi","media_id":101,"type":"电视剧","season":2}""";
+            const string otherShow = """{"media_source":"bangumi","media_id":"101","type":"tv","season":2,"tmdb_type":"tv","tmdb_id":43,"tmdb_season":2}""";
+            responses.Answer("&media_source=bangumi", "[" + candidate + "]").Answer("/media/101?", candidate)
+                .Answer("/media/mapping?", otherShow);
+            bangumi.ClearRequests();
+            await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+            Assert.Equal(ScrobblingRecordOutcome.Skipped, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
+            Assert.False(bangumi.Requests.Any(request => request.Key == "GET /v0/subjects/101" || request.Method == "PATCH"));
+
+            // The same conflict only rules out 101. Another, consistently identified site subject can still match.
+            bangumi.ClearRequests();
+            bangumi.SubjectId = 102;
+            bangumi.SearchSecondPage = bangumi.SearchSecondPage.Replace("\"id\":101", "\"id\":102", StringComparison.Ordinal);
+            bangumi.EpisodeList = bangumi.EpisodeList.Replace("\"subject_id\":101", "\"subject_id\":102", StringComparison.Ordinal);
+            bangumi.EpisodeDetails[1001] = (102, 0);
+            await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+            Assert.True(bangumi.Requests.Any(request => request.Key == "PATCH /v0/users/-/collections/102/episodes"));
+
+            foreach (var incomplete in new[] { "[{}]", "[" + string.Join(",", Enumerable.Repeat(candidate, 30)) + "]" })
+            {
+                responses.Answer("&media_source=bangumi", incomplete);
+                bangumi.ClearRequests();
+                await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+                Assert.Equal(ScrobblingRecordOutcome.Skipped, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
+                Assert.Equal(0, bangumi.Requests.Count);
+            }
+            responses.Fail("&media_source=bangumi", HttpStatusCode.ServiceUnavailable);
+            await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+            Assert.Equal(ScrobblingRecordOutcome.Failed, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
+            Assert.Equal(0, bangumi.Requests.Count);
+            responses.Answer("&media_source=bangumi", "[" + candidate + "]")
+                .Answer("/media/mapping?", """{"success":true,"data":null}""");
+            bangumi.ClearRequests();
+            bangumi.SubjectId = 101;
+            bangumi.SearchSecondPage = bangumi.SearchSecondPage.Replace("\"id\":102", "\"id\":101", StringComparison.Ordinal);
+            bangumi.EpisodeList = bangumi.EpisodeList.Replace("\"subject_id\":102", "\"subject_id\":101", StringComparison.Ordinal);
+            bangumi.EpisodeDetails[1001] = (101, 0);
+            await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+            Assert.True(bangumi.Requests.Any(request => request.Key == "PATCH /v0/users/-/collections/101/episodes"));
+
             bangumi.ClearRequests();
             bangumi.EpisodeList = bangumi.EpisodeList.Replace("其他一集", "后篇开场", StringComparison.Ordinal)
                 .Replace("2025-04-10", "2025-04-02", StringComparison.Ordinal);

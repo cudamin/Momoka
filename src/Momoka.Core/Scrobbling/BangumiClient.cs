@@ -7,7 +7,10 @@ using System.Text.Json;
 namespace Momoka.Scrobbling;
 
 internal sealed record BangumiEpisodeLookup(string[] SearchTitles, string[] SubjectTitles, string EpisodeTitle,
-    DateOnly AirDate);
+    DateOnly AirDate)
+{
+    internal IReadOnlySet<long>? ExcludedSubjects { get; init; }
+}
 
 /// <summary>Bangumi v0 collection API; bearer credentials stay on the fixed API origin.</summary>
 public sealed class BangumiClient : IDisposable
@@ -186,7 +189,8 @@ public sealed class BangumiClient : IDisposable
                     || page.Count != Math.Min(SearchLimit, total.Value - offset)
                     || page.Ids.Count != page.Count || page.Ids.Any(id => !seen.Add(id))) return null;
                 foreach (var subject in page.Candidates)
-                    if (lookup.SubjectTitles.Any(expected => TitlesAgree(subject.Title, expected) || TitlesAgree(subject.Detail, expected)))
+                    if (lookup.ExcludedSubjects?.Contains(subject.Id) != true
+                        && lookup.SubjectTitles.Any(expected => TitlesAgree(subject.Title, expected) || TitlesAgree(subject.Detail, expected)))
                         subjectIds.Add(subject.Id);
                 if (subjectIds.Count > MaxCandidates) return null;
                 if (offset + page.Count == total) break;
