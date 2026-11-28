@@ -478,6 +478,27 @@ internal static class MoviePilotScrobblingTests
             Assert.Equal(84L, result?.DoubanId);
             Assert.Null(result?.DoubanEpisode);
         });
+        Test("MP 打格子：媒体库直给豆瓣与 TMDB 同季编号时，没有共享关系也可核验", () =>
+        {
+            var sameSeason = Site.Replace("\"season\":1", "\"season\":2", StringComparison.Ordinal);
+            using var transport = new StubTransport().Answer(SeriesDetail, Series).Answer(EpisodePath, Episode)
+                .Answer(SiteDetail, sameSeason).Answer(MappingPath, "null");
+            using var fixture = new ConnectedFixture(transport);
+            var ids = new Dictionary<string, string> { ["Tmdb"] = "42", ["Douban"] = "84" };
+            Assert.Equal(84L, fixture.Resolve(ids, episode: 0)?.DoubanId);
+            var completed = fixture.Resolve(ids);
+            Assert.Equal(84L, completed?.DoubanId);
+            Assert.Equal(700L, completed?.TmdbEpisodeId);
+            Assert.Equal(0, transport.Count(SearchPath));
+
+            transport.Answer(SiteDetail, Site);
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
+            transport.Answer(SiteDetail, sameSeason.Replace("\"tmdb_id\":42", "\"tmdb_id\":43", StringComparison.Ordinal));
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
+            transport.Answer(SiteDetail, sameSeason);
+            transport.Answer(MappingPath, Mapping.Replace("\"tmdb_id\":42", "\"tmdb_id\":43", StringComparison.Ordinal));
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
+        });
         Test("MP 打格子：来源编号冲突、非法路径、缺失年份、未连接均拦截读请求", () =>
         {
             using var transport = new StubTransport();

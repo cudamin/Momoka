@@ -321,7 +321,8 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             var mapping = await ReadAsync(path).ConfigureAwait(false);
             if (mapping.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
-                var acceptsDirectEvidence = !independentSeason && (allowDirect && season == 1 && NativeSeason(info)
+                var directSeasonAgrees = season == 1 ? NativeSeason(info) : source == "douban" && number == season;
+                var acceptsDirectEvidence = !independentSeason && (allowDirect && directSeasonAgrees
                     || exactTitles is not null && exactYear is not null && number is not 0
                         && (season > 1 || NativeSeason(info))
                         && ScrobblingYear(info) == exactYear
