@@ -11,12 +11,13 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class ScrobblingServiceTests
+internal static partial class ScrobblingServiceTests
 {
     private const long DurationTicks = TimeSpan.TicksPerSecond * 100;
 
     public static void Register()
     {
+        RegisterHistory();
         Case("打格子验证：两站只读检查成功，不读取作品或写收藏", async () =>
         {
             using var fixture = new Fixture();
@@ -1101,7 +1102,7 @@ internal static class ScrobblingServiceTests
         public ScrobblingService Service { get; }
         public ConcurrentQueue<(ScrobblingProvider? Provider, ScrobblingRecordOutcome Outcome, string Detail)> Notifications { get; } = new();
 
-        public Fixture(TimeSpan? syncTimeout = null, Action? onNotification = null)
+        public Fixture(TimeSpan? syncTimeout = null, Action? onNotification = null, string? recordsPath = null)
         {
             Scope = Playback.Session.Capture();
             Playback.Transport.Reply = ReplyPlaybackAsync;
@@ -1112,7 +1113,7 @@ internal static class ScrobblingServiceTests
                 {
                     Notifications.Enqueue((provider, outcome, detail));
                     onNotification?.Invoke();
-                }, syncTimeout, Identity);
+                }, syncTimeout, Identity, recordsPath);
         }
 
         public void Enable(ScrobblingProvider provider)

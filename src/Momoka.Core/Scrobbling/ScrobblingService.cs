@@ -9,8 +9,6 @@ namespace Momoka.Scrobbling;
 /// <summary>Finds a unique site subject from the playing library episode before any external write.</summary>
 public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 {
-    public const int RecordLimitPerProvider = 100;
-
     private readonly AppSettings _settings;
     private readonly ISecretProtector _protector;
     private readonly BangumiClient _bangumi;
@@ -18,8 +16,6 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     private readonly IScrobblingIdentityLookup? _identityLookup;
     private readonly Action<ScrobblingProvider?, ScrobblingRecordOutcome, string>? _notifyIssue;
     private readonly TimeSpan _syncTimeout;
-    private readonly object _recordsGate = new();
-    private readonly List<ScrobblingRecord> _records = [];
     private Snapshot _snapshot;
     private string _lastStatus = "尚未同步观看记录";
     private volatile bool _disposed;
@@ -44,7 +40,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
     internal ScrobblingService(AppSettings settings, ISecretProtector protector, BangumiClient bangumi,
         IDoubanScrobblingClient douban, Action<ScrobblingProvider?, ScrobblingRecordOutcome, string>? notifyIssue,
-        TimeSpan? syncTimeout = null, IScrobblingIdentityLookup? identityLookup = null)
+        TimeSpan? syncTimeout = null, IScrobblingIdentityLookup? identityLookup = null, string? recordsPath = null)
     {
         _settings = settings;
         _protector = protector;
@@ -54,20 +50,14 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         _identityLookup = identityLookup;
         _syncTimeout = syncTimeout ?? TimeSpan.FromSeconds(45);
         _snapshot = Capture();
+        _recordsPath = recordsPath;
+        _recordsBackupPath = recordsPath is null ? null : Path.ChangeExtension(recordsPath, ".backup.json");
+        if (TryLoadRecords() && _records.Count > 0)
+            _lastStatus = ProviderName(_records[^1].Provider) + "：" + _records[^1].Detail;
     }
 
     public string LastStatus => Volatile.Read(ref _lastStatus);
     public event Action? Changed;
-
-    public IReadOnlyList<ScrobblingRecord> GetRecords(ScrobblingProvider provider)
-    {
-        lock (_recordsGate) return _records.Where(record => record.Provider == provider).Reverse().ToArray();
-    }
-
-    public ScrobblingRecord? GetLatestRecord(ScrobblingProvider provider)
-    {
-        lock (_recordsGate) return _records.FindLast(record => record.Provider == provider);
-    }
 
     public void SetDoubanSessionChanging(bool changing)
     {
@@ -463,32 +453,6 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (!_settings.Scrobbling.NotifyOnFailure) return;
         try { _notifyIssue?.Invoke(provider, outcome, reason); }
         catch (Exception) { /* The optional notification sink cannot change sync results or interrupt playback. */ }
-    }
-
-    private void AddRecord(ScrobblingProvider provider, string? title, int? episodeNumber,
-        ScrobblingRecordOutcome outcome, string detail)
-    {
-        var safeTitle = CleanRecordText(title, 160);
-        var safeDetail = CleanRecordText(detail, 240);
-        var record = new ScrobblingRecord(DateTimeOffset.UtcNow, provider, safeTitle, episodeNumber, outcome, safeDetail);
-        lock (_recordsGate)
-        {
-            _records.Add(record);
-            var providerRecords = _records.Count(item => item.Provider == provider);
-            if (providerRecords > RecordLimitPerProvider)
-            {
-                var oldest = _records.FindIndex(item => item.Provider == provider);
-                if (oldest >= 0) _records.RemoveAt(oldest);
-            }
-        }
-        SetStatus(ProviderName(provider) + "：" + safeDetail);
-    }
-
-    private static string CleanRecordText(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return "未知作品";
-        var clean = new string(value.Where(character => !char.IsControl(character)).ToArray()).Trim();
-        return clean.Length <= maxLength ? clean : clean[..maxLength];
     }
 
     public void Dispose()

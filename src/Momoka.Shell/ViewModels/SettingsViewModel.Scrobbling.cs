@@ -126,7 +126,7 @@ public sealed partial class SettingsViewModel
         if (!enabled && latest is null) return;
         var label = provider == ScrobblingProvider.Bangumi ? "Bangumi 同步记录" : "豆瓣同步记录";
         var summary = latest is null ? UiText.Translate("尚未同步观看记录") : UiText.Translate(latest.Detail);
-        rows.Add(Fact(label, "查看本次运行中的自动匹配和标记结果。", summary, "查看记录",
+        rows.Add(Fact(label, "查看自动匹配和标记的历史记录。", summary, "查看记录",
             () => ShowScrobblingRecords(provider)));
     }
 
