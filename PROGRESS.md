@@ -16,9 +16,9 @@
 
 **运行证据。** 本树 Release `--probe-shell --probe-section metadata` **11/11、退出 0**（`shell-probe-20261128-100845646-25284`）。其中「媒体库弹窗五主题圆角和侧栏底色，MP保持原样」在真实模板上核到识别弹窗底栏三颗（`FooterButton` 按模板名＋这一刻的字取，模板里同名的那几份靠字分得开）：**主在次左、次在「取消」左、三颗同排同高**，五套固定深色各过一遍。截图 `artifacts/code-review/identify-footer-after.png`（表单段：搜索｜移除识别｜取消）、`identify-apply-footer-after.png`（落地段：识别｜返回搜索结果｜取消）目视三颗同高同形，与「取消」同一档。
 
-**合并。** master 在本批期间前进到 `1d9513d`（另两个分支已合并），先把 master 并进本分支复验再 `--no-ff` 合并；本批不带 `artifacts/`，不推送 master。
+**合并。** master 在本批期间前进到 `1d9513d`（其间另有集列表文案、切换账号不跳搜索、封面默认向左等八个提交），先把 master 并进本分支（合并提交 `e5886a3`，只有 `PROGRESS.md` 与台账开头的插入冲突，双方条目都保留，本批顺延为 160、上一批弹窗按钮为 159），复验后从 `1d9513d` 非快进合入本地 master：合并提交 `550d02b`，代码路径自动合入无冲突。合并后主树全方案 Release 构建 **0 警告**（唯一错误仍是既有 `R046` 源 pin），主 `Momoka.Tests` **5432/5432**、0 失败 0 跳过（`artifacts/code-review/identify-menu-merged.log`），六个受影响专项 45／85／51／76／99／10 与弹窗恢复 12/12 全过，架构 **7/7**；`quality.ps1` **8/10**（`artifacts/quality/20261128-185537`），除编译被 R046 挡住外，空白、脚本、文档链接、官网镜像、文档命令、报告凭据、重复率（0.47%）与 Git 变更检查全过。本批不带 `artifacts/`，未推送 master。
 
-**体验版。** 见下方台账。
+**体验版（主树 merged 版）。** 合入后从主树 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹窗按钮` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+550d02be0679aee18874f660ea7edf9ddb15aa7a`，`Momoka.exe` 668160 字节 SHA256 `AB23BB2FC17B5092F0A9513E89FE2F660BD8ED873AE5159E8C04A8720E875752`，`Momoka.dll` 10494976 字节 SHA256 `946211641577A2CAF14B9F32A15221575258CD7FA3239665B9165FA67312C2F0`；桌面 `弹窗按钮.lnk` 与 `Momoka.lnk` 的目标和工作目录都回读为主树 `artifacts\publish\win-x64`（主树发布目录就是日常那一份，两个快捷方式现在指向同一套二进制）。分支、工作树与 `artifacts/` 下的探针/截图证据保留。
 
 ## 2026-11-28 弹窗按钮统一到系统弹窗形状（主树 master，已合并／待统一验证）
 
