@@ -3,6 +3,8 @@
 Run: py tools/check-docs.py
 Test: py tools/check-docs.py --self-test
 This only reads files. It never builds, launches the application, publishes, or changes a branch.
+Absolute machine paths (drive letters, UNC) are evidence recorded for this PC, not repository
+links: they cannot exist on another machine or on CI, so they are skipped like URLs.
 """
 from __future__ import annotations
 
@@ -18,6 +20,9 @@ INLINE_CODE = re.compile(r"`[^`]*`")
 HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 SKILL_LINK = re.compile(r"\]\(\.claude/skills/([^/()]+)/SKILL\.md(?:#[^)]*)?\)")
 SCHEMES = ("http://", "https://", "mailto:", "computer:", "file:")
+# 本机绝对路径（`C:/...`、`C:\...`、UNC `\\server\share`）只在本机作为证据存在；
+# 它们既不是仓库内的相对链接，也不该在 CI 或其他机器上被要求存在。
+LOCAL_ABSOLUTE = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
 
 
 def slug(text: str) -> str:
@@ -86,7 +91,7 @@ def check_file(path: Path) -> list[str]:
                 target = target[1:-1]
             elif " " in target:
                 target = target.split()[0]
-            if target.startswith(SCHEMES) or target.startswith("#"):
+            if target.startswith(SCHEMES) or target.startswith("#") or LOCAL_ABSOLUTE.match(target):
                 continue
             relative, _, anchor = target.partition("#")
             if not relative:
@@ -111,6 +116,7 @@ def self_test() -> int:
             "[anchor](b.md#目标)\n"
             "[web](https://example.com)\n"
             "[skip](file:///C:/missing)\n"
+            "[local](C:/missing-local-evidence)\n"
             "`[inline](missing-inline.md)`\n"
             "\n"
             "```text\n[fenced](missing-fenced.md)\n```\n"
@@ -139,7 +145,7 @@ def self_test() -> int:
                 raise AssertionError(f"self-test did not reject {marker}")
         if len(failures) != 3:
             raise AssertionError(f"self-test expected 3 failures, got {len(failures)}: {failures}")
-    print("Document link self-test passed: valid, external, fenced and inline links handled; broken file and anchor rejected.")
+    print("Document link self-test passed: valid, external, fenced, inline and local-absolute links handled; broken file and anchor rejected.")
     return 0
 
 
