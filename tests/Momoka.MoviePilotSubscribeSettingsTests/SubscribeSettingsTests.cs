@@ -854,7 +854,10 @@ internal static class SubscribeSettingsTests
             var xaml = XDocument.Parse(Resource("Production.MoviePilotSeasonPicker.xaml"));
             var root = xaml.Root!; Check.Equal("取消", (string?)root.Attribute("CloseButtonText"));
             Check.Equal("None", (string?)root.Attribute("DefaultButton"));
-            Check.Contains("EgPrimaryButtonStyle", root.Attribute("PrimaryButtonStyle")?.Value ?? "");
+            // 2026-11-28 用户令「这下面的按钮怎么这么圆，请跟其他页面统一」：底部主次键接弹窗那一档
+            // （32 高、4 DIP 圆角、常规内边距），不再用 22/20 的胶囊；同形约束另见 Momoka.Tests 的弹窗按键检查。
+            Check.Equal("{StaticResource EgDialogPrimaryButtonStyle}", (string?)root.Attribute("PrimaryButtonStyle"));
+            Check.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)root.Attribute("CloseButtonStyle"));
             Check.Contains("SubmitButtonText", root.Attribute("PrimaryButtonText")?.Value ?? "");
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var names = xaml.Descendants().Select(item => (string?)item.Attribute(x + "Name")).ToHashSet();

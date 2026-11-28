@@ -43,10 +43,12 @@ internal static class DialogChromeTests
             Assert.NotNull(styles.Descendants().SingleOrDefault(element => element.Name.LocalName == "CornerRadius"
                 && element.Attribute(Xaml + "Key")?.Value == "ControlCornerRadius"));
 
+            // 识别弹窗那一颗不再在这里写本地圆角：2026-11-28 起它和整排行动键一起接 EgDialog*ButtonStyle，
+            // 圆角由那两条样式给，见下一条「识别弹窗：行动键与底部取消同形」。
             foreach (var (file, buttonName) in new[]
             {
                 ("CoverDialog.xaml", "RefreshArtworkButton"), ("CoverPickerDialog.xaml", "UploadArtworkButton"),
-                ("FnNasSubtitleDialog.xaml", "SearchButton"), ("IdentifyDialog.xaml", "SearchButton"),
+                ("FnNasSubtitleDialog.xaml", "SearchButton"),
                 ("MetadataListEditor.xaml", "ApplyEntryButton"), ("MoviePilotReorganizeDialog.xaml", "DismissReorganize"),
                 ("SubtitleDialog.xaml", "HeaderCloseButton")
             })
@@ -274,6 +276,39 @@ internal static class DialogChromeTests
             Assert.Contains("""["EgDialogSecondaryButtonStyle"]""", source);
             Assert.Contains("BasedOn = dialog.CloseButtonStyle", source, "取消订阅没有和关闭共用同一份几何");
             Assert.False(source.Contains("\"EgPrimaryButtonStyle\"", StringComparison.Ordinal), "编辑订阅的主键又接回胶囊");
+        });
+
+        Test("识别弹窗：行动键与底部取消同形，主次只差底色", () =>
+        {
+            var dialog = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "IdentifyDialog.xaml"));
+            var styles = Styles();
+            var primary = Setters(styles.Single(style => style.Attribute(Xaml + "Key")?.Value == "EgDialogPrimaryButtonStyle"));
+            var secondary = Setters(styles.Single(style => style.Attribute(Xaml + "Key")?.Value == "EgDialogSecondaryButtonStyle"));
+
+            // 2026-11-28 用户令「识别页面下面这两个按钮更离谱，形状都不一样」：这一排和弹窗底部那颗
+            // 「取消」同是系统弹窗的 32 高、4 DIP 圆角，主次只靠底色、字色和字重分开。两条样式的几何
+            // 相同是前提 —— 哪天有人只调其中一条，这一排又会长短不一。
+            Assert.Equal("32", primary.GetValueOrDefault("MinHeight"), "主键不是系统弹窗的 32 高");
+            Assert.Equal(primary.GetValueOrDefault("MinHeight"), secondary.GetValueOrDefault("MinHeight"), "主次键高度不一致");
+            Assert.Equal(primary.GetValueOrDefault("Padding"), secondary.GetValueOrDefault("Padding"), "主次键内边距不一致");
+            Assert.Equal(primary.GetValueOrDefault("CornerRadius"), secondary.GetValueOrDefault("CornerRadius"), "主次键圆角不一致");
+
+            // 七个阶段的行动键：刷出哪两颗见 IdentifyDialog.ShowStage。几何全从样式来，
+            // 谁在这张表里另写一份高度、圆角或内边距，就又是一套形状。
+            foreach (var (name, style) in new[]
+            {
+                ("SearchButton", "EgDialogPrimaryButtonStyle"), ("RemoveButton", "EgDialogSecondaryButtonStyle"),
+                ("ConfirmRemoveButton", "EgDialogPrimaryButtonStyle"), ("CancelRemoveButton", "EgDialogSecondaryButtonStyle"),
+                ("ApplyButton", "EgDialogPrimaryButtonStyle"), ("BackToFormButton", "EgDialogSecondaryButtonStyle"),
+                ("BackToResultsButton", "EgDialogSecondaryButtonStyle")
+            })
+            {
+                var button = dialog.Descendants().Single(element => element.Name.LocalName == "Button"
+                    && element.Attribute(Xaml + "Name")?.Value == name);
+                Assert.Equal("{StaticResource " + style + "}", button.Attribute("Style")?.Value, "IdentifyDialog/" + name);
+                foreach (var local in new[] { "MinHeight", "CornerRadius", "Padding", "Height" })
+                    Assert.True(button.Attribute(local) is null, $"IdentifyDialog/{name} 自己写了 {local}，几何只从样式来");
+            }
         });
 
         Test("弹窗表面：每张表都接上「点外面关闭」，新增的也不例外", () =>

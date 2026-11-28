@@ -171,7 +171,14 @@
             </StackPanel>
         </ScrollViewer>
 
-        <!-- 一次只露该露的那两颗；哪一段露哪两颗见 IdentifyDialog.ShowStage。 -->
+        <!--
+            一次只露该露的那两颗；哪一段露哪两颗见 IdentifyDialog.ShowStage。
+
+            2026-11-28 用户令「识别页面下面的两个按钮更离谱，形状都不一样」：这一排和弹窗底部那颗「取消」
+            同是系统弹窗的 32 高、4 DIP 圆角、常规内边距（EgDialog*ButtonStyle），主次只靠底色、字色和
+            字重分开。原来主键接的是 44 高的 EgPrimaryButtonStyle、次键接 40 高的 EgSecondaryButtonStyle，
+            两颗并排一高一矮；现在几何只从样式来，这张表里不再各自写圆角。
+        -->
         <StackPanel
             Grid.Row="1"
             Orientation="Horizontal"
@@ -180,41 +187,41 @@
                 x:Name="SearchButton"
                 Click="OnSearch"
                 Content="搜索"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgPrimaryButtonStyle}" />
+                Style="{StaticResource EgDialogPrimaryButtonStyle}" />
             <Button x:Uid="IdentifyDialog_RemoveButton"
                 x:Name="RemoveButton"
                 Click="OnAskRemove"
                 Content="移除识别"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}" />
+                Style="{StaticResource EgDialogSecondaryButtonStyle}" />
             <Button x:Uid="IdentifyDialog_ConfirmRemoveButton"
                 x:Name="ConfirmRemoveButton"
                 Click="OnConfirmRemove"
                 Content="移除识别"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgPrimaryButtonStyle}"
+                Style="{StaticResource EgDialogPrimaryButtonStyle}"
                 Visibility="Collapsed" />
             <Button x:Uid="IdentifyDialog_CancelRemoveButton"
                 x:Name="CancelRemoveButton"
                 Click="OnCancelRemove"
                 Content="取消"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}"
+                Style="{StaticResource EgDialogSecondaryButtonStyle}"
                 Visibility="Collapsed" />
             <Button x:Uid="IdentifyDialog_ApplyButton"
                 x:Name="ApplyButton"
                 Click="OnApply"
                 Content="识别"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgPrimaryButtonStyle}"
+                Style="{StaticResource EgDialogPrimaryButtonStyle}"
                 Visibility="Collapsed" />
             <Button x:Uid="IdentifyDialog_BackToFormButton"
                 x:Name="BackToFormButton"
                 Click="OnBackToForm"
                 Content="返回搜索条件"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}"
+                Style="{StaticResource EgDialogSecondaryButtonStyle}"
                 Visibility="Collapsed" />
             <Button x:Uid="IdentifyDialog_BackToResultsButton"
                 x:Name="BackToResultsButton"
                 Click="OnBackToResults"
                 Content="返回搜索结果"
-                CornerRadius="{ThemeResource ControlCornerRadius}" Style="{StaticResource EgSecondaryButtonStyle}"
+                Style="{StaticResource EgDialogSecondaryButtonStyle}"
                 Visibility="Collapsed" />
         </StackPanel>
     </Grid>
