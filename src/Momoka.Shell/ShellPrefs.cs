@@ -153,6 +153,8 @@ public static class ShellPrefs
     /// <summary>由设置页那一头喊：这一份刚改过，请各位跟上。</summary>
     public static void Apply(UiSettings ui)
     {
+        // 「封面文字对齐」先落地：它只改卡片的排法，改完屏上那些卡片各自重画，不重建货架、不重读条目。
+        CardCaption.Apply(ui.CardCaptionAlignment);
         Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
         ApplyAppearance(ui);
         ApplyDetailLayout(ui);

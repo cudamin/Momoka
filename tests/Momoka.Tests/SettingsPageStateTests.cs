@@ -341,6 +341,12 @@ internal static class SettingsPageStateTests
             Assert.Contains("AppearanceModeRow(ui)", card);
             Assert.Contains("TransparencyRow(ui)", card);
             Assert.Contains("ThemeSwatches(ui)", card);
+            // 2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」：界面卡里这一行只换卡片的排法，
+            // 写回设置后当场喊 CardCaption.Apply，不走 ShellPrefs.Apply 那根会让主页重读货架的线。
+            Assert.Contains("Choice(\"封面文字对齐\", CardCaptionAlignments,", card);
+            Assert.Contains("CardCaption.Apply(value)", card);
+            Assert.Contains("(\"居中\", CardCaption.Center)", source);
+            Assert.Contains("(\"向左对齐\", CardCaption.Left)", source);
             Assert.True(System.Text.RegularExpressions.Regex.IsMatch(card, @"InterfaceLanguageRow\(ui\)\s*\};"),
                 "界面语言必须是界面卡片的最后一行");
             Assert.DoesNotContain("AccentColorRow(ui)", card);

@@ -131,6 +131,8 @@ public partial class App : Application
             var settings = services.GetRequiredService<ISettingsService>();
             var ui = settings.Settings.Ui;
             Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
+            // 封面文字对齐在任何一个卡片出现之前先落地：设置里选了向左对齐，第一帧就不该先居中再跳。
+            CardCaption.Apply(ui.CardCaptionAlignment);
             ShellPrefs.ApplyTrailers(settings.Settings.Trailer);
 
             // 设置里配了的截图目录（设置 → 播放器）也要一开始就在。mpv 会在第一张截图时自己建它，可「关于」卡

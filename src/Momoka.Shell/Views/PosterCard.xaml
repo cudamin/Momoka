@@ -416,10 +416,11 @@
 
         <Border x:Name="CaptionSurface" Grid.Row="1" Margin="{x:Bind Card.TextMargin, Mode=OneWay}"
             Background="Transparent" CornerRadius="{ThemeResource ControlCornerRadius}">
-            <!-- 封面底下的每一行字都居中（2026-11-28 用户令「封面下方的文本改为居中」，范围是全应用所有
-                 封面卡：主页、媒体库、详情页与人物页；音乐库的专辑格走自己那份模板，同批一起改）。居中写死
-                 在这里而不是跟着卡片走：原先只有索引卡、飞牛横幅、收藏与「即将播出」几档居中，其余左对齐，
-                 同一面墙两种排法。纵向留白随之统一走居中那一档（CardItem.TextMargin 的 4 DIP）。 -->
+            <!-- 封面底下的每一行字都按 <c>CardItem.TitleAlignment</c> 排：默认居中（2026-11-28 用户令
+                 「封面下方的文本改为居中」），设置 → 界面 →「封面文字对齐」可以换回向左对齐，
+                 <c>CardItem</c> 收到 <c>CardCaption.Changed</c> 后通知这里重画，不等下一次重建。
+                 纵向留白也跟着同一档：居中 4 DIP、向左 8 DIP（见 CardItem.TextMargin）。
+                 音乐库的专辑格不经过这张卡，它绑同一个属性。 -->
             <StackPanel>
                 <TextBlock
                     x:Name="TitleLine"
@@ -430,7 +431,7 @@
                     Style="{StaticResource EgBodyStyle}"
                     Text="{x:Bind Card.Title, Mode=OneWay}"
                     Visibility="{x:Bind Card.TitleVisibility, Mode=OneWay}"
-                    TextAlignment="Center"
+                    TextAlignment="{x:Bind Card.TitleAlignment, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
                     ToolTipService.ToolTip="{x:Bind Card.Title, Mode=OneWay}" />
                 <TextBlock
@@ -441,7 +442,7 @@
                     Style="{StaticResource EgDataStyle}"
                     Text="{x:Bind Card.Subtitle, Mode=OneWay}"
                     Visibility="{x:Bind Card.SubtitleVisibility, Mode=OneWay}"
-                    TextAlignment="Center"
+                    TextAlignment="{x:Bind Card.TitleAlignment, Mode=OneWay}"
                     ToolTipService.ToolTip="{x:Bind Card.Subtitle, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis" />
                 <!-- 第三行：多账号主页的继续观看卡在季集下面写账号用户名；别的卡片整行收起。 -->
@@ -452,7 +453,7 @@
                     Foreground="{ThemeResource EgTextFaintBrush}"
                     Text="{x:Bind Card.SourceLine, Mode=OneWay}"
                     Visibility="{x:Bind Card.SourceLineVisibility, Mode=OneWay}"
-                    TextAlignment="Center"
+                    TextAlignment="{x:Bind Card.TitleAlignment, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis" />
                 <!-- 第三行：宣传语或概要。媒体库设置里勾了才有，没勾时整行收起（一个像素都不占）。 -->
                 <TextBlock
@@ -461,7 +462,7 @@
                     Style="{StaticResource EgCaptionStyle}"
                     Foreground="{ThemeResource EgTextFaintBrush}"
                     Text="{x:Bind Card.Note, Mode=OneWay}"
-                    TextAlignment="Center"
+                    TextAlignment="{x:Bind Card.TitleAlignment, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
                     Visibility="{x:Bind Card.NoteVisibility, Mode=OneWay}" />
             </StackPanel>
