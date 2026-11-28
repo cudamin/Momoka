@@ -10,7 +10,7 @@
 
 **体验版。** 重发 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐`：549 文件／291.8 MB，`ProductVersion=0.3.4+e7e169b`，`Momoka.exe` 668160 字节 SHA256 `0A8C2ED242EE6BD8B84BB313423497CE1BEC5CD9F19211292C5DB0FA1C739498`，`Momoka.dll` 10486784 字节 SHA256 `FD809A117F0209F266F5DAB4CD709F6DFB0A63A9D85642111171E75F43BAC79A`；快捷方式回读本树发布目录。
 
-**合并。** 按用户令「合并」从 `4ae2f72` 非快进合入本地 master（合并前 `1d9513d`，主树干净），合并提交 `20c9bc1`。分支线性包含 `7c08fe5`／`13be873`（集号补零无冒号）、`2c91c9d`／`e13d6a0`（封面默认向左、订阅标题居中）、`e7e169b`／`4ae2f72`（集列表固定向左），本次一并合入，不是只合最后一条。冲突只在 `PROGRESS.md` 与台账开头，双方条目保留；本条在台账顺延为 158。合并后 Shell／Tests／PageContract Release 均 0 警告 0 错误，主 `Momoka.Tests` **5430/5430**、0 失败 0 跳过（155131 ms，`artifacts/merge-caption-left-tests.log`），页面契约 **438/438**（`artifacts/merge-caption-left-pagecontract.log`），架构 **7/7**（`artifacts/merge-caption-left-architecture.log`）。按「仅合并不触发全量验证」，未跑全量 quality、探针、主树发布与推送。
+**合并。** 按用户令「合并」从 `4ae2f72` 非快进合入本地 master（合并前 `1d9513d`，主树干净），合并提交 `20c9bc1`。分支线性包含 `7c08fe5`／`13be873`（集号补零无冒号）、`2c91c9d`／`e13d6a0`（封面默认向左、订阅标题居中）、`e7e169b`／`4ae2f72`（集列表固定向左），本次一并合入，不是只合最后一条。冲突只在 `PROGRESS.md` 与台账开头，双方条目保留；本条在台账顺延为 158。合并后 Shell／Tests／PageContract Release 均 0 警告 0 错误，主 `Momoka.Tests` **5430/5430**、0 失败 0 跳过（155131 ms，`artifacts/merge-caption-left-tests.log`），页面契约 **438/438**（`artifacts/merge-caption-left-pagecontract.log`），架构 **7/7**（`artifacts/merge-caption-left-architecture.log`）。按「仅合并不触发全量验证」，未跑全量 quality、探针、主树发布与推送。桌面「接下来看对齐.lnk」、分支工作树与 `doubao/caption-left-default`、`doubao/jellyfin-home-rail` 两个分支已按清理规则删除，并回读不存在；主 `Momoka.lnk` 未动。
 
 **未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；已合并 master、未推送。
 
