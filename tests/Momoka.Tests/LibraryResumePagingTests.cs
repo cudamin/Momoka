@@ -223,7 +223,7 @@ internal static class LibraryResumePagingTests
                 Fill([first], HomeResumeText.Subtitle, HomeResumeText.Title);
                 var card = ((System.Collections.IEnumerable)shell.Get<object>(shelf, "Cards")).Cast<object>().Single();
                 Assert.Equal("死亡笔记", shell.Get<string>(card, "Title"));
-                Assert.Equal("S01E29 - 父亲", shell.Get<string>(card, "Subtitle"));
+                Assert.Equal("S01:E29 - 父亲", shell.Get<string>(card, "Subtitle"));
 
                 var next = Item("caption-next", resumable: false);
                 next.Name = "正义";
@@ -231,7 +231,7 @@ internal static class LibraryResumePagingTests
                 next.IndexNumber = 30;
                 var replacement = shell.Invoke(shelf, "NewCard", next)!;
                 Assert.Equal("死亡笔记", shell.Get<string>(replacement, "Title"));
-                Assert.Equal("S01E30 - 正义", shell.Get<string>(replacement, "Subtitle"));
+                Assert.Equal("S01:E30 - 正义", shell.Get<string>(replacement, "Subtitle"));
 
                 // Reusing the shelf for ordinary cards must not retain the resume selectors.
                 Fill([next], null, null);

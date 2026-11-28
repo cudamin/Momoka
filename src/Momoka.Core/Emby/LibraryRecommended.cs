@@ -194,14 +194,14 @@ public static class LibraryRecommended
     };
 
     /// <summary>
-    /// 卡片底下那一行字，照网页端：单集是「S01E07 - 集名」，剧集是「2006 - 2007」或「2026 - 现在」。
+    /// 卡片底下那一行字，照网页端：单集是「S01:E07 - 集名」，剧集是「2006 - 2007」或「2026 - 现在」。
     /// <para>
     /// 交回 null 的条目（电影、文件夹、没有年份的剧集）由卡片自己的副标题接手 —— 这一页目前只会出现单集
     /// 和剧集，但「认不出来的就用原来那一句」比留一行空白强。
     /// </para>
     /// <para>
     /// 和 <see cref="EmbyItem.CardSubtitle"/> 的差别是**故意**的，两处说的不是一件事：库墙上的单集卡写
-    /// 「S01E07 · 剧名」（在一面墙里找剧），推荐页这两排写「S01E07 - 集名」（这一集演的是什么）。分隔符也
+    /// 「S01:E07 · 剧名」（在一面墙里找剧），推荐页这两排写「S01:E07 - 集名」（这一集演的是什么）。分隔符也
     /// 照网页端用「 - 」，不用卡片那套「  ·  」。
     /// </para>
     /// </summary>
@@ -209,7 +209,7 @@ public static class LibraryRecommended
     {
         if (item.Type == EmbyItemType.Episode)
         {
-            var code = item.EpisodeCode;
+            var code = item.EpisodeDisplayCode;
             var name = item.Name?.Trim() ?? "";
             if (code.Length == 0) return name.Length > 0 ? name : null;
             return name.Length > 0 ? $"{code} - {name}" : code;

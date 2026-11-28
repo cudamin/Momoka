@@ -215,7 +215,7 @@ internal static class LibraryDisplayTests
             var episode = Item(EmbyItemType.Episode, year: 2016, minutes: 24);
             episode.ParentIndexNumber = 2;
             episode.IndexNumber = 5;
-            Assert.Contains("S02E05", LibraryCardText.Line(episode, [LibraryField.Title, LibraryField.ProductionYear]));
+            Assert.Contains("S02:E05", LibraryCardText.Line(episode, [LibraryField.Title, LibraryField.ProductionYear]));
         });
         Test("媒体库设置：宣传语优先于概要，两样都没勾就没有第三行", () =>
         {
@@ -325,14 +325,14 @@ internal static class LibraryDisplayTests
             episode.ParentIndexNumber = 2;
             episode.IndexNumber = 5;
 
-            Assert.Equal("某剧  ·  S02E05", LibraryCardText.Line(episode,
+            Assert.Equal("某剧  ·  S02:E05", LibraryCardText.Line(episode,
                 [LibraryField.SeriesName, LibraryField.EpisodeNumber]));
             // 标题那一项在单集上写的就是 SxxExx，再勾集号只写一次。
-            Assert.Equal("某剧  ·  S02E05  ·  2016", LibraryCardText.Line(episode,
+            Assert.Equal("某剧  ·  S02:E05  ·  2016", LibraryCardText.Line(episode,
                 [LibraryField.SeriesName, LibraryField.EpisodeNumber, LibraryField.Title, LibraryField.ProductionYear]));
             // 表格里标题那一格是片名本身，集号那一格才是 SxxExx —— 两列说的是两件事。
             Assert.Equal("条目", LibraryCardText.Cell(episode, LibraryField.Title));
-            Assert.Equal("S02E05", LibraryCardText.Cell(episode, LibraryField.EpisodeNumber));
+            Assert.Equal("S02:E05", LibraryCardText.Cell(episode, LibraryField.EpisodeNumber));
             Assert.Equal("某剧", LibraryCardText.Cell(episode, LibraryField.SeriesName));
         });
         Test("媒体库设置：表格一行的宽度是各列之和加两侧边距", () =>

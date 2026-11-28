@@ -14,8 +14,8 @@ internal static class HomeNextUpTextTests
 
             Assert.Equal("Blade Runner 2099", HomeNextUpText.Title(episode, MediaServerKind.Jellyfin));
             Assert.Equal("S1:E1 - Blade.Runner", HomeNextUpText.Subtitle(episode, MediaServerKind.Jellyfin));
-            // 只改「接下来看」：同一件东西在库墙等卡片上仍是原来的「S01E01 · 剧名」。
-            Assert.Equal("S01E01  ·  Blade Runner 2099", episode.CardSubtitle);
+            // 只改「接下来看」的排布；库墙等卡片仍保留原有的 CardSubtitle（2026-11-28 起集号带冒号）。
+            Assert.Equal("S01:E01  ·  Blade Runner 2099", episode.CardSubtitle);
         });
 
         Test("首页接下来看（Jellyfin）：缺剧名时标题交回集名，第二行仍写编号和集名", () =>

@@ -418,7 +418,7 @@ public static class ItemDetail
     {
         null => "播放",
         { HasResumePosition: true } => $"继续播放 {TimeFormat.Clock(target.ResumeTicks)}",
-        _ when target.Type == EmbyItemType.Episode && target.EpisodeCode.Length > 0 => $"播放 {target.EpisodeCode}",
+        _ when target.Type == EmbyItemType.Episode && target.EpisodeDisplayCode.Length > 0 => $"播放 {target.EpisodeDisplayCode}",
         _ => "播放"
     };
 

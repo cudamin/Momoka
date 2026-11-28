@@ -96,8 +96,9 @@ internal static class ItemDetailTests
             // The show is where the reader thinks they are, so it gets the headline.
             Assert.Equal("葬送的芙莉莲", ItemDetail.Title(episode));
 
-            // Deliberately not EpisodeCode's zero-padded S01E02: this one is read as prose.
+            // The card/table code is zero padded with a colon; the prose line stays unpadded.
             Assert.Equal("S1:E2 - 旅途的终点", ItemDetail.Subline(episode));
+            Assert.Equal("S01:E02", episode.EpisodeDisplayCode);
             Assert.Equal("S01E02", episode.EpisodeCode);
         });
 
@@ -403,7 +404,7 @@ internal static class ItemDetailTests
             Assert.Equal("播放", ItemDetail.PlayText(null));
 
             var fresh = Episode("第一集", 1, 1, "某剧");
-            Assert.Equal("播放 S01E01", ItemDetail.PlayText(fresh));
+            Assert.Equal("播放 S01:E01", ItemDetail.PlayText(fresh));
 
             var movie = new EmbyItem { Name = "电影", Type = EmbyItemType.Movie };
             Assert.Equal("播放", ItemDetail.PlayText(movie));
