@@ -1,3 +1,19 @@
+## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（工作树分支，待合并）
+
+用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。
+
+**根因（源码与实服对照）。** jellyfin-web v10.10.7 `src/components/homesections/sections/nextUp.ts` 第 21–34 行给首页那一排固定发 `EnableResumable=false` 与 `NextUpDateCutoff=now-maxDaysForNextUp()`，其中 `src/scripts/settings/userSettings.js` 的默认值是 365 天；`src/controllers/list.js` 的 `list.html?type=nextup` 页则两个都不发。服务端 jellyfin v10.10.7 `Jellyfin.Api/Controllers/TvShowsController.cs` 的 `GetNextUp` 把 `enableResumable` 默认写成 `true`，`Emby.Server.Implementations/TV/TVSeriesManager.cs` 第 261–269 行在未关闭 resumable 时不会剔掉「已经看到一半的下一集」。Momoka 首页原先也不发这两个参数，于是正在看的那一集同时留在「继续观看」、又排进「接下来」。本机已配置的 Jellyfin 10.10.7 只读核对：旧口径 `Limit=12` 总数 52、首项 JoJos S6E4；网页端口径总数 51、首项 Blade Runner 2099、无 JoJos；只加 `EnableResumable=false` 时前 12 项即与网页端一致，365 天起点在本服未改变可见列表，但仍按网页端补齐。
+
+**实现。** `EmbyClient` 新增 `JellyfinHomeNextUpDays=365`；`QueryNextUpAsync` 增加可选的 `enableResumable`、`nextUpDateCutoff`，只在 `Connection.IsJellyfin` 时拼接，Emby 规格不收这两个参数；新增 `QueryHomeNextUpAsync(limit)`，Jellyfin 首页固定关 resumable、带 `now-365d`，其它来源保持原口径。`HomeViewModel` 首页「接下来」改调这一个方法；点开标题进入的列表页、剧集页仍走原 `QueryNextUpAsync`，与网页端页面一致。首页 12 张预览与总数角标不变。
+
+**测试（先红后绿）。** `JellyfinProtocolTests` 原列表页用例补两条否定断言，并新增首页参数用例（`EnableResumable=false`、`NextUpDateCutoff` 在 365±0.5 天）；`EmbyTests` 新增首页不拼 Jellyfin 参数；`LibraryResumePagingTests` 的夹具记录首页真实查询串，新增「主页接下来看：Jellyfin 照网页端关 resumable、带 365 天起点」，走真实 `HomeViewModel.LoadAsync` 并断言 `Limit=12`、`EnableTotalRecordCount=true`。专项夹具 `library-resume-paging-fixture <本树 ShellDLL> <本树根>`：旧口径 Shell（`QueryNextUpAsync(0, ShelfSize)`）**29 通过／24 失败**，唯一多出的红就是本用例，实际 URL 缺 `EnableResumable=false`；修复后 **30 通过／23 失败**，本用例通过，其余 23 条与红跑逐项相同，均为该夹具独立运行的既有「单线程夹具等待超时」；日志 `artifacts/red-resume-fixture.log`、`green-resume-fixture.log`。最终代码重编 Shell 与测试均 0 警告 0 错误，主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（151501 ms，`artifacts/final-main-tests.log`）。
+
+**闸门与回归。** 全方案构建仍被 master 既有的 R046 过期 pin 挡下（`LibMpvBackend.cs` actual `67871a12…` vs pin `84ececff…`，非本次改动），已保留 `artifacts/final-solution-build.log`；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-150957`）。全量离线回归 `-All` 为 **78 通过／3 失败／1 延期**（`artifacts/regressions/20261128-063106060-c8a38956db5f44f1bc4bb6e7658e7279/summary.json`）：R046、ResourceBudget 4 条 symlink、SystemNotification PRI 发布失败与 ServerSettingsTabs 缺 Node/Chromium 延期，均为已知基线或环境问题，未洗绿。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+1e7739e`，`Momoka.exe` 668160 字节 SHA256 `47E94B4E3EA89810C3B1C659CE6441CF1C6868FC8BB5A9FFC0218EA805F3A3FE`，`Momoka.dll` 10489344 字节 SHA256 `04288DA193F6ADC4E331D1F1DD9AA82B271C52009CFCC1432352D8400E618E0F`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未验与状态。** 未在实机上对照首页与网页端逐卡目视，未验证浏览器把 `maxDaysForNextUp` 改成非 365 时的差异（Momoka 固定用默认 365），未推送、未合并 master；分支与快捷方式保留待用户决定合并。
+
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
 用户令「在设置关于中新增一个问题反馈栏 https://github.com/cudamin/Momoka/issues」，并要求先读项目规则、新建工作树分支。工作树 `C:\Users\89400\.doubao\worktrees\feedback-entry\Momoka`，基准 `a186024`，分支 `doubao/feedback-entry`。
