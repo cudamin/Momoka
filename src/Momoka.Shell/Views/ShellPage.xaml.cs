@@ -244,6 +244,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         PaintTitleActions();
         WireTitleFeedback();
+        // 标题搜索框的两种用户到访：指针按下（内层 TextBox 会先把事件标掉），以及 Tab 把焦点送进来。
+        TitleSearchBox.AddHandler(PointerPressedEvent,
+            new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true);
+        PreviewKeyDown += OnShellPreviewKeyDown;
 
         // 面包屑那一行的墨：字是我们那个格子自己画的（模板里绑的就是这一支画刷），中间那个人字尖归框架的
         // 模板画、认的是它自己那个键 —— 把同一支挂到那个键上，之后改一次颜色，字和尖一起跟着走。
@@ -424,6 +428,29 @@ public sealed partial class ShellPage : UserControl, IShellActions
             ScaleTitleButton(button, 1);
             if (ReferenceEquals(button, AccountButton)) SetAccountState(over: _accountPointerOver, pressed: false);
         }
+    }
+
+    /// <summary>
+    /// 标题搜索框的指针入口：按下那一下就算用户要到搜索页，和 2026-11-14「点它进搜索页」同一条路。
+    /// 内层 TextBox 会把 PointerPressed 标掉，所以接线时带 <c>handledEventsToo</c>。
+    /// </summary>
+    private void OnTitleSearchPointerPressed(object sender, PointerRoutedEventArgs args)
+    {
+        var point = args.GetCurrentPoint(TitleSearchBox);
+        if (point.PointerDeviceType != PointerDeviceType.Mouse || point.Properties.IsLeftButtonPressed)
+            ActivateTitleSearch();
+    }
+
+    /// <summary>
+    /// Tab 正在把焦点往标题搜索框里送：先记一下，<see cref="OnTitleSearchGotFocus"/> 只认这一种键盘到访。
+    /// PreviewKeyDown 在原生 Tab 导航之前；标记只活到本轮之后的低优先级回调，焦点没落到搜索框就自然清掉。
+    /// </summary>
+    private void OnShellPreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Tab) return;
+        _titleSearchTabPending = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _titleSearchTabPending = false);
     }
 
     private void SetAccountState(bool over, bool pressed)
@@ -2342,7 +2369,15 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         // 主页那颗按钮在主页上自己变暗（同两支箭头「走不动就暗」的规矩）：_current 是 "home" 就是已经在主页，
         // 下钻和别的页面会把它清空，那时按钮亮着、一按回主页。
-        HomeButton.IsEnabled = _session?.IsSignedIn == true && (_current != "home" || _librariesFailed);
+        var homeEnabled = _session?.IsSignedIn == true && (_current != "home" || _librariesFailed);
+        if (!homeEnabled && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), HomeButton)
+            && ContentFrame.Content is HomePage homePage)
+        {
+            // 切账号后内容页先被拆掉，焦点会退到这一颗；它一暗，框架就往后把焦点交给标题搜索框
+            // （2026-11-28 自动进搜索页的起点）。变暗之前先把焦点交给主页视口，别让标题栏接住它。
+            homePage.FocusHeaderScroll();
+        }
+        HomeButton.IsEnabled = homeEnabled;
         SyncTitleActions();
 
         ApplyChrome(ContentFrame.CanGoBack, ContentFrame.CanGoForward, _trail.Count);
