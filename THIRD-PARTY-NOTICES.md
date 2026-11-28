@@ -276,6 +276,15 @@ THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED
 随机、循环（含单曲）和收藏图标取自 Microsoft Fluent UI System Icons，固定提交 `67e6dec1ee956af3ab4c746a2b3bb6a2e5520a44` 的 `assets/Arrow Shuffle`、`Arrow Repeat All`、`Arrow Repeat 1`、`Heart` 下20px SVG。仅提取填充路径用于原生 PathIcon，前景由按钮/主题提供。Copyright (c) 2020 Microsoft Corporation，MIT；适用上节保留的完整 MIT 许可正文。
 来源：https://github.com/microsoft/fluentui-system-icons/tree/67e6dec1ee956af3ab4c746a2b3bb6a2e5520a44
 
+## MoviePilot 打格子插件参考
+
+感谢 honue 与 happyTonakai。Momoka 对照了 `honue/moviepilot-plugins` 提交 `cb277b273ebfea93ba37059a6f1ca5f22233fec1` 的两项行为，并用 C# 实现。
+
+- honue 的 `doubanwatching` 1.9.9 用剧名和季号查询豆瓣作品。Momoka 还会回读候选详情，核对当前季和播出年份。[豆瓣插件源码](https://github.com/honue/moviepilot-plugins/blob/cb277b273ebfea93ba37059a6f1ca5f22233fec1/plugins/doubanwatching/__init__.py)
+- honue、happyTonakai 的 `bangumisync` 2.0.5 用作品原名、单集标题与播出日期交叉匹配。Momoka 优先用已有的逐集映射，回退搜索获得唯一匹配后才标记。[Bangumi 插件源码](https://github.com/honue/moviepilot-plugins/blob/cb277b273ebfea93ba37059a6f1ca5f22233fec1/plugins/bangumisync/__init__.py)
+
+该版本仓库附 GNU GPL 第 3 版许可正文。Momoka 的发行包仅包含自行实现的客户端代码，此处列出行为参考的出处；插件 Python 源码、图标和依赖未随包分发。[固定版本许可证](https://github.com/honue/moviepilot-plugins/blob/cb277b273ebfea93ba37059a6f1ca5f22233fec1/LICENSE)
+
 ## Bangumi–TMDB 逐集映射
 
 Momoka 内嵌基于 **open-ani contributors** 的 Bangumi–TMDB 映射，数据使用 [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)。对应源码和数据可从下方固定版本获取。
