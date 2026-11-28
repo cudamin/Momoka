@@ -1287,7 +1287,7 @@ public sealed partial class HomeViewModel : PageViewModel
             {
                 if (!Live || !scope.IsAvailable) return;
                 var result = await scope
-                    .ExecuteAsync((client, ct) => client.QueryNextUpAsync(0, ShelfSize, ct), token)
+                    .ExecuteAsync((client, ct) => client.QueryHomeNextUpAsync(ShelfSize, ct), token)
                     .ConfigureAwait(true);
                 load.Parts[index] = result.Items;
                 load.Total += result.TotalRecordCount;

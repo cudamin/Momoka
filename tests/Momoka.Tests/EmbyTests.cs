@@ -494,6 +494,25 @@ internal static class EmbyTests
             Assert.Equal(9, page.TotalRecordCount);
         });
 
+        Test("查询：接下来看首页对 Emby 不拼 Jellyfin 的 resumable 与日期参数", () =>
+        {
+            // QueryHomeNextUpAsync 为 Jellyfin 补的那两个参数只属于 Jellyfin 口径；
+            // Emby 的 /Shows/NextUp 规格里一个都没有，首页也得照旧。
+            var stub = new StubTransport().Answer("Shows/NextUp", """{ "Items": [], "TotalRecordCount": 7 }""");
+            var client = new EmbyClient(
+                new EmbyHttp(stub),
+                new EmbyConnection(ApiBase, "token-1", "u1", "docuser", "果服",
+                    DeviceIdentity.Create("device-1", "3.0.0")));
+
+            var home = client.QueryHomeNextUpAsync(12, CancellationToken.None).GetAwaiter().GetResult();
+
+            var sent = stub.Only("Shows/NextUp");
+            Assert.Contains("Limit=12", sent.Url);
+            Assert.DoesNotContain("EnableResumable", sent.Url, "Emby 的规格里没有这个参数");
+            Assert.DoesNotContain("NextUpDateCutoff", sent.Url, "Emby 的规格里没有这个参数");
+            Assert.Equal(7, home.TotalRecordCount);
+        });
+
         Test("查询：媒体库根目录按自身类型递归展开", () =>
         {
             var movies = string.Join(',', ItemQuery.FlattenedTypes("movies"));
