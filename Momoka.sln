@@ -139,6 +139,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Momoka.BrowsePresentationTe
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Momoka.DetailImageArrivalTests", "tests\Momoka.DetailImageArrivalTests\Momoka.DetailImageArrivalTests.csproj", "{A1FBFBCD-362A-4030-B927-1886E8E2EB79}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Momoka.DetailImageArrivalSourceExtractor", "tests\Momoka.DetailImageArrivalTests\SourceExtractor\SourceExtractor.csproj", "{C7A5311A-D6C7-4DA7-AB44-530158314A44}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Momoka.ResizeHandoffTests", "tests\Momoka.ResizeHandoffTests\Momoka.ResizeHandoffTests.csproj", "{F6DCBC1D-F68B-46BD-B8B9-971C347A5F1C}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Momoka.MusicViewModelTests", "tests\Momoka.MusicViewModelTests\Momoka.MusicViewModelTests.csproj", "{A36B4CF1-71F6-4F3C-A765-E3B84D3A8206}"
@@ -461,6 +463,10 @@ Global
 		{A1FBFBCD-362A-4030-B927-1886E8E2EB79}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1FBFBCD-362A-4030-B927-1886E8E2EB79}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1FBFBCD-362A-4030-B927-1886E8E2EB79}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7A5311A-D6C7-4DA7-AB44-530158314A44}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7A5311A-D6C7-4DA7-AB44-530158314A44}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7A5311A-D6C7-4DA7-AB44-530158314A44}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7A5311A-D6C7-4DA7-AB44-530158314A44}.Release|Any CPU.Build.0 = Release|Any CPU
 		{73337E41-333C-4A94-810A-8CD6519FAF3E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{73337E41-333C-4A94-810A-8CD6519FAF3E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{73337E41-333C-4A94-810A-8CD6519FAF3E}.Release|Any CPU.ActiveCfg = Release|Any CPU
