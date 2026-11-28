@@ -17,12 +17,25 @@ internal static class HomeChromeTests
 
     public static void Register()
     {
+        Test("主页轮播：播放使用媒体操作圆角，保留强调样式和点击入口", () =>
+        {
+            var root = Path.Combine(Root(), "src", "Momoka.Shell");
+            var banner = XDocument.Load(Path.Combine(root, "Views", "HomeBanner.xaml"));
+            var button = Named(banner, "PlayButton");
+            Assert.Equal("{StaticResource EgBannerPlayStyle}", button.Attribute("Style")?.Value);
+            Assert.Equal("OnPlayClicked", button.Attribute("Click")?.Value);
+            var style = banner.Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == "EgBannerPlayStyle");
+            Assert.Equal("{StaticResource AccentButtonStyle}", style.Attribute("BasedOn")?.Value);
+            Assert.Equal("{StaticResource EgMediaActionCornerRadius}", style.Elements()
+                .Single(setter => setter.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
+        });
+
         Test("主页轮播：默认商店圆角留白，沉浸恢复通栏且外沿没有光晕或卡片圈", () =>
         {
             var page = HomePage();
             var zone = Named(page, "BannerZone");
-            Assert.Equal("36,20,13,0", zone.Attribute("Margin")?.Value,
-                "轮播大图的四边留白变了（左 36 脊线、上 20、右 13 滚动条车道）");
+            Assert.Equal("36,20,20,0", zone.Attribute("Margin")?.Value,
+                "轮播大图的四边留白变了（左 36 脊线、上 20、右 20 滚动条车道）");
 
             // 圆角剪裁层只负责裁孩子，不再铺底：2026-11-13 用户令「删除轮播图外面那一圈卡片」。
             var card = Named(page, "BannerCard");
@@ -66,6 +79,43 @@ internal static class HomeChromeTests
             Assert.Contains("ShowRuleProperty", shelfHead, "ShelfHead 没有 ShowRule 属性");
             Assert.Contains("new PropertyMetadata(true, OnShowRuleChanged)", shelfHead,
                 "ShowRule 的默认值不是 true：详情页与设置页会跟着丢线");
+        });
+
+        Test("主页拖动封面翻页：开关接到每一排（含订阅两排）并当场生效", () =>
+        {
+            var page = HomePage();
+            var shelf = page.Descendants().Single(element => element.Name.LocalName == "ShelfStrip");
+            Assert.Equal("{x:Bind DragPaging, Mode=OneWay}", shelf.Attribute("DragPaging")?.Value,
+                "主页普通货架没有把拖拽翻页开关交给 ShelfStrip");
+
+            var subscriptions = XDocument.Load(Path.Combine(Root(),
+                "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsView.xaml"));
+            var strips = subscriptions.Descendants().Where(element => element.Name.LocalName == "ShelfStrip").ToArray();
+            Assert.Equal(2, strips.Length);
+            Assert.True(strips.All(element =>
+                    element.Attribute("DragPaging")?.Value == "{x:Bind Row.DragPaging, Mode=OneWay}"),
+                "订阅两排没有跟随主页的拖拽翻页开关");
+
+            var model = File.ReadAllText(Path.Combine(Root(),
+                "src", "Momoka.Shell", "ViewModels", "HomeViewModel.cs"));
+            Assert.Contains("DragPaging = _settings?.Settings.Ui.HomeDragPaging == true", model,
+                "新造的货架没有按设置取拖拽翻页");
+            Assert.Contains("internal void ApplyDragPaging(UiSettings ui)", model,
+                "设置拨动后没有现成的排可改");
+
+            var pageSource = File.ReadAllText(Path.Combine(Root(),
+                "src", "Momoka.Shell", "Views", "HomePage.xaml.cs"));
+            Assert.Contains("ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;", pageSource);
+            Assert.Contains("ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;", pageSource);
+            Assert.Contains("ViewModel.ApplyDragPaging(ui);", pageSource);
+            Assert.Contains("Subscriptions.ApplyDragPaging(ui.HomeDragPaging);", pageSource);
+
+            var settings = File.ReadAllText(Path.Combine(Root(),
+                "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            Assert.Contains("Toggle(\"拖动封面翻页\"", settings, "设置里没有这一项开关");
+            Assert.Contains("ui.HomeDragPaging = value;", settings);
+            Assert.Contains("ShellPrefs.ApplyHomeDragPaging(ui);", settings,
+                "拖拽翻页开关搭了整页重载那条线");
         });
     }
 

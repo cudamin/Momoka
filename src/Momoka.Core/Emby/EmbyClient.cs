@@ -13,6 +13,13 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 {
     private const string Category = "emby";
 
+    /// <summary>
+    /// Jellyfin 网页端首页「接下来」的日期起点，默认只看最近 365 天内动过的剧
+    /// （jellyfin-web v10.10.7 <c>src/scripts/settings/userSettings.js</c> 的 <c>maxDaysForNextUp()</c>）。
+    /// 那个值存在浏览器本地、不上服务器，所以这里照默认值；服务器端见 <see cref="QueryHomeNextUpAsync"/>。
+    /// </summary>
+    private const int JellyfinHomeNextUpDays = 365;
+
     public EmbyConnection Connection { get; } = connection;
 
     public Uri ApiBase => Connection.ApiBase;
@@ -423,13 +430,22 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     /// <param name="startIndex">翻页起点。Jellyfin 那边服务器按「最近看过」次序收集后在这里 Skip/Take，
     /// 首页那一排与这一页因此是同一份清单的两个窗口。</param>
+    /// <param name="enableResumable">
+    /// Jellyfin 的 <c>EnableResumable</c>：服务器省略时按 <see langword="true"/> 处理，会把「看到一半的那一集」
+    /// 也算作接下来。网页端那一页省略它，只有首页那一排显式关掉；默认 <see langword="null"/> 保持网页端页面的口径。
+    /// </param>
+    /// <param name="nextUpDateCutoff">
+    /// Jellyfin 的 <c>NextUpDateCutoff</c>：只收最近播放过的剧，起点见
+    /// <see cref="QueryHomeNextUpAsync"/>。默认 <see langword="null"/>（服务器按 <c>DateTime.MinValue</c> 不限日期）。
+    /// </param>
     /// <remarks>
-    /// Jellyfin 的网页端把总数关掉（分页读数于是成了「0 的 0-0」）；这里的页面按总数滚动加载，货架角标也要
+    /// Jellyfin 的网页端把总数关掉（分页读数于是成了「0 的 0-0」）；这里的页面按总数滚动加载、货架角标也要
     /// 真实总数，所以对 Jellyfin 显式发 <c>EnableTotalRecordCount=true</c>。Emby 的 <c>/Shows/NextUp</c> 规格
     /// 没有这个参数，不能发。
     /// </remarks>
     public async Task<ItemsResult> QueryNextUpAsync(int startIndex, int limit, CancellationToken cancellationToken,
-        string? seriesId = null, string? parentId = null)
+        string? seriesId = null, string? parentId = null,
+        bool? enableResumable = null, DateTime? nextUpDateCutoff = null)
     {
         if (Connection.IsFnMusic) return new();
         // 飞牛与 Plex 的适配只做「一部剧的下一集」，不分页也没有全服清单。
@@ -450,9 +466,40 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
             ("StartIndex", startIndex.ToString()),
             ("Limit", limit.ToString()),
             ("EnableTotalRecordCount", Connection.IsJellyfin ? "true" : null),
+            // Both are Jellyfin-spec parameters; Emby's route has neither, so they stay off that dialect.
+            ("EnableResumable", Connection.IsJellyfin && enableResumable is { } resumable
+                ? resumable ? "true" : "false" : null),
+            ("NextUpDateCutoff", Connection.IsJellyfin && nextUpDateCutoff is { } cutoff
+                ? cutoff.ToUniversalTime().ToString("O")
+                : null),
             ("Fields", EmbyFields.Browse));
         return await http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// 主页「接下来看」那一排，口径照 Jellyfin 网页端的 <b>首页</b>，不是网页端那张列表页。
+    /// <para>
+    /// 2026-11-28 用户报「接下来那一栏 Momoka 和网页端显示的不一致」，并给出网页端截图：继续观看里的
+    /// JoJos S6E4 不在网页端的接下来里，Momoka 却把它排在第一。核对 jellyfin-web v10.10.7
+    /// <c>src/components/homesections/sections/nextUp.ts</c>（第 21–34 行）它总会发
+    /// <c>EnableResumable=false</c> 与 <c>NextUpDateCutoff=now-maxDaysForNextUp()</c>；而 jellyfin
+    /// v10.10.7 <c>Jellyfin.Api/Controllers/TvShowsController.cs</c> 的 <c>GetNextUp</c> 把
+    /// <c>enableResumable</c> 的默认值写成 <see langword="true"/>，<c>Emby.Server.Implementations/TV/TVSeriesManager.cs</c>
+    /// 在 <c>!includeResumable</c> 时才把「已看到一半的下一集」剔掉（第 261–269 行）。
+    /// </para>
+    /// <para>
+    /// 少了这个显式 false，正在看的那一集既留在继续观看、又插进接下来，正是截图里的不一致；再补网页端
+    /// 的 365 天起点（<c>src/scripts/settings/userSettings.js</c> 的 <c>maxDaysForNextUp()</c> 默认 365），
+    /// 久未观看的剧也不再被带回来。列表页不发这两个参数，所以只改这一条首页取数。
+    /// </para>
+    /// <para>Emby 与飞牛、Plex 的首页口径不变：前者的规格没有这两个参数，后两家没有全服接下来清单。</para>
+    /// </summary>
+    public async Task<ItemsResult> QueryHomeNextUpAsync(int limit, CancellationToken cancellationToken) =>
+        await QueryNextUpAsync(0, limit, cancellationToken,
+            enableResumable: Connection.IsJellyfin ? false : null,
+            nextUpDateCutoff: Connection.IsJellyfin
+                ? DateTime.UtcNow.AddDays(-JellyfinHomeNextUpDays)
+                : null).ConfigureAwait(false);
 
     public async Task<List<EmbyItem>> GetNextUpAsync(int limit, CancellationToken cancellationToken,
         string? seriesId = null, string? parentId = null) =>

@@ -15,7 +15,9 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
+using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -484,13 +486,14 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(HeroCardTopMargin))]
     [NotifyPropertyChangedFor(nameof(HeroCardBottomMargin))]
     [NotifyPropertyChangedFor(nameof(CornerMaxWidth))]
+    [NotifyPropertyChangedFor(nameof(CornerMaxHeight))]
     public partial double PageWidth { get; set; }
 
     /// <summary>
     /// 这一页看得见的宽（窗口内容区，<c>Body.ActualWidth</c>）。与 <see cref="PageWidth"/> 不同：后者是排版用的
     /// 宽，商店档仍按窗口宽排（2026-11-17 起不再收进 1840 内容列，改由 <see cref="ContentGutterWidth"/> 把整列
-    /// 内容收窄），这个数保留窗口真实宽 —— 右侧剧照／预告与<em>窗口右边缘</em>之间的空隙据此随窗口不断加大
-    /// （2026-11-17 用户令「加大背景图和右边窗口边缘之间的间距，跟随窗口不断变宽」）。
+    /// 内容收窄；2026-11-24 起再叠 1860 的卡片上限），这个数保留窗口真实宽 —— 右侧剧照／预告与<em>窗口右边缘</em>
+    /// 之间的空隙据此随窗口不断加大（2026-11-17 用户令「加大背景图和右边窗口边缘之间的间距，跟随窗口不断变宽」）。
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StoreBackdropWidth))]
@@ -508,6 +511,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(StoreHeroWidth))]
     [NotifyPropertyChangedFor(nameof(StoreArtMargin))]
     [NotifyPropertyChangedFor(nameof(CornerMaxWidth))]
+    [NotifyPropertyChangedFor(nameof(CornerMaxHeight))]
     public partial double WindowWidth { get; set; }
 
     /// <summary>
@@ -526,6 +530,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(StoreHeroWidth))]
     [NotifyPropertyChangedFor(nameof(StoreArtMargin))]
     [NotifyPropertyChangedFor(nameof(CornerMaxWidth))]
+    [NotifyPropertyChangedFor(nameof(CornerMaxHeight))]
     public partial double FullWindowWidth { get; set; }
 
     /// <summary>
@@ -544,18 +549,6 @@ public sealed partial class DetailViewModel : PageViewModel
     public bool Showcase => DetailHero.Immersive(ImmersiveEnabled, IsCompact, BackdropShown, ItemType);
 
     internal double ControlBackgroundOpacity => _settings?.Settings.Ui.ControlBackgroundOpacity ?? UiSettings.DefaultControlBackgroundOpacity;
-
-    internal bool UseAcrylicControls => _settings?.Settings.Ui.UseAcrylicControls == true;
-
-    /// <summary>详情按钮亚克力的 TintOpacity（0–1）。半透明叠层用不到它。</summary>
-    internal double ControlTintOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.ControlTintOpacity ?? UiSettings.DefaultControlTintOpacity,
-        UiSettings.DefaultControlTintOpacity);
-
-    /// <summary>详情按钮亚克力的 TintLuminosityOpacity（0–1）。</summary>
-    internal double ControlTintLuminosityOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.ControlTintLuminosityOpacity ?? UiSettings.DefaultControlTintLuminosityOpacity,
-        UiSettings.DefaultControlTintLuminosityOpacity);
 
     /// <summary>背景亚克力的 TintOpacity（0–1）。背景固定走亚克力，两档浓度不再有别的入口。</summary>
     internal double BackdropTintOpacity => AppearanceOpacity.Tint(
@@ -974,6 +967,7 @@ public sealed partial class DetailViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(HeroCardTopMargin))]
     [NotifyPropertyChangedFor(nameof(HeroCardBottomMargin))]
     [NotifyPropertyChangedFor(nameof(CornerMaxWidth))]
+    [NotifyPropertyChangedFor(nameof(CornerMaxHeight))]
     public partial bool HeroArt { get; set; }
 
     /// <summary>
@@ -1174,6 +1168,14 @@ public sealed partial class DetailViewModel : PageViewModel
         SyncBackdrop();
     }
 
+    // 三个宽度按页面测量顺序分别到达。后到的窗口宽会改变两侧留白，仍须把角图的宽高上限
+    // 和喂给头部的高度一起重算；不能只依赖 PageWidth 或倍率变化时的那一次 FitCorner。
+    partial void OnWindowWidthChanged(double value) => FitCorner();
+
+    partial void OnFullWindowWidthChanged(double value) => FitCorner();
+
+    partial void OnStillWidthChanged(double value) => FitCorner();
+
     /// <summary>
     /// 页宽跨过紧凑断点之后重问一句「这一页要不要铺背景图」，答案翻了才写 ——
     /// <see cref="SpreadsBackdrop"/> 从 2026-10-13 起读 <see cref="IsCompact"/>，而 <see cref="HeroArt"/> 自己
@@ -1329,7 +1331,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// （<see cref="DetailHero.CornerWidth"/>，这个数只在那里写一遍），以下让位给题栏
     /// （<see cref="DetailHero.CornerBoxWidth"/>：封面的宽进去，题栏的保底出来）。取图那一头
     /// （<see cref="ShowCorner"/> → <see cref="FitCorner"/>）读的也是它，两处不会分叉。
-    /// 谁的手换了它的输入，谁负责喊它：<see cref="FitCorner"/>（页面宽和封面的宽都在它那儿汇齐）。
+    /// 输入变化后由 <see cref="FitCorner"/> 同步宽高上限与头部高度；窗口宽晚于页宽到达时也要重算。
     /// </summary>
     public double CornerMaxWidth => DetailHero.CornerBoxWidth(PageWidth - (2 * ContentGutterWidth), StillWidth, _cornerScale);
 
@@ -1714,9 +1716,22 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 再补「窗口最宽时卡片和侧边栏的间距为 300」：目标间距由 <see cref="DetailHero.CardWindowGap"/> 给
     /// （2K 屏最大化 2560 宽时 300），减掉卡片原来的页边留白（<see cref="BaseCardEdge"/>）就是这一份；
     /// 三处一起加，头部、尾部与卡片的列内对齐因此不变。窗口宽取整扇（<see cref="FullWindowWidth"/>，含侧栏）。
+    /// <para>
+    /// 2026-11-24 用户令「媒体详情页和订阅详情页的卡片最大宽度，要和主页轮播图的最大宽度一致」：商店档再叠
+    /// <see cref="DetailHero.StoreCardCapGutter"/>，自然宽超过 <see cref="DetailHero.StoreCardMaxWidth"/>（1860）
+    /// 时两侧平分多出来的那一截，卡片与主页轮播同宽、同行；没超过的窗口这一笔是 0。沉浸、纸面与紧凑档不封顶。
+    /// </para>
     /// </summary>
     public double ContentGutterWidth => DetailHero.CardWindowGutter(
-        FullWindowWidth > 0 ? FullWindowWidth : StoreWindowWidth, BaseCardEdge);
+        FullWindowWidth > 0 ? FullWindowWidth : StoreWindowWidth, BaseCardEdge)
+        + (StoreMode ? StoreCardCapGutter : 0);
+
+    /// <summary>
+    /// 商店档卡片封顶的那一笔（<see cref="DetailHero.StoreCardCapGutter"/>）：页宽、卡片原本的页边留白与整扇
+    /// 窗口宽都取与 <see cref="ContentGutterWidth"/> 同一份数，两处相加才是屏上真正写进边距的值。
+    /// </summary>
+    private double StoreCardCapGutter => DetailHero.StoreCardCapGutter(
+        PageWidth, BaseCardEdge, FullWindowWidth > 0 ? FullWindowWidth : StoreWindowWidth);
 
     /// <summary>
     /// 收窄之前卡片外沿离内容列边缘的距离：商店档是 <c>StorePageInset</c>，沉浸／纸面档是纸面那 10 加
@@ -2063,7 +2078,7 @@ public sealed partial class DetailViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 副标题的字号. On an episode page this line is 「S2:E7 - 集名」, which is the one thing the reader
+    /// 副标题的字号. On an episode page this line is 「S02E07 - 集名」, which is the one thing the reader
     /// came for — the headline above it only says which show — so it is set at 标题号 there. On a film or
     /// a show the same line is a genre list, background information, and stays at 正文号. Both numbers
     /// are read out of the theme rather than written here so the page keeps a single type scale.
@@ -2130,7 +2145,7 @@ public sealed partial class DetailViewModel : PageViewModel
         value is { } number ? number.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "没给";
 
     public Visibility ScoreVisibility =>
-        Show(!string.IsNullOrWhiteSpace(CommunityScore) || !string.IsNullOrWhiteSpace(CriticScore));
+        Show(!string.IsNullOrWhiteSpace(CommunityScore) || !string.IsNullOrWhiteSpace(CriticScore) || BangumiRatingText is not null);
 
     public Visibility CommunityVisibility => Show(!string.IsNullOrWhiteSpace(CommunityScore));
 
@@ -2474,7 +2489,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     public TextTrimming OverviewTrimming => !StoreMode && Expanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
 
-    public string ReadMoreText => Expanded ? "收起" : "阅读更多";
+    public string ReadMoreText => Expanded ? UiText.Translate("收起") : UiText.Translate("阅读更多");
 
     public Visibility ReadMoreVisibility => Show(!StoreMode && !string.IsNullOrWhiteSpace(Overview) && (OverviewTrimmed || Expanded));
 
@@ -2695,6 +2710,9 @@ public sealed partial class DetailViewModel : PageViewModel
 
     private bool CanAct => Attached && _actionsReady;
 
+    // 本机条目也有已看状态，落在本地索引里；CanExecute 不再按来源挡住这一颗。
+    private bool CanToggleWatched => CanAct;
+
     private bool CanFavorite => CanAct && FavoritesApplicable && _detail is { } item
         && item.Id == _seed?.Id && (item.Source is null || item.Source.Key == _scope!.Key);
 
@@ -2771,17 +2789,19 @@ public sealed partial class DetailViewModel : PageViewModel
         _images = images;
         _removed = request.Services?.GetService(typeof(RemovedMedia)) as RemovedMedia;
         _trailerLauncher = request.Services?.GetService(typeof(Platform.ISystemLauncher)) as Platform.ISystemLauncher;
+        AttachBangumiRating(request.Services);
 
         // 版面高在这一句就定了下来，早于任何一次网络往返 —— 「点击主页封面后窗口会闪一下」说的就是这一句以前
         // 得等图。列表接口回来的条目已经带着 ImageTags，而这一页正是从那张列表上点进来的。
         HeroArt = SpreadsBackdrop(request.Item);
 
-        var episodes = new CardShelf("更多单集", images, CardSize.WideWidth, wide: true);
-        var cast = new CardShelf("演职人员", images, CardSize.CastWidth,
+        var episodes = new CardShelf(UiText.Translate("更多单集"), images, CardSize.WideWidth, wide: true,
+            captionLeft: true);
+        var cast = new CardShelf(UiText.Translate("演职人员"), images, CardSize.CastWidth,
             wide: false, indicators: false);
-        var seasons = new CardShelf("全部剧季", images, CardSize.PosterWidth, wide: false);
+        var seasons = new CardShelf(UiText.Translate("全部剧季"), images, CardSize.PosterWidth, wide: false);
 
-        var similar = new CardShelf("更多类似", images, CardSize.PosterWidth, wide: false);
+        var similar = new CardShelf(UiText.Translate("更多类似"), images, CardSize.PosterWidth, wide: false);
 
         if (EpisodeShelf is { } previous) previous.Cards.CollectionChanged -= OnEpisodeCardsChanged;
         if (CastShelf is { } before) before.Cards.CollectionChanged -= OnCastCardsChanged;
@@ -2814,8 +2834,7 @@ public sealed partial class DetailViewModel : PageViewModel
             ClearDeletedSubject();
             return;
         }
-
-        var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); });
+        var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); ResetBangumiRating(); });
         NavigationTiming.Mark("load-begin");
 
         try
@@ -2836,6 +2855,8 @@ public sealed partial class DetailViewModel : PageViewModel
 
             NavigationTiming.Mark("apply-begin");
             Apply(detail);
+            if (!IsCurrent(token)) return;
+            UpdateBangumiRatingSubject(detail);
             NavigationTiming.Mark("apply-end");
 
             // 更多类似 only needs the item this page is about, so it has no business waiting behind the
@@ -2891,7 +2912,7 @@ public sealed partial class DetailViewModel : PageViewModel
             Log.Warn(Category, "加载详情失败", error);
             if (!IsCurrent(token)) return;
 
-            if (committedNotice is null) Report("加载详情失败", error);
+            if (committedNotice is null) Report(UiText.Translate("加载详情失败"), error);
             else
             {
                 var transient = error is EmbyUnreachableException || error is EmbyApiException { StatusCode: { } status }
@@ -2946,7 +2967,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
         // 这一份和 Apply 里那一段同源，所以两处的答案不会分叉 —— 这里少的正是「卡片答不出的那几样」。
         ApplyHeading(seed);
-        Overview = ItemDetail.Prose(seed.Overview) is { Length: > 0 } prose ? prose : "暂无简介。";
+        Overview = ItemDetail.Prose(seed.Overview) is { Length: > 0 } prose ? prose : UiText.Translate("暂无简介。");
 
         Watched = seed.IsWatched;
         Favorite = seed.UserData?.IsFavorite == true;
@@ -3259,7 +3280,7 @@ public sealed partial class DetailViewModel : PageViewModel
         ApplyScore(item);
         Facts = ItemDetail.Facts(item, includeStudio: false);
         Directors = ItemDetail.Directors(item);
-        Overview = ItemDetail.Prose(item.Overview) is { Length: > 0 } prose ? prose : "暂无简介。";
+        Overview = ItemDetail.Prose(item.Overview) is { Length: > 0 } prose ? prose : UiText.Translate("暂无简介。");
 
         Watched = item.IsWatched;
         Favorite = item.UserData?.IsFavorite == true;
@@ -3714,10 +3735,12 @@ public sealed partial class DetailViewModel : PageViewModel
 
         // One shelf, two shapes. Rows on a season page — and the page itself goes in so the row that is this
         // page can mark itself, which on any other page matches nothing and marks nothing. Cards everywhere
-        // else, where the second line is 「第 7 集 · 46 分钟」 rather than the card default's 「S02E09 ·
-        // 剧名」: both halves of that are already on this page.
+        // else. Both read the same two lines the web client's 集列表 shows (2026-11-28 用户参考网页端):
+        // the title carries 「1. 集名」 and the line under it is 「2025年7月8日  23分钟」 — no 「第 X 集」,
+        // because the title has just said it, and no 「S02E09 · 剧名」, whose halves are already on the page.
         timing?.Mark("episodes-publish-begin", episodes.Count);
-        shelf.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeCardSubtitle, page);
+        shelf.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeListInfo, page,
+            ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo);
         if (!Current()) return;
         timing?.Mark("episodes-publish-end", episodes.Count);
 
@@ -4296,7 +4319,8 @@ public sealed partial class DetailViewModel : PageViewModel
         {
             _shownEpisodes.Clear();
             _shownEpisodes.AddRange(ItemDetail.DisplaySeasonEpisodes(_episodes, Seasons, value));
-            shelf.FillDeferred(_shownEpisodes, ItemDetail.EpisodeCardSubtitle, _detail);
+            shelf.FillDeferred(_shownEpisodes, ItemDetail.EpisodeListInfo, _detail,
+                ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo);
             EpisodeFocus = 0;
         }
         UpdateEpisodeHeading(value);
@@ -4420,11 +4444,10 @@ public sealed partial class DetailViewModel : PageViewModel
         await _actions.PlayAsync(target, parent, choice, episodes).ConfigureAwait(true);
     }
 
-    [RelayCommand(CanExecute = nameof(CanAct))]
+    [RelayCommand(CanExecute = nameof(CanToggleWatched))]
     private async Task ToggleWatchedAsync()
     {
         if (!CanAct || _detail is not { } item) return;
-
         var played = item.IsWatched;
         var lifetime = _lifetime;
         var scope = _scope!;
@@ -4468,7 +4491,6 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         // 旧命令可绕过 CanExecute；详情尚未换完时，也不能拿旧条目 ID 借新来源写入。
         if (!CanFavorite || _detail is not { } item) return;
-
         var favorite = item.UserData?.IsFavorite == true;
         var lifetime = _lifetime;
         var scope = _scope!;
@@ -4506,7 +4528,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private void ToggleOverview() => Expanded = !Expanded;
 
     /// <summary>
-    /// The headline on an episode page — 「99.9 刑事专业律师」 above 「S2:E7 - …」 — opens 那部剧自己的页面.
+    /// The headline on an episode page — 「99.9 刑事专业律师」 above 「S02E07 - …」 — opens 那部剧自己的页面.
     /// Where that goes is <see cref="ItemDetail.TitleTarget"/>'s decision; this only hands it to the
     /// shell, the same way a card click does. 季页面不从这儿进（见那边的注），它的入口是剧页面上
     /// 「全部剧季」那一格。
@@ -4527,7 +4549,8 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     internal void OpenCard(CardItem card)
     {
-        if (!Attached || card.Item.IsDisplayOnly || card.Scope?.Key != _scope!.Key) return;
+        if (!Attached || card.Item.IsDisplayOnly) return;
+        if (card.Scope?.Key != _scope!.Key) return;
         _actions?.OpenItem(card.Item);
     }
 
@@ -4606,7 +4629,7 @@ public sealed partial class DetailViewModel : PageViewModel
         SimilarShelf?.Clear();
         AnnounceShape();
         IsReady = true;
-        Notify("条目已删除", "此条目已从服务器移除，请返回媒体库查看其它内容。", InfoBarSeverity.Informational);
+        Notify(UiText.Translate("条目已删除"), UiText.Translate("此条目已从服务器移除，请返回媒体库查看其它内容。"), InfoBarSeverity.Informational);
     }
 
     internal Action CaptureReload()
@@ -4770,6 +4793,7 @@ public sealed partial class DetailViewModel : PageViewModel
         _subjectStateCard = null;
         _active = false;
         _actionsReady = false;
+        DetachBangumiRating();
         ResetTrailers();
         ResetExtras();
         _versionLoad?.Cancel();
@@ -4791,6 +4815,7 @@ public sealed partial class DetailViewModel : PageViewModel
     public override void Dispose()
     {
         Cancel();
+        _bangumiRatingLoads.Dispose();
         base.Dispose();
 
         _art?.Cancel();

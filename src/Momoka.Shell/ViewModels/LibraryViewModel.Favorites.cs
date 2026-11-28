@@ -119,7 +119,7 @@ public sealed partial class LibraryViewModel
 
     private CardItem NewFavoriteCard(EmbyItem item, FavoriteRow row) => new(item, _images!, row.CardWidth, row.Wide,
         subtitle: LibraryFavorites.Subtitle(item), title: LibraryFavorites.Title(item),
-        artwork: row.Wide ? LibraryUpcoming.Artwork(item) : null, indicators: false, centeredText: true,
+        artwork: row.Wide ? LibraryUpcoming.Artwork(item) : null, indicators: false,
         containArtwork: row.Wide);
 
     private async Task LoadFavoritesAsync(bool reset)

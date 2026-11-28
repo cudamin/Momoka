@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
-using Momoka.Shell.Services;
 
 // Only platform/page-model boundaries are simulated. The extracted page visits and shell
 // navigation methods execute unchanged, without a HWND, saved account or media request.
@@ -109,10 +108,6 @@ namespace Momoka.Shell.ViewModels
         internal void Release() => Releases++;
     }
 }
-namespace Momoka.Shell.Services
-{
-    internal sealed class LocalLibraryCoordinator { internal IReadOnlyList<LocalMediaLibrarySettings> Libraries => []; }
-}
 namespace Momoka.Shell.Platform
 {
     internal interface ISystemLauncher;
@@ -138,6 +133,7 @@ namespace Momoka.Shell.Views
         internal int TrackArtworkStopsForTest { get; private set; }
         private FrameworkElement MusicRows { get; } = new();
         private void DetachWallArtwork() => ArtworkDetachesForTest++;
+        private void DetachSearchInput() { }
         private void SetArtworkRealized(FrameworkElement root, bool realized)
         {
             if (!ReferenceEquals(root, MusicRows) || realized)
@@ -151,7 +147,6 @@ namespace Momoka.Shell.Views
         Windowing.HostWindow? Window, Action<MoviePilotSubscription> Open)
     {
         internal Action<string>? OpenSubscriptionLibrary { get; init; }
-        internal Action<string>? OpenLocalLibrary { get; init; }
         internal Func<IReadOnlyList<EmbyItem>>? CurrentLibraryViews { get; init; }
         internal Action<EmbySessionScope, IReadOnlyList<EmbyItem>>? LibraryDirectoryUpdated { get; init; }
     }
@@ -168,16 +163,11 @@ namespace Momoka.Shell.Views
     {
         internal const string Destination = "moviepilot:calendar";
     }
-    internal sealed record MoviePilotCalendarRequest(MoviePilotService Service, MoviePilotSettings Settings);
+    internal sealed record MoviePilotCalendarRequest(MoviePilotService? Service, MoviePilotSettings Settings, Momoka.AniBt.AniBtClient AniBt);
     internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open)
     {
         internal const string LibraryKey = "mp-subscriptions";
         internal string Title => Key;
-    }
-    public sealed class LocalLibraryPage : Page;
-    internal sealed record LocalLibraryRequest(Services.LocalLibraryCoordinator Service, string Id, Platform.ISystemLauncher Launcher)
-    {
-        internal const string Prefix = "local-library:";
     }
     internal sealed class MenuBoundary { internal int Hides { get; private set; } internal void Hide() => Hides++; }
     internal sealed partial class ShellPage
@@ -193,7 +183,7 @@ namespace Momoka.Shell.Views
         private readonly ObservableCollection<Crumb> _trail = [];
         private readonly Windowing.HostWindow? _window = null;
         private readonly MoviePilotService? _moviePilotService = null;
-        private bool MoviePilotCalendarAvailable => false;
+        private bool CalendarAvailable => false;
         private AppSettings Settings { get; } = new();
         private bool _closing;
         private string? _current;

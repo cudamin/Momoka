@@ -11,6 +11,20 @@ internal static class HoverMotionTests
 {
     internal static void Register()
     {
+        Test("悬浮预览：封面和徽标播放动图，过渡层不提前播放且保留动态封面", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/CardPreview.xaml.cs");
+            Assert.Contains("_previewAnimation = new AnimatedPoster(PreviewImage, preview: true);", source);
+            Assert.DoesNotContain("new AnimatedPoster(TransitionImage", source);
+            Assert.Contains("new AnimatedPoster(LogoImage, preview: true)", source);
+            Assert.Contains("ReferenceEquals(_previewAnimation.OriginalSource, artwork)", source);
+            Assert.Contains("_pendingArtwork ?? TransitionImage.Source", source);
+            Assert.Contains("if (Poster is { } poster && PosterCache.IsAnimated(poster))",
+                Read("src/Momoka.Shell/Views/CardItem.cs"));
+            Assert.Contains("PreviewImage.Source = TransitionImage.Source = LogoImage.Source = null;", source);
+            var loader = Read("src/Momoka.Shell/Media/PosterLoader.cs");
+            Assert.Contains("DecodePixelWidth = PosterDecodeSize.Width(bytes, logicalWidth)", loader);
+        });
         Test("悬停放大：卡片整卡抬到 1.03，抬起用 BackEase 过冲", () =>
         {
             var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
@@ -140,6 +154,83 @@ internal static class HoverMotionTests
             Assert.Contains("centre == Native.HitClient", frame);
             Assert.Contains("beyond == Native.HitCaption", frame);
         });
+        Test("订阅封面悬浮：主页两排与订阅列表共用同一条静止计时和预览面板", () =>
+        {
+            var preview = Read("src/Momoka.Shell/Views/CardPreview.xaml.cs");
+            Assert.Contains("internal void ShowSubscription(MoviePilotSubscriptionCard card)", preview);
+            Assert.Contains("SubscriptionBlock.Visibility = Visibility.Visible;", preview);
+            Assert.Contains("PlayButton.Visibility = Visibility.Collapsed;", preview);
+            Assert.Contains("card.ProgressCount", preview);
+            Assert.Contains("card.SubscriberName", preview);
+            Assert.Contains("查看{card.Title}订阅详情", preview);
+            // 同日后续用户令「去掉 订阅状态 订阅中 那一行」：状态行连标签带值整行删除，不再按值显隐。
+            Assert.DoesNotContain("SubscriptionStateRow", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
+            Assert.DoesNotContain("SubscriptionStateText", preview);
+            Assert.DoesNotContain("CardPreview_SubscriptionState.Text", Read("src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));
+            Assert.DoesNotContain("CardPreview_SubscriptionState.Text", Read("src/Momoka.Shell/Strings/en-US/Resources.resw"));
+            Assert.Contains("CardPreview_SubscriptionUpdated.Text", Read("src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));
+            Assert.Contains("CardPreview_SubscriptionUpdated.Text", Read("src/Momoka.Shell/Strings/en-US/Resources.resw"));
+
+            // 2026-11-24 用户令「右上角添加一个编辑订阅按钮」：媒体预播放键的位置在订阅模式换成编辑键，
+            // 标题按它的实际宽度让位；点它抛出 EditRequested，由宿主接上同一条订阅编辑窗口。
+            // 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」，随后「订阅改为编辑」：可见字只剩「编辑」，
+            // 动作语义交给铅笔图标和仍写「编辑订阅」的无障碍名称／悬停提示；中英资源键一一对齐。
+            var cardXaml = Read("src/Momoka.Shell/Views/CardPreview.xaml");
+            Assert.Contains("AutomationProperties.AutomationId=\"CardPreviewEditSubscription\"", cardXaml);
+            Assert.Contains("x:Name=\"EditSubscriptionSlot\"", cardXaml);
+            var editButton = cardXaml[cardXaml.IndexOf("x:Name=\"EditSubscriptionButton\"", StringComparison.Ordinal)..];
+            editButton = editButton[..editButton.IndexOf("</Button>", StringComparison.Ordinal)];
+            Assert.Contains("Glyph=\"&#xE70F;\"", editButton);
+            Assert.Contains("x:Uid=\"CardPreview_EditSubscriptionLabel\"", editButton);
+            Assert.Contains("Text=\"编辑\"", editButton);
+            Assert.Contains("Spacing=\"8\"", editButton);
+            Assert.DoesNotContain("Content=\"编辑订阅\"", editButton);
+            foreach (var locale in new[] { "zh-Hans", "en-US" })
+            {
+                var resw = Read($"src/Momoka.Shell/Strings/{locale}/Resources.resw");
+                Assert.Contains("CardPreview_EditSubscriptionLabel.Text", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", resw);
+                Assert.DoesNotContain("CardPreview_EditSubscription.Content", resw);
+            }
+            Assert.Contains("internal event EventHandler? EditRequested;", preview);
+            Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Visible;", preview);
+            Assert.Contains("EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
+            Assert.Contains("EditSubscriptionButton.DesiredSize.Width + HeadingActionGap", preview);
+            Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Collapsed;", preview);
+            Assert.Contains("EditRequested?.Invoke", preview);
+
+            var poster = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
+            Assert.Contains("private readonly PosterHoverDwell _previewDwell = new();", poster);
+            Assert.Contains("AnotherPopupOpen()", poster);
+            Assert.Contains("CardPreviewPlacement.Horizontal(", poster);
+            Assert.Contains("new Popup", poster);
+            Assert.Contains("IsLightDismissEnabled = true,", poster);
+            Assert.Contains("PreviewRequested?.Invoke", poster);
+            Assert.Contains("DetailsRequested?.Invoke", poster);
+            Assert.Contains("_preview.EditRequested += (_, _) =>", poster);
+            Assert.Contains("EditRequested?.Invoke", poster);
+            Assert.Contains("PreviewScrollWatch", poster);
+            Assert.Contains("new PreviewCloseDelay(() => ClosePreview(), () => _hovered || _previewHovered)", poster);
+            var shared = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
+            Assert.Contains("viewer.ViewChanged += OnScrolled;", shared);
+            Assert.Contains("if (keep()) return;", shared);
+            Assert.Contains("GraceMilliseconds = 180", shared);
+            Assert.Contains("internal static bool AnotherOpen(XamlRoot? root, Popup? own)", shared);
+
+            var view = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml");
+            Assert.Contains("PreviewRequested=\"OnPosterPreviewRequested\"", view);
+            Assert.Contains("DetailsRequested=\"OnPosterDetailsRequested\"", view);
+            Assert.Contains("EditRequested=\"OnPosterEditRequested\"", view);
+            Assert.Contains("private void OnPosterEditRequested(", Read("src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml.cs"));
+            var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("OnSubscriptionMatchPreviewRequested", page);
+            Assert.Contains("ViewModel.OpenMatchingSubscription(card);", page[page.IndexOf("OnSubscriptionMatchPreviewDetails", StringComparison.Ordinal)..]);
+            Assert.Contains("OnSubscriptionMatchPreviewEdit", page);
+            Assert.Contains("EditRequested=\"OnSubscriptionMatchPreviewEdit\"", Read("src/Momoka.Shell/Views/LibraryPage.xaml"));
+            var model = Read("src/Momoka.Shell/ViewModels/MoviePilotSubscriptionsViewModel.cs");
+            Assert.Contains("public Task LoadPreviewBackdropAsync(MoviePilotSubscriptionCard card)", model);
+        });
         Test("悬停放大：预览面板用弹簧驱动 Progress，不再用关键帧", () =>
         {
             var source = Read("src/Momoka.Shell/Views/CardPreview.xaml.cs");
@@ -240,6 +331,40 @@ internal static class HoverMotionTests
             var transition = Read("src/Momoka.Shell/Views/PreviewHeadingTransition.cs");
             Assert.Contains("ReferenceEquals(Item.Source?.UserStateOwner, other.Source?.UserStateOwner)", transition);
             Assert.Contains("Capture.Matches(request.Item)", transition);
+        });
+        Test("悬浮预览：右上角操作键共用主题色样式，侧栏预览的「查看更多」在标题行右端", () =>
+        {
+            // 2026-11-27 用户令「查看更多移到右上角、按钮用主题色、圆角与封面悬浮一致」与「封面悬浮右上角的按钮用主题色」。
+            // 两块浮层的同一颗键因此共用一份几何；底色交给强调键模板，标记里不另写颜色 —— 换主题时跟着 ThemeHost 走。
+            var styles = Read("src/Momoka.Shell/Theme/Styles.xaml");
+            var shared = styles[styles.IndexOf("x:Key=\"EgPreviewActionButtonStyle\"", StringComparison.Ordinal)..];
+            shared = shared[..shared.IndexOf("</Style>", StringComparison.Ordinal)];
+            Assert.Contains("BasedOn=\"{StaticResource EgPrimaryButtonStyle}\"", shared);
+            Assert.Contains("<Setter Property=\"CornerRadius\" Value=\"{StaticResource EgMediaActionCornerRadius}\" />", shared);
+            // 2026-11-28 用户报「按钮边缘感觉有锯齿」：底色和 1 DIP 边线交给同一颗圆角 Rectangle 画，
+            // 不再让 ContentPresenter 的圆角蒙版把两层分别裁剪；三态仍换强调键资源，半径跟按钮的 CornerRadius 走。
+            Assert.Contains("<ControlTemplate TargetType=\"Button\">", shared);
+            Assert.Contains("<Rectangle x:Name=\"Surface\"", shared);
+            Assert.Contains("StrokeThickness=\"1\"", shared);
+            Assert.Contains("Converter={StaticResource TopLeftCornerRadiusDoubleValueConverter}", shared);
+            Assert.Contains("<Setter Target=\"Surface.Fill\" Value=\"{ThemeResource AccentButtonBackgroundPointerOver}\" />", shared);
+            Assert.Contains("<Setter Target=\"Surface.Fill\" Value=\"{ThemeResource AccentButtonBackgroundDisabled}\" />", shared);
+
+            var card = Read("src/Momoka.Shell/Views/CardPreview.xaml");
+            Assert.DoesNotContain("EgSecondaryButtonStyle", card);
+            const string action = "Style=\"{StaticResource EgPreviewActionButtonStyle}\"";
+            var first = card.IndexOf(action, StringComparison.Ordinal);
+            Assert.True(first >= 0 && card.IndexOf(action, first + 1, StringComparison.Ordinal) > first,
+                "封面悬浮的播放键与编辑订阅键没有共用主题色样式");
+
+            // 「查看更多」在库名那一行的最后一列，不再占封面下面整行；聚合模式关掉时整颗收起。
+            var shell = Read("src/Momoka.Shell/Views/ShellPage.xaml");
+            var more = shell[shell.IndexOf("x:Name=\"LibraryPreviewMore\"", StringComparison.Ordinal)..];
+            more = more[..more.IndexOf("/>", StringComparison.Ordinal)];
+            Assert.Contains("Grid.Column=\"1\"", more);
+            Assert.Contains(action, more);
+            Assert.DoesNotContain("Grid.Row=\"2\"", more);
+            Assert.DoesNotContain("HorizontalAlignment=\"Stretch\"", more);
         });
     }
 

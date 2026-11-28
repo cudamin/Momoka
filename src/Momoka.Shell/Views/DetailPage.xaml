@@ -27,28 +27,20 @@
              见 DetailPage.Appearance 的 PaintContinueInk。只有高对比度由 ApplyAppearance 换回系统前景。
              用页面局部的一支画刷而不是替换模板里的资源键：模板拿到的是这个对象，改它的颜色就够了。 -->
         <SolidColorBrush x:Key="EgActionActiveBrush" Color="#FF52B54B" />
+        <SolidColorBrush x:Key="EgHeroOverlayHoverBrush" Color="#26FFFFFF" />
+        <SolidColorBrush x:Key="EgHeroOverlayPressedBrush" Color="#3DFFFFFF" />
         <!-- 当前 WinUI 模板的箭头另有最小高度，须与闭合框一起长（行高 EgPickerRowHeight）。仅作用于详情页。 -->
         <x:Double x:Key="ComboBoxMinHeight">32</x:Double>
         <Style TargetType="local:EgPicker" BasedOn="{StaticResource EgComboBoxStyle}">
             <Setter Property="MinHeight" Value="{StaticResource EgPickerRowHeight}" />
             <Setter Property="Padding" Value="10,3,0,3" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource EgSelectionItemStyle}" />
         </Style>
-        <!-- 文件选项的六颗下拉：圆角矩形，不是胶囊（2026-11-15 用户令「不要胶囊形状，矩形加一点圆角」，
-             当天更晚又令「圆角不够圆，加高选择框的高度」）。
-             28 DIP 的行高下，EgCardCornerRadius 的 16 画出来是两端半圆的胶囊，于是先试过 4 —— 4 在同样
-             的窄边里又只剩一道方槽，圆角看不出来。36 高配 12 圆角那一版四角是圆的、腰身是直的；
-             2026-11-16 用户令「这个选择框弄扁一点」把行高收到 32，圆角按同一比例收到 10：
-             半个高度是 16，10 还差 6 才到半圆，仍是「矩形加圆角」那一档，也回到全站输入框的
-             10 DIP 语义（EgSearchCornerRadius 管设置与搜索的框）。
-             只作用于本页六颗 EgPicker，下方操作按钮与全局 EgPicker 照旧。 -->
-        <CornerRadius x:Key="EgDetailPickerCornerRadius">10</CornerRadius>
-        <!-- 头图上那六颗键：带字的两颗一个高度，只有图标的四颗是同边长的方块。三个样式的高度、边长和
-             圆角都取词表 —— 以前是写死的 38 配 19，19 是「一半高」也就是药丸，而这一版里圆角只有两档：
-             图是 0，你会去按的东西是 8。两个都必须 BasedOn 框架自己的样式，否则连模板都拿不到。 -->
+        <!-- 带字键和方形图标键共用操作圆角，控件模板继续采用平台样式。 -->
         <Style x:Key="EgPillButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="18,0,20,2" />
         </Style>
 
@@ -60,7 +52,7 @@
         <Style x:Key="EgPlayButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="18,0,20,2" />
             <!-- 底半透明了，字得回到压在图上那支浅墨上 —— 从前那支深墨（EgTextOnAccent）是给实心强调色面
                  配的，现在底是暗的，深墨压上去读不出来。 -->
@@ -89,7 +81,7 @@
         <Style x:Key="EgPillToggleButtonStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="18,0,20,2" />
         </Style>
 
@@ -97,15 +89,15 @@
             <Setter Property="Width" Value="{StaticResource EgActionHeight}" />
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="0" />
         </Style>
         <!-- 商店模式片名下方那三颗图标键（已看、收藏、更多）。2026-11-16 用户令「用下方音频/字幕
              选择框一样的材质背景还有圆角」：底色不再交给 SubtleButtonStyle 的透明常态，改回平台默认
              按钮模板 —— 常态与三态读的是 ControlBackgroundBrushes 构造时种进按钮局部资源的
              ButtonBackground* 画刷，和下方六颗闭合选择框共用同一支固定面色（EgStoreControlBrush
-             的四档浓度，商店档由 ApplyAppearance 涂上）。圆角取那一档选择框的小圆角
-             （EgDetailPickerCornerRadius），不再是胶囊或直角；仍是 44 的方形命中格、无边框，
+             的四档浓度，商店档由 ApplyAppearance 涂上）。圆角与播放键共用 EgMediaActionCornerRadius；
+             仍是 44 的方形命中格、无边框，
              悬停、按下与焦点反馈仍由平台模板给。 -->
         <Style x:Key="EgStoreCoverActionButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="BorderThickness" Value="0" />
@@ -114,7 +106,7 @@
             <Setter Property="MinWidth" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinHeight" Value="{StaticResource EgActionHeight}" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgDetailPickerCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -280,11 +272,16 @@
         <!-- 顶部内容卡共享窗口云母，采用系统内容层色；不复用项目中已改作不透明浮层的 LayerFillColorDefaultBrush。 -->
         <Border x:Name="HeroContentLayerSource" Width="0" Height="0" IsHitTestVisible="False"
                 Background="{ThemeResource EgDetailContentLayerBrush}" />
-        <!-- 零尺寸资源接收器：系统主题替换卡片画刷时，同步用于沉浸动画的私有副本。 -->
+        <!-- 零尺寸资源接收器：系统主题替换卡片画刷时，同步用于沉浸动画的私有副本。
+             2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」：这里接官方那两档白的卡片层
+             （EgCardFillBrush），不再接 65% 染色的卡片亚克力 —— 亚克力只模糊窗口内的 XAML 内容、采不到
+             底材，压在那张纸上就等于一块实心板。 -->
         <Border x:Name="CardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                Background="{ThemeResource EgCardFillBrush}" />
+        <!-- 简洁档的卡面就是设置页那支官方卡片层（CardBackgroundFillColorDefault 的 5% 白）：半透明，
+             底色随背后的剧照/画布走，跟设置卡同一个材质；不再接 EgSurfaceBrush（那是页面面色，不是卡片色）。 -->
         <Border x:Name="StoreCardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgSurfaceBrush}" />
+                Background="{ThemeResource EgCardFillBrush}" />
         <Border x:Name="BackdropThemeSource" Width="0" Height="0" IsHitTestVisible="False"
                 Background="{ThemeResource EgWindowBrush}" />
 
@@ -419,13 +416,20 @@
                  2026-11-16 用户令「渐变要填满左右两边」：这一层与环境底在 DetailPage.Store.cs 里一起铺满窗口。
                  2026-11-17 内容列不再收进 1840 居中，这一层随内容列一起铺满，不再需要负边距越过内容列。
                  2026-11-16 用户令「在左上角加一层跟右侧一样的渐变」：左沿从透明升到 30% 那一档，
-                 与环境底同一个收边方向；左上角不再是一道硬边。 -->
+                 与环境底同一个收边方向；左上角不再是一道硬边。
+                 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那一道按主题
+                 取两份 —— 深色主题左列（0 → 剧照左沿）是一整片浓墨，剧照自己的渐隐带里再分三段散尽、在剧照
+                 满色之前退完（剧照从暗里浮出来，左列的字落在一整片深色上）；浅色主题仍是上面这一道淡墨。
+                 两份色标都在 StoreBackdropBlend（ShadeAcross 浅；ShadeDarkLeft／ShadeDarkFade 深，按本次几何
+                 换算成整页比例停点），DetailPage.Store.cs 的 PaintStoreBackdrop 按主题把画刷换上
+                 （StoreBackdropStyle.Shade／ShadeDark），XAML 里这两支只是上树第一帧的初值，与浅色那份逐档同值；
+                 竖向那一道两档同一支。预告片叠图那条路按同一份色标补端点色，否则视频左沿露接缝。 -->
             <Grid x:Name="StoreShade"
                   Height="{x:Bind ViewModel.StoreAmbientHeight, Mode=OneWay}"
                   MinHeight="{x:Bind ViewModel.Viewport, Mode=OneWay}"
                   HorizontalAlignment="Stretch" VerticalAlignment="Top"
                   IsHitTestVisible="False" Visibility="Collapsed">
-                <Border>
+                <Border x:Name="StoreShadeAcross">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
                             <GradientStop Offset="0" Color="#000C0E11" />
@@ -434,7 +438,7 @@
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
-                <Border>
+                <Border x:Name="StoreShadeDown">
                     <Border.Background>
                         <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                             <GradientStop Offset="0" Color="#300C0E11" />
@@ -455,7 +459,7 @@
                         Height="{x:Bind ViewModel.StoreArtHeight, Mode=OneWay}"
                         HorizontalAlignment="Right" VerticalAlignment="Top"
                         Margin="{x:Bind ViewModel.StoreArtMargin, Mode=OneWay}"
-                        CornerRadius="{StaticResource EgCardCornerRadius}"
+                        CornerRadius="{StaticResource EgBleedCornerRadius}"
                         Visibility="{x:Bind ViewModel.StoreCornerArtVisibility, Mode=OneWay}"
                         IsHitTestVisible="False"
                         AutomationProperties.AccessibilityView="Raw">
@@ -486,27 +490,27 @@
                         <CommandBar.Resources>
                             <Style TargetType="AppBarButton" BasedOn="{StaticResource DefaultAppBarButtonStyle}">
                                 <Setter Property="Width" Value="40" /><Setter Property="Height" Value="40" />
-                                <Setter Property="MinWidth" Value="0" /><Setter Property="CornerRadius" Value="20" />
+                                <Setter Property="MinWidth" Value="0" /><Setter Property="CornerRadius" Value="{StaticResource EgIconButtonCornerRadius}" />
                                 <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
                             </Style>
                         </CommandBar.Resources>
-                        <AppBarButton x:Name="StoreTrailerPause" Click="OnStoreTrailerPause" Label="暂停预告片"
+                        <AppBarButton x:Uid="DetailPage_StoreTrailerPause" x:Name="StoreTrailerPause" Click="OnStoreTrailerPause" Label="暂停预告片"
                                       AutomationProperties.AutomationId="StoreTrailerPause">
                             <AppBarButton.Icon><FontIcon Glyph="&#xE769;" FontSize="{StaticResource EgBodyFontSize}" /></AppBarButton.Icon>
                         </AppBarButton>
-                        <AppBarButton x:Name="StoreTrailerMute" Click="OnStoreTrailerMute" Label="预告片静音"
+                        <AppBarButton x:Uid="DetailPage_StoreTrailerMute" x:Name="StoreTrailerMute" Click="OnStoreTrailerMute" Label="预告片静音"
                                       AutomationProperties.AutomationId="StoreTrailerMute">
                             <AppBarButton.Icon><FontIcon Glyph="&#xE74F;" FontSize="{StaticResource EgBodyFontSize}" /></AppBarButton.Icon>
                         </AppBarButton>
-                        <AppBarButton x:Name="StoreTrailerSubtitles" Click="OnStoreTrailerSubtitles" Label="预告片字幕"
+                        <AppBarButton x:Uid="DetailPage_StoreTrailerSubtitles" x:Name="StoreTrailerSubtitles" Click="OnStoreTrailerSubtitles" Label="预告片字幕"
                                       AutomationProperties.AutomationId="StoreTrailerSubtitles" Visibility="Collapsed">
                             <AppBarButton.Icon><FontIcon Glyph="&#xED1E;" FontSize="{StaticResource EgBodyFontSize}" /></AppBarButton.Icon>
                         </AppBarButton>
-                        <AppBarButton x:Name="StoreTrailerAudio" Click="OnStoreTrailerAudio" Label="预告片音频"
+                        <AppBarButton x:Uid="DetailPage_StoreTrailerAudio" x:Name="StoreTrailerAudio" Click="OnStoreTrailerAudio" Label="预告片音频"
                                       AutomationProperties.AutomationId="StoreTrailerAudio" Visibility="Collapsed">
                             <AppBarButton.Icon><FontIcon Glyph="&#xE8D6;" FontSize="{StaticResource EgBodyFontSize}" /></AppBarButton.Icon>
                         </AppBarButton>
-                        <AppBarButton x:Name="StoreTrailerClose" Click="OnStoreTrailerClose" Label="关闭预告"
+                        <AppBarButton x:Uid="DetailPage_StoreTrailerClose" x:Name="StoreTrailerClose" Click="OnStoreTrailerClose" Label="关闭预告"
                                       AutomationProperties.AutomationId="StoreTrailerClose">
                             <AppBarButton.Icon><FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgBodyFontSize}" /></AppBarButton.Icon>
                         </AppBarButton>
@@ -567,9 +571,8 @@
                     <Border
                         x:Name="HeroCardTop"
                         Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgBorderBrush}"
+                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
                         BorderThickness="{StaticResource EgCardBorderThickness}"
-                        CornerRadius="{StaticResource EgCardCornerRadiusTop}"
                         Margin="{x:Bind ViewModel.HeroCardTopMargin, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
 
@@ -669,10 +672,23 @@
                                 Padding="0"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.TitleTip, Mode=OneWay}">
                                 <Button.Resources>
-                                    <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#26FFFFFF" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#3DFFFFFF" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Dark">
+                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
                                 </Button.Resources>
                                 <Border
                                     x:Name="PosterStill"
@@ -742,10 +758,23 @@
                                 ToolTipService.ToolTip="{x:Bind ViewModel.PlayText, Mode=OneWay}"
                                 Visibility="{x:Bind ViewModel.CoverPlayVisibility, Mode=OneWay}">
                                 <Button.Resources>
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Dark">
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
+                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
+                                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
                                 </Button.Resources>
                                 <Button.RenderTransform>
                                     <ScaleTransform x:Name="CoverPlayMotion" ScaleX="0.92" ScaleY="0.92" />
@@ -847,10 +876,23 @@
                                 Padding="8,2,8,4"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.TitleTip, Mode=OneWay}">
                                 <Button.Resources>
-                                    <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#26FFFFFF" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#3DFFFFFF" />
-                                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                    <ResourceDictionary>
+                                        <ResourceDictionary.ThemeDictionaries>
+                                            <ResourceDictionary x:Key="Dark">
+                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="Light">
+                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                            </ResourceDictionary>
+                                            <ResourceDictionary x:Key="HighContrast" />
+                                        </ResourceDictionary.ThemeDictionaries>
+                                    </ResourceDictionary>
                                 </Button.Resources>
                                     <!-- 这一格就是片名本身（「把当前页面徽标所在地方替换为剧名」）。原来这里是一格
                                          里摆着两样东西：徽标图解出来了就顶替文字标题，两个 Visibility 一对反的，永远
@@ -889,9 +931,9 @@
                                 Visibility="{x:Bind ViewModel.SublineVisibility, Mode=OneWay}" />
 
                             <!-- 评分先于类型；日期、时长、分级仍在类型下方。
-                                 两个评分各一格（2026-11-15 用户令「两个评分不要文字，用图标表示平台」）：
-                                 星配大众分、番茄配影评指数，不再带「公众评分」「烂番茄」那两行字。哪一槽没分就
-                                 只收哪一格，两个都没有整块收起来（ScoreVisibility）。 -->
+                                 各评分各一格（2026-11-15 用户令「两个评分不要文字，用图标表示平台」）：星配大众分、
+                                 番茄配影评指数，2026-11-25 起右侧再加 Bangumi 官方评分那一格。哪一槽没分就只收哪一格，
+                                 三个都没有时整块收起来（ScoreVisibility）。 -->
                             <StackPanel
                                 x:Name="ScoreStack"
                                 VerticalAlignment="Center"
@@ -936,6 +978,27 @@
                                         Style="{StaticResource EgOnScrimDataStrongStyle}"
                                         Text="{x:Bind ViewModel.CriticScore, Mode=OneWay}" />
                                     </Grid>
+                                </StackPanel>
+                                <StackPanel
+                                    x:Uid="DetailPage_BangumiScoreRow"
+                                    x:Name="BangumiScoreRow"
+                                    Orientation="Horizontal"
+                                    Spacing="5"
+                                    ToolTipService.ToolTip="Bangumi 评分"
+                                    Visibility="{x:Bind ViewModel.BangumiRatingVisibility, Mode=OneWay}">
+                                    <Image
+                                        Width="12"
+                                        Height="12"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.AccessibilityView="Raw"
+                                        Source="ms-appx:///Assets/bangumi.png" />
+                                    <TextBlock
+                                        x:Uid="DetailPage_BangumiRatingText"
+                                        x:Name="BangumiRatingText"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Bangumi 评分"
+                                        Style="{StaticResource EgOnScrimDataStrongStyle}"
+                                        Text="{x:Bind ViewModel.BangumiRatingText, Mode=OneWay}" />
                                 </StackPanel>
                             </StackPanel>
 
@@ -1018,12 +1081,27 @@
                                     <!-- 文件选项复用上方按钮的常态、悬停与按压背景；聚焦和失焦回常态。
                                          闭合框的圆角走本页的小圆角，弹层仍沿用选择框自己的资源。 -->
                                     <StackPanel.Resources>
-                                        <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
-                                        <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
-                                        <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
-                                        <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
-                                        <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
-                                        <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                        <ResourceDictionary>
+                                            <ResourceDictionary.ThemeDictionaries>
+                                                <ResourceDictionary x:Key="Dark">
+                                                    <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                                </ResourceDictionary>
+                                                <ResourceDictionary x:Key="Light">
+                                                    <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
+                                                    <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                                </ResourceDictionary>
+                                                <ResourceDictionary x:Key="HighContrast" />
+                                            </ResourceDictionary.ThemeDictionaries>
+                                        </ResourceDictionary>
                                     </StackPanel.Resources>
                                     <Grid
                                         MinHeight="{StaticResource EgPickerRowHeight}"
@@ -1053,7 +1131,6 @@
                                             Background="{ThemeResource ButtonBackground}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
-                                            CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                             DisplayMemberPath="Text"
                                             ItemsSource="{x:Bind ViewModel.Sources, Mode=OneWay}"
                                             MinWidth="0"
@@ -1086,7 +1163,6 @@
                                             Background="{ThemeResource ButtonBackground}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
-                                            CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                             ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                             ItemsSource="{x:Bind ViewModel.AudioTracks, Mode=OneWay}"
                                             MinWidth="0"
@@ -1124,7 +1200,6 @@
                                             Background="{ThemeResource ButtonBackground}"
                                             Grid.Column="1"
                                             HorizontalAlignment="Left"
-                                            CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                             ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                             ItemsSource="{x:Bind ViewModel.SubtitleTracks, Mode=OneWay}"
                                             MinWidth="0"
@@ -1189,7 +1264,7 @@
                                         </StackPanel>
                                     </Button>
 
-                                    <Button
+                                    <Button x:Uid="DetailPage_ColumnExtrasButton"
                                         x:Name="ColumnExtrasButton"
                                         Content="花絮与特典"
                                         Click="OnExtrasClick"
@@ -1225,34 +1300,67 @@
                                         </StackPanel>
                                     </ToggleButton>
 
-                                    <!-- 商店档的连播开关（2026-11-16 用户参考图「把商店页面的连播开关改为这种」）：
-                                         开启时轨道就是主题强调色（EgAccentBrush 三态），滑块与开关文字交给平台；
-                                         左边那行「连播」是标签（用户令「左边加个连播，开什么？」）。
-                                         商店模式把这整条挂到集卡右上角，沉浸档仍用上面那颗药丸。 -->
+                                    <!-- 商店档的连播开关：保留原生切换和绑定，整体略缩小并用中性色。
+                                         左侧标签保持原字号；沉浸档仍用上面那颗药丸。 -->
                                     <StackPanel
                                         x:Name="StoreContinueEntry"
                                         VerticalAlignment="Center"
                                         Orientation="Horizontal"
                                         Spacing="8"
                                         Visibility="{x:Bind ViewModel.StoreContinueVisibility, Mode=OneWay}">
-                                        <TextBlock
+                                        <TextBlock x:Uid="DetailPage_Localization1"
                                             VerticalAlignment="Center"
                                             Style="{StaticResource EgCaptionStyle}"
                                             Text="连播" />
-                                        <ToggleSwitch
-                                            x:Name="StoreContinueSwitch"
-                                            MinWidth="0"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.Name="连播"
-                                            IsOn="{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}"
-                                            OffContent="关"
-                                            OnContent="开">
-                                            <ToggleSwitch.Resources>
-                                                <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgAccentBrush" />
-                                                <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgAccentPressedBrush" />
-                                            </ToggleSwitch.Resources>
-                                        </ToggleSwitch>
+                                        <Viewbox x:Name="StoreContinueSwitchScale"
+                                            Height="32"
+                                            Stretch="Uniform"
+                                            VerticalAlignment="Center">
+                                            <ToggleSwitch x:Uid="DetailPage_StoreContinueSwitch"
+                                                x:Name="StoreContinueSwitch"
+                                                MinWidth="0"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.Name="连播"
+                                                IsOn="{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}"
+                                                OffContent="关"
+                                                OnContent="开">
+                                                <ToggleSwitch.Resources>
+                                                    <ResourceDictionary>
+                                                        <ResourceDictionary.ThemeDictionaries>
+                                                            <ResourceDictionary x:Key="Dark">
+                                                                <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgTextDimBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgTextBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="EgTextDimBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="EgTextBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnDisabled" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnDisabled" ResourceKey="EgWindowBrush" />
+                                                            </ResourceDictionary>
+                                                            <ResourceDictionary x:Key="Light">
+                                                                <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgTextDimBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgTextBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchFillOnDisabled" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOn" ResourceKey="EgTextDimBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPointerOver" ResourceKey="EgTextBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnPressed" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchStrokeOnDisabled" ResourceKey="EgTextFaintBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOn" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPointerOver" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnPressed" ResourceKey="EgWindowBrush" />
+                                                                <StaticResource x:Key="ToggleSwitchKnobFillOnDisabled" ResourceKey="EgWindowBrush" />
+                                                            </ResourceDictionary>
+                                                            <ResourceDictionary x:Key="HighContrast" />
+                                                        </ResourceDictionary.ThemeDictionaries>
+                                                    </ResourceDictionary>
+                                                </ToggleSwitch.Resources>
+                                            </ToggleSwitch>
+                                        </Viewbox>
                                     </StackPanel>
 
                                     <Button x:Uid="DetailPage_ButtonA1"
@@ -1453,9 +1561,8 @@
                     <Border
                         x:Name="HeroCardBottom"
                         Background="{ThemeResource EgSurfaceBrush}"
-                        BorderBrush="{ThemeResource EgBorderBrush}"
+                        BorderBrush="{ThemeResource EgCardStrokeBrush}"
                         BorderThickness="{StaticResource EgCardBorderThickness}"
-                        CornerRadius="{StaticResource EgCardCornerRadiusBottom}"
                         IsHitTestVisible="False"
                         Margin="{x:Bind ViewModel.HeroCardBottomMargin, Mode=OneWay}"
                         Visibility="{x:Bind ViewModel.HeroCardVisibility, Mode=OneWay}" />
@@ -1518,8 +1625,7 @@
 
                              里面那一层是 WrapRow 而不是横排的 StackPanel：下拉的宽度按各自最长那条轨道名撑，
                              窄窗口下三个加起来能超过一行，横排会把最右边那个切在窗口右沿上。宽窗口下两者摆出来
-                             一模一样，见 WrapRow 的注释。三颗下拉走本页的小圆角（EgDetailPickerCornerRadius），
-                             集页宽版式那一份也用这一支；下方操作按钮仍是 EgCardCornerRadius。
+                             一模一样，见 WrapRow 的注释。六颗下拉沿用共享输入圆角与列表项圆角。
                              三颗都是 local:EgPicker 而不是框架的 ComboBox —— 它是 ComboBox 的一点壳，只把弹层
                              从「开窗口」改回「同一棵树」，好让浮层那支应用内亚克力采得到底下这一页（用户
                              2026-09-27：「把音频和字幕的选择栏改成亚克力背景」；为什么这么改写在 EgPicker.cs）。
@@ -1532,24 +1638,38 @@
                             Style="{StaticResource EgBodyPanelStyle}"
                             Background="Transparent"
                             BorderThickness="0"
-                            CornerRadius="0"
+                            CornerRadius="{StaticResource EgBleedCornerRadius}"
                             Padding="{x:Bind ViewModel.TailPanelPadding, Mode=OneWay}"
                             Visibility="{x:Bind ViewModel.PickersVisibility, Mode=OneWay}">
                             <StackPanel.Resources>
-                                <!-- 同集页宽版式：闭合表面与上方按钮同底，弹层继续用全局亚克力。 -->
-                                <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
-                                <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
-                                <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
-                                <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
-                                <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
-                                <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                <ResourceDictionary>
+                                    <ResourceDictionary.ThemeDictionaries>
+                                        <ResourceDictionary x:Key="Dark">
+                                            <!-- 同集页宽版式：闭合表面与上方按钮同底，弹层继续用全局亚克力。 -->
+                                            <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
+                                            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
+                                            <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="Light">
+                                            <StaticResource x:Key="ComboBoxBackground" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundPointerOver" ResourceKey="ButtonBackgroundPointerOver" />
+                                            <StaticResource x:Key="ComboBoxBackgroundPressed" ResourceKey="ButtonBackgroundPressed" />
+                                            <StaticResource x:Key="ComboBoxBackgroundFocused" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundUnfocused" ResourceKey="ButtonBackground" />
+                                            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="ButtonBackgroundDisabled" />
+                                        </ResourceDictionary>
+                                        <ResourceDictionary x:Key="HighContrast" />
+                                    </ResourceDictionary.ThemeDictionaries>
+                                </ResourceDictionary>
                             </StackPanel.Resources>
                             <local:WrapRow RowSpacing="10" Spacing="14">
                                 <local:EgPicker
                                     x:Name="SourcePicker"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     Background="{ThemeResource ButtonBackground}"
-                                    CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                     DisplayMemberPath="Text"
                                     ItemsSource="{x:Bind ViewModel.Sources, Mode=OneWay}"
                                     MinWidth="260"
@@ -1563,7 +1683,6 @@
                                     x:Name="AudioPicker"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     Background="{ThemeResource ButtonBackground}"
-                                    CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                     ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                     ItemsSource="{x:Bind ViewModel.AudioTracks, Mode=OneWay}"
                                     MinWidth="200"
@@ -1578,7 +1697,6 @@
                                     x:Name="SubtitlePicker"
                                     FontSize="{StaticResource EgBodyFontSize}"
                                     Background="{ThemeResource ButtonBackground}"
-                                    CornerRadius="{StaticResource EgDetailPickerCornerRadius}"
                                     ItemTemplate="{StaticResource TrackPickerRowTemplate}"
                                     ItemsSource="{x:Bind ViewModel.SubtitleTracks, Mode=OneWay}"
                                     MinWidth="200"
@@ -1621,7 +1739,7 @@
                             Style="{StaticResource EgBodyPanelStyle}"
                             Background="Transparent"
                             BorderThickness="0"
-                            CornerRadius="0"
+                            CornerRadius="{StaticResource EgBleedCornerRadius}"
                             Padding="{x:Bind ViewModel.TailPanelPadding, Mode=OneWay}"
                             Spacing="10"
                             Visibility="{x:Bind ViewModel.CompactVisibility, Mode=OneWay}">
@@ -1651,7 +1769,7 @@
                                     </StackPanel>
                                 </Button>
 
-                                <Button
+                                <Button x:Uid="DetailPage_CompactExtrasButton"
                                     x:Name="CompactExtrasButton"
                                     Content="花絮与特典"
                                     Click="OnExtrasClick"
@@ -1788,7 +1906,7 @@
                             Style="{StaticResource EgBodyPanelStyle}"
                             Background="Transparent"
                             BorderThickness="0"
-                            CornerRadius="0"
+                            CornerRadius="{StaticResource EgBleedCornerRadius}"
                             Padding="{x:Bind ViewModel.OverviewPanelPadding, Mode=OneWay}"
                             Spacing="0"
                             Visibility="{x:Bind ViewModel.OverviewVisibility, Mode=OneWay}">
@@ -1941,6 +2059,7 @@
                                 </ItemsRepeater>
                                 <local:ShelfStrip
                                     x:Name="EpisodeStrip"
+                                    DragPaging="True"
                                     FocusIndex="{x:Bind ViewModel.EpisodeFocus, Mode=OneWay}"
                                     Height="{x:Bind ViewModel.EpisodeShelf.RowHeight, Mode=OneWay}"
                                     ItemSpacing="16"
@@ -1984,13 +2103,13 @@
                             <!-- 沉浸档同样收起强调条与通栏线：一块让开的板上不该只剩这一条线。 -->
 
                             <Border x:Name="InfoPanelHeader">
-                                <local:ShelfHead
+                                <local:ShelfHead x:Uid="DetailPage_InfoHead"
                                 x:Name="InfoHead"
                                 ShowLines="{x:Bind ViewModel.ShowShelfLines, Mode=OneWay}"
                                 Title="其他信息" />
                             </Border>
                             <StackPanel x:Name="InfoPanelContent">
-                                <TextBlock
+                                <TextBlock x:Uid="DetailPage_MediaInfoTitle"
                                     x:Name="MediaInfoTitle"
                                     Style="{StaticResource EgSubheadStyle}"
                                     Text="媒体信息"
@@ -2000,7 +2119,8 @@
                                     ItemTemplate="{StaticResource InfoRowTemplate}"
                                     ItemsSource="{x:Bind ViewModel.InfoRows, Mode=OneWay}">
                                     <ItemsRepeater.Layout>
-                                        <StackLayout Orientation="Vertical" />
+                                        <!-- 小型信息表逐行量完：窄窗初次滚入时不依赖有效视口重新实现已回收的行。 -->
+                                        <local:HomeRowsLayout />
                                     </ItemsRepeater.Layout>
                                 </ItemsRepeater>
                                 <!-- 表与那一行都在才画：剧页只剩那一行，牌子底下再横一道线就成了凭空一条杠。 -->
@@ -2034,6 +2154,7 @@
                             <StackPanel x:Name="SeasonPanelContent">
                                 <local:ShelfStrip
                                     x:Name="SeasonRow"
+                                    DragPaging="True"
                                     Height="{x:Bind ViewModel.SeasonShelf.RowHeight, Mode=OneWay}"
                                     ItemSpacing="16"
                                     ItemTemplate="{StaticResource CardTemplate}"
@@ -2057,6 +2178,7 @@
                             <StackPanel x:Name="CastPanelContent">
                                 <local:ShelfStrip
                                     x:Name="CastRow"
+                                    DragPaging="True"
                                     Height="{x:Bind ViewModel.CastShelf.RowHeight, Mode=OneWay}"
                                     ItemSpacing="16"
                                     ItemTemplate="{StaticResource PersonTemplate}"
@@ -2078,6 +2200,7 @@
                             <StackPanel x:Name="SimilarPanelContent">
                                 <local:ShelfStrip
                                     x:Name="SimilarRow"
+                                    DragPaging="True"
                                     Height="{x:Bind ViewModel.SimilarShelf.RowHeight, Mode=OneWay}"
                                     ItemSpacing="16"
                                     ItemTemplate="{StaticResource CardTemplate}"
@@ -2094,7 +2217,7 @@
                              居中、Uniform、上限 760×140：它是一处收尾而不是又一张头图，通栏铺开会读成第二块头图；
                              760 也是它的解码宽度（DetailViewModel.FooterDecodeWidth），因为这张图上的字是位图。
                              上边距 12 加上这张纸自己的 20 行距 —— 收尾和最后一排卡片之间要看得出是两件事。
-                             读屏跳过它（AccessibilityView=Raw）：片名这一页从头到尾都有字的出处，这一张是装饰。 -->
+                             页尾横幅保留直角，直接用 Image 显示。读屏跳过这张装饰图。 -->
                         <Image
                             x:Name="FooterBanner"
                             AutomationProperties.AccessibilityView="Raw"

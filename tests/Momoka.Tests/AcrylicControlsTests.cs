@@ -35,8 +35,17 @@ internal static class AcrylicControlsTests
                 Assert.Equal("{StaticResource EgActionHeight}", Setter(style, dimension));
             // 2026-11-16 用户令「用下方音频/字幕选择框一样的材质背景还有圆角」：圆角取闭合选择框
             // 那一档，底色仍是 ControlBackgroundBrushes 种进按钮局部资源的 ButtonBackground*。
-            Assert.Equal("{StaticResource EgDetailPickerCornerRadius}", Setter(style, "CornerRadius"));
+            Assert.Equal("{StaticResource EgMediaActionCornerRadius}", Setter(style, "CornerRadius"));
             Assert.Null(Setter(style, "Background"));
+            var playbackStyle = Resource(page.Root!.Element(Xaml + "Page.Resources")!, "EgPlayButtonStyle");
+            Assert.Equal("{StaticResource DefaultButtonStyle}", (string?)playbackStyle.Attribute("BasedOn"));
+            Assert.Equal(Setter(style, "CornerRadius"), Setter(playbackStyle, "CornerRadius"));
+            foreach (var name in new[] { "ColumnPlayButton", "CompactPlayButton", "StickyPlayButton" })
+            {
+                var button = Named(page, name);
+                Assert.Equal("{StaticResource EgPlayButtonStyle}", (string?)button.Attribute("Style"));
+                Assert.Equal("{x:Bind ViewModel.PlayCommand}", (string?)button.Attribute("Command"));
+            }
             var hover = Source("Views/DetailPage.CoverPlay.cs");
             Assert.DoesNotContain("StoreCoverActions", hover);
             var appearance = Source("Views/DetailPage.Appearance.cs");
@@ -49,16 +58,18 @@ internal static class AcrylicControlsTests
             Assert.Contains("button.Background = (Microsoft.UI.Xaml.Media.Brush)button.Resources[\"ButtonBackground\"];", store);
             Assert.DoesNotContain("button.ClearValue(Control.BackgroundProperty);", store);
         });
-        Test("亚克力探针：先验当前出厂参数，再显式构造旧薄白夹具", () =>
+        Test("详情材质探针：先验出厂半透明叠层，再显式构造旧薄白夹具", () =>
         {
             var probe = Source("ShellNavigationProbe.Materials.cs");
-            Assert.Contains("factory-acrylic:", probe);
-            Assert.Contains("fixture.Settings.Ui.UseAcrylicControls = false;", probe);
+            Assert.Contains("factory-overlay:", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundColor = \"#FFFFFF\";", probe);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui);", probe);
-            Assert.True(probe.IndexOf("factory-acrylic:", StringComparison.Ordinal)
-                < probe.IndexOf("fixture.Settings.Ui.UseAcrylicControls = false;", StringComparison.Ordinal));
+            Assert.True(probe.IndexOf("factory-overlay:", StringComparison.Ordinal)
+                < probe.IndexOf("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", StringComparison.Ordinal));
+            // 2026-11-28 用户令「这些按钮改成其他材质」：详情页面与设置页都不再读亚克力开关。
+            Assert.DoesNotContain("UseAcrylicControls", Source("Views/DetailPage.Appearance.cs"));
+            Assert.DoesNotContain("UseAcrylicControls", Source("ViewModels/SettingsViewModel.DetailCustomization.cs"));
         });
         Test("卡片材质：共用深色染色和浓度，高对比度保留系统实色", () =>
         {
@@ -75,11 +86,19 @@ internal static class AcrylicControlsTests
                 }
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}",
                 Setter(Resource(Read("Theme/Styles.xaml").Root!, "EgBodyPanelStyle"), "Background"));
+            var sharedFnCard = Resource(Read("Theme/Styles.xaml").Root!, "FnNasCard");
+            Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(sharedFnCard, "Background"));
+            Assert.Equal("{ThemeResource EgCardStrokeBrush}", Setter(sharedFnCard, "BorderBrush"));
+            Assert.Equal("{StaticResource EgCardBorderThickness}", Setter(sharedFnCard, "BorderThickness"));
+            Assert.Equal("{StaticResource EgCardCornerRadius}", Setter(sharedFnCard, "CornerRadius"));
             foreach (var name in new[] { "FnNasPassword", "FnNasPreferences", "FnNasLibraries", "FnNasSettings", "FnNasTasks", "FnNasUsers" })
             {
                 var page = Read("Views/" + name + "Page.xaml");
-                var card = page.Descendants(Xaml + "Style").Single(row => (string?)row.Attribute(X + "Key") == "FnNasCard");
-                Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(card, "Background"));
+                Assert.False(page.Descendants(Xaml + "Style").Any(row => (string?)row.Attribute(X + "Key") == "FnNasCard"),
+                    name + " 不应重复定义本地 FnNasCard 样式");
+                Assert.True(page.Descendants(Xaml + "Border").Any(border =>
+                    (string?)border.Attribute("Style") == "{StaticResource FnNasCard}"),
+                    name + " 未使用共享 FnNasCard 样式");
             }
         });
         Test("详情音视频行：文字与选择框统一正文字号", () =>
@@ -168,7 +187,7 @@ internal static class AcrylicControlsTests
             Assert.Contains(": ViewModel.Showcase ? _infoCardFill : _panelFill;", code);
             // 卡面是这一块自己的那一支：跟其余四块共用的那支在沉浸档是 0。
             var showcase = Source("Views/DetailPage.Showcase.cs");
-            Assert.Contains("private readonly AcrylicBrush _infoCardFill = new();", showcase);
+            Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", showcase);
             Assert.Contains("foreach (var fill in new[] { _panelFill, _infoCardFill })", showcase);
             // 卡面垫在底下，字照旧是压图那套浅墨；行是回收着建的，ElementPrepared 也要接住。
             Assert.Contains("PaintInfoInk();", code);
@@ -403,8 +422,7 @@ internal static class AcrylicControlsTests
                 Assert.Equal("{ThemeResource EgDetailActionTextBrush}", (string?)label.Attribute("Foreground"));
             }
             Assert.Equal(glyphs.Length, seen, "详情页的连播开关数量变了");
-            // 2026-11-16 用户参考图「把商店页面的连播开关改为这种」，并令「左边加个连播」：
-            // 整条是「连播 + 开关」，商店档出现；轨道直接用主题强调色三态（不写死颜色值）。
+            // 商店档连播开关缩小，开启轨道和滑块使用主题中性色三态，且不继承主题强调色。
             var storeEntry = page.Descendants(Xaml + "StackPanel").Single(panel =>
                 (string?)panel.Attribute(X + "Name") == "StoreContinueEntry");
             Assert.Equal("{x:Bind ViewModel.StoreContinueVisibility, Mode=OneWay}",
@@ -415,14 +433,44 @@ internal static class AcrylicControlsTests
             Assert.Equal("{x:Bind ViewModel.ContinuePlay, Mode=TwoWay}", (string?)storeSwitch.Attribute("IsOn"));
             Assert.Equal("开", (string?)storeSwitch.Attribute("OnContent"));
             Assert.Equal("关", (string?)storeSwitch.Attribute("OffContent"));
+            var storeSwitchScale = storeSwitch.Parent!;
+            Assert.Equal("Viewbox", storeSwitchScale.Name.LocalName);
+            Assert.Equal("StoreContinueSwitchScale", (string?)storeSwitchScale.Attribute(X + "Name"));
+            Assert.Equal("32", (string?)storeSwitchScale.Attribute("Height"));
+            Assert.Equal("Uniform", (string?)storeSwitchScale.Attribute("Stretch"));
             var switchAliases = storeSwitch.Elements()
-                .Single(element => element.Name.LocalName == "ToggleSwitch.Resources").Elements().ToArray();
-            Assert.Equal(3, switchAliases.Length);
-            Assert.Equal("EgAccentBrush", (string?)switchAliases[0].Attribute("ResourceKey"));
-            Assert.Equal("EgAccentHoverBrush", (string?)switchAliases[1].Attribute("ResourceKey"));
-            Assert.Equal("EgAccentPressedBrush", (string?)switchAliases[2].Attribute("ResourceKey"));
+                .Single(element => element.Name.LocalName == "ToggleSwitch.Resources")
+                .Element(Xaml + "ResourceDictionary")!
+                .Element(Xaml + "ResourceDictionary.ThemeDictionaries")!
+                .Elements(Xaml + "ResourceDictionary")
+                .Single(element => (string?)element.Attribute(X + "Key") == "Dark")
+                .Elements().ToArray();
+            var neutralResources = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["ToggleSwitchFillOn"] = "EgTextDimBrush",
+                ["ToggleSwitchFillOnPointerOver"] = "EgTextBrush",
+                ["ToggleSwitchFillOnPressed"] = "EgTextFaintBrush",
+                ["ToggleSwitchFillOnDisabled"] = "EgTextFaintBrush",
+                ["ToggleSwitchStrokeOn"] = "EgTextDimBrush",
+                ["ToggleSwitchStrokeOnPointerOver"] = "EgTextBrush",
+                ["ToggleSwitchStrokeOnPressed"] = "EgTextFaintBrush",
+                ["ToggleSwitchStrokeOnDisabled"] = "EgTextFaintBrush",
+                ["ToggleSwitchKnobFillOn"] = "EgWindowBrush",
+                ["ToggleSwitchKnobFillOnPointerOver"] = "EgWindowBrush",
+                ["ToggleSwitchKnobFillOnPressed"] = "EgWindowBrush",
+                ["ToggleSwitchKnobFillOnDisabled"] = "EgWindowBrush",
+            };
+            Assert.Equal(neutralResources.Count, switchAliases.Length);
+            foreach (var resource in switchAliases)
+            {
+                var key = (string?)resource.Attribute(X + "Key");
+                Assert.NotNull(key);
+                Assert.True(neutralResources.TryGetValue(key!, out var expectedResource),
+                    "连播开关含有未审核的开启状态资源：" + key);
+                Assert.Equal(expectedResource, (string?)resource.Attribute("ResourceKey"));
+            }
             Assert.False(storeSwitch.Descendants().Any(element => element.Name.LocalName == "SolidColorBrush"),
-                "连播开关写死了颜色，没有走主题强调色");
+                "连播开关应使用主题中性色，不应写死颜色");
             Assert.Equal("{x:Bind ViewModel.ColumnContinueVisibility, Mode=OneWay}",
                 (string?)page.Descendants(Xaml + "ToggleButton").Single(element =>
                     (string?)element.Attribute(X + "Name") == "ColumnContinueButton").Attribute("Visibility"));
@@ -502,6 +550,55 @@ internal static class AcrylicControlsTests
             }
         });
 
+        Test("设置卡：官方 Fluent 卡片层，深色 5% 白、浅色 70% 白，高对比度系统实色", () =>
+        {
+            // 2026-11-28 用户令「参考官方用法修改卡片，别自己猜」：取 WinUI 主题字典里
+            // CardBackgroundFillColorDefaultBrush 的两档（深色 #0DFFFFFF、浅色 #B3FFFFFF）。
+            var dark = Resource(Theme("Dark"), "EgSettingsCardBrush");
+            Assert.Equal("SolidColorBrush", dark.Name.LocalName, "深色设置卡应取官方半透明卡片面");
+            Assert.Equal("#0DFFFFFF", (string?)dark.Attribute("Color"));
+            var light = Resource(Theme("Light"), "EgSettingsCardBrush");
+            Assert.Equal("SolidColorBrush", light.Name.LocalName, "浅色设置卡应取官方半透明卡片面");
+            Assert.Equal("#B3FFFFFF", (string?)light.Attribute("Color"));
+            Assert.Equal("SolidColorBrush", Resource(Theme("HighContrast"), "EgSettingsCardBrush").Name.LocalName);
+            Assert.Equal("{ThemeResource SystemColorWindowColor}",
+                (string?)Resource(Theme("HighContrast"), "EgSettingsCardBrush").Attribute("Color"));
+
+            // 运行期只在官方两档之间重涂；卡片不能再回落到深面染色（那正是「一点都不透」的来源）。
+            // 「透明效果」关掉时按设置页那颗开关的承诺落回实心面色。
+            var host = Source("Theme/ThemeHost.cs");
+            Assert.Contains("(\"EgSettingsCardBrush\", theme => TransparencyEnabled", host);
+            Assert.Contains("White.WithAlpha(theme.IsDark ? CardVeilDarkAlpha : CardVeilLightAlpha)", host);
+            Assert.Contains("CardVeilDarkAlpha = 0x0D", host);
+            Assert.Contains("CardVeilLightAlpha = 0xB3", host);
+        });
+        Test("详情卡片：媒体详情页与订阅详情页的正文卡取和设置页同一支官方白", () =>
+        {
+            // 2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」：两页的 CardMaterialSource
+            // 都接 EgCardFillBrush（深色 5% 白、浅色 70% 白），私有副本改抄这支 SolidColorBrush 的颜色。
+            foreach (var theme in new[] { "Dark", "Light" })
+            {
+                Assert.Equal("SolidColorBrush", Resource(Theme(theme), "EgCardFillBrush").Name.LocalName);
+                Assert.Equal(theme == "Dark" ? "#0DFFFFFF" : "#B3FFFFFF",
+                    (string?)Resource(Theme(theme), "EgCardFillBrush").Attribute("Color"), theme);
+            }
+            Assert.Equal("{ThemeResource SystemColorWindowColor}",
+                (string?)Resource(Theme("HighContrast"), "EgCardFillBrush").Attribute("Color"));
+            Assert.Contains("(\"EgCardFillBrush\", theme => TransparencyEnabled", Source("Theme/ThemeHost.cs"));
+            foreach (var (view, code) in new[]
+            {
+                ("Views/DetailPage.xaml", "Views/DetailPage.Showcase.cs"),
+                ("Views/MoviePilotSubscriptionPage.xaml", "Views/MoviePilotSubscriptionPage.Showcase.cs")
+            })
+            {
+                Assert.Equal("{ThemeResource EgCardFillBrush}",
+                    (string?)Named(Read(view), "CardMaterialSource").Attribute("Background"), view);
+                Assert.Contains("is SolidColorBrush template", Source(code));
+            }
+            var detail = Source("Views/DetailPage.Showcase.cs");
+            Assert.Contains("private readonly SolidColorBrush _panelFill = new();", detail);
+            Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", detail);
+        });
         Test("设置卡片亚克力：账号、聚合工具、通知条目和接管复用设置卡片刷子", () =>
         {
             var servers = Read("Views/ServersPage.xaml");
@@ -517,7 +614,7 @@ internal static class AcrylicControlsTests
             foreach (var card in cards)
             {
                 Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", (string?)card.Attribute("Background"));
-                Assert.Equal("{ThemeResource EgBorderBrush}", (string?)card.Attribute("BorderBrush"));
+                Assert.Equal("{ThemeResource EgCardStrokeBrush}", (string?)card.Attribute("BorderBrush"));
                 Assert.Equal("{StaticResource EgCardBorderThickness}", (string?)card.Attribute("BorderThickness"));
                 Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)card.Attribute("CornerRadius"));
             }
@@ -713,7 +810,7 @@ internal static class AcrylicControlsTests
                 .Single(element => element.Name.LocalName == "SearchSourceTabs.Style")
                 .Elements().Single(element => element.Name.LocalName == "Style");
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Setter(style, "Background"));
-            Assert.Equal("16", Setter(style, "CornerRadius"), "来源栏圆角应保持原样");
+            Assert.Equal("{StaticResource EgSegmentedTrackCornerRadius}", Setter(style, "CornerRadius"));
         });
 
         Test("卡片亚克力：MoviePilot 与 AniBT 资源卡、进度卡复用设置卡片刷子", () =>

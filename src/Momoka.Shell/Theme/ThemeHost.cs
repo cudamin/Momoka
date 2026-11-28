@@ -84,6 +84,14 @@ public static class ThemeHost
     private const byte SidebarSurfaceAlpha = 0xD9;
 
     /// <summary>
+    /// 设置页卡片的官方卡片层（<c>EgSettingsCardBrush</c>，2026-11-28）：深色 5% 白、浅色 70% 白，
+    /// 与 WinUI 主题字典里 <c>CardBackgroundFillColorDefaultBrush</c> 同档。
+    /// </summary>
+    private const byte CardVeilDarkAlpha = 0x0D;
+
+    private const byte CardVeilLightAlpha = 0xB3;
+
+    /// <summary>
     /// 每个画刷键 → 这套主题里的哪个角色。前二十条是我们自己的角色名，后面那些是框架控件真正读的键。
     /// <para>
     /// 后半截必须在这里再写一遍，不能只覆盖 <c>SystemAccentColor</c>：框架在解析它自己那份字典时就用
@@ -100,6 +108,10 @@ public static class ThemeHost
         ("EgSurfaceHoverBrush", theme => theme.Colors.SurfaceHover),
         ("EgBorderBrush", theme => theme.Colors.Border),
         ("EgBorderStrongBrush", theme => theme.Colors.BorderStrong),
+        // 商店模式固定面色：深色下白底高透明，浅色下黑底半透明，确保浅底上仍能辨识按钮边界。
+        ("EgStoreControlBrush", theme => theme.IsDark ? White : Black),
+        // Dark/Light 下保持卡片和弹窗无边框观感；HighContrast 由 Palette 映射到系统文字色显出 1px 描边。
+        ("EgCardStrokeBrush", _ => Black.WithAlpha(0)),
         ("EgTextBrush", theme => theme.Colors.Text),
         ("EgTextDimBrush", theme => theme.Colors.TextDim),
         ("EgTextFaintBrush", theme => theme.Colors.TextFaint),
@@ -117,6 +129,9 @@ public static class ThemeHost
         ("EgDangerBrush", theme => theme.Colors.Danger),
         ("EgWarningBrush", theme => theme.Colors.Warning),
         ("EgInfoBrush", theme => theme.Colors.Info),
+        // 信息色/警告色兑进窗口底色的浅底键（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」。
+        ("EgInfoSoftBrush", theme => theme.Colors.InfoSoft),
+        ("EgWarningSoftBrush", theme => theme.Colors.WarningSoft),
         ("EgScrimBrush", theme => theme.Colors.Scrim),
 
         // 主窗口画布（2026-11-12 用户令「改为Mica」）：窗口角色加上浓度，压在本窗口的 Mica 上。
@@ -151,6 +166,17 @@ public static class ThemeHost
         ("EgFieldFillBrush", theme => theme.IsDark ? White.WithAlpha(0x14) : Black.WithAlpha(0x0F)),
         ("EgFieldFillHoverBrush", theme => theme.IsDark ? White.WithAlpha(0x24) : Black.WithAlpha(0x1A)),
         ("EgFieldStrokeBrush", theme => theme.IsDark ? White.WithAlpha(0x1F) : Black.WithAlpha(0x24)),
+
+        // 官方控件面（2026-11-28）：设置页卡片区的输入框与选择框改吃 WinUI 的 ControlFillColor* /
+        // ControlStrokeColor* 那一族 —— 半透明的控件表面，压在 Mica 上跟卡片一样会透。
+        // 数值就是框架主题字典里那几档：深色 6%/8%/3%/4% 白、7%/9% 白描边；浅色 70%/50%/30% 白、
+        // 6%/16% 黑（次级那两档的底色是 #F9F9F9，不是纯白）。
+        ("EgControlFillBrush", theme => theme.IsDark ? White.WithAlpha(0x0F) : White.WithAlpha(0xB3)),
+        ("EgControlFillSecondaryBrush", theme => theme.IsDark ? White.WithAlpha(0x15) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x80)),
+        ("EgControlFillTertiaryBrush", theme => theme.IsDark ? White.WithAlpha(0x08) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x4D)),
+        ("EgControlFillDisabledBrush", theme => theme.IsDark ? White.WithAlpha(0x0B) : ThemeColor.Rgb(0xF9, 0xF9, 0xF9).WithAlpha(0x4D)),
+        ("EgControlStrokeBrush", theme => theme.IsDark ? White.WithAlpha(0x12) : Black.WithAlpha(0x0F)),
+        ("EgControlStrokeSecondaryBrush", theme => theme.IsDark ? White.WithAlpha(0x18) : Black.WithAlpha(0x29)),
 
         // 框架的强调色一族：按钮、开关、滑块、评分、导航栏那条选中指示。
         ("AccentFillColorDefaultBrush", theme => theme.Colors.Accent),
@@ -190,6 +216,16 @@ public static class ThemeHost
         ("LayerFillColorAltBrush", theme => theme.Colors.Surface.WithAlpha(SidebarLayerAlpha)),
         ("CardBackgroundFillColorDefaultBrush", theme => theme.Colors.SurfaceAlt),
         ("CardBackgroundFillColorSecondaryBrush", theme => theme.Colors.SurfaceAlt),
+        // 设置页卡片取官方 Fluent 卡片层的那两档白：深色 5%、浅色 70%（同 WinUI 的
+        // CardBackgroundFillColorDefaultBrush）。它是半透明面，压在 Mica 上能透出壁纸；
+        // 「透明效果」关掉时落回同主题的实心面色 —— 与设置页那颗开关的承诺一致。
+        ("EgSettingsCardBrush", theme => TransparencyEnabled
+            ? White.WithAlpha(theme.IsDark ? CardVeilDarkAlpha : CardVeilLightAlpha)
+            : theme.Colors.SurfaceAlt),
+        // 全站内容卡的卡片层（2026-11-28：媒体详情页与订阅详情页的正文卡也接这一支）。
+        ("EgCardFillBrush", theme => TransparencyEnabled
+            ? White.WithAlpha(theme.IsDark ? CardVeilDarkAlpha : CardVeilLightAlpha)
+            : theme.Colors.SurfaceAlt),
         ("CardStrokeColorDefaultBrush", theme => theme.Colors.Border),
         ("ControlStrokeColorDefaultBrush", theme => theme.Colors.Border),
         ("ControlStrokeColorSecondaryBrush", theme => theme.Colors.BorderStrong),
@@ -327,9 +363,29 @@ public static class ThemeHost
         var theme = Current.IsDark
             ? Current
             : UiThemes.Compose(UiThemes.DefaultId, UiThemes.ModeDark, true);
+        var template = Dictionary("Dark");
         var entries = new ResourceDictionary();
         foreach (var (key, pick) in Brushes)
-            entries[key] = new SolidColorBrush(ToColor(pick(theme)));
+        {
+            var color = pick(theme);
+            if (template is not null && template.TryGetValue(key, out var found) && found is AcrylicBrush source)
+            {
+                var tint = ToColor(color);
+                entries[key] = new AcrylicBrush
+                {
+                    TintColor = tint,
+                    FallbackColor = tint,
+                    TintOpacity = source.TintOpacity,
+                    TintLuminosityOpacity = source.TintLuminosityOpacity,
+                    Opacity = source.Opacity,
+                    AlwaysUseFallback = !TransparencyEnabled
+                };
+                continue;
+            }
+            if (!TransparencyEnabled && key is "EgCanvasBrush" or "EgSidebarBrush" or "LayerFillColorAltBrush")
+                color = color.WithAlpha(0xFF);
+            entries[key] = new SolidColorBrush(ToColor(color));
+        }
         foreach (var (key, pick) in Colors)
             entries[key] = ToColor(pick(theme));
         // Only Dark is locally overridden; Windows HighContrast continues to resolve system resources.
@@ -448,6 +504,7 @@ public static class ThemeHost
 
     private static ResourceDictionary? Dictionary(string theme)
     {
+        if (Application.Current is null) return null;
         foreach (var merged in Application.Current.Resources.MergedDictionaries)
         {
             // 按 Source 认自己那份：XamlControlsResources 就并在旁边，它也带 Dark 和 Light。

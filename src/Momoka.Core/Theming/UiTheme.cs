@@ -56,6 +56,12 @@ public sealed record UiPalette
 
     public required ThemeColor Info { get; init; }
 
+    /// <summary>信息色兑进窗口底色，不透明。信息类浅底键。</summary>
+    public required ThemeColor InfoSoft { get; init; }
+
+    /// <summary>警告色兑进窗口底色，不透明。订阅入口那颗浅底键。</summary>
+    public required ThemeColor WarningSoft { get; init; }
+
     /// <summary>对话框背后那层遮罩，半透明。</summary>
     public required ThemeColor Scrim { get; init; }
 }

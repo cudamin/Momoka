@@ -272,6 +272,21 @@ internal static class EmbyTests
             Assert.Contains("/stream?", EmbyUrl.Stream(ApiBase, "42", "src1", null).AbsoluteUri, "容器未知时不加后缀");
         });
 
+        Test("URL：Emby与Jellyfin影音播放始终取原文件", () =>
+        {
+            foreach (var apiBase in new[] { ApiBase, new Uri("https://jellyfin.invalid/") })
+                foreach (var audioOnly in new[] { false, true })
+                    foreach (var container in new string?[] { null, "mkv", "mp4", "flac" })
+                    {
+                        var url = EmbyUrl.Stream(apiBase, "42", "source", container, audioOnly);
+                        Assert.Contains("Static=true", url.Query);
+                        Assert.Contains("MediaSourceId=source", url.Query);
+                        Assert.DoesNotContain("transcod", url.AbsoluteUri);
+                        Assert.DoesNotContain("Bitrate", url.Query);
+                        Assert.DoesNotContain("Codec", url.Query);
+                    }
+        });
+
         Test("URL：外挂字幕按编解码器选扩展名", () =>
         {
             Assert.Contains("/Subtitles/4/Stream.ass", EmbyUrl.Subtitle(ApiBase, "42", "src1", 4, "ass").AbsoluteUri);
@@ -477,6 +492,25 @@ internal static class EmbyTests
             Assert.Contains("Limit=20", sent.Url);
             Assert.DoesNotContain("EnableTotalRecordCount", sent.Url, "Emby 的规格里没有这个参数");
             Assert.Equal(9, page.TotalRecordCount);
+        });
+
+        Test("查询：接下来看首页对 Emby 不拼 Jellyfin 的 resumable 与日期参数", () =>
+        {
+            // QueryHomeNextUpAsync 为 Jellyfin 补的那两个参数只属于 Jellyfin 口径；
+            // Emby 的 /Shows/NextUp 规格里一个都没有，首页也得照旧。
+            var stub = new StubTransport().Answer("Shows/NextUp", """{ "Items": [], "TotalRecordCount": 7 }""");
+            var client = new EmbyClient(
+                new EmbyHttp(stub),
+                new EmbyConnection(ApiBase, "token-1", "u1", "docuser", "果服",
+                    DeviceIdentity.Create("device-1", "3.0.0")));
+
+            var home = client.QueryHomeNextUpAsync(12, CancellationToken.None).GetAwaiter().GetResult();
+
+            var sent = stub.Only("Shows/NextUp");
+            Assert.Contains("Limit=12", sent.Url);
+            Assert.DoesNotContain("EnableResumable", sent.Url, "Emby 的规格里没有这个参数");
+            Assert.DoesNotContain("NextUpDateCutoff", sent.Url, "Emby 的规格里没有这个参数");
+            Assert.Equal(7, home.TotalRecordCount);
         });
 
         Test("查询：媒体库根目录按自身类型递归展开", () =>
@@ -1124,6 +1158,15 @@ internal static class EmbyTests
             Assert.Equal("2 小时", TimeFormat.Duration(TimeSpan.FromHours(2).Ticks));
             Assert.Equal("45 分钟", TimeFormat.Duration(TimeSpan.FromMinutes(45).Ticks));
             Assert.Equal("", TimeFormat.Duration(null), "不知道时长就什么都不显示");
+        });
+
+        Test("时间：集列表日期后的紧凑时长", () =>
+        {
+            Assert.Equal("23分钟", TimeFormat.DurationCompact(TimeSpan.FromMinutes(23).Ticks));
+            Assert.Equal("1小时8分钟", TimeFormat.DurationCompact(TimeSpan.FromMinutes(68).Ticks));
+            Assert.Equal("2小时", TimeFormat.DurationCompact(TimeSpan.FromHours(2).Ticks));
+            Assert.Equal("45秒", TimeFormat.DurationCompact(TimeSpan.FromSeconds(45).Ticks));
+            Assert.Equal("", TimeFormat.DurationCompact(null), "不知道时长就什么都不显示");
         });
 
         Test("文件大小：按 1024 进位", () =>

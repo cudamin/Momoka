@@ -106,6 +106,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.CompletedTask;
         });
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
+        AddCheck("InspectScrobblingRecords", "打格子记录筛选与空态", ScrobblingRecordsAsync, ShellProbeSections.Settings, timeoutSeconds: 20);
         AddCheck("InspectLibraryCache", "媒体库缓存往返", PerformanceLibraryCacheAsync);
         AddCheck("InspectLibraryCollections", "合集移除与权限", LibraryCollectionsAsync);
         AddCheck("InspectJellyfinUpload", "Jellyfin字幕上传", JellyfinUploadAsync);
@@ -202,6 +203,8 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => subscriptionCovers.ViewModel.Movies[0].SubscriberAvatar is not null);
         });
         AddCheck("InspectMoviePilotMenus", "MP 菜单未附加播放器与能力恢复", MoviePilotMenusAsync, ShellProbeSections.MoviePilot);
+        AddCheck("InspectMoviePilotSearchJump", "MP 详情选站与资源字幕跳页搜索", MoviePilotSearchJumpAsync, ShellProbeSections.MoviePilot);
+        AddCheck("InspectMoviePilotMediaSearch", "MP 剧集组与集搜索身份", MoviePilotMediaBrowsingAsync, ShellProbeSections.MoviePilot);
         AddCheck("InspectMoviePilotManagement", "MP 媒体管理菜单与权限恢复", MoviePilotMediaManagementAsync, ShellProbeSections.MoviePilot, 120);
         AddCheck("InspectMoviePilotSeasons", "MP 季订阅关窗与提交", MoviePilotSeasonSelectionAsync, ShellProbeSections.MoviePilot);
         AddCheck("InspectMoviePilotSeriesResources", "MP 剧资源菜单检查", MoviePilotSeriesReorganizeAsync);
@@ -240,7 +243,12 @@ internal sealed partial class ShellNavigationProbe
             var dialog = new CoverDialog(item,
                 (_, _, _, _) => Task.FromResult(new RemoteImageResult { Images = [new RemoteImageInfo { Url = "https://fixture.invalid/art", ProviderName = "离线候选", Width = 320, Height = 200 }] }),
                 (_, _, _, _, _) => Task.FromResult<byte[]?>(image),
-                (_, type, _, _) => { item.ImageTags[type] = "changed"; return Task.CompletedTask; },
+                (_, type, _) =>
+                {
+                    if (type == EmbyImageStore.Backdrop) item.BackdropImageTags.Add("new-backdrop-" + item.BackdropImageTags.Count);
+                    else item.ImageTags[type] = "changed";
+                    return Task.CompletedTask;
+                },
                 (_, type, index) =>
                 {
                     if (type == "Backdrop" && index is { } at) item.BackdropImageTags.RemoveAt(at);
@@ -281,8 +289,6 @@ internal sealed partial class ShellNavigationProbe
             };
             await dialog.ShowAsync();
         });
-        Add("InspectPlayerCapture", "截图裁切（离线）", InspectPlayerCaptureAsync);
-        Add("InspectPlayerCaptureCheck", "截图裁切验证", () => CaseAsync("截图裁切的真实控件、取消与宽窄布局", PlayerCaptureDialogAsync, 30, section: ShellProbeSections.Shortcuts));
         Add("InspectFnNasEdit", "飞牛编辑元数据", async () =>
         {
             var detail = JsonNode.Parse("""
@@ -332,7 +338,7 @@ internal sealed partial class ShellNavigationProbe
         Add("InspectMoviePilotJourney", "MP 订阅操作", async () => moviePilotJourney = await InspectMoviePilotJourneyAsync(frame));
         Add("InspectMoviePilotSnapshot", "记录 MP 状态", () => { moviePilotJourney?.Capture(); return Task.CompletedTask; }, keepJourney: true);
         Add("InspectMoviePilotMediaManagement", "MP 媒体管理", InspectMediaManagementAsync);
-        AddCheck("InspectHomeFold", "首页矮窗媒体库下沿", HomeFoldThresholdAsync);
+        AddCheck("InspectHomeFold", "首页季集文字裁切上移", HomeFoldThresholdAsync);
         AddCheck("InspectDiscoverySearch", "搜索人物与合集当前页面导航", LibraryDiscoverySearchAsync, ShellProbeSections.Search);
         AddCheck("InspectHomePolish", "首页原版布局验证", HomeBannerLibrariesAsync);
         AddCheck("InspectHomeMoviePilotLibrary", "首页 MP 订阅库验证", HomeMoviePilotLibraryAsync);
@@ -353,6 +359,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectSearchPolish", "搜索布局回归", SearchHeaderLayoutAsync);
         AddCheck("InspectDetailMica", "商店详情背景与底材验证", DetailMicaAsync);
         AddCheck("InspectStoreDetailBackdrop", "商店渐隐与首卡首字验证", StoreDetailBackdropAsync, ShellProbeSections.DetailCards);
+        AddCheck("InspectStoreShade", "商店左侧淡墨深浅实屏", StoreShadeAsync, ShellProbeSections.DetailCards);
         AddCheck("InspectStoreDetailCards", "商店媒体订阅卡片与恢复", StoreDetailCardsAsync, ShellProbeSections.DetailCards);
         AddCheck("InspectMoviePilotMica", "MP 商店背景与底材验证", MoviePilotSubscriptionShowcaseAsync);
         AddCheck("InspectDetailResponsive", "详情布局回归", DetailResponsiveAsync);

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -68,7 +69,8 @@ internal sealed partial class ShellNavigationProbe
             RecognizedTitle = index % 3 == 0 ? "Affairs Not The Only Secret" : "The Affair Was Just The Beginning",
             SiteName = index % 2 == 0 ? "站点甲" : "站点乙",
             Description = "现在不是出轨的问题 / 2026 第1季全集 / 1080p SDR / 中文字幕 / 完整发布描述与长文本换行验证。",
-            SeasonEpisode = $"S01 E{index + 1:00}",
+            // 第二季那几条不带 season_episode：季筛选既要认原值，也要覆盖缺字段时回退季号的路径。
+            SeasonEpisode = index < 8 ? $"S01 E{index + 1:00}" : null,
             Seasons = [index < 8 ? 1 : 2],
             Episodes = [index + 1],
             Size = 2147483648L + index * 10240000,
@@ -89,7 +91,7 @@ internal sealed partial class ShellNavigationProbe
         }, _ => Task.CompletedTask, _ => { })).ToArray();
         browser.SetResults(rows, autoEpisode: 5);
         Require(browser.Rows.Count == 1 && browser.AdvancedSummary.Contains("E05", StringComparison.Ordinal), "自动集号没有显示在综合筛选摘要");
-        browser.SeasonFacet.Choices.Single(choice => choice.Value == "2").Selected = true;
+        browser.SeasonFacet.Choices.Single(choice => choice.Value == "S02").Selected = true;
         Require(browser.SelectedEpisode == MoviePilotResourceBrowserViewModel.AllEpisodes && browser.Rows.Count == 4,
             "切季仍残留自动集号");
         browser.ResetCommand.Execute(null);
@@ -130,6 +132,7 @@ internal sealed partial class ShellNavigationProbe
                     $"资源卡宽度不足：window={width}, cards={string.Join(',', resourceCards.Select(card => card.ActualWidth.ToString("0.##")))}");
                 RequireScrollBarLane(Get<ItemsView>(resourceView, "ResourceList"), "ResourceCard", $"资源结果 {width}", requireBar: true);
                 var toolbar = Get<WrapRow>(resourceView, "FilterToolbar");
+                RequireMoviePilotCountBadge(resourceView, "12 个资源");
                 foreach (var child in toolbar.Children.OfType<FrameworkElement>().Where(child => child.Visibility == Visibility.Visible))
                 {
                     var origin = child.TransformToVisual(toolbar).TransformPoint(default);
@@ -138,9 +141,10 @@ internal sealed partial class ShellNavigationProbe
                 await SaveReturnFrameAsync(resourceView, $"mp-search-resources-{width}-render.png");
                 await SaveProbeScreenAsync($"mp-search-resources-{width}-screen.png");
                 await MoviePilotResourceSortMenuAsync(resourceView, browser, rows, width);
-                Get<Flyout>(resourceView, "AdvancedFilters").ShowAt(Get<DropDownButton>(resourceView, "FilterExpander"));
-                await LayoutAsync(resourceView);
+                var filterDialog = resourceView.OpenAdvancedFilters();
+                await LayoutAsync(filterDialog);
                 await SaveProbeScreenAsync($"mp-search-filters-{width}-screen.png");
+                filterDialog.Hide();
                 resourceView.ClosePopups();
                 await Task.Delay(250);
                 _root.Children.Remove(resourceView);
@@ -154,6 +158,16 @@ internal sealed partial class ShellNavigationProbe
                 QuietTooltips(resourceView);
                 await SaveProbeScreenAsync($"mp-search-resources-{theme.Id}-screen.png");
             }
+            var countLabel = Get<TextBlock>(resourceView, "ResultCountLabel");
+            browser.VideoFacet.Choices.Single(choice => choice.Value == "H264").Selected = true;
+            await LayoutAsync(resourceView);
+            Require(countLabel.Text == "6 / 12 个资源", "筛选后的资源计数未同步到徽标");
+            browser.Text = "不存在的关键词";
+            await LayoutAsync(resourceView);
+            Require(countLabel.Text == "0 / 12 个资源", "零匹配时的资源计数未同步到徽标");
+            browser.ResetCommand.Execute(null);
+            await LayoutAsync(resourceView);
+            Require(countLabel.Text == "12 个资源", "清除条件时未恢复完整计数");
             browser.SetResults([new MoviePilotResourceRow(new MoviePilotResource { Title = "无元数据资源", TorrentInfo = JsonSerializer.SerializeToElement(new { }) }, _ => Task.CompletedTask)]);
             await LayoutAsync(resourceView);
             Require(Get<MoviePilotResourceFacetPicker>(resourceView, "VideoFilter").Visibility == Visibility.Collapsed &&
@@ -203,6 +217,19 @@ internal sealed partial class ShellNavigationProbe
             foreach (var element in Descendants(view).OfType<FrameworkElement>())
                 ToolTipService.SetToolTip(element, null);
         }
+    }
+
+    private static void RequireMoviePilotCountBadge(MoviePilotResourceBrowser resourceView, string expectedCount)
+    {
+        var badge = Get<Border>(resourceView, "ResultCountBadge");
+        var count = Get<TextBlock>(resourceView, "ResultCountLabel");
+        var icon = Get<FontIcon>(resourceView, "ResultCountIcon");
+        Require(badge.CornerRadius == (CornerRadius)Application.Current.Resources["EgPill28CornerRadius"],
+            "资源计数徽标未使用共享圆角");
+        Require(icon.Glyph == "\uE721" && icon.ActualWidth > 0 && AutomationProperties.GetAccessibilityView(icon) == AccessibilityView.Raw,
+            "资源计数徽标的放大镜未布局或进入读屏内容");
+        Require(count.Text == expectedCount && FrameworkElementAutomationPeer.CreatePeerForElement(count)?.GetName() == expectedCount,
+            $"资源计数徽标的文字或可读名称错误：期望 {expectedCount}，看到 {count.Text}");
     }
 
     /// <summary>BitmapImage 使用平台 HTTP；只在回环上提供一张匿名 PNG，不经过真实服务或外网。</summary>

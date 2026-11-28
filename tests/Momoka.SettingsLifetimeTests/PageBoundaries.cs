@@ -5,6 +5,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
+using Momoka.Scrobbling;
 using Momoka.Services;
 using Momoka.Tests;
 
@@ -193,6 +194,22 @@ namespace Momoka.Shell.ViewModels
         public void UseHeroCacheClear(Action clear) => Runtime.Invoke(Inner, "UseHeroCacheClear", clear);
         public void UseHomeLibraryDirectory(Func<IReadOnlyList<EmbyItem>>? readDirectory) =>
             Runtime.Invoke(Inner, "UseHomeLibraryDirectory", readDirectory);
+        internal int ScrobblingUseCalls { get; private set; }
+        internal int ScrobblingRefreshCalls { get; private set; }
+        internal ScrobblingService? LastScrobblingService { get; private set; }
+        public void UseScrobbling(ScrobblingService service, Func<Task> loginDouban, Func<Task> logoutDouban, Func<Task>? verify = null)
+        {
+            ScrobblingUseCalls++;
+            LastScrobblingService = service;
+            Runtime.Invoke(Inner, "UseScrobbling", service, loginDouban, logoutDouban, verify);
+        }
+        public void UseScrobblingRecords(Action<ScrobblingProvider> showRecords) =>
+            Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
+        public void RefreshScrobblingRows()
+        {
+            ScrobblingRefreshCalls++;
+            Runtime.Invoke(Inner, "RefreshScrobblingRows");
+        }
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
         private ShellRuntime Runtime => ShellRuntime.Current;
         public event PropertyChangedEventHandler? PropertyChanged
@@ -231,7 +248,6 @@ namespace Momoka.Shell.ViewModels
         public void Activate() => Runtime.Invoke(Inner, "Activate");
         public void UseConfirm(object ignored) { }
         public void UseFilePickers(object save, object open) { }
-        public void UsePlayerToolsPickers(object executable, object directory) { }
         internal void Attach(ISettingsService settings, ShaderStaging shaders, FontLibrary fonts, AppPaths paths,
             Platform.ISystemLauncher launcher, Platform.IStartupRegistration startup, AudioDeviceCatalogue devices,
             Func<Task> subtitle, Func<string, Task> directory, Func<Task> screenshot, MoviePilotService moviePilot,
@@ -285,8 +301,6 @@ namespace Momoka.Shell.Views
     {
         internal static object SaveFor(object page) => new();
         internal static object OpenFor(object page) => new();
-        internal static object ExecutableFor(object page) => new();
-        internal static object DirectoryFor(object page) => new();
     }
 
     public sealed partial class SettingsPage
@@ -296,12 +310,22 @@ namespace Momoka.Shell.Views
         private void InitializeComponent() { }
         private void ObserveCategoryGroups() { }
         private void ApplySettingsMotionPreference() { }
+        private void SyncControlColumnWidth() { }
         private void QueueSettingsEntrance() { }
         private void StopSettingsEntrance() { }
         private void DetachSettingsContentMotion() { }
         private void StopSettingsContentMotion() { }
         internal Task RefreshForFixture() => RefreshServerAdministrationAsync();
         internal void PrepareCached(SettingsRequest request) => _request = request;
+        internal void BeginScrobblingVisitForFixture()
+        {
+            _activityToken = _activity.Begin();
+            ViewModel.Activate();
+        }
+        internal void AttachScrobblingForFixture(ScrobblingService service) =>
+            AttachScrobblingForVisit(service, () => Task.CompletedTask, () => Task.CompletedTask);
+        internal Task VerifyScrobblingForFixture() => VerifyScrobblingAsync();
+        internal Task LoginDoubanForFixture() => LoginDoubanAsync();
     }
 
     internal sealed partial class SettingsWindow
@@ -338,7 +362,6 @@ namespace Momoka.Shell.Views
     }
     internal sealed class ServersPage : RejectedPage { }
     internal sealed class DiagnosticsPage : RejectedPage { }
-    internal sealed class LocalMediaPage : RejectedPage { }
     internal sealed class NotificationsPage : RejectedPage { }
     internal sealed class FnNasPasswordPage : RejectedPage { }
     internal sealed class FnNasLibrariesPage : RejectedPage { }
@@ -352,7 +375,6 @@ namespace Momoka.Shell.Views
     }
     internal sealed record ServerRequest(IServiceProvider Services);
     internal sealed record DiagnosticsRequest(IServiceProvider Services);
-    internal sealed record LocalMediaRequest(IServiceProvider Services);
     internal sealed record NotificationsRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasPasswordRequest(IServiceProvider Services, string? SourceKey);
     internal sealed record FnNasLibrariesRequest(IServiceProvider Services, string? SourceKey);

@@ -20,6 +20,9 @@ internal static class Program
 {
     private static int Main()
     {
+        PickerFitTests.Register();
+        ProbeLayoutStabilityTests.Register();
+        SmallTableLayoutTests.Register();
         Test("右栏原生行距判据：10DIP和实际小空位通过，均摊/操作外边距/假行距读数拒绝", () =>
         {
             var page = new DetailPage();
@@ -951,7 +954,7 @@ internal static class Program
             Assert.Equal(Visibility.Visible, DetailPage.HeaderPosterVisibility(new ImageSource()));
             foreach (var empty in new[] { null, "", "  " })
                 Assert.Equal(Visibility.Collapsed, DetailPage.HeaderSubtitleVisibility(empty));
-            Assert.Equal(Visibility.Visible, DetailPage.HeaderSubtitleVisibility("S2:E7 - 测试"));
+            Assert.Equal(Visibility.Visible, DetailPage.HeaderSubtitleVisibility("S02E07 - 测试"));
         });
         Test("XAML卡片与正文同级，浮层不重排滚动内容", () =>
         {

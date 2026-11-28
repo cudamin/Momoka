@@ -19,6 +19,8 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSearchSnapshot.cs" Link="Production\MoviePilotSearchSnapshot.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MoviePilotSearchPanel.xaml.cs" Link="Production\MoviePilotSearchPanel.xaml.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\FnNasMatchDialog.xaml.cs" Link="Production\FnNasMatchDialog.xaml.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPage.SearchInput.cs" Link="Production\LibraryPage.SearchInput.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\SearchInputGuard.cs" Link="Production\SearchInputGuard.cs" />
     <EmbeddedResource Include="README.md" LogicalName="Project.README.md" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\FnNasMatchDialog.xaml" LogicalName="Production.FnNasMatchDialog.xaml" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\LibraryPage.xaml.cs" LogicalName="Production.LibraryPage.xaml.cs" />
@@ -81,4 +83,10 @@
                                   OutputSource="$(IntermediateOutputPath)SearchLifetimeCommands.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)SearchLifetimeCommands.g.cs" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+    <Using Include="Momoka.Shell.Localization" />
+  </ItemGroup>
 </Project>

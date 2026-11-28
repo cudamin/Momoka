@@ -12,6 +12,7 @@ using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Security;
 using Momoka.Theming;
@@ -31,6 +32,7 @@ public sealed partial class SettingSection : ObservableObject
         Rows.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(Count));
+            OnPropertyChanged(nameof(DisplayCount));
             OnPropertyChanged(nameof(SectionVisibility));
             UpdateFirstRow();
         };
@@ -56,6 +58,8 @@ public sealed partial class SettingSection : ObservableObject
 
     public string Title { get; private set; }
 
+    public string DisplayTitle => UiText.Translate(Title);
+
     /// <summary>
     /// 同一张卡挂两个左栏入口时改抬头：飞牛的「外观」就是「界面」卡，选中哪一项，卡上就写哪一项，
     /// 否则左栏说「外观」、右边却写「界面」。别的卡不动。
@@ -65,9 +69,25 @@ public sealed partial class SettingSection : ObservableObject
         if (string.Equals(Title, title, StringComparison.Ordinal)) return;
         Title = title;
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(DisplayTitle));
     }
 
     public string Description { get; }
+
+    public string DisplayDescription
+    {
+        get
+        {
+            // This is an app-owned fixed prefix, not a general rule for arbitrary text.
+            const string NextPlaybackPrefix = "自动保存，下次播放生效。";
+            if (!Description.StartsWith(NextPlaybackPrefix, StringComparison.Ordinal)) return UiText.Translate(Description);
+            var note = Description[NextPlaybackPrefix.Length..].TrimStart();
+            return UiText.Translate(NextPlaybackPrefix) + (note.Length == 0 ? "" : " " + UiText.Translate(note));
+        }
+    }
+
+    public Visibility DescriptionVisibility =>
+        string.IsNullOrWhiteSpace(Description) ? Visibility.Collapsed : Visibility.Visible;
 
     public ObservableCollection<SettingRow> Rows { get; }
 
@@ -122,6 +142,9 @@ public sealed partial class SettingSection : ObservableObject
     /// </para>
     /// </summary>
     public string Count => $"{Rows.Sum(row => row is SettingToggleGroupRow group ? group.Toggles.Count : 1)} 项";
+
+    public string DisplayCount => Rows.Sum(row => row is SettingToggleGroupRow group ? group.Toggles.Count : 1)
+        + " " + UiText.Translate("项");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SectionVisibility))]
@@ -184,6 +207,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         ("只显示强制字幕", SubtitleMode.ForcedOnly),
         ("音轨为外语时显示", SubtitleMode.ForeignAudioOnly),
         ("从不显示", SubtitleMode.Off)
+    ];
+
+    // 封面文字对齐（设置 → 界面，2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」）。装机默认向左对齐，
+    // 居中保留成可选项。
+    private static readonly (string Label, string Value)[] CardCaptionAlignments =
+    [
+        ("居中", CardCaption.Center),
+        ("向左对齐", CardCaption.Left)
     ];
 
     private ISettingsService? _settings;
@@ -335,11 +366,21 @@ public sealed partial class SettingsViewModel : PageViewModel
         return groups;
     }
 
-    private SettingsCategoryGroup MomokaGroup(bool serverAdministration, MediaServerKind kind)
+    private SettingsCategoryGroup MomokaGroup(bool serverAdministration, MediaServerKind kind,
+        IReadOnlyList<ServerSettingsSource>? notificationSources = null)
     {
         var group = new SettingsCategoryGroup("Momoka");
+        var sources = notificationSources?.Where(source => source.IsAvailable && source.IsAdministrator
+            && source.Kind == MediaServerKind.Emby).ToArray() ?? [];
         foreach (var category in SidebarCategories(serverAdministration, kind))
+        {
+            // 聚合时只移动入口，不切换默认服务器；每一项继续绑定它自己的 Emby 在线身份。
+            if (category == "诊断")
+                foreach (var source in sources)
+                    group.Add(NotificationsCategory, source.Key,
+                        sourceDisplayName: sources.Length > 1 ? source.ServerName : null);
             if (category != "弹幕" || _settings is null || Momoka.Danmaku.DandanPlayMatching.CanRender(Settings.Mpv)) group.Add(category);
+        }
         return group;
     }
 
@@ -364,14 +405,16 @@ public sealed partial class SettingsViewModel : PageViewModel
         [.. MomokaAdministrationCategories(kind), .. ServerDirectoryCategories(kind)];
 
     /// <summary>
-    /// 左栏「Momoka」组的条目，照左栏显示的次序：卡片之外，服务器、诊断两张内嵌页插在最后一张卡（关于）
-    /// 前面；管理员入口再插在 诊断 与 关于 中间。Emby 的服务器设置目录不在这里 —— 它自成一档，
+    /// 左栏「Momoka」组的条目，照左栏显示的次序：卡片之外，服务器、诊断内嵌页插在最后一张卡（关于）
+    /// 前面；Emby 通知入口插在服务器与诊断之间。Emby 的服务器设置目录不在这里 —— 它自成一档，
     /// 见 <see cref="BuildCategoryGroups"/>。
     /// </summary>
     private static IReadOnlyList<string> SidebarCategories(bool serverAdministration, MediaServerKind kind) =>
-        [.. CardCategories[..^1], "本机整理", "服务器", "诊断",
+        [.. CardCategories[..^1], "服务器",
             .. (serverAdministration ? MomokaAdministrationCategories(kind) : []),
-            LastCardCategory];
+            "诊断", LastCardCategory];
+
+    internal const string MoviePilotCategory = "MoviePilot";
 
     /// <summary>The cards, in the order they appear in the left-hand list.</summary>
     /// <remarks>
@@ -380,7 +423,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// 「服务器／诊断」两张内嵌页之前 —— 它仍是可选的第二服务，不是本程序自己的行为。
     /// </remarks>
     private static readonly string[] CardCategories =
-        ["主页", "界面", "播放器", "播放工具", "播放行为", "视频输出", "音频输出", "字幕", "弹幕", "快捷键", "MoviePilot", "关于"];
+        ["主页", "界面", "播放器", "播放行为", "视频输出", "音频输出", "字幕", "弹幕", "快捷键", MoviePilotCategory, "关于"];
 
     /// <summary>
     /// 需求 2 的后半句：「诊断和服务器移动到设置里」，加上需求 8 的网页控制台。Entries in the same list
@@ -397,7 +440,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// 由 <see cref="ServerAdministrationCategories"/> 带着来去；Jellyfin 的「网页控制台」仍是固定一项。
     /// </para>
     /// </summary>
-    private static readonly string[] FixedHostedCategories = ["本机整理", "服务器", "诊断"];
+    private static readonly string[] FixedHostedCategories = ["服务器", "诊断"];
 
     /// <summary>
     /// 「通知」那一页. Named because the navigation switch and the self-check both have to say it —
@@ -461,7 +504,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [ObservableProperty]
     public partial SettingsCategoryEntry? SelectedEntry { get; set; }
 
-    internal SettingsCategoryEntry? EntryFor(string value) => FindEntry(value);
+    internal SettingsCategoryEntry? EntryFor(string value) => FindEntry(value == "打格子" ? MoviePilotCategory : value);
 
     private SettingsCategoryEntry? FindEntry(string value) =>
         Categories.FirstOrDefault(entry => string.Equals(entry.Key, value, StringComparison.Ordinal))
@@ -681,8 +724,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         if (_disposed) return;
         Activate();
-        _playerToolsPickerVersion++;
         if (!ReferenceEquals(_capabilities, capabilities)) _administrationPages.Clear();
+        if (!ReferenceEquals(_settings?.Settings, settings.Settings)) _bangumiSecret = null;
         _settings = settings;
         _secretProtector = protector ?? DpapiSecretProtector.Instance;
         _shaders = shaders;
@@ -819,7 +862,6 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public override void Cancel()
     {
-        _playerToolsPickerVersion++;
         _active = false;
         _administrationLoads.Cancel();
         _ = FlushSettingsAsync();
@@ -828,7 +870,6 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public override void Dispose()
     {
-        _playerToolsPickerVersion++;
         _disposed = true;
         _active = false;
         _administrationPages.Clear();
@@ -848,16 +889,15 @@ public sealed partial class SettingsViewModel : PageViewModel
         _fnNasAccountHosted = [];
         _administrationKind = _capabilities?.ServerKind ?? MediaServerKind.Emby;
 
+        var selected = SelectServerSources(sources).OrderBy(ServerOrder).ToArray();
         var groups = new List<SettingsCategoryGroup>
         {
-            MomokaGroup(serverAdministration: false, _administrationKind)
+            MomokaGroup(serverAdministration: false, _administrationKind, selected)
         };
 
         var previous = _categoryGroups
             .Where(group => group.SourceKey is not null)
             .ToDictionary(group => group.SourceKey!, group => group.IsExpanded, StringComparer.Ordinal);
-
-        var selected = SelectServerSources(sources).OrderBy(ServerOrder).ToArray();
 
         foreach (var source in selected)
         {
@@ -896,7 +936,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>
     /// 一条来源在左栏里列出的行。Emby／Jellyfin 保留它们网页控制台的原生分区（Emby 三段、Jellyfin 五段），
-    /// 分区标题与入口交错；Emby 的通知列在原生分区之前。飞牛保留「帐号／影视服务器」两段：
+    /// 分区标题与入口交错；Emby 的通知独立列在 Momoka 组的诊断上方。飞牛保留「帐号／影视服务器」两段：
     /// 帐号三项所有账号可见，影视服务器四项只在管理员时列出；Plex 没有这套设置。
     /// </summary>
     private static IReadOnlyList<ServerSourceRow> SourceRows(ServerSettingsSource source,
@@ -905,7 +945,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (source.Kind == MediaServerKind.Emby)
         {
             if (!source.IsAdministrator) return [];
-            var rows = new List<ServerSourceRow> { new(NotificationsCategory) };
+            var rows = new List<ServerSourceRow>();
             AddSections(rows, ServerSettingsMenu.Build(pages));
             return rows;
         }
@@ -976,6 +1016,14 @@ public sealed partial class SettingsViewModel : PageViewModel
     internal bool CanOpenServerCategory(string value)
     {
         var entry = FindEntry(value);
+        if ((entry?.Label ?? value) == NotificationsCategory)
+        {
+            if (entry is null) return false;
+            if (entry.SourceKey is null)
+                return CanShowServerAdministration && _capabilities?.ServerKind == MediaServerKind.Emby;
+            if (_capabilities?.Sources.FirstOrDefault(source => source.Key == entry.SourceKey)?.Kind != MediaServerKind.Emby)
+                return false;
+        }
         if (entry is not null)
         {
             if (entry.SourceKey is { } key)
@@ -1053,13 +1101,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         && current.Zip(desired).All(pair => pair.First.Name == pair.Second.Name
             && pair.First.SourceKey == pair.Second.SourceKey
             && pair.First.Collapsible == pair.Second.Collapsible
-            && pair.First.Rows.Select(row => (row.Key, row.Label, row.Route, row.CardCategory, row.IsSection))
-                .SequenceEqual(pair.Second.Rows.Select(row => (row.Key, row.Label, row.Route, row.CardCategory, row.IsSection))));
+            && pair.First.Rows.Select(row => (row.Key, row.Label, row.SourceDisplayName, row.Route, row.CardCategory, row.IsSection))
+                .SequenceEqual(pair.Second.Rows.Select(row => (row.Key, row.Label, row.SourceDisplayName, row.Route, row.CardCategory, row.IsSection))));
 
     private void ReplaceCategories(IReadOnlyList<SettingsCategoryGroup> groups)
     {
         // 固定目录、插件结果和身份都没变时保留分组及其控件，避免首屏/重开重复构建。
-        if (SameCategoryGroups(_categoryGroups, groups)) return;
+        if (SameCategoryGroups(_categoryGroups, groups) && FindEntry(SelectedCategory) is not null) return;
 
         _categoryGroups = groups;
         var desired = groups.SelectMany(group => group.Entries).ToArray();
@@ -1144,11 +1192,10 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         // 建卡次序照左栏那份（CardCategories，用户令 2026-10-11 排的序），好让分类走查、Cards 分组这些
         // 按 Sections 次序读数的地方与屏上的次序是同一份。同一分类的多张分区卡连着排：主页两张（轮播图 /
-        // 主页版面）、播放行为五张（播放行为 / 跳转与步长 / 音轨 / 资源筛选 / 截图）、视频输出五张（基础输出 /
-        // 画质与着色器 / HDR / 缓冲 / 补帧）、音频输出三张（输出设备 / 响度 / 直通）、字幕四张（字幕 / 字幕外观 /
-        // 编码与画面 / 实时字幕翻译）、弹幕三张、关于五张。视频输出按用户指定次序：着色器在 HDR 上方，缓冲在补帧
-        // 上方（2026-11-17 用户令「缓冲设置单独一个卡片，放补帧上面」），补帧在最后。
-        _playerToolsPickerVersion++;
+        // 主页版面）、播放行为四张（播放行为 / 音轨 / 资源筛选 / 截图）、快捷键十三张（见 SettingsViewModel.Shortcuts）、
+        // 视频输出五张（基础输出 / 画质与着色器 / HDR / 缓冲 / 补帧）、音频输出三张（输出设备 / 响度 / 直通）、
+        // 字幕四张（字幕 / 字幕外观 / 编码与画面 / 实时字幕翻译）、弹幕三张、关于五张。视频输出按用户指定次序：
+        // 着色器在 HDR 上方，缓冲在补帧上方（2026-11-17 用户令「缓冲设置单独一个卡片，放补帧上面」），补帧在最后。
         DetailCards.Clear();
         Sections.Clear();
         AddCards(HomeSections());
@@ -1161,7 +1208,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         AddCards(DetailLayoutCards());
         Sections.Add(PlayerCard());
         if (MpvCustomConfig.IsBuiltInBackend(Settings.Mpv)) Sections.Add(CustomMpvConfigCard());
-        AddCards(PlayerToolsSections());
         AddCards(PlaybackSections());
         Sections.Add(ResourceFilterCard());
         Sections.Add(ScreenshotCard());
@@ -1176,8 +1222,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 弹幕分类三张卡（2026-10-27 拆卡，同日删掉「应用凭据」那张）：开关与匹配、显示与外观、类型与屏蔽，
         // 见 DanmakuSections。
         if (Momoka.Danmaku.DandanPlayMatching.CanRender(Settings.Mpv)) AddCards(DanmakuSections());
-        Sections.Add(ShortcutsCard());
+        AddCards(ShortcutSections());
         Sections.Add(MoviePilotCard());
+        AddCards(ScrobblingSections());
         AddCards(AboutSections());
         RefreshDanmakuAvailability();
         _ = MeasureImageCacheAsync();
@@ -1204,7 +1251,6 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         // 缓存重入只原位增删适用性变化的从属行，不整页 Reload，也不改半输入与保存状态。
         RefreshSettingsApplicability();
-        RefreshPlayerToolsRows();
         return FillAudioDevicesAsync();
     }
 
@@ -1254,7 +1300,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             () => audio.Device,
             value => audio.Device = value,
             StringComparer.OrdinalIgnoreCase,
-            stored => $"{stored}（已保存，本次内置设备名单中未找到）");
+            stored => UiText.Format("{0}（已保存，本次内置设备名单中未找到）", stored));
     }
 
     /// <summary>
@@ -1365,14 +1411,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (_disposed || !_active || !ReferenceEquals(_settings, settings)) return;
         SyncSaveState();
         if (!saved && settings.HasUnsavedChanges)
-            Notify(null, "设置保存失败，修改仍在本次运行中生效；请重试保存。", InfoBarSeverity.Error);
+            Notify(null, UiText.Translate("设置保存失败，修改仍在本次运行中生效；请重试保存。"), InfoBarSeverity.Error);
     }
 
     [RelayCommand(CanExecute = nameof(HasUnsavedChanges))]
     private void RetrySave()
     {
         Save();
-        if (!HasUnsavedChanges) Notify(null, "设置已保存。", InfoBarSeverity.Success);
+        if (!HasUnsavedChanges) Notify(null, UiText.Translate("设置已保存。"), InfoBarSeverity.Success);
     }
 
     // ── Cards ────────────────────────────────────────────────────────────────────────────────────────
@@ -1387,7 +1433,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         var rows = new List<SettingRow>
         {
-            Pick("播放后端", null, Backends, () => Settings.Mpv.Backend, value => Settings.Mpv.Backend = value,
+            Pick("播放后端", "决定用程序内嵌的 libmpv 播，还是启动电脑里独立安装的 mpv.exe。切换后保留各自的管线与参数，下次播放生效",
+                Backends, () => Settings.Mpv.Backend, value => Settings.Mpv.Backend = value,
                 EqualityComparer<MpvBackendKind>.Default, after: RefreshPlayerBackend)
         };
         if (Settings.Mpv.Backend == MpvBackendKind.ExternalMpv)
@@ -1441,7 +1488,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             // 集成模式：不读外部配置文件，这一项固定关闭。只读文字展示有效值，不动用户存着的偏好 ——
             // 切回独占模式时原来那个开关和路径都还在（隐藏/不可用不清空偏好）。
             rows.Add(Fact("启用自定义 mpv.conf",
-                "集成模式不读取外部配置文件，这一项固定关闭；切成独占模式后可以选择。", "关"));
+                "集成模式不读取外部配置文件，这一项固定关闭；切成独占模式后可以选择。", UiText.Translate("关")));
         }
         return new SettingSection("播放器", "自定义 mpv.conf",
             "内置播放器可用；只有独占模式会读取这个文件，下次播放生效。", rows);
@@ -1547,7 +1594,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         catch (OperationCanceledException) { return false; }
         catch (Exception error)
         {
-            Report("当前播放的截图选项未完全更新", error);
+            Report(UiText.Translate("当前播放的截图选项未完全更新"), error);
             return false;
         }
     }
@@ -1557,7 +1604,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         var playback = Settings.Playback;
 
         // 2026-10-27 拆卡（用户令「其他页也拆一下」）：原来十四行挤在一张卡里，「一集放完接不接下一集」和
-        // 「→ 键跳几秒」隔着半屏。现在按「这一行在回答哪个问题」分成播放行为、跳转与步长、音轨三张。
+        // 「→ 键跳几秒」隔着半屏。按「这一行在回答哪个问题」分成播放行为、跳转与步长、音轨三张；2026-11-24
+        // 用户令把四颗方向键的步长搬到快捷键页、挂在各自的行下面，剩下播放行为与音轨两张（另有下面的资源筛选、截图）。
         var behaviorRows = new List<SettingRow>
         {
             Toggle("向服务器汇报播放进度", "关闭后服务器不再记录本次播放进度", () => playback.ReportProgressToServer, value => playback.ReportProgressToServer = value),
@@ -1591,27 +1639,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             // DonghuaRule（类型：动画 ∧ 发行公司带腾讯/哔哩哔哩），这里只管数值。现读设置，下一次播放结束就认。
             Number("国漫标记已观看阈值（%）", 50, 100, () => playback.DonghuaMarkWatchedPercent, value => playback.DonghuaMarkWatchedPercent = value,
                 "类型为动画、发行公司带腾讯、哔哩哔哩、优酷或爱奇艺的片子单独按这一档算，不吃上面那行的值"),
-            Number("续播自动快退（秒）", 0, 120, () => playback.ResumeRewindSeconds, value => playback.ResumeRewindSeconds = value),
-            Number("进度上报间隔（秒）", 1, 60, () => playback.ProgressReportIntervalSeconds, value => playback.ProgressReportIntervalSeconds = value),
+            Number("续播自动快退（秒）", 0, 120, () => playback.ResumeRewindSeconds, value => playback.ResumeRewindSeconds = value,
+                "每次从保存位置续播时自动往前多退回几秒，方便接上上下文；0 为不快退"),
             Choice("跳过片头片尾", SkipModes, () => playback.SkipSections, value => playback.SkipSections = value,
                 "优先用服务器识别出的片头片尾（Emby 的章节标记、Jellyfin 的媒体段、Plex 的标记）；"
                 + "服务器只标了其中一类时，缺的那一类由播放器按文件章节补。同一段两边都标了时以服务器为准")
-        };
-
-        var seekRows = new List<SettingRow>
-        {
-            // 四颗方向键、两对步长（2026-09-20 用户令）：← / → 用上面这两行，↑ / ↓ 用下面那两行。两对都印在
-            // 设置页上，因为两个管线各有一套输入处理 —— 集成模式的键盘归 shell 的快捷键表，独占模式的键盘是
-            // mpv 自己那层（keybind，见 <c>MpvSeekKeys</c>）—— 而两套都从这几个字段取值。屏上印的数字与按下
-            // 去的位移因此永远对得上，不会出现「改了设置、按键还是老样子」那种界面在骗人。
-            Number("快进跨度（秒）", 1, 600, () => playback.SeekForwardSeconds, value => playback.SeekForwardSeconds = value,
-                "→ 键跳这么多秒"),
-            Number("快退跨度（秒）", 1, 600, () => playback.SeekBackwardSeconds, value => playback.SeekBackwardSeconds = value,
-                "← 键跳这么多秒"),
-            Number("大步快进跨度（秒）", 1, 600, () => playback.SeekForwardLongSeconds, value => playback.SeekForwardLongSeconds = value,
-                "↑ 键跳这么多秒"),
-            Number("大步快退跨度（秒）", 1, 600, () => playback.SeekBackwardLongSeconds, value => playback.SeekBackwardLongSeconds = value,
-                "↓ 键跳这么多秒")
         };
 
         var trackRows = new List<SettingRow>
@@ -1622,23 +1654,20 @@ public sealed partial class SettingsViewModel : PageViewModel
             // in the menu —— they name a spoken variant, which is exactly an 音轨 distinction.
             LanguagePriority("音轨语言优先级", "未指定，跟随服务器默认音轨", () => playback.AudioLanguages, value => playback.AudioLanguages = value,
                 "勾选语言并排序（拖动或箭头换次序），越靠上越优先。空着就是「跟随服务器默认音轨」。"
-                    + "「其他字幕」这类兜底项对音轨同样代表「前面都没有时，有一条别的语言的总比没有好」。下次播放生效"),
+                    + "「其他语言」这类兜底项对音轨同样代表「前面都没有时，有一条别的语言的总比没有好」。下次播放生效"),
 
             // 音轨格式筛选（「给音轨新增语言优先级和格式优先级」，2026-09-22）：语言选完之后，在同一语言那批轨里按
             // 编码／声道的关键词再挑一遍。和字幕标题筛选、视频文件名筛选同一套控件与有序优先级（KeywordRules），只是它看的
             // 是 TrueHD／DTS-HD／Atmos／7.1／5.1 这些格式词。出厂几条常见词都设成默认（不生效）。
             KeywordRules("音轨格式筛选", () => playback.AudioFormatRules, value => playback.AudioFormatRules = value,
-                "语言选出「哪几条是这个语言」之后，再按编码／声道里的词挑一遍：优先＝含这个词的排前头，候补＝排到最后"
-                    + "（同语言只剩它时仍会给一条），默认＝不生效。预置 Atmos、TrueHD、DTS-HD、DTS、FLAC、7.1、5.1，"
-                    + "可自定义添加、拖动调次序。格式只在同一语言内部作用，不越过语言优先级。下次播放生效")
+                "按语言选出候选音轨后，再按编码或声道关键词排序：优先＝含该词排前头，候补＝排到最后（同语言只剩它时仍会保留）。"
+                    + "预置 Atmos、TrueHD、DTS-HD、DTS、FLAC、7.1、5.1，可自定义添加。格式筛选仅在同一语言内部生效，不越过语言优先级。下次播放生效")
         };
 
         return
         [
             new SettingSection("播放行为", "播放行为",
-                "断点续播、进度上报、连播与全屏、看过多少算看完。", behaviorRows),
-            new SettingSection("播放行为", "跳转与步长",
-                "四颗方向键一次跳多少秒。集成模式与独占模式共用这几个数，屏上印的和按下去的永远对得上。", seekRows),
+                "断点续播、续播快退、进度上报、连播、自动全屏、已看阈值与跳过片头片尾。", behaviorRows),
             new SettingSection("播放行为", "音轨",
                 "选哪条音轨：先按语言挑，再在同一语言里按编码与声道挑。", trackRows)
         ];
@@ -1667,9 +1696,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             // 视频文件名筛选（「参考标题筛选，新增视频文件名筛选」，2026-09-22）：一个条目挂多版本（多个文件）时，
             // 默认播哪一版按文件名里的关键词挑。和字幕标题筛选同一套控件与有序优先级，只是它筛的是版本文件名。
             KeywordRules("视频文件名筛选", () => playback.VideoFileRules, value => playback.VideoFileRules = value,
-                "一部片子有多个版本（多个文件）时，按文件名里的词决定默认播哪一版：越靠上优先级越高；"
-                    + "优先＝含这个词的版本排前头，候补＝往后排（只剩它时仍会用它），默认＝不生效。"
-                    + "可自定义添加词，如 REMUX、4K、HDR、枪版。只有一个版本的片子不受影响。下次播放生效")
+                "一部片子有多个版本（多个文件）时，按文件名关键词决定默认播放版本：优先＝排前头，候补＝往后排（只剩它时仍会选用）。"
+                    + "可自定义添加词，如 REMUX、4K、HDR、枪版；单版本影片不受影响。下次播放生效")
         ]);
     }
 
@@ -1689,21 +1717,21 @@ public sealed partial class SettingsViewModel : PageViewModel
         var languageRows = new List<SettingRow>
         {
             LanguagePriority("字幕语言优先级", "未指定，跟随文件默认字幕", () => playback.SubtitleLanguages, value => playback.SubtitleLanguages = value,
-                "勾选语言并排序（拖动或箭头换次序），越靠上越优先。「其他字幕」是一个预设项，代表任何别的语言的字幕 —— "
+                "勾选语言并排序（拖动或箭头换次序），越靠上越优先。「其他语言」是一个预设项，代表任何别的语言的字幕 —— "
                     + "排在最后就是「前面都不匹配时，有一条别的语言的总比没有好」。空列表只跟随明确的默认轨；"
-                    + "仍服从显示模式，没有默认轨就不显示。下次播放生效",
+                    + "仍服从字幕显示模式，没有默认轨就不显示。下次播放生效",
                 // 普通话、粤语是「说的是哪种」，那是音轨的区分，字幕轨不按这个标；字幕表不列它们（音轨那份仍可用）。
                 exclude: ["普通话", "粤语"]),
 
             // 标题筛选：语言选完之后按标题里的关键词再挑一遍（「先确定哪几条是中文，再决定不要双语和特效」）。
             // 语言和标题从此分家 —— 语言只看轨的语言字段，这里只看标题；表内次序就是优先级。
             KeywordRules("标题筛选", () => playback.SubtitleTitleRules, value => playback.SubtitleTitleRules = value,
-                "语言选出「哪几条是中文」之后，再按标题里的词挑一遍：越靠上优先级越高；优先＝含这个词的排前头，"
-                    + "候补＝排到最后（同语言只剩它时仍会给一条，不至于没字幕），默认＝不生效。可自定义添加词。"
-                    + "另：字幕语言里选了「简体中文」时，会自动把标题带「繁 / 繁体」的排为候补。下次播放生效"),
-            Choice("显示模式", SubtitleModes, () => playback.SubtitleMode, value => playback.SubtitleMode = value),
+                "按语言选出候选字幕后，再按标题关键词排序：优先＝含该词排前头，候补＝排到最后（同语言只剩它时仍会保留，不至于没字幕）。"
+                    + "可自定义添加词。另：字幕语言里选了「简体中文」时，会自动将标题带「繁 / 繁体」的排为候补。下次播放生效"),
+            Choice("字幕显示模式", SubtitleModes, () => playback.SubtitleMode, value => playback.SubtitleMode = value,
+                "决定何时自动挂载字幕：总是显示匹配字幕、只显示强制字幕（标为 forced 的台词或铭文轨）、音轨为外语时显示，或从不显示。下次播放生效"),
             Toggle("没有匹配语言时使用默认字幕", "只回退服务器指定或文件标记的默认字幕，不再按标题改选别的轨道；没有默认轨就不显示。"
-                + "要任意语言兜底，请在语言列表末尾加入「其他字幕」。空语言列表不受本开关影响", () => playback.SubtitleFallbackToDefault, value => playback.SubtitleFallbackToDefault = value)
+                + "要任意语言兜底，请在语言列表末尾加入「其他语言」。空语言列表不受本开关影响", () => playback.SubtitleFallbackToDefault, value => playback.SubtitleFallbackToDefault = value)
         };
 
         var appearanceRows = new List<SettingRow>
@@ -1723,7 +1751,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
             // 字号那一行原本能存 0（「不指定，mpv 自己是 38」），滑块没有「不指定」这个状态，所以装值时把 0
             // 落到 38 上 —— 那是同一个大小换了个写法；拖一下就把 38 写实了（见 UnitSlider 那条注释，同一件事）。
-            Slider("字号", PlaybackSettings.MinimumSubtitleFontSize, PlaybackSettings.MaximumSubtitleFontSize, 1,
+            Slider("字幕字号", PlaybackSettings.MinimumSubtitleFontSize, PlaybackSettings.MaximumSubtitleFontSize, 1,
                 () => playback.SubtitleFontSize > 0 ? playback.SubtitleFontSize : SubtitlePreviewPlan.MpvDefaultFontSize,
                 Live<double>(value => playback.SubtitleFontSize = PlaybackSettings.ClampFontSize((int)value)),
                 "字幕文字的大小，出厂 50；mpv 自己是 38", "sub-font-size"),
@@ -1742,12 +1770,13 @@ public sealed partial class SettingsViewModel : PageViewModel
             UnitSlider("描边大小", SubtitlePreviewPlan.MpvDefaultBorderSize,
                 () => playback.SubtitleBorderSize, Live<string>(value => playback.SubtitleBorderSize = value),
                 "文字外那一圈边的宽度，0 就是没有描边。出厂 0.5，mpv 自己是 1.65", "sub-border-size"),
-            ColorRow("描边颜色", () => playback.SubtitleBorderColor, Live<string>(value => playback.SubtitleBorderColor = value), "sub-border-color"),
+            ColorRow("描边颜色", () => playback.SubtitleBorderColor, Live<string>(value => playback.SubtitleBorderColor = value), "sub-border-color",
+                "HTML 颜色代码（#RRGGBB），点色块从拾色器里挑；逐行盒模式下描边盒也使用这一颜色"),
             SubtitleShadowRow(),
 
             Mpv("字幕底板", MpvOutputOptions.SubtitleBackStyles, () => playback.SubtitleBackStyle,
                 Live<string>(value => playback.SubtitleBackStyle = value),
-                "sub-border-style", "亮画面上最管用的一项。关着的时候只有描边和阴影", RefreshSubtitleBackRows)
+                "sub-border-style", "文字背后的底板样式：关着时只有描边和阴影；可选包住整段的多行整体背景盒（使用底板颜色），或逐行描边与阴影盒（分别使用描边颜色与底板颜色）", RefreshSubtitleBackRows)
         };
         appearanceRows.InsertRange(appearanceRows.FindIndex(row => row.Label == "字幕底板") + 1, SubtitleBackRows());
 
@@ -1764,8 +1793,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         return
         [
             new SettingSection("字幕", "字幕",
-                "挑哪条字幕轨：先按语言，再按标题里的词。勾选语言并排序，越靠上越优先；「其他字幕」代表任何别的"
-                    + "语言的字幕、放在最后可兜底。这几行下次播放生效。", languageRows),
+                "挑哪条字幕轨：先按语言，再按标题关键词；找不到匹配语言时可回退默认轨或用「其他语言」兜底。这几行下次播放生效。", languageRows),
             new SettingSection("字幕", "字幕外观",
                 "字幕长什么样。这一组改完立刻作用到正在播的片子；ASS/SSA 字幕要不要被覆盖由第一行说了算。",
                 appearanceRows),
@@ -1815,7 +1843,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         catch (OperationCanceledException) { return false; }
         catch (Exception error)
         {
-            Report("当前播放的字幕外观未完全更新", error);
+            Report(UiText.Translate("当前播放的字幕外观未完全更新"), error);
             return false;
         }
     }
@@ -1831,11 +1859,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             "需要功放/电视支持这一格式；直通后音量均衡、下混归一化和音量条都不再作用于这条音轨";
         var passthroughNotes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            ["ac3"] = $"交给功放原样解码（杜比数字）。{PassthroughTail}",
-            ["eac3"] = $"交给功放原样解码（杜比数字加）。{PassthroughTail}",
-            ["dts"] = $"交给功放原样解码（DTS 核心流）。{PassthroughTail}",
-            ["dts-hd"] = $"交给功放原样解码（DTS-HD MA；与「直通 DTS」同时勾选时按这一档处理）。{PassthroughTail}",
-            ["truehd"] = $"交给功放原样解码（杜比 TrueHD，仅 HDMI）。{PassthroughTail}",
+            ["ac3"] = UiText.Translate("交给功放原样解码（杜比数字）。") + UiText.Translate(PassthroughTail),
+            ["eac3"] = UiText.Translate("交给功放原样解码（杜比数字加）。") + UiText.Translate(PassthroughTail),
+            ["dts"] = UiText.Translate("交给功放原样解码（DTS 核心流）。") + UiText.Translate(PassthroughTail),
+            ["dts-hd"] = UiText.Translate("交给功放原样解码（DTS-HD MA；与「直通 DTS」同时勾选时按这一档处理）。") + UiText.Translate(PassthroughTail),
+            ["truehd"] = UiText.Translate("交给功放原样解码（杜比 TrueHD，仅 HDMI）。") + UiText.Translate(PassthroughTail),
         };
 
         var passthrough = MpvOutputOptions.PassthroughCodecs
@@ -1864,7 +1892,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         deviceRows.AddRange(
         [
             Mpv("扬声器布局", MpvOutputOptions.Channels, () => audio.Channels, value => audio.Channels = value,
-                "audio-channels"),
+                "audio-channels", "默认「不指定（等同自动·安全）」；「自动（安全）」按当前输出设备稳妥混音，也可固定立体声 2.0 或 5.1 / 7.1 环绕"),
             Toggle("音频独占模式", "播放时把声卡占下来、绕过系统混音，声音更原样；代价是放片的时候别的程序出不了声",
                 () => audio.ExclusiveMode, value => audio.ExclusiveMode = value,
                 "audio-exclusive"),
@@ -1891,10 +1919,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 "audio-normalize-downmix")
         };
 
-        var passthroughRows = new List<SettingRow>
-        {
-            new SettingToggleGroupRow("直通格式", passthrough)
-        };
+        var passthroughRows = new List<SettingRow>(passthrough);
 
         return
         [
@@ -1943,7 +1968,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         var libraryEntries = CreateHomeLibraryEntries(ui);
 
         HomeRows = new SettingHomeLayoutRow(
-            "媒体库顺序",
+            "主页栏目顺序",
             HomeRowsNote(ui),
             CurrentHomeChoices(libraryEntries),
             rows =>
@@ -2004,7 +2029,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                 value =>
                 {
                     ui.ShowHomeBanner = value;
-                    // 轮播开关也管「媒体库顺序」那一排的固定：开着时它钉在第一位，关掉就放开。说明和那张表
+                    // 轮播开关也管「主页栏目顺序」那一排的固定：开着时它钉在第一位，关掉就放开。说明和那张表
                     // 当场一起换，不等重开这一页（同页状态变化当场更新的规矩）。
                     HomeRows?.Restate(HomeRowsNote(ui));
                     RefreshHomeRows();
@@ -2048,8 +2073,8 @@ public sealed partial class SettingsViewModel : PageViewModel
                     ui.CarouselCount = value;
                     ShellPrefs.Apply(ui);
                 },
-                $"这条带最多摆几张，{Emby.HomeCarousel.MinSlots}–{Emby.HomeCarousel.MaxSlots}；"
-                    + "筛掉没有宽图的条目之后可能不足这个数"),
+                UiText.Format("这条带最多摆几张，{0}–{1}；筛掉没有宽图的条目之后可能不足这个数",
+                    Emby.HomeCarousel.MinSlots, Emby.HomeCarousel.MaxSlots)),
 
             Number("封面轮换秒数", Emby.HomeCarousel.MinDwellSeconds, Emby.HomeCarousel.MaxDwellSeconds,
                 () => ui.CarouselSeconds,
@@ -2069,10 +2094,9 @@ public sealed partial class SettingsViewModel : PageViewModel
             // 几何和搬那一排。改完当场喊一声（ShellPrefs）：主页在另一个窗口里，它照这一档重新摆一次，不等回到
             // 主页、不用重启。
             layoutRows.Add(Pick("主页媒体库位置",
-                "媒体库那一排（进各媒体库的入口）摆在主页第一屏的哪儿。「随窗口高度变换」是装机默认：窗口矮到"
-                    + "快看不见下面那几排时，它自己压到轮播封面的左下角，窗口拉高又落回轮播下面；另两档钉死，"
-                    + "不看窗口高矮。轮播收起来时（关掉大图，或一张幻灯片都没有）没有轮播可依，"
-                    + "「固定在轮播图中」按「在下方」显示。",
+                "媒体库那一排（进各媒体库的入口）摆在主页第一屏的哪儿。「随窗口高度变换」是装机默认：继续观看卡片的季集文字行快被裁切时，"
+                    + "媒体库上移到轮播封面的左下角，文字行有足够空间时落回下方；按内容实际位置判断，不设窗口宽高门槛。另两档固定位置。"
+                    + "轮播收起来时（关掉大图，或一张幻灯片都没有），「固定在轮播图中」按「在下方」显示。",
                 [
                     ("随窗口高度变换", Emby.HomeLibraryPlacement.Auto),
                     ("固定在轮播图中", Emby.HomeLibraryPlacement.OnCarousel),
@@ -2083,16 +2107,30 @@ public sealed partial class SettingsViewModel : PageViewModel
                 EqualityComparer<Emby.HomeLibraryPlacement>.Default,
                 after: () => ShellPrefs.Apply(ui)));
         }
+        // 「主页的封面列表新增支持拖拽封面翻页」＋「在设置中新增一个开关来开启和关闭拖拽翻页」（2026-11-23
+        // 用户令）。摆在版面表前面：它管的是所有主页封面排的交互，不是某一排的次序。改完当场喊一声专用通知，
+        // 主页把新档交给每一排，不用回主页、不用重载。
+        layoutRows.Add(Toggle("拖动封面翻页",
+            "打开后按住封面用鼠标左右拖动，内容跟手走，松手翻到上一页或下一页；拖得太短会回到原位。"
+                + "关掉后仍可用两边箭头、键盘和触摸屏手势翻页。",
+            () => ui.HomeDragPaging,
+            value =>
+            {
+                ui.HomeDragPaging = value;
+                // 专用通知：只换首页封面排的交互开关，不借 Changed 触发整页重载。
+                ShellPrefs.ApplyHomeDragPaging(ui);
+            }));
         layoutRows.Add(HomeRows);
 
         return
         [
             new SettingSection("主页", "轮播图",
-                "主页最上面那条会自己走的大图：摆不摆、哪一版、放哪一类、几张、一张站几秒。",
+                "主页顶部的轮播大图：是否显示、使用哪种版式、展示哪类媒体、条目来源、张数与轮换秒数。",
                 ui.ShowHomeBanner ? carouselRows : carouselRows.Take(1).ToArray()),
             new SettingSection("主页", "主页版面",
-                "媒体库那一排摆在第一屏的哪儿，以及主页上那几排的次序和显示与否，包括每个媒体库自己那一排。",
-                layoutRows)
+                "媒体库那一排的摆放方式（全宽轮播开启时可选）、封面列表是否支持拖动翻页，以及主页各栏目的显示与排列顺序。",
+                layoutRows),
+            HomeLibraryCoverCard()
         ];
     }
 
@@ -2101,7 +2139,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         var homeRows = HomeRows;
         try
         {
-            // 两张卡是同级：版式和开关同时决定位置行是否生效。原地更新保留排序行、输入焦点与搜索索引。
+            // 主页卡是同级：版式和开关同时决定位置行是否生效。原地更新保留排序行、输入焦点与搜索索引。
             foreach (var desired in HomeSections())
                 Sections.FirstOrDefault(section => section.Category == desired.Category && section.Title == desired.Title)
                     ?.UpdateRows(desired.Rows);
@@ -2113,7 +2151,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     internal SettingHomeLayoutRow? HomeRows { get; private set; }
 
     /// <summary>
-    /// 「媒体库顺序」那一行的说明。轮播图开着时多一句：那一排固定在第一位（2026-10-31 用户令）。
+    /// 「主页栏目顺序」那一行的说明。轮播图开着时多一句：那一排固定在第一位（2026-10-31 用户令）。
     /// 轮播开关一拨这句就换，见那把 <c>Toggle</c> 的 <c>write</c>。
     /// </summary>
     private static string HomeRowsNote(UiSettings ui) =>
@@ -2181,7 +2219,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     private SettingHomeLayoutRow CreateHomeLibraryEntries(UiSettings ui) => new(
-        "媒体库入口", null, CurrentHomeLibraryChoices(ui), rows =>
+        "媒体库入口", "勾选要在主页与侧边栏显示的媒体库入口，并拖动或用箭头调整顺序。", CurrentHomeLibraryChoices(ui), rows =>
         {
             var directory = HomeLibraryDirectory();
             var current = directory.Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
@@ -2292,6 +2330,12 @@ public sealed partial class SettingsViewModel : PageViewModel
                 $"{choice.Caption}{(choice.Visible ? "✓" : "✗")}")))}");
     }
 
+    // Separate from the theme swatches so the shared preference can be tested without creating XAML brushes.
+    private SettingChoiceRow InterfaceLanguageRow(UiSettings ui) => Choice("界面语言",
+        new[] { ("跟随系统", UiLanguages.System), ("简体中文", UiLanguages.Chinese), ("英语", UiLanguages.English) },
+        () => UiLanguages.Normalize(ui.Language), value => ui.Language = value,
+        "默认跟随 Windows 显示语言：中文系统使用简体中文，其他语言使用英语。修改后重新启动 Momoka 生效。");
+
     private SettingSection InterfaceCard()
     {
         var ui = Settings.Ui;
@@ -2313,6 +2357,18 @@ public sealed partial class SettingsViewModel : PageViewModel
                 value => ui.AnimationsEnabled = value,
                 after: () => ShellPrefs.Apply(ui)),
 
+            // 「封面文字对齐」（2026-11-28 用户令）：卡片自己订阅这一声，改完当场换排法。不走 ShellPrefs.Apply
+            // 那根线 —— 那根会让主页重建货架、重读一轮服务器，而这次只是几行字换边。
+            Choice("封面文字对齐", CardCaptionAlignments,
+                () => ui.CardCaptionAlignment,
+                value =>
+                {
+                    ui.CardCaptionAlignment = value;
+                    CardCaption.Apply(value);
+                },
+                "封面底下那几行字（标题、副标题、季集与说明）排在哪边。装机默认向左对齐；「居中」是可选项。"
+                    + "改完当场生效，不动货架、不重读媒体库"),
+
             // 「在设置中新增开机自启的功能」原来在这里。2026-11-16 按用户令「设置中的开机自启移动到关于中」
             // 搬进关于分类新开的「启动」卡，见 StartupSections —— 它写的是机器上的启动项，和「关于」那一摊
             // 这台机器的痕迹更近。
@@ -2325,12 +2381,6 @@ public sealed partial class SettingsViewModel : PageViewModel
             // 2026-09-06 跟着侧边栏本身一起删掉了（「删掉侧边栏」）：媒体库后来从主页那一排卡片进，没有栏可收。
             // 那一行原来还负责「改完当场生效」这条线（ShellPrefs），而那条线还在 —— 图片缓存上限和主页版面
             // 照旧走它。
-
-            // Both ranges match what SettingsMigration.Normalize clamps these to. They have to: a box narrower
-            // than its setting shows a clamped number the file does not contain and writes it back on the next
-            // touch, and a box wider than its setting lets a value be typed that the save then silently moves.
-            Number("每页条目数", 20, 500, () => ui.PageSize, value => ui.PageSize = value,
-                "媒体库一页列多少个，翻页按这个数走"),
 
             // 「海报宽度（像素）」原来在这一行下面，2026-09-05 按用户的话整行删掉了（「删掉设置中的海报宽度」）
             // —— 卡片回到 CardSize 固定的默认尺寸，AppSettings.UiSettings 里那句注释记着这件事。
@@ -2355,11 +2405,13 @@ public sealed partial class SettingsViewModel : PageViewModel
                 {
                     SettingRow.NotesHidden = ui.CompactMode;
                     RefreshNoteVisibility();
-                })
+                }),
+
+            InterfaceLanguageRow(ui)
         };
 
         return new SettingSection("界面", "界面",
-            "选择模式、透明效果、主题色、UI 动画、隐藏功能下方说明和媒体库分页。",
+            "选择外观模式、透明效果、主题色板、UI 动画、封面文字对齐、隐藏功能下方说明与界面语言。",
             rows);
     }
 
@@ -2476,12 +2528,14 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         void Failed(string? title, string message)
         {
+            title = title is null ? null : UiText.Translate(title);
+            message = UiText.Translate(message);
             failureNotice = (title, message);
             Notify(title, message, InfoBarSeverity.Error);
         }
 
         void ReadFailed(Exception error) => Failed("读取开机自启状态失败",
-            $"{Failure.Describe(error)}；无法确认当前状态，请在系统启动项中核对。");
+            UiText.Format("{0}；无法确认当前状态，请在系统启动项中核对。", UiText.Translate(Failure.Describe(error))));
 
         bool Read()
         {
@@ -2561,6 +2615,13 @@ public sealed partial class SettingsViewModel : PageViewModel
                 row.RefreshNoteVisibility();
     }
 
+    internal void RefreshControlColumnWidth()
+    {
+        foreach (var section in Sections)
+            foreach (var row in section.Rows)
+                row.RefreshControlColumnWidth();
+    }
+
     /// <summary>
     /// MoviePilot 接入卡（用户的话，2026-09-14：「放设置页」）。一个开关、服务地址、用户名、密码、一颗测试按钮。
     /// <para>
@@ -2581,20 +2642,48 @@ public sealed partial class SettingsViewModel : PageViewModel
     private SettingSection MoviePilotCard()
     {
         var moviePilot = Settings.MoviePilot;
-        var calendar = new SettingToggleRow("侧边栏显示日历", "连接 MoviePilot 后，在侧边栏显示日历入口。",
+        SettingSection? card = null;
+        SettingToggleRow? calendar = null;
+        SettingToggleRow? calendarRefresh = null;
+
+        // 日历入口也供独立 AniBT 使用，保持可达；启动刷新目前只读取 MoviePilot，按其开关显隐。
+        // 就地增删保留仍在场的控件与焦点，不整卡替换。
+        void SyncCalendarRows()
+        {
+            if (card is null || calendar is not { } calendarRow || calendarRefresh is not { } refreshRow) return;
+            calendarRow.Reseed(moviePilot.CalendarEnabled);
+            refreshRow.Reseed(moviePilot.CalendarRefreshOnStartup);
+            if (!card.Rows.Contains(calendarRow)) card.Rows.Add(calendarRow);
+            if (moviePilot.Enabled && moviePilot.CalendarEnabled)
+            {
+                if (!card.Rows.Contains(refreshRow)) card.Rows.Add(refreshRow);
+            }
+            else card.Rows.Remove(refreshRow);
+        }
+
+        calendar = new SettingToggleRow("侧边栏显示日历", "启用 AniBT 或连上 MoviePilot 后，在侧边栏显示日历入口。",
             moviePilot.CalendarEnabled, value =>
             {
-                if (moviePilot.Enabled) moviePilot.CalendarEnabled = value;
+                moviePilot.CalendarEnabled = value;
+                SyncCalendarRows();
             }, Save);
-        SettingSection? card = null;
+
+        // 「每次打开 momoka 自动在后台刷新日历，默认关闭」（用户令 2026-11-23）。拨一下只影响下一次启动，
+        // 所以没有 after 钩子。
+        calendarRefresh = new SettingToggleRow("启动时自动刷新日历",
+            "每次打开 Momoka 后在后台刷新本月日历并写入本地缓存；打开日历页时先显示缓存，再读取最新安排。默认关闭，拨一下下一次启动生效。",
+            moviePilot.CalendarRefreshOnStartup, value =>
+            {
+                if (moviePilot.Enabled && moviePilot.CalendarEnabled) moviePilot.CalendarRefreshOnStartup = value;
+            }, Save);
 
         // 行本身只拿读写对，不碰设置对象（同这一页每一条的规矩）。密码那一对是个例外里的例外：写进去的是明文、
         // 存下来的是密文，所以包一层 —— 行永远只见到明文，包和拆都在 MoviePilotCredentials 里。
         _moviePilotRow = new SettingMoviePilotRow(
-            "MoviePilot",
+            "MoviePilot 连接",
             "接上你自己的 MoviePilot，之后就能在库里查缺集、订阅和搜资源。"
                 + "协议选 http 或 https，地址填 MoviePilot 的主机，端口填它的 API 端口（默认 3001），"
-                + "不是网页界面那个端口。打开后还可以决定是否显示 AniBT 入口。",
+                + "不是网页界面那个端口。打格子自动识别需要可用的 MoviePilot 连接。",
             moviePilot.Enabled,
             moviePilot.AniBtEnabled,
             moviePilot.Url,
@@ -2603,13 +2692,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             value =>
             {
                 moviePilot.Enabled = value;
-                if (card is null) return;
-                if (value)
-                {
-                    calendar.Reseed(moviePilot.CalendarEnabled);
-                    card.Rows.Add(calendar);
-                }
-                else card.Rows.Remove(calendar);
+                SyncCalendarRows();
             },
             value => moviePilot.AniBtEnabled = value,
             value => moviePilot.Url = value,
@@ -2626,9 +2709,10 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         SyncMoviePilotSites();
 
-        card = new SettingSection("MoviePilot", "MoviePilot",
-            "这是一个可选的服务：接上之后，这个程序能替你去 MoviePilot 那边找片、订阅、查缺集。不接也能正常用。",
-            moviePilot.Enabled ? [_moviePilotRow, calendar] : [_moviePilotRow]);
+        card = new SettingSection(MoviePilotCategory, MoviePilotCategory,
+            "接上你自己的 MoviePilot 服务来查缺集、订阅、搜资源和识别打格子；AniBT 番剧搜索与日历开关也可在此独立控制。",
+            [_moviePilotRow]);
+        SyncCalendarRows();
         return card;
     }
 
@@ -2650,7 +2734,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>测试已保存的当前配置，共享连接状态；只记录测试时间，不替用户打开功能开关。</summary>
     private async Task<string> TestMoviePilotAsync(CancellationToken cancellationToken)
     {
-        if (_moviePilot is null) throw new InvalidOperationException("设置页还没准备好，稍后再试");
+        if (_moviePilot is null) throw new InvalidOperationException(UiText.Translate("设置页还没准备好，稍后再试"));
 
         var moviePilot = Settings.MoviePilot;
         var status = await _moviePilot.TestConnectionAsync(cancellationToken).ConfigureAwait(true);
@@ -2659,13 +2743,13 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         Save();
 
-        var servers = status.MediaServers.Count > 0 ? string.Join("、", status.MediaServers) : "无";
-        var downloaders = status.Downloaders.Count > 0 ? string.Join("、", status.Downloaders) : "无";
+        var servers = status.MediaServers.Count > 0 ? string.Join(", ", status.MediaServers) : UiText.Translate("无");
+        var downloaders = status.Downloaders.Count > 0 ? string.Join(", ", status.Downloaders) : UiText.Translate("无");
 
-        return $"连接成功：MoviePilot {status.Version}"
+        return UiText.Format("连接成功：MoviePilot {0}", status.Version)
             + (status.OperatingSystem.Length > 0 ? $"（{status.OperatingSystem}）" : "")
-            + $"\n已连的媒体服务器：{servers}"
-            + $"\n已连的下载器：{downloaders}";
+            + "\n" + UiText.Format("已连的媒体服务器：{0}", servers)
+            + "\n" + UiText.Format("已连的下载器：{0}", downloaders);
     }
 
     // ── 截图保存目录 ──────────────────────────────────────────────────────────────────────────────────
@@ -2703,7 +2787,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         {
             await Task.Run(() => launcher.OpenFolder(directory)).ConfigureAwait(true);
         }
-        catch (Exception error) { Report("打开目录失败", error); }
+        catch (Exception error) { Report(UiText.Translate("打开目录失败"), error); }
     }
 
     // ── 检查新版本 ────────────────────────────────────────────────────────────────────────────────────
@@ -2723,7 +2807,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         var row = _updateRow;
         _checkingUpdates = true;
-        row.Value = UpdateNotice.Checking;
+        row.Value = UiText.Translate(UpdateNotice.Checking);
 
         try
         {
@@ -2736,20 +2820,23 @@ public sealed partial class SettingsViewModel : PageViewModel
 
             if (release is null)
             {
-                row.Value = UpdateNotice.UpToDate(current);
+                row.Value = UiText.Format("已是最新版本（{0}）", current.ToString(3));
                 return;
             }
 
-            row.Value = UpdateNotice.Found(release);
-            if (await ConfirmAsync(UpdateNotice.Title, UpdateNotice.Prompt(release, current), UpdateNotice.OpenLabel)
+            row.Value = UiText.Format("发现新版本 {0}", release.VersionText);
+            // 措辞与启动时那一趟共用 Core 的模板：两处各写一句，改了一处另一处就会留在旧版。
+            if (await ConfirmAsync(UiText.Translate(UpdateNotice.Title),
+                    UiText.Format(UpdateNotice.PromptFormat, release.VersionText, current.ToString(3)),
+                    UiText.Translate(UpdateNotice.OpenLabel))
                 .ConfigureAwait(true))
                 OpenReleasePage(release);
         }
         catch (Exception error)
         {
             if (!ReferenceEquals(row, _updateRow)) return;
-            row.Value = UpdateNotice.Failed;
-            Report("检查更新失败", error);
+            row.Value = UiText.Translate(UpdateNotice.Failed);
+            Report(UiText.Translate("检查更新失败"), error);
         }
         finally
         {
@@ -2769,7 +2856,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
         catch (Exception error)
         {
-            Report("打不开下载页", error);
+            Report(UiText.Translate("打不开下载页"), error);
         }
     }
 
@@ -2800,7 +2887,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             Fact("客户端版本", null, AboutFacts.Client),
             Fact("构建时间", null, AboutFacts.BuiltAt(Path.Combine(home, "Momoka.exe"))),
             Fact("播放内核", null, AboutFacts.PlaybackCore(home)),
-            Fact(AboutFacts.StarLabel, "你的 Star 是对项目的支持，谢谢！", "", "去 GitHub 点星", () => _launcher?.OpenUrl(AboutFacts.ProjectUrl))
+            Fact(AboutFacts.StarLabel, "你的 Star 是对项目的支持，谢谢！", "", "去 GitHub 点星", () => _launcher?.OpenUrl(AboutFacts.ProjectUrl)),
+            // 遇到问题去哪儿说（用户令 2026-11-28「在设置关于中新增一个问题反馈栏」）。和点星那一行同一个形状：
+            // 只把默认浏览器叫到本项目的 Issues 页，不带版本号、日志或任何本机信息过去 —— 带什么由用户自己决定。
+            Fact(AboutFacts.FeedbackLabel,
+                "遇到问题或有功能建议，可以到 GitHub 提交一个 Issue；附上版本号、复现步骤和预期结果，能更快定位", "",
+                "去 GitHub 反馈", () => _launcher?.OpenUrl(AboutFacts.IssuesUrl))
         };
 
         // 「在设置中新增开启应用后自动检查有没有新版本的功能」。开关和下面那颗手动按钮是同一件事的两半：
@@ -2855,8 +2947,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             Emby.ImageCachePolicy.MaxMegabytes,
             () => Settings.Ui.ImageCacheMegabytes,
             value => Settings.Ui.ImageCacheMegabytes = value,
-            $"海报和剧照在磁盘上最多占多少，装机是 {Emby.ImageCachePolicy.DefaultMegabytes} MB。这一行是填进去的，"
-                + "不是用箭头拨的；填小了当场就会把最久没看过的那些删到新上限以下。",
+            UiText.Format("海报和剧照在磁盘上最多占多少，装机是 {0} MB。这一行是填进去的，不是用箭头拨的；填小了当场就会把最久没看过的那些删到新上限以下。",
+                Emby.ImageCachePolicy.DefaultMegabytes),
             after: () => ShellPrefs.Apply(Settings.Ui));
         fileRows.Add(ImageBudget);
 
@@ -2887,7 +2979,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         return
         [
             new SettingSection("关于", "关于",
-                "这份程序是哪一版、拿哪个内核在放，以及弹幕数据从哪来。", infoRows),
+                "查看客户端版本、构建时间、播放内核、问题反馈入口与项目 GitHub 主页。", infoRows),
             .. StartupSections(),
             new SettingSection("关于", "更新",
                 "启动时要不要顺路问一句有没有新版本，以及现在就想知道结果时按这里。", updateRows),
@@ -2902,13 +2994,11 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>
     /// 关于分类里的「网络」卡（2026-11-18 用户令「在设置关于中新增代理服务器，用于刮削和播放油管视频」）。
     /// <para>
-    /// 这一行管的是本机直接连外网的两处：本机整理的 TMDB 刮削（<c>TmdbClient</c>）与详情页的 YouTube 预告
-    /// （共享的 WebView2 配置）。Emby／Jellyfin／飞牛／Plex／MoviePilot 的连接是用户自己那几台服务器，
-    /// 不经过这一行 —— 把内网地址也塞进代理只会把它们弄坏。
+    /// 详情页的 YouTube 预告、AniBT 和 Bangumi 查询共用这项代理设置。
     /// </para>
     /// <para>
-    /// 改完当场生效：TMDB 那头重开媒体库监控、本机整理页换掉手里的客户端；YouTube 那头在下一次建 WebView2
-    /// 环境时读新值。归一化在 <see cref="ProxyEndpoint.Normalize"/>，认得出的地址整理成
+    /// YouTube 下次创建 WebView2 环境时、AniBT 和 Bangumi 下次查询时读取新值。
+    /// 归一化在 <see cref="ProxyEndpoint.Normalize"/>，认得出的地址整理成
     /// <c>scheme://host:port</c>，认不出的原样留着但不生效。
     /// </para>
     /// </summary>
@@ -2918,11 +3008,10 @@ public sealed partial class SettingsViewModel : PageViewModel
         return
         [
             new SettingSection("关于", "网络",
-                "Momoka 直接连外网的两处 —— 本机整理的 TMDB 刮削、详情页的 YouTube 预告 —— 走这里的代理；"
-                    + "你自己那几台媒体服务器和 MoviePilot 的连接不经过它。",
+                "设置 Momoka 连接 YouTube、AniBT 和 Bangumi 时使用的代理。",
                 [
                     new SettingTextRow("代理服务器",
-                        "设置代理服务器地址，支持：http(s)、socks5、socks5h 等协议；留空则跟随系统代理。",
+                        "用于 YouTube 预告、AniBT 搜索和 Bangumi 评分。支持 HTTP(S)、SOCKS5、SOCKS5H，留空时跟随系统代理。",
                         "http://127.0.0.1:8686",
                         network.ProxyServer,
                         typed =>
@@ -2931,8 +3020,7 @@ public sealed partial class SettingsViewModel : PageViewModel
                             network.ProxyServer = value;
                             return value;
                         },
-                        Save,
-                        () => ShellPrefs.ApplyProxy(network))
+                        Save)
                 ])
         ];
     }
@@ -2978,12 +3066,12 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (_images is not { } images || _imageCache is not { } row) return;
 
         var confirmed = await ConfirmAsync(
-            "清除图片缓存",
-            $"将删除已下载的海报与缩略图（{row.Value}）。下次浏览会重新下载，不影响服务器、账号和任何设置。",
-            "清除").ConfigureAwait(true);
+            UiText.Translate("清除图片缓存"),
+            UiText.Format("将删除已下载的海报与缩略图（{0}）。下次浏览会重新下载，不影响服务器、账号和任何设置。", row.Value),
+            UiText.Translate("清除")).ConfigureAwait(true);
         if (!confirmed) return;
 
-        row.Value = "正在清除…";
+        row.Value = UiText.Translate("正在清除…");
         try
         {
             // Invalidate outstanding background tickets before the asynchronous disk clear begins.
@@ -2991,11 +3079,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             var removed = await images.ClearAsync().ConfigureAwait(true);
             PosterCache.Clear();
             BannerBackdropCache.Clear();
-            Notify("已清除图片缓存", $"删除了 {removed:N0} 个文件。", InfoBarSeverity.Success);
+            Notify(UiText.Translate("已清除图片缓存"), UiText.Format("删除了 {0:N0} 个文件。", removed), InfoBarSeverity.Success);
         }
         catch (Exception error)
         {
-            Report("清除图片缓存失败", error);
+            Report(UiText.Translate("清除图片缓存失败"), error);
         }
         finally
         {
@@ -3006,10 +3094,10 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>「上限」跟着读数走：1.1 GB 是多是少，要旁边那个预算才说得清。</summary>
     private static string DescribeImageCache(ImageCacheUsage usage, long max)
     {
-        var limit = $"上限 {TimeFormat.FileSize(max)}";
+        var limit = UiText.Format("上限 {0}", TimeFormat.FileSize(max));
         return usage.Files == 0
-            ? $"暂无缓存 · {limit}"
-            : $"{TimeFormat.FileSize(usage.Bytes)} · {usage.Files:N0} 个文件 · {limit}";
+            ? UiText.Format("暂无缓存 · {0}", limit)
+            : UiText.Format("{0} · {1:N0} 个文件 · {2}", TimeFormat.FileSize(usage.Bytes), usage.Files, limit);
     }
 
     /// <summary>
@@ -3048,7 +3136,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         _restoring = true;
         try
         {
-            var agreed = await ConfirmAsync(ResetDialogTitle, ResetDialogMessage, "恢复默认").ConfigureAwait(true);
+            var agreed = await ConfirmAsync(UiText.Translate(ResetDialogTitle), UiText.Translate(ResetDialogMessage), UiText.Translate("恢复默认")).ConfigureAwait(true);
             if (!agreed) return;
 
             SettingsReset.Restore(_settings.Settings);
@@ -3061,7 +3149,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
         catch (Exception error)
         {
-            Report("恢复默认设置失败", error);
+            Report(UiText.Translate("恢复默认设置失败"), error);
         }
         finally
         {
@@ -3084,11 +3172,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         try
         {
             _settings.ExportPreferences(path);
-            Notify(null, $"偏好设置已备份到：{path}", InfoBarSeverity.Success);
+            Notify(null, UiText.Format("偏好设置已备份到：{0}", path), InfoBarSeverity.Success);
         }
         catch (Exception error)
         {
-            Report("备份配置文件失败", error);
+            Report(UiText.Translate("备份配置文件失败"), error);
         }
     }
 
@@ -3114,11 +3202,11 @@ public sealed partial class SettingsViewModel : PageViewModel
             }
             catch (Exception error)
             {
-                Notify("这个文件不是有效的配置备份", Failure.Describe(error), InfoBarSeverity.Warning);
+                Notify(UiText.Translate("这个文件不是有效的配置备份"), Failure.Describe(error), InfoBarSeverity.Warning);
                 return;
             }
 
-            var agreed = await ConfirmAsync(RestoreDialogTitle, RestoreDialogMessage, "恢复").ConfigureAwait(true);
+            var agreed = await ConfirmAsync(UiText.Translate(RestoreDialogTitle), UiText.Translate(RestoreDialogMessage), UiText.Translate("恢复")).ConfigureAwait(true);
             if (!agreed) return;
 
             SettingsPreferences.Apply(_settings.Settings, loaded);
@@ -3128,7 +3216,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
         catch (Exception error)
         {
-            Report("恢复配置失败", error);
+            Report(UiText.Translate("恢复配置失败"), error);
         }
         finally
         {
@@ -3175,7 +3263,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         try
         {
             var applied = await PushSubtitleStyleAsync();
-            return !applied && NoticeOpen && NoticeTitle == "当前播放的字幕外观未完全更新"
+            return !applied && NoticeOpen && NoticeTitle == UiText.Translate("当前播放的字幕外观未完全更新")
                 && NoticeMessage?.Contains("字幕选项读数失败", StringComparison.Ordinal) == true;
         }
         finally { _pushSubtitleStyle = push; }
@@ -3189,7 +3277,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         ShellPrefs.ApplySidebar(ui);
         ShellPrefs.Apply(ui);
         ShellPrefs.ApplyTrailers(Settings.Trailer);
-        ShellPrefs.ApplyProxy(Settings.Network);
         ShellPrefs.ApplyShortcuts();
         ShellPrefs.ApplyDanmaku();
         ShellPrefs.ApplySubtitleTranslation();
@@ -3213,11 +3300,11 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         if (startupReadFailure is not null)
         {
-            Notify("读取开机自启状态失败", startupReadFailure, InfoBarSeverity.Error);
+            Notify(UiText.Translate("读取开机自启状态失败"), startupReadFailure, InfoBarSeverity.Error);
             return;
         }
 
-        Notify(null, HasUnsavedChanges ? "偏好已在本次运行应用，但尚未保存；请重试保存。" : notice,
+        Notify(null, UiText.Translate(HasUnsavedChanges ? "偏好已在本次运行应用，但尚未保存；请重试保存。" : notice),
             HasUnsavedChanges ? InfoBarSeverity.Warning : InfoBarSeverity.Success);
     }
 
@@ -3307,7 +3394,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         // choosing it writes the same value again.
         if (selected is null && current?.ToString() is { Length: > 0 } stored)
         {
-            selected = new SettingChoice(describe?.Invoke(current) ?? $"{stored}（设置文件中的值）", () => write(current));
+            selected = new SettingChoice(describe?.Invoke(current) ?? UiText.Format("{0}（设置文件中的值）", stored), () => write(current));
             choices.Add(selected);
         }
 
@@ -3457,7 +3544,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// <summary>
     /// A priority list picked from a drop-down of check-boxes rather than typed out — 字幕语言优先级 became this
     /// on 2026-09-22（「参考上图改成复选下拉」）. The list arrives ordered by <see cref="TrackLanguagePriority.OrderedChoices"/>
-    /// (chosen first, in stored order, then the rest of the catalogue, then 其他字幕); ticking a language adds it,
+    /// (chosen first, in stored order, then the rest of the catalogue, then 其他语言); ticking a language adds it,
     /// dragging or the arrows set its priority, and what is stored is the ticked names in that order. See
     /// <see cref="SettingLanguagesRow"/> — it and <see cref="Languages"/> reach the same
     /// <see cref="PlaybackSettings.SubtitleLanguages"/>, so a settings file written by either still reads back.

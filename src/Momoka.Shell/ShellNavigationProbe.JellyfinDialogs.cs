@@ -51,17 +51,17 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(identify);
-                        Require(Get<Button>(identify, "RemoveButton").Visibility == expected,
+                        Require(Get<Button>(identify, "SecondaryButton").Visibility == expected,
                             "移除识别没有随服务器能力显隐");
                         if (!supported)
                         {
-                            Call(identify, "OnAskRemove", identify, new RoutedEventArgs());
-                            Call(identify, "OnConfirmRemove", identify, new RoutedEventArgs());
+                            Call(identify, "AskRemove");
+                            await ((Task)Call(identify, "ConfirmRemoveAsync")!).ConfigureAwait(true);
                             Require(removed == 0 && Get<StackPanel>(identify, "ConfirmArea").Visibility == Visibility.Collapsed,
                                 "不支持的识别重置仍能进入确认或执行");
                         }
                         Get<TextBox>(identify, "NameBox").Text = item.Name;
-                        Call(identify, "OnSearch", identify, new RoutedEventArgs());
+                        await (Task)Call(identify, "SearchAsync")!;
                         await UntilAsync(() => identify.Candidates.Count == 1);
                         await LayoutAsync(identify);
                         var choices = Descendants(identify).OfType<Button>().ToArray();
@@ -72,13 +72,13 @@ internal sealed partial class ShellNavigationProbe
                             "无预览时没有保留可用的文字选择");
                         if (!supported) await SaveProbeScreenAsync($"jellyfin-identify-{width}.png");
                         Call(identify, "OnPick", new Button { Tag = identify.Candidates[0] }, new RoutedEventArgs());
-                        Call(identify, "OnApply", identify, new RoutedEventArgs());
+                        await (Task)Call(identify, "ApplyAsync")!;
                         await UntilAsync(() => applied == 1);
                     }
                     finally { identify.Hide(); await identifyShown; }
 
                     var cover = new CoverDialog(item, (_, _, _, _) => Task.FromResult(new RemoteImageResult()),
-                        (_, _, _, _, _) => Task.FromResult<byte[]?>(null), (_, _, _, _) => Task.CompletedTask,
+                        (_, _, _, _, _) => Task.FromResult<byte[]?>(null), (_, _, _) => Task.CompletedTask,
                         (_, _, _) => Task.CompletedTask, (_, _, _) => Task.CompletedTask,
                         _ => Task.FromResult<EmbyItem?>(item), supported ? (_, _) => Task.FromResult<byte[]?>(null) : null)
                     { XamlRoot = _root.XamlRoot };

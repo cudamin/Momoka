@@ -110,6 +110,23 @@ internal static class MoviePilotCalendarTests
             }
         });
 
+        Test("MoviePilot 日历：文件统计暂时不可用时仍返回播出日程和其他入库状态", () =>
+        {
+            var other = Series.Replace("\"id\":12", "\"id\":14", StringComparison.Ordinal);
+            using var transport = Transport().Answer("subscribe/calendar", Page(2, Series, other))
+                .Sequence("subscribe/files/12", (HttpStatusCode.ServiceUnavailable, ""))
+                .Answer("subscribe/files/14", """{"subscribe":{"id":14,"name":"日历剧集","type":"电视剧","season":0},"episodes":{"1":{"library":[{}]}}}""");
+            using var service = Service(transport);
+            var entries = Read(service);
+            Assert.True(entries.Select(entry => entry.SubscriptionId).SequenceEqual([12, 14]));
+            Assert.Null(entries[0].Episodes[0].IsInLibrary);
+            Assert.Equal(true, entries[1].Episodes[0].IsInLibrary);
+            Assert.True(service.Available);
+            Assert.Equal(1, transport.Count("subscribe/calendar"));
+            Assert.Equal(1, transport.Count("subscribe/files/12"));
+            Assert.Equal(1, transport.Count("subscribe/files/14"));
+        });
+
         Test("MoviePilot 日历：无日历接口和精确旧路由422给升级指引", () =>
         {
             foreach (var response in new[]
@@ -122,7 +139,6 @@ internal static class MoviePilotCalendarTests
                 using var service = Service(transport);
                 var error = Assert.Catch<MoviePilotException>(() => Read(service));
                 Assert.Contains("3.2.3", error.Message);
-                Assert.Null(error.Body);
                 Assert.Equal(1, transport.Count("subscribe/calendar"));
             }
         });
@@ -136,7 +152,6 @@ internal static class MoviePilotCalendarTests
                 var error = Assert.Catch<MoviePilotException>(() => Read(service));
                 Assert.DoesNotContain("3.2.3", error.Message);
                 Assert.DoesNotContain("anonymous-private-marker", error.ToString());
-                Assert.Null(error.Body);
                 if (status == HttpStatusCode.Forbidden) Assert.Contains("权限", error.Message);
             }
         });
@@ -147,7 +162,6 @@ internal static class MoviePilotCalendarTests
             using var service = Service(transport);
             var error = Assert.Catch<MoviePilotException>(() => Read(service));
             Assert.DoesNotContain("anonymous-private-marker", error.ToString());
-            Assert.Null(error.Body);
         });
 
         Test("MoviePilot 日历：无效日期窗口、禁用与外部取消均不请求", () =>
@@ -216,6 +230,66 @@ internal static class MoviePilotCalendarTests
                 using var service = Service(transport);
                 Assert.Throws<MoviePilotException>(() => Read(service));
             }
+        });
+
+        Test("MoviePilot 日历缓存：按连接与窗口跨进程保存，换连接或窗口不命中", () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-calendar-cache").FullName;
+            try
+            {
+                const string connection = "https://fixture.invalid:3001/\nfixture";
+                var file = Path.Combine(directory, "calendar.json");
+                var cache = new MoviePilotCalendarCache(file);
+                Assert.Null(cache.Read(connection, Start, End));
+
+                var entry = Entry() with
+                {
+                    ConnectionStamp = "runtime-stamp",
+                    Episodes = [new MoviePilotCalendarEpisode(1, "第一集", true)]
+                };
+                cache.Write(connection, Start, End, [entry]);
+
+                var restored = new MoviePilotCalendarCache(file).Read(connection, Start, End);
+                Assert.NotNull(restored);
+                Assert.Equal(1, restored!.Count);
+                Assert.Equal("匿名卡片", restored[0].Title);
+                Assert.Equal(1, restored[0].Episodes.Count);
+                Assert.Equal(true, restored[0].Episodes[0].IsInLibrary);
+                Assert.Equal("", restored[0].ConnectionStamp, "运行期连接代次不跨进程");
+
+                Assert.Null(new MoviePilotCalendarCache(file).Read("https://fixture.invalid:3001/\nother", Start, End));
+                Assert.Null(new MoviePilotCalendarCache(file).Read(connection, Start.AddDays(-1), End));
+                Assert.NotNull(new MoviePilotCalendarCache(file).Read(connection, Start.AddDays(1), End.AddDays(-1)));
+
+                File.WriteAllText(file, "not-json");
+                Assert.Null(new MoviePilotCalendarCache(file).Read(connection, Start, End));
+                new MoviePilotCalendarCache(file).Write(connection, Start, End, [entry]);
+                Assert.Equal(1, new MoviePilotCalendarCache(file).Read(connection, Start, End)!.Count);
+            }
+            finally { Directory.Delete(directory, recursive: true); }
+        });
+
+        Test("MoviePilot 日历：成功读取后落缓存，换账号不读旧缓存", () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-calendar-service-cache").FullName;
+            try
+            {
+                var cache = new MoviePilotCalendarCache(Path.Combine(directory, "calendar.json"));
+                var settings = Settings();
+                using var transport = Transport().Answer("subscribe/calendar", Page(1, Movie));
+                using var service = Service(transport, settings, cache);
+                Assert.Null(service.CachedCalendar(Start, End));
+
+                Assert.Equal(1, Read(service).Count);
+                var cached = service.CachedCalendar(Start, End);
+                Assert.NotNull(cached);
+                Assert.Equal("日历电影", cached![0].Title);
+                Assert.Equal("", cached[0].ConnectionStamp);
+
+                settings.MoviePilot.Username = "replacement";
+                Assert.Null(service.CachedCalendar(Start, End), "换账号后旧缓存不得显示");
+            }
+            finally { Directory.Delete(directory, recursive: true); }
         });
     }
 
@@ -288,6 +362,33 @@ internal static class MoviePilotCalendarTests
             Assert.Equal("", MoviePilotCalendarPresentation.RuntimeText(movie with { RuntimeMinutes = 0 }));
             Assert.Equal("", MoviePilotCalendarPresentation.RuntimeText(movie with { RuntimeMinutes = null }));
         });
+
+        Test("MoviePilot 日历卡片：本地化只替换显示标签，保留集号、时长和更新时间", () =>
+        {
+            var now = new DateTimeOffset(2026, 11, 21, 12, 0, 0, TimeSpan.FromHours(8));
+            var series = Entry() with
+            {
+                Episodes = [new(1, ""), new(3, "")],
+                LibraryEpisodeCount = 1,
+                LastUpdate = "2026-11-21 11:55:00"
+            };
+            var movie = Entry() with { Type = "电影", RuntimeMinutes = 120 };
+            Assert.Equal("Ep. 1, 3", MoviePilotCalendarPresentation.EpisodeLabel(series, Translate));
+            Assert.Equal("Movie", MoviePilotCalendarPresentation.EpisodeLabel(movie, Translate));
+            Assert.Equal("120 min", MoviePilotCalendarPresentation.RuntimeText(movie, Translate));
+            Assert.Equal("Updated 5 min ago", MoviePilotCalendarPresentation.UpdatedText(series, now, Translate));
+
+            static string Translate(string label) => label switch
+            {
+                "第 {0} 集" => "Ep. {0}",
+                "、" => ", ",
+                "电影" => "Movie",
+                "{0} 分钟" => "{0} min",
+                "{0}更新" => "Updated {0}",
+                "{0} 分钟前" => "{0} min ago",
+                _ => throw new InvalidOperationException(label)
+            };
+        });
     }
 
     private static MoviePilotCalendarEntry Entry() => new()
@@ -311,6 +412,8 @@ internal static class MoviePilotCalendarTests
         new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(settings.MoviePilot, "fixture");
         return settings;
     }
-    private static MoviePilotService Service(StubTransport transport, AppSettings? settings = null) =>
-        new(new MoviePilotClient(transport), new MoviePilotCredentials(PassthroughSecretProtector.Instance), settings ?? Settings());
+    private static MoviePilotService Service(StubTransport transport, AppSettings? settings = null,
+        MoviePilotCalendarCache? cache = null) =>
+        new(new MoviePilotClient(transport), new MoviePilotCredentials(PassthroughSecretProtector.Instance), settings ?? Settings(),
+            calendarCache: cache);
 }

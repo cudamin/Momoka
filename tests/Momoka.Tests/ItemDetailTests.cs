@@ -96,8 +96,8 @@ internal static class ItemDetailTests
             // The show is where the reader thinks they are, so it gets the headline.
             Assert.Equal("葬送的芙莉莲", ItemDetail.Title(episode));
 
-            // Deliberately not EpisodeCode's zero-padded S01E02: this one is read as prose.
-            Assert.Equal("S1:E2 - 旅途的终点", ItemDetail.Subline(episode));
+            // The card/table code and the prose line both use the zero-padded SxxExx form.
+            Assert.Equal("S01E02 - 旅途的终点", ItemDetail.Subline(episode));
             Assert.Equal("S01E02", episode.EpisodeCode);
         });
 
@@ -202,7 +202,7 @@ internal static class ItemDetailTests
             Assert.Equal(6, ItemDetail.SublineGenres(many).Count);
             Assert.Equal(string.Join("  ·  ", ItemDetail.SublineGenres(many)), ItemDetail.Subline(many));
 
-            // 单集页那一行是「S1:E2 - 集名」，没有类型可点；季页只剩剧名的那一档同理。空表示「照旧画一行字」。
+            // 单集页那一行是「S01E02 - 集名」，没有类型可点；季页只剩剧名的那一档同理。空表示「照旧画一行字」。
             var episode = new EmbyItem
             {
                 Name = "旅途的终点",
@@ -243,7 +243,7 @@ internal static class ItemDetailTests
 
             var parts = ItemDetail.HeaderFacts(episode).Split("  ·  ");
             Assert.Equal(5, parts.Length);
-            Assert.Equal("S1:E2 - 旅途的终点", parts[0]);
+            Assert.Equal("S01E02 - 旅途的终点", parts[0]);
             Assert.Equal("8.4 分", parts[1]);
             Assert.Equal("动画 / 奇幻 / 冒险", parts[2]);
             Assert.Equal(premiere.ToLocalTime().ToString("yyyy/M/d", CultureInfo.InvariantCulture), parts[3]);
@@ -1207,10 +1207,16 @@ internal static class ItemDetailTests
                 IndexNumber = 3,
                 Name = "汽笛声",
                 RunTimeTicks = 24 * Minute,
-                PremiereDate = new DateTimeOffset(2016, 4, 17, 0, 0, 0, TimeSpan.Zero)
+                PremiereDate = new DateTimeOffset(new DateTime(2016, 4, 17, 12, 0, 0, DateTimeKind.Local))
             };
             Assert.Equal("3. 汽笛声", ItemDetail.EpisodeRowTitle(full));
             Assert.Equal("2016/4/17  ·  24 分钟", ItemDetail.EpisodeRowInfo(full));
+            var sameInstant = full.PremiereDate!.Value;
+            foreach (var offset in new[] { TimeSpan.FromHours(-12), TimeSpan.FromHours(14) })
+            {
+                full.PremiereDate = sameInstant.ToOffset(offset);
+                Assert.Equal("2016/4/17  ·  24 分钟", ItemDetail.EpisodeRowInfo(full));
+            }
 
             // No premiere date reads 「46 分钟」 rather than 「 · 46 分钟」; no number reads the name alone.
             Assert.Equal("24 分钟", ItemDetail.EpisodeRowInfo(new EmbyItem { RunTimeTicks = 24 * Minute }));
@@ -1305,21 +1311,38 @@ internal static class ItemDetailTests
             Assert.False(ItemDetail.EpisodesAsList(""));
         });
 
-        Test("单集：横带卡片第二行写第几集与时长", () =>
+        Test("单集：集列表第二行写首播日期与时长", () =>
         {
-            var full = new EmbyItem { IndexNumber = 7, Name = "汽笛声", RunTimeTicks = 46 * Minute };
-            Assert.Equal("第 7 集  ·  46 分钟", ItemDetail.EpisodeCardSubtitle(full));
+            var full = new EmbyItem
+            {
+                IndexNumber = 7,
+                Name = "汽笛声",
+                RunTimeTicks = 46 * Minute,
+                PremiereDate = new DateTimeOffset(new DateTime(2025, 7, 8, 12, 0, 0, DateTimeKind.Local))
+            };
+            Assert.Equal("2025年7月8日  46分钟", ItemDetail.EpisodeListInfo(full));
 
-            // 只写服务器给的那部分，缺了不留一个孤零零的分隔点。
-            Assert.Equal("第 7 集", ItemDetail.EpisodeCardSubtitle(new EmbyItem { IndexNumber = 7 }));
-            Assert.Equal("46 分钟", ItemDetail.EpisodeCardSubtitle(new EmbyItem { RunTimeTicks = 46 * Minute }));
+            // 同一天的任何时区偏移都写同一个本地日期，日期不跟着服务器时区跳。
+            var sameInstant = full.PremiereDate!.Value;
+            foreach (var offset in new[] { TimeSpan.FromHours(-12), TimeSpan.FromHours(14) })
+            {
+                full.PremiereDate = sameInstant.ToOffset(offset);
+                Assert.Equal("2025年7月8日  46分钟", ItemDetail.EpisodeListInfo(full));
+            }
 
-            // 两样都没有就空着。卡片默认的第二行是「S02E07 · 剧名」，而剧名在这两种页面上都是本页自己
-            // 的名字，一张卡重复一遍毫无用处。
-            Assert.Equal("", ItemDetail.EpisodeCardSubtitle(new EmbyItem { Name = "汽笛声" }));
+            // 只写服务器给的那部分，缺了不留一个孤零零的分隔。
+            Assert.Equal("2025年7月8日", ItemDetail.EpisodeListInfo(new EmbyItem
+            {
+                PremiereDate = new DateTimeOffset(new DateTime(2025, 7, 8, 12, 0, 0, DateTimeKind.Local))
+            }));
+            Assert.Equal("46分钟", ItemDetail.EpisodeListInfo(new EmbyItem { RunTimeTicks = 46 * Minute }));
+            Assert.Equal("1小时8分钟", ItemDetail.EpisodeListInfo(new EmbyItem
+            {
+                RunTimeTicks = TimeSpan.FromMinutes(68).Ticks
+            }));
 
-            // 第 0 集（特辑）是个正当的编号，不能被「没有编号」吃掉。
-            Assert.Equal("第 0 集", ItemDetail.EpisodeCardSubtitle(new EmbyItem { IndexNumber = 0 }));
+            // 两样都没有就空着；编号不进这一行 —— 标题已经带了「7. 汽笛声」。
+            Assert.Equal("", ItemDetail.EpisodeListInfo(new EmbyItem { IndexNumber = 7, Name = "汽笛声" }));
         });
 
         Test("单集：横带开在正在看的那一集上", () =>
@@ -1454,6 +1477,17 @@ internal static class ItemDetailTests
                 PremiereDate = new DateTimeOffset(2026, 10, 10, 0, 0, 0, zone)
             };
             Assert.False(ItemDetail.MissingIsUnaired(today, now), "Emby 只发日期不发时刻，当天开播的算已播出");
+        });
+
+        Test("遗漏集：按本地日判断前日、当日和翌日，不受响应UTC偏移表示影响", () =>
+        {
+            var now = new DateTimeOffset(new DateTime(2026, 10, 10, 12, 0, 0, DateTimeKind.Local));
+            foreach (var days in new[] { -1, 0, 1 })
+                foreach (var offset in new[] { TimeSpan.FromHours(-12), TimeSpan.Zero, TimeSpan.FromHours(14) })
+                {
+                    var episode = new EmbyItem { PremiereDate = now.AddDays(days).ToOffset(offset) };
+                    Assert.Equal(days > 0, ItemDetail.MissingIsUnaired(episode, now));
+                }
         });
 
         Test("遗漏集：那一行的剧照借的是剧集那一层", () =>

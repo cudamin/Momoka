@@ -429,9 +429,11 @@ internal sealed partial class ShellNavigationProbe
                 // 一张卡：正文右栏那第二张（DetailFacts）已经取消，屏上只剩资料卡这一张。
                 Require(Descendants(page).OfType<FrameworkElement>().All(element => element.Name != "DetailFacts"),
                     "页面上还立着第二张资料卡");
-                // 资料卡是半透明亚克力（压在固定的剧照上才透得出底下那张图）；简介那一块**不画底也不画外圈**
+                // 资料卡是半透明卡片层（2026-11-28 起与设置卡同一支官方 EgCardFillBrush，压在固定剧照上；
+                // 从前是 65% 亚克力，卡面看着不透）；简介那一块**不画底也不画外圈**
                 //（用户令 2026-10-12「去掉这个背景」）：这几行字照电影详情页那样直接落在剧照上。
-                Require(facts.Background is Microsoft.UI.Xaml.Media.AcrylicBrush, "资料卡的底不是半透明亚克力");
+                Require(facts.Background is Microsoft.UI.Xaml.Media.AcrylicBrush
+                    or Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: > 0 }, "资料卡的底不是当前主题卡片层");
                 Require(heroOverview.BorderThickness == default(Thickness)
                     && heroOverview.Background is not Microsoft.UI.Xaml.Media.AcrylicBrush
                     && (heroOverview.Background is not Microsoft.UI.Xaml.Media.SolidColorBrush fill || fill.Color.A == 0),
@@ -452,20 +454,23 @@ internal sealed partial class ShellNavigationProbe
 
                 // 操作排（用户令 2026-10-12：「只留这四个按钮 + 一个编辑订阅按钮，其他的折叠到更多按钮里」
                 // ＋「复刻电影页面的更多按钮」）：五颗带字的键按这个次序排着，右端一颗见方的圆角图标键。
-                // 2026-10-19 起「在 AniBT 中搜索」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
+                // 2026-10-19 起「搜索AniBT」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
                 var actions = Descendants(page).OfType<WrapRow>()
                     .Single(row => Descendants(row).OfType<Button>().Any(button => button.Name == "MoreActions"));
                 var rowButtons = Descendants(actions).OfType<Button>().ToArray();
                 Require(rowButtons.Select(button => button.Name).SequenceEqual(
                         new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "EditSubscription", "MoreActions" }),
                     "操作排不是「搜索资源 + AniBT + 搜索字幕 + 播放 + 预告片 + 编辑 + 更多」：" + string.Join("、", rowButtons.Select(button => button.Name)));
+                var actionCorner = (CornerRadius)Application.Current.Resources["EgMediaActionCornerRadius"];
+                Require(rowButtons.All(button => button.CornerRadius == actionCorner),
+                    "订阅详情操作按钮没有共用媒体详情的圆角");
                 Require(rowButtons.Select(button => button.Content as string).SequenceEqual(
-                        new[] { "搜索资源", "在 AniBT 中搜索", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片", "编辑订阅", null }),
+                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片", "编辑订阅", null }),
                     "操作排上的文案不对：" + string.Join("、", rowButtons.Select(button => button.Content?.ToString() ?? "（图标）")));
                 Require(Get<Button>(page, "PlaySubscriptionTrailer").Visibility == Visibility.Collapsed,
                     "夹具没有可用的库内预告片，预告片按钮却出现了");
                 Require(Get<Button>(page, "SearchAniBt").Visibility == Visibility.Collapsed,
-                    "非日本动画的订阅显示了「在 AniBT 中搜索」");
+                    "非日本动画的订阅显示了「搜索AniBT」");
                 // 这一条同时钉住「没有片源时隐藏播放键」的另一半：夹具里有已入库且能播的集，这颗键该在。
                 Require(Get<Button>(page, "PlayMediaLibraryItem").Visibility == Visibility.Visible,
                     "当前 Emby 里有可播放条目，「播放已入库」却没有出现");
@@ -560,12 +565,13 @@ internal sealed partial class ShellNavigationProbe
                         $"{name} 应填满正文左列且不与资料卡重叠：{panel.ActualWidth:0.0}/{expectedWidth:0.0}");
                     // 2026-10-19 用户令「界面的卡片不要加白边」把 EgBodyPanelStyle 的静止描边收成 0，
                     // 这里仍要求板底，但不再要求外圈 —— 那根线是用户点名去掉的。
-                    // 商店档板底是主题实色表面（与媒体详情的分区卡同一套），沉浸档仍是半透明亚克力。
-                    Require(media.Plain
-                            ? panel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: 255 }
-                                && ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"])
-                            : panel.Background is Microsoft.UI.Xaml.Media.AcrylicBrush { FallbackColor.A: > 0 },
-                        $"{name} 那一段没有板底（商店档实色卡面，沉浸档亚克力）");
+                    // 2026-11-28 起两档板底都是官方卡片层（EgCardFillBrush 半透明固体／亚克力），
+                    // 商店档不再要求 A=255 的实心板；高对比度仍是系统实色。
+                    var hasCardSurface = panel.Background is Microsoft.UI.Xaml.Media.SolidColorBrush { Color.A: > 0 }
+                        or Microsoft.UI.Xaml.Media.AcrylicBrush { FallbackColor.A: > 0 };
+                    Require(hasCardSurface
+                            && (!media.Plain || ReferenceEquals(panel.Style, Application.Current.Resources["EgStoreDetailCardStyle"])),
+                        $"{name} 那一段没有板底（两档都是当前主题卡片层）");
                     Require(Descendants(strip).OfType<ScrollViewer>().Count() == 0 && Descendants(strip).OfType<ScrollView>().Any(),
                         $"{name} 里还有内层 ScrollViewer —— 指针停在带上时它会吃掉整页的竖向滚轮");
                     Require(strip.Visibility == Visibility.Visible && ReferenceEquals(strip.ItemsSource, cards),
@@ -844,7 +850,7 @@ internal sealed partial class ShellNavigationProbe
     }
 
     /// <summary>
-    /// 日本动画订阅详情上的那颗「在 AniBT 中搜索」：只验显示条件、点击接线与宽度布局，不打开第二个窗口，
+    /// 日本动画订阅详情上的那颗「搜索AniBT」：只验显示条件、点击接线与宽度布局，不打开第二个窗口，
     /// 也不请求 AniBT —— 外壳那一头由回调捕获，只读地去核对交出去的是订阅标题。
     /// </summary>
     private async Task MoviePilotAnimeSubscriptionDetailAsync()
@@ -866,8 +872,8 @@ internal sealed partial class ShellNavigationProbe
                 ResizeInspect(width, 1000);
                 await LayoutAsync(page);
                 var button = Get<Button>(page, "SearchAniBt");
-                Require(button.Visibility == Visibility.Visible && button.IsEnabled && Equals(button.Content, "在 AniBT 中搜索"),
-                    "日本动画订阅没有显示可用的「在 AniBT 中搜索」");
+                Require(button.Visibility == Visibility.Visible && button.IsEnabled && Equals(button.Content, "搜索AniBT"),
+                    "日本动画订阅没有显示可用的「搜索AniBT」");
                 await SaveSettledFrameAsync(page, $"mp-subscription-anibt-{width}.png");
             }
             InvokeSubscriptionButton(Get<Button>(page, "SearchAniBt"));
@@ -986,6 +992,12 @@ internal sealed partial class ShellNavigationProbe
         });
         internal List<string> Writes { get; } = [];
         internal List<JsonObject> WriteBodies { get; } = [];
+        /// <summary>关键词语义资源搜索（<c>search/title</c>）收到的请求路径：跨页跳来有没有真搜看这里。</summary>
+        internal List<string> KeywordSearches { get; } = [];
+        internal List<string> MediaSearches { get; } = [];
+        /// <summary>字幕搜索（<c>search/subtitle/media</c>）收到的请求路径，用来核对站点参数。</summary>
+        internal List<string> SubtitleSearches { get; } = [];
+        internal List<string> SiteCatalogueReads { get; } = [];
         internal TaskCompletionSource<HttpResponseMessage>? PendingGroup { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingExists { get; set; }
         internal bool FailSubscriptionCreate { get; set; }
@@ -1036,7 +1048,47 @@ internal sealed partial class ShellNavigationProbe
                 new { name = "second-user", avatar = "" }
             });
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
+            // 资源搜索先问进度流：探针不支持 SSE，回 404 让客户端退回普通 GET（与其它资源探针一致）。
+            if (path.EndsWith("/stream", StringComparison.Ordinal))
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (path == "/api/v1/site/rss") return Json(new[] { new { id = 8, name = "站点八", is_active = true } });
+            // 站点目录：详情页的站点表（按类型与不限类型两种路径）都读这一份。
+            if (path == "/api/v1/site/" || path.StartsWith("/api/v1/site/media/", StringComparison.Ordinal))
+            {
+                SiteCatalogueReads.Add(path);
+                return Json(new[]
+                {
+                    new { id = 1, name = "站点甲", is_active = true },
+                    new { id = 2, name = "站点乙", is_active = true },
+                    new { id = 3, name = "已停用站点", is_active = false }
+                });
+            }
+            // 关键词资源（搜索页「MoviePilot 资源」那一格）：只记录请求，回一条能解析的卡片。
+            if (path == "/api/v1/search/title" || path.StartsWith("/api/v1/search/media/", StringComparison.Ordinal))
+            {
+                var searches = path == "/api/v1/search/title" ? KeywordSearches : MediaSearches;
+                searches.Add(request.RequestUri.PathAndQuery);
+                return Json(new[]
+                {
+                    new
+                    {
+                        torrent_info = new { title = "漫长的旅途 S02E02 1080p WEB-DL-GROUP", site_name = "站点乙", size = 2147483648L,
+                            seeders = 12, peers = 5, description = "夹具资源", downloadvolumefactor = 0 },
+                        meta_info = new { begin_season = 2, begin_episode = 2, resource_pix = "1080p" },
+                        media_info = new { title = "漫长的旅途", type = "电视剧", media_source = "themoviedb", media_id = "4" }
+                    }
+                });
+            }
+            // 字幕搜索（搜索页「MoviePilot 字幕」那一格）：同样只记录请求。
+            if (path.StartsWith("/api/v1/search/subtitle/media/", StringComparison.Ordinal))
+            {
+                SubtitleSearches.Add(request.RequestUri.PathAndQuery);
+                return Json(new[]
+                {
+                    new { title = "第 2 集 简体中文字幕", site_name = "站点乙", language = "简中", site = 2,
+                        enclosure = "https://moviepilot.invalid/subtitle/fixture", season_episode = "S02E02", description = "夹具字幕" }
+                });
+            }
             if (path == "/api/v1/download/clients") return Json(new[] { new { name = "qbittorrent" } });
             if (path == "/api/v1/download/paths") return Json(new[] { new { name = "电视剧", download_path = "/媒体库/电视剧", save_path = "local:/媒体库/电视剧" } });
             if (path == "/api/v1/rule/groups") return Json(new { rule_groups = Array.Empty<object>() });

@@ -36,6 +36,10 @@
                         <TextBlock x:Name="TitleText"
                             MaxLines="2" Style="{StaticResource EgSectionTitleStyle}"
                             TextTrimming="CharacterEllipsis" TextWrapping="Wrap" />
+                        <!-- 专辑的悬停补一行艺术家：卡片底下那行副标题就是它，影视条目不显示。 -->
+                        <TextBlock x:Name="ArtistText" MaxLines="1" Margin="0,-2,0,0"
+                            Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
+                            TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                     </StackPanel>
                     <Grid x:Name="FactsBlock">
                         <Grid.ColumnDefinitions>
@@ -72,15 +76,67 @@
                     <ProgressBar x:Name="ResumeProgress" AutomationProperties.AutomationId="CardPreviewProgress"
                         Minimum="0" Maximum="100" IsIndeterminate="False" Foreground="{ThemeResource EgAccentBrush}" />
                 </StackPanel>
+                <!-- 订阅封面也用同一块面板（2026-11-24 用户令「给主页订阅列表也加悬浮」）。订阅不是可播放条目，
+                     这里没有播放键和续播条，换成订阅自己的资料行；空值整行收起。
+                     同日后续用户令「去掉 订阅状态 订阅中 那一行」：状态行整行删除，不再按值显隐。 -->
+                <StackPanel x:Name="SubscriptionBlock" Grid.Row="2" Margin="0,14,0,0" Spacing="6" Visibility="Collapsed">
+                    <Grid x:Name="SubscriptionProgressRow" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="CardPreview_SubscriptionProgress" Style="{StaticResource EgCaptionStyle}" />
+                        <TextBlock x:Name="SubscriptionProgressText" Grid.Column="1" HorizontalAlignment="Right"
+                            Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <Grid x:Name="SubscriptionUserRow" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="CardPreview_SubscriptionUser" Style="{StaticResource EgCaptionStyle}" />
+                        <TextBlock x:Name="SubscriptionUserText" Grid.Column="1" HorizontalAlignment="Right"
+                            Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                    <Grid x:Name="SubscriptionUpdatedRow" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="CardPreview_SubscriptionUpdated" Style="{StaticResource EgCaptionStyle}" />
+                        <TextBlock x:Name="SubscriptionUpdatedText" Grid.Column="1" HorizontalAlignment="Right"
+                            Style="{StaticResource EgDataStrongStyle}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </StackPanel>
             </Grid>
+            <!-- 右上角这颗播放键用主题色（2026-11-27 用户令「封面悬浮上右上角的按钮要用主题色」）：
+                 底色、悬停、按下、禁用和高对比度都走强调键模板，几何与侧栏预览那颗「查看更多」共用
+                 EgPreviewActionButtonStyle（16 圆角、14,8 内边距、40 高）—— 两块浮层的同一颗键必须一样。 -->
             <Button x:Name="PlayButton" AutomationProperties.AutomationId="CardPreviewPlay"
-                Click="OnPlayClicked" CornerRadius="10" Padding="14,8" Margin="19"
-                Style="{StaticResource EgSecondaryButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top">
+                Click="OnPlayClicked" Margin="19"
+                Style="{StaticResource EgPreviewActionButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <FontIcon Glyph="&#xE768;" FontSize="{StaticResource EgCaptionFontSize}" />
                     <TextBlock x:Name="PlayText" />
                 </StackPanel>
             </Button>
+            <!-- 订阅预览的右上角操作（2026-11-24 用户令「右上角添加一个编辑订阅按钮」）：订阅没有播放键，
+                 这一格交给编辑订阅，点开这条订阅的编辑窗口。几何与播放键同一档（同一支样式），标题据此让出宽度。
+                 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」，随后又令「订阅改为编辑」：可见字只留「编辑」，
+                 由铅笔图标点明是编辑动作，无障碍名称与悬停提示仍是「编辑订阅」；图标＋字的排法与上面的播放键同一份（间距 8）。
+                 外面这层只负责与面板同样的 19 内边距，空处不吃指针，正文照旧点得到。 -->
+            <Grid x:Name="EditSubscriptionSlot" Padding="19" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Visibility="Collapsed">
+                <Button x:Uid="CardPreview_EditSubscription" x:Name="EditSubscriptionButton"
+                    AutomationProperties.AutomationId="CardPreviewEditSubscription"
+                    Click="OnEditSubscriptionClicked"
+                    Style="{StaticResource EgPreviewActionButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE70F;" FontSize="{StaticResource EgCaptionFontSize}" />
+                        <TextBlock x:Uid="CardPreview_EditSubscriptionLabel" Text="编辑" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
             <!-- 同一个媒体表面随封面撑开；前层渐显新图，背后旧图保持不透明，不露出底色。 -->
             <Canvas IsHitTestVisible="False">
                 <Border x:Name="TransitionCover" CornerRadius="{StaticResource EgPosterCornerRadius}"

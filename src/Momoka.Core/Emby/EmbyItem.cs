@@ -831,7 +831,7 @@ public sealed class EmbyItem
     /// <summary>Emby 的逐项删除授权；批量删除同时核对当前账号策略。</summary>
     public bool? CanDelete { get; set; }
 
-    /// <summary>服务器返回的媒体种类，用于媒体转换、播放列表与 Emby 花絮入口适用性。</summary>
+    /// <summary>服务器返回的媒体种类，用于播放列表与 Emby 花絮入口适用性。</summary>
     public string? MediaType { get; set; }
 
     public string? CollectionType { get; set; }
@@ -1095,7 +1095,7 @@ public sealed class EmbyItem
         }
     }
 
-    /// <summary>"S01E02" when both numbers are known.</summary>
+    /// <summary>"S01E02" when both numbers are known; download names and player titles keep this form.</summary>
     [JsonIgnore]
     public string EpisodeCode =>
         ParentIndexNumber is { } season && IndexNumber is { } episode ? $"S{season:00}E{episode:00}" : "";

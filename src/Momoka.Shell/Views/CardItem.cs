@@ -25,7 +25,7 @@ namespace Momoka.Shell.Views;
 /// nulling <see cref="Poster"/> is the only thing that actually frees the decoded surface.
 /// </para>
 /// </summary>
-public sealed class CardItem : INotifyPropertyChanged
+public sealed partial class CardItem : INotifyPropertyChanged
 {
     private const string Category = "卡片";
 
@@ -35,7 +35,18 @@ public sealed class CardItem : INotifyPropertyChanged
     // Only live card groups are retained. Captured scopes share the online identity owner, while
     // another account or a later login cannot inherit its state or in-flight command order.
     private static readonly ConditionalWeakTable<object, UserStateGroups> StateGroups = new();
+
+    /// <summary>
+    /// 封面文字对齐是全应用一档（设置 → 界面 → 「封面文字对齐」）：改了以后屏上的卡片各自换排法，不等下一次
+    /// 重建。弱引用只为这一声广播服务 —— 卡片本来就跟着页面生灭，订阅、退订都不该成为页面寿命的另一本账。
+    /// </summary>
+    private static readonly List<WeakReference<CardItem>> CaptionCards = [];
     private UserStateGroup _userState;
+
+    static CardItem()
+    {
+        CardCaption.Changed += RefreshCaptionLayouts;
+    }
 
     /// <summary>
     /// Segoe Fluent codepoints, spelled as numbers rather than as characters. The characters are in the
@@ -53,11 +64,10 @@ public sealed class CardItem : INotifyPropertyChanged
     public bool AllowResumeRemoval { get; init; } = true;
     private readonly EmbyImageStore _images;
     private readonly Action? _navigate;
-    private readonly string _localPosterPath;
     private readonly Func<CancellationToken, Task<byte[]>>? _fetchPoster;
     /// <summary>
-    /// 画出来、解码、取图三处共用的那个宽度。**不是 readonly**：窗口被拖动时整面墙一起换宽度（见
-    /// <see cref="Resize"/>），三处必须一起动，否则卡片要么糊要么白占内存。
+    /// 当前绘制宽度，也是下一次解码和取图的目标宽度。拖窗口先更新几何，停下后再补图；
+    /// 已显示图片由 <see cref="_posterWidth"/> 单独记录，补图期间继续显示，不闪回占位。
     /// </summary>
     private int _width;
 
@@ -88,6 +98,14 @@ public sealed class CardItem : INotifyPropertyChanged
     /// <summary>What to write on the second line instead of the item's own; null to use the item's.</summary>
     private string? _subtitle;
     private string? _title;
+
+    /// <summary>
+    /// What to write on a 列表 row's information line instead of <see cref="RowInfo"/>'s own reading
+    /// (「2016/4/17  ·  46 分钟」). Null to use the item's; the detail page's 集列表 passes the web
+    /// client's premiere-and-length line here, while the library's list view keeps the default.
+    /// </summary>
+    private readonly string? _rowInfo;
+
     private readonly ArtworkRef? _artwork;
 
     /// <summary>第三行：勾了宣传语或概要才有，null 就是这一行整行收起。</summary>
@@ -98,6 +116,9 @@ public sealed class CardItem : INotifyPropertyChanged
     /// rather than directly on the page. Only those two views pass true.
     /// </summary>
     private readonly bool _cardLayout;
+
+    /// <summary>详情页集列表（及人物页「集」）固定靠左，不跟全局「封面文字对齐」换边。</summary>
+    private readonly bool _captionLeft;
 
     /// <summary>搜索结果的单集卡画另一档框线，与影片、节目分开（见 <see cref="EpisodeFrame"/>）。</summary>
     private readonly bool _episodeFrame;
@@ -137,12 +158,14 @@ public sealed class CardItem : INotifyPropertyChanged
     private DateTime _failedAt;
 
     private BitmapImage? _poster;
+    private int _posterWidth;
 
     /// <summary>
     /// 飞牛卡的封面拼图：文件夹的 <c>poster_list</c> 最多四张（官方按 1／2／3／4 格排版），
     /// 媒体库的 <c>posters</c> 最多三张（官方库卡并排三份）。
     /// </summary>
     private readonly BitmapImage?[] _collageTiles = new BitmapImage?[4];
+    private readonly int[] _collageWidths = new int[4];
 
     /// <summary>服务器明说没有的那几格；与单张海报的 <see cref="_missing"/> 同理，不再反复问。</summary>
     private readonly HashSet<int> _missingCollageTiles = [];
@@ -157,7 +180,7 @@ public sealed class CardItem : INotifyPropertyChanged
     private async Task EnsureCollageAsync(Task? presentation)
     {
         if (Scope is not { IsAvailable: true } scope || _loading is not null) return;
-        if (Enumerable.Range(0, CollageTileCount).All(index => _collageTiles[index] is not null)) return;
+        if (Enumerable.Range(0, CollageTileCount).All(index => _collageTiles[index] is not null && _collageWidths[index] == _width)) return;
         if (_missingCollageTiles.Count >= CollageTileCount) return;
         if (_failedAt != default && !ImageCachePolicy.WorthRetrying(_failedAt, DateTime.UtcNow)) return;
 
@@ -168,7 +191,8 @@ public sealed class CardItem : INotifyPropertyChanged
             var width = _width;
             for (var index = 0; index < CollageTileCount; index++)
             {
-                if (_collageTiles[index] is not null || _missingCollageTiles.Contains(index)) continue;
+                if (!ReferenceEquals(_loading, cts) || cts.IsCancellationRequested || !scope.IsAvailable || width != _width) return;
+                if ((_collageTiles[index] is not null && _collageWidths[index] == width) || _missingCollageTiles.Contains(index)) continue;
                 var path = _item.PosterPaths[index];
                 var key = PosterCache.Key(scope.Connection, _item.Id, EmbyImageStore.Primary, path, width);
                 if (PosterCache.TryGet(key, out var kept))
@@ -183,7 +207,7 @@ public sealed class CardItem : INotifyPropertyChanged
                 var bitmap = await _images.GetDecodedAsync(scope, _item.Id, EmbyImageStore.Primary, path,
                         EmbyImageStore.RequestWidth(width), bytes => PosterLoader.DecodeAsync(bytes, width), cts.Token)
                     .ConfigureAwait(true);
-                if (cts.IsCancellationRequested || !scope.IsAvailable) return;
+                if (!ReferenceEquals(_loading, cts) || cts.IsCancellationRequested || !scope.IsAvailable || width != _width) return;
                 if (bitmap is null)
                 {
                     _missingCollageTiles.Add(index);
@@ -222,6 +246,7 @@ public sealed class CardItem : INotifyPropertyChanged
     /// </summary>
     private void SetCollageTile(int index, BitmapImage bitmap)
     {
+        _collageWidths[index] = _width;
         if (ReferenceEquals(_collageTiles[index], bitmap)) return;
         _collageTiles[index] = bitmap;
         RaiseCollageTile(index);
@@ -231,6 +256,7 @@ public sealed class CardItem : INotifyPropertyChanged
     {
         for (var index = 0; index < _collageTiles.Length; index++)
         {
+            _collageWidths[index] = 0;
             if (_collageTiles[index] is null) continue;
             _collageTiles[index] = null;
             RaiseCollageTile(index);
@@ -270,6 +296,7 @@ public sealed class CardItem : INotifyPropertyChanged
     /// 但不该因窗口换宽另开请求；显式 EnsurePosterAsync（Loaded / 换卡）才重新开启。
     /// </summary>
     private bool _resizeWanted;
+    private bool _deferImageRefresh;
 
     /// <summary>
     /// 此刻装着这张卡的那个容器（可暂时离树），没有就是没有。**弱引用**：卡片活在页面的清单里（<c>CardShelf.Cards</c>），
@@ -283,9 +310,8 @@ public sealed class CardItem : INotifyPropertyChanged
     private WeakReference<object>? _holder;
 
     /// <param name="width">
-    /// The card's width in device-independent pixels. Used three times: to pick the size to ask the
-    /// server for, as the decode width, and as the width the card is drawn at — which is the point of
-    /// taking it here rather than in the DataTemplate, because those three can then not disagree.
+    /// The card's initial width in device-independent pixels. Drawing and the next image request
+    /// share this target; resizing can keep the previous decoded image until its replacement arrives.
     /// </param>
     /// <param name="wide">
     /// True for a 16:9 card (继续观看, 接下来看, 媒体库), which prefers the episode still over the poster.
@@ -311,6 +337,15 @@ public sealed class CardItem : INotifyPropertyChanged
     /// True to draw the server name on a third line below the item's own subtitle. Only the home page's
     /// continue-watching row asks for it, and only while more than one account is online.
     /// </param>
+    /// <param name="rowInfo">
+    /// Overrides the information line of a 列表 row (see <see cref="RowInfo"/>); null to read the item's.
+    /// A card ignores it — its second line is <paramref name="subtitle"/>.
+    /// </param>
+    /// <param name="captionLeft">
+    /// True to keep this card's caption left even while 设置 → 界面 →「封面文字对齐」is 居中. The detail page's
+    /// 集列表 and the person page's 集 shelf pass it: those two are read as lists, not cover grids, so the
+    /// global cover-card preference must not center them (2026-11-28 用户令「集列表要始终向左对齐，不管是不是居中」).
+    /// </param>
     public CardItem(
         EmbyItem item,
         EmbyImageStore images,
@@ -325,7 +360,6 @@ public sealed class CardItem : INotifyPropertyChanged
         string? title = null,
         ArtworkRef? artwork = null,
         bool upcoming = false,
-        bool centeredText = false,
         bool containArtwork = false,
         bool folderFrame = false,
         double? aspect = null,
@@ -334,14 +368,14 @@ public sealed class CardItem : INotifyPropertyChanged
         bool cardLayout = false,
         bool episodeFrame = false,
         Action? navigate = null,
-        string? localPosterPath = null,
         Func<CancellationToken, Task<byte[]>>? fetchPoster = null,
-        bool preferShowThumb = false)
+        bool preferShowThumb = false,
+        string? rowInfo = null,
+        bool captionLeft = false)
     {
         _item = item;
         _images = images;
         _navigate = navigate;
-        _localPosterPath = LocalLibraryArtwork.NormalizePath(localPosterPath);
         _fetchPoster = fetchPoster;
         Scope = navigate is null ? images.CaptureScope(item) : null;
         if (item.Source is null) Scope?.Bind(item);
@@ -352,13 +386,14 @@ public sealed class CardItem : INotifyPropertyChanged
         _wide = wide;
         _subtitle = subtitle;
         _title = title;
+        _rowInfo = rowInfo;
         _artwork = artwork;
         IsUpcoming = upcoming;
-        CenteredText = upcoming || centeredText;
         FolderFrame = folderFrame;
         _aspect = aspect;
         _fnNasWide = fnNasWide || MusicLibraryWideCover(item);
         _cardLayout = cardLayout;
+        _captionLeft = captionLeft;
         _episodeFrame = episodeFrame && item.Type == EmbyItemType.Episode;
         PosterStretch = PosterStretchFor(item, aspect, wide, containArtwork, _fnNasWide);
         _note = note;
@@ -376,6 +411,8 @@ public sealed class CardItem : INotifyPropertyChanged
             ? []
             : [.. tableFields.Select(field => new CardCell(
                 LibraryCardText.Cell(item, field), LibraryTableColumns.WidthOf(field)))];
+
+        lock (CaptionCards) CaptionCards.Add(new WeakReference<CardItem>(this));
     }
 
     /// <summary>表格视图这一行的每一格；别的视图是空数组。</summary>
@@ -438,7 +475,6 @@ public sealed class CardItem : INotifyPropertyChanged
 
     public string Title => _title ?? _item.Name;
     public bool IsUpcoming { get; }
-    public bool CenteredText { get; }
     public bool FolderFrame { get; }
     public Visibility FolderFrameVisibility => Show(FolderFrame);
 
@@ -580,10 +616,38 @@ public sealed class CardItem : INotifyPropertyChanged
     public Visibility TitleVisibility => Show(Title.Length > 0);
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
     public Stretch PosterStretch { get; }
-    public TextAlignment TitleAlignment => CenteredText ? TextAlignment.Center : TextAlignment.Left;
+    /// <summary>
+    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（装机默认向左），
+    /// 详情页集列表等 <c>captionLeft</c> 卡除外 —— 它们始终靠左，用户把全局换成居中也不跟着居中。
+    /// <c>PosterCard</c> 的四行说明文字都绑在这里，换档时由 <see cref="RefreshCaptionLayouts"/> 通知重画。
+    /// </summary>
+    public TextAlignment TitleAlignment =>
+        _captionLeft || CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
+    /// <summary>
+    /// 封面底下那块字面的留白：Jellyfin 卡式版式缩在卡面内，其余贴着卡片边。居中那档纵向留 4 DIP，
+    /// 向左对齐那档回到当初的 8 DIP —— 两种排法的呼吸本来就不一样，一起跟着设置走。固定靠左的集列表也按 8 DIP。
+    /// </summary>
     public Thickness TextMargin => _cardLayout
         ? new(10, 6, 10, 10)
-        : new(0, CenteredText ? 4 : 8, 0, 0);
+        : new(0, _captionLeft || CardCaption.LeftAligned ? 8 : 4, 0, 0);
+
+    private static void RefreshCaptionLayouts()
+    {
+        var live = new List<CardItem>();
+        lock (CaptionCards)
+        {
+            for (var index = CaptionCards.Count - 1; index >= 0; index--)
+            {
+                if (CaptionCards[index].TryGetTarget(out var card)) live.Add(card);
+                else CaptionCards.RemoveAt(index);
+            }
+        }
+        foreach (var card in live)
+        {
+            card.Raise(nameof(TitleAlignment));
+            card.Raise(nameof(TextMargin));
+        }
+    }
 
     /// <summary>The picture's inset inside a Jellyfin card, or the folder frame's own margin.</summary>
     public Thickness ArtMargin => _cardLayout ? new Thickness(8, 8, 8, 0) : FrameMargin;
@@ -601,8 +665,12 @@ public sealed class CardItem : INotifyPropertyChanged
     /// say. Null rather than empty because <see cref="RowInfoVisibility"/> has to hide the line without
     /// reserving its height. Read off the item, like <see cref="RowTitle"/>: the row is one shape of one
     /// item, and a fill that had to pass the line in could only ever pass this same string.
+    /// <para>
+    /// A detail page's 集列表 passes its own line (「2025年7月8日  23分钟」, <c>ItemDetail.EpisodeListInfo</c>)
+    /// at construction; every other row keeps the item's reading.
+    /// </para>
     /// </summary>
-    public string? RowInfo => ItemDetail.EpisodeRowInfo(_item) is { Length: > 0 } info ? info : null;
+    public string? RowInfo => (_rowInfo ?? ItemDetail.EpisodeRowInfo(_item)) is { Length: > 0 } info ? info : null;
 
     public Visibility RowInfoVisibility => Show(RowInfo is not null);
 
@@ -661,14 +729,6 @@ public sealed class CardItem : INotifyPropertyChanged
 
     public string Subtitle => _subtitle ?? _item.CardSubtitle;
 
-    /// <summary>本地媒体库的入库数量变化保持卡片及可见容器，直接通知已绑定文本。</summary>
-    internal void UpdateNavigationText(string title, string subtitle)
-    {
-        if (!IsNavigation) return;
-        if (_title != title) { _title = title; Raise(nameof(Title)); Raise(nameof(TitleVisibility)); }
-        if (_subtitle != subtitle) { _subtitle = subtitle; Raise(nameof(Subtitle)); Raise(nameof(SubtitleVisibility)); }
-    }
-
     /// <summary>
     /// 第三行：这一项属于哪个账号。空串时整行收起。只有多账号主页的继续观看卡会传
     /// <c>sourceLine: true</c>；浏览、搜索和详情货架一律空着。
@@ -693,27 +753,26 @@ public sealed class CardItem : INotifyPropertyChanged
     });
 
     /// <summary>
-    /// The size the card is drawn at, bound by the DataTemplate. Here rather than in the markup so that
-    /// the drawn width is provably the width the bitmap was decoded for; see <see cref="CardSize"/>.
+    /// The size the card is drawn at, bound by the DataTemplate. Image refresh may follow after the
+    /// resize settles; the previous bitmap remains visible until its replacement arrives.
     /// </summary>
     public double CardWidth => _width;
 
     /// <summary>
-    /// 这一张卡换个宽度重画（窗口被拖动时，一面墙上的卡片一起换）。
-    /// <para>
-    /// **宽度不只是画多大**：它是取图要的尺寸、解码宽度和画出来的宽度三件事，所以换宽度就得把图重新取一遍、
-    /// 重新解一遍 —— 旧宽度解出来的图放到新格子里就是一张糊图。
-    /// </para>
+    /// 立即更新这张卡的绘制宽高；已有图片保留到新尺寸图片成功后替换。
+    /// <paramref name="refreshImage"/> 为 false 时只更新几何，窗口停止拖动后由
+    /// <see cref="RefreshPosterSize"/> 补齐解码，避免每一帧重新取图。
     /// <para>
     /// 原地改而不是把卡片换掉：卡片对象活在页面的清单里（<c>LibraryViewModel.Cards</c>），删除、继续观看那一格、
     /// 探针都攥着这些对象；换掉对象等于把那些引用全作废（2026-10-18 探针「删除保持列表位置」就是这么红起来的）。
     /// </para>
     /// </summary>
-    internal void Resize(int width)
+    internal void Resize(int width, bool refreshImage = true)
     {
         if (width <= 0 || width == _width) return;
 
         _width = width;
+        _deferImageRefresh = !refreshImage;
         Raise(nameof(CardWidth));
         Raise(nameof(PosterHeight));
 
@@ -722,11 +781,20 @@ public sealed class CardItem : INotifyPropertyChanged
         _loading = null;
         RaiseImagePending();
 
-        Poster = null;
-        ClearCollageTiles();
+        // 暂离树后旧请求仍可能填回图片；离屏换宽必须放掉它，但不另开新请求。
+        if (!_resizeWanted || Scope is { IsAvailable: false })
+        {
+            Poster = null;
+            ClearCollageTiles();
+            ClearHomeLibraryCoverImages();
+        }
+        if (refreshImage) RefreshPosterSize();
+    }
 
-        // 首图尚未返回也得重启；离屏后只是继续等旧图，不因此开启新宽度请求。
-        // 容器再把它递进来时，EnsurePosterAsync 会按最新宽度取。
+    /// <summary>几何落定后补图；已有目标尺寸图片和仍在途的同尺寸请求均复用。</summary>
+    internal void RefreshPosterSize()
+    {
+        _deferImageRefresh = false;
         if (_resizeWanted) _ = EnsurePosterAsync(_presentation);
     }
 
@@ -738,6 +806,7 @@ public sealed class CardItem : INotifyPropertyChanged
         get => _poster;
         private set
         {
+            _posterWidth = value is null ? 0 : _width;
             if (ReferenceEquals(_poster, value)) return;
             _poster = value;
             Raise();
@@ -765,7 +834,7 @@ public sealed class CardItem : INotifyPropertyChanged
     /// </para>
     /// </summary>
     public bool ImagePending =>
-        _loading is not null && _poster is null && !FolderCollage && !LibraryWall;
+        _homeLibraryCoverPreset is null && _loading is not null && _poster is null && !FolderCollage && !LibraryWall;
 
     /// <summary>「在等图」变了就喊一声 —— 绑定它的那道流光据此起停。</summary>
     private void RaiseImagePending() => Raise(nameof(ImagePending));
@@ -931,6 +1000,23 @@ public sealed class CardItem : INotifyPropertyChanged
         _wanted = true;
         _resizeWanted = true;
         if (presentation is not null) _presentation = presentation;
+        // 重排时容器可能再发 Loaded / 换卡通知。已有画面继续显示，不能借 Ensure 绕过停拖防抖；
+        // 首张仍为空时照常加载，避免新进入视口的卡片被迫等待。真正离屏会清图并解除该标记。
+        if (_deferImageRefresh && (_poster is not null || _collageTiles.Any(image => image is not null)
+            || _homeLibraryCoverImages.Count > 0)) return;
+
+        if (_homeLibraryCoverPreset == Configuration.HomeLibraryCoverPresets.Gradient) return;
+        if (_homeLibraryCoverPreset is not null)
+        {
+            if (!IsNavigation)
+            {
+                await EnsureHomeLibraryCoverAsync(presentation).ConfigureAwait(true);
+                return;
+            }
+            // 订阅入口的预设海报由主页取好直接交进来（见 ApplyHomeLibraryCoverImages），
+            // 不再退回那张会被九宫格复制九份的合成封面；其他导航卡仍走自己那张封面。
+            if (_homeLibraryCoverFromOwner) return;
+        }
 
         if (FolderCollage || LibraryWall)
         {
@@ -938,8 +1024,8 @@ public sealed class CardItem : INotifyPropertyChanged
             return;
         }
 
-        if (_missing || _poster is not null || _loading is not null) return;
-        if (_localPosterPath.Length > 0 || _fetchPoster is not null)
+        if (_missing || (_poster is not null && _posterWidth == _width) || _loading is not null) return;
+        if (_fetchPoster is not null)
         {
             await EnsureNavigationPosterAsync().ConfigureAwait(true);
             return;
@@ -993,7 +1079,7 @@ public sealed class CardItem : INotifyPropertyChanged
                 }
             }, cts.Token).ConfigureAwait(true);
 
-            if (cts.IsCancellationRequested || !scope.IsAvailable) return;
+            if (!ReferenceEquals(_loading, cts) || cts.IsCancellationRequested || !scope.IsAvailable || width != _width) return;
             if (bitmap is null)
             {
                 _missing = !transientFailure; // 只有全部明确缺图才记死；暂态或坏图仍按冷却重试。
@@ -1074,6 +1160,18 @@ public sealed class CardItem : INotifyPropertyChanged
     internal async Task<BitmapImage?> LoadPreviewArtworkAsync(int width, CancellationToken cancellationToken)
     {
         if (width <= 0 || Scope is not { IsAvailable: true } scope) return null;
+
+        // Keep the animated cover rather than replacing it with a server's static Thumb/Backdrop.
+        if (Poster is { } poster && PosterCache.IsAnimated(poster))
+        {
+            if (poster.IsAnimatedBitmap || PosterCache.TryGetAnimation(poster, out _)) return poster;
+            // The active card can outlive compressed-cache eviction. Reload its exact artwork for
+            // the preview, never replace an animated Primary with a static Thumb in that case.
+            if (PosterArtwork is not { } animated) return poster;
+            return await _images.GetDecodedAsync(scope, animated.ItemId, animated.ImageType, animated.Tag,
+                EmbyImageStore.RequestWidth(width), bytes => PosterLoader.DecodeAsync(bytes, width),
+                cancellationToken).ConfigureAwait(true) ?? poster;
+        }
 
         foreach (var imageType in PreviewImageTypes)
         {
@@ -1169,6 +1267,7 @@ public sealed class CardItem : INotifyPropertyChanged
         if (!HeldBy(container)) return;
 
         _resizeWanted = false;
+        _deferImageRefresh = false;
         if (!keepWaiting)
         {
             _holder = null;
@@ -1179,6 +1278,7 @@ public sealed class CardItem : INotifyPropertyChanged
 
         Poster = null;
         ClearCollageTiles();
+        ClearHomeLibraryCoverImages();
     }
 
     /// <summary>导航封面由其属主读取，不捕获媒体服务器来源；保留取消、尺寸和容器需求守卫。</summary>
@@ -1191,8 +1291,7 @@ public sealed class CardItem : INotifyPropertyChanged
         RaiseImagePending();
         try
         {
-            var bytes = await (_fetchPoster is { } fetch ? fetch(loading.Token)
-                : LocalLibraryArtwork.ReadAsync(_localPosterPath, loading.Token)).ConfigureAwait(true);
+            var bytes = await _fetchPoster!(loading.Token).ConfigureAwait(true);
             if (!Current()) return;
             var bitmap = await PosterLoader.DecodeAsync(bytes, width).ConfigureAwait(true);
             if (Current() && _wanted) Poster = bitmap;
@@ -1229,11 +1328,13 @@ public sealed class CardItem : INotifyPropertyChanged
         _holder = null;
         _wanted = false;
         _resizeWanted = false;
+        _deferImageRefresh = false;
         _loading?.Cancel();
         _loading = null;
         RaiseImagePending();
         Poster = null;
         ClearCollageTiles();
+        ClearHomeLibraryCoverImages();
     }
 
     /// <summary>

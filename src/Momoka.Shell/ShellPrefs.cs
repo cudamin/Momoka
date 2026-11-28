@@ -30,6 +30,19 @@ public static class ShellPrefs
     /// <summary>主页只重排已读到的媒体库入口，保留轮播和其它货架。</summary>
     public static event Action<UiSettings>? HomeLibraryEntriesChanged;
 
+    /// <summary>只更新主页媒体库入口的封面显示，切换预设不重新查询媒体数据。</summary>
+    public static event Action<UiSettings>? HomeLibraryCoverChanged;
+
+    public static void NotifyHomeLibraryCover(UiSettings ui) => HomeLibraryCoverChanged?.Invoke(ui);
+
+    /// <summary>
+    /// 主页封面能不能用鼠标拖动翻页（2026-11-23）。只换交互开关，不重读数据、不重排货架 ——
+    /// 接着 <see cref="Changed"/> 走会让一次纯交互切换触发整页重载。
+    /// </summary>
+    public static event Action<UiSettings>? HomeDragPagingChanged;
+
+    public static void ApplyHomeDragPaging(UiSettings ui) => HomeDragPagingChanged?.Invoke(ui);
+
     public static void ApplyHomeLibraryEntries(UiSettings ui)
     {
         ApplySidebar(ui);
@@ -140,20 +153,14 @@ public static class ShellPrefs
     /// <summary>由设置页那一头喊：这一份刚改过，请各位跟上。</summary>
     public static void Apply(UiSettings ui)
     {
+        // 「封面文字对齐」先落地：它只改卡片的排法，改完屏上那些卡片各自重画，不重建货架、不重读条目。
+        CardCaption.Apply(ui.CardCaptionAlignment);
         Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
         ApplyAppearance(ui);
         ApplyDetailLayout(ui);
         ApplyDetailCast(ui);
+        NotifyHomeLibraryCover(ui);
+        ApplyHomeDragPaging(ui);
         Changed?.Invoke(ui);
     }
-
-    /// <summary>
-    /// 代理服务器（设置 → 关于 → 网络）改完的那一根线。设置页在另一个窗口里，而两处消费者都活在这一头：
-    /// 后台媒体库监控手里的 <c>TmdbClient</c>、以及本机整理页面握着的那个客户端。它们各自重建自己的
-    /// HttpClient，新请求就带上新代理；YouTube 那一头不订阅这里 —— 它每次建 WebView2 环境时直接读设置，
-    /// 不缓存旧的代理值。
-    /// </summary>
-    public static event Action<NetworkSettings>? ProxyChanged;
-
-    public static void ApplyProxy(NetworkSettings network) => ProxyChanged?.Invoke(network ?? new NetworkSettings());
 }

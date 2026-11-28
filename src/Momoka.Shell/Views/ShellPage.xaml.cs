@@ -16,7 +16,9 @@ using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
+using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Windowing;
 using Momoka.Updates;
@@ -143,8 +145,20 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private readonly SolidColorBrush _titleInk = new();
 
-    /// <summary>无底板按钮的悬停与按下前景；高对比度下跟随系统文字色。</summary>
+    /// <summary>标题按钮的悬停与按下前景；高对比度下配合高亮底板使用 HighlightText。</summary>
     private readonly SolidColorBrush _titleInkHover = new();
+
+    /// <summary>标题按钮禁用态前景：平底使用 EgTextFaintBrush，暗罩压图使用淡白，高对比度跟随 GrayText。</summary>
+    private readonly SolidColorBrush _titleInkDisabled = new();
+
+    /// <summary>标题按钮与账号按钮的悬停/按下半透明圆角底板；高对比度切到系统 Highlight。</summary>
+    private readonly SolidColorBrush _titleOverlayHover = new();
+
+    /// <inheritdoc cref="_titleOverlayHover"/>
+    private readonly SolidColorBrush _titleOverlayPressed = new();
+
+    private bool _accountPointerOver;
+    private bool _accountPointerPressed;
 
     /// <summary>
     /// 账号那一组（账号 + 设置）的墨。和 <see cref="_titleInk"/> 分开两支：它 2026-10-13 起在侧边栏模式里
@@ -230,6 +244,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         PaintTitleActions();
         WireTitleFeedback();
+        // 标题搜索框的两种用户到访：指针按下（内层 TextBox 会先把事件标掉），以及 Tab 把焦点送进来。
+        TitleSearchBox.AddHandler(PointerPressedEvent,
+            new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true);
+        PreviewKeyDown += OnShellPreviewKeyDown;
 
         // 面包屑那一行的墨：字是我们那个格子自己画的（模板里绑的就是这一支画刷），中间那个人字尖归框架的
         // 模板画、认的是它自己那个键 —— 把同一支挂到那个键上，之后改一次颜色，字和尖一起跟着走。
@@ -295,22 +313,26 @@ public sealed partial class ShellPage : UserControl, IShellActions
         }
     }
 
-    /// <summary>两侧标题按钮所有状态均透明，前景和图标缩放提供反馈；原生焦点框仍由 Button 保留。</summary>
+    /// <summary>标题按钮静止/禁用底板保持透明，悬停和按下叠半透明圆角底板；原生焦点框仍由 Button 保留。</summary>
     private void PaintTitleActions()
     {
         var transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var key in new[]
         {
-            "ButtonBackground", "ButtonBackgroundPointerOver", "ButtonBackgroundPressed",
-            "ButtonBackgroundDisabled", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed",
-            "ButtonBorderBrushDisabled"
+            "ButtonBackground", "ButtonBackgroundDisabled",
+            "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed", "ButtonBorderBrushDisabled"
         })
         {
             Chrome.Resources[key] = transparent;
-            // 账号那一组现在是 Root 的孩子（见 AccountCluster）：它不在 Chrome 的树下，那几支透明底要
-            // 在它自己这一层再说一遍，否则它一悬停就铺出一块默认灰底，和旁边那几颗不一样。
+            // 账号那一组现在是 Root 的孩子（见 AccountCluster）：它不在 Chrome 的树下，状态资源要在
+            // 它自己这一层同步写入，否则它一悬停就铺出一块默认灰底，和旁边那几颗不一样。
             AccountCluster.Resources[key] = transparent;
         }
+
+        Chrome.Resources["ButtonBackgroundPointerOver"] = _titleOverlayHover;
+        Chrome.Resources["ButtonBackgroundPressed"] = _titleOverlayPressed;
+        AccountCluster.Resources["ButtonBackgroundPointerOver"] = _titleOverlayHover;
+        AccountCluster.Resources["ButtonBackgroundPressed"] = _titleOverlayPressed;
     }
 
     /// <summary>只缩放按钮内容，点击范围和非客户区穿透矩形始终保持布局尺寸。</summary>
@@ -328,25 +350,45 @@ public sealed partial class ShellPage : UserControl, IShellActions
             button.KeyUp += OnTitleKeyUp;
             button.IsEnabledChanged += (_, _) =>
             {
-                if (!button.IsEnabled) ScaleTitleButton(button, 1, animate: false);
+                if (!button.IsEnabled)
+                {
+                    ScaleTitleButton(button, 1, animate: false);
+                    if (ReferenceEquals(button, AccountButton)) SetAccountState(over: false, pressed: false);
+                }
             };
-            button.Unloaded += (_, _) => ScaleTitleButton(button, 1, animate: false);
+            button.Unloaded += (_, _) =>
+            {
+                ScaleTitleButton(button, 1, animate: false);
+                if (ReferenceEquals(button, AccountButton)) SetAccountState(over: false, pressed: false);
+            };
         }
     }
 
     private void OnTitlePointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Button { IsEnabled: true } button) ScaleTitleButton(button, 1.08f);
+        if (sender is Button { IsEnabled: true } button)
+        {
+            ScaleTitleButton(button, 1.08f);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: true, pressed: _accountPointerPressed);
+        }
     }
 
     private void OnTitlePointerExited(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Button button && !InsideTitleButton(button, e)) ScaleTitleButton(button, 1);
+        if (sender is Button button && !InsideTitleButton(button, e))
+        {
+            ScaleTitleButton(button, 1);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: false, pressed: false);
+        }
     }
 
     private void OnTitlePointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Button { IsEnabled: true } button) ScaleTitleButton(button, 0.9f);
+        if (sender is Button { IsEnabled: true } button)
+        {
+            ScaleTitleButton(button, 0.9f);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: true, pressed: true);
+        }
     }
 
     private void OnTitlePointerReleased(object sender, PointerRoutedEventArgs e)
@@ -356,25 +398,68 @@ public sealed partial class ShellPage : UserControl, IShellActions
             && e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
             && InsideTitleButton(button, e);
         ScaleTitleButton(button, hover ? 1.08f : 1);
+        if (ReferenceEquals(button, AccountButton)) SetAccountState(over: hover, pressed: false);
     }
 
     private void OnTitlePointerCanceled(object sender, PointerRoutedEventArgs e)
     {
-        if (sender is Button button) ScaleTitleButton(button, 1);
+        if (sender is Button button)
+        {
+            ScaleTitleButton(button, 1);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: false, pressed: false);
+        }
     }
 
     private void OnTitleKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (sender is Button { IsEnabled: true } button &&
             e.Key is Windows.System.VirtualKey.Space or Windows.System.VirtualKey.Enter)
+        {
             ScaleTitleButton(button, 0.9f);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: _accountPointerOver, pressed: true);
+        }
     }
 
     private void OnTitleKeyUp(object sender, KeyRoutedEventArgs e)
     {
         if (sender is Button button &&
             e.Key is Windows.System.VirtualKey.Space or Windows.System.VirtualKey.Enter)
+        {
             ScaleTitleButton(button, 1);
+            if (ReferenceEquals(button, AccountButton)) SetAccountState(over: _accountPointerOver, pressed: false);
+        }
+    }
+
+    /// <summary>
+    /// 标题搜索框的指针入口：按下那一下就算用户要到搜索页，和 2026-11-14「点它进搜索页」同一条路。
+    /// 内层 TextBox 会把 PointerPressed 标掉，所以接线时带 <c>handledEventsToo</c>。
+    /// </summary>
+    private void OnTitleSearchPointerPressed(object sender, PointerRoutedEventArgs args)
+    {
+        var point = args.GetCurrentPoint(TitleSearchBox);
+        if (point.PointerDeviceType != PointerDeviceType.Mouse || point.Properties.IsLeftButtonPressed)
+            ActivateTitleSearch();
+    }
+
+    /// <summary>
+    /// Tab 正在把焦点往标题搜索框里送：先记一下，<see cref="OnTitleSearchGotFocus"/> 只认这一种键盘到访。
+    /// PreviewKeyDown 在原生 Tab 导航之前；标记只活到本轮之后的低优先级回调，焦点没落到搜索框就自然清掉。
+    /// </summary>
+    private void OnShellPreviewKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key != Windows.System.VirtualKey.Tab) return;
+        _titleSearchTabPending = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            () => _titleSearchTabPending = false);
+    }
+
+    private void SetAccountState(bool over, bool pressed)
+    {
+        if (_accountPointerOver == over && _accountPointerPressed == pressed) return;
+        _accountPointerOver = over;
+        _accountPointerPressed = pressed;
+        SyncAccountInk(new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast,
+            _titleStrip == TitleStrip.OnScrim);
     }
 
     private static bool InsideTitleButton(Button button, PointerRoutedEventArgs e)
@@ -448,7 +533,26 @@ public sealed partial class ShellPage : UserControl, IShellActions
         var highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
 
         _titleInk.Color = Ink(highContrast ? "SystemColorWindowTextColor" : onScrim ? "EgOnScrimBrush" : "EgTextBrush");
-        _titleInkHover.Color = Ink(highContrast ? "SystemColorWindowTextColor" : "EgAccentBrush");
+        _titleInkHover.Color = Ink(highContrast ? "SystemColorHighlightTextColor" : "EgAccentBrush");
+        if (highContrast)
+        {
+            _titleInkDisabled.Color = Ink("SystemColorGrayTextColor");
+            _titleOverlayHover.Color = Ink("SystemColorHighlightColor");
+            _titleOverlayPressed.Color = Ink("SystemColorHighlightColor");
+        }
+        else if (onScrim)
+        {
+            var scrim = Ink("EgOnScrimBrush");
+            _titleInkDisabled.Color = Windows.UI.Color.FromArgb(0x66, scrim.R, scrim.G, scrim.B);
+            _titleOverlayHover.Color = Windows.UI.Color.FromArgb(0x23, 0xFF, 0xFF, 0xFF);
+            _titleOverlayPressed.Color = Windows.UI.Color.FromArgb(0x37, 0xFF, 0xFF, 0xFF);
+        }
+        else
+        {
+            _titleInkDisabled.Color = Ink("EgTextFaintBrush");
+            _titleOverlayHover.Color = Ink("EgOverlayHoverBrush");
+            _titleOverlayPressed.Color = Ink("EgOverlayPressedBrush");
+        }
         _trailInk.Color = Ink(highContrast ? "SystemColorWindowTextColor" : onScrim ? "EgOnScrimBrush" : "EgTextDimBrush");
         AppTitleLabel.Foreground = _titleInk;
 
@@ -457,39 +561,47 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 有图（OnScrim）与页面自己洗过（PagePainted）两档本来就不涂，现在三种页型一致。
         TrailBar.Background = null;
 
-        // 状态画刷对象保持不变，主题切换只修改颜色；悬停以图标前景反馈，不铺背景。停用那一档也指回
-        // 静止那支（见 _titleInk 的注释）：走不动的箭头不再变淡。
+        // 状态画刷对象保持不变，主题、高对比度与悬停状态通过颜色原位更新。
         AppTitleBar.Resources["ButtonForeground"] = _titleInk;
         AppTitleBar.Resources["ButtonForegroundPointerOver"] = _titleInkHover;
         AppTitleBar.Resources["ButtonForegroundPressed"] = _titleInkHover;
-        AppTitleBar.Resources["ButtonForegroundDisabled"] = _titleInk;
+        AppTitleBar.Resources["ButtonForegroundDisabled"] = _titleInkDisabled;
 
-        // 账号那几样直接写在元素上，不走键：那行字一个走 FontWeight、一个走 EgDataStyle，而样式自己设了
-        // Foreground —— 写在元素上的值压得过样式里的 setter，写进字典里的键则压不过。
-        //
-        // 它自己那两支墨（见 _accountInk）：2026-11-13 起这颗两种模式都在标题栏右上角，压在那一层材质上，
-        // 有剧照那几页就跟着浅墨走 —— 不再有「在栏里、压栏底色」那一档。
-        var accountOnScrim = onScrim;
-        _accountInk.Color = Ink(highContrast ? "SystemColorWindowTextColor" : accountOnScrim ? "EgOnScrimBrush" : "EgTextBrush");
-        _accountInkDim.Color = Ink(highContrast ? "SystemColorWindowTextColor" : accountOnScrim ? "EgOnScrimDimBrush" : "EgTextDimBrush");
-        AccountUser.Foreground = _accountInk;
-        AccountDot.Foreground = _accountInkDim;
-        AccountServer.Foreground = _accountInkDim;
-        AccountChevron.Foreground = _accountInkDim;
-        AccountGlyph.Foreground = _accountInk;
+        SyncAccountInk(highContrast, onScrim);
         // 栏底那颗设置（页脚项）不在这里涂：它的墨归 NavigationViewItemForeground，见 Palette.xaml。
 
         // 系统那三颗归窗口画：它们不在这棵树上，是 Win32 的非客户区。洗过那一档跟着「不在图上」走 ——
         // 那时它们压的是页面洗出来的正文底色，白墨在一套浅色主题上就没了。
         _window?.SetCaptionOnScrim(onScrim);
-
-        static Windows.UI.Color Ink(string key) => Application.Current.Resources[key] switch
-        {
-            SolidColorBrush brush => brush.Color,
-            Windows.UI.Color color => color,
-            _ => Microsoft.UI.Colors.White
-        };
     }
+
+    private void SyncAccountInk(bool highContrast, bool onScrim)
+    {
+        // 账号那几样直接写在元素上，不走键：高对比度悬停/按下匹配 HighlightText，确保对比度。
+        if (highContrast && (_accountPointerOver || _accountPointerPressed))
+        {
+            var highlightText = Ink("SystemColorHighlightTextColor");
+            _accountInk.Color = highlightText;
+            _accountInkDim.Color = highlightText;
+        }
+        else
+        {
+            _accountInk.Color = Ink(highContrast ? "SystemColorWindowTextColor" : onScrim ? "EgOnScrimBrush" : "EgTextBrush");
+            _accountInkDim.Color = Ink(highContrast ? "SystemColorWindowTextColor" : onScrim ? "EgOnScrimDimBrush" : "EgTextDimBrush");
+        }
+        AccountUser.Foreground = _accountInk;
+        AccountDot.Foreground = _accountInkDim;
+        AccountServer.Foreground = _accountInkDim;
+        AccountChevron.Foreground = _accountInkDim;
+        AccountGlyph.Foreground = _accountInk;
+    }
+
+    private static Windows.UI.Color Ink(string key) => Application.Current.Resources[key] switch
+    {
+        SolidColorBrush brush => brush.Color,
+        Windows.UI.Color color => color,
+        _ => Microsoft.UI.Colors.White
+    };
 
     /// <summary>
     /// The settings document, for the three places routing reads it: the auto-login decision, the server
@@ -662,6 +774,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         if (_services is null) return;
         _window = window;
+        _services.GetRequiredService<Media.DoubanSession>().Attach(Root);
         Player.Attach(_services.GetRequiredService<PlayerViewModel>(), this, window);
         AttachMusic();
         Player.ViewModel.Noticed += Notify;
@@ -686,6 +799,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Player.ViewModel.PlayerDialogRequested += OnPlayerDialogRequested;
         Player.ViewModel.DanmakuRequested += OnDanmakuRequested;
         Player.ViewModel.QueueRequested += OnQueueRequested;
+        Player.ViewModel.QueueManagementRequested += OnQueueManagementRequested;
 
         // 详情页要认显示器多大（纸面上沿那条线跟着显示器走，见 DetailHero.PaperLineFor），挂在这一个事件上
         // 而不是 OpenDetail 里：后退/前进重建的详情页实例不走 OpenDetail，却一样要从外壳领窗口。
@@ -724,6 +838,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
+        _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Dispose();
+        _services?.GetService<Media.DoubanSession>()?.Dispose();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
         _aggregateLoads.Cancel();
@@ -754,6 +870,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Player.ViewModel.PlayerDialogRequested -= OnPlayerDialogRequested;
         Player.ViewModel.DanmakuRequested -= OnDanmakuRequested;
         Player.ViewModel.QueueRequested -= OnQueueRequested;
+        Player.ViewModel.QueueManagementRequested -= OnQueueManagementRequested;
         Player.ViewModel.Noticed -= Notify;
         Player.ViewModel.RefreshRequested -= RefreshActive;
         Player.ViewModel.PreparePresentation = null;
@@ -869,6 +986,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
         catch (Exception error) { Notify($"播放队列：{error.Message}", InfoBarSeverity.Error); }
     }
 
+    private async void OnQueueManagementRequested()
+    {
+        if (_shutdownTask is not null || Root.XamlRoot is not { } root) return;
+        _window?.Activate();
+        try { await Player.ShowQueueManagementAsync(root); }
+        catch (Exception error) { Notify($"播放队列：{error.Message}", InfoBarSeverity.Error); }
+    }
+
     private async void OnDanmakuRequested()
     {
         if (_danmakuDialogOpen || Root.XamlRoot is not { } root || !Player.ViewModel.DanmakuAvailable) return;
@@ -879,9 +1004,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = "弹幕设置与匹配",
+            Title = UiText.Translate("弹幕设置与匹配"),
             Content = panel,
-            CloseButtonText = "关闭",
+            CloseButtonText = UiText.Translate("关闭对话框"),
             DefaultButton = ContentDialogButton.Close,
         };
         try { await dialog.ShowAsync().AsTask().ConfigureAwait(true); }
@@ -1198,10 +1323,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     public void ShowAccount(string? user, string? server)
     {
-        AccountUser.Text = string.IsNullOrWhiteSpace(user) ? "未登录" : user;
-        AccountServer.Text = string.IsNullOrWhiteSpace(server) ? "未连接服务器" : server;
+        AccountUser.Text = string.IsNullOrWhiteSpace(user) ? UiText.Translate("未登录") : user;
+        AccountServer.Text = string.IsNullOrWhiteSpace(server) ? UiText.Translate("未连接服务器") : server;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(AccountButton,
-            $"账号与服务器：{AccountUser.Text} · {AccountServer.Text}");
+            UiText.Format("账号与服务器：{0} · {1}", AccountUser.Text, AccountServer.Text));
     }
 
     /// <summary>
@@ -1232,7 +1357,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
             Open(typeof(HomePage), new HomeRequest(_services, _libraryViews.ToArray(), _window, OpenSubscription)
             {
                 OpenSubscriptionLibrary = key => GoTo(key),
-                OpenLocalLibrary = id => GoTo(LocalLibraryRequest.Prefix + id),
                 CurrentLibraryViews = () => !_closing && homeScope?.IsCurrent == true && SourcesStamp() == homeSources
                     ? _libraryViews.ToArray() : [],
                 LibraryDirectoryUpdated = (source, views) =>
@@ -1240,7 +1364,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
                     if (!_closing && homeScope?.IsCurrent == true && source.IsAvailable && SourcesStamp() == homeSources)
                         ApplyLibraryDirectory(source, views);
                 }
-            }, "主页", tag);
+            }, UiText.Translate("主页"), tag);
             return;
         }
 
@@ -1259,8 +1383,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         if (tag == MoviePilotCalendarPage.Destination)
         {
-            if (!MoviePilotCalendarAvailable) return;
-            Open(typeof(MoviePilotCalendarPage), new MoviePilotCalendarRequest(_moviePilotService!, Settings.MoviePilot), "日历", tag);
+            if (!CalendarAvailable) return;
+            var request = new MoviePilotCalendarRequest(_moviePilotService, Settings.MoviePilot,
+                _services.GetRequiredService<Momoka.AniBt.AniBtClient>());
+            Open(typeof(MoviePilotCalendarPage), request, UiText.Translate("日历"), tag);
             return;
         }
 
@@ -1271,17 +1397,6 @@ public sealed partial class ShellPage : UserControl, IShellActions
             if (_moviePilotService?.Available != true) return;
             var request = new MoviePilotSubscriptionsRequest(_moviePilotService, tag, OpenSubscription);
             Open(typeof(MoviePilotSubscriptionsPage), request, request.Title, tag);
-            return;
-        }
-
-        if (tag.StartsWith(LocalLibraryRequest.Prefix, StringComparison.Ordinal))
-        {
-            var service = _services.GetRequiredService<Momoka.Shell.Services.LocalLibraryCoordinator>();
-            var id = tag[LocalLibraryRequest.Prefix.Length..];
-            var localLibrary = service.Libraries.FirstOrDefault(library => library.Id == id && !string.IsNullOrWhiteSpace(library.SourceDirectory));
-            if (localLibrary is null) return;
-            var request = new LocalLibraryRequest(service, id, _services.GetRequiredService<Platform.ISystemLauncher>());
-            Open(typeof(LocalLibraryPage), request, localLibrary.Name, tag);
             return;
         }
 
@@ -1322,7 +1437,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         {
             // The frame keeps 设置 reachable, but not 服务器 or 诊断 as separate pages: they are cards in the
             // settings page now, so the fallback opens the settings page on the category that was asked for.
-            Open(typeof(SettingsPage), request, "设置", "settings");
+            Open(typeof(SettingsPage), request, UiText.Translate("设置"), "settings");
             return;
         }
 
@@ -1420,6 +1535,43 @@ public sealed partial class ShellPage : UserControl, IShellActions
         }
 
         _moviePilotWindow.Show(service, keyword, _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), episode);
+    }
+
+    /// <summary>
+    /// 订阅详情里的「搜索资源」：站点表在详情页上确认之后，跳到搜索页的 MoviePilot 资源来源，并立刻用这个词搜一次
+    /// （用户令 2026-11-22「触发搜索后自动跳转到搜索页面，舍弃当前的订阅详情页资源搜索界面」）。
+    /// 搜索页自己的关键词框照旧可用，之后换词重搜走那一页。
+    /// </summary>
+    internal void OpenMoviePilotResourceSearch(string keyword)
+    {
+        if (_services is null) return;
+        var query = keyword.Trim();
+        if (query.Length == 0) return;
+        Log.Info(Category, $"在搜索页搜 MoviePilot 资源：{query}");
+        Open(
+            typeof(LibraryPage),
+            LibraryRequest.Search(_services, query) with { SearchSource = 2, MoviePilotResourceSearchNow = true },
+            LibraryRequest.SearchTitle(query),
+            LibraryRequest.SearchTag);
+    }
+
+    /// <summary>
+    /// 订阅详情的「搜索字幕」：跳到搜索页的 MoviePilot 字幕来源，按这部剧的 MoviePilot 身份直接读字幕
+    /// （字幕接口认 <c>media_id</c>＋<c>media_source</c>，没有按片名的关键词字幕搜索）。
+    /// </summary>
+    internal void OpenMoviePilotDetailSearch(MoviePilotDetailSearch search)
+    {
+        if (_services is null) return;
+        var title = search.Media.Title;
+        Open(
+            typeof(LibraryPage),
+            LibraryRequest.Search(_services, title) with
+            {
+                SearchSource = search.Options.Subtitles ? 3 : 2,
+                MoviePilotDetailSearch = search
+            },
+            LibraryRequest.SearchTitle(title),
+            LibraryRequest.SearchTag);
     }
 
     /// <summary>
@@ -1650,7 +1802,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         ContentFrame.Navigate(typeof(MoviePilotSubscriptionPage), new MoviePilotSubscriptionRequest(service, subscription,
             _session?.IsSignedIn == true ? _session.Capture() : null,
             target => ((IShellActions)this).PlayAsync(target.Item, target.Parent, episodes: target.Episodes),
-            SearchMoviePilotVersions, _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), OpenMoviePilotMedia,
+            OpenMoviePilotResourceSearch, _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), OpenMoviePilotMedia,
             SetTitleStrip: SetTitleStrip,
             SearchAniBt: SearchAniBtVersions,
             Subscribed: subscribed,
@@ -1658,7 +1810,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
             PlayTrailer: item => ((IShellActions)this).PlayAsync(item,
                 choice: new PlaybackChoice(null, null, null, false, 0) { ExactStart = true }),
             Paths: _services.GetRequiredService<AppPaths>(),
-            YouTube: _services.GetRequiredService<YouTubeSession>()), BrowseTransition());
+            YouTube: _services.GetRequiredService<YouTubeSession>(),
+            OpenDetailSearch: OpenMoviePilotDetailSearch), BrowseTransition());
         _trail.Add(new Crumb(subscription.Title, string.Empty));
         _current = null;
         SyncChrome();
@@ -1674,7 +1827,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
             Launcher: _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), OpenMedia: OpenMoviePilotMedia, Media: media,
             SetTitleStrip: SetTitleStrip, Subscribed: OpenMoviePilotSubscriptionsAfterSubscribe,
             Settings: _services.GetRequiredService<ISettingsService>(),
-            YouTube: _services.GetRequiredService<YouTubeSession>()), BrowseTransition());
+            YouTube: _services.GetRequiredService<YouTubeSession>(),
+            // 纯媒体页（搜索/推荐进来的那一种）也有同一排「搜索资源／搜索字幕」：回调不接，两颗键就只是摆着
+            //（用户 2026-11-23 报「点了没触发搜索」「搜索字幕不能选站点」）。
+            OpenResourceSearch: OpenMoviePilotResourceSearch,
+            OpenDetailSearch: OpenMoviePilotDetailSearch), BrowseTransition());
         _trail.Add(new Crumb(media.Display, string.Empty));
         _current = null;
         SyncChrome();
@@ -2212,7 +2369,15 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         // 主页那颗按钮在主页上自己变暗（同两支箭头「走不动就暗」的规矩）：_current 是 "home" 就是已经在主页，
         // 下钻和别的页面会把它清空，那时按钮亮着、一按回主页。
-        HomeButton.IsEnabled = _session?.IsSignedIn == true && (_current != "home" || _librariesFailed);
+        var homeEnabled = _session?.IsSignedIn == true && (_current != "home" || _librariesFailed);
+        if (!homeEnabled && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), HomeButton)
+            && ContentFrame.Content is HomePage homePage)
+        {
+            // 切账号后内容页先被拆掉，焦点会退到这一颗；它一暗，框架就往后把焦点交给标题搜索框
+            // （2026-11-28 自动进搜索页的起点）。变暗之前先把焦点交给主页视口，别让标题栏接住它。
+            homePage.FocusHeaderScroll();
+        }
+        HomeButton.IsEnabled = homeEnabled;
         SyncTitleActions();
 
         ApplyChrome(ContentFrame.CanGoBack, ContentFrame.CanGoForward, _trail.Count);
@@ -2359,19 +2524,27 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void SyncTitleSearch()
     {
-        var shown = SidebarShown && Chrome.Visibility == Visibility.Visible && ActualWidth >= 700;
-        // 搜索页的输入在内容区（标题框点进来的那一只已经移到那里），标题栏这颗在这一页收起，离开再出现。
-        var visible = shown && TitleSearchPage is null;
-        if (TitleSearchPage is null)
-        {
-            TitleSearchBox.Text = string.Empty;
-            TitleSearchBox.PlaceholderText = "搜索媒体库、订阅等";
-        }
-        TitleSearchBox.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (shown) TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420);
+        var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null;
+        var shown = searchBoxArea && ActualWidth >= 700;
+        var searchBoxVisibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        var buttonShown = !SidebarShown || (searchBoxArea && ActualWidth < 700);
+        var buttonVisibility = buttonShown ? Visibility.Visible : Visibility.Collapsed;
+        var utilitiesVisibility = !SidebarShown || buttonShown ? Visibility.Visible : Visibility.Collapsed;
+        var layoutChanged = TitleSearchBox.Visibility != searchBoxVisibility
+            || SearchButton.Visibility != buttonVisibility
+            || TitleUtilities.Visibility != utilitiesVisibility;
 
-        // 那一排里的放大镜只在「框收起来了、这一排又还在」的时候顶班（侧边栏模式那一排整个收着，没有栏里的搜索）。
-        SearchButton.Visibility = SidebarShown ? Visibility.Collapsed : Visibility.Visible;
+        TitleSearchBox.Visibility = searchBoxVisibility;
+        if (shown) TitleSearchBox.Width = Math.Clamp(ActualWidth * 0.30, 220, 420);
+        // 窄窗（< 700px）侧边栏模式下正中搜索框收起，放开标题栏左排放大镜；搜索页自身已有输入框时收起。
+        SearchButton.Visibility = buttonVisibility;
+        TitleUtilities.Visibility = utilitiesVisibility;
+
+        if (layoutChanged)
+        {
+            _sidebarTitleLayoutPending = true;
+            ReportTitleBarHoles();
+        }
     }
 
     /// <summary>
@@ -2537,10 +2710,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// <summary>
     /// The search page: the same grid as every library, with a term behind it instead of a folder.
     /// <para>
-    /// Three callers. 需求 1 的搜索键 opens it with nothing typed yet, and the page focuses its own box; the
-    /// box on that page re-queries in place rather than coming back through here; and a cast card on a detail
-    /// page arrives with a name already, because Emby's <c>People</c> entries carry a name and a portrait but
-    /// no browsable id, so a person's other work is a search and not a folder.
+    /// 标题栏那颗框和左上放大镜都走这里，进页时还没有词，光标由页面放进内容区的输入框；之后换词在那一页原地重查。
+    /// 带词的搜索页（人物、MoviePilot 资源与字幕）各自构造 <see cref="LibraryRequest.Search"/> 直接导航，不经过这里。
     /// </para>
     /// <para>
     /// A top-level destination with a tag of its own, so the trail and 「already there」 all behave the way
@@ -2549,19 +2720,18 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// up while search is showing.
     /// </para>
     /// </summary>
-    internal void OpenSearch(string term = "")
+    internal void OpenSearch()
     {
         if (_services is null) return;
 
-        var query = term.Trim();
-        if (query.Length == 0 && _current == LibraryRequest.SearchTag) return;
+        if (_current == LibraryRequest.SearchTag) return;
 
-        Log.Info(Category, query.Length == 0 ? "打开搜索页" : $"搜索：{query}");
+        Log.Info(Category, "打开搜索页");
 
         Open(
             typeof(LibraryPage),
-            LibraryRequest.Search(_services, query),
-            LibraryRequest.SearchTitle(query),
+            LibraryRequest.Search(_services),
+            LibraryRequest.SearchTitle(string.Empty),
             LibraryRequest.SearchTag);
     }
 
@@ -2754,9 +2924,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
         var sources = session.Sources;
         var aggregate = Settings.AggregateMode;
         AccountIdentityItem.Text = sources.Count == 0
-            ? "尚未登录"
+            ? UiText.Translate("尚未登录")
             : $"{session.ServerDisplayName} · {session.Account?.Username}";
-        AccountOnlineItem.Text = $"{sources.Count} 个账号在线";
+        AccountOnlineItem.Text = UiText.Format("{0} 个账号在线", sources.Count);
         AccountIdentityItem.Visibility = aggregate ? Visibility.Collapsed : Visibility.Visible;
         AccountOnlineItem.Visibility = aggregate ? Visibility.Visible : Visibility.Collapsed;
         RefreshAccountModeVisibility();
@@ -2791,9 +2961,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
                 Content = new TextBlock
                 {
                     // 「已下线」是写进设置的保持状态：重启后这个账号不会自动回来，直到用户再点它登录。
-                    Text = identity + (source?.IsCurrent == true ? "（当前）"
-                        : source is not null ? "（在线）"
-                        : account?.KeptOffline == true ? "（已下线）"
+                    Text = identity + (source?.IsCurrent == true ? UiText.Translate("（当前）")
+                        : source is not null ? UiText.Translate("（在线）")
+                        : account?.KeptOffline == true ? UiText.Translate("（已下线）")
                         : ""),
                     Style = (Style)Application.Current.Resources["EgBodyStyle"],
                     FontSize = (double)Application.Current.Resources["EgCaptionFontSize"],
@@ -2811,7 +2981,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             row.Children.Add(select);
             var offline = new Button
             {
-                Content = "下线",
+                Content = UiText.Translate("下线"),
                 Tag = source,
                 Style = (Style)AccountMenuBody.Resources["AccountActionStyle"],
                 Visibility = aggregate && source is not null ? Visibility.Visible : Visibility.Collapsed

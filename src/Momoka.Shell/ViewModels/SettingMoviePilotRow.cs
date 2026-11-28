@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -69,14 +70,11 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     public partial bool Testing { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AniBtVisibility))]
     public partial bool Enabled { get; set; }
 
-    /// <summary>AniBT 入口是否显示；只在 MoviePilot 启用时可改，关闭 MoviePilot 时整段收起。</summary>
+    /// <summary>AniBT 功能是否启用，包括独立于 MoviePilot 的番剧日历。</summary>
     [ObservableProperty]
     public partial bool AniBtEnabled { get; set; }
-
-    public Visibility AniBtVisibility => Enabled ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// The protocol picker, as the index the ComboBox binds its <c>SelectedIndex</c> to: 0 = http, 1 = https.
@@ -176,7 +174,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
 
     /// <summary>What the button says. While a test runs it is the progress, because a button that still says
     /// 「测试连接」 with a spinner somewhere else is a button the user presses twice.</summary>
-    public string TestLabel => Testing ? "正在测试…" : "测试连接";
+    public string TestLabel => UiText.Translate(Testing ? "正在测试…" : "测试连接");
 
     /// <summary>
     /// The button greys out while a test is in flight. A property rather than a converter, because the page

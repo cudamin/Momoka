@@ -9,6 +9,7 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["banner-cache-fixture"]) { BannerCacheTests.Register(); return TestHarness.Run(); }
         if (args is ["library-anchor-page-fixture"]) return LibraryAnchorTests.Run();
         if (args is ["sidebar-icons-fixture"])
         {
@@ -118,6 +119,7 @@ internal static class Program
         DetailSectionCardTests.Register();
         StoreDetailLayoutTests.Register();
         SubscriptionTrailerLayoutTests.Register();
+        SubscriptionResourceFlowTests.Register();
         StoreTrailerWebTests.Register();
         StoreDetailProbeEvidenceTests.Register();
         ArtworkAmbientTests.Register();

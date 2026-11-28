@@ -36,7 +36,7 @@
         var shell = File.ReadAllText(Path.Combine(SourceRoot, "ShellPage.xaml.cs")).Replace("\r\n", "\n");
         var home = File.ReadAllText(Path.Combine(SourceRoot, "HomePage.xaml.cs")).Replace("\r\n", "\n");
         var generated = "#nullable enable\n// Current tree production control flow, extracted verbatim at every build.\n" +
-            "using Momoka.Emby;\nusing Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Services;\nusing Momoka.MoviePilot;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Navigation;\nusing Microsoft.UI.Xaml.Media.Animation;\nusing Microsoft.Extensions.DependencyInjection;\nnamespace Momoka.Shell.Views;\n" +
+            "using Momoka.Emby;\nusing Momoka.Configuration;\nusing Momoka.Diagnostics;\nusing Momoka.Services;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.Media;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Navigation;\nusing Microsoft.UI.Xaml.Media.Animation;\nusing Microsoft.Extensions.DependencyInjection;\nnamespace Momoka.Shell.Views;\n" +
             between(home, "internal sealed record HomeRequest(\n", "\n/// <summary>\n/// The home page's view.") +
             "\ninternal sealed partial class ShellPage\n{\n" +
             between(shell, "    private const int BrowsePageCacheSize", "\n\n    public FavoritesViewModel") +
@@ -65,8 +65,7 @@
             between(home, "        Loaded += (_, _) =>", "\n    }\n\n    /// <summary>\n    /// Created with the page rather") + "\n    }\n" +
             // 页头滚动状态与绘制在 HomePage.Header.cs / HomePage.Carousel.cs；本夹具只测目录、账号与导航控制流，
             // 这里给提取到的那几处调用留同签名的空实现，不让页头实现细节把整个生成文件拖成不可编译。
-            "    private bool _restoringHeaderScroll;\n    private int _headerRestoreCorrelation = -1;\n" +
-            "    private void ResetHeaderScroll() { if (_restoringHeaderScroll) _headerRestoreCorrelation = -1; PaintInk(); }\n}\n";
+            "    private void ResetHeaderScroll() => PaintInk();\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
             File.WriteAllText(OutputSource, generated, new UTF8Encoding(false));
@@ -78,4 +77,10 @@
                                  OutputSource="$(IntermediateOutputPath)HomeDirectorySources.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)HomeDirectorySources.g.cs" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+    <Using Include="Momoka.Shell.Localization" />
+  </ItemGroup>
 </Project>

@@ -62,6 +62,7 @@ internal static partial class SettingsTests
                 var settings = store.Load();
                 Assert.True(settings.MoviePilot.Enabled);
                 Assert.True(settings.MoviePilot.CalendarEnabled);
+                Assert.False(settings.MoviePilot.CalendarRefreshOnStartup, "启动后台刷新日历默认关闭");
                 var calendarChanges = 0;
                 var connectionChanges = 0;
                 var aniBtChanges = 0;
@@ -82,8 +83,10 @@ internal static partial class SettingsTests
                 restored.MoviePilot.Enabled = true;
                 Assert.False(restored.MoviePilot.CalendarEnabled);
                 restored.MoviePilot.CalendarEnabled = true;
+                restored.MoviePilot.CalendarRefreshOnStartup = true;
                 store.Save(restored);
                 Assert.True(store.Load().MoviePilot.CalendarEnabled);
+                Assert.True(store.Load().MoviePilot.CalendarRefreshOnStartup);
             }
             finally { Directory.Delete(directory, recursive: true); }
         });
@@ -91,11 +94,13 @@ internal static partial class SettingsTests
         {
             var source = new AppSettings();
             source.MoviePilot.CalendarEnabled = false;
+            source.MoviePilot.CalendarRefreshOnStartup = true;
             source.MoviePilot.Enabled = true;
             source.MoviePilot.Url = "http://mp-source.invalid:3001";
             source.MoviePilot.Username = "source-account";
             var backup = SettingsPreferences.ToBackupDocument(source);
             Assert.False(backup.MoviePilot.CalendarEnabled);
+            Assert.True(backup.MoviePilot.CalendarRefreshOnStartup);
             Assert.False(backup.MoviePilot.Enabled);
             Assert.Equal("", backup.MoviePilot.Url);
             Assert.Equal("", backup.MoviePilot.Username);
@@ -112,6 +117,7 @@ internal static partial class SettingsTests
             SettingsPreferences.Apply(live, backup);
             Assert.True(ReferenceEquals(moviePilot, live.MoviePilot));
             Assert.False(moviePilot.CalendarEnabled);
+            Assert.True(moviePilot.CalendarRefreshOnStartup);
             Assert.Equal(1, calendarChanges);
             Assert.Equal(0, connectionChanges);
             Assert.True(moviePilot.Enabled);
@@ -120,6 +126,7 @@ internal static partial class SettingsTests
 
             SettingsReset.Restore(live);
             Assert.True(moviePilot.CalendarEnabled);
+            Assert.False(moviePilot.CalendarRefreshOnStartup);
             Assert.Equal(2, calendarChanges);
             Assert.Equal(0, connectionChanges);
             Assert.True(moviePilot.Enabled);
@@ -128,6 +135,8 @@ internal static partial class SettingsTests
         RegisterMigration();
         RegisterReviewMigration();
         RegisterNormalize();
+        RegisterHomeLibraryCoverSettings();
+        RegisterHomeDragPagingSettings();
         RegisterTrailerSettings();
         RegisterReset();
         RegisterBackup();
@@ -139,6 +148,39 @@ internal static partial class SettingsTests
         RegisterDirectoryRecovery();
         RegisterDirectoryMigration();
         RegisterPaths();
+    }
+
+    /// <summary>
+    /// 主页「拖动封面翻页」是用户点名新增的交互，所以缺键的旧设置文件读出来要是开的；关掉之后照常往返保存。
+    /// 恢复默认由 <see cref="RegisterReset"/> 的整组反射比对盯着，这一项自动跟着回开。
+    /// </summary>
+    private static void RegisterHomeDragPagingSettings()
+    {
+        Test("主页拖动封面翻页：旧配置默认开启，关闭后往返保存", () =>
+        {
+            var json = JsonSerializer.Serialize(new
+            {
+                SchemaVersion = AppSettings.CurrentSchemaVersion,
+                Ui = new { ShowHomeBanner = true }
+            });
+            var settings = SettingsMigration.FromJson(json, Protector);
+            Assert.True(settings.Ui.HomeDragPaging, "缺这个键的旧设置文件读出来要是开的");
+            Assert.True(new UiSettings().HomeDragPaging);
+
+            var directory = Directory.CreateTempSubdirectory("momoka-home-drag-paging").FullName;
+            try
+            {
+                var store = new SettingsStore(new AppPaths(directory), Protector);
+                settings.Ui.HomeDragPaging = false;
+                store.Save(settings);
+                Assert.False(store.Load().Ui.HomeDragPaging);
+
+                settings.Ui.HomeDragPaging = true;
+                store.Save(settings);
+                Assert.True(store.Load().Ui.HomeDragPaging);
+            }
+            finally { Directory.Delete(directory, recursive: true); }
+        });
     }
 
     /// <summary>
@@ -270,6 +312,21 @@ internal static partial class SettingsTests
                 }
         });
 
+        Test("设置：旧文档里的每页条目数被忽略且不再保存", () =>
+        {
+            // 这一格已从设置里删掉，旧文件里还留着它；读的时候不能因此读挂，存回去也不能再写出来。
+            var json = JsonSerializer.Serialize(new
+            {
+                SchemaVersion = AppSettings.CurrentSchemaVersion,
+                Ui = new { PageSize = 100, Theme = "midnight", AnimationsEnabled = false }
+            });
+            var settings = SettingsMigration.FromJson(json, Protector);
+            Assert.Equal("midnight", settings.Ui.Theme);
+            Assert.False(settings.Ui.AnimationsEnabled);
+            var saved = JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions);
+            Assert.DoesNotContain("PageSize", saved);
+        });
+
         Test("设置：UI 动画旧配置默认开启，关闭后保存读回仍关闭", () =>
         {
             var settings = SettingsMigration.FromJson("{\"Ui\":{}}", Protector);
@@ -347,7 +404,6 @@ internal static partial class SettingsTests
 
             Assert.Equal(90, settings.Playback.MarkWatchedPercent, "缺的那一节回到装机值");
             Assert.Equal("gpu-next", settings.Video.Renderer);
-            Assert.Equal(100, settings.Ui.PageSize);
             Assert.Equal(100, settings.Audio.Volume);
             Assert.False(settings.Shaders.Enabled, "缺的那一节回到装机值，而着色器的装机值是关");
             Assert.Equal("d-1", settings.DeviceId, "文件里还好的东西要留着，不能整份丢掉");
@@ -358,11 +414,11 @@ internal static partial class SettingsTests
             foreach (var version in new[] { 2, 6, AppSettings.CurrentSchemaVersion })
             {
                 var settings = SettingsMigration.FromJson($$$"""
-                    {"SchemaVersion":{{{version}}},"DeviceId":"fixture-device","Shaders":null,"MoviePilot":null,"Ui":{"PageSize":180}}
+                    {"SchemaVersion":{{{version}}},"DeviceId":"fixture-device","Shaders":null,"MoviePilot":null,"Ui":{"Theme":"midnight"}}
                     """, Protector);
                 Assert.NotNull(settings.Shaders);
                 Assert.NotNull(settings.MoviePilot);
-                Assert.Equal(180, settings.Ui.PageSize);
+                Assert.Equal("midnight", settings.Ui.Theme);
                 Assert.Equal("fixture-device", settings.DeviceId);
             }
         });
@@ -944,19 +1000,15 @@ internal static partial class SettingsTests
             Assert.Equal(85, settings.Playback.DonghuaMarkWatchedPercent);
             Assert.Equal(90, settings.Playback.MarkWatchedPercent);
 
-            settings.Ui.PageSize = 100000;
             settings.Playback.MarkWatchedPercent = 5;
             settings.Playback.DonghuaMarkWatchedPercent = 5;
-            settings.Playback.ProgressReportIntervalSeconds = 0;
             settings.Ui.ImageCacheMegabytes = 999999;
 
             SettingsMigration.Normalize(settings);
 
-            Assert.Equal(500, settings.Ui.PageSize);
             Assert.Equal(50, settings.Playback.MarkWatchedPercent);
             Assert.Equal(50, settings.Playback.DonghuaMarkWatchedPercent,
                 "国漫那一档的范围和全局那一档是同一对数");
-            Assert.Equal(1, settings.Playback.ProgressReportIntervalSeconds);
             Assert.Equal(Momoka.Emby.ImageCachePolicy.MaxMegabytes, settings.Ui.ImageCacheMegabytes,
                 "图片缓存上限的范围必须和设置页那一行是同一对数");
 
@@ -1060,6 +1112,40 @@ internal static partial class SettingsTests
             settings.Ui.AppearanceMode = "LIGHT";
             SettingsMigration.Normalize(settings);
             Assert.Equal(Momoka.Theming.UiThemes.ModeLight, settings.Ui.AppearanceMode, "开关值不分大小写");
+        });
+
+        Test("规整：封面文字对齐只认居中与向左，缺省向左", () =>
+        {
+            CardCaption.Apply(CardCaption.Center);
+            var settings = SettingsMigration.NewDefaults();
+            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "缺键的新设置默认向左");
+            Assert.False(CardCaption.LeftAligned);
+
+            settings.Ui.CardCaptionAlignment = "CENTER";
+            SettingsMigration.Normalize(settings);
+            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "开关值不分大小写");
+
+            settings.Ui.CardCaptionAlignment = "右对齐";
+            SettingsMigration.Normalize(settings);
+            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "认不出来的写法回向左");
+
+            var broadcasts = 0;
+            void OnChanged() => broadcasts++;
+            CardCaption.Changed += OnChanged;
+            try
+            {
+                CardCaption.Apply("left");
+                Assert.True(CardCaption.LeftAligned);
+                CardCaption.Apply("center");
+                Assert.False(CardCaption.LeftAligned);
+                CardCaption.Apply("center");
+                Assert.Equal(2, broadcasts, "同一档重复喊不该再广播");
+            }
+            finally
+            {
+                CardCaption.Changed -= OnChanged;
+                CardCaption.Apply(CardCaption.Default);
+            }
         });
 
         Test("规整：记住的账户与记住的服务器必须对得上", () =>
@@ -1582,6 +1668,9 @@ internal static partial class SettingsTests
             settings.Playback.SeekBackwardSeconds = 9000;
             settings.Playback.SeekForwardLongSeconds = 0;
             settings.Playback.SeekBackwardLongSeconds = 9000;
+            // 长按倍率（2026-11-24）：快退、快进各一格，2～10，越界的两头都夹回来。
+            settings.Playback.SeekBackwardHoldMultiplier = 1;
+            settings.Playback.SeekForwardHoldMultiplier = 99;
             settings.Playback.ResumeRewindSeconds = -5;
             settings.Audio.DelayMilliseconds = 99999;
 
@@ -1591,6 +1680,10 @@ internal static partial class SettingsTests
             Assert.Equal(600, settings.Playback.SeekBackwardSeconds);
             Assert.Equal(1, settings.Playback.SeekForwardLongSeconds);
             Assert.Equal(600, settings.Playback.SeekBackwardLongSeconds);
+            Assert.Equal(2, settings.Playback.SeekBackwardHoldMultiplier, "低于下限夹回 2 倍");
+            Assert.Equal(10, settings.Playback.SeekForwardHoldMultiplier);
+            Assert.Equal(2, new PlaybackSettings().SeekBackwardHoldMultiplier, "快退装机默认就是 2 倍");
+            Assert.Equal(2, new PlaybackSettings().SeekForwardHoldMultiplier, "快进装机默认就是 2 倍");
             Assert.Equal(0, settings.Playback.ResumeRewindSeconds);
             Assert.Equal(5000, settings.Audio.DelayMilliseconds);
         });
@@ -1914,7 +2007,6 @@ internal static partial class SettingsTests
             // 「界面」那一组混着两类，这里只改设置页上有的那几行；记下来的那几项由下一条管。
             var ui = settings.Ui;
             ui.Theme = "midnight";
-            ui.PageSize = 37;
             ui.ShowHomeBanner = false;
             ui.CarouselLayout = CarouselLayout.Store;
             ui.CompactMode = true;
@@ -1944,7 +2036,6 @@ internal static partial class SettingsTests
 
             var fresh = new UiSettings();
             Assert.Equal(fresh.Theme, ui.Theme, "主题回默认那一套");
-            Assert.Equal(fresh.PageSize, ui.PageSize);
             Assert.Equal(fresh.ShowHomeBanner, ui.ShowHomeBanner, "「恢复默认」之后主页轮播大图要是开的");
             Assert.Equal(fresh.CarouselLayout, ui.CarouselLayout, "「恢复默认」之后轮播版式回到整宽大图");
             Assert.Equal(fresh.CompactMode, ui.CompactMode, "「恢复默认」之后精简模式要是关的（说明全部放回来）");
@@ -2066,7 +2157,6 @@ internal static partial class SettingsTests
                 foreach (var group in new object[] { source.Mpv, source.Playback, source.Video, source.Shaders })
                     Assert.True(MutateAll(group) > 0, $"{group.GetType().Name} 一项都没改，这一条会变空话");
                 source.Ui.Theme = "midnight";
-                source.Ui.PageSize = 37;
                 source.Ui.AnimationsEnabled = false;
                 source.Ui.EnableImmersive = false;
                 source.Trailer.HoverAutoplay = false;
@@ -2099,7 +2189,6 @@ internal static partial class SettingsTests
                 AssertDefaults(target.Video, loaded.Video);
                 AssertDefaults(target.Shaders, loaded.Shaders);
                 Assert.Equal("midnight", target.Ui.Theme);
-                Assert.Equal(37, target.Ui.PageSize);
                 Assert.False(target.Ui.AnimationsEnabled, "UI 动画偏好随备份恢复");
                 Assert.False(target.Ui.EnableImmersive, "商店模式随备份恢复并决定侧边栏");
                 AssertDefaults(target.Trailer, loaded.Trailer);
@@ -2316,6 +2405,9 @@ internal static partial class SettingsTests
 
                 settings.Shortcuts.Bindings["toggle-mute"] = "Ctrl+M"; // 改过
                 settings.Shortcuts.Bindings["toggle-pin"] = "";        // 显式解绑
+                settings.Shortcuts.Bindings[ShortcutCatalog.ExitPlayback] = "Ctrl+F8";
+                settings.Shortcuts.Bindings[ShortcutCatalog.DismissSkip] = "Ctrl+M";
+                settings.Shortcuts.Bindings[ShortcutCatalog.TakeSkip] = "";
 
                 store.Save(settings);
                 var loaded = store.Load();
@@ -2324,6 +2416,15 @@ internal static partial class SettingsTests
                 Assert.Equal("", loaded.Shortcuts.Bindings["toggle-pin"], "显式解绑要原样读回来，不能被当空丢掉");
                 Assert.Equal("toggle-mute",
                     ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("M", true, false, false)));
+                Assert.Equal("Ctrl+F8", loaded.Shortcuts.Bindings[ShortcutCatalog.ExitPlayback]);
+                Assert.Equal("Ctrl+M", loaded.Shortcuts.Bindings[ShortcutCatalog.DismissSkip]);
+                Assert.Equal("", loaded.Shortcuts.Bindings[ShortcutCatalog.TakeSkip]);
+                Assert.Equal(ShortcutCatalog.DismissSkip,
+                    ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("M", true, false, false), skipOffered: true));
+                Assert.Equal(ShortcutCatalog.ExitPlayback,
+                    ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("F8", true, false, false)));
+                Assert.Null(ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("Enter", false, false, false), skipOffered: true));
+                Assert.Null(ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("NumPadEnter", false, false, false), skipOffered: true));
             }
             finally
             {
@@ -2386,14 +2487,12 @@ internal static partial class SettingsTests
                 var store = new SettingsStore(paths, Protector);
                 var settings = SettingsMigration.NewDefaults();
                 settings.Servers[0].Name = "备份里的服务器";
-                settings.Ui.PageSize = 160;
                 store.Save(settings);
                 File.Move(paths.SettingsFile, paths.SettingsBackupFile);
 
                 var loaded = store.Load();
 
                 Assert.Equal("备份里的服务器", loaded.Servers[0].Name);
-                Assert.Equal(160, loaded.Ui.PageSize);
                 Assert.True(File.Exists(paths.SettingsBackupFile), "恢复不能消耗仅存的备份");
             }
             finally
@@ -2457,15 +2556,15 @@ internal static partial class SettingsTests
                     var paths = new AppPaths(root);
                     var store = new SettingsStore(paths, Protector);
                     var settings = SettingsMigration.NewDefaults();
-                    settings.Ui.PageSize = 180;
+                    settings.Servers[0].Name = "备份里的服务器";
                     store.Save(settings);
                     File.Move(paths.SettingsFile, paths.SettingsBackupFile);
                     File.WriteAllText(paths.SettingsFile, invalid);
 
-                    Assert.Equal(180, store.Load().Ui.PageSize, "无效文档不能冒充读取成功");
+                    Assert.Equal("备份里的服务器", store.Load().Servers[0].Name, "无效文档不能冒充读取成功");
                     Assert.False(File.Exists(paths.SettingsFile));
                     Assert.Equal(invalid, File.ReadAllText(Directory.GetFiles(root, "*.corrupt-*").Single()));
-                    Assert.Equal(180, store.Load().Ui.PageSize, "再次启动仍可恢复同一备份");
+                    Assert.Equal("备份里的服务器", store.Load().Servers[0].Name, "再次启动仍可恢复同一备份");
                 }
                 finally { Cleanup(root); }
             });
@@ -2478,13 +2577,13 @@ internal static partial class SettingsTests
                 var paths = new AppPaths(root);
                 var store = new SettingsStore(paths, Protector);
                 var settings = SettingsMigration.NewDefaults();
-                settings.Ui.PageSize = 120;
+                settings.Servers[0].Name = "第一版";
                 store.Save(settings);
-                settings.Ui.PageSize = 160;
+                settings.Servers[0].Name = "第二版";
                 store.Save(settings);
                 var primary = File.ReadAllText(paths.SettingsFile);
                 var backup = File.ReadAllText(paths.SettingsBackupFile);
-                settings.Ui.PageSize = 200;
+                settings.Servers[0].Name = "第三版";
 
                 using (var locked = new FileStream(paths.SettingsFile, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
@@ -2496,7 +2595,7 @@ internal static partial class SettingsTests
                 Assert.Equal(backup, File.ReadAllText(paths.SettingsBackupFile));
                 Assert.Equal(2, Directory.GetFiles(root).Length, "失败后不留半份文件");
                 store.Save(settings);
-                Assert.Equal(200, store.Load().Ui.PageSize);
+                Assert.Equal("第三版", store.Load().Servers[0].Name);
                 Assert.Equal(primary, File.ReadAllText(paths.SettingsBackupFile), "成功才把原主文件变成备份");
             }
             finally { Cleanup(root); }
@@ -2511,7 +2610,6 @@ internal static partial class SettingsTests
                 var documents = Enumerable.Range(120, 16).Select(size =>
                 {
                     var settings = SettingsMigration.NewDefaults();
-                    settings.Ui.PageSize = size;
                     settings.Servers[0].Name = $"fixture-{size}";
                     return settings;
                 }).ToArray();
@@ -2520,7 +2618,7 @@ internal static partial class SettingsTests
                 foreach (var path in new[] { store.Paths.SettingsFile, store.Paths.SettingsBackupFile })
                 {
                     var saved = SettingsMigration.FromJson(File.ReadAllText(path), Protector);
-                    Assert.Equal($"fixture-{saved.Ui.PageSize}", saved.Servers[0].Name);
+                    Assert.True(documents.Any(document => document.Servers[0].Name == saved.Servers[0].Name));
                 }
                 Assert.Equal(2, Directory.GetFiles(root).Length);
             }

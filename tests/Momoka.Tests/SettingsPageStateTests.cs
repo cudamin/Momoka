@@ -9,6 +9,7 @@ using System.Windows.Input;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Services;
 
 namespace Momoka.Tests;
@@ -43,7 +44,9 @@ internal static class SettingsPageStateTests
     public static void Register(string shellAssemblyPath, string sourceRoot)
     {
         var fixture = new ShellFixture(shellAssemblyPath, sourceRoot);
-        PlayerToolsSettingsUiTests.Register(fixture);
+        SettingsScrobblingTests.RegisterState(fixture);
+        SettingsNotificationTests.Register(fixture);
+        UiLanguageDisplayTests.Register(fixture);
         TestHarness.Test("主页位置真实 VM：商店和轮播开关只改变有效值，切回立即恢复保存偏好", () =>
         {
             var settings = new FakeSettings();
@@ -88,7 +91,7 @@ internal static class SettingsPageStateTests
                         foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
                         var carousel = fixture.List(sections[0], "Rows");
                         var layout = fixture.List(sections[1], "Rows");
-                        var homeRows = layout.Cast<object>().Single(row => Label(row) == "媒体库顺序");
+                        var homeRows = layout.Cast<object>().Single(row => Label(row) == "主页栏目顺序");
                         var style = carousel.Cast<object>().Single(row => Label(row) == "轮播图版式");
                         var toggle = carousel.Cast<object>().Single(row => Label(row) == "显示主页轮播大图");
                         var choices = fixture.List(style, "Choices").Cast<object>().ToArray();
@@ -99,16 +102,17 @@ internal static class SettingsPageStateTests
                         fixture.Set(style, "Selected", choices.Single(choice => Label(choice) == "商店版式"));
                         Assert.Equal(CarouselLayout.Store, settings.Settings.Ui.CarouselLayout);
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
-                        Assert.Equal(1, layout.Count);
-                        Assert.True(ReferenceEquals(homeRows, layout[0]));
+                        // 主页版面第一行是「拖动封面翻页」，位置行收起后它仍与排序行一起保留。
+                        Assert.Equal(2, layout.Count);
+                        Assert.True(ReferenceEquals(homeRows, layout[1]));
                         Assert.True(ReferenceEquals(homeRows, fixture.Get<object>(vm, "HomeRows")));
                         Assert.True(ReferenceEquals(style, carousel.Cast<object>().Single(row => Label(row) == "轮播图版式")));
                         Assert.Equal(0, fixture.List(vm, "SettingsSearchResults").Count);
                         Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", oldSuggestion)!);
                         fixture.Set(toggle, "IsOn", false);
-                        Assert.Equal(1, layout.Count);
+                        Assert.Equal(2, layout.Count);
                         fixture.Set(toggle, "IsOn", true);
-                        Assert.Equal(1, layout.Count);
+                        Assert.Equal(2, layout.Count);
                         // 整个轮播关闭再开启会重新创建其从属行；接下来操作当前行，不使用已离树的旧下拉。
                         style = carousel.Cast<object>().Single(row => Label(row) == "轮播图版式");
                         choices = fixture.List(style, "Choices").Cast<object>().ToArray();
@@ -117,18 +121,19 @@ internal static class SettingsPageStateTests
                         Assert.Equal(fixture.Get<string>(fixture.Get<object>(position, "Selected"), "Label"),
                             fixture.Get<string>(fixture.Get<object>(restored, "Selected"), "Label"));
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
-                        Assert.True(ReferenceEquals(homeRows, layout[1]));
+                        // 全宽恢复后行序为「位置、拖动封面翻页、媒体库顺序」，排序行仍在末尾。
+                        Assert.True(ReferenceEquals(homeRows, layout[2]));
                         Assert.True(ReferenceEquals(style, carousel.Cast<object>().Single(row => Label(row) == "轮播图版式")));
                         Assert.Equal(1, fixture.List(vm, "SettingsSearchResults").Count);
                         fixture.Set(toggle, "IsOn", false);
-                        Assert.Equal(1, layout.Count);
-                        fixture.Set(toggle, "IsOn", true);
                         Assert.Equal(2, layout.Count);
+                        fixture.Set(toggle, "IsOn", true);
+                        Assert.Equal(3, layout.Count);
                         Assert.Equal(preference, settings.Settings.Ui.HomeLibraryPlacement);
                         settings.Settings.Ui.CarouselLayout = CarouselLayout.Store;
-                        Assert.Equal(1, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(1), "Rows").Count);
-                        settings.Settings.Ui.CarouselLayout = CarouselLayout.Full;
                         Assert.Equal(2, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(1), "Rows").Count);
+                        settings.Settings.Ui.CarouselLayout = CarouselLayout.Full;
+                        Assert.Equal(3, fixture.List(((IEnumerable)fixture.Invoke(vm, "HomeSections")!).Cast<object>().ElementAt(1), "Rows").Count);
                     }
                     finally { ((IDisposable)vm).Dispose(); }
 
@@ -150,7 +155,7 @@ internal static class SettingsPageStateTests
             fixture.Set(toggle, "IsOn", true);
             Assert.Equal(6, rows.Count);
             Assert.True(ReferenceEquals(toggle, rows[0]));
-            var layoutRow = fixture.List(sections[1], "Rows").Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "媒体库顺序");
+            var layoutRow = fixture.List(sections[1], "Rows").Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "主页栏目顺序");
             Assert.True(ReferenceEquals(layoutRow, fixture.Get<object>(vm, "HomeRows")), "轮播显隐不能把主页排序行的所有者换掉");
             fixture.Set(toggle, "IsOn", false);
             Assert.Equal(1, rows.Count);
@@ -210,7 +215,7 @@ internal static class SettingsPageStateTests
                     Assert.Equal(1, saves);
                     Assert.Equal(1, applied);
                 });
-        TestHarness.Test("详情显示模式：排在按钮材质之前，商店模式收起按钮与背景两组并保留偏好", () =>
+        TestHarness.Test("详情显示模式：排在按钮底色之前，商店模式收起按钮与背景两组并保留偏好", () =>
         {
             var settings = new FakeSettings();
             settings.Settings.Ui.EnableImmersive = true;
@@ -224,19 +229,21 @@ internal static class SettingsPageStateTests
             var section = fixture.Invoke(vm, "DetailAppearanceCard")!;
             fixture.List(vm, "Sections").Add(section);
             var rows = fixture.List(section, "Rows");
-            var mode = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "显示模式");
+            var mode = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "详情页显示模式");
             Assert.Equal("SettingChoiceRow", mode.GetType().Name);
             Assert.Equal("沉浸模式使用标题栏导航；商店模式使用侧边栏和居中搜索框，并立即切换电影、剧、季、单集与 MoviePilot 详情布局，"
                 + "按钮与选择框换成固定材质，下面两组参数随之收起。",
                 fixture.Get<string>(mode, "Note"));
-            // 2026-11-11 用户令：显示模式挪到按钮与选择框背景上方，它决定下面几组在不在。
-            // 亚克力这套：色调 + 两档浓度，没有第四格整体浓度；背景那三行排在按钮之后。
+            // 2026-11-28 用户令「这些按钮改成其他材质」：按钮与闭合框固定走半透明叠层，
+            // 「半透明叠层／亚克力」二选一与两条亚克力浓度退役；设置页只留颜色与底色浓度。
             Assert.True(Labels().SequenceEqual(new[]
             {
-                "显示模式", "按钮与选择框背景", "按钮与选择框颜色", "按钮与选择框染色不透明度（%）",
-                "按钮与选择框明暗不透明度（%）", "背景亚克力色调",
+                "详情页显示模式", "按钮与选择框颜色", "按钮与选择框底色不透明度（%）", "背景亚克力色调",
                 "背景染色不透明度（%）", "背景明暗不透明度（%）"
-            }), "亚克力模式的行集合不对：" + string.Join('|', Labels()));
+            }), "沉浸模式的行集合不对：" + string.Join('|', Labels()));
+            Assert.False(Labels().Any(label => label is "按钮与选择框背景"
+                or "按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）"),
+                "按钮材质旧行没有退役：" + string.Join('|', Labels()));
             var choices = fixture.List(mode, "Choices");
             Assert.True(choices.Cast<object>().Select(choice => fixture.Get<string>(choice, "Label"))
                 .SequenceEqual(new[] { "沉浸模式", "商店模式" }));
@@ -250,14 +257,16 @@ internal static class SettingsPageStateTests
             Assert.False(settings.Settings.Ui.EnableImmersive);
             Assert.True(notifications.SequenceEqual(new[] { "sidebar:False", "appearance:False" }),
                 "商店切换须同步侧栏和详情，不能重查主页：" + string.Join('|', notifications));
-            // 商店模式：按钮与选择框改用固定材质、背景图收起，两组参数都不再生效；整张卡只剩显示模式与
+            // 商店模式：按钮与选择框改用固定材质、背景图收起，两组参数都不再生效；整张卡只剩详情页显示模式与
             // 2026-11-17 新增的「右上角显示」那一行。
-            Assert.True(Labels().SequenceEqual(new[] { "显示模式", "右上角显示" }),
+            Assert.True(Labels().SequenceEqual(new[] { "详情页显示模式", "右上角显示" }),
                 "商店模式没有收起按钮与背景两组：" + string.Join('|', Labels()));
             Assert.Equal("#654321", settings.Settings.Ui.ControlBackgroundColor);
             Assert.Equal("#123456", settings.Settings.Ui.BackdropColor);
             Assert.Equal(37d, settings.Settings.Ui.BackdropTintOpacity);
+            // 退役的亚克力参数不再有界面，但旧存档值要原样保留，切模式不清空偏好。
             Assert.Equal(45d, settings.Settings.Ui.ControlTintOpacity);
+            Assert.True(settings.Settings.Ui.UseAcrylicControls);
             fixture.Set(mode, "Selected", choices[0]!);
             Assert.True(settings.Settings.Ui.EnableImmersive);
             Assert.True(notifications.SequenceEqual(new[] { "sidebar:False", "appearance:False", "sidebar:True", "appearance:True" }));
@@ -267,17 +276,7 @@ internal static class SettingsPageStateTests
             Assert.Equal("#123456", fixture.Get<string>(restoredColor, "Color"));
             var restoredButton = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "按钮与选择框颜色");
             Assert.Equal("#654321", fixture.Get<string>(restoredButton, "Color"));
-            // 切回半透明叠层：三行染色参数收起，底色浓度那一格回来。
-            var material = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "按钮与选择框背景");
-            var materialChoices = fixture.List(material, "Choices");
-            fixture.Set(material, "Selected", materialChoices.Cast<object>().Single(choice =>
-                fixture.Get<string>(choice, "Label") == "半透明叠层"));
-            Assert.False(settings.Settings.Ui.UseAcrylicControls);
-            Assert.True(Labels().Contains("按钮与选择框底色不透明度（%）"), "切回叠层没有恢复底色浓度行");
-            // 只问按钮那两行：背景亚克力那两行也叫「…染色不透明度」，按子串找会把它们一起算进来（沉浸模式下
-            // 它们本来就该在），于是这一条永远红着 —— 2026-11-09 按实际行名收紧。
-            Assert.False(Labels().Any(label => label is "按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）"),
-                "叠层模式仍显示按钮染色参数：" + string.Join('|', Labels()));
+            Assert.True(Labels().Contains("按钮与选择框底色不透明度（%）"), "切回沉浸模式没有恢复底色浓度行");
 
             List<string> Labels() => rows.Cast<object>().Select(row => fixture.Get<string>(row, "Label")).ToList();
         });
@@ -342,6 +341,14 @@ internal static class SettingsPageStateTests
             Assert.Contains("AppearanceModeRow(ui)", card);
             Assert.Contains("TransparencyRow(ui)", card);
             Assert.Contains("ThemeSwatches(ui)", card);
+            // 2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」：界面卡里这一行只换卡片的排法，
+            // 写回设置后当场喊 CardCaption.Apply，不走 ShellPrefs.Apply 那根会让主页重读货架的线。
+            Assert.Contains("Choice(\"封面文字对齐\", CardCaptionAlignments,", card);
+            Assert.Contains("CardCaption.Apply(value)", card);
+            Assert.Contains("(\"居中\", CardCaption.Center)", source);
+            Assert.Contains("(\"向左对齐\", CardCaption.Left)", source);
+            Assert.True(System.Text.RegularExpressions.Regex.IsMatch(card, @"InterfaceLanguageRow\(ui\)\s*\};"),
+                "界面语言必须是界面卡片的最后一行");
             Assert.DoesNotContain("AccentColorRow(ui)", card);
             Assert.DoesNotContain("StartupRow()", card);
 
@@ -526,6 +533,105 @@ internal static class SettingsPageStateTests
             Assert.Equal(0, Top(fixture.Get<object>(second, "DividerThickness")));
         });
 
+        TestHarness.Test("设置卡片说明：独立于精简模式显隐，空白折叠且英文前缀拆分正确", () =>
+        {
+            var blank = fixture.NewSection("关于", "空白卡", "   ");
+            Assert.Equal("Collapsed", fixture.Get<object>(blank, "DescriptionVisibility").ToString());
+
+            var withPrefix = fixture.NewSection("视频输出", "着色器", "自动保存，下次播放生效。 预设与着色器开关相互独立。");
+            var prefixOnly = fixture.NewSection("视频输出", "基础输出", "自动保存，下次播放生效。");
+            Assert.Equal("Visible", fixture.Get<object>(withPrefix, "DescriptionVisibility").ToString());
+
+            fixture.SetStatic("SettingRow", "NotesHidden", true);
+            try
+            {
+                Assert.Equal("Visible", fixture.Get<object>(withPrefix, "DescriptionVisibility").ToString(),
+                    "隐藏功能下方说明不能把卡片级别的 Description 收起");
+            }
+            finally { fixture.SetStatic("SettingRow", "NotesHidden", false); }
+
+            fixture.WithUiLanguage(UiLanguages.English, () =>
+            {
+                Assert.Equal("Saves automatically; applies to the next playback.",
+                    fixture.Get<string>(prefixOnly, "DisplayDescription"));
+                Assert.Equal("Saves automatically; applies to the next playback. Presets and shader enablement are independent.",
+                    fixture.Get<string>(withPrefix, "DisplayDescription"));
+            });
+        });
+
+        TestHarness.Test("设置行：响应式控件列宽按 580 阈值与 0.01 滞回切换并通知页面所有行", () =>
+        {
+            static double ColumnWidth(object row)
+            {
+                var gridLength = row.GetType().GetProperty("ControlColumnWidth")!.GetValue(row)!;
+                return (double)gridLength.GetType().GetProperty("Value")!.GetValue(gridLength)!;
+            }
+
+            var restore = fixture.GetStatic<double>("SettingRow", "CurrentControlColumnWidth");
+            var row = fixture.NewRow("SettingFactRow", "行宽", "说明", "值", null, null);
+            var vm = fixture.NewViewModel();
+            fixture.List(vm, "Sections").Add(fixture.NewSection(row));
+            var changes = new List<string>();
+            ((INotifyPropertyChanged)row).PropertyChanged += (_, args) => changes.Add(args.PropertyName ?? "");
+            try
+            {
+                Assert.Equal(180d, (double)fixture.InvokeStatic("SettingRow", "ComputeControlColumnWidth", 400d)!);
+                Assert.Equal(180d, (double)fixture.InvokeStatic("SettingRow", "ComputeControlColumnWidth", 579.9d)!);
+                foreach (var wide in new[] { 580d, 900d, 0d, -50d, double.NaN })
+                    Assert.Equal(320d, (double)fixture.InvokeStatic("SettingRow", "ComputeControlColumnWidth", wide)!);
+
+                Assert.True((bool)fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", 320d)!
+                    || Math.Abs(fixture.GetStatic<double>("SettingRow", "CurrentControlColumnWidth") - 320d) < 0.01);
+                Assert.False((bool)fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", 320.005d)!);
+                Assert.True((bool)fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", 180d)!);
+                Assert.Equal(180d, fixture.GetStatic<double>("SettingRow", "CurrentControlColumnWidth"));
+                Assert.Equal(180d, ColumnWidth(row));
+                Assert.False((bool)fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", 180.005d)!);
+
+                fixture.Invoke(vm, "RefreshControlColumnWidth");
+                Assert.Equal(1, changes.Count(name => name == "ControlColumnWidth"));
+
+                Assert.True((bool)fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", 320d)!);
+                fixture.Invoke(vm, "RefreshControlColumnWidth");
+                Assert.Equal(320d, ColumnWidth(row));
+                Assert.Equal(2, changes.Count(name => name == "ControlColumnWidth"));
+            }
+            finally
+            {
+                fixture.InvokeStatic("SettingRow", "SetControlColumnWidth", restore);
+                ((IDisposable)vm).Dispose();
+            }
+        });
+
+        TestHarness.Test("音频输出：直通卡片拆为五个独立开关并逐项持久化", () =>
+        {
+            var settings = new FakeSettings();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            try
+            {
+                var passthrough = ((IEnumerable)fixture.Invoke(vm, "AudioSections")!).Cast<object>()
+                    .Single(card => fixture.Get<string>(card, "Title") == "直通");
+                var rows = fixture.List(passthrough, "Rows").Cast<object>().ToArray();
+                Assert.Equal(5, rows.Length);
+                Assert.Equal(5, (int)fixture.InvokeStatic("SettingsViewModel", "Containers", passthrough)!);
+                Assert.True(rows.All(row => row.GetType().Name == "SettingToggleRow"));
+                Assert.True(rows.Select(row => fixture.Get<string>(row, "Label"))
+                    .SequenceEqual(new[] { "直通 AC3", "直通 EAC3", "直通 DTS", "直通 DTS-HD", "直通 TrueHD" }));
+                foreach (var row in rows)
+                    Assert.Contains("mpv：audio-spdif", fixture.Get<string>(row, "Note"));
+
+                var trueHd = rows[4];
+                fixture.Set(trueHd, "IsOn", true);
+                Assert.True(settings.Settings.Audio.PassthroughCodecs.Contains("truehd", StringComparer.OrdinalIgnoreCase));
+                Assert.Equal(1, settings.TrySaveCalls);
+                fixture.Set(trueHd, "IsOn", false);
+                Assert.False(settings.Settings.Audio.PassthroughCodecs.Contains("truehd", StringComparer.OrdinalIgnoreCase));
+                Assert.Equal(2, settings.TrySaveCalls);
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
+
         // 2026-10-27 用户令：弹幕一页先拆成四张卡，同日又令「删除这个」，最下面那张「应用凭据」整张退役。
         // 2026-11-02 接 danmu_api 后新增「来源与聚合」卡；整页 Reload 要碰字体、音频设备与预览（native），
         // 所以这里只量源码里的建卡接线：四张卡的次序与标题、凭据行是否彻底离开这份行表、
@@ -557,7 +663,9 @@ internal static class SettingsPageStateTests
             foreach (var (category, title) in new[]
             {
                 ("主页", "轮播图"), ("主页", "主页版面"),
-                ("播放行为", "播放行为"), ("播放行为", "跳转与步长"), ("播放行为", "音轨"),
+                // 2026-11-24 四颗方向键的步长从「跳转与步长」搬到快捷键页（SettingsSearchTests 另有分区与步长位置的断言），
+                // 播放行为只剩三张自家卡。
+                ("播放行为", "播放行为"), ("播放行为", "音轨"), ("播放行为", "资源筛选"), ("播放行为", "截图"),
                 ("音频输出", "输出设备"), ("音频输出", "响度"), ("音频输出", "直通"),
                 ("字幕", "字幕"), ("字幕", "字幕外观"), ("字幕", "编码与画面"),
                 ("关于", "关于"), ("关于", "启动"), ("关于", "更新"), ("关于", "网络"), ("关于", "文件与缓存"), ("关于", "备份与恢复")
@@ -566,6 +674,8 @@ internal static class SettingsPageStateTests
                 Assert.True(fixture.ViewModelSource.Contains($"new SettingSection(\"{category}\", \"{title}\"", StringComparison.Ordinal),
                     $"{category} 分类少了「{title}」那张卡");
             }
+            Assert.False(fixture.ViewModelSource.Contains("new SettingSection(\"播放行为\", \"跳转与步长\"", StringComparison.Ordinal),
+                "步长卡已经搬去快捷键页，播放行为不该再留一张");
             // 主卡用的是 TranslationCardTitle 常量（探针与刷新都按它找），另外两张写的是字面量。
             Assert.True(translation.Contains("new SettingSection(\"字幕\", TranslationCardTitle", StringComparison.Ordinal),
                 "实时字幕翻译少了主开关那张卡");
@@ -574,10 +684,38 @@ internal static class SettingsPageStateTests
                     $"实时字幕翻译少了「{title}」那张卡");
             Assert.True(fixture.ViewModelSource.Contains("AddCards(HomeSections());", StringComparison.Ordinal)
                 && fixture.ViewModelSource.Contains("AddCards(PlaybackSections());", StringComparison.Ordinal)
+                && fixture.ViewModelSource.Contains("AddCards(ShortcutSections());", StringComparison.Ordinal)
                 && fixture.ViewModelSource.Contains("AddCards(AudioSections());", StringComparison.Ordinal)
                 && fixture.ViewModelSource.Contains("AddCards(SubtitleSections());", StringComparison.Ordinal)
                 && fixture.ViewModelSource.Contains("AddCards(AboutSections());", StringComparison.Ordinal),
                 "ReloadAsync 没有把拆开的分区卡都加进 Sections");
+        });
+
+        // 用户令 2026-11-28「在设置关于中新增一个问题反馈栏」：这一行只把默认浏览器叫到本项目的 Issues 页。
+        // 和目录那几颗按钮不同，它走 OpenUrl 而不是 OpenFolder；地址写错或者那头没接上，屏上只是一行点了没反应。
+        TestHarness.Test("关于：问题反馈行打开本项目 Issues 页，不写设置（真实行命令）", () =>
+        {
+            var settings = new FakeSettings();
+            var launcher = fixture.NewLauncher();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, launcher);
+            try
+            {
+                var rows = ((IEnumerable)fixture.Invoke(vm, "AboutSections")!)
+                    .Cast<object>()
+                    .SelectMany(card => fixture.List(card, "Rows").Cast<object>())
+                    .ToArray();
+                var feedback = rows.Single(row => fixture.Get<string>(row, "Label") == AboutFacts.FeedbackLabel);
+                Assert.Equal("Visible", fixture.Get<object>(feedback, "ActionVisibility").ToString());
+                Assert.Equal(0, fixture.Get<string>(feedback, "Value").Length);
+
+                fixture.Command(feedback, "RunCommand").Execute(null);
+
+                Assert.Equal(AboutFacts.IssuesUrl, launcher.OpenedUrls.Single());
+                Assert.Equal(0, launcher.Opened.Count);
+                Assert.Equal(0, settings.TrySaveCalls);
+            }
+            finally { ((IDisposable)vm).Dispose(); }
         });
 
         TestHarness.Test("R-060 关于四目录共用 Task 入口，截图不再自行建目录（源码接线）", () =>
@@ -771,7 +909,6 @@ internal static class SettingsPageStateTests
     internal sealed class FakeSettings : ISettingsService
     {
         public AppSettings Settings { get; } = new();
-        public int PageSize => 50;
         public bool NextSaveSucceeds { get; set; } = true;
         public bool Unsaved { get; private set; }
         public int TrySaveCalls { get; private set; }
@@ -904,12 +1041,41 @@ internal static class SettingsPageStateTests
             _shell.GetType("Momoka.Shell.ViewModels." + type, throwOnError: true)!
                 .GetProperty(name, Members | BindingFlags.Static)!.SetValue(null, value);
 
-        public object NewSection(params object[] rows)
+        public T GetStatic<T>(string type, string name) =>
+            (T)_shell.GetType("Momoka.Shell.ViewModels." + type, throwOnError: true)!
+                .GetProperty(name, Members | BindingFlags.Static)!.GetValue(null)!;
+
+        public object? InvokeStatic(string type, string name, params object?[] args) =>
+            _shell.GetType("Momoka.Shell.ViewModels." + type, throwOnError: true)!
+                .GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)!
+                .Invoke(null, args);
+
+        public void WithUiLanguage(string language, Action verify)
+        {
+            var property = _shell.GetType("Momoka.Shell.Localization.UiText", throwOnError: true)!
+                .GetProperty("Language", BindingFlags.Static | BindingFlags.Public)!;
+            var original = (string)property.GetValue(null)!;
+            try
+            {
+                property.SetValue(null, language);
+                verify();
+            }
+            finally { property.SetValue(null, original); }
+        }
+
+        public string TranslateUiText(string source) =>
+            (string)_shell.GetType("Momoka.Shell.Localization.UiText", throwOnError: true)!
+                .GetMethod("Translate", BindingFlags.Static | BindingFlags.Public)!
+                .Invoke(null, [source])!;
+
+        public object NewSection(params object[] rows) => NewSection("关于", "草稿卡", "隔离测试", rows);
+
+        public object NewSection(string category, string title, string description, params object[] rows)
         {
             var rowType = _shell.GetType("Momoka.Shell.ViewModels.SettingRow", throwOnError: true)!;
             var array = Array.CreateInstance(rowType, rows.Length);
             for (var index = 0; index < rows.Length; index++) array.SetValue(rows[index], index);
-            return NewRow("SettingSection", "关于", "草稿卡", "隔离测试", array);
+            return NewRow("SettingSection", category, title, description, array);
         }
 
         public void ReenterCached(object vm)
@@ -931,16 +1097,24 @@ internal static class SettingsPageStateTests
     }
 }
 
-/// <summary>只记录或抛出假异常，不打开 Explorer、不建目录、不调用真实平台 API。</summary>
+/// <summary>只记录或抛出假异常，不打开 Explorer、不打开浏览器、不建目录、不调用真实平台 API。</summary>
 public class SettingsPageStateLauncherProxy : DispatchProxy
 {
     public Exception? Error { get; set; }
     public ConcurrentQueue<string> Opened { get; } = new();
+    public ConcurrentQueue<string> OpenedUrls { get; } = new();
     public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
-        if (method?.Name != "OpenFolder") throw new InvalidOperationException("仅授权假目录 launcher");
+        if (method?.Name == "OpenUrl")
+        {
+            OpenedUrls.Enqueue((string)args![0]!);
+            Called.TrySetResult();
+            if (Error is { } urlError) throw urlError;
+            return null;
+        }
+        if (method?.Name != "OpenFolder") throw new InvalidOperationException("仅授权假目录与 URL launcher");
         Opened.Enqueue((string)args![0]!);
         Called.TrySetResult();
         if (Error is { } error) throw error;

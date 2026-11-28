@@ -13,10 +13,20 @@ internal static class NeutralFeedbackTests
         {
             var search = View("LibraryPage.xaml").Descendants().Single(element => Name(element) == "SearchInput");
             var resources = search.Elements().Single(element => element.Name.LocalName == "AutoSuggestBox.Resources");
-            Assert.Equal("EgBorderBrush", resources.Elements().Single(element =>
-                element.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").Attribute("ResourceKey")?.Value);
-            Assert.Equal("1", resources.Elements().Single(element =>
-                element.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
+            var presentation = resources.Name.Namespace;
+            var themes = resources.Element(presentation + "ResourceDictionary")!
+                .Element(presentation + "ResourceDictionary.ThemeDictionaries")!;
+            foreach (var key in new[] { "Dark", "Light" })
+            {
+                var dict = themes.Elements(presentation + "ResourceDictionary")
+                    .Single(element => element.Attribute(Xaml + "Key")?.Value == key);
+                Assert.Equal("EgBorderBrush", dict.Elements().Single(element =>
+                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderBrushFocused").Attribute("ResourceKey")?.Value);
+                Assert.Equal("1", dict.Elements().Single(element =>
+                    element.Attribute(Xaml + "Key")?.Value == "TextControlBorderThemeThicknessFocused").Value);
+            }
+            Assert.NotNull(themes.Elements(presentation + "ResourceDictionary")
+                .SingleOrDefault(element => element.Attribute(Xaml + "Key")?.Value == "HighContrast"));
             Assert.Equal("OnSearchSubmitted", search.Attribute("QuerySubmitted")?.Value);
             Assert.Equal("OnSearchTextChanged", search.Attribute("TextChanged")?.Value);
             var palette = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Palette.xaml"));
@@ -63,7 +73,7 @@ internal static class NeutralFeedbackTests
             Assert.Equal("{ThemeResource EgTextBrush}", Setter(style, "Foreground"));
             Assert.Equal("48", Setter(style, "Width"));
             Assert.Equal("48", Setter(style, "Height"));
-            Assert.Equal("24", Setter(style, "CornerRadius"));
+            Assert.Equal("{StaticResource EgOverlayPlayCornerRadius}", Setter(style, "CornerRadius"));
             Assert.Equal("0", Setter(style, "BorderThickness"));
             var glyph = styles.Descendants().Single(element => element.Attribute(Xaml + "Key")?.Value == "EgPlayGlyphStyle");
             Assert.Equal("20", Setter(glyph, "FontSize"));
@@ -85,8 +95,8 @@ internal static class NeutralFeedbackTests
             Assert.False(constructor.Contains("Paint();", StringComparison.Ordinal), "悬停或焦点不应反复重设同一封面样式");
             Assert.Equal(2, constructor.Split("AnimateCard();", StringSplitOptions.None).Length - 1,
                 "指针与焦点仍须各自更新动画");
-            Assert.True(constructor.Contains("new ImageArrivalFade(Poster)", StringComparison.Ordinal),
-                "海报须按实际图片Source到达启动淡入");
+            Assert.True(constructor.Contains("new ImageArrivalFade(Poster, () => Card)", StringComparison.Ordinal),
+                "首次图片Source到达淡入，同一张卡换清晰度保持可见");
         });
 
         Test("中性反馈：播放键探针先应用模板，异常时也恢复默认态", () =>
@@ -108,6 +118,9 @@ internal static class NeutralFeedbackTests
             var card = View("PosterCard.xaml");
             var button = card.Descendants().Single(element => Name(element) == "PlayButton");
             var resources = button.Elements().Single(element => element.Name.LocalName == "Button.Resources");
+            var presentation = resources.Name.Namespace;
+            var themes = resources.Element(presentation + "ResourceDictionary")!
+                .Element(presentation + "ResourceDictionary.ThemeDictionaries")!;
             var expected = new Dictionary<string, string>
             {
                 ["ButtonBackgroundPointerOver"] = "EgPlayGlassHoverBrush",
@@ -115,10 +128,17 @@ internal static class NeutralFeedbackTests
                 ["ButtonForegroundPointerOver"] = "EgTextOnAccentBrush",
                 ["ButtonForegroundPressed"] = "EgTextOnAccentBrush"
             };
-            Assert.Equal(expected.Count, resources.Elements().Count());
-            foreach (var (key, role) in expected)
-                Assert.Equal(role, resources.Elements().Single(element =>
-                    element.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value);
+            foreach (var themeKey in new[] { "Dark", "Light" })
+            {
+                var dict = themes.Elements(presentation + "ResourceDictionary")
+                    .Single(element => element.Attribute(Xaml + "Key")?.Value == themeKey);
+                Assert.Equal(expected.Count, dict.Elements().Count());
+                foreach (var (key, role) in expected)
+                    Assert.Equal(role, dict.Elements().Single(element =>
+                        element.Attribute(Xaml + "Key")?.Value == key).Attribute("ResourceKey")?.Value);
+            }
+            Assert.NotNull(themes.Elements(presentation + "ResourceDictionary")
+                .SingleOrDefault(element => element.Attribute(Xaml + "Key")?.Value == "HighContrast"));
             Assert.False(card.Descendants().Any(element => Name(element) == "Hover"
                 && element.Attribute("Background")?.Value?.Contains("Accent", StringComparison.Ordinal) == true));
         });

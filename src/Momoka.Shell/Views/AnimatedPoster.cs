@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -12,12 +13,16 @@ namespace Momoka.Shell.Views;
 /// <summary>Supplies APNG frames to an existing Image without changing its card binding.</summary>
 internal sealed class AnimatedPoster
 {
-    private const int FrameBudget = 4 * 1024 * 1024;
     private static readonly SemaphoreSlim ActiveSlots = new(24);
+    private static readonly SemaphoreSlim PreviewSlots = new(2);
+    private static readonly AnimationSurfaceBudget CardSurfaces = new(192L * 1024 * 1024);
+    private static readonly AnimationSurfaceBudget PreviewSurfaces = new(128L * 1024 * 1024);
     private static readonly SemaphoreSlim DecodeSlots = new(2);
     private static readonly TimeSpan MinimumFrameDelay = TimeSpan.FromMilliseconds(33);
     private static readonly UISettings SystemSettings = new();
     private readonly Image _image;
+    private readonly bool _preview;
+    private IDisposable? _heldSurface;
     private BitmapImage? _source;
     private WriteableBitmap? _surface;
     private XamlRoot? _root;
@@ -26,16 +31,19 @@ internal sealed class AnimatedPoster
     private bool _writing;
     private bool _watching;
 
-    internal AnimatedPoster(Image image, ImageArrivalFade arrival)
+    internal AnimatedPoster(Image image, ImageArrivalFade? arrival = null, bool preview = false)
     {
         _image = image;
-        arrival.IsUpdatingAnimatedFrame = () => _writing;
+        _preview = preview;
+        if (arrival is not null) arrival.IsUpdatingAnimatedFrame = () => _writing;
         image.RegisterPropertyChangedCallback(Image.SourceProperty, OnSourceChanged);
         image.EffectiveViewportChanged += OnViewportChanged;
         image.Loaded += OnLoaded;
         image.Unloaded += OnUnloaded;
         UpdateSource();
     }
+
+    internal ImageSource? OriginalSource => _source ?? _image.Source;
 
     private void OnSourceChanged(DependencyObject sender, DependencyProperty property)
     {
@@ -127,41 +135,63 @@ internal sealed class AnimatedPoster
     private async Task PlayAsync(BitmapImage original, CancellationTokenSource playback)
     {
         var token = playback.Token;
+        var slots = _preview ? PreviewSlots : ActiveSlots;
+        IDisposable? surfaceReservation = null;
         bool reserved = false;
         try
         {
-            await ActiveSlots.WaitAsync(token).ConfigureAwait(true);
+            await slots.WaitAsync(token).ConfigureAwait(true);
             reserved = true;
             await DecodeSlots.WaitAsync(token).ConfigureAwait(true);
             AnimatedPngFrames? decoded;
             try
             {
-                if (!IsCurrent(playback, original) || !PosterCache.TryGetAnimation(original, out var bytes)
-                    || _root is not { } root) return;
-                var width = (int)Math.Ceiling(original.DecodePixelWidth * root.RasterizationScale);
-                decoded = await Task.Run(() => AnimatedPngFrames.DecodeAsync(bytes, width, FrameBudget, token), token)
-                    .ConfigureAwait(true);
+                if (!IsCurrent(playback, original) || !PosterCache.TryGetAnimation(original, out var bytes)) return;
+                decoded = await AnimatedPngFrames.OpenAsync(bytes, token).ConfigureAwait(true);
             }
             finally { DecodeSlots.Release(); }
 
             if (decoded is null || !IsCurrent(playback, original)) return;
+            // Canvas, optional restore canvas, current WriteableBitmap and temporary WIC frame.
+            // Preview has its own reserve, so a full grid cannot starve the hover image or logo.
+            surfaceReservation = await (_preview ? PreviewSurfaces : CardSurfaces)
+                .ReserveAsync(16L * decoded.Width * decoded.Height, token).ConfigureAwait(true);
+            if (!IsCurrent(playback, original)) return;
             var bitmap = new WriteableBitmap(decoded.Width, decoded.Height);
-            _surface = bitmap;
-            Paint(bitmap, decoded.Frames[0]);
-            SetSource(bitmap);
+            long due = 0;
 
             for (uint loop = 0; decoded.Plays == 0 || loop < decoded.Plays; loop++)
             {
-                for (int index = 0; index < decoded.Frames.Count; index++)
+                for (int index = 0; index < decoded.FrameCount; index++)
                 {
-                    var frame = decoded.Frames[index];
-                    if (loop != 0 || index != 0) Paint(bitmap, frame);
-                    if (decoded.Plays != 0 && loop == decoded.Plays - 1 && index == decoded.Frames.Count - 1) return;
-                    await Task.Delay(frame.Delay < MinimumFrameDelay ? MinimumFrameDelay : frame.Delay, token)
-                        .ConfigureAwait(true);
-                    if (!IsCurrent(playback, bitmap))
+                    await DecodeSlots.WaitAsync(token).ConfigureAwait(true);
+                    AnimatedPngFrame? frame;
+                    try { frame = await decoded.ReadFrameAsync(index, token).ConfigureAwait(true); }
+                    finally { DecodeSlots.Release(); }
+                    // Decode the next frame during the preceding frame's display interval; the deadline
+                    // is carried across frames so 24/25fps still average out on a 60Hz compositor clock.
+                    if (due != 0) await FrameClock.WaitAsync(due, token).ConfigureAwait(true);
+                    if (frame is null || !IsCurrent(playback, _surface is null ? original : bitmap))
                     {
                         if (ReferenceEquals(_playback, playback)) Stop();
+                        return;
+                    }
+                    Paint(bitmap, frame);
+                    if (_surface is null)
+                    {
+                        _surface = bitmap;
+                        SetSource(bitmap);
+                    }
+                    var paintedAt = Stopwatch.GetTimestamp();
+                    var frameDelay = frame.Delay < MinimumFrameDelay ? MinimumFrameDelay : frame.Delay;
+                    var delayTicks = (long)(frameDelay.TotalSeconds * Stopwatch.Frequency);
+                    due = due == 0
+                        ? paintedAt + delayTicks
+                        : Math.Max(due + delayTicks, paintedAt + delayTicks);
+                    if (decoded.Plays != 0 && loop == decoded.Plays - 1 && index == decoded.FrameCount - 1)
+                    {
+                        _heldSurface = surfaceReservation;
+                        surfaceReservation = null; // The final visible frame owns its reservation until Stop.
                         return;
                     }
                 }
@@ -174,7 +204,8 @@ internal sealed class AnimatedPoster
         }
         finally
         {
-            if (reserved) ActiveSlots.Release();
+            surfaceReservation?.Dispose();
+            if (reserved) slots.Release();
             if (ReferenceEquals(_playback, playback)) _playback = null;
             playback.Dispose();
         }
@@ -198,6 +229,8 @@ internal sealed class AnimatedPoster
         var surface = _surface;
         _surface = null;
         if (surface is not null && ReferenceEquals(_image.Source, surface)) SetSource(_source);
+        _heldSurface?.Dispose();
+        _heldSurface = null;
     }
 
     private void SetSource(ImageSource? source)
@@ -205,5 +238,84 @@ internal sealed class AnimatedPoster
         _writing = true;
         try { _image.Source = source; }
         finally { _writing = false; }
+    }
+
+    /// <summary>
+    /// Waits for the first compositor frame at or after a deadline. A thread-pool timer rounds a 50ms
+    /// frame up to the system tick (about 62ms measured in the running window), so a 20fps APNG played
+    /// at 16fps with jitter. Rendering callbacks arrive once per displayed frame; appointments are carried
+    /// across frames instead of restarting from the last paint, which keeps 24/25fps averaging out.
+    /// The subscription exists only while at least one frame is waiting.
+    /// </summary>
+    private static class FrameClock
+    {
+        private static readonly object Gate = new();
+        private static readonly List<Waiter> Waiting = [];
+        // A deadline a few milliseconds before a callback still belongs to that callback; without a
+        // tolerance a 50ms deadline lands microseconds before the third 60Hz tick and becomes 67ms.
+        private static readonly long EarlyTolerance = Stopwatch.Frequency / 200;
+        private static bool _hooked;
+
+        internal static async Task WaitAsync(long deadline, CancellationToken token)
+        {
+            if (Stopwatch.GetTimestamp() + EarlyTolerance >= deadline) return;
+            token.ThrowIfCancellationRequested();
+            // Deliberately not RunContinuationsAsynchronously: the paint should land in this same frame.
+            // Cancellation only completes the task; the awaiting UI continuation removes the appointment.
+            var completion = new TaskCompletionSource();
+            var waiter = new Waiter(deadline, completion);
+            lock (Gate)
+            {
+                Waiting.Add(waiter);
+                if (!_hooked)
+                {
+                    _hooked = true;
+                    CompositionTarget.Rendering += OnRendering;
+                }
+            }
+            using var registration = token.Register(() => completion.TrySetCanceled(token));
+            try { await completion.Task.ConfigureAwait(true); }
+            finally
+            {
+                registration.Dispose();
+                Remove(waiter);
+            }
+        }
+
+        private static void Remove(Waiter waiter)
+        {
+            lock (Gate)
+            {
+                if (!Waiting.Remove(waiter) || Waiting.Count > 0 || !_hooked) return;
+                _hooked = false;
+                CompositionTarget.Rendering -= OnRendering;
+            }
+        }
+
+        private static void OnRendering(object? sender, object args)
+        {
+            List<Waiter>? due = null;
+            lock (Gate)
+            {
+                if (!_hooked) return;
+                var now = Stopwatch.GetTimestamp();
+                for (var index = Waiting.Count - 1; index >= 0; index--)
+                {
+                    var waiter = Waiting[index];
+                    if (now + EarlyTolerance < waiter.Deadline) continue;
+                    Waiting.RemoveAt(index);
+                    (due ??= []).Add(waiter);
+                }
+                if (Waiting.Count == 0)
+                {
+                    _hooked = false;
+                    CompositionTarget.Rendering -= OnRendering;
+                }
+            }
+            if (due is null) return;
+            foreach (var waiter in due) waiter.Completion.TrySetResult();
+        }
+
+        private sealed record Waiter(long Deadline, TaskCompletionSource Completion);
     }
 }
