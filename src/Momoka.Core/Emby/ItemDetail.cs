@@ -1183,24 +1183,30 @@ public static class ItemDetail
     public static bool EpisodesAsList(string? type) => type == EmbyItemType.Season;
 
     /// <summary>
-    /// What a card in the paging strip says under the still: 「第 7 集  ·  46 分钟」, or only the part the
-    /// server sent. The strip has no room for the row list's date-and-length line and its two lines of
-    /// synopsis, so the number and the length are what is left worth saying.
+    /// 集列表的第二行: 「2025年7月8日  23分钟」 — the web client's premiere-and-length line, shared by
+    /// both shapes of the 单集 shelf (the season page's rows and the series/episode pages' strip).
     /// <para>
-    /// Not <see cref="EmbyItem.CardSubtitle"/>, which every other card falls back to: that reads
-    /// 「S02E09  ·  99.9 刑事专业律师」, and both halves are already on the page — the heading names the
-    /// season and the page names the show. An episode the server numbered nowhere and timed nowhere gets a
-    /// blank second line rather than the show's name repeated once per card.
+    /// The episode number is not here. The card's title takes the numbered form <see cref="EpisodeRowTitle"/>
+    /// builds (2026-11-28 用户参考网页端集列表), and the row's title already had it, so a second line
+    /// saying 「第 1 集」 would repeat what the line above it just said. What the title cannot say is when
+    /// it aired and how long it runs.
+    /// </para>
+    /// <para>
+    /// Only the parts the server sent, joined, so an episode with no premiere date reads 「23分钟」 rather
+    /// than a leaderless separator. Two spaces between the parts keeps the rhythm of the other joins on
+    /// this page without the 「·」 the web client does not draw.
     /// </para>
     /// </summary>
-    public static string EpisodeCardSubtitle(EmbyItem episode)
+    public static string EpisodeListInfo(EmbyItem episode)
     {
         var parts = new List<string>(2);
 
-        if (episode.IndexNumber is { } index) parts.Add($"第 {index} 集");
-        if (TimeFormat.Duration(episode.RunTimeTicks) is { Length: > 0 } duration) parts.Add(duration);
+        if (episode.PremiereDate is { } premiere)
+            parts.Add(premiere.ToLocalTime().ToString("yyyy年M月d日", CultureInfo.InvariantCulture));
 
-        return string.Join("  ·  ", parts);
+        if (TimeFormat.DurationCompact(episode.RunTimeTicks) is { Length: > 0 } duration) parts.Add(duration);
+
+        return string.Join("  ", parts);
     }
 
     /// <summary>

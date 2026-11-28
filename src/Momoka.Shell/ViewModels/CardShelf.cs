@@ -46,6 +46,7 @@ public sealed partial class CardShelf : ObservableObject
     private readonly bool _preferShowThumb;
     private Func<EmbyItem, string?>? _cardSubtitle;
     private Func<EmbyItem, string?>? _cardTitle;
+    private Func<EmbyItem, string?>? _cardRowInfo;
 
     /// <param name="wide">
     /// True for a 16:9 row, which prefers the episode still over the poster — a 继续观看 card is about
@@ -181,6 +182,7 @@ public sealed partial class CardShelf : ObservableObject
         NoteOverride = null;
         _cardSubtitle = null;
         _cardTitle = null;
+        _cardRowInfo = null;
     }
 
     /// <summary>
@@ -205,15 +207,22 @@ public sealed partial class CardShelf : ObservableObject
     }
 
     /// <summary>Publish the full episode index once; only layout access creates its card state.</summary>
+    /// <param name="title">Overrides every card's title; the 集列表 strip passes the numbered 「1. 集名」.</param>
+    /// <param name="rowInfo">
+    /// Overrides every list row's information line; the 集列表's season shape passes the web client's
+    /// 「2025年7月8日  23分钟」. Ignored by a card, which draws <paramref name="subtitle"/> instead.
+    /// </param>
     internal void FillDeferred(IReadOnlyList<EmbyItem> items, Func<EmbyItem, string?>? subtitle = null,
-        EmbyItem? page = null)
+        EmbyItem? page = null, Func<EmbyItem, string?>? title = null, Func<EmbyItem, string?>? rowInfo = null)
     {
         foreach (var card in Cards.Materialized) card.AbandonPoster();
         NoteOverride = null;
         _cardSubtitle = subtitle;
-        _cardTitle = null;
+        _cardTitle = title;
+        _cardRowInfo = rowInfo;
         Cards.ResetDeferred(items, item => new CardItem(item, _images, _width, _wide,
             subtitle?.Invoke(item), _indicators, page is not null && ItemDetail.IsCurrentEpisode(item, page),
+            title: title?.Invoke(item), rowInfo: rowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb));
     }
 
@@ -314,8 +323,8 @@ public sealed partial class CardShelf : ObservableObject
     /// </summary>
     internal CardItem NewCard(EmbyItem item) =>
         new(item, _images, _width, _wide, _cardSubtitle?.Invoke(item), _indicators,
-            title: _cardTitle?.Invoke(item), sourceLine: _sourceLine, aspect: _aspect,
-            preferShowThumb: _preferShowThumb);
+            title: _cardTitle?.Invoke(item), rowInfo: _cardRowInfo?.Invoke(item),
+            sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb);
 
     /// <summary>
     /// The same, for a shelf drawn as 列表 rows rather than as cards — 详情页's 单集 list. Its own path

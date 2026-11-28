@@ -87,6 +87,14 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// <summary>What to write on the second line instead of the item's own; null to use the item's.</summary>
     private string? _subtitle;
     private string? _title;
+
+    /// <summary>
+    /// What to write on a 列表 row's information line instead of <see cref="RowInfo"/>'s own reading
+    /// (「2016/4/17  ·  46 分钟」). Null to use the item's; the detail page's 集列表 passes the web
+    /// client's premiere-and-length line here, while the library's list view keeps the default.
+    /// </summary>
+    private readonly string? _rowInfo;
+
     private readonly ArtworkRef? _artwork;
 
     /// <summary>第三行：勾了宣传语或概要才有，null 就是这一行整行收起。</summary>
@@ -315,6 +323,10 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// True to draw the server name on a third line below the item's own subtitle. Only the home page's
     /// continue-watching row asks for it, and only while more than one account is online.
     /// </param>
+    /// <param name="rowInfo">
+    /// Overrides the information line of a 列表 row (see <see cref="RowInfo"/>); null to read the item's.
+    /// A card ignores it — its second line is <paramref name="subtitle"/>.
+    /// </param>
     public CardItem(
         EmbyItem item,
         EmbyImageStore images,
@@ -339,7 +351,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
         bool episodeFrame = false,
         Action? navigate = null,
         Func<CancellationToken, Task<byte[]>>? fetchPoster = null,
-        bool preferShowThumb = false)
+        bool preferShowThumb = false,
+        string? rowInfo = null)
     {
         _item = item;
         _images = images;
@@ -354,6 +367,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
         _wide = wide;
         _subtitle = subtitle;
         _title = title;
+        _rowInfo = rowInfo;
         _artwork = artwork;
         IsUpcoming = upcoming;
         CenteredText = upcoming || centeredText;
@@ -603,8 +617,12 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// say. Null rather than empty because <see cref="RowInfoVisibility"/> has to hide the line without
     /// reserving its height. Read off the item, like <see cref="RowTitle"/>: the row is one shape of one
     /// item, and a fill that had to pass the line in could only ever pass this same string.
+    /// <para>
+    /// A detail page's 集列表 passes its own line (「2025年7月8日  23分钟」, <c>ItemDetail.EpisodeListInfo</c>)
+    /// at construction; every other row keeps the item's reading.
+    /// </para>
     /// </summary>
-    public string? RowInfo => ItemDetail.EpisodeRowInfo(_item) is { Length: > 0 } info ? info : null;
+    public string? RowInfo => (_rowInfo ?? ItemDetail.EpisodeRowInfo(_item)) is { Length: > 0 } info ? info : null;
 
     public Visibility RowInfoVisibility => Show(RowInfo is not null);
 
