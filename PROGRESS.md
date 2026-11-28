@@ -16866,3 +16866,15 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **体验发布。** 从主树复制批准 `libmpv-2.dll`（101,242,880 字节，SHA256 `FE583AF31036BF3F3ADACF6659E1BD448B568091B0334675573A3E303EC89D17`）到本树根，`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 集列表日期时长` 通过：549 文件、291.8 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件（来源 mpv-lgpl-2026-10-14-270367e8af）。桌面 `集列表日期时长.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均为本树 `artifacts/publish/win-x64`，参数为空。`Momoka.exe` 668,160 字节 SHA256 `E4CA3D2A0D38A5A077234777F93D990B8A20D64907D46E0FE524F7C7FFEBB1D5`；`Momoka.dll` 10,483,200 字节 SHA256 `8E03E59534210C7B04CE468DF8F0D5A14778A5D7EA0CA7FDEAF3528D23501AEE`，ProductVersion `0.3.4+45820e9998339bb083b79d8671bf04e2ae8164a4`。未启动发布件、未登录、未播放、未写服务器；未推送远端。
 
 **待统一验证。** 真实窗口里「1. 集名」把窄卡标题挤到截断的程度、日期与时长两个空格的观感、季页行与横带在同一集上的读数是否一致；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏下的这两行。本批未合并 master，不销账。
+
+## 2026-11-28 合并集列表标题集号与日期时长（master）
+
+用户令「合并」。master 在 `aff6aae` 干净，分支工作树 `d595f3a` 干净、没有运行中的 `Momoka.exe`，按非快进合并 `45820e9..d595f3a`（合并前 `aff6aae`），合并提交 `28d9cbe`。代码路径（`ItemDetail`、`TimeFormat`、`CardShelf`、`DetailViewModel`、`CardItem` 与两套用例）自动合入无冲突；唯一冲突在 `docs/待交付批次.md` 顶部，master 已占 155，本条顺延为 156。`PROGRESS.md` 自动合并，两端各自追加的记录都保留。
+
+**验证。** 合并后主树 Shell 与 `Momoka.Tests` Release 编译 **0 警告 0 错误**。主测试共 **5429 项**：首跑 **5413 通过 / 16 失败**，16 条全是「已有当前用户的自检运行中」——当时另两个会话正在 `home-library-switch-search` 与 `jellyfin-home-rail` 工作树跑主测试，持着同一把自检互斥锁，与本批无关；等到它们退出后复跑 **5428 / 1**，唯一红是 `CompactImagesProbeTests` 的 6 秒等待在并行编译负载下超时；第三个安静窗口复跑 **5429/5429、0 失败 0 跳过**（172.7 s）。三份日志依次在 `artifacts/episode-list-merge/main-tests.log`、`main-tests-2.log`、`main-tests-3.log`，前两跑不当通过。`Momoka.PageContractTests` **436/436**、`Momoka.ArchitectureTests` **7/7**。未跑原生探针或验收截图。
+
+**发布。** `tools/publish.ps1 -NoArchive -Shortcut` 通过：549 文件、291.8 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件。桌面 `Momoka.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均为 `C:\Users\89400\Momoka\artifacts\publish\win-x64`，参数为空。`Momoka.exe` 668,160 字节 SHA256 `FA48DB796E3BF84289EEEE483F8DA37A55596AFB2AEB54A93A408F5853325FE6`；`Momoka.dll` 10,486,784 字节 SHA256 `222B7F08F40404CBD0B2C6021FA5BC80E6CCB74DB209B1DF5F3C65A117F3E1EA`，ProductVersion `0.3.4+28d9cbe63a4c3a067f9c30c68074c351ed042b90`。未启动发布件、未登录、未播放、未写服务器；未推送远端。
+
+**分支清理。** 内容已全部进入 master、工作树无未保留改动、无进程占用：删除桌面 `集列表日期时长.lnk`，`git worktree remove --force` 因 Windows 路径长度限制报 `Filename too long`，目录改用长路径 API 删除（工作树注册已先行注销），`git branch -d doubao/episode-list-web-text` 删除分支；`git worktree list` 与 `git branch --list` 均无残留。
+
+**待统一验证。** 真窗口里「1. 集名」在窄卡上的截断、日期与时长两个空格的观感、季页行与横带同一集读数的一致性；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏。合并与本次发布不改变这些待验边界，本批不销账。
