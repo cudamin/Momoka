@@ -1,5 +1,9 @@
 # R046 实际 VM 自然接续 caller：无窗口回归
 
+## 2026-11-28：打格子时长与集号展示的来源同步
+
+`cd9c7eb`（用当前影片的播放器时长补全打格子完成判断）改了三份被钉住的来源：`LibMpvBackend.cs` 把换片的读数清空从 `StartFile` 提前到 `Swap` 返回前（避免服务在 mpv 派发 `StartFile` 前读到上一集的位置），`PlaybackService.Lifecycle.cs` 新增 `ObserveScrobblingStatus` 并把手写两次的 `Scrobbling?.Observe` 收成一处（同时补传容器时长），`EmbyItem.cs` 在 `7c08fe5` 删除展示专用的 `EpisodeDisplayCode`、`CardSubtitle` 改回既有 `EpisodeCode`。逐份核对 `PlayerViewModel` 的自然接续成员（`StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`StepEpisodeAsync`、`NowPlaying`／lease 控制流）一字未动，提取器、断言与失败条件不变；只定点更新这三份完整源 SHA256，base/date 保留。同步后 `Run-Caller.ps1` **89/89、0 失败 0 跳过**，`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，当前源重新零警告零错误构建并回归。
+
 ## 2026-11-20：后台单击开关从「更多」移到「导航」
 
 用户令「移到导航里」后，菜单行移进 Core 的 `PlayerMenuCatalog.Root`「导航」组；`PlayerViewModel.Events.cs` 只改了 `ReadMenuChecksAsync`（多一格宿主填写的设置读数、不再把这一格发给 mpv）和 `PushPictureMenuAsync` 的「更多」拼装（删掉那一行、把分隔线挪到自动连播行）。自然接续抽取的 `StartPlaybackAsync`、`NowPlaying`、lease／取消控制流与 `NoteActivationClick` 均未动，其余 pin 逐份核对一致。只定点更新 `src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs` 的 SHA256（`98b0b0a3…` → `c357e325…`）与 `PlayerViewModel.cs` 的注释哈希（`253db5df…` → `057fad5d…`），不改基点、提取器和失败条件。
