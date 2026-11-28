@@ -1,4 +1,4 @@
-## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（工作树分支，待合并）
+## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
 用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。
 
@@ -12,7 +12,9 @@
 
 **体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+1e7739e`，`Momoka.exe` 668160 字节 SHA256 `47E94B4E3EA89810C3B1C659CE6441CF1C6868FC8BB5A9FFC0218EA805F3A3FE`，`Momoka.dll` 10489344 字节 SHA256 `04288DA193F6ADC4E331D1F1DD9AA82B271C52009CFCC1432352D8400E618E0F`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
 
-**未验与状态。** 未在实机上对照首页与网页端逐卡目视，未验证浏览器把 `maxDaysForNextUp` 改成非 365 时的差异（Momoka 固定用默认 365），未推送、未合并 master；分支与快捷方式保留待用户决定合并。
+**未验。** 未在实机上对照首页与网页端逐卡目视，未验证浏览器把 `maxDaysForNextUp` 改成非 365 时的差异（Momoka 固定用默认 365），未推送；分支、工作树与桌面快捷方式保留，待聊天释放后再按清理规则处理。
+
+**合并到本地 master。** 按用户令「合并」，从分支 `8e74a99` 非快进合入 master（合并前 `a356003`），合并提交 `ab7ab55`；本次产品与测试六个路径、Jellyfin 文档与台账合并后与分支逐字节一致，PROGRESS 为双方条目并存。合并后主树 Shell 与测试重编译均 0 警告 0 错误，主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（151893 ms），架构 **7/7**；受影响夹具 **30 通过／23 失败**，本用例通过，其余 23 条与分支相同的既有「单线程夹具等待超时」。按「仅合并不触发全量验证、探针或发布」，未重跑质量闸门、未跑新探针、未刷新主树 `Momoka.lnk`，未推送。桌面「接下来看对齐」快捷方式仍指向分支发布目录。
 
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
@@ -25,6 +27,20 @@
 **合并到本地 master。** 按用户令「合并」，从 `23fe6f8` 非快进合入 master（合并前 `17f43ef`），合并提交 `a9953e4`。双方只在本页与待交付台账开头同时新增记录：保留打格子条目，把我方台账编号改为 153，其余文件自动合并。合并后主树 x64 Release Shell 与测试项目均 0 警告 0 错误；主 `Momoka.Tests` **5416/5416**、0 失败 0 跳过（196602 ms），`settings-page-state-fixture` **90/90**；日志 `artifacts/feedback-merge-build-shell.log`、`feedback-merge-build-tests.log`、`feedback-merge-main-tests.log`、`feedback-merge-settings-page-state.log`。按「仅合并不触发全量验证、探针或发布」，未重跑闸门 1、未跑探针、未刷新主树 `Momoka.lnk`。分支清理：桌面 `问题反馈.lnk` 已删并回读不存在；`git worktree remove --force` 报 `Filename too long`（Git 登记已移除），残留目录用 `\\?\` 长路径递归删除并回读不存在；`git branch -d doubao/feedback-entry`（was `23fe6f8`）成功，`worktree list` 与 `prune --dry-run` 无残留；主树 `Momoka.lnk` 未动。
 
 - 未做像素与真实浏览器打开验收；GitHub Issues 页面由默认浏览器打开，应用自身不联网。已合入，未推送。
+
+## 2026-11-28 详情按钮改为半透明叠层，按钮亚克力档退役（主树 master，已合并／待统一验证）
+
+用户令「这些按钮改成其他材质」，附图是沉浸详情页的字幕闭合框与「播放/连播/未看/收藏/更多」一排；确认材质为「半透明面色（叠层）」，并选定「退役这组选项」。原工作树 `C:/Users/89400/.doubao/worktrees/detail-buttons-material/Momoka`，原分支 `doubao/detail-buttons-material`，基点 master `17f43ef`，产品提交 `6efb7ec`。
+
+**改法。** 媒体详情与 MoviePilot 订阅详情的按钮、闭合选择框改用 `ControlBackgroundBrushes.Apply(percent, tint)`：非高对比时 `AlwaysUseFallback=true`，`FallbackColor` 为按钮色（当前 `#808080`），`Opacity` 为 `ControlBackgroundOpacity/100`（当前 0.3554），悬停/按下/禁用按原 15/21/8 曲线补档；高对比度落系统实色，商店模式仍走页面固定薄白面。`ControlBackgroundBrushes` 的亚克力分支只为探针与旧夹具保留，产品无入口。
+
+**设置与字段。** 详情自定义分区删掉「按钮与选择框背景」二选一和两条亚克力浓度滑块，只留按钮颜色、按钮底色浓度和背景三行；分区说明改为「显示模式、按钮底色与背景图亚克力」。`UseAcrylicControls`、`ControlTintOpacity`、`ControlTintLuminosityOpacity` 字段标注退役、只保留旧存档/备份往返，生产代码不再读取；`SettingsEnglish.json` 补新说明译文，旧键暂留。设置页、三个探针、两条测试与 `CLAUDE.md` 第 57 行同步。
+
+**验证。** `Momoka.Tests` **5415/5415**、0 失败 0 跳过；`Momoka.AppearanceOpacityTests` **64/64**；`Momoka.Core`/`Momoka.Shell`/`Momoka.Tests` Release 均 0 警告 0 错误；`dotnet format whitespace` 通过；质量入口 `-SkipBuild -SkipDuplication` **7/7**（`artifacts/quality/20261128-140850`：脚本、文档链接、官网镜像、文档命令、凭据、架构 7/7、diff 全过）。匿名 `library` 探针 **48 项、41 过、7 红**，按钮相关的「电影/剧/季页面的宽窗沉浸、窄窗紧凑与无图恢复」与三张详情自定义页均通过；`moviepilot` **38 项、37 过、1 红**，订阅详情与沉浸/简洁切换通过，唯一红是已登记的轮播折叠阈值 1128.8→0；`materials` 首条在设置卡片旧断言处停下，`factory-overlay` 读数 `#FF808080`/0.3925 正确，红项与本批无关。实屏 `detail-column-selectors-emby-dark.png`、`mp-subscription-immersive-760.png` 已目视，证据归档 `artifacts/detail-buttons-material/`。
+
+**合并到本地 master。** 按用户令「合并」，从 `e039c3f` 非快进合入 master（合并前 `9dd45cb`），合并提交 `07dce66`。双方只在 PROGRESS 顶部冲突：保留反馈入口条目，本条目接在其后；`SettingsEnglish.json` 与 `SettingsPageStateTests` 自动合并。合并后全方案 Release **0 警告、1 错误**，唯一错误仍是上述 R046；主 `Momoka.Tests` **5416/5416**、0 失败 0 跳过（较分支的 5415 多出反馈入口新增项），`Momoka.AppearanceOpacityTests` **64/64**，`dotnet format whitespace` 通过。按「仅合并不触发全量验证、探针或发布」，未重跑探针、未刷新主树快捷方式，未推远端。分支清理：内容已全部进入 master、工作树干净且无独有提交；`git worktree remove --force` 报 `Filename too long`（Git 登记已移除），残留目录用 `\\?\` 长路径递归删除并回读不存在；`git branch -d doubao/detail-buttons-material`（was `e039c3f`）成功；`worktree list` 与 `prune --dry-run` 无残留。
+
+**基线红与待办。** 全方案构建仍被 `Momoka.NaturalContinuationCallerTests` 的 `LibMpvBackend.cs` source pin 挡住（`cd9c7eb` 12:37 改动后实际 `67871a12…`，`SourcePins.json` 期望 `84ececff…`），主树与工作树一致，属另一会话未更新 pin，本批未动播放源 pin；因此未跑全量 `tools/quality.ps1` 编译闸门。五套固定深色/跟随系统、高对比、跨 DPI 与 760/600 窄窗、悬浮播放键逐处截图仍待统一验证时补看；分支已合入本地 master 并清理，未推远端。
 
 ## 2026-11-28 豆瓣与 Bangumi 自动同步修复
 

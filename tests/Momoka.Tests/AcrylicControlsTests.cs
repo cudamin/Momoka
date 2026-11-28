@@ -58,16 +58,18 @@ internal static class AcrylicControlsTests
             Assert.Contains("button.Background = (Microsoft.UI.Xaml.Media.Brush)button.Resources[\"ButtonBackground\"];", store);
             Assert.DoesNotContain("button.ClearValue(Control.BackgroundProperty);", store);
         });
-        Test("亚克力探针：先验当前出厂参数，再显式构造旧薄白夹具", () =>
+        Test("详情材质探针：先验出厂半透明叠层，再显式构造旧薄白夹具", () =>
         {
             var probe = Source("ShellNavigationProbe.Materials.cs");
-            Assert.Contains("factory-acrylic:", probe);
-            Assert.Contains("fixture.Settings.Ui.UseAcrylicControls = false;", probe);
+            Assert.Contains("factory-overlay:", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", probe);
             Assert.Contains("fixture.Settings.Ui.ControlBackgroundColor = \"#FFFFFF\";", probe);
             Assert.Contains("ShellPrefs.ApplyAppearance(fixture.Settings.Ui);", probe);
-            Assert.True(probe.IndexOf("factory-acrylic:", StringComparison.Ordinal)
-                < probe.IndexOf("fixture.Settings.Ui.UseAcrylicControls = false;", StringComparison.Ordinal));
+            Assert.True(probe.IndexOf("factory-overlay:", StringComparison.Ordinal)
+                < probe.IndexOf("fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;", StringComparison.Ordinal));
+            // 2026-11-28 用户令「这些按钮改成其他材质」：详情页面与设置页都不再读亚克力开关。
+            Assert.DoesNotContain("UseAcrylicControls", Source("Views/DetailPage.Appearance.cs"));
+            Assert.DoesNotContain("UseAcrylicControls", Source("ViewModels/SettingsViewModel.DetailCustomization.cs"));
         });
         Test("卡片材质：共用深色染色和浓度，高对比度保留系统实色", () =>
         {

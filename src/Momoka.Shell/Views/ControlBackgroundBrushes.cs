@@ -11,12 +11,17 @@ namespace Momoka.Shell.Views;
 /// 框架 2.3.9 的 DefaultButtonStyle/DefaultToggleButtonStyle 在三种状态分别读取这些资源键，
 /// 所以必须提供整组三态，不能只给 Background 填一支刷子。
 /// <para>
+/// 产品自 2026-11-28 起只走半透明叠层（用户令「这些按钮改成其他材质」）：媒体详情与 MoviePilot 订阅的
+/// 按钮、闭合选择框都固定用叠层，设置里只剩颜色与底色浓度。亚克力这一支仍由 <see cref="Apply"/> 支持，
+/// 供探针与旧夹具核对，但产品不再有入口。
+/// </para>
+/// <para>
 /// 两种材质各有一套参数（2026-11-07 用户令「背景图和按钮新的亚克力改为三项可调，去掉高斯模糊和颜色遮罩」）：
 /// 半透明叠层只有底色和它的不透明度；亚克力就是 <c>AcrylicBrush</c> 自己的三项 —— TintColor、TintOpacity、
 /// TintLuminosityOpacity。不再有第四格「整体浓度」：那一个是整支画笔的 <c>Opacity</c>，不属于亚克力参数。
 /// </para>
 /// <para>
-/// 详情按钮与闭合选择框共用这套材质；主页轮播那颗「详情」按钮仍按原来的底色浓度走，不吃这三项。
+/// 详情按钮与闭合选择框共用这套材质；主页轮播那颗「详情」按钮已于 2026-11-17 退役，不再参与。
 /// </para>
 /// <para>
 /// 第三条路是 <see cref="ApplyFixedSurface"/>：简洁模式不铺背景图、底是系统云母，按钮与闭合选择框改吃
@@ -132,6 +137,7 @@ internal sealed class ControlBackgroundBrushes
     /// 按当前设置重画三态（外加选中／禁用）的底色。<paramref name="percent"/> 是半透明叠层的底色不透明度；
     /// <paramref name="tintOpacity"/> 与 <paramref name="luminosityOpacity"/> 是亚克力的两项浓度（0–1），
     /// 只在 <paramref name="useAcrylic"/> 为真时生效。<paramref name="tint"/> 是那颗按钮的颜色，两种材质共用。
+    /// <para>产品调用现在只传 <paramref name="percent"/> 与 <paramref name="tint"/>；其余参数留给探针与旧夹具。</para>
     /// </summary>
     public void Apply(double percent, bool useAcrylic = false, Windows.UI.Color? tint = null,
         double tintOpacity = 0.55, double luminosityOpacity = 0.55)
@@ -254,7 +260,7 @@ internal sealed class ControlBackgroundBrushes
     /// <para>
     /// 颜色取 <c>EgStoreControlBrush</c> 的白（浅色），四态各铺一个定值浓度（常态 12%、悬停 20%、按下 8%、
     /// 禁用 5%）：高透明，压在商店的取色环境底上是一层亮而看得见的薄片，不再是一块比底更暗的板。
-    /// 换主题不改这一档 —— 浅色是固定的；按钮材质那四项设置也<b>一个字节都不读</b>。
+    /// 换主题不改这一档 —— 浅色是固定的；按钮那几项设置（含已退役的亚克力参数）也<b>一个字节都不读</b>。
     /// </para>
     /// <para>
     /// 这一档<b>故意不再用亚克力</b>：简洁模式的底是页面局部的系统云母（<c>MicaBackdrop</c>），那层东西不在
