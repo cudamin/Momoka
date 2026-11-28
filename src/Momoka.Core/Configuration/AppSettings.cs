@@ -1557,11 +1557,10 @@ public sealed class UiSettings
     public List<DetailCardSetting> MovieCards { get; set; } = [];
 
     /// <summary>
-    /// 按钮与闭合选择框的颜色。半透明叠层时是那层底色的 RGB；换成亚克力时同一个数就是画笔的 TintColor ——
-    /// 两种模式都只是「这颗按钮是什么颜色」，没必要存两份。
+    /// 按钮与闭合选择框的颜色：半透明叠层那层底色的 RGB。2026-11-28 起按钮固定叠层，不再兼作亚克力 TintColor。
     /// <para>
     /// 出厂 <c>#808080</c>（2026-11-08 用户令「把当前的系统设置设为默认」，此前是纯白 <c>#FFFFFF</c>）：
-    /// 亚克力默认开着时它就是那层染色，叠层模式下它是一层中灰底。
+    /// 当年亚克力默认开着时它是那层染色，如今是一层中灰底。
     /// </para>
     /// </summary>
     public string ControlBackgroundColor { get; set; } = DefaultControlBackgroundColor;
@@ -1581,7 +1580,9 @@ public sealed class UiSettings
     /// <para>
     /// 2026-11-06 用户令「0 改为完全透明，100 改为完全不透明」：这一格从「在原底色上再加多少」改成直接读数，
     /// 所以 0 档真的什么都不画。悬停与按下仍保留原来那层薄白 —— 那是按钮的手感，不是底色。
-    /// 亚克力模式不用这一格：那边由下面两项染色参数决定材质，不再另叠一层整体浓度。
+    /// </para>
+    /// <para>
+    /// 2026-11-28 详情按钮固定走半透明叠层后，这是按钮唯一的浓度读数；亚克力那两项不再参与。
     /// </para>
     /// <para>
     /// 出厂 39.25%（2026-11-08「把当前的系统设置设为默认」，此前是 0.2.0 那层薄白的 15/255 ≈ 5.88%）——
@@ -1601,6 +1602,10 @@ public sealed class UiSettings
     /// 驱动的是整支画笔的 <c>Opacity</c>，不属于亚克力自己的参数，随本次一起退役。
     /// </para>
     /// <para>
+    /// 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，这一档退役；
+    /// 字段只保留旧存档与备份的往返，不再有画面作用，设置页也不再出现。
+    /// </para>
+    /// <para>
     /// 出厂 10%（2026-11-08 按当前设置抄成默认）。四项染色参数从此<b>各报各的出厂值</b>，不再共用当年那块
     /// 玻璃的 55% —— 一个数同时代表四格时，改其中一格就得把另外三格一起拖走。
     /// </para>
@@ -1610,7 +1615,8 @@ public sealed class UiSettings
     /// <summary>按钮亚克力 TintOpacity 的出厂值（%）：10，见 <see cref="ControlTintOpacity"/>。</summary>
     public const double DefaultControlTintOpacity = 10;
 
-    /// <summary>按钮亚克力的 TintLuminosityOpacity（%）：管背后那张图的明暗透上来多少，与染色层各管一头。出厂 50%。</summary>
+    /// <summary>按钮亚克力的 TintLuminosityOpacity（%）：管背后那张图的明暗透上来多少，与染色层各管一头。出厂 50%。
+    /// 2026-11-28 详情按钮改固定叠层后随 TintOpacity 一并退役，字段只留存档往返。</summary>
     public double ControlTintLuminosityOpacity { get; set; } = DefaultControlTintLuminosityOpacity;
 
     /// <summary>按钮亚克力 TintLuminosityOpacity 的出厂值（%）：50。</summary>
@@ -1634,8 +1640,11 @@ public sealed class UiSettings
     /// <summary>
     /// 按钮与选择框使用应用内亚克力。
     /// <para>
-    /// 出厂开（2026-11-08「把当前的系统设置设为默认」，此前是关）。旧设置文件里存着的 false 照旧生效，
-    /// 缺键才读成开。
+    /// 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，这一档退役；
+    /// 字段只保留旧存档与备份的往返，不再有画面作用，设置页也不再出现。
+    /// </para>
+    /// <para>
+    /// 出厂开（2026-11-08「把当前的系统设置设为默认」，此前是关）。旧设置文件里存着的 false 照旧读入。
     /// </para>
     /// </summary>
     public bool UseAcrylicControls { get; set; } = true;

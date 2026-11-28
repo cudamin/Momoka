@@ -550,18 +550,6 @@ public sealed partial class DetailViewModel : PageViewModel
 
     internal double ControlBackgroundOpacity => _settings?.Settings.Ui.ControlBackgroundOpacity ?? UiSettings.DefaultControlBackgroundOpacity;
 
-    internal bool UseAcrylicControls => _settings?.Settings.Ui.UseAcrylicControls == true;
-
-    /// <summary>详情按钮亚克力的 TintOpacity（0–1）。半透明叠层用不到它。</summary>
-    internal double ControlTintOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.ControlTintOpacity ?? UiSettings.DefaultControlTintOpacity,
-        UiSettings.DefaultControlTintOpacity);
-
-    /// <summary>详情按钮亚克力的 TintLuminosityOpacity（0–1）。</summary>
-    internal double ControlTintLuminosityOpacity => AppearanceOpacity.Tint(
-        _settings?.Settings.Ui.ControlTintLuminosityOpacity ?? UiSettings.DefaultControlTintLuminosityOpacity,
-        UiSettings.DefaultControlTintLuminosityOpacity);
-
     /// <summary>背景亚克力的 TintOpacity（0–1）。背景固定走亚克力，两档浓度不再有别的入口。</summary>
     internal double BackdropTintOpacity => AppearanceOpacity.Tint(
         _settings?.Settings.Ui.BackdropTintOpacity ?? UiSettings.DefaultBackdropTintOpacity,

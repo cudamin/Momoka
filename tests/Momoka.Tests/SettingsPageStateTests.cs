@@ -214,7 +214,7 @@ internal static class SettingsPageStateTests
                     Assert.Equal(1, saves);
                     Assert.Equal(1, applied);
                 });
-        TestHarness.Test("详情显示模式：排在按钮材质之前，商店模式收起按钮与背景两组并保留偏好", () =>
+        TestHarness.Test("详情显示模式：排在按钮底色之前，商店模式收起按钮与背景两组并保留偏好", () =>
         {
             var settings = new FakeSettings();
             settings.Settings.Ui.EnableImmersive = true;
@@ -233,14 +233,16 @@ internal static class SettingsPageStateTests
             Assert.Equal("沉浸模式使用标题栏导航；商店模式使用侧边栏和居中搜索框，并立即切换电影、剧、季、单集与 MoviePilot 详情布局，"
                 + "按钮与选择框换成固定材质，下面两组参数随之收起。",
                 fixture.Get<string>(mode, "Note"));
-            // 2026-11-11 用户令：显示模式挪到按钮与选择框背景上方，它决定下面几组在不在。
-            // 亚克力这套：色调 + 两档浓度，没有第四格整体浓度；背景那三行排在按钮之后。
+            // 2026-11-28 用户令「这些按钮改成其他材质」：按钮与闭合框固定走半透明叠层，
+            // 「半透明叠层／亚克力」二选一与两条亚克力浓度退役；设置页只留颜色与底色浓度。
             Assert.True(Labels().SequenceEqual(new[]
             {
-                "详情页显示模式", "按钮与选择框背景", "按钮与选择框颜色", "按钮与选择框染色不透明度（%）",
-                "按钮与选择框明暗不透明度（%）", "背景亚克力色调",
+                "详情页显示模式", "按钮与选择框颜色", "按钮与选择框底色不透明度（%）", "背景亚克力色调",
                 "背景染色不透明度（%）", "背景明暗不透明度（%）"
-            }), "亚克力模式的行集合不对：" + string.Join('|', Labels()));
+            }), "沉浸模式的行集合不对：" + string.Join('|', Labels()));
+            Assert.False(Labels().Any(label => label is "按钮与选择框背景"
+                or "按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）"),
+                "按钮材质旧行没有退役：" + string.Join('|', Labels()));
             var choices = fixture.List(mode, "Choices");
             Assert.True(choices.Cast<object>().Select(choice => fixture.Get<string>(choice, "Label"))
                 .SequenceEqual(new[] { "沉浸模式", "商店模式" }));
@@ -261,7 +263,9 @@ internal static class SettingsPageStateTests
             Assert.Equal("#654321", settings.Settings.Ui.ControlBackgroundColor);
             Assert.Equal("#123456", settings.Settings.Ui.BackdropColor);
             Assert.Equal(37d, settings.Settings.Ui.BackdropTintOpacity);
+            // 退役的亚克力参数不再有界面，但旧存档值要原样保留，切模式不清空偏好。
             Assert.Equal(45d, settings.Settings.Ui.ControlTintOpacity);
+            Assert.True(settings.Settings.Ui.UseAcrylicControls);
             fixture.Set(mode, "Selected", choices[0]!);
             Assert.True(settings.Settings.Ui.EnableImmersive);
             Assert.True(notifications.SequenceEqual(new[] { "sidebar:False", "appearance:False", "sidebar:True", "appearance:True" }));
@@ -271,17 +275,7 @@ internal static class SettingsPageStateTests
             Assert.Equal("#123456", fixture.Get<string>(restoredColor, "Color"));
             var restoredButton = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "按钮与选择框颜色");
             Assert.Equal("#654321", fixture.Get<string>(restoredButton, "Color"));
-            // 切回半透明叠层：三行染色参数收起，底色浓度那一格回来。
-            var material = rows.Cast<object>().Single(row => fixture.Get<string>(row, "Label") == "按钮与选择框背景");
-            var materialChoices = fixture.List(material, "Choices");
-            fixture.Set(material, "Selected", materialChoices.Cast<object>().Single(choice =>
-                fixture.Get<string>(choice, "Label") == "半透明叠层"));
-            Assert.False(settings.Settings.Ui.UseAcrylicControls);
-            Assert.True(Labels().Contains("按钮与选择框底色不透明度（%）"), "切回叠层没有恢复底色浓度行");
-            // 只问按钮那两行：背景亚克力那两行也叫「…染色不透明度」，按子串找会把它们一起算进来（沉浸模式下
-            // 它们本来就该在），于是这一条永远红着 —— 2026-11-09 按实际行名收紧。
-            Assert.False(Labels().Any(label => label is "按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）"),
-                "叠层模式仍显示按钮染色参数：" + string.Join('|', Labels()));
+            Assert.True(Labels().Contains("按钮与选择框底色不透明度（%）"), "切回沉浸模式没有恢复底色浓度行");
 
             List<string> Labels() => rows.Cast<object>().Select(row => fixture.Get<string>(row, "Label")).ToList();
         });

@@ -484,6 +484,7 @@
   "商店宽版式的媒体详情页右上角：背景图/预告铺这条目的剧照、环境色与渐变，有预告片时自动播放；艺术图去掉背景图与渐变，只显示该条目的艺术图（电影、剧、集有效，窄窗口没有这一角）。": "In wide Store details pages, Backdrop / trailer shows the item's image, ambient color, and gradient, and automatically plays an available trailer. Artwork removes the backdrop and gradient and shows only item artwork. Applies to movies, series, and episodes; this area is absent in narrow windows.",
   "详情页外观": "Details appearance",
   "调整媒体库详情页的显示模式、按钮材质与背景图亚克力。": "Display mode, button material, and backdrop acrylic for media details pages.",
+  "调整媒体库详情页的显示模式、按钮底色与背景图亚克力。": "Display mode, button background color, and backdrop acrylic for media details pages.",
   "详情页显示模式": "Details display mode",
   "详情页内容": "Details content",
   "文字背后的底板样式：关着时只有描边和阴影；可选包住整段的多行整体背景盒（使用底板颜色），或逐行描边与阴影盒（分别使用描边颜色与底板颜色）": "Style behind subtitle text: Off shows only outlines and shadows. Choose a single background box around all lines (uses Background color) or per-line outline and shadow boxes (use Outline color and Background color).",

@@ -116,22 +116,20 @@ internal sealed partial class ShellNavigationProbe
             var detail = (DetailPage)frame.Content;
             await UntilAsync(() => detail.IsReady && detail.ViewModel.HeroImage is not null
                 && detail.ViewModel.PlayTarget?.HasResumePosition == true);
-            // Validate the current factory Acrylic branch before selecting the historical
-            // thin-white overlay fixture used by the exact 15/21/8 assertions below.
+            // 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，
+            // 亚克力那一档退役；出厂读数只跟颜色与底色浓度走。
             await LayoutAsync(detail);
             Require(!detail.ViewModel.StoreMode, "出厂材质夹具未进入沉浸模式");
             var factoryPlay = Descendants(detail).OfType<Button>()
                 .Single(button => AutomationProperties.GetAutomationId(button) == "ColumnPlayButton");
             var factoryFill = (AcrylicBrush)factoryPlay.Resources["ButtonBackground"];
             var factoryColor = ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, fixture.Settings.Ui));
-            Require(!factoryFill.AlwaysUseFallback && factoryFill.Opacity == 1
-                && factoryFill.TintColor == factoryColor && factoryFill.FallbackColor == factoryColor
-                && Math.Abs(factoryFill.TintOpacity - fixture.Settings.Ui.ControlTintOpacity / 100) < 0.001
-                && Math.Abs((factoryFill.TintLuminosityOpacity ?? -1) - fixture.Settings.Ui.ControlTintLuminosityOpacity / 100) < 0.001,
-                "详情出厂亚克力参数未使用当前设置");
-            reads.Add($"factory-acrylic: tint={factoryFill.TintColor}, opacity={factoryFill.TintOpacity}, luminosity={factoryFill.TintLuminosityOpacity}");
+            Require(factoryFill.AlwaysUseFallback && factoryFill.Opacity > 0
+                && factoryFill.FallbackColor == factoryColor
+                && Math.Abs(factoryFill.Opacity - fixture.Settings.Ui.ControlBackgroundOpacity / 100) < 0.001,
+                "详情出厂按钮不是半透明叠层");
+            reads.Add($"factory-overlay: color={factoryFill.FallbackColor}, opacity={factoryFill.Opacity}");
             fixture.Settings.Ui.EnableImmersive = true;
-            fixture.Settings.Ui.UseAcrylicControls = false;
             fixture.Settings.Ui.ControlBackgroundOpacity = 15d / 255 * 100;
             fixture.Settings.Ui.ControlBackgroundColor = "#FFFFFF";
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);

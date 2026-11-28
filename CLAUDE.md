@@ -54,7 +54,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 - 新控件类型、新手势/拖拽/弹层/导航、复刻第三方界面或判断样例行为，须查适用版本的官方指南与 Gallery 源码。复用匹配实现，核对 XAML、后台、资源、焦点与生命周期，并在代码注释留固定提交和路径。无匹配样例记录查过的入口。文案、间距、颜色、既有控件或交互模型内的修复按项目既有规范直接改。
 - 优先原生控件、系统资源和平台交互。用户要求与已核实的平台硬限制、官方建议冲突，或要改变已确认的产品例外时，先只读核对版本与依据，再就可行方案、代价和验证办法请用户选择。记录确认的范围与取舍，范围或实质代价变动再确认。硬限制不能靠确认解除。普通实现取舍由 AI 完成，只有用户明确要求才先做 Demo。
-- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片与按钮可用亚克力（相关外观例外与已确认产品偏离均归口本项）。运行验收按[WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
+- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片可用亚克力；详情页按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令，亚克力那一档同时退役，`UiSettings` 旧字段只为存档往返保留）。相关外观例外与已确认产品偏离均归口本项。运行验收按[WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
 
 ### Fluent 界面验收
 
