@@ -3734,10 +3734,12 @@ public sealed partial class DetailViewModel : PageViewModel
 
         // One shelf, two shapes. Rows on a season page — and the page itself goes in so the row that is this
         // page can mark itself, which on any other page matches nothing and marks nothing. Cards everywhere
-        // else, where the second line is 「第 7 集 · 46 分钟」 rather than the card default's 「S02E09 ·
-        // 剧名」: both halves of that are already on this page.
+        // else. Both read the same two lines the web client's 集列表 shows (2026-11-28 用户参考网页端):
+        // the title carries 「1. 集名」 and the line under it is 「2025年7月8日  23分钟」 — no 「第 X 集」,
+        // because the title has just said it, and no 「S02E09 · 剧名」, whose halves are already on the page.
         timing?.Mark("episodes-publish-begin", episodes.Count);
-        shelf.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeCardSubtitle, page);
+        shelf.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeListInfo, page,
+            ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo);
         if (!Current()) return;
         timing?.Mark("episodes-publish-end", episodes.Count);
 
@@ -4316,7 +4318,8 @@ public sealed partial class DetailViewModel : PageViewModel
         {
             _shownEpisodes.Clear();
             _shownEpisodes.AddRange(ItemDetail.DisplaySeasonEpisodes(_episodes, Seasons, value));
-            shelf.FillDeferred(_shownEpisodes, ItemDetail.EpisodeCardSubtitle, _detail);
+            shelf.FillDeferred(_shownEpisodes, ItemDetail.EpisodeListInfo, _detail,
+                ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo);
             EpisodeFocus = 0;
         }
         UpdateEpisodeHeading(value);

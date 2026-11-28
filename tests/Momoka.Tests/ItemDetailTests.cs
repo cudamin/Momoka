@@ -1312,21 +1312,38 @@ internal static class ItemDetailTests
             Assert.False(ItemDetail.EpisodesAsList(""));
         });
 
-        Test("单集：横带卡片第二行写第几集与时长", () =>
+        Test("单集：集列表第二行写首播日期与时长", () =>
         {
-            var full = new EmbyItem { IndexNumber = 7, Name = "汽笛声", RunTimeTicks = 46 * Minute };
-            Assert.Equal("第 7 集  ·  46 分钟", ItemDetail.EpisodeCardSubtitle(full));
+            var full = new EmbyItem
+            {
+                IndexNumber = 7,
+                Name = "汽笛声",
+                RunTimeTicks = 46 * Minute,
+                PremiereDate = new DateTimeOffset(new DateTime(2025, 7, 8, 12, 0, 0, DateTimeKind.Local))
+            };
+            Assert.Equal("2025年7月8日  46分钟", ItemDetail.EpisodeListInfo(full));
 
-            // 只写服务器给的那部分，缺了不留一个孤零零的分隔点。
-            Assert.Equal("第 7 集", ItemDetail.EpisodeCardSubtitle(new EmbyItem { IndexNumber = 7 }));
-            Assert.Equal("46 分钟", ItemDetail.EpisodeCardSubtitle(new EmbyItem { RunTimeTicks = 46 * Minute }));
+            // 同一天的任何时区偏移都写同一个本地日期，日期不跟着服务器时区跳。
+            var sameInstant = full.PremiereDate!.Value;
+            foreach (var offset in new[] { TimeSpan.FromHours(-12), TimeSpan.FromHours(14) })
+            {
+                full.PremiereDate = sameInstant.ToOffset(offset);
+                Assert.Equal("2025年7月8日  46分钟", ItemDetail.EpisodeListInfo(full));
+            }
 
-            // 两样都没有就空着。卡片默认的第二行是「S02E07 · 剧名」，而剧名在这两种页面上都是本页自己
-            // 的名字，一张卡重复一遍毫无用处。
-            Assert.Equal("", ItemDetail.EpisodeCardSubtitle(new EmbyItem { Name = "汽笛声" }));
+            // 只写服务器给的那部分，缺了不留一个孤零零的分隔。
+            Assert.Equal("2025年7月8日", ItemDetail.EpisodeListInfo(new EmbyItem
+            {
+                PremiereDate = new DateTimeOffset(new DateTime(2025, 7, 8, 12, 0, 0, DateTimeKind.Local))
+            }));
+            Assert.Equal("46分钟", ItemDetail.EpisodeListInfo(new EmbyItem { RunTimeTicks = 46 * Minute }));
+            Assert.Equal("1小时8分钟", ItemDetail.EpisodeListInfo(new EmbyItem
+            {
+                RunTimeTicks = TimeSpan.FromMinutes(68).Ticks
+            }));
 
-            // 第 0 集（特辑）是个正当的编号，不能被「没有编号」吃掉。
-            Assert.Equal("第 0 集", ItemDetail.EpisodeCardSubtitle(new EmbyItem { IndexNumber = 0 }));
+            // 两样都没有就空着；编号不进这一行 —— 标题已经带了「7. 汽笛声」。
+            Assert.Equal("", ItemDetail.EpisodeListInfo(new EmbyItem { IndexNumber = 7, Name = "汽笛声" }));
         });
 
         Test("单集：横带开在正在看的那一集上", () =>

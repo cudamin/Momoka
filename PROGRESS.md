@@ -16852,3 +16852,17 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 字幕找片初始提示、结果数量、空态/错误标题、下载状态与提交通知改走 UiText；保存路径与下载确认对话框使用现有译文，列表按钮通过双语 x:Uid 资源显示。用户输入的片名和服务端字幕/来源信息不作翻译。Shell 与 ResourceBrowserTests Release 均 0 警告/0 错误，detail-search 50/50；订阅编辑专项 21/21（含匿名入口参数防护）。匿名窗口实际加载字幕面板 XBF 和一条匿名条目，确认两颗 x:Uid 按钮为英文、初始提示为英文；HTTP 请求 0，受测源码哈希前后一致。回执 artifacts/subscription-editor-load/run-q009-20261126/anonymous-editor-load.json，最终构建日志 artifacts/subscription-editor-load-host/build.log。
 
 匿名宿主首轮编译因新增入口缺少两个 using 未启动应用；补齐 Momoka.Configuration 与 Momoka.Shell.ViewModels 后复验通过。脚本复跑覆盖了首轮完整 build.log，错误根因摘要保留于 artifacts/subscription-editor-load/run-q009-20261126/host-build-attempt1-summary.txt。未做像素与真实输入验收；未连接 MoviePilot 或读取账号。
+
+## 2026-11-28 详情页集列表参考网页端：标题带集号，第二行写首播日期与时长（分支 episode-list-web-text，待统一验证）
+
+用户附网页端季页集卡实屏并令「参考上图右侧网页端修改集列表」，点名「1. 恋人什么的，绝对不行！／2025年7月8日 23分钟」两行。工作树 `C:\Users\89400\.doubao\worktrees\episode-list-web-text\Momoka`，分支 `doubao/episode-list-web-text`，基点 `831d5e5`，产品提交 `45820e9`。
+
+**文案。** 集列表两种形状（季页行、剧页与集页横带）统一成网页端读数：标题取既有 `ItemDetail.EpisodeRowTitle` 的「1. 集名」；第二行改由新的 `ItemDetail.EpisodeListInfo` 写「2025年7月8日  23分钟」，不再写「第 X 集  ·  23 分钟」——集号已在上一行，重复一次只是占掉副行的位置。日期取首播日期按本地时区写 `yyyy年M月d日`；时长走新增的 `TimeFormat.DurationCompact`（「23分钟」「1小时8分钟」），既有 `Duration` 的「46 分钟」写法不动，媒体信息、详情 facts 等其它面不受影响。两段之间留两个空格：与页内其它「  ·  」连接的节奏一致，但不画网页端没有的那个点。缺日期或时长时只写服务器给的那一段，两段都缺就整行收起。
+
+**范围与接线。** 季页行原本由 `CardItem.RowInfo` 读 `EpisodeRowInfo`（「2025/7/8  ·  23 分钟」），横带原本由 `FillDeferred` 的子行函数读 `EpisodeCardSubtitle`（「第 1 集  ·  23 分钟」）。本批给 `CardItem` 增加可选 `rowInfo` 覆盖，`CardShelf.FillDeferred` 增传 `title` 与 `rowInfo`；详情页两处集列表填充同时传 `EpisodeRowTitle` 与 `EpisodeListInfo`，两种形状因此共用一套读数。媒体库列表视图、首页与缺集对话框不传覆盖，仍用 `EpisodeRowInfo` 原格式，避免把一次「集列表」请求扩大到整库列表。`EpisodeCardSubtitle` 随最后一个调用点退役。
+
+**验证。** Core／Shell／Momoka.Tests Release 编译 **0 警告 0 错误**；主 `Momoka.Tests` **5419 项、5419 通过、0 失败、0 跳过**（162 s）；架构 **7/7**；`dotnet format whitespace --verify-no-changes` 退出 0；`tools/check-diff.ps1` 7 个变更文件行尾／空白通过；`tools/check-duplication.ps1` **69 段、1226／260930 行、0.47%**（预算 ≤1.00%、≤70 段）。新增用例钉住成品、时区归一与缺项组合，另补紧凑时长四种读数。日常 UI 收尾未跑原生探针或验收截图，真窗口观感见待验。
+
+**体验发布。** 从主树复制批准 `libmpv-2.dll`（101,242,880 字节，SHA256 `FE583AF31036BF3F3ADACF6659E1BD448B568091B0334675573A3E303EC89D17`）到本树根，`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 集列表日期时长` 通过：549 文件、291.8 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件（来源 mpv-lgpl-2026-10-14-270367e8af）。桌面 `集列表日期时长.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均为本树 `artifacts/publish/win-x64`，参数为空。`Momoka.exe` 668,160 字节 SHA256 `E4CA3D2A0D38A5A077234777F93D990B8A20D64907D46E0FE524F7C7FFEBB1D5`；`Momoka.dll` 10,483,200 字节 SHA256 `8E03E59534210C7B04CE468DF8F0D5A14778A5D7EA0CA7FDEAF3528D23501AEE`，ProductVersion `0.3.4+45820e9998339bb083b79d8671bf04e2ae8164a4`。未启动发布件、未登录、未播放、未写服务器；未推送远端。
+
+**待统一验证。** 真实窗口里「1. 集名」把窄卡标题挤到截断的程度、日期与时长两个空格的观感、季页行与横带在同一集上的读数是否一致；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏下的这两行。本批未合并 master，不销账。
