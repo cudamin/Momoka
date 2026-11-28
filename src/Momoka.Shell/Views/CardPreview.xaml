@@ -121,14 +121,21 @@
                 </StackPanel>
             </Button>
             <!-- 订阅预览的右上角操作（2026-11-24 用户令「右上角添加一个编辑订阅按钮」）：订阅没有播放键，
-                 这一格交给「编辑订阅」，点开这条订阅的编辑窗口。几何与播放键同一档（同一支样式），标题据此让出宽度。
+                 这一格交给编辑订阅，点开这条订阅的编辑窗口。几何与播放键同一档（同一支样式），标题据此让出宽度。
+                 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」：可见字只留名词「订阅」，改由铅笔（编辑）说明动作，
+                 无障碍名称与悬停提示仍是「编辑订阅」；图标＋字的排法与上面的播放键同一份（间距 8）。
                  外面这层只负责与面板同样的 19 内边距，空处不吃指针，正文照旧点得到。 -->
             <Grid x:Name="EditSubscriptionSlot" Padding="19" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Visibility="Collapsed">
                 <Button x:Uid="CardPreview_EditSubscription" x:Name="EditSubscriptionButton"
                     AutomationProperties.AutomationId="CardPreviewEditSubscription"
                     Click="OnEditSubscriptionClicked"
-                    Style="{StaticResource EgPreviewActionButtonStyle}" Content="编辑订阅" />
+                    Style="{StaticResource EgPreviewActionButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE70F;" FontSize="{StaticResource EgCaptionFontSize}" />
+                        <TextBlock x:Uid="CardPreview_EditSubscriptionLabel" Text="订阅" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </Grid>
             <!-- 同一个媒体表面随封面撑开；前层渐显新图，背后旧图保持不透明，不露出底色。 -->
             <Canvas IsHitTestVisible="False">

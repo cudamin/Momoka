@@ -173,10 +173,25 @@ internal static class HoverMotionTests
 
             // 2026-11-24 用户令「右上角添加一个编辑订阅按钮」：媒体预播放键的位置在订阅模式换成编辑键，
             // 标题按它的实际宽度让位；点它抛出 EditRequested，由宿主接上同一条订阅编辑窗口。
-            Assert.Contains("AutomationProperties.AutomationId=\"CardPreviewEditSubscription\"", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
-            Assert.Contains("x:Name=\"EditSubscriptionSlot\"", Read("src/Momoka.Shell/Views/CardPreview.xaml"));
-            Assert.Contains("CardPreview_EditSubscription.Content", Read("src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));
-            Assert.Contains("CardPreview_EditSubscription.Content", Read("src/Momoka.Shell/Strings/en-US/Resources.resw"));
+            // 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」：可见字只剩名词「订阅」，
+            // 动作语义交给铅笔图标和仍写「编辑订阅」的无障碍名称／悬停提示；中英资源键一一对齐。
+            var cardXaml = Read("src/Momoka.Shell/Views/CardPreview.xaml");
+            Assert.Contains("AutomationProperties.AutomationId=\"CardPreviewEditSubscription\"", cardXaml);
+            Assert.Contains("x:Name=\"EditSubscriptionSlot\"", cardXaml);
+            var editButton = cardXaml[cardXaml.IndexOf("x:Name=\"EditSubscriptionButton\"", StringComparison.Ordinal)..];
+            editButton = editButton[..editButton.IndexOf("</Button>", StringComparison.Ordinal)];
+            Assert.Contains("Glyph=\"&#xE70F;\"", editButton);
+            Assert.Contains("x:Uid=\"CardPreview_EditSubscriptionLabel\"", editButton);
+            Assert.Contains("Spacing=\"8\"", editButton);
+            Assert.DoesNotContain("Content=\"编辑订阅\"", editButton);
+            foreach (var locale in new[] { "zh-Hans", "en-US" })
+            {
+                var resw = Read($"src/Momoka.Shell/Strings/{locale}/Resources.resw");
+                Assert.Contains("CardPreview_EditSubscriptionLabel.Text", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", resw);
+                Assert.Contains("CardPreview_EditSubscription.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", resw);
+                Assert.DoesNotContain("CardPreview_EditSubscription.Content", resw);
+            }
             Assert.Contains("internal event EventHandler? EditRequested;", preview);
             Assert.Contains("EditSubscriptionSlot.Visibility = Visibility.Visible;", preview);
             Assert.Contains("EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));", preview);
