@@ -17028,3 +17028,17 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **分支清理。** 内容已全部进入 master、工作树无未保留改动、无进程占用：删除桌面 `集列表日期时长.lnk`，`git worktree remove --force` 因 Windows 路径长度限制报 `Filename too long`，目录改用长路径 API 删除（工作树注册已先行注销），`git branch -d doubao/episode-list-web-text` 删除分支；`git worktree list` 与 `git branch --list` 均无残留。
 
 **待统一验证。** 真窗口里「1. 集名」在窄卡上的截断、日期与时长两个空格的观感、季页行与横带同一集读数的一致性；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏。合并与本次发布不改变这些待验边界，本批不销账。
+
+## 2026-11-29 交付流程瘦身：探针按改动面、全量回归去重（分支 doubao/delivery-trim，待合并）
+
+用户看完 0.3.4 三小时交付后要求「在保证交付质量的前提下帮我优化」。工作树 `C:\Users\89400\.doubao\worktrees\delivery-trim\Momoka`，分支 `doubao/delivery-trim`，基点 `5523c66`。只改交付工具与政策，不改产品代码，未发布应用。
+
+**探针。** 新增 `tools/probe-gate.ps1`：用 `-Profile`（ui／library／moviepilot／player／settings／accounts／all）或 `-Section` 选分区；跑前核对运行中的 `Momoka.exe` 与当前用户自检锁，跑后核对 `shell-probe-scope.txt` 的实际分区，把 `shell-probe.json`、分区清单、截图清单和 `summary.json` 归到 `artifacts/probes/`，`-CopyScreenshots` 另复制 PNG。无基线时任何红项非零；有基线只按新增红非零并逐条打印已知红；`-UpdateBaseline` 建立基线但首次仍按严格模式报非零。自测 15 个路径，覆盖新增／已知／修复红、重名、坏 JSON、缺报告、未知预设与分区、分区与源码同步。用 0.3.4 的 226 项真实报告复算：174 过／52 红，归档到 `artifacts/probes/20261129-000559-all`，严格退出 1。
+
+**回归。** `tools/run-regressions.ps1` 增加 `-ExcludeSuite`，在任何构建前校验；`summary.json` 记录 `selected` 与 `excluded`，排除为空直接拒绝；`-Suite`／`-ExcludeSuite` 支持 `A,B` 拆分。主测试已在同一 Release 构建单独通过时，可排除 `Momoka.Tests`，省一次 157 秒重复。runner 自测 30/30，新增实际跳过、未知排除、全排除、与 `-List` 混用四条路径。
+
+**政策与文档。** `CLAUDE.md` 写入：批次级改可见界面只跑受影响分区、全量探针不在日常批次；统一交付级可显式排除已单独跑过的主测试；四闸全验的全量探针独立排期、归档、按新增红阻断、既有红逐条登记，不笼统称全绿；闸门 2 记排除规则。`docs/开发与验证.md` 与 `tools/README.Regressions.md` 补命令、预设和证据边界。
+
+**验证。** probe-gate 自测 **15/15**；`test-run-regressions.ps1` **30/30**；`test-quality-tools.ps1` **35/35**（含新探针自测）；`check-scripts.ps1` 69 个脚本；`check-docs.py` 186 个文件 0 断链；`check-main-tree-policy.py --self-test` 与正式检查均过；`check-doc-commands.ps1` 49 个代码块 0 问题；`git diff --check` 0。未启动产品、未跑真实分区探针、未发布；真实窗口探针按新规则在交付时执行。
+
+**预期。** 0.3.4 那种交付的全量探针 55 分钟从关键路径移出，改为受影响分区（通常 10–20 分钟）；82 套去掉重复主测试约省 2.7 分钟；不改任何检查的判据。未合并 master，不销账。
