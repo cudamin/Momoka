@@ -232,8 +232,18 @@ internal sealed partial class ShellNavigationProbe
                 "商店模式没有让画布避开标题栏");
             HomeMotion.ApplyPreference(true);
             Require(settingsIcon.Source is not null, "开动画后侧栏设置图标没有恢复动态源");
+            // 2026-11-28 用户报「主页标题栏切媒体库/账号会自动进搜索页」：那时候框架把焦点退给标题框，
+            // 旧实现把「焦点到了」当成一次点击。现在只有指针按下或 Tab 到访才导航，程序化焦点不能。
             TitleSearchTransition.ResetOutcome();
             Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
+            await Task.Delay(300);
+            await LayoutAsync(shell);
+            Require(shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
+                $"程序化焦点被当成了点击（{shell.CurrentTag}）");
+
+            // 用户自己按下才进搜索页；探针没有真实指针，直接走那两个入口共同调用的激活方法。
+            TitleSearchTransition.ResetOutcome();
+            Call(shell, "ActivateTitleSearch");
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
                 && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
             var titleSearchPage = (LibraryPage)frame.Content;
@@ -567,6 +577,60 @@ internal sealed partial class ShellNavigationProbe
 
         static void Select(NavigationViewItem item) =>
             ((ISelectionItemProvider)new NavigationViewItemAutomationPeer(item).GetPattern(PatternInterface.SelectionItem)).Select();
+    }
+
+    /// <summary>
+    /// 2026-11-28 用户报「主页标题栏切换媒体库/账号会自动进搜索页」：换账号时内容页和账号菜单先被拆掉，
+    /// 框架把焦点退给标题搜索框；旧实现把「焦点到了」当成一次点击。这条只钉住那一类焦点不算激活，
+    /// 以及指针/键盘两个入口共同调用的 <c>ActivateTitleSearch</c> 仍然把人送进搜索页。
+    /// </summary>
+    private async Task TitleSearchActivationAsync()
+    {
+        var originalAnimations = HomeMotion.PreferenceEnabled;
+        using var fixture = CreateFixture();
+        fixture.Settings.Ui.EnableImmersive = false;
+        fixture.Settings.Ui.AnimationsEnabled = false;
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        Field(shell, "_window", _window);
+        _root.Children.Add(shell);
+        try
+        {
+            HomeMotion.ApplyPreference(false);
+            ResizeProbeClient(1240, 900);
+            await LayoutAsync(shell);
+            await fixture.SelectAsync();
+            await (Task)Call(shell, "EnterShellAsync")!;
+            await UntilAsync(() => shell.ActiveContentReady);
+            await LayoutAsync(shell);
+            await Task.Delay(200);
+
+            var frame = shell.Pages;
+            var titleSearch = Get<AutoSuggestBox>(shell, "TitleSearchBox");
+            Require(titleSearch.Visibility == Visibility.Visible, "侧栏模式宽窗下标题搜索框没有露出来");
+
+            TitleSearchTransition.ResetOutcome();
+            Require(titleSearch.Focus(FocusState.Programmatic), "标题搜索框不能获得焦点");
+            await Task.Delay(300);
+            await LayoutAsync(shell);
+            Require(shell.CurrentTag != LibraryRequest.SearchTag && frame.Content is HomePage,
+                $"程序化焦点被当成了点击（{shell.CurrentTag}）");
+
+            TitleSearchTransition.ResetOutcome();
+            Call(shell, "ActivateTitleSearch");
+            await UntilAsync(() => shell.CurrentTag == LibraryRequest.SearchTag
+                && frame.Content is LibraryPage searchPage && searchPage.ViewModel.SearchVisibility == Visibility.Visible);
+        }
+        finally
+        {
+            Call(shell, "StopMoviePilotMonitoring");
+            if (shell.Pages.Content is IShellContent current) current.Release();
+            shell.SignInRoot.Detach();
+            Field(shell, "_window", null);
+            _root.Children.Remove(shell);
+            HomeMotion.ApplyPreference(originalAnimations);
+            ResizeInspect(1420, 980);
+        }
     }
 
     /// <summary>

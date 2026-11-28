@@ -156,6 +156,19 @@ internal static class ShellChromeTests
             Assert.Contains("SidebarDismissScrim.Visibility =", sidebarCode);
             Assert.Contains("SidebarOverlayBackdrop.Visibility =", sidebarCode);
         });
+
+        Test("标题搜索框：指针按下或 Tab 到访才进搜索页，账号切换退回来的焦点不算激活", () =>
+        {
+            var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            Assert.Contains("TitleSearchBox.AddHandler(PointerPressedEvent", chrome);
+            Assert.Contains("new PointerEventHandler(OnTitleSearchPointerPressed), handledEventsToo: true", chrome);
+            Assert.Contains("PreviewKeyDown += OnShellPreviewKeyDown;", chrome);
+            Assert.Contains("homePage.FocusHeaderScroll();", chrome);
+
+            var search = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Search.cs"));
+            Assert.Contains("private void ActivateTitleSearch()", search);
+            Assert.Contains("if (!_titleSearchTabPending) return;", search);
+        });
     }
 
     private static XDocument Shell() =>
