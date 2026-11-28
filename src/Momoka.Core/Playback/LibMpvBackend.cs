@@ -854,6 +854,20 @@ internal sealed class LibMpvHandle(
             _exit.TrySetResult(new PlaybackExit(PlaybackEndReason.Error, null, -1, "换片加载命令未被接受"));
             return false;
         }
+        // The service can read Status immediately after Swap returns, before mpv dispatches StartFile.
+        _status = _status with
+        {
+            Position = -1,
+            Duration = 0,
+            CacheEnd = 0,
+            Loaded = false,
+            PictureStarted = false,
+            Buffering = false,
+            Cache = TimelineCache.Empty,
+            Chapters = null,
+            LoopA = null,
+            LoopB = null
+        };
         RetireTransport(previousTransport);
         Log.Info(Category, $"独占换片：不关窗口，同一个 mpv 换源 —— {request.Title}");
         return true;
@@ -983,25 +997,10 @@ internal sealed class LibMpvHandle(
 
             case LibMpvNative.EventStartFile:
                 if (!StopRepeatingScreenshotAtFileBoundary()) break;
-                // 新文件的装载从此开始：换片那一刻起，「这一跑」的读数就该重新算了（位置尤其要紧 ——
-                // 留着上一集的位置，这一集被停掉时上报的「看到哪儿」就是别人的）。
+                // Swap 已清空上一集的读数。到新文件开始后，才接受它自己的属性事件。
                 if (_swapping)
                 {
                     _swapping = false;
-                    Interlocked.Exchange(ref _lastPositionMs, -1);
-                    _status = _status with
-                    {
-                        Position = -1,
-                        Duration = 0,
-                        CacheEnd = 0,
-                        Loaded = false,
-                        PictureStarted = false,
-                        Buffering = false,
-                        Cache = TimelineCache.Empty,
-                        Chapters = null,
-                        LoopA = null,
-                        LoopB = null
-                    };
                     Log.Info(Category, "独占换片：同一个视频窗已换上新片源（窗口与 Lua UI 都没动）");
                 }
                 break;

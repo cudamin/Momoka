@@ -720,6 +720,7 @@ internal static class PlaybackLifecycleTests
             cancellationToken.ThrowIfCancellationRequested();
             SwapCount++;
             WasHandedOver = false;
+            Status = new PlayerStatus();
             _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
             Swapped.TrySetResult();
             return Task.FromResult(true);

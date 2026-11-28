@@ -210,6 +210,75 @@ internal static class ScrobblingPlaybackTests
             Assert.Equal("a", recording.Created.Single().UserName);
         });
 
+        Case("打格子播放：库缺时长时用播放器时长，非法时长不能完成，库时长有效时优先使用", async () =>
+        {
+            foreach (var (libraryTicks, playerSeconds, loaded, expected) in new[]
+            {
+                (0L, 100d, true, "start,done"),
+                (0L, 100d, false, "start"),
+                (0L, 0d, true, "start"),
+                (0L, -1d, true, "start"),
+                (0L, double.NaN, true, "start"),
+                (0L, double.PositiveInfinity, true, "start"),
+                (DurationTicks * 2, 100d, true, "start")
+            })
+            {
+                var recording = new RecordingScrobbler();
+                using var fixture = CreateFixture(recording);
+                fixture.Settings.Playback.ReportProgressToServer = false;
+                var handle = new PlaybackLifecycleTests.Handle
+                {
+                    Status = new PlayerStatus { Position = 5, Duration = playerSeconds, Loaded = loaded, PictureStarted = true }
+                };
+                fixture.Backend.Next = (_, _) => Task.FromResult<IPlaybackHandle>(handle);
+                var ticket = Episode("runtime");
+                ticket.Source.RunTimeTicks = libraryTicks;
+                var playing = fixture.Service.PlayAsync(ticket, CancellationToken.None);
+                await handle.Started.Task;
+                handle.End(90);
+                await playing;
+                Assert.Equal(libraryTicks, recording.Created.Single().Request.RunTimeTicks);
+                Assert.Equal(expected, recording.Describe("runtime"), $"库时长 {libraryTicks}，播放器时长 {playerSeconds}");
+            }
+        });
+
+        Case("打格子播放：同句柄换片按自己的播放器时长完成，旧集迟到时长无法触发", async () =>
+        {
+            var recording = new RecordingScrobbler();
+            using var fixture = CreateFixture(recording);
+            fixture.Settings.Playback.ReportProgressToServer = true;
+            var handle = new PlaybackLifecycleTests.Handle { Swappable = true };
+            fixture.Backend.Next = (_, _) => Task.FromResult<IPlaybackHandle>(handle);
+            var first = Episode("short");
+            first.Source.RunTimeTicks = 0;
+            var old = fixture.Service.PlayAsync(first, CancellationToken.None);
+            await handle.Started.Task;
+            handle.Publish(5);
+            await Until(() => recording.Calls.Count == 1);
+            var delayed = handle.CaptureStatus();
+            var second = Episode("long");
+            second.Source.RunTimeTicks = 0;
+            var next = fixture.Service.PlayAsync(second, CancellationToken.None);
+            await old;
+            await handle.Swapped.Task;
+            await Until(() => fixture.Transport.Requests.Count(request => request.IsStart) == 2);
+            try
+            {
+                delayed(new PlayerStatus { Position = 99, Duration = 100, Loaded = true, PictureStarted = true });
+                var receive = handle.CaptureStatus();
+                receive(new PlayerStatus { Position = 100, Duration = 0, Loaded = true, PictureStarted = true });
+                await Until(() => recording.Calls.Count == 2);
+                Assert.Equal("start", recording.Describe("short"));
+                Assert.Equal("start", recording.Describe("long"));
+                receive(new PlayerStatus { Position = 180, Duration = 200, Loaded = true, PictureStarted = true });
+            }
+            finally { handle.End(180); }
+            await next;
+            Assert.Equal(1, fixture.Backend.Starts.Count);
+            Assert.Equal("start", recording.Describe("short"));
+            Assert.Equal("start,done", recording.Describe("long"));
+        });
+
         Case("打格子播放：普通片和国漫分别使用设置中的完成百分比", async () =>
         {
             foreach (var donghua in new[] { false, true })
