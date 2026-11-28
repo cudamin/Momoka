@@ -1,3 +1,17 @@
+## 2026-11-28 主页标题栏切换媒体库或账号自动进搜索页修复（分支，未合并／待统一验证）
+
+用户报「在主页标题栏切换媒体库时会自动进入搜索页面」。工作树 `C:\Users\89400\.doubao\worktrees\home-library-switch-search\Momoka`，分支 `doubao/home-library-switch-search`，基点 master `831d5e5`，产品提交 `b1cb498`。
+
+**根因。** 账号或媒体库切换时 `ReleaseContent()` 先把内容页拆掉，框架把焦点退给 `HomeButton`；`GoTo("home")` 后 `SyncChrome()` 因当前已在主页把 `HomeButton.IsEnabled` 置 false，焦点继续后移，落到标题栏 `TitleSearchBox` 的内层 `TextBox`。旧 `OnTitleSearchGotFocus` 把「焦点到了」当作点击并调用 `OpenSearch()`，于是自动进搜索页。UIA 焦点观察抓到 `HomeButton` → 约 90ms 后 `TitleSearchBox` → `AccountButton` → 搜索页输入框；直接打开账号浮层再按 Esc 关闭则正常回 `AccountButton`，说明问题在切换链路而不只是浮层关闭。
+
+**改法。** `OnTitleSearchGotFocus` 只认 `_titleSearchTabPending`，不再以焦点到达作为导航条件；标题搜索框改由两种明确用户输入激活：`OnTitleSearchPointerPressed` 通过 `TitleSearchBox.AddHandler(PointerPressedEvent, …, handledEventsToo: true)` 接指针按下（鼠标只认左键），`OnShellPreviewKeyDown` 在 Tab 时置标记、低优先级回调清标记，二者共同调用 `ActivateTitleSearch()`。`SyncChrome()` 在主页按钮变灰前，若焦点正停在 `HomeButton` 且内容仍是 `HomePage`，先调 `homePage.FocusHeaderScroll()` 把焦点交给主页视口，避免标题栏接住；`TitleSearchBox` 仍是原生 `AutoSuggestBox`。
+
+**验证。** Shell 与 `Momoka.Tests` Release 0 警告 0 错误；主 `Momoka.Tests` **5419/5419**、0 失败 0 跳过（159326 ms）。探针新增「标题搜索框：程序化焦点不导航、用户激活导航」，在 `--probe-shell --probe-section music --screen 1` 中 **通过**（`shell-probe-20261128-092821293-5008`）；同分区另两条「音乐媒体库与底部亚克力播放栏」`NullReferenceException`、「侧边栏音乐目录与导航」滚动位置 120/434 为既有红，主树发布件同命令此前同样出现。源码契约测试钉住指针接线、`handledEventsToo`、`PreviewKeyDown`、`FocusHeaderScroll` 与焦点守卫。`tools/quality.ps1` **8/10**（`artifacts/quality/20261128-172935`），唯一红是全方案构建仍被既有 R046 源钉挡住（`LibMpvBackend.cs` 实际 `67871a12…`，`SourcePins.json` 期望 `84ececff…`，主树同值，非本批改动），架构因此未由质量入口执行，单独跑 `Momoka.ArchitectureTests` **7/7**。首轮闸门另有 `Momoka.DetailImageArrivalTests` 抽取器未预建的环境红，预建 `SourceExtractor` Release 任务程序集后复跑，只剩上述源钉红。
+
+**体验版。** `tools/publish.ps1 -NoArchive` 通过（549 文件／291.8 MB，mpv 载荷校验通过）；桌面 `切换账号不跳搜索.lnk` 回读目标为本树 `artifacts\publish\win-x64\Momoka.exe`，工作目录为其所在目录。
+
+**未验。** 本机有其它会话的 `Momoka.exe` 占用全局单实例互斥，本树发布件启动即退出，未能完成真实窗口的账号／媒体库切换复测；真实指针点标题框与 Tab 到访也只在源码契约和探针激活入口上验证，尚未实屏操作。分支未合并、未推送，工作树与桌面快捷方式保留。
+
 ## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
 用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。
