@@ -19,6 +19,70 @@
             <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <!-- 2026-11-28 用户令「参考网页端源码美化订阅详情页的按钮」：对齐 MoviePilot-Frontend v3.2.2
+             src/views/discover/MediaDetailView.vue 那颗 .media-action-button（Vuetify variant="tonal"）
+             —— 每颗键前置图标，主行动按网页端语义分色：搜索资源=primary、搜索字幕=info、订阅=warning、
+             播放=success；底取各自角色色兑进窗口的浅底，页面的强调色在五套主题里仍由 ThemeHost 换。
+             文字取正文墨、只让图标取角色色：角色色当字压在浅底上，浅色主题只有 3.8–4.3:1，过不了
+             ThemeTests 的 4.5:1；图标按 3:1 那档，五套主题都过。
+             几何不搬网页端那条 36 高/5 圆角 —— 这里仍是 44 高、EgMediaActionCornerRadius 的药丸，
+             与媒体详情页同一排操作一致；悬停、按下、禁用和焦点仍交给平台模板。 -->
+        <Style x:Key="EgAccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgAccentSoftBrush}" />
+        </Style>
+        <Style x:Key="EgInfoActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgInfoSoftBrush}" />
+        </Style>
+        <Style x:Key="EgWarningActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgWarningSoftBrush}" />
+        </Style>
+        <!-- 操作排每颗键的「图标 + 文案」：Content 仍是那条本地化字符串（x:Uid/.Content、探针与自动化名
+             都读它），所以图标走 ContentTemplate 包一层，文案由 {Binding} 交给一个继承按钮前台的
+             TextBlock —— 禁用时它随模板一起变淡，图标保留角色色。 -->
+        <DataTemplate x:Key="EgSearchActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE721;" Foreground="{ThemeResource EgAccentBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgSiteSearchActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE774;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgSubtitleActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE190;" Foreground="{ThemeResource EgInfoBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- 网页端的心在未订/已订之间换实心空心；这里 Content 是一整条「已订阅 N 季/选择订阅季」字符串，
+             ContentTemplate 够不着 ViewModel，统一用空心那颗（订上之后由文案与暖底交代状态）。 -->
+        <DataTemplate x:Key="EgSubscribeActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xEB51;" Foreground="{ThemeResource EgWarningBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgPlayActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE768;" Foreground="{ThemeResource EgAccentBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgTrailerActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE786;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgEditActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE70F;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
         <!-- 预告片控制排：同媒体详情页那颗 40×40 的圆形底色键（Gallery CommandBar 样例同一档尺寸）。 -->
         <Style x:Key="EgPreviewButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="40" />
@@ -272,25 +336,33 @@
                         TextWrapping="Wrap" MaxWidth="{StaticResource EgProseWidth}" HorizontalAlignment="Left" />
                 </StackPanel>
                 <local:WrapRow x:Name="DetailActions" Spacing="10" RowSpacing="10">
-                    <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
+                        Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
                         <Button.Flyout><MenuFlyout>
                             <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
                             <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
                         </MenuFlyout></Button.Flyout>
                     </Button>
-                    <Button x:Uid="MoviePilotSubscriptionPage_SearchAniBt" x:Name="SearchAniBt" Content="搜索AniBT" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchAniBt" x:Name="SearchAniBt" Content="搜索AniBT"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSiteSearchActionContent}"
                         Visibility="{x:Bind MediaViewModel.AniBtVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind MediaViewModel.CanSearchAniBt, Mode=OneWay}" Click="OnSearchAniBt" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Content="搜索字幕" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Content="搜索字幕"
+                        Style="{StaticResource EgInfoActionButtonStyle}" ContentTemplate="{StaticResource EgSubtitleActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnSearchSubtitles" />
-                    <Button x:Name="ChooseSubscribeSeasons" Content="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Name="ChooseSubscribeSeasons" Content="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}"
+                        Style="{StaticResource EgWarningActionButtonStyle}" ContentTemplate="{StaticResource EgSubscribeActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnChooseSeasons" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_PlayMediaLibraryItem" x:Name="PlayMediaLibraryItem" Content="播放已入库" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_PlayMediaLibraryItem" x:Name="PlayMediaLibraryItem" Content="播放已入库"
+                        Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgPlayActionContent}"
                         Visibility="{x:Bind ViewModel.PlayFirstVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFirstCommand}" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgTrailerActionContent}"
                         Visibility="{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}" Click="OnTrailerButtonClick" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_EditSubscription" x:Name="EditSubscription" Visibility="{x:Bind SubscriptionSectionVisibility(ViewModel.Deleted), Mode=OneWay}" Content="编辑订阅" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_EditSubscription" x:Name="EditSubscription" Content="编辑订阅"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgEditActionContent}"
+                        Visibility="{x:Bind SubscriptionSectionVisibility(ViewModel.Deleted), Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanWriteSelected, Mode=OneWay}" Click="OnEdit" />
                     <Button x:Uid="MoviePilotSubscriptionPage_MoreActions" x:Name="MoreActions" Style="{StaticResource EgRoundButtonStyle}" Click="OnMoreActions"
                         ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">

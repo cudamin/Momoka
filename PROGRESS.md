@@ -1,3 +1,21 @@
+## 2026-11-28 订阅详情操作排参考 MoviePilot 网页端：图标 + 角色浅底分色（分支 doubao/subscription-detail-buttons，待统一验证）
+
+用户附订阅详情页截图（《辉夜大小姐想让我告白》，七颗扁平灰药丸），令「参考网页端源码美化订阅详情页的按钮」，并要求先建工作树分支、动手前读项目规则。工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-buttons/Momoka`，分支 `doubao/subscription-detail-buttons`，基点 master `9807dc5`。
+
+**依据。** 「网页端源码」取 MoviePilot-Frontend v3.2.2 快照 `src/views/discover/MediaDetailView.vue` 的 `.media-action-button`：Vuetify `variant="tonal"`，每颗键前置 mdi 图标，按语义分色（primary=搜索资源、info=搜索字幕、warning=订阅、success=在线播放）；部署版 v3.1.8 的 CSS 里 `.v-btn` 是 5 DIP 圆角。本页不搬网页端 36 高/5 圆角，仍沿用 `EgActionButtonStyle` 的 44 高、`EgMediaActionCornerRadius` 药丸与 18,0,20,2 内边距，和媒体详情页同一排操作一致；图标取 `EgBodyFontSize`(14)、Spacing 8，与详情页 `EgPlayButtonStyle` 那颗播放键同一档。
+
+**做法。** `UiPalette` 新增 `InfoSoft`／`WarningSoft`（与 `AccentSoft` 同一配方 `win.Mix(tone, dark ? 0.16 : 0.12)`，不透明），`Palette.xaml` 的 Dark/Light 各加两条字面值、三本字典各补 `EgInfoSoftBrush`／`EgWarningSoftBrush`（高对比映射 `SystemColorWindowColor`），`ThemeHost.Brushes` 双登记。页面新增三个 `BasedOn EgActionButtonStyle` 的样式（搜索资源/播放已入库走 `EgAccentSoftBrush`，搜索字幕走 `EgInfoSoftBrush`，订阅键走 `EgWarningSoftBrush`），七颗键各配一条 `ContentTemplate` 前置图标（E721 搜索、E774 地球、E190 CC、EB51 空心心形、E768 播放、E786 影片、E70F 铅笔；AniBT/预告片/编辑不染底）。**文字仍取正文墨、只让图标取角色色**：角色色当字压在浅底上，浅色主题实测只有 3.8–4.3:1，过不了 `ThemeTests` 4.5:1；图标按 3:1 一档七套渲染主题（五套固定深色加跟随系统深浅两态）全部 ≥3.81。`Button.Content` 仍是本地化字符串（`x:Uid .Content`、页面契约、运行时探针与自动化名都读它），图标走 `ContentTemplate` 包一层 `{Binding}` 的 TextBlock，不改 resw、不改探针断言、不加新 `x:Name`；订阅键的文案随 ViewModel 变（已订阅 N 季/选择订阅季/订阅状态未知/取消订阅），`ContentTemplate` 取不到 ViewModel，故统一用空心心形、暖底一档，不为它加 VM 属性或拆两颗键。
+
+**验证。** `tools/quality.ps1` **10/10**（`artifacts/quality/20261128-114111`）：全方案 Release 0 警告 0 错误（55.2 s）、`dotnet format whitespace`、68 个脚本、文档链接、官网镜像、186 文档／161 块命令语法、报告凭据、架构 7/7、重复率 69 段／0.47%、`check-diff` 均通过。本工作树首跑前两轮失败均为环境准备、非代码：①`artifacts/quality/20261128-113424` 未先 `dotnet restore`，`--no-restore` 下 80 个测试项目报 `NETSDK1004` 缺 `project.assets.json`；②`artifacts/quality/20261128-113752` 首次构建 `Momoka.DetailImageArrivalTests` 的 `UsingTask` 报 `MSB4062`（`SourceExtractor` 任务程序集还没生成），单独 `dotnet build` 该 `SourceExtractor.csproj` 后第三轮 10/10。主测试 `Momoka.Tests` **5392/5392**、0 失败 0 跳过（约 155 s，日志 `%TEMP%\momoka-tests2.log`；首跑 `momoka-tests.log` 唯一红项是 `约定：Shell XAML 里的硬编码颜色只减不增`，报 `Theme/Palette.xaml 106→110`，按新增角色色的既有先例把基线改到 110 并在 `Agreements.txt` 头部写清两条新色、四本字典字面值与同步范围，复跑全绿）；`Momoka.PageContractTests` **435/435**、0 警告 0 错误。
+
+**高风险 XAML 最小加载。** `--probe-shell --probe-section moviepilot --screen 1`（`shell-probe-20261128-034434917-25164`）用匿名假身份、假传输实际创建本页并应用模板：**38 项 36 过 2 红**，受影响用例「MoviePilot 订阅详情、入库缺集与编辑」通过（按钮次序、共用圆角、文案、更多菜单断言全部未动）。两红均为既有：①主页媒体库与订阅混排的轮播折叠阈值 1128.8→0.0（批次 150 已记）；②「MP 剧资源按 TMDB 筛选、多选与批量预览」等预期状态超时（2026-11-11 起既有）。实屏 `mp-subscription-detail-1240.png`、`-760.png` 已目视：图标 + 浅底分色成立，搜索资源/播放已入库同一支强调浅底、搜索字幕信息浅底、订阅键暖底、编辑与更多不染底；760 那张滚到了季面板，操作排本身未在画面里。
+
+**体验版。** 分支根目录补 `libmpv-2.dll`（101,242,880 字节，从主树复制，未纳入版本控制）后 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅按钮` 发布验证通过：**549 个文件／291.8 MB**，14 GLSL、4 HOOK、批准 mpv 清单 60 文件逐项校验；`tools/verify-publish.ps1 -SelfContained` 复验通过。桌面 `订阅按钮.lnk` 的 `TargetPath` 与 `WorkingDirectory` 均回读为本树 `artifacts\publish\win-x64`；主树 `Momoka.lnk` 未动。
+
+**待统一验证。** 本机当前系统为深色，`--theme system` 只得到深色画面：浅色主题实屏（尤其浅底分色的观感与正文墨对比）、跟随系统深浅切换、真实悬停/按下/禁用/焦点、1320/760 窄窗换行、真实服务器下订阅键四种文案与图标、跨 DPI、英文界面、读屏均未验，登记为[批次 151](docs/待交付批次.md)。实服数据、写入与播放未执行。
+
+**提交。** 本轮 8 个文件（`UiTheme.cs`、`UiThemes.cs`、`Palette.xaml`、`ThemeHost.cs`、`MoviePilotSubscriptionPage.xaml`、`MoviePilotSubscriptionPageStateTests.cs`、`ThemeTests.cs`、`Agreements.txt`）与两处文档合并为提交 `e476e19`（「订阅详情按钮参考 MoviePilot 网页端：图标 + 角色浅底分色」），未推送、未合并；按规则临时分支只在用户明确要求合并时才合入 master。
+
 ## 2026-11-28 统一交付：四道闸门、受影响界面探针与 GitHub 提交（主树 master，已发布，未销账）
 
 用户令「交付，跑探针和闸门，有红自己决定要不要修」「提交代码到 github」。目标为 `origin/master` 之后 45 个本地提交（批次 144–150 及补改），在最终 master（`b9421f3` 加本轮修复）上重编译并跑闸门与探针。

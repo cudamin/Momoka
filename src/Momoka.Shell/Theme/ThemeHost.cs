@@ -129,6 +129,9 @@ public static class ThemeHost
         ("EgDangerBrush", theme => theme.Colors.Danger),
         ("EgWarningBrush", theme => theme.Colors.Warning),
         ("EgInfoBrush", theme => theme.Colors.Info),
+        // 信息色/警告色兑进窗口底色的浅底键（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」。
+        ("EgInfoSoftBrush", theme => theme.Colors.InfoSoft),
+        ("EgWarningSoftBrush", theme => theme.Colors.WarningSoft),
         ("EgScrimBrush", theme => theme.Colors.Scrim),
 
         // 主窗口画布（2026-11-12 用户令「改为Mica」）：窗口角色加上浓度，压在本窗口的 Mica 上。

@@ -71,6 +71,10 @@
             <Color x:Key="EgDangerColor">#FFE5534B</Color>
             <Color x:Key="EgWarningColor">#FFE3B341</Color>
             <Color x:Key="EgInfoColor">#FF539BF5</Color>
+            <!-- 信息色与警告色兑进窗口底色（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」两颗浅底键。
+                 配方同 EgAccentSoftColor，首帧值按 UiThemes.Make 的 16% 算出。 -->
+            <Color x:Key="EgInfoSoftColor">#FF17273A</Color>
+            <Color x:Key="EgWarningSoftColor">#FF2E2B1D</Color>
 
             <!-- Scrim behind dialogs. -->
             <Color x:Key="EgScrimColor">#B40C0E11</Color>
@@ -96,6 +100,8 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{StaticResource EgDangerColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{StaticResource EgWarningColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{StaticResource EgInfoColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
             <!-- 图上卡片标题使用正文墨；透明文字区不添加底板或模糊遮罩。 -->
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
@@ -456,6 +462,9 @@
             <Color x:Key="EgDangerColor">#FFC0332B</Color>
             <Color x:Key="EgWarningColor">#FF8A6100</Color>
             <Color x:Key="EgInfoColor">#FF1F6FD0</Color>
+            <!-- 同深色那份：信息色与警告色兑进浅色窗口底色，按 12% 算出。 -->
+            <Color x:Key="EgInfoSoftColor">#FFD8E3F1</Color>
+            <Color x:Key="EgWarningSoftColor">#FFE5E1D8</Color>
             <Color x:Key="EgScrimColor">#8C0C0E11</Color>
 
             <SolidColorBrush x:Key="EgWindowBrush" Color="{StaticResource EgWindowColor}" />
@@ -479,6 +488,8 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{StaticResource EgDangerColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{StaticResource EgWarningColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{StaticResource EgInfoColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
@@ -728,6 +739,8 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgCardCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgCardCaptionSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

@@ -48,6 +48,10 @@
 # EgSettingsCardBrush / EgCardFillBrush（官方 CardBackgroundFillColorDefault 的 5% 与 70% 白，亚克力在 Mica 上会
 # 变成实心板所以改按官方半透明面）、EgControlFill 四档与 EgControlStroke 两档（官方控件面与控件线）；
 # 高对比度一本走系统色键、不写字面值。Palette 颜色计数 90→106，与 WinUI 主题字典逐条对得上。
+# 2026-11-28 晚（订阅详情按钮参考网页端）：用户令「参考网页端源码美化订阅详情页的按钮」。Palette 新增
+# EgInfoSoftColor / EgWarningSoftColor 两条角色色（信息色、警告色按 UiThemes.Make 的配方兑进窗口底色），
+# Dark/Light 各两处字面值，颜色计数 106→110；高对比度那本仍映射系统窗口色。它们同时进 UiPalette
+# （InfoSoft / WarningSoft）与 ThemeHost.Brushes，首帧值、五套主题的对比度由 ThemeTests 与自检「主题角色覆盖」盯着。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
@@ -62,7 +66,7 @@ bind  Views/DetailPage.xaml  ViewModel.SeasonShelf.Title
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.Cards
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.RowHeight
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.Title
-color  Theme/Palette.xaml  106
+color  Theme/Palette.xaml  110
 color  Views/DetailPage.xaml  16
 color  Views/HomeBanner.xaml  15
 color  Views/HtmlColorPicker.xaml  11
