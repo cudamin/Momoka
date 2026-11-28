@@ -1,11 +1,14 @@
-## 2026-11-28 设置关于：新增问题反馈入口（分支 doubao/feedback-entry，未合入）
+## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
 用户令「在设置关于中新增一个问题反馈栏 https://github.com/cudamin/Momoka/issues」，并要求先读项目规则、新建工作树分支。工作树 `C:\Users\89400\.doubao\worktrees\feedback-entry\Momoka`，基准 `a186024`，分支 `doubao/feedback-entry`。
 
 - 实现：`AboutFacts.FeedbackLabel/IssuesUrl` 落在 Core；`SettingsViewModel` 的「关于」卡在点星行之后加一行「问题反馈」，说明写清可在 GitHub 提交 Issue 并附版本号、复现步骤与预期结果，按钮「去 GitHub 反馈」只调 `ISystemLauncher.OpenUrl` 到 `https://github.com/cudamin/Momoka/issues`，不带版本号、日志或任何本机信息；卡说明与英文词典同步，隐私政策补上问题反馈按钮，中英文「最后更新」改为 2026-11-28。
 - 验证：Core、Shell、Momoka.Tests Release 均 0 警告 0 错误；主 `Momoka.Tests` 5393/5393、0 失败 0 跳过；`settings-page-state-fixture` 88/88（新增「问题反馈行打开本项目 Issues 页，不写设置（真实行命令）」通过，并含「界面语言完整审计」）；`dotnet format whitespace --verify-no-changes` 与 `git diff --check` 退出 0；质量闸门 1 10/10（`artifacts/quality/20261128-131138`）。新工作树首轮闸门被 `Momoka.DetailImageArrivalTests/SourceExtractor` 未进解决方案、ProjectReference 以 Debug 构建而任务路径读 Release 的仓库既有问题挡下；显式补建该 extractor 的 Release 任务程序集后复跑通过，未改仓库。
 - 发布：`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 问题反馈` 通过，549 文件、291.8 MB；桌面 `问题反馈.lnk` 指向本树发布目录；`ProductVersion=0.3.4+a404eac`，`Momoka.exe` SHA256 `D63497DCCC64250D3513C3BE6264DA0CF7B4F8E93118657271AD848FB458F80E`，`Momoka.dll` SHA256 `13E842CF2A591872FE93F85FE4685D43A1E8FBB90B4E9F4D94EB8D3221C4ACE5`。产品提交 `a404eac`。
-- 未做像素与真实浏览器打开验收；GitHub Issues 页面由默认浏览器打开，应用自身不联网。未合入 master，待用户指示。
+
+**合并到本地 master。** 按用户令「合并」，从 `23fe6f8` 非快进合入 master（合并前 `17f43ef`），合并提交 `a9953e4`。双方只在本页与待交付台账开头同时新增记录：保留打格子条目，把我方台账编号改为 153，其余文件自动合并。合并后主树 x64 Release Shell 与测试项目均 0 警告 0 错误；主 `Momoka.Tests` **5416/5416**、0 失败 0 跳过（196602 ms），`settings-page-state-fixture` **90/90**；日志 `artifacts/feedback-merge-build-shell.log`、`feedback-merge-build-tests.log`、`feedback-merge-main-tests.log`、`feedback-merge-settings-page-state.log`。按「仅合并不触发全量验证、探针或发布」，未重跑闸门 1、未跑探针、未刷新主树 `Momoka.lnk`。分支清理：桌面 `问题反馈.lnk` 已删并回读不存在；`git worktree remove --force` 报 `Filename too long`（Git 登记已移除），残留目录用 `\\?\` 长路径递归删除并回读不存在；`git branch -d doubao/feedback-entry`（was `23fe6f8`）成功，`worktree list` 与 `prune --dry-run` 无残留；主树 `Momoka.lnk` 未动。
+
+- 未做像素与真实浏览器打开验收；GitHub Issues 页面由默认浏览器打开，应用自身不联网。已合入，未推送。
 
 ## 2026-11-28 豆瓣与 Bangumi 自动同步修复
 
