@@ -110,12 +110,35 @@ internal static class CardPresentationTests
                     SeriesName = "牧神记",
                     ProductionYear = 2021
                 });
-                var card = new CardItem(item, fixture.Images, 170, centeredText: kind == MediaServerKind.FnNas);
+                var card = new CardItem(item, fixture.Images, 170);
                 Assert.Equal(item.Name, card.Title);
                 Assert.Equal(item.CardSubtitle, card.Subtitle);
-                Assert.Equal(kind == MediaServerKind.FnNas, card.CenteredText);
                 Assert.True(ReferenceEquals(item, card.Item));
             }));
+        Test("封面说明文字：四行都居中，纵向留白走居中那一档", () => CardImageContext.Run(async () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var card = XDocument.Load(Path.Combine(directory!.FullName, "src/Momoka.Shell/Views/PosterCard.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var name in new[] { "TitleLine", "SubLine", "SourceLine", "NoteLine" })
+            {
+                var text = card.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                Assert.Equal("Center", (string?)text.Attribute("TextAlignment"));
+            }
+            var music = XDocument.Load(Path.Combine(directory!.FullName, "src/Momoka.Shell/Views/MusicLibraryPage.xaml"));
+            var tile = music.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "MusicTileTemplate");
+            var lines = tile.Descendants().Where(element => element.Name.LocalName == "TextBlock").ToArray();
+            Assert.Equal(2, lines.Length);
+            Assert.True(lines.All(line => (string?)line.Attribute("TextAlignment") == "Center"));
+
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            var item = fixture.Scope.Bind(new EmbyItem { Id = "caption", Name = "片名", Type = EmbyItemType.Movie });
+            var plain = new CardItem(item, fixture.Images, 170);
+            Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 4, 0, 0), plain.TextMargin);
+            plain.AbandonPoster();
+        }));
         Test("回退卡片展示：恢复单行标题与图标缺图占位", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

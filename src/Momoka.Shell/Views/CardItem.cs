@@ -329,7 +329,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
         string? title = null,
         ArtworkRef? artwork = null,
         bool upcoming = false,
-        bool centeredText = false,
         bool containArtwork = false,
         bool folderFrame = false,
         double? aspect = null,
@@ -356,7 +355,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
         _title = title;
         _artwork = artwork;
         IsUpcoming = upcoming;
-        CenteredText = upcoming || centeredText;
         FolderFrame = folderFrame;
         _aspect = aspect;
         _fnNasWide = fnNasWide || MusicLibraryWideCover(item);
@@ -440,7 +438,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     public string Title => _title ?? _item.Name;
     public bool IsUpcoming { get; }
-    public bool CenteredText { get; }
     public bool FolderFrame { get; }
     public Visibility FolderFrameVisibility => Show(FolderFrame);
 
@@ -582,10 +579,13 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility TitleVisibility => Show(Title.Length > 0);
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
     public Stretch PosterStretch { get; }
-    public TextAlignment TitleAlignment => CenteredText ? TextAlignment.Center : TextAlignment.Left;
+    /// <summary>
+    /// 封面底下那块字面的留白：Jellyfin 卡式版式缩在卡面内，其余贴着卡片边。文字一律居中（PosterCard
+    /// 自己写死 TextAlignment），所以纵向只留居中那一档的 4 DIP，和原先「居中卡」的距离一致。
+    /// </summary>
     public Thickness TextMargin => _cardLayout
         ? new(10, 6, 10, 10)
-        : new(0, CenteredText ? 4 : 8, 0, 0);
+        : new(0, 4, 0, 0);
 
     /// <summary>The picture's inset inside a Jellyfin card, or the folder frame's own margin.</summary>
     public Thickness ArtMargin => _cardLayout ? new Thickness(8, 8, 8, 0) : FrameMargin;
