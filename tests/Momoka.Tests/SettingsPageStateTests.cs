@@ -9,6 +9,7 @@ using System.Windows.Input;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Services;
 
 namespace Momoka.Tests;
@@ -690,6 +691,33 @@ internal static class SettingsPageStateTests
                 "ReloadAsync 没有把拆开的分区卡都加进 Sections");
         });
 
+        // 用户令 2026-11-28「在设置关于中新增一个问题反馈栏」：这一行只把默认浏览器叫到本项目的 Issues 页。
+        // 和目录那几颗按钮不同，它走 OpenUrl 而不是 OpenFolder；地址写错或者那头没接上，屏上只是一行点了没反应。
+        TestHarness.Test("关于：问题反馈行打开本项目 Issues 页，不写设置（真实行命令）", () =>
+        {
+            var settings = new FakeSettings();
+            var launcher = fixture.NewLauncher();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, launcher);
+            try
+            {
+                var rows = ((IEnumerable)fixture.Invoke(vm, "AboutSections")!)
+                    .Cast<object>()
+                    .SelectMany(card => fixture.List(card, "Rows").Cast<object>())
+                    .ToArray();
+                var feedback = rows.Single(row => fixture.Get<string>(row, "Label") == AboutFacts.FeedbackLabel);
+                Assert.Equal("Visible", fixture.Get<object>(feedback, "ActionVisibility").ToString());
+                Assert.Equal(0, fixture.Get<string>(feedback, "Value").Length);
+
+                fixture.Command(feedback, "RunCommand").Execute(null);
+
+                Assert.Equal(AboutFacts.IssuesUrl, launcher.OpenedUrls.Single());
+                Assert.Equal(0, launcher.Opened.Count);
+                Assert.Equal(0, settings.TrySaveCalls);
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
+
         TestHarness.Test("R-060 关于四目录共用 Task 入口，截图不再自行建目录（源码接线）", () =>
         {
             Assert.Equal(typeof(Task), fixture.Method(OpenDirectoryMethod).ReturnType);
@@ -1069,16 +1097,24 @@ internal static class SettingsPageStateTests
     }
 }
 
-/// <summary>只记录或抛出假异常，不打开 Explorer、不建目录、不调用真实平台 API。</summary>
+/// <summary>只记录或抛出假异常，不打开 Explorer、不打开浏览器、不建目录、不调用真实平台 API。</summary>
 public class SettingsPageStateLauncherProxy : DispatchProxy
 {
     public Exception? Error { get; set; }
     public ConcurrentQueue<string> Opened { get; } = new();
+    public ConcurrentQueue<string> OpenedUrls { get; } = new();
     public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
-        if (method?.Name != "OpenFolder") throw new InvalidOperationException("仅授权假目录 launcher");
+        if (method?.Name == "OpenUrl")
+        {
+            OpenedUrls.Enqueue((string)args![0]!);
+            Called.TrySetResult();
+            if (Error is { } urlError) throw urlError;
+            return null;
+        }
+        if (method?.Name != "OpenFolder") throw new InvalidOperationException("仅授权假目录与 URL launcher");
         Opened.Enqueue((string)args![0]!);
         Called.TrySetResult();
         if (Error is { } error) throw error;
