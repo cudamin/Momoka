@@ -1,13 +1,19 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 
 namespace Momoka.Scrobbling;
+
+internal sealed record BangumiEpisodeLookup(string[] SearchTitles, string[] SubjectTitles, string EpisodeTitle,
+    DateOnly AirDate);
 
 /// <summary>Bangumi v0 collection API; bearer credentials stay on the fixed API origin.</summary>
 public sealed class BangumiClient : IDisposable
 {
     private const int MaxResponseBytes = 2 * 1024 * 1024;
+    private const int SearchLimit = 20;
     private static readonly Uri ApiRoot = new("https://api.bgm.tv/");
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -60,12 +66,16 @@ public sealed class BangumiClient : IDisposable
         if (string.IsNullOrWhiteSpace(Text(document.RootElement, "username"))) throw InvalidResponse();
     }
 
-    public async Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string keyword, string token, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string keyword, string token, CancellationToken cancellationToken) =>
+        (await ReadSearchSubjectsAsync(keyword, token, cancellationToken).ConfigureAwait(false)).Candidates;
+
+    private async Task<(IReadOnlyList<ScrobblingCandidate> Candidates, bool FullPage)> ReadSearchSubjectsAsync(string keyword,
+        string token, CancellationToken cancellationToken, bool tvOnly = false)
     {
         if (string.IsNullOrWhiteSpace(keyword) || keyword.Trim().Length > 200) throw new ArgumentException("搜索标题长度无效", nameof(keyword));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
-        using var document = await SendAsync(HttpMethod.Post, "v0/search/subjects?limit=20", token,
+        using var document = await SendAsync(HttpMethod.Post, FormattableString.Invariant($"v0/search/subjects?limit={SearchLimit}"), token,
             new { keyword = keyword.Trim(), filter = new { type = new[] { 2 } } }, null, false, deadline.Token, expectJson: true).ConfigureAwait(false)
             ?? throw InvalidResponse();
         var root = document.RootElement;
@@ -74,6 +84,7 @@ public sealed class BangumiClient : IDisposable
         foreach (var item in data.EnumerateArray())
         {
             if (!item.TryGetProperty("id", out var idValue) || !idValue.TryGetInt64(out var id) || id <= 0) continue;
+            if (tvOnly && Text(item, "platform") is "剧场版" or "電影" or "电影") continue;
             var title = Text(item, "name_cn");
             if (string.IsNullOrWhiteSpace(title)) title = Text(item, "name");
             if (string.IsNullOrWhiteSpace(title)) continue;
@@ -82,13 +93,18 @@ public sealed class BangumiClient : IDisposable
             var detail = Text(item, "name");
             results.Add(new(id, title, year, count, detail.Length == 0 || detail == title ? null : detail));
         }
-        return results;
+        return (results, data.GetArrayLength() >= SearchLimit);
     }
 
-    public async Task<IReadOnlyList<BangumiEpisode>> GetEpisodesAsync(long subjectId, string token, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<BangumiEpisode>> GetEpisodesAsync(long subjectId, string token, CancellationToken cancellationToken) =>
+        [.. (await ReadEpisodesAsync(subjectId, token, cancellationToken).ConfigureAwait(false)).Select(item => item.Episode)];
+
+    private sealed record EpisodeMetadata(BangumiEpisode Episode, string OriginalTitle, string Title, DateOnly? AirDate);
+
+    private async Task<IReadOnlyList<EpisodeMetadata>> ReadEpisodesAsync(long subjectId, string token, CancellationToken cancellationToken)
     {
         ValidateId(subjectId);
-        var episodes = new List<BangumiEpisode>();
+        var episodes = new List<EpisodeMetadata>();
         var ids = new HashSet<long>();
         var numbers = new HashSet<int>();
         for (var page = 0; page < 100; page++)
@@ -107,14 +123,61 @@ public sealed class BangumiClient : IDisposable
                 if (id <= 0 || sort <= 0 || sort != decimal.Truncate(sort) || sort > int.MaxValue) continue;
                 var number = (int)sort;
                 if (!ids.Add(id) || !numbers.Add(number)) throw InvalidResponse();
-                episodes.Add(new(id, number));
+                episodes.Add(new(new(id, number), Text(episode, "name"), Text(episode, "name_cn"),
+                    ReadDate(Text(episode, "airdate"))));
             }
             if (data.GetArrayLength() < 200 || root.TryGetProperty("total", out var total)
                 && total.TryGetInt32(out var count) && offset + data.GetArrayLength() >= count)
-                return episodes.OrderBy(episode => episode.Number).ToArray();
+                return episodes.OrderBy(episode => episode.Episode.Number).ToArray();
         }
         throw InvalidResponse();
     }
+
+    internal async Task<(long SubjectId, long EpisodeId)?> FindEpisodeByMetadataAsync(BangumiEpisodeLookup lookup,
+        long? knownSubject, string token, CancellationToken cancellationToken)
+    {
+        const int MaxCandidates = 4;
+        var subjectIds = new HashSet<long>();
+        if (knownSubject is { } id) subjectIds.Add(id);
+        else
+        {
+            // honue/MoviePilot-Plugins cb277b2, plugins/bangumisync: _match_tv_subject, _find_matching_episode.
+            // Use titles to discover subjects and confirm the episode with both title and air date.
+            foreach (var title in lookup.SearchTitles)
+            {
+                var (candidates, fullPage) = await ReadSearchSubjectsAsync(title, token, cancellationToken, tvOnly: true).ConfigureAwait(false);
+                if (fullPage) return null;
+                foreach (var subject in candidates)
+                    if (lookup.SubjectTitles.Any(expected => TitlesAgree(subject.Title, expected) || TitlesAgree(subject.Detail, expected)))
+                        subjectIds.Add(subject.Id);
+                if (subjectIds.Count > MaxCandidates) return null;
+            }
+        }
+
+        (long SubjectId, long EpisodeId)? match = null;
+        foreach (var subjectId in subjectIds)
+        {
+            if (await FindSubjectAsync(subjectId, token, cancellationToken).ConfigureAwait(false) is null) continue;
+            var episodes = await ReadEpisodesAsync(subjectId, token, cancellationToken).ConfigureAwait(false);
+            foreach (var episode in episodes)
+            {
+                if (episode.AirDate is not { } date || Math.Abs(date.DayNumber - lookup.AirDate.DayNumber) > 1
+                    || !(TitlesAgree(episode.OriginalTitle, lookup.EpisodeTitle) || TitlesAgree(episode.Title, lookup.EpisodeTitle)))
+                    continue;
+                if (match is not null) return null;
+                match = (subjectId, episode.Episode.Id);
+            }
+        }
+        return match is { } target && await ConfirmRegularEpisodeAsync(target.SubjectId, target.EpisodeId, token, cancellationToken)
+            .ConfigureAwait(false) ? target : null;
+    }
+
+    private static bool TitlesAgree(string? actual, string expected) =>
+        !string.IsNullOrWhiteSpace(actual) && actual.Trim().Normalize(NormalizationForm.FormKC)
+            .Equals(expected, StringComparison.OrdinalIgnoreCase);
+
+    private static DateOnly? ReadDate(string value) =>
+        DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     public async Task MarkEpisodeAsync(long subjectId, long episodeId, string token, Func<bool> stillAllowed, CancellationToken cancellationToken)
     {

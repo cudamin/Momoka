@@ -361,10 +361,19 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 return new(0, null, "没有找到 TMDB 对应的唯一 Bangumi 单集，已跳过同步");
         }
         if (identity.BangumiId is not { } id)
-            return new(0, null, "MoviePilot 未确认对应的 Bangumi 作品，已跳过同步");
+        {
+            if (identity.BangumiEpisodeLookup is not { } lookup)
+                return new(0, null, "MoviePilot 未确认对应的 Bangumi 作品，已跳过同步");
+            var target = await _bangumi.FindEpisodeByMetadataAsync(lookup, null, access, token).ConfigureAwait(false);
+            return target is { } matched ? new(matched.SubjectId, matched.EpisodeId) : new(0, null);
+        }
         // Series-level identity alone cannot convert a second season or a split season.
         if (identity.Season != 1 || identity.TmdbId.HasValue && (identity.TmdbEpisodeId is null || identity.TmdbSeasonLastEpisode is null))
-            return new(0, null, "对应集号无法确认，已跳过");
+        {
+            var target = identity.BangumiEpisodeLookup is { } lookup
+                ? await _bangumi.FindEpisodeByMetadataAsync(lookup, id, access, token).ConfigureAwait(false) : null;
+            return new(id, target?.EpisodeId);
+        }
         var subjectInfo = await _bangumi.SubjectAsync(id, access, token).ConfigureAwait(false);
         var count = identity.TmdbSeasonLastEpisode ?? await scope.ExecuteAsync(
             (client, libraryToken) => ReadSingleFirstSeasonCountAsync(client, match.Episode, libraryToken), token).ConfigureAwait(false);
