@@ -51,14 +51,16 @@ public sealed class PlaybackScrobblingAttempt
         }
     }
 
-    public Task FinishAsync(double? realPosition, bool started)
+    public Task FinishAsync(double? realPosition, bool started) => FinishAsync(realPosition, started, Timeout);
+
+    internal Task FinishAsync(double? realPosition, bool started, TimeSpan waitForSync)
     {
         lock (_gate)
         {
             if (_finish is not null) return _finish;
             ObserveLocked(realPosition, started);
             _closed = true;
-            return _finish = FinishCoreAsync(_tail);
+            return _finish = FinishCoreAsync(_tail, waitForSync);
         }
     }
 
@@ -105,18 +107,16 @@ public sealed class PlaybackScrobblingAttempt
         }
     }
 
-    private async Task FinishCoreAsync(Task pending)
+    private async Task FinishCoreAsync(Task pending, TimeSpan waitForSync)
     {
-        await Task.Yield();
-        var cleanup = pending;
-        try { await pending.WaitAsync(Timeout).ConfigureAwait(false); }
+        // The drain task owns the token source until both queued stages have settled. Playback
+        // may return earlier, while source revocation and each stage's own deadline still apply.
+        var drain = DisposeAfterAsync(pending);
+        try { await drain.WaitAsync(waitForSync).ConfigureAwait(false); }
         catch (TimeoutException)
         {
-            var wasAllowed = !_cancellation.IsCancellationRequested && _isAllowed();
-            cleanup = Task.WhenAll(pending, _lifetime.CancelAsync());
-            if (wasAllowed && _isAllowed()) ReportFailure("观看记录同步等待超时");
+            // Only the foreground wait expired; DisposeAfterAsync still observes the sync result.
         }
-        finally { _ = DisposeAfterAsync(cleanup); }
     }
 
     private async Task DisposeAfterAsync(Task pending)

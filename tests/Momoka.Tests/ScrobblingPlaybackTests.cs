@@ -88,6 +88,45 @@ internal static class ScrobblingPlaybackTests
             Assert.Equal("start,done", Describe(calls));
         });
 
+        Case("打格子状态：播放结束等待到期后已排队同步只写一次，来源或设置失效仍阻止写入", async () =>
+        {
+            foreach (var cancel in new[] { "none", "source", "settings" })
+            {
+                using var source = new CancellationTokenSource();
+                using var settings = new CancellationTokenSource();
+                var entered = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var release = Signal();
+                var settled = Signal();
+                var writes = 0;
+                var attempt = new PlaybackScrobblingAttempt(DurationTicks, 90, () => true, async (completed, token) =>
+                {
+                    if (!completed) return;
+                    entered.SetResult(token);
+                    try
+                    {
+                        await release.Task.WaitAsync(token);
+                        token.ThrowIfCancellationRequested();
+                        Interlocked.Increment(ref writes);
+                    }
+                    finally { settled.SetResult(); }
+                }, source.Token, additionalLifetime: settings.Token);
+                attempt.Observe(90, true);
+                var permission = await entered.Task;
+                try
+                {
+                    var finish = attempt.FinishAsync(95, true, TimeSpan.Zero);
+                    await finish.WaitAsync(TimeSpan.FromSeconds(2));
+                    Assert.False(permission.IsCancellationRequested, "结束播放时同步请求应保留来源与站点的许可");
+                    Assert.True(ReferenceEquals(finish, attempt.FinishAsync(100, true)));
+                    if (cancel == "source") source.Cancel();
+                    if (cancel == "settings") settings.Cancel();
+                }
+                finally { release.TrySetResult(); }
+                await settled.Task;
+                Assert.Equal(cancel == "none" ? 1 : 0, writes);
+            }
+        });
+
         Case("打格子状态：低进度封口后不能被迟到高进度补成完成", async () =>
         {
             var calls = new ConcurrentQueue<bool>();
