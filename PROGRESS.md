@@ -1,3 +1,42 @@
+## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（主树 master，已合并／待统一验证）
+
+用户令两条：「1.参考网页端源码在更多按钮菜单中新增移除识别按钮（集是没有这个按钮的，具体哪些地方要加你参考源码）2.移除识别页面的 移除识别 按钮，搜索按钮调整大小后移动到取消按钮左边，完了自动合并」。同一工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`、分支 `doubao/dialog-button-radius`，接在上一批（`de634ac`／`1d20b54`）之后。
+
+**范围（网页端依据）。** 本地镜像 `C:\Users\89400\Momoka\work\媒体库网页端源码\jellyfin-10.10.7`：`55802.*.chunk.js` 的 itemContextMenu 里 Identify 那一行受 `itemHelper.canIdentify` 管，`main.jellyfin.bundle.js` 的 `canIdentify` 是「类型 ∈ Movie/Trailer/Series/BoxSet/Person/Book/MusicAlbum/MusicArtist/MusicVideo ＋ `Policy.IsAdministrator` ＋ 非 local」，**不含 Episode/Season/CollectionFolder**；zh-cn 里 `"Identify":"刮削元数据"`。网页端没有 RemoveIdentification 条目（Emby 的 `itemcontextmenu.js` 也没有 Identify 之外的对应入口），所以「移除识别」是 Momoka 自己的动作：Emby `POST /Items/Metadata/Reset`（`EmbyClient.ResetMetadataAsync`，批量那一层早就用它），范围照 `canIdentify` 的**类型**继续，再加服务器这一层——重置只有 Emby 有，人物不在其中（与 `ItemBatch.Allowed` 既有口径一致）。
+
+**Core（`ItemIdentify`／`ItemMenu`／`ItemBatch`）。** 新增 `ItemIdentify.SupportsRemoval(item, jellyfin) = !jellyfin && Type != Person && Supports(item)` 与 `RemovePrompt(name)`（「将重置服务器上「{name}」的元数据，之后它不再对上任何一部片子。手改过的片名、简介和分级会一起没掉，此操作无法撤销。」）；`ItemMenu.Metadata` 在「识别」后面紧跟一条「移除识别…」；`ItemMenu.Allows` 把 `ResetMetadata` 与 `ScanLibraryFiles` 拆成两条（前者 Emby ＋ 管理员 ＋ `SupportsRemoval`，后者保持原样）；`ItemBatch.Allowed` 改用同一个 `SupportsRemoval`，单条与批量的类型范围只有一处。
+
+**Shell。** `ItemCommands` 加 `case ItemCommand.ResetMetadata`（字形 `0xE8E4`）；`ItemCommands.Server` 新增 `ResetMetadataAsync`：`ConfirmDialog.ForLibrary(owner)`（标题「移除「{name}」的识别」、正文取 `ItemIdentify.RemovePrompt`、主键「移除识别」）→ `TellAsync(...)` 发 `ResetMetadataAsync` → `shell.Notify("已移除「{name}」的识别")` → `changed?.Invoke()` 重读这一页。确认那一句与识别弹窗「移除识别」那一段共用 Core 的同一句话：同一个动作写两遍，迟早一处说轻了。
+
+**识别弹窗（行动键进底栏）。** `IdentifyDialog.xaml` 删掉正文末尾整排自建行动键（`SearchButton`／`RemoveButton`／`ConfirmRemoveButton`／`CancelRemoveButton`／`ApplyButton`／`BackToFormButton`／`BackToResultsButton` 七颗）与外层两行 Grid，根元素挂 `PrimaryButtonClick`／`SecondaryButtonClick`，正文只剩一个 `ScrollViewer`；四段（表单／结果／落地／移除确认）改由 `ShowStage` 管底栏三颗的字与显隐：主键＝搜索／识别／移除识别，次键＝移除识别／返回搜索条件／返回搜索结果／取消移除，关闭键一直是「取消」，`DefaultButton` 在结果段落在次键、确认段落回关闭键，`SetBusy` 只按停主键。底栏三颗的尺寸和位置由系统弹窗模板给（与「取消」同排同高、32 高 4 DIP 圆角），不再自己画。文案新增到 `ShellEnglish.json`：「移除识别」「识别」「返回搜索条件」「返回搜索结果」「取消移除」（英文措辞沿用被删 resw 的原值）；两份 resw 各删 7 个已废弃的按钮键。
+
+**测试。** `ItemMenuTests` 新增「移除识别跟识别同一范围，且只有 Emby 摆得出来」：电影／剧／合集／预告片／音乐三型都摆「移除识别…」且紧跟「识别」，季／集／文件夹／播放列表／媒体库／人物都不摆，Jellyfin 不摆，非管理员不摆、能力未知照摆；`DialogChromeTests` 把上一批那条「七颗行动键接哪条样式」整条换成「行动键就是底栏那三颗，不另起一行、也不另设几何」（验两个 Click 接线、没有自建的七颗、不另设 `Primary/Secondary/CloseButtonStyle`、英文词典含六句）；`Agreements.txt` 删 7 条已消失的句柄；`Momoka.MediaDialogRecoveryTests` 的边界与 `ShellNavigationProbe.MediaRecovery` 改成按私有方法名驱动（`SearchAsync/ApplyAsync/AskRemove/ConfirmRemoveAsync`），恢复路径本身不变；`Momoka.DetailDeleteCommandTests` 新增 4 条真命令测试（取消零写、确认只重置这一个条目并报「已移除」+重读、服务器 5xx 如实报错且不重读、确认后权限降级不发请求），传输层登记 `POST /emby/Items/Metadata/Reset?ItemIds=item`；探针新增 `RequireIdentifyFooterAsync`：三颗底栏键同排、主在次左、次在「取消」左、同高、`CornerRadius` 等于 `ControlCornerRadius`。
+
+**闸门与回归。** 主 `Momoka.Tests` **5430/5430**、0 失败 0 跳过（`artifacts/code-review/identify-menu-run1.log`，较上一批多本批新增 1 条）；`Momoka.MediaDialogRecoveryTests` **12/12**；受 `ItemCommands` 影响五个专项 `PlexAffordance 85/85`、`AniBtEntry 51/51`、`ItemUserStateOrder 76/76`、`FnNasSubtitle 99/99`、`DialogDismiss 10/10`；`DetailDeleteCommandTests` **45/45**；`tools/quality.ps1` **8/10**（`artifacts/quality/20261128-181653`）：空白、脚本、链接、官网镜像、命令语法、报告凭据、重复率与 Git 变更检查通过，唯一红是 master 既有 `R046` 源 pin（未洗绿），架构未由质量入口执行、直跑 **7/7**；全量 `run-regressions -All` 见下。
+
+**运行证据。** 本树 Release `--probe-shell --probe-section metadata` **11/11、退出 0**（`shell-probe-20261128-100845646-25284`）。其中「媒体库弹窗五主题圆角和侧栏底色，MP保持原样」在真实模板上核到识别弹窗底栏三颗（`FooterButton` 按模板名＋这一刻的字取，模板里同名的那几份靠字分得开）：**主在次左、次在「取消」左、三颗同排同高**，五套固定深色各过一遍。截图 `artifacts/code-review/identify-footer-after.png`（表单段：搜索｜移除识别｜取消）、`identify-apply-footer-after.png`（落地段：识别｜返回搜索结果｜取消）目视三颗同高同形，与「取消」同一档。
+
+**合并。** master 在本批期间前进到 `1d9513d`（另两个分支已合并），先把 master 并进本分支复验再 `--no-ff` 合并；本批不带 `artifacts/`，不推送 master。
+
+**体验版。** 见下方台账。
+
+## 2026-11-28 弹窗按钮统一到系统弹窗形状（主树 master，已合并／待统一验证）
+
+用户先后附「请选择订阅季」与「识别 — 用心棒」两张截图：前者说「这下面的按钮怎么这么圆，请跟其他页面统一」，后者说「还有这个识别页面下面的两个按钮更离谱，形状都不一样」，并指定先读项目规则、新增工作树分支在该分支里动手。工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`，分支 `doubao/dialog-button-radius`，基点 master `8357a15`，产品提交 `de634ac`。
+
+**改法。** 两处弹窗都改接 2026-11-19 已定的那一档 `EgDialogPrimaryButtonStyle`／`EgDialogSecondaryButtonStyle`（32 高、`ControlCornerRadius` 4 DIP、内边距 11,5,11,6，主次只靠底色、字色和字重分开），即系统弹窗与其它弹窗底部按键的几何。`MoviePilotSeasonPicker` 底部原来接 `EgPrimaryButtonStyle`／`EgSecondaryButtonStyle` 的 22／20 胶囊，现在与「取消」同形；`IdentifyDialog` 那一排七颗行动键原来主键接 44 高的 `EgPrimaryButtonStyle`、次键接 40 高的 `EgSecondaryButtonStyle`，再各自补一行 `CornerRadius="{ThemeResource ControlCornerRadius}"` 压圆角 —— 两颗并排一高一矮。现在七颗全接弹窗那一档，本地的圆角、高度、内边距覆盖一并删掉，几何只从样式来（`SearchButton`／`ConfirmRemoveButton`／`ApplyButton` 主键，其余次键）。没动 `Styles.xaml`，也没扩到 `FnNasSubtitleDialog`／`MetadataListEditor` 那两处同类 44 高按钮 —— 用户只指了这两张表。
+
+**测试（先红后绿）。** `DialogChromeTests` 新增「识别弹窗：行动键与底部取消同形，主次只差底色」：两条样式的 `MinHeight`／`Padding`／`CornerRadius` 必须一致，七颗键各接该接的那一档且不许再写本地几何。旧表下首跑 **5428／1 失败**（`IdentifyDialog/SearchButton` 期望 `EgDialogPrimaryButtonStyle`、实际 `EgPrimaryButtonStyle`，日志 `artifacts/code-review/dialog-buttons-before-fix.log`）；改后主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（`artifacts/code-review/dialog-buttons-run1.log`）。`SubscribeSettingsTests` 的季选择 XAML 合同由「`PrimaryButtonStyle` 含 `EgPrimaryButtonStyle`」改成两条等值断言（主键 `EgDialogPrimaryButtonStyle`、关闭键 `EgDialogSecondaryButtonStyle`），专项 `Momoka.MoviePilotSubscribeSettingsTests` **79/79**（`artifacts/code-review/subscribe-suite.log`、`artifacts/regressions/20261128-085742781-…/summary.json`）。原来「详情更多弹窗：操作按钮用紧凑圆角」清单里 `IdentifyDialog/SearchButton` 那一项挪走，同一颗键的 4 DIP 圆角改由上一条按样式断言，覆盖不减。
+
+**闸门 1。** `tools/quality.ps1` **8/10**（`artifacts/quality/20261128-170942`）：空白、脚本、文档链接、官网镜像、文档命令、报告凭据、重复率（0.47%）与 Git 变更检查通过；全方案构建唯一错误是 master 既有 `R046 SOURCE_HASH_MISMATCH src/Momoka.Core/Playback/LibMpvBackend.cs actual=67871a12… expected=84ececff…`（`cd9c7eb` 合入后另一会话未更新 pin，本批未碰该文件，未洗绿），架构因此未由质量入口执行，单独对本次 Shell 产物直跑 **7/7**。前两轮为本工作树未还原（77 个 NETSDK1004）与 `DetailImageArrivalTests/SourceExtractor` 未预建的环境失败，均保留日志（`artifacts/code-review/quality.log`、`artifacts/quality/20261128-165809`、`20261128-170340`），显式还原并预建三份提取器 Release 程序集后重跑。
+
+**运行证据。** 本树发布件 `--probe-shell --probe-section metadata` **8/8、退出 0**（`shell-probe-20261128-091842579-19300`）：含「媒体库弹窗五主题圆角和侧栏底色，MP保持原样」——它在真实模板上核 `IdentifyDialog` 的 `SearchButton` 运行时 `CornerRadius` 等于 `ControlCornerRadius`，主题轮次依次为 `emby-dark`、`graphite`、`midnight`、`oled-black`、`plum`。截图 `library-dialog-IdentifyDialog-*-screen.png`、`library-dialog-mp-unchanged-*-screen.png` 已目视：季选择弹窗底部两颗由胶囊变 32 高小圆角；识别弹窗「移除识别」那一段（`identify-remove-failed-screen.png`）里 `搜索`、`移除识别`、底部 `取消` 三颗同高同圆角，抽点填色 `移除识别` 与 `取消` 同为 `#1D222D`。
+
+**体验版。** 按新树清单把根目录未跟踪的 `libmpv-2.dll` 从主树拷入（101242880 字节）后 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹窗按钮` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+de634ac`，`Momoka.exe` 668160 字节 SHA256 `D9D1ED9BDB72DFF8791ADE2DB122815C4ADE84B301F157B4E708D928EDA2A885`，`Momoka.dll` 10486272 字节 SHA256 `50A552908F83B179B8ECB4FD051B6F3A6BBB6875AC0B5D5B0AFD640422B31C94`。桌面 `弹窗按钮.lnk` 的 `TargetPath` 与 `WorkingDirectory` 回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 跟随系统的浅色实屏、高对比、760/600 窄窗、英文界面、跨 DPI、真实悬停／按下／禁用／键盘焦点与读屏未验（探针只跑了五套固定深色）；未跑自检（闸门 4）；未推送。分支、工作树与桌面快捷方式保留，**待用户令合并**。
+
+
 ## 2026-11-28 集列表标题固定向左，不跟全局居中（主树 master，已合并／待统一验证）
 
 用户澄清「集列表要始终向左对齐，不管是不是剧中」。工作树同前，分支 `doubao/caption-left-default`，接在 `2c91c9d` 之上。产品提交 `e7e169b`。

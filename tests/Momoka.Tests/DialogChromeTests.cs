@@ -43,10 +43,12 @@ internal static class DialogChromeTests
             Assert.NotNull(styles.Descendants().SingleOrDefault(element => element.Name.LocalName == "CornerRadius"
                 && element.Attribute(Xaml + "Key")?.Value == "ControlCornerRadius"));
 
+            // 识别弹窗那一颗不再在这里写本地圆角：2026-11-28 起它和整排行动键一起接 EgDialog*ButtonStyle，
+            // 圆角由那两条样式给，见下一条「识别弹窗：行动键与底部取消同形」。
             foreach (var (file, buttonName) in new[]
             {
                 ("CoverDialog.xaml", "RefreshArtworkButton"), ("CoverPickerDialog.xaml", "UploadArtworkButton"),
-                ("FnNasSubtitleDialog.xaml", "SearchButton"), ("IdentifyDialog.xaml", "SearchButton"),
+                ("FnNasSubtitleDialog.xaml", "SearchButton"),
                 ("MetadataListEditor.xaml", "ApplyEntryButton"), ("MoviePilotReorganizeDialog.xaml", "DismissReorganize"),
                 ("SubtitleDialog.xaml", "HeaderCloseButton")
             })
@@ -274,6 +276,33 @@ internal static class DialogChromeTests
             Assert.Contains("""["EgDialogSecondaryButtonStyle"]""", source);
             Assert.Contains("BasedOn = dialog.CloseButtonStyle", source, "取消订阅没有和关闭共用同一份几何");
             Assert.False(source.Contains("\"EgPrimaryButtonStyle\"", StringComparison.Ordinal), "编辑订阅的主键又接回胶囊");
+        });
+
+        Test("识别弹窗：行动键就是底栏那三颗，不另起一行、也不另设几何", () =>
+        {
+            var dialog = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "IdentifyDialog.xaml"));
+
+            // 2026-11-28 用户令「移除识别页面的移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」：
+            // 行动键交给系统弹窗自己的底栏（主、次、关闭三颗），位置、尺寸和「取消」天生同排同高。
+            // 谁在这张表里又摆一行自己的按钮，或者给底栏三颗另设样式，就又长出第二套形状。
+            Assert.Equal("OnPrimaryButtonClick", dialog.Root!.Attribute("PrimaryButtonClick")?.Value);
+            Assert.Equal("OnSecondaryButtonClick", dialog.Root!.Attribute("SecondaryButtonClick")?.Value);
+            foreach (var property in new[] { "PrimaryButtonStyle", "SecondaryButtonStyle", "CloseButtonStyle" })
+                Assert.True(dialog.Root!.Attribute(property) is null, $"识别弹窗给底栏另设了 {property}，形状就不再跟「取消」一致");
+
+            foreach (var name in new[]
+            {
+                "SearchButton", "RemoveButton", "ConfirmRemoveButton", "CancelRemoveButton",
+                "ApplyButton", "BackToFormButton", "BackToResultsButton"
+            })
+                Assert.True(dialog.Descendants().All(element => element.Attribute(Xaml + "Name")?.Value != name),
+                    $"IdentifyDialog 又摆了一颗自己的 {name}");
+
+            // 底栏的字按段换（见 IdentifyDialog.ShowStage），所以它们在代码里翻译，英语界面靠这份字典。
+            // 少一条，英文界面那一段就会冒出中文。
+            var english = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Localization", "ShellEnglish.json"));
+            foreach (var label in new[] { "搜索", "识别", "移除识别", "返回搜索条件", "返回搜索结果", "取消移除" })
+                Assert.Contains("\"" + label + "\":", english, "ShellEnglish.json 缺底栏那一句「" + label + "」");
         });
 
         Test("弹窗表面：每张表都接上「点外面关闭」，新增的也不例外", () =>

@@ -286,14 +286,9 @@ handle  Views/HtmlColorPicker.xaml  SatValThumb
 handle  Views/HtmlColorPicker.xaml  SaturationBox
 handle  Views/HtmlColorPicker.xaml  ValueBox
 handle  Views/IdentifyDialog.xaml  ApplyArea
-handle  Views/IdentifyDialog.xaml  ApplyButton
-handle  Views/IdentifyDialog.xaml  BackToFormButton
-handle  Views/IdentifyDialog.xaml  BackToResultsButton
-handle  Views/IdentifyDialog.xaml  CancelRemoveButton
 handle  Views/IdentifyDialog.xaml  ChosenDetail
 handle  Views/IdentifyDialog.xaml  ChosenName
 handle  Views/IdentifyDialog.xaml  ConfirmArea
-handle  Views/IdentifyDialog.xaml  ConfirmRemoveButton
 handle  Views/IdentifyDialog.xaml  ConfirmText
 handle  Views/IdentifyDialog.xaml  IdentifyResult
 handle  Views/IdentifyDialog.xaml  NameBox
@@ -302,11 +297,9 @@ handle  Views/IdentifyDialog.xaml  PathRow
 handle  Views/IdentifyDialog.xaml  PathText
 handle  Views/IdentifyDialog.xaml  Problem
 handle  Views/IdentifyDialog.xaml  ProviderFields
-handle  Views/IdentifyDialog.xaml  RemoveButton
 handle  Views/IdentifyDialog.xaml  ReplaceImages
 handle  Views/IdentifyDialog.xaml  Results
 handle  Views/IdentifyDialog.xaml  ResultsArea
-handle  Views/IdentifyDialog.xaml  SearchButton
 handle  Views/IdentifyDialog.xaml  SearchForm
 handle  Views/IdentifyDialog.xaml  YearBox
 handle  Views/LibraryPage.xaml  Alpha

@@ -55,8 +55,8 @@ public static class ItemBatch
             ItemCommand.AddToPlaylist => kind == MediaServerKind.Emby ? ServerPlaylistItems.CanAddContainer(item)
                 : ServerPlaylistItems.CanAddVideo(item),
             ItemCommand.Delete => kind == MediaServerKind.Emby && CanDelete(item, permissions),
-            ItemCommand.ResetMetadata => kind == MediaServerKind.Emby && ItemIdentify.Supports(item)
-                && item.Type != EmbyItemType.Person && permissions.IsAdministrator != false,
+            ItemCommand.ResetMetadata => ItemIdentify.SupportsRemoval(item, kind != MediaServerKind.Emby)
+                && permissions.IsAdministrator != false,
             ItemCommand.RefreshMetadata => kind == MediaServerKind.Emby && CanRefresh(item)
                 && permissions.IsAdministrator != false,
             ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && CanScan(item)

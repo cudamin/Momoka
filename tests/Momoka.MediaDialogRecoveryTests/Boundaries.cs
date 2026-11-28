@@ -58,6 +58,7 @@ namespace Windows.Storage.Streams
 namespace Microsoft.UI.Xaml.Controls
 {
     public enum ContentDialogResult { None, Primary, Secondary }
+    public enum ContentDialogButton { None, Primary, Secondary, Close }
     public sealed class ContentDialogClosingEventArgs : EventArgs { public bool Cancel { get; set; } }
     public sealed class ContentDialogClosedEventArgs : EventArgs;
     public sealed class ContentDialogButtonClickEventArgs : EventArgs
@@ -71,6 +72,11 @@ namespace Microsoft.UI.Xaml.Controls
         public object? Title { get; set; }
         public Microsoft.UI.Xaml.ElementTheme RequestedTheme { get; set; }
         public bool IsPrimaryButtonEnabled { get; set; } = true;
+
+        // 2026-11-28 起识别表的行动键就是这张表自己的底栏三颗，边界里只留它们要用的读数。
+        public string PrimaryButtonText { get; set; } = "";
+        public string SecondaryButtonText { get; set; } = "";
+        public ContentDialogButton DefaultButton { get; set; } = ContentDialogButton.None;
         public bool IsClosed { get; private set; }
         private TaskCompletionSource<ContentDialogResult>? _shown;
         public Task<ContentDialogResult> ShowAsync() { IsClosed = false; return (_shown = new()).Task; }
@@ -111,6 +117,14 @@ namespace Momoka.Shell.Media
         { Decodes++; return Task.FromResult<Microsoft.UI.Xaml.Media.Imaging.BitmapImage?>(new()); }
     }
 }
+namespace Momoka.Shell.Localization
+{
+    /// <summary>底栏那几颗的字在边界里原样返回：译文本身由 UiLanguageTests 对着两份资源核。</summary>
+    internal static class UiText
+    {
+        internal static string Translate(string source) => source;
+    }
+}
 namespace Momoka.Shell.Views
 {
     internal static class ThemeHost { internal static Theme Current { get; } = new(); }
@@ -121,24 +135,18 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.TextBlock ChosenName = new(), ChosenDetail = new(), ConfirmText = new(), PathText = new();
         internal Microsoft.UI.Xaml.Controls.CheckBox ReplaceImages = new();
         internal Microsoft.UI.Xaml.Controls.InfoBar Problem = new();
-        internal Microsoft.UI.Xaml.Controls.Button SearchButton = new(), RemoveButton = new(), ApplyButton = new(), ConfirmRemoveButton = new(), CancelRemoveButton = new(), BackToFormButton = new(), BackToResultsButton = new();
         internal Microsoft.UI.Xaml.Controls.StackPanel SearchForm = new(), ConfirmArea = new(), ResultsArea = new(), ApplyArea = new(), NoResults = new(), PathRow = new(), ProviderFields = new();
-        private void InitializeComponent()
-        {
-            SearchButton.Invoke = () => OnSearch(this, new());
-            RemoveButton.Invoke = () => OnAskRemove(this, new());
-            ConfirmRemoveButton.Invoke = () => OnConfirmRemove(this, new());
-            ApplyButton.Invoke = () => OnApply(this, new());
-        }
+        private void InitializeComponent() { }
         internal Microsoft.UI.Xaml.Controls.Button PickButton(IdentifyCandidate candidate) => new()
         {
             Tag = candidate,
             Visibility = Microsoft.UI.Xaml.Visibility.Visible,
             Invoke = () => OnPick(new Microsoft.UI.Xaml.FrameworkElement { Tag = candidate }, new())
         };
-        internal void Apply(Momoka.Emby.RemoteSearchResult result) { _chosen = new(result); OnApply(this, new()); }
-        internal void Search() => OnSearch(this, new());
-        internal void Remove() => OnConfirmRemove(this, new());
+        // 行动键改由底栏三颗承担之后，边界把「按了主键」「按了次键」直接交给那两段做事。
+        internal void Apply(Momoka.Emby.RemoteSearchResult result) { _chosen = new(result); _ = ApplyAsync(); }
+        internal void Search() => _ = SearchAsync();
+        internal void Remove() => _ = ConfirmRemoveAsync();
     }
     public sealed partial class FnNasMetadataDialog
     {

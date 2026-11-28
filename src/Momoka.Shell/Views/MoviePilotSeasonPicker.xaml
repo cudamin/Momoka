@@ -1,10 +1,15 @@
+<!--
+  2026-11-28 用户令「这下面的按钮怎么这么圆，请跟其他页面统一」：底部主次键接弹窗那一档
+  （EgDialog*ButtonStyle —— 32 高、4 DIP 圆角、常规内边距，与系统弹窗和别处的弹窗同形），
+  不再用 22／20 的胶囊。主次只靠底色、字色和字重区分。
+-->
 <ContentDialog x:Uid="MoviePilotSeasonPicker_Localization1" x:Class="Momoka.Shell.Views.MoviePilotSeasonPicker"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Momoka.Shell.ViewModels" xmlns:local="using:Momoka.Shell.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     PrimaryButtonText="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}" CloseButtonText="取消" DefaultButton="None"
-    PrimaryButtonStyle="{StaticResource EgPrimaryButtonStyle}" CloseButtonStyle="{StaticResource EgSecondaryButtonStyle}"
+    PrimaryButtonStyle="{StaticResource EgDialogPrimaryButtonStyle}" CloseButtonStyle="{StaticResource EgDialogSecondaryButtonStyle}"
     HorizontalContentAlignment="Stretch" SizeChanged="OnPickerSizeChanged" Closing="OnPickerClosing"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}" PrimaryButtonClick="OnSubmit">
     <ContentDialog.Resources>

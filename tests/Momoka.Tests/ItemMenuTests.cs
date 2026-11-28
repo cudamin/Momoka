@@ -332,6 +332,40 @@ internal static class ItemMenuTests
                 Assert.DoesNotContain("识别", Labels(new EmbyItem { Id = "x", Type = refused }));
         });
 
+        Test("更多菜单：移除识别跟识别同一范围，且只有 Emby 摆得出来", () =>
+        {
+            // 2026-11-28 用户令：把「移除识别」加到「更多」菜单里，范围照网页端 canIdentify 那一份继续
+            // —— 电影、剧、合集、预告片和音乐有，**集和季没有**（它们跟着所属的剧一起识别，重置也不单独
+            // 落在它们身上）。服务器那一边：Metadata/Reset 只有 Emby 有，Jellyfin 没有能替代它的一趟；
+            // 人物不在其中（同批量那一层，见 ItemBatch.Allowed）。
+            foreach (var wanted in (string[])[
+                EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.BoxSet, EmbyItemType.Trailer,
+                EmbyItemType.MusicVideo, EmbyItemType.MusicAlbum, EmbyItemType.MusicArtist])
+            {
+                var menu = ItemMenu.For(new EmbyItem { Id = "x", Type = wanted });
+                Assert.Equal("移除识别…", menu.Single(row => row.Command == ItemCommand.ResetMetadata).Label);
+            }
+
+            // 紧跟在「识别」后面：两条说的是同一件事的两面，隔开就会让人以为一条是另一条的撤销。
+            var movie = ItemMenu.For(new EmbyItem { Id = "m", Type = EmbyItemType.Movie });
+            var identify = movie.ToList().FindIndex(row => row.Command == ItemCommand.Identify);
+            Assert.Equal(ItemCommand.ResetMetadata, movie[identify + 1].Command);
+
+            foreach (var refused in (string[])[
+                EmbyItemType.Season, EmbyItemType.Episode, EmbyItemType.Folder, EmbyItemType.Playlist,
+                EmbyItemType.CollectionFolder, EmbyItemType.Person])
+                Assert.DoesNotContain("移除识别…", Labels(new EmbyItem { Id = "x", Type = refused }));
+
+            // Jellyfin 的词条里没有这一条。
+            Assert.DoesNotContain("移除识别…", JellyfinLabels(new EmbyItem { Id = "m", Type = EmbyItemType.Movie }));
+
+            // 非管理员没有这一条；能力未知时照旧摆着，由服务器最终拒绝（同「识别」）。
+            Assert.DoesNotContain("移除识别…", Labels(ItemMenu.For(new EmbyItem { Id = "m", Type = EmbyItemType.Movie },
+                permissions: new ItemMenuPermissions(IsAdministrator: false))));
+            Assert.Contains("移除识别…", Labels(ItemMenu.For(new EmbyItem { Id = "m", Type = EmbyItemType.Movie },
+                permissions: new ItemMenuPermissions())));
+        });
+
         Test("更多菜单：媒体库自己那张卡上没有删除、也没有识别", () =>
         {
             // DELETE /Items/{Id} 连磁盘上的文件一起删 —— 落在一张媒体库卡片上就是去删整个库的目录。

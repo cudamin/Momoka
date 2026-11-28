@@ -261,6 +261,8 @@ internal sealed class DeleteTransport(MediaServerKind kind) : HttpMessageHandler
     private readonly TaskCompletionSource _continueRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void ReleaseContinue() => _continueRelease.TrySetResult();
     public HttpStatusCode FilesStatus { get; set; } = HttpStatusCode.OK;
+    public HttpStatusCode ResetStatus { get; set; } = HttpStatusCode.OK;
+    public int ResetWrites { get; private set; }
     public bool HoldDelete { get; set; }
     public TaskCompletionSource DeleteEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -312,6 +314,15 @@ internal sealed class DeleteTransport(MediaServerKind kind) : HttpMessageHandler
             DeleteEntered.TrySetResult();
             if (HoldDelete) await _release.Task.ConfigureAwait(false); // Deliberately permit a late server reply.
             return Response(DeleteStatus, fnnas ? DeleteJson : "");
+        }
+        if (request.Method == HttpMethod.Post && uri.AbsolutePath == prefix + "Items/Metadata/Reset")
+        {
+            // 「移除识别」：Emby 的 POST /Items/Metadata/Reset，一次只点名一个条目（ItemIds 既在查询串也在正文里）。
+            Assert.False(fnnas, "飞牛没有这条重置接口");
+            Assert.Equal("?ItemIds=item", uri.Query);
+            Assert.Equal("""{"ItemIds":"item"}""", body);
+            ResetWrites++;
+            return Response(ResetStatus, "");
         }
         if (fnnas && request.Method == HttpMethod.Get && uri.AbsolutePath == "/v/api/v1/media/itemfile/item")
             return Response(FilesStatus, FilesJson);

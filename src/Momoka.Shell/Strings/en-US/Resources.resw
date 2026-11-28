@@ -1759,27 +1759,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="IdentifyDialog_ReplaceImages.Content" xml:space="preserve">
     <value>Replace existing images</value>
   </data>
-  <data name="IdentifyDialog_SearchButton.Content" xml:space="preserve">
-    <value>Search</value>
-  </data>
-  <data name="IdentifyDialog_RemoveButton.Content" xml:space="preserve">
-    <value>Remove identification</value>
-  </data>
-  <data name="IdentifyDialog_ConfirmRemoveButton.Content" xml:space="preserve">
-    <value>Remove identification</value>
-  </data>
-  <data name="IdentifyDialog_CancelRemoveButton.Content" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
-  <data name="IdentifyDialog_ApplyButton.Content" xml:space="preserve">
-    <value>Identify</value>
-  </data>
-  <data name="IdentifyDialog_BackToFormButton.Content" xml:space="preserve">
-    <value>Back to search criteria</value>
-  </data>
-  <data name="IdentifyDialog_BackToResultsButton.Content" xml:space="preserve">
-    <value>Back to search results</value>
-  </data>
   <data name="LibraryPage_FavoriteRetry.Content" xml:space="preserve">
     <value>Reload</value>
   </data>

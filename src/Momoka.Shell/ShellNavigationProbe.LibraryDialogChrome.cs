@@ -39,7 +39,8 @@ internal sealed partial class ShellNavigationProbe
                     new ArtworkViewer("离线示例 · 查看图片", picture),
                     new IdentifyDialog(item, "/offline/movie.mkv", () => Task.FromResult(new List<ExternalIdInfo>()),
                         _ => Task.FromResult(new List<RemoteSearchResult>()), null,
-                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入"), null),
+                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入"),
+                        () => throw new InvalidOperationException("表面检查不允许移除识别")),
                     new SubtitleDialog(item, new MediaSource { Id = "offline", Container = "mkv" },
                         _ => Task.FromResult(new List<RemoteSubtitleInfo>()),
                         _ => throw new InvalidOperationException("表面检查不下载字幕"),
@@ -57,10 +58,10 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(dialog);
-                        if (dialog is IdentifyDialog)
+                        if (dialog is IdentifyDialog identify)
                         {
                             RequireSearchRadius(Get<TextBox>(dialog, "NameBox"));
-                            RequireDialogActionRadius(Get<Button>(dialog, "SearchButton"));
+                            await RequireIdentifyFooterAsync(identify);
                         }
                         if (dialog is FnNasMatchDialog)
                             RequireSearchRadius(Get<TextBox>(dialog, "KeywordBox"));
@@ -165,6 +166,52 @@ internal sealed partial class ShellNavigationProbe
             await CoverLoadingShimmerAsync();
         }
         finally { ThemeHost.Apply(savedTheme); }
+    }
+
+    /// <summary>
+    /// 识别弹窗的底栏：三颗（主、次、取消）同一行、同高、紧凑圆角，行动键都在「取消」左边。
+    /// 2026-11-28 用户令「移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」—— 尺寸由系统弹窗那三颗
+    /// 自带，位置只能量：同一行、从左到右依次是主键、次键、关闭键。
+    /// </summary>
+    private static async Task RequireIdentifyFooterAsync(IdentifyDialog dialog)
+    {
+        dialog.ApplyTemplate();
+        var buttons = new[] { "PrimaryButton", "SecondaryButton", "CloseButton" }
+            .Select(name => FooterButton(dialog, name)).ToArray();
+        foreach (var button in buttons)
+        {
+            RequireDialogActionRadius(button);
+            Require(button.Visibility == Visibility.Visible, $"识别弹窗「{button.Name}」没露面");
+        }
+
+        var primary = buttons[0];
+        var secondary = buttons[1];
+        var close = buttons[2];
+        Require(primary.ActualOffset.Y == close.ActualOffset.Y && secondary.ActualOffset.Y == close.ActualOffset.Y,
+            "识别弹窗的行动键没和「取消」排在同一行");
+        Require(primary.ActualOffset.X < secondary.ActualOffset.X && secondary.ActualOffset.X < close.ActualOffset.X,
+            "识别弹窗的行动键没有排在「取消」左边");
+        Require(Math.Abs(primary.ActualHeight - close.ActualHeight) < 0.5
+            && Math.Abs(secondary.ActualHeight - close.ActualHeight) < 0.5,
+            "识别弹窗的行动键和「取消」不一样高");
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 系统弹窗模板里那三颗，按模板名和这一刻的字一起取（它们不是这张表自己的字段；模板里同名的那几份
+    /// 靠字分得开，见 MetadataButton）。
+    /// </summary>
+    private static Button FooterButton(ContentDialog dialog, string name)
+    {
+        var text = name switch
+        {
+            "PrimaryButton" => dialog.PrimaryButtonText,
+            "SecondaryButton" => dialog.SecondaryButtonText,
+            "CloseButton" => dialog.CloseButtonText,
+            _ => throw new InvalidOperationException("未知的底栏键：" + name)
+        };
+        return Descendants(dialog).OfType<Button>()
+            .Single(button => button.Name == name && Equals(button.Content?.ToString(), text));
     }
 
     private static void RequireDialogActionRadius(ButtonBase button)
