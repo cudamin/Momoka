@@ -187,17 +187,21 @@
                         </Grid>
                     </Border>
                     <StackPanel Grid.Row="1" Spacing="2">
+                        <!-- 专辑／曲目格的字也跟着「封面文字对齐」那一档走：它是另一份模板，不经过 PosterCard，
+                             但同样是封面底下的文字，绑的是同一个 CardItem.TitleAlignment。 -->
                         <TextBlock
                             Style="{StaticResource EgBodyStyle}"
                             FontWeight="SemiBold"
                             MaxLines="1"
                             Text="{x:Bind Title, Mode=OneWay}"
+                            TextAlignment="{x:Bind TitleAlignment, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
                         <TextBlock
                             Style="{StaticResource EgDataStyle}"
                             MaxLines="1"
                             Text="{x:Bind Subtitle, Mode=OneWay}"
+                            TextAlignment="{x:Bind TitleAlignment, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             Visibility="{x:Bind SubtitleVisibility, Mode=OneWay}" />
                     </StackPanel>

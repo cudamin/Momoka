@@ -562,6 +562,10 @@ public static class SettingsMigration
         settings.Ui.AppearanceMode = Theming.UiThemes.NormalizeMode(settings.Ui.AppearanceMode);
         settings.Ui.Language = UiLanguages.Normalize(settings.Ui.Language);
 
+        // 封面文字对齐（设置 → 界面，2026-11-28）：只认 center/left，认不出来回居中。缺键的旧文件也走这一档，
+        // 等于「居中」那批之后的样子 —— 那正是本键出现之前产品已经改成的排法。
+        settings.Ui.CardCaptionAlignment = CardCaption.Normalize(settings.Ui.CardCaptionAlignment);
+
         // 代理服务器（设置 → 关于 → 网络，2026-11-18）：认得出的地址归一成 scheme://host:port，认不出的
         // 保留暂未写完整的值，用户可以继续编辑。消费者在地址无效或缺省时跟随系统代理。
         settings.Network.ProxyServer = ProxyEndpoint.Normalize(settings.Network.ProxyServer);

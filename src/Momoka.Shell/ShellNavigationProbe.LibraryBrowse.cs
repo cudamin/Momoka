@@ -972,7 +972,6 @@ internal sealed partial class ShellNavigationProbe
             $"索引卡的宽度没有跟着格宽走（卡 {card.CardWidth}，格 {page.ViewModel.CellWidth}）");
         Require(card.Subtitle.Length == 0 && card.Title == card.Item.Name,
             $"索引卡底下不该有第二行字（标题「{card.Title}」、副标题「{card.Subtitle}」）");
-        Require(card.TitleAlignment == TextAlignment.Center, "索引卡的名字没有居中");
         Require(card.PlayVisibility == Visibility.Collapsed && card.UserStateVisibility == Visibility.Collapsed,
             "索引卡上出现了播放键或已观看/收藏按钮");
         var expectedHeight = Math.Round(card.CardWidth * (indexKind == LibraryIndexKind.Genre ? 1 : 9.0 / 16.0));
@@ -1021,6 +1020,15 @@ internal sealed partial class ShellNavigationProbe
                 $"「{name}」在 {width} 宽的窗口里卡片被裁掉了（卡 {paint.Card:0}，页 {page.ActualWidth:0}）");
             Require(Math.Abs(paint.Card - paint.Cell) <= 1,
                 $"「{name}」在 {width} 宽时卡片没填满格子（卡 {paint.Card:0}，格 {paint.Cell:0}）");
+            // 名字居中量画出来的那一行字：默认居中，设置 → 界面 换成「向左对齐」后这四行字整排换边。
+            // 所以这里拿当前那一档当期望，既不写死居中，也不信卡片模型上的旧值。
+            var expectedAlignment = Momoka.Infrastructure.CardCaption.LeftAligned
+                ? TextAlignment.Left : TextAlignment.Center;
+            var indexTitles = Descendants(Get<ItemsView>(page, "CardWall")).OfType<PosterCard>()
+                .Select(poster => Get<TextBlock>(poster, "TitleLine"))
+                .Where(text => text.Text.Length > 0).ToArray();
+            Require(indexTitles.Length > 0 && indexTitles.All(text => text.TextAlignment == expectedAlignment),
+                $"「{name}」索引卡的名字没有跟着「封面文字对齐」排（期望 {expectedAlignment}）");
             await SaveProbeScreenAsync($"library-{collection}-{name}-{width}-screen.png");
         }
 

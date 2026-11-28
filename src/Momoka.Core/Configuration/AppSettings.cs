@@ -1547,6 +1547,12 @@ public sealed class UiSettings
     /// <summary>界面动效开关；默认保留现有动画，关闭时直接显示最终状态。仍遵循 Windows 的动画设置。</summary>
     public bool AnimationsEnabled { get; set; } = true;
 
+    /// <summary>
+    /// 封面底下说明文字的对齐：<c>center</c>（装机默认，2026-11-28「封面下方的文本改为居中」之后的样子）
+    /// 或 <c>left</c>（那之前的样子）。设置页「界面 → 封面文字对齐」，改完当场生效。
+    /// </summary>
+    public string CardCaptionAlignment { get; set; } = Infrastructure.CardCaption.Default;
+
     /// <summary>剧详情页正文卡片的排序与显示偏好，缺项按当前目录补全。</summary>
     public List<DetailCardSetting> SeriesCards { get; set; } = [];
 

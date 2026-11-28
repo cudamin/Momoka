@@ -209,6 +209,14 @@ public sealed partial class SettingsViewModel : PageViewModel
         ("从不显示", SubtitleMode.Off)
     ];
 
+    // 封面文字对齐（设置 → 界面，2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」）。装机默认居中，
+    // 「向左对齐」就是那之前所有封面卡的排法。
+    private static readonly (string Label, string Value)[] CardCaptionAlignments =
+    [
+        ("居中", CardCaption.Center),
+        ("向左对齐", CardCaption.Left)
+    ];
+
     private ISettingsService? _settings;
     private ISecretProtector _secretProtector = DpapiSecretProtector.Instance;
     private ShaderStaging? _shaders;
@@ -2349,6 +2357,18 @@ public sealed partial class SettingsViewModel : PageViewModel
                 value => ui.AnimationsEnabled = value,
                 after: () => ShellPrefs.Apply(ui)),
 
+            // 「封面文字对齐」（2026-11-28 用户令）：卡片自己订阅这一声，改完当场换排法。不走 ShellPrefs.Apply
+            // 那根线 —— 那根会让主页重建货架、重读一轮服务器，而这次只是几行字换边。
+            Choice("封面文字对齐", CardCaptionAlignments,
+                () => ui.CardCaptionAlignment,
+                value =>
+                {
+                    ui.CardCaptionAlignment = value;
+                    CardCaption.Apply(value);
+                },
+                "封面底下那几行字（标题、副标题、季集与说明）排在哪边。装机默认居中；「向左对齐」是 2026-11-28 之前"
+                    + "所有封面卡的排法。改完当场生效，不动货架、不重读媒体库"),
+
             // 「在设置中新增开机自启的功能」原来在这里。2026-11-16 按用户令「设置中的开机自启移动到关于中」
             // 搬进关于分类新开的「启动」卡，见 StartupSections —— 它写的是机器上的启动项，和「关于」那一摊
             // 这台机器的痕迹更近。
@@ -2391,7 +2411,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         };
 
         return new SettingSection("界面", "界面",
-            "选择外观模式、透明效果、主题色板、UI 动画、隐藏功能下方说明与界面语言。",
+            "选择外观模式、透明效果、主题色板、UI 动画、封面文字对齐、隐藏功能下方说明与界面语言。",
             rows);
     }
 

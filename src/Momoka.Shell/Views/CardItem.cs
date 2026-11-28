@@ -35,7 +35,18 @@ public sealed partial class CardItem : INotifyPropertyChanged
     // Only live card groups are retained. Captured scopes share the online identity owner, while
     // another account or a later login cannot inherit its state or in-flight command order.
     private static readonly ConditionalWeakTable<object, UserStateGroups> StateGroups = new();
+
+    /// <summary>
+    /// 封面文字对齐是全应用一档（设置 → 界面 → 「封面文字对齐」）：改了以后屏上的卡片各自换排法，不等下一次
+    /// 重建。弱引用只为这一声广播服务 —— 卡片本来就跟着页面生灭，订阅、退订都不该成为页面寿命的另一本账。
+    /// </summary>
+    private static readonly List<WeakReference<CardItem>> CaptionCards = [];
     private UserStateGroup _userState;
+
+    static CardItem()
+    {
+        CardCaption.Changed += RefreshCaptionLayouts;
+    }
 
     /// <summary>
     /// Segoe Fluent codepoints, spelled as numbers rather than as characters. The characters are in the
@@ -329,7 +340,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
         string? title = null,
         ArtworkRef? artwork = null,
         bool upcoming = false,
-        bool centeredText = false,
         bool containArtwork = false,
         bool folderFrame = false,
         double? aspect = null,
@@ -356,7 +366,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
         _title = title;
         _artwork = artwork;
         IsUpcoming = upcoming;
-        CenteredText = upcoming || centeredText;
         FolderFrame = folderFrame;
         _aspect = aspect;
         _fnNasWide = fnNasWide || MusicLibraryWideCover(item);
@@ -378,6 +387,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
             ? []
             : [.. tableFields.Select(field => new CardCell(
                 LibraryCardText.Cell(item, field), LibraryTableColumns.WidthOf(field)))];
+
+        lock (CaptionCards) CaptionCards.Add(new WeakReference<CardItem>(this));
     }
 
     /// <summary>表格视图这一行的每一格；别的视图是空数组。</summary>
@@ -440,7 +451,6 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     public string Title => _title ?? _item.Name;
     public bool IsUpcoming { get; }
-    public bool CenteredText { get; }
     public bool FolderFrame { get; }
     public Visibility FolderFrameVisibility => Show(FolderFrame);
 
@@ -582,10 +592,36 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility TitleVisibility => Show(Title.Length > 0);
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
     public Stretch PosterStretch { get; }
-    public TextAlignment TitleAlignment => CenteredText ? TextAlignment.Center : TextAlignment.Left;
+    /// <summary>
+    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（默认居中），
+    /// <c>PosterCard</c> 的四行说明文字都绑在这里，换档时由 <see cref="RefreshCaptionLayouts"/> 通知重画。
+    /// </summary>
+    public TextAlignment TitleAlignment => CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
+    /// <summary>
+    /// 封面底下那块字面的留白：Jellyfin 卡式版式缩在卡面内，其余贴着卡片边。居中那档纵向留 4 DIP，
+    /// 向左对齐那档回到当初的 8 DIP —— 两种排法的呼吸本来就不一样，一起跟着设置走。
+    /// </summary>
     public Thickness TextMargin => _cardLayout
         ? new(10, 6, 10, 10)
-        : new(0, CenteredText ? 4 : 8, 0, 0);
+        : new(0, CardCaption.LeftAligned ? 8 : 4, 0, 0);
+
+    private static void RefreshCaptionLayouts()
+    {
+        var live = new List<CardItem>();
+        lock (CaptionCards)
+        {
+            for (var index = CaptionCards.Count - 1; index >= 0; index--)
+            {
+                if (CaptionCards[index].TryGetTarget(out var card)) live.Add(card);
+                else CaptionCards.RemoveAt(index);
+            }
+        }
+        foreach (var card in live)
+        {
+            card.Raise(nameof(TitleAlignment));
+            card.Raise(nameof(TextMargin));
+        }
+    }
 
     /// <summary>The picture's inset inside a Jellyfin card, or the folder frame's own margin.</summary>
     public Thickness ArtMargin => _cardLayout ? new Thickness(8, 8, 8, 0) : FrameMargin;

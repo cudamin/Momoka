@@ -1114,6 +1114,40 @@ internal static partial class SettingsTests
             Assert.Equal(Momoka.Theming.UiThemes.ModeLight, settings.Ui.AppearanceMode, "开关值不分大小写");
         });
 
+        Test("规整：封面文字对齐只认居中与向左，缺省居中", () =>
+        {
+            CardCaption.Apply(CardCaption.Center);
+            var settings = SettingsMigration.NewDefaults();
+            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "缺键的新设置默认居中");
+            Assert.False(CardCaption.LeftAligned);
+
+            settings.Ui.CardCaptionAlignment = "LEFT";
+            SettingsMigration.Normalize(settings);
+            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "开关值不分大小写");
+
+            settings.Ui.CardCaptionAlignment = "右对齐";
+            SettingsMigration.Normalize(settings);
+            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "认不出来的写法回居中");
+
+            var broadcasts = 0;
+            void OnChanged() => broadcasts++;
+            CardCaption.Changed += OnChanged;
+            try
+            {
+                CardCaption.Apply("left");
+                Assert.True(CardCaption.LeftAligned);
+                CardCaption.Apply("center");
+                Assert.False(CardCaption.LeftAligned);
+                CardCaption.Apply("center");
+                Assert.Equal(2, broadcasts, "同一档重复喊不该再广播");
+            }
+            finally
+            {
+                CardCaption.Changed -= OnChanged;
+                CardCaption.Apply(CardCaption.Center);
+            }
+        });
+
         Test("规整：记住的账户与记住的服务器必须对得上", () =>
         {
             var settings = SettingsMigration.NewDefaults();

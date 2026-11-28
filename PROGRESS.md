@@ -1,3 +1,33 @@
+## 2026-11-28 设置新增「封面文字对齐」（分支待合并）
+
+用户令「在设置中新增居中还是向左对齐的选项，然后合并」。工作树与分支同前（`doubao/center-cover-text`），产品提交 `7166d45`，接在居中产品 `f9dd966` 与体验版记录 `d6b922d` 之后。
+
+**改法。** Core 新增 `Momoka.Infrastructure.CardCaption`：`Center="center"`、`Left="left"`、缺省居中、`Normalize` 大小写不敏感且认不出回居中、`Apply` 值变才广播 `Changed`。`UiSettings.CardCaptionAlignment` 接在 UI 动画后，随存档、偏好备份与恢复默认往返；`SettingsMigration.Normalize` 补一行，缺键旧文件回居中——正是该键出现前产品已经改成的排法。`CardItem` 的 `TitleAlignment`（`Center`/`Left`）与 `TextMargin`（非卡式版式纵向 4/8 DIP）改由 `CardCaption.LeftAligned` 取值；静态构造订阅 `Changed`，构造时把 `this` 放进弱引用表，换档时倒序清死项后对活卡各喊 `PropertyChanged(TitleAlignment)` 与 `TextMargin`，已打开的媒体库、详情与人物页当场换边，不重建货架、不重读服务器。`PosterCard` 四行与音乐库 `MusicTileTemplate` 两行改回 `{x:Bind Card.TitleAlignment／TitleAlignment, Mode=OneWay}`。启动 `App.xaml.cs` 与 `ShellPrefs.Apply` 首步先落地这一档，第一帧不跳；设置行只写 `ui.CardCaptionAlignment` 再 `CardCaption.Apply`，刻意不调 `ShellPrefs.Apply`。设置卡「UI 动画」后新增「封面文字对齐」下拉（居中／向左对齐），说明写「改完当场生效，不动货架、不重读媒体库」，分区说明同步；`SettingsEnglish.json` 补 4 个新键与改后的分区说明，旧说明键暂留。索引页探针的居中断言改成按当前那一档量实际 `TitleLine`，默认仍是居中。
+
+**测试。** `SettingsTests` 新增「规整：封面文字对齐只认居中与向左，缺省居中」：默认值、`LEFT` 归一、认不出回居中、重复同档不广播、切左切回共两声；`SettingsPageStateTests` 界面卡源码接线补「封面文字对齐在卡里、写入当场 `CardCaption.Apply`、两个档位写全」；`CardPresentationTests` 把「四行都居中」改成「四行都跟着『封面文字对齐』走，默认居中」：四行与音乐格两行必须绑 `TitleAlignment`，默认 `Center`／`TextMargin(0,4,0,0)`，`Apply(Left)` 后变 `Left`／`(0,8,0,0)` 且卡片收到两条 `PropertyChanged`，结尾恢复居中（静态状态不泄漏给同进程其他用例）。
+
+**验证。** 全方案 Release 0 警告；首轮 3 错误＝本批测试两处断言写法（`Assert.Contains` 在这套自制 harness 里只有字符串版，已改 `Assert.True(list.Contains(...))`）＋ master 既有 R046 源 pin（`LibMpvBackend.cs` actual `67871a12…` vs pin `84ececff…`，非本批）。修正后 `Momoka.PageContractTests` 0 警告 0 错误、**436/436**；主 `Momoka.Tests` **5419/5419**、0 失败 0 跳过（164243 ms，较分支前多本批新增 1 条）；`settings-page-state-fixture` **90/90**（含「界面语言完整审计」，界面语言仍是界面卡最后一行）、`settings-search-fixture` **23/23**；`dotnet format whitespace --verify-no-changes` 与 `tools/check-diff.ps1`（14 文件）退出 0。
+
+**运行证据。** 本树 Release 输出启动，顶层窗口标题 `Momoka`。用 UI Automation 进「设置 → 界面」：`settings-alignment.png` 目视「封面文字对齐」行排在 UI 动画之下、下拉显示「居中」、说明完整；选「向左对齐」后回主页，`home-left-aligned.png` 目视「继续观看」「最近添加」货架的标题与季集行都改到左侧、纵向留白变宽；再选回「居中」，`%LOCALAPPDATA%\Momoka\settings.json` 回读 `CardCaptionAlignment: center`，日志记「设置已保存」。退出时 `CloseMainWindow` 六秒未退，按老规矩 `Stop-Process` 收掉本树实例（非正常退出路径）。
+
+**未做。** 未跑探针或逐页验收（日常 UI 默认不跑）；浅色、高对比、五主题、英文界面、760/600 窄窗、跨 DPI 的实际观感未验；体验版 `封面文字居中.lnk` 仍是 `d6b922d` 旧发布，不含本设置项，未刷新；未推送。**待合并**。
+
+## 2026-11-28 封面说明文字全应用居中（分支未合并／待统一验证）
+
+用户令「主页和媒体库详情页封面下方的文本改为居中」，要求先读项目规则、新增工作树分支并在该分支里动手；澄清「媒体库详情页」时选定「全部封面卡」，范围于是是主页、媒体库页面、条目详情页（含人物页）与音乐库专辑格，不是某一个页。工作树 `C:\Users\89400\.doubao\worktrees\center-cover-text\Momoka`，分支 `doubao/center-cover-text`，基点 master `831d5e5`，产品提交 `f9dd966`。
+
+**改法。** `PosterCard` 四行说明文字（标题、副标题、来源行、宣传语）的 `TextAlignment` 写死 `Center`，注释里记下用户原话与日期；`CardItem` 的 `CenteredText`/`TitleAlignment` 开关随之退役，`TextMargin` 纵向统一走原先居中卡那一档的 4 DIP（Jellyfin 卡式版式仍是 10/6/10/10）。原先只有索引卡、飞牛横幅、收藏、「即将播出」几档居中，其余左对齐，同一面墙两种排法；现在全应用一个口径，`LibraryViewModel` 与收藏卡上的 `centeredText:` 传参一并删除。音乐库 `MusicTileTemplate` 走另一份模板，两行文字同步居中。
+
+**测试（先改契约再改实现口径）。** `CardPresentationTests` 删掉按服务器判断 `CenteredText` 的旧断言，新增「封面说明文字：四行都居中，纵向留白走居中那一档」，读 `PosterCard.xaml` 四个 `TextBlock` 与 `MusicTileTemplate` 两行，并验 `CardItem.TextMargin` 为 `(0,4,0,0)`。索引页探针的「名字居中」改为量实际渲染的 `TitleLine`（`ShellNavigationProbe.LibraryBrowse`），不再读卡片模型开关。
+
+**验证。** 全方案 Release 构建 0 警告，唯一 1 错误是 master 既有 R046 源 pin（`LibMpvBackend.cs` actual `67871a12…` vs pin `84ececff…`，非本批，另一会话未更新），`Momoka.Shell`、`Momoka.PageContractTests`、`Momoka.Tests` 与 8 个编译 `CardItem` 的测试项目均生成成功；`Momoka.PageContractTests` **436/436**（含新增项），主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（157387 ms），`dotnet format whitespace --verify-no-changes` 退出 0，`tools/check-diff.ps1` 7 文件全过。证据 `artifacts/cover-caption-center/`（`solution-build.log`、`pagecontracts.log`、`main-tests.log`、`format.log`、`home-window.png`）。新工作树首轮构建因 `Momoka.DetailImageArrivalTests/SourceExtractor` 未预建而红（仓库既有环境问题，见 2026-11-27 同款记录），显式补建其 Release 程序集后复跑，未改仓库。
+
+**运行证据。** 本树 Release 输出启动，顶层窗口标题 `Momoka`；主页截图目视「媒体库」「继续观看」两排骨架的标题与季集行都居中，卡片左右留白一致。媒体库页面、详情页与人物页未逐页目视（同一 `PosterCard`）。
+
+**体验版（用户令「先发布体验版」）。** 发布前关掉本树先前的 Release 实例，并按新树清单把根目录未跟踪的 `libmpv-2.dll` 从主树拷入（101242880 字节）。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 封面文字居中` 通过：549 文件／291.8 MB，14 个 GLSL、4 个 HOOK 着色器逐文件校验，批准 mpv 清单 60 文件（51 个 UI、2 个 native）；`ProductVersion=0.3.4+fbc8bcc`，`Momoka.exe` 668160 字节 SHA256 `B527116BA8F4DE8DF35431CA8F6ECBA87C938A895E27CA9C96644820AA323236`，`Momoka.dll` 10482688 字节 SHA256 `8AA582B087C7AB279615FCA47D0EA05287A4E23C91E90AEDE144C68F226ADA83`。桌面 `封面文字居中.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 仍指向主树，未动。发布构建启动后顶层窗口标题 `Momoka`，主页实屏 `artifacts/cover-caption-center/published-home.png` 目视「媒体库」「继续观看」两排骨架的标题与季集行居中；发布日志归档在同一目录。
+
+**未做。** 未跑探针或逐页验收截图（日常 UI 默认不跑）；五主题、高对比、跨 DPI、760/600 窄窗与英文界面的实际观感未验；未推送。分支与工作树、桌面快捷方式保留，**待用户令合并**，合并时归入待交付批次台账。
+
 ## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
 用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。

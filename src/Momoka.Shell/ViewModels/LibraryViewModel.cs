@@ -1859,7 +1859,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             : IndexKind != LibraryIndexKind.None
             ? new(item, _images!, CardBuildWidth, CardBuildWide,
                 subtitle: "", indicators: false, imageTypes: CardImageTypes,
-                title: item.Name, centeredText: true,
+                title: item.Name,
                 containArtwork: LibraryIndexCards.ContainArtwork(IndexKind),
                 aspect: LibraryIndexCards.Aspect(IndexKind))
             : new(item, _images!, CardBuildWidth,
@@ -1873,10 +1873,6 @@ public sealed partial class LibraryViewModel : PageViewModel
                 note: LibraryCardText.Note(item, Fields),
                 title: Section is LibrarySection.Episodes or LibrarySection.Folders
                     ? LibraryCardText.Title(item, Fields, Section) : null,
-                // 飞牛的「横幅海报」照官网页端：卡片底下两行字居中；竖幅海报仍是默认的左对齐。
-                centeredText: Section is LibrarySection.Episodes or LibrarySection.Folders
-                    || IsFnNas && View == LibraryView.Thumb
-                    || IsCardFrameView,
                 fnNasWide: IsFnNas && View == LibraryView.Thumb,
                 folderFrame: Section == LibrarySection.Folders && View == LibraryView.Poster,
                 cardLayout: IsCardFrameView,
