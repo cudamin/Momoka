@@ -111,6 +111,15 @@ jobs:
         shell: pwsh
         run: dotnet restore .\Momoka.sln --disable-parallel -p:NuGetAudit=false
 
+      # 通知专项会发布自包含探针，需要 Microsoft.NETCore/WindowsDesktop/App 的 win-x64 运行包。
+      # 回归套件离线还原（RestoreSources 指向本机包缓存），全新 runner 的缓存里没有这些运行包，
+      # 所以趁这里还能访问 nuget.org 先把它们烤进缓存；否则套件在 NU1101 停下。
+      - name: Warm self-contained runtime packs
+        shell: pwsh
+        run: |
+          dotnet restore .\tests\Momoka.SystemNotificationTests\Momoka.SystemNotificationTests.csproj `
+            -r win-x64 -p:SelfContained=true -p:WindowsAppSDKSelfContained=true -p:NuGetAudit=false
+
       # The Shell is a framework-dependent WinAppSDK build, and several suites construct the real
       # Shell view models. A bare runner has no Windows App Runtime, and WinRT activation then hangs
       # instead of throwing, so install the pinned runtime the project builds against when it is absent.

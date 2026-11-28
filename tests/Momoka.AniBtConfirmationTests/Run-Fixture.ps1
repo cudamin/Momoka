@@ -75,9 +75,9 @@ if ($Baseline) {
 if (-not $SkipRestore) {
     foreach ($spec in @(
         @('communitytoolkit.mvvm', '8.4.2'),
-        @('microsoft.visualstudio.threading.analyzers', '18.7.23'),
+        @('microsoft.visualstudio.threading.analyzers', '18.12.1'),
         @('microsoft.codeanalysis.bannedapianalyzers', '5.6.0'),
-        @('roslynator.analyzers', '5.0.0')
+        @('roslynator.analyzers', '5.0.1')
     )) {
         $name, $version = $spec
         $package = Join-Path $HOME ".nuget\packages\$name\$version\$name.$version.nupkg"

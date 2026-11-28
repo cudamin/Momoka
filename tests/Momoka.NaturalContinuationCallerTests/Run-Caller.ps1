@@ -61,8 +61,8 @@ try {
     }
     $feed = Join-Path $area 'feed'
     $packagesRoot = (Resolve-Path -LiteralPath $Packages).Path
-    foreach ($package in @(@('microsoft.visualstudio.threading.analyzers', '18.7.23'),
-        @('microsoft.codeanalysis.bannedapianalyzers', '5.6.0'), @('roslynator.analyzers', '5.0.0'))) {
+    foreach ($package in @(@('microsoft.visualstudio.threading.analyzers', '18.12.1'),
+        @('microsoft.codeanalysis.bannedapianalyzers', '5.6.0'), @('roslynator.analyzers', '5.0.1'))) {
         $source = Join-Path $packagesRoot "$($package[0])\$($package[1])\$($package[0]).$($package[1]).nupkg"
         if (-not (Test-Path -LiteralPath $source)) { throw "本机固定缓存缺包，停止：$source" }
         $destination = Join-Path $feed ([IO.Path]::GetFileName($source))
