@@ -63,9 +63,10 @@ internal sealed partial class ShellNavigationProbe
         {
             Require(Top(season, page) >= Top(body, page) && Top(season, page) >= Top(flow, page) - 0.5,
                 "季区没有落在正文左列");
-            Require(page.MediaViewModel.Plain ? season.Background is SolidColorBrush { Color.A: 255 }
-                : season.Background is AcrylicBrush { Opacity: 1 } or SolidColorBrush { Color.A: 255 },
-                "季区域没有保留主题材质或高对比度实色回退");
+            // 2026-11-28：两档都接官方卡片层（EgCardFillBrush，半透明 SolidColorBrush），高对比度仍是
+            // 系统实色，A 同样大于 0。旧断言只认实色／亚克力，会把用户点名的透明卡面判红。
+            Require(season.Background is SolidColorBrush { Color.A: > 0 } or AcrylicBrush { Opacity: 1 },
+                "季区域没有保留主题卡片底或高对比度实色回退");
         }
         Require(side
             ? Grid.GetRow(facts) == 0 && Grid.GetColumn(facts) == 1
@@ -162,11 +163,11 @@ internal sealed partial class ShellNavigationProbe
                 "MP 背景亚克力没有即时采用三项外观设置");
             foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
             {
-                Require(button.Resources["ButtonBackground"] is AcrylicBrush { Opacity: 1 } fill
-                    && (contrast || !fill.AlwaysUseFallback && fill.TintColor.R == 0x34
-                        && Math.Abs(fill.TintOpacity - 0.43) < 0.000001
-                        && Math.Abs((fill.TintLuminosityOpacity ?? -1) - 0.59) < 0.000001),
-                    button.Name + " 没有跟随按钮亚克力三项设置");
+                // 按钮固定走半透明叠层（2026-11-28 用户令）：只跟颜色与底色浓度，亚克力三项已退役。
+                Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
+                    && (contrast || fill.FallbackColor.R == 0x34 && fill.FallbackColor.G == 0x56
+                        && fill.FallbackColor.B == 0x78 && Math.Abs(fill.Opacity - 0.27) < 0.000001),
+                    button.Name + " 没有按半透明叠层读取按钮颜色与浓度");
                 Require(button.Foreground is SolidColorBrush, button.Name + " 没有独立的可访问前景画刷");
             }
             var buttonFill = Get<Button>(page, "MoreActions").Resources["ButtonBackground"];
@@ -179,15 +180,14 @@ internal sealed partial class ShellNavigationProbe
                 && ReferenceEquals(backdropFill, scrim.Background), "滚动刷新前景时重建或重置了按钮／背景材质");
             scroll.ChangeView(null, offset, null, true);
             await LayoutAsync(page);
-            ui.UseAcrylicControls = false;
             ui.ControlBackgroundOpacity = 47;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
             foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
                 Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
                     && Math.Abs(fill.Opacity - (contrast ? 1 : 0.47)) < 0.000001,
-                    button.Name + " 没有即时切换半透明叠层和底色不透明度");
-            Require(contrast || scrim.Background is AcrylicBrush, "切换按钮材质改变了背景图亚克力");
+                    button.Name + " 没有即时跟随半透明叠层的底色不透明度");
+            Require(contrast || scrim.Background is AcrylicBrush, "调按钮底色改变了背景图亚克力");
         }
         finally
         {
@@ -206,8 +206,10 @@ internal sealed partial class ShellNavigationProbe
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         using var fixture = CreateFixture();
         var page = new MoviePilotSubscriptionPage();
+        var searched = new List<MoviePilotDetailSearch>();
         _root.Children.Add(page);
-        page.Attach(new(service, subscription, Launcher: fixture.Launcher));
+        page.Attach(new(service, subscription, Launcher: fixture.Launcher,
+            OpenDetailSearch: search => searched.Add(search)));
         try
         {
             var vm = page.MediaViewModel;
@@ -229,13 +231,37 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 await SaveSettledFrameAsync(page, $"mp-media-seasons-{width}.png");
             }
-            var resources = Get<MoviePilotResourcePanel>(page, "MediaResources");
-            var search = Descendants(page).OfType<Button>().First(button => button.Name == "SearchMediaEpisode");
+            // 资源搜索改成跳到搜索页（2026-11-22）：集搜索先在详情页弹站点表，确认后把完整身份交给外壳。
+            await UntilAsync(() => page.MediaViewModel.CanInteract);
+            var currentSeason = vm.Seasons.Single();
+            var episode = currentSeason.Episodes[0];
+            // 组切换后旧折叠栏可能仍在回收树里，按当前行的命令找到真正可交互的按钮。
+            await UntilAsync(() => Descendants(page).OfType<Button>().Any(button => button.Name == "SearchMediaEpisode"
+                && button.IsEnabled && button.IsLoaded && ReferenceEquals(button.Command, episode.SearchCommand)));
+            var search = Descendants(page).OfType<Button>().Single(button => button.Name == "SearchMediaEpisode"
+                && button.IsEnabled && button.IsLoaded && ReferenceEquals(button.Command, episode.SearchCommand));
+            var sitePicker = Get<MoviePilotSitePicker>(page, "SearchSitePicker");
+            var catalogueReads = server.SiteCatalogueReads.Count;
             InvokeSubscriptionButton(search);
-            Require(resources.Visibility == Visibility.Visible && !Get<ScrollViewer>(page, "DetailScroll").IsHitTestVisible,
-                "集搜索没有打开真实资源面板或在淡出期间底层仍可交互");
-            await UntilAsync(() => Get<ScrollViewer>(page, "DetailScroll").Visibility == Visibility.Collapsed);
-            Require(server.Writes.Count == 0, "打开资源面板触发订阅或下载");
+            await UntilAsync(() => sitePicker.CurrentDialog is not null);
+            var siteDialog = sitePicker.CurrentDialog!;
+            await UntilAsync(() => server.SiteCatalogueReads.Count > catalogueReads && siteDialog.ViewModel.Sites.Count > 0);
+            Require(server.SiteCatalogueReads.Skip(catalogueReads).All(path => path == "/api/v1/site/"),
+                "集搜索选站没有读取不限类型目录");
+            await LayoutAsync((FrameworkElement)siteDialog.Content);
+            Require(siteDialog.ViewModel.UseDefault && siteDialog.ViewModel.Selection is null
+                && siteDialog.ViewModel.SelectedCount == 0 && Get<CheckBox>(siteDialog, "UseDefaultSites").IsChecked == true,
+                "集搜索选站没有沿用本机默认站点");
+            await UntilAsync(() => DialogDismiss.TemplatePart(siteDialog, "PrimaryButton") is Button
+            { IsLoaded: true, ActualWidth: > 0, ActualHeight: > 0 });
+            await UntilAsync(() => siteDialog.IsPrimaryButtonEnabled);
+            ClickDialogPrimary(siteDialog);
+            await UntilAsync(() => searched.Count == 1);
+            Require(searched[0].Media.Season == currentSeason.Season.Number && searched[0].Options.Episode == episode.Episode.Number,
+                "集搜索没有把所点剧集组的季集交给搜索页");
+            Require(searched[0].Sites is null && service.SearchSitePreference().UseDefault,
+                "默认站点确认后应省略具体站点编号并保留本机默认模式");
+            Require(server.Writes.Count == 0, "集搜索触发订阅或下载");
         }
         finally { page.Release(); _root.Children.Remove(page); ResizeInspect(1420, 980); }
     }
@@ -505,8 +531,9 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(page);
                     Require(expander.IsExpanded == expanded && season.Expanded == expanded, "季折叠状态未同步");
                     Require(summary.Text == originalSummary, "折叠切换丢失了入库摘要");
-                    Require(Get<StackPanel>(page, "SeasonPanel").Background is AcrylicBrush { Opacity: 1 },
-                        "整个季区域的亚克力背景在沉浸模式被隐藏");
+                    Require(Get<StackPanel>(page, "SeasonPanel").Background is SolidColorBrush { Color.A: > 0 }
+                        or AcrylicBrush { Opacity: 1 },
+                        "整个季区域的卡片底在沉浸模式被隐藏");
                     Require(header.Background is AcrylicBrush headerBrush
                         && headerBrush.TintColor == ThemeHost.ToColor(theme.Colors.SurfaceAlt)
                         && expander.Background is AcrylicBrush contentBrush
@@ -588,7 +615,8 @@ internal sealed partial class ShellNavigationProbe
             Require(backdrop.Visibility == Visibility.Visible, "沉浸档没有画背景图");
             Require(sheet.Background is SolidColorBrush { Color.A: 0 },
                 "沉浸档正文仍有独立底色，上下背景出现分层");
-            Require(panel.Background is AcrylicBrush { Opacity: 0 }, "沉浸档的正文面板底没有淡到 0");
+            Require(panel.Background is AcrylicBrush { Opacity: 0 } or SolidColorBrush { Opacity: 0 },
+                "沉浸档的正文面板底没有淡到 0");
             Require(fade.Visibility == Visibility.Collapsed, "沉浸档图下沿的黑色渐变没有收起");
             Require(!media.ShowShelfLines, "沉浸档的货架标题仍然画着横线");
             // 2026-11-14 用户令「去掉订阅详情页的卡片」：头部这一叠直接落在剧照上。
@@ -646,7 +674,7 @@ internal sealed partial class ShellNavigationProbe
                 "简洁模式又给页面挂了局部材质");
             RequireStoreDetailCards(page, ["SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel"]);
             Require(fade.Visibility == Visibility.Collapsed, "简洁模式没有图，图下沿的渐变却还画着");
-            // 简洁模式的按钮同样是那支固定面色（2026-11-11 用户令），不读按钮材质那四项设置。
+            // 简洁模式的按钮同样是那支固定面色（2026-11-11 用户令），不读按钮颜色与浓度（亚克力参数已于 2026-11-28 退役）。
             RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>());
             Require(hero.MinHeight <= 0.5, "简洁模式仍按背景图让开第一屏");
             Require(overview.VerticalAlignment == VerticalAlignment.Top, "简洁模式的简介没有顶对齐");
@@ -691,12 +719,12 @@ internal sealed partial class ShellNavigationProbe
             RequireSubscriptionBodyLayout(page, false);
             Require(Get<Border>(page, "DetailBackdropScrim").Background is SolidColorBrush,
                 "窄窗背景仍在使用亚克力而非实色阅读罩");
-            // 切回沉浸模式：按钮回到按钮材质那一组设置（简洁模式那套固定玻璃不再生效）。
+            // 切回沉浸模式：按钮固定走半透明叠层，跟底色浓度走（简洁模式那套固定玻璃不再生效）。
             if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
                 Require(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().First()
-                    .Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: false } restoredFill
-                    && Math.Abs(restoredFill.TintOpacity - settings.Ui.ControlTintOpacity / 100) < 0.000001,
-                    "切回沉浸模式后按钮没有回到按钮材质设置");
+                    .Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } restoredFill
+                    && Math.Abs(restoredFill.Opacity - settings.Ui.ControlBackgroundOpacity / 100) < 0.000001,
+                    "切回沉浸模式后按钮没有回到半透明叠层");
             Require(strips.Count > 0 && strips[^1] == TitleStrip.OnScrim, "有图的窄窗没有把标题栏换成浅墨");
             readings.Add($"沉浸 760：页宽 {media.PageWidth:0}、图 {image.ActualHeight:0}、头部下限 {hero.MinHeight:0}");
             await SaveProbeScreenAsync("mp-subscription-mode-immersive-760.png");
@@ -706,7 +734,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => media.WideLayout && media.Showcase);
             await LayoutAsync(page);
             Require(sheet.Background is SolidColorBrush { Color.A: 0 }
-                && panel.Background is AcrylicBrush { Opacity: 0 },
+                && (panel.Background is AcrylicBrush { Opacity: 0 } or SolidColorBrush { Opacity: 0 }),
                 "拉宽回沉浸档后纸面或面板没有跟着翻");
             RequireSubscriptionBodyLayout(page, true);
             await SaveProbeScreenAsync("mp-subscription-mode-immersive-wide.png");

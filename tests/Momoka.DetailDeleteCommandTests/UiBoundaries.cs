@@ -24,6 +24,10 @@ namespace Microsoft.UI.Xaml
     }
     public sealed class XamlRoot;
     public sealed class Style;
+    public sealed class ResourceDictionary : Dictionary<string, object>
+    {
+        public Dictionary<string, object> ThemeDictionaries { get; } = [];
+    }
     public sealed class Application
     {
         public static Application Current { get; } = new();
@@ -49,7 +53,13 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Imaging
 {
-    public sealed class BitmapImage;
+    // PosterCache 的像素预算与动画判断读这三个成员；边界值只够编译和预算计算，不表示真实解码。
+    public sealed class BitmapImage
+    {
+        public int PixelWidth { get; set; } = 200;
+        public int PixelHeight { get; set; } = 200;
+        public bool IsAnimatedBitmap { get; set; }
+    }
 }
 
 namespace Microsoft.UI.Dispatching
@@ -79,7 +89,7 @@ namespace Microsoft.UI.Xaml.Controls
     public class ContentDialog : ContentControl
     {
         public Style? Style { get; set; }
-        public Dictionary<string, object> Resources { get; } = [];
+        public ResourceDictionary Resources { get; } = [];
         public ElementTheme RequestedTheme { get; set; }
         public object? Title { get; set; }
         public string PrimaryButtonText { get; set; } = "";

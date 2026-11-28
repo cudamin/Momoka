@@ -47,7 +47,7 @@ internal static partial class ShellSelfCheck
         Check("自定义标题栏", window.UsesCustomTitleBar, "InputNonClientPointerSource 已初始化");
 
         var caption = ReportTitleBarColours(window);
-        Check("标题栏失焦不变色", caption.Ok, caption.Detail);
+        Check("标题栏失焦态", caption.Ok, caption.Detail);
 
         Check("客户区尺寸", width > 0 && height > 0, $"{width}x{height} 物理像素");
 
@@ -288,9 +288,8 @@ internal static partial class ShellSelfCheck
                     ? $"{(settingsWindow.Open ? "已弹出" : "已建但没弹出")}，{settingsWindow.Width}×{settingsWindow.Height} 物理像素"
                     : "没建出设置窗口（已回退到主窗口内的设置页）");
 
-            // 「设置页面改为云母材质，通过 Mica 实现应用分层」（2026-11-12 用户令）。两节一起看：窗口级
-            // Mica Base 在 SettingsWindow，中间那层画布是 60% —— 画布还实着则材质白开，材质没挂上则整窗是
-            // 一块平色。支持检查和系统回退分开：高对比或关闭透明时画布应为实色，controller仍可连接。
+            // 设置窗口使用 Mica Base，普通状态直接显示系统云母；高对比或关闭透明时画布应为实色，
+            // controller 是否连接与最终可见回退分开检查。
             var micaSupported = MicaController.IsSupported();
             var backdrop = shell.SettingsBackdrop;
             var backdropOk = SettingsBackdropCheck.Matches(micaSupported, backdrop.Mica, backdrop.CanvasAlpha,
@@ -457,17 +456,23 @@ internal static partial class ShellSelfCheck
         // 真窗口进一次全屏、钉一次置顶，量完把窗口原样放回去 —— 两条一起跑，中间不做别的动窗口的事。
         ReportSettingsOverPicture(window, shell, Check);
 
-        report.AppendLine();
-        report.AppendLine(failures == 0 ? "结果：全部通过" : $"结果：{failures} 项失败");
-
-        var reportWritten = CompleteReport(options.Paths, report.ToString(), failures);
-
         if (options.DumpUi)
         {
             var tree = new StringBuilder();
             Dump(shell, tree, 0);
             if (!Write(options.Paths, "selfcheck-shell-tree.txt", tree.ToString())) ExitCode = 1;
         }
+
+        if (_requiredEvidenceFailed)
+        {
+            report.AppendLine("[失败] 必需证据 — 自检证据缺失或未能写出，详见应用日志");
+            failures++;
+        }
+
+        report.AppendLine();
+        report.AppendLine(failures == 0 ? "结果：全部通过" : $"结果：{failures} 项失败");
+
+        var reportWritten = CompleteReport(options.Paths, report.ToString(), failures);
 
         Log.Info(Category, !reportWritten ? "自检报告未能写出"
             : failures == 0 ? "自检全部通过" : $"自检有 {failures} 项失败");

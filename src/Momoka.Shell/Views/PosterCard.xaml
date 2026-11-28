@@ -9,7 +9,6 @@
     <UserControl.Resources>
         <Style x:Key="FolderFrameStyle" TargetType="Border" BasedOn="{StaticResource EgFrameStyle}">
             <Setter Property="Background" Value="{ThemeResource EgTextFaintBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
         </Style>
         <!-- 搜索结果的单集：比其余卡片多一圈强调色粗框。别处的单集（季里的集页）不经过这一档。 -->
         <Style x:Key="EpisodeFrameStyle" TargetType="Border" BasedOn="{StaticResource EgFrameStyle}">
@@ -36,6 +35,7 @@
     <!-- 宽度和海报比例继续由页面的 CardSize 决定，动画只改变绘制，不改变测量。 -->
     <Grid
         x:Name="Root"
+        x:Uid="PosterCard_Root"
         Width="{x:Bind CardWidth, Mode=OneWay}"
         Background="Transparent"
         HorizontalAlignment="Center"
@@ -149,7 +149,7 @@
                         Grid.RowSpan="{x:Bind Card.FolderTile0RowSpan, Mode=OneWay}"
                         Grid.ColumnSpan="{x:Bind Card.FolderTile0ColumnSpan, Mode=OneWay}"
                         Background="Transparent"
-                        CornerRadius="4"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
                         Visibility="{x:Bind Card.FolderTile0Visibility, Mode=OneWay}">
                         <Image x:Name="FolderPoster0" Source="{x:Bind Card.FolderTile0, Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>
@@ -159,7 +159,7 @@
                         Grid.RowSpan="{x:Bind Card.FolderTile1RowSpan, Mode=OneWay}"
                         Grid.ColumnSpan="{x:Bind Card.FolderTile1ColumnSpan, Mode=OneWay}"
                         Background="Transparent"
-                        CornerRadius="4"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
                         Visibility="{x:Bind Card.FolderTile1Visibility, Mode=OneWay}">
                         <Image x:Name="FolderPoster1" Source="{x:Bind Card.FolderTile1, Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>
@@ -169,7 +169,7 @@
                         Grid.RowSpan="{x:Bind Card.FolderTile2RowSpan, Mode=OneWay}"
                         Grid.ColumnSpan="{x:Bind Card.FolderTile2ColumnSpan, Mode=OneWay}"
                         Background="Transparent"
-                        CornerRadius="4"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
                         Visibility="{x:Bind Card.FolderTile2Visibility, Mode=OneWay}">
                         <Image x:Name="FolderPoster2" Source="{x:Bind Card.FolderTile2, Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>
@@ -179,7 +179,7 @@
                         Grid.RowSpan="{x:Bind Card.FolderTile3RowSpan, Mode=OneWay}"
                         Grid.ColumnSpan="{x:Bind Card.FolderTile3ColumnSpan, Mode=OneWay}"
                         Background="Transparent"
-                        CornerRadius="4"
+                        CornerRadius="{ThemeResource ControlCornerRadius}"
                         Visibility="{x:Bind Card.FolderTile3Visibility, Mode=OneWay}">
                         <Image x:Name="FolderPoster3" Source="{x:Bind Card.FolderTile3, Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>
@@ -202,20 +202,26 @@
                         <Image x:Name="LibraryPoster2" Source="{x:Bind Card.LibraryTile2, Mode=OneWay}" Stretch="UniformToFill" />
                     </Border>
                 </Grid>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="4"
+                <!-- 仅主页入口卡携带预设；x:Bind 随回收换卡与每张图片到达更新，不另订阅卡片事件。 -->
+                <Border x:Name="LibraryCoverSurface" IsHitTestVisible="False"
+                    CornerRadius="{StaticResource EgPosterCornerRadius}">
+                    <ContentPresenter x:Name="LibraryCoverHost" ActualThemeChanged="OnLibraryCoverThemeChanged"
+                        Content="{x:Bind LibraryCover(Card.HomeLibraryCoverPreset, Card.HomeLibraryCoverImages, Card.Poster, Card.LibraryTile0, Card.Title, Card.Item.IdentityKey), Mode=OneWay}" />
+                </Border>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Margin="4" Padding="4,1" Background="{ThemeResource EgScrimBrush}"
                     Visibility="{x:Bind Card.DurationVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.DurationText, Mode=OneWay}" Style="{StaticResource EgDataStyle}"
                         Foreground="{ThemeResource EgOnScrimBrush}" />
                 </Border>
-                <Border HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="5"
+                <Border HorizontalAlignment="Left" VerticalAlignment="Top" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
                     Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
                     Visibility="{x:Bind Card.RatingVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.RatingText, Mode=OneWay}" FontWeight="SemiBold"
                         Style="{StaticResource EgDataStrongStyle}"
                         Foreground="{ThemeResource EgWarningBrush}" />
                 </Border>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="5"
+                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
                     Margin="8" Padding="7,1" Background="{ThemeResource EgScrimBrush}"
                     Visibility="{x:Bind Card.ResolutionVisibility, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Card.ResolutionText, Mode=OneWay}" FontWeight="SemiBold"
@@ -313,10 +319,23 @@
                         VerticalAlignment="Center"
                         Visibility="{x:Bind Card.PlayVisibility, Mode=OneWay}">
                         <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Dark">
+                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
+                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgPlayGlassHoverBrush" />
+                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgPlayGlassPressedBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast" />
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
                         </Button.Resources>
                         <Button.RenderTransform>
                             <ScaleTransform x:Name="PlayMotion" ScaleX="0.92" ScaleY="0.92" />
@@ -331,10 +350,23 @@
                         Spacing="4"
                         VerticalAlignment="Bottom">
                         <StackPanel.Resources>
-                            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
-                            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
-                            <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgOnScrimBrush" />
-                            <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgOnScrimDimBrush" />
+                            <ResourceDictionary>
+                                <ResourceDictionary.ThemeDictionaries>
+                                    <ResourceDictionary x:Key="Dark">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgOnScrimBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgOnScrimDimBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="Light">
+                                        <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="Transparent" />
+                                        <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="Transparent" />
+                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgOnScrimBrush" />
+                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgOnScrimDimBrush" />
+                                    </ResourceDictionary>
+                                    <ResourceDictionary x:Key="HighContrast" />
+                                </ResourceDictionary.ThemeDictionaries>
+                            </ResourceDictionary>
                         </StackPanel.Resources>
                         <Button
                             x:Name="WatchedButton"
@@ -383,10 +415,17 @@
             Visibility="{x:Bind IsSelected, Mode=OneWay}" />
 
         <Border x:Name="CaptionSurface" Grid.Row="1" Margin="{x:Bind Card.TextMargin, Mode=OneWay}"
-            Background="Transparent" CornerRadius="4">
+            Background="Transparent" CornerRadius="{ThemeResource ControlCornerRadius}">
+            <!-- 封面底下的每一行字都按 <c>CardItem.TitleAlignment</c> 排：装机默认向左对齐（2026-11-28 用户令
+                 「把向左对齐设为默认」），设置 → 界面 →「封面文字对齐」可以换成居中，
+                 <c>CardItem</c> 收到 <c>CardCaption.Changed</c> 后通知这里重画，不等下一次重建。
+                 纵向留白也跟着同一档：居中 4 DIP、向左 8 DIP（见 CardItem.TextMargin）。
+                 音乐库的专辑格不经过这张卡，它绑同一个属性。 -->
             <StackPanel>
                 <TextBlock
                     x:Name="TitleLine"
+                    Loaded="OnFoldCaptionLoaded"
+                    SizeChanged="OnFoldCaptionSizeChanged"
                     FontWeight="SemiBold"
                     MaxLines="1"
                     Style="{StaticResource EgBodyStyle}"
@@ -397,6 +436,8 @@
                     ToolTipService.ToolTip="{x:Bind Card.Title, Mode=OneWay}" />
                 <TextBlock
                     x:Name="SubLine"
+                    Loaded="OnFoldCaptionLoaded"
+                    SizeChanged="OnFoldCaptionSizeChanged"
                     MaxLines="1"
                     Style="{StaticResource EgDataStyle}"
                     Text="{x:Bind Card.Subtitle, Mode=OneWay}"
@@ -421,6 +462,7 @@
                     Style="{StaticResource EgCaptionStyle}"
                     Foreground="{ThemeResource EgTextFaintBrush}"
                     Text="{x:Bind Card.Note, Mode=OneWay}"
+                    TextAlignment="{x:Bind Card.TitleAlignment, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
                     Visibility="{x:Bind Card.NoteVisibility, Mode=OneWay}" />
             </StackPanel>

@@ -167,14 +167,14 @@ public sealed partial class PlayerViewModel
                 break;
 
             case VideoWindowContract.SkipTake:
-                // 独占模式那颗「跳过」按钮被点了（或 offer 立着时按了回车）。与集成模式那颗 XAML 按钮、
-                // 快捷键回车同一句执行 —— 都走 AcceptSkip（seek 到片段另一端并 show-text）；offer 是否
+                // 独占模式那颗「跳过」按钮被点了。与集成模式那颗 XAML 按钮、
+                // 自定义确认快捷键同一句执行 —— 都走 AcceptSkip（seek 到片段另一端并 show-text）；offer 是否
                 // 还立着由 SkipCoordinator 自己判。
                 TakeSkip();
                 break;
 
             case VideoWindowContract.SkipDismiss:
-                // offer 立着时按了 Esc（独占模式那把运行期绑定送来的）。与集成模式同一句：
+                // 独占模式请求关闭提示。与集成模式同一句：
                 // SkipCoordinator.Decline + 收起提示，且只要位置还在这一段里就不再冒出来。
                 DismissSkip();
                 break;
@@ -273,16 +273,6 @@ public sealed partial class PlayerViewModel
         items.Add(BuildUoscSkipMenu());
         items.Add(new UoscMenuItem("自动播放下一集",
             $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode, Separator: true));
-        if (CanArrangeQueue)
-        {
-            var queue = new List<UoscMenuItem>
-            {
-                new("下一项播放…", $"script-message {VideoWindowContract.Queue} next", true, false),
-                new("追加到队尾…", $"script-message {VideoWindowContract.Queue} append", true, false)
-            };
-            if (HasPendingQueue) queue.Add(new("清空待播项", $"script-message {VideoWindowContract.Queue} clear", true, false));
-            items.Add(new("本次播放队列", null, true, false, Items: queue));
-        }
         items.Add(new UoscMenuItem("播放信息…", $"script-message {VideoWindowContract.MediaInfo} open", true, false,
             shortcutTexts.GetValueOrDefault(PlayerMenuCatalog.PlaybackInfoShortcut)));
 
@@ -699,7 +689,7 @@ public sealed partial class PlayerViewModel
         _seekTouched = 0;
         _seekSent = null;
         _nowPlaying = item;
-        ResetDanmaku(item);
+        if (item is null) ResetDanmaku(null);
         if (item is not null
             && string.Equals(_episodeSwitchTargetId, item.IdentityKey, StringComparison.Ordinal))
             _episodeSwitchTargetId = null;
@@ -788,6 +778,8 @@ public sealed partial class PlayerViewModel
             AdoptQueueStart(item, pending);
             _pendingPlayback = null;
         }
+        // 纯 danmu_api 可在调用当拍读取剧首播年，先交接该次播放的父条目和来源。
+        ResetDanmaku(item);
         PlayingItemId = item.Id;
         Title = item.ToPlaybackHeadline();
         AdoptShaderLaunch(item);
@@ -1519,6 +1511,7 @@ public sealed partial class PlayerViewModel
     internal void ApplySkipOffer()
     {
         _skips.Mode = Settings.Playback.SkipSections;
+        _skips.SetShortcutBindings(ShortcutBindings);
 
         var live = _playback.IsPlaying && _playback.CanControl && _playerUp;
 
@@ -1579,7 +1572,7 @@ public sealed partial class PlayerViewModel
 
     /// <summary>
     /// Takes the standing offer: seek to the far side of the section. Shared by the button, by
-    /// <c>Y</c>, and by the automatic jump — which arrives already decided, so the offer is not
+    /// the configured confirmation key, and by the automatic jump — which arrives already decided, so the offer is not
     /// consulted a second time.
     /// </summary>
     private void AcceptSkip(SkipJump? decided)

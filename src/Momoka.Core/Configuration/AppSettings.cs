@@ -53,7 +53,7 @@ public sealed class AppSettings
     /// <summary>封面悬停与详情页的预告片播放方式；设置页「界面 → 预告片」那一张卡。</summary>
     public TrailerSettings Trailer { get; set; } = new();
 
-    /// <summary>设置页「关于 → 网络」那一张卡：刮削与 YouTube 预告用的代理服务器。</summary>
+    /// <summary>设置页「关于 → 网络」那一张卡：YouTube 预告、AniBT 与 Bangumi 查询用的代理服务器。</summary>
     public NetworkSettings Network { get; set; } = new();
 
     public ShortcutSettings Shortcuts { get; set; } = new();
@@ -62,15 +62,13 @@ public sealed class AppSettings
 
     public SubtitleTranslationSettings SubtitleTranslation { get; set; } = new();
 
-    public PlayerToolsSettings PlayerTools { get; set; } = new();
-
     /// <summary>
     /// The MoviePilot service, if the user has one. Sits last because it is the newest and least central
     /// thing here — the whole app works without it, and it is off by default.
     /// </summary>
     public MoviePilotSettings MoviePilot { get; set; } = new();
 
-    public LocalMediaSettings LocalMedia { get; set; } = new();
+    public ScrobblingSettings Scrobbling { get; set; } = new();
 
     public ServerProfile? FindServer(string? id) =>
         id is null ? null : Servers.FirstOrDefault(server => server.Id == id);
@@ -380,8 +378,6 @@ public sealed class PlaybackSettings
     /// </summary>
     public bool StopReportEnabled { get; set; }
 
-    public int ProgressReportIntervalSeconds { get; set; } = 5;
-
     /// <summary>
     /// Audio-track languages in priority order: the first one the file actually has wins, and an empty list
     /// means 「whatever the server marks as default」.
@@ -637,6 +633,36 @@ public sealed class PlaybackSettings
     public int SeekBackwardLongSeconds { get; set; } = 30;
 
     /// <summary>
+    /// 长按 ← 的倍率（2026-11-24 用户令「快退也要」，在快退下面同样挂一行「快退跨度（倍）」）。
+    /// <para>
+    /// 单击 ← 仍只跳 <see cref="SeekBackwardSeconds"/>；按住超过「长按判定时间」之后，每
+    /// <see cref="Momoka.Playback.SeekHold.RewindStepMilliseconds"/> 按「倍率 × 200ms」把进度往回推，
+    /// 不改播放速度。与 <see cref="SeekForwardHoldMultiplier"/> 分开两格：→ 管播放倍速、← 管回退速率，
+    /// 设置页各有一行，用户可以把两者调成不同的数。
+    /// </para>
+    /// <para>
+    /// 2～10 的整数，装机默认 2；旧设置文件缺这个键时读出来就是 2。范围在
+    /// <see cref="SettingsMigration"/> 夹取，与设置页那一行同一套。
+    /// </para>
+    /// </summary>
+    public int SeekBackwardHoldMultiplier { get; set; } = 2;
+
+    /// <summary>
+    /// 长按 → 的倍速（2026-11-24 用户令「在快退和快进下方新增，快进跨度（倍），长按箭头以这个倍速播放」）。
+    /// <para>
+    /// 单击 → 仍只跳 <see cref="SeekForwardSeconds"/>；按住超过「长按判定时间」之后改为按这个倍率播放，
+    /// 松手回到按下之前的速度（不回到装机 1× —— 用户可能正停在 1.5×）。长按 ← 的回退速率另住
+    /// <see cref="SeekBackwardHoldMultiplier"/>，不改播放速度。两条管线共用这两格：集成模式由播放页读，
+    /// 内置独占窗口由视频窗的 <c>momoka-shortcut</c> 消息走同一份视图模型。
+    /// </para>
+    /// <para>
+    /// 2～10 的整数，装机默认 2；旧设置文件缺这个键时读出来就是 2，行为与从前只差「按住会加速」这一件
+    /// 用户刚要求的事，不需要迁移。范围在 <see cref="SettingsMigration"/> 夹取，与设置页那一行同一套。
+    /// </para>
+    /// </summary>
+    public int SeekForwardHoldMultiplier { get; set; } = 2;
+
+    /// <summary>
     /// Backs the resume position up by this many seconds, so a file continues a moment before where
     /// it stopped instead of mid-word. 0 resumes exactly.
     /// </summary>
@@ -758,6 +784,15 @@ public sealed class PlaybackSettings
 
     /// <inheritdoc cref="MinimumSubtitleScale"/>
     public const int MaximumSubtitleScale = 300;
+
+    /// <summary>
+    /// 长按 ← / → 的倍率下限（2026-11-24 用户令「快进跨度（倍）」，范围选了 2–10、装机默认 2）。
+    /// 1 倍等于按住也没变化，所以下限从 2 起；上限 10 是用户在同一问答里选的那一档。
+    /// </summary>
+    public const int MinimumSeekHoldMultiplier = 2;
+
+    /// <inheritdoc cref="MinimumSeekHoldMultiplier"/>
+    public const int MaximumSeekHoldMultiplier = 10;
 }
 
 /// <summary>
@@ -1373,7 +1408,7 @@ public sealed class MoviePilotSettings
 {
     public event EventHandler? ConnectionChanged;
 
-    /// <summary>AniBT 仅改变界面入口显隐，不重连 MoviePilot；菜单与搜索页据此当场收放。</summary>
+    /// <summary>AniBT 入口变化通知，包括番剧日历、菜单和搜索页，不重连 MoviePilot。</summary>
     public event EventHandler? AniBtChanged;
 
     /// <summary>日历的显示偏好独立于 MoviePilot 连接。</summary>
@@ -1391,8 +1426,7 @@ public sealed class MoviePilotSettings
     }
 
     /// <summary>
-    /// AniBT 识别、AniBT 搜索与「搜索不同版本」里的 AniBT 来源是否出现在界面上。默认开：老设置文件没有这一项时
-    /// 行为不变。关闭收起入口并撤销在途 AniBT 操作，不删已保存的连接、不解除整理防重，也不影响 MoviePilot 其他功能。
+    /// 是否提供 AniBT 番剧日历、识别、搜索和版本来源。默认开启；关闭会撤销在途 AniBT 操作并保留已保存的连接与整理状态。
     /// </summary>
     public bool AniBtEnabled
     {
@@ -1400,12 +1434,26 @@ public sealed class MoviePilotSettings
         set { if (field == value) return; field = value; AniBtChanged?.Invoke(this, EventArgs.Empty); }
     } = true;
 
-    /// <summary>侧边栏日历入口的显示偏好；MoviePilot 不可用时仍隐藏，但保留用户选择。</summary>
+    /// <summary>侧边栏日历的总开关；至少一个来源可用时提供入口。</summary>
     public bool CalendarEnabled
     {
         get;
         set { if (field == value) return; field = value; CalendarChanged?.Invoke(this, EventArgs.Empty); }
     } = true;
+
+    /// <summary>
+    /// 每次启动 Momoka 后在后台刷新本月日历，写入本地缓存（「在设置中新增一个开关，每次打开 momoka 自动在后台
+    /// 刷新日历，默认关闭」，用户令 2026-11-23）。
+    /// <para>
+    /// 只管启动那一趟后台读取。打开日历页本身仍会先摆缓存、再读最新安排；这个开关关着时，缓存只由用户真正打开
+    /// 日历页的那几次读取积累。默认关，缺键的旧设置文件读出来就是关，不需要迁移。
+    /// </para>
+    /// <para>
+    /// 不设事件：没有界面在运行中听它 —— 拨完只影响下一次启动。恢复默认与备份/恢复配置按偏好处理，见
+    /// <see cref="SettingsPreferences"/>。
+    /// </para>
+    /// </summary>
+    public bool CalendarRefreshOnStartup { get; set; }
 
     /// <summary>
     /// The API address as typed, e.g. <c>192.0.2.10:3001</c>. Normalised through
@@ -1469,8 +1517,6 @@ public sealed class UiSettings
 {
     public Dictionary<string, List<RecentSearchEntry>> RecentSearches { get; set; } = new(StringComparer.Ordinal);
 
-    public int PageSize { get; set; } = 100;
-
     /// <summary>
     /// 选中那套主题的 id，见 <see cref="Theming.UiThemes"/>。
     /// <para>
@@ -1489,6 +1535,9 @@ public sealed class UiSettings
     /// </summary>
     public string AppearanceMode { get; set; } = Theming.UiThemes.ModeDark;
 
+    /// <summary>界面语言：默认跟随 Windows 显示语言，另可固定简体中文或英语；下次启动生效。</summary>
+    public string Language { get; set; } = UiLanguages.System;
+
     /// <summary>
     /// 透明效果：窗口和表面显示半透明。关掉时窗口的 Mica、整窗画布与侧栏落成实色，亚克力表面走各自的回退色。
     /// 默认开，与 Windows 的「透明效果」默认状态一致。
@@ -1497,6 +1546,12 @@ public sealed class UiSettings
 
     /// <summary>界面动效开关；默认保留现有动画，关闭时直接显示最终状态。仍遵循 Windows 的动画设置。</summary>
     public bool AnimationsEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 封面底下说明文字的对齐：<c>center</c>（装机默认，2026-11-28「封面下方的文本改为居中」之后的样子）
+    /// 或 <c>left</c>（那之前的样子）。设置页「界面 → 封面文字对齐」，改完当场生效。
+    /// </summary>
+    public string CardCaptionAlignment { get; set; } = Infrastructure.CardCaption.Default;
 
     /// <summary>剧详情页正文卡片的排序与显示偏好，缺项按当前目录补全。</summary>
     public List<DetailCardSetting> SeriesCards { get; set; } = [];
@@ -1508,11 +1563,10 @@ public sealed class UiSettings
     public List<DetailCardSetting> MovieCards { get; set; } = [];
 
     /// <summary>
-    /// 按钮与闭合选择框的颜色。半透明叠层时是那层底色的 RGB；换成亚克力时同一个数就是画笔的 TintColor ——
-    /// 两种模式都只是「这颗按钮是什么颜色」，没必要存两份。
+    /// 按钮与闭合选择框的颜色：半透明叠层那层底色的 RGB。2026-11-28 起按钮固定叠层，不再兼作亚克力 TintColor。
     /// <para>
     /// 出厂 <c>#808080</c>（2026-11-08 用户令「把当前的系统设置设为默认」，此前是纯白 <c>#FFFFFF</c>）：
-    /// 亚克力默认开着时它就是那层染色，叠层模式下它是一层中灰底。
+    /// 当年亚克力默认开着时它是那层染色，如今是一层中灰底。
     /// </para>
     /// </summary>
     public string ControlBackgroundColor { get; set; } = DefaultControlBackgroundColor;
@@ -1532,7 +1586,9 @@ public sealed class UiSettings
     /// <para>
     /// 2026-11-06 用户令「0 改为完全透明，100 改为完全不透明」：这一格从「在原底色上再加多少」改成直接读数，
     /// 所以 0 档真的什么都不画。悬停与按下仍保留原来那层薄白 —— 那是按钮的手感，不是底色。
-    /// 亚克力模式不用这一格：那边由下面两项染色参数决定材质，不再另叠一层整体浓度。
+    /// </para>
+    /// <para>
+    /// 2026-11-28 详情按钮固定走半透明叠层后，这是按钮唯一的浓度读数；亚克力那两项不再参与。
     /// </para>
     /// <para>
     /// 出厂 39.25%（2026-11-08「把当前的系统设置设为默认」，此前是 0.2.0 那层薄白的 15/255 ≈ 5.88%）——
@@ -1552,6 +1608,10 @@ public sealed class UiSettings
     /// 驱动的是整支画笔的 <c>Opacity</c>，不属于亚克力自己的参数，随本次一起退役。
     /// </para>
     /// <para>
+    /// 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，这一档退役；
+    /// 字段只保留旧存档与备份的往返，不再有画面作用，设置页也不再出现。
+    /// </para>
+    /// <para>
     /// 出厂 10%（2026-11-08 按当前设置抄成默认）。四项染色参数从此<b>各报各的出厂值</b>，不再共用当年那块
     /// 玻璃的 55% —— 一个数同时代表四格时，改其中一格就得把另外三格一起拖走。
     /// </para>
@@ -1561,7 +1621,8 @@ public sealed class UiSettings
     /// <summary>按钮亚克力 TintOpacity 的出厂值（%）：10，见 <see cref="ControlTintOpacity"/>。</summary>
     public const double DefaultControlTintOpacity = 10;
 
-    /// <summary>按钮亚克力的 TintLuminosityOpacity（%）：管背后那张图的明暗透上来多少，与染色层各管一头。出厂 50%。</summary>
+    /// <summary>按钮亚克力的 TintLuminosityOpacity（%）：管背后那张图的明暗透上来多少，与染色层各管一头。出厂 50%。
+    /// 2026-11-28 详情按钮改固定叠层后随 TintOpacity 一并退役，字段只留存档往返。</summary>
     public double ControlTintLuminosityOpacity { get; set; } = DefaultControlTintLuminosityOpacity;
 
     /// <summary>按钮亚克力 TintLuminosityOpacity 的出厂值（%）：50。</summary>
@@ -1585,8 +1646,11 @@ public sealed class UiSettings
     /// <summary>
     /// 按钮与选择框使用应用内亚克力。
     /// <para>
-    /// 出厂开（2026-11-08「把当前的系统设置设为默认」，此前是关）。旧设置文件里存着的 false 照旧生效，
-    /// 缺键才读成开。
+    /// 2026-11-28 用户令「这些按钮改成其他材质」：详情按钮与闭合选择框固定走半透明叠层，这一档退役；
+    /// 字段只保留旧存档与备份的往返，不再有画面作用，设置页也不再出现。
+    /// </para>
+    /// <para>
+    /// 出厂开（2026-11-08「把当前的系统设置设为默认」，此前是关）。旧设置文件里存着的 false 照旧读入。
     /// </para>
     /// </summary>
     public bool UseAcrylicControls { get; set; } = true;
@@ -1778,6 +1842,28 @@ public sealed class UiSettings
     /// </para>
     /// </summary>
     public Emby.HomeLibraryPlacement HomeLibraryPlacement { get; set; } = Emby.HomeLibraryPlacement.Auto;
+
+    /// <summary>只覆盖主页媒体库入口的客户端封面显示；默认关闭，服务器图片保持原样。</summary>
+    public bool HomeLibraryCoverOverride { get; set; }
+
+    /// <summary>主页媒体库封面的显示预设；关闭覆盖时保留选择，合法标识见 <see cref="HomeLibraryCoverPresets"/>。</summary>
+    public string HomeLibraryCoverPreset { get; set; } = HomeLibraryCoverPresets.Stack;
+
+    /// <summary>
+    /// 主页封面列表能不能用鼠标拖动翻页 —— 「主页的封面列表新增支持拖拽封面翻页」，同时要一个开关
+    /// （2026-11-23 用户令）。
+    /// <para>
+    /// 开着时按住任意一排封面左右拖动：内容跟手，松手按方向和距离落到整页对齐的位置；没拖够就回原位。
+    /// 关掉后只剩两边的箭头、键盘和触摸屏的系统平移，鼠标拖动不再翻页。触摸自己由 <c>ScrollView</c> 管，
+    /// 不在这条开关的覆盖范围里。
+    /// </para>
+    /// <para>
+    /// <b>装机默认开</b>：这是用户点名要加上的交互，缺键的旧设置文件读出来就是可用；不想用时再到
+    /// 设置 → 主页 → 主页版面里关掉。恢复默认（<see cref="SettingsPreferences"/>）对界面组是整组抄，
+    /// 这一项自动跟着回到开。
+    /// </para>
+    /// </summary>
+    public bool HomeDragPaging { get; set; } = true;
 
     /// <summary>
     /// 轮播条目从哪来 —— 「要使用最近添加还是随机的」（用户的话，2026-09-13）。枚举存整数，

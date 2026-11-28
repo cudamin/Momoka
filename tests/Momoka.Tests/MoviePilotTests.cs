@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.MoviePilot;
 using static Momoka.Tests.TestHarness;
 
@@ -200,16 +201,35 @@ internal static class MoviePilotTests
 
         Test("MoviePilot 客户端：HTTP 200 但 success 是 false 也要当失败", () =>
         {
-            // 有些接口用 200 揣着一个业务错误，只认状态码的话这种错会被当成成功 —— 上面拿到一份没有字段的
-            // 空数据，屏上显示成「连接成功」。
+            // 有些接口用 200 揣着一个业务错误，只认状态码的话这种错会被当成成功 —— 但正文里的 message 仍是不可信数据。
             var transport = new StubTransport().Answer("dashboard/system",
-                """{"success":false,"message":"SUPERUSER 对应用户不存在、未启用或非超级管理员","data":null}""");
+                """{"success":false,"message":"api_token=fixture-q006-private","data":null}""");
 
             using var client = new MoviePilotClient(transport);
             var error = Assert.Catch<MoviePilotException>(() =>
                 client.GetAsync(Base, "jwt", "dashboard/system", CancellationToken.None).GetAwaiter().GetResult());
 
-            Assert.Contains("SUPERUSER", error.Message, "服务器自己那句话比任何转述都准");
+            Assert.Contains("核对服务端状态", error.Message);
+            Assert.DoesNotContain("fixture-q006-private", error.Message);
+            Assert.DoesNotContain("fixture-q006-private", error.ToString());
+        });
+
+        Test("MoviePilot 客户端：HTTP 错误只用受控状态提示，不回显服务端 message", () =>
+        {
+            foreach (var status in new[] { HttpStatusCode.BadRequest, HttpStatusCode.Forbidden, HttpStatusCode.NotFound })
+            {
+                const string marker = "api_token=fixture-q006-private";
+                using var transport = new StubTransport().Sequence("dashboard/system",
+                    (status, "{\"message\":\"" + marker + "\"}"));
+                using var client = new MoviePilotClient(transport);
+                var error = Assert.Catch<MoviePilotException>(() =>
+                    client.GetAsync(Base, "jwt", "dashboard/system", CancellationToken.None).GetAwaiter().GetResult());
+
+                Assert.Equal<HttpStatusCode?>(status, error.Status);
+                Assert.DoesNotContain(marker, error.Message);
+                Assert.DoesNotContain(marker, Failure.Describe(error));
+                Assert.DoesNotContain(marker, error.ToString());
+            }
         });
 
         Test("MoviePilot 客户端：读取遇到 401 是一种单独的失败，因为它要重新登录", () =>
@@ -225,13 +245,14 @@ internal static class MoviePilotTests
         Test("MoviePilot 客户端：连不上时那句话里带得出主机名", () =>
         {
             var transport = new StubTransport().Throw("dashboard/system",
-                new HttpRequestException("由于目标计算机积极拒绝，无法连接。"));
+                new HttpRequestException("test-private-transport"));
 
             using var client = new MoviePilotClient(transport);
             var error = Assert.Catch<MoviePilotUnreachableException>(() =>
                 client.GetAsync(Base, "jwt", "dashboard/system", CancellationToken.None).GetAwaiter().GetResult());
 
             Assert.Contains("192.0.2.10", error.Message, "连不上时得说连的是哪儿");
+            Assert.DoesNotContain("test-private-transport", error.ToString());
         });
     }
 
@@ -512,7 +533,7 @@ internal static class MoviePilotTests
             {
                 var error = Assert.Catch<MoviePilotException>(() =>
                     client.PostAsync(Base, "jwt", "subscribe/", new { }, CancellationToken.None).GetAwaiter().GetResult());
-                Assert.Contains("media_source", error.Message, "服务器自己那句话要带出来");
+                Assert.Equal("MoviePilot 未完成请求，请核对服务端状态", error.Message);
             }
         });
     }
@@ -648,6 +669,65 @@ internal static class MoviePilotTests
 
             Assert.Equal(0, list.Count);
             Assert.Equal(0, transport.Total, "空词不联网");
+        });
+
+        Test("MoviePilot 连接：网页端上次搜索缓存读上下文并拆成资源", () =>
+        {
+            var transport = new StubTransport()
+                .Answer("login/access-token", """{"access_token":"jwt","super_user":true,"user_name":"docuser","user_id":1}""")
+                .Answer("search/last/context", """{"success":true,"data":{"params":{"keyword":"某剧","result_type":"torrent"},"results":[{"torrent_info":{"title":"某剧 S01E01 1080p","site_name":"站点A","size":2147483648,"seeders":7}}]}}""");
+
+            var list = ServiceOn(transport).LastSearchResultsAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.Equal(1, list.Count);
+            Assert.Equal("某剧 S01E01 1080p", list[0].Title);
+            Assert.Equal("站点A", list[0].SiteName);
+            var sent = transport.Only("search/last/context");
+            Assert.Equal("GET", sent.Method);
+            Assert.Contains("api/v1/search/last/context", sent.Url);
+        });
+
+        Test("MoviePilot 连接：旧服务端没有上次搜索上下文时退回 search/last", () =>
+        {
+            var transport = new StubTransport()
+                .Answer("login/access-token", """{"access_token":"jwt","super_user":true,"user_name":"docuser","user_id":1}""")
+                .Sequence("search/last",
+                    (HttpStatusCode.NotFound, ""),
+                    (HttpStatusCode.OK, """[{"torrent_info":{"title":"旧缓存 1080p","site_name":"站点B"}}]"""));
+
+            var list = ServiceOn(transport).LastSearchResultsAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.Equal(1, list.Count);
+            Assert.Equal("旧缓存 1080p", list[0].Title);
+            var sent = transport.SentTo("search/last");
+            Assert.Equal(2, sent.Count, "先问上下文，明确没有才问裸结果");
+            Assert.Contains("search/last/context", sent[0].Url);
+            Assert.True(sent[1].Url.EndsWith("/search/last", StringComparison.Ordinal), "第二趟应退回裸的 search/last");
+        });
+
+        Test("MoviePilot 连接：上次搜的是字幕时不把字幕当种子", () =>
+        {
+            var transport = new StubTransport()
+                .Answer("login/access-token", """{"access_token":"jwt","super_user":true,"user_name":"docuser","user_id":1}""")
+                .Answer("search/last/context", """{"success":true,"data":{"params":{"result_type":"subtitle"},"results":[{"title":"某剧 S01E01 字幕","enclosure":"https://example.invalid/s.ass"}]}}""");
+
+            var list = ServiceOn(transport).LastSearchResultsAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+            Assert.Equal(0, list.Count);
+            Assert.Equal(1, transport.Count("search/last/context"), "字幕缓存不退回裸结果，也不重试");
+        });
+
+        Test("MoviePilot 连接：上次搜索缓存服务器出错不换接口重试", () =>
+        {
+            var transport = new StubTransport()
+                .Answer("login/access-token", """{"access_token":"jwt","super_user":true,"user_name":"docuser","user_id":1}""")
+                .Fail("search/last/context", HttpStatusCode.InternalServerError);
+
+            Assert.Catch<MoviePilotException>(() =>
+                ServiceOn(transport).LastSearchResultsAsync(CancellationToken.None).GetAwaiter().GetResult());
+
+            Assert.Equal(1, transport.Count("search/last/context"));
+            Assert.Equal(2, transport.Total, "只发登录和上下文读取，不另试 search/last");
         });
     }
 

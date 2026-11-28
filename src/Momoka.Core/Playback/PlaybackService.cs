@@ -3,6 +3,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
+using Momoka.Scrobbling;
 
 namespace Momoka.Playback;
 
@@ -37,7 +38,8 @@ public sealed partial class PlaybackService(
     PlaybackPlanner planner,
     AudioDeviceCatalogue? audioDevices = null,
     bool allowPlayback = true,
-    Func<IPlaybackBackend>? audioBackendFactory = null)
+    Func<IPlaybackBackend>? audioBackendFactory = null,
+    IPlaybackScrobbler? scrobbler = null)
 {
     private const string Category = "playback";
     private const int MarkWatchedFloor = 50;
@@ -94,6 +96,10 @@ public sealed partial class PlaybackService(
     public bool CanControl => _current is IPlayerControl and IPlaybackHandle { HasControlChannel: true };
     public bool ReadsOverlap => _current?.ReadsOverlap ?? false;
     public PlaybackPlanner Planner => planner;
+
+    /// <summary>Offline fixture seam: fixes the report cadence instead of <see cref="PlaybackReportCadence.For"/>.</summary>
+    internal TimeSpan? ReportIntervalOverride { get; set; }
+
     public IReadOnlyList<KeyValuePair<string, string>> LaunchOptions => _launchOptions;
     public string? LaunchShaderProfile { get; private set; }
     public string? LaunchShaderReason { get; private set; }

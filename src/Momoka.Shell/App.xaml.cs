@@ -39,7 +39,30 @@ public partial class App : Application
     public App(StartupOptions options)
     {
         _options = options;
-        InitializeComponent();
+        // Resolve the preference before InitializeComponent loads any localized XAML. Anonymous
+        // probes must not construct the production container or read saved accounts.
+        var anonymous = options.ProbeShell || options.ProbeSubtitles || options.ProbeStandalonePlayback
+            || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion;
+        try
+        {
+            var language = UiLanguages.System;
+            if (!anonymous)
+            {
+                _container = ShellServices.Build(options.Paths, selfCheck: options.SelfCheck);
+                language = _container.GetRequiredService<ISettingsService>().Settings.Ui.Language;
+            }
+            Localization.UiLanguage.Initialize(language);
+            InitializeComponent();
+        }
+        catch (Exception error)
+        {
+            // Strict-load failures must still produce this run's self-check report even though
+            // settings now load before OnLaunched, where startup errors were previously caught.
+            if (options.SelfCheck) ShellSelfCheck.ReportCrash(options, error, "自检界面初始化失败");
+            _container?.Dispose();
+            _container = null;
+            throw;
+        }
 
         // Program hooks AppDomain.UnhandledException, which does not see this: an exception thrown on the
         // UI thread — a template that fails to realise, a converter that throws — is raised here by XAML
@@ -104,12 +127,12 @@ public partial class App : Application
 
         try
         {
-            var services = ShellServices.Build(_options.Paths, selfCheck: _options.SelfCheck);
-            _container = services;
-
+            var services = _container ?? throw new InvalidOperationException("Application services were not initialized");
             var settings = services.GetRequiredService<ISettingsService>();
             var ui = settings.Settings.Ui;
             Views.HomeMotion.ApplyPreference(ui.AnimationsEnabled);
+            // 封面文字对齐在任何一个卡片出现之前先落地：设置里选了向左对齐，第一帧就不该先居中再跳。
+            CardCaption.Apply(ui.CardCaptionAlignment);
             ShellPrefs.ApplyTrailers(settings.Settings.Trailer);
 
             // 设置里配了的截图目录（设置 → 播放器）也要一开始就在。mpv 会在第一张截图时自己建它，可「关于」卡
@@ -207,9 +230,6 @@ public partial class App : Application
             // After the window is up, not before: restoring a saved token is a round trip to the
             // server, and there is no reason for the user to watch a blank screen during it.
             _ = StartAsync(shell);
-            // 诊断启动只能展示/读取，不启动用户已保存目录上的自动写入。
-            if (!_options.Tooling && !_options.SelfCheck)
-                _ = StartLocalLibrariesAsync(services.GetRequiredService<Services.LocalLibraryCoordinator>());
         }
         catch (Exception error)
         {
@@ -311,8 +331,6 @@ public partial class App : Application
         _activation = null;
         try
         {
-            if (_container?.GetService<Services.LocalLibraryCoordinator>() is { } libraries)
-                await libraries.StopAsync().ConfigureAwait(true);
             if (_shell is not null) await _shell.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(25)).ConfigureAwait(true);
         }
         catch (TimeoutException) { Log.Warn(Category, "播放收尾超时，最终上报可能未完成"); }
@@ -323,12 +341,6 @@ public partial class App : Application
                 && !await settings.FlushAsync().ConfigureAwait(true))
                 Log.Warn(Category, "退出前设置排空失败，内存修改尚未全部保存");
         }
-    }
-
-    private static async Task StartLocalLibrariesAsync(Services.LocalLibraryCoordinator libraries)
-    {
-        try { await libraries.StartAsync(); }
-        catch (Exception) { Log.Warn(Category, "本地媒体库监控未能启动，请检查本机整理设置。"); }
     }
 
     private void OnWindowClosed()

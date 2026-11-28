@@ -169,7 +169,7 @@ public sealed partial class PersonViewModel : PageViewModel
 
         SeriesShelf = new CardShelf("节目", images, CardSize.PosterWidth, wide: false);
         MovieShelf = new CardShelf("电影", images, CardSize.PosterWidth, wide: false);
-        EpisodeShelf = new CardShelf("集", images, CardSize.WideWidth, wide: true);
+        EpisodeShelf = new CardShelf("集", images, CardSize.WideWidth, wide: true, captionLeft: true);
 
         ReplaceCommandCard(request.Person);
         _scope = images.CaptureScope(request.Person);

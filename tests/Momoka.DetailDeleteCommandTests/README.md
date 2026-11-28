@@ -1,5 +1,7 @@
 # R025 实际详情删除命令专项
 
+2026-11-28 补「移除识别」：原样提取 `ResetMetadataAsync`（Emby `POST /Items/Metadata/Reset`，先问一句），覆盖取消零写、确认只重置这一个条目并报「已移除」、「服务器 5xx 如实报错且不重读」与「确认后权限降级不发请求」，当前 **45/45**（新增 4 条）。
+
 2026-11-11 第三批补正式飞牛“仅移出并保留文件”链：完整链接 `ItemCommands.FnNasRemoval.cs` 与实际 `FnNasLibraryRemovalService`，覆盖取消、主体/版本移出、当前权限、确认后刷新失败、旧列表防重、连续两版识别最后版本。当前完整 **41/41**，7个新增移出案例；构建证明核7份产品源与当前Shell/fixture/Core哈希。Fixture现在编译 **x64 Release**，使用与Shell相同平台的Core载荷。原生WinUI布局、弹窗关闭及真实写入仍不属于该匿名控制台证据。
 
 2026-11-10 媒体库第一批补飞牛单条续播移除：原样提取 `FnNasRemoveContinueAsync`、身份所有者在飞守卫及真实 Invoke 分支，继续使用实际 ConfirmDialog/EmbyClient/FnNasClient。覆盖确认、取消、拒绝、普通条目/详情排除、等待确认时来源撤销，以及请求在飞重复点击仅一次写入；不调用媒体删除回调或修改用户进度。新增的是命令测试，真实WinUI菜单与确认布局由library原生探针核对。
@@ -12,7 +14,7 @@
 
 ## 真实执行的部分
 
-- 每次编译从当前工作树以唯一首尾标记**原样提取** `FnNasVersionsAsync`、`FnNasDeleteAsync`、`DeleteAsync`、共享 `GuardAsync/AskAsync/TellAsync/Root`、`Invoke` 的真实入口守卫及 `ManageVersions/Delete` 分支、详情 `OnMoreClicked`。缺失/歧义标记直接编译失败；生成文件在 `obj`，不提交、不手改。
+- 每次编译从当前工作树以唯一首尾标记**原样提取** `FnNasVersionsAsync`、`FnNasDeleteAsync`、`DeleteAsync`、`ResetMetadataAsync`、共享 `GuardAsync/AskAsync/TellAsync/Root`、`Invoke` 的真实入口守卫及 `ManageVersions/Delete` 分支、详情 `OnMoreClicked`。缺失/歧义标记直接编译失败；生成文件在 `obj`，不提交、不手改。
 - `ConfirmDialog`、`CardItem`、`IShellActions`、`PosterCache` compile-link 当前产品源。版本读实际 `FnNasClient` 的 `GET media/itemfile/item` 和匿名 JSON，写实际 `FnNasClient`/`EmbyClient` 的 DELETE，不复制请求实现。
 - 显式加载**本树 freshly built** `src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.dll`，执行真 `DetailViewModel.Attach/Apply/CaptureRemoval/CaptureReload/ReloadAsync/StartAsync`。转交 adapter 只转换卡片/委托类型，不实现删除、过滤或重载规则。旧基点缺 Capture 方法时只转交当时真实 `Remove/Reload`；版本方法反射兼容 5/6 参数，不给旧代码偷偷补新行为。
 - 当前共 18 项：last/nonlast；两层取消；HTTP/业务失败拒回调；无根零 HTTP；FnNas/Emby/Jellyfin 主体删除及取消；迟到 DELETE 跨 Attach；正常 GET 失败不是删除；原样详情→命令路由；lateApply；外源 B 选中、同 item/source ID 时只撤 A 的确认删除源。

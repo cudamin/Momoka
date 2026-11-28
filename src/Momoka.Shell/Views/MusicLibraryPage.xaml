@@ -29,31 +29,55 @@
     Background="Transparent">
 
     <Page.Resources>
-        <!--
-          分区药丸。与媒体库的 LibraryTabStyle 同一档高度、同一档圆角：两页的「换个分区看」是同一种东西。
-          选中的底色/字色接主题角色而不是写死颜色 —— ThemeResource 会跟着换主题，不需要代码在换主题时重涂。
-        -->
-        <Style x:Key="MusicTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-            <Setter Property="Height" Value="30" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="14,0" />
-            <Setter Property="CornerRadius" Value="15" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
-        </Style>
-
-        <!-- 选中态：抬起一档的面色 + 正文墨。三态同色，指针压在已选中的那一颗上不再变深。 -->
-        <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgSurfaceHoverBrush" />
-        <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgSurfaceHoverBrush" />
-        <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgSurfaceHoverBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
-        <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <!-- 选中态：抬起一档的面色 + 正文墨；列表和封面墙悬停/按压随主题翻色，高对比度交回系统原生槽位。 -->
+                <ResourceDictionary x:Key="Dark">
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
+                    <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
+                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <StaticResource x:Key="ToggleButtonBackgroundChecked" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPointerOver" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonBackgroundCheckedPressed" ResourceKey="EgSurfaceHoverBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundChecked" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPointerOver" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundCheckedPressed" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPointerOver" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ToggleButtonForegroundPressed" ResourceKey="EgTextBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
+                    <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
+                    <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
+                    <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast" />
+            </ResourceDictionary.ThemeDictionaries>
+            <!--
+              分区药丸。与媒体库的 LibraryTabStyle 同一档高度、同一档圆角：两页的「换个分区看」是同一种东西。
+              选中的底色/字色接主题角色而不是写死颜色 —— ThemeResource 会跟着换主题，不需要代码在换主题时重涂。
+            -->
+            <Style x:Key="MusicTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+                <Setter Property="Height" Value="30" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="14,0" />
+                <!-- 分区胶囊的圆角是 30 DIP 高度的一半。 -->
+                <Setter Property="CornerRadius" Value="{StaticResource EgPill30CornerRadius}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
+            </Style>
 
         <!--
           曲目表的一行。指针上来是「抬起一档的面色」而不是框架那层中灰：这一页的底就是窗口纸面，
@@ -63,14 +87,8 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Padding" Value="12,0" />
             <Setter Property="MinHeight" Value="58" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
         </Style>
-        <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="EgSurfaceBrush" />
-        <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="EgSurfaceAltBrush" />
-
-        <!-- 封面墙一格：指针上来抬起一档，按压再深一档。PosterCard 不在这一页，所以这层底由格子自己画。 -->
-        <StaticResource x:Key="ItemContainerPointerOverBackground" ResourceKey="EgSurfaceBrush" />
-        <StaticResource x:Key="ItemContainerPressedBackground" ResourceKey="EgSurfaceAltBrush" />
 
         <!-- 曲目表的一行：左缘那条「正在放」的竖线、44 的方封面、标题与副标题、等宽时长。
              分隔线只从标题那一列开始画：封面那一列没有横线，一列图才读成一列。 -->
@@ -86,7 +104,7 @@
                 <!-- 正在放的就是这一行。3 像素，和详情页「你在这里」那条同一档宽。 -->
                 <Border
                     Background="{ThemeResource EgAccentBrush}"
-                    CornerRadius="2"
+                    CornerRadius="{StaticResource EgProgressCornerRadius}"
                     Margin="0,6"
                     Visibility="{x:Bind PlayingVisibility, Mode=OneWay}" />
 
@@ -95,7 +113,7 @@
                     Width="44"
                     Height="44"
                     Background="{ThemeResource EgSurfaceAltBrush}"
-                    CornerRadius="8"
+                    CornerRadius="{StaticResource EgSmallArtworkCornerRadius}"
                     VerticalAlignment="Center">
                     <Grid>
                         <FontIcon
@@ -153,7 +171,7 @@
 
         <!-- 封面墙的一格：方封面加两行字。专辑第二行是艺术家；艺术家与歌单没有稳定可说的话，那一行收起。 -->
         <DataTemplate x:Key="MusicTileTemplate" x:DataType="local:CardItem">
-            <ItemContainer CornerRadius="12" Width="{x:Bind CardWidth, Mode=OneWay}">
+            <ItemContainer CornerRadius="{StaticResource EgPosterCornerRadius}" Width="{x:Bind CardWidth, Mode=OneWay}">
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -169,23 +187,28 @@
                         </Grid>
                     </Border>
                     <StackPanel Grid.Row="1" Spacing="2">
+                        <!-- 专辑／曲目格的字也跟着「封面文字对齐」那一档走：它是另一份模板，不经过 PosterCard，
+                             但同样是封面底下的文字，绑的是同一个 CardItem.TitleAlignment。 -->
                         <TextBlock
                             Style="{StaticResource EgBodyStyle}"
                             FontWeight="SemiBold"
                             MaxLines="1"
                             Text="{x:Bind Title, Mode=OneWay}"
+                            TextAlignment="{x:Bind TitleAlignment, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
                         <TextBlock
                             Style="{StaticResource EgDataStyle}"
                             MaxLines="1"
                             Text="{x:Bind Subtitle, Mode=OneWay}"
+                            TextAlignment="{x:Bind TitleAlignment, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             Visibility="{x:Bind SubtitleVisibility, Mode=OneWay}" />
                     </StackPanel>
                 </Grid>
             </ItemContainer>
         </DataTemplate>
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid x:Name="Root" Padding="{StaticResource EgPageMargin}">
@@ -226,7 +249,7 @@
                     Text="{x:Bind ViewModel.CountLabel, Mode=OneWay}"
                     VerticalAlignment="Bottom" />
             </Grid>
-            <Button
+            <Button x:Uid="MusicLibraryPage_RefreshButton"
                 x:Name="RefreshButton"
                 Grid.Column="1"
                 Click="OnRefresh"
@@ -238,16 +261,16 @@
 
         <Border Grid.Row="1" Margin="0,10,0,0" Style="{StaticResource EgRuleStyle}" />
 
-        <!-- 分区药丸与搜索框：宽的时候并排，窄了自己换行（WrapRow）。 -->
+        <!-- 分区胶囊与搜索框可换行。胶囊外层圆角由 15 DIP 的标签圆角加 3 DIP 的内边距得到。 -->
         <local:WrapRow x:Name="Toolbar" Grid.Row="2" Margin="0,14,0,0" Spacing="12" RowSpacing="10">
             <Border
                 x:Name="SectionSurface"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                CornerRadius="18"
+                CornerRadius="{StaticResource EgPill36CornerRadius}"
                 Padding="3"
                 Visibility="{x:Bind ViewModel.TabsVisibility, Mode=OneWay}">
                 <local:WrapRow x:Name="SectionTabs" Spacing="0" RowSpacing="4" CenterRows="True">
-                    <ToggleButton
+                    <ToggleButton x:Uid="MusicLibraryPage_TracksTab"
                         x:Name="TracksTab"
                         AutomationProperties.Name="歌曲"
                         Click="OnSectionClick"
@@ -255,28 +278,28 @@
                         IsChecked="True"
                         Style="{StaticResource MusicTabStyle}"
                         Tag="0" />
-                    <ToggleButton
+                    <ToggleButton x:Uid="MusicLibraryPage_AlbumsTab"
                         x:Name="AlbumsTab"
                         AutomationProperties.Name="专辑"
                         Click="OnSectionClick"
                         Content="专辑"
                         Style="{StaticResource MusicTabStyle}"
                         Tag="1" />
-                    <ToggleButton
+                    <ToggleButton x:Uid="MusicLibraryPage_ArtistsTab"
                         x:Name="ArtistsTab"
                         AutomationProperties.Name="艺术家"
                         Click="OnSectionClick"
                         Content="艺术家"
                         Style="{StaticResource MusicTabStyle}"
                         Tag="2" />
-                    <ToggleButton
+                    <ToggleButton x:Uid="MusicLibraryPage_PlaylistsTab"
                         x:Name="PlaylistsTab"
                         AutomationProperties.Name="歌单"
                         Click="OnSectionClick"
                         Content="歌单"
                         Style="{StaticResource MusicTabStyle}"
                         Tag="3" />
-                    <ToggleButton
+                    <ToggleButton x:Uid="MusicLibraryPage_FavoritesTab"
                         x:Name="FavoritesTab"
                         AutomationProperties.Name="收藏"
                         Click="OnSectionClick"
@@ -289,12 +312,13 @@
             <!-- 宽窗里把搜索框顶到右沿，与页头那颗刷新键对齐；宽度由代码按剩余空间算（见 PlaceSearchBox）。
                  窄到放不下时它是 0 宽，搜索框由 WrapRow 换到下一行。 -->
             <Border x:Name="ToolbarSpacer" Width="0" />
-            <AutoSuggestBox
+            <AutoSuggestBox x:Uid="MusicLibraryPage_MusicSearch"
                 x:Name="MusicSearch"
                 AutomationProperties.Name="搜索音乐"
                 PlaceholderText="搜索歌曲、专辑、艺术家或歌单"
                 KeyboardAcceleratorPlacementMode="Hidden"
                 QueryIcon="Find"
+                GotFocus="OnMusicSearchGotFocus"
                 QuerySubmitted="OnSearch"
                 Text="{x:Bind ViewModel.Search, Mode=TwoWay}"
                 Visibility="{x:Bind ViewModel.SearchVisibility, Mode=OneWay}">
@@ -315,7 +339,7 @@
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
 
-        <Grid Grid.Row="4" Margin="0,14,0,0">
+        <Grid Grid.Row="4" Margin="0,14,-32,0">
             <!-- 曲目表。列头固定在表头上方，不跟着列表滚：滚到第 300 首时仍然读得到「曲目／时长」。 -->
             <Grid x:Name="TrackView" Visibility="{x:Bind ViewModel.TrackViewVisibility, Mode=OneWay}">
                 <Grid.RowDefinitions>
@@ -334,12 +358,12 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="48" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
+                    <TextBlock x:Uid="MusicLibraryPage_Localization1"
                         Grid.Column="2"
                         Style="{StaticResource EgEyebrowStyle}"
                         Text="曲目"
                         VerticalAlignment="Center" />
-                    <TextBlock
+                    <TextBlock x:Uid="MusicLibraryPage_Localization2"
                         Grid.Column="3"
                         Style="{StaticResource EgEyebrowStyle}"
                         Text="时长"
@@ -434,11 +458,11 @@
                     Foreground="{ThemeResource EgTextFaintBrush}"
                     Glyph="&#xE8D6;"
                     HorizontalAlignment="Center" />
-                <TextBlock
+                <TextBlock x:Uid="MusicLibraryPage_Localization3"
                     Style="{StaticResource EgSubheadStyle}"
                     HorizontalAlignment="Center"
                     Text="这里还没有音乐" />
-                <TextBlock
+                <TextBlock x:Uid="MusicLibraryPage_Localization4"
                     Style="{StaticResource EgCaptionStyle}"
                     HorizontalAlignment="Center"
                     Text="换个关键词，或者刷新一下这个库" />

@@ -15,7 +15,7 @@
                 <Setter Property="MinWidth" Value="36" />
                 <Setter Property="MinHeight" Value="36" />
                 <Setter Property="Padding" Value="0" />
-                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="CornerRadius" Value="{StaticResource EgListRowCornerRadius}" />
             </Style>
             <DataTemplate x:Key="ReleaseTemplate" x:DataType="vm:AniBtResourceRow">
                 <Grid x:Name="ReleaseRow" Padding="0,6" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" ColumnSpacing="12">
@@ -25,10 +25,10 @@
                             TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
                         <local:WrapRow Spacing="8" RowSpacing="6">
                             <TextBlock Text="{x:Bind EpisodeText}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
-                            <Border Padding="5,2" CornerRadius="3" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind ResolutionVisibility}">
+                            <Border Padding="5,2" CornerRadius="{StaticResource EgResourceTagCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind ResolutionVisibility}">
                                 <TextBlock Text="{x:Bind ResolutionText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgInfoBrush}" />
                             </Border>
-                            <Border Padding="5,2" CornerRadius="3" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind LanguageVisibility}">
+                            <Border Padding="5,2" CornerRadius="{StaticResource EgResourceTagCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}" Visibility="{x:Bind LanguageVisibility}">
                                 <TextBlock Text="{x:Bind LanguageText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" />
                             </Border>
                             <TextBlock Text="{x:Bind TechnicalText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" VerticalAlignment="Center" />
@@ -38,7 +38,7 @@
                     </StackPanel>
                     <StackPanel x:Name="ReleaseActions" Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Style="{StaticResource ReleaseActionButtonStyle}"
+                        <Button x:Uid="AniBtResourceBrowser_OpenTorrentPage" x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Style="{StaticResource ReleaseActionButtonStyle}"
                             ToolTipService.ToolTip="打开发布页" AutomationProperties.Name="{x:Bind DetailsAutomationName}">
                             <FontIcon Glyph="&#xE71B;" FontSize="{StaticResource EgBodyFontSize}" />
                         </Button>
@@ -57,10 +57,23 @@
             SelectedIndex="{x:Bind ViewModel.ViewIndex, Mode=TwoWay}"
             HorizontalAlignment="Left" Visibility="{x:Bind ViewModel.TabsVisibility, Mode=OneWay}">
             <toolkit:Segmented.Resources>
-                <StaticResource x:Key="PivotItemPillBackground" ResourceKey="EgAccentBrush" />
-                <StaticResource x:Key="PivotItemPillBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                <StaticResource x:Key="PivotItemPillBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
-                <StaticResource x:Key="PivotItemPillBackgroundDisabled" ResourceKey="EgTextFaintBrush" />
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Dark">
+                            <StaticResource x:Key="PivotItemPillBackground" ResourceKey="EgAccentBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundDisabled" ResourceKey="EgTextFaintBrush" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <StaticResource x:Key="PivotItemPillBackground" ResourceKey="EgAccentBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
+                            <StaticResource x:Key="PivotItemPillBackgroundDisabled" ResourceKey="EgTextFaintBrush" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast" />
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </toolkit:Segmented.Resources>
             <toolkit:SegmentedItem x:Name="ProgressTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ProgressTabText, Mode=OneWay}" />
             <toolkit:SegmentedItem x:Name="ResourcesTab" Style="{StaticResource PivotSegmentedItemStyle}" Content="{x:Bind ViewModel.ResourcesTabText, Mode=OneWay}" />
@@ -87,7 +100,7 @@
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AniBtProgressCell">
                                         <Grid ToolTipService.ToolTip="{x:Bind Description}" AutomationProperties.Name="{x:Bind Description}">
-                                            <Border Height="5" VerticalAlignment="Bottom" Background="{ThemeResource EgAccentBrush}" Opacity="{x:Bind FillOpacity}" CornerRadius="2" />
+                                            <Border Height="5" VerticalAlignment="Bottom" Background="{ThemeResource EgAccentBrush}" Opacity="{x:Bind FillOpacity}" CornerRadius="{StaticResource EgProgressCornerRadius}" />
                                             <TextBlock Text="{x:Bind Label}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                                                 HorizontalAlignment="Center" Margin="0,0,0,9" />
                                         </Grid>

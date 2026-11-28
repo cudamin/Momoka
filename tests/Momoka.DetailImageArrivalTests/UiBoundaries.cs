@@ -84,6 +84,12 @@ namespace Microsoft.UI.Xaml
 
 namespace Microsoft.UI.Xaml.Media
 {
+    public static class CompositionTarget
+    {
+        public static event EventHandler<object>? Rendering;
+        internal static int Subscriptions => Rendering?.GetInvocationList().Length ?? 0;
+        internal static void Tick() => Rendering?.Invoke(null, EventArgs.Empty);
+    }
     public static class VisualTreeHelper
     {
         public static Microsoft.UI.Xaml.DependencyObject? GetParent(Microsoft.UI.Xaml.DependencyObject element) =>
@@ -110,10 +116,13 @@ namespace Microsoft.UI.Xaml.Media.Imaging
     }
     public sealed class BitmapImage : BitmapSource
     {
+        public bool IsAnimatedBitmap { get; set; }
         public int DecodePixelWidth { get; set; } = 100;
     }
     public sealed class WriteableBitmap(int width, int height) : BitmapSource
     {
+        public int NativeWidth => width;
+        public int NativeHeight => height;
         public Microsoft.UI.Xaml.FixturePixelBuffer PixelBuffer { get; } = new(width * height * 4);
         public List<byte> PaintedPixels { get; } = [];
         public void Invalidate() => PaintedPixels.Add(PixelBuffer.Bytes[0]);

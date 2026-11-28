@@ -106,7 +106,7 @@ public static class UiThemes
     }
 
     /// <summary>
-    /// 五个色值 → 二十个角色。
+    /// 五个色值 → 二十二个角色。
     /// <para>
     /// 每条推导都是一句能说出口的规则：边框是次面朝前景挪一点，暗字是正字朝底色退一截，悬停比静止亮一档。
     /// 「朝前景」在深色主题里是朝白、浅色主题里是朝黑，这就是 <paramref name="dark"/> 在这里的全部作用。
@@ -122,6 +122,9 @@ public static class UiThemes
         var alt = ThemeColor.Parse(surfaceAlt);
         var ink = ThemeColor.Parse(text);
         var acc = ThemeColor.Parse(accent);
+        var dangerTone = ThemeColor.Parse(danger ?? (dark ? "#E5534B" : "#C0332B"));
+        var warningTone = ThemeColor.Parse(warning ?? (dark ? "#E3B341" : "#8A6100"));
+        var infoTone = ThemeColor.Parse(info ?? (dark ? "#539BF5" : "#1F6FD0"));
 
         // 「更靠前」的方向。深色主题往白走，浅色主题往黑走。
         var forward = dark ? ThemeColor.Rgb(0xFF, 0xFF, 0xFF) : ThemeColor.Rgb(0, 0, 0);
@@ -151,9 +154,13 @@ public static class UiThemes
             AccentSoft = win.Mix(acc, dark ? 0.16 : 0.12),
             AccentMuted = acc.WithAlpha(dark ? (byte)0x33 : (byte)0x2B),
 
-            Danger = ThemeColor.Parse(danger ?? (dark ? "#E5534B" : "#C0332B")),
-            Warning = ThemeColor.Parse(warning ?? (dark ? "#E3B341" : "#8A6100")),
-            Info = ThemeColor.Parse(info ?? (dark ? "#539BF5" : "#1F6FD0")),
+            Danger = dangerTone,
+            Warning = warningTone,
+            Info = infoTone,
+            // 浅底与 AccentSoft 同一条配方：主题色按明暗兑进窗口底色，不透明。压在它上面的字仍走正文墨，
+            // 颜色交给图标；角色色直接当字压在浅底上在浅色主题只有 3.8–4.3:1，过不了 4.5:1。
+            InfoSoft = win.Mix(infoTone, dark ? 0.16 : 0.12),
+            WarningSoft = win.Mix(warningTone, dark ? 0.16 : 0.12),
 
             // 遮罩不跟着主题走色相：它的工作是把身后那一页压下去，而不是染色。浅色主题下透一点，
             // 因为下面本来就是亮的，压太狠会显得对话框凭空掉进一个黑洞里。

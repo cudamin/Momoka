@@ -55,11 +55,10 @@ public sealed partial class PlayerViewModel
     internal void TakeSkip() => AcceptSkip(null);
 
     /// <summary>
-    /// 关掉正立着的 跳过 提议而不跳转（快捷键 Esc，与 <see cref="TakeSkip"/> 的回车成一对；2026-09-26 起由
-    /// 原 N 挪到 Esc，用户令「把关闭跳过按钮从 N 改成 ESC」）：按钮当场收起，且只要
+    /// 关掉正立着的 跳过 提议而不跳转（默认 Delete，可在快捷键设置改绑）：按钮当场收起，且只要
     /// 位置还留在这一段里就不再冒出来；退出这一段再回来是一次刻意的操作，会重新提议 —— 这套语义全在
     /// <see cref="SkipCoordinator.Decline"/>，这里只把它接到视图模型的可见状态上。键盘那一路（<c>PlayerPage.Dispatch</c>）
-    /// 只在提示立着时才把 Esc 交到这里，所以进来时 <see cref="SkipOffered"/> 必真；那道判断留作第二重保险。
+    /// 只在提示立着时派发关闭动作，所以进来时 <see cref="SkipOffered"/> 必真；那道判断留作第二重保险。
     /// </summary>
     internal void DismissSkip()
     {
@@ -68,9 +67,8 @@ public sealed partial class PlayerViewModel
         _skips.Decline();
         SkipOffered = false;
 
-        // 独占模式那颗 uosc 按钮当场收起（与 AcceptSkip 同一句）。这一句不只是观感：uosc 那侧把
-        // 「offer 立着」当运行期键绑定的开关 —— 收到空文案才 keyunbind ENTER/ESC、把内建还给 mpv
-        // （见 elements/SkipButton.lua）。少了它，用户按 Del 关掉提示之后 Del 会一直被我们占着。
+        // 独占模式那颗 uosc 按钮当场收起（与 AcceptSkip 同一句）。SkipOffered 的变更也会推送
+        // 最新快捷键映射，把提示借用的按键交还普通动作。
         // 集成模式白推（HeadlessPlayback 闸，见 PushSkipToVideoWindow）。
         PushSkipToVideoWindow(false, "");
     }
@@ -138,9 +136,8 @@ public sealed partial class PlayerViewModel
     /// <summary>停止播放. Asks mpv to quit rather than cancelling, so the final position is still reported.</summary>
     internal Task StopAsync()
     {
+        CancelSeekHold();
         _sessionQueue.Clear();
-        _playerTools?.Cancel();
-        _playerCapture?.Cancel();
         InvalidateMenuInteractions();
         ResetTimelineDrag();
         CancelEpisodeLookup();
@@ -175,6 +172,8 @@ public sealed partial class PlayerViewModel
         long? continuingIntent = null,
         CancellationToken continuationCancellation = default, PlaybackContinuation? expectedContinuation = null)
     {
+        // 长按 → 的临时倍速不跨片：换集/换片一开始就还原，免得下一集带着 2× 起步（2026-11-24）。
+        CancelSeekHold();
         _lifetime.Token.ThrowIfCancellationRequested();
         continuationCancellation.ThrowIfCancellationRequested();
         if (continuingIntent is { } inherited && !_startIntent.IsCurrent(inherited)) return;
@@ -219,8 +218,6 @@ public sealed partial class PlayerViewModel
 
         // 这一次起播的意图票：新的 Begin 作废所有旧起播（最后点选的那次胜出），用户停止作废全部。
         // 各段网络之后 IsCurrent 对不上就静默放弃 —— 取消不是错误。
-        _playerTools?.Cancel();
-        _playerCapture?.Cancel();
         var intent = continuingIntent ?? _startIntent.Begin();
         CancelEpisodeLookup();
         InvalidateMenuInteractions();
@@ -372,9 +369,16 @@ public sealed partial class PlayerViewModel
             var endingIntent = ownsViewing ? _activeIntent : intent;
             if (newest && result.Exit.Reason != PlaybackEndReason.EndOfFile && !result.Exit.IsFailure)
                 _sessionQueue.Clear();
-            var queued = QueuedAfterEnd(result, endingIntent, newest);
-            var following = queued is null && newest && _startIntent.IsCurrent(endingIntent)
+            var playAll = Episodes is UserPlaybackQueue;
+            var following = newest && _startIntent.IsCurrent(endingIntent)
                 ? NextEpisodeToAutoPlay(result, detail) : null;
+
+            // Browsing refresh can remove a source after EOF. Preserve the navigation snapshot,
+            // but choose the queue head only after the refresh has returned.
+            if (newest) RefreshRequested?.Invoke();
+            var queued = QueuedAfterEnd(result, endingIntent, newest);
+            if (playAll && following?.Episode.Source?.IsAvailable == false) following = null;
+
             if (newest && following is null && queued is null)
             {
                 // 这一版打不开就说到点子上（2026-10-22 用户令：「你要提示无法播放」）：多版本条目上「播放失败」
@@ -385,10 +389,6 @@ public sealed partial class PlayerViewModel
                     : result.ToChinese();
                 Noticed?.Invoke(message, result.Exit.IsFailure ? InfoBarSeverity.Error : InfoBarSeverity.Success);
             }
-
-            // The item's watched flag and resume position have just changed on the server. 换到下一场那条路
-            // 自己收尾时会再报一次，被接手的那一场不必替它做。
-            if (newest) RefreshRequested?.Invoke();
 
             if (queued is not null)
             {
@@ -473,6 +473,9 @@ public sealed partial class PlayerViewModel
         if (result.Exit.Reason != PlaybackEndReason.EndOfFile) return null;
         if (_lifetime.IsCancellationRequested) return null;
 
+        // The pending order already handled EOF. Its edited or empty tail must not be replayed
+        // through the original play-all navigation list.
+        if (_sessionQueue.Edited && Episodes is UserPlaybackQueue) return null;
         return EpisodeNavigation.Step(Episodes, played.IdentityKey, 1);
     }
 

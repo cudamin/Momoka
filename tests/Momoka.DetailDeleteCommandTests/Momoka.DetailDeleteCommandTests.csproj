@@ -10,12 +10,12 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.cs" Link="Production\CardItem.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\IShellActions.cs" Link="Production\IShellActions.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ConfirmDialog.cs" Link="Production\ConfirmDialog.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.FnNasRemoval.cs" Link="Production\ItemCommands.FnNasRemoval.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Services\FnNasLibraryRemovalService.cs" Link="Production\FnNasLibraryRemovalService.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Media\LocalLibraryArtwork.cs" Link="Production\LocalLibraryArtwork.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
   </ItemGroup>
   <!-- Only the shared helpers, deletion/collection relationship commands and OnMoreClicked are extracted.
@@ -54,6 +54,7 @@
             between(server, "    private static async Task TellAsync(", "\n    /// <summary>\n    /// 取一段字节，") +
             between(server, "    private static XamlRoot? Root(", "\n    /// <summary>打开所属剧集。") +
             between(server, "    private static Task RemoveCollectionMemberAsync(", "\n    /// <summary>\n    /// 下载到设备。落点是写死的一个文件夹") +
+            between(server, "    private static Task ResetMetadataAsync(", "\n    /// <summary>\n    /// 刷新元数据信息") +
             between(server, "    private static Task DeleteAsync(", "\n}") +
             between(fnnas, "    private static Task FnNasVersionsAsync(", "\n    private static Task FnNasMatchAsync(") +
             between(fnnas, "    private static readonly ConditionalWeakTable<object, HashSet<string>> ContinueRemovals", "\n    private static Task FnNasRemoveContinueAsync(") +

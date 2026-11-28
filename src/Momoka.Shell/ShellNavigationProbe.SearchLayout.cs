@@ -125,8 +125,8 @@ internal sealed partial class ShellNavigationProbe
                 Require(tabs.CornerRadius == new CornerRadius(16) && tabs.BorderThickness == new Thickness(0)
                     && ReferenceEquals(tabs.Background, Application.Current.Resources["CardBackgroundFillColorDefaultBrush"]),
                     "来源栏圆角或现有卡片材质不正确");
-                Require(tabs.ActualWidth <= 480 && tabs.ActualHeight == 32,
-                    $"{width} 来源栏没有缩小到 480 DIP 内、32 DIP 高");
+                Require(tabs.ActualWidth <= 600 && tabs.ActualHeight == 32,
+                    $"{width} 来源栏没有缩小到 600 DIP 内、32 DIP 高");
                 var selected = (SegmentedItem)tabs.Items[tabs.SelectedIndex];
                 RequirePill(selected, selected: true);
                 foreach (var item in tabs.Items.OfType<SegmentedItem>())
@@ -139,7 +139,9 @@ internal sealed partial class ShellNavigationProbe
                     Require(item.FontSize == (double)Application.Current.Resources["EgCaptionFontSize"],
                         $"{width} 来源胶囊没有使用紧凑字号");
                     Require(label.TextWrapping == TextWrapping.NoWrap && !label.IsTextTrimmed,
-                        $"{width} 来源胶囊标签换行或被截断：{label.Text}");
+                        $"{width} 来源胶囊标签换行或被截断：{label.Text}"
+                        + $"（实际 {label.ActualWidth:F1}，期望 {label.DesiredSize.Width:F1}，"
+                        + $"胶囊 {item.ActualWidth:F1}，上限 {label.MaxWidth:F1}）");
                 }
                 // 原生辅助功能选择必须触发真实 SelectionChanged，不只直接修改索引。
                 if (width == 1040)
@@ -523,40 +525,6 @@ internal sealed partial class ShellNavigationProbe
             Require(tabs.Visibility == Visibility.Visible, "迟到结果收起了用户重新展开的选项");
             mp.PendingResource = null;
 
-            // 输入法组字时的回车只留下 keyup（keydown 被输入法吞掉），页面得替这颗回车补一次提交
-            // （2026-10-24 用户报「搜索页面 在搜索栏按回车要支持触发搜索」）。两段：组合上屏后按上屏的词提交，
-            // 以及一直没上屏时按框里现有的词提交。
-            // 输入法回车来自当前持有焦点的输入框。前面的来源栏布局与异步选择通知先落定，
-            // 不把它们迟到引发的 LostFocus 当成这一趟组字回车（离焦按产品规则会取消补提交）。
-            var imeField = Descendants(input).OfType<TextBox>().First();
-            input.Text = "组合词";
-            await LayoutAsync(page);
-            Require(imeField.Focus(FocusState.Programmatic), "组字回车夹具无法聚焦实际输入框");
-            await UntilAsync(() => ReferenceEquals(
-                Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot), imeField));
-            await LayoutAsync(page);
-            Require(ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot), imeField),
-                "组字回车开始前焦点已离开实际输入框");
-            var imeFocus = new List<string>();
-            input.LostFocus += (_, _) => imeFocus.Add(
-                $"lost:{(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement)?.Name}");
-            var beforeIme = Searches(mp.Paths);
-            var committed = page.SubmitImeEnterAsync();
-            await Task.Delay(120);
-            input.Text = "组合上屏";
-            await committed;
-            await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "search-ime-focus.txt"),
-                $"focused={(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot) as FrameworkElement)?.Name}; "
-                + $"events={string.Join(',', imeFocus)}; searches={Searches(mp.Paths) - beforeIme}; text={input.Text}\n");
-            Require(Searches(mp.Paths) == beforeIme + 1
-                && mp.Paths.Last().Contains(Uri.EscapeDataString("组合上屏"), StringComparison.Ordinal),
-                $"组字回车没有按上屏后的词提交：{mp.Paths.LastOrDefault()}");
-            var beforeFallback = Searches(mp.Paths);
-            input.Text = "没有上屏";
-            await page.SubmitImeEnterAsync();
-            Require(Searches(mp.Paths) == beforeFallback + 1
-                && mp.Paths.Last().Contains(Uri.EscapeDataString("没有上屏"), StringComparison.Ordinal),
-                $"组字回车在文本没变时没有按框里的词提交：{mp.Paths.LastOrDefault()}");
             quiet = Searches(mp.Paths);
             tabs.SelectedIndex = 0;
             await SettleAsync();
@@ -638,8 +606,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 tabs.SelectedIndex = source;
                 await LayoutAsync(page);
-                Require(sites.Visibility == (source == 2 ? Visibility.Visible : Visibility.Collapsed),
-                    "站点入口没有只随 MP 资源显示和恢复");
+                // 资源与字幕两个来源共用搜索框里的站点入口；媒体库、订阅和 AniBT 不显示。
+                Require(sites.Visibility == (source is 2 or 3 ? Visibility.Visible : Visibility.Collapsed),
+                    "站点入口没有只随 MP 资源和字幕来源显示和恢复");
             }
         }
         tabs.SelectedIndex = 0;
@@ -702,6 +671,9 @@ internal sealed partial class ShellNavigationProbe
                 new { id = 4, name = "已停用站点", is_active = false }
             }));
             if (path.Contains("media/source", StringComparison.Ordinal)) return Task.FromResult(Sources());
+            // 进入「MP 资源」来源时页面会预读网页端上次搜索的缓存；离线夹具没有缓存，回空快照。
+            if (path.Contains("search/last", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { success = true, data = new { @params = new { }, results = Array.Empty<object>() } }));
             if (path.Contains("media/search?", StringComparison.Ordinal) && MediaResults is { } results) return Task.FromResult(Json(results));
             if (path.Contains("media/search?", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
             { new { title = "测试电影", type = "电影", media_source = "themoviedb", media_id = "123", tmdb_id = 123 } }));

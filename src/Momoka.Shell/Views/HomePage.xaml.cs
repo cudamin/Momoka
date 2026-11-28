@@ -24,7 +24,6 @@ internal sealed record HomeRequest(
     Action<MoviePilotSubscription>? OpenSubscription = null)
 {
     internal Action<string>? OpenSubscriptionLibrary { get; init; }
-    internal Action<string>? OpenLocalLibrary { get; init; }
     internal Func<IReadOnlyList<EmbyItem>>? CurrentLibraryViews { get; init; }
     internal Action<EmbySessionScope, IReadOnlyList<EmbyItem>>? LibraryDirectoryUpdated { get; init; }
     internal IReadOnlyList<EmbyItem> EffectiveLibraryViews => CurrentLibraryViews?.Invoke() ?? LibraryViews;
@@ -68,7 +67,6 @@ public sealed partial class HomePage : Page, IShellContent
     private EmbySession? _session;
     private IShellActions? _actions;
     private Windowing.HostWindow? _window;
-    private LocalLibraryCoordinator? _localLibraries;
 
     /// <summary>
     /// 自检那一条「点卡片不挪页」的现场：按焦点之前这一页停在哪儿（-1 是还没按过）、焦点交出去了没有、这一页
@@ -168,10 +166,10 @@ public sealed partial class HomePage : Page, IShellContent
         NavigationTiming.Mark("init-end");
         _stayProbe = (_, _) => _stayAsked++;
         Scroller.ViewChanged += OnHeaderViewChanged;
+        Scroller.ExtentChanged += OnHeaderViewChanged;
+        Scroller.StateChanged += OnHeaderViewChanged;
         Scroller.ScrollCompleted += OnHeaderScrollCompleted;
 
-        // 竖滚动条不从轮播图上压过去（PlaceScrollBar —— 「滚动条不要延伸到轮播图上，在下半部分显示就行」，
-        // 2026-10-01）。它只在带子可见时有意义 —— 没有幻灯片时 Apply 会把 Visibility 收起来，过一拍再对一遍。
         // 沉浸轮播恢复旧版贴顶；商店留白。幻灯片收起时同步撤销负边距与标题浅墨。
         Banner.Loaded += (_, _) => SyncCarouselLayout();
         Banner.SizeChanged += (_, _) => SyncCarouselLayout();
@@ -222,9 +220,7 @@ public sealed partial class HomePage : Page, IShellContent
                 _timing?.Mark("home-scroll-layout-begin");
                 Scroller.UpdateLayout();
                 _timing?.Mark("home-scroll-layout-end", 1);
-                _restoringHeaderScroll = true;
-                _headerRestoreCorrelation = Scroller.ScrollTo(0, offset, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
-                if (_headerRestoreCorrelation == -1) _restoringHeaderScroll = false;
+                BeginHeaderScrollRestore(offset);
             }
             ResetHeaderScroll();
         };
@@ -398,58 +394,6 @@ public sealed partial class HomePage : Page, IShellContent
                 + (ok ? immersive ? " —— 沉浸通栏轮播" : " —— 商店圆角轮播" : " —— 大图的内缩、圆角或滚动视口不对"));
     }
 
-    /// <summary>
-    /// 这一页自己的竖滚动条（EgNarrowScrollBarStyle 那支），模板树里找到后缓存。
-    /// </summary>
-    private Microsoft.UI.Xaml.Controls.Primitives.ScrollBar? _verticalScrollBar;
-
-    /// <summary>
-    /// 把竖滚动条的顶压到轮播的下沿（「滚动条不要延伸到轮播图上，在下半部分显示就行」，2026-10-01）。
-    /// 滚动条跟着视口铺满整页，而这一页第一块内容就是通栏轮播 —— 不挪的话，滚动或悬停时那条 bar 正压在
-    /// 剧照上。量 <see cref="HomeBanner.ActualHeight"/> 而不是按宽换算（HomeCarousel.Height）：轮播收起、
-    /// 矮窗档这些档位下事件来源（与 PlaceScrollBar 同一批 Banner 钩子）已把「带子变了」都送过来，读实际值
-    /// 省得再算；**窗口高矮不必单独听** —— 带高只随宽度走，宽度一变 Banner.SizeChanged 必响。没有幻灯片时
-    /// 带子收起（ActualHeight 归零），滚动条回到通长，本来就没有要避的东西。
-    /// <para>
-    /// 滚动条在 ScrollView 的模板树里，XAML 从外面够不着，只能下树找（这一页只此一处认识它）。找到之前
-    /// 每次触发都重试，找到后缓存 —— 模板件随控件生灭，页面活着它就活着。顺手的位置账：滚动时带子往上
-    /// 走、滚动条不动，它从「带子在顶部那一拍的下沿」起、一路到页底，正好就是「下半部分」。
-    /// </para>
-    /// </summary>
-    internal void PlaceScrollBar()
-    {
-        if (_verticalScrollBar is null)
-        {
-            _verticalScrollBar = FindVerticalScrollBar(Scroller);
-            if (_verticalScrollBar is null) return;
-        }
-
-        var top = Banner.Visibility == Visibility.Visible ? ViewportTopAtScrollZero(Banner) + Banner.ActualHeight : 0;
-        var sheet = _verticalScrollBar.Margin;
-        if (Math.Abs(sheet.Top - top) <= 0.5) return;
-        _verticalScrollBar.Margin = new Thickness(0, top, 0, 0);
-    }
-
-    private static Microsoft.UI.Xaml.Controls.Primitives.ScrollBar? FindVerticalScrollBar(DependencyObject root)
-    {
-        if (root is Microsoft.UI.Xaml.Controls.Primitives.ScrollBar bar && bar.Orientation == Orientation.Vertical)
-            return bar;
-
-        var children = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < children; index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            // 别走进内层滚动控件（货架那几条横带自己的 ScrollView）：它们模板里也有竖滚动条，
-            // 这一页要的是 Scroller 自己模板里的那一支 —— 内层的归内层。
-            if (child is Microsoft.UI.Xaml.Controls.ScrollView or Microsoft.UI.Xaml.Controls.ScrollViewer)
-                continue;
-            var found = FindVerticalScrollBar(child);
-            if (found is not null) return found;
-        }
-
-        return null;
-    }
-
     /// <summary>单调钟（毫秒）。这一页只拿它量「距上一趟摆档过了多久」，见 <see cref="Fold"/>。</summary>
     private static long Now => Environment.TickCount64;
 
@@ -535,8 +479,6 @@ public sealed partial class HomePage : Page, IShellContent
             ForceLayout();
             library = RowAt(_homeLibraryFlowIndex);
         }
-        if (!ViewModel.LibraryOnBanner && library is { ActualHeight: > 0 }) _libraryFlowHeight = library.ActualHeight;
-
         _before = new FoldSites(
             rows,
             library is null ? null : HomeFoldMotion.StripTop(library, BannerZone),
@@ -562,28 +504,9 @@ public sealed partial class HomePage : Page, IShellContent
         element.TransformToVisual(space).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
 
     /// <summary>
-    /// 矮窗档：窗口拉矮到媒体库那一排被第一屏裁掉之后，把媒体库那一排压到轮播封面的左下角，下面那排向上补位；再矮到轮播
-    /// 被一屏压矮（裁切超出设计形状）就恢复默认（用户的话，2026-09-13；那条线改过三站，当前量的是媒体库整排
-    /// 自己的下沿 —— 2026-11-13「这都重叠了媒体库还不下移」，见 <see cref="HomeFold"/> 开头那一段）。
-    /// 界线本身是 <see cref="HomeFold"/> 的纯函数（Core 的单测盯着），这里出的是量几何和执行的那一半。
-    /// <para>
-    /// 量的全是「滚回顶上」的几何（<see cref="ViewportTopAtScrollZero"/> 添回滚动位移）：判定认的是窗口高矮，
-    /// 不认滚动位置 —— 拿现场坐标判，用户往下滚一下这一档就会自己翻面。那条线是媒体库那一排在默认摆法里的下沿
-    /// （顶 ＋ 整排实高）；压上档里媒体库不在横排了，补位那排站在它那一格上，顶就是「媒体库的顶」，而媒体库那一排
-    /// 的高要按默认摆法还原（牌子 ＋ 空当 ＋ 排卡）—— 牌子和空当从补位那排的模板上量（<see cref="HeadOf"/>），
-    /// 同一张模板同一个宽，两头一个数；排卡那一截量轮播上那份宿主（<c>LibraryOverlay</c>，压上档里牌子收起、
-    /// 宿主里只有排卡）。
-    /// </para>
-    /// <para>
-    /// 无声退出的几档：轮播收起来（没有幻灯片／设置里关掉）没有左下角可压；媒体库那一排不存在（勾掉或者空）；
-    /// 它下面没有别的排（压上去没有意义）。这几档一律回到默认叠法。
-    /// </para>
-    /// <para>
-    /// 上面这一套只管「随窗口高度变换」那一档。设置 → 主页 → 「主页媒体库位置」（<c>UiSettings.HomeLibraryPlacement</c>，
-    /// 2026-10-12 进设置、2026-10-16 从界面卡挪进主页卡）另有「固定在轮播图中」和「固定在轮播图下方」两档：那两档由
-    /// 用户钉死，不看窗口高矮，这条界线整个不参与（<see cref="MeasureCoversLine"/> 也不用跑）。轮播收起来的时候
-    /// 「固定在轮播图中」没有轮播可依，落到上面那道门里、按「在下方」显示。
-    /// </para>
+    /// 自动档在继续观看卡片的季集文字行临近首屏裁切时上移媒体库。
+    /// 只量实际文字布局与裁切边界，不用窗口尺寸断点或按宽度推算的轮播高度。
+    /// 滚动与动画位移不参与；固定位置、商店版式、无轮播及末排回退仍按原约定。
     /// </summary>
     private void UpdateLibraryOverlay()
     {
@@ -671,84 +594,94 @@ public sealed partial class HomePage : Page, IShellContent
             (nextRowLine, hasNext) = site;
         }
 
-        // 带子的设计形状有多高（不被一屏封住的那一份，<see cref="HomeCarousel.NaturalHeight"/>）：视口够不到
-        // 它，带子就被压矮、剧照上下裁切超出默认档 —— 那是回默认的线（2026-09-13「轮播图上下裁切过多时隐藏」）。
-        var bandNatural = Banner.NaturalBandHeight;
+        var decided = hasNext && HomeFold.LibraryOnBanner(placement, viewport, nextRowLine);
 
-        var decided = hasNext && HomeFold.LibraryOnBanner(placement, viewport, nextRowLine, bandNatural);
-
-        // 翻档前后各记一条线的账：验收这一档时不用去猜界线落在谁身上（线 ＝ 媒体库整排的下沿）。
-        // 被「等上一趟落地」拦下的那一次也记 —— 那条日志正好说明这一拍量到的是哪条线。
         if (decided != ViewModel.LibraryOnBanner)
-            Log.Info(Category, $"矮窗档界线：档 {placement}、线 {nextRowLine:0}、视口 {viewport:0}"
-                + $"（带子的设计形状 {bandNatural:0}）→ {(decided ? "压上轮播" : "回默认")}");
+            Log.Info(Category, $"媒体库裁切界线：档 {placement}、文字行下沿 {nextRowLine:0}、裁切边界 {viewport:0}"
+                + $"（提前 {HomeFold.CaptionClearance:0} DIP）→ {(decided ? "压上轮播" : "回默认")}");
 
         Fold(decided);
         ApplyLibraryChrome();
+        if (_foldCalibrationPending && !ViewModel.LibraryOnBanner)
+        {
+            _foldCalibrationPending = false;
+            ScheduleOverlay();
+        }
     }
 
+    private sealed record FoldFlowMeasure(CardShelf Shelf, object Target, double Height, double StripHeight,
+        double HeadHeight, double Gap);
+
+    private FoldFlowMeasure? _foldFlowMeasure;
+    private bool _foldCalibrationPending;
+
     /// <summary>
-    /// 默认档那条界线在哪儿：**媒体库那一排在默认摆法里的下沿**（排顶 ＋ 整排实高 —— 牌子、空当、卡片连卡底那
-    /// 两行字全在里面）。它还在第一屏里就留在轮播下方，被第一屏裁掉（下沿到了视口底或更靠下）才压上轮播 ——
-    /// 2026-11-13 用户截图「这都重叠了媒体库还不下移」之后的规则；从前那条「下面第二排的封面顶」的线在圆角矮轮播
-    /// 上会让放得下的媒体库也压上去，见 <see cref="HomeFold"/> 开头那一段。
-    /// <para>
-    /// 两个方向量的是同一条线：默认档直接量媒体库自己那一排；压上档里媒体库不在横排，它那一格站着补位的下一排，
-    /// 补位排的顶就是媒体库的顶，添回媒体库整排的高就是它的下沿（<see cref="_libraryFlowHeight"/> 是翻档前量的
-    /// 那一份；还没量到的那一拍用补位排的牌子＋空当＋排卡折算，下一拍校正）。
-    /// </para>
-    /// <para>
-    /// 交回 <c>null</c> 是「这一档没得判」（媒体库那一排不在横排里）：调用方什么都不动，保持现状 —— 与从前那句
-    /// 裸 <c>return</c> 同义。交回 <c>(0, false)</c> 是「有得判、但压上去没有意义」（媒体库是最后一排，下面没有
-    /// 排可以补位）：这一档要**回默认**，调用方照旧摆一次屏。
-    /// </para>
+    /// 优先量继续观看卡片的季集行；没有这一排时量媒体库后首个普通货架的文字行。
+    /// 压上后若目标在媒体库后面，添回移走的整排行高和行间距，两个方向始终比较同一条默认布局线。
+    /// 没有后续排或没有目标交回 false；文字尚未实现/排完交回 null 等待文字几何事件，不猜固定行高。
     /// </summary>
     private (double Line, bool HasNext)? MeasureCoversLine()
     {
-        if (ViewModel.LibraryOnBanner)
-        {
-            // 压上档：横排里媒体库那个位置现在是补上来的下一排，它的顶就是「媒体库的顶」。补位的排没了
-            // （重载之后媒体库成了最后一排之类）这一档没有意义，回默认。
-            var index = _homeLibraryFlowIndex;
-
-            // 补位那一排量不到（重载之后媒体库成了最后一排之类）：这一档没有意义，回默认。
-            // **同样别改成「保持原档」** —— 与上面那一处是同一件事的两半（2026-09-25 第三轮的教训）。
-            if (index < 0 || index >= HomeRows.Count) return (0, false);
-
-            if (ShelfRepeater.TryGetElement(index) is not FrameworkElement filler)
-            {
-                filler = (FrameworkElement)ShelfRepeater.GetOrCreateElement(index);
-                ForceLayout();
-            }
-
-            // 那条线按默认摆法还原：补位那排此刻站在媒体库那一格上，它的顶就是**媒体库**的顶；添回媒体库整排的
-            // 高（牌子 ＋ 空当 ＋ 排卡）就是媒体库的下沿 —— 两个方向量到的因此是同一条线。宿主还没排完的
-            // 那一拍退回排卡自己的高（RowHeight，条带绑的就是它），牌子量不到的那一拍退回排顶口径 —— 都有下一拍校正。
-            var head = HeadOf(filler);
-            var strip = LibraryOverlay.ActualHeight > 0
-                ? LibraryOverlay.ActualHeight
-                : ViewModel.LibraryShelf?.RowHeight ?? 0;
-            var libraryHeight = _libraryFlowHeight > 0 ? _libraryFlowHeight : (head?.Height ?? 0) + (head?.Gap ?? 0) + strip;
-
-            return (ViewportTopAtScrollZero(filler) + libraryHeight, true);
-        }
-
-        // 默认档：媒体库还在横排里，量它自己那一排的下沿。媒体库是最后一排时它下面没有排可以补位，
-        // 压上去没有意义（同从前那一档）。
-        if (ViewModel.LibraryShelf is not { } shelf || !ViewModel.Shelves.Contains(shelf)) return null;
-
+        if (ViewModel.LibraryShelf is not { } shelf) return (0, false);
         var libraryIndex = _homeLibraryFlowIndex;
-        if (libraryIndex < 0 || libraryIndex >= HomeRows.Count) return null;
-        if (libraryIndex + 1 >= HomeRows.Count) return (0, false);
+        if (libraryIndex < 0) return (0, false);
+        var on = ViewModel.LibraryOnBanner;
+        if (on ? libraryIndex >= HomeRows.Count : libraryIndex + 1 >= HomeRows.Count) return (0, false);
 
-        if (RowAt(libraryIndex) is not { } library)
+        var targetIndex = -1;
+        for (var index = 0; index < HomeRows.Count; index++)
+            if (HomeRows[index] is CardShelf { HomeKey: HomeLayout.Resume })
+            {
+                targetIndex = index;
+                break;
+            }
+        if (targetIndex < 0)
+            for (var index = on ? libraryIndex : libraryIndex + 1; index < HomeRows.Count; index++)
+                if (HomeRows[index] is CardShelf)
+                {
+                    targetIndex = index;
+                    break;
+                }
+        if (targetIndex < 0) return (0, false);
+
+        if (RowAt(targetIndex) is not { } target) return null;
+        if (HomeFoldMotion.Find<ShelfStrip>(target) is not { } cards) return null;
+        double? captionBottom = null;
+        cards.ForEachRealizedCard(card =>
         {
-            library = (FrameworkElement)ShelfRepeater.GetOrCreateElement(libraryIndex);
-            ForceLayout();
-            library = RowAt(libraryIndex) ?? library;
-        }
+            if (card.FoldCaptionBottomIn(target) is { } bottom)
+                captionBottom = Math.Max(captionBottom ?? bottom, bottom);
+        });
+        if (captionBottom is null) return null;
 
-        return (ViewportTopAtScrollZero(library) + library.ActualHeight, true);
+        var head = HeadOf(target);
+        if (!on)
+        {
+            _foldFlowMeasure = head is { } measuredHead && RowAt(libraryIndex) is { ActualHeight: > 0 } library
+                && HomeFoldMotion.Find<ShelfStrip>(library) is { ActualHeight: > 0 } libraryCards
+                ? new FoldFlowMeasure(shelf, HomeRows[targetIndex], library.ActualHeight,
+                    libraryCards.ActualHeight, measuredHead.Height, measuredHead.Gap) : null;
+            if (targetIndex > libraryIndex && _foldFlowMeasure is null) return null;
+        }
+        var line = ViewportTopAtScrollZero(target) + captionBottom.Value;
+        if (on && targetIndex >= libraryIndex)
+        {
+            // 只复用同一库、同一目标和同一标题布局的实测高度。冷启动或字体变化时回流校准一次，
+            // 不借上一库的高度，也不凭另一排的标题猜库标题有多高。
+            if (_foldFlowMeasure is not { } flow || !ReferenceEquals(flow.Shelf, shelf)
+                || !ReferenceEquals(flow.Target, HomeRows[targetIndex]) || head is not { } currentHead
+                || Math.Abs(flow.HeadHeight - currentHead.Height) >= 0.5
+                || Math.Abs(flow.Gap - currentHead.Gap) >= 0.5)
+            {
+                _foldCalibrationPending = true;
+                return (0, false);
+            }
+            if (!ReferenceEquals(LibraryHost.Content, shelf)
+                || HomeFoldMotion.Find<ShelfStrip>(LibraryHost) is not { ActualHeight: > 0 } overlayCards) return null;
+            var libraryHeight = flow.Height + overlayCards.ActualHeight - flow.StripHeight;
+            line += libraryHeight + (ShelfRepeater.Layout is HomeRowsLayout layout ? layout.Spacing : 0);
+        }
+        return (line, true);
     }
 
     /// <summary>统计用：页面真正跑了一趟强制布局。</summary>
@@ -761,8 +694,12 @@ public sealed partial class HomePage : Page, IShellContent
         timing?.Mark("home-force-layout-end", 1);
     }
 
+    private void OnFoldGeometryChanged(object sender, SizeChangedEventArgs e) => ScheduleOverlay();
+
+    private void OnFoldCaptionGeometryChanged(object? sender, EventArgs e) => ScheduleOverlay();
+
     /// <summary>
-    /// 货架集合、页面尺寸、轮播尺寸和幻灯片变化之后排一拍重查：事件当场树上还是半成品，量不出数；
+    /// 货架集合、页面/视口/货架尺寸、轮播尺寸和幻灯片变化之后排一拍重查：事件当场树上还是半成品，量不出数；
     /// 连续的变化也只留最后一趟。<see cref="_foldScheduled"/> 把排队的并成一拍。
     /// </summary>
     private void ScheduleOverlay()
@@ -778,12 +715,12 @@ public sealed partial class HomePage : Page, IShellContent
 
         _foldScheduled = true;
         var navigation = _navigation;
-        queue.TryEnqueue(() =>
+        if (!queue.TryEnqueue(() =>
         {
             if (_released || navigation != _navigation) return;
             _foldScheduled = false;
             UpdateLibraryOverlay();
-        });
+        })) _foldScheduled = false;
     }
 
     /// <summary>货架集合变化沿用的旧名字；排队与合并的规则在 <see cref="ScheduleOverlay"/>。</summary>
@@ -1055,7 +992,7 @@ public sealed partial class HomePage : Page, IShellContent
 
     /// <summary>
     /// 元素顶边在「滚回顶上」之后的位置 —— **视口坐标**（滚动视口 <see cref="Scroller"/> 的上沿为 0）：现场坐标
-    /// 添回滚动位移。判定认窗口高矮不认滚动位置，见 <see cref="UpdateLibraryOverlay"/>。
+    /// 添回滚动位移。判定认内容裁切边界不认滚动位置，见 <see cref="UpdateLibraryOverlay"/>。
     /// <para>
     /// 零点取视口而不是整棵 XamlRoot：量出来的视口高就是 <see cref="Scroller"/> 自己的 ActualHeight，两者得用同
     /// 一个零点比。拿 XamlRoot 当零点会把页面上方让给标题栏的那一段（<see cref="ChromeHeight"/>）算进线里，界线
@@ -1454,6 +1391,7 @@ public sealed partial class HomePage : Page, IShellContent
         _homeSettings = settings;
 
         Subscriptions.Attach(services.GetRequiredService<MoviePilotService>(), request.OpenSubscription);
+        Subscriptions.ApplyDragPaging(settings.Settings.Ui.HomeDragPaging);
         ViewModel.UseSnapshots(services.GetRequiredService<BrowseSnapshotStore>());
         // 删掉媒体库文件的条目在本次运行里不再显示（服务器元数据要等下一次扫描才消失）。
         ViewModel.UseRemovedMedia(services.GetRequiredService<RemovedMedia>());
@@ -1469,15 +1407,11 @@ public sealed partial class HomePage : Page, IShellContent
             HomeRows.Clear();
             ViewModel.Attach(_actions, request.EffectiveLibraryViews, settings, _session, images, dispatcher);
         }
-        ViewModel.UseMoviePilotLibrary(Subscriptions, request.OpenSubscriptionLibrary);
-        if (_localLibraries is { } previousLocalLibraries) previousLocalLibraries.Changed -= OnLocalLibrariesChanged;
-        _localLibraries = services.GetService<LocalLibraryCoordinator>();
-        ViewModel.UseLocalLibraries(_localLibraries, request.OpenLocalLibrary);
-        if (_localLibraries is { } localLibraries)
-        {
-            localLibraries.Changed += OnLocalLibrariesChanged;
-        }
 
+        // 「拖动封面翻页」在暖缓存命中时也要按当前设置补一遍：那几条货架没有重新 BuildShelves，
+        // 开关只在造排时读过一次就会停在上一趟的档上。
+        ViewModel.ApplyDragPaging(settings.Settings.Ui);
+        ViewModel.UseMoviePilotLibrary(Subscriptions, request.OpenSubscriptionLibrary);
         // 轮播的停留秒数（设置 → 主页 → 「封面轮换秒数」，2026-09-13）页面一进来就同步一次 —— 带子自己
         // 没有设置，它等的是这句话。
         Banner.ApplyDwell(settings.Settings.Ui.CarouselSeconds);
@@ -1491,6 +1425,10 @@ public sealed partial class HomePage : Page, IShellContent
         ShellPrefs.Changed += OnShellPrefsChanged;
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
         ShellPrefs.HomeLibraryEntriesChanged += OnHomeLibraryEntriesChanged;
+        ShellPrefs.HomeLibraryCoverChanged -= OnHomeLibraryCoverChanged;
+        ShellPrefs.HomeLibraryCoverChanged += OnHomeLibraryCoverChanged;
+        ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;
+        ShellPrefs.HomeDragPagingChanged += OnHomeDragPagingChanged;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         ShellPrefs.AppearanceChanged += OnAppearanceChanged;
 
@@ -1514,8 +1452,7 @@ public sealed partial class HomePage : Page, IShellContent
 
     public void Release()
     {
-        _restoringHeaderScroll = false;
-        _headerRestoreCorrelation = -1;
+        StopHeaderScrollRestore();
         _headerScroll.Reset(false, 0);
         _actions?.RefreshHomeHeader();
         _released = true;
@@ -1527,9 +1464,9 @@ public sealed partial class HomePage : Page, IShellContent
         Subscriptions.Release();
         ShellPrefs.Changed -= OnShellPrefsChanged;
         ShellPrefs.HomeLibraryEntriesChanged -= OnHomeLibraryEntriesChanged;
+        ShellPrefs.HomeLibraryCoverChanged -= OnHomeLibraryCoverChanged;
+        ShellPrefs.HomeDragPagingChanged -= OnHomeDragPagingChanged;
         ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
-        if (_localLibraries is { } localLibraries) localLibraries.Changed -= OnLocalLibrariesChanged;
-        _localLibraries = null;
         if (_window is not null) _window.PlayerLayerEnded -= OnPlayerLayerEnded;
 
         // 这一页走了，把标题栏还回它自己的规矩（别的页都按主题那支墨）。不还的话下一次它就一直浅着。
@@ -1571,15 +1508,20 @@ public sealed partial class HomePage : Page, IShellContent
         ScheduleFold();
     }
 
-    private void OnLocalLibrariesChanged(object? sender, EventArgs args)
+    private void OnHomeLibraryCoverChanged(Configuration.UiSettings ui)
     {
-        if (_released || sender is not LocalLibraryCoordinator service || !ReferenceEquals(service, _localLibraries)) return;
-        var navigation = _navigation;
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_released || navigation != _navigation || !ReferenceEquals(service, _localLibraries)) return;
-            ViewModel.RefreshLocalLibraries();
-        });
+        if (!_released) ViewModel.ApplyLibraryCovers(ui);
+    }
+
+    /// <summary>
+    /// 「拖动封面翻页」只换交互开关：把新档交给现有的每一排和订阅两排，不重读数据、不重排货架。
+    /// 恢复默认与恢复配置走 <see cref="ShellPrefs.Apply"/>，也同样会先喊这一声。
+    /// </summary>
+    private void OnHomeDragPagingChanged(Configuration.UiSettings ui)
+    {
+        if (_released) return;
+        ViewModel.ApplyDragPaging(ui);
+        Subscriptions.ApplyDragPaging(ui.HomeDragPaging);
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)

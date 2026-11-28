@@ -1,4 +1,5 @@
 using System.Collections;
+using Momoka.Playback;
 
 namespace Momoka.Tests;
 
@@ -15,6 +16,7 @@ internal static class SettingsSearchTests
 
     private static void Register(SettingsPageStateTests.ShellFixture fixture)
     {
+        SettingsScrobblingTests.RegisterSearch(fixture);
         TestHarness.Test("设置标题：每张卡都保留自己的标题", () =>
         {
             var home = fixture.NewRow("SettingSection", "主页", "主页", "说明", Rows(Fact("主页选项")));
@@ -129,6 +131,154 @@ internal static class SettingsSearchTests
             fixture.Set(vm, "SettingsSearchQuery", "项目");
             Assert.Equal(40, Results(vm).Count());
         });
+        TestHarness.Test("快捷键页：分区卡覆盖全部动作，六行附注挂在对应快捷键下面", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
+            fixture.List(vm, "Sections").Clear();
+            foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
+            var rows = sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
+            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
+                ? ShortcutCatalog.Actions.Count
+                : ShortcutCatalog.Actions.Count - 4;
+
+            string Label(object row) => fixture.Get<string>(row, "Label");
+
+            Assert.Equal(13, sections.Count, "快捷键页应当拆成十三张分区卡（含退出、跳过与恢复默认）");
+            var titles = sections.Select(section => fixture.Get<string>(section, "Title")).ToArray();
+            Assert.True(titles.SequenceEqual(new[]
+                {
+                    "播放与进度", "播放控制", "集数与章节", "速度与循环", "字幕", "次字幕与兼容性", "音轨与音频",
+                    "画面与缩放", "画质与色彩", "视频与滤镜", "截图", "弹幕", "退出、跳过与恢复默认"
+                }),
+                "分区卡的次序就是阅读次序：" + string.Join('、', titles));
+            var shortcuts = rows.Where(row => row.GetType().Name == "SettingShortcutRow").ToList();
+            Assert.Equal(expectedActions, shortcuts.Count, "每个可改动作恰好出现一次");
+            Assert.Equal(expectedActions, shortcuts.Select(row => fixture.Get<string>(row, "Id")).Distinct().Count(),
+                "同一个动作不能落在两张分区卡里");
+            foreach (var (actionId, label) in new[]
+            {
+                ("seek-backward", "快退跨度（秒）"), ("seek-forward", "快进跨度（秒）"),
+                ("seek-backward-long", "大步快退跨度（秒）"), ("seek-forward-long", "大步快进跨度（秒）")
+            })
+            {
+                var index = shortcuts.FindIndex(row => fixture.Get<string>(row, "Id") == actionId);
+                Assert.True(index >= 0, $"{label} 上面那颗快捷键行缺失");
+                var spanIndex = rows.FindIndex(row => Label(row) == label);
+                Assert.Equal(rows.IndexOf(shortcuts[index]) + 1, spanIndex, $"{label} 没有紧跟在 {actionId} 下面");
+                Assert.True(fixture.Get<bool>(rows[spanIndex], "IsSubordinate"), $"{label} 不是缩进的从属行");
+            }
+
+            // 2026-11-24 用户令「快退也要」：快退、快进各有一行长按倍率，分别紧跟在同向的「跨度（秒）」后面。
+            foreach (var (actionId, label, note) in new[]
+            {
+                ("seek-backward", "长按快退倍率", "按住「快退」快捷键时，每 200ms 连续回退「倍率 × 200ms」进度，不改变播放倍速"),
+                ("seek-forward", "长按快进倍速", "按住「快进」快捷键时，以该倍速连续快进")
+            })
+            {
+                var multiplierIndex = rows.FindIndex(row => Label(row) == label);
+                Assert.True(multiplierIndex >= 0, $"{label} 没有排出来");
+                Assert.Equal(rows.IndexOf(shortcuts[shortcuts.FindIndex(row => fixture.Get<string>(row, "Id") == actionId)]) + 2,
+                    multiplierIndex, $"{label} 没有紧跟在同向步长下面");
+                Assert.True(fixture.Get<bool>(rows[multiplierIndex], "IsSubordinate"), $"{label} 不是缩进的从属行");
+                Assert.Equal(2d, fixture.Get<double>(rows[multiplierIndex], "Minimum"));
+                Assert.Equal(10d, fixture.Get<double>(rows[multiplierIndex], "Maximum"));
+                Assert.Equal(note, fixture.Get<string>(rows[multiplierIndex], "Note"));
+            }
+        });
+        TestHarness.Test("快捷键页：退出与两条跳过提示键可改、可搜并计入数量", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var sections = ((IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToList();
+            fixture.List(vm, "Sections").Clear();
+            foreach (var section in sections) fixture.List(vm, "Sections").Add(section);
+            var expectedActions = fixture.Get<bool>(vm, "DanmakuReady")
+                ? ShortcutCatalog.Actions.Count
+                : ShortcutCatalog.Actions.Count - 4;
+            List<object> Rows() => sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>()).ToList();
+
+            object Row(string label) => Rows().Single(row => Label(row) == label);
+            string Label(object row) => fixture.Get<string>(row, "Label");
+            string Value(object row) => fixture.Get<string>(row, "Value");
+
+            Assert.Equal(expectedActions + 7, Rows().Count, "可改动作之外只有六行附注与恢复入口");
+            foreach (var (label, id, combo) in new[]
+            {
+                ("退出全屏 / 退出播放", ShortcutCatalog.ExitPlayback, "Esc"),
+                ("关闭跳过片头 / 片尾提示", ShortcutCatalog.DismissSkip, "Del"),
+                ("确认跳过片头 / 片尾", ShortcutCatalog.TakeSkip, "回车")
+            })
+            {
+                var row = Row(label);
+                Assert.Equal("SettingShortcutRow", row.GetType().Name, "必须使用可录入按键的现有控件");
+                Assert.Equal(id, fixture.Get<string>(row, "Id"));
+                Assert.Equal(combo, fixture.Get<string>(row, "ComboText"));
+            }
+            Assert.Equal($"{expectedActions} 个可改快捷键", Value(Row("恢复默认快捷键")),
+                "三条新动作必须计入可改数量");
+
+            fixture.Set(vm, "ShortcutSearchQuery", "Esc");
+            Assert.Equal(2, Rows().Count, "Esc 搜索应只剩退出快捷键与恢复入口");
+            Assert.Equal("退出全屏 / 退出播放", Label(Rows()[0]!));
+            Assert.Equal("SettingShortcutRow", Rows()[0].GetType().Name);
+
+            fixture.Set(vm, "ShortcutSearchQuery", "Del");
+            Assert.Equal(2, Rows().Count);
+            Assert.Equal("关闭跳过片头 / 片尾提示", Label(Rows()[0]!));
+
+            fixture.Set(vm, "ShortcutSearchQuery", "回车");
+            Assert.Equal(2, Rows().Count);
+            Assert.Equal("确认跳过片头 / 片尾", Label(Rows()[0]!));
+
+            // 「默认 →」只出现在快进跨度那行的说明里：命中步长应带出它上面那颗快捷键和同组的两行附注，
+            // 末尾恢复入口照旧在。
+            fixture.Set(vm, "ShortcutSearchQuery", "默认 →");
+            Assert.Equal(4, Rows().Count, "搜索步长说明应带出上面那颗快捷键与同组附注");
+            Assert.Equal("快进", Label(Rows()[0]!));
+            Assert.Equal("快进跨度（秒）", Label(Rows()[1]!));
+            Assert.Equal("长按快进倍速", Label(Rows()[2]!));
+            Assert.Equal("恢复默认快捷键", Label(Rows()[3]!));
+
+            // 「按住「」同时出现在快退、快进两行倍率说明里：两组的快捷键与全部附注都要带出来，而不是只剩附注。
+            fixture.Set(vm, "ShortcutSearchQuery", "按住「");
+            Assert.Equal(7, Rows().Count, "搜索长按倍率说明应带出两组快捷键与附注");
+            Assert.Equal("快退", Label(Rows()[0]!));
+            Assert.Equal("快退跨度（秒）", Label(Rows()[1]!));
+            Assert.Equal("长按快退倍率", Label(Rows()[2]!));
+            Assert.Equal("快进", Label(Rows()[3]!));
+            Assert.Equal("快进跨度（秒）", Label(Rows()[4]!));
+            Assert.Equal("长按快进倍速", Label(Rows()[5]!));
+            Assert.Equal("恢复默认快捷键", Label(Rows()[6]!));
+
+            fixture.Set(vm, "ShortcutSearchQuery", "");
+            Assert.Equal(expectedActions + 7, Rows().Count, "清空搜索后应恢复全部可改动作与附注");
+
+            var dismiss = Row("关闭跳过片头 / 片尾提示");
+            var take = Row("确认跳过片头 / 片尾");
+            var exit = Row("退出全屏 / 退出播放");
+            fixture.Invoke(dismiss, "OnCommitted", dismiss, "Space");
+            fixture.Invoke(take, "OnCommitted", take, "F");
+            fixture.Invoke(exit, "OnCommitted", exit, "Ctrl+F10");
+            Assert.Equal("空格", fixture.Get<string>(dismiss, "ComboText"));
+            Assert.Equal("F", fixture.Get<string>(take, "ComboText"));
+            Assert.Equal("Ctrl + F10", fixture.Get<string>(exit, "ComboText"));
+            Assert.Equal("空格", fixture.Get<string>(Row("播放 / 暂停"), "ComboText"), "重叠不应改掉普通动作");
+            Assert.Equal("F", fixture.Get<string>(Row("全屏切换"), "ComboText"));
+            fixture.Set(vm, "ShortcutSearchQuery", "Ctrl+F10");
+            Assert.Equal(2, Rows().Count);
+            Assert.True(ReferenceEquals(exit, Rows()[0]), "改绑后仍应保留原行与回调");
+            fixture.Set(vm, "ShortcutSearchQuery", "Esc");
+            Assert.Equal("没有找到匹配的快捷键", Label(Rows()[0]));
+            fixture.Invoke(vm, "ClearAllShortcuts");
+            Assert.Equal("Esc", fixture.Get<string>(exit, "ComboText"));
+            Assert.Equal("Del", fixture.Get<string>(dismiss, "ComboText"));
+            Assert.Equal("回车", fixture.Get<string>(take, "ComboText"));
+            Assert.True(ReferenceEquals(exit, Rows()[0]), "过滤时恢复默认也应恢复隐藏的动作");
+        });
         TestHarness.Test("设置搜索：替换分组解除旧行索引，旧分组变化不会返回失效项", () =>
         {
             var (vm, section, _) = About(Fact("旧设置项"));
@@ -137,7 +287,7 @@ internal static class SettingsSearchTests
             fixture.List(section, "Rows").Add(Fact("旧设置项2"));
             Assert.Equal(0, Results(vm).Count());
         });
-        TestHarness.Test("MP 日历设置：实际卡片随总开关收放，搜索和保存保持同步", () =>
+        TestHarness.Test("日历设置：MoviePilot 关闭时仍可搜索、修改和保存日历及 AniBT 偏好", () =>
         {
             var settings = new SettingsPageStateTests.FakeSettings();
             var vm = fixture.NewViewModel();
@@ -147,34 +297,69 @@ internal static class SettingsSearchTests
             var rows = fixture.List(section, "Rows");
             var connection = rows[0]!;
             fixture.Set(vm, "SettingsSearchQuery", "侧边栏显示日历");
-            Assert.Equal(1, rows.Count);
-            Assert.Equal(0, Results(vm).Count());
-            Assert.Equal(0, settings.TrySaveCalls);
-
-            fixture.Set(connection, "Enabled", true);
             Assert.Equal(2, rows.Count);
             var calendar = rows[1]!;
             Assert.Equal("侧边栏显示日历", fixture.Get<string>(calendar, "Label"));
             Assert.True(fixture.Get<bool>(calendar, "IsOn"));
-            Assert.Equal(1, settings.TrySaveCalls);
+            Assert.False(settings.Settings.MoviePilot.Enabled);
+            Assert.Equal(0, settings.TrySaveCalls);
             var suggestion = Results(vm).Single();
             Assert.True(ReferenceEquals(calendar, fixture.Get<object>(suggestion, "Row")));
             Assert.True((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", suggestion)!);
 
             fixture.Set(calendar, "IsOn", false);
             Assert.False(settings.Settings.MoviePilot.CalendarEnabled);
+            Assert.Equal(1, settings.TrySaveCalls);
+            fixture.Set(connection, "AniBtEnabled", false);
+            Assert.False(settings.Settings.MoviePilot.AniBtEnabled);
             Assert.Equal(2, settings.TrySaveCalls);
-            fixture.Set(connection, "Enabled", false);
-            Assert.Equal(1, rows.Count);
-            Assert.Equal(0, Results(vm).Count());
-            Assert.False((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", suggestion)!);
-            fixture.Set(calendar, "IsOn", true);
-            Assert.False(settings.Settings.MoviePilot.CalendarEnabled, "已隐藏行的迟到调用不能改变偏好");
-
             fixture.Set(connection, "Enabled", true);
+            fixture.Set(connection, "Enabled", false);
             Assert.True(ReferenceEquals(calendar, rows[1]));
             Assert.False(fixture.Get<bool>(calendar, "IsOn"));
             Assert.Equal(1, Results(vm).Count());
+        });
+        TestHarness.Test("日历启动刷新：仅 MoviePilot 可用时显示，关闭日历或服务后保留偏好并拒绝迟到修改", () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            var vm = fixture.NewViewModel();
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            var section = fixture.Invoke(vm, "MoviePilotCard")!;
+            fixture.List(vm, "Sections").Add(section);
+            var rows = fixture.List(section, "Rows");
+            var connection = rows[0]!;
+            var calendar = rows[1]!;
+            fixture.Set(vm, "SettingsSearchQuery", "启动时自动刷新日历");
+            Assert.Equal(0, Results(vm).Count());
+
+            fixture.Set(connection, "Enabled", true);
+            Assert.Equal(3, rows.Count);
+            var refresh = rows[2]!;
+            Assert.False(fixture.Get<bool>(refresh, "IsOn"));
+            Assert.Equal(1, Results(vm).Count());
+            fixture.Set(refresh, "IsOn", true);
+            Assert.True(settings.Settings.MoviePilot.CalendarRefreshOnStartup);
+
+            fixture.Set(calendar, "IsOn", false);
+            Assert.Equal(2, rows.Count);
+            Assert.Equal(0, Results(vm).Count());
+            fixture.Set(refresh, "IsOn", false);
+            Assert.True(settings.Settings.MoviePilot.CalendarRefreshOnStartup);
+            fixture.Set(calendar, "IsOn", true);
+            Assert.True(ReferenceEquals(refresh, rows[2]));
+            Assert.True(fixture.Get<bool>(refresh, "IsOn"));
+
+            fixture.Set(connection, "Enabled", false);
+            Assert.Equal(2, rows.Count);
+            Assert.Equal(0, Results(vm).Count());
+            fixture.Set(refresh, "IsOn", false);
+            Assert.True(settings.Settings.MoviePilot.CalendarRefreshOnStartup);
+            fixture.Set(calendar, "IsOn", false);
+            fixture.Set(calendar, "IsOn", true);
+            Assert.True(settings.Settings.MoviePilot.CalendarEnabled, "独立 AniBT 的日历开关仍可修改");
+            fixture.Set(connection, "Enabled", true);
+            Assert.True(ReferenceEquals(refresh, rows[2]));
+            Assert.True(fixture.Get<bool>(refresh, "IsOn"));
         });
         TestHarness.Test("MP 日历设置：重建卡片读取导入或恢复后的偏好", () =>
         {
@@ -194,6 +379,70 @@ internal static class SettingsSearchTests
             Assert.True(fixture.Get<bool>(fixture.List(section, "Rows")[1]!, "IsOn"));
             Assert.True(settings.Settings.MoviePilot.Enabled);
             Assert.Equal(0, settings.TrySaveCalls, "重建只读，不补写配置");
+        });
+        TestHarness.Test("设置搜索：未选中选项与卡片说明进入索引且次序低于行标题，英文位置含分组前缀", () =>
+        {
+            var c0 = fixture.NewRow("SettingChoice", "常规选项", (Action)(() => { }));
+            var c1 = fixture.NewRow("SettingChoice", "稀有选项词甲", (Action)(() => { }));
+            var choices = Array.CreateInstance(c0.GetType(), 2);
+            choices.SetValue(c0, 0);
+            choices.SetValue(c1, 1);
+            var choiceRow = fixture.NewRow("SettingChoiceRow", "测试编码选项", "普通说明", choices, c0, (Action)(() => { }), null);
+            var descOnlyRow = Fact("甲行", "普通说明");
+            var noteRow = Fact("乙行", "说明含卡片独特词乙");
+            var labelRow = Fact("包含卡片独特词乙的行", "普通说明");
+
+            var vm = fixture.NewViewModel();
+            fixture.List(vm, "Sections").Add(fixture.NewSection("关于", "草稿卡零", "其他简介", choiceRow));
+            fixture.List(vm, "Sections").Add(fixture.NewSection("关于", "草稿卡一", "这里包含卡片独特词乙与特有描述词", descOnlyRow));
+            fixture.List(vm, "Sections").Add(fixture.NewSection("关于", "草稿卡二", "其余简介", noteRow, labelRow));
+
+            fixture.Set(vm, "SettingsSearchQuery", "稀有选项词甲");
+            Assert.True(ReferenceEquals(choiceRow, fixture.Get<object>(Results(vm).Single(), "Row")),
+                "SettingChoiceRow 未选中的选项也应可被设置搜索命中");
+
+            fixture.Set(vm, "SettingsSearchQuery", "特有描述词");
+            Assert.Equal(1, Results(vm).Count(), "卡片 Description 应在 rank 4 命中该卡内的行");
+
+            fixture.Set(vm, "SettingsSearchQuery", "卡片独特词乙");
+            var ranked = Results(vm).ToArray();
+            Assert.Equal(3, ranked.Length);
+            Assert.True(ReferenceEquals(labelRow, fixture.Get<object>(ranked[0], "Row")), "标题命中（rank 2）应排最前");
+            Assert.True(ReferenceEquals(noteRow, fixture.Get<object>(ranked[1], "Row")), "行说明命中（rank 3）应排在卡片说明前");
+            Assert.True(ReferenceEquals(descOnlyRow, fixture.Get<object>(ranked[2], "Row")), "卡片说明命中（rank 4）应排最后");
+
+            fixture.WithUiLanguage(Configuration.UiLanguages.English, () =>
+            {
+                var attached = fixture.NewViewModel();
+                fixture.Attach(attached, new SettingsPageStateTests.FakeSettings(), fixture.NewLauncher());
+                try
+                {
+                    foreach (var section in ((IEnumerable)fixture.Invoke(attached, "AudioSections")!).Cast<object>())
+                        fixture.List(attached, "Sections").Add(section);
+                    fixture.Set(attached, "SettingsSearchQuery", "TrueHD passthrough");
+                    var trueHdResults = Results(attached).ToArray();
+                    Assert.Equal(2, trueHdResults.Length);
+                    var trueHd = trueHdResults[0];
+                    Assert.Equal("TrueHD passthrough", fixture.Get<string>(trueHd, "DisplayLabel"));
+                    Assert.Equal("Audio output / Passthrough", fixture.Get<string>(trueHd, "DisplayLocation"));
+                    Assert.Equal("动态范围压缩", fixture.Get<string>(trueHdResults[1], "Label"));
+                    Assert.True((bool)fixture.Invoke(attached, "SelectSettingsSearchResult", trueHd)!);
+                    Assert.Equal("音频输出", fixture.Get<string>(attached, "SelectedCategory"));
+
+                    var account = fixture.NewRow("SettingsCategoryGroup", "帐号", null, false, true);
+                    var entry = fixture.Invoke(account, "Add", "外观", null, null, "界面", null)!;
+                    fixture.List(attached, "Categories").Add(entry);
+                    fixture.List(attached, "Sections").Add(fixture.NewSection("界面", "详情页外观", "详情卡说明", Fact("外观实验项")));
+                    fixture.Set(attached, "SettingsSearchQuery", "Appearance");
+                    var categoryResult = Results(attached).Single(item => fixture.Get<string>(item, "CategoryKey") == "外观"
+                        && fixture.Get<object?>(item, "Row") is null);
+                    Assert.Equal("Account", fixture.Get<string>(categoryResult, "DisplayLocation"));
+                    fixture.Set(attached, "SettingsSearchQuery", "外观实验项");
+                    var rowResult = Results(attached).Single(item => fixture.Get<string>(item, "CategoryKey") == "外观");
+                    Assert.Equal("Account · Appearance / Details appearance", fixture.Get<string>(rowResult, "DisplayLocation"));
+                }
+                finally { ((IDisposable)attached).Dispose(); }
+            });
         });
 
         Array Rows(params object[] rows)

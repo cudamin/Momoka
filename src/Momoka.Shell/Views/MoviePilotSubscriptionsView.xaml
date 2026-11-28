@@ -8,9 +8,13 @@
         <DataTemplate x:Key="SubscriptionTemplate" x:DataType="vm:MoviePilotSubscriptionCard">
             <StackPanel Width="{x:Bind CardWidth}" Spacing="8">
                 <local:MoviePilotSubscriptionPoster Card="{x:Bind}" Width="{x:Bind CardWidth}" Height="{x:Bind PosterHeight}"
-                    OpenRequested="OnPosterOpen" MenuRequested="OnPosterMenu" PosterRequested="OnPosterRequested" />
+                    OpenRequested="OnPosterOpen" MenuRequested="OnPosterMenu" PosterRequested="OnPosterRequested"
+                    PreviewRequested="OnPosterPreviewRequested" DetailsRequested="OnPosterDetailsRequested"
+                    EditRequested="OnPosterEditRequested" />
+                <!-- 2026-11-28 用户令「修复媒体订阅不居中的问题」：订阅卡的标题一直居中，不跟
+                     「封面文字对齐」换边；那一项管的是媒体库/详情封面卡。 -->
                 <TextBlock x:Name="SubscriptionTitle" Text="{x:Bind Title, Mode=OneWay}" TextWrapping="Wrap"
-                    Style="{StaticResource EgBodyStyle}" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+                    TextAlignment="Center" Style="{StaticResource EgBodyStyle}" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
@@ -18,7 +22,7 @@
       <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind MoviesVisible(ViewModel.MoviesVisibility, ViewModel.NoticeOpen), Mode=OneWay}">
         <Grid>
             <local:ShelfHead x:Name="MoviesHead" Note="{x:Bind ViewModel.MoviesNote, Mode=OneWay}" />
-            <Button x:Name="RefreshSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed" Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
+            <Button x:Uid="MoviePilotSubscriptionsView_RefreshSubscriptions" x:Name="RefreshSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed" Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
             <!-- 加载条覆盖标题下沿，不额外撑高整排，避免触发主页媒体库自动换位。 -->
             <ProgressBar IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
@@ -26,13 +30,13 @@
         <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
-        <local:ShelfStrip x:Name="MovieSubscriptions" ItemsSource="{x:Bind ViewModel.Movies, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
+        <local:ShelfStrip x:Name="MovieSubscriptions" DragPaging="{x:Bind Row.DragPaging, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Movies, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
             ItemSpacing="18" PictureHeight="255" Visibility="{x:Bind ViewModel.MoviesVisibility, Mode=OneWay}" />
       </StackPanel>
       <StackPanel Spacing="{StaticResource EgSpaceM}" Visibility="{x:Bind SeriesVisible(ViewModel.SeriesVisibility, ViewModel.NoticeOpen), Mode=OneWay}">
         <Grid>
             <local:ShelfHead x:Name="SeriesHead" Note="{x:Bind ViewModel.SeriesNote, Mode=OneWay}" />
-            <Button x:Name="RefreshSeriesSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed"
+            <Button x:Uid="MoviePilotSubscriptionsView_RefreshSeriesSubscriptions" x:Name="RefreshSeriesSubscriptions" HorizontalAlignment="Right" Content="刷新订阅" Visibility="Collapsed"
                 Style="{StaticResource EgSecondaryButtonStyle}" Command="{x:Bind ViewModel.RefreshCommand}" />
             <ProgressBar IsIndeterminate="True" VerticalAlignment="Bottom" IsHitTestVisible="False"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
@@ -40,7 +44,7 @@
         <InfoBar IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Visibility="{x:Bind SeriesNoticeVisibility(ViewModel.NoticeVisibility), Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" />
-        <local:ShelfStrip x:Name="SeriesSubscriptions" ItemsSource="{x:Bind ViewModel.Series, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
+        <local:ShelfStrip x:Name="SeriesSubscriptions" DragPaging="{x:Bind Row.DragPaging, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.Series, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionTemplate}"
             ItemSpacing="18" PictureHeight="255" Visibility="{x:Bind ViewModel.SeriesVisibility, Mode=OneWay}" />
       </StackPanel>
     </StackPanel>

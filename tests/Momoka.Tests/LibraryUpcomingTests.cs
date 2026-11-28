@@ -65,26 +65,26 @@ internal static class LibraryUpcomingTests
             Assert.Equal("播出日期待定", LibraryUpcoming.DateTitle(null, today));
             Assert.Equal("昨天", LibraryUpcoming.DateTitle(new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 1)));
         });
-        Test("电视预告：第一行剧名，第二行不补零的季集号和集名", () =>
+        Test("电视预告：第一行剧名，第二行补零的季集号和集名", () =>
         {
             var item = new EmbyItem { Name = " 来自远方的恐怖分子 ", SeriesName = " JOJO的奇妙冒险 ", ParentIndexNumber = 6, IndexNumber = 5 };
             Assert.Equal("JOJO的奇妙冒险", LibraryUpcoming.Title(item));
-            Assert.Equal("S6:E5 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S06E05 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             Assert.Equal(" 来自远方的恐怖分子 ", item.Name);
             item.IndexNumberEnd = 7;
-            Assert.Equal("S6:E5–7 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S06E05–07 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             item.SeriesName = null;
             item.ParentIndexNumber = null;
             item.IndexNumberEnd = null;
             Assert.Equal(item.Name, LibraryUpcoming.Title(item));
-            Assert.Equal("E5 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("E05 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             item.IndexNumber = null;
             Assert.Equal("来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             item.Name = "";
             Assert.Equal("", LibraryUpcoming.Subtitle(item));
             item.ParentIndexNumber = 0;
             item.IndexNumber = 1;
-            Assert.Equal("S0:E1", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S00E01", LibraryUpcoming.Subtitle(item));
         });
         Test("电视预告：图片优先单集，其次继承剧图且使用真正所属 ID", () =>
         {

@@ -56,26 +56,16 @@ namespace Momoka.Shell.Platform
         public void OpenUrl(string url) => throw new Momoka.Tests.AssertionException("匿名目录夹具禁止系统浏览器启动");
     }
 }
-namespace Momoka.Shell.Services
+namespace Momoka.Shell.Media
 {
-    internal sealed class LocalLibraryCoordinator
+    internal sealed class DoubanSession
     {
-        internal IReadOnlyList<LocalMediaLibrarySettings> Libraries =>
-            throw new Momoka.Tests.AssertionException("匿名服务器目录夹具禁止读取本地媒体库");
+        internal void Attach(Microsoft.UI.Xaml.FrameworkElement host) { }
+        internal void Dispose() { }
     }
 }
 namespace Momoka.Shell.Views
 {
-    internal sealed class LocalLibraryRequest
-    {
-        internal const string Prefix = "local-library:";
-        internal LocalLibraryRequest(Services.LocalLibraryCoordinator service, string id, Platform.ISystemLauncher launcher) =>
-            throw new Momoka.Tests.AssertionException("匿名服务器目录夹具禁止本地媒体库请求");
-    }
-    internal sealed class LocalLibraryPage
-    {
-        internal LocalLibraryPage() => throw new Momoka.Tests.AssertionException("匿名服务器目录夹具禁止本地媒体库页面");
-    }
     internal sealed class BrowsePresentation
     {
         internal void Stop() { }
@@ -94,7 +84,7 @@ namespace Momoka.Shell.Views
     {
         internal const string Destination = "moviepilot:calendar";
     }
-    internal sealed record MoviePilotCalendarRequest(MoviePilotService Service, MoviePilotSettings Settings);
+    internal sealed record MoviePilotCalendarRequest(MoviePilotService? Service, MoviePilotSettings Settings, Momoka.AniBt.AniBtClient AniBt);
     internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open)
     {
         // 与 Views/MoviePilotSubscriptionsPage.xaml.cs 里那一份同值：主页面板新增的「MP 订阅库」入口按这两个
@@ -163,7 +153,7 @@ namespace Momoka.Shell.Views
         private DispatchBoundary DispatcherQueue { get; } = new();
         private readonly Windowing.HostWindow? _window = null;
         private readonly MoviePilotService? _moviePilotService = null;
-        private bool MoviePilotCalendarAvailable => false;
+        private bool CalendarAvailable => false;
         private FavoritesBoundary Favorites { get; } = new();
         private SignInBoundary SignIn { get; } = new();
         private Microsoft.UI.Xaml.FrameworkElement ContentHost { get; } = new();
@@ -216,6 +206,10 @@ namespace Momoka.Shell.Views
             public Task ProbeAsync(CancellationToken token = default) => Task.CompletedTask;
         }
         private sealed class ServicesBoundary(Momoka.Shell.Services.SubtitleTranslationController? translation) : IServiceProvider
-        { public object? GetService(Type serviceType) => serviceType == typeof(Momoka.Shell.Services.SubtitleTranslationController) ? translation : throw new Momoka.Tests.AssertionException("夹具不创建产品服务"); }
+        {
+            public object? GetService(Type serviceType) => serviceType == typeof(Momoka.Shell.Services.SubtitleTranslationController) ? translation
+                : serviceType == typeof(Momoka.Scrobbling.ScrobblingService) || serviceType == typeof(Momoka.Shell.Media.DoubanSession) ? null
+                : throw new Momoka.Tests.AssertionException("夹具不创建产品服务");
+        }
     }
 }

@@ -68,13 +68,40 @@ internal static class SettingsLayoutTests
             Assert.False(section.Descendants().Any(element => element.Attribute("Text")?.Value == "{x:Bind Count, Mode=OneWay}"));
             var heading = Named(Page("SettingsPage.xaml"), "SettingsSectionTitle");
             Assert.True(heading.Attribute("Visibility") is null, "每张卡片都显示自己的标题，不再按分类名折叠");
-            Assert.Equal("{x:Bind Title, Mode=OneWay}", heading.Attribute("Text")?.Value);
+            Assert.Equal("{x:Bind DisplayTitle, Mode=OneWay}", heading.Attribute("Text")?.Value);
             Assert.Equal("{StaticResource EgSettingsSectionTitle}", heading.Attribute("Style")?.Value);
             var list = section.Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "SettingsRowsList");
             var panel = list.Descendants().Single(element => element.Name.LocalName == "StackPanel");
             Assert.Equal("0", panel.Attribute("Spacing")?.Value);
             Assert.True(panel.Attribute("Background") is null, "不得用底色和 1px 缝重新制造选项分隔线");
-            Assert.Equal("0", list.Parent?.Attribute("BorderThickness")?.Value);
+            Assert.Equal("{StaticResource EgCardBorderThickness}", list.Parent?.Attribute("BorderThickness")?.Value);
+        });
+        TestHarness.Test("设置布局：分区标题下不再显示说明，卡片只剩标题一行", () =>
+        {
+            var document = Page("SettingsPage.xaml");
+            var section = Named(document, "SettingsSection");
+            var header = section.Elements()
+                .Single(element => element.Name.LocalName == "StackPanel"
+                    && element.Elements().Any(child => child.Attribute(Xaml + "Name")?.Value == "SettingsSectionTitle"));
+            Assert.Equal(1, header.Elements().Count(), "分区抬头只留标题一行");
+            Assert.False(document.Descendants().Any(element => element.Attribute(Xaml + "Name")?.Value == "SettingsSectionDescription"),
+                "2026-11-28 用户令：设置页面分区下面的说明不再上屏");
+        });
+        TestHarness.Test("设置材质：窗口不铺共用底，每张设置卡只用一层 Fluent 填充", () =>
+        {
+            var document = Page("SettingsPage.xaml");
+            var section = Named(document, "SettingsSection");
+            var cardSurfaces = section.Elements()
+                .Where(element => element.Name.LocalName == "Border" && element.Attribute("Background") is not null)
+                .ToArray();
+
+            Assert.Equal(1, cardSurfaces.Length, "设置卡不能再叠加页面级或分组级背景");
+            Assert.Equal("{ThemeResource EgSettingsCardBrush}",
+                cardSurfaces[0].Attribute("Background")?.Value,
+                "2026-11-28 用户令「修复卡片一点都不透」：设置卡改用白纱玻璃，不再用 65% 深面染色的卡片亚克力");
+            Assert.True(section.Attribute("Background") is null, "设置分组根不应再铺共用背景");
+            Assert.True(cardSurfaces[0].Elements().Any(element => element.Name.LocalName == "ItemsControl"),
+                "设置卡的唯一表面应承载设置行列表");
         });
         TestHarness.Test("设置布局：说明收起时行顶画细线，首行不画", () =>
         {
@@ -104,11 +131,11 @@ internal static class SettingsLayoutTests
             var scroll = Named(document, "SettingsScroll");
             Assert.Equal("16,8,0,16", Named(document, "SettingsLayout").Attribute("Margin")?.Value,
                 "滚动器所在正文应贴右边，卡片自身留内侧间距");
-            Assert.True(scroll.Descendants().Any(element => element.Attribute(Xaml + "Key")?.Value == "ScrollViewerScrollBarMargin"
-                && element.Value == "0"), "滚动条框架模板不再额外缩进");
+            Assert.False(scroll.Descendants().Any(element => element.Attribute(Xaml + "Key")?.Value == "ScrollViewerScrollBarMargin"),
+                "设置滚动条与媒体详情共用原生模板边距");
             Assert.Equal("ScrollViewer", scroll.Name.LocalName, "设置页不使用发布版位置钳制异常的合成滚动器");
             var cards = Named(document, "SettingsCardsContent");
-            Assert.Equal("0,0,20,0", cards.Attribute("Margin")?.Value);
+            Assert.Equal("0,12,20,12", cards.Attribute("Margin")?.Value);
             Assert.True(cards.Ancestors().Contains(scroll));
             Assert.Equal("Auto", scroll.Attribute("VerticalScrollBarVisibility")?.Value);
             Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollBarVisibility")?.Value,
