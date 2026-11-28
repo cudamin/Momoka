@@ -54,6 +54,7 @@
             between(server, "    private static async Task TellAsync(", "\n    /// <summary>\n    /// 取一段字节，") +
             between(server, "    private static XamlRoot? Root(", "\n    /// <summary>打开所属剧集。") +
             between(server, "    private static Task RemoveCollectionMemberAsync(", "\n    /// <summary>\n    /// 下载到设备。落点是写死的一个文件夹") +
+            between(server, "    private static Task ResetMetadataAsync(", "\n    /// <summary>\n    /// 刷新元数据信息") +
             between(server, "    private static Task DeleteAsync(", "\n}") +
             between(fnnas, "    private static Task FnNasVersionsAsync(", "\n    private static Task FnNasMatchAsync(") +
             between(fnnas, "    private static readonly ConditionalWeakTable<object, HashSet<string>> ContinueRemovals", "\n    private static Task FnNasRemoveContinueAsync(") +

@@ -196,6 +196,9 @@ namespace Momoka.Shell.Views
         private static Task CoverAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task SubtitlesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task IdentifyAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
+        // 单条「移除识别」是 2026-11-28 那一轮新加的命令（和批量那一层同一个 Reset 接口，多一句确认）：
+        // 它的服务器那一路不在这几份卡片命令夹具里，照这排的办法当边界。
+        private static Task ResetMetadataAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasVersionsAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed = null) => throw Unrelated();
         private static Task FnNasMatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasUnmatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();

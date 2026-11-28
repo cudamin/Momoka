@@ -43,6 +43,28 @@ public static class ItemIdentify
     /// <summary>这个条目能不能识别 —— 「更多」菜单上那条「识别」看不看得到，全看这一位。</summary>
     public static bool Supports(EmbyItem item) => Identifiable.Contains(item.Type);
 
+    /// <summary>
+    /// 能不能移除识别（把服务器上这个条目的元数据整个重置掉）。和 <see cref="Supports"/> 不是同一位：
+    /// 重置那条接口（<c>POST /Items/Metadata/Reset</c>）只有 Emby 有，人物也不在其中 —— 批量那一层
+    /// （<see cref="ItemBatch.Allowed"/>）一直这么排，单条的「更多」菜单照同一个口径。
+    /// <para>
+    /// 2026-11-28 用户令：把「移除识别」从那张表里提到「更多」菜单上，范围照网页端 <c>canIdentify</c>
+    /// 那一份继续（电影、剧、合集、预告片、音乐、人物），**集和季没有**。
+    /// </para>
+    /// </summary>
+    public static bool SupportsRemoval(EmbyItem item, bool jellyfin) =>
+        !jellyfin && item.Type != EmbyItemType.Person && Supports(item);
+
+    /// <summary>
+    /// 移除识别之前那一句问话。菜单上的那一条和表里「移除识别」那一段说的是同一件事，所以只有这一份：
+    /// 重置会把服务器上这个条目的元数据整个换掉，手改过的片名、简介和分级一起没掉 —— 两处各写一句，
+    /// 迟早一处说轻了。
+    /// </summary>
+    public static string RemovePrompt(string name) =>
+        $"将重置服务器上「{name}」的元数据，之后它不再对上任何一部片子。"
+        + "手改过的片名、简介和分级会一起没掉，此操作无法撤销。";
+
+
     /// <summary>一家刮削源的标识符输入框该写什么字。</summary>
     public static string FieldLabel(string providerName) => $"{providerName} {LabelSuffix}";
 

@@ -628,6 +628,40 @@ internal static partial class ItemCommands
         });
 
     /// <summary>
+    /// 移除识别：「更多」菜单上那一条。把服务器上这个条目的元数据整个重置掉（<c>POST /Items/Metadata/Reset</c>）。
+    /// <para>
+    /// 先问一句再发 —— 这不是「刷新元数据」那条「缺什么补什么」，重置会把现有的元数据整份换掉，手改过的片名、
+    /// 简介和分级一起没掉。话在 Core（<see cref="ItemIdentify.RemovePrompt"/>），和识别表里那一段共用同一句：
+    /// 同一个动作在两处各写一句，迟早一处说轻了。
+    /// </para>
+    /// <para>
+    /// 做完必须重读这一页：卡片上的片名和简介都来自被重置掉的那一份，不重读就还挂着旧字。
+    /// </para>
+    /// </summary>
+    private static Task ResetMetadataAsync(
+        EmbySessionScope session,
+        IShellActions shell,
+        FrameworkElement owner,
+        CardItem card,
+        Action? changed) =>
+        GuardAsync(shell, "移除识别失败", async () =>
+        {
+            if (Root(owner) is not { } root) return;
+
+            var item = card.Item;
+
+            var agreed = await ConfirmDialog.ForLibrary(owner)(
+                $"移除「{item.Name}」的识别", ItemIdentify.RemovePrompt(item.Name), "移除识别").ConfigureAwait(true);
+            if (!agreed) return;
+
+            await TellAsync(session, (client, token) => client.ResetMetadataAsync(item.Id, token),
+                shell, ItemCommand.ResetMetadata).ConfigureAwait(true);
+
+            shell.Notify($"已移除「{item.Name}」的识别");
+            changed?.Invoke();
+        });
+
+    /// <summary>
     /// 刷新元数据信息：先照 Emby 网页端那张表问一遍（一档刷新模式加两颗替换开关），再按选的那一档发出去。
     /// <para>
     /// 这一条从前是「缺什么补什么、现有的一个字不动」直接发、什么都不问；改成先弹表，是因为同一张表上还有

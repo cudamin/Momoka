@@ -194,7 +194,9 @@ public static class ItemMenu
             ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item),
             ItemCommand.AddToPlaylist => kind is MediaServerKind.Emby or MediaServerKind.Jellyfin
                 && (item is null || CanAddToPlaylist(item, jellyfin: kind == MediaServerKind.Jellyfin)),
-            ItemCommand.ResetMetadata or ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
+            ItemCommand.ResetMetadata => kind == MediaServerKind.Emby && IsAdministrator(permissions)
+                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false)),
+            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
             ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
                 or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
             _ => true
@@ -249,6 +251,10 @@ public static class ItemMenu
     {
         if (command == ItemCommand.RemoveFromLibrary) return fnNas;
         if (command == ItemCommand.RemoveContinueWatching) return fnNas;
+
+        // 移除识别只有 Emby 有那条接口；Jellyfin、飞牛和 Plex 都没有能替代它的一趟。
+        if (command == ItemCommand.ResetMetadata) return !jellyfin && !fnNas && !plex;
+
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions) return true;
         if (fnNas) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
             or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite or ItemCommand.OpenSeries
@@ -550,7 +556,15 @@ public static class ItemMenu
             if (IsFile(item) && CanManageSubtitles(permissions))
                 rows.Add(new(ItemCommand.Subtitles, jellyfin ? "修改字幕" : "搜索字幕…"));
             if (ItemIdentify.Supports(item) && IsAdministrator(permissions))
+            {
                 rows.Add(new(ItemCommand.Identify, jellyfin ? "刮削元数据" : "识别"));
+
+                // 2026-11-28 用户令：识别那一叠里加一条「移除识别…」。范围照网页端 canIdentify 那一份
+                // （集和季都没有，它们跟着所属的剧走），另加服务器这一层：重置只有 Emby 有，人物不在
+                // 其中（同 ItemBatch.Allowed）。确认之后才发，话在 ItemIdentify.RemovePrompt。
+                if (ItemIdentify.SupportsRemoval(item, jellyfin))
+                    rows.Add(new(ItemCommand.ResetMetadata, "移除识别…"));
+            }
             if (IsAdministrator(permissions) && (!library || CanRefreshLibrary(item)))
                 rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
         }

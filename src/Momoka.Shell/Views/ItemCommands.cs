@@ -591,6 +591,11 @@ internal static partial class ItemCommands
                 _ = IdentifyAsync(scope, shell, owner, card, changed);
                 break;
 
+            // 「更多」菜单里的「移除识别…」：和批量那一层同一个接口，先问一句再发。
+            case ItemCommand.ResetMetadata:
+                _ = ResetMetadataAsync(scope, shell, owner, card, changed);
+                break;
+
             case ItemCommand.ManageVersions:
                 _ = FnNasVersionsAsync(scope, shell, owner, card, changed, removed);
                 break;
@@ -926,6 +931,7 @@ internal static partial class ItemCommands
             ItemCommand.ChangeCover => 0xE91B,
             ItemCommand.Subtitles => 0xED1E,
             ItemCommand.Identify => 0xE774,
+            ItemCommand.ResetMetadata => 0xE8E4,
             ItemCommand.ManageVersions => 0xE8F1,
             ItemCommand.FnNasMatch => 0xE774,
             ItemCommand.FnNasUnmatch => 0xE8D9,
