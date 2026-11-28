@@ -12,6 +12,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Media;
+using Momoka.Shell.ViewModels;
 using Windows.Foundation;
 using Windows.Media.Playback;
 using MediaSource = Windows.Media.Core.MediaSource;
@@ -25,6 +26,9 @@ public sealed partial class CardPreview : UserControl
     private const int ExitMs = 167;
     private const int ArtworkFadeMs = 200;
     private const double PanelPadding = 19;
+
+    /// <summary>右上角那颗动作键与标题之间的空隙（面板内边距之外，另留这一段）。</summary>
+    private const double HeadingActionGap = 12;
     private CompositionPropertySet? _state;
 
     /// <summary>
@@ -39,10 +43,17 @@ public sealed partial class CardPreview : UserControl
     private BitmapImage? _pendingArtwork;
     private Storyboard? _artworkFade;
     private CardItem? _card;
+
+    /// <summary>订阅模式下正被画的那张订阅卡；与 <see cref="_card"/> 二选一。</summary>
+    private MoviePilotSubscriptionCard? _subscription;
+
+    /// <summary>音乐专辑的封面是正方形：媒体视口按 1:1 量，不把图上下裁掉。</summary>
+    private bool _album;
     private bool _running;
     private bool _shown;
     private int _generation;
     private bool _watchingMotion;
+    private readonly AnimatedPoster _previewAnimation;
 
     /// <summary>
     /// 悬停面板里的预告片：静音、循环、不接收指针，盖在静态宽图上面。没有预告、读取失败或面板收起时
@@ -58,6 +69,8 @@ public sealed partial class CardPreview : UserControl
     public CardPreview()
     {
         InitializeComponent();
+        _previewAnimation = new AnimatedPoster(PreviewImage, preview: true);
+        _ = new AnimatedPoster(LogoImage, preview: true);
         Panel.Visibility = Visibility.Collapsed;
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -83,6 +96,9 @@ public sealed partial class CardPreview : UserControl
 
     internal event EventHandler? PlayRequested;
     internal event EventHandler? DetailsRequested;
+
+    /// <summary>订阅面板右上角「编辑订阅」被点：由宿主接上这条订阅的编辑窗口。</summary>
+    internal event EventHandler? EditRequested;
     internal FrameworkElement PlayAnchor => PlayButton;
     internal FrameworkElement DetailsAnchor => DetailsButton;
 
@@ -90,7 +106,16 @@ public sealed partial class CardPreview : UserControl
     {
         Width = width;
         Height = double.NaN;
-        Media.MinHeight = CardPreviewPlacement.MediaHeight(Math.Max(0, width - (PanelPadding * 2)));
+        ApplyMediaHeight();
+    }
+
+    /// <summary>影视是 2:1 的宽条；音乐专辑按 1:1 的正方形封面量，不上下裁切。</summary>
+    private void ApplyMediaHeight()
+    {
+        var inner = Math.Max(0, Width - (PanelPadding * 2));
+        Media.MinHeight = _album
+            ? CardPreviewPlacement.SquareMediaHeight(inner)
+            : CardPreviewPlacement.MediaHeight(inner);
     }
 
     internal void Show(CardItem card)
@@ -104,20 +129,92 @@ public sealed partial class CardPreview : UserControl
             PreviewImage.Source = card.Poster;
             _card = card;
         }
+        _subscription = null;
+        _album = card.Item.Type == EmbyItemType.MusicAlbum;
+        ApplyMediaHeight();
+        SubscriptionBlock.Visibility = Visibility.Collapsed;
         LogoImage.Source = null;
         LogoSlot.Visibility = Shown(ItemArtwork.Plate(card.Item) is not null);
         TitleText.Text = card.Title;
         ApplyFacts(card.Item);
+        ArtistText.Text = _album ? card.Subtitle : "";
+        ArtistText.Visibility = Shown(_album && ArtistText.Text.Length > 0 && ArtistText.Text != MetaText.Text);
         ResumeText.Text = CardPreviewText.Resume(card.Item);
         ResumeBlock.Visibility = Shown(ResumeText.Text.Length > 0);
         ResumeProgress.Value = CardPreviewText.Progress(card.Item);
         AutomationProperties.SetName(ResumeProgress, $"观看进度 {ResumeText.Text}");
         PlayButton.Visibility = card.PlayVisibility;
+        EditSubscriptionSlot.Visibility = Visibility.Collapsed;
         PlayText.Text = CardPreviewText.PlayLabel(card.Item);
         AutomationProperties.SetName(PlayButton, card.Item.HasResumePosition ? card.PlayActionTip : PlayText.Text);
         ToolTipService.SetToolTip(PlayButton, PlayText.Text);
         AutomationProperties.SetName(DetailsButton, $"查看{card.Title}详情");
         Heading.Margin = new Thickness(0, 0, card.PlayVisibility == Visibility.Visible ? 116 : 0, 0);
+    }
+
+    /// <summary>
+    /// 订阅封面的悬停预览（2026-11-24 用户令「给主页订阅列表也加悬浮」）。面板、撑开动画与摆位都沿用
+    /// 媒体卡那一份；订阅没有播放与续播，右上播放键换成「编辑订阅」，底部列订阅进度、订阅用户与上次更新
+    /// （订阅状态行同日按用户令整行删除）。
+    /// </summary>
+    internal void ShowSubscription(MoviePilotSubscriptionCard card)
+    {
+        StopTrailer();
+        Panel.Visibility = Visibility.Visible;
+        if (!ReferenceEquals(_subscription, card))
+        {
+            StopArtworkFade();
+            _pendingArtwork = null;
+            PreviewImage.Source = card.Poster;
+            _subscription = card;
+            _card = null;
+        }
+        LogoSlot.Visibility = Visibility.Collapsed;
+        LogoImage.Source = null;
+        TitleText.Text = card.Title;
+        _album = false;
+        ApplyMediaHeight();
+        ArtistText.Text = "";
+        ArtistText.Visibility = Visibility.Collapsed;
+        ApplySubscriptionFacts(card);
+        ResumeBlock.Visibility = Visibility.Collapsed;
+        SubscriptionBlock.Visibility = Visibility.Visible;
+        SubscriptionProgressText.Text = card.ProgressCount;
+        SubscriptionUserText.Text = card.SubscriberName;
+        SubscriptionUpdatedText.Text = card.UpdatedText;
+        SubscriptionProgressRow.Visibility = Shown(SubscriptionProgressText.Text.Length > 0);
+        SubscriptionUserRow.Visibility = Shown(card.SubscriberVisibility == Visibility.Visible && SubscriptionUserText.Text.Length > 0);
+        SubscriptionUpdatedRow.Visibility = Shown(SubscriptionUpdatedText.Text.Length > 0);
+        PlayButton.Visibility = Visibility.Collapsed;
+        ShowEditSubscription();
+        AutomationProperties.SetName(DetailsButton, $"查看{card.Title}订阅详情");
+    }
+
+    /// <summary>
+    /// 订阅面板右上角的「编辑订阅」：按钮与播放键同格同档几何，标题要按它的实际宽度让位 ——
+    /// 中英文案长短不同，量一次比写死一个数稳。按钮在外层留白里没有自己的 Margin，量到的就是按钮本身；
+    /// 面板在 <see cref="Prepare"/> 定高之前调用这里，让标题的换行与面板高度一次算准。
+    /// </summary>
+    private void ShowEditSubscription()
+    {
+        EditSubscriptionSlot.Visibility = Visibility.Visible;
+        EditSubscriptionButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Heading.Margin = new Thickness(0, 0, EditSubscriptionButton.DesiredSize.Width + HeadingActionGap, 0);
+    }
+
+    /// <summary>订阅的资料行：评分、来源／编号／类型／季，概要单独一行；没有的项不占位。</summary>
+    private void ApplySubscriptionFacts(MoviePilotSubscriptionCard card)
+    {
+        MetaText.Text = card.Meta;
+        MetaText.Visibility = Shown(MetaText.Text.Length > 0);
+        GenresText.Text = "";
+        GenresText.Visibility = Visibility.Collapsed;
+        RatingText.Text = card.HasRating ? card.RatingText : "";
+        RatingBlock.Visibility = Shown(card.HasRating);
+        AutomationProperties.SetName(RatingText, $"评分 {RatingText.Text}");
+        FactsBlock.Visibility = Shown(card.HasRating || MetaText.Text.Length > 0);
+        OverviewText.Text = card.Overview;
+        OverviewText.Visibility = Shown(OverviewText.Text.Length > 0);
     }
 
     /// <summary>
@@ -138,18 +235,27 @@ public sealed partial class CardPreview : UserControl
         OverviewText.Visibility = Shown(OverviewText.Text.Length > 0);
     }
 
+    /// <summary>订阅海报晚到时补上主图；横版背景已经铺好时不替换。</summary>
+    internal void SetSubscriptionPoster(BitmapImage? poster)
+    {
+        if (poster is null || !_shown || _subscription is null) return;
+        if (ReferenceEquals(_previewAnimation.OriginalSource, poster)) return;
+        if (PreviewImage.Source is not null) return;
+        PreviewImage.Source = poster;
+    }
+
     internal void SetArtwork(BitmapImage? artwork)
     {
         if (artwork is null || !_shown) return;
         if (_running || _artworkFade is not null) { _pendingArtwork = artwork; return; }
-        if (ReferenceEquals(PreviewImage.Source, artwork)) return;
+        if (ReferenceEquals(_previewAnimation.OriginalSource, artwork)) return;
         if (!HomeMotion.AnimationsEnabled || PreviewImage.Source is null)
         {
             PreviewImage.Source = artwork;
             return;
         }
 
-        // 两张图共用随封面撑开的表面。新图在不透明旧图上渐显，混合时不会闪出底色。
+        // 过渡层保持首帧，交给主图后才播放，避免淡入结束时动画倒回第一帧。
         TransitionImage.Source = artwork;
         var board = new Storyboard();
         var animation = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(ArtworkFadeMs) };
@@ -327,7 +433,11 @@ public sealed partial class CardPreview : UserControl
         _state ??= compositor.CreatePropertySet();
         if (!_running) _state.InsertScalar("Progress", _shown ? 1 : 0);
         _clip ??= compositor.CreateRectangleClip();
-        _clip.TopLeftRadius = _clip.TopRightRadius = _clip.BottomLeftRadius = _clip.BottomRightRadius = new Vector2(16);
+        var corners = Surface.CornerRadius;
+        _clip.TopLeftRadius = new Vector2((float)corners.TopLeft);
+        _clip.TopRightRadius = new Vector2((float)corners.TopRight);
+        _clip.BottomRightRadius = new Vector2((float)corners.BottomRight);
+        _clip.BottomLeftRadius = new Vector2((float)corners.BottomLeft);
         ElementCompositionPreview.GetElementVisual(Panel).Clip = _clip;
         // XAML 命中测试会读取 InsetClip；RectangleClip 只负责圆角绘制。
         _hitClip ??= compositor.CreateInsetClip();
@@ -439,6 +549,8 @@ public sealed partial class CardPreview : UserControl
         StopArtworkFade();
         StopTrailer();
         _card = null;
+        _subscription = null;
+        _album = false;
         Panel.Visibility = Visibility.Collapsed;
         PreviewImage.Source = TransitionImage.Source = LogoImage.Source = null;
     }
@@ -531,5 +643,6 @@ public sealed partial class CardPreview : UserControl
 
     private void OnPlayClicked(object sender, RoutedEventArgs e) => PlayRequested?.Invoke(this, EventArgs.Empty);
     private void OnDetailsClicked(object sender, RoutedEventArgs e) => DetailsRequested?.Invoke(this, EventArgs.Empty);
+    private void OnEditSubscriptionClicked(object sender, RoutedEventArgs e) => EditRequested?.Invoke(this, EventArgs.Empty);
     private static Visibility Shown(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 }

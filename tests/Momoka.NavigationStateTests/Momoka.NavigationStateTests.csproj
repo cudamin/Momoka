@@ -11,6 +11,8 @@
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/LibraryRequest.cs" Link="Production/LibraryRequest.cs" />
+    <!-- GoBack 逐字抽到本夹具里；它先问页面的 IShellBackHandler，接口本身无框架依赖，按生产文件链接。 -->
+    <Compile Include="../../src/Momoka.Shell/Views/IShellContent.cs" Link="Production/IShellContent.cs" />
   </ItemGroup>
   <UsingTask TaskName="ExtractNavigationStateSources" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
@@ -36,7 +38,7 @@
         var musicNavigation = read("ShellPage.Music.cs");
         var generated = "// Extracted verbatim from this tree; HWND/Frame/ViewModel boundaries are substitutes.\n#nullable enable\n" +
             "using System.ComponentModel;\nusing Microsoft.Extensions.DependencyInjection;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Navigation;\nusing Microsoft.UI.Xaml.Media.Animation;\n" +
-            "using Momoka.Emby;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Music;\nusing Momoka.Services;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.Services;\nusing Momoka.Shell.ViewModels;\nnamespace Momoka.Shell.Views;\n" +
+            "using Momoka.Emby;\nusing Momoka.Diagnostics;\nusing Momoka.Infrastructure;\nusing Momoka.Music;\nusing Momoka.Services;\nusing Momoka.MoviePilot;\nusing Momoka.Shell.ViewModels;\nnamespace Momoka.Shell.Views;\n" +
             between(shell, "public sealed record Crumb(", "\n\n/// <summary>") +
             "\npublic sealed partial class MusicLibraryPage : Page\n{\n" +
             between(music, "    protected override async void OnNavigatedTo(NavigationEventArgs args)", "\n    /// <summary>\n    /// 搜索框的宽度") +
@@ -60,4 +62,10 @@
     <ExtractNavigationStateSources SourceRoot="$(NavigationSourceRoot)" OutputSource="$(IntermediateOutputPath)NavigationStateSources.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)NavigationStateSources.g.cs" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+    <Using Include="Momoka.Shell.Localization" />
+  </ItemGroup>
 </Project>

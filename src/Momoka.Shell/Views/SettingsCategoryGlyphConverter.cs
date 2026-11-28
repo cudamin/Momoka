@@ -27,7 +27,6 @@ public sealed class SettingsCategoryGlyphConverter : IValueConverter
         // 字形语义核对：WinUI Gallery Samples/Iconography/IconsData.json
         // @ 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7。
         ["播放器"] = 0xE768,       // Play
-        ["播放工具"] = 0xE90F,     // Repair
         ["播放行为"] = 0xE81C,     // History（续播、进度）
         ["字幕"] = 0xF15F,         // ClosedCaptionsInternational
         ["弹幕"] = 0xE8F2,         // ChatBubbles
@@ -36,7 +35,6 @@ public sealed class SettingsCategoryGlyphConverter : IValueConverter
         ["主页"] = 0xE80F,         // Home
         ["界面"] = 0xE771,         // Personalize
         ["快捷键"] = 0xEDA7,       // KeyboardShortcut
-        ["本机整理"] = 0xE8DE,     // MoveToFolder
         ["关于"] = 0xE946,         // Info
         ["服务器"] = 0xE753,       // Cloud（远端服务器）
         ["诊断"] = 0xE9D9,         // Diagnostic
@@ -77,8 +75,7 @@ public sealed class SettingsCategoryGlyphConverter : IValueConverter
         ["修改密码"] = 0xE72E,     // Lock
         ["播放偏好"] = 0xE768,     // Play
         ["外观"] = 0xE790,         // Color（调色板）
-        ["网页控制台"] = 0xE774,   // Globe
-        ["恢复默认"] = 0xE72C      // Refresh（还原、重来一遍）
+        ["网页控制台"] = 0xE774    // Globe
     };
 
     public object Convert(object value, Type targetType, object parameter, string language) =>

@@ -31,7 +31,7 @@ public sealed partial class SettingsViewModel
     /// 「弹幕」分类下的四张卡：开关与匹配、来源与聚合、显示与外观、类型与屏蔽。
     /// <para>
     /// 2026-10-27 用户令拆卡，同一天又令删掉「应用凭据」卡。2026-11-02 接 danmu_api 时新增「来源与聚合」卡：
-    /// 每个人填自己部署的地址与令牌，Momoka 不提供公共服务。三张旧卡的实例继续保留，来源卡也走
+    /// 每个人填自己部署的地址，Momoka 不提供公共服务。三张旧卡的实例继续保留，来源卡也走
     /// <see cref="SettingSection.UpdateRows"/> 原地增删行，行数归零时整张收起。
     /// </para>
     /// </summary>
@@ -61,21 +61,21 @@ public sealed partial class SettingsViewModel
         if (settings.Enabled && DandanPlayMatching.CanRender(Settings.Mpv))
         {
             sourceRows.Add(Choice("弹幕来源", DanmakuSources, () => settings.Source, value => settings.Source = value,
-                "每个人填自己部署的 danmu_api；Momoka 不提供公共服务。两者合并会同时请求两个来源，"
+                "每个人填自己部署的 danmu_api；Momoka 不提供公共服务。两者合并会请求当前可用的来源，"
                 + "并消耗弹弹play 的共享额度。",
                 after: RefreshDanmakuRows));
             if (DanmakuSourceRules.IncludesDanmuApi(settings.Source))
             {
                 sourceRows.Add(Text("danmu_api 地址", "http://192.168.1.10:9321",
                     () => settings.DanmuApiBaseUrl, value => settings.DanmuApiBaseUrl = value,
-                    "只填服务根地址，不要带令牌；令牌在下一行单独填写。",
+                    "只填服务根地址，不要带令牌。仅支持原本允许无令牌访问的部署。",
                     after: RefreshDanmakuRows));
-                var tokenRow = new SettingSecretRow("danmu_api 令牌",
-                    value => settings.ProtectedDanmuApiToken = DanmuApiToken.Protect(_secretProtector, value),
-                    () => !string.IsNullOrEmpty(settings.ProtectedDanmuApiToken),
-                    TrySaveDanmuApiToken, RefreshDanmakuRows);
-                tokenRow.Restate("可选。服务未启用令牌时留空；保存后不回填明文，也不进入配置备份。");
-                sourceRows.Add(tokenRow);
+                if (settings.HasLegacyDanmuApiToken())
+                    sourceRows.Add(Fact("danmu_api 旧令牌", "清除旧令牌后才能查询允许无令牌访问的部署。",
+                        "", "清除旧令牌", () =>
+                        {
+                            if (settings.TryClearLegacyDanmuApiToken(TrySaveDanmuApiToken)) RefreshDanmakuRows();
+                        }));
             }
         }
 
@@ -101,17 +101,19 @@ public sealed partial class SettingsViewModel
                 if (settings.DensityMode != 2)
                     displayRows.Add(Toggle("智能防挡弹幕", "在本地避免弹幕相互重叠和追尾。",
                         () => settings.PreventOverlap, value => settings.PreventOverlap = value, after: ApplyDanmakuSettings));
-                displayRows.Add(Slider("不透明度（%）", 10, 100, 5, () => settings.Opacity, value => settings.Opacity = value, after: ApplyDanmakuSettings));
-                displayRows.Add(Slider("字号", 20, 64, 2, () => settings.FontSize, value => settings.FontSize = value,
+                displayRows.Add(Slider("弹幕不透明度（%）", 10, 100, 5, () => settings.Opacity, value => settings.Opacity = value,
+                    "调整弹幕文字的整体不透明度，数值越低越不遮挡画面。", after: ApplyDanmakuSettings));
+                displayRows.Add(Slider("弹幕字号", 20, 64, 2, () => settings.FontSize, value => settings.FontSize = value,
                     "独立于字幕字号；缩放方式由「弹幕随窗口缩放」控制。", after: ApplyDanmakuSettings));
-                displayRows.Add(Slider("弹幕速度（倍）", 0.5, 2, 0.1, () => settings.Speed, value => settings.Speed = value, after: ApplyDanmakuSettings));
+                displayRows.Add(Slider("弹幕速度（倍）", 0.5, 2, 0.1, () => settings.Speed, value => settings.Speed = value,
+                    "调整滚动弹幕横穿画面的移动速度倍率；小于 1 倍更慢，大于 1 倍更快。", after: ApplyDanmakuSettings));
                 displayRows.Add(Toggle("弹幕速度同步播放倍数", "开启时弹幕随播放倍数加速；关闭时补偿播放倍数，保持弹幕移动速度。",
                     () => settings.SpeedSyncPlayback, value => settings.SpeedSyncPlayback = value, after: ApplyDanmakuSettings));
                 displayRows.Add(DanmakuFont(settings));
                 displayRows.Add(Toggle("弹幕粗体", "使用所选字体的粗体。", () => settings.Bold, value => settings.Bold = value, after: ApplyDanmakuSettings));
-                displayRows.Add(Choice("描边类型", DanmakuBorderStyles, () => settings.BorderStyle, value => settings.BorderStyle = value,
+                displayRows.Add(Choice("弹幕描边类型", DanmakuBorderStyles, () => settings.BorderStyle, value => settings.BorderStyle = value,
                     "描边、加粗黑边或右下方 45° 投影。", after: ApplyDanmakuSettings));
-                displayRows.Add(Slider("显示区域（%）", 25, 100, 25, () => settings.Area, value => settings.Area = value,
+                displayRows.Add(Slider("弹幕显示区域（%）", 25, 100, 25, () => settings.Area, value => settings.Area = value,
                     "25% 顶部四分之一、50% 半屏、75% 四分之三、100% 全屏。", after: ApplyDanmakuSettings));
                 displayRows.Add(Slider("同屏弹幕上限", 10, 100, 10, () => settings.Density, value => settings.Density = (int)value,
                     "达到上限后丢弃新弹幕，不保证所有弹幕都能显示。", after: ApplyDanmakuSettings));
@@ -135,11 +137,11 @@ public sealed partial class SettingsViewModel
         return
         [
             new SettingSection(DanmakuCategory, "弹幕",
-                "参考 B 站的显示与屏蔽设置。弹幕使用独立画面叠加层，不占用字幕轨道；支持内置播放器的集成和独占模式。",
+                "弹幕使用独立画面叠加层，不占用字幕轨道；支持内置播放器的集成和独占模式。",
                 rows),
             new SettingSection(DanmakuCategory, "来源与聚合",
                 "弹弹play 使用 Momoka 内置凭据；danmu_api 需要你自己部署并填写地址。"
-                + "两者合并会同时请求两个来源，并消耗弹弹play 的共享额度。",
+                + "两者合并会请求当前可用的来源，并消耗弹弹play 的共享额度。",
                 sourceRows),
             new SettingSection(DanmakuCategory, "显示与外观",
                 "弹幕开关、输入栏和画面上的大小与疏密；改完立刻作用到正在播的片子。", displayRows),
@@ -209,7 +211,7 @@ public sealed partial class SettingsViewModel
             var rebuilt = new SettingsCategoryGroup("Momoka");
             foreach (var entry in momoka.Entries.Where(entry => entry.Label != DanmakuCategory))
             {
-                rebuilt.Add(entry.Label, entry.SourceKey, entry.Route, entry.CardCategory);
+                rebuilt.Add(entry.Label, entry.SourceKey, entry.Route, entry.CardCategory, entry.SourceDisplayName);
                 if (entry.Label == "字幕" && available) rebuilt.Add(DanmakuCategory);
             }
             ReplaceCategories(groups.Select(group => ReferenceEquals(group, momoka) ? rebuilt : group).ToArray());

@@ -14,6 +14,8 @@ internal static class Program
     {
         RegisterMotion();
         RegisterPage();
+        RegisterCaptionGeometry();
+        HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
         Cases.Add(("poster/demand-waits-for-tree-and-captures-own-gate", () =>
         {
@@ -380,6 +382,94 @@ internal static class Program
         });
     }
 
+    private static void RegisterCaptionGeometry()
+    {
+        Case("poster/fold-caption-prefers-episode-subtitle-and-falls-back-to-title", () =>
+        {
+            var card = new PosterCard();
+            Equal(100d, card.FoldCaptionBottomIn(card)!.Value, "episode row protects its real subtitle bottom");
+            card.SourceLine.TestTop = 500;
+            Equal(100d, card.FoldCaptionBottomIn(card)!.Value, "account/source text does not redefine the episode line");
+            card.SubLine.Visibility = Visibility.Collapsed;
+            Equal(76d, card.FoldCaptionBottomIn(card)!.Value, "a hidden subtitle protects the title instead");
+            card.SubLine.Visibility = Visibility.Visible;
+            card.SubLine.Text = "  \t";
+            Equal(76d, card.FoldCaptionBottomIn(card)!.Value, "an empty subtitle also uses the laid-out title");
+            card.SubLine.Text = "S01E07 - Episode 7";
+            card.SubLine.ActualHeight = 0;
+            Check(card.FoldCaptionBottomIn(card) is null, "an existing episode line waits until its actual height is ready");
+            card.SubLine.Visibility = Visibility.Collapsed;
+            card.TitleLine.Text = "";
+            Check(card.FoldCaptionBottomIn(card) is null, "no visible caption cannot become a guessed bound");
+        });
+        Case("poster/fold-caption-ignores-hover-press-and-ancestor-animation", () =>
+        {
+            var space = new FrameworkElement();
+            var ancestor = new FrameworkElement
+            {
+                TestParent = space,
+                RenderTransform = new TranslateTransform { Y = 92 }
+            };
+            var card = new PosterCard
+            {
+                TestTop = 140,
+                TestParent = ancestor,
+                RenderTransform = new TranslateTransform { Y = -35 }
+            };
+            var rootMotion = (CompositeTransform)card.Root.RenderTransform!;
+            rootMotion.ScaleY = 1.4;
+            rootMotion.TranslateY = 120;
+            rootMotion.CenterY = 50;
+            Equal(240d, card.FoldCaptionBottomIn(space)!.Value, "only the stable card top and Root-local text height count");
+            Equal(-35d, ((TranslateTransform)card.RenderTransform!).Y, "measurement cannot stop the card animation");
+            Equal(1.4, rootMotion.ScaleY, "measurement cannot reset hover scaling");
+            Equal(120d, rootMotion.TranslateY, "measurement cannot reset press/removal translation");
+            card.TestTop = double.NaN;
+            Check(card.FoldCaptionBottomIn(space) is null, "non-finite layout remains unmeasurable");
+        });
+        Case("page/recycled-caption-data-rechecks-without-any-outer-resize", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.UpdateFold();
+            scene.AssertFlowOnly();
+            scene.ResumeCard.SubLine.TestTop = 130;
+            scene.ResumeCard.ChangeCard();
+            Equal(1, scene.Page.DispatcherQueue!.PendingCount, "production CardChanged publishes a geometry wakeup");
+            scene.Drain();
+            scene.AssertOverlayOnly();
+        });
+        foreach (var lineName in new[] { "TitleLine", "SubLine" })
+            foreach (var loaded in new[] { true, false })
+                Case($"page/caption-only-{lineName}-{(loaded ? "loaded" : "size")}-wakeup-rechecks-unchanged-outer-layout", () =>
+                {
+                    HomeMotion.AnimationsEnabled = false;
+                    var scene = new Scene();
+                    scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+                    var rowHeight = scene.FillerRow.ActualHeight;
+                    var viewportHeight = scene.Page.Scroller.ActualHeight;
+                    var watched = lineName == "SubLine" ? scene.ResumeCard.SubLine : scene.ResumeCard.TitleLine;
+                    if (lineName == "TitleLine") scene.ResumeCard.SubLine.Visibility = Visibility.Collapsed;
+                    watched.ActualHeight = 0;
+                    scene.Page.UpdateFold();
+                    scene.AssertFlowOnly();
+                    watched.ActualHeight = 18;
+                    watched.TestTop = 130;
+                    if (loaded) watched.RaiseLoaded();
+                    else watched.RaiseSizeChanged();
+                    Equal(1, scene.Page.DispatcherQueue!.PendingCount, "real caption XAML events reach the real page scheduler");
+                    scene.Drain();
+                    Check(scene.Page.ViewModel.LibraryOnBanner, "a newly measured caption near the bottom must move up immediately");
+                    scene.AssertOverlayOnly();
+                    Equal(rowHeight, scene.FillerRow.ActualHeight, "the outer row did not resize");
+                    Equal(viewportHeight, scene.Page.Scroller.ActualHeight, "the viewport did not resize");
+                    scene.Page.Release();
+                    watched.RaiseSizeChanged();
+                    Equal(0, scene.Page.DispatcherQueue.PendingCount, "late caption notifications cannot resurrect a released page");
+                });
+    }
+
     private static void RegisterPage()
     {
         foreach (var preference in new[] { HomeLibraryPlacement.Auto, HomeLibraryPlacement.OnCarousel })
@@ -543,14 +633,16 @@ internal static class Program
             page.ScrollHeader(100);
             Equal(HomeHeaderMode.Revealed, page.HeaderMode, "pending restore does not hide");
             page.SetPendingHeaderRestore(null);
-            page.BeginHeaderRestore(12);
+            page.BeginHeaderRestore(500);
             page.ScrollHeader(500);
-            page.CompleteHeaderRestore(11);
+            page.CompleteHeaderRestore(0);
             Check(page.RestoringHeader, "old completion does not end this restore");
             page.ScrollHeader(550);
             Equal(HomeHeaderMode.Revealed, page.HeaderMode, "restore still visible");
-            page.CompleteHeaderRestore(12);
-            Check(!page.RestoringHeader, "matching completion ends restore");
+            page.CompleteHeaderRestore(1);
+            Check(page.RestoringHeader, "completion alone does not end the layout period");
+            page.ExpireHeaderRestore();
+            Check(!page.RestoringHeader, "finite layout period ends restore");
             page.ScrollHeader(580);
             Equal(HomeHeaderMode.Hidden, page.HeaderMode, "new user scroll hides");
             page.FocusHeaderScroll();
@@ -559,22 +651,84 @@ internal static class Program
             page.ScrollHeader(0);
             Equal(HomeHeaderMode.Top, page.HeaderMode, "top is transparent");
         });
+        Case("page/header-return-completion-at-wrong-offset-retries-with-original-target", () =>
+        {
+            var page = new HomePage();
+            page.BeginHeaderRestore(300);
+            Equal(300d, page.Scroller.Requests.Single().Offset, "initial requested position");
+            page.CompleteHeaderRestore(1);
+            Equal(2, page.Scroller.Requests.Count, "completed request at zero is repaired");
+            Equal(300d, page.Scroller.Requests.Last().Offset, "original target survives completion");
+            page.ScrollHeader(300);
+            page.CompleteHeaderRestore(2);
+            page.ScrollHeader(0);
+            Equal(3, page.Scroller.Requests.Count, "late focus movement is repaired during layout");
+            page.ScrollHeader(300);
+            page.CompleteHeaderRestore(3);
+            page.ExpireHeaderRestore();
+            Equal(0, page.Scroller.HandlerCount, "layout completion releases user-input handlers");
+            page.ScrollHeader(120);
+            Equal(3, page.Scroller.Requests.Count, "user remains free after layout period");
+        });
+        Case("page/header-return-keeps-target-through-clamped-extent-and-ignores-sync-old-completion", () =>
+        {
+            var page = new HomePage();
+            page.Scroller.ScrollableHeight = 100;
+            page.BeginHeaderRestore(300);
+            Equal(100d, page.Scroller.Requests.Single().Offset, "initial request clamps to current extent");
+            page.ScrollHeader(100);
+            page.CompleteHeaderRestore(1);
+            page.Scroller.BeforeScrollRequest = () => page.CompleteHeaderRestore(1);
+            page.Scroller.ScrollableHeight = 1000;
+            page.TickHeaderRestore();
+            Equal(2, page.Scroller.Requests.Count, "extent recovery submits one request despite old completion");
+            Equal(300d, page.Scroller.Requests.Last().Offset, "extent recovery uses original position");
+            page.Release();
+            Equal(0, page.Scroller.HandlerCount, "leave detaches input handlers");
+            page.TickHeaderRestore();
+            page.CompleteHeaderRestore(2);
+            Equal(2, page.Scroller.Requests.Count, "late callbacks after leave cannot scroll");
+        });
+        Case("page/header-return-releases-for-pointer-navigation-key-and-native-interaction", () =>
+        {
+            foreach (var kind in new[] { "wheel", "pointer", "key", "interaction" })
+            {
+                var page = new HomePage();
+                page.BeginHeaderRestore(300);
+                if (kind == "wheel" || kind == "pointer")
+                    page.Scroller.Raise(kind == "wheel" ? UIElement.PointerWheelChangedEvent : UIElement.PointerPressedEvent,
+                        new Microsoft.UI.Xaml.Input.PointerRoutedEventArgs());
+                else if (kind == "key")
+                    page.Scroller.Raise(UIElement.KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyRoutedEventArgs
+                    { Key = Windows.System.VirtualKey.Down });
+                else
+                {
+                    page.Scroller.State = Microsoft.UI.Xaml.Controls.ScrollingInteractionState.Interaction;
+                    page.ScrollHeader(120);
+                }
+                Check(!page.RestoringHeader, kind + " immediately takes over");
+                Equal(0, page.Scroller.HandlerCount, kind + " detaches input handlers");
+                page.TickHeaderRestore();
+                page.CompleteHeaderRestore(1);
+                Equal(1, page.Scroller.Requests.Count, kind + " receives no late restoration");
+            }
+        });
         Case("page/carousel-mode-restores-full-bleed-and-store-insets-without-replacing-slides", () =>
         {
             var page = new HomePage();
             var slides = page.ViewModel.Slides;
             page.Ui.EnableImmersive = false;
             page.ApplyCarousel();
-            Equal(new Thickness(36, 20, 13, 0), page.BannerZone.Margin, "store insets");
+            Equal(new Thickness(36, 20, 20, 0), page.BannerZone.Margin, "store insets");
             Equal(36d, page.Overlay.Padding.Left, "store shelf left inset");
-            Equal(13d, page.Overlay.Padding.Right, "store shelf right inset");
+            Equal(20d, page.Overlay.Padding.Right, "store shelf right inset");
             page.ActualWidth = 2560;
             page.ApplyCarousel();
             Equal(new Thickness(350, 20, 350, 0), page.BannerZone.Margin, "store caps the carousel at 1860");
             Equal(new Thickness(350, 0, 350, 0), page.Overlay.Padding, "store caps the shelves at 1860");
             page.ActualWidth = 1422;
             page.ApplyCarousel();
-            Equal(new Thickness(36, 20, 13, 0), page.BannerZone.Margin, "narrow store keeps the spine");
+            Equal(new Thickness(36, 20, 20, 0), page.BannerZone.Margin, "narrow store keeps the spine");
             Equal(new CornerRadius(16), page.BannerCard.CornerRadius, "store corners");
             Equal(0d, page.Scroller.Margin.Top, "store leaves caption room");
             Equal(24d, page.LibraryOverlay.Margin.Left, "store overlay inset");
@@ -583,7 +737,7 @@ internal static class Program
             page.NotifyAppearance(page.Ui);
             Equal(new Thickness(0), page.BannerZone.Margin, "immersive spans width");
             Equal(36d, page.Overlay.Padding.Left, "immersive shelves keep their left inset");
-            Equal(13d, page.Overlay.Padding.Right, "immersive shelves keep their right inset");
+            Equal(20d, page.Overlay.Padding.Right, "immersive shelves keep their right inset");
             Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "immersive square corners");
             Equal(-48d, page.Scroller.Margin.Top, "immersive extends through caption");
             Equal(36d, page.LibraryOverlay.Margin.Left, "immersive overlay follows shelf spine");
@@ -608,6 +762,198 @@ internal static class Program
             page.ApplyCarousel();
             Equal(new Thickness(9), page.BannerZone.Margin, "released page ignores late banner layout callbacks");
         });
+        Case("page/auto-moves-before-resume-caption-is-clipped", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.Scroller.ActualHeight = 864;
+            scene.Page.UpdateFold();
+            Check(scene.Page.ViewModel.LibraryOnBanner,
+                "resume caption bottom 860 is within the 8 DIP guard even though the library bottom 760 fits");
+            scene.AssertOverlayOnly();
+        });
+        Case("page/auto-measures-resume-caption-instead-of-library-row-bottom", () =>
+        {
+            var scene = new Scene();
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "threshold is the measured resume text line");
+            scene.LibraryRow.ActualHeight = 480;
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "unrelated library row bottom does not replace the caption");
+            scene.ResumeCard.SourceLine.TestTop = 400;
+            scene.ResumeCard.SourceLine.ActualHeight = 80;
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "the extra account line is outside the episode caption threshold");
+        });
+        Case("page/auto-caption-guard-has-an-exact-eight-dip-boundary", () =>
+        {
+            foreach (var (viewport, expected) in new[] { (868.01, false), (868d, true), (860d, true), (840d, true) })
+            {
+                HomeMotion.AnimationsEnabled = false;
+                var scene = new Scene();
+                scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+                scene.Page.Scroller.ActualHeight = viewport;
+                scene.Page.UpdateFold();
+                Equal(expected, scene.Page.ViewModel.LibraryOnBanner, "only the measured text line and eight DIP guard choose Auto");
+            }
+        });
+        Case("page/auto-caption-threshold-does-not-use-width-or-natural-banner-height", () =>
+        {
+            foreach (var width in new[] { 640d, 1280d, 2400d })
+                foreach (var naturalHeight in new[] { 200d, 900d, 1600d })
+                {
+                    HomeMotion.AnimationsEnabled = false;
+                    var scene = new Scene();
+                    scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+                    scene.Page.Banner.ActualWidth = width;
+                    scene.Page.Banner.NaturalBandHeight = naturalHeight;
+                    scene.Page.Scroller.ActualHeight = 864;
+                    scene.Page.UpdateFold();
+                    Check(scene.Page.ViewModel.LibraryOnBanner, "matching caption clipping always moves the library up");
+                }
+        });
+        Case("page/auto-folded-and-flow-layouts-reconstruct-the-same-caption-line", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            var stable = scene.Page.ReadCoversLine()!.Value.Line;
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.Scroller.ActualHeight = stable + 4;
+            scene.Page.UpdateFold();
+            scene.Drain();
+            for (var pass = 0; pass < 4; pass++)
+            {
+                scene.Page.ExpireSettle();
+                Equal(stable, scene.Page.ReadCoversLine()!.Value.Line, "fold restores the removed row and native row gap exactly once");
+                scene.Page.UpdateFold();
+                scene.AssertOverlayOnly();
+            }
+            scene.Page.ExpireSettle();
+            scene.Page.Scroller.ActualHeight = stable + 20;
+            scene.Page.UpdateFold();
+            scene.Drain();
+            scene.AssertFlowOnly();
+            Equal(stable, scene.Page.ReadCoversLine()!.Value.Line, "returning to flow keeps the original caption line");
+        });
+        Case("page/auto-uses-lowest-realized-caption-in-the-resume-shelf", () =>
+        {
+            var scene = new Scene();
+            var second = new PosterCard { TestTop = -72, TestParent = scene.FillerStrip };
+            scene.FillerStrip.RealizedCards.Add(second);
+            Equal(888d, scene.Page.ReadCoversLine()!.Value.Line, "all realized captions must fit rather than only the first card");
+            scene.FillerStrip.RealizedCards.Reverse();
+            Equal(888d, scene.Page.ReadCoversLine()!.Value.Line, "realization order cannot move the threshold");
+        });
+        Case("page/auto-cold-overlay-calibrates-in-flow-and-rechecks-once", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene(initialOn: true);
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.Scroller.ActualHeight = 864;
+            scene.Page.UpdateFold();
+            scene.AssertFlowOnly();
+            Check(scene.Page.DispatcherQueue!.PendingCount > 0, "cold cache explicitly queues a measurement after returning to flow");
+            scene.Page.ExpireSettle();
+            scene.Drain();
+            scene.AssertOverlayOnly();
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "flow calibration restores the exact caption line");
+        });
+        Case("page/auto-flow-waits-for-the-library-height-before-removing-it", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.Scroller.ActualHeight = 864;
+            scene.LibraryRow.ActualHeight = 0;
+            Check(scene.Page.ReadCoversLine() is null, "ready caption cannot replace an unmeasured library row");
+            scene.Page.UpdateFold();
+            scene.AssertFlowOnly();
+            scene.LibraryRow.ActualHeight = 240;
+            scene.LibraryRow.TestChildren.OfType<ShelfStrip>().Single().ActualHeight = 0;
+            Check(scene.Page.ReadCoversLine() is null, "the strip must be ready for a stable removed height");
+            scene.LibraryRow.TestChildren.OfType<ShelfStrip>().Single().ActualHeight = 180;
+            scene.Page.UpdateFold();
+            scene.AssertOverlayOnly();
+        });
+        Case("page/auto-overlay-cannot-borrow-the-previous-library-height", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ReadCoversLine();
+            scene.Change(true);
+            scene.Page.ViewModel.LibraryShelf = new CardShelf();
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a different library must obtain its own flow measurement");
+        });
+        Case("page/auto-overlay-strip-height-change-updates-the-default-caption-line", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ReadCoversLine();
+            scene.Change(true);
+            scene.OverlayStrip.ActualHeight += 32;
+            for (var pass = 0; pass < 3; pass++)
+                Equal(892d, scene.Page.ReadCoversLine()!.Value.Line, "current strip size changes the removed row height without accumulating");
+        });
+        Case("page/auto-caption-header-change-calibrates-once-with-current-layout", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ReadCoversLine();
+            scene.Change(true);
+            scene.FillerRow.TestChildren.OfType<ShelfHead>().Single().ActualHeight += 6;
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "changed typography requires a fresh library header measurement");
+            scene.Change(false);
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "flow measurement renews the header baseline");
+            scene.Change(true);
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "renewed baseline does not cause a second calibration");
+        });
+        Case("page/auto-without-resume-falls-back-to-the-first-following-card-shelf", () =>
+        {
+            var scene = new Scene();
+            scene.Filler.HomeKey = "recent-first";
+            scene.Below.HomeKey = "recent-later";
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "missing resume uses the first actual following card shelf");
+            scene.Page.HomeRows.Insert(1, new MoviePilotHomeRow { RowHeight = 20 });
+            scene.Page.ShelfRepeater.Elements[3] = scene.Page.ShelfRepeater.Elements[2];
+            scene.Page.ShelfRepeater.Elements[2] = scene.Page.ShelfRepeater.Elements[1];
+            scene.Page.ShelfRepeater.Elements[1] = new FrameworkElement { TestTop = 760, ActualHeight = 20 };
+            Equal(860d, scene.Page.ReadCoversLine()!.Value.Line, "a non-card row cannot be mistaken for a caption shelf");
+        });
+        Case("page/auto-missing-caption-geometry-does-not-guess-or-use-a-different-shelf", () =>
+        {
+            var scene = new Scene();
+            scene.ResumeCard.SubLine.ActualHeight = 0;
+            scene.ResumeCard.TitleLine.ActualHeight = 0;
+            Check(scene.Page.ReadCoversLine() is null, "present resume with no laid-out text must wait");
+            scene.Filler.HomeKey = "recent";
+            Check(scene.Page.ReadCoversLine() is null, "an unmeasurable first fallback does not skip to a later shelf");
+            scene.FillerStrip.RealizedCards.Clear();
+            Check(scene.Page.ReadCoversLine() is null, "unrealized horizontal cards do not trigger synthetic geometry");
+        });
+        Case("page/auto-last-library-row-has-no-useful-fold", () =>
+        {
+            var scene = new Scene();
+            scene.Page.HomeRows.RemoveAt(2);
+            scene.Page.HomeRows.RemoveAt(1);
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "the last library row cannot move a following row up");
+            scene.Page.ViewModel.LibraryOnBanner = true;
+            scene.Page.HomeRows.Clear();
+            Equal((0d, false), scene.Page.ReadCoversLine()!.Value, "a removed last row returns to flow");
+        });
+        Case("page/auto-resume-before-library-does-not-add-removed-flow-height", () =>
+        {
+            var scene = new Scene();
+            scene.Page.HomeRows.Clear();
+            scene.Page.HomeRows.Add(scene.Filler);
+            scene.Page.HomeRows.Add(scene.Library);
+            scene.Page.HomeRows.Add(scene.Below);
+            scene.Page.ShelfRepeater.Elements[0] = scene.FillerRow;
+            scene.Page.ShelfRepeater.Elements[1] = scene.LibraryRow;
+            scene.Page.SetFlowIndex(1);
+            var stable = scene.Page.ReadCoversLine()!.Value.Line;
+            scene.Page.ViewModel.LibraryOnBanner = true;
+            scene.Page.HomeRows.RemoveAt(1);
+            scene.Page.ShelfRepeater.Elements[1] = scene.Page.ShelfRepeater.Elements[2];
+            Equal(stable, scene.Page.ReadCoversLine()!.Value.Line, "a caption before the removed library does not move with it");
+        });
         Case("page/auto-return-entrance-does-not-move-library-onto-carousel", () =>
         {
             var scene = new Scene();
@@ -615,10 +961,10 @@ internal static class Program
             var stable = scene.Page.ReadCoversLine()!.Value.Line;
             scene.Page.Scroller.ActualHeight = stable + 10;
             var template = new FrameworkElement { RenderTransform = new TranslateTransform() };
-            scene.LibraryRow.TestChildren.Add(template);
-            foreach (var child in scene.LibraryRow.TestChildren.Where(child => !ReferenceEquals(child, template)))
+            scene.FillerRow.TestChildren.Add(template);
+            foreach (var child in scene.FillerRow.TestChildren.Where(child => !ReferenceEquals(child, template)))
                 child.TestParent = template;
-            template.TestParent = scene.LibraryRow;
+            template.TestParent = scene.FillerRow;
 
             foreach (var shift in new[] { 20d, 10d, 5d, 0d })
             {
@@ -635,8 +981,8 @@ internal static class Program
             var scene = new Scene();
             var stable = scene.Page.ReadCoversLine()!.Value.Line;
             var ancestor = new FrameworkElement { RenderTransform = new TranslateTransform { Y = -80 } };
-            scene.LibraryRow.TestParent = ancestor;
-            ((TranslateTransform)scene.LibraryRow.RenderTransform!).Y = 240;
+            scene.FillerRow.TestParent = ancestor;
+            ((TranslateTransform)scene.FillerRow.RenderTransform!).Y = 240;
             Equal(stable, scene.Page.ReadCoversLine()!.Value.Line, "row and parent motion leave the threshold unchanged");
         });
         Case("page/library-viewport-reserves-and-restores-carousel-status-room", () =>
@@ -718,9 +1064,9 @@ internal static class Program
             var scene = new Scene();
             scene.Page.HomeRows.RemoveAt(2);
             var stable = scene.Page.ReadCoversLine()!.Value.Line;
-            scene.LibraryRow.TestTop -= 120;
+            scene.FillerRow.TestTop -= 120;
             scene.Page.Scroller.VerticalOffset = 120;
-            var drift = (TranslateTransform)scene.LibraryRow.RenderTransform!;
+            var drift = (TranslateTransform)scene.FillerRow.RenderTransform!;
             drift.Y = -90;
             Equal(stable, scene.Page.ReadCoversLine()!.Value.Line, "scroll restoration and animation preserve the single-row threshold");
             Equal(-90d, drift.Y, "measurement cannot stop or reset the running visual animation");
@@ -1000,24 +1346,14 @@ internal static class Program
             var scene = new Scene();
             var motion = scene.Start(true);
             var late = scene.Drain()!;
+            scene.Page.UseHomeLibraryCoverPreferences();
+            Equal(1, ShellPrefs.HomeLibraryCoverSubscribers, "cover preference notice belongs to this visit");
             scene.Page.Release();
             Check(scene.Page.MainMotion is null && scene.Page.LateMotion is null, "release clears current owners");
             Equal(0, Board(motion).HandlerCount, "release detaches main Completed");
             Equal(0, Board(late).HandlerCount, "release detaches late Completed");
+            Equal(0, ShellPrefs.HomeLibraryCoverSubscribers, "release detaches the cover preference notice");
             Equal(1, scene.Page.ViewModel.CancelCalls, "actual Release calls VM boundary Cancel once");
-        });
-        Case("page/release-detaches-local-library-event-and-owner", () =>
-        {
-            var scene = new Scene();
-            var source = new TestLocalLibraries();
-            scene.Page.UseLocalLibraries(source);
-            Equal(1, source.Subscribers, "event-only source belongs to this visit");
-            scene.Page.Release();
-            Equal(0, source.Subscribers, "actual Release must detach local library notification");
-            Check(!scene.Page.HasLocalLibraries, "actual Release clears the optional source");
-            source.Notify();
-            scene.Page.Release();
-            Equal(0, source.Subscribers, "repeat Release remains detached");
         });
         Case("page/playback-return-does-not-reanimate-async-layout", () =>
         {
@@ -1063,6 +1399,85 @@ internal static class Program
             Equal(1, scene.Page.DispatcherQueue!.PendingCount, "size/slide/fold wakeups coalesce");
             scene.Drain();
             Equal(0, scene.Page.DispatcherQueue.PendingCount, "drained overlay does not leave a wakeup");
+        });
+        Case("page/auto-rechecks-when-only-shelf-height-settles", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.UpdateFold();
+            scene.AssertFlowOnly();
+
+            scene.ResumeCard.SubLine.TestTop += 180;
+            scene.Page.ShelfRepeater.RaiseSizeChanged();
+            Equal(1, scene.Page.DispatcherQueue!.PendingCount, "shelf layout must schedule a fresh measurement");
+            scene.Drain();
+            Check(scene.Page.ViewModel.LibraryOnBanner, "settled resume caption outside viewport must move up");
+            scene.AssertOverlayOnly();
+            scene.Page.ShelfRepeater.RaiseSizeChanged();
+            scene.Drain();
+            Equal(0, scene.Page.DispatcherQueue.PendingCount, "the post-fold correction must settle");
+            scene.AssertOverlayOnly();
+        });
+        Case("page/auto-follows-viewport-height-without-page-or-banner-resize", () =>
+        {
+            HomeMotion.AnimationsEnabled = false;
+            var scene = new Scene();
+            scene.Page.ViewModel.LibraryPlacement = HomeLibraryPlacement.Auto;
+            scene.Page.UpdateFold();
+            scene.AssertFlowOnly();
+            scene.Page.Scroller.ActualHeight = 700;
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Page.ShelfRepeater.RaiseSizeChanged();
+            Equal(1, scene.Page.DispatcherQueue!.PendingCount, "viewport and shelf resize must coalesce");
+            scene.Drain();
+            Check(scene.Page.ViewModel.LibraryOnBanner, "shorter viewport must move the library up");
+            scene.AssertOverlayOnly();
+
+            scene.Page.ExpireSettle();
+            scene.Page.Scroller.ActualHeight = 900;
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Drain();
+            Check(!scene.Page.ViewModel.LibraryOnBanner, "taller viewport must return the library below");
+            scene.AssertFlowOnly();
+            Equal(0, scene.Page.DispatcherQueue.PendingCount, "stable viewport leaves no retry loop");
+        });
+        Case("page/size-wakeup-during-layout-runs-one-correction-and-ignores-release", () =>
+        {
+            var scene = new Scene();
+            var layouts = 0;
+            scene.Page.TestLayout = () =>
+            {
+                if (layouts++ == 0) scene.Page.ShelfRepeater.RaiseSizeChanged();
+            };
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Drain();
+            Equal(2, scene.Page.OverlayPasses, "layout reentry must request exactly one correction");
+            Equal(0, scene.Page.DispatcherQueue!.PendingCount, "correction completes without an endless loop");
+            scene.Page.Release();
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Page.ShelfRepeater.RaiseSizeChanged();
+            Equal(0, scene.Page.DispatcherQueue.PendingCount, "released page ignores child size changes");
+            scene.Page.ResumeVisit();
+            scene.Page.Scroller.RaiseSizeChanged();
+            scene.Page.ShelfRepeater.RaiseSizeChanged();
+            Equal(1, scene.Page.DispatcherQueue.PendingCount, "return keeps a single working subscription");
+            scene.Drain();
+        });
+        Case("page/rejected-overlay-wakeup-can-be-scheduled-again", () =>
+        {
+            var scene = new Scene();
+            var queue = scene.Page.DispatcherQueue!;
+            queue.AcceptEnqueue = false;
+            scene.Page.QueueOverlay();
+            Equal(0, queue.PendingCount, "rejected dispatch has no pending callback");
+            queue.AcceptEnqueue = true;
+            scene.Page.QueueOverlay();
+            Equal(1, queue.PendingCount, "rejected dispatch must release the coalescing flag");
+            scene.Drain();
+            Equal(1, scene.Page.OverlayPasses, "the later wakeup really executes the production measurement");
+            Equal(0, queue.PendingCount, "recovered scheduler drains normally");
         });
         Case("page/unchanged-chrome-skips-writes-and-forced-layout", () =>
         {
@@ -1186,27 +1601,50 @@ internal static class Program
     {
         internal HomePage Page { get; } = new();
         internal CardShelf Library { get; } = new();
-        private CardShelf Filler { get; } = new();
-        private CardShelf Below { get; } = new();
+        internal CardShelf Filler { get; } = new() { HomeKey = HomeLayout.Resume };
+        internal CardShelf Below { get; } = new();
         internal FrameworkElement LibraryRow { get; } = Row(520);
         internal FrameworkElement FillerRow { get; } = Row(760);
         private FrameworkElement BelowRow { get; } = Row(1020);
         internal ShelfStrip FillerStrip => FillerRow.TestChildren.OfType<ShelfStrip>().Single();
+        internal PosterCard ResumeCard => FillerStrip.RealizedCards.Single();
+        internal ShelfStrip OverlayStrip { get; } = new() { ActualHeight = 180 };
         internal Scene(bool initialOn = false)
         {
+            Page.LibraryHost.TestChildren.Add(OverlayStrip);
             Page.ViewModel.LibraryShelf = Library;
             Page.ViewModel.Shelves.AddRange([Library, Filler, Below]);
             Page.ViewModel.LibraryOnBanner = initialOn;
             Page.ViewModel.PublishLayout = Publish;
             Publish(initialOn);
+            foreach (var card in new[] { LibraryRow, FillerRow, BelowRow }
+                .SelectMany(row => row.TestChildren.OfType<ShelfStrip>()).SelectMany(strip => strip.RealizedCards))
+                Page.BindCaptionGeometry(card);
             Page.Apply();
             Page.ExpireSettle();
         }
         private static FrameworkElement Row(double top)
         {
-            var row = new FrameworkElement { ActualHeight = 240, TestTop = top, RenderTransform = new TranslateTransform() };
-            row.TestChildren.Add(new ShelfHead { ActualHeight = 36, TestTop = 0 });
-            row.TestChildren.Add(new ShelfStrip { ActualHeight = 180, TestTop = top + 100 });
+            var row = new FrameworkElement
+            {
+                ActualHeight = 240,
+                TestTop = top,
+                RenderTransform = new TranslateTransform(),
+                TestUseLocalCoordinates = true
+            };
+            var head = new ShelfHead { ActualHeight = 36, TestTop = 0, TestParent = row, TestUseLocalCoordinates = true };
+            row.TestChildren.Add(head);
+            var strip = new ShelfStrip
+            {
+                ActualHeight = 180,
+                TestTop = 100,
+                TestParent = row,
+                TestUseLocalCoordinates = true
+            };
+            var card = new PosterCard { TestTop = -100, TestParent = strip };
+            strip.RealizedCards.Add(card);
+            strip.TestChildren.Add(card);
+            row.TestChildren.Add(strip);
             return row;
         }
         // Precomputed framework layout snapshots, not a duplicate VM or fold planner.
@@ -1222,8 +1660,8 @@ internal static class Program
             var index = on ? 0 : 1;
             Page.HomeRows.Add(Filler);
             Page.HomeRows.Add(Below);
-            FillerRow.TestTop = on ? 520 : 760;
-            BelowRow.TestTop = on ? 780 : 1020;
+            FillerRow.TestTop = on ? 516 : 760;
+            BelowRow.TestTop = on ? 776 : 1020;
             Page.ShelfRepeater.Elements.Add(index, FillerRow);
             Page.ShelfRepeater.Elements.Add(index + 1, BelowRow);
         }

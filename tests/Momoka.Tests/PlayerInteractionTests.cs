@@ -36,7 +36,7 @@ internal static class PlayerInteractionTests
             Assert.Equal("7.5", row.Attribute("Spacing")?.Value);
             Assert.Equal("FontIcon,TextBlock", string.Join(',', row.Elements().Select(element => element.Name.LocalName)));
             Assert.Equal("18,21", button.Attribute("Padding")?.Value);
-            Assert.Equal("2", button.Attribute("CornerRadius")?.Value);
+            Assert.Equal("{StaticResource EgPlayerControlCornerRadius}", button.Attribute("CornerRadius")?.Value);
             Assert.Equal("Bold", row.Elements().Last().Attribute("FontWeight")?.Value);
             Assert.False(button.Descendants().Any(element => element.Name.LocalName == "ProgressBar"));
             Assert.False(button.Descendants().Any(element => element.Attributes().Any(attribute => attribute.Value.Contains("SkipTip", StringComparison.Ordinal))));
@@ -51,7 +51,10 @@ internal static class PlayerInteractionTests
             var caption = button.Descendants().Single(element => element.Name.LocalName == "TextBlock");
             Assert.Equal("{x:Bind ViewModel.SkipCaption, Mode=OneWay}", caption.Attribute("Text")?.Value);
             XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
-            var resources = button.Descendants().Where(element => element.Name.LocalName == "StaticResource")
+            var presentation = button.Name.Namespace;
+            var dark = button.Descendants(presentation + "ResourceDictionary")
+                .Single(element => (string?)element.Attribute(xaml + "Key") == "Dark");
+            var resources = dark.Elements(presentation + "StaticResource")
                 .ToDictionary(element => element.Attribute(xaml + "Key")!.Value, element => element.Attribute("ResourceKey")!.Value);
             Assert.Equal("PlayerSkipHoverBrush", resources["ButtonBackgroundPointerOver"]);
             Assert.Equal("PlayerSkipPressedBrush", resources["ButtonBackgroundPressed"]);
@@ -65,22 +68,52 @@ internal static class PlayerInteractionTests
             Assert.DoesNotContain("foreach (var view in Enum.GetValues<LibraryView>())", text);
             Assert.Equal(7, Momoka.Emby.LibraryDisplayCatalog.EmbyViews.Count);
         });
-        TestHarness.Test("跳过键位：Esc 归全屏，Delete 关提示、回车确认跳过", () =>
+        TestHarness.Test("跳过键位：退出和提示走可重绑目录，预览接线先于焦点控件", () =>
         {
             var code = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
 
-            Assert.Contains("case VirtualKey.Delete when ViewModel.SkipOffered:", code);
-            Assert.Contains("case VirtualKey.Enter when ViewModel.SkipOffered:", code);
-            Assert.DoesNotContain("case VirtualKey.Escape when ViewModel.SkipOffered:", code);
-            Assert.Contains("e.Key is not (VirtualKey.Enter or VirtualKey.Delete)", code);
-            Assert.Contains("or (int)VirtualKey.Delete;", code);
+            Assert.Contains("ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered)", code);
+            Assert.Contains("[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop", code);
+            Assert.Contains("[ShortcutCatalog.DismissSkip] = () => ViewModel.DismissSkip()", code);
+            Assert.Contains("[ShortcutCatalog.TakeSkip] = () => ViewModel.TakeSkip()", code);
+            Assert.DoesNotContain("fixedFallback", code);
+            Assert.Contains("CanDispatchVirtualKey", code);
+            Assert.Contains("SkipPromptShortcut(e.Key, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown)", code);
+            Assert.Contains("ReleaseSkipPromptKey(e.Key, e.KeyStatus.IsExtendedKey)", code);
+            Assert.Contains("ReferenceEquals(_lastDispatchedKeyEvent, e)", code);
+            var page = File.ReadAllText(Path.Combine(
+                RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));
+            Assert.Contains("PreviewKeyDown += OnPreviewSkipShortcut;", page);
+            Assert.Contains("PreviewKeyUp += OnPreviewSkipKeyUp;", page);
+            Assert.Contains("_skipPreviewArmed = true;", page);
 
             // 焦点掉出 XAML 岛时走的是窗口钩子；页面点头还不够，钩子自己的白名单也得放行 Delete。
             var host = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Windowing", "HostWindow.cs"));
-            Assert.Contains("const int VkDelete = 0x2E;", host);
-            Assert.Contains("vk is VkSpace or VkEscape or VkReturn or VkDelete", host);
+            Assert.Contains("vk is > 0 and <= 0xFF", host);
+            Assert.Contains("_win32Keys?.WantsKey(vk, extended) == true", host);
+        });
+        TestHarness.Test("快捷键派发：音量滑条未改绑的方向键仍归滑条自己", () =>
+        {
+            // Root 上的全局快捷键带 handledEventsToo；若不给焦点滑条/按钮留豁免，焦点停在音量滑条上按
+            // ↑↓ 会先被绑在方向键上的播放器动作抢走。豁免只认用户显式改绑，默认键仍遵循控件自己的语义。
+            var input = File.ReadAllText(Path.Combine(
+                RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
+            Assert.Contains("FocusedElement is ButtonBase or Slider", input);
+            Assert.Contains("HasExplicitShortcutBinding", input);
+
+            // WinUI 3 的无参 GetFocusedElement() 恒返回 null（靠 CoreWindow 的 API 桌面岛没有），
+            // 只能走 XamlRoot 重载。用错时窗口键盘兜底永远以为「岛内没人接键」，会把播放器快捷键里
+            // 的字母从搜索框手里抢走（2026-11-25 用户报搜索框无法直接输入字母）。
+            Assert.Contains("FocusManager.GetFocusedElement(root)", input);
+            Assert.DoesNotContain("FocusManager.GetFocusedElement() is", input);
+            // 播放层不在屏上时一概不接键，浏览页的输入框才拿得回自己的字母。
+            Assert.Contains("Visibility != Visibility.Visible", input);
+
+            var page = File.ReadAllText(Path.Combine(
+                RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));
+            Assert.DoesNotContain("VolumeSlider.AddHandler", page);
         });
         TestHarness.Test("服务器渲染计数：按实际模板根标识，不依赖框架容器类型", () =>
         {
@@ -165,7 +198,14 @@ internal static class PlayerInteractionTests
         {
             var defaults = VideoWindowShortcuts.Bindings(new Dictionary<string, string>());
             Assert.Equal(ShortcutCatalog.Actions.Count, defaults.Count);
-            Assert.True(ShortcutCatalog.Actions.All(action => defaults.Values.Contains(action.Id)));
+            Assert.True(ShortcutCatalog.Actions.Where(action => !ShortcutCatalog.IsSkipPrompt(action.Id))
+                .All(action => defaults.Values.Contains(action.Id)));
+            Assert.Equal("", defaults["ENTER"]);
+            Assert.Equal("", defaults["DEL"]);
+            Assert.Equal(ShortcutCatalog.ExitPlayback, defaults["ESC"]);
+            var offered = VideoWindowShortcuts.Bindings(new Dictionary<string, string>(), skipOffered: true);
+            Assert.True(ShortcutCatalog.Actions.All(action => offered.Values.Contains(action.Id)));
+            Assert.Equal(ShortcutCatalog.TakeSkip, offered["KP_ENTER"]);
             var changed = VideoWindowShortcuts.Bindings(new Dictionary<string, string>
             {
                 ["toggle-pause"] = "Ctrl+F9",
@@ -174,15 +214,48 @@ internal static class PlayerInteractionTests
             Assert.Equal("", changed["SPACE"]);
             Assert.Equal("", changed["f"]);
             Assert.Equal("toggle-pause", changed["Ctrl+F9"]);
-            Assert.False(changed.Keys.Any(key => key.Contains("ESC", StringComparison.Ordinal) || key.Contains("ENTER", StringComparison.Ordinal)));
+            Assert.Equal(ShortcutCatalog.ExitPlayback, changed["ESC"]);
+            Assert.Equal("", changed["ENTER"]);
+            Assert.Equal("", changed["DEL"]);
         });
         TestHarness.Test("独占快捷键：大小写修饰符及标点只走受支持的键名", () =>
         {
             Assert.Equal("Shift+z", VideoWindowShortcuts.Key(new KeyStroke("Z", false, false, true)));
             Assert.Equal("Ctrl+Alt+F12", VideoWindowShortcuts.Key(new KeyStroke("F12", true, true, false)));
             Assert.Equal("[", VideoWindowShortcuts.Key(new KeyStroke("BracketLeft", false, false, false)));
-            Assert.Null(VideoWindowShortcuts.Key(new KeyStroke("F13", false, false, false)));
+            Assert.Equal("F24", VideoWindowShortcuts.Key(new KeyStroke("F24", false, false, false)));
+            Assert.Equal("KP7", VideoWindowShortcuts.Key(new KeyStroke("NumPad7", false, false, false)));
+            Assert.Equal("KP_ENTER", VideoWindowShortcuts.Key(new KeyStroke("NumPadEnter", false, false, false)));
+            Assert.Equal("VOLUME_UP", VideoWindowShortcuts.Key(new KeyStroke("VolumeUp", false, false, false)));
+            Assert.Null(VideoWindowShortcuts.Key(new KeyStroke("VkFF", false, false, false)),
+                "当前 Windows mpv 窗口输入不支持通用 VK 别名");
+            Assert.Equal("RECORD", VideoWindowShortcuts.Key(new KeyStroke("MediaRecord", false, false, false)));
+            Assert.Equal("FORWARD", VideoWindowShortcuts.Key(new KeyStroke("MediaFastForward", false, false, false)));
             Assert.Null(VideoWindowShortcuts.Key(new KeyStroke("x;quit", false, false, false)));
+        });
+        TestHarness.Test("快捷键令牌：常用特殊键、数字键盘与键盘范围按预期生成", () =>
+        {
+            Assert.Equal("NumPad7", ShortcutKeyCatalog.Token(0x67));
+            Assert.Equal("NumPadAdd", ShortcutKeyCatalog.Token(0x6B));
+            Assert.Equal("F24", ShortcutKeyCatalog.Token(0x87));
+            Assert.Equal("CapsLock", ShortcutKeyCatalog.Token(0x14));
+            Assert.Equal("VolumeUp", ShortcutKeyCatalog.Token(0xAF));
+            Assert.Equal("BrowserBack", ShortcutKeyCatalog.Token(0xA6));
+            Assert.Equal("Semicolon", ShortcutKeyCatalog.Token(0xBA));
+            Assert.Equal("Slash", ShortcutKeyCatalog.Token(0xBF));
+            Assert.Equal("Backslash", ShortcutKeyCatalog.Token(0xDC));
+            Assert.Equal("Oem8", ShortcutKeyCatalog.Token(0xDF));
+            Assert.Equal("OemClear", ShortcutKeyCatalog.Token(0xFE));
+            Assert.Equal("Vk88", ShortcutKeyCatalog.Token(0x88));
+            Assert.Equal("VkE3", ShortcutKeyCatalog.Token(0xE3));
+            Assert.Equal("NumPadLeft", ShortcutKeyCatalog.Token(0x25));
+            Assert.Equal("Left", ShortcutKeyCatalog.Token(0x25, extended: true));
+            Assert.Equal("NumPadEnter", ShortcutKeyCatalog.Token(0x0D, extended: true));
+            Assert.Equal("Enter", ShortcutKeyCatalog.Token(0x0D));
+            Assert.Null(ShortcutKeyCatalog.Token(0));
+            Assert.True(Enumerable.Range(1, 0xFF).All(code => ShortcutKeyCatalog.Token(code) is not null),
+                "每个可见的 Windows VirtualKey 都必须能录制成一个 token");
+            Assert.Equal("NumPadSeparator", ShortcutKeyCatalog.Token(0x6C));
         });
 
         TestHarness.Test("独占快捷键：宿主只接受已知动作不接受任意命令", () =>

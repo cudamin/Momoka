@@ -204,6 +204,13 @@ internal static class ThemeTests
 
                 // 信息条：强调色兑进底色那一层上面压正文。
                 Ratio(theme, "正文/强调色浅底", colors.Text, colors.AccentSoft, 4.5);
+
+                // 订阅详情操作排（2026-11-28）：信息色/警告色的浅底键上压正文与图标。
+                // 正文门槛同信息条；图标当图形对象，按 3:1。角色色直接当字用只有 3.8–4.3:1，所以那里只用图标。
+                Ratio(theme, "正文/信息色浅底", colors.Text, colors.InfoSoft, 4.5);
+                Ratio(theme, "正文/警告色浅底", colors.Text, colors.WarningSoft, 4.5);
+                Ratio(theme, "信息色/信息色浅底", colors.Info, colors.InfoSoft, 3.0);
+                Ratio(theme, "警告色/警告色浅底", colors.Warning, colors.WarningSoft, 3.0);
             }
         });
 

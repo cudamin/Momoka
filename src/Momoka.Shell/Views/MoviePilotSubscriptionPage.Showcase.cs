@@ -88,8 +88,8 @@ public sealed partial class MoviePilotSubscriptionPage
         }
 
         var controlTint = contrast ? tint : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ui));
-        // 简洁模式的按钮同样改用那支固定面色（2026-11-11 用户令），与详情页同一条规矩：
-        // 设置页里按钮材质那一组在这一档收起，页面也就不再读它。高对比度仍走系统实色。
+        // 按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令：亚克力那一档退役）；商店档仍用固定面色，
+        // 与详情页同一条规矩；高对比度仍走系统实色。
         var simple = !contrast && !ui.EnableImmersive;
         foreach (var brushes in _actionBackgrounds)
         {
@@ -98,9 +98,7 @@ public sealed partial class MoviePilotSubscriptionPage
                 brushes.ApplyFixedSurface();
                 continue;
             }
-            brushes.Apply(contrast ? 100 : ui.ControlBackgroundOpacity, !contrast && ui.UseAcrylicControls, controlTint,
-                AppearanceOpacity.Tint(ui.ControlTintOpacity, UiSettings.DefaultControlTintOpacity),
-                AppearanceOpacity.Tint(ui.ControlTintLuminosityOpacity, UiSettings.DefaultControlTintLuminosityOpacity));
+            brushes.Apply(contrast ? 100 : ui.ControlBackgroundOpacity, tint: controlTint);
         }
         RefreshActionInk();
     }
@@ -138,7 +136,8 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private readonly SolidColorBrush _sheetBrush = new();
 
-    private readonly AcrylicBrush _panelFill = new();
+    // 2026-11-28：正文卡接官方卡片层（EgCardFillBrush），私有副本是一支 SolidColorBrush，只抄颜色。
+    private readonly SolidColorBrush _panelFill = new();
     private readonly SolidColorBrush _panelLine = new();
 
     // 季区始终保留 EgBodyPanelStyle 的主题亚克力，只有下方货架随沉浸模式让开底色。
@@ -189,19 +188,9 @@ public sealed partial class MoviePilotSubscriptionPage
 
     private void RefreshPanelBrushes()
     {
-        if (CardMaterialSource.Background is AcrylicBrush template)
-        {
-            _panelFill.AlwaysUseFallback = template.AlwaysUseFallback;
-            _panelFill.TintColor = template.TintColor;
-            _panelFill.FallbackColor = template.FallbackColor;
-            _panelFill.TintOpacity = template.TintOpacity;
-            _panelFill.TintLuminosityOpacity = template.TintLuminosityOpacity;
-        }
-        else if (CardMaterialSource.Background is SolidColorBrush contrast)
-        {
-            _panelFill.AlwaysUseFallback = true;
-            _panelFill.FallbackColor = contrast.Color;
-        }
+        // 2026-11-28：卡片层换成官方那两档白（SolidColorBrush），私有副本只抄颜色；高对比度那块
+        // 系统给的是 SystemColorWindowColor，也是实色，同一条路。
+        if (CardMaterialSource.Background is SolidColorBrush template) _panelFill.Color = template.Color;
         _panelLine.Color = BrushColor("EgBorderBrush");
     }
 
@@ -248,7 +237,9 @@ public sealed partial class MoviePilotSubscriptionPage
         SeasonPanelHeader.Visibility = plain ? Visibility.Visible : Visibility.Collapsed;
         SeasonPanel.Background = plain ? StoreCardMaterialSource.Background : CardMaterialSource.Background;
         SeasonPanel.BorderThickness = plain ? default : (Thickness)Application.Current.Resources["EgCardBorderThickness"];
-        HeroFacts.Background = plain ? MicaLayerSource.Background : CardMaterialSource.Background;
+        // 2026-11-28：简洁档的「其他信息」也用同一块官方实色卡片。从前接 MicaLayerSource —— 那是页面画布，
+        // 跟正文卡同一个毛病：卡片拿了页面的面色，看起来就像没有卡面。
+        HeroFacts.Background = plain ? StoreCardMaterialSource.Background : CardMaterialSource.Background;
     }
 
     private void SettleShowcase()

@@ -1,5 +1,9 @@
 # R-071 / R-072 报告收尾专项
 
+## 辅助证据 writer 接线
+
+构建时原样提取 `ScheduleFor` 的三条辅助 writer 委托；各自验证成功、目标为目录、独占锁后恢复。任何一次必需证据写入失败均保留到最终报告、日志与退出码，恢复写入不能抹去失败，收尾仍关闭一次。只使用本树匿名临时文件；无参数入口执行离线专项，传入参数属于独立匿名宿主协议。
+
 ## 2026-11-15 自动分区超时所有权
 
 `ShellProbeReport.CaseAsync` 先记录超时失败，再等待真实检查及其收尾完成；报告写入失败也不能提前交出窗口。后台 GDI 捕获无法安全强制取消，若一直不返回，探针会保持等待，下一项不会覆盖它的窗口、动效偏好或读数。
@@ -33,7 +37,7 @@
 
 ## 实现取舍
 
-- 自检 `CompleteReport` 写前保留退出码 1，完整写入返回后且失败数为 0 才置 0；读取、日志或写入异常仍经过真实 `finally` 关闭。未完成报告和可选 tree / PNG 的现有语义保留，不增加或放宽自检基线。
+- 自检 `CompleteReport` 写前保留退出码 1，完整写入返回后且失败数为 0 才置 0；读取、日志或写入异常仍经过真实 `finally` 关闭。`DumpUi` 树写入失败会在最终汇总前计为必需证据失败，使报告、日志与退出码一致为红；PNG 的现有语义不变，不增加或放宽自检基线。
 - 两种探针共享 Shell 内部的无 UI 收尾，不把验收基础设施塞进公共 Core。首次写失败仍中止宿主工作并保留失败；最终写只尝试一次，随后无论成功与否都到 Dispose / Exit。
 - Shell 最终先尝试范围报告、再写 JSON 正文；范围失败会保存在内存检查中，正文若可写便能带出该失败。两份 IO 不相互短路，任何报告、断言或清理失败均为非零，不用重试刷绿。
 - 本专项证明写入 API 完成与报告可读，不声称能抵御系统断电 / 存储控制器缓存，也不增加 fsync 或原子替换协议。
@@ -110,3 +114,12 @@ $output = Join-Path $root ('artifacts/anonymous-selfcheck/run-' + [guid]::NewGui
 对真实服务分支的判断仍由原样源码链接回归提供，不证明真实账号、DPAPI、服务或播放已验证。
 
 主线程仅整合题内生产和本专项项目文件，不复制支线PROGRESS。项目已加入 Momoka.sln 与开发文档的独立 restore → Release build → run 命令；公共 Core Program不注册本项目，没有新增产品开关或基线条目。普通完整构建只编译，不自动执行本套件。未发布、推送或更新快捷方式。
+
+## 2026-11-21 新增探针必须同时补退出码边界
+
+`Program.cs` 的退出码链（`return options.ProbeShell ? … : options.SelfCheck ? … : 0`）是逐字提取的真实代码。
+新增 `--probe-standalone-playback` 后，这一段引用了 `StandalonePlaybackProbe`，而 `ProbeCallerBoundaries.cs`
+只有旧三个探针的替身，Release 方案构建因此在本专项生成的 `SelfCheckFinalCallback.g.cs` 里报 CS0103／CS0117
+（CI run 44879572258 的实际红点）。以后每加一个探针，同一提交里要在 `StartupOptions` 加对应开关、补一个
+`internal static class XxxProbe { internal static int ExitCode => N; }` 替身，并在 `Program.cs` 的退出码用例里
+加一条断言；边界缺失仍按构建失败处理，不改成跳过或字符串断言。

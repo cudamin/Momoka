@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Playback;
+using Momoka.Shell.Localization;
 using Windows.UI.Text;
 
 namespace Momoka.Shell.ViewModels;
@@ -41,6 +42,20 @@ public abstract class SettingRow : ObservableObject
     public string Label { get; }
 
     /// <summary>
+    /// 这一行是不是上一行的从属项（快捷键页里四颗方向键的步长挂在各自的快捷键行下面，2026-11-24）。只影响缩进：
+    /// 让读者一眼看出「这一行属于上面那一行」，而不是两张平级设置。
+    /// </summary>
+    public bool IsSubordinate { get; init; }
+
+    /// <summary>从属行的左侧缩进；普通行没有外边距。</summary>
+    public Thickness RowMargin => IsSubordinate ? new Thickness(20, 0, 0, 0) : new Thickness(0);
+
+    /// <summary>Localized presentation; the original label remains the stable row identity.</summary>
+    public string DisplayLabel => UiText.Translate(Label);
+
+    public string DisplayNote => UiText.Translate(Note);
+
+    /// <summary>
     /// The smaller line under the label, or empty when there is none.
     /// <para>
     /// Settable, and observable, for one row: 视频同步 states the value actually in force, and what is in force
@@ -54,7 +69,9 @@ public abstract class SettingRow : ObservableObject
         get => _note;
         private set
         {
-            if (SetProperty(ref _note, value)) OnPropertyChanged(nameof(NoteVisibility));
+            if (!SetProperty(ref _note, value)) return;
+            OnPropertyChanged(nameof(NoteVisibility));
+            OnPropertyChanged(nameof(DisplayNote));
         }
     }
 
@@ -135,6 +152,33 @@ public abstract class SettingRow : ObservableObject
         OnPropertyChanged(nameof(DividerThickness));
     }
 
+    internal const double DefaultControlColumnWidth = 320;
+    internal const double NarrowViewportThreshold = 580;
+    internal const double NarrowControlColumnWidth = 180;
+    private static double s_controlColumnWidth = DefaultControlColumnWidth;
+
+    internal static double CurrentControlColumnWidth => s_controlColumnWidth;
+
+    /// <summary>
+    /// 控件那一列的宽度：宽窗固定 320 DIP（所有行控件落在同一条竖线上），
+    /// 视口窄于 580 DIP 时缩到 180 DIP，免得左边标签列被挤成竖排。
+    /// </summary>
+    public GridLength ControlColumnWidth => new(s_controlColumnWidth);
+
+    internal static double ComputeControlColumnWidth(double viewportWidth) =>
+        viewportWidth > 0 && viewportWidth < NarrowViewportThreshold
+            ? NarrowControlColumnWidth
+            : DefaultControlColumnWidth;
+
+    internal static bool SetControlColumnWidth(double width)
+    {
+        if (Math.Abs(s_controlColumnWidth - width) < 0.01) return false;
+        s_controlColumnWidth = width;
+        return true;
+    }
+
+    internal void RefreshControlColumnWidth() => OnPropertyChanged(nameof(ControlColumnWidth));
+
     /// <summary>
     /// 自检：精简模式收得下、放得出。就地造一行假开关行拨一遍 —— 单元测试进不到外壳这个程序集，这一条非有
     /// 不可的理由同 <see cref="SettingChoiceRow.Probe"/>：收/放任何一档卡住，屏上的样子都是「拨了没反应」，
@@ -212,9 +256,11 @@ public sealed class SettingChoice
     /// <summary>What the drop-down shows.</summary>
     public string Label { get; }
 
+    public string DisplayLabel => UiText.Translate(Label);
+
     internal void Apply() => _apply();
 
-    public override string ToString() => Label;
+    public override string ToString() => DisplayLabel;
 }
 
 /// <summary>A drop-down bound to one setting.</summary>
@@ -369,16 +415,23 @@ public sealed partial class SettingToggleRow : SettingRow
     private readonly Action<bool> _write;
     private readonly Action _save;
     private readonly Action? _after;
+    private readonly Func<bool>? _canWrite;
     private readonly bool _seeded;
     private bool _resetting;
 
     internal SettingToggleRow(string label, string note, bool value, Action<bool> write, Action save, Action? after = null)
+        : this(label, note, value, write, save, after, null)
+    {
+    }
+
+    internal SettingToggleRow(string label, string note, bool value, Action<bool> write, Action save, Action? after, Func<bool>? canWrite)
         : base(label, note)
     {
         IsOn = value;
         _write = write;
         _save = save;
         _after = after;
+        _canWrite = canWrite;
         _seeded = true;
     }
 
@@ -401,10 +454,15 @@ public sealed partial class SettingToggleRow : SettingRow
         finally { _resetting = false; }
     }
 
-    partial void OnIsOnChanged(bool value)
+    partial void OnIsOnChanged(bool oldValue, bool newValue)
     {
         if (!_seeded || _resetting) return;
-        _write(value);
+        if (_canWrite?.Invoke() == false)
+        {
+            Reseed(oldValue);
+            return;
+        }
+        _write(newValue);
         _save();
         _after?.Invoke();
     }
@@ -611,6 +669,8 @@ public sealed partial class SettingTextRow : SettingRow
 
     public string Placeholder { get; }
 
+    public string DisplayPlaceholder => UiText.Translate(Placeholder);
+
     [ObservableProperty]
     public partial string Text { get; set; }
 
@@ -736,12 +796,15 @@ public sealed partial class SettingColorRow : SettingRow
     /// <summary>The code beside the swatch, or what 「不设置」 looks like when there is none.</summary>
     public string HexLabel => HtmlColor.TryParse(Color, out _) ? Color.ToUpperInvariant() : "不设置";
 
+    public string DisplayHexLabel => UiText.Translate(HexLabel);
+
     partial void OnColorChanged(string value)
     {
         if (!_seeded) return;
 
         OnPropertyChanged(nameof(Swatch));
         OnPropertyChanged(nameof(HexLabel));
+        OnPropertyChanged(nameof(DisplayHexLabel));
 
         if (_restoring) return;
         if (RequiresConfirmation)
@@ -883,6 +946,12 @@ public sealed partial class SettingFactRow : SettingRow
     public Visibility ValueVisibility => Value.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     public string ActionLabel { get; }
+
+    public string DisplayActionLabel => UiText.Translate(ActionLabel);
+
+    public string ActionAutomationName => ActionLabel.Length == 0
+        ? DisplayLabel
+        : DisplayLabel + "，" + DisplayActionLabel;
 
     /// <summary>没有按钮的那几行不给它留位置，同 <see cref="SettingRow.NoteVisibility"/>。</summary>
     public Visibility ActionVisibility =>
@@ -1339,7 +1408,7 @@ public sealed partial class SettingSubtitlePreviewRow : SettingRow
     public Thickness PlatePadding => new(Model.PlatePadding);
 
     public IReadOnlyList<SubtitlePreviewLine> Lines =>
-        [.. Model.Text.Split('\n').Select(text => new SubtitlePreviewLine(
+        [.. UiText.Translate(Model.Text).Split('\n').Select(text => new SubtitlePreviewLine(
             [.. Layers.Select(layer => layer with { Text = text })]))];
 
     /// <summary>
@@ -1350,9 +1419,9 @@ public sealed partial class SettingSubtitlePreviewRow : SettingRow
     [
         .. Model.Layers.Select(layer => new PreviewLayer(
             layer.X, layer.Y, BrushFor(layer.Color, layer.Opacity),
-            Model.Text, FontFamilyValue, Model.FontSize, Bold(Model.Bold),
+            UiText.Translate(Model.Text), FontFamilyValue, Model.FontSize, Bold(Model.Bold),
             layer.IsBox, layer.Padding)),
-        new(0, 0, BrushFor(Model.TextColor, 1), Model.Text, FontFamilyValue, Model.FontSize, Bold(Model.Bold))
+        new(0, 0, BrushFor(Model.TextColor, 1), UiText.Translate(Model.Text), FontFamilyValue, Model.FontSize, Bold(Model.Bold))
     ];
 
     private static Brush BrushFor(string color, double opacity)

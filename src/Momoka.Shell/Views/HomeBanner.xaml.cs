@@ -257,8 +257,8 @@ public sealed partial class HomeBanner : UserControl
             {
                 mark.Width = size;
                 mark.Height = size;
-                mark.CornerRadius = new CornerRadius(size / 2);
             }
+            mark.CornerRadius = new CornerRadius(size / 2);
             mark.Background = PageDotBrush(active);
             AutomationProperties.SetName(_dots[index], HomeCarousel.Position(index, _slides.Count));
         }
@@ -315,7 +315,6 @@ public sealed partial class HomeBanner : UserControl
             {
                 Width = 5,
                 Height = 5,
-                CornerRadius = new CornerRadius(2.5),
                 VerticalAlignment = VerticalAlignment.Center
             };
             var dot = new Button
@@ -545,12 +544,13 @@ public sealed partial class HomeBanner : UserControl
         }
     }
 
-    /// <summary>按设计形状、不被一屏封住的带高（矮窗档界线读它）。</summary>
+    /// <summary>按设计形状、不受一屏高度限制的带高；不参与媒体库自动上移判定。</summary>
     internal double NaturalBandHeight => HomeCarousel.NaturalBandHeight(_layout, ActualWidth, _railShown);
 
     public HomeBanner()
     {
         InitializeComponent();
+        SetCardCornerRadius((CornerRadius)Application.Current.Resources["EgCardCornerRadius"]);
         _pointerGlow = new BannerPointerGlow(PointerGlow, PointerGlowBrush, Root);
         PaintPointerGlowInk();
 

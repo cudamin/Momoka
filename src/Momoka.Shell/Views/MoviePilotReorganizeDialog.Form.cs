@@ -13,7 +13,7 @@ public sealed partial class MoviePilotReorganizeDialog
     }
 
     /// <summary>
-    /// ContentDialog 的表面宽度跟着内容走；给正文定宽，保持网页端的两列表单比例。
+    /// ContentDialog 的表面宽度跟着内容走；给正文定宽，给两列和整行路径留空间。
     /// </summary>
     private void OnDialogSizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -21,7 +21,7 @@ public sealed partial class MoviePilotReorganizeDialog
     }
 
     /// <summary>
-    /// 网页端保持两列，窄窗口退为单列；表单可滚动，操作按钮固定。
+    /// 窄窗口退为单列，表单可滚动，操作按钮固定。
     /// </summary>
     private void OnBodySizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -59,7 +59,7 @@ public sealed partial class MoviePilotReorganizeDialog
         grid.RowDefinitions.Clear();
         for (var index = 0; index < (visible.Length + columns - 1) / columns; index++)
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.ColumnSpacing = columns > 1 ? 24 : 0;
+        grid.ColumnSpacing = columns > 1 ? 20 : 0;
         for (var index = 0; index < visible.Length; index++)
         {
             Grid.SetColumn(visible[index], index % columns);
@@ -188,7 +188,7 @@ public sealed partial class MoviePilotReorganizeDialog
         if (storage is null)
         {
             if (type.Length == 0) return;
-            storage = new MoviePilotStorage(type == "local" ? "本地" : type, type);
+            storage = new MoviePilotStorage(type == "local" ? "本地" : MoviePilotDisplayText.Label(type), type);
             items.Add(storage);
             TargetStorageBox.ItemsSource = items;
         }
@@ -262,19 +262,19 @@ public sealed partial class MoviePilotReorganizeDialog
     private void UpdateMatchVisibility()
     {
         MatchedPathPanel.Visibility = AutomaticPath && _histories.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        UseMatchedPathButton.Visibility = _matchedDirectory is not null ? Visibility.Visible : Visibility.Collapsed;
+        UseMatchedPathButton.Visibility = _matchedDirectory is not null && MoviePilotDisplayText.CanDisplay(_matchedDirectory.Path) ? Visibility.Visible : Visibility.Collapsed;
         if (_matchedDirectory is not { } directory)
         {
             MatchedPathText.Text = "没有匹配到目的目录，可手动选择；预览会显示实际目标。";
             return;
         }
         var storage = _options?.Storages.FirstOrDefault(item => item.Type == directory.Storage)?.Name ?? directory.Storage;
-        MatchedPathText.Text = $"自动匹配到 {storage} · {directory.Path}";
+        MatchedPathText.Text = $"自动匹配到 {MoviePilotDisplayText.Label(storage)} · {MoviePilotDisplayText.Path(directory.Path)}";
     }
 
     private void OnUseMatchedPath(object sender, RoutedEventArgs args)
     {
-        if (_busy || _submitted || _matchedDirectory is not { } directory) return;
+        if (_busy || _submitted || _matchedDirectory is not { } directory || !MoviePilotDisplayText.CanDisplay(directory.Path)) return;
         ApplyDirectory(directory);
     }
 

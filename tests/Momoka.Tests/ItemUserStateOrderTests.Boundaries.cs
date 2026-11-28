@@ -47,7 +47,13 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Imaging
 {
-    public sealed class BitmapImage;
+    // PosterCache 的像素预算与动画判断读这三个成员；边界值只够编译和预算计算，不表示真实解码。
+    public sealed class BitmapImage
+    {
+        public int PixelWidth { get; set; } = 200;
+        public int PixelHeight { get; set; } = 200;
+        public bool IsAnimatedBitmap { get; set; }
+    }
 }
 
 namespace Microsoft.UI.Xaml.Input
@@ -190,16 +196,18 @@ namespace Momoka.Shell.Views
         private static Task CoverAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task SubtitlesAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task IdentifyAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
+        // 单条「移除识别」是 2026-11-28 那一轮新加的命令（和批量那一层同一个 Reset 接口，多一句确认）：
+        // 它的服务器那一路不在这几份卡片命令夹具里，照这排的办法当边界。
+        private static Task ResetMetadataAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasVersionsAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed = null) => throw Unrelated();
         private static Task FnNasMatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task FnNasUnmatchAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed) => throw Unrelated();
         private static Task RefreshAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task MissingEpisodesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
         private static Task DeleteAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card, Action? changed, Action<CardItem>? removed) => throw Unrelated();
-        // 媒体库卡片整库播放、转换与单库扫描同样属于别的批次的执行层（ItemCommands.Library.cs），
+        // 媒体库卡片整库播放与单库扫描同样属于别的批次的执行层（ItemCommands.Library.cs），
         // 这几份只验卡片命令的夹具不复制那条收集／对话框／扫描链路，真被调到就是越界。
         private static Task PlayLibraryAsync(EmbySessionScope scope, IShellActions shell, CardItem card, bool shuffle) => throw Unrelated();
-        private static Task ConvertLibraryAsync(EmbySessionScope scope, IShellActions shell, FrameworkElement owner, CardItem card) => throw Unrelated();
         private static Task ScanLibraryFilesAsync(EmbySessionScope scope, IShellActions shell, CardItem card) => throw Unrelated();
     }
 }

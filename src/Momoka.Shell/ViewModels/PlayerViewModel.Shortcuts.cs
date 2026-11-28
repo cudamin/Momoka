@@ -7,20 +7,34 @@ namespace Momoka.Shell.ViewModels;
 public sealed partial class PlayerViewModel
 {
     private string? _nativeShortcutsSent;
-    private int _nativeShortcutRequest;
+    private Task _nativeShortcutTail = Task.CompletedTask;
 
-    private void NativeShortcutsChanged() => _ = PushNativeShortcutsAsync();
-
-    private async Task PushNativeShortcutsAsync(bool force = false)
+    private void NativeShortcutsChanged()
     {
-        if (!HeadlessPlayback || !_playback.IsPlaying) return;
-        var json = JsonSerializer.Serialize(VideoWindowShortcuts.Bindings(ShortcutBindings));
-        if (!force && json == _nativeShortcutsSent) return;
+        _skips.SetShortcutBindings(ShortcutBindings);
+        _ = PushNativeShortcutsAsync();
+    }
+    partial void OnSkipOfferedChanged(bool value) => _ = PushNativeShortcutsAsync();
+
+    private Task PushNativeShortcutsAsync(bool force = false)
+    {
+        if (!HeadlessPlayback || !_playback.IsPlaying) return Task.CompletedTask;
+        var json = JsonSerializer.Serialize(VideoWindowShortcuts.Bindings(ShortcutBindings, SkipOffered));
         var context = CaptureInteraction();
-        var request = ++_nativeShortcutRequest;
-        if (await _playback.CommandAsync("script-message", VideoWindowContract.Shortcuts, json).ConfigureAwait(true)
-            && IsCurrentInteraction(context) && request == _nativeShortcutRequest)
-            _nativeShortcutsSent = json;
+        var previous = _nativeShortcutTail;
+        _nativeShortcutTail = SendAsync();
+        return _nativeShortcutTail;
+
+        async Task SendAsync()
+        {
+            await previous.ConfigureAwait(true);
+            if (!IsCurrentPlayback(context)
+                || !HeadlessPlayback || !_playback.IsPlaying) return;
+            // 比较必须等上一份写完；显示后立即关闭时，不能因为缓存仍是隐藏态而漏掉最后的恢复。
+            if (!force && json == _nativeShortcutsSent) return;
+            if (await _playback.CommandAsync("script-message", VideoWindowContract.Shortcuts, json).ConfigureAwait(true)
+                && IsCurrentPlayback(context)) _nativeShortcutsSent = json;
+        }
     }
 
     private void RunNativeShortcut(string action)
@@ -28,15 +42,18 @@ public sealed partial class PlayerViewModel
         if (!HeadlessPlayback || !_playback.CanControl) return;
         switch (action)
         {
+            case ShortcutCatalog.ExitPlayback: ExitNativeFullscreenOrStop(); break;
+            case ShortcutCatalog.DismissSkip: DismissSkip(); break;
+            case ShortcutCatalog.TakeSkip when SkipOffered: TakeSkip(); break;
             case "toggle-pause": TogglePause(); break;
-            case "seek-backward": SeekBackward(); break;
-            case "seek-forward": SeekForward(); break;
+            case "seek-backward": NoteNativeSeek("seek-backward"); break;
+            case "seek-forward": NoteNativeSeek("seek-forward"); break;
             case "seek-backward-long": SeekBackwardLong(); break;
             case "seek-forward-long": SeekForwardLong(); break;
-            case "volume-up": _ = _playback.CommandAsync("no-osd", "add", "volume", "5"); break;
-            case "volume-down": _ = _playback.CommandAsync("no-osd", "add", "volume", "-5"); break;
+            case "volume-up": _ = AdjustNativeVolumeAsync("5"); break;
+            case "volume-down": _ = AdjustNativeVolumeAsync("-5"); break;
             case "toggle-fullscreen": ToggleNativeFullscreen(); break;
-            case "toggle-mute": ToggleMute(); break;
+            case "toggle-mute": _ = ToggleNativeMuteAsync(); break;
             case "previous-episode": PreviousEpisode(); break;
             case "next-episode": NextEpisode(); break;
             case "toggle-pin": _ = _playback.CommandAsync("cycle", "ontop"); break;
@@ -52,6 +69,22 @@ public sealed partial class PlayerViewModel
             case "audio-delay-increase": NudgeDelay(false, 0.1); break;
             default: RunAdditionalShortcut(action); break;
         }
+    }
+
+    private async Task AdjustNativeVolumeAsync(string delta)
+    {
+        var context = CaptureInteraction();
+        if (!await _playback.CommandAsync("no-osd", "add", "volume", delta).ConfigureAwait(true)
+            || !IsCurrentInteraction(context)) return;
+        await _playback.CommandAsync("script-message", "flash-elements", "volume").ConfigureAwait(true);
+    }
+
+    private async Task ToggleNativeMuteAsync()
+    {
+        var context = CaptureInteraction();
+        await _playback.SetPropertyAsync("mute", !Status.Muted).ConfigureAwait(true);
+        if (!IsCurrentInteraction(context)) return;
+        await _playback.CommandAsync("script-message", "flash-elements", "volume").ConfigureAwait(true);
     }
 
     private Dictionary<string, Action>? _additionalShortcutHandlers;
@@ -72,12 +105,12 @@ public sealed partial class PlayerViewModel
 
     /// <summary>自检只检查处理器在不在，不执行动作，也不接触播放后端。</summary>
     internal bool HandlesAdditionalShortcut(string action) =>
-        AdditionalShortcutHandlers.ContainsKey(action) || PlayerToolShortcuts.Contains(action) || AdditionalShortcuts.Plan(action) is not null;
+        AdditionalShortcutHandlers.ContainsKey(action) || ChapterShortcuts.Contains(action) || AdditionalShortcuts.Plan(action) is not null;
 
     internal bool RunAdditionalShortcut(string action)
     {
         if (!_playback.CanControl) return false;
-        if (PlayerToolShortcuts.Contains(action))
+        if (ChapterShortcuts.Contains(action))
         {
             var row = PlayerMenuCatalog.Flatten(BuildCurrentMenu()).FirstOrDefault(node => node.HostAction == action);
             if (row is not null) _ = RunMenuNodeAsync(row);

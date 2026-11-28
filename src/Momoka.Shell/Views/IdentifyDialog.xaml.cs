@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 
 namespace Momoka.Shell.Views;
@@ -87,8 +88,8 @@ public sealed partial class IdentifyCandidate : INotifyPropertyChanged
 /// 把结果摆出来、把用户按下的那一下交给调用方。
 /// </para>
 /// <para>
-/// 同一张表里换四段（见 <see cref="ShowStage"/>），一次只露该露的两颗按钮 —— 正文比窗口高的时候，正文滚、
-/// 按钮不滚。
+/// 同一张表里换四段（见 <see cref="ShowStage"/>），一次只露该露的那两颗按钮 —— 它们在底栏（系统弹窗的主、
+/// 次、关闭三颗），正文滚的时候底栏不动。
 /// </para>
 /// </summary>
 public sealed partial class IdentifyDialog : ContentDialog
@@ -119,6 +120,7 @@ public sealed partial class IdentifyDialog : ContentDialog
     private readonly Func<Task>? _remove;
     private readonly List<(string Key, TextBox Box)> _idBoxes = [];
     private IdentifyCandidate? _chosen;
+    private Stage _stage;
     private bool _closed;
     private bool _writing;
     private int _readRevision;
@@ -201,7 +203,7 @@ public sealed partial class IdentifyDialog : ContentDialog
         }
     }
 
-    private async void OnSearch(object sender, RoutedEventArgs e)
+    private async Task SearchAsync()
     {
         if (_closed || _writing) return;
         var revision = ++_readRevision;
@@ -256,7 +258,7 @@ public sealed partial class IdentifyDialog : ContentDialog
         ShowStage(Stage.Apply);
     }
 
-    private async void OnApply(object sender, RoutedEventArgs e)
+    private async Task ApplyAsync()
     {
         if (_closed || _writing || _chosen is not { } candidate) return;
 
@@ -281,17 +283,14 @@ public sealed partial class IdentifyDialog : ContentDialog
     }
 
     /// <summary>「移除识别」：先问一句。这一下把服务器上这个条目的元数据整个重置掉，问不出口就什么都不做。</summary>
-    private void OnAskRemove(object sender, RoutedEventArgs e)
+    private void AskRemove()
     {
-        if (_remove is null) return;
-        ConfirmText.Text = $"将重置服务器上「{_item.Name}」的元数据，之后它不再对上任何一部片子。"
-            + "手改过的片名、简介和分级会一起没掉，此操作无法撤销。";
+        if (_closed || _writing || _remove is null) return;
+        ConfirmText.Text = ItemIdentify.RemovePrompt(_item.Name);
         ShowStage(Stage.Confirm);
     }
 
-    private void OnCancelRemove(object sender, RoutedEventArgs e) => ShowStage(Stage.Form);
-
-    private async void OnConfirmRemove(object sender, RoutedEventArgs e)
+    private async Task ConfirmRemoveAsync()
     {
         if (_closed || _writing || _remove is not { } remove) return;
         SetBusy(true);
@@ -315,45 +314,90 @@ public sealed partial class IdentifyDialog : ContentDialog
         }
     }
 
-    private void OnBackToForm(object sender, RoutedEventArgs e) => ShowStage(Stage.Form);
+    /// <summary>底栏上的主键：这一段的主行动 —— 搜索、识别、移除识别。</summary>
+    private void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        // 这张表不靠底栏按键关：一次搜索、一次落地都可能失败，而错话要摆回正文里；成了的那一步自己 Hide()。
+        args.Cancel = true;
 
-    private void OnBackToResults(object sender, RoutedEventArgs e) => ShowStage(Stage.Results);
+        _ = _stage switch
+        {
+            Stage.Form => SearchAsync(),
+            Stage.Apply => ApplyAsync(),
+            Stage.Confirm => ConfirmRemoveAsync(),
+            _ => Task.CompletedTask
+        };
+    }
+
+    /// <summary>底栏上的次键：这一段退回去的那一下 —— 移除识别、返回搜索条件、返回搜索结果、取消移除。</summary>
+    private void OnSecondaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        args.Cancel = true;
+
+        switch (_stage)
+        {
+            case Stage.Form:
+                AskRemove();
+                break;
+            case Stage.Results:
+                ShowStage(Stage.Form);
+                break;
+            case Stage.Apply:
+                ShowStage(Stage.Results);
+                break;
+            case Stage.Confirm:
+                ShowStage(Stage.Form);
+                break;
+        }
+    }
 
     /// <summary>
-    /// 换一段：正文露那一块，按钮露那两颗。四段互斥，所以一份名单就够了。
+    /// 换一段：正文露那一块，底栏那三颗换字换显隐。四段互斥，所以一份名单就够了。
     /// <para>
-    /// 按钮在滚动区外面，一次只露该露的两颗 —— 全都摆着会让用户在「返回搜索结果」上按下去发现回的是搜索表单。
+    /// 底栏只多不少：主键（这一段的主行动）、次键（这一段退回去的那一下）、关闭键（「取消」，一直在）。
+    /// 全段都摆着会让用户在「返回搜索结果」上按下去发现回的是搜索表单，所以每段只露该露的那两颗。
     /// </para>
     /// </summary>
     private void ShowStage(Stage stage)
     {
+        _stage = stage;
+
         SearchForm.Visibility = stage == Stage.Form ? Visibility.Visible : Visibility.Collapsed;
         ConfirmArea.Visibility = stage == Stage.Confirm ? Visibility.Visible : Visibility.Collapsed;
         ResultsArea.Visibility = stage == Stage.Results ? Visibility.Visible : Visibility.Collapsed;
         ApplyArea.Visibility = stage == Stage.Apply ? Visibility.Visible : Visibility.Collapsed;
 
-        SearchButton.Visibility = stage == Stage.Form ? Visibility.Visible : Visibility.Collapsed;
-        RemoveButton.Visibility = stage == Stage.Form && _remove is not null ? Visibility.Visible : Visibility.Collapsed;
+        PrimaryButtonText = stage switch
+        {
+            Stage.Form => UiText.Translate("搜索"),
+            Stage.Apply => UiText.Translate("识别"),
+            Stage.Confirm => UiText.Translate("移除识别"),
+            _ => ""
+        };
 
-        ConfirmRemoveButton.Visibility = stage == Stage.Confirm ? Visibility.Visible : Visibility.Collapsed;
-        CancelRemoveButton.Visibility = stage == Stage.Confirm ? Visibility.Visible : Visibility.Collapsed;
+        SecondaryButtonText = stage switch
+        {
+            Stage.Form => _remove is null ? "" : UiText.Translate("移除识别"),
+            Stage.Results => UiText.Translate("返回搜索条件"),
+            Stage.Apply => UiText.Translate("返回搜索结果"),
+            Stage.Confirm => UiText.Translate("取消移除"),
+            _ => ""
+        };
 
-        ApplyButton.Visibility = stage == Stage.Apply ? Visibility.Visible : Visibility.Collapsed;
-        BackToFormButton.Visibility = stage == Stage.Results ? Visibility.Visible : Visibility.Collapsed;
-        BackToResultsButton.Visibility = stage == Stage.Apply ? Visibility.Visible : Visibility.Collapsed;
+        // 默认键：填条件时是搜索，挑完是识别；「移除识别」那一段退到关闭键 —— 那一下是重置，不该让回车按下去。
+        DefaultButton = stage switch
+        {
+            Stage.Results => ContentDialogButton.Secondary,
+            Stage.Confirm => ContentDialogButton.Close,
+            _ => ContentDialogButton.Primary
+        };
     }
 
     /// <summary>
-    /// 忙的时候只把会发请求的那几颗按钮按下去 —— 把「返回」也一起关在门里，用户按不到取消的时候只会去点窗口
+    /// 忙的时候只把会发请求的那一颗按下去 —— 把「返回」也一起关在门里，用户按不到取消的时候只会去点窗口
     /// 的叉，那一下连正在飞的那一趟也一起丢了。
     /// </summary>
-    private void SetBusy(bool busy)
-    {
-        SearchButton.IsEnabled = !busy;
-        RemoveButton.IsEnabled = !busy;
-        ApplyButton.IsEnabled = !busy;
-        ConfirmRemoveButton.IsEnabled = !busy;
-    }
+    private void SetBusy(bool busy) => IsPrimaryButtonEnabled = !busy;
 
     private void Report(string what, Exception error)
     {

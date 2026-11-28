@@ -19,7 +19,6 @@
     <Compile Include="../../src/Momoka.Shell/Views/MoviePilotCalendarLayout.cs" Link="Production/MoviePilotCalendarLayout.cs" />
     <Compile Include="../../src/Momoka.Shell/HomeHeaderChromeProbeReadings.cs" Link="Production/HomeHeaderChromeProbeReadings.cs" />
     <Compile Include="../../src/Momoka.Shell/Views/DetailSectionCard.cs" Link="Production/DetailSectionCard.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\Media\LocalLibraryArtwork.cs" Link="Shell\LocalLibraryArtwork.cs" />
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <!-- Same pinned generator as the Shell; no package upgrade. -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -30,6 +29,7 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\FilterPanelViewModel.cs" Link="Production\FilterPanelViewModel.cs" />
     <Compile Include="..\Momoka.Tests\DiagnosticsTests.cs" Link="DiagnosticsTests.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.cs" Link="Production\CardItem.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.HomeLibraryCover.cs" Link="Production\CardItem.HomeLibraryCover.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterCard.Caption.cs" Link="Production\PosterCard.Caption.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\PosterHoverDwell.cs" Link="Production\PosterHoverDwell.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ShellPage.SidebarIcons.cs" Link="Production\ShellPage.SidebarIcons.cs" />
@@ -50,5 +50,11 @@
     <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPage.Anchor.cs" Link="Production\LibraryPage.Anchor.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\LibraryPage.SelectionInput.cs" Link="Production\LibraryPage.SelectionInput.cs" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+    <Using Include="Momoka.Shell.Localization" />
   </ItemGroup>
 </Project>

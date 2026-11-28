@@ -140,8 +140,41 @@ internal static partial class JellyfinProtocolTests
             Assert.Contains("Limit=10", sent.Url);
             Assert.Contains("EnableTotalRecordCount=true", sent.Url);
             Assert.Contains("UserId=u1", sent.Url);
+            // 网页端那一页（list.js getNextUpEpisodes）不发这两个参数，Momoka 的页也不发：
+            // 页面仍是「服务器默认 includeResumable」的清单。把它们钉住，免得日后顺手把首页口径挪到整页。
+            Assert.DoesNotContain("EnableResumable", sent.Url, "列表页不是首页，不带 resumable 开关");
+            Assert.DoesNotContain("NextUpDateCutoff", sent.Url, "列表页不限日期");
             Assert.Equal(23, page.TotalRecordCount);
             Assert.Equal("ep-1", page.Items.Single().Id);
+        });
+        Case("Jellyfin：首页接下来照网页端关闭 resumable 并带 365 天日期起点", async () =>
+        {
+            // 2026-11-28 用户报「接下来那一栏 Momoka 和网页端显示的不一致」：继续观看里的 JoJos S6E4
+            // 也在 Momoka 的接下来里排第一，网页端没有。jellyfin-web v10.10.7 的
+            // homesections/sections/nextUp.ts 总会发 EnableResumable=false 和
+            // NextUpDateCutoff=now-maxDaysForNextUp()（默认 365 天）；服务器端
+            // TvShowsController.GetNextUp 的 enableResumable 默认却是 true。
+            using var handler = new Transport
+            {
+                Reply = sent => Json("""{"Items":[],"TotalRecordCount":51}""")
+            };
+            using var http = new EmbyHttp(handler);
+            var client = Client(http);
+
+            var home = await client.QueryHomeNextUpAsync(12, default);
+
+            var sent = handler.Sent.Single(request => request.Path.EndsWith("Shows/NextUp", StringComparison.Ordinal));
+            Assert.Contains("Limit=12", sent.Url);
+            Assert.Contains("EnableResumable=false", sent.Url, "正在看的那一集不该同时出现在继续观看和接下来");
+            var query = sent.Url[(sent.Url.IndexOf('?') + 1)..];
+            var parameters = query.Split('&').Select(pair => pair.Split('=', 2))
+                .ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
+            Assert.True(parameters.TryGetValue("NextUpDateCutoff", out var cutoff), "缺 NextUpDateCutoff");
+            var days = (DateTime.UtcNow - DateTime.Parse(cutoff!,
+                System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal)).TotalDays;
+            Assert.True(days is > 364.5 and < 365.5, $"截断点应在 365 天前，实际 {days:F2} 天");
+            Assert.Equal(51, home.TotalRecordCount);
         });
         Case("Jellyfin：新版用户路由、字段与字幕路径符合当前契约", async () =>
         {

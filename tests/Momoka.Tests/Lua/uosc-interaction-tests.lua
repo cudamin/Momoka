@@ -478,12 +478,129 @@ do
 				require_equal(keys['Ctrl+F9'], nil)
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
+			test('skip prompt borrows a custom key and restores the ordinary action', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'toggle-pause', ESC = 'exit-fullscreen-or-stop', ENTER = '', DEL = ''}))
+				keys.SPACE.callback()
+				require_equal(commands[#commands][3], 'toggle-pause')
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'take-skip', ESC = 'dismiss-skip', ENTER = '', DEL = ''}))
+				fixture_messages['momoka-skip-offer']('Skip intro')
+				keys.SPACE.callback()
+				require_equal(commands[#commands][3], 'take-skip')
+				keys.ESC.callback()
+				require_equal(commands[#commands][3], 'dismiss-skip')
+				require_equal(count_command('keybind'), 0, 'prompt should not bind fixed ENTER or DEL')
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'toggle-pause', ESC = 'exit-fullscreen-or-stop', ENTER = '', DEL = ''}))
+				fixture_messages['momoka-skip-offer']('')
+				keys.SPACE.callback()
+				require_equal(commands[#commands][3], 'toggle-pause')
+				keys.ESC.callback()
+				require_equal(commands[#commands][3], 'exit-fullscreen-or-stop')
+				require_equal(count_command('keybind'), 0)
+				fixture_messages['momoka-shortcuts']('{}')
+			end)
+			test('skip prompt key replacement and clearing use only the latest host mapping', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({ENTER = 'take-skip', KP_ENTER = 'take-skip', DEL = 'dismiss-skip'}))
+				fixture_messages['momoka-skip-offer']('Skip intro')
+				keys.KP_ENTER.callback()
+				require_equal(commands[#commands][3], 'take-skip')
+				fixture_messages['momoka-shortcuts'](utils.format_json({['Ctrl+F8'] = 'take-skip', ENTER = '', DEL = ''}))
+				require_equal(keys.KP_ENTER, nil, 'rebound confirm left the keypad alias active')
+				local before = count_command('script-message', 'momoka-shortcut')
+				keys.ENTER.callback()
+				require_equal(count_command('script-message', 'momoka-shortcut'), before)
+				keys['Ctrl+F8'].callback()
+				require_equal(commands[#commands][3], 'take-skip')
+				fixture_messages['momoka-shortcuts'](utils.format_json({ENTER = '', DEL = ''}))
+				require_equal(keys['Ctrl+F8'], nil)
+				fixture_messages['momoka-skip-offer']('')
+				require_equal(count_command('keybind'), 0)
+				fixture_messages['momoka-shortcuts']('{}')
+			end)
+			test('skip key remains consumed until release after restoring a repeating action', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
+				keys.RIGHT.callback({event = 'down'})
+				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
+				assert(keys.RIGHT.flags.complex, 'skip key cannot observe release')
+				keys.RIGHT.callback({event = 'up', canceled = true})
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				keys.RIGHT.callback({event = 'repeat'})
+				require_equal(count_command('script-message', 'momoka-shortcut'), 1, 'same hold escaped to seek')
+				keys.RIGHT.callback({event = 'up'})
+				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
+				keys.RIGHT.callback({event = 'down'})
+				keys.RIGHT.callback({event = 'repeat'})
+				require_equal(count_command('script-message', 'momoka-shortcut'), 3, 'ordinary seek lost repeat')
+				fixture_messages['momoka-shortcuts']('{}')
+			end)
+			test('a delayed skip repeat cannot reach another key after binding replacement', function()
+				-- mpv 270367e8af input/input.c keeps the down command for repeats;
+				-- player/lua/defaults.lua dispatches that command by its original binding name.
+				local function dispatch_name(name, event)
+					for _, binding in pairs(keys) do
+						if binding.name == name then binding.callback({event = event}); return end
+					end
+				end
+				fixture_messages['momoka-shortcuts'](utils.format_json({q = 'take-skip'}))
+				local held_name = keys.q.name
+				dispatch_name(held_name, 'down')
+				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				dispatch_name(held_name, 'repeat')
+				local after_repeat = count_command('script-message', 'momoka-shortcut')
+				dispatch_name(held_name, 'up')
+				keys.RIGHT.callback({event = 'down'})
+				keys.RIGHT.callback({event = 'repeat'})
+				local after_new_press = count_command('script-message', 'momoka-shortcut')
+				fixture_messages['momoka-shortcuts']('{}')
+				require_equal(after_repeat, 1, 'old skip binding name was reused by another key')
+				require_equal(after_new_press, 3, 'new physical key lost its own repeat')
+			end)
+			test('danmaku editing and file boundaries clear a previous skip key hold', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
+				keys.RIGHT.callback({event = 'down'})
+				fixture_messages['momoka-danmaku-input-state'](utils.format_json({visible = true, canSend = true, busy = false, context = 'skip-key-owner'}))
+				local input = Elements.danmaku_input
+				input:focus()
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				input:blur()
+				keys.RIGHT.callback({event = 'repeat'})
+				require_equal(commands[#commands][3], 'seek-forward', 'editing retained a stale skip hold')
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
+				keys.RIGHT.callback({event = 'down'})
+				emit('start-file')
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				keys.RIGHT.callback({event = 'repeat'})
+				require_equal(commands[#commands][3], 'seek-forward', 'new file retained a stale skip hold')
+				fixture_messages['momoka-shortcuts']('{}')
+			end)
+			test('skip key release never activates a restored pause and modal ownership clears its hold', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'dismiss-skip'}))
+				keys.SPACE.callback({event = 'down'})
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'toggle-pause'}))
+				keys.SPACE.callback({event = 'up'})
+				require_equal(count_command('script-message', 'momoka-shortcut'), 1, 'release activated pause')
+				fixture_messages['momoka-shortcuts'](utils.format_json({DOWN = 'dismiss-skip'}))
+				keys.DOWN.callback({event = 'down'})
+				menu()
+				fixture_messages['momoka-shortcuts'](utils.format_json({DOWN = 'volume-down'}))
+				Menu:close(true)
+				keys.DOWN.callback({event = 'repeat'})
+				require_equal(commands[#commands][3], 'volume-down', 'menu retained stale skip ownership')
+				fixture_messages['momoka-shortcuts']('{}')
+			end)
 			test('OEM punctuation shortcuts accept exact keys and canonical modifiers', function()
 				local values = {
 					['-'] = 'video-zoom-out', ['='] = 'video-zoom-in', [','] = 'frame-backward',
-					['.'] = 'frame-forward', ['`'] = 'toggle-stats', ['Ctrl+-'] = 'video-zoom-out',
+					['.'] = 'frame-forward', ['`'] = 'toggle-stats', [';'] = 'toggle-mute',
+					['/'] = 'toggle-fullscreen', ["'"] = 'toggle-pause', ['\\'] = 'toggle-pin',
+					['Ctrl+-'] = 'video-zoom-out',
 					['Alt+='] = 'video-zoom-in', ['Ctrl+Shift+,'] = 'frame-backward',
 					['Ctrl+Alt+.'] = 'frame-forward', ['Ctrl+Alt+Shift+`'] = 'toggle-stats',
+					['KP7'] = 'seek-forward', ['KP_ENTER'] = 'toggle-pause', ['F24'] = 'toggle-mute',
+					['VOLUME_UP'] = 'volume-up', ['PLAYPAUSE'] = 'toggle-pause',
+					['GO_BACK'] = 'previous-episode', ['MUTE'] = 'toggle-mute', ['KP_LEFT'] = 'seek-backward',
+					['RECORD'] = 'screenshot', ['CHANNEL_UP'] = 'chapter-next',
+					['Ctrl+ESC'] = 'toggle-pin', ['TAB'] = 'toggle-pin', ['CAPS_LOCK'] = 'toggle-mute',
 				}
 				fixture_messages['momoka-shortcuts'](utils.format_json(values))
 				for key in pairs(values) do
@@ -491,11 +608,27 @@ do
 				end
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
+			test('host volume readout flashes only the volume element', function()
+				local ids = {'volume', 'timeline', 'controls', 'top_bar'}
+				local original, flashes = {}, {}
+				for _, id in ipairs(ids) do
+					if Elements[id] then
+						original[id] = Elements[id].flash
+						Elements[id].flash = function() flashes[id] = (flashes[id] or 0) + 1 end
+					end
+				end
+				fixture_messages['flash-elements']('volume')
+				for id, flash in pairs(original) do Elements[id].flash = flash end
+				require_equal(flashes.volume, 1, 'volume readout did not flash')
+				for _, id in ipairs({'timeline', 'controls', 'top_bar'}) do
+					require_equal(flashes[id] or 0, 0, id .. ' flashed with the volume rail')
+				end
+			end)
 			test('host shortcuts reject compound key injection and malformed modifiers', function()
 				local values = {
 					['x;quit'] = 'toggle-pause', ['Ctrl+Ctrl+x'] = 'toggle-pause',
 					['Alt+Ctrl+x'] = 'toggle-pause', ['Ctrl++x'] = 'toggle-pause',
-					['F13'] = 'toggle-pause', ['LEFT RIGHT'] = 'toggle-pause',
+					['F25'] = 'toggle-pause', ['LEFT RIGHT'] = 'toggle-pause',
 					['Ctrl+'] = 'toggle-pause', ['x\nquit'] = 'toggle-pause',
 					['Ctrl+F9'] = 'toggle-pause',
 				}

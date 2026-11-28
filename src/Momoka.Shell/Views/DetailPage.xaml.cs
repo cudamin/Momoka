@@ -15,6 +15,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
 using Momoka.Shell.Platform;
+using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
 using Windows.Foundation;
@@ -95,6 +96,9 @@ public sealed partial class DetailPage : Page, IShellContent
         NavigationTiming.Mark("init-begin");
         InitializeComponent();
         NavigationTiming.Mark("init-end");
+        var cardCorners = (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
+        HeroCardTop.CornerRadius = new CornerRadius(cardCorners.TopLeft, cardCorners.TopRight, 0, 0);
+        HeroCardBottom.CornerRadius = new CornerRadius(0, 0, cardCorners.BottomRight, cardCorners.BottomLeft);
         WatchArtworkArrival();
         PrepareAppearance();
         PaintScrim();
@@ -920,6 +924,7 @@ public sealed partial class DetailPage : Page, IShellContent
     /// </summary>
     private static bool Rings(FrameworkElement element) => element is StackPanel panel
         && panel.Background is SolidColorBrush { Color.A: > 0 }
+        && panel.BorderBrush is SolidColorBrush { Color.A: > 0 }
         && panel.BorderThickness is { Left: > 0, Top: > 0, Right: > 0, Bottom: > 0 };
 
     /// <summary>
@@ -1142,6 +1147,16 @@ public sealed partial class DetailPage : Page, IShellContent
             lefts.Add(row.TransformToVisual(root).TransformPoint(new Point()).X);
             read.Add($"{name} {box.Left:0}–{box.Right:0}{(fits ? "" : "（出界）")}");
         }
+
+        // 商店宽版的单音轨用文字占住左列，字幕跟在它右边；隐藏的音频选择框没有读数，
+        // 但实际可见的文字行仍是这一排的左沿。只纳入已排出尺寸的行，不能借隐藏/空行洗掉偏移。
+        if (ViewModel.StoreMode && !ViewModel.IsCompact
+            && audio.Visibility != Visibility.Visible
+            && AudioPickerRow.Visibility == Visibility.Visible
+            && ColumnAudioText.Visibility == Visibility.Visible
+            && AudioPickerRow.ActualWidth > 0 && AudioPickerRow.ActualHeight > 0
+            && ColumnAudioText.ActualWidth > 0 && ColumnAudioText.ActualHeight > 0)
+            lefts.Add(AudioPickerRow.TransformToVisual(root).TransformPoint(new Point()).X);
 
         if (read.Count == 0) return (true, "三个下拉这一次都没露面");
 
@@ -1560,12 +1575,15 @@ public sealed partial class DetailPage : Page, IShellContent
     private double? _revealRequestedOffset;
     private DispatcherQueueTimer? _revealStopTimer;
 
+    /// <summary>仅供自检等待现有返回恢复期结束；数据 Ready 不代表该有限布局期已经完成。</summary>
+    internal bool IsPlaybackReturnSettled => _revealScrollTarget is null;
+
     internal PlaybackReturnReading PlaybackReturnReading() => new(Body.VerticalOffset, Body.ScrollableHeight,
         Body.ExtentHeight, Body.ViewportHeight, (Body.Content as FrameworkElement)?.ActualHeight ?? 0,
         ViewModel.Busy, ViewModel.IsReady, _revealScrollTarget,
         _revealScrollTarget is null ? -1 : Environment.TickCount64 - _revealArmedAt,
         Body.State.ToString(), FocusManager.GetFocusedElement(XamlRoot)?.GetType().Name,
-        ViewModel.EpisodeShelf?.Cards.Count ?? 0);
+        ViewModel.EpisodeShelf?.Cards.Count ?? 0, _revealScrollCorrelation, _revealRequestedOffset);
 
     /// <summary>
     /// 播放层收起、详情页重新露出来那一小段里，把滚动位按在离开时看的地方。
@@ -2532,8 +2550,8 @@ public sealed partial class DetailPage : Page, IShellContent
     /// </summary>
     private void OnMoreClicked(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button anchor
-            || _session is not { } session
+        if (sender is not Button anchor) return;
+        if (_session is not { } session
             || _actions is not { } actions
             || _images is not { } images
             || ViewModel.CurrentItem is not { } item)

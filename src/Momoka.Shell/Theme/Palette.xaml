@@ -28,9 +28,6 @@
     <SolidColorBrush x:Key="EgDetailActionHoverBrush" Color="#15FFFFFF" />
     <SolidColorBrush x:Key="EgDetailActionPressedBrush" Color="#08FFFFFF" />
     <SolidColorBrush x:Key="EgDetailActionTextBrush" Color="#FFFFFFFF" />
-    <!-- 商店（简洁）模式的操作按钮与闭合选择框：浅色高透明底（2026-11-15 用户令「换成浅色高透明背景」）。
-         颜色是白，四态靠 ControlBackgroundBrushes 的定值浓度分档，不读主题面色。 -->
-    <SolidColorBrush x:Key="EgStoreControlBrush" Color="#FFFFFFFF" />
     <!-- 头图压着深色遮罩，与当前主题无关；媒体卡片通过主题别名支持系统高对比度覆盖。 -->
     <SolidColorBrush x:Key="EgOnScrimBrush" Color="#FFF3F5F8" />
     <SolidColorBrush x:Key="EgOnScrimDimBrush" Color="#FFC9D0D9" />
@@ -74,6 +71,10 @@
             <Color x:Key="EgDangerColor">#FFE5534B</Color>
             <Color x:Key="EgWarningColor">#FFE3B341</Color>
             <Color x:Key="EgInfoColor">#FF539BF5</Color>
+            <!-- 信息色与警告色兑进窗口底色（2026-11-28）：订阅详情操作排里「搜索字幕」「订阅」两颗浅底键。
+                 配方同 EgAccentSoftColor，首帧值按 UiThemes.Make 的 16% 算出。 -->
+            <Color x:Key="EgInfoSoftColor">#FF17273A</Color>
+            <Color x:Key="EgWarningSoftColor">#FF2E2B1D</Color>
 
             <!-- Scrim behind dialogs. -->
             <Color x:Key="EgScrimColor">#B40C0E11</Color>
@@ -85,6 +86,8 @@
             <SolidColorBrush x:Key="EgSurfaceHoverBrush" Color="{StaticResource EgSurfaceHoverColor}" />
             <SolidColorBrush x:Key="EgBorderBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="EgBorderStrongBrush" Color="{StaticResource EgBorderStrongColor}" />
+            <SolidColorBrush x:Key="EgCardStrokeBrush" Color="Transparent" />
+            <Thickness x:Key="EgFrameBorderThickness">0</Thickness>
             <SolidColorBrush x:Key="EgTextBrush" Color="{StaticResource EgTextColor}" />
             <SolidColorBrush x:Key="EgTextDimBrush" Color="{StaticResource EgTextDimColor}" />
             <SolidColorBrush x:Key="EgTextFaintBrush" Color="{StaticResource EgTextFaintColor}" />
@@ -97,12 +100,16 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{StaticResource EgDangerColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{StaticResource EgWarningColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{StaticResource EgInfoColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
             <!-- 图上卡片标题使用正文墨；透明文字区不添加底板或模糊遮罩。 -->
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgMediaCaptionForegroundBrush" ResourceKey="EgOnScrimBrush" />
             <StaticResource x:Key="EgMediaCaptionSecondaryBrush" ResourceKey="EgOnScrimDimBrush" />
+            <!-- 商店（简洁）模式按钮固定面色基底：深色主题叠白色高透明，浅色主题叠黑色半透明。 -->
+            <SolidColorBrush x:Key="EgStoreControlBrush" Color="White" />
 
             <!-- 详情页正文那几块玻璃 —— 「把下面的板块也坐上亚克力效果」。
                  这支亚克力要的就是「透出背后那张图，但透得看不清」，而它
@@ -193,6 +200,19 @@
             <SolidColorBrush x:Key="EgFieldFillBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="EgFieldFillHoverBrush" Color="#24FFFFFF" />
             <SolidColorBrush x:Key="EgFieldStrokeBrush" Color="#1FFFFFFF" />
+
+            <!-- 官方控件面（2026-11-28 用户令「这些框也是官方用法吗？一起修一下」）。WinUI 主题字典里
+                 ControlFillColorDefaultBrush / ControlStrokeColorDefaultBrush 这一族就是控件自己的表面：
+                 半透明、跟 Mica 一起工作 —— 深色 6%/8%/3%/4% 白与 7%/9% 白描边，浅色 70%/50%/30% 白与
+                 6%/16% 黑。设置页卡片区的输入框与选择框接到这一族上，不再自造亚克力浓度：亚克力只模糊
+                 窗口内的 XAML 内容，采不到 Mica，铺在卡片上就是一整块不动的灰（卡片那边同一个坑）。
+                 这一族是常驻画刷，ThemeHost 按主题就地重涂，别处拿到的仍是同一个对象。 -->
+            <SolidColorBrush x:Key="EgControlFillBrush" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="EgControlFillSecondaryBrush" Color="#15FFFFFF" />
+            <SolidColorBrush x:Key="EgControlFillTertiaryBrush" Color="#08FFFFFF" />
+            <SolidColorBrush x:Key="EgControlFillDisabledBrush" Color="#0BFFFFFF" />
+            <SolidColorBrush x:Key="EgControlStrokeBrush" Color="#12FFFFFF" />
+            <SolidColorBrush x:Key="EgControlStrokeSecondaryBrush" Color="#18FFFFFF" />
 
             <!-- what the framework's own controls read -->
             <!-- The accent brushes are what a Button, ToggleSwitch, Slider, RatingControl and
@@ -309,6 +329,20 @@
             <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="ControlStrokeColorSecondaryBrush" Color="{StaticResource EgBorderStrongColor}" />
+
+            <!-- 设置页卡片（2026-11-28 用户令「参考官方用法修改卡片，别自己猜」）。
+                 官方用法就在 WinUI 的主题字典里：CardBackgroundFillColorDefaultBrush 是一块 5% 白
+                 （浅色 70% 白）的半透明面，配 CardStrokeColorDefaultBrush 压在 Mica 上；
+                 微软的 WinUI 3 应用结构文档原话是「个别内容卡需要底色时，用主题字典里分层的
+                 CardBackgroundFillColorDefaultBrush —— 它是半透明的，跟 Mica 一起工作」。
+                 亚克力在这里帮不上忙：AcrylicBrush 只模糊窗口内的 XAML 内容，采不到窗口底材，
+                 卡片压在 Mica 上取样面是空的，染色一浓就等于一块实心板（2026-11-05 的实拍也记过）。
+                 所以这一支不再自造 tint 浓度，直接取官方那两档白：深色 5% 白、浅色 70% 白。 -->
+            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="#0DFFFFFF" />
+            <!-- 详情页与订阅页内容卡的官方卡片层（2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」）：
+                 与设置页那张卡同一支两档白（深色 5%、浅色 70%），媒体详情页与订阅详情页的 CardMaterialSource
+                 接这一支，正文面板就不再是 65% 亚克力的实心板。 -->
+            <SolidColorBrush x:Key="EgCardFillBrush" Color="#0DFFFFFF" />
 
             <!-- 对话框、飞出菜单、TeachingTip 的底。框架自己那三档是中性灰，主题换了色相之后它们会是画面上
                  唯一没跟着走的一块，所以也接到我们的面上来。 -->
@@ -428,6 +462,9 @@
             <Color x:Key="EgDangerColor">#FFC0332B</Color>
             <Color x:Key="EgWarningColor">#FF8A6100</Color>
             <Color x:Key="EgInfoColor">#FF1F6FD0</Color>
+            <!-- 同深色那份：信息色与警告色兑进浅色窗口底色，按 12% 算出。 -->
+            <Color x:Key="EgInfoSoftColor">#FFD8E3F1</Color>
+            <Color x:Key="EgWarningSoftColor">#FFE5E1D8</Color>
             <Color x:Key="EgScrimColor">#8C0C0E11</Color>
 
             <SolidColorBrush x:Key="EgWindowBrush" Color="{StaticResource EgWindowColor}" />
@@ -437,6 +474,8 @@
             <SolidColorBrush x:Key="EgSurfaceHoverBrush" Color="{StaticResource EgSurfaceHoverColor}" />
             <SolidColorBrush x:Key="EgBorderBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="EgBorderStrongBrush" Color="{StaticResource EgBorderStrongColor}" />
+            <SolidColorBrush x:Key="EgCardStrokeBrush" Color="Transparent" />
+            <Thickness x:Key="EgFrameBorderThickness">0</Thickness>
             <SolidColorBrush x:Key="EgTextBrush" Color="{StaticResource EgTextColor}" />
             <SolidColorBrush x:Key="EgTextDimBrush" Color="{StaticResource EgTextDimColor}" />
             <SolidColorBrush x:Key="EgTextFaintBrush" Color="{StaticResource EgTextFaintColor}" />
@@ -449,11 +488,15 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{StaticResource EgDangerColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{StaticResource EgWarningColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{StaticResource EgInfoColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{StaticResource EgInfoSoftColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{StaticResource EgWarningSoftColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{StaticResource EgScrimColor}" />
             <StaticResource x:Key="EgCardCaptionForegroundBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgCardCaptionSecondaryBrush" ResourceKey="EgTextBrush" />
             <StaticResource x:Key="EgMediaCaptionForegroundBrush" ResourceKey="EgOnScrimBrush" />
             <StaticResource x:Key="EgMediaCaptionSecondaryBrush" ResourceKey="EgOnScrimDimBrush" />
+            <!-- 商店（简洁）模式按钮固定面色基底：深色主题叠白色高透明，浅色主题叠黑色半透明。 -->
+            <SolidColorBrush x:Key="EgStoreControlBrush" Color="Black" />
 
             <!-- 同上，浓一档，而且这一档不跟着 Default 那份松：这一边的字是深色的，背后透上来的剧照是亮的，
                  一成半的画面就够把 #64676B 那档说明字吃掉 —— 深色那边是亮画面把玻璃抬高、暗字更难读，浅色
@@ -522,6 +565,14 @@
             <SolidColorBrush x:Key="EgFieldFillHoverBrush" Color="#1A000000" />
             <SolidColorBrush x:Key="EgFieldStrokeBrush" Color="#24000000" />
 
+            <!-- 同 Dark 那六颗官方控件面：浅色这边就是 WinUI 主题字典的 70%/50%/30% 白与 6%/16% 黑。 -->
+            <SolidColorBrush x:Key="EgControlFillBrush" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="EgControlFillSecondaryBrush" Color="#80F9F9F9" />
+            <SolidColorBrush x:Key="EgControlFillTertiaryBrush" Color="#4DF9F9F9" />
+            <SolidColorBrush x:Key="EgControlFillDisabledBrush" Color="#4DF9F9F9" />
+            <SolidColorBrush x:Key="EgControlStrokeBrush" Color="#0F000000" />
+            <SolidColorBrush x:Key="EgControlStrokeSecondaryBrush" Color="#29000000" />
+
             <Color x:Key="SystemAccentColor">#FF2E7D32</Color>
             <Color x:Key="SystemAccentColorLight1">#FF479045</Color>
             <Color x:Key="SystemAccentColorLight2">#FF60A45C</Color>
@@ -573,7 +624,7 @@
             <!-- 同 Dark 那颗：侧边栏自己那层更实的面色，和内容画布拉开一档。 -->
             <SolidColorBrush x:Key="EgSidebarBrush" Color="#D9FFFFFF" />
             <SolidColorBrush x:Key="EgDetailContentLayerBrush" Color="{ThemeResource LayerFillColorDefault}" />
-            <!-- 同 Dark 那份的卡片玻璃：浅色这边 tint 取白面（原来的卡面），浓度 0.8。 -->
+            <!-- 同 Dark 那份的卡片玻璃：浅色这边 tint 取 SurfaceAlt，浓度 0.45 / 0.65。 -->
             <AcrylicBrush
                 x:Key="CardBackgroundFillColorDefaultBrush"
                 FallbackColor="{StaticResource EgSurfaceAltColor}"
@@ -589,6 +640,11 @@
             <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{StaticResource EgBorderColor}" />
             <SolidColorBrush x:Key="ControlStrokeColorSecondaryBrush" Color="{StaticResource EgBorderStrongColor}" />
+
+            <!-- 同 Dark 那颗设置卡片：官方浅色卡片层取 70% 白。 -->
+            <!-- 同 Dark 那支：设置页卡片与全站内容卡都取官方那两档白。 -->
+            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="#B3FFFFFF" />
+            <SolidColorBrush x:Key="EgCardFillBrush" Color="#B3FFFFFF" />
 
             <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="{StaticResource EgWindowColor}" />
             <SolidColorBrush x:Key="SolidBackgroundFillColorSecondaryBrush" Color="{StaticResource EgSurfaceColor}" />
@@ -662,12 +718,15 @@
             <SolidColorBrush x:Key="EgCanvasBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgSidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgDetailContentLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgSurfaceAltBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgSurfaceElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgSurfaceHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="EgBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgBorderStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgCardStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <Thickness x:Key="EgFrameBorderThickness">1</Thickness>
             <SolidColorBrush x:Key="EgTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgTextDimBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgTextFaintBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
@@ -680,6 +739,8 @@
             <SolidColorBrush x:Key="EgDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgInfoSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgWarningSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgCardCaptionForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgCardCaptionSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -690,6 +751,8 @@
                  正文那张纸于是是实心的，背后那张剧照被它整块盖住 —— 这正是该有的样子。
                  输入玻璃同理：设置页把它接到输入框的静止底色上，这里退回系统窗口色。 -->
             <SolidColorBrush x:Key="EgFrostBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgSettingsCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgCardFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgInputGlassBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgActionGlassBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgActionGlassHoverBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -702,6 +765,14 @@
             <SolidColorBrush x:Key="EgFieldFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgFieldFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="EgFieldStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <!-- 高对比度下官方控件面同样落成系统色：面用窗口底、边线用窗口文字色。 -->
+            <SolidColorBrush x:Key="EgControlFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgControlFillSecondaryBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgControlFillTertiaryBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgControlFillDisabledBrush" Color="{ThemeResource SystemColorWindowColor}" />
+            <SolidColorBrush x:Key="EgControlStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgControlStrokeSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="EgStoreControlBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

@@ -854,7 +854,10 @@ internal static class SubscribeSettingsTests
             var xaml = XDocument.Parse(Resource("Production.MoviePilotSeasonPicker.xaml"));
             var root = xaml.Root!; Check.Equal("取消", (string?)root.Attribute("CloseButtonText"));
             Check.Equal("None", (string?)root.Attribute("DefaultButton"));
-            Check.Contains("EgPrimaryButtonStyle", root.Attribute("PrimaryButtonStyle")?.Value ?? "");
+            // 2026-11-28 用户令「这下面的按钮怎么这么圆，请跟其他页面统一」：底部主次键接弹窗那一档
+            // （32 高、4 DIP 圆角、常规内边距），不再用 22/20 的胶囊；同形约束另见 Momoka.Tests 的弹窗按键检查。
+            Check.Equal("{StaticResource EgDialogPrimaryButtonStyle}", (string?)root.Attribute("PrimaryButtonStyle"));
+            Check.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)root.Attribute("CloseButtonStyle"));
             Check.Contains("SubmitButtonText", root.Attribute("PrimaryButtonText")?.Value ?? "");
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var names = xaml.Descendants().Select(item => (string?)item.Attribute(x + "Name")).ToHashSet();
@@ -891,12 +894,24 @@ internal static class SubscribeSettingsTests
             var subscriptionPage = XDocument.Parse(Resource("Production.MoviePilotSubscriptionPage.xaml"));
             var loadingShimmer = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingShimmer");
             Check.Contains("InitialLoading", loadingShimmer.Attribute("IsActive")?.Value ?? "");
+            Check.Equal("{StaticResource EgCardCornerRadius}", (string?)loadingShimmer.Attribute("CornerRadius"));
             var loadingPanel = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoading");
             Check.Contains("InitialLoadingVisibility", loadingPanel.Attribute("Visibility")?.Value ?? "");
+            var skeleton = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingSkeleton");
+            Check.True(skeleton.Descendants().Any(item =>
+                (string?)item.Attribute("Width") == "{x:Bind MediaViewModel.SkeletonPosterWidth, Mode=OneWay}"
+                && (string?)item.Attribute("Height") == "{x:Bind MediaViewModel.SkeletonPosterHeight, Mode=OneWay}"),
+                "骨架海报尺寸应跟随商店/沉浸模式切换");
             Check.False(subscriptionPage.Descendants().Any(item => item.Name.LocalName == "ProgressBar"),
                 "订阅页又画了那条细进度条");
             Check.False(subscriptionPage.Descendants().Any(item => item.Name.LocalName == "ProgressRing"),
                 "订阅页又用转圈当加载动画");
+            using var vm = new MoviePilotMediaViewModel { Immersive = false };
+            Check.Equal(140d, vm.SkeletonPosterWidth);
+            Check.Equal(210d, vm.SkeletonPosterHeight);
+            vm.Immersive = true;
+            Check.Equal(238d, vm.SkeletonPosterWidth);
+            Check.Equal(340d, vm.SkeletonPosterHeight);
             return Task.CompletedTask;
         });
         Test("订阅商店档顶部留白与媒体详情同一条顶线，窄档与左右同值，沉浸档保留 12", () =>
@@ -940,9 +955,14 @@ internal static class SubscribeSettingsTests
             vm.FullWindowWidth = 2560;
             var gap = DetailHero.CardWindowGap(2560);
             Check.Equal(300d, gap);
-            Check.True(System.Math.Abs(vm.HeaderPadding.Left - gap) < 1e-6);
-            Check.True(System.Math.Abs(vm.BodySheetPadding.Right - gap) < 1e-6);
-            // 沉浸档同一份收窄：卡片外沿也落在同一条目标间距上。
+            // 2026-11-24 用户令「媒体详情页和订阅详情页的卡片最大宽度，要和主页轮播图的最大宽度一致」：
+            // 自然宽 1960 过了 1860 的上限，两侧各再收 50，整列停在 1860。
+            var capped = gap + DetailHero.StoreCardCapGutter(2560, DetailHero.StorePageInset(2560), 2560);
+            Check.Equal(350d, capped);
+            Check.Equal(DetailHero.StoreCardMaxWidth, 2560 - (2 * capped));
+            Check.True(System.Math.Abs(vm.HeaderPadding.Left - capped) < 1e-6);
+            Check.True(System.Math.Abs(vm.BodySheetPadding.Right - capped) < 1e-6);
+            // 沉浸档同一份收窄、但不封顶：卡片外沿仍落在同一条目标间距上。
             vm.Immersive = true;
             Check.True(System.Math.Abs(vm.HeaderPadding.Left - gap) < 1e-6);
             Check.True(System.Math.Abs(vm.BodySheetPadding.Left - gap) < 1e-6);

@@ -11,6 +11,7 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -43,7 +44,7 @@ public sealed record SortEntry(EmbySortOption Option, bool IsChecked, bool Desce
     public string Glyph => char.ConvertFromUtf32(Descending ? 0xE70D : 0xE70E);
 
     /// <summary>What pressing the arrow does, for its accessible name.</summary>
-    public string ArrowName => Descending ? "改为升序" : "改为降序";
+    public string ArrowName => Descending ? UiText.Translate("改为升序") : UiText.Translate("改为降序");
 }
 
 /// <summary>
@@ -78,7 +79,7 @@ public sealed partial class FilterChipRow
     public string Label => Chip?.Label ?? _label ?? "";
 
     /// <summary>读屏软件念出来的那一句：光一个片名念不出「点它会怎样」。</summary>
-    public string AutomationName => $"去掉筛选：{Label}";
+    public string AutomationName => UiText.Format("去掉筛选：{0}", Label);
 
     [RelayCommand]
     private void Drop()
@@ -197,12 +198,12 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public LibraryViewModel()
     {
-        Heading = "媒体库";
-        EmptyNotice = "这里没有内容";
+        Heading = UiText.Translate("媒体库");
+        EmptyNotice = UiText.Translate("这里没有内容");
         SearchText = "";
         SortKey = EmbySortBy.Name;
         SortLabel = EmbySortBy.LabelOf(EmbySortBy.Name);
-        FilterTooltip = "筛选";
+        FilterTooltip = UiText.Translate("筛选");
         CardWidth = Momoka.Infrastructure.CardSize.PosterWidth;
         Cards.CollectionChanged += OnSearchCardsChanged;
         // 每次一页真正到达之后写快照；放在事件里而不是 LoadAsync 里，让「读取」和「记住读到了什么」
@@ -296,7 +297,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     public string SortGlyph => Glyph(SortDescending ? DescendingIcon : AscendingIcon);
 
-    public string SortTooltip => SortDescending ? "降序，点击改为升序" : "升序，点击改为降序";
+    public string SortTooltip => SortDescending ? UiText.Translate("降序，点击改为升序") : UiText.Translate("升序，点击改为降序");
 
     /// <summary>
     /// 这一面墙上一次量到的可用宽度（<c>CardWall.ActualWidth</c>），0 是还没量过 —— 见
@@ -340,7 +341,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>What the view button shows; see <see cref="ViewGlyphOf"/>.</summary>
     public string ViewGlyph => Glyph(ViewGlyphOf(View));
 
-    public string ViewLabel => LibraryDisplayCatalog.LabelOf(View);
+    public string ViewLabel => UiText.Translate(LibraryDisplayCatalog.LabelOf(View));
 
     /// <summary>Segoe Fluent codepoints for the view shapes.</summary>
     internal static int ViewGlyphOf(LibraryView view) => view switch
@@ -359,34 +360,21 @@ public sealed partial class LibraryViewModel : PageViewModel
         or LibraryView.List or LibraryView.Table;
 
     /// <summary>
-    /// The width a card is built at in the current view — **not** the constant the shape prefers, but the
-    /// width this window's row can give it; see <see cref="LibraryCardMetrics.Fit"/>.
-    /// <para>
-    /// 从前它就是那个常量（海报 170、剧照 300）：格子按「塞得下几列」定，余下的宽度留在格子里，卡片居中，
-    /// 于是两张封面之间空出一条比封面还显眼的缝。2026-10-18 用户令「封面随窗口大小变化，互相之间不要留太大的
-    /// 空隙」之后，宽度由窗口算出来（<see cref="_gridWidth"/>）：列数按档位宽定，剩下的宽度平摊给这几列，
-    /// 卡片画出来的宽度就是格宽。
-    /// </para>
-    /// <para>
-    /// 还没量到窗口宽度时退回档位宽。新建的页面在第一帧之前就可能把卡片建好了，那时宽度无从谈起 ——
-    /// 量到之后 <see cref="RebuildGrid"/> 会按新宽度重造一遍。
-    /// </para>
+    /// 当前窗口给卡片的实际宽度。图像大小只作目标，列数、格宽和行高使用同一份计算；
+    /// 量到窗口宽度后原地更新卡片几何，图片刷新单独防抖。
     /// </summary>
     internal int CardBuildWidth => GridFit.Cell;
 
+    /// <summary>原生布局与现有诊断共用的格宽，不再把图像大小档位当作布局最小宽。</summary>
+    internal int CardMinWidth => CardBuildWidth;
+
     /// <summary>这一行排几列、每列多宽；还没量到宽度时就是档位宽一列。</summary>
     private (int Columns, int Cell) GridFit => _gridWidth > 0
-        ? LibraryCardMetrics.Fit(_gridWidth, MinimumCardWidth)
+        ? LibraryCardMetrics.FitWall(_gridWidth, MinimumCardWidth)
         : (1, MinimumCardWidth);
 
-    /// <summary>图像大小那一档给的最小宽度：列数与格宽都从它算起。</summary>
+    /// <summary>图像大小那一档给的目标宽度；窄窗可以略小，避免少排一列后封面骤大。</summary>
     private int MinimumCardWidth => LibraryCardMetrics.Width(View, CardSize, Section, IndexKind);
-
-    /// <summary>
-    /// 版面的 <c>MinItemWidth</c>。**是档位宽，不是 <see cref="CardBuildWidth"/>**：格宽是摊出来的，拿它当最小宽，
-    /// n 列加 n 条缝就比可用宽多出一条缝，版面只肯排 n-1 列（见 <see cref="LibraryCardMetrics.Fit"/>）。
-    /// </summary>
-    internal int CardMinWidth => MinimumCardWidth;
 
     /// <summary>
     /// 这张卡是不是 16:9 的宽卡（<see cref="CardItem"/> 拿它挑图、也拿它算高）。
@@ -572,7 +560,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility SearchVisibility => Show(_request?.IsSearch == true);
 
     /// <summary>
-    /// 搜索页的四个来源固定显示。连接与开关决定是否可以执行，不再决定导航入口在不在。
+    /// 搜索页的五个来源（媒体库／MP 订阅／MP 资源／MP 字幕／AniBT）固定显示。连接与开关决定是否可以执行，
+    /// 不再决定导航入口在不在。
     /// </summary>
     public Visibility MoviePilotTabsVisibility =>
         Show(_request?.IsSearch == true);
@@ -588,8 +577,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     public Visibility SubscriptionMatchesVisibility => Show(_request?.IsSearch == true && _embySourceActive
         && SearchText.Trim().Length > 0 && MatchingSubscriptions.Count > 0);
 
-    public string SubscriptionMatchesNote => MatchingSubscriptions.Count == 0 ? "" : $"{MatchingSubscriptions.Count} 条订阅";
+    public string SubscriptionMatchesNote => MatchingSubscriptions.Count == 0 ? "" : UiText.Format("{0} 条订阅", MatchingSubscriptions.Count);
 
+    private MoviePilotSubscriptionsViewModel? _matchingSubscriptionManager;
     private MoviePilotSubscription[] _moviePilotSubscriptions = [];
     private MoviePilotSubscriptionIndex _moviePilotSubscriptionIndex = MoviePilotSubscriptionIndex.Empty;
     private CancellationTokenSource? _moviePilotSubscriptionLoad;
@@ -613,6 +603,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
 
         // 断线或关掉 MoviePilot：标记是附加信息，不能留着旧连接上的结论。
+        ReleaseMatchingSubscriptionManager();
         _moviePilotSubscriptionGeneration++;
         _moviePilotSubscriptionLoad?.Cancel();
         _moviePilotSubscriptionLoad = null;
@@ -639,6 +630,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>换页、换账号或离开媒体库时把上一份订阅快照与命中货架收干净；下一次 Attach 会重读。</summary>
     private void ResetMoviePilotSubscriptionState()
     {
+        ReleaseMatchingSubscriptionManager();
         _moviePilotSubscriptionGeneration++;
         _moviePilotSubscriptionLoad?.Cancel();
         _moviePilotSubscriptionLoad = null;
@@ -664,11 +656,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             var items = await service.SubscriptionsAsync(pending.Token).ConfigureAwait(true);
             if (!_active || generation != _moviePilotSubscriptionGeneration || !ReferenceEquals(service, _moviePilot)
                 || !service.Available) return;
-            _moviePilotSubscriptions = items.ToArray();
-            _moviePilotSubscriptionIndex = MoviePilotSubscriptionIndex.Build(items);
             _moviePilotSubscriptionsLoaded = true;
-            MarkMoviePilotSubscriptions();
-            RefreshMatchingSubscriptions();
+            ApplyMoviePilotSubscriptions(items.ToArray());
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -685,6 +674,14 @@ public sealed partial class LibraryViewModel : PageViewModel
             }
             pending.Dispose();
         }
+    }
+
+    private void ApplyMoviePilotSubscriptions(MoviePilotSubscription[] items)
+    {
+        _moviePilotSubscriptions = items;
+        _moviePilotSubscriptionIndex = MoviePilotSubscriptionIndex.Build(items);
+        MarkMoviePilotSubscriptions();
+        RefreshMatchingSubscriptions();
     }
 
     private void MarkMoviePilotSubscriptions()
@@ -737,9 +734,53 @@ public sealed partial class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(EmptyVisibility));
     }
 
+    private bool OwnsMatchingSubscription(MoviePilotSubscriptionCard card) =>
+        _active && _embySourceActive && _moviePilot is { Available: true } service
+        && service.IsCurrentSubscription(card.Subscription) && MatchingSubscriptions.Contains(card);
+
+    internal MoviePilotSubscriptionsViewModel? GetMatchingSubscriptionManager(MoviePilotSubscriptionCard card, ConfirmRequest confirm)
+    {
+        if (_moviePilot is not { } service || !OwnsMatchingSubscription(card)) return null;
+        if (_matchingSubscriptionManager is null)
+        {
+            var manager = new MoviePilotSubscriptionsViewModel();
+            manager.AttachForSearch(service, OwnsMatchingSubscription, RefreshManagedSubscriptionsAsync);
+            manager.UseConfirm(confirm);
+            manager.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName != nameof(manager.NoticeOpen) || !manager.NoticeOpen) return;
+                Notify(manager.NoticeTitle, manager.NoticeMessage, manager.NoticeSeverity);
+                manager.DismissNotice();
+            };
+            _matchingSubscriptionManager = manager;
+        }
+        return _matchingSubscriptionManager;
+    }
+
+    private Task RefreshManagedSubscriptionsAsync(int? removedId)
+    {
+        if (!_active || !_embySourceActive || _moviePilot is not { Available: true } service) return Task.CompletedTask;
+        // 已确认取消的订阅立即消失；即使读回失败也不再保留已取消的卡片或角标。
+        _moviePilotSubscriptionLoad?.Cancel();
+        _moviePilotSubscriptionsLoaded = false;
+        if (removedId is { } id)
+            ApplyMoviePilotSubscriptions(_moviePilotSubscriptions.Where(subscription => subscription.Id != id).ToArray());
+        return LoadMoviePilotSubscriptionsAsync(service);
+    }
+
+    private void ReleaseMatchingSubscriptionManager()
+    {
+        var manager = _matchingSubscriptionManager;
+        _matchingSubscriptionManager = null;
+        if (manager is null) return;
+        if (manager.Working) _moviePilotSubscriptionsLoaded = false;
+        manager.Cancel();
+        manager.Dispose();
+    }
+
     internal void OpenMatchingSubscription(MoviePilotSubscriptionCard card)
     {
-        if (_moviePilot?.IsCurrentSubscription(card.Subscription) != true || !MatchingSubscriptions.Contains(card)) return;
+        if (!OwnsMatchingSubscription(card)) return;
         _actions?.OpenMoviePilotMedia(card.Subscription.Media, card.Subscription);
     }
 
@@ -932,10 +973,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// drawing the web client's previous/next page buttons.
     /// </summary>
     public string TotalLabel => _total < 0
-        ? _pageFailed ? "加载失败" : "正在加载"
+        ? _pageFailed ? UiText.Translate("加载失败") : UiText.Translate("正在加载")
         : IsJellyfinListPage
-            ? $"{_total} 的 {(Cards.Count > 0 ? WindowStart + 1 : 0)}-{Math.Min(_total, WindowEnd)}"
-            : $"共 {_total} 项";
+            ? UiText.Format("{0} 的 {1}-{2}", _total, Cards.Count > 0 ? WindowStart + 1 : 0, Math.Min(_total, WindowEnd))
+            : UiText.Format("共 {0} 项", _total);
 
     /// <summary>库页载入失败后提示条上的「重试」在不在；成功重载或开始重载时收起。</summary>
     public Visibility RetryVisibility => Show(_pageFailed);
@@ -948,7 +989,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>list.js renders its sort text with <c>SortByValue</c> — 「排序方式：文件夹」.</summary>
-    public string ToolbarSortLabel => IsJellyfinListPage ? $"排序方式：{SortLabel}" : SortLabel;
+    public string ToolbarSortLabel => IsJellyfinListPage ? UiText.Format("排序方式：{0}", SortLabel) : SortLabel;
 
     /// <summary>飞牛与 Jellyfin list 页的排序／筛选都是纯文字按钮，没有前导图标。</summary>
     public Visibility SortIconVisibility => Show(!IsJellyfinListPage && !IsFnNas);
@@ -1018,19 +1059,19 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         if (_request is not { } request)
         {
-            EmptyNotice = "这里没有内容";
+            EmptyNotice = UiText.Translate("这里没有内容");
             return;
         }
 
-        EmptyNotice = request.IsSearch ? "输入关键字开始搜索"
-            : request.Row == HomeLayout.HomeRowTarget.Resume ? "这里还没有看到一半的内容"
-            : IsJellyfinNextUpPage ? "这里还没有下一集"
-            : request.Row is not null ? "这里还没有看过的内容"
+        EmptyNotice = request.IsSearch ? UiText.Translate("输入关键字开始搜索")
+            : request.Row == HomeLayout.HomeRowTarget.Resume ? UiText.Translate("这里还没有看到一半的内容")
+            : IsJellyfinNextUpPage ? UiText.Translate("这里还没有下一集")
+            : request.Row is not null ? UiText.Translate("这里还没有看过的内容")
             : IsJellyfin && request.Section is LibrarySection.Trailers or LibrarySection.Collections or LibrarySection.Recommended
                 ? JellyfinLibrary.EmptyNotice(request.CollectionType, request.Section)
             : request.CollectionType == "movies" && request.Section == LibrarySection.Trailers
-                ? "未找到预告片。要添加预告片，请在 Emby 插件目录中安装 Trailers 插件。"
-            : "这里没有内容";
+                ? UiText.Translate("未找到预告片。要添加预告片，请在 Emby 插件目录中安装 Trailers 插件。")
+            : UiText.Translate("这里没有内容");
     }
 
     internal int LoadedCount => WindowEnd;
@@ -1115,45 +1156,40 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 页面量到了这一面墙的可用宽度（窗口被拖动，或者这一页刚上屏）：列数、格宽、行高按它重算。
-    /// **只算账，不重造卡片** —— 拖窗口时每帧都会走到这里，而重造卡片要按新宽度重新解码（一趟一趟地取图），
-    /// 那一半交给窗口停下来之后的 <see cref="RebuildGrid"/>。
-    /// <para>
-    /// 格宽真变了才会喊一声：窗口挪几个像素时列数通常不变、格宽也不变，喊了也是白排一遍。
-    /// </para>
+    /// 同一轮更新卡片几何与网格尺寸，保留集合、卡片及旧图。只把新尺寸图片的读取交给停拖防抖。
     /// </summary>
-    /// <returns>格宽变了没有 —— 变了页面才要逼版面重排一次（见 <c>LibraryPage.RelayoutWall</c>）。</returns>
+    /// <returns>列数或格宽是否变化。</returns>
     internal bool ResizeGrid(double width)
     {
         if (!(width > 0) || !double.IsFinite(width)) return false;
         if (Math.Abs(width - _gridWidth) < 0.5) return false;
 
-        var before = CardBuildWidth;
+        var before = GridFit;
         _gridWidth = width;
-        if (CardBuildWidth == before) return false;
+        var next = GridFit;
+        if (next == before) return false;
 
-        // 它一变，RowHeight 与 CellWidth 跟着喊（见属性上的两个 NotifyPropertyChangedFor），
-        // 版面的 MinItemWidth / MinItemHeight 当场换成新的。
-        CardWidth = CardBuildWidth;
+        if (IsCardWall)
+            foreach (var card in Cards) card.Resize(next.Cell, refreshImage: false);
+        CardWidth = next.Cell;
+        OnPropertyChanged(nameof(CardMinWidth));
+        OnPropertyChanged(nameof(GridColumns));
         UpdateSearchGroupMetrics();
         return true;
     }
 
     /// <summary>
-    /// 窗口停下来之后按当前格宽重画这一面墙的卡片：宽度变了，取图尺寸、解码宽度和画出来的宽度一起换
-    /// （见 <see cref="CardItem.Resize"/>）。为旧宽度解出来的图放到新格子里就是一张糊图，这条账在
-    /// <see cref="ApplyDisplay"/> 上已经记过一遍，窗口拖宽是同一件事。
-    /// <para>
-    /// **原地改，不换卡片对象、也不清空列表**：卡片对象活在清单里，删除、继续观看那一格和探针都攥着它们；
-    /// 换掉对象等于把那些引用全作废，清空重填还会让滚到一半的一面墙跳回顶上。
-    /// </para>
+    /// 停拖后只刷新当前仍有容器持有的图片；旧图保留到新图成功。几何已由 ResizeGrid 同步更新。
     /// </summary>
     internal void RebuildGrid()
     {
         if (_images is null || Cards.Count == 0 || !IsCardWall) return;
 
-        var width = CardBuildWidth;
-        foreach (var card in Cards) card.Resize(width);
+        foreach (var card in Cards)
+        {
+            card.Resize(CardBuildWidth, refreshImage: false);
+            card.RefreshPosterSize();
+        }
     }
 
     internal void ResizeUpcoming(double width)
@@ -1577,7 +1613,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope?.IsAvailable == true;
 
     private string NavigationContentKey() => BrowseSnapshotKeys.Library(_sourceTokens, _request!, SortKey,
-        SortDescending, _filters, _fnNasFilters, _display, _settings!.PageSize, _plexFilters);
+        SortDescending, _filters, _fnNasFilters, _display, _plexFilters);
 
     private string NavigationPreferencesKey()
     {
@@ -1588,7 +1624,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         return JsonSerializer.Serialize(new object?[]
         {
             ui.Sort.GetValueOrDefault(key), ui.Filters.GetValueOrDefault(key),
-            ui.Display.GetValueOrDefault(key), ui.Views.GetValueOrDefault(key), ui.PlexFilters.GetValueOrDefault(key), _settings!.PageSize
+            ui.Display.GetValueOrDefault(key), ui.Views.GetValueOrDefault(key), ui.PlexFilters.GetValueOrDefault(key)
         }, EmbyHttp.Json);
     }
 
@@ -1653,7 +1689,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         _snapshotKey = BrowseSnapshotKeys.Library(
             _sourceTokens, _request, SortKey, SortDescending, _filters, _fnNasFilters, _display,
-            _settings.PageSize, _plexFilters);
+            _plexFilters);
         if (_request.AnchorQueryKey is not null && _request.AnchorQueryKey != _snapshotKey) ClearAnchor();
     }
 
@@ -1823,7 +1859,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             : IndexKind != LibraryIndexKind.None
             ? new(item, _images!, CardBuildWidth, CardBuildWide,
                 subtitle: "", indicators: false, imageTypes: CardImageTypes,
-                title: item.Name, centeredText: true,
+                title: item.Name,
                 containArtwork: LibraryIndexCards.ContainArtwork(IndexKind),
                 aspect: LibraryIndexCards.Aspect(IndexKind))
             : new(item, _images!, CardBuildWidth,
@@ -1837,10 +1873,6 @@ public sealed partial class LibraryViewModel : PageViewModel
                 note: LibraryCardText.Note(item, Fields),
                 title: Section is LibrarySection.Episodes or LibrarySection.Folders
                     ? LibraryCardText.Title(item, Fields, Section) : null,
-                // 飞牛的「横幅海报」照官网页端：卡片底下两行字居中；竖幅海报仍是默认的左对齐。
-                centeredText: Section is LibrarySection.Episodes or LibrarySection.Folders
-                    || IsFnNas && View == LibraryView.Thumb
-                    || IsCardFrameView,
                 fnNasWide: IsFnNas && View == LibraryView.Thumb,
                 folderFrame: Section == LibrarySection.Folders && View == LibraryView.Poster,
                 cardLayout: IsCardFrameView,
@@ -1887,7 +1919,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     private async Task<bool> RefreshAfterRemovalAsync(CancellationToken queryToken, int minimumRows = 0)
     {
         if (WindowEligible) return await RefreshWindowAsync(queryToken, background: false).ConfigureAwait(true);
-        var wanted = Math.Max(minimumRows, Math.Max(Cards.Count, _settings!.PageSize));
+        var wanted = Math.Max(minimumRows, Math.Max(Cards.Count, LibraryBrowse.ChunkSize));
         _firstPage = false;
         _jumps.Cancel();
         var token = BeginLoad();
@@ -1948,7 +1980,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             if (QueryCurrent(queryToken) && IsCurrent(token))
             {
                 SetPageFailed(true);
-                Report("更新删除后的列表失败，请刷新重试", error);
+                Report(UiText.Translate("更新删除后的列表失败，请刷新重试"), error);
             }
             return false;
         }
@@ -1999,7 +2031,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         foreach (var key in snapshot.ResumeRead) _resumeRead.Add(key);
         _cursor = snapshot.Cursor?.Copy();
         SetPageFailed(false);
-        EmptyNotice = "这里没有内容";
+        EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         RefreshUpcomingState();
         UpdateUpcomingDays();
@@ -2190,7 +2222,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             foreach (var item in items) _resumeRead.Add(item.IdentityKey);
         }
 
-        EmptyNotice = "这里没有内容";
+        EmptyNotice = UiText.Translate("这里没有内容");
         ShowEmptyNotice = Cards.Count == 0;
         UpdateUpcomingDays();
         UpdateSearchGroupMetrics();
@@ -2224,7 +2256,7 @@ public sealed partial class LibraryViewModel : PageViewModel
                 _total = 0;
                 _firstPage = true;
                 SetPageFailed(false);
-                EmptyNotice = "没有可读取收藏的账号";
+                EmptyNotice = UiText.Translate("没有可读取收藏的账号");
                 ShowEmptyNotice = true;
                 IsReady = true;
                 RowsArrived();
@@ -2327,9 +2359,9 @@ public sealed partial class LibraryViewModel : PageViewModel
             UpdateUpcomingDays();
             _firstPage = true;
             SetPageFailed(false);
-            EmptyNotice = result is null ? "输入关键字开始搜索"
-                : _request.IsSearch ? $"没有找到“{SearchText}”的匹配结果"
-                : IsUpcomingPage ? "暂无即将播出的剧集，可稍后刷新查看" : "这里没有内容";
+            EmptyNotice = result is null ? UiText.Translate("输入关键字开始搜索")
+                : _request.IsSearch ? UiText.Format("没有找到“{0}”的匹配结果", SearchText)
+                : IsUpcomingPage ? UiText.Translate("暂无即将播出的剧集，可稍后刷新查看") : UiText.Translate("这里没有内容");
             ShowEmptyNotice = Cards.Count == 0;
             EndLoad(token);
             PageArrived?.Invoke();
@@ -2360,6 +2392,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         }
         CaptureSnapshot();
         _active = false;
+        ReleaseMatchingSubscriptionManager();
         _moviePilotSubscriptionGeneration++;
         _moviePilotSubscriptionLoad?.Cancel();
         _moviePilotSubscriptionLoad = null;
@@ -2460,17 +2493,17 @@ public sealed partial class LibraryViewModel : PageViewModel
         scope.ThrowIfUnavailable();
         if (IsResumePage)
             return await scope
-                .ExecuteAsync((client, ct) => client.QueryResumeAsync(start, _settings!.PageSize, ct), token)
+                .ExecuteAsync((client, ct) => client.QueryResumeAsync(start, LibraryBrowse.ChunkSize, ct), token)
                 .ConfigureAwait(true);
 
         // Jellyfin 的「接下来看」页与网页端 list.html?type=nextup 同源：问 Shows/NextUp 本身，逐集列下一集。
         // 总数打开着回来，滚动加载与「共 N 项」都靠它；排序/筛选不参与这次请求（界面上也收着）。
         if (IsJellyfinNextUpPage)
             return await scope
-                .ExecuteAsync((client, ct) => client.QueryNextUpAsync(start, _settings!.PageSize, ct), token)
+                .ExecuteAsync((client, ct) => client.QueryNextUpAsync(start, LibraryBrowse.ChunkSize, ct), token)
                 .ConfigureAwait(true);
 
-        return await ReadSourceRangeAsync(scope, start, _settings!.PageSize, token).ConfigureAwait(true);
+        return await ReadSourceRangeAsync(scope, start, LibraryBrowse.ChunkSize, token).ConfigureAwait(true);
     }
 
     private async Task<ItemsResult> ReadSourceRangeAsync(EmbySessionScope scope, int start, int limit, CancellationToken token)
@@ -2734,7 +2767,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             SortBy = SortKey,
             Descending = SortDescending,
             StartIndex = start,
-            Limit = Math.Max(50, _settings?.PageSize ?? 50)
+            Limit = Math.Max(50, LibraryBrowse.ChunkSize)
         };
         return await scope.ExecuteAsync((client, ct) => client.GetItemsAsync(query, ct), token).ConfigureAwait(true);
     }
@@ -2770,7 +2803,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         catch (OperationCanceledException) { return null; }
         catch (Exception error)
         {
-            if (QueryCurrent(queryToken)) Report("字母跳转失败", error);
+            if (QueryCurrent(queryToken)) Report(UiText.Translate("字母跳转失败"), error);
             return null;
         }
     }
@@ -2897,7 +2930,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             if (!FnNasFilterLoadCurrent(token, scope, request)) return;
             Log.Warn(Category, "读取飞牛媒体库筛选项失败", error);
-            Report("读取媒体库筛选项失败，请稍后重试", error);
+            Report(UiText.Translate("读取媒体库筛选项失败，请稍后重试"), error);
         }
         finally
         {
@@ -3017,9 +3050,9 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     internal string FnNasViewLabel(LibraryView view) => view switch
     {
-        LibraryView.List => "列表",
-        LibraryView.Thumb => "横幅海报",
-        _ => IsFolderDrillDown ? "海报墙" : "竖幅海报"
+        LibraryView.List => UiText.Translate("列表"),
+        LibraryView.Thumb => UiText.Translate("横幅海报"),
+        _ => IsFolderDrillDown ? UiText.Translate("海报墙") : UiText.Translate("竖幅海报")
     };
 
     internal void SetFnNasLayout(bool wide) => ChooseFnNasView(wide ? LibraryView.Thumb : LibraryView.Poster);
@@ -3389,6 +3422,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(RowHeight));
         OnPropertyChanged(nameof(CellWidth));
         OnPropertyChanged(nameof(CardMinWidth));
+        OnPropertyChanged(nameof(GridColumns));
         OnPropertyChanged(nameof(CardBuildWidth));
         OnPropertyChanged(nameof(CardImageTypes));
         UpdateSearchGroupMetrics();
@@ -3443,7 +3477,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         FilterCount = _filters.Count;
         var fields = IsJellyfin ? JellyfinLibrary.FilterFields(FilterCollectionType, Section) : EmbyFilterBy.Fields;
-        FilterTooltip = FilterCount == 0 ? "筛选" : _filters.Describe(fields);
+        FilterTooltip = FilterCount == 0 ? UiText.Translate("筛选") : _filters.Describe(fields);
 
         // 工具栏底下那一行：一条筛选一格，点一下去掉那一条。整行重建而不是逐格对账 —— 一次改动最多动一格，
         // 而这一行最长也就十几格，重建一遍比「哪一格该留」这道题便宜得多，也不会算错。
@@ -3458,7 +3492,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         var active = FnNasFilterRows.Where(row => row.SelectedValue.Length > 0).ToList();
         FilterCount = active.Count;
-        FilterTooltip = FilterCount == 0 ? "筛选" : string.Join("；", active.Select(row => $"{row.Label}：{row.SelectedLabel}"));
+        FilterTooltip = FilterCount == 0 ? UiText.Translate("筛选") : string.Join("；", active.Select(row => $"{row.Label}：{row.SelectedLabel}"));
 
         // 飞牛的筛选面板自己就是「哪几条在生效」：选中的值在面板里保持高亮，收起来的时候按钮上还有数字。
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
@@ -3511,9 +3545,9 @@ public sealed partial class LibraryViewModel : PageViewModel
                 + (Section == LibrarySection.Items ? "" : "/section/" + Section) : null;
 
     private string Describe() =>
-        _total <= 0 ? (Cards.Count == 0 ? "没有内容" : $"共 {Cards.Count} 项")
-        : Cards.Count >= _total ? $"共 {_total} 项"
-        : $"已加载 {Cards.Count} / {_total} 项";
+        _total <= 0 ? (Cards.Count == 0 ? UiText.Translate("没有内容") : UiText.Format("共 {0} 项", Cards.Count))
+        : Cards.Count >= _total ? UiText.Format("共 {0} 项", _total)
+        : UiText.Format("已加载 {0} / {1} 项", Cards.Count, _total);
 
     /// <summary>
     /// The query this grid is showing, or null when there is nothing to ask: the search page before a
@@ -3522,7 +3556,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     private ItemQuery? BuildQuery(int start)
     {
-        return BuildRangeQuery(start, _settings!.PageSize);
+        return BuildRangeQuery(start, LibraryBrowse.ChunkSize);
     }
 
     private ItemQuery? BuildRangeQuery(int start, int limit)

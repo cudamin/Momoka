@@ -30,28 +30,29 @@ internal sealed partial class ShellNavigationProbe
             {
                 await LayoutAsync(dialog);
                 Get<TextBox>(dialog, "NameBox").Text = "保留搜索草稿";
-                if (remove) MetadataInvoke(Get<Button>(dialog, "RemoveButton"));
+                if (remove) Call(dialog, "AskRemove");
                 else
                 {
-                    MetadataInvoke(Get<Button>(dialog, "SearchButton"));
+                    await ((Task)Call(dialog, "SearchAsync")!).ConfigureAwait(true);
                     await UntilAsync(() => dialog.Candidates.Count == 1 && !Get<bool>(dialog, "_writing"));
                     await LayoutAsync(dialog);
                     MetadataInvoke(Descendants(dialog).OfType<Button>().Single(button =>
                         button.Tag is IdentifyCandidate && button.Visibility == Visibility.Visible));
                 }
-                var submit = Get<Button>(dialog, remove ? "ConfirmRemoveButton" : "ApplyButton");
-                MetadataInvoke(submit);
+                // 这一段验的是失败之后那一步：草稿还在、错话摆在正文里、重试入口还能按。键本身的位置和
+                // 形状由 media-library 那一段的表面检查核（三颗同排、行动键在「取消」左边）。
+                Submit(dialog, remove ? "ConfirmRemoveAsync" : "ApplyAsync");
                 await UntilAsync(() => calls == 1 && !Get<bool>(dialog, "_writing"));
-                Require(!shown.IsCompleted && !dialog.Touched && submit.IsEnabled && Get<InfoBar>(dialog, "Problem").IsOpen
+                Require(!shown.IsCompleted && !dialog.Touched && dialog.IsPrimaryButtonEnabled && Get<InfoBar>(dialog, "Problem").IsOpen
                     && Get<TextBox>(dialog, "NameBox").Text == "保留搜索草稿", "识别失败未保留输入、反馈和重试入口");
                 var prefix = remove ? "identify-remove" : "identify-apply";
                 await SaveProbeScreenAsync(prefix + "-failed-screen.png");
-                if (remove) MetadataInvoke(Get<Button>(dialog, "RemoveButton"));
-                MetadataInvoke(submit);
+                if (remove) Call(dialog, "AskRemove");
+                Submit(dialog, remove ? "ConfirmRemoveAsync" : "ApplyAsync");
                 await UntilAsync(() => calls == 2 && Get<bool>(dialog, "_writing"));
                 dialog.Hide();
                 await SettleAsync();
-                Require(!shown.IsCompleted && !submit.IsEnabled, "识别写入仍在飞时关闭了弹窗或允许重复提交");
+                Require(!shown.IsCompleted && !dialog.IsPrimaryButtonEnabled, "识别写入仍在飞时关闭了弹窗或允许重复提交");
                 await SaveProbeScreenAsync(prefix + "-pending-screen.png");
                 pending.TrySetResult(true);
                 await shown;
@@ -77,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             await LayoutAsync(late);
-            MetadataInvoke(Get<Button>(late, "SearchButton"));
+            _ = Call(late, "SearchAsync");
             late.Hide();
             await lateShown;
             search.TrySetResult([new RemoteSearchResult { Name = "迟到候选", ImageUrl = "https://image.invalid/never-requested" }]);
@@ -86,6 +87,9 @@ internal sealed partial class ShellNavigationProbe
         }
         finally { search.TrySetResult([]); late.Hide(); await lateShown; }
     }
+
+    /// <summary>按一下底栏主键该做的那一步（搜索／识别／移除识别）。只按下去、不等着 —— 那几步飞到一半的状态正是这里要看的。</summary>
+    private static void Submit(ContentDialog dialog, string action) => _ = Call(dialog, action);
 
     private async Task FnNasMetadataRecoveryAsync()
     {

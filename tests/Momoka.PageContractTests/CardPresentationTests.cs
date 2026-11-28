@@ -25,7 +25,7 @@ internal static class CardPresentationTests
                 Assert.False(root.Attributes().Any(attribute => attribute.Name.LocalName == "Template"));
             }
         });
-        Test("原生结果命名数据：正式CardItem标题覆盖与来源身份原地通知", () => CardImageContext.Run(async () =>
+        Test("原生结果命名数据：正式CardItem标题覆盖与来源身份", () => CardImageContext.Run(async () =>
         {
             await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
             var item = fixture.Scope.Bind(new EmbyItem { Id = "named-result", Name = "服务器影片名", Type = EmbyItemType.Movie });
@@ -33,13 +33,6 @@ internal static class CardPresentationTests
             Assert.Equal("展示影片名", card.Title);
             Assert.True(ReferenceEquals(item.Source, card.Item.Source));
             Assert.True(card.Title.Length > 0);
-            var navigational = new CardItem(new EmbyItem { Id = "navigation", Name = "原名" }, fixture.Images, 170, navigate: () => { });
-            var changed = new List<string?>();
-            navigational.PropertyChanged += (_, args) => changed.Add(args.PropertyName);
-            navigational.UpdateNavigationText("新展示标题", "");
-            Assert.Equal("新展示标题", navigational.Title);
-            Assert.True(changed.Contains(nameof(CardItem.Title)));
-            navigational.AbandonPoster();
             card.AbandonPoster();
         }));
         Test("媒体多选：选择时收起单项动作，退出恢复并通知", () => CardImageContext.Run(async () =>
@@ -117,12 +110,83 @@ internal static class CardPresentationTests
                     SeriesName = "牧神记",
                     ProductionYear = 2021
                 });
-                var card = new CardItem(item, fixture.Images, 170, centeredText: kind == MediaServerKind.FnNas);
+                var card = new CardItem(item, fixture.Images, 170);
                 Assert.Equal(item.Name, card.Title);
                 Assert.Equal(item.CardSubtitle, card.Subtitle);
-                Assert.Equal(kind == MediaServerKind.FnNas, card.CenteredText);
                 Assert.True(ReferenceEquals(item, card.Item));
             }));
+        Test("封面说明文字：四行都跟着「封面文字对齐」走，默认向左", () => CardImageContext.Run(async () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var card = XDocument.Load(Path.Combine(directory!.FullName, "src/Momoka.Shell/Views/PosterCard.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            // 2026-11-28 用户令「在设置中新增居中还是向左对齐的选项」：四行不再写死居中，也不各自判断，全部绑
+            // CardItem.TitleAlignment；音乐库专辑格那份模板绑同一个属性。
+            foreach (var name in new[] { "TitleLine", "SubLine", "SourceLine", "NoteLine" })
+            {
+                var text = card.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                Assert.Contains("Card.TitleAlignment", (string?)text.Attribute("TextAlignment"));
+            }
+            var music = XDocument.Load(Path.Combine(directory!.FullName, "src/Momoka.Shell/Views/MusicLibraryPage.xaml"));
+            var tile = music.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "MusicTileTemplate");
+            var lines = tile.Descendants().Where(element => element.Name.LocalName == "TextBlock").ToArray();
+            Assert.Equal(2, lines.Length);
+            Assert.True(lines.All(line => ((string?)line.Attribute("TextAlignment"))?.Contains("TitleAlignment") == true));
+
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            var item = fixture.Scope.Bind(new EmbyItem { Id = "caption", Name = "片名", Type = EmbyItemType.Movie });
+            Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Left);
+            var plain = new CardItem(item, fixture.Images, 170);
+            Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Left, plain.TitleAlignment);
+            Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 8, 0, 0), plain.TextMargin);
+
+            // 换档要当场通知到屏上的卡片，而不是等下一次重建。
+            var raised = new List<string?>();
+            plain.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
+            try
+            {
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Center);
+                Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Center, plain.TitleAlignment);
+                Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 4, 0, 0), plain.TextMargin);
+                Assert.True(raised.Contains("TitleAlignment"), "换档没有通知标题对齐");
+                Assert.True(raised.Contains("TextMargin"), "换档没有通知文字留白");
+            }
+            finally
+            {
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Default);
+                plain.AbandonPoster();
+            }
+        }));
+        Test("媒体订阅卡标题固定居中", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var subs = XDocument.Load(Path.Combine(directory!.FullName,
+                "src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var title = subs.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SubscriptionTitle");
+            Assert.Equal("Center", (string?)title.Attribute("TextAlignment"));
+        });
+        Test("集列表卡标题始终向左，不跟全局居中", () => CardImageContext.Run(async () =>
+        {
+            Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Center);
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            var item = fixture.Scope.Bind(new EmbyItem { Id = "episode-pinned-left", Name = "第 1 集", Type = EmbyItemType.Episode });
+            var card = new CardItem(item, fixture.Images, 300, wide: true, captionLeft: true);
+            try
+            {
+                Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Left, card.TitleAlignment);
+                Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 8, 0, 0), card.TextMargin);
+            }
+            finally
+            {
+                card.AbandonPoster();
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Default);
+            }
+        }));
         Test("回退卡片展示：恢复单行标题与图标缺图占位", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

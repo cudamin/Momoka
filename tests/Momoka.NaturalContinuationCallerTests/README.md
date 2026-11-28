@@ -1,5 +1,9 @@
 # R046 实际 VM 自然接续 caller：无窗口回归
 
+## 2026-11-28：打格子时长与集号展示的来源同步
+
+`cd9c7eb`（用当前影片的播放器时长补全打格子完成判断）改了三份被钉住的来源：`LibMpvBackend.cs` 把换片的读数清空从 `StartFile` 提前到 `Swap` 返回前（避免服务在 mpv 派发 `StartFile` 前读到上一集的位置），`PlaybackService.Lifecycle.cs` 新增 `ObserveScrobblingStatus` 并把手写两次的 `Scrobbling?.Observe` 收成一处（同时补传容器时长），`EmbyItem.cs` 在 `7c08fe5` 删除展示专用的 `EpisodeDisplayCode`、`CardSubtitle` 改回既有 `EpisodeCode`。逐份核对 `PlayerViewModel` 的自然接续成员（`StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`StepEpisodeAsync`、`NowPlaying`／lease 控制流）一字未动，提取器、断言与失败条件不变；只定点更新这三份完整源 SHA256，base/date 保留。同步后 `Run-Caller.ps1` **89/89、0 失败 0 跳过**，`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，当前源重新零警告零错误构建并回归。
+
 ## 2026-11-20：后台单击开关从「更多」移到「导航」
 
 用户令「移到导航里」后，菜单行移进 Core 的 `PlayerMenuCatalog.Root`「导航」组；`PlayerViewModel.Events.cs` 只改了 `ReadMenuChecksAsync`（多一格宿主填写的设置读数、不再把这一格发给 mpv）和 `PushPictureMenuAsync` 的「更多」拼装（删掉那一行、把分隔线挪到自动连播行）。自然接续抽取的 `StartPlaybackAsync`、`NowPlaying`、lease／取消控制流与 `NoteActivationClick` 均未动，其余 pin 逐份核对一致。只定点更新 `src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs` 的 SHA256（`98b0b0a3…` → `c357e325…`）与 `PlayerViewModel.cs` 的注释哈希（`253db5df…` → `057fad5d…`），不改基点、提取器和失败条件。
@@ -327,3 +331,23 @@ PERF-04/09源提交2b3fea8只修改Events.cs的封面取消、客户端有界解
 四项既有pin漂移先审再更新：IPlaybackBackend/LibMpvBackend/HandleFixture旧字节来自d2febcd，此后1dcb33b增加可选集成切链，31d82c7仅格式；EmbySession旧字节来自3ae8878，此后5c67fcb/a271874为已交付的登录/恢复绑定保护。原caller不执行上述native批量或登录/恢复方法。只改这四项与修复后Events，共五项，其他14项与元数据保留。10个提取负例全部拒绝，随后当前源码重编并59/59；原漂移拒绝及红日志保持。
 
 实际 `ApplyStatus` 和 `RefineChapterMarksAsync` 共用该方法已静态核对，但本夹具的这两个邻接入口仍为替身，不能据此声称覆盖实际mpv/WinUI章节到达或播放。
+
+## 2026-11-21 独占播放探针新增诊断属性的来源复核
+
+`476df26` 为 `LibMpvHandle` 增加只读属性 `NativeShutdownCompletion`（3 行，紧跟 `ShutdownWait` 字段），
+供新独占播放探针等待原生资源释放；提取的 `StartPlaybackAsync`、`OnNowPlayingChanged`、
+`NextEpisodeToAutoPlay`／`LeavePlayer` 成员与所有权字段未改。只更新
+`src/Momoka.Core/Playback/LibMpvBackend.cs` 一份 SHA256 从
+`e398b59a69cee6a6a35d604e78196cb098630e22418233220ffb47371ee7ba76` 到
+`84ececff7e8ffd7bfd1f3865c72a53cb32f9ab71aaddaf8eb5e1df43d3375682`；其余 19 份来源、
+`baseCommit`、提取规则与拒绝条件不动。同步后按本 README 既有要求重跑：Release 单节点 0 警告 0 错误，
+**81/81**、0 失败 0 跳过、exit 0，证据 `artifacts/r046-caller/verify-20261121-151316-8758`，
+报告 `sdk=10.0.400`、`head=476df26`。探针本体的原生窗口／着色器验收仍属该探针自己的台账，不由本专项代替。
+
+## 2026-11-21 CI 的 SDK 判据改为 global.json 策略
+
+GitHub `windows-2022` 的离线回归日志显示实际解析到 **10.0.404**（`rollForward=latestMinor` 允许），而 `Run-Caller.ps1` 原来要求 `dotnet --version` 精确等于 `10.0.400`，会让排在后面的本专项在同一次 `-All` 里必然失败。现在与 `tools/run-regressions.ps1` 用同一条判据：同一主版本、不低于 `global.json` 固定版本即接受，并把实际版本写进 `verification.json` 的 `sdk` 字段；`SourcePins.json`、离线还原、单节点构建与 81 项 caller 本身未改；本机仍解析到 10.0.400，本机运行没有走到「更新补丁」这一支，CI 才是它的实际验证点。
+
+## 2026-11-24 删除播放工具后的源同步
+
+播放器右键菜单的外部工具套件（片段/GIF、字幕导出、同步、AI 字幕、整份翻译、裁切截图与拼图）连同「设置 → 播放工具」一起删除，保留普通截图、章节制作与实时字幕翻译。`PlayerViewModel.Transport.cs` 只在起播/换片路径删掉工具与截图裁切的取消调用，自然接续的 ticket/lease/lifetime/取消控制流未改；`PlayerViewModel.cs` 只删掉两个可选构造参数及订阅，提取的 Start/Next/NowPlaying 成员一字未动。定点更新这两份完整源 SHA256：`PlayerViewModel.Transport.cs`（`a68a213a…` → `714e197c…`）、`PlayerViewModel.cs`（`a920fa39…` → `81108e9a…`）。另有 2026-11-24 长按快进批次把 `CancelSeekHold()` 接进 Transport，本 fixture 按既定边界保留空收尾，不复制 SeekHold 的计时轮询。其余 pins、`baseCommit`、提取器与拒绝条件不变。同步后实际 caller **88/88**、退出 0，证据 `artifacts/r046-caller/verify-20261124-230657-7031`；源提取 10 个反例均预期退出 1，随后当前源重编译并再跑 88/88，证据 `artifacts/r046-caller/extractor-20261124-231200-3281`。

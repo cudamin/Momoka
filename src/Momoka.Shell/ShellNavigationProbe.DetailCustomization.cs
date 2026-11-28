@@ -164,12 +164,12 @@ internal sealed partial class ShellNavigationProbe
                     .SequenceEqual(row.Rows.Select(card => (card.Key, card.Visible))), title + " 重入丢失偏好");
             }
             var appearance = page.ViewModel.Sections.Single(section => section.Title == "详情页外观");
-            // 2026-11-08 出厂材质改成亚克力（「把当前的系统设置设为默认」）：先切回半透明叠层，才量得到
-            // 「底色不透明度」那格的精确默认值；这一下切换本身也是下面「两种材质各自只有一套参数」的入口。
-            Require(fixture.Settings.Ui.UseAcrylicControls, "出厂材质不是亚克力");
-            await Choose("按钮与选择框背景", "半透明叠层");
-            await UntilAsync(() => appearance.Rows.OfType<SettingSliderRow>()
-                .Any(row => row.Label == "按钮与选择框底色不透明度（%）"));
+            // 2026-11-28 用户令「这些按钮改成其他材质」：按钮与闭合选择框固定走半透明叠层，
+            // 「半透明叠层／亚克力」二选一与两条染色浓度一并退役；设置页只留颜色与底色浓度。
+            Require(appearance.Rows.OfType<SettingChoiceRow>().All(row => row.Label != "按钮与选择框背景"),
+                "按钮材质二选一没有退役");
+            Require(appearance.Rows.OfType<SettingSliderRow>().All(row => row.Label is not ("按钮与选择框染色不透明度（%）" or "按钮与选择框明暗不透明度（%）")),
+                "亚克力浓度行没有退役");
             var defaultRow = appearance.Rows.OfType<SettingSliderRow>()
                 .Single(row => row.Label == "按钮与选择框底色不透明度（%）");
             var defaultHost = Descendants(page).OfType<ContentPresenter>().Single(item => ReferenceEquals(item.Content, defaultRow));
@@ -178,26 +178,6 @@ internal sealed partial class ShellNavigationProbe
             Require(Math.Abs(defaultRow.Value - UiSettings.DefaultControlBackgroundOpacity) < 0.000001
                 && Math.Abs(fixture.Settings.Ui.ControlBackgroundOpacity - UiSettings.DefaultControlBackgroundOpacity) < 0.000001,
                 "打开设置把精确默认不透明度改成了吸附值");
-
-            // 按钮：两种材质各自只有一套参数。切到亚克力时三行染色参数当场出现、叠层那格收起；
-            // 切回叠层时反过来（2026-11-07 用户令「三项可调」）。
-            await Choose("按钮与选择框背景", "亚克力");
-            await UntilAsync(() => appearance.Rows.OfType<SettingSliderRow>()
-                .Any(row => row.Label == "按钮与选择框染色不透明度（%）"));
-            Require(fixture.Settings.Ui.UseAcrylicControls, "材质选择没有写回设置");
-            Require(appearance.Rows.OfType<SettingSliderRow>().All(row => row.Label != "按钮与选择框底色不透明度（%）"),
-                "亚克力模式仍留着半透明叠层的浓度行");
-            await Set("按钮与选择框染色不透明度（%）", 37);
-            await Set("按钮与选择框明暗不透明度（%）", 45);
-            Require(fixture.Settings.Ui.ControlTintOpacity == 37 && fixture.Settings.Ui.ControlTintLuminosityOpacity == 45,
-                "按钮染色参数没有写回设置");
-            await SaveProbeScreenAsync("settings-acrylic-controls-screen.png");
-            await Choose("按钮与选择框背景", "半透明叠层");
-            await UntilAsync(() => appearance.Rows.OfType<SettingSliderRow>()
-                .Any(row => row.Label == "按钮与选择框底色不透明度（%）"));
-            Require(!fixture.Settings.Ui.UseAcrylicControls
-                && appearance.Rows.OfType<SettingSliderRow>().All(row => row.Label != "按钮与选择框染色不透明度（%）"),
-                "切回半透明叠层没有恢复底色浓度行");
             await Set("按钮与选择框底色不透明度（%）", 37);
             Require(fixture.Settings.Ui.ControlBackgroundOpacity == 37, "底色浓度滑块没有写回设置");
 
@@ -212,11 +192,11 @@ internal sealed partial class ShellNavigationProbe
                 "背景染色参数没有写回设置");
             // 显示模式排在最前（2026-11-11 用户令），商店模式把按钮与背景两组整块收起，只留它自己。
             // 行是整组重建的：切完重新从 appearance.Rows 里拿那一行，不拿切换前那个实例。
-            var modeRow = appearance.Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "显示模式");
-            Require(ReferenceEquals(appearance.Rows[0], modeRow), "显示模式没有排在详情页外观的第一行");
+            var modeRow = appearance.Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "详情页显示模式");
+            Require(ReferenceEquals(appearance.Rows[0], modeRow), "详情页显示模式没有排在详情页外观的第一行");
             modeRow.Selected = modeRow.Choices.Single(choice => choice.Label == "商店模式");
             // 2026-11-17 商店档多了一行「右上角显示」（背景图/预告 或 艺术图），按钮与背景两组照旧收起。
-            Require(appearance.Rows.Count == 2 && appearance.Rows[0].Label == "显示模式"
+            Require(appearance.Rows.Count == 2 && appearance.Rows[0].Label == "详情页显示模式"
                 && appearance.Rows[1].Label == "右上角显示"
                 && appearance.Rows[0] is SettingChoiceRow { Selected.Label: "商店模式" },
                 "商店模式没有收起按钮与背景两组：" + string.Join('|', appearance.Rows.Select(row => row.Label)));
@@ -228,13 +208,13 @@ internal sealed partial class ShellNavigationProbe
             appearanceTitle.StartBringIntoView();
             await LayoutAsync(appearanceTitle);
             await SaveProbeScreenAsync("settings-detail-appearance-plain-screen.png");
-            var restoredMode = appearance.Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "显示模式");
+            var restoredMode = appearance.Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "详情页显示模式");
             restoredMode.Selected = restoredMode.Choices.Single(choice => choice.Label == "沉浸模式");
             await UntilAsync(() => fixture.Settings.Ui.EnableImmersive);
             Require(appearance.Rows.OfType<SettingColorRow>().Any(row => row.Label == "背景亚克力色调")
                 && appearance.Rows.OfType<SettingColorRow>().Any(row => row.Label == "按钮与选择框颜色")
                 && fixture.Settings.Ui.EnableImmersive, "显示模式选择没有同步沉浸状态或恢复按钮与背景行");
-            Require(appearance.Rows[0].Label == "显示模式", "切回沉浸模式后显示模式没有留在第一行");
+            Require(appearance.Rows[0].Label == "详情页显示模式", "切回沉浸模式后显示模式没有留在第一行");
             var immersiveHost = Descendants(page).OfType<ContentPresenter>().First(item => ReferenceEquals(item.Content, appearance.Rows[0]));
             immersiveHost.StartBringIntoView();
             await LayoutAsync(immersiveHost);
@@ -242,16 +222,6 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(appearanceTitle);
             await SaveProbeScreenAsync("settings-detail-appearance-immersive-screen.png");
             Require(fixture.Actions.Plays == 0, "设置自定义探针意外请求播放");
-
-            async Task Choose(string label, string choice)
-            {
-                var row = appearance.Rows.OfType<SettingChoiceRow>().Single(item => item.Label == label);
-                var host = Descendants(page).OfType<ContentPresenter>().Single(item => ReferenceEquals(item.Content, row));
-                host.StartBringIntoView();
-                await LayoutAsync(host);
-                Descendants(host).OfType<ComboBox>().Single().SelectedItem = row.Choices.Single(item => item.Label == choice);
-                await UntilAsync(() => row.Selected?.Label == choice);
-            }
 
             async Task Set(string label, double value)
             {
@@ -381,16 +351,16 @@ internal sealed partial class ShellNavigationProbe
                 CheckDetailPanelMaterials(page, "初次呈现");
                 var materialSource = Get<Border>(page, "CardMaterialSource");
                 var originalMaterial = materialSource.Background;
-                var privateMaterial = Get<AcrylicBrush>(page, "_panelFill");
+                var privateMaterial = Get<SolidColorBrush>(page, "_panelFill");
                 try
                 {
                     materialSource.Background = new SolidColorBrush(Microsoft.UI.Colors.White);
-                    Require(privateMaterial.AlwaysUseFallback && privateMaterial.FallbackColor == Microsoft.UI.Colors.White,
+                    Require(privateMaterial.Color == Microsoft.UI.Colors.White,
                         "卡片没有随系统资源切换到实色");
                     RequireDetailPanelSource(privateMaterial, materialSource.Background);
                     // 信息卡自己那一支也跟着系统资源走 —— 2026-11-15 起它是沉浸档唯一还铺卡面的正文板。
-                    var infoMaterial = Get<AcrylicBrush>(page, "_infoCardFill");
-                    Require(infoMaterial.AlwaysUseFallback && infoMaterial.FallbackColor == Microsoft.UI.Colors.White,
+                    var infoMaterial = Get<SolidColorBrush>(page, "_infoCardFill");
+                    Require(infoMaterial.Color == Microsoft.UI.Colors.White,
                         "信息卡的卡片底没有随系统资源切换到实色");
                     RequireDetailPanelMaterials(page, "系统实色回退");
                 }
@@ -669,28 +639,24 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private static void RequireDetailPanelSource(AcrylicBrush actual, Brush source)
+    private static void RequireDetailPanelSource(SolidColorBrush actual, Brush source)
     {
         var matches = source switch
         {
-            AcrylicBrush expected => actual.AlwaysUseFallback == expected.AlwaysUseFallback
-                && actual.TintColor == expected.TintColor && actual.FallbackColor == expected.FallbackColor
-                && actual.TintOpacity == expected.TintOpacity
-                && actual.TintLuminosityOpacity == expected.TintLuminosityOpacity,
-            SolidColorBrush expected => actual.AlwaysUseFallback && actual.FallbackColor == expected.Color,
+            SolidColorBrush expected => actual.Color == expected.Color,
             _ => false
         };
         Require(matches, "卡片资源恢复后未同步原画刷的材质参数");
     }
 
-    // 正式三种表面分别验收：简洁实色、沉浸信息卡自带卡片底、普通纸面共享材料。
+    // 正式三种表面分别验收：简洁官方卡片层、沉浸信息卡自带卡片底、普通纸面共享材料。
     // 不以亚克力对象存在代替当前模式的实测背景归属。
     private static void RequireDetailPanelMaterials(DetailPage page, string stage)
     {
         var panels = Get<StackPanel>(page, "BodySheet").Children.OfType<StackPanel>().ToArray();
-        var fill = Get<AcrylicBrush>(page, "_panelFill");
+        var fill = Get<SolidColorBrush>(page, "_panelFill");
         var line = Get<SolidColorBrush>(page, "_panelLine");
-        var infoFill = Get<AcrylicBrush>(page, "_infoCardFill");
+        var infoFill = Get<SolidColorBrush>(page, "_infoCardFill");
         var store = Get<Border>(page, "StoreCardMaterialSource").Background;
         foreach (var panel in panels)
         {
@@ -705,7 +671,9 @@ internal sealed partial class ShellNavigationProbe
         }
         if (page.ViewModel.StoreMode)
         {
-            Require(store is SolidColorBrush { Color.A: 255, Opacity: 1 }, "简洁卡片没有不透明实色源");
+            // 2026-11-28 用户令：简洁档卡面与设置卡同一支官方半透明卡片层（EgCardFillBrush），
+            // 不再要求 A=255 的实心板；高对比度仍是系统实色，A 同样大于 0。
+            Require(store is SolidColorBrush { Color.A: > 0, Opacity: 1 }, "简洁卡片没有当前主题卡片源");
             RequireStoreDetailCards(page, panels.Select(panel => panel.Name).ToArray());
         }
         else
@@ -741,7 +709,7 @@ internal sealed partial class ShellNavigationProbe
         Require(Get<Border>(page, "HeroCardTop").Visibility == Visibility.Collapsed
             && Get<Border>(page, "HeroCardBottom").Visibility == Visibility.Collapsed,
             "沉浸头部卡面没有完整收起");
-        Require(Get<AcrylicBrush>(page, "_panelFill").Opacity == 0
+        Require(Get<SolidColorBrush>(page, "_panelFill").Opacity == 0
             && Get<SolidColorBrush>(page, "_panelLine").Opacity == 0,
             "沉浸正文仍保留卡片底色或描边");
         Require(Get<Border>(page, "BodyPaper").Background is SolidColorBrush { Color.A: 0 },
@@ -750,8 +718,8 @@ internal sealed partial class ShellNavigationProbe
         // （2026-11-14 曾按「改为去掉其他信息的背景卡片」整块让开；其余四块正文板仍让开）。
         // 卡面垫在底下之后，表里的字照旧吃压图那套浅墨 —— 那支比主题暗字亮，压在深色卡上读得出来。
         var info = Get<StackPanel>(page, "InfoPanel");
-        Require(ReferenceEquals(info.Background, Get<AcrylicBrush>(page, "_infoCardFill"))
-            && info.Background is AcrylicBrush { Opacity: 1 },
+        Require(ReferenceEquals(info.Background, Get<SolidColorBrush>(page, "_infoCardFill"))
+            && info.Background is SolidColorBrush { Opacity: 1 },
             "沉浸信息卡没有铺自己那块卡片底，或那块底被淡掉了");
         RequireCardInk(page, onScrim: true);
         Require(!page.ViewModel.ShowShelfLines && page.ViewModel.TailMinHeight == 0
@@ -926,11 +894,11 @@ internal sealed partial class ShellNavigationProbe
         var pickers = Descendants(page).OfType<EgPicker>()
             .Where(picker => picker.ActualWidth > 0 && picker.ActualHeight > 0).ToArray();
         Require(controls.Length > 0 && pickers.Length > 0, "外观夹具没有操作按钮或选择框");
-        // 出厂材质 2026-11-08 19:26 起是亚克力（a9e2418「把当前的系统设置设为默认」）。这一段前半量的是
-        // 半透明叠层的浓度读数，所以显式切到叠层，不靠上一个检查留下的状态；亚克力那一支在循环后半段
-        // 自己切过去（0 与 100 两档是同一块材料，滑块只管叠层）。library 分区自那次出厂值改动之后没跑过，
-        // 这条前提到 2026-11-08 21:10 才重新被量到 —— 红的是检查的前提，不是产品。
-        ui.UseAcrylicControls = false;
+        // 2026-11-28 用户令「这些按钮改成其他材质」：按钮与闭合选择框固定走半透明叠层。
+        // 这里把已退役的亚克力开关与两项浓度故意摆成历史值，证明它们不再参与画面。
+        ui.UseAcrylicControls = true;
+        ui.ControlTintOpacity = 43;
+        ui.ControlTintLuminosityOpacity = 59;
         ShellPrefs.ApplyAppearance(ui);
         // 半透明叠层那一路的底色是**用户选的按钮色**（a9e2418 起 Tint 由调用方传入，出厂 #808080），
         // 不是从前那支白。下面「薄白零档」和「不透明底色」两句按这一支色比，不再写死白色。
@@ -988,35 +956,13 @@ internal sealed partial class ShellNavigationProbe
                             && opaqueInk == expectedInk,
                         control.Name + "/" + state + " 100 档不透明底色不是用户选的按钮色："
                             + (Fill() is AcrylicBrush brush ? brush.FallbackColor.ToString() : "非亚克力"));
+                    // 已退役的亚克力开关不再参与：三项历史参数都摆着，按钮仍是叠层，画笔对象也没被替换。
                     var owned = Fill();
-                    ui.ControlBackgroundOpacity = 0;
-                    ui.UseAcrylicControls = true;
-                    ShellPrefs.ApplyAppearance(ui);
-                    await LayoutAsync(control);
-                    var tint = ui.ControlTintOpacity / 100 + (state is "PointerOver" or "CheckedPointerOver" ? 0.06
-                        : state is "Pressed" or "CheckedPressed" ? 0.12 : 0);
-                    Require(ReferenceEquals(Fill(), owned) && Fill() is AcrylicBrush glass
-                        && !glass.AlwaysUseFallback && glass.Opacity == 1
-                        && Math.Abs(glass.TintOpacity - tint) < 0.001
-                        && glass.TintLuminosityOpacity is { } luminosity
-                        && Math.Abs(luminosity - ui.ControlTintLuminosityOpacity / 100) < 0.001
-                        && glass.FallbackColor.A == 255,
-                        control.Name + "/" + state + " 亚克力的三项参数或回退不对");
-                    // 「整体浓度」已经退役：亚克力在 0 与 100 两档是同一块材料，滑块只管半透明叠层那一条路。
-                    ui.ControlBackgroundOpacity = 37;
-                    ShellPrefs.ApplyAppearance(ui);
-                    Require(Fill() is AcrylicBrush sameTint && Math.Abs(sameTint.TintOpacity - tint) < 0.000001,
-                        "亚克力仍被已退役的浓度滑块影响");
-                    ui.ControlBackgroundOpacity = 100;
-                    ShellPrefs.ApplyAppearance(ui);
-                    await LayoutAsync(control);
-                    Require(Fill() is AcrylicBrush { AlwaysUseFallback: false, Opacity: 1 } denser
-                        && Math.Abs(denser.TintOpacity - tint) < 0.000001,
-                        "亚克力100档被当成实底");
-                    ui.UseAcrylicControls = false;
-                    ShellPrefs.ApplyAppearance(ui);
+                    Require(ReferenceEquals(Fill(), owned) && Fill() is AcrylicBrush { AlwaysUseFallback: true } retired
+                        && retired.FallbackColor == expectedInk && Math.Abs(retired.Opacity - 1) < 0.001,
+                        control.Name + "/" + state + " 退役的亚克力参数仍能改按钮材质");
                     Require(control.Opacity == 1 && ReferenceEquals(control.Foreground, foreground),
-                        "材质切换改变文字或整个按钮的不透明度");
+                        "退役的亚克力参数改变了文字或整个按钮的不透明度");
 
                     double ExpectedStrength() => controls.Contains(control) || control is EgPicker
                         ? !feedback ? 0.37 : baseline + (1 - baseline) * (0.37 - 15d / 255) / (1 - 15d / 255)

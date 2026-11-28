@@ -23,6 +23,7 @@ public sealed partial class DetailPage
     private readonly StoreBackdropStyle.Tint _storeTint = new();
     private readonly StoreAmbientBrush _storeAmbientBrush = new();
     private readonly StoreBackdropStyle.Wash _storeArtWash = new();
+    private readonly StoreBackdropStyle.ShadeDark _storeShadeDark = new();
 
     private void PaintStoreBackdrop()
     {
@@ -34,6 +35,19 @@ public sealed partial class DetailPage
         StoreAmbient.Visibility = StoreBackdrop.Visibility;
         // 左上角那道淡墨也一样：压在装饰背景上，背景不在时它没有东西可压。
         StoreShade.Visibility = StoreBackdrop.Visibility;
+        // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那道按主题取 ——
+        // 深色压深左侧（左列一整片深色，剧照从暗里浮出来），浅色仍是原来那道淡墨；竖向那道两档同一支。
+        // 换主题走的是 OnThemeChanged → ApplyAppearance → SettleShowcase 这一条，所以这里每次重画都重取。
+        // 深色的几何与 LayoutStoreTrailer 同一套坐标：页宽取窗口宽，剧照左沿 = 页宽 − 右沿空隙 − 视口宽。
+        StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;
+        if (ThemeHost.Current.IsDark)
+        {
+            var shadePage = ViewModel.WindowWidth > 0 ? ViewModel.WindowWidth : ViewModel.PageWidth;
+            StoreShadeAcross.Background = _storeShadeDark.Resolve(shadePage,
+                Math.Max(0, shadePage - ViewModel.StorePreviewMargin.Right - ViewModel.StoreBackdropWidth),
+                StoreBackdropBlend.PictureFade * ViewModel.StoreBackdropWidth);
+        }
+        StoreShadeDown.Background = StoreBackdropStyle.Shade.Down;
         StoreBackdropSides.Background = _storeAmbientBrush.Resolve(ViewModel.BackdropPixels,
             StoreAmbient.Visibility == Visibility.Visible, ThemeHost.Current);
         // 艺术图那一档没有剧照可铺，顶部换成封面取色的纯色底（2026-11-17 用户令「要纯色，铺满左上角和
@@ -118,6 +132,7 @@ public sealed partial class DetailPage
             // 2026-11-17 卡片与窗口间距那条规则：内容列不再收进 1840 居中，而是铺满窗口，由视图模型的
             // 头／尾／纸面留白把整列内容按「1500 之后 170、2250 以上随窗口等比」收窄。装饰带继续铺满窗口，
             // 列已经不窄了，bleed 因此是 0；这一支保留原来的形状，装饰层的四条边距仍从同一处写。
+            // 2026-11-24 起整列再叠一道 1860 的卡片上限（与主页轮播同一个常量），超过的宽度平分到两侧。
             StoreScrollContent.MaxWidth = double.PositiveInfinity;
             StoreScrollContent.HorizontalAlignment = store ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
             var columnWidth = Body.ActualWidth;
@@ -178,7 +193,7 @@ public sealed partial class DetailPage
     /// <summary>
     /// 商店模式的操作键（2026-11-16 用户令：四颗键全放在片名下面那行「播放日期」的下方）：
     /// 已看、收藏、更多三颗收成图标排成一行，主播放键放在它们下面，宽度与上面那一行相同；
-    /// 播放键回到 2026-11-14 的主题色药丸样式（用户令「还原成之前的样式」），带「播放」文字。
+    /// 播放键保留主题色和「播放」文字，圆角与上方三个图标键相同。
     /// 四颗保留原控件、命令、自动化名称与状态；连播在商店档是集列表卡片右上角那颗开关
     /// （<c>StoreContinueSwitch</c>，2026-11-16 用户令），沉浸档的药丸留在操作排里。
     /// <para>
@@ -226,8 +241,7 @@ public sealed partial class DetailPage
                 button.Background = StoreActionRestFrame;
                 button.Opacity = 1;
             }
-            // 主播放键走回带字的药丸键：底色是 PrepareAppearance 种下的那组画刷，
-            // 由 ApplyAppearance 在商店档涂成强调色面（见 IsStorePlay）。
+            // PrepareAppearance 种下的底色由 ApplyAppearance 在商店档涂成强调色面（见 IsStorePlay）。
             if (!ReferenceEquals(ColumnPlayButton.Style, Resources["EgPlayButtonStyle"]))
                 ColumnPlayButton.Style = (Style)Resources["EgPlayButtonStyle"];
             if (ColumnPlayButton.Resources.ContainsKey("ButtonBackground"))

@@ -5,7 +5,7 @@ namespace Momoka.Configuration;
 /// <summary>
 /// 「偏好设置」到底是哪些字段 —— 一处定义，恢复默认、备份导出、恢复配置三处共用。
 /// <para>
-/// 这份文档里混着两类东西：一类是用户挑的（播放后端、字幕字号、主题、每页条目数、快捷键……），另一类是程序
+/// 这份文档里混着两类东西：一类是用户挑的（播放后端、字幕字号、主题、快捷键……），另一类是程序
 /// 替他记的、外加身份那一摊（设备 id、服务器、账号、DPAPI 令牌、窗口拉到多大、上次看的哪个库、每个库各自的
 /// 排序筛选视图、播放器音量、MoviePilot 连接）。**只有第一类是「偏好设置」**。三件事都只动第一类：「恢复默认」
 /// 把它抄成装机值，「备份」把它导出成文件，「恢复配置」把文件里的它盖回来 —— 身份和记下来的那些一个字都不碰，
@@ -87,16 +87,13 @@ public static class SettingsPreferences
         Overwrite(destination.Network, source.Network);
         Overwrite(destination.Shortcuts, source.Shortcuts);
 
-        // 可执行文件与输出目录是本机配置，不从可分享的备份导入另一个程序。
-        destination.PlayerTools.WhisperModel = source.PlayerTools.WhisperModel;
-        destination.PlayerTools.WhisperDevice = source.PlayerTools.WhisperDevice;
-        destination.PlayerTools.WhisperLanguage = source.PlayerTools.WhisperLanguage;
-
         // 只恢复语言和译文外观，不把另一台机器的连接/密钥/开关覆盖过来。
         destination.SubtitleTranslation.SourceLanguage = source.SubtitleTranslation.SourceLanguage;
         destination.SubtitleTranslation.TargetLanguage = source.SubtitleTranslation.TargetLanguage;
         destination.SubtitleTranslation.FontSize = source.SubtitleTranslation.FontSize;
         destination.SubtitleTranslation.Position = source.SubtitleTranslation.Position;
+
+        destination.Scrobbling.NotifyOnFailure = source.Scrobbling.NotifyOnFailure;
 
         // 弹幕外观属于偏好；总启用开关、来源模式、danmu_api 地址与加密令牌属于本机连接，绝不导出，
         // 也不被恢复配置覆盖。应用凭据 2026-10-27 起一律由内置端点下发，设置里已经没有 AppId／密钥字段。
@@ -116,7 +113,7 @@ public static class SettingsPreferences
         Overwrite(destination.Audio, source.Audio);
         destination.Audio.Volume = volume;
 
-        // 「界面」混着两类：主题、每页条目数、图片缓存上限、主页版面、轮播那几项都是设置页上的行，
+        // 「界面」混着两类：主题、图片缓存上限、主页版面、轮播那几项都是设置页上的行，
         // 从 source 抄；下面这几项是程序替他记的，设置页上一行都没有，留目的地自己的。
         var ui = destination.Ui;
         var (left, top, width, height, maximized) =
@@ -144,8 +141,9 @@ public static class SettingsPreferences
         ui.HomeRowsByIdentity = homeHistory;
         ui.RecentSearches = recentSearches;
 
-        // 日历入口是侧边栏偏好。MoviePilot 共用同一配置对象的账号、连接开关和凭据仍属于本机。
+        // 日历入口与启动后台刷新都是界面偏好。MoviePilot 共用同一配置对象的账号、连接开关和凭据仍属于本机。
         destination.MoviePilot.CalendarEnabled = source.MoviePilot.CalendarEnabled;
+        destination.MoviePilot.CalendarRefreshOnStartup = source.MoviePilot.CalendarRefreshOnStartup;
 
         // 身份（DeviceId、Servers、LastServerId、LastAccountId）留在目的地。AppSettings 本身不走整组覆盖，
         // 新增的身份字段也不会进入偏好备份。

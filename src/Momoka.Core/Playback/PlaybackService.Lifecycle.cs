@@ -21,7 +21,7 @@ public sealed partial class PlaybackService
         public void Dispose() { Startup.Dispose(); Lifetime.Dispose(); }
     }
 
-    private sealed class PlayingAttempt(IPlaybackHandle handle, PlaybackRequest request, long generation, PlaybackTrackState trackState, EmbySessionScope scope)
+    private sealed class PlayingAttempt(IPlaybackHandle handle, PlaybackRequest request, long generation, PlaybackTrackState trackState, EmbySessionScope? scope)
     {
         private readonly object _stopGate = new();
         private Task? _stopTask;
@@ -29,18 +29,27 @@ public sealed partial class PlaybackService
         public PlaybackRequest Request { get; } = request;
         public long Generation { get; } = generation;
         public PlaybackTrackState TrackState { get; } = trackState;
-        public EmbySessionScope Scope { get; } = scope;
+        public EmbySessionScope? Scope { get; } = scope;
         public string SessionId { get; } = Guid.NewGuid().ToString("N");
         public SemaphoreSlim Reports { get; } = new(1, 1);
         public volatile bool Ending;
         public bool StopReported { get; set; }
         public bool HasStarted { get; set; }
+        public Momoka.Scrobbling.PlaybackScrobblingAttempt? Scrobbling { get; set; }
         public int ThresholdPending;
         public long PauseRevision;
         public int ExternalSubtitleSelection;
         public long? FileGeneration { get; } = (handle as IFileScopedPlayerControl)?.FileGeneration;
         public MpvBackendKind BackendKind { get; init; }
         public Action? Unsubscribe { get; set; }
+        public void ObserveScrobblingStatus(PlayerStatus status)
+        {
+            if (Handle is IFileScopedPlayerControl file && FileGeneration != file.FileGeneration) return;
+            Scrobbling?.Observe(status.HasPosition ? status.Position : null,
+                status.PictureStarted || status.HasPosition && double.IsFinite(status.Position) && status.Position > Request.StartSeconds + 0.5,
+                status.Loaded && status.HasDuration ? status.Duration : null);
+        }
+
         public Task StopAsync()
         {
             lock (_stopGate) return _stopTask ??= StopHandleAsync(Handle);
@@ -294,7 +303,7 @@ public sealed partial class PlaybackService
                 {
                     BackendKind = backendKind,
                     HasStarted = handle is IPlayerControl { Status: { HasPosition: true } status }
-                        && status.Position > request.StartSeconds + 0.5
+                        && double.IsFinite(status.Position) && status.Position > request.StartSeconds + 0.5
                 };
                 // Reserve the start report's place before publishing an attempt that manual
                 // watched reporting can borrow. Track discovery must not let a stop overtake it.
@@ -318,9 +327,16 @@ public sealed partial class PlaybackService
             var startReserved = true;
             try
             {
+                if (!request.AudioOnly && scrobbler is not null)
+                {
+                    try { attempt.Scrobbling = scrobbler.CreateAttempt(ticket, scope, request); }
+                    catch (Exception) { Log.Warn(Category, "观看记录同步初始化失败，继续播放"); }
+                }
                 Subscribe(attempt);
                 if (attempt.Handle is IPlayerControl trackControl && attempt.Handle.HasControlChannel)
                 {
+                    var status = trackControl.Status;
+                    attempt.ObserveScrobblingStatus(status);
                     var trackRevision = trackState.Revision;
                     using var snapshotDeadline = CancellationTokenSource.CreateLinkedTokenSource(operation.Lifetime.Token);
                     snapshotDeadline.CancelAfter(TimeSpan.FromSeconds(2));
@@ -376,6 +392,8 @@ public sealed partial class PlaybackService
                 attempt.Ending = true;
                 try { attempt.Unsubscribe?.Invoke(); }
                 catch (Exception error) { Log.Warn(Category, "退订播放事件失败", error); }
+                if (attempt.Scrobbling is { } scrobbling)
+                    await scrobbling.FinishAsync(null, attempt.HasStarted).ConfigureAwait(false);
                 if (ReferenceEquals(_active, attempt)) _active = null;
             }
             bool retain;
@@ -415,7 +433,8 @@ public sealed partial class PlaybackService
         void OnStatus(PlayerStatus status)
         {
             if (!IsCurrent(attempt)) return;
-            attempt.HasStarted |= status.PictureStarted || status.HasPosition && status.Position > attempt.Request.StartSeconds + 0.5;
+            attempt.HasStarted |= status.PictureStarted || status.HasPosition && double.IsFinite(status.Position) && status.Position > attempt.Request.StartSeconds + 0.5;
+            attempt.ObserveScrobblingStatus(status);
             Raise(StatusUpdated, new PlaybackUpdate<PlayerStatus>(attempt.Generation, status) { AudioOnly = attempt.Request.AudioOnly });
             Raise(StatusChanged, status);
         }

@@ -2,7 +2,9 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Momoka.Scrobbling;
 using Momoka.Tests;
+using Microsoft.Extensions.DependencyInjection;
 
 // No HWND, WinRT, desktop, real XAML or animation clock exists in these boundaries. The actual
 // page/row/HomeMotion bodies are source-linked; view-model behavior always lives in Momoka.dll.
@@ -550,8 +552,6 @@ namespace Momoka.Shell.Views
     {
         internal static object SaveFor(object page) => new();
         internal static object OpenFor(object page) => new();
-        internal static object ExecutableFor(object page) => new();
-        internal static object DirectoryFor(object page) => new();
     }
     public sealed partial class SettingsPage
     {
@@ -575,6 +575,7 @@ namespace Momoka.Shell.Views
             SettingsContent.ActualHeight = 900;
         }
         private void ObserveCategoryGroups() => _observedGroups.Clear();
+        private void SyncControlColumnWidth() { }
         private void ShowHosted() => HostedReads++;
         private void StopSourceMonitoring() { if (_session is not null) _session = null; }
         private void StopSettingsSaveState() { }
@@ -705,6 +706,11 @@ namespace Momoka.Shell.ViewModels
     {
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
         private ShellRuntime Runtime => ShellRuntime.Current;
+        public void UseScrobbling(ScrobblingService service, Func<Task> loginDouban, Func<Task> logoutDouban, Func<Task>? verify = null) =>
+            Runtime.Invoke(Inner, "UseScrobbling", service, loginDouban, logoutDouban, verify);
+        public void UseScrobblingRecords(Action<ScrobblingProvider> showRecords) =>
+            Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
+        public void RefreshScrobblingRows() => Runtime.Invoke(Inner, "RefreshScrobblingRows");
         public event PropertyChangedEventHandler? PropertyChanged
         {
             add => ((INotifyPropertyChanged)Inner).PropertyChanged += value;
@@ -722,7 +728,6 @@ namespace Momoka.Shell.ViewModels
         public Task RefreshServerAdministrationAsync() => (Task)Runtime.Invoke(Inner, "RefreshServerAdministrationAsync")!;
         public void UseConfirm(object ignored) { }
         public void UseFilePickers(object save, object open) { }
-        public void UsePlayerToolsPickers(object executable, object directory) { }
     }
 }
 
@@ -764,5 +769,15 @@ namespace Momoka.Shell
             for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root); index++)
                 foreach (var child in Descendants(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, index))) yield return child;
         }
+    }
+}
+
+
+namespace Microsoft.Extensions.DependencyInjection
+{
+    internal static class FixtureServicesExtensions
+    {
+        public static T GetRequiredService<T>(this IServiceProvider services) where T : class =>
+            (T)(services.GetService(typeof(T)) ?? throw new InvalidOperationException("未授权的服务边界 " + typeof(T).Name));
     }
 }

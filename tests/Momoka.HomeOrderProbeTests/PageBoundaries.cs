@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using Momoka.Scrobbling;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
@@ -82,6 +83,11 @@ namespace Momoka.Shell.ViewModels
     {
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
         private ShellRuntime Runtime => ShellRuntime.Current;
+        public void UseScrobbling(ScrobblingService service, Func<Task> loginDouban, Func<Task> logoutDouban, Func<Task>? verify = null) =>
+            Runtime.Invoke(Inner, "UseScrobbling", service, loginDouban, logoutDouban, verify);
+        public void UseScrobblingRecords(Action<ScrobblingProvider> showRecords) =>
+            Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
+        public void RefreshScrobblingRows() => Runtime.Invoke(Inner, "RefreshScrobblingRows");
         public event PropertyChangedEventHandler? PropertyChanged
         {
             add => ((INotifyPropertyChanged)Inner).PropertyChanged += value;
@@ -104,7 +110,6 @@ namespace Momoka.Shell.ViewModels
         public void Activate() => Runtime.Invoke(Inner, "Activate");
         public void UseConfirm(object ignored) { }
         public void UseFilePickers(object save, object open) { }
-        public void UsePlayerToolsPickers(object executable, object directory) { }
     }
 }
 
@@ -121,8 +126,6 @@ namespace Momoka.Shell.Views
     {
         internal static object SaveFor(object page) => new();
         internal static object OpenFor(object page) => new();
-        internal static object ExecutableFor(object page) => new();
-        internal static object DirectoryFor(object page) => new();
     }
     public sealed partial class SettingsPage
     {
@@ -137,6 +140,7 @@ namespace Momoka.Shell.Views
         private void ObserveCategoryGroups() { }
         internal void UpdateCategoryGroupsForFixture() => UpdateCategoryGroups();
         private void ApplySettingsMotionPreference() { }
+        private void SyncControlColumnWidth() { }
         private void QueueSettingsEntrance() { }
         private void StopSettingsEntrance() { }
         private void DetachSettingsContentMotion() { }
@@ -165,5 +169,23 @@ namespace Momoka.Shell
             target.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(target, value);
         private static T Get<T>(object target, string name) =>
             (T)target.GetType().GetField(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(target)!;
+    }
+}
+
+namespace Momoka.Shell.Media
+{
+    internal sealed class DoubanSession
+    {
+        internal void Attach(Microsoft.UI.Xaml.FrameworkElement host) { }
+        internal void Dispose() { }
+    }
+}
+
+namespace Microsoft.Extensions.DependencyInjection
+{
+    internal static class FixtureServicesExtensions
+    {
+        public static T GetRequiredService<T>(this IServiceProvider services) where T : class =>
+            (T)(services.GetService(typeof(T)) ?? throw new InvalidOperationException("未授权的服务边界 " + typeof(T).Name));
     }
 }

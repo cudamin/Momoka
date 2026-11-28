@@ -36,22 +36,62 @@ public sealed record ShortcutAction(string Id, string Label, KeyStroke Default);
 /// 自然落到它的默认上。
 /// </para>
 /// <para>
-/// <b>Esc、回车和 Delete 不在这张表里。</b> 它们仨是固定键（Esc 全屏则退否则停；回车只在出现跳过提示时
-/// 确认跳过；Delete 只在出现跳过提示时关闭提示），留在 <c>PlayerPage.OnKeyDown</c> 里原样处理，不参与重绑
-/// —— 见 <see cref="ReservedKeys"/>。所以捕获到这三个键的时候要拦住（<see cref="IsReserved"/>），不让任何
-/// 可重绑动作占上它们，否则同一个键会有两种意思。
+/// 退出播放与跳过提示也在动作目录中。两个跳过提示动作可与普通动作共用按键；提示出现时先处理提示，
+/// 提示收起后回到普通动作。两个提示动作彼此仍保持唯一，防止确认与关闭同时命中。
 /// </para>
 /// </summary>
 public static class ShortcutCatalog
 {
+    public const string ExitPlayback = "exit-fullscreen-or-stop";
+    public const string DismissSkip = "dismiss-skip";
+    public const string TakeSkip = "take-skip";
+
+    /// <summary>只在跳过提示显示时参与派发的动作；它们与普通动作分别检查按键占用。</summary>
+    public static bool IsSkipPrompt(string id) => id is DismissSkip or TakeSkip;
+
     /// <summary>
-    /// 不许绑的键（整颗键、连着任何修饰键都不许）：Esc 是全局「退出」、还兼做重绑方框的「取消」；回车只在
-    /// 出现跳过提示时有效、它的名字还印在播放画面的那句提示上（<c>SkipCoordinator</c>，被测试钉着）。Delete
-    /// 2026-11-02 接替 Esc 当「关闭跳过提示」的固定键（用户令），同样只在那一段里有效、名字印在提示上。
-    /// 这些留作固定键比让人改掉、再让画面上的提示对不上要稳。Y 原先也在这里，2026-09-26 随「确认跳过从 Y 改成
-    /// 回车」（用户令）退役 —— 它不再有固定用途，可以绑了。
+    /// 不再有保留键。Esc、Enter、Delete 与其他键一样可以改绑；录制时 Esc 可绑定，
+    /// 离开捕获框或按 Tab（未捕获时）结束录制。
     /// </summary>
-    public static readonly IReadOnlyList<string> ReservedKeys = ["Escape", "Enter", "Delete"];
+    public static readonly IReadOnlyList<string> ReservedKeys = [];
+
+    private static readonly IReadOnlyDictionary<string, string> DisplayNames = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Tab"] = "Tab",
+        ["CapsLock"] = "Caps Lock",
+        ["NumLock"] = "Num Lock",
+        ["ScrollLock"] = "Scroll Lock",
+        ["PrintScreen"] = "Print Screen",
+        ["Pause"] = "Pause",
+        ["LeftWindows"] = "左 Win",
+        ["RightWindows"] = "右 Win",
+        ["Application"] = "菜单键",
+        ["Semicolon"] = ";",
+        ["Slash"] = "/",
+        ["Backslash"] = "\\",
+        ["Quote"] = "'",
+        ["Oem102"] = "\\\\",
+        ["NumPadDecimal"] = "小键盘 .",
+        ["NumPadDivide"] = "小键盘 /",
+        ["NumPadMultiply"] = "小键盘 *",
+        ["NumPadSubtract"] = "小键盘 -",
+        ["NumPadAdd"] = "小键盘 +",
+        ["NumPadEnter"] = "小键盘回车",
+        ["VolumeMute"] = "静音键",
+        ["VolumeDown"] = "音量减小键",
+        ["VolumeUp"] = "音量增大键",
+        ["MediaNextTrack"] = "下一曲键",
+        ["MediaPreviousTrack"] = "上一曲键",
+        ["MediaStop"] = "媒体停止键",
+        ["MediaPlayPause"] = "播放/暂停媒体键",
+        ["BrowserBack"] = "浏览器后退键",
+        ["BrowserForward"] = "浏览器前进键",
+        ["BrowserRefresh"] = "浏览器刷新键",
+        ["BrowserStop"] = "浏览器停止键",
+        ["BrowserSearch"] = "浏览器搜索键",
+        ["BrowserFavorites"] = "浏览器收藏键",
+        ["BrowserHome"] = "浏览器主页键"
+    };
 
     /// <summary>
     /// 可重绑动作，次序就是设置页上从上到下的次序。原有动作的默认键不变；新增键冲突时优先保留用户的绑定。
@@ -139,10 +179,10 @@ public static class ShortcutCatalog
         new("subtitle-position-down", "字幕下移", K("Down", shift: true)),
         new("subtitle-render-style", "字幕渲染样式切换", K("U")),
         new("subtitle-timing-fix", "字幕时序修复切换", K("U", shift: true)),
-        new("subtitle-ass-margins", "ass 字幕输出到黑边", K("A", alt: true)),
-        new("subtitle-srt-margins", "srt 字幕输出到黑边", K("S", alt: true)),
-        new("subtitle-pgs-margins", "pgs 字幕输出到黑边", K("P", alt: true)),
-        new("subtitle-pgs-gray", "pgs 字幕灰度转换", K("G", alt: true)),
+        new("subtitle-ass-margins", "ASS 字幕输出到黑边", K("A", alt: true)),
+        new("subtitle-srt-margins", "SRT 字幕输出到黑边", K("S", alt: true)),
+        new("subtitle-pgs-margins", "PGS 字幕输出到黑边", K("P", alt: true)),
+        new("subtitle-pgs-gray", "PGS 字幕灰度转换", K("G", alt: true)),
         new("subtitle-reload", "重载当前字幕", K("R")),
         new("subtitle-delay-reset", "字幕延迟归零", K("Z", ctrl: true)),
         new("audio-delay-reset", "音频延迟归零", K("X", ctrl: true)),
@@ -156,8 +196,11 @@ public static class ShortcutCatalog
         // 「窗口不在前台时单击画面播放/暂停」的开关（2026-11-20 用户令「记得加快捷键」）。B＝Background，
         // 与菜单里那一行同一个动作；默认键 B 此前没人用（Alt+B 是次字幕 bidi，与它不同组合）。
         new("toggle-background-click", "窗口不在前台时单击画面播放/暂停", K("B")),
+        new(ExitPlayback, "退出全屏 / 退出播放", K("Escape")),
+        new(DismissSkip, "关闭跳过片头 / 片尾提示", K("Delete")),
+        new(TakeSkip, "确认跳过片头 / 片尾", K("Enter")),
         .. NativeMenuShortcuts.Actions,
-        .. PlayerToolShortcuts.Actions
+        .. ChapterShortcuts.Actions
     ];
 
     /// <summary>这个动作此刻真正生效的键：动过就用动过的，没动过用默认，显式解绑（空串）就是 <see cref="KeyStroke.None"/>。</summary>
@@ -176,63 +219,96 @@ public static class ShortcutCatalog
     {
         var result = Actions.ToDictionary(action => action.Id, _ => KeyStroke.None, StringComparer.Ordinal);
         var used = new HashSet<KeyStroke>();
+        var promptUsed = new HashSet<KeyStroke>();
         // 先放用户显式绑定，再放默认键。升级新增 D 等动作时不能抢走用户早已绑到 D 的旧动作。
         foreach (var action in Actions.Where(action => bindings.ContainsKey(action.Id)))
         {
             var stroke = Effective(bindings, action);
-            if (!stroke.IsEmpty && used.Add(stroke)) result[action.Id] = stroke;
+            var occupied = IsSkipPrompt(action.Id) ? promptUsed : used;
+            if (!stroke.IsEmpty && occupied.Add(stroke)) result[action.Id] = stroke;
         }
         foreach (var action in Actions.Where(action => !bindings.ContainsKey(action.Id)))
-            if (used.Add(action.Default)) result[action.Id] = action.Default;
+        {
+            var occupied = IsSkipPrompt(action.Id) ? promptUsed : used;
+            if (occupied.Add(action.Default)) result[action.Id] = action.Default;
+        }
         return result;
     }
 
     /// <summary>
     /// 按下这个组合键该触发哪个动作，没有就返回 null。空组合键谁都不触发。
     /// <para>
-    /// 正常情况下 <see cref="Rebind"/> 保证不会两个动作共用一个键，所以最多命中一个；万一手改文件造出了重复，
-    /// 按 <see cref="Actions"/> 的次序返回头一个 —— 派发是确定的，不会随机。
+    /// 提示显示时先找确认/关闭动作；其余时间只找普通动作。同一组内由 <see cref="Resolve"/> 保持唯一，
+    /// 因此一次按键最多派发一个动作。默认确认键兼容小键盘回车，改绑或解绑后不再保留这个别名。
     /// </para>
     /// </summary>
-    public static string? Lookup(IReadOnlyDictionary<string, string> bindings, KeyStroke stroke)
+    public static string? Lookup(IReadOnlyDictionary<string, string> bindings, KeyStroke stroke, bool skipOffered = false)
     {
         if (stroke.IsEmpty) return null;
 
-        foreach (var (id, effective) in Resolve(bindings))
-            if (effective == stroke) return id;
+        var resolved = Resolve(bindings);
+        if (skipOffered)
+        {
+            foreach (var (id, effective) in resolved)
+                if (IsSkipPrompt(id) && effective == stroke) return id;
+
+            if (!bindings.ContainsKey(TakeSkip) && resolved[TakeSkip] == K("Enter")
+                && stroke == K("NumPadEnter")) return TakeSkip;
+        }
+        foreach (var (id, effective) in resolved)
+            if (!IsSkipPrompt(id) && effective == stroke) return id;
 
         return null;
     }
 
     /// <summary>一次重绑的结果：要么成功（<see cref="Bindings"/> 是新的一份），要么被占用（<see cref="Conflict"/> 是占用者的 Id、绑定原封不动）。</summary>
-    public readonly record struct RebindResult(IReadOnlyDictionary<string, string> Bindings, string? Conflict);
+    public readonly record struct RebindResult(IReadOnlyDictionary<string, string> Bindings, string? Conflict, bool Replaced = false);
 
     /// <summary>
     /// 把 <paramref name="id"/> 这个动作绑到 <paramref name="stroke"/> 上。
     /// <para>
-    /// <b>冲突就拦下（用户的选择，2026-09-08）。</b> 这个键已经是别的动作的了，就返回那个占用者的 Id、一个绑定
-    /// 都不改；调用方负责提示「先清掉那边再绑」。这样保证任何时候都不会两个动作共用一个键，派发不含糊，也不会
-    /// 悄悄把别处的键抹掉。绑到自己的默认键上就把这条改动记录删掉（回到「没动过」），别的写进字典。
+    /// 默认冲突时保持原绑定不变。调用方明确选择替换时，新动作接收此键、旧占用者接收新动作原来的键；若新动作
+    /// 原来未绑定，旧占用者就解绑。普通动作与跳过提示动作分别保持唯一，跨组允许共用；
+    /// 不静默改变其他动作。绑回自己的默认键会删掉改动记录。
     /// </para>
-    /// <para>空键、保留键（Esc/回车/Delete）都当空操作原样返回 —— 方框那边本来就拦在前面，这里是第二道防线，可被测试钉住。</para>
+    /// <para>空键或未知动作原样返回；全部按键（包含 Esc、回车和 Delete）均可绑定。</para>
     /// </summary>
-    public static RebindResult Rebind(IReadOnlyDictionary<string, string> bindings, string id, KeyStroke stroke)
+    public static RebindResult Rebind(IReadOnlyDictionary<string, string> bindings, string id, KeyStroke stroke,
+        bool replaceConflict = false)
     {
         var action = Actions.FirstOrDefault(a => a.Id == id);
-        if (action is null || stroke.IsEmpty || IsReserved(stroke)) return new(bindings, null);
+        if (action is null || stroke.IsEmpty) return new(bindings, null);
 
         var effective = Resolve(bindings);
+        ShortcutAction? occupant = null;
         foreach (var other in Actions)
         {
-            if (other.Id == id) continue;
-            if (effective[other.Id] == stroke) return new(bindings, other.Id);
+            if (other.Id == id || IsSkipPrompt(other.Id) != IsSkipPrompt(id)) continue;
+            if (effective[other.Id] == stroke)
+            {
+                occupant = other;
+                break;
+            }
         }
 
-        var next = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
-        if (stroke == action.Default) next.Remove(id);
-        else next[id] = Serialize(stroke);
+        if (occupant is not null && !replaceConflict) return new(bindings, occupant.Id);
 
-        return new(next, null);
+        var next = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
+        SetBinding(next, action, stroke);
+        if (occupant is not null)
+        {
+            var previous = effective[action.Id];
+            if (previous.IsEmpty) next[occupant.Id] = "";
+            else SetBinding(next, occupant, previous);
+        }
+
+        return new(next, null, occupant is not null);
+    }
+
+    private static void SetBinding(Dictionary<string, string> bindings, ShortcutAction action, KeyStroke stroke)
+    {
+        if (stroke == action.Default) bindings.Remove(action.Id);
+        else bindings[action.Id] = Serialize(stroke);
     }
 
     /// <summary>把这个动作解绑（× 那颗按钮）。存空串而不是删键：默认都是有键的，删键会退回默认，空串才是「就是不要」。</summary>
@@ -244,7 +320,7 @@ public static class ShortcutCatalog
         return next;
     }
 
-    /// <summary>读盘时把手改坏的清掉：认不出的动作 Id、解析不了的写法、落到保留键上的，全丢；空串（显式解绑）留着。</summary>
+    /// <summary>读盘时把手改坏的清掉：认不出的动作 Id、解析不了的写法，全丢；空串（显式解绑）留着。</summary>
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string>? bindings)
     {
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -262,8 +338,8 @@ public static class ShortcutCatalog
         return result;
     }
 
-    /// <summary>这个键是不是保留键（整颗键、连着任何修饰键）。</summary>
-    public static bool IsReserved(KeyStroke stroke) => ReservedKeys.Contains(stroke.Key, StringComparer.Ordinal);
+    /// <summary>保留给旧调用点的兼容检查；现在所有非空按键都能绑定。</summary>
+    public static bool IsReserved(KeyStroke stroke) => false;
 
     /// <summary>动作的中文名，找不到就把 Id 原样给回去（不该发生，给个不炸的兜底）。</summary>
     public static string Label(string id) => Actions.FirstOrDefault(a => a.Id == id)?.Label ?? id;
@@ -305,6 +381,7 @@ public static class ShortcutCatalog
         }
 
         if (key is null) return false;
+        if (!ShortcutKeyCatalog.IsKnownToken(key)) return false;
 
         stroke = new KeyStroke(key, ctrl, alt, shift);
         return true;
@@ -325,6 +402,9 @@ public static class ShortcutCatalog
 
     private static string Display(string key) => key switch
     {
+        _ when DisplayNames.TryGetValue(key, out var label) => label,
+        _ when key.StartsWith("NumPad", StringComparison.Ordinal) && key.Length == 7 => $"小键盘 {key[^1]}",
+        "ShiftKey" => "Shift",
         "Space" => "空格",
         "Enter" => "回车",
         "Delete" => "Del",
@@ -341,6 +421,7 @@ public static class ShortcutCatalog
         "Period" => ".",
         "Backquote" => "`",
         "Escape" => "Esc",
+        _ when key.Length == 4 && key.StartsWith("Vk", StringComparison.Ordinal) => $"按键 {key[2..]}",
         _ => key
     };
 
@@ -366,9 +447,20 @@ public static class ShortcutCatalog
             "BracketRight" => "] 右方括号",
             _ => ""
         };
-        var text = SearchText($"{label} {Format(stroke)} {Serialize(stroke)} {aliases}");
+        var text = $"{label} {Format(stroke)} {Serialize(stroke)} {aliases}";
+        return MatchesText(query, text);
+    }
+
+    /// <summary>
+    /// 搜索一段不含按键的文字，规则与 <see cref="MatchesSearch"/> 相同（空格分隔的词都要命中；空白与加号不参与
+    /// 匹配；英文不分大小写）。快捷键页里那几行步长与倍率不是快捷键，但同样该被搜索栏找到，所以把这段判断单独拿了出来。
+    /// </summary>
+    public static bool MatchesText(string? query, string text)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var searchable = SearchText(text);
         return query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(SearchText).All(word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
+            .Select(SearchText).All(word => searchable.Contains(word, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string SearchText(string text) => new(text.Where(character =>

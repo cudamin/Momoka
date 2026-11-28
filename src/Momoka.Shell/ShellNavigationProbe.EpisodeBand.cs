@@ -293,31 +293,57 @@ internal sealed partial class ShellNavigationProbe
                 if (width == 0) _window.ToggleMaximize();
                 else
                 {
-                    if (_window.IsMaximized) _window.ToggleMaximize();
-                    ResizeProbeClient(width, 900);
+                    await ResizeResponsiveAsync(page, width, 900);
                 }
                 await LayoutAsync(page);
                 var corner = Get<Image>(page, "CornerArt");
-                // 从最大化还原后，窗口尺寸已经变了但这一格还要再排一帧才量得到真实尺寸；
-                // 先让它落定再读，否则会把过渡中的极小 ActualWidth 当成最终版面。
-                await LayoutAsync(corner);
-                await Task.Delay(120);
-                await LayoutAsync(corner);
+                // 最大化还原先等真实客户区/页宽，再等几何连续稳定；稳定的错误尺寸仍由下方原断言判红。
+                await ProbeLayoutStability.WaitAsync(() =>
+                {
+                    page.UpdateLayout();
+                    var client = _window.ClientSize.Width / _root.XamlRoot.RasterizationScale;
+                    return new(corner.Visibility == Visibility.Visible && corner.Source is BitmapSource
+                        && corner.ActualWidth > 0 && corner.ActualHeight > 0
+                        && Math.Abs(client - page.ViewModel.PageWidth) < 0.6
+                        && Math.Abs(client - (width == 0 ? maximum : width)) < 0.6,
+                        [client, page.ViewModel.PageWidth, page.ViewModel.HeroHeight,
+                            Get<Grid>(page, "HeroContent").ActualHeight, corner.MaxWidth, corner.MaxHeight,
+                            corner.ActualWidth, corner.ActualHeight]);
+                }, () => Task.Delay(25), "艺术图缩放");
                 var actualWindow = width == 0 ? maximum : _window.ClientSize.Width / _root.XamlRoot.RasterizationScale;
                 var scale = DetailHero.CornerScale(actualWindow, maximum);
                 var wantWidth = DetailHero.CornerBoxWidth(page.ViewModel.PageWidth, page.ViewModel.StillWidth, scale);
                 var wantHeight = wantWidth * 9 / 16;
                 bool LimitsMatch() => Math.Abs(corner.MaxWidth - wantWidth) < 0.01
                     && Math.Abs(corner.MaxHeight - wantHeight) < 0.01;
+                void RecordCorner(string stage)
+                {
+                    var source = corner.Source as BitmapSource;
+                    var bitmapImage = corner.Source as BitmapImage;
+                    var content = Get<Grid>(page, "HeroContent");
+                    var layout = Get<Grid>(page, "HeroLayout");
+                    var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(corner);
+                    readings.Add($"角图快照 {stage}：窗口 {actualWindow:0.##}，VM宽 {page.ViewModel.PageWidth:0.##}，"
+                        + $"Actual {corner.ActualWidth:0.##}×{corner.ActualHeight:0.##}，Desired {corner.DesiredSize.Width:0.##}×{corner.DesiredSize.Height:0.##}，"
+                        + $"Width/Height {corner.Width}/{corner.Height}，Max {corner.MaxWidth:0.##}×{corner.MaxHeight:0.##}，"
+                        + $"像素 {source?.PixelWidth}×{source?.PixelHeight}，解码 {bitmapImage?.DecodePixelWidth}×{bitmapImage?.DecodePixelHeight}，"
+                        + $"Slot {slot.X:0.##},{slot.Y:0.##}/{slot.Width:0.##}×{slot.Height:0.##}，"
+                        + $"父 {content.ActualWidth:0.##}×{content.ActualHeight:0.##}，行 {content.RowDefinitions[0].ActualHeight:0.##}，"
+                        + $"列 {content.ColumnDefinitions[2].ActualWidth:0.##}，布局 {layout.ActualWidth:0.##}×{layout.ActualHeight:0.##}");
+                    File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-episode-band.txt"), readings);
+                }
+                RecordCorner("修改上限前");
                 if (width == 1280)
                 {
                     var saved = corner.MaxWidth;
                     try
                     {
                         corner.MaxWidth = saved + 40;
+                        RecordCorner("错误上限");
                         Require(!LimitsMatch(), "错误的艺术图尺寸上限未被检查识别");
                     }
                     finally { corner.MaxWidth = saved; }
+                    RecordCorner("恢复上限后");
                 }
                 // 解码后的位图像素会取整，Image 的 Uniform 按那一份比例排版；分别验上限绑定、贴边与真实比例，
                 // 不能把原图 16:9 当作缩略图也能精确保留的比例，否则两次取整会造成约一像素的假失败。
@@ -376,7 +402,7 @@ internal sealed partial class ShellNavigationProbe
                     RequireResponsiveBindings(page);
                     if (width == 820)
                     {
-                        var fill = Get<AcrylicBrush>(page, "_panelFill");
+                        var fill = Get<SolidColorBrush>(page, "_panelFill");
                         var opacity = fill.Opacity;
                         try
                         {
@@ -422,7 +448,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(!emptyPage.ViewModel.BackdropShown && !emptyPage.ViewModel.Showcase,
                     "无图单集错误进入沉浸或保留旧背景");
                 Require(Get<Grid>(emptyPage, "Backdrop").Visibility == Visibility.Collapsed
-                    && Get<AcrylicBrush>(emptyPage, "_panelFill").Opacity == 1,
+                    && Get<SolidColorBrush>(emptyPage, "_panelFill").Opacity == 1,
                     "无图单集没有恢复可读正文卡面");
                 RequireEpisodeSubject(emptyPage, noArtwork);
                 await SaveProbeScreenAsync($"detail-episode-no-artwork-{width}.png");

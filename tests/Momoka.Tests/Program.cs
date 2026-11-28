@@ -4,6 +4,22 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["removed-local-media-fixture"])
+        {
+            RemovedLocalMediaTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["ui-language-fixture"])
+        {
+            UiLanguageTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["standalone-probe-contract-fixture"])
+        {
+            StartupArgsTests.Register();
+            LogProbeArtifactsTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["motion-probe-fixture"])
         {
             StartupArgsTests.Register();
@@ -16,13 +32,6 @@ internal static class Program
             SystemThemeSettingsTests.Register();
             InputControlThemeTests.Register();
             InputFocusThemeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["local-media-layout-fixture"])
-        {
-            LocalMediaLayoutTests.Register();
-            SettingsLayoutTests.Register();
-            AgreementsTests.Register();
             return TestHarness.Run();
         }
         if (args is ["remote-image-search-fixture"])
@@ -74,31 +83,6 @@ internal static class Program
             FnNasLibraryDisplayTests.Register();
             return TestHarness.Run();
         }
-        if (args is ["player-tool-download-fixture"])
-        {
-            PlayerToolDownloadTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["player-tool-child-failure", var failureOutput])
-        {
-            File.WriteAllText(failureOutput, "partial");
-            return 7;
-        }
-        if (args is ["player-tool-child-wait", var waitingOutput])
-        {
-            // Publish the readiness receipt only after its writer has closed; File.Exists alone
-            // otherwise lets the parent race the exclusive File.WriteAllText handle.
-            var ready = waitingOutput + ".ready";
-            File.WriteAllText(ready, Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            File.Move(ready, waitingOutput);
-            Thread.Sleep(30_000);
-            return 0;
-        }
-        if (args is ["player-tools-fixture"])
-        {
-            PlayerToolTests.Register();
-            return TestHarness.Run();
-        }
         if (args is ["native-menu-fixture"])
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -108,26 +92,6 @@ internal static class Program
             MpvUiTests.Register();
             VideoOutputTests.Register();
             SvpTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["local-media-settings-fixture"])
-        {
-            LocalMediaSettingsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["local-media-vm-fixture", var localMediaShell, var localMediaRoot])
-            return LocalMediaViewModelTests.Run(localMediaShell, localMediaRoot);
-        if (args is ["local-library-coordinator-fixture", var libraryShell, var libraryRoot])
-            return LocalLibraryCoordinatorTests.Run(libraryShell, libraryRoot);
-        if (args is ["local-media-fixture"])
-        {
-            LocalMediaSettingsTests.Register();
-            LocalMediaTests.Register();
-            LocalMediaMonitorTests.Register();
-            LocalLibraryHomeTests.Register();
-            LocalLibraryArtworkTests.Register();
-            MoviePilotLocalMediaTests.Register();
-            TmdbLocalMediaTests.Register();
             return TestHarness.Run();
         }
         if (args is ["trailer-fixture"])
@@ -208,6 +172,14 @@ internal static class Program
             HomeCarouselTests.Register();
             CarouselAmbientTests.Register();
             GaussianBackdropTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["page-scroll-chrome-fixture"])
+        {
+            PageScrollChromeTests.Register();
+            HomeChromeTests.Register();
+            SettingsLayoutTests.Register();
+            AcrylicControlsTests.Register();
             return TestHarness.Run();
         }
         if (args is ["home-chrome-fixture"])
@@ -349,7 +321,32 @@ internal static class Program
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             SettingsTests.Register();
+            RemovedLocalMediaTests.Register();
             return TestHarness.Run();
+        }
+        if (args is ["scrobbling-fixture"])
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            ScrobblingSettingsTests.Register();
+            ScrobblingServiceTests.Register();
+            ScrobblingPlaybackTests.Register();
+            ScrobblingBangumiTests.Register();
+            MoviePilotScrobblingTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["scrobbling-dom-scripts", var output])
+        {
+            File.WriteAllText(output, System.Text.Json.JsonSerializer.Serialize(new
+            {
+                LoginState = Momoka.Scrobbling.DoubanProtocol.LoginStateScript,
+                Metadata = Momoka.Scrobbling.DoubanProtocol.PrepareScript(8, "fixture-nonce"),
+                Search = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce"),
+                CompleteSearch = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce", requireComplete: true),
+                PrepareDoing = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, false, "fixture-nonce"),
+                PrepareDone = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, true, "fixture-nonce"),
+                Commit = Momoka.Scrobbling.DoubanProtocol.CommitScript("fixture-nonce")
+            }));
+            return 0;
         }
         if (args is ["proxy-fixture"])
         {
@@ -401,6 +398,13 @@ internal static class Program
             return LibraryDeepReturnTests.Run(deepShell, deepRoot);
         if (args is ["home-performance-fixture", var homeShell, var homeRoot])
             return HomePerformanceTests.Run(homeShell, homeRoot);
+        if (args is ["home-library-cover-fixture", var coverShell, var coverRoot])
+            return HomeLibraryCoverTests.Run(coverShell, coverRoot);
+        if (args is ["home-library-cover-fixture"])
+        {
+            HomeLibraryCoverTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["detail-deferred-cards-fixture", var detailShell, var detailRoot])
             return DetailDeferredCardsTests.Run(detailShell, detailRoot);
         if (args is ["budget-cache-fixture"])
@@ -484,6 +488,18 @@ internal static class Program
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             MoviePilotCalendarTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["anibt-calendar-fixture"])
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            AniBtCalendarTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["bangumi-rating-fixture"])
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            BangumiRatingTests.Register();
             return TestHarness.Run();
         }
         if (args is ["moviepilot-login-redirect-fixture"])
@@ -617,6 +633,11 @@ internal static class Program
         MarkedWatchedSourceTests.Register();
         KeywordPriorityTests.Register();
         PlaybackLifecycleTests.Register();
+        ScrobblingSettingsTests.Register();
+        ScrobblingServiceTests.Register();
+        ScrobblingPlaybackTests.Register();
+        ScrobblingBangumiTests.Register();
+        MoviePilotScrobblingTests.Register();
         R10ReportingTests.Register();
         MediaVersionDiscoveryTests.Register();
         MediaSourceSizeTests.Register();
@@ -631,7 +652,6 @@ internal static class Program
         ExternalSubtitleSelectionTests.Register();
         SubtitleFileTests.Register();
         SubtitleBehaviorTests.Register();
-        PlayerToolTests.Register();
         SubtitleForcedOnlyTests.Register();
         SubtitleManagementTests.Register();
         SubtitleTargetTests.Register();
@@ -639,10 +659,11 @@ internal static class Program
         MpvProcessTests.Register();
         SelfCheckTests.Register();
         SelfCheckOutputIsolationTests.Register();
+        UiLanguageTests.Register();
         SettingsTests.Register();
+        RemovedLocalMediaTests.Register();
         SettingsLayoutTests.Register();
         ProxySettingsTests.Register();
-        LocalMediaLayoutTests.Register();
         ToolbarIconTests.Register();
         StartupEntryTests.Register();
         NotificationTests.Register();
@@ -712,6 +733,7 @@ internal static class Program
         HomeCarouselTests.Register();
         CarouselAmbientTests.Register();
         HomeChromeTests.Register();
+        PageScrollChromeTests.Register();
         ShellChromeTests.Register();
         HomeFoldTests.Register();
         BackdropBlurTests.Register();
@@ -721,8 +743,10 @@ internal static class Program
         RemovedMediaTests.Register();
         HiddenWatchedMediaTests.Register();
         HomeLatestTests.Register();
+        HomeLibraryCoverTests.Register();
         LibraryTotalTests.Register();
         HomeResumeTextTests.Register();
+        HomeNextUpTextTests.Register();
         ResumeRowTests.Register();
         UiLifecycleTests.Register();
         StartIntentTests.Register();
@@ -767,14 +791,9 @@ internal static class Program
         DanmakuTests.Register();
         UpdateTests.Register();
         MoviePilotTests.Register();
-        LocalMediaSettingsTests.Register();
-        LocalMediaTests.Register();
-        LocalMediaMonitorTests.Register();
-        LocalLibraryHomeTests.Register();
-        LocalLibraryArtworkTests.Register();
-        MoviePilotLocalMediaTests.Register();
-        TmdbLocalMediaTests.Register();
         AniBtTests.Register();
+        AniBtCalendarTests.Register();
+        BangumiRatingTests.Register();
         AniBtSeriesIdentityTests.Register();
         AniBtPrepareConcurrencyTests.Register();
         AniBtIntegrationTests.Register();
@@ -798,12 +817,13 @@ internal static class Program
         ProbeEvidenceTests.Register();
         CompactImagesProbeTests.Register();
         PerformanceProbeRulesTests.Register();
-        PlayerToolDownloadTests.Register();
         MusicTests.Register();
         MusicLyricsTests.Register();
         CardPreviewPlacementTests.Register();
         CardPreviewTextTests.Register();
         PreviewHeadingPlacementTests.Register();
+        KeyboardFocusNavigationTests.Register();
+        FluentStageFiveTests.Register();
         AgreementsTests.Register();
 
         return TestHarness.Run();

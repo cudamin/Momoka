@@ -76,6 +76,7 @@ internal static class PlaybackTests
         RegisterPlayerMenuFit();
         RegisterPlaybackGate();
         RegisterDonghua();
+        RegisterReportCadence();
         RegisterStopReport();
         RegisterPlaybackBatches();
     }
@@ -1807,6 +1808,8 @@ internal static class PlaybackTests
             var request = planner.Plan(Ticket(), Connection());
 
             Assert.Contains("Videos/42/stream.mkv", request.MediaUrl.AbsoluteUri);
+            Assert.Contains("Static=true", request.MediaUrl.Query, "播放只取原文件，不协商转码");
+            Assert.DoesNotContain("transcod", request.MediaUrl.AbsoluteUri);
             Assert.DoesNotContain("api_key", request.MediaUrl.AbsoluteUri, "令牌不能出现在 URL 里");
             Assert.Equal("X-Emby-Token", request.HttpHeaders[0].Key);
             Assert.Equal("token-abc", request.HttpHeaders[0].Value);
@@ -1828,6 +1831,8 @@ internal static class PlaybackTests
             Assert.Equal("Authorization", request.HttpHeaders[0].Key);
             Assert.Contains("Token=\"token-abc\"", request.HttpHeaders[0].Value);
             Assert.Contains("/media/Videos/", request.MediaUrl.AbsoluteUri);
+            Assert.Contains("Static=true", request.MediaUrl.Query, "Jellyfin同样保持原码播放");
+            Assert.DoesNotContain("transcod", request.MediaUrl.AbsoluteUri);
             Assert.True(request.ExternalSubtitles.All(url => url.AbsolutePath.StartsWith("/media/Videos/", StringComparison.Ordinal)));
             Assert.DoesNotContain("token-abc", Line(LaunchArguments(request)));
             Assert.DoesNotContain("token-abc", request.MediaUrl.AbsoluteUri);
@@ -2460,9 +2465,9 @@ internal static class PlaybackTests
             Assert.True(off.Disabled, "关掉回退就该明确不显示字幕");
         });
 
-        Test("选轨：「其他字幕」兜住优先级里没点名的所有语言", () =>
+        Test("选轨：「其他语言」兜住优先级里没点名的所有语言", () =>
         {
-            // 「字幕优先级新增预设可选的其他字幕」（2026-09-06）：填在最后就是「前面的都要不到时，有一条
+            // 「字幕优先级新增预设可选的其他语言」（原名「其他字幕」）：填在最后就是「前面的都要不到时，有一条
             // 别的语言的也行」。它跟「没有匹配语言时使用默认字幕」的差别在取谁 —— 开关只肯拿文件自带的
             // 那一条，名字能从剩下的全部里挑最好的。
             var source = SourceWith(
@@ -2472,31 +2477,35 @@ internal static class PlaybackTests
 
             var settings = Playback(subtitles: ["简体中文", TrackLanguagePriority.Any]);
             Assert.Equal(1, TrackSelection.Resolve(settings, source).Subtitle.Stream!.Index,
-                "韩语英语都不是点名的语言，「其他字幕」在剩下的里面挑了文件默认的那条");
+                "韩语英语都不是点名的语言，「其他语言」在剩下的里面挑了文件默认的那条");
 
             // 排在前头就轮不到点名语言了 —— 它跟任何轨道都匹配，位置就是先后。
             settings.SubtitleLanguages = [TrackLanguagePriority.Any, "英语"];
             Assert.Equal(1, TrackSelection.Resolve(settings, source).Subtitle.Stream!.Index,
-                "「其他字幕」排第一时谁都拦不住它");
+                "「其他语言」排第一时谁都拦不住它");
         });
 
-        Test("选轨：「其他字幕」不进交给 mpv 的语言表", () =>
+        Test("选轨：「其他语言」不进交给 mpv 的语言表", () =>
         {
             // mpv 的 slang 没有「任何语言」这一档，它的规矩本来就是列表都对不上时自己兜底 ——
             // 把这个名字翻译成码发过去只会添一个永远匹配不上的词。
             Assert.Null(TrackLanguagePriority.ToMpvValue(TrackLanguagePriority.Any));
             Assert.Equal("zh,chi,zho",
                 TrackLanguagePriority.ToMpvValue("中文, " + TrackLanguagePriority.Any),
-                "别的语言照常翻译，「其他字幕」只从码表里缺席");
+                "别的语言照常翻译，「其他语言」只从码表里缺席");
 
-            // 存档那头要认它、留它，不跟不认识的名字一样原样当代码发。
+            // 存档那头要认它、留它，并将旧名称「其他字幕」归一化成「其他语言」，不原样当代码发。
             Assert.Equal(TrackLanguagePriority.Any,
-                string.Join(",", TrackLanguagePriority.CleanList(["其他字幕"])), "归一化把这个名字留在表里");
+                string.Join(",", TrackLanguagePriority.CleanList([TrackLanguagePriority.Any])), "归一化把这个名字留在表里");
+            Assert.Equal(TrackLanguagePriority.Any,
+                string.Join(",", TrackLanguagePriority.CleanList(["其他字幕"])), "旧名称「其他字幕」应归一化为「其他语言」");
 
             // 它跟任何轨道都匹配，音频那边也一样能用。
             Assert.True(TrackLanguagePriority.Matches(TrackLanguagePriority.Any, "kor", "kor", "한국어"));
+            Assert.True(TrackLanguagePriority.Matches("其他字幕", "kor", "kor", "한국어"), "旧名称「其他字幕」仍应兼容匹配");
             Assert.True(TrackLanguagePriority.Matches(TrackLanguagePriority.Any, "", "", ""), "什么都没标的轨道也算「其他」");
-            Assert.False(TrackLanguagePriority.Matches("其他字幕x", "kor", "", ""), "得是整个名字，不是前缀");
+            Assert.False(TrackLanguagePriority.Matches("其他语言x", "kor", "", ""), "得是整个名字，不是前缀");
+            Assert.False(TrackLanguagePriority.Matches("其他字幕x", "kor", "", ""), "旧名称也得是完整名称，不是前缀");
         });
 
         Test("OrderedChoices：下拉那张表的排法", () =>
@@ -2504,12 +2513,12 @@ internal static class PlaybackTests
             static string Checked(IEnumerable<(string Name, bool Checked)> choices) =>
                 string.Join(",", choices.Where(choice => choice.Checked).Select(choice => choice.Name));
 
-            // 什么都没选：整目录都在、一个都不勾，「其他字幕」垫底。头一项是目录里第一个（简体中文），没勾。
+            // 什么都没选：整目录都在、一个都不勾，「其他语言」垫底。头一项是目录里第一个（简体中文），没勾。
             var empty = TrackLanguagePriority.OrderedChoices([]);
             Assert.Equal("", Checked(empty), "没存过就一个都不勾");
             Assert.Equal(("简体中文", false), empty[0]);
-            Assert.Equal((TrackLanguagePriority.Any, false), empty[^1], "「其他字幕」垫在最后");
-            Assert.Equal(TrackLanguagePriority.Catalogue.Count + 1, empty.Count, "整目录加一个「其他字幕」");
+            Assert.Equal((TrackLanguagePriority.Any, false), empty[^1], "「其他语言」垫在最后");
+            Assert.Equal(TrackLanguagePriority.Catalogue.Count + 1, empty.Count, "整目录加一个「其他语言」");
             Assert.Equal(empty.Count, empty.Select(choice => choice.Name).Distinct().Count(), "不许有重的");
 
             // 选过的排在前头，照存的次序；勾了的滤出来照原样，就是存回去的优先级列表。
@@ -2523,17 +2532,20 @@ internal static class PlaybackTests
             // 存档里的码和别名先归一化再排：chs → 简体中文，勾着，排头一个。
             Assert.Equal(("简体中文", true), TrackLanguagePriority.OrderedChoices(["chs"])[0], "码先归一化成名字");
 
-            // 存档里带「其他字幕」：勾着排在选过的那批里，底下不再多出一个。
+            // 存档里带「其他语言」或旧名称「其他字幕」：勾着排在选过的那批里，底下不再多出一个。
             var withAny = TrackLanguagePriority.OrderedChoices(["简体中文", TrackLanguagePriority.Any]);
-            Assert.Equal("简体中文,其他字幕", Checked(withAny));
-            Assert.Equal(1, withAny.Count(choice => choice.Name == TrackLanguagePriority.Any), "「其他字幕」只出现一次");
+            Assert.Equal("简体中文,其他语言", Checked(withAny));
+            Assert.Equal(1, withAny.Count(choice => choice.Name == TrackLanguagePriority.Any), "「其他语言」只出现一次");
+            var withLegacyAny = TrackLanguagePriority.OrderedChoices(["简体中文", "其他字幕"]);
+            Assert.Equal("简体中文,其他语言", Checked(withLegacyAny));
+            Assert.Equal(1, withLegacyAny.Count(choice => choice.Name == TrackLanguagePriority.Any), "旧名称「其他字幕」迁移后也只出现一次");
 
             // 字幕表排掉普通话、粤语（「删掉字幕优先级里的普通话、粤语」）：offered 不列、总数少两个；
             // 就算存档里有也不出现（下次存盘就掉了）。目录本身没删它们 —— 音轨那份还要用。
             string[] exclude = ["普通话", "粤语"];
             var subtitle = TrackLanguagePriority.OrderedChoices([], exclude);
             Assert.False(subtitle.Any(choice => choice.Name is "普通话" or "粤语"), "字幕表不列普通话、粤语");
-            Assert.Equal(TrackLanguagePriority.Catalogue.Count - 1, subtitle.Count, "少两个语言、加一个「其他字幕」");
+            Assert.Equal(TrackLanguagePriority.Catalogue.Count - 1, subtitle.Count, "少两个语言、加一个「其他语言」");
             var hadThem = TrackLanguagePriority.OrderedChoices(["粤语", "简体中文"], exclude);
             Assert.Equal("简体中文", Checked(hadThem), "存档里的粤语也不显示，只留下没被排除的");
             Assert.True(TrackLanguagePriority.Catalogue.Any(entry => entry.Label == "粤语"), "目录本身仍留着粤语给音轨用");
@@ -3798,6 +3810,35 @@ internal static class PlaybackTests
 
     private static void RegisterSkipCoordinator()
     {
+        Test("跳过：改绑立即刷新提示键名，解绑移除提示且不重启倒计时", () =>
+        {
+            var skips = Coordinator(out _);
+            skips.Advance(10, playing: true);
+            skips.Advance(15, playing: true);
+            var remaining = skips.Prompt.Remaining;
+            skips.SetShortcutBindings(new Dictionary<string, string>
+            {
+                [ShortcutCatalog.TakeSkip] = "Ctrl+F8",
+                [ShortcutCatalog.DismissSkip] = "Space"
+            });
+            Assert.Contains("Ctrl + F8跳过", skips.Prompt.Tip);
+            Assert.Contains("空格 关闭", skips.Prompt.Tip);
+            Assert.DoesNotContain("回车跳过", skips.Prompt.Tip);
+            Assert.DoesNotContain("Del 关闭", skips.Prompt.Tip);
+            Assert.Equal(remaining, skips.Prompt.Remaining);
+            skips.SetShortcutBindings(new Dictionary<string, string>
+            {
+                [ShortcutCatalog.TakeSkip] = "",
+                [ShortcutCatalog.DismissSkip] = ""
+            });
+            Assert.DoesNotContain("跳过", skips.Prompt.Tip);
+            Assert.DoesNotContain("关闭", skips.Prompt.Tip);
+            Assert.Contains("1:30", skips.Prompt.Tip);
+            Assert.Equal(remaining, skips.Prompt.Remaining);
+            skips.Advance(25, playing: true);
+            Assert.False(skips.Prompt.Visible, "改绑延长了原来的十五秒提示");
+        });
+
         Test("跳过：进入区间后提示，15 秒无人理会就收回", () =>
         {
             var skips = Coordinator(out _);
@@ -4090,7 +4131,9 @@ internal static class PlaybackTests
             // 「触发渐变的时候不隐藏控件，但是要隐藏鼠标」），留着的只是音量条自己。
             chrome.Pointer(y: 500, height: 1000, ChromePart.None, railNear: -1, now + 1199);
             Assert.False(chrome.CursorHidden, "指针还压在死区上，一秒没到光标不走");
-            Assert.True(chrome.FlashRail(now + 1200));
+            chrome.Silence(now + 1199);
+            Assert.True(chrome.FlashRail(now + 1200, preserveSilence: true));
+            Assert.True(chrome.Silenced);
             Assert.Equal(new ChromeState(false, false, true), chrome.State, "只亮音量条，不把整套控件拉出来");
             Assert.Equal(0d, chrome.IdleAgo(now + 1200), "宽限那一记也是活动，空闲钟从它重数");
 
@@ -5895,6 +5938,18 @@ internal static class PlaybackTests
     // 取档与阈值是纯函数，直接摆矩阵；「报了几趟、报完之后还喂不喂进度」只有走真播放才看得见 —— 假传输层
     // 把每一趟请求都记了下来（StubTransport.SentTo），断言就落在那份清单上。
 
+    private static void RegisterReportCadence()
+    {
+        Test("进度上报节奏：按后端取官方网页端的固定间隔，飞牛音乐不排上报", () =>
+        {
+            Assert.Equal(TimeSpan.FromSeconds(10), PlaybackReportCadence.For(MediaServerKind.Emby));
+            Assert.Equal(TimeSpan.FromSeconds(10), PlaybackReportCadence.For(MediaServerKind.Jellyfin));
+            Assert.Equal(TimeSpan.FromSeconds(15), PlaybackReportCadence.For(MediaServerKind.FnNas));
+            Assert.Equal(TimeSpan.FromSeconds(10), PlaybackReportCadence.For(MediaServerKind.Plex));
+            Assert.Null(PlaybackReportCadence.For(MediaServerKind.FnMusic));
+        });
+    }
+
     private static void RegisterStopReport()
     {
         Test("到阈值补报停止：阈值就是标记已看那两档，国漫走国漫那一档", () =>
@@ -6014,7 +6069,7 @@ internal static class PlaybackTests
     /// 「直接从进度条跳到已观看阈值区间时触发一次通知」（用户令 2026-09-29 第二条）。位置一直摆在 100 秒，
     /// 循环那一拍永远够不到线；只有播放器状态流把位置推过线 —— 报出去了就证明是它报的，不是循环那一拍。
     /// <para>
-    /// 状态流这一路是必要的：循环的拍子是 <c>ProgressReportIntervalSeconds</c>（默认 5 秒），跳进去又拖回来
+    /// 状态流这一路是必要的：循环的拍子按后端固定（Emby 10 秒，测试夹具压到 1 秒），跳进去又拖回来
     /// 就可能整段错过；状态流由 mpv 每帧报位置、压到 0.25 秒一次，跳完那一刻就报得出去。
     /// </para>
     /// </summary>
@@ -6215,13 +6270,14 @@ internal static class PlaybackTests
     /// </summary>
     private static async Task MarkedWatchedSeasonReportsLastEpisodeAsync()
     {
+        var futurePremiere = DateTimeOffset.Now.AddDays(30).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var (service, session, transport) = PlayingServiceWithTransport(StopReportSettings());
         using var sessionLifetime = session;
         transport.Answer("Shows/77/Episodes", """
             {
               "Items": [
                 { "Id": "e12", "Name": "第十二集", "Type": "Episode", "IndexNumber": 12, "ParentIndexNumber": 1,
-                  "RunTimeTicks": 14400000000, "PremiereDate": "2026-12-01T00:00:00Z" },
+                  "RunTimeTicks": 14400000000, "PremiereDate": "FUTURE_PREMIERE" },
                 { "Id": "e11", "Name": "第十一集", "Type": "Episode", "IndexNumber": 11, "ParentIndexNumber": 1,
                   "RunTimeTicks": 14400000000, "PremiereDate": "2024-01-01T00:00:00Z" },
                 { "Id": "e5", "Name": "某特别篇", "Type": "Episode", "IndexNumber": 5, "ParentIndexNumber": 0,
@@ -6231,7 +6287,7 @@ internal static class PlaybackTests
               ],
               "TotalRecordCount": 4
             }
-            """);
+            """.Replace("FUTURE_PREMIERE", futurePremiere, StringComparison.Ordinal));
 
         var season = Item("某季", id: "s1", type: EmbyItemType.Season);
         season.SeriesId = "77";
@@ -6266,6 +6322,7 @@ internal static class PlaybackTests
     /// </summary>
     private static async Task MarkedWatchedSeriesReportsLastEpisodeAsync()
     {
+        var futurePremiere = DateTimeOffset.Now.AddDays(30).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var (service, session, transport) = PlayingServiceWithTransport(StopReportSettings());
         using var sessionLifetime = session;
         transport.Answer("Shows/77/Episodes", """
@@ -6276,13 +6333,13 @@ internal static class PlaybackTests
                 { "Id": "e10", "Name": "第一季第十集", "Type": "Episode", "IndexNumber": 10, "ParentIndexNumber": 1,
                   "RunTimeTicks": 14400000000, "PremiereDate": "2024-01-01T00:00:00Z" },
                 { "Id": "e21", "Name": "第二季第八集", "Type": "Episode", "IndexNumber": 8, "ParentIndexNumber": 2,
-                  "RunTimeTicks": 14400000000, "PremiereDate": "2026-12-01T00:00:00Z" },
+                  "RunTimeTicks": 14400000000, "PremiereDate": "FUTURE_PREMIERE" },
                 { "Id": "e20", "Name": "第二季第七集", "Type": "Episode", "IndexNumber": 7, "ParentIndexNumber": 2,
                   "RunTimeTicks": 14400000000, "PremiereDate": "2024-01-01T00:00:00Z" }
               ],
               "TotalRecordCount": 4
             }
-            """);
+            """.Replace("FUTURE_PREMIERE", futurePremiere, StringComparison.Ordinal));
 
         var series = Item("某部剧", id: "77", type: EmbyItemType.Series);
 
@@ -6331,15 +6388,14 @@ internal static class PlaybackTests
     }
 
     /// <summary>
-    /// 到阈值那一批的固定拨法：开着上报、把拍子压到 1 秒（<see cref="PlaybackSettings.ProgressReportIntervalSeconds"/>
-    /// 的下限 —— 测试要看的那一拍才等得起）、拨上那一格开关，并摆好那两档标记已看阈值。
-    /// 拍子压到下限是测试的事，不是产品行为。
+    /// 到阈值那一批的固定拨法：开着上报、把测试的拍子压到 1 秒（夹具的
+    /// <see cref="PlaybackService.ReportIntervalOverride"/>；产品本身按后端取 10／15 秒）、拨上那一格开关，
+    /// 并摆好那两档标记已看阈值。压拍子是测试的事，不是产品行为。
     /// </summary>
     private static Action<AppSettings> StopReportSettings(bool on = true, int markPercent = 90, int donghuaPercent = 85) =>
         settings =>
         {
             settings.Playback.ReportProgressToServer = true;
-            settings.Playback.ProgressReportIntervalSeconds = 1;
             settings.Playback.StopReportEnabled = on;
             settings.Playback.MarkWatchedPercent = markPercent;
             settings.Playback.DonghuaMarkWatchedPercent = donghuaPercent;
@@ -6780,6 +6836,7 @@ internal static class PlaybackTests
             settings,
             () => backend,
             new PlaybackPlanner(settings, new ShaderGroupResolver(settings.Shaders)));
+        service.ReportIntervalOverride = TimeSpan.FromSeconds(1);
         return (service, session, transport);
     }
 

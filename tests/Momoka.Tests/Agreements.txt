@@ -32,49 +32,65 @@
 # StoreShade 两道渐变，颜色计数 0→6——与 DetailPage.xaml 同一组 #0C0E11 字面色；高对比度那本词典里
 # 只有画刷没有颜色键，渐变停点写 ThemeResource 会在运行时抛，故沿用固定值。新增句柄 StoreShade 与
 # SubscriptionFacts（订阅摘要列表），UIA 脚本据后者读资料卡下半段。
+# 2026-11-22（MP 搜索页综合筛选改弹窗）：用户令「参考网页端源码，修改综合筛选，做成弹窗」。原 Flyout
+# AdvancedFilters 连同 FilterText / EpisodeFilter / LabelFilter / DateFilter / SeededFilter / HitAndRunFilter /
+# ResetAdvancedFilters 一起迁到新 MoviePilotResourceFilterDialog.xaml，句柄一个不少，只是换了文件；
+# FilterExpander 保留在 Browser，类型由 DropDownButton 改为打开弹窗的 Button，句柄与 UIA 名称不变。
+# 2026-11-22 二轮（用户令「网页端有的筛选分区 momoka 都要有」）：综合筛选弹窗改为网页端 TorrentAllFiltersDialog
+# 的九张分组卡（站点、季、源、字幕、促销状态、视频编码、质量、分辨率、制作组），每组带全选/清除；
+# Browser 句柄新增 WebSourceFilter / SubtitleFilter，FilterDialog 新增 DialogFacetGroups 与组内
+# SelectAllGroup / ClearGroup（模板内，每个分组实例各一份）。
+# 2026-11-27（Fluent 设计重构第 2–5 阶段）：移除未使用的嵌套 .Note 绑定（15→12），压降 Palette / DetailPage / HomeBanner
+# 硬编码色数（146→134）与多页内联字号计数（79→52，NotificationsPage 归零）；同步登记第 3–5 阶段新增句柄
+# （AppTitleLabel / SidebarDismissScrim / SidebarOverlayBackdrop / HoverPlayButton / Server&Account 上下移动键）。
+# 2026-11-28（卡片与控件面全部取 Fluent 官方值）：用户三连令「参考官方用法修改卡片，别自己猜」「这些框也是官方用法吗」
+# 「媒体详情页和订阅详情页的卡片也要改成一样的」。Palette 新增 8 支角色刷的 Dark/Light 两套、共 16 处字面值：
+# EgSettingsCardBrush / EgCardFillBrush（官方 CardBackgroundFillColorDefault 的 5% 与 70% 白，亚克力在 Mica 上会
+# 变成实心板所以改按官方半透明面）、EgControlFill 四档与 EgControlStroke 两档（官方控件面与控件线）；
+# 高对比度一本走系统色键、不写字面值。Palette 颜色计数 90→106，与 WinUI 主题字典逐条对得上。
+# 2026-11-28 晚（订阅详情按钮参考网页端）：用户令「参考网页端源码美化订阅详情页的按钮」。Palette 新增
+# EgInfoSoftColor / EgWarningSoftColor 两条角色色（信息色、警告色按 UiThemes.Make 的配方兑进窗口底色），
+# Dark/Light 各两处字面值，颜色计数 106→110；高对比度那本仍映射系统窗口色。它们同时进 UiPalette
+# （InfoSoft / WarningSoft）与 ThemeHost.Brushes，首帧值、五套主题的对比度由 ThemeTests 与自检「主题角色覆盖」盯着。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
-bind  Views/DetailPage.xaml  ViewModel.CastShelf.Note
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.RowHeight
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Title
 bind  Views/DetailPage.xaml  ViewModel.EpisodeShelf.Cards
 bind  Views/DetailPage.xaml  ViewModel.EpisodeShelf.RowHeight
 bind  Views/DetailPage.xaml  ViewModel.EpisodeShelf.Title
 bind  Views/DetailPage.xaml  ViewModel.SeasonShelf.Cards
-bind  Views/DetailPage.xaml  ViewModel.SeasonShelf.Note
 bind  Views/DetailPage.xaml  ViewModel.SeasonShelf.RowHeight
 bind  Views/DetailPage.xaml  ViewModel.SeasonShelf.Title
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.Cards
-bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.Note
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.RowHeight
 bind  Views/DetailPage.xaml  ViewModel.SimilarShelf.Title
-color  Theme/Palette.xaml  91
-color  Views/DetailPage.xaml  18
-color  Views/HomeBanner.xaml  18
+color  Theme/Palette.xaml  110
+color  Views/DetailPage.xaml  16
+color  Views/HomeBanner.xaml  15
 color  Views/HtmlColorPicker.xaml  11
 color  Views/MoviePilotSubscriptionPage.xaml  6
 color  Views/PlayerPage.xaml  2
 font-size  Theme/Styles.xaml  2
 font-size  Views/CoverDialog.xaml  6
 font-size  Views/CoverPickerDialog.xaml  1
-font-size  Views/DashboardPage.xaml  5
-font-size  Views/DetailPage.xaml  21
-font-size  Views/DiagnosticsPage.xaml  2
+font-size  Views/DashboardPage.xaml  1
+font-size  Views/DetailPage.xaml  19
+font-size  Views/DiagnosticsPage.xaml  1
 font-size  Views/EpisodeRow.xaml  3
 font-size  Views/HomeBanner.xaml  4
 font-size  Views/LibraryPage.xaml  8
-font-size  Views/MoviePilotSearchPanel.xaml  2
+font-size  Views/MoviePilotSearchPanel.xaml  1
 font-size  Views/MusicLibraryPage.xaml  3
-font-size  Views/NotificationsPage.xaml  3
-font-size  Views/PosterCard.xaml  9
-font-size  Views/ServersPage.xaml  5
-font-size  Views/SettingsPage.xaml  10
+font-size  Views/PosterCard.xaml  8
+font-size  Views/ServersPage.xaml  1
+font-size  Views/SettingsPage.xaml  4
 font-size  Views/ShelfHead.xaml  1
 font-size  Views/ShelfStrip.xaml  2
 font-size  Views/ShellPage.xaml  3
 font-size  Views/ShortcutCaptureBox.xaml  1
-font-size  Views/SignInPage.xaml  7
+font-size  Views/SignInPage.xaml  1
 handle  Views/AlphaBar.xaml  Compact
 handle  Views/AlphaBar.xaml  Full
 handle  Views/AlphaBar.xaml  HeightStates
@@ -270,14 +286,9 @@ handle  Views/HtmlColorPicker.xaml  SatValThumb
 handle  Views/HtmlColorPicker.xaml  SaturationBox
 handle  Views/HtmlColorPicker.xaml  ValueBox
 handle  Views/IdentifyDialog.xaml  ApplyArea
-handle  Views/IdentifyDialog.xaml  ApplyButton
-handle  Views/IdentifyDialog.xaml  BackToFormButton
-handle  Views/IdentifyDialog.xaml  BackToResultsButton
-handle  Views/IdentifyDialog.xaml  CancelRemoveButton
 handle  Views/IdentifyDialog.xaml  ChosenDetail
 handle  Views/IdentifyDialog.xaml  ChosenName
 handle  Views/IdentifyDialog.xaml  ConfirmArea
-handle  Views/IdentifyDialog.xaml  ConfirmRemoveButton
 handle  Views/IdentifyDialog.xaml  ConfirmText
 handle  Views/IdentifyDialog.xaml  IdentifyResult
 handle  Views/IdentifyDialog.xaml  NameBox
@@ -286,11 +297,9 @@ handle  Views/IdentifyDialog.xaml  PathRow
 handle  Views/IdentifyDialog.xaml  PathText
 handle  Views/IdentifyDialog.xaml  Problem
 handle  Views/IdentifyDialog.xaml  ProviderFields
-handle  Views/IdentifyDialog.xaml  RemoveButton
 handle  Views/IdentifyDialog.xaml  ReplaceImages
 handle  Views/IdentifyDialog.xaml  Results
 handle  Views/IdentifyDialog.xaml  ResultsArea
-handle  Views/IdentifyDialog.xaml  SearchButton
 handle  Views/IdentifyDialog.xaml  SearchForm
 handle  Views/IdentifyDialog.xaml  YearBox
 handle  Views/LibraryPage.xaml  Alpha
@@ -403,17 +412,12 @@ handle  Views/MoviePilotReorganizeDialog.xaml  TypeBox
 handle  Views/MoviePilotReorganizeDialog.xaml  TypeField
 handle  Views/MoviePilotReorganizeDialog.xaml  TypeFolderField
 handle  Views/MoviePilotReorganizeDialog.xaml  TypeFolderToggle
-handle  Views/MoviePilotResourceBrowser.xaml  DateFilter
 handle  Views/MoviePilotResourceBrowser.xaml  FilterExpander
-handle  Views/MoviePilotResourceBrowser.xaml  FilterText
-handle  Views/MoviePilotResourceBrowser.xaml  HitAndRunFilter
-handle  Views/MoviePilotResourceBrowser.xaml  LabelFilter
 handle  Views/MoviePilotResourceBrowser.xaml  OpenTorrentPage
 handle  Views/MoviePilotResourceBrowser.xaml  PromotionFilter
 handle  Views/MoviePilotResourceBrowser.xaml  ResetFilters
 handle  Views/MoviePilotResourceBrowser.xaml  ResolutionFilter
 handle  Views/MoviePilotResourceBrowser.xaml  ResourceList
-handle  Views/MoviePilotResourceBrowser.xaml  SeededFilter
 handle  Views/MoviePilotResourceBrowser.xaml  SiteFilter
 handle  Views/MoviePilotResourceBrowser.xaml  SortOrder
 handle  Views/MoviePilotResourcePanel.xaml  CloseButton
@@ -581,9 +585,13 @@ handle  Views/ServersPage.xaml  ServersDiscoveredList
 handle  Views/ServersPage.xaml  ServersRefreshButton
 handle  Views/ServersPage.xaml  AccountDeleteButton
 handle  Views/ServersPage.xaml  AccountLoginButton
+handle  Views/ServersPage.xaml  AccountMoveDownButton
+handle  Views/ServersPage.xaml  AccountMoveUpButton
 handle  Views/ServersPage.xaml  AccountOfflineButton
 handle  Views/ServersPage.xaml  ServerDeleteButton
 handle  Views/ServersPage.xaml  ServerLoginButton
+handle  Views/ServersPage.xaml  ServerMoveDownButton
+handle  Views/ServersPage.xaml  ServerMoveUpButton
 handle  Views/ServersPage.xaml  ServersAggregateCard
 handle  Views/SettingsPage.xaml  CategoryNavigation
 handle  Views/SettingsPage.xaml  CheckGlyph
@@ -650,6 +658,7 @@ handle  Views/ShellPage.xaml  AccountSignOutItem
 handle  Views/ShellPage.xaml  AccountText
 handle  Views/ShellPage.xaml  AccountUser
 handle  Views/ShellPage.xaml  AppTitleBar
+handle  Views/ShellPage.xaml  AppTitleLabel
 handle  Views/ShellPage.xaml  BackButton
 handle  Views/ShellPage.xaml  Chrome
 handle  Views/ShellPage.xaml  ContentFrame
@@ -671,12 +680,14 @@ handle  Views/ShellPage.xaml  Root
 handle  Views/ShellPage.xaml  SearchButton
 handle  Views/ShellPage.xaml  SettingsButton
 handle  Views/ShellPage.xaml  Sidebar
+handle  Views/ShellPage.xaml  SidebarDismissScrim
 handle  Views/ShellPage.xaml  SidebarFavorites
 handle  Views/ShellPage.xaml  SidebarHome
 handle  Views/ShellPage.xaml  SidebarHost
 handle  Views/ShellPage.xaml  SidebarLibrariesHeader
 handle  Views/ShellPage.xaml  SidebarMoviePilotMovies
 handle  Views/ShellPage.xaml  SidebarMoviePilotSeries
+handle  Views/ShellPage.xaml  SidebarOverlayBackdrop
 handle  Views/ShellPage.xaml  SidebarResizeGrip
 handle  Views/ShellPage.xaml  SidebarLibraryPreviewMore
 handle  Views/ShellPage.xaml  SidebarSettings
@@ -741,6 +752,8 @@ switch  --probe-resize
 switch  --probe-resize-manual
 switch  --probe-section
 switch  --probe-shell
+switch  --probe-standalone-playback
+switch  --probe-standalone-playback-next
 switch  --probe-subtitles
 switch  --screen
 switch  --scroll-end
@@ -786,20 +799,29 @@ handle  Views/MoviePilotSubscriptionPage.xaml  HeroSection
 handle  Views/MoviePilotSubscriptionPage.xaml  StoreShade
 handle  Views/MoviePilotSubscriptionPage.xaml  SubscriptionFacts
 handle  Views/MoviePilotResourceBrowser.xaml  ActiveFilters
-handle  Views/MoviePilotResourceBrowser.xaml  AdvancedFilters
 handle  Views/MoviePilotResourceBrowser.xaml  EditionFilter
-handle  Views/MoviePilotResourceBrowser.xaml  EpisodeFilter
 handle  Views/MoviePilotResourceBrowser.xaml  FilterToolbar
 handle  Views/MoviePilotResourceBrowser.xaml  GroupFilter
 handle  Views/MoviePilotResourceBrowser.xaml  RemoveFilter
-handle  Views/MoviePilotResourceBrowser.xaml  ResetAdvancedFilters
 handle  Views/MoviePilotResourceBrowser.xaml  ResourceCard
 handle  Views/MoviePilotResourceBrowser.xaml  SeasonFilter
+handle  Views/MoviePilotResourceBrowser.xaml  SubtitleFilter
 handle  Views/MoviePilotResourceBrowser.xaml  VideoFilter
+handle  Views/MoviePilotResourceBrowser.xaml  WebSourceFilter
 handle  Views/MoviePilotResourceFacetPicker.xaml  ChoicesFlyout
 handle  Views/MoviePilotResourceFacetPicker.xaml  FacetChoices
 handle  Views/MoviePilotResourceFacetPicker.xaml  OpenFacet
 handle  Views/MoviePilotResourceFacetPicker.xaml  SelectChoice
+handle  Views/MoviePilotResourceFilterDialog.xaml  ClearGroup
+handle  Views/MoviePilotResourceFilterDialog.xaml  DateFilter
+handle  Views/MoviePilotResourceFilterDialog.xaml  DialogFacetGroups
+handle  Views/MoviePilotResourceFilterDialog.xaml  EpisodeFilter
+handle  Views/MoviePilotResourceFilterDialog.xaml  FilterText
+handle  Views/MoviePilotResourceFilterDialog.xaml  HitAndRunFilter
+handle  Views/MoviePilotResourceFilterDialog.xaml  LabelFilter
+handle  Views/MoviePilotResourceFilterDialog.xaml  ResetAdvancedFilters
+handle  Views/MoviePilotResourceFilterDialog.xaml  SeededFilter
+handle  Views/MoviePilotResourceFilterDialog.xaml  SelectAllGroup
 handle  Views/MoviePilotSearchPanel.xaml  MediaPoster
 handle  Views/MoviePilotSearchPanel.xaml  SearchContent
 handle  Views/MoviePilotSearchPanel.xaml  SearchResources

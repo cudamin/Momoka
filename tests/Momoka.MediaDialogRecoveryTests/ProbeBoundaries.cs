@@ -16,6 +16,8 @@ internal sealed partial class ShellNavigationProbe
     private static void Require(bool condition, string message) => Momoka.Tests.Assert.True(condition, message);
     private static T Get<T>(object target, string name) =>
         (T)target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+    private static object? Call(object target, string name, params object?[] args) =>
+        target.GetType().GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(target, args);
     private static Task LayoutAsync(FrameworkElement element) => Task.CompletedTask;
     private static Task SettleAsync() => Task.Delay(1);
     private static async Task UntilAsync(Func<bool> ready)

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
@@ -38,7 +39,8 @@ internal sealed partial class ShellNavigationProbe
                     new ArtworkViewer("离线示例 · 查看图片", picture),
                     new IdentifyDialog(item, "/offline/movie.mkv", () => Task.FromResult(new List<ExternalIdInfo>()),
                         _ => Task.FromResult(new List<RemoteSearchResult>()), null,
-                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入"), null),
+                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入"),
+                        () => throw new InvalidOperationException("表面检查不允许移除识别")),
                     new SubtitleDialog(item, new MediaSource { Id = "offline", Container = "mkv" },
                         _ => Task.FromResult(new List<RemoteSubtitleInfo>()),
                         _ => throw new InvalidOperationException("表面检查不下载字幕"),
@@ -56,21 +58,41 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(dialog);
-                        if (dialog is IdentifyDialog)
+                        if (dialog is IdentifyDialog identify)
+                        {
                             RequireSearchRadius(Get<TextBox>(dialog, "NameBox"));
+                            await RequireIdentifyFooterAsync(identify);
+                        }
                         if (dialog is FnNasMatchDialog)
                             RequireSearchRadius(Get<TextBox>(dialog, "KeywordBox"));
+                        if (dialog is CoverDialog)
+                            RequireDialogActionRadius(Get<Button>(dialog, "RefreshArtworkButton"));
+                        if (dialog is EmbyMetadataDialog editor)
+                        {
+                            RequireDialogActionRadius(MetadataButton(dialog, "PrimaryButton"));
+                            RequireDialogActionRadius(MetadataButton(dialog, "CloseButton"));
+                            RequireDialogActionRadius(Get<ToggleButton>(dialog, "NameLock"));
+                            RequireDialogActionRadius(Get<Button>(dialog, "PickCreatedDateButton"));
+                            var datePicker = Get<CalendarDatePicker>(editor, "PremiereDatePicker");
+                            datePicker.ApplyTemplate();
+                            var dateBorder = Descendants(datePicker).OfType<Border>().Single(border => border.Name == "Background");
+                            Require(datePicker.CornerRadius == (CornerRadius)Application.Current.Resources["EgSearchCornerRadius"]
+                                && dateBorder.CornerRadius == datePicker.CornerRadius,
+                                "日期字段没有使用输入框的圆角");
+                        }
                         if (dialog is ArtworkViewer)
                             Require(ElementCompositionPreview.GetElementChildVisual(Get<Grid>(dialog, "ViewerRoot")) is not null,
                                 "看大图的画框没有装上阴影");
                         Require(dialog.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             $"{theme.Id}/{dialog.GetType().Name} 未使用统一圆角");
-                        Require(dialog.BorderThickness == new Thickness(0), $"{dialog.GetType().Name} 留下了方形外边框");
+                        Require(dialog.BorderThickness == (Thickness)Application.Current.Resources["EgCardBorderThickness"],
+                            $"{dialog.GetType().Name} 未沿用统一的对话框描边宽度");
                         Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Window),
                             $"{theme.Id}/{dialog.GetType().Name} 背景与设置侧栏不一致");
                         var surface = Descendants(dialog).OfType<Border>().First(border => border.Name == "BackgroundElement");
-                        Require(surface.CornerRadius == dialog.CornerRadius && BrushColor(surface.Background) == BrushColor(dialog.Background),
-                            $"{dialog.GetType().Name} 模板没有实际消费圆角或背景");
+                        Require(surface.CornerRadius == dialog.CornerRadius && surface.BorderThickness == dialog.BorderThickness
+                            && BrushColor(surface.Background) == BrushColor(dialog.Background),
+                            $"{dialog.GetType().Name} 模板没有实际消费圆角、描边或背景");
                         var contentScroll = Descendants(dialog).OfType<ScrollViewer>().Single(view => view.Name == "ContentScrollViewer");
                         Require(contentScroll.Content is Grid top && BrushColor(top.Background) == ThemeHost.ToColor(theme.Colors.Window),
                             $"{dialog.GetType().Name} 正文仍被框架顶层叠色覆盖");
@@ -95,6 +117,11 @@ internal sealed partial class ShellNavigationProbe
                         Require(BrushColor(border.Background) == ThemeHost.ToColor(theme.Colors.Window)
                             && border.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             $"{theme.Id}/{name} 没有统一圆角或底色");
+                        if (panel is LibrarySettingsPanel settings)
+                        {
+                            await RequireSelectionCornersAsync(settings.ViewCombo);
+                            await RequireSelectionCornersAsync(settings.SizeCombo);
+                        }
                         await SaveProbeScreenAsync($"library-dialog-{name}-{theme.Id}-screen.png");
                     }
                     finally { _root.Children.Remove(holder); }
@@ -139,6 +166,60 @@ internal sealed partial class ShellNavigationProbe
             await CoverLoadingShimmerAsync();
         }
         finally { ThemeHost.Apply(savedTheme); }
+    }
+
+    /// <summary>
+    /// 识别弹窗的底栏：三颗（主、次、取消）同一行、同高、紧凑圆角，行动键都在「取消」左边。
+    /// 2026-11-28 用户令「移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」—— 尺寸由系统弹窗那三颗
+    /// 自带，位置只能量：同一行、从左到右依次是主键、次键、关闭键。
+    /// </summary>
+    private static async Task RequireIdentifyFooterAsync(IdentifyDialog dialog)
+    {
+        dialog.ApplyTemplate();
+        var buttons = new[] { "PrimaryButton", "SecondaryButton", "CloseButton" }
+            .Select(name => FooterButton(dialog, name)).ToArray();
+        foreach (var button in buttons)
+        {
+            RequireDialogActionRadius(button);
+            Require(button.Visibility == Visibility.Visible, $"识别弹窗「{button.Name}」没露面");
+        }
+
+        var primary = buttons[0];
+        var secondary = buttons[1];
+        var close = buttons[2];
+        Require(primary.ActualOffset.Y == close.ActualOffset.Y && secondary.ActualOffset.Y == close.ActualOffset.Y,
+            "识别弹窗的行动键没和「取消」排在同一行");
+        Require(primary.ActualOffset.X < secondary.ActualOffset.X && secondary.ActualOffset.X < close.ActualOffset.X,
+            "识别弹窗的行动键没有排在「取消」左边");
+        Require(Math.Abs(primary.ActualHeight - close.ActualHeight) < 0.5
+            && Math.Abs(secondary.ActualHeight - close.ActualHeight) < 0.5,
+            "识别弹窗的行动键和「取消」不一样高");
+        await Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// 系统弹窗模板里那三颗，按模板名和这一刻的字一起取（它们不是这张表自己的字段；模板里同名的那几份
+    /// 靠字分得开，见 MetadataButton）。
+    /// </summary>
+    private static Button FooterButton(ContentDialog dialog, string name)
+    {
+        var text = name switch
+        {
+            "PrimaryButton" => dialog.PrimaryButtonText,
+            "SecondaryButton" => dialog.SecondaryButtonText,
+            "CloseButton" => dialog.CloseButtonText,
+            _ => throw new InvalidOperationException("未知的底栏键：" + name)
+        };
+        return Descendants(dialog).OfType<Button>()
+            .Single(button => button.Name == name && Equals(button.Content?.ToString(), text));
+    }
+
+    private static void RequireDialogActionRadius(ButtonBase button)
+    {
+        button.ApplyTemplate();
+        var presenter = Descendants(button).OfType<ContentPresenter>().Single(element => element.Name == "ContentPresenter");
+        Require(button.CornerRadius == (CornerRadius)Application.Current.Resources["ControlCornerRadius"]
+            && presenter.CornerRadius == button.CornerRadius, $"{button.Name} 的按钮模板没有使用紧凑圆角");
     }
 
     /// <summary>

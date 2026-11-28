@@ -7,6 +7,8 @@ using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Scrobbling;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Security;
@@ -54,18 +56,42 @@ internal static class ShellServices
             Path.Combine(paths.WebViewDirectory, "youtube"),
             () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton<ISecretProtector>(DpapiSecretProtector.Instance);
+        services.AddSingleton<BangumiClient>();
+        services.AddSingleton(provider => new DoubanSession(Path.Combine(paths.WebViewDirectory, "douban"), provider.GetRequiredService<IUiDispatcher>()));
+        services.AddSingleton<IDoubanScrobblingClient>(provider => provider.GetRequiredService<DoubanSession>());
+        services.AddSingleton(provider =>
+        {
+            var settings = provider.GetRequiredService<AppSettings>();
+            var dispatcher = provider.GetRequiredService<IUiDispatcher>();
+            return new ScrobblingService(settings, provider.GetRequiredService<ISecretProtector>(),
+                provider.GetRequiredService<BangumiClient>(), provider.GetRequiredService<IDoubanScrobblingClient>(),
+                (site, outcome, reason) => dispatcher.Post(() =>
+                {
+                    if (!settings.Scrobbling.NotifyOnFailure) return;
+                    var title = (site, outcome) switch
+                    {
+                        (ScrobblingProvider.Bangumi, ScrobblingRecordOutcome.Skipped) => "Bangumi 打格子已跳过",
+                        (ScrobblingProvider.Douban, ScrobblingRecordOutcome.Skipped) => "豆瓣打格子已跳过",
+                        (null, ScrobblingRecordOutcome.Skipped) => "Bangumi 和豆瓣打格子已跳过",
+                        (ScrobblingProvider.Bangumi, ScrobblingRecordOutcome.Failed) => "Bangumi 打格子失败",
+                        (ScrobblingProvider.Douban, ScrobblingRecordOutcome.Failed) => "豆瓣打格子失败",
+                        (null, ScrobblingRecordOutcome.Failed) => "Bangumi 和豆瓣打格子失败",
+                        _ => null
+                    };
+                    if (title is not null) SystemNotification.Show(UiText.Translate(title), UiText.Translate(reason));
+                }), identityLookup: provider.GetRequiredService<MoviePilotService>(),
+                recordsPath: selfCheck ? null : paths.ScrobblingRecordsFile);
+        });
         services.AddSingleton<SubtitleTranslationCredentials>();
         services.AddSingleton(_ => new Momoka.Translation.SubtitleTranslationClient());
         services.AddSingleton<Momoka.Shell.Services.SubtitleTranslationController>();
-        services.AddSingleton<PlayerCaptureController>();
         services.AddSingleton(provider => new DandanPlayBuiltInCredentialSource(
             provider.GetRequiredService<ISecretProtector>(),
             Path.Combine(paths.Root, "cache", "danmaku", "builtin-credential.bin")));
         services.AddSingleton(provider => new DandanPlayClient(
             provider.GetRequiredService<AppSettings>(),
             Path.Combine(paths.Root, "cache", "danmaku"),
-            credentials: provider.GetRequiredService<DandanPlayBuiltInCredentialSource>(),
-            protector: provider.GetRequiredService<ISecretProtector>()));
+            credentials: provider.GetRequiredService<DandanPlayBuiltInCredentialSource>()));
         services.AddSingleton<SettingsStore>();
 
         // The settings object is loaded once and then edited in place by the settings page, so it has to
@@ -141,7 +167,8 @@ internal static class ShellServices
             // 目录与播放服务同进程单例 —— 设置页枚举过一次的结果，起播核对直接复用。
             provider.GetRequiredService<AudioDeviceCatalogue>(),
             allowPlayback: !selfCheck,
-            audioBackendFactory: provider.GetRequiredService<PlaybackBackendFactory>().CreateAudio));
+            audioBackendFactory: provider.GetRequiredService<PlaybackBackendFactory>().CreateAudio,
+            scrobbler: selfCheck ? null : provider.GetRequiredService<ScrobblingService>()));
 
         // ---- the optional second service ---------------------------------------------------------------
         // MoviePilot, when the user has one. Registered unconditionally rather than behind a check on the
@@ -159,10 +186,16 @@ internal static class ShellServices
             provider.GetRequiredService<MoviePilotClient>(),
             provider.GetRequiredService<MoviePilotCredentials>(),
             provider.GetRequiredService<AppSettings>(),
-            () => provider.GetRequiredService<SettingsStore>().Save(provider.GetRequiredService<AppSettings>())));
-        services.AddSingleton<Momoka.AniBt.AniBtClient>();
+            () => provider.GetRequiredService<SettingsStore>().Save(provider.GetRequiredService<AppSettings>()),
+            // 日历的本地缓存：每次成功读取后落盘，打开日历页先摆这一份再刷新（用户令 2026-11-23）。
+            new MoviePilotCalendarCache(paths.MoviePilotCalendarCacheFile)));
+        services.AddSingleton(provider => new Momoka.AniBt.AniBtClient(
+            readProxyServer: () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
+        services.AddSingleton(provider => new Momoka.Bangumi.BangumiClient(
+            readProxyServer: () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton<Momoka.AniBt.AniBtService>();
-        services.AddSingleton<Momoka.Shell.Services.LocalLibraryCoordinator>();
+        // 搜索页「MoviePilot 资源」那一格的上一批结果：本次运行内保留，换页回来还能摆出来（用户令 2026-11-22）。
+        services.AddSingleton<Momoka.Shell.ViewModels.MoviePilotResourceSearchCache>();
 
         // ---- 检查更新 ---------------------------------------------------------------------------------
         // 「开启应用后自动检查有没有新版本」。单例不是为了共享状态（它没有状态），而是因为它自带一个
@@ -218,7 +251,6 @@ internal static class ShellServices
         // AttachWindow, which is the one place a container is in scope.
         services.AddSingleton<PlayerViewModel>();
         services.AddSingleton<MusicPlaybackViewModel>();
-        services.AddSingleton<Momoka.Shell.Services.PlayerToolsController>();
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

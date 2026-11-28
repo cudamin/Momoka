@@ -385,13 +385,11 @@ public static class SettingsMigration
         if (settings.Danmaku is null) settings.Danmaku = new DanmakuSettings();
         if (settings.SubtitleTranslation is null) settings.SubtitleTranslation = new SubtitleTranslationSettings();
         if (settings.MoviePilot is null) settings.MoviePilot = new MoviePilotSettings();
-        settings.LocalMedia ??= new();
-        settings.LocalMedia.SourceDirectory ??= "";
-        settings.LocalMedia.TargetDirectory ??= "";
-        settings.LocalMedia.ProtectedTmdbToken ??= "";
-        if (settings.LocalMedia.Method is not ("rename" or "hardlink" or "symboliclink")) settings.LocalMedia.Method = "hardlink";
-        if (settings.LocalMedia.Provider is not ("momoka" or "moviepilot")) settings.LocalMedia.Provider = "momoka";
-        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
+        settings.Scrobbling ??= new();
+        settings.Scrobbling.Bangumi ??= new();
+        settings.Scrobbling.Douban ??= new();
+        if (settings.Scrobbling.Bangumi.ProtectedAccessToken is null)
+            throw new InvalidDataException("Bangumi 凭据字段不能为 null");
         // 与账号密文一致：显式 null 是损坏文档，不能当作未保存密码继续读入。
         // 缺键或合法空串仍由初始化器保留；Store 会保留坏主文件并尝试有效备份。
         if (settings.MoviePilot.ProtectedPassword is null)
@@ -476,7 +474,7 @@ public static class SettingsMigration
             display.Fields ??= [.. LibraryDisplayCatalog.DefaultFields];
 
         // 快捷键那张 Id→token 表：null 的那份先扔掉（string 值，和 Sort/Filters 同一条规矩）。认不出的动作 Id、
-        // 解析不了的写法、落到保留键上的，留给 Normalize 里的 ShortcutCatalog.Clean 收。
+        // 解析不了的写法，留给 Normalize 里的 ShortcutCatalog.Clean 收。
         if (settings.Shortcuts.Bindings is null) settings.Shortcuts.Bindings = new(StringComparer.Ordinal);
         DropNullValues(settings.Shortcuts.Bindings);
 
@@ -496,8 +494,6 @@ public static class SettingsMigration
     /// <summary>Clamps anything a hand-edited file could put out of range.</summary>
     public static AppSettings Normalize(AppSettings settings)
     {
-        settings.LocalMedia ??= new();
-        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
         settings.Ui.RecentSearches ??= new(StringComparer.Ordinal);
         foreach (var (identity, entries) in settings.Ui.RecentSearches.ToArray())
         {
@@ -510,7 +506,6 @@ public static class SettingsMigration
         }
 
         settings.EnsureDeviceId();
-        settings.Ui.PageSize = Math.Clamp(settings.Ui.PageSize, 20, 500);
 
         // 侧边栏展开宽度（2026-11-14 用户令「拖动侧边栏边缘调整宽度」）：上下限与出厂值都在 UiSettings 上，
         // 拖动与这里读同一对常量。非有限值（手改文件、旧版本坏值）读成 256，不把 NaN 交给布局。
@@ -556,16 +551,23 @@ public static class SettingsMigration
         if (!Enum.IsDefined(settings.Ui.HomeLibraryPlacement))
             settings.Ui.HomeLibraryPlacement = Emby.HomeLibraryPlacement.Auto;
 
+        // 客户端封面预设无效时回到叠卡；不改变总开关或因为关闭而丢掉已选风格。
+        settings.Ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Normalize(settings.Ui.HomeLibraryCoverPreset);
+
         // 主题 id 不在目录里就写回默认那套，而不是留着一个认不出来的字符串：留着的话每次启动都要再判一次，
         // 而且设置里那个下拉框会显示成空的。这里换掉，用户下次保存就落盘成一个真的 id。
         settings.Ui.Theme = Theming.UiThemes.Resolve(settings.Ui.Theme).Id;
 
         // 选择模式（2026-11-16）：只认三个值，认不出来回深色（缺键旧文件的默认档）。
         settings.Ui.AppearanceMode = Theming.UiThemes.NormalizeMode(settings.Ui.AppearanceMode);
+        settings.Ui.Language = UiLanguages.Normalize(settings.Ui.Language);
+
+        // 封面文字对齐（设置 → 界面，2026-11-28）：只认 center/left，认不出来回向左。缺键的旧文件也走这一档，
+        // 与「向左对齐设为默认」之后的装机行为一致；此前的居中值仍按已存的选择保留，不替用户改。
+        settings.Ui.CardCaptionAlignment = CardCaption.Normalize(settings.Ui.CardCaptionAlignment);
 
         // 代理服务器（设置 → 关于 → 网络，2026-11-18）：认得出的地址归一成 scheme://host:port，认不出的
-        // 原样去空白留着 —— 两个消费者都先过 ProxyEndpoint.TryParse，认不出的值不会被拿去用，也不会被这里
-        // 悄悄清掉。缺键的旧文件读出来是空串，两个消费者都不拿代理，行为一个字节都不变。
+        // 保留暂未写完整的值，用户可以继续编辑。消费者在地址无效或缺省时跟随系统代理。
         settings.Network.ProxyServer = ProxyEndpoint.Normalize(settings.Network.ProxyServer);
 
         // 记下来的窗口尺寸只做「不是垃圾数字」这一道校验，摆到哪块屏、要不要缩进工作区由
@@ -581,11 +583,14 @@ public static class SettingsMigration
         // 国漫单独一档（用户令 2026-09-26），范围与全局那一档相同，见设置页那两行。
         settings.Playback.DonghuaMarkWatchedPercent = Math.Clamp(settings.Playback.DonghuaMarkWatchedPercent, 50, 100);
 
-        settings.Playback.ProgressReportIntervalSeconds = Math.Clamp(settings.Playback.ProgressReportIntervalSeconds, 1, 60);
         settings.Playback.SeekForwardSeconds = Math.Clamp(settings.Playback.SeekForwardSeconds, 1, 600);
         settings.Playback.SeekBackwardSeconds = Math.Clamp(settings.Playback.SeekBackwardSeconds, 1, 600);
         settings.Playback.SeekForwardLongSeconds = Math.Clamp(settings.Playback.SeekForwardLongSeconds, 1, 600);
         settings.Playback.SeekBackwardLongSeconds = Math.Clamp(settings.Playback.SeekBackwardLongSeconds, 1, 600);
+        settings.Playback.SeekBackwardHoldMultiplier = Math.Clamp(settings.Playback.SeekBackwardHoldMultiplier,
+            PlaybackSettings.MinimumSeekHoldMultiplier, PlaybackSettings.MaximumSeekHoldMultiplier);
+        settings.Playback.SeekForwardHoldMultiplier = Math.Clamp(settings.Playback.SeekForwardHoldMultiplier,
+            PlaybackSettings.MinimumSeekHoldMultiplier, PlaybackSettings.MaximumSeekHoldMultiplier);
         settings.Playback.ResumeRewindSeconds = Math.Clamp(settings.Playback.ResumeRewindSeconds, 0, 120);
         settings.Playback.SubtitleBackOpacity = Math.Clamp(settings.Playback.SubtitleBackOpacity, 0, 100);
         settings.Playback.SubtitleScalePercent = Math.Clamp(settings.Playback.SubtitleScalePercent,
@@ -717,15 +722,13 @@ public static class SettingsMigration
         // 字幕字体 is a family name for mpv; a v3 file may still hold the path of a font file here.
         settings.Playback.SubtitleFontFamily = ResolveFontFamily(settings.Playback.SubtitleFontFamily);
 
-        // 快捷键：认不出的动作 Id、解析不了的写法、落到保留键（Esc/回车/Delete）上的，都清掉并把写法规范化 —— 和上面
+        // 快捷键：认不出的动作 Id、解析不了的写法，都清掉并把写法规范化 —— 和上面
         // 每一项都被夹进合法范围是同一条规矩，手改的设置文件也拦得住。
         settings.Shortcuts.Bindings = ShortcutCatalog.Clean(settings.Shortcuts.Bindings);
         settings.Danmaku ??= new DanmakuSettings();
         settings.Danmaku.Normalize();
         settings.SubtitleTranslation ??= new SubtitleTranslationSettings();
         settings.SubtitleTranslation.Normalize();
-        settings.PlayerTools ??= new PlayerToolsSettings();
-        settings.PlayerTools.Normalize();
 
         foreach (var server in settings.Servers)
         {

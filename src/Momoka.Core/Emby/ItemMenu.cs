@@ -129,9 +129,6 @@ public enum ItemCommand
 
     AddToPlaylist,
 
-    /// <summary>通过服务器提供的目标与选项提交媒体转换任务。</summary>
-    Convert,
-
     /// <summary>清除所选媒体的识别与元数据；确认后调用 Metadata/Reset。</summary>
     ResetMetadata,
 
@@ -160,7 +157,6 @@ public readonly record struct ItemMenuPermissions(
     bool? CanDeleteContent = null,
     bool? CanManageSubtitles = null,
     bool? CanManageCollections = null,
-    bool? CanConvertMedia = null,
     bool? CanUploadSubtitles = null);
 
 /// <summary>
@@ -198,8 +194,9 @@ public static class ItemMenu
             ItemCommand.AddToCollection or ItemCommand.RemoveFromCollection => ItemCollections.CanManage(kind, permissions, item),
             ItemCommand.AddToPlaylist => kind is MediaServerKind.Emby or MediaServerKind.Jellyfin
                 && (item is null || CanAddToPlaylist(item, jellyfin: kind == MediaServerKind.Jellyfin)),
-            ItemCommand.Convert => kind == MediaServerKind.Emby && permissions.CanConvertMedia != false,
-            ItemCommand.ResetMetadata or ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
+            ItemCommand.ResetMetadata => kind == MediaServerKind.Emby && IsAdministrator(permissions)
+                && (item is null || ItemIdentify.SupportsRemoval(item, jellyfin: false)),
+            ItemCommand.ScanLibraryFiles => kind == MediaServerKind.Emby && IsAdministrator(permissions),
             ItemCommand.EditMetadata or ItemCommand.ChangeCover or ItemCommand.Identify or ItemCommand.RefreshMetadata
                 or ItemCommand.ScanLibrary or ItemCommand.FnNasMatch or ItemCommand.FnNasUnmatch => IsAdministrator(permissions),
             _ => true
@@ -254,6 +251,10 @@ public static class ItemMenu
     {
         if (command == ItemCommand.RemoveFromLibrary) return fnNas;
         if (command == ItemCommand.RemoveContinueWatching) return fnNas;
+
+        // 移除识别只有 Emby 有那条接口；Jellyfin、飞牛和 Plex 都没有能替代它的一趟。
+        if (command == ItemCommand.ResetMetadata) return !jellyfin && !fnNas && !plex;
+
         if (IsMoviePilot(command) && command != ItemCommand.MoviePilotReorganize || command == ItemCommand.AniBtVersions) return true;
         if (fnNas) return command is ItemCommand.Play or ItemCommand.Details or ItemCommand.Open or ItemCommand.MarkPlayed
             or ItemCommand.MarkUnplayed or ItemCommand.Favorite or ItemCommand.Unfavorite or ItemCommand.OpenSeries
@@ -348,13 +349,6 @@ public static class ItemMenu
     /// </summary>
     private static bool IsVideoLibrary(EmbyItem item) => item.Type == EmbyItemType.CollectionFolder
         && item.CollectionType is null or "" or "movies" or "tvshows" or "homevideos" or "mixed";
-
-    /// <summary>
-    /// 网页端 <c>canConvert</c> 对媒体库的排除项：直播、播放列表、合集库不转换，
-    /// 书籍、照片、游戏和音频库也不转换。
-    /// </summary>
-    private static bool CanConvertLibrary(EmbyItem item) => item.CollectionType is not ("livetv" or "playlists" or "boxsets")
-        && item.MediaType is not ("Book" or "Photo" or "Game" or "Audio");
 
     /// <summary>网页端 <c>canRefreshMetadata</c> 对库的排除项：直播库和合集库不刷新、也不扫。</summary>
     private static bool CanRefreshLibrary(EmbyItem item) => item.CollectionType is not ("livetv" or "boxsets");
@@ -481,9 +475,6 @@ public static class ItemMenu
         if ((IsFile(item) || IsEpisodeSet(item)) && CanDownload(permissions))
             rows.Add(new(ItemCommand.Download, jellyfin ? "下载" : "下载到设备"));
 
-        // 转换：网页端媒体库卡片上那一条。音乐、合集、播放列表与直播库不摆（服务器也不收）。
-        if (!jellyfin && IsVideoLibrary(item) && CanConvertLibrary(item) && permissions.CanConvertMedia != false)
-            rows.Add(new(ItemCommand.Convert, "转换…"));
         return rows;
     }
 
@@ -565,7 +556,15 @@ public static class ItemMenu
             if (IsFile(item) && CanManageSubtitles(permissions))
                 rows.Add(new(ItemCommand.Subtitles, jellyfin ? "修改字幕" : "搜索字幕…"));
             if (ItemIdentify.Supports(item) && IsAdministrator(permissions))
+            {
                 rows.Add(new(ItemCommand.Identify, jellyfin ? "刮削元数据" : "识别"));
+
+                // 2026-11-28 用户令：识别那一叠里加一条「移除识别…」。范围照网页端 canIdentify 那一份
+                // （集和季都没有，它们跟着所属的剧走），另加服务器这一层：重置只有 Emby 有，人物不在
+                // 其中（同 ItemBatch.Allowed）。确认之后才发，话在 ItemIdentify.RemovePrompt。
+                if (ItemIdentify.SupportsRemoval(item, jellyfin))
+                    rows.Add(new(ItemCommand.ResetMetadata, "移除识别…"));
+            }
             if (IsAdministrator(permissions) && (!library || CanRefreshLibrary(item)))
                 rows.Add(new(ItemCommand.RefreshMetadata, "刷新元数据"));
         }

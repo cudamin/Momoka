@@ -8,6 +8,7 @@ using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Views;
 
@@ -404,6 +405,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _watchBusy = false;
         _watchBaseline = Task.CompletedTask;
         StartRealtime();
+        SyncLibraryCovers();
         return true;
     }
 
@@ -452,6 +454,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _retainedFingerprint = null;
         foreach (var (_, shelf) in _all) shelf.Clear();
         Shelves.Clear();
+        _settledLibraryRows.Clear();
         Slides = [];
         LibraryShelf = null;
         _libraryOnBanner = false;
@@ -493,6 +496,7 @@ public sealed partial class HomeViewModel : PageViewModel
         if (_images is not { } images || !Live) return;
 
         _refresh.Invalidate();
+        _settledLibraryRows.Clear();
         var ui = _settings?.Settings.Ui;
 
         // 轮播图开着时「媒体库」那一排固定在第一位（2026-10-31 用户令）：它的落点由「主页媒体库位置」和窗口
@@ -562,8 +566,20 @@ public sealed partial class HomeViewModel : PageViewModel
             aspect: music ? 1 : null)
         {
             HomeKey = row.Key,
-            Source = source
+            Source = source,
+            // 设置 → 主页的「拖动封面翻页」：每一排都按这个开关，改完由 ApplyDragPaging 当场补到已建的排上。
+            DragPaging = _settings?.Settings.Ui.HomeDragPaging == true
         };
+    }
+
+    /// <summary>
+    /// 「拖动封面翻页」拨过之后，把新档交给已经建好的每一排。只换开关、不重读数据 ——
+    /// 这一项不影响取数和版式，没必要为它重排整页。
+    /// </summary>
+    internal void ApplyDragPaging(UiSettings ui)
+    {
+        if (!Live || _settings is not { } settings || !ReferenceEquals(settings.Settings.Ui, ui)) return;
+        foreach (var (_, shelf) in _all) shelf.DragPaging = ui.HomeDragPaging;
     }
 
     /// <summary>
@@ -656,6 +672,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
             shelf.Apply(Visible(row.Key, cached.Items), ShelfSubtitle(row.Key), ShelfTitle(row.Key));
             shelf.NoteOverride = cached.Note;
+            if (HomeLayout.LibraryId(row.Key) is not null) _settledLibraryRows.Add(row.Key);
         }
         timing?.Mark("home-cards-end", _all.Sum(entry => entry.Shelf.Cards.Count));
 
@@ -722,6 +739,7 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         HomeLayout.Libraries => _ => "",
         HomeLayout.Resume => HomeResumeText.Subtitle,
+        HomeLayout.NextUp => item => HomeNextUpText.Subtitle(item, SourceKind(item)),
         // 专辑卡的第二行和音乐墙一样写艺术家；专辑名已经在标题那一行。
         _ => IsMusicRow(key) ? (Func<EmbyItem, string?>)(item => MusicCatalog.WallSubtitle(item)) : null
     };
@@ -730,8 +748,12 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         HomeLayout.Libraries => item => SourceCaption.Prefix(item.Name, item.Source, ShowAccountNames),
         HomeLayout.Resume => HomeResumeText.Title,
+        HomeLayout.NextUp => item => HomeNextUpText.Title(item, SourceKind(item)),
         _ => null
     };
+
+    private static MediaServerKind SourceKind(EmbyItem item) =>
+        item.Source?.Connection.ServerKind ?? MediaServerKind.Emby;
 
     /// <summary>
     /// 装到了东西的排一律横着排，并把矮窗档那一排按当前开关搬进搬出。重载和暖恢复共用这一段，
@@ -742,7 +764,7 @@ public sealed partial class HomeViewModel : PageViewModel
         // 迟到的刷新也按此刻有效版式发布，不能沿用切到商店前压在主卡上的状态。
         if (LibraryPlacement == Emby.HomeLibraryPlacement.BelowCarousel) _libraryOnBanner = false;
         SyncMoviePilotLibrary();
-        SyncLocalLibraries();
+        SyncLibraryCovers();
         var timing = NavigationTiming.Capture();
         timing?.Mark("home-shelves-begin");
         var visibleShelves = _all.Where(entry => entry.Row.Visible && entry.Shelf.Cards.Count > 0)
@@ -1178,7 +1200,7 @@ public sealed partial class HomeViewModel : PageViewModel
         _backgroundFatal = null;
         var refreshVersion = _refresh.Begin();
         refreshSlides = _refresh.NeedsSlides(refreshSlides);
-        if (!quiet) Subheading = "正在读取…";
+        if (!quiet) Subheading = UiText.Translate("正在读取…");
 
         // 每一排这一趟的读取状态。各排、各来源的请求照旧一起发出去；新的地方在于不再等所有请求齐了才
         // 统一落屏 —— 哪一片先回来，就先把这一排按现有轮流合并规则重算一遍。
@@ -1244,6 +1266,8 @@ public sealed partial class HomeViewModel : PageViewModel
             if (items.Count == 0 && load.Parts.Length > 0 && !load.Complete) return;
 
             ApplyShelf(load.Row, load.Shelf, items);
+            // 库排第一次落屏之后，封面预设才可以照这一排的真实条目取图（见 SyncLibraryCovers）。
+            if (HomeLayout.LibraryId(load.Row.Key) is not null) _settledLibraryRows.Add(load.Row.Key);
             PublishShelves();
             LoadedCount = _all.Where(entry => entry.Row.Key != HomeLayout.Libraries)
                 .Sum(entry => entry.Shelf.Cards.Count);
@@ -1268,7 +1292,7 @@ public sealed partial class HomeViewModel : PageViewModel
             {
                 if (!Live || !scope.IsAvailable) return;
                 var result = await scope
-                    .ExecuteAsync((client, ct) => client.QueryNextUpAsync(0, ShelfSize, ct), token)
+                    .ExecuteAsync((client, ct) => client.QueryHomeNextUpAsync(ShelfSize, ct), token)
                     .ConfigureAwait(true);
                 load.Parts[index] = result.Items;
                 load.Total += result.TotalRecordCount;
@@ -1284,7 +1308,7 @@ public sealed partial class HomeViewModel : PageViewModel
                     _backgroundFailures++;
                     if (_backgroundFatal is null && FailureDropsContent(error)) _backgroundFatal = error;
                 }
-                if (IsCurrent(token) && !NoticeOpen) Report("接下来看", error);
+                if (IsCurrent(token) && !NoticeOpen) Report(UiText.Translate("接下来看"), error);
             }
             finally
             {
@@ -1373,7 +1397,7 @@ public sealed partial class HomeViewModel : PageViewModel
             if (library.Source?.Connection.IsFnNas == true && library.RecursiveItemCount == 0)
             {
                 shelf.Clear();
-                shelf.NoteOverride = "0 项";
+                shelf.NoteOverride = UiText.Translate("0 项");
                 continue;
             }
 
@@ -1518,7 +1542,7 @@ public sealed partial class HomeViewModel : PageViewModel
         // would be plainly untrue.
         ShowEmptyNotice = Shelves.Count == 0;
 
-        Subheading = LoadedCount == 0 ? null : $"{LoadedCount} 项";
+        Subheading = LoadedCount == 0 ? null : UiText.Format("{0} 项", LoadedCount);
 
         EndLoad(token);
         if (IsCurrent(token) && !NoticeOpen && _settings is not null)
@@ -1739,8 +1763,7 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         if (card.IsNavigation)
         {
-            if (_active && (_moviePilotLibraries.Values.Any(entry => ReferenceEquals(entry.Card, card))
-                || _localLibraryCards.Values.Any(entry => ReferenceEquals(entry.Card, card)))) card.OpenNavigation();
+            if (_active && _moviePilotLibraries.Values.Any(entry => ReferenceEquals(entry.Card, card))) card.OpenNavigation();
             return;
         }
         if (_actions is null || !Live || !card.IsCurrent) return;
@@ -1815,7 +1838,9 @@ public sealed partial class HomeViewModel : PageViewModel
         _directoryRead?.Cancel();
         _directoryRead = null;
         _active = false;
-        foreach (var entry in _moviePilotLibraries.Values) entry.Card.AbandonPoster();
+        foreach (var (_, shelf) in _all)
+            foreach (var card in shelf.Cards.Materialized) card.ReleaseHomeLibraryCover();
+        foreach (var entry in _moviePilotLibraries.Values) entry.Release();
         // 这一页走了，实时通道一起收：它听的是这一页上的数据，页都不在了没人接这个结果。
         _realtime.Release();
         _fnNasTasks.Release();

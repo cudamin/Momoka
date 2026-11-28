@@ -86,6 +86,7 @@ public sealed partial class SettingsPage : Page, IShellContent
             ApplySettingsMotionPreference();
             ShellPrefs.DanmakuChanged -= ViewModel.OnDanmakuPreferencesChanged;
             ShellPrefs.DanmakuChanged += ViewModel.OnDanmakuPreferencesChanged;
+            SyncControlColumnWidth();
             QueueSettingsEntrance();
         };
         Unloaded += (_, _) =>
@@ -109,7 +110,6 @@ public sealed partial class SettingsPage : Page, IShellContent
         // 「关于」卡上的「备份配置文件」「恢复配置」两颗按钮要弹文件框，而文件框同样要这一页的 XamlRoot 才拿得到
         // 窗口句柄（见 SettingsFile）。同上一句一手交出去。
         ViewModel.UseFilePickers(SettingsFile.SaveFor(this), SettingsFile.OpenFor(this));
-        ViewModel.UsePlayerToolsPickers(SettingsFile.ExecutableFor(this), SettingsFile.DirectoryFor(this));
 
         // The two hosted entries are selected the same way a card is, so the frame that holds them has to
         // follow the selection rather than only the navigation parameter.
@@ -186,6 +186,21 @@ public sealed partial class SettingsPage : Page, IShellContent
     }
 
     private void OnSettingsSearchClick(object sender, RoutedEventArgs args) => SubmitSettingsSearch(SettingsSearchBox, null);
+
+    private void SyncControlColumnWidth() => SyncControlColumnWidth(SettingsScroll.ViewportWidth);
+
+    private void SyncControlColumnWidth(double viewportWidth)
+    {
+        if (viewportWidth <= 0) return;
+        if (SettingRow.SetControlColumnWidth(SettingRow.ComputeControlColumnWidth(viewportWidth)))
+            ViewModel.RefreshControlColumnWidth();
+    }
+
+    private void OnSettingsScrollSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var viewportWidth = SettingsScroll.ViewportWidth > 0 ? SettingsScroll.ViewportWidth : e.NewSize.Width;
+        SyncControlColumnWidth(viewportWidth);
+    }
 
     /// <summary>
     /// Whether the 字幕 card's font picker holds the machine's families yet. Read by the self-check only:
@@ -444,6 +459,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         _activityToken = _activity.Begin();
         ViewModel.Activate();
         _request = request;
+        AttachScrobblingForVisit(request.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>(),
+            LoginDoubanAsync, LogoutDoubanAsync);
         ViewModel.UseHomeLibraryDirectory(request.ReadLibraryDirectory);
         // Hide 后 XAML 仍可保持 Loaded；重开不能只等另一次 Loaded 才恢复动效偏好通知。
         HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;
@@ -695,12 +712,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         Type page;
         object parameter;
 
-        if (category == "本机整理")
-        {
-            page = typeof(LocalMediaPage);
-            parameter = new LocalMediaRequest(services);
-        }
-        else if (category == "服务器")
+        if (category == "服务器")
         {
             page = typeof(ServersPage);
             parameter = new ServerRequest(services);
@@ -793,6 +805,8 @@ public sealed partial class SettingsPage : Page, IShellContent
     /// </summary>
     internal void ReleaseHosted()
     {
+        DismissScrobblingRecords();
+        StopScrobblingMonitoring();
         CancelAppearanceColors();
         // Hide 不触发 Frame.OnNavigatedFrom；先结束整页活动期，旧队列和 await 都不能重建内嵌页。
         _activity.Cancel();

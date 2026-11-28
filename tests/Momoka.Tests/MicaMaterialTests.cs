@@ -25,8 +25,12 @@ internal static class MicaMaterialTests
             Assert.Contains("page.ViewModel.StoreMode ? store", probe);
             Assert.Contains("page.ViewModel.Showcase && panel.Name == \"InfoPanel\" ? infoFill : fill", probe);
             Assert.Contains("ReferenceEquals(panel.Background, expected)", probe);
-            Assert.Contains("SolidColorBrush expected => actual.AlwaysUseFallback && actual.FallbackColor == expected.Color", probe);
-            Assert.Contains("actual.TintLuminosityOpacity == expected.TintLuminosityOpacity", probe);
+            // 2026-11-28 起卡片层是半透明 SolidColorBrush（官方 CardBackgroundFillColorDefault 两档白），
+            // 探针比对的是 Color 而不是亚克力的 tint/回退参数。
+            Assert.Contains("private static void RequireDetailPanelSource(SolidColorBrush actual, Brush source)", probe);
+            Assert.Contains("SolidColorBrush expected => actual.Color == expected.Color,", probe);
+            Assert.Contains("var fill = Get<SolidColorBrush>(page, \"_panelFill\")", probe);
+            Assert.Contains("var infoFill = Get<SolidColorBrush>(page, \"_infoCardFill\")", probe);
             Assert.Contains("RequireDetailPanelMaterials(page, stage + \"错误背景反例\")", probe);
             Assert.Contains("finally { info.Background = original; }", probe);
             Assert.Contains("RequireDetailPanelMaterials(page, stage + \"反例恢复\")", probe);
@@ -194,8 +198,8 @@ internal static class MicaMaterialTests
 
             // 窗口级那一层：普通窗口用 Base，和主窗口同一个档位。
             Assert.Contains("new MicaBackdrop { Kind = MicaKind.Base }", window, "设置窗口没有挂 Mica（Base）");
-            // 画布浓度与主窗口成对；回退路必须落回不透明，否则没材质时整窗是透明的。
-            Assert.Contains("private const byte CanvasAlpha = 0x99", window, "设置窗口的画布浓度和主窗口不是一档");
+            // 设置窗口正常态不再叠加共享画布；回退路必须落回不透明，否则没材质时整窗是透明的。
+            Assert.Contains("private const byte CanvasAlpha = 0x00", window, "设置窗口正常态仍叠加了共享画布");
             Assert.Contains("_canvas.Color = SelectCanvasColor(systemAppearance, WindowColor(theme), _mica)", window,
                 "换主题时画布没有按系统状态重新算");
             Assert.Contains("created.InvalidateSystemAppearance();", window,
@@ -261,6 +265,24 @@ internal static class MicaMaterialTests
             Assert.Equal("{ThemeResource SystemColorWindowColor}",
                 Entry(dictionaries["HighContrast"], "EgDetailContentLayerBrush").Attribute("Color")?.Value,
                 "高对比度不能使用系统层色的占位 Color，必须使用系统窗口色");
+        });
+
+        Test("媒体详情：保留徽标、艺术图和底部横幅的直角", () =>
+        {
+            var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
+            var storeArt = Named(page, "StoreArt");
+            var presentation = storeArt.Name.Namespace;
+            Assert.Equal("{StaticResource EgBleedCornerRadius}", storeArt.Attribute("CornerRadius")?.Value);
+            Assert.Equal("{x:Bind ViewModel.CornerImage, Mode=OneWay}",
+                storeArt.Descendants(presentation + "ImageBrush").Single().Attribute("ImageSource")?.Value);
+
+            foreach (var name in new[] { "TitlePlate", "CornerArt", "FooterBanner" })
+            {
+                var image = Named(page, name);
+                Assert.Equal(presentation + "Image", image.Name);
+                Assert.True(image.Attribute("Clip") is null && image.Element(presentation + "Image.Clip") is null,
+                    $"{name} 应保留原图形状");
+            }
         });
     }
 

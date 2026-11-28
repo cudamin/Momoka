@@ -13,6 +13,7 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MusicLibraryViewModel.cs" Link="Production\MusicLibraryViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\PageViewModel.cs" Link="Production\PageViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\MusicLibraryPage.Search.cs" Link="Production\MusicLibraryPage.Search.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Views\SearchInputGuard.cs" Link="Production\SearchInputGuard.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ShellNavigationProbe.MusicPagingFixture.cs" Link="Production\MusicPagingProbeServer.cs" />
   </ItemGroup>
   <UsingTask TaskName="ExtractMusicPagingSource" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
@@ -50,4 +51,10 @@
     <ExtractMusicPagingSource Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/MusicLibraryPage.xaml.cs" OutputSource="$(IntermediateOutputPath)MusicPagingSource.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)MusicPagingSource.g.cs" /></ItemGroup>
   </Target>
+  <ItemGroup>
+    <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
+    <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
+    <EmbeddedResource Include="../../src/Momoka.Shell/Localization/*English.json" Link="Production/%(Filename)%(Extension)" />
+    <Using Include="Momoka.Shell.Localization" />
+  </ItemGroup>
 </Project>

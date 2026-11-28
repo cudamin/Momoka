@@ -392,17 +392,23 @@ public sealed partial class PlayerPage : UserControl
         Tapped += OnTapped;
         DoubleTapped += OnDoubleTapped;
         KeyDown += OnKeyDown;
+        PreviewKeyDown += OnPreviewSkipShortcut;
+        PreviewKeyUp += OnPreviewSkipKeyUp;
+        _skipPreviewArmed = true;
 
         // 空格总归「播放/暂停」，连被控件标了已处理的那几下也要收得到 —— 页面这一层收不到那样的键，所以
         // 挂在 Root 上带 handledEventsToo（见 OnSpaceShortcut）。点过的 chrome 按钮把焦点还给页面，别让
         // 「点一下音量」偷走此后整场的空格（见 OnChromeClick）。
         Root.AddHandler(KeyDownEvent, new KeyEventHandler(OnSpaceShortcut), handledEventsToo: true);
 
-        // 跳过提示立着时，回车／Delete 还要从 Root 上再兜一道（同样带 handledEventsToo）：提示一立起，指针
-        // 多半正压在那颗 Button 上，回车在它身上被当成「按这颗按钮」、事件到不了页面那一路 —— 用户按下去
-        // 期待的是「确认跳过」。这一道只在 SkipOffered 时接（见 OnSkipKeyFallback），其余时候回车/Delete 的
-        // 规矩一点不动（2026-11-02 关闭键从 Esc 换成 Delete）。
-        Root.AddHandler(KeyDownEvent, new KeyEventHandler(OnSkipKeyFallback), handledEventsToo: true);
+        // 所有重绑键都从 Root 接 handledEventsToo：按钮、滑条先处理按键时也不能让设置的快捷键失效。
+        // Dispatch 只在确有绑定时标记 handled；普通输入仍交给焦点控件 —— 焦点在音量滑条上时
+        // 未改绑的方向键仍归滑条自己（OnRootShortcut 的 Slider 豁免）。
+        Root.AddHandler(KeyDownEvent, new KeyEventHandler(OnRootShortcut), handledEventsToo: true);
+        SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler(OnRootShortcut), handledEventsToo: true);
+        // 长按 ← / → 的松开一路（2026-11-24）：方向键可能先被焦点控件标成 handled，这里照样要收到
+        // 「这颗键不在了」—— 收尾只认事实，不抢那一下的执行权。
+        Root.AddHandler(KeyUpEvent, new KeyEventHandler(OnRootKeyUp), handledEventsToo: true);
         // Click 的路由事件标识符在这套投影里没暴露（ButtonBase、Button 上都没有），所以这些不带菜单的
         // 按钮一颗颗订阅；带 Flyout 的六颗不订阅 —— 菜单要靠焦点接管上下键（见 OnChromeClick）。
         // 公共输入反馈也用于滑条以外的按钮。
@@ -542,8 +548,8 @@ public sealed partial class PlayerPage : UserControl
 
         // 键盘兜底（2026-09-15「新增esc退出全屏 按空格开始播放」）：Win32 键盘焦点不在岛里时（全屏播放
         // 期间被别的应用抢过前台再回来、焦点落在宿主/视频子窗口上），OnKeyDown 和 OnSpaceShortcut 都收
-        // 不到键 —— 窗口的 WH_KEYBOARD 钩子把空格、Esc、回车和 Delete 转到本页（<see cref="IWin32KeySink"/>）。
-        // Detach 时收回，独立窗口接管播放后两边不打架。
+        // 不到键 —— 窗口的 WH_KEYBOARD 钩子把当前绑定表认识的键（默认含空格、Esc、回车和 Delete）转到
+        // 本页（<see cref="IWin32KeySink"/>）。Detach 时收回，独立窗口接管播放后两边不打架。
         window.SetWin32Keys(this);
 
         ViewModel.Connect();
@@ -617,6 +623,8 @@ public sealed partial class PlayerPage : UserControl
         if (!Attached) return;
         CloseDanmakuPanel();
         _presentationGeneration++;
+        // 长按 → 的临时倍速不跟着页面走：离开播放页时还原（停止播放那条路另有 StopAsync 收）。
+        ViewModel.CancelSeekHold();
 
         LeavePlayer();
         StopPlayerMotion();
@@ -1115,7 +1123,7 @@ public sealed partial class PlayerPage : UserControl
         if (aspect <= 0) return;
 
         if (_onStage && ViewModel.AutoFullscreenOnPlayback
-            && (_startupHandoverPending || _fullscreenWanted == true || ViewModel.CoverUp)) return;
+            && (_startupHandoverPending || FullscreenWanted == true || ViewModel.CoverUp)) return;
 
         _window.FitToPicture();
     }

@@ -203,7 +203,7 @@ public static class ItemDetail
     /// 副标题那一行里点得动的那几个类型 —— 详情页上那一行现在一个类型是一个入口（见
     /// <c>IShellActions.OpenGenre</c>）。
     /// <para>
-    /// 空表示这一行不是类型列表：单集页上它是「S2:E7 - 集名」，没有类型的季页上是剧名 —— 那两种照旧画一行
+    /// 空表示这一行不是类型列表：单集页上它是「S02E07 - 集名」，没有类型的季页上是剧名 —— 那两种照旧画一行
     /// 普通的字。<see cref="Subline"/> 拿的是同一份，所以「最多几个」和「哪几个」两处不会分叉。
     /// </para>
     /// </summary>
@@ -216,18 +216,18 @@ public static class ItemDetail
     private const int SublineGenreLimit = 6;
 
     /// <summary>
-    /// 「S1:E2 - 旅途的终点」 — an episode named the way it is read in prose, wherever it is named: under
+    /// 「S01E02 - 旅途的终点」 — an episode named the way it is read in prose, wherever it is named: under
     /// its own headline, and on the 下一集 line of the show it belongs to.
     /// <para>
     /// The code here is deliberately not <see cref="EmbyItem.EpisodeCode"/>. That one is zero padded
     /// (S01E02) because it is used where it has to sort and line up; this one sits next to the episode's
-    /// title, and 「S1:E2」 is how the reference writes it.
+    /// title, and 「S01E02」 is how the reference writes it.
     /// </para>
     /// </summary>
     public static string EpisodeLabel(EmbyItem item)
     {
         var code = item.ParentIndexNumber is { } season && item.IndexNumber is { } number
-            ? $"S{season}:E{number}"
+            ? $"S{season:00}E{number:00}"
             : "";
 
         return code.Length > 0 ? $"{code} - {item.Name}" : item.Name;
@@ -294,7 +294,7 @@ public static class ItemDetail
     /// <summary>
     /// 详情页顶部悬浮栏副标题那一行（2026-11-16 用户令「给悬浮栏上点东西，评分、类型、播出日期、时长」）。
     /// <para>
-    /// 顺序照用户点名的四样：评分、类型、首播日期、时长；单集在最前面再带上「S1:E7 - 集名」，季页带季名 ——
+    /// 顺序照用户点名的四样：评分、类型、首播日期、时长；单集在最前面再带上「S01E07 - 集名」，季页带季名 ——
     /// 电影和剧的片名已经是大标题，这里不再重复它。每一段都只在服务器给得出来时才写，全空就是空串，
     /// 与这一页其余各行同一条「空串就收起」的规矩。
     /// </para>
@@ -1183,24 +1183,30 @@ public static class ItemDetail
     public static bool EpisodesAsList(string? type) => type == EmbyItemType.Season;
 
     /// <summary>
-    /// What a card in the paging strip says under the still: 「第 7 集  ·  46 分钟」, or only the part the
-    /// server sent. The strip has no room for the row list's date-and-length line and its two lines of
-    /// synopsis, so the number and the length are what is left worth saying.
+    /// 集列表的第二行: 「2025年7月8日  23分钟」 — the web client's premiere-and-length line, shared by
+    /// both shapes of the 单集 shelf (the season page's rows and the series/episode pages' strip).
     /// <para>
-    /// Not <see cref="EmbyItem.CardSubtitle"/>, which every other card falls back to: that reads
-    /// 「S02E09  ·  99.9 刑事专业律师」, and both halves are already on the page — the heading names the
-    /// season and the page names the show. An episode the server numbered nowhere and timed nowhere gets a
-    /// blank second line rather than the show's name repeated once per card.
+    /// The episode number is not here. The card's title takes the numbered form <see cref="EpisodeRowTitle"/>
+    /// builds (2026-11-28 用户参考网页端集列表), and the row's title already had it, so a second line
+    /// saying 「第 1 集」 would repeat what the line above it just said. What the title cannot say is when
+    /// it aired and how long it runs.
+    /// </para>
+    /// <para>
+    /// Only the parts the server sent, joined, so an episode with no premiere date reads 「23分钟」 rather
+    /// than a leaderless separator. Two spaces between the parts keeps the rhythm of the other joins on
+    /// this page without the 「·」 the web client does not draw.
     /// </para>
     /// </summary>
-    public static string EpisodeCardSubtitle(EmbyItem episode)
+    public static string EpisodeListInfo(EmbyItem episode)
     {
         var parts = new List<string>(2);
 
-        if (episode.IndexNumber is { } index) parts.Add($"第 {index} 集");
-        if (TimeFormat.Duration(episode.RunTimeTicks) is { Length: > 0 } duration) parts.Add(duration);
+        if (episode.PremiereDate is { } premiere)
+            parts.Add(premiere.ToLocalTime().ToString("yyyy年M月d日", CultureInfo.InvariantCulture));
 
-        return string.Join("  ·  ", parts);
+        if (TimeFormat.DurationCompact(episode.RunTimeTicks) is { Length: > 0 } duration) parts.Add(duration);
+
+        return string.Join("  ", parts);
     }
 
     /// <summary>

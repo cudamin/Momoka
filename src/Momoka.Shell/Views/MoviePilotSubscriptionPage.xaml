@@ -9,22 +9,86 @@
         <Style x:Key="EgActionButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="18,0,20,2" />
         </Style>
         <Style x:Key="EgRoundButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="{StaticResource EgActionHeight}" />
             <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <!-- 2026-11-28 用户令「参考网页端源码美化订阅详情页的按钮」：对齐 MoviePilot-Frontend v3.2.2
+             src/views/discover/MediaDetailView.vue 那颗 .media-action-button（Vuetify variant="tonal"）
+             —— 每颗键前置图标，主行动按网页端语义分色：搜索资源=primary、搜索字幕=info、订阅=warning、
+             播放=success；底取各自角色色兑进窗口的浅底，页面的强调色在五套主题里仍由 ThemeHost 换。
+             文字取正文墨、只让图标取角色色：角色色当字压在浅底上，浅色主题只有 3.8–4.3:1，过不了
+             ThemeTests 的 4.5:1；图标按 3:1 那档，五套主题都过。
+             几何不搬网页端那条 36 高/5 圆角 —— 这里仍是 44 高、EgMediaActionCornerRadius 的药丸，
+             与媒体详情页同一排操作一致；悬停、按下、禁用和焦点仍交给平台模板。 -->
+        <Style x:Key="EgAccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgAccentSoftBrush}" />
+        </Style>
+        <Style x:Key="EgInfoActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgInfoSoftBrush}" />
+        </Style>
+        <Style x:Key="EgWarningActionButtonStyle" TargetType="Button" BasedOn="{StaticResource EgActionButtonStyle}">
+            <Setter Property="Background" Value="{ThemeResource EgWarningSoftBrush}" />
+        </Style>
+        <!-- 操作排每颗键的「图标 + 文案」：Content 仍是那条本地化字符串（x:Uid/.Content、探针与自动化名
+             都读它），所以图标走 ContentTemplate 包一层，文案由 {Binding} 交给一个继承按钮前台的
+             TextBlock —— 禁用时它随模板一起变淡，图标保留角色色。 -->
+        <DataTemplate x:Key="EgSearchActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE721;" Foreground="{ThemeResource EgAccentBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgSiteSearchActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE774;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgSubtitleActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE190;" Foreground="{ThemeResource EgInfoBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <!-- 网页端的心在未订/已订之间换实心空心；这里 Content 是一整条「已订阅 N 季/选择订阅季」字符串，
+             ContentTemplate 够不着 ViewModel，统一用空心那颗（订上之后由文案与暖底交代状态）。 -->
+        <DataTemplate x:Key="EgSubscribeActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xEB51;" Foreground="{ThemeResource EgWarningBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgPlayActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE768;" Foreground="{ThemeResource EgAccentBrush}" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgTrailerActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE786;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="EgEditActionContent">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE70F;" />
+                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            </StackPanel>
+        </DataTemplate>
         <!-- 预告片控制排：同媒体详情页那颗 40×40 的圆形底色键（Gallery CommandBar 样例同一档尺寸）。 -->
         <Style x:Key="EgPreviewButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="40" />
             <Setter Property="Height" Value="40" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgIconButtonCornerRadius}" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
         </Style>
@@ -78,8 +142,8 @@
                     <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
                 </Button.Resources>
                 <StackPanel Spacing="8">
-                    <Border x:Name="RelatedArtwork" Height="184" CornerRadius="6" Background="{ThemeResource EgSurfaceAltBrush}">
-                        <Border CornerRadius="6">
+                    <Border x:Name="RelatedArtwork" Height="184" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                        <Border CornerRadius="{StaticResource EgCornerBadgeCornerRadius}">
                             <Border.Background><ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
                         </Border>
                     </Border>
@@ -97,10 +161,14 @@
              了外壳画布，同一格设置在主页与媒体详情页是「Base ＋ 画布」、在这一页却是「Alt 原样」。 -->
         <Border x:Name="MicaLayerSource" Width="0" Height="0" IsHitTestVisible="False"
                 Background="{ThemeResource LayerOnMicaBaseAltFillColorDefaultBrush}" />
+        <!-- 2026-11-28 用户令「媒体详情页和订阅详情页的卡片也要改成一样的」：订阅详情页的正文卡也接官方
+             那两档白的卡片层（EgCardFillBrush），不再用 65% 染色的卡片亚克力。 -->
         <Border x:Name="CardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                Background="{ThemeResource EgCardFillBrush}" />
+        <!-- 同媒体详情页：简洁档的卡面就是设置页那支官方卡片层（CardBackgroundFillColorDefault 的 5% 白），
+             半透明、底色随背后画布走；从前这里接的是 EgSurfaceBrush（页面面色，不是卡片色）。 -->
         <Border x:Name="StoreCardMaterialSource" Width="0" Height="0" IsHitTestVisible="False"
-                Background="{ThemeResource EgSurfaceBrush}" />
+                Background="{ThemeResource EgCardFillBrush}" />
     <Grid x:Name="DetailContent" Visibility="{x:Bind MediaViewModel.DetailContentVisibility, Mode=OneWay}">
     <Grid x:Name="DetailBackdropRoot" IsHitTestVisible="False" Visibility="{x:Bind MediaViewModel.BackdropVisibility, Mode=OneWay}">
         <Border x:Name="DetailBackdropBand" Opacity="0.9" VerticalAlignment="Top"
@@ -157,13 +225,17 @@
          两道都用比例停点，元素跟着窗口拉高拉长时整道渐变一起拉伸；高取环境底与视口里大的那个（MinHeight）。
          压在静图与环境底上、预告片那块之前：视频与它那排控制键不该跟着变暗。
          颜色取固定的 0C0E11 一家（同主页大图与详情页）：高对比度那本词典里只有画刷没有颜色键，
-         渐变里写 ThemeResource 的颜色键会在运行时抛。不接指针，只当一层画。 -->
+         渐变里写 ThemeResource 的颜色键会在运行时抛。不接指针，只当一层画。
+         2026-11-27 同媒体详情页（用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」）：横向那道
+         按主题取两份，深色压深左侧（左列一整片浓墨、剧照渐隐带里分三段散尽）、浅色仍是这一道淡墨；色标都在
+         StoreBackdropBlend（ShadeAcross 浅；ShadeDarkLeft／ShadeDarkFade 深），MoviePilotSubscriptionPage.Store.cs
+         的 PaintStoreBackdrop 按主题换画刷（StoreBackdropStyle.Shade／ShadeDark），XAML 这两支只是上树第一帧的初值。 -->
     <Grid x:Name="StoreShade"
           Height="{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}"
           MinHeight="{x:Bind MediaViewModel.Viewport, Mode=OneWay}"
           HorizontalAlignment="Stretch" VerticalAlignment="Top"
           IsHitTestVisible="False" Visibility="Collapsed">
-        <Border>
+        <Border x:Name="StoreShadeAcross">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
                     <GradientStop Offset="0" Color="#000C0E11" />
@@ -172,7 +244,7 @@
                 </LinearGradientBrush>
             </Border.Background>
         </Border>
-        <Border>
+        <Border x:Name="StoreShadeDown">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
                     <GradientStop Offset="0" Color="#300C0E11" />
@@ -191,15 +263,15 @@
          竖排靠上：它与画面同格、格子比画面高，顶边由 code-behind 按画面高算。 -->
     <StackPanel x:Name="StoreTrailerControls" Orientation="Horizontal" Spacing="8"
                 HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
-        <Button x:Name="StoreTrailerPause" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerPause"
+        <Button x:Uid="MoviePilotSubscriptionPage_StoreTrailerPause" x:Name="StoreTrailerPause" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerPause"
                 AutomationProperties.Name="暂停预告片" ToolTipService.ToolTip="暂停预告片">
             <FontIcon Glyph="&#xE769;" FontSize="{StaticResource EgBodyFontSize}" />
         </Button>
-        <Button x:Name="StoreTrailerMute" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerMute"
+        <Button x:Uid="MoviePilotSubscriptionPage_StoreTrailerMute" x:Name="StoreTrailerMute" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerMute"
                 AutomationProperties.Name="预告片静音" ToolTipService.ToolTip="预告片静音">
             <FontIcon Glyph="&#xE74F;" FontSize="{StaticResource EgBodyFontSize}" />
         </Button>
-        <Button x:Name="StoreTrailerClose" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerClose"
+        <Button x:Uid="MoviePilotSubscriptionPage_StoreTrailerClose" x:Name="StoreTrailerClose" Style="{StaticResource EgPreviewButtonStyle}" Click="OnStoreTrailerClose"
                 AutomationProperties.Name="关闭预告" ToolTipService.ToolTip="关闭预告">
             <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgBodyFontSize}" />
         </Button>
@@ -264,27 +336,35 @@
                         TextWrapping="Wrap" MaxWidth="{StaticResource EgProseWidth}" HorizontalAlignment="Left" />
                 </StackPanel>
                 <local:WrapRow x:Name="DetailActions" Spacing="10" RowSpacing="10">
-                    <Button x:Name="SearchSubscription" Content="搜索资源" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
+                        Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgSearchActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}">
                         <Button.Flyout><MenuFlyout>
-                            <MenuFlyoutItem x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
-                            <MenuFlyoutItem x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
+                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaTitle" x:Name="SearchMediaTitle" Text="按标题搜索" Click="OnSearch" />
+                            <MenuFlyoutItem x:Uid="MoviePilotSubscriptionPage_SearchMediaImdb" x:Name="SearchMediaImdb" Text="按 IMDb 搜索" Click="OnSearchImdb" />
                         </MenuFlyout></Button.Flyout>
                     </Button>
-                    <Button x:Name="SearchAniBt" Content="在 AniBT 中搜索" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchAniBt" x:Name="SearchAniBt" Content="搜索AniBT"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgSiteSearchActionContent}"
                         Visibility="{x:Bind MediaViewModel.AniBtVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind MediaViewModel.CanSearchAniBt, Mode=OneWay}" Click="OnSearchAniBt" />
-                    <Button x:Name="SearchMediaSubtitles" Content="搜索字幕" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_SearchMediaSubtitles" x:Name="SearchMediaSubtitles" Content="搜索字幕"
+                        Style="{StaticResource EgInfoActionButtonStyle}" ContentTemplate="{StaticResource EgSubtitleActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnSearchSubtitles" />
-                    <Button x:Name="ChooseSubscribeSeasons" Content="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Name="ChooseSubscribeSeasons" Content="{x:Bind MediaViewModel.SubscribeLabel, Mode=OneWay}"
+                        Style="{StaticResource EgWarningActionButtonStyle}" ContentTemplate="{StaticResource EgSubscribeActionContent}"
                         IsEnabled="{x:Bind MediaViewModel.CanInteract, Mode=OneWay}" Click="OnChooseSeasons" />
-                    <Button x:Name="PlayMediaLibraryItem" Content="播放已入库" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_PlayMediaLibraryItem" x:Name="PlayMediaLibraryItem" Content="播放已入库"
+                        Style="{StaticResource EgAccentActionButtonStyle}" ContentTemplate="{StaticResource EgPlayActionContent}"
                         Visibility="{x:Bind ViewModel.PlayFirstVisibility, Mode=OneWay}" Command="{x:Bind ViewModel.PlayFirstCommand}" />
-                    <Button x:Name="PlaySubscriptionTrailer" Content="预告片" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgTrailerActionContent}"
                         Visibility="{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}" Click="OnTrailerButtonClick" />
-                    <Button x:Name="EditSubscription" Visibility="{x:Bind SubscriptionSectionVisibility(ViewModel.Deleted), Mode=OneWay}" Content="编辑订阅" Style="{StaticResource EgActionButtonStyle}"
+                    <Button x:Uid="MoviePilotSubscriptionPage_EditSubscription" x:Name="EditSubscription" Content="编辑订阅"
+                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgEditActionContent}"
+                        Visibility="{x:Bind SubscriptionSectionVisibility(ViewModel.Deleted), Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanWriteSelected, Mode=OneWay}" Click="OnEdit" />
-                    <Button x:Name="MoreActions" Style="{StaticResource EgRoundButtonStyle}" Click="OnMoreActions"
+                    <Button x:Uid="MoviePilotSubscriptionPage_MoreActions" x:Name="MoreActions" Style="{StaticResource EgRoundButtonStyle}" Click="OnMoreActions"
                         ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">
                         <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE712;" />
                     </Button>
@@ -326,7 +406,7 @@
             <StackPanel x:Name="SeasonPanel" Visibility="{x:Bind MediaViewModel.SeasonsVisibility, Mode=OneWay}"
                 Style="{StaticResource EgBodyPanelStyle}" VerticalAlignment="Top">
                 <Border x:Name="SeasonPanelHeader">
-                    <local:ShelfHead x:Name="SeasonHead" Title="季" />
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季" />
                 </Border>
                 <StackPanel x:Name="SeasonPanelContent">
                     <local:MoviePilotMediaSeasonsView x:Name="MediaSeasons" />
@@ -336,7 +416,7 @@
             <StackPanel x:Name="PeoplePanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.PeopleVisibility, Mode=OneWay}">
 
                 <Border x:Name="PeoplePanelHeader">
-                    <local:ShelfHead Title="演员阵容" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization1" Title="演员阵容" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
                 </Border>
                 <StackPanel x:Name="PeoplePanelContent">
                     <local:ShelfStrip x:Name="MediaPeople" ItemsSource="{x:Bind MediaViewModel.People, Mode=OneWay}"
@@ -346,7 +426,7 @@
             <StackPanel x:Name="RecommendationsPanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.RecommendationsVisibility, Mode=OneWay}">
 
                 <Border x:Name="RecommendationsPanelHeader">
-                    <local:ShelfHead Title="相关推荐" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization2" Title="相关推荐" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
                 </Border>
                 <StackPanel x:Name="RecommendationsPanelContent">
                     <local:ShelfStrip x:Name="MediaRecommendations" ItemsSource="{x:Bind MediaViewModel.Recommendations, Mode=OneWay}"
@@ -356,7 +436,7 @@
             <StackPanel x:Name="SimilarPanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.SimilarVisibility, Mode=OneWay}">
 
                 <Border x:Name="SimilarPanelHeader">
-                    <local:ShelfHead Title="相似作品" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
+                    <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization3" Title="相似作品" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
                 </Border>
                 <StackPanel x:Name="SimilarPanelContent">
                     <local:ShelfStrip x:Name="MediaSimilar" ItemsSource="{x:Bind MediaViewModel.Similar, Mode=OneWay}"
@@ -391,9 +471,9 @@
                         <ItemsRepeater x:Name="MediaFacts" ItemsSource="{x:Bind MediaViewModel.Facts, Mode=OneWay}" ItemTemplate="{StaticResource SubscriptionFactTemplate}" />
                         <!-- 媒体字段之后是订阅摘要（用户令 2026-11-17「给订阅详情页的卡片添加更多信息」）：
                              纯媒体详情没有订阅时整段收起，不画小标题也不留空行。 -->
-                        <Border BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" Padding="14,12,14,2"
+                        <Border BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,1,0,0" Padding="16,12,16,4"
                             Visibility="{x:Bind ViewModel.DetailSummaryVisibility, Mode=OneWay}">
-                            <TextBlock Text="订阅" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" />
+                            <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization4" Text="订阅" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextDimBrush}" />
                         </Border>
                         <ItemsRepeater x:Name="SubscriptionFacts" ItemsSource="{x:Bind ViewModel.DetailSummaryFacts, Mode=OneWay}"
                             ItemTemplate="{StaticResource SubscriptionSummaryFactTemplate}"
@@ -410,7 +490,7 @@
     <ScrollViewer x:Name="DetailErrorState" VerticalScrollBarVisibility="Auto"
         HorizontalScrollBarVisibility="Disabled" Visibility="{x:Bind MediaViewModel.DetailErrorVisibility, Mode=OneWay}">
         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="560" Margin="32,72" Spacing="20">
-            <Viewbox MaxWidth="360" Height="132" Stretch="Uniform" AutomationProperties.Name="媒体信息不可用">
+            <Viewbox x:Uid="MoviePilotSubscriptionPage_Localization5" MaxWidth="360" Height="132" Stretch="Uniform" AutomationProperties.Name="媒体信息不可用">
                 <Canvas Width="360" Height="132">
                     <Viewbox Width="86" Height="132" Stretch="Uniform">
                         <TextBlock Text="5" Style="{StaticResource EgDisplayTitleStyle}" FontWeight="ExtraBold"
@@ -447,13 +527,13 @@
                 </Canvas>
             </Viewbox>
             <StackPanel Spacing="10" HorizontalAlignment="Center">
-                <TextBlock Text="出错啦！" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />
-                <Border Width="44" Height="3" Background="{ThemeResource EgAccentBrush}" CornerRadius="2" />
+                <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization6" Text="出错啦！" Style="{StaticResource EgSectionTitleStyle}" TextAlignment="Center" />
+                <Border Width="44" Height="3" Background="{ThemeResource EgAccentBrush}" CornerRadius="{StaticResource EgProgressCornerRadius}" />
             </StackPanel>
             <TextBlock x:Name="DetailErrorMessage" Text="{x:Bind MediaViewModel.DetailError, Mode=OneWay}"
                 Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
                 TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <Button x:Name="RetryMediaDetail" Content="重试" Click="OnRefreshDetails"
+            <Button x:Uid="MoviePilotSubscriptionPage_RetryMediaDetail" x:Name="RetryMediaDetail" Content="重试" Click="OnRefreshDetails"
                 HorizontalAlignment="Center" Style="{StaticResource EgSecondaryButtonStyle}" />
         </StackPanel>
     </ScrollViewer>
@@ -468,40 +548,46 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <Grid ColumnSpacing="20">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Border Width="140" Height="210" CornerRadius="{StaticResource EgPosterCornerRadius}"
-                    Background="{ThemeResource EgSurfaceAltBrush}" />
-                <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Top">
-                    <Border Width="72" Height="20" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
-                        HorizontalAlignment="Left" Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="36" MaxWidth="320" HorizontalAlignment="Stretch" CornerRadius="8"
+            <StackPanel Spacing="{StaticResource EgSpaceM}">
+                <Grid ColumnSpacing="20">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="{x:Bind MediaViewModel.SkeletonPosterWidth, Mode=OneWay}"
+                        Height="{x:Bind MediaViewModel.SkeletonPosterHeight, Mode=OneWay}"
+                        CornerRadius="{StaticResource EgPosterCornerRadius}"
                         Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="180" HorizontalAlignment="Stretch" CornerRadius="4"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="96" HorizontalAlignment="Stretch" CornerRadius="4"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="420" HorizontalAlignment="Stretch" CornerRadius="4"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="360" HorizontalAlignment="Stretch" CornerRadius="4"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="300" HorizontalAlignment="Stretch" CornerRadius="4"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <local:WrapRow Spacing="10" RowSpacing="10">
-                        <Border Width="96" Height="32" CornerRadius="{StaticResource EgCardCornerRadius}"
+                    <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Top">
+                        <Border Width="72" Height="20" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
+                            HorizontalAlignment="Left" Background="{ThemeResource EgSurfaceAltBrush}" />
+                        <Border Height="36" MaxWidth="320" HorizontalAlignment="Stretch" CornerRadius="{StaticResource EgSearchCornerRadius}"
                             Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="96" Height="32" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        <Border Height="14" MaxWidth="180" HorizontalAlignment="Stretch" CornerRadius="{ThemeResource ControlCornerRadius}"
                             Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="96" Height="32" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        <Border Height="14" MaxWidth="96" HorizontalAlignment="Stretch" CornerRadius="{ThemeResource ControlCornerRadius}"
                             Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="48" Height="32" CornerRadius="{StaticResource EgCardCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                    </local:WrapRow>
+                    </StackPanel>
+                </Grid>
+                <StackPanel Spacing="10">
+                    <Border Height="14" MaxWidth="420" HorizontalAlignment="Left" Width="420" CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                    <Border Height="14" MaxWidth="360" HorizontalAlignment="Left" Width="360" CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                    <Border Height="14" MaxWidth="300" HorizontalAlignment="Left" Width="300" CornerRadius="{ThemeResource ControlCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
                 </StackPanel>
-            </Grid>
+                <local:WrapRow Spacing="10" RowSpacing="10">
+                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                    <Border Width="{StaticResource EgActionHeight}" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
+                        Background="{ThemeResource EgSurfaceAltBrush}" />
+                </local:WrapRow>
+            </StackPanel>
             <Grid Grid.Row="1" ColumnSpacing="24">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -510,7 +596,7 @@
                 <StackPanel Spacing="12">
                     <Border Height="56" CornerRadius="{StaticResource EgCardCornerRadius}"
                         Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Width="120" Height="24" CornerRadius="6" HorizontalAlignment="Left"
+                    <Border Width="120" Height="24" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" HorizontalAlignment="Left"
                         Background="{ThemeResource EgSurfaceAltBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="16">
                         <Border Width="128" Height="184" CornerRadius="{StaticResource EgPosterCornerRadius}"
@@ -527,11 +613,14 @@
                     Background="{ThemeResource EgSurfaceAltBrush}" />
             </Grid>
             <local:Shimmer x:Name="DetailLoadingShimmer" Grid.RowSpan="2"
+                CornerRadius="{StaticResource EgCardCornerRadius}"
                 IsActive="{x:Bind MediaViewModel.InitialLoading, Mode=OneWay}" />
         </Grid>
-        <TextBlock Text="正在读取媒体详情…" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Bottom"
+        <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization7" Text="正在读取媒体详情…" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Bottom"
             HorizontalAlignment="Center" Margin="0,0,0,32" AutomationProperties.LiveSetting="Polite" />
     </Grid>
-    <local:MoviePilotResourcePanel x:Name="MediaResources" Visibility="Collapsed" Closed="OnResourcesClosed" />
+    <!-- 站点表住在本页（用户令 2026-11-22「选择站点的弹窗的界面要保持在订阅详情页」）：这颗控件自己不露面，
+         只借它的 XamlRoot 弹 ContentDialog；确认后由外壳跳到搜索页，页面不再铺资源结果。 -->
+    <local:MoviePilotSitePicker x:Name="SearchSitePicker" Visibility="Collapsed" />
 </Grid>
 </Page>
