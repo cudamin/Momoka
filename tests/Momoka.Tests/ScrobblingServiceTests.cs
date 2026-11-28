@@ -820,8 +820,14 @@ internal static partial class ScrobblingServiceTests
             Assert.True(await moviePilot.RefreshAvailabilityAsync());
             fixture.SeriesProviderIds["Tmdb"] = "42";
             var bangumi = fixture.BangumiTransport;
-            bangumi.SearchResults = """
-                {"data":[{"id":101,"type":2,"name":"Fixture Original","name_cn":"测试剧","date":"2025-04-02","platform":"TV"}]}
+            bangumi.SearchResults = JsonSerializer.Serialize(new
+            {
+                total = 21, limit = 20, offset = 0,
+                data = Enumerable.Range(201, 20).Select(id => new { id, type = 2, name = "Unrelated " + id })
+            });
+            bangumi.SearchSecondPage = """
+                {"total":21,"limit":20,"offset":20,
+                 "data":[{"id":101,"type":2,"name":"Fixture Original","name_cn":"测试剧","date":"2025-04-02","platform":"TV"}]}
                 """;
             bangumi.EpisodeList = """
                 {"total":2,"data":[
@@ -837,9 +843,13 @@ internal static partial class ScrobblingServiceTests
             Assert.Equal(0, bangumi.Requests.Count);
             await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
             Assert.Equal(ScrobblingRecordOutcome.Watched, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
-            var search = bangumi.Requests.Single(request => request.Key == "POST /v0/search/subjects");
-            using var query = JsonDocument.Parse(search.Body);
-            Assert.Equal("Fixture Original", query.RootElement.GetProperty("keyword").GetString());
+            var searches = bangumi.Requests.Where(request => request.Key == "POST /v0/search/subjects").ToArray();
+            Assert.True(searches.Select(search => search.Query).SequenceEqual(["?limit=20", "?limit=20&offset=20"]));
+            foreach (var search in searches)
+            {
+                using var query = JsonDocument.Parse(search.Body);
+                Assert.Equal("Fixture Original", query.RootElement.GetProperty("keyword").GetString());
+            }
             var write = bangumi.Requests.Single(request => request.Method == "PATCH");
             using var body = JsonDocument.Parse(write.Body);
             Assert.Equal(1001L, body.RootElement.GetProperty("episode_id")[0].GetInt64());
@@ -854,10 +864,40 @@ internal static partial class ScrobblingServiceTests
             Assert.False(bangumi.Requests.Any(request => request.Method == "PATCH" || request.Key == "POST /v0/users/-/collections/101"));
 
             bangumi.ClearRequests();
+            bangumi.SearchSecondPage = bangumi.SearchSecondPage.Replace("\"offset\":20", "\"offset\":0", StringComparison.Ordinal);
+            await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
+            Assert.Equal(ScrobblingRecordOutcome.Skipped, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
+            Assert.Equal(2, bangumi.Requests.Count);
+
+            bangumi.ClearRequests();
             fixture.SeriesProviderIds["Bangumi"] = "987";
             await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
             Assert.Equal(ScrobblingRecordOutcome.Skipped, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
             Assert.Equal(0, bangumi.Requests.Count);
+        });
+
+        Case("打格子服务：首季集数不一致时，只在已核实的 Bangumi 条目内确认对应集", async () =>
+        {
+            using var fixture = new Fixture();
+            fixture.Enable(ScrobblingProvider.Bangumi);
+            fixture.Identity.Reply = (request, _) => Task.FromResult<MoviePilotScrobblingMatch?>(new(
+                "offline-mp", "themoviedb", "42", 42, request.Season, request.Episode, 700, 101, null,
+                TmdbSeasonLastEpisode: 3, BangumiEpisodeLookup: new(["测试剧"], ["测试剧"], "后篇开场", new(2025, 4, 2))));
+            var bangumi = fixture.BangumiTransport;
+            bangumi.SubjectEpisodeCount = 1;
+            bangumi.EpisodeList = """
+                {"total":1,"data":[{"id":1001,"subject_id":101,"sort":1,"type":0,"name":"后篇开场","airdate":"2025-04-02"}]}
+                """;
+            bangumi.EpisodeDetails[1001] = (101, 0);
+            fixture.Refresh();
+
+            await fixture.Create(fixture.Ticket(3)).FinishAsync(90, true);
+            Assert.Equal(ScrobblingRecordOutcome.Watched, fixture.Service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
+            Assert.False(bangumi.Requests.Any(request => request.Key == "POST /v0/search/subjects"));
+            var write = bangumi.Requests.Single(request => request.Method == "PATCH");
+            Assert.Equal("PATCH /v0/users/-/collections/101/episodes", write.Key);
+            using var body = JsonDocument.Parse(write.Body);
+            Assert.Equal(1001L, body.RootElement.GetProperty("episode_id")[0].GetInt64());
         });
 
         Case("打格子服务：MoviePilot 连接代次改变，旧识别结果不能提交", async () =>
@@ -1322,6 +1362,7 @@ internal static partial class ScrobblingServiceTests
         public int SubjectId { get; set; } = 101;
         public int SubjectEpisodeCount { get; set; } = 12;
         public string? SearchResults { get; set; }
+        public string? SearchSecondPage { get; set; }
         public string? EpisodeList { get; set; }
         public Dictionary<int, (int SubjectId, int Type)> EpisodeDetails { get; } = [];
         public IReadOnlyList<(int Id, int Number)> Episodes { get; set; } = Enumerable.Range(1, 12)
@@ -1343,7 +1384,10 @@ internal static partial class ScrobblingServiceTests
             if (FailureStatus is { } failure) return Json("{}", failure);
             if (Reject) return Json("{}", HttpStatusCode.ServiceUnavailable);
             if (sent.Key == "POST /v0/search/subjects")
+            {
+                if (sent.Query.Contains("&offset=20", StringComparison.Ordinal) && SearchSecondPage is not null) return Json(SearchSecondPage);
                 return Json(SearchResults ?? "{\"data\":[{\"id\":101,\"name_cn\":\"Offline Series\",\"name\":\"Offline Series\",\"date\":\"2024-01-01\",\"eps\":12}]}");
+            }
             if (sent.Key == $"GET /v0/subjects/{SubjectId}")
                 return Json(JsonSerializer.Serialize(new { id = SubjectId, type = 2, name_cn = "Offline Series", eps = SubjectEpisodeCount }));
             if (sent.Key.StartsWith("GET /v0/episodes/", StringComparison.Ordinal)

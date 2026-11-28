@@ -359,19 +359,23 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         }
         // Series-level identity alone cannot convert a second season or a split season.
         if (identity.Season != 1 || identity.TmdbId.HasValue && (identity.TmdbEpisodeId is null || identity.TmdbSeasonLastEpisode is null))
-        {
-            var target = identity.BangumiEpisodeLookup is { } lookup
-                ? await _bangumi.FindEpisodeByMetadataAsync(lookup, id, access, token).ConfigureAwait(false) : null;
-            return new(id, target?.EpisodeId);
-        }
+            return await MatchWithinSubjectAsync(id).ConfigureAwait(false);
+
         var subjectInfo = await _bangumi.SubjectAsync(id, access, token).ConfigureAwait(false);
         var count = identity.TmdbSeasonLastEpisode ?? await scope.ExecuteAsync(
             (client, libraryToken) => ReadSingleFirstSeasonCountAsync(client, match.Episode, libraryToken), token).ConfigureAwait(false);
         if (count is not > 0 || subjectInfo.EpisodeCount is not { } siteCount
             || siteCount != count && !(siteCount > count && string.Equals(match.Series.Status, "Continuing", StringComparison.OrdinalIgnoreCase)))
-            return new(0, null, "站点总集数与媒体库不一致，已跳过同步");
+            return await MatchWithinSubjectAsync(id, "站点总集数与媒体库不一致，已跳过同步").ConfigureAwait(false);
         var episodes = await _bangumi.GetEpisodesAsync(id, access, token).ConfigureAwait(false);
         return new(id, episodes.SingleOrDefault(episode => episode.Number == identity.Episode)?.Id);
+
+        async Task<BangumiTarget> MatchWithinSubjectAsync(long subjectId, string? skipReason = null)
+        {
+            var target = identity.BangumiEpisodeLookup is { } lookup
+                ? await _bangumi.FindEpisodeByMetadataAsync(lookup, subjectId, access, token).ConfigureAwait(false) : null;
+            return new(subjectId, target?.EpisodeId, skipReason);
+        }
     }
 
     private static async Task<int?> ReadSingleFirstSeasonCountAsync(EmbyClient client, PlayingEpisode episode, CancellationToken token)
