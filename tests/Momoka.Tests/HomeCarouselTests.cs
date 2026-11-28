@@ -592,7 +592,7 @@ internal static class HomeCarouselTests
             episode.Name = "旅途的终点";
             episode.ProductionYear = 2016;
 
-            Assert.Equal("S01:E02 - 旅途的终点  ·  2016", HomeCarousel.Caption(episode));
+            Assert.Equal("S01E02 - 旅途的终点  ·  2016", HomeCarousel.Caption(episode));
 
             var film = Wide("f1");
             film.ProductionYear = 1999;

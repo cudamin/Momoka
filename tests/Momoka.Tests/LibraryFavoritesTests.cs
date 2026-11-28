@@ -104,7 +104,7 @@ internal static class LibraryFavoritesTests
                 IndexNumber = 7
             };
             Assert.Equal("BORDER 警视厅搜查一课", LibraryFavorites.Title(episode));
-            Assert.Equal("S01:E07 - 败北", LibraryFavorites.Subtitle(episode));
+            Assert.Equal("S01E07 - 败北", LibraryFavorites.Subtitle(episode));
             Assert.Equal("败北", LibraryFavorites.Title(new EmbyItem { Type = EmbyItemType.Episode, Name = "败北" }));
             Assert.Equal("E07–08 - 败北", LibraryFavorites.Subtitle(new EmbyItem
             {
@@ -117,7 +117,7 @@ internal static class LibraryFavoritesTests
         Test("电视收藏：缺少季集号或集名不留下孤立分隔符", () =>
         {
             Assert.Equal("败北", LibraryFavorites.Subtitle(new EmbyItem { Type = EmbyItemType.Episode, Name = " 败北 " }));
-            Assert.Equal("S00:E07", LibraryFavorites.Subtitle(new EmbyItem
+            Assert.Equal("S00E07", LibraryFavorites.Subtitle(new EmbyItem
             {
                 Type = EmbyItemType.Episode,
                 Name = "",

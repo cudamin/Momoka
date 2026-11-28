@@ -44,9 +44,9 @@ internal static class CardPreviewTextTests
         Test("悬停文字：剧名与标题相同时只保留集号和时长", () =>
         {
             var episode = Episode();
-            Assert.Equal("S02:E05  ·  23 分钟", CardPreviewText.Meta(episode, "青之箱"));
-            Assert.Equal("S02:E05  ·  青之箱  ·  23 分钟", CardPreviewText.Meta(episode, "冬季首战"));
-            Assert.Equal("S02:E05  ·  青之箱  ·  23 分钟", CardPreviewText.Meta(episode));
+            Assert.Equal("S02E05  ·  23 分钟", CardPreviewText.Meta(episode, "青之箱"));
+            Assert.Equal("S02E05  ·  青之箱  ·  23 分钟", CardPreviewText.Meta(episode, "冬季首战"));
+            Assert.Equal("S02E05  ·  青之箱  ·  23 分钟", CardPreviewText.Meta(episode));
         });
         Test("悬停文字：缺集号时去重剧名不会留下分隔点", () =>
         {

@@ -817,7 +817,7 @@ internal sealed partial class ShellNavigationProbe
 
     /// <summary>
     /// 特别篇那份：第 0 季一条 OAD，播在第一季两集之间。服务器把第 0 季排在最前，全季列表要按日期把它
-    /// 插到 E1 和 E2 中间 —— 正是用户截图里 S01:E20 → OAD → S02:E01 的形状。
+    /// 插到 E1 和 E2 中间 —— 正是用户截图里 S01E20 → OAD → S02E01 的形状。
     /// </summary>
     private static Dictionary<string, EmbyItem[]> SpecialEpisodesOf(EmbyItem series, IReadOnlyList<EmbyItem> seasons)
     {

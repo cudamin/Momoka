@@ -68,7 +68,7 @@ public static class LibraryUpcoming
     public static string Subtitle(EmbyItem item)
     {
         var code = item.ParentIndexNumber is { } season && item.IndexNumber is { } episode
-            ? $"S{season:00}:E{episode:00}" : item.IndexNumber is { } number ? $"E{number:00}" : "";
+            ? $"S{season:00}E{episode:00}" : item.IndexNumber is { } number ? $"E{number:00}" : "";
         if (item.IndexNumberEnd is { } end && item.IndexNumber is { } start && end > start) code += $"–{end:00}";
         var name = item.Name.Trim();
         return code.Length == 0 ? name : name.Length == 0 ? code : $"{code} - {name}";
