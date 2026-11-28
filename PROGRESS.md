@@ -1,4 +1,4 @@
-## 2026-11-28 集列表标题固定向左，不跟全局居中（工作树分支，待合并）
+## 2026-11-28 集列表标题固定向左，不跟全局居中（主树 master，已合并／待统一验证）
 
 用户澄清「集列表要始终向左对齐，不管是不是剧中」。工作树同前，分支 `doubao/caption-left-default`，接在 `2c91c9d` 之上。产品提交 `e7e169b`。
 
@@ -10,9 +10,11 @@
 
 **体验版。** 重发 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐`：549 文件／291.8 MB，`ProductVersion=0.3.4+e7e169b`，`Momoka.exe` 668160 字节 SHA256 `0A8C2ED242EE6BD8B84BB313423497CE1BEC5CD9F19211292C5DB0FA1C739498`，`Momoka.dll` 10486784 字节 SHA256 `FD809A117F0209F266F5DAB4CD709F6DFB0A63A9D85642111171E75F43BAC79A`；快捷方式回读本树发布目录。
 
-**未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+**合并。** 按用户令「合并」从 `4ae2f72` 非快进合入本地 master（合并前 `1d9513d`，主树干净），合并提交 `20c9bc1`。分支线性包含 `7c08fe5`／`13be873`（集号补零无冒号）、`2c91c9d`／`e13d6a0`（封面默认向左、订阅标题居中）、`e7e169b`／`4ae2f72`（集列表固定向左），本次一并合入，不是只合最后一条。冲突只在 `PROGRESS.md` 与台账开头，双方条目保留；本条在台账顺延为 158。合并后 Shell／Tests／PageContract Release 均 0 警告 0 错误，主 `Momoka.Tests` **5430/5430**、0 失败 0 跳过（155131 ms，`artifacts/merge-caption-left-tests.log`），页面契约 **438/438**（`artifacts/merge-caption-left-pagecontract.log`），架构 **7/7**（`artifacts/merge-caption-left-architecture.log`）。按「仅合并不触发全量验证」，未跑全量 quality、探针、主树发布与推送。
 
-## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（工作树分支，待合并）
+**未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；已合并 master、未推送。
+
+## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（主树 master，已合并／待统一验证）
 
 用户附单集页「更多来自：完结季」截图，连着三条令：①「这个集列表下面的字要向左对齐」；②「修复媒体订阅不居中的问题」；③「把向左对齐设为默认，集列表不剧中」。工作树仍为 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，从无冒号回退分支 `13be873` 新开 `doubao/caption-left-default`，产品提交 `2c91c9d`。
 
@@ -26,9 +28,9 @@
 
 **体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+2c91c9d`，`Momoka.exe` 668160 字节 SHA256 `1C4D03CF0C3ECE5B931F23BF8996A59092A4442676353A6442322F82B11899E8`，`Momoka.dll` 10486784 字节 SHA256 `FBA148714277924E49F054A5238D083793043EF0D8D728BF3F13B46279A4236C`；桌面 `接下来看对齐.lnk` 的目标与工作目录回读为本树发布目录，主树 `Momoka.lnk` 未动。
 
-**未做。** 旧设置文件里已经存成 `center` 的值不强制迁移，保留用户已存选择；本机之外没有替别人改档。五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+**未做。** 旧设置文件里已经存成 `center` 的值不强制迁移，保留用户已存选择；本机之外没有替别人改档。五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；已合并 master、未推送。
 
-## 2026-11-28 集号展示改为补零无冒号 S01E02（工作树分支，待合并／待统一验证）
+## 2026-11-28 集号展示改为补零无冒号 S01E02（主树 master，已合并／待统一验证）
 
 用户令「去掉冒号，统一用 S01E02」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `28d9cbe`（合并提交 `8357a15` 之后又并入了封面居中与集列表日期时长），产品提交 `7c08fe5`。
 
@@ -40,7 +42,7 @@
 
 **体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+7c08fe5`，`Momoka.exe` 668160 字节 SHA256 `5894B696C42D47AA017B642A7793E72D93383369D0AC2C1BA7124D8ECD8640DD`，`Momoka.dll` 10486784 字节 SHA256 `EE25FBF885FE37881EB0A5D184E46AA8275C069A2F06C9CBE9F44B58923DD88A`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
 
-**未做。** 未在实机截图核对无冒号后的卡片排版；五主题、高对比、英文界面、760/600 窄窗与跨 DPI 的实际观感未验；未合并 master、未推送。
+**未做。** 未在实机截图核对无冒号后的卡片排版；五主题、高对比、英文界面、760/600 窄窗与跨 DPI 的实际观感未验；已合并 master、未推送。
 ## 2026-11-28 主页标题栏切换媒体库或账号自动进搜索页修复（主树 master，已合并／待统一验证）
 
 用户报「在主页标题栏切换媒体库时会自动进入搜索页面」。工作树 `C:\Users\89400\.doubao\worktrees\home-library-switch-search\Momoka`，分支 `doubao/home-library-switch-search`，基点 master `831d5e5`，产品提交 `b1cb498`。
