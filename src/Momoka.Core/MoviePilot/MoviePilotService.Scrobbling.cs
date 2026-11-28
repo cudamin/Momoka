@@ -493,8 +493,10 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         var seasons = MoviePilotSubscription.Member(series, "season_info");
         string? seasonTitle = null;
         if (seasons.ValueKind == JsonValueKind.Array && seasons.EnumerateArray()
-            .Where(item => MoviePilotSubscription.Number(item, "season_number") == season).Take(2).ToArray() is [var match])
-            seasonTitle = ScrobblingTitle(MoviePilotSubscription.Text(match, "name"));
+            .Count(item => MoviePilotSubscription.Number(item, "season_number") == season) == 1
+            && MoviePilotMediaSeason.Parse(seasons).FirstOrDefault(item => item.Number == season) is { } match
+            && match.PickerLabel.Contains(" · ", StringComparison.Ordinal))
+            seasonTitle = ScrobblingTitle(match.Name);
         string[] titles = [.. ScrobblingTitles(series).Distinct(StringComparer.OrdinalIgnoreCase)];
         string[] search = [.. new[] { original ?? titles.FirstOrDefault(), seasonTitle }.OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)];

@@ -801,7 +801,8 @@ internal static partial class ScrobblingServiceTests
                 .Answer("/login/access-token", """{"access_token":"anonymous-only"}""")
                 .Answer("/dashboard/system", "{}")
                 .Answer("/media/42?", """
-                    {"media_source":"themoviedb","media_id":42,"type":"电视剧","title":"测试剧","original_title":"Fixture Original"}
+                    {"media_source":"themoviedb","media_id":42,"type":"电视剧","title":"测试剧","original_title":"Fixture Original",
+                     "season_info":[{"season_number":2,"name":"Season 2"}]}
                     """)
                 .Answer("/tmdb/42/2", """
                     [{"id":700,"season_number":2,"episode_number":13,"air_date":"2025-04-02","name":"后篇开场"}]
@@ -836,7 +837,7 @@ internal static partial class ScrobblingServiceTests
             Assert.Equal(0, bangumi.Requests.Count);
             await service.CreateAttempt(ticket, fixture.Scope, Request())!.FinishAsync(90, true);
             Assert.Equal(ScrobblingRecordOutcome.Watched, service.GetLatestRecord(ScrobblingProvider.Bangumi)!.Outcome);
-            var search = bangumi.Requests.First(request => request.Key == "POST /v0/search/subjects");
+            var search = bangumi.Requests.Single(request => request.Key == "POST /v0/search/subjects");
             using var query = JsonDocument.Parse(search.Body);
             Assert.Equal("Fixture Original", query.RootElement.GetProperty("keyword").GetString());
             var write = bangumi.Requests.Single(request => request.Method == "PATCH");
