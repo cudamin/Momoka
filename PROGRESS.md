@@ -1,3 +1,19 @@
+## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（工作树分支，待合并）
+
+用户附单集页「更多来自：完结季」截图，连着三条令：①「这个集列表下面的字要向左对齐」；②「修复媒体订阅不居中的问题」；③「把向左对齐设为默认，集列表不剧中」。工作树仍为 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，从无冒号回退分支 `13be873` 新开 `doubao/caption-left-default`，产品提交 `2c91c9d`。
+
+**改法。** `CardCaption` 的装机默认由 `Center` 改为 `Left`，初始 `LeftAligned=true`；`Normalize` 显式认 `left`／`center` 两个 id，认不出的手改值回向左。设置页「封面文字对齐」说明改为「装机默认向左对齐；『居中』是可选项」，`SettingsEnglish.json` 同步。`CardItem.TitleAlignment／TextMargin` 未另加分支：详情页集列表本来就走同一只 `CardItem`，默认向左后自然不再居中。媒体订阅是另一条模板：`MoviePilotSubscriptionsView.xaml` 的 `SubscriptionTitle` 固定 `TextAlignment="Center"`，不随「封面文字对齐」换边；订阅墙、订阅详情页标题未动。
+
+**测试。** `SettingsTests` 的规整用例改为「缺省向左」：新设置默认 `Left`、`CENTER` 归一成居中、认不出的「右对齐」回 `Left`、重复同档不广播；`CardPresentationTests` 改为默认 `Left`／`TextMargin(0,8,0,0)`，切居中后变 `Center`／`(0,4,0,0)` 且收到两条 `PropertyChanged`；新增「媒体订阅卡标题固定居中」源码契约，锁 `SubscriptionTitle` 的 `TextAlignment=Center`。
+
+**验证。** 测试与页面契约 Release 构建 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（164921 ms，`artifacts/caption-left-tests.log`）；`Momoka.PageContractTests` **437/437**、0 失败 0 跳过（`artifacts/caption-left-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-180517`）。
+
+**运行证据。** 本机原设置存的是 `center`，先备份为 `settings.json.bak-cardcaption-left-20261128-1820` 再把该键改为 `left`。本树 Release 以 `--show-episode` 启动，`artifacts/caption-left-episode-detail.png` 目视「更多来自：完结季」下「21. 第186集」与日期行贴到卡片左沿，不再居中；回主页滚到订阅区，`artifacts/caption-left-subscriptions.png` 目视「剑来院线剧场版 十三之争 (2027)」「只狼：永不言败 (2026)」「生日快乐 (2025)」三张订阅卡标题居中，而上方媒体库卡标题仍向左。两处是同一窗口实屏，不是探针读数。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+2c91c9d`，`Momoka.exe` 668160 字节 SHA256 `1C4D03CF0C3ECE5B931F23BF8996A59092A4442676353A6442322F82B11899E8`，`Momoka.dll` 10486784 字节 SHA256 `FBA148714277924E49F054A5238D083793043EF0D8D728BF3F13B46279A4236C`；桌面 `接下来看对齐.lnk` 的目标与工作目录回读为本树发布目录，主树 `Momoka.lnk` 未动。
+
+**未做。** 旧设置文件里已经存成 `center` 的值不强制迁移，保留用户已存选择；本机之外没有替别人改档。五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+
 ## 2026-11-28 集号展示改为补零无冒号 S01E02（工作树分支，待合并／待统一验证）
 
 用户令「去掉冒号，统一用 S01E02」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `28d9cbe`（合并提交 `8357a15` 之后又并入了封面居中与集列表日期时长），产品提交 `7c08fe5`。
