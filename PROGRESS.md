@@ -1,4 +1,4 @@
-## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（分支待合并）
+## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（主树 master，已合并／待统一验证）
 
 用户令两条：「1.参考网页端源码在更多按钮菜单中新增移除识别按钮（集是没有这个按钮的，具体哪些地方要加你参考源码）2.移除识别页面的 移除识别 按钮，搜索按钮调整大小后移动到取消按钮左边，完了自动合并」。同一工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`、分支 `doubao/dialog-button-radius`，接在上一批（`de634ac`／`1d20b54`）之后。
 
@@ -20,7 +20,7 @@
 
 **体验版。** 见下方台账。
 
-## 2026-11-28 弹窗按钮统一到系统弹窗形状（分支待合并）
+## 2026-11-28 弹窗按钮统一到系统弹窗形状（主树 master，已合并／待统一验证）
 
 用户先后附「请选择订阅季」与「识别 — 用心棒」两张截图：前者说「这下面的按钮怎么这么圆，请跟其他页面统一」，后者说「还有这个识别页面下面的两个按钮更离谱，形状都不一样」，并指定先读项目规则、新增工作树分支在该分支里动手。工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`，分支 `doubao/dialog-button-radius`，基点 master `8357a15`，产品提交 `de634ac`。
 
@@ -37,7 +37,68 @@
 **未做。** 跟随系统的浅色实屏、高对比、760/600 窄窗、英文界面、跨 DPI、真实悬停／按下／禁用／键盘焦点与读屏未验（探针只跑了五套固定深色）；未跑自检（闸门 4）；未推送。分支、工作树与桌面快捷方式保留，**待用户令合并**。
 
 
-## 2026-11-28 设置新增「封面文字对齐」（分支待合并）
+## 2026-11-28 集列表标题固定向左，不跟全局居中（主树 master，已合并／待统一验证）
+
+用户澄清「集列表要始终向左对齐，不管是不是剧中」。工作树同前，分支 `doubao/caption-left-default`，接在 `2c91c9d` 之上。产品提交 `e7e169b`。
+
+**改法。** `CardItem` 新增构造参数 `captionLeft`：为 true 时 `TitleAlignment` 恒为 `Left`、非卡式版式的 `TextMargin` 恒为 `(0,8,0,0)`，即使 `CardCaption.LeftAligned` 为 false 也不居中。`CardShelf` 增同名参数，`NewCard`、`FillDeferred`、`Fill`（含成对副标题那一支）与 `FillRows` 全部透传；详情页的「更多单集」架与人物页的「集」架传 `captionLeft: true`。其它封面卡仍跟「封面文字对齐」：全局向左时左，换成居中时居中。首页、媒体库、搜索、订阅卡与详情页推荐/季/演职人员不动。
+
+**测试。** `CardPresentationTests` 新增「集列表卡标题始终向左，不跟全局居中」：先把全局设成 `Center`，再造 `captionLeft: true` 的宽卡，断言 `Left` 与 `TextMargin(0,8,0,0)`，结束恢复默认。主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（156005 ms，`artifacts/caption-left-pinned-tests.log`）；`Momoka.PageContractTests` **438/438**、0 失败 0 跳过（`artifacts/caption-left-pinned-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-183050`）；Shell／测试／页面契约 Release 0 警告 0 错误。
+
+**运行证据。** 临时把本机 `settings.json` 的 `CardCaptionAlignment` 从 `left` 改回 `center`，本树 Release 以 `--show-episode` 启动；`artifacts/caption-left-pinned-center-clean.png` 直接抓窗口，目视「更多来自：完结季」下「21. 第186集」与日期行仍贴卡片左沿，而同页其它封面说明保持居中档。看完把本机设置写回 `left`，备份仍在 `settings.json.bak-cardcaption-left-20261128-1820`。
+
+**体验版。** 重发 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐`：549 文件／291.8 MB，`ProductVersion=0.3.4+e7e169b`，`Momoka.exe` 668160 字节 SHA256 `0A8C2ED242EE6BD8B84BB313423497CE1BEC5CD9F19211292C5DB0FA1C739498`，`Momoka.dll` 10486784 字节 SHA256 `FD809A117F0209F266F5DAB4CD709F6DFB0A63A9D85642111171E75F43BAC79A`；快捷方式回读本树发布目录。
+
+**合并。** 按用户令「合并」从 `4ae2f72` 非快进合入本地 master（合并前 `1d9513d`，主树干净），合并提交 `20c9bc1`。分支线性包含 `7c08fe5`／`13be873`（集号补零无冒号）、`2c91c9d`／`e13d6a0`（封面默认向左、订阅标题居中）、`e7e169b`／`4ae2f72`（集列表固定向左），本次一并合入，不是只合最后一条。冲突只在 `PROGRESS.md` 与台账开头，双方条目保留；本条在台账顺延为 158。合并后 Shell／Tests／PageContract Release 均 0 警告 0 错误，主 `Momoka.Tests` **5430/5430**、0 失败 0 跳过（155131 ms，`artifacts/merge-caption-left-tests.log`），页面契约 **438/438**（`artifacts/merge-caption-left-pagecontract.log`），架构 **7/7**（`artifacts/merge-caption-left-architecture.log`）。按「仅合并不触发全量验证」，未跑全量 quality、探针、主树发布与推送。
+
+**未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；已合并 master、未推送。
+
+## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（主树 master，已合并／待统一验证）
+
+用户附单集页「更多来自：完结季」截图，连着三条令：①「这个集列表下面的字要向左对齐」；②「修复媒体订阅不居中的问题」；③「把向左对齐设为默认，集列表不剧中」。工作树仍为 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，从无冒号回退分支 `13be873` 新开 `doubao/caption-left-default`，产品提交 `2c91c9d`。
+
+**改法。** `CardCaption` 的装机默认由 `Center` 改为 `Left`，初始 `LeftAligned=true`；`Normalize` 显式认 `left`／`center` 两个 id，认不出的手改值回向左。设置页「封面文字对齐」说明改为「装机默认向左对齐；『居中』是可选项」，`SettingsEnglish.json` 同步。`CardItem.TitleAlignment／TextMargin` 未另加分支：详情页集列表本来就走同一只 `CardItem`，默认向左后自然不再居中。媒体订阅是另一条模板：`MoviePilotSubscriptionsView.xaml` 的 `SubscriptionTitle` 固定 `TextAlignment="Center"`，不随「封面文字对齐」换边；订阅墙、订阅详情页标题未动。
+
+**测试。** `SettingsTests` 的规整用例改为「缺省向左」：新设置默认 `Left`、`CENTER` 归一成居中、认不出的「右对齐」回 `Left`、重复同档不广播；`CardPresentationTests` 改为默认 `Left`／`TextMargin(0,8,0,0)`，切居中后变 `Center`／`(0,4,0,0)` 且收到两条 `PropertyChanged`；新增「媒体订阅卡标题固定居中」源码契约，锁 `SubscriptionTitle` 的 `TextAlignment=Center`。
+
+**验证。** 测试与页面契约 Release 构建 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（164921 ms，`artifacts/caption-left-tests.log`）；`Momoka.PageContractTests` **437/437**、0 失败 0 跳过（`artifacts/caption-left-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-180517`）。
+
+**运行证据。** 本机原设置存的是 `center`，先备份为 `settings.json.bak-cardcaption-left-20261128-1820` 再把该键改为 `left`。本树 Release 以 `--show-episode` 启动，`artifacts/caption-left-episode-detail.png` 目视「更多来自：完结季」下「21. 第186集」与日期行贴到卡片左沿，不再居中；回主页滚到订阅区，`artifacts/caption-left-subscriptions.png` 目视「剑来院线剧场版 十三之争 (2027)」「只狼：永不言败 (2026)」「生日快乐 (2025)」三张订阅卡标题居中，而上方媒体库卡标题仍向左。两处是同一窗口实屏，不是探针读数。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+2c91c9d`，`Momoka.exe` 668160 字节 SHA256 `1C4D03CF0C3ECE5B931F23BF8996A59092A4442676353A6442322F82B11899E8`，`Momoka.dll` 10486784 字节 SHA256 `FBA148714277924E49F054A5238D083793043EF0D8D728BF3F13B46279A4236C`；桌面 `接下来看对齐.lnk` 的目标与工作目录回读为本树发布目录，主树 `Momoka.lnk` 未动。
+
+**未做。** 旧设置文件里已经存成 `center` 的值不强制迁移，保留用户已存选择；本机之外没有替别人改档。五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；已合并 master、未推送。
+
+## 2026-11-28 集号展示改为补零无冒号 S01E02（主树 master，已合并／待统一验证）
+
+用户令「去掉冒号，统一用 S01E02」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `28d9cbe`（合并提交 `8357a15` 之后又并入了封面居中与集列表日期时长），产品提交 `7c08fe5`。
+
+**改法。** 前一轮为展示新增的 `EmbyItem.EpisodeDisplayCode`（`S01:E02`）整体删除，库墙副标题、媒体库设置的标题/集号列、推荐与继续观看、悬停资料、详情播放按钮改回统一的 `EpisodeCode`；`CardPreviewText` 的悬停说明同步。`ItemDetail.EpisodeLabel` 改为 `S{season:00}E{number:00}`（如 `S01E02`，后接「 - 集名」），`LibraryUpcoming` 改为补零无冒号（`S06E05`、范围 `S06E05–07`、无季号 `E05`）。首页「接下来看」仍是第一行剧名、第二行 `S01E02 - 集名`，只接管 Jellyfin 单集。`EpisodeCode` 保持 `S01E02`，下载文件名、播放页标题与播放菜单不走展示层，避免冒号被 Windows 换成空格。探针断言与源码注释同步改回 `S01E07`、`S06E05`、`S01E02`；`docs/Jellyfin支持.md` 与 `docs/开发与验证.md` 的当前口径一并改回。
+
+**测试。** `HomeNextUpTextTests`、`HomeResumeTextTests`、`HomeCarouselTests`、`ItemDetailTests`、`LibraryDisplayTests`、`LibraryFavoritesTests`、`LibraryRecommendedTests`、`LibraryResumePagingTests`、`LibraryUpcomingTests`、`LibraryEpisodeFolderTests`、`CardPreviewTextTests`、`EmbyTests` 与 `Momoka.DetailStickyHeaderTests` 全部改回 `S01E01`／`S01E02`／`S02E05`／`S06E05–07` 等无冒号补零断言，删除 `EpisodeDisplayCode` 的两条断言。
+
+**验证。** Shell 与 `Momoka.Tests` Release 编译均 0 警告 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（176950 ms，`artifacts/episode-code-nocolon-tests.log`）；首页专项夹具 **30 通过／23 失败**，本用例「主页接下来看：Jellyfin 照网页端关 resumable、带 365 天起点」通过，23 条仍为该夹具独立运行的既有「单线程夹具等待超时」（`artifacts/episode-code-nocolon-resume-fixture.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-170846`）。套件总数比上一轮 5428 多 1，来自 master `28d9cbe` 的集列表用例。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+7c08fe5`，`Momoka.exe` 668160 字节 SHA256 `5894B696C42D47AA017B642A7793E72D93383369D0AC2C1BA7124D8ECD8640DD`，`Momoka.dll` 10486784 字节 SHA256 `EE25FBF885FE37881EB0A5D184E46AA8275C069A2F06C9CBE9F44B58923DD88A`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 未在实机截图核对无冒号后的卡片排版；五主题、高对比、英文界面、760/600 窄窗与跨 DPI 的实际观感未验；已合并 master、未推送。
+## 2026-11-28 主页标题栏切换媒体库或账号自动进搜索页修复（主树 master，已合并／待统一验证）
+
+用户报「在主页标题栏切换媒体库时会自动进入搜索页面」。工作树 `C:\Users\89400\.doubao\worktrees\home-library-switch-search\Momoka`，分支 `doubao/home-library-switch-search`，基点 master `831d5e5`，产品提交 `b1cb498`。
+
+**根因。** 账号或媒体库切换时 `ReleaseContent()` 先把内容页拆掉，框架把焦点退给 `HomeButton`；`GoTo("home")` 后 `SyncChrome()` 因当前已在主页把 `HomeButton.IsEnabled` 置 false，焦点继续后移，落到标题栏 `TitleSearchBox` 的内层 `TextBox`。旧 `OnTitleSearchGotFocus` 把「焦点到了」当作点击并调用 `OpenSearch()`，于是自动进搜索页。UIA 焦点观察抓到 `HomeButton` → 约 90ms 后 `TitleSearchBox` → `AccountButton` → 搜索页输入框；直接打开账号浮层再按 Esc 关闭则正常回 `AccountButton`，说明问题在切换链路而不只是浮层关闭。
+
+**改法。** `OnTitleSearchGotFocus` 只认 `_titleSearchTabPending`，不再以焦点到达作为导航条件；标题搜索框改由两种明确用户输入激活：`OnTitleSearchPointerPressed` 通过 `TitleSearchBox.AddHandler(PointerPressedEvent, …, handledEventsToo: true)` 接指针按下（鼠标只认左键），`OnShellPreviewKeyDown` 在 Tab 时置标记、低优先级回调清标记，二者共同调用 `ActivateTitleSearch()`。`SyncChrome()` 在主页按钮变灰前，若焦点正停在 `HomeButton` 且内容仍是 `HomePage`，先调 `homePage.FocusHeaderScroll()` 把焦点交给主页视口，避免标题栏接住；`TitleSearchBox` 仍是原生 `AutoSuggestBox`。
+
+**验证。** Shell 与 `Momoka.Tests` Release 0 警告 0 错误；主 `Momoka.Tests` **5419/5419**、0 失败 0 跳过（159326 ms）。探针新增「标题搜索框：程序化焦点不导航、用户激活导航」，在 `--probe-shell --probe-section music --screen 1` 中 **通过**（`shell-probe-20261128-092821293-5008`）；同分区另两条「音乐媒体库与底部亚克力播放栏」`NullReferenceException`、「侧边栏音乐目录与导航」滚动位置 120/434 为既有红，主树发布件同命令此前同样出现。源码契约测试钉住指针接线、`handledEventsToo`、`PreviewKeyDown`、`FocusHeaderScroll` 与焦点守卫。`tools/quality.ps1` **8/10**（`artifacts/quality/20261128-172935`），唯一红是全方案构建仍被既有 R046 源钉挡住（`LibMpvBackend.cs` 实际 `67871a12…`，`SourcePins.json` 期望 `84ececff…`，主树同值，非本批改动），架构因此未由质量入口执行，单独跑 `Momoka.ArchitectureTests` **7/7**。首轮闸门另有 `Momoka.DetailImageArrivalTests` 抽取器未预建的环境红，预建 `SourceExtractor` Release 任务程序集后复跑，只剩上述源钉红。
+
+**体验版。** `tools/publish.ps1 -NoArchive` 通过（549 文件／291.8 MB，mpv 载荷校验通过）；桌面 `切换账号不跳搜索.lnk` 回读目标为本树 `artifacts\publish\win-x64\Momoka.exe`，工作目录为其所在目录。
+
+**未验。** 本机有其它会话的 `Momoka.exe` 占用全局单实例互斥，本树发布件启动即退出，未能完成真实窗口的账号／媒体库切换复测；真实指针点标题框与 Tab 到访也只在源码契约和探针激活入口上验证，尚未实屏操作。主树尚未发布，未推送。
+
+**合并。** 按用户令「合并」从 `0b61a04` 非快进合入本地 master（合并前 `3f5f92c`，主树干净），合并提交 `31a7911`；代码路径与分支逐字节一致，唯一冲突在 `PROGRESS.md` 与待交付台账开头，双方条目均保留，本条在台账顺延为 157。合并后主树 Shell 与 `Momoka.Tests` Release **0 警告 0 错误**，主测试 **5430/5430**、0 失败 0 跳过（153752 ms），架构 **7/7**；`check-docs`、`check-report-credentials`、文档命令语法与 `git show --check` 通过。按「仅合并不触发全量验证、探针或发布」，未跑探针、未发布主树、未刷新主 `Momoka.lnk`、未推送。桌面 `切换账号不跳搜索.lnk`、分支工作树与分支已按清理规则删除并回读不存在；长路径残留目录用 `\\?\` 删除后，`git worktree list` 与 `prune` 无残留。
+
+## 2026-11-28 设置新增「封面文字对齐」（主树 master，已合并／待统一验证）
 
 用户令「在设置中新增居中还是向左对齐的选项，然后合并」。工作树与分支同前（`doubao/center-cover-text`），产品提交 `7166d45`，接在居中产品 `f9dd966` 与体验版记录 `d6b922d` 之后。
 
@@ -49,9 +110,11 @@
 
 **运行证据。** 本树 Release 输出启动，顶层窗口标题 `Momoka`。用 UI Automation 进「设置 → 界面」：`settings-alignment.png` 目视「封面文字对齐」行排在 UI 动画之下、下拉显示「居中」、说明完整；选「向左对齐」后回主页，`home-left-aligned.png` 目视「继续观看」「最近添加」货架的标题与季集行都改到左侧、纵向留白变宽；再选回「居中」，`%LOCALAPPDATA%\Momoka\settings.json` 回读 `CardCaptionAlignment: center`，日志记「设置已保存」。退出时 `CloseMainWindow` 六秒未退，按老规矩 `Stop-Process` 收掉本树实例（非正常退出路径）。
 
-**未做。** 未跑探针或逐页验收（日常 UI 默认不跑）；浅色、高对比、五主题、英文界面、760/600 窄窗、跨 DPI 的实际观感未验；体验版 `封面文字居中.lnk` 仍是 `d6b922d` 旧发布，不含本设置项，未刷新；未推送。**待合并**。
+**未做。** 未跑探针或逐页验收（日常 UI 默认不跑）；浅色、高对比、五主题、英文界面、760/600 窄窗、跨 DPI 的实际观感未验；体验版 `封面文字居中.lnk` 仍是 `d6b922d` 旧发布，不含本设置项，未刷新；未推送。
 
-## 2026-11-28 封面说明文字全应用居中（分支未合并／待统一验证）
+**合并。** 按用户令「然后合并」，从 `a1c9a1e` 非快进合入本地 master（合并前 `831d5e5`，主树干净），合并提交 `da0f880`，17 个路径、无冲突，分支产品与测试路径与 master 逐字节一致。合并后主树 Shell 与 `Momoka.Tests`、`Momoka.PageContractTests` Release 均 **0 警告 0 错误**；主测试 **5419/5419**、0 失败 0 跳过（180287 ms），页面契约 **436/436**，`settings-page-state-fixture` **90/90**。按「仅合并不触发全量验证、探针或发布」，未跑探针、未发布主树、未刷新主 `Momoka.lnk`、未推送。归入[待交付批次 155](docs/待交付批次.md)；分支快捷方式、临时分支与工作树按清理规则删除。
+
+## 2026-11-28 封面说明文字全应用居中（主树 master，已合并／待统一验证）
 
 用户令「主页和媒体库详情页封面下方的文本改为居中」，要求先读项目规则、新增工作树分支并在该分支里动手；澄清「媒体库详情页」时选定「全部封面卡」，范围于是是主页、媒体库页面、条目详情页（含人物页）与音乐库专辑格，不是某一个页。工作树 `C:\Users\89400\.doubao\worktrees\center-cover-text\Momoka`，分支 `doubao/center-cover-text`，基点 master `831d5e5`，产品提交 `f9dd966`。
 
@@ -65,7 +128,9 @@
 
 **体验版（用户令「先发布体验版」）。** 发布前关掉本树先前的 Release 实例，并按新树清单把根目录未跟踪的 `libmpv-2.dll` 从主树拷入（101242880 字节）。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 封面文字居中` 通过：549 文件／291.8 MB，14 个 GLSL、4 个 HOOK 着色器逐文件校验，批准 mpv 清单 60 文件（51 个 UI、2 个 native）；`ProductVersion=0.3.4+fbc8bcc`，`Momoka.exe` 668160 字节 SHA256 `B527116BA8F4DE8DF35431CA8F6ECBA87C938A895E27CA9C96644820AA323236`，`Momoka.dll` 10482688 字节 SHA256 `8AA582B087C7AB279615FCA47D0EA05287A4E23C91E90AEDE144C68F226ADA83`。桌面 `封面文字居中.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 仍指向主树，未动。发布构建启动后顶层窗口标题 `Momoka`，主页实屏 `artifacts/cover-caption-center/published-home.png` 目视「媒体库」「继续观看」两排骨架的标题与季集行居中；发布日志归档在同一目录。
 
-**未做。** 未跑探针或逐页验收截图（日常 UI 默认不跑）；五主题、高对比、跨 DPI、760/600 窄窗与英文界面的实际观感未验；未推送。分支与工作树、桌面快捷方式保留，**待用户令合并**，合并时归入待交付批次台账。
+**未做。** 未跑探针或逐页验收截图（日常 UI 默认不跑）；五主题、高对比、跨 DPI、760/600 窄窗与英文界面的实际观感未验；未推送。
+
+**合并。** 与「封面文字对齐」设置同一分支，按用户令「然后合并」从 `a1c9a1e` 非快进合入本地 master（合并前 `831d5e5`），合并提交 `da0f880`；主树重编 Shell 与测试 0 警告 0 错误，主测试 5419/5419、页面契约 436/436、设置页状态 90/90。按「仅合并不触发全量验证、探针或发布」，未跑探针、未发布主树、未刷新主 `Momoka.lnk`、未推送；分支快捷方式、临时分支与工作树按清理规则删除。归入[待交付批次 155](docs/待交付批次.md)。
 
 ## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
@@ -88,6 +153,10 @@
 **卡片文案追加（工作树分支，待合并）。** 用户再附网页端与 Momoka 的「接下来」卡片对照截图，令「显示的文本要和网页端一致」，随后明确「保留SXX:EXX，只修接下来看那一栏」。查 jellyfin-web v10.10.7：`src/components/cardbuilder/cardBuilder.js` 第 526–536 行把单集外置卡片第一行写成 `item.SeriesName`，第 558–570 行再取 `itemHelper.getDisplayName`；`src/components/itemHelper.js` 第 32–52 行对单集写 `S季:E集 - 集名`（如 `S1:E1 - Blade.Runner`，不补零）。Momoka 原先把集名放标题、把 `S01E01 · 剧名` 放第二行。新增 Core 的 `HomeNextUpText`：只接管 Jellyfin 单集的标题与第二行，标题取剧名（缺剧名交回原卡），第二行取现成的 `ItemDetail.EpisodeLabel`；`HomeViewModel` 仅把 `HomeLayout.NextUp` 的标题/副标题回调接到它。继续观看仍走 `HomeResumeText`（`S01E29 - 集名` 含补零），库墙与详情页仍用 `CardSubtitle`（`S01E01 · 剧名`），其它来源也保持原样。产品提交 `83c6fbd`；为了在整合后的代码上验证，随后把 master `831d5e5` 并入分支（合并提交 `fafa7ef`），无冲突。
 
 **追加验证。** 新增 `HomeNextUpTextTests` 9 条（Jellyfin 剧名与 `S1:E1 - 集名`、缺剧名/缺编号、Emby/飞牛/Plex 与电影/剧集/季不接管，并钉住原 `CardSubtitle` 不变）；`LibraryResumePagingTests` 的首页用例增加真实 `HomeViewModel` 卡片 `Title`/`Subtitle` 断言。合并后 Shell 与测试 0 警告 0 错误，主 `Momoka.Tests` **5427/5427**、0 失败 0 跳过（156730 ms）；首页夹具 **30 通过／23 失败**，本用例通过，23 条仍为该夹具既有超时；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-160028`）。体验版重发通过：549 文件／291.8 MB，`ProductVersion=0.3.4+fafa7ef`，`Momoka.exe` 668160 字节 SHA256 `02182C9F399EEC5AC329C7ED8E30522435D8547FC792968313CEB0FFE183F130`，`Momoka.dll` 10489344 字节 SHA256 `EC84F04D4F1D7F9CF1EF046F7EAD600AB066B149AABB49610E02D01A53AC9BC4`；桌面 `接下来看对齐.lnk` 仍回读为本树发布目录。未在实机截图核对新文案，未合并 master、未推送。
+
+**集号补零与合并（2026-11-28，主树 master）。** 用户随后令「给所有媒体库的有用到SXX:EXX 都加上 :」，再令「把用SX:EX的都转换成SXX:EXX」，并要求「然后合并」。查证后把「展示用的集号」与「文件名/播放标题用的集号」拆开：新增 `EmbyItem.EpisodeDisplayCode`（`S01:E02`），库墙副标题、媒体库设置里的标题/集号列、推荐货架第二行、悬停资料行和详情页播放按钮都用它；`EpisodeCode` 仍是 `S01E02`，下载文件名、播放页标题与播放菜单不变。`ItemDetail.EpisodeLabel` 由 `S1:E2` 改成补零的 `S01:E02`，首页接下来、详情副标题、遗漏集、轮播与集页卡片随之统一；`LibraryUpcoming` 的季集与范围也补零（`S06:E05–07`，无季号时 `E05`），探针断言同步。这样拆是因为一开始直接改 `EpisodeCode` 后，下载文件名被 Windows 把冒号换成空格，成了 `攻壳机动队 S01 E02 崛起.mkv`，主套件当场咬住，随后按职责分开。
+
+产品提交 `83c6fbd`（接下来看排布）→ `dc7794e`（冒号）→ `cf4e6a5`（补零），非快进合入 master `8357a15`。合并后主树 Shell 与测试重编译均 0 警告 0 错误，主 `Momoka.Tests` **5428/5428**、0 失败 0 跳过（179523 ms），架构 **7/7**；首页夹具 **30 通过／23 失败**，本用例通过，23 条仍为该夹具既有超时；`quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-163936`）。按「仅合并不触发全量验证、探针或发布」，合并后未重跑质量闸门、未跑新探针，也未刷新主树 `Momoka.lnk`。体验版按最终分支重发：549 文件／291.8 MB，`ProductVersion=0.3.4+cf4e6a5`，`Momoka.exe` 668160 字节 SHA256 `25A9578DB6DED13343239BD3A7F89D24EB3C85920595714A94AA5C62F070D660`，`Momoka.dll` 10483200 字节 SHA256 `44452C6E71DBCF23F0D477F8FD6A9525C355CC049B8640AB7E0D06A41CADC257`；桌面 `接下来看对齐.lnk` 回读仍指向本分支发布目录。未推送，未在实机截图核对补零后的排版。
 
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
@@ -16883,3 +16952,29 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 字幕找片初始提示、结果数量、空态/错误标题、下载状态与提交通知改走 UiText；保存路径与下载确认对话框使用现有译文，列表按钮通过双语 x:Uid 资源显示。用户输入的片名和服务端字幕/来源信息不作翻译。Shell 与 ResourceBrowserTests Release 均 0 警告/0 错误，detail-search 50/50；订阅编辑专项 21/21（含匿名入口参数防护）。匿名窗口实际加载字幕面板 XBF 和一条匿名条目，确认两颗 x:Uid 按钮为英文、初始提示为英文；HTTP 请求 0，受测源码哈希前后一致。回执 artifacts/subscription-editor-load/run-q009-20261126/anonymous-editor-load.json，最终构建日志 artifacts/subscription-editor-load-host/build.log。
 
 匿名宿主首轮编译因新增入口缺少两个 using 未启动应用；补齐 Momoka.Configuration 与 Momoka.Shell.ViewModels 后复验通过。脚本复跑覆盖了首轮完整 build.log，错误根因摘要保留于 artifacts/subscription-editor-load/run-q009-20261126/host-build-attempt1-summary.txt。未做像素与真实输入验收；未连接 MoviePilot 或读取账号。
+
+## 2026-11-28 详情页集列表参考网页端：标题带集号，第二行写首播日期与时长（分支 episode-list-web-text，待统一验证）
+
+用户附网页端季页集卡实屏并令「参考上图右侧网页端修改集列表」，点名「1. 恋人什么的，绝对不行！／2025年7月8日 23分钟」两行。工作树 `C:\Users\89400\.doubao\worktrees\episode-list-web-text\Momoka`，分支 `doubao/episode-list-web-text`，基点 `831d5e5`，产品提交 `45820e9`。
+
+**文案。** 集列表两种形状（季页行、剧页与集页横带）统一成网页端读数：标题取既有 `ItemDetail.EpisodeRowTitle` 的「1. 集名」；第二行改由新的 `ItemDetail.EpisodeListInfo` 写「2025年7月8日  23分钟」，不再写「第 X 集  ·  23 分钟」——集号已在上一行，重复一次只是占掉副行的位置。日期取首播日期按本地时区写 `yyyy年M月d日`；时长走新增的 `TimeFormat.DurationCompact`（「23分钟」「1小时8分钟」），既有 `Duration` 的「46 分钟」写法不动，媒体信息、详情 facts 等其它面不受影响。两段之间留两个空格：与页内其它「  ·  」连接的节奏一致，但不画网页端没有的那个点。缺日期或时长时只写服务器给的那一段，两段都缺就整行收起。
+
+**范围与接线。** 季页行原本由 `CardItem.RowInfo` 读 `EpisodeRowInfo`（「2025/7/8  ·  23 分钟」），横带原本由 `FillDeferred` 的子行函数读 `EpisodeCardSubtitle`（「第 1 集  ·  23 分钟」）。本批给 `CardItem` 增加可选 `rowInfo` 覆盖，`CardShelf.FillDeferred` 增传 `title` 与 `rowInfo`；详情页两处集列表填充同时传 `EpisodeRowTitle` 与 `EpisodeListInfo`，两种形状因此共用一套读数。媒体库列表视图、首页与缺集对话框不传覆盖，仍用 `EpisodeRowInfo` 原格式，避免把一次「集列表」请求扩大到整库列表。`EpisodeCardSubtitle` 随最后一个调用点退役。
+
+**验证。** Core／Shell／Momoka.Tests Release 编译 **0 警告 0 错误**；主 `Momoka.Tests` **5419 项、5419 通过、0 失败、0 跳过**（162 s）；架构 **7/7**；`dotnet format whitespace --verify-no-changes` 退出 0；`tools/check-diff.ps1` 7 个变更文件行尾／空白通过；`tools/check-duplication.ps1` **69 段、1226／260930 行、0.47%**（预算 ≤1.00%、≤70 段）。新增用例钉住成品、时区归一与缺项组合，另补紧凑时长四种读数。日常 UI 收尾未跑原生探针或验收截图，真窗口观感见待验。
+
+**体验发布。** 从主树复制批准 `libmpv-2.dll`（101,242,880 字节，SHA256 `FE583AF31036BF3F3ADACF6659E1BD448B568091B0334675573A3E303EC89D17`）到本树根，`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 集列表日期时长` 通过：549 文件、291.8 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件（来源 mpv-lgpl-2026-10-14-270367e8af）。桌面 `集列表日期时长.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均为本树 `artifacts/publish/win-x64`，参数为空。`Momoka.exe` 668,160 字节 SHA256 `E4CA3D2A0D38A5A077234777F93D990B8A20D64907D46E0FE524F7C7FFEBB1D5`；`Momoka.dll` 10,483,200 字节 SHA256 `8E03E59534210C7B04CE468DF8F0D5A14778A5D7EA0CA7FDEAF3528D23501AEE`，ProductVersion `0.3.4+45820e9998339bb083b79d8671bf04e2ae8164a4`。未启动发布件、未登录、未播放、未写服务器；未推送远端。
+
+**待统一验证。** 真实窗口里「1. 集名」把窄卡标题挤到截断的程度、日期与时长两个空格的观感、季页行与横带在同一集上的读数是否一致；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏下的这两行。本批未合并 master，不销账。
+
+## 2026-11-28 合并集列表标题集号与日期时长（master）
+
+用户令「合并」。master 在 `aff6aae` 干净，分支工作树 `d595f3a` 干净、没有运行中的 `Momoka.exe`，按非快进合并 `45820e9..d595f3a`（合并前 `aff6aae`），合并提交 `28d9cbe`。代码路径（`ItemDetail`、`TimeFormat`、`CardShelf`、`DetailViewModel`、`CardItem` 与两套用例）自动合入无冲突；唯一冲突在 `docs/待交付批次.md` 顶部，master 已占 155，本条顺延为 156。`PROGRESS.md` 自动合并，两端各自追加的记录都保留。
+
+**验证。** 合并后主树 Shell 与 `Momoka.Tests` Release 编译 **0 警告 0 错误**。主测试共 **5429 项**：首跑 **5413 通过 / 16 失败**，16 条全是「已有当前用户的自检运行中」——当时另两个会话正在 `home-library-switch-search` 与 `jellyfin-home-rail` 工作树跑主测试，持着同一把自检互斥锁，与本批无关；等到它们退出后复跑 **5428 / 1**，唯一红是 `CompactImagesProbeTests` 的 6 秒等待在并行编译负载下超时；第三个安静窗口复跑 **5429/5429、0 失败 0 跳过**（172.7 s）。三份日志依次在 `artifacts/episode-list-merge/main-tests.log`、`main-tests-2.log`、`main-tests-3.log`，前两跑不当通过。`Momoka.PageContractTests` **436/436**、`Momoka.ArchitectureTests` **7/7**。未跑原生探针或验收截图。
+
+**发布。** `tools/publish.ps1 -NoArchive -Shortcut` 通过：549 文件、291.8 MB、14 GLSL／4 HOOK、批准 mpv 清单 60 文件。桌面 `Momoka.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均为 `C:\Users\89400\Momoka\artifacts\publish\win-x64`，参数为空。`Momoka.exe` 668,160 字节 SHA256 `FA48DB796E3BF84289EEEE483F8DA37A55596AFB2AEB54A93A408F5853325FE6`；`Momoka.dll` 10,486,784 字节 SHA256 `222B7F08F40404CBD0B2C6021FA5BC80E6CCB74DB209B1DF5F3C65A117F3E1EA`，ProductVersion `0.3.4+28d9cbe63a4c3a067f9c30c68074c351ed042b90`。未启动发布件、未登录、未播放、未写服务器；未推送远端。
+
+**分支清理。** 内容已全部进入 master、工作树无未保留改动、无进程占用：删除桌面 `集列表日期时长.lnk`，`git worktree remove --force` 因 Windows 路径长度限制报 `Filename too long`，目录改用长路径 API 删除（工作树注册已先行注销），`git branch -d doubao/episode-list-web-text` 删除分支；`git worktree list` 与 `git branch --list` 均无残留。
+
+**待统一验证。** 真窗口里「1. 集名」在窄卡上的截断、日期与时长两个空格的观感、季页行与横带同一集读数的一致性；五套固定深色与跟随系统、高对比、跨 DPI、760 与 600 下限、英文界面与读屏。合并与本次发布不改变这些待验边界，本批不销账。

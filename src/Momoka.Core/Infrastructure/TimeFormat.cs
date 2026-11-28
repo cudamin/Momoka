@@ -32,6 +32,25 @@ public static class TimeFormat
         return minutes > 0 ? $"{minutes} 分钟" : $"{value.Seconds} 秒";
     }
 
+    /// <summary>
+    /// 「23分钟」/「1小时8分钟」 — the web client's runtime, written beside a premiere date on 集列表.
+    /// <para>
+    /// Separate from <see cref="Duration"/> rather than a flag on it: the spaced form is the house style
+    /// for a duration standing on its own (媒体信息's 时长, 详情页 facts), while this one is half of a
+    /// two-part line copied from the web client, which writes the unit straight after the number. Changing
+    /// <see cref="Duration"/> would move every one of those other surfaces for a request about 集列表.
+    /// </para>
+    /// </summary>
+    public static string DurationCompact(long? ticks)
+    {
+        var value = FromTicks(ticks);
+        if (value == TimeSpan.Zero) return "";
+        var hours = (int)value.TotalHours;
+        var minutes = value.Minutes;
+        if (hours > 0) return minutes > 0 ? $"{hours}小时{minutes}分钟" : $"{hours}小时";
+        return minutes > 0 ? $"{minutes}分钟" : $"{value.Seconds}秒";
+    }
+
     public static string FileSize(long? bytes)
     {
         if (bytes is null or <= 0) return "";

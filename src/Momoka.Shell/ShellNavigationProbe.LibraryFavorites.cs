@@ -89,7 +89,7 @@ internal sealed partial class ShellNavigationProbe
             var episodeRow = page.ViewModel.FavoriteRows[1];
             Require(show.Cards.Single().Subtitle == "2018 - 现在" && show.Cards.Single().CardWidth == 148,
                 "收藏节目没有网页年份和竖版海报尺寸");
-            Require(episodeRow.Cards.Single().Title == episode.SeriesName && episodeRow.Cards.Single().Subtitle == "S01:E07 - 败北"
+            Require(episodeRow.Cards.Single().Title == episode.SeriesName && episodeRow.Cards.Single().Subtitle == "S01E07 - 败北"
                 && episodeRow.Cards.Single().CardWidth == 216, "收藏集没有剧名、季集号或横卡尺寸");
             Require(!episodeRow.Cards[0].IsUpcoming && episodeRow.Cards[0].PlayVisibility == Visibility.Visible,
                 "收藏集被误当成不可播放的虚拟预告");

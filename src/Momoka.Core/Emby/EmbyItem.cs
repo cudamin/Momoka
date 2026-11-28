@@ -1100,11 +1100,6 @@ public sealed class EmbyItem
     public string EpisodeCode =>
         ParentIndexNumber is { } season && IndexNumber is { } episode ? $"S{season:00}E{episode:00}" : "";
 
-    /// <summary>"S01:E02" for media-library text — cards, table cells and shelf subtitles.</summary>
-    [JsonIgnore]
-    public string EpisodeDisplayCode =>
-        ParentIndexNumber is { } season && IndexNumber is { } episode ? $"S{season:00}:E{episode:00}" : "";
-
     /// <summary>What a poster card shows under the title.</summary>
     [JsonIgnore]
     public string CardSubtitle
@@ -1113,7 +1108,7 @@ public sealed class EmbyItem
         {
             if (Type == EmbyItemType.Episode)
             {
-                var code = EpisodeDisplayCode;
+                var code = EpisodeCode;
                 return code.Length > 0 ? $"{code}  ·  {SeriesName}" : SeriesName ?? "";
             }
 

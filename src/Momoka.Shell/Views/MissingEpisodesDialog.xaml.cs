@@ -13,7 +13,7 @@ namespace Momoka.Shell.Views;
 
 /// <summary>
 /// 查看遗漏集那张表：服务器按刮削源算出来的「这部剧本该有、而库里没有」的单集，一集一行 —— 左边一张剧照，
-/// 右边「S01:E01 - 集名」、播出日期和两行简介。
+/// 右边「S01E01 - 集名」、播出日期和两行简介。
 /// <para>
 /// 遗漏的单集没有文件，行上的搜索入口只选择来源；关闭清单后再打开资源窗口。
 /// 清单由 <see cref="ItemCommands"/> 在弹表<b>之前</b>问好（<c>EmbyClient.GetMissingEpisodesAsync</c>），
@@ -160,7 +160,7 @@ public sealed partial class MissingEpisodesDialog : ContentDialog
 }
 
 /// <summary>
-/// 遗漏集那一行：左边一张剧照，右边「S01:E01 - 集名」、播出日期和简介。
+/// 遗漏集那一行：左边一张剧照，右边「S01E01 - 集名」、播出日期和简介。
 /// <para>
 /// 单独一格而不是直接绑 <see cref="EmbyItem"/>：这几样都不是条目自己的属性，而是 Core 里那几条取名规则
 /// （<see cref="ItemDetail.EpisodeLabel"/>、<see cref="ItemDetail.EpisodeRowInfo"/>、
@@ -190,7 +190,7 @@ public sealed class MissingEpisodeRow : INotifyPropertyChanged
     public Visibility AnimeSearchVisibility { get; }
     public string SearchName => $"搜索分集资源：{Label}";
 
-    /// <summary>「S01:E01 - 集名」，与集页面上那一行同一个写法。</summary>
+    /// <summary>「S01E01 - 集名」，与集页面上那一行同一个写法。</summary>
     public string Label { get; }
 
     /// <summary>「2016/4/17」，服务器没给播出日期就是空串（那一行不画）。</summary>

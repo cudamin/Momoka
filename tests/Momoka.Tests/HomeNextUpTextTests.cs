@@ -8,14 +8,14 @@ internal static class HomeNextUpTextTests
 {
     internal static void Register()
     {
-        Test("首页接下来看（Jellyfin）：剧名在上，第二行保留 S季:E集 与集名", () =>
+        Test("首页接下来看（Jellyfin）：剧名在上，第二行保留 SxxExx 与集名", () =>
         {
             var episode = Episode("Blade.Runner", "Blade Runner 2099", 1, 1);
 
             Assert.Equal("Blade Runner 2099", HomeNextUpText.Title(episode, MediaServerKind.Jellyfin));
-            Assert.Equal("S01:E01 - Blade.Runner", HomeNextUpText.Subtitle(episode, MediaServerKind.Jellyfin));
+            Assert.Equal("S01E01 - Blade.Runner", HomeNextUpText.Subtitle(episode, MediaServerKind.Jellyfin));
             // 只改「接下来看」的排布；库墙等卡片仍保留原有的 CardSubtitle（2026-11-28 起集号带冒号）。
-            Assert.Equal("S01:E01  ·  Blade Runner 2099", episode.CardSubtitle);
+            Assert.Equal("S01E01  ·  Blade Runner 2099", episode.CardSubtitle);
         });
 
         Test("首页接下来看（Jellyfin）：缺剧名时标题交回集名，第二行仍写编号和集名", () =>
@@ -23,7 +23,7 @@ internal static class HomeNextUpTextTests
             var episode = Episode("Blade.Runner", "  ", 1, 1);
 
             Assert.Null(HomeNextUpText.Title(episode, MediaServerKind.Jellyfin));
-            Assert.Equal("S01:E01 - Blade.Runner", HomeNextUpText.Subtitle(episode, MediaServerKind.Jellyfin));
+            Assert.Equal("S01E01 - Blade.Runner", HomeNextUpText.Subtitle(episode, MediaServerKind.Jellyfin));
         });
 
         Test("首页接下来看（Jellyfin）：缺季集编号时不编 S0:0，第二行回到集名", () =>

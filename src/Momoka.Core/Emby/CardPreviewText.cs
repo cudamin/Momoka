@@ -25,7 +25,7 @@ public static class CardPreviewText
     /// <summary>紧凑资料行中的日期；单集优先首播日期，其余沿用卡片年份区间。</summary>
     public static string Date(EmbyItem item) => item.Type == EmbyItemType.Episode
         ? item.PremiereDate?.ToString("yyyy/M/d", CultureInfo.InvariantCulture)
-            ?? (item.ProductionYear is > 0 ? item.ProductionYear.Value.ToString(CultureInfo.InvariantCulture) : item.EpisodeDisplayCode)
+            ?? (item.ProductionYear is > 0 ? item.ProductionYear.Value.ToString(CultureInfo.InvariantCulture) : item.EpisodeCode)
         : item.CardSubtitle;
 
     /// <summary>
@@ -37,7 +37,7 @@ public static class CardPreviewText
         var parts = new List<string>(3);
         // 继续观看通常以剧名作标题；只去掉已经显示的剧名，保留不同的剧名和集号。
         var subtitle = item.Type == EmbyItemType.Episode && string.Equals(item.SeriesName, title, StringComparison.Ordinal)
-            ? item.EpisodeDisplayCode : item.CardSubtitle;
+            ? item.EpisodeCode : item.CardSubtitle;
         if (!string.IsNullOrWhiteSpace(subtitle)) parts.Add(subtitle);
         if (LibraryCardText.Runtime(item) is { Length: > 0 } runtime) parts.Add(runtime);
         if (item.OfficialRating is { Length: > 0 } official) parts.Add(official);

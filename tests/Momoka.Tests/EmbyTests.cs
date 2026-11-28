@@ -1160,6 +1160,15 @@ internal static class EmbyTests
             Assert.Equal("", TimeFormat.Duration(null), "不知道时长就什么都不显示");
         });
 
+        Test("时间：集列表日期后的紧凑时长", () =>
+        {
+            Assert.Equal("23分钟", TimeFormat.DurationCompact(TimeSpan.FromMinutes(23).Ticks));
+            Assert.Equal("1小时8分钟", TimeFormat.DurationCompact(TimeSpan.FromMinutes(68).Ticks));
+            Assert.Equal("2小时", TimeFormat.DurationCompact(TimeSpan.FromHours(2).Ticks));
+            Assert.Equal("45秒", TimeFormat.DurationCompact(TimeSpan.FromSeconds(45).Ticks));
+            Assert.Equal("", TimeFormat.DurationCompact(null), "不知道时长就什么都不显示");
+        });
+
         Test("文件大小：按 1024 进位", () =>
         {
             Assert.Equal("", TimeFormat.FileSize(null));
@@ -1292,7 +1301,6 @@ internal static class EmbyTests
             };
 
             Assert.Equal("S01E02", episode.EpisodeCode);
-            Assert.Equal("S01:E02", episode.EpisodeDisplayCode);
             Assert.Equal("葬送的芙莉莲 S01E02 旅途的终点", episode.ToPlaybackTitle());
             // 播放页左上角主标题**带**剧名前缀（用户令 2026-09-28 晚「标题前面加上剧名」；09-27 那版「不带剧名
             // 前缀、只留 SxxExx 集名」被这条令翻案，两处现在是同一条字符串）。
