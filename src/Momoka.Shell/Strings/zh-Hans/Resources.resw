@@ -465,7 +465,7 @@
     <value>编辑订阅</value>
   </data>
   <data name="CardPreview_EditSubscriptionLabel.Text" xml:space="preserve">
-    <value>订阅</value>
+    <value>编辑</value>
   </data>
   <data name="PosterCard_MoreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>更多</value>

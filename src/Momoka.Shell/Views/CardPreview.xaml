@@ -111,7 +111,7 @@
             </Grid>
             <!-- 右上角这颗播放键用主题色（2026-11-27 用户令「封面悬浮上右上角的按钮要用主题色」）：
                  底色、悬停、按下、禁用和高对比度都走强调键模板，几何与侧栏预览那颗「查看更多」共用
-                 EgPreviewActionButtonStyle（10 圆角、14,8 内边距、40 高）—— 两块浮层的同一颗键必须一样。 -->
+                 EgPreviewActionButtonStyle（16 圆角、14,8 内边距、40 高）—— 两块浮层的同一颗键必须一样。 -->
             <Button x:Name="PlayButton" AutomationProperties.AutomationId="CardPreviewPlay"
                 Click="OnPlayClicked" Margin="19"
                 Style="{StaticResource EgPreviewActionButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -122,8 +122,8 @@
             </Button>
             <!-- 订阅预览的右上角操作（2026-11-24 用户令「右上角添加一个编辑订阅按钮」）：订阅没有播放键，
                  这一格交给编辑订阅，点开这条订阅的编辑窗口。几何与播放键同一档（同一支样式），标题据此让出宽度。
-                 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」：可见字只留名词「订阅」，改由铅笔（编辑）说明动作，
-                 无障碍名称与悬停提示仍是「编辑订阅」；图标＋字的排法与上面的播放键同一份（间距 8）。
+                 2026-11-28 用户令「这个编辑订阅按钮改为 图标+订阅」，随后又令「订阅改为编辑」：可见字只留「编辑」，
+                 由铅笔图标点明是编辑动作，无障碍名称与悬停提示仍是「编辑订阅」；图标＋字的排法与上面的播放键同一份（间距 8）。
                  外面这层只负责与面板同样的 19 内边距，空处不吃指针，正文照旧点得到。 -->
             <Grid x:Name="EditSubscriptionSlot" Padding="19" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Visibility="Collapsed">
@@ -133,7 +133,7 @@
                     Style="{StaticResource EgPreviewActionButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE70F;" FontSize="{StaticResource EgCaptionFontSize}" />
-                        <TextBlock x:Uid="CardPreview_EditSubscriptionLabel" Text="订阅" VerticalAlignment="Center" />
+                        <TextBlock x:Uid="CardPreview_EditSubscriptionLabel" Text="编辑" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </Grid>
