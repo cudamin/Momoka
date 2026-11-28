@@ -1,3 +1,12 @@
+## 2026-11-28 设置关于：新增问题反馈入口（分支 doubao/feedback-entry，未合入）
+
+用户令「在设置关于中新增一个问题反馈栏 https://github.com/cudamin/Momoka/issues」，并要求先读项目规则、新建工作树分支。工作树 `C:\Users\89400\.doubao\worktrees\feedback-entry\Momoka`，基准 `a186024`，分支 `doubao/feedback-entry`。
+
+- 实现：`AboutFacts.FeedbackLabel/IssuesUrl` 落在 Core；`SettingsViewModel` 的「关于」卡在点星行之后加一行「问题反馈」，说明写清可在 GitHub 提交 Issue 并附版本号、复现步骤与预期结果，按钮「去 GitHub 反馈」只调 `ISystemLauncher.OpenUrl` 到 `https://github.com/cudamin/Momoka/issues`，不带版本号、日志或任何本机信息；卡说明与英文词典同步，隐私政策补上问题反馈按钮，中英文「最后更新」改为 2026-11-28。
+- 验证：Core、Shell、Momoka.Tests Release 均 0 警告 0 错误；主 `Momoka.Tests` 5393/5393、0 失败 0 跳过；`settings-page-state-fixture` 88/88（新增「问题反馈行打开本项目 Issues 页，不写设置（真实行命令）」通过，并含「界面语言完整审计」）；`dotnet format whitespace --verify-no-changes` 与 `git diff --check` 退出 0；质量闸门 1 10/10（`artifacts/quality/20261128-131138`）。新工作树首轮闸门被 `Momoka.DetailImageArrivalTests/SourceExtractor` 未进解决方案、ProjectReference 以 Debug 构建而任务路径读 Release 的仓库既有问题挡下；显式补建该 extractor 的 Release 任务程序集后复跑通过，未改仓库。
+- 发布：`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 问题反馈` 通过，549 文件、291.8 MB；桌面 `问题反馈.lnk` 指向本树发布目录；`ProductVersion=0.3.4+a404eac`，`Momoka.exe` SHA256 `D63497DCCC64250D3513C3BE6264DA0CF7B4F8E93118657271AD848FB458F80E`，`Momoka.dll` SHA256 `13E842CF2A591872FE93F85FE4685D43A1E8FBB90B4E9F4D94EB8D3221C4ACE5`。产品提交 `a404eac`。
+- 未做像素与真实浏览器打开验收；GitHub Issues 页面由默认浏览器打开，应用自身不联网。未合入 master，待用户指示。
+
 ## 2026-11-28 订阅详情操作排参考 MoviePilot 网页端：图标 + 角色浅底分色（主树 master，已合并／已体验发布／待统一验证）
 
 用户附订阅详情页截图（《辉夜大小姐想让我告白》，七颗扁平灰药丸），令「参考网页端源码美化订阅详情页的按钮」，并要求先建工作树分支、动手前读项目规则。工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-buttons/Momoka`，分支 `doubao/subscription-detail-buttons`，基点 master `9807dc5`。
