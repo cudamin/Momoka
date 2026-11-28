@@ -11,8 +11,10 @@
                     OpenRequested="OnPosterOpen" MenuRequested="OnPosterMenu" PosterRequested="OnPosterRequested"
                     PreviewRequested="OnPosterPreviewRequested" DetailsRequested="OnPosterDetailsRequested"
                     EditRequested="OnPosterEditRequested" />
+                <!-- 2026-11-28 用户令「修复媒体订阅不居中的问题」：订阅卡的标题一直居中，不跟
+                     「封面文字对齐」换边；那一项管的是媒体库/详情封面卡。 -->
                 <TextBlock x:Name="SubscriptionTitle" Text="{x:Bind Title, Mode=OneWay}" TextWrapping="Wrap"
-                    Style="{StaticResource EgBodyStyle}" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
+                    TextAlignment="Center" Style="{StaticResource EgBodyStyle}" ToolTipService.ToolTip="{x:Bind Title, Mode=OneWay}" />
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>

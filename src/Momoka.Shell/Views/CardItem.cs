@@ -607,7 +607,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
     public Stretch PosterStretch { get; }
     /// <summary>
-    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（默认居中），
+    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（装机默认向左），
     /// <c>PosterCard</c> 的四行说明文字都绑在这里，换档时由 <see cref="RefreshCaptionLayouts"/> 通知重画。
     /// </summary>
     public TextAlignment TitleAlignment => CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;

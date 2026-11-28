@@ -115,7 +115,7 @@ internal static class CardPresentationTests
                 Assert.Equal(item.CardSubtitle, card.Subtitle);
                 Assert.True(ReferenceEquals(item, card.Item));
             }));
-        Test("封面说明文字：四行都跟着「封面文字对齐」走，默认居中", () => CardImageContext.Run(async () =>
+        Test("封面说明文字：四行都跟着「封面文字对齐」走，默认向左", () => CardImageContext.Run(async () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
@@ -137,27 +137,39 @@ internal static class CardPresentationTests
 
             await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
             var item = fixture.Scope.Bind(new EmbyItem { Id = "caption", Name = "片名", Type = EmbyItemType.Movie });
+            Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Left);
             var plain = new CardItem(item, fixture.Images, 170);
-            Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Center, plain.TitleAlignment);
-            Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 4, 0, 0), plain.TextMargin);
+            Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Left, plain.TitleAlignment);
+            Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 8, 0, 0), plain.TextMargin);
 
             // 换档要当场通知到屏上的卡片，而不是等下一次重建。
             var raised = new List<string?>();
             plain.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
             try
             {
-                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Left);
-                Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Left, plain.TitleAlignment);
-                Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 8, 0, 0), plain.TextMargin);
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Center);
+                Assert.Equal(Microsoft.UI.Xaml.TextAlignment.Center, plain.TitleAlignment);
+                Assert.Equal(new Microsoft.UI.Xaml.Thickness(0, 4, 0, 0), plain.TextMargin);
                 Assert.True(raised.Contains("TitleAlignment"), "换档没有通知标题对齐");
                 Assert.True(raised.Contains("TextMargin"), "换档没有通知文字留白");
             }
             finally
             {
-                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Center);
+                Momoka.Infrastructure.CardCaption.Apply(Momoka.Infrastructure.CardCaption.Default);
                 plain.AbandonPoster();
             }
         }));
+        Test("媒体订阅卡标题固定居中", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            var subs = XDocument.Load(Path.Combine(directory!.FullName,
+                "src/Momoka.Shell/Views/MoviePilotSubscriptionsView.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var title = subs.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SubscriptionTitle");
+            Assert.Equal("Center", (string?)title.Attribute("TextAlignment"));
+        });
         Test("回退卡片展示：恢复单行标题与图标缺图占位", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);

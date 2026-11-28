@@ -276,7 +276,7 @@
   "UI 动画": "UI animations",
   "页面切换、卡片悬停等界面动效，改完立即生效；开启时仍遵循 Windows 动画设置": "Page transitions, card hover effects, and other animations. Applies immediately and respects Windows animation settings.",
   "封面文字对齐": "Cover caption alignment",
-  "封面底下那几行字（标题、副标题、季集与说明）排在哪边。装机默认居中；「向左对齐」是 2026-11-28 之前所有封面卡的排法。改完当场生效，不动货架、不重读媒体库": "Alignment of the lines under a cover (title, subtitle, season/episode, and note). Centered is the default; Left is how every cover card looked before 2026-11-28. Applies immediately without reloading shelves or libraries.",
+  "封面底下那几行字（标题、副标题、季集与说明）排在哪边。装机默认向左对齐；「居中」是可选项。改完当场生效，不动货架、不重读媒体库": "Alignment of the lines under a cover (title, subtitle, season/episode, and note). Left is the default; Center is optional. Applies immediately without reloading shelves or libraries.",
   "居中": "Center",
   "向左对齐": "Left",
   "选择外观模式、透明效果、主题色板、UI 动画、封面文字对齐、隐藏功能下方说明与界面语言。": "Appearance mode, transparency, theme palette, UI animations, cover caption alignment, description visibility, and interface language.",

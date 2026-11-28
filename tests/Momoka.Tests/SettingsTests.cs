@@ -1114,20 +1114,20 @@ internal static partial class SettingsTests
             Assert.Equal(Momoka.Theming.UiThemes.ModeLight, settings.Ui.AppearanceMode, "开关值不分大小写");
         });
 
-        Test("规整：封面文字对齐只认居中与向左，缺省居中", () =>
+        Test("规整：封面文字对齐只认居中与向左，缺省向左", () =>
         {
             CardCaption.Apply(CardCaption.Center);
             var settings = SettingsMigration.NewDefaults();
-            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "缺键的新设置默认居中");
+            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "缺键的新设置默认向左");
             Assert.False(CardCaption.LeftAligned);
 
-            settings.Ui.CardCaptionAlignment = "LEFT";
+            settings.Ui.CardCaptionAlignment = "CENTER";
             SettingsMigration.Normalize(settings);
-            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "开关值不分大小写");
+            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "开关值不分大小写");
 
             settings.Ui.CardCaptionAlignment = "右对齐";
             SettingsMigration.Normalize(settings);
-            Assert.Equal(CardCaption.Center, settings.Ui.CardCaptionAlignment, "认不出来的写法回居中");
+            Assert.Equal(CardCaption.Left, settings.Ui.CardCaptionAlignment, "认不出来的写法回向左");
 
             var broadcasts = 0;
             void OnChanged() => broadcasts++;
@@ -1144,7 +1144,7 @@ internal static partial class SettingsTests
             finally
             {
                 CardCaption.Changed -= OnChanged;
-                CardCaption.Apply(CardCaption.Center);
+                CardCaption.Apply(CardCaption.Default);
             }
         });
 
