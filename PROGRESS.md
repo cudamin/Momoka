@@ -1,3 +1,17 @@
+## 2026-11-28 集列表标题固定向左，不跟全局居中（工作树分支，待合并）
+
+用户澄清「集列表要始终向左对齐，不管是不是剧中」。工作树同前，分支 `doubao/caption-left-default`，接在 `2c91c9d` 之上。产品提交 `e7e169b`。
+
+**改法。** `CardItem` 新增构造参数 `captionLeft`：为 true 时 `TitleAlignment` 恒为 `Left`、非卡式版式的 `TextMargin` 恒为 `(0,8,0,0)`，即使 `CardCaption.LeftAligned` 为 false 也不居中。`CardShelf` 增同名参数，`NewCard`、`FillDeferred`、`Fill`（含成对副标题那一支）与 `FillRows` 全部透传；详情页的「更多单集」架与人物页的「集」架传 `captionLeft: true`。其它封面卡仍跟「封面文字对齐」：全局向左时左，换成居中时居中。首页、媒体库、搜索、订阅卡与详情页推荐/季/演职人员不动。
+
+**测试。** `CardPresentationTests` 新增「集列表卡标题始终向左，不跟全局居中」：先把全局设成 `Center`，再造 `captionLeft: true` 的宽卡，断言 `Left` 与 `TextMargin(0,8,0,0)`，结束恢复默认。主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（156005 ms，`artifacts/caption-left-pinned-tests.log`）；`Momoka.PageContractTests` **438/438**、0 失败 0 跳过（`artifacts/caption-left-pinned-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-183050`）；Shell／测试／页面契约 Release 0 警告 0 错误。
+
+**运行证据。** 临时把本机 `settings.json` 的 `CardCaptionAlignment` 从 `left` 改回 `center`，本树 Release 以 `--show-episode` 启动；`artifacts/caption-left-pinned-center-clean.png` 直接抓窗口，目视「更多来自：完结季」下「21. 第186集」与日期行仍贴卡片左沿，而同页其它封面说明保持居中档。看完把本机设置写回 `left`，备份仍在 `settings.json.bak-cardcaption-left-20261128-1820`。
+
+**体验版。** 重发 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐`：549 文件／291.8 MB，`ProductVersion=0.3.4+e7e169b`，`Momoka.exe` 668160 字节 SHA256 `0A8C2ED242EE6BD8B84BB313423497CE1BEC5CD9F19211292C5DB0FA1C739498`，`Momoka.dll` 10486784 字节 SHA256 `FD809A117F0209F266F5DAB4CD709F6DFB0A63A9D85642111171E75F43BAC79A`；快捷方式回读本树发布目录。
+
+**未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+
 ## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（工作树分支，待合并）
 
 用户附单集页「更多来自：完结季」截图，连着三条令：①「这个集列表下面的字要向左对齐」；②「修复媒体订阅不居中的问题」；③「把向左对齐设为默认，集列表不剧中」。工作树仍为 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，从无冒号回退分支 `13be873` 新开 `doubao/caption-left-default`，产品提交 `2c91c9d`。
