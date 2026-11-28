@@ -1,4 +1,4 @@
-## 2026-11-28 订阅详情操作排参考 MoviePilot 网页端：图标 + 角色浅底分色（分支 doubao/subscription-detail-buttons，待统一验证）
+## 2026-11-28 订阅详情操作排参考 MoviePilot 网页端：图标 + 角色浅底分色（主树 master，已合并／已体验发布／待统一验证）
 
 用户附订阅详情页截图（《辉夜大小姐想让我告白》，七颗扁平灰药丸），令「参考网页端源码美化订阅详情页的按钮」，并要求先建工作树分支、动手前读项目规则。工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-buttons/Momoka`，分支 `doubao/subscription-detail-buttons`，基点 master `9807dc5`。
 
@@ -10,11 +10,13 @@
 
 **高风险 XAML 最小加载。** `--probe-shell --probe-section moviepilot --screen 1`（`shell-probe-20261128-034434917-25164`）用匿名假身份、假传输实际创建本页并应用模板：**38 项 36 过 2 红**，受影响用例「MoviePilot 订阅详情、入库缺集与编辑」通过（按钮次序、共用圆角、文案、更多菜单断言全部未动）。两红均为既有：①主页媒体库与订阅混排的轮播折叠阈值 1128.8→0.0（批次 150 已记）；②「MP 剧资源按 TMDB 筛选、多选与批量预览」等预期状态超时（2026-11-11 起既有）。实屏 `mp-subscription-detail-1240.png`、`-760.png` 已目视：图标 + 浅底分色成立，搜索资源/播放已入库同一支强调浅底、搜索字幕信息浅底、订阅键暖底、编辑与更多不染底；760 那张滚到了季面板，操作排本身未在画面里。
 
-**体验版。** 分支根目录补 `libmpv-2.dll`（101,242,880 字节，从主树复制，未纳入版本控制）后 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅按钮` 发布验证通过：**549 个文件／291.8 MB**，14 GLSL、4 HOOK、批准 mpv 清单 60 文件逐项校验；`tools/verify-publish.ps1 -SelfContained` 复验通过。桌面 `订阅按钮.lnk` 的 `TargetPath` 与 `WorkingDirectory` 均回读为本树 `artifacts\publish\win-x64`；主树 `Momoka.lnk` 未动。
+**体验版。** 分支根目录补 `libmpv-2.dll`（101,242,880 字节，从主树复制，未纳入版本控制）后 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅按钮` 发布验证通过：**549 个文件／291.8 MB**，14 GLSL、4 HOOK、批准 mpv 清单 60 文件逐项校验；`tools/verify-publish.ps1 -SelfContained` 复验通过。桌面 `订阅按钮.lnk` 的 `TargetPath` 与 `WorkingDirectory` 均回读为本树 `artifacts\publish\win-x64`；主树 `Momoka.lnk` 未动。该分支快捷方式在合并后的分支清理里已删除。
 
 **待统一验证。** 本机当前系统为深色，`--theme system` 只得到深色画面：浅色主题实屏（尤其浅底分色的观感与正文墨对比）、跟随系统深浅切换、真实悬停/按下/禁用/焦点、1320/760 窄窗换行、真实服务器下订阅键四种文案与图标、跨 DPI、英文界面、读屏均未验，登记为[批次 151](docs/待交付批次.md)。实服数据、写入与播放未执行。
 
-**提交。** 本轮 8 个文件（`UiTheme.cs`、`UiThemes.cs`、`Palette.xaml`、`ThemeHost.cs`、`MoviePilotSubscriptionPage.xaml`、`MoviePilotSubscriptionPageStateTests.cs`、`ThemeTests.cs`、`Agreements.txt`）与两处文档合并为提交 `e476e19`（「订阅详情按钮参考 MoviePilot 网页端：图标 + 角色浅底分色」），未推送、未合并；按规则临时分支只在用户明确要求合并时才合入 master。
+**提交。** 本轮 8 个文件（`UiTheme.cs`、`UiThemes.cs`、`Palette.xaml`、`ThemeHost.cs`、`MoviePilotSubscriptionPage.xaml`、`MoviePilotSubscriptionPageStateTests.cs`、`ThemeTests.cs`、`Agreements.txt`）与两处文档合并为提交 `e476e19`（「订阅详情按钮参考 MoviePilot 网页端：图标 + 角色浅底分色」），未推送；按用户令「合并」已非快进合入本地 master（合并前 `9807dc5`），合并提交 `0a7b4bc`。
+
+**合并与清理。** 按用户令「合并」，从 `d04322a` 非快进合入本地 `master`（合并前 `9807dc5`），合并提交 `0a7b4bc`；分支与主树各在 PROGRESS 与台账顶部新增，无冲突，`git diff master doubao/subscription-detail-buttons` 为空（10 个路径与分支逐字节一致）。合并后在本树重编译：Shell、主测试、页面契约均 0 警告 0 错误；页面契约 **435/435**、架构 **7/7**、主测试 **5392/5392**（0 失败 0 跳过，约 186 s）。主测试首跑 **5376/5392**，16 条红全是「已有当前用户的自检运行中」——另一会话 `immersive-material` 工作树的 `--probe-shell --probe-section settings,moviepilot`（pid 30196）占着 `SelfCheckRun` 互斥锁；按规则未结束它，等其退出后复跑全绿（证据 `artifacts/merge-subscription-detail-buttons`，首跑 `tests.log`、复跑 `tests2.log` 均保留）。按「仅合并不触发全量验证、探针或发布」，未重跑闸门 1、未跑探针、未刷新主树发布件（`Momoka.lnk` 仍指旧构建）。分支清理：桌面 `订阅按钮.lnk` 已删并回读不存在；`git worktree remove --force` 报 `Filename too long`（Git 登记已移除），残留目录用 `\\?\` 长路径递归删除并回读不存在；`git branch -d doubao/subscription-detail-buttons`（was `d04322a`）成功，`worktree list` 与 `prune --dry-run` 无残留；主树 `Momoka.lnk` 未动。
 
 ## 2026-11-28 统一交付：四道闸门、受影响界面探针与 GitHub 提交（主树 master，已发布，未销账）
 
