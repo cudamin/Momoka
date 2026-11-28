@@ -1,4 +1,6 @@
 {
+  "豆瓣网站查询失败，请检查登录状态后重试": "Douban lookup failed. Check your sign-in and try again.",
+  "豆瓣网站查询超时，已跳过同步": "The Douban lookup timed out. Sync skipped.",
   "使用 MoviePilot 识别作品，按作品同步豆瓣观看状态；需要可用的 MoviePilot 连接。": "Identify shows through MoviePilot and update each show's watch status on Douban; requires an active MoviePilot connection.",
   "媒体库无法确认当前播放的季集，已跳过同步": "The library could not verify the playing episode. Sync skipped.",
   "请先连接 MoviePilot，已跳过打格子": "Connect to MoviePilot to enable scrobbling. Sync skipped.",

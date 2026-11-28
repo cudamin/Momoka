@@ -6,7 +6,10 @@ public enum ScrobblingProvider { Bangumi, Douban }
 public enum ScrobblingConnectionState { Unchecked, Checking, Connected, MissingCredential, SignedOut, Failed }
 public enum ScrobblingRecordOutcome { Watching, Watched, Skipped, Failed }
 
-public sealed record ScrobblingSubject(long Id, string Title, int? EpisodeCount);
+public sealed record ScrobblingSubject(long Id, string Title, int? EpisodeCount)
+{
+    public int? Year { get; init; }
+}
 public sealed record ScrobblingCandidate(long Id, string Title, int? Year, int? EpisodeCount, string? Detail = null);
 public sealed record BangumiEpisode(long Id, int Number);
 public sealed record ScrobblingRecord(DateTimeOffset At, ScrobblingProvider Provider, string Title,
@@ -26,6 +29,9 @@ public interface IDoubanScrobblingClient
 {
     Task<bool> CheckLoginAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, CancellationToken cancellationToken);
+    /// <summary>Only complete, validated results can establish a unique target for an automatic write.</summary>
+    Task<IReadOnlyList<ScrobblingCandidate>> SearchCompleteSubjectsAsync(string query, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<ScrobblingCandidate>>([]);
     Task<ScrobblingSubject> SubjectAsync(long id, CancellationToken cancellationToken);
     Task MarkAsync(long id, bool completed, Func<bool> stillAllowed, CancellationToken cancellationToken);
 

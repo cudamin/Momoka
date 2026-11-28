@@ -18,6 +18,7 @@ internal static partial class ScrobblingServiceTests
     public static void Register()
     {
         RegisterHistory();
+        RegisterDoubanSiteSearch();
         Case("打格子验证：两站只读检查成功，不读取作品或写收藏", async () =>
         {
             using var fixture = new Fixture();
@@ -1310,7 +1311,16 @@ internal static partial class ScrobblingServiceTests
         public ConcurrentQueue<string> Searches { get; } = new();
         public int? SubjectEpisodeCount { get; set; } = 12;
         public bool AlreadyWatched { get; set; }
+        public IReadOnlyList<ScrobblingCandidate> SearchPage { get; set; } = [];
+        public ScrobblingSubject? SearchDetail { get; set; }
         public Func<long, bool, CancellationToken, Task>? Write { get; set; }
+
+        public Task<IReadOnlyList<ScrobblingCandidate>> SearchCompleteSubjectsAsync(string query, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Searches.Enqueue(query);
+            return Task.FromResult(SearchPage);
+        }
 
         public Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, CancellationToken cancellationToken)
         {
@@ -1323,7 +1333,7 @@ internal static partial class ScrobblingServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             SubjectReads.Enqueue(id);
-            return Task.FromResult(new ScrobblingSubject(id, "Offline Series", SubjectEpisodeCount));
+            return Task.FromResult(SearchDetail ?? new ScrobblingSubject(id, "Offline Series", SubjectEpisodeCount));
         }
 
         public Task MarkAsync(long id, bool completed, Func<bool> stillAllowed, CancellationToken cancellationToken)

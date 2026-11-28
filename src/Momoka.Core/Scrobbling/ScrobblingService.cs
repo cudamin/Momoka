@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -169,7 +170,17 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 RecordLookupIssue(ScrobblingRecordOutcome.Skipped, "MoviePilot 无法确认播放作品或季集，已跳过同步");
                 return null;
             }
-            return match.ConnectionStamp == stamp ? new(episode, series, match) : null;
+            if (match.ConnectionStamp != stamp) return null;
+            if (!forBangumi && !requireEpisode && match is { DoubanId: null, DoubanLookupFailed: false, DoubanSearch: { } search })
+            {
+                var found = await RunStageAsync(async () => new LookupResult(match with
+                    { DoubanId = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false) }),
+                    Current, token, _ => "豆瓣网站查询失败，请检查登录状态后重试", "豆瓣网站查询超时，已跳过同步",
+                    reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
+                if (found?.Match is not { } resolved || !Current() || token.IsCancellationRequested) return null;
+                match = resolved;
+            }
+            return new(episode, series, match);
         }
 
         async Task Sync(bool completed, CancellationToken token)
@@ -216,6 +227,9 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                     "MoviePilot 核实豆瓣末集失败，请检查连接和豆瓣数据源");
                 return;
             }
+            // The same verified single-season identity can reuse the website ID established at start.
+            if (match.Identity.DoubanId is null && started.Identity.DoubanSearch is { } search && match.Identity.DoubanSearch == search)
+                match = match with { Identity = match.Identity with { DoubanId = subjectId } };
             if (match.Identity.DoubanId != subjectId || match.Identity.TmdbId != started.Identity.TmdbId
                 || match.Identity.MediaSource != started.Identity.MediaSource)
             {
@@ -265,6 +279,24 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
     private sealed record LookupResult(MoviePilotScrobblingMatch? Match);
     private sealed record LibraryEpisode(PlayingEpisode Episode, EmbyItem? Series);
+
+    private async Task<long?> FindDoubanSubjectAsync(DoubanSubjectLookup lookup, Func<bool> current, CancellationToken token)
+    {
+        bool TitleAgrees(string title)
+        {
+            var name = title.Trim().Normalize(NormalizationForm.FormKC);
+            var original = lookup.OriginalTitle;
+            return string.Equals(name, lookup.Title, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, original, StringComparison.OrdinalIgnoreCase)
+                || original is not null && string.Equals(name, $"{lookup.Title} {original}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var candidates = await _douban.SearchCompleteSubjectsAsync(lookup.Title, token).ConfigureAwait(false);
+        var matches = candidates.Where(item => TitleAgrees(item.Title) && (item.Year is null || item.Year == lookup.Year)).Take(2).ToArray();
+        if (matches is not [var candidate] || candidate.Id <= 0 || candidate.Year != lookup.Year || !current() || token.IsCancellationRequested) return null;
+        var subject = await _douban.SubjectAsync(candidate.Id, token).ConfigureAwait(false);
+        return subject.Id == candidate.Id && subject.Year == lookup.Year && TitleAgrees(subject.Title) ? subject.Id : null;
+    }
 
     private static async Task<LibraryEpisode?> ReadEpisodeAsync(EmbyClient client, PlayingEpisode episode, CancellationToken token)
     {

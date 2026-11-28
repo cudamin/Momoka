@@ -8,10 +8,12 @@ using Momoka.Scrobbling;
 
 namespace Momoka.MoviePilot;
 
+internal sealed record DoubanSubjectLookup(string Title, string? OriginalTitle, int Year);
+
 internal sealed record MoviePilotScrobblingMatch(string ConnectionStamp, string MediaSource, string MediaId,
     int? TmdbId, int Season, int Episode, long? TmdbEpisodeId, long? BangumiId, long? DoubanId, int? DoubanEpisode = null,
     int? TmdbSeasonLastEpisode = null, bool BangumiLookupFailed = false, bool DoubanLookupFailed = false,
-    bool TmdbSeasonLookupFailed = false, BangumiEpisodeLookup? BangumiEpisodeLookup = null);
+    bool TmdbSeasonLookupFailed = false, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null);
 
 public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 {
@@ -56,6 +58,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         if (expectedConnectionStamp is not null && stamp != expectedConnectionStamp) return null;
         string[] titles = [.. new[] { ScrobblingTitle(title), ScrobblingTitle(originalTitle) }
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
+        DoubanSubjectLookup? doubanSearch = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
         try
@@ -170,7 +173,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 () => FindSiteAsync("bangumi", detail, idText));
             var doubanTask = ReadTargetAsync(includeDouban, () => FindSiteAsync("douban", detail, idText));
             var targets = await Task.WhenAll(bangumiTask, doubanTask).ConfigureAwait(false);
-            if (episodeId is null && targets[1] is (null, false) && !seasonLookupFailed) return null;
+            if (episodeId is null && targets[1] is (null, false) && !seasonLookupFailed && doubanSearch is null) return null;
             // A rejected explicit site ID must not open a new search for a different subject.
             if (targets[0].Id is null && (anchors.ContainsKey("bangumi")
                 || ScrobblingId("bangumi", MoviePilotSubscription.Text(detail, "bangumi_id")) is not null))
@@ -178,7 +181,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             return new(stamp, ScrobblingTmdb, idText, tmdb, season, episode, episodeId, targets[0].Id, targets[1].Id,
                 TmdbSeasonLastEpisode: seasonLastEpisode, BangumiLookupFailed: targets[0].Failed || includeBangumi && seasonLookupFailed,
                 DoubanLookupFailed: targets[1].Failed, TmdbSeasonLookupFailed: seasonLookupFailed,
-                BangumiEpisodeLookup: bangumiEpisodeLookup);
+                BangumiEpisodeLookup: bangumiEpisodeLookup, DoubanSearch: doubanSearch);
         }
 
         async Task<(long? Id, bool Failed)> ReadTargetAsync(bool enabled, Func<Task<long?>> read)
@@ -271,10 +274,12 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             var discovered = new HashSet<string>(StringComparer.Ordinal);
             string[] terms = season == 1 && source == "douban" && exactYear is not null
                 ? [.. exactTitles.Prepend(term).Distinct(StringComparer.OrdinalIgnoreCase).Take(2)] : [term];
+            var emptySearch = true;
             foreach (var query in terms)
             {
                 var candidates = await SearchAsync(source, query).ConfigureAwait(false);
                 if (candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() >= ScrobblingSearchLimit) return null;
+                if (candidates.GetArrayLength() > 0) emptySearch = false;
                 foreach (var candidate in candidates.EnumerateArray())
                 {
                     if (ScrobblingPrimaryId(candidate, source) is not { } id) continue;
@@ -283,6 +288,15 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                         exact.Add(id);
                 }
             }
+
+            // Only an explicitly empty site index opens website search. Never replace a rejected identity.
+            if (source == "douban" && emptySearch && season == 1 && !hasNativeId
+                && ScrobblingFieldAgrees(tmdbDetail, "douban_id", source, "")
+                && HasSingleFirstSeason(tmdbDetail) && TitleAgrees(tmdbDetail)
+                && ScrobblingYear(tmdbDetail) is >= 1900 and <= 2200 and var subjectYear && (year is null || year == subjectYear)
+                && ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "title")) is { Length: <= 60 } verifiedTitle)
+                doubanSearch = new(verifiedTitle, ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "original_title"))
+                    ?? ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "original_name")), subjectYear);
 
             // 先核实精确候选，其余仅用于查已有的强关联，每个站点最多回读四个。
             var ids = exact.Concat(discovered).Distinct(StringComparer.Ordinal)
