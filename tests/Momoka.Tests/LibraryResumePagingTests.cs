@@ -814,6 +814,26 @@ internal static class LibraryResumePagingTests
             }
             finally { ((IDisposable)home).Dispose(); }
         });
+        Case("主页接下来看：Jellyfin 照网页端关 resumable、带 365 天起点", async () =>
+        {
+            // 2026-11-28 用户报「接下来那一栏 Momoka 和网页端显示的不一致」：网页端把正在看的那一集
+            // （继续观看里的 JoJos S6E4）从接下来里剔掉，Momoka 没发 EnableResumable，服务器默认 true，
+            // 于是同一集同时占两栏。这里走真实 HomeViewModel 的 LoadAsync，钉住首页那一趟请求。
+            using var fixture = new Fixture(shell, 3, firstKind: MediaServerKind.Jellyfin);
+            fixture.Transport.NextUpRows["a"] = [Item("next-0")];
+            var home = fixture.CreateLoadingHome();
+            try
+            {
+                await fixture.LoadHome(home);
+
+                var query = fixture.Transport.HomeNextUpQueries.Single();
+                Assert.Contains("EnableResumable=false", query, "首页接下来不能收正在看的那一集");
+                Assert.Contains("NextUpDateCutoff=", query, "网页端首页的 365 天起点也要带");
+                Assert.Contains("Limit=12", query, "这一排仍只取预览张数");
+                Assert.Contains("EnableTotalRecordCount=true", query, "角标仍要服务器总数");
+            }
+            finally { ((IDisposable)home).Dispose(); }
+        });
         Case("媒体库暖缓存：同查询恢复不发请求，后台核对相同内容只读一页且保留卡片对象", async () =>
         {
             using var fixture = new Fixture(shell, 45);
@@ -1297,6 +1317,8 @@ internal static class LibraryResumePagingTests
         /// <summary>按来源闸住主页「接下来看」的读取。</summary>
         public Dictionary<string, Gate> HomeNextUpGates { get; } = new(StringComparer.Ordinal);
         public bool FailHomeNextUp { get; set; }
+        /// <summary>主页「接下来看」真正发出去的查询串；夹具只读，不改参数。</summary>
+        public ConcurrentQueue<string> HomeNextUpQueries { get; } = new();
         public bool FailNextResume { get; set; }
         public bool FailReleasedTag { get; set; }
         public ConcurrentQueue<(string Host, int Start, int Limit)> LibraryReads { get; } = new();
@@ -1414,6 +1436,7 @@ internal static class LibraryResumePagingTests
             }
             else if (uri.AbsolutePath.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
             {
+                if (HomeReads) HomeNextUpQueries.Enqueue(uri.Query);
                 if (HomeReads && FailHomeNextUp) throw new IOException("fixture home next-up failure");
                 if (HomeReads && HomeNextUpGates.TryGetValue(host, out var homeNextGate))
                 {
