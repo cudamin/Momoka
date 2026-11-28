@@ -1,4 +1,4 @@
-## 2026-11-28 订阅悬停预览的编辑键改为铅笔图标＋「编辑」，共用操作键改矢量圆角（分支 doubao/subscribe-icon，日常界面批次，待合并）
+## 2026-11-28 订阅悬停预览的编辑键改为铅笔图标＋「编辑」，共用操作键改矢量圆角（主树 master，已合并／待统一验证）
 
 用户先附主页订阅悬停预览截图一句：「这个编辑订阅按钮改为 图标+订阅」；随后又令「订阅改为编辑，然后合并」，并附「播放」键的局部截图说「按钮边缘感觉有锯齿，一起修了」。工作树 `C:\Users\89400\.doubao\worktrees\subscribe-icon\Momoka`，分支 `doubao/subscribe-icon`，基点 master `ee37e4c`，产品提交 `6349fa4`（图标＋「订阅」）与 `c4d0184`（可见字改「编辑」＋共用操作键矢量圆角）。
 
@@ -14,7 +14,13 @@
 
 **体验版（分支）。** 最终提交上 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅图标` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+c4d018455b78ffdde513da9382bf4c0f7bde7653`，`Momoka.exe` 668160 字节 SHA256 `1ECBB28D75B714B61C1FFDD0EDD675FDFAA46C86433470368F5154E4A8265FAD`，`Momoka.dll` 10494976 字节 SHA256 `18D7B3D1CFBC2514FD43EAB2720A4C2A0460D1A07CC995CC5E3C8CA635D1FF01`；桌面 `订阅图标.lnk` 的目标与工作目录回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
 
-**未做。** 真实订阅悬停时的观感（图标笔画、字距、按钮宽度与标题让位）、五套固定深色与跟随系统深浅、浅色、高对比、760/600 窄窗、英文界面、跨 DPI、Narrator／触摸都没实屏核过；编辑键本身未进探针截图，运行证据来自同一支样式的「查看更多」键。分支未合入 master、未推送；工作树、分支与 `订阅图标.lnk` 保留待合并后清理，合并后在主树重编译、复验并发布日常 `Momoka.lnk`。
+**合并与主树复验。** 把 `doubao/subscribe-icon`（`65b837e`）非快进合入本地 master，合并提交 `3eabb83`；master 当时仍在基点 `ee37e4c`，代码路径无冲突。合并后在主树重编译与复跑：Shell Release/x64 **0 警告 0 错误**；`Momoka.PageContractTests` **438/438**、0 失败 0 跳过（4733 ms，`artifacts/code-review/subscribe-merged-pagetests.log`）；主 `Momoka.Tests` **5432/5432**、0 失败 0 跳过（159347 ms，`subscribe-merged-tests.log`）；`quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-203326`，架构通过、重复率在预算内、Git 变更干净）；`dotnet format whitespace --verify-no-changes` 退出 0。
+
+**主树体验版。** 从合并后的主树 `tools/publish.ps1 -NoArchive -Shortcut` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+3eabb83caa1b74317b30280d6bd63737cb7aee8a`，`Momoka.exe` 668160 字节 SHA256 `B002DD3015BCB5ABA84FC0343F1BBFEB8ADDA9B675901F59D45ED7A14D3E2DCC`，`Momoka.dll` 10494976 字节 SHA256 `7C843398918A7CEC6CD61F30798A4364C0A417EE0EB37C277C551C7D23464691`；桌面 `Momoka.lnk` 的 `TargetPath` 与 `WorkingDirectory` 回读均为 `C:\Users\89400\Momoka\artifacts\publish\win-x64`。
+
+**清理。** 确认 `65b837e` 全部进入 master、分支工作树干净、无进程占用后，删除了桌面 `订阅图标.lnk`（`shortcut.ps1 -Remove -Name 订阅图标`）、`git worktree remove --force` 掉 `C:\Users\89400\.doubao\worktrees\subscribe-icon\Momoka` 并清掉空的父目录，再用 `git branch -d doubao/subscribe-icon` 删除分支（报 `was 65b837e`）；`git worktree list` 与 `git branch --list 'doubao/*'` 已无本项。
+
+**未做。** 真实订阅悬停时的观感（图标笔画、字距、按钮宽度与标题让位）、五套固定深色与跟随系统深浅、浅色、高对比、760/600 窄窗、英文界面、跨 DPI、Narrator／触摸都没实屏核过；编辑键本身未进探针截图，运行证据来自同一支样式的「查看更多」键。master 未推送。
 
 ## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（主树 master，已合并／待统一验证）
 
