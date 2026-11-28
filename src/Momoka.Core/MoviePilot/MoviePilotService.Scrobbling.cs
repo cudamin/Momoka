@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Momoka.Danmaku;
 using Momoka.Scrobbling;
 
 namespace Momoka.MoviePilot;
@@ -221,11 +222,18 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 ? ScrobblingTitle(seasonMetadata.Name) : null;
             var term = seasonName;
             if (term is null && titles.FirstOrDefault() is { } name)
-                term = season == 1 ? name : ScrobblingTitle(FormattableString.Invariant($"{name} 第 {season} 季"));
+            {
+                // 豆瓣季标题参考 honue/MoviePilot-Plugins cb277b273ebfea93ba37059a6f1ca5f22233fec1，
+                // plugins/doubanwatching/__init__.py: format_title。
+                term = season == 1 ? name : ScrobblingTitle(source == "douban"
+                    ? FormattableString.Invariant($"{name} 第{season}季")
+                    : FormattableString.Invariant($"{name} 第 {season} 季"));
+            }
             if (term is null) return null;
 
             string[] exactTitles = [];
             int? exactYear = null;
+            var matchNumberedSeason = false;
             if (source == "douban")
             {
                 var seasonDate = DateOnly.TryParseExact(seasonMetadata?.AirDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
@@ -240,11 +248,13 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                         exactTitles = [.. titles.Concat(ScrobblingTitles(tmdbDetail)).Distinct(StringComparer.OrdinalIgnoreCase)];
                     }
                 }
-                else if (seasonName is not null && !titles.Concat(ScrobblingTitles(tmdbDetail)).Contains(seasonName, StringComparer.OrdinalIgnoreCase)
+                else if (seasonDate is not null && seasonInfo.ValueKind == JsonValueKind.Array
                     && seasonInfo.EnumerateArray().Count(item => MoviePilotSubscription.Number(item, "season_number") == season) == 1)
                 {
+                    string[] seriesTitles = [.. titles.Concat(ScrobblingTitles(tmdbDetail)).Distinct(StringComparer.OrdinalIgnoreCase)];
+                    matchNumberedSeason = seasonName is null || seriesTitles.Contains(seasonName, StringComparer.OrdinalIgnoreCase);
                     exactYear = seasonDate;
-                    exactTitles = [seasonName];
+                    exactTitles = matchNumberedSeason ? seriesTitles : [seasonName!];
                 }
             }
 
@@ -260,21 +270,24 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 {
                     if (ScrobblingPrimaryId(candidate, source) is not { } id) continue;
                     discovered.Add(id);
-                    if (exactYear is not null && ScrobblingYear(candidate) == exactYear && ScrobblingTitleAgrees(candidate, exactTitles))
+                    if (!matchNumberedSeason && exactYear is not null && ScrobblingYear(candidate) == exactYear && ScrobblingTitleAgrees(candidate, exactTitles))
                         exact.Add(id);
                 }
             }
 
             // 先核实精确候选，其余仅用于查已有的强关联，每个站点最多回读四个。
             var ids = exact.Concat(discovered).Distinct(StringComparer.Ordinal)
-                .Where(id => hasNativeId ? id != nativeId : id != known || exact.Contains(id)).Take(5).ToArray();
+                .Where(id => hasNativeId ? id != nativeId : id != known || matchNumberedSeason || exact.Contains(id)).Take(5).ToArray();
             if (ids.Length > 4 && (hasNativeId || exact.Count != 1)) return null;
             long? result = null;
             foreach (var id in ids.Take(4))
             {
-                var verifyByTitle = !hasNativeId && exact.Count == 1 && exact.Contains(id);
+                // MoviePilot v3 的 _build_search_medias_result 会把查询中的季号附加到每个候选。
+                // 通用季名只用搜索找编号，季号、标题、年份和唯一性由各自详情确认。
+                var verifyByTitle = !hasNativeId && (matchNumberedSeason || exact.Count == 1 && exact.Contains(id));
                 var candidate = await VerifySiteAsync(source, id, tmdbId, tmdbDetail, exactTitles: verifyByTitle ? exactTitles : null,
-                    exactYear: verifyByTitle ? exactYear : null, independentSeason: hasNativeId).ConfigureAwait(false);
+                    exactYear: verifyByTitle ? exactYear : null, independentSeason: hasNativeId, matchNumberedSeason: matchNumberedSeason)
+                    .ConfigureAwait(false);
                 if (candidate.Id is not { } verified) continue;
                 if (result is not null) return null;
                 result = verified;
@@ -293,7 +306,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         }
 
         async Task<(long? Id, bool MapsToOtherSeason)> VerifySiteAsync(string source, string id, string tmdbId, JsonElement tmdbDetail, bool allowDirect = false,
-            string[]? exactTitles = null, int? exactYear = null, bool independentSeason = false)
+            string[]? exactTitles = null, int? exactYear = null, bool independentSeason = false, bool matchNumberedSeason = false)
         {
             var detail = await DetailAsync(source, id, independentSeason).ConfigureAwait(false);
             if (detail is not { } info || !ScrobblingFieldAgrees(info, "tmdb_id", ScrobblingTmdb, tmdbId)) return default;
@@ -311,7 +324,11 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 var acceptsDirectEvidence = !independentSeason && (allowDirect && season == 1 && NativeSeason(info)
                     || exactTitles is not null && exactYear is not null && number is not 0
                         && (season > 1 || NativeSeason(info))
-                        && ScrobblingYear(info) == exactYear && ScrobblingTitleAgrees(info, exactTitles));
+                        && ScrobblingYear(info) == exactYear
+                        && (matchNumberedSeason ? number == season && ScrobblingTitles(info).Any(title =>
+                            DandanPlayMatching.TrySplitSeason(title, out var baseTitle, out var titleSeason)
+                            && titleSeason == season && exactTitles.Contains(baseTitle, StringComparer.OrdinalIgnoreCase))
+                            : ScrobblingTitleAgrees(info, exactTitles)));
                 return (acceptsDirectEvidence ? ScrobblingNumber(id) : null, false);
             }
             if (MoviePilotSubscription.Text(mapping, "media_source") != source
