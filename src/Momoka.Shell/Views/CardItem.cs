@@ -117,6 +117,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// </summary>
     private readonly bool _cardLayout;
 
+    /// <summary>详情页集列表（及人物页「集」）固定靠左，不跟全局「封面文字对齐」换边。</summary>
+    private readonly bool _captionLeft;
+
     /// <summary>搜索结果的单集卡画另一档框线，与影片、节目分开（见 <see cref="EpisodeFrame"/>）。</summary>
     private readonly bool _episodeFrame;
 
@@ -338,6 +341,11 @@ public sealed partial class CardItem : INotifyPropertyChanged
     /// Overrides the information line of a 列表 row (see <see cref="RowInfo"/>); null to read the item's.
     /// A card ignores it — its second line is <paramref name="subtitle"/>.
     /// </param>
+    /// <param name="captionLeft">
+    /// True to keep this card's caption left even while 设置 → 界面 →「封面文字对齐」is 居中. The detail page's
+    /// 集列表 and the person page's 集 shelf pass it: those two are read as lists, not cover grids, so the
+    /// global cover-card preference must not center them (2026-11-28 用户令「集列表要始终向左对齐，不管是不是居中」).
+    /// </param>
     public CardItem(
         EmbyItem item,
         EmbyImageStore images,
@@ -362,7 +370,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
         Action? navigate = null,
         Func<CancellationToken, Task<byte[]>>? fetchPoster = null,
         bool preferShowThumb = false,
-        string? rowInfo = null)
+        string? rowInfo = null,
+        bool captionLeft = false)
     {
         _item = item;
         _images = images;
@@ -384,6 +393,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
         _aspect = aspect;
         _fnNasWide = fnNasWide || MusicLibraryWideCover(item);
         _cardLayout = cardLayout;
+        _captionLeft = captionLeft;
         _episodeFrame = episodeFrame && item.Type == EmbyItemType.Episode;
         PosterStretch = PosterStretchFor(item, aspect, wide, containArtwork, _fnNasWide);
         _note = note;
@@ -607,17 +617,19 @@ public sealed partial class CardItem : INotifyPropertyChanged
     public Visibility SubtitleVisibility => Show(Subtitle.Length > 0);
     public Stretch PosterStretch { get; }
     /// <summary>
-    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（默认居中），
+    /// 封面底下那几行字按哪边排：<see cref="CardCaption"/> 那一条设置说的是全应用同一档（装机默认向左），
+    /// 详情页集列表等 <c>captionLeft</c> 卡除外 —— 它们始终靠左，用户把全局换成居中也不跟着居中。
     /// <c>PosterCard</c> 的四行说明文字都绑在这里，换档时由 <see cref="RefreshCaptionLayouts"/> 通知重画。
     /// </summary>
-    public TextAlignment TitleAlignment => CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
+    public TextAlignment TitleAlignment =>
+        _captionLeft || CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
     /// <summary>
     /// 封面底下那块字面的留白：Jellyfin 卡式版式缩在卡面内，其余贴着卡片边。居中那档纵向留 4 DIP，
-    /// 向左对齐那档回到当初的 8 DIP —— 两种排法的呼吸本来就不一样，一起跟着设置走。
+    /// 向左对齐那档回到当初的 8 DIP —— 两种排法的呼吸本来就不一样，一起跟着设置走。固定靠左的集列表也按 8 DIP。
     /// </summary>
     public Thickness TextMargin => _cardLayout
         ? new(10, 6, 10, 10)
-        : new(0, CardCaption.LeftAligned ? 8 : 4, 0, 0);
+        : new(0, _captionLeft || CardCaption.LeftAligned ? 8 : 4, 0, 0);
 
     private static void RefreshCaptionLayouts()
     {

@@ -223,7 +223,7 @@ internal static class LibraryResumePagingTests
                 Fill([first], HomeResumeText.Subtitle, HomeResumeText.Title);
                 var card = ((System.Collections.IEnumerable)shell.Get<object>(shelf, "Cards")).Cast<object>().Single();
                 Assert.Equal("死亡笔记", shell.Get<string>(card, "Title"));
-                Assert.Equal("S01:E29 - 父亲", shell.Get<string>(card, "Subtitle"));
+                Assert.Equal("S01E29 - 父亲", shell.Get<string>(card, "Subtitle"));
 
                 var next = Item("caption-next", resumable: false);
                 next.Name = "正义";
@@ -231,7 +231,7 @@ internal static class LibraryResumePagingTests
                 next.IndexNumber = 30;
                 var replacement = shell.Invoke(shelf, "NewCard", next)!;
                 Assert.Equal("死亡笔记", shell.Get<string>(replacement, "Title"));
-                Assert.Equal("S01:E30 - 正义", shell.Get<string>(replacement, "Subtitle"));
+                Assert.Equal("S01E30 - 正义", shell.Get<string>(replacement, "Subtitle"));
 
                 // Reusing the shelf for ordinary cards must not retain the resume selectors.
                 Fill([next], null, null);
@@ -818,7 +818,7 @@ internal static class LibraryResumePagingTests
         {
             // 2026-11-28 用户报「接下来那一栏 Momoka 和网页端显示的不一致」：网页端把正在看的那一集
             // （继续观看里的 JoJos S6E4）从接下来里剔掉，Momoka 没发 EnableResumable，服务器默认 true，
-            // 于是同一集同时占两栏；网页端这一排又是「剧名在上、S季:E集 - 集名在下」，Momoka 原先反过来。
+            // 于是同一集同时占两栏；网页端这一排又是「剧名在上、SxxExx - 集名在下」，Momoka 原先反过来。
             // 这里走真实 HomeViewModel 的 LoadAsync，钉住首页那一趟请求和卡片文案。
             using var fixture = new Fixture(shell, 3, firstKind: MediaServerKind.Jellyfin);
             var next = Item("next-0");
@@ -840,8 +840,8 @@ internal static class LibraryResumePagingTests
                     fixture.HomeShelf(home, "接下来看"), "Cards")).Cast<object>().Single();
                 Assert.Equal("Blade Runner 2099", fixture.Read<string>(card, "Title"),
                     "接下来看的标题应写剧名");
-                Assert.Equal("S01:E01 - Blade.Runner", fixture.Read<string>(card, "Subtitle"),
-                    "第二行应是 S季:E集 - 集名，与网页端一致");
+                Assert.Equal("S01E01 - Blade.Runner", fixture.Read<string>(card, "Subtitle"),
+                    "第二行应是 SxxExx - 集名，与网页端一致");
             }
             finally { ((IDisposable)home).Dispose(); }
         });

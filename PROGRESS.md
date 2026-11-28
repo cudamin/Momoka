@@ -1,3 +1,46 @@
+## 2026-11-28 集列表标题固定向左，不跟全局居中（工作树分支，待合并）
+
+用户澄清「集列表要始终向左对齐，不管是不是剧中」。工作树同前，分支 `doubao/caption-left-default`，接在 `2c91c9d` 之上。产品提交 `e7e169b`。
+
+**改法。** `CardItem` 新增构造参数 `captionLeft`：为 true 时 `TitleAlignment` 恒为 `Left`、非卡式版式的 `TextMargin` 恒为 `(0,8,0,0)`，即使 `CardCaption.LeftAligned` 为 false 也不居中。`CardShelf` 增同名参数，`NewCard`、`FillDeferred`、`Fill`（含成对副标题那一支）与 `FillRows` 全部透传；详情页的「更多单集」架与人物页的「集」架传 `captionLeft: true`。其它封面卡仍跟「封面文字对齐」：全局向左时左，换成居中时居中。首页、媒体库、搜索、订阅卡与详情页推荐/季/演职人员不动。
+
+**测试。** `CardPresentationTests` 新增「集列表卡标题始终向左，不跟全局居中」：先把全局设成 `Center`，再造 `captionLeft: true` 的宽卡，断言 `Left` 与 `TextMargin(0,8,0,0)`，结束恢复默认。主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（156005 ms，`artifacts/caption-left-pinned-tests.log`）；`Momoka.PageContractTests` **438/438**、0 失败 0 跳过（`artifacts/caption-left-pinned-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-183050`）；Shell／测试／页面契约 Release 0 警告 0 错误。
+
+**运行证据。** 临时把本机 `settings.json` 的 `CardCaptionAlignment` 从 `left` 改回 `center`，本树 Release 以 `--show-episode` 启动；`artifacts/caption-left-pinned-center-clean.png` 直接抓窗口，目视「更多来自：完结季」下「21. 第186集」与日期行仍贴卡片左沿，而同页其它封面说明保持居中档。看完把本机设置写回 `left`，备份仍在 `settings.json.bak-cardcaption-left-20261128-1820`。
+
+**体验版。** 重发 `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐`：549 文件／291.8 MB，`ProductVersion=0.3.4+e7e169b`，`Momoka.exe` 668160 字节 SHA256 `0A8C2ED242EE6BD8B84BB313423497CE1BEC5CD9F19211292C5DB0FA1C739498`，`Momoka.dll` 10486784 字节 SHA256 `FD809A117F0209F266F5DAB4CD709F6DFB0A63A9D85642111171E75F43BAC79A`；快捷方式回读本树发布目录。
+
+**未做。** 五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+
+## 2026-11-28 封面文字默认向左 + 媒体订阅卡标题居中（工作树分支，待合并）
+
+用户附单集页「更多来自：完结季」截图，连着三条令：①「这个集列表下面的字要向左对齐」；②「修复媒体订阅不居中的问题」；③「把向左对齐设为默认，集列表不剧中」。工作树仍为 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，从无冒号回退分支 `13be873` 新开 `doubao/caption-left-default`，产品提交 `2c91c9d`。
+
+**改法。** `CardCaption` 的装机默认由 `Center` 改为 `Left`，初始 `LeftAligned=true`；`Normalize` 显式认 `left`／`center` 两个 id，认不出的手改值回向左。设置页「封面文字对齐」说明改为「装机默认向左对齐；『居中』是可选项」，`SettingsEnglish.json` 同步。`CardItem.TitleAlignment／TextMargin` 未另加分支：详情页集列表本来就走同一只 `CardItem`，默认向左后自然不再居中。媒体订阅是另一条模板：`MoviePilotSubscriptionsView.xaml` 的 `SubscriptionTitle` 固定 `TextAlignment="Center"`，不随「封面文字对齐」换边；订阅墙、订阅详情页标题未动。
+
+**测试。** `SettingsTests` 的规整用例改为「缺省向左」：新设置默认 `Left`、`CENTER` 归一成居中、认不出的「右对齐」回 `Left`、重复同档不广播；`CardPresentationTests` 改为默认 `Left`／`TextMargin(0,8,0,0)`，切居中后变 `Center`／`(0,4,0,0)` 且收到两条 `PropertyChanged`；新增「媒体订阅卡标题固定居中」源码契约，锁 `SubscriptionTitle` 的 `TextAlignment=Center`。
+
+**验证。** 测试与页面契约 Release 构建 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（164921 ms，`artifacts/caption-left-tests.log`）；`Momoka.PageContractTests` **437/437**、0 失败 0 跳过（`artifacts/caption-left-pagecontract.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-180517`）。
+
+**运行证据。** 本机原设置存的是 `center`，先备份为 `settings.json.bak-cardcaption-left-20261128-1820` 再把该键改为 `left`。本树 Release 以 `--show-episode` 启动，`artifacts/caption-left-episode-detail.png` 目视「更多来自：完结季」下「21. 第186集」与日期行贴到卡片左沿，不再居中；回主页滚到订阅区，`artifacts/caption-left-subscriptions.png` 目视「剑来院线剧场版 十三之争 (2027)」「只狼：永不言败 (2026)」「生日快乐 (2025)」三张订阅卡标题居中，而上方媒体库卡标题仍向左。两处是同一窗口实屏，不是探针读数。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+2c91c9d`，`Momoka.exe` 668160 字节 SHA256 `1C4D03CF0C3ECE5B931F23BF8996A59092A4442676353A6442322F82B11899E8`，`Momoka.dll` 10486784 字节 SHA256 `FBA148714277924E49F054A5238D083793043EF0D8D728BF3F13B46279A4236C`；桌面 `接下来看对齐.lnk` 的目标与工作目录回读为本树发布目录，主树 `Momoka.lnk` 未动。
+
+**未做。** 旧设置文件里已经存成 `center` 的值不强制迁移，保留用户已存选择；本机之外没有替别人改档。五套主题、高对比、跨 DPI、760/600 窄窗、英文界面与读屏未验；未合并 master、未推送。
+
+## 2026-11-28 集号展示改为补零无冒号 S01E02（工作树分支，待合并／待统一验证）
+
+用户令「去掉冒号，统一用 S01E02」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `28d9cbe`（合并提交 `8357a15` 之后又并入了封面居中与集列表日期时长），产品提交 `7c08fe5`。
+
+**改法。** 前一轮为展示新增的 `EmbyItem.EpisodeDisplayCode`（`S01:E02`）整体删除，库墙副标题、媒体库设置的标题/集号列、推荐与继续观看、悬停资料、详情播放按钮改回统一的 `EpisodeCode`；`CardPreviewText` 的悬停说明同步。`ItemDetail.EpisodeLabel` 改为 `S{season:00}E{number:00}`（如 `S01E02`，后接「 - 集名」），`LibraryUpcoming` 改为补零无冒号（`S06E05`、范围 `S06E05–07`、无季号 `E05`）。首页「接下来看」仍是第一行剧名、第二行 `S01E02 - 集名`，只接管 Jellyfin 单集。`EpisodeCode` 保持 `S01E02`，下载文件名、播放页标题与播放菜单不走展示层，避免冒号被 Windows 换成空格。探针断言与源码注释同步改回 `S01E07`、`S06E05`、`S01E02`；`docs/Jellyfin支持.md` 与 `docs/开发与验证.md` 的当前口径一并改回。
+
+**测试。** `HomeNextUpTextTests`、`HomeResumeTextTests`、`HomeCarouselTests`、`ItemDetailTests`、`LibraryDisplayTests`、`LibraryFavoritesTests`、`LibraryRecommendedTests`、`LibraryResumePagingTests`、`LibraryUpcomingTests`、`LibraryEpisodeFolderTests`、`CardPreviewTextTests`、`EmbyTests` 与 `Momoka.DetailStickyHeaderTests` 全部改回 `S01E01`／`S01E02`／`S02E05`／`S06E05–07` 等无冒号补零断言，删除 `EpisodeDisplayCode` 的两条断言。
+
+**验证。** Shell 与 `Momoka.Tests` Release 编译均 0 警告 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（176950 ms，`artifacts/episode-code-nocolon-tests.log`）；首页专项夹具 **30 通过／23 失败**，本用例「主页接下来看：Jellyfin 照网页端关 resumable、带 365 天起点」通过，23 条仍为该夹具独立运行的既有「单线程夹具等待超时」（`artifacts/episode-code-nocolon-resume-fixture.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-170846`）。套件总数比上一轮 5428 多 1，来自 master `28d9cbe` 的集列表用例。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+7c08fe5`，`Momoka.exe` 668160 字节 SHA256 `5894B696C42D47AA017B642A7793E72D93383369D0AC2C1BA7124D8ECD8640DD`，`Momoka.dll` 10486784 字节 SHA256 `EE25FBF885FE37881EB0A5D184E46AA8275C069A2F06C9CBE9F44B58923DD88A`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 未在实机截图核对无冒号后的卡片排版；五主题、高对比、英文界面、760/600 窄窗与跨 DPI 的实际观感未验；未合并 master、未推送。
 ## 2026-11-28 主页标题栏切换媒体库或账号自动进搜索页修复（主树 master，已合并／待统一验证）
 
 用户报「在主页标题栏切换媒体库时会自动进入搜索页面」。工作树 `C:\Users\89400\.doubao\worktrees\home-library-switch-search\Momoka`，分支 `doubao/home-library-switch-search`，基点 master `831d5e5`，产品提交 `b1cb498`。

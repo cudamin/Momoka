@@ -11,8 +11,8 @@ internal static class HomeResumeTextTests
         {
             var episode = Episode("父亲", "死亡笔记", 1, 29);
             Assert.Equal("死亡笔记", HomeResumeText.Title(episode));
-            Assert.Equal("S01:E29 - 父亲", HomeResumeText.Subtitle(episode));
-            Assert.Equal("S01:E29  ·  死亡笔记", episode.CardSubtitle);
+            Assert.Equal("S01E29 - 父亲", HomeResumeText.Subtitle(episode));
+            Assert.Equal("S01E29  ·  死亡笔记", episode.CardSubtitle);
             Assert.Equal("父亲", episode.Name);
         });
 
@@ -21,14 +21,14 @@ internal static class HomeResumeTextTests
             {
                 var episode = Episode("父亲", series, 1, 29);
                 Assert.Equal("父亲", HomeResumeText.Title(episode));
-                Assert.Equal("S01:E29 - 父亲", HomeResumeText.Subtitle(episode));
+                Assert.Equal("S01E29 - 父亲", HomeResumeText.Subtitle(episode));
             });
 
         Test("首页继续观看：空集名不留下悬空分隔符，剧名去首尾空白", () =>
         {
             var episode = Episode("   ", "  死亡笔记  ", 0, 1);
             Assert.Equal("死亡笔记", HomeResumeText.Title(episode));
-            Assert.Equal("S00:E01", HomeResumeText.Subtitle(episode));
+            Assert.Equal("S00E01", HomeResumeText.Subtitle(episode));
         });
 
         foreach (var numbers in new (int? Season, int? Episode)[] { (null, 29), (1, null), (null, null) })

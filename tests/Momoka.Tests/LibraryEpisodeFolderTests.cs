@@ -52,7 +52,7 @@ internal static class LibraryEpisodeFolderTests
         {
             var item = new EmbyItem { Name = "地龙", Type = EmbyItemType.Episode, SeriesName = "异世界料理", ParentIndexNumber = 2, IndexNumber = 4 };
             Assert.Equal("异世界料理", LibraryCardText.Title(item, [LibraryField.Title], LibrarySection.Episodes));
-            Assert.Equal("S02:E04 - 地龙", LibraryCardText.Subtitle(item, [LibraryField.Title], LibrarySection.Episodes));
+            Assert.Equal("S02E04 - 地龙", LibraryCardText.Subtitle(item, [LibraryField.Title], LibrarySection.Episodes));
             Assert.Equal("", LibraryCardText.Title(item, [], LibrarySection.Episodes));
             Assert.Equal("", LibraryCardText.Subtitle(item, [], LibrarySection.Episodes));
         });

@@ -69,10 +69,10 @@ internal static class LibraryUpcomingTests
         {
             var item = new EmbyItem { Name = " 来自远方的恐怖分子 ", SeriesName = " JOJO的奇妙冒险 ", ParentIndexNumber = 6, IndexNumber = 5 };
             Assert.Equal("JOJO的奇妙冒险", LibraryUpcoming.Title(item));
-            Assert.Equal("S06:E05 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S06E05 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             Assert.Equal(" 来自远方的恐怖分子 ", item.Name);
             item.IndexNumberEnd = 7;
-            Assert.Equal("S06:E05–07 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S06E05–07 - 来自远方的恐怖分子", LibraryUpcoming.Subtitle(item));
             item.SeriesName = null;
             item.ParentIndexNumber = null;
             item.IndexNumberEnd = null;
@@ -84,7 +84,7 @@ internal static class LibraryUpcomingTests
             Assert.Equal("", LibraryUpcoming.Subtitle(item));
             item.ParentIndexNumber = 0;
             item.IndexNumber = 1;
-            Assert.Equal("S00:E01", LibraryUpcoming.Subtitle(item));
+            Assert.Equal("S00E01", LibraryUpcoming.Subtitle(item));
         });
         Test("电视预告：图片优先单集，其次继承剧图且使用真正所属 ID", () =>
         {

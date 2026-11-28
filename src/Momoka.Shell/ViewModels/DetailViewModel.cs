@@ -2078,7 +2078,7 @@ public sealed partial class DetailViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 副标题的字号. On an episode page this line is 「S02:E07 - 集名」, which is the one thing the reader
+    /// 副标题的字号. On an episode page this line is 「S02E07 - 集名」, which is the one thing the reader
     /// came for — the headline above it only says which show — so it is set at 标题号 there. On a film or
     /// a show the same line is a genre list, background information, and stays at 正文号. Both numbers
     /// are read out of the theme rather than written here so the page keeps a single type scale.
@@ -2795,7 +2795,8 @@ public sealed partial class DetailViewModel : PageViewModel
         // 得等图。列表接口回来的条目已经带着 ImageTags，而这一页正是从那张列表上点进来的。
         HeroArt = SpreadsBackdrop(request.Item);
 
-        var episodes = new CardShelf(UiText.Translate("更多单集"), images, CardSize.WideWidth, wide: true);
+        var episodes = new CardShelf(UiText.Translate("更多单集"), images, CardSize.WideWidth, wide: true,
+            captionLeft: true);
         var cast = new CardShelf(UiText.Translate("演职人员"), images, CardSize.CastWidth,
             wide: false, indicators: false);
         var seasons = new CardShelf(UiText.Translate("全部剧季"), images, CardSize.PosterWidth, wide: false);
@@ -4527,7 +4528,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private void ToggleOverview() => Expanded = !Expanded;
 
     /// <summary>
-    /// The headline on an episode page — 「99.9 刑事专业律师」 above 「S02:E07 - …」 — opens 那部剧自己的页面.
+    /// The headline on an episode page — 「99.9 刑事专业律师」 above 「S02E07 - …」 — opens 那部剧自己的页面.
     /// Where that goes is <see cref="ItemDetail.TitleTarget"/>'s decision; this only hands it to the
     /// shell, the same way a card click does. 季页面不从这儿进（见那边的注），它的入口是剧页面上
     /// 「全部剧季」那一格。
