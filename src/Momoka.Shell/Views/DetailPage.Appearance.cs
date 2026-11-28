@@ -131,10 +131,11 @@ public sealed partial class DetailPage
         var contrast = _actionAccessibility.HighContrast;
         var tint = contrast ? _actionUiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background)
             : ThemeHost.ToColor(ShellPrefs.AppearanceColor(false, ViewModel.AppearanceSettings));
-        // 商店模式的按钮与选择框用固定的面色，与按钮材质那四项设置脱钩（2026-11-11 用户令）：
-        // 商店背景使用固定阅读渐变，设置页里那一整组也随显示模式收起。高对比度仍走系统实色。
+        // 沉浸档的按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令「这些按钮改成其他材质」：
+        // 亚克力那一档退役，设置页只剩颜色与底色浓度）。商店档仍用固定面色（2026-11-11 用户令）；
+        // 高对比度仍走系统实色。
         // 主播放键例外（2026-11-14 用户令「播放按钮改成主题色」）：它吃强调色面，和参考图里的主操作一样
-        // 是这一页唯一一块有颜色的键；其余按钮和闭合选择框仍是固定面色。
+        // 是这一页唯一一块有颜色的键；其余按钮和闭合选择框仍是半透明叠层或商店固定面色。
         var simple = !contrast && !ViewModel.AppearanceSettings.EnableImmersive;
         PaintActionActiveInk();
         PaintContinueInk();
@@ -146,9 +147,7 @@ public sealed partial class DetailPage
                 else brushes.ApplyFixedSurface();
             }
             else
-                brushes.Apply(contrast ? 100 : ViewModel.ControlBackgroundOpacity,
-                    !contrast && ViewModel.UseAcrylicControls, tint,
-                    ViewModel.ControlTintOpacity, ViewModel.ControlTintLuminosityOpacity);
+                brushes.Apply(contrast ? 100 : ViewModel.ControlBackgroundOpacity, tint: tint);
         }
         ViewModel.RefreshAppearance();
         PaintScrim();

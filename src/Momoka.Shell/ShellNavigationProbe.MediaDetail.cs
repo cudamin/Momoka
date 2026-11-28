@@ -163,11 +163,11 @@ internal sealed partial class ShellNavigationProbe
                 "MP 背景亚克力没有即时采用三项外观设置");
             foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
             {
-                Require(button.Resources["ButtonBackground"] is AcrylicBrush { Opacity: 1 } fill
-                    && (contrast || !fill.AlwaysUseFallback && fill.TintColor.R == 0x34
-                        && Math.Abs(fill.TintOpacity - 0.43) < 0.000001
-                        && Math.Abs((fill.TintLuminosityOpacity ?? -1) - 0.59) < 0.000001),
-                    button.Name + " 没有跟随按钮亚克力三项设置");
+                // 按钮固定走半透明叠层（2026-11-28 用户令）：只跟颜色与底色浓度，亚克力三项已退役。
+                Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
+                    && (contrast || fill.FallbackColor.R == 0x34 && fill.FallbackColor.G == 0x56
+                        && fill.FallbackColor.B == 0x78 && Math.Abs(fill.Opacity - 0.27) < 0.000001),
+                    button.Name + " 没有按半透明叠层读取按钮颜色与浓度");
                 Require(button.Foreground is SolidColorBrush, button.Name + " 没有独立的可访问前景画刷");
             }
             var buttonFill = Get<Button>(page, "MoreActions").Resources["ButtonBackground"];
@@ -180,15 +180,14 @@ internal sealed partial class ShellNavigationProbe
                 && ReferenceEquals(backdropFill, scrim.Background), "滚动刷新前景时重建或重置了按钮／背景材质");
             scroll.ChangeView(null, offset, null, true);
             await LayoutAsync(page);
-            ui.UseAcrylicControls = false;
             ui.ControlBackgroundOpacity = 47;
             ShellPrefs.ApplyAppearance(ui);
             await LayoutAsync(page);
             foreach (var button in Get<WrapRow>(page, "DetailActions").Children.OfType<Button>())
                 Require(button.Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } fill
                     && Math.Abs(fill.Opacity - (contrast ? 1 : 0.47)) < 0.000001,
-                    button.Name + " 没有即时切换半透明叠层和底色不透明度");
-            Require(contrast || scrim.Background is AcrylicBrush, "切换按钮材质改变了背景图亚克力");
+                    button.Name + " 没有即时跟随半透明叠层的底色不透明度");
+            Require(contrast || scrim.Background is AcrylicBrush, "调按钮底色改变了背景图亚克力");
         }
         finally
         {
@@ -675,7 +674,7 @@ internal sealed partial class ShellNavigationProbe
                 "简洁模式又给页面挂了局部材质");
             RequireStoreDetailCards(page, ["SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel"]);
             Require(fade.Visibility == Visibility.Collapsed, "简洁模式没有图，图下沿的渐变却还画着");
-            // 简洁模式的按钮同样是那支固定面色（2026-11-11 用户令），不读按钮材质那四项设置。
+            // 简洁模式的按钮同样是那支固定面色（2026-11-11 用户令），不读按钮颜色与浓度（亚克力参数已于 2026-11-28 退役）。
             RequireFixedSurface(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>());
             Require(hero.MinHeight <= 0.5, "简洁模式仍按背景图让开第一屏");
             Require(overview.VerticalAlignment == VerticalAlignment.Top, "简洁模式的简介没有顶对齐");
@@ -720,12 +719,12 @@ internal sealed partial class ShellNavigationProbe
             RequireSubscriptionBodyLayout(page, false);
             Require(Get<Border>(page, "DetailBackdropScrim").Background is SolidColorBrush,
                 "窄窗背景仍在使用亚克力而非实色阅读罩");
-            // 切回沉浸模式：按钮回到按钮材质那一组设置（简洁模式那套固定玻璃不再生效）。
+            // 切回沉浸模式：按钮固定走半透明叠层，跟底色浓度走（简洁模式那套固定玻璃不再生效）。
             if (!new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
                 Require(Get<WrapRow>(page, "DetailActions").Children.OfType<Button>().First()
-                    .Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: false } restoredFill
-                    && Math.Abs(restoredFill.TintOpacity - settings.Ui.ControlTintOpacity / 100) < 0.000001,
-                    "切回沉浸模式后按钮没有回到按钮材质设置");
+                    .Resources["ButtonBackground"] is AcrylicBrush { AlwaysUseFallback: true } restoredFill
+                    && Math.Abs(restoredFill.Opacity - settings.Ui.ControlBackgroundOpacity / 100) < 0.000001,
+                    "切回沉浸模式后按钮没有回到半透明叠层");
             Require(strips.Count > 0 && strips[^1] == TitleStrip.OnScrim, "有图的窄窗没有把标题栏换成浅墨");
             readings.Add($"沉浸 760：页宽 {media.PageWidth:0}、图 {image.ActualHeight:0}、头部下限 {hero.MinHeight:0}");
             await SaveProbeScreenAsync("mp-subscription-mode-immersive-760.png");
