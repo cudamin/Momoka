@@ -1,3 +1,17 @@
+## 2026-11-28 设置新增「封面文字对齐」（分支待合并）
+
+用户令「在设置中新增居中还是向左对齐的选项，然后合并」。工作树与分支同前（`doubao/center-cover-text`），产品提交 `7166d45`，接在居中产品 `f9dd966` 与体验版记录 `d6b922d` 之后。
+
+**改法。** Core 新增 `Momoka.Infrastructure.CardCaption`：`Center="center"`、`Left="left"`、缺省居中、`Normalize` 大小写不敏感且认不出回居中、`Apply` 值变才广播 `Changed`。`UiSettings.CardCaptionAlignment` 接在 UI 动画后，随存档、偏好备份与恢复默认往返；`SettingsMigration.Normalize` 补一行，缺键旧文件回居中——正是该键出现前产品已经改成的排法。`CardItem` 的 `TitleAlignment`（`Center`/`Left`）与 `TextMargin`（非卡式版式纵向 4/8 DIP）改由 `CardCaption.LeftAligned` 取值；静态构造订阅 `Changed`，构造时把 `this` 放进弱引用表，换档时倒序清死项后对活卡各喊 `PropertyChanged(TitleAlignment)` 与 `TextMargin`，已打开的媒体库、详情与人物页当场换边，不重建货架、不重读服务器。`PosterCard` 四行与音乐库 `MusicTileTemplate` 两行改回 `{x:Bind Card.TitleAlignment／TitleAlignment, Mode=OneWay}`。启动 `App.xaml.cs` 与 `ShellPrefs.Apply` 首步先落地这一档，第一帧不跳；设置行只写 `ui.CardCaptionAlignment` 再 `CardCaption.Apply`，刻意不调 `ShellPrefs.Apply`。设置卡「UI 动画」后新增「封面文字对齐」下拉（居中／向左对齐），说明写「改完当场生效，不动货架、不重读媒体库」，分区说明同步；`SettingsEnglish.json` 补 4 个新键与改后的分区说明，旧说明键暂留。索引页探针的居中断言改成按当前那一档量实际 `TitleLine`，默认仍是居中。
+
+**测试。** `SettingsTests` 新增「规整：封面文字对齐只认居中与向左，缺省居中」：默认值、`LEFT` 归一、认不出回居中、重复同档不广播、切左切回共两声；`SettingsPageStateTests` 界面卡源码接线补「封面文字对齐在卡里、写入当场 `CardCaption.Apply`、两个档位写全」；`CardPresentationTests` 把「四行都居中」改成「四行都跟着『封面文字对齐』走，默认居中」：四行与音乐格两行必须绑 `TitleAlignment`，默认 `Center`／`TextMargin(0,4,0,0)`，`Apply(Left)` 后变 `Left`／`(0,8,0,0)` 且卡片收到两条 `PropertyChanged`，结尾恢复居中（静态状态不泄漏给同进程其他用例）。
+
+**验证。** 全方案 Release 0 警告；首轮 3 错误＝本批测试两处断言写法（`Assert.Contains` 在这套自制 harness 里只有字符串版，已改 `Assert.True(list.Contains(...))`）＋ master 既有 R046 源 pin（`LibMpvBackend.cs` actual `67871a12…` vs pin `84ececff…`，非本批）。修正后 `Momoka.PageContractTests` 0 警告 0 错误、**436/436**；主 `Momoka.Tests` **5419/5419**、0 失败 0 跳过（164243 ms，较分支前多本批新增 1 条）；`settings-page-state-fixture` **90/90**（含「界面语言完整审计」，界面语言仍是界面卡最后一行）、`settings-search-fixture` **23/23**；`dotnet format whitespace --verify-no-changes` 与 `tools/check-diff.ps1`（14 文件）退出 0。
+
+**运行证据。** 本树 Release 输出启动，顶层窗口标题 `Momoka`。用 UI Automation 进「设置 → 界面」：`settings-alignment.png` 目视「封面文字对齐」行排在 UI 动画之下、下拉显示「居中」、说明完整；选「向左对齐」后回主页，`home-left-aligned.png` 目视「继续观看」「最近添加」货架的标题与季集行都改到左侧、纵向留白变宽；再选回「居中」，`%LOCALAPPDATA%\Momoka\settings.json` 回读 `CardCaptionAlignment: center`，日志记「设置已保存」。退出时 `CloseMainWindow` 六秒未退，按老规矩 `Stop-Process` 收掉本树实例（非正常退出路径）。
+
+**未做。** 未跑探针或逐页验收（日常 UI 默认不跑）；浅色、高对比、五主题、英文界面、760/600 窄窗、跨 DPI 的实际观感未验；体验版 `封面文字居中.lnk` 仍是 `d6b922d` 旧发布，不含本设置项，未刷新；未推送。**待合并**。
+
 ## 2026-11-28 封面说明文字全应用居中（分支未合并／待统一验证）
 
 用户令「主页和媒体库详情页封面下方的文本改为居中」，要求先读项目规则、新增工作树分支并在该分支里动手；澄清「媒体库详情页」时选定「全部封面卡」，范围于是是主页、媒体库页面、条目详情页（含人物页）与音乐库专辑格，不是某一个页。工作树 `C:\Users\89400\.doubao\worktrees\center-cover-text\Momoka`，分支 `doubao/center-cover-text`，基点 master `831d5e5`，产品提交 `f9dd966`。
