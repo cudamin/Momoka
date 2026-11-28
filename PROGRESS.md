@@ -1,3 +1,17 @@
+## 2026-11-28 订阅悬停预览的编辑订阅键改为铅笔图标＋「订阅」（分支 doubao/subscribe-icon，日常界面批次，待合并）
+
+用户附主页订阅悬停预览截图一句：「这个编辑订阅按钮改为 图标+订阅」。工作树 `C:\Users\89400\.doubao\worktrees\subscribe-icon\Momoka`，分支 `doubao/subscribe-icon`，基点 master `ee37e4c`，产品提交 `6349fa4`。
+
+**改法。** `CardPreview.xaml` 里订阅预览右上角那颗键把 `Content="编辑订阅"` 换成内联内容：铅笔字形 `E70F`（与详情页、更多菜单的「编辑」同一个图标）＋名词「订阅」，图标＋字沿用同一格播放键的排法（横向 `StackPanel`、间距 8、图标字号 `EgCaptionFontSize`）。按钮仍接 `EgPreviewActionButtonStyle`（40 高、14,8 内边距、10 圆角），外层 19 内边距与 `ShowEditSubscription()` 按实测宽度给标题让位的逻辑都没动——字变短，标题自然多占一点。动作语义没有丢：按钮的 `AutomationProperties.Name` 与 `ToolTipService.ToolTip` 仍走 resw 写「编辑订阅」（英文 `Edit subscription`），可见字单独一个键 `CardPreview_EditSubscriptionLabel.Text` 写「订阅」／`Subscription`；原来的 `CardPreview_EditSubscription.Content` 键在两份 resw 里一并退役。详情页那颗「编辑订阅」按钮用的是本页 `EgEditActionContent` 模板，这次没有为悬停键新造共享模板，按 `CardPreview` 内既有播放键的写法就近实现。
+
+**测试。** `HoverMotionTests` 那条订阅悬停契约改成按按钮块断言：按钮块内含 `Glyph="&#xE70F;"`、`x:Uid="CardPreview_EditSubscriptionLabel"`、`Spacing="8"`，不再有 `Content="编辑订阅"`；两份 resw 都含标签／无障碍名称／提示三个键，且 `CardPreview_EditSubscription.Content` 已不存在。
+
+**闸门与回归。** Shell Release/x64 **0 警告 0 错误**；`Momoka.PageContractTests` 建与跑 **438/438**、0 失败 0 跳过；主 `Momoka.Tests` **5432/5432**、0 失败 0 跳过（162636 ms，`artifacts/code-review/subscribe-icon-tests.log`；其中 `UiLanguageTests` 的「中英资源键、非空译文与格式占位符一致」覆盖这次三个键）；架构专项 **7/7**（Core/Shell 均为本树 19:22／19:24 的 Release 产物）；`dotnet format whitespace --verify-no-changes` 退出 0，`git diff --check` 干净。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 订阅图标` 通过：549 文件／291.8 MB，`verify-publish` 批准 mpv 清单 60 文件，`ProductVersion=0.3.4+6349fa4e8befd12fb5df6cae89d01c45d836cbea`，`Momoka.exe` 668160 字节 SHA256 `E7A1892FDE488CEA7BEE7EF7F1176602AC241BA8A441F30E8479F3684C5C01E5`，`Momoka.dll` 10494976 字节 SHA256 `33E67A48888E4EBFB39B4716DD90E1AED200249650F274341F7ADE17A8A999CE`；桌面 `订阅图标.lnk` 的目标与工作目录回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 日常 UI 按规则没跑探针与验收截图：真实订阅悬停时的观感（图标笔画、字距、按钮宽度与标题让位）、五套固定深色与跟随系统深浅、高对比、760/600 窄窗、英文界面、跨 DPI、Narrator／触摸都没实屏核过。分支未合入 master、未推送；工作树、分支与 `订阅图标.lnk` 保留待合并后清理。
+
 ## 2026-11-28 更多菜单加「移除识别」、识别弹窗行动键进底栏（主树 master，已合并／待统一验证）
 
 用户令两条：「1.参考网页端源码在更多按钮菜单中新增移除识别按钮（集是没有这个按钮的，具体哪些地方要加你参考源码）2.移除识别页面的 移除识别 按钮，搜索按钮调整大小后移动到取消按钮左边，完了自动合并」。同一工作树 `C:\Users\89400\.doubao\worktrees\dialog-button-radius\Momoka`、分支 `doubao/dialog-button-radius`，接在上一批（`de634ac`／`1d20b54`）之后。
