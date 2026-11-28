@@ -1,3 +1,17 @@
+## 2026-11-28 集号展示改为补零无冒号 S01E02（工作树分支，待合并／待统一验证）
+
+用户令「去掉冒号，统一用 S01E02」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `28d9cbe`（合并提交 `8357a15` 之后又并入了封面居中与集列表日期时长），产品提交 `7c08fe5`。
+
+**改法。** 前一轮为展示新增的 `EmbyItem.EpisodeDisplayCode`（`S01:E02`）整体删除，库墙副标题、媒体库设置的标题/集号列、推荐与继续观看、悬停资料、详情播放按钮改回统一的 `EpisodeCode`；`CardPreviewText` 的悬停说明同步。`ItemDetail.EpisodeLabel` 改为 `S{season:00}E{number:00}`（如 `S01E02`，后接「 - 集名」），`LibraryUpcoming` 改为补零无冒号（`S06E05`、范围 `S06E05–07`、无季号 `E05`）。首页「接下来看」仍是第一行剧名、第二行 `S01E02 - 集名`，只接管 Jellyfin 单集。`EpisodeCode` 保持 `S01E02`，下载文件名、播放页标题与播放菜单不走展示层，避免冒号被 Windows 换成空格。探针断言与源码注释同步改回 `S01E07`、`S06E05`、`S01E02`；`docs/Jellyfin支持.md` 与 `docs/开发与验证.md` 的当前口径一并改回。
+
+**测试。** `HomeNextUpTextTests`、`HomeResumeTextTests`、`HomeCarouselTests`、`ItemDetailTests`、`LibraryDisplayTests`、`LibraryFavoritesTests`、`LibraryRecommendedTests`、`LibraryResumePagingTests`、`LibraryUpcomingTests`、`LibraryEpisodeFolderTests`、`CardPreviewTextTests`、`EmbyTests` 与 `Momoka.DetailStickyHeaderTests` 全部改回 `S01E01`／`S01E02`／`S02E05`／`S06E05–07` 等无冒号补零断言，删除 `EpisodeDisplayCode` 的两条断言。
+
+**验证。** Shell 与 `Momoka.Tests` Release 编译均 0 警告 0 错误；主 `Momoka.Tests` **5429/5429**、0 失败 0 跳过（176950 ms，`artifacts/episode-code-nocolon-tests.log`）；首页专项夹具 **30 通过／23 失败**，本用例「主页接下来看：Jellyfin 照网页端关 resumable、带 365 天起点」通过，23 条仍为该夹具独立运行的既有「单线程夹具等待超时」（`artifacts/episode-code-nocolon-resume-fixture.log`）；`tools/quality.ps1 -SkipBuild` **8/8**（`artifacts/quality/20261128-170846`）。套件总数比上一轮 5428 多 1，来自 master `28d9cbe` 的集列表用例。
+
+**体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+7c08fe5`，`Momoka.exe` 668160 字节 SHA256 `5894B696C42D47AA017B642A7793E72D93383369D0AC2C1BA7124D8ECD8640DD`，`Momoka.dll` 10486784 字节 SHA256 `EE25FBF885FE37881EB0A5D184E46AA8275C069A2F06C9CBE9F44B58923DD88A`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
+
+**未做。** 未在实机截图核对无冒号后的卡片排版；五主题、高对比、英文界面、760/600 窄窗与跨 DPI 的实际观感未验；未合并 master、未推送。
+
 ## 2026-11-28 设置新增「封面文字对齐」（主树 master，已合并／待统一验证）
 
 用户令「在设置中新增居中还是向左对齐的选项，然后合并」。工作树与分支同前（`doubao/center-cover-text`），产品提交 `7166d45`，接在居中产品 `f9dd966` 与体验版记录 `d6b922d` 之后。
