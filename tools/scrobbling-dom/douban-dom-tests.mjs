@@ -145,6 +145,7 @@ function environment(options = {}) {
     cookie: options.cookie ?? `other=synthetic; ck=${encodeURIComponent(Secret)}`,
     querySelector(selector) {
       if (selector === 'h1 [property="v:itemreviewed"]') return subject;
+      if (selector === 'h1 .year') return { textContent: options.year ?? '(2024)' };
       if (selector === 'link[rel="canonical"]') return { href: options.canonical ?? 'https://movie.douban.com/subject/8/' };
       if (selector === '#info') return { innerText: options.info ?? '季数: 1\n集数: 12\n单集片长: 24分钟' };
       throw new Error(`Unexpected document selector: ${selector}`);
@@ -200,6 +201,44 @@ test('metadata keeps unknown count null', async () => {
   const message = await fixture.run(scripts.Metadata);
   assert.equal(message.state, 'metadata');
   assert.equal(message.count, null);
+});
+
+test('metadata confirms year on the subject page and rejects a different canonical origin', async () => {
+  assert.equal((await environment().run(scripts.Metadata)).year, 2024);
+  assert.equal((await environment({ year: '未知' }).run(scripts.Metadata)).year, null);
+  const foreign = await environment({ canonical: 'https://other.invalid/subject/8/' }).run(scripts.Metadata);
+  assert.equal(foreign.title, undefined);
+});
+
+function completeSearch(data, search = '?search_text=' + encodeURIComponent('测试作品') + '&cat=1002') {
+  const messages = [];
+  const context = vm.createContext({
+    location: { origin: 'https://search.douban.com', pathname: '/movie/subject_search', search },
+    URL, URLSearchParams, window: { __DATA__: data },
+    chrome: { webview: { postMessage(raw) { messages.push(JSON.parse(raw)); } } }
+  });
+  vm.runInContext(scripts.CompleteSearch ?? scripts.Search, context, { timeout: 1000 });
+  assert.equal(messages.length, 1);
+  return messages[0];
+}
+
+const searchTv = { id: 8, title: '测试作品\u200e (2024)', url: 'https://movie.douban.com/subject/8/', labels: [{ text: '剧集' }] };
+test('automatic search returns every TV candidate including unknown years and strips the display year', () => {
+  const other = { ...searchTv, id: 9, title: '同名条目', url: 'https://movie.douban.com/subject/9/' };
+  const result = completeSearch({ start: 0, count: 15, total: 2, items: [searchTv, other] });
+  assert.equal(result.state, 'results');
+  assert.deepEqual(result.candidates.map(item => [item.id, item.title, item.year]), [[8, '测试作品', 2024], [9, '同名条目', null]]);
+});
+
+test('automatic search rejects incomplete, ambiguous or malformed pages before returning a candidate', () => {
+  const page = { start: 0, count: 15, total: 1, items: [searchTv] };
+  for (const data of [{ ...page, total: 111 }, { ...page, total: undefined }, { ...page, start: 15 },
+    { ...page, total: 2, items: [searchTv, { id: 9, labels: [] }] },
+    { ...page, total: 2, items: [searchTv, searchTv] },
+    { ...page, total: 2, items: [searchTv, { ...searchTv, id: 9, url: 'https://elsewhere.invalid/subject/9/' }] }]) {
+    assert.deepEqual(completeSearch(data).candidates, []);
+  }
+  assert.equal(completeSearch(undefined).state, 'search');
 });
 
 test('search returns only validated TV subjects with public metadata', () => {

@@ -717,6 +717,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (_disposed) return;
         Activate();
         if (!ReferenceEquals(_capabilities, capabilities)) _administrationPages.Clear();
+        if (!ReferenceEquals(_settings?.Settings, settings.Settings)) _bangumiSecret = null;
         _settings = settings;
         _secretProtector = protector ?? DpapiSecretProtector.Instance;
         _shaders = shaders;

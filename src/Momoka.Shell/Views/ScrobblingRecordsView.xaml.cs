@@ -61,7 +61,7 @@ public sealed partial class ScrobblingRecordsView : UserControl
         foreach (var row in _rows) existing[row.Record] = row;
         _rows = records.Select(record => existing.TryGetValue(record, out var row) ? row : ToRow(record)).ToArray();
 
-        RecordsSummary.Text = string.Format(UiText.Translate("本次运行已保留 {0} / {1} 条，退出应用后清空。"),
+        RecordsSummary.Text = string.Format(UiText.Translate("已保留 {0} / {1} 条记录。"),
             records.Count, ScrobblingService.RecordLimitPerProvider);
         for (var index = 0; index < Filters.Length; index++)
         {

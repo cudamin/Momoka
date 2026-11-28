@@ -3526,9 +3526,6 @@
   <data name="SettingsPage_UseAutomaticValue.Content" xml:space="preserve">
     <value>自动</value>
   </data>
-  <data name="SettingsPage_SecretInput.PlaceholderText" xml:space="preserve">
-    <value>输入新密钥</value>
-  </data>
   <data name="SettingsPage_SaveSecret.Content" xml:space="preserve">
     <value>保存密钥</value>
   </data>

@@ -36,26 +36,41 @@ public static class DoubanProtocol
             || login && uri.Host is "accounts.douban.com" or "www.douban.com");
 
     /// <summary>Reads bounded site search results; no cookies, DOM fragments, or mutations leave WebView.</summary>
-    public static string SearchScript(string query, string nonce) => $$"""
+    public static string SearchScript(string query, string nonce, bool requireComplete = false) => $$"""
         (() => {
           const nonce = {{JsonSerializer.Serialize(nonce)}};
           const query = {{JsonSerializer.Serialize(query)}};
+          const complete = {{JsonSerializer.Serialize(requireComplete)}};
           const send = value => chrome.webview.postMessage(JSON.stringify({ nonce, ...value }));
+          const incomplete = () => send({state:'results', candidates:[]});
           if (location.origin !== 'https://search.douban.com' || location.pathname !== '/movie/subject_search'
               || new URLSearchParams(location.search).get('cat') !== '1002'
               || new URLSearchParams(location.search).get('search_text') !== query) { send({state:'origin'}); return; }
           const data = window.__DATA__;
           if (!data || !Array.isArray(data.items)) { send({state:'search'}); return; }
+          if (complete && (data.total !== data.items.length || data.total > 20
+              || !Number.isSafeInteger(data.count) || data.count < data.total
+              || (data.start ?? 0) !== 0 || new URLSearchParams(location.search).has('start'))) { incomplete(); return; }
           const candidates = [];
           for (const item of data.items.slice(0, 20)) {
-            if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || typeof item.title !== 'string'
-                || !item.title.trim() || typeof item.url !== 'string') continue;
-            const labels = Array.isArray(item.labels) ? item.labels.map(label => label?.text).filter(value => typeof value === 'string') : [];
-            if (!labels.includes('剧集')) continue;
-            const url = new URL(item.url, location.origin);
-            if (url.origin !== 'https://movie.douban.com' || url.pathname !== '/subject/'+item.id+'/') continue;
-            const yearMatch = item.title.match(/[（(](\d{4})[）)]\s*$/);
-            candidates.push({id:item.id,title:item.title.trim(),year:yearMatch ? Number(yearMatch[1]) : null,detail:typeof item.abstract === 'string' ? item.abstract.slice(0,240) : null});
+            const labels = Array.isArray(item?.labels) ? item.labels.map(label => label?.text) : [];
+            if (!labels.includes('剧集')) {
+              if (complete && !labels.includes('电影')) { incomplete(); return; }
+              continue;
+            }
+            const title = typeof item.title === 'string' ? item.title.replace(/[\u200e\u200f]/g, '').trim() : '';
+            let url;
+            try { if (typeof item.url === 'string') url = new URL(item.url, location.origin); } catch { /* malformed candidate */ }
+            if (!Number.isSafeInteger(item.id) || item.id <= 0 || !title || title.length > 240
+                || url?.origin !== 'https://movie.douban.com' || url.username || url.password || url.pathname !== '/subject/'+item.id+'/'
+                || (complete && (labels.includes('电影') || candidates.some(candidate => candidate.id === item.id)))) {
+              if (complete) { incomplete(); return; }
+              continue;
+            }
+            const yearMatch = title.match(/[（(](\d{4})[）)]\s*$/);
+            const name = complete && yearMatch ? title.slice(0,yearMatch.index).trim() : title;
+            if (!name && complete) { incomplete(); return; }
+            candidates.push({id:item.id,title:name,year:yearMatch ? Number(yearMatch[1]) : null,detail:!complete && typeof item.abstract === 'string' ? item.abstract.slice(0,240) : null});
           }
           send({state:'results',candidates});
         })();
@@ -69,10 +84,11 @@ public static class DoubanProtocol
           if (location.origin !== 'https://movie.douban.com' || location.pathname !== '/subject/'+id+'/') { send({state:'origin'}); return; }
           const title = document.querySelector('h1 [property="v:itemreviewed"]')?.textContent?.trim();
           const canonical = document.querySelector('link[rel="canonical"]')?.href;
-          if (!title || (canonical && new URL(canonical).pathname !== '/subject/'+id+'/')) { send({state:'metadata'}); return; }
+          if (!title || (canonical && canonical !== location.origin+'/subject/'+id+'/')) { send({state:'metadata'}); return; }
+          const year = document.querySelector('h1 .year')?.textContent?.trim().match(/^[（(](\d{4})[）)]$/);
           const info = document.querySelector('#info')?.innerText || '';
           const count = info.match(/(?:^|\n)\s*集数\s*[:：]\s*(\d+)\s*(?:\n|$)/);
-          send({state:'metadata', title, count: count ? Number(count[1]) : null});
+          send({state:'metadata', title:title.replace(/[\u200e\u200f]/g, '').trim(), count: count ? Number(count[1]) : null, year:year ? Number(year[1]) : null});
         })();
         """;
 

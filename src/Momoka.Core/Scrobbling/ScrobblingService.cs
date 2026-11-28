@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -9,8 +10,6 @@ namespace Momoka.Scrobbling;
 /// <summary>Finds a unique site subject from the playing library episode before any external write.</summary>
 public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 {
-    public const int RecordLimitPerProvider = 100;
-
     private readonly AppSettings _settings;
     private readonly ISecretProtector _protector;
     private readonly BangumiClient _bangumi;
@@ -18,8 +17,6 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     private readonly IScrobblingIdentityLookup? _identityLookup;
     private readonly Action<ScrobblingProvider?, ScrobblingRecordOutcome, string>? _notifyIssue;
     private readonly TimeSpan _syncTimeout;
-    private readonly object _recordsGate = new();
-    private readonly List<ScrobblingRecord> _records = [];
     private Snapshot _snapshot;
     private string _lastStatus = "尚未同步观看记录";
     private volatile bool _disposed;
@@ -44,7 +41,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
     internal ScrobblingService(AppSettings settings, ISecretProtector protector, BangumiClient bangumi,
         IDoubanScrobblingClient douban, Action<ScrobblingProvider?, ScrobblingRecordOutcome, string>? notifyIssue,
-        TimeSpan? syncTimeout = null, IScrobblingIdentityLookup? identityLookup = null)
+        TimeSpan? syncTimeout = null, IScrobblingIdentityLookup? identityLookup = null, string? recordsPath = null)
     {
         _settings = settings;
         _protector = protector;
@@ -54,20 +51,14 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         _identityLookup = identityLookup;
         _syncTimeout = syncTimeout ?? TimeSpan.FromSeconds(45);
         _snapshot = Capture();
+        _recordsPath = recordsPath;
+        _recordsBackupPath = recordsPath is null ? null : Path.ChangeExtension(recordsPath, ".backup.json");
+        if (TryLoadRecords() && _records.Count > 0)
+            _lastStatus = ProviderName(_records[^1].Provider) + "：" + _records[^1].Detail;
     }
 
     public string LastStatus => Volatile.Read(ref _lastStatus);
     public event Action? Changed;
-
-    public IReadOnlyList<ScrobblingRecord> GetRecords(ScrobblingProvider provider)
-    {
-        lock (_recordsGate) return _records.Where(record => record.Provider == provider).Reverse().ToArray();
-    }
-
-    public ScrobblingRecord? GetLatestRecord(ScrobblingProvider provider)
-    {
-        lock (_recordsGate) return _records.FindLast(record => record.Provider == provider);
-    }
 
     public void SetDoubanSessionChanging(bool changing)
     {
@@ -179,7 +170,17 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 RecordLookupIssue(ScrobblingRecordOutcome.Skipped, "MoviePilot 无法确认播放作品或季集，已跳过同步");
                 return null;
             }
-            return match.ConnectionStamp == stamp ? new(episode, series, match) : null;
+            if (match.ConnectionStamp != stamp) return null;
+            if (!forBangumi && !requireEpisode && match is { DoubanId: null, DoubanLookupFailed: false, DoubanSearch: { } search })
+            {
+                var found = await RunStageAsync(async () => new LookupResult(match with
+                { DoubanId = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false) }),
+                    Current, token, _ => "豆瓣网站查询失败，请检查登录状态后重试", "豆瓣网站查询超时，已跳过同步",
+                    reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
+                if (found?.Match is not { } resolved || !Current() || token.IsCancellationRequested) return null;
+                match = resolved;
+            }
+            return new(episode, series, match);
         }
 
         async Task Sync(bool completed, CancellationToken token)
@@ -226,6 +227,9 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                     "MoviePilot 核实豆瓣末集失败，请检查连接和豆瓣数据源");
                 return;
             }
+            // The same verified single-season identity can reuse the website ID established at start.
+            if (match.Identity.DoubanId is null && started.Identity.DoubanSearch is { } search && match.Identity.DoubanSearch == search)
+                match = match with { Identity = match.Identity with { DoubanId = subjectId } };
             if (match.Identity.DoubanId != subjectId || match.Identity.TmdbId != started.Identity.TmdbId
                 || match.Identity.MediaSource != started.Identity.MediaSource)
             {
@@ -275,6 +279,24 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
     private sealed record LookupResult(MoviePilotScrobblingMatch? Match);
     private sealed record LibraryEpisode(PlayingEpisode Episode, EmbyItem? Series);
+
+    private async Task<long?> FindDoubanSubjectAsync(DoubanSubjectLookup lookup, Func<bool> current, CancellationToken token)
+    {
+        bool TitleAgrees(string title)
+        {
+            var name = title.Trim().Normalize(NormalizationForm.FormKC);
+            var original = lookup.OriginalTitle;
+            return string.Equals(name, lookup.Title, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, original, StringComparison.OrdinalIgnoreCase)
+                || original is not null && string.Equals(name, $"{lookup.Title} {original}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        var candidates = await _douban.SearchCompleteSubjectsAsync(lookup.Title, token).ConfigureAwait(false);
+        var matches = candidates.Where(item => TitleAgrees(item.Title) && (item.Year is null || item.Year == lookup.Year)).Take(2).ToArray();
+        if (matches is not [var candidate] || candidate.Id <= 0 || candidate.Year != lookup.Year || !current() || token.IsCancellationRequested) return null;
+        var subject = await _douban.SubjectAsync(candidate.Id, token).ConfigureAwait(false);
+        return subject.Id == candidate.Id && subject.Year == lookup.Year && TitleAgrees(subject.Title) ? subject.Id : null;
+    }
 
     private static async Task<LibraryEpisode?> ReadEpisodeAsync(EmbyClient client, PlayingEpisode episode, CancellationToken token)
     {
@@ -361,18 +383,31 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 return new(0, null, "没有找到 TMDB 对应的唯一 Bangumi 单集，已跳过同步");
         }
         if (identity.BangumiId is not { } id)
-            return new(0, null, "MoviePilot 未确认对应的 Bangumi 作品，已跳过同步");
+        {
+            if (identity.BangumiEpisodeLookup is not { } lookup)
+                return new(0, null, "MoviePilot 未确认对应的 Bangumi 作品，已跳过同步");
+            var target = await _bangumi.FindEpisodeByMetadataAsync(lookup, null, access, token).ConfigureAwait(false);
+            return target is { } matched ? new(matched.SubjectId, matched.EpisodeId) : new(0, null);
+        }
         // Series-level identity alone cannot convert a second season or a split season.
         if (identity.Season != 1 || identity.TmdbId.HasValue && (identity.TmdbEpisodeId is null || identity.TmdbSeasonLastEpisode is null))
-            return new(0, null, "对应集号无法确认，已跳过");
+            return await MatchWithinSubjectAsync(id).ConfigureAwait(false);
+
         var subjectInfo = await _bangumi.SubjectAsync(id, access, token).ConfigureAwait(false);
         var count = identity.TmdbSeasonLastEpisode ?? await scope.ExecuteAsync(
             (client, libraryToken) => ReadSingleFirstSeasonCountAsync(client, match.Episode, libraryToken), token).ConfigureAwait(false);
         if (count is not > 0 || subjectInfo.EpisodeCount is not { } siteCount
             || siteCount != count && !(siteCount > count && string.Equals(match.Series.Status, "Continuing", StringComparison.OrdinalIgnoreCase)))
-            return new(0, null, "站点总集数与媒体库不一致，已跳过同步");
+            return await MatchWithinSubjectAsync(id, "站点总集数与媒体库不一致，已跳过同步").ConfigureAwait(false);
         var episodes = await _bangumi.GetEpisodesAsync(id, access, token).ConfigureAwait(false);
         return new(id, episodes.SingleOrDefault(episode => episode.Number == identity.Episode)?.Id);
+
+        async Task<BangumiTarget> MatchWithinSubjectAsync(long subjectId, string? skipReason = null)
+        {
+            var target = identity.BangumiEpisodeLookup is { } lookup
+                ? await _bangumi.FindEpisodeByMetadataAsync(lookup, subjectId, access, token).ConfigureAwait(false) : null;
+            return new(subjectId, target?.EpisodeId, skipReason);
+        }
     }
 
     private static async Task<int?> ReadSingleFirstSeasonCountAsync(EmbyClient client, PlayingEpisode episode, CancellationToken token)
@@ -454,32 +489,6 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (!_settings.Scrobbling.NotifyOnFailure) return;
         try { _notifyIssue?.Invoke(provider, outcome, reason); }
         catch (Exception) { /* The optional notification sink cannot change sync results or interrupt playback. */ }
-    }
-
-    private void AddRecord(ScrobblingProvider provider, string? title, int? episodeNumber,
-        ScrobblingRecordOutcome outcome, string detail)
-    {
-        var safeTitle = CleanRecordText(title, 160);
-        var safeDetail = CleanRecordText(detail, 240);
-        var record = new ScrobblingRecord(DateTimeOffset.UtcNow, provider, safeTitle, episodeNumber, outcome, safeDetail);
-        lock (_recordsGate)
-        {
-            _records.Add(record);
-            var providerRecords = _records.Count(item => item.Provider == provider);
-            if (providerRecords > RecordLimitPerProvider)
-            {
-                var oldest = _records.FindIndex(item => item.Provider == provider);
-                if (oldest >= 0) _records.RemoveAt(oldest);
-            }
-        }
-        SetStatus(ProviderName(provider) + "：" + safeDetail);
-    }
-
-    private static string CleanRecordText(string? value, int maxLength)
-    {
-        if (string.IsNullOrWhiteSpace(value)) return "未知作品";
-        var clean = new string(value.Where(character => !char.IsControl(character)).ToArray()).Trim();
-        return clean.Length <= maxLength ? clean : clean[..maxLength];
     }
 
     public void Dispose()

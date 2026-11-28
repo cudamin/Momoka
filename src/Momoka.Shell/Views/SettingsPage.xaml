@@ -716,7 +716,7 @@
                             <TextBlock Style="{StaticResource EgSettingNote}" Text="{x:Bind DisplayNote, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Spacing="8">
-                            <PasswordBox x:Uid="SettingsPage_SecretInput" x:Name="SecretInput" Password="{x:Bind Draft, Mode=TwoWay}" PlaceholderText="输入新密钥" AutomationProperties.Name="{x:Bind DisplayLabel}" VerticalAlignment="Center" />
+                            <PasswordBox x:Name="SecretInput" Password="{x:Bind Draft, Mode=TwoWay}" PlaceholderText="{x:Bind DisplayPlaceholder, Mode=OneWay}" AutomationProperties.Name="{x:Bind DisplayLabel}" VerticalAlignment="Center" />
                             <TextBlock Style="{StaticResource EgSettingNote}" Text="{x:Bind Status, Mode=OneWay}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button x:Uid="SettingsPage_SaveSecret" x:Name="SaveSecret" Command="{x:Bind CommitCommand}" Content="保存密钥" AutomationProperties.Name="{x:Bind SaveAutomationName}" />

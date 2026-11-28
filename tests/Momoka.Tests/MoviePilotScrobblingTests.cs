@@ -385,6 +385,45 @@ internal static class MoviePilotScrobblingTests
             transport.Answer(MappingPath, Mapping.Replace("\"tmdb_season\":2", "\"tmdb_season\":1", StringComparison.Ordinal));
             Assert.Null(fixture.Resolve()?.DoubanId);
         });
+        Test("MP 打格子：常规季名按父剧和对应季年份识别豆瓣，回读核对真实季号与名称", () =>
+        {
+            const string counterpart = """
+                {"media_source":"douban","media_id":"84","type":"电视剧","title":"示例剧 第二季","year":2025,"season":2}
+                """;
+            var tmdb = Series.Replace("\"year\":2024",
+                "\"year\":2024,\"season_info\":[{\"season_number\":2,\"name\":\"第 2 季\",\"air_date\":\"2025-01-13\",\"episode_count\":2}]",
+                StringComparison.Ordinal);
+            const string seasonEpisodes = """
+                [{"id":701,"season_number":2,"episode_number":1},{"id":702,"season_number":2,"episode_number":2}]
+                """;
+            // MoviePilot 附加查询中的季名，已带季的真实条目会暂时出现两次季名。
+            var searchResult = counterpart.Replace("示例剧 第二季", "示例剧 第二季 第二季", StringComparison.Ordinal);
+            using var transport = new StubTransport().Answer(SeriesDetail, tmdb).Answer(EpisodePath, seasonEpisodes)
+                .Answer("&media_source=douban", "[" + searchResult + "]").Answer(SiteDetail, counterpart).Answer(MappingPath, "null");
+            using var fixture = new ConnectedFixture(transport);
+            Assert.Equal(84L, fixture.Resolve(episode: 0)?.DoubanId);
+            Assert.Contains(Uri.EscapeDataString("示例剧 第2季"), transport.Only("&media_source=douban").Url);
+            Assert.Equal(0, transport.Count(EpisodePath));
+            var completed = fixture.Resolve(episode: 2);
+            Assert.Equal(84L, completed?.DoubanId);
+            Assert.Equal(2, completed?.TmdbSeasonLastEpisode);
+
+            foreach (var wrongDetail in new[]
+            {
+                counterpart.Replace("第二季", "第一季", StringComparison.Ordinal),
+                counterpart.Replace("\"season\":2", "\"season\":1", StringComparison.Ordinal),
+                counterpart.Replace("2025", "2024", StringComparison.Ordinal)
+            })
+            {
+                transport.Answer(SiteDetail, wrongDetail);
+                Assert.Null(fixture.Resolve(episode: 2)?.DoubanId);
+            }
+
+            transport.Answer(SiteDetail, counterpart);
+            var competitor = counterpart.Replace("\"84\"", "\"85\"", StringComparison.Ordinal);
+            transport.Answer("&media_source=douban", "[" + counterpart + "," + competitor + "]").Answer("/media/85?", competitor);
+            Assert.Null(fixture.Resolve(episode: 2)?.DoubanId);
+        });
         Test("MP 打格子：内嵌章节关系已收录的请求无需额外查 Bangumi 候选", () =>
         {
             const string series = """
@@ -438,6 +477,27 @@ internal static class MoviePilotScrobblingTests
             var result = fixture.Resolve(new Dictionary<string, string> { ["Tmdb"] = "42", ["Douban"] = "84" }, season: 1);
             Assert.Equal(84L, result?.DoubanId);
             Assert.Null(result?.DoubanEpisode);
+        });
+        Test("MP 打格子：媒体库直给豆瓣与 TMDB 同季编号时，没有共享关系也可核验", () =>
+        {
+            var sameSeason = Site.Replace("\"season\":1", "\"season\":2", StringComparison.Ordinal);
+            using var transport = new StubTransport().Answer(SeriesDetail, Series).Answer(EpisodePath, Episode)
+                .Answer(SiteDetail, sameSeason).Answer(MappingPath, "null");
+            using var fixture = new ConnectedFixture(transport);
+            var ids = new Dictionary<string, string> { ["Tmdb"] = "42", ["Douban"] = "84" };
+            Assert.Equal(84L, fixture.Resolve(ids, episode: 0)?.DoubanId);
+            var completed = fixture.Resolve(ids);
+            Assert.Equal(84L, completed?.DoubanId);
+            Assert.Equal(700L, completed?.TmdbEpisodeId);
+            Assert.Equal(0, transport.Count(SearchPath));
+
+            transport.Answer(SiteDetail, Site);
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
+            transport.Answer(SiteDetail, sameSeason.Replace("\"tmdb_id\":42", "\"tmdb_id\":43", StringComparison.Ordinal));
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
+            transport.Answer(SiteDetail, sameSeason);
+            transport.Answer(MappingPath, Mapping.Replace("\"tmdb_id\":42", "\"tmdb_id\":43", StringComparison.Ordinal));
+            Assert.Null(fixture.Resolve(ids)?.DoubanId);
         });
         Test("MP 打格子：来源编号冲突、非法路径、缺失年份、未连接均拦截读请求", () =>
         {

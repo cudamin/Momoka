@@ -3505,9 +3505,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_UseAutomaticValue.Content" xml:space="preserve">
     <value>Automatic</value>
   </data>
-  <data name="SettingsPage_SecretInput.PlaceholderText" xml:space="preserve">
-    <value>Enter a new key</value>
-  </data>
   <data name="SettingsPage_SaveSecret.Content" xml:space="preserve">
     <value>Save key</value>
   </data>

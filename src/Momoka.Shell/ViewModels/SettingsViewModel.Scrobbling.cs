@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Scrobbling;
 using Momoka.Shell.Localization;
 
@@ -42,17 +43,9 @@ public sealed partial class SettingsViewModel
         };
         if (bangumi.Enabled)
         {
-            _bangumiSecret ??= new SettingSecretRow("Bangumi Access Token", value =>
-            {
-                try
-                {
-                    var protectedToken = string.IsNullOrWhiteSpace(value) ? "" : _secretProtector.Protect(value.Trim());
-                    if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(protectedToken)) throw new CryptographicException();
-                    Settings.Scrobbling.Bangumi.ProtectedAccessToken = protectedToken;
-                }
-                catch (Exception) { throw new CryptographicException("无法加密 Bangumi 令牌"); }
-            }, () => Settings.Scrobbling.Bangumi.ProtectedAccessToken.Length > 0, TrySaveScrobblingToken, ScrobblingConfigurationChanged,
-                canWrite: () => ScrobblingActive && ScrobblingEnabled(ScrobblingProvider.Bangumi));
+            _bangumiSecret ??= new SettingSecretRow("Bangumi Access Token", value => TrySaveBangumiToken(bangumi, value),
+                () => bangumi.ProtectedAccessToken.Length > 0,
+                () => ScrobblingActive && ReferenceEquals(bangumi, Settings.Scrobbling.Bangumi) && bangumi.Enabled);
             bangumiRows.Add(_bangumiSecret);
             bangumiRows.Add(ScrobblingConnectionRow(ScrobblingProvider.Bangumi, "Bangumi 连接状态",
                 "自动验证已保存的密钥；所有媒体服务器账号的播放都参与同步。", ConnectionStatus(ScrobblingProvider.Bangumi)));
@@ -133,7 +126,7 @@ public sealed partial class SettingsViewModel
         if (!enabled && latest is null) return;
         var label = provider == ScrobblingProvider.Bangumi ? "Bangumi 同步记录" : "豆瓣同步记录";
         var summary = latest is null ? UiText.Translate("尚未同步观看记录") : UiText.Translate(latest.Detail);
-        rows.Add(Fact(label, "查看本次运行中的自动匹配和标记结果。", summary, "查看记录",
+        rows.Add(Fact(label, "查看自动匹配和标记的历史记录。", summary, "查看记录",
             () => ShowScrobblingRecords(provider)));
     }
 
@@ -210,11 +203,23 @@ public sealed partial class SettingsViewModel
         }
     }
 
-    private bool TrySaveScrobblingToken()
+    private bool TrySaveBangumiToken(BangumiScrobblingSettings connection, string value)
     {
         if (_settings is null) return false;
-        var saved = _settings.TrySave();
+        var previous = connection.ProtectedAccessToken;
+        try
+        {
+            var cipher = value.Length == 0 ? "" : _secretProtector.Protect(value.Trim());
+            if (value.Length > 0 && string.IsNullOrWhiteSpace(cipher)) throw new CryptographicException();
+            connection.ProtectedAccessToken = cipher;
+        }
+        catch (Exception) { throw new CryptographicException("无法加密 Bangumi 令牌"); }
+
+        var saved = false;
+        try { saved = _settings.TrySave(); }
+        finally { if (!saved) connection.ProtectedAccessToken = previous; }
         SyncSaveState();
+        if (saved) ScrobblingConfigurationChanged();
         return saved;
     }
 

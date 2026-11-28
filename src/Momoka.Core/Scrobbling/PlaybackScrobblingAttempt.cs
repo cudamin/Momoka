@@ -5,7 +5,9 @@ public sealed class PlaybackScrobblingAttempt
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private readonly object _gate = new();
-    private readonly double _completionSeconds;
+    private readonly double _completionFraction;
+    private readonly bool _usePlayerDuration;
+    private double _completionSeconds;
     private readonly TimeSpan _syncTimeout;
     private readonly Func<bool> _isAllowed;
     private readonly Func<bool, CancellationToken, Task> _sync;
@@ -23,9 +25,11 @@ public sealed class PlaybackScrobblingAttempt
         Func<bool, CancellationToken, Task> sync, CancellationToken sourceLifetime, Action<string>? failed = null,
         TimeSpan? syncTimeout = null, CancellationToken additionalLifetime = default)
     {
-        _completionSeconds = durationTicks > 0
-            ? durationTicks / (double)TimeSpan.TicksPerSecond * Math.Clamp(percent, 50, 100) / 100
-            : double.PositiveInfinity;
+        _completionFraction = Math.Clamp(percent, 50, 100) / 100d;
+        _usePlayerDuration = durationTicks <= 0;
+        _completionSeconds = _usePlayerDuration
+            ? double.PositiveInfinity
+            : durationTicks / (double)TimeSpan.TicksPerSecond * _completionFraction;
         _isAllowed = isAllowed;
         _sync = sync;
         _failed = failed;
@@ -36,22 +40,27 @@ public sealed class PlaybackScrobblingAttempt
         _cancellation = _lifetime.Token;
     }
 
-    public void Observe(double? seconds, bool started)
+    public void Observe(double? seconds, bool started, double? durationSeconds = null)
     {
         lock (_gate)
         {
-            if (!_closed) ObserveLocked(seconds, started);
+            if (_closed) return;
+            if (_usePlayerDuration && durationSeconds is > 0 and var duration && double.IsFinite(duration))
+                _completionSeconds = duration * _completionFraction;
+            ObserveLocked(seconds, started);
         }
     }
 
-    public Task FinishAsync(double? realPosition, bool started)
+    public Task FinishAsync(double? realPosition, bool started) => FinishAsync(realPosition, started, Timeout);
+
+    internal Task FinishAsync(double? realPosition, bool started, TimeSpan waitForSync)
     {
         lock (_gate)
         {
             if (_finish is not null) return _finish;
             ObserveLocked(realPosition, started);
             _closed = true;
-            return _finish = FinishCoreAsync(_tail);
+            return _finish = FinishCoreAsync(_tail, waitForSync);
         }
     }
 
@@ -98,18 +107,16 @@ public sealed class PlaybackScrobblingAttempt
         }
     }
 
-    private async Task FinishCoreAsync(Task pending)
+    private async Task FinishCoreAsync(Task pending, TimeSpan waitForSync)
     {
-        await Task.Yield();
-        var cleanup = pending;
-        try { await pending.WaitAsync(Timeout).ConfigureAwait(false); }
+        // The drain task owns the token source until both queued stages have settled. Playback
+        // may return earlier, while source revocation and each stage's own deadline still apply.
+        var drain = DisposeAfterAsync(pending);
+        try { await drain.WaitAsync(waitForSync).ConfigureAwait(false); }
         catch (TimeoutException)
         {
-            var wasAllowed = !_cancellation.IsCancellationRequested && _isAllowed();
-            cleanup = Task.WhenAll(pending, _lifetime.CancelAsync());
-            if (wasAllowed && _isAllowed()) ReportFailure("观看记录同步等待超时");
+            // Only the foreground wait expired; DisposeAfterAsync still observes the sync result.
         }
-        finally { _ = DisposeAfterAsync(cleanup); }
     }
 
     private async Task DisposeAfterAsync(Task pending)

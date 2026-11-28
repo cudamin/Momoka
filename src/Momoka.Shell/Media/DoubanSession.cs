@@ -67,7 +67,13 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
         return state switch { "\"connected\"" => true, "\"signed-out\"" => false, _ => throw Failure() };
     }
 
-    public async Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, CancellationToken cancellationToken) =>
+        SearchSubjectsAsync(query, false, cancellationToken);
+
+    public Task<IReadOnlyList<ScrobblingCandidate>> SearchCompleteSubjectsAsync(string query, CancellationToken token) =>
+        SearchSubjectsAsync(query, true, token);
+
+    private async Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, bool requireComplete, CancellationToken cancellationToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(20));
@@ -101,7 +107,7 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
                     }
                     finally { core.NavigationCompleted -= Navigated; }
                     var nonce = Guid.NewGuid().ToString("N");
-                    return await RunSearchAsync(core, query.Trim(), nonce, token);
+                    return await RunSearchAsync(core, query.Trim(), nonce, requireComplete, token);
                 }
                 finally { web.Close(); host.Children.Remove(web); }
             }
@@ -119,7 +125,7 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
                 {
                     var result = await RunAsync(core, id, nonce => DoubanProtocol.PrepareScript(id, nonce), token);
                     if (result.State != "metadata" || string.IsNullOrWhiteSpace(result.Title)) throw Failure();
-                    return new ScrobblingSubject(id, result.Title, result.Count is > 0 ? result.Count : null);
+                    return new ScrobblingSubject(id, result.Title, result.Count is > 0 ? result.Count : null) { Year = result.Year };
                 }, token);
             }
             finally { _gate.Release(); }
@@ -287,10 +293,10 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
         core.PermissionRequested += (_, args) => args.State = CoreWebView2PermissionState.Deny;
     }
 
-    private sealed record Reply(string State, string? Title, int? Count);
+    private sealed record Reply(string State, string? Title, int? Count, int? Year);
 
     private static async Task<IReadOnlyList<ScrobblingCandidate>> RunSearchAsync(CoreWebView2 core, string query,
-        string nonce, CancellationToken token)
+        string nonce, bool requireComplete, CancellationToken token)
     {
         var completion = new TaskCompletionSource<IReadOnlyList<ScrobblingCandidate>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var expected = "https://search.douban.com/movie/subject_search?search_text=" + Uri.EscapeDataString(query) + "&cat=1002";
@@ -312,15 +318,22 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
                 {
                     if (!value.TryGetProperty("id", out var idValue) || !idValue.TryGetInt64(out var id) || id <= 0
                         || !value.TryGetProperty("title", out var titleValue) || titleValue.ValueKind != JsonValueKind.String)
+                    {
+                        if (requireComplete) throw Failure();
                         continue;
+                    }
                     var title = titleValue.GetString()?.Trim() ?? "";
-                    if (title.Length is 0 or > 240) continue;
+                    if (title.Length is 0 or > 240 || candidates.Any(candidate => candidate.Id == id))
+                    {
+                        if (requireComplete) throw Failure();
+                        continue;
+                    }
                     int? year = value.TryGetProperty("year", out var yearValue) && yearValue.ValueKind == JsonValueKind.Number
                         && yearValue.TryGetInt32(out var yearNumber) && yearNumber is >= 1900 and <= 2200 ? yearNumber : null;
                     var detail = value.TryGetProperty("detail", out var detailValue) && detailValue.ValueKind == JsonValueKind.String
                         ? detailValue.GetString()?.Trim() : null;
                     if (detail?.Length > 240) detail = detail[..240];
-                    if (!candidates.Any(candidate => candidate.Id == id)) candidates.Add(new(id, title, year, null, detail));
+                    candidates.Add(new(id, title, year, null, detail));
                 }
                 completion.TrySetResult(candidates);
             }
@@ -330,7 +343,7 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
         try
         {
             token.ThrowIfCancellationRequested();
-            await core.ExecuteScriptAsync(DoubanProtocol.SearchScript(query, nonce));
+            await core.ExecuteScriptAsync(DoubanProtocol.SearchScript(query, nonce, requireComplete));
             return await completion.Task.WaitAsync(token);
         }
         finally { core.WebMessageReceived -= Received; }
@@ -355,7 +368,9 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
                 var state = root.GetProperty("state").GetString() ?? "";
                 var title = root.TryGetProperty("title", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
                 int? count = root.TryGetProperty("count", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetInt32(out var value) ? value : null;
-                completion.TrySetResult(new(state, title, count));
+                int? year = root.TryGetProperty("year", out var date) && date.ValueKind == JsonValueKind.Number
+                    && date.TryGetInt32(out var number) && number is >= 1900 and <= 2200 ? number : null;
+                completion.TrySetResult(new(state, title, count, year));
             }
             catch (Exception) { completion.TrySetException(Failure()); }
         }

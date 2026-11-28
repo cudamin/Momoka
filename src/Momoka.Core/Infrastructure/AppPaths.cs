@@ -23,6 +23,7 @@ public sealed class AppPaths
     public string SettingsFile => Path.Combine(Root, "settings.json");
 
     public string SettingsBackupFile => Path.Combine(Root, "settings.backup.json");
+    public string ScrobblingRecordsFile => Path.Combine(Root, "scrobbling-records.json");
 
     public string ImageCacheDirectory => Path.Combine(Root, "cache", "images");
 

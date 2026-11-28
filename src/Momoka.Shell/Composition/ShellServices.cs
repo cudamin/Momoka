@@ -79,7 +79,8 @@ internal static class ShellServices
                         _ => null
                     };
                     if (title is not null) SystemNotification.Show(UiText.Translate(title), UiText.Translate(reason));
-                }), identityLookup: provider.GetRequiredService<MoviePilotService>());
+                }), identityLookup: provider.GetRequiredService<MoviePilotService>(),
+                recordsPath: selfCheck ? null : paths.ScrobblingRecordsFile);
         });
         services.AddSingleton<SubtitleTranslationCredentials>();
         services.AddSingleton(_ => new Momoka.Translation.SubtitleTranslationClient());
