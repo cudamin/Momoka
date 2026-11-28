@@ -5,6 +5,7 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Playback;
 using Momoka.Scrobbling;
+using Momoka.Services;
 
 namespace Momoka.Tests;
 
@@ -120,6 +121,7 @@ internal static class SettingsScrobblingTests
         TestHarness.Test("打格子设置：重新 Attach 后密钥行只写入新设置对象", () =>
         {
             using var state = new State(fixture, bangumi: true);
+            var stale = state.Row("Bangumi Access Token");
             var old = state.Settings.Settings.Scrobbling.Bangumi;
             old.ProtectedAccessToken = "old-encrypted-placeholder";
             var next = new SettingsPageStateTests.FakeSettings();
@@ -135,6 +137,74 @@ internal static class SettingsScrobblingTests
             fixture.Command(secret, "CommitCommand").Execute(null);
             Assert.Equal("old-encrypted-placeholder", old.ProtectedAccessToken);
             Assert.Equal("new-scrobbling-placeholder", next.Settings.Scrobbling.Bangumi.ProtectedAccessToken);
+            fixture.Command(stale, "ClearCommand").Execute(null);
+            Assert.Equal("new-scrobbling-placeholder", next.Settings.Scrobbling.Bangumi.ProtectedAccessToken);
+        });
+        TestHarness.Test("打格子设置：令牌保存、验证和重开后保留密文，空白保存不覆盖，手动清除才移除", () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-bangumi-token-");
+            try
+            {
+                const string marker = "anonymous-bangumi-entry-test";
+                var paths = new Infrastructure.AppPaths(directory.FullName);
+                var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
+                using var settings = new SettingsService(store, store.Load());
+                settings.Settings.Scrobbling.Bangumi.Enabled = true;
+                using var vm = (IDisposable)fixture.NewViewModel();
+                fixture.Attach(vm, settings, fixture.NewLauncher());
+                object SecretRow() => ((IEnumerable)fixture.Invoke(vm, "ScrobblingSections")!).Cast<object>()
+                    .SelectMany(card => fixture.List(card, "Rows").Cast<object>())
+                    .Single(row => fixture.Get<string>(row, "Label") == "Bangumi Access Token");
+                var secret = SecretRow();
+                fixture.Set(secret, "Draft", marker);
+                fixture.Command(secret, "CommitCommand").Execute(null);
+                var ciphertext = settings.Settings.Scrobbling.Bangumi.ProtectedAccessToken;
+                Assert.True(ciphertext.Length > 0 && ciphertext != marker);
+                Assert.DoesNotContain(marker, File.ReadAllText(paths.SettingsFile));
+                Assert.Equal("", fixture.Get<string>(secret, "Draft"));
+                Assert.Equal("••••••••", fixture.Get<string>(secret, "DisplayPlaceholder"));
+                fixture.Set(secret, "Draft", " ");
+                fixture.Command(secret, "CommitCommand").Execute(null);
+                using var reloaded = new SettingsService(store, store.Load());
+                Assert.Equal(ciphertext, reloaded.Settings.Scrobbling.Bangumi.ProtectedAccessToken);
+                fixture.Attach(vm, reloaded, fixture.NewLauncher());
+                secret = SecretRow();
+                Assert.Equal("", fixture.Get<string>(secret, "Draft"));
+                Assert.Equal("••••••••", fixture.Get<string>(secret, "DisplayPlaceholder"));
+                var transport = new StubTransport().Fail("https://api.bgm.tv/v0/me", HttpStatusCode.Unauthorized);
+                using var http = new HttpClient(transport);
+                using var api = new BangumiClient(http);
+                var protector = (ISecretProtector)vm.GetType().GetField("_secretProtector", Members)!.GetValue(vm)!;
+                Assert.Equal(marker, protector.Unprotect(ciphertext));
+                using var service = new ScrobblingService(reloaded.Settings, protector, api, new StatusDouban());
+                service.CheckConnectionsAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Assert.Equal(1, transport.Total);
+                Assert.Equal(ScrobblingConnectionState.SignedOut, service.BangumiConnection);
+                Assert.Equal(ciphertext, reloaded.Settings.Scrobbling.Bangumi.ProtectedAccessToken);
+                fixture.Command(secret, "ClearCommand").Execute(null);
+                Assert.Equal("", store.Load().Scrobbling.Bangumi.ProtectedAccessToken);
+                Assert.True(fixture.Get<string>(secret, "DisplayPlaceholder") != "••••••••");
+            }
+            finally { directory.Delete(recursive: true); }
+        });
+        TestHarness.Test("打格子设置：磁盘保存失败时继续用原令牌，保留替换草稿供重试", () =>
+        {
+            using var state = new State(fixture, bangumi: true);
+            var config = state.Settings.Settings.Scrobbling.Bangumi;
+            config.ProtectedAccessToken = "previous-placeholder";
+            state.Vm.GetType().GetField("_secretProtector", Members)!.SetValue(state.Vm, PassthroughSecretProtector.Instance);
+            var secret = state.Row("Bangumi Access Token");
+            state.Settings.NextSaveSucceeds = false;
+            fixture.Command(secret, "ClearCommand").Execute(null);
+            Assert.Equal("previous-placeholder", config.ProtectedAccessToken);
+            fixture.Set(secret, "Draft", "replacement-placeholder");
+            fixture.Command(secret, "CommitCommand").Execute(null);
+            Assert.Equal("previous-placeholder", config.ProtectedAccessToken);
+            Assert.Equal("replacement-placeholder", fixture.Get<string>(secret, "Draft"));
+            state.Settings.NextSaveSucceeds = true;
+            fixture.Command(secret, "CommitCommand").Execute(null);
+            Assert.Equal("replacement-placeholder", config.ProtectedAccessToken);
+            Assert.Equal("", fixture.Get<string>(secret, "Draft"));
         });
         TestHarness.Test("打格子设置：连接状态显示真实检查结果，重验和保存密钥触发自动检查", () =>
         {
