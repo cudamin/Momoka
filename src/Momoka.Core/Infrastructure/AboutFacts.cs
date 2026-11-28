@@ -18,6 +18,13 @@ public static class AboutFacts
     public const string StarLabel = "如果你喜欢本项目就点个星星吧";
     public const string ProjectUrl = "https://github.com/cudamin/Momoka";
 
+    /// <summary>
+    /// 「关于」卡上的问题反馈行：遇到问题或有建议时去哪儿说。打开的是本项目托管在 GitHub 上的
+    /// Issues 页；程序没有遥测，也没有别的反馈入口。
+    /// </summary>
+    public const string FeedbackLabel = "问题反馈";
+    public const string IssuesUrl = "https://github.com/cudamin/Momoka/issues";
+
     /// <summary>读不到时统一说这一句，而不是留一行空白：空白读起来像「这一项还在加载」。</summary>
     public const string Unknown = "读不到";
 

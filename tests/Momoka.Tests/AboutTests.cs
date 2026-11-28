@@ -23,6 +23,15 @@ internal static class AboutTests
             Assert.Equal("/cudamin/Momoka", uri.AbsolutePath);
             Assert.Equal("", uri.Query);
         });
+        Test("关于：问题反馈打开本项目 Issues 页，不是别的仓库或别的页面", () =>
+        {
+            Assert.Equal("问题反馈", AboutFacts.FeedbackLabel);
+            var uri = new Uri(AboutFacts.IssuesUrl);
+            Assert.Equal("https", uri.Scheme);
+            Assert.Equal("github.com", uri.Host);
+            Assert.Equal("/cudamin/Momoka/issues", uri.AbsolutePath);
+            Assert.Equal("", uri.Query);
+        });
         Test("关于：版本号从程序集上来，不是写死的一句", () =>
         {
             Assert.Contains(AppIdentity.Title, AboutFacts.Client);

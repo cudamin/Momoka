@@ -2867,7 +2867,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             Fact("客户端版本", null, AboutFacts.Client),
             Fact("构建时间", null, AboutFacts.BuiltAt(Path.Combine(home, "Momoka.exe"))),
             Fact("播放内核", null, AboutFacts.PlaybackCore(home)),
-            Fact(AboutFacts.StarLabel, "你的 Star 是对项目的支持，谢谢！", "", "去 GitHub 点星", () => _launcher?.OpenUrl(AboutFacts.ProjectUrl))
+            Fact(AboutFacts.StarLabel, "你的 Star 是对项目的支持，谢谢！", "", "去 GitHub 点星", () => _launcher?.OpenUrl(AboutFacts.ProjectUrl)),
+            // 遇到问题去哪儿说（用户令 2026-11-28「在设置关于中新增一个问题反馈栏」）。和点星那一行同一个形状：
+            // 只把默认浏览器叫到本项目的 Issues 页，不带版本号、日志或任何本机信息过去 —— 带什么由用户自己决定。
+            Fact(AboutFacts.FeedbackLabel,
+                "遇到问题或有功能建议，可以到 GitHub 提交一个 Issue；附上版本号、复现步骤和预期结果，能更快定位", "",
+                "去 GitHub 反馈", () => _launcher?.OpenUrl(AboutFacts.IssuesUrl))
         };
 
         // 「在设置中新增开启应用后自动检查有没有新版本的功能」。开关和下面那颗手动按钮是同一件事的两半：
@@ -2954,7 +2959,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         return
         [
             new SettingSection("关于", "关于",
-                "查看客户端版本、构建时间、播放内核与项目 GitHub 主页。", infoRows),
+                "查看客户端版本、构建时间、播放内核、问题反馈入口与项目 GitHub 主页。", infoRows),
             .. StartupSections(),
             new SettingSection("关于", "更新",
                 "启动时要不要顺路问一句有没有新版本，以及现在就想知道结果时按这里。", updateRows),
