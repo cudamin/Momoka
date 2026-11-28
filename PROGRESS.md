@@ -1,4 +1,4 @@
-## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（工作树分支，待合并）
+## 2026-11-28 Jellyfin 首页「接下来看」对齐网页端（主树 master，已合并／待统一验证）
 
 用户附 Jellyfin 网页端首页两张截图，令「修复jellyfin库，接下来看那一栏momoka和网页端显示的不一致的问题」，并要求先读项目规则、在新增的工作树分支里动手；随后补充「查jellyfin原码」。工作树 `C:\Users\89400\.doubao\worktrees\jellyfin-home-rail\Momoka`，分支 `doubao/jellyfin-home-rail`，基点 master `9dd45cb`，产品提交 `1e7739e`。
 
@@ -12,7 +12,9 @@
 
 **体验版。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 接下来看对齐` 通过：549 文件／291.8 MB，`ProductVersion=0.3.4+1e7739e`，`Momoka.exe` 668160 字节 SHA256 `47E94B4E3EA89810C3B1C659CE6441CF1C6868FC8BB5A9FFC0218EA805F3A3FE`，`Momoka.dll` 10489344 字节 SHA256 `04288DA193F6ADC4E331D1F1DD9AA82B271C52009CFCC1432352D8400E618E0F`；桌面 `接下来看对齐.lnk` 的目标与工作目录均回读为本树 `artifacts\publish\win-x64`，主树 `Momoka.lnk` 未动。
 
-**未验与状态。** 未在实机上对照首页与网页端逐卡目视，未验证浏览器把 `maxDaysForNextUp` 改成非 365 时的差异（Momoka 固定用默认 365），未推送、未合并 master；分支与快捷方式保留待用户决定合并。
+**未验。** 未在实机上对照首页与网页端逐卡目视，未验证浏览器把 `maxDaysForNextUp` 改成非 365 时的差异（Momoka 固定用默认 365），未推送；分支、工作树与桌面快捷方式保留，待聊天释放后再按清理规则处理。
+
+**合并到本地 master。** 按用户令「合并」，从分支 `8e74a99` 非快进合入 master（合并前 `a356003`），合并提交 `ab7ab55`；本次产品与测试六个路径、Jellyfin 文档与台账合并后与分支逐字节一致，PROGRESS 为双方条目并存。合并后主树 Shell 与测试重编译均 0 警告 0 错误，主 `Momoka.Tests` **5418/5418**、0 失败 0 跳过（151893 ms），架构 **7/7**；受影响夹具 **30 通过／23 失败**，本用例通过，其余 23 条与分支相同的既有「单线程夹具等待超时」。按「仅合并不触发全量验证、探针或发布」，未重跑质量闸门、未跑新探针、未刷新主树 `Momoka.lnk`，未推送。桌面「接下来看对齐」快捷方式仍指向分支发布目录。
 
 ## 2026-11-28 设置关于：新增问题反馈入口（主树 master，已合并／待统一验证）
 
