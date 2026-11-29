@@ -112,15 +112,16 @@ function Menu:init(data, callback, opts)
 	self.mouse_nav = self.opts.mouse_nav -- Stops pre-selecting items
 	self.item_height = nil
 	self.min_width = nil
-	self.menu_scale = state.scale -- MOMOKA[menu-style]：菜单自己的缩放（DPI×全屏/最大化 1.3×menu_scale 0.88），update_content_dimensions 重算
+	self.menu_scale = state.hidpi_scale or 1 -- MOMOKA[menu-style]：菜单自己的缩放（只跟 DPI；集成弹层不随全屏变大），update_content_dimensions 重算
 	self.radius = state.radius -- MOMOKA[menu-style]：菜单面板的圆角基准（同上）
-	self.item_spacing = 0 -- MOMOKA[menu-style]：行距在 update_content_dimensions 里按字号重算
+	self.item_spacing = 0 -- MOMOKA[menu-style]：行高与字号脱钩（集成是 MinHeight 32），行距恒为 0
 	self.item_indent = nil -- 有当前值的菜单为勾选标识留出左列
 	self.item_pad_right = nil -- MOMOKA[menu-style]：右列（hint/▸）距面板右缘的贴边距
-	self.hover_inset = nil -- MOMOKA[menu-style]：悬停行四边让空
+	self.hover_inset = nil -- MOMOKA[menu-style]：悬停行左右让空
 	self.hover_radius = nil -- MOMOKA[menu-style]：悬停行圆角
-	self.item_padding = nil
+	self.item_padding = nil -- MOMOKA[menu-style]：标题与右列之间的间距
 	self.separator_size = nil
+	self.separator_gap = nil -- MOMOKA[menu-style]：分隔线上下留白
 	self.padding = nil
 	self.gap = nil
 	self.font_size = nil
@@ -314,28 +315,32 @@ function Menu:update_items(items)
 end
 
 function Menu:update_content_dimensions()
-	-- MOMOKA[menu-style] — 字号与行高共同跟随 DPI / 全屏倍率，不跟随视频或窗口高度。
+	-- MOMOKA[menu-style] — 独占菜单按集成模式（WinUI MenuFlyout）的实测尺寸落位（2026-11-29 用户令，
+	-- 来源与逐项映射见 main.lua 选项区同名槽）：正文 14、行高 32、右列 12、勾选列 44、右缘 16、
+	-- 面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4。
+	-- **缩放只乘 state.hidpi_scale**：集成弹层不随窗口/全屏/最大化变大（XAML 只跟 DPI），而 uosc 的
+	-- state.scale 含全屏/最大化 1.3 —— 控制条/顶栏仍用它，菜单不能跟。
+	-- 所有菜单（画面/剧集/版本/子面板）统一正文 14、行高 32、hint 12、勾选列 44 —— 2026-11-29
+	-- 「字体大小也要统一」后不再给画面菜单单独收字号。
 	-- 分隔符使用独立的小槽位；绘制、命中与滚动共用 item_tops，避免小窗中点到相邻行。
-	-- options.menu_scale 是菜单自己的缩放档（2026-10-17 用户令整体缩小约 12%，见 main.lua 选项区）：
-	-- 乘在 state.scale 上，于是字号、行高、内边距、最小宽、勾选列、悬停让空、面板间距、圆角与描边
-	-- 一起缩，级联子面板同尺；state.scale 本身不动，控制条/顶栏/其余控件不受影响。
-	local menu_scale = state.scale * options.menu_scale * (self.type == 'picture' and options.menu_picture_scale or 1)
+	local menu_scale = (state.hidpi_scale or 1) * options.menu_scale
 	self.menu_scale = menu_scale
 	self.font_size = round(options.menu_font_size * menu_scale * options.font_scale)
-	self.item_height = round(self.font_size * (1 + options.menu_gap))
+	self.font_size_hint = round(options.menu_hint_font_size * menu_scale * options.font_scale)
+	self.item_height = round(options.menu_item_height * menu_scale)
 	self.item_spacing = 0
 	self.min_width = round(options.menu_min_width * menu_scale)
 	self.separator_size = round(1 * menu_scale)
+	self.separator_gap = round(options.menu_separator_gap * menu_scale)
 	self.scrollbar_size = round(2 * menu_scale)
 	self.padding = round(options.menu_padding * menu_scale)
 	self.gap = round(2 * menu_scale)
 	self.radius = round(options.border_radius * menu_scale)
-	self.font_size_hint = round(self.font_size * 0.8125)
 	self.item_indent = round(options.menu_item_indent * menu_scale)
 	self.item_pad_right = round(options.menu_item_pad_right * menu_scale)
 	self.hover_inset = round(options.menu_hover_inset * menu_scale)
 	self.hover_radius = round(options.menu_hover_radius * menu_scale)
-	self.item_padding = round(12 * menu_scale)
+	self.item_padding = round(options.menu_item_padding * menu_scale)
 	self.scroll_step = self.item_height + self.item_spacing
 
 	local hint_opts = {size = self.font_size_hint}
@@ -346,7 +351,7 @@ function Menu:update_content_dimensions()
 		-- Estimate the widest row including its hint and trailing icon.
 		local max_width = 0
 		for _, item in ipairs(menu.items) do
-			local icon_width = item.icon and self.font_size or 0
+			local icon_width = item.icon and self.font_size_hint or 0
 			item.title_width = text_width(item.title, {
 				size = self.font_size, bold = item.bold or options.font_bold, italic = item.italic,
 			})
@@ -382,7 +387,8 @@ end
 
 function Menu:row_height(menu, index)
 	local item = menu.items[index]
-	return self:row_body_height(item) + (item.separator and (self.separator_size + self.padding * 2) or 0)
+	-- MOMOKA[menu-style] — 分隔线上下各留 menu_separator_gap（集成 MenuFlyoutSeparatorThemePadding 12,4,12,4）。
+	return self:row_body_height(item) + (item.separator and (self.separator_size + self.separator_gap * 2) or 0)
 end
 
 -- Content-space y of the row containing `y` (nil if below the last row).
@@ -1605,7 +1611,7 @@ function Menu:draw_panel(ass, panel)
 	local menu = panel.menu
 	local is_current = menu == self.current
 	local menu_opacity = self.opacity
-	local icon_size = self.font_size
+	local icon_size = self.font_size_hint
 	local title_h = menu.search and self.scroll_step + self.separator_size + 1 or 0
 	-- Scrollable content area coordinates（搜索框在其上方，占一格 title_h）
 	local content_rect = {
@@ -1676,9 +1682,9 @@ function Menu:draw_panel(ass, panel)
 		local item_by = item_ay + item_height
 
 		-- Separator
-		-- 分隔线收在面板内部，与正文边距呼应。
+		-- 分隔线收在面板内部，与正文边距呼应（集成左右各让 16、上下各让 4）。
 		if item.separator then
-			local line_ay = item_by + self.padding
+			local line_ay = item_by + self.separator_gap
 			if line_ay + self.separator_size <= content_rect.by then
 				ass:rect(panel.x + self.item_pad_right, line_ay, panel.x + panel.w - self.item_pad_right, line_ay + self.separator_size, {
 					color = options.menu_separator_color, opacity = menu_opacity, clip = scroll_clip,
@@ -1698,7 +1704,8 @@ function Menu:draw_panel(ass, panel)
 
 			-- 当前值与悬停不再共用反白样式：移到别行时，当前值的勾选仍然清楚。
 			if item.active or is_selected then
-				local inset_y = self.menu_scale
+				-- 集成行：左右各让 5（margin 4＋presenter 1）、上下各让 2（margin 2）。
+				local inset_y = round(2 * self.menu_scale)
 				ass:rect(panel.x + self.hover_inset, item_ay + inset_y, panel.x + panel.w - self.hover_inset, item_by - inset_y, {
 					radius = self.hover_radius,
 					color = is_selected and options.menu_focused_back_color or options.menu_active_back_color,

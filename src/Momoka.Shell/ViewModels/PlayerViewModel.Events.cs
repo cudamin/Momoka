@@ -426,8 +426,10 @@ public sealed partial class PlayerViewModel
     /// 把手上的单集列表推给视频窗的 uosc 画成菜单。当前集打上 active；没有集列表（非剧集、列表没到手）也回
     /// 一份菜单，放一行说明而不是让按钮看起来是死的。
     /// <para>
-    /// 推的是 <see cref="Episodes"/> —— 与集成模式那个菜单同一份（2026-11-03 起是全剧、按播出时间排），
-    /// 标题也同一句「剧集列表」：两条管线各是各的控件栈，但用户看到的是同一份东西。
+    /// 推的是 <see cref="Episodes"/> —— 与集成模式那个菜单同一份（2026-11-03 起是全剧、按播出时间排）。
+    /// 2026-11-29 用户令「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」：集成那边的
+    /// 选集/版本菜单本来就没有顶部标题行，这里跟着交 null（只省标题，不改行集与次序），两张列表的
+    /// 字号、行高与勾选列才和集成一致。
     /// </para>
     /// </summary>
     private async Task PushEpisodeMenuAsync()
@@ -443,7 +445,7 @@ public sealed partial class PlayerViewModel
                 true,
                 string.Equals(episode.IdentityKey, PlayingItemKey, StringComparison.Ordinal)))];
 
-        await SendMenuAsync("episodes", "剧集列表", items, anchor: true).ConfigureAwait(true);
+        await SendMenuAsync("episodes", null, items, anchor: true).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -572,7 +574,7 @@ public sealed partial class PlayerViewModel
                 IsPlayingVersion(source),
                 QualityTail(source)))];
 
-        await SendMenuAsync("versions", "版本", items, anchor: true).ConfigureAwait(true);
+        await SendMenuAsync("versions", null, items, anchor: true).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -580,7 +582,8 @@ public sealed partial class PlayerViewModel
     /// <c>value</c> 当 mpv 命令执行 —— 所以每一项的 value 就是一条回宿主的 <c>script-message</c>，
     /// 序号对应这一份菜单里的次序。
     /// <para>
-    /// <paramref name="title"/> 为 null＝这张菜单不画顶部标题行（画面菜单如此）；
+    /// <paramref name="title"/> 为 null＝这张菜单不画顶部标题行（画面/选集/版本三张都如此，与集成模式的
+    /// 浮层一致，2026-11-29）；
     /// <paramref name="anchor"/> 为真＝在光标处弹出、不居中、不压暗幕布（画面/选集/版本三张都是用户操作叫出来的，
     /// 与集成模式的右键/按钮浮层一样贴着触发点弹）。
     /// </para>

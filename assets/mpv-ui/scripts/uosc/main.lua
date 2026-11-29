@@ -74,18 +74,15 @@
 -- │   elements/Menu.lua
 -- │     MOMOKA[menu-anchor]   宿主推来的菜单（画面/选集/版本）带 momoka_anchor 时在光标处弹出、
 -- │                             不屏幕居中、不压暗幕布 —— 弹出方式与集成模式的右键/按钮浮层一致
--- │     MOMOKA[menu-style]    菜单界面整把复刻参考项目右键菜单（用户令 2026-10-07 晚「参考这个项目的
--- │                             lua 脚本右键菜单界面修改本项目独占模式的右键菜单界面（只复刻界面，
--- │                             不抄功能选项）」）：#2C2C2C 不透明底板＋圆角 5＋0.5 白描边、行高＝
--- │                             字号×1.2（fs20）、悬停行 #353535 白字、hint 全亮右对齐、分隔线
--- │                             #3E3E3E 上下各让 4；子面板贴父面板右缘零缝、顶边对齐父项行、父面板
--- │                             不动；无标题/脚注/最小宽。缩放仍走 state.scale（DPI，全屏/最大化
--- │                             ×1.3 —— 同日早些「大小跟集成模式一致」那道令保留的部分）。逐项映射
--- │                             见本文件选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
--- │                             **2026-10-17 再叠一档 menu_scale 0.88**（用户令「把独占模式的右键
--- │                             菜单和子菜单整体缩小约 12%，保持底部控制条、顶栏和其他控件不变」）：
--- │                             选项在 main.lua 的 menu_scale，落点只有 Menu.lua 的
--- │                             update_content_dimensions（state.scale × menu_scale），重打时两处都要带
+-- │     MOMOKA[menu-style]    独占菜单按集成模式（WinUI MenuFlyout）的风格与尺寸重画。2026-10-07 那道令是
+-- │                             复刻参考项目的 lua 菜单；2026-11-29 用户令「参考集成模式的右键菜单风格和
+-- │                             大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、版本列表
+-- │                             大小修改独占模式的菜单大小」，逐项改成 Windows App SDK 2.3.9
+-- │                             `generic.xaml` 的实测值：正文 14、行高 32、hint 12、勾选列 44、右缘 16、
+-- │                             面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4；所有菜单
+-- │                             统一正文 14（2026-11-29「字体大小也要统一」，不再给画面菜单单独收字号）。
+-- │                             缩放只跟 DPI（不再乘全屏/最大化 1.3，集成弹层不随全屏变大）。
+-- │                             逐项映射见本文件选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
 -- │   elements/TopBar.lua
 -- │     MOMOKA[topbar-back]   左上角返回按钮：退出 mpv＝回到外壳详情页（与集成模式左上角返回同位同义）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮（push_pin）：点它 cycle ontop（置顶这块 mpv 窗口）；状态画在
@@ -254,39 +251,53 @@ defaults = {
 	speed_step = 0.1,
 	speed_step_is_factor = false,
 
-	-- MOMOKA[menu-style] — 独占菜单共用播放器的深紫灰色系：正文、辅助文字、当前值分层。
-	-- 字号 16 / 行高 32，勾选标识与悬停分开；级联面板留 6px 间距，DPI 和全屏缩放沿用 state.scale。
-	-- 下列颜色直接交给 ASS，顺序为 BGR（例如底板 2A2325 对应 #25232A）。
+	-- MOMOKA[menu-style] — 独占菜单按**集成模式（WinUI MenuFlyout）的实测尺寸**重画（2026-11-29 用户令
+	-- 「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、
+	-- 版本列表大小修改独占模式的菜单大小」）。量取的来源是 Windows App SDK 2.3.9 的
+	-- `generic.xaml`（本机 NuGet：microsoft.windowsappsdk.winui/2.3.9/lib/native/Microsoft.UI/Themes/
+	-- generic.xaml）：`ControlContentThemeFontSize` 14、`MenuFlyoutThemeMinHeight` 32、
+	-- `MenuFlyoutPresenterThemePadding` 1、`MenuFlyoutItemMargin` 4,2,4,2、
+	-- `MenuFlyoutItemThemePaddingNarrow` 11,4,11,7、`MenuFlyoutItemPlaceholderThemeThickness` 28、
+	-- `MenuFlyoutSeparatorThemePadding` 12,4,12,4、`OverlayCornerRadius` 8、`ControlCornerRadius` 4、
+	-- `MenuFlyoutItemKeyboardAcceleratorTextForeground`（TextFillColorSecondary，12px Caption）。
+	-- 逐项落点：勾选列 44＝presenter 1＋margin 4＋padding 11＋勾选位 28；右缘 16＝11＋4＋1；
+	-- 行高 32 与字号脱钩（集成那边是 MinHeight，不随字号缩行）；悬停白 6%
+	-- （SubtleFillColorSecondary #0FFFFFFF）叠在底板上，圆角 4；分隔线留白 4（12,4,12,4）。
+	-- 画面、剧集、版本与其余菜单统一正文 14（2026-11-29 用户令「字体大小也要统一」；先前单独给画面
+	-- 菜单收 12.75 的那一档撤掉，只保留参考图里的行高/勾选列/右缘尺寸）。
 	--
-	-- menu_scale 是**菜单自己的一把尺**（2026-10-17 用户令「把独占模式的右键菜单和子菜单整体缩小约 12%，
-	-- 保持底部控制条、顶栏和其他控件不变」）：下面那一串字号/行高/内边距/最小宽/勾选列/悬停让空/面板间距
-	-- 都先按原值写，再乘这一档，所以它们仍是「原尺寸的刻度」，改其中一项不必跟着改缩放。它只乘在 Menu.lua
-	-- 的 self.menu_scale 上 —— state.scale（DPI×全屏 1.3）不动，控制条、顶栏和其余控件因此尺寸不变；
-	-- 级联子面板走同一个 Menu 元件，一起缩。0.88 是「约 12%」的落点：字号 16→14、行高 32→28、
-	-- 最小宽 216→190。
-	menu_scale = 0.88,
-	menu_picture_scale = 0.92, -- Keep the context menu compact without shrinking track/episode pickers.
-	menu_font_size = 16,
-	menu_gap = 1,
-	menu_min_width = 216,
-	menu_padding = 6,
-	menu_item_indent = 36,
+	-- **缩放只跟 DPI**：集成弹层在窗口/全屏/最大化下同样大（XAML 只跟 DPI），uosc 的 state.scale 却含
+	-- 全屏 1.3，直接乘上去会大一圈。这里改用 state.hidpi_scale；控制条、顶栏与其余控件仍走 state.scale，
+	-- 不受影响。menu_scale 仍是菜单自己的刻度（改一项不必跟着改缩放）。
+	--
+	-- 下列颜色直接交给 ASS，顺序为 BGR（例如集成底板 #13171C 写作 1C1713）。底板取集成弹层在本机的
+	-- 实拍落点 #13171C（PlayerMenuBrush #0C0E11 遮七成＋桌面亚克力）；uosc 画在视频上、没有亚克力可采，
+	-- 故用实心底，文字可读性优先。
+	menu_scale = 1,
+	menu_font_size = 14,
+	menu_hint_font_size = 12, -- 集成右列快捷键/动态值走 CaptionTextBlockStyle（12）。
+	menu_item_height = 32,
+	menu_min_width = 94, -- 面板另加两侧 padding 1，合计 96＝FlyoutThemeMinWidth。
+	menu_padding = 1,
+	menu_item_indent = 44,
 	menu_item_pad_right = 16,
-	menu_hover_inset = 6,
-	menu_hover_radius = 5,
+	menu_item_padding = 24, -- 标题与右列（hint/▸）的间距，集成是 KeyboardAcceleratorTextBlock 的 Margin 左 24。
+	menu_hover_inset = 5,
+	menu_hover_radius = 4,
+	menu_separator_gap = 4,
 	menu_panel_gap = 6,
-	menu_background_color = '2A2325',
-	menu_corner_radius = 10,
-	menu_outline_size = 0.5,
-	menu_outline_color = '4F4549',
-	menu_text_color = 'F7F0F4',
-	menu_hint_color = 'C0B4B9',
+	menu_background_color = '1C1713',
+	menu_corner_radius = 8,
+	menu_outline_size = 1,
+	menu_outline_color = '6C6866', -- 白 35%（PlayerEdgeBrush 0x59）叠在 #13171C 上的实心落点。
+	menu_text_color = 'FFFFFF',
+	menu_hint_color = 'CCC9C7', -- TextFillColorSecondary #C5FFFFFF 叠底板。
 	menu_focused_color = 'FFFFFF',
-	menu_focused_back_color = '3F3437',
-	menu_active_color = 'FFBCD0',
-	menu_active_back_color = '402C32',
-	menu_disabled_color = '8C8187',
-	menu_separator_color = '40373B',
+	menu_focused_back_color = '2A2521', -- SubtleFillColorSecondary（白 6%）叠底板。
+	menu_active_color = 'FFFFFF',
+	menu_active_back_color = '1C1713', -- 集成勾选行只有勾、没有底色。
+	menu_disabled_color = '6F6B68', -- TextFillColorDisabled（白 36%）叠底板。
+	menu_separator_color = '2E2926', -- DividerStrokeColorDefault（白 8%）叠底板。
 	-- 用户原配置：输入即搜索会锁死「同键关闭菜单」，嵌入后保持 no
 	menu_type_to_search = false,
 

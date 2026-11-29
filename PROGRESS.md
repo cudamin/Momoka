@@ -22,6 +22,19 @@
 **边界。** 只换副标题这一行；菜单、时间码、主标题仍走 `osd-font`（Microsoft YaHei）。没有新增随包字体（Arial 是系统字体，零体积、零许可变更），`THIRD-PARTY-NOTICES.md` 不动。分支 `doubao/subline-true-italic`（`a866062`）。
 
 **主树合并复验。** 按用户令「合并」，在独立工作树以 `--no-ff` 把 `a866062` 合入 `master`（`126dd0c`）。Shell Release/x64、`Momoka.Tests`、`Momoka.PageContractTests` 三处构建均 0 警告 0 错误；主测试 **5439/5439**、页面契约 **438/438**（0 失败 0 跳过）。合并全程没进主树：它当前停在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰。**主树体验版发布与快捷方式刷新仍欠**：用户的 Momoka 正在播放、发布目录被占用，且主树不在 master，两项都空出来再发布。临时工作树、分支与 `副标题真斜体` 快捷方式按惯例清理。
+## 2026-11-29 独占菜单按集成弹层统一风格、尺寸与字号（已合并 master）
+
+用户令两条：「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」；对照两版后又追加「字体大小也要统一」。工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\uosc-menu-parity`，分支 `uosc-menu-parity`，基点 master `b943674`；按用户令「合并」以 `--no-ff` 合入 master（本次合并提交，master 此前已前进到 `75a8a91`）。
+
+**尺寸与配色。** 量 Windows App SDK 2.3.9 `generic.xaml` 的 MenuFlyout 值（正文 14、MinHeight 32、Presenter padding 1、Item margin 4,2,4,2、Narrow padding 11,4,11,7、placeholder 28、Separator 12,4,12,4、OverlayCornerRadius 8、ControlCornerRadius 4），落成 uosc 菜单：正文 14、行高 32（与字号脱钩）、右列 12、勾选列 44、右缘 16、内容最小宽 94＋两侧 1＝96、面板圆角 8、悬停白 6%/圆角 4、分隔线上下各让 4、级联间距 6。底板实心 #13171C、正文 #FFFFFF、右列 #CCC9C7、描边 #6C6866、分隔线 #26292E、禁用 #6F6B68（ASS 颜色按 BGR 写）。所有菜单统一 14 号，画面菜单不再单独缩 12.75。菜单缩放只乘 `state.hidpi_scale`，不再随全屏/最大化 1.3 放大。
+
+**结构与文案。** `Menu.lua` 的 `update_content_dimensions`／`row_height`／`draw_panel` 按上述值落位；`PlayerViewModel.Events.cs` 的选集/版本菜单推送 `title=null`，与集成两只列表一样无标题行（行集、次序、勾选与回传值未动）。同步 `uosc-interaction-tests.lua` 断言（14/32/94/12、150% DPI 21/48、全屏不放大）、`assets/mpv-ui/README.md`、`docs/开发与验证.md`。R046 只定点重钉 `PlayerViewModel.Events.cs`（`975f71ac…`→`686f4e0d…`）：`Run-Caller.ps1` **89/89**、`Test-SourceExtraction.ps1` **10 个反例均预期退出 1** 后当前源重编 **89/89**。
+
+**验证。** `tools/quality.ps1` **9/9**（Release 全方案 **0 警告 0 错误**，`artifacts/quality/20261129-184019`）；`Momoka.Tests` **5439/5439、0 失败 0 跳过**（162168 ms）；`py tools/test-uosc.py` **70/70、0 错误**（`%TEMP%\uosc-font-unify-20261129-183705`）。本地 libmpv 探针在 1280×720 窗口实拍画面/版本菜单：面板 #14171C、行高 32、勾选列 46 起字、右列贴 16、分隔线 #26292E、版本两行无标题（`C:\Users\89400\AppData\Local\Temp\uosc-shot-20261129-1840\gpu\menu.png`、`gpu3\menu.png`）。该探针为临时视觉核对，不是项目验收 probe。
+
+**提交与发布。** `e90b357` 产品/测试/文档，`542446c` 重钉 `approved-payload.json` 两份 uosc 载荷（`Menu.lua` 79332／`2c8c3ae1…`、`main.lua` 87649／`43b050c6…`）。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 菜单对齐集成` 通过：**549 文件／291.8 MB**、批准 mpv **60（51 UI、2 native）**；桌面 `菜单对齐集成.lnk` 目标与工作目录回读本树 `artifacts/publish/win-x64`，`ProductVersion=0.3.5+542446c…`，`Momoka.exe` SHA256 `7DCEE00E…`。
+
+**未做／边界。** 用户正用主树发布件播放《愚者之夜 S01E12》（PID 31684，路径 `C:\Users\89400\Momoka\artifacts\publish\win-x64`），未结束其进程，故 `probe-gate.ps1 -Section shortcuts` 无法取得单实例；该分区是 WinUI 集成菜单，本批未改其代码。真实 125%/150% DPI、全屏/最大化下的独占菜单仍待用户实屏核对。分支、工作树与临时快捷方式在合并验证后按惯例清理。
 
 ## 2026-11-29 0.3.5 交付：四闸全验、全量探针、GitHub 预发布与商店上架包
 

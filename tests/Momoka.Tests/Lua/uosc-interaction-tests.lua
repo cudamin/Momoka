@@ -167,40 +167,46 @@ do
 				item:handle_shortcut(create_shortcut('kp_enter'), {event = 'press', is_mouse = false})
 				require_equal(picked(), 2)
 			end)
-			-- 尺寸门槛跟着 2026-10-17 的 menu_scale 0.88 下调一档（原 hint 12、最小宽 200）：这两条守的是
-			-- 「还看得清、还点得中」，不是某个绝对像素；缩放档本身由下面的全屏 1.3× 与 hidpi 两条用例钉住。
-			test('picture menus shrink independently and retain submenu navigation', function()
+			-- 2026-11-29 用户令「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」＋
+			-- 「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」＋「字体大小也要统一」：
+			-- 门槛改按集成弹层（WinUI MenuFlyout，Windows App SDK 2.3.9 generic.xaml）的实测值 ——
+			-- 所有菜单统一正文 14、行高 32、hint 12、最小宽 96（面板两侧 padding 各 1）。
+			test('picture menus keep the same font size but retain submenu navigation', function()
 				local item = menu({type = 'picture', items = {{title = 'Subtitles', items = {{title = 'Track', value = 1}}}}})
-				require_equal(item.font_size, 13)
-				require_equal(item.item_height, 26)
-				require_equal(item.min_width, 175)
+				require_equal(item.font_size, 14)
+				require_equal(item.item_height, 32)
+				require_equal(item.min_width, 94)
+				require_equal(item.font_size_hint, 12)
 				assert(item.font_size_hint >= 10, 'picture hints became unreadable')
 				item:select_index(1)
 				item:handle_shortcut(create_shortcut('right'), {event = 'press', is_mouse = false})
 				require_equal(item.current.items[1].title, 'Track')
+				-- 集成弹层不随全屏/最大化变大（XAML 只跟 DPI），菜单也不再乘 state.scale 的 1.3。
 				state.fullscreen = true
 				update_fullormaxed()
-				require_equal(item.font_size, 17)
-				require_equal(item.item_height, 34)
+				require_equal(item.font_size, 14)
+				require_equal(item.item_height, 32)
 				state.fullscreen = false
 				update_fullormaxed()
 				state.hidpi_scale = 1.5
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 19)
+				require_equal(item.font_size, 21)
+				require_equal(item.item_height, 48)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:close(true)
 				local regular = menu()
 				require_equal(regular.font_size, 14)
-				require_equal(regular.item_height, 28)
+				require_equal(regular.item_height, 32)
+				require_equal(regular.min_width, 94)
 				regular:close(true)
 			end)
 			test('menu rows keep text legible with space for a check and hints', function()
 				local item = menu()
 				assert(item.item_height >= item.font_size + 12, 'rows crowd the text')
 				assert(item.font_size_hint >= 11 and item.font_size_hint < item.font_size, 'hint hierarchy lost')
-				assert(item.root.width >= 190, 'short labels collapse the hit target')
+				assert(item.root.width >= 96, 'short labels collapse the hit target')
 				assert(item.item_indent > item.font_size + item.hover_inset, 'check overlaps the title')
 				item:close(true)
 			end)
@@ -238,17 +244,19 @@ do
 				item:handle_shortcut(create_shortcut('right'), {event = 'press', is_mouse = false})
 				require_equal(item.current.title, 'Shaders')
 			end)
-			test('menu scales 1.3x live while fullscreen or maximized', function()
+			test('menu keeps the integrated size while fullscreen or maximized', function()
+				-- 2026-11-29：集成弹层（WinUI MenuFlyout）在窗口/全屏/最大化下同样大，uosc 的 state.scale 却含
+				-- 全屏/最大化 1.3。菜单改乘 state.hidpi_scale，所以控制条仍随 1.3 放大，菜单不动。
 				local item = menu()
 				state.fullscreen = true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 18) -- round(16 * 1.3 * menu_scale 0.88)
-				require_equal(item.item_height, 36)
+				require_equal(item.font_size, 14)
+				require_equal(item.item_height, 32)
 				state.fullscreen, state.maximized = false, true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 18)
+				require_equal(item.font_size, 14)
 				state.fullscreen, state.maximized = false, false
 				update_fullormaxed()
 				require_equal(state.scale, 1)
