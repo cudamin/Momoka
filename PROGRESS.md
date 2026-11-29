@@ -1,3 +1,13 @@
+## 2026-11-29 订阅库拆成「详情／订阅／热门订阅」三标签，主页两排开入口
+
+用户给三张图并要求订阅库照本项目媒体库「混合内容」页标题右侧三颗胶囊的样子加三个标签，同时把主页订阅排的封面点击改为进订阅详情、两排标题改为进订阅库。工作树即主树 `C:\Users\89400\Momoka`，分支 `doubao/subscription-library-tabs`（基点 master `e4ab3f8`），产品提交 `b193028`，按用户令「做好了合并」以 `--no-ff` 合入 master（`8c897b3`）；台账条目 172（171 AniBT、170 订阅详情流光，编号冲突时本批顺延）。
+
+**改法。** `MoviePilotSubscriptionsPage` 重写为标题＋三颗 `ToggleButton` 胶囊（`LibraryTabStyle` 与 `LibraryPage` 同档：28 高、药丸轨、选中底 `Text.Mix(Window,0.6)`，主题变化在 code-behind 订阅 `ThemeHost.Changed` 重算局部画刷）；三个标签共用页面自己一份 `MoviePilotHomeSubscriptions`。详情用新建 `MoviePilotSubscriptionPosterWallView`（复用 `MoviePilotSubscriptionPoster` 卡，电影/电视剧两段，仅汇总库铺分段小标题）；订阅沿用原横幅墙；热门用新建 `MoviePilotSubscriptionPopularView`＋`MoviePilotPopularViewModel`，按 MoviePilot-Frontend `1da0317` 的 `SubscribePopularView.vue` 打 `GET subscribe/popular`（`stype` 电影/电视剧、`page`、`count=30`、`sort_type=time|count|rating`、`genre_id`、`min_rating`），整页媒体签名去重终止翻页，卡片只开纯媒体详情。标签写在请求对象的 `Tab` 上供返回/前进恢复，默认「订阅」；热门只在切到该标签时拉第一页，离开即取消清场。`MoviePilotMedia.Popularity` 读 `media_info.popularity`，仅正数上卡。主页两排封面点击改 `request.Open`（订阅详情），编辑仍在悬停预览与「更多」菜单；两排 `ShelfHead` 加 `Offer/Invoked` 经 `MoviePilotHomeSubscriptions.OpenLibrary` 进库。汇总库也立墙，电影/电视剧混排（`WallMixed`，排序只留最后更新/添加时间，收起拖拽与按类型维护）。新增静态文案全带 `x:Uid` 与中英资源，动态空态/失败句/评分下限/排序胶囊走 `UiText`＋`ShellEnglish.json`。
+
+**验证。** Shell Release 0 警告 0 错误；`quality.ps1` **9/9**（分支 `artifacts/quality/20261129-221002`，合并后 `artifacts/quality/20261129-225217`）；主测试 **5451/5451**（分支）→ 合并后 **5455/5455**、0 失败 0 跳过；页面契约 **447/447** → 合并后 **448/448**（首跑一条红是探针契约断言旧调用写法，探针改为复用 `seriesWall` 后同步）；MoviePilot 专项夹具 **126/126**。旧断言随页面重写失效，侧栏/主页库/订阅三处桌面探针按新契约改（含侧栏一条空引用：页面已无 `Subscriptions` 子视图）。moviepilot 分区 **37/39**（分支 `artifacts/probes/20261129-224428-moviepilot`、合并件 `artifacts/probes/20261129-230535-moviepilot`），三处改过的用例全绿，余两条与改前发布件同名单的既有红（日历 600 DIP 卡宽、混排轮播折叠阈值 1128.8→0）。主树 `publish.ps1 -NoArchive` 重出体验件（549 文件／291.9 MB），`Momoka.lnk` 回读同一目录，临时快捷方式「订阅库三标签」已删，分支已删除。
+
+**边界与未验。** 三标签的真实布局与胶囊观感（深/浅/跟随系统/高对比、跨 DPI、760/600 窄窗）、键盘与读屏、热门接真实 MoviePilot 的首页/续页/空态/失败重试与风格评分筛选、详情海报墙→订阅详情→返回停在详情、主页标题点击与封面点击的真机手感均未验；`selfcheck-diff` 未跑。海报卡沿用 Momoka 卡面，没有照搬网页端那张奶白边框。未推远端。
+
 ## 2026-11-29 设置新增 AniBT 下载默认下载器与目录
 
 用户令「在mp设置中新增anibt 的 默认下载器和下载目录」，并指定在分支工作树执行；追加确认「AniBT 页面下载时下载弹窗的下载器默认为设置里保存的那个」。工作树 `C:\Users\89400\.doubao\worktrees\anibt-download-defaults\Momoka`，分支 `doubao/anibt-download-defaults`，产品提交 `5b10d76`、探针提交 `b5c8305`，按用户令「合并」以 `--no-ff` 合入 master（合并提交 `82c1bed`；合并前 master `18ebc18`）。批次台账编号 171（169 菜单、170 订阅详情）。

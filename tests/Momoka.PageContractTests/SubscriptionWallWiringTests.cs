@@ -250,7 +250,7 @@ namespace Momoka.Tests
                 var sidebar = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.Sidebar.cs"));
                 var probe = File.ReadAllText(Path.Combine(root, "ShellNavigationProbe.SubscriptionMenu.cs"));
                 Assert.Contains("await CheckSubscriptionWallMenuAnchorAsync(wall, \"movie\");", sidebar);
-                Assert.Contains("await CheckSubscriptionWallMenuAnchorAsync(Get<MoviePilotSubscriptionWallView>(seriesPage, \"Wall\"), \"series\");", sidebar);
+                Assert.Contains("await CheckSubscriptionWallMenuAnchorAsync(seriesWall, \"series\");", sidebar);
                 Assert.Contains("InvokeSubscriptionButton(button);", probe);
                 Assert.Contains("Bounds(button, _root)", probe);
                 Assert.Contains("Bounds(presenter!, _root)", probe);
