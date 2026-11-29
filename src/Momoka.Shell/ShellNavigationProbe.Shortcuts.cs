@@ -102,7 +102,6 @@ internal sealed partial class ShellNavigationProbe
             var sources = shortcutCards.Select(section => (Section: section, Rows: section.Rows)).ToList();
             var search = Get<AutoSuggestBox>(page, "ShortcutSearchBox");
             var clear = Get<Button>(page, "ClearShortcutSearchButton");
-            var input = Descendants(search).OfType<TextBox>().Single();
             Require(originalRows.Count == ShortcutCatalog.Actions.Count, "初始快捷键目录不完整");
             Require(allRows.Count == originalRows.Count + 7, "可改动作之外应只有六行附注和恢复入口");
             Require(shortcutCards.Count == 13, $"快捷键页应当分十三张卡，实际 {shortcutCards.Count} 张");
@@ -342,9 +341,11 @@ internal sealed partial class ShellNavigationProbe
             List<SettingRow> AllRows() => shortcutCards.SelectMany(section => section.Rows).ToList();
             async Task QueryAsync(string text)
             {
+                // Activation or a template refresh can replace the AutoSuggestBox editor between screenshots.
+                var input = Descendants(search).OfType<TextBox>().Single();
                 input.Text = text;
+                await UntilAsync(() => search.Text == text && page.ViewModel.ShortcutSearchQuery == text);
                 await LayoutAsync(page);
-                Require(page.ViewModel.ShortcutSearchQuery == text, "搜索输入没有经绑定传给 ViewModel");
             }
         }
         finally
