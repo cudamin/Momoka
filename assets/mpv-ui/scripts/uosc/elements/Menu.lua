@@ -108,7 +108,7 @@ function Menu:init(data, callback, opts)
 	-----@type fun()
 	self.callback = callback
 	self.opts = opts or {}
-	self.anchor = nil -- MOMOKA[menu-anchor]: {x,y} 光标锚点；set 时菜单在光标处弹出、不居中、不压暗幕布。
+	self.anchor = nil -- MOMOKA[menu-anchor]: {x,y} 光标锚点；只有画面菜单 set 时在光标处弹出、不居中、不压暗幕布。
 	self.mouse_nav = self.opts.mouse_nav -- Stops pre-selecting items
 	self.item_height = nil
 	self.min_width = nil
@@ -150,11 +150,13 @@ function Menu:init(data, callback, opts)
 		utils.shared_script_property_set('uosc-menu-type', self.type or 'undefined')
 	end
 	mp.set_property_native('user-data/uosc/menu/type', self.type or 'undefined')
-	-- MOMOKA[menu-anchor] — 宿主推来的画面/选集/版本菜单要像集成模式那样在光标处弹出（右键点哪弹哪），
-	-- 不走 uosc 默认的屏幕居中大模态：**在 update(data) 之前**记下打开时的光标位置当锚点 —— 首次量算
-	-- （update_dimensions/update_coordinates）就得用它，晚一步菜单会先居中再跳。锚点在时还跳过压暗整屏
-	-- 的幕布（见下）。锚点缺席（普通键盘菜单、或光标不可用）时一切照旧居中，无回归。
-	if data.momoka_anchor and type(cursor.x) == 'number' and cursor.x ~= math.huge
+	-- MOMOKA[menu-anchor] — 只有右键/菜单键呼出的「画面菜单」在光标处弹出（右键点哪弹哪）：
+	-- **在 update(data) 之前**记下打开时的光标位置当锚点 —— 首次量算（update_dimensions/
+	-- update_coordinates）就得用它，晚一步菜单会先居中再跳。锚点在时还跳过压暗整屏的幕布（见下）。
+	-- 选集与版本两份列表不走这条路（2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样
+	-- 的显示方式」）：它们和 uosc 自己的字幕/音频菜单同款 —— 屏幕居中、幕布压暗；宿主即便带了
+	-- momoka_anchor 也不据它改摆位。锚点缺席（普通键盘菜单、或光标不可用）时一切照旧居中，无回归。
+	if data.momoka_anchor and self.type == 'picture' and type(cursor.x) == 'number' and cursor.x ~= math.huge
 		and type(cursor.y) == 'number' and cursor.y ~= math.huge then
 		self.anchor = {x = cursor.x, y = cursor.y}
 	end

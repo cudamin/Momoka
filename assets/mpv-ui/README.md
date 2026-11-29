@@ -253,8 +253,9 @@ uosc → 宿主（`MPV_EVENT_CLIENT_MESSAGE`，契约与解析在 `src/Momoka.Co
 菜单选择值使用 `VideoMenuSnapshot` 生成的随机快照标识和序号；解析器仍容纳旧整数格式，但执行端没有对应快照时拒绝它。不能再用手写 `momoka-episode-index 2` 当作可执行菜单。`start-file`/`end-file` 关闭菜单、清理未释放的鼠标按下和延迟暂停。
 
 不带 `momoka-` 前缀的 script-message 一律被宿主忽略。其余宿主 → uosc 消息：`open-menu`（菜单的
-JSON，shape 与 uosc MenuData 对齐；画面/选集/版本三张都带 `momoka_anchor: true`，uosc 据此把菜单画在
-光标处而不是屏幕居中、也不压暗整屏幕的幕布 —— 弹出方式与集成模式的右键/按钮浮层一致，见
+JSON，shape 与 uosc MenuData 对齐；**只有**右键/菜单键呼出的画面菜单带 `momoka_anchor: true`，uosc
+据此把菜单画在光标处而不是屏幕居中、也不压暗整屏幕的幕布 —— 与集成模式的右键浮层一致；选集/版本
+自 2026-11-29 起不带这一格，和 uosc 自己的字幕/音频菜单同款：屏幕居中、幕布压暗，见
 `MOMOKA[menu-anchor]`，`elements/Menu.lua`）、`momoka-version-count`（这个条目挂了几版文件，控制条上那颗
 「版本」按钮按它露面 —— 只有一版时整颗不在屏上；值是一个十进制整数，uosc 那边只看它是否大于 1）、
 `momoka-episode-count`（正在放的是不是单集，0＝电影 / 1＝单集；控制条上那颗「选集」按钮按它露面 ——

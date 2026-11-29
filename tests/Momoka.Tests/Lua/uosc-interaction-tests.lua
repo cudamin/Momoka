@@ -161,6 +161,25 @@ do
 				Menu:close(true)
 				require_equal(#Elements.curtain.dependents, 0)
 			end)
+			-- 2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」：选集/版本走
+			-- uosc 自家字幕/音频菜单同一条路（屏幕居中＋幕布），宿主即便带了 momoka_anchor 也不据它
+			-- 贴光标；只有右键/菜单键呼出的画面菜单仍在光标处弹出、不登记幕布。
+			test('episode and version menus center like track pickers even when anchored', function()
+				local episodes = menu({type = 'episodes', momoka_anchor = true, items = {{title = 'one', value = 1}}})
+				require_equal(#Elements.curtain.dependents, 1)
+				require_equal(episodes.anchor, nil)
+				episodes:close(true)
+				require_equal(#Elements.curtain.dependents, 0)
+				local versions = menu({type = 'versions', momoka_anchor = true, items = {{title = 'one', value = 1}}})
+				require_equal(#Elements.curtain.dependents, 1)
+				require_equal(versions.anchor, nil)
+				versions:close(true)
+				require_equal(#Elements.curtain.dependents, 0)
+				local picture = menu({type = 'picture', momoka_anchor = true, items = {{title = 'one', value = 1}}})
+				require_equal(#Elements.curtain.dependents, 0)
+				assert(picture.anchor ~= nil, 'picture menu should stay at the cursor')
+				picture:close(true)
+			end)
 			test('menu keypad enter activates selected item', function()
 				local item, picked = menu()
 				item:select_index(2)
@@ -405,7 +424,7 @@ do
 			test('nested submenus keep opening left at the right screen edge', function()
 				display.width, display.bx = 640, 640
 				cursor.x, cursor.y = 630, 100
-				local item = menu({momoka_anchor = true, items = {
+				local item = menu({type = 'picture', momoka_anchor = true, items = {
 					{title = 'Parent', items = {{title = 'Child', items = {{title = 'Leaf', value = 1}}}}},
 				}})
 				item:select_index(1); item:activate_selected_item(); item:select_index(1)
@@ -417,7 +436,7 @@ do
 			test('hovering an overlapping submenu does not change the covered parent row', function()
 				display.width, display.bx = 640, 640
 				cursor.x, cursor.y = 630, 100
-				local item = menu({momoka_anchor = true, items = {
+				local item = menu({type = 'picture', momoka_anchor = true, items = {
 					{title = 'Parent', items = {
 						{title = 'Child', items = {{title = 'First', value = 1}, {title = 'Second', value = 2}}},
 						{title = 'Covered sibling', value = 3},

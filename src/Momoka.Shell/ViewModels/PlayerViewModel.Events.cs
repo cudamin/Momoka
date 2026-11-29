@@ -431,6 +431,11 @@ public sealed partial class PlayerViewModel
     /// 选集/版本菜单本来就没有顶部标题行，这里跟着交 null（只省标题，不改行集与次序），两张列表的
     /// 字号、行高与勾选列才和集成一致。
     /// </para>
+    /// <para>
+    /// 2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」：这份菜单不带
+    /// <c>momoka_anchor</c>，uosc 按字幕/音频菜单同款画 —— 屏幕居中、幕布压暗；贴着光标弹出的
+    /// 只剩右键/菜单键呼出的画面菜单（见 <see cref="PushPictureMenuAsync"/>）。
+    /// </para>
     /// </summary>
     private async Task PushEpisodeMenuAsync()
     {
@@ -445,7 +450,7 @@ public sealed partial class PlayerViewModel
                 true,
                 string.Equals(episode.IdentityKey, PlayingItemKey, StringComparison.Ordinal)))];
 
-        await SendMenuAsync("episodes", null, items, anchor: true).ConfigureAwait(true);
+        await SendMenuAsync("episodes", null, items).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -555,7 +560,8 @@ public sealed partial class PlayerViewModel
     /// 与选集菜单同一个形状、同一套规矩，只有两处不同。其一，右边那列暗字带着画质（<c>4K · HEVC · 8.4 GB</c>）——
     /// 选集行上写的是集名与集号，而两个版本的名字可以一模一样（「4K HDR」与「4K HDR 修复版」），
     /// 视频窗里又没有详情页那张媒体信息表可看，所以这一列是唯一分得清两份文件的地方。其二，
-    /// 只有一版时也回一份菜单，那一行是「没有可切换的版本」而不是让菜单看起来没打开。
+    /// 只有一版时也回一份菜单，那一行是「没有可切换的版本」而不是让菜单看起来没打开。显示方式与
+    /// 选集菜单同一条令（2026-11-29）：和字幕/音频菜单一样居中、压暗幕布，不带 <c>momoka_anchor</c>。
     /// </para>
     /// </summary>
     private async Task PushVersionMenuAsync()
@@ -574,7 +580,7 @@ public sealed partial class PlayerViewModel
                 IsPlayingVersion(source),
                 QualityTail(source)))];
 
-        await SendMenuAsync("versions", null, items, anchor: true).ConfigureAwait(true);
+        await SendMenuAsync("versions", null, items).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -584,8 +590,8 @@ public sealed partial class PlayerViewModel
     /// <para>
     /// <paramref name="title"/> 为 null＝这张菜单不画顶部标题行（画面/选集/版本三张都如此，与集成模式的
     /// 浮层一致，2026-11-29）；
-    /// <paramref name="anchor"/> 为真＝在光标处弹出、不居中、不压暗幕布（画面/选集/版本三张都是用户操作叫出来的，
-    /// 与集成模式的右键/按钮浮层一样贴着触发点弹）。
+    /// <paramref name="anchor"/> 为真＝在光标处弹出、不居中、不压暗幕布（只有右键/菜单键呼出的画面菜单用；
+    /// 选集/版本与字幕/音频菜单一样居中，2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」）。
     /// </para>
     /// </summary>
     private async Task SendMenuAsync(string type, string? title, IReadOnlyList<UoscMenuItem> items, bool anchor = false)
@@ -603,12 +609,13 @@ public sealed partial class PlayerViewModel
     /// <summary>uosc open-menu 的菜单形状，与 uosc MenuData 的字段对齐（多出来的字段会被忽略）。
     /// <para>
     /// <see cref="Title"/> 为 null 时靠 <see cref="UoscMenuJson"/> 的 WhenWritingNull 不落进 JSON，uosc
-    /// 那头 <c>data.title</c> ＝ nil ⇒ 菜单顶上不画标题行（画面菜单不要那行「画面」，用户令 2026-09-26）；
-    /// 选集/版本仍各自带标题。
+    /// 那头 <c>data.title</c> ＝ nil ⇒ 菜单顶上不画标题行（画面/选集/版本三张都如此，与集成模式的浮层
+    /// 一致，2026-11-29；画面菜单那行「画面」自 2026-09-26 撤下）。
     /// </para>
     /// <para>
     /// <see cref="Anchor"/> 为真时，uosc 把这张菜单画在光标处（右键点哪弹哪）而不是屏幕居中，也不压暗幕布
-    /// —— 「弹出方式和集成模式一样」（用户令 2026-09-26）。字段名固定 <c>momoka_anchor</c>（uosc 侧
+    /// —— 画面菜单的弹出方式（用户令 2026-09-26）。选集/版本自 2026-11-29 起不再带这一格：两份列表与
+    /// 字幕/音频菜单同款，屏幕居中、幕布压暗。字段名固定 <c>momoka_anchor</c>（uosc 侧
     /// <c>self.root.momoka_anchor</c> 直接读），所以带 <see cref="JsonPropertyName"/> 压过 camelCase 命名策略；
     /// 为 null 时同样靠 WhenWritingNull 不落进 JSON。
     /// </para></summary>

@@ -576,6 +576,8 @@ internal static class MpvUiTests
         // 两处都是直接改 uosc 元件、又是升级 uosc 时最容易漏打的补丁，对着源码钉住。
         //   · Menu.lua 锚点补丁（MOMOKA[menu-anchor]）：宿主推来的菜单带 momoka_anchor 时在光标处弹出、
         //     不屏幕居中、不压暗幕布 —— 弹出方式与集成模式的右键/按钮浮层一致（用户要「弹出方式一样」）。
+        //     **2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」**：锚点收紧到只剩
+        //     右键/菜单键呼出的画面菜单；选集/版本即便带了 momoka_anchor 也照字幕/音频菜单居中＋压暗。
         //   · TopBar.lua 左上角返回按钮（MOMOKA[topbar-back]）：点它退出 mpv＝回到外壳详情页。
         // 都是运行期观感（三条离线探针固定走集成管线、不覆盖 uosc），这里只保证补丁没被 uosc 升级冲掉。
         TestHarness.Test("独占模式菜单锚点与左上角返回按钮：uosc 补丁都在", () =>
@@ -595,6 +597,10 @@ internal static class MpvUiTests
             Assert.True(menu.Contains("self.anchor"), "菜单锚点补丁丢了：Menu.lua 没有 anchor 摆位");
             Assert.True(menu.Contains("if not self.anchor then Elements:maybe('curtain', 'register'"),
                 "菜单锚点补丁丢了：锚点菜单没跳过压暗幕布，会变回居中模态");
+            // 2026-11-29：锚点只认画面菜单 —— 选集/版本即便宿主带了 momoka_anchor，也走字幕/音频菜单的
+            // 居中＋幕布（少了这道类型闸，「和字幕、音频一样的显示方式」当场退回光标弹层）。
+            Assert.True(menu.Contains("data.momoka_anchor and self.type == 'picture'"),
+                "选集/版本又会在光标处弹出：锚点必须只剩右键呼出的画面菜单");
 
             // 返回按钮：按钮定义在、图标是 arrow_back_ios（装箱 Material Icons Round 里确有此字形）。
             Assert.True(topbar.Contains("self.back_button"), "左上角返回按钮丢了：TopBar.lua 没有 back_button");
