@@ -106,6 +106,21 @@ internal static class MpvUiTests
             Assert.Null(VideoWindowContract.Parse(["momoka-menu-index", "reset"]));
         });
 
+        TestHarness.Test("独占快进快退区分按下和松开，短动作单击和数字动作仍可派发", () =>
+        {
+            foreach (var action in new[] { SeekHold.Forward, SeekHold.Backward })
+            {
+                Assert.Equal(new VideoWindowMessage(VideoWindowContract.SeekKeyDown, action),
+                    VideoWindowContract.Parse([VideoWindowContract.SeekKeyDown, action])!.Value);
+                Assert.Equal(new VideoWindowMessage(VideoWindowContract.SeekKeyUp, action),
+                    VideoWindowContract.Parse([VideoWindowContract.SeekKeyUp, action])!.Value);
+            }
+            Assert.Null(VideoWindowContract.Parse([VideoWindowContract.SeekKeyDown, "seek-forward-long"]));
+            Assert.Null(VideoWindowContract.Parse([VideoWindowContract.SeekKeyUp, "toggle-pause"]));
+            Assert.Equal(SeekHold.Forward, VideoWindowContract.Parse([VideoWindowContract.Shortcut, SeekHold.Forward])?.Value);
+            Assert.Equal("vf-rotate-180", VideoWindowContract.Parse([VideoWindowContract.Shortcut, "vf-rotate-180"])?.Value);
+        });
+
         // 画面菜单的数据源就是 PlayerMenuCatalog（集成模式右键那张树）。Commands 是宿主推送菜单时给每条命令行
         // 编号、点中后回宿主 RunMenuNodeAsync 要用的那份展平表：必须与 Flatten 的 DFS 先序一致、全是命令叶子、
         // 且非空 —— 序号一旦与序列化那头的编号次序不一致，点一行跑的就是另一行的命令。

@@ -457,6 +457,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => handle.Commands.Contains("set|audio-delay|0"));
 
             await CheckDynamicMenusAsync();
+            CheckNativeSeekInput();
             await CheckNativeShortcutQueueAsync();
 
             // 拒绝第一轴后继续复位第二轴，最后不能显示成功通知。
@@ -495,6 +496,44 @@ internal sealed partial class ShellNavigationProbe
         {
             Field(vm, "<Tracks>k__BackingField", value);
             handle.Tracks = value;
+        }
+
+        void CheckNativeSeekInput()
+        {
+            var previousPictureInHostWindow = handle.PictureInHostWindow;
+            var previousSpeed = vm.SpeedValue;
+            try
+            {
+                handle.PictureInHostWindow = false;
+                Require(vm.HeadlessPlayback && playback.IsPlaying, "未进入离线独占播放状态");
+                var before = handle.Commands.Count;
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Forward);
+                Notify(VideoWindowContract.SeekKeyUp, SeekHold.Forward);
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Forward);
+                Notify(VideoWindowContract.SeekKeyUp, SeekHold.Forward);
+                var seek = $"seek|{fixture.Settings.Playback.SeekForwardSeconds.ToString(CultureInfo.InvariantCulture)}|relative+exact";
+                Require(handle.Commands.Skip(before).Count(command => command == seek) == 2,
+                    "连续两次独立快进没有分别跳转");
+                Require(Get<string?>(vm, "_seekHoldPending") is null, "松开后仍在等待长按");
+
+                vm.SetSpeed(1, notice: false);
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Forward);
+                _ = Call(vm, "BeginSeekHold", SeekHold.Forward);
+                Require(vm.SpeedValue == fixture.Settings.Playback.SeekForwardHoldMultiplier, "长按未进入临时倍速");
+                Notify(VideoWindowContract.Shortcut, "speed-one-and-half");
+                Notify(VideoWindowContract.SeekKeyUp, SeekHold.Forward);
+                Require(vm.SpeedValue == 1.5 && Get<string?>(vm, "_seekHoldActive") is null,
+                    "松开快进键覆盖了新选中的倍速");
+
+                void Notify(string key, string action) =>
+                    _ = Call(vm, "OnVideoWindowMessage", new PlaybackUpdate<(string, string)>(playback.Generation, (key, action)));
+            }
+            finally
+            {
+                vm.CancelSeekHold();
+                vm.SetSpeed(previousSpeed, notice: false);
+                handle.PictureInHostWindow = previousPictureInHostWindow;
+            }
         }
 
         async Task CheckNativeShortcutQueueAsync()

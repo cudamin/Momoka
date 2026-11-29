@@ -107,14 +107,15 @@ public sealed partial class PlayerViewModel
     private void RunNativeShortcut(string action)
     {
         if (!HeadlessPlayback || !_playback.CanControl) return;
+        CancelSeekHold();
         switch (action)
         {
             case ShortcutCatalog.ExitPlayback: ExitNativeFullscreenOrStop(); break;
             case ShortcutCatalog.DismissSkip: DismissSkip(); break;
             case ShortcutCatalog.TakeSkip when SkipOffered: TakeSkip(); break;
             case "toggle-pause": TogglePause(); break;
-            case "seek-backward": NoteNativeSeek("seek-backward"); break;
-            case "seek-forward": NoteNativeSeek("seek-forward"); break;
+            case SeekHold.Backward: SeekBackward(); break;
+            case SeekHold.Forward: SeekForward(); break;
             case "seek-backward-long": SeekBackwardLong(); break;
             case "seek-forward-long": SeekForwardLong(); break;
             case "volume-up": _ = AdjustNativeVolumeAsync("5"); break;

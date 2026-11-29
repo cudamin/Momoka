@@ -71,9 +71,9 @@ internal static class MpvCustomConfigTests
             Directory.CreateDirectory(folder);
             var source = Path.Combine(folder, "mpv.conf");
             var include = Path.Combine(folder, "画质.conf");
-            var content = "gpu-api=d3d11\ninclude='画质.conf'\n[电影]\nprofile-cond=width > 720\nlog-file=secret.log\ninput-ipc-server=pipe\n";
+            var content = "gpu-api=d3d11\ninclude='画质.conf'\n[电影]\nprofile-cond=width > 720\nlog-file=secret.log\ninput-ipc-server=pipe\nnative-keyrepeat=yes\n";
             File.WriteAllText(source, content);
-            File.WriteAllText(include, "glsl-shaders=~~/shaders/test.glsl\nosd-duration=2000\n");
+            File.WriteAllText(include, "glsl-shaders=~~/shaders/test.glsl\nosd-duration=2000\nno-native-keyrepeat=no\n");
             string prepared;
             string nested;
             try
@@ -83,9 +83,12 @@ internal static class MpvCustomConfigTests
                     prepared = config.FilePath;
                     var lines = File.ReadAllLines(prepared);
                     Assert.True(lines.Contains("gpu-api=d3d11") && lines.Contains("[电影]") && lines.Contains("profile-cond=width > 720"));
-                    Assert.False(lines.Any(line => line.StartsWith("log-file") || line.StartsWith("input-ipc")));
+                    Assert.False(lines.Any(line => line.StartsWith("log-file") || line.StartsWith("input-ipc")
+                        || line.StartsWith("native-keyrepeat")));
                     nested = lines.Single(line => line.StartsWith("include="))[8..];
-                    Assert.True(File.ReadAllText(nested).Contains(folder.Replace('\\', '/') + "/shaders/test.glsl"));
+                    var nestedText = File.ReadAllText(nested);
+                    Assert.True(nestedText.Contains(folder.Replace('\\', '/') + "/shaders/test.glsl"));
+                    Assert.False(nestedText.Contains("native-keyrepeat", StringComparison.Ordinal));
                     Assert.Equal(content, File.ReadAllText(source));
                 }
                 Assert.False(File.Exists(prepared));

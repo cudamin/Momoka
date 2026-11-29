@@ -10,8 +10,7 @@ public static class ShortcutKeyCatalog
     /// <summary>
     /// The reverse of <see cref="Token"/>: the Windows virtual-key code behind a persisted token.
     /// <para>
-    /// Needed by the long-press seek (2026-11-24): the exclusive window only reports「这个动作按了一下」,
-    /// not「键还按着没有」, so the host polls <c>GetAsyncKeyState</c> with the key the action is bound to.
+    /// Long-press seek also polls this key to recover if focus changes before a release event arrives.
     /// Tokens that <see cref="Token"/> preserves as <c>VkXX</c> resolve back to the same code; a token this
     /// catalog did not produce (or an empty binding) returns 0, which the caller treats as「这把键判不了
     /// 长按」 and falls back to the old one-press-one-jump behavior.

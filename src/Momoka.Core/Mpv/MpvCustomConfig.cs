@@ -130,7 +130,7 @@ public sealed class MpvCustomConfig : IDisposable
             "log-file", "dump-stats", "terminal", "msg-level", "playlist", "http-header-fields", "http-proxy",
             "resume-playback", "save-position-on-quit", "save-watch-history", "watch-later", "watch-history",
             "idle", "keep-open", "start", "end", "length", "sub-files", "audio-files", "external-files",
-            "vo", "wid", "d3d11-output-mode", "d3d11-exclusive-fs", "d3d11-composition-size", "force-window",
+            "vo", "wid", "d3d11-output-mode", "d3d11-exclusive-fs", "d3d11-composition-size", "force-window", "native-keyrepeat",
             "input-default-bindings", "input-vo-keyboard", "input-media-keys"
         ];
         return owned.Any(option => key.Equals(option, StringComparison.OrdinalIgnoreCase)

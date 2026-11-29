@@ -12,6 +12,8 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 
 2026-11-27：`elements/SkipButton.lua` 不再固定借用回车和 Delete。确认／关闭提示的自定义按键由宿主共享快捷键映射随提示显隐更新；与普通动作重叠时提示优先，收起后恢复普通动作。`lib/momoka_shortcuts.lua` 将提示键的同一次长按保留到松开，并按键名固定绑定标识，避免恢复后误触普通动作或把旧长按派给另一键；菜单和弹幕输入仍接管键盘。元件继续负责绘制与鼠标点击。修改部分继续按 LGPL-2.1 授权。
 
+2026-11-29：修改 `lib/momoka_shortcuts.lua` 与 `elements/Menu.lua`，支持带数字的动作标识和键盘布局产生的字符，分别发送短跳转的按下和松开。绑定媒体键时启用窗口的媒体输入，菜单打开时屏蔽底层播放快捷键。修改部分继续按 LGPL-2.1 授权。
+
 ## 出处与版本
 
 - 上游项目：https://github.com/tomasklaen/uosc ，版本 **5.12.0**（`main.lua` 里的 `uosc_version`）。
@@ -222,7 +224,7 @@ uosc → 宿主（`MPV_EVENT_CLIENT_MESSAGE`，契约与解析在 `src/Momoka.Co
 | `momoka-shortcut` | `ShortcutCatalog` 已知动作 ID | 独占键盘交给常驻视图模型执行；不依赖播放页 Attach |
 | `momoka-seek` | 0–1 比例 | 预留扩展；当前 uosc 时间轴直接对 mpv seek，不经宿主 |
 
-宿主还会推送 `momoka-shortcuts`（JSON：mpv 键名 → 动作 ID；空动作表示禁用原默认键）。`lib/momoka_shortcuts.lua` 安装键绑定，菜单打开期间卸下，关闭后恢复最新映射；快捷键设置修改和恢复偏好都会通知常驻视图模型。只覆盖内置独占/uosc，不改变外部 mpv 进程后端。
+宿主还会推送 `momoka-shortcuts`（JSON：mpv 键名 → 动作 ID；空动作表示禁用原默认键）。`lib/momoka_shortcuts.lua` 安装键绑定，菜单打开期间卸下并拦住 mpv 原有键盘动作，关闭后恢复最新映射；快捷键设置修改和恢复偏好都会通知常驻视图模型。只覆盖内置独占/uosc，不改变外部 mpv 进程后端。
 
 菜单选择值使用 `VideoMenuSnapshot` 生成的随机快照标识和序号；解析器仍容纳旧整数格式，但执行端没有对应快照时拒绝它。不能再用手写 `momoka-episode-index 2` 当作可执行菜单。`start-file`/`end-file` 关闭菜单、清理未释放的鼠标按下和延迟暂停。
 

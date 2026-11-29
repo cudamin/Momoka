@@ -9,7 +9,7 @@
     },
     {
       "path": "src/Momoka.Core/Playback/LibMpvBackend.cs",
-      "sha256": "67871a12e7590dc585f54863369d4db3aeb3bdc3696d3283c025b3c3b4d7815a"
+      "sha256": "50e166e568e276c11a4177193b2cb1f89d6df38de8099aa4d999b7a89b44fbbe"
     },
     {
       "path": "src/Momoka.Core/Playback/PlaybackContracts.cs",
@@ -53,7 +53,7 @@
     },
     {
       "path": "src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs",
-      "sha256": "c42240d876b19b30050ae2dc093e0ae004dda946a1b74ea684fbf244d6d7b226"
+      "sha256": "975f71ac083623287b6da50847f6945a15d82089e751a1d50a6ead0bfa0c8476"
     },
     {
       "path": "src/Momoka.Core/Emby/EmbySession.cs",

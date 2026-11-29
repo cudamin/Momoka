@@ -103,6 +103,14 @@ public sealed partial class PlayerViewModel
                 RunNativeShortcut(value);
                 break;
 
+            case VideoWindowContract.SeekKeyDown:
+                PressNativeSeekKey(value);
+                break;
+
+            case VideoWindowContract.SeekKeyUp:
+                ReleaseNativeSeekKey(value);
+                break;
+
             case VideoWindowContract.Episode:
                 _ = StepEpisodeAsync(int.Parse(value, CultureInfo.InvariantCulture));
                 break;

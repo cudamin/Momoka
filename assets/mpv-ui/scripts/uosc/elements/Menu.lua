@@ -1388,6 +1388,19 @@ function Menu:search_ensure_key_bindings()
 end
 
 function Menu:enable_key_bindings()
+	-- MOMOKA[menu-keyboard]: removing host bindings exposes mpv's default commands.
+	-- Shield those keys first so the menu's own bindings below can take precedence.
+	local blocked = {}
+	for _, entry in ipairs(mp.get_property_native('input-bindings') or {}) do
+		local key = entry.key
+		if type(key) == 'string' and not blocked[key] and entry.priority ~= -1
+			and key ~= '' and key ~= 'CLOSE_WIN' and key ~= 'ANY_UNICODE' and key ~= 'UNMAPPED'
+			and not key:find('MBTN', 1, true) and not key:find('MOUSE', 1, true)
+			and not key:find('WHEEL', 1, true) and not key:find('TOUCH', 1, true) then
+			blocked[key] = true
+			self:add_key_binding(key, function() end)
+		end
+	end
 	local standalone_keys = {'/', 'kp_divide', 'mbtn_back', 'ctrl+f', 'ctrl+v', 'ctrl+c'}
 	if type(self.root.bind_keys) == 'table' then itable_append(standalone_keys, self.root.bind_keys) end
 	-- `+` at the end enables `repeatable` flag

@@ -72,6 +72,9 @@ internal static class LibMpvPipelinePolicy
             if (api.Length > 0) options.Add(new("gpu-api", api, Required: true));
             if (api == "vulkan") options.Add(new("gpu-context", VulkanContext, Required: true));
             if (api == "d3d11") options.Add(new("gpu-context", ForcedApi, Required: true));
+            // mpv 270367e8af video/out/w32_common.c handle_key_down sends down/up unless native-keyrepeat
+            // turns Windows repeats into separate press events. uosc uses down/up to distinguish taps from holds.
+            options.Add(new("native-keyrepeat", "no", Required: true));
             // d3d11 输出模式只在 d3d11 路径上有意义（空 = 自动，Windows 上挑的就是 d3d11）；
             // vulkan/opengl 下是死字母，不钉，免得契约读起来像还管着一条已经不走的路。
             if (api is "" or "d3d11")
@@ -103,7 +106,7 @@ internal static class LibMpvPipelinePolicy
         options.Add(new("force-window", integrated ? "immediate" : "no", Required: true));
         options.Add(new("input-default-bindings", integrated ? "no" : "yes", Required: true));
         options.Add(new("input-vo-keyboard", integrated ? "no" : "yes", Required: true));
-        // The shell owns global media keys even when mpv owns the focused video window's keys.
+        // uosc enables WM_APPCOMMAND on its focused window only while a media shortcut is bound.
         options.Add(new("input-media-keys", "no", Required: true));
 
         if (integrated)
@@ -139,7 +142,7 @@ internal static class LibMpvPipelinePolicy
         string[] owned =
         [
             "wid", "vo", "gpu-api", "gpu-context", "d3d11-output-mode",
-            "d3d11-exclusive-fs", "d3d11-composition-size", "force-window",
+            "d3d11-exclusive-fs", "d3d11-composition-size", "force-window", "native-keyrepeat",
             "input-default-bindings", "input-vo-keyboard", "input-media-keys"
         ];
         return owned.Any(option => key.Equals(option, StringComparison.OrdinalIgnoreCase)

@@ -478,6 +478,124 @@ do
 				require_equal(keys['Ctrl+F9'], nil)
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
+			test('the focused video window receives media commands only with a media shortcut', function()
+				local apply = fixture_messages['momoka-shortcuts']
+				apply(utils.format_json({f = 'toggle-fullscreen'}))
+				assert(not properties['input-media-keys'])
+				apply(utils.format_json({['Ctrl+PLAYPAUSE'] = 'toggle-fullscreen'}))
+				require_equal(properties['input-media-keys'], true)
+				keys['Ctrl+PLAYPAUSE'].callback({event = 'press'})
+				require_equal(commands[#commands][3], 'toggle-fullscreen')
+				apply(utils.format_json({PLAYPAUSE = '', VOLUME_UP = 'volume-up'}))
+				require_equal(properties['input-media-keys'], true)
+				apply(utils.format_json({PLAYPAUSE = ''}))
+				require_equal(properties['input-media-keys'], false)
+			end)
+			test('a bound media key never exposes the other mpv media commands', function()
+				local apply = fixture_messages['momoka-shortcuts']
+				apply(utils.format_json({['Ctrl+PLAYPAUSE'] = 'toggle-pin'}))
+				local shield
+				for _, command in ipairs(commands) do
+					if command[1] == 'define-section' and command[2] == 'momoka-media-fallback' then shield = command[3] end
+				end
+				keys['Ctrl+PLAYPAUSE'].callback({event = 'press'})
+				require_equal(commands[#commands][3], 'toggle-pin')
+				menu()
+				local menu_releases_shield = count_command('disable-section', 'momoka-media-fallback')
+				Menu:close(true)
+				apply('{}')
+				assert(shield, 'stock media commands were exposed')
+				for _, key in ipairs({'STOP', 'VOLUME_UP', 'Ctrl+Alt+Shift+STOP', 'PLAYPAUSE'}) do
+					assert(('\n' .. shield .. '\n'):find('\n' .. key .. ' ignore\n', 1, true), 'missing fallback for ' .. key)
+				end
+				require_equal(count_command('enable-section', 'momoka-media-fallback'), 1, 'fallback was not activated')
+				require_equal(menu_releases_shield, 0, 'opening a menu removed media fallback')
+				require_equal(count_command('disable-section', 'momoka-media-fallback'), 1, 'last media unbind left fallback active')
+			end)
+			test('rotation binds and sends its numeric action id', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({
+					['Ctrl+Alt+4'] = 'vf-rotate-180', ['F9'] = 'vf-rotate-180',
+					['Ctrl+Alt+3'] = 'vf-flip-horizontal',
+				}))
+				local installed, rebound = keys['Ctrl+Alt+4'], keys.F9
+				keys['Ctrl+Alt+3'].callback({event = 'down'})
+				require_equal(commands[#commands][3], 'vf-flip-horizontal')
+				fixture_messages['momoka-shortcuts']('{}')
+				assert(installed and rebound, 'numeric action id was dropped')
+				installed.callback({event = 'down'})
+				rebound.callback({event = 'down'})
+				require_equal(commands[#commands - 1][3], 'vf-rotate-180')
+				require_equal(commands[#commands][3], 'vf-rotate-180')
+			end)
+			test('short seek reports each down and release without repeating or losing a rapid tap', function()
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward', LEFT = 'seek-backward'}))
+				local before = #commands
+				for _, motion in ipairs({'down', 'repeat', 'up', 'down', 'up', 'press'}) do
+					keys.RIGHT.callback({event = motion})
+				end
+				keys.LEFT.callback({event = 'down'})
+				keys.LEFT.callback({event = 'up', canceled = true})
+				local expected = {
+					{'momoka-seek-key-down', 'seek-forward'}, {'momoka-seek-key-up', 'seek-forward'},
+					{'momoka-seek-key-down', 'seek-forward'}, {'momoka-seek-key-up', 'seek-forward'},
+					{'momoka-shortcut', 'seek-forward'},
+					{'momoka-seek-key-down', 'seek-backward'}, {'momoka-seek-key-up', 'seek-backward'},
+				}
+				local actual = #commands - before
+				fixture_messages['momoka-shortcuts']('{}')
+				require_equal(actual, #expected, 'short seek sent a redundant command')
+				for i, message in ipairs(expected) do
+					require_equal(commands[before + i][2], message[1])
+					require_equal(commands[before + i][3], message[2])
+				end
+			end)
+			test('short seek releases on rebind or menu ownership', function()
+				local function map(action)
+					fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = action, f = 'toggle-fullscreen'}))
+				end
+				map('seek-forward')
+				keys.RIGHT.callback({event = 'down'})
+				local before = #commands
+				map('seek-forward')
+				require_equal(#commands, before, 'unchanged mapping interrupted an active seek')
+				map('toggle-pin')
+				require_equal(commands[#commands][2], 'momoka-seek-key-up', 'rebind left a seek active')
+				require_equal(commands[#commands][3], 'seek-forward')
+				map('seek-backward')
+				keys.RIGHT.callback({event = 'down'})
+				menu()
+				local release
+				for _, command in ipairs(commands) do
+					if command[2] == 'momoka-seek-key-up' then release = command[3] end
+				end
+				Menu:close(true)
+				fixture_messages['momoka-shortcuts']('{}')
+				require_equal(release, 'seek-backward', 'menu left a seek active')
+			end)
+			test('menu blocks mpv fallback keys and preserves navigation', function()
+				properties['input-bindings'] = {{key = 'SPACE'}, {key = 'q'}, {key = 'DOWN'},
+					{key = 'MBTN_LEFT'}, {key = 'WHEEL_DOWN'}, {key = 'CLOSE_WIN'}}
+				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = ''}))
+				local _, selected = menu()
+				local space, quit = keys.SPACE, keys.q
+				local has_mouse_or_close_override = keys.MBTN_LEFT or keys.WHEEL_DOWN or keys.CLOSE_WIN
+				if space and quit then
+					local before = #commands
+					space.callback({event = 'down'})
+					quit.callback({event = 'down'})
+					require_equal(#commands, before)
+				end
+				keys.down.callback({event = 'down'})
+				keys.enter.callback({event = 'down'})
+				require_equal(selected(), 2)
+				Menu:close(true)
+				local leftover_quit = keys.q
+				local stored_space = keys.SPACE
+				fixture_messages['momoka-shortcuts']('{}')
+				assert(space and quit, 'an unclaimed key reached mpv built-ins during the menu')
+				assert(stored_space and not leftover_quit, 'closing menu left a stale keyboard guard')
+				assert(not has_mouse_or_close_override, 'menu swallowed mouse or window events')
+			end)
 			test('skip prompt borrows a custom key and restores the ordinary action', function()
 				fixture_messages['momoka-shortcuts'](utils.format_json({SPACE = 'toggle-pause', ESC = 'exit-fullscreen-or-stop', ENTER = '', DEL = ''}))
 				keys.SPACE.callback()
@@ -522,7 +640,7 @@ do
 				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
 				assert(keys.RIGHT.flags.complex, 'skip key cannot observe release')
 				keys.RIGHT.callback({event = 'up', canceled = true})
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward-long'}))
 				keys.RIGHT.callback({event = 'repeat'})
 				require_equal(count_command('script-message', 'momoka-shortcut'), 1, 'same hold escaped to seek')
 				keys.RIGHT.callback({event = 'up'})
@@ -544,7 +662,7 @@ do
 				local held_name = keys.q.name
 				dispatch_name(held_name, 'down')
 				require_equal(count_command('script-message', 'momoka-shortcut'), 1)
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward-long'}))
 				dispatch_name(held_name, 'repeat')
 				local after_repeat = count_command('script-message', 'momoka-shortcut')
 				dispatch_name(held_name, 'up')
@@ -561,16 +679,16 @@ do
 				fixture_messages['momoka-danmaku-input-state'](utils.format_json({visible = true, canSend = true, busy = false, context = 'skip-key-owner'}))
 				local input = Elements.danmaku_input
 				input:focus()
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward-long'}))
 				input:blur()
 				keys.RIGHT.callback({event = 'repeat'})
-				require_equal(commands[#commands][3], 'seek-forward', 'editing retained a stale skip hold')
+				require_equal(commands[#commands][3], 'seek-forward-long', 'editing retained a stale skip hold')
 				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'take-skip'}))
 				keys.RIGHT.callback({event = 'down'})
 				emit('start-file')
-				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward'}))
+				fixture_messages['momoka-shortcuts'](utils.format_json({RIGHT = 'seek-forward-long'}))
 				keys.RIGHT.callback({event = 'repeat'})
-				require_equal(commands[#commands][3], 'seek-forward', 'new file retained a stale skip hold')
+				require_equal(commands[#commands][3], 'seek-forward-long', 'new file retained a stale skip hold')
 				fixture_messages['momoka-shortcuts']('{}')
 			end)
 			test('skip key release never activates a restored pause and modal ownership clears its hold', function()
@@ -607,6 +725,20 @@ do
 					if not keys[key] then error('missing punctuation binding ' .. key) end
 				end
 				fixture_messages['momoka-shortcuts']('{}')
+			end)
+			test('layout-specific punctuation and Unicode bind only valid printable scalars', function()
+				local accepted = {'SHARP', 'Ctrl+SHARP', '0xA1', 'Ctrl+0x00E9', '0x1F600'}
+				local rejected = {'0x0A', 'Ctrl+0x0085', '0xD800', '0xDFFF', '0xFDD0', '0xFFFF',
+					'0x110000', '0xgg', '0x0021;quit'}
+				local values = {}
+				for _, key in ipairs(accepted) do values[key] = 'toggle-pin' end
+				for _, key in ipairs(rejected) do values[key] = 'toggle-pin' end
+				fixture_messages['momoka-shortcuts'](utils.format_json(values))
+				local installed = {}
+				for key in pairs(values) do installed[key] = keys[key] ~= nil end
+				fixture_messages['momoka-shortcuts']('{}')
+				for _, key in ipairs(accepted) do assert(installed[key], 'valid key rejected ' .. key) end
+				for _, key in ipairs(rejected) do assert(not installed[key], 'invalid key accepted ' .. key) end
 			end)
 			test('host volume readout flashes only the volume element', function()
 				local ids = {'volume', 'timeline', 'controls', 'top_bar'}

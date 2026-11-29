@@ -331,6 +331,8 @@ public static class VideoWindowContract
 
     public const string Shortcut = "momoka-shortcut";
     public const string Shortcuts = "momoka-shortcuts";
+    public const string SeekKeyDown = "momoka-seek-key-down";
+    public const string SeekKeyUp = "momoka-seek-key-up";
 
     /// <summary>
     /// uosc → 宿主：右键画面菜单「播放设置」中点了一项，值是
@@ -364,6 +366,9 @@ public static class VideoWindowContract
 
         if (key == Shortcut)
             return Playback.ShortcutCatalog.Actions.Any(action => action.Id == value) ? new VideoWindowMessage(key, value) : null;
+
+        if (key is SeekKeyDown or SeekKeyUp)
+            return Playback.SeekHold.IsSeek(value) ? new VideoWindowMessage(key, value) : null;
 
         if (key == Shader)
             return value is "off" or "auto" || ShaderGroupCatalog.Ids.Contains(value, StringComparer.Ordinal)

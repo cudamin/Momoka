@@ -7540,7 +7540,7 @@ internal static class PlaybackTests
                 new("gpu-api", "vulkan"), new("scale", "spline36"), new("gpu-context", "winvk"),
                 new("vo", "gpu-next,direct3d"), new("glsl-shaders-append", "local.glsl"),
                 new("scale", "ewa_lanczossharp"), new("d3d11-output-mode", "composition"),
-                new("d3d11-exclusive-fs", "no"), new("force-window", "no"),
+                new("d3d11-exclusive-fs", "no"), new("force-window", "no"), new("native-keyrepeat", "yes"),
                 new("input-default-bindings", "no"), new("input-vo-keyboard", "no"),
                 new("input-media-keys", "yes")
             ];
@@ -7553,7 +7553,7 @@ internal static class PlaybackTests
             // 集成模式仍是 immediate，见下一条断言。
             // 图形接口 2026-10-11 起归设置页：票里的 gpu-api=vulkan 原样钉出并带上 winvk 上下文；
             // d3d11 专属两项（output-mode、exclusive-fs）对 vulkan 是死字母，不再钉。
-            Assert.Equal("vo=gpu-next,gpu-api=vulkan,gpu-context=winvk,force-window=no,input-default-bindings=yes,input-vo-keyboard=yes,input-media-keys=no",
+            Assert.Equal("vo=gpu-next,gpu-api=vulkan,gpu-context=winvk,native-keyrepeat=no,force-window=no,input-default-bindings=yes,input-vo-keyboard=yes,input-media-keys=no",
                 string.Join(",", plan.Where(option => option.Required).Select(option => $"{option.Name}={option.Value}")));
             var firstRequired = plan.ToList().FindIndex(option => option.Required);
             Assert.True(plan.Skip(firstRequired).All(option => option.Required), "后面不能再有普通选项覆盖管线");

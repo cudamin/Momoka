@@ -12,10 +12,8 @@ namespace Momoka.Shell.ViewModels;
 /// 按着，→ 把速度切到设置里的倍率、← 开始按倍率往回推；松开（或窗口失焦、停止播放）时把速度还原。
 /// </para>
 /// <para>
-/// <b>为什么按键状态是问 OS 而不是记账。</b>集成模式有 KeyUp 可听，内置独占窗口却只有 mpv 转发的
-/// <c>momoka-shortcut</c>（按下与自动重复都算），永远等不到一个松开的消息。两条管线只有「拿着当刻
-/// 绑定去问 <see cref="Native.KeyDown(int)"/>」这一个共同的答案；它同时把「焦点跑掉了、KeyUp 没送到」
-/// 这种会卡在倍速上的坏法也一并接住 —— 键真的不在了，轮询下一拍就会收尾。
+/// 集成模式用 WinUI 的 KeyDown／KeyUp，内置独占模式用 mpv 转发的按下／松开消息。仍轮询
+/// <see cref="Native.KeyDown(int)"/>，处理焦点变化等导致的松开事件丢失。
 /// </para>
 /// <para>
 /// 自动重复的消息在待判定期与长按中都直接吞掉：它们只在证明「键还按着」，而这件事已经由轮询回答，
@@ -33,16 +31,13 @@ public sealed partial class PlayerViewModel
     private double _seekHoldPreviousSpeed = 1;
 
     /// <summary>
-    /// 每按下一次快退／快进都走这里：集成模式的 KeyDown（含系统自动重复）、独占窗口的每条
-    /// <c>momoka-shortcut</c> 同键消息。第一次按下照旧跳秒并开始等长按；重复消息在待判定期与长按中
-    /// 都只是「键还按着」的又一次证明，吞掉即可。
+    /// 每次独立按下快退／快进都跳一次秒数并开始等长按。集成模式的系统自动重复交给轮询。
     /// </summary>
     internal void NoteSeekKeyPress(string action, int keyCode, bool repeated = false)
     {
         if (!SeekHold.IsSeek(action)) return;
 
-        // 没有播放、或这颗键的绑定拼不出一个物理键码（自定义 Vk、媒体键之外的怪键）：不猜长按，
-        // 保持用户已经熟悉的行为 —— 按一下跳一次。独占窗口没有松开消息，只能在键码可判时做长按。
+        // 拿不到可轮询的物理键码时，按一下跳一次。
         if (keyCode == 0 || !_playback.IsPlaying)
         {
             if (action == SeekHold.Forward) SeekForward();
@@ -61,7 +56,7 @@ public sealed partial class PlayerViewModel
         {
             // 同一条键的自动重复：跳秒已经发生过一次，这里只让它继续等长按判定。
             if (repeated) return;
-            // 新的一次按下（集成模式的 WasKeyDown=false）：上一按已经松开，只是轮询还没跑到。
+            // 这是新的一次按下，上一按可能未收到松开事件。
             ClearSeekHoldPending();
         }
         else if (_seekHoldPending is not null || _seekHoldActive is not null)
@@ -78,7 +73,7 @@ public sealed partial class PlayerViewModel
         SeekHoldPoll.Start();
     }
 
-    /// <summary>集成模式的 KeyUp：松开就立刻收尾，不必等下一拍轮询。</summary>
+    /// <summary>集成模式的 KeyUp：松开就结束长按。</summary>
     internal void ReleaseSeekKey(int keyCode)
     {
         if (keyCode == 0 || keyCode != _seekHoldKey) return;
@@ -96,12 +91,16 @@ public sealed partial class PlayerViewModel
         else ClearSeekHoldPending();
     }
 
-    /// <summary>独占窗口的箭头消息：动作当刻绑在哪颗键，就拿哪颗键去问 OS。拼不出键码时按「判不了」处理。</summary>
-    internal void NoteNativeSeek(string action)
+    private void PressNativeSeekKey(string action)
     {
+        if (!HeadlessPlayback || !_playback.CanControl) return;
         var stroke = ShortcutCatalog.Resolve(ShortcutBindings).GetValueOrDefault(action);
-        NoteSeekKeyPress(action, stroke is { IsEmpty: false } ? ShortcutKeyCatalog.KeyCode(stroke.Key) : 0,
-            repeated: true);
+        NoteSeekKeyPress(action, stroke is { IsEmpty: false } ? ShortcutKeyCatalog.KeyCode(stroke.Key) : 0);
+    }
+
+    private void ReleaseNativeSeekKey(string action)
+    {
+        if (HeadlessPlayback && (_seekHoldActive == action || _seekHoldPending == action)) CancelSeekHold();
     }
 
     private DispatcherTimer SeekHoldPoll => _seekHoldPoll ??= CreateSeekHoldPoll();

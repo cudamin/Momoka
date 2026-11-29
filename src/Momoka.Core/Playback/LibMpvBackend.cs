@@ -285,7 +285,7 @@ public sealed class LibMpvBackend(
         Set(context, "ytdl", "no");
 
         // Input ownership and force-window are part of the final pipeline contract below:
-        // native window keys belong to mpv, integrated keys and global media keys to the shell.
+        // uosc handles shortcuts in the focused native window. The integrated window handles its own input.
         // mpv 的 osc 在独占模式由装箱的 uosc 嵌入版顶替（见 MpvUi.Bootstrap 的选项），此处不设 ——
         // Lua UI 不在场（集成模式/装箱缺失）时 libmpv 的 osc 本来就默认关闭。
 
