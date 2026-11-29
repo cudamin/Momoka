@@ -675,7 +675,17 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             var detail = await _service.MediaDetailAsync(_media, linked.Token);
             if (!Live || !IsCurrent(load)) return;
             Detail = detail;
+            _firstDetailLoad = false;
+            AnnounceInitialLoading();
             _ = LoadTrailerSubjectAsync(detail, imageToken);
+            _ = LoadHeroImagesAsync(detail, imageToken);
+            // 演职员／相关推荐／相似作品只依赖这条媒体详情，从这一拍就并行去取（2026-11-29 用户报「订阅详情页加载慢」）：
+            // 从前它们排在订阅列表、剧集组和入库状态读完之后，整条链一条接一条地等，屏上要等全部跑完才长出这三段
+            // 货架，而这三段恰恰是三趟可以立刻发出的独立请求。三路各自吞掉自己的失败、不参与 Busy，读到一条填一条；
+            // 离页或换片由 imageToken 一并作废，迟到的结果按 Live 与 Detail 身份丢弃（见 LoadRelatedAsync）。
+            _ = LoadRelatedAsync(imageToken);
+            // 剧集组同样只依赖详情：与订阅列表并行发出，不再等订阅读完才去问。
+            var groupChoices = LoadGroupChoicesAsync(detail, linked.Token);
             IReadOnlyList<MoviePilotSubscription> subscriptions = [];
             try
             {
@@ -689,8 +699,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             }
             if (!IsCurrent(load) || linked.IsCancellationRequested) return;
             _subscriptions = subscriptions.Where(item => MoviePilotSubscriptionPlan.SameMedia(item.Media, _media)).ToArray();
-            _firstDetailLoad = false;
-            AnnounceInitialLoading();
             if (_picker && detail.Media.Type == "电视剧")
             {
                 try { _defaultSubscribeMode = await _service.DefaultTvSubscribeModeAsync(detail.Media, linked.Token); }
@@ -699,7 +707,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             }
             if (!IsCurrent(load) || linked.IsCancellationRequested) return;
             OnPropertyChanged(nameof(AniBtVisibility)); OnPropertyChanged(nameof(CanSearchAniBt));
-            _ = LoadHeroImagesAsync(detail, imageToken);
             Title = detail.Media.Display; Overview = detail.Media.Overview ?? ""; Tagline = detail.Tagline;
             Meta = string.Join(" · ", new[] { detail.Media.Type, detail.Genres, detail.Media.SourceLabel + " " + detail.Media.MediaId }.Where(value => !string.IsNullOrEmpty(value)));
             Rating = detail.Vote is > 0 ? $"★ {detail.Vote:0.0} / 10" : "暂无评分";
@@ -712,17 +719,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
             SubscribeLabel = !_subscriptionStateKnown ? "订阅状态未知" : detail.Media.Type == "电视剧" ? (_subscriptions.Count > 0 ? $"已订阅 {_subscriptions.Count} 季" : "选择订阅季")
                 : MoviePilotSubscriptionPlan.Find(detail.Media with { Season = null }, "", _subscriptions) is not null ? "取消订阅" : "订阅";
             if (!Live) return;
-            var groups = new List<MoviePilotEpisodeGroup>();
-            if (detail.SupportsEpisodeGroups)
-            {
-                try { groups.AddRange(await _service.MediaGroupsAsync(detail, linked.Token)); }
-                catch (OperationCanceledException) { throw; }
-                catch (Exception) { groups.Add(new("", "默认", detail.Seasons.Count, detail.Seasons.Sum(season => season.EpisodeCount))); }
-            }
-            if (!Live || !IsCurrent(load)) return;
-            FillGroups(groups);
+            if (!IsCurrent(load)) return;
+            FillGroups(await groupChoices);
             await LoadSeasonsAsync(linked.Token);
-            if (!_picker) await LoadRelatedAsync(imageToken);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -746,6 +745,20 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 EndLoad(load); AnnounceDetailState(); OnPropertyChanged(nameof(SeasonsVisibility)); NotifyState();
             }
         }
+    }
+
+    /// <summary>
+    /// 剧集组清单与订阅列表并行读（2026-11-29 用户报「订阅详情页加载慢」）：两样都只依赖媒体详情，
+    /// 从前是「读完订阅才去问剧集组」。失败仍按原来的语义退回「默认」一组，不把整页打成失败；取消抛给调用方。
+    /// </summary>
+    private async Task<List<MoviePilotEpisodeGroup>> LoadGroupChoicesAsync(MoviePilotMediaDetail detail, CancellationToken token)
+    {
+        var groups = new List<MoviePilotEpisodeGroup>();
+        if (_service is null || !detail.SupportsEpisodeGroups) return groups;
+        try { groups.AddRange(await _service.MediaGroupsAsync(detail, token)); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { groups.Add(new("", "默认", detail.Seasons.Count, detail.Seasons.Sum(season => season.EpisodeCount))); }
+        return groups;
     }
 
     private async Task LoadHeroImagesAsync(MoviePilotMediaDetail detail, CancellationToken token)

@@ -685,6 +685,38 @@ internal sealed partial class ShellNavigationProbe
             Require(played.Count == 1, "Emby 退出后旧播放按钮仍可调用");
             await vm.ManageAsync(vm.Selected!, MoviePilotSubscriptionAction.Delete);
             Require(vm.Deleted && !vm.CanManage, "取消订阅后详情仍允许写入");
+            // 2026-11-29 用户报「演员阵容、相关推荐、相似作品卡片没有Shimmer效果」：封面取图时该亮，图到即停。
+            // 放在本用例最后：夹具只扣住头像那一路再刷新一次，读完流光就把闸放开，不搅乱前面那串季与集读数。
+            var related = page.MediaViewModel;
+            Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
+            await LayoutAsync(page);
+            var portraitGate = new TaskCompletionSource<bool>();
+            server.ImageGate = portraitGate;
+            server.ImageGateUrl = "/person-";
+            try
+            {
+                await related.ReloadAsync();
+                await UntilAsync(() => related.People.Count == 12 && related.People.Any(card => card.ImagePending));
+                Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
+                await LayoutAsync(page);
+                var waiting = Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
+                    .Where(shimmer => shimmer.Name == "RelatedArtworkShimmer").ToArray();
+                Require(waiting.Length > 0 && waiting.All(shimmer => shimmer.IsActive)
+                        && waiting.Any(shimmer => ElementCompositionPreview.GetElementChildVisual(shimmer) is SpriteVisual),
+                    $"演职员卡片取图时封面没有起流光：{waiting.Length} 格，亮 "
+                        + waiting.Count(shimmer => shimmer.IsActive));
+            }
+            finally
+            {
+                portraitGate.TrySetResult(true);
+                server.ImageGate = null;
+                server.ImageGateUrl = "";
+            }
+            await UntilAsync(() => related.People.All(card => !card.ImagePending));
+            await LayoutAsync(page);
+            Require(Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
+                    .Where(shimmer => shimmer.Name == "RelatedArtworkShimmer").All(shimmer => !shimmer.IsActive),
+                "头像到达后演员卡片的流光没有停");
         }
         finally
         {
@@ -1040,6 +1072,13 @@ internal sealed partial class ShellNavigationProbe
 
         /// <summary>把电视剧媒体详情那一趟扣在手里，用来读「首次读取中的加载动画」。</summary>
         internal TaskCompletionSource<bool>? DetailGate { get; set; }
+
+        /// <summary>
+        /// 把含 <see cref="ImageGateUrl"/> 的封面图扣在手里，用来读「相关卡片取图时的流光」。
+        /// 不设时所有图照常立即回来；探针只在演员那一段打开它，并在断言后必然放行。
+        /// </summary>
+        internal TaskCompletionSource<bool>? ImageGate { get; set; }
+        internal string ImageGateUrl { get; set; } = "";
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -1050,6 +1089,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 var url = Query(request, "url") ?? "";
                 ImageRequests.Add(url);
+                if (ImageGate is { } gate && url.Contains(ImageGateUrl, StringComparison.Ordinal)) await gate.Task;
                 return new(HttpStatusCode.OK)
                 {
                     Content = new ByteArrayContent(url == FailedImageUrl ? []

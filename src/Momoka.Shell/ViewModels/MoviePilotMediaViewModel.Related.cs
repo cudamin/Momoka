@@ -9,9 +9,31 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class MoviePilotRelatedCard(string title, string subtitle, Action open) : ObservableObject
 {
+    private bool _imagePending;
+
     public string Title { get; } = title;
     public string Subtitle { get; } = subtitle;
     [ObservableProperty] public partial BitmapImage? Poster { get; set; }
+
+    /// <summary>
+    /// 这一格的图正走在路上 —— 卡片封面那道流光问的就是这一句（同海报卡 <c>CardItem.ImagePending</c>）。
+    /// <para>
+    /// 判据是「有一趟请求在路上」，不是「<see cref="Poster"/> 还是空的」：来源没给图的卡片会一直空着，
+    /// 那种空着本就不该闪；空 URL 的卡片连请求都不发，也不会亮。起止两处都在
+    /// <c>LoadRelatedImageAsync</c>：发出请求前置真，成功、失败、取消三条收尾都在 finally 里落回假。
+    /// </para>
+    /// </summary>
+    public bool ImagePending
+    {
+        get => _imagePending;
+        internal set
+        {
+            if (_imagePending == value) return;
+            _imagePending = value;
+            OnPropertyChanged(nameof(ImagePending));
+        }
+    }
+
     public IRelayCommand OpenCommand { get; } = new RelayCommand(open);
 }
 
@@ -71,6 +93,7 @@ public sealed partial class MoviePilotMediaViewModel
     private async Task LoadRelatedImageAsync(MoviePilotRelatedCard card, string url, CancellationToken token)
     {
         if (_service is null || url.Length == 0) return;
+        card.ImagePending = true;
         try
         {
             if (_fetchImage is null) return;
@@ -79,6 +102,7 @@ public sealed partial class MoviePilotMediaViewModel
             if (Live && !token.IsCancellationRequested && (People.Contains(card) || Recommendations.Contains(card) || Similar.Contains(card))) card.Poster = image;
         }
         catch (Exception) { }
+        finally { card.ImagePending = false; }
     }
 
     private void ClearRelated()

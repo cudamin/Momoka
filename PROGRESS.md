@@ -1,3 +1,21 @@
+## 2026-11-29 订阅详情加载加速与三排卡片流光
+
+用户令「修复媒体订阅详情页加载慢 且 演员阵容、相关推荐、类似作品卡片没有Shimmer效果」，并要求新开工作树分支做。
+
+**慢在哪。** `MoviePilotMediaViewModel.ReloadAsync` 是一条串行链：媒体详情 → 订阅列表 →（剧集）默认订阅模式 → 剧集组 → 季列表 → 入库状态 → 最后才读演职员／相关推荐／相似作品。三段货架只依赖媒体详情，却排在整条链末尾，首屏要等六趟往返才长出来；`Busy` 也盖到最后一段结束。
+
+**改法。** 详情落下就发三段相关（`_ = LoadRelatedAsync(imageToken)`，三段彼此并行，各自吞掉失败、不参与 `Busy`），头图与预告提前到同一拍；剧集组与订阅列表并行（新 `LoadGroupChoicesAsync`，失败仍退「默认」一组，取消照旧抛出），组填好再读季列表。串行深度 6 段 → 3 段，接口与请求数不变；页面级与媒体 VM 各发一次 `SubscriptionsAsync` 的重复是既有结构，本次不动。
+
+**流光判据。** 原来卡片没有 `Shimmer`，`Poster` 为空时只留一块空 Border，加载过程看起来像「没有图」。`MoviePilotRelatedCard` 新增 `ImagePending`，判据是「有一趟取图请求在路上」而不是「海报还空着」：有 URL 才发请求，发出前置真，成功、失败、取消都进 `finally` 落回假——来源没给图的卡片不会一直闪。`RelatedArtwork` 里垫一层 `local:Shimmer`（`RelatedArtworkShimmer`）绑它，叠法与 `PosterCard` 既有那层一致；卡片不可见时不占帧。
+
+**测试。** 页面契约夹具（`moviepilot-subscription-page-state-fixture`）新增 3 条：三段相关与剧集组在订阅列表读完前已并行发出、卡片只在请求在飞时亮（用 `TaskCompletionSource` 扣住取图，另一张无 `profile_path` 的卡片必须不亮）、XAML 契约（`Shimmer` 在 `RelatedArtwork` 祖先链上，`IsActive` 与 `CornerRadius` 原样绑定）。图片生命周期用例改按 URL 认 token，并行后到达次序不再固定。顺带修了一条自 11-17 起就过时的断言：`SubscriptionFacts` 禁令改成只禁 `BodyLayout`（`63c400c` 已在资料卡里合法加回活的摘要列表），夹具因此 42/43 → 43/43。
+
+**探针。** `SubscriptionProbeServer` 加 `ImageGate`／`ImageGateUrl`，扣住 `/person-` 头像后刷新详情，滚到「演员」货架断言流光全亮且确有 `SpriteVisual` 合成视觉，放行后等全部落回 `!IsActive`。踩过两个坑：① 刷新把展开的季折回、`FilesEpisodes` 置空，`EpisodeStatistics.GetOrCreateElement(0)` 抛 `0x80004005`——校验挪到用例最末尾；② 等「相似全部有海报」会死锁，`FetchImageAsync` 的 4 路信号量被扣住的头像占满，改为只等 `ImagePending` 归零。
+
+**验证。** Shell Release x64 0 警告 0 错误；主测试 **5441/5441**、0 失败 0 跳过；页面契约夹具 **43/43**；`quality.ps1` **9/9**（`artifacts/quality/20261129-213914`，重复率 69 段／0.47%，架构 7/7）；`publish.ps1 -NoArchive -Shortcut -ShortcutName '订阅详情流光'` 通过（549 文件／291.8 MB，批准 mpv 清单 60），桌面 `订阅详情流光.lnk` 回读指向本树 `artifacts/publish/win-x64`；moviepilot 探针 **37/39**（`artifacts/probes/20261129-212759-moviepilot`），对 master 基线 `analyze` 出「已知红 2、新增红 0」（`artifacts/probes/20261129-212815-moviepilot-calendar`）。跑主测试时撞到一次环境红：另一个工作树的 `--self-check` 实例正持有当前用户的自检互斥量，16 条 `SelfCheck*` 全红；等它退出后复跑全绿，与本批改动无关。
+
+**分支。** 独立工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-shimmer/Momoka`，分支 `doubao/subscription-detail-shimmer`（基点本地 `master` `5cb0643`）。按规则只提交、不合并、不推送；主树仍停在 `codex/inline-switch-source-traits` 且有未提交改动，全程未触碰。批次台账登记 169。
+
 ## 2026-11-29 渲染管线出厂默认改回集成
 
 用户令「把集成模式改成默认」。
