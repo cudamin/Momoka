@@ -153,6 +153,9 @@ internal static class FrameInterpolationUiTests
         Test("SVP 设置：外部后端／自定义配置收起从属项，条件恢复不清空偏好", () =>
         {
             var vm = new SettingsViewModel();
+            // 自定义 mpv.conf 只在「内置后端 + 独占管线」读入；2026-11-29 出厂默认改为集成后，
+            // 这条前置必须写明，否则下一行打开的自定义配置根本不算生效，SVP 也不会被收起。
+            vm.Settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
             vm.Settings.Mpv.SvpEnabled = true;
             vm.Settings.Mpv.SvpVapourSynthPath = "retained-anonymous-component";
             vm.Settings.Video.FrameInterpolationMode = FrameInterpolationMode.Smooth;
