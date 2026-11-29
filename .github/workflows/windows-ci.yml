@@ -138,9 +138,12 @@ jobs:
           Get-AppxPackage -Name 'Microsoft.WindowsAppRuntime*' | Select-Object Name, Version |
             Sort-Object Name, Version | Format-Table -AutoSize | Out-String | Write-Host
 
+      # 通知专项要求「普通权限桌面会话」（tests/Momoka.SystemNotificationTests/README.md）。
+      # CI runner 是提升会话，探针里 AppNotificationManager.IsSupported() 为 false 并按约定退出 3，
+      # 所以离线汇总显式排除它（summary.json 会记 excluded），由桌面专项覆盖，不冒充通过。
       - name: Run offline suites serially
         shell: pwsh
-        run: .\tools\run-regressions.ps1 -All -Dotnet (Get-Command dotnet).Source -Packages (Join-Path $env:USERPROFILE '.nuget\packages')
+        run: .\tools\run-regressions.ps1 -All -ExcludeSuite Momoka.SystemNotificationTests -Dotnet (Get-Command dotnet).Source -Packages (Join-Path $env:USERPROFILE '.nuget\packages')
 
       - name: Upload regression evidence
         if: always()
