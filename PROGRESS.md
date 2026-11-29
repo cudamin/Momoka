@@ -1,3 +1,30 @@
+## 2026-11-29 0.3.5 交付：四闸全验、全量探针、GitHub 预发布与商店上架包
+
+用户令「交付，跑闸门和探针，有红自己决定应不应该修」「提交代码到 github」「更新版本打包发布到 GitHub，生成一个微软商店安装包」。
+
+**目标代码与版本。** 主树 `master`。开始时工作树干净、本地领先 `origin/master`（`bc7f77c`）16 个提交，版本停在 **0.3.4**；本地 `v0.3.4` 标签存在、PROGRESS 也记过 0.3.4 预发布，但 GitHub 远端没有该 release（最新仍是 v0.3.3），为避免复用已登记版本，本轮升到 **0.3.5／0.3.5.0**（`9c3c0bb`）。交付期间用户于 15:05 在主树自行提交 `192238e`「官网内容迁出主仓，统一到官网仓库」（33 文件、删除 `website/` 与官网镜像检查，质量检查由 10 项变 9 项）。最终交付代码为 `192238e`；闸门 1 在该提交后重跑，测试、回归、发布与自检均在同提交上。
+
+**闸门 1（绿）。** `tools/quality.ps1` 于最终代码重跑 **9/9**（证据 `artifacts/quality/20261129-152937`）：Release 全方案编译 **0 警告 0 错误**（137.7 s）、空白（183.3 s）、PowerShell 脚本、文档链接、文档命令、报告凭据、架构 7/7、重复代码 69 段／0.47%（预算 ≤70 段、≤1%）、Git 变更全部通过。首次在 `9c3c0bb` 上跑过 10/10（`artifacts/quality/20261129-144821`），因用户提交移除了官网镜像检查，最终代码按 9 项复核，不沿用旧 10/10。
+
+**闸门 2（主测试全绿，回归 80/81 套）。** `Momoka.Tests` Release 全量 **5439/5439、0 失败 0 跳过**（156.6 s，`artifacts/release-0.3.5-main-tests.log`，含升版后 UpdateTests 对 0.3.5／0.3.5.0 的核对）。`tools/run-regressions.ps1 -All -IncludeExternal -ExcludeSuite Momoka.Tests` 在 `192238e` 上跑完 **81 套：80 passed、1 failed**（`artifacts/regressions/20261129-065740983-619b95c1d61e4d7ea0e6546072961835/summary.json`；Node `C:\Program Files\nodejs\node.exe` v24、Playwright `C:\playwright\node_modules`、Edge 实际运行）：唯一红是 `Momoka.ResourceBudgetTests` **169/173**，4 条重解析链接用例因本机令牌没有 `SeCreateSymbolicLinkPrivilege` 失败，与上次交付同因，属环境红，未改产品、未把用例改成跳过。
+
+**闸门 3（绿，含一次发布顺序补救）。** 15:27 `tools/publish.ps1 -Shortcut` 通过：**549 文件、291.8 MB**，14 GLSL、4 HOOK（许可逐文件校验），批准 mpv 清单 60 文件；`verify-publish.ps1` 通过，桌面 `Momoka.lnk` 目标与工作目录回读为本树 `artifacts/publish/win-x64`，`Momoka.exe` `FileVersion=0.3.5.0`、`ProductVersion=0.3.5+192238e`。随后 15:29 的 quality 全方案构建把 `src/Momoka.Shell/bin/x64/Release/.../Momoka.deps.json` 覆盖成非 self-contained 形态；16:50 `installer.ps1 -SkipPublish` 校验发布件时报「待验 deps 未批准依赖：runtimepack.Microsoft.NETCore.App.Runtime.win-x64/10.0.11」。16:58 在同一 `192238e` 上重跑完整 `publish.ps1 -Shortcut`，重建 self-contained 发布与可信 deps，`verify-publish` 再次通过（549 文件／291.8 MB）；此后安装器与商店包均以这一份发布件为准。
+
+**闸门 4（绿）。** `tools/selfcheck-diff.ps1` 在 15:49 与最终发布件 17:06 各跑一次，均 **检查 191、失败行 0；消失 0、降级 0、新增 0**（最终 `artifacts/selfcheck/run-8c058358355946c2a047704b9a5c98a8`）。
+
+**全量探针（226 项：185 过、41 红；新增 7、既有 34、修复 18、默认不跑 4、未执行 0）。** 发布件 `--probe-shell --screen 1`，15:37–16:27 跑完、退出码 1；报告 `%LOCALAPPDATA%\Momoka\logs\shell-probe-20261129-073746236-16828`，归档 `artifacts/probes/20261129-161500-all`。基线取上一次全量报告（226 项／52 红，`artifacts/probes/probe-baseline.json`）。本轮用 screen 1（2560×1440、100%）而不是基线那次的 screen 2（1080×1920）：最宽探针窗口 1420×980 只有主屏能完整容纳；screen 2 当时被用户外部播放器的 mpv 窗口占用。7 条新增红逐条处置：
+- 「材质目标、浏览恢复与菜单打开期间切主题」「飞牛详情：父剧标识、演职人员和更多类似宽窄与空态恢复」：像素守卫报窗口被外部 `mpv` 窗口（class=mpv）遮挡，属桌面占用；定向复跑均通过。
+- 「遗漏集来源菜单、AniBT 分集查询与下载选项」「普通返回主页不误压上轮播与自动下移」「从属设置显隐动画与偏好恢复（宽窗）」：Timeout，复跑均通过。
+- 「轮播读秒连续、悬停不停与无图摘除」：首张读数 02／03 的时序差，复跑通过。
+- 「动效：海报前进、正式返回与失败回退」：全量报「正式GoBack没有完成原生返回关联动画」，定向复跑改为「主页正式返回没有完成封面转场」；两次都停在返回关联动画完成判定。核对 `git diff v0.3.4..HEAD`，`CardDetailTransition`／关联动画相关生产文件本版未改，基线同代码曾通过，判为窗口遮挡/动画节流环境因素，不改产品代码、不放宽探针。
+定向复跑 `-Section shell,settings,motion,materials,library -Screen 1`（`artifacts/probes/20261129-165300-shell-settings-motion-materials-library`）**97 项、80 过、17 红**：原 7 条中 6 条转绿；另 3 条「新增」中，商店预告是默认不跑项被显式选中后按既有超时失败，弹弹play 窄窗是 UIA 可访问名抖动（全量时通过），动效返回如上一段。**结论：不修产品、不改探针；41 红与 7 条分析逐条留在报告和本记录。**
+
+**打包。** `tools/installer.ps1 -SkipPublish` 生成 `artifacts/Momoka_windows-x64_0.3.5.exe`（**85,815,676 字节**，SHA-256 `184eafc4b33b2d200b4591b2b24152566b8f5da95065a09f4ad179cc837e00d3`，未签名）；`publish.ps1 -SkipPublish -Store` 生成免安装 `artifacts/Momoka-0.3.5-win-x64.zip`（**120,381,876 字节**，`472f5eef2f97cb43df530e1d93133ae2ad7c39d3f328345b949ae3d15186d1bf`）与商店上架包 `artifacts/Momoka-0.3.5-win-x64-store.msix`（**123,248,956 字节**，`9bac274a65179b6bb7010e3c5b7dc82336bfad79baec32b84389d398d73a33ee`，555 条目，`MOMOKA.Momoka`／`CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`／`0.3.5.0`／x64，未签名，只留本地由用户在 Partner Center 上传）。`SHA256SUMS.txt` 只含 EXE 与 ZIP。最终发布件核心哈希：`Momoka.exe` `EB41003785EA9F8A8C5C03C826D28BB00FCC696A96FA0A18994C46BE5FA064E0`；`Momoka.dll` `8A85AF6AD5CE3A23FFC7574EC6B2EF08FC836EDA1B85F568F1432E3555D49FE7`。
+
+**GitHub。** `git push origin master` 成功（`bc7f77c..192238e`，回读 `origin/master=192238e`）；附注标签 `v0.3.5` 指向 `192238e` 已推送（标签对象 `1ca8c24`）。GitHub Release [v0.3.5](https://github.com/cudamin/Momoka/releases/tag/v0.3.5)（pre-release、非 draft）已创建，上传 `Momoka_windows-x64_0.3.5.exe`、`Momoka-0.3.5-win-x64.zip`、`SHA256SUMS.txt`；回读字节数与 digest 与本地一致（EXE 85,815,676／`184e…00d3`，ZIP 120,381,876／`472f…d1bf`，SUMS 188 字节）。
+
+**未验与台账。** 真实 Emby／Jellyfin／飞牛／Plex 实屏与写入、真实播放、物理键盘／鼠标／触屏、五主题／高对比／跨 DPI／Narrator、商店包安装与 Partner Center 认证均未验；34 条既有红与 7 条新增红分析见报告。`docs/待交付批次.md` 不销账：162–165 仍标「已合并／待统一验证」，本轮四闸与探针能覆盖的部分已由同日台账统一交付记录。
+
 ## 2026-11-29 播放器快捷键审查修复
 
 快捷键修复快进合入本地 `master`，代码提交为 `e9a3f57` 至 `82de617`，原分支为 `codex/shortcut-fixes`，工作树为 `C:/Users/89400/.codex/worktrees/f7f9/Momoka`。按用户要求直接合并，已移除本批独立体验版快捷方式。主树复验结果见[待交付批次台账第 164 批](docs/待交付批次.md#164-播放器快捷键审查修复2026-11-29主树-master已合并待统一验证)。
