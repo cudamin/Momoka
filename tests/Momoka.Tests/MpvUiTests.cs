@@ -578,9 +578,11 @@ internal static class MpvUiTests
         //     不屏幕居中、不压暗幕布 —— 弹出方式与集成模式的右键/按钮浮层一致（用户要「弹出方式一样」）。
         //     **2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」**：锚点收紧到只剩
         //     右键/菜单键呼出的画面菜单；选集/版本即便带了 momoka_anchor 也照字幕/音频菜单居中＋压暗。
+        //     **同日晚「参考 uosc 加上标题」「去掉加载那一栏」**：恢复 MOMOKA[menu-title] 标题行，
+        //     字幕/音频菜单不再传 load_command。
         //   · TopBar.lua 左上角返回按钮（MOMOKA[topbar-back]）：点它退出 mpv＝回到外壳详情页。
         // 都是运行期观感（三条离线探针固定走集成管线、不覆盖 uosc），这里只保证补丁没被 uosc 升级冲掉。
-        TestHarness.Test("独占模式菜单锚点与左上角返回按钮：uosc 补丁都在", () =>
+        TestHarness.Test("独占模式菜单补丁（锚点/标题/无加载行）与左上角返回按钮都在", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
@@ -589,6 +591,7 @@ internal static class MpvUiTests
 
             var uosc = Path.Combine(directory!.FullName, "assets", "mpv-ui", "scripts", "uosc");
             var menu = File.ReadAllText(Path.Combine(uosc, "elements", "Menu.lua"));
+            var main = File.ReadAllText(Path.Combine(uosc, "main.lua"));
             var topbar = File.ReadAllText(Path.Combine(uosc, "elements", "TopBar.lua"));
 
             // 菜单锚点：读 momoka_anchor 记下光标锚点、摆位用 self.anchor、锚点在时跳过幕布登记
@@ -601,6 +604,14 @@ internal static class MpvUiTests
             // 居中＋幕布（少了这道类型闸，「和字幕、音频一样的显示方式」当场退回光标弹层）。
             Assert.True(menu.Contains("data.momoka_anchor and self.type == 'picture'"),
                 "选集/版本又会在光标处弹出：锚点必须只剩右键呼出的画面菜单");
+
+            // 2026-11-29 晚：标题行补丁与「字幕/音频菜单不再有加载行」都要在。
+            Assert.True(menu.Contains("MOMOKA[menu-title]"),
+                "标题行补丁丢了：有标题的菜单又不画标题了");
+            Assert.False(main.Contains("load_command = 'script-binding uosc/load-subtitles'"),
+                "字幕菜单的「加载 / 打开文件」行又回来了");
+            Assert.False(main.Contains("load_command = 'script-binding uosc/load-audio'"),
+                "音频菜单的「加载 / 打开文件」行又回来了");
 
             // 返回按钮：按钮定义在、图标是 arrow_back_ios（装箱 Material Icons Round 里确有此字形）。
             Assert.True(topbar.Contains("self.back_button"), "左上角返回按钮丢了：TopBar.lua 没有 back_button");

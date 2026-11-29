@@ -278,11 +278,15 @@ defaults = {
 	-- 实拍落点 #13171C（PlayerMenuBrush #0C0E11 遮七成＋桌面亚克力）；uosc 画在视频上、没有亚克力可采，
 	-- 故用实心底，文字可读性优先。
 	menu_scale = 1,
-	menu_font_size = 18.67, -- 集成正文 14 DIP ÷ 0.75（libass \fs 是 72 DPI pt）；取整后 19。
-	menu_hint_font_size = 16, -- 集成右列 Caption 12 DIP ÷ 0.75。
-	menu_item_height = 32,
-	menu_min_width = 94, -- 面板另加两侧 padding 1，合计 96＝FlyoutThemeMinWidth。
-	menu_padding = 1,
+	-- 2026-11-29 晚用户令「复刻 https://github.com/tomasklaen/uosc 弹窗的大小」：按 uosc 5.12 默认
+	-- menu_item_height 36、menu_min_width 260、menu_padding 4、正文 36×0.48≈17、右列 17−1=16 落位。
+	-- 缩放改回 uosc 的 state.scale（含全屏/最大化 1.3）—— 上一轮「只跟 DPI」是配集成弹层用的，这一令
+	-- 要的是 uosc 的尺寸与放大关系。控制条/顶栏本来就走 state.scale，不受影响。
+	menu_font_size = 17,
+	menu_hint_font_size = 16,
+	menu_item_height = 36,
+	menu_min_width = 260,
+	menu_padding = 4,
 	menu_item_indent = 44,
 	menu_item_pad_right = 16,
 	menu_item_padding = 24, -- 标题与右列（hint/▸）的间距，集成是 KeyboardAcceleratorTextBlock 的 Margin 左 24。
@@ -1084,10 +1088,11 @@ bind_command('subtitles', create_select_tracklist_type_menu_opener({
 	prop = 'sid',
 	enable_prop = 'sub-visibility',
 	secondary = {prop = 'secondary-sid', icon = 'vertical_align_top', enable_prop = 'secondary-sub-visibility'},
-	load_command = 'script-binding uosc/load-subtitles',
+	-- 2026-11-29 晚用户令「去掉加载那一栏」：字幕菜单不再放「加载 / 打开文件」行，只列现有轨道。
 }))
 bind_command('audio', create_select_tracklist_type_menu_opener({
-	title = t('Audio'), type = 'audio', prop = 'aid', load_command = 'script-binding uosc/load-audio',
+	title = t('Audio'), type = 'audio', prop = 'aid',
+	-- 同上：音频菜单也去掉「加载 / 打开文件」行。
 }))
 bind_command('video', create_select_tracklist_type_menu_opener({
 	title = t('Video'), type = 'video', prop = 'vid', load_command = 'script-binding uosc/load-video',

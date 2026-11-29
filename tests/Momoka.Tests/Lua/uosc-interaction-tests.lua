@@ -161,6 +161,23 @@ do
 				Menu:close(true)
 				require_equal(#Elements.curtain.dependents, 0)
 			end)
+			-- 2026-11-29 晚用户令「参考 uosc 加上标题」：有 title 的根菜单按 uosc 5.12 的
+			-- item_height 36 / padding 4 留一行标题（scroll_step + 分隔 + 1），无 title 的画面菜单不占行。
+			test('titled root menus reserve a title row like upstream uosc', function()
+				local titled = menu({type = 'episodes', title = 'Episodes', items = {{title = 'one', value = 1}}})
+				local title_h = titled:title_row_height(titled.root)
+				assert(title_h > 0, 'titled menu should reserve a title row')
+				local res = titled:render()
+				assert(res.text:find('Episodes', 1, true), 'root title should be drawn in the header')
+				require_equal(titled.layout[1].h, 36 + title_h + 8)
+				titled:close(true)
+				local plain = menu({type = 'picture', items = {{title = 'one', value = 1}}})
+				require_equal(plain:title_row_height(plain.root), 0)
+				plain:render()
+				require_equal(plain.layout[1].h, 36 + 8)
+				plain:close(true)
+			end)
+
 			-- 2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」：选集/版本走
 			-- uosc 自家字幕/音频菜单同一条路（屏幕居中＋幕布），宿主即便带了 momoka_anchor 也不据它
 			-- 贴光标；只有右键/菜单键呼出的画面菜单仍在光标处弹出、不登记幕布。
@@ -186,47 +203,31 @@ do
 				item:handle_shortcut(create_shortcut('kp_enter'), {event = 'press', is_mouse = false})
 				require_equal(picked(), 2)
 			end)
-			-- 2026-11-29 用户令「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」＋
-			-- 「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」＋「字体大小也要统一」：
-			-- 门槛改按集成弹层（WinUI MenuFlyout，Windows App SDK 2.3.9 generic.xaml）的实测值 ——
-			-- 所有菜单统一正文 14 DIP（uosc \fs 19＝14÷0.75）、hint 12 DIP（\fs 16）、行高 32、最小宽 96
-			-- （面板两侧 padding 各 1）。libass 的 \fs 是 72 DPI pt，直接写 14 会比集成明显小。
-			test('picture menus keep the same font size but retain submenu navigation', function()
+			-- 2026-11-29 晚用户令「复刻 https://github.com/tomasklaen/uosc 弹窗的大小」：
+			-- 回到 uosc 5.12 默认 —— 行高 36、内容最小宽 260、padding 4、正文 17（36×0.48）、右列 16；
+			-- 缩放跟 uosc 的 state.scale（全屏/最大化乘 1.3，仍乘 DPI），不再只乘 hidpi。
+			test('menus follow uosc 5.12 geometry and fullscreen scale', function()
 				local item = menu({type = 'picture', items = {{title = 'Subtitles', items = {{title = 'Track', value = 1}}}}})
-				require_equal(item.font_size, 19)
-				require_equal(item.item_height, 32)
-				require_equal(item.min_width, 94)
+				require_equal(item.font_size, 17)
+				require_equal(item.item_height, 36)
+				require_equal(item.min_width, 260)
 				require_equal(item.font_size_hint, 16)
 				assert(item.font_size_hint >= 10, 'picture hints became unreadable')
 				item:select_index(1)
 				item:handle_shortcut(create_shortcut('right'), {event = 'press', is_mouse = false})
 				require_equal(item.current.items[1].title, 'Track')
-				-- 集成弹层不随全屏/最大化变大（XAML 只跟 DPI），菜单也不再乘 state.scale 的 1.3。
-				state.fullscreen = true
-				update_fullormaxed()
-				require_equal(item.font_size, 19)
-				require_equal(item.item_height, 32)
-				state.fullscreen = false
-				update_fullormaxed()
-				state.hidpi_scale = 1.5
-				update_display_dimensions()
-				item:on_display()
-				require_equal(item.font_size, 28)
-				require_equal(item.item_height, 48)
-				state.hidpi_scale = 1
-				update_display_dimensions()
 				item:close(true)
 				local regular = menu()
-				require_equal(regular.font_size, 19)
-				require_equal(regular.item_height, 32)
-				require_equal(regular.min_width, 94)
+				require_equal(regular.font_size, 17)
+				require_equal(regular.item_height, 36)
+				require_equal(regular.min_width, 260)
 				regular:close(true)
 			end)
 			test('menu rows keep text legible with space for a check and hints', function()
 				local item = menu()
 				assert(item.item_height >= item.font_size + 12, 'rows crowd the text')
 				assert(item.font_size_hint >= 11 and item.font_size_hint < item.font_size, 'hint hierarchy lost')
-				assert(item.root.width >= 96, 'short labels collapse the hit target')
+				assert(item.root.width >= 260, 'short labels collapse the uosc hit target')
 				assert(item.item_indent > item.font_size + item.hover_inset, 'check overlaps the title')
 				item:close(true)
 			end)
@@ -264,35 +265,36 @@ do
 				item:handle_shortcut(create_shortcut('right'), {event = 'press', is_mouse = false})
 				require_equal(item.current.title, 'Shaders')
 			end)
-			test('menu keeps the integrated size while fullscreen or maximized', function()
-				-- 2026-11-29：集成弹层（WinUI MenuFlyout）在窗口/全屏/最大化下同样大，uosc 的 state.scale 却含
-				-- 全屏/最大化 1.3。菜单改乘 state.hidpi_scale，所以控制条仍随 1.3 放大，菜单不动。
+			test('menus follow uosc fullscreen and maximized scale', function()
+				-- 2026-11-29 晚「复刻 uosc 弹窗的大小」：uosc 菜单乘 state.scale，全屏/最大化 ×1.3。
 				local item = menu()
 				state.fullscreen = true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 19)
-				require_equal(item.item_height, 32)
+				require_equal(item.font_size, 22)
+				require_equal(item.item_height, 47)
 				state.fullscreen, state.maximized = false, true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 19)
+				require_equal(item.font_size, 22)
+				require_equal(item.item_height, 47)
 				state.fullscreen, state.maximized = false, false
 				update_fullormaxed()
 				require_equal(state.scale, 1)
-				require_equal(item.font_size, 19)
+				require_equal(item.font_size, 17)
+				require_equal(item.item_height, 36)
 				item:close(true)
 			end)
-			test('menu font follows the hidpi scale like the integrated flyout', function()
+			test('menu font follows uosc hidpi scale', function()
 				local item = menu()
 				state.hidpi_scale = 1.5
 				update_display_dimensions() -- state.scale 重算不依赖 osd 画布，harness 里 vo=null 也一样
 				item:on_display()
-				require_equal(item.font_size, 28)
+				require_equal(item.font_size, 26)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 19)
+				require_equal(item.font_size, 17)
 				item:close(true)
 			end)
 			test('menu pointer click supersedes keyboard selected row', function()

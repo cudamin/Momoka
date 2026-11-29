@@ -426,10 +426,9 @@ public sealed partial class PlayerViewModel
     /// 把手上的单集列表推给视频窗的 uosc 画成菜单。当前集打上 active；没有集列表（非剧集、列表没到手）也回
     /// 一份菜单，放一行说明而不是让按钮看起来是死的。
     /// <para>
-    /// 推的是 <see cref="Episodes"/> —— 与集成模式那个菜单同一份（2026-11-03 起是全剧、按播出时间排）。
-    /// 2026-11-29 用户令「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」：集成那边的
-    /// 选集/版本菜单本来就没有顶部标题行，这里跟着交 null（只省标题，不改行集与次序），两张列表的
-    /// 字号、行高与勾选列才和集成一致。
+    /// 推的是 <see cref="Episodes"/> —— 与集成模式那个菜单同一份（2026-11-03 起是全剧、按播出时间排），
+    /// 标题用「剧集列表」：2026-11-29 晚用户令「参考 uosc 加上标题」，独占菜单恢复标题行（集成那边
+    /// 不带标题不影响这份内容）。
     /// </para>
     /// <para>
     /// 2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」：这份菜单不带
@@ -450,7 +449,7 @@ public sealed partial class PlayerViewModel
                 true,
                 string.Equals(episode.IdentityKey, PlayingItemKey, StringComparison.Ordinal)))];
 
-        await SendMenuAsync("episodes", null, items).ConfigureAwait(true);
+        await SendMenuAsync("episodes", "剧集列表", items).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -561,7 +560,8 @@ public sealed partial class PlayerViewModel
     /// 选集行上写的是集名与集号，而两个版本的名字可以一模一样（「4K HDR」与「4K HDR 修复版」），
     /// 视频窗里又没有详情页那张媒体信息表可看，所以这一列是唯一分得清两份文件的地方。其二，
     /// 只有一版时也回一份菜单，那一行是「没有可切换的版本」而不是让菜单看起来没打开。显示方式与
-    /// 选集菜单同一条令（2026-11-29）：和字幕/音频菜单一样居中、压暗幕布，不带 <c>momoka_anchor</c>。
+    /// 选集菜单同一条令（2026-11-29）：和字幕/音频菜单一样居中、压暗幕布，不带 <c>momoka_anchor</c>；
+    /// 标题「版本」按同一晚「参考 uosc 加上标题」恢复（集成那边不带标题）。
     /// </para>
     /// </summary>
     private async Task PushVersionMenuAsync()
@@ -580,7 +580,7 @@ public sealed partial class PlayerViewModel
                 IsPlayingVersion(source),
                 QualityTail(source)))];
 
-        await SendMenuAsync("versions", null, items).ConfigureAwait(true);
+        await SendMenuAsync("versions", "版本", items).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -588,8 +588,8 @@ public sealed partial class PlayerViewModel
     /// <c>value</c> 当 mpv 命令执行 —— 所以每一项的 value 就是一条回宿主的 <c>script-message</c>，
     /// 序号对应这一份菜单里的次序。
     /// <para>
-    /// <paramref name="title"/> 为 null＝这张菜单不画顶部标题行（画面/选集/版本三张都如此，与集成模式的
-    /// 浮层一致，2026-11-29）；
+    /// <paramref name="title"/> 为 null＝这张菜单不画顶部标题行（只有画面菜单如此）；选集/版本自
+    /// 2026-11-29 晚「参考 uosc 加上标题」重新带「剧集列表」「版本」；
     /// <paramref name="anchor"/> 为真＝在光标处弹出、不居中、不压暗幕布（只有右键/菜单键呼出的画面菜单用；
     /// 选集/版本与字幕/音频菜单一样居中，2026-11-29 用户令「把版本和选集的菜单改成和字幕、音频一样的显示方式」）。
     /// </para>
@@ -609,8 +609,8 @@ public sealed partial class PlayerViewModel
     /// <summary>uosc open-menu 的菜单形状，与 uosc MenuData 的字段对齐（多出来的字段会被忽略）。
     /// <para>
     /// <see cref="Title"/> 为 null 时靠 <see cref="UoscMenuJson"/> 的 WhenWritingNull 不落进 JSON，uosc
-    /// 那头 <c>data.title</c> ＝ nil ⇒ 菜单顶上不画标题行（画面/选集/版本三张都如此，与集成模式的浮层
-    /// 一致，2026-11-29；画面菜单那行「画面」自 2026-09-26 撤下）。
+    /// 那头 <c>data.title</c> ＝ nil ⇒ 菜单顶上不画标题行（画面菜单如此，那行「画面」自 2026-09-26 撤下）。
+    /// 选集/版本自 2026-11-29 晚「参考 uosc 加上标题」重新带回「剧集列表」「版本」；字幕/音频本来就有。
     /// </para>
     /// <para>
     /// <see cref="Anchor"/> 为真时，uosc 把这张菜单画在光标处（右键点哪弹哪）而不是屏幕居中，也不压暗幕布

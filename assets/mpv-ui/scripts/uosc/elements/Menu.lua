@@ -316,17 +316,17 @@ function Menu:update_items(items)
 	self:update(data)
 end
 
+-- MOMOKA[menu-title] — 根菜单的标题行（有 title 时）或 '/' 唤出的搜索框占一行；子菜单不画标题。
+function Menu:title_row_height(menu)
+	return (menu.is_root and menu.title or menu.search) and self.scroll_step + self.separator_size + 1 or 0
+end
+
 function Menu:update_content_dimensions()
-	-- MOMOKA[menu-style] — 独占菜单按集成模式（WinUI MenuFlyout）的实测尺寸落位（2026-11-29 用户令，
-	-- 来源与逐项映射见 main.lua 选项区同名槽）：正文 14 DIP（\fs19）、右列 12 DIP（\fs16）、行高 32、
-	-- 勾选列 44、右缘 16、面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4。
-	-- **缩放只乘 state.hidpi_scale**：集成弹层不随窗口/全屏/最大化变大（XAML 只跟 DPI），而 uosc 的
-	-- state.scale 含全屏/最大化 1.3 —— 控制条/顶栏仍用它，菜单不能跟。
-	-- 所有菜单（画面/剧集/版本/子面板）统一正文 14 DIP、右列 12 DIP、行高 32、勾选列 44 —— 2026-11-29
-	-- 「字体大小也要统一」后不再给画面菜单单独收字号。libass 的 \fs 是 72 DPI pt，集成 XAML 是 96 DPI px，
-	-- 故正文 \fs 18.67（14÷0.75，取整 19）、右列 \fs 16（12÷0.75）；直接写 14 会明显偏小。
-	-- 分隔符使用独立的小槽位；绘制、命中与滚动共用 item_tops，避免小窗中点到相邻行。
-	local menu_scale = (state.hidpi_scale or 1) * options.menu_scale
+	-- MOMOKA[menu-style] — 菜单几何以 uosc 5.12 默认为准：行高 36、最小宽 260、padding 4、正文 17、
+	-- 右列 16（用户令 2026-11-29「复刻 uosc 弹窗的大小」）。缩放跟 uosc 的 state.scale（含全屏/最大化
+	-- 1.3）：2026-11-29 早些时候为对齐集成弹层曾只乘 hidpi，晚间这道令改回 uosc 的放大关系。
+	-- 上色仍是本项目的集成风暗底；勾选列/悬停形状沿用本项目此前定下的落点。
+	local menu_scale = (state.scale or state.hidpi_scale or 1) * options.menu_scale
 	self.menu_scale = menu_scale
 	self.font_size = round(options.menu_font_size * menu_scale * options.font_scale)
 	self.font_size_hint = round(options.menu_hint_font_size * menu_scale * options.font_scale)
@@ -351,8 +351,9 @@ function Menu:update_content_dimensions()
 	for _, menu in ipairs(self.all) do
 		-- 固定勾选列；当前值异步变化时文字与面板宽度不会横跳。
 		menu.text_indent = self.item_indent
-		-- Estimate the widest row including its hint and trailing icon.
-		local max_width = 0
+		-- Estimate the widest row including its hint and trailing icon; a titled root menu also fits its title.
+		local max_width = (menu.is_root and menu.title)
+			and (text_width(menu.title, {size = self.font_size, bold = true}) + 2 * self.item_padding) or 0
 		for _, item in ipairs(menu.items) do
 			local icon_width = item.icon and self.font_size_hint or 0
 			item.title_width = text_width(item.title, {
@@ -417,9 +418,8 @@ function Menu:update_dimensions()
 	for _, menu in ipairs(self.all) do
 		local width = math.max(menu.search and menu.search.max_width or 0, menu.max_width)
 		menu.width = round(clamp(min_width, width, width_available))
-		-- MOMOKA[menu-style] — 标题行整块撤下（参考菜单没有标题），只有搜索输入还在上方占一格；
-		-- 脚注随之整块撤下，不再预留高度。
-		local title_height = menu.search and self.scroll_step + self.separator_size + 1 or 0
+		-- MOMOKA[menu-title] — 有标题的根菜单留一行标题（与 '/' 搜索框同高），子菜单不占。
+		local title_height = self:title_row_height(menu)
 		local max_height = height_available - title_height
 		local content_height = menu.content_height or self.scroll_step * #menu.items
 		menu.height = math.min(content_height, max_height)
@@ -452,7 +452,7 @@ function Menu:compute_layout()
 	local panels = {}
 	local root = self.root
 	local margin = round(self.item_height / 2)
-	local root_title_h = root.search and self.scroll_step + self.separator_size + 1 or 0
+	local root_title_h = self:title_row_height(root)
 	local root_w = root.width + self.padding * 2
 	local root_x
 	if self.anchor then
@@ -490,7 +490,7 @@ end
 -- 子菜单行与父项对齐，面板之间留缝；底边越界上收，右侧越界向左展开。
 function Menu:place_panel(parent_panel, parent_menu, child, margin)
 	local w = child.width + self.padding * 2
-	local title_h = child.search and self.scroll_step + self.separator_size + 1 or 0
+	local title_h = self:title_row_height(child)
 	local h = child.height + title_h + self.padding * 2
 	local panel_gap = round(options.menu_panel_gap * self.menu_scale)
 	local direction = parent_panel.direction or 1
@@ -499,7 +499,7 @@ function Menu:place_panel(parent_panel, parent_menu, child, margin)
 	if parent_menu then
 		local row = itable_index_of(parent_menu.items, child)
 		if row and parent_menu.item_tops then
-			local parent_title_h = parent_menu.search and self.scroll_step + self.separator_size + 1 or 0
+			local parent_title_h = self:title_row_height(parent_menu)
 			y = parent_panel.y + parent_title_h + parent_menu.item_tops[row] - parent_menu.scroll_y - title_h
 		end
 	end
@@ -846,7 +846,7 @@ function Menu:select_from_cursor(panel)
 	panel = panel or self:panel_at(cursor.x, cursor.y)
 	if not panel then return end
 	local menu = panel.menu
-	local title_h = menu.search and self.scroll_step + self.separator_size + 1 or 0
+	local title_h = self:title_row_height(menu)
 	local x, y = cursor.x - panel.x, cursor.y - panel.y - self.padding - title_h
 	local index = self:index_at_y(menu, y + menu.scroll_y)
 	local item = index and menu.items[index]
@@ -1615,8 +1615,8 @@ function Menu:draw_panel(ass, panel)
 	local is_current = menu == self.current
 	local menu_opacity = self.opacity
 	local icon_size = self.font_size_hint
-	local title_h = menu.search and self.scroll_step + self.separator_size + 1 or 0
-	-- Scrollable content area coordinates（搜索框在其上方，占一格 title_h）
+	local title_h = self:title_row_height(menu)
+	-- Scrollable content area coordinates（标题/搜索框在其上方，占一格 title_h）
 	local content_rect = {
 		ax = panel.x + self.padding,
 		ay = panel.y + self.padding + title_h,
@@ -1913,10 +1913,12 @@ function Menu:draw_panel(ass, panel)
 		request_render()
 	end
 
-	-- Search input（标题行整块撤下后的唯一上方部件；Momoka 菜单 type_to_search=no，仅 '/' 呼出）
-	if menu.search then
+	-- MOMOKA[menu-title] — 标题行：有标题的根菜单画「米白格纹底＋黑体居中标题」（用户 2026-11-29
+	-- 截图参考）；'/' 唤出的搜索框共用同一行，改成暗色输入条。画面菜单 title=nil、子菜单不占行。
+	local draw_title = menu.is_root and menu.title or menu.search
+	if draw_title then
 		local title_height = self.item_height + self.padding - 3
-		local requires_submit = menu.search_debounce == 'submit'
+		local requires_submit = menu.search and menu.search_debounce == 'submit'
 		local rect = {
 			ax = content_rect.ax,
 			ay = content_rect.ay - self.scroll_step - self.separator_size - 1,
@@ -1931,14 +1933,25 @@ function Menu:draw_panel(ass, panel)
 		end
 
 		-- Background
-		ass:rect(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, {
-			color = fg .. '\\1a&HFF', opacity = menu_opacity * 0.1,
-			radius = self.radius > 0 and self.radius + self.padding or 0,
-			border = 1, border_color = fg, border_opacity = menu_opacity * 0.8
-		})
-		ass:texture(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, 'n', {
-			size = 80, color = bg, opacity = menu_opacity * 0.1, anchor_x = content_rect.ax + 2, anchor_y = rect.ay + 2,
-		})
+		if menu.search then
+			ass:rect(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, {
+				color = fg .. '\\1a&HFF', opacity = menu_opacity * 0.1,
+				radius = self.radius > 0 and self.radius + self.padding or 0,
+				border = 1, border_color = fg, border_opacity = menu_opacity * 0.8
+			})
+			ass:texture(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, 'n', {
+				size = 80, color = bg, opacity = menu_opacity * 0.1, anchor_x = content_rect.ax + 2, anchor_y = rect.ay + 2,
+			})
+		else
+			-- 标题条：白 80% 底 + 黑色格纹（uosc_textures 'n'）、黑体标题居中 —— 与用户给的参考截图一致。
+			ass:rect(content_rect.ax + 2, rect.ay + 2, content_rect.bx - 2, rect.ay + title_height, {
+				color = options.menu_text_color, opacity = menu_opacity * 0.8,
+				radius = self.radius > 2 and self.radius - 2 or 0,
+			})
+			ass:texture(content_rect.ax + 2, rect.ay + 2, content_rect.bx - 2, rect.ay + title_height, 'n', {
+				size = 80, color = bg, opacity = menu_opacity * 0.1,
+			})
+		end
 
 		-- Separator
 		ass:rect(
@@ -1952,80 +1965,91 @@ function Menu:draw_panel(ass, panel)
 			end)
 		end
 
-		do
-			-- Icon
-			local icon_size, icon_opacity = self.font_size * 1.3, menu_opacity * (requires_submit and 0.5 or 1)
-			local icon_rect = {
-				ax = rect.ax,
-				ay = rect.ay,
-				bx = content_rect.ax + icon_size + self.item_padding * 1.5,
-				by = rect.by,
-			}
-
-			if is_current and requires_submit then
-				cursor:zone('primary_down', icon_rect, function() self:search_submit() end)
-				if get_point_to_rectangle_proximity(cursor, icon_rect) <= 0 then
-					icon_opacity = menu_opacity
-				end
-			end
-
-			ass:icon(rect.ax + icon_size / 2, rect.cy, icon_size, 'search', {
-				color = fg,
-				opacity = icon_opacity,
-				clip = '\\clip(' ..
-					icon_rect.ax .. ',' .. icon_rect.ay .. ',' .. icon_rect.bx .. ',' .. icon_rect.by .. ')',
-			})
-
-			-- Query/Placeholder
-			local cursor_height_half, cursor_thickness = round(self.font_size * 0.6), round(self.font_size / 12)
-			local cursor_ax = rect.bx + 1
-			if menu.search.query ~= '' then
-				local opts = {
-					size = self.font_size,
-					color = bgt,
-					wrap = 2,
-					opacity = menu_opacity,
-					clip = '\\clip(' .. icon_rect.bx .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
+		if menu.search then
+			do
+				-- Icon
+				local icon_size, icon_opacity = self.font_size * 1.3, menu_opacity * (requires_submit and 0.5 or 1)
+				local icon_rect = {
+					ax = rect.ax,
+					ay = rect.ay,
+					bx = content_rect.ax + icon_size + self.item_padding * 1.5,
+					by = rect.by,
 				}
-				local query, cursor = menu.search.query, menu.search.cursor
-				-- Add a ZWNBSP suffix to prevent libass from trimming trailing spaces
-				local head = ass_escape(string.sub(query, 1, cursor)) .. '\239\187\191'
-				local tail_no_escape = string.sub(query, cursor + 1)
-				local tail = ass_escape(tail_no_escape) .. '\239\187\191'
-				cursor_ax = math.max(round(cursor_ax - text_width(tail_no_escape, opts)), rect.cx)
-				ass:txt(cursor_ax, rect.cy, 6, head, opts)
-				ass:txt(cursor_ax, rect.cy, 4, tail, opts)
-			else
-				local placeholder = (menu.search_style == 'palette' and menu.ass_safe_title)
-					and menu.ass_safe_title
-					or (requires_submit and t('type & ctrl+enter to search') or t('type to search'))
-				ass:txt(rect.bx, rect.cy, 6, placeholder, {
-					size = self.font_size,
-					italic = true,
-					color = bgt,
-					wrap = 2,
-					opacity = menu_opacity * 0.4,
-					clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
+
+				if is_current and requires_submit then
+					cursor:zone('primary_down', icon_rect, function() self:search_submit() end)
+					if get_point_to_rectangle_proximity(cursor, icon_rect) <= 0 then
+						icon_opacity = menu_opacity
+					end
+				end
+
+				ass:icon(rect.ax + icon_size / 2, rect.cy, icon_size, 'search', {
+					color = fg,
+					opacity = icon_opacity,
+					clip = '\\clip(' ..
+						icon_rect.ax .. ',' .. icon_rect.ay .. ',' .. icon_rect.bx .. ',' .. icon_rect.by .. ')',
+				})
+
+				-- Query/Placeholder
+				local cursor_height_half, cursor_thickness = round(self.font_size * 0.6), round(self.font_size / 12)
+				local cursor_ax = rect.bx + 1
+				if menu.search.query ~= '' then
+					local opts = {
+						size = self.font_size,
+						color = bgt,
+						wrap = 2,
+						opacity = menu_opacity,
+						clip = '\\clip(' .. icon_rect.bx .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
+					}
+					local query, cursor = menu.search.query, menu.search.cursor
+					-- Add a ZWNBSP suffix to prevent libass from trimming trailing spaces
+					local head = ass_escape(string.sub(query, 1, cursor)) .. '\239\187\191'
+					local tail_no_escape = string.sub(query, cursor + 1)
+					local tail = ass_escape(tail_no_escape) .. '\239\187\191'
+					cursor_ax = math.max(round(cursor_ax - text_width(tail_no_escape, opts)), rect.cx)
+					ass:txt(cursor_ax, rect.cy, 6, head, opts)
+					ass:txt(cursor_ax, rect.cy, 4, tail, opts)
+				else
+					local placeholder = (menu.search_style == 'palette' and menu.ass_safe_title)
+						and menu.ass_safe_title
+						or (requires_submit and t('type & ctrl+enter to search') or t('type to search'))
+					ass:txt(rect.bx, rect.cy, 6, placeholder, {
+						size = self.font_size,
+						italic = true,
+						color = bgt,
+						wrap = 2,
+						opacity = menu_opacity * 0.4,
+						clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
+					})
+				end
+
+				-- Selected input indicator for submittable searches.
+				-- (input is selected when `selected_index` is `nil`)
+				if menu.search_debounce == 'submit' and not menu.selected_index then
+					local size_half = round(1 * self.menu_scale)
+					ass:rect(
+						content_rect.ax, rect.by - size_half, content_rect.bx, rect.by + size_half,
+						{color = fg, opacity = menu_opacity}
+					)
+				end
+				local input_is_blurred = menu.search_debounce == 'submit' and menu.selected_index
+
+				-- Cursor
+				local cursor_bx = cursor_ax + cursor_thickness
+				ass:rect(cursor_ax, rect.cy - cursor_height_half, cursor_bx, rect.cy + cursor_height_half, {
+					color = fg,
+					opacity = menu_opacity * (input_is_blurred and 0.5 or 1),
+					clip = '\\clip(' .. cursor_ax .. ',' .. rect.ay .. ',' .. cursor_bx .. ',' .. rect.by .. ')',
 				})
 			end
-
-			-- Selected input indicator for submittable searches.
-			-- (input is selected when `selected_index` is `nil`)
-			if menu.search_debounce == 'submit' and not menu.selected_index then
-				local size_half = round(1 * self.menu_scale)
-				ass:rect(
-					content_rect.ax, rect.by - size_half, content_rect.bx, rect.by + size_half,
-					{color = fg, opacity = menu_opacity}
-				)
-			end
-			local input_is_blurred = menu.search_debounce == 'submit' and menu.selected_index
-
-			-- Cursor
-			local cursor_bx = cursor_ax + cursor_thickness
-			ass:rect(cursor_ax, rect.cy - cursor_height_half, cursor_bx, rect.cy + cursor_height_half, {
-				color = fg,
-				opacity = menu_opacity * (input_is_blurred and 0.5 or 1),
-				clip = '\\clip(' .. cursor_ax .. ',' .. rect.ay .. ',' .. cursor_bx .. ',' .. rect.by .. ')',
+		else
+			ass:txt(rect.cx, rect.cy, 5, menu.ass_safe_title, {
+				size = self.font_size,
+				bold = true,
+				color = options.menu_background_color,
+				wrap = 2,
+				opacity = menu_opacity,
+				clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
 			})
 		end
 	end
