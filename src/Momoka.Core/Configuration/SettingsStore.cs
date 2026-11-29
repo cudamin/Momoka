@@ -78,7 +78,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             || !document.RootElement.TryGetProperty("SchemaVersion", out var version)
             || !version.TryGetInt32(out var number) || number < 2 || number > AppSettings.CurrentSchemaVersion)
             throw new InvalidDataException("自检需要已保存的 DPAPI 格式设置，不导入旧明文设置或默认值");
-        return SettingsMigration.FromJson(json, protector);
+        return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             || !version.TryGetInt32(out var number) || number < 2 || number > AppSettings.CurrentSchemaVersion)
             throw new InvalidDataException("这个文件不是有效的 Momoka 配置备份");
 
-        return SettingsMigration.FromJson(json, protector);
+        return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
     }
 
     internal long PendingVersion

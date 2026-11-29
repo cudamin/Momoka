@@ -2267,6 +2267,56 @@ internal static partial class SettingsTests
             finally { Directory.Delete(dir, recursive: true); }
         });
 
+        Test("快捷键存储：导入和严格自检拒绝坏键，普通加载保留容错", () =>
+        {
+            var dir = Directory.CreateTempSubdirectory("momoka-shortcut-backup");
+            try
+            {
+                var paths = new AppPaths(dir.FullName);
+                paths.EnsureCreated();
+                var store = new SettingsStore(paths, Protector);
+                const string invalid = """
+                    {"SchemaVersion": 29, "shortcuts": {"bindings": {"toggle-mute": "Ctrl", "toggle-pin": ""}}}
+                    """;
+                var backup = Path.Combine(dir.FullName, "bad-shortcut-backup.json");
+                File.WriteAllText(backup, invalid);
+                File.WriteAllText(paths.SettingsFile, invalid);
+
+                Assert.Throws<InvalidDataException>(() => store.ReadBackup(backup));
+                Assert.Throws<InvalidDataException>(() => store.LoadStrict());
+                Assert.Equal(invalid, File.ReadAllText(backup));
+                Assert.Equal(invalid, File.ReadAllText(paths.SettingsFile));
+                var loaded = store.Load();
+                Assert.False(loaded.Shortcuts.Bindings.ContainsKey("toggle-mute"));
+                Assert.Equal("", loaded.Shortcuts.Bindings["toggle-pin"]);
+                Assert.Equal("toggle-mute", ShortcutCatalog.Lookup(loaded.Shortcuts.Bindings, new KeyStroke("M", false, false, false)));
+            }
+            finally { dir.Delete(recursive: true); }
+        });
+
+        Test("快捷键存储：旧备份可省略快捷键或含退役动作，显式解绑和合法键可靠读回", () =>
+        {
+            var dir = Directory.CreateTempSubdirectory("momoka-legacy-shortcut-backup");
+            try
+            {
+                var store = new SettingsStore(new AppPaths(dir.FullName), Protector);
+                var backup = Path.Combine(dir.FullName, "old-shortcuts.json");
+                File.WriteAllText(backup, """{"SchemaVersion": 28}""");
+                Assert.Equal(0, store.ReadBackup(backup).Shortcuts.Bindings.Count);
+
+                File.WriteAllText(backup, """
+                    {"SchemaVersion": 28, "Shortcuts": {"Bindings": {
+                        "retired-action": "Legacy key", "toggle-pause": "Ctrl+F9", "toggle-pin": ""
+                    }}}
+                    """);
+                var bindings = store.ReadBackup(backup).Shortcuts.Bindings;
+                Assert.Equal(2, bindings.Count);
+                Assert.Equal("Ctrl+F9", bindings["toggle-pause"]);
+                Assert.Equal("", bindings["toggle-pin"]);
+            }
+            finally { dir.Delete(recursive: true); }
+        });
+
         Test("恢复配置：几个子对象还是原来那几个", () =>
         {
             // 同恢复默认那一条钉的坑：容器和设置页各处抓着子对象本身，换成新对象的话屏上全默认、行为照旧。

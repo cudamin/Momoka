@@ -13,7 +13,10 @@ namespace Momoka.Configuration;
 /// </summary>
 public static class SettingsMigration
 {
-    public static AppSettings FromJson(string json, ISecretProtector protector)
+    public static AppSettings FromJson(string json, ISecretProtector protector) =>
+        FromJson(json, protector, rejectInvalidShortcuts: false);
+
+    internal static AppSettings FromJson(string json, ISecretProtector protector, bool rejectInvalidShortcuts)
     {
         if (string.IsNullOrWhiteSpace(json)) return NewDefaults();
 
@@ -35,7 +38,10 @@ public static class SettingsMigration
         // Repair before anything reads the result: every step below — the version upgrades and
         // Normalize — walks into settings.Playback, settings.Video and the lists, and a document
         // holding a JSON null for one of them deserializes to a real null there.
-        var settings = Repair(version >= 2 ? ReadCurrent(json) : ReadLegacy(root, protector));
+        var settings = version >= 2 ? ReadCurrent(json) : ReadLegacy(root, protector);
+        if (rejectInvalidShortcuts && settings.Shortcuts?.Bindings is { } bindings)
+            ShortcutCatalog.ValidateStoredBindings(bindings);
+        settings = Repair(settings);
 
         // 2026-11-16 新增「选择模式」。旧文件没有这个键：在它出现之前，只有选「跟随系统」色板的人在跟随
         // Windows，其余人一直是深色。新键的缺省是 dark，对后者正好；对前者要补成 system，否则升级后会被

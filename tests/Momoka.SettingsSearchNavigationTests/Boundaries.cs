@@ -7,13 +7,32 @@ namespace Windows.Foundation
 namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
-    public enum FocusState { Programmatic }
+    public enum FocusState { Programmatic, Pointer }
     public sealed class XamlRoot;
 
     public class DependencyObject
     {
+        private readonly Dictionary<DependencyProperty, object> _values = [];
+        protected object GetValue(DependencyProperty property) => _values.GetValueOrDefault(property, property.Metadata.DefaultValue);
+        protected void SetValue(DependencyProperty property, object value)
+        {
+            _values[property] = value;
+            property.Metadata.Changed(this, new());
+        }
+
         public List<DependencyObject> Children { get; } = [];
         public DependencyObject? Parent { get; set; }
+    }
+
+    public sealed record PropertyMetadata(object DefaultValue, Action<DependencyObject, DependencyPropertyChangedEventArgs> Changed);
+    public sealed record DependencyProperty(PropertyMetadata Metadata)
+    {
+        public static DependencyProperty Register(string name, Type propertyType, Type owner, PropertyMetadata metadata) => new(metadata);
+    }
+    public sealed class DependencyPropertyChangedEventArgs;
+    public static class VisualStateManager
+    {
+        public static void GoToState(object owner, string state, bool useTransitions) { }
     }
 
     public class FrameworkElement : DependencyObject
@@ -213,10 +232,6 @@ namespace Momoka.Shell.ViewModels
 
 namespace Momoka.Shell.Views
 {
-    public sealed class ShortcutCaptureBox : Microsoft.UI.Xaml.Controls.Control
-    {
-        public bool IsCapturing { get; set; }
-    }
     public sealed partial class SettingsPage : IDisposable
     {
         private const string Category = "Settings";

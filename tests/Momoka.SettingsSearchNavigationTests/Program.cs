@@ -7,6 +7,9 @@ using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
+using Momoka.Shell.Localization;
+using Windows.System;
 
 namespace Momoka.Tests;
 
@@ -35,6 +38,8 @@ internal static class Program
             ("Ctrl+F只聚焦活动搜索，隐藏、未加载、禁用和失败时放行", FindAsync),
             ("设置搜索原生Ctrl+F接线保留查询和建议浏览行为", FindWiringAsync),
             ("Ctrl+F放行快捷键捕获控件及其后代", FindCaptureAsync),
+            ("长按回车或空格只提交一次并退出录键，重新点按才继续录键", ShortcutCaptureRepeatAsync),
+            ("英文录键提示和未设置文案随界面语言展示", ShortcutCaptureLanguageAsync),
             ("Ctrl+F撤销旧搜索位置焦点，保留已选分类", FindPendingAsync),
             ("完成超时退订并记录失败、不聚焦", CompletionTimeoutAsync),
             ("焦点自动滚动不能覆盖搜索位置，完成后解除专属守卫", FocusBringIntoViewAsync),
@@ -98,20 +103,56 @@ internal static class Program
     private static Task FindCaptureAsync()
     {
         using var f = new Fixture();
-        var capture = new ShortcutCaptureBox { IsCapturing = true };
+        var capture = new ShortcutCaptureBox();
+        capture.PressCaptureBox();
         try
         {
             Microsoft.UI.Xaml.Input.FocusManager.Current = capture;
             Check(!f.Page.InvokeFind());
             Microsoft.UI.Xaml.Input.FocusManager.Current = new FrameworkElement { Parent = capture };
             Check(!f.Page.InvokeFind() && f.Page.SettingsSearchBox.FocusCalls == 0);
-            capture.IsCapturing = false;
+            capture.RaiseLostFocus();
             Check(f.Page.InvokeFind() && f.Page.SettingsSearchBox.FocusCalls == 1);
             Microsoft.UI.Xaml.Input.FocusManager.Current = capture;
             Check(f.Page.InvokeFind() && f.Page.SettingsSearchBox.FocusCalls == 2);
         }
         finally { Microsoft.UI.Xaml.Input.FocusManager.Current = null; }
         Check(f.Page.InvokeFind());
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutCaptureRepeatAsync()
+    {
+        foreach (var (key, token) in new[] { (VirtualKey.Enter, "Enter"), (VirtualKey.Space, "Space") })
+        {
+            var capture = new ShortcutCaptureBox();
+            var submissions = new List<string>();
+            capture.Committed += (_, text) => submissions.Add(text);
+            capture.PressCaptureBox();
+            Check(capture.RaiseKeyDown(key) && !capture.IsCapturing);
+            Check(capture.RaiseKeyDown(key, repeat: true) && !capture.IsCapturing);
+            capture.RaiseKeyUp(key);
+            Check(!capture.RaiseKeyDown(VirtualKey.J) && submissions.SequenceEqual([token]));
+            Check(capture.RaiseKeyDown(key) && capture.IsCapturing);
+            Check(capture.RaiseKeyDown(VirtualKey.J) && !capture.IsCapturing && submissions.SequenceEqual([token, "J"]));
+        }
+        return Task.CompletedTask;
+    }
+
+    private static Task ShortcutCaptureLanguageAsync()
+    {
+        var original = UiText.Language;
+        try
+        {
+            UiText.Language = UiLanguages.English;
+            var capture = new ShortcutCaptureBox();
+            Check(capture.DisplayedCombo == "Not set");
+            capture.PressCaptureBox();
+            Check(capture.DisplayedCombo == "Press shortcut…");
+            capture.RaiseLostFocus();
+            Check(capture.DisplayedCombo == "Not set");
+        }
+        finally { UiText.Language = original; }
         return Task.CompletedTask;
     }
 

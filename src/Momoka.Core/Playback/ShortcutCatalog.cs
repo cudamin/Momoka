@@ -320,6 +320,14 @@ public static class ShortcutCatalog
         return next;
     }
 
+    internal static void ValidateStoredBindings(IReadOnlyDictionary<string, string> bindings)
+    {
+        // Actions removed from newer versions may still appear in older backups.
+        foreach (var action in Actions)
+            if (bindings.TryGetValue(action.Id, out var value) && value != "" && !TryParse(value, out _))
+                throw new InvalidDataException($"快捷键绑定无效：{action.Label}。");
+    }
+
     /// <summary>读盘时把手改坏的清掉：认不出的动作 Id、解析不了的写法，全丢；空串（显式解绑）留着。</summary>
     public static Dictionary<string, string> Clean(IReadOnlyDictionary<string, string>? bindings)
     {
@@ -388,48 +396,53 @@ public static class ShortcutCatalog
     }
 
     /// <summary>屏上显示那份写法：修饰键中间带空格，特殊键翻成人看得懂的字（空格、←、[、Esc…）。空键是「未设置」。</summary>
-    public static string Format(KeyStroke stroke)
+    public static string Format(KeyStroke stroke, Func<string, string>? translate = null)
     {
-        if (stroke.IsEmpty) return "未设置";
+        if (stroke.IsEmpty) return translate?.Invoke("未设置") ?? "未设置";
 
         var text = new StringBuilder();
         if (stroke.Ctrl) text.Append("Ctrl + ");
         if (stroke.Alt) text.Append("Alt + ");
         if (stroke.Shift) text.Append("Shift + ");
-        text.Append(Display(stroke.Key));
+        text.Append(Display(stroke.Key, translate));
         return text.ToString();
     }
 
-    private static string Display(string key) => key switch
+    private static string Display(string key, Func<string, string>? translate)
     {
-        _ when DisplayNames.TryGetValue(key, out var label) => label,
-        _ when key.StartsWith("NumPad", StringComparison.Ordinal) && key.Length == 7 => $"小键盘 {key[^1]}",
-        "ShiftKey" => "Shift",
-        "Space" => "空格",
-        "Enter" => "回车",
-        "Delete" => "Del",
-        "Left" => "←",
-        "Right" => "→",
-        "Up" => "↑",
-        "Down" => "↓",
-        "Back" => "Backspace",
-        "BracketLeft" => "[",
-        "BracketRight" => "]",
-        "Minus" => "-",
-        "Equal" => "=",
-        "Comma" => ",",
-        "Period" => ".",
-        "Backquote" => "`",
-        "Escape" => "Esc",
-        _ when key.Length == 4 && key.StartsWith("Vk", StringComparison.Ordinal) => $"按键 {key[2..]}",
-        _ => key
-    };
+        string Label(string source) => translate?.Invoke(source) ?? source;
+
+        return key switch
+        {
+            _ when DisplayNames.TryGetValue(key, out var label) => Label(label),
+            _ when key.StartsWith("NumPad", StringComparison.Ordinal) && key.Length == 7 => Label("小键盘 {0}").Replace("{0}", key[^1..], StringComparison.Ordinal),
+            "ShiftKey" => "Shift",
+            "Space" => Label("空格"),
+            "Enter" => Label("回车"),
+            "Delete" => "Del",
+            "Left" => "←",
+            "Right" => "→",
+            "Up" => "↑",
+            "Down" => "↓",
+            "Back" => "Backspace",
+            "BracketLeft" => "[",
+            "BracketRight" => "]",
+            "Minus" => "-",
+            "Equal" => "=",
+            "Comma" => ",",
+            "Period" => ".",
+            "Backquote" => "`",
+            "Escape" => "Esc",
+            _ when key.Length == 4 && key.StartsWith("Vk", StringComparison.Ordinal) => Label("按键 {0}").Replace("{0}", key[2..], StringComparison.Ordinal),
+            _ => key
+        };
+    }
 
     /// <summary>
     /// 搜索操作名称和当前生效的按键。空格分隔的词都要匹配；加号、英文大小写与按键别名不影响结果。
     /// 只传当前键而不是默认键，改绑或解绑后搜索结果才不会把旧键说成仍有效。
     /// </summary>
-    public static bool MatchesSearch(string? query, string label, KeyStroke stroke)
+    public static bool MatchesSearch(string? query, string label, KeyStroke stroke, Func<string, string>? translate = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
         var aliases = stroke.Key switch
@@ -447,7 +460,7 @@ public static class ShortcutCatalog
             "BracketRight" => "] 右方括号",
             _ => ""
         };
-        var text = $"{label} {Format(stroke)} {Serialize(stroke)} {aliases}";
+        var text = $"{label} {translate?.Invoke(label)} {Format(stroke)} {Format(stroke, translate)} {Serialize(stroke)} {aliases}";
         return MatchesText(query, text);
     }
 

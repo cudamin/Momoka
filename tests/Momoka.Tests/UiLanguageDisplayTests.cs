@@ -442,6 +442,37 @@ internal static class UiLanguageDisplayTests
             Assert.False(untranslated.Count > 0, "Untranslated UI strings:\n" + string.Join("\n", untranslated.Distinct().Take(80)));
         }));
 
+        TestHarness.Test("快捷键页：英文动作名、本地化组合键和从属行可搜索", () => English(() =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            settings.Settings.Shortcuts.Bindings["toggle-pin"] = "";
+            settings.Settings.Shortcuts.Bindings["toggle-mute"] = "Ctrl+NumPadEnter";
+            var vm = NewViewModel(settings);
+            try
+            {
+                var sections = ((System.Collections.IEnumerable)fixture.Invoke(vm, "ShortcutSections")!).Cast<object>().ToArray();
+                var initialRows = Rows().ToDictionary(row => fixture.Get<string>(row, "Id"));
+                Assert.Equal("Space", fixture.Get<string>(initialRows["toggle-pause"], "ComboText"));
+                Assert.Equal("Ctrl + NumPad Enter", fixture.Get<string>(initialRows["toggle-mute"], "ComboText"));
+                Assert.Equal("Not set", fixture.Get<string>(initialRows["toggle-pin"], "ComboText"));
+
+                foreach (var (query, expected) in new[]
+                {
+                    ("Play / pause", "toggle-pause"), ("播放 / 暂停", "toggle-pause"),
+                    ("CTRL+NumPad Enter", "toggle-mute"), ("Not set", "toggle-pin"),
+                    ("Seek forward (seconds)", "seek-forward")
+                })
+                {
+                    fixture.Set(vm, "ShortcutSearchQuery", query);
+                    Assert.True(Rows().Any(row => ReferenceEquals(row, initialRows[expected])), $"未找到 {query}");
+                }
+
+                IEnumerable<object> Rows() => sections.SelectMany(section => fixture.List(section, "Rows").Cast<object>())
+                    .Where(row => row.GetType().Name == "SettingShortcutRow");
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        }));
+
         object NewViewModel(SettingsPageStateTests.FakeSettings settings)
         {
             var vm = fixture.NewViewModel();

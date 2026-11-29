@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 using Windows.System;
 
 namespace Momoka.Shell.Views;
@@ -72,6 +73,13 @@ public sealed partial class ShortcutCaptureBox : UserControl
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.KeyStatus.WasKeyDown)
+        {
+            // 录键提交后焦点仍留在这里，按住回车或空格产生的重复事件不能重新开始录制。
+            if (_capturing || e.Key is VirtualKey.Space or VirtualKey.Enter) e.Handled = true;
+            return;
+        }
+
         if (!_capturing)
         {
             // 键盘用户按空格/回车「进入捕获」，和点一下方框一个意思。别的键放过去 —— 方向键还要在设置列表里
@@ -82,12 +90,6 @@ public sealed partial class ShortcutCaptureBox : UserControl
                 e.Handled = true;
             }
 
-            return;
-        }
-
-        if (e.KeyStatus.WasKeyDown)
-        {
-            e.Handled = true;
             return;
         }
 
@@ -128,7 +130,8 @@ public sealed partial class ShortcutCaptureBox : UserControl
 
     private void UpdateDisplay()
     {
-        ComboLabel.Text = _capturing ? "按快捷键…" : (string.IsNullOrEmpty(Combo) ? "未设置" : Combo);
+        ComboLabel.Text = _capturing ? UiText.Translate("按快捷键…")
+            : string.IsNullOrEmpty(Combo) ? UiText.Translate("未设置") : Combo;
         VisualStateManager.GoToState(this, _capturing ? "Capturing" : "Normal", true);
     }
 }

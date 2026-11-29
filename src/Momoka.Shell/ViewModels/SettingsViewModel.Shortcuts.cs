@@ -176,7 +176,7 @@ public sealed partial class SettingsViewModel
     private IEnumerable<ShortcutAction> AvailableShortcutActions() => ShortcutCatalog.Available(DanmakuReady);
 
     private SettingShortcutRow ShortcutRow(ShortcutAction action, KeyStroke stroke) => new(action.Label, action.Id,
-        ShortcutCatalog.Format(stroke), token => ApplyShortcut(action.Id, token));
+        ShortcutCatalog.Format(stroke, UiText.Translate), token => ApplyShortcut(action.Id, token));
 
     /// <summary>
     /// 快捷键页的全部分区卡。2026-11-24 之前这一页只有一张「快捷键」卡；用户令分区后按 <see cref="ShortcutGroups"/>
@@ -272,8 +272,9 @@ public sealed partial class SettingsViewModel
 
             var spans = _shortcutSeekRows.GetValueOrDefault(id);
             var matches = !searching
-                || ShortcutCatalog.MatchesSearch(ShortcutSearchQuery, row.Label, effective[id])
-                || (spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(ShortcutSearchQuery, $"{span.Label} {span.Note}")));
+                || ShortcutCatalog.MatchesSearch(ShortcutSearchQuery, row.Label, effective[id], UiText.Translate)
+                || (spans is not null && spans.Any(span => ShortcutCatalog.MatchesText(ShortcutSearchQuery,
+                    $"{span.Label} {span.DisplayLabel} {span.Note} {span.DisplayNote}")));
             if (!matches) continue;
 
             rows.Add(row);
@@ -356,10 +357,10 @@ public sealed partial class SettingsViewModel
                 var occupied = beforeConfirmation[occupant];
                 var replacement = await ConfirmAsync(UiText.Translate("替换快捷键"),
                     UiText.Format("「{0}」已绑定到「{1}」。确认后，新动作会使用这个键；",
-                        ShortcutCatalog.Format(stroke), UiText.Translate(ShortcutCatalog.Label(occupant)))
+                        ShortcutCatalog.Format(stroke, UiText.Translate), UiText.Translate(ShortcutCatalog.Label(occupant)))
                     + (previous.IsEmpty
                         ? UiText.Format("「{0}」将解绑。", UiText.Translate(ShortcutCatalog.Label(occupant)))
-                        : UiText.Format("「{0}」将改用「{1}」。", UiText.Translate(ShortcutCatalog.Label(occupant)), ShortcutCatalog.Format(previous))),
+                        : UiText.Format("「{0}」将改用「{1}」。", UiText.Translate(ShortcutCatalog.Label(occupant)), ShortcutCatalog.Format(previous, UiText.Translate))),
                     UiText.Translate("替换"));
                 if (!replacement) return;
 
@@ -400,7 +401,7 @@ public sealed partial class SettingsViewModel
     {
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
         foreach (var row in _shortcutRows)
-            row.ComboText = ShortcutCatalog.Format(effective[row.Id]);
+            row.ComboText = ShortcutCatalog.Format(effective[row.Id], UiText.Translate);
         RefreshShortcutFilter();
         ShellPrefs.ApplyShortcuts();
     }
