@@ -442,12 +442,18 @@ public sealed class LibMpvBackend(
     }
 
     /// <summary>
-    /// 票里那份选项表去掉末尾那条着色器链之后的基线。链有多少项是票自己带着的
-    /// （<see cref="PlaybackRequest.ShaderOptionCount"/>），所以这里不用去猜是哪一档。
+    /// 票里那份选项表去掉末尾那条着色器链、再摘掉 <see cref="InlineSwitch.PerFilmNames"/> 上的名字之后的
+    /// 启动基线。链有多少项是票自己带着的（<see cref="PlaybackRequest.ShaderOptionCount"/>），所以这里
+    /// 不用去猜是哪一档；逐片属性按名字判断，与顺序和条数无关。
+    /// <para>
+    /// 摘掉的那一批由 <see cref="InlineSwitch.FilmScoped"/> 在 <c>loadfile</c> 之前按新票重写（新票没说到的
+    /// 拨回 mpv 出厂值），所以它们的差异不该逼着换窗口：同一部片的 4K HDR 与 1080p SDR 两个版本、同一部剧
+    /// 里位深/帧率/画幅不同的一集，都只剩这一批在变。真写不进去时 <c>Swap</c> 会拒绝复用、退回关窗重开，
+    /// 快路并没有把「这个实例接不了」变成错误播放。
+    /// </para>
     /// <para>
     /// 截图模板曾经是这条基线里唯一的逐片选项（模板里带着影片标题，逐集不同），2026-10-11 起模板是常量、
-    /// 片名由 mpv 在截图时自己展开（<see cref="Mpv.MpvBaseline.ScreenshotTemplate"/>），于是它回到基线，
-    /// 「从基线里摘逐片选项」的名单整个退役。
+    /// 片名由 mpv 在截图时自己展开（<see cref="Mpv.MpvBaseline.ScreenshotTemplate"/>），于是它回到基线。
     /// </para>
     /// internal static：换片快路的签名只认基线这一节，测试看得见。
     /// </summary>
@@ -456,7 +462,7 @@ public sealed class LibMpvBackend(
         int chainOptions)
     {
         var keep = Math.Max(0, options.Count - Math.Max(0, chainOptions));
-        return keep == options.Count ? options : [.. options.Take(keep)];
+        return [.. options.Take(keep).Where(option => !InlineSwitch.IsFilmScoped(option.Key))];
     }
 
     /// <summary>Option errors are logged, not fatal — a bad shader path must not stop the film.</summary>

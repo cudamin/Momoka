@@ -182,6 +182,30 @@ internal static class NativeNoMediaProbe
                     Check(set(registry, "hwdec", hwdec) >= 0, "本地内核接受复制／软件解码候选 " + hwdec);
                 Console.WriteLine("vf-append 原生接口结果：" + set(registry, "vf-append", "hflip")
                     + "（产品使用完整 vf 合并，不依赖此接口）");
+
+                // 2026-11-29：换片签名现在排除 PerFilmNames 上的全部属性（版本切换也不关窗）。它们必须
+                // 在裸内核上逐个可写 —— 有一条写不进去，整个 Swap 就被拒、退回关窗重开，快路等于没用。
+                var filmDefaults = InlineSwitch.PerFilmNames.ToDictionary(
+                    name => name,
+                    name => Read(registry, "option-info/" + name + "/default-value") ?? "",
+                    StringComparer.Ordinal);
+                var filmRequest = new PlaybackRequest
+                {
+                    MediaUrl = new Uri("file:///C:/no-media-is-loaded.mkv"),
+                    Title = "仅逐片属性复位，不加载媒体",
+                    PlayerOptions =
+                    [
+                        new("target-colorspace-hint", "no"), new("target-trc", "bt.1886"),
+                        new("target-prim", "bt.709"), new("tone-mapping", "bt.2390"),
+                        new("deband", "yes"), new("deband-threshold", "64"),
+                    ],
+                };
+                var filmPlan = InlineSwitch.FilmScoped(filmDefaults, filmRequest);
+                Check(filmPlan.Count == InlineSwitch.PerFilmNames.Count, "换片计划覆盖全部逐片属性");
+                foreach (var (name, value) in filmPlan)
+                    Check(property(registry, name, value) >= 0, "换片属性可写：" + name);
+                Check(Read(registry, "target-trc") == "bt.1886", "换片计划带上新票的 HDR 曲线");
+                Check(Read(registry, "target-peak") == "auto", "换片计划把票里没有的 HDR 峰值拨回出厂值");
             }
             finally { destroy(registry); }
 

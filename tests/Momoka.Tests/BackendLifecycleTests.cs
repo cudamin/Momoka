@@ -82,6 +82,42 @@ internal static class BackendLifecycleTests
                 string.Join(",", LibMpvBackend.Signature(integrated, new PlaybackSettings(), d3d11, []).PipelineOptions));
         });
 
+        // 2026-11-29：同一部片的两个版本（4K HDR 2.39 ↔ 1080p SDR 16:9）与同剧规格不同的集数，
+        // 差别全落在逐片输出项上（HDR 组、去色带参数、vf、裁切、插值/同步）。这些项换片时会按新票重写，
+        // 所以签名该相等、窗口不该重开；真正的启动项（vo、profile）变了仍不接，必须重开。
+        Test("换片签名：版本与片源规格差异不挡快路，启动项照旧挡", () =>
+        {
+            var settings = new MpvSettings { Pipeline = VideoPipelineKind.Standalone };
+            var playback = new PlaybackSettings();
+            var video = new VideoSettings();
+
+            static PlaybackRequest Ticket(PlaybackRequest request, VideoSettings video, PlaybackSettings playback, SourceProfile source) =>
+                request with
+                {
+                    PlayerOptions = MpvOutputOptions.Build(video, new AudioSettings(), playback, source, displayRefreshHz: 144),
+                };
+
+            PlaybackLaunchSignature Signature(PlaybackRequest request, VideoSettings options, SourceProfile source) =>
+                LibMpvBackend.Signature(settings, playback, Ticket(request, options, playback, source), []);
+
+            var uhd = Signature(Request(), video, new SourceProfile(3840, 1600, 10, 23.976, true));
+            var hd = Signature(Request(), video, new SourceProfile(1920, 1080, 8, 23.976, false));
+            Assert.True(InlineSwitch.SameSignature(uhd, hd),
+                "4K HDR 2.39 与 1080p SDR 16:9 是同一部片的两个版本：HDR/去色带/裁切/字幕拉伸的差异都在逐片名单上");
+
+            Assert.True(InlineSwitch.SameSignature(
+                Signature(Request(), video, new SourceProfile(1920, 800, 8, 24, false)),
+                Signature(Request(), video, new SourceProfile(1920, 1080, 10, 60, false))),
+                "同剧 8 位 24fps 2.39 与 10 位 60fps 16:9 各一集：位深/帧率/画幅只动逐片项");
+
+            Assert.False(InlineSwitch.SameSignature(uhd,
+                Signature(Request(), new VideoSettings { Renderer = "gpu" }, new SourceProfile(1920, 1080, 8, 23.976, false))),
+                "vo 是启动项，换渲染器只能在 initialize 之后重开");
+            Assert.False(InlineSwitch.SameSignature(uhd,
+                Signature(Request(), new VideoSettings { QualityPreset = "fast" }, new SourceProfile(1920, 1080, 8, 23.976, false))),
+                "画质预设以 profile 发出，是启动项，换了只能重开");
+        });
+
         Test("内置换片：依赖的start-file和结束事件必须在订阅表", () =>
         {
             Assert.False(LibMpvBackend.UnusedEvents.Contains(LibMpvNative.EventStartFile));

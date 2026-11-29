@@ -1,3 +1,13 @@
+## 2026-11-29 独占换片：逐片输出项退出启动签名（切换集数／版本不关窗）
+
+用户问「独占模式切换集数或者版本的时候能不能不关闭窗口直接在当前窗口切换？」。分支 `codex/inline-switch-source-traits`（未合并）；本轮不改主树发布件。
+
+**结论与改动。** 换片快路本来只对「启动签名逐项相等」开放；签名里除了管线/UI/方向键，还整份保留了票里的 `PlayerOptions`（只掐掉尾部着色器链）。HDR 与 SDR、8/10 位、不同帧率/画幅的版本或集数会改到 `target-*`、`tone-mapping`、`vf`、`deband-*`、`panscan`、`stretch-image-subs-to-screen` 等逐片项，签名因此不等，退化成关窗重开。现在 `LibMpvBackend.Baseline` 按 `InlineSwitch.IsFilmScoped` 把 `PerFilmNames` 上的名字全部摘出签名；`FilmScoped` 在 `loadfile` 前按新票重写、没说到就拨回 mpv 出厂值。补齐了原先漏在名单外的七只：`tscale`、`deband-threshold/range/grain`、`sub-hdr-peak`、`image-subs-hdr-peak`、`hdr-contrast-recovery`。`vo`、`gpu-api`、`profile`、字体/缓存/截图目录、Lua UI 与方向键仍在签名里；自定义 mpv.conf 与 SVP 照旧重建实例。
+
+**离线证据。** 主测试 `5441/5441`；补帧回归 `24/24`；随包 libmpv 裸上下文探针 274 项（新增 87 条逐片属性可写与默认值校验，含 HDR→SDR 复位）全过；Shell Release 0 警告 0 错误；`dotnet format whitespace` 通过。签名用例覆盖 4K HDR 2.39 ↔ 1080p SDR 16:9、8 位 24fps ↔ 10 位 60fps，以及 `vo`/`profile` 变化仍必须重开。临时裸上下文比对两种片源过滤后的启动基线，剩余差异为 0。
+
+**未验。** 真实独占窗口/像素探针因客户端正在运行、单实例锁被占用未跑；真实服务器换版本与代理接入的 HDR/位深切换仍需实机验收。分支未合并 master；发布件未更新。
+
 ## 2026-11-29 0.3.5 交付：四闸全验、全量探针、GitHub 预发布与商店上架包
 
 用户令「交付，跑闸门和探针，有红自己决定应不应该修」「提交代码到 github」「更新版本打包发布到 GitHub，生成一个微软商店安装包」。
