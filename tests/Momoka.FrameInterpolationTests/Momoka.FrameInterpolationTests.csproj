@@ -62,6 +62,7 @@
             "    /// <summary>Option errors are logged, not fatal");
         var generated = imports + section + rows + "public sealed partial class SettingsViewModel\n{\n" + factories + "}\n";
         var regression = "// Exact production signature slicing method; no native backend initialization.\n" +
+            "#nullable enable\nusing Momoka.Mpv;\n" +
             "namespace Momoka.Tests;\ninternal static class LibMpvBackend\n{\n" + baseline + "}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(Output));
         if (!File.Exists(Output) || File.ReadAllText(Output) != generated)

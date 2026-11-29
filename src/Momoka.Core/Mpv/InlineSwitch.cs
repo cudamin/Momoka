@@ -6,7 +6,7 @@ namespace Momoka.Mpv;
 
 /// <summary>
 /// 一次起播在 mpv 实例上钉下的东西：管线、管线的必需项、Lua UI 的装配项、方向键的步长，以及票里那份选项表
-/// **去掉末尾着色器链**之后的基线。换片快路只认逐项相等的签名。
+/// **去掉逐片运行期属性**之后的启动基线。换片快路只认逐项相等的签名。
 /// <para>
 /// 为什么必须逐项相等：mpv 的启动选项只在 <c>mpv_initialize</c> 之前有效（<c>mpv_set_option_string</c>
 /// 之后只当属性写），所以「换个片但启动配置变了」这一情形的唯一诚实答案是关窗重开 —— 签名就是那条界线。
@@ -14,9 +14,14 @@ namespace Momoka.Mpv;
 /// 所以它们也算这次起播的一部分：设置改过就不该拿旧的一层接着用，否则屏上印的秒数与按下去的位移会分家。
 /// </para>
 /// <para>
-/// 为什么把着色器链排除在外：链是运行期能改的（这个客户端本来就有在播时切换档位的功能，见
-/// <see cref="ShaderSwitch"/>），换片时按新票重写一遍即可。把它算进签名会让「同一部剧里 720p 与 1080p
-/// 各一集」这种常见情形白丢掉快路。
+/// 为什么把 <see cref="InlineSwitch.PerFilmNames"/> 上的名字全部排除在外：它们都是运行期能改的，换片时
+/// 由 <see cref="InlineSwitch.FilmScoped"/> 按新票逐条重写（新票没说到的拨回 mpv 出厂值）。除了着色器链，
+/// 画面菜单碰得到的属性，还有一批**随片源变化**的输出项 —— HDR 与 SDR、8 位与 10 位、不同帧率与画幅、
+/// 去色带的几档参数。把它们算进签名，会让「同一部剧里 720p 与 1080p 各一集」和「同一部片的 4K HDR 与
+/// 1080p SDR 两个版本」都白丢掉快路，退化成关窗重开 —— 2026-11-29 版本切换的诉求正是这一条。
+/// 真正属于启动的（<c>vo</c>/<c>gpu-api</c>、<c>profile</c>、字体/缓存/截图目录、UI 装配、方向键）仍留在
+/// 签名里：它们在 initialize 之后确实改不动。写不进任何一条逐片属性时 <c>LibMpvHandle.Swap</c> 会拒绝复用，
+/// 服务层照旧走关窗重开 —— 快路的诚实兜底不因此消失。
 /// </para>
 /// </summary>
 public sealed record PlaybackLaunchSignature(
@@ -72,16 +77,24 @@ public static class InlineSwitch
         !stopRequested && !destroyed && (handedOver || !exitCompleted);
 
     /// <summary>
-    /// 「这一集改过就不该带去下一集」的属性名。来源是应用自己那两份运行期名字清单 —— 画面菜单碰得到的
+    /// 「这一集改过就不该带去下一集」的属性名，也是启动签名里被排除的那一批：它们都是运行期能改的，
+    /// 换片时由 <see cref="FilmScoped"/> 按新票重写。来源是应用自己那两份运行期名字清单 —— 画面菜单碰得到的
     /// 属性（<see cref="PlayerMenuCatalog"/> 的每一行）与任何着色器链会碰的名字
     /// （<see cref="ShaderGroupCatalog.NeutralOptions"/>），再加上不在菜单里却会跟着一集走的几只
-    /// （字幕/音频延迟、倍速、音量、静音）。从菜单表推出来而不是手抄一份：菜单加一行，这里自动跟上。
+    /// （字幕/音频延迟、倍速、音量、静音，以及随片源变化的 HDR 峰值、去色带参数与 <c>tscale</c>）。
+    /// 从菜单表推出来而不是手抄一份：菜单加一行，这里自动跟上。
     /// <para>
     /// 不在这里的名字就是**故意**的：<c>chapter</c>（章节位置）与 <c>screenshot</c>、<c>frame-step</c>、
-    /// <c>sub-seek</c> 这些都不是设置项，换文件时 mpv 自己就把位置拨回去了。
+    /// <c>sub-seek</c> 这些都不是设置项，换文件时 mpv 自己就把位置拨回去了；<c>vo</c>/<c>gpu-api</c>/
+    /// <c>profile</c> 这类初始化之后改不动的，仍留在启动签名里。
     /// </para>
     /// </summary>
     public static IReadOnlyList<string> PerFilmNames { get; } = BuildPerFilmNames();
+
+    /// <summary>这个属性名是否属于「换片时按新票重写」的那批（见 <see cref="PerFilmNames"/>）。启动签名据此排除。</summary>
+    public static bool IsFilmScoped(string name) => FilmScopedNames.Contains(name);
+
+    private static readonly HashSet<string> FilmScopedNames = new(PerFilmNames, StringComparer.Ordinal);
 
     /// <summary>
     /// 换片前把这一集的样子拨回去：名单上的每个名字，取新票里的值（同一个名字出现多次取最后一次，
@@ -235,6 +248,18 @@ public static class InlineSwitch
         // 任何链会碰的名字（含 glsl-shaders、deband、scale 那几家）。
         foreach (var (name, _) in ShaderGroupCatalog.NeutralOptions) Add(name);
         foreach (var name in MpvOutputOptions.SubtitleStyleOptions) Add(name);
+
+        // 随片源变化的输出项：它们不发在菜单里，或只有一部分发在菜单里，但同一部剧的 8/10 位、HDR/SDR、
+        // 不同帧率与画幅各一集，或同一部片的两个版本，都会让这些名字多一条、少一条或换一个值。它们都能在
+        // 运行期写（2026-11-29 用随包 libmpv 的裸上下文逐个验过默认值与可写性），所以换片时按新票重写：
+        //   tscale                跟着插值内核走，插值因片源帧率/刷新率让位时这一条会整条消失；
+        //   deband-*              去色带「自动」按位深开关，关掉时四条参数一起消失；
+        //   sub-hdr-peak 等三只   HDR 字幕亮度与对比度恢复只在 HDR 片源上发，SDR 版本上整组消失。
+        foreach (var name in new[]
+        {
+            "tscale", "deband-threshold", "deband-range", "deband-grain",
+            "sub-hdr-peak", "image-subs-hdr-peak", "hdr-contrast-recovery"
+        }) Add(name);
 
         // 不在菜单里、却同样会跟着一集走的：两处延迟走快捷键与 ⚙ 菜单，倍速走控制条，音量/静音走壳。
         foreach (var name in new[]

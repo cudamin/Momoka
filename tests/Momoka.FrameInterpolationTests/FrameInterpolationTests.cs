@@ -359,15 +359,21 @@ internal static class FrameInterpolationTests
                 }
             }
         });
-        Test("补帧快路：模式/fps变化不复用不兼容的启动签名", () =>
+        Test("补帧换片：模式/fps变化随片复位不拦签名，渲染器变化仍拦", () =>
         {
             var video = Motion();
             var first = Signature(Build(video));
+            // vf / hwdec / video-sync / interpolation / tscale 都在逐片名单上：换片时按新票重写，
+            // 不再因为补帧模式或片源帧率变化丢掉同窗换片（2026-11-29）。
             video.FrameInterpolationFps = 120;
-            Assert.False(InlineSwitch.SameSignature(first, Signature(Build(video))));
+            Assert.True(InlineSwitch.SameSignature(first, Signature(Build(video))));
             video.FrameInterpolationMode = FrameInterpolationMode.Off;
-            Assert.False(InlineSwitch.SameSignature(first, Signature(Build(video))));
+            Assert.True(InlineSwitch.SameSignature(first, Signature(Build(video))));
             Assert.True(InlineSwitch.SameSignature(first, first));
+
+            // 启动项仍算数：vo 换了，同一实例接不了。
+            Assert.False(InlineSwitch.SameSignature(first,
+                Signature([.. Build(video), new("vo", "gpu")])));
         });
         Test("补帧有效规则：所有模式和回退不修改VideoSettings快照", () =>
         {
@@ -428,5 +434,7 @@ internal static class FrameInterpolationTests
         PlayerOptions = options
     };
     private static PlaybackLaunchSignature Signature(IReadOnlyList<KeyValuePair<string, string>> options) =>
-        new(VideoPipelineKind.Standalone, [], [], [], options);
+        // 与生产签名同一条界线：逐片运行期属性（InlineSwitch.PerFilmNames）不进启动基线。
+        new(VideoPipelineKind.Standalone, [], [], [],
+            [.. options.Where(option => !InlineSwitch.IsFilmScoped(option.Key))]);
 }
