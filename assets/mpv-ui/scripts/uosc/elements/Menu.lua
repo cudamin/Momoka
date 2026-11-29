@@ -316,12 +316,13 @@ end
 
 function Menu:update_content_dimensions()
 	-- MOMOKA[menu-style] — 独占菜单按集成模式（WinUI MenuFlyout）的实测尺寸落位（2026-11-29 用户令，
-	-- 来源与逐项映射见 main.lua 选项区同名槽）：正文 14、行高 32、右列 12、勾选列 44、右缘 16、
-	-- 面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4。
+	-- 来源与逐项映射见 main.lua 选项区同名槽）：正文 14 DIP（\fs19）、右列 12 DIP（\fs16）、行高 32、
+	-- 勾选列 44、右缘 16、面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4。
 	-- **缩放只乘 state.hidpi_scale**：集成弹层不随窗口/全屏/最大化变大（XAML 只跟 DPI），而 uosc 的
 	-- state.scale 含全屏/最大化 1.3 —— 控制条/顶栏仍用它，菜单不能跟。
-	-- 所有菜单（画面/剧集/版本/子面板）统一正文 14、行高 32、hint 12、勾选列 44 —— 2026-11-29
-	-- 「字体大小也要统一」后不再给画面菜单单独收字号。
+	-- 所有菜单（画面/剧集/版本/子面板）统一正文 14 DIP、右列 12 DIP、行高 32、勾选列 44 —— 2026-11-29
+	-- 「字体大小也要统一」后不再给画面菜单单独收字号。libass 的 \fs 是 72 DPI pt，集成 XAML 是 96 DPI px，
+	-- 故正文 \fs 18.67（14÷0.75，取整 19）、右列 \fs 16（12÷0.75）；直接写 14 会明显偏小。
 	-- 分隔符使用独立的小槽位；绘制、命中与滚动共用 item_tops，避免小窗中点到相邻行。
 	local menu_scale = (state.hidpi_scale or 1) * options.menu_scale
 	self.menu_scale = menu_scale

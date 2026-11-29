@@ -14,7 +14,7 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 
 2026-11-29：修改 `lib/momoka_shortcuts.lua` 与 `elements/Menu.lua`，支持带数字的动作标识和键盘布局产生的字符，分别发送短跳转的按下和松开。绑定媒体键时启用窗口的媒体输入，菜单打开时屏蔽底层播放快捷键。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
-2026-11-29：`elements/Menu.lua` 与 `main.lua` 的独占菜单改按集成模式（WinUI MenuFlyout）的风格与尺寸重画：正文 14、行高 32、右列 12、勾选列 44、右缘 16、面板留白 1、圆角 8、悬停白 6%（圆角 4）、分隔线上下各让 4；所有菜单统一正文 14（画面菜单不再单独收字号），选集与版本列表不再画顶部标题行。菜单缩放改为只跟 DPI，不再随全屏/最大化 1.3 放大。修改后的 uosc 整体继续按 LGPL-2.1 提供。
+2026-11-29：`elements/Menu.lua` 与 `main.lua` 的独占菜单改按集成模式（WinUI MenuFlyout）的风格与尺寸重画：正文 14 DIP（uosc `\fs 18.67`＝14÷0.75）、右列 12 DIP（`\fs 16`）、行高 32、勾选列 44、右缘 16、面板留白 1、圆角 8、悬停白 6%（圆角 4）、分隔线上下各让 4；所有菜单统一同一档字（画面菜单不再单独收字号），选集与版本列表不再画顶部标题行。菜单缩放改为只跟 DPI，不再随全屏/最大化 1.3 放大。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
 ## 出处与版本
 
@@ -172,15 +172,16 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
      送进顶栏（同一个 `create_state_setter`，谁改的都从这里回来）。
    - **独占菜单按集成弹层重画**（`MOMOKA[menu-style]`，2026-11-29 用户令「参考集成模式的右键菜单风格和
      大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单
-     大小」）：正文 14、右列 12、行高 32（与字号脱钩，集成是 MinHeight）、勾选列 44、右缘 16、内容最小宽
+     大小」）：正文 14 DIP（`\fs 18.67`＝14÷0.75）、右列 12 DIP（`\fs 16`）、行高 32（与字号脱钩，集成是
+     MinHeight）、勾选列 44、右缘 16、内容最小宽
      96（含两侧留白 1）、面板圆角 8、悬停白 6%/圆角 4、分隔线上下各让 4 —— 逐项对 Windows App SDK 2.3.9
      `generic.xaml` 的 MenuFlyout（`ControlContentThemeFontSize` 14、`MenuFlyoutThemeMinHeight` 32、
      `MenuFlyoutItemMargin` 4,2,4,2、`MenuFlyoutItemThemePaddingNarrow` 11,4,11,7、
      `MenuFlyoutItemPlaceholderThemeThickness` 28、`MenuFlyoutSeparatorThemePadding` 12,4,12,4、
      `OverlayCornerRadius` 8、`ControlCornerRadius` 4）。底板 #13171C、正文白、右列 #C7C9CC、
      描边白 35%、分隔线白 8%，取集成弹层在本机的实拍落点；uosc 画在视频上、没有亚克力可采，底板用实心。
-     所有菜单统一正文 14（2026-11-29 追加「字体大小也要统一」，画面菜单不再单独收字号），行高、勾选列
-     与最小宽同尺；选集与版本列表交 `title=null`，与集成那两只菜单一样没有标题行。
+     所有菜单统一同一档字（2026-11-29 追加「字体大小也要统一」，画面菜单不再单独收字号）：正文 14 DIP、
+     右列 12 DIP，行高、勾选列与最小宽同尺；选集与版本列表交 `title=null`，与集成那两只菜单一样没有标题行。
      **缩放只跟 `state.hidpi_scale`**：集成弹层不随窗口/全屏/最大化变大，而 uosc 的 `state.scale` 含全屏
      1.3 —— 控制条/顶栏仍用它，菜单不跟。子菜单与父项对齐、间隔 6；靠右时向左展开，后续层级延续方向，
      小窗内保证面板不越屏。`separator=true` 表示在该项**之后**画分组线，不能吞掉菜单项；绘制、滚动与命中

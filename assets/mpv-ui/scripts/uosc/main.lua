@@ -78,9 +78,11 @@
 -- │                             复刻参考项目的 lua 菜单；2026-11-29 用户令「参考集成模式的右键菜单风格和
 -- │                             大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、版本列表
 -- │                             大小修改独占模式的菜单大小」，逐项改成 Windows App SDK 2.3.9
--- │                             `generic.xaml` 的实测值：正文 14、行高 32、hint 12、勾选列 44、右缘 16、
--- │                             面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4；所有菜单
--- │                             统一正文 14（2026-11-29「字体大小也要统一」，不再给画面菜单单独收字号）。
+-- │                             `generic.xaml` 的实测值：正文字号 14 DIP、行高 32、右列 12 DIP、勾选列 44、
+-- │                             右缘 16、面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4；所有
+-- │                             菜单统一同一档字（2026-11-29「字体大小也要统一」，不再给画面菜单单独收字号）。
+-- │                             uosc 的字号要按 libass 的 72 DPI pt 折算：正文 \fs 18.67（14÷0.75）、
+-- │                             右列 \fs 16（12÷0.75），直接写 14 会比集成明显小。
 -- │                             缩放只跟 DPI（不再乘全屏/最大化 1.3，集成弹层不随全屏变大）。
 -- │                             逐项映射见本文件选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
 -- │   elements/TopBar.lua
@@ -263,8 +265,9 @@ defaults = {
 	-- 逐项落点：勾选列 44＝presenter 1＋margin 4＋padding 11＋勾选位 28；右缘 16＝11＋4＋1；
 	-- 行高 32 与字号脱钩（集成那边是 MinHeight，不随字号缩行）；悬停白 6%
 	-- （SubtleFillColorSecondary #0FFFFFFF）叠在底板上，圆角 4；分隔线留白 4（12,4,12,4）。
-	-- 画面、剧集、版本与其余菜单统一正文 14（2026-11-29 用户令「字体大小也要统一」；先前单独给画面
-	-- 菜单收 12.75 的那一档撤掉，只保留参考图里的行高/勾选列/右缘尺寸）。
+	-- 画面、剧集、版本与其余菜单统一正文 14 DIP（uosc \fs 18.67＝14÷0.75）、右列 12 DIP（\fs16），
+	-- 2026-11-29 用户令「字体大小也要统一」（先前单独给画面菜单收 12.75 的那一档撤掉）。libass 的 \fs 是
+	-- 72 DPI pt、WinUI FontSize 是 96 DPI px，差 0.75，不能直接写 14（见 PlayerPage.Chrome.cs 的实测量）。
 	--
 	-- **缩放只跟 DPI**：集成弹层在窗口/全屏/最大化下同样大（XAML 只跟 DPI），uosc 的 state.scale 却含
 	-- 全屏 1.3，直接乘上去会大一圈。这里改用 state.hidpi_scale；控制条、顶栏与其余控件仍走 state.scale，
@@ -274,8 +277,8 @@ defaults = {
 	-- 实拍落点 #13171C（PlayerMenuBrush #0C0E11 遮七成＋桌面亚克力）；uosc 画在视频上、没有亚克力可采，
 	-- 故用实心底，文字可读性优先。
 	menu_scale = 1,
-	menu_font_size = 14,
-	menu_hint_font_size = 12, -- 集成右列快捷键/动态值走 CaptionTextBlockStyle（12）。
+	menu_font_size = 18.67, -- 集成正文 14 DIP ÷ 0.75（libass \fs 是 72 DPI pt）；取整后 19。
+	menu_hint_font_size = 16, -- 集成右列 Caption 12 DIP ÷ 0.75。
 	menu_item_height = 32,
 	menu_min_width = 94, -- 面板另加两侧 padding 1，合计 96＝FlyoutThemeMinWidth。
 	menu_padding = 1,

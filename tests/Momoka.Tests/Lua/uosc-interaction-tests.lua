@@ -170,13 +170,14 @@ do
 			-- 2026-11-29 用户令「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」＋
 			-- 「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」＋「字体大小也要统一」：
 			-- 门槛改按集成弹层（WinUI MenuFlyout，Windows App SDK 2.3.9 generic.xaml）的实测值 ——
-			-- 所有菜单统一正文 14、行高 32、hint 12、最小宽 96（面板两侧 padding 各 1）。
+			-- 所有菜单统一正文 14 DIP（uosc \fs 19＝14÷0.75）、hint 12 DIP（\fs 16）、行高 32、最小宽 96
+			-- （面板两侧 padding 各 1）。libass 的 \fs 是 72 DPI pt，直接写 14 会比集成明显小。
 			test('picture menus keep the same font size but retain submenu navigation', function()
 				local item = menu({type = 'picture', items = {{title = 'Subtitles', items = {{title = 'Track', value = 1}}}}})
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				require_equal(item.item_height, 32)
 				require_equal(item.min_width, 94)
-				require_equal(item.font_size_hint, 12)
+				require_equal(item.font_size_hint, 16)
 				assert(item.font_size_hint >= 10, 'picture hints became unreadable')
 				item:select_index(1)
 				item:handle_shortcut(create_shortcut('right'), {event = 'press', is_mouse = false})
@@ -184,20 +185,20 @@ do
 				-- 集成弹层不随全屏/最大化变大（XAML 只跟 DPI），菜单也不再乘 state.scale 的 1.3。
 				state.fullscreen = true
 				update_fullormaxed()
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				require_equal(item.item_height, 32)
 				state.fullscreen = false
 				update_fullormaxed()
 				state.hidpi_scale = 1.5
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 21)
+				require_equal(item.font_size, 28)
 				require_equal(item.item_height, 48)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:close(true)
 				local regular = menu()
-				require_equal(regular.font_size, 14)
+				require_equal(regular.font_size, 19)
 				require_equal(regular.item_height, 32)
 				require_equal(regular.min_width, 94)
 				regular:close(true)
@@ -251,16 +252,16 @@ do
 				state.fullscreen = true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				require_equal(item.item_height, 32)
 				state.fullscreen, state.maximized = false, true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				state.fullscreen, state.maximized = false, false
 				update_fullormaxed()
 				require_equal(state.scale, 1)
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				item:close(true)
 			end)
 			test('menu font follows the hidpi scale like the integrated flyout', function()
@@ -268,11 +269,11 @@ do
 				state.hidpi_scale = 1.5
 				update_display_dimensions() -- state.scale 重算不依赖 osd 画布，harness 里 vo=null 也一样
 				item:on_display()
-				require_equal(item.font_size, 21)
+				require_equal(item.font_size, 28)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 14)
+				require_equal(item.font_size, 19)
 				item:close(true)
 			end)
 			test('menu pointer click supersedes keyboard selected row', function()
