@@ -103,6 +103,10 @@
 -- │     MOMOKA[topbar-subline-italic] 副标题（第二行）走斜体（用户令 2026-09-28 晚「标题下方的视频
 -- │                             元数据改为斜体」）；顶栏每一行的玻璃回到 uosc 自家「上下各让 margin」那一条
 -- │                             （用户令 2026-09-28 晚「把标题的大小改回跟 mpv_config 项目一样大小」）。
+-- │     MOMOKA[topbar-subline-font] 副标题单独用 Arial：雅黑没有斜体字面，libass 只能合成倾斜；Arial 有
+-- │                             真斜体，且自带「└」「·」。用户令 2026-11-29「真斜体」；量宽按同一支字体
+-- │                             分档（lib/text.lua 的 text_width 认 opts.font）。集成模式同值＝
+-- │                             Styles.xaml 的 EgSublineFontFamily，两头一起改。
 -- │     MOMOKA[topbar-subline-dim] 副标题字色从与标题同色（bgt）改成浅灰 c8c8c8（用户令 2026-09-28
 -- │                             更晚「元数据的字体加点灰色」）；左缘跟返回键玻璃同一条（窗口左缘＋margin）。
 -- │     MOMOKA[topbar-subline-branch] 副标题前面缀「└ 」树干（用户令 2026-09-28 更晚「把这个添加到元数据

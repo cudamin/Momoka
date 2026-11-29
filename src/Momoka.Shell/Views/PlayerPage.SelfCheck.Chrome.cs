@@ -689,13 +689,16 @@ public sealed partial class PlayerPage
         // 独占模式里正是两块：主标题一个框、副标题另起一个框画在**返回键的正下方**（TopBar.lua 的
         // Main title / Alt title）。2026-09-28 更晚「复刻标题」把这一块的字与落点也照独占办了 —— 斜体、
         // 中性浅灰（不再是亮白）、前面缀「└ 」、左缘跟返回键玻璃同一条、上沿＝返回键玻璃下沿＋1。
+        // 2026-11-29 令「真斜体」：斜体要有真斜体字面 —— 雅黑只有合成倾斜，所以这一行单独用 Arial
+        // （Styles.xaml 的 EgSublineFontFamily），与独占 TopBar.lua 的 MOMOKA[topbar-subline-font] 同值。
         const double SubtitleFontSize = 12.75;
 
         var subText = BoundsOf(SubtitleText);
         var subBox = BoundsOf(SubtitleBox);
 
         report.Add($"剧名那块玻璃 {subBox.Width:F0}×{subBox.Height:F0}（标题那块 {box.Width:F0}×{box.Height:F0}），"
-            + $"在标题之下 {subBox.Top - box.Bottom:F1}；字号 {SubtitleText.FontSize:F2}、斜体 {SubtitleText.FontStyle}");
+            + $"在标题之下 {subBox.Top - box.Bottom:F1}；字号 {SubtitleText.FontSize:F2}、斜体 {SubtitleText.FontStyle}、"
+            + $"字体 {SubtitleText.FontFamily.Source}");
 
         Want("剧名自己一块玻璃", !ReferenceEquals(SubtitleBox, TitleBox)
             && ReferenceEquals(SubtitleBox.Background, TitleBox.Background)
@@ -717,6 +720,8 @@ public sealed partial class PlayerPage
         Want("剧名的字是那一档中性浅灰（与独占同一个值）",
             ReferenceEquals(SubtitleText.Foreground, Resources["PlayerInkMetaBrush"]));
         Want("剧名的字走斜体", SubtitleText.FontStyle == Windows.UI.Text.FontStyle.Italic);
+        Want("剧名的字是有真斜体字面的那一支（Arial）",
+            SubtitleText.FontFamily.Source.StartsWith("Arial", StringComparison.Ordinal));
         Want("剧名的字是自己那一档字号", Math.Abs(SubtitleText.FontSize - SubtitleFontSize) < GeometrySlack);
 
         // 「深到底」那条线（用户令 2026-09-27 傍晚第四批「左上角的颜色深度在鼠标移动到剧名下方那条线之前

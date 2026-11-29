@@ -153,6 +153,11 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
      ＋**前缀「└ 」树干**（`MOMOKA[topbar-subline-branch]`，用户令 2026-09-28 更晚「把这个添加到元数据
      的前面」；参考项目 uosc 原版给**章节那一行**加的就是这个前缀，这里照它画在副标题上，量字宽与画字
      都用带前缀的那一串，框宽跟着一起宽）。
+     **2026-11-29 用户令「真斜体」**：这一行单独换用 **Arial**（`MOMOKA[topbar-subline-font]`）—— 雅黑
+     只有合成倾斜，Arial 有真斜体字面，也自带「└」与「·」（Segoe UI 缺 U+2514，会回落到另一支，别换）；
+     量宽同批认 `opts.font`（`lib/text.lua` 的 `text_width` 与缓存都按字体分档），否则玻璃框会照全局字体
+     量、按 Arial 画。只动这一行，`osd-font` 仍是 Microsoft YaHei（菜单、时间码、主标题不变）；集成模式
+     同值见 `Styles.xaml` 的 `EgSublineFontFamily`，两头一起改。
    - **右上角另一颗：置顶**（`MOMOKA[topbar-pin]`，用户令 2026-09-28 晚「给独占模式右上角也加个置顶
      图标」）：排在窗口三颗的**左边**，与集成模式那一排同序（置顶、最小化、最大化、关闭）；点它
      `cycle ontop` ＝把这扇 mpv 窗口置顶 —— **不经过宿主**，宿主那头的 `TopMost` 管的是它自己的主窗口

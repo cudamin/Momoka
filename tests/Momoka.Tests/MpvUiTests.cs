@@ -897,6 +897,8 @@ internal static class MpvUiTests
         // 副标题在 uosc 侧的两头都在（升级 uosc 时最容易漏打的补丁，对着源码钉住）：main.lua 的消息处理器、
         // TopBar.lua 的 set_subline 方法。都是运行期观感（三条离线探针固定走集成管线、不覆盖 uosc），这里只
         // 保证补丁没被 uosc 升级冲掉。顶栏 top_bar_alt_title_place 必须是 'below'，副标题才画在主标题正下方。
+        // 2026-11-29 令「真斜体」又加了第三头：这一行自己指定 Arial（雅黑没有斜体字面），量宽必须认 opts.font，
+        // 否则玻璃框还是照雅黑量、按 Arial 画。
         TestHarness.Test("独占模式左上角副标题：uosc 补丁两头都在", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -907,6 +909,7 @@ internal static class MpvUiTests
             var uosc = Path.Combine(directory!.FullName, "assets", "mpv-ui", "scripts", "uosc");
             var main = File.ReadAllText(Path.Combine(uosc, "main.lua"));
             var topbar = File.ReadAllText(Path.Combine(uosc, "elements", "TopBar.lua"));
+            var text = File.ReadAllText(Path.Combine(uosc, "lib", "text.lua"));
 
             Assert.True(main.Contains("register_script_message('momoka-subline'"),
                 "「文件信息」这条宿主消息没人接：独占模式左上角第二行永远空着");
@@ -914,6 +917,11 @@ internal static class MpvUiTests
                 "TopBar 没有 set_subline：消息接了也没处写副标题");
             Assert.True(main.Contains("top_bar_alt_title_place = 'below'"),
                 "副标题没设成画在主标题正下方（below）");
+            Assert.True(topbar.Contains("MOMOKA[topbar-subline-font]") && topbar.Contains("font = 'Arial'"),
+                "副标题的字体补丁没了：这一行又回到雅黑合成斜体（用户令 2026-11-29「真斜体」）");
+            Assert.True(text.Contains("local font = opts.font or config.font")
+                && text.Contains("bounds_opts.font = font"),
+                "量宽没按 opts.font 分档：换了字体的那一行会照全局字体量框宽，玻璃和字错位");
         });
     }
 }
