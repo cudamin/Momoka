@@ -1124,12 +1124,17 @@ do
 				input_state({visible = false}); draw_input()
 				require_equal(input.geometry, nil)
 			end)
-			test('subline draws in a real italic family and measures in that family', function()
+			test('subline draws in a real italic family, with a synthetic-italic prefix', function()
 				local _, _, bar = draw_input(1280, '测试标题')
 				bar:set_subline('987.4 MB · 1080p · H264 · EAC3 · MWeb')
 				local ass = bar:render()
 				assert(ass.text:find('\\fnArial', 1, true), 'subline did not switch to Arial')
 				assert(ass.text:find('\\i1', 1, true), 'subline lost its italic flag')
+				-- 前缀「└」单独切到没有斜体字面的雅黑，让 libass 自行合成倾斜（用户 2026-11-30「让└和旁边的
+				-- 字体看上去一样斜」）：Arial 的斜体字面把框线 U+2514 按正体设计，只剩它一个不斜。画完前缀
+				-- 必须切回 Arial，正文那一段不能跟着变成雅黑。
+				assert(ass.text:find('{\\fnMicrosoft YaHei UI}└{\\fnArial}', 1, true),
+					'prefix did not switch to the synthetic-italic family')
 				-- 量宽必须按同一支字体分档：同在 17px 斜体下，Arial 与更宽的 Verdana 不能是同一个数。
 				local sample = '└ 987.4 MB · 1080p · H264 · EAC3 · MWeb'
 				local width_arial = text_width(sample, {size = 17, italic = true, font = 'Arial'})

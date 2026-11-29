@@ -206,8 +206,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/TopBar.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/TopBar.lua",
-      "size": 24062,
-      "sha256": "5bd045e1212b4347df78cbb0db137d14a2e5124db0909da98e6bc14bf9d08f44"
+      "size": 25169,
+      "sha256": "3fb93f890fe29faef7d81748a9fba1149ad70f03993f6d28de548e49f2b12f19"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Volume.lua",
