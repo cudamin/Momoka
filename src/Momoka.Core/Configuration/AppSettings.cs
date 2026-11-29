@@ -186,11 +186,10 @@ public sealed class MpvSettings
     /// 内置播放器的渲染管线：集成模式将画面合成进 XAML 视觉树；独占模式由 mpv 自建原生窗口，
     /// 自管交换链、无边框窗口化全屏。只对内置 libmpv 有效，下一次播放生效。
     /// <para>
-    /// <b>默认独占（2026-09-20，用户裁定）。</b>集成模式全屏切换那一下画面合成层追不上窗口尺寸
-    /// （窗口瞬间到全屏、合成进窗口的那层界面要几帧才按新尺寸重新提交），第一次进全屏尤其明显 ——
-    /// 界面线程没有「立刻重画」这句话，盖不住也修不平（试过压暗幕，只是把「画面缩角」换成「黑闪」，
-    /// 同一个根子的两张脸）。独占模式画面在 mpv 自己的顶层窗口里、不经过这层合成，切换干净，是这台机器上
-    /// 唯一「像别的播放器一样顺」的路。代价是屏幕控件用 mpv 的 uosc 而非 shell 的 XAML chrome。
+    /// <b>默认集成（2026-11-29，用户令「把集成模式改成默认」）。</b>2026-09-20 曾因集成模式全屏切换那一下
+    /// 画面合成层追不上窗口尺寸（窗口瞬间到全屏、合成进窗口的那层界面要几帧才按新尺寸重新提交）而把默认
+    /// 改为独占；那条代价仍在，本次按用户要求把出厂值改回集成。独占仍可在设置里选，旧设置文件里存着的
+    /// 档位照旧尊重，不迁移。
     /// </para>
     /// <para>
     /// <b>图形接口（2026-10-11，用户令「独占模式不再强制使用 D3D11」）。</b>集成管线的 gpu-api 仍由契约
@@ -201,7 +200,7 @@ public sealed class MpvSettings
     /// 之后改不动）。
     /// </para>
     /// </summary>
-    public VideoPipelineKind Pipeline { get; set; } = VideoPipelineKind.Standalone;
+    public VideoPipelineKind Pipeline { get; set; } = VideoPipelineKind.Integrated;
 
     /// <summary>可选 SVP Manager 接入，仅内置播放器；默认关闭，下次播放生效。</summary>
     public bool SvpEnabled { get; set; }
