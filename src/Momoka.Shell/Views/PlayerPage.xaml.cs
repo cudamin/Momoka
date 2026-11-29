@@ -537,6 +537,7 @@ public sealed partial class PlayerPage : UserControl
         // The x:Bind paths were all null-rooted while ViewModel was, including the OneTime Command=
         // bindings the transport buttons use: without this the buttons would stay dead for the session.
         Bindings.Update();
+        RefreshPlaybackShortcutHints();
         ArrangeTransport();
     }
 
@@ -701,10 +702,13 @@ public sealed partial class PlayerPage : UserControl
     /// （<see cref="OnPlaybackStarted"/>，会话已就位、按后端表态）各问一次，两处曾各抄一遍同一段
     /// 三元表达式，2026-09-17 收敛到这里。
     /// </summary>
-    private void UpdateStandaloneHint() =>
+    private void UpdateStandaloneHint()
+    {
         StandaloneHint.Visibility = ViewModel.PictureInHostWindow
             ? Visibility.Collapsed
             : Visibility.Visible;
+        RefreshPlaybackShortcutHints();
+    }
 
     /// <summary>浏览与播放交叠一小段，窗口接管与自动全屏在同一轮转完成。</summary>
     private void EnterPlayer()

@@ -589,9 +589,7 @@
                  tooltip does not stand in for it (a tooltip is a pointer affordance, and this is the case
                  where there is no pointer), and neither does the name of the command behind it.
 
-                 Where the player also owns a single key for the same action, that key is AcceleratorKey
-                 rather than part of the name, which is what keeps the announcement 「返回」 instead of
-                 「返回左括号 Esc 右括号」 while still telling a keyboard user the shortcut exists. -->
+                 AcceleratorKey is refreshed from the effective bindings, separately from the accessible name. -->
             <!-- 返回：**30 见方、四周各让 5**（用户令 2026-09-28 更晚「把独占模式的标题复刻到集成模式」）。
                  这一条把同日的「统一集成模式和独占模式左上角返回按钮的大小……40 见方」那一批翻回：独占那头
                  当晚先按「把标题的大小改回跟 mpv_config 项目一样大小」回到 uosc 自家的 margin 内缩
@@ -617,8 +615,7 @@
                     Height="30"
                     MinWidth="30"
                     Padding="0"
-                    VerticalAlignment="Top"
-                    AutomationProperties.AcceleratorKey="Esc">
+                    VerticalAlignment="Top">
                     <FontIcon Glyph="&#xE72B;" Style="{StaticResource OsdGlyphStyle}" />
                 </Button>
             </Grid>
@@ -824,8 +821,7 @@
                     Padding="0"
                     Width="35"
                     Height="35"
-                    UseSystemFocusVisuals="True"
-                    AutomationProperties.AcceleratorKey="T">
+                    UseSystemFocusVisuals="True">
                     <Button.Resources>
                         <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
                         <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
@@ -986,7 +982,7 @@
                     </Grid>
                 </Grid>
                 <Button x:Name="MuteButton" x:Uid="PlayerPage_MuteButton" Click="OnToggleMute" Width="40" Height="40"
-                        Style="{StaticResource OsdButtonStyle}" Padding="0" AutomationProperties.AcceleratorKey="M">
+                        Style="{StaticResource OsdButtonStyle}" Padding="0">
                     <FontIcon x:Name="MuteGlyph" Glyph="{x:Bind ViewModel.SoundGlyph, Mode=OneWay}" Style="{StaticResource RailGlyphStyle}" />
                 </Button>
             </StackPanel>
@@ -1084,7 +1080,7 @@
                         </Button.Resources>
                         <FontIcon Glyph="&#xE892;" Style="{StaticResource TransportGlyphStyle}" />
                     </Button>
-                    <Button x:Name="PlayButton" x:Uid="PlayerPage_PlayButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.TogglePauseCommand}" AutomationProperties.AcceleratorKey="Space">
+                    <Button x:Name="PlayButton" x:Uid="PlayerPage_PlayButton" Style="{StaticResource TransportButtonStyle}" Command="{x:Bind ViewModel.TogglePauseCommand}">
                         <Button.Resources>
                             <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
                             <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />
@@ -1275,7 +1271,7 @@
                         <Button.Flyout><MenuFlyout x:Name="AudioMenu" Placement="Top" Opening="OnAudioMenuOpening"
                                     MenuFlyoutPresenterStyle="{StaticResource PlayerMenuPresenterStyle}" /></Button.Flyout>
                     </Button>
-                    <Button x:Name="FullscreenButton" x:Uid="PlayerPage_FullscreenButton" Style="{StaticResource TransportButtonStyle}" Click="OnToggleFullscreen" AutomationProperties.AcceleratorKey="F">
+                    <Button x:Name="FullscreenButton" x:Uid="PlayerPage_FullscreenButton" Style="{StaticResource TransportButtonStyle}" Click="OnToggleFullscreen">
                         <Button.Resources>
                             <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PlayerStripHoverBrush" />
                             <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PlayerStripPressedBrush" />

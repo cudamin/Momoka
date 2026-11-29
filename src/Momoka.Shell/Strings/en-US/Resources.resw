@@ -347,9 +347,6 @@
   <data name="PlayerPage_BackButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Back</value>
   </data>
-  <data name="PlayerPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Back (Esc)</value>
-  </data>
   <data name="PlayerPage_CloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Close</value>
   </data>
@@ -376,9 +373,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Enter or exit fullscreen</value>
   </data>
-  <data name="PlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Fullscreen (F)</value>
-  </data>
   <data name="PlayerPage_MaximizeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Maximize or restore</value>
   </data>
@@ -394,9 +388,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PlayerPage_MuteButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Mute</value>
   </data>
-  <data name="PlayerPage_MuteButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Mute (M)</value>
-  </data>
   <data name="PlayerPage_NextButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Next episode</value>
   </data>
@@ -405,9 +396,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="PlayerPage_PlayButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Play or pause</value>
-  </data>
-  <data name="PlayerPage_PlayButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Play / pause (Space)</value>
   </data>
   <data name="PlayerPage_PreviousButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Previous episode</value>

@@ -1,4 +1,9 @@
 {
+  "返回": "Back",
+  "全屏": "Fullscreen",
+  "播放/暂停": "Play / pause",
+  "已置顶，点一下取消": "Always on top is on; click to turn off",
+  "{0}（{1}）": "{0} ({1})",
   "Bangumi 评分": "Bangumi rating",
   "连接服务器": "Connect to a server",
   "登录账号": "Sign in",

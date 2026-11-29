@@ -488,6 +488,7 @@ public sealed partial class PlayerPage
     {
         // 记下这一档：SyncChromeScale 拿它比「档位变了没有」。
         _chromeBig = fullscreen;
+        RefreshBackShortcutHint();
 
         // 与标题簇同一批的还有五处（2026-09-28 起逐批并档，更晚「复刻独占模式的控件放大策略到集成模式」
         // 收齐，2026-11-17 补上暂停/播放徽标）：进度条上面那一行（图标＋按钮格，ApplyTransportScale）、

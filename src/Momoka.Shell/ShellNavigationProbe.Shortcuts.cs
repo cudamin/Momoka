@@ -421,6 +421,7 @@ internal sealed partial class ShellNavigationProbe
             vm.BuildCurrentMenu(handle.Text);
             var mapping = page.ProbeShortcuts();
             Require(mapping.Ok, mapping.Detail);
+            CheckPlaybackShortcutHints(page, fixture.Settings);
             var quiet = page.ProbeQuietKeys();
             Require(quiet.Ok, quiet.Detail);
             Require(vm.RunAdditionalShortcut("seek-forward-fine"), "精细跳转没有处理器");
@@ -714,6 +715,53 @@ internal sealed partial class ShellNavigationProbe
                         foreach (var child in MenuRows(group.Items)) yield return child;
                 }
             }
+        }
+    }
+
+    private static void CheckPlaybackShortcutHints(PlayerPage page, AppSettings settings)
+    {
+        var bindings = settings.Shortcuts.Bindings;
+        var original = new Dictionary<string, string>(bindings, StringComparer.Ordinal);
+        var controls = new[]
+        {
+            ("BackButton", ShortcutCatalog.ExitPlayback, "Esc", "Ctrl+F6", "Ctrl + F6"),
+            ("PinButton", "toggle-pin", "T", "Ctrl+F7", "Ctrl + F7"),
+            ("MuteButton", "toggle-mute", "M", "Ctrl+F8", "Ctrl + F8"),
+            ("PlayButton", "toggle-pause", UiText.Translate("空格"), "Ctrl+F9", "Ctrl + F9"),
+            ("FullscreenButton", "toggle-fullscreen", "F", "Ctrl+F10", "Ctrl + F10")
+        };
+
+        try
+        {
+            foreach (var (id, _, defaultKey, _, _) in controls) Check(id, defaultKey);
+            foreach (var (_, action, _, token, _) in controls) bindings[action] = token;
+            ShellPrefs.ApplyShortcuts();
+            foreach (var (id, _, _, _, expected) in controls) Check(id, expected);
+            foreach (var (_, action, _, _, _) in controls) bindings[action] = "";
+            ShellPrefs.ApplyShortcuts();
+            foreach (var (id, _, _, _, _) in controls) Check(id, "");
+            bindings.Clear();
+            ShellPrefs.ApplyShortcuts();
+            foreach (var (id, _, defaultKey, _, _) in controls) Check(id, defaultKey);
+        }
+        finally
+        {
+            bindings.Clear();
+            foreach (var (action, token) in original) bindings[action] = token;
+            ShellPrefs.ApplyShortcuts();
+        }
+
+        void Check(string id, string expected)
+        {
+            var button = Get<Button>(page, id);
+            var peer = new ButtonAutomationPeer(button);
+            var key = peer.GetAcceleratorKey();
+            var tip = ToolTipService.GetToolTip(button) as string;
+            Require(key == expected, $"{id} 读屏快捷键为「{key}」，应为「{expected}」");
+            Require(!string.IsNullOrWhiteSpace(peer.GetName()), $"{id} 丢失了读屏名称");
+            Require(!string.IsNullOrWhiteSpace(tip) && (expected.Length == 0
+                ? !tip.EndsWith('）') && !tip.EndsWith(')')
+                : tip.Contains(expected, StringComparison.Ordinal)), $"{id} 的悬停说明与当前绑定不符：「{tip}」");
         }
     }
 

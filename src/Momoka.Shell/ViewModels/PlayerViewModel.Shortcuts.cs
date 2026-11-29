@@ -12,6 +12,7 @@ public sealed partial class PlayerViewModel
     private void NativeShortcutsChanged()
     {
         _skips.SetShortcutBindings(ShortcutBindings);
+        OnPropertyChanged(nameof(ShortcutBindings));
         _ = PushNativeShortcutsAsync();
     }
     partial void OnSkipOfferedChanged(bool value) => _ = PushNativeShortcutsAsync();

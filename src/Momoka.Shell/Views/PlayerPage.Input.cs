@@ -1,6 +1,5 @@
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -1072,8 +1071,7 @@ public sealed partial class PlayerPage : IWin32KeySink
 
         SetStripGlyphInk(_stripHot);
 
-        AutomationProperties.SetName(PinButton, PinIndicator.Name(pinned));
-        ToolTipService.SetToolTip(PinButton, PinIndicator.Tip(pinned));
+        UpdatePinShortcutHint(pinned);
     }
 
     // ---- 最小化 / 最大化 / 关闭 ---------------------------------------------------
