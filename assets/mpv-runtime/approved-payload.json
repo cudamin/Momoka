@@ -176,8 +176,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 78533,
-      "sha256": "d5c1211218a8610743062b7d57bafe942b715d9530ff39a87d8171b88f5b6eb2"
+      "size": 79332,
+      "sha256": "2c8c3ae193ecf88189d8799ce617fa6fe5fa4fea710e47937586de4ec56bd493"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",
@@ -368,8 +368,8 @@
     {
       "path": "mpv-ui/scripts/uosc/main.lua",
       "source": "assets/mpv-ui/scripts/uosc/main.lua",
-      "size": 86289,
-      "sha256": "ac7e718d54b9e7d9048981fb45f2b684b07f57086a5d3a64f4c33bd832f71dfb"
+      "size": 87649,
+      "sha256": "43b050c6a4fe04c6a82abc5f8a1219a8155e89bc236364854cc661a6cd83029b"
     },
     {
       "path": "mpv-ui/scripts/momoka_analysis.lua",
