@@ -7081,6 +7081,34 @@ internal static class PlaybackTests
                     activationClickTogglesPlayback: true),
                 "兜底那一支同样不再吃点击");
         });
+
+        Test("叫醒点击：画面第二次 Tapped 优先补双击，并共用原全屏入口", () =>
+        {
+            var root = RepositoryRoot();
+            Assert.NotNull(root);
+            var source = File.ReadAllText(Path.Combine(root!, "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
+            var onTapped = source[source.IndexOf("private void OnTapped(", StringComparison.Ordinal)..];
+            var single = onTapped.IndexOf("if (_wakingTap)", StringComparison.Ordinal);
+            Assert.True(single >= 0);
+            Assert.Contains("if (CompleteActivationDoubleClick(e.PointerDeviceType))", onTapped[..single]);
+            Assert.Contains("ApplyPictureDoubleTap();", onTapped[..single]);
+            var doubleStart = source.IndexOf("private void OnDoubleTapped(", StringComparison.Ordinal);
+            var doubleEnd = source.IndexOf("private void ApplyPictureDoubleTap(", StringComparison.Ordinal);
+            var onDoubleTapped = source[doubleStart..doubleEnd];
+            Assert.Contains("ResetActivationDoubleClick();", onDoubleTapped);
+            Assert.Contains("ApplyPictureDoubleTap();", onDoubleTapped);
+        });
+
+        Test("叫醒点击：第二下用按下时刻和系统双击矩形配对", () =>
+        {
+            var first = new PictureClick(1000, -200, 400);
+            Assert.True(first.Matches(new PictureClick(501000, -199, 401), 500, 4, 4));
+            Assert.False(first.Matches(new PictureClick(501001, -200, 400), 500, 4, 4));
+            Assert.False(first.Matches(new PictureClick(999, -200, 400), 500, 4, 4));
+            Assert.False(first.Matches(new PictureClick(2000, -202, 400), 500, 4, 4));
+            Assert.False(first.Matches(new PictureClick(2000, -200, 402), 500, 4, 4));
+            Assert.True(first.Matches(new PictureClick(2000, -202, 402), 500, 5, 5));
+        });
     }
 
     // ---- 点画面那一下 ----------------------------------------------------------

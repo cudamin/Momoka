@@ -1000,12 +1000,20 @@ internal static partial class Native
     private const uint MouseEventAbsolute = 0x8000;
     private const uint MouseEventVirtualDesk = 0x4000;
 
+    private const int SmCxDoubleClick = 36;
+    private const int SmCyDoubleClick = 37;
     private const int SmXVirtualScreen = 76;
     private const int SmYVirtualScreen = 77;
     private const int SmCxVirtualScreen = 78;
     private const int SmCyVirtualScreen = 79;
     private const int SmCySizeFrame = 33;
     private const int SmCxPaddedBorder = 92;
+
+    public static (uint Milliseconds, int Width, int Height) DoubleClickSettings() =>
+        (GetDoubleClickTime(), GetSystemMetrics(SmCxDoubleClick), GetSystemMetrics(SmCyDoubleClick));
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetDoubleClickTime();
 
     /// <summary>
     /// How thick the top resize band of a frameless playback window should be, in physical pixels at

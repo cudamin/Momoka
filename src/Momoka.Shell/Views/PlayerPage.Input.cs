@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -42,6 +43,9 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// 记下来，给同一拍的 Tapped 用，Tapped 里用完就清。
     /// </summary>
     private bool _wakingTap;
+
+    private (PictureClick Click, bool ActivatesWindow, PlayerViewModel.InteractionContext Context)? _pictureMousePress;
+    private (PictureClick Click, PlayerViewModel.InteractionContext Context)? _activationPictureClick;
 
     private (Pointer Pointer, NativePoint Grab, PlayerViewModel.InteractionContext Context)? _pictureDragPress;
     private bool _pictureDragged;
@@ -252,9 +256,11 @@ public sealed partial class PlayerPage : IWin32KeySink
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (!Attached || _inputSuspended) return;
-        var point = e.GetCurrentPoint(Root).Position;
+        var pointer = e.GetCurrentPoint(Root);
+        var point = pointer.Position;
         _pictureDragPress = null;
         _pictureDragged = false;
+        _pictureMousePress = null;
 
         // **叫醒窗口的那一下不作数**（用户令 2026-09-23：「先点一下让窗口置顶，然后再点一下触发暂停/播放」）：
         // 判据的主料是**上一拍**问到的严格前台位 _wasForeground —— 按下这一刻窗口已经是前台了（激活在按下
@@ -265,14 +271,16 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 第一下点击就把播放/暂停切了 —— 判据本身仍是 WakeClick 那一份，开关只决定要不要认它。
         var handle = _window?.Handle ?? IntPtr.Zero;
         var foregroundNow = handle != IntPtr.Zero && Native.GetForegroundWindow() == handle;
-        var waking = WakeClick.IsWaking(foregroundNow, _wasForeground, Now - _foregroundSinceAt,
-            ViewModel.ActivationClickTogglesPlayback);
+        var activatesWindow = WakeClick.IsWaking(foregroundNow, _wasForeground, Now - _foregroundSinceAt,
+            activationClickTogglesPlayback: false);
+        if (!_wasForeground || !foregroundNow) _activationPictureClick = null;
         _wasForeground = foregroundNow;
 
-        _wakingTap = waking;
+        _wakingTap = activatesWindow && !ViewModel.ActivationClickTogglesPlayback;
 
-        if (e.GetCurrentPoint(Root).Properties.IsLeftButtonPressed && BeginWindowDrag(point, e.Pointer))
+        if (pointer.Properties.IsLeftButtonPressed && BeginWindowDrag(point, e.Pointer))
         {
+            ResetActivationDoubleClick();
             e.Handled = true;
             return;
         }
@@ -280,12 +288,20 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 点在画面上的那一下不唤控件；位移越过阈值才变成拖窗。
         if (TapOnPicture(point, e.OriginalSource))
         {
-            _wakingTap = waking;
-            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse
-                && e.GetCurrentPoint(Root).Properties.IsLeftButtonPressed
-                && _window is { PlaybackTitleBar: true, OccupiesScreen: false }
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse
+                && pointer.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed
                 && Native.GetCursorPos(out var grab))
-                _pictureDragPress = (e.Pointer, grab, ViewModel.CaptureInteraction());
+            {
+                var context = ViewModel.CaptureInteraction();
+                if (activatesWindow || _activationPictureClick is not null)
+                    _pictureMousePress = (new PictureClick(pointer.Timestamp, grab.X, grab.Y), activatesWindow, context);
+                if (_window is { PlaybackTitleBar: true, OccupiesScreen: false })
+                    _pictureDragPress = (e.Pointer, grab, context);
+            }
+            else
+            {
+                ResetActivationDoubleClick();
+            }
 
             // 点击手势的第一环留一行（另两环见 OnTapHoldElapsed 与 SecondTapOnPicture）。用户报过
             // 「点第一下没反应、要再点一下」，而这几行是唯一能把几种坏法分开的读数：这一下**根本没到过
@@ -298,6 +314,7 @@ public sealed partial class PlayerPage : IWin32KeySink
         }
 
         // 按下不在画面上（控件、标题条、浮层）：这一下与「点击画面暂停」无关，别让它把上一拍的账留给后面。
+        ResetActivationDoubleClick();
         _wakingTap = false;
 
         // 点在跳过按钮上的那一下不叫控件（用户令 2026-09-26「点击按钮跳过片头/片尾的时候 进度条会出来闪一下」）：
@@ -363,6 +380,7 @@ public sealed partial class PlayerPage : IWin32KeySink
         // 松手后 WinUI 仍可能递来 Tapped/DoubleTapped；这笔消费记录留到下一次按下，不能随 EndWindowDrag 清掉。
         _pictureDragged = true;
         _wakingTap = false;
+        ResetActivationDoubleClick();
         DropTapHold();
         _dragPointer = Root.CapturePointer(press.Pointer) ? press.Pointer : null;
         Hold(true, ChromeHold.Drag);
@@ -411,6 +429,12 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// <summary>The capture going elsewhere — a flyout, another window taking the pointer — ends the drag.</summary>
     private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e) => EndWindowDrag();
 
+    private void OnPointerCanceled(object sender, PointerRoutedEventArgs e)
+    {
+        ResetActivationDoubleClick();
+        EndWindowDrag();
+    }
+
     private void EndWindowDrag()
     {
         _pictureDragPress = null;
@@ -438,6 +462,7 @@ public sealed partial class PlayerPage : IWin32KeySink
     /// </summary>
     private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
+        ResetActivationDoubleClick();
         if (!Attached || _inputSuspended) return;
         if (_pictureDragged)
         {
@@ -451,6 +476,12 @@ public sealed partial class PlayerPage : IWin32KeySink
             e.Handled = true;
             return;
         }
+        ApplyPictureDoubleTap();
+        e.Handled = true;
+    }
+
+    private void ApplyPictureDoubleTap()
+    {
         SecondTapOnPicture();
 
         // 「双击触发全屏或还原操作时，不得呼出或显示任何 UI 控件」（用户令 2026-09-18）：把点画面
@@ -460,7 +491,6 @@ public sealed partial class PlayerPage : IWin32KeySink
         if (_chrome.Silence(Now)) Render();
 
         ToggleFullscreen();
-        e.Handled = true;
     }
 
     private bool DoubleTapOnPicture(Point point, object? origin) => TapOnPicture(point, origin)
@@ -484,21 +514,29 @@ public sealed partial class PlayerPage : IWin32KeySink
     {
         if (_pictureDragged)
         {
+            ResetActivationDoubleClick();
             DropTapHold();
             e.Handled = true;
             return;
         }
         if (!Attached || _inputSuspended || !TapOnPicture(e.GetPosition(Root), e.OriginalSource))
         {
+            ResetActivationDoubleClick();
             DropTapHold();
             return;
         }
 
-        // **叫醒窗口的那一下不作数**（用户令 2026-09-23：「先点一下让窗口置顶，然后再点一下触发暂停/播放」）。
-        // 这是 Windows 上内容区的通用规矩 —— 激活点击只激活、不落在控件上 —— 而 WinUI 会把这一下当成一次
-        // 正常的 Tapped 递过来（实测：点桌面再点画面，按下与 Tapped 都会到，暂停也跟着切了）。所以由我们
-        // 自己吃掉：这一下不攥，于是它既不暂停，也不会被紧接着的第二下当成「双击的第一拍」去撤。
-        // 那一票由 HostWindow 在 WM_MOUSEACTIVATE 时记下、按下那一拍消费（见 OnPointerPressed 的 _wakingTap）。
+        // WinUI 正常识别到双击时，第二下只发 DoubleTapped。若激活窗口后两下都被识别为 Tapped，
+        // 在处理单击播放/暂停前补做双击。首击能否暂停仍由开关决定。
+        if (CompleteActivationDoubleClick(e.PointerDeviceType))
+        {
+            _wakingTap = false;
+            RestoreKeyboardFocus();
+            ApplyPictureDoubleTap();
+            e.Handled = true;
+            return;
+        }
+
         if (_wakingTap)
         {
             _wakingTap = false;
@@ -528,6 +566,30 @@ public sealed partial class PlayerPage : IWin32KeySink
         TapPicture();
         RestoreKeyboardFocus();
         e.Handled = true;
+    }
+
+    private bool CompleteActivationDoubleClick(PointerDeviceType device)
+    {
+        var first = _activationPictureClick;
+        var press = _pictureMousePress;
+        ResetActivationDoubleClick();
+        if (device != PointerDeviceType.Mouse || press is not { } current || !ViewModel.IsCurrentInteraction(current.Context))
+            return false;
+
+        if (first is { } previous && previous.Context == current.Context)
+        {
+            var (milliseconds, width, height) = Native.DoubleClickSettings();
+            if (previous.Click.Matches(current.Click, milliseconds, width, height)) return true;
+        }
+
+        if (current.ActivatesWindow) _activationPictureClick = (current.Click, current.Context);
+        return false;
+    }
+
+    private void ResetActivationDoubleClick()
+    {
+        _activationPictureClick = null;
+        _pictureMousePress = null;
     }
 
     /// <summary>
