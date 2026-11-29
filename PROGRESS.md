@@ -6,11 +6,11 @@
 
 **旧档与恢复默认。** 枚举按数值存，旧 `settings.json` 里的 `Pipeline: 1` 仍读回独占，不做迁移；新装、缺键与「恢复默认」交出的都是集成。`MpvCustomConfig`／`MpvSvp` 仍按实际档位判定，不因默认值改动放宽或收紧。
 
-**测试。** `PlaybackTests` 的装机默认断言改为集成；`SettingsTests` 新增两条（出厂/缺键读集成、旧文件存着的独占照旧、恢复默认回集成）；`MpvCustomConfigTests` 与 `SvpTests` 原先借默认值代表独占的夹具改为显式写 `Standalone`，保住原意。`docs/开发与验证.md` 的 2026-11-08 节补注本次改动，批次台账登记 167。
+**测试。** `PlaybackTests` 的装机默认断言改为集成；`SettingsTests` 新增两条（出厂/缺键读集成、旧文件存着的独占照旧、恢复默认回集成）；`MpvCustomConfigTests` 与 `SvpTests` 原先借默认值代表独占的夹具改为显式写 `Standalone`，保住原意。`docs/开发与验证.md` 的 2026-11-08 节补注本次改动，批次台账登记 168（167 已被独占菜单占用）。
 
 **验证。** Release x64：Core/Tests/Shell 均 0 警告 0 错误；主测试 **5441/5441**、0 失败 0 跳过（`artifacts/pipeline-default-tests.log`）；`quality.ps1` **9/9**（`artifacts/quality/20261129-193525`）；`publish.ps1 -NoArchive -Shortcut -ShortcutName '集成默认'` 通过：549 文件／291.8 MB，批准 mpv 清单 60 个，桌面 `集成默认.lnk` 回读指向本树 `artifacts/publish/win-x64`。
 
-**分支。** 独立工作树 `C:/Users/89400/.doubao/worktrees/pipeline-default-integrated/Momoka`，分支 `doubao/pipeline-default-integrated`，未合并。主树当前停在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰。
+**分支与合并。** 独立工作树 `C:/Users/89400/.doubao/worktrees/pipeline-default-integrated/Momoka`，分支 `doubao/pipeline-default-integrated`（`10acaa0`）。按用户令「合并」，在独立 master 工作树以 `--no-ff` 合入 `master`（`a9cd176`）；本批在台账顺延 168（167 已被独占菜单占用）。合并后 Shell Release/x64 与 `Momoka.Tests` 构建 0 警告 0 错误，主测试 **5441/5441**、0 失败 0 跳过（`artifacts/pipeline-default-merge-tests.log`），`quality.ps1` **9/9**（`artifacts/quality/20261129-195242`）。主树仍在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰；仅合并，未重新发布主树体验版。临时分支、工作树与 `集成默认` 快捷方式按惯例清理。
 
 ## 2026-11-29 独占/集成副标题换真斜体（Arial）
 
