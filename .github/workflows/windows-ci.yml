@@ -59,10 +59,6 @@ jobs:
         run: |
           python .\tools\check-docs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python .\tools\check-website-mirror.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python .\tools\check-website-mirror.py --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tools\check-scripts.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tools\check-doc-commands.ps1

@@ -1,6 +1,6 @@
 ---
 name: "momoka-danmaku"
-description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings, rendering and sending. Covers Core/Danmaku, DandanPlayClient*, DanmuApiEndpoint, DanmakuSourceRules, DanmakuMatchRules, DanmakuSettings, SettingsViewModel.Danmaku, PlayerViewModel.Danmaku*, momoka_danmaku.lua, uosc DanmakuInput and website/worker credentials. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
+description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings, rendering and sending. Covers Core/Danmaku, DandanPlayClient*, DanmuApiEndpoint, DanmakuSourceRules, DanmakuMatchRules, DanmakuSettings, SettingsViewModel.Danmaku, PlayerViewModel.Danmaku*, momoka_danmaku.lua, uosc DanmakuInput and the separate official-site repository's worker credentials. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
 metadata: {agent_created: true}
 ---
 
@@ -45,7 +45,7 @@ metadata: {agent_created: true}
 | `src/Momoka.Core/Mpv/MpvDanmaku.cs`、`assets/mpv-ui/scripts/momoka_danmaku.lua` | 内置两条管线共用消息契约与独立 OSD |
 | `assets/mpv-ui/scripts/uosc/elements/DanmakuInput.lua`、`assets/mpv-ui/scripts/uosc/main.lua` | 独占输入栏与注册；升级 uosc 时保留补丁 |
 | `tests/Momoka.Tests/DanmakuTests.cs`、`src/Momoka.Shell/ShellNavigationProbe.Danmaku.cs` | 离线协议、设置与聚合测试；Shell 设置/面板/发送探针 |
-| `website/worker/credential.js`、`website/worker/index.js` | 本仓已跟踪的凭据加密与 Worker 路由；线上部署另行核对 |
+| 官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/credential.js`、`worker/index.js`、`functions/api/danmaku/credential.js` | 凭据加密与 Workers／Pages 路由；本仓库不保留 `website/`，线上部署另行核对 |
 
 ## 匹配、加载与聚合
 
@@ -89,11 +89,12 @@ metadata: {agent_created: true}
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build -- danmaku-fixture
 py tools/test-danmaku.py --output work/danmaku-lua-new
 py tools/test-uosc.py --output work/uosc-new
-node --test website/worker/credential.test.mjs
 ```
+
+- 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行 `node --test tests/danmaku-credential.test.mjs`；本仓库不保留 `website/`，不在这里跑该测试。
 
 - Lua 检查使用尚不存在的输出目录。协议测试用假 HTTP、固定凭据和临时缓存；真实发送会写入真实弹幕并消耗共享额度，按 CLAUDE.md 的授权边界执行。
 - 统一验收设置、入口或发送 UI 时，用正式 Shell 的 `--probe-shell --probe-section settings,playback --screen 1` 核对报告和截图，另列真实服务、独占播放或外部 mpv 的覆盖边界。
-- 改凭据信封时同步 `website/worker/credential.js`、客户端解析、Worker 测试和 `DanmakuTests` 跨语言向量；本仓文件与生产部署分别核对。
+- 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；仓库文件与生产部署分别核对。
 - 更新功能文档、PROGRESS、本技能和受影响参考，按 CLAUDE.md 提交。技能改名同步规则索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留，用户级技能安装另行处理。
 - 使用 [技能复核场景](references/validation.md) 检查两源边界和触发范围；人工走读不等于测得自动触发率。

@@ -159,11 +159,8 @@ $processGuard = [regex]::Match($publishSource, '(?s)Get-Process -Name ''Momoka''
 Check ($processGuard -match '(?s)Where-Object\s*\{\s*-not\s+\$_\.HasExited\s*\}') 'exited process remnants do not block publishing'
 Check ($processGuard -match '-not \$running\.Path') 'unidentifiable live process still blocks publishing'
 
-$compose = [IO.File]::ReadAllText((Join-Path $repo 'website/docker-compose.yml'))
-foreach ($binding in @('./nginx.conf:/etc/nginx/conf.d/default.conf:ro', './dist:/usr/share/nginx/html:ro')) {
-    Check ($compose.Contains($binding)) ("Compose uses uploaded project: $binding")
-}
 [IO.File]::WriteAllText((Join-Path $run 'results.json'), ($results.ToArray() | ConvertTo-Json) + "`n", $utf8)
 $failed = @($results | Where-Object { -not $_.passed }).Count
 Write-Output "共 $($results.Count) 项，通过 $($results.Count - $failed)，失败 $failed，跳过 0。匿名脚本验证：$run"
 if ($failed) { exit 1 }
+exit 0

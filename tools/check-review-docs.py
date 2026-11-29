@@ -6,18 +6,20 @@ import ipaddress
 from pathlib import Path
 import re
 
+DANDAN = ".claude/skills/momoka-danmaku/SKILL.md"
+ENDPOINT = ".claude/skills/momoka-danmaku/references/credential-endpoint.md"
+PROTOCOL = ".claude/skills/momoka-danmaku/references/protocol.md"
+PLAYBACK = ".claude/skills/momoka-playback/SKILL.md"
+VERIFICATION = ".claude/skills/momoka-verification/SKILL.md"
+REFERENCE = ".claude/skills/momoka-fnnas-media-api/references/http-and-auth.md"
+IMAGE_PERFORMANCE = "tests/Momoka.ImagePerformanceTests/README.md"
+PAGE_CONTRACT = "tests/Momoka.PageContractTests/README.md"
+
 FILES = (
-    "PRIVACY.md", "README.md", "website/index.html", "website/dist/index.html",
+    "PRIVACY.md", "README.md",
     "docs/开发与验证.md", "docs/MoviePilot订阅.md", "docs/Plex支持.md",
-    ".claude/skills/momoka-danmaku/SKILL.md",
-    ".claude/skills/momoka-danmaku/references/credential-endpoint.md",
-    ".claude/skills/momoka-danmaku/references/protocol.md",
-    ".claude/skills/momoka-playback/SKILL.md",
-    ".claude/skills/momoka-verification/SKILL.md",
-    ".claude/skills/momoka-fnnas-media-api/references/http-and-auth.md",
-    "tests/Momoka.ImagePerformanceTests/README.md",
-    "tests/Momoka.PageContractTests/README.md",
-    "PROGRESS.md",
+    DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, REFERENCE,
+    IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
 )
 
 
@@ -31,27 +33,26 @@ def check(root: Path) -> dict[str, bool]:
     texts = {name: (root / name).read_text(encoding="utf-8") for name in FILES}
     privacy = texts["PRIVACY.md"]
     cn, en = privacy.split("# Momoka Privacy Policy", 1)
-    dandan = texts[FILES[7]]
-    endpoint = texts[FILES[8]]
-    protocol = texts[FILES[9]]
+    dandan = texts[DANDAN]
+    endpoint = texts[ENDPOINT]
+    protocol = texts[PROTOCOL]
     dev = texts["docs/开发与验证.md"]
     moviepilot = texts["docs/MoviePilot订阅.md"]
-    playback = texts[FILES[10]]
-    verification = texts[FILES[11]]
-    reference = root / FILES[12]
-    reference_text = texts[FILES[12]]
+    playback = texts[PLAYBACK]
+    verification = texts[VERIFICATION]
+    reference = root / REFERENCE
+    reference_text = texts[REFERENCE]
     reference_links = re.findall(r"\]\(([^)]+)\)", reference_text)
     return {
         "R18-001": all(word in cn for word in ("danmu_api", "字幕翻译", "路径", "取消"))
-        and all(word in en for word in ("danmu_api", "Translation", "path", "cancel", "charges"))
+        and all(word in en for word in ("danmu_api", "Translation", "directory", "cancel", "charges"))
         and "you may instead enter your own AppId" not in en
-        and all("不上传、不分享你的" not in texts[name] for name in FILES[1:4])
-        and texts["website/index.html"] == texts["website/dist/index.html"],
+        and "不上传、不分享你的" not in texts["README.md"],
         "R18-002": "共享目录" in cn and "只删除" in cn and "视频" in cn and "Momoka 子目录" in cn
         and "shared folder" in en and "only files" in en
         and "以及你自己设置的截图目录与下载目录" not in cn
         and "(and any screenshot or download folders you configured)" not in en,
-        "R18-003": not any(private_urls(texts[name]) for name in FILES[15:])
+        "R18-003": not private_urls(texts["PROGRESS.md"])
         and not re.search(r"https?://[^\s`\"]*[?&](?:api_key|token)=(?!\[redacted\]|placeholder)[^&\s`\"]+",
                           texts["PROGRESS.md"]),
         "R18-004": "`api_key` 与 `deviceId` 进查询串" not in dev
@@ -67,8 +68,8 @@ def check(root: Path) -> dict[str, bool]:
         "R18-008": "narrows the result back to one season" not in playback
         and "whole-series" in playback and "全剧列表" in dev,
         "R18-009": "共 38 个可重绑动作" not in texts["README.md"]
-        and "专项48/48" not in texts[FILES[13]] and "六份产品源码" not in texts[FILES[13]]
-        and "默认 116 项" not in texts[FILES[14]] and "三张卡**" not in dandan
+        and "专项48/48" not in texts[IMAGE_PERFORMANCE] and "六份产品源码" not in texts[IMAGE_PERFORMANCE]
+        and "默认 116 项" not in texts[PAGE_CONTRACT] and "三张卡**" not in dandan
         and "四张卡" in dandan and "danmu_api" in dandan
         and "all nine library" not in verification and "seven Emby" in verification,
         "R18-010": "../../momoka-playback/SKILL.md" in reference_text

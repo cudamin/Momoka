@@ -72,7 +72,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 ## 凭据
 
-- **存储。** 媒体服务、MoviePilot、AniBT、TMDB、字幕、弹幕、代理及网页会话的密码、密钥、Cookie 和令牌均属凭据。客户端持久化须走 `ISecretProtector`／DPAPI。WebView2 自管会话留在受信任来源的安全存储，网页控制台仅向可信服务器来源的 `localStorage` 注入会话。`website/worker/` 仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库；改动密钥或加解密同步 [DandanPlayBuiltIn](src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs) 并运行 `node --test website/worker/credential.test.mjs`。
+- **存储。** 媒体服务、MoviePilot、AniBT、TMDB、字幕、弹幕、代理及网页会话的密码、密钥、Cookie 和令牌均属凭据。客户端持久化须走 `ISecretProtector`／DPAPI。WebView2 自管会话留在受信任来源的安全存储，网页控制台仅向可信服务器来源的 `localStorage` 注入会话。官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/` 仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库；改动密钥或加解密同步 [DandanPlayBuiltIn](src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs) 并在该仓库检出目录运行 `node --test tests/danmaku-credential.test.mjs`。
 - **传输。** 凭据禁止进入 URL 的任何部分、助手命令、子进程参数、偏好备份、用户错误、日志或报告。使用进程内请求或已验证的进程间通道。发送前核对目的来源，禁止鉴权跨源转发或降级。响应正文、`Location`、Cookie 和 torrent 元数据可含凭据，诊断只留状态、脱敏路径和自建说明。播放器同样适用。协议只支持 URL 凭据时按未支持处理，已有冲突记入台账，禁止延用为新例外。
 - **验收。** 改凭据、重定向、导出、诊断或播放器交接，用唯一的占位令牌走受影响的成功、失败和跨界路径，断言仅授权目的端收到，受影响的禁止出口均无该标记。运行 `py tools/check-report-credentials.py` 检查默认记录，对生成报告另用 `--file` 检查，疑似值必须为零。扫描范围限已知形状，不能替代出口断言。安全问题和暴露处置按 [SECURITY.md](SECURITY.md)记录，禁止在公开记录重现敏感值。
 - **隐私。** 变更网络目的地、发送字段、用户数据存储或导出范围时，说明触发动作、最小必需字段、保存位置与撤销方式，同批更新[中英文隐私说明](PRIVACY.md)。对外提供的日志、截图和样例使用匿名材料，公开前核对服务器、账号、媒体路径和凭据有无泄露。保持项目无遥测、广告和使用统计。
@@ -145,12 +145,12 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 | 操作开关、命令或构建前置 | 改[开发与验证](docs/开发与验证.md)的现行入口，验证参数与组合。专项做法改所属技能。 |
 | 可见功能、服务支持或数据流 | 按影响改功能说明、后端矩阵、隐私或许可记录。区分代码声明、匿名夹具和实服证据。 |
 | 对外支持文档 | 修改 `README.md`、[Jellyfin支持](docs/Jellyfin支持.md)、[飞牛影视](docs/飞牛影视.md)或[Plex支持](docs/Plex支持.md)时，明确已实测服务端版本与未验证范围，严禁写入私网 IP、凭据字段名或 URL 凭据写法。 |
-| 官网静态与 Worker | 改动 `website/` 静态源文件（`index.html`、`styles.css`、`main.js`、`assets/`）须同批镜像同步至 `website/dist/` 并跑通 `py tools/check-website-mirror.py`（含 `--self-test`）；改内置弹幕 Worker 同步凭据边界测试（`node --test website/worker/credential.test.mjs`）。 |
+| 官网仓库与 Worker | 官网源码、静态部署副本、Worker 与 Cloudflare 部署只在 [官网仓库](https://github.com/cudamin/Mmoka-web-cloudflare-) 维护，本仓库不保留 `website/` 副本，也不再运行官网镜像检查。改内置弹幕 Worker 的密钥或加解密时，同步 [DandanPlayBuiltIn](src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs) 与该仓库的 `tests/danmaku-credential.test.mjs`，并在该仓库检出目录运行测试。 |
 | 常设政策、授权或交付条件 | 只在本文件定义。同步链接它的手册、技能与受影响检查，退役旧指令。历史证据留在 PROGRESS，开放项留在台账。 |
 
 新增说明先查现有主题。可复用的结论放回维护入口。删除重复文档前核对链接、源码注释、脚本和测试，保留独有的许可、证据及未决事项。禁止在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能。受版本影响的数字和参数从当前源码或报告读取。
 
-**文档验收。** 核对本次陈述与当前实现，运行 `py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1` 和 `git diff --check`（改台账或进展报告补跑 `py tools/check-report-credentials.py`，改官网补跑 `py tools/check-website-mirror.py`）。改规则或其路由再运行 `py tools/check-main-tree-policy.py --self-test`，修改检查工具须验证反例会失败（Python 工具跑 `--self-test`，PowerShell 工具跑对应 `tools/test-quality-*.ps1`）。链接和命令语法通过只证明可定位、可解析。纯文档不构建应用、不跑探针、不发布或刷新快捷方式。
+**文档验收。** 核对本次陈述与当前实现，运行 `py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1` 和 `git diff --check`（改台账或进展报告补跑 `py tools/check-report-credentials.py`；改官网到官网仓库按其测试验收，本仓库不再检查官网镜像）。改规则或其路由再运行 `py tools/check-main-tree-policy.py --self-test`，修改检查工具须验证反例会失败（Python 工具跑 `--self-test`，PowerShell 工具跑对应 `tools/test-quality-*.ps1`）。链接和命令语法通过只证明可定位、可解析。纯文档不构建应用、不跑探针、不发布或刷新快捷方式。
 
 按任务选用仓库内的技能。通用技能与本文件相冲突时，遵循本文件。
 

@@ -113,7 +113,7 @@ DECISIONS = {
     ),
     "文档查阅与维护": (
         ("对外支持文档", "已实测服务端版本", "未验证范围", "严禁写入私网 IP"),
-        ("官网静态与 Worker", "website/dist/", "check-website-mirror.py"),
+        ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
         ("可复用的结论放回维护入口", "禁止在", ".opencode/", "镜像政策或技能"),
         ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
     ),
@@ -302,7 +302,7 @@ def self_test(texts: dict[str, str]) -> int:
         ("自包含与框架依赖", "只验自包含而跳过框架依赖"),
         ("禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
         ("严禁写入私网 IP", "可保留内网测试地址"),
-        ("`website/dist/` 并跑通 `py tools/check-website-mirror.py`", "本地预览目录无需同步测试"),
+        ("本仓库不保留", "本仓库保留"),
     ):
         must_reject(POLICY, old, wrong)
     must_reject(POLICY, "\n### 弹窗\n", "")

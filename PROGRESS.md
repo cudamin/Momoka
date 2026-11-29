@@ -17103,3 +17103,17 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 分支首轮匿名 moviepilot 分区37/38，加载、失败恢复、沉浸与简洁模式均通过；核对两档渲染截图。唯一红与11月28日已登记的主页固定位置探针一致：固定档仍比较自动档测量线，货架重建后旧缓存失效读到0。曾尝试把该探针改为核对固定档实际归属与显隐，第二轮该断言仍失败，另出现订阅墙菜单零尺寸（分区36/38，artifacts/probes/20261129-141736-moviepilot）；未证明原因，已定点撤回该主页探针实验，不改主页生产行为。最终整仓质量复验8/10：三个源码提取器被会话开始前已存在的MSBuild复用进程锁住，提交版本元数据变化使DLL需要覆盖，禁止结束其他会话进程，保留失败日志。最终Shell Release零警告零错误（shell-build-delivery.log），定向quality.ps1 -SkipBuild 8/8、架构7/7、页面契约438/438（不替代完整闸门1）；体验发布和快捷方式刷新受阻，当前不销账、不声称实服或播放验收。
 
 主树整合复验：按用户令从主树 `983af33` 合入分支 `d69cbdf`，保留最新快捷键资源；字幕夹具重置端点主树已具备，去掉自动合并引入的重复。台账顺延165。Shell及受影响测试Release构建零警告零错误；主测试5439/5439，订阅84/84，图片44/44，动效102/102，页面契约438/438，字幕75/75，架构7/7，零失败零跳过。图片专项首编文件占用产生6条警告，保留日志，释放后原命令重编零警告零错误，未结束其他进程。报告 `artifacts/subscription-detail-loading-merge`；分支证据已逐文件核对后归档至主树。仅合并，未重跑全量质量、桌面探针或发布，主程序快捷方式未刷新；运行红项与未验项继续保留。当前会话仍绑定原工作树，分支与工作树待清理。
+
+## 2026-11-29 官网内容迁出主仓，统一到 cudamin/Mmoka-web-cloudflare-
+
+用户附两个仓库地址并要求：网页相关内容只放在官网仓库，主仓库不要留网页内容。起点为主树 `9c3c0bb`（升版本到 0.3.5）。
+
+**核对。** 主树 `website/` 20 个受控文件的内容停在 11-07，`index.html` 24,705 字节；官网仓库 `main` 为 `d2bb647`（11-19），`index.html` 46,874 字节，另有 `tests/`、`tools/` 与 `functions/api/danmaku/credential.js`。三张 `assets/` 图、`worker/credential.js`、`worker/index.js`、`nginx.conf`、`wrangler.jsonc` 哈希与主树一致，确认新仓库是超集，旧副本没有需要搬的独有源码；`.Momoka.qoder.site` 是 Qoder 部署记录，不迁入官网仓库。
+
+**删除与工具。** 删除主树 `website/` 全部 20 个受控文件和 `tools/check-website-mirror.py`。`tools/quality.ps1` 去掉官网静态部署镜像步骤（10 项收敛为 9 项）；`tools/test-quality-dependencies.ps1` 去掉镜像夹具与 CI 命令断言，模式由 7 项收敛为 5 项；`tools/test-release-maintenance.ps1` 去掉 compose 的 nginx/dist 相对路径断言；`.github/workflows/windows-ci.yml` 去掉两个镜像命令。两个测试脚本补显式 `exit 0`：此前 5/5、18/18 仍返回 1（最后一个失败路径子进程的退出码泄漏），补后直接调用均退出 0。
+
+**规则与文档。** `CLAUDE.md` 的凭据存储条与文档维护表改为官网仓库 `cudamin/Mmoka-web-cloudflare-`，明确本仓库不保留 `website/`、不再运行镜像检查；`docs/开发与验证.md`、`docs/弹幕与快捷键.md`、`momoka-danmaku` 技能及凭据参考同步路径与测试命令；`tools/check-main-tree-policy.py` 的决策片段与反例同步（359 条拒绝反例）。
+
+**检查（实际执行）。** 政策自测 **5 文档、359 反例通过**；`check-review-docs.py` **10/10**（基线 HEAD 为 9/10：英文隐私已用 directory／folder 而非 path，断言随现行文案对齐）；文档链接 **185 文件、0 断链**；文档命令 **185 文档、164 块、0 问题**；**69** 个 PowerShell 脚本通过；报告凭据 **0 命中**；`check-diff` **11 文本文件、32 变更路径**通过；`test-quality-dependencies` **5/5、退出 0**；`test-release-maintenance` **18/18、退出 0**；`git diff --check` 通过。
+
+**边界。** 纯仓库边界、工具与文档调整，未改产品代码，未编译、未跑探针、未发布或刷新快捷方式；`website/` 删除可从 Git 历史恢复。官网仓库本轮无需提交：远端 `main` 已是 `d2bb647`，本地 `C:/Users/89400/Momoka-site` 与 `origin/main` 同步（0/0）。提交在临时分支 `codex/website-out`，合入本地 master；未推送——远端仍保留旧 `website/`，且本地 master 在本次前已有 17 个未推提交，推送会一并带上，需明确上传授权。
