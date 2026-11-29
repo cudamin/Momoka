@@ -245,7 +245,7 @@ internal sealed partial class ShellNavigationProbe
         var searched = new List<string>();
         // 下方三段的读数（板底、带高、内层滚动面）—— 断言只说出「不对」，这几行说出屏上到底是什么。
         var relatedReadings = new List<string>();
-        // 首次读取媒体详情那一趟扣在手里：加载转圈该在，放开后该收（2026-10-28）。
+        // 扣住首次详情：顶部进度与封面局部流光应在，真实头部仍可见且布局不被遮住。
         var detailGate = Pending<bool>();
         server.DetailGate = detailGate;
         var page = new MoviePilotSubscriptionPage();
@@ -259,11 +259,23 @@ internal sealed partial class ShellNavigationProbe
             var vm = page.ViewModel;
             await UntilAsync(() => page.MediaViewModel.InitialLoading);
             await LayoutAsync(page);
-            var loadingPanel = Get<Grid>(page, "DetailLoading");
-            var loadingShimmer = Get<Shimmer>(page, "DetailLoadingShimmer");
-            Require(loadingPanel.Visibility == Visibility.Visible && loadingShimmer.IsActive
+            var loadingPanel = Get<StackPanel>(page, "DetailLoadingStatus");
+            var loadingProgress = Get<ProgressBar>(page, "DetailLoadingProgress");
+            var loadingShimmer = Get<Shimmer>(page, "DetailPosterShimmer");
+            Require(loadingProgress.Visibility == Visibility.Visible && loadingProgress.IsIndeterminate && loadingShimmer.IsActive
                 && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
-                "首次读取媒体详情时没有加载占位，或流光没有启动");
+                "首次读取媒体详情时顶部进度或封面局部流光没有启动");
+            Require(Get<Grid>(page, "DetailContent").Visibility == Visibility.Visible && !loadingPanel.IsHitTestVisible,
+                "加载时正文被隐藏，或顶部状态层拦截输入");
+            var motion = HomeMotion.PreferenceEnabled;
+            HomeMotion.ApplyPreference(false);
+            try
+            {
+                Require(loadingShimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is null,
+                    "关闭动画后封面流光仍在运行，或丢失加载状态");
+            }
+            finally { HomeMotion.ApplyPreference(motion); }
+            await LayoutAsync(page);
             await SaveSettledFrameAsync(page, "mp-subscription-loading-1240.png");
             // 默认窗口 1422×800：图下沿正好在首屏底边，加载浮层必须仍然落在视口里。
             ResizeInspect(1422, 800);
@@ -276,8 +288,11 @@ internal sealed partial class ShellNavigationProbe
             detailGate.SetResult(true);
             server.DetailGate = null;
             await UntilAsync(() => vm.IsReady && page.MediaViewModel.IsReady);
-            Require(!page.MediaViewModel.InitialLoading && loadingPanel.Visibility == Visibility.Collapsed && !loadingShimmer.IsActive,
-                "媒体详情读取完成后加载占位没有收起");
+            await UntilAsync(() => !page.MediaViewModel.PosterPending);
+            await LayoutAsync(page);
+            Require(!page.MediaViewModel.InitialLoading && loadingProgress.Visibility == Visibility.Collapsed && !loadingShimmer.IsActive
+                && loadingPanel.ActualHeight == 0,
+                "媒体详情读取完成后顶部进度或封面流光没有收起");
             Require(page.MediaViewModel.Detail is not null, "媒体详情读取失败：" + page.MediaViewModel.NoticeMessage);
             Require(vm.Episodes.Count == 4 && vm.Episodes.Count(episode => episode.InLibrary) == 1, "入库和下载被混为一谈：" + vm.NoticeMessage);
             Require(vm.Episodes[1].Status == "已下载 · 待入库", "待入库集状态丢失");

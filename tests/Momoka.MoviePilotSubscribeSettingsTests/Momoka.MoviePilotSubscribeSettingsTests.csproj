@@ -27,6 +27,7 @@
         <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\MoviePilotSearchPanel.xaml.cs" LogicalName="Production.MoviePilotSearchPanel.xaml.cs" />
         <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\MoviePilotSubscriptionPage.xaml" LogicalName="Production.MoviePilotSubscriptionPage.xaml" />
         <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\MoviePilotSubscriptionPage.xaml.cs" LogicalName="Production.MoviePilotSubscriptionPage.xaml.cs" />
+        <EmbeddedResource Include="..\..\src\Momoka.Shell\Views\DetailPage.xaml" LogicalName="Production.DetailPage.xaml" />
     </ItemGroup>
     <ItemGroup>
         <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->

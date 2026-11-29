@@ -2962,9 +2962,6 @@
   <data name="MoviePilotSubscriptionPage_RetryMediaDetail.Content" xml:space="preserve">
     <value>重试</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_Localization7.Text" xml:space="preserve">
-    <value>正在读取媒体详情…</value>
-  </data>
   <data name="MoviePilotSubscriptionPoster_SubscriptionMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>订阅管理</value>
   </data>

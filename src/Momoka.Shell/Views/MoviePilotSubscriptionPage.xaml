@@ -298,9 +298,13 @@
                     </Grid.ColumnDefinitions>
                     <Border x:Name="DetailPoster" Width="238" Height="340" VerticalAlignment="Top" Style="{StaticResource EgFrameStyle}">
                         <Grid>
-                            <Grid.Background>
-                                <ImageBrush ImageSource="{x:Bind MediaViewModel.Poster, Mode=OneWay}" Stretch="UniformToFill" />
-                            </Grid.Background>
+                            <local:Shimmer x:Name="DetailPosterShimmer" CornerRadius="{StaticResource EgPosterCornerRadius}"
+                                IsActive="{x:Bind MediaViewModel.PosterPending, Mode=OneWay}" />
+                            <Border x:Name="DetailPosterSurface" CornerRadius="{StaticResource EgPosterCornerRadius}">
+                                <Border.Background>
+                                    <ImageBrush x:Name="DetailPosterBrush" ImageSource="{x:Bind MediaViewModel.Poster, Mode=OneWay}" Stretch="UniformToFill" />
+                                </Border.Background>
+                            </Border>
                             <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}"
                                 Visibility="{x:Bind MediaViewModel.PosterEmptyVisibility, Mode=OneWay}" />
                         </Grid>
@@ -537,90 +541,14 @@
                 HorizontalAlignment="Center" Style="{StaticResource EgSecondaryButtonStyle}" />
         </StackPanel>
     </ScrollViewer>
-    <!-- 首次读取媒体详情时的占位（2026-11-14 用户令「订阅页面的加载动画改为Shimmer」）：
-         骨架按头部（封面、片名、身份、评分、简介、操作、资料卡）和下方季／演职员的次序摆，
-         一整道流光由 Shimmer 扫过；读取完成或失败时整层收起。骨架不吃指针，底下页面照常可交互。 -->
-    <Grid x:Name="DetailLoading" Background="{ThemeResource EgWindowBrush}" IsHitTestVisible="False"
-        Visibility="{x:Bind MediaViewModel.InitialLoadingVisibility, Mode=OneWay}">
-        <Grid x:Name="DetailLoadingSkeleton" Padding="{x:Bind MediaViewModel.HeaderPadding, Mode=OneWay}"
-            VerticalAlignment="Top" RowSpacing="{StaticResource EgSpaceL}">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <StackPanel Spacing="{StaticResource EgSpaceM}">
-                <Grid ColumnSpacing="20">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Width="{x:Bind MediaViewModel.SkeletonPosterWidth, Mode=OneWay}"
-                        Height="{x:Bind MediaViewModel.SkeletonPosterHeight, Mode=OneWay}"
-                        CornerRadius="{StaticResource EgPosterCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <StackPanel Grid.Column="1" Spacing="12" VerticalAlignment="Top">
-                        <Border Width="72" Height="20" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
-                            HorizontalAlignment="Left" Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Height="36" MaxWidth="320" HorizontalAlignment="Stretch" CornerRadius="{StaticResource EgSearchCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Height="14" MaxWidth="180" HorizontalAlignment="Stretch" CornerRadius="{ThemeResource ControlCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Height="14" MaxWidth="96" HorizontalAlignment="Stretch" CornerRadius="{ThemeResource ControlCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                    </StackPanel>
-                </Grid>
-                <StackPanel Spacing="10">
-                    <Border Height="14" MaxWidth="420" HorizontalAlignment="Left" Width="420" CornerRadius="{ThemeResource ControlCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="360" HorizontalAlignment="Left" Width="360" CornerRadius="{ThemeResource ControlCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Height="14" MaxWidth="300" HorizontalAlignment="Left" Width="300" CornerRadius="{ThemeResource ControlCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                </StackPanel>
-                <local:WrapRow Spacing="10" RowSpacing="10">
-                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Width="96" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Width="{StaticResource EgActionHeight}" Height="{StaticResource EgActionHeight}" CornerRadius="{StaticResource EgCardCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                </local:WrapRow>
-            </StackPanel>
-            <Grid Grid.Row="1" ColumnSpacing="24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="288" />
-                </Grid.ColumnDefinitions>
-                <StackPanel Spacing="12">
-                    <Border Height="56" CornerRadius="{StaticResource EgCardCornerRadius}"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <Border Width="120" Height="24" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" HorizontalAlignment="Left"
-                        Background="{ThemeResource EgSurfaceAltBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <Border Width="128" Height="184" CornerRadius="{StaticResource EgPosterCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="128" Height="184" CornerRadius="{StaticResource EgPosterCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="128" Height="184" CornerRadius="{StaticResource EgPosterCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                        <Border Width="128" Height="184" CornerRadius="{StaticResource EgPosterCornerRadius}"
-                            Background="{ThemeResource EgSurfaceAltBrush}" />
-                    </StackPanel>
-                </StackPanel>
-                <Border Grid.Column="1" Height="300" CornerRadius="{StaticResource EgCardCornerRadius}"
-                    Background="{ThemeResource EgSurfaceAltBrush}" />
-            </Grid>
-            <local:Shimmer x:Name="DetailLoadingShimmer" Grid.RowSpan="2"
-                CornerRadius="{StaticResource EgCardCornerRadius}"
-                IsActive="{x:Bind MediaViewModel.InitialLoading, Mode=OneWay}" />
-        </Grid>
-        <TextBlock x:Uid="MoviePilotSubscriptionPage_Localization7" Text="正在读取媒体详情…" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Bottom"
-            HorizontalAlignment="Center" Margin="0,0,0,32" AutomationProperties.LiveSetting="Polite" />
-    </Grid>
     <!-- 站点表住在本页（用户令 2026-11-22「选择站点的弹窗的界面要保持在订阅详情页」）：这颗控件自己不露面，
          只借它的 XamlRoot 弹 ContentDialog；确认后由外壳跳到搜索页，页面不再铺资源结果。 -->
     <local:MoviePilotSitePicker x:Name="SearchSitePicker" Visibility="Collapsed" />
+    <!-- 与媒体详情页同一层顶部进度：浮在正文之上，收起时不改变滚动视口的高度。 -->
+    <StackPanel x:Name="DetailLoadingStatus" Margin="24,0,24,0" Spacing="8" VerticalAlignment="Top"
+        IsHitTestVisible="False">
+        <ProgressBar x:Name="DetailLoadingProgress" IsIndeterminate="True"
+            Visibility="{x:Bind MediaViewModel.BusyVisibility, Mode=OneWay}" />
+    </StackPanel>
 </Grid>
 </Page>
