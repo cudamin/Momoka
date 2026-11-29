@@ -1126,6 +1126,33 @@ internal sealed partial class ShellNavigationProbe
                 && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Collapsed
                 && detailTab.IsChecked == true,
                 "切到「详情」没有立起海报墙");
+            // 2026-11-29 用户令：标签要像媒体库那样在标题下面居中；海报墙要按可用宽度摊格子，
+            // 最右一列贴住内容区右沿（从前卡片钉 170＋18，窗口一宽右边空一片）。
+            var tabSurface = Get<Border>(page, "TabSurface");
+            var tabParent = (FrameworkElement)tabSurface.Parent;
+            var tabBox = Bounds(tabSurface, page);
+            var headerBox = Bounds(tabParent, page);
+            Require(Math.Abs((tabBox.Left + tabBox.Right) / 2 - (headerBox.Left + headerBox.Right) / 2) <= 1.5,
+                $"三颗标签没有在标题行居中：标签中心 {(tabBox.Left + tabBox.Right) / 2:0.#}，标题行中心 {(headerBox.Left + headerBox.Right) / 2:0.#}");
+            var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
+            await LayoutAsync(posterWall);
+            var posters = Descendants(posterWall).OfType<MoviePilotSubscriptionPoster>()
+                .Where(poster => poster.ActualWidth > 0).ToList();
+            Require(posters.Count > 1, $"详情海报墙没有画出卡片：{posters.Count}");
+            var posterBoxes = posters.Select(poster => Bounds(poster, posterWall)).ToList();
+            var firstRowTop = posterBoxes.Min(box => box.Top);
+            var firstRow = posterBoxes.Where(box => Math.Abs(box.Top - firstRowTop) <= 1).ToList();
+            var cell = Get<UniformGridLayout>(posterWall, "MoviesLayout").MinItemWidth;
+            Require(cell > 0 && firstRow.All(box => Math.Abs(box.Width - cell) <= 1),
+                $"海报卡宽没有跟着格宽走：格宽 {cell:0.#}，首行 " + string.Join("／", firstRow.Select(box => box.Width.ToString("0.#"))));
+            var rightEdge = firstRow.Max(box => box.Right);
+            var packedRight = firstRow.Count * cell + (firstRow.Count - 1) * 16;
+            Require(Math.Abs(rightEdge - packedRight) <= 1,
+                $"海报墙首行没有按格宽＋列距排满：最右 {rightEdge:0.#}，应为 {packedRight:0.#}");
+            var columns = Math.Max(1, (int)Math.Floor((posterWall.ActualWidth + 16) / (cell + 16)));
+            if (firstRow.Count >= columns)
+                Require(posterWall.ActualWidth - rightEdge <= 8,
+                    $"海报墙最右一列没有贴住右沿：墙宽 {posterWall.ActualWidth:0.#}，最右 {rightEdge:0.#}");
             await SaveProbeScreenAsync("sidebar-moviepilot-detail-screen.png");
             var subscriptionsTab = Get<ToggleButton>(page, "SubscriptionsTabButton");
             Call(page, "OnTabClicked", subscriptionsTab, new RoutedEventArgs());

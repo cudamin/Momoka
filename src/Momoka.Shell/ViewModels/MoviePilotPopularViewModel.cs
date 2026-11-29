@@ -34,6 +34,25 @@ public sealed class MoviePilotPopularCard : ObservableObject
 
     public MoviePilotMedia Media { get; }
 
+    /// <summary>
+    /// 这张卡画多宽。网页端热门卡最小 152；墙按页面可用宽度摊格子后会把这里改成格宽，
+    /// 高度按 2:3 跟着长（模板绑 <see cref="CardHeight"/>）。封面解码始终 200 宽，宽出来的那点不会糊。
+    /// </summary>
+    private double _cardWidth = 152;
+    public double CardWidth
+    {
+        get => _cardWidth;
+        internal set
+        {
+            if (!double.IsFinite(value) || value <= 0 || Math.Abs(_cardWidth - value) < 0.5) return;
+            _cardWidth = value;
+            OnPropertyChanged(nameof(CardWidth));
+            OnPropertyChanged(nameof(CardHeight));
+        }
+    }
+
+    public double CardHeight => Math.Round(CardWidth * 1.5);
+
     public string Title => Media.Display;
 
     public string PosterTitle => Media.Title;

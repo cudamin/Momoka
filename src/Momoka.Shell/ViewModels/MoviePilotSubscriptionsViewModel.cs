@@ -43,8 +43,26 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
     public string Overview => Subscription.Media.Overview ?? "";
     public string Identity => Subscription.Media.Confirmation;
     public string Glyph => Subscription.IsSeries ? "\uE7F4" : "\uE8B2";
-    public double CardWidth => CardSize.PosterWidth;
-    public double PosterHeight => CardSize.HeightFor(CardSize.PosterWidth, false);
+    /// <summary>
+    /// 这张卡画多宽。主页两排固定 170；订阅库「详情」的海报墙按页面可用宽度摊格子，会把墙里这一份
+    /// 卡片的宽度改成格宽（与媒体库同一条算术），所以这里是可写、会通知的。封面解码宽度也跟着它走，
+    /// 免得宽出来的那一截是放大的。
+    /// </summary>
+    private double _cardWidth = CardSize.PosterWidth;
+    public double CardWidth
+    {
+        get => _cardWidth;
+        internal set
+        {
+            if (!double.IsFinite(value) || value <= 0 || Math.Abs(_cardWidth - value) < 0.5) return;
+            _cardWidth = value;
+            OnPropertyChanged(nameof(CardWidth));
+            OnPropertyChanged(nameof(PosterHeight));
+            OnPropertyChanged(nameof(RowHeight));
+        }
+    }
+
+    public double PosterHeight => CardSize.HeightFor((int)Math.Round(CardWidth), false);
     public double RowHeight => PosterHeight + CardSize.Chrome;
 
     /// <summary>
@@ -112,7 +130,7 @@ public sealed partial class MoviePilotSubscriptionCard : ObservableObject
         try
         {
             var bytes = await _fetchImage(url.AbsoluteUri, pending.Token);
-            var image = await PosterLoader.DecodeAsync(bytes, CardSize.PosterWidth);
+            var image = await PosterLoader.DecodeAsync(bytes, Math.Max(1, (int)Math.Round(CardWidth)));
             if (!pending.IsCancellationRequested && ReferenceEquals(_imageLoad, pending) && service.IsCurrentSubscription(Subscription)) Poster = image;
         }
         catch (Exception) { /* 缺封面仍保留可访问的标题和操作。 */ }

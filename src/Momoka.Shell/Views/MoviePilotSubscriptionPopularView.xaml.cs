@@ -1,8 +1,11 @@
+using System.Collections.Specialized;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
@@ -29,6 +32,24 @@ public sealed partial class MoviePilotSubscriptionPopularView : UserControl
         _ratingDebounce.Interval = TimeSpan.FromMilliseconds(350);
         _ratingDebounce.IsRepeating = false;
         _ratingDebounce.Tick += (_, _) => ViewModel.SetMinRating(RatingSlider.Value);
+        ViewModel.Items.CollectionChanged += OnItemsChanged;
+    }
+
+    private void OnRootSizeChanged(object sender, SizeChangedEventArgs args) => ApplyWallMetrics(args.NewSize.Width);
+
+    private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs args) => ApplyWallMetrics(PopularRoot.ActualWidth);
+
+    /// <summary>
+    /// 热门海报墙也按媒体库的算法摊格子（<see cref="LibraryCardMetrics.FitWall"/>，目标 152、列距 16、行距 18）：
+    /// 窗口变宽时列数与格宽一起变，最后一张贴住右边，不把余量留成一条空带。
+    /// </summary>
+    private void ApplyWallMetrics(double available)
+    {
+        if (!double.IsFinite(available) || available <= 0) return;
+        var (columns, cell) = LibraryCardMetrics.FitWall(available, 152);
+        ResultsLayout.MinItemWidth = cell;
+        ResultsLayout.MaximumRowsOrColumns = columns;
+        foreach (var card in ViewModel.Items) card.CardWidth = cell;
     }
 
     /// <summary>页面换连接或换媒体类型后重建筛选条：风格表跟着电影／电视剧换。</summary>
