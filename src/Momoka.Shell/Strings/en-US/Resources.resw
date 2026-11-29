@@ -367,7 +367,7 @@
   </data>
   <data name="PlayerPage_StandaloneHint.Text" xml:space="preserve">
     <value>Video is displayed in a separate mpv window, outside the WinUI compositor.
-The fullscreen button controls the video window. In that window, press F to toggle fullscreen, Space to pause, or Q to stop.
+The fullscreen button controls the video window. View or change the built-in player's keys under Shortcuts in Settings.
 Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="PlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
