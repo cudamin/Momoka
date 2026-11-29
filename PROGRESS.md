@@ -55,9 +55,9 @@
 - R046 `Run-Caller.ps1` **89/89**，`Test-SourceExtraction.ps1` **10 个反例均预期退出 1** 后当前源重编 **89/89**。
 - `quality.ps1` **9/9**（`artifacts/quality/20261129-204932`）。
 
-**载荷与发布。** `approved-payload.json` 重钉 `Menu.lua` 81405／`379a8bb6…`、`main.lua` 88691／`1fe7237c…`；`SourcePins.json` 的 `PlayerViewModel.Events.cs` 89609／`3ee801dd…` 未变。上一轮（uosc 全菜单）发布件为 `选集版本居中标题`（549 文件／291.8 MB、`0.3.5+cc1cf1f…`）；右键修正后待合并到 master 统一重新出件。
+**合并与发布。** 按用户令「做好了合并」，以 `--no-ff` 把分支合入 master（`e4ab3f8`）。合并时主树出现另一会话未提交的 MoviePilotPopular 改动，未触碰；为排除其影响，另在干净工作树 `C:\Users\89400\.doubao\worktrees\menu-merge-verify`（detached e4ab3f8）复验：随包 uosc **75/75**、Shell/Tests 构建 **0 警告 0 错误**、主测试 **5443/5443**、`quality.ps1` **9/9**（`artifacts/quality/20261129-211250`）。分支工作树 `publish.ps1 -NoArchive -Shortcut -ShortcutName '选集版本居中标题'` 通过：**549 文件／291.8 MB**、批准 mpv 60（51 UI、2 native），`ProductVersion=0.3.5+4cbaa9e…`、`Momoka.exe` SHA256 `21734019…29B6E66132909E2`；桌面快捷方式回读本树 `artifacts/publish/win-x64`。主树因上述他人 WIP 的 `MoviePilotTransfer.TypeSeries` 未定义暂时无法构建，未强行发布。
 
-**边界与未验。** 用户 20:13 起在主树发布件播放（PID 31828），未结束其进程，因此没跑需要独占单实例的项目桌面探针与自检。另用临时 libmpv 窗口（1280×720、`av://lavfi:testsrc2`、本树 uosc）分别实拍字幕菜单与画面菜单：标题「字幕」白底黑格纹居中、260×36 行高、无「加载 / 打开文件」行；画面菜单 32 行高、12.75 DIP 字级（`%TEMP%\uosc-shot-title-20261129\gpu\menu.png`、`%TEMP%\uosc-shot-picture-20261129\gpu\menu.png`），属临时视觉核对、不是项目验收 probe。真实影片里的标题观感、全屏/最大化 1.3、125%/150% DPI 仍待实屏核对。标题样式按用户截图与仓库历史实现，不是照搬上游 uosc 的白字黑底；视频菜单的加载行按功能保留。分支完成后合入 master，未推远端。
+**边界与未验。** 用户 20:13 起在别的工作树播放（PID 7576，不是本树发布件），未跑需要独占单实例的项目桌面探针与自检。另用临时 libmpv 窗口（1280×720、`av://lavfi:testsrc2`、本树 uosc）分别实拍字幕菜单与画面菜单：标题「字幕」白底黑格纹居中、260×36 行高、无「加载 / 打开文件」行；画面菜单 32 行高、12.75 DIP 字级（`%TEMP%\uosc-shot-title-20261129\gpu\menu.png`、`%TEMP%\uosc-shot-picture-20261129\gpu\menu.png`），属临时视觉核对、不是项目验收 probe。真实影片里的标题观感、全屏/最大化 1.3、125%/150% DPI 仍待实屏核对。标题样式按用户截图与仓库历史实现，不是照搬上游 uosc 的白字黑底；视频菜单的加载行按功能保留。未推远端；分支工作树暂留，待主树 WIP 收尾、主树统一发布后再清理。
 
 ## 2026-11-29 独占/集成副标题换真斜体（Arial）
 
