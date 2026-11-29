@@ -56,8 +56,9 @@
             </Style>
 
             <DataTemplate x:Key="PopularCardTemplate" x:DataType="vm:MoviePilotPopularCard">
-                <StackPanel Width="152" Margin="0,0,14,18" Spacing="6">
-                    <Grid Height="228" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                <!-- 宽度/高度跟着墙摊出来的格宽走（code-behind ApplyWallMetrics），列距行距交给版面。 -->
+                <StackPanel Width="{x:Bind CardWidth, Mode=OneWay}" Spacing="6">
+                    <Grid Height="{x:Bind CardHeight, Mode=OneWay}" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
                         <Grid IsHitTestVisible="False" Visibility="{x:Bind PosterVisibility, Mode=OneWay}"
                             CornerRadius="{StaticResource EgPosterCornerRadius}">
                             <Grid.Background>
@@ -87,7 +88,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <StackPanel Spacing="{StaticResource EgSpaceL}">
+    <StackPanel x:Name="PopularRoot" SizeChanged="OnRootSizeChanged" Spacing="{StaticResource EgSpaceL}">
         <!-- 筛选条 -->
         <StackPanel Spacing="{StaticResource EgSpaceM}">
             <StackPanel Orientation="Horizontal" Spacing="12">
@@ -116,7 +117,9 @@
             <ItemsRepeater x:Name="Results" ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
                 ItemTemplate="{StaticResource PopularCardTemplate}">
                 <ItemsRepeater.Layout>
-                    <UniformGridLayout MinItemWidth="166" MinRowSpacing="0" MinColumnSpacing="0" ItemsStretch="None" />
+                    <!-- 列数、格宽在 code-behind 里按窄条之外的实际宽度算（LibraryCardMetrics.FitWall，
+                         目标 152、列距 16、行距 18），不再写死 166 让右边空一截。 -->
+                    <UniformGridLayout x:Name="ResultsLayout" MinItemWidth="152" MinColumnSpacing="16" MinRowSpacing="18" ItemsStretch="None" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
 

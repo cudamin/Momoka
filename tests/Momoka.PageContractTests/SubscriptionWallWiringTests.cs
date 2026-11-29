@@ -169,6 +169,36 @@ namespace Momoka.Tests
                                 file + " 的 " + property + " 引了 Double 刻度键 " + key + "，运行时会在 InitializeComponent 抛 XamlParseException");
                 }
             });
+            // 2026-11-29 用户令：三颗标签要像媒体库「混合内容」那样居中排一行，海报墙要跟媒体库一样
+            // 把可用宽度摊成列宽 —— 从前标签挂在标题右侧、卡片钉 170＋18 的外边距，窗口一宽右边空一片。
+            Test("订阅库版式：标签在标题下居中，两面海报墙按可用宽度摊格子", () =>
+            {
+                var root = FindRoot();
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                var page = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml"));
+                var surface = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "TabSurface");
+                Assert.Equal("1", (string?)surface.Attribute("Grid.Row"));
+                Assert.Equal("Center", (string?)surface.Attribute("HorizontalAlignment"));
+                var title = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "PageTitle");
+                Assert.True((string?)title.Attribute("Grid.Row") is null or "0", "页标题应留在第一行");
+
+                var wall = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPosterWallView.xaml"));
+                Assert.Contains("Width=\"{x:Bind CardWidth, Mode=OneWay}\"", wall);
+                Assert.Contains("Height=\"{x:Bind PosterHeight, Mode=OneWay}\"", wall);
+                Assert.Contains("MinColumnSpacing=\"16\"", wall);
+                Assert.Contains("MinRowSpacing=\"24\"", wall);
+                Assert.False(wall.Contains("MinItemWidth=\"188\""), "海报墙还在按 188 的固定格子铺");
+                var wallCode = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPosterWallView.xaml.cs"));
+                Assert.Contains("LibraryCardMetrics.FitWall(available, CardSize.PosterWidth)", wallCode);
+                Assert.Contains("card.CardWidth = width;", wallCode);
+
+                var popular = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml"));
+                Assert.Contains("Width=\"{x:Bind CardWidth, Mode=OneWay}\"", popular);
+                Assert.Contains("Height=\"{x:Bind CardHeight, Mode=OneWay}\"", popular);
+                Assert.False(popular.Contains("MinItemWidth=\"166\""), "热门墙还在按 166 的固定格子铺");
+                var popularCode = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPopularView.xaml.cs"));
+                Assert.Contains("LibraryCardMetrics.FitWall(available, 152)", popularCode);
+            });
             // 2026-11-12 用户令：删掉那排药丸，复刻网页端订阅页左上角那三个图标。
             // 网页端 subscribe.vue 的 appendButtons 就是筛选／拖拽排序／批量三颗；排序项并进筛选面板。
             Test("订阅墙工具栏：网页端三个图标键，不再有药丸", () =>

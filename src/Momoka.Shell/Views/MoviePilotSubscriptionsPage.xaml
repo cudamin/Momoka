@@ -37,14 +37,17 @@
 
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ViewChanged="OnScrollerViewChanged">
         <StackPanel Padding="32,28,20,28" Spacing="{StaticResource EgSpaceXL}">
-            <Grid ColumnSpacing="24">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- 标题一行、三颗胶囊一行居中：与媒体库 LibraryPage 的 HeaderLayout 同一版式
+                 （标题 Grid.Row=0，分类胶囊 Grid.Row=1、ColumnSpan=2、HorizontalAlignment=Center）。
+                 2026-11-29 用户令「这个要居中」：胶囊不再挂在标题右边，改成标题下面居中一排。 -->
+            <Grid RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <TextBlock x:Name="PageTitle" Style="{StaticResource EgPageTitleStyle}" VerticalAlignment="Center"
                     TextTrimming="CharacterEllipsis" />
-                <Border Grid.Column="1" VerticalAlignment="Center" Padding="3"
+                <Border x:Name="TabSurface" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="3"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                     CornerRadius="{StaticResource EgPill36CornerRadius}">
                     <StackPanel Orientation="Horizontal" Spacing="0">

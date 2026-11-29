@@ -15,8 +15,10 @@
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <UserControl.Resources>
         <DataTemplate x:Key="PosterWallTemplate" x:DataType="vm:MoviePilotSubscriptionCard">
-            <StackPanel Width="{x:Bind CardWidth}" Spacing="8" Margin="0,0,18,18">
-                <local:MoviePilotSubscriptionPoster Card="{x:Bind}" Width="{x:Bind CardWidth}" Height="{x:Bind PosterHeight}"
+            <!-- 宽度由墙按可用宽摊出来的格宽写回卡片（见 code-behind ApplyWallMetrics），
+                 卡与列距交给版面：这里不再写死 170、也不带外边距，否则最后一行右边会空一截。 -->
+            <StackPanel Width="{x:Bind CardWidth, Mode=OneWay}" Spacing="8">
+                <local:MoviePilotSubscriptionPoster Card="{x:Bind}" Width="{x:Bind CardWidth, Mode=OneWay}" Height="{x:Bind PosterHeight, Mode=OneWay}"
                     OpenRequested="OnPosterOpen" MenuRequested="OnPosterMenu" PosterRequested="OnPosterRequested"
                     PreviewRequested="OnPosterPreviewRequested" DetailsRequested="OnPosterDetailsRequested"
                     EditRequested="OnPosterEditRequested" />
@@ -26,15 +28,16 @@
         </DataTemplate>
     </UserControl.Resources>
 
-    <StackPanel Spacing="{StaticResource EgSpaceXL}">
+    <StackPanel x:Name="WallRoot" SizeChanged="OnWallSizeChanged" Spacing="{StaticResource EgSpaceXL}">
         <StackPanel x:Name="MoviesSection" Spacing="{StaticResource EgSpaceM}"
             Visibility="{x:Bind MoviesSectionVisibility(ViewModel.MoviesVisibility, ViewModel.NoticeOpen), Mode=OneWay}">
             <local:ShelfHead x:Uid="MoviePilotSubscriptionPosterWallView_MoviesHead" x:Name="MoviesHead" Title="电影" Note="{x:Bind ViewModel.MoviesNote, Mode=OneWay}"
                 Visibility="{x:Bind HeadsVisibility, Mode=OneTime}" />
             <ItemsRepeater ItemsSource="{x:Bind ViewModel.Movies, Mode=OneWay}" ItemTemplate="{StaticResource PosterWallTemplate}">
                 <ItemsRepeater.Layout>
-                    <!-- 卡片自己 170 宽，外边距就是列距（188 = 170 + 18）；不写 MinColumnSpacing，免得两段间距叠在一起。 -->
-                    <UniformGridLayout MinItemWidth="188" MinRowSpacing="0" MinColumnSpacing="0" ItemsStretch="None" />
+                    <!-- 格宽、列数由 code-behind 按这一墙的可用宽算（LibraryCardMetrics.FitWall，与媒体库同一条
+                         算术）；列距 16、行距 24 也照媒体库。MinItemWidth 先放 170，量到宽度后立即改。 -->
+                    <UniformGridLayout x:Name="MoviesLayout" MinItemWidth="170" MinColumnSpacing="16" MinRowSpacing="24" ItemsStretch="None" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
         </StackPanel>
@@ -45,7 +48,7 @@
                 Visibility="{x:Bind HeadsVisibility, Mode=OneTime}" />
             <ItemsRepeater ItemsSource="{x:Bind ViewModel.Series, Mode=OneWay}" ItemTemplate="{StaticResource PosterWallTemplate}">
                 <ItemsRepeater.Layout>
-                    <UniformGridLayout MinItemWidth="188" MinRowSpacing="0" MinColumnSpacing="0" ItemsStretch="None" />
+                    <UniformGridLayout x:Name="SeriesLayout" MinItemWidth="170" MinColumnSpacing="16" MinRowSpacing="24" ItemsStretch="None" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
         </StackPanel>
