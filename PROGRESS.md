@@ -6,6 +6,8 @@
 
 **验证。** Shell Release 0 警告 0 错误；`quality.ps1` **9/9**（分支 `artifacts/quality/20261129-221002`，合并后 `artifacts/quality/20261129-225217`）；主测试 **5451/5451**（分支）→ 合并后 **5455/5455**、0 失败 0 跳过；页面契约 **447/447** → 合并后 **448/448**（首跑一条红是探针契约断言旧调用写法，探针改为复用 `seriesWall` 后同步）；MoviePilot 专项夹具 **126/126**。旧断言随页面重写失效，侧栏/主页库/订阅三处桌面探针按新契约改（含侧栏一条空引用：页面已无 `Subscriptions` 子视图）。moviepilot 分区 **37/39**（分支 `artifacts/probes/20261129-224428-moviepilot`、合并件 `artifacts/probes/20261129-230535-moviepilot`），三处改过的用例全绿，余两条与改前发布件同名单的既有红（日历 600 DIP 卡宽、混排轮播折叠阈值 1128.8→0）。主树 `publish.ps1 -NoArchive` 重出体验件（549 文件／291.9 MB），`Momoka.lnk` 回读同一目录，临时快捷方式「订阅库三标签」已删，分支已删除。
 
+**版式跟进（2026-11-29 用户令「右边有大片空位，请参考其他媒体库的代码修改」「这个要居中」）。** 分支 `doubao/subscription-library-layout`（基点 master `bf97944`），产品提交 `3fb9abd`。改法：`MoviePilotSubscriptionsPage` 标题与胶囊拆成两行，胶囊在标题下居中（照 `LibraryPage.HeaderLayout` 的 Row 1 摆法）；「详情」海报墙改用 `LibraryCardMetrics.FitWall(可用宽, 170)`，列距 16／行距 24 交给 `UniformGridLayout`，卡片宽写回 `MoviePilotSubscriptionCard.CardWidth`（可写会通知，主页两排仍 170），封面解码宽跟着卡宽，去掉 188 固定格子与 18 外距；「热门订阅」同样摊格子（目标 152、列距 16、行距 18），`MoviePilotPopularCard` 按格宽与 2:3 高画。验证：Shell Release 0 警告 0 错误、主测试 **5455/5455**、页面契约 **449/449**、`quality.ps1` **9/9**（`artifacts/quality/20261129-234932`）、`moviepilot` 探针 **37/39**（`artifacts/probes/20261129-234612-moviepilot`，新增的「标签在标题行居中」「首行按格宽＋列距排满」两条通过，余两条为既有红）；发布 `订阅库版式` 通过（549 文件／291.9 MB）。待验：真实 13 条电视剧的换行与末行留白、760／600 窄窗、跨 DPI、浅色／高对比，以及热门实服续页。台账 173。
+
 **边界与未验。** 三标签的真实布局与胶囊观感（深/浅/跟随系统/高对比、跨 DPI、760/600 窄窗）、键盘与读屏、热门接真实 MoviePilot 的首页/续页/空态/失败重试与风格评分筛选、详情海报墙→订阅详情→返回停在详情、主页标题点击与封面点击的真机手感均未验；`selfcheck-diff` 闸门 4 绿（191 条、失败 0，`artifacts/selfcheck/run-5a9c68cc2e3d40a1ba468951e2b1f0de`）。海报卡沿用 Momoka 卡面，没有照搬网页端那张奶白边框。未推远端。
 
 ## 2026-11-29 设置新增 AniBT 下载默认下载器与目录
