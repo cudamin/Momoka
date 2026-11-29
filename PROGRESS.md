@@ -32,6 +32,31 @@
 
 **分支与合并。** 独立工作树 `C:/Users/89400/.doubao/worktrees/pipeline-default-integrated/Momoka`，分支 `doubao/pipeline-default-integrated`（`10acaa0`）。按用户令「合并」，在独立 master 工作树以 `--no-ff` 合入 `master`（`a9cd176`）；本批在台账顺延 168（167 已被独占菜单占用）。合并后 Shell Release/x64 与 `Momoka.Tests` 构建 0 警告 0 错误，主测试 **5441/5441**、0 失败 0 跳过（`artifacts/pipeline-default-merge-tests.log`），`quality.ps1` **9/9**（`artifacts/quality/20261129-195242`）。主树仍在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰；仅合并，未重新发布主树体验版。临时分支、工作树与 `集成默认` 快捷方式按惯例清理。
 
+## 2026-11-29 独占选集/版本与字幕音频同款显示；去加载行、恢复标题、复刻 uosc 尺寸
+
+用户先令「把版本和选集的菜单改成和字幕、音频一样的显示方式」，随后附三张截图追加「去掉加载那一栏」「参考 https://github.com/tomasklaen/uosc 加上标题」「复刻 https://github.com/tomasklaen/uosc 弹窗的大小到本项目」。工作树 `C:\Users\89400\.doubao\worktrees\picker-menu-parity\Momoka`，分支 `doubao/picker-menu-parity`，基点 master `75a8a91`；中途 master 前进到 `4197454`（他人已合并菜单风格与字号修正），本分支 rebase 后继续，未进主树（主树仍在 `codex/inline-switch-source-traits` 且有未提交改动）。
+
+**居中显示（`d316386`）。** `Menu.lua` 的 `MOMOKA[menu-anchor]` 收紧为 `data.momoka_anchor and self.type == 'picture'`：只有右键/菜单键呼出的画面菜单贴光标，选集/版本即使带 `momoka_anchor` 也走字幕/音频同款居中＋压暗幕布；`PlayerViewModel.Events.cs` 同时不再给 episodes/versions 传 `anchor: true`，宿主与 Lua 双保险。新增 Lua 用例「episode and version menus center like track pickers even when anchored」，`MpvUiTests` 断言锚点条件仍在。首轮发布件 `选集版本居中.lnk` 指向本树 publish（549 文件／291.8 MB）。
+
+**标题、去加载行、uosc 尺寸（`cc1cf1f`）。** 按用户截图与 uosc 5.12.0 源码（`work/upstream-uosc`）落位：
+
+- 几何回到 uosc 默认：`menu_font_size=17`、`menu_hint_font_size=16`、`menu_item_height=36`、`menu_min_width=260`、`menu_padding=4`；缩放改回 `state.scale`（含全屏/最大化 1.3），控制条/顶栏与菜单同一档。
+- `Menu.lua` 新增 `title_row_height`（有 title 的根菜单或 `/` 搜索框占 `scroll_step+separator+1`，子菜单不占），尺寸、摆位、命中、绘制六处共用；`max_width` 估算把根菜单标题算进去。标题行绘制按用户截图恢复仓库历史 `c8db490` 的样式：白 80% 底＋`uosc_textures 'n'` 黑格纹＋黑体居中标题（颜色取 `menu_background_color`）；`/` 搜索仍保留原暗色输入条，二者共用分隔线与点击清选。
+- `main.lua` 字幕、音频菜单撤掉 `load_command`（「加载 / 打开文件」行消失）；视频菜单的加载行保留（外置视频仍需要）。
+- `PlayerViewModel.Events.cs` 给选集/版本恢复标题「剧集列表」「版本」；画面菜单仍 `title=null`，字幕/音频本来带标题。
+- `assets/mpv-ui/README.md`、`docs/开发与验证.md` 同步新口径。
+
+**验证（离线全绿）。**
+
+- 随包 uosc Lua 运行时 **73/73、0 错误**（`work/uosc-interaction-run-6`）：新增标题行（有 title 面板高＝36＋标题高＋8、无 title 画面菜单＝36＋8，且渲染出的 ASS 确有标题文字）、uosc 几何（17/36/260）、全屏/最大化 1.3（22/47）、150% DPI（26）与无加载行断言。
+- Shell／Tests Release 构建 **0 警告 0 错误**；主测试 **5439/5439、0 失败 0 跳过**（156.5 s）。
+- R046 `Run-Caller.ps1` **89/89**，`Test-SourceExtraction.ps1` **10 个反例均预期退出 1** 后当前源重编 **89/89**。
+- `quality.ps1` **9/9**（`artifacts/quality/20261129-200910`）。
+
+**载荷与发布。** `approved-payload.json` 重钉 `Menu.lua` 80575／`106a932f…`、`main.lua` 89050／`20d38993…`；`SourcePins.json` 重钉 `PlayerViewModel.Events.cs` 89609／`3ee801dd…`。`publish.ps1 -NoArchive -Shortcut -ShortcutName '选集版本居中标题'` 通过：**549 文件／291.8 MB**、批准 mpv 60（51 UI、2 native）；`ProductVersion=0.3.5+cc1cf1f…`，`Momoka.exe` SHA256 `45413F42…7B3531`；桌面 `选集版本居中标题.lnk` 目标与工作目录回读本树 `artifacts/publish/win-x64`，旧 `选集版本居中.lnk` 已删除。
+
+**边界与未验。** 用户 20:13 起在主树发布件播放（PID 31828），未结束其进程，因此没跑需要独占单实例的项目桌面探针与自检。另用临时 libmpv 窗口（1280×720、`av://lavfi:testsrc2`、本树 uosc）实拍字幕菜单：标题「字幕」白底黑格纹居中、260×36 行高、无「加载 / 打开文件」行（`%TEMP%\uosc-shot-title-20261129\gpu\menu.png`），属临时视觉核对、不是项目验收 probe。真实影片里的标题观感、全屏/最大化 1.3、125%/150% DPI 仍待实屏核对。标题样式按用户截图与仓库历史实现，不是照搬上游 uosc 的白字黑底；视频菜单的加载行按功能保留。分支未合并 master、未推远端、不销账。
+
 ## 2026-11-29 独占/集成副标题换真斜体（Arial）
 
 用户令「真斜体」（接 2026-09-28「元数据改为斜体」；对着参考项目 uosc 原版那一行）。
