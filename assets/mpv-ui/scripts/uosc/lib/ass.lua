@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-10-16）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 --[[ ASSDRAW EXTENSIONS ]]
 
 local ass_mt = getmetatable(assdraw.ass_new())
@@ -188,6 +189,7 @@ function ass_mt:timestamp(x, y, align, timestamp, opts)
 	opts.opacity = opacity
 end
 
+-- MOMOKA[ass-blur] 2026-10-16：rect 的 blur 参数供菜单投影使用。
 -- Rectangle.
 ---@param ax number
 ---@param ay number

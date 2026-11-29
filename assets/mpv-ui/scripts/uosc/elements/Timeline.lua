@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-10-07）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 ---@class Timeline : Element
@@ -152,6 +153,7 @@ function Timeline:on_options()
 	self:decide_progress_size()
 	self:update_dimensions()
 end
+-- MOMOKA[timeline-drag] 2026-10-07：松键按当前位置提交精确 seek；光标离开画面只还原暂停，不 seek。
 function Timeline:finish_drag(exact)
 	local pressed = self.pressed
 	if not pressed then return end

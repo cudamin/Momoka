@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-10-08、2026-11-05、2026-11-07）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 --[[ VolumeSlider ]]

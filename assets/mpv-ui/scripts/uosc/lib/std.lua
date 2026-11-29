@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 --[[ Stateless utilities missing in lua standard library ]]
 
 ---@alias Shortcut {id: string; key: string; modifiers?: string; alt: boolean; ctrl: boolean; shift: boolean}
@@ -24,6 +25,7 @@ end
 ---@return string
 function trim(str) return str:match('^%s*(.-)%s*$') end
 
+-- MOMOKA[url-codec] 2026-09-19：宿主消息与菜单参数用的 URL 编解码。
 ---@param str string
 ---@return string|nil
 function url_encode(str)

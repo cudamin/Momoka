@@ -1,3 +1,5 @@
+-- Momoka 新增（2026-10-25），2026-11-07 修改。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- MOMOKA[danmaku-input] 2026-10-25：独占播放器标题右侧的弹幕输入栏。
 local Element = require('elements/Element')
 
 -- The host owns service availability, episode identity and HTTP. This element only edits text.

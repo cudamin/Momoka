@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-10-07、2026-10-08）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 ---@alias OpenCommandMenuOptions {submenu?: string; mouse_nav?: boolean; on_close?: string | string[]}
 ---@param data MenuData
 ---@param opts? OpenCommandMenuOptions
