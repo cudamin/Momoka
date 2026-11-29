@@ -18,6 +18,12 @@ public sealed record MoviePilotMedia
 
     /// <summary>上游 vote_average，0 或未知不显示评分角标。</summary>
     public double? Rating { get; init; }
+
+    /// <summary>
+    /// 上游 popularity，热门订阅卡上那颗火热度；0 或未知不显示。搜索回话也带这一项，
+    /// 但只有热门列表把它当读数（见 <see cref="MoviePilotService.PopularAsync"/>）。
+    /// </summary>
+    public double? Popularity { get; init; }
     public int? Season { get; init; }
 
     /// <summary>

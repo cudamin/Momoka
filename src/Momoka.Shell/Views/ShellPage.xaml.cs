@@ -1395,7 +1395,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         if (tag is HomeLayout.MoviePilotMovies or HomeLayout.MoviePilotSeries or MoviePilotSubscriptionsRequest.LibraryKey)
         {
             if (_moviePilotService?.Available != true) return;
-            var request = new MoviePilotSubscriptionsRequest(_moviePilotService, tag, OpenSubscription);
+            var request = new MoviePilotSubscriptionsRequest(_moviePilotService, tag, OpenSubscription, OpenMoviePilotMedia);
             Open(typeof(MoviePilotSubscriptionsPage), request, request.Title, tag);
             return;
         }

@@ -122,6 +122,7 @@ internal static class Program
             MoviePilotSubscriptionTests.Register();
             MoviePilotLibraryArtworkTests.Register();
             MoviePilotSubscriptionWallTests.Register();
+            MoviePilotPopularTests.Register();
             MoviePilotSubscriptionExecutionTests.Register();
             NeutralFeedbackTests.Register();
             AgreementsTests.Register();
@@ -801,6 +802,7 @@ internal static class Program
         MoviePilotSubscriptionTests.Register();
         MoviePilotLibraryArtworkTests.Register();
         MoviePilotSubscriptionWallTests.Register();
+        MoviePilotPopularTests.Register();
         MoviePilotSubscriptionExecutionTests.Register();
         MoviePilotEpisodeGroupPlaybackTests.Register();
         MoviePilotAuditTests.Register();

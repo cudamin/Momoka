@@ -1,5 +1,7 @@
 using System.Text;
+using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
@@ -31,7 +33,7 @@ internal static class Program
                 Assert.Equal(key, page.ContractPageCategory);
                 Assert.True(ReferenceEquals(request, page.NavigationRequest));
                 Assert.Equal(HomeLayout.FixedTitle(key), page.ContractTitle);
-                Assert.Equal(1, page.ContractAttaches);
+                Assert.Equal(1, page.ContractPosterWallAttaches);
             });
             Test("订阅导航 Tag：真实 OnNavigatedTo " + key, () =>
             {
@@ -49,8 +51,8 @@ internal static class Program
                 page.ContractNavigateFrom();
                 page.ContractNavigateTo(Request(key));
                 Assert.Equal(key, page.Tag as string);
-                Assert.Equal(2, page.ContractAttaches);
-                Assert.Equal(1, page.ContractDetaches);
+                Assert.Equal(2, page.ContractPosterWallAttaches);
+                Assert.Equal(1, page.ContractPosterWallDetaches);
             });
             Test("订阅导航 Tag：Release 保留历史目的地并且重复释放安全 " + key, () =>
             {
@@ -59,7 +61,7 @@ internal static class Program
                 page.Release();
                 page.Release();
                 Assert.Equal(key, page.Tag as string);
-                Assert.Equal(1, page.ContractDetaches);
+                Assert.Equal(1, page.ContractPosterWallDetaches);
             });
         }
         Test("订阅导航 Tag：无合法请求不创建订阅加载属主", () =>
@@ -67,7 +69,7 @@ internal static class Program
             var page = new MoviePilotSubscriptionsPage();
             page.ContractNavigateTo(null);
             Assert.Null(page.Tag);
-            Assert.Equal(0, page.ContractAttaches);
+            Assert.Equal(0, page.ContractPosterWallAttaches);
         });
         Test("首页 MP 订阅库汇总电影和电视剧并保留返回目的地", () =>
         {
@@ -75,16 +77,16 @@ internal static class Program
             var request = Request("mp-subscriptions");
             page.ContractNavigateTo(request);
             Assert.Equal("MP 订阅库", page.ContractTitle);
-            Assert.Equal("暂无订阅。", page.ContractEmptyText);
-            Assert.Equal("mp-subscriptions", page.ContractRowKey);
+            Assert.Equal("暂无订阅", page.ContractEmptyText);
+            Assert.Equal("mp-subscriptions", page.ContractPosterWallKey);
             Assert.Equal("mp-subscriptions", page.Tag as string);
             page.ContractNavigateFrom();
             page.ContractNavigateTo(request);
-            Assert.Equal("mp-subscriptions", page.ContractRowKey);
-            Assert.Equal(2, page.ContractAttaches);
+            Assert.Equal("mp-subscriptions", page.ContractPosterWallKey);
+            Assert.Equal(2, page.ContractPosterWallAttaches);
             page.Release();
             page.Release();
-            Assert.Equal(2, page.ContractDetaches);
+            Assert.Equal(2, page.ContractPosterWallDetaches);
         });
         DiagnosticsTests.Register();
         CardImageResizeTests.Register();
@@ -127,6 +129,11 @@ internal static class Program
         return TestHarness.Run();
     }
 
-    private static MoviePilotSubscriptionsRequest Request(string key) => new(null!, key,
+    // 未配置的连接：MoviePilotService 只在设置开关打开时才发请求，这些只读页面契约不会碰网络。
+    private static readonly MoviePilotClient Client = new();
+    private static readonly MoviePilotService Share = new(Client,
+        new MoviePilotCredentials(PassthroughSecretProtector.Instance), new AppSettings());
+
+    private static MoviePilotSubscriptionsRequest Request(string key) => new(Share, key,
         _ => throw new AssertionException("只读导航契约不打开订阅或运行网络"));
 }

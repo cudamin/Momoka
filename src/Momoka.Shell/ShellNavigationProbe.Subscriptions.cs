@@ -72,19 +72,15 @@ internal sealed partial class ShellNavigationProbe
                         "订阅封面下方片名超出货架底边");
                 }
                 await UntilAsync(() => vm.Movies[0].Poster is not null);
+                // 2026-11-29 用户令：封面改成进订阅详情页，编辑只留在悬停预览的「编辑订阅」与「更多」菜单。
                 InvokeSubscriptionButton(covers[0]);
-                ContentDialog? editor = null;
-                await UntilAsync(() => (editor = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(view.XamlRoot)
-                    .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>()
-                    .FirstOrDefault(dialog => dialog.Content is MoviePilotSubscriptionEditor)) is not null);
-                var editorView = (MoviePilotSubscriptionEditor)editor!.Content;
-                await UntilAsync(() => !editorView.ViewModel.Busy);
-                Require(!editorView.ViewModel.NoticeOpen, "封面编辑未读取有效的站点和目录选项");
-                Require(opened is null && server.Writes.Count == 0, "封面编辑仍导航到详情或尚未保存已发生写入");
-                await SaveProbeScreenAsync($"mp-home-edit-{width}.png");
-                editor!.Hide();
-                await UntilAsync(() => !vm.Working);
-                Require(server.Writes.Count == 0, "取消封面编辑仍然写入订阅");
+                await UntilAsync(() => opened is not null);
+                Require(opened is not null && server.Writes.Count == 0,
+                    "封面没有导航到订阅详情页，或尚未保存已发生写入");
+                Require(!Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(view.XamlRoot)
+                    .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>().Any(),
+                    "封面点击仍弹出编辑框");
+                await SaveProbeScreenAsync($"mp-home-detail-{width}.png");
                 await SaveSettledFrameAsync(host, $"mp-subscriptions-home-{width}.png");
                 await SaveProbeScreenAsync($"mp-subscription-badges-{width}-screen.png");
             }

@@ -8,6 +8,11 @@ namespace Microsoft.UI.Xaml
     {
         public object? Tag { get; set; }
         public object? DataContext { get; set; }
+        public Dictionary<object, object> Resources { get; } = [];
+        public event EventHandler? Loaded;
+        public event EventHandler? Unloaded;
+        public void RaiseLoaded() => Loaded?.Invoke(this, EventArgs.Empty);
+        public void RaiseUnloaded() => Unloaded?.Invoke(this, EventArgs.Empty);
         public double ActualHeight { get; set; } = 100;
         public double Y { get; set; }
         public List<DependencyObject> Children { get; } = [];
@@ -42,6 +47,18 @@ namespace Microsoft.UI.Xaml.Controls
         protected virtual void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { }
         protected virtual void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { }
     }
+    public class ToggleButton : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public bool IsChecked { get; set; }
+    }
+    public class ScrollViewer : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public double VerticalOffset { get; set; }
+        public double ViewportHeight { get; set; }
+        public double ScrollableHeight { get; set; }
+        public void ChangeView(double? horizontalOffset, double? verticalOffset, double? zoomFactor, bool disableAnimation) { }
+    }
+    public sealed class ScrollViewerViewChangedEventArgs : EventArgs;
 }
 
 namespace Momoka.Shell.ViewModels
@@ -50,7 +67,8 @@ namespace Momoka.Shell.ViewModels
     {
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public string? PageCategory { get; private set; }
-        internal void UsePageCategory(string key) => PageCategory = key;
+        internal void UsePageCategory(string key) =>
+            PageCategory = key is Momoka.Emby.HomeLayout.MoviePilotMovies or Momoka.Emby.HomeLayout.MoviePilotSeries ? key : null;
         public int Reloads { get; private set; }
         public int Cancels { get; private set; }
         public bool Busy => false;
@@ -58,6 +76,9 @@ namespace Momoka.Shell.ViewModels
         public bool NoticeOpen => false;
         public double RowHeight => 300;
         public Microsoft.UI.Xaml.Visibility Visible => Microsoft.UI.Xaml.Visibility.Visible;
+        public Microsoft.UI.Xaml.Visibility EmptyStateVisibility => Microsoft.UI.Xaml.Visibility.Visible;
+        public Microsoft.UI.Xaml.Visibility LoadingVisibility => Microsoft.UI.Xaml.Visibility.Collapsed;
+        public bool Loading => false;
         public List<MoviePilotSubscriptionCard> Movies { get; } = [];
         public List<MoviePilotSubscriptionCard> Series { get; } = [];
         public void Attach(MoviePilotService _) { }
@@ -112,6 +133,54 @@ namespace Momoka.Shell.Views
         }
     }
 
+    // 详情标签的分区仍在页面里，边界替身只记「接没接上、是哪个入口、要不要小标题」。
+    internal sealed class MoviePilotSubscriptionPosterWallView
+    {
+        public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Visible;
+        public int Attaches { get; private set; }
+        public int Detaches { get; private set; }
+        public string? Key { get; private set; }
+        public bool ShowHeads { get; private set; }
+        public void Attach(MoviePilotHomeSubscriptions owner, MoviePilotService service,
+            Action<MoviePilotSubscription> open, string key, bool showHeads)
+        {
+            Attaches++;
+            Key = key;
+            ShowHeads = showHeads;
+        }
+        public void Detach() => Detaches++;
+    }
+
+    internal sealed class MoviePilotPopularViewModel
+    {
+        public int Prepares { get; private set; }
+        public int Releases { get; private set; }
+        public string? Type { get; private set; }
+        public bool Active { get; private set; }
+        public int MoreLoads { get; private set; }
+        public void Prepare(MoviePilotService service, string type, Action<MoviePilotMedia>? open)
+        {
+            Prepares++;
+            Type = type;
+        }
+        public Task ActivateAsync() { Active = true; return Task.CompletedTask; }
+        public void Deactivate() => Active = false;
+        public void Release() { Releases++; Active = false; }
+        public Task LoadMoreIfNeededAsync(double verticalOffset, double viewport, double scrollableHeight)
+        {
+            MoreLoads++;
+            return Task.CompletedTask;
+        }
+    }
+
+    internal sealed class MoviePilotSubscriptionPopularView
+    {
+        public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
+        public MoviePilotPopularViewModel ViewModel { get; } = new();
+        public int Refreshes { get; private set; }
+        public void Refresh() => Refreshes++;
+    }
+
     public sealed partial class MoviePilotSubscriptionsPage
     {
         internal sealed class TextBoundary { public string Text { get; set; } = ""; }
@@ -120,8 +189,14 @@ namespace Momoka.Shell.Views
             public int Updates { get; private set; }
             public void Update() => Updates++;
         }
-        private readonly MoviePilotSubscriptionsView Subscriptions = new();
+        private readonly MoviePilotSubscriptionPosterWallView PosterWall = new();
         private readonly MoviePilotSubscriptionWallView Wall = new();
+        private readonly MoviePilotSubscriptionPopularView Popular = new();
+        private readonly Microsoft.UI.Xaml.Controls.StackPanel DetailPanel = new();
+        private readonly Microsoft.UI.Xaml.Controls.ToggleButton DetailTabButton = new();
+        private readonly Microsoft.UI.Xaml.Controls.ToggleButton SubscriptionsTabButton = new();
+        private readonly Microsoft.UI.Xaml.Controls.ToggleButton PopularTabButton = new();
+        private readonly Microsoft.UI.Xaml.Controls.ScrollViewer Scroller = new();
         private readonly TextBoundary PageTitle = new();
         private readonly TextBoundary EmptyText = new();
         private readonly BindingBoundary Bindings = new();
@@ -129,17 +204,36 @@ namespace Momoka.Shell.Views
 
         internal string ContractTitle => PageTitle.Text;
         internal string ContractEmptyText => EmptyText.Text;
-        internal string? ContractRowKey => Subscriptions.RowKey;
         internal string? ContractPageCategory => _owner?.ViewModel.PageCategory;
-        internal int ContractAttaches => Subscriptions.Attaches;
-        internal int ContractDetaches => Subscriptions.Detaches;
         internal Microsoft.UI.Xaml.Visibility ContractWallVisibility => Wall.Visibility;
-        internal Microsoft.UI.Xaml.Visibility ContractRowVisibility => Subscriptions.Visibility;
+        internal Microsoft.UI.Xaml.Visibility ContractDetailVisibility => DetailPanel.Visibility;
+        internal Microsoft.UI.Xaml.Visibility ContractPopularVisibility => Popular.Visibility;
         internal int ContractWallAttaches => Wall.Attaches;
         internal int ContractWallDetaches => Wall.Detaches;
         internal bool ContractWallActive => Wall.Active;
-        internal bool ContractWallCategory => _wallCategory;
-        internal Microsoft.UI.Xaml.Visibility ContractEmptyVisibility => PageEmptyVisibility(Microsoft.UI.Xaml.Visibility.Visible);
+        internal int ContractPosterWallAttaches => PosterWall.Attaches;
+        internal int ContractPosterWallDetaches => PosterWall.Detaches;
+        internal string? ContractPosterWallKey => PosterWall.Key;
+        internal bool ContractPosterWallHeads => PosterWall.ShowHeads;
+        internal int ContractPopularPrepares => Popular.ViewModel.Prepares;
+        internal int ContractPopularReleases => Popular.ViewModel.Releases;
+        internal string? ContractPopularType => Popular.ViewModel.Type;
+        internal bool ContractPopularActive => Popular.ViewModel.Active;
+        internal int ContractPopularMoreLoads => Popular.ViewModel.MoreLoads;
+        internal SubscriptionLibraryTab ContractTab => _tab;
+        internal Microsoft.UI.Xaml.Visibility ContractTabEmptyVisibility => TabEmptyVisibility();
+        internal Microsoft.UI.Xaml.Visibility ContractTabLoadingVisibility => TabLoadingVisibility();
+        internal void ContractClickTab(string tab)
+        {
+            var sender = tab switch
+            {
+                "detail" => (object)DetailTabButton,
+                "popular" => PopularTabButton,
+                _ => SubscriptionsTabButton
+            };
+            OnTabClicked(sender, new Microsoft.UI.Xaml.RoutedEventArgs());
+        }
+        internal void ContractScrollToEnd() => OnScrollerViewChanged(Scroller, new());
         internal void ContractNavigateTo(object? request) => OnNavigatedTo(new(request));
         internal void ContractNavigateFrom() => OnNavigatedFrom(new(null));
     }
@@ -148,6 +242,33 @@ namespace Momoka.Shell.Views
 namespace Microsoft.UI.Xaml.Media
 {
     public class Brush;
+    public class SolidColorBrush : Microsoft.UI.Xaml.DependencyObject
+    {
+        public Windows.UI.Color Color { get; set; }
+    }
+}
+
+namespace Windows.UI
+{
+    public struct Color
+    {
+        public byte A { get; set; }
+        public byte R { get; set; }
+        public byte G { get; set; }
+        public byte B { get; set; }
+    }
+}
+
+namespace Momoka.Shell
+{
+    // 主题边界替身：真实主题刷子由 ThemeHost 按当前主题算，契约只关心「页面有没有把刷子挂到胶囊上」。
+    public static class ThemeHost
+    {
+        public static Momoka.Theming.UiTheme Current { get; } = Momoka.Theming.UiThemes.Default;
+        public static event Action<Momoka.Theming.UiTheme>? Changed;
+        public static Windows.UI.Color ToColor(Momoka.Theming.ThemeColor color) => default;
+        internal static void Raise() => Changed?.Invoke(Current);
+    }
 }
 
 namespace Momoka.Shell.Platform

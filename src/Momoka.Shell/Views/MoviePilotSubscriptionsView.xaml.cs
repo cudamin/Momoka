@@ -93,9 +93,11 @@ public sealed partial class MoviePilotSubscriptionsView : UserControl
     private void OnPosterOpen(object? sender, EventArgs args)
     {
         if (sender is not MoviePilotSubscriptionPoster { Card: { } card }) return;
-        _ = ViewModel.EditAsync(card,
-            (subscription, save, remove) => MoviePilotSubscriptionEditor.ShowAsync(this, subscription, Source.Service, save, remove));
+        // 2026-11-29 用户令「首页订阅列表点封面改为进媒体详情页」：编辑订阅留在悬停预览的「编辑订阅」
+        // 和「更多」菜单里，封面本身不再直接弹编辑框。
+        Open(card);
     }
+    private void OnLibraryRequested(object sender, EventArgs args) => Row?.OpenLibrary();
     private void OnPosterRequested(object? sender, EventArgs args)
     { if (sender is MoviePilotSubscriptionPoster { Card: { } card }) _ = ViewModel.LoadPosterAsync(card); }
     private void OnPosterPreviewRequested(object? sender, EventArgs args)
