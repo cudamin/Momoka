@@ -22,7 +22,7 @@
 **边界。** 只换副标题这一行；菜单、时间码、主标题仍走 `osd-font`（Microsoft YaHei）。没有新增随包字体（Arial 是系统字体，零体积、零许可变更），`THIRD-PARTY-NOTICES.md` 不动。分支 `doubao/subline-true-italic`（`a866062`）。
 
 **主树合并复验。** 按用户令「合并」，在独立工作树以 `--no-ff` 把 `a866062` 合入 `master`（`126dd0c`）。Shell Release/x64、`Momoka.Tests`、`Momoka.PageContractTests` 三处构建均 0 警告 0 错误；主测试 **5439/5439**、页面契约 **438/438**（0 失败 0 跳过）。合并全程没进主树：它当前停在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰。**主树体验版发布与快捷方式刷新仍欠**：用户的 Momoka 正在播放、发布目录被占用，且主树不在 master，两项都空出来再发布。临时工作树、分支与 `副标题真斜体` 快捷方式按惯例清理。
-## 2026-11-29 独占菜单按集成弹层统一风格、尺寸与字号（已合并 master `a2cf81c`）
+## 2026-11-29 独占菜单按集成弹层统一风格、尺寸与字号（已合并 master `a2cf81c`，字号修正 `60192cc`）
 
 用户令两条：「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」；对照两版后又追加「字体大小也要统一」。工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\uosc-menu-parity`，分支 `uosc-menu-parity`，基点 master `b943674`；按用户令「合并」以 `--no-ff` 合入 master `a2cf81c`（master 此前已前进到 `75a8a91`，副标题 Arial 已先合入）。
 
@@ -34,7 +34,7 @@
 
 **提交与发布。** `e90b357` 产品/测试/文档，`542446c` 重钉 `approved-payload.json` 两份 uosc 载荷（`Menu.lua` 79332／`2c8c3ae1…`、`main.lua` 87649／`43b050c6…`）。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 菜单对齐集成` 通过：**549 文件／291.8 MB**、批准 mpv **60（51 UI、2 native）**；桌面 `菜单对齐集成.lnk` 目标与工作目录回读本树 `artifacts/publish/win-x64`，`ProductVersion=0.3.5+542446c…`，`Momoka.exe` SHA256 `7DCEE00E…`。该次发布件是首版正文 14 的版本；实屏反馈后字号改为 19/16，未重新发布，`菜单对齐集成.lnk` 已删除。
 
-**主树合并复验。** 按用户令「合并」在独立 master 工作树（`C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-merge-uosc`）以 `--no-ff` 合入，合并提交 `a2cf81c`；未进主树（主树仍在 `codex/inline-switch-source-traits` 且有未提交改动，原样未触碰）。冲突只在 `PROGRESS.md`、`docs/待交付批次.md`（两边都新增 166，本批改 167）与 `approved-payload.json`（两边都改 `main.lua`）；按两边保留解决，合并提交里 `main.lua` 为 88124 字节／`182d3ccf…`。随后把分支工作树内用户实屏后产生的字号修正（未提交）按同内容应用到 master：`main.lua` **88566／`aed7fac2…`**、`Menu.lua` **79545／`cb994c0b…`**，`approved-payload.json` 一并重钉。复验：Shell Release **0 警告 0 错误**、主测试 **5439/5439、0 失败 0 跳过**（170.4 s）、随包 uosc **71/71、0 错误**（含副标题 Arial、本次菜单与 19/16 字号两组用例；合并版 `%TEMP%\uosc-merged-20261129-192624`，字号修正后 `%TEMP%\uosc-dip-merged-20261129-193259`）、R046 自然接续 **89/89**、`quality.ps1` **9/9**（`artifacts/quality/20261129-192718`）与字号修正后定向 **7/7**（`artifacts/quality/20261129-193307`）。仅合并复验，未触发探针与主树发布（`仅合并不触发全量验证、探针或发布`）；临时快捷方式已删除，分支工作树因仍有未提交修正暂留（见边界）。
+**主树合并复验。** 按用户令「合并」在独立 master 工作树（`C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-merge-uosc`）以 `--no-ff` 合入，合并提交 `a2cf81c`；未进主树（主树仍在 `codex/inline-switch-source-traits` 且有未提交改动，原样未触碰）。冲突只在 `PROGRESS.md`、`docs/待交付批次.md`（两边都新增 166，本批改 167）与 `approved-payload.json`（两边都改 `main.lua`）；按两边保留解决，合并提交里 `main.lua` 为 88124 字节／`182d3ccf…`。随后把分支工作树内用户实屏后产生的字号修正（未提交）按同内容应用到 master（`60192cc`）：`main.lua` **88566／`aed7fac2…`**、`Menu.lua` **79545／`cb994c0b…`**，`approved-payload.json` 一并重钉。复验：Shell Release **0 警告 0 错误**、主测试 **5439/5439、0 失败 0 跳过**（170.4 s）、随包 uosc **71/71、0 错误**（含副标题 Arial、本次菜单与 19/16 字号两组用例；合并版 `%TEMP%\uosc-merged-20261129-192624`，字号修正后 `%TEMP%\uosc-dip-merged-20261129-193259`）、R046 自然接续 **89/89**、`quality.ps1` **9/9**（`artifacts/quality/20261129-192718`）与字号修正后定向 **7/7**（`artifacts/quality/20261129-193307`）。仅合并复验，未触发探针与主树发布（`仅合并不触发全量验证、探针或发布`）；临时快捷方式已删除，分支工作树因仍有未提交修正暂留（见边界）。
 
 **未做／边界。** 用户正用主树发布件播放《愚者之夜 S01E12》（PID 31684，路径 `C:\Users\89400\Momoka\artifacts\publish\win-x64`），未结束其进程，故 `probe-gate.ps1 -Section shortcuts` 无法取得单实例；该分区是 WinUI 集成菜单，本批未改其代码。真实 125%/150% DPI、全屏/最大化下的独占菜单仍待用户实屏核对。`菜单对齐集成` 快捷方式已删除；分支工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\uosc-menu-parity` 仍有用户实屏后产生的未提交字号修正（其内容已按同值在 master 落成、载荷已重钉），按「工作树干净」条件未删除分支/工作树，登记待原会话确认后清理。仅合并，未重新发布。
 
