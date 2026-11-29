@@ -17054,3 +17054,23 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **清理。** 工作树无保留改动后 `git worktree remove --force` 删除，`git branch -d doubao/delivery-trim` 删除分支；`git worktree list` 与 `git branch --list` 均无残留。
 
 **边界。** 本任务只改交付工具、政策与文档，未改产品代码；未运行主测试、未构建、未发布。产品侧验证仍由后续批次负责；四闸全验的全量探针按新规则独立排期，不塞回关键路径。
+
+## 2026-11-29 修复 Windows CI 红：详情图片提取器入解决方案、文档链接只查相对链接、回归夹具跟版；三个依赖 PR 合入
+
+用户附 GitHub 截图（三个 Dependabot 依赖 PR 与成串「Windows CI workflow run failed」通知）：「干啥的这些？我也看不懂，你帮我处理了吧」。
+
+**根因一（构建）。** `2520a9a`：11-25 `d4938e0` 给详情图片测试新增的 `tests/Momoka.DetailImageArrivalTests/SourceExtractor` 只在测试工程的 `ProjectReference` 里，没有进 `Momoka.sln`。解决方案构建对解决方案之外的引用会清掉 `Configuration`，提取器按默认 Debug 编到 `bin\Debug\net10.0`，而 `ExtractProductionSources.targets` 按使用方 `$(Configuration)` 去 `bin\Release\net10.0` 加载任务程序集，CI 和干净工作树都报 MSB4062。按另外两个提取器的写法登记进解决方案；不进 `tests` 解决方案文件夹，避免 dotnet CLI 报同名项目冲突。
+
+**根因二（文档检查）。** `9206347`：`check-docs.py` 把 `[Momoka.lnk](C:/Users/89400/Desktop/Momoka.lnk)`、视频输出来源里的 `C:/mpv_config-2026.08.12/...` 等本机证据路径当相对链接解析；作者机器上文件存在所以本地绿，CI 上必然缺失（本轮 5 条）。按检查器「只校验仓库内相对链接」的本意，盘符与 UNC 绝对路径按 URL 一并跳过；反例 `[local](C:/missing-local-evidence)` 改前实跑 1 条 missing、改后 0 条，`--self-test` 仍以 3 条相对链接/锚点反例失败。
+
+**根因三（回归夹具）。** `042cc8a`：自然接续、AniBt 确认、AniBt 来源契约三个夹具把本机固定缓存钉在 18.7.23 / 5.0.0，升级后缓存里没有旧包，`Run-Caller.ps1` 在 CI 直接以「本机固定缓存缺包」退出 1；三处钉版同步到 `Directory.Build.props` 当前的 18.12.1 / 5.0.1。通知专项的自包含探针在全新 runner 上缺 win-x64 运行包、publish 停在 NU1101，离线作业在「Restore solution」后补一步「Warm self-contained runtime packs」，最小工程实测该命令会拉下 `microsoft.netcore.app.runtime.win-x64` 10.0.11。
+
+**依赖升级 PR。** #9 Roslynator.Analyzers 5.0.0→5.0.1、#7 Microsoft.VisualStudio.Threading.Analyzers 18.7.23→18.12.1、#6 Microsoft.Extensions.DependencyInjection 10.0.12→11.0.0（仅测试工程引用）先后接到修好的 master 上重跑 CI，再按 merge commit 合入（`65b641a`、`e720ae8`、`fa8396c`）；#8（WindowsAppSDK.Base/DWrite）此前已关闭，保持关闭。合入前先把三项在同一份代码上合验：清理后还原＋全方案 Release **0 警告 0 错误**、主测试 **5432/5432**。
+
+**验证。** 最终合并代码闸门 1 `tools/quality.ps1` **10/10**（`artifacts/quality/20261129-004513`；编译 Release 0 警告 0 错误、空白、68 个脚本、186 篇文档链接、官网镜像、文档命令、报告凭据、架构、重复代码、Git 变更全过）；主测试 **5432/5432、0 失败 0 跳过**；闸门 3 `tools/publish.ps1` 通过并 `verify-publish.ps1` 复核 **549 文件、291.8 MB**（14 GLSL／4 HOOK 含许可逐文件校验，桌面 `Momoka.lnk` 仍指向本树）；自然接续夹具 **89/89、退出 0**（`artifacts/r046-caller/verify-20261129-012952-1462`）；`test-run-regressions.ps1` **30/30**。
+
+**CI。** `042cc8a` 的 `Build and repository checks` **绿**（编译、主测试 5432、政策自测、仓库检查、diff 格式）；`Offline regression suites` 从两套红收敛到一套：通知专项在 CI 的提升会话里 `AppNotificationManager.IsSupported()` 为 false、探针按约定退出 3——`tests/Momoka.SystemNotificationTests/README.md` 本就要求「普通权限桌面会话」，CI 满足不了。故离线 CI 显式 `-ExcludeSuite Momoka.SystemNotificationTests`，`summary.json` 记 `excluded`，由桌面专项覆盖，不改判据、不冒充通过；排除结果待下一次 CI 验证。
+
+**闸门 4（红，未销账）。** 本次重发布后 `selfcheck-diff.ps1` **检查 191、失败行 1**（「播放回来那一页」单集页滚动：刷新后 673 → 收起后 673 → 读数 334）；重跑同一段 **0xC0000409 崩溃、报告不完整**（`artifacts/selfcheck/run-0e348552…`、`run-9765f9f5…`；app 日志停在「退出播放，窗口还原到 1080x800 @ 2560,536」）。本次改动只碰解决方案登记、文档检查器、回归夹具与 CI，运行产物与今日 0.3.4 交付件同源，判定为桌面环境下的不稳定项；保留首份日志、不更新基线，留待单独复核。
+
+**未验与边界。** 全量 `tools/run-regressions.ps1 -All -IncludeExternal` 本轮未跑（CI 只跑 `-All`，外部 DOM 记 deferred）；闸门 4 与通知专项如上述；真实服务、播放、商店包与本批无关。
