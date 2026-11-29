@@ -322,21 +322,39 @@ function Menu:title_row_height(menu)
 end
 
 function Menu:update_content_dimensions()
-	-- MOMOKA[menu-style] — 菜单几何以 uosc 5.12 默认为准：行高 36、最小宽 260、padding 4、正文 17、
-	-- 右列 16（用户令 2026-11-29「复刻 uosc 弹窗的大小」）。缩放跟 uosc 的 state.scale（含全屏/最大化
-	-- 1.3）：2026-11-29 早些时候为对齐集成弹层曾只乘 hidpi，晚间这道令改回 uosc 的放大关系。
-	-- 上色仍是本项目的集成风暗底；勾选列/悬停形状沿用本项目此前定下的落点。
-	local menu_scale = (state.scale or state.hidpi_scale or 1) * options.menu_scale
+	-- MOMOKA[menu-style] — 菜单几何分两档（2026-11-29 用户令）：
+	--   · 右键/菜单键呼出的画面菜单（type=picture）跟集成模式 MenuFlyout 同一档：正文 12.75 DIP（\fs 17，
+	--     集成 `EgSublineFontSize`）、右列 12 DIP（\fs 16）、行高 32、内容最小宽 94＋两侧 padding 1＝96、
+	--     面板留白 1；缩放只跟 DPI，不乘全屏/最大化 1.3（集成弹层在窗口/全屏/最大化下同样大）。
+	--   · 其余带标题的菜单（字幕/音频/剧集/版本）按 uosc 5.12 默认：行高 36、最小宽 260、padding 4、
+	--     正文 17、右列 16；缩放乘 state.scale（含全屏/最大化 1.3）。
+	-- 上色仍是本项目的集成风暗底；勾选列/悬停形状两档共用。
+	local menu_scale, font_size, hint_font_size, item_height, min_width, padding
+	if self.type == 'picture' then
+		menu_scale = (state.hidpi_scale or 1) * options.menu_scale
+		font_size = options.menu_picture_font_size
+		hint_font_size = options.menu_picture_hint_font_size
+		item_height = options.menu_picture_item_height
+		min_width = options.menu_picture_min_width
+		padding = options.menu_picture_padding
+	else
+		menu_scale = (state.scale or state.hidpi_scale or 1) * options.menu_scale
+		font_size = options.menu_font_size
+		hint_font_size = options.menu_hint_font_size
+		item_height = options.menu_item_height
+		min_width = options.menu_min_width
+		padding = options.menu_padding
+	end
 	self.menu_scale = menu_scale
-	self.font_size = round(options.menu_font_size * menu_scale * options.font_scale)
-	self.font_size_hint = round(options.menu_hint_font_size * menu_scale * options.font_scale)
-	self.item_height = round(options.menu_item_height * menu_scale)
+	self.font_size = round(font_size * menu_scale * options.font_scale)
+	self.font_size_hint = round(hint_font_size * menu_scale * options.font_scale)
+	self.item_height = round(item_height * menu_scale)
 	self.item_spacing = 0
-	self.min_width = round(options.menu_min_width * menu_scale)
+	self.min_width = round(min_width * menu_scale)
 	self.separator_size = round(1 * menu_scale)
 	self.separator_gap = round(options.menu_separator_gap * menu_scale)
 	self.scrollbar_size = round(2 * menu_scale)
-	self.padding = round(options.menu_padding * menu_scale)
+	self.padding = round(padding * menu_scale)
 	self.gap = round(2 * menu_scale)
 	self.radius = round(options.border_radius * menu_scale)
 	self.item_indent = round(options.menu_item_indent * menu_scale)

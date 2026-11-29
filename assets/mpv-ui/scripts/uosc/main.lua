@@ -75,17 +75,14 @@
 -- │     MOMOKA[menu-anchor]   只有右键/菜单键呼出的画面菜单带 momoka_anchor：在光标处弹出、不屏幕
 -- │                             居中、不压暗幕布（与集成模式的右键浮层一致）。选集/版本与字幕/音频
 -- │                             菜单同款：屏幕居中、幕布压暗（2026-11-29 用户令）
--- │     MOMOKA[menu-style]    独占菜单按集成模式（WinUI MenuFlyout）的风格与尺寸重画。2026-10-07 那道令是
--- │                             复刻参考项目的 lua 菜单；2026-11-29 用户令「参考集成模式的右键菜单风格和
--- │                             大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、版本列表
--- │                             大小修改独占模式的菜单大小」，逐项改成 Windows App SDK 2.3.9
--- │                             `generic.xaml` 的实测值：正文字号 14 DIP、行高 32、右列 12 DIP、勾选列 44、
--- │                             右缘 16、面板 padding 1、圆角 8、悬停白 6%（圆角 4）、分隔线留白 4；所有
--- │                             菜单统一同一档字（2026-11-29「字体大小也要统一」，不再给画面菜单单独收字号）。
--- │                             uosc 的字号要按 libass 的 72 DPI pt 折算：正文 \fs 18.67（14÷0.75）、
--- │                             右列 \fs 16（12÷0.75），直接写 14 会比集成明显小。
--- │                             缩放只跟 DPI（不再乘全屏/最大化 1.3，集成弹层不随全屏变大）。
--- │                             逐项映射见本文件选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
+-- │     MOMOKA[menu-style]    独占菜单的风格/尺寸分两档（2026-11-29 用户令）：
+-- │                             右键画面菜单按集成 MenuFlyout 的实测值——正文 12.75 DIP（\fs17，
+-- │                             集成 `EgSublineFontSize`）、右列 12 DIP（\fs16）、行高 32、内容最小宽
+-- │                             94＋padding 1＝96、勾选列 44、右缘 16、圆角 8、悬停白 6%、分隔线留白 4；
+-- │                             缩放只跟 DPI，不乘全屏/最大化 1.3。
+-- │                             字幕/音频/剧集/版本按 uosc 5.12——正文 17、右列 16、行高 36、最小宽 260、
+-- │                             padding 4；缩放乘 state.scale（含全屏/最大化 1.3）。两档共用上色、勾选列
+-- │                             与悬停形状。逐项映射见选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
 -- │   elements/TopBar.lua
 -- │     MOMOKA[topbar-back]   左上角返回按钮：退出 mpv＝回到外壳详情页（与集成模式左上角返回同位同义）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮（push_pin）：点它 cycle ontop（置顶这块 mpv 窗口）；状态画在
@@ -254,25 +251,20 @@ defaults = {
 	speed_step = 0.1,
 	speed_step_is_factor = false,
 
-	-- MOMOKA[menu-style] — 独占菜单按**集成模式（WinUI MenuFlyout）的实测尺寸**重画（2026-11-29 用户令
-	-- 「参考集成模式的右键菜单风格和大小修改独占模式右键菜单的风格和大小」＋「参考集成模式的剧集列表、
-	-- 版本列表大小修改独占模式的菜单大小」）。量取的来源是 Windows App SDK 2.3.9 的
-	-- `generic.xaml`（本机 NuGet：microsoft.windowsappsdk.winui/2.3.9/lib/native/Microsoft.UI/Themes/
-	-- generic.xaml）：`ControlContentThemeFontSize` 14、`MenuFlyoutThemeMinHeight` 32、
-	-- `MenuFlyoutPresenterThemePadding` 1、`MenuFlyoutItemMargin` 4,2,4,2、
+	-- MOMOKA[menu-style] — 独占菜单分两档（2026-11-29 用户令）：右键画面菜单跟集成模式
+	-- （WinUI MenuFlyout）同间距/字号；字幕/音频/剧集/版本跟 uosc 5.12 的弹窗大小。
+	-- 集成那档的来源是 Windows App SDK 2.3.9 的 `generic.xaml`（本机 NuGet：
+	-- microsoft.windowsappsdk.winui/2.3.9/lib/native/Microsoft.UI/Themes/generic.xaml）：
+	-- `MenuFlyoutThemeMinHeight` 32、`MenuFlyoutPresenterThemePadding` 1、`MenuFlyoutItemMargin` 4,2,4,2、
 	-- `MenuFlyoutItemThemePaddingNarrow` 11,4,11,7、`MenuFlyoutItemPlaceholderThemeThickness` 28、
 	-- `MenuFlyoutSeparatorThemePadding` 12,4,12,4、`OverlayCornerRadius` 8、`ControlCornerRadius` 4、
 	-- `MenuFlyoutItemKeyboardAcceleratorTextForeground`（TextFillColorSecondary，12px Caption）。
-	-- 逐项落点：勾选列 44＝presenter 1＋margin 4＋padding 11＋勾选位 28；右缘 16＝11＋4＋1；
-	-- 行高 32 与字号脱钩（集成那边是 MinHeight，不随字号缩行）；悬停白 6%
-	-- （SubtleFillColorSecondary #0FFFFFFF）叠在底板上，圆角 4；分隔线留白 4（12,4,12,4）。
-	-- 画面、剧集、版本与其余菜单统一正文 14 DIP（uosc \fs 18.67＝14÷0.75）、右列 12 DIP（\fs16），
-	-- 2026-11-29 用户令「字体大小也要统一」（先前单独给画面菜单收 12.75 的那一档撤掉）。libass 的 \fs 是
-	-- 72 DPI pt、WinUI FontSize 是 96 DPI px，差 0.75，不能直接写 14（见 PlayerPage.Chrome.cs 的实测量）。
-	--
-	-- **缩放只跟 DPI**：集成弹层在窗口/全屏/最大化下同样大（XAML 只跟 DPI），uosc 的 state.scale 却含
-	-- 全屏 1.3，直接乘上去会大一圈。这里改用 state.hidpi_scale；控制条、顶栏与其余控件仍走 state.scale，
-	-- 不受影响。menu_scale 仍是菜单自己的刻度（改一项不必跟着改缩放）。
+	-- 逐项落点两档共用：勾选列 44＝presenter 1＋margin 4＋padding 11＋勾选位 28；右缘 16＝11＋4＋1；
+	-- 悬停白 6%（SubtleFillColorSecondary #0FFFFFFF）、圆角 4；分隔线留白 4（12,4,12,4）。
+	-- 画面菜单：正文取集成 `EgSublineFontSize` 12.75 DIP（uosc \fs 17＝12.75×4/3）、右列 12 DIP（\fs 16）、
+	-- 行高 32、内容最小宽 94＋padding 1＝96；缩放只跟 DPI，不乘全屏/最大化 1.3。
+	-- 其余菜单：uosc 5.12 的正文 17、右列 16、行高 36、最小宽 260、padding 4；缩放乘 state.scale
+	-- （含全屏/最大化 1.3）。两档的 `menu_scale` 都是菜单自己的刻度（改一项不必跟着改缩放）。
 	--
 	-- 下列颜色直接交给 ASS，顺序为 BGR（例如集成底板 #13171C 写作 1C1713）。底板取集成弹层在本机的
 	-- 实拍落点 #13171C（PlayerMenuBrush #0C0E11 遮七成＋桌面亚克力）；uosc 画在视频上、没有亚克力可采，
@@ -280,13 +272,22 @@ defaults = {
 	menu_scale = 1,
 	-- 2026-11-29 晚用户令「复刻 https://github.com/tomasklaen/uosc 弹窗的大小」：按 uosc 5.12 默认
 	-- menu_item_height 36、menu_min_width 260、menu_padding 4、正文 36×0.48≈17、右列 17−1=16 落位。
-	-- 缩放改回 uosc 的 state.scale（含全屏/最大化 1.3）—— 上一轮「只跟 DPI」是配集成弹层用的，这一令
-	-- 要的是 uosc 的尺寸与放大关系。控制条/顶栏本来就走 state.scale，不受影响。
+	-- 缩放走 uosc 的 state.scale（含全屏/最大化 1.3）。控制条/顶栏本来就走 state.scale，不受影响。
 	menu_font_size = 17,
 	menu_hint_font_size = 16,
 	menu_item_height = 36,
 	menu_min_width = 260,
 	menu_padding = 4,
+	-- MOMOKA[menu-picture-style] — 右键画面菜单仍按集成模式 MenuFlyout 的实测值：正文 12.75 DIP
+	-- （集成 `ApplyCompactPictureMenu` 读 `EgSublineFontSize`；libass \fs＝12.75×4/3＝17）、右列 12 DIP
+	-- （\fs 16）、行高 32、内容最小宽 94（面板另加 padding 1＝96）、面板留白 1；缩放只跟 DPI，不乘
+	-- 全屏/最大化 1.3。2026-11-29 用户令「独占模式的右键菜单不行，要求做的跟集成模式一样 间距、字体大小
+	-- 啥的」；其余带标题的菜单仍走上面的 uosc 5.12 尺寸。
+	menu_picture_font_size = 17,
+	menu_picture_hint_font_size = 16,
+	menu_picture_item_height = 32,
+	menu_picture_min_width = 94,
+	menu_picture_padding = 1,
 	menu_item_indent = 44,
 	menu_item_pad_right = 16,
 	menu_item_padding = 24, -- 标题与右列（hint/▸）的间距，集成是 KeyboardAcceleratorTextBlock 的 Margin 左 24。

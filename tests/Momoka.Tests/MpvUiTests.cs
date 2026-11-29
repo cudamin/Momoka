@@ -580,9 +580,11 @@ internal static class MpvUiTests
         //     右键/菜单键呼出的画面菜单；选集/版本即便带了 momoka_anchor 也照字幕/音频菜单居中＋压暗。
         //     **同日晚「参考 uosc 加上标题」「去掉加载那一栏」**：恢复 MOMOKA[menu-title] 标题行，
         //     字幕/音频菜单不再传 load_command。
+        //     **同日晚「独占模式的右键菜单不行，要求做的跟集成模式一样 间距、字体大小啥的」**：
+        //     画面菜单回到集成 MenuFlyout 的 32 行高／96 总宽／fs19，其余带标题菜单仍按 uosc 5.12。
         //   · TopBar.lua 左上角返回按钮（MOMOKA[topbar-back]）：点它退出 mpv＝回到外壳详情页。
         // 都是运行期观感（三条离线探针固定走集成管线、不覆盖 uosc），这里只保证补丁没被 uosc 升级冲掉。
-        TestHarness.Test("独占模式菜单补丁（锚点/标题/无加载行）与左上角返回按钮都在", () =>
+        TestHarness.Test("独占模式菜单补丁（锚点/标题/无加载行/右键尺寸）与左上角返回按钮都在", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
@@ -612,6 +614,16 @@ internal static class MpvUiTests
                 "字幕菜单的「加载 / 打开文件」行又回来了");
             Assert.False(main.Contains("load_command = 'script-binding uosc/load-audio'"),
                 "音频菜单的「加载 / 打开文件」行又回来了");
+
+            // 2026-11-29 晚：右键画面菜单跟集成 MenuFlyout 同尺寸（32 行高／94 内容宽＋padding 1）。
+            Assert.True(main.Contains("MOMOKA[menu-picture-style]"),
+                "画面菜单的集成尺寸档丢了");
+            Assert.True(main.Contains("menu_picture_item_height = 32"),
+                "右键画面菜单的行高又变成 uosc 的 36 了");
+            Assert.True(main.Contains("menu_picture_min_width = 94"),
+                "右键画面菜单的最小宽又变成 uosc 的 260 了");
+            Assert.True(menu.Contains("if self.type == 'picture' then"),
+                "Menu.lua 不再按画面菜单切集成尺寸档");
 
             // 返回按钮：按钮定义在、图标是 arrow_back_ios（装箱 Material Icons Round 里确有此字形）。
             Assert.True(topbar.Contains("self.back_button"), "左上角返回按钮丢了：TopBar.lua 没有 back_button");
