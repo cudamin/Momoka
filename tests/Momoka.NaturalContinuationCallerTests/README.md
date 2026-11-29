@@ -1,5 +1,9 @@
 # R046 实际 VM 自然接续 caller：无窗口回归
 
+## 2026-11-29：独占换片签名摘除逐片输出项后的来源同步
+
+`LibMpvBackend.Baseline` 从「只掐尾部着色器链」改为再按 `InlineSwitch.IsFilmScoped` 摘掉逐片属性名（换片时由 `InlineSwitch.FilmScoped` 按新票重写）。本 fixture 提取的 `StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`OnNowPlayingChanged`、`LeavePlayer` 与 lease／取消控制流一字未动；差异只有该文件第 442 行起的 `Baseline` 与其 XML 注释（11 增 5 删）。其余 19 份 pin 逐份核对一致，只定点更新 `src/Momoka.Core/Playback/LibMpvBackend.cs` 的 SHA256（`50e166e5…` → `b65d410b…`），base/date、提取器与失败条件不变。同步后 `Run-Caller.ps1` 与 `Test-SourceExtraction.ps1` 的结果见本轮 PROGRESS。
+
 ## 2026-11-29：独占菜单对齐集成弹层的来源同步
 
 用户令「参考集成模式的剧集列表、版本列表大小修改独占模式的菜单大小」后，`PlayerViewModel.Events.cs` 只把独占的选集/版本菜单推送改成 `title=null`（集成那两只菜单没有标题行；行集、次序、勾选与回调值都没动），并同步两处 XML 注释。本 fixture 提取的 `StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`OnNowPlayingChanged`、`LeavePlayer` 等自然接续成员一字未动，其余 19 份 pin 逐份核对一致。只定点更新 `src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs` 的 SHA256（`975f71ac…` → `686f4e0d…`），base/date、提取器与失败条件不变。同步后重跑：`Run-Caller.ps1` **89/89、0 失败 0 跳过、退出 0**（`artifacts/r046-caller/verify-20261129-183900`）；`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，随后当前源重新零警告错误构建并再跑 **89/89**（`artifacts/r046-caller/extractor-20261129-183938`）。

@@ -9,7 +9,7 @@
     },
     {
       "path": "src/Momoka.Core/Playback/LibMpvBackend.cs",
-      "sha256": "50e166e568e276c11a4177193b2cb1f89d6df38de8099aa4d999b7a89b44fbbe"
+      "sha256": "b65d410be6c3a977771a0230f2bb7f86578956302741ea5e9fe5a248c97802a1"
     },
     {
       "path": "src/Momoka.Core/Playback/PlaybackContracts.cs",
