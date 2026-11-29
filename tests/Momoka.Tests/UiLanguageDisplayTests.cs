@@ -393,7 +393,7 @@ internal static class UiLanguageDisplayTests
             [
                 "PlayerCard", "CustomMpvConfigCard", "ResourceFilterCard", "ScreenshotCard", "VideoCard",
                 "ApplicableShaderCard", "ApplicableHdrCard", "BufferCard", "FrameInterpolationCard",
-                "TrailerCard", "DetailAppearanceCard", "DetailContentCard", "MoviePilotCard"
+                "TrailerCard", "DetailAppearanceCard", "DetailContentCard", "MoviePilotCard", "AniBtDownloadCard"
             ];
             string[] multiSections =
             [
@@ -427,7 +427,7 @@ internal static class UiLanguageDisplayTests
             {
                 "字幕字号", "弹幕不透明度（%）", "主页栏目顺序", "详情页显示模式", "MoviePilot 连接",
                 "长按快退倍率", "长按快进倍速", "直通 TrueHD", "其他语言", "其他字幕", "开机自启",
-                "自动切换深浅", "深色", "浅色"
+                "自动切换深浅", "深色", "浅色", "默认下载器", "下载目录"
             })
                 NoCjk("Static label: " + label, fixture.TranslateUiText(label));
             Assert.Equal("Subtitle font size", fixture.TranslateUiText("字幕字号"));

@@ -9,6 +9,8 @@ public sealed record MoviePilotResource
     public required string Title { get; init; }
     public string? RecognizedTitle { get; init; }
     public string DisplayTitle => string.IsNullOrWhiteSpace(RecognizedTitle) ? Title : RecognizedTitle;
+    /// <summary>这条资源由 AniBT 搜索构造，仍带着当时那趟 AniBT 结果的代次。</summary>
+    public bool IsAniBt => AniBtGeneration is not null;
     internal string ConnectionStamp { get; init; } = "";
     internal long? ConnectionGeneration { get; init; }
     internal long? AniBtGeneration { get; init; }

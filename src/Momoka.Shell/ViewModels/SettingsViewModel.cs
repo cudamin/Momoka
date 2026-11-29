@@ -233,6 +233,15 @@ public sealed partial class SettingsViewModel : PageViewModel
     private MoviePilotService? _moviePilot;
     private MoviePilotCredentials? _moviePilotCredentials;
     private SettingMoviePilotRow? _moviePilotRow;
+    private SettingSection? _aniBtDownloadCard;
+    private SettingChoiceRow? _aniBtDownloaderRow;
+    private SettingTextRow? _aniBtPathRow;
+    private SettingFactRow? _aniBtDownloadFact;
+    private CancellationTokenSource? _aniBtDownloadLoad;
+    private string _aniBtDownloadRowsStamp = "";
+    private string _aniBtDownloadLoadedStamp = "";
+    private string _aniBtDownloadFailedStamp = "";
+    private string _aniBtDownloadLoadingStamp = "";
     private UpdateClient? _updates;
     private SettingFontRow? _subtitleFont;
     private AudioDeviceCatalogue? _audioDevices;
@@ -864,6 +873,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         _active = false;
         _administrationLoads.Cancel();
+        CancelAniBtDownloadLoad();
         _ = FlushSettingsAsync();
         base.Cancel();
     }
@@ -874,6 +884,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         _active = false;
         _administrationPages.Clear();
         _administrationLoads.Dispose();
+        CancelAniBtDownloadLoad();
         _ = FlushSettingsAsync();
         base.Dispose();
     }
@@ -1198,6 +1209,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 着色器在 HDR 上方，缓冲在补帧上方（2026-11-17 用户令「缓冲设置单独一个卡片，放补帧上面」），补帧在最后。
         DetailCards.Clear();
         Sections.Clear();
+        CancelAniBtDownloadLoad();
+        _aniBtDownloadCard = null;
         AddCards(HomeSections());
         Sections.Add(InterfaceCard());
         Sections.Add(DetailAppearanceCard());
@@ -1224,6 +1237,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (Momoka.Danmaku.DandanPlayMatching.CanRender(Settings.Mpv)) AddCards(DanmakuSections());
         AddCards(ShortcutSections());
         Sections.Add(MoviePilotCard());
+        Sections.Add(AniBtDownloadCard());
         AddCards(ScrobblingSections());
         AddCards(AboutSections());
         RefreshDanmakuAvailability();
@@ -2707,6 +2721,12 @@ public sealed partial class SettingsViewModel : PageViewModel
             Save,
             TestMoviePilotAsync);
 
+        // 这一行只写 AniBtEnabled；「AniBT 下载」那张卡跟着这个开关收放，别让两处各说各的。
+        _moviePilotRow.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SettingMoviePilotRow.AniBtEnabled)) SyncAniBtDownloadCard();
+        };
+
         SyncMoviePilotSites();
 
         card = new SettingSection(MoviePilotCategory, MoviePilotCategory,
@@ -2729,7 +2749,178 @@ public sealed partial class SettingsViewModel : PageViewModel
     }
 
     /// <summary>设置页的活动期里连接状态变了：接入卡的站点行当场收放（见 <see cref="SyncMoviePilotSites"/>）。</summary>
-    internal void RefreshMoviePilotSites() => SyncMoviePilotSites();
+    internal void RefreshMoviePilotSites()
+    {
+        SyncMoviePilotSites();
+        SyncAniBtDownloadCard();
+    }
+
+    /// <summary>
+    /// 「AniBT 下载」卡：AniBT 资源点下载后，确认框里预先选好的下载器与保存目录（2026-11-29 用户令）。
+    /// 单独一张卡，不挤进已经很长的连接卡；连接不可用或 AniBT 关闭时整卡收起，值留在设置里。
+    /// </summary>
+    private SettingSection AniBtDownloadCard()
+    {
+        _aniBtDownloaderRow = null;
+        _aniBtPathRow = null;
+        _aniBtDownloadFact = null;
+        _aniBtDownloadRowsStamp = "";
+        _aniBtDownloadLoadedStamp = "";
+        _aniBtDownloadFailedStamp = "";
+        _aniBtDownloadCard = new SettingSection(MoviePilotCategory, "AniBT 下载",
+            "AniBT 资源下载确认时预先选好下载器和保存目录；「默认下载器」和留空表示沿用 MoviePilot 的配置。",
+            []);
+        SyncAniBtDownloadCard();
+        return _aniBtDownloadCard;
+    }
+
+    private void SyncAniBtDownloadCard()
+    {
+        var card = _aniBtDownloadCard;
+        if (card is null) return;
+        if (_moviePilot is not { Available: true } moviePilot || !Settings.MoviePilot.AniBtEnabled)
+        {
+            CancelAniBtDownloadLoad();
+            _aniBtDownloaderRow = null;
+            _aniBtPathRow = null;
+            _aniBtDownloadFact = null;
+            _aniBtDownloadRowsStamp = "";
+            _aniBtDownloadLoadedStamp = "";
+            _aniBtDownloadFailedStamp = "";
+            card.Rows.Clear();
+            return;
+        }
+
+        var stamp = moviePilot.ConnectionStamp;
+        if (_aniBtDownloadRowsStamp != stamp)
+        {
+            BuildAniBtDownloadRows(moviePilot, stamp);
+            _aniBtDownloadLoadedStamp = "";
+            _aniBtDownloadFailedStamp = "";
+        }
+
+        var wanted = new List<SettingRow>(3);
+        if (_aniBtDownloaderRow is { } downloader) wanted.Add(downloader);
+        if (_aniBtPathRow is { } path) wanted.Add(path);
+        if (_aniBtDownloadFact is { } fact) wanted.Add(fact);
+        for (var index = card.Rows.Count - 1; index >= 0; index--)
+        {
+            if (!wanted.Contains(card.Rows[index])) card.Rows.RemoveAt(index);
+        }
+        foreach (var row in wanted)
+        {
+            if (!card.Rows.Contains(row)) card.Rows.Add(row);
+        }
+
+        if (_aniBtDownloadLoadedStamp != stamp && _aniBtDownloadFailedStamp != stamp)
+            _ = LoadAniBtDownloadOptionsAsync(moviePilot, stamp);
+    }
+    private void BuildAniBtDownloadRows(MoviePilotService moviePilot, string stamp)
+    {
+        _aniBtDownloadRowsStamp = stamp;
+        var preference = moviePilot.AniBtDownloadPreference();
+        var downloaderChoices = AniBtDownloaderChoices(moviePilot, preference.Downloader, null);
+        var selected = downloaderChoices.FirstOrDefault(choice => choice.Label == preference.Downloader)
+            ?? downloaderChoices[0];
+        _aniBtDownloaderRow = new SettingChoiceRow("默认下载器",
+            "「默认下载器」表示沿用 MoviePilot 的下载器设置。", downloaderChoices, selected, Save,
+            () => _aniBtDownloaderRow?.Restate("「默认下载器」表示沿用 MoviePilot 的下载器设置。"));
+        _aniBtPathRow = new SettingTextRow("下载目录", AniBtPathNote(null), "自动", preference.SavePath,
+            value =>
+            {
+                var trimmed = value.Trim();
+                moviePilot.SetAniBtDownloadPreference(savePath: trimmed);
+                return trimmed;
+            }, Save);
+    }
+
+    private static List<SettingChoice> AniBtDownloaderChoices(MoviePilotService moviePilot, string saved,
+        IReadOnlyList<string>? serverNames)
+    {
+        var choices = new List<SettingChoice>
+        {
+            new("默认下载器", () => moviePilot.SetAniBtDownloadPreference(downloader: ""))
+        };
+        var names = serverNames ?? (saved.Length > 0 ? new[] { saved } : Array.Empty<string>());
+        foreach (var name in names)
+            choices.Add(new(name, () => moviePilot.SetAniBtDownloadPreference(downloader: name)));
+        return choices;
+    }
+
+    private static string AniBtPathNote(IReadOnlyList<string>? paths)
+    {
+        var note = UiText.Translate("留空表示使用 MoviePilot 的下载目录。");
+        if (paths is null) return note;
+        if (paths.Count == 0)
+            return note + " " + UiText.Translate("MoviePilot 还没有配置下载目录，也可以直接填下载器上的绝对路径。");
+        var known = string.Join("、", paths.Take(8)) + (paths.Count > 8 ? " 等" : "");
+        return note + " " + UiText.Format("MoviePilot 上已有的目录：{0}。", known);
+    }
+
+    private async Task LoadAniBtDownloadOptionsAsync(MoviePilotService moviePilot, string stamp)
+    {
+        if (_aniBtDownloadLoadedStamp == stamp || _aniBtDownloadFailedStamp == stamp) return;
+        if (_aniBtDownloadLoadingStamp == stamp) return;
+        CancelAniBtDownloadLoad();
+
+        var downloaderRow = _aniBtDownloaderRow;
+        var pathRow = _aniBtPathRow;
+        if (downloaderRow is null || pathRow is null) return;
+
+        _aniBtDownloadLoad = new CancellationTokenSource();
+        var token = _aniBtDownloadLoad.Token;
+        _aniBtDownloadLoadingStamp = stamp;
+        try
+        {
+            var choices = await moviePilot.DownloadChoicesAsync(token).ConfigureAwait(true);
+            if (token.IsCancellationRequested || !_active || _disposed) return;
+            if (!ReferenceEquals(downloaderRow, _aniBtDownloaderRow) || !ReferenceEquals(pathRow, _aniBtPathRow)) return;
+            if (_aniBtDownloadRowsStamp != stamp || !ReferenceEquals(moviePilot, _moviePilot)
+                || !moviePilot.IsCurrentConnection(stamp)) return;
+
+            var saved = moviePilot.AniBtDownloadPreference().Downloader;
+            var downloaderChoices = AniBtDownloaderChoices(moviePilot, saved, choices.Downloaders);
+            var selected = downloaderChoices.FirstOrDefault(choice => choice.Label == saved) ?? downloaderChoices[0];
+            downloaderRow.Fill(downloaderChoices, selected);
+            downloaderRow.Restate(saved.Length > 0 && !choices.Downloaders.Contains(saved, StringComparer.Ordinal)
+                ? UiText.Format("上次保存的下载器「{0}」已不在 MoviePilot 的下载器列表中；AniBT 下载会使用默认下载器。", saved)
+                : "「默认下载器」表示沿用 MoviePilot 的下载器设置。");
+            pathRow.Restate(AniBtPathNote(choices.Paths));
+
+            _aniBtDownloadLoadedStamp = stamp;
+            _aniBtDownloadFailedStamp = "";
+            _aniBtDownloadFact = null;
+            SyncAniBtDownloadCard();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (token.IsCancellationRequested || !_active || _disposed) return;
+            if (!ReferenceEquals(downloaderRow, _aniBtDownloaderRow) || !ReferenceEquals(pathRow, _aniBtPathRow)) return;
+            if (!ReferenceEquals(moviePilot, _moviePilot) || !moviePilot.Available) return;
+            _aniBtDownloadFailedStamp = stamp;
+            _aniBtDownloadFact = new SettingFactRow("AniBT 下载选项",
+                "MoviePilot 的下载器或保存目录没读回来；下载仍会使用已保存的默认值。", "", "重试", () =>
+                {
+                    _aniBtDownloadFailedStamp = "";
+                    _aniBtDownloadLoadedStamp = "";
+                    SyncAniBtDownloadCard();
+                });
+            Notify(UiText.Translate("读取 AniBT 下载选项失败"), Failure.Describe(error), InfoBarSeverity.Warning);
+            SyncAniBtDownloadCard();
+        }
+        finally
+        {
+            if (_aniBtDownloadLoadingStamp == stamp) _aniBtDownloadLoadingStamp = "";
+        }
+    }
+
+    private void CancelAniBtDownloadLoad()
+    {
+        _aniBtDownloadLoad?.Cancel();
+        _aniBtDownloadLoad = null;
+        _aniBtDownloadLoadingStamp = "";
+    }
 
     /// <summary>测试已保存的当前配置，共享连接状态；只记录测试时间，不替用户打开功能开关。</summary>
     private async Task<string> TestMoviePilotAsync(CancellationToken cancellationToken)

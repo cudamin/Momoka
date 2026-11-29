@@ -551,9 +551,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Descendants(avatarBrowser).OfType<Border>().Where(border => border.Name == "GroupLogoSurface")
                 .All(border => border.Visibility == Visibility.Collapsed),
                 "AniBT 头像加载失败后没有完整收起头像容器");
+            service.SetAniBtDownloadPreference("动画下载器", "/downloads/anime");
             var cancelled = row.DownloadCommand.ExecuteAsync(null);
             var dialog = await DownloadDialogAsync();
             await UntilAsync(() => !dialog.ViewModel.Busy);
+            Require(dialog.ViewModel.Downloader == "动画下载器" && dialog.ViewModel.SavePath == "/downloads/anime",
+                "AniBT 下载确认框没有预选设置里的默认下载器与目录");
             Require(dialog.DefaultButton == ContentDialogButton.None && !dialog.ViewModel.NoticeOpen,
                 "AniBT 下载确认未正确载入选项或普通回车会触发默认按钮");
             Require(dialog.ViewModel.CanSubmit && dialog.ViewModel.Options.Media is null, "未识别的 AniBT 资源不能按默认方式下载");
