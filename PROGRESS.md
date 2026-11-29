@@ -6,7 +6,7 @@
 
 **验证。** Shell Debug/x64 与 Release/x64 构建 0 警告 0 错误；`Momoka.Tests` 5447/5447、0 失败 0 跳过；`Momoka.PageContractTests` 439/439；文档链接、命令语法、diff 空白检查通过。`probe-gate.ps1 -Section moviepilot,anibt -Baseline <主树 20261129-161500-all 报告>`：41 项、40 通过、1 条已知红（主页订阅混排轮播折叠阈值漂移，非本批），新增红 0；`AniBT 搜索、资源、取消下载和连接隔离` 转为通过，其中核对了设置页写入的默认值，以及 AniBT 下载确认框显示保存的下载器与目录。报告 `artifacts/probes/20261129-220119-moviepilot-anibt`。首次运行曾因其他工作树的 `Momoka.exe` 占用单实例与桌面被阻断，等待其退出后重跑，未结束他人进程。
 
-**发布与待合并。** `publish.ps1 -Shortcut -ShortcutName 'AniBT下载'` 通过：549 文件／291.9 MB，批准 mpv 清单 60，桌面 `AniBT下载.lnk` 回读指向本树发布件；探针修正后用 `-NoArchive` 重发同一目录。分支与工作树保留，合入 master 后需重新构建、跑受影响探针并发布主树，当前未销账。
+**发布与待合并。** `publish.ps1 -Shortcut -ShortcutName 'AniBT下载'` 通过：549 文件／291.9 MB，批准 mpv 清单 60，桌面 `AniBT下载.lnk` 回读指向本树发布件；探针修正后再次全量发布（含 ZIP），快捷方式指向同一目录。分支与工作树保留，合入 master 后需重新构建、跑受影响探针并发布主树，当前未销账。
 
 ## 2026-11-29 独占换片：逐片输出项退出启动签名（切换集数／版本不关窗）
 
