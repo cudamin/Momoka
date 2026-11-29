@@ -14,7 +14,7 @@
 
 **验证。** Shell Release x64 0 警告 0 错误；主测试 **5441/5441**、0 失败 0 跳过；页面契约夹具 **43/43**；`quality.ps1` **9/9**（`artifacts/quality/20261129-213914`，重复率 69 段／0.47%，架构 7/7）；`publish.ps1 -NoArchive -Shortcut -ShortcutName '订阅详情流光'` 通过（549 文件／291.8 MB，批准 mpv 清单 60），桌面 `订阅详情流光.lnk` 回读指向本树 `artifacts/publish/win-x64`；moviepilot 探针 **37/39**（`artifacts/probes/20261129-212759-moviepilot`），对 master 基线 `analyze` 出「已知红 2、新增红 0」（`artifacts/probes/20261129-212815-moviepilot-calendar`）。跑主测试时撞到一次环境红：另一个工作树的 `--self-check` 实例正持有当前用户的自检互斥量，16 条 `SelfCheck*` 全红；等它退出后复跑全绿，与本批改动无关。
 
-**分支与合并。** 独立工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-shimmer/Momoka`，分支 `doubao/subscription-detail-shimmer`（基点本地 `master` `5cb0643`）。按用户令「合并」以 `--no-ff` 合入 `master`；仅合并，不重新发布主树体验版。批次台账登记 169，待统一验证。
+**分支与合并。** 独立工作树 `C:/Users/89400/.doubao/worktrees/subscription-detail-shimmer/Momoka`，分支 `doubao/subscription-detail-shimmer`（基点本地 `master` `5cb0643`）。按用户令「合并」以 `--no-ff` 合入 `master`（`cba0809`；合并前 master 已推进到 `b0a717f`，唯一冲突在 PROGRESS 顶部，按新条目在上拼接）。合并后 Shell Release/x64、`Momoka.Tests` 构建 0 警告 0 错误，主测试 **5443/5443**、0 失败 0 跳过，`quality.ps1` **9/9**（`artifacts/quality/20261129-220426`）。仅合并，未重新发布主树体验版；批次台账顺延 170（169 已被菜单批次占用）。
 
 ## 2026-11-29 独占换片：逐片输出项退出启动签名（切换集数／版本不关窗）
 
