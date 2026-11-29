@@ -1,3 +1,19 @@
+## 2026-11-30 副标题前缀「└」与正文同斜（合成倾斜，两模式一致）
+
+用户上一批把左上角副标题换成 Arial「真斜体」之后实拍反馈「后面的字倒是斜体了，前面的哪个L还是啥的不是斜的」，随后给了上游 uosc 源码链接要求「验收时要求和上游源码一样」，最后拍板「你改吧，让└和旁边的字体看上去一样斜就可以」—— 即接受这一处偏离上游的结构，只要看上去同斜。工作树主树 `C:\Users\89400\Momoka`，分支 `doubao/subline-trunk-slant`（基点 master `8ade174`），尚未合并。
+
+**为什么只换字没用。** Arial 的斜体字面把框线 U+2514 按**正体**设计（框线要能竖着拼接，语义要求它不歪），所以正文斜了、前缀还是端正的；上一轮把整行换成 Arial 真斜体，反而把这个现象暴露出来。上游 uosc 5.12 的章节行（`elements/TopBar.lua` L367-382）只有整串一个 `italic = true`，并不单独处理前缀 —— 上游看上去「整行都斜」是因为它用 osd-font（本机是雅黑，没有斜体字面）走 libass 的合成倾斜，框线跟着一起被推歪。本项目的副标题是照它搬来的（`MOMOKA[topbar-subline-branch]`）。
+
+**改法。** 前缀单独走**没有斜体字面**的 Microsoft YaHei UI，让渲染器给它合成倾斜：独占侧 `assets/mpv-ui/scripts/uosc/elements/TopBar.lua` 里把画字那一串换成 `{\fnMicrosoft YaHei UI}└{\fnArial} ` 加正文（`MOMOKA[topbar-subline-prefix-italic]`），画完前缀用 `\fnArial` 切回正文那支字；量宽仍按整串在 Arial 下算（雅黑的「└」比 Arial 窄 1~2px，玻璃的 padding 够容），框宽因此没变（探针实测 390px，与改前同值）。集成侧 `PlayerPage.xaml` 把那个 `Run` 换成 `FontFamily="Microsoft YaHei UI" FontStyle="Italic"`，WinUI/DirectWrite 走同一条合成路径。
+
+**量到的角度。** 独占侧 libmpv 实拍（`work/probe-topbar-look.py patched`）前缀竖笔 y41→y46 质心 x 23.08→21.49，斜率 ≈0.32；集成侧自检帧（`--self-check --dump-ui` 里临时取样，2560×1440）前缀竖笔斜率 ≈0.33，正文 Arial 真斜体按字面是 0.21。两边同向、同量级（差 0.01），比正文略陡 6°；字号 12.75px 时前缀只有 7px 高，这点差落在半个像素里，看上去就是「一起斜」。顺带更正上一轮的一句口误：Constantia / Segoe UI 都**没有** U+2514（会回落到别的字体），不能拿它们「借」斜体转角，这一轮只用雅黑。
+
+**测试。** Lua 用例改名并加断言（`subline draws in a real italic family, with a synthetic-italic prefix`）：除原来的 `\fnArial` 与 `\i1`，还要找到 `{\fnMicrosoft YaHei UI}└{\fnArial}` 这一串，防止将来升级 uosc 时把前缀那一段冲掉；`MpvUiTests` 的源码守卫同样加一条（找不到 `MOMOKA[topbar-subline-prefix-italic]` 就红）。集成侧在 `PlayerPage.SelfCheck.Chrome.cs` 的剧名那一段加一条：`SubtitleText` 的第一个 `Run` 必须以「└」开头、字体是 Microsoft YaHei UI、样式是 Italic —— 这一条正是靠自检实跑才敢说「WinUI 真的给雅黑合成了倾斜」，静态读代码看不出。
+
+**验证。** Shell Release **0 警告 0 错误**；`quality.ps1` **9/9**（`artifacts/quality/20261130-004117`，重复率 69 段／0.47%）；主测试 **5455/5455**、0 失败 0 跳过；`tools/test-uosc.py` **75 项 0 失败**；`run-regressions.ps1 -Suite Momoka.ProbeFinalizationTests` **133/133**；发布 `publish.ps1` 通过（**549 文件／291.9 MB**，批准 mpv 清单 60 个文件，`TopBar.lua` 的 size/SHA256 已按新内容重钉）。`probe-gate.ps1 -Profile player` 跑三遍（`artifacts/probes/20261130-010115-player`、`…-010346-player`、`…-010533-playback`）：22 项 16 过 6 红，红项与改前基线 `artifacts/probes/20261129-161500-all/shell-probe.json` 对照后为已知 5 条（播放返回主页不补播入场、集成跳过按钮、性能三条）+ 1 条环境红（弹幕热力实屏取色），无一条落在本批改动的路径上；不带 `-Baseline` 跑时工具把每条红都算「新增」，所以只看「新增红」这个数会误判。闸门 4 `selfcheck-diff.ps1` **191 项、1 失败**（「播放回来那一页」返回后滚动位置 334），**同一把尺在去掉本批改动的对照构建上复现同一句失败**（`artifacts/selfcheck/run-d2c18221146c4a9fa4f8f47364bc1b0c`，本批件 `run-c9c30eb943bc4a039ffde2dd7b457759`），判定为环境红、与本批无关。
+
+**代价与待验。** 前缀的倾角（≈0.32）比正文 Arial 真斜体（0.21）略陡，靠「字号小、看不出来」撑着；若哪天有人要像素级同角，得改成显式剪切（ASS `\fax0.2126` ＋ XAML 侧拆成独立 `TextBlock` 加 `SkewTransform -12°`），那会把单行拆成两块、牵动字号赋值与裁剪。真机上的观感（窗口档 12.75px／全屏档 16.5px、150% DPI、浅色与高对比）只在本机两档截图看过，其他 DPI 与主题未验；未推远端。
+
 ## 2026-11-29 订阅库拆成「详情／订阅／热门订阅」三标签，主页两排开入口
 
 用户给三张图并要求订阅库照本项目媒体库「混合内容」页标题右侧三颗胶囊的样子加三个标签，同时把主页订阅排的封面点击改为进订阅详情、两排标题改为进订阅库。工作树即主树 `C:\Users\89400\Momoka`，分支 `doubao/subscription-library-tabs`（基点 master `e4ab3f8`），产品提交 `b193028`，按用户令「做好了合并」以 `--no-ff` 合入 master（`8c897b3`）；台账条目 172（171 AniBT、170 订阅详情流光，编号冲突时本批顺延）。

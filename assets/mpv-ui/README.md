@@ -161,9 +161,15 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
      都用带前缀的那一串，框宽跟着一起宽）。
      **2026-11-29 用户令「真斜体」**：这一行单独换用 **Arial**（`MOMOKA[topbar-subline-font]`）—— 雅黑
      只有合成倾斜，Arial 有真斜体字面，也自带「└」与「·」（Segoe UI 缺 U+2514，会回落到另一支，别换）；
-     量宽同批认 `opts.font`（`lib/text.lua` 的 `text_width` 与缓存都按字体分档），否则玻璃框会照全局字体
      量、按 Arial 画。只动这一行，`osd-font` 仍是 Microsoft YaHei（菜单、时间码、主标题不变）；集成模式
      同值见 `Styles.xaml` 的 `EgSublineFontFamily`，两头一起改。
+     **2026-11-30 用户令「让└和旁边的字体看上去一样斜」**：前缀「└」单独切回**没有斜体字面**的
+     Microsoft YaHei UI（`MOMOKA[topbar-subline-prefix-italic]`）。原因是 Arial 的斜体字面把框线 U+2514
+     按**正体**设计（框线要能竖着拼接），换了真斜体之后正文斜了、前缀还是正的 —— 用户 2026-11-30 实拍
+     指出「前面的⼕不是斜的」。雅黑没有斜体字面，libass 会给它做合成倾斜，倾斜就只落在前缀身上；画完
+     前缀用 `{\fnArial}` 切回正文那支字。实测合成角 ≈0.32（集成那头 WinUI/DirectWrite 同一条路，
+     也 ≈0.32，两模式观感一致，比 Arial 真斜体的 0.21 略陡，但 7px 高的字形上看不出差）。量宽仍按整串
+     在 Arial 下算（雅黑的「└」比 Arial 窄 1~2px，玻璃留的 padding 够容），所以框宽没变（390px）。
    - **右上角另一颗：置顶**（`MOMOKA[topbar-pin]`，用户令 2026-09-28 晚「给独占模式右上角也加个置顶
      图标」）：排在窗口三颗的**左边**，与集成模式那一排同序（置顶、最小化、最大化、关闭）；点它
      `cycle ontop` ＝把这扇 mpv 窗口置顶 —— **不经过宿主**，宿主那头的 `TopMost` 管的是它自己的主窗口
