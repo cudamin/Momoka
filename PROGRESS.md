@@ -17299,3 +17299,17 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **边界。** 只改注释、归属文档与载荷摘要，不改 uosc 逻辑；未编译应用、未跑探针、未发布或刷新快捷方式、未推送。
 
 提交在临时分支 `codex/uosc-license-notice`（`5b39f45`），已 `--no-ff` 合入本地 master（`070efed`）并删除分支；未推送。
+
+## 2026-11-29 独占模式右键画面菜单按集成 PictureMenu 对齐（分支工作树）
+
+用户先问「独占模式的字体怪怪的都看不清，你确定它和集成模式是同字体同字号吗？」，补两张对比图后令「要求验收时候菜单一模一样，以集成模式的菜单为准，独占模式保持使用 lua 脚本」，并要求新增工作树分支。工作树 `C:/Users/89400/.doubao/worktrees/exclusive-menu-typography`，分支 `doubao/exclusive-menu-typography`，基点 master `bf97944`；只改独占 uosc 的 Lua 与 OSD 字体，集成模式 XAML 未动。
+
+**先量集成，不猜模板。** `--probe-shell --probe-section playback` 在 `PlayerPage.PictureMenu` 上读 ActualWidth/ActualHeight：presenter **211×264**、padding `0,2,0,2`、1px 边框、圆角 8；8 行里 6 行 30 高，`播放信息…`/`弹幕设置…` 两条纯动作行 **33**；分隔槽 3；正文 TextBlock 12.75/x=43/y=6；勾 12×12/x=15；▸ 12×18/x=182；`Ctrl + I` 文块 12px、x=159..193、y=176..184。`generic.xaml` 写的 MinHeight 32、ItemMargin 4,2 与实际不符，弃用模板值。
+
+**改法。** `MpvUi.OsdFont` 由 `Microsoft YaHei` 改 `Microsoft YaHei UI`（与 `ContentControlThemeFontFamily` 同名；字符宽度相同，小字号笔画更实）。uosc 画面菜单：`\fs 16`＋0.1px 同色描边、右列 `\fs 14`、行高 30/33、横向 padding 0＋纵向 3、分隔槽 3/左右让 13、文字列 43、右缘 16、悬停只让 1px、底色 `#151719`、边框 `#595959`、右列 `#C5C5C5`、勾/▸ 用 Segoe Fluent E73E/E974 的 13 ASS；宽度估算乘 0.8 抵 CJK 估宽。纯动作行由宿主 `UoscMenuItem` 新增 `plain:true`（`版本…`/`播放信息…`/`弹幕设置…`）显式标出 —— 实测证伪了「用 `active == nil` 区分」：序列化会为每行写 `active:false`，真实菜单会退回 254 高。
+
+**实拍。** 同一份 8 行 JSON 经真 libmpv＋uosc 注入：面板 **211×264**（与集成同尺寸），文字 x=43，行槽 30/33，勾 9×7（集成 10×6，1px 内），▸ 4×8 且 bbox x187-190 与集成完全一致，`Ctrl + I` bbox 159..193 × 176..184 与集成逐像素同位，底色 `(21,23,25)`、边框 `(87,87,86)`（集成 89）。并排 `work/menu-parity/compare-final-1x.png`、3× `compare-final-3x.png`；最终单图 `final-picture9.png`。字体仍是唯一近似项：独占文字中间调像素多于集成（`导航` bright 141/mid 54 vs 134/34），是 libass 无 hinting 的固有差，0.1px 描边为可读性取舍。
+
+**验证。** `py tools/test-uosc.py` **75/75**；`Momoka.Tests` Release/x64 **5455/5455、0 失败 0 跳过**（含 `osd-font`、`plain` 宿主标记与 Lua 几何断言）；Shell Release/x64 **0 警告 0 错误**；`probe-gate -Section playback` 10 项 8 过、2 条既有红（`播放返回主页不补播入场`、`集成跳过按钮单行…`，与主树 16:27 全量报告同名同栈），对基线 **新增红 0**（`artifacts/probes/20261130-003528-playback`）。临时菜单探针代码已删除，工作树只剩 6 个受控文件改动。
+
+**未做。** 未在真实右键路径（C# 推真实 JSON → uosc）点开复核，证据来自同一 JSON 形状的注入探针；未验 1.25/1.5 DPI、Win10 无 SegoeIcons 的 MDL2 回退、真实悬停动画、其余 14 行根菜单。未提交、未合并（等待合并授权）；未跑完整质量闸门、发布、自检与实屏验收。

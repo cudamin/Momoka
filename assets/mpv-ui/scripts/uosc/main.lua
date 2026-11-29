@@ -76,13 +76,14 @@
 -- │                             居中、不压暗幕布（与集成模式的右键浮层一致）。选集/版本与字幕/音频
 -- │                             菜单同款：屏幕居中、幕布压暗（2026-11-29 用户令）
 -- │     MOMOKA[menu-style]    独占菜单的风格/尺寸分两档（2026-11-29 用户令）：
--- │                             右键画面菜单按集成 MenuFlyout 的实测值——正文 12.75 DIP（\fs17，
--- │                             集成 `EgSublineFontSize`）、右列 12 DIP（\fs16）、行高 32、内容最小宽
--- │                             94＋padding 1＝96、勾选列 44、右缘 16、圆角 8、悬停白 6%、分隔线留白 4；
--- │                             缩放只跟 DPI，不乘全屏/最大化 1.3。
+-- │                             右键画面菜单按集成 PictureMenu 的运行时实测值——正文 \fs16＋0.1px 同色描边
+-- │                             （集成 `EgSublineFontSize` 12.75；字宽/亮像素对齐见下方选项注释）、
+-- │                             右列 \fs14、行高 30（纯动作行 33）、面板 211×264、勾选列 43、右缘 16、圆角 8、
+-- │                             悬停白 6% 且只让 1px 边框、分隔槽 3；缩放只跟 DPI，不乘全屏/最大化 1.3。
 -- │                             字幕/音频/剧集/版本按 uosc 5.12——正文 17、右列 16、行高 36、最小宽 260、
--- │                             padding 4；缩放乘 state.scale（含全屏/最大化 1.3）。两档共用上色、勾选列
--- │                             与悬停形状。逐项映射见选项区 MOMOKA[menu-style]，几何与上色在 Menu.lua 同名槽。
+-- │                             padding 4；缩放乘 state.scale（含全屏/最大化 1.3）。两档共用勾选列与悬停形状，
+-- │                             画面菜单的底色/边框/右列色按集成实拍另设。逐项映射见选项区 MOMOKA[menu-style]，
+-- │                             几何与上色在 Menu.lua 同名槽。
 -- │   elements/TopBar.lua
 -- │     MOMOKA[topbar-back]   左上角返回按钮：退出 mpv＝回到外壳详情页（与集成模式左上角返回同位同义）
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮（push_pin）：点它 cycle ontop（置顶这块 mpv 窗口）；状态画在
@@ -253,16 +254,14 @@ defaults = {
 
 	-- MOMOKA[menu-style] — 独占菜单分两档（2026-11-29 用户令）：右键画面菜单跟集成模式
 	-- （WinUI MenuFlyout）同间距/字号；字幕/音频/剧集/版本跟 uosc 5.12 的弹窗大小。
-	-- 集成那档的来源是 Windows App SDK 2.3.9 的 `generic.xaml`（本机 NuGet：
-	-- microsoft.windowsappsdk.winui/2.3.9/lib/native/Microsoft.UI/Themes/generic.xaml）：
-	-- `MenuFlyoutThemeMinHeight` 32、`MenuFlyoutPresenterThemePadding` 1、`MenuFlyoutItemMargin` 4,2,4,2、
-	-- `MenuFlyoutItemThemePaddingNarrow` 11,4,11,7、`MenuFlyoutItemPlaceholderThemeThickness` 28、
-	-- `MenuFlyoutSeparatorThemePadding` 12,4,12,4、`OverlayCornerRadius` 8、`ControlCornerRadius` 4、
-	-- `MenuFlyoutItemKeyboardAcceleratorTextForeground`（TextFillColorSecondary，12px Caption）。
-	-- 逐项落点两档共用：勾选列 44＝presenter 1＋margin 4＋padding 11＋勾选位 28；右缘 16＝11＋4＋1；
-	-- 悬停白 6%（SubtleFillColorSecondary #0FFFFFFF）、圆角 4；分隔线留白 4（12,4,12,4）。
-	-- 画面菜单：正文取集成 `EgSublineFontSize` 12.75 DIP（uosc \fs 17＝12.75×4/3）、右列 12 DIP（\fs 16）、
-	-- 行高 32、内容最小宽 94＋padding 1＝96；缩放只跟 DPI，不乘全屏/最大化 1.3。
+	-- 集成那档以 **运行时量测** 为准（2026-11-29 ActualWidth/ActualHeight，`generic.xaml` 的模板值与 2.3.9
+	-- 实际渲染对不上：MinHeight 写 32、实测 30；ItemMargin 写 4,2 实测 0；分隔槽实测 3）：
+	-- presenter 211×264、padding 0,2,0,2、1px 边框、圆角 8；item 30 高（两条纯动作行 33）、正文 12.75、
+	-- 文字 x=43、勾 x=15/12px、▸ x=182/12px、右缘距 16；分隔线左右让 13。
+	-- 逐项落点两档共用：勾选列 43＝border 1＋item padding 11＋勾选位 28＋3；右缘 16；
+	-- 悬停白 6%（SubtleFillColorSecondary #0FFFFFFF）、圆角 4；画面菜单悬停只让 1px 边框。
+	-- 画面菜单：正文用 \fs 16＋0.1px 同色描边校准到集成的 12.75（实测见下方选项注释）、右列 \fs 14
+	-- （集成 12px Caption）、行高 30/33、横向 padding 0＋纵向 3；缩放只跟 DPI，不乘全屏/最大化 1.3。
 	-- 其余菜单：uosc 5.12 的正文 17、右列 16、行高 36、最小宽 260、padding 4；缩放乘 state.scale
 	-- （含全屏/最大化 1.3）。两档的 `menu_scale` 都是菜单自己的刻度（改一项不必跟着改缩放）。
 	--
@@ -278,20 +277,52 @@ defaults = {
 	menu_item_height = 36,
 	menu_min_width = 260,
 	menu_padding = 4,
-	-- MOMOKA[menu-picture-style] — 右键画面菜单仍按集成模式 MenuFlyout 的实测值：正文 12.75 DIP
-	-- （集成 `ApplyCompactPictureMenu` 读 `EgSublineFontSize`；libass \fs＝12.75×4/3＝17）、右列 12 DIP
-	-- （\fs 16）、行高 32、内容最小宽 94（面板另加 padding 1＝96）、面板留白 1；缩放只跟 DPI，不乘
-	-- 全屏/最大化 1.3。2026-11-29 用户令「独占模式的右键菜单不行，要求做的跟集成模式一样 间距、字体大小
-	-- 啥的」；其余带标题的菜单仍走上面的 uosc 5.12 尺寸。
-	menu_picture_font_size = 17,
-	menu_picture_hint_font_size = 16,
-	menu_picture_item_height = 32,
+	-- MOMOKA[menu-picture-style] — 右键画面菜单（uosc 的「画面」子菜单）按集成 PictureMenu 的运行时量测：
+	-- 2026-11-29 用 `--probe-shell --probe-section playback` 的 `MenuFlyoutPresenter`/Item ActualHeight 读数：
+	-- 面板 211×264（内容 209，presenter padding 0,2,0,2＋1px 边框），行高 30（两条纯动作行 33），
+	-- 分隔槽 3，正文 TextBlock 字号 12.75、x=43，勾 x=15/12px，▸ x=182/12px，右缘距 16。
+	-- 独占这边字号按实拍校准：`\fs 17` 量出「导航」ink 27×13、集成 26×12，改 `\fs 16` 后再加 0.1px 同色描边，
+	-- 得 25×13、亮像素 161（集成 150）；宽度估算乘 0.8 抵掉 text_width 对 CJK 的高估，面板落到 211。
+	-- 缩放只跟 DPI，不乘全屏/最大化 1.3；其余带标题的菜单仍走上面的 uosc 5.12 尺寸。
+	menu_picture_font_size = 16,
+	-- 集成右列是 12px Caption；\fs16 量到「Ctrl + I」宽 40、集成 35，缩到 \fs14 同宽。
+	menu_picture_hint_font_size = 14,
+	-- 2026-11-29 运行时量测（PictureMenu 的 MenuFlyoutPresenter/Item ActualHeight）：行内容高 30（不是
+	-- `MenuFlyoutThemeMinHeight` 32；播放信息…/弹幕设置… 两条纯动作行 33），item margin 实际 0，
+	-- presenter 上下 padding 2、左右 0＋1px 边框。独占这边行高逐行照抄，不再加 item margin。
+	menu_picture_item_height = 30,
+	-- 纯动作行（无子菜单、无图标、不带勾选）按集成 MenuFlyoutItem 的 33 高。
+	menu_picture_plain_item_height = 33,
 	menu_picture_min_width = 94,
-	menu_picture_padding = 1,
-	menu_item_indent = 44,
+	-- 横向 0（presenter padding 左右 0＋1px 边框）、纵向 3（padding 2＋边框 1）：
+	-- 8 行 30/33＋4 条分隔槽 3＝258，加纵向 6＝264；宽 209＋2＝211。
+	menu_picture_padding_x = 0,
+	menu_picture_padding_y = 3,
+	-- 集成 MenuFlyoutSeparator 实测高 3（线 1＋上下各 1，padding -4,1,-4,1），线左右各让 13
+	-- （presenter 1＋padding 12）。uosc 默认 16、上下各 4。
+	menu_picture_separator_inset = 13,
+	menu_picture_separator_gap = 1,
+	-- CJK 的布局估宽 / 实画宽（见 Menu.lua update_content_dimensions 的说明）。
+	menu_picture_width_factor = 0.8,
+	-- 集成画面菜单实拍取色：底色 #151719、1px 边框 #595959、右列 #C5C5C5（其余菜单沿用上面的暖灰）。
+	-- ASS 颜色是 BGR，故写成 191715 / 595959 / C5C5C5。
+	menu_picture_background_color = '191715',
+	menu_picture_outline_color = '595959',
+	menu_picture_hint_color = 'C5C5C5',
+	-- 集成勾/▸ 实拍 10×6 / 4×8；\fs16 的 Segoe 字形量到 11×9 / 5×10，缩到 13 ASS 才同高。
+	menu_picture_icon_size = 13,
+	-- 集成侧的 12.75 DIP 由 WinUI 带字干微调渲染，libass 同字号没有 hinting，笔画会细一档
+	-- （2026-11-29 实拍：同一「导航」集成 150 个亮像素、独占 108）。加 0.1px 同色描边补字干：
+	-- 0.1 与 0.15 在 libass 里落点相同（161 亮像素），0.4 会到 226、明显糊，取 0.1。
+	menu_picture_text_border = 0.1,
+	-- 集成实测：文字 x=43（presenter 1＋padding 11＋勾选位 28＋3），▸ 布局框 x=182..194、右缘 16。
+	menu_item_indent = 43,
 	menu_item_pad_right = 16,
 	menu_item_padding = 24, -- 标题与右列（hint/▸）的间距，集成是 KeyboardAcceleratorTextBlock 的 Margin 左 24。
 	menu_hover_inset = 5,
+	-- 运行时量测：PictureMenu 的 item margin 实际是 0（宽 209、presenter 211），悬停底只让 1px 边框；
+	-- uosc 默认的 5（margin 4＋border 1）是旧模板的值。
+	menu_picture_hover_inset = 1,
 	menu_hover_radius = 4,
 	menu_separator_gap = 4,
 	menu_panel_gap = 6,
