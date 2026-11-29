@@ -49,11 +49,8 @@ public sealed partial class PlayerPage
         var unreachable = actions.Where(action => !producible.Contains(action.Default.Key)).Select(action => action.Id).ToList();
         var unique = ShortcutCatalog.DefaultsAreUnique();
 
-        // 空格拦截和 chrome 焦点归还（2026-09-13「新增按空格暂停」）这两条 Root 接线：注册若被拆掉，
-        // 焦点被控件拿走之后空格就又哑了 —— 键盘到不了页面那一路，屏上最静默的一种死法。
-        // 2026-09-15 加键盘兜底那半：窗口的 WH_KEYBOARD 钩子没装上，焦点掉出岛（被别的应用抢过前台
-        // 再回来、焦点落在宿主/视频子窗口上）之后 Esc/空格照样哑，同样只有这里能喊出来。
-        var armed = SpaceAndFocusWiringArmed;
+        // 一对页面预览事件处理岛内快捷键，窗口钩子处理岛内收不到键的情况。
+        var armed = ShortcutWiringArmed;
         var fallback = _window?.KeyboardFallbackInstalled ?? true;
 
         var ok = missing.Count == 0 && extra.Count == 0 && unreachable.Count == 0 && unique && armed && fallback;
@@ -63,7 +60,7 @@ public sealed partial class PlayerPage
         if (extra.Count > 0) detail.Append($"；多出处理器：{string.Join('、', extra)}");
         if (unreachable.Count > 0) detail.Append($"；默认键按不出：{string.Join('、', unreachable)}");
         detail.Append(unique ? "；默认键互不相同" : "；默认键有相撞");
-        detail.Append(armed ? "；空格接线在" : "；空格接线被拆");
+        detail.Append(armed ? "；预览快捷键已注册" : "；预览快捷键未注册");
         detail.Append(fallback ? "；键盘兜底在" : "；键盘兜底缺");
 
         return (ok, detail.ToString());

@@ -391,24 +391,8 @@ public sealed partial class PlayerPage : UserControl
         // flashing twice.
         Tapped += OnTapped;
         DoubleTapped += OnDoubleTapped;
-        KeyDown += OnKeyDown;
-        PreviewKeyDown += OnPreviewSkipShortcut;
-        PreviewKeyUp += OnPreviewSkipKeyUp;
-        _skipPreviewArmed = true;
-
-        // 空格总归「播放/暂停」，连被控件标了已处理的那几下也要收得到 —— 页面这一层收不到那样的键，所以
-        // 挂在 Root 上带 handledEventsToo（见 OnSpaceShortcut）。点过的 chrome 按钮把焦点还给页面，别让
-        // 「点一下音量」偷走此后整场的空格（见 OnChromeClick）。
-        Root.AddHandler(KeyDownEvent, new KeyEventHandler(OnSpaceShortcut), handledEventsToo: true);
-
-        // 所有重绑键都从 Root 接 handledEventsToo：按钮、滑条先处理按键时也不能让设置的快捷键失效。
-        // Dispatch 只在确有绑定时标记 handled；普通输入仍交给焦点控件 —— 焦点在音量滑条上时
-        // 未改绑的方向键仍归滑条自己（OnRootShortcut 的 Slider 豁免）。
-        Root.AddHandler(KeyDownEvent, new KeyEventHandler(OnRootShortcut), handledEventsToo: true);
-        SeekSlider.AddHandler(KeyDownEvent, new KeyEventHandler(OnRootShortcut), handledEventsToo: true);
-        // 长按 ← / → 的松开一路（2026-11-24）：方向键可能先被焦点控件标成 handled，这里照样要收到
-        // 「这颗键不在了」—— 收尾只认事实，不抢那一下的执行权。
-        Root.AddHandler(KeyUpEvent, new KeyEventHandler(OnRootKeyUp), handledEventsToo: true);
+        PreviewKeyDown += OnPreviewShortcut;
+        PreviewKeyUp += OnPreviewShortcutKeyUp;
         // Click 的路由事件标识符在这套投影里没暴露（ButtonBase、Button 上都没有），所以这些不带菜单的
         // 按钮一颗颗订阅；带 Flyout 的六颗不订阅 —— 菜单要靠焦点接管上下键（见 OnChromeClick）。
         // 公共输入反馈也用于滑条以外的按钮。
@@ -418,9 +402,7 @@ public sealed partial class PlayerPage : UserControl
         {
             button.Click += OnChromeClick;
         }
-        _spaceShortcutArmed = true;
-        _chromeBlurArmed = true;
-        _skipKeyArmed = true;
+        _shortcutWiringArmed = true;
 
         // One-shot in effect: a DispatcherTimer keeps ticking, and the handler's first line stops it.
         _tapHold.Tick += OnTapHoldElapsed;
@@ -546,10 +528,7 @@ public sealed partial class PlayerPage : UserControl
         // 「窗口在前台」放宽为「前台，或指针仍停在本线程的窗口上」，失焦后把鼠标移回画面（还没点击
         // 激活）的那几秒也照藏；被动失焦不再掀光标。见 OnTick 与 ChromeReveal.WindowFocused。
 
-        // 键盘兜底（2026-09-15「新增esc退出全屏 按空格开始播放」）：Win32 键盘焦点不在岛里时（全屏播放
-        // 期间被别的应用抢过前台再回来、焦点落在宿主/视频子窗口上），OnKeyDown 和 OnSpaceShortcut 都收
-        // 不到键 —— 窗口的 WH_KEYBOARD 钩子把当前绑定表认识的键（默认含空格、Esc、回车和 Delete）转到
-        // 本页（<see cref="IWin32KeySink"/>）。Detach 时收回，独立窗口接管播放后两边不打架。
+        // 焦点落在宿主窗口或 XAML 岛里无人接键时，由宿主转发当前绑定的快捷键。
         window.SetWin32Keys(this);
 
         ViewModel.Connect();
@@ -749,11 +728,6 @@ public sealed partial class PlayerPage : UserControl
         Visibility = Visibility.Visible;
         Stage.Visibility = Visibility.Visible;
 
-        // 键盘自持（2026-10-02「点击第二屏的窗口之后回车/Esc 失灵」）：播放页自己从不抢焦点，进场后
-        // 没有任何元素持有 XAML 焦点 —— 键掉进岛里两条 XAML 键路都听不见。进场这一拍把焦点收到页面上，
-        // 与 OnChromeClick「点完 chrome 把焦点还给页面」同一句话；已经有人持有焦点时它不动。
-        RestoreKeyboardFocus();
-
         // 退场底与压暗旋钮一定收掉：EnterPlayer 的入口闸只挡「已经在台上」，挡不住「上一次退场没走完
         // 就又进了播放」（换片、连播、用户手快）。一个留在屏上的退场底会盖住这一整趟播放。
         EndPlayerExit();
@@ -792,7 +766,7 @@ public sealed partial class PlayerPage : UserControl
         }
         _window.PlaybackTitleBar = true;
         _videoTarget.SynchronizeGeometry();
-        Focus(FocusState.Programmatic);
+        RestoreKeyboardFocus();
     }
 
     /// <summary>还原浏览几何只有一个落点，旧视频帧留到退场结束再释放。</summary>

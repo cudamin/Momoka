@@ -1,4 +1,7 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Shell.Views;
+using Windows.System;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -49,7 +52,7 @@ internal static class Program
             var page = new PlayerPage(); page.ViewModel.Playback.RejectPause = true;
             page.Begin(); Complete(page.Release()); Assert.Equal(0, page.Pauses.Count);
         });
-        foreach (var key in new[] { Windows.System.VirtualKey.Up, Windows.System.VirtualKey.Down, Windows.System.VirtualKey.PageUp, Windows.System.VirtualKey.PageDown })
+        foreach (var key in new[] { VirtualKey.Up, VirtualKey.Down, VirtualKey.PageUp, VirtualKey.PageDown })
             Test("R11-004 统计开启才处理按键，关闭恢复原动作 " + key, () =>
             {
                 var page = new PlayerPage(); page.ViewModel.Playback.Scrollable = "true";
@@ -61,42 +64,132 @@ internal static class Program
         {
             var page = new PlayerPage(); var pending = new TaskCompletionSource<string?>();
             page.ViewModel.Playback.PendingRead = pending;
-            var key = page.Key(Windows.System.VirtualKey.Down);
+            var key = page.Key(VirtualKey.Down);
             page.ViewModel.Swap(); pending.SetResult("true"); Complete(key);
             Assert.Equal(0, page.ViewModel.Playback.Commands.Count); Assert.Equal(0, page.Actions.Count);
+        });
+        Test("播放暂停每次独立按下执行一次，自动重复不会反复切换", () =>
+        {
+            var page = new PlayerPage { FocusedElement = new ButtonBase { FocusState = FocusState.Pointer } };
+            page.PreviewKey(VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space, repeated: true);
+            page.ReleasePreviewKey(VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space);
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause", "toggle-pause"]), string.Join(",", page.Actions));
+            Assert.Equal(0, page.FocusedDefaults);
+            Assert.True(page.ViewModel.Playback.PauseTransitions.SequenceEqual([true, false]),
+                "两次按下应在后端分别暂停并恢复，此时 UI 暂停镜像尚未刷新");
+        });
+        Test("暂停改绑到统计滚动键后，统计可长按滚动，关闭统计时仅首次切换暂停", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings["toggle-pause"] = "PageUp";
+            page.ViewModel.Playback.Scrollable = "true";
+            page.PreviewKey(VirtualKey.PageUp, extended: true);
+            page.PreviewKey(VirtualKey.PageUp, repeated: true, extended: true);
+            Assert.Equal(2, page.ViewModel.Playback.Commands.Count);
+            Assert.Equal(0, page.Actions.Count);
+
+            page.ViewModel.Playback.Scrollable = "false";
+            page.PreviewKey(VirtualKey.PageUp, extended: true);
+            page.PreviewKey(VirtualKey.PageUp, repeated: true, extended: true);
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
+            Assert.True(page.ViewModel.Playback.PauseTransitions.SequenceEqual([true]));
+        });
+        Test("键盘聚焦按钮时空格保留原生点击，显式改绑可接管", () =>
+        {
+            var page = new PlayerPage { FocusedElement = new ButtonBase { FocusState = FocusState.Keyboard } };
+            page.PreviewKey(VirtualKey.Space);
+            Assert.Equal(0, page.Actions.Count);
+            Assert.Equal(1, page.FocusedDefaults);
+            page.ViewModel.ShortcutBindings["chapter-next"] = "Space";
+            page.PreviewKey(VirtualKey.Space);
+            Assert.True(page.Actions.SequenceEqual(["chapter-next"]));
+            Assert.Equal(1, page.FocusedDefaults);
+        });
+        Test("焦点从按钮移到进度条后仍逐次快进快退并收到松键", () =>
+        {
+            var page = new PlayerPage { FocusedElement = new ButtonBase { FocusState = FocusState.Keyboard } };
+            page.PreviewKey(VirtualKey.Right, extended: true);
+            page.SeekSlider.FocusState = FocusState.Keyboard;
+            page.FocusedElement = page.SeekSlider;
+            page.PreviewKey(VirtualKey.Right, repeated: true, extended: true);
+            page.ReleasePreviewKey(VirtualKey.Right, extended: true);
+            page.PreviewKey(VirtualKey.Left, extended: true);
+            page.ReleasePreviewKey(VirtualKey.Left, extended: true);
+            Assert.True(page.ViewModel.SeekPresses.SequenceEqual([
+                ("seek-forward", (int)VirtualKey.Right, false),
+                ("seek-forward", (int)VirtualKey.Right, true),
+                ("seek-backward", (int)VirtualKey.Left, false)]));
+            Assert.True(page.ViewModel.SeekReleases.SequenceEqual([(int)VirtualKey.Right, (int)VirtualKey.Left]));
+            Assert.Equal(0, page.FocusedDefaults);
+        });
+        Test("键盘调音量或倍速时原生方向键优先，显式重绑可接管", () =>
+        {
+            var page = new PlayerPage();
+            foreach (var slider in new[] { page.VolumeSlider, page.SpeedSlider })
+            {
+                slider.FocusState = FocusState.Keyboard;
+                page.FocusedElement = slider;
+                page.PreviewKey(VirtualKey.Left, extended: true);
+            }
+            Assert.Equal(0, page.ViewModel.SeekPresses.Count);
+            Assert.Equal(2, page.FocusedDefaults);
+            page.ViewModel.ShortcutBindings["chapter-next"] = "Left";
+            page.PreviewKey(VirtualKey.Left, extended: true);
+            Assert.True(page.Actions.SequenceEqual(["chapter-next"]));
+            Assert.Equal(2, page.FocusedDefaults);
+        });
+        Test("播放菜单和弹幕输入保留快捷键", () =>
+        {
+            var page = new PlayerPage { MenuOpen = true };
+            page.PreviewKey(VirtualKey.Space);
+            page.MenuOpen = false;
+            page.PictureMenuOpen = true;
+            page.PreviewKey(VirtualKey.Left, extended: true);
+            page.PictureMenuOpen = false;
+            page.DanmakuInputFocused = true;
+            page.PreviewKey(VirtualKey.Space);
+            Assert.Equal(0, page.Actions.Count);
+            Assert.Equal(0, page.ViewModel.SeekPresses.Count);
+            Assert.Equal(3, page.FocusedDefaults);
+            page.DanmakuInputFocused = false;
+            page.PreviewKey(VirtualKey.Space);
+            Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
         });
         foreach (var action in new[] { Momoka.Playback.ShortcutCatalog.TakeSkip, Momoka.Playback.ShortcutCatalog.DismissSkip })
             Test("提示自定义键先于焦点按钮处理，按住收起后不触发暂停 " + action, () =>
             {
-                var page = new PlayerPage();
+                var page = new PlayerPage { FocusedElement = new ButtonBase { FocusState = FocusState.Keyboard } };
                 page.ViewModel.ShortcutBindings[action] = "Space";
                 page.ViewModel.SkipOffered = true;
-                page.PreviewKey(Windows.System.VirtualKey.Space);
+                page.PreviewKey(VirtualKey.Space);
                 Assert.True(page.Actions.SequenceEqual([action]));
                 Assert.Equal(0, page.FocusedDefaults);
-                page.PreviewKey(Windows.System.VirtualKey.Space, repeated: true);
+                page.PreviewKey(VirtualKey.Space, repeated: true);
                 Assert.True(page.Actions.SequenceEqual([action]));
                 Assert.Equal(0, page.FocusedDefaults);
-                Assert.True(page.ReleasePreviewKey(Windows.System.VirtualKey.Space));
-                page.PreviewKey(Windows.System.VirtualKey.Space);
-                Assert.True(page.Actions.SequenceEqual([action, "toggle-pause"]));
+                Assert.True(page.ReleasePreviewKey(VirtualKey.Space));
+                page.PreviewKey(VirtualKey.Space);
+                Assert.True(page.Actions.SequenceEqual([action]));
                 Assert.Equal(1, page.FocusedDefaults);
             });
         Test("提示重叠方向键优先于统计与滑条，松手后恢复大步快退", () =>
         {
             var page = new PlayerPage();
+            page.FocusedElement = page.SeekSlider;
             page.ViewModel.ShortcutBindings[Momoka.Playback.ShortcutCatalog.DismissSkip] = "Down";
             page.ViewModel.SkipOffered = true;
             page.ViewModel.Playback.Scrollable = "true";
-            page.PreviewKey(Windows.System.VirtualKey.Down);
+            page.PreviewKey(VirtualKey.Down, extended: true);
             Assert.True(page.Actions.SequenceEqual([Momoka.Playback.ShortcutCatalog.DismissSkip]));
             Assert.Equal(0, page.ViewModel.Playback.Commands.Count);
             Assert.Equal(0, page.FocusedDefaults);
-            page.PreviewKey(Windows.System.VirtualKey.Down, repeated: true);
+            page.PreviewKey(VirtualKey.Down, repeated: true, extended: true);
             Assert.Equal(0, page.FocusedDefaults);
-            Assert.True(page.ReleasePreviewKey(Windows.System.VirtualKey.Down));
+            Assert.True(page.ReleasePreviewKey(VirtualKey.Down, extended: true));
             page.ViewModel.Playback.Scrollable = "false";
-            Complete(page.Key(Windows.System.VirtualKey.Down));
+            Complete(page.Key(VirtualKey.Down));
             Assert.True(page.Actions.SequenceEqual([Momoka.Playback.ShortcutCatalog.DismissSkip, "seek-backward-long"]),
                 "松手后应恢复 Down 的默认大步快退，音量减小的默认键是 Ctrl+Down");
         });
@@ -104,12 +197,12 @@ internal static class Program
         {
             var page = new PlayerPage();
             page.ViewModel.ShortcutBindings[Momoka.Playback.ShortcutCatalog.TakeSkip] = "Space";
-            page.PreviewKey(Windows.System.VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space);
             Assert.True(page.Actions.SequenceEqual(["toggle-pause"]));
-            Assert.Equal(1, page.FocusedDefaults);
+            Assert.Equal(0, page.FocusedDefaults);
             page.ViewModel.SkipOffered = true;
-            page.PreviewKey(Windows.System.VirtualKey.Space);
-            page.PreviewKey(Windows.System.VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space);
+            page.PreviewKey(VirtualKey.Space);
             Assert.True(page.Actions.SequenceEqual(["toggle-pause", Momoka.Playback.ShortcutCatalog.TakeSkip, "toggle-pause"]));
         });
         return Run();

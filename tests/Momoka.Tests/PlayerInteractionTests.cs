@@ -78,15 +78,14 @@ internal static class PlayerInteractionTests
             Assert.Contains("[ShortcutCatalog.DismissSkip] = () => ViewModel.DismissSkip()", code);
             Assert.Contains("[ShortcutCatalog.TakeSkip] = () => ViewModel.TakeSkip()", code);
             Assert.DoesNotContain("fixedFallback", code);
-            Assert.Contains("CanDispatchVirtualKey", code);
-            Assert.Contains("SkipPromptShortcut(e.Key, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown)", code);
+            Assert.Contains("respectFocusedControl: true", code);
             Assert.Contains("ReleaseSkipPromptKey(e.Key, e.KeyStatus.IsExtendedKey)", code);
-            Assert.Contains("ReferenceEquals(_lastDispatchedKeyEvent, e)", code);
+            Assert.Contains("ViewModel.ReleaseSeekKey((int)e.Key)", code);
             var page = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));
-            Assert.Contains("PreviewKeyDown += OnPreviewSkipShortcut;", page);
-            Assert.Contains("PreviewKeyUp += OnPreviewSkipKeyUp;", page);
-            Assert.Contains("_skipPreviewArmed = true;", page);
+            Assert.Contains("PreviewKeyDown += OnPreviewShortcut;", page);
+            Assert.Contains("PreviewKeyUp += OnPreviewShortcutKeyUp;", page);
+            Assert.DoesNotContain("AddHandler(KeyDownEvent", page);
 
             // 焦点掉出 XAML 岛时走的是窗口钩子；页面点头还不够，钩子自己的白名单也得放行 Delete。
             var host = File.ReadAllText(Path.Combine(
@@ -96,20 +95,16 @@ internal static class PlayerInteractionTests
         });
         TestHarness.Test("快捷键派发：音量滑条未改绑的方向键仍归滑条自己", () =>
         {
-            // Root 上的全局快捷键带 handledEventsToo；若不给焦点滑条/按钮留豁免，焦点停在音量滑条上按
-            // ↑↓ 会先被绑在方向键上的播放器动作抢走。豁免只认用户显式改绑，默认键仍遵循控件自己的语义。
+            // 焦点优先级由匿名回归执行，主测试另外钉住 XamlRoot 查询和页面可见性。
             var input = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.Input.cs"));
-            Assert.Contains("FocusedElement is ButtonBase or Slider", input);
-            Assert.Contains("HasExplicitShortcutBinding", input);
-
             // WinUI 3 的无参 GetFocusedElement() 恒返回 null（靠 CoreWindow 的 API 桌面岛没有），
             // 只能走 XamlRoot 重载。用错时窗口键盘兜底永远以为「岛内没人接键」，会把播放器快捷键里
             // 的字母从搜索框手里抢走（2026-11-25 用户报搜索框无法直接输入字母）。
             Assert.Contains("FocusManager.GetFocusedElement(root)", input);
             Assert.DoesNotContain("FocusManager.GetFocusedElement() is", input);
             // 播放层不在屏上时一概不接键，浏览页的输入框才拿得回自己的字母。
-            Assert.Contains("Visibility != Visibility.Visible", input);
+            Assert.Contains("Visibility == Visibility.Visible", input);
 
             var page = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));

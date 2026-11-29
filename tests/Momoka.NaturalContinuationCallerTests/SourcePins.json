@@ -29,7 +29,7 @@
     },
     {
       "path": "src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs",
-      "sha256": "5816d234f926e2f75b45eef15d098aa82b579071940e474f61741c9f09a4dbe8"
+      "sha256": "9c67eec38889e65585b48701adf628641ec83fada86a077de15d64be24f1247a"
     },
     {
       "path": "tests/Momoka.ShaderCommandGenerationTests/HandleFixture.cs",
