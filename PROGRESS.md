@@ -1,14 +1,12 @@
 ## 2026-11-29 设置新增 AniBT 下载默认下载器与目录
 
-用户令「在mp设置中新增anibt 的 默认下载器和下载目录」，并指定在分支工作树执行。工作树 `C:\Users\89400\.doubao\worktrees\anibt-download-defaults\Momoka`，分支 `doubao/anibt-download-defaults`，基点 master `a50e7b0`（记录主树体验版刷新），本批提交 `5b10d76`（未合并）。
+用户令「在mp设置中新增anibt 的 默认下载器和下载目录」，并指定在分支工作树执行；追加确认「AniBT 页面下载时下载弹窗的下载器默认为设置里保存的那个」。工作树 `C:\Users\89400\.doubao\worktrees\anibt-download-defaults\Momoka`，分支 `doubao/anibt-download-defaults`，基点 master `a50e7b0`（记录主树体验版刷新），本批提交 `5b10d76`（产品）与 `b5c8305`（探针），未合并。
 
 **改法。** MoviePilot 设置页新增独立的「AniBT 下载」卡，只在 AniBT 开关打开且当前连接可用时显示；两行分别是默认下载器选择与保存目录文本，按服务地址和账号隔离，留空/「默认下载器」沿用 MoviePilot 配置。AniBT 资源打开下载确认框后，第一次成功读取 `download/clients` 与 `download/paths` 时预选保存值；用户动过选择不覆盖，保存的下载器不在服务器列表时回退默认。该卡不并入连接卡，其他 MoviePilot 下载保持原逻辑。新增 4 条核心测试、页面契约断言，并给 moviepilot/anibt 探针补假服务与预选检查。
 
-**验证。** Shell Debug/x64 与 Release/x64 均 0 警告 0 错误；`Momoka.Tests` 5447/5447、0 失败 0 跳过；`Momoka.PageContractTests` 439/439；文档链接、命令语法、diff 空白检查通过。`publish.ps1 -Shortcut -ShortcutName 'AniBT下载'` 通过：549 文件／291.9 MB，批准 mpv 清单 60，桌面 `AniBT下载.lnk` 回读指向本树发布件。
+**验证。** Shell Debug/x64 与 Release/x64 构建 0 警告 0 错误；`Momoka.Tests` 5447/5447、0 失败 0 跳过；`Momoka.PageContractTests` 439/439；文档链接、命令语法、diff 空白检查通过。`probe-gate.ps1 -Section moviepilot,anibt -Baseline <主树 20261129-161500-all 报告>`：41 项、40 通过、1 条已知红（主页订阅混排轮播折叠阈值漂移，非本批），新增红 0；`AniBT 搜索、资源、取消下载和连接隔离` 转为通过，其中核对了设置页写入的默认值，以及 AniBT 下载确认框显示保存的下载器与目录。报告 `artifacts/probes/20261129-220119-moviepilot-anibt`。首次运行曾因其他工作树的 `Momoka.exe` 占用单实例与桌面被阻断，等待其退出后重跑，未结束他人进程。
 
-**受阻。** `probe-gate.ps1 -Section moviepilot,anibt` 未运行：另一工作树 `subscription-detail-shimmer` 的 `Momoka.exe`（PID 9524）占着单实例与桌面，按规矩未结束他人进程；等待 30 秒后仍占用。该批可见界面尚无桌面探针证据，不销账。
-
-**待合并。** 未收到用户合并指令，分支与工作树保留；合入 master 后需重新构建、跑受影响探针并发布主树。
+**发布与待合并。** `publish.ps1 -Shortcut -ShortcutName 'AniBT下载'` 通过：549 文件／291.9 MB，批准 mpv 清单 60，桌面 `AniBT下载.lnk` 回读指向本树发布件；探针修正后用 `-NoArchive` 重发同一目录。分支与工作树保留，合入 master 后需重新构建、跑受影响探针并发布主树，当前未销账。
 
 ## 2026-11-29 独占换片：逐片输出项退出启动签名（切换集数／版本不关窗）
 
