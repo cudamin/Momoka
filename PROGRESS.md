@@ -17042,3 +17042,15 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **验证。** probe-gate 自测 **15/15**；`test-run-regressions.ps1` **30/30**；`test-quality-tools.ps1` **35/35**（含新探针自测）；`check-scripts.ps1` 69 个脚本；`check-docs.py` 186 个文件 0 断链；`check-main-tree-policy.py --self-test` 与正式检查均过；`check-doc-commands.ps1` 49 个代码块 0 问题；`git diff --check` 0。未启动产品、未跑真实分区探针、未发布；真实窗口探针按新规则在交付时执行。
 
 **预期。** 0.3.4 那种交付的全量探针 55 分钟从关键路径移出，改为受影响分区（通常 10–20 分钟）；82 套去掉重复主测试约省 2.7 分钟；不改任何检查的判据。未合并 master，不销账。
+
+## 2026-11-29 合并交付流程瘦身（master）
+
+用户令「合并」。master 在 `042cc8a` 干净（基点后又进了 dependabot 与 CI 修复提交），分支工作树 `13a86e8` 干净、无运行中的 `Momoka.exe`，按非快进合并 `13a86e8`（合并前 `042cc8a`），合并提交 `f90f52f`。八个文件自动合入，无冲突；未发布应用。
+
+**验证。** 主树 `check-main-tree-policy.py --self-test` 358 条反例与正式检查均过；`check-scripts.ps1` 69 个脚本；`check-docs.py` 186 个文件 0 断链；`check-doc-commands.ps1` 49 个代码块 0 问题；`check-report-credentials.py` 0 命中；`probe-gate -Mode selftest` 15/15；`test-run-regressions.ps1` 30/30；`test-quality-tools.ps1` 35/35；`git diff --check` 0。
+
+**证据。** 0.3.4 的 226 项真实探针报告归档（`shell-probe.json`、分区清单、截图清单、`summary.json`）已从工作树复制到主树 `artifacts/probes/20261129-000559-all`。
+
+**清理。** 工作树无保留改动后 `git worktree remove --force` 删除，`git branch -d doubao/delivery-trim` 删除分支；`git worktree list` 与 `git branch --list` 均无残留。
+
+**边界。** 本任务只改交付工具、政策与文档，未改产品代码；未运行主测试、未构建、未发布。产品侧验证仍由后续批次负责；四闸全验的全量探针按新规则独立排期，不塞回关键路径。
