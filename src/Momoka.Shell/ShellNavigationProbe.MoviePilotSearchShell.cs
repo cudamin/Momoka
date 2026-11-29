@@ -158,6 +158,26 @@ internal sealed partial class ShellNavigationProbe
                 Require(Box(page, sites).Height > 0 && Box(page, sites).Width > 0, "设置页站点入口没有画出来");
                 Require(row.SearchSites.Summary == "默认站点", $"设置页站点入口的初始读数不是默认站点：{row.SearchSites.Summary}");
 
+                // AniBT 下载卡：连接可用且开关打开时露出来，读得到假服务器的下载器与目录；
+                // 选完立刻落到服务连接的偏好里，留给 AniBT 下载确认框预选。
+                var downloadCard = page.ViewModel.Sections.Single(section =>
+                    section.Category == "MoviePilot" && section.Title == "AniBT 下载");
+                await UntilAsync(() => downloadCard.Rows.OfType<SettingChoiceRow>()
+                    .Any(item => item.Label == "默认下载器" && item.Choices.Count >= 3));
+                var downloaderRow = downloadCard.Rows.OfType<SettingChoiceRow>().Single(item => item.Label == "默认下载器");
+                var pathRow = downloadCard.Rows.OfType<SettingTextRow>().Single(item => item.Label == "下载目录");
+                Require(downloaderRow.Choices.Any(choice => choice.Label == "qBittorrent"),
+                    "AniBT 下载卡没有读到假服务器的下载器");
+                Require(pathRow.Placeholder == "自动" && pathRow.Text.Length == 0,
+                    $"AniBT 下载目录的初始值不是「自动」：{pathRow.Text}");
+                pathRow.Text = "/downloads/anime";
+                downloaderRow.Selected = downloaderRow.Choices.Single(choice => choice.Label == "qBittorrent");
+                await UntilAsync(() =>
+                {
+                    var saved = service.AniBtDownloadPreference();
+                    return saved.Downloader == "qBittorrent" && saved.SavePath == "/downloads/anime";
+                });
+
                 // 窄一档的设置窗口里这一条也不能顶出卡片：设置窗口最窄就是 760。
                 ResizeInspect((int)Math.Round(760 * scale), (int)Math.Round(900 * scale));
                 await LayoutAsync(page);

@@ -1495,6 +1495,12 @@ public sealed class MoviePilotSettings
     public Dictionary<string, MoviePilotSearchSitePreference> SearchSitePreferences { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>
+    /// AniBT 下载确认框的默认下载器和保存目录，按服务地址与账号隔离；键不含凭据或连接代次。
+    /// 和 <see cref="SearchSitePreferences"/> 一样属于本机连接状态，不进入偏好备份/恢复默认的对照表。
+    /// </summary>
+    public Dictionary<string, MoviePilotAniBtDownloadPreference> AniBtDownloadPreferences { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
     /// 订阅墙的排序偏好，键是媒体类型（电影／电视剧），值是排序键（custom/last_update/date/lack_episode，
     /// 见 <see cref="MoviePilot.MoviePilotSubscriptionWall.SortKey"/>）。纯界面偏好，与服务器无关 ——
     /// 网页端存在 localStorage 的 <c>MPSubscribeSortBy:{subType}</c>，这里按同样的「每类一份」落进设置文件。
@@ -1510,6 +1516,13 @@ public sealed class MoviePilotSearchSitePreference
 {
     public bool UseDefault { get; set; } = true;
     public List<int> SiteIds { get; set; } = [];
+}
+
+/// <summary>AniBT 下载确认框预选的下载器与保存目录；空串表示沿用 MoviePilot 自己的配置。</summary>
+public sealed class MoviePilotAniBtDownloadPreference
+{
+    public string Downloader { get; set; } = "";
+    public string SavePath { get; set; } = "";
 }
 
 public sealed class UiSettings

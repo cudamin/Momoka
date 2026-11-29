@@ -81,10 +81,26 @@ public sealed partial class MoviePilotService
         var identity = RequireResultConnection(resource.ConnectionStamp);
         if (resource.ConnectionGeneration is { } generation && generation != identity.Generation)
             throw new MoviePilotOperationBlockedException("MoviePilot 配置曾发生变化，请重新搜索 AniBT 资源");
+        var choices = await ReadDownloadChoicesAsync(identity, cancellationToken).ConfigureAwait(false);
+        CheckAniBtResource(resource);
+        return choices;
+    }
+
+    /// <summary>设置页读取 AniBT 下载默认值用；不绑定某条资源，只核对当前连接的 AniBT 开关与登录身份。</summary>
+    public async Task<MoviePilotDownloadChoices> DownloadChoicesAsync(CancellationToken cancellationToken)
+    {
+        CheckAniBtEnabled();
+        var identity = CaptureIdentity();
+        if (!Available) throw new MoviePilotOperationBlockedException("MoviePilot 尚未连接，请先在设置中测试连接");
+        return await ReadDownloadChoicesAsync(identity, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<MoviePilotDownloadChoices> ReadDownloadChoicesAsync(SessionIdentity identity, CancellationToken cancellationToken)
+    {
         var clients = CallAsync((address, token, client) => client.GetAsync(address, token, "download/clients", cancellationToken), cancellationToken, identity);
         var paths = CallAsync((address, token, client) => client.GetAsync(address, token, "download/paths", cancellationToken), cancellationToken, identity);
         await Task.WhenAll(clients, paths).ConfigureAwait(false);
-        CheckAniBtResource(resource);
+        CheckIdentity(identity, cancellationToken);
         return new(Values(await clients.ConfigureAwait(false), "name"), Values(await paths.ConfigureAwait(false), "save_path"));
     }
 

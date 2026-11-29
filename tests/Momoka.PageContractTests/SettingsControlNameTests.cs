@@ -74,6 +74,28 @@ internal static class SettingsControlNameTests
             Assert.Contains("value => moviePilot.AniBtEnabled = value", viewModel);
         });
 
+        Test("设置 AniBT 下载：独立卡片使用标准下载器与目录行，只对 AniBT 资源预选", () =>
+        {
+            var root = FindRoot();
+            var viewModel = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            Assert.Contains("Sections.Add(AniBtDownloadCard());", viewModel);
+            Assert.Contains("AniBtDownloadCard()", viewModel);
+            Assert.Contains("\"AniBT 下载\"", viewModel);
+            Assert.Contains("\"默认下载器\"", viewModel);
+            Assert.Contains("\"下载目录\"", viewModel);
+            Assert.Contains("Settings.MoviePilot.AniBtEnabled", viewModel);
+            Assert.Contains("moviePilot.SetAniBtDownloadPreference", viewModel);
+
+            var dialog = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "MoviePilotDownloadViewModel.cs"));
+            Assert.Contains("resource.IsAniBt ? service.AniBtDownloadPreference() : new()", dialog);
+            Assert.Contains("ApplyAniBtDefaults(choices);", dialog);
+            Assert.Contains("if (_resource is not { IsAniBt: true }", dialog);
+
+            var core = File.ReadAllText(Path.Combine(root, "src", "Momoka.Core", "MoviePilot", "MoviePilotService.AniBtDownload.cs"));
+            Assert.Contains("\"anibt-download\"", core);
+            Assert.Contains("AniBtDownloadPreferences", core);
+        });
+
         Test("输入主题探针：按业务行定位并等待视口、真实焦点和Focused模板", () =>
         {
             var source = File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.InputTheme.cs"));

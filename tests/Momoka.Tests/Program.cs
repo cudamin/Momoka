@@ -714,6 +714,7 @@ internal static class Program
         LibraryEpisodeFolderTests.Register();
         LibraryIndexTests.Register();
         MoviePilotSearchSitesTests.Register();
+        MoviePilotAniBtDownloadTests.Register();
         MoviePilotResourceOptionsTests.Register();
         MoviePilotAvailabilityTests.Register();
         MoviePilotMediaDetailTests.Register();

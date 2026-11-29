@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
+using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -18,6 +19,8 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     private bool _identityEdited;
     private bool _sourcesLoaded;
     private int _identityVersion;
+    private MoviePilotAniBtDownloadPreference _aniBtDefaults = new();
+    private bool _aniBtDefaultsApplied;
 
     public ObservableCollection<string> Downloaders { get; } = [DefaultDownloader];
     public ObservableCollection<string> Paths { get; } = [];
@@ -78,6 +81,8 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
         _service = service;
         _resource = resource;
         _active = true;
+        _aniBtDefaults = resource.IsAniBt ? service.AniBtDownloadPreference() : new();
+        _aniBtDefaultsApplied = false;
         ResetIdentity();
         SearchText = resource.DisplayTitle;
         foreach (var name in new[] { nameof(Heading), nameof(ResourceTitle), nameof(Description), nameof(SizeText),
@@ -107,6 +112,7 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
             Paths.Clear();
             foreach (var value in choices.Paths) Paths.Add(value);
             SavePath = path;
+            ApplyAniBtDefaults(choices);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -114,6 +120,20 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
             if (IsCurrent(token)) Report(UiText.Translate("读取下载选项失败，可刷新重试或使用默认设置"), error);
         }
         finally { EndLoad(token); }
+    }
+
+    /// <summary>
+    /// AniBT 资源第一次加载选项后，把设置里的默认下载器和目录填进去。只在用户还没改动时应用一次；
+    /// 保存的下载器已经不在服务器列表里就退回「默认下载器」，不挡住这次下载。
+    /// </summary>
+    private void ApplyAniBtDefaults(MoviePilotDownloadChoices choices)
+    {
+        if (_aniBtDefaultsApplied) return;
+        _aniBtDefaultsApplied = true;
+        if (_resource is not { IsAniBt: true } || Downloader != DefaultDownloader || SavePath.Length > 0) return;
+        var selected = MoviePilotAniBtDownloadDefaults.Choose(choices, _aniBtDefaults);
+        if (selected.Downloader.Length > 0) Downloader = selected.Downloader;
+        if (selected.SavePath.Length > 0) SavePath = selected.SavePath;
     }
 
     [RelayCommand]

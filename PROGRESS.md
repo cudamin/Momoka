@@ -1,3 +1,15 @@
+## 2026-11-29 设置新增 AniBT 下载默认下载器与目录
+
+用户令「在mp设置中新增anibt 的 默认下载器和下载目录」，并指定在分支工作树执行；追加确认「AniBT 页面下载时下载弹窗的下载器默认为设置里保存的那个」。工作树 `C:\Users\89400\.doubao\worktrees\anibt-download-defaults\Momoka`，分支 `doubao/anibt-download-defaults`，产品提交 `5b10d76`、探针提交 `b5c8305`，按用户令「合并」以 `--no-ff` 合入 master（合并前 master `18ebc18`；本合并提交）。批次台账编号 171（169 菜单、170 订阅详情）。
+
+**改法。** MoviePilot 设置页新增独立的「AniBT 下载」卡，只在 AniBT 开关打开且当前连接可用时显示；两行分别是默认下载器选择与保存目录文本，按服务地址和账号隔离，留空/「默认下载器」沿用 MoviePilot 配置。AniBT 资源打开下载确认框后，第一次成功读取 `download/clients` 与 `download/paths` 时预选保存值；用户动过选择不覆盖，保存的下载器不在服务器列表时回退默认。该卡不并入连接卡，其他 MoviePilot 下载保持原逻辑。新增 4 条核心测试、页面契约断言，并给 moviepilot/anibt 探针补假服务与预选检查。
+
+**分支验证。** Shell Debug/x64 与 Release/x64 构建 0 警告 0 错误；`Momoka.Tests` 5447/5447、0 失败 0 跳过；`Momoka.PageContractTests` 439/439；文档链接、命令语法、diff 空白检查通过。`probe-gate.ps1 -Section moviepilot,anibt -Baseline <主树 20261129-161500-all 报告>`：41 项、40 通过、1 条已知红（主页订阅混排轮播折叠阈值漂移，非本批），新增红 0；`AniBT 搜索、资源、取消下载和连接隔离` 转为通过，其中核对了设置页写入的默认值，以及 AniBT 下载确认框显示保存的下载器与目录。报告 `artifacts/probes/20261129-220119-moviepilot-anibt`。发布 549 文件／291.9 MB，桌面 `AniBT下载.lnk` 指向分支发布件。
+
+**主树合并复验。** 合并后 Shell Release/x64 0 警告 0 错误；页面契约 439/439；`Momoka.Tests` **5447/5447**、0 失败 0 跳过（首次运行有 16 条自检环境红，主树 `Momoka.exe` 退出后复跑全绿）。仅合并，未重新发布主树体验版。
+
+**待清理／待验。** 分支工作树、临时快捷方式与主树体验发布按合并后的检查结果处理；主树统一验证与发布未做，台账不销账。
+
 ## 2026-11-29 订阅详情加载加速与三排卡片流光
 
 用户令「修复媒体订阅详情页加载慢 且 演员阵容、相关推荐、类似作品卡片没有Shimmer效果」，并要求新开工作树分支做。

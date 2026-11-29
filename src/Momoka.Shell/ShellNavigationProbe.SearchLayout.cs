@@ -661,6 +661,16 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("login/access-token", StringComparison.Ordinal)) return Task.FromResult(Json(new { access_token = "fixture-token" }));
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Task.FromResult(Json(new { version = "fixture" }));
             Require(request.Method == HttpMethod.Get, "搜索不应提交写请求");
+            if (path.Contains("download/clients", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
+            {
+                new { name = "qBittorrent" },
+                new { name = "Transmission" }
+            }));
+            if (path.Contains("download/paths", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
+            {
+                new { save_path = "/downloads" },
+                new { save_path = "/downloads/anime" }
+            }));
             if (request.RequestUri.AbsolutePath.TrimEnd('/').EndsWith("/subscribe", StringComparison.Ordinal))
                 return Task.FromResult(Json(Subscriptions ?? Array.Empty<object>()));
             if (path.Contains("/site/", StringComparison.Ordinal)) return Task.FromResult(Json(new[]
