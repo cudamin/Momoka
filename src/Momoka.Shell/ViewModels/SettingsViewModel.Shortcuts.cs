@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
+using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
 
@@ -175,8 +176,19 @@ public sealed partial class SettingsViewModel
     // 自检那条「应当几行」就会和卡片各说各话。
     private IEnumerable<ShortcutAction> AvailableShortcutActions() => ShortcutCatalog.Available(DanmakuReady);
 
-    private SettingShortcutRow ShortcutRow(ShortcutAction action, KeyStroke stroke) => new(action.Label, action.Id,
-        ShortcutCatalog.Format(stroke, UiText.Translate), token => ApplyShortcut(action.Id, token));
+    private SettingShortcutRow ShortcutRow(ShortcutAction action, KeyStroke stroke)
+    {
+        var row = new SettingShortcutRow(action.Label, action.Id, "", token => ApplyShortcut(action.Id, token));
+        RefreshShortcutRow(row, stroke);
+        return row;
+    }
+
+    private static void RefreshShortcutRow(SettingShortcutRow row, KeyStroke stroke)
+    {
+        row.ComboText = ShortcutCatalog.Format(stroke, UiText.Translate);
+        row.Restate(!stroke.IsEmpty && !VideoWindowShortcuts.CanTranslate(stroke.Key)
+            ? "此键仅在集成播放器生效。" : "");
+    }
 
     /// <summary>
     /// 快捷键页的全部分区卡。2026-11-24 之前这一页只有一张「快捷键」卡；用户令分区后按 <see cref="ShortcutGroups"/>
@@ -401,7 +413,7 @@ public sealed partial class SettingsViewModel
     {
         var effective = ShortcutCatalog.Resolve(Settings.Shortcuts.Bindings);
         foreach (var row in _shortcutRows)
-            row.ComboText = ShortcutCatalog.Format(effective[row.Id], UiText.Translate);
+            RefreshShortcutRow(row, effective[row.Id]);
         RefreshShortcutFilter();
         ShellPrefs.ApplyShortcuts();
     }

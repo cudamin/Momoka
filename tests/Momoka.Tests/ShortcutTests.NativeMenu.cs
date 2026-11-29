@@ -8,6 +8,20 @@ internal static partial class ShortcutTests
 {
     private static void RegisterNativeMenu()
     {
+        Test("独占窗口将 Shift 加数字和标点作为单独的字符绑定", () =>
+        {
+            var bindings = VideoWindowShortcuts.Bindings(new Dictionary<string, string>
+            {
+                ["toggle-pause"] = "1",
+                ["toggle-pin"] = "Shift+1",
+                ["toggle-fullscreen"] = "Ctrl+Shift+3",
+                ["toggle-mute"] = "Shift+Equal"
+            });
+            Assert.Equal("toggle-pause", bindings["1"]);
+            Assert.Equal("toggle-pin", bindings["!"]);
+            Assert.Equal("toggle-fullscreen", bindings["Ctrl+SHARP"]);
+            Assert.Equal("toggle-mute", bindings["+"]);
+        });
         Test("扩展播放菜单：调色、滤镜与主次字幕都有可执行快捷键", () =>
         {
             foreach (var id in new[] { "video-aspect-cycle", "video-rotate-left", "video-rotate-right",
@@ -81,6 +95,65 @@ internal static partial class ShortcutTests
             }
             foreach (var value in new[] { "yes", "true", "1", "\"true\"" }) Assert.True(MpvAnalysis.IsTrue(value));
             Assert.False(MpvAnalysis.IsTrue("false"));
+        });
+        Test("独占快捷键：Shift 数字和标点转换成 Windows 产生的字符", () =>
+        {
+            Assert.Equal("!", VideoWindowShortcuts.Key(Key("1", shift: true)));
+            Assert.Equal("Ctrl+SHARP", VideoWindowShortcuts.Key(Key("3", ctrl: true, shift: true)));
+            Assert.Equal("+", VideoWindowShortcuts.Key(Key("Equal", shift: true)));
+            Assert.Equal("Z", VideoWindowShortcuts.Key(Key("Z", shift: true)));
+            Assert.Equal("Shift+LEFT", VideoWindowShortcuts.Key(Key("Left", shift: true)));
+        });
+        Test("独占快捷键：相同设置按窗口布局翻译，切换布局替换原有字符", () =>
+        {
+            var bindings = new Dictionary<string, string>
+            {
+                ["toggle-pause"] = "Shift+1",
+                ["toggle-fullscreen"] = "Ctrl+BracketLeft",
+                ["toggle-pin"] = "Ctrl+Shift+Z",
+                ["toggle-mute"] = "Oem8",
+                ["take-skip"] = "Shift+1"
+            };
+            int FirstLayout(KeyStroke stroke) => stroke.Key switch
+            {
+                "1" when stroke.Shift => '!',
+                "BracketLeft" when stroke.Ctrl => '[',
+                "Z" when stroke.Ctrl && stroke.Shift => 'Z',
+                _ => 0
+            };
+            int SecondLayout(KeyStroke stroke) => stroke.Key switch
+            {
+                "1" when stroke.Shift => '1',
+                "BracketLeft" when stroke.Ctrl => 'ü',
+                // Some layouts return lowercase ASCII despite Shift. mpv still normalizes it.
+                "Z" when stroke.Ctrl && stroke.Shift => 'z',
+                "Oem8" => 'µ',
+                _ => 0
+            };
+            var first = VideoWindowShortcuts.Bindings(bindings, translate: FirstLayout);
+            var second = VideoWindowShortcuts.Bindings(bindings, translate: SecondLayout);
+            Assert.Equal("toggle-pause", first["!"]);
+            Assert.Equal("toggle-fullscreen", first["Ctrl+["]);
+            Assert.Equal("toggle-pin", first["Ctrl+Z"]);
+            Assert.False(first.ContainsKey("0xB5"));
+            Assert.Equal("toggle-pause", second["1"]);
+            Assert.Equal("toggle-fullscreen", second["Ctrl+0xFC"]);
+            Assert.Equal("toggle-pin", second["Ctrl+Z"]);
+            Assert.Equal("toggle-mute", second["0xB5"]);
+            Assert.False(second.ContainsKey("!"));
+            Assert.Equal(ShortcutCatalog.TakeSkip, VideoWindowShortcuts.Bindings(bindings, true, SecondLayout)["1"]);
+        });
+        Test("独占快捷键：字符无效时不注册，物理键变成同一字符时保留显式绑定", () =>
+        {
+            Assert.True(VideoWindowShortcuts.CanTranslate("Oem8"));
+            Assert.False(VideoWindowShortcuts.CanTranslate("Control"));
+            Assert.Null(VideoWindowShortcuts.Key(Key("Oem8"), _ => 0));
+            Assert.Null(VideoWindowShortcuts.Key(Key("A"), _ => 0xD800));
+            Assert.Null(VideoWindowShortcuts.Key(Key("A"), _ => 0x10FFFF));
+            Assert.Equal("0x1F37F", VideoWindowShortcuts.Key(Key("A"), _ => 0x1F37F));
+            var bindings = new Dictionary<string, string> { ["toggle-pause"] = "Equal" };
+            var mapped = VideoWindowShortcuts.Bindings(bindings, translate: stroke => stroke.Key is "Equal" or "F" ? 'f' : 0);
+            Assert.Equal("toggle-pause", mapped["f"]);
         });
         Test("扩展播放菜单：标点键可持久化并转换成mpv名称", () =>
         {

@@ -49,7 +49,7 @@
     },
     {
       "path": "src/Momoka.Shell/ViewModels/PlayerViewModel.cs",
-      "sha256": "81108e9aa1ed5fe77d827d6c3e91905104767dffa6379a3395319aa63ba8dcf6"
+      "sha256": "88afbe91b1bccbc990af7ac9de273d047367d35c9855ccf48f89b10a7a788548"
     },
     {
       "path": "src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs",

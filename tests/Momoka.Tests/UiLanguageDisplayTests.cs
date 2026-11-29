@@ -447,6 +447,7 @@ internal static class UiLanguageDisplayTests
             var settings = new SettingsPageStateTests.FakeSettings();
             settings.Settings.Shortcuts.Bindings["toggle-pin"] = "";
             settings.Settings.Shortcuts.Bindings["toggle-mute"] = "Ctrl+NumPadEnter";
+            settings.Settings.Shortcuts.Bindings["toggle-fullscreen"] = "CapsLock";
             var vm = NewViewModel(settings);
             try
             {
@@ -455,6 +456,8 @@ internal static class UiLanguageDisplayTests
                 Assert.Equal("Space", fixture.Get<string>(initialRows["toggle-pause"], "ComboText"));
                 Assert.Equal("Ctrl + NumPad Enter", fixture.Get<string>(initialRows["toggle-mute"], "ComboText"));
                 Assert.Equal("Not set", fixture.Get<string>(initialRows["toggle-pin"], "ComboText"));
+                Assert.Equal("This key works only in the integrated player.", fixture.Get<string>(initialRows["toggle-fullscreen"], "DisplayNote"));
+                Assert.Equal("", fixture.Get<string>(initialRows["toggle-mute"], "DisplayNote"));
 
                 foreach (var (query, expected) in new[]
                 {

@@ -1501,10 +1501,15 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="{x:Bind ControlColumnWidth, Mode=OneWay}" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource EgSettingLabel}" Text="{x:Bind DisplayLabel}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource EgSettingNote}" Text="{x:Bind DisplayNote, Mode=OneWay}"
+                                       TextWrapping="Wrap" Visibility="{x:Bind NoteVisibility, Mode=OneWay}" />
+                        </StackPanel>
                         <local:ShortcutCaptureBox
                             Grid.Column="1"
                             AutomationProperties.Name="{x:Bind DisplayLabel}"
+                            AutomationProperties.HelpText="{x:Bind DisplayNote, Mode=OneWay}"
                             Combo="{x:Bind ComboText, Mode=OneWay}"
                             Committed="{x:Bind OnCommitted}"
                             HorizontalAlignment="Stretch"

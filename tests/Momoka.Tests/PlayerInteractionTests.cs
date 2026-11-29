@@ -216,7 +216,7 @@ internal static class PlayerInteractionTests
         });
         TestHarness.Test("独占快捷键：大小写修饰符及标点只走受支持的键名", () =>
         {
-            Assert.Equal("Shift+z", VideoWindowShortcuts.Key(new KeyStroke("Z", false, false, true)));
+            Assert.Equal("Z", VideoWindowShortcuts.Key(new KeyStroke("Z", false, false, true)));
             Assert.Equal("Ctrl+Alt+F12", VideoWindowShortcuts.Key(new KeyStroke("F12", true, true, false)));
             Assert.Equal("[", VideoWindowShortcuts.Key(new KeyStroke("BracketLeft", false, false, false)));
             Assert.Equal("F24", VideoWindowShortcuts.Key(new KeyStroke("F24", false, false, false)));

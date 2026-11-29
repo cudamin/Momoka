@@ -766,7 +766,7 @@ internal static class DanmakuTests
             Assert.Null(AdditionalShortcuts.Command("toggle-danmaku"));
             var native = VideoWindowShortcuts.Bindings(new Dictionary<string, string>());
             Assert.Equal("screenshot", native["s"]);
-            Assert.Equal("frame-backward", native["Shift+e"]);
+            Assert.Equal("frame-backward", native["E"]);
             Assert.Equal("toggle-danmaku", native["d"]);
             Assert.Equal("show-playback-info", native["Ctrl+i"]);
         });

@@ -1,6 +1,9 @@
+using System.Globalization;
 using System.Text.Json;
+using Microsoft.UI.Xaml;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Shell.Interop;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -8,6 +11,65 @@ public sealed partial class PlayerViewModel
 {
     private string? _nativeShortcutsSent;
     private Task _nativeShortcutTail = Task.CompletedTask;
+
+    private DispatcherTimer? _nativeShortcutLayoutTimer;
+    private long _nativeShortcutWindowGeneration;
+    private IntPtr _nativeShortcutWindow;
+    private IntPtr _nativeShortcutLayout;
+    private bool _readingNativeShortcutWindow;
+
+    private void WatchNativeShortcutLayout()
+    {
+        if (_nativeShortcutLayoutTimer is null)
+        {
+            _nativeShortcutLayoutTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _nativeShortcutLayoutTimer.Tick += (_, _) => _ = RefreshNativeShortcutLayoutAsync();
+        }
+        if (!_nativeShortcutLayoutTimer.IsEnabled) _nativeShortcutLayoutTimer.Start();
+    }
+
+    private async Task RefreshNativeShortcutLayoutAsync()
+    {
+        if (_lifetime.IsCancellationRequested || !HeadlessPlayback || !_playback.IsPlaying)
+        {
+            _nativeShortcutLayoutTimer?.Stop();
+            _nativeShortcutWindow = IntPtr.Zero;
+            _nativeShortcutLayout = IntPtr.Zero;
+            return;
+        }
+        if (_readingNativeShortcutWindow) return;
+        var generation = _playback.Generation;
+        if (_nativeShortcutWindowGeneration != generation)
+        {
+            _nativeShortcutWindow = IntPtr.Zero;
+            _nativeShortcutLayout = IntPtr.Zero;
+        }
+        var layout = NativeShortcutLayout.ForWindow(_nativeShortcutWindow);
+        if (layout == IntPtr.Zero)
+        {
+            _readingNativeShortcutWindow = true;
+            try
+            {
+                // mpv 270367e8af player/command.c window-id and w32_common.c VOCTRL_GET_WINDOW_ID
+                // expose the native HWND. Its GUI thread can use a different layout from WinUI.
+                var value = await _playback.GetTextAsync("window-id").ConfigureAwait(true);
+                if (_lifetime.IsCancellationRequested || generation != _playback.Generation
+                    || !HeadlessPlayback || !_playback.IsPlaying) return;
+                if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var window) && window > 0)
+                {
+                    _nativeShortcutWindowGeneration = generation;
+                    _nativeShortcutWindow = new IntPtr(window);
+                    layout = NativeShortcutLayout.ForWindow(_nativeShortcutWindow);
+                }
+            }
+            finally { _readingNativeShortcutWindow = false; }
+        }
+        if (layout != IntPtr.Zero && layout != _nativeShortcutLayout)
+        {
+            _nativeShortcutLayout = layout;
+            await PushNativeShortcutsAsync().ConfigureAwait(true);
+        }
+    }
 
     private void NativeShortcutsChanged()
     {
@@ -20,7 +82,11 @@ public sealed partial class PlayerViewModel
     private Task PushNativeShortcutsAsync(bool force = false)
     {
         if (!HeadlessPlayback || !_playback.IsPlaying) return Task.CompletedTask;
-        var json = JsonSerializer.Serialize(VideoWindowShortcuts.Bindings(ShortcutBindings, SkipOffered));
+        WatchNativeShortcutLayout();
+        var layout = _nativeShortcutWindowGeneration == _playback.Generation ? _nativeShortcutLayout : IntPtr.Zero;
+        if (layout == IntPtr.Zero) layout = NativeShortcutLayout.Current;
+        var json = JsonSerializer.Serialize(VideoWindowShortcuts.Bindings(ShortcutBindings, SkipOffered,
+            layout == IntPtr.Zero ? null : stroke => NativeShortcutLayout.Character(stroke, layout)));
         var context = CaptureInteraction();
         var previous = _nativeShortcutTail;
         _nativeShortcutTail = SendAsync();

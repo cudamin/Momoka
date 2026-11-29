@@ -377,6 +377,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _playback.NowPlayingUpdated -= OnNowPlayingChanged;
         _playback.VideoWindowUpdated -= OnVideoWindowMessage;
         ShellPrefs.ShortcutsChanged -= NativeShortcutsChanged;
+        _nativeShortcutLayoutTimer?.Stop();
         ShellPrefs.DanmakuChanged -= DanmakuSettingsChanged;
         ShellPrefs.ActivationClickChanged -= NoteActivationClick;
         CancelDanmakuRequests();
