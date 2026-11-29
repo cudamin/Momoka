@@ -952,7 +952,7 @@
                     VerticalAlignment="Center"
                     MaxLines="1"
                     TextTrimming="CharacterEllipsis">
-                    <Run Text="└ " /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
+                    <Run Text="└ " FontFamily="Microsoft YaHei UI" FontStyle="Italic" /><Run Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
                 </TextBlock>
             </Border>
         </Grid>

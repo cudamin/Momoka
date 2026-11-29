@@ -427,7 +427,18 @@ function TopBar:render()
 				-- 元数据的前面」）：参考项目 uosc 原版给**章节那一行**加的就是这个树干，这里照它画在副标题上 ——
 				-- 上面主标题那一行是树干、副标题挂在它底下。量字宽与画字都用带前缀的那一串（框宽跟着一起宽），
 				-- 前缀画在玻璃里面（与参考项目同一个位置）。top_bar_controls='left' 的老摆法不加前缀（同参考条件）。
-				local subline_text = left_aligned and alt_title or '└ ' .. alt_title
+				--
+				-- MOMOKA[topbar-subline-prefix-italic] — 前缀单独走**无斜体字面**的 Microsoft YaHei UI，
+				-- 让 libass 给它合成倾斜（用户令 2026-11-30「让└和旁边的字体看上去一样斜」）。原因：Arial 的
+				-- 斜体字面把框线 U+2514 按**正体**设计（框线要能竖着拼接），换成 Arial 真斜体之后正文斜了、
+				-- 这个「└」还是正的（用户 2026-11-30 实拍指出「前面的 L 不是斜的」）。雅黑没有斜体字面，
+				-- libass 会给整串做合成倾斜 —— 只把前缀切到雅黑，倾斜就只落在它身上（实测合成角 ≈0.32，
+				-- 集成那头的 WinUI/DirectWrite 走同一条合成路径，也是 ≈0.32，两头一致）。
+				-- 量宽仍按整串在 Arial 下算（雅黑的「└」比 Arial 窄 1~2px，玻璃本来留着 padding，够容）；
+				-- 画字时用带 \fn 的串。集成模式同一条前缀见 PlayerPage.xaml 的 SubtitleText 里那个 Run。
+				local subline_plain = left_aligned and alt_title or '└ ' .. alt_title
+				local subline_text = left_aligned and alt_title
+					or '{\\fnMicrosoft YaHei UI}└{\\fnArial} ' .. alt_title
 				-- MOMOKA[topbar-subline-size] — 字号是 alt_title_size 的一档缩小。原版 0.77（窗口档 \fs18、
 				-- 全屏档 \fs24），用户令 2026-09-29「元数据缩小一点点，集成模式和独占模式大小要一致」收到
 				-- 0.71（两档正好落到 \fs17 / \fs22）。集成那头的 Shell 字号 = 这里的 \fs × 0.75（libass \fs
@@ -457,7 +468,7 @@ function TopBar:render()
 					opacity = visibility,
 				}
 				local subline_ax = left_aligned and title_bx or self.ax + margin
-				local rect_ideal_width = round(text_width(subline_text, opts) + padding * 2)
+				local rect_ideal_width = round(text_width(subline_plain, opts) + padding * 2)
 				local rect_width = math.min(rect_ideal_width, title_bx - subline_ax)
 				local ax = left_aligned and subline_ax - rect_width or subline_ax
 				local bx = ax + rect_width

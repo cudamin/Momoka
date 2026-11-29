@@ -724,6 +724,17 @@ public sealed partial class PlayerPage
             SubtitleText.FontFamily.Source.StartsWith("Arial", StringComparison.Ordinal));
         Want("剧名的字是自己那一档字号", Math.Abs(SubtitleText.FontSize - SubtitleFontSize) < GeometrySlack);
 
+        // 前缀「└」单独一支字（用户令 2026-11-30「让└和旁边的字体看上去一样斜」）：Arial 的斜体字面把框线
+        // U+2514 按**正体**设计（框线要能竖着拼接），跟着正文一起走就只剩它一个端正 —— 前缀换成没有斜体字面的
+        // 雅黑，由 DirectWrite 合成倾斜（实测与 Arial 真斜体同向、略陡），与独占 TopBar.lua 的
+        // MOMOKA[topbar-subline-prefix-italic] 走同一条路，两模式观感一致。
+        var prefixRun = SubtitleText.Inlines.Count > 0 ? SubtitleText.Inlines[0] as Microsoft.UI.Xaml.Documents.Run : null;
+        Want("「└」前缀自己走合成倾斜的那支字（雅黑，不是正文的 Arial）",
+            prefixRun is not null
+            && prefixRun.Text.StartsWith("└", StringComparison.Ordinal)
+            && (prefixRun.FontFamily?.Source ?? string.Empty).StartsWith("Microsoft YaHei UI", StringComparison.Ordinal)
+            && prefixRun.FontStyle == Windows.UI.Text.FontStyle.Italic);
+
         // 「深到底」那条线（用户令 2026-09-27 傍晚第四批「左上角的颜色深度在鼠标移动到剧名下方那条线之前
         // 一点的时候达到最大」）。两个数要一起看：**线在哪**（页面按左簇最下面那块玻璃的下沿量出来的）
         // 与**线之上是不是真的满了**（页面那条接线：指针 Y → 深度）。

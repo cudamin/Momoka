@@ -948,6 +948,11 @@ internal static class MpvUiTests
                 "副标题没设成画在主标题正下方（below）");
             Assert.True(topbar.Contains("MOMOKA[topbar-subline-font]") && topbar.Contains("font = 'Arial'"),
                 "副标题的字体补丁没了：这一行又回到雅黑合成斜体（用户令 2026-11-29「真斜体」）");
+            // 2026-11-30 令「让└和旁边的字体看上去一样斜」：Arial 的斜体字面把框线 U+2514 按正体设计，
+            // 前缀只剩它一个不斜 —— 把前缀单独切到没有斜体字面的雅黑，由 libass 合成倾斜，画完切回 Arial。
+            Assert.True(topbar.Contains("MOMOKA[topbar-subline-prefix-italic]")
+                && topbar.Contains("'{\\\\fnMicrosoft YaHei UI}└{\\\\fnArial} '"),
+                "前缀「└」的合成倾斜补丁没了：它会退回 Arial 那个端正的框线字形");
             Assert.True(text.Contains("local font = opts.font or config.font")
                 && text.Contains("bounds_opts.font = font"),
                 "量宽没按 opts.font 分档：换了字体的那一行会照全局字体量框宽，玻璃和字错位");
