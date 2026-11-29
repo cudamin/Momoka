@@ -17156,3 +17156,5 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **检查（实际执行）。** 16 个改动 Lua 文件 `luajit -e "assert(loadfile(...))"` 全通过；载荷清单按本树字节重钉 17 条（16 个 Lua + `THIRD-PARTY-NOTICES.md`，`approvalId` 未动），58 条 `files` 的 size/SHA256 与 `source` 逐条一致 **0 不符**；`check-docs` **185 文件、0 断链**；`check-doc-commands` **185 文档、164 块、0 问题**；`check-diff` **21 文本文件、21 变更路径**通过；`git diff --check` 通过。
 
 **边界。** 只改注释、归属文档与载荷摘要，不改 uosc 逻辑；未编译应用、未跑探针、未发布或刷新快捷方式、未推送。
+
+提交在临时分支 `codex/uosc-license-notice`（`5b39f45`），已 `--no-ff` 合入本地 master（`070efed`）并删除分支；未推送。
