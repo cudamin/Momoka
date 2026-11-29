@@ -19,7 +19,7 @@ internal static class SvpTests
         });
         TestHarness.Test("SVP 后端与自定义配置显隐不清空偏好", () =>
         {
-            var mpv = new MpvSettings { SvpEnabled = true, SvpVapourSynthPath = "retained", Backend = MpvBackendKind.BuiltInLibMpv };
+            var mpv = new MpvSettings { SvpEnabled = true, SvpVapourSynthPath = "retained", Backend = MpvBackendKind.BuiltInLibMpv, Pipeline = VideoPipelineKind.Standalone };
             Assert.True(MpvSvp.IsEnabled(mpv));
             mpv.Backend = MpvBackendKind.ExternalMpv;
             Assert.False(MpvSvp.IsAvailable(mpv));

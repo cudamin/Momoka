@@ -41,7 +41,8 @@ internal static class MpvCustomConfigTests
             });
         Test("自定义配置：只在启用的内置独占模式解析路径", () =>
         {
-            var settings = new MpvSettings();
+            // 2026-11-29 起装机默认是集成，这一条讲的仍是独占那一档，所以先把档位写明白。
+            var settings = new MpvSettings { Pipeline = VideoPipelineKind.Standalone };
             Assert.Equal<string?>(null, MpvCustomConfig.Resolve(settings));
             settings.CustomConfigEnabled = true;
             Assert.Throws<InvalidOperationException>(() => MpvCustomConfig.Resolve(settings));

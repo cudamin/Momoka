@@ -7368,9 +7368,9 @@ internal static class PlaybackTests
     // 两条管线按 VideoPipelineKind 分流；独立播放自建顶层窗口，不向 IVideoSurface 要几何或交换链。
     private static void RegisterPipelineDiscriminator()
     {
-        Test("双管线：渲染管线的装机默认是独占模式（2026-09-20 改，集成模式全屏切换有合成层追尺寸的卡顿）", () =>
+        Test("双管线：渲染管线的装机默认是集成模式（2026-11-29 用户令改回；09-20 曾因全屏合成层追尺寸改过独占）", () =>
         {
-            Assert.Equal(VideoPipelineKind.Standalone, new MpvSettings().Pipeline);
+            Assert.Equal(VideoPipelineKind.Integrated, new MpvSettings().Pipeline);
         });
     }
 

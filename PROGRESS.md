@@ -10,6 +10,20 @@
 
 **合入 master 复验。** `git merge master`（副标题真斜体那批，`75a8a91`）时仅 `PROGRESS.md` 冲突，两条记录并列保留；合并提交 `ff4d998`。合并后重编译同提交复跑：`Momoka.Tests` **5441/5441**、补帧回归 **24/24**、Shell Release/x64 **0 警告 0 错误**。主树仍在分支上，未发布体验版。
 
+## 2026-11-29 渲染管线出厂默认改回集成
+
+用户令「把集成模式改成默认」。
+
+**改法。** `MpvSettings.Pipeline` 的初始化器从 `Standalone` 改为 `Integrated`。2026-09-20「默认独占」那段注释按本次裁定改写，保留当时那条已知代价（集成模式进全屏时合成层要几帧才按新尺寸重新提交）；独占仍可在设置里选。
+
+**旧档与恢复默认。** 枚举按数值存，旧 `settings.json` 里的 `Pipeline: 1` 仍读回独占，不做迁移；新装、缺键与「恢复默认」交出的都是集成。`MpvCustomConfig`／`MpvSvp` 仍按实际档位判定，不因默认值改动放宽或收紧。
+
+**测试。** `PlaybackTests` 的装机默认断言改为集成；`SettingsTests` 新增两条（出厂/缺键读集成、旧文件存着的独占照旧、恢复默认回集成）；`MpvCustomConfigTests` 与 `SvpTests` 原先借默认值代表独占的夹具改为显式写 `Standalone`，保住原意。`docs/开发与验证.md` 的 2026-11-08 节补注本次改动，批次台账登记 168（167 已被独占菜单占用）。
+
+**验证。** Release x64：Core/Tests/Shell 均 0 警告 0 错误；主测试 **5441/5441**、0 失败 0 跳过（`artifacts/pipeline-default-tests.log`）；`quality.ps1` **9/9**（`artifacts/quality/20261129-193525`）；`publish.ps1 -NoArchive -Shortcut -ShortcutName '集成默认'` 通过：549 文件／291.8 MB，批准 mpv 清单 60 个，桌面 `集成默认.lnk` 回读指向本树 `artifacts/publish/win-x64`。
+
+**分支与合并。** 独立工作树 `C:/Users/89400/.doubao/worktrees/pipeline-default-integrated/Momoka`，分支 `doubao/pipeline-default-integrated`（`10acaa0`）。按用户令「合并」，在独立 master 工作树以 `--no-ff` 合入 `master`（`a9cd176`）；本批在台账顺延 168（167 已被独占菜单占用）。合并后 Shell Release/x64 与 `Momoka.Tests` 构建 0 警告 0 错误，主测试 **5441/5441**、0 失败 0 跳过（`artifacts/pipeline-default-merge-tests.log`），`quality.ps1` **9/9**（`artifacts/quality/20261129-195242`）。主树仍在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰；仅合并，未重新发布主树体验版。临时分支、工作树与 `集成默认` 快捷方式按惯例清理。
+
 ## 2026-11-29 独占/集成副标题换真斜体（Arial）
 
 用户令「真斜体」（接 2026-09-28「元数据改为斜体」；对着参考项目 uosc 原版那一行）。
