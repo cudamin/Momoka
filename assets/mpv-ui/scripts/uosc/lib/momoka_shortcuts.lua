@@ -1,4 +1,5 @@
--- MOMOKA[shortcuts]: the host owns action identities; modal menus temporarily own their keys.
+-- Momoka 新增（2026-10-08），2026-10-25、2026-10-26、2026-11-10、2026-11-21、2026-11-27、2026-11-29 修改。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- MOMOKA[shortcuts] 2026-10-08: the host owns action identities; modal menus temporarily own their keys.
 local bindings = {}
 local active = {}
 local skip_pressed = {}

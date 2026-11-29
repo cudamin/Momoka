@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-09-23、2026-09-26、2026-09-29、2026-10-08、2026-10-23、2026-11-04、2026-11-18）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 local Button = require('elements/Button')
 local CycleButton = require('elements/CycleButton')

@@ -4,6 +4,9 @@
 -- │ 只随独占模式（libmpv 自建视频窗口）由宿主 C# LibMpvBackend 以 load-script 装载；
 -- │ 集成模式不装载任何 Lua。宿主负责 osc=no、osd-fonts-dir 与 load-script，其余照旧。
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
+-- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
+-- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -11,7 +14,7 @@
 -- │
 -- │   main.lua（本文件）
 -- │     MOMOKA[host]          宿主通道：momoka_notify 与 momoka-ready 握手
--- │     MOMOKA[pkgpath]       模块搜索路径自举（load-script 不加 package.path）
+-- │     MOMOKA[pkgpath]       模块搜索路径自举（load-script 不加 package.path；lib/intl.lua、lib/char_conv.lua 的 script_directory 兜底同属此槽）
 -- │     MOMOKA[controls]      控制条默认值与排布（换集/选集/版本/画面菜单顶替播放列表入口）
 -- │     MOMOKA[topbar]        无边框顶栏（系统标题栏不存在，顶栏画窗口按钮）
 -- │     MOMOKA[color]         用户原配色（Fluent 深色一档）
@@ -124,6 +127,20 @@
 -- │     MOMOKA[wheel-volume]  同一处登记「滚轮音量」的兜底命中区（同上）
 -- │   lib/menus.lua
 -- │     MOMOKA[subdl-removed] 在线字幕下载整块删除
+-- │   elements/Timeline.lua
+-- │     MOMOKA[timeline-drag] 松键按位置提交精确 seek；离开画面只还原暂停（2026-10-07）
+-- │   elements/DanmakuInput.lua
+-- │     MOMOKA[danmaku-input] 标题右侧弹幕输入栏（2026-10-25 新增）
+-- │   lib/ass.lua
+-- │     MOMOKA[ass-blur]      rect 的 blur 参数（2026-10-16）
+-- │   lib/std.lua
+-- │     MOMOKA[url-codec]     url_encode / url_decode（2026-09-19）
+-- │   lib/momoka_shortcuts.lua
+-- │     MOMOKA[shortcuts]     宿主快捷键映射（2026-10-08 建立；11-27、11-29 修改）
+-- │
+-- │ 非 Momoka 改动，不在上面的补丁清单内：elements/Button.lua、PauseIndicator.lua、
+-- │ WindowBorder.lua 与 intl/it.json、pt.json、zh-HK.json 来自上游 5.13.0；
+-- │ elements/Updater.lua 本地树未包含。版本构成见 THIRD-PARTY-NOTICES.md。
 -- │
 -- │ 宿主消息契约（momoka-* 值域）与验证步骤见 assets/mpv-ui/README.md。
 -- └─────────────────────────────────────────────────────────────────────────────

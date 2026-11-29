@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-09-29、2026-10-07、2026-10-08、2026-10-25）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 ---@alias CursorEventHandler fun(shortcut: Shortcut)
 
 local cursor = {

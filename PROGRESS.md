@@ -17144,3 +17144,15 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **检查（实际执行）。** 政策自测 **5 文档、359 反例通过**；`check-review-docs.py` **10/10**（基线 HEAD 为 9/10：英文隐私已用 directory／folder 而非 path，断言随现行文案对齐）；文档链接 **185 文件、0 断链**；文档命令 **185 文档、164 块、0 问题**；**69** 个 PowerShell 脚本通过；报告凭据 **0 命中**；`check-diff` **11 文本文件、32 变更路径**通过；`test-quality-dependencies` **5/5、退出 0**；`test-release-maintenance` **18/18、退出 0**；`git diff --check` 通过。
 
 **边界。** 纯仓库边界、工具与文档调整，未改产品代码，未编译、未跑探针、未发布或刷新快捷方式；`website/` 删除可从 Git 历史恢复。官网仓库本轮无需提交：远端 `main` 已是 `d2bb647`，本地 `C:/Users/89400/Momoka-site` 与 `origin/main` 同步（0/0）。提交在临时分支 `codex/website-out`，合入本地 master；未推送——远端仍保留旧 `website/`，且本地 master 在本次前已有 17 个未推提交，推送会一并带上，需明确上传授权。
+
+## 2026-11-29 uosc 许可声明按版本构成与文件级改动重写
+
+用户附 `THIRD-PARTY-NOTICES.md` 的 uosc 条目截图，要求只读合规审查；确认条目基本合规，但「纯 5.12.0」「每处改动都有 MOMOKA 标记」「修改部分本身授权」三处与实际不符后，用户指示修改。起点 master `2d925cc`，分支 `codex/uosc-license-notice`。
+
+**事实核对。** 逐文件对 `tomasklaen/uosc` 的 `5.12.0`、`5.13.0` tag 比哈希：20 个文件与 5.12.0 一致；`elements/Button.lua`、`PauseIndicator.lua`、`WindowBorder.lua` 与 `intl/it.json`、`pt.json`、`zh-HK.json` 与 5.13.0 逐字节一致；`lib/std.lua`、`intl.lua`、`char_conv.lua` 与两个 tag 都不同，属接入/整合包补丁；`elements/Updater.lua` 本地树未包含。相对 5.12.0 有 8 个内容不同的文件原先没有 `MOMOKA` 标记，`DanmakuInput.lua` 无来源头，`main.lua` 清单漏列 `Timeline`、`DanmakuInput`、`ass`、`std`、`momoka_shortcuts`、`char_conv`、`intl` 与 `Updater` 移除。两份 `LICENSE.LGPL` 与上游 5.12.0 逐字节相同（SHA-256 `dc6265…e551`）。
+
+**改法。** 归属表加「版本构成」行、上游改「基线版本 5.12.0」、分发来源注明整合包为混合版本；正文把「这些修改部分本身授权」改为「修改后的 uosc 整体（含新增文件）按 LGPL-2.1 提供」，源码链接改按发行 tag `v0.3.5` 固定，并把 5.13.0 六文件、三个补丁文件、`Updater.lua` 未包含单列为非 Momoka 差异；README 同步版本说明与「grep 只覆盖 Momoka 改动」；14 个既有改动/新增 Lua 文件补「Momoka 修改（日期）／按 LGPL-2.1 提供」文件头，`Timeline`、`ass`、`std`、`intl`、`char_conv`、`DanmakuInput` 补 `MOMOKA` 落点，`Menu` 的 11-29 标记补日期，`main.lua` 头补 `2026-09-19…2026-11-20` 日期行与缺失条目；`docs/第三方组件许可合规.md` 记本次复核。
+
+**检查（实际执行）。** 16 个改动 Lua 文件 `luajit -e "assert(loadfile(...))"` 全通过；载荷清单按本树字节重钉 17 条（16 个 Lua + `THIRD-PARTY-NOTICES.md`，`approvalId` 未动），58 条 `files` 的 size/SHA256 与 `source` 逐条一致 **0 不符**；`check-docs` **185 文件、0 断链**；`check-doc-commands` **185 文档、164 块、0 问题**；`check-diff` **21 文本文件、21 变更路径**通过；`git diff --check` 通过。
+
+**边界。** 只改注释、归属文档与载荷摘要，不改 uosc 逻辑；未编译应用、未跑探针、未发布或刷新快捷方式、未推送。

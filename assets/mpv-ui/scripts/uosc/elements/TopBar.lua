@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-11、2026-10-25）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 ---@alias TopBarButtonProps {icon: string; hover_fg?: string; hover_bg?: string; command: (fun():string)}

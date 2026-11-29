@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 ---@alias MenuAction {name: string; icon: string; label?: string; filter_hidden?: boolean;}
@@ -1388,7 +1389,7 @@ function Menu:search_ensure_key_bindings()
 end
 
 function Menu:enable_key_bindings()
-	-- MOMOKA[menu-keyboard]: removing host bindings exposes mpv's default commands.
+	-- MOMOKA[menu-keyboard] 2026-11-29: removing host bindings exposes mpv's default commands.
 	-- Shield those keys first so the menu's own bindings below can take precedence.
 	local blocked = {}
 	for _, entry in ipairs(mp.get_property_native('input-bindings') or {}) do

@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-19、2026-10-08）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 --[[ UI specific utilities that might or might not depend on its state or options ]]
 
 ---@alias Point {x: number; y: number}

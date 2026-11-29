@@ -10,15 +10,19 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 `load-script`（按文件名 → 脚本名 `stats`，所以文件名不能改），所以「集成模式不装载任何 Lua」这句话从那天起
 只对 uosc 成立。
 
-2026-11-27：`elements/SkipButton.lua` 不再固定借用回车和 Delete。确认／关闭提示的自定义按键由宿主共享快捷键映射随提示显隐更新；与普通动作重叠时提示优先，收起后恢复普通动作。`lib/momoka_shortcuts.lua` 将提示键的同一次长按保留到松开，并按键名固定绑定标识，避免恢复后误触普通动作或把旧长按派给另一键；菜单和弹幕输入仍接管键盘。元件继续负责绘制与鼠标点击。修改部分继续按 LGPL-2.1 授权。
+2026-11-27：`elements/SkipButton.lua` 不再固定借用回车和 Delete。确认／关闭提示的自定义按键由宿主共享快捷键映射随提示显隐更新；与普通动作重叠时提示优先，收起后恢复普通动作。`lib/momoka_shortcuts.lua` 将提示键的同一次长按保留到松开，并按键名固定绑定标识，避免恢复后误触普通动作或把旧长按派给另一键；菜单和弹幕输入仍接管键盘。元件继续负责绘制与鼠标点击。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
-2026-11-29：修改 `lib/momoka_shortcuts.lua` 与 `elements/Menu.lua`，支持带数字的动作标识和键盘布局产生的字符，分别发送短跳转的按下和松开。绑定媒体键时启用窗口的媒体输入，菜单打开时屏蔽底层播放快捷键。修改部分继续按 LGPL-2.1 授权。
+2026-11-29：修改 `lib/momoka_shortcuts.lua` 与 `elements/Menu.lua`，支持带数字的动作标识和键盘布局产生的字符，分别发送短跳转的按下和松开。绑定媒体键时启用窗口的媒体输入，菜单打开时屏蔽底层播放快捷键。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
 ## 出处与版本
 
-- 上游项目：https://github.com/tomasklaen/uosc ，版本 **5.12.0**（`main.lua` 里的 `uosc_version`）。
-- 取自本机 dyphire/mpv-config 2026.08.12 整合包（`portable_config/scripts/uosc`），该目录就是
-  上游 uosc 5.12.0 的分发拷贝。
+- 上游项目：https://github.com/tomasklaen/uosc ，基线版本 **5.12.0**（`main.lua` 里的 `uosc_version`）。
+- **实际树是混合版本，不是纯 5.12.0**：逐文件比对，20 个文件与 5.12.0 一致；
+  `elements/Button.lua`、`elements/PauseIndicator.lua`、`elements/WindowBorder.lua` 与
+  `intl/it.json`、`pt.json`、`zh-HK.json` 与 5.13.0 一致；`lib/std.lua`、`lib/intl.lua`、
+  `lib/char_conv.lua` 与两个 tag 都不同（接入/整合包补丁）。升级或复核时按这份清单逐文件比对，
+  不能把整目录当成纯 5.12.0。
+- 取自本机 dyphire/mpv-config 2026.08.12 整合包（`portable_config/scripts/uosc`）。
 - 许可证：**LGPL 2.1**（`LICENSE.LGPL`，随发布附带）；图标字体 Material Icons Rounded 是
   **Apache 2.0**（`fonts/LICENSE-MaterialIcons.txt`，随发布附带）。
 - 装箱范围：`scripts/uosc`（main + lib + elements + intl/zh-hans 等翻译）、两个字体文件。
@@ -56,12 +60,15 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 
 ## 与上游的差异（嵌入版裁剪）
 
-**代码里的权威清单**：每处改动都用 `MOMOKA[槽名]` 标记，`main.lua` 顶部有逐条补丁清单，
-升级 uosc 时一条命令即可枚举全部落点，不必靠本文档记忆：
+**代码里的权威清单**：Momoka 对上游的每处改动都在文件头注明改动日期，落点用 `MOMOKA[槽名]` 标记；
+`main.lua` 顶部有逐条补丁清单。升级 uosc 时用一条命令枚举 Momoka 的改动：
 
 ```
 grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
 ```
+
+这条命令**只覆盖 Momoka 的改动**；5.13.0 文件、接入/整合包补丁与 `elements/Updater.lua` 的缺失
+不在这份清单里，按上节「出处与版本」逐项核对。
 
 下面是同一批改动的散文说明，全部以「Momoka 宿主独占播什么、播完去哪」为判据：
 

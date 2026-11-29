@@ -1,3 +1,4 @@
+-- Momoka 修改（2026-09-29、2026-10-07、2026-10-08、2026-11-02、2026-11-27）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 -- MOMOKA[skip-button] — 独占模式的「跳过片头/片尾」按钮。

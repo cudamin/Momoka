@@ -1,5 +1,7 @@
+-- Momoka 修改（2026-09-19）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 require('lib/text')
 
+-- MOMOKA[pkgpath] 2026-09-19：load-script 按绝对路径装载时 mp.get_script_directory() 为 nil，回落到 main.lua 导出的 script_directory。
 local char_dir = (script_directory or mp.get_script_directory() or '') .. '/char-conv/'
 local data = {}
 
