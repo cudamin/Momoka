@@ -10,6 +10,14 @@
 
 **合入 master 复验。** `git merge master`（副标题真斜体那批，`75a8a91`）时仅 `PROGRESS.md` 冲突，两条记录并列保留；合并提交 `ff4d998`。合并后重编译同提交复跑：`Momoka.Tests` **5441/5441**、补帧回归 **24/24**、Shell Release/x64 **0 警告 0 错误**。主树仍在分支上，未发布体验版。
 
+**并入主树（2026-11-29 20:28）。** 按用户令「合并」：先清掉遗留的 master 合并工作树（`WorkBuddy\Worktrees\Momoka\master-merge-uosc`，干净、停在 master、占用它的 WorkBuddy/VS Code 进程已不在），主树切 `master` 后以 `--no-ff` 合入分支（`318a111`）。合入前把又前进的 master（`5cb0643`，含「渲染管线出厂默认改回集成」等三批）再并进分支（`2c266e8`），冲突仍只在 `PROGRESS.md`，两条记录并列保留。
+
+**R046 源哈希。** 全方案构建先在 `Momoka.NaturalContinuationCallerTests` 上红：`R046 SOURCE_HASH_MISMATCH src/Momoka.Core/Playback/LibMpvBackend.cs`。该文件本轮只动 `Baseline` 与其 XML 注释（11 增 5 删），被抽取的 `StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`OnNowPlayingChanged`、`LeavePlayer` 与 lease／取消控制流一字未动，其余 19 份 pin 一致；只定点更新这一枚 SHA256（`50e166e5…` → `b65d410b…`，`4547a20`）并在 fixture README 记一条。之后 `Run-Caller.ps1` **89/89**、`Test-SourceExtraction.ps1` 十个反例均按预期退出 1、当前源重编译再 **89/89**。
+
+**合并后复验（`318a111`）。** 主测试 **5443/5443**、0 失败 0 跳过；补帧回归 **24/24**；R046 caller **89/89**；Shell Release/x64 **0 警告 0 错误**；`quality.ps1` **9/9**（`artifacts/quality/20261129-201547`，合并提交树与该次构建相同）。
+
+**未验与未做。** 真实独占窗口探针仍跑不成：三次都在「原生播放器窗口被遮挡」停下，遮挡者是用户正在用的 Edge 窗口（PID 22412），未结束他人进程、未绕过遮挡判定，桌面空出后补跑 `--probe-standalone-playback`。主树体验版未重新发布，快捷方式仍指旧发布件。
+
 ## 2026-11-29 渲染管线出厂默认改回集成
 
 用户令「把集成模式改成默认」。
