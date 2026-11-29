@@ -53,7 +53,7 @@
     },
     {
       "path": "src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs",
-      "sha256": "975f71ac083623287b6da50847f6945a15d82089e751a1d50a6ead0bfa0c8476"
+      "sha256": "686f4e0df38f73e6bac16ab6932d92b6fae8ec6440eed6fa5fc735ae0f13df0b"
     },
     {
       "path": "src/Momoka.Core/Emby/EmbySession.cs",
