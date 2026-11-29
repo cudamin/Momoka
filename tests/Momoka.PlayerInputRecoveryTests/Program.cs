@@ -205,6 +205,122 @@ internal static class Program
             page.PreviewKey(VirtualKey.Space);
             Assert.True(page.Actions.SequenceEqual(["toggle-pause", Momoka.Playback.ShortcutCatalog.TakeSkip, "toggle-pause"]));
         });
+        Test("按住 Esc 退出全屏后，必须松开再按才停止播放", () =>
+        {
+            var page = new PlayerPage { Fullscreen = true };
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.False(page.Fullscreen);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            page.PreviewKey(VirtualKey.Escape, repeated: true);
+            Assert.True(page.ViewModel.Playback.IsPlaying);
+            page.ReleasePreviewKey(VirtualKey.Escape);
+            page.PreviewKey(VirtualKey.Escape);
+            Assert.False(page.ViewModel.Playback.IsPlaying);
+        });
+        Test("按住 F 只切换一次全屏", () =>
+        {
+            var page = new PlayerPage();
+            page.PreviewKey(VirtualKey.F);
+            page.PreviewKey(VirtualKey.F, repeated: true);
+            Assert.True(page.Fullscreen);
+        });
+        Test("普通快进改绑到上键仍走长按，统计开启时可滚动", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings["seek-forward"] = "Up";
+            page.ViewModel.Playback.Scrollable = "false";
+            page.PreviewKey(VirtualKey.Up, extended: true);
+            page.PreviewKey(VirtualKey.Up, repeated: true, extended: true);
+            Assert.True(page.ViewModel.SeekPresses.SequenceEqual([
+                ("seek-forward", (int)VirtualKey.Up, false),
+                ("seek-forward", (int)VirtualKey.Up, true)]));
+            Assert.Equal(0, page.Actions.Count);
+            page.ReleasePreviewKey(VirtualKey.Up, extended: true);
+
+            page.ViewModel.SeekPresses.Clear();
+            page.ViewModel.Playback.Scrollable = "true";
+            page.PreviewKey(VirtualKey.Up, extended: true);
+            page.PreviewKey(VirtualKey.Up, repeated: true, extended: true);
+            Assert.Equal(2, page.ViewModel.Playback.Commands.Count);
+            Assert.Equal(0, page.ViewModel.SeekPresses.Count);
+        });
+        Test("单独绑定 Ctrl 后，Ctrl+I 只打开播放信息，单独松开 Ctrl 才暂停", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings["toggle-pause"] = "Control";
+            try
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                page.PreviewKey(VirtualKey.I);
+                page.ReleasePreviewKey(VirtualKey.I);
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                page.ReleasePreviewKey(VirtualKey.Control);
+                Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+                Assert.True(page.ViewModel.AdditionalActions.SequenceEqual(["show-playback-info"]));
+
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                page.PreviewKey(VirtualKey.Control, repeated: true);
+                Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                page.ReleasePreviewKey(VirtualKey.Control);
+                Assert.True(page.ViewModel.Playback.PauseTransitions.SequenceEqual([true]));
+            }
+            finally
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+            }
+        });
+        Test("窗口兜底的未绑定按键也能取消 Ctrl 单键", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings["toggle-pause"] = "Control";
+            page.ViewModel.ShortcutBindings["show-playback-info"] = "";
+            try
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                Assert.True(page.FallbackKey(VirtualKey.Control));
+                Assert.False(page.FallbackKey(VirtualKey.I));
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                Assert.False(page.FallbackKey(VirtualKey.Control, released: true));
+                Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                Assert.True(page.FallbackKey(VirtualKey.Control));
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                Assert.True(page.FallbackKey(VirtualKey.Control, released: true));
+                Assert.True(page.ViewModel.Playback.PauseTransitions.SequenceEqual([true]));
+            }
+            finally
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+            }
+        });
+        Test("松开旧 Ctrl 时，失焦或切换文件后不触发暂停", () =>
+        {
+            var page = new PlayerPage();
+            page.ViewModel.ShortcutBindings["toggle-pause"] = "Control";
+            try
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                page.LoseWindowFocus();
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                page.ReleasePreviewKey(VirtualKey.Control);
+
+                Momoka.Shell.Interop.Native.CtrlHeld = true;
+                page.PreviewKey(VirtualKey.Control);
+                page.ViewModel.NativeSwapGap();
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+                page.ReleasePreviewKey(VirtualKey.Control);
+                Assert.Equal(0, page.ViewModel.Playback.PauseTransitions.Count);
+            }
+            finally
+            {
+                Momoka.Shell.Interop.Native.CtrlHeld = false;
+            }
+        });
         return Run();
     }
     private static void Complete(Task task)

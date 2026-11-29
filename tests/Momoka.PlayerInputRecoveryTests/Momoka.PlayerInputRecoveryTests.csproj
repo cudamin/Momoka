@@ -22,10 +22,6 @@
         string transport=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs")).Replace("\r\n","\n");
         string page=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.ClientRect.cs")).Replace("\r\n","\n");
         string input=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.Input.cs")).Replace("\r\n","\n");
-        string preview=between(input,"    private void OnPreviewShortcut(","\n    }") + "\n    }\n";
-        string previewRelease=between(input,"    private void OnPreviewShortcutKeyUp(","\n    }") + "\n    }\n";
-        string control=between(input,"    private bool FocusedControlOwnsKey(","\n    }") + "\n    }\n";
-        string enabled=between(input,"    private bool CanHandlePlaybackShortcuts",";\n") + ";\n";
         string source="#nullable enable\nusing Momoka.Emby; using Momoka.Playback; using Momoka.Mpv; using System; using System.Threading; using System.Threading.Tasks;\n" +
           "namespace Momoka.Shell.ViewModels { public sealed partial class PlayerViewModel {\n"+
           between(interaction,"    internal readonly record struct InteractionContext","\n    private VideoMenuSnapshot") + "\n"+
@@ -33,9 +29,8 @@
           "namespace Momoka.Shell.Views { using Microsoft.UI.Xaml; using Microsoft.UI.Xaml.Controls; using Microsoft.UI.Xaml.Controls.Primitives; using Microsoft.UI.Xaml.Input; using Windows.System; using Momoka.Shell.Interop; using Momoka.Diagnostics; using Momoka.Shell.ViewModels; public sealed partial class PlayerPage {\n"+
           between(page,"    private void SetPaused(bool paused)","\n    /// <summary>\n    /// 缓冲与布局") +
           between(page,"    private void BeginResizeFreeze()","\n    private void CancelResizeChange()") +
-          enabled + preview + previewRelease + control +
-          between(input,"    private bool Dispatch(","\n\n") + "\n" +
-          between(input,"    private readonly HashSet<(VirtualKey Key, bool Extended)> _skipPromptKeys","\n    /// <summary>\n    /// 这一下可重绑键") + "\n} }\n";
+          between(input,"    private bool CanHandlePlaybackShortcuts","\n    /// <summary>\n    /// 这一下可重绑键") +
+          between(input,"    bool IWin32KeySink.Handle","    internal bool ShortcutWiringArmed") + "\n} }\n";
         Directory.CreateDirectory(Path.GetDirectoryName(Output));File.WriteAllText(Output,source,new UTF8Encoding(false));
       ]]></Code>
     </Task>

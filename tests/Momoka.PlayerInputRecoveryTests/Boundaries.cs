@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Emby;
+using Momoka.Playback;
 using Windows.System;
 
 namespace Momoka.Shell.ViewModels
@@ -47,12 +48,14 @@ namespace Momoka.Shell.ViewModels
         private int _playbackAttempt = 1, _generation = 1, _interactionVersion = 1;
         private EmbyItem? _nowPlaying;
         public bool Paused { get; set; }
+        public bool NativeWindowPlayback => false;
         public bool PictureInHostWindow { get; set; } = true;
         public bool SkipOffered { get; set; }
         public Dictionary<string, string> ShortcutBindings { get; } = new();
+        public List<string> AdditionalActions { get; } = [];
         public List<(string Action, int KeyCode, bool Repeated)> SeekPresses { get; } = [];
         public List<int> SeekReleases { get; } = [];
-        public bool RunAdditionalShortcut(string action) => true;
+        public bool RunAdditionalShortcut(string action) { AdditionalActions.Add(action); return true; }
         internal void NoteSeekKeyPress(string action, int keyCode, bool repeated = false) =>
             SeekPresses.Add((action, keyCode, repeated));
         internal void ReleaseSeekKey(int keyCode) => SeekReleases.Add(keyCode);
@@ -61,14 +64,16 @@ namespace Momoka.Shell.ViewModels
         public void FirstPublish() { _generation++; _interactionVersion++; _nowPlaying = new EmbyItem { Id = "current" }; }
         public void Swap() { _playback.Generation++; _playback.ActiveFileGeneration++; }
         public void NativeSwapGap() => _playback.ActiveFileGeneration++;
+        public void ExitNativeFullscreenOrStop() => throw new InvalidOperationException();
         public void Stop() { _playback.IsPlaying = false; _playback.CanControl = false; }
     }
 }
 
 namespace Momoka.Shell.Views
 {
-    public sealed class Window { public IntPtr Handle => (IntPtr)1; }
-    public sealed partial class PlayerPage
+    public sealed class Window { public bool Fullscreen { get; set; } public IntPtr Handle => (IntPtr)1; }
+    public interface IWin32KeySink { bool Handle(int virtualKey, bool extended, bool released = false); }
+    public sealed partial class PlayerPage : IWin32KeySink
     {
         private bool _resizePaused, _resizeLoop = false, _onStage = true;
         private int _resizeGeneration;
@@ -104,10 +109,16 @@ namespace Momoka.Shell.Views
             set => _chrome.PictureMenuOpen = value;
         }
         private static bool WakesChrome(string action) => false;
+        private bool? FullscreenWanted => null;
+        public bool Fullscreen { get => _window!.Fullscreen; set => _window!.Fullscreen = value; }
+        private void SetFullscreen(bool on) => Fullscreen = on;
         private void Render() => _ = _woke;
         public PlayerPage()
         {
             ViewModel.Playback.PauseApplied = paused => { ViewModel.Paused = paused; Pauses.Add(paused); };
+            ShortcutHandlers[ShortcutCatalog.ExitPlayback] = ExitFullscreenOrStop;
+            ShortcutHandlers["toggle-fullscreen"] = () => Fullscreen = !Fullscreen;
+            ShortcutHandlers["seek-forward"] = () => Actions.Add("seek-forward");
             ShortcutHandlers["volume-up"] = () => Actions.Add("volume-up");
             ShortcutHandlers["volume-down"] = () => Actions.Add("volume-down");
             ShortcutHandlers["seek-backward-long"] = () => Actions.Add("seek-backward-long");
@@ -124,6 +135,8 @@ namespace Momoka.Shell.Views
         public Task Release() => ReleaseResizeFreezeAsync();
         public void NextDrag() => _resizeGeneration++;
         public Task Key(VirtualKey key) { ShortcutCommand(key, out _, extended: true); return _statsKeyTail; }
+        public bool FallbackKey(VirtualKey key, bool released = false) => ((IWin32KeySink)this).Handle((int)key, false, released);
+        public void LoseWindowFocus() => OnPlaybackWindowFocusChanged(false);
         public void PreviewKey(VirtualKey key, bool repeated = false, bool extended = false)
         {
             var args = new KeyRoutedEventArgs(key, new KeyStatus(extended, repeated));
@@ -173,11 +186,11 @@ namespace Microsoft.UI.Xaml.Input
 }
 namespace Windows.System
 {
-    public enum VirtualKey { Up = 38, Down = 40, Left = 37, Right = 39, PageUp = 33, PageDown = 34, Space = 32, Enter = 13, Delete = 46 }
+    public enum VirtualKey { Control = 17, Escape = 27, F = 70, I = 73, Up = 38, Down = 40, Left = 37, Right = 39, PageUp = 33, PageDown = 34, Space = 32, Enter = 13, Delete = 46 }
 }
 namespace Momoka.Shell.Interop
 {
-    public static class Native { public static bool CtrlHeld => false; public static bool AltHeld => false; public static bool ShiftHeld => false; }
+    public static class Native { public static bool CtrlHeld { get; set; } public static bool AltHeld => false; public static bool ShiftHeld => false; }
     public static class KeyStrokeInterop
     {
         public static string? Token(VirtualKey key, bool extended = false) => Momoka.Playback.ShortcutKeyCatalog.Token((int)key, extended);

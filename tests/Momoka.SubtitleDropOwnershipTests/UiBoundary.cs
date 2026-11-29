@@ -106,6 +106,7 @@ namespace Momoka.Shell.Windowing
         public IntPtr Handle => IntPtr.Zero;
         public double RefreshHz() => 60;
         public event Action? GeometryChanged { add { } remove { } }
+        public event Action<bool>? FocusChanged { add { } remove { } }
         public event Action<Momoka.Shell.Interop.NativeRect, Momoka.Shell.Interop.NativeRect>? ClientRectTransition { add { } remove { } }
         public event Action<Momoka.Shell.Interop.NativeRect>? ClientSizeChanged { add { } remove { } }
         public event Action<bool>? InteractiveResizeChanged { add { } remove { } }

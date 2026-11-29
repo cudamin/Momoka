@@ -36,6 +36,9 @@ public sealed partial class PlayerPage
     private void OnPictureAspectChanged(double aspect) { }
     private void OnSourceAspectChanged(double aspect) { }
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args) { }
+    private object? _pendingModifierShortcut { get; set; }
+    private void OnPlaybackWindowFocusChanged(bool active) { }
+    private void ResetActivationDoubleClick() { }
     private void OnSystemCursorChanged() { }
     private void OnGeometryChanged() { }
     private void OnClientRectTransition(NativeRect from, NativeRect to) { }

@@ -530,6 +530,7 @@ public sealed partial class PlayerPage : UserControl
 
         // 焦点落在宿主窗口或 XAML 岛里无人接键时，由宿主转发当前绑定的快捷键。
         window.SetWin32Keys(this);
+        window.FocusChanged += OnPlaybackWindowFocusChanged;
 
         ViewModel.Connect();
 
@@ -546,6 +547,7 @@ public sealed partial class PlayerPage : UserControl
     internal void Shutdown()
     {
         CloseDanmakuPanel();
+        _pendingModifierShortcut = null;
         _presentationGeneration++;
         CancelWindowChange();
         _ticker.Stop();
@@ -561,6 +563,7 @@ public sealed partial class PlayerPage : UserControl
         _cursorVisibilityEvents = null;
         if (_window is not null)
         {
+            _window.FocusChanged -= OnPlaybackWindowFocusChanged;
             _window.GeometryChanged -= OnGeometryChanged;
             _window.ClientRectTransition -= OnClientRectTransition;
             _window.ClientSizeChanged -= OnClientSizeChanged;
@@ -602,6 +605,7 @@ public sealed partial class PlayerPage : UserControl
     {
         if (!Attached) return;
         CloseDanmakuPanel();
+        _pendingModifierShortcut = null;
         _presentationGeneration++;
         // 长按 → 的临时倍速不跟着页面走：离开播放页时还原（停止播放那条路另有 StopAsync 收）。
         ViewModel.CancelSeekHold();
@@ -622,6 +626,7 @@ public sealed partial class PlayerPage : UserControl
 
         if (_window is not null)
         {
+            _window.FocusChanged -= OnPlaybackWindowFocusChanged;
             _window.GeometryChanged -= OnGeometryChanged;
             _window.ClientRectTransition -= OnClientRectTransition;
             _window.ClientSizeChanged -= OnClientSizeChanged;
@@ -779,6 +784,7 @@ public sealed partial class PlayerPage : UserControl
         CancelWindowChange();
         _onStage = false;
         _inputSuspended = true;
+        _pendingModifierShortcut = null;
         _ticker.Stop();
         ResetCover();
         EndWindowDrag();

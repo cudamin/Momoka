@@ -79,19 +79,20 @@ internal static class PlayerInteractionTests
             Assert.Contains("[ShortcutCatalog.TakeSkip] = () => ViewModel.TakeSkip()", code);
             Assert.DoesNotContain("fixedFallback", code);
             Assert.Contains("respectFocusedControl: true", code);
-            Assert.Contains("ReleaseSkipPromptKey(e.Key, e.KeyStatus.IsExtendedKey)", code);
-            Assert.Contains("ViewModel.ReleaseSeekKey((int)e.Key)", code);
+            Assert.Contains("ReleaseShortcutKey(e.Key, e.KeyStatus.IsExtendedKey, out var wake)", code);
+            Assert.Contains("ViewModel.ReleaseSeekKey((int)key)", code);
             var page = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));
             Assert.Contains("PreviewKeyDown += OnPreviewShortcut;", page);
             Assert.Contains("PreviewKeyUp += OnPreviewShortcutKeyUp;", page);
             Assert.DoesNotContain("AddHandler(KeyDownEvent", page);
 
-            // 焦点掉出 XAML 岛时走的是窗口钩子；页面点头还不够，钩子自己的白名单也得放行 Delete。
+            // 焦点掉出 XAML 岛时，钩子需转发按下和松开。未绑定的按键也要能取消待定修饰键。
             var host = File.ReadAllText(Path.Combine(
                 RepositoryRoot(), "src", "Momoka.Shell", "Windowing", "HostWindow.cs"));
             Assert.Contains("vk is > 0 and <= 0xFF", host);
-            Assert.Contains("_win32Keys?.WantsKey(vk, extended) == true", host);
+            Assert.Contains("sink.Handle(vk, extended, released)", host);
+            Assert.Contains("code == HcAction", host);
         });
         TestHarness.Test("快捷键派发：音量滑条未改绑的方向键仍归滑条自己", () =>
         {

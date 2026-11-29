@@ -1813,6 +1813,8 @@ public sealed partial class PlayerPage
     /// </summary>
     private void Hold(bool held, ChromeHold reason, long? now = null)
     {
+        if (held && (reason is ChromeHold.Menu or ChromeHold.Dialog or ChromeHold.DanmakuInput))
+            _pendingModifierShortcut = null;
         var before = _holds;
         _holds = held ? _holds | reason : _holds & ~reason;
 
@@ -1841,6 +1843,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void HoldPictureMenu(bool held)
     {
+        if (held) _pendingModifierShortcut = null;
         if (_chrome.SetPictureMenu(held, Now)) Render();
     }
 
