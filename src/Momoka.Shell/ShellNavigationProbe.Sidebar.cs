@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
@@ -1103,17 +1104,35 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<NavigationView>(shell, "Sidebar").SelectedItem is NavigationViewItem { Tag: string tag }
                 && tag == HomeLayout.MoviePilotMovies, "订阅列表页没有高亮对应的侧栏项");
             AssertSidebarIconSelection(shell);
-            // 这一页只画它那一半：电影入口下电视剧那一排整块收着（数据两份都在，收的是版面）。
-            // 两条货架带住在 MoviePilotSubscriptionsView 自己的名字域里，所以从那一层找。
-            var view = Get<MoviePilotSubscriptionsView>(page, "Subscriptions");
-            Require(Get<ShelfStrip>(view, "MovieSubscriptions").Visibility == Visibility.Visible
-                && Get<ShelfStrip>(view, "SeriesSubscriptions").Parent is FrameworkElement hidden
-                && hidden.Visibility == Visibility.Collapsed, "电影订阅页没有只画电影那一排");
+            // 订阅库自 2026-11-29 起是三个标签：默认「订阅」，横幅墙立着，海报墙与热门收着；
+            // 电影入口那一页的墙里也只有电影（电视剧只在电视剧入口出现）。
+            var detailTab = Get<ToggleButton>(page, "DetailTabButton");
+            Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
+                && Get<MoviePilotSubscriptionPopularView>(page, "Popular").Visibility == Visibility.Collapsed
+                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible
+                && Get<ToggleButton>(page, "SubscriptionsTabButton").IsChecked == true
+                && detailTab.IsChecked == false
+                && Get<ToggleButton>(page, "PopularTabButton").IsChecked == false,
+                "订阅库没有默认落在「订阅」标签");
+            Require(page.ViewModel.Wall.Count > 0 && page.ViewModel.Wall.All(card => !card.Subscription.IsSeries),
+                "电影订阅入口的墙里混进了电视剧");
             Require(Get<StackPanel>(page, "EmptyState").Visibility == Visibility.Collapsed, "有订阅时仍显示空态");
-            Require(Get<Button>(view, "RefreshSubscriptions").Visibility == Visibility.Visible
-                && Get<Button>(view, "RefreshSeriesSubscriptions").Visibility == Visibility.Visible,
-                "订阅列表整页的标题旁没有刷新入口");
             await SaveProbeScreenAsync("sidebar-moviepilot-page-screen.png");
+
+            // 切到「详情」应把海报墙立起来、把横幅墙收起；切回「订阅」恢复。
+            Call(page, "OnTabClicked", detailTab, new RoutedEventArgs());
+            await LayoutAsync(page);
+            Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Visible
+                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Collapsed
+                && detailTab.IsChecked == true,
+                "切到「详情」没有立起海报墙");
+            await SaveProbeScreenAsync("sidebar-moviepilot-detail-screen.png");
+            var subscriptionsTab = Get<ToggleButton>(page, "SubscriptionsTabButton");
+            Call(page, "OnTabClicked", subscriptionsTab, new RoutedEventArgs());
+            await LayoutAsync(page);
+            Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
+                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible,
+                "从「详情」切回「订阅」没有恢复横幅墙");
 
             // 订阅墙的工具栏（2026-11-12 用户令）：删掉那一排带字的药丸，换成网页端订阅页头部那三个图标
             // ——筛选、拖拽排序、批量；排序项并进筛选面板。这里量的是三颗键真立起来、面板里真是
@@ -1164,11 +1183,12 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(seriesPage);
             Require(Get<TextBlock>(seriesPage, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries),
                 "换到电视剧入口后标题没跟着换");
-            var seriesView = Get<MoviePilotSubscriptionsView>(seriesPage, "Subscriptions");
-            Require(Get<ShelfStrip>(seriesView, "SeriesSubscriptions").Visibility == Visibility.Visible
-                && Get<ShelfStrip>(seriesView, "MovieSubscriptions").Parent is FrameworkElement collapsed
-                && collapsed.Visibility == Visibility.Collapsed, "电视剧订阅页没有只画电视剧那一排");
-            await CheckSubscriptionWallMenuAnchorAsync(Get<MoviePilotSubscriptionWallView>(seriesPage, "Wall"), "series");
+            var seriesWall = Get<MoviePilotSubscriptionWallView>(seriesPage, "Wall");
+            Require(seriesWall.Visibility == Visibility.Visible
+                && seriesPage.ViewModel.Wall.Count > 0
+                && seriesPage.ViewModel.Wall.All(card => card.Subscription.IsSeries),
+                "电视剧订阅页没有只画电视剧那一排");
+            await CheckSubscriptionWallMenuAnchorAsync(seriesWall, "series");
 
             // 断线：两条入口当场收起，这一页也退掉，返回历史里不留。栏里没有「订阅」分区标题要跟着收 ——
             // 它们本来就跟库项同排（2026-11-18 起），收起来只是少两行入口。

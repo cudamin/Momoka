@@ -131,10 +131,11 @@ internal sealed partial class ShellNavigationProbe
             Require(shell.CurrentTag == HomeLayout.MoviePilotMovies
                 && Get<TextBlock>(page, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
                 "首页电影订阅卡没有落到电影分类页");
-            // 分类页立墙、收横排；汇总库保留横排是另一条入口的形态，不再由主页卡进入。
+            // 分类页默认落在「订阅」标签，横幅墙立着，海报墙与热门收着（2026-11-29 三标签）。
             Require(Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible
-                && Get<MoviePilotSubscriptionsView>(page, "Subscriptions").Visibility == Visibility.Collapsed,
-                "电影分类页没有立墙、收横排");
+                && Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
+                && Get<MoviePilotSubscriptionPopularView>(page, "Popular").Visibility == Visibility.Collapsed,
+                "电影分类页没有默认落在「订阅」并立墙");
             await SaveProbeScreenAsync("mp-library-all-screen.png");
             Call(shell, "GoBack");
             await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);

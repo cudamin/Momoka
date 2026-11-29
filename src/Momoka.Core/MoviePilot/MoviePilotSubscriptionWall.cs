@@ -74,6 +74,13 @@ public static class MoviePilotSubscriptionWall
     public static MoviePilotSubscriptionSort NormalizeSort(MoviePilotSubscriptionSort sort, bool isSeries) =>
         !isSeries && sort == MoviePilotSubscriptionSort.LackEpisode ? MoviePilotSubscriptionSort.AddTime : sort;
 
+    /// <summary>
+    /// 汇总库（电影＋电视剧混排）的排序：没有唯一媒体类型，自定义顺序与缺失集数都不成立，
+    /// 只留最后更新与添加时间，其它一律归一成添加时间。
+    /// </summary>
+    public static MoviePilotSubscriptionSort NormalizeMixedSort(MoviePilotSubscriptionSort sort) =>
+        sort == MoviePilotSubscriptionSort.LastUpdate ? sort : MoviePilotSubscriptionSort.AddTime;
+
     /// <summary>没有显式偏好时：存过自定义顺序就按自定义，否则按添加时间。</summary>
     public static MoviePilotSubscriptionSort DefaultSort(bool hasCustomOrder) =>
         hasCustomOrder ? MoviePilotSubscriptionSort.Custom : MoviePilotSubscriptionSort.AddTime;
@@ -93,6 +100,10 @@ public static class MoviePilotSubscriptionWall
     public static IReadOnlyList<MoviePilotSubscriptionSort> SortOptions(bool isSeries) => isSeries
         ? [MoviePilotSubscriptionSort.Custom, MoviePilotSubscriptionSort.LastUpdate, MoviePilotSubscriptionSort.AddTime, MoviePilotSubscriptionSort.LackEpisode]
         : [MoviePilotSubscriptionSort.Custom, MoviePilotSubscriptionSort.LastUpdate, MoviePilotSubscriptionSort.AddTime];
+
+    /// <summary>汇总库那张混合清单的排序项：没有自定义顺序，也没有「缺失集数」这一定义在类型上的读数。</summary>
+    public static IReadOnlyList<MoviePilotSubscriptionSort> MixedSortOptions =>
+        [MoviePilotSubscriptionSort.LastUpdate, MoviePilotSubscriptionSort.AddTime];
 
     /// <summary>筛选项的展示词（网页端 subscribe.* 与 common.all）。</summary>
     public static string FilterLabel(MoviePilotSubscriptionWallFilter filter) => filter switch

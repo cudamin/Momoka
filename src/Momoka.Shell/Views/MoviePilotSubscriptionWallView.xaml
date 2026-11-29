@@ -82,6 +82,7 @@
                     </Button.Flyout>
                 </Button>
                 <Button x:Uid="MoviePilotSubscriptionWallView_WallSortModeButton" x:Name="WallSortModeButton" Style="{StaticResource EgIconButtonStyle}" Click="OnToggleSortMode"
+                    Visibility="{x:Bind ViewModel.WallSortModeVisibility, Mode=OneWay}"
                     AutomationProperties.Name="拖拽排序" ToolTipService.ToolTip="拖拽排序">
                     <FontIcon Glyph="&#xE8CB;" FontSize="{StaticResource EgSubheadFontSize}"
                         Foreground="{x:Bind SortModeTone(ViewModel.WallSortMode), Mode=OneWay}" />
@@ -99,6 +100,7 @@
                 </Button>
                 <!-- 维护键用扳手（E90F）而不是「⋯」：卡片右上角那颗「⋯」是订阅管理，同屏两个 ⋯ 会混。 -->
                 <Button x:Uid="MoviePilotSubscriptionWallView_WallMaintenanceButton" x:Name="WallMaintenanceButton" Style="{StaticResource EgIconButtonStyle}"
+                    Visibility="{x:Bind ViewModel.WallMaintainVisibility, Mode=OneWay}"
                     AutomationProperties.Name="订阅维护" ToolTipService.ToolTip="订阅维护">
                     <FontIcon Glyph="&#xE90F;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgTextBrush}" />
                     <Button.Flyout>

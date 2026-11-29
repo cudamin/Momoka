@@ -1412,6 +1412,8 @@ public sealed partial class HomePage : Page, IShellContent
         // 开关只在造排时读过一次就会停在上一趟的档上。
         ViewModel.ApplyDragPaging(settings.Settings.Ui);
         ViewModel.UseMoviePilotLibrary(Subscriptions, request.OpenSubscriptionLibrary);
+        // 2026-11-29：主页两排订阅的标题也是订阅库入口（与「媒体库」那排的标题同一条去处）。
+        Subscriptions.UseLibrary(request.OpenSubscriptionLibrary);
         // 轮播的停留秒数（设置 → 主页 → 「封面轮换秒数」，2026-09-13）页面一进来就同步一次 —— 带子自己
         // 没有设置，它等的是这句话。
         Banner.ApplyDwell(settings.Settings.Ui.CarouselSeconds);

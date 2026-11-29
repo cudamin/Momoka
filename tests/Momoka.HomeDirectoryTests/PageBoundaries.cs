@@ -85,7 +85,8 @@ namespace Momoka.Shell.Views
         internal const string Destination = "moviepilot:calendar";
     }
     internal sealed record MoviePilotCalendarRequest(MoviePilotService? Service, MoviePilotSettings Settings, Momoka.AniBt.AniBtClient AniBt);
-    internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open)
+    internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open,
+        Action<MoviePilotMedia>? OpenMedia = null)
     {
         // 与 Views/MoviePilotSubscriptionsPage.xaml.cs 里那一份同值：主页面板新增的「MP 订阅库」入口按这两个
         // 成员导航，夹具少了它们就编译不过（2026-11-10 合并后全方案构建红在 Momoka.HomeDirectoryTests）。
@@ -197,6 +198,7 @@ namespace Momoka.Shell.Views
         private void SyncChrome() { }
         private void Notify(string message, Microsoft.UI.Xaml.Controls.InfoBarSeverity severity) => Notices.Add(message);
         private void OpenSubscription(MoviePilotSubscription subscription) => throw new Momoka.Tests.AssertionException("夹具不打开订阅");
+        private void OpenMoviePilotMedia(MoviePilotMedia media) => throw new Momoka.Tests.AssertionException("夹具不打开热门媒体");
         private void ShowSettings(string category) => throw new Momoka.Tests.AssertionException("夹具不打开设置");
         private void OpenSearch() => throw new Momoka.Tests.AssertionException("夹具不打开搜索");
         private sealed class CapabilitiesBoundary : IServerCapabilities

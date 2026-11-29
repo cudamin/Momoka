@@ -164,7 +164,8 @@ namespace Momoka.Shell.Views
         internal const string Destination = "moviepilot:calendar";
     }
     internal sealed record MoviePilotCalendarRequest(MoviePilotService? Service, MoviePilotSettings Settings, Momoka.AniBt.AniBtClient AniBt);
-    internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open)
+    internal sealed record MoviePilotSubscriptionsRequest(MoviePilotService Service, string Key, Action<MoviePilotSubscription> Open,
+        Action<MoviePilotMedia>? OpenMedia = null)
     {
         internal const string LibraryKey = "mp-subscriptions";
         internal string Title => Key;
@@ -201,6 +202,7 @@ namespace Momoka.Shell.Views
         private void PruneMoviePilotHistory() { }
         private static string SourcesStamp() => "anonymous";
         private void OpenSubscription(MoviePilotSubscription subscription) => throw new InvalidOperationException("No subscription navigation in this fixture");
+        private void OpenMoviePilotMedia(MoviePilotMedia media) => throw new InvalidOperationException("No popular media navigation in this fixture");
         private void ApplyLibraryDirectory(EmbySessionScope source, IReadOnlyList<EmbyItem> views) => throw new InvalidOperationException("No directory reads in this fixture");
         private void ShowSettings(string category) => throw new InvalidOperationException("No settings window in this fixture");
         private void OpenSearch() => throw new InvalidOperationException("No search in this fixture");

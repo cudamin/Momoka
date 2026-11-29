@@ -2956,6 +2956,48 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionsPage_RefreshSubscriptions.Content" xml:space="preserve">
     <value>Refresh subscriptions</value>
   </data>
+  <data name="MoviePilotSubscriptionsPage_DetailTabButton.Content" xml:space="preserve">
+    <value>Details</value>
+  </data>
+  <data name="MoviePilotSubscriptionsPage_SubscriptionsTabButton.Content" xml:space="preserve">
+    <value>Subscriptions</value>
+  </data>
+  <data name="MoviePilotSubscriptionsPage_PopularTabButton.Content" xml:space="preserve">
+    <value>Popular</value>
+  </data>
+  <data name="MoviePilotSubscriptionPosterWallView_MoviesHead.Title" xml:space="preserve">
+    <value>Movies</value>
+  </data>
+  <data name="MoviePilotSubscriptionPosterWallView_SeriesHead.Title" xml:space="preserve">
+    <value>TV shows</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_SortLabel.Text" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_GenreLabel.Text" xml:space="preserve">
+    <value>Genre</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_RatingLabel.Text" xml:space="preserve">
+    <value>Rating</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_RatingSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Minimum rating</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_PopularityLabel.Text" xml:space="preserve">
+    <value>Popularity</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_LoadingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Loading popular subscriptions</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_Loading.Text" xml:space="preserve">
+    <value>Loading popular subscriptions…</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_Retry.Content" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="MoviePilotSubscriptionPopularView_LoadMore.Content" xml:space="preserve">
+    <value>Load more</value>
+  </data>
   <data name="MoviePilotSubscriptionsView_RefreshSubscriptions.Content" xml:space="preserve">
     <value>Refresh subscriptions</value>
   </data>

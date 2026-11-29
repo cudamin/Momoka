@@ -122,14 +122,32 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     public partial bool WallMetadataBusy { get; set; }
 
     public bool IsWallSeries => _pageCategory == HomeLayout.MoviePilotSeries;
-    public MoviePilotSubscriptionSort EffectiveWallSort => MoviePilotSubscriptionWall.NormalizeSort(
-        WallSortChoice ?? MoviePilotSubscriptionWall.DefaultSort(_wallOrder.Count > 0), IsWallSeries);
-    public bool CanWallSort => MoviePilotSubscriptionWall.CanDragSort(EffectiveWallSort, WallKeyword, WallFilter, WallBatchMode);
+
+    /// <summary>
+    /// 汇总库那支墙：电影与电视剧混在一张清单里。混合清单没有「当前媒体类型」的批量维护与自定义顺序，
+    /// 排序只留时间两种，拖拽关闭。
+    /// </summary>
+    public bool WallMixed => _wallPage && _pageCategory is null;
+
+    public MoviePilotSubscriptionSort EffectiveWallSort => WallMixed
+        ? MoviePilotSubscriptionWall.NormalizeMixedSort(WallSortChoice ?? MoviePilotSubscriptionSort.AddTime)
+        : MoviePilotSubscriptionWall.NormalizeSort(
+            WallSortChoice ?? MoviePilotSubscriptionWall.DefaultSort(_wallOrder.Count > 0), IsWallSeries);
+    public bool CanWallSort => !WallMixed
+        && MoviePilotSubscriptionWall.CanDragSort(EffectiveWallSort, WallKeyword, WallFilter, WallBatchMode);
     public bool CanWallDrag => WallSortMode && CanWallSort;
+
+    /// <summary>「搜索全部订阅／刷新资源／刷新元数据」按媒体类型发，混合清单里没有唯一类型，收起来。</summary>
+    public bool CanWallMaintain => _pageCategory is not null;
+    public Visibility WallMaintainVisibility => Show(CanWallMaintain);
+
+    /// <summary>拖拽排序键：混合清单没有一份跨类型的自定义顺序，键本身也收起来。</summary>
+    public Visibility WallSortModeVisibility => Show(!WallMixed);
     public string WallSortLabel => MoviePilotSubscriptionWall.SortLabel(EffectiveWallSort);
     public string WallFilterLabel => MoviePilotSubscriptionWall.FilterLabel(WallFilter);
-    public IReadOnlyList<MoviePilotSubscriptionWallFilter> WallFilterOptions => MoviePilotSubscriptionWall.FilterOptions(IsWallSeries);
-    public IReadOnlyList<MoviePilotSubscriptionSort> WallSortOptions => MoviePilotSubscriptionWall.SortOptions(IsWallSeries);
+    public IReadOnlyList<MoviePilotSubscriptionWallFilter> WallFilterOptions => MoviePilotSubscriptionWall.FilterOptions(IsWallSeries || WallMixed);
+    public IReadOnlyList<MoviePilotSubscriptionSort> WallSortOptions => WallMixed
+        ? MoviePilotSubscriptionWall.MixedSortOptions : MoviePilotSubscriptionWall.SortOptions(IsWallSeries);
 
     public int WallCount => Wall.Count;
     public Visibility WallVisibility => Show(Wall.Count > 0);
@@ -190,7 +208,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     /// <summary>选排序：非自定义会退出拖拽排序模式（网页端 selectSubscribeSort）；不在当前类型选项里的忽略。</summary>
     internal void SelectWallSort(MoviePilotSubscriptionSort sort)
     {
-        if (!MoviePilotSubscriptionWall.SortOptions(IsWallSeries).Contains(sort)) return;
+        if (!WallSortOptions.Contains(sort)) return;
         WallSortChoice = sort;
         if (sort != MoviePilotSubscriptionSort.Custom) WallSortMode = false;
     }
@@ -198,6 +216,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     /// <summary>切换拖拽排序模式：进入时先退批量、并把排序定为自定义（网页端 toggleSubscribeSortMode）。</summary>
     internal void ToggleWallSortMode()
     {
+        if (WallMixed) return;
         if (WallSortMode) { WallSortMode = false; return; }
         if (WallBatchMode) ExitWallBatchMode();
         WallSortChoice = MoviePilotSubscriptionSort.Custom;
@@ -546,23 +565,23 @@ public sealed partial class MoviePilotSubscriptionsViewModel
 
     /// <summary>
     /// 按当前关键词／状态／排序重建墙，复用 Movies／Series 的卡片实例；选择集裁剪到可见项，
-    /// 再逐卡重算执行态与横幅。汇总库与主页不立墙（_pageCategory 为空）。
+    /// 再逐卡重算执行态与横幅。汇总库把两类合在一张清单里（WallMixed），主页与详情页不立墙（_wallPage 为假）。
     /// </summary>
     private void RebuildWall()
     {
-        if (_pageCategory is null)
+        if (!_wallPage)
         {
             if (Wall.Count > 0) Wall.Clear();
             return;
         }
-        var source = IsWallSeries ? Series : Movies;
-        var items = source.Select(card => card.Subscription).ToArray();
+        var cards = WallMixed ? Movies.Concat(Series).ToList() : IsWallSeries ? Series.ToList() : Movies.ToList();
+        var items = cards.Select(card => card.Subscription).ToArray();
         var matched = items.Where(item => MoviePilotSubscriptionWall.Matches(item, WallKeyword, WallFilter)).ToArray();
         var sorted = MoviePilotSubscriptionWall.Sort(matched, EffectiveWallSort, _wallOrder);
         var visible = new HashSet<int>();
         for (var index = 0; index < sorted.Count; index++)
         {
-            var card = source.First(candidate => candidate.Subscription.Id == sorted[index].Id);
+            var card = cards.First(candidate => candidate.Subscription.Id == sorted[index].Id);
             visible.Add(card.Subscription.Id);
             if (index < Wall.Count && ReferenceEquals(Wall[index], card)) continue;
             var existing = Wall.IndexOf(card);
@@ -572,7 +591,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel
         while (Wall.Count > sorted.Count) Wall.RemoveAt(Wall.Count - 1);
         _wallSelected.IntersectWith(visible);
         var now = DateTimeOffset.Now;
-        foreach (var card in source)
+        foreach (var card in cards)
         {
             card.IsSelected = _wallSelected.Contains(card.Subscription.Id);
             card.BatchMode = WallBatchMode;
@@ -643,6 +662,9 @@ public sealed partial class MoviePilotSubscriptionsViewModel
         OnPropertyChanged(nameof(CanWallDrag));
         OnPropertyChanged(nameof(WallSortLabel));
         OnPropertyChanged(nameof(WallFilterLabel));
+        OnPropertyChanged(nameof(WallMixed));
+        OnPropertyChanged(nameof(WallMaintainVisibility));
+        OnPropertyChanged(nameof(WallSortModeVisibility));
         RaiseWallBatchState();
     }
 

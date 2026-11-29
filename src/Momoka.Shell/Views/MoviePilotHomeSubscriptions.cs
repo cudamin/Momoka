@@ -12,6 +12,7 @@ internal sealed class MoviePilotHomeSubscriptions
 {
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private Action<MoviePilotSubscription>? _open;
+    private Action<string>? _openLibrary;
     internal MoviePilotService? Service { get; private set; }
     internal MoviePilotSubscriptionsViewModel ViewModel { get; } = new();
     internal MoviePilotHomeRow Movies { get; }
@@ -55,6 +56,17 @@ internal sealed class MoviePilotHomeSubscriptions
         if (ViewModel.Owns(card)) _open?.Invoke(card.Subscription);
     }
 
+    /// <summary>
+    /// 主页两排的标题也是入口（2026-11-29：点「订阅·电影／订阅·电视剧」进订阅库）。
+    /// 去处由外壳给，这一层只记住那份回调；订阅列表页自己建的属主不设，标题就不开门。
+    /// </summary>
+    internal void UseLibrary(Action<string>? openLibrary) => _openLibrary = openLibrary;
+
+    internal void OpenLibrary(string key)
+    {
+        if (key.Length > 0) _openLibrary?.Invoke(key);
+    }
+
     /// <summary>主页那两排跟随「拖动封面翻页」开关；订阅列表页自己建的属主不设，保持默认关。</summary>
     internal void ApplyDragPaging(bool enabled)
     {
@@ -78,4 +90,7 @@ public sealed partial class MoviePilotHomeRow : ObservableObject
 
     internal bool HasContent => Owner.Service?.Available == true && Owner.ViewModel.Visible == Visibility.Visible
         && (Owner.ViewModel.NoticeOpen || (Key == HomeLayout.MoviePilotMovies ? Owner.ViewModel.Movies.Count : Owner.ViewModel.Series.Count) > 0);
+
+    /// <summary>点标题：进这一排的订阅库。首页那两排接上了外壳的回调，订阅列表页自建的属主没有门。</summary>
+    internal void OpenLibrary() => Owner.OpenLibrary(Key);
 }
