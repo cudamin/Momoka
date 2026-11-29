@@ -17074,3 +17074,5 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **闸门 4（红，未销账）。** 本次重发布后 `selfcheck-diff.ps1` **检查 191、失败行 1**（「播放回来那一页」单集页滚动：刷新后 673 → 收起后 673 → 读数 334）；重跑同一段 **0xC0000409 崩溃、报告不完整**（`artifacts/selfcheck/run-0e348552…`、`run-9765f9f5…`；app 日志停在「退出播放，窗口还原到 1080x800 @ 2560,536」）。本次改动只碰解决方案登记、文档检查器、回归夹具与 CI，运行产物与今日 0.3.4 交付件同源，判定为桌面环境下的不稳定项；保留首份日志、不更新基线，留待单独复核。
 
 **未验与边界。** 全量 `tools/run-regressions.ps1 -All -IncludeExternal` 本轮未跑（CI 只跑 `-All`，外部 DOM 记 deferred）；闸门 4 与通知专项如上述；真实服务、播放、商店包与本批无关。
+
+**CI 验证（补记）。** `6fe32a8` 推送后运行 `46219482300` 全绿（03:14:59–03:46:28，约 31 分钟）：`Build and repository checks` 通过，`Offline regression suites` 通过——80 套通过、1 套 deferred（`Momoka.ServerSettingsTabs.Tests`，缺 Node/Playwright/Chromium，按约定 `-IncludeExternal` 另行跑）、`Momoka.SystemNotificationTests` 按 `-ExcludeSuite` 记 excluded，排除生效。
