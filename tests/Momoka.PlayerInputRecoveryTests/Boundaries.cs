@@ -1,4 +1,8 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Momoka.Emby;
+using Windows.System;
 
 namespace Momoka.Shell.ViewModels
 {
@@ -14,6 +18,8 @@ namespace Momoka.Shell.ViewModels
         public TaskCompletionSource? PendingPause { get; set; }
         public Action<bool>? PauseApplied { get; set; }
         public bool RejectPause { get; set; }
+        public bool Paused { get; private set; }
+        public List<bool> PauseTransitions { get; } = [];
         public Task<string?> GetTextAsync(string name) => PendingRead?.Task ?? Task.FromResult(Scrollable);
         public async Task<bool> CommandForActiveFileAsync(long generation, long? file, params string[] args)
         {
@@ -21,7 +27,16 @@ namespace Momoka.Shell.ViewModels
             if (args is ["set", "pause", "yes"] && PendingPause is { } pending) await pending.Task;
             if (generation != Generation || file != ActiveFileGeneration || !IsPlaying) return false;
             Commands.Add(args);
-            if (args is ["set", "pause", var value]) PauseApplied?.Invoke(value == "yes");
+            if (args is ["set", "pause", var value])
+            {
+                Paused = value == "yes";
+                PauseApplied?.Invoke(Paused);
+            }
+            if (args is ["cycle", "pause"])
+            {
+                Paused = !Paused;
+                PauseTransitions.Add(Paused);
+            }
             return true;
         }
     }
@@ -35,7 +50,13 @@ namespace Momoka.Shell.ViewModels
         public bool PictureInHostWindow { get; set; } = true;
         public bool SkipOffered { get; set; }
         public Dictionary<string, string> ShortcutBindings { get; } = new();
+        public List<(string Action, int KeyCode, bool Repeated)> SeekPresses { get; } = [];
+        public List<int> SeekReleases { get; } = [];
         public bool RunAdditionalShortcut(string action) => true;
+        internal void NoteSeekKeyPress(string action, int keyCode, bool repeated = false) =>
+            SeekPresses.Add((action, keyCode, repeated));
+        internal void ReleaseSeekKey(int keyCode) => SeekReleases.Add(keyCode);
+        internal void CancelSeekHold() { }
         public FakePlayback Playback => _playback;
         public void FirstPublish() { _generation++; _interactionVersion++; _nowPlaying = new EmbyItem { Id = "current" }; }
         public void Swap() { _playback.Generation++; _playback.ActiveFileGeneration++; }
@@ -63,10 +84,27 @@ namespace Momoka.Shell.Views
         private static long Now => Environment.TickCount64;
         private readonly Dictionary<string, Action> ShortcutHandlers = [];
         private readonly Chrome _chrome = new();
+        private readonly bool _inputSuspended = false;
+        private readonly bool _cursorHidden = false;
+        private string? _woke;
+        private ChromeHold _holds;
         public List<string> Actions { get; } = [];
+        public bool DanmakuInputFocused { get; set; }
+        public Visibility Visibility { get; set; } = Visibility.Visible;
+        public object? FocusedElement { get; set; }
+        public PlayerSlider SeekSlider { get; } = new();
+        public PlayerSlider VolumeSlider { get; } = new();
+        public Slider SpeedSlider { get; } = new();
+        public bool MenuOpen
+        {
+            set => _holds = value ? ChromeHold.Menu : ChromeHold.None;
+        }
+        public bool PictureMenuOpen
+        {
+            set => _chrome.PictureMenuOpen = value;
+        }
         private static bool WakesChrome(string action) => false;
-        private static bool CanDispatchStroke(Momoka.Playback.KeyStroke stroke) => true;
-        private void Render() { }
+        private void Render() => _ = _woke;
         public PlayerPage()
         {
             ViewModel.Playback.PauseApplied = paused => { ViewModel.Paused = paused; Pauses.Add(paused); };
@@ -76,31 +114,72 @@ namespace Momoka.Shell.Views
             ShortcutHandlers["seek-forward-long"] = () => Actions.Add("seek-forward-long");
             ShortcutHandlers["chapter-previous"] = () => Actions.Add("chapter-previous");
             ShortcutHandlers["chapter-next"] = () => Actions.Add("chapter-next");
-            foreach (var action in new[] { "toggle-pause", "dismiss-skip", "take-skip" })
+            foreach (var action in new[] { "dismiss-skip", "take-skip" })
                 ShortcutHandlers[action] = () => { Actions.Add(action); ViewModel.SkipOffered = false; };
+            ShortcutHandlers["toggle-pause"] = () => { Actions.Add("toggle-pause"); ViewModel.TogglePause(); };
         }
         public List<bool> Pauses { get; } = [];
         internal Action<bool>? PauseRequested { get; set; }
         public void Begin() => BeginResizeFreeze();
         public Task Release() => ReleaseResizeFreezeAsync();
         public void NextDrag() => _resizeGeneration++;
-        public Task Key(Windows.System.VirtualKey key) { ShortcutCommand(key, out _); return _statsKeyTail; }
-        public void PreviewKey(Windows.System.VirtualKey key, bool repeated = false, bool extended = false)
+        public Task Key(VirtualKey key) { ShortcutCommand(key, out _, extended: true); return _statsKeyTail; }
+        public void PreviewKey(VirtualKey key, bool repeated = false, bool extended = false)
         {
-            // 控件默认动作只在预览未接手时发生；提取的是生产提示判据和真实快捷键执行路径。
-            if (SkipPromptShortcut(key, extended, repeated)) return;
-            FocusedDefaults++;
-            ShortcutCommand(key, out _, extended, repeated);
+            var args = new KeyRoutedEventArgs(key, new KeyStatus(extended, repeated));
+            OnPreviewShortcut(this, args);
+            if (!args.Handled) FocusedDefaults++;
         }
-        public bool ReleasePreviewKey(Windows.System.VirtualKey key, bool extended = false) => ReleaseSkipPromptKey(key, extended);
+        public bool ReleasePreviewKey(VirtualKey key, bool extended = false)
+        {
+            var args = new KeyRoutedEventArgs(key, new KeyStatus(extended, false));
+            OnPreviewShortcutKeyUp(this, args);
+            return args.Handled;
+        }
         public int FocusedDefaults { get; private set; }
+        private enum ChromeHold { None, Menu }
     }
-    public sealed class Chrome { public bool WakeFully(long now) => false; }
+    public sealed class PlayerSlider : Slider { }
+    public sealed class Chrome
+    {
+        public bool PictureMenuOpen { get; set; }
+        public bool WakeFully(long now) => false;
+    }
 }
 
-namespace Windows.System { public enum VirtualKey { Up, Down, PageUp, PageDown, Space, Enter, Delete } }
+namespace Microsoft.UI.Xaml
+{
+    public enum FocusState { Unfocused, Pointer, Keyboard, Programmatic }
+    public enum Visibility { Visible, Collapsed }
+}
+namespace Microsoft.UI.Xaml.Controls
+{
+    public class Control { public FocusState FocusState { get; set; } }
+    public class Slider : Control { }
+}
+namespace Microsoft.UI.Xaml.Controls.Primitives
+{
+    public class ButtonBase : Control { }
+}
+namespace Microsoft.UI.Xaml.Input
+{
+    public readonly record struct KeyStatus(bool IsExtendedKey, bool WasKeyDown);
+    public sealed class KeyRoutedEventArgs(VirtualKey key, KeyStatus keyStatus)
+    {
+        public VirtualKey Key { get; } = key;
+        public KeyStatus KeyStatus { get; } = keyStatus;
+        public bool Handled { get; set; }
+    }
+}
+namespace Windows.System
+{
+    public enum VirtualKey { Up = 38, Down = 40, Left = 37, Right = 39, PageUp = 33, PageDown = 34, Space = 32, Enter = 13, Delete = 46 }
+}
 namespace Momoka.Shell.Interop
 {
     public static class Native { public static bool CtrlHeld => false; public static bool AltHeld => false; public static bool ShiftHeld => false; }
-    public static class KeyStrokeInterop { public static string? Token(Windows.System.VirtualKey key, bool extended = false) => key.ToString(); }
+    public static class KeyStrokeInterop
+    {
+        public static string? Token(VirtualKey key, bool extended = false) => Momoka.Playback.ShortcutKeyCatalog.Token((int)key, extended);
+    }
 }

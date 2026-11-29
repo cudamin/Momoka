@@ -17080,3 +17080,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **未验与边界。** 全量 `tools/run-regressions.ps1 -All -IncludeExternal` 本轮未跑（CI 只跑 `-All`，外部 DOM 记 deferred）；闸门 4 与通知专项如上述；真实服务、播放、商店包与本批无关。
 
 **CI 验证（补记）。** `6fe32a8` 推送后运行 `46219482300` 全绿（03:14:59–03:46:28，约 31 分钟）：`Build and repository checks` 通过，`Offline regression suites` 通过——80 套通过、1 套 deferred（`Momoka.ServerSettingsTabs.Tests`，缺 Node/Playwright/Chromium，按约定 `-IncludeExternal` 另行跑）、`Momoka.SystemNotificationTests` 按 `-ExcludeSuite` 记 excluded，排除生效。
+
+## 2026-11-29 集成播放页快捷键焦点与重复触发修复
+
+工作树 C:/Users/89400/.codex/worktrees/9702/Momoka，分支 codex/player-shortcut-routing，基点 6fe32a8，原修复提交 `3b184e8`，已合入本地 `master`。播放页在按钮和滑条处理前分发快捷键，触发暂停时交由当前播放文件切换状态。交互与未验范围见[待交付批次 163](docs/待交付批次.md#163-集成播放页快捷键焦点与重复触发修复2026-11-29主树-master已合并待统一验证)。
+
+分支验证通过：全方案 Release 零警告零错误，质量检查 10/10，主测试 5432/5432，快捷键专项 27/27，自然接续专项 89/89，匿名桌面快捷键分区 3/3。首次全方案编译发现自然接续专项 Transport 校验值漂移，仅同步该文件的校验值；后续文件占用通过核对构建临时文件字节一致后同步时间戳解决，未关闭其他进程。
+
+主树合并复验通过：Release/x64 零警告零错误，主测试 5434/5434，快捷键专项 27/27，自然接续专项 89/89，架构 7/7；保留后台双击的指针接线与焦点恢复。报告见 `artifacts/player-shortcut-routing-merge`。本轮仅合并，主程序体验版未刷新。当前会话仍绑定体验工作树，工作树及桌面「播放快捷键修复」待清理，分支验证记录已归档到主树。

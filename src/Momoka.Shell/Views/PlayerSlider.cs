@@ -10,13 +10,6 @@ public sealed class PlayerSlider : Slider
     internal Action? FinishDrag { get; set; }
     internal Func<double, double, double>? PositionValue { get; set; }
     internal Func<double, double, bool>? PressPosition { get; set; }
-    internal Func<KeyRoutedEventArgs, bool>? KeyCommand { get; set; }
-
-    protected override void OnKeyDown(KeyRoutedEventArgs e)
-    {
-        if (KeyCommand?.Invoke(e) == true) e.Handled = true;
-        else base.OnKeyDown(e);
-    }
 
     private uint? _dragPointer;
 

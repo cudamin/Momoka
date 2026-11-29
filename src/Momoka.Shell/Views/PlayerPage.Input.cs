@@ -666,111 +666,47 @@ public sealed partial class PlayerPage : IWin32KeySink
 
     // ---- the keyboard -----------------------------------------------------------
 
-    /// <summary>
-    /// The player's own keys. On the control's own <c>KeyDown</c> rather than added with
-    /// <c>handledEventsToo</c>, deliberately: a focused button has already handled Space by the time the
-    /// event reaches here, and stealing it back would mean the button under the pointer could never be
-    /// pressed with the keyboard.
-    /// <para>
-    /// 键位现在是可重绑的（「参考上图在设置中新增快捷键功能」，2026-09-08）：按下的键 ＋ 此刻的修饰键拼成一次
-    /// <see cref="KeyStroke"/>，<see cref="ShortcutCatalog.Lookup"/> 查它绑到哪个动作，再由 <see cref="ShortcutHandlers"/>
-    /// 那张 动作→处理器 表执行。这一头每个处理器仍是一句话 —— 一个窗口操作或一次视图模型调用；「键→动作」在
-    /// Core 那张表、单测钉着，两张表靠动作 Id 对上。退出与跳过提示也使用同一套可重绑动作。
-    /// 快退多少秒、倍速夹到哪、有没有下一集 —— 都不是键盘该回答的，这里一样不管。
-    /// </para>
-    /// </summary>
-    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    private bool CanHandlePlaybackShortcuts => Attached && _window is not null && Visibility == Visibility.Visible
+        && !_inputSuspended && !DanmakuInputFocused && !_holds.HasFlag(ChromeHold.Menu) && !_chrome.PictureMenuOpen;
+
+    private void OnPreviewShortcut(object sender, KeyRoutedEventArgs e)
     {
-        if (ReferenceEquals(_lastDispatchedKeyEvent, e) || !Attached || _window is null || _inputSuspended || DanmakuInputFocused) return;
+        if (e.Handled || !CanHandlePlaybackShortcuts
+            || !Dispatch(e.Key, out var wake, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown, respectFocusedControl: true)) return;
 
-        if (!Dispatch(e.Key, out var wake, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown)) return;
-
+        // 在焦点控件的 KeyDown 前接手，避免同一键既移动滑条／按下按钮，又执行一次快捷键。
         e.Handled = true;
-        _lastDispatchedKeyEvent = e;
-
-        // A keyboard command has no pointer behind it, so the chrome is shown wherever the pointer
-        // happens to be resting — otherwise pressing Space over the middle of the picture changes the
-        // playback state with nothing on screen to say so. 例外的几样不叫控件（wake=false），它们的回执
-        // 都在画面上：收提示的两颗（回车确认 / Delete 关闭，用户令 2026-09-26 / 2026-11-02）、快退／快进、播放／暂停、全屏切换
-        // （2026-10-07 / 2026-10-10）—— 判据在 <see cref="WakesChrome"/> 那张表里，Dispatch 与
-        // ShortcutCommand 各取一次。姓名牌跟着 wake 走，wake 为假时鼠标根本没醒，不挂名。
         if (wake && _cursorHidden) _woke = $"按键 {e.Key}";
         if (wake && _chrome.WakeFully(Now)) Render();
     }
 
-    /// <summary>提示键先于焦点按钮/滑条处理；提示收起后，同一次长按仍只属于提示。</summary>
-    private void OnPreviewSkipShortcut(object sender, KeyRoutedEventArgs e)
+    private void OnPreviewShortcutKeyUp(object sender, KeyRoutedEventArgs e)
     {
-        if (ReferenceEquals(_lastDispatchedKeyEvent, e) || !Attached || _window is null || _inputSuspended || DanmakuInputFocused
-            || _holds.HasFlag(ChromeHold.Menu) || _chrome.PictureMenuOpen
-            || !SkipPromptShortcut(e.Key, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown)) return;
-        e.Handled = true;
-        _lastDispatchedKeyEvent = e;
-    }
-
-    private void OnPreviewSkipKeyUp(object sender, KeyRoutedEventArgs e)
-    {
-        // Space 的 Button.Click 在 KeyUp 发生：按下已交给提示，抬起也不能再点焦点按钮。
+        if (!Attached) return;
+        ViewModel.ReleaseSeekKey((int)e.Key);
+        // 按下已交给跳过提示，抬起也不能再点焦点按钮。
         if (ReleaseSkipPromptKey(e.Key, e.KeyStatus.IsExtendedKey)) e.Handled = true;
     }
 
-    /// <summary>处理被按钮等焦点控件标记为 handled 的播放器快捷键，并避免与页面冒泡路重复派发。</summary>
-    private void OnRootShortcut(object sender, KeyRoutedEventArgs e)
+    private bool FocusedControlOwnsKey(KeyStroke stroke, string? action)
     {
-        if (ReferenceEquals(_lastDispatchedKeyEvent, e) || !Attached || _window is null || _inputSuspended || DanmakuInputFocused
-            || _holds.HasFlag(ChromeHold.Menu) || _chrome.PictureMenuOpen
-            || !CanDispatchVirtualKey(e.Key, e.KeyStatus.IsExtendedKey)) return;
-        var skipPrompt = KeyStrokeInterop.Token(e.Key, e.KeyStatus.IsExtendedKey) is { } token
-            && ShortcutCatalog.Lookup(ViewModel.ShortcutBindings,
-                ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld), ViewModel.SkipOffered) is { } action
-            && ShortcutCatalog.IsSkipPrompt(action);
-        if (e.Handled && FocusedElement is ButtonBase or Slider
-            && !HasExplicitShortcutBinding(e.Key, e.KeyStatus.IsExtendedKey) && !skipPrompt) return;
+        if (stroke.Ctrl || stroke.Alt || stroke.Shift) return false;
 
-        if (!Dispatch(e.Key, out var wake, e.KeyStatus.IsExtendedKey, e.KeyStatus.WasKeyDown)) return;
-        e.Handled = true;
-        _lastDispatchedKeyEvent = e;
-        if (wake && _cursorHidden) _woke = $"按键 {e.Key}";
-        if (wake && _chrome.WakeFully(Now)) Render();
+        // Tab 焦点保留按钮激活、音量和倍速的键盘调整；进度条与指针焦点继续走播放快捷键。
+        var controlOwnsKey = FocusedElement switch
+        {
+            ButtonBase { FocusState: FocusState.Keyboard } => stroke.Key == "Space",
+            Slider { FocusState: FocusState.Keyboard } slider when !ReferenceEquals(slider, SeekSlider)
+                => stroke.Key is "Left" or "Right" or "Up" or "Down" or "Home" or "End",
+            _ => false
+        };
+        return controlOwnsKey && (action is null || !ViewModel.ShortcutBindings.TryGetValue(action, out var value)
+            || !ShortcutCatalog.TryParse(value, out var stored) || stored != stroke);
     }
 
-    /// <summary>
-    /// 集成模式的松开一路（2026-11-24 长按 ← / →）：按下开始等长按，松开立刻收尾。Root 用
-    /// handledEventsToo 接，是因为方向键可能先被滑杆之类的控件标记 handled；我们要的是「这颗键不在了」
-    /// 这一件事实，不是那一下该归谁执行。
-    /// </summary>
-    private void OnRootKeyUp(object sender, KeyRoutedEventArgs e)
-    {
-        if (!Attached || _window is null || _inputSuspended) return;
-        ViewModel.ReleaseSeekKey((int)e.Key);
-    }
-
-    private KeyRoutedEventArgs? _lastDispatchedKeyEvent;
-
-    private bool HasExplicitShortcutBinding(VirtualKey key, bool extended)
-    {
-        if (KeyStrokeInterop.Token(key, extended) is not { } token) return false;
-        var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-        return ViewModel.ShortcutBindings.Values.Any(value => ShortcutCatalog.TryParse(value, out var stored) && stored == stroke);
-    }
-
-    /// <summary>
-    /// 这一下有没有当成播放器键位处理掉。出现跳过提示时先匹配提示的确认/关闭动作，
-    /// 提示收起后同一个键继续派发普通动作；退出全屏/停止也从同一份绑定表读取。
-    /// <para>
-    /// <paramref name="wakeChrome"/> 答的是「这一下要不要把整套控件叫出来」。跳过提示的那两颗不要 ——
-    /// 「按回车/ESC 后会唤出进度条」（用户令 2026-09-26，关闭键 2026-11-02 换成 Delete 后同样适用）说的就是它们；收提示是「别挡着」，不是「要看控件」，
-    /// 与点画面收提示（OnTapped 那一支，从来不给宽限）同一句话。退全屏那一支也不要（用户令 2026-10-10
-    /// 「退出全屏的时候也不要自动显示播放控件」），判据与 F 键那一半同一句 <see cref="WakesChrome"/>。
-    /// 其余键照旧给宽限 —— 键盘命令没有指针在场时，控件是唯一的回执；自己的回执在画面上的那几样见
-    /// <see cref="WakesChrome"/>。
-    /// </para>
-    /// <para>
-    /// 其余键走可重绑那张表：认不出的键、查不到动作、或没有处理器的，返回 false，那一下照旧不被吃掉。
-    /// </para>
-    /// </summary>
-    private bool Dispatch(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false) =>
-        ShortcutCommand(key, out wakeChrome, extended, repeated);
+    private bool Dispatch(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false,
+        bool respectFocusedControl = false) =>
+        ShortcutCommand(key, out wakeChrome, extended, repeated, respectFocusedControl);
 
     private void ExitFullscreenOrStop()
     {
@@ -781,19 +717,11 @@ public sealed partial class PlayerPage : IWin32KeySink
 
     private readonly HashSet<(VirtualKey Key, bool Extended)> _skipPromptKeys = [];
 
-    private bool SkipPromptShortcut(VirtualKey key, bool extended, bool repeated)
-    {
-        if (_skipPromptKeys.Contains((key, extended)) && repeated) return true;
-        if (!ViewModel.SkipOffered || KeyStrokeInterop.Token(key, extended) is not { } token) return false;
-        var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-        return ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, skipOffered: true) is { } action
-            && ShortcutCatalog.IsSkipPrompt(action) && ShortcutCommand(key, out _, extended, repeated);
-    }
-
     private bool ReleaseSkipPromptKey(VirtualKey key, bool extended) => _skipPromptKeys.Remove((key, extended));
 
     /// <summary>读取当前提示上下文与可重绑目录，再执行动作。</summary>
-    private bool ShortcutCommand(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false)
+    private bool ShortcutCommand(VirtualKey key, out bool wakeChrome, bool extended = false, bool repeated = false,
+        bool respectFocusedControl = false)
     {
         wakeChrome = false;
         if (_skipPromptKeys.Contains((key, extended)))
@@ -809,19 +737,26 @@ public sealed partial class PlayerPage : IWin32KeySink
 
         var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
         var action = ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered);
-        if ((action is null || !ShortcutCatalog.IsSkipPrompt(action))
-            && ViewModel.PictureInHostWindow && !stroke.Ctrl && !stroke.Alt && !stroke.Shift
+        var isSkipPrompt = action is not null && ShortcutCatalog.IsSkipPrompt(action);
+        var repeatedPause = repeated && action == "toggle-pause";
+        if (!isSkipPrompt && respectFocusedControl && FocusedControlOwnsKey(stroke, action)) return false;
+        if (!isSkipPrompt && ViewModel.PictureInHostWindow && !stroke.Ctrl && !stroke.Alt && !stroke.Shift
             && (token is "Up" or "Down" or "PageUp" or "PageDown"))
         {
             var context = ViewModel.CaptureInteraction();
             var file = ViewModel.CaptureFreeze().FileGeneration;
             var previous = _statsKeyTail;
-            _statsKeyTail = StatsKeyAsync(previous, context, file, token is "Up" or "PageUp", action);
+            _statsKeyTail = StatsKeyAsync(previous, context, file, token is "Up" or "PageUp", repeatedPause ? null : action);
             wakeChrome = false;
             return true;
         }
         if (action is null) return false;
-        if (ShortcutCatalog.IsSkipPrompt(action)) _skipPromptKeys.Add((key, extended));
+        if (isSkipPrompt) _skipPromptKeys.Add((key, extended));
+        if (repeatedPause)
+        {
+            wakeChrome = false;
+            return true;
+        }
 
         // 长按 ← / →（2026-11-24）：单击照旧跳秒，按住半秒后 → 倍速、← 连续快退。视图模型拿着这一按
         // 的物理键去问 OS「还按着没有」，所以两条管线（这里的 KeyDown 与独占窗口的 momoka-shortcut）
@@ -842,18 +777,10 @@ public sealed partial class PlayerPage : IWin32KeySink
             return ViewModel.RunAdditionalShortcut(action);
         }
 
-        // 这一下要不要把整套控件叫出来，由 <see cref="WakesChrome"/> 一处答。三条键路（岛内 OnKeyDown、
-        // Win32 兜底、seek 滑杆自己的 KeyCommand）都从这一处过，所以判据只有一个。
         wakeChrome = WakesChrome(action);
 
         run();
         return true;
-    }
-
-    private bool CanDispatchVirtualKey(VirtualKey key, bool extended = false)
-    {
-        if (KeyStrokeInterop.Token(key, extended) is not { } token) return false;
-        return CanDispatchStroke(ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld));
     }
 
     private Task _statsKeyTail = Task.CompletedTask;
@@ -941,164 +868,42 @@ public sealed partial class PlayerPage : IWin32KeySink
         ["audio-delay-increase"] = () => ViewModel.NudgeDelay(subtitle: false, 0.1)
     };
 
-    /// <summary>
-    /// 空格总归「播放/暂停」——包括落点不在页面上的那几下。挂在 <see cref="Root"/> 上、带着
-    /// <c>handledEventsToo</c>（构造函数里注册），因为键盘到不了 <see cref="OnKeyDown"/> 的情形有三种，
-    /// 页面那路一个都救不了：
-    /// <list type="bullet">
-    /// <item>焦点被 chrome 的滑条一类拿走：值被标了已处理，页面（特意不带 handledEventsToo）收不到。</item>
-    /// <item>焦点停在控件上、控件又没处理空格：能到，但这一路先把已处理的和没处理的一并收齐，行为才齐。</item>
-    /// <item>焦点被 <see cref="OnChromeClick"/> 送回页面之前的那一瞬。</item>
-    /// </list>
-    /// <para>
-    /// 两条让路。其一，重绑：空格若已不归 <c>toggle-pause</c>（设置里被让给了别的动作），这里直接返回、
-    /// 不标已处理，那一下照旧走 <see cref="OnKeyDown"/> 的表 —— 这边只认「空格＝播放/暂停」这一种世界。
-    /// 其二，焦点正停在 <see cref="ButtonBase"/> 上时不接：那是键盘 Tab 走到的按钮，空格按按钮的规矩按下
-    /// 它才是对的；缺了这条豁免，停在播放键上的空格会被这里暂停一次、又被按钮 KeyUp 的 Click 播放一次，
-    /// 按了个寂寞。点出来的焦点不成气候 —— <see cref="OnChromeClick"/> 当场把它还给页面。
-    /// </para>
-    /// <para>
-    /// 处理完标已处理，<see cref="OnKeyDown"/> 那路（在树上更靠外、这次冒泡到不了）和它自己都不会再来
-    /// 第二遍：焦点在页面上时空格从 <see cref="OnKeyDown"/> 走，根本不经过 Root；焦点在别处时只经过这里。
-    /// 一颗键永远只走一条路。
-    /// </para>
-    /// </summary>
-    private void OnSpaceShortcut(object sender, KeyRoutedEventArgs e)
-    {
-        if (ReferenceEquals(_lastDispatchedKeyEvent, e) || e.Key != VirtualKey.Space || !Attached || _window is null || _inputSuspended || DanmakuInputFocused) return;
-
-        var stroke = new KeyStroke("Space", Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-        if (ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered) != "toggle-pause") return;
-        if (FocusedElement is ButtonBase) return;
-
-        // 这一下不唤控件，**两个方向都不唤**（用户令 2026-10-07「暂停时不要自动显示播放控件」，2026-10-10
-        // 补上恢复那一半）：回执是那枚一秒的暂停／播放徽标，控件显隐继续由指针位置决定。这条专路没经过
-        // <see cref="ShortcutCommand"/>，所以那一处的 <see cref="WakesChrome"/> 在它这儿不生效 —— 整段宽限
-        // 一并去掉，两半自然一致；从前这里只放过暂停那一半，恢复照旧给宽限，同一颗空格于是按出两种行为。
-        ViewModel.TogglePause();
-        e.Handled = true;
-        _lastDispatchedKeyEvent = e;
-    }
-
-    /// <summary>
-    /// 点过的 chrome 按钮把焦点还给页面。WinUI 的规矩是点一颗按钮、焦点就停在它身上，而从那一下起空格是
-    /// 那颗按钮的、↑↓ 是它邻居的 —— 用户的手在控制条上点完，打算的却仍是「按空格暂停」。Click 冒泡到
-    /// <see cref="Root"/> 时按钮自己的事已经做完（命令执行、菜单张开），此刻把焦点收回页面，谁也不少什么。
-    /// <para>
-    /// 带 Flyout 的按钮不收：菜单条要靠焦点接管上下键，而且它们本来就不吃空格。真正用 Tab 走到按钮上的
-    /// 焦点不经过 Click，不受影响 —— 那一路空格按按钮的规矩来（<see cref="OnSpaceShortcut"/> 的豁免）。
-    /// </para>
-    /// </summary>
+    // 用指针点完普通控件就把焦点交还画面。用键盘选中的按钮继续持有焦点，便于重复激活和 Tab 导航。
     private void OnChromeClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not ButtonBase || !Attached || Visibility != Visibility.Visible) return;
-
-        // 带 Flyout 的按钮例外（这套投影里 Flyout 挂在 Button 上）：菜单要靠焦点接管上下键。
-        if (sender is Button { Flyout: not null }) return;
-
+        if (sender is not ButtonBase { FocusState: FocusState.Pointer } || !CanHandlePlaybackShortcuts) return;
         Focus(FocusState.Programmatic);
     }
 
-    /// <summary>
-    /// 把键盘焦点收回页面 —— 仅当此刻没有任何元素持有焦点。WinUI 的规矩是点击非控件区域不移动 XAML 焦点，
-    /// 而播放页自己从不抢焦点：进场、点画面叫醒窗口之后，Win32 焦点都在岛里、XAML 那头却没有人接 ——
-    /// 没有焦点元素就没有路由事件，页面两条键路（<see cref="OnKeyDown"/>、<see cref="OnSkipKeyFallback"/>）
-    /// 一次都听不见，键死在岛里；钩子那一问（焦点在岛里＝XAML 自己收）也照旧放行，三条路全哑
-    /// （2026-10-02 用户报「点击第二屏的窗口之后回车/Esc 失灵」）。点过画面就是「键盘归播放器」的意思，
-    /// 焦点跟着点走。已有元素持有焦点（控件、弹层）时一概不动 —— 不抢按钮的空格，同 OnKeyDown 的规矩。
-    /// </summary>
     private void RestoreKeyboardFocus()
     {
-        if (!Attached || _window is null || _inputSuspended || DanmakuInputFocused) return;
-        if (FocusedElement is not null) return;
+        if (!CanHandlePlaybackShortcuts || ReferenceEquals(FocusedElement, this)) return;
         Focus(FocusState.Programmatic);
     }
 
-    // ---- Win32 键盘兜底 ----------------------------------------------------------
-    //
-    // 「新增esc退出全屏 按空格开始播放」（2026-09-15）。OnKeyDown 和 OnSpaceShortcut 都只在 Win32
-    // 键盘焦点落进 XAML 岛里时才响；全屏播放期间前台被 Edge、AyuGram 这类抢走过再回来，或焦点落在
-    // 宿主窗口和视频子窗口上时，键被 DefWindowProc 吞掉 —— 用户日志里十三天「按键/空格」唤醒一次都
-    // 没有，全是这条。窗口的线程级 WH_KEYBOARD 钩子在焦点不在岛里时把空格、Esc、回车和 Delete 送到这里；焦点在
-    // 岛里时它一概放行，两条路永远只有一条出键。
-
-    /// <summary>
-    /// 接不接这一下。菜单/弹层开着让路，其余只认空格、Esc、回车和 Delete 四颗。
-    /// <para>
-    /// 回车是 2026-09-30 补进来的（用户报「按回车和 esc 确认跳过不生效」）：跳过提示立着时回车＝确认跳过
-    /// （原 Y，用户令 2026-09-26），而这一颗过去在这条兜底路上被整个丢掉了 —— <c>HostWindow</c> 的钩子
-    /// 根本不往上送。焦点掉出 XAML 岛（全屏期间前台被别的应用抢过、焦点落在宿主窗或视频子窗上）时，
-    /// 岛内那两条键路一条都听不见，于是提示立着、回车按下去没反应。Delete 2026-11-02 接替 Esc 当关闭键，
-    /// 同样补进这条兜底路 —— 否则焦点一掉出岛，新键又只在岛内有效。接进来之后由
-    /// <see cref="Dispatch"/> 决定它们有没有事可做 —— 提示不在时回车/Delete 会落到可重绑那张表，查不到
-    /// 动作就返回 false、钩子照旧放行，不抢别人（比如焦点停在按钮上按回车＝按那颗按钮）的键。
-    /// </para>
-    /// </summary>
-    /// <summary>
-    /// 岛内此刻有没有元素真接着键盘。钩子问的：焦点 HWND 在岛里通常等于「XAML 自己收、兜底路放行」，
-    /// 但有一段「焦点进了岛、XAML 没人接」的状态（点击叫醒窗口那一拍、进场那一拍；见
-    /// <see cref="RestoreKeyboardFocus"/>）—— 那时键掉进岛里就死，兜底路要替 XAML 收下。回答由页面给，
-    /// 钩子在线程上、与本页同一线程（线程钩子），读 FocusManager 无跨线之忧。
-    /// </summary>
+    // 使用 XamlRoot 查询桌面岛的焦点，兜底才不会把搜索框或弹窗当作无人接键。
     public bool IslandKeyboardFocusAlive => FocusedElement is not null;
 
-    /// <summary>
-    /// 此刻持有键盘焦点的元素。WinUI 3 里无参 <see cref="FocusManager.GetFocusedElement()"/> 恒返回 null
-    /// （它靠 CoreWindow，桌面岛没有），必须走 <see cref="FocusManager.GetFocusedElement(XamlRoot)"/>。
-    /// 用错的话「岛内有人接键」永远判成假，窗口钩子会把播放器快捷键从所有输入框手里抢走 ——
-    /// 搜索框里按不出字母正是这一条（2026-11-25 用户报）。
-    /// </summary>
     private object? FocusedElement =>
         XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null;
 
-    /// <summary>
-    /// 接。与岛内两条键路同一句话（<see cref="Dispatch"/>）：Esc 全屏则退全屏、非全屏则停止播放；Delete
-    /// 只在提示立着时关闭提示、回车只在提示立着时确认跳过；空格走可重绑表 —— 表里默认绑在 toggle-pause 上，
-    /// 重绑走了兜底路跟着走，岛内岛外永远做同一件事。
-    /// <para>
-    /// 播放层不在屏上（收起、退场已落定）时一概不接：这时按键属于浏览页的输入框，兜底路只服务正在播放的画面。
-    /// </para>
-    /// </summary>
-    bool IWin32KeySink.WantsKey(int virtualKey, bool extended)
-    {
-        if (!Attached || Visibility != Visibility.Visible || _inputSuspended || DanmakuInputFocused
-            || _holds.HasFlag(ChromeHold.Menu) || _chrome.PictureMenuOpen)
-            return false;
-        return KeyStrokeInterop.Token((VirtualKey)virtualKey, extended) is { } token
-            && CanDispatchStroke(ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld));
-    }
-
-    private bool CanDispatchStroke(KeyStroke stroke) =>
-        ShortcutCatalog.Lookup(ViewModel.ShortcutBindings, stroke, ViewModel.SkipOffered) is not null;
+    // 宿主窗口只在 XAML 岛接不到键时进入这一路，复用页面的绑定和派发。
+    bool IWin32KeySink.WantsKey(int virtualKey, bool extended) =>
+        CanHandlePlaybackShortcuts && KeyStrokeInterop.Token((VirtualKey)virtualKey, extended) is { } token
+        && ShortcutCatalog.Lookup(ViewModel.ShortcutBindings,
+            ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld), ViewModel.SkipOffered) is not null;
 
     void IWin32KeySink.Handle(int virtualKey, bool extended)
     {
         var key = (VirtualKey)virtualKey;
-        if (KeyStrokeInterop.Token(key, extended) is not { } token) return;
-        var stroke = ShortcutKeyCatalog.Stroke(token, Native.CtrlHeld, Native.AltHeld, Native.ShiftHeld);
-        if (!CanDispatchStroke(stroke)) return;
-        if (!Attached || _inputSuspended || !Dispatch(key, out var wake, extended)) return;
+        if (!CanHandlePlaybackShortcuts || !Dispatch(key, out var wake, extended)) return;
 
-        // 姓名牌：兜底路自己的名字，和 XAML 那两路（「按键 X」「空格（播放/暂停）」）分得开 ——
-        // 以后日志里见到「（Win32 兜底）」就是焦点掉出岛的那一阵。收提示那两颗与落在暂停上的
-        // toggle-pause 都不给控件宽限（wake=false，用户令 2026-09-26 / 2026-10-07），鼠标没醒不挂名。
-        if (wake && _cursorHidden) _woke = key == VirtualKey.Space ? "空格（播放/暂停，Win32 兜底）" : $"按键 {key}（Win32 兜底）";
+        if (wake && _cursorHidden) _woke = $"按键 {key}（Win32 兜底）";
         if (wake && _chrome.WakeFully(Now)) Render();
     }
 
-    /// <summary>
-    /// <summary>
-    /// 自检：上面两条 Root 接线（空格拦截、chrome 焦点归还）都真的挂上了。注册被拆掉是「按空格没反应」
-    /// 最静默的死法 —— 键盘到不了页面那一路，屏上什么都看不见，编译也看不出，只有这里能问。
-    /// </summary>
-    internal bool SpaceAndFocusWiringArmed => _spaceShortcutArmed && _chromeBlurArmed && _skipKeyArmed && _skipPreviewArmed;
-
-    private bool _spaceShortcutArmed;
-    private bool _chromeBlurArmed;
-
-    /// <summary>全局快捷键的 handledEventsToo 接线是否挂上。</summary>
-    private bool _skipKeyArmed;
-    private bool _skipPreviewArmed;
+    internal bool ShortcutWiringArmed => _shortcutWiringArmed;
+    private readonly bool _shortcutWiringArmed;
 
     // ---- the window -------------------------------------------------------------
 

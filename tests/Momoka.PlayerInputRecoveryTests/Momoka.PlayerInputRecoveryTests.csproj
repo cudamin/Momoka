@@ -19,20 +19,22 @@
           return text.Substring(at,finish-at);
         };
         string interaction=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs")).Replace("\r\n","\n");
+        string transport=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs")).Replace("\r\n","\n");
         string page=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.ClientRect.cs")).Replace("\r\n","\n");
         string input=File.ReadAllText(Path.Combine(Root,"src/Momoka.Shell/Views/PlayerPage.Input.cs")).Replace("\r\n","\n");
-        string capture=interaction.Contains("internal readonly record struct FreezeContext")
-          ? between(interaction,"    internal readonly record struct FreezeContext","\n    private VideoMenuSnapshot") : "";
+        string preview=between(input,"    private void OnPreviewShortcut(","\n    }") + "\n    }\n";
+        string previewRelease=between(input,"    private void OnPreviewShortcutKeyUp(","\n    }") + "\n    }\n";
+        string control=between(input,"    private bool FocusedControlOwnsKey(","\n    }") + "\n    }\n";
+        string enabled=between(input,"    private bool CanHandlePlaybackShortcuts",";\n") + ";\n";
         string source="#nullable enable\nusing Momoka.Emby; using Momoka.Playback; using Momoka.Mpv; using System; using System.Threading; using System.Threading.Tasks;\n" +
           "namespace Momoka.Shell.ViewModels { public sealed partial class PlayerViewModel {\n"+
           between(interaction,"    internal readonly record struct InteractionContext","\n    private VideoMenuSnapshot") + "\n"+
-          "    // 2026-11-24 长按快进状态机进入快捷键分流。本套件只验证拖动/输入恢复，不复制计时轮询；\n"+
-          "    internal void NoteSeekKeyPress(string action, int keyCode, bool repeated = false) { }\n"+
-          "    internal void CancelSeekHold() { }\n"+
-          "} }\n"+
-          "namespace Momoka.Shell.Views { using Windows.System; using Momoka.Shell.Interop; using Momoka.Diagnostics; using Momoka.Shell.ViewModels; public sealed partial class PlayerPage {\n"+
+          between(transport,"    internal void TogglePause()","\n\n") + "\n} }\n"+
+          "namespace Momoka.Shell.Views { using Microsoft.UI.Xaml; using Microsoft.UI.Xaml.Controls; using Microsoft.UI.Xaml.Controls.Primitives; using Microsoft.UI.Xaml.Input; using Windows.System; using Momoka.Shell.Interop; using Momoka.Diagnostics; using Momoka.Shell.ViewModels; public sealed partial class PlayerPage {\n"+
           between(page,"    private void SetPaused(bool paused)","\n    /// <summary>\n    /// 缓冲与布局") +
           between(page,"    private void BeginResizeFreeze()","\n    private void CancelResizeChange()") +
+          enabled + preview + previewRelease + control +
+          between(input,"    private bool Dispatch(","\n\n") + "\n" +
           between(input,"    private readonly HashSet<(VirtualKey Key, bool Extended)> _skipPromptKeys","\n    /// <summary>\n    /// 这一下可重绑键") + "\n} }\n";
         Directory.CreateDirectory(Path.GetDirectoryName(Output));File.WriteAllText(Output,source,new UTF8Encoding(false));
       ]]></Code>
@@ -42,7 +44,7 @@
     <Compile Include="$(IntermediateOutputPath)Recovery.g.cs" />
   </ItemGroup>
   <Target Name="ExtractRecovery" BeforeTargets="CoreCompile"
-          Inputs="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.ClientRect.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.Input.cs"
+          Inputs="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Interaction.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.ClientRect.cs;$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/PlayerPage.Input.cs;$(MSBuildProjectFullPath)"
           Outputs="$(IntermediateOutputPath)Recovery.g.cs">
     <ExtractInputRecovery Root="$(MSBuildProjectDirectory)/../.." Output="$(IntermediateOutputPath)Recovery.g.cs" />
   </Target>
