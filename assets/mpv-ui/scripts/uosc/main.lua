@@ -282,7 +282,7 @@ defaults = {
 	-- 面板 211×264（内容 209，presenter padding 0,2,0,2＋1px 边框），行高 30（两条纯动作行 33），
 	-- 分隔槽 3，正文 TextBlock 字号 12.75、x=43，勾 x=15/12px，▸ x=182/12px，右缘距 16。
 	-- 独占这边字号按实拍校准：`\fs 17` 量出「导航」ink 27×13、集成 26×12，改 `\fs 16` 后再加 0.1px 同色描边，
-	-- 得 25×13、亮像素 161（集成 150）；宽度估算乘 0.8 抵掉 text_width 对 CJK 的高估，面板落到 211。
+	-- 得 25×13、亮像素 161（集成 150）；宽度估算乘 0.79 抵掉 text_width 对 CJK 的高估，外框实拍 211×264。
 	-- 缩放只跟 DPI，不乘全屏/最大化 1.3；其余带标题的菜单仍走上面的 uosc 5.12 尺寸。
 	menu_picture_font_size = 16,
 	-- 集成右列是 12px Caption；\fs16 量到「Ctrl + I」宽 40、集成 35，缩到 \fs14 同宽。
@@ -297,13 +297,13 @@ defaults = {
 	-- 横向 0（presenter padding 左右 0＋1px 边框）、纵向 3（padding 2＋边框 1）：
 	-- 8 行 30/33＋4 条分隔槽 3＝258，加纵向 6＝264；宽 209＋2＝211。
 	menu_picture_padding_x = 0,
-	menu_picture_padding_y = 3,
+	menu_picture_padding_y = 2,
 	-- 集成 MenuFlyoutSeparator 实测高 3（线 1＋上下各 1，padding -4,1,-4,1），线左右各让 13
 	-- （presenter 1＋padding 12）。uosc 默认 16、上下各 4。
 	menu_picture_separator_inset = 13,
 	menu_picture_separator_gap = 1,
 	-- CJK 的布局估宽 / 实画宽（见 Menu.lua update_content_dimensions 的说明）。
-	menu_picture_width_factor = 0.8,
+	menu_picture_width_factor = 0.79,
 	-- 集成画面菜单实拍取色：底色 #151719、1px 边框 #595959、右列 #C5C5C5（其余菜单沿用上面的暖灰）。
 	-- ASS 颜色是 BGR，故写成 191715 / 595959 / C5C5C5。
 	menu_picture_background_color = '191715',
@@ -317,7 +317,7 @@ defaults = {
 	menu_picture_text_border = 0.1,
 	-- 集成实测：文字 x=43（presenter 1＋padding 11＋勾选位 28＋3），▸ 布局框 x=182..194、右缘 16。
 	menu_item_indent = 43,
-	menu_item_pad_right = 16,
+	menu_item_pad_right = 15,
 	menu_item_padding = 24, -- 标题与右列（hint/▸）的间距，集成是 KeyboardAcceleratorTextBlock 的 Margin 左 24。
 	menu_hover_inset = 5,
 	-- 运行时量测：PictureMenu 的 item margin 实际是 0（宽 209、presenter 211），悬停底只让 1px 边框；

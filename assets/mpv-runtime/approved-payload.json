@@ -368,8 +368,8 @@
     {
       "path": "mpv-ui/scripts/uosc/main.lua",
       "source": "assets/mpv-ui/scripts/uosc/main.lua",
-      "size": 91361,
-      "sha256": "b15d567427c196dce2aab92d6cd9b95a206f1e654d106d19c1bc86dbb701e460"
+      "size": 91368,
+      "sha256": "9ac72f01c6a76a295005bcd6d9b348f846bf1b1e3da47c049baba838b46fc6d9"
     },
     {
       "path": "mpv-ui/scripts/momoka_analysis.lua",

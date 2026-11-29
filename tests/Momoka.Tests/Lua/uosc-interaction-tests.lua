@@ -174,7 +174,7 @@ do
 				local plain = menu({type = 'picture', items = {{title = 'one', value = 1, plain = true}}})
 				require_equal(plain:title_row_height(plain.root), 0)
 				plain:render()
-				require_equal(plain.layout[1].h, 33 + 6)
+				require_equal(plain.layout[1].h, 33 + 4)
 				plain:close(true)
 			end)
 
@@ -222,7 +222,7 @@ do
 			end)
 			-- 2026-11-29 晚用户令「独占模式的右键菜单不行，要求做的跟集成模式一样 间距、字体大小啥的」：
 			-- 画面菜单按集成 PictureMenu 的运行时实测 —— 正文 \fs16＋0.1px 同色描边、子菜单/开关行 30、
-			-- 纯动作行 33、横向 padding 0＋纵向 3、面板 211×264，只跟 DPI，不随全屏/最大化 1.3 放大；
+			-- 纯动作行 33、横向 padding 0＋纵向 2（加 1px 边框成 3）、外框 211×264，只跟 DPI，不随全屏/最大化 1.3 放大；
 			-- 其余带标题菜单仍按 uosc 5.12。
 			test('picture menu follows integrated flyout geometry and ignores fullscreen scale', function()
 				local item = menu({type = 'picture', items = {
@@ -234,7 +234,7 @@ do
 				require_equal(item.item_height, 30)
 				require_equal(item.item_plain_height, 33)
 				require_equal(item.padding_x, 0)
-				require_equal(item.padding_y, 3)
+				require_equal(item.padding_y, 2)
 				require_equal(item:row_body_height(item.root.items[1]), 30)
 				require_equal(item:row_body_height(item.root.items[2]), 33)
 				require_equal(item.min_width, 94)
@@ -329,7 +329,7 @@ do
 				require_equal(item.item_plain_height, 50)
 				require_equal(item.min_width, 141)
 				require_equal(item.padding_x, 0)
-				require_equal(item.padding_y, 5)
+				require_equal(item.padding_y, 3)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:on_display()
