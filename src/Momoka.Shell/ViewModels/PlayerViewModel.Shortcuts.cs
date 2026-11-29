@@ -67,7 +67,7 @@ public sealed partial class PlayerViewModel
         if (layout != IntPtr.Zero && layout != _nativeShortcutLayout)
         {
             _nativeShortcutLayout = layout;
-            await PushNativeShortcutsAsync().ConfigureAwait(true);
+            await QueueNativeShortcutsAsync(force: false, retryOnFailure: true).ConfigureAwait(true);
         }
     }
 
@@ -79,7 +79,9 @@ public sealed partial class PlayerViewModel
     }
     partial void OnSkipOfferedChanged(bool value) => _ = PushNativeShortcutsAsync();
 
-    private Task PushNativeShortcutsAsync(bool force = false)
+    private Task PushNativeShortcutsAsync(bool force = false) => QueueNativeShortcutsAsync(force, retryOnFailure: false);
+
+    private Task QueueNativeShortcutsAsync(bool force, bool retryOnFailure)
     {
         if (!HeadlessPlayback || !_playback.IsPlaying) return Task.CompletedTask;
         WatchNativeShortcutLayout();
@@ -95,12 +97,18 @@ public sealed partial class PlayerViewModel
         async Task SendAsync()
         {
             await previous.ConfigureAwait(true);
-            if (!IsCurrentPlayback(context)
-                || !HeadlessPlayback || !_playback.IsPlaying) return;
             // 比较必须等上一份写完；显示后立即关闭时，不能因为缓存仍是隐藏态而漏掉最后的恢复。
             if (!force && json == _nativeShortcutsSent) return;
-            if (await _playback.CommandAsync("script-message", VideoWindowContract.Shortcuts, json).ConfigureAwait(true)
-                && IsCurrentPlayback(context)) _nativeShortcutsSent = json;
+            // 布局变化只会触发一次。若下发暂时失败，在同一队列位置补发一次，避免旧映射排在新映射后面。
+            var attempts = retryOnFailure ? 2 : 1;
+            for (var attempt = 0; attempt < attempts; attempt++)
+            {
+                if (!IsCurrentPlayback(context) || !HeadlessPlayback || !_playback.IsPlaying) return;
+                if (!await _playback.CommandAsync("script-message", VideoWindowContract.Shortcuts, json).ConfigureAwait(true))
+                    continue;
+                if (IsCurrentPlayback(context)) _nativeShortcutsSent = json;
+                return;
+            }
         }
     }
 

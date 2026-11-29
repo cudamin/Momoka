@@ -543,6 +543,11 @@ internal sealed partial class ShellNavigationProbe
             var savedPictureInHostWindow = handle.PictureInHostWindow;
             var savedInteractionVersion = Get<int>(vm, "_interactionVersion");
             var savedCache = Get<string?>(vm, "_nativeShortcutsSent");
+            var savedWindow = Get<IntPtr>(vm, "_nativeShortcutWindow");
+            var savedLayout = Get<IntPtr>(vm, "_nativeShortcutLayout");
+            var savedWindowGeneration = Get<long>(vm, "_nativeShortcutWindowGeneration");
+            var savedWindowId = handle.Text.GetValueOrDefault("window-id");
+            var savedAccept = handle.Accept;
             TaskCompletionSource<bool>? gate = null;
             var evidence = new List<string>();
             try
@@ -613,6 +618,28 @@ internal sealed partial class ShellNavigationProbe
                     && handle.NativeShortcutsApplied == jsonB && Get<string?>(vm, "_nativeShortcutsSent") == jsonB
                     && handle.NativeShortcutMaxConcurrent == 1, "原生快捷键推送失败后没有以同一映射成功恢复");
                 evidence.Add("backend throw: PlaybackService returned false; failed VM send retained A; next same-B request succeeded and cached B");
+                handle.Text["window-id"] = _window!.Handle.ToInt64().ToString(CultureInfo.InvariantCulture);
+                Field(vm, "_nativeShortcutLayout", IntPtr.Zero);
+                bindings["toggle-pause"] = "F9";
+                handle.NativeShortcutThrowNext = true;
+                before = handle.NativeShortcutPayloads.Count;
+                await (Task)Call(vm, "RefreshNativeShortcutLayoutAsync")!;
+                var layoutSends = handle.NativeShortcutPayloads.Skip(before).ToArray();
+                Require(layoutSends.Length == 2 && layoutSends[0] == layoutSends[1]
+                    && handle.NativeShortcutsApplied == layoutSends[1] && Get<string?>(vm, "_nativeShortcutsSent") == layoutSends[1],
+                    "布局变化后的快捷键映射临时发送失败时没有补发");
+
+                Field(vm, "_nativeShortcutLayout", IntPtr.Zero);
+                bindings["toggle-pause"] = "F10";
+                handle.Accept = _ => false;
+                before = handle.NativeShortcutPayloads.Count;
+                await (Task)Call(vm, "RefreshNativeShortcutLayoutAsync")!;
+                await (Task)Call(vm, "RefreshNativeShortcutLayoutAsync")!;
+                var rejectedSends = handle.NativeShortcutPayloads.Skip(before).ToArray();
+                Require(rejectedSends.Length == 2 && rejectedSends[0] == rejectedSends[1]
+                    && handle.NativeShortcutsApplied == layoutSends[1] && handle.NativeShortcutMaxConcurrent == 1,
+                    "布局映射连续失败时应只补发一次，并保留上次送达的映射");
+                evidence.Add("layout refresh: retried one transient failure and bounded repeated failures to two serial sends");
                 File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "native-shortcut-queue-evidence.txt"), evidence);
             }
             finally
@@ -626,6 +653,11 @@ internal sealed partial class ShellNavigationProbe
                 handle.PictureInHostWindow = savedPictureInHostWindow;
                 Field(vm, "_interactionVersion", savedInteractionVersion);
                 Field(vm, "_nativeShortcutsSent", savedCache);
+                Field(vm, "_nativeShortcutWindow", savedWindow);
+                Field(vm, "_nativeShortcutLayout", savedLayout);
+                Field(vm, "_nativeShortcutWindowGeneration", savedWindowGeneration);
+                handle.Text["window-id"] = savedWindowId;
+                handle.Accept = savedAccept;
             }
 
             Task PushAsync(bool force = false) => (Task)Call(vm, "PushNativeShortcutsAsync", force)!;
