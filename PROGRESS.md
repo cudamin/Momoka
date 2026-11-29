@@ -17317,3 +17317,19 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **边界。** 只改注释、归属文档与载荷摘要，不改 uosc 逻辑；未编译应用、未跑探针、未发布或刷新快捷方式、未推送。
 
 提交在临时分支 `codex/uosc-license-notice`（`5b39f45`），已 `--no-ff` 合入本地 master（`070efed`）并删除分支；未推送。
+
+## 2026-11-29 独占模式右键画面菜单按集成 PictureMenu 对齐（分支工作树）
+
+用户先问「独占模式的字体怪怪的都看不清，你确定它和集成模式是同字体同字号吗？」，补两张对比图后令「要求验收时候菜单一模一样，以集成模式的菜单为准，独占模式保持使用 lua 脚本」，并要求新增工作树分支。工作树 `C:/Users/89400/.doubao/worktrees/exclusive-menu-typography`，分支 `doubao/exclusive-menu-typography`，基点 master `bf97944`；只改独占 uosc 的 Lua 与 OSD 字体，集成模式 XAML 未动。
+
+**先量集成，不猜模板。** `--probe-shell --probe-section playback` 在 `PlayerPage.PictureMenu` 上读 ActualWidth/ActualHeight：presenter **211×264**、padding `0,2,0,2`、1px 边框、圆角 8；8 行里 6 行 30 高，`播放信息…`/`弹幕设置…` 两条纯动作行 **33**；分隔槽 3；正文 TextBlock 12.75/x=43/y=6；勾 12×12/x=15；▸ 12×18/x=182；`Ctrl + I` 文块 12px、x=159..193、y=176..184。`generic.xaml` 写的 MinHeight 32、ItemMargin 4,2 与实际不符，弃用模板值。
+
+**改法。** `MpvUi.OsdFont` 由 `Microsoft YaHei` 改 `Microsoft YaHei UI`（与 `ContentControlThemeFontFamily` 同名；字符宽度相同，小字号笔画更实）。uosc 画面菜单：`\fs 16`＋0.1px 同色描边、右列 `\fs 14`、行高 30/33、横向 padding 0＋纵向 2（加 1px 边框成 3）、分隔槽 3/左右让 13、文字列 43、右缘 16、悬停只让 1px、底色 `#151719`、边框 `#595959`、右列 `#C5C5C5`、勾/▸ 用 Segoe Fluent E73E/E974 的 13 ASS；宽度估算乘 0.79 抵 CJK 估宽。纯动作行由宿主 `UoscMenuItem` 新增 `plain:true`（`版本…`/`播放信息…`/`弹幕设置…`）显式标出 —— 实测证伪了「用 `active == nil` 区分」：序列化会为每行写 `active:false`，真实菜单会退回 254 高。
+
+**实拍。** 同一份 8 行 JSON 经真 libmpv＋uosc 注入：面板 **211×264**（与集成同尺寸），文字列 43（外框起 44），行槽 30/33，勾 9×7（集成 10×6，1px 内），▸ 4×8 且 bbox x187-190 与集成完全一致，`Ctrl + I` bbox 159..193 × 176..183（集成 176..184，底边 1px 抗锯齿差），底色 `(21,23,25)`、边框 `(87,87,86)`（集成 89）。并排 `work/menu-parity/compare-final10-1x.png`、3× `compare-final10-3x.png`；最终单图 `final-picture10.png`。字体仍是唯一近似项：独占文字中间调像素多于集成（`导航` bright 141/mid 54 vs 134/34），是 libass 无 hinting 的固有差，0.1px 描边为可读性取舍。
+
+**验证。** `py tools/test-uosc.py` **75/75**；`Momoka.Tests` Release/x64 **5455/5455、0 失败 0 跳过**（含 `osd-font`、`plain` 宿主标记与 Lua 几何断言）；Shell Release/x64 **0 警告 0 错误**；`probe-gate -Section playback` 10 项 8 过、2 条既有红（`播放返回主页不补播入场`、`集成跳过按钮单行…`，与主树 16:27 全量报告同名同栈），对基线 **新增红 0**（`artifacts/probes/20261130-003528-playback`）。临时菜单探针代码已删除。
+
+**闸门与发布。** `tools/quality.ps1` **9/9**（`artifacts/quality/20261130-010701`，编译 0 警告 0 错误、架构与重复率预算通过）；R046 自然接续 **89/89**（`artifacts/r046-caller/verify-20261130-004913-8094`）与源提取 **10/10 反例预期拒绝后当前源 89/89**（`extractor-20261130-004944-3146`），只重钉 `PlayerViewModel.Events.cs` 一份 SHA256（`3ee801dd…` → `42ca90be…`）。`approved-payload.json` 按实际字节重钉 `Menu.lua` **86293/f68163c9…**、`main.lua` **91368/9ac72f01…**（`approvalId` 未动）。`publish.ps1 -NoArchive -Shortcut -ShortcutName 独占菜单对齐` 通过：**549 文件／291.9 MB**、批准 mpv 60（51 UI、2 native）；桌面 `独占菜单对齐.lnk` 回读指向本树 `artifacts/publish/win-x64/Momoka.exe` 及工作目录，可直接打开验收。未跑自检与真实右键实屏验收。
+
+**未做。** 未在真实右键路径（C# 推真实 JSON → uosc）点开复核，证据来自同一 JSON 形状的注入探针；未验 1.25/1.5 DPI、Win10 无 SegoeIcons 的 MDL2 回退、真实悬停动画、其余 14 行根菜单；未跑自检。工作树提交 `b975408`、`a147c94`、`fd6854a`、`5647644`（分支 `doubao/exclusive-menu-typography`）未合并；按用户令保留分支与工作树，待明确合并授权。

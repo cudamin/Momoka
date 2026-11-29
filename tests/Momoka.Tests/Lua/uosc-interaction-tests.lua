@@ -171,10 +171,10 @@ do
 				assert(res.text:find('Episodes', 1, true), 'root title should be drawn in the header')
 				require_equal(titled.layout[1].h, 36 + title_h + 8)
 				titled:close(true)
-				local plain = menu({type = 'picture', items = {{title = 'one', value = 1}}})
+				local plain = menu({type = 'picture', items = {{title = 'one', value = 1, plain = true}}})
 				require_equal(plain:title_row_height(plain.root), 0)
 				plain:render()
-				require_equal(plain.layout[1].h, 32 + 2)
+				require_equal(plain.layout[1].h, 33 + 4)
 				plain:close(true)
 			end)
 
@@ -221,20 +221,28 @@ do
 				titled:close(true)
 			end)
 			-- 2026-11-29 晚用户令「独占模式的右键菜单不行，要求做的跟集成模式一样 间距、字体大小啥的」：
-			-- 画面菜单回到集成 MenuFlyout 的 14 DIP／行高 32／内容最小宽 94＋padding 1＝96，只跟 DPI，
-			-- 不随全屏/最大化 1.3 放大；其余带标题菜单仍按 uosc 5.12。
+			-- 画面菜单按集成 PictureMenu 的运行时实测 —— 正文 \fs16＋0.1px 同色描边、子菜单/开关行 30、
+			-- 纯动作行 33、横向 padding 0＋纵向 2（加 1px 边框成 3）、外框 211×264，只跟 DPI，不随全屏/最大化 1.3 放大；
+			-- 其余带标题菜单仍按 uosc 5.12。
 			test('picture menu follows integrated flyout geometry and ignores fullscreen scale', function()
-				local item = menu({type = 'picture', items = {{title = 'Play', value = 1}}})
-				require_equal(item.font_size, 17)
-				require_equal(item.font_size_hint, 16)
-				require_equal(item.item_height, 32)
+				local item = menu({type = 'picture', items = {
+					{title = 'Play', items = {{title = 'child', value = 1}}},
+					{title = 'Info…', value = 2, plain = true},
+				}})
+				require_equal(item.font_size, 16)
+				require_equal(item.font_size_hint, 14)
+				require_equal(item.item_height, 30)
+				require_equal(item.item_plain_height, 33)
+				require_equal(item.padding_x, 0)
+				require_equal(item.padding_y, 2)
+				require_equal(item:row_body_height(item.root.items[1]), 30)
+				require_equal(item:row_body_height(item.root.items[2]), 33)
 				require_equal(item.min_width, 94)
-				require_equal(item.padding, 1)
 				state.fullscreen = true
 				update_fullormaxed()
 				require_equal(state.scale, 1.3)
-				require_equal(item.font_size, 17)
-				require_equal(item.item_height, 32)
+				require_equal(item.font_size, 16)
+				require_equal(item.item_height, 30)
 				item:close(true)
 			end)
 			test('menu rows keep text legible with space for a check and hints', function()
@@ -316,15 +324,17 @@ do
 				state.hidpi_scale = 1.5
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 26)
-				require_equal(item.item_height, 48)
+				require_equal(item.font_size, 24)
+				require_equal(item.item_height, 45)
+				require_equal(item.item_plain_height, 50)
 				require_equal(item.min_width, 141)
-				require_equal(item.padding, 2)
+				require_equal(item.padding_x, 0)
+				require_equal(item.padding_y, 3)
 				state.hidpi_scale = 1
 				update_display_dimensions()
 				item:on_display()
-				require_equal(item.font_size, 17)
-				require_equal(item.item_height, 32)
+				require_equal(item.font_size, 16)
+				require_equal(item.item_height, 30)
 				item:close(true)
 			end)
 			test('menu pointer click supersedes keyboard selected row', function()
@@ -441,7 +451,10 @@ do
 				assdraw.ass_new = function()
 					return setmetatable({}, {__index = function(_, name)
 						if name == 'rect' then return function(_, ax, ay, bx, by, opts)
-							if opts and opts.color == options.menu_background_color then boxes[#boxes + 1] = {ax = ax, bx = bx} end
+							if opts and (opts.color == options.menu_background_color
+								or opts.color == options.menu_picture_background_color) then
+								boxes[#boxes + 1] = {ax = ax, bx = bx}
+							end
 						end end
 						return function() end
 					end})

@@ -1,6 +1,24 @@
 -- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
+-- MOMOKA[menu-icon] — 画面菜单的勾与 ▸ 改用集成 MenuFlyout 同一套字形（Segoe Fluent Icons 的
+-- E73E / E974，FontSize 12），字号相同，形状才一致。字体文件先探到再写族名：Win10 只有
+-- Segoe MDL2 Assets，直接写 Fluent 会画成豆腐块。找不到就退回下面的 MaterialIconsRound。
+-- 字形用 UTF-8 字节写死，Lua 5.1/5.2 都不支持 \u{...}。
+local fluent_icons_font
+for _, candidate in ipairs({
+	{ 'C:/Windows/Fonts/SegoeIcons.ttf', 'Segoe Fluent Icons' },
+	{ 'C:/Windows/Fonts/segmdl2.ttf', 'Segoe MDL2 Assets' },
+}) do
+	local file = io.open(candidate[1], 'rb')
+	if file then
+		file:close()
+		fluent_icons_font = candidate[2]
+		break
+	end
+end
+local FLUENT_CHECK, FLUENT_CHEVRON_RIGHT = '\238\156\190', '\238\165\180' -- E73E, E974
+
 ---@alias MenuAction {name: string; icon: string; label?: string; filter_hidden?: boolean;}
 
 -- Menu data structure accepted by `Menu:open(menu)`.
@@ -114,7 +132,6 @@ function Menu:init(data, callback, opts)
 	self.min_width = nil
 	self.menu_scale = state.hidpi_scale or 1 -- MOMOKA[menu-style]：菜单自己的缩放（只跟 DPI；集成弹层不随全屏变大），update_content_dimensions 重算
 	self.radius = state.radius -- MOMOKA[menu-style]：菜单面板的圆角基准（同上）
-	self.item_spacing = 0 -- MOMOKA[menu-style]：行高与字号脱钩（集成是 MinHeight 32），行距恒为 0
 	self.item_indent = nil -- 有当前值的菜单为勾选标识留出左列
 	self.item_pad_right = nil -- MOMOKA[menu-style]：右列（hint/▸）距面板右缘的贴边距
 	self.hover_inset = nil -- MOMOKA[menu-style]：悬停行左右让空
@@ -323,46 +340,62 @@ end
 
 function Menu:update_content_dimensions()
 	-- MOMOKA[menu-style] — 菜单几何分两档（2026-11-29 用户令）：
-	--   · 右键/菜单键呼出的画面菜单（type=picture）跟集成模式 MenuFlyout 同一档：正文 12.75 DIP（\fs 17，
-	--     集成 `EgSublineFontSize`）、右列 12 DIP（\fs 16）、行高 32、内容最小宽 94＋两侧 padding 1＝96、
-	--     面板留白 1；缩放只跟 DPI，不乘全屏/最大化 1.3（集成弹层在窗口/全屏/最大化下同样大）。
+	--   · 右键/菜单键呼出的画面菜单（type=picture）跟集成 PictureMenu 同一档（运行时实测）：
+	--     正文 \fs 16＋0.1px 同色描边、右列 \fs 14（集成 12px Caption）、行高 30（两条纯动作行 33）、分隔槽 3、
+	--     横向 padding 0、纵向 3（集成 padding 2＋边框 1）、悬停只让 1px；缩放只跟 DPI，不乘全屏/最大化 1.3。
 	--   · 其余带标题的菜单（字幕/音频/剧集/版本）按 uosc 5.12 默认：行高 36、最小宽 260、padding 4、
 	--     正文 17、右列 16；缩放乘 state.scale（含全屏/最大化 1.3）。
-	-- 上色仍是本项目的集成风暗底；勾选列/悬停形状两档共用。
-	local menu_scale, font_size, hint_font_size, item_height, min_width, padding
+	-- 勾选列/悬停形状两档共用；画面菜单的底色/边框/右列色按集成实拍另设（见选项区）。
+	local menu_scale, font_size, hint_font_size, item_height, min_width, padding_x, padding_y
 	if self.type == 'picture' then
 		menu_scale = (state.hidpi_scale or 1) * options.menu_scale
 		font_size = options.menu_picture_font_size
 		hint_font_size = options.menu_picture_hint_font_size
 		item_height = options.menu_picture_item_height
 		min_width = options.menu_picture_min_width
-		padding = options.menu_picture_padding
+		padding_x = options.menu_picture_padding_x
+		padding_y = options.menu_picture_padding_y
 	else
 		menu_scale = (state.scale or state.hidpi_scale or 1) * options.menu_scale
 		font_size = options.menu_font_size
 		hint_font_size = options.menu_hint_font_size
 		item_height = options.menu_item_height
 		min_width = options.menu_min_width
-		padding = options.menu_padding
+		padding_x = options.menu_padding
+		padding_y = options.menu_padding
 	end
 	self.menu_scale = menu_scale
 	self.font_size = round(font_size * menu_scale * options.font_scale)
 	self.font_size_hint = round(hint_font_size * menu_scale * options.font_scale)
 	self.item_height = round(item_height * menu_scale)
-	self.item_spacing = 0
+	self.item_plain_height = self.type == 'picture'
+		and round(options.menu_picture_plain_item_height * menu_scale) or self.item_height
 	self.min_width = round(min_width * menu_scale)
 	self.separator_size = round(1 * menu_scale)
-	self.separator_gap = round(options.menu_separator_gap * menu_scale)
+	self.separator_gap = round((self.type == 'picture' and options.menu_picture_separator_gap
+		or options.menu_separator_gap) * menu_scale)
+	self.separator_inset = self.type == 'picture'
+		and round(options.menu_picture_separator_inset * menu_scale) or nil
+	-- 宽度估算里的图标列：集成 ▸ 的布局宽是 12（不是 uosc 默认的 hint 字号 16）；字形按 13 ASS 画。
+	self.item_icon_width = self.type == 'picture' and round(12 * menu_scale) or self.font_size_hint
 	self.scrollbar_size = round(2 * menu_scale)
-	self.padding = round(padding * menu_scale)
+	self.padding_x = round(padding_x * menu_scale)
+	self.padding_y = round(padding_y * menu_scale)
+	-- 屏幕边缘与滚动限制按较大的一边留白，避免纵向 padding 变大后贴边。
+	self.padding = math.max(self.padding_x, self.padding_y)
 	self.gap = round(2 * menu_scale)
 	self.radius = round(options.border_radius * menu_scale)
 	self.item_indent = round(options.menu_item_indent * menu_scale)
 	self.item_pad_right = round(options.menu_item_pad_right * menu_scale)
-	self.hover_inset = round(options.menu_hover_inset * menu_scale)
+	self.hint_color = self.type == 'picture' and options.menu_picture_hint_color or options.menu_hint_color
+	self.background_color = self.type == 'picture'
+		and options.menu_picture_background_color or options.menu_background_color
+	self.outline_color = self.type == 'picture' and options.menu_picture_outline_color or options.menu_outline_color
+	self.hover_inset = self.type == 'picture'
+		and round(options.menu_picture_hover_inset * menu_scale) or round(options.menu_hover_inset * menu_scale)
 	self.hover_radius = round(options.menu_hover_radius * menu_scale)
 	self.item_padding = round(options.menu_item_padding * menu_scale)
-	self.scroll_step = self.item_height + self.item_spacing
+	self.scroll_step = self.item_height
 
 	local hint_opts = {size = self.font_size_hint}
 
@@ -373,14 +406,19 @@ function Menu:update_content_dimensions()
 		local max_width = (menu.is_root and menu.title)
 			and (text_width(menu.title, {size = self.font_size, bold = true}) + 2 * self.item_padding) or 0
 		for _, item in ipairs(menu.items) do
-			local icon_width = item.icon and self.font_size_hint or 0
+			local icon_width = item.icon and self.item_icon_width or 0
 			item.title_width = text_width(item.title, {
 				size = self.font_size, bold = item.bold or options.font_bold, italic = item.italic,
 			})
 			item.hint_width = text_width(item.hint, hint_opts)
 			local spacings_in_item = (item.title_width > 0 and 1 or 0)
 				+ (item.hint_width > 0 and 1 or 0) + (icon_width > 0 and 1 or 0)
-			local estimated_width = menu.text_indent + item.title_width + item.hint_width + icon_width
+			-- MOMOKA[menu-style] — `text_width` 把 CJK 字符按 1em 估，libass 实画只有约 0.8em
+			-- （2026-11-29 探针：同一句 9 字估 146px、实画 117px），直接拿来定面板宽会多出 30px。
+			-- 只在画面菜单的宽度估算里折回实画比例；`title_width` 仍留原值给文字裁剪，避免提前截断。
+			local layout_title_width = self.type == 'picture'
+				and item.title_width * options.menu_picture_width_factor or item.title_width
+			local estimated_width = menu.text_indent + layout_title_width + item.hint_width + icon_width
 				+ (self.item_padding * spacings_in_item) + self.item_pad_right
 			if estimated_width > max_width then max_width = estimated_width end
 		end
@@ -404,13 +442,21 @@ end
 -- separator 是宿主/uosc 的「此项之后分组」属性，不能把该项本身画成分隔线。
 -- 同时兼容不可选择的独立分隔项，不改动菜单索引和回调值。
 function Menu:row_body_height(item)
-	return item.separator and item.selectable == false and not item.items and 0 or self.item_height
+	if item.separator and item.selectable == false and not item.items then return 0 end
+	-- MOMOKA[menu-style] — 集成 PictureMenu 里纯动作行（MenuFlyoutItem：播放信息…/弹幕设置…/版本…）
+	-- 实际高 33；子菜单（MenuFlyoutSubItem）与开关行（ToggleMenuFlyoutItem）是 30。宿主用
+	-- `plain: true` 标出前者 —— `active: false` 每行都有，不能拿来区分。
+	if self.type == 'picture' and item.plain then return self.item_plain_height end
+	return self.item_height
 end
 
 function Menu:row_height(menu, index)
 	local item = menu.items[index]
-	-- MOMOKA[menu-style] — 分隔线上下各留 menu_separator_gap（集成 MenuFlyoutSeparatorThemePadding 12,4,12,4）。
-	return self:row_body_height(item) + (item.separator and (self.separator_size + self.separator_gap * 2) or 0)
+	local body = self:row_body_height(item)
+	-- MOMOKA[menu-style] — 画面菜单行高逐行照抄集成（30，纯动作行 33），不加 item margin；
+	-- 其余菜单也保持 uosc 5.12 的等高行。分隔线上下各留 menu_separator_gap
+	-- （画面菜单实测分隔槽 3：线 1＋上下各 1；其余菜单沿用 4）。
+	return body + (item.separator and (self.separator_size + self.separator_gap * 2) or 0)
 end
 
 -- Content-space y of the row containing `y` (nil if below the last row).
@@ -429,8 +475,8 @@ function Menu:update_dimensions()
 	-- and dumb titles with no search inputs. It could use a refactor.
 	local margin = round(self.item_height / 2)
 	local external_buttons_reserve = display.width / self.item_height > 14 and self.scroll_step * 6 - margin * 2 or 0
-	local width_available = display.width - margin * 2 - self.padding * 2 - external_buttons_reserve
-	local height_available = display.height - margin * 2 - self.padding * 2
+	local width_available = display.width - margin * 2 - self.padding_x * 2 - external_buttons_reserve
+	local height_available = display.height - margin * 2 - self.padding_y * 2
 	local min_width = math.min(self.min_width, width_available)
 
 	for _, menu in ipairs(self.all) do
@@ -441,11 +487,11 @@ function Menu:update_dimensions()
 		local max_height = height_available - title_height
 		local content_height = menu.content_height or self.scroll_step * #menu.items
 		menu.height = math.min(content_height, max_height)
-		local min_top = title_height + margin + self.padding
+		local min_top = title_height + margin + self.padding_y
 		if menu.is_root and self.anchor then
 			-- MOMOKA[menu-anchor] — 上缘贴着光标（搜索框在其上方，留一格 padding）；顶到下边就上移，整menu保持在屏内。
-			local max_top = display.height - margin - self.padding - menu.height
-			menu.top = clamp(min_top, self.anchor.y + title_height + self.padding, math.max(min_top, max_top))
+			local max_top = display.height - margin - self.padding_y - menu.height
+			menu.top = clamp(min_top, self.anchor.y + title_height + self.padding_y, math.max(min_top, max_top))
 		else
 			menu.top = clamp(
 				min_top,
@@ -471,18 +517,18 @@ function Menu:compute_layout()
 	local root = self.root
 	local margin = round(self.item_height / 2)
 	local root_title_h = self:title_row_height(root)
-	local root_w = root.width + self.padding * 2
+	local root_w = root.width + self.padding_x * 2
 	local root_x
 	if self.anchor then
 		-- MOMOKA[menu-anchor] — 锚点在时左缘贴光标（横向夹住不越屏）；否则照旧屏幕居中。
-		root_x = round(clamp(0, self.anchor.x - self.padding, math.max(0, display.width - root_w - self.padding)))
+		root_x = round(clamp(0, self.anchor.x - self.padding_x, math.max(0, display.width - root_w - self.padding_x)))
 	else
 		root_x = round((display.width - root_w) / 2)
 	end
-	local root_y = (root.top or margin + self.padding) - root_title_h - self.padding
+	local root_y = (root.top or margin + self.padding_y) - root_title_h - self.padding_y
 	panels[#panels + 1] = {
 		menu = root, x = root_x, y = root_y, w = root_w,
-		h = root.height + root_title_h + self.padding * 2,
+		h = root.height + root_title_h + self.padding_y * 2,
 	}
 
 	-- current 的祖先链（根→current），逐级落位
@@ -507,9 +553,9 @@ end
 
 -- 子菜单行与父项对齐，面板之间留缝；底边越界上收，右侧越界向左展开。
 function Menu:place_panel(parent_panel, parent_menu, child, margin)
-	local w = child.width + self.padding * 2
+	local w = child.width + self.padding_x * 2
 	local title_h = self:title_row_height(child)
-	local h = child.height + title_h + self.padding * 2
+	local h = child.height + title_h + self.padding_y * 2
 	local panel_gap = round(options.menu_panel_gap * self.menu_scale)
 	local direction = parent_panel.direction or 1
 	local x = direction == 1 and parent_panel.x + parent_panel.w + panel_gap or parent_panel.x - w - panel_gap
@@ -521,7 +567,7 @@ function Menu:place_panel(parent_panel, parent_menu, child, margin)
 			y = parent_panel.y + parent_title_h + parent_menu.item_tops[row] - parent_menu.scroll_y - title_h
 		end
 	end
-	y = clamp(margin, y, math.max(margin, display.height - margin - self.padding - h))
+	y = clamp(margin, y, math.max(margin, display.height - margin - self.padding_y - h))
 	-- 第一次碰右缘向左展开，后续层级延续该方向，避免来回翻转覆盖祖先菜单。
 	if not parent_panel.direction and x + w > display.width - margin then
 		direction, x = -1, parent_panel.x - w - panel_gap
@@ -865,7 +911,7 @@ function Menu:select_from_cursor(panel)
 	if not panel then return end
 	local menu = panel.menu
 	local title_h = self:title_row_height(menu)
-	local x, y = cursor.x - panel.x, cursor.y - panel.y - self.padding - title_h
+	local x, y = cursor.x - panel.x, cursor.y - panel.y - self.padding_y - title_h
 	local index = self:index_at_y(menu, y + menu.scroll_y)
 	local item = index and menu.items[index]
 	self.mouse_nav = true
@@ -1632,14 +1678,15 @@ function Menu:draw_panel(ass, panel)
 	local menu = panel.menu
 	local is_current = menu == self.current
 	local menu_opacity = self.opacity
-	local icon_size = self.font_size_hint
+	local icon_size = self.type == 'picture'
+		and round(options.menu_picture_icon_size * self.menu_scale) or self.font_size_hint
 	local title_h = self:title_row_height(menu)
 	-- Scrollable content area coordinates（标题/搜索框在其上方，占一格 title_h）
 	local content_rect = {
-		ax = panel.x + self.padding,
-		ay = panel.y + self.padding + title_h,
-		bx = panel.x + panel.w - self.padding,
-		by = panel.y + panel.h - self.padding,
+		ax = panel.x + self.padding_x,
+		ay = panel.y + self.padding_y + title_h,
+		bx = panel.x + panel.w - self.padding_x,
+		by = panel.y + panel.h - self.padding_y,
 	}
 	local scroll_clip = '\\clip(0,' .. content_rect.ay .. ',' .. display.width .. ',' .. content_rect.by .. ')'
 
@@ -1650,11 +1697,11 @@ function Menu:draw_panel(ass, panel)
 	})
 	-- Background
 	ass:rect(panel.x, panel.y, panel.x + panel.w, panel.y + panel.h, {
-		color = options.menu_background_color,
+		color = self.background_color,
 		opacity = menu_opacity,
 		radius = options.menu_corner_radius > 0 and options.menu_corner_radius * self.menu_scale or 0,
 		border = options.menu_outline_size > 0 and options.menu_outline_size * self.menu_scale or nil,
-		border_color = options.menu_outline_color,
+		border_color = self.outline_color,
 	})
 
 	-- Scrollbar
@@ -1665,7 +1712,7 @@ function Menu:draw_panel(ass, panel)
 		local sax = content_rect.bx - round(self.scrollbar_size / 2)
 		local sbx = sax + self.scrollbar_size
 		ass:rect(sax, thumb_y, sbx, thumb_y + thumb_height, {
-			color = options.menu_hint_color, opacity = menu_opacity * 0.65, radius = self.scrollbar_size / 2,
+			color = self.hint_color, opacity = menu_opacity * 0.65, radius = self.scrollbar_size / 2,
 		})
 	end
 
@@ -1698,16 +1745,19 @@ function Menu:draw_panel(ass, panel)
 	for index = start_index, end_index, 1 do
 		local item = items[index]
 		if not item then break end -- end_index deliberately overshoots by one
-		local item_ay = content_rect.ay + menu.item_tops[index] - menu.scroll_y
+		local row_ay = content_rect.ay + menu.item_tops[index] - menu.scroll_y
 		local item_height = self:row_body_height(item)
+		-- MOMOKA[menu-style] — 行内容 30（纯动作行 33）：文字/悬停/勾选都落在这一段里（运行时实测 margin 0）。
+		local item_ay = row_ay
 		local item_by = item_ay + item_height
 
 		-- Separator
-		-- 分隔线收在面板内部，与正文边距呼应（集成左右各让 16、上下各让 4）。
+		-- 分隔线收在面板内部，与正文边距呼应（画面左右各让 13、上下各 1；其余左右 16、上下 4）。
 		if item.separator then
 			local line_ay = item_by + self.separator_gap
 			if line_ay + self.separator_size <= content_rect.by then
-				ass:rect(panel.x + self.item_pad_right, line_ay, panel.x + panel.w - self.item_pad_right, line_ay + self.separator_size, {
+				local sep_x = self.separator_inset or self.item_pad_right
+				ass:rect(panel.x + sep_x, line_ay, panel.x + panel.w - sep_x, line_ay + self.separator_size, {
 					color = options.menu_separator_color, opacity = menu_opacity, clip = scroll_clip,
 				})
 			end
@@ -1725,8 +1775,9 @@ function Menu:draw_panel(ass, panel)
 
 			-- 当前值与悬停不再共用反白样式：移到别行时，当前值的勾选仍然清楚。
 			if item.active or is_selected then
-				-- 集成行：左右各让 5（margin 4＋presenter 1）、上下各让 2（margin 2）。
-				local inset_y = round(2 * self.menu_scale)
+				-- 画面菜单的悬停底只让 1px 边框（运行时：item 宽 209、presenter 211，margin 0）；
+				-- 其余菜单沿用上游的左右 5、上下各让 2。
+				local inset_y = self.type == 'picture' and 0 or round(2 * self.menu_scale)
 				ass:rect(panel.x + self.hover_inset, item_ay + inset_y, panel.x + panel.w - self.hover_inset, item_by - inset_y, {
 					radius = self.hover_radius,
 					color = is_selected and options.menu_focused_back_color or options.menu_active_back_color,
@@ -1735,9 +1786,19 @@ function Menu:draw_panel(ass, panel)
 				})
 			end
 			if item.active then
-				ass:icon(panel.x + menu.text_indent / 2, item_center_y, icon_size, 'check', {
-					color = options.menu_active_color, opacity = menu_opacity, clip = item_clip,
-				})
+				if self.type == 'picture' and fluent_icons_font then
+					ass:txt(panel.x + menu.text_indent / 2, item_center_y, 5, FLUENT_CHECK, {
+						size = icon_size,
+						font = fluent_icons_font,
+						color = options.menu_active_color,
+						opacity = menu_opacity,
+						clip = item_clip,
+					})
+				else
+					ass:icon(panel.x + menu.text_indent / 2, item_center_y, icon_size, 'check', {
+						color = options.menu_active_color, opacity = menu_opacity, clip = item_clip,
+					})
+				end
 			end
 
 			local title_clip_bx = text_bx
@@ -1817,19 +1878,30 @@ function Menu:draw_panel(ass, panel)
 
 			-- Icon（子菜单的 ▸、错误 spinner 等）
 			if item.icon then
+				local icon_slot = self.item_icon_width or icon_size
 				if not actions_rect or actions_rect.is_outside then
 					local x = (not item.title and not item.hint and item.align == 'center')
 						and panel.x + panel.w / 2
-						or text_bx - (icon_size / 2)
+						or text_bx - (icon_slot / 2)
 					if item.icon == 'spinner' then
 						ass:spinner(x, item_center_y, icon_size * 1.5, {color = font_color, opacity = menu_opacity * 0.8})
+					elseif self.type == 'picture' and fluent_icons_font and item.icon == 'chevron_right' then
+						-- 集成 SubItemChevron：12px、右缘贴 16（presenter 1＋padding 11＋margin 4）；
+						-- 独占的图标列宽也按 12 算，中心就在 text_bx 左 6。
+						ass:txt(x, item_center_y, 5, FLUENT_CHEVRON_RIGHT, {
+							size = icon_size,
+							font = fluent_icons_font,
+							color = self.hint_color,
+							opacity = menu_opacity,
+							clip = item_clip,
+						})
 					else
 						ass:icon(x, item_center_y, item.items and icon_size or icon_size * 1.5, item.icon, {
-							color = options.menu_hint_color, opacity = menu_opacity, clip = item_clip,
+							color = self.hint_color, opacity = menu_opacity, clip = item_clip,
 						})
 					end
 				end
-				text_bx = text_bx - icon_size - self.item_padding
+				text_bx = text_bx - icon_slot - self.item_padding
 				title_clip_bx = math.min(text_bx, title_clip_bx)
 			end
 
@@ -1854,9 +1926,12 @@ function Menu:draw_panel(ass, panel)
 				local clip = '\\clip(' .. title_clip_bx + self.item_padding .. ','
 					.. math.max(item_ay, content_rect.ay) .. ',' .. hint_clip_bx .. ','
 					.. math.min(item_by, content_rect.by) .. ')'
-				ass:txt(text_bx, item_center_y, 6, item.ass_safe_hint, {
+				-- 集成 KeyboardAcceleratorTextBlock 的 y 比标题低 2（TextBlock y=8 vs 6），\an6 按字身居中
+				-- 会高 2px，这里给画面菜单补回去。
+				local hint_ay = item_center_y + (self.type == 'picture' and round(2 * self.menu_scale) or 0)
+				ass:txt(text_bx, hint_ay, 6, item.ass_safe_hint, {
 					size = self.font_size_hint,
-					color = options.menu_hint_color,
+					color = self.hint_color,
 					wrap = 2,
 					opacity = menu_opacity,
 					clip = clip,
@@ -1874,11 +1949,15 @@ function Menu:draw_panel(ass, panel)
 				elseif item.align == 'center' then
 					title_x, align = text_ax + (title_clip_bx - text_ax) / 2, 5
 				end
+				-- 画面菜单补 0.1px 同色描边，抵掉 libass 没有字干微调那点差异（见 main.lua 选项注释）。
+				local text_border = self.type == 'picture' and options.menu_picture_text_border or nil
 				ass:txt(title_x, item_center_y, align, item.ass_safe_title, {
 					size = self.font_size,
 					color = font_color,
 					italic = item.italic,
 					bold = item.bold,
+					border = text_border,
+					border_color = text_border and font_color or nil,
 					wrap = 2,
 					opacity = menu_opacity * (item.muted and 0.5 or 1),
 					clip = clip,
@@ -1891,9 +1970,9 @@ function Menu:draw_panel(ass, panel)
 			-- 吹掉（悬空白处取消选中）与去程守卫（朝预览子面板走时不换行）。
 			local item_rect_hitbox = {
 				ax = panel.x,
-				ay = math.max(item_ay, panel.y),
+				ay = math.max(row_ay, panel.y),
 				bx = panel.x + panel.w - (item.items and 0 or self.hover_inset),
-				by = math.min(item_ay + item_height, panel.y + panel.h),
+				by = math.min(row_ay + item_height, panel.y + panel.h),
 			}
 			-- 窄窗的深层面板可能覆盖父面板，只有最上层面板接收悬停，不能改写背后的父项。
 			if self.mouse_nav and item.selectable ~= false and self:panel_at(cursor.x, cursor.y) == panel then

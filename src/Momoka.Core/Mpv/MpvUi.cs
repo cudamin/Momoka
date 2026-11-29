@@ -61,8 +61,13 @@ public static class MpvUi
         new("MENU", "script-binding uosc/momoka-ui-picture-menu")
     ];
 
-    /// <summary>uosc 文本用的字体。Windows 全都有，也不吃用户字幕字体设置 —— 那是字幕的事。</summary>
-    public const string OsdFont = "Microsoft YaHei";
+    /// <summary>
+    /// uosc 文本用的字体。与 WinUI 的 <c>ContentControlThemeFontFamily</c>（<c>Microsoft YaHei UI</c>）同名 ——
+    /// 2026-11-29 用户令「独占菜单要和集成菜单一模一样」：<c>Microsoft YaHei</c> 与 <c>YaHei UI</c> 的字符宽度
+    /// 相同，但小字号下 UI 分支的笔画更实，右键菜单的正文才不会显得发虚。Windows 8.1 起随系统，
+    /// 也不吃用户字幕字体设置 —— 那是字幕的事。
+    /// </summary>
+    public const string OsdFont = "Microsoft YaHei UI";
 
     /// <summary>启动 uosc 需要的全部 mpv 选项；装箱不齐时为 null（退回无 UI 播放）。</summary>
     public static IReadOnlyList<KeyValuePair<string, string>>? Bootstrap(string baseDirectory) =>

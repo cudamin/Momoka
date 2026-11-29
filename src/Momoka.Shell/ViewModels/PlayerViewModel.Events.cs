@@ -274,7 +274,7 @@ public sealed partial class PlayerViewModel
         // 后台单击开关已在「导航」目录里（见 PlayerMenuCatalog），不在这里重复。
         if (VersionControlsVisible)
             items.Add(new UoscMenuItem("版本…", $"script-message {VideoWindowContract.Versions} open",
-                true, false, Separator: true));
+                true, false, Separator: true, Plain: true));
 
         items.Add(BuildUoscShaderMenu());
         items[^1] = items[^1] with { Separator = true };
@@ -282,7 +282,7 @@ public sealed partial class PlayerViewModel
         items.Add(new UoscMenuItem("自动播放下一集",
             $"script-message {VideoWindowContract.AutoPlayNext} toggle", true, AutoPlayNextEpisode, Separator: true));
         items.Add(new UoscMenuItem("播放信息…", $"script-message {VideoWindowContract.MediaInfo} open", true, false,
-            shortcutTexts.GetValueOrDefault(PlayerMenuCatalog.PlaybackInfoShortcut)));
+            shortcutTexts.GetValueOrDefault(PlayerMenuCatalog.PlaybackInfoShortcut), Plain: true));
 
         // 与集成侧 OnMoreMenuOpening 同样折叠进「播放设置」，子项保留原来的宿主消息。
         items[^1] = items[^1] with { Separator = true };
@@ -292,7 +292,7 @@ public sealed partial class PlayerViewModel
                 true,
                 false)).ToList();
         items.Add(new UoscMenuItem(PlayerSettingsLinks.MenuLabel, null, true, false, Items: settings));
-        if (DanmakuAvailable) items.Add(new UoscMenuItem("弹幕设置…", $"script-message {MpvDanmaku.Menu} open", true, false));
+        if (DanmakuAvailable) items.Add(new UoscMenuItem("弹幕设置…", $"script-message {MpvDanmaku.Menu} open", true, false, Plain: true));
 
         // title 传 null：画面菜单不画顶部那行「画面」（用户令 2026-09-26）；仍带 anchor 贴光标弹。
         await SendMenuAsync("picture", null, items, anchor: true).ConfigureAwait(true);
@@ -630,6 +630,11 @@ public sealed partial class PlayerViewModel
     /// 集号），版本用得上 —— 那正是「两份文件同一个名字」时唯一说得清的地方。<see cref="Items"/> 有值时这一行
     /// 是子菜单（画面菜单的分组用），<see cref="Separator"/> 为真时在这一行下方画一条分隔线（uosc 的分隔是
     /// 行属性，不是独立行）。两者都只在写非默认值时进 JSON（见 <see cref="UoscMenuJson"/>）。
+    /// <para>
+    /// <see cref="Plain"/> 标出集成侧会画成 <c>MenuFlyoutItem</c> 的纯动作行（播放信息…、弹幕设置…、版本…），
+    /// 它们比子菜单/开关行高 3px（2026-11-29 实测 33 vs 30）。子菜单有 <see cref="Items"/>、开关行靠
+    /// <see cref="Active"/> 认；纯动作行两者都没有，只能由宿主显式标，uosc 侧照此画高 33。
+    /// </para>
     /// </summary>
     private sealed record UoscMenuItem(
         string Title,
@@ -638,7 +643,10 @@ public sealed partial class PlayerViewModel
         bool Active,
         string? Hint = null,
         IReadOnlyList<UoscMenuItem>? Items = null,
-        bool? Separator = null);
+        bool? Separator = null,
+        [property: JsonPropertyName("plain")]
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        bool Plain = false);
 
     private static class UoscMenuJson
     {
