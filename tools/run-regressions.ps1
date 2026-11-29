@@ -2,6 +2,7 @@
 param(
     [switch]$List,
     [string[]]$Suite,
+    [string[]]$ExcludeSuite,
     [switch]$All,
     [switch]$IncludeExternal,
     [string]$ExternalNode,
@@ -106,7 +107,12 @@ function Read-CaseCounts([string]$Log) {
 }
 
 try {
+    # -File 调用时 "A,B" 是一个字符串；按逗号拆开后 -Suite A,B 才是真正的两个专项。
+    if ($Suite) { $Suite = @($Suite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    if ($ExcludeSuite) { $ExcludeSuite = @($ExcludeSuite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     if (($All -and $Suite) -or ($List -and ($All -or $Suite))) { throw '-List、-Suite 和 -All 不能混用。' }
+    if ($ExcludeSuite -and -not $All -and -not $Suite) { throw '-ExcludeSuite 需要与 -Suite 或 -All 一起使用。' }
+    if ($List -and $ExcludeSuite) { throw '-List 不能与 -ExcludeSuite 混用。' }
     $gitRoot = (& git -C $root rev-parse --show-toplevel).Trim()
     if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($gitRoot) -ne $root) { throw '只能运行所属 Git 工作树的脚本。' }
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -146,6 +152,13 @@ try {
         foreach ($name in $Suite) { if (-not $ids.ContainsKey($name)) { throw "未登记的专项：$name" } }
         $selected = @($Suite | Select-Object -Unique | ForEach-Object { $ids[$_] })
     } else { $selected = $entries }
+    $excluded = @()
+    if ($ExcludeSuite) {
+        foreach ($name in $ExcludeSuite) { if (-not $ids.ContainsKey($name)) { throw "未登记的排除专项：$name" } }
+        $excluded = @($ExcludeSuite | Select-Object -Unique)
+        $selected = @($selected | Where-Object { $excluded -notcontains $_.id })
+        if (-not $selected.Count) { throw '排除后没有可运行的专项；至少保留一套。' }
+    }
     $dotnetPath = (Resolve-Path -LiteralPath $Dotnet).Path
     $packagesPath = (Resolve-Path -LiteralPath $Packages).Path
     if (-not (Test-Path -LiteralPath $dotnetPath -PathType Leaf) -or -not (Test-Path -LiteralPath $packagesPath -PathType Container)) {
@@ -259,7 +272,7 @@ try {
                     manifestSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Algorithm SHA256).Hash;
                     includeExternal = [bool]$IncludeExternal;
                     deferredExternal = @($results | Where-Object { $_.status -eq 'deferred' } | ForEach-Object { $_.suite });
-                    selected = @($selected | ForEach-Object { $_.id }); suites = @($results.ToArray()) }
+                    selected = @($selected | ForEach-Object { $_.id }); excluded = @($excluded); suites = @($results.ToArray()) }
                 [IO.File]::WriteAllText((Join-Path $output 'summary.json'), ($report | ConvertTo-Json -Depth 8) + "`n", $utf8)
             }
         }
@@ -276,6 +289,7 @@ try {
     } elseif ($failedCount -eq 0) {
         Write-Output '本次选择的专项全部通过。'
     }
+    if ($excluded.Count -gt 0) { Write-Output "本次显式排除（$($excluded.Count) 套）：$($excluded -join ', ')" }
     Write-Output "报告：$(Join-Path $output 'summary.json')。各套覆盖可能重叠，不合计用例数。"
     if ($failedCount -gt 0 -or $requiredExternalDeferred) { exit 1 }
     exit 0

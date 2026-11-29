@@ -261,6 +261,12 @@ $missingCommandDoc = Join-Path $commandFixture 'missing.md'
 $result = Run-Script $commandChecker @('-Path', $missingCommandDoc)
 Check ($result.ExitCode -ne 0) '文档命令拒绝不存在的输入文件'
 
+# ---- probe-gate -------------------------------------------------------------------------------
+$probeGate = Join-Path $PSScriptRoot 'probe-gate.ps1'
+$result = Run-Script $probeGate @('-Mode', 'selftest')
+Check ($result.ExitCode -eq 0) '探针门禁的自测路径全部通过'
+Check ($result.Output -match '通过 probe-gate 自测') '探针门禁报告自测结果'
+
 Write-Output ''
 Write-Output ''
 Write-Output "共 $passed 项，全部通过。"

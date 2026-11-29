@@ -124,6 +124,13 @@ Write-Fixture 'sdk-version.txt' '11.0.100'
 Invoke-Case 'sdk-wrong-major' 'ok' @('-Suite', $suite) 1 @('--version')
 Remove-Item -LiteralPath (Join-Path $fixture 'sdk-version.txt') -Force
 Invoke-Case 'site-dialog-flow' 'ok' @('-Suite', 'Momoka.SiteDialogFlowTests') 0 @('--version', 'restore', 'build', 'run')
+Invoke-Case 'exclude-suite' 'ok' @('-Suite', "$suite,Momoka.SiteDialogFlowTests", '-ExcludeSuite', 'Momoka.SiteDialogFlowTests') 0 @('--version', 'restore', 'build', 'run')
+$excludeReport = Get-Content -LiteralPath (Join-Path $fixture 'artifacts/exclude-suite/summary.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Check (@($excludeReport.selected).Count -eq 1 -and @($excludeReport.selected)[0] -eq $suite) '排除后 selected 仍包含被排除专项。'
+Check (@($excludeReport.excluded) -contains 'Momoka.SiteDialogFlowTests') '排除项没有写进 summary。'
+Invoke-Case 'exclude-unknown' 'ok' @('-Suite', $suite, '-ExcludeSuite', 'Momoka.NoSuchTests') 1 @()
+Invoke-Case 'exclude-all' 'ok' @('-Suite', $suite, '-ExcludeSuite', $suite) 1 @()
+Invoke-Case 'exclude-with-list' 'ok' @('-List', '-ExcludeSuite', $suite) 1 @()
 Invoke-Case 'architecture-current-products' 'ok' @('-Suite', 'Momoka.ArchitectureTests') 0 @('--version', 'restore', 'build', 'restore', 'build', 'run')
 $architectureCalls = @(Get-Content -LiteralPath (Join-Path $fixture 'calls.log') -Encoding UTF8 | Where-Object { $_ })
 Check ($architectureCalls[2].Contains('Momoka.Shell.csproj')) '架构专项必须先构建当前 Shell 及其 Core 引用。'
