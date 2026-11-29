@@ -440,6 +440,12 @@ function TopBar:render()
 					-- 用户令 2026-09-28 晚「标题下方的视频元数据改为斜体」；字宽算量同样认这个标记
 					-- （lib/text.lua 的 whole_text_width 会把斜体那点倾斜算进去），框宽跟着对得上。
 					italic = true,
+					-- MOMOKA[topbar-subline-font] — 副标题换用有**真斜体字面**的 Arial，用户令 2026-11-29「真斜体」：
+					-- osd-font 的 Microsoft YaHei 没有斜体字面，libass 只能合成倾斜（README 2026-09-28 记过实测）；
+					-- Arial 有真斜体，也自带「└」与「·」，是参考 uosc 默认那一支最接近的系统字体。只换这一行，
+					-- 不动 osd-font（菜单、时间码、标题仍是雅黑）。量宽认这个 font（lib/text.lua 的
+					-- text_width → opts.font）；集成模式同值见 Styles.xaml 的 EgSublineFontFamily，两头一起改。
+					font = 'Arial',
 					wrap = 2,
 					-- MOMOKA[topbar-subline-dim] — 字色比标题淡一档的浅灰（用户令 2026-09-28 晚「元数据的
 					-- 字体加点灰色」）：原来是 bgt（＝background_text FFFBFE，与标题同色）。**ass.txt 把 opts.color

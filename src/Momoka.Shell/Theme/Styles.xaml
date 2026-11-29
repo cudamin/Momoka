@@ -56,6 +56,16 @@
     -->
     <FontFamily x:Key="EgDataFontFamily">Cascadia Mono, Consolas, Microsoft YaHei UI</FontFamily>
 
+    <!--
+      播放页左上角第二行（文件信息）单独一支：**这一行要真斜体**。独占那边 uosc 画字用的是 mpv 的
+      osd-font（Microsoft YaHei），雅黑没有斜体字面，libass 只能合成倾斜——笔画是「直着歪过去」的，
+      和参考的 uosc 默认那一支不是一个观感；Arial 有真斜体，也自带这一行会用到的「└」与「·」
+      （Segoe UI 缺 U+2514，会回落到另一支字，别图近换它）。逗号后是汉字兜底：组名可能是中文，
+      和 EgDisplayFontFamily 同一条规则，缺哪个字往后落一个。
+      同一个值写在独占 TopBar.lua 的 MOMOKA[topbar-subline-font]，两头必须一起改（用户令 2026-11-29「真斜体」）。
+    -->
+    <FontFamily x:Key="EgSublineFontFamily">Arial, Microsoft YaHei UI</FontFamily>
+
     <!-- 字号阶。14 和 12 一个没动 —— 界面里上百处引用它们。 -->
     <x:Double x:Key="EgEyebrowFontSize">11</x:Double>
     <x:Double x:Key="EgCaptionFontSize">12</x:Double>

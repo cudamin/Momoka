@@ -945,6 +945,7 @@
                 Visibility="{x:Bind ViewModel.SubtitleVisibility, Mode=OneWay}">
                 <TextBlock
                     x:Name="SubtitleText"
+                    FontFamily="{StaticResource EgSublineFontFamily}"
                     FontSize="{StaticResource EgSublineFontSize}"
                     FontStyle="Italic"
                     Foreground="{StaticResource PlayerInkMetaBrush}"
