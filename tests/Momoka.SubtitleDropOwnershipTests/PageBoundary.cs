@@ -46,6 +46,7 @@ public sealed partial class PlayerPage
     private void CancelWindowChange() { }
     private void EndWindowDrag() { }
     private void DropTapHold() { }
+    private void ResetActivationDoubleClick() { }
     private void SetCursorHidden(bool hidden) => _cursorHidden = hidden;
 }
 
