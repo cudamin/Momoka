@@ -17314,4 +17314,4 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 
 **闸门与发布。** `tools/quality.ps1` **9/9**（`artifacts/quality/20261130-005017`，编译 0 警告 0 错误、架构与重复率预算通过）；R046 自然接续 **89/89**（`artifacts/r046-caller/verify-20261130-004913-8094`）与源提取 **10/10 反例预期拒绝后当前源 89/89**（`extractor-20261130-004944-3146`），只重钉 `PlayerViewModel.Events.cs` 一份 SHA256（`3ee801dd…` → `42ca90be…`）。`approved-payload.json` 按实际字节重钉 `Menu.lua` **86293/f68163c9…**、`main.lua` **91361/b15d5674…**（`approvalId` 未动）。`publish.ps1 -NoArchive -Shortcut -ShortcutName 独占菜单对齐` 通过：**549 文件／291.9 MB**、批准 mpv 60（51 UI、2 native）；桌面 `独占菜单对齐.lnk` 回读指向本树 `artifacts/publish/win-x64/Momoka.exe` 及工作目录，可直接打开验收。未跑自检与真实右键实屏验收。
 
-**未做。** 未在真实右键路径（C# 推真实 JSON → uosc）点开复核，证据来自同一 JSON 形状的注入探针；未验 1.25/1.5 DPI、Win10 无 SegoeIcons 的 MDL2 回退、真实悬停动画、其余 14 行根菜单；未跑自检。工作树提交 `b975408`＋`a147c94`（分支 `doubao/exclusive-menu-typography`）未合并；按用户令保留分支与工作树，待明确合并授权。
+**未做。** 未在真实右键路径（C# 推真实 JSON → uosc）点开复核，证据来自同一 JSON 形状的注入探针；未验 1.25/1.5 DPI、Win10 无 SegoeIcons 的 MDL2 回退、真实悬停动画、其余 14 行根菜单；未跑自检。工作树提交 `b975408`、`a147c94`、`fd6854a`（分支 `doubao/exclusive-menu-typography`）未合并；按用户令保留分支与工作树，待明确合并授权。
