@@ -376,7 +376,7 @@ public sealed partial class PlayerPage : UserControl
         // on a control that handles it, and a capture can be taken away without any release at all.
         Root.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnPointerReleased), handledEventsToo: true);
         Root.AddHandler(PointerCaptureLostEvent, new PointerEventHandler(OnPointerCaptureLost), handledEventsToo: true);
-        Root.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnPointerCaptureLost), handledEventsToo: true);
+        Root.AddHandler(PointerCanceledEvent, new PointerEventHandler(OnPointerCanceled), handledEventsToo: true);
 
         // Same reason again, one level down: the slider fills the track and handles every move over it,
         // so a preview listening on its own PointerMoved would only ever see the two-pixel margin.
@@ -572,6 +572,7 @@ public sealed partial class PlayerPage : UserControl
         _ticker.Stop();
         StopWatchdog();
         EndWindowDrag();
+        ResetActivationDoubleClick();
         DropTapHold();
 
         // 十八报：与 LeavePlayer 同理 —— 藏着的时候关停也是一条显示路径，挂上名再放。
@@ -811,6 +812,7 @@ public sealed partial class PlayerPage : UserControl
         if (_cursorHidden) _woke = "播放退出";
         SetCursorHidden(false);
         HidePulse();
+        ResetActivationDoubleClick();
         DropTapHold();
         _pulseMutedAt = null;
         _paused = null;
@@ -912,6 +914,7 @@ public sealed partial class PlayerPage : UserControl
     {
         if (!Attached || !_onStage) return;
         EndWindowDrag();
+        ResetActivationDoubleClick();
         DropTapHold();
         // Whatever the last file's pause state was, this one has not been paused by anybody yet.
         _paused = null;
