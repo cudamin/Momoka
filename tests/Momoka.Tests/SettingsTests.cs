@@ -647,6 +647,36 @@ internal static partial class SettingsTests
             Assert.False(settings.Playback.PinWindowTopmost, "恢复默认之后不该还是置顶");
         });
 
+        // 渲染管线默认（2026-11-29 用户令「把集成模式改成默认」）：新装与缺键读成集成，旧文件里存着的
+        // 独占档照旧尊重（不被新默认盖掉），恢复默认回到集成。枚举按数值存，Standalone = 1。
+        Test("渲染管线：出厂集成，旧文件缺键也是集成，存过的独占照旧", () =>
+        {
+            Assert.Equal(VideoPipelineKind.Integrated, SettingsMigration.NewDefaults().Mpv.Pipeline,
+                "新装的渲染管线应该是集成模式");
+
+            // 缺键＝装机默认；2026-09-16 之前写下的文件里没有这个键。
+            var older = SettingsMigration.FromJson(
+                "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Mpv\":{}}",
+                Protector);
+            Assert.Equal(VideoPipelineKind.Integrated, older.Mpv.Pipeline);
+
+            // 存过的独占不能被新默认值盖掉：新默认只管「没存过」的机器。
+            var kept = SettingsMigration.FromJson(
+                "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion + ",\"Mpv\":{\"Pipeline\":1}}",
+                Protector);
+            Assert.Equal(VideoPipelineKind.Standalone, kept.Mpv.Pipeline, "旧文件里的独占档必须读得回来");
+        });
+
+        Test("渲染管线：恢复默认回到集成", () =>
+        {
+            var settings = SettingsMigration.NewDefaults();
+            settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
+
+            SettingsReset.Restore(settings);
+
+            Assert.Equal(VideoPipelineKind.Integrated, settings.Mpv.Pipeline, "恢复默认之后应该回到集成");
+        });
+
         Test("迁移：中文写进文件时不该变成 \\uXXXX", () =>
         {
             var settings = SettingsMigration.NewDefaults();
