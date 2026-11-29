@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Net;
 using System.Reflection;
 using System.Runtime.Loader;
@@ -174,6 +175,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                 });
                 RegisterEpisodeRows(assembly, root);
                 RegisterDetailLayout(root);
+                RegisterRelatedLoading(assembly, root);
                 return TestHarness.Run();
             }
             finally { AssemblyLoadContext.Default.Resolving -= Resolve; }
@@ -255,7 +257,9 @@ internal static class MoviePilotSubscriptionPageStateTests
             Assert.True(ReferenceEquals(Named("BodyFlow").Parent, body));
             Assert.True(ReferenceEquals(Named("SeasonPanel").Parent, Named("BodyFlow")));
             Assert.True(ReferenceEquals(Named("PeoplePanel").Parent, Named("BodyFlow")));
-            Assert.False(document.Descendants().Any(element => (string?)element.Attribute(x + "Name") is "BodyLayout" or "SubscriptionFacts"));
+            // 2026-11-17「给订阅详情页的卡片添加更多信息」（63c400c）在资料卡里加回了活的
+            // SubscriptionFacts 摘要列表，这里只再管当年那层被撤掉的正文卡 BodyLayout。
+            Assert.False(document.Descendants().Any(element => (string?)element.Attribute(x + "Name") is "BodyLayout"));
             foreach (var name in new[] { "PeoplePanel", "RecommendationsPanel", "SimilarPanel" })
                 Assert.False(Named(name).Attributes().Any(attribute => attribute.Name.LocalName == "Width"));
             Assert.False(Named("HeroFacts").Attributes().Any(attribute => attribute.Name.LocalName == "Height"));
@@ -309,59 +313,133 @@ internal static class MoviePilotSubscriptionPageStateTests
         foreach (var series in new[] { false, true })
             Test("MP 详情：数据读取完成后离页仍取消头图、季图、演职员和推荐图片 " + series, () =>
             {
-                using var transport = new StubTransport()
-                    .Answer("login/access-token", "{\"access_token\":\"fixture-token\"}")
-                    .Answer("dashboard/system", "{}")
-                    .Answer("media/42", JsonSerializer.Serialize(new { title = "Fixture", type = series ? "电视剧" : "电影", media_source = "themoviedb", media_id = "42", poster_path = "/poster.jpg", backdrop_path = "/backdrop.jpg", season_info = series ? new[] { new { season_number = 1, name = "Season 1", episode_count = 1, poster_path = "/season.jpg" } } : [] }))
-                    .Answer("subscribe/", "[]")
-                    .Answer("media/groups/", "[]")
-                    .Answer("mediaserver/exists_remote", "{}")
-                    .Answer("tmdb/credits/", "[{\"id\":1,\"name\":\"Actor\",\"profile_path\":\"/actor.jpg\"}]")
-                    .Answer("tmdb/recommend/", "[{\"title\":\"Related\",\"type\":\"电影\",\"media_source\":\"themoviedb\",\"media_id\":\"43\",\"poster_path\":\"/related.jpg\"}]")
-                    .Answer("tmdb/similar/", "[]");
-                var settings = new AppSettings();
-                settings.MoviePilot.Enabled = true;
-                settings.MoviePilot.Url = "http://192.0.2.10:3001";
-                settings.MoviePilot.Username = "anonymous";
-                settings.MoviePilot.ProtectedPassword = "fixture-password";
-                using var client = new MoviePilotClient(transport);
-                using var service = new MoviePilotService(client, new MoviePilotCredentials(PassthroughSecretProtector.Instance), settings);
-                Assert.True(service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
-                var type = shell.GetType("Momoka.Shell.ViewModels.MoviePilotMediaViewModel", true)!;
-                var vm = Activator.CreateInstance(type)!;
-                var media = new MoviePilotMedia { Title = "Fixture", Type = series ? "电视剧" : "电影", MediaSource = "themoviedb", MediaId = "42", ConnectionStamp = service.ConnectionStamp };
-                type.GetMethod("Attach", Members)!.Invoke(vm, [service, media, "", false, null, null, null, CancellationToken.None]);
-                var tokens = new List<CancellationToken>();
-                Func<string, CancellationToken, Task<byte[]>> fetch = async (_, token) =>
+                using var fixture = new MediaFixture(shell, series);
+                // 2026-11-29 把演职员与推荐提到详情之后立刻并行：这些图与季图的到达次序不再固定，
+                // 断言按 URL 认每一趟，不再按调用序号认。
+                var seen = new List<(string Url, CancellationToken Token)>();
+                fixture.UseFetch(async (url, token) =>
                 {
-                    tokens.Add(token);
+                    lock (seen) seen.Add((url, token));
                     await Task.Delay(Timeout.Infinite, token);
                     throw new AssertionException("不解码或生成图片");
-                };
-                type.GetField("_fetchImage", Members)!.SetValue(vm, fetch);
-                try
+                });
+                fixture.Reload();
+                var expected = series ? 5 : 4;
+                Assert.True(SpinWait.SpinUntil(() => { lock (seen) return seen.Count >= expected; }, TimeSpan.FromSeconds(5)),
+                    "真实 Reload 应发起两张头图、季图、演职员和推荐图片，实际 " + seen.Count);
+                Assert.Equal(expected, seen.Count, "真实 Reload 已发起两张头图、季图、演职员和推荐图片");
+                Assert.True(seen.All(item => !item.Token.IsCancellationRequested));
+                if (series)
                 {
-                    ((Task)type.GetMethod("ReloadAsync", Members)!.Invoke(vm, null)!).GetAwaiter().GetResult();
-                    Assert.Equal(series ? 5 : 4, tokens.Count, "真实 Reload 已发起两张头图、季图、演职员和推荐图片");
-                    Assert.True(tokens.All(token => !token.IsCancellationRequested));
-                    if (series)
-                    {
-                        var previousSeason = tokens[2];
-                        var lifetime = (CancellationTokenSource)type.GetField("_lifetime", Members)!.GetValue(vm)!;
-                        ((Task)type.GetMethod("LoadSeasonsAsync", Members)!.Invoke(vm, [lifetime.Token])!).GetAwaiter().GetResult();
-                        Assert.True(previousSeason.IsCancellationRequested, "切组重读取消已结束季读取的后台季图");
-                        Assert.False(tokens[0].IsCancellationRequested, "切组仍保留当前媒体头图");
-                        Assert.False(tokens.Last().IsCancellationRequested);
-                    }
-                    var previousImages = tokens.ToArray();
-                    ((Task)type.GetMethod("ReloadAsync", Members)!.Invoke(vm, null)!).GetAwaiter().GetResult();
-                    Assert.True(previousImages.All(token => token.IsCancellationRequested), "刷新取消上一轮后台图片");
-                    Assert.True(tokens.Skip(previousImages.Length).All(token => !token.IsCancellationRequested));
-                    type.GetMethod("Cancel", Members)!.Invoke(vm, null);
-                    Assert.True(tokens.All(token => token.IsCancellationRequested), "Reload 结束后不能切断后台图片与页面的取消链");
+                    var previousSeason = TokenOf("/season.jpg");
+                    var lifetime = (CancellationTokenSource)fixture.Type.GetField("_lifetime", Members)!.GetValue(fixture.Vm)!;
+                    ((Task)fixture.Type.GetMethod("LoadSeasonsAsync", Members)!.Invoke(fixture.Vm, [lifetime.Token])!).GetAwaiter().GetResult();
+                    Assert.True(previousSeason.IsCancellationRequested, "切组重读取消已结束季读取的后台季图");
+                    Assert.False(TokenOf("/poster.jpg").IsCancellationRequested, "切组仍保留当前媒体头图");
+                    Assert.False(TokenOf("/actor.jpg").IsCancellationRequested);
                 }
-                finally { type.GetMethod("Cancel", Members)!.Invoke(vm, null); }
+                var previousImages = seen.Select(item => item.Token).ToArray();
+                fixture.Reload();
+                Assert.True(previousImages.All(token => token.IsCancellationRequested), "刷新取消上一轮后台图片");
+                Assert.True(seen.Skip(previousImages.Length).All(item => !item.Token.IsCancellationRequested));
+                fixture.Cancel();
+                Assert.True(seen.All(item => item.Token.IsCancellationRequested), "Reload 结束后不能切断后台图片与页面的取消链");
+                CancellationToken TokenOf(string suffix) => seen.First(item => item.Url.EndsWith(suffix, StringComparison.Ordinal)).Token;
             });
+    }
+
+    private static void RegisterRelatedLoading(Assembly shell, string root)
+    {
+        Test("MP 详情：演职员、相关推荐、相似作品与剧集组在订阅列表读完前并行发出", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: true);
+            fixture.UseFetch((_, _) => Task.FromException<byte[]>(new IOException("anonymous fixture")));
+            using var parked = new CountdownEvent(4);
+            var parallel = false;
+            fixture.Transport.When("subscribe/", () => parallel = parked.Wait(TimeSpan.FromSeconds(2)));
+            foreach (var fragment in new[] { "tmdb/credits/", "tmdb/recommend/", "tmdb/similar/", "media/groups/" })
+                fixture.Transport.When(fragment, () => parked.Signal());
+            fixture.Reload();
+            Assert.True(parallel, "订阅列表读完时，演职员、推荐、相似与剧集组四路请求应已在路上");
+            Assert.Equal(1, fixture.Transport.Count("tmdb/credits/"), "演职员只读一趟");
+        });
+
+        Test("MP 详情：演员与推荐卡片只在图片请求在路上时亮流光", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: false);
+            var gate = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.UseFetch((_, _) => gate.Task);
+            fixture.Reload();
+            var people = Cards("People");
+            var recommendations = Cards("Recommendations");
+            Assert.Equal(2, people.Count);
+            Assert.Equal(1, recommendations.Count);
+            Assert.True(SpinWait.SpinUntil(() => Pending(people[0]) && Pending(recommendations[0]), TimeSpan.FromSeconds(5)),
+                "图片请求在路上时演员与推荐卡片应亮流光");
+            Assert.False(Pending(people[1]), "来源没给图的卡片不该一直闪");
+            gate.SetException(new IOException("anonymous fixture"));
+            Assert.True(SpinWait.SpinUntil(() => !Pending(people[0]) && !Pending(recommendations[0]), TimeSpan.FromSeconds(5)),
+                "成功、失败、取消三条收尾都要停掉流光");
+
+            List<object> Cards(string name) =>
+                ((IEnumerable)fixture.Type.GetProperty(name, Members)!.GetValue(fixture.Vm)!).Cast<object>().ToList();
+            static bool Pending(object card) => (bool)card.GetType().GetProperty("ImagePending", Members)!.GetValue(card)!;
+        });
+
+        Test("MP 订阅详情：演员与推荐卡片封面插了流光且绑在 ImagePending 上", () =>
+        {
+            var document = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XElement Named(string name) => document.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            var artwork = Named("RelatedArtwork");
+            var shimmer = Named("RelatedArtworkShimmer");
+            Assert.Equal("Shimmer", shimmer.Name.LocalName);
+            Assert.True(shimmer.Ancestors().Contains(artwork), "流光是封面那一层的一部分");
+            Assert.Equal("{x:Bind ImagePending, Mode=OneWay}", (string?)shimmer.Attribute("IsActive"));
+            Assert.Equal("{StaticResource EgCornerBadgeCornerRadius}", (string?)shimmer.Attribute("CornerRadius"));
+        });
+    }
+
+    private sealed class MediaFixture : IDisposable
+    {
+        private readonly MoviePilotClient _client;
+        public StubTransport Transport { get; }
+        public MoviePilotService Service { get; }
+        public object Vm { get; }
+        public MediaFixture(Assembly shell, bool series)
+        {
+            Transport = new StubTransport()
+                .Answer("login/access-token", "{\"access_token\":\"fixture-token\"}")
+                .Answer("dashboard/system", "{}")
+                .Answer("media/42", JsonSerializer.Serialize(new { title = "Fixture", type = series ? "电视剧" : "电影", media_source = "themoviedb", media_id = "42", poster_path = "/poster.jpg", backdrop_path = "/backdrop.jpg", season_info = series ? new[] { new { season_number = 1, name = "Season 1", episode_count = 1, poster_path = "/season.jpg" } } : [] }))
+                .Answer("subscribe/", "[]")
+                .Answer("media/groups/", "[]")
+                .Answer("mediaserver/exists_remote", "{}")
+                .Answer("tmdb/credits/", "[{\"id\":1,\"name\":\"Actor\",\"profile_path\":\"/actor.jpg\"},{\"id\":2,\"name\":\"Extra\"}]")
+                .Answer("tmdb/recommend/", "[{\"title\":\"Related\",\"type\":\"电影\",\"media_source\":\"themoviedb\",\"media_id\":\"43\",\"poster_path\":\"/related.jpg\"}]")
+                .Answer("tmdb/similar/", "[]");
+            var settings = new AppSettings();
+            settings.MoviePilot.Enabled = true;
+            settings.MoviePilot.Url = "http://192.0.2.10:3001";
+            settings.MoviePilot.Username = "anonymous";
+            settings.MoviePilot.ProtectedPassword = "fixture-password";
+            _client = new MoviePilotClient(Transport);
+            Service = new MoviePilotService(_client, new MoviePilotCredentials(PassthroughSecretProtector.Instance), settings);
+            Assert.True(Service.RefreshAvailabilityAsync().GetAwaiter().GetResult());
+            Vm = Activator.CreateInstance(shell.GetType("Momoka.Shell.ViewModels.MoviePilotMediaViewModel", true)!)!;
+            var media = new MoviePilotMedia { Title = "Fixture", Type = series ? "电视剧" : "电影", MediaSource = "themoviedb", MediaId = "42", ConnectionStamp = Service.ConnectionStamp };
+            Type.GetMethod("Attach", Members)!.Invoke(Vm, [Service, media, "", false, null, null, null, CancellationToken.None]);
+        }
+        public Type Type => Vm.GetType();
+        public void UseFetch(Func<string, CancellationToken, Task<byte[]>> fetch) => Type.GetField("_fetchImage", Members)!.SetValue(Vm, fetch);
+        public void Reload() => ((Task)Type.GetMethod("ReloadAsync", Members)!.Invoke(Vm, null)!).GetAwaiter().GetResult();
+        public void Cancel() => Type.GetMethod("Cancel", Members)!.Invoke(Vm, null);
+        public void Dispose()
+        {
+            Cancel();
+            ((IDisposable)Vm).Dispose();
+            Service.Dispose(); _client.Dispose(); Transport.Dispose();
+        }
     }
 
     private static void RegisterEpisodeRows(Assembly shell, string root)

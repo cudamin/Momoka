@@ -143,9 +143,17 @@
                 </Button.Resources>
                 <StackPanel Spacing="8">
                     <Border x:Name="RelatedArtwork" Height="184" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
-                        <Border CornerRadius="{StaticResource EgCornerBadgeCornerRadius}">
-                            <Border.Background><ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
-                        </Border>
+                        <Grid>
+                            <!-- 图还在路上的那一格扫一道光（同海报卡 PosterCard 的 Card.ImagePending、同本页封面）：
+                                 一整排卡片各空着一块灰底时，分不清是在取图还是来源就没给图。判据是「有一趟请求在
+                                 路上」（MoviePilotRelatedCard.ImagePending），不是「Poster 还是空的」—— 没有图的
+                                 条目会一直空着，那种安安静静的空着才对。 -->
+                            <local:Shimmer x:Name="RelatedArtworkShimmer" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
+                                IsActive="{x:Bind ImagePending, Mode=OneWay}" />
+                            <Border CornerRadius="{StaticResource EgCornerBadgeCornerRadius}">
+                                <Border.Background><ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" /></Border.Background>
+                            </Border>
+                        </Grid>
                     </Border>
                     <TextBlock x:Name="RelatedTitle" Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" Margin="8,0"
                         ToolTipService.ToolTip="{x:Bind Title}" />
