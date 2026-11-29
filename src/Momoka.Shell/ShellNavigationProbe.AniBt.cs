@@ -326,7 +326,7 @@ internal sealed partial class ShellNavigationProbe
             // The VM completes before the enabled/visible bindings reach the list. Settle
             // that real layout before moving focus out of the submitted search field.
             await LayoutAsync(page);
-            var focusResults = Get<GridView>(panel, "AnimeResults");
+            var focusResults = Get<ItemsView>(panel, "AnimeResults");
             var enabled = focusResults.IsEnabled && focusResults.ActualHeight > 0;
             var focused = focusResults.Focus(FocusState.Programmatic);
             var focusedNow = focusResults.XamlRoot is { } root
@@ -371,10 +371,10 @@ internal sealed partial class ShellNavigationProbe
                 var search = Get<Border>(page, "SearchSurface");
                 await LayoutAsync(page);
                 Require(tabs.ActualWidth <= search.ActualWidth + 1, "四个搜索栏超出搜索区域");
-                var list = Get<GridView>(panel, "AnimeResults");
-                Require(Descendants(list).OfType<Button>().Any(button => button.Name == "OpenAnimeResources"
-                    && AutomationProperties.GetName(button).Contains(firstAnime.Title, StringComparison.Ordinal)),
-                    "番剧行的资源按钮没有可定位的自动化名称");
+                var list = Get<ItemsView>(panel, "AnimeResults");
+                Require(Descendants(list).OfType<ItemContainer>().Any(container => container.Name == "OpenAnimeResources"
+                    && AutomationProperties.GetName(container).Contains(firstAnime.Title, StringComparison.Ordinal)),
+                    "番剧行的资源入口没有可定位的自动化名称");
                 // 本机这个窗口的 XAML 岛拍不进 BitBlt（实屏是一整块窗口底色）；用页面自身渲染留视觉证据，
                 // 文件名带 -render，报告里也按「渲染帧，不是实屏」记。
                 await SaveSettledFrameAsync(page, $"anibt-search-{width}-render.png");
