@@ -8,6 +8,33 @@
 
 **未验。** 真实独占窗口/像素探针因客户端正在运行、单实例锁被占用未跑；真实服务器换版本与代理接入的 HDR/位深切换仍需实机验收。分支未合并 master；发布件未更新。
 
+**合入 master 复验。** `git merge master`（副标题真斜体那批，`75a8a91`）时仅 `PROGRESS.md` 冲突，两条记录并列保留；合并提交 `ff4d998`。合并后重编译同提交复跑：`Momoka.Tests` **5441/5441**、补帧回归 **24/24**、Shell Release/x64 **0 警告 0 错误**。主树仍在分支上，未发布体验版。
+
+## 2026-11-29 独占/集成副标题换真斜体（Arial）
+
+用户令「真斜体」（接 2026-09-28「元数据改为斜体」；对着参考项目 uosc 原版那一行）。
+
+**问题。** 这一行此前跟标题共用 `osd-font = Microsoft YaHei`。雅黑没有斜体字面，libass 只能合成倾斜 —— 笔画是「直着歪过去」的，和参考图里那支真斜体不是一个观感。参考图是 uosc 没设 `osd-font` 时的默认字（Windows 落 Arial）；仓库里 `MpvBaseline.cs` 对这条默认早有记录。差的是字体族，不是字号、不是颜色。
+
+**改法。** 只给这一行单独指定字体，不动 `osd-font`：
+
+- 独占：`TopBar.lua` 副标题 opts 加 `font = 'Arial'`（`MOMOKA[topbar-subline-font]`）。`lib/text.lua` 的 `text_width` 把 `opts.font` 透进量宽（`bounds_opts.font`），宽缓存与逐字缓存都按字体分档 —— 否则玻璃框照雅黑量、按 Arial 画，框宽和字宽对不上。Arial 自带「└」与「·」，Segoe UI 缺 U+2514，会回落到另一支，所以没选它。
+- 集成：`PlayerPage.xaml` 的 `SubtitleText` 加 `FontFamily = EgSublineFontFamily`；`Styles.xaml` 新键 `Arial, Microsoft YaHei UI` —— 组名可能是中文，汉字按 XAML 的族列表兜底到雅黑 UI。自检加一条「剧名的字是有真斜体字面的那一支（Arial）」，读数行也带上字体名。
+- 载荷：`assets/mpv-runtime/approved-payload.json` 按既有规矩重钉 `TopBar.lua`／`lib/text.lua`／`main.lua` 三处 size+SHA256（`approvalId` 未动）。
+
+**验证（离线全绿）。**
+
+- 随包 libmpv Lua 运行时 **71/71**（`py tools/test-uosc.py`）。新增 `subline draws in a real italic family and measures in that family`：顶栏渲染出的 ASS 里确有 `\fnArial` 与 `\i1`，且同一串在 Arial 与更宽的 Verdana 下量出的宽不同 —— 量宽确实按字体分档，不是只改了画字那一半。
+- Shell Release 0 警告 0 错误；主测试 **5439/5439**、0 失败 0 跳过（新断言在 `MpvUiTests` 那条 uosc 补丁守卫里）。
+- `quality.ps1` **9/9**（`artifacts/quality/20261129-185755`）。
+- `publish.ps1 -NoArchive -Shortcut -ShortcutName '副标题真斜体'` 通过：549 文件／291.8 MB，批准 mpv 清单 60 个（51 个 UI、2 个 native），桌面 `副标题真斜体.lnk` 回读指向本树 `artifacts/publish/win-x64`。
+
+**受阻与未验。** 桌面探针（player 分区）和闸门 4 自检没能跑：用户的 Momoka 正在主树体验版里播放（PID 31684，`政盗鲁邦 S01E08 第 8 集`，18:49 起），探针要求独占单实例；按「不结束他人进程」原样保留、未绕过。所以集成模式的实际像素、独占窗口/全屏两档截图、Arial 在真实影片上的落点都还没看，自检那条新断言也尚未在运行期执行。那个实例关闭后补跑 `probe-gate.ps1 -Profile player` 与 `selfcheck-diff.ps1`。
+
+**边界。** 只换副标题这一行；菜单、时间码、主标题仍走 `osd-font`（Microsoft YaHei）。没有新增随包字体（Arial 是系统字体，零体积、零许可变更），`THIRD-PARTY-NOTICES.md` 不动。分支 `doubao/subline-true-italic`（`a866062`）。
+
+**主树合并复验。** 按用户令「合并」，在独立工作树以 `--no-ff` 把 `a866062` 合入 `master`（`126dd0c`）。Shell Release/x64、`Momoka.Tests`、`Momoka.PageContractTests` 三处构建均 0 警告 0 错误；主测试 **5439/5439**、页面契约 **438/438**（0 失败 0 跳过）。合并全程没进主树：它当前停在 `codex/inline-switch-source-traits` 且有未提交改动，未触碰。**主树体验版发布与快捷方式刷新仍欠**：用户的 Momoka 正在播放、发布目录被占用，且主树不在 master，两项都空出来再发布。临时工作树、分支与 `副标题真斜体` 快捷方式按惯例清理。
+
 ## 2026-11-29 0.3.5 交付：四闸全验、全量探针、GitHub 预发布与商店上架包
 
 用户令「交付，跑闸门和探针，有红自己决定应不应该修」「提交代码到 github」「更新版本打包发布到 GitHub，生成一个微软商店安装包」。

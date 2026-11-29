@@ -1064,6 +1064,19 @@ do
 				input_state({visible = false}); draw_input()
 				require_equal(input.geometry, nil)
 			end)
+			test('subline draws in a real italic family and measures in that family', function()
+				local _, _, bar = draw_input(1280, '测试标题')
+				bar:set_subline('987.4 MB · 1080p · H264 · EAC3 · MWeb')
+				local ass = bar:render()
+				assert(ass.text:find('\\fnArial', 1, true), 'subline did not switch to Arial')
+				assert(ass.text:find('\\i1', 1, true), 'subline lost its italic flag')
+				-- 量宽必须按同一支字体分档：同在 17px 斜体下，Arial 与更宽的 Verdana 不能是同一个数。
+				local sample = '└ 987.4 MB · 1080p · H264 · EAC3 · MWeb'
+				local width_arial = text_width(sample, {size = 17, italic = true, font = 'Arial'})
+				local width_verdana = text_width(sample, {size = 17, italic = true, font = 'Verdana'})
+				assert(width_arial > 0, 'text measurement returned nothing')
+				assert(math.abs(width_arial - width_verdana) > 1, 'width cache ignored opts.font')
+			end)
 			test('fallback screenshot uses the host file-scoped shortcut', function()
 				local function find(items)
 					for _, item in ipairs(items) do
