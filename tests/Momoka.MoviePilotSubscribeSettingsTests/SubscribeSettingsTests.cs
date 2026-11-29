@@ -510,7 +510,7 @@ internal static class SubscribeSettingsTests
 
     private static void MediaLoadingTests(Action<string, Func<Task>> Test)
     {
-        Test("订阅页首次读取媒体详情显示加载动画，读完收起；刷新已有内容不再显示", async () =>
+        Test("订阅详情首载与刷新显示顶部进度，局部封面仅在首载等待时显示流光", async () =>
         {
             using var f = new SubscriptionFixture(); await f.ConnectAsync();
             var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -522,13 +522,17 @@ internal static class SubscribeSettingsTests
             using var vm = new MoviePilotMediaViewModel();
             vm.Attach(f.Service, f.Media());
             var loading = vm.ReloadAsync();
-            Check.True(vm.InitialLoading); Check.Equal(Visibility.Visible, vm.InitialLoadingVisibility);
+            Check.True(vm.InitialLoading); Check.Equal(Visibility.Visible, vm.BusyVisibility);
+            Check.True(vm.PosterPending); Check.Equal(Visibility.Collapsed, vm.PosterEmptyVisibility);
+            Check.Equal(Visibility.Visible, vm.DetailContentVisibility);
+            Check.Equal(f.Media().Display, vm.Title);
             hold.SetResult();
             await loading;
             Check.True(vm.Detail is not null);
-            Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.InitialLoadingVisibility);
+            Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+            Check.False(vm.PosterPending); Check.Equal(Visibility.Visible, vm.PosterEmptyVisibility);
 
-            // 刷新既有内容：不盖转圈。
+            // 已有内容刷新只显示顶部进度，不重新启动空封面的首次加载流光。
             var refresh = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             f.Http.Before = async (request, _) =>
             {
@@ -537,10 +541,11 @@ internal static class SubscribeSettingsTests
             };
             var reloading = vm.ReloadAsync();
             Check.True(vm.Busy); Check.False(vm.InitialLoading);
-            Check.Equal(Visibility.Collapsed, vm.InitialLoadingVisibility);
+            Check.Equal(Visibility.Visible, vm.BusyVisibility); Check.False(vm.PosterPending);
+            Check.Equal(Visibility.Visible, vm.DetailContentVisibility);
             refresh.SetResult();
             await reloading;
-            Check.False(vm.InitialLoading);
+            Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
         });
         Test("媒体详情读取失败也收起加载动画", async () =>
         {
@@ -555,12 +560,122 @@ internal static class SubscribeSettingsTests
             using var vm = new MoviePilotMediaViewModel();
             vm.Attach(f.Service, f.Media());
             var loading = vm.ReloadAsync();
-            Check.True(vm.InitialLoading);
+            Check.True(vm.InitialLoading); Check.True(vm.PosterPending);
             hold.SetResult();
             await loading;
-            Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.InitialLoadingVisibility);
+            Check.False(vm.InitialLoading); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+            Check.False(vm.PosterPending);
+            Check.Equal(Visibility.Visible, vm.DetailErrorVisibility);
+            Check.Equal(Visibility.Collapsed, vm.DetailContentVisibility);
             Check.True(vm.DetailError.Length > 0);
         });
+        Test("首载离页立即停进度与封面流光，迟到详情不能回填", async () =>
+        {
+            using var f = new SubscriptionFixture(); await f.ConnectAsync();
+            var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Http.Before = async (request, _) =>
+            {
+                if (request.Method == "GET" && request.Path == "media/42") await hold.Task;
+                return null;
+            };
+            using var vm = new MoviePilotMediaViewModel();
+            vm.Attach(f.Service, f.Media());
+            var loading = vm.ReloadAsync();
+            Check.True(vm.InitialLoading); Check.True(vm.PosterPending);
+            vm.Cancel();
+            Check.False(vm.InitialLoading); Check.False(vm.PosterPending);
+            Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+            hold.SetResult();
+            await loading;
+            Check.True(vm.Detail is null); Check.True(vm.Poster is null);
+            Check.False(vm.PosterPending); Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+            Check.Equal("", vm.DetailError);
+        });
+        foreach (var succeeds in new[] { true, false })
+        {
+            Test("媒体信息先到、封面晚到后停止流光：" + (succeeds ? "成功" : "失败"), async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                f.Http.Before = (request, _) => Task.FromResult<HttpResponseMessage?>(request.Method == "GET" && request.Path == "media/42"
+                    ? FakeMoviePilot.Reply(new { title = "匿名示例", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = "/fixture-poster.jpg" })
+                    : null);
+                using var vm = new MoviePilotMediaViewModel();
+                vm.Attach(f.Service, f.Media("电影"), picker: true);
+                var picture = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                // 只替换服务取图边界；生产 ReloadAsync、图像等待和状态通知照常执行。
+                Func<string, CancellationToken, Task<byte[]>> fetch = (_, _) => picture.Task;
+                typeof(MoviePilotMediaViewModel).GetField("_fetchImage", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(vm, fetch);
+                await vm.ReloadAsync();
+                Check.True(vm.Detail is not null); Check.False(vm.InitialLoading);
+                Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+                Check.True(vm.PosterPending); Check.True(vm.Poster is null);
+                Check.Equal(Visibility.Collapsed, vm.PosterEmptyVisibility);
+                var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                vm.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(vm.PosterPending) && !vm.PosterPending && vm.Detail is not null)
+                        stopped.TrySetResult();
+                };
+                if (succeeds) picture.SetResult([1, 2, 3]);
+                else picture.SetException(new IOException("anonymous image fixture failure"));
+                await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                Check.False(vm.PosterPending);
+                Check.Equal(succeeds, vm.Poster is not null);
+                Check.Equal(succeeds ? Visibility.Collapsed : Visibility.Visible, vm.PosterEmptyVisibility);
+                Check.Equal(Visibility.Collapsed, vm.BusyVisibility);
+            });
+        }
+        foreach (var reenter in new[] { false, true })
+        {
+            Test("封面等待中离页，迟到图片不回填" + (reenter ? "且不停止新封面流光" : "或复活动画"), async () =>
+            {
+                using var f = new SubscriptionFixture(); await f.ConnectAsync();
+                using var vm = new MoviePilotMediaViewModel();
+                vm.Attach(f.Service, f.Media("电影"), picker: true);
+                await vm.ReloadAsync();
+                var detailProperty = typeof(MoviePilotMediaViewModel).GetProperty(nameof(vm.Detail))!;
+                var fetchField = typeof(MoviePilotMediaViewModel).GetField("_fetchImage", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var imagesField = typeof(MoviePilotMediaViewModel).GetField("_detailImages", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var loadImages = typeof(MoviePilotMediaViewModel).GetMethod("LoadHeroImagesAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                var oldDetail = vm.Detail! with { Media = vm.Detail!.Media with { PosterUrl = "/old-fixture.jpg" } };
+                detailProperty.SetValue(vm, oldDetail);
+                var oldPicture = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                Func<string, CancellationToken, Task<byte[]>> oldFetch = (_, _) => oldPicture.Task;
+                fetchField.SetValue(vm, oldFetch);
+                var token = ((CancellationTokenSource)imagesField.GetValue(vm)!).Token;
+                var oldLoad = (Task)loadImages.Invoke(vm, [oldDetail, token])!;
+                Check.True(vm.PosterPending);
+                vm.Cancel();
+                Check.False(vm.PosterPending);
+
+                Task? newLoad = null;
+                TaskCompletionSource<byte[]>? newPicture = null;
+                if (reenter)
+                {
+                    vm.Attach(f.Service, f.Media("电影"), picker: true);
+                    await vm.ReloadAsync();
+                    var newDetail = vm.Detail! with { Media = vm.Detail!.Media with { PosterUrl = "/new-fixture.jpg" } };
+                    detailProperty.SetValue(vm, newDetail);
+                    newPicture = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    Func<string, CancellationToken, Task<byte[]>> newFetch = (_, _) => newPicture.Task;
+                    fetchField.SetValue(vm, newFetch);
+                    var newToken = ((CancellationTokenSource)imagesField.GetValue(vm)!).Token;
+                    newLoad = (Task)loadImages.Invoke(vm, [newDetail, newToken])!;
+                    Check.True(vm.PosterPending);
+                }
+                // 服务边界故意忽略取消，等待真实生产图像方法走完迟到回调。
+                oldPicture.SetResult([1, 2, 3]);
+                await oldLoad;
+                Check.True(vm.Poster is null);
+                Check.Equal(reenter, vm.PosterPending);
+                if (newLoad is not null)
+                {
+                    newPicture!.SetResult([4, 5, 6]);
+                    await newLoad;
+                    Check.True(vm.Poster is not null); Check.False(vm.PosterPending);
+                }
+            });
+        }
     }
 
     private static void PickerTests(Action<string, Func<Task>> Test)
@@ -883,7 +998,7 @@ internal static class SubscribeSettingsTests
             Check.True(xaml.Descendants().Any(item => (string?)item.Attribute(x + "Name") == "ToggleSeasonCard" && (string?)item.Attribute("Click") == "OnToggleSeasonCard"));
             var text = Resource("Production.MoviePilotSearchPanel.xaml.cs"); Check.Contains("UseSeasonPicker", text); Check.Contains("MoviePilotSeasonPicker.ShowAsync", text);
             var page = Resource("Production.MoviePilotSubscriptionPage.xaml.cs"); Check.Contains("ApplyMovieSubscriptionAsync", page);
-            // 2026-10-28：搜索结果卡可调用（点封面进订阅页）；订阅页首次读取用带流光的骨架占位、且不再有细进度条或转圈。
+            // 搜索结果卡可调用（点封面进订阅页）；加载视觉按 2026-11-29 用户令与媒体详情统一。
             var search = XDocument.Parse(Resource("Production.MoviePilotSearchPanel.xaml"));
             var results = search.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "Results");
             Check.Equal("False", (string?)results.Attribute("IsItemInvokedEnabled"));
@@ -892,26 +1007,35 @@ internal static class SubscribeSettingsTests
             Check.Equal("OnOpenResult", (string?)open.Attribute("Click"));
             Check.Contains("ViewModel.Open(", text);
             var subscriptionPage = XDocument.Parse(Resource("Production.MoviePilotSubscriptionPage.xaml"));
-            var loadingShimmer = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingShimmer");
-            Check.Contains("InitialLoading", loadingShimmer.Attribute("IsActive")?.Value ?? "");
-            Check.Equal("{StaticResource EgCardCornerRadius}", (string?)loadingShimmer.Attribute("CornerRadius"));
-            var loadingPanel = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoading");
-            Check.Contains("InitialLoadingVisibility", loadingPanel.Attribute("Visibility")?.Value ?? "");
-            var skeleton = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingSkeleton");
-            Check.True(skeleton.Descendants().Any(item =>
-                (string?)item.Attribute("Width") == "{x:Bind MediaViewModel.SkeletonPosterWidth, Mode=OneWay}"
-                && (string?)item.Attribute("Height") == "{x:Bind MediaViewModel.SkeletonPosterHeight, Mode=OneWay}"),
-                "骨架海报尺寸应跟随商店/沉浸模式切换");
-            Check.False(subscriptionPage.Descendants().Any(item => item.Name.LocalName == "ProgressBar"),
-                "订阅页又画了那条细进度条");
+            var mediaPage = XDocument.Parse(Resource("Production.DetailPage.xaml"));
+            var loadingProgress = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingProgress");
+            var loadingStatus = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailLoadingStatus");
+            var mediaProgress = mediaPage.Descendants().Single(item => item.Name.LocalName == "ProgressBar"
+                && (string?)item.Attribute("Visibility") == "{x:Bind ViewModel.BusyVisibility, Mode=OneWay}");
+            Check.Equal("ProgressBar", loadingProgress.Name.LocalName);
+            Check.Equal("{x:Bind MediaViewModel.BusyVisibility, Mode=OneWay}", (string?)loadingProgress.Attribute("Visibility"));
+            Check.Equal((string?)mediaProgress.Attribute("IsIndeterminate"), (string?)loadingProgress.Attribute("IsIndeterminate"));
+            Check.Equal("False", (string?)loadingStatus.Attribute("IsHitTestVisible"));
+            Check.True(ReferenceEquals(loadingProgress.Parent, loadingStatus));
+            Check.Equal("StackPanel", loadingStatus.Name.LocalName);
+            foreach (var property in new[] { "Margin", "Spacing", "VerticalAlignment" })
+                Check.Equal((string?)mediaProgress.Parent!.Attribute(property), (string?)loadingStatus.Attribute(property));
+            Check.True(ReferenceEquals(loadingStatus.Parent, subscriptionPage.Root!.Elements().Last()));
+            Check.True(ReferenceEquals(loadingStatus.Parent!.Elements().Last(), loadingStatus), "进度应浮在页面最后一层，不占滚动布局行");
+            Check.True(loadingStatus.Attribute("Background") is null, "进度容器不能覆盖现有详情内容");
+
+            var poster = subscriptionPage.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailPoster");
+            var loadingShimmer = poster.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailPosterShimmer");
+            var posterSurface = poster.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailPosterSurface");
+            var posterBrush = posterSurface.Descendants().Single(item => (string?)item.Attribute(x + "Name") == "DetailPosterBrush");
+            Check.Equal("{x:Bind MediaViewModel.PosterPending, Mode=OneWay}", (string?)loadingShimmer.Attribute("IsActive"));
+            Check.Equal("{StaticResource EgPosterCornerRadius}", (string?)loadingShimmer.Attribute("CornerRadius"));
+            Check.True(ReferenceEquals(loadingShimmer.Parent, posterSurface.Parent), "封面流光与独立图片表层应为兄弟，避免图片淡入带动占位");
+            Check.Equal("{x:Bind MediaViewModel.Poster, Mode=OneWay}", (string?)posterBrush.Attribute("ImageSource"));
+            Check.False(subscriptionPage.Descendants().Any(item => (string?)item.Attribute(x + "Name") is "DetailLoading" or "DetailLoadingSkeleton"),
+                "订阅页仍保留整页骨架遮层");
             Check.False(subscriptionPage.Descendants().Any(item => item.Name.LocalName == "ProgressRing"),
                 "订阅页又用转圈当加载动画");
-            using var vm = new MoviePilotMediaViewModel { Immersive = false };
-            Check.Equal(140d, vm.SkeletonPosterWidth);
-            Check.Equal(210d, vm.SkeletonPosterHeight);
-            vm.Immersive = true;
-            Check.Equal(238d, vm.SkeletonPosterWidth);
-            Check.Equal(340d, vm.SkeletonPosterHeight);
             return Task.CompletedTask;
         });
         Test("订阅商店档顶部留白与媒体详情同一条顶线，窄档与左右同值，沉浸档保留 12", () =>

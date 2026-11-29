@@ -106,17 +106,21 @@ internal static class KeyboardFocusNavigationTests
             Assert.Contains("OnAnimeItemInvoked", code);
         });
 
-        TestHarness.Test("订阅骨架与全仓交互热区：匹配操作键高度及满足 >= 32 DIP 下限", () =>
+        TestHarness.Test("订阅加载不截获输入，全仓交互热区满足 >= 32 DIP 下限", () =>
         {
             var mp = LoadView("MoviePilotSubscriptionPage.xaml");
-            var skeleton = Named(mp, "DetailLoadingSkeleton");
-            var skeletonActions = skeleton.Descendants()
-                .Where(element => element.Name.LocalName == "WrapRow")
-                .SelectMany(wrap => wrap.Elements())
-                .ToArray();
-            Assert.Equal(4, skeletonActions.Length);
-            foreach (var placeholder in skeletonActions)
-                Assert.Equal("{StaticResource EgActionHeight}", (string?)placeholder.Attribute("Height"));
+            var loadingStatus = Named(mp, "DetailLoadingStatus");
+            var progress = Named(mp, "DetailLoadingProgress");
+            Assert.True(ReferenceEquals(progress.Parent, loadingStatus));
+            Assert.Equal("False", (string?)loadingStatus.Attribute("IsHitTestVisible"));
+            Assert.False(loadingStatus.Descendants().Any(element => element.Name.LocalName == "Button"),
+                "加载提示不应添加假的操作焦点");
+            Assert.False(mp.Descendants().Any(element => (string?)element.Attribute(Xaml + "Name") == "DetailLoadingSkeleton"),
+                "订阅页不应再用整页骨架覆盖真实操作");
+            var shimmer = LoadView("Shimmer.xaml").Root!;
+            Assert.Equal("False", (string?)shimmer.Attribute("IsHitTestVisible"));
+            Assert.Equal("False", (string?)shimmer.Attribute("IsTabStop"));
+            Assert.Equal("Raw", (string?)shimmer.Attribute("AutomationProperties.AccessibilityView"));
 
             var diagnostics = LoadView("DiagnosticsPage.xaml");
             var detailsButton = Named(diagnostics, "DiagnosticsDetailsButton");

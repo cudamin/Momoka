@@ -196,13 +196,9 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 首次读取媒体详情时这一页要不要摆加载占位（2026-10-28 用户令「点击进入订阅页面时候需要时间加载，
-    /// 添加动画过渡」；2026-11-14 改成流光骨架）。读完了（不论成败）或详情已到就收起；刷新既有内容时不显示
-    /// —— 屏上已经有读得出的东西，再盖一层占位只会挡着它。这层占位本身不是那条被撤掉的细进度条
-    /// （见订阅页 XAML 顶上那段）。
+    /// 首次详情尚未返回。与媒体详情页一样，只在封面位置显示局部流光，已有内容刷新时保持可见。
     /// </summary>
     public bool InitialLoading => Busy && _firstDetailLoad && Detail is null;
-    public Visibility InitialLoadingVisibility => Show(InitialLoading);
 
     /// <summary>这一趟是不是这台媒体的头一次详情读取；<see cref="InitialLoading"/> 只认头一次。</summary>
     private bool _firstDetailLoad;
@@ -211,7 +207,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private void AnnounceInitialLoading()
     {
         OnPropertyChanged(nameof(InitialLoading));
-        OnPropertyChanged(nameof(InitialLoadingVisibility));
+        AnnouncePosterLoading();
     }
 
     [ObservableProperty] public partial string Title { get; set; } = "";
@@ -221,6 +217,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [ObservableProperty] public partial string Rating { get; set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PosterEmptyVisibility))]
+    [NotifyPropertyChangedFor(nameof(PosterPending))]
     public partial BitmapImage? Poster { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BackdropVisibility))]
@@ -231,7 +228,22 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
     public partial BitmapImage? Backdrop { get; set; }
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
-    public Visibility PosterEmptyVisibility => Show(Poster is null);
+    private bool _posterLoading;
+    public bool PosterPending => Poster is null && (InitialLoading || _posterLoading);
+    public Visibility PosterEmptyVisibility => Show(Poster is null && !PosterPending);
+
+    private void SetPosterLoading(bool value)
+    {
+        if (_posterLoading == value) return;
+        _posterLoading = value;
+        AnnouncePosterLoading();
+    }
+
+    private void AnnouncePosterLoading()
+    {
+        OnPropertyChanged(nameof(PosterPending));
+        OnPropertyChanged(nameof(PosterEmptyVisibility));
+    }
 
     /// <summary>
     /// 背景那一层画不画：有图、而且这次选的是沉浸模式。简洁模式（2026-11-09 用户令「给 MP 订阅也新增
@@ -481,8 +493,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 Plain ? DetailHero.StorePageInset(PageWidth) + gutter : PageMargin.Right + gutter, 0);
         }
     }
-    public double SkeletonPosterWidth => Plain ? 140d : 238d;
-    public double SkeletonPosterHeight => Plain ? 210d : 340d;
     public double BodySheetSpacing => Plain ? 10 : 8;
     public Thickness BodyPanelPadding => new(12);
 
@@ -513,8 +523,6 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         OnPropertyChanged(nameof(StoreWide));
         OnPropertyChanged(nameof(StoreTailHeight));
         OnPropertyChanged(nameof(TrailerButtonVisibility));
-        OnPropertyChanged(nameof(SkeletonPosterWidth));
-        OnPropertyChanged(nameof(SkeletonPosterHeight));
     }
 
     /// <summary>页面内边距（<c>EgPageMargin</c>）—— 页面标记与这里读同一个资源，不在两处各写一套数。</summary>
@@ -650,6 +658,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         TrailerSubject = null;
         _firstDetailLoad = Detail is null;
         Detail = null;
+        SetPosterLoading(false);
         AnnounceInitialLoading();
         Seasons.Clear();
         _libraryStatesKnown = false;
@@ -742,6 +751,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     private async Task LoadHeroImagesAsync(MoviePilotMediaDetail detail, CancellationToken token)
     {
         if (_service is null) return;
+        SetPosterLoading(_fetchImage is not null && !string.IsNullOrWhiteSpace(detail.Media.PosterUrl));
         async Task LoadAsync(string? url, bool backdrop)
         {
             if (string.IsNullOrWhiteSpace(url)) return;
@@ -755,7 +765,16 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
                 if (backdrop) { BackdropPixels = pixels; Backdrop = image; }
                 else Poster = image;
             }
-            catch (Exception) { }
+            catch (Exception)
+            {
+                // 装饰图片失败不影响已读详情；封面在 finally 停止流光并回落到缺图图标。
+            }
+            finally
+            {
+                // 旧页面、旧详情的迟到图片不得停掉当前封面的加载态。
+                if (!backdrop && !token.IsCancellationRequested && ReferenceEquals(detail, Detail))
+                    SetPosterLoading(false);
+            }
         }
         await Task.WhenAll(LoadAsync(detail.Media.PosterUrl, false), LoadAsync(detail.Media.BackdropUrl, true));
     }
@@ -1144,6 +1163,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         DetailError = "";
         _subscriptionStateKnown = false;
         _firstDetailLoad = false;
+        SetPosterLoading(false);
         AnnounceInitialLoading();
         BackdropPixels = null;
         Poster = Backdrop = null; ClearRelated(); Submitting = false;

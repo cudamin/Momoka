@@ -32,6 +32,9 @@
 # StoreShade 两道渐变，颜色计数 0→6——与 DetailPage.xaml 同一组 #0C0E11 字面色；高对比度那本词典里
 # 只有画刷没有颜色键，渐变停点写 ThemeResource 会在运行时抛，故沿用固定值。新增句柄 StoreShade 与
 # SubscriptionFacts（订阅摘要列表），UIA 脚本据后者读资料卡下半段。
+# 2026-11-29（订阅加载与媒体详情统一）：退役整页 DetailLoading / DetailLoadingShimmer /
+# DetailLoadingSkeleton，改由 DetailLoadingStatus / DetailLoadingProgress 和 DetailPosterShimmer 承担；
+# 订阅运行探针、错误页探针及 XAML/键盘合同已同步，图片表层单独命名用于到图淡入。
 # 2026-11-22（MP 搜索页综合筛选改弹窗）：用户令「参考网页端源码，修改综合筛选，做成弹窗」。原 Flyout
 # AdvancedFilters 连同 FilterText / EpisodeFilter / LabelFilter / DateFilter / SeededFilter / HitAndRunFilter /
 # ResetAdvancedFilters 一起迁到新 MoviePilotResourceFilterDialog.xaml，句柄一个不少，只是换了文件；
@@ -791,9 +794,11 @@ handle  Views/MoviePilotSubscriptionPage.xaml  BackdropFadeBrush
 handle  Views/MoviePilotSubscriptionPage.xaml  BodySheet
 handle  Views/MoviePilotSubscriptionPage.xaml  DetailBackdropFade
 handle  Views/MoviePilotSubscriptionPage.xaml  DetailBackdropScrim
-handle  Views/MoviePilotSubscriptionPage.xaml  DetailLoading
-handle  Views/MoviePilotSubscriptionPage.xaml  DetailLoadingShimmer
-handle  Views/MoviePilotSubscriptionPage.xaml  DetailLoadingSkeleton
+handle  Views/MoviePilotSubscriptionPage.xaml  DetailLoadingProgress
+handle  Views/MoviePilotSubscriptionPage.xaml  DetailLoadingStatus
+handle  Views/MoviePilotSubscriptionPage.xaml  DetailPosterBrush
+handle  Views/MoviePilotSubscriptionPage.xaml  DetailPosterShimmer
+handle  Views/MoviePilotSubscriptionPage.xaml  DetailPosterSurface
 handle  Views/MoviePilotSubscriptionPage.xaml  HeroBlock
 handle  Views/MoviePilotSubscriptionPage.xaml  HeroSection
 handle  Views/MoviePilotSubscriptionPage.xaml  StoreShade

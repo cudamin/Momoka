@@ -2953,9 +2953,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotSubscriptionPage_RetryMediaDetail.Content" xml:space="preserve">
     <value>Retry</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_Localization7.Text" xml:space="preserve">
-    <value>Loading media details…</value>
-  </data>
   <data name="MoviePilotSubscriptionPoster_SubscriptionMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Subscription management</value>
   </data>
