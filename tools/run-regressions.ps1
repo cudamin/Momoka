@@ -81,43 +81,41 @@ function Build-Current([string]$Project, [string]$Evidence, [string]$Prefix, [st
     }
 }
 
-function Read-CaseCounts([string]$Log) {
+function Read-CaseSummaries([string]$Log) {
     $value = Get-Content -LiteralPath $Log -Raw
     $patterns = @(
         '共\s*(?<total>\d+)\s*项[，,]\s*通过\s*(?<passed>\d+)[，,]\s*失败\s*(?<failed>\d+)[，,]\s*跳过\s*(?<skipped>\d+)',
         'TOTAL\s+(?<total>\d+);\s*PASS\s+(?<passed>\d+);\s*FAIL\s+(?<failed>\d+);\s*SKIP\s+(?<skipped>\d+)',
         '(?<passed>\d+) passed,\s*(?<failed>\d+) failed,\s*(?<skipped>\d+) skipped'
     )
-    foreach ($pattern in $patterns) {
-        $matches = [regex]::Matches($value, $pattern)
-        if ($matches.Count -eq 0) { continue }
-        $last = $matches[$matches.Count - 1]
-        $passed = [int]$last.Groups['passed'].Value
-        $failed = [int]$last.Groups['failed'].Value
-        $skipped = [int]$last.Groups['skipped'].Value
-        $total = if ($last.Groups['total'].Success) { [int]$last.Groups['total'].Value }
+    foreach ($match in [regex]::Matches($value, ($patterns -join '|'))) {
+        $passed = [int]$match.Groups['passed'].Value
+        $failed = [int]$match.Groups['failed'].Value
+        $skipped = [int]$match.Groups['skipped'].Value
+        $total = if ($match.Groups['total'].Success) { [int]$match.Groups['total'].Value }
             else { [long]$passed + $failed + $skipped }
-        return [ordered]@{ passed = $passed; failed = $failed; skipped = $skipped; total = $total }
+        [ordered]@{ passed = $passed; failed = $failed; skipped = $skipped; total = $total }
     }
-    $atomic = [regex]::Match($value, '(?s)\{\s*"complete"\s*:\s*true,.*?"finishedAt"\s*:\s*"[^"]+"\s*\}')
-    if ($atomic.Success) {
+    foreach ($atomic in [regex]::Matches($value, '(?s)\{\s*"complete"\s*:\s*true,.*?"finishedAt"\s*:\s*"[^"]+"\s*\}')) {
         $summary = $atomic.Value | ConvertFrom-Json
-        return [ordered]@{
+        foreach ($field in @('productPassed', 'productFailed', 'productRequired', 'productNotExecuted',
+            'controlsPassed', 'controlsFailed', 'controlsRequired', 'controlsNotExecuted', 'skipped')) {
+            $count = $summary.PSObject.Properties[$field].Value
+            if (($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0 -or $count -gt [int]::MaxValue) {
+                throw "原子写入专项汇总的 $field 不是有效用例计数。"
+            }
+        }
+        [ordered]@{
             passed = $summary.productPassed
-            failed = $summary.productFailed + $summary.controlsFailed
-            skipped = $summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted
-            total = $summary.productRequired + $summary.controlsRequired
+            failed = [long]$summary.productFailed + $summary.controlsFailed
+            skipped = [long]$summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted
+            total = [long]$summary.productRequired + $summary.controlsRequired
             controlsPassed = $summary.controlsPassed
         }
     }
-    return $null
 }
 
-function Get-CaseCountError($Counts, [bool]$Required) {
-    if ($null -eq $Counts) {
-        if ($Required) { return '缺少用例汇总。' }
-        return
-    }
+function Get-CaseCountError($Counts) {
     $controlCount = if ($Counts.Contains('controlsPassed')) { $Counts.controlsPassed } else { 0 }
     if ($Counts.total -ne ([long]$Counts.passed + $Counts.failed + $Counts.skipped + $controlCount)) {
         return '用例计数与总数不符。'
@@ -283,9 +281,11 @@ try {
                 $result.error = $_.Exception.Message
                 Write-Host "$($entry.id) 失败：$($result.error)"
             } finally {
+                $caseSummaries = @()
                 if (Test-Path -LiteralPath $runLog -PathType Leaf) {
                     try {
-                        $result.counts = Read-CaseCounts $runLog
+                        $caseSummaries = @(Read-CaseSummaries $runLog)
+                        if ($caseSummaries.Count) { $result.counts = $caseSummaries[-1] }
                     } catch {
                         # Child exit failures retain their original diagnostic and log.
                         if ($result.status -eq 'passed') {
@@ -295,10 +295,18 @@ try {
                     }
                 }
                 if ($result.status -eq 'passed') {
-                    $countError = Get-CaseCountError $result.counts ($entry.mode -eq 'dotnet')
-                    if ($countError) {
+                    if (-not $caseSummaries.Count -and $entry.mode -eq 'dotnet') {
                         $result.status = 'incomplete'
-                        $result.error = $countError
+                        $result.error = '缺少用例汇总。'
+                    }
+                    foreach ($caseSummary in $caseSummaries) {
+                        $countError = Get-CaseCountError $caseSummary
+                        if ($countError) {
+                            $result.status = 'incomplete'
+                            $result.counts = $caseSummary
+                            $result.error = $countError
+                            break
+                        }
                     }
                 }
                 $results.Add([pscustomobject]$result)

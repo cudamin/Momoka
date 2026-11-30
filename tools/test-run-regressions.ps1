@@ -64,12 +64,21 @@ if ($command -eq 'run') {
     switch ($mode) {
         'empty-summary' { Write-Output '共 0 项，通过 0，失败 0，跳过 0'; exit 0 }
         'mismatched-summary' { Write-Output '共 3 项，通过 1，失败 0，跳过 0'; exit 0 }
+        'earlier-summary-skip' {
+            Write-Output 'TOTAL 2; PASS 1; FAIL 0; SKIP 1'
+            Write-Output 'TOTAL 2; PASS 2; FAIL 0; SKIP 0'
+            exit 0
+        }
         'missing-summary' { Write-Output 'Anonymous run ended without case evidence.'; exit 0 }
         'invalid-summary' { Write-Output 'TOTAL 4294967296; PASS 4294967296; FAIL 0; SKIP 0'; exit 0 }
         'english-summary' { Write-Output 'TOTAL 2; PASS 2; FAIL 0; SKIP 0'; exit 0 }
         'english-without-total' { Write-Output '2 passed, 0 failed, 0 skipped'; exit 0 }
         'atomic-summary' {
             Write-Output '{"complete":true,"productPassed":2,"productFailed":0,"productRequired":2,"productNotExecuted":0,"controlsRequired":1,"controlsNotExecuted":0,"controlsPassed":1,"controlsFailed":0,"skipped":0,"finishedAt":"fixture"}'
+            exit 0
+        }
+        'invalid-atomic-summary' {
+            Write-Output '{"complete":true,"productPassed":2,"productFailed":-1,"productRequired":2,"productNotExecuted":0,"controlsRequired":1,"controlsNotExecuted":0,"controlsPassed":1,"controlsFailed":1,"skipped":0,"finishedAt":"fixture"}'
             exit 0
         }
     }
@@ -171,6 +180,8 @@ Invoke-Case 'empty-summary' 'empty-summary' @('-Suite', $suite) 1 $runCommands '
 Invoke-Case 'mismatched-summary' 'mismatched-summary' @('-Suite', $suite) 1 $runCommands '用例计数与总数不符'
 Invoke-Case 'missing-summary' 'missing-summary' @('-Suite', $suite) 1 $runCommands '缺少用例汇总'
 Invoke-Case 'invalid-summary' 'invalid-summary' @('-Suite', $suite) 1 $runCommands '用例汇总格式无效'
+Invoke-Case 'earlier-summary-skip' 'earlier-summary-skip' @('-Suite', $suite) 1 $runCommands '用例含失败或跳过'
+Invoke-Case 'invalid-atomic-summary' 'invalid-atomic-summary' @('-Suite', $suite) 1 $runCommands '用例汇总格式无效'
 foreach ($summaryMode in @('english-summary', 'english-without-total', 'atomic-summary')) {
     Invoke-Case $summaryMode $summaryMode @('-Suite', $suite) 0 $runCommands
 }
