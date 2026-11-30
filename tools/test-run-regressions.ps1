@@ -61,6 +61,18 @@ if ($command -eq 'run') {
     if ($mode -in @('stderr-ok', 'stderr-fail')) { [Console]::Error.WriteLine('synthetic expected native stderr') }
     if ($mode -eq 'stderr-fail') { exit 17 }
     if ($mode -eq 'skip') { Write-Output '共 2 项，通过 1，失败 0，跳过 1'; exit 0 }
+    switch ($mode) {
+        'empty-summary' { Write-Output '共 0 项，通过 0，失败 0，跳过 0'; exit 0 }
+        'mismatched-summary' { Write-Output '共 3 项，通过 1，失败 0，跳过 0'; exit 0 }
+        'missing-summary' { Write-Output 'Anonymous run ended without case evidence.'; exit 0 }
+        'invalid-summary' { Write-Output 'TOTAL 4294967296; PASS 4294967296; FAIL 0; SKIP 0'; exit 0 }
+        'english-summary' { Write-Output 'TOTAL 2; PASS 2; FAIL 0; SKIP 0'; exit 0 }
+        'english-without-total' { Write-Output '2 passed, 0 failed, 0 skipped'; exit 0 }
+        'atomic-summary' {
+            Write-Output '{"complete":true,"productPassed":2,"productFailed":0,"productRequired":2,"productNotExecuted":0,"controlsRequired":1,"controlsNotExecuted":0,"controlsPassed":1,"controlsFailed":0,"skipped":0,"finishedAt":"fixture"}'
+            exit 0
+        }
+    }
     Write-Output '共 2 项，通过 2，失败 0，跳过 0'
 }
 exit 0
@@ -75,7 +87,8 @@ $suite = 'Momoka.SettingsSearchNavigationTests'
 $cases = [Collections.Generic.List[object]]::new()
 
 function Check([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
-function Invoke-Case([string]$Name, [string]$Mode, [string[]]$Selection, [int]$ExpectedExit, [string[]]$ExpectedCommands) {
+function Invoke-Case([string]$Name, [string]$Mode, [string[]]$Selection, [int]$ExpectedExit, [string[]]$ExpectedCommands,
+    [string]$ExpectedSummaryError = '') {
     Write-Fixture 'mode.txt' $Mode
     Write-Fixture 'calls.log' ''
     $evidence = Join-Path $fixture "artifacts/$Name"
@@ -95,6 +108,20 @@ function Invoke-Case([string]$Name, [string]$Mode, [string[]]$Selection, [int]$E
         Get-Content -LiteralPath (Join-Path $evidence 'summary.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     } else { $null }
     if ($Mode -eq 'skip') { Check ($report.suites[0].counts.skipped -eq 1 -and $report.suites[0].status -eq 'incomplete') '用例 skip 未记录为不完整。' }
+    if ($ExpectedSummaryError) {
+        Check ($report.suites[0].phase -eq 'run' -and $report.suites[0].status -eq 'incomplete' -and
+            $report.suites[0].error.Contains($ExpectedSummaryError)) "$Name 未报告实际汇总缺陷。"
+    }
+    if ($Mode -in @('english-summary', 'english-without-total', 'atomic-summary')) {
+        $counts = $report.suites[0].counts
+        Check ($report.suites[0].status -eq 'passed' -and $counts.passed -eq 2 -and
+            $counts.failed -eq 0 -and $counts.skipped -eq 0) "$Name 未保留完整的通过数。"
+        if ($Mode -eq 'atomic-summary') {
+            Check ($counts.total -eq 3 -and $counts.controlsPassed -eq 1) '原子写入专项的对照组和生产组未分别计数。'
+        } else {
+            Check ($counts.total -eq 2) "$Name 未记录正确总数。"
+        }
+    }
     if ($Mode -eq 'build-fail') { Check ($report.suites[0].phase -eq 'build' -and $report.suites[0].status -eq 'failed') '编译失败阶段未记录。' }
     if ($Name -eq 'external-deferred') { Check ($report.suites[0].status -eq 'deferred') '外部依赖未记 deferred。' }
     if ($Name -eq 'external-included') { Check ($report.suites[0].status -eq 'passed') '外部专项实际运行未记通过。' }
@@ -139,6 +166,14 @@ Invoke-Case 'build-failure' 'build-fail' @('-Suite', $suite) 1 @('--version', 'r
 Invoke-Case 'build-warning' 'warning' @('-Suite', $suite) 1 @('--version', 'restore', 'build')
 Invoke-Case 'run-failure' 'run-fail' @('-Suite', $suite) 1 @('--version', 'restore', 'build', 'run')
 Invoke-Case 'case-skip' 'skip' @('-Suite', $suite) 1 @('--version', 'restore', 'build', 'run')
+$runCommands = @('--version', 'restore', 'build', 'run')
+Invoke-Case 'empty-summary' 'empty-summary' @('-Suite', $suite) 1 $runCommands '没有执行用例'
+Invoke-Case 'mismatched-summary' 'mismatched-summary' @('-Suite', $suite) 1 $runCommands '用例计数与总数不符'
+Invoke-Case 'missing-summary' 'missing-summary' @('-Suite', $suite) 1 $runCommands '缺少用例汇总'
+Invoke-Case 'invalid-summary' 'invalid-summary' @('-Suite', $suite) 1 $runCommands '用例汇总格式无效'
+foreach ($summaryMode in @('english-summary', 'english-without-total', 'atomic-summary')) {
+    Invoke-Case $summaryMode $summaryMode @('-Suite', $suite) 0 $runCommands
+}
 $scriptDotnet = $fakeDotnet
 $fakeDotnet = Join-Path $fixture 'native-dotnet.cmd'
 [IO.File]::WriteAllText($fakeDotnet, '@echo off' + "`r`n" +
@@ -190,11 +225,12 @@ Check ($callerEnd -gt 0 -and $callerSource.IndexOf($callerBoundary, $callerEnd +
 $callerTail = @'
 [IO.File]::WriteAllText((Join-Path $root 'caller-output.txt'), $output)
 Write-Output ('Caller evidence: ' + $output)
-Write-Output '共 2 项，通过 2，失败 0，跳过 0'
 '@
 Write-Fixture 'tests/Momoka.NaturalContinuationCallerTests/Run-Caller.ps1' ($callerSource.Substring(0, $callerEnd) + $callerTail)
 Invoke-Case 'caller-output-preflight' 'ok' @('-Suite', 'Momoka.NaturalContinuationCallerTests') 0 @('--version')
 $callerOutput = [IO.File]::ReadAllText((Join-Path $fixture 'caller-output.txt'))
+$callerReport = Get-Content -LiteralPath (Join-Path $fixture 'artifacts/caller-output-preflight/summary.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Check ($callerReport.suites[0].status -eq 'passed' -and $null -eq $callerReport.suites[0].counts) '自管证据的 wrapper 通过时可以保留空计数。'
 Check ($callerOutput.StartsWith((Join-Path $fixture 'artifacts/r046-caller') + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and
     (Test-Path -LiteralPath $callerOutput -PathType Container)) 'Caller 未采用原允许目录内的实际新输出。'
 

@@ -90,20 +90,42 @@ function Read-CaseCounts([string]$Log) {
     )
     foreach ($pattern in $patterns) {
         $matches = [regex]::Matches($value, $pattern)
-        if ($matches.Count -gt 0) {
-            $last = $matches[$matches.Count - 1]
-            return [ordered]@{ passed = [int]$last.Groups['passed'].Value; failed = [int]$last.Groups['failed'].Value;
-                skipped = [int]$last.Groups['skipped'].Value }
-        }
+        if ($matches.Count -eq 0) { continue }
+        $last = $matches[$matches.Count - 1]
+        $passed = [int]$last.Groups['passed'].Value
+        $failed = [int]$last.Groups['failed'].Value
+        $skipped = [int]$last.Groups['skipped'].Value
+        $total = if ($last.Groups['total'].Success) { [int]$last.Groups['total'].Value }
+            else { [long]$passed + $failed + $skipped }
+        return [ordered]@{ passed = $passed; failed = $failed; skipped = $skipped; total = $total }
     }
     $atomic = [regex]::Match($value, '(?s)\{\s*"complete"\s*:\s*true,.*?"finishedAt"\s*:\s*"[^"]+"\s*\}')
     if ($atomic.Success) {
         $summary = $atomic.Value | ConvertFrom-Json
-        return [ordered]@{ passed = $summary.productPassed; failed = $summary.productFailed + $summary.controlsFailed;
-            skipped = $summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted;
-            controlsPassed = $summary.controlsPassed }
+        return [ordered]@{
+            passed = $summary.productPassed
+            failed = $summary.productFailed + $summary.controlsFailed
+            skipped = $summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted
+            total = $summary.productRequired + $summary.controlsRequired
+            controlsPassed = $summary.controlsPassed
+        }
     }
-    return $null # Some original wrappers use JSON evidence; don't invent their case totals.
+    return $null
+}
+
+function Get-CaseCountError($Counts, [bool]$Required) {
+    if ($null -eq $Counts) {
+        if ($Required) { return '缺少用例汇总。' }
+        return
+    }
+    $controlCount = if ($Counts.Contains('controlsPassed')) { $Counts.controlsPassed } else { 0 }
+    if ($Counts.total -ne ([long]$Counts.passed + $Counts.failed + $Counts.skipped + $controlCount)) {
+        return '用例计数与总数不符。'
+    }
+    if ($Counts.failed -gt 0 -or $Counts.skipped -gt 0) {
+        return '用例含失败或跳过，不能算该专项全通过。'
+    }
+    if ($Counts.passed -le 0) { return '没有执行用例。' }
 }
 
 try {
@@ -220,6 +242,7 @@ try {
             [IO.Directory]::CreateDirectory($evidence) | Out-Null
             $result = [ordered]@{ suite = $entry.id; status = 'failed'; phase = 'preflight'; counts = $null;
                 notes = $entry.notes; evidence = $evidence; error = $null }
+            $runLog = Join-Path $evidence 'run.log'
             try {
                 Write-Host "正在执行 $($entry.id)"
                 if ($entry.mode -eq 'external' -and -not $IncludeExternal) {
@@ -229,7 +252,6 @@ try {
                     continue
                 }
                 $runArguments = @(Expand-Arguments $entry $evidence)
-                $runLog = Join-Path $evidence 'run.log'
                 if ($entry.mode -eq 'external') {
                     $result.phase = 'external'
                     Invoke-Logged $hostExe (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Resolve-TreePath $entry.wrapper),
@@ -256,17 +278,29 @@ try {
                     $result.phase = 'run'
                     Invoke-Logged $dotnetPath (@('run', '--project', $project, '-c', 'Release', '--no-build', '--no-restore', '--') + $runArguments) $runLog
                 }
-                $result.counts = Read-CaseCounts $runLog
                 $result.status = 'passed'
-                if ($null -ne $result.counts -and ($result.counts.failed -gt 0 -or $result.counts.skipped -gt 0)) {
-                    $result.status = 'incomplete'
-                    $result.error = '用例含失败或跳过，不能算该专项全通过。'
-                }
             } catch {
                 $result.error = $_.Exception.Message
                 Write-Host "$($entry.id) 失败：$($result.error)"
-                if (Test-Path -LiteralPath (Join-Path $evidence 'run.log')) { $result.counts = Read-CaseCounts (Join-Path $evidence 'run.log') }
             } finally {
+                if (Test-Path -LiteralPath $runLog -PathType Leaf) {
+                    try {
+                        $result.counts = Read-CaseCounts $runLog
+                    } catch {
+                        # Child exit failures retain their original diagnostic and log.
+                        if ($result.status -eq 'passed') {
+                            $result.status = 'incomplete'
+                            $result.error = '用例汇总格式无效，详见运行日志。'
+                        }
+                    }
+                }
+                if ($result.status -eq 'passed') {
+                    $countError = Get-CaseCountError $result.counts ($entry.mode -eq 'dotnet')
+                    if ($countError) {
+                        $result.status = 'incomplete'
+                        $result.error = $countError
+                    }
+                }
                 $results.Add([pscustomobject]$result)
                 $report = [ordered]@{ root = $root; head = (Get-TreeHead $root); sdk = $sdk;
                     manifestSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Algorithm SHA256).Hash;

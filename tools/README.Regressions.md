@@ -29,7 +29,7 @@
 
 `ServerSettingsTabs.Tests` 的完整 DOM 测试需显式 Node、Playwright 和浏览器参数，本入口登记为外部前置项。`-All` 默认把它记为 `deferred` 并以 0 退出，这只是离线全绿；要得到含外部专项的全绿，加 `-IncludeExternal -ExternalNode "C:\nodejs\node.exe" -ExternalNodeModules "C:\playwright\node_modules" -ExternalBrowser "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`，结果进入同一份 `summary.json`。显式 `-Suite Momoka.ServerSettingsTabs.Tests` 而未提供前置时返回非零。不会将 `contracts` 子集冒充整套通过。`FrameInterpolationTests` 登记的是无参规则入口，原生无媒体探针另按 README 执行；各项目额外的提取器失败场景、真实 UI 或播放探针也不由本脚本冒称覆盖。
 
-每次生成本树 `artifacts/regressions/` 下新目录，可用 `-OutputDirectory` 指定本树 artifacts 下尚不存在的目录。每套保留 restore/build/run 日志，`summary.json` 记录项目、阶段、状态、错误、清单 hash 与可识别的原测试计数。原测试返回 0 但报告 case skip 时记为 incomplete、总体非零；未解析的原包装器计数保持 null，不虚构数量。套件间覆盖重叠，不相加为总用例数。清单或环境预检错误在输出创建前直接非零并说明原因。`summary.json` 的 `includeExternal` 与 `deferredExternal` 分别记录本次是否运行外部专项、哪些外部专项未运行；离线全绿的 `deferredExternal` 非空，含外部全绿的 `deferredExternal` 必须为空。
+每次生成本树 `artifacts/regressions/` 下新目录，可用 `-OutputDirectory` 指定本树 artifacts 下尚不存在的目录。每套保留 restore/build/run 日志，`summary.json` 记录项目、阶段、状态、错误、清单 hash 与可识别的原测试计数。普通测试（清单的 `dotnet`）应在运行结束后输出用例汇总，例如 `TOTAL 2; PASS 2; FAIL 0; SKIP 0`。脚本兼容现有中文、英文和原子写入专项的 JSON 汇总，原子写入专项的对照组通过数另列。用例总数须与各状态合计一致且至少有一项通过。缺少必需汇总、汇总格式无效、零项、计数不符或含失败和跳过时，子进程即使退出 0 也记为 `incomplete`，总体退出非零。包装器和外部专项可各自检查证据并以退出码报告结果，这类入口缺少可识别汇总时计数保留 `null`。套件间覆盖重叠，不相加为总用例数。清单或环境预检错误在输出创建前直接非零并说明原因。`summary.json` 的 `includeExternal` 与 `deferredExternal` 分别记录本次是否运行外部专项、哪些外部专项未运行；离线全绿的 `deferredExternal` 非空，含外部全绿的 `deferredExternal` 必须为空。
 
 这些入口只含现有匿名测试，不加载保存账号或启动产品 UI。主 Core 套件有匿名回环、测试子进程与 `SelfCheckRun` 同用户互斥锁，运行时仍需与其他自检串行。该工具不替代最终主树 UI/运行验证、发布和快捷方式交付。
 
@@ -40,4 +40,4 @@
 & ./tools/check-scripts.ps1 -Path @('./tools/run-regressions.ps1', './tools/test-run-regressions.ps1')
 ```
 
-自测复制真实 runner/manifest 到本树 artifacts 下的匿名 Git 目录，使用假 SDK 端点，不编译或运行产品。覆盖默认/List 零调用、成功、restore/build/run 失败停止次序、case skip、外部 deferred 与 -IncludeExternal 实跑、SDK rollForward 接受/拒绝、wrapper 成败、混合未知选择零构建、多套 Shell 依赖只编一次、`-ExcludeSuite` 的跳过/未知/全排除拒绝，以及遗漏新项目即拒绝。NaturalContinuationCaller 的目录回归原样执行其真实 wrapper 预检前缀，只替换后续构建端点；核对默认证据实际位于 `artifacts/r046-caller`，不放宽原守卫。日志和匿名目录保留，不递归清理用户文件。
+自测复制真实 runner/manifest 到本树 artifacts 下的匿名 Git 目录，使用假 SDK 端点，不编译或运行产品。覆盖默认/List 零调用、成功、restore/build/run 失败停止次序、跳过、零项、缺少汇总、计数不符、现有文本和 JSON 汇总格式、包装器独立证据、外部 deferred 与 -IncludeExternal 实跑、SDK rollForward 接受/拒绝、wrapper 成败、混合未知选择零构建、多套 Shell 依赖只编一次、`-ExcludeSuite` 的跳过/未知/全排除拒绝，以及遗漏新项目即拒绝。NaturalContinuationCaller 的目录回归原样执行其真实 wrapper 预检前缀，只替换后续构建端点；核对默认证据实际位于 `artifacts/r046-caller`，不放宽原守卫。日志和匿名目录保留，不递归清理用户文件。

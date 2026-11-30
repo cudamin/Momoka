@@ -15,19 +15,31 @@ namespace Momoka.SubscriptionWallFixture;
 /// </summary>
 internal static class WallTests
 {
-    internal static async Task RunAsync(List<string> failures)
+    internal static async Task<int> RunAsync(List<string> failures)
     {
-        await FilterAndSort(failures);
-        await SortPreference(failures);
-        await OrderSaveRestore(failures);
-        await BatchSelection(failures);
-        await BatchOperations(failures);
-        await Maintenance(failures);
-        await ExecutionBanner(failures);
-        await Polling(failures);
-        CardExecution(failures);
-        CardYearAboveTitle(failures);
-        await ListFailure(failures);
+        Func<List<string>, Task>[] cases =
+        [
+            FilterAndSort,
+            SortPreference,
+            OrderSaveRestore,
+            BatchSelection,
+            BatchOperations,
+            Maintenance,
+            ExecutionBanner,
+            Polling,
+            errors => RunSynchronously(CardExecution, errors),
+            errors => RunSynchronously(CardYearAboveTitle, errors),
+            ListFailure
+        ];
+        foreach (var run in cases)
+            await run(failures);
+        return cases.Length;
+
+        static Task RunSynchronously(Action<List<string>> run, List<string> errors)
+        {
+            run(errors);
+            return Task.CompletedTask;
+        }
     }
 
     private static async Task FilterAndSort(List<string> failures)
