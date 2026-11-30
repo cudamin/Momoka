@@ -1330,8 +1330,9 @@ internal static class EmbyTests
             };
 
             // 文件大小、主视频轨的高度档、视频编码大写、主音轨（默认轨）编码大写、文件名尾部的组名，
-            // 用 " · " 拼起来（详情页那行「视频：…」与播放页左上角第二行共用这一句）。
-            Assert.Equal("8.4 GB  ·  1080p  ·  HEVC  ·  AAC  ·  Studio GreenTea", PlaybackTitles.Subline(source));
+            // 用 " · " 拼起来，播放页体积的数值与单位连写。
+            Assert.Equal("8.4GB  ·  1080p  ·  HEVC  ·  AAC  ·  Studio GreenTea", PlaybackTitles.Subline(source));
+            Assert.Equal("599.1MB", PlaybackTitles.Subline(new MediaSource { Size = 628_201_882L }));
         });
 
         Test("文件信息行：名字里写明 x264/x265 时用那个写法", () =>
@@ -1522,7 +1523,7 @@ internal static class EmbyTests
                     new MediaStream { Index = 2, Type = "Audio", Codec = "dts" }
                 }
             };
-            Assert.Equal("11.5 GB  ·  1080p  ·  x264  ·  DTS  ·  WiKi", PlaybackTitles.Subline(source));
+            Assert.Equal("11.5GB  ·  1080p  ·  x264  ·  DTS  ·  WiKi", PlaybackTitles.Subline(source));
             // 进度条中间、版本菜单右列与播放信息浮层读的是 ToQualityLabel，同一份文件同一个档位。
             Assert.Equal("1080p  ·  H264  ·  11.5 GB", source.ToQualityLabel());
             // 媒体库列表的「分辨率」列与这两行同一口径（Cell 是表格视图那一格）。

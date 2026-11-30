@@ -51,7 +51,7 @@ public static class TimeFormat
         return minutes > 0 ? $"{minutes}分钟" : $"{value.Seconds}秒";
     }
 
-    public static string FileSize(long? bytes)
+    public static string FileSize(long? bytes, bool compact = false)
     {
         if (bytes is null or <= 0) return "";
         string[] units = ["B", "KB", "MB", "GB", "TB"];
@@ -63,6 +63,7 @@ public static class TimeFormat
             unit++;
         }
 
-        return unit <= 1 ? $"{value:0} {units[unit]}" : $"{value:0.#} {units[unit]}";
+        var separator = compact ? "" : " ";
+        return unit <= 1 ? $"{value:0}{separator}{units[unit]}" : $"{value:0.#}{separator}{units[unit]}";
     }
 }

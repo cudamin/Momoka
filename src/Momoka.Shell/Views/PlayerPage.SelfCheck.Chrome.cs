@@ -537,7 +537,7 @@ public sealed partial class PlayerPage
         var wasTitle = ViewModel.Title;
         var wasSubtitle = ViewModel.Subtitle;
         ViewModel.Title = "S01E05 塔 | 糟糕时间 | 算盘与麻花辫 | 飞驰而过的青春";
-        ViewModel.Subtitle = "417.7 MB  ·  1080p  ·  HEVC  ·  AAC  ·  Studio GreenTea";
+        ViewModel.Subtitle = "417.7MB  ·  1080p  ·  HEVC  ·  AAC  ·  Studio GreenTea";
         UpdateLayout();
 
         var titleText = BoundsOf(TitleText);

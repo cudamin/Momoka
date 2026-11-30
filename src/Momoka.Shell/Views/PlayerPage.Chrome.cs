@@ -1384,7 +1384,7 @@ public sealed partial class PlayerPage
             if (ViewModel.Title is not { Length: > 0 })
             {
                 ViewModel.Title = "本地动画验证";
-                ViewModel.Subtitle = "417.7 MB · 1080p · HEVC · AAC · Studio GreenTea";
+                ViewModel.Subtitle = "417.7MB · 1080p · HEVC · AAC · Studio GreenTea";
             }
         }
 

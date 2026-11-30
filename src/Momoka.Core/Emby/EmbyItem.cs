@@ -556,7 +556,7 @@ public sealed class MediaSource
 
     /// <summary>
     /// 「417.7 MB · 1080p · HEVC · HDR/DV · AAC · Studio GreenTea」—— 这一份文件的读数（文件大小、分辨率、
-    /// 视频编码、动态范围、音频格式、组名），详情页那行「视频：…」与播放页左上角第二行共用同一条字符串（用户令
+    /// 视频编码、动态范围、音频格式、组名），详情页那行「视频：…」与播放页左上角第二行共用这些字段（用户令
     /// 2026-10-09「这里显示的视频信息改为 文件大小 分辨率 视频编码 音频格式 组名，播放页面标题的也改成
     /// 一样的」；2026-10-25 起 HDR/DV 角标跟在视频编码后面，SDR 片源不多写一个字）。逐项为空即跳过，全空给
     /// 空串 —— 集成模式那一行空串＝副标题框收起。
@@ -566,12 +566,12 @@ public sealed class MediaSource
     /// 「媒体信息」表里「格 式」那行已经说了），改带音频格式与制作组。
     /// </para>
     /// </summary>
-    public string ToFileInfoLabel()
+    public string ToFileInfoLabel(bool compactSize = false)
     {
         var parts = new List<string>(6);
         var video = PrimaryVideoStream;
 
-        if (TimeFormat.FileSize(Size) is { Length: > 0 } size) parts.Add(size);
+        if (TimeFormat.FileSize(Size, compact: compactSize) is { Length: > 0 } size) parts.Add(size);
         if (video?.ResolutionLabel is { Length: > 0 } resolution) parts.Add(resolution);
         if (video is not null && VideoCodecLabel(video) is { Length: > 0 } codec) parts.Add(codec);
         if (video?.DynamicRangeLabel is { Length: > 0 } range) parts.Add(range);
