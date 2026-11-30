@@ -1,3 +1,13 @@
+## 2026-11-30 修复 Windows CI 红：R046 未同步 EmbyItem 来源钉
+
+用户附 Windows CI #76／#77 失败通知与检查详情截图。两次失败同因：`d1a1c53`（播放页体积数值与单位连写）给 `MediaSource.ToFileInfoLabel` 增加 `compactSize` 可选参数并改了两处注释，`tests/Momoka.NaturalContinuationCallerTests/SourcePins.json` 仍钉旧 `EmbyItem.cs` 哈希，`Build and repository checks` 在 `R046 SOURCE_HASH_MISMATCH` 上失败（0 警告／1 错误，约 5 分钟），`Offline regression suites` 因此 skipped。
+
+**核对。** 20 份 pin 逐一比对当前树，只有 `EmbyItem.cs` 漂移（`1a723747…` → `dc5cf55a…`）；差异只在展示读数与注释，自然接续提取的 Start／Next／NowPlaying／Leave 与 lease 控制流未动。未改提取器、断言、base/date 或其他 pin。
+
+**验证。** 先在当前树用 `dotnet build tests/.../Momoka.NaturalContinuationCallerTests.csproj -c Release --no-restore` 复现同一 `SOURCE_HASH_MISMATCH`；定点同步后，CI 同命令的全方案 Release 构建 **0 警告 0 错误**（3 分 19 秒，`artifacts/ci-build-20261130.log`），`tools/quality.ps1` **9/9**（`artifacts/quality/20261130-165545`，编译、空白、脚本、文档链接与命令、报告凭据、架构 7/7、重复率、Git 变更全过）；`Run-Caller.ps1` **89/89、0 失败 0 跳过、退出 0**（`artifacts/r046-caller/verify-20261130-165253-3422`）；`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，随后当前源重新零警告错误构建并再跑 **89/89**（`artifacts/r046-caller/extractor-20261130-165359-5554`）。首跑 `Run-Caller.ps1` 在脚本核对构建日志尾行时误判（目录 `verify-20261130-165105-3829` 内 build.log 实为 0 警告 0 错误且没有测试报告），该目录保留、不作通过证据。
+
+**边界。** 只改测试来源钉、夹具 README 与本记录，不改产品代码。修复提交在临时分支 `codex/ci-r046-pin`，按既定流程合入本地 master；**未推送**，远端 CI 仍停在失败状态，需明确上传授权后推送 master 才会重跑。
+
 ## 2026-11-30 卡片刷新、缓存淘汰和专项结果重构
 
 工作树 `C:/Users/89400/.codex/worktrees/maintenance-refactor/Momoka`，分支 `codex/maintenance-refactor`，基于 `e2d8e2b`，来源提交 `1fc87b1` 已合入本地 `master`，批次 177 待统一验证。计划 `50b2183`、卡片刷新 `58c05dd`、缓存溢出与淘汰 `92a197a`／`70fca1d`、专项汇总 `cb4a4e9`／`95d2562`。改动范围和后续热点见[维护热点与重构计划](docs/维护热点与重构计划.md)。

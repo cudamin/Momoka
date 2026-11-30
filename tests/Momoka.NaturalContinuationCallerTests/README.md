@@ -1,5 +1,9 @@
 # R046 实际 VM 自然接续 caller：无窗口回归
 
+## 2026-11-30：播放标题体积连写改动后的来源同步
+
+`d1a1c53`（播放页体积数值与单位连写）只改 `EmbyItem.cs` 的展示读数：`MediaSource.ToFileInfoLabel` 增加 `bool compactSize = false` 参数并转传 `TimeFormat.FileSize`，播放页副标题改以 `compactSize: true` 取更紧凑的写法，另同步两处 XML 注释（详情页输出不变）。本 fixture 提取的 `StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`OnNowPlayingChanged`、`LeavePlayer` 与 lease／取消控制流一字未动；20 份 pin 逐份核对，只有这一份漂移，其余 19 份一致。只定点更新 `src/Momoka.Core/Emby/EmbyItem.cs` 的 SHA256（`1a723747…` → `dc5cf55a…`），base/date、提取器与失败条件不变。同步前全方案构建在该 pin 上以 `R046 SOURCE_HASH_MISMATCH` 失败（CI #76/#77 同因），同步后 `Run-Caller.ps1` **89/89、0 失败 0 跳过、退出 0**（`artifacts/r046-caller/verify-20261130-165253-3422`）；`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，随后当前源重新零警告错误构建并再跑 **89/89**（`artifacts/r046-caller/extractor-20261130-165359-5554`）。
+
 ## 2026-11-29：独占画面菜单纯动作行标记的来源同步
 
 独占右键画面菜单对齐集成 `PictureMenu` 时，`PlayerViewModel.Events.cs` 的 `UoscMenuItem` 新增 `Plain` 标记，`BuildPictureMenuItems` 只给「版本…」「播放信息…」「弹幕设置…」三条纯动作行传入 `Plain: true`，供 uosc 按集成 `MenuFlyoutItem` 的 33px 行高绘制。本 fixture 提取的 `StartPlaybackAsync`、`NextEpisodeToAutoPlay`、`OnNowPlayingChanged`、`LeavePlayer` 与 lease／取消控制流一字未动，其余 19 份 pin 逐份核对一致。只定点更新 `src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs` 的 SHA256（`3ee801dd…` → `42ca90be…`），base/date、提取器与失败条件不变。同步后 `Run-Caller.ps1` **89/89、0 失败 0 跳过、退出 0**（`artifacts/r046-caller/verify-20261130-004913-8094`）；`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，随后当前源重新零警告错误构建并再跑 **89/89**（`artifacts/r046-caller/extractor-20261130-004944-3146`）。

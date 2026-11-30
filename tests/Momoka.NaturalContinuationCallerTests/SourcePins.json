@@ -65,7 +65,7 @@
     },
     {
       "path": "src/Momoka.Core/Emby/EmbyItem.cs",
-      "sha256": "1a723747c76929b30473117035a5fd2a3e3ce157236ea4ee22ddfde01c7cf9df"
+      "sha256": "dc5cf55a52d5a549eb4fd40f9a8ed36d018c81ca80b29c0bed0f3f238aa9c9d9"
     },
     {
       "path": "src/Momoka.Core/Playback/EpisodeNavigation.cs",
