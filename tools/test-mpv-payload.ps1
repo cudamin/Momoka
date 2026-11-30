@@ -33,19 +33,19 @@ function Save-Result([string]$Name, [bool]$Passed, [int]$ExpectedExit, $Result) 
     Write-Output ("{0}: {1}; expected={2}, actual={3}" -f $Name, $Passed, $ExpectedExit, $Result.exitCode)
 }
 
-function Invoke-Check([string]$Name, [bool]$Success, [string]$Needle = '', [switch]$SelfContained, [string]$Repository = $fixture.repository) {
-    $result = Invoke-MpvPublishFixture $check $Repository $fixture.publish -SelfContained:$SelfContained
+function Invoke-Check([string]$Name, [bool]$Success, [string]$Needle = '', [switch]$SelfContained, [string]$Repository = $fixture.repository, [switch]$DesktopPreview) {
+    $result = Invoke-MpvPublishFixture $check $Repository $fixture.publish -SelfContained:$SelfContained -DesktopPreview:$DesktopPreview
     $expected = if ($Success) { 0 } else { 1 }
     $passed = $result.exitCode -eq $expected -and ($Needle.Length -eq 0 -or $result.output.Contains($Needle))
     Save-Result $Name $passed $expected $result
 }
 
-function Invoke-FileMutation([string]$Name, [string]$Path, [scriptblock]$Mutation, [string]$Needle) {
+function Invoke-FileMutation([string]$Name, [string]$Path, [scriptblock]$Mutation, [string]$Needle, [switch]$DesktopPreview) {
     $target = Assert-FixtureTarget $Path
     $bytes = if (Test-Path -LiteralPath $target -PathType Leaf) { [IO.File]::ReadAllBytes($target) } else { $null }
     try {
         & $Mutation $target
-        Invoke-Check $Name $false $Needle
+        Invoke-Check $Name $false $Needle -DesktopPreview:$DesktopPreview
     } finally {
         if ($null -ne $bytes) { [IO.File]::WriteAllBytes($target, $bytes) }
         elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath (Assert-FixtureTarget $target) -Force }
@@ -83,6 +83,42 @@ Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejec
 
 Invoke-Check 'complete synthetic approved payload' $true
 Invoke-Check 'complete synthetic self-contained payload' $true -SelfContained
+# 桌面体验只允许缺失精确路径的 libmpv；其余依赖、资源和批准摘要仍执行真实 verifier。
+$previewNative = Assert-FixtureTarget (Join-Path $fixture.publish 'libmpv-2.dll')
+$previewNativeSource = Assert-FixtureTarget (Join-Path $fixture.repository 'libmpv-2.dll')
+$previewNativeBytes = [IO.File]::ReadAllBytes($previewNative)
+$previewNativeSourceBytes = [IO.File]::ReadAllBytes($previewNativeSource)
+try {
+    Remove-Item -LiteralPath $previewNative, $previewNativeSource
+    Invoke-Check 'desktop preview accepts missing libmpv source and payload' $true -DesktopPreview
+    Invoke-Check 'self-contained desktop preview accepts missing libmpv only' $true -SelfContained -DesktopPreview
+    Invoke-Check 'ordinary verifier still rejects missing preview libmpv' $false 'libmpv-2.dll'
+    foreach ($name in @('Momoka.dll', 'Momoka.Core.dll', 'Momoka.pri', 'vulkan-1.dll', 'LICENSE.LGPL-3.0.txt')) {
+        Invoke-FileMutation ('desktop preview still requires ' + $name) (Join-Path $fixture.publish $name) {
+            param($target); Remove-Item -LiteralPath $target
+        } $name -DesktopPreview
+    }
+    Invoke-FileMutation 'desktop preview rejects corrupt supplied libmpv bytes' $previewNative {
+        param($target); $bytes = [byte[]]$previewNativeBytes.Clone(); $bytes[0] = $bytes[0] -bxor 1
+        [IO.File]::WriteAllBytes($target, $bytes)
+    } 'SHA256' -DesktopPreview
+    Invoke-FileMutation 'desktop preview rejects unapproved nested DLL' (Join-Path $fixture.publish 'deep\preview-extra.dll') {
+        param($target); [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
+        [IO.File]::WriteAllText($target, 'unapproved preview dependency')
+    } 'preview-extra.dll' -DesktopPreview
+} finally {
+    [IO.File]::WriteAllBytes($previewNative, $previewNativeBytes)
+    [IO.File]::WriteAllBytes($previewNativeSource, $previewNativeSourceBytes)
+}
+$previewMarker = Assert-FixtureTarget (Join-Path $fixture.publish 'desktop-preview.json')
+try {
+    [IO.File]::WriteAllText($previewMarker, '{"purpose":"desktop-preview"}', $encoding)
+    Invoke-Check 'desktop preview marker rejects ordinary verification even with full native payload' $false '桌面体验件'
+    $direct = Invoke-MpvPublishFixture (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') $fixture.repository $fixture.publish
+    Save-Result 'direct native verifier rejects desktop preview marker' ($direct.exitCode -eq 1 -and $direct.output.Contains('桌面体验件')) 1 $direct
+    Invoke-Check 'explicit desktop preview accepts marked complete payload' $true -DesktopPreview
+} finally { Remove-Item -LiteralPath $previewMarker }
+Invoke-Check 'complete synthetic payload restored after desktop preview checks' $true
 foreach ($entry in $approved.files | Where-Object { $_.path.StartsWith('mpv-ui/') }) {
     Invoke-FileMutation ('missing UI ' + $entry.path) (Join-Path $fixture.publish $entry.path.Replace('/', '\')) {
         param($target); Remove-Item -LiteralPath $target

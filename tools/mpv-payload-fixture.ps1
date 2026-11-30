@@ -252,12 +252,13 @@ function New-MpvPayloadFixture([string]$RepositoryRoot, [string]$FixtureRoot) {
     [pscustomobject]@{ repository=$repository; publish=$publish; manifest=$manifestPath; fixture=$fixture; nativeIsSynthetic=$true }
 }
 
-function Invoke-MpvPublishFixture([string]$Check, [string]$RepositoryRoot, [string]$PublishRoot, [switch]$SelfContained) {
+function Invoke-MpvPublishFixture([string]$Check, [string]$RepositoryRoot, [string]$PublishRoot, [switch]$SelfContained, [switch]$DesktopPreview) {
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
         $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $Check, '-PublishRoot', $PublishRoot, '-RepositoryRoot', $RepositoryRoot)
         if ($SelfContained) { $arguments += '-SelfContained' }
+        if ($DesktopPreview) { $arguments += '-DesktopPreview' }
         $lines = @(& powershell @arguments 2>&1)
         $code = $LASTEXITCODE
     } finally { $ErrorActionPreference = $saved }
