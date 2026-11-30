@@ -6,7 +6,7 @@
 
 **验证。** 先在当前树用 `dotnet build tests/.../Momoka.NaturalContinuationCallerTests.csproj -c Release --no-restore` 复现同一 `SOURCE_HASH_MISMATCH`；定点同步后，CI 同命令的全方案 Release 构建 **0 警告 0 错误**（3 分 19 秒，`artifacts/ci-build-20261130.log`），`tools/quality.ps1` **9/9**（`artifacts/quality/20261130-165545`，编译、空白、脚本、文档链接与命令、报告凭据、架构 7/7、重复率、Git 变更全过）；`Run-Caller.ps1` **89/89、0 失败 0 跳过、退出 0**（`artifacts/r046-caller/verify-20261130-165253-3422`）；`Test-SourceExtraction.ps1` **10 个反例均按预期退出 1**，随后当前源重新零警告错误构建并再跑 **89/89**（`artifacts/r046-caller/extractor-20261130-165359-5554`）。首跑 `Run-Caller.ps1` 在脚本核对构建日志尾行时误判（目录 `verify-20261130-165105-3829` 内 build.log 实为 0 警告 0 错误且没有测试报告），该目录保留、不作通过证据。
 
-**边界。** 只改测试来源钉、夹具 README 与本记录，不改产品代码。修复提交在临时分支 `codex/ci-r046-pin`，按既定流程合入本地 master；**未推送**，远端 CI 仍停在失败状态，需明确上传授权后推送 master 才会重跑。
+**边界。** 只改测试来源钉、夹具 README 与本记录，不改产品代码。修复提交 `e39aa53` 在临时分支 `codex/ci-r046-pin`，已 `--no-ff` 合入本地 master（合并提交 `6b80ac2`）并删除分支；**未推送**，远端 CI 仍停在失败状态，需明确上传授权后推送 master 才会重跑。
 
 ## 2026-11-30 卡片刷新、缓存淘汰和专项结果重构
 
