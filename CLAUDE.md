@@ -154,6 +154,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 按任务选用仓库内的技能。通用技能与本文件相冲突时，遵循本文件。
 
+- 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
 - Fluent 2 界面设计、开发判据与验收读 [Fluent 2 设计与验收](.claude/skills/fluent2-design/SKILL.md)，运行场景沿用验证矩阵。
 - 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
