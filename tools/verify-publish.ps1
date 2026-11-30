@@ -5,6 +5,8 @@ param(
 
     [switch]$SelfContained,
 
+    [switch]$DesktopPreview,
+
     [string]$RepositoryRoot
 )
 
@@ -22,7 +24,10 @@ $root = (Resolve-Path -LiteralPath $PublishRoot).Path
 Require-File (Join-Path $root 'Momoka.exe') '主程序'
 Require-File (Join-Path $root 'Momoka.deps.json') '依赖清单'
 Require-File (Join-Path $root 'Momoka.runtimeconfig.json') '运行时配置'
-Require-File (Join-Path $root 'libmpv-2.dll') '内置 libmpv'
+if (-not $DesktopPreview -and (Test-Path -LiteralPath (Join-Path $root 'desktop-preview.json'))) {
+    throw '发布验证失败：桌面体验件不能作为完整发行包；请重新执行不带 -DesktopPreview 的发布。'
+}
+if (-not $DesktopPreview) { Require-File (Join-Path $root 'libmpv-2.dll') '内置 libmpv' }
 # libmpv-2.dll 的静态导入里唯一一个不属于 Windows 的 dll（2026-09-04 起来自仓库的 assets\mpv-runtime，
 # 从前是从用户自己那套便携版 mpv 里现拷的）。缺了它 libmpv 连加载都失败，一帧都放不出来 —— 而四道闸门
 # 里没有一关会真的起播，所以这一行是它唯一的守卫。
@@ -91,7 +96,9 @@ $hookCount = @($expectedShaders | Where-Object { $_.Extension -eq '.hook' }).Cou
 
 # R-067：完整 shipping 清单逐路径/size/SHA256 核验 UI、原生内核及 LICENSE/NOTICE 批准来源。
 # 不从待供应 DLL 生成批准值，不影响用户外部 mpv；无真实批准载荷就拒绝真实发布。
-$mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') -PublishRoot $root -RepositoryRoot $repositoryPath -SelfContained:$SelfContained
+$payloadVerification = @{ PublishRoot = $root; RepositoryRoot = $repositoryPath; SelfContained = $SelfContained }
+if ($DesktopPreview) { $payloadVerification.DesktopPreview = $true }
+$mpvPayload = & (Join-Path $PSScriptRoot 'verify-mpv-payload.ps1') @payloadVerification
 
 # Momoka.pri 必须把框架那几份 .pri 并进来，否则程序在 App.xaml 那一步就崩：
 # 「Cannot locate resource from 'ms-appx:///Microsoft.UI.Xaml/Themes/themeresources.xaml'」。
@@ -142,4 +149,8 @@ if (Test-Path -LiteralPath $solution -PathType Leaf) {
 
 $files = @(Get-ChildItem -LiteralPath $root -Recurse -File)
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum
+if ($DesktopPreview) {
+    Write-Output ("桌面体验验证通过：{0} 个文件，{1:N1} MB；资源、许可与依赖校验通过，libmpv 省略={2}。未验证播放，不作为完整闸门 3 或发行包验收。" -f $files.Count, ($bytes / 1MB), $mpvPayload.omittedLibMpv)
+    return
+}
 Write-Output ("发布验证通过：{0} 个文件，{1:N1} MB，{2} 个 GLSL、{3} 个 HOOK 着色器（含许可逐文件校验）；批准 mpv 清单 {4} 个文件（{5} 个 UI、{6} 个 native），来源 {7}。" -f $files.Count, ($bytes / 1MB), $shaderCount, $hookCount, $mpvPayload.fileCount, $mpvPayload.uiCount, $mpvPayload.nativeCount, $mpvPayload.approvalId)

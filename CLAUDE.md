@@ -19,7 +19,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 - 从 `git rev-parse --show-toplevel` 确认本树，检查分支、HEAD、暂存区和未提交差异。编译、测试、发布及取证都用这一棵树。跨树或相关配置变化时重新核对。
 - 改 C#、XAML 或构建依赖前，读 [编码配置](.editorconfig)、受影响的项目及测试 `.csproj`、[SDK 选择](global.json)、[共享构建属性](Directory.Build.props)和适用的导入文件。还原用[仓库包源](nuget.config)。核对实际选中的 SDK 与前滚策略（仓库工具常用 `$HOME/.dotnet/dotnet.exe`、`py` 与 Windows `powershell`；涉及 `Appx`/WindowsAppRuntime 查询须用 `powershell`）、目标框架和架构（桌面 Shell 为 `x64`），按[开发与验证现行规范](docs/开发与验证.md#现行规范先读这里)运行 Release 构建（历史命令见[标准命令](docs/开发与验证.md#标准命令)）。
-- 新工作树、包源或版本变更先还原；未跟踪的原生库（如 `libmpv-2.dll`）不会自动带入新工作树。脚本从仓库根或显式参数定位工具和产物，工作树、发布目录与 mpv 载荷须为普通路径（禁止符号链接、联接点等 `ReparsePoint`），禁止把开发机绝对路径、用户目录内容或上次的 `bin/obj/artifacts` 当成隐式依赖。缺 SDK、原生库、匿名夹具或外部浏览器时，如实记录缺件及受阻的检查（涉及发布需显式提供与清单一致的 `libmpv-2.dll`）。
+- 新工作树、包源或版本变更先还原；未跟踪的原生库（如 `libmpv-2.dll`）不会自动带入新工作树。脚本从仓库根或显式参数定位工具和产物，工作树、发布目录与 mpv 载荷须为普通路径（禁止符号链接、联接点等 `ReparsePoint`），禁止把开发机绝对路径、用户目录内容或上次的 `bin/obj/artifacts` 当成隐式依赖。缺 SDK、原生库、匿名夹具或外部浏览器时，如实记录缺件及受阻的检查。完整发布需显式提供与清单一致的 `libmpv-2.dll`；无播放相关改动的本地桌面体验可按下方 `-DesktopPreview` 入口不带此 DLL。
 
 ## 分层与代码风格
 
@@ -101,7 +101,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 | 级别和触发条件 | 必做检查与通过条件 |
 | --- | --- |
 | 提交级 · 每个逻辑变更 | 编译受影响项目及测试，0 警告、0 错误，运行覆盖改动的用例，核对预期用例确已执行并检查待提交差异。纯文档做内容、链接、命令和格式检查。仅测试或非随包检查工具运行自身受影响的成功与失败路径，不发布应用。 |
-| 批次级 · 日常收尾 | 补齐受影响的编译、单测、格式、架构和脚本检查。日常 UI 默认不跑探针或验收截图；改可见界面的批次只跑受影响分区（`tools/probe-gate.ps1`），红项当批修复或更新断言，全量探针不在日常批次跑。涉及运行产物时，在上述检查及适用的最小加载检查通过且备齐清单一致的 `libmpv-2.dll` 后自动发布本树、刷新快捷方式（缺 `libmpv-2.dll` 时禁止绕过发布，记为受阻）。其余运行验收写入[待交付批次台账](docs/待交付批次.md)，体验刷新不销账。仅合并不触发全量验证、探针或发布。 |
+| 批次级 · 日常收尾 | 补齐受影响的编译、单测、格式、架构和脚本检查。日常 UI 默认不跑探针或验收截图；改可见界面的批次只跑受影响分区（`tools/probe-gate.ps1`），红项当批修复或更新断言，全量探针不在日常批次跑。涉及运行产物时，在上述检查及适用的最小加载检查通过后自动发布本树、刷新快捷方式。完整发布需备齐清单一致的 `libmpv-2.dll`，完整发布缺 `libmpv-2.dll` 时禁止绕过发布；无播放相关改动的本地桌面体验可使用下方 `-DesktopPreview` 入口。其余运行验收写入[待交付批次台账](docs/待交付批次.md)，体验刷新不销账。仅合并不触发全量验证、探针或发布。 |
 | 统一交付级 · 用户明确要求统一验证或交付 | 先按目标提交筛选已纳入的未销账批次，在最终整合代码重编译，跑闸门 2（主测试已在同一构建单独通过时，全量回归可加 `-ExcludeSuite Momoka.Tests` 并在 `summary.json` 核对 `excluded`）、受影响的运行检查/探针和截图，完成闸门 3。默认用最终 master，指定分支只记分支结果。只合并目的、条件和预期都相同的检查，每个独有行为仍须验收。 |
 | 四闸全验 · 发新版本、升级依赖或分析器、用户明确要求全验 | 在同一最终代码上完成下列四闸及适用的运行验收。全量探针可与打包并行或单独排期（干净桌面），报告归档 `artifacts/probes/`；以上一次同分区报告为基线，只按新增红阻断，既有红逐条登记，不得笼统称全绿。对外发布另须明确上传授权。任何必需项失败、跳过或未执行都阻断对应交付。 |
 
@@ -109,11 +109,13 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 **探针分层。** 批次和统一交付只跑改动覆盖的 `--probe-section` 分区，用 `tools/probe-gate.ps1`（`-Profile` 选预设，或 `-Section` 精确点名）；四闸全验才跑全量。报告写入 `artifacts/probes/`，写明实际分区和未跑项；分区结果不能冒充全量。
 
+**本地桌面体验。** 无播放相关改动时，可用 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 媒体库悬停` 发布本树并刷新分支快捷方式；名称按本次改动更换。`-DesktopPreview` 默认输出 `artifacts/desktop-preview/publish/win-x64`，与正式发布目录分开，允许不带 `libmpv-2.dll`；若实际带入仍须校验批准的大小与哈希。它隐含 `-NoArchive`，禁止与 `-Store`、`-Msix`、`-Sign`、`-CertPath`、`-CertPassword`、`-Timestamp` 或 `-SkipPublish` 合用；其他资源、许可和依赖仍须验证。目录生成 `desktop-preview.json`，默认正式验证遇到该标记即拒绝。该结果只供本地界面体验，不代表完整闸门 3 或播放检查通过，不能用于安装包、签名包或对外发行。完整正式发布的默认入口仍要求原有批准载荷。
+
 | 闸门 | 验收依据 |
 | --- | --- |
 | 1 构建与质量 | `tools/quality.ps1` 是完整入口。用当前源码构建，0 警告、0 错误，各子检查通过。`-SkipBuild` 或 `-SkipDuplication` 仅供定位。架构和重复率预算以实际脚本为准，重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由，禁止为凑指标拆碎清晰逻辑。 |
 | 2 测试 | 当前 Release 测试及 Core 编译成功才可 `--no-build`（含反射夹具时须同编 x64 Release Shell）。主测试退出 0、失败 0、跳过 0。使用 `tools/run-regressions.ps1` 时，离线 `-All` 可能把外部 DOM 记为 `deferred`，完整闸门须用 `-All -IncludeExternal` 实跑，核对 `summary.json` 无延期、跳过、失败及遗漏。主测试已在同一 Release 构建单独通过时，可加 `-ExcludeSuite Momoka.Tests` 排除重复套件；`summary.json` 的 `excluded` 必须与命令行一致，排除只允许用于已单独执行且同一构建的套件。新增主测试接入完整主运行器，独立专项接入[专项清单](tools/regression-suites.json)，按[专项说明](tools/README.Regressions.md)运行。 |
-| 3 发布与快捷方式 | 用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。主树用 `Momoka.lnk`；临时分支通过 `-ShortcutName`（或 `tools/shortcut.ps1`）传 `<中文简述>`，不带 `Momoka-` 前缀，也不带扩展名，仅允许字母、数字、`. _ -`（无空格或标点），`<中文简述>` 用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除且禁止覆盖主树快捷方式。 |
+| 3 发布与快捷方式 | 完整闸门用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过完整 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。上方 `-DesktopPreview` 本地体验不算本闸通过。主树用 `Momoka.lnk`；临时分支通过 `-ShortcutName`（或 `tools/shortcut.ps1`）传 `<中文简述>`，不带 `Momoka-` 前缀，也不带扩展名，仅允许字母、数字、`. _ -`（无空格或标点），`<中文简述>` 用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除且禁止覆盖主树快捷方式。 |
 | 4 自检 | 在本次发布件上运行 `tools/selfcheck-diff.ps1`（对照[自检基线](docs/selfcheck-baseline.txt)并调用 `check-report-credentials.py --file` 查凭据），核对失败、缺项和通过降级。`-Log` 只比较既有报告。复核新增、改名或退役的检查后才逐行更新基线，禁止靠接纳失败洗绿。 |
 
 **证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。`--probe-section` 读 `shell-probe-scope.txt`，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检默认副屏，单屏回退。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。

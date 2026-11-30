@@ -7,6 +7,22 @@ internal static class HomeLibraryCoverStaticTests
 {
     internal static void Register()
     {
+        Test("主页媒体库悬停：覆盖封面共用绘制，换卡和收起释放监听", () =>
+        {
+            var preview = Source("CardPreview.xaml.cs");
+            Assert.Contains("PosterCard.CreateLibraryCover(card)", preview);
+            Assert.Contains("card.PropertyChanged += OnLibraryCoverCardChanged;", preview);
+            Assert.Contains("_card.PropertyChanged -= OnLibraryCoverCardChanged;", preview);
+            Assert.Contains("PreviewLibraryCoverHost.Content = null;", preview);
+            Assert.Contains("ActualThemeChanged=\"OnPreviewLibraryCoverThemeChanged\"", Source("CardPreview.xaml"));
+        });
+        Test("主页媒体库悬停：订阅入口允许预览，详情动作交回主页导航", () =>
+        {
+            var source = Source("PosterCard.xaml.cs");
+            Assert.Contains("!card.IsNavigation || card.IsSubscriptionLibrary", source);
+            var home = Source("HomePage.xaml.cs");
+            Assert.Contains("args.Action == CardAction.Details) ViewModel.Open(navigation)", home);
+        });
         Test("主页媒体库静态封面：保留两种构图及无图、高对比和纯文字回退", () =>
         {
             var source = Source("PosterCard.LibraryCover.cs");

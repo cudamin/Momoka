@@ -8,6 +8,9 @@ param(
 
     [switch]$FrameworkDependent,
 
+    # 本地桌面体验：未改播放功能时可省略 libmpv，独立输出且不生成分发包。
+    [switch]$DesktopPreview,
+
     [switch]$Msix,
 
     # 打 Microsoft Store 上架包：包身份换成 Partner Center 预留的那一组（tools\store-identity.json），
@@ -65,7 +68,16 @@ $project = Join-Path $repo 'src\Momoka.Shell\Momoka.Shell.csproj'
 $verify = Join-Path $PSScriptRoot 'verify-publish.ps1'
 $shortcutScript = Join-Path $PSScriptRoot 'shortcut.ps1'
 
-if ([string]::IsNullOrWhiteSpace($OutputRoot)) { $OutputRoot = Join-Path $repo 'artifacts' }
+if ($DesktopPreview) {
+    if ($Msix -or $Store -or $Sign -or $SkipPublish -or $PSBoundParameters.ContainsKey('CertPassword') -or
+        -not [string]::IsNullOrWhiteSpace($CertPath) -or -not [string]::IsNullOrWhiteSpace($Timestamp)) {
+        throw '-DesktopPreview 仅用于本地桌面体验，不能与 -Msix / -Store / -Sign / -CertPath / -CertPassword / -Timestamp / -SkipPublish 同时使用。'
+    }
+    $NoArchive = $true
+}
+if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
+    $OutputRoot = if ($DesktopPreview) { Join-Path $repo 'artifacts\desktop-preview' } else { Join-Path $repo 'artifacts' }
+}
 
 # -Store 是 -Msix 的一个变体，不是并列的另一件事：它只换身份、去签名，其余（暂存、图标、清单版本号）全同。
 if ($Store) { $Msix = $true }
@@ -128,7 +140,7 @@ foreach ($asset in @('assets\shaders', 'assets\mpv-runtime\vulkan-1.dll')) {
 }
 
 $libMpv = Join-Path $repo 'libmpv-2.dll'
-if (-not (Test-Path -LiteralPath $libMpv -PathType Leaf)) {
+if (-not $DesktopPreview -and -not (Test-Path -LiteralPath $libMpv -PathType Leaf)) {
     throw "找不到 $libMpv。请先把与当前 x64 构建匹配的 libmpv-2.dll 放到仓库根目录。"
 }
 
@@ -227,7 +239,16 @@ if ($SkipPublish) {
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCODE。" }
 }
 
-& $verify -PublishRoot $publishRoot -RepositoryRoot $repo -SelfContained:$selfContained
+$verification = @{ PublishRoot = $publishRoot; RepositoryRoot = $repo; SelfContained = $selfContained }
+if ($DesktopPreview) {
+    # 显式标记，即使后来补上 DLL，正式验证和安装包仍拒绝复用本地体验件。
+    $previewMetadata = [ordered]@{ schemaVersion = 1; desktopPreview = $true; playbackVerified = $false;
+        omittedLibMpv = -not (Test-Path -LiteralPath (Join-Path $publishRoot 'libmpv-2.dll') -PathType Leaf) }
+    [IO.File]::WriteAllText((Join-Path $publishRoot 'desktop-preview.json'),
+        ($previewMetadata | ConvertTo-Json).Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    $verification.DesktopPreview = $true
+}
+& $verify @verification
 if ($LASTEXITCODE -ne 0) { throw '发布验证失败。' }
 
 if ($NoArchive) {

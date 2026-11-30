@@ -118,11 +118,14 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(preview);
                     await UntilAsync(() => pending.Count >= 1);
                     var old = pending.ToArray()[0];
+                    var scrollWatch = Get<PreviewScrollWatch>(poster, "_previewScrollWatch");
+                    Require(Get<List<ScrollViewer>>(scrollWatch, "_viewers").Contains(scroll), "展开后未监听卡片所在滚动视图");
                     popup.IsOpen = false;
                     await UntilAsync(() => !Get<bool>(poster, "_previewOpen")
                         && Get<CancellationTokenSource?>(poster, "_previewArtwork") is null);
-                    Require(Get<List<ScrollViewer>>(poster, "_previewScrolls").Count == 0, "关闭后仍保留滚动监听");
+                    Require(Get<List<ScrollViewer>>(scrollWatch, "_viewers").Count == 0, "关闭后仍保留滚动监听");
                     Require(ShowPreview() == card.Title, "关闭后无法重新打开");
+                    Require(Get<List<ScrollViewer>>(scrollWatch, "_viewers").Contains(scroll), "重新展开后未恢复滚动监听");
                     await LayoutAsync(preview);
                     await UntilAsync(() => pending.Count >= 2);
                     var image = Get<Image>(preview, "PreviewImage");
