@@ -84,7 +84,10 @@ internal sealed partial class ShellNavigationProbe
             clearButton.StartBringIntoView();
             await LayoutAsync(page);
             var clearPeer = new ButtonAutomationPeer(clearButton);
-            Require(clearPeer.GetName() == "清除旧令牌", "清除旧令牌按钮没有可访问名称");
+            // 事实行的按钮名是「标签，动作」（SettingFactRow.ActionAutomationName，2026-11-26 起为了让读屏
+            // 一次听清这是哪一行），不是光秃秃的动作名；照它自己拼出来的那串比，才是这条断言该问的事。
+            Require(clearPeer.GetName() == clearRow.DisplayLabel + "，" + clearRow.DisplayActionLabel,
+                "清除旧令牌按钮没有可访问名称");
             Require(clearButton.Focus(FocusState.Keyboard), "清除旧令牌按钮无法取得键盘焦点");
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), clearButton));
             await WaitForClientWidthAsync();

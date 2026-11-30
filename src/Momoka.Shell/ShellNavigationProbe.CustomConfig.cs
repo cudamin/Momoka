@@ -16,6 +16,10 @@ internal sealed partial class ShellNavigationProbe
         const string toggleName = "启用自定义 mpv.conf";
         const string pathName = "mpv.conf 路径";
         const string path = @"C:\配置文件\portable_config\mpv.conf";
+        // 2026-11-29 起出厂管线是集成（用户令「把集成模式改成默认」），而这张卡只在独占档下才有开关 ——
+        // 集成档里它还在，但那一项已经换成只读的「关」。这组检查的问句始终是「切档时卡与开关怎么变」，
+        // 不是「出厂档是什么」，所以先显式落回独占再开测，免得断言跟着出厂默认值飘。
+        fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
         await page.ViewModel.ReloadAsync();
         page.SelectedCategory = "播放器";
         await SettleAsync();

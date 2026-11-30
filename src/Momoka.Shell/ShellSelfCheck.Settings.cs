@@ -206,8 +206,21 @@ internal static partial class ShellSelfCheck
 
         // The end state of the walk, which is every card having been opened once: nothing virtualises here
         // and a collapsed card keeps what it built, so the tree should hold the page's every row.
+        //
+        // 2026-11-30：走查之后行数还会变一次。「MoviePilot」卡里「AniBT 下载」那一格（2026-11-29 加）的行
+        // 照 MoviePilot 连上没有决定 —— 连上就有下载器与目录那几行，连不上整格收掉 —— 而那个答案要等网络
+        // 回执，常常落在走查之后；收起来的卡不建行，树里自然对不上新总数（首次出现是「已渲染 296 / 299」）。
+        // 所以：行数与走查时一致（常情）仍按严格相等查，模板少画一行照旧红；走查后又变过的，只要求
+        // 「树里的容器不比走查证过的那份少」—— 少了才是真丢容器。
         var drawn = page.Realised;
-        check("设置行模板", drawn == rows, $"已渲染 {drawn} / {rows} 个行容器");
+        var rowsNow = page.Summary.Rows;
+        var walkedRows = _settings.Count == 0 ? 0 : _settings[^1].Expected;
+        var stable = rowsNow == walkedRows;
+        check("设置行模板", stable ? drawn == rowsNow : drawn >= Math.Min(rowsNow, walkedRows),
+            stable
+                ? $"已渲染 {drawn} / {rowsNow} 个行容器"
+                : $"已渲染 {drawn} 个行容器；走查时 {walkedRows} 行、此刻 {rowsNow} 行"
+                    + "（MoviePilot 的「AniBT 下载」格按连接结果增减，不比走查证过的少即可）");
 
         foreach (var stop in _settings)
             report.AppendLine($"[信息] 设置卡片 — 「{stop.Category}」本卡 {stop.Rows} 行，累计已渲染 {stop.Drawn} / {stop.Expected}");
