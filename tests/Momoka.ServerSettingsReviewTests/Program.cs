@@ -57,6 +57,7 @@ foreach (var returnedId in new[] { "server-a", "server-b" })
     }
 Console.WriteLine(JsonSerializer.Serialize(new { passed = 4, actualNetworkRequests = 0, observations }, new JsonSerializerOptions { WriteIndented = true }));
 
+var passed = observations.Count;
 foreach (var returnedId in new[] { "", "server-b" })
     foreach (var hasAccount in new[] { false, true })
     {
@@ -76,19 +77,36 @@ foreach (var returnedId in new[] { "", "server-b" })
             throw new InvalidOperationException("Empty identity or account-free probe broke the saved identity contract");
         if (handler.TokenRequests != 0 || handler.PasswordRequests != 0)
             throw new InvalidOperationException("Connection test sent credentials");
+        passed++;
     }
-Console.WriteLine("R28: 8 anonymous connection-test and restore cases passed.");
-await PlexDiscovery.RunAsync();
-await PermissionCache.RunAsync();
-await PlexSearch.RunAsync();
-await FnNasArtwork.RunAsync();
-DisplaySettings.Run();
-await NotificationEditor.RunAsync();
-await NotificationSaveRecovery.RunAsync();
-await NotificationAvailability.RunAsync();
-NotificationProbeTests.Run();
-await MetadataEditor.RunAsync();
-ReviewEditorProbeContract.Run();
+Console.WriteLine($"R28: {passed} anonymous connection-test and restore cases passed.");
+
+Func<Task>[] cases =
+[
+    PlexDiscovery.RunAsync,
+    PermissionCache.RunAsync,
+    PlexSearch.RunAsync,
+    FnNasArtwork.RunAsync,
+    () => RunSynchronously(DisplaySettings.Run),
+    NotificationEditor.RunAsync,
+    NotificationSaveRecovery.RunAsync,
+    NotificationAvailability.RunAsync,
+    () => RunSynchronously(NotificationProbeTests.Run),
+    MetadataEditor.RunAsync,
+    () => RunSynchronously(ReviewEditorProbeContract.Run)
+];
+foreach (var run in cases)
+{
+    await run();
+    passed++;
+}
+Console.WriteLine($"TOTAL {passed}; PASS {passed}; FAIL 0; SKIP 0");
+
+static Task RunSynchronously(Action run)
+{
+    run();
+    return Task.CompletedTask;
+}
 
 sealed class OpaqueProtector : ISecretProtector
 {

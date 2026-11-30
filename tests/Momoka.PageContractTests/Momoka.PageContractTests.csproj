@@ -36,6 +36,7 @@
     <Compile Include="..\Momoka.Tests\ToolbarIconTests.cs" Link="ToolbarIconTests.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Theme\SystemManagedThemeRole.cs" Link="Production\SystemManagedThemeRole.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardShelf.cs" Link="Production\CardShelf.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardRefresh.cs" Link="Production\CardRefresh.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\CardCollection.cs" Link="Production\CardCollection.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\BannerSlide.cs" Link="Production\BannerSlide.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Media\PosterCache.cs" Link="Production\PosterCache.cs" />

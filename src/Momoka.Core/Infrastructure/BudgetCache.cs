@@ -5,22 +5,18 @@ namespace Momoka.Infrastructure;
 /// <summary>
 /// A cache bounded by the total size its entries claim, rather than by how many there are.
 /// <para>
-/// <see cref="LruCache{TKey,TValue}"/> counts entries because the decoded posters it holds are all about the
-/// same size. A carousel backdrop is not: the same request comes back as 1280×720 or 1280×1600 depending
-/// on what the server stored, and the decoded surface follows. A count cap would let eight panoramas hold
-/// a hundred megabytes, so this one asks the value for its cost and evicts by that.
+/// Image caches use this when the cost per entry varies. A carousel backdrop can come back as 1280×720
+/// or 1280×1600 depending on what the server stored, and the decoded surface follows.
 /// </para>
 /// <para>
-/// The caller supplies the cost because only it knows what the value keeps alive. The cache never calls
-/// the cost function under a lock it did not create for that value; the function must be quick and must
-/// not re-enter this cache.
+/// The caller supplies the cost because only it knows what the value keeps alive. The cache evaluates
+/// the cost function before taking its lock.
 /// </para>
 /// </summary>
 public sealed class BudgetCache<TKey, TValue>
     where TKey : notnull
 {
-    private readonly Dictionary<TKey, LinkedListNode<Entry>> _entries = [];
-    private readonly LinkedList<Entry> _order = new();
+    private readonly LeastRecentlyUsedEntries<TKey, CostedValue> _entries = new();
     private readonly object _gate = new();
     private readonly Func<TValue, long> _cost;
     private long _bytes;
@@ -63,7 +59,7 @@ public sealed class BudgetCache<TKey, TValue>
     {
         get
         {
-            lock (_gate) return _order.Select(entry => entry.Key).ToList();
+            lock (_gate) return _entries.Keys;
         }
     }
 
@@ -71,14 +67,13 @@ public sealed class BudgetCache<TKey, TValue>
     {
         lock (_gate)
         {
-            if (!_entries.TryGetValue(key, out var node))
+            if (!_entries.TryGet(key, out var entry))
             {
                 value = default!;
                 return false;
             }
 
-            Promote(node);
-            value = node.Value.Value;
+            value = entry.Value;
             return true;
         }
     }
@@ -94,24 +89,18 @@ public sealed class BudgetCache<TKey, TValue>
 
         lock (_gate)
         {
-            if (_entries.TryGetValue(key, out var existing))
-            {
-                Detach(existing);
-                _entries.Remove(key);
-            }
+            RemoveEntry(key);
 
             if (CapacityBytes <= 0 || cost > CapacityBytes) return false;
 
-            var node = new LinkedListNode<Entry>(new Entry(key, value, cost));
-            _order.AddFirst(node);
-            _entries[key] = node;
-            _bytes += cost;
-
-            while (_bytes > CapacityBytes && _order.Last is { } oldest)
+            // Compare the remaining space before adding so two valid costs cannot overflow a long.
+            while (cost > CapacityBytes - _bytes && _entries.TryRemoveOldest(out var oldest))
             {
-                Detach(oldest);
-                _entries.Remove(oldest.Value.Key);
+                _bytes -= oldest.Cost;
             }
+
+            _entries.Add(key, new CostedValue(value, cost));
+            _bytes += cost;
 
             return true;
         }
@@ -120,13 +109,7 @@ public sealed class BudgetCache<TKey, TValue>
     /// <summary>Drops one entry without touching the rest.</summary>
     public bool Remove(TKey key)
     {
-        lock (_gate)
-        {
-            if (!_entries.TryGetValue(key, out var node)) return false;
-            Detach(node);
-            _entries.Remove(key);
-            return true;
-        }
+        lock (_gate) return RemoveEntry(key);
     }
 
     public void Clear()
@@ -134,27 +117,16 @@ public sealed class BudgetCache<TKey, TValue>
         lock (_gate)
         {
             _entries.Clear();
-            _order.Clear();
             _bytes = 0;
         }
     }
 
-    private void Detach(LinkedListNode<Entry> node)
+    private bool RemoveEntry(TKey key)
     {
-        _order.Remove(node);
-        _bytes -= node.Value.Cost;
+        if (!_entries.Remove(key, out var entry)) return false;
+        _bytes -= entry.Cost;
+        return true;
     }
 
-    /// <summary>
-    /// Moves a node to the front. Removing first is what makes re-adding it legal — a node still owned
-    /// by a list cannot be inserted into one — and it keeps the value's identity, so nothing that holds
-    /// the node sees a different object.
-    /// </summary>
-    private void Promote(LinkedListNode<Entry> node)
-    {
-        _order.Remove(node);
-        _order.AddFirst(node);
-    }
-
-    private readonly record struct Entry(TKey Key, TValue Value, long Cost);
+    private readonly record struct CostedValue(TValue Value, long Cost);
 }

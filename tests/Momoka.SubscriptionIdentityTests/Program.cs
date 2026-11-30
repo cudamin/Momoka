@@ -8,6 +8,7 @@ using Momoka.Shell.Views;
 
 var observations = new List<object>();
 var failures = new List<string>();
+var ownershipCases = 0;
 foreach (var changeKind in new[] { "season", "group", "keyword-control" })
 {
     using var handler = new AnonymousSubscriptions();
@@ -104,21 +105,25 @@ foreach (var changeKind in new[] { "season", "group", "keyword-control" })
         media.AvailabilityNotice(service);
         if (notices.Count != 0) failures.Add("departed media accepted late availability notification");
         media.Live = true;
+        ownershipCases++;
     }
     view.Attach(media, null);
     if (media.Seasons.Any(row => row.Files is not null || row.FilesEpisodes is not null))
         failures.Add("detach retained old file owner");
     files.Cancel();
 }
-await Momoka.SubscriptionWallFixture.WallTests.RunAsync(failures);
+var wallCases = await Momoka.SubscriptionWallFixture.WallTests.RunAsync(failures);
 await CheckSearchManagementAsync(failures);
 Console.WriteLine(JsonSerializer.Serialize(new { production = "Actual subscription VM/card/episode row, actual MediaSeasonsView, verbatim media row source; inert WinUI and metadata owner", network = "none", observations }, new JsonSerializerOptions { WriteIndented = true }));
 
-Console.WriteLine($"3 identity edit cases; {failures.Count} failures");
-Console.WriteLine("1 actual availability-handler ownership case completed (foreign/current/departed).");
-Console.WriteLine("11 subscription-wall cases completed (filter/sort, preference, order, selection, batch, maintenance, banner, polling, card execution, card year/title, list failure).");
+Console.WriteLine($"{observations.Count} identity edit cases; {failures.Count} failures");
+Console.WriteLine($"{ownershipCases} actual availability-handler ownership case completed (foreign/current/departed).");
+Console.WriteLine($"{wallCases} subscription-wall cases completed (filter/sort, preference, order, selection, batch, maintenance, banner, polling, card execution, card year/title, list failure).");
 Console.WriteLine("Search subscription management checked confirmation, refresh, editing and stale cards.");
 if (failures.Count > 0) throw new InvalidOperationException(string.Join("; ", failures));
+
+var passed = observations.Count + ownershipCases + wallCases + 1; // Includes CheckSearchManagementAsync.
+Console.WriteLine($"TOTAL {passed}; PASS {passed}; FAIL 0; SKIP 0");
 
 static int? HostSeason(MoviePilotMediaViewModel media) => media.Seasons.SingleOrDefault(row => row.Files is not null)?.Season.Number;
 

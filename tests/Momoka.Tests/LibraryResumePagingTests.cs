@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Specialized;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text.Json;
@@ -915,6 +916,17 @@ internal static class LibraryResumePagingTests
                 Assert.True(updated.All(card => IdOf(card) != "a-5"), "已删除条目不能继续显示");
                 Assert.True(ReferenceEquals(kept, updated.Single(card => IdOf(card) == "a-10")),
                     "删除别的条目不应重建仍在的卡片");
+
+                var collection = shell.Get<INotifyCollectionChanged>(second, "Cards");
+                var changes = new List<NotifyCollectionChangedAction>();
+                collection.CollectionChanged += (_, args) => changes.Add(args.Action);
+                var rows = fixture.Transport.Rows["a"];
+                (rows[0], rows[1]) = (rows[1], rows[0]);
+                await (Task)shell.Invoke(second, "RevalidateAsync")!;
+                Assert.True(ReferenceEquals(collection, shell.Get<object>(second, "Cards")));
+                Assert.True(ReferenceEquals(updated[1], CardObjects(second)[0]));
+                Assert.True(changes.SequenceEqual([NotifyCollectionChangedAction.Move]),
+                    "交换相邻两项只应通知一次原生 Move");
             }
             finally { ((IDisposable)second).Dispose(); }
 
