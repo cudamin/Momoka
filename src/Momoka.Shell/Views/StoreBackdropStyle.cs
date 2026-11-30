@@ -52,7 +52,7 @@ internal static class StoreBackdropStyle
     /// 商店艺术图那一档的纯色底（2026-11-17 用户令「要纯色，铺满左上角和右上角」）：从封面取<em>一个</em>
     /// 颜色、纵向淡到透明，左右不再收边，两个上角都是一整片同色。
     /// <para>
-    /// 颜色仍走 <see cref="ArtworkShade.Sample"/>（深色主题压到阅读上限）；浅色主题再把它混进窗口色，
+    /// 颜色仍走 <see cref="ArtworkShade.Sample"/>（保留剧照色相并柔和限制亮度）；浅色主题再把它混进窗口色，
     /// 深墨字压上去仍然读得清。像素、窗口色或深浅翻了才重搭画笔，拖窗口不重建。
     /// </para>
     /// </summary>
@@ -134,14 +134,14 @@ internal static class StoreBackdropStyle
     /// <summary>
     /// 左上角淡墨（<c>StoreShade</c>）不随几何变的那两支画刷，色标只在 <see cref="StoreBackdropBlend"/> 一处：
     /// 浅色主题的横向那道与两档同一支的竖向那道。都是静态的 —— 颜色与曲线不随页面、像素或色板变，
-    /// 两页共用；XAML 里那两支只是上树第一帧的初值，与这里浅色那份逐档同值（测试核对）。
+    /// 两页共用；横向由页面重画时按有效主题设置，XAML 仅保留与这里同值的竖向初值（测试核对）。
     /// 深色主题的横向那道随剧照位置变，见 <see cref="ShadeDark"/>。
     /// </summary>
     internal static class Shade
     {
         private static Brush? _across, _down;
 
-        /// <summary>浅色主题横向那道（2026-11-27 之前两档共用的那道淡墨，浅色照旧）。</summary>
+        /// <summary>浅色主题横向的对称淡墨。</summary>
         internal static Brush Across => _across ??= ShadeBrush(StoreBackdropBlend.ShadeAcross, vertical: false);
 
         /// <summary>竖向那道（压顶上，两档同一支）。</summary>
@@ -150,22 +150,22 @@ internal static class StoreBackdropStyle
 
     /// <summary>
     /// 深色主题横向那道（2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」）：
-    /// 色标按左列宽与剧照渐隐带宽换算成整页的比例停点（<see cref="StoreBackdropBlend.ShadeDarkStops"/>），
+    /// 色标按左列宽与剧照宽度换算成整页的比例停点（<see cref="StoreBackdropBlend.ShadeDarkStops"/>），
     /// 几何变了才重搭，拖窗口时同宽不重建；页宽没量到时不画。
     /// </summary>
     internal sealed class ShadeDark
     {
         private static readonly SolidColorBrush Empty = new(Microsoft.UI.Colors.Transparent);
-        private (double Page, double Left, double Fade) _geometry;
+        private (double Page, double Left, double Picture) _geometry;
         private Brush? _brush;
 
         internal void Clear() => _brush = null;
 
-        internal Brush Resolve(double pageWidth, double leftColumn, double fadeWidth)
+        internal Brush Resolve(double pageWidth, double leftColumn, double pictureWidth)
         {
-            var geometry = (pageWidth, leftColumn, fadeWidth);
+            var geometry = (pageWidth, leftColumn, pictureWidth);
             if (_brush is not null && _geometry == geometry) return _brush;
-            var stops = StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, fadeWidth);
+            var stops = StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, pictureWidth);
             _geometry = geometry;
             if (stops.Length == 0) return _brush = Empty;
             return _brush = ShadeBrush(stops, vertical: false);

@@ -1,3 +1,36 @@
+## 2026-11-30 合并详情背景渐变与取色优化（本地 master，待统一验证）
+
+用户要求「合并」，将 `codex/detail-backdrop-balance` 的 `42f5289`、`ae8df37` 合入 `C:/Users/89400/Momoka` 的本地 `master`，合并前主树为 `caffdcf`，工作区与暂存区均干净。产品代码与测试自动合并，只有 PROGRESS 与待交付台账冲突；两边记录均保留，本批顺延为[待交付批次 180](docs/待交付批次.md)，避开主树已有的剧情布局批次 178 与悬停批次 179。
+
+- 媒体详情和订阅详情的镜像渐隐、有效主题与缓存接线、保留剧照色彩的柔和取色一并进入主树；订阅剧情说明去卡片样式、正文 520 宽度及其回归断言保留，媒体库悬停修复保留。独立只读重叠审查未发现产品语义冲突。
+- 下列构建、测试、探针与体验发布结果均为来源分支证据；本轮仅合并及运行文档、凭据和差异检查，未在主树重新构建、全量验证、运行探针或刷新体验版，未推送。完整主题、实际系统通知、跨 DPI、高对比和关闭动效等未验项继续留在台账，不销账。
+- 本轮主树合并检查：文档链接 188 份、0 问题；命令语法 188 份文档／165 个代码块、0 问题（仅解析）；默认报告凭据扫描 0；差异格式 18 个文本文件通过，暂存与未暂存 `git diff --check` 均通过。独立复核确认主树原进展与台账全文保留、来源 13 个无重叠产品／测试文件逐字节一致，其余两处订阅 XAML 与测试仅叠加主树剧情布局修复。
+- 来源工作树仍由当前会话使用，工作树、临时分支与 `渐变平衡.lnk` 暂保留；已登记待会话退出后核对占用并清理。
+
+## 2026-11-30 详情背景取色保留剧照色彩（续修，已合入本地 master、待统一验证）
+
+- 用户反馈上一版过暗、背景图颜色被盖住，要求从取色逻辑优化。工作树 `C:/Users/89400/.codex/worktrees/ba39/Momoka`，分支 `codex/detail-backdrop-balance`，续修基点 `42f5289`。整图与分区共用按像素面积加权的代表色采样，忽略透明颜色和少量离群高光，适度增强饱和度，深色在线性光空间柔和压缩高亮颜色，保留较暗颜色；移除最高通道 56 的硬封顶及环境底额外混暗。两侧渐隐和「选择模式」接线沿用上一版。
+- 匿名新旧对比：同一进程编入 HEAD 与当前生产源，仅对旧代码改命名空间。5 项颜色可见性断言旧实现全部失败、当前全部通过，日志 `artifacts/ambient-perf-20261130/result.txt`，源码摘要 `sources.txt`。红色样本由 `#380000` 到 `#A70600`，蓝色由 `#000338` 到 `#0511E4`；白图柔和收敛到 `#565656`。主测试补高光、透明颜色、暗色与亮色可见性，页面契约核对颜色、主题、缓存及原图不变。
+- 页面契约 **453/453、0 失败 0 跳过**，Release 构建 **0 警告 0 错误**，日志 `artifacts/gradient-brightness/page-contract-final.log`、`page-contract-build-final.log`。首轮旧测试误把深浅两种横向遮罩在底边中段的颜色要求完全相同，产生 36 对 38；保留首份日志后改为直接断言该点只叠加纵向淡墨，并精确核对 RGB 与透明度，没有放宽误差。透明样本也改用同尺寸对比，避免分区几何影响测试。
+- 完整质量检查 **9/9**（`artifacts/quality/20261130-204139`，汇总 `artifacts/gradient-brightness/quality-final.log`）：全方案 Release **0 警告 0 错误**，架构 **7/7**，重复率 **0.45%／67 段**，格式、脚本、文档与报告扫描通过。最终独立只读审查未发现阻断性代码问题。
+- 主测试首轮 **5457 项、5441 通过、16 失败、0 跳过**（`artifacts/gradient-brightness/main-tests-final.log`）：16 项均在申请共享自检锁时失败，当时主工作树体验程序 PID **31440** 仍运行；保留首份日志，未结束用户或其他会话进程。用户告知已关闭后，只读核对程序与锁均已释放，在同一 Release 构建重跑 **5457/5457、0 失败 0 跳过、退出 0**（`main-tests-after-close.log`，145234 ms）。当前受影响详情专项另行运行 **40/40、0 失败 0 跳过**（`detail-tests-final.log`）。
+- 主测试原日志额外凭据扫描命中 **5 项**，均为测试名称回显的匿名 URL 反例，已与测试源码核对；原始日志保留，另生成 `artifacts/gradient-brightness/main-tests-after-close-share.log` 将这些值替换为脱敏占位符，分享副本扫描为 **0**。本次发布、探针、产物回读报告及默认进展／台账扫描也为 **0**；不将原日志称为零命中。
+- 本次续修重新执行 `detail-cards`，**2/2、0 红、退出 0**（`artifacts/probes/20261130-210333-detail-cards`，`artifacts/gradient-brightness/probe-final.log`）；实际分区清单已核对，其他分区未跑。两页匿名宽窄布局、媒体详情有效深浅配色切换与实际首字检查通过；生成 **24 张**截图，已查看深色、浅色、窄窗及订阅卡片画面，红蓝色区可见。深浅配色由隔离探针注入，不代表实际 Windows 通知；未启动播放或访问真实服务器。
+- 本树体验版已刷新：`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '渐变平衡'` 发布校验 **549 文件／291.9 MB**、批准 mpv 清单 **60 文件**通过（`artifacts/gradient-brightness/publish-final.log`）。桌面 `C:/Users/89400/Desktop/渐变平衡.lnk` 的目标已回读为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同目录。发布发生于本次提交之前，来源为 `42f5289` 加本次产品差异，此后只补验证记录；沿用 **0.3.6**，未生成压缩包。`Momoka.exe` SHA-256 `EB3D4497224654CE90074A5B3F7F7DA866ED086E5B85CB844CA592D93CD606F9`，`Momoka.dll` 为 `CE7AC590A4D390CB5B39C94E178F321A7F70D8D3E17C78474AB4027D1B3F4214`，`Momoka.Core.dll` 为 `90C96F56436C8D414B51ECE9E2A8D446508D7FAA66E7C58B3FDEF5E21A6C0A58`，回读存档 `publish-evidence.json`。
+- 取色代价：Ryzen 5 5600G、Windows 10.0.26300、.NET 10.0.11 x64、SDK 10.0.400；固定匿名 1280×720 合成渐变，暖机 50 次、7 轮交错各 80 次取中位数，环境底生成 **1.666 → 2.647 ms**，每次分配均 **24672 字节**；整图取色约 **0.02 ms**、零分配。增加来自每个分区独立采样，缓存复用时不重算；仅纯函数测量，未测解码、界面合成或实服。复跑入口 `artifacts/ambient-perf-20261130/run.ps1`。
+- 本记录与续修同一提交，现与原版修复一并合入本地 master，未上传；上述分支证据保留。最终差异已自审并经独立只读复核；文档链接、命令解析、报告凭据与文本格式在记录补齐后复查。完整主题、设置选择器往返、实际系统深浅通知、跨 DPI、高对比和关闭动效后的实屏仍留在[台账 180](docs/待交付批次.md)，体验刷新不销账。
+
+## 2026-11-30 详情背景渐隐对称、亮图压暗与选择模式跟随（原版记录，取色已由续修替代）
+
+- 用户要求媒体详情、MoviePilot 订阅详情的两侧渐变更对称，背景图取色不要过亮，并跟随设置里的「选择模式」（深色／浅色／跟随系统）。工作树 `C:/Users/89400/.codex/worktrees/ba39/Momoka`，分支 `codex/detail-backdrop-balance`，基点 `5cdbaad`；实现与本记录同一提交，当时未合入 master、未上传；现已与上述取色续修一并合入。
+- 剧照遮罩改成左右镜像，中间保留清晰区；深色阅读遮罩在剧照两端用同样宽度和浓度收边，浅色用较淡的对称遮罩。视频叠图同步读取静图所用的环境遮罩和色标。取色最高通道由艺术图的 68、深色环境底的 82 统一收至 56，保留原图、颜色顺序和浅色窗口底调和公式；共享取色上限也会让浅色艺术图色洗稍暗。两页沿既有 `ThemeHost.Changed` 通知重画，并以当前有效主题刷新图片缓存；实际 Windows 深浅通知未实测。实现与回归入口见[开发与验证](docs/开发与验证.md#商店详情背景的对称渐隐与模式切换)。
+- 回归先在旧实现复现：镜像断言失败见 `artifacts/gradient-symmetry/before.log`；取色和深色环境底过亮见 `artifacts/gradient-brightness/artifacts-artwork-shade-before.log`、`artifacts-artwork-ambient-before.log`。修复后主测试 **5457/5457**、页面契约 **452/452**，均 **0 失败 0 跳过**，日志分别为 `artifacts/gradient-symmetry/main-tests-final.log`、`page-contract-final-3.log`。覆盖逐像素镜像、1240／2560／760 几何、画刷与视频端点、亮暗颜色、主题深浅往返缓存，以及既有「选择模式」组合规则。
+- `tools/quality.ps1` 两轮 **9/9**，报告目录 `artifacts/quality/20261130-185133`、`20261130-190257`，后者日志 `artifacts/gradient-symmetry/quality-final.log`：Release 全方案 **0 警告 0 错误**，架构 **7/7**，重复代码 **67 段／0.45%**。第二轮后又同步了探针与订阅页面契约旧断言，因此该轮不冒充最终所有文件的完整质量结果。最终 Shell Release/x64 定向构建 **0 警告 0 错误**（`shell-probe-final.log`）；新增改动的定向格式检查退出 0（`format-final.log`，另有工作区加载警告）；最终已编译程序集架构检查 **7/7**（`architecture-built-final.log`）。
+- 首次 `detail-cards` 分区 **0/2**，两个用例都被旧的连播开关结构断言提前挡住，未到背景验收（`artifacts/probes/20261130-190732-detail-cards`）。按当前生产 XAML 将检查更新为标签翻译、`Viewbox` 父子关系与中性开态轨道，未改连播功能；深浅画刷检查同步为左右镜像，并补了另一档必须被拒绝的反例。旧的两支 XAML 初始画刷检查已退役：横向从共享色标生成，竖向初值、层次和两页生产接线继续核对，未扩大硬编码颜色预算。首轮失败与中间测试失败日志均保留，未接纳基线。
+- **先受阻后补验。** 最终构建完成后只读核对另一工作树进程 PID **34144**，路径 `C:/Users/89400/.codex/worktrees/4bdc/Momoka/artifacts/probes/library-hover-before-bin/Momoka.exe`。可中断等待 **30 秒** 后仍占桌面；正式重跑由 `probe-gate.ps1` 拒绝，退出 **2**（`artifacts/gradient-symmetry/probe-final-blocked.log`），未结束该进程或绕过锁。用户随后告知已关闭，重新核对桌面无人占用后以同一本树构建复跑 `detail-cards`，**2/2、0 红、退出 0**（`artifacts/probes/20261130-194142-detail-cards`，`artifacts/gradient-symmetry/probe-resumed.log`）。分区覆盖两页宽窄布局、媒体详情有效深浅配色切换，且另一档画刷必须被拒绝；生成 **24 张**匿名截图，其中深浅帧已查看。只执行 `detail-cards`，不冒充全量；探针报告凭据扫描为 0。
+- **体验发布通过。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '渐变平衡'` 生成本树 `artifacts/publish/win-x64`，发布校验 **549 文件／291.9 MB**、批准 mpv 清单 **60 文件**通过（`artifacts/gradient-symmetry/publish-resumed.log`）。桌面 `C:/Users/89400/Desktop/渐变平衡.lnk` 已回读，`TargetPath` 为本树 `artifacts/publish/win-x64/Momoka.exe`，`WorkingDirectory` 为同目录。发布发生在提交之前，来源为基点 `5cdbaad` 加本次产品差异；此后只补文档记录。发布件 `Momoka.exe` SHA-256 `51FFC0E823708D6A3C3041577D82FA35DE83848058B7BA05154BC0C908EC49DF`，`Momoka.dll` 为 `85493DAB1CD20F9D76786533C69A88152A97DF7208DAA53010C2ADF619C4F689`，`Momoka.Core.dll` 为 `1966BA38F8221D49090723909E29615A2F6CDF60C3999823D430A49BEC3BCEFB`。沿用 0.3.6，不生成压缩包或对外发行。
+- 最终自审覆盖全部差异，独立只读复核未发现阻断性代码问题；文档链接、命令解析、报告凭据、文本格式与 `git diff --check` 在记录补齐后复查。五套深色与系统浅色的完整实屏、设置选择器往返、实际系统通知、跨 DPI、高对比和关闭动效后的实屏仍登记[台账 180](docs/待交付批次.md)，未运行全量探针、真实服务器播放或写入，体验刷新不销账。
+
 ## 2026-11-30 修复媒体库覆盖封面与订阅入口悬停展开（已合入本地 master）
 
 用户要求修复开启覆盖封面后入口卡片与悬停展开封面不一致，以及订阅媒体库入口无法悬停展开。来源工作树 `C:/Users/89400/.codex/worktrees/4bdc/Momoka`，来源分支 `codex/fix-library-hover`，基点 `5cdbaad`，来源提交 `89d364e`、`8e76128`。用户明确要求「合并」，经合并提交 `364fa55` 进入 `C:/Users/89400/Momoka` 的本地 `master`（合并前 `c6897d2`），未推送。对应[待交付批次 179](docs/待交付批次.md)，编号避开主树已登记的订阅剧情批次 178。
