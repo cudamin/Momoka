@@ -42,6 +42,18 @@ internal static class BudgetCacheTests
             Assert.Equal(80, cache.Bytes);
         });
 
+        Test("预算缓存：两个大成本相加会溢出时仍淘汰最旧条目", () =>
+        {
+            var cache = new BudgetCache<string, long>(long.MaxValue, value => value);
+            cache.Set("oldest", long.MaxValue - 5);
+            cache.Set("retained", 5);
+
+            Assert.True(cache.Set("new", long.MaxValue - 5));
+            Assert.Equal(long.MaxValue, cache.Bytes);
+            Assert.Equal("new,retained", string.Join(',', cache.Keys));
+            Assert.False(cache.TryGet("oldest", out _));
+        });
+
         Test("预算缓存：单条超过预算不写入，也不留下同键旧值", () =>
         {
             var cache = new BudgetCache<string, int>(100, value => value);

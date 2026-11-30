@@ -102,16 +102,17 @@ public sealed class BudgetCache<TKey, TValue>
 
             if (CapacityBytes <= 0 || cost > CapacityBytes) return false;
 
-            var node = new LinkedListNode<Entry>(new Entry(key, value, cost));
-            _order.AddFirst(node);
-            _entries[key] = node;
-            _bytes += cost;
-
-            while (_bytes > CapacityBytes && _order.Last is { } oldest)
+            // Compare the remaining space before adding so two valid costs cannot overflow a long.
+            while (cost > CapacityBytes - _bytes && _order.Last is { } oldest)
             {
                 Detach(oldest);
                 _entries.Remove(oldest.Value.Key);
             }
+
+            var node = new LinkedListNode<Entry>(new Entry(key, value, cost));
+            _order.AddFirst(node);
+            _entries[key] = node;
+            _bytes += cost;
 
             return true;
         }
