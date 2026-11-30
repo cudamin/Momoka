@@ -1,12 +1,14 @@
 ## 2026-11-30 订阅详情剧情说明裁切与行宽
 
-工作树 `C:/Users/89400/.codex/worktrees/1673/Momoka`，分支 `codex/subscription-overview-layout`，基于 `5cdbaad`，待合并。`HeroOverview` 零内边距仍继承 `EgBodyPanelStyle` 的卡片圆角，是首尾行左侧裁切的来源；去掉该样式，正文上限由 760 缩到 520，自动换行与左对齐保留。
+工作树 `C:/Users/89400/.codex/worktrees/1673/Momoka`，来源分支 `codex/subscription-overview-layout`，基于 `5cdbaad`，修复提交 `3993a4e` 已按用户授权快进合入本地 `master`。`HeroOverview` 零内边距仍继承 `EgBodyPanelStyle` 的卡片圆角，是首尾行左侧裁切的来源；去掉该样式，正文上限由 760 缩到 520，自动换行与左对齐保留。
 
 页面契约旧布局 450/451（新增用例因残留样式失败），相同断言修复后 451/451、0 失败、0 跳过。先前运行的订阅状态夹具为 42/44：同一新增用例按预期失败，另有既有 `R-036` 断言仍引用页面重构前的 `AttachRow`；该夹具未改，纯 XAML 回归最终归入页面契约。记录在 `artifacts/overview-layout`。
 
 `tools/quality.ps1` 9/9：Release 构建 0 警告、0 错误，格式、脚本、文档链接与命令、报告凭据、架构 7/7、重复率和差异检查通过，报告 `artifacts/quality/20261130-184015`。撤去探针草案后，最终 Shell 再次 Release 构建通过，0 警告、0 错误，日志 `artifacts/overview-layout/final-shell-build.log`。未跑主测试全套、其他专项或全量探针。
 
 本轮 `detail-cards` 门禁因主树应用正在运行而退出 2，未执行原生布局验收或生成截图。为避免交付未实跑的探针改动，长中文与宽窄窗检查草案只保存在忽略目录的 `native-probe-proposal.patch`，不进入产品提交。本树缺少根目录 `libmpv-2.dll`，未发布体验版、未刷新快捷方式；运行画面、跨 DPI 与文字缩放待验，见[批次 178](docs/待交付批次.md)。
+
+合并时主工作区干净，进入 `master` 的范围仅本次四个文件。本轮只合并并更新状态，未在主树重新构建或验收，未推送；上述检查仍为来源分支证据，批次不销账。来源工作树仍是当前会话的主工作区，保留并登记待清理；修复与记录全部合入后删除临时分支。
 
 ## 2026-11-30 修复 Windows CI 红：R046 未同步 EmbyItem 来源钉
 
