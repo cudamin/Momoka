@@ -1,3 +1,29 @@
+## 2026-11-30 0.3.6 交付：166–175 统一验证、四闸全验、探针修正、正式发布与商店上架包
+
+用户令「完成 `docs/待交付批次.md` 待交付批次，运行闸门和探针；若出现红灯或失败项，自行判断是否需要修复，并在修复后重新验证」「将代码提交到 GitHub」「更新版本号，打包并发布到 GitHub；本次发布正式版而非预览版，同时生成微软商店安装包」。
+
+**目标代码与版本。** 主树 `master`，开工时工作树干净、`origin/master` 与本地同为 `e2d8e2b`（该提交已把 `Directory.Build.props` 升到 **0.3.6／0.3.6.0**，本地 `v0.3.6` 未打、远端最新 Release 仍是 `v0.3.5`）。本轮的待交付对象是 `v0.3.5` 之后合入的 **166–175 十批**（162–165 已由 11-29 的统一交付记录覆盖）。交付途中新增一个产品代码之外的提交 `197875d`（三处探针／自检断言），最终发布件 `ProductVersion=0.3.6+197875d3c70474ec6ed9f7d2d8846c893d84d832`、`FileVersion=0.3.6.0`。
+
+**闸门 1（绿）。** `tools/quality.ps1` 在最终代码上 **9/9**（`artifacts/quality/20261130-134138`）：Release 全方案编译 **0 警告 0 错误**、空白、PowerShell 脚本、文档链接、文档命令、报告凭据、架构 7/7、重复代码 69 段／0.47%、Git 变更全部通过。开工首轮（`e2d8e2b`）亦为 9/9（`artifacts/quality/20261130-112012`）。
+
+**闸门 2（绿）。** `Momoka.Tests` Release **5455/5455、0 失败 0 跳过**（`artifacts/release-0.3.6-main-tests-6.log`）；`tools/run-regressions.ps1 -All -IncludeExternal -ExcludeSuite Momoka.Tests` **81/81 套通过**（`artifacts/regressions/20261130-033015468-afb01ab45c16413c9c7ce4e5723fe10e/summary.json`：`passed=4698`、`failed=0`、`skipped=0`、`deferredExternal=[]`、`excluded` 与命令行一致，Node `C:\Program Files\nodejs\node.exe` v24、Playwright `C:\playwright\node_modules`、Edge 实际运行）。随包 uosc 交互 **75/75、0 错误**（`work/uosc-delivery-0.3.6`，含「前缀切雅黑再切回 Arial」与画面菜单 32/94/1 那一组）。两次非产品原因的扰动照实记：①主测试第一遍出现 1 条 `MpvProcessTests` 红（「安全起播：断线后停止子进程」，`Audit.ReadAsync` 里管道读取消的 `OperationCanceledException`），首份日志 `artifacts/release-0.3.6-main-tests-2.log` 保留，同构建复跑 5455/5455；②另一次全量出现 16 条，原因是另一会话的 `Momoka.exe`（`.codex/worktrees/maintenance-refactor`，PID 28380）占着自检单实例锁，经用户同意结束该实例后复跑全绿。
+
+**闸门 3（绿，一次快捷方式改写被拒）。** `tools/publish.ps1` 通过：**549 文件／291.9 MB**、14 GLSL、4 HOOK、批准 mpv 清单 60（51 UI、2 native）；`verify-publish.ps1` 通过。桌面 `Momoka.lnk` **回读** `TargetPath=C:\Users\89400\Momoka\artifacts\publish\win-x64\Momoka.exe`、`WorkingDirectory` 同目录，判据满足；但**改写这张 .lnk 本身被拒**（`shortcut.ps1` 的 `Save()` 报 `UnauthorizedAccessException`，Bash 下 `mv`、PowerShell `Move-Item`／`Remove-Item` 同样「访问被拒」，而同一目录新建、改写、删除普通文件都正常，受控文件夹访问为关、ACL 无拒绝项）。未结束任何进程、未绕过，按「快捷方式已指向本树发布件」记录，遗留那一条留给用户侧排查（大概率是外壳对该文件的对象级锁）。
+
+**闸门 4（绿，先红后修）。** 最终发布件 `tools/selfcheck-diff.ps1` **检查 191、失败行 0；消失 0、降级 0、新增 0**（`artifacts/selfcheck/run-d7308cba57544980a3cde3eca608bcbb`）。中途两次红都是同一条「设置行模板 — 已渲染 296 / 299 个行容器」：`MoviePilot` 卡里「AniBT 下载」这一格（171 批加的）按 MoviePilot 连上没有增减行，回执落在自检走查之后，收起的卡不建行，于是拿走查前的总数比就少 3 个容器。自检改成「行数与走查时一致仍严格相等，走查后又变过的只要求不比走查证过的少」，并写清理由（见 `197875d`）；改完连跑两次全绿。
+
+**全量探针（230 项：188 过、42 红；已知 34、新增 8、修好 18）。** `probe-gate.ps1 -Profile all -Screen 1 -Baseline artifacts/probes/probe-baseline.json` 跑完退出码 1，报告 `artifacts/probes/20261130-125136-all`。8 条新增红逐条处置：
+- **3 条默认不跑项**（「商店预告实帧、轨道菜单与离页关闭」「MoviePilot 剧资源按 TMDB 筛选、多选与批量预览」「MoviePilot 按季订阅、三种模式与取消草稿」）：`-Profile all` 把它们显式选中了，按既有行为超时（与 0.3.5 当轮同因、同三条）。不修产品、不改探针，按「默认不跑」登记。
+- **2 条设置项**：「自定义 mpv.conf 显隐与恢复（窄窗）」是 168 把出厂管线改回集成后，集成档里那一项只剩只读的「关」，探针一进来就断言开关在；「弹弹play 设置…（窄窗）」是事实行按钮名自 2026-11-26 起变成「标签，动作」，探针还比着旧串（宽窗那条早就因此长期红）。两处都**改的是检查本身**：前者开头显式落回独占，后者照行自己拼出的名字比；改后宽窄两档同判据。
+- **3 条超时**（「完整返回历史和主页按钮」「季页面右侧播放图标与原播放路由」「动效：海报前进、正式返回与失败回退」）：复跑即绿，属桌面负载／时序。
+定向复跑 `-Section settings,shell,library,motion` **95 项 79 过 16 红**（`artifacts/probes/20261130-142312`）：上批两条设置改判据后通过；新出的 3 条（「飞牛保留文件移出、版本与已移除恢复」与两条像素探针「从属设置显隐动画（窄窗）」「视频基础输出显隐（窄窗）」）里，两条报「像素探针窗口被遮挡」/`Win32Exception(6) 句柄无效`，属桌面遮挡。再复跑 `-Section settings,library` **76 项 64 过 12 红**（`artifacts/probes/20261130-144227`）：10 条为基线既有红，另两条是「商店预告」（默认不跑）与「主页标题点击范围与封面悬停态」（像素守卫报被 `Chrome_RenderWidgetHostHWND`（PID 28940）遮挡）。**结论：本版没有新增产品红；探针侧改了 3 处断言。**
+
+**打包。** `tools/installer.ps1 -SkipPublish` 生成 `artifacts/Momoka_windows-x64_0.3.6.exe`（**85,837,758 字节**，SHA-256 `B08A9A1BAADAAC98FD27EB36EA00BB47768E7F78EE1BFD0DE2763D69FF6C0B50`，未签名）；`publish.ps1 -SkipPublish -Store` 生成免安装 `artifacts/Momoka-0.3.6-win-x64.zip`（**120,417,536 字节**，`7A1D456CB2670BC358F2B6679580E301CFBC30794E53CBA476CE14F00895D448`，551 条目，根目录 `Momoka.exe` 与发布件同哈希）与商店上架包 `artifacts/Momoka-0.3.6-win-x64-store.msix`（**123,288,633 字节**，`7D7C71E200A8E503193679B15338941499EE55646BE1E1E176EEF777DD29576B`，555 条目，`MOMOKA.Momoka`／`CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`／`0.3.6.0`／x64，未签名，只留本地由用户在 Partner Center 上传）。`SHA256SUMS.txt` 只含 EXE 与 ZIP（186 字节）。最终发布件核心哈希：`Momoka.exe` `4513B774846D84B149875EB5DA4A0F31FC7A69BCC9D288C8FE6FCC3336F010A4`；`Momoka.dll` `6ACBBB66A08B02F64A75D7119015F8049A9D3D6F85CC500A7F7EFDFBAFB4A774`。
+
+**Git 与 GitHub。** 代码提交 `197875d`「按 0.3.6 的行为修正三处探针与自检断言」（3 文件 +22/−2），交付记录另起一次提交。`git push origin master`、附注标签 `v0.3.6`、GitHub Release（**正式版，非 pre-release、非 draft**）上传 EXE／ZIP／SHA256SUMS，商店 MSIX 不上传；回读见下一次提交的记录（本条写在发布之前，远端回执随后补记）。
+
+**待验与台账。** 真实 Emby／Jellyfin／飞牛／Plex 实屏与写入、真实播放、物理键鼠与触屏、五主题／高对比／跨 DPI／Narrator、商店包安装与 Partner Center 认证均未验；`docs/待交付批次.md` 新增 0.3.6 统一交付记录，166–175 逐批写明本轮覆盖到哪里、还剩什么，不销账。
+
 ## 2026-11-30 副标题前缀「└」与正文同斜（合成倾斜，两模式一致）
 
 用户上一批把左上角副标题换成 Arial「真斜体」之后实拍反馈「后面的字倒是斜体了，前面的哪个L还是啥的不是斜的」，随后给了上游 uosc 源码链接要求「验收时要求和上游源码一样」，最后拍板「你改吧，让└和旁边的字体看上去一样斜就可以」—— 即接受这一处偏离上游的结构，只要看上去同斜。工作树主树 `C:\Users\89400\Momoka`，分支 `doubao/subline-trunk-slant`（基点 master `8ade174`），尚未合并。
