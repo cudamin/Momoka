@@ -2,6 +2,19 @@
 
 Policy and gate timing belong to [CLAUDE.md](../../../../CLAUDE.md). Commands and argument syntax belong to [development documentation](../../../../docs/开发与验证.md). This matrix selects evidence for affected features; it does not require every combination for a text edit or every small UI change.
 
+## Fluent design acceptance
+
+Use [the project acceptance rule](../../../../CLAUDE.md#fluent-界面验收) to select applicable observations for the changed surface.
+
+| Area | What to observe |
+| --- | --- |
+| Layout, type and icons | The primary action and reading order are clear. Related controls align and group consistently. Important labels, icons and actions remain readable and reachable at the affected window sizes and text scales. |
+| Color and materials | Foreground, focus and selected states remain distinguishable under the affected themes and contrast modes. Check readable fallbacks where the surface uses an effect. |
+| Controls and interaction | Exercise relevant hover, pressed, selected, disabled, loading and recovery states. Check keyboard focus, accessible names and announcements for the affected flow. |
+| Motion | Transitions communicate the change and leave focus, selection and the final layout correct when interrupted or when motion is disabled. |
+
+Record the affected surface and state, the expected result and the observed evidence. Use the corresponding sections below for test inputs and evidence limits.
+
 ## Evidence types
 
 | Evidence | Establishes | Does not establish |
@@ -32,7 +45,7 @@ Read the [material guide](../../momoka-winui-shell/references/materials.md). Use
 | Video on/off | Correct video pixels, control readability and restored browsing background | A XAML-only bitmap or integrated test claimed as standalone coverage |
 | Disposal / repeated use | Controllers/targets/handlers return to the expected lifetime baseline | Merely finding `Dispose()` in source |
 
-Exercise every live product palette when colors change. Light/system mode is tested as a product mode only after it exists by approved design; isolated alternate resource fixtures must be labeled as fixtures. A missing OS/hardware state stays an explicit coverage gap. Use screenshots plus state/log evidence to explain fallback; do not claim measured energy consumption without a power measurement.
+Exercise every live product palette when colors change. The main-tree target includes five fixed dark palettes, SystemLight, and dark/light/system modes; this local-media branch must derive available modes from its own UiThemes and settings rather than claim that unrelated product implementation was imported. Keep isolated alternate resource fixtures clearly labeled as fixtures. A missing OS/hardware state stays an explicit coverage gap. Use screenshots plus state/log evidence to explain fallback; do not claim measured energy consumption without a power measurement.
 
 For material failures distinguish support/constructor/property/configuration/add false or throw/post-registration state-read failure. Test same-intent retry with a source whose same-reference assignment does not reconnect. Check target and observer counts after cleanup; disposal exceptions prove attempts rather than native release. Settings appearance tests cover actual selection, event dispatch/coalescing, rejected posts, theme repaint retry and stopped-window callbacks; settings lifetime's system stubs do not cover appearance. Real OS changes require the user's scoped authorization, original/restored state and current-window screenshots. An interrupted or missing sample remains incomplete.
 

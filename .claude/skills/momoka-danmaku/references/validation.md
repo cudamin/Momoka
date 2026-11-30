@@ -23,4 +23,4 @@
 
 ## 结构与引用
 
-运行项目技能检查器，核对主技能和所有参考页的相对链接、源码锚点、UTF-8/LF、目录与 frontmatter 名称、CLAUDE.md 登记及现行调用者。旧目录不再作为活动入口；历史审查报告中的旧路径保留原始证据语义。`tools/check-review-docs.py` 必须读取改名后的三份既有文档，新增本页与 danmu_api 参考由技能链接检查覆盖。
+运行 `py tools/check-docs.py` 检查相对链接和 CLAUDE 技能索引，用 `tools/check-diff.ps1` 检查编码及行尾，再按当前源码核对方法、路径和行为。`tools/check-review-docs.py` 另查指定文档的跨页约定。

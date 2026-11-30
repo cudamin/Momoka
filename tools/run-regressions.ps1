@@ -2,6 +2,7 @@
 param(
     [switch]$List,
     [string[]]$Suite,
+    [string[]]$ExcludeSuite,
     [switch]$All,
     [switch]$IncludeExternal,
     [string]$ExternalNode,
@@ -80,33 +81,58 @@ function Build-Current([string]$Project, [string]$Evidence, [string]$Prefix, [st
     }
 }
 
-function Read-CaseCounts([string]$Log) {
+function Read-CaseSummaries([string]$Log) {
     $value = Get-Content -LiteralPath $Log -Raw
     $patterns = @(
         '共\s*(?<total>\d+)\s*项[，,]\s*通过\s*(?<passed>\d+)[，,]\s*失败\s*(?<failed>\d+)[，,]\s*跳过\s*(?<skipped>\d+)',
         'TOTAL\s+(?<total>\d+);\s*PASS\s+(?<passed>\d+);\s*FAIL\s+(?<failed>\d+);\s*SKIP\s+(?<skipped>\d+)',
         '(?<passed>\d+) passed,\s*(?<failed>\d+) failed,\s*(?<skipped>\d+) skipped'
     )
-    foreach ($pattern in $patterns) {
-        $matches = [regex]::Matches($value, $pattern)
-        if ($matches.Count -gt 0) {
-            $last = $matches[$matches.Count - 1]
-            return [ordered]@{ passed = [int]$last.Groups['passed'].Value; failed = [int]$last.Groups['failed'].Value;
-                skipped = [int]$last.Groups['skipped'].Value }
+    foreach ($match in [regex]::Matches($value, ($patterns -join '|'))) {
+        $passed = [int]$match.Groups['passed'].Value
+        $failed = [int]$match.Groups['failed'].Value
+        $skipped = [int]$match.Groups['skipped'].Value
+        $total = if ($match.Groups['total'].Success) { [int]$match.Groups['total'].Value }
+            else { [long]$passed + $failed + $skipped }
+        [ordered]@{ passed = $passed; failed = $failed; skipped = $skipped; total = $total }
+    }
+    foreach ($atomic in [regex]::Matches($value, '(?s)\{\s*"complete"\s*:\s*true,.*?"finishedAt"\s*:\s*"[^"]+"\s*\}')) {
+        $summary = $atomic.Value | ConvertFrom-Json
+        foreach ($field in @('productPassed', 'productFailed', 'productRequired', 'productNotExecuted',
+            'controlsPassed', 'controlsFailed', 'controlsRequired', 'controlsNotExecuted', 'skipped')) {
+            $count = $summary.PSObject.Properties[$field].Value
+            if (($count -isnot [int] -and $count -isnot [long]) -or $count -lt 0 -or $count -gt [int]::MaxValue) {
+                throw "原子写入专项汇总的 $field 不是有效用例计数。"
+            }
+        }
+        [ordered]@{
+            passed = $summary.productPassed
+            failed = [long]$summary.productFailed + $summary.controlsFailed
+            skipped = [long]$summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted
+            total = [long]$summary.productRequired + $summary.controlsRequired
+            controlsPassed = $summary.controlsPassed
         }
     }
-    $atomic = [regex]::Match($value, '(?s)\{\s*"complete"\s*:\s*true,.*?"finishedAt"\s*:\s*"[^"]+"\s*\}')
-    if ($atomic.Success) {
-        $summary = $atomic.Value | ConvertFrom-Json
-        return [ordered]@{ passed = $summary.productPassed; failed = $summary.productFailed + $summary.controlsFailed;
-            skipped = $summary.skipped + $summary.productNotExecuted + $summary.controlsNotExecuted;
-            controlsPassed = $summary.controlsPassed }
+}
+
+function Get-CaseCountError($Counts) {
+    $controlCount = if ($Counts.Contains('controlsPassed')) { $Counts.controlsPassed } else { 0 }
+    if ($Counts.total -ne ([long]$Counts.passed + $Counts.failed + $Counts.skipped + $controlCount)) {
+        return '用例计数与总数不符。'
     }
-    return $null # Some original wrappers use JSON evidence; don't invent their case totals.
+    if ($Counts.failed -gt 0 -or $Counts.skipped -gt 0) {
+        return '用例含失败或跳过，不能算该专项全通过。'
+    }
+    if ($Counts.passed -le 0) { return '没有执行用例。' }
 }
 
 try {
+    # -File 调用时 "A,B" 是一个字符串；按逗号拆开后 -Suite A,B 才是真正的两个专项。
+    if ($Suite) { $Suite = @($Suite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+    if ($ExcludeSuite) { $ExcludeSuite = @($ExcludeSuite | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
     if (($All -and $Suite) -or ($List -and ($All -or $Suite))) { throw '-List、-Suite 和 -All 不能混用。' }
+    if ($ExcludeSuite -and -not $All -and -not $Suite) { throw '-ExcludeSuite 需要与 -Suite 或 -All 一起使用。' }
+    if ($List -and $ExcludeSuite) { throw '-List 不能与 -ExcludeSuite 混用。' }
     $gitRoot = (& git -C $root rev-parse --show-toplevel).Trim()
     if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath($gitRoot) -ne $root) { throw '只能运行所属 Git 工作树的脚本。' }
     $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -146,6 +172,13 @@ try {
         foreach ($name in $Suite) { if (-not $ids.ContainsKey($name)) { throw "未登记的专项：$name" } }
         $selected = @($Suite | Select-Object -Unique | ForEach-Object { $ids[$_] })
     } else { $selected = $entries }
+    $excluded = @()
+    if ($ExcludeSuite) {
+        foreach ($name in $ExcludeSuite) { if (-not $ids.ContainsKey($name)) { throw "未登记的排除专项：$name" } }
+        $excluded = @($ExcludeSuite | Select-Object -Unique)
+        $selected = @($selected | Where-Object { $excluded -notcontains $_.id })
+        if (-not $selected.Count) { throw '排除后没有可运行的专项；至少保留一套。' }
+    }
     $dotnetPath = (Resolve-Path -LiteralPath $Dotnet).Path
     $packagesPath = (Resolve-Path -LiteralPath $Packages).Path
     if (-not (Test-Path -LiteralPath $dotnetPath -PathType Leaf) -or -not (Test-Path -LiteralPath $packagesPath -PathType Container)) {
@@ -207,6 +240,7 @@ try {
             [IO.Directory]::CreateDirectory($evidence) | Out-Null
             $result = [ordered]@{ suite = $entry.id; status = 'failed'; phase = 'preflight'; counts = $null;
                 notes = $entry.notes; evidence = $evidence; error = $null }
+            $runLog = Join-Path $evidence 'run.log'
             try {
                 Write-Host "正在执行 $($entry.id)"
                 if ($entry.mode -eq 'external' -and -not $IncludeExternal) {
@@ -216,7 +250,6 @@ try {
                     continue
                 }
                 $runArguments = @(Expand-Arguments $entry $evidence)
-                $runLog = Join-Path $evidence 'run.log'
                 if ($entry.mode -eq 'external') {
                     $result.phase = 'external'
                     Invoke-Logged $hostExe (@('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Resolve-TreePath $entry.wrapper),
@@ -243,23 +276,45 @@ try {
                     $result.phase = 'run'
                     Invoke-Logged $dotnetPath (@('run', '--project', $project, '-c', 'Release', '--no-build', '--no-restore', '--') + $runArguments) $runLog
                 }
-                $result.counts = Read-CaseCounts $runLog
                 $result.status = 'passed'
-                if ($null -ne $result.counts -and ($result.counts.failed -gt 0 -or $result.counts.skipped -gt 0)) {
-                    $result.status = 'incomplete'
-                    $result.error = '用例含失败或跳过，不能算该专项全通过。'
-                }
             } catch {
                 $result.error = $_.Exception.Message
                 Write-Host "$($entry.id) 失败：$($result.error)"
-                if (Test-Path -LiteralPath (Join-Path $evidence 'run.log')) { $result.counts = Read-CaseCounts (Join-Path $evidence 'run.log') }
             } finally {
+                $caseSummaries = @()
+                if (Test-Path -LiteralPath $runLog -PathType Leaf) {
+                    try {
+                        $caseSummaries = @(Read-CaseSummaries $runLog)
+                        if ($caseSummaries.Count) { $result.counts = $caseSummaries[-1] }
+                    } catch {
+                        # Child exit failures retain their original diagnostic and log.
+                        if ($result.status -eq 'passed') {
+                            $result.status = 'incomplete'
+                            $result.error = '用例汇总格式无效，详见运行日志。'
+                        }
+                    }
+                }
+                if ($result.status -eq 'passed') {
+                    if (-not $caseSummaries.Count -and $entry.mode -eq 'dotnet') {
+                        $result.status = 'incomplete'
+                        $result.error = '缺少用例汇总。'
+                    }
+                    foreach ($caseSummary in $caseSummaries) {
+                        $countError = Get-CaseCountError $caseSummary
+                        if ($countError) {
+                            $result.status = 'incomplete'
+                            $result.counts = $caseSummary
+                            $result.error = $countError
+                            break
+                        }
+                    }
+                }
                 $results.Add([pscustomobject]$result)
                 $report = [ordered]@{ root = $root; head = (Get-TreeHead $root); sdk = $sdk;
                     manifestSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Algorithm SHA256).Hash;
                     includeExternal = [bool]$IncludeExternal;
                     deferredExternal = @($results | Where-Object { $_.status -eq 'deferred' } | ForEach-Object { $_.suite });
-                    selected = @($selected | ForEach-Object { $_.id }); suites = @($results.ToArray()) }
+                    selected = @($selected | ForEach-Object { $_.id }); excluded = @($excluded); suites = @($results.ToArray()) }
                 [IO.File]::WriteAllText((Join-Path $output 'summary.json'), ($report | ConvertTo-Json -Depth 8) + "`n", $utf8)
             }
         }
@@ -276,6 +331,7 @@ try {
     } elseif ($failedCount -eq 0) {
         Write-Output '本次选择的专项全部通过。'
     }
+    if ($excluded.Count -gt 0) { Write-Output "本次显式排除（$($excluded.Count) 套）：$($excluded -join ', ')" }
     Write-Output "报告：$(Join-Path $output 'summary.json')。各套覆盖可能重叠，不合计用例数。"
     if ($failedCount -gt 0 -or $requiredExternalDeferred) { exit 1 }
     exit 0

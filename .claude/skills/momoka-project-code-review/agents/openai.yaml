@@ -1,0 +1,4 @@
+interface:
+  display_name: "Momoka 全项目代码审查"
+  short_description: "结合项目架构分区审查代码、保存断点并在全部审完后集中修复"
+  default_prompt: "使用 $momoka-project-code-review 开始全项目分区审查，每区写入记录后暂停，全部审完后集中修复并完善文档和项目技能。"

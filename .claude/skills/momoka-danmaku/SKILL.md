@@ -1,6 +1,6 @@
 ---
 name: "momoka-danmaku"
-description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings, rendering and sending. Covers Core/Danmaku, DandanPlayClient*, DanmuApiEndpoint, DanmakuSourceRules, DanmakuMatchRules, DanmakuSettings, SettingsViewModel.Danmaku, PlayerViewModel.Danmaku*, momoka_danmaku.lua, uosc DanmakuInput and website/worker credentials. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
+description: "Use when developing, reviewing or troubleshooting Momoka danmaku (弹幕) from DandanPlay (弹弹play), self-hosted huangxd-/danmu_api, or both: source selection, authentication, matching, aggregation, settings, rendering and sending. Covers Core/Danmaku, DandanPlayClient*, DanmuApiEndpoint, DanmakuSourceRules, DanmakuMatchRules, DanmakuSettings, SettingsViewModel.Danmaku, PlayerViewModel.Danmaku*, momoka_danmaku.lua, uosc DanmakuInput and the separate official-site repository's worker credentials. General subtitle styling belongs to momoka-subtitles; playback pipeline and backend lifetimes belong to momoka-playback."
 metadata: {agent_created: true}
 ---
 
@@ -45,7 +45,7 @@ metadata: {agent_created: true}
 | `src/Momoka.Core/Mpv/MpvDanmaku.cs`、`assets/mpv-ui/scripts/momoka_danmaku.lua` | 内置两条管线共用消息契约与独立 OSD |
 | `assets/mpv-ui/scripts/uosc/elements/DanmakuInput.lua`、`assets/mpv-ui/scripts/uosc/main.lua` | 独占输入栏与注册；升级 uosc 时保留补丁 |
 | `tests/Momoka.Tests/DanmakuTests.cs`、`src/Momoka.Shell/ShellNavigationProbe.Danmaku.cs` | 离线协议、设置与聚合测试；Shell 设置/面板/发送探针 |
-| `website/worker/credential.js`、`website/worker/index.js` | 本仓已跟踪的凭据加密与 Worker 路由；线上部署另行核对 |
+| 官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/credential.js`、`worker/index.js`、`functions/api/danmaku/credential.js` | 凭据加密与 Workers／Pages 路由；本分支的 `website/` 只属历史副本，线上部署另行核对 |
 
 ## 匹配、加载与聚合
 
@@ -59,6 +59,8 @@ metadata: {agent_created: true}
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
 ## 连接、凭据与缓存
+
+**本分支未对齐的旧实现：** 当前仍会把非空 danmu_api 访问令牌放入 URL 路径，与 [CLAUDE 凭据规则](../../../CLAUDE.md#凭据)冲突；下文只记录现有代码，不构成安全例外。主树的旧令牌阻断与清除入口尚未带入，本轮没有修改该产品行为。
 
 - `IsSourceReady` / `IsAvailable` 是本地前置条件：总开关开启、使用内置 libmpv；danmu_api 还要求地址合法。它们不验证服务在线、令牌可解密或凭据有效。`Both` 缺 danmu_api 地址仍可使用弹弹play；实际请求在 `ResolveAsync` 才解密并校验令牌。
 - 弹弹play只使用内置凭据。已退役的用户 AppId/AppSecret 不恢复为额度耗尽时的兜底；danmu_api 的访问令牌是另一套凭据。内置密文下发和 DPAPI 缓存不提供应用密钥的保密保证，额度由所有内置用户共享。
@@ -85,15 +87,15 @@ metadata: {agent_created: true}
 按 CLAUDE.md 选择改动对应检查；技能文字维护只检查内容、链接、命令和差异。产品逻辑改动先编译当前 Release 测试项目，再运行正式测试或 `danmaku-fixture` 参数；该参数属于测试程序，不是 Shell 开关。
 
 ```powershell
-& "$HOME/.dotnet/dotnet.exe" build ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore -m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false -p:MSBuildNodeReuse=false
+& "$HOME/.dotnet/dotnet.exe" build ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build -- danmaku-fixture
 py tools/test-danmaku.py --output work/danmaku-lua-new
 py tools/test-uosc.py --output work/uosc-new
-node --test website/worker/credential.test.mjs
 ```
 
+- 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行 `node --test tests/danmaku-credential.test.mjs`；本分支的历史 `website/` 副本不作维护或官网验收入口。
 - Lua 检查使用尚不存在的输出目录。协议测试用假 HTTP、固定凭据和临时缓存；真实发送会写入真实弹幕并消耗共享额度，按 CLAUDE.md 的授权边界执行。
-- 设置/入口/发送 UI 改动用正式 Shell 的 `--probe-shell --probe-section settings,playback --screen 1`，检查报告和截图。它与 Lua 测试都不证明真实服务、独占真实播放或外部 mpv 覆盖。
-- 改凭据信封时同步 `website/worker/credential.js`、客户端解析、Worker 测试和 `DanmakuTests` 跨语言向量；本仓文件与生产部署分别核对。
+- 统一验收设置、入口或发送 UI 时，用正式 Shell 的 `--probe-shell --probe-section settings,playback --screen 1` 核对报告和截图，另列真实服务、独占播放或外部 mpv 的覆盖边界。
+- 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；源码与生产部署分别核对。
 - 更新功能文档、PROGRESS、本技能和受影响参考，按 CLAUDE.md 提交。技能改名同步规则索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留，用户级技能安装另行处理。
 - 使用 [技能复核场景](references/validation.md) 检查两源边界和触发范围；人工走读不等于测得自动触发率。
