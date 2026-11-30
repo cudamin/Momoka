@@ -20,7 +20,7 @@
 
 **打包。** `tools/installer.ps1 -SkipPublish` 生成 `artifacts/Momoka_windows-x64_0.3.6.exe`（**85,837,758 字节**，SHA-256 `B08A9A1BAADAAC98FD27EB36EA00BB47768E7F78EE1BFD0DE2763D69FF6C0B50`，未签名）；`publish.ps1 -SkipPublish -Store` 生成免安装 `artifacts/Momoka-0.3.6-win-x64.zip`（**120,417,536 字节**，`7A1D456CB2670BC358F2B6679580E301CFBC30794E53CBA476CE14F00895D448`，551 条目，根目录 `Momoka.exe` 与发布件同哈希）与商店上架包 `artifacts/Momoka-0.3.6-win-x64-store.msix`（**123,288,633 字节**，`7D7C71E200A8E503193679B15338941499EE55646BE1E1E176EEF777DD29576B`，555 条目，`MOMOKA.Momoka`／`CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`／`0.3.6.0`／x64，未签名，只留本地由用户在 Partner Center 上传）。`SHA256SUMS.txt` 只含 EXE 与 ZIP（186 字节）。最终发布件核心哈希：`Momoka.exe` `4513B774846D84B149875EB5DA4A0F31FC7A69BCC9D288C8FE6FCC3336F010A4`；`Momoka.dll` `6ACBBB66A08B02F64A75D7119015F8049A9D3D6F85CC500A7F7EFDFBAFB4A774`。
 
-**Git 与 GitHub。** 代码提交 `197875d`「按 0.3.6 的行为修正三处探针与自检断言」（3 文件 +22/−2），交付记录另起一次提交。`git push origin master`、附注标签 `v0.3.6`、GitHub Release（**正式版，非 pre-release、非 draft**）上传 EXE／ZIP／SHA256SUMS，商店 MSIX 不上传；回读见下一次提交的记录（本条写在发布之前，远端回执随后补记）。
+**Git 与 GitHub。** 代码提交 `197875d`「按 0.3.6 的行为修正三处探针与自检断言」（3 文件 +22/−2），交付记录 `d566136`。`git push origin master` 成功（`e2d8e2b..d566136`，回读 `origin/master=d566136`）；附注标签 `v0.3.6` 指向 `d566136` 已推送。GitHub Release [v0.3.6](https://github.com/cudamin/Momoka/releases/tag/v0.3.6) **正式版**（`isPrerelease=false`、`isDraft=false`）已创建，上传 `Momoka_windows-x64_0.3.6.exe`、`Momoka-0.3.6-win-x64.zip`、`SHA256SUMS.txt`；API 回读字节数与 digest 与本地一致（EXE 85,837,758／`b08a…0b50`，ZIP 120,417,536／`7a1d…d448`，SUMS 186 字节）。商店 MSIX 未上传，留在本地由用户在 Partner Center 提交。
 
 **待验与台账。** 真实 Emby／Jellyfin／飞牛／Plex 实屏与写入、真实播放、物理键鼠与触屏、五主题／高对比／跨 DPI／Narrator、商店包安装与 Partner Center 认证均未验；`docs/待交付批次.md` 新增 0.3.6 统一交付记录，166–175 逐批写明本轮覆盖到哪里、还剩什么，不销账。
 
