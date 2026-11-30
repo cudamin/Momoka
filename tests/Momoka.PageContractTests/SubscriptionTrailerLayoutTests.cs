@@ -13,6 +13,26 @@ internal static class SubscriptionTrailerLayoutTests
 
     internal static void Register()
     {
+        Test("MP 剧情说明布局：不继承卡片圆角，正文在520宽内自动换行", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
+            var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroOverview");
+            // 零内边距的正文不能再继承 EgBodyPanelStyle 的卡片圆角，否则首尾行左侧会被裁。
+            Assert.Null(overview.Attribute("Style"));
+            Assert.Null(overview.Attribute("CornerRadius"));
+            Assert.Equal("Transparent", (string?)overview.Attribute("Background"));
+            Assert.Equal("0", (string?)overview.Attribute("BorderThickness"));
+            Assert.Equal("0", (string?)overview.Attribute("Padding"));
+            var text = overview.Elements().Single(element => element.Name.LocalName == "TextBlock");
+            Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)text.Attribute("Text"));
+            Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
+            Assert.Equal("520", (string?)text.Attribute("MaxWidth"));
+            Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
+            Assert.Null(text.Attribute("Width"));
+            Assert.Null(text.Attribute("Height"));
+            Assert.Null(text.Attribute("MaxLines"));
+            Assert.Null(text.Attribute("TextTrimming"));
+        });
         Test("订阅详情：商店尾部把正文纸面让到剧照和预告控制排下面", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));

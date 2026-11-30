@@ -342,10 +342,10 @@
                     </StackPanel>
                 </Grid>
                 <StackPanel x:Name="HeroOverview" VerticalAlignment="Top"
-                    Style="{StaticResource EgBodyPanelStyle}" Background="Transparent" BorderThickness="0"
+                    Background="Transparent" BorderThickness="0"
                     Padding="0" Spacing="{StaticResource EgSpaceS}">
                     <TextBlock Text="{x:Bind MediaViewModel.Overview, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
-                        TextWrapping="Wrap" MaxWidth="{StaticResource EgProseWidth}" HorizontalAlignment="Left" />
+                        TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
                 </StackPanel>
                 <local:WrapRow x:Name="DetailActions" Spacing="10" RowSpacing="10">
                     <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
