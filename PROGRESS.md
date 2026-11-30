@@ -19,6 +19,7 @@
 - 本树自包含体验版发布校验通过，共 549 个文件。桌面 `维护重构.lnk` 的目标和工作目录均回读到本树 `artifacts/publish/win-x64`。本轮报告在工作树 `artifacts/maintenance-refactor`，质量详单在 `artifacts/quality/20261130-134029`。
 - 2026-11-30 桌面探针补跑使用同一发布件。上次宿主退出码 -1，无有效报告。本次媒体库与账号合跑 46/54，旧基线门禁判新增 2 项，报告 `artifacts/probes/20261130-160348-library-accounts`。媒体库 41/48，7 条失败的名称及完整异常与当天主树 `20261130-125136-all` 相同，其中商店预告超时被旧基线列为新增。账号菜单首轮截图被 Chrome 遮挡，账号分区单独复跑 6/6，报告 `artifacts/probes/20261130-163131-accounts`。保留首轮报告和原基线。媒体库未全过，其余分区本轮未执行。
 - 主树合并前提交为 `f53dcbd`。上述构建、专项和探针结果均来自重构分支，整合后的主树待统一验证。本会话仍使用来源工作树，且分支报告仅保存在该树。来源分支、工作树和桌面 `维护重构.lnk` 登记待清理。
+- 2026-11-30 清理：按用户令清理来源工作树。分支 `codex/maintenance-refactor`（was `1fc87b1`）的全部提交已在 `master`（合并提交 `c81a05f`），工作树干净、无未提交或未跟踪文件。Git 登记已移除，分支已删；桌面 `维护重构.lnk` 已用 `tools/shortcut.ps1 -Remove` 删除并回读不存在，原件按字节归档到 `work/_trash-20261130/`（SHA-256 `9e18fbee…`），主树 `Momoka.lnk` 摘要不变（`5384e2e0…`）。探针文字报告 8 份、质量详单 `20261130-134029` 与构建日志转存主树 `artifacts/maintenance-refactor-evidence/`；分支发布件、探针截图与 `work/` 草稿随工作树删除。`git worktree remove` 仍因 Windows 长路径报 `Filename too long`，已用 `\\?\` 前缀 `rd /s /q` 清空目录。空壳 `C:/Users/89400/.codex/worktrees/maintenance-refactor/Momoka` 仍被运行中的 Codex 应用（`codex.exe` PID 28316 及其 `node`／`node_repl` 子进程，工作目录在该路径）占用，未结束他人进程，登记待其退出后删除。
 
 ## 2026-11-30 播放标题的体积数值与单位连写（未合并）
 
