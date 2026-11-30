@@ -88,6 +88,23 @@ internal static class DeferredCardsTests
             Assert.True(displayed.Select(card => card.Item.Id).SequenceEqual(["episode-2", "episode-4", "episode-1"]));
             shelf.Clear();
         }));
+        Test("普通货架：重复身份按展示内容匹配，每张旧卡只复用一次", () => Run(fixture =>
+        {
+            var shelf = Shelf(fixture);
+            var original = fixture.Scope.Bind(Episode(1));
+            var renamed = fixture.Scope.Bind(Episode(1));
+            renamed.Name = "另一行的标题";
+            shelf.Fill([original, original, renamed]);
+            var oldCards = shelf.Cards.ToArray();
+
+            shelf.Apply([renamed, original, original, original]);
+
+            Assert.True(ReferenceEquals(oldCards[2], shelf.Cards[0]));
+            Assert.True(ReferenceEquals(oldCards[0], shelf.Cards[1]));
+            Assert.True(ReferenceEquals(oldCards[1], shelf.Cards[2]));
+            Assert.Equal(4, shelf.Cards.Distinct().Count());
+            shelf.Clear();
+        }));
         Test("P3 长剧：删除尚未创建的整季也移除DTO，不创建前缀或丢掉其它实例", () => Run(fixture =>
         {
             var shelf = Shelf(fixture);

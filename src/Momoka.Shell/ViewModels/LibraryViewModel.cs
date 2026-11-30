@@ -2172,44 +2172,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     private void ApplyRefreshed(IReadOnlyList<EmbyItem> items, int total, AggregateQueryCursor? cursor)
     {
-        var existing = Cards.ToList();
-        var used = new HashSet<CardItem>();
-        var selected = new List<CardItem>(items.Count);
-        foreach (var item in items)
-        {
-            if (_removed.Hides(item)) continue;
-            CardItem? keep = null;
-            foreach (var card in existing)
-            {
-                if (used.Contains(card)) continue;
-                if (!string.Equals(card.Item.IdentityKey, item.IdentityKey, StringComparison.Ordinal)) continue;
-                if (!ItemFingerprint.Same(card.Item, item)) continue;
-                keep = card;
-                break;
-            }
-
-            if (keep is null) keep = NewCard(item);
-            else used.Add(keep);
-            selected.Add(keep);
-        }
-
-        foreach (var card in existing)
-            if (!used.Contains(card) && !selected.Contains(card)) card.AbandonPoster();
-
-        for (var index = 0; index < selected.Count; index++)
-        {
-            var card = selected[index];
-            var current = Cards.IndexOf(card);
-            if (current < 0) Cards.Insert(index, card);
-            else if (current != index) Cards.Move(current, index);
-        }
-
-        while (Cards.Count > selected.Count)
-        {
-            var last = Cards[Cards.Count - 1];
-            Cards.RemoveAt(Cards.Count - 1);
-            if (!selected.Contains(last)) last.AbandonPoster();
-        }
+        CardRefresh.Apply(Cards, Cards.Move, items.Where(item => !_removed.Hides(item)), NewCard);
 
         _total = total;
         _cursor = cursor;

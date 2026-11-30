@@ -261,50 +261,7 @@ public sealed partial class CardShelf : ObservableObject
             if (same) return;
         }
 
-        var existing = Cards.ToList();
-        var used = new HashSet<CardItem>();
-        var selected = new List<CardItem>(items.Count);
-        foreach (var item in items)
-        {
-            CardItem? keep = null;
-            foreach (var card in existing)
-            {
-                if (card.IsNavigation || used.Contains(card)) continue;
-                if (!string.Equals(card.Item.IdentityKey, item.IdentityKey, StringComparison.Ordinal)) continue;
-                if (!ItemFingerprint.Same(card.Item, item)) continue;
-                keep = card;
-                break;
-            }
-
-            if (keep is null) keep = NewCard(item);
-            else used.Add(keep);
-            selected.Add(keep);
-        }
-
-        // Local destinations are outside the server DTO list. Keep their containers and focus
-        // during an incremental refresh; their owner removes them when availability changes.
-        selected.AddRange(existing.Where(card => card.IsNavigation));
-
-        foreach (var card in existing)
-        {
-            if (used.Contains(card) || selected.Contains(card)) continue;
-            card.AbandonPoster();
-        }
-
-        for (var index = 0; index < selected.Count; index++)
-        {
-            var card = selected[index];
-            var current = Cards.IndexOf(card);
-            if (current < 0) Cards.Insert(index, card);
-            else if (current != index) Cards.Move(current, index);
-        }
-
-        while (Cards.Count > selected.Count)
-        {
-            var last = Cards[Cards.Count - 1];
-            Cards.RemoveAt(Cards.Count - 1);
-            if (!selected.Contains(last)) last.AbandonPoster();
-        }
+        CardRefresh.Apply(Cards, Cards.Move, items, NewCard, keepNavigationCards: true);
     }
 
     /// <summary>
