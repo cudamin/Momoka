@@ -122,6 +122,46 @@ internal static class LocalLibraryBrowseTests
             Assert.True(entry.Watched && !entry.Favorite && entry.IsInLibrary);
             Assert.True(genres.SequenceEqual([" 动作 ", "动作"]));
         });
+        Test("本地库制片发行商：从整个库去空白、大小写与规范变音重复并排序", () =>
+        {
+            var first = Entry("one", LocalMediaType.Movie) with
+            { Metadata = Entry("one", LocalMediaType.Movie).Metadata with { Studios = [" Studio A ", "", "Café Films", "Studio B"] } };
+            var second = Entry("two", LocalMediaType.Episode) with
+            { Metadata = Entry("two", LocalMediaType.Episode).Metadata with { Studios = ["studio a", "cafe\u0301 films", "Studio C"] } };
+            var entries = new[] { first, second };
+            var studios = LocalLibraryBrowse.Studios(entries);
+            var expected = new[] { "Café Films", "Studio A", "Studio B", "Studio C" }.Order(StringComparer.CurrentCulture);
+            Assert.True(expected.SequenceEqual(studios));
+            Assert.True(LocalLibraryBrowse.MatchesStudio([first], "studio a"));
+            Assert.True(LocalLibraryBrowse.MatchesStudio([second], "CAFÉ FILMS"));
+            Assert.False(LocalLibraryBrowse.MatchesStudio([second], "Studio B"));
+        });
+        Test("本地库制片发行商：坏名称、空条件与未入库条目不产生候选或命中", () =>
+        {
+            var pending = Entry("pending", LocalMediaType.Movie) with
+            { IsInLibrary = false, Metadata = Entry("pending", LocalMediaType.Movie).Metadata with { Studios = ["待入库"] } };
+            var malformed = Entry("bad", LocalMediaType.Movie) with
+            { Metadata = Entry("bad", LocalMediaType.Movie).Metadata with { Studios = ["\uD800", "\uFFFD", "\u0301", null!, "  "] } };
+            Assert.Equal(0, LocalLibraryBrowse.Studios([pending, malformed]).Count);
+            Assert.False(LocalLibraryBrowse.MatchesStudio([pending], "待入库"));
+            Assert.False(LocalLibraryBrowse.MatchesStudio([malformed], "\uD800"));
+            Assert.False(LocalLibraryBrowse.MatchesStudio([malformed], "  "));
+            Assert.True(LocalLibraryBrowse.SameStudio("Studio A", " studio a "));
+            Assert.True(LocalLibraryBrowse.SameStudio("Café Films", "CAFE\u0301 FILMS"));
+            Assert.False(LocalLibraryBrowse.SameStudio("Søng", "Song"));
+            Assert.False(LocalLibraryBrowse.SameStudio(null, null));
+        });
+        Test("本地库制片发行商：剧中任一已入库集命中且不修改元数据", () =>
+        {
+            var studios = new[] { "Studio A" };
+            var first = Entry("episode-1", LocalMediaType.Episode);
+            var second = Entry("episode-2", LocalMediaType.Episode) with
+            { Metadata = Entry("episode-2", LocalMediaType.Episode).Metadata with { Studios = studios } };
+            Assert.True(LocalLibraryBrowse.MatchesStudio([first, second], "studio a"));
+            Assert.False(LocalLibraryBrowse.MatchesStudio([first, second with { IsInLibrary = false }], "studio a"));
+            Assert.True(ReferenceEquals(studios, second.Metadata.Studios));
+            Assert.True(first.IsInLibrary && second.IsInLibrary);
+        });
     }
 
     private static LocalMediaLibraryEntry Entry(string id, LocalMediaType type, string[]? genres = null) => new(

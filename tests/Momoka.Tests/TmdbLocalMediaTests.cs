@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text;
+using Momoka.Configuration;
+using Momoka.LocalMedia;
 using Momoka.Metadata;
 using static Momoka.Tests.TestHarness;
 
@@ -25,12 +27,18 @@ internal static class TmdbLocalMediaTests
             ("Movie.2024.1080p.WEB-DL.x265-GROUP.mkv", "Movie", 2024, null, null),
             ("The.1080p.Story.2024.2160p.mkv", "The 1080p Story", 2024, null, null),
             ("The.1080p.Story.mkv", "The 1080p Story", null, null, null),
+            ("Show.1920x1080.mkv", "Show", null, null, null),
+            ("Show.1x01-1080p.mkv", "Show", null, 1, 1),
+            ("C:\\Media\\Series Season 02\\E03.mkv", "Series", null, 2, 3),
             ("Movie.1080p.WEB-DL.x265.AAC2.0-GROUP.mkv", "Movie", null, null, null),
             ("2001.A.Space.Odyssey.1968.1080p.mkv", "2001 A Space Odyssey", 1968, null, null),
             ("1917.2019.1080p.BluRay.mkv", "1917", 2019, null, null),
             ("1984.mkv", "1984", null, null, null),
             ("Series.S01E02.1080p.mkv", "Series", null, 1, 2),
+            ("Series.1x02.1080p.mkv", "Series", null, 1, 2),
+            ("Series.01x02.1080p.mkv", "Series", null, 1, 2),
             ("Series.S00E01.mkv", "Series", null, 0, 1),
+            ("C:\\Media\\Series\\Season 2\\Episode 16.mkv", "Series", null, 2, 16),
             ("C:\\Media\\Series (2020)\\Season01\\E02.mkv", "Series", 2020, 1, 2),
             ("C:\\Media\\Series\\Season 00\\E01.mkv", "Series", null, 0, 1),
             ("C:\\Media\\Series.2020\\S01E02.mkv", "Series", 2020, 1, 2),
@@ -49,12 +57,85 @@ internal static class TmdbLocalMediaTests
             });
 
         foreach (var name in new[] { "Series.S01E01E02.mkv", "Series.S01E01-E03.mkv", "Series.S01-S03.mkv", "Series.S01-03.mkv",
-            "Series.S01E01-S02E02.mkv", "Series.S01E01.1080p.E02.mkv", "C:\\Series\\Season 02\\S01E01.mkv" })
+            "Series.S01E01-S02E02.mkv", "Series.S01E01.1080p.E02.mkv", "Series.1x01-1x02.mkv",
+            "Series.1x01x02.mkv", "Series.S01.mkv", "C:\\Series\\Season 02\\S01E01.mkv",
+            "C:\\Media\\Series\\Season 02\\Series.1x16.mkv" })
             Test($"本机文件名：范围或冲突须人工修正 {name}", () =>
             {
                 var result = LocalMediaName.Parse(name);
                 Assert.True(result.Problem.Length > 0);
             });
+        foreach (var name in new[] { "Series.1x01-1000.mkv", "Series.1x0001-9999.mkv", "Series.1x01-1000.1080p.mkv",
+            "Series.1x01-10000.mkv", "Series.S01E01-10000.mkv",
+            "Series/Season 01/01-02.mkv", "Series/Season 01/01 - 02.mkv" })
+            Test($"本机文件名：多集范围不得按首集入库 {name}", () =>
+            {
+                var parsed = LocalLibraryContent.Parse(name, LocalMediaLibraryType.Series);
+                Assert.True(parsed.Problem.Length > 0, "范围终点无论是否超出有效集号都必须停下校正，不能只取第一集");
+                Assert.Null(LocalMediaName.UniqueExactMatch(parsed, [Candidate("42", "Series", "", 2020)]));
+            });
+        foreach (var (context, expectedEpisode) in new (string, int)[]
+        {
+            ("C:\\Media\\Series\\Season 2\\16 - Some Title.mkv", 16),
+            ("C:\\Media\\Series\\S02\\16 Some Title.mkv", 16),
+            ("C:\\Media\\Series\\Season 02\\Episode 16.mkv", 16),
+            ("C:\\Media\\Series\\Season 02\\Series.2x16.1080p.mkv", 16)
+        })
+            Test($"本机文件名：规范季目录补全单集号 {context}", () =>
+            {
+                var parsed = LocalMediaName.Parse(context);
+                Assert.Equal(2, parsed.Season);
+                Assert.Equal(expectedEpisode, parsed.Episode);
+                Assert.Equal("Series", parsed.Title);
+                Assert.Equal("", parsed.Problem);
+            });
+        Test("本机文件名：Season 目录内显式季号冲突仍停下校正", () =>
+        {
+            var parsed = LocalMediaName.Parse("C:\\Media\\Series\\Season 02\\Series.S03E01.mkv");
+            Assert.True(parsed.Problem.Length > 0);
+        });
+        Test("本机文件名：只有季号没有集号时不进入自动刮削", () =>
+        {
+            var parsed = LocalLibraryContent.Parse("Series.S01.mkv", LocalMediaLibraryType.Mixed);
+            Assert.True(parsed.Problem.Length > 0);
+            Assert.Null(parsed.Episode);
+            Assert.Null(LocalMediaName.UniqueExactMatch(parsed, [Candidate("42", "Series", "", 2020)]));
+        });
+        Test("本机文件名：日播日期明确提示当前不能映射季集", () =>
+        {
+            var parsed = LocalLibraryContent.Parse("Series\\Series 2023 07 14.mkv", LocalMediaLibraryType.Mixed);
+            Assert.True(parsed.Problem.Contains("日播", StringComparison.Ordinal));
+            Assert.Null(parsed.Season);
+            Assert.Null(parsed.Episode);
+            Assert.Null(LocalMediaName.UniqueExactMatch(parsed, [Candidate("42", "Series", "", 2023)]));
+        });
+        Test("本机文件名：日播日期无论日历日期是否有效都不回退电影自动匹配", () =>
+        {
+            var parsed = LocalLibraryContent.Parse("Series\\Series 2023 02 30.mkv", LocalMediaLibraryType.Mixed);
+            Assert.True(parsed.Problem.Contains("日播", StringComparison.Ordinal));
+            Assert.Null(LocalMediaName.UniqueExactMatch(parsed, [Candidate("42", "Series", "", 2023)]));
+        });
+        Test("本机文件名：单独数字只作为绝对集号候选并阻止混合库误识别电影", () =>
+        {
+            var parsed = LocalLibraryContent.Parse("Series\\112.mkv", LocalMediaLibraryType.Mixed);
+            Assert.True(parsed.Problem.Contains("绝对集号", StringComparison.Ordinal));
+            Assert.Null(parsed.Season);
+            Assert.Null(parsed.Episode);
+            Assert.Null(LocalMediaName.UniqueExactMatch(parsed, [Candidate("42", "Series", "", 2020)]));
+        });
+        Test("本机文件名：季目录中的无标记分辨率数字不会成为集号", () =>
+        {
+            var parsed = LocalMediaName.Parse("C:\\Media\\Series\\Season 02\\1080 - sample.mkv");
+            Assert.Equal(2, parsed.Season);
+            Assert.Null(parsed.Episode);
+            Assert.True(parsed.Problem.Length > 0);
+        });
+        Test("本机文件名：季目录中的分辨率尺寸不会被拆成季集", () =>
+        {
+            var parsed = LocalLibraryContent.Parse("C:\\Media\\Series\\Season 02\\Series.1920x1080.mkv", LocalMediaLibraryType.Series);
+            Assert.Null(parsed.Episode);
+            Assert.True(parsed.Problem.Length > 0);
+        });
         Test("本机文件名：仅 E02 不猜第一季", () =>
         {
             var parsed = LocalMediaName.Parse("Series.E02.mkv");

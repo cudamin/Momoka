@@ -8,6 +8,7 @@ using Momoka.LocalMedia;
 using Momoka.Metadata;
 using Momoka.MoviePilot;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -23,6 +24,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     private int _revision;
     private bool _attached;
     private bool _loadingCorrection;
+    private bool _searchingCorrection;
     private bool _proxyChangedWhileBusy;
 
     public ObservableCollection<LocalMediaRow> Rows { get; } = [];
@@ -140,6 +142,8 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         {
             _images = IsMoviePilot ? _moviePilot!.CaptureImageFetcher() : _tmdb!.FetchImageAsync;
             var files = new List<(LocalMediaLibrarySettings Library, LocalMediaSource Source)>();
+            var scanFailures = new List<string>();
+            var skippedAttempted = 0;
             foreach (var library in libraries)
             {
                 operation.Token.ThrowIfCancellationRequested();
@@ -147,14 +151,20 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
                 try
                 {
                     var sources = await Task.Run(() => LocalMediaOrganizer.Scan(library.SourceDirectory, library.Recursive, operation.Token), operation.Token);
-                    foreach (var source in sources) files.Add((library, source));
+                    foreach (var source in sources)
+                    {
+                        operation.Token.ThrowIfCancellationRequested();
+                        if (_coordinator.HasWriteAttempt(library.Id, source.Path)) skippedAttempted++;
+                        else files.Add((library, source));
+                    }
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception error) { Notice = $"扫描“{library.Name}”失败：{ErrorText(error)}"; }
+                catch (Exception) { scanFailures.Add(library.Name); }
             }
             foreach (var (library, source) in files)
             {
                 var row = new LocalMediaRow(source, library.Id, library.Name);
+                row.PageEditable = Editable;
                 row.PropertyChanged += RowChanged;
                 Rows.Add(row);
             }
@@ -163,35 +173,118 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
                 operation.Token.ThrowIfCancellationRequested();
                 var row = Rows[index];
                 Notice = $"正在识别 {index + 1} / {Rows.Count}：{row.FileName}";
-                try
-                {
-                    // 只发送相对目录文本，不将用户名和驱动器信息交给元数据服务。
-                    var context = Path.GetRelativePath(row.Source.RootPath, row.SourcePath);
-                    var library = libraries.Single(value => value.Id == row.LibraryId);
-                    LocalLibraryContent.Validate(library.ContentType);
-                    if (IsMoviePilot)
-                    {
-                        var recognized = await _moviePilot!.RecognizeLocalFileAsync(context, operation.Token);
-                        await SetPlanAsync(row, FromMoviePilot(recognized), recognized.Detail.Media.ConnectionStamp, revision, operation.Token);
-                    }
-                    else
-                    {
-                        var parsed = LocalLibraryContent.Parse(context, library.ContentType);
-                        if (!string.IsNullOrWhiteSpace(parsed.Problem)) throw new InvalidOperationException(parsed.Problem);
-                        var match = await TmdbLocalMedia.FindUniqueAsync(_tmdb!, parsed, operation.Token)
-                            ?? throw new InvalidOperationException("未找到唯一匹配，请选择此文件后手动搜索校正。");
-                        var detail = await _tmdb!.DetailsAsync(match.Id, parsed.IsSeries, parsed.Season, parsed.Episode, operation.Token);
-                        await SetPlanAsync(row, FromTmdb(detail), "", revision, operation.Token);
-                    }
-                }
+                try { await RecognizeRowAsync(row, revision, operation.Token, libraries.Single(value => value.Id == row.LibraryId)); }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception error) { row.Status = ErrorText(error); row.Recognized = "需要校正"; }
+                catch (Exception error) { if (revision == _revision) MarkRecognitionFailed(row, error); }
             }
-            Notice = Rows.Count == 0 ? "目录中没有可处理的视频文件。" : $"扫描完成：{Rows.Count} 个文件，{Rows.Count(row => row.Ready)} 个可入库。请核对后确认。";
+            operation.Token.ThrowIfCancellationRequested();
+            if (revision != _revision) return;
+            Notice = scanFailures.Count > 0
+                ? UiText.Format("扫描结束：{0} 个待处理文件，{1} 个可入库；{2} 个目录扫描失败：{3}。请检查目录是否在线及访问权限，再重新扫描。",
+                    Rows.Count, Rows.Count(row => row.Ready), scanFailures.Count, string.Join("、", scanFailures))
+                    + (skippedAttempted > 0 ? UiText.Format("已跳过 {0} 个已有入库回执的文件。", skippedAttempted) : "")
+                : Rows.Count == 0
+                ? skippedAttempted == 0 ? UiText.Translate("目录中没有可处理的视频文件。")
+                    : UiText.Format("没有新的可识别视频；已跳过 {0} 个已有入库回执的文件。", skippedAttempted)
+                : skippedAttempted > 0
+                    ? UiText.Format("扫描完成：{0} 个待处理文件，{1} 个可入库，跳过 {2} 个已有入库回执的文件。",
+                        Rows.Count, Rows.Count(row => row.Ready), skippedAttempted)
+                    : UiText.Format("扫描完成：{0} 个待处理文件，{1} 个可入库。请核对后确认。", Rows.Count, Rows.Count(row => row.Ready));
         }
-        catch (OperationCanceledException) { Notice = "扫描已停止，未更改媒体文件。"; }
-        catch (Exception error) { Notice = ErrorText(error); }
+        catch (OperationCanceledException)
+        {
+            if (revision == _revision)
+            {
+                foreach (var row in Rows.Where(row => !row.Ready && !row.Attempted && !row.RetryAvailable))
+                {
+                    var active = row.Status == UiText.Translate("正在识别…");
+                    row.Status = UiText.Translate(active ? "识别已停止，可单独重试" : "尚未识别，可单独重试");
+                    row.Recognized = UiText.Translate(active ? "识别已停止" : "等待识别");
+                    row.RetryAvailable = true;
+                }
+                Notice = UiText.Translate("扫描已停止；已完成的识别结果保留，当前文件可单独重试，其余文件尚未处理。未开始入库。");
+            }
+        }
+        catch (Exception error) { if (revision == _revision) Notice = ErrorText(error); }
         finally { End(operation); }
+    }
+
+    /// <summary>只重新识别指定的失败文件；保留同批其他行与其已核对预览。</summary>
+    public async Task RetryRecognitionAsync(LocalMediaRow row)
+    {
+        if (!_attached || Busy || _coordinator is null || !Rows.Contains(row) || !row.CanRetry || !ProviderReady) return;
+        var library = _coordinator.Libraries.FirstOrDefault(value => value.Id == row.LibraryId);
+        if (library is null) { Notice = UiText.Translate("媒体库已移除，请重新扫描。"); return; }
+        using var operation = Begin();
+        var revision = _revision;
+        ClearPlan(row);
+        row.ParsedMetadata = null;
+        row.RetryAvailable = false;
+        row.Status = UiText.Translate("正在识别…");
+        row.Recognized = UiText.Translate("等待识别");
+        try
+        {
+            _images = IsMoviePilot ? _moviePilot!.CaptureImageFetcher() : _tmdb!.FetchImageAsync;
+            await RecognizeRowAsync(row, revision, operation.Token, library);
+            Notice = UiText.Format("已重新识别 {0}；请核对预览后再确认入库。", row.FileName);
+        }
+        catch (OperationCanceledException)
+        {
+            if (revision == _revision && Rows.Contains(row))
+            {
+                row.Status = UiText.Translate("识别已停止，可单独重试");
+                row.Recognized = UiText.Translate("识别已停止");
+                row.RetryAvailable = true;
+                Notice = UiText.Format("已停止识别 {0}；可再次重试。", row.FileName);
+            }
+        }
+        catch (Exception error)
+        {
+            if (revision == _revision && Rows.Contains(row))
+            {
+                MarkRecognitionFailed(row, error);
+                Notice = UiText.Format("重新识别 {0} 失败：{1}", row.FileName, row.Status);
+            }
+        }
+        finally { End(operation); }
+    }
+
+    private async Task RecognizeRowAsync(LocalMediaRow row, int revision, CancellationToken token, LocalMediaLibrarySettings library)
+    {
+        row.Status = UiText.Translate("正在识别…");
+        row.RetryAvailable = false;
+        // 只发送相对目录文本，不将用户名和驱动器信息交给元数据服务。
+        var context = Path.GetRelativePath(row.Source.RootPath, row.SourcePath);
+        LocalLibraryContent.Validate(library.ContentType);
+        if (IsMoviePilot)
+        {
+            var recognized = await _moviePilot!.RecognizeLocalFileAsync(context, token);
+            await SetPlanAsync(row, FromMoviePilot(recognized), recognized.Detail.Media.ConnectionStamp, revision, token);
+        }
+        else
+        {
+            var parsed = LocalLibraryContent.Parse(context, library.ContentType);
+            if (!string.IsNullOrWhiteSpace(parsed.Problem)) throw new InvalidOperationException(parsed.Problem);
+            var match = await TmdbLocalMedia.FindUniqueAsync(_tmdb!, parsed, token)
+                ?? throw new InvalidOperationException("未找到唯一匹配，请选择此文件后手动搜索校正。");
+            var detail = await _tmdb!.DetailsAsync(match.Id, parsed.IsSeries, parsed.Season, parsed.Episode, token);
+            await SetPlanAsync(row, FromTmdb(detail), "", revision, token);
+        }
+        row.RetryAvailable = false;
+    }
+
+    private void MarkRecognitionFailed(LocalMediaRow row, Exception error)
+    {
+        ClearPlan(row);
+        row.ParsedMetadata = (error as MoviePilotLocalUnrecognizedException)?.ParsedMetadata;
+        row.Status = UiText.Translate(ErrorText(error));
+        row.Recognized = row.ParsedMetadata is { Title.Length: > 0 } parsed
+            ? UiText.Format("已解析：{0}", parsed.Title) + (parsed.Year is { } year ? $" ({year})" : "")
+                + (parsed.Season is { } season && parsed.Episode is { } episode ? $" · S{season:00}E{episode:00}" : "")
+                + " · " + UiText.Translate("未匹配到媒体，需要校正")
+            : UiText.Translate("需要校正");
+        row.RetryAvailable = !row.Attempted;
+        if (ReferenceEquals(CurrentRow, row)) OnCurrentRowChanged(row);
     }
 
     public async Task SearchAsync()
@@ -202,9 +295,12 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         Candidates.Clear();
         _loadingCorrection = false;
         using var operation = Begin();
+        _searchingCorrection = true;
         var revision = _revision;
         var query = SearchText;
         var series = ShowEpisodeFields;
+        var unsupportedSeriesCandidates = false;
+        var invalidIdentityCandidates = false;
         try
         {
             var library = CurrentLibrary ?? throw new InvalidOperationException("媒体库已移除，请重新扫描。");
@@ -213,8 +309,20 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
             {
                 var results = await _moviePilot!.SearchAsync(query, operation.Token);
                 if (revision != _revision) return;
-                foreach (var result in results.Where(media => media.CanSubscribe && media.Type == (series ? "电视剧" : "电影")))
+                var typeMatches = results.Where(media => media.Type == (series ? "电视剧" : "电影")).ToArray();
+                var candidates = typeMatches.Where(media => MoviePilotService.IsValidLocalMediaCandidate(media)
+                    && (!series || string.Equals(media.MediaSource, "themoviedb", StringComparison.OrdinalIgnoreCase))).ToArray();
+                invalidIdentityCandidates = typeMatches.Any(media => !MoviePilotService.IsValidLocalMediaCandidate(media));
+                unsupportedSeriesCandidates = series && typeMatches.Any(media => MoviePilotService.IsValidLocalMediaCandidate(media)
+                    && !string.Equals(media.MediaSource, "themoviedb", StringComparison.OrdinalIgnoreCase));
+                foreach (var result in candidates)
                     Candidates.Add(new(result.Confirmation.Replace('\n', ' '), result.MediaId!, series) { MoviePilot = result });
+                if (unsupportedSeriesCandidates || invalidIdentityCandidates)
+                    Notice = UiText.Translate(unsupportedSeriesCandidates
+                        ? candidates.Length == 0
+                            ? "电视剧单集校验目前只支持有效的 TMDB 来源，请切换到可核验候选后校正。"
+                            : "已隐藏无法核对单集或身份无效的候选；请从有效 TMDB 来源结果中选择并核对季集。"
+                        : "已隐藏来源编号无效的候选；请从可核验的结果中选择。");
             }
             else
             {
@@ -222,11 +330,12 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
                 if (revision != _revision) return;
                 foreach (var result in results) Candidates.Add(new($"{result.Title} ({result.Year}) · TMDB {result.Id}", result.Id, series));
             }
-            Notice = Candidates.Count == 0 ? "没有匹配的作品，请换一个关键词。" : "请选择正确作品，核对季集，再更新预览。";
+            if (!unsupportedSeriesCandidates && !invalidIdentityCandidates)
+                Notice = Candidates.Count == 0 ? "没有匹配的作品，请换一个关键词。" : "请选择正确作品，核对季集，再更新预览。";
         }
-        catch (OperationCanceledException) { Notice = "搜索已停止。"; }
-        catch (Exception error) { Notice = ErrorText(error); }
-        finally { End(operation); }
+        catch (OperationCanceledException) { if (revision == _revision) Notice = "搜索已停止。"; }
+        catch (Exception error) { if (revision == _revision) Notice = ErrorText(error); }
+        finally { _searchingCorrection = false; End(operation); }
     }
 
     public async Task CorrectAsync()
@@ -278,6 +387,8 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
             + (metadata.MediaType == LocalMediaType.Episode ? $" · S{metadata.Season:00}E{metadata.Episode:00}" : "")
             + $" · {metadata.MediaSource} {metadata.MediaId}";
         row.Status = "待确认（原文件不改动）";
+        row.RetryAvailable = false;
+        row.ParsedMetadata = null;
         row.Ready = row.Selected = true;
     }
 
@@ -356,7 +467,10 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         if (!_attached) return;
         _revision++;
         Stop();
-        foreach (var row in Rows.Where(row => !row.Attempted)) { row.Plan = null; row.Ready = row.Selected = false; row.Status = "预览已失效"; }
+        foreach (var row in Rows.Where(row => !row.Attempted))
+        {
+            row.Plan = null; row.ParsedMetadata = null; row.Ready = row.Selected = false; row.Status = "预览已失效";
+        }
         Candidate = null;
         Candidates.Clear();
         Notice = notice;
@@ -370,6 +484,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     }
     private void Changed()
     {
+        foreach (var row in Rows) row.PageEditable = Editable;
         foreach (var name in new[] { nameof(Editable), nameof(IsMoviePilot), nameof(IsMomoka), nameof(ProviderReady), nameof(CanScan), nameof(CanApply), nameof(CanCorrect), nameof(CanChooseCandidate), nameof(ShowCorrection), nameof(ShowEpisodeFields), nameof(TokenStatus), nameof(ApplyLabel), nameof(CurrentFileName), nameof(CanChooseSearchType) })
             OnPropertyChanged(name);
         LibrariesStateChanged();
@@ -384,6 +499,8 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     {
         if (row.Attempted) return;
         row.Plan = null;
+        row.ConnectionStamp = "";
+        row.VideoPath = "";
         row.Ready = row.Selected = false;
         row.Status = "请更新预览后再确认";
         Changed();
@@ -404,20 +521,26 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     partial void OnEpisodeTextChanged(string value) => CorrectionChanged();
     partial void OnCurrentRowChanged(LocalMediaRow? value)
     {
+        if (_searchingCorrection)
+        {
+            _revision++;
+            Stop();
+        }
         _loadingCorrection = true;
         Candidate = null; Candidates.Clear();
         if (value is not null)
         {
             var name = LocalMediaName.Parse(Path.GetRelativePath(value.Source.RootPath, value.SourcePath));
-            SearchText = name.Title;
+            var parsed = value.ParsedMetadata;
+            SearchText = parsed is { Title.Length: > 0 } ? parsed.Title : name.Title;
             SearchTypeIndex = CurrentLibrary?.ContentType switch
             {
                 LocalMediaLibraryType.Movies => 0,
                 LocalMediaLibraryType.Series => 1,
-                _ => name.IsSeries ? 1 : 0
+                _ => parsed?.MediaType switch { "电视剧" => 1, "电影" => 0, _ => name.IsSeries ? 1 : 0 }
             };
-            SeasonText = name.Season?.ToString(CultureInfo.InvariantCulture) ?? "";
-            EpisodeText = name.Episode?.ToString(CultureInfo.InvariantCulture) ?? "";
+            SeasonText = (parsed is not null ? parsed.Season : name.Season)?.ToString(CultureInfo.InvariantCulture) ?? "";
+            EpisodeText = (parsed is not null ? parsed.Episode : name.Episode)?.ToString(CultureInfo.InvariantCulture) ?? "";
         }
         _loadingCorrection = false;
         Changed();

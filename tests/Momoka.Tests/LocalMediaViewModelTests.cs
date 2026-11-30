@@ -76,6 +76,230 @@ internal static class LocalMediaViewModelTests
             Assert.False(Directory.Exists(fixture.Metadata));
             Assert.Contains("只能入库剧集", fixture.Get<string>(fixture.Vm, "Notice"));
         });
+        Test("本机整理 VM：重复手动扫描跳过已有写入回执的文件", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            fixture.Set("Confirm", (Func<string, Task<bool>>)(_ => Task.FromResult(true)));
+            fixture.Run("ApplyAsync");
+            Assert.Equal(1, fixture.Transport.Count("media/recognize"));
+            Assert.True(Directory.GetFiles(fixture.Metadata, "*.nfo", SearchOption.AllDirectories).Length == 1);
+
+            fixture.Scan();
+
+            Assert.Equal(0, fixture.Get<IList>(fixture.Vm, "Rows").Count);
+            Assert.Equal(1, fixture.Transport.Count("media/recognize"), "已成功写入的文件不能再次请求识别");
+            Assert.Contains("跳过 1 个已有入库回执的文件", fixture.Get<string>(fixture.Vm, "Notice"));
+        });
+        Test("本机整理 VM：手动扫描的识别失败仍保留校正与重试入口", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Transport.Answer("media/recognize", "{\"meta_info\":{},\"media_info\":null}");
+            fixture.Scan();
+            Assert.False(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.Equal(1, fixture.Transport.Count("media/recognize"));
+
+            fixture.Scan();
+
+            Assert.Equal(1, fixture.Get<IList>(fixture.Vm, "Rows").Count);
+            Assert.False(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.Equal(2, fixture.Transport.Count("media/recognize"), "尚未产生写入回执的识别失败仍可重试");
+        });
+        Test("本机整理 VM：单文件重试只更新目标行且不入库", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            var second = fixture.AddSource("Second.2026.mkv");
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{},"media_info":null}""");
+            fixture.Scan();
+            var rows = fixture.Get<IList>(fixture.Vm, "Rows");
+            Assert.Equal(2, rows.Count);
+            var target = rows.Cast<object>().Single(item => fixture.Get<string>(item, "FileName") == "Example.2026.mkv");
+            var untouched = rows.Cast<object>().Single(item => fixture.Get<string>(item, "FileName") == "Second.2026.mkv");
+            Assert.True(fixture.Get<bool>(target, "CanRetry"));
+            Assert.True(fixture.Get<bool>(untouched, "CanRetry"));
+
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{},"media_info":{"title":"Example","year":"2026","type":"电影","media_source":"themoviedb","media_id":"42","tmdb_id":42}}""");
+            fixture.Run("RetryRecognitionAsync", target);
+
+            Assert.True(fixture.Get<bool>(target, "Ready"));
+            Assert.False(fixture.Get<bool>(target, "CanRetry"));
+            Assert.False(fixture.Get<bool>(untouched, "Ready"));
+            Assert.True(fixture.Get<bool>(untouched, "CanRetry"));
+            Assert.Equal(3, fixture.Transport.Count("media/recognize"));
+            Assert.False(Directory.Exists(fixture.Metadata), "重试识别只更新预览，不得写入 NFO 或图片");
+            Assert.Equal("anonymous fixture video bytes", File.ReadAllText(fixture.Source));
+            Assert.Equal("anonymous fixture video bytes", File.ReadAllText(second));
+        });
+        Test("本机整理 VM：未匹配仍保留解析信息用于校正，不能入库", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{"name":"Parsed Show","year":2025,"type":"电视剧","begin_season":2,"end_season":2,"total_season":1,"begin_episode":7,"end_episode":7,"total_episode":1,"episode_list":[7]},"media_info":null}""");
+            fixture.Scan();
+            fixture.Set("CurrentRow", fixture.Row);
+            Assert.Contains("Parsed Show (2025) · S02E07", fixture.Get<string>(fixture.Row, "Recognized"));
+            Assert.Contains("未匹配到媒体", fixture.Get<string>(fixture.Row, "Recognized"));
+            Assert.Equal("Parsed Show", fixture.Get<string>(fixture.Vm, "SearchText"));
+            Assert.Equal(1, fixture.Get<int>(fixture.Vm, "SearchTypeIndex"));
+            Assert.Equal("2", fixture.Get<string>(fixture.Vm, "SeasonText"));
+            Assert.Equal("7", fixture.Get<string>(fixture.Vm, "EpisodeText"));
+            Assert.False(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.True(fixture.Get<object?>(fixture.Row, "Plan") is null);
+            Assert.False(fixture.Get<bool>(fixture.Vm, "CanApply"));
+            fixture.Set("Confirm", (Func<string, Task<bool>>)(_ => throw new Exception("未匹配不能进入入库确认")));
+            fixture.Run("ApplyAsync");
+            Assert.False(Directory.Exists(fixture.Metadata));
+            Assert.Equal(0, fixture.Transport.Count("media/42"));
+        });
+        Test("本机整理 VM：解析多集时不回退成文件名中的首集", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.AddSource("Local.Show.S01E02.mkv");
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{"name":"Parsed Show","type":"电视剧","begin_season":1,"end_season":1,"total_season":1,"begin_episode":2,"end_episode":3,"total_episode":2,"episode_list":[2,3]},"media_info":null}""");
+            fixture.Scan();
+            var row = fixture.Get<IList>(fixture.Vm, "Rows").Cast<object>().Single(item => fixture.Get<string>(item, "FileName") == "Local.Show.S01E02.mkv");
+            fixture.Set("CurrentRow", row);
+            Assert.Equal("Parsed Show", fixture.Get<string>(fixture.Vm, "SearchText"));
+            Assert.Equal("", fixture.Get<string>(fixture.Vm, "SeasonText"));
+            Assert.Equal("", fixture.Get<string>(fixture.Vm, "EpisodeText"));
+            Assert.False(fixture.Get<bool>(row, "Ready"));
+            Assert.DoesNotContain("S01E02", fixture.Get<string>(row, "Recognized"));
+        });
+        Test("本机整理 VM：重试成功清除失败解析，换来源撤销解析草稿", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{"name":"Unmatched","type":"电影"},"media_info":null}""");
+            fixture.Scan();
+            Assert.True(fixture.Get<object?>(fixture.Row, "ParsedMetadata") is not null);
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{},"media_info":{"title":"Example","year":"2026","type":"电影","media_source":"themoviedb","media_id":"42","tmdb_id":42}}""");
+            fixture.Run("RetryRecognitionAsync", fixture.Row);
+            Assert.True(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.True(fixture.Get<object?>(fixture.Row, "ParsedMetadata") is null);
+            Assert.DoesNotContain("Unmatched", fixture.Get<string>(fixture.Row, "Recognized"));
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{"name":"Unmatched","type":"电影"},"media_info":null}""");
+            fixture.Scan();
+            fixture.Set("ProviderIndex", 0);
+            Assert.True(fixture.Get<object?>(fixture.Row, "ParsedMetadata") is null);
+            Assert.False(fixture.Get<bool>(fixture.Vm, "CanApply"));
+        });
+        Test("本机整理 VM：换来源后迟到的失败解析不能回填", async () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{"name":"Late Parsed","type":"电影"},"media_info":null}""");
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Transport.WhenAsync("media/recognize", async _ => { reached.TrySetResult(); await release.Task; });
+            var scan = (Task)fixture.Reflection.Invoke(fixture.Vm, "ScanAsync")!;
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            fixture.Set("ProviderIndex", 0);
+            var notice = fixture.Get<string>(fixture.Vm, "Notice");
+            release.TrySetResult();
+            await scan.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(notice, fixture.Get<string>(fixture.Vm, "Notice"));
+            Assert.True(fixture.Get<object?>(fixture.Row, "ParsedMetadata") is null);
+            Assert.False(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.False(Directory.Exists(fixture.Metadata));
+        });
+        Test("本机整理 VM：识别失败后人工校正成功会关闭重试入口", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Transport.Answer("media/recognize", """{"meta_info":{},"media_info":null}""");
+            fixture.Scan();
+            fixture.Set("CurrentRow", fixture.Row);
+            fixture.Transport.Answer("media/search", """[{"title":"Example","type":"电影","media_source":"themoviedb","media_id":"42"}]""");
+            fixture.Run("SearchAsync");
+            fixture.Set("Candidate", fixture.Get<IList>(fixture.Vm, "Candidates")[0]!);
+            fixture.Run("CorrectAsync");
+            Assert.True(fixture.Get<bool>(fixture.Row, "Ready"));
+            Assert.False(fixture.Get<bool>(fixture.Row, "CanRetry"));
+            Assert.True(fixture.Get<bool>(fixture.Vm, "CanApply"));
+        });
+        Test("本机整理 VM：重试失败或取消不能保留旧的可入库预览", async () =>
+        {
+            foreach (var cancel in new[] { false, true })
+            {
+                using var fixture = new Fixture(type, loader, root);
+                fixture.Scan();
+                fixture.SetOn(fixture.Row, "RetryAvailable", true); // 注入历史遗留的旧预览与重试并存状态。
+                fixture.Transport.Answer("media/recognize", """{"meta_info":{},"media_info":null}""");
+                var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (cancel) fixture.Transport.WhenAsync("media/recognize", async token =>
+                {
+                    reached.TrySetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                });
+                var retry = (Task)fixture.Reflection.Invoke(fixture.Vm, "RetryRecognitionAsync", fixture.Row)!;
+                if (cancel)
+                {
+                    await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    Assert.False(fixture.Get<bool>(fixture.Row, "Ready"), "重试开始就应撤销旧计划");
+                    fixture.Reflection.Invoke(fixture.Vm, "Stop");
+                }
+                await retry.WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(fixture.Get<bool>(fixture.Row, "Ready"));
+                Assert.False(fixture.Get<bool>(fixture.Row, "Selected"));
+                Assert.True(fixture.Get<object?>(fixture.Row, "Plan") is null);
+                Assert.False(fixture.Get<bool>(fixture.Vm, "CanApply"));
+                Assert.True(fixture.Get<bool>(fixture.Row, "CanRetry"));
+                Assert.False(Directory.Exists(fixture.Metadata));
+            }
+        });
+        Test("本机整理 VM：部分目录扫描失败保留成功预览和失败摘要", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Settings.Settings.LocalMedia.Libraries.Add(new()
+            {
+                Id = "missing",
+                Name = "Unavailable",
+                SourceDirectory = Path.Combine(Path.GetDirectoryName(fixture.Source)!, "missing")
+            });
+            fixture.Scan();
+            Assert.True(fixture.Get<bool>(fixture.Row, "Ready"));
+            var notice = fixture.Get<string>(fixture.Vm, "Notice");
+            Assert.Contains("1 个目录扫描失败", notice);
+            Assert.Contains("Unavailable", notice);
+            Assert.Contains("1 个可入库", notice);
+            Assert.DoesNotContain("没有可处理", notice);
+        });
+        Test("本机整理 VM：全部目录扫描失败不能显示为空目录", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            File.Delete(fixture.Source);
+            Directory.Delete(Path.GetDirectoryName(fixture.Source)!);
+            fixture.Scan();
+            Assert.Equal(0, fixture.Get<IList>(fixture.Vm, "Rows").Count);
+            var notice = fixture.Get<string>(fixture.Vm, "Notice");
+            Assert.Contains("1 个目录扫描失败", notice);
+            Assert.Contains("Example", notice);
+            Assert.DoesNotContain("没有可处理", notice);
+            Assert.Equal(0, fixture.Transport.Count("media/recognize"));
+        });
+        Test("本机整理 VM：停止扫描会取消当前请求并为未完成行提供单项重试", async () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.AddSource("Second.2026.mkv");
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Transport.WhenAsync("media/recognize", async token =>
+            {
+                reached.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+            });
+            var scan = (Task)fixture.Reflection.Invoke(fixture.Vm, "ScanAsync")!;
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            fixture.Reflection.Invoke(fixture.Vm, "Stop");
+            await scan.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var rows = fixture.Get<IList>(fixture.Vm, "Rows");
+            Assert.Equal(2, rows.Count);
+            foreach (var row in rows.Cast<object>())
+            {
+                Assert.False(fixture.Get<bool>(row, "Ready"));
+                Assert.True(fixture.Get<bool>(row, "CanRetry"));
+            }
+            Assert.Contains("当前文件可单独重试", fixture.Get<string>(fixture.Vm, "Notice"));
+            Assert.Equal(1, fixture.Transport.Count("media/recognize"));
+            Assert.False(Directory.Exists(fixture.Metadata));
+        });
         Test("本机整理 VM：保存的目录启用扫描且识别方式来自全局设置", () =>
         {
             using var fixture = new Fixture(type, loader, root);
@@ -133,7 +357,7 @@ internal static class LocalMediaViewModelTests
             using var fixture = new Fixture(type, loader, root);
             fixture.Scan();
             var url = Uri.UnescapeDataString(fixture.Transport.Only("media/recognize").Url);
-            Assert.True(url.EndsWith("title=Example.2026.mkv", StringComparison.Ordinal));
+            Assert.True(url.EndsWith("title=./Example.2026.mkv", StringComparison.Ordinal));
             Assert.DoesNotContain("source/", url);
             Assert.DoesNotContain("source\\", url);
         });
@@ -154,8 +378,69 @@ internal static class LocalMediaViewModelTests
             fixture.Run("CorrectAsync");
             Assert.True(fixture.Get<bool>(fixture.Row, "Ready"));
             Assert.Contains("Other", fixture.Get<string>(fixture.Row, "Recognized"));
-            Assert.Equal(fixture.Source, fixture.Get<string>(fixture.Row, "VideoPath"));
+            var expectedPath = Path.GetFullPath(fixture.Source);
+            var actualPath = Path.GetFullPath(fixture.Get<string>(fixture.Row, "VideoPath"));
+            Assert.True(string.Equals(expectedPath, actualPath, StringComparison.OrdinalIgnoreCase),
+                $"源路径应保持不变：期望 <{expectedPath}>，实际 <{actualPath}>");
             Assert.Equal("anonymous fixture video bytes", File.ReadAllText(fixture.Source));
+        });
+        Test("本机整理 VM：电视剧校正搜索隐藏无法核验单集的 MoviePilot 来源", () =>
+        {
+            using var fixture = new Fixture(type, loader, root, LocalMediaLibraryType.Series);
+            fixture.Scan();
+            fixture.Set("CurrentRow", fixture.Row);
+            fixture.Set("SearchTypeIndex", 1);
+            fixture.Set("SearchText", "Example");
+            fixture.Transport.Answer("media/search", """[{"title":"TMDB show","year":"2026","type":"电视剧","media_source":"themoviedb","media_id":"42"},{"title":"Other source show","year":"2026","type":"电视剧","media_source":"douban","media_id":"99"},{"title":"Movie result","year":"2026","type":"电影","media_source":"themoviedb","media_id":"77"}]""");
+
+            fixture.Run("SearchAsync");
+
+            var candidates = fixture.Get<IList>(fixture.Vm, "Candidates");
+            Assert.Equal(1, candidates.Count);
+            Assert.Contains("TMDB 来源", fixture.Get<string>(fixture.Vm, "Notice"));
+            Assert.Equal(0, fixture.Transport.Count("media/42?"), "搜索候选过滤不能提前读取详情");
+        });
+        Test("本机整理 VM：校正搜索统一过滤无效来源编号并保留有效 IMDb 电影", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            fixture.Set("CurrentRow", fixture.Row);
+            fixture.Set("SearchTypeIndex", 0);
+            fixture.Set("SearchText", "Example");
+            fixture.Transport.Answer("media/search", """[{"title":"Missing identity","type":"电影","media_source":"","media_id":""},{"title":"Bad IMDb","type":"电影","media_source":"imdb","media_id":"42"},{"title":"Zero TMDB","type":"电影","media_source":"themoviedb","media_id":"000"},{"title":"Malformed TMDB","type":"电影","media_source":"themoviedb","media_id":"abc"},{"title":"Valid IMDb","type":"电影","media_source":"imdb","media_id":"tt12345"}]""");
+
+            fixture.Run("SearchAsync");
+
+            var candidates = fixture.Get<IList>(fixture.Vm, "Candidates");
+            Assert.Equal(1, candidates.Count);
+            Assert.Contains("来源编号无效", fixture.Get<string>(fixture.Vm, "Notice"));
+            var candidate = candidates[0]!;
+            Assert.Equal("tt12345", fixture.Get<string>(candidate, "Id"));
+        });
+        Test("本机整理 VM：切换校正作品后迟到的搜索结果不回填候选或覆盖提示", async () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            fixture.Set("CurrentRow", fixture.Row);
+            fixture.Set("SearchText", "Example");
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Transport.WhenAsync("media/search", async _ =>
+            {
+                reached.TrySetResult();
+                await release.Task; // 模拟不理会取消、仍然迟到返回的旧请求。
+            });
+            fixture.Transport.Answer("media/search", """[{"title":"Old result","year":"2026","type":"电影","media_source":"themoviedb","media_id":"77"}]""");
+            var search = (Task)fixture.Reflection.Invoke(fixture.Vm, "SearchAsync")!;
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            fixture.Set("CurrentRow", null!);
+            var changedNotice = fixture.Get<string>(fixture.Vm, "Notice");
+            release.TrySetResult();
+            await search.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.Equal(0, fixture.Get<IList>(fixture.Vm, "Candidates").Count);
+            Assert.Equal(changedNotice, fixture.Get<string>(fixture.Vm, "Notice"));
+            Assert.Equal(0, fixture.Transport.Count("media/77?"), "迟到候选不能触发作品详情请求");
         });
         return TestHarness.Run();
     }
@@ -167,6 +452,7 @@ internal static class LocalMediaViewModelTests
         private readonly MoviePilotService _service;
         private readonly IDisposable _coordinator;
         public object Vm { get; }
+        public SettingsPageStateTests.ShellFixture Reflection => _reflection;
         public MemorySettings Settings { get; } = new();
         public string Source { get; }
         public string Metadata { get; }
@@ -216,6 +502,12 @@ internal static class LocalMediaViewModelTests
         public T Get<T>(object instance, string name) => _reflection.Get<T>(instance, name);
         public void Run(string name, params object[] args) => ((Task)_reflection.Invoke(Vm, name, args)!).GetAwaiter().GetResult();
         public void Scan() => Run("ScanAsync");
+        public string AddSource(string fileName)
+        {
+            var path = Path.Combine(Path.GetDirectoryName(Source)!, fileName);
+            File.WriteAllText(path, "anonymous fixture video bytes");
+            return path;
+        }
         public void Dispose()
         {
             ((IDisposable)Vm).Dispose();

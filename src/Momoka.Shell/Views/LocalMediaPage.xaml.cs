@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -88,6 +89,16 @@ public sealed partial class LocalMediaPage : Page, IShellContent
         if (ViewModel.Busy || sender is not FrameworkElement { Tag: LocalMediaRow row } || row.Attempted) return;
         ViewModel.CurrentRow = row;
         LocalMediaCorrection.StartBringIntoView();
+    }
+    private async void OnRetryRecognition(object sender, RoutedEventArgs args)
+    {
+        if (_released || ViewModel.Busy || sender is not FrameworkElement { Tag: LocalMediaRow row } || !row.CanRetry) return;
+        try { await ViewModel.RetryRecognitionAsync(row); }
+        catch (OperationCanceledException) { /* Stopping or leaving the page needs no failure notice. */ }
+        catch (Exception)
+        {
+            if (!_released) ViewModel.Notice = UiText.Translate("无法重试识别，请检查识别服务配置后重试。");
+        }
     }
     private async Task<string?> PickFolderAsync(string title)
     {

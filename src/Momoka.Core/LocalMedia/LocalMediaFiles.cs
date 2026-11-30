@@ -131,6 +131,76 @@ internal sealed class LocalMediaFiles : IDisposable
             $"{info.VolumeSerial:X8}:{info.IndexHigh:X8}{info.IndexLow:X8}");
     }
 
+    /// <summary>捕获普通源文件身份，用于确认框打开期间拒绝同路径替换。</summary>
+    internal static LocalMediaFileIdentity CaptureForDeletion(string path, string root)
+    {
+        path = FullPath(path);
+        root = FullPath(root);
+        if (!LocalMediaLibrary.IsWithin(path, root)) throw new IOException("媒体文件不在当前媒体库目录内，已拒绝删除。");
+        using var files = new LocalMediaFiles();
+        files.Directories(root, create: false);
+        // Lock the complete parent chain as well as the configured root. A nested
+        // directory can otherwise be replaced between the root check and the
+        // deletion handle open.
+        files.Directories(Path.GetDirectoryName(path)!, create: false);
+        RequirePlain(path, directory: false);
+        using var handle = OpenForDeletion(path);
+        var info = ReadFileInformation(handle);
+        EnsureRegularFile(info);
+        return Identity(info);
+    }
+
+    /// <summary>按已确认的文件身份删除普通视频；持有源目录和文件句柄，避免路径重解析与同路径替换。</summary>
+    internal static void DeleteForDeletion(string path, string root, LocalMediaFileIdentity expected)
+    {
+        path = FullPath(path);
+        root = FullPath(root);
+        if (!LocalMediaLibrary.IsWithin(path, root)) throw new IOException("媒体文件不在当前媒体库目录内，已拒绝删除。");
+        using var files = new LocalMediaFiles();
+        files.Directories(root, create: false);
+        files.Directories(Path.GetDirectoryName(path)!, create: false);
+        RequirePlain(path, directory: false);
+        using var handle = OpenForDeletion(path);
+        var info = ReadFileInformation(handle);
+        EnsureRegularFile(info);
+        var actual = Identity(info);
+        if (actual != expected) throw new IOException("确认后源文件已变化，已拒绝删除；请刷新媒体库后重试。");
+        var disposition = Marshal.AllocHGlobal(1);
+        try
+        {
+            Marshal.WriteByte(disposition, 1);
+            if (!SetFileInformationByHandle(handle, 4, disposition, 1)) Throw(Marshal.GetLastPInvokeError());
+        }
+        finally { Marshal.FreeHGlobal(disposition); }
+    }
+
+    private static SafeFileHandle OpenForDeletion(string path)
+    {
+        // DELETE | FILE_READ_ATTRIBUTES; sharing read only blocks writes and path replacement.
+        var handle = CreateFile(ExtendedPath(path), 0x00010000 | 0x00000080, 1, IntPtr.Zero, 3, 0x00200000, IntPtr.Zero);
+        if (handle.IsInvalid) { var error = Marshal.GetLastPInvokeError(); handle.Dispose(); Throw(error); }
+        return handle;
+    }
+
+    private static FileInformation ReadFileInformation(SafeFileHandle handle)
+    {
+        if (!GetFileInformationByHandle(handle, out var info)) Throw(Marshal.GetLastPInvokeError());
+        return info;
+    }
+
+    private static void EnsureRegularFile(FileInformation info)
+    {
+        if ((info.Attributes & (uint)(FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+            throw new IOException("源文件必须是普通文件，不能跟随链接。");
+    }
+
+    private static LocalMediaFileIdentity Identity(FileInformation info)
+    {
+        var length = ((long)info.SizeHigh << 32) | info.SizeLow;
+        var ticks = ((long)info.LastWriteTime.dwHighDateTime << 32) | (uint)info.LastWriteTime.dwLowDateTime;
+        return new(length, ticks, $"{info.VolumeSerial:X8}:{info.IndexHigh:X8}{info.IndexLow:X8}");
+    }
+
     internal static void RequirePlain(string path, bool directory)
     {
         var attributes = File.GetAttributes(path);
@@ -229,3 +299,5 @@ internal sealed class LocalMediaFiles : IDisposable
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle handle, int informationClass, IntPtr information, uint size);
 }
+
+internal readonly record struct LocalMediaFileIdentity(long Length, long LastWriteTimeFileTime, string Identity);

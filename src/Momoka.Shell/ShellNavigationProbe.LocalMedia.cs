@@ -66,6 +66,8 @@ internal sealed partial class ShellNavigationProbe
             var library = vm.Libraries.Single();
             library.Name = "示例媒体库";
             library.Directory = source;
+            Require(!library.CanSave, "未选择内容类型的媒体库不能保存");
+            library.ContentTypeIndex = 0;
             await vm.SaveLibraryAsync(library);
             Require(library.Saved && coordinator.Libraries.Count == 1, "目录没有按行保存为媒体库");
             await LayoutAsync(page);

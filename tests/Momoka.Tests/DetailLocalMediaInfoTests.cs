@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Reflection;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.LocalMedia;
@@ -11,6 +12,52 @@ internal static partial class DetailActionReadinessTests
 {
     private static void RegisterLocalMediaInfoTests(Assembly assembly, string root)
     {
+        Test("本地单集详情：已看收藏只写该集，其他集及重载状态保持不变", () =>
+        {
+            var output = Path.Combine(root, "artifacts", "local-detail-state", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(output);
+            using var moviePilot = new Momoka.MoviePilot.MoviePilotService(new(new StubTransport()),
+                new MoviePilotCredentials(PassthroughSecretProtector.Instance), new AppSettings());
+            var coordinatorType = assembly.GetType("Momoka.Shell.Services.LocalLibraryCoordinator", true)!;
+            var coordinator = Activator.CreateInstance(coordinatorType, new LocalLibraryCoordinatorTests.MemorySettings(),
+                PassthroughSecretProtector.Instance, moviePilot, new AppPaths(output), null)!;
+            try
+            {
+                var library = (LocalMediaLibrary)coordinatorType.GetField("_library", Members)!.GetValue(coordinator)!;
+                var sourceRoot = Path.Combine(output, "source");
+                Directory.CreateDirectory(sourceRoot);
+                foreach (var episode in new[] { 1, 2 }) File.WriteAllText(Path.Combine(sourceRoot, $"Series.S01E{episode:00}.mkv"), "anonymous");
+                foreach (var source in LocalMediaOrganizer.Scan(sourceRoot, true, CancellationToken.None))
+                {
+                    var episode = source.Path.Contains("E02", StringComparison.Ordinal) ? 2 : 1;
+                    var plan = LocalMediaOrganizer.Prepare(source, Path.Combine(output, "metadata"), "Library",
+                        new LocalMediaMetadata("anonymous series", 2026, LocalMediaType.Episode, "tmdb", "123")
+                        { Season = 1, Episode = episode });
+                    Assert.True(library.ExecuteAsync("local-info", plan, (_, _) => throw new AssertionException("无需图片请求"), CancellationToken.None)
+                        .GetAwaiter().GetResult().Success);
+                }
+                var entries = library.Entries.OrderBy(entry => entry.Metadata.Episode).ToArray();
+                var episodes = entries.Select(entry => LocalInfoItem(assembly, "Episode", entry)).ToArray();
+                Assert.Equal(entries[1].Id, episodes[1].Id, "单集投影 Id 必须是本机索引条目身份");
+                using var fixture = new Fixture(assembly, root, Shape.Episode);
+                fixture.SignOut();
+                fixture.Reattach(episodes[1], episodes);
+                fixture.Vm.GetType().GetField("_localState", Members)!.SetValue(fixture.Vm, coordinator);
+                Await(fixture.Load());
+                Await((Task)Invoke(fixture.Vm, "ToggleWatchedAsync")!);
+                Await((Task)Invoke(fixture.Vm, "ToggleFavoriteAsync")!);
+                var reopened = new LocalMediaLibrary(library.FilePath);
+                Assert.True(reopened.Entries.Single(entry => entry.Id == entries[1].Id) is { Watched: true, Favorite: true });
+                Assert.True(reopened.Entries.Single(entry => entry.Id == entries[0].Id) is { Watched: false, Favorite: false });
+                Assert.False(episodes[0].UserData!.Played || episodes[0].UserData!.IsFavorite);
+                Assert.Equal(0, fixture.Transport.TotalRequests);
+            }
+            finally
+            {
+                ((IDisposable)coordinator).Dispose();
+                Directory.Delete(output, recursive: true);
+            }
+        });
         Test("本地媒体信息：未登录剧页首次加载和刷新均显示首集文件表并通知标题显隐", () =>
         {
             using var fixture = new Fixture(assembly, root, Shape.Series);

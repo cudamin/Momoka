@@ -2053,6 +2053,12 @@
   <data name="LocalLibraryPage_LocalLibraryRetry.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>重试未完成项</value>
   </data>
+  <data name="LocalLibraryPage_LocalLibraryTabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>本地媒体库分类</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryBrowseGroup.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>返回分类列表</value>
+  </data>
   <data name="LocalLibraryPage_LocalLibraryCategory.Header" xml:space="preserve">
     <value>分类</value>
   </data>
@@ -2202,6 +2208,12 @@
   </data>
   <data name="LocalMediaPage_LocalMediaCorrectFile.Content" xml:space="preserve">
     <value>校正</value>
+  </data>
+  <data name="LocalMediaPage_LocalMediaRetryRecognition.Content" xml:space="preserve">
+    <value>重试识别此文件</value>
+  </data>
+  <data name="LocalMediaPage_LocalMediaRetryRecognition.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>重试识别此文件</value>
   </data>
   <data name="LocalMediaPage_Localization12.Text" xml:space="preserve">
     <value>校正所选文件</value>

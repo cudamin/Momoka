@@ -10,6 +10,24 @@ internal static class LocalMediaLayoutTests
 
     internal static void Register()
     {
+        Test("本地媒体库分类：分类列表在有限正文视口中独立滚动", () =>
+        {
+            var page = Page("LocalLibraryPage.xaml");
+            var facets = Named(page, "LocalLibraryFacets");
+            var scroll = facets.Parent!;
+            Assert.Equal("ScrollViewer", scroll.Name.LocalName, "分类列表不能在 Auto 页头无限增高");
+            Assert.Equal("LocalLibraryFacetScroll", scroll.Attribute(Xaml + "Name")?.Value);
+            Assert.Equal("3", scroll.Attribute("Grid.Row")?.Value);
+            Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollMode")?.Value);
+            Assert.Equal("Auto", scroll.Attribute("VerticalScrollBarVisibility")?.Value);
+            Assert.Equal("Auto", scroll.Attribute("VerticalScrollMode")?.Value);
+            Assert.Equal("{x:Bind ViewModel.FacetVisibility, Mode=OneWay}", scroll.Attribute("Visibility")?.Value);
+            Assert.Equal("{x:Bind ViewModel.BrowseFacetOptions, Mode=OneWay}", facets.Attribute("ItemsSource")?.Value);
+            Assert.Equal("{x:Bind ViewModel.ItemsVisibility, Mode=OneWay}", Named(page, "LocalLibraryGroups").Attribute("Visibility")?.Value);
+            var rows = scroll.Parent!.Elements().Single(element => element.Name.LocalName == "Grid.RowDefinitions").Elements().ToArray();
+            Assert.Equal("*", rows[3].Attribute("Height")?.Value);
+            Assert.False(scroll.Ancestors().Any(element => element.Name.LocalName == "StackPanel"));
+        });
         Test("本机整理页面：新库内容类型三选一双向保存，固定库隐藏校正类型切换", () =>
         {
             var page = Page("LocalMediaPage.xaml");

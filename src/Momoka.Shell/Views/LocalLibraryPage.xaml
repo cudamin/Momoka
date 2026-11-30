@@ -52,20 +52,34 @@
             </Grid>
             <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                 Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <!-- WinUI Gallery 6de91feccadfbb0a796b71caedead5a2284f730e:
-                 Samples/ComboBox/ComboBoxPage.xaml Combo2，原生集合单选，沿用本项目隐式样式。 -->
-            <Grid ColumnSpacing="{StaticResource EgSpaceM}"
-                Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="220" /><ColumnDefinition Width="*" MaxWidth="220" /></Grid.ColumnDefinitions>
-                <ComboBox x:Uid="LocalLibraryPage_LocalLibraryCategory" x:Name="LocalLibraryCategory"
-                    Header="分类" AutomationProperties.Name="分类" HorizontalAlignment="Stretch" MinWidth="0"
-                    ItemsSource="{x:Bind ViewModel.Categories, Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.CategoryIndex, Mode=TwoWay}" />
-                <ComboBox x:Uid="LocalLibraryPage_LocalLibraryGenre" x:Name="LocalLibraryGenre" Grid.Column="1"
-                    Header="题材" AutomationProperties.Name="题材" HorizontalAlignment="Stretch" MinWidth="0"
-                    ItemsSource="{x:Bind ViewModel.Genres, Mode=OneWay}" DisplayMemberPath="Label"
-                    SelectedItem="{x:Bind ViewModel.SelectedGenre, Mode=TwoWay}" Visibility="{x:Bind ViewModel.GenreVisibility, Mode=OneWay}" />
+            <!-- Jellyfin 风格分类栏：库类型决定可用栏目；混合库不显示分类栏。 -->
+            <Grid Visibility="{x:Bind ViewModel.BrowseTabsVisibility, Mode=OneWay}">
+                <SelectorBar x:Uid="LocalLibraryPage_LocalLibraryTabs" x:Name="LocalLibraryTabs" HorizontalAlignment="Center"
+                    SelectionChanged="OnBrowseTabChanged" AutomationProperties.Name="本地媒体库分类" />
             </Grid>
+            <HyperlinkButton x:Uid="LocalLibraryPage_LocalLibraryBrowseGroup" x:Name="LocalLibraryBrowseGroup" Content="{x:Bind ViewModel.BrowseGroupLabel, Mode=OneWay}"
+                HorizontalAlignment="Center" ToolTipService.ToolTip="返回分类列表" Click="OnBrowseGroupBack"
+                Visibility="{x:Bind ViewModel.BrowseGroupVisibility, Mode=OneWay}" />
         </StackPanel>
+        <ScrollViewer x:Name="LocalLibraryFacetScroll" Grid.Row="3" Margin="0,0,-32,0"
+            HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto"
+            Visibility="{x:Bind ViewModel.FacetVisibility, Mode=OneWay}">
+            <ItemsRepeater x:Name="LocalLibraryFacets" Margin="{StaticResource EgScrollBarLane}"
+                ItemsSource="{x:Bind ViewModel.BrowseFacetOptions, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.FacetVisibility, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <UniformGridLayout ItemsStretch="None" MinItemWidth="170" MinItemHeight="72" MinColumnSpacing="16" MinRowSpacing="16" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="vm:LocalLibraryGenre">
+                        <Button Content="{x:Bind Label}" Tag="{x:Bind}" Click="OnBrowseFacet"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            AutomationProperties.Name="{x:Bind Label}" />
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
         <ProgressBar x:Uid="LocalLibraryPage_Localization1" Grid.Row="1" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" AutomationProperties.Name="正在刷新本地媒体库" />
         <InfoBar x:Name="LocalLibraryNotice" Grid.Row="2" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
@@ -73,6 +87,7 @@
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
         <!-- 海报墙：和 Emby 媒体库页同一套读法 —— 一个作品一张卡，救回整页宽度重排，点开进详情页。 -->
         <ItemsView x:Name="LocalLibraryGroups" Grid.Row="3" ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
+            Visibility="{x:Bind ViewModel.ItemsVisibility, Mode=OneWay}"
             Margin="0,0,-32,0" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnGroupInvoked"
             Padding="{StaticResource EgScrollBarLane}">
             <ItemsView.Layout>
@@ -81,23 +96,25 @@
             </ItemsView.Layout>
             <ItemsView.ItemTemplate>
                 <DataTemplate x:DataType="vm:LocalLibraryGroup">
-                    <ItemContainer AutomationProperties.Name="{x:Bind Title}">
+                    <ItemContainer AutomationProperties.Name="{x:Bind Title}" Tag="{x:Bind}"
+                        Loaded="OnGroupLoaded" Unloaded="OnGroupUnloaded"
+                        PointerEntered="OnGroupPointerEntered" PointerExited="OnGroupPointerExited"
+                        GotFocus="OnGroupGotFocus" LostFocus="OnGroupLostFocus" ContextRequested="OnGroupContextRequested">
                         <ItemContainer.Resources>
                             <SolidColorBrush x:Key="ItemContainerPointerOverBackground" Color="Transparent" />
                             <SolidColorBrush x:Key="ItemContainerPressedBackground" Color="Transparent" />
                         </ItemContainer.Resources>
-                        <Grid Tag="{x:Bind}" Loaded="OnGroupLoaded" Unloaded="OnGroupUnloaded"
-                            Width="170" RowSpacing="8">
+                        <Grid Tag="{x:Bind}" Width="170" RowSpacing="8">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <Border Height="255" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceBrush}">
-                                <Grid x:Name="GroupPoster" PointerEntered="OnGroupPointerEntered" PointerExited="OnGroupPointerExited">
+                                <Grid x:Name="GroupPoster">
                                     <FontIcon Glyph="&#xE8B2;" Foreground="{ThemeResource EgTextDimBrush}" />
                                     <Image Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
-                                    <!-- 悬停才浮出来的封面操作，和 Emby 媒体库海报卡同一层遮罩、同一组三颗。 -->
+                                    <!-- 悬停或键盘焦点进入卡片时显示操作，使用同一层遮罩、同一组三颗。 -->
                                     <Border x:Name="GroupHoverShade" Background="{ThemeResource EgScrimBrush}"
                                         IsHitTestVisible="False" Opacity="0" />
                                     <StackPanel x:Name="GroupActions" Margin="0,0,6,4" HorizontalAlignment="Right"

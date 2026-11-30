@@ -4603,11 +4603,12 @@ public sealed partial class DetailViewModel : PageViewModel
         if (_local)
         {
             var next = !Watched;
-            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: next, favorite: null) != true) return;
+            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: next, favorite: null,
+                episodeEntryId: item.Type == EmbyItemType.Episode ? item.Id : null) != true) return;
             Watched = next;
             item.UserData ??= new EmbyUserData();
             item.UserData.Played = next;
-            foreach (var episode in _localEpisodes)
+            foreach (var episode in _localEpisodes.Where(episode => item.Type != EmbyItemType.Episode || episode.Id == item.Id))
             {
                 episode.UserData ??= new EmbyUserData();
                 episode.UserData.Played = next;
@@ -4661,11 +4662,12 @@ public sealed partial class DetailViewModel : PageViewModel
         if (_local)
         {
             var next = !Favorite;
-            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: null, favorite: next) != true) return;
+            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: null, favorite: next,
+                episodeEntryId: item.Type == EmbyItemType.Episode ? item.Id : null) != true) return;
             Favorite = next;
             item.UserData ??= new EmbyUserData();
             item.UserData.IsFavorite = next;
-            foreach (var episode in _localEpisodes)
+            foreach (var episode in _localEpisodes.Where(episode => item.Type != EmbyItemType.Episode || episode.Id == item.Id))
             {
                 episode.UserData ??= new EmbyUserData();
                 episode.UserData.IsFavorite = next;

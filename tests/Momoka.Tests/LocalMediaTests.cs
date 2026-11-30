@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Momoka.Emby;
 using Momoka.LocalMedia;
@@ -12,6 +13,372 @@ public static class LocalMediaTests
 {
     public static void Register()
     {
+        Test("本地媒体库移出：路径边界兼容盘符根目录并拒绝同名前缀目录", () =>
+        {
+            Assert.True(LocalMediaLibrary.IsWithin(@"C:\movie.mkv", @"C:\"));
+            Assert.True(LocalMediaLibrary.IsWithin(@"C:\media\movie.mkv", @"C:\media"));
+            Assert.False(LocalMediaLibrary.IsWithin(@"C:\media2\movie.mkv", @"C:\media"));
+            Assert.False(LocalMediaLibrary.IsWithin(@"D:\media\movie.mkv", @"C:\media"));
+        });
+
+        Test("本地媒体库删除：确认后同路径替换文件不会被删除", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var entry = setup.Library.Entries.Single();
+            var request = setup.Library.PrepareRemoval("library", [entry], fixture.Source, deleteSourceFiles: true);
+            var replacement = setup.Plan.VideoPath + ".replacement";
+            File.Move(setup.Plan.VideoPath, replacement);
+            File.WriteAllText(setup.Plan.VideoPath, "replacement-video");
+
+            var result = setup.Library.DeleteSourceFiles(request);
+
+            Assert.False(result.Success, "确认后换成不同文件对象时必须拒删");
+            Assert.Equal(1, setup.Library.Entries.Count);
+            Assert.Equal("replacement-video", File.ReadAllText(setup.Plan.VideoPath));
+            Assert.True(File.Exists(replacement));
+        });
+
+        Test("本地媒体库删除：确认后子目录改为指向库外原文件的符号链接时拒删", () =>
+        {
+            var files = new MediaFiles();
+            files.Write("source/season/original.mkv", "video");
+            var index = Path.Combine(files.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            var source = LocalMediaOrganizer.Scan(files.Source, true, CancellationToken.None).Single();
+            var plan = LocalMediaOrganizer.Prepare(source, files.Metadata, "Library", Movie());
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var request = library.PrepareRemoval("library", library.Entries, files.Source, deleteSourceFiles: true);
+            var link = Path.GetDirectoryName(plan.Source.Path)!;
+            var outside = Path.Combine(files.Root, "outside-season");
+            Directory.CreateDirectory(outside);
+            var moved = Path.Combine(outside, Path.GetFileName(plan.Source.Path));
+            File.Move(plan.Source.Path, moved);
+            Directory.Delete(link);
+            try
+            {
+                Directory.CreateSymbolicLink(link, outside);
+            }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+            {
+                Directory.CreateDirectory(link);
+                File.Move(moved, plan.Source.Path);
+                Skip("本地媒体库删除：确认后子目录改为指向库外原文件的符号链接时拒删",
+                    "当前 Windows 环境不允许创建目录符号链接：" + error.GetType().Name);
+                files.Dispose();
+                return;
+            }
+
+            try
+            {
+                var result = library.DeleteSourceFiles(request);
+                Assert.False(result.Success, "库内子目录被链接替换后不得删除解析到库外的文件");
+                Assert.True(File.Exists(moved), "原视频对象必须留在媒体库根目录之外");
+                Assert.Equal(1, library.Entries.Count);
+            }
+            finally
+            {
+                Directory.Delete(link);
+                Directory.CreateDirectory(link);
+                if (File.Exists(moved)) File.Move(moved, plan.Source.Path);
+                files.Dispose();
+            }
+        });
+
+        Test("本地媒体库删除：预删索引状态保存失败时保留视频", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var entry = setup.Library.Entries.Single();
+            var request = setup.Library.PrepareRemoval("library", [entry], fixture.Source, deleteSourceFiles: true);
+            File.Move(setup.Index, setup.Index + ".saved");
+            Directory.CreateDirectory(setup.Index);
+
+            var result = setup.Library.DeleteSourceFiles(request);
+
+            Assert.False(result.Success);
+            Assert.False(result.Items.Single().FileDeleted);
+            Assert.True(File.Exists(setup.Plan.VideoPath), "无法持久化 pending 状态时不得删视频");
+            Assert.Equal(1, setup.Library.Entries.Count);
+        });
+
+        Test("本地媒体库删除恢复：pending 且源路径缺失时重启移除索引", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var entry = setup.Library.Entries.Single();
+            File.Delete(setup.Plan.VideoPath);
+            MarkDeletePending(setup.Index, entry.Source.Path, fixture.Source);
+
+            var reopened = new LocalMediaLibrary(setup.Index);
+
+            Assert.Equal(0, reopened.Entries.Count);
+            Assert.True(reopened.WasAttempted("library", entry.Source.Path), "恢复后仍应保留防重记录");
+            Assert.False(ReadAttempt(setup.Index, entry.Source.Path)["DeletePending"]!.GetValue<bool>());
+        });
+
+        Test("本地媒体库删除恢复：pending 且同路径已有替换文件时保留待核对", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var entry = setup.Library.Entries.Single();
+            File.Delete(setup.Plan.VideoPath);
+            File.WriteAllText(setup.Plan.VideoPath, "replacement-video");
+            MarkDeletePending(setup.Index, entry.Source.Path, fixture.Source);
+
+            var reopened = new LocalMediaLibrary(setup.Index);
+
+            Assert.Equal(1, reopened.Entries.Count);
+            Assert.Equal("replacement-video", File.ReadAllText(setup.Plan.VideoPath));
+            var attempt = ReadAttempt(setup.Index, entry.Source.Path);
+            Assert.True(attempt["DeletePending"]!.GetValue<bool>(), "无法证明 pending 对应的对象已删除时必须留待核对");
+            Assert.Contains("待核对", attempt["Message"]!.GetValue<string>());
+        });
+
+        foreach (var (name, retry) in new (string Name, Action<LocalMediaLibrary> Retry)[]
+        {
+            ("旧格式图片自动重试", library => library.RetryBrokenArtwork("library")),
+            ("缺失人物自动重试", library => library.RetryMissingPeople("library")),
+            ("未完成项手动重试", library => library.RetryIncomplete("library"))
+        })
+            foreach (var offline in new[] { false, true })
+                Test($"本地媒体库删除恢复：{name}保留{(offline ? "源目录离线" : "同路径替换文件")}待核对项并放开普通失败",
+                    () => AssertPendingRetryProtection(retry, offline));
+
+        Test("本地媒体库移出：保留视频和元数据，重载后仍防止自动重新加入", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var entry = library.Entries.Single();
+            var metadataFiles = Directory.GetFiles(fixture.Metadata, "*", SearchOption.AllDirectories)
+                .Where(path => !string.Equals(path, index, StringComparison.OrdinalIgnoreCase)).ToArray();
+            Assert.True(metadataFiles.Length > 0);
+
+            var request = library.PrepareRemoval("library", [entry], fixture.Source);
+            var result = library.Remove(request);
+            Assert.True(result.Success);
+            Assert.Equal(1, result.RemovedCount);
+            Assert.True(File.Exists(plan.VideoPath), "移出必须保留视频");
+            Assert.True(metadataFiles.All(File.Exists), "移出必须保留 NFO 和图片");
+            Assert.Equal(0, library.Entries.Count);
+            Assert.True(library.WasAttempted("library", plan.Source.Path));
+
+            var reopened = new LocalMediaLibrary(index);
+            Assert.Equal(0, reopened.Entries.Count);
+            Assert.True(reopened.WasAttempted("library", plan.Source.Path), "移出记录必须跨重启阻止自动重新入库");
+        });
+
+        Test("本地媒体库移出：剧集要求同作品全部已入库集数并一起保留", () =>
+        {
+            using var fixture = Video();
+            fixture.Write("source/episode-2.mkv", "video-2");
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            var metadata = new LocalMediaMetadata("Series", 2020, LocalMediaType.Episode, "themoviedb", "100");
+            foreach (var source in LocalMediaOrganizer.Scan(fixture.Source, true, CancellationToken.None))
+            {
+                var plan = LocalMediaOrganizer.Prepare(source, fixture.Metadata, "Library", metadata with
+                {
+                    Season = 1,
+                    Episode = source.Path.EndsWith("episode-2.mkv", StringComparison.OrdinalIgnoreCase) ? 2 : 1,
+                    EpisodeId = source.Path.EndsWith("episode-2.mkv", StringComparison.OrdinalIgnoreCase) ? "ep-2" : "ep-1"
+                });
+                Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            }
+
+            var entries = library.Entries.ToArray();
+            Assert.Equal(2, entries.Length);
+            Assert.Throws<InvalidOperationException>(() => library.PrepareRemoval("library", [entries[0]], fixture.Source));
+            var request = library.PrepareRemoval("library", entries, fixture.Source);
+            Assert.Equal(2, library.Remove(request).RemovedCount);
+            Assert.Equal(0, library.Entries.Count);
+            Assert.Equal(2, Directory.GetFiles(fixture.Source, "*.mkv").Length);
+            Assert.True(Directory.GetFiles(fixture.Metadata, "*.nfo", SearchOption.AllDirectories).Length >= 3,
+                "两集 NFO 与剧集 NFO 都应保留");
+        });
+
+        Test("本地媒体库单集：已看收藏只改选中集且拒绝其他作品编号", () =>
+        {
+            var setup = IngestedEpisodes();
+            using var fixture = setup.Files;
+            var first = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 1);
+            var second = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 2);
+            var key = LocalMediaEntryArtwork.GroupKey(second);
+            Assert.True(setup.Library.SetUserState("library", key, true, true, second.Id));
+            Assert.False(setup.Library.SetUserState("other-library", key, true, true, first.Id));
+            Assert.False(setup.Library.SetUserState("library", "other-work", true, true, first.Id));
+            Assert.False(setup.Library.SetUserState("library", key, true, true, "missing-entry"));
+            var reopened = new LocalMediaLibrary(setup.Index);
+            Assert.True(reopened.Entries.Single(entry => entry.Id == second.Id) is { Watched: true, Favorite: true });
+            Assert.True(reopened.Entries.Single(entry => entry.Id == first.Id) is { Watched: false, Favorite: false });
+        });
+
+        Test("本地媒体库单集移出：只移出第二集且跨重启保留第一集", () =>
+        {
+            var setup = IngestedEpisodes();
+            using var fixture = setup.Files;
+            var first = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 1);
+            var second = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 2);
+            var request = setup.Library.PrepareRemoval("library", [second], fixture.Source, scope: LocalMediaRemovalScope.Episode);
+            Assert.Equal(LocalMediaRemovalScope.Episode, request.Scope);
+            Assert.Equal(1, setup.Library.Remove(request).RemovedCount);
+            var reopened = new LocalMediaLibrary(setup.Index);
+            Assert.Equal(first.Id, reopened.Entries.Single().Id);
+            Assert.True(File.Exists(first.Source.Path) && File.Exists(second.Source.Path));
+            Assert.True(reopened.HasWriteAttempt("library", second.Source.Path), "被移出单集不能自动重新入库");
+        });
+
+        Test("本地媒体库单集删除：只删除第二集视频，第一集和元数据均保留", () =>
+        {
+            var setup = IngestedEpisodes();
+            using var fixture = setup.Files;
+            var first = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 1);
+            var second = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 2);
+            var metadata = Directory.GetFiles(fixture.Metadata, "*.nfo", SearchOption.AllDirectories);
+            var request = setup.Library.PrepareRemoval("library", [second], fixture.Source, true, LocalMediaRemovalScope.Episode);
+            var result = setup.Library.DeleteSourceFiles(request);
+            Assert.True(result.Success);
+            Assert.Equal(1, result.DeletedCount);
+            Assert.True(File.Exists(first.Source.Path));
+            Assert.False(File.Exists(second.Source.Path));
+            Assert.True(metadata.All(File.Exists));
+            Assert.Equal(first.Id, new LocalMediaLibrary(setup.Index).Entries.Single().Id);
+        });
+
+        Test("本地媒体库单集：确认后季集身份变化拒绝旧移出和删除请求", () =>
+        {
+            foreach (var delete in new[] { false, true })
+            {
+                var setup = IngestedEpisodes();
+                using var fixture = setup.Files;
+                var second = setup.Library.Entries.Single(entry => entry.Metadata.Episode == 2);
+                var request = setup.Library.PrepareRemoval("library", [second], fixture.Source, delete, LocalMediaRemovalScope.Episode);
+                var entries = (Dictionary<string, LocalMediaLibraryEntry>)typeof(LocalMediaLibrary)
+                    .GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(setup.Library)!;
+                entries[second.Id] = second with { Metadata = second.Metadata with { Episode = 3, EpisodeId = "ep-3" } };
+                if (delete) Assert.Throws<InvalidOperationException>(() => setup.Library.DeleteSourceFiles(request));
+                else Assert.Throws<InvalidOperationException>(() => setup.Library.Remove(request));
+                Assert.Equal(2, setup.Library.Entries.Count);
+                Assert.True(File.Exists(second.Source.Path));
+            }
+        });
+
+        Test("本地媒体库单集范围：拒绝多集、电影及无效范围，不解除整剧完整性保护", () =>
+        {
+            var setup = IngestedEpisodes();
+            using var fixture = setup.Files;
+            var entries = setup.Library.Entries;
+            Assert.Throws<InvalidOperationException>(() => setup.Library.PrepareRemoval("library", entries, fixture.Source, scope: LocalMediaRemovalScope.Episode));
+            Assert.Throws<InvalidOperationException>(() => setup.Library.PrepareRemoval("library", [entries[0]], fixture.Source, scope: (LocalMediaRemovalScope)9));
+            var work = setup.Library.PrepareRemoval("library", entries, fixture.Source);
+            var episode = setup.Library.PrepareRemoval("library", [entries[0]], fixture.Source, scope: LocalMediaRemovalScope.Episode);
+            Assert.True(setup.Library.Remove(episode).Success);
+            Assert.Throws<InvalidOperationException>(() => setup.Library.Remove(work), "确认后整剧内容变化必须拒绝旧请求");
+            var movie = IngestedLibrary();
+            using var movieFiles = movie.Files;
+            Assert.Throws<InvalidOperationException>(() => movie.Library.PrepareRemoval("library", movie.Library.Entries, movieFiles.Source, scope: LocalMediaRemovalScope.Episode));
+        });
+
+        Test("本地媒体库移出：旧索引缺少源目录时使用当前库目录", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+
+            var document = JsonNode.Parse(File.ReadAllText(index))!;
+            document["Entries"]!.AsArray()[0]!["Source"]!["RootPath"] = "";
+            File.WriteAllText(index, document.ToJsonString());
+            var reopened = new LocalMediaLibrary(index);
+            var request = reopened.PrepareRemoval("library", reopened.Entries, fixture.Source);
+
+            Assert.True(reopened.Remove(request).Success);
+            Assert.Equal(0, reopened.Entries.Count);
+            Assert.True(File.Exists(plan.VideoPath));
+        });
+
+        Test("本地媒体库移出：索引保存失败时恢复条目和重试状态", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var entry = library.Entries.Single();
+            var request = library.PrepareRemoval("library", [entry], fixture.Source);
+            File.Move(index, index + ".backup");
+            Directory.CreateDirectory(index);
+
+            Assert.Throws<IOException>(() => library.Remove(request));
+            Assert.Equal(1, library.Entries.Count);
+            Assert.True(library.Entries.Single().IsInLibrary);
+            Assert.True(library.WasAttempted("library", plan.Source.Path), "失败回滚后原防重状态应保持不变");
+            Assert.True(File.Exists(plan.VideoPath));
+        });
+
+        Test("本地媒体库删除：只删用户确认的视频，保留元数据并移除索引", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var entry = library.Entries.Single();
+            var metadataFiles = Directory.GetFiles(fixture.Metadata, "*", SearchOption.AllDirectories)
+                .Where(path => !string.Equals(path, index, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var request = library.PrepareRemoval("library", [entry], fixture.Source, deleteSourceFiles: true);
+
+            var result = library.DeleteSourceFiles(request);
+
+            Assert.True(result.Success);
+            Assert.Equal(1, result.DeletedCount);
+            Assert.False(File.Exists(plan.VideoPath));
+            Assert.True(metadataFiles.All(File.Exists), "永久删除视频不得删除 NFO 和图片");
+            Assert.Equal(0, library.Entries.Count);
+            var reopened = new LocalMediaLibrary(index);
+            Assert.Equal(0, reopened.Entries.Count);
+            Assert.True(reopened.WasAttempted("library", plan.Source.Path));
+        });
+
+        Test("本地媒体库删除：确认后源文件变化时拒绝删除并保留条目", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var entry = library.Entries.Single();
+            var request = library.PrepareRemoval("library", [entry], fixture.Source, deleteSourceFiles: true);
+            File.AppendAllText(plan.Source.Path, "changed after confirmation");
+
+            var result = library.DeleteSourceFiles(request);
+
+            Assert.False(result.Success);
+            Assert.Equal(0, result.DeletedCount);
+            Assert.True(File.Exists(plan.VideoPath));
+            Assert.Equal(1, library.Entries.Count);
+        });
+
+        Test("本地媒体库删除：取消发生在执行前时不删文件", () =>
+        {
+            using var fixture = Video();
+            var plan = Prepare(fixture, Movie());
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            Assert.True(library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success);
+            var request = library.PrepareRemoval("library", [library.Entries.First()], fixture.Source, deleteSourceFiles: true);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            Assert.Throws<OperationCanceledException>(() => library.DeleteSourceFiles(request, cancellation.Token));
+            Assert.True(File.Exists(plan.VideoPath));
+            Assert.Equal(1, library.Entries.Count);
+        });
+
         Test("本机整理路径：接受网络共享绝对路径，拒绝设备、相对与上级跳转", () =>
         {
             Assert.Equal(@"\\server\share\movies", LocalMediaFiles.FullPath(@"\\server\share\movies\"));
@@ -647,6 +1014,145 @@ public static class LocalMediaTests
     }
     private static LocalMediaPlan Prepare(MediaFiles files, LocalMediaMetadata metadata) =>
         LocalMediaOrganizer.Prepare(LocalMediaOrganizer.Scan(files.Source, true, CancellationToken.None).Single(), files.Metadata, "Library", metadata);
+    private static void AssertPendingRetryProtection(Action<LocalMediaLibrary> retry, bool offline)
+    {
+        using var fixture = Video();
+        fixture.Write("source/ordinary.mkv", "ordinary-video");
+        var sources = LocalMediaOrganizer.Scan(fixture.Source, true, CancellationToken.None);
+        var metadata = Movie() with
+        {
+            PosterUrl = "https://example.invalid/poster.jpg",
+            People = [new LocalMediaPerson("演员甲", "角色甲", false)]
+        };
+        var pendingPlan = LocalMediaOrganizer.Prepare(sources.Single(source => Path.GetFileName(source.Path) == "original.mkv"),
+            fixture.Metadata, "Library", metadata);
+        var ordinaryPlan = LocalMediaOrganizer.Prepare(sources.Single(source => Path.GetFileName(source.Path) == "ordinary.mkv"),
+            fixture.Metadata, "Library", metadata with { Title = "Other Film", MediaId = "124" });
+        var index = Path.Combine(fixture.Metadata, "library-index.json");
+        var library = new LocalMediaLibrary(index);
+        foreach (var plan in new[] { pendingPlan, ordinaryPlan })
+        {
+            var result = library.ExecuteAsync("library", plan, (_, _) =>
+                Task.FromResult(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), CancellationToken.None).GetAwaiter().GetResult();
+            Assert.False(result.Success);
+            Assert.True(result.Items.Any(item => !item.Success && item.Kind == LocalMediaOutputKind.Poster
+                && item.Message.Contains("实际格式与预览目标后缀不一致", StringComparison.Ordinal)));
+        }
+        Assert.Equal(2, library.Entries.Count);
+        Assert.True(library.Entries.All(entry => entry.IsInLibrary && !entry.Complete
+            && entry.Metadata.People.Single().Id.Length == 0));
+        var pendingId = library.Entries.Single(entry => entry.Source.Path == pendingPlan.Source.Path).Id;
+        var ordinaryId = library.Entries.Single(entry => entry.Source.Path == ordinaryPlan.Source.Path).Id;
+        var metadataBytes = pendingPlan.Sidecars.Where(sidecar => File.Exists(sidecar.Path))
+            .ToDictionary(sidecar => sidecar.Path, sidecar => File.ReadAllBytes(sidecar.Path), StringComparer.OrdinalIgnoreCase);
+        Assert.True(metadataBytes.Count > 0, "夹具必须已有 NFO，不能只验证尚未写入的条目");
+        if (!offline)
+        {
+            File.Delete(pendingPlan.Source.Path);
+            File.WriteAllText(pendingPlan.Source.Path, "replacement-video");
+        }
+        MarkDeletePending(index, pendingPlan.Source.Path, fixture.Source);
+        var offlineRoot = Path.Combine(fixture.Root, "source-offline");
+        try
+        {
+            if (offline) Directory.Move(fixture.Source, offlineRoot);
+            var reopened = new LocalMediaLibrary(index);
+            var pendingBefore = ReadAttempt(index, pendingPlan.Source.Path).ToJsonString();
+            Assert.True(ReadAttempt(index, pendingPlan.Source.Path)["DeletePending"]!.GetValue<bool>());
+            Assert.True(reopened.WasAttempted("library", pendingPlan.Source.Path));
+            Assert.True(reopened.WasAttempted("library", ordinaryPlan.Source.Path));
+
+            retry(reopened);
+
+            Assert.True(reopened.WasAttempted("library", pendingPlan.Source.Path), "重试不能清掉删除结果待核对的防重记录");
+            Assert.True(reopened.HasWriteAttempt("library", pendingPlan.Source.Path));
+            Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString(), "删除待核对状态和提示必须原样保留");
+            Assert.False(reopened.WasAttempted("library", ordinaryPlan.Source.Path), "普通失败条目仍须放开重试");
+            Assert.Equal(2, reopened.Entries.Count);
+            Assert.True(reopened.Entries.All(entry => entry.IsInLibrary && !entry.Complete));
+            reopened.RecognitionFailed("library", pendingPlan.Source.Path, "模拟迟到的识别失败");
+            Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString(), "识别失败不得覆盖待核对状态");
+            Assert.Contains("待核对", reopened.Issues.Single(issue => issue.SourcePath == pendingPlan.Source.Path).Message);
+
+            if (offline) Directory.Move(offlineRoot, fixture.Source);
+            var recovered = new LocalMediaLibrary(index);
+            Assert.True(recovered.WasAttempted("library", pendingPlan.Source.Path), "目录恢复且索引重读后仍阻止自动重新入库");
+            Assert.False(recovered.WasAttempted("library", ordinaryPlan.Source.Path), "普通重试授权必须持久化");
+            var pendingBytes = File.ReadAllBytes(pendingPlan.Source.Path);
+            var imageCalls = 0;
+            var blocked = recovered.ExecuteAsync("library", pendingPlan, (_, _) =>
+            {
+                imageCalls++;
+                return Images("", CancellationToken.None);
+            }, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.False(blocked.Success);
+            Assert.Contains("未重复写入", blocked.Items.Single().Message);
+            Assert.Equal(0, imageCalls, "待核对项不应重新下载或补写附属文件");
+            Assert.True(pendingBytes.SequenceEqual(File.ReadAllBytes(pendingPlan.Source.Path)));
+            Assert.True(metadataBytes.All(pair => pair.Value.SequenceEqual(File.ReadAllBytes(pair.Key))));
+            Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString());
+            Assert.Equal(pendingId, recovered.Entries.Single(entry => entry.Source.Path == pendingPlan.Source.Path).Id);
+
+            var retryPlan = LocalMediaOrganizer.Prepare(ordinaryPlan.Source, fixture.Metadata, "Library", ordinaryPlan.Metadata with
+            {
+                People = [new LocalMediaPerson("演员甲", "角色甲", false)
+                    { Id = "101", ImageUrl = "https://image.tmdb.org/t/p/original/a.jpg" }]
+            });
+            var retried = recovered.ExecuteAsync("library", retryPlan, Images, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.True(retried.Success, retried.Summary);
+            Assert.True(recovered.Entries.Single(entry => entry.Id == ordinaryId).Complete);
+            Assert.Equal("ordinary-video", File.ReadAllText(ordinaryPlan.Source.Path));
+            Assert.Equal(2, recovered.Entries.Count);
+            Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString());
+        }
+        finally
+        {
+            if (Directory.Exists(offlineRoot)) Directory.Move(offlineRoot, fixture.Source);
+        }
+    }
+    private static (MediaFiles Files, LocalMediaLibrary Library, LocalMediaPlan Plan, string Index) IngestedLibrary()
+    {
+        var files = Video();
+        var plan = Prepare(files, Movie());
+        var index = Path.Combine(files.Metadata, "library-index.json");
+        var library = new LocalMediaLibrary(index);
+        if (!library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success)
+            throw new AssertionException("匿名视频入库夹具未成功");
+        return (files, library, plan, index);
+    }
+    private static (MediaFiles Files, LocalMediaLibrary Library, string Index) IngestedEpisodes()
+    {
+        var files = Video();
+        files.Write("source/episode-2.mkv", "video-2");
+        var index = Path.Combine(files.Metadata, "library-index.json");
+        var library = new LocalMediaLibrary(index);
+        foreach (var source in LocalMediaOrganizer.Scan(files.Source, true, CancellationToken.None))
+        {
+            var episode = source.Path.EndsWith("episode-2.mkv", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+            var plan = LocalMediaOrganizer.Prepare(source, files.Metadata, "Library",
+                new LocalMediaMetadata("Series", 2020, LocalMediaType.Episode, "themoviedb", "100")
+                { Season = 1, Episode = episode, EpisodeId = "ep-" + episode });
+            if (!library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult().Success)
+                throw new AssertionException("匿名两集视频入库夹具未成功");
+        }
+        return (files, library, index);
+    }
+    private static JsonObject ReadAttempt(string index, string sourcePath)
+    {
+        var document = JsonNode.Parse(File.ReadAllText(index))!.AsObject();
+        return document["Attempts"]!.AsArray().Single(node =>
+            string.Equals(node!["SourcePath"]!.GetValue<string>(), sourcePath, StringComparison.OrdinalIgnoreCase))!.AsObject();
+    }
+    private static void MarkDeletePending(string index, string sourcePath, string root)
+    {
+        var document = JsonNode.Parse(File.ReadAllText(index))!.AsObject();
+        var attempt = document["Attempts"]!.AsArray().Single(node =>
+            string.Equals(node!["SourcePath"]!.GetValue<string>(), sourcePath, StringComparison.OrdinalIgnoreCase))!.AsObject();
+        attempt["DeletePending"] = true;
+        attempt["PendingRootPath"] = root;
+        attempt["Message"] = "视频文件删除结果待核对";
+        File.WriteAllText(index, document.ToJsonString());
+    }
     private static byte[] Jpeg() => [255, 216, 255, 224, 0, 2, 255, 217];
     private static Task<byte[]> Images(string _, CancellationToken cancellation) => Task.FromResult(Jpeg());
     private static LocalMediaResult Execute(LocalMediaPlan plan) => LocalMediaOrganizer.ExecuteAsync(plan, Images, CancellationToken.None).GetAwaiter().GetResult();
@@ -654,6 +1160,7 @@ public static class LocalMediaTests
     private sealed class MediaFiles : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "Momoka-local-media-" + Guid.NewGuid().ToString("N"));
+        public string Root => _root;
         public string Source => Path.Combine(_root, "source");
         public string Metadata => Path.Combine(_root, "metadata");
         public MediaFiles() => Directory.CreateDirectory(Source);

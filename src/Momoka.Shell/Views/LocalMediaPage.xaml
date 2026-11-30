@@ -136,6 +136,10 @@
                                     <TextBlock Text="{x:Bind VideoPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
                                     <TextBlock Text="{x:Bind Status, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
                                     <TextBlock Text="{x:Bind ResultDetails, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
+                                    <Button x:Uid="LocalMediaPage_LocalMediaRetryRecognition" x:Name="LocalMediaRetryRecognition" Content="重试识别此文件" Tag="{x:Bind}"
+                                        Visibility="{x:Bind local:LocalMediaPage.Show(CanRetry), Mode=OneWay}"
+                                        IsEnabled="{x:Bind CanRetryNow, Mode=OneWay}"
+                                        Click="OnRetryRecognition" AutomationProperties.Name="重试识别此文件" />
                                 </StackPanel>
                             </Border>
                         </DataTemplate>

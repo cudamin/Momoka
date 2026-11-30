@@ -19,6 +19,17 @@ public static class LocalLibraryBrowse
         .Order(StringComparer.CurrentCulture)
         .ToArray();
 
+    /// <summary>从当前库全部已入库条目取制片发行商，不能用筛选后的结果缩窄可选项。</summary>
+    public static IReadOnlyList<string> Studios(IEnumerable<LocalMediaLibraryEntry> entries) => entries
+        .Where(entry => entry.IsInLibrary)
+        .SelectMany(entry => entry.Metadata.Studios ?? [])
+        .Where(studio => !string.IsNullOrWhiteSpace(studio))
+        .Select(studio => studio.Trim())
+        .Where(studio => GenreKey(studio).Length > 0)
+        .DistinctBy(GenreKey, StringComparer.OrdinalIgnoreCase)
+        .Order(StringComparer.CurrentCulture)
+        .ToArray();
+
     /// <summary>媒体类型／收藏与题材取交集；空题材表示全部，未知分类不能扩大结果。</summary>
     public static bool Matches(IReadOnlyList<LocalMediaLibraryEntry> entries, LocalLibraryCategory category, string? genre)
     {
@@ -47,6 +58,28 @@ public static class LocalLibraryBrowse
         var key = GenreKey(left);
         return key.Length > 0 && string.Equals(key, GenreKey(right), StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>比较两个非空制片发行商身份；供候选名称变化时保留同一项和原选择。</summary>
+    public static bool SameStudio(string? left, string? right)
+    {
+        if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+        var key = GenreKey(left);
+        return key.Length > 0 && string.Equals(key, GenreKey(right), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>作品任一已入库条目关联指定制片发行商即命中；空制片商不扩大结果。</summary>
+    public static bool MatchesStudio(IReadOnlyList<LocalMediaLibraryEntry> entries, LocalLibraryCategory category, string? studio)
+    {
+        if (category is not (LocalLibraryCategory.All or LocalLibraryCategory.Series)) return false;
+        if (string.IsNullOrWhiteSpace(studio)) return false;
+        var key = GenreKey(studio);
+        if (key.Length == 0) return false;
+        return entries.Where(entry => entry.IsInLibrary).SelectMany(entry => entry.Metadata.Studios ?? [])
+            .Any(value => string.Equals(GenreKey(value), key, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool MatchesStudio(IReadOnlyList<LocalMediaLibraryEntry> entries, string? studio) =>
+        MatchesStudio(entries, LocalLibraryCategory.All, studio);
 
     // Jellyfin server v10.10.7 aefb9b2cffca3ccb7a95d89af0d9fb2040de6ed3:
     // Jellyfin.Api/Controllers/FilterController.cs GetQueryFiltersLegacy +

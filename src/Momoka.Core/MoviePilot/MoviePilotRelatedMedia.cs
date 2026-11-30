@@ -2,7 +2,11 @@ using System.Text.Json;
 
 namespace Momoka.MoviePilot;
 
-public sealed record MoviePilotPerson(string Id, string Name, string Character, string ImageUrl, string Url);
+public sealed record MoviePilotPerson(string Id, string Name, string Character, string ImageUrl, string Url)
+{
+    public string Job { get; init; } = "";
+    public string Department { get; init; } = "";
+}
 
 public sealed partial class MoviePilotService
 {
@@ -26,6 +30,10 @@ public sealed partial class MoviePilotService
         return data.EnumerateArray().Where(item => MoviePilotSubscription.Text(item, "id").Length > 0)
             .Select(item => new MoviePilotPerson(MoviePilotSubscription.Text(item, "id"), MoviePilotSubscription.Text(item, "name"),
                 MoviePilotSubscription.Text(item, "character"), MoviePilotMediaDetail.Image(MoviePilotSubscription.Text(item, "profile_path")),
-                "https://www.themoviedb.org/person/" + Uri.EscapeDataString(MoviePilotSubscription.Text(item, "id")))).ToArray();
+                "https://www.themoviedb.org/person/" + Uri.EscapeDataString(MoviePilotSubscription.Text(item, "id")))
+            {
+                Job = MoviePilotSubscription.Text(item, "job"),
+                Department = MoviePilotSubscription.Text(item, "known_for_department")
+            }).ToArray();
     }
 }

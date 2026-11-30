@@ -849,6 +849,12 @@ public sealed partial class ShellPage : UserControl, IShellActions
             return Task.CompletedTask;
         }
 
+        if (group.IsEpisodeItem)
+        {
+            OpenDetail(DetailRequest.ForLocal(_services, Media.LocalMediaItems.Episode(entries[0])));
+            return Task.CompletedTask;
+        }
+
         var series = Media.LocalMediaItems.Series(group.LibraryId, entries);
         var episodes = Media.LocalMediaItems.Sort(entries.Select(Media.LocalMediaItems.Episode));
         OpenDetail(DetailRequest.ForLocal(_services, series, episodes));

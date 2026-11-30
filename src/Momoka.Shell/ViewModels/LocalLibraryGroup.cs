@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.LocalMedia;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 
 namespace Momoka.Shell.ViewModels;
@@ -15,16 +16,23 @@ public sealed partial class LocalLibraryGroup : ObservableObject
     private CancellationTokenSource? _loading;
     private bool _wanted;
 
-    public LocalLibraryGroup(IReadOnlyList<LocalMediaLibraryEntry> entries)
+    public LocalLibraryGroup(IReadOnlyList<LocalMediaLibraryEntry> entries, bool episodeItem = false)
     {
         Entries = entries;
+        IsEpisodeItem = episodeItem;
         var first = entries[0];
         var metadata = first.Metadata;
         Id = entries.Count == 1 ? first.Id : LocalMediaEntryArtwork.GroupKey(first);
         LibraryId = first.LibraryId;
-        Title = metadata.Title;
+        Title = episodeItem && metadata.EpisodeTitle.Length > 0 ? metadata.EpisodeTitle : metadata.Title;
         var year = metadata.Year?.ToString() ?? "";
-        if (metadata.MediaType == LocalMediaType.Episode)
+        if (episodeItem)
+        {
+            var season = metadata.Season is null ? "" : metadata.Season == 0 ? UiText.Translate("特别篇") : UiText.Format("第 {0} 季", metadata.Season);
+            var episode = metadata.Episode is { } number ? UiText.Format("第 {0} 集", number) : UiText.Translate("剧集");
+            KindText = string.Join(" · ", new[] { season, episode }.Where(value => value.Length > 0));
+        }
+        else if (metadata.MediaType == LocalMediaType.Episode)
         {
             var seasons = entries.Select(entry => entry.Metadata.Season ?? 0).Distinct().Order().ToArray();
             var season = seasons.Length == 1 ? (seasons[0] == 0 ? "特别篇" : $"第 {seasons[0]} 季") : $"{seasons.Length} 季";
@@ -57,6 +65,7 @@ public sealed partial class LocalLibraryGroup : ObservableObject
     public bool Incomplete => Entries.Any(entry => !entry.Complete);
     public bool IsSeries => Entries[0].Metadata.MediaType == LocalMediaType.Episode;
     public bool IsMovie => !IsSeries;
+    public bool IsEpisodeItem { get; }
     public string PosterPath { get; }
     public DateTimeOffset AddedAt => Entries.Max(entry => entry.AddedAt);
 
@@ -165,5 +174,14 @@ internal static class LocalLibraryGrouping
             .ToArray()))
         .OrderBy(group => group.Title, StringComparer.CurrentCulture)
         .ThenBy(group => group.Entries[0].Metadata.Year ?? 0)
+        .ToArray();
+
+    internal static IReadOnlyList<LocalLibraryGroup> BuildEpisodes(IEnumerable<LocalMediaLibraryEntry> entries) => entries
+        .Where(entry => entry.IsInLibrary && entry.Metadata.MediaType == LocalMediaType.Episode)
+        .OrderBy(entry => entry.Metadata.Title, StringComparer.CurrentCulture)
+        .ThenBy(entry => entry.Metadata.Season ?? 0)
+        .ThenBy(entry => entry.Metadata.Episode ?? 0)
+        .ThenBy(entry => entry.Id, StringComparer.Ordinal)
+        .Select(entry => new LocalLibraryGroup([entry], episodeItem: true))
         .ToArray();
 }

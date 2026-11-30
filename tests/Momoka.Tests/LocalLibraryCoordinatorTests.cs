@@ -1,7 +1,9 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
+using Momoka.LocalMedia;
 using Momoka.MoviePilot;
 using Momoka.Services;
 using static Momoka.Tests.TestHarness;
@@ -16,6 +18,58 @@ internal static class LocalLibraryCoordinatorTests
         var assembly = AssemblyLoadContext.Default.Assemblies.Single(item => item.GetName().Name == "Momoka");
         var coordinatorType = assembly.GetType("Momoka.Shell.Services.LocalLibraryCoordinator", true)!;
         var dispatcherType = assembly.GetType("Momoka.Shell.Platform.IUiDispatcher", true)!;
+        Test("MoviePilot 本机入库映射：详情片长进入 NFO 元数据", () =>
+        {
+            using var data = JsonDocument.Parse("{\"title\":\"Example\",\"year\":2026,\"type\":\"电影\",\"media_source\":\"themoviedb\",\"media_id\":\"42\",\"runtime\":123}");
+            var media = new MoviePilotMedia { Title = "Example", Year = 2026, Type = "电影", MediaSource = "themoviedb", MediaId = "42" };
+            var detail = MoviePilotMediaDetail.Parse(data.RootElement, media);
+            var recognition = new MoviePilotLocalRecognition { Detail = detail };
+            var map = coordinatorType.GetMethod("FromMoviePilot", BindingFlags.Static | BindingFlags.NonPublic)!;
+            var metadata = (LocalMediaMetadata)map.Invoke(null, [recognition])!;
+            Assert.Equal<int?>(123, metadata.RuntimeMinutes);
+        });
+        Test("MoviePilot 本机入库映射：完整保留超过展示数量的五十个题材", () =>
+        {
+            var names = Enumerable.Range(1, 50).Select(index => $"题材{index:00}").ToArray();
+            var metadata = MapClassification(coordinatorType, "电影", names.Select(name => new { name }).ToArray());
+            Assert.Equal(50, metadata.Genres.Length);
+            Assert.True(names.SequenceEqual(metadata.Genres, StringComparer.Ordinal), "入库题材须保留全部原名与来源顺序");
+        });
+        foreach (var series in new[] { false, true })
+            Test("MoviePilot 本机入库映射：完整保留四十九个" + (series ? "播出平台" : "制作公司"), () =>
+            {
+                var names = Enumerable.Range(1, 49).Select(index => (series ? "电视台" : "公司") + $"{index:00}").ToArray();
+                var studios = names.Select(name => new { name }).ToArray();
+                var metadata = MapClassification(coordinatorType, series ? "电视剧" : "电影", Array.Empty<string>(),
+                    networks: series ? studios : null, productionCompanies: series ? null : studios);
+                Assert.Equal(49, metadata.Studios.Length);
+                Assert.True(names.SequenceEqual(metadata.Studios, StringComparer.Ordinal), "入库平台和制作公司须保留全部原名与来源顺序");
+            });
+        Test("MoviePilot 本机入库映射：结构化题材原名中的分隔符不拆分类别", () =>
+        {
+            const string name = "动作 / 冒险、科幻,奇幻，Drama|Comedy";
+            var metadata = MapClassification(coordinatorType, "电影", new object?[]
+            { new { name = "  " + name + "  " }, name, new { name = "动画" }, " 动画 ", "  ", null, new { id = 5 } });
+            Assert.True(new[] { name, "动画" }.SequenceEqual(metadata.Genres, StringComparer.Ordinal),
+                "结构化题材只去首尾空白、空值和重复项，不拆分完整原名");
+        });
+        foreach (var series in new[] { false, true })
+            Test("MoviePilot 本机入库映射：" + (series ? "播出平台" : "制作公司") + "兼容字符串数组并保留完整原名", () =>
+            {
+                const string name = "A / B、C,D，E|F";
+                object?[] studios = [new { name = "  " + name + "  " }, name, "Studio Two", new { name = " Studio Two " }, " ", null, new { id = 7 }];
+                var metadata = MapClassification(coordinatorType, series ? "电视剧" : "电影", Array.Empty<string>(),
+                    networks: series ? studios : null, productionCompanies: series ? null : studios);
+                Assert.True(new[] { name, "Studio Two" }.SequenceEqual(metadata.Studios, StringComparer.Ordinal),
+                    "平台和公司兼容对象及字符串数组，去空去重并保留带分隔符的原名");
+            });
+        Test("MoviePilot 本机入库映射：旧题材字符串继续按原分隔符识别且不截断", () =>
+        {
+            var names = Enumerable.Range(1, 12).Select(index => $"题材{index:00}").ToArray();
+            var metadata = MapClassification(coordinatorType, "电影", string.Join(" / ", names) + "、动画,悬疑，喜剧| 题材01 ");
+            Assert.True(names.Concat(["动画", "悬疑", "喜剧"]).SequenceEqual(metadata.Genres, StringComparer.Ordinal),
+                "旧字符串形态保留现有分隔符兼容、去空去重且不按展示数量截断");
+        });
         Test("多库协调：类型逐库持久化并拒绝非法类型", async () =>
         {
             using var fixture = new Fixture(coordinatorType, dispatcherType, root);
@@ -138,7 +192,52 @@ internal static class LocalLibraryCoordinatorTests
             Assert.True(cancelled);
             Assert.Equal(0, fixture.Settings.Settings.LocalMedia.Libraries.Count);
         });
+        Test("多库协调：移出保留视频、恢复监控且刷新不重新加入", async () =>
+        {
+            using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+            var source = Path.Combine(fixture.Source("a"), "Example.2026.mkv");
+            File.WriteAllText(source, "coordinator removal fixture");
+            await fixture.SaveAsync(fixture.Configuration("a", monitor: true));
+            await fixture.CallAsync("StartAsync");
+            await WaitAsync(() => fixture.Entries("a") == 1);
+
+            var entries = fixture.EntriesFor("a");
+            var request = coordinatorType.GetMethod("PrepareRemoval")!.Invoke(fixture.Coordinator, ["a", entries, false, LocalMediaRemovalScope.Work])!;
+            var removeMethod = coordinatorType.GetMethods().Single(method => method.Name == "RemoveAsync"
+                && method.GetParameters().FirstOrDefault()?.ParameterType.Name == "LocalMediaRemovalRequest");
+            var remove = (Task)removeMethod.Invoke(fixture.Coordinator, [request, CancellationToken.None])!;
+            await remove;
+
+            Assert.Equal(0, fixture.Entries("a"));
+            Assert.True(File.Exists(source), "移出不得删除视频");
+            Assert.True(Directory.GetFiles(fixture.Output("a"), "*.nfo", SearchOption.AllDirectories).Length > 0,
+                "移出不得删除元数据");
+            Assert.True(fixture.IsRunning("a"), "移出完成后应恢复该媒体库的后台监控");
+            await fixture.CallAsync("RefreshAsync", "a");
+            await Task.Delay(400);
+            Assert.Equal(0, fixture.Entries("a"), "刷新不应重新加入已移出的作品");
+        });
         return TestHarness.Run();
+    }
+
+    private static LocalMediaMetadata MapClassification(Type coordinatorType, string mediaType, object genres,
+        object? networks = null, object? productionCompanies = null)
+    {
+        var data = JsonSerializer.SerializeToElement(new
+        {
+            title = "Example",
+            year = 2026,
+            type = mediaType,
+            media_source = "themoviedb",
+            media_id = "42",
+            genres,
+            networks,
+            production_companies = productionCompanies
+        });
+        var media = new MoviePilotMedia { Title = "Example", Year = 2026, Type = mediaType, MediaSource = "themoviedb", MediaId = "42" };
+        var recognition = new MoviePilotLocalRecognition { Detail = MoviePilotMediaDetail.Parse(data, media) };
+        var map = coordinatorType.GetMethod("FromMoviePilot", BindingFlags.Static | BindingFlags.NonPublic)!;
+        return (LocalMediaMetadata)map.Invoke(null, [recognition])!;
     }
 
     private static async Task WaitAsync(Func<bool> ready)
@@ -184,7 +283,9 @@ internal static class LocalLibraryCoordinatorTests
         public Task SaveAsync(LocalMediaLibrarySettings value) => CallAsync("SaveAsync", value, CancellationToken.None);
         public Task CallAsync(string name, params object?[] args) => (Task)_type.GetMethod(name)!.Invoke(_coordinator, args)!;
         public int Entries(string id) => ((System.Collections.IEnumerable)_type.GetMethod("EntriesFor")!.Invoke(_coordinator, [id])!).Cast<object>().Count();
+        public object EntriesFor(string id) => _type.GetMethod("EntriesFor")!.Invoke(_coordinator, [id])!;
         public string Status(string id) => (string)_type.GetMethod("StatusFor")!.Invoke(_coordinator, [id])!;
+        public bool IsRunning(string id) => ((System.Collections.IDictionary)_type.GetField("_running", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_coordinator)!).Contains(id);
         public void Dispose()
         {
             CallAsync("StopAsync").GetAwaiter().GetResult();

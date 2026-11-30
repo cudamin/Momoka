@@ -1,12 +1,18 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Momoka.Configuration;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.LocalMedia;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 
 namespace Momoka.Shell.ViewModels;
+
+public enum LocalLibraryBrowseMode { Content, Genres, Studios, GenreItems, StudioItems, Episodes }
+
+public sealed record LocalLibraryBrowseTab(string Key, string Label);
 
 public sealed partial class LocalLibraryViewModel : PageViewModel
 {
@@ -19,47 +25,124 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     private bool _active;
     private long _visit;
     private long _filterVersion;
-    private bool _updatingGenres;
-    private readonly LocalLibraryGenre _allGenres = new("", UiText.Translate("全部题材"));
+    private bool _changingBrowseState;
+    private LocalLibraryGenre? _selectedFacet;
 
-    public IReadOnlyList<string> Categories { get; } =
-        new[] { "全部", "电影", "剧集", "我的最爱" }.Select(UiText.Translate).ToArray();
     public ObservableCollection<LocalLibraryGenre> Genres { get; } = [];
+    public ObservableCollection<LocalLibraryGenre> Studios { get; } = [];
+    public IEnumerable<LocalLibraryGenre> BrowseFacetOptions => BrowseMode is LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.GenreItems ? Genres : Studios;
+    public IReadOnlyList<LocalLibraryBrowseTab> BrowseTabs => ContentType switch
+    {
+        LocalMediaLibraryType.Movies =>
+        [
+            new("movies", UiText.Translate("电影")),
+            new("favorites", UiText.Translate("我的最爱")),
+            new("genres", UiText.Translate("类型"))
+        ],
+        LocalMediaLibraryType.Series =>
+        [
+            new("shows", UiText.Translate("节目")),
+            new("genres", UiText.Translate("类型")),
+            new("studios", UiText.Translate("制片发行商")),
+            new("episodes", UiText.Translate("剧集"))
+        ],
+        _ => []
+    };
 
     [ObservableProperty]
-    public partial int CategoryIndex { get; set; }
+    [NotifyPropertyChangedFor(nameof(BrowseTabs), nameof(BrowseTabsVisibility), nameof(BrowseFacetOptions))]
+    public partial LocalMediaLibraryType ContentType { get; set; }
     [ObservableProperty]
-    public partial LocalLibraryGenre? SelectedGenre { get; set; }
+    [NotifyPropertyChangedFor(nameof(FacetVisibility), nameof(EmptyVisibility), nameof(ItemsVisibility), nameof(BrowseFacetOptions), nameof(BrowseGroupVisibility), nameof(BrowseGroupLabel))]
+    public partial LocalLibraryBrowseMode BrowseMode { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GenreVisibility))]
-    public partial bool HasGenres { get; set; }
+    [NotifyPropertyChangedFor(nameof(BrowseGroupVisibility), nameof(BrowseGroupLabel))]
+    public partial string SelectedBrowseTabKey { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FacetVisibility), nameof(BrowseTabsVisibility))]
+    public partial bool HasBrowseFacets { get; set; }
     [ObservableProperty]
     public partial string EmptyText { get; set; } = UiText.Translate("还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。");
-    public Visibility GenreVisibility => HasGenres && Available ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility FacetVisibility => BrowseMode is (LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios) && Available
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ItemsVisibility => BrowseMode is LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios
+        ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility BrowseGroupVisibility => Available && _selectedFacet is not null
+        && BrowseMode is (LocalLibraryBrowseMode.GenreItems or LocalLibraryBrowseMode.StudioItems)
+        ? Visibility.Visible : Visibility.Collapsed;
+    public string BrowseGroupLabel => _selectedFacet?.Label ?? "";
+    public LocalLibraryGenre? SelectedBrowseFacet => _selectedFacet;
 
     public LocalLibraryViewModel()
     {
-        Genres.Add(_allGenres);
-        SelectedGenre = _allGenres;
     }
 
-    partial void OnCategoryIndexChanged(int oldValue, int newValue)
+    internal void SelectBrowseTab(string key)
     {
-        if (newValue is < 0 or > 3) { CategoryIndex = oldValue; return; }
-        _filterVersion++;
-        Sync();
-    }
-
-    partial void OnSelectedGenreChanged(LocalLibraryGenre? oldValue, LocalLibraryGenre? newValue)
-    {
-        if (_updatingGenres) return;
-        if (newValue is null || !Genres.Contains(newValue))
+        var tab = BrowseTabs.FirstOrDefault(option => option.Key == key);
+        if (tab is null) return;
+        _changingBrowseState = true;
+        SelectedBrowseTabKey = tab.Key;
+        _selectedFacet = null;
+        OnPropertyChanged(nameof(BrowseGroupVisibility));
+        OnPropertyChanged(nameof(BrowseGroupLabel));
+        BrowseMode = tab.Key switch
         {
-            SelectedGenre = oldValue is not null && Genres.Contains(oldValue) ? oldValue : _allGenres;
-            return;
-        }
+            "genres" => LocalLibraryBrowseMode.Genres,
+            "studios" => LocalLibraryBrowseMode.Studios,
+            "episodes" => LocalLibraryBrowseMode.Episodes,
+            _ => LocalLibraryBrowseMode.Content
+        };
+        _changingBrowseState = false;
+        OnPropertyChanged(nameof(EmptyVisibility));
         _filterVersion++;
         Sync();
+    }
+
+    internal void ChooseBrowseFacet(LocalLibraryGenre facet)
+    {
+        if (facet is null || BrowseMode is not (LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios)
+            || !BrowseFacetOptions.Contains(facet)) return;
+        _selectedFacet = facet;
+        _changingBrowseState = true;
+        BrowseMode = BrowseMode == LocalLibraryBrowseMode.Genres
+            ? LocalLibraryBrowseMode.GenreItems : LocalLibraryBrowseMode.StudioItems;
+        _changingBrowseState = false;
+        OnPropertyChanged(nameof(BrowseGroupVisibility));
+        OnPropertyChanged(nameof(BrowseGroupLabel));
+        _filterVersion++;
+        Sync();
+    }
+
+    internal void LeaveBrowseGroup()
+    {
+        if (_selectedFacet is null) return;
+        var tab = BrowseTabs.FirstOrDefault(option => option.Key == SelectedBrowseTabKey);
+        _changingBrowseState = true;
+        BrowseMode = tab?.Key switch
+        {
+            "genres" => LocalLibraryBrowseMode.Genres,
+            "studios" => LocalLibraryBrowseMode.Studios,
+            _ => LocalLibraryBrowseMode.Content
+        };
+        _selectedFacet = null;
+        _changingBrowseState = false;
+        OnPropertyChanged(nameof(BrowseGroupVisibility));
+        OnPropertyChanged(nameof(BrowseGroupLabel));
+        OnPropertyChanged(nameof(EmptyVisibility));
+        _filterVersion++;
+        Sync();
+    }
+
+    partial void OnBrowseModeChanged(LocalLibraryBrowseMode oldValue, LocalLibraryBrowseMode newValue)
+    {
+        if (!Enum.IsDefined(newValue)) { BrowseMode = oldValue; return; }
+        OnPropertyChanged(nameof(EmptyVisibility));
+        if (!_changingBrowseState)
+        {
+            _filterVersion++;
+            Sync();
+        }
     }
 
     /// <summary>墙上的作品卡：同一部作品的已入库文件合到一张。</summary>
@@ -74,7 +157,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     [ObservableProperty]
     public partial string CountText { get; set; } = UiText.Format("{0} 部作品 · {1} 个文件", 0, 0);
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GenreVisibility), nameof(RetryVisibility))]
+    [NotifyPropertyChangedFor(nameof(FacetVisibility), nameof(RetryVisibility), nameof(BrowseTabsVisibility), nameof(BrowseGroupVisibility))]
     public partial bool Available { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
@@ -86,6 +169,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
     public partial bool HasIncomplete { get; set; }
     public Visibility EmptyVisibility => Empty ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RetryVisibility => HasIncomplete && Available ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BrowseTabsVisibility => Available && BrowseTabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     internal void Attach(LocalLibraryCoordinator service, string id, ISystemLauncher launcher,
         Func<Action, bool> dispatch, Func<LocalMediaLibraryEntry, Task>? play = null,
@@ -94,13 +178,18 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         var visit = _visit + 1;
         Cancel();
         if (_visit != visit) return;
-        CategoryIndex = 0;
-        if (_visit != visit) return;
-        SelectedGenre = _allGenres;
-        if (_visit != visit) return;
         _service = service;
         _launcher = launcher;
         _libraryId = id;
+        ContentType = service.Libraries.FirstOrDefault(library => library.Id == id)?.ContentType ?? LocalMediaLibraryType.Mixed;
+        SelectedBrowseTabKey = BrowseTabs.FirstOrDefault()?.Key ?? "";
+        _selectedFacet = null;
+        _changingBrowseState = true;
+        BrowseMode = LocalLibraryBrowseMode.Content;
+        _changingBrowseState = false;
+        OnPropertyChanged(nameof(BrowseGroupVisibility));
+        OnPropertyChanged(nameof(BrowseGroupLabel));
+        if (_visit != visit) return;
         _play = play;
         _open = open;
         _active = true;
@@ -139,7 +228,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             if (!Current()) return;
             Empty = true;
             if (!Current()) return;
-            HasGenres = false;
+            HasBrowseFacets = false;
             if (!Current()) return;
             HasIncomplete = false;
             IsReady = true;
@@ -152,18 +241,33 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         if (!Current()) return;
         Status = service.StatusFor(id);
         if (!Current()) return;
+        ContentType = library.ContentType;
+        if (!Current()) return;
+        if (!BrowseTabs.Any(tab => tab.Key == SelectedBrowseTabKey))
+        {
+            var first = BrowseTabs.FirstOrDefault();
+            SelectedBrowseTabKey = first?.Key ?? "";
+            _selectedFacet = null;
+            _changingBrowseState = true;
+            BrowseMode = LocalLibraryBrowseMode.Content;
+            _changingBrowseState = false;
+            OnPropertyChanged(nameof(BrowseGroupVisibility));
+            OnPropertyChanged(nameof(BrowseGroupLabel));
+        }
         var entries = service.EntriesFor(id).Where(entry => entry.IsInLibrary)
             .OrderByDescending(entry => entry.AddedAt).ThenBy(entry => entry.Id, StringComparer.Ordinal).ToArray();
         if (!Current()) return;
-        if (!SyncGenres(entries, Current)) return;
-        var wanted = LocalLibraryGrouping.Build(entries)
-            .Where(group => LocalLibraryBrowse.Matches(group.Entries, (LocalLibraryCategory)CategoryIndex, SelectedGenre?.Value))
-            .ToArray();
+        if (!SyncFacets(entries, Current)) return;
+        var isEpisodeList = BrowseMode == LocalLibraryBrowseMode.Episodes;
+        var candidateGroups = isEpisodeList ? LocalLibraryGrouping.BuildEpisodes(entries) : LocalLibraryGrouping.Build(entries);
+        var indexMode = BrowseMode is LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios;
+        LocalLibraryGroup[] wanted = indexMode ? [] : candidateGroups.Where(group => MatchesCurrent(group, isEpisodeList)).ToArray();
         var keys = wanted.Select(group => group.Id).ToHashSet(StringComparer.Ordinal);
         for (var index = Groups.Count - 1; index >= 0; index--)
         {
             var current = Groups[index];
-            if (keys.Contains(current.Id) && wanted.First(group => group.Id == current.Id).Stamp == current.Stamp) continue;
+            var matching = keys.Contains(current.Id) ? wanted.First(group => group.Id == current.Id) : null;
+            if (matching is not null && matching.IsEpisodeItem == current.IsEpisodeItem && matching.Stamp == current.Stamp) continue;
             current.ReleasePoster();
             if (!Current()) return;
             Groups.RemoveAt(index);
@@ -174,7 +278,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             var group = wanted[index];
             var existing = Groups.FirstOrDefault(current => current.Id == group.Id);
             LocalLibraryGroup item;
-            if (existing is not null && existing.Stamp == group.Stamp)
+            if (existing is not null && existing.IsEpisodeItem == group.IsEpisodeItem && existing.Stamp == group.Stamp)
             {
                 existing.RefreshEntries(group.Entries);
                 item = existing;
@@ -187,17 +291,23 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             else if (position != index) Groups.Move(position, index);
             if (!Current()) return;
         }
-        var filtered = CategoryIndex != 0 || !string.IsNullOrEmpty(SelectedGenre?.Value);
+        var filtered = BrowseMode is LocalLibraryBrowseMode.Episodes or LocalLibraryBrowseMode.GenreItems or LocalLibraryBrowseMode.StudioItems
+            || SelectedBrowseTabKey == "favorites";
         var visibleFiles = wanted.Sum(group => group.Entries.Count);
-        CountText = filtered
-            ? UiText.Format("{0} 部作品 · {1} 个文件（共 {2} 个文件）", wanted.Length, visibleFiles, entries.Length)
-            : UiText.Format("{0} 部作品 · {1} 个文件", wanted.Length, entries.Length);
+        CountText = BrowseMode is LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios
+            ? UiText.Format("{0} 个分类", BrowseFacetOptions.Count())
+            : filtered
+                ? UiText.Format("{0} 部作品 · {1} 个文件（共 {2} 个文件）", wanted.Length, visibleFiles, entries.Length)
+                : UiText.Format("{0} 部作品 · {1} 个文件", wanted.Length, visibleFiles);
         if (!Current()) return;
-        EmptyText = UiText.Translate(entries.Length == 0
-            ? "还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。"
-            : "没有符合当前分类和题材的作品，请更换分类或选择全部题材。");
+        EmptyText = UiText.Translate(BrowseMode is (LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios) && entries.Length > 0
+            ? "当前媒体库没有可用分类。"
+            : entries.Length == 0
+                ? "还没有已入库的影视文件。后台扫描与刮削完成后会显示在这里。"
+                : "没有符合当前分类的作品，请更换分类或返回分类列表。");
         if (!Current()) return;
-        Empty = Groups.Count == 0;
+        Empty = BrowseMode is LocalLibraryBrowseMode.Genres or LocalLibraryBrowseMode.Studios
+            ? !HasBrowseFacets : Groups.Count == 0;
         if (!Current()) return;
         HasIncomplete = entries.Any(entry => !entry.Complete);
         if (!Current()) return;
@@ -206,37 +316,83 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
             && ReferenceEquals(service, _service) && id == _libraryId;
     }
 
-    private bool SyncGenres(IReadOnlyList<LocalMediaLibraryEntry> entries, Func<bool> current)
+    private bool MatchesCurrent(LocalLibraryGroup group, bool episodes)
     {
-        // Jellyfin Web f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68:
-        // src/components/filterdialog/filterdialog.js renderFilters，保留已选题材，空结果不能扩大筛选。
-        var names = LocalLibraryBrowse.Genres(entries).ToList();
-        var selected = SelectedGenre ?? _allGenres;
-        if (selected.Value.Length > 0 && !names.Any(name => LocalLibraryBrowse.SameGenre(name, selected.Value))) names.Add(selected.Value);
-        var wanted = new[] { _allGenres }.Concat(names.Select(name =>
-            Genres.FirstOrDefault(option => LocalLibraryBrowse.SameGenre(option.Value, name))
-            ?? new LocalLibraryGenre(name, name))).ToArray();
-        _updatingGenres = true;
+        // Existing index entries survive a library type change. A movie library's
+        // Jellyfin-style Favorites view must therefore scope favorites to movies too.
+        if (SelectedBrowseTabKey == "favorites")
+            return ContentType == LocalMediaLibraryType.Movies
+                && group.Favorite
+                && LocalLibraryBrowse.Matches(group.Entries, LocalLibraryCategory.Movies, null);
+
+        var category = SelectedBrowseTabKey switch
+        {
+            "movies" => LocalLibraryCategory.Movies,
+            "shows" or "episodes" => LocalLibraryCategory.Series,
+            "genres" when ContentType == LocalMediaLibraryType.Movies => LocalLibraryCategory.Movies,
+            "genres" when ContentType == LocalMediaLibraryType.Series => LocalLibraryCategory.Series,
+            "studios" => LocalLibraryCategory.Series,
+            _ => LocalLibraryCategory.All
+        };
+        if (episodes) return category == LocalLibraryCategory.Series;
+        if (BrowseMode == LocalLibraryBrowseMode.GenreItems && _selectedFacet is { } genre)
+            return LocalLibraryBrowse.Matches(group.Entries, category, genre.Value);
+        if (BrowseMode == LocalLibraryBrowseMode.StudioItems && _selectedFacet is { } studio)
+            return LocalLibraryBrowse.Matches(group.Entries, category, null)
+                && LocalLibraryBrowse.MatchesStudio(group.Entries, studio.Value);
+        return LocalLibraryBrowse.Matches(group.Entries, category, null);
+    }
+
+    private bool SyncFacets(IReadOnlyList<LocalMediaLibraryEntry> entries, Func<bool> current)
+    {
+        var facetEntries = ContentType switch
+        {
+            LocalMediaLibraryType.Movies => entries.Where(entry => entry.Metadata.MediaType == LocalMediaType.Movie).ToArray(),
+            LocalMediaLibraryType.Series => entries.Where(entry => entry.Metadata.MediaType == LocalMediaType.Episode).ToArray(),
+            _ => entries
+        };
+        if (!SyncFacetCollection(Genres, LocalLibraryBrowse.Genres(facetEntries), current)) return false;
+        if (!SyncFacetCollection(Studios, LocalLibraryBrowse.Studios(facetEntries), current)) return false;
+        HasBrowseFacets = BrowseMode switch
+        {
+            LocalLibraryBrowseMode.Genres => Genres.Count > 0,
+            LocalLibraryBrowseMode.Studios => Studios.Count > 0,
+            _ => false
+        };
+        return current();
+    }
+
+    private bool SyncFacetCollection(ObservableCollection<LocalLibraryGenre> collection, IReadOnlyList<string> names, Func<bool> current)
+    {
+        var selected = SelectedBrowseTabKey == "genres" && ReferenceEquals(collection, Genres)
+            || SelectedBrowseTabKey == "studios" && ReferenceEquals(collection, Studios)
+            ? _selectedFacet : null;
+        var values = names.ToList();
+        Func<string, string, bool> compare = ReferenceEquals(collection, Studios)
+            ? static (left, right) => LocalLibraryBrowse.SameStudio(left, right)
+            : static (left, right) => LocalLibraryBrowse.SameGenre(left, right);
+        if (selected is not null && !values.Any(name => compare(name, selected.Value))) values.Add(selected.Value);
+        var wanted = values.Select(name => collection.FirstOrDefault(option => compare(option.Value, name))
+            ?? new LocalLibraryGenre(name, name)).ToArray();
         try
         {
-            for (var index = Genres.Count - 1; index >= 0; index--)
+            _changingBrowseState = true;
+            for (var index = collection.Count - 1; index >= 0; index--)
             {
-                if (wanted.Contains(Genres[index])) continue;
-                Genres.RemoveAt(index);
+                if (wanted.Any(item => ReferenceEquals(item, collection[index]))) continue;
+                collection.RemoveAt(index);
                 if (!current()) return false;
             }
             for (var index = 0; index < wanted.Length; index++)
             {
-                var position = Genres.IndexOf(wanted[index]);
-                if (position < 0) Genres.Insert(index, wanted[index]);
-                else if (position != index) Genres.Move(position, index);
+                var position = collection.IndexOf(wanted[index]);
+                if (position < 0) collection.Insert(index, wanted[index]);
+                else if (position != index) collection.Move(position, index);
                 if (!current()) return false;
             }
-            SelectedGenre = wanted.First(option => option.Value == selected.Value);
-            if (!current()) return false;
         }
-        finally { _updatingGenres = false; }
-        HasGenres = wanted.Length > 1;
+        finally { _changingBrowseState = false; }
+        OnPropertyChanged(nameof(BrowseFacetOptions));
         return current();
     }
 
@@ -277,14 +433,15 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         bool Current() => _active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token);
     }
 
-    /// <summary>卡上的已看：按作品分组落进本机索引，剧集里每一集一起改，不向任何服务器上报。</summary>
+    /// <summary>卡上的已看：作品卡改整部作品，单集卡只改该集，不向任何服务器上报。</summary>
     internal Task ToggleWatchedAsync(LocalLibraryGroup group)
     {
         if (!_active || !Available || _service is not { } service || !Groups.Contains(group)) return Task.CompletedTask;
         var watched = !group.Watched;
         try
         {
-            if (!service.SetLocalUserState(_libraryId, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), watched, null))
+            if (!service.SetLocalUserState(_libraryId, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), watched, null,
+                group.IsEpisodeItem ? group.Entries[0].Id : null))
                 return Task.CompletedTask;
             group.SetUserState(watched, null);
         }
@@ -292,7 +449,7 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         return Task.CompletedTask;
     }
 
-    /// <summary>卡上的收藏：同上，一件作品一条状态。</summary>
+    /// <summary>卡上的收藏与当前卡片范围一致。</summary>
     internal Task ToggleFavoriteAsync(LocalLibraryGroup group)
     {
         if (!_active || !Available || _service is not { } service || !Groups.Contains(group)) return Task.CompletedTask;
@@ -302,12 +459,13 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         var favorite = !group.Favorite;
         try
         {
-            if (!service.SetLocalUserState(id, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), null, favorite))
+            if (!service.SetLocalUserState(id, LocalMediaEntryArtwork.GroupKey(group.Entries[0]), null, favorite,
+                group.IsEpisodeItem ? group.Entries[0].Id : null))
                 return Task.CompletedTask;
             if (!Current() || !Groups.Contains(group)) return Task.CompletedTask;
             group.SetUserState(null, favorite);
             if (!Current()) return Task.CompletedTask;
-            if (CategoryIndex == (int)LocalLibraryCategory.Favorites && !group.Favorite)
+            if (SelectedBrowseTabKey == "favorites" && !group.Favorite)
             {
                 group.ReleasePoster();
                 Groups.Remove(group);
@@ -335,6 +493,88 @@ public sealed partial class LocalLibraryViewModel : PageViewModel
         if (!_active || !Available || _launcher is null || !Groups.Contains(group)) return;
         try { OpenFolder(Path.GetDirectoryName(group.Entries[0].TargetPath) ?? ""); }
         catch (Exception error) { Report("无法打开文件夹", error); }
+    }
+
+    internal async Task RemoveGroupAsync(LocalLibraryGroup group)
+    {
+        if (!_active || !Available || _service is not { } service || !Groups.Contains(group)) return;
+        var visit = _visit;
+        var title = UiText.Translate("移出媒体库");
+        var primary = UiText.Translate("移出");
+        var message = UiText.Format("确定将「{0}」从本地媒体库移出吗？视频文件和元数据会保留，之后刷新也不会自动重新加入。", group.Title);
+        LocalMediaRemovalRequest request;
+        try
+        {
+            request = service.PrepareRemoval(_libraryId, group.Entries,
+                scope: group.IsEpisodeItem ? LocalMediaRemovalScope.Episode : LocalMediaRemovalScope.Work);
+        }
+        catch (Exception error) { Report(title, error); return; }
+        if (!await ConfirmAsync(title, message, primary)) return;
+        if (!_active || visit != _visit || !ReferenceEquals(service, _service)) return;
+        var token = BeginLoad();
+        if (!_active || visit != _visit || !ReferenceEquals(service, _service) || !IsCurrent(token)) return;
+        try
+        {
+            var result = await service.RemoveAsync(request).WaitAsync(token);
+            if (_active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token))
+            {
+                if (!result.Success) Notify(title, string.Join("\n", result.Items
+                    .Where(item => !item.Removed).Select(item => item.Message)), InfoBarSeverity.Error);
+                Sync();
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (_active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token)) Report(title, error);
+        }
+        finally
+        {
+            if (_active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token)) EndLoad(token);
+        }
+    }
+
+    internal async Task DeleteGroupFilesAsync(LocalLibraryGroup group)
+    {
+        if (!_active || !Available || _service is not { } service || !Groups.Contains(group)) return;
+        var visit = _visit;
+        var title = UiText.Translate("删除本地文件");
+        var primary = UiText.Translate("永久删除");
+        var fileNames = string.Join("\n", group.Entries.Select(entry => "• " + Path.GetFileName(entry.Source.Path)));
+        var message = UiText.Format("确定永久删除「{0}」的本地视频文件吗？\n{1}\n此操作无法撤销。NFO、海报和其他元数据会保留。", group.Title, fileNames);
+        LocalMediaRemovalRequest request;
+        try
+        {
+            request = service.PrepareRemoval(_libraryId, group.Entries, deleteSourceFiles: true,
+                scope: group.IsEpisodeItem ? LocalMediaRemovalScope.Episode : LocalMediaRemovalScope.Work);
+        }
+        catch (Exception error) { Report(title, error); return; }
+        if (!await ConfirmAsync(title, message, primary)) return;
+        if (!_active || visit != _visit || !ReferenceEquals(service, _service)) return;
+        var token = BeginLoad();
+        if (!_active || visit != _visit || !ReferenceEquals(service, _service) || !IsCurrent(token)) return;
+        try
+        {
+            var result = await service.DeleteSourceFilesAsync(request).WaitAsync(token);
+            if (!_active || visit != _visit || !ReferenceEquals(service, _service) || !IsCurrent(token)) return;
+            Sync();
+            if (!result.Success)
+            {
+                var detail = string.Join("\n", result.Items.Where(item => !item.FileDeleted || !item.IndexUpdated)
+                    .Select(item => Path.GetFileName(item.SourcePath) + "：" + item.Message));
+                Notify(title, detail.Length == 0 ? UiText.Translate("部分删除结果待核对，请刷新媒体库查看。") : detail, InfoBarSeverity.Error);
+            }
+            else Notify(title, UiText.Format("已永久删除 {0} 个视频文件；NFO、海报和其他元数据已保留。", result.DeletedCount), InfoBarSeverity.Success);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (_active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token)) Report(title, error);
+        }
+        finally
+        {
+            if (_active && visit == _visit && ReferenceEquals(service, _service) && IsCurrent(token)) EndLoad(token);
+        }
     }
 
     private void OpenFolder(string path)

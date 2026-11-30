@@ -19,15 +19,23 @@ public static class LocalMediaName
 {
     private static readonly Regex Seasons = Pattern(@"(?<![A-Za-z0-9])(?:S|Season[ ._-]*)(?<number>\d{1,3})(?!\d)");
     private static readonly Regex Episodes = Pattern(@"(?<![A-Za-z])(?:E|Episode[ ._-]*)(?<number>\d{1,4})(?!\d)");
-    private static readonly Regex EpisodeRange = Pattern(@"(?:E\d{1,4})[ ._]*[-~至][ ._]*(?:E)?\d{1,4}(?!\d)");
+    private static readonly Regex XEpisodes = Pattern(@"(?<![A-Za-z0-9])(?<season>\d{1,2})[ ._-]*x[ ._-]*(?<episode>\d{1,4})(?!\d)");
+    private static readonly Regex AbsoluteEpisodeNumber = Pattern(@"^\d{1,4}$");
+    private static readonly Regex EpisodeRange = Pattern(@"(?:E\d{1,4})[ ._]*[-~至][ ._]*(?:E)?\d+(?![A-Za-z0-9])");
+    private static readonly Regex XEpisodeMultiple = Pattern(@"(?<![A-Za-z0-9])\d{1,2}[ ._-]*x[ ._-]*\d{1,4}(?:(?:[ ._-]*[-~至][ ._-]*(?:\d{1,2}[ ._-]*x[ ._-]*)?\d+(?![A-Za-z0-9]))|(?:[ ._-]*x[ ._-]*\d{1,4}(?!\d)))+");
     private static readonly Regex SeasonRange = Pattern(@"(?:S\d{1,3})[ ._]*[-~至][ ._]*(?:S)?\d{1,3}(?!\d)");
     private static readonly Regex Years = Pattern(@"(?<!\d)(?:19|20|21)\d{2}(?!\d)");
+    private static readonly Regex DailyEpisode = Pattern(@"(?<!\d)(?<year>(?:19|20|21)\d{2})[ ._-]+(?<month>\d{1,2})[ ._-]+(?<day>\d{1,2})(?!\d)");
+    private static readonly Regex SeasonFolder = Pattern(@"^(?:Season[ ._-]*|S)(?<number>\d{1,3})$");
+    private static readonly Regex FolderEpisodePrefix = Pattern(@"^(?<number>\d{1,3})(?!\d)(?:[ ._-]+|$)");
+    private static readonly Regex FolderEpisodeRange = Pattern(@"^\d{1,3}[ ._]*[-~至][ ._]*\d+(?![A-Za-z0-9])");
+    private static readonly Regex SeasonFolderResolution = Pattern(@"^(?:1280[ ._-]*x[ ._-]*720|1920[ ._-]*x[ ._-]*1080|2560[ ._-]*x[ ._-]*1440|3840[ ._-]*x[ ._-]*2160|7680[ ._-]*x[ ._-]*4320|360|480|720|1080|1440|2160)(?:[ ._-]|p(?:[ ._-]|$)|i(?:[ ._-]|$))");
     // 中英双语片名常写成「爱·回家之三代同糖.Like.Mother.Like.Daughter」：整串拿去搜 TMDB 往往找不到，
     // 需要把中文段和拉丁字母段分别作为候选关键词。只分析文件名文本，不访问媒体。
     private static readonly Regex CjkRun = Pattern(@"[\p{IsCJKUnifiedIdeographs}\p{IsCJKCompatibilityIdeographs}\p{IsHiragana}\p{IsKatakana}·・]+");
     private static readonly Regex LatinRun = Pattern(@"[A-Za-z][A-Za-z0-9 '’:&!?,\-]*");
-    private static readonly Regex TechnicalTail = Pattern(@"(?<![A-Za-z0-9])(?:\d{3,4}p|2160i|1080i|720i|WEB[ ._-]?DL|WEBRip|Blu[ ._-]?Ray|BDRip|BRRip|HDTV|DVDRip|REMUX|x26[45]|H[ ._-]?26[45]|HEVC|AVC|AV1|HDR10\+?|HDR|DV|Dolby[ ._-]?Vision)(?![A-Za-z0-9])");
-    private static readonly Regex OnlyTechnical = Pattern(@"^(?:[ ._\[\]()]|\d{3,4}[pi]|WEB[ ._-]?DL|WEBRip|Blu[ ._-]?Ray|BDRip|BRRip|HDTV|DVDRip|REMUX|x26[45]|H[ ._-]?26[45]|HEVC|AVC|AV1|HDR10\+?|HDR|DV|Dolby[ ._-]?Vision|AAC(?:[ ._-]?\d(?:[ ._-]\d)?)?|DDP?(?:[ ._-]?\d(?:[ ._-]\d)?)?|DTS(?:[ ._-]?HD)?|TrueHD|Atmos|FLAC|10bit|8bit)*(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?$");
+    private static readonly Regex TechnicalTail = Pattern(@"(?<![A-Za-z0-9])(?:\d{3,4}[ ._-]?x[ ._-]?\d{3,4}|\d{3,4}p|2160i|1080i|720i|WEB[ ._-]?DL|WEBRip|Blu[ ._-]?Ray|BDRip|BRRip|HDTV|DVDRip|REMUX|x26[45]|H[ ._-]?26[45]|HEVC|AVC|AV1|HDR10\+?|HDR|DV|Dolby[ ._-]?Vision)(?![A-Za-z0-9])");
+    private static readonly Regex OnlyTechnical = Pattern(@"^(?:[ ._\[\]()]|\d{3,4}[ ._-]?x[ ._-]?\d{3,4}|\d{3,4}[pi]|WEB[ ._-]?DL|WEBRip|Blu[ ._-]?Ray|BDRip|BRRip|HDTV|DVDRip|REMUX|x26[45]|H[ ._-]?26[45]|HEVC|AVC|AV1|HDR10\+?|HDR|DV|Dolby[ ._-]?Vision|AAC(?:[ ._-]?\d(?:[ ._-]\d)?)?|DDP?(?:[ ._-]?\d(?:[ ._-]\d)?)?|DTS(?:[ ._-]?HD)?|TrueHD|Atmos|FLAC|10bit|8bit)*(?:-[A-Za-z0-9][A-Za-z0-9._-]*)?$");
     private static readonly Regex Whitespace = Pattern(@"\s+");
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -49,24 +57,54 @@ public static class LocalMediaName
 
         var scopes = new List<string> { filename };
         for (var i = parts.Length - 2; i >= 0 && scopes.Count < 4; i--) scopes.Add(parts[i]);
-        var seasonValues = scopes.SelectMany(scope => Seasons.Matches(scope).Select(Number)).Distinct().ToArray();
+        var directParent = parts.Length > 1 ? parts[^2] : "";
+        var folderSeason = SeasonFolder.Match(directParent);
+        var xEpisodes = XEpisodes.Matches(filename).Cast<Match>().ToArray();
+        var seasonValues = scopes.SelectMany(scope => Seasons.Matches(scope).Select(Number))
+            .Concat(xEpisodes.Select(match => int.Parse(match.Groups["season"].Value, CultureInfo.InvariantCulture)))
+            .Concat(folderSeason.Success ? [Number(folderSeason)] : [])
+            .Distinct().ToArray();
         var fileSeasons = Seasons.Matches(filename);
         var episodes = Episodes.Matches(filename);
+        var prefixedEpisode = FolderEpisodePrefix.Match(filename);
+        var dailyEpisode = episodes.Count == 0 && xEpisodes.Length == 0 && IsDailyEpisode(filename);
+        var folderEpisode = folderSeason.Success && episodes.Count == 0 && xEpisodes.Length == 0 && !dailyEpisode
+            ? prefixedEpisode
+            : Match.Empty;
         var problem = "";
         if (seasonValues.Length > 1 || fileSeasons.Count > 1 || scopes.Any(SeasonRange.IsMatch))
             problem = "文件名包含多季或与父目录季号冲突，请手动确认。";
-        else if (episodes.Count > 1 || EpisodeRange.IsMatch(filename))
+        else if (episodes.Count + xEpisodes.Length > 1 || EpisodeRange.IsMatch(filename) || XEpisodeMultiple.IsMatch(filename)
+            || folderEpisode.Success && FolderEpisodeRange.IsMatch(filename))
             problem = "文件名包含多集或集数范围，请手动确认。";
 
         int? season = seasonValues.Length > 0 ? seasonValues[0] : null;
-        int? episode = episodes.Count > 0 ? Number(episodes[0]) : null;
+        int? episode = episodes.Count > 0 ? Number(episodes[0])
+            : xEpisodes.Length > 0 ? int.Parse(xEpisodes[0].Groups["episode"].Value, CultureInfo.InvariantCulture)
+            : folderEpisode.Success ? Number(folderEpisode) : null;
+        if (episode.HasValue && folderSeason.Success && episodes.Count == 0 && !Seasons.IsMatch(filename) && xEpisodes.Length == 0
+            && IsTechnicalResolution(episode.Value))
+        {
+            episode = null;
+            problem = "季目录中的数字与常见分辨率标记相似，无法安全判断集号，请手动确认。";
+        }
+        if (folderSeason.Success && episodes.Count == 0 && xEpisodes.Length == 0 && SeasonFolderResolution.IsMatch(filename))
+            problem = "季目录中的文件名包含分辨率标记，无法安全识别集号，请手动确认。";
+        if (dailyEpisode && problem.Length == 0)
+            problem = "识别到日播日期命名；当前 TMDB 入库要求季号和集号，无法自动映射，请手动校正。";
         if (episode.HasValue && !season.HasValue && problem.Length == 0)
             problem = "已识别集号但没有季号，请手动确认季号。";
+        var absoluteEpisode = !folderSeason.Success && parts.Length > 1 && AbsoluteEpisodeNumber.IsMatch(filename);
+        if (absoluteEpisode && problem.Length == 0)
+            problem = "仅识别到绝对集号候选；缺少季集映射，无法自动入库，请手动校正。";
+        if (season.HasValue && !episode.HasValue && problem.Length == 0)
+            problem = "已识别季号但没有明确单集号，请手动校正。";
 
         var title = "";
         int? year = null;
         foreach (var scope in scopes)
         {
+            if ((folderEpisode.Success || absoluteEpisode) && scope == filename) continue;
             var extracted = ExtractTitle(scope);
             if (year is null) year = extracted.Year;
             if (extracted.Title.Length == 0) continue;
@@ -132,8 +170,10 @@ public static class LocalMediaName
     {
         var firstSeason = Seasons.Match(scope);
         var firstEpisode = Episodes.Match(scope);
+        var firstXEpisode = XEpisodes.Match(scope);
         var boundary = Math.Min(firstSeason.Success ? firstSeason.Index : scope.Length,
-            firstEpisode.Success ? firstEpisode.Index : scope.Length);
+            Math.Min(firstEpisode.Success ? firstEpisode.Index : scope.Length,
+                firstXEpisode.Success ? firstXEpisode.Index : scope.Length));
         var prefix = scope[..boundary];
         // 年份只取标题后的最后一个独立年份；片名开头的2001/1917/1984仍保留。
         var yearMatch = Years.Matches(prefix).LastOrDefault(match => match.Index > 0
@@ -169,5 +209,7 @@ public static class LocalMediaName
     }
 
     private static int Number(Match match) => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture);
+    private static bool IsDailyEpisode(string filename) => DailyEpisode.IsMatch(filename);
+    private static bool IsTechnicalResolution(int number) => number is 360 or 480 or 720 or 1080 or 1440 or 2160;
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 }

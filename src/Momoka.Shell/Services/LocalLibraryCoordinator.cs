@@ -46,6 +46,19 @@ public sealed class LocalLibraryCoordinator : IDisposable
     public IReadOnlyList<LocalMediaLibraryEntry> EntriesFor(string libraryId) =>
         _library.Entries.Where(entry => entry.LibraryId == libraryId).OrderByDescending(entry => entry.AddedAt).ToArray();
 
+    /// <summary>手动识别跳过已有写入回执的文件；只有识别失败且尚未写入的文件仍可重试。</summary>
+    internal bool HasWriteAttempt(string libraryId, string sourcePath)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(LocalLibraryCoordinator));
+        var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
+            ?? throw new InvalidOperationException("媒体库已移除，请重新扫描。");
+        var path = LocalMediaFiles.FullPath(sourcePath);
+        var root = LocalMediaFiles.FullPath(configuration.SourceDirectory);
+        if (!LocalMediaLibrary.IsWithin(path, root))
+            throw new IOException("待识别文件不在当前媒体库目录内，请重新扫描。");
+        return _library.HasWriteAttempt(libraryId, path);
+    }
+
     /// <summary>元数据默认落点；界面用它显示「留空时保存在哪里」。</summary>
     public string DefaultMetadataDirectory => _paths.LocalMediaMetadataDirectory;
 
@@ -140,6 +153,80 @@ public sealed class LocalLibraryCoordinator : IDisposable
         return Task.CompletedTask;
     }
 
+    public LocalMediaRemovalRequest PrepareRemoval(string libraryId, IReadOnlyList<LocalMediaLibraryEntry> entries,
+        bool deleteSourceFiles = false, LocalMediaRemovalScope scope = LocalMediaRemovalScope.Work)
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(LocalLibraryCoordinator));
+        var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
+            ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
+        if (entries.Count == 0 || entries.Any(entry => entry.LibraryId != libraryId
+            || !string.IsNullOrWhiteSpace(entry.Source.RootPath) && !SamePath(entry.Source.RootPath, configuration.SourceDirectory)))
+            throw new InvalidOperationException("作品已变化，请重新选择后再移除。");
+        return _library.PrepareRemoval(libraryId, entries, configuration.SourceDirectory, deleteSourceFiles, scope);
+    }
+
+    public async Task<LocalMediaRemovalResult> RemoveAsync(LocalMediaRemovalRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _changes.WaitAsync(cancellationToken);
+        try
+        {
+            ThrowIfDisposed();
+            var configuration = Libraries.SingleOrDefault(value => value.Id == request.LibraryId)
+                ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
+            if (request.Entries.Count == 0 || request.Entries.Any(entry => entry.LibraryId != request.LibraryId)
+                || request.Entries.Any(entry => !SamePath(entry.Source.RootPath, configuration.SourceDirectory)))
+                throw new InvalidOperationException("媒体库内容已变化，请重新选择后再移除。");
+            cancellationToken.ThrowIfCancellationRequested();
+            await StopLibraryAsync(request.LibraryId);
+            cancellationToken.ThrowIfCancellationRequested();
+            return _library.Remove(request, cancellationToken);
+        }
+        finally
+        {
+            if (_started && !_disposed && !_running.ContainsKey(request.LibraryId)
+                && Libraries.FirstOrDefault(value => value.Id == request.LibraryId) is { } current)
+            {
+                try { await StartLibraryAsync(current); }
+                catch (Exception error) { _notices[request.LibraryId] = "自动监控恢复失败：" + SafeError(error); }
+            }
+            _changes.Release();
+            Notify();
+        }
+    }
+
+    public async Task<LocalMediaFileDeletionResult> DeleteSourceFilesAsync(LocalMediaRemovalRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (!request.DeleteSourceFiles) throw new InvalidOperationException("请求未确认删除本地视频文件。");
+        await _changes.WaitAsync(cancellationToken);
+        try
+        {
+            ThrowIfDisposed();
+            var configuration = Libraries.SingleOrDefault(value => value.Id == request.LibraryId)
+                ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
+            if (request.Entries.Count == 0 || request.Entries.Any(entry => entry.LibraryId != request.LibraryId)
+                || request.Entries.Any(entry => !SamePath(entry.Source.RootPath, configuration.SourceDirectory)))
+                throw new InvalidOperationException("媒体库内容已变化，请重新选择后再删除。");
+            cancellationToken.ThrowIfCancellationRequested();
+            await StopLibraryAsync(request.LibraryId);
+            cancellationToken.ThrowIfCancellationRequested();
+            return _library.DeleteSourceFiles(request, cancellationToken);
+        }
+        finally
+        {
+            if (_started && !_disposed && !_running.ContainsKey(request.LibraryId)
+                && Libraries.FirstOrDefault(value => value.Id == request.LibraryId) is { } current)
+            {
+                try { await StartLibraryAsync(current); }
+                catch (Exception error) { _notices[request.LibraryId] = "自动监控恢复失败：" + SafeError(error); }
+            }
+            _changes.Release();
+            Notify();
+        }
+    }
+
     /// <summary>重试本库已入库但附属文件未完成的条目；只补写缺失项，不覆盖已核对的同作品元数据。</summary>
     public Task RetryIncompleteAsync(string id)
     {
@@ -149,11 +236,11 @@ public sealed class LocalLibraryCoordinator : IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>本机详情页的已看/收藏：写到本地索引，作品分组一起改；成功返回 true。</summary>
-    public bool SetLocalUserState(string libraryId, string groupKey, bool? watched, bool? favorite)
+    /// <summary>已看/收藏写到本地索引，默认改作品分组，明确单集编号时只改该集。</summary>
+    public bool SetLocalUserState(string libraryId, string groupKey, bool? watched, bool? favorite, string? episodeEntryId = null)
     {
         if (_disposed) return false;
-        var updated = _library.SetUserState(libraryId, groupKey, watched, favorite);
+        var updated = _library.SetUserState(libraryId, groupKey, watched, favorite, episodeEntryId);
         if (updated) Notify();
         return updated;
     }
@@ -422,12 +509,34 @@ public sealed class LocalLibraryCoordinator : IDisposable
             EpisodeImageUrl = value.EpisodeImageUrl ?? "",
             Tagline = MoviePilotSubscription.Text(value.Detail.Data, "tagline"),
             CommunityRating = media.Rating ?? (value.Detail.Vote is > 0 and var vote ? vote : null),
-            Genres = SplitNames(value.Detail.Genres),
+            Genres = MpGenres(value.Detail.Data),
             Studios = MpNames(value.Detail.Data, value.Detail.Media.Type == "电视剧" ? "networks" : "production_companies"),
             Premiered = Date(value.Detail.Text("release_date", "first_air_date")),
-            EpisodeAired = Date(value.EpisodeAirDate)
+            EpisodeAired = Date(value.EpisodeAirDate),
+            RuntimeMinutes = RuntimeMinutes(value.Detail.Data),
+            People = value.People.Select(person => new LocalMediaPerson(person.Name,
+                person.Character.Length > 0 ? person.Character : person.Job,
+                string.Equals(person.Job, "Director", StringComparison.OrdinalIgnoreCase))
+            {
+                Id = person.Id,
+                ImageUrl = person.ImageUrl
+            }).ToArray()
         };
     }
+
+    private static int? RuntimeMinutes(JsonElement data)
+    {
+        if (MoviePilotSubscription.Number(data, "runtime") is > 0 and var runtime) return runtime;
+        if (MoviePilotSubscription.Member(data, "episode_run_time") is not { ValueKind: JsonValueKind.Array } times) return null;
+        foreach (var item in times.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Number && item.TryGetInt32(out var number) && number > 0) return number;
+            if (item.ValueKind == JsonValueKind.String
+                && int.TryParse(item.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0) return parsed;
+        }
+        return null;
+    }
+
     internal static LocalMediaMetadata FromTmdb(TmdbLocalMetadata value) => new(value.Title, value.Year > 0 ? value.Year : null,
         value.IsSeries ? LocalMediaType.Episode : LocalMediaType.Movie, "themoviedb", value.Id)
     {
@@ -453,15 +562,21 @@ public sealed class LocalLibraryCoordinator : IDisposable
         Premiered = Date(value.Premiered),
         EpisodeAired = Date(value.EpisodeAired)
     };
+    private static string[] MpGenres(JsonElement data)
+    {
+        // 入库保留结构化原名；展示串会丢失名称边界，只对旧的整字段字符串沿用分隔规则。
+        var genres = MoviePilotSubscription.Member(data, "genres");
+        return genres.ValueKind == JsonValueKind.String ? SplitNames(genres.GetString() ?? "") : MpNames(data, "genres");
+    }
     private static string[] SplitNames(string value) => string.IsNullOrWhiteSpace(value) ? [] : value
         .Split(['/', '、', ',', '，', '|'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Distinct(StringComparer.Ordinal).Take(8).ToArray();
+        .Distinct(StringComparer.Ordinal).ToArray();
     private static string[] MpNames(JsonElement data, string field)
     {
         if (MoviePilotSubscription.Member(data, field) is not { ValueKind: JsonValueKind.Array } array) return [];
-        return array.EnumerateArray().Take(2)
-            .Select(item => item.ValueKind == JsonValueKind.Object ? MoviePilotSubscription.Text(item, "name").Trim() : "")
-            .Where(name => name.Length > 0).ToArray();
+        return array.EnumerateArray()
+            .Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : MoviePilotSubscription.Text(item, "name"))
+            .Select(name => name.Trim()).Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
     }
     private static DateOnly? Date(string? value) => DateOnly.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 }
