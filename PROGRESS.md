@@ -1,3 +1,16 @@
+## 2026-11-30 详情背景取色保留剧照色彩（续修，分支未合并）
+
+- 用户反馈上一版过暗、背景图颜色被盖住，要求从取色逻辑优化。工作树 `C:/Users/89400/.codex/worktrees/ba39/Momoka`，分支 `codex/detail-backdrop-balance`，续修基点 `42f5289`。整图与分区共用按像素面积加权的代表色采样，忽略透明颜色和少量离群高光，适度增强饱和度，深色在线性光空间柔和压缩高亮颜色，保留较暗颜色；移除最高通道 56 的硬封顶及环境底额外混暗。两侧渐隐和「选择模式」接线沿用上一版。
+- 匿名新旧对比：同一进程编入 HEAD 与当前生产源，仅对旧代码改命名空间。5 项颜色可见性断言旧实现全部失败、当前全部通过，日志 `artifacts/ambient-perf-20261130/result.txt`，源码摘要 `sources.txt`。红色样本由 `#380000` 到 `#A70600`，蓝色由 `#000338` 到 `#0511E4`；白图柔和收敛到 `#565656`。主测试补高光、透明颜色、暗色与亮色可见性，页面契约核对颜色、主题、缓存及原图不变。
+- 页面契约 **453/453、0 失败 0 跳过**，Release 构建 **0 警告 0 错误**，日志 `artifacts/gradient-brightness/page-contract-final.log`、`page-contract-build-final.log`。首轮旧测试误把深浅两种横向遮罩在底边中段的颜色要求完全相同，产生 36 对 38；保留首份日志后改为直接断言该点只叠加纵向淡墨，并精确核对 RGB 与透明度，没有放宽误差。透明样本也改用同尺寸对比，避免分区几何影响测试。
+- 完整质量检查 **9/9**（`artifacts/quality/20261130-204139`，汇总 `artifacts/gradient-brightness/quality-final.log`）：全方案 Release **0 警告 0 错误**，架构 **7/7**，重复率 **0.45%／67 段**，格式、脚本、文档与报告扫描通过。最终独立只读审查未发现阻断性代码问题。
+- 主测试首轮 **5457 项、5441 通过、16 失败、0 跳过**（`artifacts/gradient-brightness/main-tests-final.log`）：16 项均在申请共享自检锁时失败，当时主工作树体验程序 PID **31440** 仍运行；保留首份日志，未结束用户或其他会话进程。用户告知已关闭后，只读核对程序与锁均已释放，在同一 Release 构建重跑 **5457/5457、0 失败 0 跳过、退出 0**（`main-tests-after-close.log`，145234 ms）。当前受影响详情专项另行运行 **40/40、0 失败 0 跳过**（`detail-tests-final.log`）。
+- 主测试原日志额外凭据扫描命中 **5 项**，均为测试名称回显的匿名 URL 反例，已与测试源码核对；原始日志保留，另生成 `artifacts/gradient-brightness/main-tests-after-close-share.log` 将这些值替换为脱敏占位符，分享副本扫描为 **0**。本次发布、探针、产物回读报告及默认进展／台账扫描也为 **0**；不将原日志称为零命中。
+- 本次续修重新执行 `detail-cards`，**2/2、0 红、退出 0**（`artifacts/probes/20261130-210333-detail-cards`，`artifacts/gradient-brightness/probe-final.log`）；实际分区清单已核对，其他分区未跑。两页匿名宽窄布局、媒体详情有效深浅配色切换与实际首字检查通过；生成 **24 张**截图，已查看深色、浅色、窄窗及订阅卡片画面，红蓝色区可见。深浅配色由隔离探针注入，不代表实际 Windows 通知；未启动播放或访问真实服务器。
+- 本树体验版已刷新：`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName '渐变平衡'` 发布校验 **549 文件／291.9 MB**、批准 mpv 清单 **60 文件**通过（`artifacts/gradient-brightness/publish-final.log`）。桌面 `C:/Users/89400/Desktop/渐变平衡.lnk` 的目标已回读为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为同目录。发布发生于本次提交之前，来源为 `42f5289` 加本次产品差异，此后只补验证记录；沿用 **0.3.6**，未生成压缩包。`Momoka.exe` SHA-256 `EB3D4497224654CE90074A5B3F7F7DA866ED086E5B85CB844CA592D93CD606F9`，`Momoka.dll` 为 `CE7AC590A4D390CB5B39C94E178F321A7F70D8D3E17C78474AB4027D1B3F4214`，`Momoka.Core.dll` 为 `90C96F56436C8D414B51ECE9E2A8D446508D7FAA66E7C58B3FDEF5E21A6C0A58`，回读存档 `publish-evidence.json`。
+- 取色代价：Ryzen 5 5600G、Windows 10.0.26300、.NET 10.0.11 x64、SDK 10.0.400；固定匿名 1280×720 合成渐变，暖机 50 次、7 轮交错各 80 次取中位数，环境底生成 **1.666 → 2.647 ms**，每次分配均 **24672 字节**；整图取色约 **0.02 ms**、零分配。增加来自每个分区独立采样，缓存复用时不重算；仅纯函数测量，未测解码、界面合成或实服。复跑入口 `artifacts/ambient-perf-20261130/run.ps1`。
+- 本记录与续修同一提交，分支待合并、未上传。最终差异已自审并经独立只读复核；文档链接、命令解析、报告凭据与文本格式在记录补齐后复查。完整主题、设置选择器往返、实际系统深浅通知、跨 DPI、高对比和关闭动效后的实屏仍留在[台账 178](docs/待交付批次.md)，体验刷新不销账。
+
 ## 2026-11-30 详情背景渐隐对称、亮图压暗与选择模式跟随（未合并）
 
 - 用户要求媒体详情、MoviePilot 订阅详情的两侧渐变更对称，背景图取色不要过亮，并跟随设置里的「选择模式」（深色／浅色／跟随系统）。工作树 `C:/Users/89400/.codex/worktrees/ba39/Momoka`，分支 `codex/detail-backdrop-balance`，基点 `5cdbaad`；实现与本记录同一提交，未合入 master、未上传。

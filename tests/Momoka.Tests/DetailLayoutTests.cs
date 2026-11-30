@@ -259,38 +259,45 @@ internal static class DetailLayoutTests
             Assert.Equal(0d, DetailHero.StoreTailHeight(300, 900, 16));
         });
 
-        Test("商店环境底：随红蓝剧照取色、亮图收到阅读上限，坏图与纯黑回退，原像素不变", () =>
+        Test("商店环境底：随剧照保留颜色，亮色柔和收敛、暗图不提亮，坏图回退", () =>
         {
             var fallback = Momoka.Theming.ThemeColor.Rgb(10, 15, 20);
             var paper = Momoka.Theming.ThemeColor.Rgb(0xF2, 0xF6, 0xFA);
             var red = new byte[] { 10, 20, 200, 255, 10, 20, 200, 255 };
             var saved = red.ToArray();
             var color = Momoka.Theming.ArtworkShade.Sample(red, 2, 1, fallback);
-            Assert.True(color.R > color.B && color.R < 100);
-            // 2026-11-14 用户令「渐变不能根据背景图颜色自动切换吗」：补过饱和度的底要能看出色相，
-            // 同时最亮通道收到一个暗底的上限 —— 白字压在任何一张剧照取出来的底上都还得读得出来。
-            Assert.True(color.R - color.B > 50);
+            Assert.True(color.R > color.B && color.R is > 100 and < 220, "红色剧照取色应清晰但不过亮");
+            Assert.True(color.R - color.B > 70, "红色剧照的颜色特征没有保留下来");
             Assert.True(Momoka.Theming.ThemeColor.Contrast(paper, color) >= 4.5);
             Assert.True(red.SequenceEqual(saved));
             var blue = Momoka.Theming.ArtworkShade.Sample(new byte[] { 200, 20, 10, 255 }, 1, 1, fallback);
-            Assert.True(blue.B > blue.R);
+            Assert.True(blue.B > blue.R && blue.B > 100, "蓝色剧照取色被压得太暗");
             var white = Momoka.Theming.ArtworkShade.Sample(Enumerable.Repeat<byte>(255, 16).ToArray(), 2, 2, fallback);
-            Assert.True(Math.Max(white.R, Math.Max(white.G, white.B)) <= 56, "亮图取色仍比深色环境底上限亮");
+            Assert.True(white.Luminance is > 0.06 and <= 0.095, "白色剧照没有柔和收敛到可见且可读的亮度");
             Assert.True(Momoka.Theming.ThemeColor.Contrast(paper, white) >= 4.5);
+            var withOutlier = Enumerable.Range(0, 100).SelectMany(_ => new byte[] { 10, 20, 40, 255 })
+                .Concat(new byte[] { 255, 255, 255, 255 }).ToArray();
+            var robust = Momoka.Theming.ArtworkShade.Sample(withOutlier, 101, 1, fallback);
+            Assert.True(robust.R > robust.B && robust.R < 100, "单个高亮点盖过了大面积暗红色");
+            var opaqueOnly = Momoka.Theming.ArtworkShade.Sample([10, 20, 200, 255], 1, 1, fallback);
+            var transparentNoise = Momoka.Theming.ArtworkShade.Sample([10, 20, 200, 255, 255, 255, 255, 0], 2, 1, fallback);
+            Assert.Equal(opaqueOnly, transparentNoise);
             Assert.Equal(fallback, Momoka.Theming.ArtworkShade.Sample([], 2, 1, fallback));
             Assert.Equal(fallback, Momoka.Theming.ArtworkShade.Sample(new byte[4], 1, 1, fallback));
         });
 
-        Test("商店艺术图取色：亮色保持色相并收暗，原本较暗的颜色不再压黑", () =>
+        Test("商店艺术图取色：亮色保留色相且可读，原本较暗的颜色不再压黑", () =>
         {
             var fallback = Momoka.Theming.UiThemes.Default.Colors.Window;
             foreach (var (r, g, b) in new (byte, byte, byte)[]
                 { (255, 255, 255), (210, 210, 210), (255, 240, 100), (100, 255, 120), (255, 40, 20), (20, 40, 255) })
             {
                 var color = Momoka.Theming.ArtworkShade.Sample([b, g, r, 255], 1, 1, fallback);
-                Assert.True(Math.Max(color.R, Math.Max(color.G, color.B)) <= 56, $"取色过亮：{color}");
+                Assert.True(color.Luminance <= 0.095, $"取色对比度不足：{color}");
                 if (r > g && g > b) Assert.True(color.R > color.G && color.G > color.B, "暖色顺序丢失");
                 if (b > g && g > r) Assert.True(color.B > color.G && color.G > color.R, "冷色顺序丢失");
+                if (r == 255 && g == 40 && b == 20) Assert.True(color.R > 150, "高亮红色的可见颜色被压没");
+                if (r == 20 && g == 40 && b == 255) Assert.True(color.B > 150, "高亮蓝色的可见颜色被压没");
             }
             Assert.Equal(Momoka.Theming.ThemeColor.Rgb(32, 32, 32),
                 Momoka.Theming.ArtworkShade.Sample([32, 32, 32, 255], 1, 1, fallback));

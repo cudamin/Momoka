@@ -52,7 +52,7 @@ internal static class StoreBackdropStyle
     /// 商店艺术图那一档的纯色底（2026-11-17 用户令「要纯色，铺满左上角和右上角」）：从封面取<em>一个</em>
     /// 颜色、纵向淡到透明，左右不再收边，两个上角都是一整片同色。
     /// <para>
-    /// 颜色仍走 <see cref="ArtworkShade.Sample"/>（深色主题压到阅读上限）；浅色主题再把它混进窗口色，
+    /// 颜色仍走 <see cref="ArtworkShade.Sample"/>（保留剧照色相并柔和限制亮度）；浅色主题再把它混进窗口色，
     /// 深墨字压上去仍然读得清。像素、窗口色或深浅翻了才重搭画笔，拖窗口不重建。
     /// </para>
     /// </summary>
