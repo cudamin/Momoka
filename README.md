@@ -21,6 +21,8 @@
 2. 从[微软商店](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN)安装（推荐；商店负责签名和更新，不会出现 SmartScreen 提示）。也可以从 [GitHub Releases](https://github.com/cudamin/Momoka/releases) 下载安装器或免安装包；这两份未做代码签名，首次运行可能出现 SmartScreen 提示。
 3. 启动 Momoka，打开“设置 → 服务器”，添加服务器地址并登录，然后选择要浏览的媒体库。
 
+更多选型与设置：[Emby Windows 客户端怎么选](https://yuanshenqidon.dpdns.org/emby-windows-client) · [Jellyfin 字幕怎么设置](https://yuanshenqidon.dpdns.org/jellyfin-subtitles) · [Momoka 与 Jellyfin Media Player 对比](https://yuanshenqidon.dpdns.org/momoka-vs-jellyfin-media-player)。
+
 ## 界面预览
 
 <table width="100%">
