@@ -269,16 +269,31 @@ internal static class DetailLayoutTests
             Assert.True(color.R > color.B && color.R < 100);
             // 2026-11-14 用户令「渐变不能根据背景图颜色自动切换吗」：补过饱和度的底要能看出色相，
             // 同时最亮通道收到一个暗底的上限 —— 白字压在任何一张剧照取出来的底上都还得读得出来。
-            Assert.True(color.R - color.B > 60);
+            Assert.True(color.R - color.B > 50);
             Assert.True(Momoka.Theming.ThemeColor.Contrast(paper, color) >= 4.5);
             Assert.True(red.SequenceEqual(saved));
             var blue = Momoka.Theming.ArtworkShade.Sample(new byte[] { 200, 20, 10, 255 }, 1, 1, fallback);
             Assert.True(blue.B > blue.R);
             var white = Momoka.Theming.ArtworkShade.Sample(Enumerable.Repeat<byte>(255, 16).ToArray(), 2, 2, fallback);
-            Assert.True(Math.Max(white.R, Math.Max(white.G, white.B)) <= 92);
+            Assert.True(Math.Max(white.R, Math.Max(white.G, white.B)) <= 56, "亮图取色仍比深色环境底上限亮");
             Assert.True(Momoka.Theming.ThemeColor.Contrast(paper, white) >= 4.5);
             Assert.Equal(fallback, Momoka.Theming.ArtworkShade.Sample([], 2, 1, fallback));
             Assert.Equal(fallback, Momoka.Theming.ArtworkShade.Sample(new byte[4], 1, 1, fallback));
+        });
+
+        Test("商店艺术图取色：亮色保持色相并收暗，原本较暗的颜色不再压黑", () =>
+        {
+            var fallback = Momoka.Theming.UiThemes.Default.Colors.Window;
+            foreach (var (r, g, b) in new (byte, byte, byte)[]
+                { (255, 255, 255), (210, 210, 210), (255, 240, 100), (100, 255, 120), (255, 40, 20), (20, 40, 255) })
+            {
+                var color = Momoka.Theming.ArtworkShade.Sample([b, g, r, 255], 1, 1, fallback);
+                Assert.True(Math.Max(color.R, Math.Max(color.G, color.B)) <= 56, $"取色过亮：{color}");
+                if (r > g && g > b) Assert.True(color.R > color.G && color.G > color.B, "暖色顺序丢失");
+                if (b > g && g > r) Assert.True(color.B > color.G && color.G > color.R, "冷色顺序丢失");
+            }
+            Assert.Equal(Momoka.Theming.ThemeColor.Rgb(32, 32, 32),
+                Momoka.Theming.ArtworkShade.Sample([32, 32, 32, 255], 1, 1, fallback));
         });
 
         Test("商店远程预告：YouTube白名单只保留11位视频ID，拒绝伪造来源与无效ID", () =>

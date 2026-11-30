@@ -19,16 +19,15 @@ internal enum StoreBackdropFadeShape
     Ambient,
 
     /// <summary>
-    /// 媒体详情页的环境底：铺满窗口后左右两端都收边（左端按右端同一条曲线），底部照旧。
-    /// 订阅详情页仍用 <see cref="Ambient"/>，不在那一页加左端渐隐。
+    /// 媒体与订阅详情的环境底：左右两端按同一条曲线收边，底部渐隐。
     /// </summary>
     AmbientSymmetric
 }
 
 /// <summary>Gallery Controls/OpacityMaskView.xaml.cs, v2.9.3 / 14a4a1a2.
 /// 保留单次VisualSurface重定向；二维alpha图把剧照的左边、右边与底部渐隐合在同一个遮罩里，
-/// 环境底只收右边与底部（左端贴住内容区左沿，见 <see cref="StoreBackdropFadeShape.Ambient"/>；
-/// 媒体详情页铺满窗口后用 <see cref="StoreBackdropFadeShape.AmbientSymmetric"/>，左端也收）。
+/// 环境底支持右边与底部收边（见 <see cref="StoreBackdropFadeShape.Ambient"/>）；
+/// 媒体与订阅详情用 <see cref="StoreBackdropFadeShape.AmbientSymmetric"/>，左右同时收边。
 /// 剧照与环境底各用一份；环境底铺到信息区，剧照保留右侧清晰画面。
 /// 微软商店闭源，截图仅作外观参考。沿用 Gallery 的重定向机制，不对其内部实现作推断。
 /// </summary>

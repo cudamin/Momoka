@@ -10,8 +10,8 @@ namespace Momoka.Theming;
 /// </summary>
 public static class ArtworkShade
 {
-    /// <summary>取出来的底最亮那一通道的上限。白字压在这档上仍有足够对比度，主题五套深色都适用。</summary>
-    private const double Ceiling = 68;
+    /// <summary>详情环境底与艺术图色洗共用的通道上限，亮剧照取色后仍保持柔和的深色底。</summary>
+    internal const double Ceiling = 56;
 
     public static ThemeColor Sample(ReadOnlySpan<byte> pixels, int width, int height, ThemeColor fallback)
     {

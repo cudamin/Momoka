@@ -75,7 +75,9 @@ internal static class ArtworkAmbientTests
             Assert.Equal((byte)255, pixels[At(side - 1, 30) + 3]);
             Assert.Equal((byte)255, pixels[At(60, side - 1) + 3]);
             Assert.True(pixels[At(75, 20) + 3] < 5, "清晰区仍被整块染暗");
-            Assert.True(pixels[At(0, 30) + 2] > window.R + 10, "左边端点误用了窗口色，丢掉环境红光");
+            var withoutAmbient = Momoka.Shell.Views.StoreBackdropBlend.Video(null, window, 1240, 520, 744, 418.5, 16, 1240, 520);
+            Assert.False(pixels.AsSpan(At(0, 30), 3).SequenceEqual(withoutAmbient.AsSpan(At(0, 30), 3)),
+                "左边端点误用了窗口色，丢掉环境颜色");
             for (var at = 0; at < pixels.Length; at += 4)
                 Assert.True(pixels[at] <= pixels[at + 3] && pixels[at + 1] <= pixels[at + 3] && pixels[at + 2] <= pixels[at + 3]);
             var lightWindow = UiThemes.System(false).Colors.Window;
@@ -104,7 +106,8 @@ internal static class ArtworkAmbientTests
             int At(int x, int y) => (y * side + x) * 4;
             // 左沿与底边是不透明端点：淡墨不在视频上，这两处必须比不补淡墨的那版暗，中部（透明区）一个色阶都不动。
             foreach (var (x, y) in new[] { (0, 20), (0, 60), (0, side - 1) })
-                Assert.True(shaded[At(x, y) + 2] < plain[At(x, y) + 2],
+                Assert.True(Enumerable.Range(0, 3).All(channel => shaded[At(x, y) + channel] <= plain[At(x, y) + channel])
+                    && Enumerable.Range(0, 3).Any(channel => shaded[At(x, y) + channel] < plain[At(x, y) + channel]),
                     $"视频边沿没有补上淡墨（{x},{y}）：{shaded[At(x, y) + 2]} 对 {plain[At(x, y) + 2]}");
             Assert.Equal(plain[At(75, 20) + 2], shaded[At(75, 20) + 2]);
             // 端点色 == 窗口底 ← 环境底 ← 淡墨 叠出来的那个值：差一个色阶，屏上就是一道竖线。
@@ -142,10 +145,10 @@ internal static class ArtworkAmbientTests
             Assert.Equal(0d, blend(0.3 * page, 0, 0, shadeHeight));
             Assert.Equal(0d, blend(double.NaN, 0, page, shadeHeight));
         });
-        Test("视频渐变：深色主题按浓墨那份补端点色，右侧与底边仍与浅色同值", () =>
+        Test("视频渐变：深色主题两侧按浓墨补端点色，中心保持清晰", () =>
         {
             // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：深色下压在视频下面的
-            // 那道浓得多，叠图的左沿端点得按它补；右侧与底边在浓墨散尽之后，两档一个色阶都不差。
+            // 那道浓得多，叠图的左沿端点得按它补；两端都按浓墨补色，中心与底边中段仍保持原有清晰度。
             var ambient = ArtworkAmbient.Render(Split(), 40, 24, UiThemes.Default.Colors.Window, true);
             var window = UiThemes.Default.Colors.Window;
             const double page = 1240, ambientHeight = 520, videoWidth = 744, videoHeight = 418.5, gap = 16, shadeHeight = 640;
@@ -155,8 +158,8 @@ internal static class ArtworkAmbientTests
             var deep = StoreBackdropBlend.Video(ambient, window, page, ambientHeight, videoWidth, videoHeight, gap, page, shadeHeight, dark: true);
             var pale = StoreBackdropBlend.Video(ambient, window, page, ambientHeight, videoWidth, videoHeight, gap, page, shadeHeight);
             Assert.True(deep[At(0, 60)] < pale[At(0, 60)], "深色下视频左沿仍按浅色淡墨补色");
-            Assert.Equal(pale[At(side - 1, 60)], deep[At(side - 1, 60)]);
-            Assert.Equal(pale[At(side - 1, 60) + 2], deep[At(side - 1, 60) + 2]);
+            Assert.True(deep[At(side - 1, 60)] <= pale[At(side - 1, 60)]);
+            Assert.True(deep[At(side - 1, 60) + 2] <= pale[At(side - 1, 60) + 2]);
             Assert.Equal(pale[At(60, side - 1)], deep[At(60, side - 1)]);
             Assert.Equal(pale[At(75, 20) + 3], deep[At(75, 20) + 3]);
             // 端点色 == 窗口底 ← 环境底 ← 浓墨（左列末色 0xA6 与竖向那道叠起来）：差一个色阶，屏上就是一道竖线。
@@ -166,9 +169,9 @@ internal static class ArtworkAmbientTests
                     + (int)Math.Round(ax * (ArtworkAmbient.Width - 1))) * 4;
                 return window.Mix(ThemeColor.Rgb(ambient[at + 2], ambient[at + 1], ambient[at]),
                     StoreBackdropBlend.Alpha(ax, ay, ambient: true)).Mix(StoreBackdropBlend.ShadeInk,
-                    StoreBackdropBlend.ShadeDark(shadeX, shadeY, leftColumn, StoreBackdropBlend.PictureFade * videoWidth, shadeHeight));
+                    StoreBackdropBlend.ShadeDark(shadeX, shadeY, leftColumn + videoWidth + gap, leftColumn, videoWidth, shadeHeight));
             }
-            foreach (var (x, y) in new[] { (0, 20), (0, 60), (0, side - 1) })
+            foreach (var (x, y) in new[] { (0, 20), (0, 60), (0, side - 1), (side - 1, 20), (side - 1, 60) })
             {
                 var ax = (left + x / (double)(side - 1) * videoWidth) / page;
                 var ay = y / (double)(side - 1) * videoHeight / ambientHeight;
@@ -188,6 +191,35 @@ internal static class ArtworkAmbientTests
             Assert.True(narrowDeep[At(0, 60)] < narrowPale[At(0, 60)], "窄窗深色左沿没有比浅色暗");
             Assert.True(Math.Abs(narrowDeep[At(0, 60)] - narrowExpect.B) <= 1 && Math.Abs(narrowDeep[At(0, 60) + 2] - narrowExpect.R) <= 1,
                 "窄窗深色视频端点与环境底对不上");
+        });
+        Test("环境渐变：亮色图在各深色主题下收暗，较暗样本和浅色模式保留原有颜色", () =>
+        {
+            var samples = new ThemeColor[]
+            {
+                ThemeColor.Rgb(255, 255, 255), ThemeColor.Rgb(210, 210, 210),
+                ThemeColor.Rgb(255, 240, 100), ThemeColor.Rgb(100, 255, 120),
+                ThemeColor.Rgb(255, 40, 20), ThemeColor.Rgb(20, 40, 255)
+            };
+            foreach (var theme in UiThemes.All.Where(theme => theme.IsDark).Append(UiThemes.System(true)))
+                foreach (var sample in samples)
+                {
+                    var source = new byte[] { sample.B, sample.G, sample.R, 255 };
+                    var saved = source.ToArray();
+                    var output = ArtworkAmbient.Render(source, 1, 1, theme.Colors.Window, true);
+                    for (var at = 0; at < output.Length; at += 4)
+                    {
+                        Assert.True(Math.Max(output[at], Math.Max(output[at + 1], output[at + 2])) <= 56,
+                            $"环境底取色过亮：{theme.Name} / {sample}");
+                        Assert.Equal((byte)255, output[at + 3]);
+                    }
+                    Assert.True(saved.AsSpan().SequenceEqual(source), "生成暗底改了原剧照");
+                }
+            var darkWindow = UiThemes.Default.Colors.Window;
+            var dark = ArtworkAmbient.Render([32, 32, 32, 255], 1, 1, darkWindow, true);
+            Assert.Equal(ThemeColor.Rgb(32, 32, 32).Mix(darkWindow, 0.12), Read(dark, 48, 32));
+            var lightWindow = UiThemes.System(false).Colors.Window;
+            var light = ArtworkAmbient.Render([255, 255, 255, 255], 1, 1, lightWindow, false);
+            Assert.Equal(lightWindow.Mix(ThemeColor.Rgb(255, 255, 255), 0.34), Read(light, 48, 32));
         });
         Test("环境渐变：保留左右红蓝色区，过渡连续且原像素不变", () =>
         {
@@ -241,6 +273,9 @@ internal static class ArtworkAmbientTests
             var light = cache.Resolve(pixels, UiThemes.System(false));
             Assert.False(ReferenceEquals(dark, light), "浅色复用了深色帧");
             Assert.True(Read(light, 30, 30).Luminance > Read(dark, 30, 30).Luminance, "同图换主题未调亮");
+            var darkAgain = cache.Resolve(pixels, UiThemes.System(true));
+            Assert.False(ReferenceEquals(light, darkAgain), "切回深色仍复用了浅色帧");
+            Assert.True(dark.AsSpan().SequenceEqual(darkAgain), "深浅往返后没有恢复同图的深色环境底");
             var changed = cache.Resolve(pixels with { Pixels = Split() }, UiThemes.System(false));
             Assert.False(ReferenceEquals(light, changed), "新图复用了旧图帧");
             cache.Clear();

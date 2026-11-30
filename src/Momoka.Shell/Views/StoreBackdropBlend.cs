@@ -9,8 +9,9 @@ internal static class StoreBackdropBlend
     internal const int FoundationWidth = 512;
     internal const int FoundationHeight = 256;
     internal const double FoundationTail = 120;
+    // 左右各用同一条平滑曲线；静图遮罩和预告叠图按同一个值合成。
     private static readonly (double Position, double Alpha)[] PictureAcross =
-        [(0, 0), (0.18, 0.38), (0.42, 0.96), (0.7, 1), (1, 0)];
+        [(0, 0), (0.18, 0.38), (0.42, 1), (0.58, 1), (0.82, 0.38), (1, 0)];
     // 2026-11-15 用户令「加高右边封面图下方的渐变」：下方渐隐的起点从 0.42 提到 0.30，过渡带更长更缓。
     private static readonly (double Position, double Alpha)[] PictureDown =
         [(0, 1), (0.3, 1), (0.62, 0.7), (1, 0)];
@@ -29,31 +30,20 @@ internal static class StoreBackdropBlend
         [(0, 1), (0.42, 1), (0.7, 0.68), (1, 0)];
 
     /// <summary>
-    /// 商店档左上角那道淡墨（<c>StoreShade</c>）横向那一道的色标，浅色主题用这一份。与 DetailPage.xaml、
-    /// MoviePilotSubscriptionPage.xaml 里那支 <c>LinearGradientBrush</c> 逐档同值，
-    /// <c>StoreDetailLayoutTests</c> 读那两份 XAML 核对。
+    /// 商店档淡墨（<c>StoreShade</c>）横向的色标，浅色主题用这一份。两页通过
+    /// <c>StoreBackdropStyle.Shade</c> 建画刷，视频补色也读这里，测试核对两页接线与左右镜像。
     /// <para>
     /// 为什么要在这里再来一份：淡墨画在视频<em>下面</em>（2026-11-16 用户令「视频与它那排控制键不该
     /// 跟着变暗」），而视频那层叠图是拿颜色盖住画面边缘的 —— 端点的颜色必须与「压了淡墨之后」的环境底
-    /// 同值，否则视频左沿露出一道竖直的接缝（2026-11-18 用户报的那条）。叠图算色的时候读不到 XAML，
-    /// 所以同一份色标在两处，靠测试对齐。
+    /// 同值，否则视频左沿露出一道竖直的接缝（2026-11-18 用户报的那条）。
     /// </para>
     /// </summary>
     internal static readonly (double Position, double Alpha)[] ShadeAcross =
-        [(0, 0), (0.3, 0x24 / 255d), (0.58, 0)];
+        [(0, 0), (0.3, 0x24 / 255d), (0.5, 0), (0.7, 0x24 / 255d), (1, 0)];
 
     /// <summary>
-    /// 横向那一道在<em>深色主题</em>下的两段色标（2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题
-    /// 时候保持浅色」）。浅色那份是给左列的字垫一层淡墨；深色下环境底是剧照取的色，亮剧照会把左边
-    /// 抬成一片灰，用户要左侧是一整片深色、剧照从暗里浮出来。所以按几何分两段：
-    /// <list type="bullet">
-    /// <item><see cref="ShadeDarkLeft"/>：左列（0 → 剧照左沿），从浓墨缓降，一整片深色。</item>
-    /// <item><see cref="ShadeDarkFade"/>：剧照自己的渐隐带（剧照左沿 → <see cref="PictureFade"/> 处满色），
-    /// 从左列末色分三段散尽，剧照满色之前退完 —— 剧照的中段与右侧一个色阶都不动。</item>
-    /// </list>
-    /// 两段都是各自区间的比例停点；<see cref="ShadeDarkStops"/> 把它们按本次几何换算成整页的比例停点，
-    /// 画刷与 <see cref="ShadeDark"/> 共用这一份。宽屏上右沿空隙会涨到五百多，剧照左沿在整页里的位置
-    /// 跟着变，所以不能写成整页的固定比例。
+    /// 深色主题的阅读底：图外空隙从浓墨接到剧照边沿，图内左右按相同宽度与浓度退到透明。
+    /// <see cref="ShadeDarkStops"/> 将两段曲线换算成整页色标；视频取色按同一几何计算。
     /// </summary>
     internal static readonly (double Position, double Alpha)[] ShadeDarkLeft =
         [(0, 0xD9 / 255d), (1, 0xA6 / 255d)];
@@ -62,7 +52,7 @@ internal static class StoreBackdropBlend
     internal static readonly (double Position, double Alpha)[] ShadeDarkFade =
         [(0, 0xA6 / 255d), (0.35, 0x66 / 255d), (0.7, 0x26 / 255d), (1, 0)];
 
-    /// <summary>剧照横向渐隐到满色的位置（<see cref="PictureAcross"/> 第 0.96 那一档）：深色淡墨在这一处散尽。</summary>
+    /// <summary>剧照横向渐隐到满色的位置（<see cref="PictureAcross"/> 首个不透明停点）：深色淡墨在这一处散尽。</summary>
     internal static double PictureFade => PictureAcross[2].Position;
 
     /// <inheritdoc cref="ShadeAcross"/>
@@ -73,7 +63,7 @@ internal static class StoreBackdropBlend
     internal static readonly ThemeColor ShadeInk = ThemeColor.Rgb(0x0C, 0x0E, 0x11);
 
     /// <summary>
-    /// 一点上的淡墨不透明度（浅色那一份）：横向那道压左沿、竖向那道压顶上，两道各自线性过渡后叠起来
+    /// 一点上的淡墨不透明度（浅色那一份）：横向两侧镜像、竖向压顶上，两道各自线性过渡后叠起来
     /// （两层同色，合成一层等价）。<paramref name="width"/>／<paramref name="height"/> 是那道淡墨自己那一格
     /// 的尺寸 —— XAML 里取环境底与视口里大的那个。
     /// </summary>
@@ -86,40 +76,50 @@ internal static class StoreBackdropBlend
     }
 
     /// <summary>
-    /// 一点上的淡墨不透明度（深色那一份）：<paramref name="leftColumn"/> 是剧照左沿（左列的宽），
-    /// <paramref name="fadeWidth"/> 是剧照渐隐带的宽，横向那道按 <see cref="ShadeDarkLeft"/>／
-    /// <see cref="ShadeDarkFade"/> 两段取；竖向那道与浅色同一支。
+    /// 一点上的深色遮罩浓度：按 <paramref name="leftColumn"/> 与 <paramref name="pictureWidth"/> 定位
+    /// 剧照两端，取相同的渐隐曲线；竖向与浅色同一支。逐像素计算不创建色标数组。
     /// </summary>
-    internal static double ShadeDark(double x, double y, double leftColumn, double fadeWidth, double height)
+    internal static double ShadeDark(double x, double y, double pageWidth, double leftColumn, double pictureWidth, double height)
     {
-        if (!(height > 0) || !double.IsFinite(x) || !double.IsFinite(y)) return 0;
-        var left = Math.Max(0, leftColumn);
-        double across;
-        if (left > 0 && x < left) across = Linear(x / left, ShadeDarkLeft);
-        else across = fadeWidth > 0 ? Linear((x - left) / fadeWidth, ShadeDarkFade) : 0;
+        if (!(height > 0) || !double.IsFinite(x) || !double.IsFinite(y)
+            || !(pageWidth > 0) || !double.IsFinite(pageWidth) || !double.IsFinite(leftColumn)
+            || !(pictureWidth > 0) || !double.IsFinite(pictureWidth)) return 0;
+        var left = Math.Clamp(leftColumn, 0, pageWidth);
+        var right = Math.Min(pageWidth, left + pictureWidth);
+        if (right <= left) return 0;
+        var fade = PictureFade * (right - left);
+        var across = left > 0 && x < left ? Linear(x / left, ShadeDarkLeft)
+            : right < pageWidth && x > right ? Linear((pageWidth - x) / (pageWidth - right), ShadeDarkLeft)
+            : fade > 0 ? Linear(Math.Min(x - left, right - x) / fade, ShadeDarkFade) : 0;
         var down = Linear(y / height, ShadeDown);
         return 1 - (1 - across) * (1 - down);
     }
 
     /// <summary>
-    /// 深色横向那道的整页比例停点：<see cref="ShadeDarkLeft"/> 铺在 0 → <paramref name="leftColumn"/>，
-    /// <see cref="ShadeDarkFade"/> 铺在 <paramref name="leftColumn"/> → <paramref name="leftColumn"/> +
-    /// <paramref name="fadeWidth"/>，两段接缝处同色（0xA6），屏上没有折痕。页宽没量到时给空表（画刷不画）。
+    /// 深色横向遮罩的整页比例停点。剧照左右渐隐带镜像，图外两块空隙各自连续接回深墨。
+    /// 未取得有效几何时给空表，画刷不画。
     /// </summary>
-    internal static (double Position, double Alpha)[] ShadeDarkStops(double pageWidth, double leftColumn, double fadeWidth)
+    internal static (double Position, double Alpha)[] ShadeDarkStops(double pageWidth, double leftColumn, double pictureWidth)
     {
-        if (!(pageWidth > 0) || !double.IsFinite(pageWidth)) return [];
+        if (!(pageWidth > 0) || !double.IsFinite(pageWidth) || !double.IsFinite(leftColumn)
+            || !(pictureWidth > 0) || !double.IsFinite(pictureWidth)) return [];
         var left = Math.Clamp(leftColumn, 0, pageWidth);
-        var fade = Math.Clamp(fadeWidth, 0, pageWidth - left);
-        var stops = new List<(double Position, double Alpha)>(ShadeDarkFade.Length + 1);
+        var right = Math.Min(pageWidth, left + pictureWidth);
+        if (right <= left) return [];
+        var fade = PictureFade * (right - left);
+        var stops = new List<(double Position, double Alpha)>(ShadeDarkFade.Length * 2 + 2);
         if (left > 0) stops.Add((0, ShadeDarkLeft[0].Alpha));
         foreach (var (position, alpha) in ShadeDarkFade)
             stops.Add(((left + position * fade) / pageWidth, alpha));
+        // 两道渐隐以剧照中心镜像，保留左侧阅读底，也让右侧按相同宽度与浓度收边。
+        for (var index = ShadeDarkFade.Length - 1; index >= 0; index--)
+            stops.Add(((right - ShadeDarkFade[index].Position * fade) / pageWidth, ShadeDarkFade[index].Alpha));
+        if (right < pageWidth) stops.Add((1, ShadeDarkLeft[0].Alpha));
         return stops.ToArray();
     }
 
     internal static double Alpha(double x, double y, bool ambient) => ambient
-        ? Interpolate(x, AmbientAcross) * Interpolate(y, AmbientDown)
+        ? Interpolate(x, AmbientSymmetricAcross) * Interpolate(y, AmbientDown)
         : Interpolate(x, PictureAcross) * Interpolate(y, PictureDown);
 
     internal static byte[] Mask(bool ambient, bool symmetric = false)
@@ -208,7 +208,7 @@ internal static class StoreBackdropBlend
                 }
                 var shadeX = left + nx * videoWidth;
                 var shade = dark
-                    ? ShadeDark(shadeX, ny * videoHeight, left, PictureFade * videoWidth, shadeHeight)
+                    ? ShadeDark(shadeX, ny * videoHeight, pageWidth, left, videoWidth, shadeHeight)
                     : Shade(shadeX, ny * videoHeight, shadeWidth, shadeHeight);
                 color = color.Mix(ShadeInk, shade);
                 var offset = (y * Side + x) * 4;

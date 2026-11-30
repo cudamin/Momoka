@@ -44,7 +44,7 @@ public static class ArtworkAmbient
                     if (dark)
                     {
                         var peak = Math.Max(vivid.R, Math.Max(vivid.G, vivid.B));
-                        var scale = Math.Min(1, 82d / Math.Max(1, (int)peak));
+                        var scale = Math.Min(1, ArtworkShade.Ceiling / Math.Max(1, (int)peak));
                         colors[row * columns + column] = ThemeColor.Rgb(Channel(vivid.R * scale),
                             Channel(vivid.G * scale), Channel(vivid.B * scale)).Mix(window, 0.12);
                     }
