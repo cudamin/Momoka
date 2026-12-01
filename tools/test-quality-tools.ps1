@@ -27,13 +27,14 @@ function Save-Bytes([string]$File, [byte[]]$Bytes) {
     [IO.File]::WriteAllBytes($File, $Bytes)
 }
 
-function Run-Script([string]$File, [string[]]$Arguments = @()) {
+function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$ConsoleEncoding = [Text.UTF8Encoding]::new($false)) {
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     # 被调脚本按 UTF-8 写控制台（check-diff 为了读 git 路径会显式设 UTF-8）；父进程若仍按
-    # 936 解码，中文断言会拿到乱码。这一小段统一按 UTF-8 收。
+    # 936 解码，中文断言会拿到乱码。这一小段默认按 UTF-8 收。子进程共用这个控制台、继承它的代码页，
+    # 模拟 GBK 控制台时传 936 编码：被调脚本按它写，这里也按它读。
     $savedEncoding = [Console]::OutputEncoding
-    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    [Console]::OutputEncoding = $ConsoleEncoding
     try {
         $output = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $File @Arguments 2>&1)
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($output | Out-String) }
@@ -260,6 +261,25 @@ Check ($result.ExitCode -eq 1) '文档命令拒绝未闭合的 PowerShell 代码
 $missingCommandDoc = Join-Path $commandFixture 'missing.md'
 $result = Run-Script $commandChecker @('-Path', $missingCommandDoc)
 Check ($result.ExitCode -ne 0) '文档命令拒绝不存在的输入文件'
+
+# 不带 -Path 时靠 git ls-files 枚举文档。Windows PowerShell 5.1 按 [Console]::OutputEncoding 解码原生命令输出，
+# GBK（936）控制台曾把 UTF-8 中文路径解坏，Resolve-Path 找不到文件；quality.ps1 先设了 UTF-8，单独运行才暴露。
+$gbk = [Text.Encoding]::GetEncoding(936)
+$defaultFixture = Join-Path $root 'commands-default'
+$null = New-Item -ItemType Directory -Path $defaultFixture
+& git -C $defaultFixture init --quiet
+if ($LASTEXITCODE -ne 0) { throw '无法创建文档命令夹具仓库。' }
+& git -C $defaultFixture config core.autocrlf false
+Save-Bytes (Join-Path $defaultFixture '中文目录/已跟踪说明.md') ($utf8.GetBytes("# 中文`n`n" + '```powershell' + "`nWrite-Output '中文'`n" + '```' + "`n"))
+& git -C $defaultFixture add --all
+if ($LASTEXITCODE -ne 0) { throw '无法暂存文档命令夹具。' }
+$result = Run-Script $commandChecker @('-Repo', $defaultFixture) $gbk
+Check ($result.ExitCode -eq 0 -and $result.Output -match '：1 个文档，1 个 PowerShell/pwsh 代码块，0 个问题') '文档命令默认模式在 936 控制台下读到中文路径的已跟踪文档'
+
+Save-Bytes (Join-Path $defaultFixture '中文目录/未跟踪坏命令.md') ($utf8.GetBytes($invalid))
+$result = Run-Script $commandChecker @('-Repo', $defaultFixture) $gbk
+Check ($result.ExitCode -eq 1 -and $result.Output -match '：2 个文档，2 个 PowerShell/pwsh 代码块，1 个问题' -and
+    $result.Output -match '中文目录[\\/]未跟踪坏命令\.md:4: UnexpectedToken') '文档命令默认模式在 936 控制台下按中文路径报出未跟踪文档的错误行'
 
 # ---- probe-gate -------------------------------------------------------------------------------
 $probeGate = Join-Path $PSScriptRoot 'probe-gate.ps1'
