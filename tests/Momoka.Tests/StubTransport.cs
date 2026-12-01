@@ -20,6 +20,8 @@ namespace Momoka.Tests;
 internal sealed class StubTransport : HttpMessageHandler
 {
     private readonly Dictionary<string, (HttpStatusCode Status, string Body)> _answers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _byteAnswers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, string>> _responseHeaders = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Queue<(HttpStatusCode Status, string Body)>> _sequences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Exception> _throws = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action> _before = new(StringComparer.Ordinal);
@@ -29,7 +31,7 @@ internal sealed class StubTransport : HttpMessageHandler
     private readonly object _gate = new();
 
     /// <summary>一趟请求的三件事，全是断言真正要问的东西。</summary>
-    internal sealed record Sent(string Method, string Url, string Body);
+    internal sealed record Sent(string Method, string Url, string Body, string? Cookie, string? Authorization);
 
     public int Total
     {
@@ -42,6 +44,26 @@ internal sealed class StubTransport : HttpMessageHandler
     public StubTransport Answer(string fragment, string body)
     {
         _answers[fragment] = (HttpStatusCode.OK, body);
+        return this;
+    }
+
+    public StubTransport Answer(string fragment, HttpStatusCode status, string body)
+    {
+        _answers[fragment] = (status, body);
+        return this;
+    }
+
+    public StubTransport AnswerBytes(string fragment, byte[] body)
+    {
+        _byteAnswers[fragment] = body.ToArray();
+        return this;
+    }
+
+    public StubTransport Header(string fragment, string name, string value)
+    {
+        if (!_responseHeaders.TryGetValue(fragment, out var headers))
+            _responseHeaders[fragment] = headers = new(StringComparer.OrdinalIgnoreCase);
+        headers[name] = value;
         return this;
     }
 
@@ -133,11 +155,15 @@ internal sealed class StubTransport : HttpMessageHandler
             ? ""
             : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-        lock (_gate) _sent.Add(new Sent(request.Method.Method, url, body));
+        var cookie = request.Headers.TryGetValues("Cookie", out var cookieValues) ? string.Join("; ", cookieValues) : null;
+        var authorization = request.Headers.Authorization?.ToString();
+        lock (_gate) _sent.Add(new Sent(request.Method.Method, url, body, cookie, authorization));
 
-        foreach (var (fragment, error) in _throws)
+        var throwing = _throws.Keys.Where(url.Contains).OrderByDescending(value => value.Length).FirstOrDefault();
+        if (throwing is not null)
         {
-            if (!url.Contains(fragment, StringComparison.Ordinal)) continue;
+            var error = _throws[throwing];
+            var fragment = throwing;
 
             lock (_gate) _asked[fragment] = Count(fragment) + 1;
 
@@ -147,9 +173,11 @@ internal sealed class StubTransport : HttpMessageHandler
             throw error;
         }
 
-        foreach (var (fragment, answer) in _answers)
+        var matched = _answers.Keys.Concat(_byteAnswers.Keys).Where(url.Contains).OrderByDescending(value => value.Length).FirstOrDefault();
+        if (matched is not null)
         {
-            if (!url.Contains(fragment, StringComparison.Ordinal)) continue;
+            var fragment = matched;
+            var answer = _answers.GetValueOrDefault(fragment, (Status: HttpStatusCode.OK, Body: ""));
 
             lock (_gate) _asked[fragment] = Count(fragment) + 1;
 
@@ -158,7 +186,9 @@ internal sealed class StubTransport : HttpMessageHandler
             var reply = answer;
             if (_sequences.TryGetValue(fragment, out var queue) && queue.Count > 0) reply = queue.Dequeue();
 
-            HttpContent content = new StringContent(reply.Body, Encoding.UTF8, "application/json");
+            HttpContent content = _byteAnswers.TryGetValue(fragment, out var rawBody)
+                ? new ByteArrayContent(rawBody)
+                : new StringContent(reply.Body, Encoding.UTF8, "application/json");
 
             if (_understated.TryGetValue(fragment, out var claimed))
             {
@@ -166,7 +196,10 @@ internal sealed class StubTransport : HttpMessageHandler
                 content.Headers.ContentLength = claimed;
             }
 
-            return new HttpResponseMessage(reply.Status) { Content = content };
+            var response = new HttpResponseMessage(reply.Status) { Content = content };
+            if (_responseHeaders.TryGetValue(fragment, out var headers))
+                foreach (var (name, value) in headers) response.Headers.TryAddWithoutValidation(name, value);
+            return response;
         }
 
         return new HttpResponseMessage(HttpStatusCode.NotFound)

@@ -38,6 +38,7 @@ internal static class Program
         }
         Console.WriteLine("资源搜索真实源码/生成命令与模板契约；只用匿名内存HTTP及隔离临时设置，无窗口、登录、联网或下载副作用");
         DetailSearchParityTests.Register();
+        MoviePilotAiRecommendViewModelTests.Register();
         if (args is [_, "detail-search"]) return Run();
         SearchSitePreferenceTests.Register();
         SearchProgressTests.Register();
@@ -234,20 +235,21 @@ internal sealed class ResourceFixture : IDisposable
 {
     public ResourceTransport Transport { get; }
     public MoviePilotService Service { get; }
+    public AppSettings Settings { get; }
     private readonly MoviePilotClient _client;
     public FixtureLauncher Launcher { get; } = new();
     public static MoviePilotMedia Media => new() { Title = "Target", Type = "电视剧", MediaSource = "themoviedb", MediaId = "42", Season = 1 };
 
-    public ResourceFixture(bool meta = false, string invalid = "", string status = "exact")
+    public ResourceFixture(bool meta = false, string invalid = "", string status = "exact", bool includeSkippedResults = false)
     {
-        Transport = new ResourceTransport(meta, invalid, status);
-        var settings = new AppSettings();
-        settings.MoviePilot.Enabled = true;
-        settings.MoviePilot.Url = "http://192.0.2.10:3001";
-        settings.MoviePilot.Username = "anonymous-fixture";
-        settings.MoviePilot.ProtectedPassword = "not-a-secret-fixture";
+        Transport = new ResourceTransport(meta, invalid, status, includeSkippedResults);
+        Settings = new AppSettings();
+        Settings.MoviePilot.Enabled = true;
+        Settings.MoviePilot.Url = "http://192.0.2.10:3001";
+        Settings.MoviePilot.Username = "anonymous-fixture";
+        Settings.MoviePilot.ProtectedPassword = "not-a-secret-fixture";
         _client = new MoviePilotClient(Transport);
-        Service = new MoviePilotService(_client, new MoviePilotCredentials(new RejectSecretAccess()), settings);
+        Service = new MoviePilotService(_client, new MoviePilotCredentials(new RejectSecretAccess()), Settings);
         var flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var identity = typeof(MoviePilotService).GetMethod("CaptureIdentity", flags)!.Invoke(Service, null)!;
         var sessionType = typeof(MoviePilotService).GetNestedType("CachedSession", BindingFlags.NonPublic)!;
@@ -287,15 +289,30 @@ internal sealed class FixtureLauncher : ISystemLauncher
     public void OpenFolder(string path) => throw new AssertionException("资源夹具不得启动文件夹");
 }
 
-internal sealed class ResourceTransport(bool meta, string invalid, string status) : HttpMessageHandler
+internal sealed class ResourceTransport(bool meta, string invalid, string status, bool includeSkippedResults = false) : HttpMessageHandler
 {
+    private readonly Queue<string> _recommendationReplies = new();
+    private readonly List<(string Body, string Authorization)> _recommendationRequests = [];
+    public IReadOnlyList<(string Body, string Authorization)> RecommendationRequests => _recommendationRequests;
     public int Reads { get; private set; }
     public int Writes { get; private set; }
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    public void QueueRecommendationReplies(params string[] replies)
+    {
+        foreach (var reply in replies) _recommendationReplies.Enqueue(reply);
+    }
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/v1/search/recommend")
+        {
+            var requestBody = await request.Content!.ReadAsStringAsync(cancellationToken);
+            _recommendationRequests.Add((requestBody, request.Headers.Authorization?.ToString() ?? ""));
+            if (_recommendationReplies.Count == 0) throw new AssertionException("推荐夹具未配置响应");
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            { Content = new StringContent(_recommendationReplies.Dequeue(), Encoding.UTF8, "application/json") };
+        }
         if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath.EndsWith("/stream", StringComparison.Ordinal) == true)
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
         if (request.Method != HttpMethod.Get)
         {
             Writes++;
@@ -307,9 +324,12 @@ internal sealed class ResourceTransport(bool meta, string invalid, string status
             throw new AssertionException("匿名资源夹具拒绝未登记请求");
         }
         Reads++;
-        var body = JsonSerializer.Serialize(new[] { Context(5), Context(3) });
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-        { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        object[] results = includeSkippedResults
+            ? [Context(5), new { torrent_info = new { site_name = "Fixture" } }, Context(3)]
+            : [Context(5), Context(3)];
+        var responseBody = JsonSerializer.Serialize(results);
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent(responseBody, Encoding.UTF8, "application/json") };
     }
 
     private Dictionary<string, object?> Context(int episode)

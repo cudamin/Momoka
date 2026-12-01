@@ -13,19 +13,22 @@ public sealed partial class MoviePilotSubscriptionActionsViewModel : PageViewMod
     private string? _next;
     private int? _days = 7;
     private string? _kind;
+    private DateOnly? _date;
+    private bool _history;
     public ObservableCollection<MoviePilotSubscriptionActivity> Activities { get; } = [];
     public bool HasMore => _next is not null;
     private bool Live => _lifetime is { IsCancellationRequested: false } && _service is { Available: true }
         && _subscription is { } subscription && _service.IsCurrentSubscription(subscription) && _owns?.Invoke() == true;
 
-    public override Task ReloadAsync() => LoadActivityAsync(_days, _kind);
+    public override Task ReloadAsync() => LoadActivityAsync(_days, _kind, date: _date);
 
-    internal void Attach(MoviePilotService service, MoviePilotSubscription subscription, Func<bool> owns)
+    internal void Attach(MoviePilotService service, MoviePilotSubscription subscription, Func<bool> owns, bool history = false)
     {
         Cancel();
         _service = service;
         _subscription = subscription;
         _owns = owns;
+        _history = history;
         _lifetime = new();
         IsReady = false;
     }
@@ -46,16 +49,16 @@ public sealed partial class MoviePilotSubscriptionActionsViewModel : PageViewMod
         finally { if (!token.IsCancellationRequested) Busy = false; }
     }
 
-    internal async Task LoadActivityAsync(int? days, string? kind, bool more = false)
+    internal async Task LoadActivityAsync(int? days, string? kind, bool more = false, DateOnly? date = null)
     {
         if (!Live || Busy || more && !HasMore) return;
         var token = _lifetime!.Token;
         Busy = true;
         ClearNotice();
-        if (!more) { _days = days; _kind = kind; _next = null; Activities.Clear(); }
+        if (!more) { _days = days; _kind = kind; _date = date; _next = null; Activities.Clear(); }
         try
         {
-            var page = await _service!.SubscriptionActivityAsync(_subscription!, _days, _kind, more ? _next : null, token);
+            var page = await _service!.SubscriptionActivityAsync(_subscription!, _days, _kind, more ? _next : null, token, _date, _history);
             if (!Live || token.IsCancellationRequested) return;
             foreach (var item in page.Items)
                 if (!Activities.Any(existing => existing.EventId == item.EventId)) Activities.Add(item);
@@ -75,7 +78,7 @@ public sealed partial class MoviePilotSubscriptionActionsViewModel : PageViewMod
         try
         {
             var detail = activity.DetailsLoaded ? activity
-                : await _service!.SubscriptionActivityDetailAsync(_subscription!, activity.EventId, token);
+                : await _service!.SubscriptionActivityDetailAsync(_subscription!, activity.EventId, token, _history);
             return Live && !token.IsCancellationRequested ? detail.Details : null;
         }
         catch (OperationCanceledException) { return null; }

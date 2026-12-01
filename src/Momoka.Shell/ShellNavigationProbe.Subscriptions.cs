@@ -87,7 +87,7 @@ internal sealed partial class ShellNavigationProbe
             var card = vm.Series[0];
             var menu = MoviePilotSubscriptionMenu.Create(view, vm, card, () => opened = card.Subscription, service);
             Require(menu.Items.OfType<MenuFlyoutItem>().Select(item => item.Text).SequenceEqual(
-                new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "取消订阅" }), "主页订阅菜单未对齐网页顺序");
+                new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }), "主页订阅菜单未对齐网页顺序");
             foreach (var action in new[] { "分享订阅", "订阅活动", "文件统计" })
             {
                 var show = action switch

@@ -14,6 +14,8 @@ public sealed record MoviePilotResource
     internal string ConnectionStamp { get; init; } = "";
     internal long? ConnectionGeneration { get; init; }
     internal long? AniBtGeneration { get; init; }
+    /// <summary>位置于 MoviePilot 当前搜索上下文原始列表中的索引；无对应缓存索引（如续页）时为空。</summary>
+    internal int? SearchResultIndex { get; init; }
     public string? Description { get; init; }
     public string? SiteName { get; init; }
     public long Size { get; init; }
