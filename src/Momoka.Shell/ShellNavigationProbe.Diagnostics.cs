@@ -84,6 +84,18 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"diagnostics-compact-{width}-screen.png");
             }
 
+            // 实时日志清空了 ListView 默认样式自带的系统条目过渡（AddDelete/Content/Reorder/Entrance），新行进来整列不跟着滑。
+            // 同一判据对同一棵树里的默认 ListView 必须报出那几个过渡，证明它分得出两种写法。
+            Require(KeepsNoItemTransitions(ById<ListView>(page, "DiagnosticsLogList")), "实时日志仍带 ListView 默认的系统条目过渡");
+            var stock = new ListView();
+            _root.Children.Add(stock);
+            try
+            {
+                await LayoutAsync(stock);
+                Require(!KeepsNoItemTransitions(stock), "对照组：默认 ListView 没有读到系统条目过渡，判据分不出两种写法");
+            }
+            finally { _root.Children.Remove(stock); }
+
             ResizeProbeClient(760, 680);
             _window!.SynchronizeContentLayout();
             await LayoutAsync(page);
@@ -153,6 +165,8 @@ internal sealed partial class ShellNavigationProbe
 
         static void Invoke(Button button) =>
             ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+        static bool KeepsNoItemTransitions(ListView list) => list.ItemContainerTransitions is { Count: 0 };
     }
 
     private static async Task WaitForDiagnosticsFrameAsync()

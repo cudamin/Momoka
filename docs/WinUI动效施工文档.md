@@ -1,6 +1,6 @@
 # Momoka WinUI 动效施工文档
 
-编写日期：2026-11-14；执行记录更新：2026-11-15。本文保留该批动效的实施范围、来源、取舍与验证记录：S0～S3 已实施，S2 原生候选按门槛评估后保留现状；S4 已合入 master，未验项见第八节及交付台账。原批次的施工授权与“不发布、不上传”只适用于当时任务，不作为新的施工或交付指令。
+编写日期：2026-11-14；执行记录更新：2026-12-01。本文保留该批动效的实施范围、来源、取舍与验证记录：S0～S3 已实施，S2 原生候选按门槛评估后保留现状；S4 已合入 master，未验项见第八节及交付台账。2026-12-01 的动效审查批次补齐了提示条、加载流光、详情分区、歌词、侧栏预览、内容切换、商店预告片和诊断日志的局部动效，实现与参数并入第三节，执行结果见第八节。原批次的施工授权与“不发布、不上传”只适用于当时任务，不作为新的施工或交付指令。
 
 原批次目标是在现有动效上补齐可观测性、导航一致性和中断处理，实施范围为 S0～S4；AnimatedVisualPlayer 和 Composition Effects 暂缓，原因与重新评估条件见第七节。后续动效改动先查本文相关依据，再核对当前源码与当次需求；历史步骤不自动成为待执行计划。
 
@@ -72,14 +72,25 @@
 | --- | --- | --- |
 | 集成播放器标题条、操作行、音量条 | 原生 OpacityTransition / ScalarTransition，220ms；应用或系统关闭动画时设为 0 | [PlayerPage.xaml](../src/Momoka.Shell/Views/PlayerPage.xaml)，约 563、969、1048 行；[PlayerPage.Chrome.cs](../src/Momoka.Shell/Views/PlayerPage.Chrome.cs)，Render、FadeRail、FadeStrip |
 | 详情顶部悬浮播放卡 | Toolkit 隐式显隐；当前时序、位移和中断处理见[详情悬浮卡片](详情悬浮卡片.md)，原调查的 400/200ms 参数已被后续实现替代 | [DetailPage.StickyHeader.cs](../src/Momoka.Shell/Views/DetailPage.StickyHeader.cs)，SyncHeaderMotion、ClearHeaderMotion |
-| 普通浮层与音乐播放栏 | SurfaceMotion：默认显示 180ms / 12 DIP，退出 140ms / 8 DIP；反向从当前值接续 | [SurfaceMotion.cs](../src/Momoka.Shell/Views/SurfaceMotion.cs)；[ShellPage.Music.cs](../src/Momoka.Shell/Views/ShellPage.Music.cs)，PlaceMusicBar |
+| 普通浮层与音乐播放栏 | SurfaceMotion：默认显示 180ms / 12 DIP，退出 140ms / 8 DIP；反向从当前值接续。显示可带落定回调：整片显示后才调，关动画、不在树上或启动被拒时当场调，途中被收起或复位则作废；另有只动 X 的横向构造 | [SurfaceMotion.cs](../src/Momoka.Shell/Views/SurfaceMotion.cs)；[ShellPage.Music.cs](../src/Momoka.Shell/Views/ShellPage.Music.cs)，PlaceMusicBar |
 | 媒体库筛选与视图设置 | 遮罩显示/退出 150/120ms；面板显示/退出 200/140ms，位移 12/8 DIP | LibraryPage.xaml.cs，相关 SurfaceMotion 调用 |
 | 首页货架 | 默认 440ms / 20 DIP；货架错峰 65ms，序号上限 5；仅动已实现模板根 | [HomeMotion.cs](../src/Momoka.Shell/Views/HomeMotion.cs)，Enter、Reveal、TargetOf |
 | 设置分类 | 180ms / 12 DIP，当前可见分组与排队代次协调 | [SettingsPage.Motion.cs](../src/Momoka.Shell/Views/SettingsPage.Motion.cs) |
 | 设置从属行 | 160ms Storyboard；关闭原生 ItemContainerTransitions，避免重叠 | [SettingsRowsMotion.cs](../src/Momoka.Shell/Views/SettingsRowsMotion.cs) |
 | 设置优先项排序 | 380ms 的现有排序动效 | [SettingsPriorityMotion.cs](../src/Momoka.Shell/Views/SettingsPriorityMotion.cs) |
+| 音乐播放页打开 | 沿用 SurfaceMotion 默认显示；落定回调里才收起内容区、侧栏、侧栏遮罩与登录卡，收起前复查播放页仍开着 | [MusicPlayerPage.xaml.cs](../src/Momoka.Shell/Views/MusicPlayerPage.xaml.cs)，Open；[ShellPage.Music.cs](../src/Momoka.Shell/Views/ShellPage.Music.cs)，HideCoveredContent |
+| 侧栏媒体库预览 | SurfaceMotion 横向：从栏边滑入 180ms、退回栏边淡出 140ms，横移只走 8 DIP 的 PreviewRailGap；淡出中不接指针、封面淡完再清，换库整块重新滑入；外壳离树当场收起 | [ShellPage.LibraryPreview.cs](../src/Momoka.Shell/Views/ShellPage.LibraryPreview.cs)，PreviewMotion、HideLibraryPreviewNow |
+| 外壳提示条 | ToastPresence：沿用 SurfaceMotion 180/140ms，从上方轻落、往上淡出，落定后才关 InfoBar；指针悬停或焦点在内时暂停 6 秒倒计时，两者都离开后重新给满 | [ToastPresence.cs](../src/Momoka.Shell/Views/ToastPresence.cs)；[ShellPage.xaml.cs](../src/Momoka.Shell/Views/ShellPage.xaml.cs)，_toast、Toast |
+| 加载流光 | Shimmer 的 Composition 循环扫光；MotionPreferenceWatch 同时听应用「界面动画」与 Windows「动画效果」，只在上树且 IsActive 时观察，按代次丢弃 Stop 之后的旧通知 | [Shimmer.xaml.cs](../src/Momoka.Shell/Views/Shimmer.xaml.cs)；[MotionPreferenceWatch.cs](../src/Momoka.Shell/Views/MotionPreferenceWatch.cs) |
+| 详情与订阅详情分区 | VisibilityReveal 附加属性：收起变回显示时 160ms / 8 DIP 淡入；同一调度轮里收起又显示不补入场，复位排到下一轮，排不进时立即复位 | [VisibilityReveal.cs](../src/Momoka.Shell/Views/VisibilityReveal.cs)；DetailPage.xaml、MoviePilotSubscriptionPage.xaml 的分区根 |
+| 换来源、换标签、换页签、日历翻月 | HomeMotion.Reveal 150ms / 6 DIP 上升，只在用户操作换出新内容时播，进页、返回、刷新和屏上没有变化时不播；日历换月走 RevealHorizontally ±8 DIP（往后翻从右侧），同月只换来源或类型时 6 DIP 上升，由 MoviePilotCalendarLayout.RevealOffset 决定 | [LibraryPage.xaml.cs](../src/Momoka.Shell/Views/LibraryPage.xaml.cs)，RevealSource；[MoviePilotSubscriptionsPage.xaml.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionsPage.xaml.cs)；[MoviePilotSubscriptionEditor.xaml.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml.cs)；[MoviePilotCalendarPage.xaml.cs](../src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml.cs)，RevealAfter |
+| 音乐页歌词 | LyricMotion：换句时新句由暗转亮、旧句由亮转暗，220ms 缓出，播完露出绑定值；当前句平滑滚到行首，开页、换曲和刚装好歌词直接定位，拿不到容器时退回 ScrollIntoView | [LyricMotion.cs](../src/Momoka.Shell/Views/LyricMotion.cs)；[MusicPlayerPage.xaml.cs](../src/Momoka.Shell/Views/MusicPlayerPage.xaml.cs) |
+| 商店预告片 | StoreTrailerPresence：起播在剧照上淡入 200ms，盖满后才收剧照；用户关闭时先摆回剧照，淡出 150ms 后才停播；其余停播路径当场停；只动不透明度 | [StoreTrailerPresence.cs](../src/Momoka.Shell/Views/StoreTrailerPresence.cs)；[DetailPage.StoreTrailer.cs](../src/Momoka.Shell/Views/DetailPage.StoreTrailer.cs)；[MoviePilotSubscriptionPage.Trailer.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.Trailer.cs) |
+| 诊断页实时日志 | 显式空 TransitionCollection，去掉 ListView 默认样式的 AddDelete、Content、Reorder、Entrance 系统过渡（它们只听 Windows 的动画开关） | [DiagnosticsPage.xaml](../src/Momoka.Shell/Views/DiagnosticsPage.xaml)，DiagnosticsLogList |
 
 原生属性过渡在属性变更时补间；Toolkit Show/Hide 在显隐切换时启动动画；SurfaceMotion 还承接退出回调。三者职责不同，不能仅凭“隐式”名称替换。尤其不能丢掉退出后收起容器、关闭命中和归还焦点的现有逻辑。
+
+2026-12-01 动效审查批次另定了两条通用规则。程序化滚动（ChangeView、ScrollTo/ScrollBy、StartBringIntoView 与 StartBringItemIntoView）要么显式关动画，要么按 HomeMotion.AnimationsEnabled 决定是否平滑，页面契约的 MotionWiringTests 扫描 Shell/Views 的全部 .cs。ImageArrivalFade 的画刷版本也带内容身份：同一身份换位图直接落定，换内容或清空后才淡入。
 
 StickyHeader 注释中的原始参考来源是 Gallery 2.10.0 / `7b4314a`；本文另外核对的 `6de91fe` 是比较依据，不改写其复制来源。
 
@@ -303,6 +314,7 @@ Gallery 的具体 LottieLogo1 生成源码使用 CanvasPathBuilder / CanvasGeome
 | S2 | `b03668b`、`5669199` 与工具收尾 | Browse 32/32；Navigation 10/10；HomeFold 71/71 | Entrance 仅探针候选；中途关闭实帧仍移动 | 保留 Suppress + 原轻淡入，未采用原生迁移；详细门槛/历史见 Git 提交历史 | 有依据保留原方案 |
 | S3 | `4b9ed43` | UiMotion80/80；Priority35/35；Sticky58/58；Rows46/46；SettingsProbe36/36 | motion5/5；悬浮卡真实客户区/页宽1000、760、360一致，静态截图已目视 | 其他表面核对保留；物理输入/Windows事件/资源测量待交付 | 已实施/核对保留 |
 | S4 | 原生工具 `5669199`、`bbb9509`、`49714bc`；快进合入master `d8d8d00` | PageContract276/276；工具29/29；Shell0警告0错误 | 首轮3/5与隐藏启动失败原档保留；可见motion5/5，PID33304 | 台账记录本批交付范围；本任务辅助树收尾，发布另行授权 | 已合入，待交付 |
+| 12-01 审查 | 分支 `claude/interesting-rubin-0d4997`，基于 `5cdbaad`：`ef76aa0`、`5039637`、`29efd8b`、`1e203e8`、`e560d27`、`87f34d5`、`e3aa9cc`、`582ded0`、`b74604e`、`7fd09be`、`da613d5`、`ba1eff9` | 发布件为 `6468398`。UiMotion 153/153、PageContract 467/467、SidebarPreview 59/59、SearchLifetime 58/58、SettingsProbe 43/43，另 15 套受影响专项全过。主测试 5456/5456，quality 9/9 | 十个分区 134/165，门禁退出 1。诊断日志与侧栏媒体库预览断言通过，商店网页预告阶段超时。详见 [PROGRESS](../PROGRESS.md) | 详情悬浮卡和 MoviePilot 订阅详情模式切换超时待定向复验，逐帧观感与真实输入待验。登录步骤已移出范围。播放页 CompositionTarget 过渡、HomeMotion 全局时长与缓动、MoviePilot 搜索面板嵌套淡入暂缓 | 未合并，探针门禁未通过 |
 
 原始施工任务模板：“按 WinUI动效施工文档.md 从 S0 开始，依次完成默认批次，暂缓项不做；分支完成后按项目规则合并，交付另行要求。”用户已开始本次施工；模板保留供复核范围，不能代替下面记录的执行事实。
 

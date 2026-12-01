@@ -89,6 +89,24 @@ namespace Microsoft.UI.Xaml
     {
         public bool AnimationDesired { get; set; }
     }
+    // 提示条倒计时边界：只记开停；Fire 模拟到点（停着的计时器不报到点）。
+    public sealed class DispatcherTimer
+    {
+        public TimeSpan Interval { get; set; }
+        public bool IsEnabled { get; private set; }
+        public int Starts { get; private set; }
+        public event EventHandler<object>? Tick;
+        public void Start()
+        {
+            IsEnabled = true;
+            Starts++;
+        }
+        public void Stop() => IsEnabled = false;
+        public void Fire()
+        {
+            if (IsEnabled) Tick?.Invoke(this, new());
+        }
+    }
     public sealed class BringIntoViewRequestedEventArgs : EventArgs
     {
         public bool Handled { get; set; }
@@ -404,7 +422,19 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Grid : FrameworkElement;
     public sealed class ScrollView : FrameworkElement;
     public sealed class Button : FrameworkElement;
-    public sealed class ScrollViewer : FrameworkElement;
+    // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
+    public sealed class ScrollViewer : FrameworkElement
+    {
+        public double VerticalOffset { get; set; }
+        public double ScrollableHeight { get; set; }
+        public bool AcceptChangeView { get; set; } = true;
+        public List<(double? Horizontal, double? Vertical, float? Zoom, bool DisableAnimation)> ChangeViewCalls { get; } = [];
+        public bool ChangeView(double? horizontalOffset, double? verticalOffset, float? zoomFactor, bool disableAnimation)
+        {
+            ChangeViewCalls.Add((horizontalOffset, verticalOffset, zoomFactor, disableAnimation));
+            return AcceptChangeView;
+        }
+    }
 
     public sealed class ContentPresenter : FrameworkElement
     {
@@ -488,7 +518,9 @@ namespace Microsoft.UI.Xaml.Media
     public abstract class Transform : DependencyObject;
     public sealed class TranslateTransform : Transform
     {
+        public static DependencyProperty XProperty { get; } = new("X", 0d);
         public static DependencyProperty YProperty { get; } = new("Y", 0d);
+        public double X { get => (double)GetValue(XProperty)!; set => SetValue(XProperty, value); }
         public double Y { get => (double)GetValue(YProperty)!; set => SetValue(YProperty, value); }
     }
     public sealed class ScaleTransform : Transform

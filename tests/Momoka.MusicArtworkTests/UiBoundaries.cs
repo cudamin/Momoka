@@ -150,6 +150,8 @@ namespace Momoka.Shell.Views
     {
         internal static int Living { get; private set; }
         private readonly Microsoft.UI.Xaml.Controls.Image _image = Track(image);
+        // 生产 CardArtwork 传入当前项身份；替身只记生命周期，不复刻淡入判定（判定在 DetailImageArrivalTests）。
+        internal ImageArrivalFade(Microsoft.UI.Xaml.Controls.Image image, Func<object?> contentIdentity) : this(image) => GC.KeepAlive(contentIdentity);
         private static Microsoft.UI.Xaml.Controls.Image Track(Microsoft.UI.Xaml.Controls.Image image) { Living++; return image; }
         internal void Stop() { }
         public void Dispose() { Living--; GC.KeepAlive(_image); }

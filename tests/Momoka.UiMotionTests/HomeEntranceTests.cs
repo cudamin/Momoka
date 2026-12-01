@@ -68,6 +68,46 @@ internal static class HomeEntranceTests
             Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
         });
 
+        Test("横向淡入：位移为正从右侧滑入、为负从左侧，纵向不动，落定归零（日历翻月）", () =>
+        {
+            foreach (var distance in new[] { 8d, -8d })
+            {
+                Reset();
+                var element = new FrameworkElement();
+                HomeMotion.RevealHorizontally(element, 0, 150, distance);
+                var drift = (TranslateTransform)element.RenderTransform!;
+                Assert.Equal(0d, element.Opacity);
+                Assert.Equal(distance, drift.X);
+                Assert.Equal(0d, drift.Y);
+                Storyboard.Advance(75);
+                Assert.True(element.Opacity is > 0 and < 1, "淡入中途不透明度应在 0 与 1 之间");
+                Assert.True(Math.Abs(drift.X) is > 0 and < 8 && Math.Sign(drift.X) == Math.Sign(distance), "横移途中应停在起点与 0 之间，方向不变");
+                Assert.Equal(0d, drift.Y, "横向淡入不该动纵向位移");
+                Storyboard.Advance(75);
+                Assert.Equal(1d, element.Opacity);
+                Assert.Equal(0d, drift.X);
+                Assert.Equal(0, Storyboard.Count);
+            }
+        });
+
+        Test("横向淡入中途换成纵向淡入：横移先归零，不停在半路", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            HomeMotion.RevealHorizontally(element, 0, 150, 8);
+            Storyboard.Advance(75);
+            HomeMotion.Reveal(element, 0, 150, 6);
+            var drift = (TranslateTransform)element.RenderTransform!;
+            Assert.Equal(0d, drift.X, "纵向淡入接手后横移没有归零");
+            Assert.Equal(6d, drift.Y);
+            Assert.Equal(1, Storyboard.Count);
+            Storyboard.Advance(150);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, drift.X);
+            Assert.Equal(0d, drift.Y);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
         Test("货架只动画已实现模板，缺目标不强制实现且回收取消等待", () =>
         {
             Reset();

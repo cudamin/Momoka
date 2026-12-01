@@ -9,7 +9,7 @@ using Windows.UI.ViewManagement;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// 页面和货架的短促进场：淡入配合轻上浮，只动 Opacity 与 RenderTransform，不改变布局或可见性。
+/// 页面和货架的短促进场：淡入配合轻上浮（左右翻页的内容改走横向），只动 Opacity 与 RenderTransform，不改变布局或可见性。
 /// 系统关闭动画时直接落定；重新播放、离树和播放结束都清掉旧动画，虚拟化容器不会带回半透明状态。
 /// </summary>
 internal static class HomeMotion
@@ -42,7 +42,7 @@ internal static class HomeMotion
     /// <summary>
     /// 进场动画真正落在的元素：ItemsRepeater 直接子的第一个视觉孩子（模板根）。直接子本身 —— 不管是
     /// 框架包的 ContentPresenter 还是模板根被直接当直接子用 —— 是框架 arrange/viewport 要操纵的对象，
-    /// 碰不得（见 <see cref="Reveal"/> 里的占用冲突）。模板还没应用（直接子没有视觉孩子）时返回
+    /// 碰不得（见 <see cref="Play"/> 里的占用冲突）。模板还没应用（直接子没有视觉孩子）时返回
     /// null，调用方放弃这一次动画：宁可少一段入场，不可碰直接子。Reveal/Stop 一律经由这里拿目标，
     /// 别处不许再摸 Repeater 的直接子。
     /// <para>
@@ -121,6 +121,16 @@ internal static class HomeMotion
     }
 
     internal static void Reveal(FrameworkElement element, int delay, int durationMs = DurationMs, double distance = 20)
+        => Play(element, delay, durationMs, distance, horizontal: false);
+
+    /// <summary>
+    /// 横向的同一段淡入：位移为正从右侧滑入，为负从左侧。给左右箭头翻页的内容用（日历翻月），方向跟着用户按的
+    /// 那只箭头；打断、离树与关动画的落定和纵向那一段相同，只把横移归零，纵向位移不碰。
+    /// </summary>
+    internal static void RevealHorizontally(FrameworkElement element, int delay, int durationMs, double distance)
+        => Play(element, delay, durationMs, distance, horizontal: true);
+
+    private static void Play(FrameworkElement element, int delay, int durationMs, double distance, bool horizontal)
     {
         Stop(element);
         if (element.XamlRoot is null || !AnimationsEnabled || durationMs <= 0) return;
@@ -133,7 +143,11 @@ internal static class HomeMotion
         // Storyboard：Opacity 与 RenderTransform 都不参与布局、不占用 composition，与 HomeBanner 的
         // Rise/Push 同一条路。
         var drift = DriftFor(element);
-        if (drift is not null) drift.Y = distance;
+        if (drift is not null)
+        {
+            if (horizontal) drift.X = distance;
+            else drift.Y = distance;
+        }
         element.Opacity = 0;
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -155,7 +169,7 @@ internal static class HomeMotion
 
         if (drift is not null)
         {
-            var rise = new DoubleAnimation
+            var shift = new DoubleAnimation
             {
                 From = distance,
                 To = 0,
@@ -163,12 +177,12 @@ internal static class HomeMotion
                 BeginTime = begin,
                 EasingFunction = ease,
             };
-            Storyboard.SetTarget(rise, drift);
-            Storyboard.SetTargetProperty(rise, "Y");
-            board.Children.Add(rise);
+            Storyboard.SetTarget(shift, drift);
+            Storyboard.SetTargetProperty(shift, horizontal ? "X" : "Y");
+            board.Children.Add(shift);
         }
 
-        var motion = new Motion(element, board);
+        var motion = new Motion(element, board, horizontal);
         Active.Add(element, motion);
         try
         {
@@ -219,7 +233,10 @@ internal static class HomeMotion
         Active.Remove(element);
         motion.Stop();
         element.Opacity = 1;
-        if (element.RenderTransform is TranslateTransform drift) drift.Y = 0;
+        if (element.RenderTransform is not TranslateTransform drift) return;
+        // 只归零这一段动过的那条轴，另一条轴原样留给别的调用方。
+        if (motion.Horizontal) drift.X = 0;
+        else drift.Y = 0;
     }
 
     private static void OnUnloaded(object sender, RoutedEventArgs e)
@@ -270,12 +287,16 @@ internal static class HomeMotion
         private readonly Storyboard _board;
         private readonly EventHandler<object> _completed;
 
-        internal Motion(FrameworkElement element, Storyboard board)
+        internal Motion(FrameworkElement element, Storyboard board, bool horizontal)
         {
             _element = element;
             _board = board;
+            Horizontal = horizontal;
             _completed = (_, _) => StopCurrent();
         }
+
+        /// <summary>这一段动的是横移（X）而不是上浮（Y）；落定时只归零这一条轴。</summary>
+        internal bool Horizontal { get; }
 
         internal void Start()
         {

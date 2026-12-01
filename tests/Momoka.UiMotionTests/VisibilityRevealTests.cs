@@ -8,8 +8,8 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 绑定的 Visibility 面板入场：只响应收起后再次显示的那一次，退出立即复位，
-/// 关动画、离树和别的 RenderTransform 都不抢元素自己的状态。
+/// 绑定的 Visibility 面板入场：只响应收起上屏后再次显示的那一次，同一轮里收起又显示不补入场；
+/// 收起上屏即复位，关动画、离树和别的 RenderTransform 都不抢元素自己的状态。
 /// </summary>
 internal static class VisibilityRevealTests
 {
@@ -23,7 +23,7 @@ internal static class VisibilityRevealTests
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0, Storyboard.Count);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             Assert.Equal(1d, element.Opacity);
 
             element.Visibility = Visibility.Visible;
@@ -42,13 +42,85 @@ internal static class VisibilityRevealTests
             Assert.Equal(0, Storyboard.Count);
         });
 
-        Test("面板收起打断入场并立即复位", () =>
+        Test("面板收起上屏后打断入场并复位", () =>
         {
             Reset();
             var element = new FrameworkElement();
             VisibilityReveal.SetIsEnabled(element, true);
+            Hide(element);
+            element.Visibility = Visibility.Visible;
+            Storyboard.Advance(40);
+            Assert.True(element.Opacity is > 0 and < 1);
+
+            Hide(element);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, ((TranslateTransform)element.RenderTransform!).Y);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
+        Test("同一轮里收起又显示不补入场", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            VisibilityReveal.SetIsEnabled(element, true);
+
+            // 视图模型先清空再填回同一排：两次通知落在同一轮，屏上从没少过这块。
             element.Visibility = Visibility.Collapsed;
             element.Visibility = Visibility.Visible;
+            element.Visibility = Visibility.Collapsed;
+            element.Visibility = Visibility.Visible;
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0, Storyboard.Count);
+            Assert.Equal(1, element.DispatcherQueue.PendingCount);
+            element.DispatcherQueue.Drain();
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0, Storyboard.Count);
+
+            // 真收起过一轮，下一次显示照常从下方淡入。
+            Hide(element);
+            element.Visibility = Visibility.Visible;
+            Assert.Equal(1, Storyboard.Count);
+            Assert.Equal(0d, element.Opacity);
+            Storyboard.Advance(VisibilityReveal.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+        });
+
+        Test("入场途中同一轮收起又显示，入场接着播完", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            VisibilityReveal.SetIsEnabled(element, true);
+            Hide(element);
+            element.Visibility = Visibility.Visible;
+            Storyboard.Advance(40);
+            var opacity = element.Opacity;
+            var drift = (TranslateTransform)element.RenderTransform!;
+            var y = drift.Y;
+            Assert.True(opacity is > 0 and < 1, $"中途不透明度 {opacity}");
+
+            element.Visibility = Visibility.Collapsed;
+            element.Visibility = Visibility.Visible;
+            element.DispatcherQueue.Drain();
+            Assert.Equal(opacity, element.Opacity);
+            Assert.Equal(y, drift.Y);
+            Assert.Equal(1, Storyboard.Count);
+
+            Storyboard.Advance(VisibilityReveal.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, drift.Y);
+            Assert.Equal(0, Storyboard.Count);
+        });
+
+        Test("排不进下一轮时收起立即复位，下一次显示照常淡入", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            element.DispatcherQueue.RejectEnqueue = true;
+            VisibilityReveal.SetIsEnabled(element, true);
+
+            element.Visibility = Visibility.Collapsed;
+            element.Visibility = Visibility.Visible;
+            Assert.Equal(1, Storyboard.Count);
             Storyboard.Advance(40);
             Assert.True(element.Opacity is > 0 and < 1);
 
@@ -65,7 +137,7 @@ internal static class VisibilityRevealTests
             VisibilityReveal.SetIsEnabled(element, true);
             HomeMotion.ApplyPreference(false);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0, Storyboard.Count);
@@ -77,7 +149,7 @@ internal static class VisibilityRevealTests
             var element = new FrameworkElement { XamlRoot = null };
             VisibilityReveal.SetIsEnabled(element, true);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0, Storyboard.Count);
@@ -90,7 +162,7 @@ internal static class VisibilityRevealTests
             var element = new FrameworkElement { RenderTransform = scale };
             VisibilityReveal.SetIsEnabled(element, true);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.True(ReferenceEquals(scale, element.RenderTransform));
             Assert.Equal(0d, element.Opacity);
@@ -107,7 +179,7 @@ internal static class VisibilityRevealTests
             VisibilityReveal.SetIsEnabled(element, false);
             Assert.Equal(0, element.PropertySubscriptionCount);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0, Storyboard.Count);
@@ -120,7 +192,7 @@ internal static class VisibilityRevealTests
             VisibilityReveal.SetIsEnabled(element, true);
             UISettings.SetAnimationsEnabled(false);
 
-            element.Visibility = Visibility.Collapsed;
+            Hide(element);
             element.Visibility = Visibility.Visible;
             Assert.Equal(1d, element.Opacity);
             Assert.Equal(0, Storyboard.Count);
@@ -129,8 +201,17 @@ internal static class VisibilityRevealTests
 
     private static void Reset()
     {
+        // 前一项断言失败时可能留着没播完的入场：先把时钟走完，让它退掉系统动画订阅，不连累后面各项。
+        Storyboard.Advance(1000);
         Storyboard.Reset();
         UISettings.Reset();
         HomeMotion.ApplyPreference(true);
+    }
+
+    /// <summary>收起并让这一轮结束：收起已经上屏，下一次显示才算重新出现。</summary>
+    private static void Hide(FrameworkElement element)
+    {
+        element.Visibility = Visibility.Collapsed;
+        element.DispatcherQueue.Drain();
     }
 }

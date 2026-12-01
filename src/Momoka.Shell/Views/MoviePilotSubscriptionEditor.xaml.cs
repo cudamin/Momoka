@@ -137,9 +137,15 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         if (BasicFields is null || AdvancedFields is null) return;
         CollapseChoicePanels();
         var advanced = sender.SelectedItem == AdvancedTab;
+        // 只有原先收着的那一组才算换了页签：初始化那一次选中「基础」、选回当前页签都不播。
+        var shown = advanced ? AdvancedFields : BasicFields;
+        var switched = shown.Visibility != Visibility.Visible;
         BasicFields.Visibility = advanced ? Visibility.Collapsed : Visibility.Visible;
         AdvancedFields.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
-        EditorScroll.ChangeView(null, 0, null);
+        // 回顶跟着动画开关走：关了动画就直接跳，不滚过去（同 ShelfStrip 翻页）。
+        EditorScroll.ChangeView(null, 0, null, disableAnimation: !HomeMotion.AnimationsEnabled);
+        // 新露面的那一组字段从下方 6 DIP 淡入 150ms，与其它换标签同档（2026-12-01 动效审查）。
+        if (switched) HomeMotion.Reveal(shown, 0, 150, 6);
     }
     private async void OnRetry(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
     private void OnClearFilters(object sender, RoutedEventArgs args) { foreach (var row in ViewModel.FilterGroups) row.Selected = false; }
@@ -156,7 +162,7 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         DispatcherQueue.TryEnqueue(() =>
         {
             if (rotation.Angle == 180 && panel.IsLoaded)
-                panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+                panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
         });
     }
     private void OnEditorPointerPressed(object sender, PointerRoutedEventArgs args)

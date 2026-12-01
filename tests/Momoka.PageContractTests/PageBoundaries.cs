@@ -149,7 +149,7 @@ namespace Momoka.Shell.Views
 
     // 墙视图的边界替身：只记录宿主页面交给它的接线与轮询收放信号，不创建 WinUI 控件或定时器。
     // 真实 DispatcherTimer 的启停住在墙视图 code-behind，由运行期 UI 探针覆盖，不在本契约项目证明。
-    internal sealed class MoviePilotSubscriptionWallView
+    internal sealed class MoviePilotSubscriptionWallView : Microsoft.UI.Xaml.FrameworkElement
     {
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public int Attaches { get; private set; }
@@ -207,12 +207,20 @@ namespace Momoka.Shell.Views
         }
     }
 
-    internal sealed class MoviePilotSubscriptionPopularView
+    internal sealed class MoviePilotSubscriptionPopularView : Microsoft.UI.Xaml.FrameworkElement
     {
         public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
         public MoviePilotPopularViewModel ViewModel { get; } = new();
         public int Refreshes { get; private set; }
         public void Refresh() => Refreshes++;
+    }
+
+    // 换标签淡入的记账替身：只记下页面要求哪一块淡入、多长多远；真实时间轴由 UiMotionTests 用生产代码证明。
+    internal static class HomeMotion
+    {
+        internal static List<(Microsoft.UI.Xaml.FrameworkElement Element, int Delay, int DurationMs, double Distance)> Reveals { get; } = [];
+        internal static void Reveal(Microsoft.UI.Xaml.FrameworkElement element, int delay, int durationMs, double distance) =>
+            Reveals.Add((element, delay, durationMs, distance));
     }
 
     public sealed partial class MoviePilotSubscriptionsPage
@@ -277,6 +285,12 @@ namespace Momoka.Shell.Views
             };
             OnTabClicked(sender, new Microsoft.UI.Xaml.RoutedEventArgs());
         }
+        internal Microsoft.UI.Xaml.FrameworkElement ContractPanel(string tab) => tab switch
+        {
+            "detail" => DetailPanel,
+            "popular" => Popular,
+            _ => Wall
+        };
         internal void ContractScrollToEnd() => OnScrollerViewChanged(Scroller, new());
         internal void ContractNavigateTo(object? request) => OnNavigatedTo(new(request));
         internal void ContractNavigateFrom() => OnNavigatedFrom(new(null));

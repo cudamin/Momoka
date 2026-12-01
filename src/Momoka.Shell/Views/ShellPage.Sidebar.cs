@@ -91,7 +91,7 @@ public sealed partial class ShellPage
             SidebarResizeGrip.Cursor = null;
             _sidebarResizeCursor?.Dispose();
             _sidebarResizeCursor = null;
-            HideLibraryPreview();
+            HideLibraryPreviewNow();
         };
     }
 

@@ -70,6 +70,22 @@ internal static class MoviePilotCalendarLayoutTests
             Assert.Equal(0, MoviePilotCalendarLayout.VisibleCount(-1, expanded: true));
         });
 
+        Test("日历换内容淡入方向：往后翻从右侧、往前翻从左侧，同月换内容从下方，没变不播", () =>
+        {
+            var november = new DateOnly(2026, 11, 1);
+            Assert.Equal((8d, 0d), MoviePilotCalendarLayout.RevealOffset(november, new DateOnly(2026, 12, 1), contentChanged: false));
+            Assert.Equal((-8d, 0d), MoviePilotCalendarLayout.RevealOffset(november, new DateOnly(2026, 10, 1), contentChanged: false));
+            // 跨年的两个方向，以及「今天」一次跳过好几个月，都只看先后。
+            Assert.Equal((8d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2026, 12, 1), new DateOnly(2027, 1, 1), contentChanged: false));
+            Assert.Equal((-8d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2027, 1, 1), new DateOnly(2026, 12, 1), contentChanged: false));
+            Assert.Equal((8d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2025, 3, 1), november, contentChanged: true));
+            Assert.Equal((0d, 6d), MoviePilotCalendarLayout.RevealOffset(november, november, contentChanged: true));
+            Assert.Equal((0d, 0d), MoviePilotCalendarLayout.RevealOffset(november, november, contentChanged: false));
+            // 按月比较：同一个月里的两天不算翻月，月末到下月初才算。
+            Assert.Equal((0d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2026, 11, 3), new DateOnly(2026, 11, 28), contentChanged: false));
+            Assert.Equal((-8d, 0d), MoviePilotCalendarLayout.RevealOffset(new DateOnly(2026, 11, 1), new DateOnly(2026, 10, 31), contentChanged: false));
+        });
+
         Test("日历自适应：海报随列宽重排，极窄时给标题让出整列", () =>
         {
             foreach (var width in new[] { 0d, 20, 42, 61.9, 62, 63, 99, 100, 119.9, 120, 121, 149.9, 150, 179.9, 180, 200, 400 })

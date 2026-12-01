@@ -343,12 +343,12 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
         Grid.SetColumnSpan(MonthTitle, compact ? 2 : 1);
     }
 
-    private void OnPreviousMonth(object sender, RoutedEventArgs e) => ViewModel.MoveMonth(-1);
-    private void OnNextMonth(object sender, RoutedEventArgs e) => ViewModel.MoveMonth(1);
+    private void OnPreviousMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(-1));
+    private void OnNextMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(1));
 
     private void OnToday(object sender, RoutedEventArgs e)
     {
-        ViewModel.Today();
+        RevealAfter(ViewModel.Today);
         if (!_days.TryGetValue(ViewModel.SelectedDate, out var cell)) return;
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
@@ -372,12 +372,30 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
     private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_request is not null && !_syncingSelections && CalendarSources.SelectedIndex >= 0)
-            ViewModel.SelectSource((CalendarSource)CalendarSources.SelectedIndex);
+            RevealAfter(() => ViewModel.SelectSource((CalendarSource)CalendarSources.SelectedIndex));
     }
 
     private void OnMediaTypeChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_request is not null && !_syncingSelections && MediaType.SelectedIndex >= 0) ViewModel.MediaType = MediaType.SelectedIndex;
+        if (_request is not null && !_syncingSelections && MediaType.SelectedIndex >= 0)
+            RevealAfter(() => ViewModel.MediaType = MediaType.SelectedIndex);
+    }
+
+    /// <summary>
+    /// 用户翻月、回到今天、换来源或换类型之后，按屏上月历实际换了什么让整张月历淡入 150ms（2026-12-01 动效审查）：
+    /// 换了月份沿左右箭头的方向横移进来，同一个月换了来源或类型从下方轻升，方向与位移见
+    /// <see cref="MoviePilotCalendarLayout.RevealOffset"/>。进页、刷新与读取落定不经过这里。
+    /// </summary>
+    private void RevealAfter(Action change)
+    {
+        var month = _renderedMonth;
+        var source = _renderedSource;
+        var type = _renderedType;
+        change();
+        var (across, rise) = MoviePilotCalendarLayout.RevealOffset(month, _renderedMonth,
+            _renderedSource != source || _renderedType != type);
+        if (across != 0) HomeMotion.RevealHorizontally(MonthGrid, 0, 150, across);
+        else if (rise != 0) HomeMotion.Reveal(MonthGrid, 0, 150, rise);
     }
 
     private sealed class DayCell(Border surface, StackPanel cards, Button more, StackPanel extraCards)

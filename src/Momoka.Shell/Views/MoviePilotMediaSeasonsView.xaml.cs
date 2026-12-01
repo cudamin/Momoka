@@ -49,7 +49,8 @@ public sealed partial class MoviePilotMediaSeasonsView : UserControl
         {
             if (ViewModel.Seasons[index].Files is null) continue;
             ViewModel.Seasons[index].Expanded = true;
-            if (MediaSeasonList.GetOrCreateElement(index) is FrameworkElement container) container.StartBringIntoView();
+            if (MediaSeasonList.GetOrCreateElement(index) is FrameworkElement container)
+                container.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
             return;
         }
     }
