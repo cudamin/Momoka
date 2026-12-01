@@ -90,6 +90,30 @@ internal static class MotionWiringTests
                     Assert.False(code.Contains("GetElementVisual(" + name + ")", StringComparison.Ordinal), name + " 的合成视觉另有动画");
                 }
             });
+        Test("歌词跟唱：换句经 LyricMotion 明暗交接、平滑滚到行首，开页与换曲直接定位，模板不另挂隐式过渡", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
+            var changed = Between(source, "            case nameof(MusicPlaybackViewModel.ActiveLyric):", "break;");
+            Assert.True(changed.IndexOf("LightActiveLyric();", StringComparison.Ordinal) is >= 0 and var light
+                && light < changed.IndexOf("ScrollToActive();", StringComparison.Ordinal), "换句要先交接明暗再滚动");
+            var lighting = Between(source, "    private void LightActiveLyric()", "    private UIElement? LyricText(");
+            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible) return;", lighting);
+            Assert.Contains("LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);", lighting);
+            Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
+            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text }", source);
+            var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
+            Assert.Contains("if (force || !LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement))", scroll);
+            Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
+
+            var xaml = XDocument.Load(Path.Combine(views, "MusicPlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var list = xaml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "LyricsList");
+            var text = list.Descendants().Single(element => element.Name.LocalName == "TextBlock");
+            Assert.Equal("{x:Bind ActiveOpacity, Mode=OneWay}", (string?)text.Attribute("Opacity"));
+            Assert.False(list.Descendants().Any(element => element.Name.LocalName.EndsWith(".OpacityTransition", StringComparison.Ordinal)),
+                "歌词行另挂了隐式透明度过渡，列表重填和回收复用时也会播");
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)
@@ -155,6 +179,16 @@ internal static class MotionWiringTests
         }
         if (arguments[current..].Trim().Length > 0) parts.Add(arguments[current..]);
         return parts;
+    }
+
+    /// <summary>源码里从 <paramref name="start"/> 到其后第一个 <paramref name="end"/> 之间的一段；找不到即失败。</summary>
+    private static string Between(string source, string start, string end)
+    {
+        var first = source.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(first >= 0, "找不到 " + start.Trim());
+        var last = source.IndexOf(end, first + start.Length, StringComparison.Ordinal);
+        Assert.True(last >= 0, "找不到 " + end.Trim());
+        return source[first..last];
     }
 
     private static int Occurrences(string source, string text)

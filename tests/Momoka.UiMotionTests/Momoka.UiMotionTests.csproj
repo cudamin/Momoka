@@ -18,6 +18,7 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\ShellPage.SidebarMotion.cs" Link="Production\ShellPage.SidebarMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\MotionPreferenceWatch.cs" Link="Production\MotionPreferenceWatch.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\ToastPresence.cs" Link="Production\ToastPresence.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\LyricMotion.cs" Link="Production\LyricMotion.cs" />
     </ItemGroup>
     <UsingTask TaskName="ExtractShelfFocus" TaskFactory="RoslynCodeTaskFactory"
                AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using CommunityToolkit.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -29,6 +30,7 @@ public sealed partial class MusicPlayerPage : UserControl
     private bool _seeking;
     private bool _enteredFull;
     private long _lyricsPauseUntil;
+    private MusicLyricLine? _litLyric;
     private (long Intent, long Track, long Generation) _scrubOwner;
 
     internal event Action? CollapseRequested;
@@ -175,6 +177,7 @@ public sealed partial class MusicPlayerPage : UserControl
         switch (args.PropertyName)
         {
             case nameof(MusicPlaybackViewModel.ActiveLyric):
+                LightActiveLyric();
                 ScrollToActive();
                 break;
             case nameof(MusicPlaybackViewModel.Title):
@@ -188,8 +191,26 @@ public sealed partial class MusicPlayerPage : UserControl
     }
 
     /// <summary>
+    /// 换句时两行明暗交接：亮暗由绑定写定，这里只补一段从另一档过来的过渡（见 <see cref="LyricMotion"/>）。
+    /// 换曲或停止把正在唱的那一句清空时不播，页面收着时也不播。
+    /// </summary>
+    private void LightActiveLyric()
+    {
+        var previous = _litLyric;
+        _litLyric = ViewModel.ActiveLyric;
+        if (_litLyric is null || Visibility != Visibility.Visible) return;
+        if (previous is not null) LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);
+        LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);
+    }
+
+    /// <summary>这一句已经实现的那一行文字；不在列表里或还没实现时为空。</summary>
+    private UIElement? LyricText(MusicLyricLine line) =>
+        LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text } ? text : null;
+
+    /// <summary>
     /// 把正在唱的那一句送进视野。用户刚刚自己滚过就等一会儿再接管，免得每换一句都把人拽回来。
     /// 纯文本歌词没有「正在唱」，这里退到第一句，只保证换曲后回到开头。
+    /// 换句时跟着滑过去；开页、换曲和刚装好歌词是重新定位，直接跳到位。
     /// </summary>
     private void ScrollToActive(bool force = false)
     {
@@ -197,7 +218,11 @@ public sealed partial class MusicPlayerPage : UserControl
         var line = ViewModel.ActiveLyric ?? (ViewModel.Lyrics.Count > 0 ? ViewModel.Lyrics[0] : null);
         if (line is null) return;
         if (!force && Environment.TickCount64 < _lyricsPauseUntil) return;
-        try { LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading); }
+        try
+        {
+            if (force || !LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement))
+                LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);
+        }
         catch (Exception) { /* 列表还没量过时平台会拒绝，下一次换句再试。 */ }
     }
 

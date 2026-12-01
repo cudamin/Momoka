@@ -36,7 +36,11 @@ public sealed class MusicLyricLine : INotifyPropertyChanged
     }
 
     /// <summary>正在唱的那一句整亮，其余压到三成多 —— 与飞牛音乐播放页的歌词栏同一档对比。</summary>
-    public double ActiveOpacity => _active ? 1 : 0.38;
+    public double ActiveOpacity => _active ? LitOpacity : DimOpacity;
+
+    /// <summary>亮、暗两档的数值；页面换句补过渡时从另一档过来。</summary>
+    public const double LitOpacity = 1;
+    public const double DimOpacity = 0.38;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 }

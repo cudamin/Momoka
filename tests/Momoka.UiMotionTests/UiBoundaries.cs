@@ -422,7 +422,19 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Grid : FrameworkElement;
     public sealed class ScrollView : FrameworkElement;
     public sealed class Button : FrameworkElement;
-    public sealed class ScrollViewer : FrameworkElement;
+    // 歌词跟唱边界：只记 ChangeView 的落点与是否关动画；AcceptChangeView 模拟平台不接。
+    public sealed class ScrollViewer : FrameworkElement
+    {
+        public double VerticalOffset { get; set; }
+        public double ScrollableHeight { get; set; }
+        public bool AcceptChangeView { get; set; } = true;
+        public List<(double? Horizontal, double? Vertical, float? Zoom, bool DisableAnimation)> ChangeViewCalls { get; } = [];
+        public bool ChangeView(double? horizontalOffset, double? verticalOffset, float? zoomFactor, bool disableAnimation)
+        {
+            ChangeViewCalls.Add((horizontalOffset, verticalOffset, zoomFactor, disableAnimation));
+            return AcceptChangeView;
+        }
+    }
 
     public sealed class ContentPresenter : FrameworkElement
     {

@@ -331,6 +331,7 @@ internal static class Program
         MusicBarMotionTests.Register();
         MotionPreferenceWatchTests.Register();
         ToastPresenceTests.Register();
+        LyricMotionTests.Register();
 
         var result = Run();
         Reset();

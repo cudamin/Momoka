@@ -52,3 +52,4 @@ CardArtworkIdentityTests原样执行CardItem.EnsurePosterAsync：冷下载记录
 实际 WinUI / Mica / 外部预告片不由像素数组测试证明，使用 `detail-cards` 与 `InspectStoreTrailer` 的独立原生检查。
 动效接线（2026-12-01）：`MotionWiringTests` 扫描 `src/Momoka.Shell/Views` 的程序化滚动，`ChangeView` 须带第四参并关动画或读 `!HomeMotion.AnimationsEnabled`，`ScrollTo`／`ScrollBy` 须带选项且平滑档受开关门控，`StartBringIntoView`／`StartBringItemIntoView` 须把 `AnimationDesired` 设为 `false` 或开关值；同批自测证明三参、跨行、无参和写死平滑的旧写法都会被拒。`ListView.ScrollIntoView` 本身不平滑，不在扫描内。源文本只证明接线，实际滚动画面由探针或实屏验收。
 同批钉住两页详情分区的入场接线：媒体详情的其他信息、全部剧季、演职人员、更多类似，订阅详情的季、演员阵容、相关推荐、相似作品，卡片根都挂 `VisibilityReveal`、显隐来自 `x:Bind`，页面代码不另写这几块的 `Opacity`／`RenderTransform`／`Translation` 或合成视觉。入场时间轴由 UiMotionTests 证明，实际淡入画面仍待探针与实屏。
+同批钉住音乐页歌词跟唱接线：换句先经 `LyricMotion` 交接两行明暗再滚动，正在唱的那一句被清空或页面收着时不播；非强制滚动先试 `LyricMotion.Glide`，开页、换曲与刚装好歌词仍用 `ScrollIntoView` 直接定位；模板里歌词行的透明度仍绑 `ActiveOpacity`，不另挂隐式过渡。明暗与滑动的时间轴由 UiMotionTests 证明，真实画面仍待实屏。
