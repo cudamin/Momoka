@@ -117,6 +117,10 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("CardDetailTransition.Observe(frame, receipts.Add)", source);
             Assert.Contains("home-card-detail-connected.json", source);
             Assert.Contains("fixture.Actions.Opened == 1 && fixture.Actions.Plays == 0", source);
+            // 飞行中途的圆角判读：直边是红、角点不红；任何一帧直角都拒绝，且至少一帧中途帧判读过。
+            Assert.Contains("Marker(pixels, left + 1, top + 1) || Marker(pixels, left + 1, bottom - 1)", source);
+            Assert.Contains("Require(!markerBounds.Any(bounds => bounds.Square), \"封面飞行中途四角变直", source);
+            Assert.Contains("\"封面没有可判读圆角的飞行中间帧\"", source);
         });
         Test("悬浮卡片原生探针：核对真实客户区与页面宽，拒绝VM目标宽冒充视口", () =>
         {
