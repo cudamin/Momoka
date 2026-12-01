@@ -49,10 +49,19 @@ internal sealed class ImageArrivalFade : IDisposable
     // The host contains only this picture; theme scrims must remain its siblings. Animating a
     // FrameworkElement keeps this on the established independent Opacity Storyboard path.
     internal ImageArrivalFade(ImageBrush brush, FrameworkElement lifetimeHost)
+        : this(brush, lifetimeHost, null)
+    {
+    }
+
+    // 同一内容重新解码（重读详情、换解码尺寸）时画刷会换成一张新位图；给了内容身份，就和图片版一样
+    // 当作清晰度替换直接落定，不从透明重新淡入。
+    internal ImageArrivalFade(ImageBrush brush, FrameworkElement lifetimeHost, Func<object?>? contentIdentity)
         : this(brush, ImageBrush.ImageSourceProperty, lifetimeHost, lifetimeHost.Opacity)
     {
         _brush = brush;
+        _contentIdentity = contentIdentity;
         _seen = brush.ImageSource;
+        _seenIdentity = contentIdentity?.Invoke();
         brush.ImageFailed += OnImageFailed;
     }
 

@@ -48,6 +48,12 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     private SurfaceMotion DetailMotion => _detailMotion ??= new SurfaceMotion(DetailScroll);
 
+    /// <summary>
+    /// 封面到图淡入以当前请求为内容身份：订阅状态刷新会重读详情、解出一张新位图，同一条目只当清晰度替换落定；
+    /// 换了条目（新的请求）照常淡入。
+    /// </summary>
+    private ImageArrivalFade CreatePosterArrival() => new(DetailPosterBrush, DetailPosterSurface, () => _request);
+
     /// <summary>这一页的站点选择：点「搜索资源」先在本页弹表，确认后跳到搜索页（用户令 2026-11-22）。</summary>
     internal MoviePilotSitePickerViewModel SearchSites { get; } = new();
 
@@ -65,7 +71,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     public MoviePilotSubscriptionPage()
     {
         InitializeComponent();
-        _posterArrival = new(DetailPosterBrush, DetailPosterSurface);
+        _posterArrival = CreatePosterArrival();
         // 资源搜索这一页不再自己铺结果（用户令 2026-11-22「舍弃当前的订阅详情页资源搜索界面」）：
         // 点搜索只在本页弹站点表，确认后交给外壳跳到搜索页的 MoviePilot 资源／MoviePilot 字幕。
         SearchSitePicker.Attach(SearchSites);
@@ -316,7 +322,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
 
     internal void Attach(MoviePilotSubscriptionRequest request)
     {
-        _posterArrival ??= new(DetailPosterBrush, DetailPosterSurface);
+        _posterArrival ??= CreatePosterArrival();
         _pageLifetime?.Cancel(); _pageLifetime?.Dispose(); _pageLifetime = new();
         _request = request;
         MediaViewModel.PropertyChanged -= OnShowcaseChanged;
