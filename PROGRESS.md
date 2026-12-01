@@ -1,3 +1,13 @@
+## 2026-12-01 MoviePilot 五项能力补缺（分支 `codex/mp-feature-gaps`，待合并）
+
+工作树 `C:/Users/89400/.codex/worktrees/2976/Momoka`，基于 `364fa556b52fe063f9a30a51d8aef48c08247f0e`，本轮未合并、未推送、未发布。已补齐完成／归档订阅历史分页与删除、历史活动入口及 `history=true`、本地指定日期整日活动筛选、单订阅原始日志／SSE／ZIP、资源 AI 推荐与状态轮询。日志和推荐均绑定连接、页面生命周期和迟到结果；AI 推荐继续提示 MoviePilot 最近搜索缓存可能被其他客户端并发搜索错配，预检查与启动之间仍存在上游竞态。
+
+- 生产实现覆盖 Core 客户端／服务、Shell 历史页与日志弹窗、活动筛选和资源面板；新增英文资源、隐私说明、后端能力矩阵、MoviePilot 文档及技能说明。官方源码依据固定为后端 `55cab7c2bc4e3d52a44f12a57d4097416ff013c5`、前端 `539789b8d81bbdfada8e30d099e97228d42561b9`；v3.2.17 对照标签为后端 `de733bd3`、前端 `0efc7672`。
+- 实际验证：`tools/quality.ps1` 9/9，Release 质量检查 0 警告／0 错误；主测试 5498/5498（`artifacts/regressions/20261201-035509809-11afcde4143543edbdbed44558bdad1c`）；页面契约 452/452、资源浏览 270/270；历史与日志专项 8/8（`artifacts/mp-feature-gaps/log-vm-lifecycle.log`）。早期动态英文词典冲突已修正并保留首失败报告。`git diff --check`、定向格式检查通过。
+- 最新历史／日志专项在新增生命周期用例进入正式 runner 后重跑为 8/8，Shell 与专项 Release x64 构建均 0 警告／错误；证据 `artifacts/regressions/20261201-051625474-9820cd137be24709b21d62db7f3aa694/summary.json`。文档链接 188 文件、命令语法 189 文档／166 块、报告凭据 0、差异格式均通过。
+- CalendarDatePicker 已核对固定 WinUI Gallery `6de91feccadfbb0a796b71caedead5a2284f730e` 的 `WinUIGallery/Samples/CalendarDatePicker/CalendarDatePickerPage.xaml` 及 Microsoft Learn「Calendar date picker」；遵循单日期 `Header`／`PlaceholderText`、`Date`／`DateChanged` 用法。`moviepilot,calendar` 分区探针因本树没有隔离体验版 `Momoka.exe` 未能启动，未借用其他树的程序。
+- 未验证真实 MoviePilot 服务、真实弹窗／DispatcherQueue、UIA、主题／DPI／宽窄／键盘读屏和原生分区结果；本轮没有播放改动。
+
 ## 2026-11-30 修复媒体库覆盖封面与订阅入口悬停展开（主树整合）
 
 用户要求修复开启覆盖封面后入口卡片与悬停展开封面不一致，以及订阅媒体库入口无法悬停展开。来源工作树 `C:/Users/89400/.codex/worktrees/4bdc/Momoka`，分支 `codex/fix-library-hover`，基点 `5cdbaad`，来源提交 `89d364e`、`8e76128`。用户明确要求「合并」，本轮整合到 `C:/Users/89400/Momoka` 的本地 `master`（合并前 `c6897d2`），未推送。对应[待交付批次 179](docs/待交付批次.md)，编号避开主树已登记的订阅剧情批次 178。

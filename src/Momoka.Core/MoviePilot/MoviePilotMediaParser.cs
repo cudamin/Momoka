@@ -64,9 +64,13 @@ public static class MoviePilotMediaParser
         if (FindArray(data) is not { } array) return [];
 
         var list = new List<MoviePilotResource>();
+        var index = 0;
         foreach (var context in array.EnumerateArray())
+        {
             if (ToResource(context, mediaSource, mediaId, selected) is { } resource)
-                list.Add(resource);
+                list.Add(resource with { SearchResultIndex = index });
+            index++;
+        }
 
         return list;
     }

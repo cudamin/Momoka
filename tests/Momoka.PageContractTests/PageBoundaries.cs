@@ -42,6 +42,8 @@ namespace Microsoft.UI.Xaml.Navigation
 namespace Microsoft.UI.Xaml.Controls
 {
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
+    public enum ContentDialogResult { None, Primary, Secondary }
+    public sealed class ContentDialog;
     public class Page : Microsoft.UI.Xaml.FrameworkElement
     {
         protected virtual void OnNavigatedTo(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { }
@@ -95,6 +97,38 @@ namespace Momoka.Shell.ViewModels
 
 namespace Momoka.Shell.Views
 {
+    internal sealed class MoviePilotSubscriptionHistoryView
+    {
+        public Microsoft.UI.Xaml.Visibility Visibility { get; set; } = Microsoft.UI.Xaml.Visibility.Collapsed;
+        public int Attaches { get; private set; }
+        public int Detaches { get; private set; }
+        public int Activations { get; private set; }
+        public int Deactivations { get; private set; }
+        public string? MediaType { get; private set; }
+        public bool CanChooseType { get; private set; }
+        public void Attach(MoviePilotService service, string mediaType, bool canChooseType, ViewModels.ConfirmRequest confirm)
+        {
+            Attaches++;
+            MediaType = mediaType;
+            CanChooseType = canChooseType;
+        }
+        public void Detach() => Detaches++;
+        public Task ActivateAsync() { Activations++; return Task.CompletedTask; }
+        public void Deactivate() => Deactivations++;
+    }
+
+    internal static class ConfirmDialog
+    {
+        public static ViewModels.ConfirmRequest For(Microsoft.UI.Xaml.FrameworkElement owner, Func<Microsoft.UI.Xaml.Controls.ContentDialog, Task<Microsoft.UI.Xaml.Controls.ContentDialogResult>> show)
+            => (_, _, _) => Task.FromResult(false);
+    }
+
+    internal static class MoviePilotDialog
+    {
+        public static Task<Microsoft.UI.Xaml.Controls.ContentDialogResult> ShowAsync(Microsoft.UI.Xaml.Controls.ContentDialog dialog, MoviePilotService? service)
+            => Task.FromResult(Microsoft.UI.Xaml.Controls.ContentDialogResult.None);
+    }
+
     internal sealed class MoviePilotSubscriptionsView
     {
         public ViewModels.MoviePilotSubscriptionsViewModel ViewModel { get; } = new();
@@ -192,10 +226,12 @@ namespace Momoka.Shell.Views
         private readonly MoviePilotSubscriptionPosterWallView PosterWall = new();
         private readonly MoviePilotSubscriptionWallView Wall = new();
         private readonly MoviePilotSubscriptionPopularView Popular = new();
+        private readonly MoviePilotSubscriptionHistoryView History = new();
         private readonly Microsoft.UI.Xaml.Controls.StackPanel DetailPanel = new();
         private readonly Microsoft.UI.Xaml.Controls.ToggleButton DetailTabButton = new();
         private readonly Microsoft.UI.Xaml.Controls.ToggleButton SubscriptionsTabButton = new();
         private readonly Microsoft.UI.Xaml.Controls.ToggleButton PopularTabButton = new();
+        private readonly Microsoft.UI.Xaml.Controls.ToggleButton HistoryTabButton = new();
         private readonly Microsoft.UI.Xaml.Controls.ScrollViewer Scroller = new();
         private readonly TextBoundary PageTitle = new();
         private readonly TextBoundary EmptyText = new();
@@ -208,6 +244,7 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Visibility ContractWallVisibility => Wall.Visibility;
         internal Microsoft.UI.Xaml.Visibility ContractDetailVisibility => DetailPanel.Visibility;
         internal Microsoft.UI.Xaml.Visibility ContractPopularVisibility => Popular.Visibility;
+        internal Microsoft.UI.Xaml.Visibility ContractHistoryVisibility => History.Visibility;
         internal int ContractWallAttaches => Wall.Attaches;
         internal int ContractWallDetaches => Wall.Detaches;
         internal bool ContractWallActive => Wall.Active;
@@ -219,6 +256,12 @@ namespace Momoka.Shell.Views
         internal int ContractPopularReleases => Popular.ViewModel.Releases;
         internal string? ContractPopularType => Popular.ViewModel.Type;
         internal bool ContractPopularActive => Popular.ViewModel.Active;
+        internal int ContractHistoryAttaches => History.Attaches;
+        internal int ContractHistoryDetaches => History.Detaches;
+        internal int ContractHistoryActivations => History.Activations;
+        internal int ContractHistoryDeactivations => History.Deactivations;
+        internal string? ContractHistoryMediaType => History.MediaType;
+        internal bool ContractHistoryCanChooseType => History.CanChooseType;
         internal int ContractPopularMoreLoads => Popular.ViewModel.MoreLoads;
         internal SubscriptionLibraryTab ContractTab => _tab;
         internal Microsoft.UI.Xaml.Visibility ContractTabEmptyVisibility => TabEmptyVisibility();
@@ -229,6 +272,7 @@ namespace Momoka.Shell.Views
             {
                 "detail" => (object)DetailTabButton,
                 "popular" => PopularTabButton,
+                "history" => HistoryTabButton,
                 _ => SubscriptionsTabButton
             };
             OnTabClicked(sender, new Microsoft.UI.Xaml.RoutedEventArgs());

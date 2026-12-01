@@ -91,6 +91,55 @@ internal static class MoviePilotSubscriptionActivityTests
             var allTime = transport.SentTo("subscribe/12/activity").Last().Url;
             Assert.DoesNotContain("days=", allTime); Assert.DoesNotContain("kind=", allTime); Assert.DoesNotContain("before=", allTime);
         });
+        Test("MoviePilot 活动：指定日期使用本地日界线并让历史列表与详情一致分页", () =>
+        {
+            using var transport = Transport().Answer("subscribe/12/activity", "{\"items\":[" + Event + "],\"next_cursor\":\"next-1\"}")
+                .Answer("subscribe/12/activity/event-1", Event.Replace("\"details_loaded\":false", "\"details_loaded\":true", StringComparison.Ordinal));
+            using var service = Service(transport); var subscription = Read(service);
+            var selected = new DateOnly(2026, 3, 8);
+            var first = service.SubscriptionActivityAsync(subscription, null, "search", null, CancellationToken.None, selected, history: true).GetAwaiter().GetResult();
+            var firstUrl = Uri.UnescapeDataString(transport.Only("subscribe/12/activity").Url);
+            Assert.Contains("history=true", firstUrl); Assert.Contains("kind=search", firstUrl);
+            var localRange = MoviePilotService.ActivityDateRange(selected, TimeZoneInfo.Local);
+            Assert.Contains("since=" + localRange.Since, firstUrl);
+            Assert.Contains("until=" + localRange.Until, firstUrl);
+            Assert.DoesNotContain("days=", firstUrl);
+            Assert.Equal("next-1", first.NextCursor);
+            service.SubscriptionActivityAsync(subscription, null, "search", first.NextCursor, CancellationToken.None, selected, history: true).GetAwaiter().GetResult();
+            var nextUrl = Uri.UnescapeDataString(transport.SentTo("subscribe/12/activity").Last().Url);
+            Assert.Contains("before=next-1", nextUrl); Assert.Contains("since=" + localRange.Since, nextUrl);
+            Assert.Contains("history=true", nextUrl);
+            service.SubscriptionActivityDetailAsync(subscription, "event-1", CancellationToken.None, history: true).GetAwaiter().GetResult();
+            Assert.Contains("history=true", Uri.UnescapeDataString(transport.Only("subscribe/12/activity/event-1").Url));
+            Assert.Throws<MoviePilotException>(() => service.SubscriptionActivityAsync(subscription, 7, null, null, CancellationToken.None, selected).GetAwaiter().GetResult());
+        });
+        Test("MoviePilot 活动：本地日期范围按夏令时零点分别转换", () =>
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(OperatingSystem.IsWindows() ? "Eastern Standard Time" : "America/New_York");
+            var range = MoviePilotService.ActivityDateRange(new DateOnly(2026, 3, 8), zone);
+            Assert.Equal("2026-03-08T05:00:00Z", range.Since);
+            Assert.Equal("2026-03-09T04:00:00Z", range.Until);
+        });
+        Test("MoviePilot 活动：午夜跳时和重复时刻仍生成完整的 UTC 日界线", () =>
+        {
+            var start = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 0, 0, 0), 3, 8);
+            var end = TimeZoneInfo.TransitionTime.CreateFixedDateRule(new DateTime(1, 1, 1, 1, 0, 0), 11, 1);
+            var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(
+                new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), TimeSpan.FromHours(1), start, end);
+            var zone = TimeZoneInfo.CreateCustomTimeZone(
+                "Fixture midnight transitions", TimeSpan.FromHours(-5), "Fixture midnight transitions",
+                "Fixture midnight transitions", "Fixture midnight transitions", [rule]);
+            Assert.True(zone.IsInvalidTime(new DateTime(2026, 3, 8, 0, 30, 0)));
+            Assert.True(zone.IsAmbiguousTime(new DateTime(2026, 11, 1, 0, 30, 0)));
+
+            var spring = MoviePilotService.ActivityDateRange(new DateOnly(2026, 3, 8), zone);
+            Assert.Equal("2026-03-08T05:00:00Z", spring.Since);
+            Assert.Equal("2026-03-09T04:00:00Z", spring.Until);
+
+            var fall = MoviePilotService.ActivityDateRange(new DateOnly(2026, 11, 1), zone);
+            Assert.Equal("2026-11-01T04:00:00Z", fall.Since);
+            Assert.Equal("2026-11-02T05:00:00Z", fall.Until);
+        });
         Test("MoviePilot 活动：详情按事件主键读取，白名单投影不输出私有字段与链接", () =>
         {
             const string detail = """{"event_id":"event-1","kind":"refresh","source":"automatic","status":"empty","started_at":"2026-11-09T02:00:00Z","counts":{"discovered":86,"related":3,"qualified":0,"submitted":0},"details":{"reason":"没有符合条件的资源","rules":{"resolution":"2160p","cookie":"private-cookie","unknown":{"token":"private-token"}},"resources":[{"title":"示例.S01E01","site":"示例站","decision":"rejected","reason":"720p不符合2160p","enclosure":"https://private.invalid/file?token=private-token","cookie":"private-cookie"}],"sites":[{"id":1,"name":"示例站","candidates":3,"status":"checked","password":"private-password"}],"changes":[{"field":"resolution","before":"1080p","after":"2160p"},{"field":"cookie","before":"private-cookie","after":"private-token"}],"unknown":{"token":"private-token"}}}""";

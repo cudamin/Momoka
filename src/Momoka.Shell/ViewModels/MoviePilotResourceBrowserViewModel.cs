@@ -20,6 +20,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     private bool _resetting;
     private bool _syncingCards;
     private int? _seededEpisode;
+    private int[] _recommendedIndices = [];
+    private bool _recommendedOnly;
 
     public MoviePilotResourceBrowserViewModel()
     {
@@ -116,6 +118,12 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         }
     }
 
+    public bool HasRecommendations => _recommendedIndices.Length > 0;
+    public bool RecommendedOnly => _recommendedOnly;
+    public Visibility RecommendedVisibility => HasRecommendations ? Visibility.Visible : Visibility.Collapsed;
+    public string RecommendationToggleText => UiText.Translate(_recommendedOnly ? "显示全部资源" : "仅看 AI 推荐");
+    public int UnmappedRecommendationCount { get; private set; }
+
     /// <summary>
     /// 换一批结果。<paramref name="autoEpisode"/> 是「这次搜索本来就是为某一集发的」（集页面的版本搜索，见
     /// <see cref="MoviePilotVersionsViewModel"/>）：把它种进集号下拉（meta 没解析出来也在，清掉筛选后还选得回来）
@@ -123,6 +131,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     /// </summary>
     internal void SetResults(IEnumerable<MoviePilotResourceRow> rows, int? autoEpisode = null)
     {
+        ClearRecommendationState();
         _seededEpisode = autoEpisode;
         _all.Clear();
         _all.AddRange(rows);
@@ -134,6 +143,52 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     {
         _all.AddRange(rows);
         RefreshResults(resetFilters: false);
+    }
+
+    /// <summary>应用服务端返回的原始搜索索引。缺失索引只忽略并计数，不猜测显示行号。</summary>
+    internal void SetRecommendedResults(IReadOnlyList<int> indices)
+    {
+        var available = _all.Select(row => row.Resource.SearchResultIndex).Where(index => index is not null)
+            .Select(index => index!.Value).ToHashSet();
+        var mapped = new List<int>(indices.Count);
+        var seen = new HashSet<int>();
+        foreach (var index in indices)
+            if (available.Contains(index) && seen.Add(index)) mapped.Add(index);
+        UnmappedRecommendationCount = indices.Count - mapped.Count;
+        _recommendedIndices = mapped.ToArray();
+        _recommendedOnly = _recommendedIndices.Length > 0;
+        OnPropertyChanged(nameof(HasRecommendations));
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendedVisibility));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        Apply();
+    }
+
+    internal void ToggleRecommendedOnly()
+    {
+        if (!HasRecommendations) return;
+        _recommendedOnly = !_recommendedOnly;
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        Apply();
+    }
+
+    internal void ClearRecommendations()
+    {
+        ClearRecommendationState();
+        Apply();
+    }
+
+    private void ClearRecommendationState()
+    {
+        _recommendedIndices = [];
+        _recommendedOnly = false;
+        UnmappedRecommendationCount = 0;
+        OnPropertyChanged(nameof(HasRecommendations));
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendedVisibility));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        OnPropertyChanged(nameof(UnmappedRecommendationCount));
     }
 
     private void RefreshResults(bool resetFilters)
@@ -299,6 +354,13 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         foreach (var row in _all) byResource[row.Resource] = row;
         var desired = filter.Apply(_all.Select(row => row.Resource), DateTimeOffset.Now)
             .Select(resource => byResource[resource]).ToList();
+        if (_recommendedOnly && _recommendedIndices.Length > 0)
+        {
+            var currentlyVisible = desired.Where(row => row.Resource.SearchResultIndex is not null)
+                .ToDictionary(row => row.Resource.SearchResultIndex!.Value);
+            desired = _recommendedIndices.Where(currentlyVisible.ContainsKey)
+                .Select(index => currentlyVisible[index]).ToList();
+        }
         Sync(Rows, desired);
         var grouped = desired.GroupBy(row => _groups[row]).ToArray();
         foreach (var group in grouped) group.Key.Update(group.ToArray());

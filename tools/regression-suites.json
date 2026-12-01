@@ -421,6 +421,19 @@
       "notes": "加载当前Shell中的匿名检查台传输，不启动窗口或真实服务器。"
     },
     {
+      "id": "Momoka.MoviePilotSubscriptionHistoryTests",
+      "project": "tests/Momoka.MoviePilotSubscriptionHistoryTests/Momoka.MoviePilotSubscriptionHistoryTests.csproj",
+      "mode": "dotnet",
+      "requiresShell": true,
+      "arguments": [
+        "{shell}",
+        "{root}"
+      ],
+      "wrapper": null,
+      "readme": "tests/Momoka.MoviePilotSubscriptionHistoryTests/README.md",
+      "notes": "当前x64 Release Shell中的订阅历史与日志VM生命周期、分页、取消和迟到流回归；匿名传输，不启动窗口或真实服务器。"
+    },
+    {
       "id": "Momoka.SubscriptionEditorTests",
       "project": "tests/Momoka.SubscriptionEditorTests/Momoka.SubscriptionEditorTests.csproj",
       "mode": "dotnet",

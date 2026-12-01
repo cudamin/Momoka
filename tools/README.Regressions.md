@@ -9,6 +9,8 @@
 
 `regression-suites.json` 显式登记当前全部顶层测试项目，`run-regressions.ps1` 检查清单与实际项目一致。新增或退役项目必须复核并更新清单，不自动猜测参数。既有测试、包装脚本、源码 pins 和断言不迁移；`build.cmd` 行为不变。
 
+`Momoka.MoviePilotSubscriptionHistoryTests` 是 `Momoka.Tests` 中既有历史页夹具的独立 runner 入口：清单显式传入当前 Shell DLL 与工作树根，runner 先构建 x64 Release Shell。该夹具不加入主测试默认入口，避免主 Core 套件隐式依赖 WinUI Shell。
+
 ```powershell
 # 默认和 -List 都只检查并列出清单，不还原、不构建、不运行。
 & ./tools/run-regressions.ps1 -List

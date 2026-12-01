@@ -4,6 +4,8 @@
 
 本页其余部分保留 AniBT 整理回执专项的详细说明；其他专项各自有 README。
 
+MoviePilot 完成／归档订阅历史页的匿名 Shell ViewModel 回归已拆为独立专项，入口与覆盖边界见 [MoviePilot 订阅历史页面回归](../Momoka.MoviePilotSubscriptionHistoryTests/README.md)。
+
 本测试宿主还登记 `scrobbling-fixture`，覆盖 Bangumi／豆瓣只读连接检查、所有媒体账号自动识别、集号映射和播放阈值。实际生成的豆瓣脚本由 `tools/test-scrobbling-dom.ps1` 独立离线执行。入口和边界见[打格子](../../docs/打格子.md)。
 
 ## 页面右侧滚动条专项
