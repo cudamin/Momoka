@@ -645,6 +645,7 @@ internal static class Program
         MarkedWatchedSourceTests.Register();
         KeywordPriorityTests.Register();
         PlaybackLifecycleTests.Register();
+        PlaybackSourceRevocation.PlaybackSourceRevocationTests.Register();
         ScrobblingSettingsTests.Register();
         ScrobblingServiceTests.Register();
         ScrobblingPlaybackTests.Register();
@@ -668,6 +669,7 @@ internal static class Program
         SubtitleManagementTests.Register();
         SubtitleTargetTests.Register();
         JellyfinSubtitleUploadTests.Register();
+        SubtitleTranslation.SubtitleTranslationTests.Register();
         MpvProcessTests.Register();
         SelfCheckTests.Register();
         SelfCheckOutputIsolationTests.Register();
@@ -695,6 +697,7 @@ internal static class Program
         EmbyMetadataEditorTests.Register();
         EmbyRealtimeTests.Register();
         FnNasProtocolTests.Register();
+        FnNasErrorClassificationTests.Register();
         FnNasLibraryRemovalServiceTests.Register();
         FnNasLibraryInputTests.Register();
         FnNasUserStateWriteTests.Register();
@@ -812,6 +815,7 @@ internal static class Program
         AniBtIntegrationTests.Register();
         AniBtReceiptStateTests.Register();
         MoviePilotSubscriptionTests.Register();
+        MediaRecoveryTests.Register();
         MoviePilotLibraryArtworkTests.Register();
         MoviePilotSubscriptionWallTests.Register();
         MoviePilotPopularTests.Register();

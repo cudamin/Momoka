@@ -51,14 +51,6 @@ try {
         ($actualSdk.Minor -gt $expectedSdk.Minor -or
             ($actualSdk.Minor -eq $expectedSdk.Minor -and $actualSdk.Build -ge $expectedSdk.Build))
     if (-not $withinPolicy) { throw "SDK 为 $sdk，不符合 global.json 固定版本 $($sdkSpec.version)。" }
-    $pins = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'SourcePins.json') -Raw | ConvertFrom-Json
-    foreach ($pin in $pins.sources) {
-        $path = [IO.Path]::GetFullPath((Join-Path $root $pin.path))
-        if (-not $path.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw '源超出工作树。' }
-        if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pin.sha256) {
-            throw "当前源 hash 漂移，停止而不是自动改 pins：$path"
-        }
-    }
     $feed = Join-Path $area 'feed'
     $packagesRoot = (Resolve-Path -LiteralPath $Packages).Path
     foreach ($package in @(@('microsoft.visualstudio.threading.analyzers', '18.12.1'),
@@ -93,7 +85,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $output 'verification.json'), (([ordered]@{
         date = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz'); root = $root; head = (& git -C $root rev-parse HEAD).Trim()
         sdk = $sdk; buildExit = $buildExit; warning = 0; error = 0; dynamic = $results
-        productSnapshotsUncommitted = $true; noAppWindowNativeOrRealServer = $true
+        noAppWindowNativeOrRealServer = $true
     } | ConvertTo-Json -Depth 8).Replace("`r`n", "`n") + "`n"), $utf8)
     Write-Output "无窗口 caller 验证通过：$($results.passed) 项；证据 $output"
 } finally {

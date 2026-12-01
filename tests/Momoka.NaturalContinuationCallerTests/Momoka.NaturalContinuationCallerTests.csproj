@@ -10,7 +10,7 @@
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <ProjectReference Include="SourceExtractor\SourceExtractor.csproj" ReferenceOutputAssembly="false" />
         <Compile Remove="SourceExtractor\**\*.cs" />
-        <None Include="SourcePins.json" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="Sources.json" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
     <Import Project="ExtractProductionSources.targets" />
 </Project>

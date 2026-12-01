@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 using Momoka.MoviePilot;
 using Momoka.Emby;
@@ -7,13 +6,11 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class Program
+/// <summary>R07／R08 恢复与输入回归，说明见 README.MediaRecovery.md。</summary>
+internal static class MediaRecoveryTests
 {
-    private static int Main()
+    public static void Register()
     {
-        Console.OutputEncoding = Encoding.UTF8;
-        AniBtReceiptStateTests.Register();
-        AniBtPrepareConcurrencyTests.Register();
         Test("R07-007 飞牛明确权限禁止时菜单与执行判据一致，未知保持", () =>
         {
             var item = new EmbyItem { Id = "fixture", Type = EmbyItemType.Movie, Name = "fixture" };
@@ -84,7 +81,6 @@ internal static class Program
                 """);
             Assert.Equal(1, MoviePilotSubscriptionFiles.Parse(doc.RootElement, Subscription()).LibraryCount);
         });
-        return Run();
     }
 
     private static MoviePilotSubscription Subscription() => MoviePilotSubscription.Parse(JsonSerializer.SerializeToElement(new

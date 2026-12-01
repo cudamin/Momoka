@@ -8,7 +8,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;
 
-namespace Momoka.Tests;
+namespace Momoka.Tests.PlaybackSourceRevocation;
 
 internal sealed class Fixture : IAsyncDisposable
 {

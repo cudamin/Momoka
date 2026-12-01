@@ -4,7 +4,7 @@ using System.Text;
 using Momoka.Configuration;
 using Momoka.Translation;
 
-namespace Momoka.SubtitleTranslationTests;
+namespace Momoka.Tests.SubtitleTranslation;
 
 internal sealed class Fixture : IDisposable
 {

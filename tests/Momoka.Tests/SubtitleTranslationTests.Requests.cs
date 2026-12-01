@@ -3,7 +3,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Translation;
 
-namespace Momoka.SubtitleTranslationTests;
+namespace Momoka.Tests.SubtitleTranslation;
 
 internal static class RequestTests
 {
