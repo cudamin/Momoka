@@ -25,7 +25,7 @@
 
 所有选择在任何构建前完成校验，未知项目不会导致前面的有效项目先执行。`-ExcludeSuite` 只接受已登记项目，`summary.json` 的 `selected` 不含被排除项、`excluded` 原样记录；排除后为空直接拒绝。排除只用于已单独执行且同一构建的套件（例如主测试），不能把没跑过的专项写成排除。默认用用户目录下 `.dotnet/dotnet.exe` 和 `.nuget/packages`；可用 `-Dotnet`、`-Packages` 指定现有本机路径，不下载工具或替代包。SDK 按 `global.json` 的 `rollForward` 策略校验：同主版本且不低于固定版本即可。普通项目逐一执行本机缓存 restore、当前 Release 并行 build（与 `quality.ps1` 相同；`build.cmd` 的串行参数是兼容例外），成功后才 `--no-build --no-restore` 运行；还原或编译失败不会运行旧产物。一个专项失败后继续记录其余选择，最后总体退出非零。
 
-需要 Shell 的托管夹具先构建本树标准 Release Shell，当前一次成功构建可供后续同批夹具使用，程序本身不启动。`DetailDeleteCommandTests` 保留原 wrapper 的源码和 DLL 构建证明，其证据允许位于本树 artifacts 下，因此沿用统一报告内的子目录。`NaturalContinuationCallerTests` 保留原 wrapper 的 pins、固定缓存和构建要求，并使用其默认 `artifacts/r046-caller/verify-*` 新目录，不传统一输出目录越过原约束；完整证据路径保留在统一 `run.log`。用户指定 SDK/缓存不会覆盖后者内部已有固定约束。原 wrapper 失败不会退回裸运行。
+需要 Shell 的托管夹具先构建本树标准 Release Shell，当前一次成功构建可供后续同批夹具使用，程序本身不启动。`DetailDeleteCommandTests` 保留原 wrapper 的源码和 DLL 构建证明，其证据允许位于本树 artifacts 下，因此沿用统一报告内的子目录。`NaturalContinuationCallerTests` 保留原 wrapper 的固定缓存和构建要求，并使用其默认 `artifacts/r046-caller/verify-*` 新目录，不传统一输出目录越过原约束；完整证据路径保留在统一 `run.log`。用户指定 SDK/缓存不会覆盖后者内部已有固定约束。原 wrapper 失败不会退回裸运行。
 
 `ServerSettingsTabs.Tests` 的完整 DOM 测试需显式 Node、Playwright 和浏览器参数，本入口登记为外部前置项。`-All` 默认把它记为 `deferred` 并以 0 退出，这只是离线全绿；要得到含外部专项的全绿，加 `-IncludeExternal -ExternalNode "C:\nodejs\node.exe" -ExternalNodeModules "C:\playwright\node_modules" -ExternalBrowser "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`，结果进入同一份 `summary.json`。显式 `-Suite Momoka.ServerSettingsTabs.Tests` 而未提供前置时返回非零。不会将 `contracts` 子集冒充整套通过。`FrameInterpolationTests` 登记的是无参规则入口，原生无媒体探针另按 README 执行；各项目额外的提取器失败场景、真实 UI 或播放探针也不由本脚本冒称覆盖。
 
