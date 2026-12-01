@@ -32,6 +32,8 @@ public sealed partial class DetailPage
     private StoreYouTubePreview? _storeYouTube;
     private bool _storeYouTubeMuted = true;
     private readonly StoreVideoBrush _storeVideoBrush = new();
+    /// <summary>右上角画面那一层的淡入淡出，第一次起播时才建。</summary>
+    private StoreTrailerPresence? _storeTrailerPresence;
     /// <summary>上回摆控制排时量到的高；为 0 表示还没排过（当时用的是兜底值）。</summary>
     private double _storeTrailerControlsHeight;
 
@@ -61,12 +63,29 @@ public sealed partial class DetailPage
         };
     }
 
-    /// <summary>用户关掉预告：标记这个条目不再自动重开，收起画面和控制排，并把「加载失败」提示一起收掉。</summary>
+    /// <summary>
+    /// 用户关掉预告：标记这个条目不再自动重开，并把「加载失败」提示一起收掉。画面正放着时先收起控制排、把剧照摆回
+    /// 底下，画面淡出之后才拆播放器（2026-12-01 动效审查）；还没起播就当场收干净。
+    /// </summary>
     private void CloseStoreTrailer()
     {
         _storeTrailerFailed = ViewModel.CurrentItem;
-        StopStoreTrailer();
+        if (!_storeTrailerOpened || _storeTrailerPresence is not { } presence)
+        {
+            StopStoreTrailer();
+            ViewModel.DismissNotice();
+            return;
+        }
+        // 这一支的迟到回调（起播、失败提示、播放状态）从这一刻起一律作废，淡完再走正式的收尾。
+        var generation = ++_storeTrailerGeneration;
+        _storeTrailerOpened = false;
+        StoreTrailerControls.Visibility = Visibility.Collapsed;
+        RestoreStoreBackdrop();
         ViewModel.DismissNotice();
+        presence.Dismiss(() =>
+        {
+            if (generation == _storeTrailerGeneration) StopStoreTrailer();
+        });
     }
 
     private void OnStoreTrailerClose(object sender, RoutedEventArgs args) => CloseStoreTrailer();
@@ -108,7 +127,7 @@ public sealed partial class DetailPage
 
         if (ReferenceEquals(subject, _storeTrailerSubject))
         {
-            if (_storeTrailerOpened) StoreBackdrop.Visibility = Visibility.Collapsed;
+            if (StoreTrailerCoversBackdrop) StoreBackdrop.Visibility = Visibility.Collapsed;
             return;
         }
         if (ReferenceEquals(subject, _storeTrailerFailed)) return;
@@ -215,13 +234,7 @@ public sealed partial class DetailPage
                         ViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
                         return;
                     }
-                    LayoutStoreTrailer();
-                    _storeTrailerOpened = true;
-                    StoreTrailerFoundation.Visibility = Visibility.Visible;
-                    StoreTrailerHost.Opacity = 1;
-                    StoreTrailerControls.Visibility = Visibility.Visible;
-                    StoreBackdrop.Visibility = Visibility.Collapsed;
-                    ScrollStoreTrailer();
+                    RevealStoreTrailer();
                 });
                 return;
             }
@@ -270,17 +283,7 @@ public sealed partial class DetailPage
         _storeTrailerPlayer.CommandManager.IsEnabled = false;
         _storeTrailerPlayer.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
-            if (generation == _storeTrailerGeneration && IsLoaded && ViewModel.StoreMode)
-            {
-                LayoutStoreTrailer();
-                _storeTrailerOpened = true;
-                StoreTrailerFoundation.Visibility = Visibility.Visible;
-                StoreTrailerHost.Opacity = 1;
-                StoreTrailerHost.Visibility = Visibility.Visible;
-                StoreTrailerControls.Visibility = Visibility.Visible;
-                StoreBackdrop.Visibility = Visibility.Collapsed;
-                ScrollStoreTrailer();
-            }
+            if (generation == _storeTrailerGeneration && IsLoaded && ViewModel.StoreMode) RevealStoreTrailer();
         });
         _storeTrailerPlayer.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
         {
@@ -323,6 +326,32 @@ public sealed partial class DetailPage
     }
 
 
+    /// <summary>
+    /// 预告真正起播：画面在剧照上面淡入，整片盖满之后才收起底下的剧照，不再一下子从剧照硬切成视频
+    /// （2026-12-01 动效审查）。网页预告此前以 0 不透明度在树上加载、本地预告此前收着，两条路都从 0 淡起。
+    /// </summary>
+    private void RevealStoreTrailer()
+    {
+        LayoutStoreTrailer();
+        _storeTrailerOpened = true;
+        StoreTrailerFoundation.Visibility = Visibility.Visible;
+        StoreTrailerHost.Visibility = Visibility.Visible;
+        StoreTrailerControls.Visibility = Visibility.Visible;
+        var generation = _storeTrailerGeneration;
+        (_storeTrailerPresence ??= new StoreTrailerPresence(StoreTrailerHost)).Reveal(() =>
+        {
+            if (generation == _storeTrailerGeneration) StoreBackdrop.Visibility = Visibility.Collapsed;
+        });
+        ScrollStoreTrailer();
+    }
+
+    /// <summary>预告画面已经整片盖住剧照；起播淡入还没盖满时剧照仍留在底下。</summary>
+    private bool StoreTrailerCoversBackdrop => _storeTrailerOpened && _storeTrailerPresence?.Revealing != true;
+
+    /// <summary>剧照回到预告底下那一档；高对比度或视图模型不给剧照时仍收着。</summary>
+    private void RestoreStoreBackdrop() =>
+        StoreBackdrop.Visibility = _actionAccessibility.HighContrast ? Visibility.Collapsed : ViewModel.StoreBackdropVisibility;
+
     private void StopStoreTrailer()
     {
         _storeTrailerGeneration++;
@@ -341,6 +370,7 @@ public sealed partial class DetailPage
         _storeYouTubeMuted = true;
         _storeYouTube?.Dispose();
         _storeYouTube = null;
+        _storeTrailerPresence?.Reset();
         StoreTrailerHost.Visibility = Visibility.Collapsed;
         StoreTrailerFoundation.Visibility = Visibility.Collapsed;
         StoreTrailerFoundation.Background = null;
@@ -366,7 +396,7 @@ public sealed partial class DetailPage
             try { player?.Dispose(); }
             finally { if (preview is not null) _ = DisposeStorePreviewAsync(preview); }
         }
-        StoreBackdrop.Visibility = _actionAccessibility.HighContrast ? Visibility.Collapsed : ViewModel.StoreBackdropVisibility;
+        RestoreStoreBackdrop();
     }
 
     private static async Task DisposeStorePreviewAsync(StoreTrailerPreview preview)

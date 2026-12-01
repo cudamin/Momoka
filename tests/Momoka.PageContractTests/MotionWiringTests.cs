@@ -169,6 +169,58 @@ internal static class MotionWiringTests
             foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnRefresh(" })
                 Assert.False(Between(source, quiet, "\n    }\n").Contains("HomeMotion", StringComparison.Ordinal), quiet.Trim() + " 不该播翻月淡入");
         });
+        foreach (var (file, prefix) in new[] { ("DetailPage.StoreTrailer.cs", "_storeTrailer"), ("MoviePilotSubscriptionPage.Trailer.cs", "_trailer") })
+            Test("商店预告 " + file + "：起播淡入盖满才收剧照，用户关掉先摆回剧照、淡出之后才拆播放器", () =>
+            {
+                var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", file)).Replace("\r\n", "\n");
+                // 网页预告的 playing 回调与本地预告的 MediaOpened 两条起播路都交给同一段淡入，不再当场摆满画面、收剧照。
+                Assert.Equal(2, Occurrences(source, "RevealStoreTrailer();"), "网页与本地两条起播路都要走淡入");
+                Assert.DoesNotContain("StoreTrailerHost.Opacity = 1;", source);
+                var reveal = Between(source, "    private void RevealStoreTrailer()", "\n    }\n");
+                var fade = reveal.IndexOf("Presence ??= new StoreTrailerPresence(StoreTrailerHost)).Reveal(() =>", StringComparison.Ordinal);
+                Assert.True(fade >= 0, "起播没有交给 StoreTrailerPresence 淡入");
+                Assert.False(reveal[..fade].Contains("StoreBackdrop.Visibility", StringComparison.Ordinal), "画面还没淡入就收了剧照");
+                Assert.Contains("if (generation == " + prefix + "Generation) StoreBackdrop.Visibility = Visibility.Collapsed;", reveal[fade..]);
+
+                // 淡入途中再进 UpdateStoreTrailer（同一条目的布局刷新）不抢先收剧照。
+                Assert.Contains("CoversBackdrop => " + prefix + "Opened && " + prefix + "Presence?.Revealing != true;", source);
+                Assert.Contains("CoversBackdrop) StoreBackdrop.Visibility = Visibility.Collapsed;",
+                    Between(source, "        if (ReferenceEquals(subject, " + prefix + "Subject))", "return;"));
+
+                // 当场收（换条目、离页、失败、窄窗）先停掉进出，待报的回调作废，剧照照旧摆回。
+                var stop = Between(source, "    private void StopStoreTrailer()", "\n    }\n");
+                var reset = stop.IndexOf(prefix + "Presence?.Reset();", StringComparison.Ordinal);
+                Assert.True(reset >= 0 && reset < stop.IndexOf("StoreTrailerHost.Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+                    "当场收没有先停掉预告的淡入淡出");
+                Assert.Contains("RestoreStoreBackdrop();", stop);
+
+                // 用户关掉：放着的画面先摆回剧照、收控制排，作废这一支的迟到回调，淡完才走正式收尾；还没起播当场收。
+                var close = Between(source, "    private void CloseStoreTrailer()", "\n    }\n");
+                Assert.Contains("if (!" + prefix + "Opened || " + prefix + "Presence is not { } presence)", close);
+                Assert.Equal(2, Occurrences(close, "StopStoreTrailer();"), "关掉只有当场收与淡完收这两处");
+                var dismiss = close.IndexOf("presence.Dismiss(() =>", StringComparison.Ordinal);
+                Assert.True(dismiss >= 0, "关掉没有交给 StoreTrailerPresence 淡出");
+                foreach (var before in new[] { "var generation = ++" + prefix + "Generation;", prefix + "Opened = false;",
+                    "StoreTrailerControls.Visibility = Visibility.Collapsed;", "RestoreStoreBackdrop();" })
+                {
+                    var at = close.IndexOf(before, StringComparison.Ordinal);
+                    Assert.True(at >= 0 && at < dismiss, "淡出之前要先做：" + before);
+                }
+                Assert.Contains("if (generation == " + prefix + "Generation) StopStoreTrailer();", close[dismiss..]);
+            });
+        Test("商店预告与悬停预览卡的预告同档淡入；订阅详情重画剧照时淡入途中也不收", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            int Milliseconds(string file, string constant) =>
+                int.Parse(Regex.Match(File.ReadAllText(Path.Combine(views, file)), Regex.Escape(constant) + @" = (\d+);").Groups[1].Value);
+            Assert.Equal(Milliseconds("CardPreview.xaml.cs", "ArtworkFadeMs"), Milliseconds("StoreTrailerPresence.cs", "RevealMilliseconds"));
+            Assert.True(Milliseconds("StoreTrailerPresence.cs", "DismissMilliseconds") < Milliseconds("StoreTrailerPresence.cs", "RevealMilliseconds"),
+                "关掉的淡出应比起播的淡入短");
+            var paint = Between(File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionPage.Store.cs")).Replace("\r\n", "\n"),
+                "    private void PaintStoreBackdrop()", "\n    }\n");
+            Assert.Contains("StoreBackdrop.Visibility = storeShown && !TrailerCoversBackdrop ? Visibility.Visible : Visibility.Collapsed;", paint);
+            Assert.DoesNotContain("!_trailerOpened", paint);
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)

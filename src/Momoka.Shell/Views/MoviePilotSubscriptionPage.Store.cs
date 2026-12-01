@@ -21,8 +21,8 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreScrollContent.HorizontalAlignment = HorizontalAlignment.Stretch;
         StoreScrollContent.Width = double.NaN;
         var storeShown = MediaViewModel.Plain && MediaViewModel.Backdrop is not null && !_accessibility.HighContrast;
-        // 预告片占着视口时只收起剧照，环境底继续垫在视频下面。
-        StoreBackdrop.Visibility = storeShown && !_trailerOpened ? Visibility.Visible : Visibility.Collapsed;
+        // 预告片盖满视口时只收起剧照，环境底继续垫在视频下面；起播淡入还没盖满时剧照仍留在底下。
+        StoreBackdrop.Visibility = storeShown && !TrailerCoversBackdrop ? Visibility.Visible : Visibility.Collapsed;
         // 左上角那道淡墨跟着装饰背景同进同退（复刻媒体详情页商店档，2026-11-17）：背景不在时它没有东西可压。
         StoreShade.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;
         // 2026-11-27 同媒体详情页（用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」）：横向那道

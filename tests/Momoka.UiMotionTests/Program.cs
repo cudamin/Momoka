@@ -467,6 +467,7 @@ internal static class Program
         MotionPreferenceWatchTests.Register();
         ToastPresenceTests.Register();
         LyricMotionTests.Register();
+        StoreTrailerPresenceTests.Register();
 
         var result = Run();
         Reset();
