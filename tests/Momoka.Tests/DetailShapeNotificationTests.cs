@@ -79,6 +79,10 @@ internal static partial class DetailActionReadinessTests
                     // 2026-11-17 用户令「窗口宽度大于 1500 时卡片和窗口的间距自动切换为 170，窗口大于 2250
                     // 时拉宽窗口不直接切换间距，而是跟随窗口大小调整」：内容列再按目标间距收窄一份。
                     var gutter = DetailHero.CardWindowGutter(width, DetailHero.StorePageInset(width));
+                    // b0657d6（2026-11-24）：整列卡片自然宽超过 1860 时，两侧平分超出部分；未超限仍为 0。
+                    // 独立按产品上限算期望，不能漏掉这一笔，也不读取视图模型的 ContentGutterWidth。
+                    var naturalCardWidth = width - 2 * (DetailHero.StorePageInset(width) + gutter);
+                    gutter += Math.Max(0, (naturalCardWidth - 1860d) / 2);
                     var contentWidth = width - (2 * gutter);
                     var leftWidth = Math.Max(0, width - 2 * (DetailHero.StorePageInset(width) + gutter)
                         - (width >= DetailHero.StoreWideFloor ? previewWidth + 28 : 0));
@@ -87,6 +91,13 @@ internal static partial class DetailActionReadinessTests
                     // 片名栏撑到 StoreTextFloor，头图那一行跟着长；超出部分压在右侧剧照上。
                     Assert.Equal(DetailHero.StoreTextColumn(contentWidth, leftWidth, stillWidth, 22), (double)f.Get("StoreTextWidth")!);
                     Assert.Equal(DetailHero.StoreHeroColumn(contentWidth, leftWidth, stillWidth, 22), (double)f.Get("StoreHeroWidth")!);
+                    if (width == 2400d)
+                    {
+                        // 自然卡片宽 1934.1935 → 1860，每侧总边距 270；再让出预览 640 + 28、封面 180 + 22。
+                        Assert.True(Math.Abs(naturalCardWidth - 1934.1935483870968d) < 1e-6);
+                        Assert.Equal(990d, (double)f.Get("StoreTextWidth")!);
+                        Assert.Equal(1192d, (double)f.Get("StoreHeroWidth")!);
+                    }
                     // 2026-11-17 用户令「高度要和左边的封面一样高，右边边缘不能超过下面的卡片」：艺术图
                     // 高跟封面一致、宽按图自己的比例（夹具没有图，按 16:9 兜底），上沿与封面同线、右沿贴内容右沿。
                     Assert.Equal(stillWidth > 0 ? (double)f.Get("StillHeight")! : 0d, (double)f.Get("StoreArtHeight")!);

@@ -25,6 +25,7 @@ internal sealed class StubTransport : HttpMessageHandler
     private readonly Dictionary<string, Queue<(HttpStatusCode Status, string Body)>> _sequences = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Exception> _throws = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Action> _before = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<CancellationToken, Task>> _beforeAsync = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _asked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _understated = new(StringComparer.Ordinal);
     private readonly List<Sent> _sent = [];
@@ -143,6 +144,13 @@ internal sealed class StubTransport : HttpMessageHandler
         return this;
     }
 
+    /// <summary>在返回指定请求前异步停住，用于验证迟到结果与取消竞态。</summary>
+    public StubTransport WhenAsync(string fragment, Func<CancellationToken, Task> action)
+    {
+        _beforeAsync[fragment] = action;
+        return this;
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         // AbsoluteUri，不是 ToString()。ToString() 交回的是给人看的那一份，它把 %XX 还原成原字符 —— 于是
@@ -182,6 +190,7 @@ internal sealed class StubTransport : HttpMessageHandler
             lock (_gate) _asked[fragment] = Count(fragment) + 1;
 
             if (_before.TryGetValue(fragment, out var act)) act();
+            if (_beforeAsync.TryGetValue(fragment, out var asyncAct)) await asyncAct(cancellationToken).ConfigureAwait(false);
 
             var reply = answer;
             if (_sequences.TryGetValue(fragment, out var queue) && queue.Count > 0) reply = queue.Dequeue();

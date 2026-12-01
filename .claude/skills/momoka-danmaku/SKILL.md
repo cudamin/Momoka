@@ -17,7 +17,7 @@ metadata: {agent_created: true}
 | 边界 | 弹弹play | danmu_api |
 | --- | --- | --- |
 | 服务地址 | 固定官方 `api.dandanplay.net` | 用户部署的根地址，可含反向代理前缀；Momoka 不提供公共服务 |
-| 鉴权 | Momoka 内置应用凭据，三个签名头 | 仅接入允许无令牌请求的部署；旧令牌未清除时不可用 |
+| 鉴权 | Momoka 内置应用凭据，三个签名头 | 可选访问令牌，转义后放入 URL 路径；不签名，不取内置凭据 |
 | 自动匹配 | 标题与集号搜索，再判断唯一精确标题 | `POST /api/v2/match`，正文只有 `fileName` |
 | 手动搜索 | 一次选择这个来源 | 一次选择这个来源 |
 | 弹幕读取 | v2 JSON；可包含关联弹幕 | 兼容的 v2 JSON；不启用弹弹play 的关联选项 |
@@ -32,7 +32,7 @@ metadata: {agent_created: true}
 | --- | --- |
 | `src/Momoka.Core/Danmaku/DandanPlayClient.cs` | 按来源连接、搜索与读取、鉴权、重定向、限长、缓存和关闭时排空请求 |
 | `src/Momoka.Core/Danmaku/DandanPlayClient.Match.cs` / `DandanPlayClient.Send.cs` | danmu_api 自动匹配 / 弹弹play私有库发送 |
-| `src/Momoka.Core/Danmaku/DanmuApiEndpoint.cs`、`src/Momoka.Core/Configuration/DanmakuSettings.cs` | 自部署地址、旧密文的本机兼容与清除 |
+| `src/Momoka.Core/Danmaku/DanmuApiEndpoint.cs`、`src/Momoka.Core/Configuration/DanmuApiToken.cs` | 自部署地址、路径令牌与 DPAPI |
 | `src/Momoka.Core/Danmaku/DanmakuSourceRules.cs` / `DanmakuSource.cs` | 模式、来源身份、本地可用性、手动来源与发送能力 |
 | `src/Momoka.Core/Danmaku/DandanPlayMatching.cs` / `DanmakuMatchRules.cs` | 官方唯一精确匹配 / 自部署文件名与返回集号校验 |
 | `src/Momoka.Core/Danmaku/DanmakuComment.cs` | 两源共用解析、排序合并、屏蔽与去重 |
@@ -45,26 +45,28 @@ metadata: {agent_created: true}
 | `src/Momoka.Core/Mpv/MpvDanmaku.cs`、`assets/mpv-ui/scripts/momoka_danmaku.lua` | 内置两条管线共用消息契约与独立 OSD |
 | `assets/mpv-ui/scripts/uosc/elements/DanmakuInput.lua`、`assets/mpv-ui/scripts/uosc/main.lua` | 独占输入栏与注册；升级 uosc 时保留补丁 |
 | `tests/Momoka.Tests/DanmakuTests.cs`、`src/Momoka.Shell/ShellNavigationProbe.Danmaku.cs` | 离线协议、设置与聚合测试；Shell 设置/面板/发送探针 |
-| 官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/credential.js`、`worker/index.js`、`functions/api/danmaku/credential.js` | 凭据加密与 Workers／Pages 路由；本仓库不保留 `website/`，线上部署另行核对 |
+| 官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/credential.js`、`worker/index.js`、`functions/api/danmaku/credential.js` | 凭据加密与 Workers／Pages 路由；本分支的 `website/` 只属历史副本，线上部署另行核对 |
 
 ## 匹配、加载与聚合
 
 - 自动入口共用 `DanmakuMatchRules.CanAutoMatch`：电影，或第 1 季及以后且集号为正的单集；第 0 季（特别篇）和其他类型不发自动请求，保留手动选择。
 - 弹弹play按元数据标题搜索；`SeriesName` 优先，Unicode 归一化后只比较字母数字、忽略大小写。`UniqueMatch` 只收唯一结果；`HasMore`、本地截断和多个候选都不能证明唯一。续季按候选标题里的季标记（第二季／第2季／Season 2／2nd Season／S3）与当前 `ParentIndexNumber` 核对；裸标题只认第一季，季标记缺失或对不上就留给手动选择。
-- danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份。换片先提交父条目和来源再启动匹配，仅对同一账号身份且 `SeriesId` 一致的剧条目复用年份。`DanmakuSeriesYearAsync` 可能只读媒体服务器取得剧年份；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。
+- danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份。`DanmakuSeriesYearAsync` 可能只读媒体服务器取得剧年份；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。
 - `Both` 自动流程依次匹配两源，再由 `LoadSourcesAsync` 依次读取成功匹配的选择。任一源有匹配就继续；另一源的匹配错误目前不会带入加载后的状态。读取阶段一源失败时保留成功来源，并显示读取失败警告。
-- 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。
+- 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。
 - **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。不能把手动选择描述成逐次累加两源。
 - `DanmakuComments.Combine` 按时间排序，先取最终最多 40,000 条；它不去重。随后 `Filter` 根据类型、颜色、屏蔽词和 `Deduplicate` 过滤；开启去重时相同文本忽略大小写、距上次保留项严格小于 10 秒才丢弃。
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
 ## 连接、凭据与缓存
 
-- `IsSourceReady` / `IsAvailable` 核对本地配置。danmu_api 要求地址合法且无旧令牌。`Both` 在该来源不可用时仍可使用弹弹play。搜索、匹配和读取都在 `ResolveAsync` 再检查，拒绝读取旧缓存或发请求。
-- 弹弹play只使用内置凭据。内置密文下发和 DPAPI 缓存不提供应用密钥的保密保证，额度由所有内置用户共享。
-- `DanmuApiEndpoint` 保留根地址前缀。旧令牌密文只保留在本机，用于判断是否需要提示清除。实际支持范围见[自部署来源](references/danmu-api.md#地址与鉴权)。
-- 两源 GET 共用每次 30 秒排队与读取预算、32 MiB 响应上限、两小时缓存和最多 16 份 JSON。缓存文件名用哈希，官方按应用与凭据身份隔离，自部署按无令牌地址隔离。失败不缓存，`MatchAsync` 的 POST 不走 GET 缓存。
-- 只有官方 GET 的 401/403 会使内置凭据失效并换一份重试一次。danmu_api 鉴权失败提示仅支持允许无令牌访问的部署。发送不自动重试。错误正文和未知鉴权头不回显。
+**本分支未对齐的旧实现：** 当前仍会把非空 danmu_api 访问令牌放入 URL 路径，与 [CLAUDE 凭据规则](../../../CLAUDE.md#凭据)冲突；下文只记录现有代码，不构成安全例外。主树的旧令牌阻断与清除入口尚未带入，本轮没有修改该产品行为。
+
+- `IsSourceReady` / `IsAvailable` 是本地前置条件：总开关开启、使用内置 libmpv；danmu_api 还要求地址合法。它们不验证服务在线、令牌可解密或凭据有效。`Both` 缺 danmu_api 地址仍可使用弹弹play；实际请求在 `ResolveAsync` 才解密并校验令牌。
+- 弹弹play只使用内置凭据。已退役的用户 AppId/AppSecret 不恢复为额度耗尽时的兜底；danmu_api 的访问令牌是另一套凭据。内置密文下发和 DPAPI 缓存不提供应用密钥的保密保证，额度由所有内置用户共享。
+- danmu_api 地址与令牌分开填写；令牌保存后不回填明文。`DanmuApiEndpoint` 保留地址路径前缀、补末尾斜杠、追加转义令牌段，再接 `api/v2/...`。地址不含账号、查询或片段；诊断时隐藏完整令牌路径。
+- 两源 GET 共用每次 30 秒排队与读取预算、32 MiB 响应上限、两小时缓存和最多 16 份 JSON。缓存文件名只用哈希：官方按应用与凭据身份隔离，自部署按地址与令牌摘要隔离。失败不缓存；`MatchAsync` 的 POST 不走 GET 缓存。
+- 只有官方 GET 的 401/403 会使内置凭据失效并换一份重试一次。danmu_api 鉴权失败直接提示检查令牌；发送不自动重试。错误正文和未知鉴权头不回显。
 - 修改客户端关闭流程时，保持 `ShutdownAsync` 停止接收、取消并等待所有活动操作退出后再释放 HTTP 和请求闸门，包含缓存解析和已被新请求替代的旧操作。
 
 ## 设置、渲染与发送
@@ -73,7 +75,7 @@ metadata: {agent_created: true}
 - 内置后端关闭服务时保留启用行；danmu_api 地址无效时保留来源配置恢复入口。外部 mpv 隐藏整个弹幕分类、播放入口和快捷键，切回恢复偏好。稳定卡片按标题 `UpdateRows`，空卡完整收起；使用 `DanmakuCards` / `DanmakuRows`，不要 `Single(Category == "弹幕")`。
 - `WithRelated` 及其设置只属于弹弹play，Shell 向 danmu_api 传 `false`。纯 danmu_api 隐藏输入栏和发送相关设置；`CanSend(mode)` 仅表示模式包含弹弹play。真正发送还要求正在播放、显示和输入栏开启、读取已成功，且 `_danmakuEpisode` 指向已加载的弹弹play库。Both 仅加载 danmu_api 时不能发送。
 - 发送提示在 Both 下写“发到弹弹play”；只写 `/api/v2/comment/{episodeId}/app` 本应用私有库。必须同时有 `success=true`、`errorCode=0`、`cid>0` 才确认成功；未确认结果可能已经送达。请求派发后清两种关联 GET 缓存，成功只追加本地评论，不额外读取。
-- `Enabled`、`Source`、自部署地址和旧令牌密文属于本机连接，不导出、不被偏好恢复覆盖。仅有旧令牌时显示清除按钮，保存成功才恢复来源。`RestoreAppearance` 保留连接、匹配、显示开关、类型与屏蔽列表。
+- `Enabled`、`Source`、自部署地址和受保护令牌属于本机连接：不导出，不被偏好恢复覆盖。`RestoreAppearance` 保留连接、匹配、显示开关、类型与屏蔽列表。
 - 分类名和设置跳转是跨文件契约：修改时一起核对 `CardCategories`、`SettingsCategoryGlyphConverter`、`PlayerSettingsLinks`、探针与 `MpvUiTests`；跳转令牌保持 `danmaku`，服务名“弹弹play”不等于分类名。
 - 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。
 - 进度条热力由 `DanmakuHeat` 从已加载弹幕本地算出，不受颜色、类型和屏蔽词影响，也不额外请求；快照在加载、发送、换片和时长变化时重建，集成页由 `PlayerPage.DanmakuHeat.cs` 画在滑杆之上、缓存之下，独占 uosc 不画。`ShowHeatmap` 默认开，随 `Show` 一起收起。
@@ -91,10 +93,9 @@ py tools/test-danmaku.py --output work/danmaku-lua-new
 py tools/test-uosc.py --output work/uosc-new
 ```
 
-- 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行 `node --test tests/danmaku-credential.test.mjs`；本仓库不保留 `website/`，不在这里跑该测试。
-
+- 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行 `node --test tests/danmaku-credential.test.mjs`；本分支的历史 `website/` 副本不作维护或官网验收入口。
 - Lua 检查使用尚不存在的输出目录。协议测试用假 HTTP、固定凭据和临时缓存；真实发送会写入真实弹幕并消耗共享额度，按 CLAUDE.md 的授权边界执行。
 - 统一验收设置、入口或发送 UI 时，用正式 Shell 的 `--probe-shell --probe-section settings,playback --screen 1` 核对报告和截图，另列真实服务、独占播放或外部 mpv 的覆盖边界。
-- 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；仓库文件与生产部署分别核对。
+- 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；源码与生产部署分别核对。
 - 更新功能文档、PROGRESS、本技能和受影响参考，按 CLAUDE.md 提交。技能改名同步规则索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留，用户级技能安装另行处理。
 - 使用 [技能复核场景](references/validation.md) 检查两源边界和触发范围；人工走读不等于测得自动触发率。

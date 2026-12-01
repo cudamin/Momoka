@@ -4,11 +4,6 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args is ["removed-local-media-fixture"])
-        {
-            RemovedLocalMediaTests.Register();
-            return TestHarness.Run();
-        }
         if (args is ["ui-language-fixture"])
         {
             UiLanguageTests.Register();
@@ -32,6 +27,13 @@ internal static class Program
             SystemThemeSettingsTests.Register();
             InputControlThemeTests.Register();
             InputFocusThemeTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["local-media-layout-fixture"])
+        {
+            LocalMediaLayoutTests.Register();
+            SettingsLayoutTests.Register();
+            AgreementsTests.Register();
             return TestHarness.Run();
         }
         if (args is ["remote-image-search-fixture"])
@@ -92,6 +94,27 @@ internal static class Program
             MpvUiTests.Register();
             VideoOutputTests.Register();
             SvpTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["local-media-settings-fixture"])
+        {
+            LocalMediaSettingsTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["local-media-vm-fixture", var localMediaShell, var localMediaRoot])
+            return LocalMediaViewModelTests.Run(localMediaShell, localMediaRoot);
+        if (args is ["local-library-coordinator-fixture", var libraryShell, var libraryRoot])
+            return LocalLibraryCoordinatorTests.Run(libraryShell, libraryRoot);
+        if (args is ["local-media-fixture"])
+        {
+            LocalMediaSettingsTests.Register();
+            LocalMediaTests.Register();
+            LocalMediaMonitorTests.Register();
+            LocalLibraryHomeTests.Register();
+            LocalLibraryArtworkTests.Register();
+            LocalLibraryBrowseTests.Register();
+            MoviePilotLocalMediaTests.Register();
+            TmdbLocalMediaTests.Register();
             return TestHarness.Run();
         }
         if (args is ["trailer-fixture"])
@@ -333,7 +356,6 @@ internal static class Program
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             SettingsTests.Register();
-            RemovedLocalMediaTests.Register();
             return TestHarness.Run();
         }
         if (args is ["scrobbling-fixture"])
@@ -604,6 +626,8 @@ internal static class Program
             return DetailSubjectRemovalTests.Run(removalShell, removalRoot);
         if (args is ["detail-action-readiness-fixture", var readinessShell, var readinessRoot])
             return DetailActionReadinessTests.Run(readinessShell, readinessRoot);
+        if (args is ["local-media-info-fixture", var localInfoShell, var localInfoRoot])
+            return DetailActionReadinessTests.Run(localInfoShell, localInfoRoot, localMediaInfoOnly: true);
         if (args is ["marked-watched-source-fixture"])
             return MarkedWatchedSourceTests.Run();
         if (args is ["moviepilot-episode-group-playback-fixture"])
@@ -675,7 +699,6 @@ internal static class Program
         SelfCheckOutputIsolationTests.Register();
         UiLanguageTests.Register();
         SettingsTests.Register();
-        RemovedLocalMediaTests.Register();
         SettingsLayoutTests.Register();
         ProxySettingsTests.Register();
         ToolbarIconTests.Register();
@@ -807,6 +830,14 @@ internal static class Program
         DanmakuTests.Register();
         UpdateTests.Register();
         MoviePilotTests.Register();
+        LocalMediaSettingsTests.Register();
+        LocalMediaTests.Register();
+        LocalMediaMonitorTests.Register();
+        LocalLibraryHomeTests.Register();
+        LocalLibraryArtworkTests.Register();
+        LocalLibraryBrowseTests.Register();
+        MoviePilotLocalMediaTests.Register();
+        TmdbLocalMediaTests.Register();
         AniBtTests.Register();
         AniBtCalendarTests.Register();
         BangumiRatingTests.Register();

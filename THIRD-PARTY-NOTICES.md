@@ -5,6 +5,20 @@
 
 ---
 
+## 本机整理的 Jellyfin 与 MoviePilot 来源
+
+本机整理常驻分支核对并适配以下固定源码的可观察行为。媒体库页面使用 Momoka 的 WinUI 控件，文件规则由本地 C# 实现，MoviePilot 识别通过用户配置的服务读取；不随包分发 Jellyfin Web／Server、MoviePilot Python 后端、其运行时或图片资产，也不移植上游完整命名表达式栈。
+
+| 上游与固定提交 | 本次核对入口 | 本地适配与有意差异 |
+| --- | --- | --- |
+| Jellyfin Web v10.10.7，`f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68` | `src/components/mediaLibraryCreator/`、`src/controllers/movies/movies.js`、`src/controllers/shows/tvshows.js`、`src/components/filterdialog/filterdialog.js` | 必选电影／电视剧／混合内容，电影和电视分类；以原生分类栏、类型／制片发行商下钻与本机索引适配，不分发 JavaScript、CSS 或商标资产 |
+| Jellyfin Server v10.10.7，`aefb9b2cffca3ccb7a95d89af0d9fb2040de6ed3` | `Jellyfin.Api/Controllers/FilterController.cs`、`MediaBrowser.Controller/Library/NameExtensions.cs`、`Emby.Naming/TV/EpisodePathParser.cs` 与 `SeasonPathParser.cs` | Unicode 规范分解去变音的分类身份、无歧义单季单集及季目录上下文；不引入 Diacritics 包、不猜第一季、多集／日播／绝对集号交人工校正 |
+| MoviePilot 后端，`5cea0898e3dff199cfc4f02ecf90bfe3988bf59c` | `app/api/endpoints/media.py`、`app/domain/metainfo.py`、`app/domain/meta/infopath.py`、`app/domain/meta/metabase.py` 与 `app/schemas/types.py` | 通过既有连接读取相对路径识别结果、未命中解析字段、来源身份及剧集组；本机独立核验后写 NFO 和图片，不调用服务器整理写入、不内嵌 Python 识别引擎 |
+
+归属分别为 Jellyfin contributors（含对应文件的原作者）与 MoviePilot contributors／jxxghp。固定 Jellyfin Web 的 `package.json` 声明 `GPL-2.0-or-later`；Jellyfin Server 根许可正文为 GPLv2，`Emby.Naming.csproj` 单独声明 `GPL-3.0-only`，不能把整仓许可概括为命名组件的许可。MoviePilot 后端固定提交的根 `LICENSE` 为 GNU GPL 第 3 版正文。以上行为参考不改变其源码各自的版权和许可，也不为这些上游代码授予 Momoka 的微软组件附加许可。Momoka 当前 C# 适配代码及构建资料随对应版本源码提供，项目 GPLv3 全文见随包 `LICENSE`／`LICENSE.GPL-3.0.txt`。
+
+固定来源：[Jellyfin Web](https://github.com/jellyfin/jellyfin-web/tree/f4b8aa0ed4c5b571a3a6cc3bb027bb8ecebe5b68)、[Jellyfin Server](https://github.com/jellyfin/jellyfin/tree/aefb9b2cffca3ccb7a95d89af0d9fb2040de6ed3)、[MoviePilot](https://github.com/jxxghp/MoviePilot/tree/5cea0898e3dff199cfc4f02ecf90bfe3988bf59c)。详细输入边界与未核实范围见[本机整理](docs/本机整理.md)。
+
 ## MoviePilot 日历
 
 月历布局和交互参考 MoviePilot-Frontend `e6a30ad4b6091859999f3bbbe7cffbcce782edf1`，以下保留其组件归属与完整 MIT 许可。本地使用 WinUI 原生控件，不分发 Vue 或 FullCalendar。

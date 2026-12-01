@@ -2944,6 +2944,111 @@ public sealed partial class DetailViewModel : PageViewModel
     /// （生成的 setter 只在真变了的时候通知），而那四张图在图没变的时候整个留着（见 <see cref="Apply"/>）。
     /// </para>
     /// </summary>
+    /// <summary>
+    /// 本机媒体详情：条目、季与集全部来自本机索引，不向服务器要任何东西。先用点进来那张卡画一屏，
+    /// 再把集列表铺开；播放目标按剧页的规矩落在第一部未看（这里没有观看状态，就是第一集）上。
+    /// </summary>
+    private async Task LoadLocalAsync()
+    {
+        if (!Attached || _seed is not { } seed) return;
+        var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); });
+        try
+        {
+            Preview(seed);
+            Apply(seed);
+            if (!IsCurrent(token)) return;
+
+            if (seed.Type == EmbyItemType.Series && _localEpisodes.Count > 0)
+            {
+                _localSeries = seed;
+                var episodes = Media.LocalMediaItems.Sort(_localEpisodes);
+                PublishLocalEpisodes(seed, episodes);
+                if (!IsCurrent(token)) return;
+                PlayTarget = episodes.FirstOrDefault();
+                if (PlayTarget is not null) ShowTarget(PlayTarget);
+                _infoEpisode = PlayTarget;
+                _infoSource = SelectedSource?.Source;
+                // ShowTarget 刷新时信息描述目标尚未设置；补齐后重算，首屏与重新加载才能显示文件表。
+                RefreshInfoRows(SelectedSource?.Source);
+                RefreshOtherInfo();
+            }
+            else if (seed.Type == EmbyItemType.Episode)
+            {
+                _localSeries = LocalSeriesFor(seed);
+                _show = _localSeries;
+                if (_localEpisodes.Count > 0)
+                {
+                    PublishLocalEpisodes(seed, Media.LocalMediaItems.Sort(_localEpisodes), seed);
+                    if (!IsCurrent(token)) return;
+                }
+                _infoEpisode = seed;
+                _infoSource = SelectedSource?.Source;
+                RefreshOtherInfo();
+            }
+
+            if (IsCurrent(token)) EndLoad(token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "加载本机媒体详情失败", error);
+            if (!IsCurrent(token)) return;
+            Report("加载详情失败", error);
+            EndLoad(token);
+        }
+    }
+
+    /// <summary>本机集列表：季清单由实际出现的季号生成，剧页摆全剧、集页只看自己那一季。</summary>
+    private void PublishLocalEpisodes(EmbyItem page, IReadOnlyList<EmbyItem> episodes, EmbyItem? anchor = null)
+    {
+        var series = page.Type == EmbyItemType.Series ? page : _localSeries ?? page;
+        var seasons = Media.LocalMediaItems.Seasons(series, episodes);
+        var wanted = anchor?.ParentIndexNumber ?? anchor?.IndexNumber ?? page.ParentIndexNumber;
+        var picked = seasons.FirstOrDefault(season => season.IndexNumber == wanted) ?? seasons.FirstOrDefault();
+
+        _syncingSeason = true;
+        try
+        {
+            Seasons.Clear();
+            foreach (var season in seasons) Seasons.Add(season);
+            SelectedSeason = picked;
+        }
+        finally { _syncingSeason = false; }
+        _loadedSeason = picked;
+
+        _episodes.Clear();
+        _episodes.AddRange(episodes);
+        _shownEpisodes.Clear();
+        _shownEpisodes.AddRange(page.Type == EmbyItemType.Episode && picked is not null
+            ? Media.LocalMediaItems.Sort(ItemDetail.DisplaySeasonEpisodes(episodes, Seasons, picked))
+            : episodes);
+
+        EpisodeShelf?.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeCardSubtitle, page, LocalEpisodePoster);
+        if (EpisodeShelf is { } shelf) shelf.Title = ItemDetail.EpisodeHeading(picked?.Name ?? "");
+        EpisodeFocus = page.Type == EmbyItemType.Series
+            ? Math.Max(0, ItemDetail.FirstEpisodeIndex(episodes, picked))
+            : Math.Max(0, _shownEpisodes.FindIndex(episode => episode.Id == page.Id));
+        OnPropertyChanged(nameof(CanPickEpisodeSeason));
+    }
+
+    private EmbyItem LocalSeriesFor(EmbyItem episode) => new()
+    {
+        Id = episode.Id + ":series",
+        Name = episode.SeriesName ?? episode.Name,
+        Type = EmbyItemType.Series,
+        ProductionYear = episode.ProductionYear,
+        Overview = episode.Overview ?? "",
+        IsLocal = true,
+        LocalLibraryId = episode.LocalLibraryId,
+        LocalArtworkPath = episode.LocalArtworkPath,
+        LocalBackdropPath = episode.LocalBackdropPath
+    };
+
+    private static string LocalEpisodePoster(EmbyItem episode) =>
+        episode.LocalThumbPath.Length > 0 ? episode.LocalThumbPath : episode.LocalArtworkPath;
+
     private void Preview(EmbyItem seed)
     {
         // **只在第一次载入时画。** 屏上已经有东西了就一个字都不许改：重新读取（「标记为已观看」之后那一次、手动
@@ -4448,6 +4553,22 @@ public sealed partial class DetailViewModel : PageViewModel
     private async Task ToggleWatchedAsync()
     {
         if (!CanAct || _detail is not { } item) return;
+        if (_local)
+        {
+            var next = !Watched;
+            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: next, favorite: null,
+                episodeEntryId: item.Type == EmbyItemType.Episode ? item.Id : null) != true) return;
+            Watched = next;
+            item.UserData ??= new EmbyUserData();
+            item.UserData.Played = next;
+            foreach (var episode in _localEpisodes.Where(episode => item.Type != EmbyItemType.Episode || episode.Id == item.Id))
+            {
+                episode.UserData ??= new EmbyUserData();
+                episode.UserData.Played = next;
+            }
+            return;
+        }
+
         var played = item.IsWatched;
         var lifetime = _lifetime;
         var scope = _scope!;
@@ -4491,6 +4612,22 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         // 旧命令可绕过 CanExecute；详情尚未换完时，也不能拿旧条目 ID 借新来源写入。
         if (!CanFavorite || _detail is not { } item) return;
+        if (_local)
+        {
+            var next = !Favorite;
+            if (_localState?.SetLocalUserState(item.LocalLibraryId, item.LocalGroupKey, watched: null, favorite: next,
+                episodeEntryId: item.Type == EmbyItemType.Episode ? item.Id : null) != true) return;
+            Favorite = next;
+            item.UserData ??= new EmbyUserData();
+            item.UserData.IsFavorite = next;
+            foreach (var episode in _localEpisodes.Where(episode => item.Type != EmbyItemType.Episode || episode.Id == item.Id))
+            {
+                episode.UserData ??= new EmbyUserData();
+                episode.UserData.IsFavorite = next;
+            }
+            return;
+        }
+
         var favorite = item.UserData?.IsFavorite == true;
         var lifetime = _lifetime;
         var scope = _scope!;

@@ -18,7 +18,7 @@ internal static partial class DetailActionReadinessTests
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
-    internal static int Run(string shellPath, string sourceRoot)
+    internal static int Run(string shellPath, string sourceRoot, bool localMediaInfoOnly = false)
     {
         Console.OutputEncoding = Encoding.UTF8;
         try
@@ -31,10 +31,16 @@ internal static partial class DetailActionReadinessTests
             AssemblyLoadContext.Default.Resolving += (context, name) => File.Exists(Path.Combine(directory, name.Name + ".dll"))
                 ? context.LoadFromAssemblyPath(Path.Combine(directory, name.Name + ".dll")) : null;
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
+            if (localMediaInfoOnly)
+            {
+                RegisterLocalMediaInfoTests(assembly, root);
+                return TestHarness.Run();
+            }
             RegisterShapeTests(assembly, root);
             RegisterTrailerTests(assembly, root);
             RegisterExtraTests(assembly, root);
             RegisterBangumiRatingTests(assembly, root);
+            RegisterLocalMediaInfoTests(assembly, root);
 
             Test("P1 主体Apply前不提前放开按钮", () =>
             {
@@ -272,11 +278,12 @@ internal static partial class DetailActionReadinessTests
             Reattach(Seed);
         }
 
-        public void Reattach(EmbyItem item)
+        public void Reattach(EmbyItem item, IReadOnlyList<EmbyItem>? localEpisodes = null)
         {
             var assembly = _assembly;
             var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
             request.GetType().GetProperty("Item")!.SetValue(request, item);
+            request.GetType().GetProperty("LocalEpisodes")!.SetValue(request, localEpisodes ?? []);
             request.GetType().GetProperty("Services")!.SetValue(request, new TrailerServices(Launcher, _bangumi));
             Invoke(Vm, "Attach", request, Actions, _settings, _session, _images);
         }
@@ -340,6 +347,7 @@ internal static partial class DetailActionReadinessTests
 
     public sealed class ReadinessTransport : HttpMessageHandler
     {
+        public int TotalRequests { get; private set; }
         public Dictionary<string, EmbyItem> Catalog { get; } = new(StringComparer.Ordinal);
         public List<EmbyItem> Seasons { get; } = [];
         public List<EmbyItem> Episodes { get; } = [];
@@ -376,6 +384,7 @@ internal static partial class DetailActionReadinessTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            TotalRequests++;
             cancellationToken.ThrowIfCancellationRequested();
             var path = request.RequestUri?.AbsolutePath ?? "";
             if (path.EndsWith("/SpecialFeatures", StringComparison.Ordinal))
