@@ -57,5 +57,6 @@ public sealed partial class MoviePilotSeasonPicker
     private void OnPreviousGroups(object sender, RoutedEventArgs args) => ScrollGroups(-1);
     private void OnNextGroups(object sender, RoutedEventArgs args) => ScrollGroups(1);
     private void ScrollGroups(int direction) => EpisodeGroupRail.ChangeView(
-        Math.Clamp(EpisodeGroupRail.HorizontalOffset + direction * Math.Max(EpisodeGroupRail.ViewportWidth * 0.72, 240), 0, EpisodeGroupRail.ScrollableWidth), null, null);
+        Math.Clamp(EpisodeGroupRail.HorizontalOffset + direction * Math.Max(EpisodeGroupRail.ViewportWidth * 0.72, 240), 0, EpisodeGroupRail.ScrollableWidth), null, null,
+        disableAnimation: !HomeMotion.AnimationsEnabled);
 }

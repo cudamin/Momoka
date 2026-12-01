@@ -139,7 +139,8 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         var advanced = sender.SelectedItem == AdvancedTab;
         BasicFields.Visibility = advanced ? Visibility.Collapsed : Visibility.Visible;
         AdvancedFields.Visibility = advanced ? Visibility.Visible : Visibility.Collapsed;
-        EditorScroll.ChangeView(null, 0, null);
+        // 回顶跟着动画开关走：关了动画就直接跳，不滚过去（同 ShelfStrip 翻页）。
+        EditorScroll.ChangeView(null, 0, null, disableAnimation: !HomeMotion.AnimationsEnabled);
     }
     private async void OnRetry(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();
     private void OnClearFilters(object sender, RoutedEventArgs args) { foreach (var row in ViewModel.FilterGroups) row.Selected = false; }
@@ -156,7 +157,7 @@ public sealed partial class MoviePilotSubscriptionEditor : UserControl
         DispatcherQueue.TryEnqueue(() =>
         {
             if (rotation.Angle == 180 && panel.IsLoaded)
-                panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });
+                panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
         });
     }
     private void OnEditorPointerPressed(object sender, PointerRoutedEventArgs args)

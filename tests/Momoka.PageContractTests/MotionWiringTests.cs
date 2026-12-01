@@ -1,0 +1,108 @@
+using System.Text.RegularExpressions;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>
+/// 界面动效接线契约（2026-12-01 动效审查批次）：程序化滚动跟随动画开关等跨页面规则。
+/// 只读实际源码文本，证明调用方的接线；滚动、淡入等运行画面仍由探针与实屏验收。
+/// </summary>
+internal static class MotionWiringTests
+{
+    internal static void Register()
+    {
+        Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
+        {
+            var violations = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(Root(), "src", "Momoka.Shell", "Views"), "*.cs"))
+                violations.AddRange(ScrollViolations(Path.GetFileName(path), File.ReadAllText(path)));
+            Assert.True(violations.Count == 0, "以下滚动不看动画开关：\n" + string.Join("\n", violations));
+        });
+        Test("程序化滚动检查能识别旧写法", () =>
+        {
+            Assert.Equal(1, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null);").Count, "三参 ChangeView 默认平滑滚动");
+            Assert.Equal(1, ScrollViolations("a.cs", "Rail.ChangeView(\n    Math.Max(1, 2), null, null);").Count, "跨行三参 ChangeView");
+            Assert.Equal(1, ScrollViolations("a.cs", "panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });").Count);
+            Assert.Equal(1, ScrollViolations("a.cs", "container.StartBringIntoView();").Count, "无参 StartBringIntoView 默认平滑");
+            Assert.Equal(1, ScrollViolations("a.cs", "view.ScrollTo(0, 10);").Count, "不带选项的 ScrollTo 默认平滑");
+            Assert.Equal(1, ScrollViolations("a.cs", "view.ScrollTo(0, 10, new ScrollingScrollOptions(ScrollingAnimationMode.Auto));").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null, disableAnimation: !HomeMotion.AnimationsEnabled);").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null, true);").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "e.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });").Count);
+            Assert.Equal(0, ScrollViolations("a.cs",
+                "v.ScrollTo(0, 1, new ScrollingScrollOptions(HomeMotion.AnimationsEnabled ? ScrollingAnimationMode.Auto : ScrollingAnimationMode.Disabled));").Count);
+        });
+    }
+
+    private static List<string> ScrollViolations(string file, string source)
+    {
+        var violations = new List<string>();
+        foreach (var (line, args) in Calls(source, ".ChangeView("))
+        {
+            var parts = SplitArguments(args);
+            var last = parts.Count == 4 ? parts[3].Trim() : "";
+            if (last is not ("true" or "disableAnimation: true") && !last.Contains("!HomeMotion.AnimationsEnabled", StringComparison.Ordinal))
+                violations.Add($"{file}:{line} ChangeView 没有按动画开关关掉平滑滚动");
+        }
+        foreach (var name in new[] { ".ScrollTo(", ".ScrollBy(" })
+            foreach (var (line, args) in Calls(source, name))
+            {
+                if (!args.Contains("ScrollingScrollOptions(", StringComparison.Ordinal)
+                    || (Regex.IsMatch(args, @"ScrollingAnimationMode\.(Auto|Enabled)") && !args.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal)))
+                    violations.Add($"{file}:{line} {name.Trim('.', '(')} 的动画不看开关");
+            }
+        foreach (var name in new[] { "StartBringIntoView(", "StartBringItemIntoView(" })
+            foreach (var (line, args) in Calls(source, name))
+            {
+                var desired = Regex.Match(args, @"AnimationDesired\s*=\s*([^,}\s]+)");
+                if (!desired.Success || desired.Groups[1].Value is not ("false" or "HomeMotion.AnimationsEnabled"))
+                    violations.Add($"{file}:{line} {name.TrimEnd('(')} 没有按动画开关决定要不要平滑");
+            }
+        return violations;
+    }
+
+    private static IEnumerable<(int Line, string Arguments)> Calls(string source, string name)
+    {
+        for (var start = source.IndexOf(name, StringComparison.Ordinal); start >= 0;
+             start = source.IndexOf(name, start + name.Length, StringComparison.Ordinal))
+        {
+            // 声明（private void ScrollGroups(...)）和别的标识符后缀不算调用。
+            if (name[0] != '.' && start > 0 && (char.IsLetterOrDigit(source[start - 1]) || source[start - 1] == '_')) continue;
+            var open = start + name.Length;
+            var depth = 1;
+            var index = open;
+            for (; index < source.Length && depth > 0; index++)
+            {
+                if (source[index] is '(' or '[' or '{') depth++;
+                else if (source[index] is ')' or ']' or '}') depth--;
+            }
+            yield return (source[..start].Count(c => c == '\n') + 1, source[open..(index - 1)]);
+        }
+    }
+
+    private static List<string> SplitArguments(string arguments)
+    {
+        var parts = new List<string>();
+        var depth = 0;
+        var current = 0;
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            if (arguments[index] is '(' or '[' or '{') depth++;
+            else if (arguments[index] is ')' or ']' or '}') depth--;
+            else if (arguments[index] == ',' && depth == 0)
+            {
+                parts.Add(arguments[current..index]);
+                current = index + 1;
+            }
+        }
+        if (arguments[current..].Trim().Length > 0) parts.Add(arguments[current..]);
+        return parts;
+    }
+
+    private static string Root()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new AssertionException("找不到本次编译所属的工作树");
+    }
+}

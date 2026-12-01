@@ -50,3 +50,4 @@ CardArtworkIdentityTests原样执行CardItem.EnsurePosterAsync：冷下载记录
 详情环境渐变（2026-11-15）：生产源链接 `ArtworkAmbient`、`StoreAmbientPixels` 和 `StoreBackdropBlend`；
 覆盖多色/连续/深浅对比、坏图与释放、视频叠图预乘/透明补数/坐标，以及视频区域实色、外围透明的局部底。
 实际 WinUI / Mica / 外部预告片不由像素数组测试证明，使用 `detail-cards` 与 `InspectStoreTrailer` 的独立原生检查。
+动效接线（2026-12-01）：`MotionWiringTests` 扫描 `src/Momoka.Shell/Views` 的程序化滚动，`ChangeView` 须带第四参并关动画或读 `!HomeMotion.AnimationsEnabled`，`ScrollTo`／`ScrollBy` 须带选项且平滑档受开关门控，`StartBringIntoView`／`StartBringItemIntoView` 须把 `AnimationDesired` 设为 `false` 或开关值；同批自测证明三参、跨行、无参和写死平滑的旧写法都会被拒。`ListView.ScrollIntoView` 本身不平滑，不在扫描内。源文本只证明接线，实际滚动画面由探针或实屏验收。
