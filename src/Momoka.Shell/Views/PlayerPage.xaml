@@ -978,7 +978,7 @@
                                AutomationProperties.AccessibilityView="Raw" IsHitTestVisible="False" />
                     <Grid x:Name="VolumeFilledLabel" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
                         <Grid.Clip><RectangleGeometry x:Name="VolumeLabelClip" /></Grid.Clip>
-                        <TextBlock Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" Margin="0,0,0,8"
+                        <TextBlock x:Name="VolumeFilledText" Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" Margin="0,0,0,8"
                                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Foreground="{StaticResource PlayerStageBrush}" />
                     </Grid>
                 </Grid>
