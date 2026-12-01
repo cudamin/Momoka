@@ -89,6 +89,24 @@ namespace Microsoft.UI.Xaml
     {
         public bool AnimationDesired { get; set; }
     }
+    // 提示条倒计时边界：只记开停；Fire 模拟到点（停着的计时器不报到点）。
+    public sealed class DispatcherTimer
+    {
+        public TimeSpan Interval { get; set; }
+        public bool IsEnabled { get; private set; }
+        public int Starts { get; private set; }
+        public event EventHandler<object>? Tick;
+        public void Start()
+        {
+            IsEnabled = true;
+            Starts++;
+        }
+        public void Stop() => IsEnabled = false;
+        public void Fire()
+        {
+            if (IsEnabled) Tick?.Invoke(this, new());
+        }
+    }
     public sealed class BringIntoViewRequestedEventArgs : EventArgs
     {
         public bool Handled { get; set; }

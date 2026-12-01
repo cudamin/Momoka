@@ -330,6 +330,7 @@ internal static class Program
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();
         MotionPreferenceWatchTests.Register();
+        ToastPresenceTests.Register();
 
         var result = Run();
         Reset();

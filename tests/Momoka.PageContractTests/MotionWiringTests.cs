@@ -46,6 +46,26 @@ internal static class MotionWiringTests
             Assert.Contains("if (!_motion.AnimationsEnabled)", start);
             Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
         });
+        Test("外壳提示条经 ToastPresence 进出：关闭钮先淡出，指针与焦点停留暂停倒计时，探针字段不变", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            // 探针按字段名停倒计时、读 InfoBar：名字和类型不能变。
+            Assert.Contains("private readonly DispatcherTimer _toast = new()", source);
+            Assert.Contains("_toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);", source);
+            Assert.Contains("if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;", source);
+            Assert.Contains("Toast.Closed += (_, _) => _toastPresence.Closed();", source);
+            Assert.Contains("Toast.PointerEntered += (_, _) => _toastPresence.Hover(true);", source);
+            Assert.Contains("Toast.PointerExited += (_, _) => _toastPresence.Hover(false);", source);
+            Assert.Contains("Toast.GotFocus += (_, _) => _toastPresence.Focus(true);", source);
+            Assert.Contains("Toast.LostFocus += (_, _) => _toastPresence.Focus(false);", source);
+            Assert.Equal(1, Occurrences(source, "Toast.IsOpen = false"), "只有退场落定那一处关提示，不能绕过淡出直接关");
+            Assert.False(source.Contains("_toast.Tick", StringComparison.Ordinal), "到点由 ToastPresence 先淡出再关");
+            var notify = source[source.IndexOf("    internal void Notify(string message", StringComparison.Ordinal)..];
+            notify = notify[..notify.IndexOf("    void IShellActions.Notify(", StringComparison.Ordinal)];
+            Assert.True(notify.IndexOf("Toast.IsOpen = true;", StringComparison.Ordinal) < notify.IndexOf("_toastPresence.Show();", StringComparison.Ordinal)
+                && notify.Contains("_toastPresence.Show();", StringComparison.Ordinal), "先打开 InfoBar 再播进场");
+            Assert.False(notify.Contains("HomeMotion.Reveal(Toast)", StringComparison.Ordinal), "提示条不再用页面级 440ms 入场");
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)
@@ -111,6 +131,14 @@ internal static class MotionWiringTests
         }
         if (arguments[current..].Trim().Length > 0) parts.Add(arguments[current..]);
         return parts;
+    }
+
+    private static int Occurrences(string source, string text)
+    {
+        var count = 0;
+        for (var index = source.IndexOf(text, StringComparison.Ordinal); index >= 0; index = source.IndexOf(text, index + text.Length, StringComparison.Ordinal))
+            count++;
+        return count;
     }
 
     private static string Root()

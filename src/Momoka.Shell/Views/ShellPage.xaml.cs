@@ -92,6 +92,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// <summary>Dismisses the toast on its own. One timer, restarted, so two toasts cannot race.</summary>
     private readonly DispatcherTimer _toast = new() { Interval = TimeSpan.FromSeconds(6) };
 
+    /// <summary>提示条的进出动效与停留：到点或点关闭钮先淡出再关，指针/焦点停在上面不倒计时。</summary>
+    private readonly ToastPresence _toastPresence;
+
     /// <summary>
     /// The container, because handing each destination what it needs is this class's job: nine of the
     /// requests below are built here, and every page resolves its own services out of the provider they
@@ -287,11 +290,19 @@ public sealed partial class ShellPage : UserControl, IShellActions
         };
         AggregateModeItem.Loaded += (_, _) => EnsureAccountToggleOffState();
 
-        _toast.Tick += (_, _) =>
+        _toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);
+        // 关闭钮也先淡出再关：InfoBar 在 Closing 被取消时自己把 IsOpen 拨回 true，退场落定后再程序关上
+        // （microsoft-ui-xaml 8463f45162149de0ec3ad7df752596893fe3e13e，controls/dev/InfoBar/InfoBar.cpp
+        // 的 OnCloseButtonClick／RaiseClosingEvent）。关着动画时 Hide 当场落定，不取消，InfoBar 照常关。
+        Toast.Closing += (_, args) =>
         {
-            _toast.Stop();
-            Toast.IsOpen = false;
+            if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;
         };
+        Toast.Closed += (_, _) => _toastPresence.Closed();
+        Toast.PointerEntered += (_, _) => _toastPresence.Hover(true);
+        Toast.PointerExited += (_, _) => _toastPresence.Hover(false);
+        Toast.GotFocus += (_, _) => _toastPresence.Focus(true);
+        Toast.LostFocus += (_, _) => _toastPresence.Focus(false);
     }
 
     /// <summary>
@@ -1162,12 +1173,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
         Toast.Severity = severity;
         Toast.Message = message;
         Toast.IsOpen = true;
-        HomeMotion.Reveal(Toast);
 
         // Restarted rather than started: a second toast within the window replaces the first, and it
-        // should get its own six seconds rather than inheriting what was left of them.
-        _toast.Stop();
-        _toast.Start();
+        // should get its own six seconds rather than inheriting what was left of them. 已经显示着就原地换字，
+        // 不重播进场；正在淡出就从当前一帧接回。
+        _toastPresence.Show();
 
         Log.Debug(Category, $"提示：{message}");
     }
