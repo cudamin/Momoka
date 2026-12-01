@@ -1,6 +1,6 @@
-## 2026-12-01 修复 GBK 控制台下的文档命令检查与质量门禁夹具（分支未合并）
+## 2026-12-01 修复 GBK 控制台下的文档命令检查、脚本检查与质量门禁夹具（分支未合并）
 
-修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。修复提交 `c1007f0`、`07eaacf` 与本记录均未合入 master、未推送，等用户明确要求合并。
+修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。修复提交 `c1007f0`、`07eaacf`、`a1a59b6`、`6ccd6e8` 与本记录均未合入 master、未推送，等用户明确要求合并。
 
 - 原因：Windows PowerShell 5.1 按 `[Console]::OutputEncoding` 解码 `git ls-files` 的 UTF-8 输出，188 份文档里 25 个中文路径被解坏。真实仓库在第一个中文路径 `docs/Jellyfin支持.md` 上报 `PathNotFound`；夹具里「说明」的末字节与 `.` 拼成无效 GBK 字节对、被换成 `?`，`Resolve-Path` 返回空，StrictMode 报 `PropertyNotFoundStrict`，同属一因。
 - 修复：参照 `tools/check-diff.ps1`，只在调用 git 期间按 UTF-8 解码，`finally` 中还原原编码。汇总仍按调用方控制台的编码输出，控制台代码页不留改动；`-Path` 模式不变，脚本保留 UTF-8 BOM。
@@ -8,7 +8,7 @@
 - 取证在本树 `artifacts/doc-commands-gbk`：同一匿名夹具在 936 与 UTF-8 控制台下各跑新旧实现，旧实现只在 936 下失败，修复后两种控制台结果一致，子进程退出后控制台仍是原代码页；不还原代码页的反例子进程会被同一读法测出 65001。从 UTF-8 控制台强制 936 同样复现，用例不依赖本机默认代码页。本树 936 控制台下全量默认模式 **188 份文档、165 个代码块、0 问题**，修复前同一命令退出 1。
 - 其他检查：`tools/check-scripts.ps1` 69 个脚本通过，`tools/check-diff.ps1` 与 `git diff --check` 通过；记录补齐后复查文档链接、命令语法、报告凭据与差异格式。只覆盖 Windows PowerShell 5.1（zh-CN），未在 PowerShell 7 或 CI 上运行；非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
 - 质量门禁夹具（`07eaacf`，用户点选「Fix it here」后在本分支续修）：`tools/test-quality-dependencies.ps1` 在 936 控制台下原为 **3/5**，`failure`、`warning` 两项误判失败，配新旧 `check-doc-commands.ps1` 结果相同。`quality.ps1` 在第一次输出前就改按 UTF-8 写控制台，夹具却按控制台代码页解码，「未执行」成了乱码。现在调用期间按 UTF-8 解码、`finally` 中还原：936 与 UTF-8 控制台下均 **5/5**；把 `quality.ps1` 的「未执行」改成「跳过」的变体在 936 下仍判这两项失败（3/5），日志可读、只缺该词，断言仍有效。证据在 `artifacts/doc-commands-gbk/deps-fix`。
-- 仍未处理：`tools/check-scripts.ps1` 用旧实现同样的方式枚举 `*.ps1`，目前没有中文路径的脚本，暂不触发；`tools/README.Regressions.md` 仍写 `test-quality-dependencies.ps1` 覆盖七种路径并核对镜像检查，脚本实际只有上述五种模式。
+- 脚本检查与专项说明（用户回复「都修」）：`a1a59b6` 让 `tools/check-scripts.ps1` 默认模式同样只在调用 git 期间按 UTF-8 解码；仓库现在没有中文路径的脚本，此前未触发。`tools/test-maintenance.ps1` 新增两例，把检查器复制进夹具仓库，在 936 控制台下跑默认模式：已跟踪的中文路径脚本须通过，未跟踪、缺 BOM 的中文路径脚本须按路径报出。旧实现在第一例失败（此前 4 项通过；直接运行报 `ReadAllBytes` 空路径），修复后 **53/53**，从 UTF-8 控制台运行结果相同；真实仓库在 936 控制台下 69 个脚本通过。`6ccd6e8` 把 `tools/README.Regressions.md` 对 `test-quality-dependencies.ps1` 的描述改为五种路径：`192238e` 迁出官网时已删去两种镜像模式和 CI 镜像核对，说明没有同步。证据在 `artifacts/doc-commands-gbk/check-scripts`。
 
 ## 2026-12-01 按审查修订 CLAUDE.md（分支未合并）
 
