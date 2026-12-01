@@ -42,6 +42,7 @@ P8可靠性检查补充注册/退订前后异常12项，当前46/46。三动效�
 
 2026-12-01 动效审查批次：原样链接 `MotionPreferenceWatch`（加载流光等循环效果共用的双开关观察），覆盖应用/系统开关各自回调与读数、两开关独立、未观察不回调、后台通知回 UI 线程、重复 Start 不叠加、Stop 后排队与晚到通知拒绝、重启后旧代拒绝、注册前后异常报未观察且不泄漏、退订被拒先撤销代次。`Shimmer` 的实际接线由 PageContract 的源契约检查；Composition 扫光画面不在本专项内。当前 **113/113、0 失败、0 跳过**。
 同批原样链接 `ToastPresence`（外壳顶部提示条）：覆盖从上方淡入、到点先往上淡出再关、显示中换字不重播、淡出途中新提示从当前帧接回且旧落定作废、关闭钮退场在播时报真、关应用/系统动画当场关、指针与键盘焦点各自暂停倒计时、停留中新提示不倒计时、关上后清停留且不重启倒计时、两种关闭路径后下一条照常淡入。InfoBar 的 Closing/Closed 顺序按 microsoft-ui-xaml `8463f45` 的 `InfoBar.cpp` 模拟，`ShellPage` 的实际接线由 PageContract 源契约检查；真实指针、焦点与画面未在本专项验证。当前 **125/125、0 失败、0 跳过**。
+同批改 `VisibilityReveal`：收起要等这一轮交出去才复位，同一轮里收起又显示（视图模型清空再填回同一排）不补入场、正在播的入场接着播完，排不进下一轮时按收起立即复位。用例在收起后排空元素自己的调度队列，表示收起已经上屏；真实帧序未在本专项验证。当前 **128/128、0 失败、0 跳过**。
 
 ```powershell
 & "$HOME/.dotnet/dotnet.exe" restore ./tests/Momoka.UiMotionTests/Momoka.UiMotionTests.csproj --disable-parallel -m:1 -p:BuildInParallel=false
