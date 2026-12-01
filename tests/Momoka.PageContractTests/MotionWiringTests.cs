@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -66,6 +67,29 @@ internal static class MotionWiringTests
                 && notify.Contains("_toastPresence.Show();", StringComparison.Ordinal), "先打开 InfoBar 再播进场");
             Assert.False(notify.Contains("HomeMotion.Reveal(Toast)", StringComparison.Ordinal), "提示条不再用页面级 440ms 入场");
         });
+        foreach (var (page, names) in new[]
+        {
+            ("DetailPage", new[] { "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" }),
+            ("MoviePilotSubscriptionPage", new[] { "SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel" }),
+        })
+            Test("分区随数据到达淡入 " + page + "：卡片根挂 VisibilityReveal，代码不另管它们的透明度与位移", () =>
+            {
+                var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+                var xml = XDocument.Load(Path.Combine(views, page + ".xaml"));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XNamespace local = "using:Momoka.Shell.Views";
+                var code = string.Join("\n", Directory.EnumerateFiles(views, page + ".*cs").Select(File.ReadAllText));
+                foreach (var name in names)
+                {
+                    var panel = xml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                    Assert.Equal("True", (string?)panel.Attribute(local + "VisibilityReveal.IsEnabled"), name + " 没挂分区入场");
+                    Assert.True(((string?)panel.Attribute("Visibility") ?? "").StartsWith("{x:Bind ", StringComparison.Ordinal),
+                        name + " 的显隐不是视图模型绑定，入场没有可响应的收起");
+                    foreach (var member in new[] { ".Opacity", ".RenderTransform", ".Translation" })
+                        Assert.False(code.Contains(name + member, StringComparison.Ordinal), $"{name}{member} 由代码另管，会和分区入场抢同一组属性");
+                    Assert.False(code.Contains("GetElementVisual(" + name + ")", StringComparison.Ordinal), name + " 的合成视觉另有动画");
+                }
+            });
     }
 
     private static List<string> ScrollViolations(string file, string source)

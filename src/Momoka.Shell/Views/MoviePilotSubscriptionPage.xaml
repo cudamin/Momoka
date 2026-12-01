@@ -415,7 +415,7 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
             <StackPanel x:Name="BodyFlow" Grid.Row="0" Grid.Column="0" VerticalAlignment="Top" Spacing="{x:Bind MediaViewModel.BodySheetSpacing, Mode=OneWay}">
-            <StackPanel x:Name="SeasonPanel" Visibility="{x:Bind MediaViewModel.SeasonsVisibility, Mode=OneWay}"
+            <StackPanel x:Name="SeasonPanel" local:VisibilityReveal.IsEnabled="True" Visibility="{x:Bind MediaViewModel.SeasonsVisibility, Mode=OneWay}"
                 Style="{StaticResource EgBodyPanelStyle}" VerticalAlignment="Top">
                 <Border x:Name="SeasonPanelHeader">
                     <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_SeasonHead" x:Name="SeasonHead" Title="季" />
@@ -425,7 +425,7 @@
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel x:Name="PeoplePanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.PeopleVisibility, Mode=OneWay}">
+            <StackPanel x:Name="PeoplePanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.PeopleVisibility, Mode=OneWay}">
 
                 <Border x:Name="PeoplePanelHeader">
                     <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization1" Title="演员阵容" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
@@ -435,7 +435,7 @@
                         ItemSpacing="16" PictureHeight="184" ItemTemplate="{StaticResource MediaRelatedCardTemplate}" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel x:Name="RecommendationsPanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.RecommendationsVisibility, Mode=OneWay}">
+            <StackPanel x:Name="RecommendationsPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.RecommendationsVisibility, Mode=OneWay}">
 
                 <Border x:Name="RecommendationsPanelHeader">
                     <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization2" Title="相关推荐" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
@@ -445,7 +445,7 @@
                         ItemSpacing="16" PictureHeight="184" ItemTemplate="{StaticResource MediaRelatedCardTemplate}" />
                 </StackPanel>
             </StackPanel>
-            <StackPanel x:Name="SimilarPanel" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.SimilarVisibility, Mode=OneWay}">
+            <StackPanel x:Name="SimilarPanel" local:VisibilityReveal.IsEnabled="True" Style="{StaticResource EgBodyPanelStyle}" Visibility="{x:Bind MediaViewModel.SimilarVisibility, Mode=OneWay}">
 
                 <Border x:Name="SimilarPanelHeader">
                     <local:ShelfHead x:Uid="MoviePilotSubscriptionPage_Localization3" Title="相似作品" ShowLines="{x:Bind MediaViewModel.ShowShelfLines, Mode=OneWay}" />
