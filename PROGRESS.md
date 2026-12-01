@@ -1,6 +1,6 @@
-## 2026-12-01 按审查修订 CLAUDE.md（分支未合并）
+## 2026-12-01 按审查修订 CLAUDE.md（已合入本地 master）
 
-用户审查主树 `CLAUDE.md` 后要求「按建议改」。工作树 `C:/Users/89400/Momoka/.claude/worktrees/cranky-bhaskara-8f830c`，分支 `claude/cranky-bhaskara-8f830c`，先从 `5cdbaad` 快进到本地 `master` 的 `8eb4e36` 再改。下列四个提交与本记录均未合入 master、未推送，等用户明确要求合并。
+用户审查主树 `CLAUDE.md` 后要求「按建议改」。工作树 `C:/Users/89400/Momoka/.claude/worktrees/cranky-bhaskara-8f830c`，分支 `claude/cranky-bhaskara-8f830c`，先从 `5cdbaad` 快进到本地 `master` 的 `8eb4e36` 再改。用户随后要求「合并到 master」，下列四个提交与本记录经合并提交 `febdb79` 非快进合入本地 `master`（合并前 `8eb4e36`），未推送。
 
 - `ea56b9c` 只改措辞与重复：本地桌面体验段只留准入、证明边界和禁止用途，参数归开发与验证；批次级恢复「记为受阻」；闸门 3 命名规则与脚本一致并禁止覆盖主树快捷方式；另修弹窗登记位置、外观例外归口、架构说明链接、弹幕 Worker 规则重复、应用内探针与自检回归要求的位置及 `shell-probe-scope.txt` 的说法。
 - `befa3d9` 写明「播放相关」判据（需要 libmpv 才能出现或验证的行为，拿不准按播放相关处理）；主树 `Momoka.lnk` 只能指向含批准 `libmpv-2.dll` 且通过校验的发布件，缺该 DLL 的体验件只写独立快捷方式；验证技能同步指向主规则。
@@ -9,6 +9,8 @@
 - 检查：每个提交前 `py tools/check-docs.py` 188 份 0 断链，`py tools/check-main-tree-policy.py --self-test` 通过（反例由 359 增至 379），`tools/check-diff.ps1` 与 `git diff --check` 通过，改开发与验证时命令语法检查 0 问题；后三个提交的新检查分别对改动前的 `CLAUDE.md` 报缺失决定并退出 1。纯文档与非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
 - 全量 `tools/check-doc-commands.ps1` 在 GBK（936）控制台下退出 1：它把 `git ls-files` 的 UTF-8 输出按控制台代码页解码，188 份文档里 25 个中文路径被解坏，`Resolve-Path` 找不到文件；主树 `8eb4e36` 同样复现，属既有工具缺陷，与本次改动无关（`tools/check-diff.ps1` 已先把输出编码设为 UTF-8，这个脚本没有）。改用 UTF-8 控制台运行为 188 份、165 个代码块、0 问题，对 `CLAUDE.md` 与开发与验证的定向 `-Path` 检查也为 0 问题。
 - 未改发布脚本：`tools/publish.ps1` 与 `tools/shortcut.ps1` 的默认名称仍为 `Momoka`，主快捷方式限制目前只靠规则约束。
+- 合并：主树合并前干净、无进行中的 Git 操作，运行中的会话都在各自工作树。合并无冲突，合并后的树与分支 `579f0ca` 逐字节一致。合并后在主树重跑 `check-docs`（188 份 0 断链）、政策自检（379 个反例全部拒绝）、报告凭据扫描（0）、`check-diff -Base 8eb4e36` 与 `git diff --check`，UTF-8 控制台下命令语法检查 188 份、165 个代码块、0 问题。仅合并，未跑全量验证、探针或发布；本批没有台账条目。本条合并记录在分支工作树提交后快进进入 master。
+- 待清理：分支工作树仍由当前会话使用，`claude/cranky-bhaskara-8f830c` 及其工作树暂保留，会话结束后核对占用再删；本批未建快捷方式。
 
 ## 2026-11-30 合并详情背景渐变与取色优化（本地 master，待统一验证）
 
