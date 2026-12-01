@@ -114,6 +114,27 @@ internal static class MotionWiringTests
             Assert.False(list.Descendants().Any(element => element.Name.LocalName.EndsWith(".OpacityTransition", StringComparison.Ordinal)),
                 "歌词行另挂了隐式透明度过渡，列表重填和回收复用时也会播");
         });
+        Test("打开音乐播放页：淡入盖满之后才收起下面的内容与侧栏，淡入途中收起不再收", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.Music.cs")).Replace("\r\n", "\n");
+            var covered = new[] { "ContentHost", "SidebarHost", "SidebarDismissScrim", "SignIn" };
+            var open = Between(shell, "    private void OpenMusicPage()", "    private void CloseMusicPage()");
+            Assert.Contains("MusicPlayer.Open(covered: HideCoveredContent);", open);
+            foreach (var host in covered)
+                Assert.False(open.Contains(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+                    host + " 在播放页盖满之前就收起，淡入途中透出空窗");
+            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar()");
+            var guard = hide.IndexOf("if (!_musicPageOpen) return;", StringComparison.Ordinal);
+            Assert.True(guard >= 0, "盖满时没有复查播放页是否还开着");
+            foreach (var host in covered)
+                Assert.True(hide.IndexOf(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal) > guard, host + " 没在盖满后收起");
+
+            var page = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
+            var enter = Between(page, "    internal void Open(Action? covered = null)", "    internal void Close()");
+            Assert.Equal(2, Occurrences(enter, "_motion.Enter(landed: covered);"), "两条打开路径都要把盖住的时刻交给淡入落定");
+            Assert.Contains("if (_motion is null) covered?.Invoke();", enter);
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)

@@ -14,6 +14,8 @@ namespace Momoka.Shell.Views;
 /// </para>
 /// <para>
 /// 退出完成后元素停在不可见那一档（Opacity 0），由调用方的落定回调收起 Visibility。
+/// 显示也可带落定回调，在元素整片显示出来之后才调（关动画或不在树上时当场调）：调用方要等这一刻
+/// 再动被它盖住的东西。两种回调都在被反向打断、<see cref="Settle"/> 或 <see cref="Collapse"/> 时作废。
 /// <see cref="Settle"/> 与 <see cref="Collapse"/> 分别把值复位到「显示着」与「收起」两档，供页面释放、
 /// 重新上树或跳过动画的路径使用；两档都让下一次 <see cref="Enter"/> 重新从下方淡入。
 /// </para>
@@ -47,16 +49,23 @@ internal sealed class SurfaceMotion
     /// <summary>元素此刻是不是停在「显示着」那一档；重复显示不必重播。</summary>
     internal bool IsShown => _shown;
 
-    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset)
+    internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null)
     {
         if (milliseconds <= 0 || !HomeMotion.AnimationsEnabled || _element.XamlRoot is null)
         {
             Settle();
+            landed?.Invoke();
             return;
         }
 
-        // 已经在显示档（含正在淡入）：重复打开不该把它从头再淡一遍。
-        if (_shown) return;
+        // 已经在显示档（含正在淡入）：重复打开不该把它从头再淡一遍；
+        // 落定回调跟着手上这一次淡入走，早已落定就是现在。
+        if (_shown)
+        {
+            if (IsAnimating) _landed += landed;
+            else landed?.Invoke();
+            return;
+        }
 
         var drift = DriftFor(_element);
         var opacity = _element.Opacity;
@@ -69,7 +78,7 @@ internal sealed class SurfaceMotion
         }
 
         _shown = true;
-        Play(opacity, 1, drift, drift?.Y ?? 0, 0, milliseconds, EasingMode.EaseOut, null);
+        Play(opacity, 1, drift, drift?.Y ?? 0, 0, milliseconds, EasingMode.EaseOut, landed);
     }
 
     internal void Exit(int milliseconds = ExitMilliseconds, double offset = ExitOffset, Action? landed = null)

@@ -92,14 +92,24 @@ public sealed partial class MusicPlayerPage : UserControl
         ApplyLayout();
     }
 
-    internal void Open()
+    /// <summary>
+    /// 打开播放页。<paramref name="covered"/> 在页面淡入、整片盖住下面之后才调（关动画时当场调），
+    /// 外壳等这一刻再收起下面的内容 —— 淡入途中先收，透出来的是一片空窗。淡入途中被收起则不再调。
+    /// </summary>
+    internal void Open(Action? covered = null)
     {
         // 正在收起时 Visibility 还是 Visible，但 SurfaceMotion 已经不在「显示着」那一档：
         // 这一下要把退场打断，不能因为 Visibility 还亮着就直接返回（否则落定回调会把页面收掉）。
-        if (Visibility == Visibility.Visible && (_motion is null || _motion.IsShown)) return;
+        if (Visibility == Visibility.Visible && (_motion is null || _motion.IsShown))
+        {
+            // 已经显示着：盖住的时刻跟着手上这一次淡入走，早已落定就是现在。
+            if (_motion is null) covered?.Invoke();
+            else _motion.Enter(landed: covered);
+            return;
+        }
         Visibility = Visibility.Visible;
         _motion ??= new SurfaceMotion(this);
-        _motion.Enter();
+        _motion.Enter(landed: covered);
         ApplyLayout();
         UpdateFullscreenChrome();
         DispatcherQueue.TryEnqueue(() =>

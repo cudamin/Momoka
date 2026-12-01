@@ -52,6 +52,88 @@ internal static class Program
             Assert.Equal(1, landed);
         });
 
+        Test("显示落定后才报一次；淡入途中收起或复位则作废", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            var landed = 0;
+            motion.Enter(landed: () => landed++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            Assert.Equal(0, landed);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(1, landed);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1, landed);
+
+            motion.Exit();
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+            var dropped = 0;
+            motion.Enter(landed: () => dropped++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            motion.Exit();
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds + SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(0, dropped);
+
+            motion.Enter(landed: () => dropped++);
+            motion.Collapse();
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(0, dropped);
+        });
+
+        Test("淡入途中再叫一次跟着这一次落定，已经显示着当场兑现，都不重播", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            var first = 0;
+            var second = 0;
+            motion.Enter(landed: () => first++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            var boards = Storyboard.Begun.Count;
+            motion.Enter(landed: () => second++);
+            Assert.Equal(boards, Storyboard.Begun.Count);
+            Assert.Equal(0, first + second);
+
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1, first);
+            Assert.Equal(1, second);
+
+            var third = 0;
+            motion.Enter(landed: () => third++);
+            Assert.Equal(1, third);
+            Assert.Equal(boards, Storyboard.Begun.Count);
+        });
+
+        Test("关动画、不在树上或平台拒绝时显示回调当场兑现；淡入途中关动画随落定兑现", () =>
+        {
+            Reset();
+            var landed = 0;
+            HomeMotion.ApplyPreference(false);
+            new SurfaceMotion(new FrameworkElement()).Enter(landed: () => landed++);
+            Assert.Equal(1, landed);
+            HomeMotion.ApplyPreference(true);
+
+            new SurfaceMotion(new FrameworkElement { XamlRoot = null }).Enter(landed: () => landed++);
+            Assert.Equal(2, landed);
+
+            Storyboard.ThrowOnBegin = true;
+            new SurfaceMotion(new FrameworkElement()).Enter(landed: () => landed++);
+            Assert.Equal(3, landed);
+            Storyboard.ThrowOnBegin = false;
+
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            motion.Enter(landed: () => landed++);
+            Storyboard.Advance(30);
+            Assert.Equal(3, landed);
+            UISettings.SetAnimationsEnabled(false);
+            Assert.Equal(4, landed);
+            Assert.Equal(1d, element.Opacity);
+            Assert.False(motion.IsAnimating);
+        });
+
         Test("收起途中重新显示从当前一帧接上，不闪回", () =>
         {
             Reset();

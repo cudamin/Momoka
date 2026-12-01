@@ -53,12 +53,9 @@ public sealed partial class ShellPage
         // 收起时恢复跟随主题（ElementTheme.Default）。播放栏同时收起，它的控制已在页面里。
         Chrome.RequestedTheme = ElementTheme.Dark;
         AccountCluster.RequestedTheme = ElementTheme.Dark;
-        // 页面是盖在内容上的整层；把内容与侧栏收起，Tab 与读屏不会跑进被盖住的那一页。
-        ContentHost.Visibility = Visibility.Collapsed;
-        SidebarHost.Visibility = Visibility.Collapsed;
-        SidebarDismissScrim.Visibility = Visibility.Collapsed;
-        SignIn.Visibility = Visibility.Collapsed;
-        MusicPlayer.Open();
+        // 页面是盖在内容上的整层，等它淡入盖满再收起下面（HideCoveredContent）：淡入途中先收，
+        // 这一段透出来的是空窗，像闪了一下。
+        MusicPlayer.Open(covered: HideCoveredContent);
         PlaceMusicBar();
     }
 
@@ -82,6 +79,19 @@ public sealed partial class ShellPage
         }
         PlaceMusicBar();
         if (focusBar && Music.Visible) MusicBar.FocusCover();
+    }
+
+    /// <summary>
+    /// 播放页已经盖满：把下面的内容、侧栏与登录卡收起，Tab 与读屏不会跑进被盖住的那一页。
+    /// 播放页在淡入途中被收起时这一步作废；这里再看一眼，免得收起之后才落到。
+    /// </summary>
+    private void HideCoveredContent()
+    {
+        if (!_musicPageOpen) return;
+        ContentHost.Visibility = Visibility.Collapsed;
+        SidebarHost.Visibility = Visibility.Collapsed;
+        SidebarDismissScrim.Visibility = Visibility.Collapsed;
+        SignIn.Visibility = Visibility.Collapsed;
     }
 
     private void PlaceMusicBar()
