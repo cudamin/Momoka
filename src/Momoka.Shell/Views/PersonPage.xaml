@@ -154,9 +154,11 @@
                         </Grid>
                     </Border>
 
+                    <!-- 信息那一叠和照片顶边对齐：WrapRow 从 2026-12-01 起照孩子的 VerticalAlignment 摆，
+                         这里原先写的居中从没生效过，屏上一直是顶对齐，所以照屏上的样子写成 Top。 -->
                     <StackPanel
                         MaxWidth="{StaticResource EgProseWidth}"
-                        VerticalAlignment="Center"
+                        VerticalAlignment="Top"
                         Spacing="{StaticResource EgSpaceS}">
                         <TextBlock x:Uid="PersonPage_Localization2" Style="{StaticResource EgEyebrowStyle}" Text="演职人员" />
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceS}">
