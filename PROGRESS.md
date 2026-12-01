@@ -1,3 +1,16 @@
+## 2026-12-01 MoviePilot 五项能力补缺（已合入本地 master）
+
+工作树 `C:/Users/89400/.codex/worktrees/2976/Momoka`，基于 `364fa556b52fe063f9a30a51d8aef48c08247f0e`，提交 `4009dbc` 已合入本地 master，未推送、未发布。已补齐完成／归档订阅历史分页与删除、历史活动入口及 `history=true`、本地指定日期整日活动筛选、单订阅原始日志／SSE／ZIP、资源 AI 推荐与状态轮询。日志和推荐均绑定连接、页面生命周期和迟到结果；AI 推荐继续提示 MoviePilot 最近搜索缓存可能被其他客户端并发搜索错配，预检查与启动之间仍存在上游竞态。
+
+- 生产实现覆盖 Core 客户端／服务、Shell 历史页与日志弹窗、活动筛选和资源面板；新增英文资源、隐私说明、后端能力矩阵、MoviePilot 文档及技能说明。官方源码依据固定为后端 `55cab7c2bc4e3d52a44f12a57d4097416ff013c5`、前端 `539789b8d81bbdfada8e30d099e97228d42561b9`；v3.2.17 对照标签为后端 `de733bd3`、前端 `0efc7672`。
+- 实际验证：`tools/quality.ps1` 9/9，Release 质量检查 0 警告／0 错误；主测试 5498/5498（`artifacts/regressions/20261201-035509809-11afcde4143543edbdbed44558bdad1c`）；页面契约 452/452、资源浏览 270/270；历史与日志专项 8/8（`artifacts/mp-feature-gaps/log-vm-lifecycle.log`）。早期动态英文词典冲突已修正并保留首失败报告。`git diff --check`、定向格式检查通过。
+- 最新历史／日志专项在新增生命周期用例进入正式 runner 后重跑为 8/8，Shell 与专项 Release x64 构建均 0 警告／错误；证据 `artifacts/regressions/20261201-051625474-9820cd137be24709b21d62db7f3aa694/summary.json`。文档链接 188 文件、命令语法 189 文档／166 块、报告凭据 0、差异格式均通过。
+- CalendarDatePicker 已核对固定 WinUI Gallery `6de91feccadfbb0a796b71caedead5a2284f730e` 的 `WinUIGallery/Samples/CalendarDatePicker/CalendarDatePickerPage.xaml` 及 Microsoft Learn「Calendar date picker」；遵循单日期 `Header`／`PlaceholderText`、`Date`／`DateChanged` 用法。`moviepilot,calendar` 分区探针因本树没有隔离体验版 `Momoka.exe` 未能启动，未借用其他树的程序。
+- 未验证真实 MoviePilot 服务、真实弹窗／DispatcherQueue、UIA、主题／DPI／宽窄／键盘读屏和原生分区结果；本轮没有播放改动。
+
+- 主树合并后定向复验：Shell x64 Release 与 Momoka.Tests x64 Release 均构建 0 警告／错误；主测试 5499/5499，资源浏览专项 273/273；文档链接 189 份 0 断链，凭据扫描 0，差异格式检查通过。探针、实屏和真实 MoviePilot 仍未验。
+
+
 ## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（已合入本地 master）
 
 修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。用户随后要求「合并到 master」，修复提交 `c1007f0` 与本记录经合并提交 `789386a` 非快进合入本地 `master`（合并前 `4d301ca`），未推送。

@@ -9,8 +9,8 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests
 {
     /// <summary>
-    /// 订阅库三个标签的接线契约：默认落在「订阅」；三个入口（电影／电视剧／汇总库）都立墙并轮询；
-    /// 「详情」只显示海报墙、「热门订阅」只在切过来时激活；离开标签与离开页面都把轮询／请求松开。
+    /// 订阅库标签的接线契约：默认落在「订阅」；三个入口（电影／电视剧／汇总库）都立墙并轮询；
+    /// 「详情」只显示海报墙、「热门订阅」和「历史」只在切过来时激活；离开标签与离开页面都把轮询／请求松开。
     /// 编译链接真实页面 code-behind，三个视图是边界替身（只记录接线与启停信号），
     /// 不证明真实 WinUI 布局、DispatcherTimer 启停或渲染——那些由运行期 UI 探针覆盖。
     /// </summary>
@@ -28,6 +28,7 @@ namespace Momoka.Tests
                     Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
                     Assert.Equal(Visibility.Collapsed, page.ContractDetailVisibility);
                     Assert.Equal(Visibility.Collapsed, page.ContractPopularVisibility);
+                    Assert.Equal(Visibility.Collapsed, page.ContractHistoryVisibility);
                     Assert.Equal(1, page.ContractWallAttaches);
                     Assert.True(page.ContractWallActive, "进入订阅库后墙应处于轮询激活态");
                     Assert.Equal(1, page.ContractPosterWallAttaches);
@@ -104,6 +105,33 @@ namespace Momoka.Tests
                 var page = new MoviePilotSubscriptionsPage();
                 page.Attach(Request(HomeLayout.MoviePilotSeries));
                 Assert.Equal(MoviePilotTransferRequest.TypeSeries, page.ContractPopularType);
+            });
+            Test("订阅库接线：完成历史按入口类型读取且切换时启停", () =>
+            {
+                foreach (var (key, mediaType, canChoose) in new[]
+                {
+                    (HomeLayout.MoviePilotMovies, "电影", false),
+                    (HomeLayout.MoviePilotSeries, "电视剧", false),
+                    (MoviePilotSubscriptionsRequest.LibraryKey, "电影", true)
+                })
+                {
+                    var page = new MoviePilotSubscriptionsPage();
+                    page.Attach(Request(key));
+                    Assert.Equal(mediaType, page.ContractHistoryMediaType);
+                    Assert.Equal(canChoose, page.ContractHistoryCanChooseType);
+                    page.ContractClickTab("history");
+                    Assert.Equal(SubscriptionLibraryTab.History, page.ContractTab);
+                    Assert.Equal(Visibility.Visible, page.ContractHistoryVisibility);
+                    Assert.Equal(Visibility.Collapsed, page.ContractWallVisibility);
+                    Assert.Equal(Visibility.Collapsed, page.ContractDetailVisibility);
+                    Assert.Equal(Visibility.Collapsed, page.ContractPopularVisibility);
+                    Assert.Equal(1, page.ContractHistoryActivations);
+                    var deactivationsBeforeLeavingHistory = page.ContractHistoryDeactivations;
+                    page.ContractClickTab("subscriptions");
+                    Assert.Equal(deactivationsBeforeLeavingHistory + 1, page.ContractHistoryDeactivations);
+                    page.Release();
+                    Assert.Equal(1, page.ContractHistoryDetaches);
+                }
             });
             Test("订阅库接线：返回时回到离开前的标签", () =>
             {

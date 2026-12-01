@@ -90,6 +90,12 @@ public sealed partial class MoviePilotClient : IDisposable
         _http = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(120) };
     }
 
+    internal MoviePilotClient(HttpMessageHandler handler, TimeSpan timeout) : this(handler)
+    {
+        if (timeout <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(timeout));
+        _http.Timeout = timeout;
+    }
+
     /// <summary>
     /// Signs in and returns the JWT, or throws a locally classified error.
     /// <para>
