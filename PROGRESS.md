@@ -10,6 +10,33 @@
 - smoke 代码页还原（`3192b05`，用户回复「在这里修」）：仓库根 `smoke.ps1` 原先把控制台输出代码页设为 UTF-8 后从不还原，现在主体放进外层 `try`、在 `finally` 中还原。`tools/test-smoke.ps1` 原有用例经 `Run-Smoke` 让子脚本另开隐藏控制台，看不到这一点；新增三例在本控制台以 936 直接调用 `smoke.ps1`，走缺程序、早退出和存活三种退出，退出后另起进程读控制台的实际输出代码页，须为 936。配旧实现时在第一例「缺程序」失败（此前 14 项通过，读到 65001）；修复后 **17/17**，外层设为 65001 时结果相同，结束后控制台仍为 936。在 936 控制台直接运行 `smoke.ps1 -Exe <不存在的路径>`：修复前退出后输出代码页为 65001、`chcp` 仍报 936（提示变成英文），修复后保持 936。`docs/开发与验证.md` 的 smoke 离线回归说明补上这一覆盖。`tools/check-scripts.ps1` 69 个脚本通过，`check-docs` 188 份 0 断链，`tools/check-doc-commands.ps1` 默认模式 188 份文档、165 个代码块、0 问题，报告凭据扫描 0，`tools/check-diff.ps1` 与 `git diff --check` 通过。用例只用不存在的路径和本次编译的隔离夹具，未启动 Momoka，未构建应用。证据在 `artifacts/doc-commands-gbk/smoke`。
 - 待清理：分支有未合入 master 的提交，不能清理；工作树由本会话使用，本批未建快捷方式。
 
+## 2026-12-01 测试工程群精简（已合入本地 master）
+
+用户要求先找出过度设计最明显的模块（只分析、不改文件），排第一的是专项测试工程群；随后要求「先做测试工程群」，看过结果后同意合入 master。工作树 `C:/Users/89400/Momoka/.claude/worktrees/jolly-payne-189bf7`，分支 `claude/jolly-payne-189bf7`，基于 `5cdbaad`。合并前两次把本地 `master` 并入分支（`8e8f19f` 并到 `dbae3d9`，`2ace0b8` 并到 `44445cb`），两次都自动合并、无冲突。分支经合并提交 `e73d8c2` 非快进合入本地 `master`（合并前 `44445cb`），未推送。
+
+- 提交：`b671e0b` 删掉服务器清单专项退役时漏删的两份夹具；`3d35e44` 退役 `Momoka.GaussianBackdropTests`，它只链接主测试里同一份文件再跑一遍，8 项相同，多出的只有一行不做断言的 1280×720 耗时读数，这个读数随之不再输出；`f09c0fd`、`3ded445`、`79ec47d`、`2ebefa2` 把播放来源撤销（R044，31 项）、媒体恢复（16 项）、飞牛错误分类（R004，21 项）、字幕翻译（119 项）四个独立工程原样移入主测试，断言不变，删掉工程、方案项和专项清单登记，说明改为主测试目录下的 `README.*.md`；`8d3acb5` 把 R046 自然接续专项从钉 20 份整文件 hash 改为只列来源（`Sources.json`），无关改动不再挡构建，构建期的语法、成员与结构核对照旧 fail closed，运行前由 `Program.VerifySources` 核对来源与这次构建一致；`1e1a95b` 更正两处仍指向已退役高斯专项的说明。专项由 82 个减到 77 个，并入 master 新增的 MoviePilot 历史与日志专项后为 78 个。不计合并提交，共改 47 个文件，增 306 行、删 898 行。
+- 偏离惯例（P2）：并入的播放来源撤销与字幕翻译用例放在 `Momoka.Tests.PlaybackSourceRevocation`、`Momoka.Tests.SubtitleTranslation` 子命名空间，不放进主测试统一的 `Momoka.Tests`，以免夹具和 `Test` 帮助类与主测试同名冲突。
+- 分支验证：每个提交后主测试都是 0 失败 0 跳过，依次为 5456、5487、5503、5524、5644 项，移入的用例名与原工程逐条一致。字幕翻译组保留自己的包装，失败只报异常类型、不打印请求或密钥；去掉包装后新增的守卫反例按预期失败，另用一条临时的异步失败用例确认异步用例确实会报失败，两次都只有预期的 1 项失败，之后还原。R046 的提取器反例 9 个都按预期退出 1，无关改动正例构建成功，这份产物在运行时被来源核对拒绝（退出 2），前后两次实跑各 89/89。`tools/quality.ps1` 9/9（`artifacts/quality/20261201-135526`）。
+- 整合后验证（`2ace0b8`）：`tools/quality.ps1` 9/9（`artifacts/quality/20261201-144622`），全方案 Release 0 警告 0 错误，架构、格式、脚本、文档链接与命令、报告凭据、重复率（67 段、0.45%）和差异检查通过；主测试 5687/5687、0 失败 0 跳过，比第一次整合多出的 40 项都是 MoviePilot 新用例，R044 31 项、R004 21 项、字幕翻译 120 项（含守卫反例 1 项）都在；R046 专项 89/89，提取器 10 个用例全部符合预期（`artifacts/r046-caller/extractor-20261201-150517-4071`）；MoviePilot 历史与日志专项 8/8；专项运行器自测 39/39；清单 78 个专项，与 `tests` 下的工程目录一一对应；`check-diff -Base master`、`git diff --check`、文档链接 187 份、政策自测 379 个反例、报告凭据扫描 0 均通过。第一次整合（`1e1a95b`）跑过同样的质量检查、主测试（5647/5647）、R046 与运行器自测，也全部通过。
+- 首轮失败照实记：第一次整合后首次运行 `tools/quality.ps1` 编译失败（`artifacts/quality/20261201-142334`，6 个 MSB3027／MSB3021 错误、30 个复制重试警告）。本会话 13:55 那次质量检查留下的 3 个常驻 MSBuild 节点（PID 27244、24836、27764，父进程已退出）仍锁着本树三个源码提取器 DLL，与代码无关。核对命令行、父进程和启动时间，确认是本会话自己的节点后结束了这 3 个进程，之后关闭节点复用复跑通过；首份日志保留。
+- 未执行：只改测试、非随包检查工具和文档，按规则不发布应用、不刷新快捷方式、不跑探针；未跑 `-All` 全量专项，也没有 CI 结果。本批没有台账条目。
+- 遗留：Core 的 `InternalsVisibleTo Momoka.PlaybackSourceRevocationTests` 已无对应程序集，可删；`tests/Momoka.CurrentPermissionSnapshotTests/Test-SourceContracts.ps1` 仍读已删除的 `SourcePins.json`，它的同一检查在 `5fa9c96` 之后就已失败，也没有清单或 CI 调用，待退役；几个工程共用的 `UiQueue.cs` 仍放在 `Momoka.SubtitleDialogTests` 下，可移到共享位置；其余带重复假 WinUI 层的 Shell 源码专项需要先抽共享假层，风险较高，本批未动。只列来源的代价是改这 20 份文件不再强制回头复核 R046 专项。
+- 合并：主树合并前在 `master`、干净、没有进行中的 Git 操作，也没有会话或进程在主树运行。合并后的树与分支 `04469c1` 逐字节一致（`b97fd98`），没有新代码，沿用上面 `2ace0b8` 的整合验证；合并后在主树复查专项清单 78 个、文档链接 187 份 0 断链、报告凭据扫描 0、`git diff --check 44445cb e73d8c2` 通过。仅合并，未跑全量验证、探针或发布。本条合并记录在分支工作树提交后快进进入 master。
+- 待清理：本会话仍使用该工作树，`claude/jolly-payne-189bf7` 及其工作树暂保留，会话结束后核对占用再删；本批未建快捷方式。主树里五个已退役工程的目录只剩被忽略的 `bin`、`obj`，未删。
+
+## 2026-12-01 MoviePilot 五项能力补缺（已合入本地 master）
+
+工作树 `C:/Users/89400/.codex/worktrees/2976/Momoka`，基于 `364fa556b52fe063f9a30a51d8aef48c08247f0e`，提交 `4009dbc` 已合入本地 master，未推送、未发布。已补齐完成／归档订阅历史分页与删除、历史活动入口及 `history=true`、本地指定日期整日活动筛选、单订阅原始日志／SSE／ZIP、资源 AI 推荐与状态轮询。日志和推荐均绑定连接、页面生命周期和迟到结果；AI 推荐继续提示 MoviePilot 最近搜索缓存可能被其他客户端并发搜索错配，预检查与启动之间仍存在上游竞态。
+
+- 生产实现覆盖 Core 客户端／服务、Shell 历史页与日志弹窗、活动筛选和资源面板；新增英文资源、隐私说明、后端能力矩阵、MoviePilot 文档及技能说明。官方源码依据固定为后端 `55cab7c2bc4e3d52a44f12a57d4097416ff013c5`、前端 `539789b8d81bbdfada8e30d099e97228d42561b9`；v3.2.17 对照标签为后端 `de733bd3`、前端 `0efc7672`。
+- 实际验证：`tools/quality.ps1` 9/9，Release 质量检查 0 警告／0 错误；主测试 5498/5498（`artifacts/regressions/20261201-035509809-11afcde4143543edbdbed44558bdad1c`）；页面契约 452/452、资源浏览 270/270；历史与日志专项 8/8（`artifacts/mp-feature-gaps/log-vm-lifecycle.log`）。早期动态英文词典冲突已修正并保留首失败报告。`git diff --check`、定向格式检查通过。
+- 最新历史／日志专项在新增生命周期用例进入正式 runner 后重跑为 8/8，Shell 与专项 Release x64 构建均 0 警告／错误；证据 `artifacts/regressions/20261201-051625474-9820cd137be24709b21d62db7f3aa694/summary.json`。文档链接 188 文件、命令语法 189 文档／166 块、报告凭据 0、差异格式均通过。
+- CalendarDatePicker 已核对固定 WinUI Gallery `6de91feccadfbb0a796b71caedead5a2284f730e` 的 `WinUIGallery/Samples/CalendarDatePicker/CalendarDatePickerPage.xaml` 及 Microsoft Learn「Calendar date picker」；遵循单日期 `Header`／`PlaceholderText`、`Date`／`DateChanged` 用法。`moviepilot,calendar` 分区探针因本树没有隔离体验版 `Momoka.exe` 未能启动，未借用其他树的程序。
+- 未验证真实 MoviePilot 服务、真实弹窗／DispatcherQueue、UIA、主题／DPI／宽窄／键盘读屏和原生分区结果；本轮没有播放改动。
+
+- 主树合并后定向复验：Shell x64 Release 与 Momoka.Tests x64 Release 均构建 0 警告／错误；主测试 5499/5499，资源浏览专项 273/273；文档链接 189 份 0 断链，凭据扫描 0，差异格式检查通过。探针、实屏和真实 MoviePilot 仍未验。
+
+
 ## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（已合入本地 master）
 
 修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。用户随后要求「合并到 master」，修复提交 `c1007f0` 与本记录经合并提交 `789386a` 非快进合入本地 `master`（合并前 `4d301ca`），未推送。

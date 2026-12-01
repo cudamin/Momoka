@@ -57,6 +57,8 @@
                             AutomationProperties.AutomationId="SubscriptionTabSubscriptions" Click="OnTabClicked" />
                         <ToggleButton x:Uid="MoviePilotSubscriptionsPage_PopularTabButton" x:Name="PopularTabButton" Content="热门订阅" Style="{StaticResource LibraryTabStyle}"
                             AutomationProperties.AutomationId="SubscriptionTabPopular" Click="OnTabClicked" />
+                        <ToggleButton x:Uid="MoviePilotSubscriptionsPage_HistoryTabButton" x:Name="HistoryTabButton" Content="历史" Style="{StaticResource LibraryTabStyle}"
+                            AutomationProperties.AutomationId="SubscriptionTabHistory" Click="OnTabClicked" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -80,6 +82,8 @@
             <local:MoviePilotSubscriptionWallView x:Name="Wall" />
 
             <local:MoviePilotSubscriptionPopularView x:Name="Popular" />
+
+            <local:MoviePilotSubscriptionHistoryView x:Name="History" />
 
             <StackPanel x:Name="EmptyState" Spacing="{StaticResource EgSpaceM}"
                 Visibility="{x:Bind TabEmptyVisibility(), Mode=OneTime}">

@@ -124,10 +124,21 @@ internal static class Program
             MoviePilotSubscriptionWallTests.Register();
             MoviePilotPopularTests.Register();
             MoviePilotSubscriptionExecutionTests.Register();
+            MoviePilotSubscriptionLogsTests.Register();
+            MoviePilotSubscriptionActivityTests.Register();
+            MoviePilotAiRecommendTests.Register();
             NeutralFeedbackTests.Register();
             AgreementsTests.Register();
             return TestHarness.Run();
         }
+        if (args is ["moviepilot-subscription-logs-fixture"])
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            MoviePilotSubscriptionLogsTests.Register();
+            return TestHarness.Run();
+        }
+        if (args is ["moviepilot-subscription-history-fixture", var historyShell, var historyRoot])
+            return MoviePilotSubscriptionHistoryViewTests.Run(historyShell, historyRoot);
         if (args is ["fnnas-detail-vm-fixture", var fnNasShell, var fnNasRoot])
             return FnNasDetailViewTests.Run(fnNasShell, fnNasRoot);
         if (args is ["fnnas-detail-fixture"])
@@ -634,6 +645,7 @@ internal static class Program
         MarkedWatchedSourceTests.Register();
         KeywordPriorityTests.Register();
         PlaybackLifecycleTests.Register();
+        PlaybackSourceRevocation.PlaybackSourceRevocationTests.Register();
         ScrobblingSettingsTests.Register();
         ScrobblingServiceTests.Register();
         ScrobblingPlaybackTests.Register();
@@ -657,6 +669,7 @@ internal static class Program
         SubtitleManagementTests.Register();
         SubtitleTargetTests.Register();
         JellyfinSubtitleUploadTests.Register();
+        SubtitleTranslation.SubtitleTranslationTests.Register();
         MpvProcessTests.Register();
         SelfCheckTests.Register();
         SelfCheckOutputIsolationTests.Register();
@@ -684,6 +697,7 @@ internal static class Program
         EmbyMetadataEditorTests.Register();
         EmbyRealtimeTests.Register();
         FnNasProtocolTests.Register();
+        FnNasErrorClassificationTests.Register();
         FnNasLibraryRemovalServiceTests.Register();
         FnNasLibraryInputTests.Register();
         FnNasUserStateWriteTests.Register();
@@ -801,10 +815,14 @@ internal static class Program
         AniBtIntegrationTests.Register();
         AniBtReceiptStateTests.Register();
         MoviePilotSubscriptionTests.Register();
+        MediaRecoveryTests.Register();
         MoviePilotLibraryArtworkTests.Register();
         MoviePilotSubscriptionWallTests.Register();
         MoviePilotPopularTests.Register();
         MoviePilotSubscriptionExecutionTests.Register();
+        MoviePilotSubscriptionLogsTests.Register();
+        MoviePilotSubscriptionActivityTests.Register();
+        MoviePilotAiRecommendTests.Register();
         MoviePilotEpisodeGroupPlaybackTests.Register();
         MoviePilotAuditTests.Register();
         MoviePilotMediaManagementTests.Register();

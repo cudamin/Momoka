@@ -68,6 +68,10 @@ public sealed partial class MoviePilotResourcePanel : UserControl
 
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.SearchAsync();
 
+    private void OnRecommend(object sender, RoutedEventArgs e) => _ = ViewModel.RecommendAsync();
+
+    private void OnToggleRecommended(object sender, RoutedEventArgs e) => ViewModel.ToggleRecommendedOnly();
+
     private void OnClose(object sender, RoutedEventArgs e) => Closed?.Invoke(this, EventArgs.Empty);
 
     private void OnPanelLoaded(object sender, RoutedEventArgs args) => UpdateTitleBleed();

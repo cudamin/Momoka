@@ -41,7 +41,7 @@ internal static class MoviePilotSubscriptionMenu
     }
 
     /// <summary>
-    /// 按官方订阅卡的动作顺序构建封面菜单。详情导航与文件统计各有落点。
+    /// 按官方订阅卡的动作顺序构建封面菜单。详情导航、文件统计和原始日志各有落点。
     /// </summary>
     internal static void Fill(IList<MenuFlyoutItemBase> items, FrameworkElement owner, MoviePilotSubscriptionsViewModel vm,
         MoviePilotSubscriptionCard card, Action open, MoviePilotService? service)
@@ -63,6 +63,7 @@ internal static class MoviePilotSubscriptionMenu
         }
         Add("媒体详情", "\uE946", open, false);
         if (service is not null) Add("文件统计", "\uE9F9", () => _ = MoviePilotSubscriptionActions.FilesAsync(owner, vm, card, service), false);
+        if (service is not null) Add("执行日志", "\uE9D5", () => _ = MoviePilotSubscriptionActions.LogsAsync(owner, vm, card, service), false);
         Add("取消订阅", "\uE74D", () => _ = vm.ManageAsync(card, MoviePilotSubscriptionAction.Delete), color: "EgDangerBrush");
         return;
 

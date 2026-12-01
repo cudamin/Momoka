@@ -5,9 +5,11 @@
 2026-11-10：Windows PowerShell 5.1下原生stderr只记日志，恢复错误偏好后按真实退出码判定；调用前清空退出码，未取得退出码也失败。runner回归使用真实.cmd/PowerShell子进程覆盖stderr成功、退出17及未取得退出码，仍保留编译失败、skip、外部 deferred/-IncludeExternal 实跑和清单完整性检查。
 
 
-架构专项同样要求当前 Shell/Core 成功编译，单选时也执行此前置。`quality.ps1` 构建失败或出现告警后明确记为未执行；`-SkipBuild` 只跳过全方案构建，架构部分仍通过专项入口重新编译当前产品和测试。`test-quality-dependencies.ps1` 覆盖失败、告警、成功、跳过全方案与文档命令语法失败五种路径；文档命令使用真实 `check-doc-commands.ps1` 仅解析，编译端点保持隔离夹具。Gaussian 背景专项已登记，runner 自测还对真实仓库执行清单完整性检查。
+架构专项同样要求当前 Shell/Core 成功编译，单选时也执行此前置。`quality.ps1` 构建失败或出现告警后明确记为未执行；`-SkipBuild` 只跳过全方案构建，架构部分仍通过专项入口重新编译当前产品和测试。`test-quality-dependencies.ps1` 覆盖失败、告警、成功、跳过全方案与文档命令语法失败五种路径；文档命令使用真实 `check-doc-commands.ps1` 仅解析，编译端点保持隔离夹具。runner 自测还对真实仓库执行清单完整性检查。
 
 `regression-suites.json` 显式登记当前全部顶层测试项目，`run-regressions.ps1` 检查清单与实际项目一致。新增或退役项目必须复核并更新清单，不自动猜测参数。既有测试、包装脚本、源码 pins 和断言不迁移；`build.cmd` 行为不变。
+
+`Momoka.MoviePilotSubscriptionHistoryTests` 是 `Momoka.Tests` 中既有历史页夹具的独立 runner 入口：清单显式传入当前 Shell DLL 与工作树根，runner 先构建 x64 Release Shell。该夹具不加入主测试默认入口，避免主 Core 套件隐式依赖 WinUI Shell。
 
 ```powershell
 # 默认和 -List 都只检查并列出清单，不还原、不构建、不运行。
@@ -25,7 +27,7 @@
 
 所有选择在任何构建前完成校验，未知项目不会导致前面的有效项目先执行。`-ExcludeSuite` 只接受已登记项目，`summary.json` 的 `selected` 不含被排除项、`excluded` 原样记录；排除后为空直接拒绝。排除只用于已单独执行且同一构建的套件（例如主测试），不能把没跑过的专项写成排除。默认用用户目录下 `.dotnet/dotnet.exe` 和 `.nuget/packages`；可用 `-Dotnet`、`-Packages` 指定现有本机路径，不下载工具或替代包。SDK 按 `global.json` 的 `rollForward` 策略校验：同主版本且不低于固定版本即可。普通项目逐一执行本机缓存 restore、当前 Release 并行 build（与 `quality.ps1` 相同；`build.cmd` 的串行参数是兼容例外），成功后才 `--no-build --no-restore` 运行；还原或编译失败不会运行旧产物。一个专项失败后继续记录其余选择，最后总体退出非零。
 
-需要 Shell 的托管夹具先构建本树标准 Release Shell，当前一次成功构建可供后续同批夹具使用，程序本身不启动。`DetailDeleteCommandTests` 保留原 wrapper 的源码和 DLL 构建证明，其证据允许位于本树 artifacts 下，因此沿用统一报告内的子目录。`NaturalContinuationCallerTests` 保留原 wrapper 的 pins、固定缓存和构建要求，并使用其默认 `artifacts/r046-caller/verify-*` 新目录，不传统一输出目录越过原约束；完整证据路径保留在统一 `run.log`。用户指定 SDK/缓存不会覆盖后者内部已有固定约束。原 wrapper 失败不会退回裸运行。
+需要 Shell 的托管夹具先构建本树标准 Release Shell，当前一次成功构建可供后续同批夹具使用，程序本身不启动。`DetailDeleteCommandTests` 保留原 wrapper 的源码和 DLL 构建证明，其证据允许位于本树 artifacts 下，因此沿用统一报告内的子目录。`NaturalContinuationCallerTests` 保留原 wrapper 的固定缓存和构建要求，并使用其默认 `artifacts/r046-caller/verify-*` 新目录，不传统一输出目录越过原约束；完整证据路径保留在统一 `run.log`。用户指定 SDK/缓存不会覆盖后者内部已有固定约束。原 wrapper 失败不会退回裸运行。
 
 `ServerSettingsTabs.Tests` 的完整 DOM 测试需显式 Node、Playwright 和浏览器参数，本入口登记为外部前置项。`-All` 默认把它记为 `deferred` 并以 0 退出，这只是离线全绿；要得到含外部专项的全绿，加 `-IncludeExternal -ExternalNode "C:\nodejs\node.exe" -ExternalNodeModules "C:\playwright\node_modules" -ExternalBrowser "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"`，结果进入同一份 `summary.json`。显式 `-Suite Momoka.ServerSettingsTabs.Tests` 而未提供前置时返回非零。不会将 `contracts` 子集冒充整套通过。`FrameInterpolationTests` 登记的是无参规则入口，原生无媒体探针另按 README 执行；各项目额外的提取器失败场景、真实 UI 或播放探针也不由本脚本冒称覆盖。
 

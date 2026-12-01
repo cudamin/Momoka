@@ -132,14 +132,14 @@ internal sealed partial class ShellNavigationProbe
             subscriptionMenu = MoviePilotSubscriptionMenu.Create(anchor, subscriptions, subscriptions.Movies[0], () => { }, service);
             subscriptionMenu.ShowAt(anchor);
             await UntilAsync(() => MenuItems().Length > 0);
-            Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "订阅活动", "媒体详情", "文件统计", "取消订阅" }),
+            Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }),
                 "电影订阅菜单动作或顺序不对：" + string.Join("、", MenuItems().Select(item => item.Text)));
             subscriptionMenu.Hide();
             await UntilAsync(() => MenuItems().Length == 0);
             subscriptionMenu = MoviePilotSubscriptionMenu.Create(anchor, subscriptions, subscriptions.Series[0], () => { }, service);
             subscriptionMenu.ShowAt(anchor);
             await UntilAsync(() => MenuItems().Length > 0);
-            Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "取消订阅" }), "电视剧订阅菜单动作或顺序不对："
+            Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }), "电视剧订阅菜单动作或顺序不对："
                 + string.Join("、", MenuItems().Select(item => item.Text)));
             await SaveProbeScreenAsync("mp-home-subscription-menu.png");
             fixture.Settings.MoviePilot.Enabled = false;

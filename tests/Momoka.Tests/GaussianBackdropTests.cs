@@ -89,6 +89,8 @@ internal static class GaussianBackdropTests
                 Assert.Equal(expected, settings.Ui.BackdropTintOpacity);
             }
         });
+        // 核定义核对 SciPy v1.16.3 `scipy/ndimage/_filters.py` 的 `_gaussian_kernel1d(order=0)`；
+        // 本实现明确采用 3σ 截断与 nearest 边界。
         Test("真高斯：单点响应符合归一化指数核而非盒式", () =>
         {
             var pixels = new byte[13 * 4];
