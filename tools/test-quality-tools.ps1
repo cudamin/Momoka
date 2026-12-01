@@ -13,6 +13,7 @@ $root = Join-Path $repo ('artifacts\tool-tests\' + [guid]::NewGuid().ToString('N
 $null = New-Item -ItemType Directory -Path $root
 $utf8Bom = [Text.UTF8Encoding]::new($true)
 $utf8 = [Text.UTF8Encoding]::new($false)
+$gbk = [Text.Encoding]::GetEncoding(936)
 $passed = 0
 
 function Check([bool]$Condition, [string]$Name) {
@@ -27,7 +28,7 @@ function Save-Bytes([string]$File, [byte[]]$Bytes) {
     [IO.File]::WriteAllBytes($File, $Bytes)
 }
 
-function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$ConsoleEncoding = [Text.UTF8Encoding]::new($false)) {
+function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$ConsoleEncoding = [Text.UTF8Encoding]::new($false), [switch]$ReadCodePage) {
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     # 被调脚本按 UTF-8 写控制台（check-diff 为了读 git 路径会显式设 UTF-8）；父进程若仍按
@@ -37,7 +38,12 @@ function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$C
     [Console]::OutputEncoding = $ConsoleEncoding
     try {
         $output = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $File @Arguments 2>&1)
-        return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($output | Out-String) }
+        $exitCode = $LASTEXITCODE
+        # -ReadCodePage 读被调脚本退出后控制台的实际输出代码页。本进程的 [Console]::OutputEncoding 是缓存值，
+        # 看不出子进程改过，所以在下面还原之前另起进程读。
+        $codePage = $null
+        if ($ReadCodePage) { $codePage = [int](@(& powershell -NoProfile -Command '[Console]::OutputEncoding.CodePage')[-1]) }
+        return [pscustomobject]@{ ExitCode = $exitCode; Output = ($output | Out-String); CodePage = $codePage }
     } finally {
         [Console]::OutputEncoding = $savedEncoding
         $ErrorActionPreference = $saved
@@ -160,6 +166,17 @@ Check ($result.ExitCode -ne 0 -and $result.Output -match '找不到提交') '无
 $result = Run-Script $diffChecker ($range + @('-All'))
 Check ($result.ExitCode -ne 0 -and $result.Output -match '不能和 -All 或 -Paths 一起使用') '基准与工作区选项不能混用'
 
+# check-diff 为读 git 路径把控制台输出代码页改成 UTF-8，退出前须还原。原先只在正常结束时还原，出错退出
+# （如基准不存在）把 65001 留在控制台：之后在同一控制台启动的脚本都按 UTF-8 解码，chcp 却仍报 936。
+foreach ($case in @(
+    @{ Name = '通过'; Arguments = $range; ExitCode = 0 },
+    @{ Name = '报出问题'; Arguments = @('-Repo', $fixture); ExitCode = 1 },
+    @{ Name = '因基准不存在出错'; Arguments = @('-Repo', $fixture, '-Base', 'missing-fixture-ref'); ExitCode = 1 }
+)) {
+    $result = Run-Script $diffChecker $case.Arguments $gbk -ReadCodePage
+    Check ($result.ExitCode -eq $case.ExitCode -and $result.CodePage -eq 936) "check-diff 在 936 控制台下$($case.Name)后还原输出代码页"
+}
+
 # ---- check-duplication ------------------------------------------------------------------------
 $dupDirectory = Join-Path $root 'dup'
 $null = New-Item -ItemType Directory -Path $dupDirectory
@@ -264,7 +281,6 @@ Check ($result.ExitCode -ne 0) '文档命令拒绝不存在的输入文件'
 
 # 不带 -Path 时靠 git ls-files 枚举文档。Windows PowerShell 5.1 按 [Console]::OutputEncoding 解码原生命令输出，
 # GBK（936）控制台曾把 UTF-8 中文路径解坏，Resolve-Path 找不到文件；quality.ps1 先设了 UTF-8，单独运行才暴露。
-$gbk = [Text.Encoding]::GetEncoding(936)
 $defaultFixture = Join-Path $root 'commands-default'
 $null = New-Item -ItemType Directory -Path $defaultFixture
 & git -C $defaultFixture init --quiet

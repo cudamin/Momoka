@@ -7,8 +7,17 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 
 if (-not $Path) {
-    $relative = @(& git -C $repo -c core.quotepath=false ls-files --cached --others --exclude-standard -- '*.ps1')
-    if ($LASTEXITCODE -ne 0) { throw '无法枚举当前工作树的 PowerShell 脚本。' }
+    # Windows PowerShell 5.1 按 [Console]::OutputEncoding 解码原生命令输出，git 给的是 UTF-8 路径；
+    # GBK（936）控制台会把中文文件名解坏，Resolve-Path 随即找不到文件。只在调用 git 期间按 UTF-8 读，
+    # 之后还原：汇总仍按调用方控制台的编码输出，控制台代码页也不留改动。
+    $previousEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+    try {
+        $relative = @(& git -C $repo -c core.quotepath=false ls-files --cached --others --exclude-standard -- '*.ps1')
+        if ($LASTEXITCODE -ne 0) { throw '无法枚举当前工作树的 PowerShell 脚本。' }
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
+    }
     $Path = @($relative | Sort-Object -Unique | ForEach-Object { Join-Path $repo $_ })
 }
 if ($Path.Count -eq 0) { throw '没有可检查的 PowerShell 脚本。' }

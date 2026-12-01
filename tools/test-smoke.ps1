@@ -147,6 +147,45 @@ try {
     Check ($result.ExitCode -ne 0) '读取本次日志失败不能返回成功'
     Check $result.HelperRunning '日志失败也不擅自强停被测程序'
 
+    # smoke 为写中文把控制台输出代码页设为 UTF-8，退出前须还原。原先从不还原：之后在同一控制台启动的脚本
+    # 都按 UTF-8 解码，chcp 却仍报 936。Run-Smoke 让子脚本另开隐藏控制台，看不到这一点；这里在本控制台里
+    # 直接调用，936 下走缺程序、早退出与存活三种退出，结束后另起进程读控制台的实际输出代码页。
+    $gbk = [Text.Encoding]::GetEncoding(936)
+    foreach ($case in @(
+        @{ Key = 'codepage-missing'; Name = '缺程序'; Mode = 'exit7'; Executable = (Join-Path $root 'missing.exe'); Seconds = 1; Extra = @(); ExitCode = 1 },
+        @{ Key = 'codepage-exit7'; Name = '早退出'; Mode = 'exit7'; Executable = $exe; Seconds = 10; Extra = @(); ExitCode = 7 },
+        @{ Key = 'codepage-hold'; Name = '存活'; Mode = 'hold'; Executable = $exe; Seconds = 1; Extra = @('-StopAfterCheck'); ExitCode = 0 }
+    )) {
+        $caseRoot = Join-Path $root $case.Key
+        $fakeLocalAppData = Join-Path $caseRoot 'localappdata'
+        $null = New-Item -ItemType Directory -Path $fakeLocalAppData
+        $pidFile = Join-Path $caseRoot 'helper.pid'
+        $extra = @($case.Extra)
+        $savedEnvironment = @{}
+        foreach ($name in @('LOCALAPPDATA', 'MOMOKA_SMOKE_FIXTURE_MODE', 'MOMOKA_SMOKE_FIXTURE_PID')) {
+            $savedEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+        }
+        $savedEncoding = [Console]::OutputEncoding
+        $savedPreference = $ErrorActionPreference
+        try {
+            [Environment]::SetEnvironmentVariable('LOCALAPPDATA', $fakeLocalAppData, 'Process')
+            [Environment]::SetEnvironmentVariable('MOMOKA_SMOKE_FIXTURE_MODE', $case.Mode, 'Process')
+            [Environment]::SetEnvironmentVariable('MOMOKA_SMOKE_FIXTURE_PID', $pidFile, 'Process')
+            $ErrorActionPreference = 'Continue'
+            [Console]::OutputEncoding = $gbk
+            $output = @(& $powerShell -NoProfile -ExecutionPolicy Bypass -File $smoke -Exe $case.Executable -Seconds $case.Seconds @extra 2>&1)
+            $code = $LASTEXITCODE
+            $codePage = [int](@(& $powerShell -NoProfile -Command '[Console]::OutputEncoding.CodePage')[-1])
+        } finally {
+            [Console]::OutputEncoding = $savedEncoding
+            $ErrorActionPreference = $savedPreference
+            foreach ($name in $savedEnvironment.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnvironment[$name], 'Process') }
+            Stop-OwnedFixture $pidFile
+        }
+        [IO.File]::WriteAllText((Join-Path $caseRoot 'output.log'), ("exit=$code codepage=$codePage`n" + ($output | Out-String)), $utf8)
+        Check ($code -eq $case.ExitCode -and $codePage -eq 936) "936 控制台下$($case.Name)退出后还原输出代码页"
+    }
+
     Write-Output "smoke 工具测试：$passed 项通过，0 失败。夹具与日志：$root"
     exit 0
 } catch {
