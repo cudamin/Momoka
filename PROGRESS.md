@@ -1,6 +1,6 @@
-## 2026-12-01 测试工程群精简（分支，待合入本地 master）
+## 2026-12-01 测试工程群精简（已合入本地 master）
 
-用户要求先找出过度设计最明显的模块（只分析、不改文件），排第一的是专项测试工程群；随后要求「先做测试工程群」，看过结果后同意合入 master。工作树 `C:/Users/89400/Momoka/.claude/worktrees/jolly-payne-189bf7`，分支 `claude/jolly-payne-189bf7`，基于 `5cdbaad`。合并前两次把本地 `master` 并入分支（`8e8f19f` 并到 `dbae3d9`，`2ace0b8` 并到 `44445cb`），两次都自动合并、无冲突。未推送。
+用户要求先找出过度设计最明显的模块（只分析、不改文件），排第一的是专项测试工程群；随后要求「先做测试工程群」，看过结果后同意合入 master。工作树 `C:/Users/89400/Momoka/.claude/worktrees/jolly-payne-189bf7`，分支 `claude/jolly-payne-189bf7`，基于 `5cdbaad`。合并前两次把本地 `master` 并入分支（`8e8f19f` 并到 `dbae3d9`，`2ace0b8` 并到 `44445cb`），两次都自动合并、无冲突。分支经合并提交 `e73d8c2` 非快进合入本地 `master`（合并前 `44445cb`），未推送。
 
 - 提交：`b671e0b` 删掉服务器清单专项退役时漏删的两份夹具；`3d35e44` 退役 `Momoka.GaussianBackdropTests`，它只链接主测试里同一份文件再跑一遍，8 项相同，多出的只有一行不做断言的 1280×720 耗时读数，这个读数随之不再输出；`f09c0fd`、`3ded445`、`79ec47d`、`2ebefa2` 把播放来源撤销（R044，31 项）、媒体恢复（16 项）、飞牛错误分类（R004，21 项）、字幕翻译（119 项）四个独立工程原样移入主测试，断言不变，删掉工程、方案项和专项清单登记，说明改为主测试目录下的 `README.*.md`；`8d3acb5` 把 R046 自然接续专项从钉 20 份整文件 hash 改为只列来源（`Sources.json`），无关改动不再挡构建，构建期的语法、成员与结构核对照旧 fail closed，运行前由 `Program.VerifySources` 核对来源与这次构建一致；`1e1a95b` 更正两处仍指向已退役高斯专项的说明。专项由 82 个减到 77 个，并入 master 新增的 MoviePilot 历史与日志专项后为 78 个。不计合并提交，共改 47 个文件，增 306 行、删 898 行。
 - 偏离惯例（P2）：并入的播放来源撤销与字幕翻译用例放在 `Momoka.Tests.PlaybackSourceRevocation`、`Momoka.Tests.SubtitleTranslation` 子命名空间，不放进主测试统一的 `Momoka.Tests`，以免夹具和 `Test` 帮助类与主测试同名冲突。
@@ -9,7 +9,8 @@
 - 首轮失败照实记：第一次整合后首次运行 `tools/quality.ps1` 编译失败（`artifacts/quality/20261201-142334`，6 个 MSB3027／MSB3021 错误、30 个复制重试警告）。本会话 13:55 那次质量检查留下的 3 个常驻 MSBuild 节点（PID 27244、24836、27764，父进程已退出）仍锁着本树三个源码提取器 DLL，与代码无关。核对命令行、父进程和启动时间，确认是本会话自己的节点后结束了这 3 个进程，之后关闭节点复用复跑通过；首份日志保留。
 - 未执行：只改测试、非随包检查工具和文档，按规则不发布应用、不刷新快捷方式、不跑探针；未跑 `-All` 全量专项，也没有 CI 结果。本批没有台账条目。
 - 遗留：Core 的 `InternalsVisibleTo Momoka.PlaybackSourceRevocationTests` 已无对应程序集，可删；`tests/Momoka.CurrentPermissionSnapshotTests/Test-SourceContracts.ps1` 仍读已删除的 `SourcePins.json`，它的同一检查在 `5fa9c96` 之后就已失败，也没有清单或 CI 调用，待退役；几个工程共用的 `UiQueue.cs` 仍放在 `Momoka.SubtitleDialogTests` 下，可移到共享位置；其余带重复假 WinUI 层的 Shell 源码专项需要先抽共享假层，风险较高，本批未动。只列来源的代价是改这 20 份文件不再强制回头复核 R046 专项。
-- 待清理：本会话仍使用该工作树，合并后分支与工作树登记待清理；本批未建快捷方式。
+- 合并：主树合并前在 `master`、干净、没有进行中的 Git 操作，也没有会话或进程在主树运行。合并后的树与分支 `04469c1` 逐字节一致（`b97fd98`），没有新代码，沿用上面 `2ace0b8` 的整合验证；合并后在主树复查专项清单 78 个、文档链接 187 份 0 断链、报告凭据扫描 0、`git diff --check 44445cb e73d8c2` 通过。仅合并，未跑全量验证、探针或发布。本条合并记录在分支工作树提交后快进进入 master。
+- 待清理：本会话仍使用该工作树，`claude/jolly-payne-189bf7` 及其工作树暂保留，会话结束后核对占用再删；本批未建快捷方式。主树里五个已退役工程的目录只剩被忽略的 `bin`、`obj`，未删。
 
 ## 2026-12-01 MoviePilot 五项能力补缺（已合入本地 master）
 
