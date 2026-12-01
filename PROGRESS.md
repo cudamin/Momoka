@@ -1,18 +1,32 @@
-## 2026-12-01 修复 GBK 控制台下的文档命令检查、脚本检查与质量门禁夹具（分支未合并）
+## 2026-12-01 续修 GBK 控制台下的质量门禁夹具与脚本检查（分支未合并）
 
-修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。修复提交 `c1007f0`、`07eaacf`、`a1a59b6`、`6ccd6e8` 与本记录均未合入 master、未推送，等用户明确要求合并。
+接下条：`c1007f0` 与 `65363ae` 已按用户要求经 `789386a` 合入本地 master（记录 `dbae3d9`），本条只记其后的续修，工作树与分支同下条。续修提交 `07eaacf`、`a1a59b6`、`6ccd6e8` 与记录 `84557f7`、`b7161dc` 未合入 master、未推送，等用户明确要求合并。本分支随后合入本地 master `dbae3d9`（本条随该合并提交写入），只在 PROGRESS 顶部冲突：下条采用 master 的文本，原先追加在下条的续修内容移到本条；master 现可快进到本分支。
+
+- 质量门禁夹具（`07eaacf`，用户点选「Fix it here」）：下条「既有问题」记的 **3/5** 出在夹具自身。`quality.ps1` 在第一次输出前就改按 UTF-8 写控制台，夹具却按控制台代码页解码，`failure`、`warning` 两项要找的「未执行」成了乱码。现在调用期间按 UTF-8 解码、`finally` 中还原：936 与 UTF-8 控制台下均 **5/5**；把 `quality.ps1` 的「未执行」改成「跳过」的变体在 936 下仍判这两项失败（3/5），日志可读、只缺该词，断言仍有效。证据在 `artifacts/doc-commands-gbk/deps-fix`。
+- 复现时的控制台设置（回应下条「未复现 3/5」）：隔离副本取 `dbae3d9` 的未修夹具、`quality.ps1` 与已修的 `check-doc-commands.ps1`，逐字节一致；在 Git Bash 里运行 `powershell -NoProfile -ExecutionPolicy Bypass -File <副本>/tools/test-quality-dependencies.ps1 > <日志> 2>&1`。启动前后 `chcp` 均为 936，新起的 PowerShell 读到 `[Console]::OutputEncoding.CodePage` 也是 936，结果 **3/5**；`failure` 日志里的中文全成乱码，「未执行」出现 0 次。改由外层 PowerShell 显式设定控制台输出代码页、在同一控制台启动、结束后还原：936 为 3/5，65001 为 **5/5**。这几次结果只随启动时的输出代码页变化，而 `chcp` 报的是输入代码页：`tools/check-diff.ps1` 异常退出（如 `-Base` 指向不存在的提交）时不还原，输出代码页留在 65001，`chcp` 仍报 936、只是提示变成英文，此时旧夹具同样 **5/5**。下条那次启动时的输出代码页没有记下，是否属于这种情况未核实。证据在 `artifacts/doc-commands-gbk/repro-master`。
+- 脚本检查与专项说明（用户回复「都修」）：`a1a59b6` 让 `tools/check-scripts.ps1` 默认模式同样只在调用 git 期间按 UTF-8 解码；仓库现在没有中文路径的脚本，此前未触发。`tools/test-maintenance.ps1` 新增两例，把检查器复制进夹具仓库，在 936 控制台下跑默认模式：已跟踪的中文路径脚本须通过，未跟踪、缺 BOM 的中文路径脚本须按路径报出。旧实现在第一例失败（此前 4 项通过；直接运行报 `ReadAllBytes` 空路径），修复后 **53/53**，从 UTF-8 控制台运行结果相同；真实仓库在 936 控制台下 69 个脚本通过。`6ccd6e8` 把 `tools/README.Regressions.md` 对 `test-quality-dependencies.ps1` 的描述改为五种路径：`192238e` 迁出官网时已删去两种镜像模式和 CI 镜像核对，说明没有同步。证据在 `artifacts/doc-commands-gbk/check-scripts`。
+- 合并后检查（本树，从 Git Bash 启动，前后输出、输入代码页均为 936）：`tools/test-quality-tools.ps1` **37/37**、`tools/test-maintenance.ps1` **53/53**，各含两条 936 新用例；`tools/test-quality-dependencies.ps1` **5/5**，外层设为 65001 时也是 5/5；`tools/check-scripts.ps1` 69 个脚本通过；`tools/check-doc-commands.ps1` 默认模式 188 份文档、165 个代码块、0 问题；`check-docs` 188 份 0 断链，报告凭据扫描 0，`tools/check-diff.ps1` 与 `git diff --check` 通过。只覆盖 Windows PowerShell 5.1（zh-CN），未在 PowerShell 7 或 CI 上运行；非随包检查工具改动，仅合并，未构建应用、未跑探针、未发布或刷新快捷方式。
+- 未改：`tools/check-diff.ps1` 的异常路径实测不还原控制台输出代码页；按源码，`tools/selfcheck-diff.ps1` 与 `tools/test-selfcheck-diff.ps1` 设为 UTF-8 后也不还原。三者都会让之后在同一控制台启动的脚本按 65001 解码，本批未改。
+- 待清理：分支有未合入 master 的提交，不能清理；工作树由本会话使用，本批未建快捷方式。
+
+## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（已合入本地 master）
+
+修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。用户随后要求「合并到 master」，修复提交 `c1007f0` 与本记录经合并提交 `789386a` 非快进合入本地 `master`（合并前 `4d301ca`），未推送。
 
 - 原因：Windows PowerShell 5.1 按 `[Console]::OutputEncoding` 解码 `git ls-files` 的 UTF-8 输出，188 份文档里 25 个中文路径被解坏。真实仓库在第一个中文路径 `docs/Jellyfin支持.md` 上报 `PathNotFound`；夹具里「说明」的末字节与 `.` 拼成无效 GBK 字节对、被换成 `?`，`Resolve-Path` 返回空，StrictMode 报 `PropertyNotFoundStrict`，同属一因。
 - 修复：参照 `tools/check-diff.ps1`，只在调用 git 期间按 UTF-8 解码，`finally` 中还原原编码。汇总仍按调用方控制台的编码输出，控制台代码页不留改动；`-Path` 模式不变，脚本保留 UTF-8 BOM。
 - 回归：`tools/test-quality-tools.ps1` 的 `Run-Script` 可指定控制台编码，check-doc-commands 段新增两例，在 936 控制台下跑默认模式：中文目录里已跟踪的文档须被枚举且 0 问题；再加一份未跟踪的坏命令文档，须按中文路径报出第 4 行 `UnexpectedToken`。最终测试文件配旧实现（隔离副本）在第一例失败，此前 33 项通过；配修复后实现 **37/37**、退出 0。
 - 取证在本树 `artifacts/doc-commands-gbk`：同一匿名夹具在 936 与 UTF-8 控制台下各跑新旧实现，旧实现只在 936 下失败，修复后两种控制台结果一致，子进程退出后控制台仍是原代码页；不还原代码页的反例子进程会被同一读法测出 65001。从 UTF-8 控制台强制 936 同样复现，用例不依赖本机默认代码页。本树 936 控制台下全量默认模式 **188 份文档、165 个代码块、0 问题**，修复前同一命令退出 1。
 - 其他检查：`tools/check-scripts.ps1` 69 个脚本通过，`tools/check-diff.ps1` 与 `git diff --check` 通过；记录补齐后复查文档链接、命令语法、报告凭据与差异格式。只覆盖 Windows PowerShell 5.1（zh-CN），未在 PowerShell 7 或 CI 上运行；非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
-- 质量门禁夹具（`07eaacf`，用户点选「Fix it here」后在本分支续修）：`tools/test-quality-dependencies.ps1` 在 936 控制台下原为 **3/5**，`failure`、`warning` 两项误判失败，配新旧 `check-doc-commands.ps1` 结果相同。`quality.ps1` 在第一次输出前就改按 UTF-8 写控制台，夹具却按控制台代码页解码，「未执行」成了乱码。现在调用期间按 UTF-8 解码、`finally` 中还原：936 与 UTF-8 控制台下均 **5/5**；把 `quality.ps1` 的「未执行」改成「跳过」的变体在 936 下仍判这两项失败（3/5），日志可读、只缺该词，断言仍有效。证据在 `artifacts/doc-commands-gbk/deps-fix`。
-- 脚本检查与专项说明（用户回复「都修」）：`a1a59b6` 让 `tools/check-scripts.ps1` 默认模式同样只在调用 git 期间按 UTF-8 解码；仓库现在没有中文路径的脚本，此前未触发。`tools/test-maintenance.ps1` 新增两例，把检查器复制进夹具仓库，在 936 控制台下跑默认模式：已跟踪的中文路径脚本须通过，未跟踪、缺 BOM 的中文路径脚本须按路径报出。旧实现在第一例失败（此前 4 项通过；直接运行报 `ReadAllBytes` 空路径），修复后 **53/53**，从 UTF-8 控制台运行结果相同；真实仓库在 936 控制台下 69 个脚本通过。`6ccd6e8` 把 `tools/README.Regressions.md` 对 `test-quality-dependencies.ps1` 的描述改为五种路径：`192238e` 迁出官网时已删去两种镜像模式和 CI 镜像核对，说明没有同步。证据在 `artifacts/doc-commands-gbk/check-scripts`。
+- 既有问题，本次未改：`tools/test-quality-dependencies.ps1` 在 936 控制台下 **3/5**，`failure`、`warning` 两项失败，换旧版 `check-doc-commands.ps1` 的隔离副本结果相同。它按控制台编码读 `quality.ps1` 的 UTF-8 输出，「未执行」成了乱码；UTF-8 控制台下修复后实现 **5/5**。`tools/check-scripts.ps1` 用同样方式枚举 `*.ps1`，目前没有中文路径的脚本，暂不触发。
+- 合并：主树合并前干净、无进行中的 Git 操作。合并前 master 已由另外两个提交（MoviePilot 资源筛选精简）前进到 `4d301ca`，只在 PROGRESS 顶部与上一条记录的标题行冲突，两条记录都保留；两个工具文件与分支逐字节一致，其他文件与 `4d301ca` 一致。合并在「按审查修订 CLAUDE.md」的分支工作树完成，再快进进入 master。
+- 合并后检查（`789386a`）：默认 936 控制台与 UTF-8 控制台下，`tools/check-doc-commands.ps1` 默认模式均退出 0（188 份文档、165 个代码块、0 问题）；`tools/test-quality-tools.ps1` **37/37**，含两条 936 新用例；`tools/check-scripts.ps1` 69 个脚本通过；`check-docs` 188 份 0 断链，政策自检 379 个反例全部拒绝，报告凭据扫描 0，`check-diff -Base 4d301ca` 与 `git diff --check` 通过。仅合并，未跑全量验证、探针或发布。
+- 合并后的本树默认 936 控制台下，`tools/test-quality-dependencies.ps1` 为 **5/5**，UTF-8 控制台下也为 5/5，未复现上条记下的 3/5；两次运行设置控制台的方式不同，原因未查。
+- 待清理：GBK 修复会话仍开着，分支 `claude/inspiring-curran-5a6389` 及其工作树暂保留，待会话归档后核对占用再删；本批未建快捷方式。
 
-## 2026-12-01 按审查修订 CLAUDE.md（分支未合并）
+## 2026-12-01 按审查修订 CLAUDE.md（已合入本地 master）
 
-用户审查主树 `CLAUDE.md` 后要求「按建议改」。工作树 `C:/Users/89400/Momoka/.claude/worktrees/cranky-bhaskara-8f830c`，分支 `claude/cranky-bhaskara-8f830c`，先从 `5cdbaad` 快进到本地 `master` 的 `8eb4e36` 再改。下列四个提交与本记录均未合入 master、未推送，等用户明确要求合并。
+用户审查主树 `CLAUDE.md` 后要求「按建议改」。工作树 `C:/Users/89400/Momoka/.claude/worktrees/cranky-bhaskara-8f830c`，分支 `claude/cranky-bhaskara-8f830c`，先从 `5cdbaad` 快进到本地 `master` 的 `8eb4e36` 再改。用户随后要求「合并到 master」，下列四个提交与本记录经合并提交 `febdb79` 非快进合入本地 `master`（合并前 `8eb4e36`），未推送。
 
 - `ea56b9c` 只改措辞与重复：本地桌面体验段只留准入、证明边界和禁止用途，参数归开发与验证；批次级恢复「记为受阻」；闸门 3 命名规则与脚本一致并禁止覆盖主树快捷方式；另修弹窗登记位置、外观例外归口、架构说明链接、弹幕 Worker 规则重复、应用内探针与自检回归要求的位置及 `shell-probe-scope.txt` 的说法。
 - `befa3d9` 写明「播放相关」判据（需要 libmpv 才能出现或验证的行为，拿不准按播放相关处理）；主树 `Momoka.lnk` 只能指向含批准 `libmpv-2.dll` 且通过校验的发布件，缺该 DLL 的体验件只写独立快捷方式；验证技能同步指向主规则。
@@ -21,6 +35,8 @@
 - 检查：每个提交前 `py tools/check-docs.py` 188 份 0 断链，`py tools/check-main-tree-policy.py --self-test` 通过（反例由 359 增至 379），`tools/check-diff.ps1` 与 `git diff --check` 通过，改开发与验证时命令语法检查 0 问题；后三个提交的新检查分别对改动前的 `CLAUDE.md` 报缺失决定并退出 1。纯文档与非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
 - 全量 `tools/check-doc-commands.ps1` 在 GBK（936）控制台下退出 1：它把 `git ls-files` 的 UTF-8 输出按控制台代码页解码，188 份文档里 25 个中文路径被解坏，`Resolve-Path` 找不到文件；主树 `8eb4e36` 同样复现，属既有工具缺陷，与本次改动无关（`tools/check-diff.ps1` 已先把输出编码设为 UTF-8，这个脚本没有）。改用 UTF-8 控制台运行为 188 份、165 个代码块、0 问题，对 `CLAUDE.md` 与开发与验证的定向 `-Path` 检查也为 0 问题。
 - 未改发布脚本：`tools/publish.ps1` 与 `tools/shortcut.ps1` 的默认名称仍为 `Momoka`，主快捷方式限制目前只靠规则约束。
+- 合并：主树合并前干净、无进行中的 Git 操作，运行中的会话都在各自工作树。合并无冲突，合并后的树与分支 `579f0ca` 逐字节一致。合并后在主树重跑 `check-docs`（188 份 0 断链）、政策自检（379 个反例全部拒绝）、报告凭据扫描（0）、`check-diff -Base 8eb4e36` 与 `git diff --check`，UTF-8 控制台下命令语法检查 188 份、165 个代码块、0 问题。仅合并，未跑全量验证、探针或发布；本批没有台账条目。本条合并记录在分支工作树提交后快进进入 master。
+- 待清理：分支工作树仍由当前会话使用，`claude/cranky-bhaskara-8f830c` 及其工作树暂保留，会话结束后核对占用再删；本批未建快捷方式。
 
 ## 2026-11-30 合并详情背景渐变与取色优化（本地 master，待统一验证）
 

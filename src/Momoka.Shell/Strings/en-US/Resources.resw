@@ -2521,9 +2521,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotResourceFilterDialog_ClearGroup.Content" xml:space="preserve">
     <value>Clear</value>
   </data>
-  <data name="MoviePilotResourceFilterDialog_MoreFilters.Text" xml:space="preserve">
-    <value>More filters</value>
-  </data>
   <data name="MoviePilotResourcePanel_CloseButton.Content" xml:space="preserve">
     <value>Back</value>
   </data>

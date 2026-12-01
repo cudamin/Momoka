@@ -371,6 +371,10 @@ internal static class ResourceFilterCardTests
             Assert.Equal("ItemsRepeater", groups.Name.LocalName);
             Assert.Equal("{x:Bind ViewModel.DialogFacets, Mode=OneWay}", groups.Attribute("ItemsSource")?.Value);
             Assert.Equal("{StaticResource ResourceFilterGroupTemplate}", groups.Attribute("ItemTemplate")?.Value);
+            Assert.False(dialog.Descendants().Any(node => node.Attribute(X + "Uid")?.Value == "MoviePilotResourceFilterDialog_MoreFilters"),
+                "更多条件不应再单独包成一张卡");
+            foreach (var name in new[] { "FilterText", "EpisodeFilter", "LabelFilter", "DateFilter", "SeededFilter", "HitAndRunFilter" })
+                Assert.NotNull(Named(dialog, name), "合并后仍需保留筛选控件：" + name);
             Assert.True(groups.Descendants().Any(node => node.Name.LocalName == "UniformGridLayout"
                 && node.Attribute("ItemsStretch")?.Value == "Fill"), "网页端分组卡按可用宽度换行成两列");
             var group = Keyed(dialog, "ResourceFilterGroupTemplate");
