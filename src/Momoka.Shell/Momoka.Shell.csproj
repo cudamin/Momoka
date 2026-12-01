@@ -178,11 +178,15 @@
          it first. Registered in Composition/ShellServices.cs; the container itself stays in this
          project so Core keeps taking no package references and the test runner can still reach the
          services without one. Same major as the framework, for the reason given just below. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <!-- DPAPI, for the saved password and token. WinUI does not reference the desktop framework, so
          this is an explicit package. Kept on the same major as the target framework: an 8.0.x here
-         drags the 8.0 System.Runtime contract into a net10.0 build for no reason. -->
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.12" />
+         drags the 8.0 System.Runtime contract into a net10.0 build for no reason. 11.0 is not that
+         case: it ships its own net10.0 build and compiles here. It stays out by choice, so these two
+         keep to the 10.0 servicing line of the runtime they ship with and move to 11.0 together with
+         a net11.0 retarget and the SDK pin in global.json, not on their own (.github/dependabot.yml
+         ignores their major bumps; patch releases still come through). -->
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
