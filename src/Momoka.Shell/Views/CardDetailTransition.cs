@@ -58,8 +58,14 @@ internal static class CardDetailTransition
             // WinUIGallery/SampleSupport/SamplePages/ItemsRepeaterCollectionPage.xaml.cs
             // -> DetailedInfoPage.xaml.cs. Keep the sample's native forward/default and return/Direct.
             // Prepare before Suppress navigation, populate the same image, then TryStart.
-            // 用户要求排除圆角表面快照的影响：飞行只截取 Image，静态封面的圆角保持。
-            animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail." + Guid.NewGuid().ToString("N"), source.ConnectedPoster);
+            // 飞行画的是平台给端点截的快照：CreateSnapshotBrush 用 VisualSurface 截元素的 primary visual。
+            // 有圆角又有孩子的 Border，圆角裁剪层（BOTTOMCLIP_RoundedCorners）挂在这个 visual 底下，跟着进快照；
+            // 裸 Image 的圆角来自外层 Art／PosterStill，截不进去，飞行中四角变直。所以前进／返回五处端点都交
+            // PosterSurface（microsoft-ui-xaml winui3/release/2.5.1，ba3a8d59e6de4e2b86ca4f61c78bc26ccf129afd：
+            // src/dxaml/xcp/components/animation/ConnectedAnimation.cpp、components/comptree/HWCompNodeWinRT.cpp、
+            // core/core/elements/framework.cpp 的 UpdateRequiresCompNodeForRoundedCorners）。
+            // 2026-11-21 改回 Image 只是排查「无动画」的试验，真因是来源身份判定；圆角按用户令（2026-12-01）恢复。
+            animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail." + Guid.NewGuid().ToString("N"), source.ConnectedPosterSurface);
             var motionClock = clock ?? TimeProvider.System;
             var preparedTimestamp = motionClock.GetTimestamp();
             ticket = new Ticket(frame, item, source, artwork, picture, animation, releaseSource, motionClock, preparedTimestamp);
@@ -333,7 +339,7 @@ internal static class CardDetailTransition
             {
                 WatchAnimationCompletion();
                 _lifecycle.StartAttempt();
-                started = _animation?.TryStart(target.ConnectedPoster) == true;
+                started = _animation?.TryStart(target.ConnectedPosterSurface) == true;
                 if (started) _lifecycle.StartSucceeded();
             }
             catch (Exception) { }
@@ -371,7 +377,7 @@ internal static class CardDetailTransition
             {
                 WatchAnimationCompletion();
                 _lifecycle.StartAttempt();
-                started = _animation?.TryStart(target.ConnectedPoster) == true;
+                started = _animation?.TryStart(target.ConnectedPosterSurface) == true;
                 if (started) _lifecycle.StartSucceeded();
             }
             catch (Exception) { }
@@ -424,7 +430,7 @@ internal static class CardDetailTransition
                 // 落点必须是卡片的静止几何：指针还停在刚点过的卡上时，整卡 1.045 与图片推近那一层
                 // 都还在，平台会按放大态算终点；指针一动卡片缩回 1，封面就跟着缩一下。
                 source.SettleForConnectedReturn();
-                _animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPoster);
+                _animation = ConnectedAnimationService.GetForCurrentView().PrepareToAnimate("Momoka.CardDetail.Return." + Guid.NewGuid().ToString("N"), page.ConnectedPosterSurface);
                 _lifecycle = new("card", "return", _clock, _clock.GetTimestamp());
                 _lifecycle.Prepared();
                 IsReturning = true;
@@ -486,7 +492,7 @@ internal static class CardDetailTransition
                     {
                         WatchAnimationCompletion();
                         _lifecycle.StartAttempt();
-                        started = _animation?.TryStart(source.ConnectedPoster) == true;
+                        started = _animation?.TryStart(source.ConnectedPosterSurface) == true;
                         if (started) _lifecycle.StartSucceeded();
                     }
                     catch (Exception) { }

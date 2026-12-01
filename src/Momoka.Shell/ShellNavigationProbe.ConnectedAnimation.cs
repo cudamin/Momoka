@@ -246,7 +246,7 @@ internal sealed partial class ShellNavigationProbe
         var observations = new List<Action>();
         var framePixels = new List<(double Milliseconds, CompositionPlaybackProbe.ResizeScreenFrame Frame)>();
         var pixelReadings = new List<object>();
-        var markerBounds = new List<(int Count, int Top, int Bottom, bool Valid)>();
+        var markerBounds = new List<(int Count, int Top, int Bottom, bool Valid, bool Edges, bool Square)>();
         using var captureCancellation = new CancellationTokenSource();
         Task? captureFlight = null;
         var motion = HomeMotion.PreferenceEnabled;
@@ -326,6 +326,12 @@ internal sealed partial class ShellNavigationProbe
             var target = (DetailPage)frame.Content;
             var targetBounds = target.ConnectedPosterSurface.TransformToVisual(_root)
                 .TransformBounds(new Windows.Foundation.Rect(0, 0, target.ConnectedPosterSurface.ActualWidth, target.ConnectedPosterSurface.ActualHeight));
+            static bool Marker(CompositionPlaybackProbe.ResizeScreenFrame pixels, int x, int y)
+            {
+                if (x < 0 || y < 0 || x >= pixels.Width || y >= pixels.Height) return false;
+                var offset = (y * pixels.Width + x) * 4;
+                return pixels.Bytes[offset + 2] >= 170 && pixels.Bytes[offset + 1] <= 65 && pixels.Bytes[offset] <= 65;
+            }
             foreach (var (milliseconds, pixels) in framePixels)
             {
                 var valid = pixels.Stable && pixels.Width > 0 && pixels.Height > 0
@@ -339,12 +345,16 @@ internal sealed partial class ShellNavigationProbe
                 for (var y = 0; valid && y < pixels.Height; y++)
                     for (var x = 0; x < pixels.Width; x++)
                     {
-                        var offset = (y * pixels.Width + x) * 4;
-                        if (pixels.Bytes[offset + 2] < 170 || pixels.Bytes[offset + 1] > 65 || pixels.Bytes[offset] > 65) continue;
+                        if (!Marker(pixels, x, y)) continue;
                         count++; sumX += x; sumY += y;
                         left = Math.Min(left, x); top = Math.Min(top, y);
                         right = Math.Max(right, x); bottom = Math.Max(bottom, y);
                     }
+                // 红条是海报最左那一竖条，它的左上、左下就是封面的两个角。直边往里一像素是红、角点往里一像素
+                // 不是红，才算这一帧的封面带着圆角；直边都不红的帧（被遮、混进别的红）不判读。
+                var edges = valid && count > 100 && Marker(pixels, left + 1, (top + bottom) / 2)
+                    && Marker(pixels, (left + right) / 2, top + 1) && Marker(pixels, (left + right) / 2, bottom - 1);
+                var square = edges && (Marker(pixels, left + 1, top + 1) || Marker(pixels, left + 1, bottom - 1));
                 pixelReadings.Add(new
                 {
                     milliseconds,
@@ -355,10 +365,12 @@ internal sealed partial class ShellNavigationProbe
                     top,
                     right,
                     bottom,
+                    edges,
+                    square,
                     pixels.Stable,
                     valid
                 });
-                markerBounds.Add((count, top, bottom, valid));
+                markerBounds.Add((count, top, bottom, valid, edges, square));
             }
             await WritePerformanceEvidenceAsync("home-card-flight-pixels.json", new { sourceBounds, targetBounds, frames = pixelReadings });
             Require(markerBounds.Count == 17 && markerBounds.All(bounds => bounds.Valid), "封面采屏帧缺失或客户区不稳定");
@@ -374,6 +386,12 @@ internal sealed partial class ShellNavigationProbe
             Require(markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Count > 100
                 && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom)),
                 "封面没有同时离开首尾位置的中间帧，不能只凭原生回执证明飞行");
+            // 2026-12-01 用户报飞行中封面圆角消失：首尾两帧本来就有外层圆角，只有中途帧分得出平台快照
+            // 带没带上 PosterSurface 的裁剪，所以先拒绝任何一帧直角，再要求至少一帧飞行中途确实判读为圆角。
+            Require(!markerBounds.Any(bounds => bounds.Square), "封面飞行中途四角变直，圆角没有跟着飞");
+            Require(markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Edges
+                && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom)),
+                "封面没有可判读圆角的飞行中间帧");
             Require(fixture.Actions.Opened == 1 && fixture.Actions.Plays == 0, "主页点击没有只打开一次详情");
             await SaveProbeScreenAsync("home-card-detail-connected-forward-screen.png");
             Require(frame.CanGoBack, "主页转场没有真实返回栈");
