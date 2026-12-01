@@ -268,6 +268,59 @@ internal static class Program
             }
         });
 
+        Test("横向构造只动 X：位移取负从左侧滑入，往左淡出", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element, horizontal: true);
+
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(-SurfaceMotion.EnterOffset, Drift(element).X);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            Assert.True(Drift(element).X < 0 && Drift(element).X > -SurfaceMotion.EnterOffset, $"滑入中途 {Drift(element).X}");
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, Drift(element).X);
+
+            var landed = 0;
+            motion.Exit(offset: -SurfaceMotion.ExitOffset, landed: () => landed++);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            Assert.Equal(0, landed);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(-SurfaceMotion.ExitOffset, Drift(element).X);
+            Assert.Equal(0d, Drift(element).Y);
+            Assert.Equal(1, landed);
+            Assert.True(Storyboard.Begun.SelectMany(board => board.Children).All(animation => animation.Property is "Opacity" or "X"),
+                "横向进出动了 Opacity 与 X 以外的属性");
+        });
+
+        Test("横向打断从当前位移接上，复位把 X 归零", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element, horizontal: true);
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+
+            motion.Exit(offset: -SurfaceMotion.ExitOffset);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            var interrupted = element.Opacity;
+            var interruptedX = Drift(element).X;
+            Assert.True(interrupted < 1 && interruptedX < 0, $"淡出中途 {interrupted} / {interruptedX}");
+
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Assert.True(element.Opacity >= interrupted - 0.001, "重新显示不能跳回全透明");
+            Assert.True(Drift(element).X >= interruptedX - 0.001, "重新显示不能跳回滑入起点");
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+
+            motion.Collapse();
+            Assert.False(motion.IsAnimating);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, Drift(element).X);
+        });
+
         Test("元素自己摆过别的变换时不抢，只淡入不平移", () =>
         {
             Reset();

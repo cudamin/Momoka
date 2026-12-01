@@ -518,7 +518,9 @@ namespace Microsoft.UI.Xaml.Media
     public abstract class Transform : DependencyObject;
     public sealed class TranslateTransform : Transform
     {
+        public static DependencyProperty XProperty { get; } = new("X", 0d);
         public static DependencyProperty YProperty { get; } = new("Y", 0d);
+        public double X { get => (double)GetValue(XProperty)!; set => SetValue(XProperty, value); }
         public double Y { get => (double)GetValue(YProperty)!; set => SetValue(YProperty, value); }
     }
     public sealed class ScaleTransform : Transform

@@ -38,7 +38,69 @@ namespace Momoka.Shell.Views
 
     internal sealed record LibraryRequest(string Title, string ParentId, string CollectionType);
     internal static class HomePage { internal const double ChromeHeight = 48; }
-    internal static class HomeMotion { internal static bool AnimationsEnabled => false; }
+    /// <summary>
+    /// 面板进出的替身。真实时间轴（淡入淡出、打断接续、关动画当场落定）由 UiMotionTests 用生产 SurfaceMotion 证明；
+    /// 这里按同一契约记账：显示作废还没兑现的退场回调，本来就收着时退场当场兑现。<see cref="HoldExit"/> 打开时
+    /// 退场停在半路，由用例 <see cref="Land"/> 决定何时淡完，用来看淡出那一段外壳的状态。
+    /// </summary>
+    internal sealed class SurfaceMotion
+    {
+        internal const int EnterMilliseconds = 180;
+        internal const int ExitMilliseconds = 140;
+        internal const double EnterOffset = 12;
+        internal const double ExitOffset = 8;
+        internal static readonly List<SurfaceMotion> Created = [];
+        private Action? _landed;
+
+        internal SurfaceMotion(FrameworkElement element, bool horizontal = false)
+        {
+            Element = element;
+            Horizontal = horizontal;
+            Created.Add(this);
+        }
+
+        internal FrameworkElement Element { get; }
+        internal bool Horizontal { get; }
+        internal bool HoldExit { get; set; }
+        internal bool IsShown { get; private set; }
+        internal bool IsAnimating => _landed is not null;
+        internal List<(string Kind, int Milliseconds, double Offset)> Calls { get; } = [];
+
+        internal void Enter(int milliseconds = EnterMilliseconds, double offset = EnterOffset, Action? landed = null)
+        {
+            Calls.Add(("Enter", milliseconds, offset));
+            _landed = null;
+            IsShown = true;
+            landed?.Invoke();
+        }
+
+        internal void Exit(int milliseconds = ExitMilliseconds, double offset = ExitOffset, Action? landed = null)
+        {
+            Calls.Add(("Exit", milliseconds, offset));
+            if (!IsShown && _landed is null)
+            {
+                landed?.Invoke();
+                return;
+            }
+            IsShown = false;
+            _landed = landed;
+            if (!HoldExit) Land();
+        }
+
+        internal void Collapse()
+        {
+            Calls.Add(("Collapse", 0, 0));
+            _landed = null;
+            IsShown = false;
+        }
+
+        internal void Land()
+        {
+            var landed = _landed;
+            _landed = null;
+            landed?.Invoke();
+        }
+    }
 
     /// <summary>Only the surrounding shell/UI endpoints are substitutes; its complete preview partial is production source.</summary>
     public sealed partial class ShellPage : FrameworkElement
@@ -80,6 +142,7 @@ namespace Momoka.Shell.Views
         internal DispatcherQueueTimer OpenTimer => _previewOpenTimer!;
         internal DispatcherQueueTimer CloseTimer => _previewCloseTimer!;
         internal CancellationTokenSource? CurrentLoad => _previewLoad;
+        internal SurfaceMotion? Motion => SurfaceMotion.Created.LastOrDefault(motion => ReferenceEquals(motion.Element, LibraryPreviewPanel));
 
         internal ShellPage(AppSettings settings, EmbySession session, IServiceProvider? services = null)
         {
@@ -129,6 +192,7 @@ namespace Momoka.Shell.Views
         internal bool Suppressed(NavigationViewItem item) => _previewDwells[item].IsSuppressed;
         internal Task Show(NavigationViewItem item) => ShowLibraryPreviewAsync(item, (string)item.Tag!);
         internal void Hide() => HideLibraryPreview();
+        internal void HideNow() => HideLibraryPreviewNow();
         internal void More() => OnLibraryPreviewMoreClicked(LibraryPreviewMore, new());
         internal void EnterPanel() => OnLibraryPreviewPointerEntered(LibraryPreviewPanel, Event());
         internal void ExitPanel() => OnLibraryPreviewPointerExited(LibraryPreviewPanel, Event());
