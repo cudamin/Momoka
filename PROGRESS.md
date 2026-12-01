@@ -1,6 +1,6 @@
-## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（分支未合并）
+## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（已合入本地 master）
 
-修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。修复提交 `c1007f0` 与本记录均未合入 master、未推送，等用户明确要求合并。
+修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。用户随后要求「合并到 master」，修复提交 `c1007f0` 与本记录经合并提交 `789386a` 非快进合入本地 `master`（合并前 `4d301ca`），未推送。
 
 - 原因：Windows PowerShell 5.1 按 `[Console]::OutputEncoding` 解码 `git ls-files` 的 UTF-8 输出，188 份文档里 25 个中文路径被解坏。真实仓库在第一个中文路径 `docs/Jellyfin支持.md` 上报 `PathNotFound`；夹具里「说明」的末字节与 `.` 拼成无效 GBK 字节对、被换成 `?`，`Resolve-Path` 返回空，StrictMode 报 `PropertyNotFoundStrict`，同属一因。
 - 修复：参照 `tools/check-diff.ps1`，只在调用 git 期间按 UTF-8 解码，`finally` 中还原原编码。汇总仍按调用方控制台的编码输出，控制台代码页不留改动；`-Path` 模式不变，脚本保留 UTF-8 BOM。
@@ -8,6 +8,10 @@
 - 取证在本树 `artifacts/doc-commands-gbk`：同一匿名夹具在 936 与 UTF-8 控制台下各跑新旧实现，旧实现只在 936 下失败，修复后两种控制台结果一致，子进程退出后控制台仍是原代码页；不还原代码页的反例子进程会被同一读法测出 65001。从 UTF-8 控制台强制 936 同样复现，用例不依赖本机默认代码页。本树 936 控制台下全量默认模式 **188 份文档、165 个代码块、0 问题**，修复前同一命令退出 1。
 - 其他检查：`tools/check-scripts.ps1` 69 个脚本通过，`tools/check-diff.ps1` 与 `git diff --check` 通过；记录补齐后复查文档链接、命令语法、报告凭据与差异格式。只覆盖 Windows PowerShell 5.1（zh-CN），未在 PowerShell 7 或 CI 上运行；非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
 - 既有问题，本次未改：`tools/test-quality-dependencies.ps1` 在 936 控制台下 **3/5**，`failure`、`warning` 两项失败，换旧版 `check-doc-commands.ps1` 的隔离副本结果相同。它按控制台编码读 `quality.ps1` 的 UTF-8 输出，「未执行」成了乱码；UTF-8 控制台下修复后实现 **5/5**。`tools/check-scripts.ps1` 用同样方式枚举 `*.ps1`，目前没有中文路径的脚本，暂不触发。
+- 合并：主树合并前干净、无进行中的 Git 操作。合并前 master 已由另外两个提交（MoviePilot 资源筛选精简）前进到 `4d301ca`，只在 PROGRESS 顶部与上一条记录的标题行冲突，两条记录都保留；两个工具文件与分支逐字节一致，其他文件与 `4d301ca` 一致。合并在「按审查修订 CLAUDE.md」的分支工作树完成，再快进进入 master。
+- 合并后检查（`789386a`）：默认 936 控制台与 UTF-8 控制台下，`tools/check-doc-commands.ps1` 默认模式均退出 0（188 份文档、165 个代码块、0 问题）；`tools/test-quality-tools.ps1` **37/37**，含两条 936 新用例；`tools/check-scripts.ps1` 69 个脚本通过；`check-docs` 188 份 0 断链，政策自检 379 个反例全部拒绝，报告凭据扫描 0，`check-diff -Base 4d301ca` 与 `git diff --check` 通过。仅合并，未跑全量验证、探针或发布。
+- 合并后的本树默认 936 控制台下，`tools/test-quality-dependencies.ps1` 为 **5/5**，UTF-8 控制台下也为 5/5，未复现上条记下的 3/5；两次运行设置控制台的方式不同，原因未查。
+- 待清理：GBK 修复会话仍开着，分支 `claude/inspiring-curran-5a6389` 及其工作树暂保留，待会话归档后核对占用再删；本批未建快捷方式。
 
 ## 2026-12-01 按审查修订 CLAUDE.md（已合入本地 master）
 
