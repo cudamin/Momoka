@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
 
@@ -228,6 +229,25 @@ internal static class SettingsLayoutTests
                 Assert.Equal(expected, actual.ReplaceLineEndings("\n"));
             Assert.False("vo = gpu-next\rao = null".ReplaceLineEndings("\n") == expected,
                 "换行兼容不能掩盖参数内容不同");
+        });
+        TestHarness.Test("设置图标：诊断通知与控制台可区分", () =>
+        {
+            var converter = new SettingsCategoryGlyphConverter();
+            var fallback = converter.Convert("未知分类", typeof(string), null!, "zh-CN");
+            var categories = new[] { "诊断", "通知", "控制台", "字幕", "快捷键" };
+            var glyphs = categories.Select(category => (string)converter.Convert(category, typeof(string), null!, "zh-CN")).ToArray();
+            Assert.Equal(glyphs.Length, glyphs.Distinct(StringComparer.Ordinal).Count());
+            foreach (var glyph in glyphs)
+            {
+                Assert.False(Equals(fallback, glyph));
+                Assert.Equal(1, glyph.Length);
+            }
+            Assert.Equal(fallback, converter.Convert(null!, typeof(string), null!, "zh-CN"));
+            var navigation = Named(Page("SettingsPage.xaml"), "CategoryNavigation");
+            var icon = navigation.Descendants().Single(element => element.Name.LocalName == "FontIcon"
+                && element.Attribute("Glyph")?.Value == "{x:Bind Label, Converter={StaticResource CategoryGlyph}}");
+            Assert.Equal("Raw", icon.Parent?.Attribute("AutomationProperties.AccessibilityView")?.Value);
+            Assert.True(icon.Attribute("Foreground") is null, "导航图标应继承选择和高对比度颜色");
         });
     }
 

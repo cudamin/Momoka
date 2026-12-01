@@ -223,7 +223,7 @@ public sealed partial class FnNasMediaAdapter(FnNasClient client, FnNasConnectio
         }
     }
 
-    /// <summary>把详情里的宽图补到列表条目上：背景图整列带走，艺术图与缩略图只在列表缺这一格时补。</summary>
+    /// <summary>把详情里的轮播图片补到列表条目上：背景图整列带走，艺术图、缩略图与徽标只补列表缺失项。</summary>
     private static void MergeArtwork(EmbyItem item, EmbyItem detail)
     {
         if (item.BackdropImageTags.Count == 0) item.BackdropImageTags.AddRange(detail.BackdropImageTags);
@@ -232,7 +232,7 @@ public sealed partial class FnNasMediaAdapter(FnNasClient client, FnNasConnectio
                 item.ImageTags[kind] = tag;
     }
 
-    private static readonly string[] ArtworkKinds = [EmbyImageStore.Art, EmbyImageStore.Thumb];
+    private static readonly string[] ArtworkKinds = [EmbyImageStore.Art, EmbyImageStore.Thumb, EmbyImageStore.Logo];
 
     public async Task<ItemsResult> QueryResumeAsync(int startIndex, int limit, CancellationToken ct)
     {

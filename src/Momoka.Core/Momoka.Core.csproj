@@ -23,10 +23,10 @@
     <InternalsVisibleTo Include="Momoka.AniBtEntryTests" />
     <InternalsVisibleTo Include="Momoka.FnNasSubtitleTests" />
     <InternalsVisibleTo Include="Momoka.MusicViewModelTests" />
+    <InternalsVisibleTo Include="Momoka.ResourceBrowserTests" />
 
     <InternalsVisibleTo Include="Momoka.SubtitleDialogTests" />
     <InternalsVisibleTo Include="Momoka.LibMpvEndFileTests" />
-    <InternalsVisibleTo Include="Momoka.PlaybackSourceRevocationTests" />
   </ItemGroup>
 
 </Project>

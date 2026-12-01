@@ -251,7 +251,7 @@ internal sealed partial class ShellNavigationProbe
 
     /// <summary>
     /// 2026-11-16 用户参考图「把商店页面的连播开关改为这种」：商店档这颗是开关（<c>StoreContinueSwitch</c>），
-    /// 挂在集卡右上角。先按指针路径确认它点得到，再核对开/关两档写回，并确认开态的轨道真的画成主题色。
+    /// 挂在集卡右上角。先按指针路径确认它点得到，再核对开/关两档写回，并确认开态轨道使用主题中性色。
     /// </summary>
     private async Task CheckStoreContinueAsync(DetailPage page, List<string> reads)
     {
@@ -265,7 +265,7 @@ internal sealed partial class ShellNavigationProbe
         var hits = VisualTreeHelper.FindElementsInHostCoordinates(centre, _root).ToList();
         Require(hits.Contains(toggle),
             $"商店连播开关点不到（中心 {centre.X:0.#},{centre.Y:0.#}）：{HitChain(hits)}");
-        var accent = ((SolidColorBrush)Application.Current.Resources["EgAccentBrush"]).Color;
+        var trackColor = ((SolidColorBrush)Application.Current.Resources["EgTextDimBrush"]).Color;
         var before = page.ViewModel.ContinuePlay;
         try
         {
@@ -275,11 +275,11 @@ internal sealed partial class ShellNavigationProbe
             toggle.IsOn = true;
             await LayoutAsync(page);
             Require(page.ViewModel.ContinuePlay, "商店连播开关打开后没有写回视图模型");
-            // 属性对了不算数：把这颗开关自己渲染进位图，数实际画出来的主题色像素。
-            var (accentPixels, white, total) = await CountPixelsAsync(toggle, accent);
-            reads.Add($"商店连播开关：命中链 {HitChain(hits)}，开态主题色 {accent} 像素 {accentPixels}/{total}（白 {white}）");
-            Require(accentPixels > 0,
-                $"商店连播开关开着时轨道没有画出主题色（{accentPixels}/{total} 像素，主题色 {accent}）");
+            // 属性对了不算数：把这颗开关自己渲染进位图，数实际画出来的中性轨道像素。
+            var (trackPixels, white, total) = await CountPixelsAsync(toggle, trackColor);
+            reads.Add($"商店连播开关：命中链 {HitChain(hits)}，开态中性色 {trackColor} 像素 {trackPixels}/{total}（白 {white}）");
+            Require(trackPixels > 0,
+                $"商店连播开关开着时轨道没有画出中性色（{trackPixels}/{total} 像素，中性色 {trackColor}）");
         }
         finally
         {
@@ -375,8 +375,9 @@ internal sealed partial class ShellNavigationProbe
                 && new[] { watched, favorite, more }.All(button => ReferenceEquals(button.Parent, coverActions))
                 && ReferenceEquals(episodeHead.Trailing, continueEntry),
                 "商店主播放键未在三颗图标下方、三颗未排在同一行，或连播开关离开了集卡右上角");
-            Require(continueEntry.Children.OfType<TextBlock>().Any(text => text.Text == "连播")
-                && continueEntry.Children.OfType<ToggleSwitch>().Count() == 1,
+            Require(continueEntry.Children.OfType<TextBlock>().Any(text => text.Text == Localization.UiText.Translate("连播"))
+                && ReferenceEquals(Get<Viewbox>(page, "StoreContinueSwitchScale").Parent, continueEntry)
+                && ReferenceEquals(Get<Viewbox>(page, "StoreContinueSwitchScale").Child, Get<ToggleSwitch>(page, "StoreContinueSwitch")),
                 "商店连播开关缺少左边的「连播」标签或开关本身");
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");

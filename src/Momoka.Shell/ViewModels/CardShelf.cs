@@ -221,7 +221,8 @@ public sealed partial class CardShelf : ObservableObject
     /// 「2025年7月8日  23分钟」. Ignored by a card, which draws <paramref name="subtitle"/> instead.
     /// </param>
     internal void FillDeferred(IReadOnlyList<EmbyItem> items, Func<EmbyItem, string?>? subtitle = null,
-        EmbyItem? page = null, Func<EmbyItem, string?>? title = null, Func<EmbyItem, string?>? rowInfo = null)
+        EmbyItem? page = null, Func<EmbyItem, string?>? title = null, Func<EmbyItem, string?>? rowInfo = null,
+        Func<EmbyItem, string?>? posterPath = null)
     {
         foreach (var card in Cards.Materialized) card.AbandonPoster();
         NoteOverride = null;
@@ -232,7 +233,7 @@ public sealed partial class CardShelf : ObservableObject
             subtitle?.Invoke(item), _indicators, page is not null && ItemDetail.IsCurrentEpisode(item, page),
             title: title?.Invoke(item), rowInfo: rowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-            captionLeft: _captionLeft));
+            captionLeft: _captionLeft, localPosterPath: posterPath?.Invoke(item) ?? item.LocalArtworkPath));
     }
 
     /// <summary>
@@ -280,7 +281,7 @@ public sealed partial class CardShelf : ObservableObject
         foreach (var (item, subtitle) in items)
             Cards.Add(new CardItem(item, _images, _width, _wide, subtitle, _indicators,
                 sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-                captionLeft: _captionLeft));
+                captionLeft: _captionLeft, localPosterPath: item.LocalArtworkPath));
     }
 
     /// <summary>
@@ -292,7 +293,7 @@ public sealed partial class CardShelf : ObservableObject
         new(item, _images, _width, _wide, _cardSubtitle?.Invoke(item), _indicators,
             title: _cardTitle?.Invoke(item), rowInfo: _cardRowInfo?.Invoke(item),
             sourceLine: _sourceLine, aspect: _aspect, preferShowThumb: _preferShowThumb,
-            captionLeft: _captionLeft);
+            captionLeft: _captionLeft, localPosterPath: item.LocalArtworkPath);
 
     /// <summary>
     /// The same, for a shelf drawn as 列表 rows rather than as cards — 详情页's 单集 list. Its own path
@@ -314,6 +315,6 @@ public sealed partial class CardShelf : ObservableObject
             Cards.Add(new CardItem(
                 item, _images, _width, _wide, subtitle: null, _indicators,
                 ItemDetail.IsCurrentEpisode(item, page), preferShowThumb: _preferShowThumb,
-                captionLeft: _captionLeft));
+                captionLeft: _captionLeft, localPosterPath: item.LocalArtworkPath));
     }
 }

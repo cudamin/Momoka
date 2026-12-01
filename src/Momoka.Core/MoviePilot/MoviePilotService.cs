@@ -245,6 +245,28 @@ public sealed partial class MoviePilotService : IDisposable
         return resources;
     }
 
+    /// <summary>启动搜索结果 AI 推荐，或仅读取当前任务状态。索引始终指向服务端原始搜索上下文。</summary>
+    public async Task<MoviePilotAiRecommendStatus> RecommendSearchResultsAsync(string connectionStamp,
+        IReadOnlyList<int>? filteredIndices, bool checkOnly, bool force, CancellationToken cancellationToken)
+    {
+        var identity = RequireResultConnection(connectionStamp);
+        if (filteredIndices is { Count: 0 }) throw new MoviePilotException("AI 推荐筛选后没有可推荐的资源");
+        if (filteredIndices is { } indices && (indices.Count > 2000 || indices.Any(index => index < 0 || index > 100_000)
+            || indices.Distinct().Count() != indices.Count))
+            throw new MoviePilotException("AI 推荐资源范围无效，请重新搜索");
+
+        var body = new Dictionary<string, object>(StringComparer.Ordinal);
+        if (filteredIndices is not null) body["filtered_indices"] = filteredIndices;
+        if (checkOnly) body["check_only"] = true;
+        if (force) body["force"] = true;
+        var reply = await CallAsync((address, token, client) =>
+            client.PostReplyAsync(address, token, "search/recommend", body, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var status = MoviePilotAiRecommendStatus.Parse(reply.Data);
+        if (!reply.Success && (!checkOnly || status.State != "error"))
+            throw new MoviePilotException(MoviePilotReply.Rejected);
+        return status;
+    }
+
     /// <summary>
     /// MoviePilot 网页端上一次完成的搜索留下的缓存。网页的「资源搜索结果」页在没有新关键词时打开，显示的
     /// 就是这一份（<c>search/last/context</c>）。旧服务端没有上下文接口、明确回 404／405／501 时，退回

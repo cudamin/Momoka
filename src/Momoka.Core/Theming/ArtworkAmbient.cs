@@ -15,40 +15,16 @@ public static class ArtworkAmbient
         Array.Fill(colors, window);
         if (width > 0 && height > 0 && (long)width * height <= pixels.Length / 4)
         {
-            var step = Math.Max(1, (int)Math.Sqrt((double)width * height / 4096));
             for (var row = 0; row < rows; row++)
                 for (var column = 0; column < columns; column++)
                 {
-                    double red = 0, green = 0, blue = 0, weight = 0;
-                    for (var y = height * row / rows; y < Math.Max(height * row / rows + 1, height * (row + 1) / rows); y += step)
-                        for (var x = width * column / columns; x < Math.Max(width * column / columns + 1, width * (column + 1) / columns); x += step)
-                        {
-                            var at = (y * width + x) * 4;
-                            var r = pixels[at + 2];
-                            var g = pixels[at + 1];
-                            var b = pixels[at];
-                            var max = Math.Max(r, Math.Max(g, b));
-                            if (max < 24 || pixels[at + 3] == 0) continue;
-                            var min = Math.Min(r, Math.Min(g, b));
-                            var sampleWeight = pixels[at + 3] / 255d * (0.35 + (max - min) / (double)max);
-                            red += r * sampleWeight;
-                            green += g * sampleWeight;
-                            blue += b * sampleWeight;
-                            weight += sampleWeight;
-                        }
-                    if (weight == 0) continue;
-                    var gray = (0.299 * red + 0.587 * green + 0.114 * blue) / weight;
-                    var vivid = ThemeColor.Rgb(Channel(gray + (red / weight - gray) * 1.25),
-                        Channel(gray + (green / weight - gray) * 1.25),
-                        Channel(gray + (blue / weight - gray) * 1.25));
-                    if (dark)
-                    {
-                        var peak = Math.Max(vivid.R, Math.Max(vivid.G, vivid.B));
-                        var scale = Math.Min(1, 82d / Math.Max(1, (int)peak));
-                        colors[row * columns + column] = ThemeColor.Rgb(Channel(vivid.R * scale),
-                            Channel(vivid.G * scale), Channel(vivid.B * scale)).Mix(window, 0.12);
-                    }
-                    else colors[row * columns + column] = window.Mix(vivid, 0.34);
+                    var left = width * column / columns;
+                    var top = height * row / rows;
+                    var regionWidth = Math.Max(1, width * (column + 1) / columns - left);
+                    var regionHeight = Math.Max(1, height * (row + 1) / rows - top);
+                    var color = ArtworkShade.SampleRegion(pixels, width, height, left, top,
+                        regionWidth, regionHeight, window, dark);
+                    colors[row * columns + column] = dark ? color : window.Mix(color, 0.34);
                 }
         }
 

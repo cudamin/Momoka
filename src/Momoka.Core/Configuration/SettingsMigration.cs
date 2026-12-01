@@ -391,6 +391,12 @@ public static class SettingsMigration
         if (settings.Danmaku is null) settings.Danmaku = new DanmakuSettings();
         if (settings.SubtitleTranslation is null) settings.SubtitleTranslation = new SubtitleTranslationSettings();
         if (settings.MoviePilot is null) settings.MoviePilot = new MoviePilotSettings();
+        settings.LocalMedia ??= new();
+        settings.LocalMedia.SourceDirectory ??= "";
+        settings.LocalMedia.MetadataDirectory ??= "";
+        settings.LocalMedia.ProtectedTmdbToken ??= "";
+        if (settings.LocalMedia.Provider is not ("momoka" or "moviepilot")) settings.LocalMedia.Provider = "momoka";
+        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
         settings.Scrobbling ??= new();
         settings.Scrobbling.Bangumi ??= new();
         settings.Scrobbling.Douban ??= new();
@@ -500,6 +506,8 @@ public static class SettingsMigration
     /// <summary>Clamps anything a hand-edited file could put out of range.</summary>
     public static AppSettings Normalize(AppSettings settings)
     {
+        settings.LocalMedia ??= new();
+        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
         settings.Ui.RecentSearches ??= new(StringComparer.Ordinal);
         foreach (var (identity, entries) in settings.Ui.RecentSearches.ToArray())
         {

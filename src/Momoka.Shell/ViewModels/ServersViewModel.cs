@@ -580,7 +580,7 @@ public sealed partial class ServersViewModel : PageViewModel
         }
         catch (Exception error)
         {
-            Log.Warn(Category, $"测试服务器连接失败：{row.Profile.Url}", error);
+            Log.Warn(Category, $"测试服务器连接失败：{EmbyServerAddress.ToDisplayString(apiBase)}", error);
             if (IsCurrent(token)) Report(UiText.Translate("连接失败"), error);
         }
         finally

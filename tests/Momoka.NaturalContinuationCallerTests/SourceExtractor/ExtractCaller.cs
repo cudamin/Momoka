@@ -11,11 +11,13 @@ using BuildTask = Microsoft.Build.Utilities.Task;
 namespace Momoka.NaturalContinuationSourceExtractor;
 
 // SDK Roslyn parses complete nodes. It never edits, normalizes or repairs a production method.
+// Sources are listed, not hash-pinned: an unrelated edit to a listed file still builds, while the
+// structural checks below fail closed. Program.VerifySources binds the run to the sources this build read.
 public sealed class ExtractCaller : BuildTask
 {
     [Required] public string WorkspaceRoot { get; set; } = "";
     [Required] public string SourceRoot { get; set; } = "";
-    [Required] public string PinsPath { get; set; } = "";
+    [Required] public string SourcesPath { get; set; } = "";
     [Required] public string OutputDirectory { get; set; } = "";
 
     public override bool Execute()
@@ -37,25 +39,21 @@ public sealed class ExtractCaller : BuildTask
         var workspace = Path.GetFullPath(WorkspaceRoot).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
         var sourceRoot = Inside(workspace, SourceRoot);
         var outputRoot = Inside(workspace, OutputDirectory);
-        var pinsPath = Inside(workspace, PinsPath);
+        var listPath = Inside(workspace, SourcesPath);
         var utf8 = new UTF8Encoding(false, true);
-        var pinsBytes = File.ReadAllBytes(pinsPath);
-        using var pins = JsonDocument.Parse(pinsBytes);
-        if (pins.RootElement.GetProperty("baseCommit").GetString() != "82176c7d57c15ddef2a312af2a6232ecb8c8897b")
-            throw new InvalidOperationException("R046 wrong base commit");
+        var listBytes = File.ReadAllBytes(listPath);
+        using var list = JsonDocument.Parse(listBytes);
         var loaded = new Dictionary<string, (string Text, CompilationUnitSyntax Root)>();
         var sources = new List<object>();
         var members = new List<object>();
-        foreach (var pin in pins.RootElement.GetProperty("sources").EnumerateArray())
+        foreach (var entry in list.RootElement.GetProperty("sources").EnumerateArray())
         {
-            var relative = pin.GetProperty("path").GetString() ?? throw new InvalidOperationException("Missing source path");
+            var relative = entry.GetString() ?? throw new InvalidOperationException("Missing source path");
             if (Path.IsPathRooted(relative) || relative.Split('/').Any(part => part is ".." or "."))
                 throw new InvalidOperationException("R046 source path must be worktree relative");
             var path = Inside(sourceRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, Path.Combine(sourceRoot, relative));
             var bytes = File.ReadAllBytes(path);
             var sha256 = Hash(bytes);
-            if (sha256 != pin.GetProperty("sha256").GetString())
-                throw new InvalidOperationException("R046 SOURCE_HASH_MISMATCH " + relative + " actual=" + sha256);
             var text = utf8.GetString(bytes);
             if (!relative.EndsWith(".cs", StringComparison.Ordinal))
             {
@@ -74,7 +72,7 @@ public sealed class ExtractCaller : BuildTask
 
         ClassDeclarationSyntax Owner(string relative)
         {
-            if (!loaded.TryGetValue(relative, out var source)) throw new InvalidOperationException("R046 unpinned source " + relative);
+            if (!loaded.TryGetValue(relative, out var source)) throw new InvalidOperationException("R046 unlisted source " + relative);
             var namespaces = source.Root.Members.OfType<FileScopedNamespaceDeclarationSyntax>().ToArray();
             if (namespaces.Length != 1 || namespaces[0].Name.ToString() != "Momoka.Shell.ViewModels")
                 throw new InvalidOperationException("R046 WRONG_NAMESPACE " + relative);
@@ -184,7 +182,7 @@ public sealed class ExtractCaller : BuildTask
         Emit(events, "OnNowPlayingChanged");
         Emit(events, "ConsiderPlayerSkipSections");
         code.Append("}\n");
-        var facts = JsonSerializer.Serialize(new { workspaceRoot = workspace.TrimEnd(Path.DirectorySeparatorChar), sources, members, pinsSha256 = Hash(pinsBytes) }, new JsonSerializerOptions { WriteIndented = true });
+        var facts = JsonSerializer.Serialize(new { workspaceRoot = workspace.TrimEnd(Path.DirectorySeparatorChar), sources, members, sourceListSha256 = Hash(listBytes) }, new JsonSerializerOptions { WriteIndented = true });
         Directory.CreateDirectory(outputRoot);
         Save("PlayerViewModel.g.cs", code.ToString());
         Save("SourceFacts.json", facts + "\n");

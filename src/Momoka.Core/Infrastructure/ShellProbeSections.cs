@@ -28,6 +28,7 @@ public static class ShellProbeSections
     public const string PlexState = "plex-state";
     public const string JellyfinLatest = "jellyfin-latest";
     public const string JellyfinUpload = "jellyfin-upload";
+    public const string LocalMedia = "local-media";
     public const string Music = "music";
     public const string Motion = "motion";
     public const string FnNasSubtitles = "fnnas-subtitles";
@@ -36,7 +37,7 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, Shortcuts, Shaders, Svp, Library, DetailCards, Person, Search, MoviePilot, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, Motion, FnNasSubtitles,
+        Shell, Settings, Shortcuts, Shaders, Svp, Library, DetailCards, Person, Search, MoviePilot, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, LocalMedia, Music, Motion, FnNasSubtitles,
     ];
 
     public static bool IsKnown(string name) =>

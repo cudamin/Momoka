@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -187,6 +188,17 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     private MoviePilotMedia? _media;
     private MoviePilotMediaSearchOptions? _options;
     private CancellationToken _query;
+    private CancellationTokenSource? _recommendation;
+    private int _recommendationGeneration;
+    private int _resultsGeneration;
+    private int _searchGeneration;
+    private int[] _recommendationIndices = [];
+    private bool _recommendationBusy;
+    private bool _recommendationMayBeRunning;
+    private bool _applyingRecommendationResults;
+    private string _recommendationMessage = "";
+    internal Func<TimeSpan, CancellationToken, Task> RecommendationDelayAsync { get; set; } =
+        static (delay, cancellationToken) => Task.Delay(delay, cancellationToken);
 
     /// <summary>
     /// 这一层面板的这次“活跃期”，不是某一次搜索的生命周期。下载确认可以横跨一次站点改动（改站点不收起结果），
@@ -208,6 +220,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     {
         EmptyNotice = "";
         SearchSites.SelectionChanged += OnSearchSitesChanged;
+        Browser.Rows.CollectionChanged += OnRecommendationRowsChanged;
+        Browser.PropertyChanged += OnRecommendationBrowserChanged;
     }
 
     public MoviePilotSitePickerViewModel SearchSites { get; } = new();
@@ -215,6 +229,37 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     public MoviePilotResourceBrowserViewModel Browser { get; } = new();
     public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
     public ObservableCollection<MoviePilotResourceRow> Resources => Browser.Rows;
+
+    public Visibility RecommendationVisibility => _options?.Subtitles != true && Browser.HasResults
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RecommendationBusyVisibility => _recommendationBusy ? Visibility.Visible : Visibility.Collapsed;
+    public bool RecommendationIsBusy => _recommendationBusy;
+    public Visibility RecommendationMessageVisibility => RecommendationBusyVisibility == Visibility.Visible
+        || _recommendationMessage.Length > 0 || RecommendationEligibilityMessage.Length > 0
+        ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RecommendationScopeWarningVisibility => RecommendationVisibility;
+    public Visibility RecommendationToggleVisibility => Browser.HasRecommendations ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanRequestRecommendation => !_recommendationBusy && !Busy && _service is { Available: true } service
+        && TryGetVisibleRecommendationIndices(out var indices, out var stamp)
+        && indices.Length > 0 && service.IsCurrentConnection(stamp);
+    public bool CanToggleRecommendation => !_recommendationBusy && Browser.HasRecommendations;
+    public string RecommendationScopeWarning => UiText.Translate("MoviePilot 的 AI 推荐使用服务端最近搜索结果；其他客户端并发搜索可能造成推荐错配。");
+    public string RecommendationActionText => UiText.Translate(Browser.HasRecommendations ? "重新 AI 推荐" : "AI 推荐");
+    public string RecommendationToggleText => UiText.Translate(Browser.RecommendedOnly ? "显示全部资源" : "仅看 AI 推荐");
+    public string RecommendationMessage => UiText.Translate(_recommendationBusy ? "正在生成 AI 推荐…"
+        : _recommendationMessage.Length > 0 ? _recommendationMessage : RecommendationEligibilityMessage);
+
+    private string RecommendationEligibilityMessage
+    {
+        get
+        {
+            if (_options?.Subtitles == true || !Browser.HasResults || Busy) return "";
+            if (_service is not { Available: true }) return "MoviePilot 连接不可用，请重新连接后刷新。";
+            if (!TryGetVisibleRecommendationIndices(out _, out var stamp)) return _recommendationEligibilityFailure;
+            return _service.IsCurrentConnection(stamp) ? "" : "MoviePilot 连接已改变，请重新搜索后再试。";
+        }
+    }
+    private string _recommendationEligibilityFailure = "";
 
     /// <summary>对话框标题那一行——搜的是哪部片。</summary>
     public string Heading => (_media?.Display ?? "资源") + (_options?.Subtitles == true ? " · 字幕" : "");
@@ -234,8 +279,13 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     internal void Attach(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
+        CancelRecommendation();
+        _searchGeneration++;
+        _resultsGeneration++;
         _ = BeginAction();
+        if (_service is { } previous) previous.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
         _service = service;
+        service.AvailabilityChanged += OnRecommendationAvailabilityChanged;
         _launcher = launcher;
         _media = media;
         _options = options;
@@ -243,12 +293,16 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         OnPropertyChanged(nameof(SubtitlesVisibility)); OnPropertyChanged(nameof(TorrentsVisibility));
         SearchSites.Attach(service, media.Type);
         OnPropertyChanged(nameof(Heading));
+        RaiseRecommendationProperties();
     }
 
     public override Task ReloadAsync() => SearchAsync();
 
     internal void PrepareSearch()
     {
+        CancelRecommendation();
+        _searchGeneration++;
+        _resultsGeneration++;
         base.Cancel();
         IsReady = true;
         Browser.SetResults([]);
@@ -262,6 +316,9 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     {
         if (_service is null || _media is null) return;
 
+        CancelRecommendation();
+        _resultsGeneration++;
+        _searchGeneration++;
         var token = BeginLoad();
         _query = token;
         if (!IsCurrent(token)) return;
@@ -296,6 +353,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
             {
                 State = MoviePilotResourceRow.StateOf(_service.DownloadState(resource))
             }), _options?.Episode is > 0 and var episode ? episode : null);
+            _resultsGeneration++;
+            RaiseRecommendationProperties();
 
             EmptyNotice = "没找到可下载的资源，换个别的片或稍后再试";
             ShowEmptyNotice = found.Count == 0;
@@ -320,6 +379,214 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     protected override void BusyChanged()
     {
         if (!Busy) SearchProgress.Stop();
+        RaiseRecommendationProperties();
+    }
+
+    internal async Task RecommendAsync()
+    {
+        if (_service is not { Available: true } service || _media is null || Browser.Rows.Count == 0 || Busy || _recommendationBusy) return;
+        // 重新推荐沿用当前筛选，但先从仅推荐视图恢复完整筛选结果，避免把上一轮推荐集合当作新输入范围。
+        if (Browser.RecommendedOnly) Browser.ToggleRecommendedOnly();
+        if (!TryGetVisibleRecommendationIndices(out var indices, out var connectionStamp))
+        {
+            RaiseRecommendationProperties();
+            return;
+        }
+        if (!service.IsCurrentConnection(connectionStamp)) return;
+
+        var force = Browser.HasRecommendations || _recommendationMayBeRunning;
+        Browser.ClearRecommendations();
+        CancelRecommendation();
+        var generation = ++_recommendationGeneration;
+        var resultsGeneration = _resultsGeneration;
+        var searchGeneration = _searchGeneration;
+        var requestedIndices = indices.ToArray();
+        var life = _life;
+        var linked = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
+        _recommendation = linked;
+        _recommendationIndices = requestedIndices;
+        _recommendationBusy = true;
+        _recommendationMayBeRunning = true;
+        _recommendationMessage = "";
+        RaiseRecommendationProperties();
+
+        try
+        {
+            // 推荐端点的 check_only 是 MoviePilot 实例级状态，没有搜索上下文 ID。先拒绝已运行的
+            // 全局任务，避免普通启动或 force 把另一客户端正在跑的推荐替换掉。
+            var currentTask = await service.RecommendSearchResultsAsync(connectionStamp, null, checkOnly: true,
+                force: false, cancellationToken: linked.Token).ConfigureAwait(true);
+            if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+            if (currentTask.State == "running")
+            {
+                _recommendationMessage = "MoviePilot 正在处理另一项 AI 推荐，请稍后重试。";
+                _recommendationMayBeRunning = false;
+                return;
+            }
+
+            var status = await service.RecommendSearchResultsAsync(connectionStamp, indices, checkOnly: false,
+                force: force || currentTask.State is "completed" or "error", cancellationToken: linked.Token).ConfigureAwait(true);
+            while (status.State == "running")
+            {
+                if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+                await RecommendationDelayAsync(TimeSpan.FromSeconds(5), linked.Token).ConfigureAwait(true);
+                if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+                status = await service.RecommendSearchResultsAsync(connectionStamp, null, checkOnly: true,
+                    force: false, cancellationToken: linked.Token).ConfigureAwait(true);
+            }
+
+            if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+            _applyingRecommendationResults = true;
+            switch (status.State)
+            {
+                case "completed" when status.Results.Count > 0:
+                    Browser.SetRecommendedResults(status.Results);
+                    _recommendationMessage = Browser.HasRecommendations
+                        ? Browser.UnmappedRecommendationCount > 0
+                            ? UiText.Format("已显示 AI 推荐资源；有 {0} 项结果无法对应到当前资源。", Browser.UnmappedRecommendationCount)
+                            : "已显示 AI 推荐资源。"
+                        : "AI 推荐结果与当前资源不匹配，请重新搜索后再试。";
+                    break;
+                case "disabled":
+                    _recommendationMessage = "MoviePilot 未启用 AI 推荐。";
+                    break;
+                case "error":
+                    _recommendationMessage = "MoviePilot AI 推荐失败，请稍后重试。";
+                    break;
+                default:
+                    _recommendationMessage = "没有可显示的 AI 推荐资源。";
+                    break;
+            }
+            _recommendationMayBeRunning = false;
+            _applyingRecommendationResults = false;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation))
+            {
+                Log.Warn(Category, "读取 MoviePilot AI 推荐失败", error);
+                _recommendationMessage = Failure.Describe(error);
+            }
+        }
+        finally
+        {
+            _applyingRecommendationResults = false;
+            if (ReferenceEquals(_recommendation, linked))
+            {
+                _recommendation = null;
+                _recommendationBusy = false;
+                RaiseRecommendationProperties();
+            }
+            linked.Dispose();
+        }
+    }
+
+    internal void ToggleRecommendedOnly()
+    {
+        if (!CanToggleRecommendation) return;
+        Browser.ToggleRecommendedOnly();
+        _recommendationMessage = "";
+        RaiseRecommendationProperties();
+    }
+
+    private bool TryGetVisibleRecommendationIndices(out int[] indices)
+        => TryGetVisibleRecommendationIndices(out indices, out _);
+
+    private bool TryGetVisibleRecommendationIndices(out int[] indices, out string connectionStamp)
+    {
+        indices = [];
+        connectionStamp = "";
+        _recommendationEligibilityFailure = "";
+        var rows = Browser.Rows;
+        if (rows.Count == 0)
+        {
+            _recommendationEligibilityFailure = "当前没有可推荐的资源。";
+            return false;
+        }
+        if (rows.Any(row => row.Resource.SearchResultIndex is null))
+        {
+            _recommendationEligibilityFailure = "当前资源缺少服务端索引，无法安全对应 AI 推荐结果。请重新搜索后再试。";
+            return false;
+        }
+        indices = rows.Select(row => row.Resource.SearchResultIndex!.Value).ToArray();
+        var stamps = rows.Select(row => row.Resource.ConnectionStamp).Distinct(StringComparer.Ordinal).ToArray();
+        if (stamps.Length != 1 || string.IsNullOrWhiteSpace(stamps[0]))
+        {
+            indices = [];
+            _recommendationEligibilityFailure = "当前资源不属于同一个 MoviePilot 连接，无法安全生成 AI 推荐。请重新搜索后再试。";
+            return false;
+        }
+        connectionStamp = stamps[0];
+        if (indices.Length > 2000 || indices.Any(index => index > 100_000)
+            || indices.Distinct().Count() != indices.Length)
+        {
+            indices = [];
+            connectionStamp = "";
+            _recommendationEligibilityFailure = "当前资源范围无法安全提交 AI 推荐，请调整筛选或重新搜索。";
+            return false;
+        }
+        return true;
+    }
+
+    private bool CurrentRecommendation(MoviePilotService service, string connectionStamp,
+        IReadOnlyList<int> requestedIndices, int searchGeneration, int resultsGeneration, CancellationTokenSource life,
+        CancellationTokenSource recommendation, CancellationToken token, int generation)
+    {
+        if (generation != _recommendationGeneration || token.IsCancellationRequested || !ReferenceEquals(_recommendation, recommendation)
+            || !ReferenceEquals(_service, service) || !ReferenceEquals(_life, life) || _searchGeneration != searchGeneration
+            || _resultsGeneration != resultsGeneration
+            || !service.Available || !service.IsCurrentConnection(connectionStamp)
+            || !TryGetVisibleRecommendationIndices(out var currentIndices, out var currentStamp)
+            || currentStamp != connectionStamp || !requestedIndices.SequenceEqual(currentIndices)) return false;
+        return true;
+    }
+
+    private void CancelRecommendation()
+    {
+        _recommendationGeneration++;
+        var running = _recommendation;
+        _recommendation = null;
+        _recommendationIndices = [];
+        running?.Cancel();
+        _recommendationBusy = false;
+        _recommendationMessage = "";
+        RaiseRecommendationProperties();
+    }
+
+    private void OnRecommendationRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (_recommendationBusy && !_applyingRecommendationResults && (!TryGetVisibleRecommendationIndices(out var current, out _)
+            || !_recommendationIndices.SequenceEqual(current))) CancelRecommendation();
+        RaiseRecommendationProperties();
+    }
+
+    private void OnRecommendationBrowserChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MoviePilotResourceBrowserViewModel.HasRecommendations)
+            or nameof(MoviePilotResourceBrowserViewModel.RecommendedOnly)) RaiseRecommendationProperties();
+    }
+
+    private void OnRecommendationAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (_service is not { Available: true } service || !TryGetVisibleRecommendationIndices(out _, out var stamp)
+            || !service.IsCurrentConnection(stamp)) CancelRecommendation();
+        RaiseRecommendationProperties();
+    }
+
+    private void RaiseRecommendationProperties()
+    {
+        OnPropertyChanged(nameof(RecommendationVisibility));
+        OnPropertyChanged(nameof(RecommendationBusyVisibility));
+        OnPropertyChanged(nameof(RecommendationIsBusy));
+        OnPropertyChanged(nameof(RecommendationMessageVisibility));
+        OnPropertyChanged(nameof(RecommendationScopeWarningVisibility));
+        OnPropertyChanged(nameof(RecommendationToggleVisibility));
+        OnPropertyChanged(nameof(CanRequestRecommendation));
+        OnPropertyChanged(nameof(CanToggleRecommendation));
+        OnPropertyChanged(nameof(RecommendationActionText));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        OnPropertyChanged(nameof(RecommendationMessage));
     }
 
     private async Task DownloadSubtitleAsync(MoviePilotSubtitleRow row)
@@ -352,6 +619,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     /// </summary>
     private void OnSearchSitesChanged()
     {
+        CancelRecommendation();
+        _searchGeneration++;
         base.Cancel();
         IsReady = true;
         if (Browser.HasResults || Subtitles.Count > 0)
@@ -367,6 +636,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     public override void Cancel()
     {
+        CancelRecommendation();
+        if (_service is { } service) service.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
         if (!_life.IsCancellationRequested) _life.Cancel();
         SearchSites.Cancel();
         Subtitles.Clear();
@@ -375,6 +646,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     public override void Dispose()
     {
+        CancelRecommendation();
         SearchProgress.Stop();
         _life.Dispose();
         base.Dispose();

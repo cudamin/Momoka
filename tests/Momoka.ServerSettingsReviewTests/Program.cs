@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
@@ -12,7 +13,13 @@ foreach (var returnedId in new[] { "server-a", "server-b" })
     foreach (var testFirst in new[] { false, true })
     {
         var settings = new AppSettings();
-        var server = new ServerProfile { Id = "profile", Url = "https://identity-review.invalid", Name = "Saved A", ServerId = "server-a" };
+        var server = new ServerProfile
+        {
+            Id = "profile",
+            Url = "https://identity-review.invalid?api_key=opaque-query-value#opaque-fragment-value",
+            Name = "Saved A",
+            ServerId = "server-a"
+        };
         var account = new AccountProfile
         {
             Id = "account",
@@ -33,7 +40,29 @@ foreach (var returnedId in new[] { "server-a", "server-b" })
         using var session = new EmbySession(settings, store, new CredentialVault(protector),
             DeviceIdentity.Create("review-six-identity", "1"), handler);
         var boundary = new ServersViewModel(session, service);
-        if (testFirst) await boundary.RunTest(new ServerRow(server));
+        RingBufferLogSink? logSink = null;
+        if (testFirst)
+        {
+            logSink = new RingBufferLogSink();
+            Log.UseSink(logSink);
+            try
+            {
+                await boundary.RunTest(new ServerRow(server));
+                if (returnedId == "server-b")
+                {
+                    var failure = logSink.Snapshot().Single(entry => entry.Message.StartsWith("测试服务器连接失败：", StringComparison.Ordinal));
+                    if (failure.Message != "测试服务器连接失败：https://identity-review.invalid")
+                        throw new InvalidOperationException("Connection failure log was not redacted: " + failure.Message);
+                    if (failure.ToString().Contains("opaque-query-value", StringComparison.Ordinal)
+                        || failure.ToString().Contains("opaque-fragment-value", StringComparison.Ordinal))
+                        throw new InvalidOperationException("Connection failure log leaked address query or fragment");
+                }
+            }
+            finally
+            {
+                Log.UseSink(NullLogSink.Instance);
+            }
+        }
         var idBeforeRestore = server.ServerId;
         var restored = await session.TryRestoreAsync(server, account, CancellationToken.None);
         var credentialsExpected = returnedId == "server-a";

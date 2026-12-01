@@ -26,6 +26,20 @@ For each batch in the target tree, map its changed behavior to a test, probe sec
 
 Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../CLAUDE.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../CLAUDE.md#发布状态与销账) for upload and closure decisions.
 
+For a local desktop preview without playback-related changes, use the `-DesktopPreview` entry in
+[the current commands](../../../docs/开发与验证.md#现行规范先读这里), for example
+`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 媒体库悬停`. Its default executable is
+`artifacts/desktop-preview/publish/win-x64/Momoka.exe`, separate from the complete publish directory.
+It permits missing `libmpv-2.dll`; any copy actually included still needs approved size/hash checks.
+It implies `-NoArchive`; `-Store`, `-Msix`, `-Sign`, `-CertPath`, `-CertPassword`, `-Timestamp` and
+`-SkipPublish` are forbidden in this mode. All other resources, licenses and dependencies still
+require verification. The output contains `desktop-preview.json`; default complete verification
+rejects that marker. Read the shortcut target and working directory against this preview directory. Record this as a
+local UI preview, not complete gate 3 or playback verification, and do not use it for installers or
+external distribution. The complete publish path still requires the original approved payload under
+[CLAUDE.md](../../../CLAUDE.md#四道闸门与日常交付). The same section defines what counts as playback-related
+and forbids pointing the main `Momoka.lnk` at a preview without `libmpv-2.dll`.
+
 ## Before accepting a result
 
 ### Waiting for an occupied resource
@@ -47,8 +61,10 @@ exact locations/bytes and every approved dependency must be present. Framework-d
 must not silently admit the self-contained .NET runtimepack. Official
 SDK NuGet content hashing/local signed-archive integrity remains offline; no signer-chain network
 check is implied. A complete synthetic non-PE fixture tests this same verifier without proving that
-real libmpv was supplied or a real publish/native run passed. A run missing real native stays red;
-when approved native is supplied, re-run its actual affected checks and record the changed environment.
+real libmpv was supplied or a complete publish/native run passed. A complete publish or native check
+missing required native stays red; the scoped desktop-preview mode above verifies only its declared
+UI payload and cannot satisfy those checks. When approved native is supplied, re-run its actual
+affected checks and record the changed environment.
 Changing an approved package or binary is a separate reviewed change, not automatic snapshot refresh.
 
 

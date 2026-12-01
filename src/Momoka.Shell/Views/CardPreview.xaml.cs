@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
@@ -11,6 +12,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.ViewModels;
 using Windows.Foundation;
@@ -124,32 +126,38 @@ public sealed partial class CardPreview : UserControl
         Panel.Visibility = Visibility.Visible;
         if (!ReferenceEquals(_card, card))
         {
+            DetachLibraryCoverCard();
             StopArtworkFade();
             _pendingArtwork = null;
             PreviewImage.Source = card.Poster;
             _card = card;
+            card.PropertyChanged += OnLibraryCoverCardChanged;
         }
         _subscription = null;
+        UpdateLibraryCover();
         _album = card.Item.Type == EmbyItemType.MusicAlbum;
         ApplyMediaHeight();
         SubscriptionBlock.Visibility = Visibility.Collapsed;
         LogoImage.Source = null;
-        LogoSlot.Visibility = Shown(ItemArtwork.Plate(card.Item) is not null);
+        LogoSlot.Visibility = Shown(!UsesLibraryPresentation && ItemArtwork.Plate(card.Item) is not null);
         TitleText.Text = card.Title;
         ApplyFacts(card.Item);
+        if (card.IsSubscriptionLibrary)
+            FactsBlock.Visibility = OverviewText.Visibility = Visibility.Collapsed;
         ArtistText.Text = _album ? card.Subtitle : "";
         ArtistText.Visibility = Shown(_album && ArtistText.Text.Length > 0 && ArtistText.Text != MetaText.Text);
         ResumeText.Text = CardPreviewText.Resume(card.Item);
         ResumeBlock.Visibility = Shown(ResumeText.Text.Length > 0);
         ResumeProgress.Value = CardPreviewText.Progress(card.Item);
         AutomationProperties.SetName(ResumeProgress, $"观看进度 {ResumeText.Text}");
-        PlayButton.Visibility = card.PlayVisibility;
+        PlayButton.Visibility = card.IsSubscriptionLibrary ? Visibility.Collapsed : card.PlayVisibility;
         EditSubscriptionSlot.Visibility = Visibility.Collapsed;
         PlayText.Text = CardPreviewText.PlayLabel(card.Item);
         AutomationProperties.SetName(PlayButton, card.Item.HasResumePosition ? card.PlayActionTip : PlayText.Text);
         ToolTipService.SetToolTip(PlayButton, PlayText.Text);
-        AutomationProperties.SetName(DetailsButton, $"查看{card.Title}详情");
-        Heading.Margin = new Thickness(0, 0, card.PlayVisibility == Visibility.Visible ? 116 : 0, 0);
+        AutomationProperties.SetName(DetailsButton, card.IsSubscriptionLibrary
+            ? UiText.Format("打开{0}", card.Title) : $"查看{card.Title}详情");
+        Heading.Margin = new Thickness(0, 0, PlayButton.Visibility == Visibility.Visible ? 116 : 0, 0);
     }
 
     /// <summary>
@@ -160,6 +168,8 @@ public sealed partial class CardPreview : UserControl
     internal void ShowSubscription(MoviePilotSubscriptionCard card)
     {
         StopTrailer();
+        DetachLibraryCoverCard();
+        PreviewLibraryCoverHost.Content = null;
         Panel.Visibility = Visibility.Visible;
         if (!ReferenceEquals(_subscription, card))
         {
@@ -246,7 +256,7 @@ public sealed partial class CardPreview : UserControl
 
     internal void SetArtwork(BitmapImage? artwork)
     {
-        if (artwork is null || !_shown) return;
+        if (artwork is null || !_shown || UsesLibraryPresentation) return;
         if (_running || _artworkFade is not null) { _pendingArtwork = artwork; return; }
         if (ReferenceEquals(_previewAnimation.OriginalSource, artwork)) return;
         if (!HomeMotion.AnimationsEnabled || PreviewImage.Source is null)
@@ -297,7 +307,49 @@ public sealed partial class CardPreview : UserControl
         TransitionImage.Source = null;
     }
 
-    internal void SetLogo(BitmapImage? logo) => LogoImage.Source = logo;
+    internal void SetLogo(BitmapImage? logo)
+    {
+        if (!UsesLibraryPresentation) LogoImage.Source = logo;
+    }
+
+    private bool UsesLibraryPresentation => _card is { } card
+        && (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary);
+
+    private void DetachLibraryCoverCard()
+    {
+        if (_card is not null) _card.PropertyChanged -= OnLibraryCoverCardChanged;
+    }
+
+    private void OnLibraryCoverCardChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, _card)) return;
+        if (args.PropertyName == nameof(CardItem.Poster) && !UsesLibraryPresentation)
+        {
+            // 关闭覆盖后原封面可能才到；已显示宽图时仍保留现有预览。
+            if (PreviewImage.Source is null) PreviewImage.Source = _card?.Poster;
+            return;
+        }
+        if (args.PropertyName is nameof(CardItem.HomeLibraryCoverPreset) or nameof(CardItem.HomeLibraryCoverImages)
+            or nameof(CardItem.Poster) or nameof(CardItem.LibraryTile0)) UpdateLibraryCover();
+    }
+
+    private void OnPreviewLibraryCoverThemeChanged(FrameworkElement sender, object args) => UpdateLibraryCover();
+
+    private void UpdateLibraryCover()
+    {
+        if (_card is not { } card) return;
+        var hadCover = PreviewLibraryCoverHost.Content is not null;
+        PreviewLibraryCoverHost.Content = PosterCard.CreateLibraryCover(card);
+        if (!UsesLibraryPresentation && !hadCover) return;
+        // 覆盖开关和图片可在面板展开后变化；旧宽图、淡入和预告不能盖回预设封面。
+        StopArtworkFade();
+        _pendingArtwork = null;
+        PreviewImage.Source = card.HomeLibraryCoverPreset is null ? card.Poster : null;
+        if (!UsesLibraryPresentation) return;
+        LogoImage.Source = null;
+        LogoSlot.Visibility = Visibility.Collapsed;
+        StopTrailer();
+    }
 
     /// <summary>
     /// 服务器内有本地预告时把它接到面板的媒体视口里：静音、循环、自动播放都按设置页「界面 → 预告片」
@@ -307,7 +359,7 @@ public sealed partial class CardPreview : UserControl
     {
         StopTrailer();
         var preferences = ShellPrefs.Trailers;
-        if (!_shown || !preferences.HoverAutoplay)
+        if (!_shown || !preferences.HoverAutoplay || UsesLibraryPresentation)
         {
             _ = DisposeTrailerAsync(preview);
             return;
@@ -548,6 +600,8 @@ public sealed partial class CardPreview : UserControl
         _pendingArtwork = null;
         StopArtworkFade();
         StopTrailer();
+        DetachLibraryCoverCard();
+        PreviewLibraryCoverHost.Content = null;
         _card = null;
         _subscription = null;
         _album = false;

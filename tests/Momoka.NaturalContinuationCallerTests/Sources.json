@@ -1,0 +1,24 @@
+{
+  "sources": [
+    "src/Momoka.Core/Playback/IPlaybackBackend.cs",
+    "src/Momoka.Core/Playback/LibMpvBackend.cs",
+    "src/Momoka.Core/Playback/PlaybackContracts.cs",
+    "src/Momoka.Core/Playback/PlaybackContinuation.cs",
+    "src/Momoka.Core/Playback/PlaybackService.Continuation.cs",
+    "src/Momoka.Core/Playback/PlaybackService.Lifecycle.cs",
+    "src/Momoka.Shell/ViewModels/PlayerViewModel.Transport.cs",
+    "tests/Momoka.ShaderCommandGenerationTests/HandleFixture.cs",
+    "tests/Momoka.ShaderCommandGenerationTests/ServiceFixture.cs",
+    "tests/Momoka.ShaderCommandGenerationTests/ExtractNativeControl.targets",
+    "tests/Momoka.ShaderCommandGenerationTests/Momoka.ShaderCommandGenerationTests.csproj",
+    "src/Momoka.Shell/ViewModels/PlayerViewModel.cs",
+    "src/Momoka.Shell/ViewModels/PlayerViewModel.Events.cs",
+    "src/Momoka.Core/Emby/EmbySession.cs",
+    "src/Momoka.Core/Emby/EmbySessionScope.cs",
+    "src/Momoka.Core/Emby/EmbyItem.cs",
+    "src/Momoka.Core/Playback/EpisodeNavigation.cs",
+    "src/Momoka.Core/Playback/StartIntent.cs",
+    "src/Momoka.Shell/ViewModels/PlayerViewModel.Versions.cs",
+    "src/Momoka.Shell/ViewModels/PlayerViewModel.Queue.cs"
+  ]
+}

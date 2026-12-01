@@ -21,19 +21,21 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
+# 本机整理通过 local-media 分区单独验收；calendar 已并回 master 的独立分区。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
     'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'detail-cards', 'person',
     'search', 'moviepilot', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'motion', 'fnnas-subtitles'
+    'local-media', 'music', 'motion', 'fnnas-subtitles'
 )
 
 $profiles = @{
     'ui' = @('shell', 'settings', 'shortcuts', 'library', 'detail-cards', 'person', 'search',
-        'covers', 'favorites', 'moviepilot', 'calendar', 'materials')
+        'covers', 'favorites', 'moviepilot', 'calendar', 'local-media', 'materials')
     'library' = @('library', 'detail-cards', 'person', 'search', 'covers', 'favorites')
     'moviepilot' = @('moviepilot', 'calendar')
+    'local-media' = @('local-media')
     'player' = @('playback', 'performance')
     'settings' = @('settings', 'shortcuts', 'materials')
     'accounts' = @('shell', 'accounts', 'plex-state', 'jellyfin-latest', 'jellyfin-upload')
@@ -82,6 +84,7 @@ function Read-Checks([string]$JsonPath) {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
+    if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
     $checks = @()
     $names = @{}
     foreach ($item in $data) {
@@ -176,11 +179,15 @@ function Assert-Scope([string]$RunDirectory, [string[]]$Selected) {
     }
 }
 
-function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selected) {
+function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selected,
+    [Nullable[int]]$HostExitCode = $null) {
     $json = Get-JsonPath $RunDirectory
     $checks = @(Read-Checks $json)
     $failed = @($checks | Where-Object { -not $_.Passed })
     $passedCount = $checks.Count - $failed.Count
+    # Final cleanup can fail after the last JSON save. An all-green file cannot override that exit.
+    # A nonzero exit with recorded case failures may still use the explicit known-red baseline.
+    $hostFailure = $null -ne $HostExitCode -and $HostExitCode -ne 0 -and $failed.Count -eq 0
 
     $baselineState = $null
     if ($Baseline) {
@@ -215,13 +222,15 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
         total = $checks.Count
         passed = $passedCount
         failed = $failed.Count
+        hostExitCode = $HostExitCode
+        hostFailure = $hostFailure
         newRed = @($newRed | ForEach-Object { $_.Name })
         knownRed = @($known | ForEach-Object { $_.Name })
         fixedRed = @($fixed)
         baseline = if ($Baseline) { [IO.Path]::GetFullPath($Baseline) } else { $null }
         strict = [bool]$Strict
-        verdict = if ($newRed.Count -eq 0) { 'pass' } else { 'fail' }
-        reason = if (-not $baselineState) { '无基线：任何红项都阻断。' } elseif ($Strict) {
+        verdict = if ($newRed.Count -eq 0 -and -not $hostFailure) { 'pass' } else { 'fail' }
+        reason = if ($hostFailure) { '宿主非零退出，但报告没有红项；报告不能证明探针完整结束。' } elseif (-not $baselineState) { '无基线：任何红项都阻断。' } elseif ($Strict) {
             '严格模式：任何红项都阻断。'
         } else { '与基线比较：只阻断新增红项；已知红仍须在台账登记。' }
     }
@@ -230,6 +239,7 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
 
     if ($UpdateBaseline) {
         if (-not $Baseline) { throw '-UpdateBaseline 必须与 -Baseline 一起使用。' }
+        if ($hostFailure) { throw '宿主异常退出且报告没有红项，不能用不完整证据更新基线。' }
         $baselineObject = [ordered]@{
             schemaVersion = 1
             kind = 'probe-baseline'
@@ -259,6 +269,10 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
             Write-Host ("  {0} {1} — {2}" -f $mark, $item.Name, $first)
         }
     }
+    if ($hostFailure) {
+        Write-Host "结论：阻断（宿主退出码 $HostExitCode，报告未记录失败）。证据：$archive"
+        return 1
+    }
     if ($newRed.Count) {
         Write-Host "结论：阻断（新增红 $($newRed.Count) 条）。证据：$archive"
         return 1
@@ -286,6 +300,10 @@ function Test-SelfCheckLock {
     } finally {
         $mutex.Dispose()
     }
+}
+
+function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
+    return Invoke-Analysis $Run.Directory $Label $Selected $Run.ExitCode
 }
 
 function Invoke-Run([string[]]$Selected) {
@@ -358,6 +376,23 @@ if ($Mode -eq 'selftest') {
         Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$log"
         return $archive
     }
+    function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
+        [string]$FixtureBaseline = '') {
+        $savedArchive = $script:ArchiveDirectory
+        $savedBaseline = $script:Baseline
+        try {
+            $script:ArchiveDirectory = Join-Path $testRoot ('archive-' + $Name)
+            $script:Baseline = $FixtureBaseline
+            $code = Invoke-RunAnalysis @{ Directory = $Directory; ExitCode = $HostExitCode } $Name @('shell')
+            Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$script:ArchiveDirectory"
+            $summary = Get-Content -LiteralPath (Join-Path $script:ArchiveDirectory 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
+            Check ($summary.hostExitCode -eq $HostExitCode -and
+                ($summary.verdict -eq 'pass') -eq ($ExpectedExit -eq 0)) "$Name 宿主退出码与门禁回执不一致。"
+        } finally {
+            $script:ArchiveDirectory = $savedArchive
+            $script:Baseline = $savedBaseline
+        }
+    }
 
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
     $null = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'shell') 0
@@ -372,6 +407,13 @@ if ($Mode -eq 'selftest') {
     $archive = Invoke-ProbeCase 'known-red' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell', '-Baseline', $baselineGreen) 0
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.knownRed).Count -eq 1 -and @($summary.newRed).Count -eq 0 -and $summary.verdict -eq 'pass') '已知红没有被识别。'
+
+    # Replace only the process boundary: run-mode report and host-status handling stay production code.
+    Invoke-RunCase 'run-green' $green 0 0
+    Invoke-RunCase 'run-green-host-failed' $green 1 1
+    Invoke-RunCase 'run-red-host-failed' $red 1 1
+    Invoke-RunCase 'run-known-red' $red 1 0 $baselineGreen
+    Invoke-RunCase 'run-green-host-failed-with-baseline' $green 1 1 $baselineGreen
 
     $newRed = Write-Report 'new-red' @('甲', '丙') @($false, $false)
     $archive = Invoke-ProbeCase 'new-red' @('-Mode', 'analyze', '-ReportDirectory', $newRed, '-Section', 'shell', '-Baseline', $baselineGreen) 1
@@ -398,6 +440,15 @@ if ($Mode -eq 'selftest') {
     [IO.File]::WriteAllText((Join-Path $broken 'logs/shell-probe.json'), '{not json', $utf8)
     $null = Invoke-ProbeCase 'broken' @('-Mode', 'analyze', '-ReportDirectory', $broken, '-Section', 'shell') 2
 
+    $empty = Write-Report 'empty' @() @()
+    $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
+    try {
+        Invoke-RunAnalysis @{ Directory = $empty; ExitCode = 0 } 'empty-run' @('shell')
+        throw '空检查报告被运行门禁误判通过。'
+    } catch {
+        Check ($_.Exception.Message.Contains('探针报告没有执行任何检查')) '空检查报告必须因缺少执行证据而被拒绝。'
+    }
+
     $missing = Join-Path $testRoot 'missing'
     [IO.Directory]::CreateDirectory((Join-Path $missing 'logs')) | Out-Null
     $null = Invoke-ProbeCase 'missing-report' @('-Mode', 'analyze', '-ReportDirectory', $missing, '-Section', 'shell') 2
@@ -420,7 +471,7 @@ if ($Mode -eq 'selftest') {
 
     $cases.Add([pscustomobject]@{ name = 'probe-gate'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $testRoot 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
-    Write-Output "通过 probe-gate 自测（15 个路径）。证据 $testRoot"
+    Write-Output "通过 probe-gate 自测（22 个路径）。证据 $testRoot"
     exit 0
 }
 
@@ -429,7 +480,7 @@ try {
         $selected = @(Resolve-Selection)
         $run = Invoke-Run $selected
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
-        $code = Invoke-Analysis $run.Directory $label $selected
+        $code = Invoke-RunAnalysis $run $label $selected
         exit $code
     }
     if ($Mode -eq 'analyze') {
