@@ -1,3 +1,14 @@
+## 2026-12-01 修复文档命令检查在 GBK 控制台下读坏中文路径（分支未合并）
+
+修的是「按审查修订 CLAUDE.md」一条记下的既有缺陷：单独运行 `tools/check-doc-commands.ps1` 默认模式，在 GBK（936）控制台下必然退出 1。工作树 `C:/Users/89400/Momoka/.claude/worktrees/inspiring-curran-5a6389`，分支 `claude/inspiring-curran-5a6389`，先从 `5cdbaad` 快进到本地 `master` 的 `febdb79` 再改。修复提交 `c1007f0` 与本记录均未合入 master、未推送，等用户明确要求合并。
+
+- 原因：Windows PowerShell 5.1 按 `[Console]::OutputEncoding` 解码 `git ls-files` 的 UTF-8 输出，188 份文档里 25 个中文路径被解坏。真实仓库在第一个中文路径 `docs/Jellyfin支持.md` 上报 `PathNotFound`；夹具里「说明」的末字节与 `.` 拼成无效 GBK 字节对、被换成 `?`，`Resolve-Path` 返回空，StrictMode 报 `PropertyNotFoundStrict`，同属一因。
+- 修复：参照 `tools/check-diff.ps1`，只在调用 git 期间按 UTF-8 解码，`finally` 中还原原编码。汇总仍按调用方控制台的编码输出，控制台代码页不留改动；`-Path` 模式不变，脚本保留 UTF-8 BOM。
+- 回归：`tools/test-quality-tools.ps1` 的 `Run-Script` 可指定控制台编码，check-doc-commands 段新增两例，在 936 控制台下跑默认模式：中文目录里已跟踪的文档须被枚举且 0 问题；再加一份未跟踪的坏命令文档，须按中文路径报出第 4 行 `UnexpectedToken`。最终测试文件配旧实现（隔离副本）在第一例失败，此前 33 项通过；配修复后实现 **37/37**、退出 0。
+- 取证在本树 `artifacts/doc-commands-gbk`：同一匿名夹具在 936 与 UTF-8 控制台下各跑新旧实现，旧实现只在 936 下失败，修复后两种控制台结果一致，子进程退出后控制台仍是原代码页；不还原代码页的反例子进程会被同一读法测出 65001。从 UTF-8 控制台强制 936 同样复现，用例不依赖本机默认代码页。本树 936 控制台下全量默认模式 **188 份文档、165 个代码块、0 问题**，修复前同一命令退出 1。
+- 其他检查：`tools/check-scripts.ps1` 69 个脚本通过，`tools/check-diff.ps1` 与 `git diff --check` 通过；记录补齐后复查文档链接、命令语法、报告凭据与差异格式。只覆盖 Windows PowerShell 5.1（zh-CN），未在 PowerShell 7 或 CI 上运行；非随包检查工具改动，未构建应用、未跑探针、未发布或刷新快捷方式。
+- 既有问题，本次未改：`tools/test-quality-dependencies.ps1` 在 936 控制台下 **3/5**，`failure`、`warning` 两项失败，换旧版 `check-doc-commands.ps1` 的隔离副本结果相同。它按控制台编码读 `quality.ps1` 的 UTF-8 输出，「未执行」成了乱码；UTF-8 控制台下修复后实现 **5/5**。`tools/check-scripts.ps1` 用同样方式枚举 `*.ps1`，目前没有中文路径的脚本，暂不触发。
+
 ## 2026-12-01 按审查修订 CLAUDE.md（分支未合并）
 
 用户审查主树 `CLAUDE.md` 后要求「按建议改」。工作树 `C:/Users/89400/Momoka/.claude/worktrees/cranky-bhaskara-8f830c`，分支 `claude/cranky-bhaskara-8f830c`，先从 `5cdbaad` 快进到本地 `master` 的 `8eb4e36` 再改。下列四个提交与本记录均未合入 master、未推送，等用户明确要求合并。
