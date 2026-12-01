@@ -18,8 +18,6 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubtitleSearchViewModel.cs" Link="Production\MoviePilotSubtitleSearchViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSearchProgressViewModel.cs" Link="Production\MoviePilotSearchProgressViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotResourceBrowserViewModel.cs" Link="Production\MoviePilotResourceBrowserViewModel.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotResourceGroup.cs" Link="Production\MoviePilotResourceGroup.cs" />
-    <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotResourceFacet.cs" Link="Production\MoviePilotResourceFacet.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSitePickerViewModel.cs" Link="Production\MoviePilotSitePickerViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Platform\SystemLauncher.cs" Link="Production\SystemLauncher.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSeriesReorganizeViewModel.cs" Link="Production\MoviePilotSeriesReorganizeViewModel.cs" />
