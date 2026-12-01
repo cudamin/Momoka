@@ -345,9 +345,12 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectMoviePilotSidebar", "MP 分类订阅导航验证", MoviePilotSidebarAsync);
         AddCheck("InspectHomeClock", "轮播静止与读秒验证", HomeBannerClockAsync);
         AddCheck("InspectHomeGlow", "轮播鼠标柔光验证", HomeBannerGlowAsync);
+        AddCheck("InspectHomeStoreCarousel", "商店版式轮播四档验证", () => HomeStoreCarouselAsync());
+        AddCheck("InspectHomeStoreCarouselFailure", "商店版式轮播翻页键失败反例", () => HomeStoreCarouselAsync(misplaceArrows: true));
         AddCheck("InspectHomeRefresh", "主页订阅停留与手动刷新", HomeOrderAsync);
         AddCheck("InspectHeaderPolish", "继续观看页头验证", LibraryHeaderPolishAsync);
         AddCheck("InspectHoverPreview", "悬停预览布局与关闭重开", HoverPreviewAsync);
+        AddCheck("InspectHomeLibraryHover", "媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync);
         AddCheck("InspectBrowsePolish", "分类与工具栏验证", LibraryBrowseAsync);
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
         AddCheck("InspectHomeHeaderChrome", "沉浸主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);

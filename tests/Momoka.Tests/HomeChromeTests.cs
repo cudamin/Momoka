@@ -4,7 +4,7 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 主页版式的源码契约（2026-11-12 晚按用户给的商店截图改，2026-11-13 去掉外圈）：轮播是一块四边留白的圆角大图，货架牌子底下
+/// 主页版式的源码契约（2026-11-12 晚按用户给的商店截图改，2026-11-13 去掉外圈卡片，2026-12-01 恢复卡片外沿取色光晕）：轮播是一块四边留白的圆角大图，货架牌子底下
 /// 不再画那条通栏线。
 /// <para>
 /// 这几件都是「改回旧样子也不报错」的事 —— 边距少写一格、牌子上的 ShowRule 掉了、间距又回 12，屏上只是
@@ -30,7 +30,7 @@ internal static class HomeChromeTests
                 .Single(setter => setter.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
         });
 
-        Test("主页轮播：默认商店圆角留白，沉浸恢复通栏且外沿没有光晕或卡片圈", () =>
+        Test("主页轮播：默认商店圆角留白，沉浸恢复通栏且只在商店档显示取色光晕", () =>
         {
             var page = HomePage();
             var zone = Named(page, "BannerZone");
@@ -46,13 +46,17 @@ internal static class HomeChromeTests
             Assert.True(card.Descendants().Any(element => element.Name.LocalName == "HomeBanner"),
                 "轮播带子没有落在圆角剪裁层里，圆角裁不到它");
 
-            // 外圈整条链（光晕 Border、径向渐变、染色写入）随用户令退役，改回任何一层都算回归。
-            Assert.False(page.Descendants().Any(element =>
+            // 外圈卡片仍不铺底；光晕是 2026-12-01 按最新用户令恢复的取色装饰，不是卡片边框。
+            Assert.True(page.Descendants().Any(element =>
                     element.Attribute(Xaml + "Name")?.Value is "BannerGlow" or "BannerGlowBrush"),
-                "轮播外圈光晕回来了");
-            Assert.False(page.Descendants().Any(element => element.Name.LocalName == "RadialGradientBrush"),
-                "轮播里又出现了外圈径向渐变");
+                "商店轮播缺少参考图要求的卡片外沿光晕");
+            Assert.True(page.Descendants().Any(element => element.Name.LocalName == "RadialGradientBrush"),
+                "商店轮播缺少光晕径向渐变");
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomePage.Carousel.cs"));
+            Assert.Contains("PaintBannerGlow();", source);
+            var bannerSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomeBanner.xaml.cs"));
+            Assert.Contains("AmbientChanged", bannerSource);
+
             Assert.Contains("171a1e6", source, "通栏恢复缺少旧版来源");
             Assert.Contains("-ChromeHeight", source);
             Assert.Contains("TitleStrip.OnScrim", source);

@@ -233,6 +233,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("多媒体库避让轮播读数与进度条", HomeBannerLibrariesAsync, 60);
             await CaseAsync("自动上移判定线：继续观看季集行临近裁切", HomeFoldThresholdAsync, 60);
             await CaseAsync("轮播读秒连续、悬停不停与无图摘除", HomeBannerClockAsync, 60);
+            await CaseAsync("商店版式轮播：参考四档宽度的主卡、推荐卡、圆点与翻页键", () => HomeStoreCarouselAsync(), 120,
+                section: ShellProbeSections.Library);
             await CaseAsync("隐藏首页行不请求", HiddenHomeAsync);
             await CaseAsync("通知空态属性通知", NotificationEmptyAsync);
             await CaseAsync("离开通知页不弹旧编辑器", NotificationCancelAsync);

@@ -762,6 +762,36 @@ internal static class Program
             page.ApplyCarousel();
             Equal(new Thickness(9), page.BannerZone.Margin, "released page ignores late banner layout callbacks");
         });
+        Case("page/store-carousel-leaves-corners-to-its-own-cards", () =>
+        {
+            // 2026-12-01 商店版式重做：翻页圆键骑在主卡左右沿上，外圈 BannerCard 不再剪，圆角剪在主卡自己那层。
+            var page = new HomePage();
+            page.Ui.EnableImmersive = false;
+            page.Banner.Layout = CarouselLayout.Store;
+            page.ApplyCarousel();
+            Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "store layout leaves the outer card unclipped");
+            Equal(new CornerRadius(16), page.Banner.CardCornerRadius, "store layout still rounds the hero card");
+            Check(HomePage.StoreCornersHold(CarouselLayout.Store, page.BannerCard.CornerRadius, page.Banner.CardCornerRadius),
+                "store corner reading accepts the hero-card corners");
+            Check(!HomePage.StoreCornersHold(CarouselLayout.Store, new CornerRadius(16), page.Banner.CardCornerRadius),
+                "store corner reading rejects an outer clip that would cut the paging keys");
+            Check(!HomePage.StoreCornersHold(CarouselLayout.Store, new CornerRadius(0), new CornerRadius(0)),
+                "store corner reading rejects a square hero card");
+
+            page.Banner.Layout = CarouselLayout.Full;
+            page.ApplyCarousel();
+            Equal(new CornerRadius(16), page.BannerCard.CornerRadius, "full layout clips the outer card again");
+            Check(HomePage.StoreCornersHold(CarouselLayout.Full, page.BannerCard.CornerRadius, page.Banner.CardCornerRadius),
+                "full corner reading accepts the outer clip");
+            Check(!HomePage.StoreCornersHold(CarouselLayout.Full, new CornerRadius(0), new CornerRadius(16)),
+                "full corner reading rejects a missing outer clip");
+
+            page.Banner.Layout = CarouselLayout.Store;
+            page.Ui.EnableImmersive = true;
+            page.NotifyAppearance(page.Ui);
+            Equal(new CornerRadius(0), page.BannerCard.CornerRadius, "immersive store keeps square outer corners");
+            Equal(new CornerRadius(0), page.Banner.CardCornerRadius, "immersive store keeps a square hero card");
+        });
         Case("page/auto-moves-before-resume-caption-is-clipped", () =>
         {
             HomeMotion.AnimationsEnabled = false;

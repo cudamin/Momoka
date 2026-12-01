@@ -175,6 +175,14 @@ public sealed partial class HomePage : Page, IShellContent
         Banner.SizeChanged += (_, _) => SyncCarouselLayout();
         Banner.SlideChanged += (_, _) => SyncCarouselLayout();
 
+        // 光晕只画在商店版式的卡片外沿：HomeBanner 从剧照像素取色，这里只接当前颜色和页面显隐。
+        // 高对比度时 HomeBanner 报透明，模式切换时 SyncCarouselLayout 也会重画一次，避免留住上一档。
+        Banner.AmbientChanged += color =>
+        {
+            _ambientInk = color;
+            PaintBannerGlow();
+        };
+
         // 带子摘掉一张取不到图的幻灯片时，视图模型这份清单也要少这一件（「没有背景图就不要放到轮播列表里」，
         // 2026-11-02）；只摘带子自己那一份的话，下一次整页重读又会把它带回来。
         Banner.SlideDropped += (_, slide) => ViewModel.DropSlide(slide.Item);
@@ -349,9 +357,28 @@ public sealed partial class HomePage : Page, IShellContent
                 + $"；DataContext 是 {head.DataContext?.GetType().FullName ?? "空"}");
     }
 
+    private Windows.UI.Color _ambientInk = Microsoft.UI.Colors.Transparent;
+
+    /// <summary>商店版式外沿的取色柔光，随当前剧照、版式与可访问性状态刷新。</summary>
+    private void PaintBannerGlow()
+    {
+        var color = Banner.Layout == CarouselLayout.Store && !BannerImmersive && BannerShown
+            ? _ambientInk : Microsoft.UI.Colors.Transparent;
+        var stops = BannerGlowBrush.GradientStops;
+        stops[0].Color = Fade(color, 0x50);
+        stops[1].Color = Fade(color, 0x3C);
+        stops[2].Color = Fade(color, 0x10);
+        stops[3].Color = Fade(color, 0);
+        var visibility = color.A == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (BannerGlow.Visibility != visibility) BannerGlow.Visibility = visibility;
+
+        static Windows.UI.Color Fade(Windows.UI.Color ink, byte alpha) =>
+            Windows.UI.Color.FromArgb(ink.A == 0 ? (byte)0 : alpha, ink.R, ink.G, ink.B);
+    }
+
     /// <summary>
-    /// 自检：商店轮播四边留白圆角，沉浸轮播贴顶通栏；外圈卡片和光晕都没有（2026-11-13 删卡片、
-    /// 2026-11-16 试过一圈取色柔光后按用户令撤掉）。
+    /// 自检：商店轮播四边留白圆角，沉浸轮播贴顶通栏；外圈卡片不再画，商店主卡外沿恢复一圈从剧照取色的柔光
+    /// （2026-12-01 用户令「参考图卡片周围的彩色光晕要加回来」，推翻同日稍早那句「不加回来」）。
     /// <para>
     /// 2026-11-12 晚按用户令「参考上图给轮播图添加圆角，和四周染色的效果」改：左沿让出页脊线（36）、
     /// 右沿让出滚动条那条车道（13）、上沿落在标题栏底下（≥ 40，也就是页面自己的第 0 行再加 20 的那一口气），
@@ -374,8 +401,10 @@ public sealed partial class HomePage : Page, IShellContent
         var left = at.X - pageLeft;
         var right = window - (at.X + Banner.ActualWidth);
         var viewportTop = Scroller.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point()).Y;
-        var rounded = BannerCard.CornerRadius.TopLeft > 0
-            && BannerCard.CornerRadius.TopLeft == BannerCard.CornerRadius.BottomRight;
+        // 商店版式（2026-12-01 按参考图重做）的圆角剪在主卡自己那层，外圈不剪，翻页圆键才骑得到卡沿外。
+        var store = Banner.Layout == CarouselLayout.Store;
+        var rounded = StoreCornersHold(Banner.Layout, BannerCard.CornerRadius, Banner.CardCornerRadius);
+        var radius = store ? Banner.CardCornerRadius.TopLeft : BannerCard.CornerRadius.TopLeft;
 
         var immersive = BannerImmersive;
         var (storeLeft, storeRight) = StoreContentInsets(ActualWidth);
@@ -389,7 +418,7 @@ public sealed partial class HomePage : Page, IShellContent
         return (ok,
             $"起点 ({at.X:0},{at.Y:0})、{Banner.ActualWidth:0}×{Banner.ActualHeight:0}"
                 + $"，左让 {left:0}、右让 {right:0}、上让 {at.Y:0}（标题栏 {ChromeHeight:0}），"
-                + $"圆角 {(rounded ? $"{BannerCard.CornerRadius.TopLeft:0}" : "没有")}"
+                + $"圆角 {(rounded ? $"{radius:0}{(store ? "（商店版式剪在主卡上，外圈不剪）" : "")}" : "没有")}"
                 + $"，滚动视口从 {viewportTop:0} 起"
                 + (ok ? immersive ? " —— 沉浸通栏轮播" : " —— 商店圆角轮播" : " —— 大图的内缩、圆角或滚动视口不对"));
     }
@@ -1497,6 +1526,8 @@ public sealed partial class HomePage : Page, IShellContent
         Banner.ApplyDwell(ui.CarouselSeconds);
         // 「轮播图版式」（2026-11-16）和秒数一样当场生效：换档后列宽变了，轮播上的媒体库视口也要重摆一次。
         Banner.ApplyLayout(ui.CarouselLayout);
+        // 外圈圆角跟着版式走（商店版式不剪，见 SyncBannerCorners）。
+        SyncBannerCorners();
         RefreshHomeRows();
         UpdateLibraryOverlay();
         _ = ViewModel.ApplyLayoutAsync();

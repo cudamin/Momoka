@@ -235,6 +235,7 @@ namespace Momoka.Shell.Views
         internal Momoka.Configuration.UiSettings Ui => _homeSettings!.Settings.Ui;
         internal TitleStrip CurrentTitle => _actions!.Current;
         internal void ApplyCarousel() => SyncCarouselLayout();
+        private void PaintBannerGlow() { }
         internal void NotifyAppearance(Momoka.Configuration.UiSettings ui) => OnAppearanceChanged(ui);
         internal FrameworkElement LibraryOverlay { get; } = new()
         {

@@ -96,7 +96,11 @@ namespace Microsoft.UI.Xaml
     {
         public Thickness(double uniform) : this(uniform, uniform, uniform, uniform) { }
     }
-    public readonly record struct CornerRadius(double Radius);
+    public readonly record struct CornerRadius(double Radius)
+    {
+        public double TopLeft => Radius;
+        public double BottomRight => Radius;
+    }
     public sealed class Application
     {
         public static Application Current { get; } = new();

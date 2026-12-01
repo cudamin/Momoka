@@ -120,6 +120,15 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private double _bandHeight;
 
+    /// <summary>
+    /// 主卡这一刻是不是四边留白的圆角卡（商店模式；沉浸通栏是 0）。由 <see cref="SetCardCornerRadius"/> 记下：
+    /// 商店版式的两颗圆键只在圆角卡上骑到卡沿外，沉浸模式的主卡贴着窗口左沿，键得留在卡内。
+    /// </summary>
+    private bool _cardRounded;
+
+    /// <summary>字块这一刻离主卡左沿多远：圆键骑在卡沿上时是 <see cref="StraddleInfoInset"/>，其余 <see cref="InfoInset"/>。</summary>
+    private double _infoInset = InfoInset;
+
     /// <summary>右栏三格各自订着的幻灯片，次序和参考图一致：0 是大卡，1、2 是下面并排两张。</summary>
     private readonly BannerSlide?[] _railSlides = new BannerSlide?[HomeCarousel.RailSlots];
 
@@ -193,7 +202,15 @@ public sealed partial class HomeBanner : UserControl
         if (PictureClip.CornerRadius != inner) PictureClip.CornerRadius = inner;
         var inset = rounded ? new Thickness(1) : default;
         if (PictureClip.Margin != inset) PictureClip.Margin = inset;
+
+        // 圆角卡和沉浸通栏之间切换时，商店版式的圆键要在「骑在卡沿上」和「站在卡内」之间换一档（见 Resize）。
+        if (_cardRounded == rounded) return;
+        _cardRounded = rounded;
+        if (ActualWidth > 0) Resize(ActualWidth);
     }
+
+    /// <summary>主卡自己那层圆角。页面自检据此判商店版式的圆角落在主卡上（见 HomePage.BannerCardRead）。</summary>
+    internal CornerRadius CardCornerRadius => HeroClip.CornerRadius;
 
     /// <summary>
     /// 带子里那块字（左边站着的标题、读数、简介、按钮那一整块）。矮窗档翻档时页面要在它身上补一趟位移
@@ -208,7 +225,7 @@ public sealed partial class HomeBanner : UserControl
     /// </summary>
     private void PlaceInfo()
     {
-        Info.Margin = new Thickness(InfoInset, 0, 0, _slim ? _slimShelfHeight : 0);
+        Info.Margin = new Thickness(_infoInset, 0, 0, _slim ? _slimShelfHeight : 0);
     }
 
     /// <summary>
@@ -397,6 +414,13 @@ public sealed partial class HomeBanner : UserControl
 
         title.Text = slide?.Title ?? "";
         AutomationProperties.SetName(button, slide?.OpenTip ?? "");
+        if (slot == 0)
+        {
+            // 大卡副行与主卡共用年份、时长及已有分级，没有就整行收起。
+            var caption = slide?.Caption ?? "";
+            RailBigCaption.Text = caption;
+            RailBigCaption.Visibility = caption.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
 
         if (slide?.Picture is not { } picture)
         {
@@ -510,6 +534,7 @@ public sealed partial class HomeBanner : UserControl
         }
 
         PaintFadeInk();
+        PublishAmbient();
     }
 
     /// <summary>这一刻摆没摆右栏。页面那头据此决定轮播上的媒体库视口要不要收窄。</summary>
@@ -564,7 +589,8 @@ public sealed partial class HomeBanner : UserControl
         TextInk.Attach(SynopsisInk, SynopsisText);
 
         // 整组悬停只管箭头；商店版式的暂停单独监视主卡，移到圆点或推荐时恢复剩余时间。
-        _watch = new HoverWatch(Root, up =>
+        // 箭头那一份量的是 HoverScope：圆键骑在卡沿上时它比 Root 左右各宽半颗键（见标记里那一段）。
+        _watch = new HoverWatch(HoverScope, up =>
         {
             _hover = up;
             if (!up) _pointerGlow.Leave();
@@ -611,6 +637,7 @@ public sealed partial class HomeBanner : UserControl
         PaintBackdropShade();
         // 高对比度开关会改变左侧渐变与光晕取色（那一档一律用固定深墨/透明），换主题时当场重画。
         PaintFadeInk();
+        PublishAmbient();
     }
 
     internal bool GaussianBackdropApplied => Current?.GaussianBackdropApplied == true;
@@ -662,6 +689,12 @@ public sealed partial class HomeBanner : UserControl
     /// </para>
     /// </summary>
     public event EventHandler<BannerSlide?>? SlideChanged;
+
+    /// <summary>
+    /// 台上那张的代表色（2026-11-16）：换人时、以及那一张的像素迟到时各报一次。主页在商店版式的卡片外沿
+    /// 画一圈取色柔光。传 <c>Transparent</c> 表示没有可借的颜色或当前处于高对比度。
+    /// </summary>
+    internal event Action<Windows.UI.Color>? AmbientChanged;
 
     /// <summary>
     /// 一张幻灯片取不到宽图、被从这一批里摘掉了（见 <see cref="BannerSlide.PictureUnavailable"/>）。页面据此把
@@ -760,6 +793,7 @@ public sealed partial class HomeBanner : UserControl
             LogoRow.Visibility = Visibility.Collapsed;
             SlideChanged?.Invoke(this, null);
             PaintFadeInk();
+            PublishAmbient();
             SyncArrows();
             SyncTimer();
             return;
@@ -839,6 +873,7 @@ public sealed partial class HomeBanner : UserControl
         // 最后一句：上面那几件都是这条带自己的事，这一声是给外面的听者的。
         SlideChanged?.Invoke(this, slide);
         PaintFadeInk();
+        PublishAmbient();
     }
 
     /// <summary>
@@ -870,6 +905,15 @@ public sealed partial class HomeBanner : UserControl
 
     /// <summary>左侧渐变幕四档 alpha（左沿近实心、往图里散尽），取自标记里的原值。</summary>
     private static readonly byte[] FadeAlphas = [0xF0, 0xC2, 0x66, 0x00];
+
+    /// <summary>把台上那张的代表色报给主页。高对比度或没有可借的颜色时报透明，让装饰整层收起。</summary>
+    private void PublishAmbient()
+    {
+        var ambient = _colorAccessibility.HighContrast ? CarouselInk.None : Current?.Ambient ?? CarouselInk.None;
+        AmbientChanged?.Invoke(ambient.IsNone
+            ? Microsoft.UI.Colors.Transparent
+            : Windows.UI.Color.FromArgb(0xFF, ambient.R, ambient.G, ambient.B));
+    }
 
     /// <summary>台上那张的订阅撤掉。换人和离开树都走这里。</summary>
     private void Unwatch()
@@ -1241,6 +1285,11 @@ public sealed partial class HomeBanner : UserControl
         var viewport = XamlRoot?.Size ?? default;
         var store = _layout == CarouselLayout.Store;
 
+        // 商店版式的圆键骑在圆角主卡的左右沿上（2026-12-01 按参考图），字块随之收到页脊线那一档；
+        // 沉浸模式的主卡贴着窗口左沿，键留在卡内，字块仍让出那条窄栏。
+        var straddle = store && _cardRounded;
+        _infoInset = straddle ? StraddleInfoInset : InfoInset;
+
         // 商店版式：够宽时推荐在右侧，窄窗移到主卡与圆点下面；极窄和少条目时只留主卡。
         // 列宽和主卡的宽都从 Core 那几个纯函数来，标记里不写数（见 HomeCarousel.ShowsRail）。
         var rail = HomeCarousel.ShowsRail(_layout, width, _slides.Count);
@@ -1273,28 +1322,37 @@ public sealed partial class HomeBanner : UserControl
         // 几何这一层 2026-09-11 简化过一道：框成卡片那一版这里要按 Frame 那圈发丝线的内沿算（差一圈就是图左沿
         // 那道两像素的亮缝），现在 Frame 又是个没有线、没有留白的 Grid，内沿就是控件自己的宽，那一整段连同
         // 「按内沿算」的说法一起删了。
-        Info.MaxWidth = Math.Min(Math.Max(0, main - InfoInset - 28), Math.Clamp(main * 0.48, 280, 620));
+        Info.MaxWidth = Math.Min(Math.Max(0, main - _infoInset - 28), Math.Clamp(main * 0.48, 280, 620));
         // 固定简介这行的宽度，避免按文字内容测量时只改 MaxWidth 却没有实际收缩；其他行仍按原规则排版。
         SynopsisRow.Width = Info.MaxWidth * 0.75;
         Info.Spacing = height < 360 ? 8 : 12;
         LogoImage.MaxHeight = height < 360 ? 32 : 44;
 
-        // 商店版式的大图窄一截、片名改走详情页头图那一档（36，可折两行）；整宽版式仍按原来的高度线走。
-        // 翻页箭头同理：商店版式换成参考图那两颗小圆键，整宽版式保留 44DIP 的方键。
+        // 商店版式的大图窄一截：片名走设置子页标题那一档（26，可折两行），播放键收到 36 高（2026-12-01
+        // 按参考图）；整宽版式仍按原来的高度线走。翻页箭头同理：商店版式换成参考图那两颗小圆键，圆角卡上
+        // 骑在卡沿，整宽版式保留 44DIP 的方键。
         TitleText.Style = (Style)Resources[store ? "EgBannerStoreTitleStyle" : "EgBannerDisplayTitleStyle"];
         TitleText.MaxLines = store || height >= 440 ? 2 : 1;
-        var pageStyle = (Style)Resources[store ? "EgBannerPageRoundStyle" : "EgBannerPageButtonStyle"];
+        var playStyle = (Style)Resources[store ? "EgBannerStorePlayStyle" : "EgBannerPlayStyle"];
+        if (!ReferenceEquals(PlayButton.Style, playStyle)) PlayButton.Style = playStyle;
+        var pageStyle = (Style)Resources[!store ? "EgBannerPageButtonStyle"
+            : straddle ? "EgBannerPageStraddleStyle" : "EgBannerPageRoundStyle"];
         if (!ReferenceEquals(PrevButton.Style, pageStyle))
         {
             PrevButton.Style = pageStyle;
             NextButton.Style = pageStyle;
         }
 
+        // 伸出卡外的那半颗也算「在带上」（见标记里 HoverScope 那一段）：量程左右各放出去那么多。
+        var overhang = Math.Max(0, -PrevButton.Margin.Left);
+        var scope = new Thickness(-overhang, 0, -overhang, 0);
+        if (HoverScope.Margin != scope) HoverScope.Margin = scope;
+
         SynopsisRow.Visibility = SynopsisVisibility(Current?.SynopsisVisibility ?? Visibility.Collapsed);
         SyncSlideStatus();
 
         Fade.Margin = new Thickness(0, 0, 0, 0);
-        Fade.Width = Math.Min(main, InfoInset + Info.MaxWidth + ScrimBreath);
+        Fade.Width = Math.Min(main, _infoInset + Info.MaxWidth + ScrimBreath);
 
         PlaceInfo();
     }
@@ -1308,6 +1366,12 @@ public sealed partial class HomeBanner : UserControl
 
     /// <summary>字块离带子左沿多远。见标记里 Info 那一段：让开的是翻页箭头那条窄栏。</summary>
     private const double InfoInset = 60;
+
+    /// <summary>
+    /// 商店圆角卡上圆键骑在卡沿时，字块离主卡左沿多远（2026-12-01 按参考图）：键只有半颗（15）在卡内，
+    /// 字块收到页面脊线那一档 36，和键之间还隔 21。
+    /// </summary>
+    private const double StraddleInfoInset = 36;
 
     // ---- 事件 -------------------------------------------------------------------
 
@@ -1432,6 +1496,7 @@ public sealed partial class HomeBanner : UserControl
             Paint(slide.Picture);
             // 图到了，像素也就在了：左侧渐变的颜色和卡片四周的光晕此刻才算得出来。
             PaintFadeInk();
+            PublishAmbient();
         }
         else if (e.PropertyName == nameof(BannerSlide.Logo)) PaintLogo(slide);
     }
@@ -1490,6 +1555,7 @@ public sealed partial class HomeBanner : UserControl
             }
             SlideChanged?.Invoke(this, null);
             PaintFadeInk();
+            PublishAmbient();
             SyncArrows();
             SyncTimer();
             SlideDropped?.Invoke(this, failed);
@@ -1573,13 +1639,14 @@ public sealed partial class HomeBanner : UserControl
 
     /// <summary>
     /// 指针离开。位置现查一遍，同 <see cref="ShelfStrip.OnPointerExited"/>：这个事件会从子元素冒上来，而指针踩
-    /// 到刚浮出来的箭头上算「离开了带」，直接信它就会把手底下的按钮收掉。
+    /// 到刚浮出来的箭头上算「离开了带」，直接信它就会把手底下的按钮收掉。量的是 <c>HoverScope</c> 那一格：
+    /// 商店圆角卡上的圆键有半颗伸到 Root 外面，指针从卡上滑到那半颗时也冒上来一次离开。
     /// </summary>
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
-        var point = e.GetCurrentPoint(Root).Position;
+        var point = e.GetCurrentPoint(HoverScope).Position;
 
-        if (point.X >= 0 && point.Y >= 0 && point.X < Root.ActualWidth && point.Y < Root.ActualHeight)
+        if (point.X >= 0 && point.Y >= 0 && point.X < HoverScope.ActualWidth && point.Y < HoverScope.ActualHeight)
             return;
 
         _watch.Leave();
@@ -1851,16 +1918,22 @@ public sealed partial class HomeBanner : UserControl
         var risen = banner.TitleRow.Opacity == 1 && banner.TitleShift.Y == 0 && banner.ActionsShift.Y == 0;
 
         // 商店版式换档（2026-11-16 重做）：没有幻灯片时摆不了右栏，走的是窄档 16:9；带高落在 Stage 上，
-        // Root 不带圆点那一行；片名换成详情头图那一档。圆点的墨从应用主题色取得到 —— 2026-11-16 的崩溃
-        // 正是从控件自己的字典里找不到那支固定浅墨（EgBannerDotBrush 已经删掉）。
+        // Root 不带圆点那一行。圆点的墨从应用主题色取得到 —— 2026-11-16 的崩溃正是从控件自己的字典里找不到
+        // 那支固定浅墨（EgBannerDotBrush 已经删掉）。2026-12-01 按参考图重做的那一套接线由 StoreRead 判：
+        // 先按构造时的圆角卡（圆键骑在卡沿），再按沉浸通栏的圆角 0（圆键站回卡内），最后拨回圆角卡。
         banner.ApplyLayout(CarouselLayout.Store);
         banner.Resize(1200);
         var storeBand = HomeCarousel.StoreHeight(0, 1200, false);
+        var (straddled, straddleRead) = banner.StoreRead();
+        banner.SetCardCornerRadius(new CornerRadius(0));
+        banner.Resize(1200);
+        var (inside, insideRead) = banner.StoreRead();
+        banner.SetCardCornerRadius((CornerRadius)Application.Current.Resources["EgCardCornerRadius"]);
         var store = banner.Layout == CarouselLayout.Store
             && Math.Abs(banner.Stage.Height - storeBand) < 0.01
             && Math.Abs(banner.Root.Height - storeBand) < 0.01
             && banner.PageDots.Visibility == Visibility.Collapsed
-            && ReferenceEquals(banner.TitleText.Style, banner.Resources["EgBannerStoreTitleStyle"]);
+            && straddled && inside;
         var dotInk = DotInk(banner, false) is not null && DotInk(banner, true) is not null;
 
         var ok = quiet && tall && framed && filled && corners && inked
@@ -1903,8 +1976,8 @@ public sealed partial class HomeBanner : UserControl
                 + $"没人碰时每 {banner._dwell.TotalSeconds:0} 秒走一张（设置 → 主页 → 封面轮换秒数），最多 {HomeCarousel.MaxSlots} 张"
                 + "；"
                 + (store
-                    ? $"商店版式换档后窄档带高 {storeBand:0}（16:9）、片名走 36 号档、没有多张时圆点不占位"
-                    : "商店版式换档没落对（带高、片名样式或圆点可见性不对）")
+                    ? $"商店版式换档后窄档带高 {storeBand:0}（16:9）、没有多张时圆点不占位；{straddleRead}；{insideRead}"
+                    : $"商店版式换档没落对（带高、圆点可见性或商店那一套接线不对）：{straddleRead}；{insideRead}")
                 + $"；圆点的墨{(dotInk ? "从应用主题色取得到（不再找控件里那支已删的固定浅墨）" : "取不到，会当场抛")}");
     }
 
@@ -2163,36 +2236,104 @@ public sealed partial class HomeBanner : UserControl
     /// 那条管。键高一起量，是因为「整套界面只有一个按键高度」这句话在这条带上要兑现两次：播放、翻页
     /// 箭头，以前它们是 40、44。（「详情」键 2026-11-17 退役，随按钮一起退出这一读。）
     /// </para>
+    /// <para>
+    /// 商店版式按版式读（2026-12-01 按参考图重做）：片名该是设置子页标题那一档（<c>EgSubpageTitleStyle</c>），
+    /// 播放键与翻页圆键各是商店那一支样式设死的高。从前这一读不分版式，商店版式下片名 36、圆键 30 对着
+    /// 52、44 判，设置里选了商店版式的那份自检就是红的。
+    /// </para>
     /// </summary>
     internal (bool Ok, string Detail) TypeRead()
     {
         var display = Face("EgDisplayFontFamily");
         var data = Face("EgDataFontFamily");
         var ui = Face("EgUiFontFamily");
-        var size = Number("EgDisplayFontSize");
-        var height = Number("EgActionHeight");
+        var store = _layout == CarouselLayout.Store;
+        var size = store
+            ? StyleNumber((Style)Application.Current.Resources["EgSubpageTitleStyle"], TextBlock.FontSizeProperty)
+            : Number("EgDisplayFontSize");
+        var play = store ? StyleNumber((Style)Resources["EgBannerStorePlayStyle"], FrameworkElement.HeightProperty)
+            : Number("EgActionHeight");
+        var page = store ? StyleNumber((Style)Resources["EgBannerPageRoundStyle"], FrameworkElement.HeightProperty)
+            : Number("EgActionHeight");
 
         var ok = TitleText.FontFamily.Source == display
             && Same(TitleText.FontSize, size)
             && CaptionText.FontFamily.Source == data
             && SynopsisText.FontFamily.Source == ui
-            && Same(PlayButton.Height, height)
-            && Same(NextButton.Height, height);
+            && Same(PlayButton.Height, play)
+            && Same(NextButton.Height, page);
 
         return (ok,
-            $"片名 {TitleText.FontFamily.Source} {TitleText.FontSize:0}、"
+            $"{(store ? "商店版式" : "整宽版式")}：片名 {TitleText.FontFamily.Source} {TitleText.FontSize:0}、"
                 + $"读数 {CaptionText.FontFamily.Source} {CaptionText.FontSize:0}、"
                 + $"简介 {SynopsisText.FontFamily.Source} {SynopsisText.FontSize:0}、"
                 + $"键高 {PlayButton.Height:0}/{NextButton.Height:0}"
                 + (ok
                     ? ""
-                    : $" —— 要的是片名「{display}」{size:0}、读数「{data}」、简介「{ui}」、键高 {height:0}"));
+                    : $" —— 要的是片名「{display}」{size:0}、读数「{data}」、简介「{ui}」、键高 {play:0}/{page:0}"));
 
         static string Face(string key) => ((FontFamily)Application.Current.Resources[key]).Source;
 
         static double Number(string key) => (double)Application.Current.Resources[key];
 
         static bool Same(double left, double right) => Math.Abs(left - right) < 0.01;
+
+        // 样式里设死的那个数，顺着 BasedOn 往上找；找不到是 NaN，NaN 和谁比都不相等，这一读就红。
+        static double StyleNumber(Style style, DependencyProperty property)
+        {
+            for (var at = style; at is not null; at = at.BasedOn)
+            {
+                foreach (var setter in at.Setters.OfType<Setter>())
+                {
+                    if (setter.Property == property)
+                        return Convert.ToDouble(setter.Value, System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+
+            return double.NaN;
+        }
+    }
+
+    /// <summary>
+    /// 自检：商店版式主卡那一套接线（2026-12-01 按参考图重做）。片名、播放键、翻页圆键各换到商店那一支样式；
+    /// 圆角卡上两颗圆键骑在卡沿 —— 圆心正落在卡沿上，悬停量程（<c>HoverScope</c>）左右各宽出半颗键 ——
+    /// 字块收到 <see cref="StraddleInfoInset"/>；沉浸通栏时键站回卡内、字块仍让出 <see cref="InfoInset"/> 那条窄栏；
+    /// 左侧渐变幕跟着字块的新左沿算宽。
+    /// <para>
+    /// 判的是样式身份和设死的边距，不是坐标：箭头默认收起，量不到位置。四档宽度下的实际几何由商店轮播探针量。
+    /// </para>
+    /// </summary>
+    internal (bool Ok, string Detail) StoreRead()
+    {
+        var straddle = _cardRounded;
+        var page = Resources[straddle ? "EgBannerPageStraddleStyle" : "EgBannerPageRoundStyle"];
+        var styled = _layout == CarouselLayout.Store
+            && ReferenceEquals(TitleText.Style, Resources["EgBannerStoreTitleStyle"])
+            && ReferenceEquals(PlayButton.Style, Resources["EgBannerStorePlayStyle"])
+            && ReferenceEquals(PrevButton.Style, page)
+            && ReferenceEquals(NextButton.Style, page);
+        var half = PrevButton.Width / 2;
+        var edged = straddle
+            ? Math.Abs(PrevButton.Margin.Left + half) < 0.01 && Math.Abs(NextButton.Margin.Right + half) < 0.01
+                && Math.Abs(HoverScope.Margin.Left + half) < 0.01 && Math.Abs(HoverScope.Margin.Right + half) < 0.01
+            : PrevButton.Margin.Left >= 0 && NextButton.Margin.Right >= 0 && HoverScope.Margin == default;
+        var inset = straddle ? StraddleInfoInset : InfoInset;
+        var apart = Math.Abs(Info.Margin.Left - inset) < 0.01
+            && Info.Margin.Left >= PrevButton.Margin.Left + PrevButton.Width + 8
+            && Math.Abs(Fade.Width - Math.Min(_mainWidth, inset + Info.MaxWidth + ScrimBreath)) < 0.01;
+        var ok = styled && edged && apart;
+
+        return (ok,
+            $"商店版式{(straddle ? "圆角卡" : "沉浸通栏")}：片名 {TitleText.FontSize:0}、播放键 {PlayButton.Height:0} 高、"
+                + $"翻页圆键 {PrevButton.Width:0}"
+                + (straddle
+                    ? $"骑在主卡左右沿上（边距 {PrevButton.Margin.Left:0}/{NextButton.Margin.Right:0}，悬停量程左右各宽 {-HoverScope.Margin.Left:0}）"
+                    : $"站在卡内（边距 {PrevButton.Margin.Left:0}/{NextButton.Margin.Right:0}）")
+                + $"、字块离左沿 {Info.Margin.Left:0}、渐变幕宽 {Fade.Width:0}"
+                + (ok
+                    ? ""
+                    : $" —— 要的是商店那几支样式、圆键{(straddle ? $"圆心落在卡沿（边距 {-half:0}）" : "在卡内")}、"
+                        + $"字块离左沿 {inset:0}、幕宽 min({_mainWidth:0}, {inset:0}+{Info.MaxWidth:0}+{ScrimBreath:0})"));
     }
 
     /// <summary>自检用：一层剧照那支背景画刷的拉伸方式。标记里写死的，所以取不到就抛。</summary>

@@ -33,6 +33,13 @@
                  tint 固定在这支压图用的深色上（不取窗口底色 —— 浅色主题那支接近白，白字形会看不见），
                  三态靠染色浓度分档：静止半透、悬停与按下一档比一档实。箭头只在指针停在带上时浮出。 -->
             <Color x:Key="EgBannerPageColor">#FF0C0E11</Color>
+            <!--
+              同一支深墨的全透明版：右缘与三张推荐卡那几道渐变的淡端都用它，不用 Transparent。
+              Transparent 是透明的白（ARGB 00FFFFFF），从它渐变到深墨，中段会掺进一层灰白
+              （2026-12-01 重做前实屏：推荐卡标题那一截像蒙了层雾，雾的上沿还看得出一道横边）。
+              淡端换成同色全透明后，整段只剩深墨的浓淡。
+            -->
+            <Color x:Key="EgBannerShadeClearColor">#000C0E11</Color>
             <!-- 箭头自己的字形墨：常态与带上的字同一支浅墨，高对比度单独换系统字色。 -->
             <StaticResource x:Key="EgBannerPageInkBrush" ResourceKey="EgOnScrimBrush" />
             <AcrylicBrush
@@ -102,18 +109,45 @@
             </Style>
 
             <!--
+              2026-12-01 再按参考图（宽、中、窄、最窄四张）：主卡是四边留白的圆角卡时，圆键**骑在主卡左右沿上**，
+              圆心就在卡沿、半颗伸出卡外，左右边距各取负的半个键宽。两颗键因此摆在 Stage 上、不进主卡的剪裁
+              （见标记里 PrevButton 那一段），外圈 BannerCard 在商店版式也不再剪（HomePage.SyncBannerCorners）。
+              沉浸模式的主卡贴着窗口左沿，伸出去的半颗会落到窗口外，那时仍用上面那支、站在卡内。
+            -->
+            <Style x:Key="EgBannerPageStraddleStyle" TargetType="Button" BasedOn="{StaticResource EgBannerPageRoundStyle}">
+                <Setter Property="Margin" Value="-15,0,-15,0" />
+            </Style>
+
+            <!--
               轮播片名（2026-11-16 重做）：整宽版式仍用整条带最大的一档（52），商店版式改用详情页头图那一档
               （36、可折两行）—— 参考图的商店大图只占左侧一列，52 号的片名在那里会把字块撑得比按钮还高。
               两支都以现有样式为底，只在这里换个名字，代码按版式换 Style。
+              2026-12-01 按参考图再收一档：商店主卡的片名只比正文大一截，36 号在参考那几种宽度下都比图上大出四成，
+              改用现成的 EgSubpageTitleStyle（26，设置子页标题那一档，同族同字重），行高照 EgHeroTitleStyle
+              那条 1.25 倍的账给 33，汉字从雅黑掉下来折两行时不叠。
             -->
             <Style x:Key="EgBannerDisplayTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource EgDisplayTitleStyle}" />
-            <Style x:Key="EgBannerStoreTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource EgHeroTitleStyle}" />
+            <Style x:Key="EgBannerStoreTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubpageTitleStyle}">
+                <Setter Property="Foreground" Value="{StaticResource EgOnScrimBrush}" />
+                <Setter Property="LineHeight" Value="33" />
+            </Style>
 
             <Style x:Key="EgBannerPlayStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
                 <Setter Property="Height" Value="{StaticResource EgActionHeight}" />
                 <Setter Property="MinWidth" Value="142" />
                 <Setter Property="CornerRadius" Value="{StaticResource EgMediaActionCornerRadius}" />
                 <Setter Property="Padding" Value="24,0,24,2" />
+            </Style>
+
+            <!--
+              商店版式主卡的播放键（2026-12-01 按参考图）：参考里主卡那颗键只比一行字高一点；原来 44 高、142 宽的
+              那颗在 560 宽的主卡上和片名一样宽。只收高度、最小宽和内边距；强调色四态与媒体操作圆角
+              （EgMediaActionCornerRadius，2026-11-28 用户定的 16）照旧继承。标记里仍写整宽那一支，代码按版式换。
+            -->
+            <Style x:Key="EgBannerStorePlayStyle" TargetType="Button" BasedOn="{StaticResource EgBannerPlayStyle}">
+                <Setter Property="Height" Value="36" />
+                <Setter Property="MinWidth" Value="112" />
+                <Setter Property="Padding" Value="18,0,20,1" />
             </Style>
 
             <!--
@@ -222,6 +256,13 @@
         GotFocus="OnBannerGotFocus"
         LostFocus="OnBannerLostFocus"
         KeyDown="OnKeyDown">
+
+        <!--
+          箭头悬停的量程（2026-12-01）：商店圆角卡上两颗圆键各有半颗伸出主卡，左键那半颗落在整条轮播的左沿之外。
+          HoverWatch 若还按 Root 量，指针停在伸出去的那半颗上会被当成离开、键当场收掉。这一格不画、不接命中，
+          只给悬停一个比 Root 左右各宽出半颗键的矩形；边距由 Resize 跟着箭头样式拨，整宽版式为 0、与 Root 重合。
+        -->
+        <Border x:Name="HoverScope" IsHitTestVisible="False" />
 
         <!--
           商店截图只作视觉参考（Store 闭源）。已核 Gallery v2.9.3 / 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7
@@ -371,8 +412,8 @@
 
                 <!--
                   带上的阅读遮罩保留三层：标题栏顶罩（Top）、左侧字块渐变（Fade）和右侧边缘。
-                  三层摆在剧照之后、字块之前，只压图；底部不加渐变。颜色使用固定 ARGB
-                  （#0C0E11，同 EgOnScrim* 那一族）：高对比度那本词典里只有画刷没有颜色键，写颜色键会在运行时抛。
+                  三层摆在剧照之后、字块之前，只压图；底部不加渐变。颜色使用固定 ARGB 或本控件自己的非主题颜色键
+                  （#0C0E11，同 EgOnScrim* 那一族）：高对比度那本词典里只有画刷没有颜色键，引用主题里的颜色键会在运行时抛。
 
                   **顶上那条 120 高的（Top）是 2026-09-10 删掉、2026-09-11 找回来的**：通栏之后标题栏那一行
                   （含系统那三颗窗口按钮）又浮在剧照上，浅墨画在一张亮剧照上读不出来，所以顶上要压一层。它压的是
@@ -423,8 +464,8 @@
                     <Border.Background>
                         <LinearGradientBrush StartPoint="1,0.5" EndPoint="0,0.5">
                             <GradientStop Offset="0" Color="#4A0C0E11" />
-                            <GradientStop Offset="0.19" Color="#000C0E11" />
-                            <GradientStop Offset="1" Color="#000C0E11" />
+                            <GradientStop Offset="0.19" Color="{StaticResource EgBannerShadeClearColor}" />
+                            <GradientStop Offset="1" Color="{StaticResource EgBannerShadeClearColor}" />
                         </LinearGradientBrush>
                     </Border.Background>
                 </Border>
@@ -562,76 +603,6 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Button
-                    x:Name="PrevButton"
-                    x:Uid="HomeBanner_PrevButton"
-                    Style="{StaticResource EgBannerPageButtonStyle}"
-                    HorizontalAlignment="Left"
-                    Content="&#xE76B;"
-                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                    FontSize="14"
-                    Click="OnPrevClicked">
-                    <Button.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Dark">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="HighContrast">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                </ResourceDictionary>
-                            </ResourceDictionary.ThemeDictionaries>
-                        </ResourceDictionary>
-                    </Button.Resources>
-                </Button>
-
-                <Button
-                    x:Name="NextButton"
-                    x:Uid="HomeBanner_NextButton"
-                    Style="{StaticResource EgBannerPageButtonStyle}"
-                    HorizontalAlignment="Right"
-                    Content="&#xE76C;"
-                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                    FontSize="14"
-                    Click="OnNextClicked">
-                    <Button.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.ThemeDictionaries>
-                                <ResourceDictionary x:Key="Dark">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="Light">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
-                                    <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
-                                </ResourceDictionary>
-                                <ResourceDictionary x:Key="HighContrast">
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
-                                    <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                    <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                                </ResourceDictionary>
-                            </ResourceDictionary.ThemeDictionaries>
-                        </ResourceDictionary>
-                    </Button.Resources>
-                </Button>
-
                 <!-- 小横条那排分页指示 2026-09-13 上午整个删了（「删除封面中心下方的那个组件」），第几张看右下角
                      这块读数。同一天下午按他一句「把轮播图左下角这个稍微放大一点这个，把下方那条线弄成进度条，
                      跑满进度条就翻页」把这块从 12 号字／120×2 放大到 14 号／160×3，底下那条线也定死了身份：
@@ -692,6 +663,86 @@
         </Border>
 
             <!--
+              翻页箭头站在 Stage 上、主卡那一格里（2026-12-01 从 Band 里搬出来）：商店圆角卡上两颗圆键骑在主卡
+              左右沿上，半颗伸出卡外，放在主卡的剪裁里会被裁掉一半。整宽版式这一格就是整条带，位置和从前一样。
+              排在 HeroClip 之后、Rail 之前，Tab 顺序仍是播放 → 上一张 → 下一张 → 推荐卡；宽档右键伸进右栏的
+              那 3 DIP 靠 ZIndex 画在推荐卡上面。
+            -->
+            <Button
+                x:Name="PrevButton"
+                x:Uid="HomeBanner_PrevButton"
+                Grid.Column="0"
+                Canvas.ZIndex="1"
+                Style="{StaticResource EgBannerPageButtonStyle}"
+                HorizontalAlignment="Left"
+                Content="&#xE76B;"
+                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                FontSize="14"
+                Click="OnPrevClicked">
+                <Button.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Dark">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </Button.Resources>
+            </Button>
+
+            <Button
+                x:Name="NextButton"
+                x:Uid="HomeBanner_NextButton"
+                Grid.Column="0"
+                Canvas.ZIndex="1"
+                Style="{StaticResource EgBannerPageButtonStyle}"
+                HorizontalAlignment="Right"
+                Content="&#xE76C;"
+                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                FontSize="14"
+                Click="OnNextClicked">
+                <Button.Resources>
+                    <ResourceDictionary>
+                        <ResourceDictionary.ThemeDictionaries>
+                            <ResourceDictionary x:Key="Dark">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="Light">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgBannerPageInkBrush" />
+                                <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgBannerPageInkBrush" />
+                            </ResourceDictionary>
+                            <ResourceDictionary x:Key="HighContrast">
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgBannerPageHoverBrush" />
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgBannerPagePressBrush" />
+                                <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                                <SolidColorBrush x:Key="ButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            </ResourceDictionary>
+                        </ResourceDictionary.ThemeDictionaries>
+                    </ResourceDictionary>
+                </Button.Resources>
+            </Button>
+
+            <!--
               这三张推荐跟随主卡取接下来的三张，保持原有图片订阅、点击入口与无障碍名称。
               Resize 只改原生 Grid 行列：宽档上大下二小，窄档左大右二小；间隔统一 12 DIP。
             -->
@@ -725,19 +776,33 @@
                                 IsHitTestVisible="False">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                        <GradientStop Offset="0" Color="Transparent" />
+                                        <GradientStop Offset="0" Color="{StaticResource EgBannerShadeClearColor}" />
                                         <GradientStop Offset="1" Color="{StaticResource EgBannerPageColor}" />
                                     </LinearGradientBrush>
                                 </Border.Background>
                             </Border>
-                            <TextBlock
-                                x:Name="RailBigTitle"
+                            <!--
+                              大推荐卡标题下多一行读数（2026-12-01 按参考图）：年份、时长及已有分级，
+                              和主卡共用 BannerSlide.Caption，字暗一档。
+                              整张卡本身就是打开详情的那一颗键，卡里再嵌一颗按钮就成了键套键。读数为空时整行收起。
+                            -->
+                            <StackPanel
                                 Margin="16,0,16,14"
-                                MaxLines="2"
-                                Style="{StaticResource EgOnScrimSectionTitleStyle}"
-                                TextTrimming="CharacterEllipsis"
-                                TextWrapping="Wrap"
-                                VerticalAlignment="Bottom" />
+                                Spacing="4"
+                                VerticalAlignment="Bottom">
+                                <TextBlock
+                                    x:Name="RailBigTitle"
+                                    MaxLines="2"
+                                    Style="{StaticResource EgOnScrimSectionTitleStyle}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    x:Name="RailBigCaption"
+                                    MaxLines="1"
+                                    Style="{StaticResource EgOnScrimDataStyle}"
+                                    TextTrimming="CharacterEllipsis"
+                                    Visibility="Collapsed" />
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </Button>
@@ -772,7 +837,7 @@
                                     IsHitTestVisible="False">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                            <GradientStop Offset="0" Color="Transparent" />
+                                            <GradientStop Offset="0" Color="{StaticResource EgBannerShadeClearColor}" />
                                             <GradientStop Offset="1" Color="{StaticResource EgBannerPageColor}" />
                                         </LinearGradientBrush>
                                     </Border.Background>
@@ -807,7 +872,7 @@
                                     IsHitTestVisible="False">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                            <GradientStop Offset="0" Color="Transparent" />
+                                            <GradientStop Offset="0" Color="{StaticResource EgBannerShadeClearColor}" />
                                             <GradientStop Offset="1" Color="{StaticResource EgBannerPageColor}" />
                                         </LinearGradientBrush>
                                     </Border.Background>

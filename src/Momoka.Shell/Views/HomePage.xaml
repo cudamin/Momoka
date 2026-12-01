@@ -195,11 +195,13 @@
             -->
             <!--
               轮播大图（2026-11-12 晚「四边留白 + 圆角 + 四周染色」；2026-11-13 按用户令「删除轮播图外面那一圈
-              卡片」去掉外圈卡片；2026-11-16 试过一圈从剧照取色的柔光，随后按用户令「去掉光晕」又撤掉）：
-              商店保留四边留白、圆角的大图本身。沉浸由代码恢复零留白/圆角和贴顶。商店让标题栏
-              回到页面顶上（墨色走主题那支，见 SyncTitleStrip），剧照也不会被窗口上沿切掉一条。
+              卡片」去掉外圈卡片；2026-11-16 试过一圈从剧照取色的柔光后按「去掉光晕」撤掉；2026-12-01
+              用户令「参考图卡片周围的彩色光晕要加回来」重新接回 BannerGlow）：商店保留四边留白、圆角的大图本身。
+              沉浸由代码恢复零留白/圆角和贴顶。商店让标题栏回到页面顶上（墨色走主题那支，见 SyncTitleStrip），
+              剧照也不会被窗口上沿切掉一条。
 
-              两个孩子：
+              三个孩子：
+              · BannerGlow —— 卡片外沿那圈从剧照取色的柔光，不是外框卡片；只在商店档显示，沉浸和高对比度收起。
               · BannerCard —— 圆角剪裁层，把带子裁进圆角里（Border 的 CornerRadius 会裁孩子）。它不画底，
                 也不再有外圈卡片；用户要的就是「图不再像被装在一张卡里」。
               · LibraryOverlay —— 矮窗档压在左下角的那一排，跟着卡片一起被裁。
@@ -209,6 +211,28 @@
               并居中；放不下时仍是左脊线 36、右侧滚动条车道 20。这里写的是窄窗那一档的初值。
             -->
             <Grid x:Name="BannerZone" Margin="36,20,20,0">
+                <!--
+                  卡片外沿那圈光晕（2026-12-01 用户令「参考图卡片周围的彩色光晕要加回来」，推翻同日稍早那句
+                  「不加回来」）：只画从剧照代表色取来的柔光，不画外框和卡片底。它比主卡大 20，站在 BannerCard
+                  后面，四个径向停点由 HomePage.PaintBannerGlow 写；沉浸通栏、整宽版式、高对比度和没有可借颜色时收起。
+                -->
+                <Border
+                    x:Name="BannerGlow"
+                    Margin="-20"
+                    CornerRadius="{StaticResource EgCardCornerRadius}"
+                    Visibility="Collapsed"
+                    IsHitTestVisible="False"
+                    AutomationProperties.AccessibilityView="Raw">
+                    <Border.Background>
+                        <RadialGradientBrush x:Name="BannerGlowBrush" Center="0.5,0.5" RadiusX="1" RadiusY="1">
+                            <GradientStop Offset="0" />
+                            <GradientStop Offset="0.52" />
+                            <GradientStop Offset="0.82" />
+                            <GradientStop Offset="1" />
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+
                 <Border
                     x:Name="BannerCard"
                     Background="Transparent"

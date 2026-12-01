@@ -63,10 +63,8 @@ public sealed partial class HomePage
         var padding = Overlay.Padding;
         if (padding.Left != shelfLeft || padding.Right != shelfRight)
             Overlay.Padding = new Thickness(shelfLeft, padding.Top, shelfRight, padding.Bottom);
-        var corners = immersive ? new CornerRadius(0) : (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
-        if (BannerCard.CornerRadius != corners) BannerCard.CornerRadius = corners;
-        // 大图自己也是一张卡片：圆点在卡片下面之后，外圈的 BannerCard 只剪最外沿，大图的另外两角在内部。
-        Banner.SetCardCornerRadius(corners);
+        SyncBannerCorners();
+        PaintBannerGlow();
         var top = immersive && BannerShown ? -ChromeHeight : 0;
         var margin = Scroller.Margin;
         if (margin.Top != top) Scroller.Margin = new Thickness(margin.Left, top, margin.Right, margin.Bottom);
@@ -74,6 +72,30 @@ public sealed partial class HomePage
         PaintInk();
         ScheduleOverlay();
     }
+
+    /// <summary>
+    /// 轮播的圆角剪在哪一层。商店模式是 16、沉浸通栏是 0；大图自己那层（HeroClip）总按模式拨。外圈
+    /// <c>BannerCard</c> 只在整宽大图时剪：商店版式的主卡与推荐卡各自剪圆角，外圈再剪一道就会把骑在主卡
+    /// 左右沿上的翻页圆键裁掉伸出去的半颗（2026-12-01 按参考图重做）。版式在设置里换档时页面也喊这一句。
+    /// </summary>
+    private void SyncBannerCorners()
+    {
+        var corners = BannerImmersive ? new CornerRadius(0) : (CornerRadius)Application.Current.Resources["EgCardCornerRadius"];
+        var outer = Banner.Layout == CarouselLayout.Store ? new CornerRadius(0) : corners;
+        if (BannerCard.CornerRadius != outer) BannerCard.CornerRadius = outer;
+        // 大图自己也是一张卡片：圆点在卡片下面之后，外圈的 BannerCard 只剪最外沿，大图的另外两角在内部。
+        Banner.SetCardCornerRadius(corners);
+    }
+
+    /// <summary>
+    /// 商店模式（非沉浸）的圆角落对了没有：整宽大图看外圈 <c>BannerCard</c>，商店版式外圈必须是 0、圆角在主卡
+    /// 自己那层。四角一样大才算（只剪两个角的圆角卡在截图里像被切了一刀）。自检 <c>BannerCardRead</c>
+    /// 与主页夹具共用这一判。
+    /// </summary>
+    internal static bool StoreCornersHold(CarouselLayout layout, CornerRadius outer, CornerRadius card) =>
+        layout == CarouselLayout.Store
+            ? outer == new CornerRadius(0) && card.TopLeft > 0 && card.TopLeft == card.BottomRight
+            : outer.TopLeft > 0 && outer.TopLeft == outer.BottomRight;
 
     /// <summary>
     /// 商店模式的左右留白。宽到放得下 <see cref="StoreContentMaxWidth"/> 时两边平分多出来的宽度 ——
