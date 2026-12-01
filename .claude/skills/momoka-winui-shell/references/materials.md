@@ -81,7 +81,7 @@ Use a bounded system backdrop only for an identified need after checking the pac
 
 ### Custom system-backdrop controller
 
-Use when the simple SystemBackdrop abstraction cannot express a justified target/configuration. Follow Gallery's supporting window source, then complete production lifetime handling:
+Use when the simple SystemBackdrop abstraction cannot express a justified target/configuration. Gallery's supporting window source is a usable reference; production code still completes the lifetime handling below:
 
 1. Check `MicaController.IsSupported` or `DesktopAcrylicController.IsSupported` for the actual runtime.
 2. Use a valid `ICompositionSupportsSystemBackdrop` target and the required dispatcher queue on its UI thread; check the current package's setup API.

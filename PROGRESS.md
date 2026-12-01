@@ -1,3 +1,12 @@
+## 2026-12-01 规则：WinUI Gallery 源码改为只作参考（未合并）
+
+用户令：「改规则不以Gallery 源码为准了，只做参考」。
+
+- 改了什么：`CLAUDE.md`「WinUI 官方优先与偏离确认」第一条。新控件、新交互和复刻第三方界面仍须查适用版本的官方指南；Gallery 源码改为按需对照，不要求照搬，也不必在代码注释留提交和路径，只有实际复制其代码时才按「参考与复刻先读源码」留出处并遵守许可。「判断样例行为」与「无匹配样例记录查过的入口」一并退役，要判断样例行为时按上一节读源码。2026-11-13「改 UI 先抄 WinUI Gallery 现成实现」及其后的照搬要求由此作废，历史条目不改。
+- 同步：`tools/check-main-tree-policy.py` 换掉这一条的检查片段，把旧句「官方指南与 Gallery 源码」「复用匹配实现」列为退役说法，并加两组改义反例；Shell 技能入口、Gallery 源码地图、功能与材质参考、Fluent 2 技能及验收方法、`docs/开发与验证.md` 的 WinUI 入口和技能维护第 5 条改为同一说法。源码注释里已有的 Gallery 提交和路径保留，作为当时的出处。
+- 验证：`py tools/check-main-tree-policy.py --self-test` 通过，5 份文档，386 个反例全部被拒；把 HEAD 的旧 `CLAUDE.md` 放进临时根目录交给新检查，按退役说法「官方指南与 Gallery 源码」失败，换回新文件后通过。`check-docs` 187 份 0 断链，`check-doc-commands` 187 份文档、165 个代码块 0 问题，`check-diff` 与 `git diff --check` 通过。纯规则与文档改动，不构建、不跑探针、不发布。
+- 状态：提交在分支 `claude/eloquent-taussig-864200`（树 `C:/Users/89400/Momoka/.claude/worktrees/eloquent-taussig-864200`），未合入 master；合入前从 master 开出的工作树仍按旧规则。
+
 ## 2026-12-01 续修 GBK 控制台下的质量门禁夹具、脚本检查与代码页还原（已合入本地 master）
 
 接「修复文档命令检查在 GBK 控制台下读坏中文路径」一条（下称原条目）：`c1007f0` 与 `65363ae` 已按用户要求经 `789386a` 合入本地 master（记录 `dbae3d9`），本条只记其后的续修，工作树与分支同原条目。用户随后回复「合并」，续修提交 `07eaacf`、`a1a59b6`、`6ccd6e8`、`385f7b0`、`3192b05` 与记录 `84557f7`、`b7161dc`、`e52cb53`、`6c3a705`、`2ed28af` 经合并提交 `6e70714` 非快进合入本地 master（合并前 `c710004`），未推送。合并前本分支两次并入本地 master。`0236d4d` 并入 `dbae3d9`，只在 PROGRESS 顶部冲突：原条目采用 master 的文本，原先追加在原条目的续修内容移到本条。`dfcb9a6` 并入 `c710004`（master 其间经 `44445cb` MoviePilot 五项能力、`e73d8c2` 测试工程群精简前进），有两处冲突：PROGRESS 顶部两边都是新增记录，两边都保留、本条在上；`tools/README.Regressions.md` 第 8 行两边都改了，保留本分支 `6ccd6e8` 的五种路径描述，同时按 master `1e1a95b` 删去「Gaussian 背景专项已登记，」。`docs/开发与验证.md` 自动合并。

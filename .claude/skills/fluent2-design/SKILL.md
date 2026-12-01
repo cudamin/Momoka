@@ -21,7 +21,7 @@ description: "依据 Microsoft Fluent 2 与 Windows 官方指南设计、开发�
 | 当前任务 | 联读入口与边界 |
 | --- | --- |
 | 做设计选择、修视觉一致性 | 本技能的[设计判据](references/design-criteria.md)，结合受影响页面现状 |
-| 修改 C# / XAML、控件模板、导航或交互 | [WinUI Shell](../momoka-winui-shell/SKILL.md)；按其触发条件核对官方指南和固定提交的 Gallery 源码 |
+| 修改 C# / XAML、控件模板、导航或交互 | [WinUI Shell](../momoka-winui-shell/SKILL.md)；按其触发条件核对官方指南，Gallery 源码只作参考 |
 | 改材质、透明度或底材 | [材质方法](../momoka-winui-shell/references/materials.md)，项目取舍见 [CLAUDE 的官方优先与偏离确认](../../../CLAUDE.md#winui-官方优先与偏离确认) |
 | 做界面审查或验收 | [验收方法](references/acceptance.md)，运行场景和证据边界归 [WinUI 验证矩阵](../momoka-verification/references/winui-validation.md) |
 | 执行检查、记录交付结果 | [验证技能](../momoka-verification/SKILL.md)及[开发与验证](../../../docs/开发与验证.md)；本技能不另设闸门 |
