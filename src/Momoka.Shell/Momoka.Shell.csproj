@@ -170,7 +170,7 @@
          it first. Registered in Composition/ShellServices.cs; the container itself stays in this
          project so Core keeps taking no package references and the test runner can still reach the
          services without one. Same major as the framework, for the reason given just below. -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <!-- DPAPI, for the saved password and token. WinUI does not reference the desktop framework, so
          this is an explicit package. Kept on the same major as the target framework: an 8.0.x here
          drags the 8.0 System.Runtime contract into a net10.0 build for no reason. -->
