@@ -16,6 +16,24 @@ internal static class StoreDetailLayoutTests
 
     internal static void Register()
     {
+        Test("详情背景：剧照和环境底的左右渐隐逐像素镜像", () =>
+        {
+            foreach (var ambient in new[] { false, true })
+            {
+                var mask = StoreBackdropBlend.Mask(ambient, symmetric: true);
+                var side = StoreBackdropBlend.Side;
+                for (var y = 0; y < side; y++)
+                    for (var x = 0; x < side; x++)
+                    {
+                        var alpha = mask[(y * side + x) * 4 + 3];
+                        var mirror = mask[(y * side + side - 1 - x) * 4 + 3];
+                        Assert.Equal(alpha, mirror, $"左右渐隐不同：ambient={ambient}, ({x},{y})");
+                    }
+            }
+            for (var x = 0; x <= 100; x++)
+                Assert.True(Math.Abs(StoreBackdropBlend.Alpha(x / 100d, 0.2, false)
+                    - StoreBackdropBlend.Alpha(1 - x / 100d, 0.2, false)) < 1e-9, "预告与剧照没有共用镜像曲线");
+        });
         Test("商店预览圆角：从应用资源读取全局键，页面样式仍取局部字典", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
@@ -225,13 +243,13 @@ internal static class StoreDetailLayoutTests
             Assert.True(after.Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost")
                 && after.Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerControls"),
                 "淡墨层盖到了预告片或控制键上");
-            // 两道线性渐变：左边一道横向、顶上那道竖向，末端都收成透明。
+            // 横向画刷按有效主题在代码里设置，XAML 只保留竖向初值，末端收成透明。
+            Assert.False(Named("StoreShadeAcross").HasElements, "横向色标重新在 XAML 维护了一份");
+            Assert.Null(Named("StoreShadeAcross").Attribute("Background"));
             var brushes = shade.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-            Assert.Equal(2, brushes.Length);
-            Assert.Equal("0,0.5", (string?)brushes[0].Attribute("StartPoint"));
-            Assert.Equal("1,0.5", (string?)brushes[0].Attribute("EndPoint"));
-            Assert.Equal("0.5,0", (string?)brushes[1].Attribute("StartPoint"));
-            Assert.Equal("0.5,1", (string?)brushes[1].Attribute("EndPoint"));
+            Assert.Equal(1, brushes.Length);
+            Assert.Equal("0.5,0", (string?)brushes[0].Attribute("StartPoint"));
+            Assert.Equal("0.5,1", (string?)brushes[0].Attribute("EndPoint"));
             foreach (var brush in brushes)
             {
                 var stops = brush.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
@@ -240,11 +258,7 @@ internal static class StoreDetailLayoutTests
                 Assert.True(stops.All(stop => stop.Attribute("Color")!.Value.EndsWith("0C0E11", StringComparison.Ordinal)),
                     "渐变没有用 #0C0E11 那一族墨色");
             }
-            // 横着那道左沿透明起坡，和右侧「左上角跟右侧一样的渐变」一致。
-            var horizontalStops = brushes[0].Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
-            Assert.Equal("#000C0E11", horizontalStops[0].Attribute("Color")?.Value);
-            // 2026-11-18 用户令「预告片这左边的边缘没遮住」：视频那层叠图要按同一份色标把淡墨补进去，
-            // 两处色标因此必须逐档同值 —— 这一页与订阅详情页的 XAML 都对着代码里那两份核。
+            // 竖向 XAML 初值仍逐档核对共享色标；横向与视频都从生产色标生成，不再重复声明。
             var pages = new[]
             {
                 page,
@@ -253,12 +267,14 @@ internal static class StoreDetailLayoutTests
             foreach (var sheet in pages)
             {
                 var grid = sheet.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "StoreShade");
+                var across = grid.Elements().Single(element => (string?)element.Attribute(X + "Name") == "StoreShadeAcross");
+                Assert.False(across.HasElements, "横向色标重新在 XAML 维护了一份");
+                Assert.Null(across.Attribute("Background"));
                 var gradients = grid.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-                Assert.Equal(2, gradients.Length, "淡墨层不是横向＋竖向两道");
+                Assert.Equal(1, gradients.Length, "XAML 没有只保留竖向初值");
                 foreach (var (gradient, stops) in new[]
                 {
-                    (gradients[0], Momoka.Shell.Views.StoreBackdropBlend.ShadeAcross),
-                    (gradients[1], Momoka.Shell.Views.StoreBackdropBlend.ShadeDown)
+                    (gradients[0], Momoka.Shell.Views.StoreBackdropBlend.ShadeDown)
                 })
                 {
                     var declared = gradient.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
@@ -303,7 +319,7 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("StoreAmbient.Margin = bleedMargin;", store);
             Assert.Contains("StoreShade.Margin = bleedMargin;", store);
         });
-        Test("商店渐变：深色主题左侧浓墨按剧照几何换算，浅色照旧那道淡墨", () =>
+        Test("商店渐变：深浅模式跟随主题，两侧遮罩按剧照几何镜像", () =>
         {
             // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那道按主题取两份。
             var pages = new[]
@@ -324,14 +340,14 @@ internal static class StoreDetailLayoutTests
                 Assert.Contains("StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;", source);
                 Assert.Contains("if (ThemeHost.Current.IsDark)", source);
                 Assert.Contains("_storeShadeDark.Resolve(", source);
-                Assert.Contains("StoreBackdropBlend.PictureFade * " + vm + ".StoreBackdropWidth", source);
+                Assert.Contains(vm + ".StoreBackdropWidth);", source);
                 Assert.Contains(vm + ".StorePreviewMargin.Right - " + vm + ".StoreBackdropWidth", source);
                 Assert.Contains("StoreShadeDown.Background = StoreBackdropStyle.Shade.Down;", source);
             }
             var style = Source("Views/StoreBackdropStyle.cs");
             Assert.Contains("internal static class Shade", style);
             Assert.Contains("internal sealed class ShadeDark", style);
-            Assert.Contains("StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, fadeWidth)", style);
+            Assert.Contains("StoreBackdropBlend.ShadeDarkStops(pageWidth, leftColumn, pictureWidth)", style);
             // 画刷方向跟色标那一道一致：横向左 → 右，竖向上 → 下（两档同一支）。搭反了在屏上是另一道渐变。
             Assert.Contains("internal static Brush Across => _across ??= ShadeBrush(StoreBackdropBlend.ShadeAcross, vertical: false);", style);
             Assert.Contains("internal static Brush Down => _down ??= ShadeBrush(StoreBackdropBlend.ShadeDown, vertical: true);", style);
@@ -345,50 +361,43 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("Math.Max(ViewModel.StoreAmbientHeight, ViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/DetailPage.StoreTrailer.cs"));
             Assert.Contains("Math.Max(MediaViewModel.StoreAmbientHeight, MediaViewModel.Viewport), ThemeHost.Current.IsDark)", Source("Views/MoviePilotSubscriptionPage.Trailer.cs"));
 
-            // 色标按几何换算成整页比例：1240 宽（视口 744、右缝 16）剧照左沿在 480，渐隐带 312，满色前退完。
-            var stops = StoreBackdropBlend.ShadeDarkStops(1240, 480, 312);
-            Assert.Equal(5, stops.Length);
-            Assert.Equal(0, stops[0].Position);
-            Assert.Equal(0xD9 / 255d, stops[0].Alpha);
-            Assert.True(Math.Abs(stops[1].Position - 480 / 1240d) < 1e-9 && Math.Abs(stops[1].Alpha - 0xA6 / 255d) < 1e-9, "左列末色没有接上渐隐带起点");
-            Assert.True(Math.Abs(stops[^1].Position - 792 / 1240d) < 1e-9 && stops[^1].Alpha == 0, "浓墨没有在剧照满色前散尽");
-            for (var index = 1; index < stops.Length; index++)
-                Assert.True(stops[index].Position > stops[index - 1].Position && stops[index].Alpha < stops[index - 1].Alpha, "浓墨没有往右单调放亮");
-            // 2K 全屏（右缝涨到五百多）剧照左沿只占整页两成：浓墨跟着左移，仍止于剧照满色处，不压中段。
-            var wide = StoreBackdropBlend.ShadeDarkStops(2560, 509, 645);
-            Assert.Equal(0xD9 / 255d, wide[0].Alpha);
-            Assert.True(wide[^1].Position < 0.5 && Math.Abs(wide[^1].Position - 1154 / 2560d) < 1e-9, "宽屏上浓墨压到了剧照满色段");
-            // 窄窗没有左列：从渐隐带起点（0xA6）直接起坡；页宽没量到时给空表。
-            var narrow = StoreBackdropBlend.ShadeDarkStops(760, 0, 319);
-            Assert.Equal(4, narrow.Length);
-            Assert.Equal(0, narrow[0].Position);
-            Assert.Equal(0xA6 / 255d, narrow[0].Alpha);
-            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(0, 0, 0).Length);
-            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(double.NaN, 10, 10).Length);
-            // 一点上的浓度：左列缓降、接缝处连续、剧照满色处为 0；竖向那道与浅色同一支，两道叠起来。
-            const double page = 1240, left = 480, fade = 312, height = 640;
-            Assert.Equal(0xD9 / 255d, StoreBackdropBlend.ShadeDark(0, height, left, fade, height));
-            Assert.Equal(0xA6 / 255d, StoreBackdropBlend.ShadeDark(left, height, left, fade, height));
-            Assert.True(Math.Abs(StoreBackdropBlend.ShadeDark(left - 1, height, left, fade, height) - StoreBackdropBlend.ShadeDark(left + 1, height, left, fade, height)) < 0.01,
-                "左列与渐隐带接缝处有折痕");
-            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(left + fade, height, left, fade, height));
-            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(page, height, left, fade, height));
-            Assert.True(StoreBackdropBlend.ShadeDark(0.35 * page, height, left, fade, height) > StoreBackdropBlend.ShadeDark(0.45 * page, height, left, fade, height),
-                "浓墨没有往右散尽");
-            Assert.True(Math.Abs(StoreBackdropBlend.ShadeDark(0.22 * page, 0, left, fade, height) - (1 - (1 - StoreBackdropBlend.ShadeDark(0.22 * page, height, left, fade, height)) * (1 - (0x30 / 255d)))) < 1e-9,
-                "顶边没有把两道淡墨叠起来");
-            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(double.NaN, 0, left, fade, height));
-            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(0, 0, left, fade, 0));
-            // 浅色照旧：左沿透明、30% 处 0x24、58% 处散尽 —— 与两页 XAML 逐档同值的那一份。
-            Assert.Equal(0d, StoreBackdropBlend.Shade(0, height, page, height));
-            Assert.True(Math.Abs(StoreBackdropBlend.Shade(0.3 * page, height, page, height) - (0x24 / 255d)) < 1e-9, "浅色淡墨 30% 处的浓度变了");
-            Assert.Equal(0d, StoreBackdropBlend.Shade(0.58 * page, height, page, height));
-            // 深色在剧照左沿之前处处比浅色浓；浅色在 58% 之后为 0，深色到剧照满色处才退完。
-            foreach (var x in new[] { 0d, 0.1, 0.22, 0.3 })
-                Assert.True(StoreBackdropBlend.ShadeDark(x * page, height, left, fade, height) > StoreBackdropBlend.Shade(x * page, height, page, height));
-            // 渐隐带的终点就是剧照满色那一档：那一点上剧照横向已 ≥ 96%（取竖向还没开始衰减的上段），再往前 0.05 还没有。
-            Assert.True(StoreBackdropBlend.Alpha(StoreBackdropBlend.PictureFade, 0.15, ambient: false) >= 0.95, "渐隐带终点不是剧照满色处");
-            Assert.True(StoreBackdropBlend.Alpha(StoreBackdropBlend.PictureFade - 0.05, 0.15, ambient: false) < 0.95, "渐隐带终点之后剧照还在起坡");
+            // 保留阅读底，图内两端同宽同浓；XAML 色标与视频取色的逐点计算一致。
+            foreach (var (page, left, width, height) in new[]
+            {
+                (1240d, 480d, 744d, 640d), (2560d, 509d, 1536d, 900d), (760d, 0d, 760d, 640d)
+            })
+            {
+                var stops = StoreBackdropBlend.ShadeDarkStops(page, left, width);
+                Assert.True(stops.Length >= 8);
+                for (var index = 1; index < stops.Length; index++)
+                    Assert.True(stops[index].Position > stops[index - 1].Position, "深色遮罩色标没有按位置递增");
+                for (var step = 0; step <= 100; step++)
+                {
+                    var x = left + step / 100d * width;
+                    var mirror = left + width - step / 100d * width;
+                    Assert.True(Math.Abs(StoreBackdropBlend.ShadeDark(x, 100, page, left, width, height)
+                        - StoreBackdropBlend.ShadeDark(mirror, 100, page, left, width, height)) < 1e-9, "深色遮罩两侧不同浓");
+                }
+                foreach (var (position, alpha) in stops)
+                    Assert.True(Math.Abs(StoreBackdropBlend.ShadeDark(position * page, height, page, left, width, height)
+                        - alpha) < 1e-9, "深色画刷与视频取色没有共用同一曲线");
+                Assert.Equal(0xA6 / 255d, StoreBackdropBlend.ShadeDark(left, height, page, left, width, height));
+                Assert.Equal(0xA6 / 255d, StoreBackdropBlend.ShadeDark(left + width, height, page, left, width, height));
+                Assert.Equal(0d, StoreBackdropBlend.ShadeDark(left + width / 2, height, page, left, width, height));
+            }
+            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(0, 0, 744).Length);
+            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(double.NaN, 0, 744).Length);
+            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(1240, double.NaN, 744).Length);
+            Assert.Equal(0, StoreBackdropBlend.ShadeDarkStops(1240, 480, 0).Length);
+            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(double.NaN, 0, 1240, 480, 744, 640));
+            Assert.Equal(0d, StoreBackdropBlend.ShadeDark(0, 0, 1240, 480, 744, 0));
+            for (var step = 0; step <= 100; step++)
+                Assert.True(Math.Abs(StoreBackdropBlend.Shade(step, 100, 100, 640)
+                    - StoreBackdropBlend.Shade(100 - step, 100, 100, 640)) < 1e-9);
+            Assert.True(Math.Abs(StoreBackdropBlend.Shade(30, 640, 100, 640) - 0x24 / 255d) < 1e-9);
+            Assert.Equal(0d, StoreBackdropBlend.Shade(50, 640, 100, 640));
+            Assert.True(StoreBackdropBlend.Alpha(StoreBackdropBlend.PictureFade, 0.15, ambient: false) >= 0.95);
+            Assert.True(StoreBackdropBlend.Alpha(StoreBackdropBlend.PictureFade - 0.05, 0.15, ambient: false) < 0.95);
         });
         Test("商店艺术图：顶部换成封面取色的纯色底，铺满左右上角", () =>
         {

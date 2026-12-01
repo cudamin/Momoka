@@ -30,6 +30,17 @@ public sealed partial class PosterCard
         // 预设覆盖封面不保留外框浅色描边，避免顶角露出白色短线；关闭时恢复样式。
         if (preset is null) Art.ClearValue(Border.BorderThicknessProperty);
         else Art.BorderThickness = new Thickness(0);
+        return CreateLibraryCover(preset, pictures, poster, libraryPoster, title, identity);
+    }
+
+    // 入口卡片和展开面板分别创建元素，共用图片、顺序、配色与文字构图。
+    internal static UIElement? CreateLibraryCover(CardItem card) =>
+        CreateLibraryCover(card.HomeLibraryCoverPreset, card.HomeLibraryCoverImages,
+            card.Poster, card.LibraryTile0, card.Title, card.Item.IdentityKey);
+
+    private static UIElement? CreateLibraryCover(string? preset, IReadOnlyList<BitmapImage>? pictures,
+        BitmapImage? poster, BitmapImage? libraryPoster, string title, string identity)
+    {
         if (preset is null) return null;
         var canvas = new Canvas { Width = 208, Height = 117, Clip = new RectangleGeometry { Rect = new Rect(0, 0, 208, 117) } };
         var palette = UiThemes.All[HomeLibraryCoverArtwork.PaletteIndex(identity)].Colors;

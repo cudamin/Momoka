@@ -835,15 +835,15 @@ public sealed partial class PosterCard : UserControl
     }
 
     /// <summary>
-    /// 这张卡值不值得给一块预览。导航卡（文件夹、媒体库、人物）没有可读的简介，选择模式下的卡片
-    /// 只等着被勾，两者都不弹 —— 弹出来也只是一块把邻居盖住的空板。
+    /// 选择模式与普通导航不弹预览；订阅媒体库分类入口沿用媒体库封面的展开方式。
     /// <para>
     /// 人物再按类型挡一次：详情页演职人员那一排的人物卡不是导航卡（点击由详情页自己接），照
     /// <see cref="CardItem.IsNavigation"/> 判会漏过去，可它同样没有简介 —— 2026-11-14 用户令
     /// 「演职人员不要这种悬浮」。
     /// </para>
     /// </summary>
-    private bool PreviewEligible() => _live && XamlRoot is not null && Card is { IsNavigation: false, IsSelecting: false } card
+    private bool PreviewEligible() => _live && XamlRoot is not null && Card is { IsSelecting: false } card
+        && (!card.IsNavigation || card.IsSubscriptionLibrary)
         && !card.Item.IsDisplayOnly && card.Item.Type != EmbyItemType.Person;
 
     private void StartHoverDwellTimer()
@@ -1023,9 +1023,10 @@ public sealed partial class PosterCard : UserControl
     private void LoadPreviewArtwork(double width)
     {
         _previewArtwork?.Cancel();
+        if (Card is not { } card || card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return;
         var cts = new CancellationTokenSource();
         _previewArtwork = cts;
-        _ = LoadPreviewArtworkAsync(Card!, _preview!, (int)Math.Round(width), cts);
+        _ = LoadPreviewArtworkAsync(card, _preview!, (int)Math.Round(width), cts);
     }
 
     private async Task LoadPreviewArtworkAsync(CardItem card, CardPreview preview, int width, CancellationTokenSource cts)
@@ -1070,6 +1071,7 @@ public sealed partial class PosterCard : UserControl
     {
         if (!ShellPrefs.Trailers.HoverAutoplay) return;
         if (Card is not { } card || _preview is not { } preview) return;
+        if (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return;
         _previewTrailer?.Cancel();
         var cts = new CancellationTokenSource();
         _previewTrailer = cts;
@@ -1126,6 +1128,7 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private async Task<EmbyItem> EnsurePreviewDetailsAsync(CardItem card, CancellationToken cancellationToken)
     {
+        if (card.HomeLibraryCoverPreset is not null || card.IsSubscriptionLibrary) return card.Item;
         if (card.PreviewDetailsLoaded || !NeedsPreviewDetails(card.Item)) return card.Item;
         if (card.Scope is not { IsAvailable: true } scope) return card.Item;
 

@@ -13,6 +13,26 @@ internal static class SubscriptionTrailerLayoutTests
 
     internal static void Register()
     {
+        Test("MP 剧情说明布局：不继承卡片圆角，正文在520宽内自动换行", () =>
+        {
+            var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
+            var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroOverview");
+            // 零内边距的正文不能再继承 EgBodyPanelStyle 的卡片圆角，否则首尾行左侧会被裁。
+            Assert.Null(overview.Attribute("Style"));
+            Assert.Null(overview.Attribute("CornerRadius"));
+            Assert.Equal("Transparent", (string?)overview.Attribute("Background"));
+            Assert.Equal("0", (string?)overview.Attribute("BorderThickness"));
+            Assert.Equal("0", (string?)overview.Attribute("Padding"));
+            var text = overview.Elements().Single(element => element.Name.LocalName == "TextBlock");
+            Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)text.Attribute("Text"));
+            Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
+            Assert.Equal("520", (string?)text.Attribute("MaxWidth"));
+            Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
+            Assert.Null(text.Attribute("Width"));
+            Assert.Null(text.Attribute("Height"));
+            Assert.Null(text.Attribute("MaxLines"));
+            Assert.Null(text.Attribute("TextTrimming"));
+        });
         Test("订阅详情：商店尾部把正文纸面让到剧照和预告控制排下面", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
@@ -150,7 +170,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("SubscriptionSummaryFactTemplate", (string?)page.Descendants()
                 .Single(element => (string?)element.Attribute(X + "Key") == "SubscriptionSummaryFactTemplate").Attribute(X + "Key"));
 
-            // 商店档的淡墨层与媒体详情页同一支：两道渐变、固定 #0C0E11 一族、夹在装饰背景与预告片之间。
+            // 商店档与媒体详情共用横向画刷，XAML 保留竖向初值；层仍夹在装饰背景与预告片之间。
             var shade = Named("StoreShade");
             Assert.Equal("{x:Bind MediaViewModel.StoreAmbientHeight, Mode=OneWay}", (string?)shade.Attribute("Height"));
             Assert.Equal("{x:Bind MediaViewModel.Viewport, Mode=OneWay}", (string?)shade.Attribute("MinHeight"));
@@ -161,11 +181,10 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.True(shade.ElementsAfterSelf().Any(element => (string?)element.Attribute(X + "Name") == "StoreTrailerHost"),
                 "淡墨层盖到了预告片上");
             var brushes = shade.Descendants().Where(element => element.Name.LocalName == "LinearGradientBrush").ToArray();
-            Assert.Equal(2, brushes.Length);
-            Assert.Equal("0,0.5", (string?)brushes[0].Attribute("StartPoint"));
-            Assert.Equal("1,0.5", (string?)brushes[0].Attribute("EndPoint"));
-            Assert.Equal("0.5,0", (string?)brushes[1].Attribute("StartPoint"));
-            Assert.Equal("0.5,1", (string?)brushes[1].Attribute("EndPoint"));
+            Assert.Equal(1, brushes.Length);
+            Assert.False(Named("StoreShadeAcross").HasElements);
+            Assert.Equal("0.5,0", (string?)brushes[0].Attribute("StartPoint"));
+            Assert.Equal("0.5,1", (string?)brushes[0].Attribute("EndPoint"));
             foreach (var brush in brushes)
             {
                 var stops = brush.Elements().Where(element => element.Name.LocalName == "GradientStop").ToArray();
@@ -176,6 +195,7 @@ internal static class SubscriptionTrailerLayoutTests
             }
 
             var store = Source("Views/MoviePilotSubscriptionPage.Store.cs");
+            Assert.Contains("StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;", store);
             Assert.Contains("StoreShade.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;", store);
             // 2026-11-17 卡片与窗口间距那条规则（master）把内容列改成铺满窗口，订阅页的装饰带与窗口同宽，
             // bleed 因此是 0；淡墨与环境底仍从同一处写边距（本批新增 StoreShade 的接线）。

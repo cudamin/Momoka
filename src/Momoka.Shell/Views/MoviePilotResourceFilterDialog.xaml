@@ -147,54 +147,47 @@
                         ItemsStretch="Fill" MaximumRowsOrColumns="2" />
                 </ItemsRepeater.Layout>
             </ItemsRepeater>
-            <!-- 网页端没有的本地条件放在一张通栏卡里，不混进上面那排与网页端一一对应的分组。 -->
-            <Border Background="{ThemeResource EgSurfaceAltBrush}" BorderBrush="{ThemeResource EgBorderBrush}"
-                BorderThickness="1" CornerRadius="{StaticResource EgPickerCornerRadius}" Padding="14">
-                <StackPanel Spacing="12">
-                    <TextBlock x:Uid="MoviePilotResourceFilterDialog_MoreFilters" Text="更多条件" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" />
-                    <TextBox x:Uid="MoviePilotResourceBrowser_FilterText" x:Name="FilterText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="在结果中筛选" PlaceholderText="标题、副标题或标签"
-                        Text="{x:Bind ViewModel.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
-                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization3" Text="集" Style="{StaticResource EgCaptionStyle}" />
-                        <ItemsControl x:Uid="MoviePilotResourceBrowser_EpisodeFilter" x:Name="EpisodeFilter" AutomationProperties.Name="集"
-                            ItemsSource="{x:Bind ViewModel.EpisodeCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        </ItemsControl>
+            <TextBox x:Uid="MoviePilotResourceBrowser_FilterText" x:Name="FilterText" CornerRadius="{StaticResource EgSearchCornerRadius}" Header="在结果中筛选" PlaceholderText="标题、副标题或标签"
+                Text="{x:Bind ViewModel.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization3" Text="集" Style="{StaticResource EgCaptionStyle}" />
+                <ItemsControl x:Uid="MoviePilotResourceBrowser_EpisodeFilter" x:Name="EpisodeFilter" AutomationProperties.Name="集"
+                    ItemsSource="{x:Bind ViewModel.EpisodeCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.LabelVisibility, Mode=OneWay}">
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization4" Text="标签" Style="{StaticResource EgCaptionStyle}" />
+                <ItemsControl x:Uid="MoviePilotResourceBrowser_LabelFilter" x:Name="LabelFilter" AutomationProperties.Name="标签"
+                    ItemsSource="{x:Bind ViewModel.LabelCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+            <StackPanel Spacing="8">
+                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization5" Text="发布时间" Style="{StaticResource EgCaptionStyle}" />
+                <ItemsControl x:Uid="MoviePilotResourceBrowser_DateFilter" x:Name="DateFilter" AutomationProperties.Name="发布时间"
+                    ItemsSource="{x:Bind ViewModel.DateCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                </ItemsControl>
+            </StackPanel>
+            <local:WrapRow Spacing="8" RowSpacing="8">
+                <ToggleButton x:Uid="MoviePilotResourceBrowser_SeededFilter" x:Name="SeededFilter" AutomationProperties.Name="仅有做种"
+                    Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.SeededOnly, Mode=TwoWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                            Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.SeededOnly), Mode=OneWay}" />
+                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization6" Text="仅有做种" />
                     </StackPanel>
-                    <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.LabelVisibility, Mode=OneWay}">
-                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization4" Text="标签" Style="{StaticResource EgCaptionStyle}" />
-                        <ItemsControl x:Uid="MoviePilotResourceBrowser_LabelFilter" x:Name="LabelFilter" AutomationProperties.Name="标签"
-                            ItemsSource="{x:Bind ViewModel.LabelCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        </ItemsControl>
+                </ToggleButton>
+                <ToggleButton x:Uid="MoviePilotResourceBrowser_HitAndRunFilter" x:Name="HitAndRunFilter" AutomationProperties.Name="排除 HR"
+                    Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.ExcludeHitAndRun, Mode=TwoWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                            Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.ExcludeHitAndRun), Mode=OneWay}" />
+                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization7" Text="排除 HR" />
                     </StackPanel>
-                    <StackPanel Spacing="8">
-                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization5" Text="发布时间" Style="{StaticResource EgCaptionStyle}" />
-                        <ItemsControl x:Uid="MoviePilotResourceBrowser_DateFilter" x:Name="DateFilter" AutomationProperties.Name="发布时间"
-                            ItemsSource="{x:Bind ViewModel.DateCards, Mode=OneWay}" ItemTemplate="{StaticResource ResourceFilterOptionTemplate}">
-                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><local:WrapRow Spacing="8" RowSpacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        </ItemsControl>
-                    </StackPanel>
-                    <local:WrapRow Spacing="8" RowSpacing="8">
-                        <ToggleButton x:Uid="MoviePilotResourceBrowser_SeededFilter" x:Name="SeededFilter" AutomationProperties.Name="仅有做种"
-                            Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.SeededOnly, Mode=TwoWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
-                                    Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.SeededOnly), Mode=OneWay}" />
-                                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization6" Text="仅有做种" />
-                            </StackPanel>
-                        </ToggleButton>
-                        <ToggleButton x:Uid="MoviePilotResourceBrowser_HitAndRunFilter" x:Name="HitAndRunFilter" AutomationProperties.Name="排除 HR"
-                            Style="{StaticResource ResourceFilterOptionStyle}" IsChecked="{x:Bind ViewModel.ExcludeHitAndRun, Mode=TwoWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
-                                    Visibility="{x:Bind local:MoviePilotResourceFilterDialog.FilterCheckVisibility(ViewModel.ExcludeHitAndRun), Mode=OneWay}" />
-                                <TextBlock x:Uid="MoviePilotResourceBrowser_Localization7" Text="排除 HR" />
-                            </StackPanel>
-                        </ToggleButton>
-                    </local:WrapRow>
-                </StackPanel>
-            </Border>
+                </ToggleButton>
+            </local:WrapRow>
         </StackPanel>
     </ScrollViewer>
 </ContentDialog>

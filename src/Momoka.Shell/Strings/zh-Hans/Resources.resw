@@ -2542,9 +2542,6 @@
   <data name="MoviePilotResourceFilterDialog_ClearGroup.Content" xml:space="preserve">
     <value>清除</value>
   </data>
-  <data name="MoviePilotResourceFilterDialog_MoreFilters.Text" xml:space="preserve">
-    <value>更多条件</value>
-  </data>
   <data name="MoviePilotResourcePanel_CloseButton.Content" xml:space="preserve">
     <value>返回</value>
   </data>

@@ -1596,7 +1596,11 @@ public sealed partial class HomePage : Page, IShellContent
     /// <summary>需求 6：the same commands from the strip that appears on a card under the pointer.</summary>
     private void OnCardActionRequested(object? sender, CardActionEventArgs args)
     {
-        if (sender is PosterCard { Card.IsNavigation: true }) return;
+        if (sender is PosterCard { Card: { IsNavigation: true } navigation })
+        {
+            if (args.Action == CardAction.Details) ViewModel.Open(navigation);
+            return;
+        }
         var poster = args.Action == CardAction.Details ? sender as PosterCard : null;
         PreviewHeadingTransition.Prepare(Frame, poster);
         CardDetailTransition.Navigate(this, poster, () =>

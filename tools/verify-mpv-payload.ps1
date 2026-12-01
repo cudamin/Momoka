@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$RepositoryRoot,
 
-    [switch]$SelfContained
+    [switch]$SelfContained,
+
+    [switch]$DesktopPreview
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +21,9 @@ $repository = (Resolve-Path -LiteralPath $RepositoryRoot).Path.TrimEnd('\')
 $publish = (Resolve-Path -LiteralPath $PublishRoot).Path.TrimEnd('\')
 Assert-PlainPath $repository
 Assert-PlainPath $publish
+if (-not $DesktopPreview -and (Test-Path -LiteralPath (Join-Path $publish 'desktop-preview.json'))) {
+    Fail-Payload '桌面体验件不能作为完整发行包。'
+}
 $manifest = Read-Manifest (Get-ChildPath $repository 'assets/mpv-runtime/approved-payload.json')
 
 $native = Assert-NativeManifest $manifest
@@ -118,8 +123,14 @@ Assert-Declaration $vulkanReadme ('(?m)^\| SHA256 \| `' + $vulkan.sha256 + '` \|
 Assert-Declaration $vulkanReadme ('(?m)^\| 大小 \| ' + [regex]::Escape($vulkan.size.ToString('N0', [Globalization.CultureInfo]::InvariantCulture)) + ' 字节 \|\r?$') 'README Vulkan size'
 
 
+$omittedLibMpv = $false
 foreach ($entry in @($manifest.native) + @($manifest.files)) {
-    Assert-FileBytes (Get-ChildPath $publish $entry.path) $entry ('发布载荷 ' + $entry.path)
+    $target = Get-ChildPath $publish $entry.path
+    if ($DesktopPreview -and $entry.path -ceq 'libmpv-2.dll' -and -not (Test-Path -LiteralPath $target)) {
+        $omittedLibMpv = $true
+        continue
+    }
+    Assert-FileBytes $target $entry ('发布载荷 ' + $entry.path)
 }
 $uiRoot = Get-ChildPath $publish 'mpv-ui'
 foreach ($file in @(Get-PlainFiles $uiRoot -Recurse)) {
@@ -135,4 +146,7 @@ foreach ($file in @(Get-PlainFiles $publish)) {
         Fail-Payload "出现清单之外的运行时载荷：$($file.Name)"
     }
 }
-[pscustomobject]@{ approvalId=$manifest.approvalId; nativeCount=$manifest.native.Count; uiCount=@($manifest.files | Where-Object { $_.path.StartsWith('mpv-ui/') }).Count; fileCount=$expected.Count }
+$omittedCount = if ($omittedLibMpv) { 1 } else { 0 }
+[pscustomobject]@{ approvalId=$manifest.approvalId; nativeCount=($manifest.native.Count - $omittedCount);
+    uiCount=@($manifest.files | Where-Object { $_.path.StartsWith('mpv-ui/') }).Count;
+    fileCount=($expected.Count - $omittedCount); omittedLibMpv=$omittedLibMpv }
