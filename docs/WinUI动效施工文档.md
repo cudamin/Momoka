@@ -314,7 +314,7 @@ Gallery 的具体 LottieLogo1 生成源码使用 CanvasPathBuilder / CanvasGeome
 | S2 | `b03668b`、`5669199` 与工具收尾 | Browse 32/32；Navigation 10/10；HomeFold 71/71 | Entrance 仅探针候选；中途关闭实帧仍移动 | 保留 Suppress + 原轻淡入，未采用原生迁移；详细门槛/历史见 Git 提交历史 | 有依据保留原方案 |
 | S3 | `4b9ed43` | UiMotion80/80；Priority35/35；Sticky58/58；Rows46/46；SettingsProbe36/36 | motion5/5；悬浮卡真实客户区/页宽1000、760、360一致，静态截图已目视 | 其他表面核对保留；物理输入/Windows事件/资源测量待交付 | 已实施/核对保留 |
 | S4 | 原生工具 `5669199`、`bbb9509`、`49714bc`；快进合入master `d8d8d00` | PageContract276/276；工具29/29；Shell0警告0错误 | 首轮3/5与隐藏启动失败原档保留；可见motion5/5，PID33304 | 台账记录本批交付范围；本任务辅助树收尾，发布另行授权 | 已合入，待交付 |
-| 12-01 审查 | 分支 `claude/interesting-rubin-0d4997`，基于 `5cdbaad`：`ef76aa0`、`5039637`、`29efd8b`、`1e203e8`、`e560d27`、`87f34d5`、`e3aa9cc`、`582ded0`、`b74604e`、`7fd09be`、`da613d5`、`ba1eff9` | 收尾于 `6468398`：UiMotion153/153；PageContract467/467；SidebarPreview59/59；SearchLifetime58/58；SettingsProbe43/43；另 15 套受影响专项全过；主测试5456/5456；quality 9/9 | 各提交的修改前失败与修改后通过见提交说明；发布件已校验，分区探针见 PROGRESS | 全部未实屏；登录步骤按用户令不做；播放页 CompositionTarget 过渡、HomeMotion 全局时长与缓动、MoviePilot 搜索面板嵌套淡入暂缓 | 未合并，待统一验证 |
+| 12-01 审查 | 分支 `claude/interesting-rubin-0d4997`，基于 `5cdbaad`：`ef76aa0`、`5039637`、`29efd8b`、`1e203e8`、`e560d27`、`87f34d5`、`e3aa9cc`、`582ded0`、`b74604e`、`7fd09be`、`da613d5`、`ba1eff9` | 发布件为 `6468398`。UiMotion 153/153、PageContract 467/467、SidebarPreview 59/59、SearchLifetime 58/58、SettingsProbe 43/43，另 15 套受影响专项全过。主测试 5456/5456，quality 9/9 | 十个分区 134/165，门禁退出 1。诊断日志与侧栏媒体库预览断言通过，商店网页预告阶段超时。详见 [PROGRESS](../PROGRESS.md) | 详情悬浮卡和 MoviePilot 订阅详情模式切换超时待定向复验，逐帧观感与真实输入待验。登录步骤已移出范围。播放页 CompositionTarget 过渡、HomeMotion 全局时长与缓动、MoviePilot 搜索面板嵌套淡入暂缓 | 未合并，探针门禁未通过 |
 
 原始施工任务模板：“按 WinUI动效施工文档.md 从 S0 开始，依次完成默认批次，暂缓项不做；分支完成后按项目规则合并，交付另行要求。”用户已开始本次施工；模板保留供复核范围，不能代替下面记录的执行事实。
 
