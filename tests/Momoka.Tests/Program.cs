@@ -658,6 +658,7 @@ internal static class Program
         SubtitleManagementTests.Register();
         SubtitleTargetTests.Register();
         JellyfinSubtitleUploadTests.Register();
+        SubtitleTranslation.SubtitleTranslationTests.Register();
         MpvProcessTests.Register();
         SelfCheckTests.Register();
         SelfCheckOutputIsolationTests.Register();
