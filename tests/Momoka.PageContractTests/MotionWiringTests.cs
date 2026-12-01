@@ -135,6 +135,40 @@ internal static class MotionWiringTests
             Assert.Equal(2, Occurrences(enter, "_motion.Enter(landed: covered);"), "两条打开路径都要把盖住的时刻交给淡入落定");
             Assert.Contains("if (_motion is null) covered?.Invoke();", enter);
         });
+        Test("编辑订阅换页签：新露面的那一组字段淡入，初始化那一次与选回当前页签不播", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionEditor.xaml.cs"))
+                .Replace("\r\n", "\n");
+            var changed = Between(source, "    private void OnTabChanged(", "    private async void OnRetry(");
+            var shown = changed.IndexOf("var switched = shown.Visibility != Visibility.Visible;", StringComparison.Ordinal);
+            Assert.True(shown >= 0, "换页签前没有记下新的一组字段原先是不是收着");
+            Assert.True(shown < changed.IndexOf("BasicFields.Visibility =", StringComparison.Ordinal), "要在切显隐之前记");
+            Assert.Contains("if (switched) HomeMotion.Reveal(shown, 0, 150, 6);", changed);
+        });
+        Test("日历翻月与换来源、类型：用户入口改完后按月历实际变化淡入（翻月沿箭头横移），进页、刷新与读取落定不播", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotCalendarPage.xaml.cs"))
+                .Replace("\r\n", "\n");
+            Assert.Contains("private void OnPreviousMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(-1));", source);
+            Assert.Contains("private void OnNextMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(1));", source);
+            Assert.Contains("RevealAfter(ViewModel.Today);", Between(source, "    private void OnToday(", "    private void OnRefresh("));
+            Assert.Contains("RevealAfter(() => ViewModel.SelectSource((CalendarSource)CalendarSources.SelectedIndex));",
+                Between(source, "    private void OnSourceChanged(", "    private void OnMediaTypeChanged("));
+            Assert.Contains("RevealAfter(() => ViewModel.MediaType = MediaType.SelectedIndex);",
+                Between(source, "    private void OnMediaTypeChanged(", "    private void RevealAfter("));
+            Assert.Equal(6, Occurrences(source, "RevealAfter("), "只有翻月、今天、换来源、换类型这五个用户入口，加上定义本身");
+
+            var reveal = Between(source, "    private void RevealAfter(Action change)", "    private sealed class DayCell(");
+            // 按屏上月历实际换没换判断：读取没落到页面（来源不可用、请求作废）就没有可淡入的新内容。
+            var before = reveal.IndexOf("var month = _renderedMonth;", StringComparison.Ordinal);
+            var change = reveal.IndexOf("change();", StringComparison.Ordinal);
+            Assert.True(before >= 0 && change > before, "改之前没有记下屏上那张月历");
+            Assert.Contains("MoviePilotCalendarLayout.RevealOffset(month, _renderedMonth,", reveal);
+            Assert.Contains("if (across != 0) HomeMotion.RevealHorizontally(MonthGrid, 0, 150, across);", reveal);
+            Assert.Contains("else if (rise != 0) HomeMotion.Reveal(MonthGrid, 0, 150, rise);", reveal);
+            foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnRefresh(" })
+                Assert.False(Between(source, quiet, "\n    }\n").Contains("HomeMotion", StringComparison.Ordinal), quiet.Trim() + " 不该播翻月淡入");
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)

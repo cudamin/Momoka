@@ -16,7 +16,7 @@
   `ItemCommands.Server.cs` 原样提取 `GuardAsync/AskAsync/TellAsync/Root`。
   真正的只读搜索取消和确认后独立写入走真实 Core session、scope、client、FnNas transport；
   只替换 HTTP endpoint，禁止网络备援。
-- 每次编译从当前 `LibraryPage.xaml.cs` 原样提取 `Release/OnNavigatedFrom/SearchSource/ApplySource`。
+- 每次编译从当前 `LibraryPage.xaml.cs` 原样提取 `Release/OnNavigatedFrom/SearchSource/OnSourceChanged/RevealSource/ApplySource`。
   除 MoviePilot panel/VM 外的页面控制器是惰性边界，但接线控制流不抄写、不重新模拟。
 - 搜索键盘回归链接完整的 `LibraryPage.SearchInput.cs`，以编辑框和查询入口为边界，覆盖
   组字确认与显式提交的区分、回车按下漏送时的补提交、原生查询与补提交去重、文字清空、离焦和模板更换。
@@ -81,6 +81,9 @@ Shell 的完整编译另外执行当前树 `src/Momoka.Shell/Momoka.Shell.csproj
   同实例关闭重开、改词显式替代、相同请求防重复、network-complete 但 UI 仍排队等归属。
 - 新查询清旧候选/选择；Primary 关闭保留已选候选，重开清旧选择；旧错误静默但当前失败真实反馈。
   确认后 `Rescrap` 写入独立于搜索令牌，关闭不取消/重放这笔写入。
+- 换来源淡入（2026-12-01 动效审查）：用户经指针或方向键换来源时，新露面的那一格（媒体库结果区、搜索面板那一格或
+  恢复说明）记一次 150ms、6 DIP 的淡入；导航、来源标签加载补发与 `ApplySource` 本身不记。`HomeMotion` 是记账替身，
+  时间轴由 UiMotionTests 证明，真实画面待实屏。旧实现 57/58，唯一失败即此项（换回媒体库没有淡入结果区），改后 58/58。
 - 跑器参数正负分支以及本 README 的关键边界/可用命令一致性。
 
 ## 不可宣称的覆盖

@@ -1680,9 +1680,24 @@ public sealed partial class LibraryPage : Page, IShellContent
             finally { _suppressSourceApply = false; }
             return;
         }
+        // 指针按下或方向键已经先记下这是用户自己的选择；来源标签加载后补发的那一次不算，不播淡入。
+        var chosen = _sourceChosen;
         _sourceChosen = true;
         _pinningSource = false;
         ApplySource();
+        if (chosen) RevealSource();
+    }
+
+    /// <summary>
+    /// 用户换来源后，新露面的那一格（媒体库结果区、搜索面板那一格或恢复说明）从下方 6 DIP 淡入 150ms，
+    /// 与整面墙重新查询落定的那一段同档（2026-12-01 动效审查）。导航、来源标签加载补发与连接变化只走
+    /// <see cref="ApplySource"/>，不播。
+    /// </summary>
+    private void RevealSource()
+    {
+        FrameworkElement shown = !SearchSourceAvailable ? SearchUnavailableSurface
+            : SearchSource == 0 ? EmbyContent : SearchSourceHost;
+        HomeMotion.Reveal(shown, 0, 150, 6);
     }
 
     /// <summary>来源标签第一次真正落定（已加载且选中项就是这次请求的来源）就结束钉定窗口。</summary>
