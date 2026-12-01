@@ -3,10 +3,26 @@ using Momoka.Services;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
-    // The fixture resolves only its narrow settings owner.
+    // Only settings and the optional inert local-library owner can resolve here.
     internal static class FixtureResolution
     {
-        internal static T? GetService<T>(this Momoka.Shell.FlushContainer container) where T : class => container.Settings as T;
+        internal static T? GetService<T>(this Momoka.Shell.FlushContainer container) where T : class =>
+            container.Settings as T ?? container.Libraries as T;
+    }
+}
+
+namespace Momoka.Shell.Services
+{
+    internal sealed class LocalLibraryCoordinator
+    {
+        internal Exception? StopError { get; init; }
+        internal int StopCalls { get; private set; }
+        internal Task StartAsync() => throw new InvalidOperationException("本夹具禁止本地目录监控");
+        internal Task StopAsync()
+        {
+            StopCalls++;
+            return StopError is { } error ? Task.FromException(error) : Task.CompletedTask;
+        }
     }
 }
 
@@ -19,9 +35,10 @@ namespace Momoka.Shell
         internal static int StopSystemWatchCalls { get; private set; }
         internal static void StopSystemWatch() => StopSystemWatchCalls++;
     }
-    internal sealed class FlushContainer(ISettingsService settings) : IDisposable
+    internal sealed class FlushContainer(ISettingsService settings, Services.LocalLibraryCoordinator? libraries) : IDisposable
     {
         internal ISettingsService Settings { get; } = settings;
+        internal Services.LocalLibraryCoordinator? Libraries { get; } = libraries;
         internal bool Disposed { get; private set; }
         public void Dispose() => Disposed = true;
     }
@@ -33,7 +50,12 @@ namespace Momoka.Shell
     internal sealed class InertShutdown
     {
         internal TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal Task ShutdownAsync() => Completion.Task;
+        internal int Calls { get; private set; }
+        internal Task ShutdownAsync()
+        {
+            Calls++;
+            return Completion.Task;
+        }
         internal void Shutdown() { }
     }
     internal sealed partial class FlushAppFixture
@@ -47,10 +69,10 @@ namespace Momoka.Shell
         internal bool Remembered { get; private set; }
         internal InertShutdown ShutdownBoundary { get; }
         internal FlushContainer ContainerBoundary { get; }
-        internal FlushAppFixture(ISettingsService settings)
+        internal FlushAppFixture(ISettingsService settings, Services.LocalLibraryCoordinator? libraries = null)
         {
             _shell = ShutdownBoundary = new();
-            _container = ContainerBoundary = new(settings);
+            _container = ContainerBoundary = new(settings, libraries);
         }
         internal Task Prepare() => PrepareWindowCloseAsync();
         internal void Close() => OnWindowClosed();

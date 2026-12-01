@@ -12,6 +12,7 @@ using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.LocalMedia;
 using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Playback;
@@ -1455,6 +1456,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             Open(typeof(HomePage), new HomeRequest(_services, _libraryViews.ToArray(), _window, OpenSubscription)
             {
                 OpenSubscriptionLibrary = key => GoTo(key),
+                OpenLocalLibrary = id => GoTo(LocalLibraryRequest.Prefix + id),
                 CurrentLibraryViews = () => !_closing && homeScope?.IsCurrent == true && SourcesStamp() == homeSources
                     ? _libraryViews.ToArray() : [],
                 LibraryDirectoryUpdated = (source, views) =>
@@ -1495,6 +1497,18 @@ public sealed partial class ShellPage : UserControl, IShellActions
             if (_moviePilotService?.Available != true) return;
             var request = new MoviePilotSubscriptionsRequest(_moviePilotService, tag, OpenSubscription, OpenMoviePilotMedia);
             Open(typeof(MoviePilotSubscriptionsPage), request, request.Title, tag);
+            return;
+        }
+
+        if (tag.StartsWith(LocalLibraryRequest.Prefix, StringComparison.Ordinal))
+        {
+            var service = _services.GetRequiredService<LocalLibraryCoordinator>();
+            var id = tag[LocalLibraryRequest.Prefix.Length..];
+            var localLibrary = service.Libraries.FirstOrDefault(library => library.Id == id && !string.IsNullOrWhiteSpace(library.SourceDirectory));
+            if (localLibrary is null) return;
+            var request = new LocalLibraryRequest(service, id, _services.GetRequiredService<Platform.ISystemLauncher>(),
+                entry => PlayLocalLibraryEntryAsync(entry), group => OpenLocalLibraryGroupAsync(group));
+            Open(typeof(LocalLibraryPage), request, localLibrary.Name, tag);
             return;
         }
 
@@ -1835,6 +1849,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         if (_services is null) return;
         if (item.IsDisplayOnly) return;
+        if (item.IsLocal)
+        {
+            OpenLocalItem(item);
+            return;
+        }
         if (item.Source is { IsAvailable: false })
         {
             Notify("此媒体所属的账号已退出，请重新登录后打开", InfoBarSeverity.Warning);

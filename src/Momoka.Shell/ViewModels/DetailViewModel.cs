@@ -136,6 +136,12 @@ public sealed partial class DetailViewModel : PageViewModel
     private int _lifetime;
     private bool _syncingSeason;
     private EmbySessionScope? _scope;
+    /// <summary>这一页讲的是本机媒体库里的条目：条目、集列表与图片都读本机，不向服务器要。</summary>
+    private bool _local;
+    private IReadOnlyList<EmbyItem> _localEpisodes = [];
+    private EmbyItem? _localSeries;
+    private LocalLibraryCoordinator? _localState;
+
     private IReadOnlyList<MediaVersion> _versions = [];
     private int _versionGeneration;
     private CancellationTokenSource? _versionLoad;
@@ -2034,7 +2040,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     internal bool CanOpenGenre => SublineGenres.Any(CanOpenGenreValue);
 
-    internal bool CanOpenGenreValue(string genre) => Attached && _detail is { } item
+    internal bool CanOpenGenreValue(string genre) => !_local && Attached && _detail is { } item
         && item.Id == _seed?.Id && item.Source?.Key == _scope!.Key
         && (_scope.Connection.IsPlex ? item.PlexGenres.TryGetValue(genre, out var relation) && relation.IsValid
             : _scope.Connection.SupportsGenreBrowse);
@@ -2128,7 +2134,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     private bool SpreadsBackdrop(EmbyItem item) =>
         (ImmersiveEnabled || item.Type is not (EmbyItemType.Movie or EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode))
-        && ItemArtwork.Hero(item).Count > 0;
+        && (item.IsLocal ? item.LocalBackdropPath.Length > 0 : ItemArtwork.Hero(item).Count > 0);
 
     /// <summary>
     /// Whether 单集 belongs down the page as rows rather than across it as cards. The rule itself is
@@ -2370,7 +2376,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
     public Visibility NotFavoriteVisibility => Show(!Favorite);
 
-    private bool FavoritesApplicable => Attached && _scope!.Connection.SupportsFavorites
+    private bool FavoritesApplicable => Attached && (_local || _scope!.Connection.SupportsFavorites)
         && (_seed ?? _detail)?.TracksUserState == true;
 
     public Visibility FavoriteActionVisibility => Show(FavoritesApplicable);
@@ -2714,7 +2720,7 @@ public sealed partial class DetailViewModel : PageViewModel
     private bool CanToggleWatched => CanAct;
 
     private bool CanFavorite => CanAct && FavoritesApplicable && _detail is { } item
-        && item.Id == _seed?.Id && (item.Source is null || item.Source.Key == _scope!.Key);
+        && item.Id == _seed?.Id && (_local || item.Source is null || item.Source.Key == _scope!.Key);
 
     private bool CanPlay => CanAct && PlayTarget is not null;
 
@@ -2743,7 +2749,24 @@ public sealed partial class DetailViewModel : PageViewModel
     /// parameters, so this single question answers for all of them; past this gate they are dereferenced
     /// with <c>!</c>. <see cref="_seed"/> is a separate question — 「which item」 — and the loads ask both.
     /// </summary>
-    private bool Attached => _active && _settings is not null && _scope?.IsAvailable == true;
+    private bool Attached => _active && _settings is not null && (_scope?.IsAvailable == true || IsLocalVisit);
+
+    /// <summary>本机媒体的访问与服务器访问无关；分成一句，方便只提取父加载链的测试夹具给出固定答案。</summary>
+    private bool IsLocalVisit => _local;
+
+    private void ResetLocalVisit()
+    {
+        _local = false;
+        _localEpisodes = [];
+        _localSeries = null;
+        _localState = null;
+    }
+
+    /// <summary>本机媒体详情页：页面据此切换到本机菜单，已看与收藏保存在本机索引。</summary>
+    public bool IsLocal => _local;
+
+    /// <summary>本机条目所属媒体库；「更多」里的重新刮削用它。</summary>
+    public string LocalLibraryId => _detail?.LocalLibraryId ?? _seed?.LocalLibraryId ?? "";
 
     /// <summary>
     /// The live settings object, read through the service rather than copied: it is one instance for the
@@ -2774,7 +2797,11 @@ public sealed partial class DetailViewModel : PageViewModel
         _active = true;
         _heroCacheTicket = null;
         _heroTiming = null;
-        _scope = images.CaptureScope(request.Item);
+        _local = request.Item.IsLocal;
+        _localEpisodes = request.LocalEpisodes;
+        _localSeries = request.Item.Type == EmbyItemType.Series ? request.Item : null;
+        _localState = _local ? request.Services.GetService(typeof(LocalLibraryCoordinator)) as LocalLibraryCoordinator : null;
+        _scope = _local ? null : images.CaptureScope(request.Item);
         _actions = actions;
         _seed = request.Item;
         _settings = settings;
@@ -2834,6 +2861,12 @@ public sealed partial class DetailViewModel : PageViewModel
             ClearDeletedSubject();
             return;
         }
+        if (IsLocalVisit)
+        {
+            await LoadLocalAsync().ConfigureAwait(true);
+            return;
+        }
+
         var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); ResetBangumiRating(); });
         NavigationTiming.Mark("load-begin");
 
@@ -3025,7 +3058,8 @@ public sealed partial class DetailViewModel : PageViewModel
             ? Media.LocalMediaItems.Sort(ItemDetail.DisplaySeasonEpisodes(episodes, Seasons, picked))
             : episodes);
 
-        EpisodeShelf?.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeCardSubtitle, page, LocalEpisodePoster);
+        EpisodeShelf?.FillDeferred(_shownEpisodes, EpisodesAsList ? null : ItemDetail.EpisodeListInfo, page,
+            ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo, posterPath: LocalEpisodePoster);
         if (EpisodeShelf is { } shelf) shelf.Title = ItemDetail.EpisodeHeading(picked?.Name ?? "");
         EpisodeFocus = page.Type == EmbyItemType.Series
             ? Math.Max(0, ItemDetail.FirstEpisodeIndex(episodes, picked))
@@ -3341,7 +3375,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     private void Apply(EmbyItem item)
     {
-        ObserveSubjectState(item);
+        if (!_local) ObserveSubjectState(item);
         if (item.Id == _seed?.Id && item.Source?.Key == _scope?.Key)
             item.MediaSources.RemoveAll(SourceWasDeleted);
         // 这一趟要不要重取那四张图：<see cref="Preview"/> 刚用卡片那一份起过一次，而完整条目回来时那几个图片标签
@@ -3510,7 +3544,7 @@ public sealed partial class DetailViewModel : PageViewModel
 
         if (Equals(SelectedSource, picked)) ShowSource(picked?.Source);
         else SelectedSource = picked;
-        if (Attached) _ = LoadVersionsAsync(target, generation, _lifetime);
+        if (Attached && !target.IsLocal) _ = LoadVersionsAsync(target, generation, _lifetime);
     }
 
     private async Task LoadVersionsAsync(EmbyItem target, int generation, int lifetime)
@@ -4066,6 +4100,11 @@ public sealed partial class DetailViewModel : PageViewModel
             return;
         }
         if (!Attached || !Fresh(art, item)) return;
+        if (item.IsLocal)
+        {
+            await LoadLocalArtworkAsync(item, art).ConfigureAwait(true);
+            return;
+        }
         NavigationTiming.Mark("art-load-begin");
         _heroTiming = NavigationTiming.Capture();
 
@@ -4425,7 +4464,7 @@ public sealed partial class DetailViewModel : PageViewModel
             _shownEpisodes.Clear();
             _shownEpisodes.AddRange(ItemDetail.DisplaySeasonEpisodes(_episodes, Seasons, value));
             shelf.FillDeferred(_shownEpisodes, ItemDetail.EpisodeListInfo, _detail,
-                ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo);
+                ItemDetail.EpisodeRowTitle, ItemDetail.EpisodeListInfo, posterPath: _local ? LocalEpisodePoster : null);
             EpisodeFocus = 0;
         }
         UpdateEpisodeHeading(value);
@@ -4687,6 +4726,11 @@ public sealed partial class DetailViewModel : PageViewModel
     internal void OpenCard(CardItem card)
     {
         if (!Attached || card.Item.IsDisplayOnly) return;
+        if (_local)
+        {
+            _actions?.OpenItem(card.Item);
+            return;
+        }
         if (card.Scope?.Key != _scope!.Key) return;
         _actions?.OpenItem(card.Item);
     }
@@ -4724,7 +4768,7 @@ public sealed partial class DetailViewModel : PageViewModel
     {
         // The version command removes only a confirmed deleted file from its captured DTO. Refresh
         // local pickers immediately; a failed GET must not leave that vanished version executable.
-        if (Attached && _scope!.Connection.IsFnNas && PlayTarget is { } target
+        if (!_local && Attached && _scope!.Connection.IsFnNas && PlayTarget is { } target
             && _versions.Any(version => ReferenceEquals(version.Item, target) && !target.MediaSources.Contains(version.Source)))
             ShowTarget(target);
         _ = LoadAsync();
@@ -4922,6 +4966,40 @@ public sealed partial class DetailViewModel : PageViewModel
         finally { EndLoad(token); }
     }
 
+    /// <summary>
+    /// 本机条目的图：海报直接读元数据目录，背景图优先用 fanart、没有时退回海报。全部走普通文件读取，
+    /// 不经过服务器图片接口；读不到就安静地空着，页面照常可读可播。
+    /// </summary>
+    private async Task LoadLocalArtworkAsync(EmbyItem item, CancellationTokenSource art)
+    {
+        var posterBytes = await LocalLibraryArtwork.ReadAsync(item.LocalArtworkPath, art.Token).ConfigureAwait(true);
+        if (!Attached || !Fresh(art, item)) return;
+        if (posterBytes.Length > 0)
+        {
+            var poster = await PosterLoader.DecodeAsync(posterBytes, StillDecodeWidth).ConfigureAwait(true);
+            if (poster is not null && Attached && Fresh(art, item)) ShowStill(poster);
+            var colors = await HeroPictureLoader.DecodePixelsAsync(posterBytes, StillColorDecodeWidth, art.Token).ConfigureAwait(true);
+            if (colors is not null && Attached && Fresh(art, item)) RememberStillColor(colors);
+        }
+
+        var heroBytes = item.LocalBackdropPath.Length > 0
+            ? await LocalLibraryArtwork.ReadAsync(item.LocalBackdropPath, art.Token).ConfigureAwait(true)
+            : [];
+        if (heroBytes.Length == 0 || !Attached || !Fresh(art, item)) return;
+        var pixels = await HeroPictureLoader.DecodePixelsAsync(heroBytes, HeroDecodeWidth, art.Token).ConfigureAwait(true);
+        if (pixels is null || !Attached || !Fresh(art, item)) return;
+
+        HeroHeightRatio = pixels.Height / (double)pixels.Width;
+        _heroPixels = pixels;
+        _heroBlurRadius = HeroBlurTarget;
+        var generation = ++_heroBlurGeneration;
+        _heroRendering = true;
+        var rendered = await RenderHeroAsync(pixels, _heroBlurRadius, art.Token, null, null).ConfigureAwait(true);
+        if (rendered is null || !Attached || !Fresh(art, item) || generation != _heroBlurGeneration) return;
+        _heroRendering = false;
+        HeroImage = rendered;
+    }
+
     /// <inheritdoc />
     public override void Cancel()
     {
@@ -4931,6 +5009,7 @@ public sealed partial class DetailViewModel : PageViewModel
         _active = false;
         _actionsReady = false;
         DetachBangumiRating();
+        ResetLocalVisit();
         ResetTrailers();
         ResetExtras();
         _versionLoad?.Cancel();

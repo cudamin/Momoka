@@ -19,14 +19,14 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 - 从 `git rev-parse --show-toplevel` 确认本树，检查分支、HEAD、暂存区和未提交差异。编译、测试、发布及取证都用这一棵树。跨树或相关配置变化时重新核对。
 - 改 C#、XAML 或构建依赖前，读 [编码配置](.editorconfig)、受影响的项目及测试 `.csproj`、[SDK 选择](global.json)、[共享构建属性](Directory.Build.props)和适用的导入文件。还原用[仓库包源](nuget.config)。核对实际选中的 SDK 与前滚策略（仓库工具常用 `$HOME/.dotnet/dotnet.exe`、`py` 与 Windows `powershell`；涉及 `Appx`/WindowsAppRuntime 查询须用 `powershell`）、目标框架和架构（桌面 Shell 为 `x64`），按[开发与验证现行规范](docs/开发与验证.md#现行规范先读这里)运行 Release 构建（历史命令见[标准命令](docs/开发与验证.md#标准命令)）。
-- 新工作树、包源或版本变更先还原；未跟踪的原生库（如 `libmpv-2.dll`）不会自动带入新工作树。脚本从仓库根或显式参数定位工具和产物，工作树、发布目录与 mpv 载荷须为普通路径（禁止符号链接、联接点等 `ReparsePoint`），禁止把开发机绝对路径、用户目录内容或上次的 `bin/obj/artifacts` 当成隐式依赖。缺 SDK、原生库、匿名夹具或外部浏览器时，如实记录缺件及受阻的检查（涉及发布需显式提供与清单一致的 `libmpv-2.dll`）。
+- 新工作树、包源或版本变更先还原；未跟踪的原生库（如 `libmpv-2.dll`）不会自动带入新工作树。脚本从仓库根或显式参数定位工具和产物，工作树、发布目录与 mpv 载荷须为普通路径（禁止符号链接、联接点等 `ReparsePoint`），禁止把开发机绝对路径、用户目录内容或上次的 `bin/obj/artifacts` 当成隐式依赖。缺 SDK、原生库、匿名夹具或外部浏览器时，如实记录缺件及受阻的检查。完整发布需显式提供与清单一致的 `libmpv-2.dll`，只有下方「本地桌面体验」可以不带。
 
 ## 分层与代码风格
 
 | 变更位置 | 必做与禁止 | 验收依据 |
 | --- | --- | --- |
 | Core、Shell | Core 放协议、持久化与无 UI 的业务规则。禁止 Core 引用 Shell、UI 技术栈或框架外运行时程序集。Shell 的 Services、Media、Windowing 禁止回依赖 Views，产品工程禁止依赖测试工程。 | 核对项目引用，用当前编译的程序集运行[架构专项](tests/Momoka.ArchitectureTests/README.md)。 |
-| 页面与服务 | code-behind 处理焦点、输入和纯展示，HTTP、持久化、播放生命周期归服务。普通页面通过 `Attach` 接收依赖（局部既有偏差如 `FilterPanelViewModel` 见架构说明），跨页视频和音乐播放视图模型由[组合根](src/Momoka.Shell/Composition/ShellServices.cs)持有。只为替换、隔离或收窄能力引入接口，小型纯函数就近复用。 | 从正常页面或命令追到生产实现。生命周期变化覆盖离页、重入、释放与重订阅。 |
+| 页面与服务 | code-behind 处理焦点、输入和纯展示，HTTP、持久化、播放生命周期归服务。普通页面通过 `Attach` 接收依赖（局部既有偏差如 `FilterPanelViewModel` 见[架构说明](.claude/skills/momoka-winui-shell/references/architecture.md)），跨页视频和音乐播放视图模型由[组合根](src/Momoka.Shell/Composition/ShellServices.cs)持有。只为替换、隔离或收窄能力引入接口，小型纯函数就近复用。 | 从正常页面或命令追到生产实现。生命周期变化覆盖离页、重入、释放与重订阅。 |
 | 共享能力 | 影视库按四家服务分别实现与验证。MoviePilot、AniBT 跨服务通用。音乐库共用界面和底栏，动作仍按来源能力执行。集成交换链与独占原生窗口/uosc 分管线检查，另区分内置和外部播放后端（自定义 `mpv.conf` 仅内置独占管线可用，集成管线固定关闭只读，外部后端隐藏设置卡片并忽略）。 | 共享模型或 UI 能力变化，同批更新[后端能力矩阵](docs/后端能力矩阵.md)和受影响后端的显隐、契约测试。默认管线查 `AppSettings`，同窗换片查 `InlineSwitch`，自定义配置查 `MpvCustomConfig`。 |
 | 可读性与界面约定 | 用项目命名、字号刻度、主题角色、`Eg*Style`。保留绑定集合身份，刷新时保持选择和滚动。界面文案与无障碍名称同步中英文资源及占位符，保留片名和用户输入的原文。 | 以 `.editorconfig` 和启用的分析器为准；文本用 LF 与末尾换行，PowerShell 脚本带 UTF-8 BOM，其余文本文件禁带 BOM。新增普通控件用 `tools/scan-automation-ids.js` 检查定位，已有 `x:Name` 不重复设同值 ID。模板还须在适用的运行验收中核对 UIA 树。 |
 
@@ -54,7 +54,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 - 新控件类型、新手势/拖拽/弹层/导航、复刻第三方界面或判断样例行为，须查适用版本的官方指南与 Gallery 源码。复用匹配实现，核对 XAML、后台、资源、焦点与生命周期，并在代码注释留固定提交和路径。无匹配样例记录查过的入口。文案、间距、颜色、既有控件或交互模型内的修复按项目既有规范直接改。
 - 优先原生控件、系统资源和平台交互。用户要求与已核实的平台硬限制、官方建议冲突，或要改变已确认的产品例外时，先只读核对版本与依据，再就可行方案、代价和验证办法请用户选择。记录确认的范围与取舍，范围或实质代价变动再确认。硬限制不能靠确认解除。普通实现取舍由 AI 完成，只有用户明确要求才先做 Demo。
-- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片可用亚克力；详情页按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令，亚克力那一档同时退役，`UiSettings` 旧字段只为存档往返保留）。相关外观例外与已确认产品偏离均归口本项。运行验收按[WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
+- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片可用亚克力；详情页按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令，亚克力那一档同时退役，`UiSettings` 旧字段只为存档往返保留）。外观例外与已确认的产品偏离记在本项；交互上的既定例外另见「功能可用性与显隐」（搜索来源栏）和「弹窗」（点外关闭）。运行验收按[WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
 
 ### Fluent 界面验收
 
@@ -68,11 +68,11 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 ### 弹窗
 
-对话框、菜单和交互弹层点外关闭，只返回取消 `None`，保留 `Closing` 防护，禁止触发保存或确认。通用 `ContentDialog` 继承 `EgDialogSurfaceStyle`（特殊内容对话框如 `MoviePilotDownloadDialog` 按测试允许范围显式设置 `DialogDismiss.ClosesOnOutsideClick`），新增派生类型须登记并通过 [DialogChromeTests](tests/Momoka.Tests/DialogChromeTests.cs)。`Flyout`/`MenuFlyout` 保留原生行为，交互 `Popup` 启用 `IsLightDismissEnabled`。
+对话框和交互弹层点外关闭只返回取消（`ContentDialog` 结果为 `None`），保留 `Closing` 防护，禁止触发保存或确认。通用 `ContentDialog` 继承 `EgDialogSurfaceStyle`（特殊内容对话框如 `MoviePilotDownloadDialog` 按测试允许范围显式设置 `DialogDismiss.ClosesOnOutsideClick`）。新增派生类型须在 `src/Momoka.Shell/Theme/Styles.xaml` 按类型登记一行样式（媒体库弹窗继承 `EgLibraryDialogSurfaceStyle` 并加入测试的 `LibraryDialogs`），并通过 [DialogChromeTests](tests/Momoka.Tests/DialogChromeTests.cs)。`Flyout`/`MenuFlyout` 保留原生轻关闭，交互 `Popup` 启用 `IsLightDismissEnabled`。
 
 ## 凭据
 
-- **存储。** 媒体服务、MoviePilot、AniBT、TMDB、字幕、弹幕、代理及网页会话的密码、密钥、Cookie 和令牌均属凭据。客户端持久化须走 `ISecretProtector`／DPAPI。WebView2 自管会话留在受信任来源的安全存储，网页控制台仅向可信服务器来源的 `localStorage` 注入会话。官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/` 仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库；改动密钥或加解密同步 [DandanPlayBuiltIn](src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs) 并在该仓库检出目录运行 `node --test tests/danmaku-credential.test.mjs`。
+- **存储。** 媒体服务、MoviePilot、AniBT、TMDB、字幕、弹幕、代理及网页会话的密码、密钥、Cookie 和令牌均属凭据。客户端持久化须走 `ISecretProtector`／DPAPI。WebView2 自管会话留在受信任来源的安全存储，网页控制台仅向可信服务器来源的 `localStorage` 注入会话。官网仓库 `cudamin/Mmoka-web-cloudflare-` 的 `worker/` 仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库；改动密钥或加解密时，按下方「官网仓库与 Worker」同步 [DandanPlayBuiltIn](src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs) 并运行测试。
 - **传输。** 凭据禁止进入 URL 的任何部分、助手命令、子进程参数、偏好备份、用户错误、日志或报告。使用进程内请求或已验证的进程间通道。发送前核对目的来源，禁止鉴权跨源转发或降级。响应正文、`Location`、Cookie 和 torrent 元数据可含凭据，诊断只留状态、脱敏路径和自建说明。播放器同样适用。协议只支持 URL 凭据时按未支持处理，已有冲突记入台账，禁止延用为新例外。
 - **验收。** 改凭据、重定向、导出、诊断或播放器交接，用唯一的占位令牌走受影响的成功、失败和跨界路径，断言仅授权目的端收到，受影响的禁止出口均无该标记。运行 `py tools/check-report-credentials.py` 检查默认记录，对生成报告另用 `--file` 检查，疑似值必须为零。扫描范围限已知形状，不能替代出口断言。安全问题和暴露处置按 [SECURITY.md](SECURITY.md)记录，禁止在公开记录重现敏感值。
 - **隐私。** 变更网络目的地、发送字段、用户数据存储或导出范围时，说明触发动作、最小必需字段、保存位置与撤销方式，同批更新[中英文隐私说明](PRIVACY.md)。对外提供的日志、截图和样例使用匿名材料，公开前核对服务器、账号、媒体路径和凭据有无泄露。保持项目无遥测、广告和使用统计。
@@ -100,23 +100,25 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 | 级别和触发条件 | 必做检查与通过条件 |
 | --- | --- |
-| 提交级 · 每个逻辑变更 | 编译受影响项目及测试，0 警告、0 错误，运行覆盖改动的用例，核对预期用例确已执行并检查待提交差异。纯文档做内容、链接、命令和格式检查。仅测试或非随包检查工具运行自身受影响的成功与失败路径，不发布应用。 |
-| 批次级 · 日常收尾 | 补齐受影响的编译、单测、格式、架构和脚本检查。日常 UI 默认不跑探针或验收截图；改可见界面的批次只跑受影响分区（`tools/probe-gate.ps1`），红项当批修复或更新断言，全量探针不在日常批次跑。涉及运行产物时，在上述检查及适用的最小加载检查通过且备齐清单一致的 `libmpv-2.dll` 后自动发布本树、刷新快捷方式（缺 `libmpv-2.dll` 时禁止绕过发布，记为受阻）。其余运行验收写入[待交付批次台账](docs/待交付批次.md)，体验刷新不销账。仅合并不触发全量验证、探针或发布。 |
-| 统一交付级 · 用户明确要求统一验证或交付 | 先按目标提交筛选已纳入的未销账批次，在最终整合代码重编译，跑闸门 2（主测试已在同一构建单独通过时，全量回归可加 `-ExcludeSuite Momoka.Tests` 并在 `summary.json` 核对 `excluded`）、受影响的运行检查/探针和截图，完成闸门 3。默认用最终 master，指定分支只记分支结果。只合并目的、条件和预期都相同的检查，每个独有行为仍须验收。 |
-| 四闸全验 · 发新版本、升级依赖或分析器、用户明确要求全验 | 在同一最终代码上完成下列四闸及适用的运行验收。全量探针可与打包并行或单独排期（干净桌面），报告归档 `artifacts/probes/`；以上一次同分区报告为基线，只按新增红阻断，既有红逐条登记，不得笼统称全绿。对外发布另须明确上传授权。任何必需项失败、跳过或未执行都阻断对应交付。 |
+| 提交级 · 每个逻辑变更 | 编译受影响项目及测试，0 警告、0 错误，运行覆盖改动的用例，核对预期用例确已执行并检查待提交差异。纯文档做内容、链接、命令和格式检查。仅测试或非随包检查工具运行自身受影响的成功与失败路径，不发布应用。改应用内探针或自检本身时，当轮运行其受影响的成功与失败路径。 |
+| 批次级 · 日常收尾 | 补齐受影响的编译、单测、格式、架构和脚本检查。日常 UI 默认不跑探针或验收截图；改可见界面的批次只跑受影响分区（`tools/probe-gate.ps1`），红项当批修复或更新断言，全量探针不在日常批次跑。涉及运行产物时，在上述检查及适用的最小加载检查通过后自动发布本树、刷新快捷方式。完整发布需备齐清单一致的 `libmpv-2.dll`，缺 `libmpv-2.dll` 时禁止绕过发布（不得改用 `dotnet publish` 直接出包、手工拷贝或借用他树产物），记为受阻；无播放相关改动的本地桌面体验可改走下方「本地桌面体验」入口。其余运行验收写入[待交付批次台账](docs/待交付批次.md)，体验刷新不销账。仅合并不触发全量验证、探针或发布。 |
+| 统一交付级 · 用户明确要求统一验证或交付 | 先按目标提交筛选已纳入的未销账批次，在最终整合代码跑闸门 1（含 Release 重编译；各分支单独通过不代表合并后的格式与重复率仍达标）和闸门 2（主测试已在同一构建单独通过时，全量回归可加 `-ExcludeSuite Momoka.Tests` 并在 `summary.json` 核对 `excluded`），再跑受影响的运行检查/探针和截图，完成闸门 3。默认用最终 master，指定分支只记分支结果。只合并目的、条件和预期都相同的检查，每个独有行为仍须验收。 |
+| 四闸全验 · 发新版本、升级依赖或分析器、用户明确要求全验 | 在同一最终代码上完成下列四闸及适用的运行验收。全量探针可与打包并行或单独排期（干净桌面），报告归档 `artifacts/probes/`。探针基线只能来自不含本次改动的代码，即上次交付或改动前的同分区报告，或据此用 `-UpdateBaseline` 写下的文件；含本次改动的运行或重试结果不能当基线，新增红禁止直接写入基线。探针以相对基线无新增红为通过，既有红逐条登记，不得笼统称全绿。对外发布另须明确上传授权。任何必需项失败、跳过或未执行都阻断对应交付。 |
 
-**高风险 XAML 最小加载检查。** 首次引用控件基样式、跨资源字典取键或调整字典加载顺序时，体验发布前用匿名隔离入口实际创建受影响页面/弹窗并应用模板，确认当前主题能解析。禁止读取真实设置、登录、播放或写服务器。仅文案、间距和既有样式数值调整可免。无法安全隔离或加载失败时，暂缓体验发布，登记阻碍。改探针或自检工具本身则当轮运行受影响的成功与失败路径。
+**高风险 XAML 最小加载检查。** 首次引用控件基样式、跨资源字典取键或调整字典加载顺序时，体验发布前用匿名隔离入口实际创建受影响页面/弹窗并应用模板，确认当前主题能解析。禁止读取真实设置、登录、播放或写服务器。仅文案、间距和既有样式数值调整可免。无法安全隔离或加载失败时，暂缓体验发布，登记阻碍。
 
 **探针分层。** 批次和统一交付只跑改动覆盖的 `--probe-section` 分区，用 `tools/probe-gate.ps1`（`-Profile` 选预设，或 `-Section` 精确点名）；四闸全验才跑全量。报告写入 `artifacts/probes/`，写明实际分区和未跑项；分区结果不能冒充全量。
+
+**本地桌面体验。** 无播放相关改动时，可用 `tools/publish.ps1 -DesktopPreview -Shortcut` 发布本树并刷新快捷方式，命名同闸门 3，参数、输出目录与互斥选项见[开发与验证现行规范](docs/开发与验证.md#现行规范先读这里)。「播放相关」指需要 libmpv 才能出现或验证的行为，包括起播、播放页与音乐播放栏、音视频输出、字幕与弹幕渲染、着色器与补帧、续播和播放上报；改动覆盖 `playback` 探针分区也算，拿不准时按播放相关处理。体验件允许不带 `libmpv-2.dll`，实际带入时仍校验批准的大小与哈希，其他资源、许可和依赖照常验证。主树 `Momoka.lnk` 只能指向含批准 `libmpv-2.dll` 且通过校验的发布件，缺该 DLL 的体验件只写带 `<中文简述>` 的独立快捷方式。产物只供本地界面体验，不代表闸门 3 或播放检查通过，禁止用于安装包、签名包或对外发行。
 
 | 闸门 | 验收依据 |
 | --- | --- |
 | 1 构建与质量 | `tools/quality.ps1` 是完整入口。用当前源码构建，0 警告、0 错误，各子检查通过。`-SkipBuild` 或 `-SkipDuplication` 仅供定位。架构和重复率预算以实际脚本为准，重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由，禁止为凑指标拆碎清晰逻辑。 |
 | 2 测试 | 当前 Release 测试及 Core 编译成功才可 `--no-build`（含反射夹具时须同编 x64 Release Shell）。主测试退出 0、失败 0、跳过 0。使用 `tools/run-regressions.ps1` 时，离线 `-All` 可能把外部 DOM 记为 `deferred`，完整闸门须用 `-All -IncludeExternal` 实跑，核对 `summary.json` 无延期、跳过、失败及遗漏。主测试已在同一 Release 构建单独通过时，可加 `-ExcludeSuite Momoka.Tests` 排除重复套件；`summary.json` 的 `excluded` 必须与命令行一致，排除只允许用于已单独执行且同一构建的套件。新增主测试接入完整主运行器，独立专项接入[专项清单](tools/regression-suites.json)，按[专项说明](tools/README.Regressions.md)运行。 |
-| 3 发布与快捷方式 | 用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。主树用 `Momoka.lnk`；临时分支通过 `-ShortcutName`（或 `tools/shortcut.ps1`）传 `<中文简述>`，不带 `Momoka-` 前缀，也不带扩展名，仅允许字母、数字、`. _ -`（无空格或标点），`<中文简述>` 用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除且禁止覆盖主树快捷方式。 |
+| 3 发布与快捷方式 | 完整闸门用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过完整 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。上方 `-DesktopPreview` 本地体验不算本闸通过。主树用 `Momoka.lnk`。临时分支用 `-ShortcutName`（直接调用 `tools/shortcut.ps1` 时为 `-Name`）传 `<中文简述>`，用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），不带 `Momoka-` 前缀和扩展名，只含 Unicode 字母（含汉字）、数字和 `._-`，除此之外无空格或标点；回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除。两个脚本的默认名称都是 `Momoka`，分支发布必须显式传名称，禁止写入或覆盖主树快捷方式。 |
 | 4 自检 | 在本次发布件上运行 `tools/selfcheck-diff.ps1`（对照[自检基线](docs/selfcheck-baseline.txt)并调用 `check-report-credentials.py --file` 查凭据），核对失败、缺项和通过降级。`-Log` 只比较既有报告。复核新增、改名或退役的检查后才逐行更新基线，禁止靠接纳失败洗绿。 |
 
-**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。`--probe-section` 读 `shell-probe-scope.txt`，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检默认副屏，单屏回退。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
+**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。分区探针的实际覆盖以日志目录里的 `shell-probe-scope.txt` 为准，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检默认副屏，单屏回退。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
 
 ### 资源占用与等待
 
@@ -132,9 +134,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 ## Git 与协作
 
-本机整理常驻分支只同步主树公共规则与验证入口，不因此带入主树产品改动。主树已迁出的官网仍以官网仓库为维护入口；本分支遗留的 website/ 仅属历史副本，不继续修改或发布，也不作为官网验收依据。
-
-- `master` 是唯一长期主树。`codex/local-library-categories` 是本机整理常驻开发分支：主树暂时移除本机整理时，在该分支独立持续开发；它不按临时分支流程删除，也不自动合并或推送，只有用户明确要求时才合并或上传。其他分支仍按临时分支规则处理。一个工作树同一时间只有一个写入会话，并行开发或主树已有他人/用户未提交改动时用独立工作树。保护已有改动，禁止 `reset` 或用 `checkout/restore` 覆盖工作区。撤销实验先读差异，定点还原本任务内容。
+- `master` 是唯一长期主树。一个工作树同一时间只有一个写入会话，并行开发或主树已有他人/用户未提交改动时用独立工作树。保护已有改动，禁止 `reset` 或用 `checkout/restore` 覆盖工作区。撤销实验先读差异，定点还原本任务内容。
 - 临时分支只在用户明确要求合并时合入 master。未合并保留分支，并在 [PROGRESS](PROGRESS.md) 记录树、分支、提交与待合并状态。用户已明确授权的相同合并或上传无需重复询问。
 - 分支清理只在按内容确认全部进入 master、工作树干净、没有未保留改动或独有提交、且没有其他会话占用后执行。条件齐全立即删除分支快捷方式、临时分支及其工作树。任一项不明则登记待清理。未合并分支禁止删除。
 - 检查通过后只暂存本任务文件或差异，核对 `git diff --cached`，用中文提交并复查实际提交与工作树状态，禁止将 `.gitignore` 排除的截图（`shots/`、`docs/shots/`、`shell.png`）、构建产物与日志（`bin/`、`obj/`、`artifacts/`）、`libmpv-2.dll`、本机环境兜底（`envprobe.props`）或工具私有状态强制纳入版本控制。作者取本机 Git 配置，提交正文不写死协作者模型版本。获明确上传授权后核对 `origin` 为 `https://github.com/cudamin/Momoka.git`，主树推送 `git push origin master`，回读远端。凭据由 Git Credential Manager 管理。

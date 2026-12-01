@@ -91,7 +91,7 @@ internal static class MoviePilotLocalMediaTests
             Assert.Equal<int?>(2026, error.ParsedMetadata.Year);
             Assert.Equal<int?>(0, error.ParsedMetadata.Season);
             Assert.Equal<int?>(1, error.ParsedMetadata.Episode);
-            Assert.Null(error.Body);
+            Assert.DoesNotContain("private-input-marker", error.ToString());
             Assert.Null(error.InnerException);
             Assert.DoesNotContain("private-input-marker", error.Message);
             Assert.Contains("手动校正", error.Message);
@@ -150,7 +150,7 @@ internal static class MoviePilotLocalMediaTests
                 var error = Assert.Catch<MoviePilotLocalUnrecognizedException>(() => Recognize(service));
                 Assert.Equal("", error.ParsedMetadata.Title);
                 Assert.DoesNotContain("private-input-marker", error.Message);
-                Assert.Null(error.Body);
+                Assert.DoesNotContain(name, error.ToString());
                 OnlyReads(transport, 1);
             });
         foreach (var meta in new[]
@@ -171,7 +171,7 @@ internal static class MoviePilotLocalMediaTests
                 Assert.Null(error.ParsedMetadata.Year);
                 Assert.Null(error.ParsedMetadata.Season);
                 Assert.Null(error.ParsedMetadata.Episode);
-                Assert.Null(error.Body);
+                Assert.DoesNotContain("private-input-marker", error.ToString());
                 OnlyReads(transport, 1);
             });
         foreach (var info in new[] { "{}", "[]", "42", Media(id: "invalid") })

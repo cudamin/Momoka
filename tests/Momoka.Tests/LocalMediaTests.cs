@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Momoka.Emby;
@@ -100,6 +102,32 @@ public static class LocalMediaTests
             Assert.False(result.Items.Single().FileDeleted);
             Assert.True(File.Exists(setup.Plan.VideoPath), "无法持久化 pending 状态时不得删视频");
             Assert.Equal(1, setup.Library.Entries.Count);
+        });
+
+        Test("本地媒体库删除：异常索引指向字幕时准备与实际删除均拒绝", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var subtitle = fixture.Write("source/movie.srt", "subtitle");
+            var document = JsonNode.Parse(File.ReadAllText(setup.Index))!.AsObject();
+            var saved = document["Entries"]!.AsArray().Single()!.AsObject();
+            saved["Id"] = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("library\n" + subtitle.ToUpperInvariant())));
+            saved["TargetPath"] = subtitle;
+            saved["Source"]!["Path"] = subtitle;
+            File.WriteAllText(setup.Index, document.ToJsonString());
+
+            var library = new LocalMediaLibrary(setup.Index);
+            var entry = library.Entries.Single();
+            Assert.Throws<IOException>(() => library.PrepareRemoval("library", [entry], fixture.Source, deleteSourceFiles: true));
+
+            var identity = LocalMediaFiles.CaptureForDeletion(setup.Plan.VideoPath, fixture.Source);
+            var snapshot = new LocalMediaRemovalSnapshot(entry.Id, subtitle, fixture.Source, identity);
+            var forgedRequest = new LocalMediaRemovalRequest("library", [entry], [snapshot], deleteSourceFiles: true);
+            var result = library.DeleteSourceFiles(forgedRequest);
+
+            Assert.False(result.Success, "实际删除入口也必须拒绝异常索引中的非视频路径");
+            Assert.True(File.Exists(subtitle), "字幕文件必须保留");
+            Assert.Equal(1, library.Entries.Count, "拒绝后条目仍留在索引");
         });
 
         Test("本地媒体库删除恢复：pending 且源路径缺失时重启移除索引", () =>

@@ -17,6 +17,10 @@ public sealed partial class PlayerViewModel
     // 不复制 SeekHold 的计时轮询，保留一个空收尾以维持真实 Transport 的调用点。
     internal void CancelSeekHold() { }
 
+    // 自然接续夹具只跑服务器路径，误入本机起播须失败。
+    private Task StartLocalPlaybackAsync(EmbyItem item, bool replaceExisting, CancellationToken continuationCancellation) =>
+        throw new InvalidOperationException("自然接续夹具禁止本地媒体播放");
+
     internal PlayerViewModel(FakePlayback playback, MemorySettings settings, EmbySession session, Tape tape)
     {
         _playback = playback;

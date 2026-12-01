@@ -3814,9 +3814,6 @@
   <data name="PlayerPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>返回（Esc）</value>
   </data>
-  <data name="CardPreview_EditSubscription.Content" xml:space="preserve">
-    <value>编辑订阅</value>
-  </data>
   <data name="CoverDialog_Localization10.Text" xml:space="preserve">
     <value>从本机再加一张背景图…</value>
   </data>

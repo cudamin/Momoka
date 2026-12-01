@@ -113,6 +113,22 @@ internal static class LocalMediaLayoutTests
             Assert.Contains("LocalPlaybackTicket", transport);
             Assert.Contains("_playback.PlayLocalAsync(ticket", transport);
         });
+        Test("本机库生命周期接线：注册、普通启动守卫、关窗停止与打开入口均保留", () =>
+        {
+            var services = Source("src/Momoka.Shell/Composition/ShellServices.cs");
+            Assert.Contains("AddSingleton<Momoka.Shell.Services.LocalLibraryCoordinator>()", services);
+            var app = Source("src/Momoka.Shell/App.xaml.cs");
+            Assert.Contains("if (!_options.Tooling && !_options.SelfCheck)", app);
+            Assert.Contains("StartLocalLibrariesAsync(services.GetRequiredService<Services.LocalLibraryCoordinator>())", app);
+            Assert.Contains("await libraries.StopAsync()", app);
+            Assert.Contains("await settings.FlushAsync()", app);
+            var shell = Source("src/Momoka.Shell/Views/ShellPage.xaml.cs");
+            Assert.Contains("if (item.IsLocal)", shell);
+            Assert.Contains("OpenLocalItem(item)", shell);
+            Assert.Contains("new LocalLibraryRequest(service", shell);
+            var home = Source("src/Momoka.Shell/Views/HomePage.xaml.cs");
+            Assert.Contains("Subscriptions.UseLibrary(request.OpenSubscriptionLibrary)", home);
+        });
         Test("设置图标：本机整理有专属语义、诊断通知与控制台可区分", () =>
         {
             var converter = new SettingsCategoryGlyphConverter();

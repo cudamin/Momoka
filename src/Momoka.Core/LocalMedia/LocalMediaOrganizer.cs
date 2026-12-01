@@ -101,16 +101,13 @@ public static partial class LocalMediaOrganizer
                     if (recursive) pending.Push(path);
                     continue;
                 }
-                if (!VideoExtensions.Contains(Path.GetExtension(path))) continue;
+                if (!LocalMediaFiles.IsVideoPath(path)) continue;
                 var file = new FileInfo(path);
                 files.Add(new(path, file.Length, file.LastWriteTimeUtc) { RootPath = root });
             }
         }
         return Array.AsReadOnly(files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToArray());
     }
-
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
-    { ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".m4v", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg", ".flv" };
 
     private static bool Inside(string path, string root) => path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);

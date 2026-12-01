@@ -167,7 +167,7 @@ internal static class UiLanguageTests
                     UiText.Format("重新识别 {0} 失败：{1}", file, UiText.Translate("识别已停止")));
                 Assert.Equal("4 categories", UiText.Format("{0} 个分类", 4));
                 Assert.Equal("Season 2", UiText.Format("第 {0} 季", 2));
-                Assert.Equal("Episode 7", UiText.Format("第 {0} 集", 7));
+                Assert.Equal("Ep. 7", UiText.Format("第 {0} 集", 7));
                 UiText.Language = UiLanguages.Chinese;
                 Assert.Equal("已重新识别 " + file + "；请核对预览后再确认入库。",
                     UiText.Format("已重新识别 {0}；请核对预览后再确认入库。", file));

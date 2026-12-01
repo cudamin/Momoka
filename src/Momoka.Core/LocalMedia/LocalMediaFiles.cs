@@ -12,6 +12,8 @@ namespace Momoka.LocalMedia;
 internal sealed class LocalMediaFiles : IDisposable
 {
     private const string PathChoice = "请选择 Windows 绝对路径：本机盘符（如 C:\\媒体）或网络共享（如 \\\\服务器\\共享\\媒体）；不能使用设备路径、相对路径或上级跳转";
+    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    { ".mkv", ".mp4", ".avi", ".mov", ".wmv", ".m4v", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg", ".flv" };
     private readonly List<IDisposable> _leases = [];
     private readonly HashSet<string> _directories = new(StringComparer.OrdinalIgnoreCase);
 
@@ -29,6 +31,8 @@ internal sealed class LocalMediaFiles : IDisposable
     }
 
     /// <summary>UNC 共享或映射的网络盘。路径无效时返回 false，只用于能力判断，不代替 <see cref="FullPath"/> 校验。</summary>
+    internal static bool IsVideoPath(string path) => VideoExtensions.Contains(Path.GetExtension(path));
+
     internal static bool IsNetwork(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || IsDevicePath(path)) return false;
@@ -134,6 +138,7 @@ internal sealed class LocalMediaFiles : IDisposable
     /// <summary>捕获普通源文件身份，用于确认框打开期间拒绝同路径替换。</summary>
     internal static LocalMediaFileIdentity CaptureForDeletion(string path, string root)
     {
+        RequireVideo(path);
         path = FullPath(path);
         root = FullPath(root);
         if (!LocalMediaLibrary.IsWithin(path, root)) throw new IOException("媒体文件不在当前媒体库目录内，已拒绝删除。");
@@ -153,6 +158,7 @@ internal sealed class LocalMediaFiles : IDisposable
     /// <summary>按已确认的文件身份删除普通视频；持有源目录和文件句柄，避免路径重解析与同路径替换。</summary>
     internal static void DeleteForDeletion(string path, string root, LocalMediaFileIdentity expected)
     {
+        RequireVideo(path);
         path = FullPath(path);
         root = FullPath(root);
         if (!LocalMediaLibrary.IsWithin(path, root)) throw new IOException("媒体文件不在当前媒体库目录内，已拒绝删除。");
@@ -172,6 +178,11 @@ internal sealed class LocalMediaFiles : IDisposable
             if (!SetFileInformationByHandle(handle, 4, disposition, 1)) Throw(Marshal.GetLastPInvokeError());
         }
         finally { Marshal.FreeHGlobal(disposition); }
+    }
+
+    private static void RequireVideo(string path)
+    {
+        if (!IsVideoPath(path)) throw new IOException("只允许永久删除受支持的视频文件，已拒绝删除。");
     }
 
     private static SafeFileHandle OpenForDeletion(string path)

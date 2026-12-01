@@ -3793,9 +3793,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="PlayerPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Back (Esc)</value>
   </data>
-  <data name="CardPreview_EditSubscription.Content" xml:space="preserve">
-    <value>Edit subscription</value>
-  </data>
   <data name="CoverDialog_Localization10.Text" xml:space="preserve">
     <value>Add a backdrop from this computer…</value>
   </data>
