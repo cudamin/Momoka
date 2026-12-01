@@ -94,11 +94,15 @@ internal static class FluentStageFiveTests
             Assert.Equal("12,8", SetterValue(creditStyle, "Padding"));
             Assert.Equal("{StaticResource EgSearchCornerRadius}", SetterValue(creditStyle, "CornerRadius"));
 
+            // 2026-12-01 沉浸光幕：左侧那块圆角银幕面板随分栏退役，登录页不再有卡片容器；输入框、下拉键和
+            // 两档按钮同用搜索框那一档圆角。
             var signIn = Read("src/Momoka.Shell/Views/SignInPage.xaml");
-            Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)Named(signIn, "WelcomePanel").Attribute("CornerRadius"));
             Assert.Equal("48", SetterValue(KeyedStyle(signIn, "SignInPrimaryButtonStyle"), "MinHeight"));
             Assert.Equal("{StaticResource EgSearchCornerRadius}", SetterValue(KeyedStyle(signIn, "SignInPrimaryButtonStyle"), "CornerRadius"));
-            Assert.Equal("{StaticResource EgSearchCornerRadius}", SetterValue(KeyedStyle(signIn, "SignInSecondaryButtonStyle"), "CornerRadius"));
+            Assert.Equal("{StaticResource EgSearchCornerRadius}", SetterValue(KeyedStyle(signIn, "SignInSubtleButtonStyle"), "CornerRadius"));
+            var signInRadii = signIn.Descendants().Attributes("CornerRadius").ToList();
+            Assert.True(signInRadii.Count > 0 && signInRadii.All(radius => radius.Value == "{StaticResource EgSearchCornerRadius}"),
+                "登录页的输入框与按钮不在同一档圆角上");
         });
 
         Test("设置二级页统一：十个宿主子页共用边距、48x48徽章、26px标题，飞牛页无裸AccentButton或On/Off残留", () =>

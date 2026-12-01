@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  A full-height cinema entrance: a theme-aware screen on the left and a quiet form on the right.
-  At compact widths the screen becomes a small brand header; the form keeps its own scroll viewport
-  so long user lists and errors remain reachable even in short windows.
+  沉浸光幕（2026-12-01 用户从三版里选定「沉浸光幕居中」）：主题色的光从窗口顶边打下来，图标、字标和
+  表单在光下居中排成一列。所有窗宽同一套版式，不再有 1000 DIP 的左右分栏；整列在自己的滚动视口里，
+  短窗中长用户列表和错误条仍够得着。光只用本地画刷：连上服务器之前没有剧照可用，而上一个账号缓存的
+  海报属于那个账号，不能拿来铺登录页。
 
   The shell retains this UserControl across sign-in/sign-out. State and commands stay in the view
   model; input bindings update on every keystroke because Enter can arrive before focus changes.
@@ -15,7 +16,9 @@
 
     <UserControl.Resources>
         <ResourceDictionary>
-            <!-- Local aliases keep the native button states on the same palette as the screen. -->
+            <!-- Local aliases keep the native button states on the same palette as the screen.
+                 SignInGlowOpacity 是光幕整层的浓度：高对比度那本归零，系统配色下不叠装饰光。
+                 SignInSubtleButtonBorderBrush 让两颗文字键在高对比度下仍有系统边框。 -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
                     <StaticResource x:Key="AccentButtonBackground" ResourceKey="EgAccentBrush" />
@@ -24,6 +27,8 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
+                    <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <StaticResource x:Key="AccentButtonBackground" ResourceKey="EgAccentBrush" />
@@ -32,6 +37,8 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
+                    <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <StaticResource x:Key="AccentButtonBackground" ResourceKey="EgAccentBrush" />
@@ -40,6 +47,8 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
+                    <x:Double x:Key="SignInGlowOpacity">0</x:Double>
+                    <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <Style x:Key="SignInPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
@@ -48,10 +57,13 @@
                 <Setter Property="Foreground" Value="{ThemeResource EgTextOnAccentBrush}" />
                 <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
             </Style>
-            <Style x:Key="SignInSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgSecondaryButtonStyle}">
-                <Setter Property="MinHeight" Value="44" />
+            <!-- 次一档的两颗键（发现局域网服务器、换个服务器）：静止时只有字，悬停、按下与禁用仍由原生按钮
+                 模板换上控件面，焦点框不变。整页只留「连接／登录」一颗实心强调色键。 -->
+            <Style x:Key="SignInSubtleButtonStyle" TargetType="Button" BasedOn="{StaticResource EgSecondaryButtonStyle}">
+                <Setter Property="MinHeight" Value="40" />
                 <Setter Property="CornerRadius" Value="{StaticResource EgSearchCornerRadius}" />
-                <Setter Property="Background" Value="{ThemeResource EgWindowBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SignInSubtleButtonBorderBrush}" />
             </Style>
             <DataTemplate x:Key="UserTemplate" x:DataType="emby:EmbyUser">
                 <Grid ColumnSpacing="12" Padding="0,4">
@@ -78,102 +90,74 @@
     </UserControl.Resources>
 
     <Grid x:Name="SignInRoot" Background="Transparent">
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup>
-                <VisualState x:Name="CompactWelcome">
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="0" />
-                    </VisualState.StateTriggers>
-                </VisualState>
-                <VisualState x:Name="WideWelcome">
-                    <VisualState.StateTriggers>
-                        <AdaptiveTrigger MinWindowWidth="1000" />
-                    </VisualState.StateTriggers>
-                    <VisualState.Setters>
-                        <Setter Target="FormColumn.Width" Value="440" />
-                        <Setter Target="WelcomePanel.(Grid.RowSpan)" Value="2" />
-                        <Setter Target="WelcomePanel.Background" Value="{ThemeResource EgAccentSoftBrush}" />
-                        <Setter Target="WelcomePanel.Padding" Value="40" />
-                        <Setter Target="WelcomePanel.MaxWidth" Value="2000" />
-                        <Setter Target="WelcomePanel.Margin" Value="0" />
-                        <Setter Target="WelcomeArt.Visibility" Value="Visible" />
-                        <Setter Target="BrandCaption.Visibility" Value="Visible" />
-                        <Setter Target="BrandRow.(Grid.Row)" Value="2" />
-                        <Setter Target="BrandMark.VerticalAlignment" Value="Top" />
-                        <Setter Target="BrandMark.HorizontalAlignment" Value="Left" />
-                        <Setter Target="BrandMark.Margin" Value="0" />
-                        <Setter Target="BrandRow.Margin" Value="0" />
-                        <Setter Target="BrandWordmark.Style" Value="{StaticResource EgDisplayTitleStyle}" />
-                        <Setter Target="FormScroll.(Grid.Row)" Value="0" />
-                        <Setter Target="FormScroll.(Grid.RowSpan)" Value="2" />
-                        <Setter Target="FormScroll.(Grid.Column)" Value="1" />
-                        <Setter Target="FormScroll.Margin" Value="40,0,-28,0" />
-                        <Setter Target="SignInLayout.Margin" Value="28,48,28,28" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
+        <!--
+          整页的底（SignInCanvas）：与浏览态 ShellPage.ContentHost 同一支 EgCanvasBrush（窗口色 60%，Mica 仍透上来
+          40%）。登录页露面时外壳把 ContentHost 整块收起，两层不会叠成 84%。不铺这一层，说明文字直接压在被壁纸
+          染过的 Mica 上：2026-12-01 实屏浅色加深色壁纸，次要字只有 4.05:1，叠上光幕最低 3.87:1。
+        -->
+        <Border x:Name="SignInCanvas" Background="{ThemeResource EgCanvasBrush}" IsHitTestVisible="False" />
 
-        <Grid x:Name="SignInLayout" Margin="24,48,24,24">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition x:Name="FormColumn" Width="0" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+        <!--
+          光幕（WelcomeArt）：两层原生径向画刷，圆心都在页面顶边中点。宽的一层把上半窗染上主题色，窄的
+          一层是落在图标上的那束光。整层铺满整页（连同标题栏那一行，光从窗口顶边进来），不收命中、不进
+          读屏树。颜色由 PaintGlow 按当前主题上墨：五套深色色板共用一本 Dark 字典，换色板时 ThemeResource
+          不会重算，所以这里只写透明占位。画刷写法同 Gallery
+          Samples/RadialGradientBrush/RadialGradientBrushPage.xaml，v2.9.3 /
+          commit 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7（与 HomeBanner 指针柔光同一份样例）。
+        -->
+        <Grid x:Name="WelcomeArt" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+            Opacity="{ThemeResource SignInGlowOpacity}">
+            <Rectangle>
+                <Rectangle.Fill>
+                    <RadialGradientBrush x:Name="WelcomeWashBrush" Center="0.5,0" GradientOrigin="0.5,0"
+                        RadiusX="0.8" RadiusY="0.7" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
+                        <GradientStop Offset="0" Color="Transparent" />
+                        <GradientStop Offset="0.35" Color="Transparent" />
+                        <GradientStop Offset="0.7" Color="Transparent" />
+                        <GradientStop Offset="1" Color="Transparent" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <RadialGradientBrush x:Name="WelcomeBeamBrush" Center="0.5,0" GradientOrigin="0.5,0"
+                        RadiusX="0.3" RadiusY="0.5" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
+                        <GradientStop Offset="0" Color="Transparent" />
+                        <GradientStop Offset="0.5" Color="Transparent" />
+                        <GradientStop Offset="1" Color="Transparent" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
 
-            <Grid x:Name="WelcomePanel" CornerRadius="{StaticResource EgCardCornerRadius}" MaxWidth="360" Margin="0,0,0,24">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Image x:Name="BrandMark" Source="ms-appx:///app-icon.png"
-                    Width="40" Height="40" HorizontalAlignment="Left"
-                    AutomationProperties.AccessibilityView="Raw" />
-
-                <!-- One large projected screen, drawn locally. The nested apertures create depth
-                     without borrowing artwork from a server the user has not connected to yet. -->
-                <Viewbox x:Name="WelcomeArt" Grid.Row="1" Margin="-12,24,-12,24" MaxWidth="640"
-                    Visibility="Collapsed" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-                    <Grid Width="480" Height="360">
-                        <Path Data="M 24,64 L 456,20 L 456,340 L 24,296 Z"
-                            Fill="{ThemeResource EgWindowBrush}" Opacity="0.32" />
-                        <Path Data="M 24,64 L 456,20 L 456,340 L 24,296 Z"
-                            Stroke="{ThemeResource EgAccentMutedBrush}" StrokeThickness="1" />
-                        <Path Data="M 58,84 L 420,49 L 420,311 L 58,276 Z"
-                            Stroke="{ThemeResource EgAccentMutedBrush}" StrokeThickness="1" />
-                        <Path Data="M 92,104 L 384,78 L 384,282 L 92,256 Z"
-                            Stroke="{ThemeResource EgAccentMutedBrush}" StrokeThickness="1" />
-                        <Path Data="M 126,124 L 348,107 L 348,253 L 126,236 Z"
-                            Fill="{ThemeResource EgWindowBrush}" Opacity="0.7" />
-                        <Path Data="M 126,124 L 348,107 L 348,253 L 126,236 Z"
-                            Stroke="{ThemeResource EgAccentBrush}" StrokeThickness="1" />
-                        <Path Data="M 207,137 L 275,180 L 207,223 Z"
-                            Fill="{ThemeResource EgAccentBrush}" />
-                    </Grid>
-                </Viewbox>
-
-                <StackPanel x:Name="BrandRow" Margin="52,0,0,0" VerticalAlignment="Center" Spacing="10">
-                    <TextBlock x:Name="BrandWordmark" Text="Momoka" Style="{StaticResource EgSectionTitleStyle}"
-                        Foreground="{ThemeResource EgTextBrush}" />
-                    <TextBlock x:Name="BrandCaption" x:Uid="SignInPage_WelcomeNote" Visibility="Collapsed"
-                        Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-                </StackPanel>
-            </Grid>
-
-            <ScrollView x:Name="FormScroll" Grid.Row="1" Margin="0,0,-24,0" VerticalScrollBarVisibility="Auto"
+        <Grid x:Name="SignInLayout" Margin="0,48,0,0">
+            <!-- 上下内边距只在整列放不下、要滚动时才看得出来。留 8：最小窗口 600×560、带两条保存服务器时
+                 地址页仍要一屏放下，从滚到底的账号页点「换个服务器」回来才落在顶上（视口把偏移夹回 0）；
+                 留 24 时地址页比视口高 22 DIP，回来停在半截（2026-12-01 探针 offset=22/22）。 -->
+            <ScrollView x:Name="FormScroll" VerticalScrollBarVisibility="Auto"
                 SizeChanged="OnFormViewportSizeChanged" HorizontalContentAlignment="Stretch">
-                <Border x:Name="SignInCard" MaxWidth="360" HorizontalAlignment="Stretch" Margin="0,0,20,0" Padding="0,24">
+                <Border x:Name="SignInCard" MaxWidth="360" HorizontalAlignment="Stretch" Margin="24,0" Padding="0,8">
                     <StackPanel x:Name="FormContent" Spacing="24" VerticalAlignment="Center">
+                        <!-- 品牌一组：真实应用图标、字标和原有那句短说明，居中站在光束下。 -->
+                        <StackPanel x:Name="WelcomePanel" Spacing="14" Margin="0,0,0,12">
+                            <Image x:Name="BrandMark" Source="ms-appx:///app-icon.png"
+                                Width="64" Height="64" HorizontalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel x:Name="BrandRow" Spacing="6">
+                                <TextBlock x:Name="BrandWordmark" Text="Momoka" Style="{StaticResource EgSectionTitleStyle}"
+                                    HorizontalAlignment="Center" />
+                                <TextBlock x:Name="BrandCaption" x:Uid="SignInPage_WelcomeNote"
+                                    Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgTextBrush}"
+                                    TextAlignment="Center" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+
                         <StackPanel Spacing="10">
                             <TextBlock Text="{x:Bind ViewModel.FormTitle, Mode=OneWay}"
-                                Style="{StaticResource EgPageTitleStyle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind ViewModel.Caption, Mode=OneWay}"
-                                Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}"
-                                TextWrapping="Wrap" />
+                                Style="{StaticResource EgPageTitleStyle}" TextAlignment="Center" TextWrapping="Wrap" />
+                            <TextBlock x:Name="FormCaption" Text="{x:Bind ViewModel.Caption, Mode=OneWay}"
+                                Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextBrush}"
+                                TextAlignment="Center" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <ProgressBar IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
@@ -222,8 +206,8 @@
                             <Button x:Uid="SignInPage_ButtonA1"
                                 AutomationProperties.AutomationId="SignInDiscoverButton"
                                 Command="{x:Bind ViewModel.DiscoverCommand}"
-                                HorizontalAlignment="Stretch" Style="{StaticResource SignInSecondaryButtonStyle}">
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                HorizontalAlignment="Center" Style="{StaticResource SignInSubtleButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
                                     <FontIcon Glyph="&#xE968;" />
                                     <TextBlock x:Uid="SignInPage_TextBlock3" />
                                 </StackPanel>
@@ -271,6 +255,7 @@
                             <TextBlock
                                 FontWeight="SemiBold"
                                 Text="{x:Bind ViewModel.ServerLabel, Mode=OneWay}"
+                                TextAlignment="Center"
                                 TextTrimming="CharacterEllipsis" />
 
                             <ListView
@@ -303,7 +288,8 @@
                                 PreviewKeyDown="OnCredentialKeyDown"
                                 Password="{x:Bind ViewModel.Password, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                            <CheckBox x:Uid="SignInPage_CheckBox4" AutomationProperties.AutomationId="SignInRememberBox" IsChecked="{x:Bind ViewModel.Remember, Mode=TwoWay}" />
+                            <CheckBox x:Uid="SignInPage_CheckBox4" AutomationProperties.AutomationId="SignInRememberBox"
+                                HorizontalAlignment="Center" IsChecked="{x:Bind ViewModel.Remember, Mode=TwoWay}" />
 
                             <StackPanel Spacing="10">
                                 <Button
@@ -315,7 +301,7 @@
                                 <!-- Not gated on Busy, unlike the other three: this is how a connect that is
                                      going nowhere gets abandoned. -->
                                 <Button x:Uid="SignInPage_Button5" AutomationProperties.AutomationId="SignInBackButton"
-                                    HorizontalAlignment="Stretch" Style="{StaticResource SignInSecondaryButtonStyle}"
+                                    HorizontalAlignment="Center" Style="{StaticResource SignInSubtleButtonStyle}"
                                     Command="{x:Bind ViewModel.BackToAddressCommand}" />
                             </StackPanel>
                         </StackPanel>

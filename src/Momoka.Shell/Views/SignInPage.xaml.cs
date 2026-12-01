@@ -7,7 +7,9 @@ using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.ViewModels;
+using Momoka.Theming;
 using Windows.System;
+using Windows.UI;
 
 namespace Momoka.Shell.Views;
 
@@ -18,9 +20,10 @@ namespace Momoka.Shell.Views;
 /// Put the caret in a box, because focus belongs to an element and the view model can only
 /// name which one — see <see cref="SignInFocus"/>; decide what Enter means in each of the two boxes,
 /// which is a keystroke and never reaches a view model; fill the 已保存的服务器 flyout, because a
-/// <c>MenuFlyout</c> is not an items control and has no <c>ItemsSource</c> to bind; and detach the
+/// <c>MenuFlyout</c> is not an items control and has no <c>ItemsSource</c> to bind; detach the
 /// address box's stock clear button, a template part the markup cannot reach — see
-/// <see cref="DetachClearButton"/>.
+/// <see cref="DetachClearButton"/>; and paint the light over the page in the current theme's accent —
+/// see <see cref="PaintGlow"/>.
 /// </para>
 /// <para>
 /// Still a <c>UserControl</c> rather than a <c>Page</c>, for the reason the markup gives: the shell keeps
@@ -30,6 +33,26 @@ namespace Momoka.Shell.Views;
 /// </summary>
 public sealed partial class SignInPage : UserControl
 {
+    /// <summary>
+    /// 光幕两层各个停点相对峰值的比例，与 XAML 里那两支画刷的 GradientStop 一一对应：宽的一层（Wash）把
+    /// 上半窗染上主题色，窄的一层（Beam）是落在图标上的那束光。
+    /// </summary>
+    private static readonly double[] WashFalloff = [1, 0.55, 0.18, 0];
+
+    private static readonly double[] BeamFalloff = [1, 0.35, 0];
+
+    /// <summary>
+    /// 两层的峰值浓度，按深浅分两档。浅色那档只能很薄：浅色的次要字压在画布上本来就只比 4.5:1 高一点，
+    /// 说明文字那一带的光幕把这点余量吃掉就不合格了（实测见探针「登录页两步流程」的对比度那一条）。
+    /// </summary>
+    private const double WashPeakDark = 0.30;
+
+    private const double WashPeakLight = 0.05;
+
+    private const double BeamPeakDark = 0.22;
+
+    private const double BeamPeakLight = 0.04;
+
     public SignInPage()
     {
         // Constructed with the page rather than on attach, so x:Bind never has a null root; the same
@@ -37,6 +60,7 @@ public sealed partial class SignInPage : UserControl
         // over afterwards would leave every one of them showing nothing until a property changed.
         ViewModel = new SignInViewModel();
         InitializeComponent();
+        PaintGlow();
 
         ViewModel.FocusRequested += FocusOn;
 
@@ -51,10 +75,18 @@ public sealed partial class SignInPage : UserControl
         // Prepare runs before the window is shown, where focus has nowhere to go yet.
         Loaded += (_, _) =>
         {
+            // 不在树上的这段时间可能换过主题：进树时先按当前主题补一遍墨，再接上之后的每一次。
+            ThemeHost.Changed -= OnThemeChanged;
+            ThemeHost.Changed += OnThemeChanged;
+            PaintGlow();
             HomeMotion.Reveal(SignInLayout);
             FocusOn(ViewModel.NextFocus());
         };
-        Unloaded += (_, _) => HomeMotion.Stop(SignInLayout);
+        Unloaded += (_, _) =>
+        {
+            ThemeHost.Changed -= OnThemeChanged;
+            HomeMotion.Stop(SignInLayout);
+        };
 
         // The address rides centred in the box (TextAlignment=Center in the markup), but the stock
         // TextBox template parks a 30-wide clear button in an Auto grid column beside the text host,
@@ -118,6 +150,33 @@ public sealed partial class SignInPage : UserControl
     // at least one viewport of height: short forms centre, while long forms retain natural scrolling.
     private void OnFormViewportSizeChanged(object sender, SizeChangedEventArgs e) =>
         SignInCard.MinHeight = e.NewSize.Height;
+
+    private void OnThemeChanged(UiTheme theme) => PaintGlow();
+
+    /// <summary>
+    /// 给光幕上墨：两层都取当前主题的强调色，只按停点改浓度，所以从光心到边缘只变淡、不变色。颜色不写进
+    /// XAML，是因为 <see cref="ThemeHost"/> 换色板时改的是画刷自身的颜色，五套深色色板之间切换不会让
+    /// ThemeResource 重算。高对比度不在这里判断：本页 HighContrast 字典把整层浓度（SignInGlowOpacity）归零。
+    /// </summary>
+    private void PaintGlow()
+    {
+        var theme = ThemeHost.Current;
+        var accent = ThemeHost.ToColor(theme.Colors.Accent);
+        Paint(WelcomeWashBrush, accent, theme.IsDark ? WashPeakDark : WashPeakLight, WashFalloff);
+        Paint(WelcomeBeamBrush, accent, theme.IsDark ? BeamPeakDark : BeamPeakLight, BeamFalloff);
+    }
+
+    private static void Paint(RadialGradientBrush brush, Color accent, double peak, double[] falloff)
+    {
+        // 换掉停点而不是改停点的 Color。2026-12-01 首轮实屏：原地改颜色时，换到哪套主题光幕都还是构造时上的
+        // 那道午夜蓝；换成新停点后屏上立刻跟着重画。这是实测结论，那次取不到 WinUI 源码，机制没有核实。
+        for (var index = 0; index < brush.GradientStops.Count; index++)
+        {
+            var color = accent;
+            color.A = (byte)Math.Round(byte.MaxValue * peak * falloff[index]);
+            brush.GradientStops[index] = new GradientStop { Offset = brush.GradientStops[index].Offset, Color = color };
+        }
+    }
 
     /// <summary>
     /// Puts the caret where the view model asked. Named for the action rather than called <c>Focus</c>,
