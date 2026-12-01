@@ -57,6 +57,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
     private const int SeriesGlyph = 0xE7F4;
     private const int FolderGlyph = 0xE8B7;
     private const int PersonGlyph = 0xE77B;
+    /// <summary>音符：与曲目行、音乐播放栏没有封面时的占位同一颗。</summary>
+    private const int MusicGlyph = 0xE8D6;
 
     private readonly EmbyItem _item;
 
@@ -744,13 +746,17 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     public Visibility NoteVisibility => Show(Note.Length > 0);
 
-    /// <summary>Drawn behind the poster, so an item with no artwork still looks deliberate.</summary>
+    /// <summary>
+    /// Drawn behind the poster, so an item with no artwork still looks deliberate. Albums and tracks get the
+    /// music note and artists the person glyph; a music video is still a video.
+    /// </summary>
     public string Glyph => char.ConvertFromUtf32(_item.Type switch
     {
         EmbyItemType.Series or EmbyItemType.Season or EmbyItemType.Episode => SeriesGlyph,
         EmbyItemType.BoxSet or EmbyItemType.Folder or EmbyItemType.CollectionFolder
             or EmbyItemType.Playlist => FolderGlyph,
-        EmbyItemType.Person => PersonGlyph,
+        EmbyItemType.Person or EmbyItemType.MusicArtist => PersonGlyph,
+        EmbyItemType.MusicAlbum or EmbyItemType.Audio => MusicGlyph,
         _ => MovieGlyph
     });
 

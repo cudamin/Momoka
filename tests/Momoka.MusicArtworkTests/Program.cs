@@ -80,6 +80,27 @@ internal static class MusicArtworkProgram
                 Assert.Equal(0, ImageArrivalFade.Living);
             });
 
+        // 没有封面时垫在卡底的那颗字形（2026-12-01 审查：音乐墙上的专辑一律垫着电影胶片）。
+        // 曲目和专辑是音符，与曲目行、音乐播放栏的占位同一颗；艺术家是人像；音乐视频仍按视频算。
+        Case("音乐占位字形：曲目和专辑是音符、艺术家是人像", async () =>
+        {
+            await using var fixture = new CardImageFixture();
+            foreach (var (type, glyph) in new[]
+            {
+                (EmbyItemType.Audio, 0xE8D6),
+                (EmbyItemType.MusicAlbum, 0xE8D6),
+                (EmbyItemType.MusicArtist, 0xE77B),
+                (EmbyItemType.MusicVideo, 0xE8B2),
+                (EmbyItemType.Playlist, 0xE8B7)
+            })
+            {
+                var card = new CardItem(fixture.Scope.Bind(new EmbyItem { Id = "glyph-" + type, Type = type }),
+                    fixture.Images, MusicCatalog.WallTileWidth, aspect: 1);
+                // 私用区字符印出来是空白，按码位比，失败时读得出是哪一颗。
+                Assert.Equal($"U+{glyph:X4}", $"U+{char.ConvertToUtf32(card.Glyph, 0):X4}", type);
+            }
+        });
+
         Case("音乐图片：回收幻影不清掉图片且重复 Loaded 不双发", async () =>
         {
             await using var f = new CardImageFixture();
