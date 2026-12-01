@@ -1,45 +1,21 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using Momoka.Playback;
+using static Momoka.Tests.TestHarness;
 
-namespace Momoka.Tests;
+namespace Momoka.Tests.PlaybackSourceRevocation;
 
-internal static class Program
+/// <summary>R044：播放所属 scope 撤销时的准备、运行、交接与收尾。说明见 README.PlaybackSourceRevocation.md。</summary>
+internal static class PlaybackSourceRevocationTests
 {
-    private static readonly List<(string Name, Func<Task> Run)> Cases = [];
-
-    private static async Task<int> Main(string[] args)
+    public static void Register()
     {
-        if (args.Length != 0) throw new AssertionException("本项目只运行 R044 独立专项");
         RegisterPreparation();
         RegisterRunning();
         RegisterReplacement();
         RegisterShutdown();
-        var failures = new List<(string Name, Exception Error)>();
-        var stopwatch = Stopwatch.StartNew();
-        foreach (var test in Cases)
-        {
-            try
-            {
-                await test.Run();
-                Console.WriteLine("  通过  " + test.Name);
-            }
-            catch (Exception error)
-            {
-                failures.Add((test.Name, error));
-                Console.WriteLine("  失败  " + test.Name);
-            }
-        }
-        foreach (var failure in failures)
-        {
-            Console.WriteLine("── " + failure.Name);
-            Console.WriteLine(failure.Error is AssertionException ? failure.Error.Message : failure.Error.ToString());
-        }
-        Console.WriteLine($"共 {Cases.Count} 项，通过 {Cases.Count - failures.Count}，失败 {failures.Count}，跳过 0，用时 {stopwatch.ElapsedMilliseconds} ms");
-        return failures.Count == 0 ? 0 : 1;
     }
 
-    private static void Case(string name, Func<Task> run) => Cases.Add(("R044 " + name, run));
+    private static void Case(string name, Func<Task> run) => Test("R044 " + name, run);
 
     private static void RegisterPreparation()
     {

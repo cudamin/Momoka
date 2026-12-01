@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using Momoka.Playback;
 
-namespace Momoka.Tests;
+namespace Momoka.Tests.PlaybackSourceRevocation;
 
 internal sealed class FakeBackend : IPlaybackBackend
 {

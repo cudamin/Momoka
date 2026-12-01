@@ -634,6 +634,7 @@ internal static class Program
         MarkedWatchedSourceTests.Register();
         KeywordPriorityTests.Register();
         PlaybackLifecycleTests.Register();
+        PlaybackSourceRevocation.PlaybackSourceRevocationTests.Register();
         ScrobblingSettingsTests.Register();
         ScrobblingServiceTests.Register();
         ScrobblingPlaybackTests.Register();
