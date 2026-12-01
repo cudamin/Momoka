@@ -7,13 +7,13 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class Program
+/// <summary>R-004 飞牛权限错误分类，说明见 README.FnNasErrorClassification.md。</summary>
+internal static class FnNasErrorClassificationTests
 {
     private static readonly PropertyInfo Optional = typeof(FnNasApiException).GetProperty("CanSkipOptionalRead", BindingFlags.Instance | BindingFlags.NonPublic)!;
     private static readonly MethodInfo Business = typeof(FnNasApiException).GetMethod("Business", BindingFlags.Static | BindingFlags.NonPublic)!;
-    private static int Main()
+    public static void Register()
     {
-        Console.OutputEncoding = System.Text.Encoding.UTF8;
         foreach (var code in new[] { -16, -5 })
             Test("R004 文件或账户权限 " + code + " 不是凭据拒绝且不得补读降级", () =>
             {
@@ -88,7 +88,6 @@ internal static class Program
                 Assert.False(error.IsAuthenticationFailure);
             }
         });
-        return Run();
     }
     private static void Case(string name, Func<Task> work) => Test(name, () =>
     {

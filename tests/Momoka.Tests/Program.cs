@@ -685,6 +685,7 @@ internal static class Program
         EmbyMetadataEditorTests.Register();
         EmbyRealtimeTests.Register();
         FnNasProtocolTests.Register();
+        FnNasErrorClassificationTests.Register();
         FnNasLibraryRemovalServiceTests.Register();
         FnNasLibraryInputTests.Register();
         FnNasUserStateWriteTests.Register();
