@@ -1,3 +1,18 @@
+## 2026-12-01 界面动效审查与补齐（未合并）
+
+用户先要「检查一下当前ui界面哪些地方可以添加动画」和「审查当然ui界面动画，提出优化建议和美化建议」，只读审查后回复「你看着改吧」；之后指定余下范围（媒体库预览的进场和退场、内容切换和登录步骤的渐显、预告片和诊断日志的过渡，收尾更新文档台账、跑检查、发布快捷方式），又说明「登录页面不用改」。
+
+工作树 `C:/Users/89400/Momoka/.claude/worktrees/interesting-rubin-0d4997`，分支 `claude/interesting-rubin-0d4997`，基于 `5cdbaad`，未合并、未推送，批次 182 待统一验证。开工后 master 已前进到 `6abb1a5`（其间合入 MoviePilot 五项能力、测试工程群精简、GBK 控制台续修等，差异 157 个文件），合并前须先并入 master 解冲突，再在整合代码上重新验证。
+
+- **产品提交（12 个）。** `ef76aa0` 同一封面换解码尺寸或重读时不再从透明重新淡入；`5039637` 程序化滚动跟随动画开关；`29efd8b` 加载流光同时跟随 Windows 动画开关；`1e203e8` 提示条淡入淡出，指针或焦点停留时暂停倒计时；`e560d27` 面板同一轮里收起又显示不补入场；`87f34d5` 详情与订阅详情分区随数据到达淡入；`e3aa9cc` 歌词换句明暗交接并平滑滚到行首；`582ded0` 音乐播放页淡入盖满后才收起底下内容；`b74604e` 侧栏媒体库预览沿图标栏滑入、收起淡出；`7fd09be` 换来源、换标签、换页签与日历翻月时新内容淡入；`da613d5` 商店预告片起播淡入、用户关闭淡出；`ba1eff9` 诊断页实时日志去掉列表自带的条目过渡。每个提交的修改前失败和修改后通过写在提交说明里，参数见 [WinUI 动效施工文档](docs/WinUI动效施工文档.md) 3.2 节。
+- **文档提交。** `6468398` 提交用户已删的维护热点计划文档，三条未施工热点移入台账 177 条；本条与动效文档 3.2 节、第八节和技术文档 9.6 节同批记录。
+- **收尾验证（HEAD `6468398`，工作区只有本条记录的文档改动）。** Shell Release x64 与主测试编译 0 警告 0 错误；`tools/quality.ps1` 9/9（`artifacts/quality/20261201-203106`：编译、空白、脚本、文档链接与命令、报告凭据、架构、重复代码 67 段／0.45%、Git 变更）。受影响专项 20 套全过、0 失败 0 跳过（`artifacts/regressions/20261201-123717356-dcfceff3478148f7bd94e3fbee382f6b/summary.json`）：UiMotion 153、PageContract 467、SidebarPreview 59、SearchLifetime 58、SettingsProbeContract 43、NavigationState 10、SubscriptionIdentity 16、SubscriptionEditor 21、DetailImageArrival 46、MusicArtwork 37、MusicViewModel 45、HomeFoldCompletion 131、DetailStickyHeader 104、DetailDeleteCommand 45、KeyboardJourney 54、PlexAffordance 85、LibraryHeader 21、HomeDirectory 82、MoviePilotSubscribeSettings 84、MoviePilotJourney 21。主测试首跑 5440/5456，失败的 16 项全是自检用例，报「已有当前用户的自检运行中」：另一工作树 `gallant-kapitsa-895e39` 的界面探针（PID 28640）当时占着自检锁，首份日志 `work/main-tests-mutex-2.log`；锁释放后在同一构建上重跑 5456/5456、0 失败 0 跳过。开发中 `7fd09be` 那一轮也因同样原因出现过这 16 项。
+- **发布。** 根目录放入与批准清单一致的 `libmpv-2.dll`（101,242,880 字节，SHA-256 `fe583af3…`）后，`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 动效优化` 通过：549 个文件、291.9 MB，`tools/verify-publish.ps1` 复核通过，`ProductVersion` 为 `0.3.6+6468398…`。桌面 `动效优化.lnk` 的目标与工作目录回读为本树 `artifacts/publish/win-x64`，主树 `Momoka.lnk` 未动。改动的 XAML 只加附加属性、空过渡集合和注释，另删一个属性，不涉及新基样式、跨字典取键或字典加载顺序，按规则不需要最小加载检查。
+- **探针。** 受影响分区 shell、settings、library、detail-cards、search、covers、moviepilot、calendar、music、motion 排在另一会话的 14 分区探针之后，记录本条时尚未执行。
+- **文档检查。** `check-docs.py` 0 断链，`check-diff.ps1` 与 `git diff --check` 通过，报告凭据 0 疑似值。`check-doc-commands.ps1` 在 936 控制台下读坏中文路径退出 1（master 已由 `c1007f0` 修复，本分支不含），按 `quality.ps1` 的做法先把控制台输出设为 UTF-8 后运行，0 问题。
+- **未做与暂缓。** 登录步骤渐显按用户令不改；播放页由 CompositionTarget 驱动的过渡、HomeMotion 全局 440ms 时长与缓动、MoviePilot 搜索面板的嵌套淡入暂缓；跳过片头按钮与播放器浮层淡入不在这次范围。
+- **未验证。** 全部改动都没有实屏验收，逐项待验见[待交付批次](docs/待交付批次.md) 182 条。
+
 ## 2026-11-30 修复 Windows CI 红：R046 未同步 EmbyItem 来源钉
 
 用户附 Windows CI #76／#77 失败通知与检查详情截图。两次失败同因：`d1a1c53`（播放页体积数值与单位连写）给 `MediaSource.ToFileInfoLabel` 增加 `compactSize` 可选参数并改了两处注释，`tests/Momoka.NaturalContinuationCallerTests/SourcePins.json` 仍钉旧 `EmbyItem.cs` 哈希，`Build and repository checks` 在 `R046 SOURCE_HASH_MISMATCH` 上失败（0 警告／1 错误，约 5 分钟），`Offline regression suites` 因此 skipped。
