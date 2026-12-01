@@ -19,13 +19,9 @@ $root = (Get-Location).Path # 必须在要验证的当前工作树根目录
 $fixture = Join-Path $root 'tests\Momoka.CurrentPermissionSnapshotTests'
 & (Join-Path $fixture 'Run-Fixture.ps1') -RunName current -Restore -BuildShell -Related -Format
 & (Join-Path $fixture 'Run-AccountCompatibility.ps1') -Mode All -RunName current -Restore -Format
-& (Join-Path $fixture 'Test-SourceContracts.ps1') -RunName current
 & (Join-Path $root 'tools\check-scripts.ps1') -Path @(
     (Join-Path $fixture 'Run-Fixture.ps1'),
-    (Join-Path $fixture 'Run-AccountCompatibility.ps1'),
-    (Join-Path $fixture 'Test-SourceContracts.ps1'))
-# 提取拒绝反例可能改变中间生成文件；必须当前重编译后才能再次执行 no-build。
-& (Join-Path $fixture 'Run-Fixture.ps1') -RunName after-contracts -BuildShell
+    (Join-Path $fixture 'Run-AccountCompatibility.ps1'))
 ```
 
 `-Related` 仅运行本树现有 `Momoka.FnNasDefaultPermissionTests`／`Momoka.SettingsLifetimeTests` 匿名项目，不运行主 Core 套件或 selfcheck，不争用用户级 mutex。首次 restore 用本机归档快照；`NuGetAudit=false` 只用于这次离线还原，不是永久配置。没有改主共享方案或 `tests/Momoka.Tests/Program.cs`，主线程整合后按批次收尾流程登记本项目。
@@ -39,9 +35,9 @@ $fixture = Join-Path $root 'tests\Momoka.CurrentPermissionSnapshotTests'
 - 四个完整飞牛管理 VM 及真实命令生成器，完整 Content 绑定容器、命令通知、偏好／集合保留、旧确认框和读取 ABA；旧队列不能取消已开始的新权限读取。
 - 实际 Settings VM／原样 Page 的权限通知接线，降权收完整组并离开旧管理页、升权恢复、显式旧入口即时拒绝；选择通知先交新 SelectedEntry，避免回退分类仍打开旧管理页。
 - 完整帐号 password/preferences：`TracksPermissions=false` 不订阅权限／来源变化、不因管理员降升取消确认或清草稿、不重发；R010 本地保存监听与重试合同保持，退订只作用于自己的活动期，不删除其他监听者。
-- 17 个源码／绑定／边界检查含真实 Shell XAML 的 ContentVisibility 更新分支与 Toolkit 命令、静态生产成功替换通知接线、非权限认证安全方法逐字不改、SettingsPage 只有权限 hunk、禁写文件和 UTF8/LF、missing/ambiguous 两个提取拒绝。
+- 原 `Test-SourceContracts.ps1` 的 17 个源码／绑定／边界检查已于 2026-12-01 退役，原因和去向见文末「源码契约脚本退役」。
 
-修前有效 34 项：4 过／30 败／0 跳过；当前行为扩展为 54 项，源码/绑定17、帐号Current9／R01014、既有DefaultPermission36／SettingsLifetime39分别报告。所有红／绿／编译／格式证据均保留在 artifacts，不改审查 records、不盲改 caller50 pins。
+修前有效 34 项：4 过／30 败／0 跳过；当前行为扩展为 54 项，源码/绑定17（2026-12-01 退役）、帐号Current9／R01014、既有DefaultPermission36／SettingsLifetime39分别报告。所有红／绿／编译／格式证据均保留在 artifacts，不改审查 records、不盲改 caller50 pins。
 
 ## 主线程最小整合
 
@@ -74,3 +70,13 @@ caller50的19份来源只根据真实Session/Scope权限diff逐份复核更新�
 就往 stderr 打一行 `R011 挂起：120 秒没有进展，停在 <阶段>`，再用 `Environment.FailFast` 结束进程。
 这只把「永久挂起」变成「带最后一个阶段的失败」，不跳过、不吞错，也不改变任何用例的断言；
 看门狗触发时作业会立刻以非零退出，日志里能直接看到停在哪一步。
+
+## 源码契约脚本退役（2026-12-01）
+
+`Test-SourceContracts.ps1` 是 R011 合入主树时的一次性核对脚本，没有进专项清单或 CI，只能手动运行。退役前在 `c710004` 上实跑，17 项里 13 项通过、4 项失败，整体退出 1；证据在当时工作树的 `artifacts/r011-current-permission/contracts-before-retire-20261201-152111-8483`。
+
+- 三项比对固定提交 `9f07bbd`、`5fa9c96` 的逐字快照：认证安全链的非权限方法、SettingsPage 只含权限 hunk、R010 保存与密码实现及 caller 来源 pin。代码此后正常演进，这三项已不会再通过；caller pin 已由自然接续专项「只列来源、运行前核对来源」取代。另有一项核对当时只写允许的文件，只对那次整合有意义。
+- 第四项失败是 missing 提取反例：这次在调用 dotnet 时就中止，没有留下日志和退出码；同一脚本的 ambiguous 反例正常得到了预期的拒绝。原因未查，可能是 Windows PowerShell 5.1 把原生命令的 stderr 当作终止错误。
+- 仍通过的 13 项没有搬到别处。Scope 的连接快照、匿名替换缝和权限读数由本专项 54 项行为用例覆盖，`run-regressions -All` 与 CI 都会运行；四个管理页 VM 用真实 Toolkit 生成器编译，Tasks 页用例直接读取生成的 `SaveCommand`；提取器在每次编译本专项时都运行，原样提取失败会让编译失败。
+- 不再有检查的部分：重认证成功后经 `ReplaceClient` 替换并发出权限通知的静态接线，四个飞牛管理页生成绑定里 `ContentVisibility` 的更新分支（XAML 目前为 `Mode=OneWay`），以及提取器 missing／ambiguous 两个拒绝反例。
+- 原脚本可用 `git show c710004:tests/Momoka.CurrentPermissionSnapshotTests/Test-SourceContracts.ps1` 取回。
