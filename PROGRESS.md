@@ -1,3 +1,17 @@
+## 2026-12-01 封面转场飞行中途恢复圆角（未合并）
+
+用户报「点击封面进入媒体详情页面时首页封面移到详情页的时候ui动画封面的圆角会消失」。
+
+- **树与提交。** 工作树 `C:/Users/89400/Momoka/.claude/worktrees/brave-benz-495e65`，分支 `claude/brave-benz-495e65`，基于 `5cdbaad`。修复 `b96e83b`，原生圆角判读 `ca57c83`，本记录另提交。未合入 master，未推送。
+- **原因。** `f967e38`（11-21 排查「点封面没动画」时的试验）把五处原生端点改成裸 `Image`。平台给端点截快照只截元素自己的 primary visual，圆角由外层 `Art`／`PosterStill` 裁出，进不了快照，飞行中四角变直。没动画的真因当天已由 `475c49a` 修正，这次试验没有撤回。五处端点改回 `PosterSurface`，WinUI 源码依据见[封面关联动画](docs/封面关联动画.md)。
+- **离线回归。** 新断言先跑旧代码：`Momoka.ConnectedAnimationTests` 90 项 4 败、`Momoka.PageContractTests` 450 项 1 败，均为端点断言；修复后 90/90、450/450，0 失败 0 跳过。Shell Release x64 0 警告 0 错误，改动文件的 `dotnet format whitespace` 与 `git diff --check` 通过。日志在本树 `artifacts/corner/`。
+- **原生检查。** 主页海报检查加飞行中途圆角判读（`ca57c83`）。`tools/probe-gate.ps1 -Section motion -Screen 1`，主屏 2560×1440、100% 缩放，匿名夹具，零真实网络与播放：
+  - 失败路径：五处端点临时改回 `Image` 的 Release 构建 4/5，海报一项按预期报「封面飞行中途四角变直，圆角没有跟着飞」，中途 4 帧判直角，实屏中途帧四角为直角（`artifacts/probes/20261201-194504-motion`）。另一个会话事后告知，它的遮挡试验窗口在 19:44:33.4–19:44:35.4 盖住了这一轮的探针窗口，不能排除截图受影响；首份报告保留，用同一改法无遮挡重跑（运行前后各列一次探针区域上的可见窗口，均无置顶窗口），仍 4/5，同一项报同一句，中途 4 帧（313–533 ms）判直角，实屏中途帧四角为直角（`artifacts/probes/20261201-201337-motion`）。两次定点改回后都与 `b96e83b` 逐字一致；复跑后 `bin` 已按提交代码重编（0 警告 0 错误），发布件不受影响。
+  - 成功路径：发布件首轮 4/5（`artifacts/probes/20261201-195027-motion`），海报一项通过，中途 4 帧判圆角，实屏中途帧四角为圆。同轮「原生页面过渡候选实帧与中断评估」报 `native-intermediate-not-observed`（音乐库路由没拍到中间帧）；本会话的构建与发布已在探针前结束，该轮结束约 3 分钟后测得整机 CPU 95–100%。首份报告保留。复跑前测得 42–75%，复跑 5/5（`artifacts/probes/20261201-200023-motion`），海报中途 3 帧判圆角。该项走普通页面过渡，不经过本批改的封面端点，红灯对照轮里也通过；复跑通过不算它已修好，继续按 11-15 记录的采屏时序问题登记。
+  - 四轮的飞行帧截图与读数另存 `artifacts/corner/red-flight`、`red-flight-2`、`green-flight`、`green-flight-2`。
+- **体验版。** 本树根目录放入与批准清单一致的 `libmpv-2.dll`（101,242,880 字节，SHA-256 `FE583AF3…9D17`，从主树复制，主树未改）。`tools/publish.ps1 -NoArchive` 发布 549 文件／291.9 MB，`verify-publish` 通过；`Momoka.exe` SHA-256 `C82C403F…AE41`，`Momoka.dll` `D1297A1A…A1A2`，ProductVersion `0.3.6+b96e83b`（构建时 `ca57c83` 的探针改动还在工作区，内容与该提交一致）。探针通过后用 `tools/shortcut.ps1` 建桌面 `封面转场圆角.lnk`，回读目标与工作目录均为本树 `artifacts/publish/win-x64`；主树 `Momoka.lnk` 未改。
+- **未验。** 返回飞行中途帧、其他缩放与主题、高对比、真实服务器海报、快速往返与窄窗回退，见[待交付批次](docs/待交付批次.md) 178。是否合并等用户决定，合并后在最终代码重验。
+
 ## 2026-11-30 修复 Windows CI 红：R046 未同步 EmbyItem 来源钉
 
 用户附 Windows CI #76／#77 失败通知与检查详情截图。两次失败同因：`d1a1c53`（播放页体积数值与单位连写）给 `MediaSource.ToFileInfoLabel` 增加 `compactSize` 可选参数并改了两处注释，`tests/Momoka.NaturalContinuationCallerTests/SourcePins.json` 仍钉旧 `EmbyItem.cs` 哈希，`Build and repository checks` 在 `R046 SOURCE_HASH_MISMATCH` 上失败（0 警告／1 错误，约 5 分钟），`Offline regression suites` 因此 skipped。
