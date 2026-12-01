@@ -329,6 +329,7 @@ internal static class Program
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();
+        MotionPreferenceWatchTests.Register();
 
         var result = Run();
         Reset();

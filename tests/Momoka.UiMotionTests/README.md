@@ -40,6 +40,8 @@ P8可靠性检查补充注册/退订前后异常12项，当前46/46。三动效�
 媒体库、订阅墙、空态与详情剧集列表的接线依赖实际 XAML 绑定，仍需最终整合探针与截图；
 本专项只证明时间轴、值与订阅生命周期。当前 **98/98、0 失败、0 跳过**。
 
+2026-12-01 动效审查批次：原样链接 `MotionPreferenceWatch`（加载流光等循环效果共用的双开关观察），覆盖应用/系统开关各自回调与读数、两开关独立、未观察不回调、后台通知回 UI 线程、重复 Start 不叠加、Stop 后排队与晚到通知拒绝、重启后旧代拒绝、注册前后异常报未观察且不泄漏、退订被拒先撤销代次。`Shimmer` 的实际接线由 PageContract 的源契约检查；Composition 扫光画面不在本专项内。当前 **113/113、0 失败、0 跳过**。
+
 ```powershell
 & "$HOME/.dotnet/dotnet.exe" restore ./tests/Momoka.UiMotionTests/Momoka.UiMotionTests.csproj --disable-parallel -m:1 -p:BuildInParallel=false
 & "$HOME/.dotnet/dotnet.exe" build ./tests/Momoka.UiMotionTests/Momoka.UiMotionTests.csproj -c Release --no-restore -m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false -p:MSBuildNodeReuse=false

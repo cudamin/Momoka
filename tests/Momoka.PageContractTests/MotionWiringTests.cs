@@ -32,6 +32,20 @@ internal static class MotionWiringTests
             Assert.Equal(0, ScrollViolations("a.cs",
                 "v.ScrollTo(0, 1, new ScrollingScrollOptions(HomeMotion.AnimationsEnabled ? ScrollingAnimationMode.Auto : ScrollingAnimationMode.Disabled));").Count);
         });
+        Test("加载流光同时听应用与 Windows 动画开关，只在真加载时挂观察", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "Shimmer.xaml.cs"));
+            Assert.Contains("_motion = new MotionPreferenceWatch(this, Start);", source);
+            Assert.False(source.Contains("HomeMotion.PreferenceChanged", StringComparison.Ordinal), "流光不能只挂应用开关");
+            Assert.False(source.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal), "流光要读双开关观察的读数");
+            var start = source[source.IndexOf("    private void Start()", StringComparison.Ordinal)..];
+            start = start[..start.IndexOf("        var width", StringComparison.Ordinal)];
+            Assert.Contains("if (!IsLoaded || !IsActive)", start);
+            Assert.Contains("_motion.Stop();", start);
+            Assert.Contains("_motion.Start();", start);
+            Assert.Contains("if (!_motion.AnimationsEnabled)", start);
+            Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
+        });
     }
 
     private static List<string> ScrollViolations(string file, string source)

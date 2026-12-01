@@ -26,12 +26,13 @@ public sealed partial class Shimmer : UserControl
     public static readonly DependencyProperty IsActiveProperty = DependencyProperty.Register(
         nameof(IsActive), typeof(bool), typeof(Shimmer), new PropertyMetadata(false, OnIsActiveChanged));
 
+    private readonly MotionPreferenceWatch _motion;
     private SpriteVisual? _visual;
     private CompositionLinearGradientBrush? _brush;
-    private bool _watchingPreference;
 
     public Shimmer()
     {
+        _motion = new MotionPreferenceWatch(this, Start);
         InitializeComponent();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -44,44 +45,34 @@ public sealed partial class Shimmer : UserControl
         set => SetValue(IsActiveProperty, value);
     }
 
-    private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        var shimmer = (Shimmer)d;
-        if ((bool)e.NewValue) shimmer.Start();
-        else shimmer.Stop();
-    }
+    // 变假时 Start 走「不该扫」那一支，连同两个开关的观察一起收掉。
+    private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) => ((Shimmer)d).Start();
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (!_watchingPreference)
-        {
-            HomeMotion.PreferenceChanged += OnPreferenceChanged;
-            _watchingPreference = true;
-        }
-        Start();
-    }
+    private void OnLoaded(object sender, RoutedEventArgs e) => Start();
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        if (_watchingPreference)
-        {
-            HomeMotion.PreferenceChanged -= OnPreferenceChanged;
-            _watchingPreference = false;
-        }
+        _motion.Stop();
         Stop();
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Start();
 
-    private void OnPreferenceChanged()
-    {
-        if (HomeMotion.AnimationsEnabled) Start();
-        else Stop();
-    }
-
+    /// <summary>
+    /// 上树、尺寸变化、IsActive 变化以及应用或系统动画开关变化都走这里重算。只有真在加载的占位才听两个
+    /// 开关：一屏几十张海报卡各挂一份系统订阅没有意义；关了动画时仍然在听，重新打开才能接着扫。
+    /// </summary>
     private void Start()
     {
-        if (!IsLoaded || !IsActive || !HomeMotion.AnimationsEnabled)
+        if (!IsLoaded || !IsActive)
+        {
+            _motion.Stop();
+            Stop();
+            return;
+        }
+
+        _motion.Start();
+        if (!_motion.AnimationsEnabled)
         {
             Stop();
             return;
