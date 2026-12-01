@@ -37,7 +37,8 @@ require verification. The output contains `desktop-preview.json`; default comple
 rejects that marker. Read the shortcut target and working directory against this preview directory. Record this as a
 local UI preview, not complete gate 3 or playback verification, and do not use it for installers or
 external distribution. The complete publish path still requires the original approved payload under
-[CLAUDE.md](../../../CLAUDE.md#四道闸门与日常交付).
+[CLAUDE.md](../../../CLAUDE.md#四道闸门与日常交付). The same section defines what counts as playback-related
+and forbids pointing the main `Momoka.lnk` at a preview without `libmpv-2.dll`.
 
 ## Before accepting a result
 
