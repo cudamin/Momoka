@@ -252,6 +252,13 @@
                         Padding="{StaticResource EgScrollBarLane}"
                         ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}" SelectionMode="None" IsItemClickEnabled="False"
                         ItemContainerStyle="{StaticResource DiagnosticsLogItemStyle}">
+                        <!-- Live entries are inserted at the top and the oldest are evicted from the end. The default
+                             ListView style (WindowsAppSDK.WinUI 2.3.9 Themes/generic.xaml) gives items AddDelete, Content,
+                             Reorder and Entrance theme transitions, which slide the whole log on every entry and ignore
+                             the app's motion switch, so this list keeps none. -->
+                        <ListView.ItemContainerTransitions>
+                            <TransitionCollection />
+                        </ListView.ItemContainerTransitions>
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:LogRow">
                                 <Border Padding="12,8" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="0,0,0,1">

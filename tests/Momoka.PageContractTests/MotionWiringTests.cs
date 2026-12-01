@@ -221,6 +221,44 @@ internal static class MotionWiringTests
             Assert.Contains("StoreBackdrop.Visibility = storeShown && !TrailerCoversBackdrop ? Visibility.Visible : Visibility.Collapsed;", paint);
             Assert.DoesNotContain("!_trailerOpened", paint);
         });
+        Test("诊断页实时日志清空列表自带的增删过渡：新行插到最上、旧行从末尾淘汰时整列不跟着滑", () =>
+        {
+            var violation = LiveLogTransitionsViolation(XDocument.Load(
+                Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DiagnosticsPage.xaml")));
+            Assert.True(violation is null, violation ?? "");
+        });
+        Test("诊断页实时日志过渡检查能识别旧写法", () =>
+        {
+            static string? Check(string inner) => LiveLogTransitionsViolation(XDocument.Parse(
+                "<Grid xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">"
+                + "<ListView AutomationProperties.AutomationId=\"DiagnosticsLogList\">" + inner + "</ListView></Grid>"));
+            Assert.NotNull(Check("<ListView.ItemTemplate><DataTemplate /></ListView.ItemTemplate>"), "不设过渡就落回默认样式");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions><TransitionCollection><AddDeleteThemeTransition />"
+                + "</TransitionCollection></ListView.ItemContainerTransitions>"), "集合里留着系统增删过渡");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions><EntranceThemeTransition /></ListView.ItemContainerTransitions>"),
+                "不写集合、直接放过渡");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions />"), "属性元素空着、不写集合");
+            Assert.Null(Check("<ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>"));
+        });
+    }
+
+    /// <summary>
+    /// 诊断页实时日志列表的条目过渡，合格时返回 null。只认显式的空 <c>TransitionCollection</c>：不设这一段就落回
+    /// ListView 默认样式的 AddDelete/Content/Reorder/Entrance 四个系统过渡（WindowsAppSDK.WinUI 2.3.9 的
+    /// Themes/generic.xaml），它们不听应用里的动画开关；属性元素里不写集合（空着或直接放过渡）的写法一律不认。
+    /// </summary>
+    private static string? LiveLogTransitionsViolation(XDocument xaml)
+    {
+        var list = xaml.Descendants().SingleOrDefault(element => element.Name.LocalName == "ListView"
+            && (string?)element.Attribute("AutomationProperties.AutomationId") == "DiagnosticsLogList");
+        if (list is null) return "找不到实时日志列表 DiagnosticsLogList";
+        var property = list.Elements().SingleOrDefault(element => element.Name.LocalName == "ListView.ItemContainerTransitions");
+        if (property is null) return "实时日志没有设 ItemContainerTransitions，落回 ListView 默认样式的系统增删过渡";
+        if (property.Elements().ToList() is not [{ Name.LocalName: "TransitionCollection" } collection])
+            return "ItemContainerTransitions 里应当只有一个显式的 TransitionCollection";
+        return collection.HasElements
+            ? "TransitionCollection 里还留着过渡：" + string.Join("、", collection.Elements().Select(element => element.Name.LocalName))
+            : null;
     }
 
     private static List<string> ScrollViolations(string file, string source)
