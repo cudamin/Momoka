@@ -1,8 +1,8 @@
-## 2026-12-01 封面转场飞行中途恢复圆角（未合并）
+## 2026-12-01 封面转场飞行中途恢复圆角（已合入本地 master）
 
 用户报「点击封面进入媒体详情页面时首页封面移到详情页的时候ui动画封面的圆角会消失」。
 
-- **树与提交。** 工作树 `C:/Users/89400/Momoka/.claude/worktrees/brave-benz-495e65`，分支 `claude/brave-benz-495e65`，基于 `5cdbaad`。修复 `b96e83b`，原生圆角判读 `ca57c83`，本记录另提交。未合入 master，未推送。
+- **树与提交。** 工作树 `C:/Users/89400/Momoka/.claude/worktrees/brave-benz-495e65`，分支 `claude/brave-benz-495e65`，基于 `5cdbaad`。修复 `b96e83b`，原生圆角判读 `ca57c83`，记录 `86845e0`。用户随后要求「合并到 master」，分支经 `7106fa3` 并入本地 master 后快进合入，见下方「合并」；未推送。
 - **原因。** `f967e38`（11-21 排查「点封面没动画」时的试验）把五处原生端点改成裸 `Image`。平台给端点截快照只截元素自己的 primary visual，圆角由外层 `Art`／`PosterStill` 裁出，进不了快照，飞行中四角变直。没动画的真因当天已由 `475c49a` 修正，这次试验没有撤回。五处端点改回 `PosterSurface`，WinUI 源码依据见[封面关联动画](docs/封面关联动画.md)。
 - **离线回归。** 新断言先跑旧代码：`Momoka.ConnectedAnimationTests` 90 项 4 败、`Momoka.PageContractTests` 450 项 1 败，均为端点断言；修复后 90/90、450/450，0 失败 0 跳过。Shell Release x64 0 警告 0 错误，改动文件的 `dotnet format whitespace` 与 `git diff --check` 通过。日志在本树 `artifacts/corner/`。
 - **原生检查。** 主页海报检查加飞行中途圆角判读（`ca57c83`）。`tools/probe-gate.ps1 -Section motion -Screen 1`，主屏 2560×1440、100% 缩放，匿名夹具，零真实网络与播放：
@@ -10,7 +10,10 @@
   - 成功路径：发布件首轮 4/5（`artifacts/probes/20261201-195027-motion`），海报一项通过，中途 4 帧判圆角，实屏中途帧四角为圆。同轮「原生页面过渡候选实帧与中断评估」报 `native-intermediate-not-observed`（音乐库路由没拍到中间帧）；本会话的构建与发布已在探针前结束，该轮结束约 3 分钟后测得整机 CPU 95–100%。首份报告保留。复跑前测得 42–75%，复跑 5/5（`artifacts/probes/20261201-200023-motion`），海报中途 3 帧判圆角。该项走普通页面过渡，不经过本批改的封面端点，红灯对照轮里也通过；复跑通过不算它已修好，继续按 11-15 记录的采屏时序问题登记。
   - 四轮的飞行帧截图与读数另存 `artifacts/corner/red-flight`、`red-flight-2`、`green-flight`、`green-flight-2`。
 - **体验版。** 本树根目录放入与批准清单一致的 `libmpv-2.dll`（101,242,880 字节，SHA-256 `FE583AF3…9D17`，从主树复制，主树未改）。`tools/publish.ps1 -NoArchive` 发布 549 文件／291.9 MB，`verify-publish` 通过；`Momoka.exe` SHA-256 `C82C403F…AE41`，`Momoka.dll` `D1297A1A…A1A2`，ProductVersion `0.3.6+b96e83b`（构建时 `ca57c83` 的探针改动还在工作区，内容与该提交一致）。探针通过后用 `tools/shortcut.ps1` 建桌面 `封面转场圆角.lnk`，回读目标与工作目录均为本树 `artifacts/publish/win-x64`；主树 `Momoka.lnk` 未改。
-- **未验。** 返回飞行中途帧、其他缩放与主题、高对比、真实服务器海报、快速往返与窄窗回退，见[待交付批次](docs/待交付批次.md) 182。是否合并等用户决定，合并后在最终代码重验。
+- **未验。** 返回飞行中途帧、其他缩放与主题、高对比、真实服务器海报、快速往返与窄窗回退，见[待交付批次](docs/待交付批次.md) 182。
+- **合并。** 主树合并前在 `master`（`6abb1a5`），没有进行中的 Git 操作；工作区有一处不属于本会话的未提交删除（`docs/维护热点与重构计划.md`），本次合并不涉及该文件，原样保留。master 自 `5cdbaad` 前进了 58 个提交，本分支改的 C# 文件与测试在 master 上都没有改动。`7106fa3` 把 `6abb1a5` 并入分支，只有本文件与待交付批次顶部冲突，两边都是新增记录：两边都保留，本条在上。master 已用掉台账 178–181，本批条目改号为 182，本文件与 113、102 两条里的编号随之改。合并后四个 C# 文件与分支逐字一致。
+- **整合后检查（`7106fa3`）。** 还原后 Shell Release x64 0 警告 0 错误；`Momoka.ConnectedAnimationTests` 90/90、`Momoka.PageContractTests` 455/455（多出的 5 项来自 master），均 0 失败 0 跳过，「转场两端都移动带同一圆角的封面层」与带中途圆角判读的「主页关联原生检查」都在其中；四个改动文件的 `dotnet format whitespace` 通过。仅合并，未跑 `tools/quality.ps1`、主测试、探针，也未发布：主树 `Momoka.lnk` 仍指向合并前的主树发布件，飞行仍是直角；要体验修复仍用 `封面转场圆角.lnk`（合并前的分支发布件，是 `5cdbaad` 加本批，不含 master 其后的改动）。日志在本树 `artifacts/corner/merge-*`。四份探针报告与 `artifacts/corner` 已原样复制到主树 `artifacts/` 同名位置。本条合并记录在分支工作树提交后快进进入 master。
+- **待清理。** 分支内容已全部进入 master；本会话仍使用该工作树，`claude/brave-benz-495e65`、其工作树与桌面 `封面转场圆角.lnk` 暂保留，会话结束后核对占用再删。
 ## 2026-12-01 续修 GBK 控制台下的质量门禁夹具、脚本检查与代码页还原（已合入本地 master）
 
 接「修复文档命令检查在 GBK 控制台下读坏中文路径」一条（下称原条目）：`c1007f0` 与 `65363ae` 已按用户要求经 `789386a` 合入本地 master（记录 `dbae3d9`），本条只记其后的续修，工作树与分支同原条目。用户随后回复「合并」，续修提交 `07eaacf`、`a1a59b6`、`6ccd6e8`、`385f7b0`、`3192b05` 与记录 `84557f7`、`b7161dc`、`e52cb53`、`6c3a705`、`2ed28af` 经合并提交 `6e70714` 非快进合入本地 master（合并前 `c710004`），未推送。合并前本分支两次并入本地 master。`0236d4d` 并入 `dbae3d9`，只在 PROGRESS 顶部冲突：原条目采用 master 的文本，原先追加在原条目的续修内容移到本条。`dfcb9a6` 并入 `c710004`（master 其间经 `44445cb` MoviePilot 五项能力、`e73d8c2` 测试工程群精简前进），有两处冲突：PROGRESS 顶部两边都是新增记录，两边都保留、本条在上；`tools/README.Regressions.md` 第 8 行两边都改了，保留本分支 `6ccd6e8` 的五种路径描述，同时按 master `1e1a95b` 删去「Gaussian 背景专项已登记，」。`docs/开发与验证.md` 自动合并。
