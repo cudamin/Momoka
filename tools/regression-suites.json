@@ -313,16 +313,6 @@
       "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
     },
     {
-      "id": "Momoka.FnNasErrorClassificationTests",
-      "project": "tests/Momoka.FnNasErrorClassificationTests/Momoka.FnNasErrorClassificationTests.csproj",
-      "mode": "dotnet",
-      "requiresShell": false,
-      "arguments": [],
-      "wrapper": null,
-      "readme": "tests/Momoka.FnNasErrorClassificationTests/README.md",
-      "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
-    },
-    {
       "id": "Momoka.FrameInterpolationTests",
       "project": "tests/Momoka.FrameInterpolationTests/Momoka.FrameInterpolationTests.csproj",
       "mode": "dotnet",
@@ -421,6 +411,19 @@
       "notes": "加载当前Shell中的匿名检查台传输，不启动窗口或真实服务器。"
     },
     {
+      "id": "Momoka.MoviePilotSubscriptionHistoryTests",
+      "project": "tests/Momoka.MoviePilotSubscriptionHistoryTests/Momoka.MoviePilotSubscriptionHistoryTests.csproj",
+      "mode": "dotnet",
+      "requiresShell": true,
+      "arguments": [
+        "{shell}",
+        "{root}"
+      ],
+      "wrapper": null,
+      "readme": "tests/Momoka.MoviePilotSubscriptionHistoryTests/README.md",
+      "notes": "当前x64 Release Shell中的订阅历史与日志VM生命周期、分页、取消和迟到流回归；匿名传输，不启动窗口或真实服务器。"
+    },
+    {
       "id": "Momoka.SubscriptionEditorTests",
       "project": "tests/Momoka.SubscriptionEditorTests/Momoka.SubscriptionEditorTests.csproj",
       "mode": "dotnet",
@@ -453,7 +456,7 @@
       ],
       "wrapper": "tests/Momoka.NaturalContinuationCallerTests/Run-Caller.ps1",
       "readme": "tests/Momoka.NaturalContinuationCallerTests/README.md",
-      "notes": "原 wrapper 核对 SourcePins、离线还原和当前编译，使用其默认 artifacts/r046-caller 新目录；另有提取器反例，见 README。"
+      "notes": "原 wrapper 离线还原、零警告编译当前源并在运行前核对来源与构建一致，使用其默认 artifacts/r046-caller 新目录；另有提取器反例，见 README。"
     },
     {
       "id": "Momoka.NaturalEpisodeContinuationTests",
@@ -484,16 +487,6 @@
       "wrapper": null,
       "readme": "tests/Momoka.PerfListDiagnosticsTests/README.md",
       "notes": "完整诊断VM和原样预告分页更新；有界/弱引用/访问归属，假UI，不是WinUI运行。"
-    },
-    {
-      "id": "Momoka.PlaybackSourceRevocationTests",
-      "project": "tests/Momoka.PlaybackSourceRevocationTests/Momoka.PlaybackSourceRevocationTests.csproj",
-      "mode": "dotnet",
-      "requiresShell": false,
-      "arguments": [],
-      "wrapper": null,
-      "readme": "tests/Momoka.PlaybackSourceRevocationTests/README.md",
-      "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
     },
     {
       "id": "Momoka.PlayerMotionProbeTests",
@@ -729,16 +722,6 @@
       "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
     },
     {
-      "id": "Momoka.SubtitleTranslationTests",
-      "project": "tests/Momoka.SubtitleTranslationTests/Momoka.SubtitleTranslationTests.csproj",
-      "mode": "dotnet",
-      "requiresShell": false,
-      "arguments": [],
-      "wrapper": null,
-      "readme": "tests/Momoka.SubtitleTranslationTests/README.md",
-      "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
-    },
-    {
       "id": "Momoka.Tests",
       "project": "tests/Momoka.Tests/Momoka.Tests.csproj",
       "mode": "dotnet",
@@ -757,16 +740,6 @@
       "wrapper": null,
       "readme": "tests/Momoka.TransferSubmissionTests/README.md",
       "notes": "匿名离线控制台入口；不启动应用窗口或真实服务器。"
-    },
-    {
-      "id": "Momoka.GaussianBackdropTests",
-      "project": "tests/Momoka.GaussianBackdropTests/Momoka.GaussianBackdropTests.csproj",
-      "mode": "dotnet",
-      "requiresShell": false,
-      "arguments": [],
-      "wrapper": null,
-      "readme": "tests/Momoka.GaussianBackdropTests/README.md",
-      "notes": "真实Core高斯卷积和配置恢复；不启动窗口或真实服务器。"
     },
     {
       "id": "Momoka.PlayerExitHandoffTests",
@@ -817,16 +790,6 @@
       "wrapper": null,
       "readme": "tests/Momoka.LibraryHeaderTests/README.md",
       "notes": "编译时提取当前 LibraryPage 标题方法，使用值边界检查布局规则；不启动窗口或真实服务。"
-    },
-    {
-      "id": "Momoka.MediaRecoveryTests",
-      "project": "tests/Momoka.MediaRecoveryTests/Momoka.MediaRecoveryTests.csproj",
-      "mode": "dotnet",
-      "requiresShell": false,
-      "arguments": [],
-      "wrapper": null,
-      "readme": "tests/Momoka.MediaRecoveryTests/README.md",
-      "notes": "本轮必要恢复/输入回归；真实生产方法与匿名外部边界，无窗口/真实凭据/服务器/播放。"
     },
     {
       "id": "Momoka.MediaDialogRecoveryTests",

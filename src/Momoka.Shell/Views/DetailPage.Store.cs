@@ -36,7 +36,7 @@ public sealed partial class DetailPage
         // 左上角那道淡墨也一样：压在装饰背景上，背景不在时它没有东西可压。
         StoreShade.Visibility = StoreBackdrop.Visibility;
         // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那道按主题取 ——
-        // 深色压深左侧（左列一整片深色，剧照从暗里浮出来），浅色仍是原来那道淡墨；竖向那道两档同一支。
+        // 深色保留阅读底，剧照两端按相同曲线渐隐，浅色使用温和的对称淡墨；竖向那道两档同一支。
         // 换主题走的是 OnThemeChanged → ApplyAppearance → SettleShowcase 这一条，所以这里每次重画都重取。
         // 深色的几何与 LayoutStoreTrailer 同一套坐标：页宽取窗口宽，剧照左沿 = 页宽 − 右沿空隙 − 视口宽。
         StoreShadeAcross.Background = StoreBackdropStyle.Shade.Across;
@@ -45,7 +45,7 @@ public sealed partial class DetailPage
             var shadePage = ViewModel.WindowWidth > 0 ? ViewModel.WindowWidth : ViewModel.PageWidth;
             StoreShadeAcross.Background = _storeShadeDark.Resolve(shadePage,
                 Math.Max(0, shadePage - ViewModel.StorePreviewMargin.Right - ViewModel.StoreBackdropWidth),
-                StoreBackdropBlend.PictureFade * ViewModel.StoreBackdropWidth);
+                ViewModel.StoreBackdropWidth);
         }
         StoreShadeDown.Background = StoreBackdropStyle.Shade.Down;
         StoreBackdropSides.Background = _storeAmbientBrush.Resolve(ViewModel.BackdropPixels,

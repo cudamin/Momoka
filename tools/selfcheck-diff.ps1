@@ -13,7 +13,6 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not $Baseline) { $Baseline = Join-Path $repo 'docs\selfcheck-baseline.txt' }
 if (-not $Exe) { $Exe = Join-Path $repo 'artifacts\publish\win-x64\Momoka.exe' }
@@ -24,6 +23,10 @@ function Shorten([string]$Text) {
 }
 
 $processExitCode = 0
+# 中文结论按 UTF-8 写控制台。退出前在 finally 里还原控制台输出代码页，否则 65001 留在控制台里，
+# 之后在同一控制台启动的脚本都按 UTF-8 解码。
+$previousEncoding = [Console]::OutputEncoding
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 try {
     # A missing/empty/malformed baseline is not "zero regressions", even with UpdateBaseline.
     if (-not (Test-Path -LiteralPath $Baseline -PathType Leaf)) { throw '基线不存在，拒绝比较。' }
@@ -149,4 +152,7 @@ try {
 catch {
     Write-Output "闸门 4：红 ｜ $($_.Exception.Message)"
     exit 1
+}
+finally {
+    [Console]::OutputEncoding = $previousEncoding
 }

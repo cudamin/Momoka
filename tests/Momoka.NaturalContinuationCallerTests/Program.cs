@@ -89,9 +89,9 @@ internal static class Program
             var actual = Convert.ToHexStringLower(SHA256.HashData(utf8.GetBytes(node)));
             Check.Equal(member.GetProperty("sha256").GetString(), actual, "FULL_METHOD_SOURCE_HASH " + member.GetProperty("name").GetString());
         }
-        var localPins = Path.Combine(root, "tests", "Momoka.NaturalContinuationCallerTests", "SourcePins.json");
-        Check.Equal(facts.RootElement.GetProperty("pinsSha256").GetString(),
-            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(localPins))), "fixture pins match compiled provenance");
+        var sourceList = Path.Combine(root, "tests", "Momoka.NaturalContinuationCallerTests", "Sources.json");
+        Check.Equal(facts.RootElement.GetProperty("sourceListSha256").GetString(),
+            Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(sourceList))), "source list matches compiled provenance");
         Console.WriteLine("当前源与完整语法成员 SHA256 核验通过；真实 VM caller，窄 fake 服务，未运行 CoreService/native。 ");
     }
 }

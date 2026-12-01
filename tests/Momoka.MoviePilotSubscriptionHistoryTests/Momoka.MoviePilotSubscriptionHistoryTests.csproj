@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>Momoka.MoviePilotSubscriptionHistoryTests</AssemblyName>
+    <RootNamespace>Momoka.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Momoka.Tests\MoviePilotSubscriptionHistoryViewTests.cs" Link="MoviePilotSubscriptionHistoryViewTests.cs" />
+    <Compile Include="..\Momoka.Tests\MoviePilotSubscriptionLogsViewTests.cs" Link="MoviePilotSubscriptionLogsViewTests.cs" />
+    <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.Tests\StubTransport.cs" Link="StubTransport.cs" />
+    <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
+  </ItemGroup>
+</Project>

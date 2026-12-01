@@ -430,6 +430,8 @@ public sealed partial class CardItem : INotifyPropertyChanged
 
     internal bool IsCurrent => Scope?.IsAvailable == true;
     internal bool IsNavigation => _navigate is not null;
+    internal bool IsSubscriptionLibrary => IsNavigation && _item.Type == EmbyItemType.CollectionFolder
+        && HomeLayout.IsMoviePilot(_item.Id);
     internal void OpenNavigation() => _navigate?.Invoke();
     public Visibility MoreVisibility => Show(!IsSelecting && !IsNavigation && !_item.IsDisplayOnly);
 

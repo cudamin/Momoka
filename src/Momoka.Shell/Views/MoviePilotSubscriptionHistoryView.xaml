@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.MoviePilotSubscriptionHistoryView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:automation="using:Microsoft.UI.Xaml.Automation">
+    <StackPanel x:Name="Root" Spacing="{StaticResource EgSpaceL}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <ComboBox x:Name="TypePicker" MinWidth="140"
+                AutomationProperties.AutomationId="SubscriptionHistoryType" SelectionChanged="OnTypeChanged" />
+            <TextBlock x:Name="Count" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Bottom"
+                Foreground="{ThemeResource EgTextDimBrush}" />
+            <Button x:Name="Refresh" Style="{StaticResource EgSecondaryButtonStyle}"
+                AutomationProperties.AutomationId="SubscriptionHistoryRefresh" Click="OnRefresh" />
+        </StackPanel>
+        <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
+        <InfoBar x:Name="Notice" IsClosable="False" IsOpen="False" Visibility="Collapsed" />
+        <TextBlock x:Name="Empty" Style="{StaticResource EgBodyStyle}"
+            Foreground="{ThemeResource EgTextDimBrush}" Visibility="Collapsed" />
+        <StackPanel x:Name="Rows" Spacing="8" />
+        <Button x:Name="More" Style="{StaticResource EgSecondaryButtonStyle}"
+            AutomationProperties.AutomationId="SubscriptionHistoryMore" HorizontalAlignment="Center"
+            Visibility="Collapsed" Click="OnMore" />
+    </StackPanel>
+</UserControl>

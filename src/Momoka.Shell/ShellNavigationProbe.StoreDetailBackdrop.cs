@@ -177,6 +177,9 @@ internal sealed partial class ShellNavigationProbe
                 typeof(ThemeHost).GetMethod("ApplyResolved", System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Static)!.Invoke(null, [UiThemes.System(!light)]);
                 await LayoutAsync(page);
+                var shade = Get<Border>(page, "StoreShadeAcross").Background;
+                Require(IsStoreShade(shade, !light), "深浅切换后没有使用本档的对称遮罩");
+                Require(!IsStoreShade(shade, light), "遮罩检查未拒绝另一档");
                 await CaptureStoreDetailFrameAsync(light ? 1241 : 1242);
                 if (light)
                     Require(overview.Foreground is SolidColorBrush ink && ink.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.Text)
@@ -206,8 +209,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>
     /// 检查台手点那一项（2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」）：同一张
     /// 商店详情在深／浅两档、宽（1240）窄（760）两档各留一张实屏（store-shade-{dark|light}-{宽}-screen.png），
-    /// 并核横向那道淡墨的画刷跟着主题换了 —— 深色是浓墨那份（≥ 4 档、左沿不透明度 ≥ 0xA0），浅色仍是
-    /// 原来那三档淡墨（左沿透明）。另一档的期望拿来核必须被拒绝，证明这条判断分得开两档。
+    /// 并核横向画刷跟着主题换：深色剧照两端浓墨渐隐，浅色五档镜像淡墨。另一档必须被拒绝。
     /// </summary>
     private async Task StoreShadeAsync()
     {
@@ -255,7 +257,7 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(page);
                     await LayoutAsync(page);
                     var brush = Get<Border>(page, "StoreShadeAcross").Background;
-                    Require(IsStoreShade(brush, dark), dark ? "深色主题横向淡墨没有换成浓墨那份" : "浅色主题横向淡墨不再是原来那道");
+                    Require(IsStoreShade(brush, dark), dark ? "深色主题横向淡墨没有换成两端浓墨" : "浅色主题横向淡墨没有使用镜像色标");
                     var rejected = false;
                     try { Require(IsStoreShade(brush, !dark), "反例"); }
                     catch (InvalidOperationException) { rejected = true; }
@@ -285,8 +287,24 @@ internal sealed partial class ShellNavigationProbe
         // 方向也对才算：左沿铺到右沿，起止点落在同一条水平线上。
         if (!IsAcross(gradient)) return false;
         var stops = gradient.GradientStops;
-        if (dark ? stops.Count < 4 || stops[0].Color.A < 0xA0 : stops.Count != 3 || stops[0].Color.A != 0) return false;
-        return stops.All(stop => stop.Color.R == 0x0C && stop.Color.G == 0x0E && stop.Color.B == 0x11) && stops[^1].Color.A == 0;
+        if (!stops.All(stop => stop.Color.R == 0x0C && stop.Color.G == 0x0E && stop.Color.B == 0x11)) return false;
+        if (dark)
+        {
+            if (stops.Count < 8 || stops[0].Color.A < 0xA0 || stops[^1].Color.A < 0xA0) return false;
+            var left = stops.Skip(stops[0].Color.A == 0xD9 ? 1 : 0).Take(4).ToArray();
+            var right = stops.Reverse().Skip(stops[^1].Color.A == 0xD9 ? 1 : 0).Take(4).ToArray();
+            if (left.Length != 4 || right.Length != 4 || left[^1].Color.A != 0) return false;
+            for (var index = 0; index < left.Length; index++)
+                if (left[index].Color.A != right[index].Color.A
+                    || !Near(left[index].Offset - left[0].Offset, right[0].Offset - right[index].Offset)) return false;
+            return true;
+        }
+        var expected = StoreBackdropBlend.ShadeAcross;
+        if (stops.Count != expected.Length) return false;
+        for (var index = 0; index < expected.Length; index++)
+            if (!Near(stops[index].Offset, expected[index].Position)
+                || stops[index].Color.A != (byte)Math.Round(255 * expected[index].Alpha)) return false;
+        return true;
     }
 
     /// <summary>竖向那道（两档同一支）：从顶铺到底，0x30 → 0x10（35%）→ 散尽，色仍是 0C0E11。</summary>

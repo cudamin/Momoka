@@ -2,7 +2,6 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
 $repo = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $PSScriptRoot 'selfcheck-diff.ps1'
 $root = Join-Path $repo ('artifacts\selfcheck-script-tests\' + [Guid]::NewGuid().ToString('N'))
@@ -29,6 +28,9 @@ function Check([string]$Name, [bool]$Green, [string[]]$Arguments) {
     Write-Output "通过 $Name"
 }
 
+# 被测脚本按 UTF-8 写中文，这里也按 UTF-8 读；结束时在 finally 里还原调用方控制台的输出代码页。
+$previousEncoding = [Console]::OutputEncoding
+[Console]::OutputEncoding = $utf8
 try {
     Put $baseline "# preserve comment`n通过  A`n"
     Put $log "[通过] A — fixture`n结果：全部通过`n"
@@ -89,6 +91,27 @@ try {
     Check '通过的新检查仍要报新增' $true @('-Log', $log, '-Baseline', $baseline)
     Assert-True (($script:lastOutput -join "`n") -match '新增 1') '新通过项应报新增'
 
+    # 闸门 4 为写中文结论把控制台输出代码页改成 UTF-8，退出前须还原。原先从不还原：之后在同一控制台启动的
+    # 脚本都按 UTF-8 解码，chcp 却仍报 936。在 936 控制台下走绿、红和出错三种退出，结束后另起进程读控制台的
+    # 实际代码页：本进程的 [Console]::OutputEncoding 是缓存值，看不出子进程改过。
+    $gbk = [Text.Encoding]::GetEncoding(936)
+    foreach ($case in @(
+        @{ Name = '绿'; Green = $true; Text = "[通过] A`n结果：全部通过`n"; Baseline = $baseline },
+        @{ Name = '红'; Green = $false; Text = "[失败] A`n结果：1 项失败`n"; Baseline = $baseline },
+        @{ Name = '出错'; Green = $false; Text = "[通过] A`n结果：全部通过`n"; Baseline = (Join-Path $root 'missing.txt') }
+    )) {
+        Put $log $case.Text
+        [Console]::OutputEncoding = $gbk
+        try {
+            $null = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script -Log $log -Baseline $case.Baseline 2>&1)
+            $code = $LASTEXITCODE
+            $codePage = [int](@(& powershell.exe -NoProfile -Command '[Console]::OutputEncoding.CodePage')[-1])
+        } finally { [Console]::OutputEncoding = $utf8 }
+        Assert-True ((($code -eq 0) -eq $case.Green) -and $codePage -eq 936) "$($case.Name)退出后控制台输出代码页为 $codePage（退出码 $code），应还原为 936"
+        $script:count++
+        Write-Output "通过 936 控制台下$($case.Name)退出后还原输出代码页"
+    }
+
     # Build a tiny .NET Framework console executable. It has no app dependency; its only side effect
     # is writing fixtures under this tree. Copying its PE as .dll models the apphost's adjacent assembly.
     $exe = Join-Path $root 'Fixture.exe'
@@ -141,6 +164,7 @@ public static class Fixture {
     Write-Output "脚本离线回归：$script:count 项通过，0 失败，0 跳过；未使用应用/真实设置/媒体库。"
 }
 finally {
+    [Console]::OutputEncoding = $previousEncoding
     $env:TEMP = $savedTemp
     $env:TMP = $savedTmp
     foreach ($runRoot in $script:runRoots) {

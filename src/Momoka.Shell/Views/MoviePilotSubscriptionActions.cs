@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -11,30 +12,48 @@ internal static class MoviePilotSubscriptionActions
 {
     private static readonly HashSet<XamlRoot> OpenRoots = [];
     internal static Task ShareAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
-        MoviePilotSubscriptionCard card, MoviePilotService service) => ShowAsync(owner, host, card, service, "分享订阅");
+        MoviePilotSubscriptionCard card, MoviePilotService service) =>
+        ShowAsync(owner, card.Subscription, service, () => !host.Working && host.Owns(card), "分享订阅");
 
     internal static Task ActivityAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
-        MoviePilotSubscriptionCard card, MoviePilotService service) => ShowAsync(owner, host, card, service, "订阅活动");
+        MoviePilotSubscriptionCard card, MoviePilotService service, bool history = false, Func<bool>? owns = null) =>
+        ShowAsync(owner, card.Subscription, service, owns ?? (() => !host.Working && host.Owns(card)), "订阅活动", history);
+
+    internal static Task ActivityAsync(FrameworkElement owner, MoviePilotSubscription subscription, MoviePilotService service,
+        Func<bool> owns, bool history) => ShowAsync(owner, subscription, service, owns, "订阅活动", history);
 
     internal static Task FilesAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
-        MoviePilotSubscriptionCard card, MoviePilotService service) => ShowAsync(owner, host, card, service, "文件统计");
+        MoviePilotSubscriptionCard card, MoviePilotService service) =>
+        ShowAsync(owner, card.Subscription, service, () => !host.Working && host.Owns(card), "文件统计");
 
-    private static async Task ShowAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
-        MoviePilotSubscriptionCard card, MoviePilotService service, string title)
+    internal static Task LogsAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
+        MoviePilotSubscriptionCard card, MoviePilotService service) =>
+        ShowLogsAsync(owner, card.Subscription, service, () => !host.Working && host.Owns(card));
+
+    private static async Task ShowLogsAsync(FrameworkElement owner, MoviePilotSubscription subscription,
+        MoviePilotService service, Func<bool> owns)
     {
         if (owner.XamlRoot is not { } root || !OpenRoots.Add(root)) return;
-        try { await ShowCoreAsync(owner, host, card, service, title); }
+        try { await MoviePilotSubscriptionLogsDialog.ShowAsync(owner, subscription, service, owns); }
         finally { OpenRoots.Remove(root); }
     }
 
-    private static async Task ShowCoreAsync(FrameworkElement owner, MoviePilotSubscriptionsViewModel host,
-        MoviePilotSubscriptionCard card, MoviePilotService service, string title)
+    private static async Task ShowAsync(FrameworkElement owner, MoviePilotSubscription subscription,
+        MoviePilotService service, Func<bool> owns, string title, bool history = false)
     {
-        if (owner.XamlRoot is not { } root || host.Working || !host.Owns(card) || !service.Available) return;
+        if (owner.XamlRoot is not { } root || !OpenRoots.Add(root)) return;
+        try { await ShowCoreAsync(owner, subscription, service, owns, title, history); }
+        finally { OpenRoots.Remove(root); }
+    }
+
+    private static async Task ShowCoreAsync(FrameworkElement owner, MoviePilotSubscription subscription,
+        MoviePilotService service, Func<bool> owns, string title, bool history = false)
+    {
+        if (owner.XamlRoot is not { } root || !owns() || !service.Available) return;
         using var vm = new MoviePilotSubscriptionActionsViewModel();
-        vm.Attach(service, card.Subscription, () => host.Owns(card));
+        vm.Attach(service, subscription, owns, history);
         var panel = new StackPanel { Spacing = 12 };
-        panel.Children.Add(Text(card.Title));
+        panel.Children.Add(Text(subscription.Media.Display));
         var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         var notice = new InfoBar { IsClosable = true };
         panel.Children.Add(progress);
@@ -44,9 +63,9 @@ internal static class MoviePilotSubscriptionActions
         {
             XamlRoot = root,
             RequestedTheme = owner.ActualTheme,
-            Title = title,
+            Title = UiText.Translate(title),
             Content = scroll,
-            CloseButtonText = "关闭",
+            CloseButtonText = UiText.Translate("关闭订阅弹窗"),
             DefaultButton = ContentDialogButton.None
         };
         dialog.Resources["ContentDialogMaxWidth"] = 820d;
@@ -78,7 +97,7 @@ internal static class MoviePilotSubscriptionActions
             {
                 Header = "标题",
                 IsReadOnly = true,
-                Text = card.Subscription.Media.Title + (card.Subscription.Media.Season is { } season ? $" S{season:00}" : "")
+                Text = subscription.Media.Title + (subscription.Media.Season is { } season ? $" S{season:00}" : "")
             };
             var comment = new TextBox { Header = "分享说明", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 90 };
             var user = new TextBox { Header = "分享人" };
@@ -104,34 +123,38 @@ internal static class MoviePilotSubscriptionActions
         else if (title == "订阅活动")
         {
             var filters = new WrapRow { Spacing = 12 };
-            var days = new ComboBox { Header = "时间范围", ItemsSource = new[] { "最近 7 天", "最近 30 天", "全部" }, SelectedIndex = 0, MinWidth = 140 };
-            var kind = new ComboBox { Header = "活动类型", ItemsSource = new[] { "全部", "创建", "更新", "状态变更", "完成", "刷新", "搜索" }, SelectedIndex = 0, MinWidth = 140 };
-            Id(days, "SubscriptionActivityDays"); Id(kind, "SubscriptionActivityKind");
-            var retry = Button("刷新", "SubscriptionActivityRefresh");
-            filters.Children.Add(days); filters.Children.Add(kind); filters.Children.Add(retry);
+            var days = new ComboBox { Header = UiText.Translate("时间范围"), ItemsSource = new[] { "最近 7 天", "最近 30 天", "全部" }.Select(UiText.Translate).ToArray(), SelectedIndex = 0, MinWidth = 140 };
+            var kind = new ComboBox { Header = UiText.Translate("活动类型"), ItemsSource = new[] { "全部", "创建", "订阅更新", "状态变更", "完成", "刷新", "搜索" }.Select(UiText.Translate).ToArray(), SelectedIndex = 0, MinWidth = 140 };
+            // WinUI Gallery (6de91fe), Samples/CalendarDatePicker/CalendarDatePickerPage.xaml (Header/Placeholder); Learn Calendar date picker (2026-12-01) documents Date/DateChanged.
+            var date = new CalendarDatePicker { Header = UiText.Translate("指定日期"), MinWidth = 180, PlaceholderText = UiText.Translate("选择日期") };
+            Id(days, "SubscriptionActivityDays"); Id(kind, "SubscriptionActivityKind"); Id(date, "SubscriptionActivityDate");
+            var retry = Button(UiText.Translate("刷新"), "SubscriptionActivityRefresh");
+            filters.Children.Add(days); filters.Children.Add(date); filters.Children.Add(kind); filters.Children.Add(retry);
             panel.Children.Add(filters);
             var rows = new StackPanel { Spacing = 8 };
-            var empty = Text("暂无订阅活动。", "SubscriptionActivityEmpty");
-            var more = Button("加载更多", "SubscriptionActivityMore");
+            var empty = Text(UiText.Translate("暂无订阅活动。"), "SubscriptionActivityEmpty");
+            var more = Button(UiText.Translate("加载更多"), "SubscriptionActivityMore");
             panel.Children.Add(empty); panel.Children.Add(rows); panel.Children.Add(more);
             var kinds = new string?[] { null, "created", "updated", "status", "completed", "refresh", "search" };
             var detailButtons = new List<Button>();
             async Task Read(bool next)
             {
                 if (vm.Busy) return;
-                await vm.LoadActivityAsync(days.SelectedIndex switch { 0 => 7, 1 => 30, _ => null }, kinds[Math.Max(0, kind.SelectedIndex)], next);
                 if (!next) { rows.Children.Clear(); detailButtons.Clear(); }
+                DateOnly? selectedDate = date.Date is { } picked ? DateOnly.FromDateTime(picked.DateTime) : null;
+                int? period = selectedDate is not null ? null : days.SelectedIndex switch { 0 => 7, 1 => 30, _ => (int?)null };
+                await vm.LoadActivityAsync(period, kinds[Math.Max(0, kind.SelectedIndex)], next, selectedDate);
                 foreach (var activity in vm.Activities.Skip(rows.Children.Count))
                 {
                     var content = new StackPanel { Spacing = 8 };
                     content.Children.Add(Text(activity.Summary));
                     var details = Text("");
-                    var load = Button("查看详情", "SubscriptionActivityDetails");
+                    var load = Button(UiText.Translate("查看详情"), "SubscriptionActivityDetails");
                     load.Click += async (_, _) =>
                     {
                         var value = await vm.LoadDetailsAsync(activity);
                         if (value is null) return;
-                        details.Text = string.IsNullOrWhiteSpace(value) ? "暂无详细记录。" : value;
+                        details.Text = string.IsNullOrWhiteSpace(value) ? UiText.Translate("暂无详细记录。") : value;
                         load.Visibility = Visibility.Collapsed;
                     };
                     detailButtons.Add(load); content.Children.Add(load); content.Children.Add(details);
@@ -148,12 +171,35 @@ internal static class MoviePilotSubscriptionActions
             }
             sync = () =>
             {
-                days.IsEnabled = kind.IsEnabled = retry.IsEnabled = more.IsEnabled = !vm.Busy;
+                days.IsEnabled = retry.IsEnabled = more.IsEnabled = !vm.Busy;
+                date.IsEnabled = kind.IsEnabled = !vm.Busy;
                 foreach (var button in detailButtons) button.IsEnabled = !vm.Busy;
                 more.Visibility = vm.HasMore ? Visibility.Visible : Visibility.Collapsed;
                 empty.Visibility = vm.IsReady && !vm.Busy && !vm.NoticeOpen && vm.Activities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             };
-            days.SelectionChanged += async (_, _) => await Read(false);
+            var changingDate = false;
+            days.SelectionChanged += async (_, _) =>
+            {
+                if (changingDate) return;
+                if (date.Date is not null)
+                {
+                    changingDate = true;
+                    date.Date = null;
+                    changingDate = false;
+                }
+                await Read(false);
+            };
+            date.DateChanged += async (_, _) =>
+            {
+                if (changingDate) return;
+                if (date.Date is not null && days.SelectedIndex != 2)
+                {
+                    changingDate = true;
+                    days.SelectedIndex = 2;
+                    changingDate = false;
+                }
+                await Read(false);
+            };
             kind.SelectionChanged += async (_, _) => await Read(false);
             retry.Click += async (_, _) => await Read(false);
             more.Click += async (_, _) => await Read(true);
@@ -162,7 +208,7 @@ internal static class MoviePilotSubscriptionActions
         }
         else
         {
-            var retry = Button("刷新", "SubscriptionFilesRefresh");
+            var retry = Button(UiText.Translate("刷新"), "SubscriptionFilesRefresh");
             var rows = new StackPanel { Spacing = 8 };
             panel.Children.Add(retry); panel.Children.Add(rows);
             async Task Read()
@@ -189,7 +235,7 @@ internal static class MoviePilotSubscriptionActions
         void Unloaded(object sender, RoutedEventArgs args) => Invalidate();
         void AvailabilityChanged(object? sender, EventArgs args)
         {
-            if (!service.Available || !service.IsCurrentSubscription(card.Subscription))
+            if (!service.Available || !service.IsCurrentSubscription(subscription) || !owns())
                 owner.DispatcherQueue.TryEnqueue(Invalidate);
         }
         owner.Unloaded += Unloaded;

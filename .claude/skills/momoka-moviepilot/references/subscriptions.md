@@ -28,15 +28,16 @@
 - 首页两排订阅与 `MoviePilotSubscriptionsPage` 复用 `MoviePilotHomeSubscriptions`／`MoviePilotSubscriptionsViewModel`，读取 `GET subscribe/` 全量后分类；两排共用一次读取，独立页面各有自己的寿命。进入／返回、显式刷新、连接恢复及本页已确认管理操作会更新；没有订阅内容计时器。连接健康且停留原页时，外部新增订阅或入库不会使该列表自动刷新。
 - 订阅详情按需读取 `subscribe/{id}`、`subscribe/files/{id}`，并补播出日期与当前媒体服务器目标匹配；没有后台入库通知订阅。列表的订阅进度和详情的文件入库统计不是同一份数据，不能把媒体服务器货架刷新当作MP统计已更新。
 - `ShellPage.MoviePilot.cs` 仍每30秒检测 `RefreshAvailabilityAsync`，可用时读 `HistoryCapabilitiesAsync`。健康状态不变不会每次触发订阅回读；恢复可用才通知订阅属主。不能把这个连接检测报成“MP每30秒刷新影片”。
-- 本地原一分钟订阅轮询已按用户要求于2026-11-09删除，以解决加载条引起的首页周期跳动；后续MP库复用这套行为。`PROGRESS.md` 保留匿名驻留与手动刷新验证记录，`Momoka.PageContractTests` 和 `MoviePilotSubscriptionPageStateTests` 是页面寿命／状态回归入口。这是当前产品选择，不是上游没有轮询的证明。
+- 本地原一分钟订阅轮询已按用户要求于2026-11-09删除，以解决加载条引起的首页周期跳动；当前实现将网页端的条件轮询落在订阅列表墙：页面活动且可见时每2500毫秒读取一次轻量批次，批次签名变化才静默回读完整列表；有活动卡或批次读取失败时，完整列表回读至少间隔15秒。主页本地扩展订阅排和订阅详情不套用这套规则。`PROGRESS.md` 保留匿名驻留与手动刷新验证记录，`Momoka.PageContractTests` 和 `MoviePilotSubscriptionPageStateTests` 是页面寿命／状态回归入口。
 
 同日重新只读核对官方GitHub：前端v3提交 `609ea05eac7efc7c2cb31edcf5364d26c9c592f1`，后端v3提交 `af963b47b350f07b7ee407ab54a5eb9b4091ab35`。本轮没有读取真实部署版本，不能把分支HEAD当成用户服务器版本。
 
 - [SubscribeListView.vue](https://github.com/jxxghp/MoviePilot-Frontend/blob/609ea05eac7efc7c2cb31edcf5364d26c9c592f1/src/views/subscribe/SubscribeListView.vue#L625)：页面活动且浏览器可见时，每2500毫秒查询 `subscribe/execution/batches?limit=10`；批次签名变化，或存在活动卡／读取错误且距全量请求至少15秒，才静默回读 `subscribe/`。挂载、激活及重新可见也触发相应读取。这是条件轮询，不是影片入库推送。
 - [subexecution.py](https://github.com/jxxghp/MoviePilot/blob/af963b47b350f07b7ee407ab54a5eb9b4091ab35/app/api/endpoints/subexecution.py#L119) 的批次接口返回当前用户可访问订阅的搜索执行进度；[subscribe.py](https://github.com/jxxghp/MoviePilot/blob/af963b47b350f07b7ee407ab54a5eb9b4091ab35/app/api/endpoints/subscribe.py#L119) 为列表补 `execution_status`。任务进度变化不能直接证明新增影片已入库。
-- [订阅日志流](https://github.com/jxxghp/MoviePilot/blob/af963b47b350f07b7ee407ab54a5eb9b4091ab35/app/api/endpoints/subexecution.py#L214) 是 `subscribe/{id}/logs` 的SSE，给日志视图逐行显示；不要将日志流或活动弹窗轮询当作订阅库入库通知。
+- 官方 `subscribe/{id}/logs` 支持不带 `length` 的 SSE 实时日志流（适合网页日志视图）。Momoka 的历史补缺入口用 `GET subscribe/{id}/logs?length=-1` 一次读取完整文本，并可另取 `GET subscribe/{id}/logs/download` 的 ZIP；这是按需读取，不是实时流。日志流与活动查询都不能当作订阅库入库通知。
+- Momoka 的执行日志弹窗现在同时接入该 SSE 实时流：打开时先刷新资源 Cookie，再按当前连接读取 `data:` 事件；关闭、离页、连接切换和刷新都会取消旧流，ZIP 仍走独立下载并在保存前校验压缩包。
 
-因此本地订阅列表刷新与官方当前策略存在明确差异。用户随后于2026-11-10明确要求“mp官方怎么弄的你就怎么改”，覆盖此前删除一分钟轮询的选择；目标是MP汇总／电影／电视剧订阅列表采用上述条件批次轮询，首页本地扩展订阅排和详情不套用这套列表规则。该产品修改尚未完成：Core测试生成被内容过滤器阻止，未合入或发布未完成代码。此前无轮询只是当前实现，不再是保留它的用户要求。此次只读源码核对没有证明真实MP入库事件或推送送达。
+因此列表墙已按官方当前策略采用条件批次轮询；该轮询只表示订阅搜索任务状态，不证明影片已入库，也不是入库事件推送。首页本地扩展订阅排和详情仍只在进入、手动操作与连接恢复时读取。此次源码核对没有证明真实MP入库事件或推送送达。
 
 ## 三个进度不是一回事
 

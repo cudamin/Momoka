@@ -10,8 +10,6 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObject
 {
-    public const string AllSites = "全部站点";
-    public const string AllResolutions = "全部清晰度";
     public const string AllLabels = "全部标签";
     public const string AllSeasons = "全部季";
     public const string AllEpisodes = "全部集";
@@ -20,6 +18,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     private bool _resetting;
     private bool _syncingCards;
     private int? _seededEpisode;
+    private int[] _recommendedIndices = [];
+    private bool _recommendedOnly;
 
     public MoviePilotResourceBrowserViewModel()
     {
@@ -53,8 +53,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
     public ObservableCollection<MoviePilotResourceGroup> Groups { get; } = [];
-    public ObservableCollection<string> Sites { get; } = [AllSites];
-    public ObservableCollection<string> Resolutions { get; } = [AllResolutions];
     public ObservableCollection<string> Labels { get; } = [AllLabels];
     public ObservableCollection<string> Seasons { get; } = [AllSeasons];
     public ObservableCollection<string> Episodes { get; } = [AllEpisodes];
@@ -65,12 +63,9 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     public static IReadOnlyList<string> DateLabels { get; } = ["不限时间", "最近 24 小时", "最近 7 天", "最近 30 天", "最近 90 天"];
 
     [ObservableProperty] public partial string Text { get; set; } = "";
-    [ObservableProperty] public partial string SelectedSite { get; set; } = AllSites;
-    [ObservableProperty] public partial string SelectedResolution { get; set; } = AllResolutions;
     [ObservableProperty] public partial string SelectedLabel { get; set; } = AllLabels;
     [ObservableProperty] public partial string SelectedSeason { get; set; } = AllSeasons;
     [ObservableProperty] public partial string SelectedEpisode { get; set; } = AllEpisodes;
-    [ObservableProperty] public partial int PromotionIndex { get; set; }
     public static IReadOnlyList<string> SortLabels { get; } = ["默认排序", "站点", "体积", "做种数", "发布时间"];
 
     [ObservableProperty]
@@ -100,7 +95,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     }
     public Visibility ActiveChoicesVisibility => ActiveChoices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ResetVisibility => ActiveChoices.Count > 0 || Text.Length > 0 || SelectedLabel != AllLabels ||
-        SelectedEpisode != AllEpisodes || SelectedSeason != AllSeasons || PromotionIndex != 0 || DateIndex != 0 ||
+        SelectedEpisode != AllEpisodes || SelectedSeason != AllSeasons || DateIndex != 0 ||
         SeededOnly || ExcludeHitAndRun ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EpisodeVisibility => Episodes.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LabelVisibility => Labels.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -116,6 +111,12 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         }
     }
 
+    public bool HasRecommendations => _recommendedIndices.Length > 0;
+    public bool RecommendedOnly => _recommendedOnly;
+    public Visibility RecommendedVisibility => HasRecommendations ? Visibility.Visible : Visibility.Collapsed;
+    public string RecommendationToggleText => UiText.Translate(_recommendedOnly ? "显示全部资源" : "仅看 AI 推荐");
+    public int UnmappedRecommendationCount { get; private set; }
+
     /// <summary>
     /// 换一批结果。<paramref name="autoEpisode"/> 是「这次搜索本来就是为某一集发的」（集页面的版本搜索，见
     /// <see cref="MoviePilotVersionsViewModel"/>）：把它种进集号下拉（meta 没解析出来也在，清掉筛选后还选得回来）
@@ -123,6 +124,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     /// </summary>
     internal void SetResults(IEnumerable<MoviePilotResourceRow> rows, int? autoEpisode = null)
     {
+        ClearRecommendationState();
         _seededEpisode = autoEpisode;
         _all.Clear();
         _all.AddRange(rows);
@@ -134,6 +136,52 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     {
         _all.AddRange(rows);
         RefreshResults(resetFilters: false);
+    }
+
+    /// <summary>应用服务端返回的原始搜索索引。缺失索引只忽略并计数，不猜测显示行号。</summary>
+    internal void SetRecommendedResults(IReadOnlyList<int> indices)
+    {
+        var available = _all.Select(row => row.Resource.SearchResultIndex).Where(index => index is not null)
+            .Select(index => index!.Value).ToHashSet();
+        var mapped = new List<int>(indices.Count);
+        var seen = new HashSet<int>();
+        foreach (var index in indices)
+            if (available.Contains(index) && seen.Add(index)) mapped.Add(index);
+        UnmappedRecommendationCount = indices.Count - mapped.Count;
+        _recommendedIndices = mapped.ToArray();
+        _recommendedOnly = _recommendedIndices.Length > 0;
+        OnPropertyChanged(nameof(HasRecommendations));
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendedVisibility));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        Apply();
+    }
+
+    internal void ToggleRecommendedOnly()
+    {
+        if (!HasRecommendations) return;
+        _recommendedOnly = !_recommendedOnly;
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        Apply();
+    }
+
+    internal void ClearRecommendations()
+    {
+        ClearRecommendationState();
+        Apply();
+    }
+
+    private void ClearRecommendationState()
+    {
+        _recommendedIndices = [];
+        _recommendedOnly = false;
+        UnmappedRecommendationCount = 0;
+        OnPropertyChanged(nameof(HasRecommendations));
+        OnPropertyChanged(nameof(RecommendedOnly));
+        OnPropertyChanged(nameof(RecommendedVisibility));
+        OnPropertyChanged(nameof(RecommendationToggleText));
+        OnPropertyChanged(nameof(UnmappedRecommendationCount));
     }
 
     private void RefreshResults(bool resetFilters)
@@ -148,8 +196,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
             foreach (var row in members) _groups[row] = group;
         }
         _resetting = true;
-        FillChoices(Sites, AllSites, _all.Select(row => row.Resource.SiteName));
-        FillChoices(Resolutions, AllResolutions, _all.Select(row => row.Resource.Resolution));
         FillChoices(Labels, AllLabels, _all.SelectMany(row => row.Resource.Labels));
         FillNumbers(Seasons, AllSeasons, "S", _all.SelectMany(row => row.Resource.Seasons));
         SetFacet(SiteFacet, _all.Select(row => row.Resource.SiteName));
@@ -195,22 +241,18 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         Text = "";
         foreach (var facet in Facets)
             foreach (var choice in facet.Choices) choice.Selected = false;
-        SelectedSite = AllSites;
-        SelectedResolution = AllResolutions;
         SelectedLabel = AllLabels;
         SelectedSeason = AllSeasons;
         FillNumbers(Episodes, AllEpisodes, "E", EpisodeChoices(_all.SelectMany(row => row.Resource.Episodes)));
         SelectedEpisode = AllEpisodes;
         // 网页的“清除筛选”不改排序；新搜索才在 SetResults 中恢复默认。
-        PromotionIndex = DateIndex = 0;
+        DateIndex = 0;
         SeededOnly = ExcludeHitAndRun = false;
         _resetting = false;
         Apply();
     }
 
     partial void OnTextChanged(string value) => Apply();
-    partial void OnSelectedSiteChanged(string value) => Apply();
-    partial void OnSelectedResolutionChanged(string value) => Apply();
     partial void OnSelectedLabelChanged(string value) => Apply();
     partial void OnSelectedSeasonChanged(string value)
     {
@@ -225,7 +267,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         Apply();
     }
     partial void OnSelectedEpisodeChanged(string value) => Apply();
-    partial void OnPromotionIndexChanged(int value) => Apply();
     partial void OnSortIndexChanged(int value) => Apply();
     partial void OnSortDescendingChanged(bool value) => Apply();
     partial void OnDateIndexChanged(int value) => Apply();
@@ -272,8 +313,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         var filter = new MoviePilotResourceFilter
         {
             Text = Text,
-            Site = SelectedSite == AllSites ? "" : SelectedSite ?? "",
-            Resolution = SelectedResolution == AllResolutions ? "" : SelectedResolution ?? "",
             Label = SelectedLabel == AllLabels ? "" : SelectedLabel ?? "",
             Sites = SiteFacet.Selected,
             WebSources = WebSourceFacet.Selected,
@@ -288,7 +327,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
             Promotions = PromotionFacet.Selected,
             Season = SelectedNumber(SelectedSeason),
             Episode = SelectedNumber(SelectedEpisode),
-            Promotion = (MoviePilotPromotionFilter)PromotionIndex,
             Sort = (MoviePilotResourceSort)SortIndex,
             SortDescending = SortDescending,
             SeededOnly = SeededOnly,
@@ -299,6 +337,13 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         foreach (var row in _all) byResource[row.Resource] = row;
         var desired = filter.Apply(_all.Select(row => row.Resource), DateTimeOffset.Now)
             .Select(resource => byResource[resource]).ToList();
+        if (_recommendedOnly && _recommendedIndices.Length > 0)
+        {
+            var currentlyVisible = desired.Where(row => row.Resource.SearchResultIndex is not null)
+                .ToDictionary(row => row.Resource.SearchResultIndex!.Value);
+            desired = _recommendedIndices.Where(currentlyVisible.ContainsKey)
+                .Select(index => currentlyVisible[index]).ToList();
+        }
         Sync(Rows, desired);
         var grouped = desired.GroupBy(row => _groups[row]).ToArray();
         foreach (var group in grouped) group.Key.Update(group.ToArray());
@@ -398,5 +443,94 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     {
         Sync(choices, new[] { all }.Concat(values.Where(value => !string.IsNullOrWhiteSpace(value))
             .Select(value => value!).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)).ToArray());
+    }
+}
+
+/// <summary>One result-filter group. Its choices belong to this result batch and never trigger a new search.</summary>
+public sealed partial class MoviePilotResourceFacet(string key, string label, string glyph, Action changed) : ObservableObject
+{
+    private bool _settingAll;
+    public string Key { get; } = key;
+    public string Label { get; } = label;
+    public string Glyph { get; } = glyph;
+    public ObservableCollection<MoviePilotResourceChoice> Choices { get; } = [];
+    public IReadOnlyList<string> Selected => Choices.Where(choice => choice.Selected).Select(choice => choice.Value).ToArray();
+    public string Summary => Selected.Count == 0 ? Label : $"{Label} · {Selected.Count}";
+    public Visibility Visibility => Choices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SelectionVisibility => Selected.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    internal void SetChoices(IEnumerable<(string Value, string Label)> values)
+    {
+        var desired = values.Select(item => Choices.FirstOrDefault(choice =>
+            string.Equals(choice.Value, item.Value, StringComparison.OrdinalIgnoreCase))
+            ?? new MoviePilotResourceChoice(item.Value, item.Label, Label, Changed)).ToArray();
+        MoviePilotResourceBrowserViewModel.Sync(Choices, desired);
+        Announce();
+    }
+
+    internal void SetAll(bool selected)
+    {
+        _settingAll = true;
+        foreach (var choice in Choices) choice.Selected = selected;
+        _settingAll = false;
+        Announce();
+        changed();
+    }
+
+    [RelayCommand] private void SelectAll() => SetAll(true);
+    [RelayCommand] private void Clear() => SetAll(false);
+
+    internal void Announce()
+    {
+        OnPropertyChanged(nameof(Summary));
+        OnPropertyChanged(nameof(Visibility));
+        OnPropertyChanged(nameof(SelectionVisibility));
+    }
+
+    private void Changed()
+    {
+        if (_settingAll) return;
+        Announce();
+        changed();
+    }
+}
+
+public sealed partial class MoviePilotResourceChoice(string value, string label, string category, Action changed) : ObservableObject
+{
+    public string Value { get; } = value;
+    public string Label { get; } = label;
+    public string FilterLabel => $"{category} · {Label}";
+    public string RemoveName => $"移除筛选：{category} · {Label}";
+    public Visibility CheckVisibility => Selected ? Visibility.Visible : Visibility.Collapsed;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CheckVisibility))]
+    public partial bool Selected { get; set; }
+    partial void OnSelectedChanged(bool value) => changed();
+    [RelayCommand] private void Remove() => Selected = false;
+}
+
+public sealed partial class MoviePilotResourceGroup : ObservableObject
+{
+    public MoviePilotResourceGroup(IReadOnlyList<MoviePilotResourceRow> rows)
+    {
+        Title = rows[0].Title;
+        IsExpanded = rows.Count == 1;
+    }
+
+    public string Title { get; }
+    public ObservableCollection<MoviePilotResourceRow> Rows { get; } = [];
+    [ObservableProperty] public partial bool IsExpanded { get; set; }
+    public string Summary => string.Join(" · ", new[]
+    {
+        $"{Rows.Select(row => row.SiteName).Distinct().Count()} 个站点",
+        Rows.FirstOrDefault()?.Resource.Resolution,
+        Rows.FirstOrDefault()?.Resource.SizeText,
+        string.Join(" / ", Rows.Select(row => row.SiteName).Where(name => name.Length > 0).Distinct())
+    }.Where(text => !string.IsNullOrEmpty(text)));
+
+    internal void Update(IReadOnlyList<MoviePilotResourceRow> rows)
+    {
+        MoviePilotResourceBrowserViewModel.Sync(Rows, rows);
+        OnPropertyChanged(nameof(Summary));
     }
 }

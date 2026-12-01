@@ -12,12 +12,13 @@ using Momoka.Theming;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>订阅库的三个标签。默认停在「订阅」（用户 2026-11-29 点名：主页标题进来先看当前订阅）。</summary>
+/// <summary>订阅库标签。默认停在「订阅」（用户 2026-11-29 点名：主页标题进来先看当前订阅）。</summary>
 internal enum SubscriptionLibraryTab
 {
     Detail,
     Subscriptions,
-    Popular
+    Popular,
+    History
 }
 
 /// <summary>
@@ -64,7 +65,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         InitializeComponent();
 
         UpdateTabColors(ThemeHost.Current);
-        foreach (var tab in new[] { DetailTabButton, SubscriptionsTabButton, PopularTabButton })
+        foreach (var tab in new[] { DetailTabButton, SubscriptionsTabButton, PopularTabButton, HistoryTabButton })
         {
             foreach (var key in new[] { "ToggleButtonBackgroundChecked", "ToggleButtonBackgroundCheckedPointerOver",
                 "ToggleButtonBackgroundCheckedPressed" }) tab.Resources[key] = _tabSelected;
@@ -131,6 +132,8 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         Popular.ViewModel.Prepare(request.Service, series ? MoviePilotTransferRequest.TypeSeries : MoviePilotTransferRequest.TypeMovie,
             request.OpenMedia);
         Popular.Refresh();
+        History.Attach(request.Service, series ? "电视剧" : "电影", all,
+            ConfirmDialog.For(this, dialog => MoviePilotDialog.ShowAsync(dialog, request.Service)));
 
         ApplyTab(request.Tab, navigate: false);
         Bindings.Update();
@@ -145,6 +148,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         Wall.Detach();
         PosterWall.Detach();
         Popular.ViewModel.Release();
+        History.Detach();
         _owner.Release();
         _owner = null;
         _request = null;
@@ -161,6 +165,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
     {
         var tab = ReferenceEquals(sender, DetailTabButton) ? SubscriptionLibraryTab.Detail
             : ReferenceEquals(sender, PopularTabButton) ? SubscriptionLibraryTab.Popular
+            : ReferenceEquals(sender, HistoryTabButton) ? SubscriptionLibraryTab.History
             : SubscriptionLibraryTab.Subscriptions;
         // 点已选中的胶囊会先被 ToggleButton 反选；这里按回去，不把三个标签全灭掉。
         if (tab == _tab) { ApplyTab(tab, navigate: false); return; }
@@ -175,14 +180,18 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
         DetailPanel.Visibility = tab == SubscriptionLibraryTab.Detail ? Visibility.Visible : Visibility.Collapsed;
         Wall.Visibility = tab == SubscriptionLibraryTab.Subscriptions ? Visibility.Visible : Visibility.Collapsed;
         Popular.Visibility = tab == SubscriptionLibraryTab.Popular ? Visibility.Visible : Visibility.Collapsed;
+        History.Visibility = tab == SubscriptionLibraryTab.History ? Visibility.Visible : Visibility.Collapsed;
 
         DetailTabButton.IsChecked = tab == SubscriptionLibraryTab.Detail;
         SubscriptionsTabButton.IsChecked = tab == SubscriptionLibraryTab.Subscriptions;
         PopularTabButton.IsChecked = tab == SubscriptionLibraryTab.Popular;
+        HistoryTabButton.IsChecked = tab == SubscriptionLibraryTab.History;
 
         // 热门只在真正切过来时拉第一页；离开就取消在途请求并清场，再进来重拉。
         if (tab == SubscriptionLibraryTab.Popular) _ = Popular.ViewModel.ActivateAsync();
         else Popular.ViewModel.Deactivate();
+        if (tab == SubscriptionLibraryTab.History) _ = History.ActivateAsync();
+        else History.Deactivate();
 
         // 两条 Visibility 是页面函数，读的是 _tab；换了标签要重算一遍。
         Bindings.Update();

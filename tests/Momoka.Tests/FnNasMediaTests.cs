@@ -182,20 +182,30 @@ internal static partial class FnNasMediaTests
                 if (path.EndsWith("/item/list", StringComparison.Ordinal)) return null;
                 var id = path[(path.LastIndexOf('/') + 1)..];
                 asked.Add(id);
-                return Task.FromResult(FnNasItem(id, backdrop: id == "movie-b" ? "" : "/b/" + id + ".webp"));
+                return Task.FromResult(FnNasItem(id, backdrop: id == "movie-b" ? "" : "/b/" + id + ".webp",
+                    logo: id == "movie-a" ? "/logo/movie-a.webp" : "/logo/movie-b-detail.webp"));
             };
 
             var items = new List<EmbyItem>
             {
                 new() { Id = "movie-a", Type = EmbyItemType.Movie, ImageTags = new() { ["Primary"] = "poster" } },
                 new() { Id = "episode", Type = EmbyItemType.Episode, ImageTags = new() { ["Primary"] = "still", ["Thumb"] = "still" } },
-                new() { Id = "movie-b", Type = EmbyItemType.Movie, ImageTags = new() { ["Primary"] = "poster" } }
+                new()
+                {
+                    Id = "movie-b", Type = EmbyItemType.Movie,
+                    ImageTags = new() { ["Primary"] = "poster", [EmbyImageStore.Logo] = "/logo/movie-b-list.webp" }
+                }
             };
             var result = fixture.Session.Client.WithCarouselArtworkAsync(items, 3, default).GetAwaiter().GetResult();
 
             Assert.Equal("movie-a,movie-b", string.Join(',', asked), "只该给缺宽图的两条问详情（集已有 16:9 剧照）");
             Assert.Equal("/b/movie-a.webp", result[0].BackdropImageTags.Single());
+            Assert.Equal("/logo/movie-a.webp", result[0].ImageTags[EmbyImageStore.Logo],
+                "详情里的 logos 必须回填到轮播候选，才能由 BannerSlide 画出来");
+            Assert.Equal(EmbyImageStore.Logo, ItemArtwork.Plate(result[0])!.Value.ImageType);
             Assert.Equal(0, result[2].BackdropImageTags.Count, "详情没有 backdrops 时不能凭空造一张");
+            Assert.Equal("/logo/movie-b-list.webp", result[2].ImageTags[EmbyImageStore.Logo],
+                "列表原本有徽标时不能被详情覆盖");
             Assert.True(result[1].ImageTags.ContainsKey("Thumb"), "已有宽图的那条不该被详情结果顶掉");
 
             // 单集已经够一张时不再问详情：一轮主页不该为已经站得住的幻灯片多花往返。
@@ -921,11 +931,12 @@ internal static partial class FnNasMediaTests
     }
 
     /// <summary>一条详情响应：<c>backdrops</c> 为空串时不带这个键，模拟服务器没有宽图。</summary>
-    private static HttpResponseMessage FnNasItem(string id, string backdrop) => new(HttpStatusCode.OK)
+    private static HttpResponseMessage FnNasItem(string id, string backdrop, string logo = "") => new(HttpStatusCode.OK)
     {
         Content = new StringContent(
             "{\"code\":0,\"data\":{\"guid\":\"" + id + "\",\"title\":\"" + id + "\",\"type\":\"Movie\""
-            + (backdrop.Length > 0 ? ",\"backdrops\":\"" + backdrop + "\"" : "") + "}}",
+            + (backdrop.Length > 0 ? ",\"backdrops\":\"" + backdrop + "\"" : "")
+            + (logo.Length > 0 ? ",\"logos\":\"" + logo + "\"" : "") + "}}",
             System.Text.Encoding.UTF8, "application/json")
     };
 

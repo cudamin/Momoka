@@ -23,6 +23,7 @@ internal static class MoviePilotTests
 {
     public static void Register()
     {
+        MoviePilotAiRecommendTests.Register();
         AddressTests();
         ClientTests();
         ProbeTests();

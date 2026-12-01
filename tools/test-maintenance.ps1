@@ -18,14 +18,18 @@ function Check([bool]$Condition, [string]$Name) {
     Write-Output "[通过] $Name"
 }
 
-function Run-Script([string]$File, [string[]]$Arguments = @()) {
+function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$ConsoleEncoding) {
     # A failing child script must not abort the harness before its exit code is checked.
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    # 子进程共用这个控制台、继承它的代码页；传入编码时被调脚本按它写，这里也按它读，结束后还原。
+    $savedEncoding = [Console]::OutputEncoding
+    if ($ConsoleEncoding) { [Console]::OutputEncoding = $ConsoleEncoding }
     try {
         $output = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $File @Arguments 2>&1)
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($output | Out-String) }
     } finally {
+        if ($ConsoleEncoding) { [Console]::OutputEncoding = $savedEncoding }
         $ErrorActionPreference = $saved
     }
 }
@@ -47,6 +51,26 @@ $badSyntax = Join-Path $root 'bad-syntax.ps1'
 Save-Script $badSyntax 'if ('
 Check ((Run-Script $checker @('-Path', $badSyntax)).ExitCode -ne 0) '脚本检查拒绝无效语法'
 
+# 不带 -Path 时靠 git ls-files 枚举脚本，仓库取检查器上一级目录，所以把它复制进夹具仓库。Windows PowerShell 5.1
+# 按 [Console]::OutputEncoding 解码原生命令输出，GBK（936）控制台曾把 UTF-8 中文路径解坏，Resolve-Path 找不到文件。
+$gbk = [Text.Encoding]::GetEncoding(936)
+$scriptRepo = Join-Path $root 'scripts-default'
+$null = New-Item -ItemType Directory -Path (Join-Path $scriptRepo 'tools'), (Join-Path $scriptRepo '中文目录')
+$repoChecker = Join-Path $scriptRepo 'tools\check-scripts.ps1'
+Copy-Item -LiteralPath $checker -Destination $repoChecker
+Save-Script (Join-Path $scriptRepo '中文目录\已跟踪脚本.ps1') "Write-Output '中文'"
+& git -C $scriptRepo init --quiet
+if ($LASTEXITCODE -ne 0) { throw '无法创建脚本检查夹具仓库。' }
+& git -C $scriptRepo config core.autocrlf false
+& git -C $scriptRepo add --all
+if ($LASTEXITCODE -ne 0) { throw '无法暂存脚本检查夹具。' }
+$result = Run-Script $repoChecker @() $gbk
+Check ($result.ExitCode -eq 0 -and $result.Output -match 'PowerShell 检查通过：2 个脚本') '脚本检查默认模式在 936 控制台下读到中文路径的已跟踪脚本'
+
+[System.IO.File]::WriteAllText((Join-Path $scriptRepo '中文目录\未跟踪脚本.ps1'), "Write-Output 'fixture'`n", [System.Text.UTF8Encoding]::new($false))
+$result = Run-Script $repoChecker @() $gbk
+Check ($result.ExitCode -ne 0 -and $result.Output -match '中文目录[\\/]未跟踪脚本\.ps1：缺少 UTF-8 BOM') '脚本检查默认模式在 936 控制台下按中文路径报出未跟踪脚本缺 BOM'
+
 $fixture = Join-Path $root 'publish fixture'
 foreach ($directory in @('tools', 'src\Momoka.Shell', 'assets\shaders', 'assets\mpv-runtime')) {
     $null = New-Item -ItemType Directory -Path (Join-Path $fixture $directory) -Force
@@ -57,7 +81,13 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mpv-payload-common.ps1') -Desti
 foreach ($file in @('src\Momoka.Shell\Momoka.Shell.csproj', 'libmpv-2.dll', 'assets\mpv-runtime\vulkan-1.dll')) {
     [System.IO.File]::WriteAllText((Join-Path $fixture $file), 'fixture')
 }
-Save-Script (Join-Path $fixture 'tools\verify-publish.ps1') '$global:LASTEXITCODE = 0'
+Save-Script (Join-Path $fixture 'tools\verify-publish.ps1') @'
+[CmdletBinding()]
+param([string]$PublishRoot, [string]$RepositoryRoot, [switch]$SelfContained, [switch]$DesktopPreview)
+[System.IO.File]::WriteAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'verify-args.json'),
+    (ConvertTo-Json -InputObject @{ publishRoot=$PublishRoot; desktopPreview=$DesktopPreview.IsPresent }))
+$global:LASTEXITCODE = 0
+'@
 $fakeDotnet = Join-Path $fixture 'dotnet.ps1'
 Save-Script $fakeDotnet @'
 if ($args -contains '--version') {
@@ -66,6 +96,7 @@ if ($args -contains '--version') {
     return
 }
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'publish-args.json'), (ConvertTo-Json -InputObject @($args)))
+[System.IO.File]::AppendAllText((Join-Path $PSScriptRoot 'publish-calls.txt'), "publish`n")
 $index = [array]::IndexOf($args, '-o')
 $destination = $args[$index + 1]
 $null = New-Item -ItemType Directory -Path $destination -Force
@@ -151,6 +182,59 @@ Check ($result.ExitCode -eq 0 -and -not (Test-Path -LiteralPath $oldPublish) -an
 $result = Run-Script $publish @('-NoArchive', '-DotnetPath', $fakeDotnet, '-Configuration', 'Debug')
 Check ($result.ExitCode -ne 0) '发布拒绝不受支持的 Debug 配置'
 Check ((Test-Path -LiteralPath $sentinel) -and [IO.File]::ReadAllText($sentinel) -eq 'keep') '非法配置不清理原输出'
+
+# 用完整生产发布器验证模式边界；只替换 SDK/verifier，不生成或启动可执行应用。
+$native = Join-Path $fixture 'libmpv-2.dll'
+$nativeBytes = [IO.File]::ReadAllBytes($native)
+$releaseZip = Join-Path $fixture 'artifacts\Momoka-0.0.0-win-x64.zip'
+$releaseStage = Join-Path $fixture 'artifacts\msix-stage\win-x64\preserve-preview.txt'
+[IO.File]::WriteAllText($releaseZip, 'keep ordinary archive')
+[IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($releaseStage)) | Out-Null
+[IO.File]::WriteAllText($releaseStage, 'keep ordinary stage')
+try {
+    Remove-Item -LiteralPath $native
+    $result = Run-Script $publish @('-DesktopPreview', '-DotnetPath', $fakeDotnet)
+    Check ($result.ExitCode -eq 0) '桌面体验无需根目录 libmpv 即可通过匿名 SDK 发布'
+    $previewRoot = Join-Path $fixture 'artifacts\desktop-preview\publish\win-x64'
+    Check (Test-Path -LiteralPath (Join-Path $previewRoot 'Momoka.exe') -PathType Leaf) '桌面体验默认使用隔离输出目录'
+    $marker = Join-Path $previewRoot 'desktop-preview.json'
+    Check (Test-Path -LiteralPath $marker -PathType Leaf) '桌面体验输出带有明确标记'
+    $markerObject = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
+    Check ($markerObject.schemaVersion -eq 1 -and $markerObject.desktopPreview -eq $true -and
+        $markerObject.playbackVerified -eq $false -and $markerObject.omittedLibMpv -eq $true) '桌面体验标记明确模式、缺少内核和未验证播放状态'
+    $verified = Get-Content -LiteralPath (Join-Path $fixture 'verify-args.json') -Raw | ConvertFrom-Json
+    Check ($verified.desktopPreview -eq $true -and $verified.publishRoot -eq $previewRoot) '桌面体验模式和目录明确传给发布验证器'
+    $archives = @(Get-ChildItem -LiteralPath (Join-Path $fixture 'artifacts\desktop-preview') -Recurse -File |
+        Where-Object { $_.Extension -in @('.zip', '.msix', '.msixbundle') })
+    Check ($archives.Count -eq 0) '桌面体验隐含 NoArchive 且不生成分发包'
+    Check ([IO.File]::ReadAllText($sentinel) -eq 'keep' -and
+        [IO.File]::ReadAllText($releaseZip) -eq 'keep ordinary archive' -and
+        [IO.File]::ReadAllText($releaseStage) -eq 'keep ordinary stage') '桌面体验不清理普通发布目录、归档和打包暂存'
+    $result = Run-Script $publish @('-NoArchive', '-DotnetPath', $fakeDotnet)
+    Check ($result.ExitCode -ne 0 -and $result.Output.Contains('libmpv-2.dll')) '普通发布继续拒绝缺失根目录 libmpv'
+    Check ([IO.File]::ReadAllText($releaseZip) -eq 'keep ordinary archive') '普通发布缺内核时在清理归档前拒绝'
+} finally { [IO.File]::WriteAllBytes($native, $nativeBytes) }
+
+$restricted = Join-Path $root 'preview-restricted-output'
+$restrictedFiles = @(
+    (Join-Path $restricted 'publish\win-x64\preserve.txt'),
+    (Join-Path $restricted 'msix-stage\win-x64\preserve.txt'),
+    (Join-Path $restricted 'Momoka-0.0.0-win-x64.zip')
+)
+foreach ($file in $restrictedFiles) {
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file)) | Out-Null
+    [IO.File]::WriteAllText($file, 'keep before argument rejection')
+}
+foreach ($option in @('-Msix', '-Store', '-Sign', '-CertPath', '-CertPassword', '-Timestamp', '-SkipPublish')) {
+    $flags = @('-DesktopPreview', '-DotnetPath', $fakeDotnet, '-OutputRoot', $restricted, $option)
+    if ($option -in @('-CertPath', '-CertPassword', '-Timestamp')) { $flags += 'anonymous-unused-value' }
+    $callsBefore = [IO.File]::ReadAllText((Join-Path $fixture 'publish-calls.txt'))
+    $result = Run-Script $publish $flags
+    Check ($result.ExitCode -ne 0 -and $result.Output.Contains('DesktopPreview')) "桌面体验拒绝组合 $option"
+    Check (@($restrictedFiles | Where-Object { -not (Test-Path -LiteralPath $_) -or
+        [IO.File]::ReadAllText($_) -ne 'keep before argument rejection' }).Count -eq 0 -and
+        [IO.File]::ReadAllText((Join-Path $fixture 'publish-calls.txt')) -eq $callsBefore) "桌面体验组合 $option 在构建和清理前拒绝"
+}
 
 $refresh = Join-Path $fixture 'tools\refresh-analyzers.ps1'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'refresh-analyzers.ps1') -Destination $refresh
