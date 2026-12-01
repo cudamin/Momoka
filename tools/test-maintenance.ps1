@@ -18,14 +18,18 @@ function Check([bool]$Condition, [string]$Name) {
     Write-Output "[通过] $Name"
 }
 
-function Run-Script([string]$File, [string[]]$Arguments = @()) {
+function Run-Script([string]$File, [string[]]$Arguments = @(), [Text.Encoding]$ConsoleEncoding) {
     # A failing child script must not abort the harness before its exit code is checked.
     $saved = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
+    # 子进程共用这个控制台、继承它的代码页；传入编码时被调脚本按它写，这里也按它读，结束后还原。
+    $savedEncoding = [Console]::OutputEncoding
+    if ($ConsoleEncoding) { [Console]::OutputEncoding = $ConsoleEncoding }
     try {
         $output = @(& powershell -NoProfile -ExecutionPolicy Bypass -File $File @Arguments 2>&1)
         return [pscustomobject]@{ ExitCode = $LASTEXITCODE; Output = ($output | Out-String) }
     } finally {
+        if ($ConsoleEncoding) { [Console]::OutputEncoding = $savedEncoding }
         $ErrorActionPreference = $saved
     }
 }
@@ -46,6 +50,26 @@ Check ((Run-Script $checker @('-Path', $crlf)).ExitCode -ne 0) '脚本检查拒�
 $badSyntax = Join-Path $root 'bad-syntax.ps1'
 Save-Script $badSyntax 'if ('
 Check ((Run-Script $checker @('-Path', $badSyntax)).ExitCode -ne 0) '脚本检查拒绝无效语法'
+
+# 不带 -Path 时靠 git ls-files 枚举脚本，仓库取检查器上一级目录，所以把它复制进夹具仓库。Windows PowerShell 5.1
+# 按 [Console]::OutputEncoding 解码原生命令输出，GBK（936）控制台曾把 UTF-8 中文路径解坏，Resolve-Path 找不到文件。
+$gbk = [Text.Encoding]::GetEncoding(936)
+$scriptRepo = Join-Path $root 'scripts-default'
+$null = New-Item -ItemType Directory -Path (Join-Path $scriptRepo 'tools'), (Join-Path $scriptRepo '中文目录')
+$repoChecker = Join-Path $scriptRepo 'tools\check-scripts.ps1'
+Copy-Item -LiteralPath $checker -Destination $repoChecker
+Save-Script (Join-Path $scriptRepo '中文目录\已跟踪脚本.ps1') "Write-Output '中文'"
+& git -C $scriptRepo init --quiet
+if ($LASTEXITCODE -ne 0) { throw '无法创建脚本检查夹具仓库。' }
+& git -C $scriptRepo config core.autocrlf false
+& git -C $scriptRepo add --all
+if ($LASTEXITCODE -ne 0) { throw '无法暂存脚本检查夹具。' }
+$result = Run-Script $repoChecker @() $gbk
+Check ($result.ExitCode -eq 0 -and $result.Output -match 'PowerShell 检查通过：2 个脚本') '脚本检查默认模式在 936 控制台下读到中文路径的已跟踪脚本'
+
+[System.IO.File]::WriteAllText((Join-Path $scriptRepo '中文目录\未跟踪脚本.ps1'), "Write-Output 'fixture'`n", [System.Text.UTF8Encoding]::new($false))
+$result = Run-Script $repoChecker @() $gbk
+Check ($result.ExitCode -ne 0 -and $result.Output -match '中文目录[\\/]未跟踪脚本\.ps1：缺少 UTF-8 BOM') '脚本检查默认模式在 936 控制台下按中文路径报出未跟踪脚本缺 BOM'
 
 $fixture = Join-Path $root 'publish fixture'
 foreach ($directory in @('tools', 'src\Momoka.Shell', 'assets\shaders', 'assets\mpv-runtime')) {
