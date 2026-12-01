@@ -100,16 +100,16 @@ try {
     Mutate 'normal source still binds trusted native DLL bytes' (Get-ChildPath $fixture.publish 'Microsoft.WindowsAppRuntime.Bootstrap.dll') {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '字节'
-    $restored=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.3.12/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
+    $restored=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
     Mutate 'normal source still compares extraction to pinned ZIP entry' $restored {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '固定归档'
-    $archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.3.12/microsoft.windowsappsdk.foundation.2.3.12.nupkg'
+    $archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/microsoft.windowsappsdk.foundation.2.7.0.nupkg'
     Mutate 'normal source missing local archive fails offline without fallback' $archive {param($target);Remove-Item -LiteralPath $target} '归档缺失'
     Mutate 'normal source corrupt archive rejected by SHA512' $archive {
         param($target);$b=[IO.File]::ReadAllBytes($target);$b[0]=$b[0]-bxor 1;[IO.File]::WriteAllBytes($target,$b)
     } '归档'
-    $nativeMetadata=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.3.12/.nupkg.metadata'
+    $nativeMetadata=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/.nupkg.metadata'
     Mutate 'normal source changed contentHash rejected against pinned restore' $nativeMetadata {
         param($target);$m=Get-Content -LiteralPath $target -Raw|ConvertFrom-Json;$m.contentHash='invalid';[IO.File]::WriteAllText($target,($m|ConvertTo-Json))
     } 'restore'

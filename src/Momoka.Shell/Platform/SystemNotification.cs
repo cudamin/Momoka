@@ -45,6 +45,8 @@ internal static class SystemNotification
             // Windows App SDK 2.5.1 (13160d54), dev/AppNotifications/AppNotificationManager.cpp:
             // RegisterUnpackagedApp writes the identity before checking for the aggregate runtime.
             // Local Show posts through the OS directly, independently of COM activation registration.
+            // On 2.7.0 (85b42a60) the self-contained build registers fully (2026-12-01,
+            // tests/Momoka.SystemNotificationTests in both publish forms); this branch stays as a guard.
             _sendOnly = true;
             Log.Warn(Category, "系统通知已保留发送功能，点击激活注册失败", error);
         }

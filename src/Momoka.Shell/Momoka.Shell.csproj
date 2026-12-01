@@ -38,8 +38,8 @@
          this machine can actually bootstrap. The 1.x line needed a per-release
          MicrosoftCorporationII.WinAppRuntime.Main package, and only 1.4, 1.5 and 1.8 were installed
          (1.6 and 1.7 restored but could not bootstrap). The 2.x line packages its runtime
-         differently — one Microsoft.WindowsAppRuntime.2 framework package, present here at 2.5.1.0
-         (2.3.1.0 and 2.4.0.0 are also installed) — so 2.5.1 bootstraps unpackaged and the startup
+         differently — one Microsoft.WindowsAppRuntime.2 framework package, present here at 2.7.0.0
+         (2.3.1.0 through 2.6.5.0 are also installed) — so 2.7.0 bootstraps unpackaged and the startup
          self-check passes against it. (Spelling that
          switch with its two leading dashes here is what an XML comment cannot hold: MSB4025, and the
          whole project stops loading.) -->
@@ -114,23 +114,31 @@
       the meta-package contributes nothing else — its props and targets only declare a VS project
       capability.
 
-      The versions are exactly what Microsoft.WindowsAppSDK 2.5.1's nuspec resolves to (bumped from
-      2.4.0 on 2026-09-21, 用户「有更新版本的稳定版要主动更新」), so the framework package the
-      bootstrapper finds (Microsoft.WindowsAppRuntime.2 2.5.1.0 on this machine) matches: same runtime
-      line, fewer files copied. The four features a video client does not have still stay out — .ML /
-      .AI / .Search / .Widgets are absent from the 2.5.1 graph here too, so onnxruntime does not come
-      back. Going back is one line — put the meta-package reference back and delete these six. The six
-      versions 2.5.1 resolves to: Base 2.0.4, Foundation 2.3.12, InteractiveExperiences 2.1.9,
-      WinUI 2.3.9, DWrite 2.1.0, Runtime [2.5.1].
+      The versions are exactly what Microsoft.WindowsAppSDK 2.7.0's nuspec resolves to (bumped from
+      2.5.1 on 2026-12-01 and from 2.4.0 on 2026-09-21, 用户「有更新版本的稳定版要主动更新」), so the
+      framework package the bootstrapper finds (Microsoft.WindowsAppRuntime.2 2.7.0.0 on this machine)
+      matches: same runtime line, fewer files copied. The four features a video client does not have
+      still stay out — .ML / .AI / .Search / .Widgets are absent from the 2.7.0 graph here too, so
+      onnxruntime does not come back. Going back is one line — put the meta-package reference back and
+      delete these six. The six versions 2.7.0 resolves to: Base 2.7.0, Foundation 2.7.0,
+      InteractiveExperiences 2.7.0, WinUI 2.7.0, DWrite 2.7.0, Runtime [2.7.0].
+
+      The six move together. Since 2.6 every component carries the release's own number, and
+      Microsoft.WindowsAppSDK.Runtime's ComponentReference.targets fails the build when any component
+      differs from the version it expects, so a bot bump of one or two of them cannot build (2026-12-01:
+      two such Dependabot PRs both failed CI). .github/dependabot.yml groups them for that reason.
+      tests/Momoka.SystemNotificationTests pins the same numbers, and so do the synthetic package
+      identities in tools/mpv-payload-fixture.ps1 and the tools/test-*.ps1 that name Foundation's path;
+      CI does not run those tool tests, so run them by hand after a bump.
     -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.0.4" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Base" Version="2.7.0" />
     <!-- GeneratePathProperty on the three packages that carry a framework .pri: the injection target
          below needs their on-disk roots to find the files. See that target for the whole story. -->
-    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.3.12" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.1.9" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.1.0" />
-    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.5.1]" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.7.0" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.7.0" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.0" GeneratePathProperty="true" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.DWrite" Version="2.7.0" />
+    <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="[2.7.0]" />
     <!-- MVVM, source-generated. The pages bind to view models rather than reaching for named XAML
          elements, and this package is what makes that cheap enough to be worth doing everywhere:
          [ObservableProperty] on a partial property writes the backing field, the setter and the

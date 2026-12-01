@@ -151,7 +151,7 @@ S1、S2 共用 Frame、BrowsePresentation 和关联票据，顺序实施。S3 �
 
 **主要文件**：ShellPage.xaml、ShellPage.xaml.cs、ShellPage.Music.cs、BrowsePresentation.cs；必要时在 Shell/Views 下增加小型导航动效选择类型。Frame 导航是 UI 职责，不把 WinUI 过渡对象或页面类型搬进 Core。
 
-**已核对的 API 边界**：当前 `Microsoft.WindowsAppSDK.WinUI/2.3.9` 的 `Microsoft.UI.Xaml.winmd` 中，NavigatingCancelEventArgs.NavigationTransitionInfo 与 PageStackEntry.NavigationTransitionInfo 只有 getter；Frame.GoForward 只有无参方法。不能在 Navigating 里替换过渡对象、直接改历史条目的该属性，或调用不存在的 GoForward(transition) 重载。包版本变化后重新核对。
+**已核对的 API 边界**：`Microsoft.WindowsAppSDK.WinUI` 的 `Microsoft.UI.Xaml.winmd` 中（2.3.9 首次核对；2026-12-01 升 2.7.0 时复核，`Microsoft.UI` 命名空间的公开类型、成员与签名两版相同），NavigatingCancelEventArgs.NavigationTransitionInfo 与 PageStackEntry.NavigationTransitionInfo 只有 getter；Frame.GoForward 只有无参方法。不能在 Navigating 里替换过渡对象、直接改历史条目的该属性，或调用不存在的 GoForward(transition) 重载。包版本变化后重新核对。
 
 **默认路由矩阵**：
 

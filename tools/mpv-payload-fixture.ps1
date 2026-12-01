@@ -25,11 +25,13 @@ function New-MpvDependencyFixturePlan([string]$SourceRepository,[string]$Reposit
     }
     $selected[$coreKey]=@{type='project';runtime=@{'bin/placeholder/Momoka.Core.dll'=@{}}}
     $libraries[$coreKey]=@{type='project';msbuildProject='../Momoka.Core/Momoka.Core.csproj'}
+    # Windows App SDK 四个组件的包身份必须与 Shell csproj 的固定版本相同（内容仍是这里的合成字节）；
+    # 升级时同步本文件和 tools/test-*.ps1 里的 Foundation 路径，否则自包含正例因缺归档失败。
     $dependencyGroups=@{
-        'Microsoft.WindowsAppSDK.Foundation/2.3.12'=@{'runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'='R067 offline host fixture themeresources -- never launch'}
-        'Microsoft.WindowsAppSDK.WinUI/2.3.9'=@{'runtimes-framework/win-x64/native/Microsoft.UI.Xaml.Controls.dll'='fixed SDK target copied DLL fixture'}
-        'Microsoft.WindowsAppSDK.InteractiveExperiences/2.1.9'=@{'runtimes-framework/win-x64/native/CoreMessagingXP.dll'='R067 fixed synthetic SDK content'}
-        'Microsoft.WindowsAppSDK.DWrite/2.1.0'=@{'runtimes-framework/win-x64/native/DWriteCore.dll'='R067 fixed synthetic DWrite content'}
+        'Microsoft.WindowsAppSDK.Foundation/2.7.0'=@{'runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'='R067 offline host fixture themeresources -- never launch'}
+        'Microsoft.WindowsAppSDK.WinUI/2.7.0'=@{'runtimes-framework/win-x64/native/Microsoft.UI.Xaml.Controls.dll'='fixed SDK target copied DLL fixture'}
+        'Microsoft.WindowsAppSDK.InteractiveExperiences/2.7.0'=@{'runtimes-framework/win-x64/native/CoreMessagingXP.dll'='R067 fixed synthetic SDK content'}
+        'Microsoft.WindowsAppSDK.DWrite/2.7.0'=@{'runtimes-framework/win-x64/native/DWriteCore.dll'='R067 fixed synthetic DWrite content'}
         'Microsoft.Web.WebView2/1.0.3719.77'=@{'runtimes/win-x64/native_uap/Microsoft.Web.WebView2.Core.dll'='fixed WebView2 target copied DLL fixture'}
         'R067.Offline.Native/1.0.0'=@{'runtimes/win-x64/native/hostfxr.dll'='R067 offline host fixture themeresources -- never launch'}
     }
@@ -79,15 +81,15 @@ function New-MpvDependencyFixturePlan([string]$SourceRepository,[string]$Reposit
         Plan-Bytes $feed $name $archive
     }
     $bootstrap='runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
-    $selected['Microsoft.WindowsAppSDK.Foundation/2.3.12'].native=@{ $bootstrap=@{} }
+    $selected['Microsoft.WindowsAppSDK.Foundation/2.7.0'].native=@{ $bootstrap=@{} }
     $hostAsset='runtimes/win-x64/native/hostfxr.dll'; $selected['R067.Offline.Native/1.0.0'].native=@{$hostAsset=@{}}
     $assets=@{targets=@{ ($tfm+'/'+$rid)=$selected }; libraries=$libraries; packageFolders=@{($packages+'\')=@{}};
         project=@{restore=@{projectPath=(Get-ChildPath $Repository 'src/Momoka.Shell/Momoka.Shell.csproj')};frameworks=@{$tfm=@{downloadDependencies=@(@{name='Microsoft.Windows.SDK.NET.Ref';version='[10.0.19041.57, 10.0.19041.57]'})}}}}
     $deps=@{runtimeTarget=@{name=$active};targets=@{$active=@{
         $appKey=@{runtime=@{'Momoka.dll'=@{}}};$coreKey=@{runtime=@{'Momoka.Core.dll'=@{}}};
-        'Microsoft.WindowsAppSDK.Foundation/2.3.12'=@{native=@{$bootstrap=@{}}};'R067.Offline.Native/1.0.0'=@{native=@{$hostAsset=@{}}}
+        'Microsoft.WindowsAppSDK.Foundation/2.7.0'=@{native=@{$bootstrap=@{}}};'R067.Offline.Native/1.0.0'=@{native=@{$hostAsset=@{}}}
     }};libraries=@{$appKey=@{type='project'};$coreKey=@{type='project'};
-        'Microsoft.WindowsAppSDK.Foundation/2.3.12'=@{type='package'};'R067.Offline.Native/1.0.0'=@{type='package'}}}
+        'Microsoft.WindowsAppSDK.Foundation/2.7.0'=@{type='package'};'R067.Offline.Native/1.0.0'=@{type='package'}}}
     $packLibrary='runtimepack.'+$packKey
     $deps.targets[$active][$packLibrary]=@{runtime=@{'Microsoft.Windows.SDK.NET.dll'=@{};'WinRT.Runtime.dll'=@{}}}
     $deps.libraries[$packLibrary]=@{type='runtimepack'}

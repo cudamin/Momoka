@@ -165,7 +165,7 @@ $bootstrap=Join-Path $fixture.publish 'Microsoft.WindowsAppRuntime.Bootstrap.dll
 $bytes=[IO.File]::ReadAllBytes($bootstrap)
 try {[IO.File]::WriteAllText($bootstrap,'unapproved native renamed to trusted name',$encoding);Check 'P2 trusted native basename with wrong bytes rejects' $false '字节'}
 finally {[IO.File]::WriteAllBytes($bootstrap,$bytes)}
-$package=Join-Path $fixture.repository 'artifacts\r067-fixed-dependency-packages\microsoft.windowsappsdk.foundation\2.3.12\runtimes\win-x64\native\Microsoft.WindowsAppRuntime.Bootstrap.dll'
+$package=Join-Path $fixture.repository 'artifacts\r067-fixed-dependency-packages\microsoft.windowsappsdk.foundation\2.7.0\runtimes\win-x64\native\Microsoft.WindowsAppRuntime.Bootstrap.dll'
 $bytes=[IO.File]::ReadAllBytes($package)
 try {[IO.File]::WriteAllText($package,'corrupted restored package asset',$encoding);Check 'P2 changed trusted package extraction rejects against fixed archive' $false '固定归档'}
 finally {[IO.File]::WriteAllBytes($package,$bytes)}
