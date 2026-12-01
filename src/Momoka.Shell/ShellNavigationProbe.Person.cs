@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -198,6 +199,16 @@ internal sealed partial class ShellNavigationProbe
             {
                 ResizeProbeClient(width, 900);
                 await LayoutAsync(page);
+                // 三条作品带的牌子底线和板同宽（2026-12-01 审查：从前只画到最后一张卡为止 —— ContentControl
+                // 默认把模板靠左摆成内容宽；详情页的牌子不经它，所以只有人物页这三条短一截）。
+                var shelves = Descendants(page).OfType<ContentControl>().Where(host => host.Content is CardShelf).ToList();
+                Require(shelves.Count == 3, $"人物页作品带不是 3 条：{shelves.Count}");
+                foreach (var host in shelves)
+                {
+                    var rule = Get<Border>(Descendants(host).OfType<ShelfHead>().Single(), "Rule");
+                    Require(Math.Abs(rule.ActualWidth - host.ActualWidth) <= 1,
+                        $"{((CardShelf)host.Content).Title}那一条的底线宽 {rule.ActualWidth:0}，板宽 {host.ActualWidth:0}（{width}）");
+                }
                 await SaveProbeScreenAsync($"person-page-{width}-screen.png");
             }
 

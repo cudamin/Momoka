@@ -54,7 +54,8 @@
         </DataTemplate>
 
         <!-- 一排：牌子 + 横向带子。牌子的读数不绑，人物页上这三排不报「几项」；
-             要不要显示整块由外层 ContentControl 的 Visible 决定。 -->
+             要不要显示整块由外层 ContentControl 的 Visible 决定。外层还得横向拉伸：ContentControl 默认把
+             模板靠左摆成内容宽，牌子底下那条通栏线就只画到最后一张卡为止。 -->
         <DataTemplate x:Key="ShelfTemplate" x:DataType="vm:CardShelf">
             <StackPanel Spacing="{StaticResource EgSpaceM}">
                 <local:ShelfHead Title="{x:Bind Title, Mode=OneWay}" />
@@ -234,6 +235,7 @@
                     Spacing="{StaticResource EgSpaceM}"
                     Visibility="{x:Bind ViewModel.SeriesVisibility, Mode=OneWay}">
                     <ContentControl
+                        HorizontalContentAlignment="Stretch"
                         Content="{x:Bind ViewModel.SeriesShelf, Mode=OneWay}"
                         ContentTemplate="{StaticResource ShelfTemplate}" />
                 </StackPanel>
@@ -243,6 +245,7 @@
                     Spacing="{StaticResource EgSpaceM}"
                     Visibility="{x:Bind ViewModel.MovieVisibility, Mode=OneWay}">
                     <ContentControl
+                        HorizontalContentAlignment="Stretch"
                         Content="{x:Bind ViewModel.MovieShelf, Mode=OneWay}"
                         ContentTemplate="{StaticResource ShelfTemplate}" />
                 </StackPanel>
@@ -252,6 +255,7 @@
                     Spacing="{StaticResource EgSpaceM}"
                     Visibility="{x:Bind ViewModel.EpisodeVisibility, Mode=OneWay}">
                     <ContentControl
+                        HorizontalContentAlignment="Stretch"
                         Content="{x:Bind ViewModel.EpisodeShelf, Mode=OneWay}"
                         ContentTemplate="{StaticResource ShelfTemplate}" />
                 </StackPanel>
