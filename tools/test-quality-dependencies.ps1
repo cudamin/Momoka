@@ -42,11 +42,14 @@ foreach ($mode in @('failure', 'warning', 'success', 'skip-build', 'command-synt
     if ($mode -eq 'skip-build') { $flags += '-SkipBuild' }
     $log = Join-Path $run "$mode.log"
     $saved = $ErrorActionPreference
+    # quality.ps1 在第一次输出前就改按 UTF-8 写控制台；父进程若仍按 GBK（936）解码，「未执行」会变成乱码。
+    $savedEncoding = [Console]::OutputEncoding
     try {
         $ErrorActionPreference = 'Continue'
+        [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
         & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'tools/quality.ps1') -Repo $fixture -SkipDuplication @flags *> $log
         $code = $LASTEXITCODE
-    } finally { $ErrorActionPreference = $saved }
+    } finally { [Console]::OutputEncoding = $savedEncoding; $ErrorActionPreference = $saved }
     $calls = [IO.File]::ReadAllText((Join-Path $fixture 'calls.log'))
     $passed = if ($mode -in @('failure', 'warning')) { $code -ne 0 -and -not $calls.Contains('"run"') -and [IO.File]::ReadAllText($log).Contains('未执行') }
         elseif ($mode -eq 'command-syntax') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('UnexpectedToken') }
