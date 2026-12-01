@@ -802,6 +802,7 @@ internal static class Program
         AniBtIntegrationTests.Register();
         AniBtReceiptStateTests.Register();
         MoviePilotSubscriptionTests.Register();
+        MediaRecoveryTests.Register();
         MoviePilotLibraryArtworkTests.Register();
         MoviePilotSubscriptionWallTests.Register();
         MoviePilotPopularTests.Register();
