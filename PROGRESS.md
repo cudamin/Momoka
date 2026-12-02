@@ -1,3 +1,11 @@
+## 2026-12-02 商店轮播最后收尾
+
+- 工作树 `C:/Users/89400/Momoka/.claude/worktrees/eloquent-taussig-864200`、分支 `claude/eloquent-taussig-864200`，在 `f2dc0b1` 上继续。产品范围固定在已提交的商店轮播，本轮补齐运行验证和本地体验发布。
+- 飞牛续播探针原来在确认框关闭后固定等 200ms，缺少生产命令已完成的证据。现在按当前账号归属读取生产防重标记，等标记释放再切换下一阶段匿名响应，并记录累计请求及成功次数。取消、拒绝、确认依次断言 0/0、1/0、2/1。未改变生产删除逻辑。旧失败没有记录实际次数，不能据此认定其原因已被证明。
+- 匿名检查台 `shell-probe-20261202-035940639-16024` 的飞牛续播和商店预告两项均通过。飞牛读数依次为请求 0／成功 0／卡片 2、请求 1／成功 0／卡片 2、请求 2／成功 1／卡片 1。预告真实前台指针到达目标，XAML 收到 2 次移动、网页收到 0 次、未知请求被拦数为 0。检查台已正常退出。
+- 普通沙箱构建因现有 Core DLL 写入被拒失败，保留 `build-command-completion.log`。同命令获准桌面环境后 Shell Release/x64 为 0 警告、0 错误，日志 `build-command-completion-desktop.log`。当前程序集架构检查 7/7，局部 whitespace 退出 0 并保留工作区加载提示。源码、程序集及未改动基线摘要在 `artifacts/store-carousel-redo/source-command-completion.json`。
+- 首次完整复验 `shell-probe-20261202-040444557-26064` 共 50 项、27 过、23 红，其中 18 个新增红均被同一系统错误框遮挡守卫拒绝，另有原基线 5 红。报告保留于 `artifacts/probes/store-carousel-command-completion`，未降低守卫或改基线。系统框标题为 `Momoka.Tests.exe - 应用程序错误`，来源未明。Computer Use 读取该系统窗时授权等待超时，用户随后手动关闭并回复「已关闭」。重新枚举确认该框消失、桌面锁空闲后，以同一程序集和原基线运行 `store-carousel-unoccluded-final`。
+
 ## 2026-12-02 商店轮播收尾续验（弹窗采屏已修，前台验收受阻）
 
 - 本树 `C:/Users/89400/Momoka/.claude/worktrees/eloquent-taussig-864200`、分支 `claude/eloquent-taussig-864200`，在 `5544eb5` 上提交 `f11416c`。只修本批运行门禁的弹窗取证，产品范围延续下条。

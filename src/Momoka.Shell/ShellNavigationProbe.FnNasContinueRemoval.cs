@@ -18,6 +18,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         var picture = await FixtureImageAsync(1280, 720);
         var writes = new List<string>();
+        var deleteRequests = 0;
         var removed = false;
         var fail = false;
         var movie = new JsonObject { ["guid"] = "resume-movie", ["title"] = "离线续播电影", ["type"] = "Movie", ["duration"] = 120, ["ts"] = 30, ["poster"] = "wide.jpg" };
@@ -34,6 +35,7 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/api/v1/play/list", StringComparison.Ordinal)) return FnNasEnvelope(removed ? new[] { episode } : new[] { movie, episode });
             if (path.EndsWith("/api/v1/play/record", StringComparison.Ordinal))
             {
+                Interlocked.Increment(ref deleteRequests);
                 Require(request.Method == HttpMethod.Delete, "续播移除错误地写入进度");
                 var body = await request.Content!.ReadAsStringAsync(cancellationToken);
                 Require(body == "{\"item_guid\":\"resume-movie\"}", "续播移除发送了父剧/版本或额外字段");
@@ -67,16 +69,20 @@ internal sealed partial class ShellNavigationProbe
             Require(ItemCommands.Build(fixture.Session, fixture.Actions, home, resume.Cards.Single(row => row.Item.Id == "resume-episode"))
                 .Items.OfType<MenuFlyoutItem>().Any(row => Equals(row.Tag, ItemCommand.RemoveContinueWatching)), "零进度服务器记录没有移除入口");
             var changed = (Action)Call(home, "CaptureCardReload")!;
+            var pending = (System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>>)typeof(ItemCommands)
+                .GetField("ContinueRemovals", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null)!;
+            var commandOwner = fixture.Session.Capture(card.Item).UserStateOwner;
             await Confirm(false, "cancel");
-            Require(writes.Count == 0 && resume.Cards.Count == 2, "取消仍移除续播");
+            Require(deleteRequests == 0 && writes.Count == 0 && resume.Cards.Count == 2, "取消仍移除续播");
             fail = true;
             await Confirm(true, "failed");
-            Require(writes.Count == 0 && resume.Cards.Count == 2, "失败仍移除续播卡");
+            Require(deleteRequests == 1 && writes.Count == 0 && resume.Cards.Count == 2,
+                $"失败路径未完成或仍移除续播卡：请求 {deleteRequests}，成功 {writes.Count}");
             fail = false;
             ResizeProbeClient(760, 900);
             await Confirm(true, "confirmed");
             await UntilAsync(() => home.ViewModel.Shelves.Single(row => row.HomeKey == HomeLayout.Resume).Cards.Count == 1);
-            Require(writes.Count == 1, "确认重复提交续播删除");
+            Require(deleteRequests == 2 && writes.Count == 1, $"续播删除次数不符：请求 {deleteRequests}，成功 {writes.Count}");
             Require(home.ViewModel.Shelves.Single(row => row.HomeKey == HomeLayout.Resume).Cards.Single().Item.Id == "resume-episode", "另一条续播记录被误删");
             Require(home.ViewModel.Shelves.Single(row => row.HomeKey == latest.HomeKey).Cards.Single().Item.Id == "resume-movie", "续播移除误删最新货架");
             Require(((RemovedMedia)fixture.Services.GetService(typeof(RemovedMedia))!).Count == 0 && fixture.Actions.Plays == 0, "续播被记成已删媒体或误起播");
@@ -102,7 +108,14 @@ internal sealed partial class ShellNavigationProbe
                 else ((IInvokeProvider)new ButtonAutomationPeer((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(home.XamlRoot)
                     .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>().Any());
-                await Task.Delay(200);
+                // 关闭动画早于服务器命令完成，必须等真实防重标记释放才可切换下一阶段的响应。
+                await UntilAsync(() =>
+                {
+                    if (!pending.TryGetValue(commandOwner, out var commands)) return true;
+                    lock (commands) return !commands.Contains(card.Item.Id);
+                }, attempts: 240);
+                await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "fnnas-continue-commands.txt"),
+                    $"{state}: requests={Volatile.Read(ref deleteRequests)}; writes={writes.Count}; cards={resume.Cards.Count}\n");
             }
         }
         finally
