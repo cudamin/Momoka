@@ -2985,9 +2985,9 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     /// <summary>
     /// 「关于」卡上那颗「检查新版本」：现在就去发布页问一句，结果写回那一行读数；真有新版本再问一句要不要打开
-    /// 下载页。和启动时那一趟（<c>ShellPage.CheckForUpdatesAsync</c>）共用 Core 的客户端与措辞，只有「要不要说
-    /// 失败」这一点不同 —— 那一趟是程序自己动的，失败只写日志；这一趟是用户按的，失败必须说一句，否则一颗按下去
-    /// 什么都不发生的按钮，看起来就是坏的。
+    /// 下载页。和启动时那一趟（<c>ShellPage.CheckForUpdatesAsync</c>）共用 Core 的客户端与措辞，只有两点不同 ——
+    /// 那一趟是程序自己动的，失败只写日志，而且预发布一律不弹；这一趟是用户按的，失败必须说一句（否则一颗按下去
+    /// 什么都不发生的按钮，看起来就是坏的），预发布也照实说，只是把它标成预发布。
     /// <para>
     /// 结果先写「正在检查…」：这一趟有网络、要几秒，不写的话那一行从头到尾一个字都不变，用户不知道按没按上。
     /// </para>
@@ -3015,10 +3015,11 @@ public sealed partial class SettingsViewModel : PageViewModel
                 return;
             }
 
-            row.Value = UiText.Format("发现新版本 {0}", release.VersionText);
+            // 读数与措辞都按版本类型走：预发布那一行写着「发现预发布版本」，别让它看起来像一件该马上处理的事。
             // 措辞与启动时那一趟共用 Core 的模板：两处各写一句，改了一处另一处就会留在旧版。
-            if (await ConfirmAsync(UiText.Translate(UpdateNotice.Title),
-                    UiText.Format(UpdateNotice.PromptFormat, release.VersionText, current.ToString(3)),
+            row.Value = UiText.Format(UpdateNotice.FoundFormatOf(release), release.VersionText);
+            if (await ConfirmAsync(UiText.Translate(UpdateNotice.TitleOf(release)),
+                    UiText.Format(UpdateNotice.PromptFormatOf(release), release.VersionText, current.ToString(3)),
                     UiText.Translate(UpdateNotice.OpenLabel))
                 .ConfigureAwait(true))
                 OpenReleasePage(release);
