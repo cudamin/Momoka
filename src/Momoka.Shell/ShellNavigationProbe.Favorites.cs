@@ -329,7 +329,7 @@ internal sealed partial class ShellNavigationProbe
             Require(entries.Count(entry => entry.IsChecked) == 1 && entries[0].IsChecked, "账号筛选默认勾错了");
             page.ShowFavoriteAccountMenu();
             await LayoutAsync(page);
-            await SaveProbeScreenAsync("favorites-accounts-menu-screen.png");
+            await SaveProbeScreenAsync("favorites-accounts-menu-screen.png", OpenMenuPopup());
             ((Flyout)button.Flyout).Hide();
 
             var before = reads.Count;

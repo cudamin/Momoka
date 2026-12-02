@@ -27,6 +27,57 @@ internal static class CompositionProbePixels
         return errors;
     }
 
+    internal static int ExposedBaseEdgeErrors(byte[] bytes, int width, int height, uint baseColor)
+    {
+        _ = ColorRef(bytes, width, height, 0, 0);
+        var errors = 0;
+        var edge = Math.Min(4, Math.Min(width, height));
+        // 详情页这类整页背景就是用窗口色画的（EgWindowBrush = Colors.Window），边缘本来就是本色；
+        // 只看边缘会把「页面本身是深色」误报成「岛没提交当前尺寸」。再量一条内侧带：页面上有内容时
+        // 内侧带是内容色，边缘纯色才说明露底；内外同色则分不出露底和纯色页面，交给 RequireIslandSize 兜底。
+        var inset = Math.Min(24, Math.Min(width, height) - edge - 4);
+        var rightMatches = 0;
+        var rightSamples = 0;
+        var rightInnerMatches = 0;
+        var rightInnerSamples = 0;
+        for (var y = 32; y < height - 8; y++)
+            for (var x = width - edge; x < width; x++)
+            {
+                rightSamples++;
+                if (ColorRef(bytes, width, height, x, y) == baseColor) rightMatches++;
+            }
+        if (inset > 0)
+            for (var y = 32; y < height - 8; y++)
+                for (var x = width - edge - inset; x < width - edge - inset + 4; x++)
+                {
+                    rightInnerSamples++;
+                    if (ColorRef(bytes, width, height, x, y) == baseColor) rightInnerMatches++;
+                }
+        if (rightSamples > 0 && rightMatches >= rightSamples * 0.99
+            && !(rightInnerSamples > 0 && rightInnerMatches >= rightInnerSamples * 0.99)) errors++;
+
+        var bottomMatches = 0;
+        var bottomSamples = 0;
+        var bottomInnerMatches = 0;
+        var bottomInnerSamples = 0;
+        for (var y = height - edge; y < height; y++)
+            for (var x = 24; x < width - 24; x++)
+            {
+                bottomSamples++;
+                if (ColorRef(bytes, width, height, x, y) == baseColor) bottomMatches++;
+            }
+        if (inset > 0)
+            for (var y = height - edge - inset; y < height - edge - inset + 4; y++)
+                for (var x = 24; x < width - 24; x++)
+                {
+                    bottomInnerSamples++;
+                    if (ColorRef(bytes, width, height, x, y) == baseColor) bottomInnerMatches++;
+                }
+        if (bottomSamples > 0 && bottomMatches >= bottomSamples * 0.99
+            && !(bottomInnerSamples > 0 && bottomInnerMatches >= bottomInnerSamples * 0.99)) errors++;
+        return errors;
+    }
+
     internal static uint ColorRef(byte[] bytes, int width, int height, int column, int row)
     {
         if (width <= 0 || height <= 0 || bytes.Length != checked(width * height * 4))

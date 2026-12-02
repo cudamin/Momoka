@@ -43,13 +43,13 @@ internal sealed partial class ShellNavigationProbe
                     && name.Text == "保留在飞通知草稿" && savedDraft == name.Text && calls == 1,
                     "通知在飞时关闭、重复提交或丢失草稿");
                 var mode = testing ? "test" : "save";
-                await SaveProbeScreenAsync($"notification-{mode}-pending-screen.png");
+                await SaveProbeScreenAsync($"notification-{mode}-pending-screen.png", PopupContaining(dialog));
                 pending.TrySetException(new IOException("匿名在飞操作失败"));
                 await UntilAsync(() => !Get<bool>(dialog, "_saving") && !Get<bool>(dialog, "_testing"));
                 Require(!shown.IsCompleted && dialog.IsPrimaryButtonEnabled && Get<Button>(dialog, "TestButton").IsEnabled
                     && Get<InfoBar>(dialog, "ResultBar").IsOpen && name.Text == "保留在飞通知草稿"
                     && entry.FriendlyName == "匿名原通知", "通知失败后未恢复草稿、反馈或关闭入口");
-                await SaveProbeScreenAsync($"notification-{mode}-failed-screen.png");
+                await SaveProbeScreenAsync($"notification-{mode}-failed-screen.png", PopupContaining(dialog));
                 MetadataInvoke(MetadataButton(dialog, "CloseButton"));
                 Require(await shown == ContentDialogResult.None && calls == 1, "通知失败后的取消重放了操作");
             }

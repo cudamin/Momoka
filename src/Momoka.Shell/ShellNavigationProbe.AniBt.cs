@@ -97,6 +97,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             _window.TopMost = true;
+            await VerifyUnexpectedPopupBlocksCaptureAsync();
             foreach (var width in new[] { 1040, 760 })
             {
                 ResizeProbeClient(width, 800);
@@ -117,7 +118,8 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(anchor);
                     Require(FrameworkElementAutomationPeer.CreatePeerForElement(entry).GetName() == "AniBT 识别",
                         "非动漫识别菜单没有可定位的 UIA 名称");
-                    await SaveProbeScreenAsync($"anibt-non-anime-menu-{type}-{width}.png");
+                    // 子菜单「重新整理」已经展开：父菜单与子菜单各是一个浮层，两个都要声明。
+                    await SaveProbeScreenAsync($"anibt-non-anime-menu-{type}-{width}.png", OpenMenuPopups());
                     var closed = Pending<bool>();
                     menu.Closed += (_, _) => closed.TrySetResult(true);
                     menu.Hide();
@@ -147,7 +149,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(choice.Items.Count == 2 && choice.SelectedItem is AniBtAnime { BgmId: 123 }
                     && choice.IsEnabled && dialog.IsPrimaryButtonEnabled && dialog.PrimaryButtonText == "重新整理",
                     "AniBT 候选没有绑定到实际选择控件或重新整理按钮");
-                await SaveProbeScreenAsync($"anibt-scrape-{width}.png");
+                await SaveProbeScreenAsync($"anibt-scrape-{width}.png", PopupContaining(dialog));
             }
             await PreviewAsync(dialog);
             foreach (var theme in Momoka.Theming.UiThemes.All)
@@ -165,11 +167,11 @@ internal sealed partial class ShellNavigationProbe
                     && methodText.Text == row.TransferMethod
                     && primary.Background is SolidColorBrush buttonBrush && buttonBrush.Color == ThemeHost.ToColor(theme.Colors.Accent),
                     "AniBT 关键字段没有随当前主题更新或仍显示日志说明");
-                await SaveProbeScreenAsync($"anibt-scrape-{theme.Id}-screen.png");
+                await SaveProbeScreenAsync($"anibt-scrape-{theme.Id}-screen.png", PopupContaining(dialog));
             }
             ThemeHost.Apply(originalTheme);
             await LayoutAsync(dialog);
-            await SaveProbeScreenAsync("anibt-scrape-preview.png");
+            await SaveProbeScreenAsync("anibt-scrape-preview.png", PopupContaining(dialog));
             var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton" && Equals(button.Content, dialog.CloseButtonText));
             ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
             Require(await shown == ContentDialogResult.None && moviePilot.MutationAttempts == 0
@@ -195,7 +197,7 @@ internal sealed partial class ShellNavigationProbe
             Require(manualRow.Selected?.BgmId == 123 && manualChoice.Items.Count == 2
                 && manualChoice.SelectedItem is AniBtAnime { BgmId: 123 },
                 "多个候选时没有直接显示第一个识别结果");
-            await SaveProbeScreenAsync("anibt-scrape-candidates.png");
+            await SaveProbeScreenAsync("anibt-scrape-candidates.png", PopupContaining(dialog));
             // 本机 XAML 岛拍不进 BitBlt；另存一张对话框自身的渲染帧，报告里按「渲染帧」记。
             await SaveSettledFrameAsync(dialog, "anibt-scrape-candidates-render.png");
             await PreviewAsync(dialog);
@@ -208,7 +210,7 @@ internal sealed partial class ShellNavigationProbe
             manualChoice.SelectedItem = manualRow.Candidates[0];
             await UntilAsync(() => dialog.ViewModel.IsReady && !dialog.ViewModel.Busy);
             await PreviewAsync(dialog);
-            await SaveProbeScreenAsync("anibt-scrape-selection-restored.png");
+            await SaveProbeScreenAsync("anibt-scrape-selection-restored.png", PopupContaining(dialog));
             close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton" && Equals(button.Content, dialog.CloseButtonText));
             ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
             Require(await shown == ContentDialogResult.None && moviePilot.MutationAttempts == 0
@@ -274,6 +276,55 @@ internal sealed partial class ShellNavigationProbe
             && fixture.Transport.Requests.All(request => request.StartsWith("GET ", StringComparison.Ordinal)
                 || request.StartsWith("POST ", StringComparison.Ordinal) && request.Contains("/Items/RemoteSearch/Series", StringComparison.Ordinal)),
             "AniBT 载入、预览、取消和断线不得发送整理、Emby Apply/Refresh 或播放");
+
+        async Task VerifyUnexpectedPopupBlocksCaptureAsync()
+        {
+            ResizeProbeClient(1040, 800);
+            await LayoutAsync(anchor);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = _root.XamlRoot,
+                Title = "匿名遮挡复现",
+                Content = new Border
+                {
+                    Width = 1040,
+                    Height = 800,
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Black)
+                }
+            };
+            var shown = dialog.ShowAsync();
+            try
+            {
+                await UntilAsync(() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                    .Any(popup => popup.Child is DependencyObject child && Descendants(child).Contains(dialog)));
+                var error = await AssertCaptureRejectedAsync();
+                Require(error.Message.Contains("未声明的弹层", StringComparison.Ordinal)
+                    && error.Message.Contains("ContentDialog", StringComparison.Ordinal)
+                    && error.Message.Contains("匿名遮挡复现", StringComparison.Ordinal),
+                    "匿名打开的对话框遮住界面时，实屏拍摄没有报告遮挡来源");
+            }
+            finally
+            {
+                dialog.Hide();
+                await shown;
+                // 等浮层真的从打开列表里消失：下一张截图会把仍然挂着的它当成未声明的弹层。
+                await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                    .Any(popup => popup.Child is DependencyObject child && Descendants(child).Contains(dialog)));
+            }
+
+            async Task<InvalidOperationException> AssertCaptureRejectedAsync()
+            {
+                try
+                {
+                    await SaveProbeScreenAsync("anibt-occlusion-guard-repro.png");
+                }
+                catch (InvalidOperationException error) when (error.Message.Contains("未声明的弹层", StringComparison.Ordinal))
+                {
+                    return error;
+                }
+                throw new InvalidOperationException("实屏拍摄接受了挡住目标界面的匿名 Popup");
+            }
+        }
     }
 
     private async Task AniBtSearchAsync()
@@ -565,7 +616,7 @@ internal sealed partial class ShellNavigationProbe
                 "打开高级选项误改未识别 AniBT 资源的类型");
             await dialog.ViewModel.ToggleAdvancedCommand.ExecuteAsync(null);
             Require(dialog.ViewModel.CanSubmit && dialog.ViewModel.Options.Media is null, "收起高级选项误阻止默认 AniBT 下载");
-            await SaveProbeScreenAsync("anibt-download-confirm.png");
+            await SaveProbeScreenAsync("anibt-download-confirm.png", PopupContaining(dialog));
             var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton" && Equals(button.Content, dialog.CloseButtonText));
             ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
             await cancelled;

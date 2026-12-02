@@ -62,7 +62,8 @@ internal sealed partial class ShellNavigationProbe
             ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(versions)
                 .GetPattern(PatternInterface.ExpandCollapse)).Expand();
             await LayoutAsync(anchor);
-            await SaveProbeScreenAsync("anime-version-menu.png");
+            // 两级原生菜单：父菜单与「搜索不同版本」子菜单各是一个浮层，两个都要声明。
+            await SaveProbeScreenAsync("anime-version-menu.png", OpenMenuPopups());
             ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(versions)
                 .GetPattern(PatternInterface.ExpandCollapse)).Collapse();
             var menuClosed = Pending<bool>();
@@ -83,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     ResizeInspect(width, 800);
                     await LayoutAsync(missingDialog);
-                    await SaveProbeScreenAsync($"missing-search-{anime}-{width}.png");
+                    await SaveProbeScreenAsync($"missing-search-{anime}-{width}.png", PopupContaining(missingDialog));
                 }
                 if (anime)
                 {
@@ -91,7 +92,9 @@ internal sealed partial class ShellNavigationProbe
                     Require(dropdown.Visibility == Visibility.Visible, "动画遗漏集未提供来源选择");
                     dropdown.Flyout.ShowAt(dropdown);
                     await LayoutAsync(missingDialog);
-                    await SaveProbeScreenAsync("missing-anime-sources.png");
+                    // 弹窗还开着，下拉的来源菜单是另一层：两层都要声明。
+                    await SaveProbeScreenAsync("missing-anime-sources.png",
+                        [.. OpenMenuPopups(), .. PopupContaining(missingDialog)]);
                     var choice = ((MenuFlyout)dropdown.Flyout).Items.OfType<MenuFlyoutItem>().Single(item => item.Name == "MissingAniBt");
                     ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(choice).GetPattern(PatternInterface.Invoke)).Invoke();
                 }
@@ -134,7 +137,7 @@ internal sealed partial class ShellNavigationProbe
             await Task.Delay(80);
             Require(dialog.ViewModel.Options == new MoviePilotDownloadOptions("备用下载器", "/downloads/custom-anime"),
                 $"AniBT 下载器和自定义路径未进入确认选项：下载器={dialog.ViewModel.Downloader}，路径={dialog.ViewModel.SavePath}");
-            await SaveProbeScreenAsync("anibt-episode-download-options.png");
+            await SaveProbeScreenAsync("anibt-episode-download-options.png", PopupContaining(dialog));
             var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "CloseButton" && Equals(button.Content, dialog.CloseButtonText));
             ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
             await downloading;

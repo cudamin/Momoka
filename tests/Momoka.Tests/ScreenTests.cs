@@ -52,7 +52,16 @@ internal static class ScreenTests
             Assert.Equal(-1, ScreenPlacement.Choose(1, []), "问不出屏幕");
         });
 
-        Test("选屏幕：自检要的是「别在主屏上」", () =>
+        Test("选屏幕：主屏按 IsPrimary 认，不按枚举顺序", () =>
+        {
+            Assert.Equal(0, ScreenPlacement.Choose(ScreenPlacement.Primary, [true, false]), "主屏排第一");
+            Assert.Equal(1, ScreenPlacement.Choose(ScreenPlacement.Primary, [false, true]), "主屏排在后面也认得出");
+            Assert.Equal(0, ScreenPlacement.Choose(ScreenPlacement.Primary, [true]), "单屏就是主屏");
+            Assert.Equal(-1, ScreenPlacement.Choose(ScreenPlacement.Primary, [false, false]), "没有主屏标记就交给系统摆");
+            Assert.Equal(-1, ScreenPlacement.Choose(ScreenPlacement.Primary, []), "问不出屏幕");
+        });
+
+        Test("选屏幕：−1 是「别在主屏上」，单屏时是「那就算了」", () =>
         {
             Assert.Equal(
                 1,

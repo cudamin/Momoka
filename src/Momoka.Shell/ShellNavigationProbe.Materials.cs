@@ -394,7 +394,7 @@ internal sealed partial class ShellNavigationProbe
                                             && fill.Color.R == 255 && fill.Color.G == 255 && fill.Color.B == 255;
                                     }, $"下拉条目未恢复平台薄白：{state}，实际 {rowSurface.Background}");
                                 }
-                                await SaveProbeScreenAsync($"detail-picker-open-{theme.Id}-{width}-screen.png");
+                                await SaveProbeScreenAsync($"detail-picker-open-{theme.Id}-{width}-screen.png", openPicker.PopupPart!);
                             }
                             finally { openPicker.IsDropDownOpen = false; }
                             await SaveProbeScreenAsync($"detail-selectors-{theme.Id}-{width}-screen.png");

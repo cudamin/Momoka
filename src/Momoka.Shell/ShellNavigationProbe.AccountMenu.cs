@@ -78,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
                         "隐藏聚合选项修改了偏好或在线会话");
                     Require(count > 1 || (aggregateRow.ActualHeight == 0 && aggregateDivider.ActualHeight == 0),
                         "隐藏聚合选项留下行高或分组线");
-                    if (count == 1) await SaveProbeScreenAsync($"account-menu-single-server-{_root.ActualWidth:F0}-screen.png");
+                    if (count == 1) await SaveProbeScreenAsync($"account-menu-single-server-{_root.ActualWidth:F0}-screen.png", OpenMenuPopup());
                     await HideMenuAsync();
                 }
                 Require(fixture.Transport.Requests.Count == beforeVisibility, "仅改变聚合选项显隐发起了恢复请求");
@@ -214,7 +214,7 @@ internal sealed partial class ShellNavigationProbe
             var offlineBounds = target.TransformToVisual(targetRow).TransformBounds(new Windows.Foundation.Rect(0, 0, target.ActualWidth, target.ActualHeight));
             Require(offlineBounds.X >= selectBounds.Right && Math.Abs(offlineBounds.Y - selectBounds.Y) < 1,
                 "下线按钮没有放在账号行右侧");
-            await SaveProbeScreenAsync("account-menu-offline-list-screen.png");
+            await SaveProbeScreenAsync("account-menu-offline-list-screen.png", OpenMenuPopup());
             ((IInvokeProvider)new ButtonAutomationPeer(target).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => fixture.Session.Sources.Count == 1 && shell.ActiveContentReady);
             Require(!targetSource.IsAvailable && firstAccount.HasSavedToken && firstAccount.AutoConnect != false,
@@ -311,7 +311,7 @@ internal sealed partial class ShellNavigationProbe
                 Log.Info("外壳探针", $"账号开关：{state} width={_root.ActualWidth:0} isOn={toggle.IsOn} "
                     + $"offset={knobOffset:0.0} waited={waited.ElapsedMilliseconds}ms "
                     + $"base={((TranslateTransform)knob.RenderTransform).GetAnimationBaseValue(TranslateTransform.XProperty)}");
-                await SaveProbeScreenAsync($"account-menu-{state}-{_root.ActualWidth:F0}-screen.png");
+                await SaveProbeScreenAsync($"account-menu-{state}-{_root.ActualWidth:F0}-screen.png", OpenMenuPopup());
                 knobOffset = ((TranslateTransform)knob.RenderTransform).X;
                 Require(stable == 3 && toggle.IsOn == expected && (expected ? knobOffset > 10 : Math.Abs(knobOffset) < 1),
                     $"滑动开关文字与滑块位置不一致：{toggle.IsOn}/{knobOffset:F1} loaded={toggle.IsLoaded}/{knob.IsLoaded} "

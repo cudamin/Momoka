@@ -84,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 saved.Flyout.ShowAt(saved);
                 await SettleAsync();
-                await SaveProbeScreenAsync("signin-saved.png");
+                await SaveProbeScreenAsync("signin-saved.png", OpenMenuPopup());
             }
             finally { saved.Flyout.Hide(); }
 

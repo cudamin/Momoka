@@ -130,7 +130,7 @@ internal sealed partial class ShellNavigationProbe
                         });
                     }
                     // 此截图允许该主菜单和子菜单自己的Popup；宿主归属守卫仍检查主窗客户区。
-                    if (cycle == 0) await SaveProbeScreenAsync($"p2-menu-{theme.Id}-screen.png");
+                    if (cycle == 0) await SaveProbeScreenAsync($"p2-menu-{theme.Id}-screen.png", OpenMenuPopups());
                 }
                 foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray()) popup.IsOpen = false;
                 await UntilAsync(() => Presenters().Length == 0 && materials.All(material => material.TargetCount == 0));

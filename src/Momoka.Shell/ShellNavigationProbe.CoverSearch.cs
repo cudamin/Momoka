@@ -71,7 +71,7 @@ internal sealed partial class ShellNavigationProbe
                         "缩略图候选必须使用横向图片框");
                     grid.SelectedIndex = 0;
                     Require(cover.PrimaryButtonText == "使用这张" && cover.IsPrimaryButtonEnabled, "选择后宿主按钮未恢复");
-                    await SaveProbeScreenAsync($"artwork-search-thumb-{width}.png");
+                    await SaveProbeScreenAsync($"artwork-search-thumb-{width}.png", PopupContaining(cover));
                     source.SelectedIndex = 1;
                     Require(picker.Picked is null && string.IsNullOrEmpty(cover.PrimaryButtonText) && requests.Count == 1,
                         "来源切换必须马上清除旧选择并重新请求");
@@ -88,7 +88,7 @@ internal sealed partial class ShellNavigationProbe
                         "语言开关未发送服务器筛选或无结果隐藏了本机上传");
                     await LayoutAsync(cover);
                     RequireOriginalSize("筛选后没有图片");
-                    await SaveProbeScreenAsync($"artwork-search-empty-{width}.png");
+                    await SaveProbeScreenAsync($"artwork-search-empty-{width}.png", PopupContaining(cover));
                     failed = true;
                     languages.IsOn = true;
                     await UntilAsync(() => Get<Button>(picker, "RetryArtworkSearch").Visibility == Visibility.Visible);
@@ -116,7 +116,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(notice.Contains("光盘封面", StringComparison.Ordinal) && !notice.Contains("刮削源", StringComparison.Ordinal)
                         && !notice.Contains("对上", StringComparison.Ordinal) && string.IsNullOrEmpty(cover.PrimaryButtonText),
                         "光盘无结果不能推测服务器配置或留下无效使用按钮");
-                    if (width == 760) await SaveProbeScreenAsync("artwork-search-disc-empty.png");
+                    if (width == 760) await SaveProbeScreenAsync("artwork-search-disc-empty.png", PopupContaining(cover));
                 }
                 finally
                 {

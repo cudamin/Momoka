@@ -82,7 +82,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 await LayoutAsync(filterInput);
                 RequireSearchRadius(filterInput);
-                await SaveProbeScreenAsync("mp-resources-search-radius-screen.png");
+                await SaveProbeScreenAsync("mp-resources-search-radius-screen.png", PopupContaining(filters));
             }
             finally { filters.Hide(); }
             // 卡片本身就是下载入口（2026-10-29）：不许再画下载键，点击走的是真实的 ItemsView 调用路径。
@@ -148,7 +148,7 @@ internal sealed partial class ShellNavigationProbe
             Get<ComboBox>(dialog, "DownloadPath").SelectedItem = "rclone:/media/动画";
             await LayoutAsync(dialog);
             Require(Get<ComboBox>(dialog, "DownloadPath").Text == "rclone:/media/动画", "选择保存路径未进入编辑框");
-            await SaveProbeScreenAsync("mp-download-options-screen.png");
+            await SaveProbeScreenAsync("mp-download-options-screen.png", PopupContaining(dialog));
             foreach (var width in new[] { 720, 420 })
             {
                 ResizeInspect(width, 900);
@@ -156,7 +156,7 @@ internal sealed partial class ShellNavigationProbe
                 await Task.Delay(250);
                 Require(Get<ComboBox>(dialog, "DownloadClient").ActualWidth > 100 && Get<ComboBox>(dialog, "DownloadPath").ActualWidth > 100,
                     "窄窗压扁下载器或保存目录");
-                await SaveProbeScreenAsync($"mp-download-{width}-screen.png");
+                await SaveProbeScreenAsync($"mp-download-{width}-screen.png", PopupContaining(dialog));
             }
             ResizeInspect(720, 980);
             var originalTheme = ThemeHost.Current.Id;
@@ -169,7 +169,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(primary.Background is SolidColorBrush primaryBrush && close.Background is SolidColorBrush closeBrush &&
                     primaryBrush.Color != closeBrush.Color, "开始下载与取消使用了相同的强调底色");
                 await Task.Delay(160);
-                await SaveProbeScreenAsync($"mp-download-{theme.Id}-screen.png");
+                await SaveProbeScreenAsync($"mp-download-{theme.Id}-screen.png", PopupContaining(dialog));
             }
             ThemeHost.Apply(originalTheme);
             InvokeDialog(dialog, "PrimaryButton");

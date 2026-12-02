@@ -198,7 +198,7 @@ internal sealed partial class ShellNavigationProbe
                             {
                                 ThemeHost.Apply(theme);
                                 await LayoutAsync(preview);
-                                await SaveProbeScreenAsync($"hover-preview-{theme.Id}-screen.png");
+                                await SaveProbeScreenAsync($"hover-preview-{theme.Id}-screen.png", PopupContaining(preview));
                             }
                             ThemeHost.Apply(originalTheme);
                             HomeMotion.ApplyPreference(true);
@@ -238,7 +238,7 @@ internal sealed partial class ShellNavigationProbe
                             ShowPreview();
                             await LayoutAsync(preview);
                         }
-                        await SaveProbeScreenAsync($"hover-preview-resume-{width}-screen.png");
+                        await SaveProbeScreenAsync($"hover-preview-resume-{width}-screen.png", PopupContaining(preview));
                         CheckPicture(preview, width, scenario);
                         var expected = actions + 1;
                         ((IInvokeProvider)buttonPeer.GetPattern(PatternInterface.Invoke)).Invoke();
@@ -253,7 +253,7 @@ internal sealed partial class ShellNavigationProbe
                     }
                     else
                     {
-                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png");
+                        await SaveProbeScreenAsync($"hover-preview-{scenario}-{width}-screen.png", PopupContaining(preview));
                         CheckPicture(preview, width, scenario);
                     }
                     readings.Add($"{width}/{scenario}: panel={before}; media={mediaBefore}; Closed后重开通过");
@@ -334,7 +334,7 @@ internal sealed partial class ShellNavigationProbe
         Require(frames >= 2, "没有收到撑开期间的呈现事件");
         // 独立冻结中点留像素证据；明确不是动画帧速率测量。
         state.InsertScalar("Progress", 0.5f);
-        await SaveProbeScreenAsync("hover-preview-morph-midpoint-screen.png");
+        await SaveProbeScreenAsync("hover-preview-morph-midpoint-screen.png", PopupContaining(preview));
         var surface = Get<Border>(preview, "Surface");
         var corners = surface.CornerRadius;
         var clip = Get<RectangleClip>(preview, "_clip");
@@ -378,7 +378,7 @@ internal sealed partial class ShellNavigationProbe
             "图片切换连带淡化了整卡和文字");
         var middleOpacity = incoming.Opacity;
         var middle = await PixelAsync(cover);
-        await SaveProbeScreenAsync("hover-preview-image-midpoint-screen.png");
+        await SaveProbeScreenAsync("hover-preview-image-midpoint-screen.png", PopupContaining(preview));
         fade.SeekAlignedToLastTick(TimeSpan.Zero);
         var start = await PixelAsync(cover);
         fade.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(199));

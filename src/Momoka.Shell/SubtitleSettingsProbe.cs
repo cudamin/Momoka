@@ -56,7 +56,7 @@ internal static class SubtitleSettingsProbe
             window = new HostWindow { Content = page, FreeSizing = true };
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             window.Closed += () => closed.TrySetResult();
-            window.Show(false, options.Screen == 0 ? ScreenPlacement.NotThePrimary : options.Screen,
+            window.Show(false, options.Screen == 0 ? ScreenPlacement.Primary : options.Screen,
                 new WindowBounds(80, 80, 1160, 940));
             await LayoutAsync(page);
             Record("隔离", true, "新数据目录、无账号、无登录、无 PlaybackService；HTTP 委托禁止联网");

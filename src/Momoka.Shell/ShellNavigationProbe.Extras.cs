@@ -121,7 +121,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(options.All(row => !string.IsNullOrWhiteSpace(AutomationProperties.GetAutomationId(row))),
                         "花絮选项缺少自动化句柄");
                     await SettleAsync();
-                    await SaveProbeScreenAsync($"detail-extras-menu-{kind}-{width}-screen.png");
+                    await SaveProbeScreenAsync($"detail-extras-menu-{kind}-{width}-screen.png", OpenMenuPopup());
                     new MenuFlyoutItemAutomationPeer(options[0]).Invoke();
                     await UntilAsync(() => fixture.Actions.Plays == plays + 1);
                     Require(fixture.Actions.LastPlayback is { } call && call.Item.Id == "extra-first"
@@ -154,7 +154,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(page.ViewModel.ExtraVisibility == Visibility.Visible
                     && failed.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.StartsWith("读取花絮与特典失败：", StringComparison.Ordinal)),
                     "读取错误被当成空态或失去重试入口");
-                await SaveProbeScreenAsync($"detail-extras-failed-{kind}-screen.png");
+                await SaveProbeScreenAsync($"detail-extras-failed-{kind}-screen.png", OpenMenuPopup());
                 fail = false;
                 new MenuFlyoutItemAutomationPeer(retry).Invoke();
                 await UntilAsync(() => Get<MenuFlyout?>(page, "_extraMenu") is { IsOpen: true } restored

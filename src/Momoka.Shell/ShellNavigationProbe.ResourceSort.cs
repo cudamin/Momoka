@@ -74,7 +74,7 @@ internal sealed partial class ShellNavigationProbe
             await CloseAsync(() => new MenuFlyoutItemAutomationPeer(fields[3]).Invoke());
             await OpenAsync();
             CheckSelected();
-            await SaveProbeScreenAsync($"mp-resource-sort-menu-{width}-screen.png");
+            await SaveProbeScreenAsync($"mp-resource-sort-menu-{width}-screen.png", OpenMenuPopup());
             await CloseAsync(view.ClosePopups);
             await SaveProbeScreenAsync($"mp-resource-sort-selected-{width}-screen.png");
 

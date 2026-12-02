@@ -121,7 +121,7 @@ internal sealed partial class ShellNavigationProbe
                     ThemeHost.Apply(theme.Id);
                     await LayoutAsync(picker);
                     await OpenAsync("ResourceSortButton", "ResourceSortMenu");
-                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png");
+                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png", OpenMenuPopup());
                     await CloseAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), () => Get<MenuFlyout>(picker, "ResourceSortMenu").Hide());
                 }
             }
@@ -164,7 +164,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(selected.Focus(FocusState.Keyboard), $"{menu} 的已选项不可用键盘聚焦");
                     await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected));
                     Require(flyout.IsOpen, $"{menu} 聚焦时意外收起");
-                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png");
+                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png", OpenMenuPopup());
                     await CloseAsync(flyout, () => flyout.Hide());
                 }
             }

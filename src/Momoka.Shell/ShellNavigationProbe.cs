@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
@@ -553,18 +554,113 @@ internal sealed partial class ShellNavigationProbe
             "探针窗口缩放失败");
     }
 
-    private async Task SaveProbeScreenAsync(string name)
+    private async Task SaveProbeScreenAsync(string name, params Popup[] allowedPopups)
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
+        RequireIslandMatchesClient();
+        var open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+            .Where(popup => !IsFocusVisualPopup(popup))
+            .Select(popup => new ProbePopup(popup, DescribePopup(popup))).ToArray();
+        ProbeCaptureGuard.RequireOnlyPopups(open, allowedPopups.Cast<object>().ToHashSet());
         var topMost = _window.TopMost;
         try
         {
             _window.TopMost = true;
             await Task.Delay(300);
-            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name));
+            RequireIslandMatchesClient();
+            open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                .Where(popup => !IsFocusVisualPopup(popup))
+                .Select(popup => new ProbePopup(popup, DescribePopup(popup))).ToArray();
+            ProbeCaptureGuard.RequireOnlyPopups(open, allowedPopups.Cast<object>().ToHashSet());
+            // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
+            // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
+            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name), validateEdges: false);
         }
         finally { _window.TopMost = topMost; }
     }
+
+    // WinUI 的键盘焦点框是一个承载 Rectangle 的 Popup，不参与命中测试。它只是焦点指示，
+    // 不遮挡内容：按「未声明弹层」拒绝会把任何带焦点的普通页面误杀（2026-12-02 AniBT 三案）。
+    private static bool IsFocusVisualPopup(Popup popup) =>
+        popup.Child is Microsoft.UI.Xaml.Shapes.Rectangle && !popup.IsHitTestVisible;
+
+    private void RequireIslandMatchesClient()
+    {
+        if (_window is null) throw new InvalidOperationException("拍屏前探针窗口尚未创建");
+        if (_window.IslandHandle == IntPtr.Zero) throw new InvalidOperationException("拍屏前 XAML 岛尚未创建");
+        if (!Interop.Native.GetClientRect(_window.Handle, out var client))
+            throw new InvalidOperationException("拍屏前无法读取客户区尺寸");
+        if (!Interop.Native.GetClientRect(_window.IslandHandle, out var island))
+            throw new InvalidOperationException("拍屏前无法读取 XAML 岛尺寸");
+        ProbeCaptureGuard.RequireIslandSize(client.Width, client.Height, island.Width, island.Height);
+    }
+
+    /// <summary>声明菜单画面的弹层：父菜单和子菜单可能同时打开，全部算已声明。</summary>
+    private Popup[] OpenMenuPopups()
+    {
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+            .Where(popup => popup.Child is DependencyObject child
+                && Descendants(child).Any(element => element is MenuFlyoutPresenter or FlyoutPresenter))
+            .ToArray();
+        if (popups.Length == 0) throw new InvalidOperationException("截图声明了菜单，但当前没有打开的菜单");
+        return popups;
+    }
+
+    private Popup OpenMenuPopup()
+    {
+        var popups = OpenMenuPopups();
+        if (popups.Length != 1)
+            throw new InvalidOperationException($"截图声明的是单个菜单，实际打开了 {popups.Length} 个；多级菜单用 OpenMenuPopups()");
+        return popups[0];
+    }
+
+    /// <summary>
+    /// 声明拍屏时允许的弹层。ContentDialog 的遮罩是紧贴在对话框下面的一层独立 Popup
+    /// （Rectangle#SmokeLayerBackground），和对话框同属一张画面；只声明对话框本身会把遮罩误报为遮挡。
+    /// </summary>
+    private Popup[] PopupContaining(DependencyObject element)
+    {
+        var popups = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot);
+        var index = -1;
+        for (var i = 0; i < popups.Count; i++)
+        {
+            if (popups[i].Child is DependencyObject child && Descendants(child).Contains(element))
+            {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) throw new InvalidOperationException("截图声明的控件不在任何打开的弹层里");
+        var allowed = new List<Popup> { popups[index] };
+        if (element is ContentDialog)
+        {
+            // 遮罩和对话框在打开列表里可能前后相邻，两个方向都认这一层。
+            foreach (var neighbor in new[] { index - 1, index + 1 })
+            {
+                if (neighbor < 0 || neighbor >= popups.Count) continue;
+                if (popups[neighbor].Child is Microsoft.UI.Xaml.Shapes.Rectangle { Name: "SmokeLayerBackground" })
+                    allowed.Add(popups[neighbor]);
+            }
+        }
+        return allowed.ToArray();
+    }
+
+    private static string DescribePopup(Popup popup)
+    {
+        if (popup.Child is not DependencyObject child) return "未知弹层";
+        var dialog = Descendants(child).OfType<ContentDialog>().FirstOrDefault();
+        if (dialog is not null)
+            return $"{dialog.GetType().Name}「{dialog.Title?.ToString() ?? "无标题"}」";
+        if (Descendants(child).Any(element => element is MenuFlyoutPresenter)) return "MenuFlyout";
+        if (Descendants(child).Any(element => element is FlyoutPresenter)) return "Flyout";
+        // 未声明时把类型之外的线索也带上：WinUI 内部匿名弹层光看类型名分不出是谁。
+        var frame = child as FrameworkElement;
+        var name = string.IsNullOrEmpty(frame?.Name) ? "" : $"#{frame.Name}";
+        var parent = VisualTreeHelper.GetParent(child)?.GetType().Name ?? "无父级";
+        var size = frame is null ? "?" : $"{frame.ActualWidth:0}x{frame.ActualHeight:0}";
+        return $"{child.GetType().Name}{name}（父={parent}，{size}）";
+    }
+
     // Only this scroll owner's template. Nested shelves have their own hidden vertical bars.
     private static IEnumerable<DependencyObject> OwnedScrollBarParts(DependencyObject root)
     {

@@ -1188,7 +1188,7 @@ internal sealed partial class ShellNavigationProbe
             Require(filterOptions.Children.Concat(sortOptions.Children).All(row => row is Button { Content: Grid }),
                 "筛选面板的行不是「图标＋标签＋勾」那种行");
             await LayoutAsync(wall);
-            await SaveProbeScreenAsync("mp-wall-filter-panel-screen.png");
+            await SaveProbeScreenAsync("mp-wall-filter-panel-screen.png", OpenMenuPopup());
             // 选状态：墙跟着筛、面板收起（网页端 selectFilter）。
             InvokeSubscriptionButton((Button)filterOptions.Children[3]);
             await UntilAsync(() => wall.ViewModel.WallFilter == MoviePilotSubscriptionWallFilter.Paused);

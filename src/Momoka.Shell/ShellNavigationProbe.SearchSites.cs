@@ -89,7 +89,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => draft.Selection?.Ids.Count == 2);
             Require(dialog.IsPrimaryButtonEnabled, "选好站点后确认按钮仍不可用");
             // RenderTargetBitmap 抓弹层拿不到主题与文字（见上一轮那张空白的返帧），面板外观另存真实屏幕帧。
-            await SaveProbeScreenAsync("search-sites-picker-screen.png");
+            await SaveProbeScreenAsync("search-sites-picker-screen.png", PopupContaining(dialog));
             await SaveReturnFrameAsync((FrameworkElement)dialog.Content, "search-sites-picker.png");
             ClickDialogPrimary(dialog);
             Require(await opening == ContentDialogResult.Primary, "站点网格没有以确认关闭");

@@ -122,6 +122,7 @@ internal static class ProbeEvidenceTests
             Assert.NotNull(state.EncodedBytes, "失败那一帧仍须保存");
             Assert.Contains("1025,240", string.Join("\n", state.Log));
             Assert.Equal(1, state.Captures);
+            Assert.Equal(4, state.OwnerQueries.Count);
         }));
         Test("保留帧证据：实际采样点按客户区原点换成屏幕坐标", () => Run(async () =>
         {
@@ -167,12 +168,39 @@ internal static class ProbeEvidenceTests
             Assert.True(await Failure(() => CompositionPlaybackProbe.ReadEdgeEvidenceAsync(
                 state.Window, "encode.png", state.Log.Add)) is IOException);
         }));
+        Test("实屏取样：真实捕获入口拒绝深浅主题底色旧帧并接受当前画面", () =>
+        {
+            foreach (var baseColor in new uint[] { 0x0016110C, 0x00FFFFFF })
+            {
+                var stale = NewState();
+                stale.Window.EraseColorRef = baseColor;
+                var stripColor = baseColor == 0x0016110C ? 0x00332211u : 0x00CCBB99u;
+                var stalePixels = SolidFrame(1000, 720, stripColor);
+                for (var y = 32; y < 712; y++)
+                    for (var x = 996; x < 1000; x++) SetPixel(stalePixels, 1000, x, y, baseColor);
+                stale.Frames.Enqueue(new(1000, 720, stalePixels));
+                var error = Assert.Catch<InvalidOperationException>(
+                    () => CompositionPlaybackProbe.CaptureForFixture(stale.Window));
+                Assert.Contains("露出窗口背景色", error.Message);
+                Assert.Equal(1, stale.ScreenCopies.Count);
+
+                var current = NewState();
+                current.Window.EraseColorRef = baseColor;
+                var currentPixels = SolidFrame(1000, 720, stripColor);
+                for (var y = 0; y < 720; y++)
+                    for (var x = 996; x < 1000; x++) SetPixel(currentPixels, 1000, x, y, stripColor);
+                current.Frames.Enqueue(new(1000, 720, currentPixels));
+                CompositionPlaybackProbe.CaptureForFixture(current.Window);
+                Assert.Equal(1, current.ScreenCopies.Count);
+            }
+        });
     }
 
     private static ProbeEvidenceState NewState()
     {
         var state = new ProbeEvidenceState();
         ProbeEvidenceNative.State = state;
+        ProbeDisplay.Observe(1);
         return state;
     }
 
@@ -194,6 +222,26 @@ internal static class ProbeEvidenceTests
             bytes[offset + 2] = (byte)red;
         }
         return new(100, 100, bytes);
+    }
+
+    private static byte[] SolidFrame(int width, int height, uint color)
+    {
+        var bytes = new byte[checked(width * height * 4)];
+        for (var index = 0; index < bytes.Length; index += 4)
+        {
+            bytes[index] = (byte)(color >> 16);
+            bytes[index + 1] = (byte)(color >> 8);
+            bytes[index + 2] = (byte)color;
+        }
+        return bytes;
+    }
+
+    private static void SetPixel(byte[] bytes, int width, int column, int row, uint color)
+    {
+        var offset = (row * width + column) * 4;
+        bytes[offset] = (byte)(color >> 16);
+        bytes[offset + 1] = (byte)(color >> 8);
+        bytes[offset + 2] = (byte)color;
     }
 
     private static void Run(Func<Task> run) => run().GetAwaiter().GetResult();
@@ -227,6 +275,7 @@ internal struct ProbeEvidenceRect
 internal sealed class ProbeEvidenceWindow
 {
     internal IntPtr Handle => ProbeEvidenceState.Own;
+    internal uint EraseColorRef { get; set; } = 0x0016110C;
     internal bool TopMost { get; set; }
     internal void Activate() => ProbeEvidenceNative.State.Activations++;
 }

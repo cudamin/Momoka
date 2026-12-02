@@ -42,6 +42,17 @@ internal static class StartupArgsTests
             Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(["--probe-shell", "inspect", "--probe-section", "motion"]));
             Assert.Throws<ArgumentException>(() => StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", "motion,unknown"]));
         });
+        Test("Shell 探针屏幕：主屏负值只认等号形式，0 和 -1 必须拒绝", () =>
+        {
+            StartupArgs.ValidateShellProbe(["--probe-shell", "--probe-section", "anibt", "--screen=-2"]);
+            StartupArgs.ValidateShellProbe(["--probe-shell", "--probe-section", "anibt", "--screen", "1"]);
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
+                ["--probe-shell", "--probe-section", "anibt", "--screen=-1"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
+                ["--probe-shell", "--probe-section", "anibt", "--screen=0"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
+                ["--probe-shell", "--probe-section", "anibt", "--screen", "-2"]));
+        });
         Test("飞牛字幕探针：独立分区与错误组合隔离", () =>
         {
             var selected = StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", "FNNAS-SUBTITLES,fnnas-subtitles"]);
@@ -201,16 +212,19 @@ internal static class StartupArgsTests
 
         Test("命令行：不是个数就当没给", () =>
         {
-            // 「不是个数」和「没给」在这里合成一件事：两种情形要的都是「照默认来」—— 自检默认开在副屏，别的时候
-            // 交给系统。悄悄回落到第 1 块屏才是坏的，那会把自检开到人正在用的那块屏上。
+            // 「不是个数」和「没给」在这里合成一件事：两种情形要的都是「照默认来」—— 自检默认主屏，别的时候
+            // 交给系统。把认不出的值悄悄当成第 1 块屏才是坏的：序号是枚举顺序，不等于主屏。
             Assert.Null(StartupArgs.Number(["--screen", "left"], "--screen"));
             Assert.Null(StartupArgs.Number(["--screen="], "--screen"));
             Assert.Null(StartupArgs.Number(["--screen", "--dump-ui"], "--screen"));
             Assert.Null(StartupArgs.Number([], "--screen"));
 
-            // 负数和 0 是读得出来的：0 就是 ScreenPlacement.WhereverWindows，「系统爱摆哪摆哪」。
+            // 负数和 0 是读得出来的：0 就是 ScreenPlacement.WhereverWindows，「系统爱摆哪摆哪」，
+            // −1 是「别在主屏」，−2 是「就主屏」（负数只能写成等号形式，空格形式会被当成另一个开关）。
             Assert.Equal(0, StartupArgs.Number(["--screen", "0"], "--screen"));
             Assert.Equal(ScreenPlacement.NotThePrimary, StartupArgs.Number(["--screen=-1"], "--screen"));
+            Assert.Equal(ScreenPlacement.Primary, StartupArgs.Number(["--screen=-2"], "--screen"));
+            Assert.Null(StartupArgs.Number(["--screen", "-2"], "--screen"), "空格形式读成「没给」，不静默换屏");
         });
 
         Test("命令行：同一个开关写两遍，第一遍算", () =>

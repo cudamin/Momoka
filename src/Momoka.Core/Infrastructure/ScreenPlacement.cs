@@ -3,10 +3,9 @@ using Momoka.Playback;
 namespace Momoka.Infrastructure;
 
 /// <summary>
-/// Which monitor a window opens on, and where in it. 「跑测试的时候能不能在第二屏幕跑」: the self-check drives
-/// the real window for the twenty seconds it runs — it goes fullscreen, it drags the frame about, it reads
-/// back the pixels it drew — so the run cannot help taking over a screen while it lasts. It might as well
-/// not be the screen being worked on.
+/// Which monitor a window opens on, and where in it. 自检和实屏探针驱动的是真窗口：它会全屏、会拖框、会把画出来的
+/// 像素读回来，跑的那一阵总要占住一块屏。占哪块由用户定 —— 2026-12-02 起一律占<b>主屏</b>：本机的第二块屏是
+/// 1080×1920 竖屏，1240 DIP 的宽窗用例在它上面会被裁掉右边，裁掉的截图不能当证据。
 /// <para>
 /// Here rather than in the shell because every case worth being sure of is one this machine is not: a single
 /// monitor, a screen narrower than the window's default width, a work area that does not start at the origin.
@@ -35,16 +34,27 @@ public static class ScreenPlacement
 
     /// <summary>
     /// Any screen except the main one, and <see cref="WhereverWindows"/>'s behaviour on a machine that has
-    /// only the one. What a self-check run asks for unless <c>--screen</c> said otherwise.
+    /// only the one. Kept for callers that deliberately want the smaller screen; 自检与探针的默认值是
+    /// <see cref="Primary"/>。
     /// </summary>
     public const int NotThePrimary = -1;
+
+    /// <summary>
+    /// The main screen — the one Windows marks <c>IsPrimary</c>, whatever position it happens to hold in the
+    /// enumeration. What a self-check or probe run asks for: 「以后测试在主屏运行」 (2026-12-02 用户令).
+    /// <para>
+    /// 用标记而不是序号：本机上主屏正好排第一，但那是枚举顺序的巧合，不是契约。命令行写法是
+    /// <c>--screen=-2</c>（负数要带等号，否则会被当成另一个开关）。
+    /// </para>
+    /// </summary>
+    public const int Primary = -2;
 
     /// <summary>
     /// Which of the screens to open on, as an index into <paramref name="primary"/>, or −1 for 「leave it
     /// where Windows put it」.
     /// </summary>
     /// <param name="request">
-    /// 1-based in the order the OS enumerates screens, <see cref="NotThePrimary"/>, or
+    /// 1-based in the order the OS enumerates screens, <see cref="Primary"/>, <see cref="NotThePrimary"/>, or
     /// <see cref="WhereverWindows"/>. An index past the last screen reads as
     /// <see cref="WhereverWindows"/> rather than as the nearest one: 「--screen 3」 on a two-monitor desktop
     /// is a mistake, and quietly choosing a different screen than the one asked for hides it.
@@ -53,6 +63,15 @@ public static class ScreenPlacement
     public static int Choose(int request, IReadOnlyList<bool> primary)
     {
         if (primary.Count == 0) return -1;
+
+        if (request == Primary)
+        {
+            for (var screen = 0; screen < primary.Count; screen++)
+                if (primary[screen]) return screen;
+
+            // 没有一块自称主屏：交给系统摆，而不是猜第一块。
+            return -1;
+        }
 
         if (request == NotThePrimary)
         {

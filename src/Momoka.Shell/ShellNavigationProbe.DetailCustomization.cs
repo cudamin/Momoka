@@ -1131,13 +1131,13 @@ internal sealed partial class ShellNavigationProbe
             Require(material.UsesCardColor, "菜单染色或回退色没有跟随当前卡片色：" + material.MaterialState);
             File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "detail-menu-material.txt"),
                 $"{theme}: {material.MaterialState}\n");
-            await SaveProbeScreenAsync($"detail-menu-acrylic-{theme}-screen.png");
+            await SaveProbeScreenAsync($"detail-menu-acrylic-{theme}-screen.png", OpenMenuPopup());
             // 菜单项是模板实例化出来的，弹层对象先到、子菜单项晚一拍；上面已经等到它真的进树。
             ((IExpandCollapseProvider)FrameworkElementAutomationPeer.CreatePeerForElement(submenu)
                 .GetPattern(PatternInterface.ExpandCollapse)).Expand();
             await UntilAsync(() => Presenters().Length == 2);
             foreach (var presenter in Presenters()) Check(presenter);
-            await SaveProbeScreenAsync($"detail-submenu-acrylic-{theme}-screen.png");
+            await SaveProbeScreenAsync($"detail-submenu-acrylic-{theme}-screen.png", OpenMenuPopups());
         }
         finally
         {

@@ -61,7 +61,7 @@ internal sealed partial class ShellNavigationProbe
                 Get<StackPanel>(dialog!, "TargetPathPanel").TransformToVisual(dialog).TransformPoint(default).Y, "类型、数据源没有排在目的路径之后");
             var storageLabel = Get<TextBlock>(dialog!, "TargetStorageLabel");
             Require(storageLabel.TransformToVisual(formScroll).TransformPoint(default).Y >= 0, "首行目的存储标签被滚动区域裁切");
-            await SaveProbeScreenAsync("mp-manual-default-screen.png");
+            await SaveProbeScreenAsync("mp-manual-default-screen.png", PopupContaining(dialog!));
             // 选媒体库目录：存储、整理方式、刮削与两个分类开关跟着目录配置走。
             path.Text = "/library";
             await SettleAsync();
@@ -117,10 +117,10 @@ internal sealed partial class ShellNavigationProbe
                 scroll.ChangeView(null, scroll.ScrollableHeight, null, disableAnimation: true);
                 await Task.Delay(130);
                 Require(Math.Abs(before - footer.TransformToVisual(dialog!).TransformPoint(default).Y) < 1, "底部操作跟随正文滚动");
-                await SaveProbeScreenAsync($"mp-manual-{width}-bottom-screen.png");
+                await SaveProbeScreenAsync($"mp-manual-{width}-bottom-screen.png", PopupContaining(dialog!));
                 scroll.ChangeView(null, 0, null, disableAnimation: true);
                 await Task.Delay(130);
-                await SaveProbeScreenAsync($"mp-manual-{width}-screen.png");
+                await SaveProbeScreenAsync($"mp-manual-{width}-screen.png", PopupContaining(dialog!));
             }
             ResizeInspect(1040, 920);
             await LayoutAsync(dialog!);
@@ -129,7 +129,7 @@ internal sealed partial class ShellNavigationProbe
                 ThemeHost.Apply(theme.Id);
                 dialog!.RequestedTheme = ElementTheme.Dark;
                 await LayoutAsync(dialog);
-                await SaveProbeScreenAsync($"mp-manual-{theme.Id}-screen.png");
+                await SaveProbeScreenAsync($"mp-manual-{theme.Id}-screen.png", PopupContaining(dialog!));
             }
             ThemeHost.Apply(originalTheme);
             Invoke("UseMatchedPathButton");
@@ -143,7 +143,7 @@ internal sealed partial class ShellNavigationProbe
             Get<ToggleSwitch>(dialog!, "FromHistoryToggle").IsOn = true;
             Call(dialog!, "OnFromHistoryChanged", Get<ToggleSwitch>(dialog!, "FromHistoryToggle"), new RoutedEventArgs());
             Require(Get<Grid>(dialog!, "IdentityGrid").Visibility == Visibility.Collapsed, "复用历史没有收起手填识别区");
-            await SaveProbeScreenAsync("mp-manual-history-screen.png");
+            await SaveProbeScreenAsync("mp-manual-history-screen.png", PopupContaining(dialog!));
             Get<ToggleSwitch>(dialog!, "FromHistoryToggle").IsOn = false;
             Call(dialog!, "OnFromHistoryChanged", Get<ToggleSwitch>(dialog!, "FromHistoryToggle"), new RoutedEventArgs());
             Require(Get<TextBox>(dialog!, "EpisodeFormatBox").Text == "第{ep}集" &&
@@ -156,7 +156,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<Border>(dialog!, "ConfirmationPanel").Visibility == Visibility.Visible, "完整预览没有同窗确认");
             Get<CheckBox>(dialog!, "ConfirmChanges").IsChecked = true;
             Require(Get<Button>(dialog!, "ReorganizeButton").IsEnabled, "核对确认后仍不能提交");
-            await SaveProbeScreenAsync("mp-manual-preview-screen.png");
+            await SaveProbeScreenAsync("mp-manual-preview-screen.png", PopupContaining(dialog!));
             Get<TextBox>(dialog!, "PartBox").Text = "part1";
             await UntilAsync(() => !Get<Button>(dialog!, "ReorganizeButton").IsEnabled && !Get<Button>(dialog!, "QueueButton").IsEnabled);
             Require(!Get<Button>(dialog!, "ReorganizeButton").IsEnabled && !Get<Button>(dialog!, "QueueButton").IsEnabled,
@@ -181,13 +181,13 @@ internal sealed partial class ShellNavigationProbe
             await ShowAsync(expectHistoryProblem: true);
             Require(Get<StackPanel>(dialog!, "HistoryLookupPanel").Visibility == Visibility.Visible &&
                 !Get<Button>(dialog!, "PreviewButton").IsEnabled, "缺少原记录时未展示直接重试入口");
-            await SaveProbeScreenAsync("mp-manual-history-missing-screen.png");
+            await SaveProbeScreenAsync("mp-manual-history-missing-screen.png", PopupContaining(dialog!));
             server.EmptyHistory = false;
             Call(dialog!, "OnHistoryQuery", Get<AutoSuggestBox>(dialog!, "HistoryQuery"), new AutoSuggestBoxQuerySubmittedEventArgs());
             await UntilAsync(() => Get<Button>(dialog!, "PreviewButton").IsEnabled &&
                 Get<StackPanel>(dialog!, "HistoryLookupPanel").Visibility == Visibility.Collapsed);
             Require(!Get<InfoBar>(dialog!, "Problem").IsOpen && server.Writes == 1, "历史恢复后仍报错或额外提交整理");
-            await SaveProbeScreenAsync("mp-manual-history-recovered-screen.png");
+            await SaveProbeScreenAsync("mp-manual-history-recovered-screen.png", PopupContaining(dialog!));
         }
         finally
         {

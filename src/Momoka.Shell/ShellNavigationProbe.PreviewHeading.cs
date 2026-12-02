@@ -134,7 +134,7 @@ internal sealed partial class ShellNavigationProbe
                 var capture = preview.CaptureHeading(popup.HorizontalOffset, popup.VerticalOffset, source.Card!.Item);
                 Require(capture is { Plate: not null, PlatePicture: not null } && capture.Title.Width > 0 && capture.TitleFontSize > 0,
                     "真实预览没有量到完整片名与徽标");
-                if (round == 0) await SaveProbeScreenAsync("preview-heading-source-screen.png");
+                if (round == 0) await SaveProbeScreenAsync("preview-heading-source-screen.png", popup);
                 var opened = fixture.Actions.Opened;
                 ((IInvokeProvider)new ButtonAutomationPeer(Get<Button>(preview, "DetailsButton"))
                     .GetPattern(PatternInterface.Invoke)).Invoke();

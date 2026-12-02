@@ -375,7 +375,7 @@ internal sealed partial class ShellNavigationProbe
                 choices.SelectedItem = choices.Items.Cast<EmbyItem>().Single(item => item.Id == "set");
                 await LayoutAsync(add);
                 Require(add.Chosen?.Id == "set" && add.IsPrimaryButtonEnabled, "实际合集选择没有启用确认");
-                await SaveProbeScreenAsync($"library-batch-collections-{kind}-choose-screen.png");
+                await SaveProbeScreenAsync($"library-batch-collections-{kind}-choose-screen.png", PopupContaining(add));
                 InvokePrimary(add);
                 await UntilAsync(() => server.Adds.Count == 3 && HasResult(page!, 3));
                 RequireBatchStatuses(page!, "Succeeded", "Succeeded", "Succeeded");
@@ -395,7 +395,7 @@ internal sealed partial class ShellNavigationProbe
                 var remove = OpenDialogs().Single();
                 await LayoutAsync(remove);
                 Require(remove.IsPrimaryButtonEnabled, "批移出当前合集确认不可执行");
-                await SaveProbeScreenAsync($"library-batch-collections-{kind}-confirm-remove-screen.png");
+                await SaveProbeScreenAsync($"library-batch-collections-{kind}-confirm-remove-screen.png", PopupContaining(remove));
                 InvokePrimary(remove);
                 await UntilAsync(() => server.Removes.Count == 3 && page!.ViewModel.Cards.Count == 0 && HasResult(page, 3));
                 RequireBatchStatuses(page!, "Succeeded", "Succeeded", "Succeeded");

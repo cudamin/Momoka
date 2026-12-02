@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(refresh.ReplaceThumbnails == supported, "隐藏的缩略图替换仍会提交");
                         Require(Get<ComboBox>(refresh, "ModeBox").Visibility == Visibility.Visible,
                             "支持的元数据刷新模式被隐藏");
-                        if (!supported) await SaveProbeScreenAsync($"jellyfin-refresh-{width}.png");
+                        if (!supported) await SaveProbeScreenAsync($"jellyfin-refresh-{width}.png", PopupContaining(refresh));
                     }
                     finally { refresh.Hide(); await refreshShown; }
 
@@ -70,7 +70,7 @@ internal sealed partial class ShellNavigationProbe
                         var textChoice = choices.Single(button => AutomationProperties.GetAutomationId(button) == "IdentifyTextResult");
                         Require(textChoice.Visibility == (supported ? Visibility.Collapsed : Visibility.Visible),
                             "无预览时没有保留可用的文字选择");
-                        if (!supported) await SaveProbeScreenAsync($"jellyfin-identify-{width}.png");
+                        if (!supported) await SaveProbeScreenAsync($"jellyfin-identify-{width}.png", PopupContaining(identify));
                         Call(identify, "OnPick", new Button { Tag = identify.Candidates[0] }, new RoutedEventArgs());
                         await (Task)Call(identify, "ApplyAsync")!;
                         await UntilAsync(() => applied == 1);
@@ -98,7 +98,7 @@ internal sealed partial class ShellNavigationProbe
                             "本机图片上传被错误隐藏");
                         Get<GridView>(picker, "Grid").SelectedIndex = 0;
                         Require(picker.Picked is not null && picker.IsPrimaryButtonEnabled, "可用的远程封面候选不能选择");
-                        if (!supported) await SaveProbeScreenAsync($"jellyfin-cover-{width}.png");
+                        if (!supported) await SaveProbeScreenAsync($"jellyfin-cover-{width}.png", PopupContaining(cover));
                         Get<TaskCompletionSource<ContentDialogResult>>(cover, "_panelCompletion").SetResult(ContentDialogResult.None);
                         await picking;
                     }

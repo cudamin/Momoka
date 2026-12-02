@@ -64,15 +64,16 @@ public sealed record StartupOptions
     public bool ProbeResizeManual { get; init; }
 
     /// <summary>
-    /// 跑测试的时候在第二屏幕跑: which monitor the window opens on. 1-based in the order Windows enumerates
-    /// them (<c>--screen 2</c>), <see cref="ScreenPlacement.NotThePrimary"/> for 「any screen but the main
-    /// one」, and <see cref="ScreenPlacement.WhereverWindows"/> — the default for an ordinary launch — to
-    /// leave the placement where Windows put it.
+    /// 跑测试的时候在哪块屏幕跑: which monitor the window opens on. 1-based in the order Windows enumerates
+    /// them (<c>--screen 2</c>), <see cref="ScreenPlacement.Primary"/> for 「the main one」, and
+    /// <see cref="ScreenPlacement.WhereverWindows"/> — the default for an ordinary launch — to leave the
+    /// placement where Windows put it.
     /// <para>
-    /// A self-check run defaults to <see cref="ScreenPlacement.NotThePrimary"/> instead, because it drives
-    /// the real window: it goes fullscreen, it drags the frame about and it reads back the pixels it drew,
-    /// so for the twenty seconds it lasts it owns a screen either way. <c>--screen 1</c> puts it back on the
-    /// main one.
+    /// A self-check run defaults to <see cref="ScreenPlacement.Primary"/> instead, because it drives the real
+    /// window: it goes fullscreen, it drags the frame about and it reads back the pixels it drew, so for the
+    /// twenty seconds it lasts it owns a screen either way. 主屏是唯一一块保证装得下 1240 DIP 宽窗的屏
+    /// （2026-12-02 用户令：以后测试都在主屏跑）；副屏放不下时裁掉的截图不算证据。
+    /// <c>--screen=-2</c> 是同一个意思，显式点名主屏。
     /// </para>
     /// </summary>
     public int Screen { get; init; }
@@ -568,7 +569,7 @@ internal static class Program
             ProbeResizeOnly = PlayerMotionProbe.IsResizeRequested(args),
             ProbeResizeManual = Text(args, "--probe-resize-manual") is not null,
             Screen = Number(args, "--screen")
-                ?? (selfCheck ? ScreenPlacement.NotThePrimary : ScreenPlacement.WhereverWindows),
+                ?? (selfCheck ? ScreenPlacement.Primary : ScreenPlacement.WhereverWindows),
             ShowLibrary = Has(args, "--show-library"),
             ShowMenu = Has(args, "--show-menu"),
             ShowOsd = Has(args, "--show-osd"),
@@ -615,6 +616,10 @@ internal static class Program
 
         try
         {
+            using var desktopProbeSession = options.SelfCheck || options.ProbeShell || options.ProbeSubtitles
+                || options.ProbeStandalonePlayback || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion
+                || options.ProbeResizeOnly || options.ProbeResizeManual
+                ? new DesktopProbeSession() : null;
             Log.Info(Category, $"{AppIdentity.TitleWithVersion} 启动（WinUI 3 外壳），数据目录 {paths.Root}");
 
             if (args.Length > 0) Log.Debug(Category, $"命令行参数：{string.Join(' ', args)}");

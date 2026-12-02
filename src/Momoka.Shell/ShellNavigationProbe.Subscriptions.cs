@@ -114,7 +114,7 @@ internal sealed partial class ShellNavigationProbe
                     await UntilAsync(() => details.Visibility == Visibility.Collapsed);
                     Require(Descendants(dialog!).OfType<TextBlock>().Any(text => text.Text.Contains("搜索完成", StringComparison.Ordinal)), "活动详情没有读取并显示");
                 }
-                await SaveProbeScreenAsync("mp-home-" + action + ".png");
+                await SaveProbeScreenAsync("mp-home-" + action + ".png", PopupContaining(dialog!));
                 dialog!.Hide();
                 await show;
                 Require(server.Writes.Count == 0, "取消或只读弹窗触发服务器写入");

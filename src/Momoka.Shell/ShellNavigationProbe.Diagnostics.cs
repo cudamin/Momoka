@@ -130,7 +130,7 @@ internal sealed partial class ShellNavigationProbe
                 && SameLines(launch.Text, page.ViewModel.LaunchOptions),
                 "运行详情的启动参数没有更新");
             await WaitForDiagnosticsFrameAsync();
-            await SaveProbeScreenAsync("diagnostics-compact-details-screen.png");
+            await SaveProbeScreenAsync("diagnostics-compact-details-screen.png", PopupContaining(content));
             await SaveRenderAsync(content, "diagnostics-compact-details-render.png");
             flyout.Hide();
             Require(fixture.Actions.Plays == 0 && !playback.IsPlaying, "运行状态探针触发了播放");

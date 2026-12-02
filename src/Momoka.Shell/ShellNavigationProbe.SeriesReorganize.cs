@@ -139,7 +139,7 @@ internal sealed partial class ShellNavigationProbe
             Require(server.PreviewIds.SequenceEqual(chosen.Select(history => history.Id)), "预览没有仅带选中的 logids");
             Require(form.Lines.Count == 2 && !Get<Button>(form, "ReorganizeButton").IsEnabled,
                 "批量预览不完整或未经确认直接可提交");
-            await SaveProbeScreenAsync("mp-series-reorganize-preview-screen.png");
+            await SaveProbeScreenAsync("mp-series-reorganize-preview-screen.png", PopupContaining(form));
             form.Hide();
             await editing;
             Require(server.Writes == 0 && fixture.Actions.Plays == 0, "选择、预览和取消不应写文件或播放");
@@ -152,7 +152,7 @@ internal sealed partial class ShellNavigationProbe
                 "读取失败仍留可执行旧资源");
             Require(retry.ViewModel.NoticeTitle?.Contains("重新打开", StringComparison.Ordinal) == true, "读取失败缺少重新加载指引");
             await LayoutAsync(retry);
-            await SaveProbeScreenAsync("mp-series-reorganize-failed-screen.png");
+            await SaveProbeScreenAsync("mp-series-reorganize-failed-screen.png", PopupContaining(retry));
             retry.Hide();
             await retrying;
 
@@ -172,7 +172,7 @@ internal sealed partial class ShellNavigationProbe
                 "空清单没有明确空态或仍允许整理");
             Require(empty.ViewModel.EmptyMessage.Contains("重新打开", StringComparison.Ordinal), "空清单缺少重新加载指引");
             await LayoutAsync(empty);
-            await SaveProbeScreenAsync("mp-series-reorganize-empty-screen.png");
+            await SaveProbeScreenAsync("mp-series-reorganize-empty-screen.png", PopupContaining(empty));
             empty.Hide();
             await showingEmpty;
             server.EmptyHistory = false;
