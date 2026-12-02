@@ -5,6 +5,23 @@ updates:
     schedule:
       interval: monthly
     open-pull-requests-limit: 5
+    groups:
+      # The Windows App SDK components must move as one set: since 2.6 they all carry the release's
+      # number and Microsoft.WindowsAppSDK.Runtime fails the build when any component differs from the
+      # version it expects (src/Momoka.Shell/Momoka.Shell.csproj). One PR per package cannot build.
+      windows-app-sdk:
+        patterns:
+          - "Microsoft.WindowsAppSDK.*"
+    ignore:
+      # Kept on the 10.0 line of the net10.0 runtime by choice (11.0 builds here too); the major moves
+      # with a net11.0 retarget, not on its own. Patch releases still come through.
+      - dependency-name: "Microsoft.Extensions.DependencyInjection"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Security.Cryptography.ProtectedData"
+        update-types: ["version-update:semver-major"]
+      # Dependency-graph placeholder for the CommunityToolkit nuspec (ExcludeAssets="all"); bumping it
+      # pulls the whole meta-package graph back in. The Shell csproj says when it can go.
+      - dependency-name: "Microsoft.WindowsAppSDK"
   - package-ecosystem: github-actions
     directory: /
     schedule:

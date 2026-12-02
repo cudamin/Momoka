@@ -107,8 +107,8 @@ $output = Join-Path $root ('artifacts/anonymous-selfcheck/run-' + [guid]::NewGui
 实际 `selfCheck:true` 继续使用生产的禁止播放策略。专用 STA 线程执行真实 App 和 DispatcherQueue 自检计时器，
 真实窗口、报告与退出码来自该 Shell，HTTP EventSource 只计请求数，不记录地址或请求内容。
 
-路径、输入、同树 Shell/Core 字节和桌面互斥在启动前检查。MRT/PRI 的本进程基址对照已安装 Foundation2.3.12
-`UndockedRegFreeWinRT-AutoInitializer.cs`，只调整此进程的 AppContext，退出后恢复；不改变机器环境或用户目录。
+路径、输入、同树 Shell/Core 字节和桌面互斥在启动前检查。MRT/PRI 的本进程基址对照已安装 Foundation 的
+`UndockedRegFreeWinRT-AutoInitializer.cs`（2.3.12 与 2.7.0 两版逐字节相同），只调整此进程的 AppContext，退出后恢复；不改变机器环境或用户目录。
 回执 `anonymous-host-receipt.json` 记录程序集哈希、PID、实际报告及退出码；未写报告/初始化失败均不算执行成功。
 空账号只验实际登录页、窗口、自检计时器与最终报告，是完整服务器自检的局部执行，不把缺数据或失败当全绿。
 对真实服务分支的判断仍由原样源码链接回归提供，不证明真实账号、DPAPI、服务或播放已验证。

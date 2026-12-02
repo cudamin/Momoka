@@ -336,7 +336,7 @@ try {
     $dotnetVersion = '10.0.11'
     $dotnetLibrary = 'runtimepack.' + $dotnetId + '/' + $dotnetVersion
     $sdkLibrary = 'runtimepack.Microsoft.Windows.SDK.NET.Ref/10.0.19041.57'
-    $foundationLibrary = 'Microsoft.WindowsAppSDK.Foundation/2.3.12'
+    $foundationLibrary = 'Microsoft.WindowsAppSDK.Foundation/2.7.0'
     $assetsPath = Fixture-Path $fixture.repository 'src/Momoka.Shell/obj/project.assets.json'
     $buildOutput = Fixture-Path $fixture.repository ('src/Momoka.Shell/bin/x64/Release/' + $tfm + '/' + $rid)
     $trustedDepsPath = Fixture-Path $buildOutput 'Momoka.deps.json'
@@ -414,8 +414,8 @@ try {
         [pscustomobject]@{source=$bootstrapSource; bytes=$assetEncoding.GetBytes('R067 offline host fixture themeresources -- never launch')},
         [pscustomobject]@{source=$restartSource; bytes=$assetEncoding.GetBytes('R067 FIXED FOUNDATION RESTART AGENT -- NON-PE NEVER LAUNCH')}
     )
-    $foundationDirectory = Fixture-Path $packages 'microsoft.windowsappsdk.foundation/2.3.12'
-    $foundationArchive = Fixture-Path $foundationDirectory 'microsoft.windowsappsdk.foundation.2.3.12.nupkg'
+    $foundationDirectory = Fixture-Path $packages 'microsoft.windowsappsdk.foundation/2.7.0'
+    $foundationArchive = Fixture-Path $foundationDirectory 'microsoft.windowsappsdk.foundation.2.7.0.nupkg'
     $foundationMetadata = Assert-FixturePath (Join-Path $foundationDirectory '.nupkg.metadata')
     $foundationZip = New-FixedZipBytes $foundationPlan
     Write-FixtureBytes $foundationArchive $foundationZip
