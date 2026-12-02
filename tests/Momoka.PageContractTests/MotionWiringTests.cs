@@ -1,0 +1,353 @@
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>
+/// 界面动效接线契约（2026-12-01 动效审查批次）：程序化滚动跟随动画开关等跨页面规则。
+/// 只读实际源码文本，证明调用方的接线；滚动、淡入等运行画面仍由探针与实屏验收。
+/// </summary>
+internal static class MotionWiringTests
+{
+    internal static void Register()
+    {
+        Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
+        {
+            var violations = new List<string>();
+            foreach (var path in Directory.EnumerateFiles(Path.Combine(Root(), "src", "Momoka.Shell", "Views"), "*.cs"))
+                violations.AddRange(ScrollViolations(Path.GetFileName(path), File.ReadAllText(path)));
+            Assert.True(violations.Count == 0, "以下滚动不看动画开关：\n" + string.Join("\n", violations));
+        });
+        Test("程序化滚动检查能识别旧写法", () =>
+        {
+            Assert.Equal(1, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null);").Count, "三参 ChangeView 默认平滑滚动");
+            Assert.Equal(1, ScrollViolations("a.cs", "Rail.ChangeView(\n    Math.Max(1, 2), null, null);").Count, "跨行三参 ChangeView");
+            Assert.Equal(1, ScrollViolations("a.cs", "panel.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });").Count);
+            Assert.Equal(1, ScrollViolations("a.cs", "container.StartBringIntoView();").Count, "无参 StartBringIntoView 默认平滑");
+            Assert.Equal(1, ScrollViolations("a.cs", "view.ScrollTo(0, 10);").Count, "不带选项的 ScrollTo 默认平滑");
+            Assert.Equal(1, ScrollViolations("a.cs", "view.ScrollTo(0, 10, new ScrollingScrollOptions(ScrollingAnimationMode.Auto));").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null, disableAnimation: !HomeMotion.AnimationsEnabled);").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "Scroll.ChangeView(null, 0, null, true);").Count);
+            Assert.Equal(0, ScrollViolations("a.cs", "e.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });").Count);
+            Assert.Equal(0, ScrollViolations("a.cs",
+                "v.ScrollTo(0, 1, new ScrollingScrollOptions(HomeMotion.AnimationsEnabled ? ScrollingAnimationMode.Auto : ScrollingAnimationMode.Disabled));").Count);
+        });
+        Test("加载流光同时听应用与 Windows 动画开关，只在真加载时挂观察", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "Shimmer.xaml.cs"));
+            Assert.Contains("_motion = new MotionPreferenceWatch(this, Start);", source);
+            Assert.False(source.Contains("HomeMotion.PreferenceChanged", StringComparison.Ordinal), "流光不能只挂应用开关");
+            Assert.False(source.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal), "流光要读双开关观察的读数");
+            var start = source[source.IndexOf("    private void Start()", StringComparison.Ordinal)..];
+            start = start[..start.IndexOf("        var width", StringComparison.Ordinal)];
+            Assert.Contains("if (!IsLoaded || !IsActive)", start);
+            Assert.Contains("_motion.Stop();", start);
+            Assert.Contains("_motion.Start();", start);
+            Assert.Contains("if (!_motion.AnimationsEnabled)", start);
+            Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
+        });
+        Test("外壳提示条经 ToastPresence 进出：关闭钮先淡出，指针与焦点停留暂停倒计时，探针字段不变", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            // 探针按字段名停倒计时、读 InfoBar：名字和类型不能变。
+            Assert.Contains("private readonly DispatcherTimer _toast = new()", source);
+            Assert.Contains("_toastPresence = new ToastPresence(Toast, _toast, () => Toast.IsOpen = false);", source);
+            Assert.Contains("if (args.Reason == InfoBarCloseReason.CloseButton && _toastPresence.Hide()) args.Cancel = true;", source);
+            Assert.Contains("Toast.Closed += (_, _) => _toastPresence.Closed();", source);
+            Assert.Contains("Toast.PointerEntered += (_, _) => _toastPresence.Hover(true);", source);
+            Assert.Contains("Toast.PointerExited += (_, _) => _toastPresence.Hover(false);", source);
+            Assert.Contains("Toast.GotFocus += (_, _) => _toastPresence.Focus(true);", source);
+            Assert.Contains("Toast.LostFocus += (_, _) => _toastPresence.Focus(false);", source);
+            Assert.Equal(1, Occurrences(source, "Toast.IsOpen = false"), "只有退场落定那一处关提示，不能绕过淡出直接关");
+            Assert.False(source.Contains("_toast.Tick", StringComparison.Ordinal), "到点由 ToastPresence 先淡出再关");
+            var notify = source[source.IndexOf("    internal void Notify(string message", StringComparison.Ordinal)..];
+            notify = notify[..notify.IndexOf("    void IShellActions.Notify(", StringComparison.Ordinal)];
+            Assert.True(notify.IndexOf("Toast.IsOpen = true;", StringComparison.Ordinal) < notify.IndexOf("_toastPresence.Show();", StringComparison.Ordinal)
+                && notify.Contains("_toastPresence.Show();", StringComparison.Ordinal), "先打开 InfoBar 再播进场");
+            Assert.False(notify.Contains("HomeMotion.Reveal(Toast)", StringComparison.Ordinal), "提示条不再用页面级 440ms 入场");
+        });
+        foreach (var (page, names) in new[]
+        {
+            ("DetailPage", new[] { "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" }),
+            ("MoviePilotSubscriptionPage", new[] { "SeasonPanel", "PeoplePanel", "RecommendationsPanel", "SimilarPanel" }),
+        })
+            Test("分区随数据到达淡入 " + page + "：卡片根挂 VisibilityReveal，代码不另管它们的透明度与位移", () =>
+            {
+                var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+                var xml = XDocument.Load(Path.Combine(views, page + ".xaml"));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XNamespace local = "using:Momoka.Shell.Views";
+                var code = string.Join("\n", Directory.EnumerateFiles(views, page + ".*cs").Select(File.ReadAllText));
+                foreach (var name in names)
+                {
+                    var panel = xml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                    Assert.Equal("True", (string?)panel.Attribute(local + "VisibilityReveal.IsEnabled"), name + " 没挂分区入场");
+                    Assert.True(((string?)panel.Attribute("Visibility") ?? "").StartsWith("{x:Bind ", StringComparison.Ordinal),
+                        name + " 的显隐不是视图模型绑定，入场没有可响应的收起");
+                    foreach (var member in new[] { ".Opacity", ".RenderTransform", ".Translation" })
+                        Assert.False(code.Contains(name + member, StringComparison.Ordinal), $"{name}{member} 由代码另管，会和分区入场抢同一组属性");
+                    Assert.False(code.Contains("GetElementVisual(" + name + ")", StringComparison.Ordinal), name + " 的合成视觉另有动画");
+                }
+            });
+        Test("歌词跟唱：换句经 LyricMotion 明暗交接、平滑滚到行首，开页与换曲直接定位，模板不另挂隐式过渡", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var source = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
+            var changed = Between(source, "            case nameof(MusicPlaybackViewModel.ActiveLyric):", "break;");
+            Assert.True(changed.IndexOf("LightActiveLyric();", StringComparison.Ordinal) is >= 0 and var light
+                && light < changed.IndexOf("ScrollToActive();", StringComparison.Ordinal), "换句要先交接明暗再滚动");
+            var lighting = Between(source, "    private void LightActiveLyric()", "    private UIElement? LyricText(");
+            Assert.Contains("if (_litLyric is null || Visibility != Visibility.Visible) return;", lighting);
+            Assert.Contains("LyricMotion.Fade(LyricText(previous), MusicLyricLine.LitOpacity, previous.ActiveOpacity);", lighting);
+            Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
+            Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text }", source);
+            var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
+            Assert.Contains("if (force || !LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement))", scroll);
+            Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
+
+            var xaml = XDocument.Load(Path.Combine(views, "MusicPlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var list = xaml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "LyricsList");
+            var text = list.Descendants().Single(element => element.Name.LocalName == "TextBlock");
+            Assert.Equal("{x:Bind ActiveOpacity, Mode=OneWay}", (string?)text.Attribute("Opacity"));
+            Assert.False(list.Descendants().Any(element => element.Name.LocalName.EndsWith(".OpacityTransition", StringComparison.Ordinal)),
+                "歌词行另挂了隐式透明度过渡，列表重填和回收复用时也会播");
+        });
+        Test("打开音乐播放页：淡入盖满之后才收起下面的内容与侧栏，淡入途中收起不再收", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.Music.cs")).Replace("\r\n", "\n");
+            var covered = new[] { "ContentHost", "SidebarHost", "SidebarDismissScrim", "SignIn" };
+            var open = Between(shell, "    private void OpenMusicPage()", "    private void CloseMusicPage()");
+            Assert.Contains("MusicPlayer.Open(covered: HideCoveredContent);", open);
+            foreach (var host in covered)
+                Assert.False(open.Contains(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+                    host + " 在播放页盖满之前就收起，淡入途中透出空窗");
+            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar()");
+            var guard = hide.IndexOf("if (!_musicPageOpen) return;", StringComparison.Ordinal);
+            Assert.True(guard >= 0, "盖满时没有复查播放页是否还开着");
+            foreach (var host in covered)
+                Assert.True(hide.IndexOf(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal) > guard, host + " 没在盖满后收起");
+
+            var page = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
+            var enter = Between(page, "    internal void Open(Action? covered = null)", "    internal void Close()");
+            Assert.Equal(2, Occurrences(enter, "_motion.Enter(landed: covered);"), "两条打开路径都要把盖住的时刻交给淡入落定");
+            Assert.Contains("if (_motion is null) covered?.Invoke();", enter);
+        });
+        Test("编辑订阅换页签：新露面的那一组字段淡入，初始化那一次与选回当前页签不播", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionEditor.xaml.cs"))
+                .Replace("\r\n", "\n");
+            var changed = Between(source, "    private void OnTabChanged(", "    private async void OnRetry(");
+            var shown = changed.IndexOf("var switched = shown.Visibility != Visibility.Visible;", StringComparison.Ordinal);
+            Assert.True(shown >= 0, "换页签前没有记下新的一组字段原先是不是收着");
+            Assert.True(shown < changed.IndexOf("BasicFields.Visibility =", StringComparison.Ordinal), "要在切显隐之前记");
+            Assert.Contains("if (switched) HomeMotion.Reveal(shown, 0, 150, 6);", changed);
+        });
+        Test("日历翻月与换来源、类型：用户入口改完后按月历实际变化淡入（翻月沿箭头横移），进页、刷新与读取落定不播", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MoviePilotCalendarPage.xaml.cs"))
+                .Replace("\r\n", "\n");
+            Assert.Contains("private void OnPreviousMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(-1));", source);
+            Assert.Contains("private void OnNextMonth(object sender, RoutedEventArgs e) => RevealAfter(() => ViewModel.MoveMonth(1));", source);
+            Assert.Contains("RevealAfter(ViewModel.Today);", Between(source, "    private void OnToday(", "    private void OnRefresh("));
+            Assert.Contains("RevealAfter(() => ViewModel.SelectSource((CalendarSource)CalendarSources.SelectedIndex));",
+                Between(source, "    private void OnSourceChanged(", "    private void OnMediaTypeChanged("));
+            Assert.Contains("RevealAfter(() => ViewModel.MediaType = MediaType.SelectedIndex);",
+                Between(source, "    private void OnMediaTypeChanged(", "    private void RevealAfter("));
+            Assert.Equal(6, Occurrences(source, "RevealAfter("), "只有翻月、今天、换来源、换类型这五个用户入口，加上定义本身");
+
+            var reveal = Between(source, "    private void RevealAfter(Action change)", "    private sealed class DayCell(");
+            // 按屏上月历实际换没换判断：读取没落到页面（来源不可用、请求作废）就没有可淡入的新内容。
+            var before = reveal.IndexOf("var month = _renderedMonth;", StringComparison.Ordinal);
+            var change = reveal.IndexOf("change();", StringComparison.Ordinal);
+            Assert.True(before >= 0 && change > before, "改之前没有记下屏上那张月历");
+            Assert.Contains("MoviePilotCalendarLayout.RevealOffset(month, _renderedMonth,", reveal);
+            Assert.Contains("if (across != 0) HomeMotion.RevealHorizontally(MonthGrid, 0, 150, across);", reveal);
+            Assert.Contains("else if (rise != 0) HomeMotion.Reveal(MonthGrid, 0, 150, rise);", reveal);
+            foreach (var quiet in new[] { "    private void OnChanged()", "    internal void Attach(", "    private void OnRefresh(" })
+                Assert.False(Between(source, quiet, "\n    }\n").Contains("HomeMotion", StringComparison.Ordinal), quiet.Trim() + " 不该播翻月淡入");
+        });
+        foreach (var (file, prefix) in new[] { ("DetailPage.StoreTrailer.cs", "_storeTrailer"), ("MoviePilotSubscriptionPage.Trailer.cs", "_trailer") })
+            Test("商店预告 " + file + "：起播淡入盖满才收剧照，用户关掉先摆回剧照、淡出之后才拆播放器", () =>
+            {
+                var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", file)).Replace("\r\n", "\n");
+                // 网页预告的 playing 回调与本地预告的 MediaOpened 两条起播路都交给同一段淡入，不再当场摆满画面、收剧照。
+                Assert.Equal(2, Occurrences(source, "RevealStoreTrailer();"), "网页与本地两条起播路都要走淡入");
+                Assert.DoesNotContain("StoreTrailerHost.Opacity = 1;", source);
+                var reveal = Between(source, "    private void RevealStoreTrailer()", "\n    }\n");
+                var fade = reveal.IndexOf("Presence ??= new StoreTrailerPresence(StoreTrailerHost)).Reveal(() =>", StringComparison.Ordinal);
+                Assert.True(fade >= 0, "起播没有交给 StoreTrailerPresence 淡入");
+                Assert.False(reveal[..fade].Contains("StoreBackdrop.Visibility", StringComparison.Ordinal), "画面还没淡入就收了剧照");
+                Assert.Contains("if (generation == " + prefix + "Generation) StoreBackdrop.Visibility = Visibility.Collapsed;", reveal[fade..]);
+
+                // 淡入途中再进 UpdateStoreTrailer（同一条目的布局刷新）不抢先收剧照。
+                Assert.Contains("CoversBackdrop => " + prefix + "Opened && " + prefix + "Presence?.Revealing != true;", source);
+                Assert.Contains("CoversBackdrop) StoreBackdrop.Visibility = Visibility.Collapsed;",
+                    Between(source, "        if (ReferenceEquals(subject, " + prefix + "Subject))", "return;"));
+
+                // 当场收（换条目、离页、失败、窄窗）先停掉进出，待报的回调作废，剧照照旧摆回。
+                var stop = Between(source, "    private void StopStoreTrailer()", "\n    }\n");
+                var reset = stop.IndexOf(prefix + "Presence?.Reset();", StringComparison.Ordinal);
+                Assert.True(reset >= 0 && reset < stop.IndexOf("StoreTrailerHost.Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
+                    "当场收没有先停掉预告的淡入淡出");
+                Assert.Contains("RestoreStoreBackdrop();", stop);
+
+                // 用户关掉：放着的画面先摆回剧照、收控制排，作废这一支的迟到回调，淡完才走正式收尾；还没起播当场收。
+                var close = Between(source, "    private void CloseStoreTrailer()", "\n    }\n");
+                Assert.Contains("if (!" + prefix + "Opened || " + prefix + "Presence is not { } presence)", close);
+                Assert.Equal(2, Occurrences(close, "StopStoreTrailer();"), "关掉只有当场收与淡完收这两处");
+                var dismiss = close.IndexOf("presence.Dismiss(() =>", StringComparison.Ordinal);
+                Assert.True(dismiss >= 0, "关掉没有交给 StoreTrailerPresence 淡出");
+                foreach (var before in new[] { "var generation = ++" + prefix + "Generation;", prefix + "Opened = false;",
+                    "StoreTrailerControls.Visibility = Visibility.Collapsed;", "RestoreStoreBackdrop();" })
+                {
+                    var at = close.IndexOf(before, StringComparison.Ordinal);
+                    Assert.True(at >= 0 && at < dismiss, "淡出之前要先做：" + before);
+                }
+                Assert.Contains("if (generation == " + prefix + "Generation) StopStoreTrailer();", close[dismiss..]);
+            });
+        Test("商店预告与悬停预览卡的预告同档淡入；订阅详情重画剧照时淡入途中也不收", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            int Milliseconds(string file, string constant) =>
+                int.Parse(Regex.Match(File.ReadAllText(Path.Combine(views, file)), Regex.Escape(constant) + @" = (\d+);").Groups[1].Value);
+            Assert.Equal(Milliseconds("CardPreview.xaml.cs", "ArtworkFadeMs"), Milliseconds("StoreTrailerPresence.cs", "RevealMilliseconds"));
+            Assert.True(Milliseconds("StoreTrailerPresence.cs", "DismissMilliseconds") < Milliseconds("StoreTrailerPresence.cs", "RevealMilliseconds"),
+                "关掉的淡出应比起播的淡入短");
+            var paint = Between(File.ReadAllText(Path.Combine(views, "MoviePilotSubscriptionPage.Store.cs")).Replace("\r\n", "\n"),
+                "    private void PaintStoreBackdrop()", "\n    }\n");
+            Assert.Contains("StoreBackdrop.Visibility = storeShown && !TrailerCoversBackdrop ? Visibility.Visible : Visibility.Collapsed;", paint);
+            Assert.DoesNotContain("!_trailerOpened", paint);
+        });
+        Test("诊断页实时日志清空列表自带的增删过渡：新行插到最上、旧行从末尾淘汰时整列不跟着滑", () =>
+        {
+            var violation = LiveLogTransitionsViolation(XDocument.Load(
+                Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DiagnosticsPage.xaml")));
+            Assert.True(violation is null, violation ?? "");
+        });
+        Test("诊断页实时日志过渡检查能识别旧写法", () =>
+        {
+            static string? Check(string inner) => LiveLogTransitionsViolation(XDocument.Parse(
+                "<Grid xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">"
+                + "<ListView AutomationProperties.AutomationId=\"DiagnosticsLogList\">" + inner + "</ListView></Grid>"));
+            Assert.NotNull(Check("<ListView.ItemTemplate><DataTemplate /></ListView.ItemTemplate>"), "不设过渡就落回默认样式");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions><TransitionCollection><AddDeleteThemeTransition />"
+                + "</TransitionCollection></ListView.ItemContainerTransitions>"), "集合里留着系统增删过渡");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions><EntranceThemeTransition /></ListView.ItemContainerTransitions>"),
+                "不写集合、直接放过渡");
+            Assert.NotNull(Check("<ListView.ItemContainerTransitions />"), "属性元素空着、不写集合");
+            Assert.Null(Check("<ListView.ItemContainerTransitions><TransitionCollection /></ListView.ItemContainerTransitions>"));
+        });
+    }
+
+    /// <summary>
+    /// 诊断页实时日志列表的条目过渡，合格时返回 null。只认显式的空 <c>TransitionCollection</c>：不设这一段就落回
+    /// ListView 默认样式的 AddDelete/Content/Reorder/Entrance 四个系统过渡（WindowsAppSDK.WinUI 2.3.9 的
+    /// Themes/generic.xaml），它们不听应用里的动画开关；属性元素里不写集合（空着或直接放过渡）的写法一律不认。
+    /// </summary>
+    private static string? LiveLogTransitionsViolation(XDocument xaml)
+    {
+        var list = xaml.Descendants().SingleOrDefault(element => element.Name.LocalName == "ListView"
+            && (string?)element.Attribute("AutomationProperties.AutomationId") == "DiagnosticsLogList");
+        if (list is null) return "找不到实时日志列表 DiagnosticsLogList";
+        var property = list.Elements().SingleOrDefault(element => element.Name.LocalName == "ListView.ItemContainerTransitions");
+        if (property is null) return "实时日志没有设 ItemContainerTransitions，落回 ListView 默认样式的系统增删过渡";
+        if (property.Elements().ToList() is not [{ Name.LocalName: "TransitionCollection" } collection])
+            return "ItemContainerTransitions 里应当只有一个显式的 TransitionCollection";
+        return collection.HasElements
+            ? "TransitionCollection 里还留着过渡：" + string.Join("、", collection.Elements().Select(element => element.Name.LocalName))
+            : null;
+    }
+
+    private static List<string> ScrollViolations(string file, string source)
+    {
+        var violations = new List<string>();
+        foreach (var (line, args) in Calls(source, ".ChangeView("))
+        {
+            var parts = SplitArguments(args);
+            var last = parts.Count == 4 ? parts[3].Trim() : "";
+            if (last is not ("true" or "disableAnimation: true") && !last.Contains("!HomeMotion.AnimationsEnabled", StringComparison.Ordinal))
+                violations.Add($"{file}:{line} ChangeView 没有按动画开关关掉平滑滚动");
+        }
+        foreach (var name in new[] { ".ScrollTo(", ".ScrollBy(" })
+            foreach (var (line, args) in Calls(source, name))
+            {
+                if (!args.Contains("ScrollingScrollOptions(", StringComparison.Ordinal)
+                    || (Regex.IsMatch(args, @"ScrollingAnimationMode\.(Auto|Enabled)") && !args.Contains("HomeMotion.AnimationsEnabled", StringComparison.Ordinal)))
+                    violations.Add($"{file}:{line} {name.Trim('.', '(')} 的动画不看开关");
+            }
+        foreach (var name in new[] { "StartBringIntoView(", "StartBringItemIntoView(" })
+            foreach (var (line, args) in Calls(source, name))
+            {
+                var desired = Regex.Match(args, @"AnimationDesired\s*=\s*([^,}\s]+)");
+                if (!desired.Success || desired.Groups[1].Value is not ("false" or "HomeMotion.AnimationsEnabled"))
+                    violations.Add($"{file}:{line} {name.TrimEnd('(')} 没有按动画开关决定要不要平滑");
+            }
+        return violations;
+    }
+
+    private static IEnumerable<(int Line, string Arguments)> Calls(string source, string name)
+    {
+        for (var start = source.IndexOf(name, StringComparison.Ordinal); start >= 0;
+             start = source.IndexOf(name, start + name.Length, StringComparison.Ordinal))
+        {
+            // 声明（private void ScrollGroups(...)）和别的标识符后缀不算调用。
+            if (name[0] != '.' && start > 0 && (char.IsLetterOrDigit(source[start - 1]) || source[start - 1] == '_')) continue;
+            var open = start + name.Length;
+            var depth = 1;
+            var index = open;
+            for (; index < source.Length && depth > 0; index++)
+            {
+                if (source[index] is '(' or '[' or '{') depth++;
+                else if (source[index] is ')' or ']' or '}') depth--;
+            }
+            yield return (source[..start].Count(c => c == '\n') + 1, source[open..(index - 1)]);
+        }
+    }
+
+    private static List<string> SplitArguments(string arguments)
+    {
+        var parts = new List<string>();
+        var depth = 0;
+        var current = 0;
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            if (arguments[index] is '(' or '[' or '{') depth++;
+            else if (arguments[index] is ')' or ']' or '}') depth--;
+            else if (arguments[index] == ',' && depth == 0)
+            {
+                parts.Add(arguments[current..index]);
+                current = index + 1;
+            }
+        }
+        if (arguments[current..].Trim().Length > 0) parts.Add(arguments[current..]);
+        return parts;
+    }
+
+    /// <summary>源码里从 <paramref name="start"/> 到其后第一个 <paramref name="end"/> 之间的一段；找不到即失败。</summary>
+    private static string Between(string source, string start, string end)
+    {
+        var first = source.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(first >= 0, "找不到 " + start.Trim());
+        var last = source.IndexOf(end, first + start.Length, StringComparison.Ordinal);
+        Assert.True(last >= 0, "找不到 " + end.Trim());
+        return source[first..last];
+    }
+
+    private static int Occurrences(string source, string text)
+    {
+        var count = 0;
+        for (var index = source.IndexOf(text, StringComparison.Ordinal); index >= 0; index = source.IndexOf(text, index + text.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    private static string Root()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new AssertionException("找不到本次编译所属的工作树");
+    }
+}

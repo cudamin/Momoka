@@ -82,7 +82,7 @@ internal static class MicaMaterialTests
             Assert.NotNull(Entry(contrast, "EgCanvasBrush"), "高对比度字典里没有画布角色，会一直停在别的字典的字面值上");
         });
 
-        Test("窗口画布：只有外壳画它，页面根背景都是透明的", () =>
+        Test("窗口画布：外壳与登录页各画一次，页面根背景都是透明的", () =>
         {
             var shell = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml"));
             Assert.Equal("{ThemeResource EgCanvasBrush}", Named(shell, "ContentHost").Attribute("Background")?.Value,
@@ -113,10 +113,19 @@ internal static class MicaMaterialTests
 
             Assert.True(offenders.Count == 0, $"这些页面的根背景又铺了一层：{string.Join("、", offenders)}");
 
-            // 登录页挂在 <see cref="Grid"/> 上，不在 Page 那一条里。
+            // 登录页挂在 <see cref="Grid"/> 上，不在 Page 那一条里。它露面时外壳把 ContentHost 整块收起，整窗就没有
+            // 画布了，所以由它自己在光幕和表单下面铺同一支（2026-12-01：不铺时说明文字直接压在壁纸染过的 Mica 上，
+            // 浅色只有 4.05:1）。根本身仍透明，整页只这一层，Mica 照样透上来四成。
             var signIn = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SignInPage.xaml"));
-            Assert.Equal("Transparent", Named(signIn, "SignInRoot").Attribute("Background")?.Value,
-                "登录页根上那层还在，Mica 透不上来");
+            var signInRoot = Named(signIn, "SignInRoot");
+            Assert.Equal("Transparent", signInRoot.Attribute("Background")?.Value, "登录页根上又铺了一层底");
+            var signInCanvas = Named(signIn, "SignInCanvas");
+            Assert.Equal("{ThemeResource EgCanvasBrush}", signInCanvas.Attribute("Background")?.Value, "登录页的底不是窗口画布");
+            Assert.True(signInRoot.Elements().First() == signInCanvas, "登录页的画布必须画在光幕和表单下面");
+            Assert.Equal("False", signInCanvas.Attribute("IsHitTestVisible")?.Value, "登录页的画布会接走点击");
+            Assert.Equal(1, signIn.Descendants().Count(element => element.Attributes()
+                    .Any(attribute => attribute.Value.Contains("EgCanvasBrush", StringComparison.Ordinal))),
+                "登录页里铺了不止一层画布");
         });
 
         Test("窗口画布：岛底材是 Mica Alt，「在前台」由宿主窗口说了算", () =>
@@ -284,6 +293,62 @@ internal static class MicaMaterialTests
                     $"{name} 应保留原图形状");
             }
         });
+
+        // 2026-12-01 登录页改为沉浸光幕：光是压在 Mica 画布上的一层装饰，屏上的观感由 signin 探针截图核对，
+        // 这里钉住编译器看不见的几件事 —— 它不挡点击、不进读屏树、高对比度下让开、颜色只由代码按主题上墨。
+        Test("登录页光幕：不挡输入不进读屏树，高对比度归零，颜色只由代码按主题上墨", () =>
+        {
+            var path = Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SignInPage.xaml");
+            var code = File.ReadAllText(path + ".cs");
+            AssertSignInGlow(XDocument.Load(path), code);
+
+            var lit = XDocument.Load(path);
+            lit.Descendants().Single(element => element.Name.LocalName == "Double"
+                    && element.Parent?.Attribute(Xaml + "Key")?.Value == "HighContrast"
+                    && element.Attribute(Xaml + "Key")?.Value == "SignInGlowOpacity")
+                .Value = "1";
+            Assert.Throws<AssertionException>(() => AssertSignInGlow(lit, code));
+
+            var painted = XDocument.Load(path);
+            painted.Descendants().First(element => element.Name.LocalName == "GradientStop")
+                .SetAttributeValue("Color", "{ThemeResource EgAccentColor}");
+            Assert.Throws<AssertionException>(() => AssertSignInGlow(painted, code));
+
+            Assert.Throws<AssertionException>(() => AssertSignInGlow(XDocument.Load(path),
+                code.Replace("ThemeHost.Changed += OnThemeChanged;", string.Empty, StringComparison.Ordinal)));
+
+            // 原地改停点颜色编得过、画刷属性也全对，屏上却一直是第一次上墨的那套颜色（探针实屏取样抓到的那一回）。
+            Assert.Throws<AssertionException>(() => AssertSignInGlow(XDocument.Load(path), code.Replace(
+                "brush.GradientStops[index] = new GradientStop { Offset = brush.GradientStops[index].Offset, Color = color };",
+                "brush.GradientStops[index].Color = color;", StringComparison.Ordinal)));
+        });
+    }
+
+    private static void AssertSignInGlow(XDocument page, string code)
+    {
+        var art = Named(page, "WelcomeArt");
+        Assert.Equal("False", art.Attribute("IsHitTestVisible")?.Value, "光幕会挡住表单的点击");
+        Assert.Equal("Raw", art.Attribute("AutomationProperties.AccessibilityView")?.Value, "光幕进了读屏树");
+        Assert.Equal("{ThemeResource SignInGlowOpacity}", art.Attribute("Opacity")?.Value, "光幕浓度没有接本页主题字典");
+        Assert.True(art.ElementsAfterSelf().Contains(Named(page, "SignInLayout")), "光幕必须画在表单下面");
+
+        var opacity = page.Descendants()
+            .Where(element => element.Name.LocalName == "Double" && element.Attribute(Xaml + "Key")?.Value == "SignInGlowOpacity")
+            .ToDictionary(element => element.Parent!.Attribute(Xaml + "Key")!.Value, element => element.Value);
+        Assert.Equal(3, opacity.Count, "三本主题字典都要写明光幕浓度");
+        Assert.Equal("1", opacity["Dark"]);
+        Assert.Equal("1", opacity["Light"]);
+        Assert.Equal("0", opacity["HighContrast"], "高对比度下仍叠着装饰光");
+
+        var stops = art.Descendants().Where(element => element.Name.LocalName == "GradientStop").ToList();
+        Assert.True(stops.Count > 0 && stops.All(stop => stop.Attribute("Color")?.Value == "Transparent"),
+            "光幕停点在 XAML 里写了颜色：五套深色色板共用一本 Dark 字典，换色板时它不会跟着换");
+        Assert.Contains("ThemeHost.Changed += OnThemeChanged;", code, "换主题时光幕不会重画");
+        Assert.Contains("ThemeHost.Changed -= OnThemeChanged;", code, "离树后仍挂在静态事件上");
+        Assert.Contains("ThemeHost.ToColor(theme.Colors.Accent)", code, "光幕没有取当前主题的强调色");
+        // 实测（WinUI 源码未核）：原地改停点 Color 屏上不重画，上墨必须换掉停点。
+        Assert.Contains("brush.GradientStops[index] = new GradientStop", code, "光幕上墨没有换掉停点，换主题后屏上不会重画");
+        Assert.DoesNotContain(".Color = color;", code, "光幕上墨原地改了停点颜色，换主题后屏上不会重画");
     }
 
     private static XDocument Palette() =>

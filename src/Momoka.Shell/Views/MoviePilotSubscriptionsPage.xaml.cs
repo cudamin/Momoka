@@ -195,7 +195,17 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 
         // 两条 Visibility 是页面函数，读的是 _tab；换了标签要重算一遍。
         Bindings.Update();
-        if (navigate) Scroller.ChangeView(null, 0, null, true);
+        // 进页、返回与点已选中的标签（navigate: false）只摆显隐；用户换到别的标签才回顶，并让新露面的那一块
+        // 从下方 6 DIP 淡入 150ms，与媒体库整面墙重新查询落定同档（2026-12-01 动效审查）。
+        if (!navigate) return;
+        Scroller.ChangeView(null, 0, null, true);
+        FrameworkElement shown = tab switch
+        {
+            SubscriptionLibraryTab.Detail => DetailPanel,
+            SubscriptionLibraryTab.Popular => Popular,
+            _ => Wall,
+        };
+        HomeMotion.Reveal(shown, 0, 150, 6);
     }
 
     private void OnScrollerViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)

@@ -568,7 +568,6 @@
             BorderBrush="{ThemeResource EgBorderBrush}"
             BorderThickness="1"
             CornerRadius="{StaticResource EgCardCornerRadius}"
-            RenderTransformOrigin="0,0.5"
             Visibility="Collapsed"
             PointerEntered="OnLibraryPreviewPointerEntered"
             PointerExited="OnLibraryPreviewPointerExited">

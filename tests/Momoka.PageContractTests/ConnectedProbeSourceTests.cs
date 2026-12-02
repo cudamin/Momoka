@@ -7,7 +7,7 @@ internal static class ConnectedProbeSourceTests
 {
     internal static void Register()
     {
-        Test("海报关联动画：静态封面保留圆角，飞行直接连接Image", () =>
+        Test("海报关联动画：转场两端都移动带同一圆角的封面层", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             foreach (var (path, name) in new[]
@@ -23,13 +23,19 @@ internal static class ConnectedProbeSourceTests
                 Assert.Equal("Border", surface!.Name.LocalName);
                 Assert.Equal("PosterSurface", (string?)surface.Attribute(x + "Name"));
                 Assert.Equal("{StaticResource EgPosterCornerRadius}", (string?)surface.Attribute("CornerRadius"), name);
+                // 平台只给「有圆角且有孩子」的元素建圆角裁剪层；这一层只装这张图，才不会把别的角标一起截进飞行。
+                Assert.Equal(1, surface.Elements().Count(), name);
             }
+            // 五处原生端点（前进准备、抢跑、Loaded 启动、返回准备、返回启动）都交给圆角表面，不交裸 Image。
             var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views", "CardDetailTransition.cs"));
-            Assert.DoesNotContain("ConnectedPosterSurface", source);
-            Assert.Contains("source.ConnectedPoster);", source);
-            Assert.Contains("page.ConnectedPoster);", source);
-            Assert.Contains("TryStart(target.ConnectedPoster)", source);
-            Assert.Contains("TryStart(source.ConnectedPoster)", source);
+            Assert.Contains("source.ConnectedPosterSurface);", source);
+            Assert.Contains("page.ConnectedPosterSurface);", source);
+            Assert.Equal(2, source.Split("TryStart(target.ConnectedPosterSurface)").Length - 1);
+            Assert.Contains("TryStart(source.ConnectedPosterSurface)", source);
+            Assert.DoesNotContain("source.ConnectedPoster);", source);
+            Assert.DoesNotContain("page.ConnectedPoster);", source);
+            Assert.DoesNotContain("TryStart(target.ConnectedPoster)", source);
+            Assert.DoesNotContain("TryStart(source.ConnectedPoster)", source);
         });
         Test("悬停标题原生补验：真实预览点击与生产媒体库交接，不绕Prepare或Frame导航", () =>
         {
@@ -111,6 +117,10 @@ internal static class ConnectedProbeSourceTests
             Assert.Contains("CardDetailTransition.Observe(frame, receipts.Add)", source);
             Assert.Contains("home-card-detail-connected.json", source);
             Assert.Contains("fixture.Actions.Opened == 1 && fixture.Actions.Plays == 0", source);
+            // 飞行中途的圆角判读：直边是红、角点不红；任何一帧直角都拒绝，且至少一帧中途帧判读过。
+            Assert.Contains("Marker(pixels, left + 1, top + 1) || Marker(pixels, left + 1, bottom - 1)", source);
+            Assert.Contains("Require(!markerBounds.Any(bounds => bounds.Square), \"封面飞行中途四角变直", source);
+            Assert.Contains("\"封面没有可判读圆角的飞行中间帧\"", source);
         });
         Test("悬浮卡片原生探针：核对真实客户区与页面宽，拒绝VM目标宽冒充视口", () =>
         {

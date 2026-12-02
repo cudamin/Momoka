@@ -52,6 +52,88 @@ internal static class Program
             Assert.Equal(1, landed);
         });
 
+        Test("显示落定后才报一次；淡入途中收起或复位则作废", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            var landed = 0;
+            motion.Enter(landed: () => landed++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            Assert.Equal(0, landed);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(1, landed);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1, landed);
+
+            motion.Exit();
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+            var dropped = 0;
+            motion.Enter(landed: () => dropped++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            motion.Exit();
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds + SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(0, dropped);
+
+            motion.Enter(landed: () => dropped++);
+            motion.Collapse();
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(0, dropped);
+        });
+
+        Test("淡入途中再叫一次跟着这一次落定，已经显示着当场兑现，都不重播", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            var first = 0;
+            var second = 0;
+            motion.Enter(landed: () => first++);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            var boards = Storyboard.Begun.Count;
+            motion.Enter(landed: () => second++);
+            Assert.Equal(boards, Storyboard.Begun.Count);
+            Assert.Equal(0, first + second);
+
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1, first);
+            Assert.Equal(1, second);
+
+            var third = 0;
+            motion.Enter(landed: () => third++);
+            Assert.Equal(1, third);
+            Assert.Equal(boards, Storyboard.Begun.Count);
+        });
+
+        Test("关动画、不在树上或平台拒绝时显示回调当场兑现；淡入途中关动画随落定兑现", () =>
+        {
+            Reset();
+            var landed = 0;
+            HomeMotion.ApplyPreference(false);
+            new SurfaceMotion(new FrameworkElement()).Enter(landed: () => landed++);
+            Assert.Equal(1, landed);
+            HomeMotion.ApplyPreference(true);
+
+            new SurfaceMotion(new FrameworkElement { XamlRoot = null }).Enter(landed: () => landed++);
+            Assert.Equal(2, landed);
+
+            Storyboard.ThrowOnBegin = true;
+            new SurfaceMotion(new FrameworkElement()).Enter(landed: () => landed++);
+            Assert.Equal(3, landed);
+            Storyboard.ThrowOnBegin = false;
+
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element);
+            motion.Enter(landed: () => landed++);
+            Storyboard.Advance(30);
+            Assert.Equal(3, landed);
+            UISettings.SetAnimationsEnabled(false);
+            Assert.Equal(4, landed);
+            Assert.Equal(1d, element.Opacity);
+            Assert.False(motion.IsAnimating);
+        });
+
         Test("收起途中重新显示从当前一帧接上，不闪回", () =>
         {
             Reset();
@@ -184,6 +266,59 @@ internal static class Program
             {
                 HomeMotion.ApplyPreference(true);
             }
+        });
+
+        Test("横向构造只动 X：位移取负从左侧滑入，往左淡出", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element, horizontal: true);
+
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(-SurfaceMotion.EnterOffset, Drift(element).X);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+            Assert.True(Drift(element).X < 0 && Drift(element).X > -SurfaceMotion.EnterOffset, $"滑入中途 {Drift(element).X}");
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, Drift(element).X);
+
+            var landed = 0;
+            motion.Exit(offset: -SurfaceMotion.ExitOffset, landed: () => landed++);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            Assert.Equal(0, landed);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds);
+            Assert.Equal(0d, element.Opacity);
+            Assert.Equal(-SurfaceMotion.ExitOffset, Drift(element).X);
+            Assert.Equal(0d, Drift(element).Y);
+            Assert.Equal(1, landed);
+            Assert.True(Storyboard.Begun.SelectMany(board => board.Children).All(animation => animation.Property is "Opacity" or "X"),
+                "横向进出动了 Opacity 与 X 以外的属性");
+        });
+
+        Test("横向打断从当前位移接上，复位把 X 归零", () =>
+        {
+            Reset();
+            var element = new FrameworkElement();
+            var motion = new SurfaceMotion(element, horizontal: true);
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
+
+            motion.Exit(offset: -SurfaceMotion.ExitOffset);
+            Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
+            var interrupted = element.Opacity;
+            var interruptedX = Drift(element).X;
+            Assert.True(interrupted < 1 && interruptedX < 0, $"淡出中途 {interrupted} / {interruptedX}");
+
+            motion.Enter(offset: -SurfaceMotion.EnterOffset);
+            Assert.True(element.Opacity >= interrupted - 0.001, "重新显示不能跳回全透明");
+            Assert.True(Drift(element).X >= interruptedX - 0.001, "重新显示不能跳回滑入起点");
+            Storyboard.Advance(SurfaceMotion.EnterMilliseconds / 2);
+
+            motion.Collapse();
+            Assert.False(motion.IsAnimating);
+            Assert.Equal(1d, element.Opacity);
+            Assert.Equal(0d, Drift(element).X);
         });
 
         Test("元素自己摆过别的变换时不抢，只淡入不平移", () =>
@@ -329,6 +464,10 @@ internal static class Program
         BannerPointerGlowTests.Register();
         SidebarMotionTests.Register();
         MusicBarMotionTests.Register();
+        MotionPreferenceWatchTests.Register();
+        ToastPresenceTests.Register();
+        LyricMotionTests.Register();
+        StoreTrailerPresenceTests.Register();
 
         var result = Run();
         Reset();

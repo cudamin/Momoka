@@ -6,7 +6,7 @@ Policy: [CLAUDE.md](../../../../CLAUDE.md#winui-官方优先与偏离确认). Re
 
 - Momoka planning base: `da64fe3a87c758c51c0654a3ba73c17101fe56dd`. Other sessions had uncommitted settings/Mica work; reacquire source state before implementation.
 - Gallery: [microsoft/WinUI-Gallery at 6de91feccadfbb0a796b71caedead5a2284f730e](https://github.com/microsoft/WinUI-Gallery/tree/6de91feccadfbb0a796b71caedead5a2284f730e), fetched 2026-11-12. Its `standalone.props` requests `2.6.6-experimental`. Do not copy that package selection into Momoka's stable-only dependency policy.
-- Momoka's Shell project at the planning base uses the Windows App SDK split packages, including WinUI `2.3.9` and Runtime `[2.5.1]`. Read the csproj again at implementation; subpackage versions are not interchangeable with meta-package release numbers.
+- Momoka's Shell project uses the Windows App SDK split packages; since 2026-12-01 all six are at `2.7.0` (WinUI `2.7.0`, Runtime `[2.7.0]`). Read the csproj again at implementation. Since 2.6 every split package carries the release number; before that (WinUI `2.3.9` with Runtime `[2.5.1]`) subpackage versions were not the meta-package release numbers.
 - Gallery is MIT licensed. Retain appropriate attribution/license when copying code; reading a pattern does not require vendoring the whole repository or shipping its sample data. Since 2026-12-01 Gallery source is a reference, not the standard (CLAUDE): a matching sample does not have to be copied, and code that only follows its pattern needs no pinned path or commit. When code is actually copied, keep its path, commit and license attribution, and re-read the sample when Gallery or our SDK version changes.
 
 ## Concrete source routes

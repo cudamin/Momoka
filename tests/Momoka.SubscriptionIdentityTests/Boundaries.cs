@@ -15,7 +15,9 @@ namespace Microsoft.UI.Xaml
         public double ActualHeight { get; set; }
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         public void StartBringIntoView() { }
+        public void StartBringIntoView(BringIntoViewOptions options) { }
     }
+    public sealed class BringIntoViewOptions { public bool AnimationDesired { get; set; } }
     public sealed class Application { public static Application? Current => null; public Dictionary<string, object> Resources { get; } = []; }
 }
 namespace Microsoft.UI.Dispatching
@@ -69,6 +71,8 @@ namespace Momoka.Shell.ViewModels
 }
 namespace Momoka.Shell.Views
 {
+    // 动画偏好边界：只给出读数，季视图「文件统计」滚入视野时据此决定要不要平滑滚动。
+    internal static class HomeMotion { internal static bool AnimationsEnabled { get; set; } = true; }
     public sealed class InertBindings { public void Update() { } }
     public sealed partial class MoviePilotMediaSeasonsView
     {

@@ -298,36 +298,10 @@ namespace Microsoft.UI.Xaml.Media
 {
     public class Brush;
     public enum Stretch { UniformToFill }
-    public sealed class ScaleTransform
-    {
-        public double ScaleX { get; set; } = 1;
-        public double ScaleY { get; set; } = 1;
-    }
     public sealed class GeneralTransform(Windows.Foundation.Point origin)
     {
         public Windows.Foundation.Point TransformPoint(Windows.Foundation.Point point) => new(point.X + origin.X, point.Y + origin.Y);
         public Windows.Foundation.Rect TransformBounds(Windows.Foundation.Rect rect) => new(rect.X + origin.X, rect.Y + origin.Y, rect.Width, rect.Height);
-    }
-}
-
-namespace Microsoft.UI.Xaml.Media.Animation
-{
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase { public EasingMode EasingMode { get; set; } }
-    public sealed class DoubleAnimation
-    {
-        public double From { get; set; }
-        public double To { get; set; }
-        public TimeSpan Duration { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-    }
-    public sealed class Storyboard
-    {
-        public List<DoubleAnimation> Children { get; } = [];
-        public void Stop() { }
-        public void Begin() { }
-        public static void SetTarget(DoubleAnimation animation, object target) { }
-        public static void SetTargetProperty(DoubleAnimation animation, string property) { }
     }
 }
 

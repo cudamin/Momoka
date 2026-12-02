@@ -69,6 +69,7 @@
             between(library, "    internal void CloseSettings()", "\n    /// <summary>点面板外面。") +
             between(library, "    public void Release()", "\n    private void OnLoaded(") +
             between(library, "    private int SearchSource\n", "\n    private void CancelTyping()") +
+            between(library, "    private void OnSourceChanged(", "\n    /// <summary>来源标签第一次真正落定") +
             between(library, "    private void ApplySource()", "\n    private void OnSearchCategoryChanged(") + "\n}\n" +
             "public sealed partial class MoviePilotSubscriptionPage : Page\n{\n" +
             between(subscription, "    private bool _choosingSeasons;", "\n    private void OnRefreshDetails(") + "\n}\n";

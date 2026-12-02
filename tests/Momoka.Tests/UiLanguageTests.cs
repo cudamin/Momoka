@@ -111,6 +111,69 @@ internal static class UiLanguageTests
             }
             finally { UiText.Language = original; }
         });
+        Test("界面语言：本地媒体分类栏与返回提示接入中英文资源", () =>
+        {
+            var root = Root();
+            var chinese = Resources(Path.Combine(root, "src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));
+            var english = Resources(Path.Combine(root, "src/Momoka.Shell/Strings/en-US/Resources.resw"));
+            var page = XDocument.Load(Path.Combine(root, "src/Momoka.Shell/Views/LocalLibraryPage.xaml"));
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var (name, property, source, translated) in new[]
+            {
+                ("LocalLibraryTabs", "[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name", "本地媒体库分类", "Local library categories"),
+                ("LocalLibraryBrowseGroup", "[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip", "返回分类列表", "Back to categories")
+            })
+            {
+                var element = page.Descendants().Single(value => (string?)value.Attribute(xaml + "Name") == name);
+                var key = (string?)element.Attribute(xaml + "Uid") + "." + property;
+                Assert.Equal(source, chinese[key]);
+                Assert.Equal(translated, english[key]);
+            }
+        });
+        Test("界面语言：本地媒体新增提示模板有英文且保留文件名和季集参数", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                foreach (var source in new[]
+                {
+                    "操作失败", "请刷新媒体库后重试。", "目录中没有可处理的视频文件。",
+                    "没有新的可识别视频；已跳过 {0} 个已有入库回执的文件。",
+                    "扫描完成：{0} 个待处理文件，{1} 个可入库，跳过 {2} 个已有入库回执的文件。",
+                    "扫描完成：{0} 个待处理文件，{1} 个可入库。请核对后确认。",
+                    "扫描结束：{0} 个待处理文件，{1} 个可入库；{2} 个目录扫描失败：{3}。请检查目录是否在线及访问权限，再重新扫描。",
+                    "已跳过 {0} 个已有入库回执的文件。",
+                    "识别已停止，可单独重试", "尚未识别，可单独重试", "识别已停止", "等待识别", "正在识别…", "需要校正",
+                    "扫描已停止；已完成的识别结果保留，当前文件可单独重试，其余文件尚未处理。未开始入库。",
+                    "媒体库已移除，请重新扫描。",
+                    "已重新识别 {0}；请核对预览后再确认入库。", "已停止识别 {0}；可再次重试。", "重新识别 {0} 失败：{1}",
+                    "电视剧单集校验目前只支持有效的 TMDB 来源，请切换到可核验候选后校正。",
+                    "已隐藏无法核对单集或身份无效的候选；请从有效 TMDB 来源结果中选择并核对季集。",
+                    "已隐藏来源编号无效的候选；请从可核验的结果中选择。",
+                    "无法重试识别，请检查识别服务配置后重试。", "重试本库未完成项",
+                    "部分删除结果待核对，请刷新媒体库查看。", "{0} 个分类", "已解析：{0}",
+                    "未匹配到媒体，需要校正", "第 {0} 季", "第 {0} 集", "特别篇"
+                })
+                {
+                    var translated = UiText.Translate(source);
+                    Assert.False(Regex.IsMatch(translated, "[\u4e00-\u9fff]"), source);
+                    Assert.Equal(Placeholders(source), Placeholders(translated));
+                }
+                const string file = "用户影片{原名}.mkv";
+                Assert.Equal("Recognized " + file + " again. Check the preview before confirming import.",
+                    UiText.Format("已重新识别 {0}；请核对预览后再确认入库。", file));
+                Assert.Equal("Failed to recognize " + file + " again: Recognition stopped",
+                    UiText.Format("重新识别 {0} 失败：{1}", file, UiText.Translate("识别已停止")));
+                Assert.Equal("4 categories", UiText.Format("{0} 个分类", 4));
+                Assert.Equal("Season 2", UiText.Format("第 {0} 季", 2));
+                Assert.Equal("Ep. 7", UiText.Format("第 {0} 集", 7));
+                UiText.Language = UiLanguages.Chinese;
+                Assert.Equal("已重新识别 " + file + "；请核对预览后再确认入库。",
+                    UiText.Format("已重新识别 {0}；请核对预览后再确认入库。", file));
+            }
+            finally { UiText.Language = original; }
+        });
         Test("界面语言：动态词典没有空译文且格式占位符一致", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src/Momoka.Shell/Localization"), "*English.json");

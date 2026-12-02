@@ -21,6 +21,8 @@ internal static class PageScrollChromeTests
                 ("LibraryPage.xaml", "FavoritesScroll"), ("LibraryPage.xaml", "UpcomingScroll"),
                 ("LibraryPage.xaml", "RecentSearchList"),
                 ("MusicLibraryPage.xaml", "MusicRows"), ("MusicLibraryPage.xaml", "MusicWall"),
+                ("LocalLibraryPage.xaml", "LocalLibraryGroups"), ("LocalLibraryPage.xaml", "LocalLibraryFacetScroll"),
+                ("LocalMediaPage.xaml", "LocalMediaScroll"),
                 ("MoviePilotCalendarPage.xaml", "CalendarScroll"), ("MoviePilotSubscriptionPage.xaml", "DetailScroll"),
                 ("MoviePilotSubscriptionPage.xaml", "DetailErrorState"), ("SettingsPage.xaml", "SettingsScroll"),
                 ("FnNasLibrariesPage.xaml", "FnNasLibrariesList"), ("FnNasLibrariesPage.xaml", "FnNasLibraryEditorScroll"),
@@ -94,6 +96,9 @@ internal static class PageScrollChromeTests
             var home = Page("HomePage.xaml");
             Named(home, "Scroller").SetAttributeValue("Margin", "0,0,20,0");
             Assert.Throws<AssertionException>(() => RequireRightEdge(Named(home, "Scroller"), "broken"));
+            var local = Page("LocalLibraryPage.xaml");
+            Named(local, "LocalLibraryGroups").SetAttributeValue("Margin", "0");
+            Assert.Throws<AssertionException>(() => RequireRightEdge(Named(local, "LocalLibraryGroups"), "broken"));
         });
     }
 

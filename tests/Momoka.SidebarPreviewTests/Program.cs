@@ -23,6 +23,7 @@ internal static class Program
         RegisterArtworkTests();
         RegisterPlaybackTests();
         RegisterOwnershipTests();
+        RegisterMotionTests();
         RegisterProbeTests();
         RegisterSubscriptionEntryProbeTests();
         RegisterWiringTests();
@@ -489,6 +490,135 @@ internal static class Program
             nav.MenuItems.Add(new NavigationViewItem { Tag = HomeLayout.MoviePilotSeries });
             return (nav, header, calendar);
         }
+    }
+
+    private static void RegisterMotionTests()
+    {
+        TestAsync("进出沿图标栏横向：从栏边往右滑入，往左淡回栏边，途中不压栏", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            Assert.Null(s.LibraryPreviewPanel.RenderTransform, "外壳自己给面板装了拉伸变换，打开时字和封面会被压扁一瞬");
+            var motion = MotionOf(s);
+            Assert.True(motion.Horizontal, "预览面板没有沿图标栏横向进出");
+            var left = s.LibraryPreviewPanel.Margin.Left;
+            var enter = motion.Calls.Last();
+            s.Hide();
+            var exit = motion.Calls.Last();
+            Assert.Equal(("Enter", SurfaceMotion.EnterMilliseconds), (enter.Kind, enter.Milliseconds));
+            Assert.Equal(("Exit", SurfaceMotion.ExitMilliseconds), (exit.Kind, exit.Milliseconds));
+            // 位移为负从左侧来、往左去；滑到起点或终点时左沿最多贴着栏边（栏宽 56，面板摆在 64）。
+            foreach (var (kind, _, offset) in new[] { enter, exit })
+            {
+                Assert.True(offset < 0, $"{kind} 没有沿栏的方向往左");
+                Assert.True(left + offset >= s.SidebarHost.ActualWidth,
+                    $"{kind} 途中压进图标栏：左沿 {left}，位移 {offset}，栏宽 {s.SidebarHost.ActualWidth}");
+            }
+            Assert.False(s.Visible);
+            Assert.Equal(0, s.LibraryPreviewCovers.Children.Count);
+        });
+        TestAsync("收起先淡出：面板留在屏上但不接指针，封面留到淡完；加载、锚点与计时当场作废", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            Assert.Equal(3, s.LibraryPreviewCovers.Children.Count);
+            if (s.Motion is { } held) held.HoldExit = true;
+            s.Hide();
+            Assert.True(s.Visible, "收起时面板当场消失，没有淡出");
+            Assert.False(s.LibraryPreviewPanel.IsHitTestVisible, "淡出途中的面板仍接指针");
+            Assert.Equal(3, s.LibraryPreviewCovers.Children.Count);
+            Assert.Null(s.CurrentLoad);
+            Assert.Null(s.DisplayedTag);
+            Assert.Null(s.DisplayedAnchor);
+            Assert.False(s.OpenTimer.IsRunning);
+            Assert.False(s.CloseTimer.IsRunning);
+
+            MotionOf(s).Land();
+            Assert.False(s.Visible);
+            Assert.True(s.LibraryPreviewPanel.IsHitTestVisible, "收起后没有恢复命中，下次打开点不动");
+            Assert.Equal(0, s.LibraryPreviewCovers.Children.Count);
+        });
+        TestAsync("淡出途中再收起、指针离开面板都不另起一段", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            var motion = MotionOf(s);
+            motion.HoldExit = true;
+            s.Hide();
+            s.Hide();
+            Native.PointerPosition = new NativePoint { X = 1, Y = 1 };
+            s.ExitPanel();
+            Assert.False(s.CloseTimer.IsRunning, "淡出途中又排了一次收起");
+            Assert.Equal(1, motion.Calls.Count(call => call.Kind == "Exit"));
+            Assert.True(motion.IsAnimating);
+
+            motion.Land();
+            Assert.False(s.Visible);
+        });
+        TestAsync("淡出途中打开另一个库：从当前帧接回，旧的落定不再收起新面板", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            var motion = MotionOf(s);
+            motion.HoldExit = true;
+            s.Hide();
+            await s.Show(f.Anchors.Series);
+            Assert.True(s.Visible);
+            Assert.True(s.LibraryPreviewPanel.IsHitTestVisible, "接回显示后面板仍不接指针");
+            Assert.True(motion.IsShown);
+            Assert.False(motion.IsAnimating, "接回显示没有作废淡出的落定");
+            // 淡出途中不先复位：显示从屏上此刻那一帧接回，不闪回透明再滑一遍。
+            Assert.Equal("Enter Exit Enter", string.Join(' ', motion.Calls.Select(call => call.Kind)));
+
+            motion.Land();
+            Assert.True(s.Visible, "旧的退场落定把新打开的面板收掉了");
+            Assert.Equal(f.Anchors.Series.Tag, s.DisplayedTag);
+            Assert.Equal(3, s.LibraryPreviewCovers.Children.Count);
+        });
+        TestAsync("面板摆着时换库：内容当场换掉，整块从栏边重新滑入", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            var motion = MotionOf(s);
+            await s.Show(f.Anchors.Series);
+            Assert.Equal("Enter Collapse Enter", string.Join(' ', motion.Calls.Select(call => call.Kind)));
+            Assert.Equal(motion.Calls[0], motion.Calls.Last(), "换库后的滑入与第一次打开不一样");
+            Assert.True(s.Visible);
+            Assert.Equal(f.Anchors.Series.Tag, s.DisplayedTag);
+        });
+        TestAsync("当场收起不等淡出，淡出途中改成当场收起也立即落定", async () =>
+        {
+            using var f = new AnonymousFixture(); var s = f.Shell;
+            await s.Show(f.Anchors.Movies);
+            var motion = MotionOf(s);
+            motion.HoldExit = true;
+            s.HideNow();
+            Assert.False(s.Visible);
+            Assert.False(motion.IsAnimating);
+            Assert.Equal(0, s.LibraryPreviewCovers.Children.Count);
+
+            await s.Show(f.Anchors.Movies);
+            s.Hide();
+            Assert.True(s.Visible);
+            s.HideNow();
+            Assert.False(s.Visible);
+            Assert.False(motion.IsAnimating);
+            Assert.True(s.LibraryPreviewPanel.IsHitTestVisible);
+            Assert.Equal(0, s.LibraryPreviewCovers.Children.Count);
+        });
+        Test("外壳离树时预览当场收起，不留一段离树的淡出", () =>
+        {
+            var sidebar = ReadSource("Views/ShellPage.Sidebar.cs");
+            var unloaded = Between(sidebar, "        Unloaded += (_, _) =>", "    private void OnSidebarPreferencesChanged(");
+            Assert.Contains("HideLibraryPreviewNow();", unloaded);
+        });
+    }
+
+    private static SurfaceMotion MotionOf(ShellPage shell)
+    {
+        var motion = shell.Motion;
+        Assert.True(motion is not null, "预览面板的进出没有交给 SurfaceMotion");
+        return motion!;
     }
 
     private static void RegisterWiringTests()

@@ -10,6 +10,8 @@ WinUI 控件、鼠标系统读数、调度器、位图解码与 `PlayAsync` 是�
 
 音乐封面回归按库作用域检查：`music` 的三种大小写均使用正方形和音符占位，覆盖普通封面与按钮两条路径；切回电影恢复 2:3，即使原图为正方形也维持影视海报规格。测试按现有「封面＋标题」单元遍历，继续核对旧按钮失效、图片释放和原生探针的按钮／标题反例。
 
+面板进出（2026-12-01）：`SurfaceMotion` 换成按同一契约记账的替身（显示作废未兑现的退场回调，本来就收着时退场当场兑现；`HoldExit` 让退场停在半路，由用例决定何时淡完），真实时间轴由 UiMotionTests 用生产代码证明。覆盖进出沿图标栏横向（从栏边往右滑入、往左淡回），横移不超过面板与栏之间那道 8 DIP 空隙，滑动途中不压栏，外壳不再自己给面板装拉伸变换；收起先淡出，淡出途中面板不接指针、封面留到淡完，加载、锚点与计时当场作废；淡出途中再收起或指针离开面板不另起一段；淡出途中打开另一个库从当前帧接回，旧的落定不再收起新面板；面板摆着时换库整块重新滑入；当场收起不等淡出，外壳离树走这条路径（源码接线）。修改前用旧实现跑 52/59，报「外壳自己给面板装了拉伸变换」「收起时面板当场消失，没有淡出」等；滑入起点最初取通用的 12 DIP，同一用例报「Enter 途中压进图标栏：左沿 64，位移 -12，栏宽 56」（58/59），改为只走那道空隙后 59/59。替身不证明实际画面。
+
 ```powershell
 & "$HOME/.dotnet/dotnet.exe" restore tests/Momoka.SidebarPreviewTests/Momoka.SidebarPreviewTests.csproj --disable-parallel
 & "$HOME/.dotnet/dotnet.exe" build tests/Momoka.SidebarPreviewTests/Momoka.SidebarPreviewTests.csproj -c Release --no-restore -m:1 -p:UseSharedCompilation=false -p:BuildInParallel=false

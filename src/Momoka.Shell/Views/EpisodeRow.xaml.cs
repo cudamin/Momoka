@@ -81,7 +81,7 @@ public sealed partial class EpisodeRow : UserControl
     public EpisodeRow()
     {
         InitializeComponent();
-        _posterArrival = new ImageArrivalFade(Poster);
+        _posterArrival = new ImageArrivalFade(Poster, () => Card);
         _ = new AnimatedPoster(Poster, _posterArrival);
 
         _watch = new HoverWatch(Root, up =>

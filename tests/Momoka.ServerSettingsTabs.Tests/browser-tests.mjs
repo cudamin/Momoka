@@ -57,7 +57,18 @@ async function createPage(product, options = {}) {
 const tick = async page => { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); };
 const visible = (page, selector) => page.locator(selector).isVisible();
 async function noGlobalChrome(page) {
-  for (const id of ['globalTitle', 'globalMenu', 'globalUser', 'serverDrawer', 'serverFooter']) assert.equal(await visible(page, `#${id}`), false, `Duplicate global chrome escaped: ${id}`);
+  // The production policy runs on requestAnimationFrame and re-runs from mutation/resize observers,
+  // so a fresh document or a just-inserted tab bar may still be on its first painted frame. Poll
+  // until the policy settles instead of assuming two frames, then fail with every escaped element.
+  const ids = ['globalTitle', 'globalMenu', 'globalUser', 'serverDrawer', 'serverFooter'];
+  const deadline = Date.now() + 2000;
+  for (;;) {
+    const escaped = [];
+    for (const id of ids) if (await visible(page, `#${id}`)) escaped.push(id);
+    if (!escaped.length) return;
+    if (Date.now() >= deadline) assert.equal(escaped.length, 0, `Duplicate global chrome escaped: ${escaped.join(', ')}`);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  }
 }
 async function test(name, run) {
   const started = Date.now();

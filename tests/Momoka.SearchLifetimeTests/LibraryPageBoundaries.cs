@@ -1,5 +1,6 @@
-// Only unused page controls/owners are boundaries. Release/OnNavigatedFrom/ApplySource/SearchSource
-// come verbatim from the current production file at every build; the MoviePilot panel/VM are complete.
+// Only unused page controls/owners are boundaries. Release/OnNavigatedFrom/ApplySource/SearchSource and
+// the source-tab handler with its switch reveal come verbatim from the current production file at every
+// build; the MoviePilot panel/VM are complete.
 namespace Microsoft.UI.Xaml.Navigation
 {
     public sealed class NavigationEventArgs : EventArgs;
@@ -70,6 +71,12 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.FrameworkElement SettingsScrim { get; } = new();
         private Microsoft.UI.Xaml.FrameworkElement? _settingsPane => null;
         internal Microsoft.UI.Xaml.FrameworkElement SearchUnavailableSurface { get; } = new();
+        internal Microsoft.UI.Xaml.FrameworkElement SearchSourceHost { get; } = new();
+        // 来源标签的钉定窗口与「用户自己选过」两枚标记：真页面由导航、指针按下与方向键写，这里由下面三个入口写。
+        private bool _suppressSourceApply;
+        private bool _pinningSource;
+        private bool _sourceChosen;
+        private int _requestedSource;
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableTitle { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchUnavailableMessage { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBox SearchInput { get; } = new();
@@ -98,7 +105,31 @@ namespace Momoka.Shell.Views
             MoviePilotPanel.Attach(service, new Momoka.Tests.Launcher());
         }
         internal void SwitchFixture(int source) { SourceTabs.SelectedIndex = source; ApplySource(); }
+        // 导航把请求的来源写进标签并钉住，来源标签加载后控件补发一次选中变化，用户按下标签再换：
+        // 真页面里 OnSourceTabsPointerPressed／OnSourceTabsKeyDown 在选中变化之前记下「用户选的」。
+        internal void NavigateSourceFixture(int source)
+        {
+            _requestedSource = source;
+            _sourceChosen = false;
+            _pinningSource = true;
+            SourceTabs.SelectedIndex = source;
+            ApplySource();
+        }
+        internal void SettleSourceFixture() => OnSourceChanged(SourceTabs, new());
+        internal void ChooseSourceFixture(int source)
+        {
+            _sourceChosen = true;
+            SourceTabs.SelectedIndex = source;
+            OnSourceChanged(SourceTabs, new());
+        }
         internal void NavigateFromFixture() => OnNavigatedFrom(new());
+    }
+    // 换来源淡入的记账替身：只记下页面要求哪一格淡入、多长多远；真实时间轴由 UiMotionTests 用生产代码证明。
+    internal static class HomeMotion
+    {
+        internal static List<(Microsoft.UI.Xaml.FrameworkElement Element, int Delay, int DurationMs, double Distance)> Reveals { get; } = [];
+        internal static void Reveal(Microsoft.UI.Xaml.FrameworkElement element, int delay, int durationMs, double distance) =>
+            Reveals.Add((element, delay, durationMs, distance));
     }
     internal sealed class LibraryLifetimeRequest
     {

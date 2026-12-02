@@ -254,3 +254,5 @@ finally 仅 `frame.Content = null`，没有 Remove(frame)。该用例位于 Sett
 不换失败断言、不改 AtomicFile、不以主 runner 的单次通过掩盖此独立红项；本轮不能宣称最终全套交付绿。
 
 HDR及四处说明的截图会先把实际目标行滚入真实SettingsScroll，等待其边界完整进入视口，并在实际帧后再次确认和记录几何；shown/hidden/restored分别保存，不能用基础输出顶端或覆盖旧图冒充目标证据。无窗口几何反例拒绝屏外/隐藏/零尺寸目标，真实截图仍由主线程最终验收。
+
+2026-12-01 动效审查：生产 `HomeMotion` 新增横向淡入（日历翻月用），会写 `TranslateTransform.X`；替身补上 `X` 只为原样编译，设置页仍只走纵向入场。本轮当前 Release Shell 下本专项 **43 过/0 败/0 跳过**。

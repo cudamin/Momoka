@@ -404,6 +404,8 @@
                             Visibility="{x:Bind ViewModel.LyricsListVisibility, Mode=OneWay}">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="music:MusicLyricLine">
+                                    <!-- 亮暗由绑定写定；换句的明暗交接与平滑滚动在 LyricMotion。这里不挂 OpacityTransition：
+                                         隐式过渡在列表重填、容器回收复用时也会播。 -->
                                     <TextBlock
                                         Margin="0,6"
                                         Opacity="{x:Bind ActiveOpacity, Mode=OneWay}"

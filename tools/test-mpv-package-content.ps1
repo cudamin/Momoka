@@ -40,13 +40,13 @@ foreach($file in @(Get-PlainFiles $external -Recurse|Where-Object{$_.Name-ceq '.
 }
 $assets.packageFolders=[pscustomobject]@{($external+'\')=[pscustomobject]@{}}
 [IO.File]::WriteAllText($assetsPath,($assets|ConvertTo-Json -Depth 18),$encoding)
-$library='Microsoft.WindowsAppSDK.Foundation/2.3.12'
+$library='Microsoft.WindowsAppSDK.Foundation/2.7.0'
 $asset='runtimes/win-x64/native/Microsoft.WindowsAppRuntime.Bootstrap.dll'
-$archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.3.12/microsoft.windowsappsdk.foundation.2.3.12.nupkg'
+$archive=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/microsoft.windowsappsdk.foundation.2.7.0.nupkg'
 $side=$archive+'.sha512'
-$extract=Get-ChildPath $external ('microsoft.windowsappsdk.foundation/2.3.12/'+$asset)
+$extract=Get-ChildPath $external ('microsoft.windowsappsdk.foundation/2.7.0/'+$asset)
 $publish=Get-ChildPath $fixture.publish 'Microsoft.WindowsAppRuntime.Bootstrap.dll'
-$metadataPath=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.3.12/.nupkg.metadata'
+$metadataPath=Get-ChildPath $external 'microsoft.windowsappsdk.foundation/2.7.0/.nupkg.metadata'
 $trustPaths=@($assetsPath,(Get-ChildPath $fixture.repository 'src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.deps.json'),
     $fixture.manifest,(Get-ChildPath $fixture.publish 'Momoka.deps.json'),$metadataPath)
 $trustBefore=@($trustPaths|ForEach-Object{[pscustomobject]@{path=$_;sha256=(Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash;bytes=[Convert]::ToBase64String([IO.File]::ReadAllBytes($_))}})

@@ -287,11 +287,21 @@ internal sealed partial class ShellNavigationProbe
             var rail = Bounds(Get<FrameworkElement>(page, "Rail"));
             Require(!(bounds.Left < rail.Right && rail.Left < bounds.Right && bounds.Top < rail.Bottom && rail.Top < bounds.Bottom),
                 "窄/矮窗口的跳过按钮压住音量条");
+            // 音量数字是叠着的两份：轨道上浅色那份，填充里深色那份按填充高度裁出来（VolumeLabelClip 按轨道坐标算）。
+            // 两份错开就是重影（2026-12-01 审查：两档放大把边距加在了深色那份的外框上，它比浅色那份高出一截）。
+            var plainLabel = Bounds(Get<TextBlock>(page, "VolumeText"));
+            var filledLabel = Bounds(Get<TextBlock>(page, "VolumeFilledText"));
+            var labelLayer = Bounds(Get<Grid>(page, "VolumeFilledLabel"));
+            var volumeTrack = Bounds(Get<Grid>(page, "VolumeTrack"));
+            Require(Math.Abs(plainLabel.Top - filledLabel.Top) < 0.5 && Math.Abs(plainLabel.Left - filledLabel.Left) < 0.5,
+                $"音量数字两份错开：浅色在 {plainLabel.Top:0.##}，深色在 {filledLabel.Top:0.##}");
+            Require(Math.Abs(labelLayer.Top - volumeTrack.Top) < 0.5 && Math.Abs(labelLayer.Height - volumeTrack.Height) < 0.5,
+                $"音量数字的裁剪层与轨道不同框：{labelLayer.Top:0.##}+{labelLayer.Height:0.##}，轨道 {volumeTrack.Top:0.##}+{volumeTrack.Height:0.##}");
             Require(Math.Abs(button.Padding.Left - padX) < 0.01 && Math.Abs(button.Padding.Top - padY) < 0.01, "窗口/全屏放大内边距不正确");
             Require(Math.Abs(button.CornerRadius.TopLeft - (fullscreen ? 2.6 : 2)) < 0.01, "没有使用独占模式的小圆角");
             Require(Math.Abs(button.ActualHeight - row.ActualHeight - 2 * padY - button.BorderThickness.Top - button.BorderThickness.Bottom) < 1,
                 "删掉提示和倒计时后仍留下第二行空白");
-            report.Add($"{page.ActualWidth:0}×{page.ActualHeight:0} {(fullscreen ? "大档" : "窗口")} {text.Text} 按钮 {bounds.Width:0.##}×{bounds.Height:0.##} 离控制行 {gap:0.##}；单行、位置、避让、圆角、缩放和 UIA 名称通过。");
+            report.Add($"{page.ActualWidth:0}×{page.ActualHeight:0} {(fullscreen ? "大档" : "窗口")} {text.Text} 按钮 {bounds.Width:0.##}×{bounds.Height:0.##} 离控制行 {gap:0.##}；单行、位置、避让、圆角、缩放、UIA 名称和音量数字两份重合通过。");
         }
 
         Rect Bounds(FrameworkElement element)

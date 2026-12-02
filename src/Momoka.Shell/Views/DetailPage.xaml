@@ -2086,6 +2086,7 @@
                              一样高了。 -->
                         <StackPanel
                             x:Name="InfoPanel"
+                            local:VisibilityReveal.IsEnabled="True"
                             Style="{StaticResource EgBodyPanelStyle}"
                             Visibility="{x:Bind ViewModel.InfoVisibility, Mode=OneWay}">
                             <!-- 沉浸档同样收起强调条与通栏线：一块让开的板上不该只剩这一条线。 -->
@@ -2131,6 +2132,7 @@
                              保留第 0 季，季卡少于两张时整块收起，点卡片进入对应季页面。 -->
                         <StackPanel
                             x:Name="SeasonPanel"
+                            local:VisibilityReveal.IsEnabled="True"
                             Style="{StaticResource EgBodyPanelStyle}"
                             Visibility="{x:Bind ViewModel.SeasonShelfVisibility, Mode=OneWay}">
 
@@ -2155,6 +2157,7 @@
                              所以它从原先收尾的位置挪到了更多类似前面。 -->
                         <StackPanel
                             x:Name="CastPanel"
+                            local:VisibilityReveal.IsEnabled="True"
                             Style="{StaticResource EgBodyPanelStyle}"
                             Visibility="{x:Bind ViewModel.CastVisibility, Mode=OneWay}">
 
@@ -2177,6 +2180,7 @@
                         <!-- 更多类似压在正文最后一段 —— 同日互换之后，这一排是整页「接下来看什么」的收尾。 -->
                         <StackPanel
                             x:Name="SimilarPanel"
+                            local:VisibilityReveal.IsEnabled="True"
                             Style="{StaticResource EgBodyPanelStyle}"
                             Visibility="{x:Bind ViewModel.SimilarVisibility, Mode=OneWay}">
 

@@ -55,6 +55,11 @@
 # EgInfoSoftColor / EgWarningSoftColor 两条角色色（信息色、警告色按 UiThemes.Make 的配方兑进窗口底色），
 # Dark/Light 各两处字面值，颜色计数 106→110；高对比度那本仍映射系统窗口色。它们同时进 UiPalette
 # （InfoSoft / WarningSoft）与 ThemeHost.Brushes，首帧值、五套主题的对比度由 ThemeTests 与自检「主题角色覆盖」盯着。
+# 2026-12-01（登录页沉浸光幕）：用户从三版里选定「沉浸光幕居中」，1000 DIP 的左右分栏退役，所有窗宽同一套居中版式。
+# 句柄 CompactWelcome / WideWelcome（那一对断点视觉状态）随分栏有意删除；WelcomeArt 由线框银幕换成光幕那一层，
+# WelcomePanel / BrandRow 改为居中品牌组与它的字标行，SignInLayout / SignInCard / BrandMark 原名保留。替代覆盖：
+# signin 探针在 1280／1000／999／760／600 DIP 量品牌居中、光幕铺满与表单居中，MicaMaterialTests 钉光幕的
+# 命中、读屏、高对比度归零与按主题上墨。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
@@ -710,7 +715,6 @@ handle  Views/ShortcutCaptureBox.xaml  ComboLabel
 handle  Views/ShortcutCaptureBox.xaml  Normal
 handle  Views/SignInPage.xaml  BrandMark
 handle  Views/SignInPage.xaml  BrandRow
-handle  Views/SignInPage.xaml  CompactWelcome
 handle  Views/SignInPage.xaml  PasswordInput
 handle  Views/SignInPage.xaml  SavedMenu
 handle  Views/SignInPage.xaml  ServerBox
@@ -728,7 +732,6 @@ handle  Views/SignInPage.xaml  SignInUserList
 handle  Views/SignInPage.xaml  UserBox
 handle  Views/SignInPage.xaml  WelcomeArt
 handle  Views/SignInPage.xaml  WelcomePanel
-handle  Views/SignInPage.xaml  WideWelcome
 handle  Views/SubtitleDialog.xaml  Busy
 handle  Views/SubtitleDialog.xaml  CancelDeleteButton
 handle  Views/SubtitleDialog.xaml  ConfirmDeleteButton

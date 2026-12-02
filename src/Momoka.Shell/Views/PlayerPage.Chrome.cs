@@ -673,8 +673,10 @@ public sealed partial class PlayerPage
         var mark = fullscreen ? 7.8 : 6.0;
         VolumeHundredMark.BorderThickness = new Thickness(mark, 0, mark, 0);
         var label = fullscreen ? 10.4 : 8.0;
+        // 两份数字各自离轨道底边 label：深色那份的外框（VolumeFilledLabel）必须与轨道同框，
+        // 裁剪框按轨道坐标算；边距加在外框上会叠上里面那份自己的边距，两份错开成重影。
         VolumeText.Margin = new Thickness(0, 0, 0, label);
-        VolumeFilledLabel.Margin = new Thickness(0, 0, 0, label);
+        VolumeFilledText.Margin = new Thickness(0, 0, 0, label);
     }
 
     /// <summary>

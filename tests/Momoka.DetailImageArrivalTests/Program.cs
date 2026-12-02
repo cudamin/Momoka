@@ -387,6 +387,47 @@ internal static class Program
             Assert.Equal(0.55, brush.Opacity);
             Assert.Equal(1d, host.Opacity);
         });
+        Test("ImageBrush带内容身份：同一条目重新解码直接落定，换条目或清空后仍淡入", () =>
+        {
+            ResetUi();
+            var host = new FrameworkElement();
+            host.Load();
+            var brush = new ImageBrush();
+            object? identity = new object();
+            using var fade = Fade(brush, host, (Func<object?>)(() => identity));
+            brush.ImageSource = new BitmapImage();
+            var first = Storyboard.Created.Single();
+            Assert.Equal(0d, host.Opacity, "首次到图仍从透明淡入");
+            first.Finish();
+            Assert.Equal(1d, host.Opacity);
+            brush.ImageSource = new BitmapImage();
+            Assert.Equal(1, Storyboard.Created.Count, "同一条目重读出新位图不能再从透明淡入");
+            Assert.Equal(1d, host.Opacity);
+            identity = new object();
+            brush.ImageSource = new BitmapImage();
+            Assert.Equal(2, Storyboard.Created.Count, "换了条目仍淡入");
+            Assert.Equal(0d, host.Opacity);
+            brush.ImageSource = null;
+            Assert.Equal(1d, host.Opacity);
+            brush.ImageSource = new BitmapImage();
+            Assert.Equal(3, Storyboard.Created.Count, "清空后的下一张仍是首次到图");
+        });
+        Test("剧集行、音乐卡图与订阅详情封面都按当前内容身份区分清晰度替换与换项", () =>
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "global.json"))) directory = directory.Parent;
+            Assert.NotNull(directory);
+            string Read(string name) => File.ReadAllText(Path.Combine(directory!.FullName, "src", "Momoka.Shell", "Views", name));
+            Assert.True(Read("EpisodeRow.xaml.cs").Contains("new ImageArrivalFade(Poster, () => Card)", StringComparison.Ordinal),
+                "剧集行封面缺少当前卡片身份");
+            Assert.True(Read("CardArtwork.cs").Contains("new ImageArrivalFade(_image, () => _item)", StringComparison.Ordinal),
+                "音乐卡图缺少当前项身份");
+            var subscription = Read("MoviePilotSubscriptionPage.xaml.cs");
+            Assert.True(subscription.Contains("new(DetailPosterBrush, DetailPosterSurface, () => _request)", StringComparison.Ordinal),
+                "订阅详情封面缺少当前请求身份");
+            Assert.False(subscription.Contains("new(DetailPosterBrush, DetailPosterSurface);", StringComparison.Ordinal),
+                "订阅详情封面仍有不带身份的创建入口");
+        });
         Test("Storyboard启动失败也清理，不留下透明与完成订阅", () =>
         {
             ResetUi();

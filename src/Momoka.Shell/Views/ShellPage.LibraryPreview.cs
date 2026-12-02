@@ -9,7 +9,6 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -44,10 +43,12 @@ public sealed partial class ShellPage
     private const double PreviewPadding = 16;
     private const double PreviewCoverShadeOpacity = 0.78;
 
+    /// <summary>面板左沿与图标栏之间的空隙。进出的横移都只走这么远：滑到起点或终点时左沿正好贴着栏边，途中不压栏。</summary>
+    private const double PreviewRailGap = 8;
+
     private DispatcherQueueTimer? _previewOpenTimer;
     private DispatcherQueueTimer? _previewCloseTimer;
-    private ScaleTransform? _previewScale;
-    private Storyboard? _previewStoryboard;
+    private SurfaceMotion? _previewMotion;
     private CancellationTokenSource? _previewLoad;
     private EmbyImageStore? _previewImages;
     private NavigationViewItem? _previewAnchor;
@@ -56,6 +57,15 @@ public sealed partial class ShellPage
     private string? _previewTag;
 
     private bool CanPreviewLibrary => _settings is not null && SidebarShown && !Sidebar.IsPaneOpen;
+
+    /// <summary>
+    /// 面板沿图标栏的方向进出：从栏边往右滑入，收起时往左淡回栏边，横移不超过 <see cref="PreviewRailGap"/>
+    /// （2026-12-01 动效审查：原先打开只做横向拉伸，字和封面被压扁一瞬，收起直接消失）。
+    /// </summary>
+    private SurfaceMotion PreviewMotion => _previewMotion ??= new SurfaceMotion(LibraryPreviewPanel, horizontal: true);
+
+    /// <summary>面板摆着且不在淡出：淡出途中的面板不再另排一次收起。</summary>
+    private bool PreviewShown => LibraryPreviewPanel.Visibility == Visibility.Visible && _previewMotion is { IsShown: true };
 
     private void InitializeLibraryPreview()
     {
@@ -237,7 +247,7 @@ public sealed partial class ShellPage
 
     private void SchedulePreviewClose()
     {
-        if (LibraryPreviewPanel.Visibility != Visibility.Visible) return;
+        if (!PreviewShown) return;
         _previewCloseTimer?.Stop();
         _previewCloseTimer?.Start();
     }
@@ -288,9 +298,14 @@ public sealed partial class ShellPage
         LibraryPreviewLoading.IsActive = false;
         AutomationProperties.SetName(LibraryPreviewPanel, $"媒体库预览：{label}");
 
+        // 面板还摆着上一个库时内容已经当场换掉：整块从栏边重新滑入，不让新内容原地跳出来；
+        // 正在淡出则从屏上此刻那一帧接回。
+        var motion = PreviewMotion;
+        if (motion.IsShown) motion.Collapse();
         LibraryPreviewPanel.Visibility = Visibility.Visible;
+        LibraryPreviewPanel.IsHitTestVisible = true;
         PlaceLibraryPreview();
-        StartPreviewMotion();
+        motion.Enter(offset: -PreviewRailGap);
 
         var load = new CancellationTokenSource();
         _previewLoad = load;
@@ -789,67 +804,42 @@ public sealed partial class ShellPage
         var height = Math.Min(LibraryPreviewPanel.DesiredSize.Height, LibraryPreviewPanel.MaxHeight);
         var top = Math.Clamp(anchorTop - 8, HomePage.ChromeHeight + 8,
             Math.Max(HomePage.ChromeHeight + 8, ActualHeight - height - 8));
-        LibraryPreviewPanel.Margin = new Thickness(rail + 8, top, 0, 0);
+        LibraryPreviewPanel.Margin = new Thickness(rail + PreviewRailGap, top, 0, 0);
     }
 
-    private void StartPreviewMotion()
-    {
-        _previewStoryboard?.Stop();
-        _previewStoryboard = null;
-        _previewScale ??= new ScaleTransform();
-        LibraryPreviewPanel.RenderTransform = _previewScale;
-
-        if (!HomeMotion.AnimationsEnabled || LibraryPreviewPanel.XamlRoot is null)
-        {
-            _previewScale.ScaleX = 1;
-            LibraryPreviewPanel.Opacity = 1;
-            return;
-        }
-
-        _previewScale.ScaleX = 0.72;
-        LibraryPreviewPanel.Opacity = 0;
-        var storyboard = new Storyboard();
-        var scale = new DoubleAnimation
-        {
-            From = 0.72,
-            To = 1,
-            Duration = TimeSpan.FromMilliseconds(200),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(scale, _previewScale);
-        Storyboard.SetTargetProperty(scale, "ScaleX");
-        var fade = new DoubleAnimation
-        {
-            From = 0,
-            To = 1,
-            Duration = TimeSpan.FromMilliseconds(160),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        Storyboard.SetTarget(fade, LibraryPreviewPanel);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        storyboard.Children.Add(scale);
-        storyboard.Children.Add(fade);
-        _previewStoryboard = storyboard;
-        storyboard.Begin();
-    }
-
+    /// <summary>
+    /// 收起预览：加载、锚点与计时当场作废，面板往左淡回栏边。淡出那一段不接指针，封面留到淡完再清
+    /// （<see cref="CollapseLibraryPreview"/>），免得一块空框淡出去；已经在淡出就等它落定，不重起一段。
+    /// </summary>
     private void HideLibraryPreview()
     {
         _previewOpenTimer?.Stop();
         foreach (var dwell in _previewDwells.Values) dwell.Cancel();
         _previewHoverAnchor = null;
         _previewCloseTimer?.Stop();
-        _previewStoryboard?.Stop();
-        _previewStoryboard = null;
         _previewLoad?.Cancel();
         _previewLoad?.Dispose();
         _previewLoad = null;
         _previewAnchor = null;
         _previewTag = null;
 
+        var motion = PreviewMotion;
+        if (!motion.IsShown && motion.IsAnimating) return;
+        LibraryPreviewPanel.IsHitTestVisible = false;
+        motion.Exit(offset: -PreviewRailGap, landed: CollapseLibraryPreview);
+    }
+
+    /// <summary>当场收起，不等淡出：外壳离树时不能留一段没人收尾的淡出。</summary>
+    private void HideLibraryPreviewNow()
+    {
+        PreviewMotion.Collapse();
+        HideLibraryPreview();
+    }
+
+    private void CollapseLibraryPreview()
+    {
         LibraryPreviewPanel.Visibility = Visibility.Collapsed;
-        LibraryPreviewPanel.Opacity = 1;
-        if (_previewScale is not null) _previewScale.ScaleX = 1;
+        LibraryPreviewPanel.IsHitTestVisible = true;
         LibraryPreviewLoading.IsActive = false;
         LibraryPreviewEmpty.Visibility = Visibility.Collapsed;
         LibraryPreviewMore.Visibility = Visibility.Collapsed;

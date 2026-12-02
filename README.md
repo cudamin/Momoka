@@ -15,7 +15,7 @@
 
 ## 适合谁与快速开始
 
-适合已经在使用 Emby、Jellyfin 或飞牛影视媒体服务器，并希望在 Windows 上集中浏览和播放的用户。订阅、下载和整理功能还需要单独部署并配置 MoviePilot。
+适合已经在使用 Emby、Jellyfin 或飞牛影视媒体服务器，并希望在 Windows 上集中浏览和播放的用户。订阅、下载和服务器整理功能还需要单独部署并配置 MoviePilot。本机整理可不登录媒体服务器，使用自备 TMDB API 读访问令牌识别本地文件。
 
 1. 确认电脑运行 Windows 10 1809 或更高版本（x64），并能访问你的媒体服务器。
 2. 从[微软商店](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN)安装（推荐；商店负责签名和更新，不会出现 SmartScreen 提示）。也可以从 [GitHub Releases](https://github.com/cudamin/Momoka/releases) 下载安装器或免安装包；这两份未做代码签名，首次运行可能出现 SmartScreen 提示。
@@ -38,6 +38,7 @@
 - **媒体库播放**：连接 Emby、Jellyfin、飞牛影视；Plex 支持仍属实验性，尚未用真实服务器验证。内置 libmpv 可在主窗口集成播放或独占窗口播放，也可调用本机 mpv。
 - **资源订阅与整理**：连接 MoviePilot 搜索资源、管理订阅、确认下载，并查看整理任务与历史。AniBT 可按番剧检索和核对资源，再交由 MoviePilot 下载或整理。
 - **媒体文件管理**：按服务器支持情况浏览媒体库、编辑元数据、换封面、管理字幕、标记观看状态，以及执行合集、播放列表等操作。
+- **本机整理**：创建电影、电视剧或混合媒体库，使用 TMDB 或已连接的 MoviePilot 识别文件，按需监控并刮削 NFO、海报与剧照。视频保持原位；首页本地库支持 Jellyfin 风格分类、详情与本机播放，以及确认后移出索引或永久删除源视频。[功能与验证边界](docs/本机整理.md)
 - **音乐库**：Emby、Jellyfin、飞牛音乐和 Plex 共用音乐界面和播放栏。Plex 的曲库读取与音乐播放仍待实服验证。
 - **可选播放增强**：着色器、SVP 补帧接入、弹幕、字幕筛选与实时字幕翻译。SVP 和实时翻译默认关闭；翻译需自备服务密钥，启用后会把文字字幕发送给所选服务。
 - **章节制作**：在播放器中标记、编辑和删除章节，并导出 CHP 或 OGM 章节文件；不修改原媒体或服务器章节。
@@ -47,7 +48,7 @@
 - **Microsoft Store**：[安装 Momoka](https://apps.microsoft.com/detail/9nqjl7k0h8x0?hl=zh-CN&gl=CN)（推荐）
 - **GitHub**：[查看 Releases](https://github.com/cudamin/Momoka/releases)。安装器和免安装包未做代码签名，首次运行可能出现 SmartScreen 提示。
 
-系统要求：Windows 10 版本 1809 或更高版本，x64。Emby、Jellyfin 或飞牛影视需要各自可访问的媒体服务器；资源订阅、下载和整理需要自行部署并配置 MoviePilot。
+系统要求：Windows 10 版本 1809 或更高版本，x64。Emby、Jellyfin 或飞牛影视需要各自可访问的媒体服务器；资源订阅、下载和服务器整理需要自行部署并配置 MoviePilot。本机整理也可使用自备 TMDB API 读访问令牌，不需要媒体服务器。
 
 已核对的版本与能力边界：Jellyfin 10.10.7 已验证保存登录恢复、媒体库读取、原画播放和续播；飞牛影视网页 0.9.8 / 服务 0.8.43 已验证相同范围。Jellyfin 与飞牛影视的管理写入未验证。其它覆盖边界见 [Jellyfin 支持说明](docs/Jellyfin支持.md) 与 [飞牛影视说明](docs/飞牛影视.md)。Plex 已有离线协议与功能回归，真实服务器连接、浏览和播放仍待验证，详见 [Plex 支持说明](docs/Plex支持.md)。这些版本记录不是对所有版本的兼容保证。
 

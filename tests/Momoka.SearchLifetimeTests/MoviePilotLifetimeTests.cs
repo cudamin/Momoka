@@ -304,6 +304,26 @@ internal static class MoviePilotLifetimeTests
             Check.Equal(before, f.Http.Searches);
             page.Release();
         });
+        Test("换来源淡入：用户换来源时新露面的那一格淡入，导航、加载补发与 ApplySource 本身不播", async () =>
+        {
+            using var f = new MoviePilotFixture(); await f.ConnectAsync();
+            var page = new LibraryPage(); page.AttachFixture(f.Service);
+            HomeMotion.Reveals.Clear();
+            page.NavigateSourceFixture(1);
+            page.SettleSourceFixture();
+            page.SwitchFixture(2);
+            Check.True(HomeMotion.Reveals.Count == 0, "导航、加载补发或 ApplySource 也播了换来源淡入");
+
+            page.ChooseSourceFixture(0);
+            Check.True(HomeMotion.Reveals.LastOrDefault() == (page.EmbyContent, 0, 150, 6d), "换回媒体库没有淡入结果区");
+            page.ChooseSourceFixture(3);
+            Check.True(HomeMotion.Reveals.LastOrDefault() == (page.SearchSourceHost, 0, 150, 6d), "换到 MoviePilot 字幕没有淡入面板那一格");
+            f.Settings.MoviePilot.Enabled = false;
+            page.ChooseSourceFixture(4);
+            Check.True(HomeMotion.Reveals.LastOrDefault() == (page.SearchUnavailableSurface, 0, 150, 6d), "换到不可用的来源没有淡入恢复说明");
+            Check.Equal(3, HomeMotion.Reveals.Count);
+            page.Release();
+        });
         Test("搜索框新词离页拒绝旧词MP快照，同词仍保留", async () =>
         {
             foreach (var draft in new[] { "新词", "旧词" })

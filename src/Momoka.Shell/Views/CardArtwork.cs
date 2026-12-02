@@ -85,7 +85,8 @@ public static class CardArtwork
             // 回收池会对仍在屏上的元素喊 Unloaded；XamlRoot 比一次性 Loaded 标记可靠。
             // 首次离树赋项也不能下载整页，真正进树之后才登记图片需求。
             if (_image.GetValue(RealizedProperty) is not true || _image.XamlRoot is null || _item is null) return;
-            _arrival ??= new ImageArrivalFade(_image);
+            // 同一项重新解码出新位图只是换清晰度，按当前项身份落定；换项走 StopDemand 清图重建，新项照常淡入。
+            _arrival ??= new ImageArrivalFade(_image, () => _item);
             if (!_watching)
             {
                 _item.PropertyChanged += OnArtworkChanged;
