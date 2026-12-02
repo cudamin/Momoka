@@ -80,9 +80,9 @@ internal static partial class CompositionPlaybackProbe
     internal static Task SaveScreenAsync(HostWindow window, string file) => SaveScreenAsync(window.Handle, file);
 
     /// <summary>框架设置窗口与原生播放窗口共用实际客户区、遮挡守卫和屏幕取样。</summary>
-    internal static async Task SaveScreenAsync(IntPtr handle, string file)
+    internal static async Task SaveScreenAsync(IntPtr handle, string file, bool allowOwnedPopups = false)
     {
-        var screen = CapturePixels(handle);
+        var screen = CapturePixels(handle, allowOwnedPopups);
         await EncodeAsync(screen, file);
     }
 
@@ -164,14 +164,14 @@ internal static partial class CompositionPlaybackProbe
     // 一次 BitBlt 取得同一帧，后续颜色判断只读内存。
     private static ScreenPixels CapturePixels(HostWindow window) => CapturePixels(window.Handle);
 
-    private static ScreenPixels CapturePixels(IntPtr handle)
+    private static ScreenPixels CapturePixels(IntPtr handle, bool allowOwnedPopups = false)
     {
         if (!Native.GetClientRect(handle, out var client) || client.Width <= 0 || client.Height <= 0)
             throw new InvalidOperationException("像素探针无法读取客户区");
         var origin = new NativePoint();
         if (!Native.ClientToScreen(handle, ref origin))
             throw new InvalidOperationException("像素探针无法定位客户区");
-        GuardVisible(handle, origin.X, origin.Y, client.Width, client.Height);
+        GuardVisible(handle, origin.X, origin.Y, client.Width, client.Height, allowOwnedPopups);
         return CopyScreen(origin.X, origin.Y, client.Width, client.Height);
     }
 
@@ -184,8 +184,8 @@ internal static partial class CompositionPlaybackProbe
         return CopyScreen(frame.Left, frame.Top, frame.Width, frame.Height);
     }
 
-    /// <summary>四个取样点都得落在这扇窗上（<see cref="Native.GetAncestor"/> 取顶层窗口比）。</summary>
-    private static void GuardVisible(IntPtr handle, int x, int y, int width, int height)
+    /// <summary>四个取样点须属于本窗；Shell截图可显式包含同进程、同所属主窗的WinUI弹窗。</summary>
+    private static void GuardVisible(IntPtr handle, int x, int y, int width, int height, bool allowOwnedPopups = false)
     {
         foreach (var (column, row) in new[] { (0.05, 0.2), (0.95, 0.2), (0.05, 0.8), (0.95, 0.8) })
         {
@@ -194,14 +194,19 @@ internal static partial class CompositionPlaybackProbe
                 X = x + (int)(width * column),
                 Y = y + (int)(height * row)
             };
-            if (Native.GetAncestor(Native.WindowFromPoint(point), 2) != handle)
+            var under = Native.WindowFromPoint(point);
+            if (Native.GetAncestor(under, Native.GaRoot) != handle)
             {
-                var under = Native.WindowFromPoint(point);
                 Native.GetWindowThreadProcessId(under, out var pid);
                 var name = new char[128];
                 var length = Native.GetClassName(under, name, name.Length);
+                var className = new string(name, 0, Math.Max(length, 0));
+                // 弹窗独立成顶层HWND，只有其所属主窗仍为采屏目标时才属于同一幅Shell画面。
+                var rootOwner = Native.GetAncestor(under, 3);
+                if (allowOwnedPopups && pid == (uint)Environment.ProcessId && rootOwner == handle
+                    && className == "Microsoft.UI.Content.PopupWindowSiteBridge") continue;
                 throw new InvalidOperationException($"像素探针窗口被遮挡或移到屏外，不能把其他窗口的像素当作视频；"
-                    + $"point={point.X},{point.Y} target=0x{handle:X} under=0x{under:X} pid={pid} class={new string(name, 0, Math.Max(length, 0))}");
+                    + $"point={point.X},{point.Y} target=0x{handle:X} under=0x{under:X} pid={pid} class={className} rootOwner=0x{rootOwner:X}");
             }
         }
     }

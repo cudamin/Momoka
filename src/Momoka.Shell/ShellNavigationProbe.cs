@@ -563,7 +563,7 @@ internal sealed partial class ShellNavigationProbe
         {
             _window.TopMost = true;
             await Task.Delay(300);
-            await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name));
+            await CompositionPlaybackProbe.SaveScreenAsync(_window.Handle, Path.Combine(_options.Paths.LogDirectory, name), allowOwnedPopups: true);
         }
         finally { _window.TopMost = topMost; }
     }

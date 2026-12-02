@@ -70,8 +70,9 @@ internal static class CompositionProbePixelsTests
             Assert.Contains("frame.RgbAt(spot.X, spot.Y)", method);
             Assert.Contains("CancellationTokenSource(TimeSpan.FromSeconds(120))", source);
             var pixels = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/CompositionPlaybackProbe.Pixels.cs"));
-            // 变量名跟着采样方法一起改过（window.Handle → handle），判据本身没变：屏幕点必须还落在同一个窗口上。
-            Assert.Contains("Native.GetAncestor(Native.WindowFromPoint(point), 2) != handle", pixels);
+            // 默认仍拒绝其他顶层窗口，Shell截图的WinUI弹窗例外由真实守卫反例覆盖。
+            Assert.Contains("Native.GetAncestor(under, Native.GaRoot) != handle", pixels);
+            Assert.Contains("bool allowOwnedPopups = false", pixels);
             Assert.Contains("像素探针窗口被遮挡或移到屏外", pixels);
         });
     }

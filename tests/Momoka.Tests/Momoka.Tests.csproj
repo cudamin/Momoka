@@ -192,8 +192,9 @@
             "    internal static Task MoveForFixture(HostWindow window, int x, int y, Action<string> write, CancellationToken token) => MoveAsync(window, x, y, write, token);\n}\n" +
             "internal static partial class CompositionPlaybackProbe\n{\n" + evidence + save + frame + resizeFrame + motionRegion + sameRect
             + guard + line + edge + blank + colors +
+            "    internal static void GuardVisibleForFixture(IntPtr handle, bool allowOwnedPopups) => GuardVisible(handle, 1000, 200, 1000, 720, allowOwnedPopups);\n" +
             "    private static ScreenPixels CapturePixels(HostWindow window) => CapturePixels(window.Handle);\n" +
-            "    private static ScreenPixels CapturePixels(IntPtr handle)\n    {\n        var frame = ProbeEvidenceNative.State.Capture(handle);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
+            "    private static ScreenPixels CapturePixels(IntPtr handle, bool allowOwnedPopups = false)\n    {\n        var frame = ProbeEvidenceNative.State.Capture(handle);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
             "    private static ScreenPixels CopyScreen(int x, int y, int width, int height)\n    {\n        var frame = ProbeEvidenceNative.State.CopyScreen(x, y, width, height);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
             "    private static Task EncodeAsync(ScreenPixels frame, string file) => ProbeEvidenceNative.State.Encode(frame.Bytes, file);\n}\n" +
             "internal static class RetainedEvidenceCaller\n{\n    internal static void Validate(string fixedRead, Action<string> Write)\n    {\n" +
