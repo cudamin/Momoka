@@ -292,7 +292,7 @@ internal static class HomeCarouselLayoutTests
             Assert.Contains("var inset = PictureClip.Margin.Left;", code);
         });
 
-        Test("商店版式左侧渐变与卡片外沿光晕接剧照代表色", () =>
+        Test("商店版式左侧渐变接剧照代表色，卡片外侧没有光晕", () =>
         {
             var banner = Source("Momoka.Shell/Views/HomeBanner.xaml.cs");
             Assert.Contains("private void PaintFadeInk()", banner);
@@ -300,13 +300,11 @@ internal static class HomeCarouselLayoutTests
             Assert.Contains("52d / peak", banner);
 
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "HomePage.xaml"));
-            Assert.True(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "BannerGlow"),
-                "商店版式缺少参考图要求的卡片外沿光晕");
-            Assert.True(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") == "BannerGlowBrush"),
-                "商店版式缺少光晕画刷");
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(X + "Name") is "BannerGlow" or "BannerGlowBrush"),
+                "商店版式外侧又出现了光晕");
             var pageCode = Source("Momoka.Shell/Views/HomePage.xaml.cs");
-            Assert.Contains("private void PaintBannerGlow()", pageCode);
-            Assert.Contains("Banner.AmbientChanged +=", pageCode);
+            Assert.DoesNotContain("PaintBannerGlow", pageCode);
+            Assert.DoesNotContain("Banner.AmbientChanged", pageCode);
         });
 
         Test("轮播圆点墨：只从应用主题色取，不再引用控件私有的 EgBannerDotBrush", () =>

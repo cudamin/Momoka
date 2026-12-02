@@ -51,7 +51,6 @@ internal sealed partial class BannerClockFixture
     private void Resize(double width) { }
     private void SyncSlideStatus() { }
     private void PaintFadeInk() { }
-    private void PublishAmbient() { }
     private void PaintCountdown(double progress) => PaintedProgress = progress;
     // Actual OnTick decides whether to advance; navigation/rendering is inert after that decision.
     private void Advance(int delta)

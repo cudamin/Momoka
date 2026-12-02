@@ -4,7 +4,7 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 主页版式的源码契约（2026-11-12 晚按用户给的商店截图改，2026-11-13 去掉外圈卡片，2026-12-01 恢复卡片外沿取色光晕）：轮播是一块四边留白的圆角大图，货架牌子底下
+/// 主页版式的源码契约（2026-12-02 按用户要求去掉轮播外侧光晕）：轮播是一块四边留白的圆角大图，货架牌子底下
 /// 不再画那条通栏线。
 /// <para>
 /// 这几件都是「改回旧样子也不报错」的事 —— 边距少写一格、牌子上的 ShowRule 掉了、间距又回 12，屏上只是
@@ -30,7 +30,7 @@ internal static class HomeChromeTests
                 .Single(setter => setter.Attribute("Property")?.Value == "CornerRadius").Attribute("Value")?.Value);
         });
 
-        Test("主页轮播：默认商店圆角留白，沉浸恢复通栏且只在商店档显示取色光晕", () =>
+        Test("主页轮播：默认商店圆角留白，沉浸恢复通栏，外侧没有光晕", () =>
         {
             var page = HomePage();
             var zone = Named(page, "BannerZone");
@@ -46,16 +46,16 @@ internal static class HomeChromeTests
             Assert.True(card.Descendants().Any(element => element.Name.LocalName == "HomeBanner"),
                 "轮播带子没有落在圆角剪裁层里，圆角裁不到它");
 
-            // 外圈卡片仍不铺底；光晕是 2026-12-01 按最新用户令恢复的取色装饰，不是卡片边框。
-            Assert.True(page.Descendants().Any(element =>
+            // 2026-12-02 用户令移除外侧光晕，替代原来的光晕显示与取色契约。
+            Assert.False(page.Descendants().Any(element =>
                     element.Attribute(Xaml + "Name")?.Value is "BannerGlow" or "BannerGlowBrush"),
-                "商店轮播缺少参考图要求的卡片外沿光晕");
-            Assert.True(page.Descendants().Any(element => element.Name.LocalName == "RadialGradientBrush"),
-                "商店轮播缺少光晕径向渐变");
+                "轮播外侧又出现了光晕层");
+            Assert.False(page.Descendants().Any(element => element.Name.LocalName == "RadialGradientBrush"),
+                "轮播外侧又出现了径向光晕");
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomePage.Carousel.cs"));
-            Assert.Contains("PaintBannerGlow();", source);
+            Assert.DoesNotContain("PaintBannerGlow", source);
             var bannerSource = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "HomeBanner.xaml.cs"));
-            Assert.Contains("AmbientChanged", bannerSource);
+            Assert.DoesNotContain("AmbientChanged", bannerSource);
 
             Assert.Contains("171a1e6", source, "通栏恢复缺少旧版来源");
             Assert.Contains("-ChromeHeight", source);

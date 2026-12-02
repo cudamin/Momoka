@@ -64,7 +64,6 @@ public sealed partial class HomePage
         if (padding.Left != shelfLeft || padding.Right != shelfRight)
             Overlay.Padding = new Thickness(shelfLeft, padding.Top, shelfRight, padding.Bottom);
         SyncBannerCorners();
-        PaintBannerGlow();
         var top = immersive && BannerShown ? -ChromeHeight : 0;
         var margin = Scroller.Margin;
         if (margin.Top != top) Scroller.Margin = new Thickness(margin.Left, top, margin.Right, margin.Bottom);

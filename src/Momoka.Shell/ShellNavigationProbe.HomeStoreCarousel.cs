@@ -231,12 +231,8 @@ internal sealed partial class ShellNavigationProbe
         var outer = Get<Border>(home, "BannerCard").CornerRadius;
         Require(HomePage.StoreCornersHold(banner.Layout, outer, banner.CardCornerRadius),
             $"[{label}] 商店版式的圆角没落在主卡上：外圈 {outer.TopLeft:0}、主卡 {banner.CardCornerRadius.TopLeft:0}");
-        var glow = Get<Border>(home, "BannerGlow");
-        var glowStops = Get<RadialGradientBrush>(home, "BannerGlowBrush").GradientStops;
-        var ambient = banner.Current!.Ambient;
-        Require(!ambient.IsNone && glow.Visibility == Visibility.Visible && glowStops[0].Color.A > 0
-                && glowStops[0].Color.R == ambient.R && glowStops[0].Color.G == ambient.G && glowStops[0].Color.B == ambient.B
-                && glowStops[^1].Color.A == 0, $"[{label}] 卡片外沿光晕未跟随当前剧照取色");
+        Require(home.FindName("BannerGlow") is null && home.FindName("BannerGlowBrush") is null,
+            $"[{label}] 轮播外侧仍有光晕层");
         var store = banner.StoreRead();
         Require(store.Ok, $"[{label}] 商店接线自检没通过：{store.Detail}");
         var type = banner.TypeRead();
@@ -297,18 +293,12 @@ internal sealed partial class ShellNavigationProbe
         var restored = banner.StoreRead();
         Require(restored.Ok, "拨回圆角卡后圆键没有骑回卡沿：" + restored.Detail);
 
-        var ambient = Get<Windows.UI.Color>(home, "_ambientInk");
-        Field(home, "_ambientInk", Microsoft.UI.Colors.Transparent);
-        Call(home, "PaintBannerGlow");
-        Require(Get<Border>(home, "BannerGlow").Visibility == Visibility.Collapsed, "透明取色未收起光晕");
-        Field(home, "_ambientInk", ambient);
         banner.ApplyLayout(CarouselLayout.Full);
-        Require(Get<Border>(home, "BannerGlow").Visibility == Visibility.Collapsed, "整宽版式未收起光晕");
+        Require(home.FindName("BannerGlow") is null, "整宽版式出现外侧光晕");
         banner.ApplyLayout(CarouselLayout.Store);
         await LayoutAsync(home);
-        await UntilAsync(() => StoreCarouselPainted(banner)
-            && Get<Border>(home, "BannerGlow").Visibility == Visibility.Visible, 400);
-        Require(Get<Border>(home, "BannerGlow").Visibility == Visibility.Visible, "恢复商店版式后光晕未恢复");
+        await UntilAsync(() => StoreCarouselPainted(banner), 400);
+        Require(home.FindName("BannerGlow") is null, "恢复商店版式后出现外侧光晕");
 
         var probe = HomeBanner.Probe();
         Require(probe.Ok, "自检「主页轮播」没通过：" + probe.Detail);

@@ -175,14 +175,6 @@ public sealed partial class HomePage : Page, IShellContent
         Banner.SizeChanged += (_, _) => SyncCarouselLayout();
         Banner.SlideChanged += (_, _) => SyncCarouselLayout();
 
-        // 光晕只画在商店版式的卡片外沿：HomeBanner 从剧照像素取色，这里只接当前颜色和页面显隐。
-        // 高对比度时 HomeBanner 报透明，模式切换时 SyncCarouselLayout 也会重画一次，避免留住上一档。
-        Banner.AmbientChanged += color =>
-        {
-            _ambientInk = color;
-            PaintBannerGlow();
-        };
-
         // 带子摘掉一张取不到图的幻灯片时，视图模型这份清单也要少这一件（「没有背景图就不要放到轮播列表里」，
         // 2026-11-02）；只摘带子自己那一份的话，下一次整页重读又会把它带回来。
         Banner.SlideDropped += (_, slide) => ViewModel.DropSlide(slide.Item);
@@ -357,28 +349,8 @@ public sealed partial class HomePage : Page, IShellContent
                 + $"；DataContext 是 {head.DataContext?.GetType().FullName ?? "空"}");
     }
 
-    private Windows.UI.Color _ambientInk = Microsoft.UI.Colors.Transparent;
-
-    /// <summary>商店版式外沿的取色柔光，随当前剧照、版式与可访问性状态刷新。</summary>
-    private void PaintBannerGlow()
-    {
-        var color = Banner.Layout == CarouselLayout.Store && !BannerImmersive && BannerShown
-            ? _ambientInk : Microsoft.UI.Colors.Transparent;
-        var stops = BannerGlowBrush.GradientStops;
-        stops[0].Color = Fade(color, 0x50);
-        stops[1].Color = Fade(color, 0x3C);
-        stops[2].Color = Fade(color, 0x10);
-        stops[3].Color = Fade(color, 0);
-        var visibility = color.A == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (BannerGlow.Visibility != visibility) BannerGlow.Visibility = visibility;
-
-        static Windows.UI.Color Fade(Windows.UI.Color ink, byte alpha) =>
-            Windows.UI.Color.FromArgb(ink.A == 0 ? (byte)0 : alpha, ink.R, ink.G, ink.B);
-    }
-
     /// <summary>
-    /// 自检：商店轮播四边留白圆角，沉浸轮播贴顶通栏；外圈卡片不再画，商店主卡外沿恢复一圈从剧照取色的柔光
-    /// （2026-12-01 用户令「参考图卡片周围的彩色光晕要加回来」，推翻同日稍早那句「不加回来」）。
+    /// 自检：商店轮播四边留白圆角，沉浸轮播贴顶通栏；2026-12-02 按用户要求移除外侧光晕。
     /// <para>
     /// 2026-11-12 晚按用户令「参考上图给轮播图添加圆角，和四周染色的效果」改：左沿让出页脊线（36）、
     /// 右沿让出滚动条那条车道（13）、上沿落在标题栏底下（≥ 40，也就是页面自己的第 0 行再加 20 的那一口气），
