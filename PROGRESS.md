@@ -5,6 +5,11 @@
 - 匿名检查台 `shell-probe-20261202-035940639-16024` 的飞牛续播和商店预告两项均通过。飞牛读数依次为请求 0／成功 0／卡片 2、请求 1／成功 0／卡片 2、请求 2／成功 1／卡片 1。预告真实前台指针到达目标，XAML 收到 2 次移动、网页收到 0 次、未知请求被拦数为 0。检查台已正常退出。
 - 普通沙箱构建因现有 Core DLL 写入被拒失败，保留 `build-command-completion.log`。同命令获准桌面环境后 Shell Release/x64 为 0 警告、0 错误，日志 `build-command-completion-desktop.log`。当前程序集架构检查 7/7，局部 whitespace 退出 0 并保留工作区加载提示。源码、程序集及未改动基线摘要在 `artifacts/store-carousel-redo/source-command-completion.json`。
 - 首次完整复验 `shell-probe-20261202-040444557-26064` 共 50 项、27 过、23 红，其中 18 个新增红均被同一系统错误框遮挡守卫拒绝，另有原基线 5 红。报告保留于 `artifacts/probes/store-carousel-command-completion`，未降低守卫或改基线。系统框标题为 `Momoka.Tests.exe - 应用程序错误`，来源未明。Computer Use 读取该系统窗时授权等待超时，用户随后手动关闭并回复「已关闭」。重新枚举确认该框消失、桌面锁空闲后，以同一程序集和原基线运行 `store-carousel-unoccluded-final`。
+- 提交 `e5f6a8f` 后收取最终复验结果，运行 `shell-probe-20261202-042938279-25872` 的 `library` 共 50 项、45 过、5 既有红、0 新增红，门禁退出 0，归档 `artifacts/probes/store-carousel-unoccluded-final/summary.json`。轮播四档、商店预告、合集、两项悬停和飞牛续播均通过，飞牛次数仍为 0/0、1/0、2/1。基线摘要与运行前一致，未替换或更新。5 既有红仍为 Plex 字母跳转、详情封面对齐、网页分类超时、收藏及预告文字居中，其余 24 分区 182 项未执行。进程已退出，自检锁已释放。
+- 以 `e5f6a8f` 产品源码执行 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 商店轮播重做`，退出 0，资源、许可及依赖验证通过，549 文件、195.5 MB，省略 libmpv。桌面 `商店轮播重做.lnk` 的 TargetPath 和 WorkingDirectory 均回读为本树 `artifacts/desktop-preview/publish/win-x64` 对应的程序与目录。发布时仅 PROGRESS 和台账有未提交记录差异。来源、完整 SHA-256、快捷方式及体验标记在 `artifacts/store-carousel-redo/publish-shortcut-final.json`，发布日志为 `publish-desktop-preview-final.log`。
+- 发布件 `Momoka.exe` SHA-256 为 `1F9BD054B9F82750F6A6C79745E450E2AAC28196D909045A39382A35BFB7B112`，`Momoka.dll` 为 `650CFD0FCD9DA8000AEFF77DDDCD7442A2B75C88007C05EF65CFD830FFB69B89`，Core 为 `7CCB6984BCF3745F7114FB8C2664F140BCFC309BB41628AB3E9598279379D738`。发布时重编译的 Shell／Core 与发布目录逐字节一致。分区证据对应发布前的同源码 Release 构建，其原摘要另存 source-command-completion，不把两次构建当成同一二进制。
+- 复看最终分区宽窗悬停及最窄档实屏，卡沿圆键、推荐重排与同色透明遮罩正常。最窄实际内容仍为 544 DIP，参考约 383 DIP、全部系统主题／真实高对比／跨 DPI／键盘与 Narrator 仍待统一验收。光晕取当前主图代表色照亮整组外沿，推荐副行为年份、时长及已有分级。此件只供本地界面体验，未做播放或完整发行验收。本批保留在当前分支待合并，台账不销账。
+- 最终记录检查通过，文档链接 187 份无断链，3 份维护文档共 49 个 PowerShell 命令块语法通过，4 个本轮文件的行尾／BOM／空白与 Git 差异检查通过，默认记录、最终分区、发布日志及来源回执的凭据扫描均为 0。本轮发布与探针后台命令均已收取退出码 0。
 
 ## 2026-12-02 商店轮播收尾续验（弹窗采屏已修，前台验收受阻）
 
