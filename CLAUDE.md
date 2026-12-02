@@ -1,8 +1,6 @@
 # Momoka 项目开发与验收规则
 
-Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户端。目标是让用户可靠地浏览、播放和管理自己的媒体，保住账号隔离、播放进度和本地偏好。应用采用 C#、WinUI 3、Windows App SDK 和 libmpv，桌面工程为非打包 x64。本文是仓库内常设开发政策的唯一来源。
-
-[AGENTS.md](AGENTS.md) 是本文件的镜像，政策正文与技能索引完全一致。改规则先改本文，再同步到 AGENTS.md；两者不一致时一律以本文为准（2026-12-02 用户令）。
+Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户端。目标是让用户可靠地浏览、播放和管理自己的媒体，保住账号隔离、播放进度和本地偏好。应用采用 C#、WinUI 3、Windows App SDK 和 libmpv，桌面工程为非打包 x64。本文是仓库内常设开发政策的唯一来源，也是唯一的规则文件；原来的 AGENTS.md 镜像已按用户令删除（2026-12-02），任何工具都读本文。
 
 ## 优先级与完成条件
 
