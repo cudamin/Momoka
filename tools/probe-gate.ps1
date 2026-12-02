@@ -6,6 +6,7 @@ param(
     [string[]]$Section = @(),
     [string]$ReportDirectory = '',
     [string]$Exe = '',
+    # 0 是主屏（按 Windows 的 IsPrimary 认，不看枚举顺序）；1..9 是枚举序号。
     [ValidateRange(0, 9)]
     [int]$Screen = 0,
     [string]$Baseline = '',
@@ -19,6 +20,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
+$script:screenActual = ''
 
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # 本机整理通过 local-media 分区单独验收；calendar 已并回 master 的独立分区。
@@ -141,13 +143,32 @@ function New-Archive([string]$Label) {
     return $base
 }
 
-function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng) {
+function Get-ScreenLine([string]$RunDirectory) {
+    # 探针宿主把「主窗口开在第 N 块屏幕（共 M 块，主屏/非主屏）」写进本轮 logs/app-*.log；
+    # 归档里留下这一行，报告才说得出实屏证据拍在哪块屏上。
+    $logs = Join-Path $RunDirectory 'logs'
+    if (-not (Test-Path -LiteralPath $logs -PathType Container)) { return '' }
+    $log = @(Get-ChildItem -LiteralPath $logs -File -Filter 'app-*.log' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+    if (-not $log.Count) { return '' }
+    $line = @(Select-String -LiteralPath $log[0].FullName -Pattern '主窗口开在第' -Encoding utf8 -ErrorAction SilentlyContinue)
+    if (-not $line.Count) { return '' }
+    return ([string]$line[-1].Line -replace '^.*主窗口开在第', '主窗口开在第').Trim()
+}
+
+function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng, [string]$ScreenNote) {
     $json = Get-JsonPath $RunDirectory
     Copy-Item -LiteralPath $json -Destination (Join-Path $Archive 'shell-probe.json')
     $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
     if (Test-Path -LiteralPath $scope -PathType Leaf) {
         Copy-Item -LiteralPath $scope -Destination (Join-Path $Archive 'shell-probe-scope.txt')
     }
+    $actual = Get-ScreenLine $RunDirectory
+    $requestText = if ($ScreenNote) { $ScreenNote } else { '未指定（归档分析）' }
+    $actualText = if ($actual) { $actual } else { '本轮运行日志里没有开屏记录' }
+    [IO.File]::WriteAllText((Join-Path $Archive 'screen.txt'),
+        "请求：$requestText`n实际：$actualText`n", $utf8)
+    $script:screenActual = $actual
     $screens = @(Get-ChildItem -LiteralPath $RunDirectory -Recurse -File -Filter '*.png' -ErrorAction SilentlyContinue)
     $lines = @("共 $($screens.Count) 张截图", '原始目录：' + [IO.Path]::GetFullPath($RunDirectory))
     foreach ($screen in $screens) {
@@ -180,7 +201,7 @@ function Assert-Scope([string]$RunDirectory, [string[]]$Selected) {
 }
 
 function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selected,
-    [Nullable[int]]$HostExitCode = $null) {
+    [Nullable[int]]$HostExitCode = $null, [string]$ScreenNote, [bool]$ExpectPrimary) {
     $json = Get-JsonPath $RunDirectory
     $checks = @(Read-Checks $json)
     $failed = @($checks | Where-Object { -not $_.Passed })
@@ -211,7 +232,13 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
     }
 
     $archive = New-Archive $Label
-    Copy-Evidence $RunDirectory $archive ([bool]$CopyScreenshots)
+    Copy-Evidence $RunDirectory $archive ([bool]$CopyScreenshots) $ScreenNote
+
+    # 实屏证据只在主屏算数（2026-12-02 用户令）：副屏 1080 宽，1240 DIP 的宽窗会被裁掉右边。
+    if ($ExpectPrimary) {
+        if (-not $script:screenActual) { throw "本轮运行日志里没有开屏记录，不能声称在主屏取证：$RunDirectory" }
+        if ($script:screenActual -notmatch '块，主屏）') { throw "本轮没有开在主屏，实屏证据不成立：$($script:screenActual)" }
+    }
 
     $summary = [ordered]@{
         schemaVersion = 1
@@ -219,6 +246,8 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
         generatedAt = [DateTime]::UtcNow.ToString('o')
         sourceDirectory = [IO.Path]::GetFullPath($RunDirectory)
         sections = @($Selected)
+        screen = $ScreenNote
+        screenActual = $script:screenActual
         total = $checks.Count
         passed = $passedCount
         failed = $failed.Count
@@ -302,8 +331,17 @@ function Test-SelfCheckLock {
     }
 }
 
+function Get-LiveMomoka {
+    # 已经退出、但内核对象还挂着的 Momoka（HasExited、无线程、无句柄）不占桌面也不占单实例锁：
+    # 2026-12-02 卡死在 home-store-carousel 的那次探针就留下这么一个 PID 28960。只有真活着的进程才阻断；
+    # 问不出来的（权限不足）按活着算，宁可多等一轮也不并发占桌面。
+    @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue | Where-Object {
+        try { -not $_.HasExited -and @($_.Threads).Count -gt 0 } catch { $true }
+    })
+}
+
 function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
-    return Invoke-Analysis $Run.Directory $Label $Selected $Run.ExitCode
+    return Invoke-Analysis $Run.Directory $Label $Selected $Run.ExitCode $Run.Screen ([bool]$Run.ExpectPrimary)
 }
 
 function Invoke-Run([string[]]$Selected) {
@@ -311,28 +349,30 @@ function Invoke-Run([string[]]$Selected) {
         Join-Path $root 'artifacts/publish/win-x64/Momoka.exe'
     }
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "发布件不存在：$target" }
-    $running = @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue)
+    $running = @(Get-LiveMomoka)
     if ($running.Count) {
         throw "Momoka.exe 正在运行（PID $($running[0].Id)）；探针需要独占单实例与桌面，请先正常关闭，不结束他人进程。"
     }
     if (Test-SelfCheckLock) { throw '已有当前用户的自检或探针占着桌面锁；等它退出后再跑。' }
 
-    $screen = $Screen
-    if ($screen -eq 0) {
-        $screen = 1
-        try {
-            Add-Type -AssemblyName System.Windows.Forms
-            if ([System.Windows.Forms.Screen]::AllScreens.Count -ge 2) { $screen = 2 }
-        } catch { $screen = 1 }
-    }
+    $screenArgument = if ($Screen -eq 0) { '--screen=-2' } else { "--screen=$Screen" }
+    $screenNote = if ($Screen -eq 0) { '主屏（--screen=-2，按 Windows 的 IsPrimary 认）' } else { "枚举第 $Screen 块（--screen=$Screen）" }
 
     $logRoot = Join-Path $env:LOCALAPPDATA 'Momoka/logs'
     [IO.Directory]::CreateDirectory($logRoot) | Out-Null
     $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue |
         ForEach-Object { $_.FullName })
-    $arguments = @('--probe-shell', '--probe-section', ($Selected -join ','), '--screen', [string]$screen)
+    $arguments = @('--probe-shell', '--probe-section', ($Selected -join ','), $screenArgument)
     Write-Host ("运行：{0} {1}" -f $target, ($arguments -join ' '))
-    $process = Start-Process -FilePath $target -ArgumentList $arguments -Wait -PassThru
+    # Windows PowerShell 5.1 的 ProcessStartInfo 没有 ArgumentList；用 Arguments 组装命令行时
+    # 逐项转义，--screen=-2 才能作为一个完整参数交给 Momoka（PowerShell 的 & 会把它拆开）。
+    $startInfo = [Diagnostics.ProcessStartInfo]::new($target)
+    $startInfo.UseShellExecute = $false
+    $startInfo.Arguments = (($arguments | ForEach-Object {
+        if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+    }) -join ' ')
+    $process = [Diagnostics.Process]::Start($startInfo)
+    $process.WaitForExit()
     if ($process.ExitCode -notin @(0, 1)) { throw "探针宿主退出码 $($process.ExitCode)，未生成可判读报告。" }
     $after = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue)
     $fresh = @($after | Where-Object { $before -notcontains $_.FullName } |
@@ -340,7 +380,7 @@ function Invoke-Run([string[]]$Selected) {
     if (-not $fresh.Count) { throw '探针结束了，但没有找到本轮新日志目录。' }
     $runDirectory = $fresh[0].FullName
     Assert-Scope $runDirectory $Selected
-    return @{ Directory = $runDirectory; ExitCode = $process.ExitCode }
+    return @{ Directory = $runDirectory; ExitCode = $process.ExitCode; Screen = $screenNote; ExpectPrimary = ($Screen -eq 0) }
 }
 
 if ($Mode -eq 'selftest') {
@@ -489,7 +529,7 @@ try {
         $directory = [IO.Path]::GetFullPath($ReportDirectory)
         Assert-Scope $directory $selected
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
-        $code = Invoke-Analysis $directory $label $selected
+        $code = Invoke-Analysis $directory $label $selected $null '' $false
         exit $code
     }
 } catch {

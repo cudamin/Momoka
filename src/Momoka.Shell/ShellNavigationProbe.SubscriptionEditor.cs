@@ -39,7 +39,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 ThemeHost.Apply(theme.Id);
                 await LayoutAsync(editor);
-                await SaveProbeScreenAsync($"mp-editor-basic-{theme.Id}-1000.png");
+                await SaveProbeScreenAsync($"mp-editor-basic-{theme.Id}-1000.png", PopupContaining(dialog));
             }
             var flyoutTheme = ThemeHost.Current.Id;
             ThemeHost.Apply(Momoka.Theming.UiThemes.All[0].Id);
@@ -60,7 +60,7 @@ internal sealed partial class ShellNavigationProbe
             var wasSelected = sample.Selected;
             sample.Selected = !wasSelected;
             await LayoutAsync(editor);
-            await SaveProbeScreenAsync("mp-editor-sites-panel-1000.png");
+            await SaveProbeScreenAsync("mp-editor-sites-panel-1000.png", PopupContaining(dialog));
             sample.Selected = wasSelected;
             sites.IsChecked = false;
             await LayoutAsync(editor);
@@ -74,12 +74,12 @@ internal sealed partial class ShellNavigationProbe
             tabs.SelectedItem = Get<SelectorBarItem>(editor, "AdvancedTab");
             Get<TextBox>(editor, "IncludeInput").Text = "WEB-DL";
             await LayoutAsync(editor);
-            await SaveProbeScreenAsync("mp-editor-advanced-1000.png");
+            await SaveProbeScreenAsync("mp-editor-advanced-1000.png", PopupContaining(dialog));
             ResizeInspect(520, 900);
             await LayoutAsync(editor);
             Require(editor.ActualWidth <= _root.ActualWidth && Get<Grid>(editor, "MatchFields").ColumnDefinitions.Count == 1,
                 "窄窗编辑表没有重排为单列");
-            await SaveProbeScreenAsync("mp-editor-advanced-520.png");
+            await SaveProbeScreenAsync("mp-editor-advanced-520.png", PopupContaining(dialog));
             var save = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
             ((IInvokeProvider)new ButtonAutomationPeer(save).GetPattern(PatternInterface.Invoke)).Invoke();
             await showing;

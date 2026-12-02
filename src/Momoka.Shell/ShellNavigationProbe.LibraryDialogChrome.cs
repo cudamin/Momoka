@@ -96,7 +96,7 @@ internal sealed partial class ShellNavigationProbe
                         var contentScroll = Descendants(dialog).OfType<ScrollViewer>().Single(view => view.Name == "ContentScrollViewer");
                         Require(contentScroll.Content is Grid top && BrushColor(top.Background) == ThemeHost.ToColor(theme.Colors.Window),
                             $"{dialog.GetType().Name} 正文仍被框架顶层叠色覆盖");
-                        await SaveProbeScreenAsync($"library-dialog-{dialog.GetType().Name}-{theme.Id}-screen.png");
+                        await SaveProbeScreenAsync($"library-dialog-{dialog.GetType().Name}-{theme.Id}-screen.png", PopupContaining(dialog));
                     }
                     finally { dialog.Hide(); await shown; }
                 }
@@ -142,7 +142,7 @@ internal sealed partial class ShellNavigationProbe
                 {
                     await LayoutAsync(mp);
                     Require(BrushColor(mp.Background) == ThemeHost.ToColor(theme.Colors.Surface), "MP专有弹窗背景被改成库底色");
-                    await SaveProbeScreenAsync($"library-dialog-mp-unchanged-{theme.Id}-screen.png");
+                    await SaveProbeScreenAsync($"library-dialog-mp-unchanged-{theme.Id}-screen.png", PopupContaining(mp));
                 }
                 finally { mp.Hide(); await mpShown; }
                 var confirmationChecked = false;
@@ -155,7 +155,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Window)
                             && dialog.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             "媒体库删除确认未使用局部库样式");
-                        await SaveProbeScreenAsync($"library-dialog-confirmation-{theme.Id}-screen.png");
+                        await SaveProbeScreenAsync($"library-dialog-confirmation-{theme.Id}-screen.png", PopupContaining(dialog));
                         confirmationChecked = true;
                         return ContentDialogResult.None;
                     }
@@ -264,7 +264,7 @@ internal sealed partial class ShellNavigationProbe
                 visual!.StopAnimation("Offset.X");
                 visual.Offset = new System.Numerics.Vector3(0, 0, 0);
             }
-            await SaveProbeScreenAsync("library-dialog-cover-loading-screen.png");
+            await SaveProbeScreenAsync("library-dialog-cover-loading-screen.png", PopupContaining(picker));
         }
         finally { picker.Hide(); await shown; }
     }

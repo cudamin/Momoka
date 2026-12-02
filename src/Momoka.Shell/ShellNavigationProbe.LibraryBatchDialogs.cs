@@ -33,7 +33,7 @@ internal sealed partial class ShellNavigationProbe
             var menuBounds = presenter.TransformToVisual(_root).TransformBounds(new(0, 0, presenter.ActualWidth, presenter.ActualHeight));
             Require(menuBounds.Top >= 0 && menuBounds.Bottom <= _root.ActualHeight,
                 "批量菜单超出窗口，部分操作不可见");
-            await SaveProbeScreenAsync($"library-batch-Emby-menu-{width}-screen.png");
+            await SaveProbeScreenAsync($"library-batch-Emby-menu-{width}-screen.png", OpenMenuPopup());
             Get<MenuFlyout>(page, "LibraryBatchMenu").Hide();
             await UntilAsync(() => MenuItems().Length == 0);
             await SettleAsync();
@@ -47,7 +47,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => skipDuplicates.Visibility == Visibility.Visible);
             await LayoutAsync(playlist);
             Require(playlist.IsPrimaryButtonEnabled, "选择播放列表后不能提交");
-            await SaveProbeScreenAsync($"library-batch-playlist-{width}-screen.png");
+            await SaveProbeScreenAsync($"library-batch-playlist-{width}-screen.png", PopupContaining(playlist));
             Primary(playlist);
             await UntilAsync(() => page.LastBatchResult?.Succeeded == 3);
             Require(server.ExtendedWrites.Count(path => path.Contains("/Playlists/playlist/Items", StringComparison.Ordinal)) == (width == 1100 ? 3 : 6),
@@ -61,7 +61,7 @@ internal sealed partial class ShellNavigationProbe
                 var confirmation = await DialogAsync();
                 Require(DialogDismiss.GetClosesOnOutsideClick(confirmation), "批量确认未支持点击外部取消");
                 await LayoutAsync(confirmation);
-                await SaveProbeScreenAsync($"library-batch-{command}-{width}-screen.png");
+                await SaveProbeScreenAsync($"library-batch-{command}-{width}-screen.png", PopupContaining(confirmation));
                 confirmation.Hide();
                 await UntilAsync(() => Dialogs().Length == 0);
                 Require(server.ExtendedWrites.Count == before && server.Writes.Count == 0,
@@ -80,7 +80,7 @@ internal sealed partial class ShellNavigationProbe
         await OpenAsync(ItemCommand.ScanLibraryFiles);
         var scan = await DialogAsync();
         await LayoutAsync(scan);
-        await SaveProbeScreenAsync("library-batch-scan-files-screen.png");
+        await SaveProbeScreenAsync("library-batch-scan-files-screen.png", PopupContaining(scan));
         var scansBefore = server.ExtendedWrites.Count;
         Primary(scan);
         await UntilAsync(() => page.LastBatchResult?.Succeeded == 1);

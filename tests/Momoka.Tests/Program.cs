@@ -18,7 +18,10 @@ internal static class Program
         if (args is ["motion-probe-fixture"])
         {
             StartupArgsTests.Register();
+            ScreenTests.Register();
             MotionProbeEvidenceTests.Register();
+            CompositionProbePixelsTests.Register();
+            ProbeEvidenceTests.Register();
             return TestHarness.Run();
         }
         if (args is ["system-theme-fixture"])

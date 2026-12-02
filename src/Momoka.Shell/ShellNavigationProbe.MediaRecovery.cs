@@ -46,7 +46,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(!shown.IsCompleted && !dialog.Touched && dialog.IsPrimaryButtonEnabled && Get<InfoBar>(dialog, "Problem").IsOpen
                     && Get<TextBox>(dialog, "NameBox").Text == "保留搜索草稿", "识别失败未保留输入、反馈和重试入口");
                 var prefix = remove ? "identify-remove" : "identify-apply";
-                await SaveProbeScreenAsync(prefix + "-failed-screen.png");
+                await SaveProbeScreenAsync(prefix + "-failed-screen.png", PopupContaining(dialog));
                 if (remove) Call(dialog, "AskRemove");
                 Submit(dialog, remove ? "ConfirmRemoveAsync" : "ApplyAsync");
                 await UntilAsync(() => calls == 2 && Get<bool>(dialog, "_writing"));
@@ -115,7 +115,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!shown.IsCompleted && !dialog.Changed && dialog.IsPrimaryButtonEnabled
                 && Get<InfoBar>(dialog, "Problem").IsOpen && Get<TextBox>(dialog, "NameBox").Text == "保留飞牛草稿"
                 && original.ToJsonString() == originalText, "飞牛失败未保留草稿、反馈、原始字段或重试入口");
-            await SaveProbeScreenAsync("fnnas-metadata-failed-screen.png");
+            await SaveProbeScreenAsync("fnnas-metadata-failed-screen.png", PopupContaining(dialog));
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => calls == 2 && Get<bool>(dialog, "_saving"));
             MetadataInvoke(MetadataButton(dialog, "CloseButton"));

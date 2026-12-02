@@ -412,7 +412,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(list.Width >= open.Width - 0.5,
                     $"弹层比选择框还窄：{list.Width:0} 对 {open.Width:0}");
                 Require(fit.Ok, fit.Detail);
-                if (index == 0) await SaveProbeScreenAsync("detail-picker-open-screen.png");
+                if (index == 0) await SaveProbeScreenAsync("detail-picker-open-screen.png", audio.PopupPart!);
                 audio.IsDropDownOpen = false;
                 await SettlePickerAsync();
                 RecordPicker($"选中{index}最终关闭后");
@@ -536,7 +536,7 @@ internal sealed partial class ShellNavigationProbe
                             Require(sourcePicker.PopupPart is { IsOpen: true, Child: FrameworkElement popup }
                                 && vm.Sources.All(row => Descendants(popup).OfType<TextBlock>().Any(text => text.Text == row.Text)),
                                 "展开态版本列表没有显示每版的体积与名称");
-                            await SaveProbeScreenAsync($"detail-version-sizes-{width}-screen.png");
+                            await SaveProbeScreenAsync($"detail-version-sizes-{width}-screen.png", sourcePicker.PopupPart!);
                         }
                         finally { sourcePicker.IsDropDownOpen = false; }
                     }

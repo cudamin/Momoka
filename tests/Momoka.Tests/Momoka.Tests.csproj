@@ -32,6 +32,8 @@
     <Compile Include="..\..\src\Momoka.Shell\PerformanceProbeRules.cs" Link="Shell\PerformanceProbeRules.cs" />
     <Compile Include="..\..\src\Momoka.Shell\CompositionPositionReadiness.cs" Link="Shell\CompositionPositionReadiness.cs" />
     <Compile Include="..\..\src\Momoka.Shell\CompositionProbePixels.cs" Link="Shell\CompositionProbePixels.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\ProbeDisplay.cs" Link="Shell\ProbeDisplay.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\ProbeCaptureGuard.cs" Link="Shell\ProbeCaptureGuard.cs" />
     <Compile Include="..\..\src\Momoka.Shell\MotionProbeEvidence.cs" Link="Shell\MotionProbeEvidence.cs" />
     <Compile Include="..\..\src\Momoka.Shell\MotionScreenSampler.cs" Link="Shell\MotionScreenSampler.cs" />
     <!-- Execute the actual heat renderer; only XAML dimensions, brushes and child collections are substitutes. -->
@@ -172,12 +174,18 @@
             throw new InvalidOperationException("Motion caller lost same-frame evidence");
         var input = between(cursor, "    // Diagnostic input preparation and movement;", "    // End diagnostic input preparation and movement.");
         var evidence = between(pixels, "    // Retained-frame edge evidence;", "\n    /// <summary>");
-        var save = between(pixels, "    internal static Task SaveScreenAsync(HostWindow window, string file)", "    // Retained-frame edge evidence;");
+        var save = between(pixels, "    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true)", "    // Retained-frame edge evidence;");
         var frame = between(pixels, "    private sealed record ScreenPixels(", "\n    [StructLayout(");
         var resizeFrame = between(pixels, "    internal sealed record ResizeScreenFrame(", "\n    // Motion screen ROI capture;");
         var motionRegion = between(pixels, "    // Motion screen ROI capture;", "\n    // End motion screen ROI capture.");
-        var sameRect = between(pixels, "    private static bool SameRect(", "\n    internal static Task SaveScreenAsync(");
+        var sameRect = between(pixels, "    private static bool SameRect(", "\n    internal static async Task SaveScreenAsync(");
         var guard = between(pixels, "    private static void GuardVisible(", "\n    private static ScreenPixels CopyScreen(");
+        var capture = between(pixels, "    private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true)", "\n    private static ScreenPixels CaptureWindowPixels(");
+        capture = capture.Replace(
+            "private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true) => CapturePixels(window.Handle, window.EraseColorRef, validateEdges);",
+            "private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true) => CaptureForRetainedEvidence(window);");
+        if (capture.IndexOf("CaptureForRetainedEvidence", StringComparison.Ordinal) < 0)
+            throw new InvalidOperationException("Missing isolated retained-frame capture endpoint");
         var line = between(composition, "    internal static string Line(", "\n    /// <summary>");
         var edge = between(composition, "    internal static string EdgeRead(", "\n    /// <summary>");
         var blank = between(composition, "    internal static bool HasBlank(", "\n    /// <summary>");
@@ -191,11 +199,11 @@
             "namespace Momoka.Shell;\ninternal static class CursorVisibilityProbe\n{\n" + input +
             "    internal static Task PrepareForFixture(HostWindow window, NativePoint[] targets, Action<string> write, CancellationToken token, int timeout) => PrepareInputAsync(window, targets, write, token, timeout);\n" +
             "    internal static Task MoveForFixture(HostWindow window, int x, int y, Action<string> write, CancellationToken token) => MoveAsync(window, x, y, write, token);\n}\n" +
-            "internal static partial class CompositionPlaybackProbe\n{\n" + evidence + save + frame + resizeFrame + motionRegion + sameRect
-            + guard + line + edge + blank + colors +
+            "internal static partial class CompositionPlaybackProbe\n{\n" + evidence + save + frame + resizeFrame + motionRegion
+            + sameRect + guard + capture + line + edge + blank + colors +
             "    internal static void GuardVisibleForFixture(IntPtr handle, bool allowOwnedPopups) => GuardVisible(handle, 1000, 200, 1000, 720, allowOwnedPopups);\n" +
-            "    private static ScreenPixels CapturePixels(HostWindow window) => CapturePixels(window.Handle);\n" +
-            "    private static ScreenPixels CapturePixels(IntPtr handle, bool allowOwnedPopups = false)\n    {\n        var frame = ProbeEvidenceNative.State.Capture(handle);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
+            "    internal static void CaptureForFixture(HostWindow window) => CapturePixels(window.Handle, window.EraseColorRef);\n" +
+            "    private static ScreenPixels CaptureForRetainedEvidence(HostWindow window)\n    {\n        var frame = ProbeEvidenceNative.State.Capture(window.Handle);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
             "    private static ScreenPixels CopyScreen(int x, int y, int width, int height)\n    {\n        var frame = ProbeEvidenceNative.State.CopyScreen(x, y, width, height);\n        return new ScreenPixels(frame.Width, frame.Height, frame.Bytes) { OriginX = frame.OriginX, OriginY = frame.OriginY };\n    }\n" +
             "    private static Task EncodeAsync(ScreenPixels frame, string file) => ProbeEvidenceNative.State.Encode(frame.Bytes, file);\n}\n" +
             "internal static class RetainedEvidenceCaller\n{\n    internal static void Validate(string fixedRead, Action<string> Write)\n    {\n" +

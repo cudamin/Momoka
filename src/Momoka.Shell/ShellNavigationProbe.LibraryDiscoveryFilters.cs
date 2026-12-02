@@ -81,7 +81,7 @@ internal sealed partial class ShellNavigationProbe
             var sortList = Get<ListView>(page, "SortList");
             Require(sortList.Items.Cast<SortEntry>().Select(entry => entry.Option.Value).SequenceEqual(new[] { "titleSort", "addedAt" }),
                 "真实排序菜单没有使用Plex目录");
-            await SaveProbeScreenAsync("discovery-sort-menu-760-screen.png");
+            await SaveProbeScreenAsync("discovery-sort-menu-760-screen.png", OpenMenuPopup());
             Get<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase>(page, "SortMenu").Hide();
             await LayoutAsync(page);
             var jump = await view.JumpToAsync("B");

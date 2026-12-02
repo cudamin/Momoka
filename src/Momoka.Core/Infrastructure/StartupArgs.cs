@@ -80,12 +80,18 @@ public static class StartupArgs
                     break;
                 case "screen":
                 case "theme":
-                    var value = parts.Length == 2 ? parts[1]
+                    var inline = parts.Length == 2;
+                    var value = inline ? parts[1]
                         : index + 1 < args.Length ? args[++index] : null;
-                    if (string.IsNullOrWhiteSpace(value) || value.StartsWith('-') || value.StartsWith('/'))
+                    // 负值只能写成等号形式（--screen=-2）；空格形式会把 -2 当成另一个开关。
+                    if (string.IsNullOrWhiteSpace(value) || value.StartsWith('/')
+                        || value.StartsWith('-') && !(name == "screen" && inline))
                         throw new ArgumentException("Shell 探针参数缺少值");
-                    if (name == "screen" && (!int.TryParse(value, out var screen) || screen < 1))
-                        throw new ArgumentException("屏幕编号必须从 1 开始");
+                    // 1 起是枚举序号；-2 是「按 IsPrimary 认的主屏」，探针门禁的默认值。
+                    // -1（别在主屏）留给自检，不进实屏探针：2026-12-02 用户令以后测试都在主屏跑。
+                    if (name == "screen" && (!int.TryParse(value, out var screen)
+                        || screen != ScreenPlacement.Primary && screen < 1))
+                        throw new ArgumentException("屏幕编号必须是 1 起的枚举序号，或 -2 表示主屏");
                     break;
                 default:
                     throw new ArgumentException("Shell 探针不能与其他启动模式组合");

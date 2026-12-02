@@ -28,6 +28,41 @@ internal static class CompositionProbePixelsTests
             Assert.True(CompositionProbePixels.ResizeErrors(bytes, 120, 80) > 0);
             Assert.Throws<ArgumentException>(() => CompositionProbePixels.ResizeErrors([], 120, 80));
         });
+        Test("缩放连续帧：客户区右边或下边露出窗口底色必须失败", () =>
+        {
+            foreach (var (background, staleStrip) in new[]
+            {
+                (0x0016110Cu, 0x00332211u),
+                (0x00FFFFFFu, 0x00CCBB99u)
+            })
+            {
+                var bytes = Bars();
+                for (var y = 0; y < 80; y++)
+                    for (var x = 116; x < 120; x++)
+                        SetColor(bytes, 120, x, y, background);
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireFreshEdges(bytes, 120, 80, background));
+                bytes = Bars();
+                for (var y = 76; y < 80; y++)
+                    for (var x = 0; x < 120; x++)
+                        SetColor(bytes, 120, x, y, background);
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireFreshEdges(bytes, 120, 80, background));
+                var current = Bars();
+                for (var y = 0; y < 80; y++)
+                    for (var x = 116; x < 120; x++)
+                        SetColor(current, 120, x, y, staleStrip);
+                ProbeCaptureGuard.RequireFreshEdges(current, 120, 80, background);
+            }
+        });
+        Test("缩放连续帧：整页纯色时边缘同色不算露底", () =>
+        {
+            // 详情页背景就是窗口色：边缘和内侧都是同一种深色时，分不出「露底」和「页面纯色」，
+            // 交给 RequireIslandSize 兜底，不能误杀正常页面的截图。
+            var bytes = new byte[120 * 80 * 4];
+            for (var y = 0; y < 80; y++)
+                for (var x = 0; x < 120; x++)
+                    SetColor(bytes, 120, x, y, 0x0016110Cu);
+            ProbeCaptureGuard.RequireFreshEdges(bytes, 120, 80, 0x0016110Cu);
+        });
         Test("合成像素：BGRA转换保持RGB和COLORREF顺序", () =>
         {
             byte[] bytes = [0x33, 0x22, 0x11, 0x00, 0x66, 0x55, 0x44, 0xFF];
@@ -91,5 +126,13 @@ internal static class CompositionProbePixelsTests
                 bytes[offset + 2] = (byte)(color >> 16);
             }
         return bytes;
+    }
+
+    private static void SetColor(byte[] bytes, int width, int column, int row, uint color)
+    {
+        var index = (row * width + column) * 4;
+        bytes[index] = (byte)(color >> 16);
+        bytes[index + 1] = (byte)(color >> 8);
+        bytes[index + 2] = (byte)color;
     }
 }

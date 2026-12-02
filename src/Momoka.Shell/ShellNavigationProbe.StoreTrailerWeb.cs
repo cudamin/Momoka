@@ -304,7 +304,7 @@ internal sealed partial class ShellNavigationProbe
                 && FrameworkElementAutomationPeer.CreatePeerForElement(selected) is { } visiblePeer && !visiblePeer.IsOffscreen());
             var peer = FrameworkElementAutomationPeer.CreatePeerForElement(selected)!;
             Require(peer.GetPattern(PatternInterface.Toggle) is IToggleProvider, "原生网页字幕菜单没有单选自动化模式");
-            await SaveProbeScreenAsync($"store-trailer-web-captions-{language ?? "off"}-screen.png");
+            await SaveProbeScreenAsync($"store-trailer-web-captions-{language ?? "off"}-screen.png", OpenMenuPopup());
             var previousChanges = captionChanges;
             var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnClosed(object? sender, object args) => closed.TrySetResult();

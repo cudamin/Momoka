@@ -48,8 +48,7 @@ internal sealed partial class ShellNavigationProbe
                 "订阅墙菜单失去了原生点外关闭");
             await Task.Delay(300);
             Require(menuPopup.IsOpen, "取屏前订阅墙菜单已收起");
-            await CompositionPlaybackProbe.SaveScreenAsync(window,
-                Path.Combine(_options.Paths.LogDirectory, $"mp-wall-menu-{kind}-screen.png"));
+            await SaveProbeScreenAsync($"mp-wall-menu-{kind}-screen.png", menuPopup);
         }
         finally
         {

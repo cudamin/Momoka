@@ -2411,7 +2411,8 @@ internal sealed partial class HostWindow : IDisposable
 
             Log.Info(
                 Category,
-                $"主窗口开在第 {index + 1} 块屏幕（共 {areas.Count} 块），工作区 {work.Width}x{work.Height} @ {work.X},{work.Y}");
+                $"主窗口开在第 {index + 1} 块屏幕（共 {areas.Count} 块，{(primary[index] ? "主屏" : "非主屏")}），"
+                + $"工作区 {work.Width}x{work.Height} @ {work.X},{work.Y}");
 
             return new WindowBounds(work.X, work.Y, work.X + work.Width, work.Y + work.Height);
         }
@@ -2503,6 +2504,8 @@ internal sealed partial class HostWindow : IDisposable
     /// </summary>
     private IntPtr _eraseBrush;
     private uint _eraseColorRef = BaseColorRef;
+
+    internal uint EraseColorRef => _eraseColorRef;
 
     private IntPtr CurrentEraseBrush => _eraseBrush != IntPtr.Zero ? _eraseBrush : BaseBrush;
 

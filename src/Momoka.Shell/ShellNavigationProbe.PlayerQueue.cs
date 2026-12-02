@@ -83,7 +83,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => results!.Items.Count > 0);
                 results!.SelectedIndex = 0;
                 await LayoutAsync(dialog);
-                await SaveProbeScreenAsync($"video-queue-picker-{width}-screen.png");
+                await SaveProbeScreenAsync($"video-queue-picker-{width}-screen.png", PopupContaining(dialog));
                 new ButtonAutomationPeer(Descendants(dialog).OfType<Button>().Single(element => element.Name == "PrimaryButton")).Invoke();
                 await choosing;
                 Require(vm.PendingQueue.Count == 1 && vm.PendingQueue[0].Item.Id == "next", "原生确认未安排本次队列");

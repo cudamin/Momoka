@@ -108,7 +108,7 @@ internal sealed partial class ShellNavigationProbe
             var card = new CardItem(Series(), fixture.Images, 170);
             ItemCommands.Show(fixture.Session, shell, anchor, card, null);
             await UntilAsync(() => MenuItems().Any(item => item.Tag is ItemCommand.MoviePilotVersions));
-            await SaveProbeScreenAsync("moviepilot-menu-connected.png");
+            await SaveProbeScreenAsync("moviepilot-menu-connected.png", OpenMenuPopup());
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => MenuItems().Length == 0);
             Require(ItemCommands.Build(fixture.Session, shell, anchor, card).Items
@@ -141,7 +141,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => MenuItems().Length > 0);
             Require(MenuItems().Select(item => item.Text).SequenceEqual(new[] { "编辑", "搜索", "暂停", "重置", "分享", "订阅活动", "媒体详情", "文件统计", "执行日志", "取消订阅" }), "电视剧订阅菜单动作或顺序不对："
                 + string.Join("、", MenuItems().Select(item => item.Text)));
-            await SaveProbeScreenAsync("mp-home-subscription-menu.png");
+            await SaveProbeScreenAsync("mp-home-subscription-menu.png", OpenMenuPopup());
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => MenuItems().Length == 0);
             await SaveProbeScreenAsync("moviepilot-menus-dismissed.png");
@@ -207,7 +207,7 @@ internal sealed partial class ShellNavigationProbe
             Require(MenuItems().Length > 0, "管理能力到达时把整张菜单收掉了");
             Require(Submenu(ItemCommand.MoviePilotReorganizeMenu)?.Items.OfType<MenuFlyoutItem>()
                 .Any(row => row.Tag is ItemCommand.MoviePilotSmartReorganize) == true, "「重新整理」里没有补上智能整理");
-            await SaveProbeScreenAsync("moviepilot-menu-filled.png");
+            await SaveProbeScreenAsync("moviepilot-menu-filled.png", OpenMenuPopup());
 
             // 真掉线：那几行点下去只会失败，整张收掉。
             shell.MoviePilotEnabled = false;

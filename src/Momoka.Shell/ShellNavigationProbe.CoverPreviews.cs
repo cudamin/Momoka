@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
                 var firstTile = Descendants(dialog).OfType<Button>().Single(button => ReferenceEquals(button.Tag, firstSlot)
                     && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(button) == "ArtworkTile");
                 CoverViewportBounds(firstTile, scroll, $"{width} 顶部海报");
-                await SaveProbeScreenAsync($"cover-preview-series-all-{width}.png");
+                await SaveProbeScreenAsync($"cover-preview-series-all-{width}.png", PopupContaining(dialog));
                 await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
                 await LayoutAsync(dialog);
                 var backdropSlot = dialog.Backdrops.First();
@@ -84,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
                 CoverViewportBounds(backdropTile, scroll, $"{width} 背景图");
                 CoverViewportBounds(Get<Button>(dialog, "AddRemoteBackdrop"), scroll, $"{width} 搜索背景图");
                 CoverViewportBounds(Get<Button>(dialog, "AddBackdropButton"), scroll, $"{width} 从本机添加背景图");
-                await SaveProbeScreenAsync($"cover-preview-series-backdrops-{width}.png");
+                await SaveProbeScreenAsync($"cover-preview-series-backdrops-{width}.png", PopupContaining(dialog));
             }
             finally { dialog.Hide(); await shown; }
         }
@@ -128,7 +128,7 @@ internal sealed partial class ShellNavigationProbe
                 await CoverSlotControlsAsync(episodeDialog, episodeSlot);
             await ScrollProbeAsync(Get<ScrollViewer>(episodeDialog, "ArtworkScroll"), 0);
             await LayoutAsync(episodeDialog);
-            await SaveProbeScreenAsync("cover-preview-episode.png");
+            await SaveProbeScreenAsync("cover-preview-episode.png", PopupContaining(episodeDialog));
             var episodePicker = new CoverPickerDialog(episode, slot.Kind, new RemoteImageResult
             { Images = [new() { Url = "https://fixture.invalid/episode-primary", ProviderName = "横向单集候选" }] }, episodeDialog);
             var panel = (Task<ContentDialogResult>)Call(episodeDialog, "ShowPanelAsync", episodePicker)!;
@@ -157,7 +157,7 @@ internal sealed partial class ShellNavigationProbe
                     "单集横图候选必须能选择且确认按钮可用");
                 var useButton = Descendants(episodeDialog).OfType<Button>().Single(button => Equals(button.Content, "使用这张"));
                 CoverViewportBounds(useButton, episodeDialog, "单集候选确认按钮");
-                await SaveProbeScreenAsync("cover-preview-episode-candidate.png");
+                await SaveProbeScreenAsync("cover-preview-episode-candidate.png", PopupContaining(episodeDialog));
             }
             finally
             {
@@ -313,7 +313,7 @@ internal sealed partial class ShellNavigationProbe
             await ScrollProbeAsync(artworkScroll, 0);
             await LayoutAsync(dialog);
             CoverViewportBounds(tile, artworkScroll, "当前图片失败");
-            await SaveProbeScreenAsync("cover-current-preview-failed.png");
+            await SaveProbeScreenAsync("cover-current-preview-failed.png", PopupContaining(dialog));
             var retry = Descendants(dialog).OfType<Button>().Single(button => ReferenceEquals(button.Tag, slot)
                 && Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(button) == "RetryCurrentArtworkPreview");
             await CoverSlotControlsAsync(dialog, slot);
@@ -325,7 +325,7 @@ internal sealed partial class ShellNavigationProbe
             Require(requests == 2 && reloads == 0 && !slot.PreviewFailed && !dialog.Touched && !dialog.NeedsRefresh,
                 "单图预览重试只能读取图片，不能重载条目或写入服务器");
             await LayoutAsync(dialog);
-            await SaveProbeScreenAsync("cover-current-preview-retried.png");
+            await SaveProbeScreenAsync("cover-current-preview-retried.png", PopupContaining(dialog));
             slot.Retag("fresh-tag");
             item.ImageTags["Primary"] = "fresh-tag";
             canLoad = false;
@@ -339,7 +339,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!dialog.Touched && !dialog.NeedsRefresh, "只读预览刷新不能被记成服务器图片修改");
             await CoverWholeImageAsync(tile, slot, "cover-current-preview-recovered.png");
             await LayoutAsync(dialog);
-            await SaveProbeScreenAsync("cover-current-preview-recovered-screen.png");
+            await SaveProbeScreenAsync("cover-current-preview-recovered-screen.png", PopupContaining(dialog));
         }
         finally { dialog.Hide(); await shown; }
     }
@@ -397,7 +397,7 @@ internal sealed partial class ShellNavigationProbe
                 var tailScroll = Descendants(grid).OfType<ScrollViewer>().Single();
                 await ScrollProbeAsync(tailScroll, tailScroll.ScrollableHeight);
                 await LayoutAsync(dialog);
-                await SaveProbeScreenAsync("cover-candidates-sixty-tail.png");
+                await SaveProbeScreenAsync("cover-candidates-sixty-tail.png", PopupContaining(dialog));
             }
             finally
             {
@@ -486,7 +486,7 @@ internal sealed partial class ShellNavigationProbe
                 CoverViewportBounds(retryButton, dialog, "候选单图重试按钮在弹窗内");
                 await SaveReturnFrameAsync((FrameworkElement)VisualTreeHelper.GetParent(retryButton), "cover-candidate-retry-card.png");
                 await LayoutAsync(dialog);
-                await SaveProbeScreenAsync("cover-candidates-failed-and-confirm.png");
+                await SaveProbeScreenAsync("cover-candidates-failed-and-confirm.png", PopupContaining(dialog));
                 allowRetry = true;
                 Call(picker, "OnRetry", retryButton, new RoutedEventArgs());
                 await UntilAsync(() => choices[3].Picture is not null && !choices[3].PreviewFailed);

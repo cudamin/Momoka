@@ -58,7 +58,7 @@ internal sealed partial class ShellNavigationProbe
                     && dialog.IsPrimaryButtonEnabled, "Jellyfin 表保存失败丢了输入、反馈或重试入口");
                 Require(submitted?["Tags"] is JsonArray { Count: 2 } values && values[0]?.GetValue<string>() == "Sci-Fi, Fantasy",
                     "实际表单把单个带逗号标签拆开");
-                await SaveProbeScreenAsync($"review-metadata-{width}-failed-screen.png");
+                await SaveProbeScreenAsync($"review-metadata-{width}-failed-screen.png", PopupContaining(dialog));
                 MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
                 await UntilAsync(() => attempts == 2 && Get<bool>(dialog, "_saving"));
                 Require(!dialog.IsPrimaryButtonEnabled && !Get<ScrollViewer>(dialog, "EditorScroll").IsEnabled
@@ -66,7 +66,7 @@ internal sealed partial class ShellNavigationProbe
                 MetadataInvoke(MetadataButton(dialog, "CloseButton"));
                 await SettleAsync();
                 Require(!shown.IsCompleted, "在途保存被取消按钮丢弃");
-                await SaveProbeScreenAsync($"review-metadata-{width}-saving-screen.png");
+                await SaveProbeScreenAsync($"review-metadata-{width}-saving-screen.png", PopupContaining(dialog));
                 pending.TrySetResult(true);
                 Require(await shown == ContentDialogResult.Primary && dialog.Changed && attempts == 2,
                     "重试成功未关闭或未交付已确认结果");
@@ -143,7 +143,7 @@ internal sealed partial class ShellNavigationProbe
                     ReviewNotificationScope(saved!);
                     var scroll = (ScrollViewer)dialog.Content;
                     await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
-                    await SaveProbeScreenAsync($"review-notification-{(missing ? "missing" : "failed")}-{width}-draft-screen.png");
+                    await SaveProbeScreenAsync($"review-notification-{(missing ? "missing" : "failed")}-{width}-draft-screen.png", PopupContaining(dialog));
                     ((IToggleProvider)new CheckBoxAutomationPeer(stop).GetPattern(PatternInterface.Toggle)).Toggle();
                     ((IToggleProvider)new CheckBoxAutomationPeer(start).GetPattern(PatternInterface.Toggle)).Toggle();
                     Require(stop.IsChecked == false && start.IsChecked == true, "UIA Toggle没有改变真实事件控件");

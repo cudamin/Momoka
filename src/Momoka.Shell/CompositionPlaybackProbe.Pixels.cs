@@ -77,12 +77,22 @@ internal static partial class CompositionPlaybackProbe
     private static bool SameRect(NativeRect left, NativeRect right) => left.Left == right.Left
         && left.Top == right.Top && left.Width == right.Width && left.Height == right.Height;
 
-    internal static Task SaveScreenAsync(HostWindow window, string file) => SaveScreenAsync(window.Handle, file);
+    internal static async Task SaveScreenAsync(HostWindow window, string file, bool validateEdges = true)
+    {
+        // 实屏取样：显示器状态、四个取样点归属和客户区右边／下边露底都在 CapturePixels 里判，判定失败时
+        // 一个字节都不写出去，不会留下伪装成有效证据的 PNG。XAML 层的两条（未声明的弹层、XAML 岛尺寸没跟上
+        // 客户区）只有拿到 XamlRoot 才判得出，归 ShellNavigationProbe.SaveProbeScreenAsync —— 外壳页面的新
+        // 截图走那一个，别直接调这里。
+        // 外壳页面的背景就是 EgWindowBrush（= Colors.Window = EraseColorRef），整页纯色时边缘校验分不出
+        // 「页面底色」和「露出的窗口底色」，探针会显式传 validateEdges: false，尺寸由 RequireIslandSize 兜底。
+        var screen = CapturePixels(window, validateEdges);
+        await EncodeAsync(screen, file);
+    }
 
     /// <summary>框架设置窗口与原生播放窗口共用实际客户区、遮挡守卫和屏幕取样。</summary>
     internal static async Task SaveScreenAsync(IntPtr handle, string file, bool allowOwnedPopups = false)
     {
-        var screen = CapturePixels(handle, allowOwnedPopups);
+        var screen = CapturePixels(handle, 0x0016110Cu, validateEdges: true, allowOwnedPopups);
         await EncodeAsync(screen, file);
     }
 
@@ -119,6 +129,11 @@ internal static partial class CompositionPlaybackProbe
     /// <summary>
     /// 整窗取样（含系统标题栏）。标题栏图标、窗口标题这类只在非客户区画的东西，客户区取样看不到 ——
     /// 「左上角那颗图标没有了」这条只能靠这一张。
+    /// <para>
+    /// 给独立顶层弹窗（字幕窗这类自己一扇 HWND 的浮层）用。它不走主窗口的客户区边沿检查：那扇窗的底色
+    /// 不是本程序的基色，右边／下边本来就可能是它自己的面色。调用方须先核对目标 HWND 属于本进程、且确实是
+    /// 要拍的那扇窗（见 <c>SaveFnNasSubtitleDialogScreenAsync</c>）。
+    /// </para>
     /// </summary>
     internal static async Task SaveWindowScreenAsync(IntPtr handle, string file)
     {
@@ -162,9 +177,11 @@ internal static partial class CompositionPlaybackProbe
 
     // GetPixel 每问一点都会等待屏幕，连续读点既跨帧又堵住 UI 提交。
     // 一次 BitBlt 取得同一帧，后续颜色判断只读内存。
-    private static ScreenPixels CapturePixels(HostWindow window) => CapturePixels(window.Handle);
+    private static ScreenPixels CapturePixels(HostWindow window, bool validateEdges = true) => CapturePixels(window.Handle, window.EraseColorRef, validateEdges);
 
-    private static ScreenPixels CapturePixels(IntPtr handle, bool allowOwnedPopups = false)
+    private static ScreenPixels CapturePixels(IntPtr handle, bool validateEdges = true) => CapturePixels(handle, 0x0016110Cu, validateEdges);
+
+    private static ScreenPixels CapturePixels(IntPtr handle, uint baseColor, bool validateEdges = true, bool allowOwnedPopups = false)
     {
         if (!Native.GetClientRect(handle, out var client) || client.Width <= 0 || client.Height <= 0)
             throw new InvalidOperationException("像素探针无法读取客户区");
@@ -172,8 +189,13 @@ internal static partial class CompositionPlaybackProbe
         if (!Native.ClientToScreen(handle, ref origin))
             throw new InvalidOperationException("像素探针无法定位客户区");
         GuardVisible(handle, origin.X, origin.Y, client.Width, client.Height, allowOwnedPopups);
-        return CopyScreen(origin.X, origin.Y, client.Width, client.Height);
+        var screen = CopyScreen(origin.X, origin.Y, client.Width, client.Height);
+        if (validateEdges) ValidateCapturedEdges(screen, baseColor);
+        return screen;
     }
+
+    private static void ValidateCapturedEdges(ScreenPixels screen, uint baseColor)
+        => ProbeCaptureGuard.RequireFreshEdges(screen.Bytes, screen.Width, screen.Height, baseColor);
 
     private static ScreenPixels CaptureWindowPixels(IntPtr handle)
     {
@@ -187,6 +209,7 @@ internal static partial class CompositionPlaybackProbe
     /// <summary>四个取样点须属于本窗；Shell截图可显式包含同进程、同所属主窗的WinUI弹窗。</summary>
     private static void GuardVisible(IntPtr handle, int x, int y, int width, int height, bool allowOwnedPopups = false)
     {
+        ProbeDisplay.RequireOn();
         foreach (var (column, row) in new[] { (0.05, 0.2), (0.95, 0.2), (0.05, 0.8), (0.95, 0.8) })
         {
             var point = new NativePoint
@@ -213,6 +236,7 @@ internal static partial class CompositionPlaybackProbe
 
     private static ScreenPixels CopyScreen(int x, int y, int width, int height)
     {
+        ProbeDisplay.RequireOn();
         var screen = Native.GetDC(IntPtr.Zero);
         var memory = IntPtr.Zero;
         var bitmap = IntPtr.Zero;
@@ -239,6 +263,7 @@ internal static partial class CompositionPlaybackProbe
             if (!GdiFlush()) throw new Win32Exception();
             var bytes = new byte[checked(width * height * 4)];
             Marshal.Copy(bits, bytes, 0, bytes.Length);
+            ProbeDisplay.RequireOn();
             return new ScreenPixels(width, height, bytes) { OriginX = x, OriginY = y };
         }
         finally

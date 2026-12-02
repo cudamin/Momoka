@@ -103,7 +103,7 @@ internal sealed partial class ShellNavigationProbe
                     .FirstOrDefault(value => Equals(value.Title, "从继续观看移除"))) is not null);
                 await LayoutAsync(dialog!);
                 Require(dialog!.DefaultButton == ContentDialogButton.Close && dialog.PrimaryButtonText == "移除", "续播确认默认不是取消");
-                await SaveProbeScreenAsync($"fnnas-continue-{state}-screen.png");
+                await SaveProbeScreenAsync($"fnnas-continue-{state}-screen.png", PopupContaining(dialog!));
                 if (accept) ClickDialogPrimary(dialog);
                 else ((IInvokeProvider)new ButtonAutomationPeer((Button)DialogDismiss.TemplatePart(dialog, "CloseButton")!).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(home.XamlRoot)

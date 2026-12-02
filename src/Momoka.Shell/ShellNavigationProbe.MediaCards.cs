@@ -76,7 +76,7 @@ internal sealed partial class ShellNavigationProbe
                             ThemeHost.Apply(palette);
                             await LayoutAsync(dialog);
                             AssertCards(dialog);
-                            await SaveProbeScreenAsync($"mp-media-cards-{palette.Id}-1280-screen.png");
+                            await SaveProbeScreenAsync($"mp-media-cards-{palette.Id}-1280-screen.png", PopupContaining(dialog));
                         }
                         ThemeHost.Apply(theme);
                         foreach (var width in new[] { 760, 420 })
@@ -84,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
                             ResizeInspect(width, 900);
                             await LayoutAsync(dialog);
                             AssertCards(dialog);
-                            await SaveProbeScreenAsync($"mp-media-cards-{width}-screen.png");
+                            await SaveProbeScreenAsync($"mp-media-cards-{width}-screen.png", PopupContaining(dialog));
                         }
                         ResizeInspect(1280, 900);
                         await LayoutAsync(dialog);
@@ -110,7 +110,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(transport.Ids.Count == 1 && dialog.Records.Count == 3 && dialog.Records.All(row => row.NeedsReview), "部分结果丢记录或自动续删");
                         Require(dialog.Records.Skip(1).All(row => row.Message.Contains("未取得回执", StringComparison.Ordinal)), "未取得回执的行被当成成功");
                     }
-                    await SaveProbeScreenAsync($"mp-media-cards-result-{(fault.Length == 0 ? "success" : fault)}-screen.png");
+                    await SaveProbeScreenAsync($"mp-media-cards-result-{(fault.Length == 0 ? "success" : fault)}-screen.png", PopupContaining(dialog));
                     await InvokeMediaCardDialogAsync(dialog, "CloseButton");
                     await showing;
                 }

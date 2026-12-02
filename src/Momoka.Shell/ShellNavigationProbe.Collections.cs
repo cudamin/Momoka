@@ -96,7 +96,7 @@ internal sealed partial class ShellNavigationProbe
                 fixture.Session.ReplaceClient(source, source.CurrentConnection with { IsAdministrator = false, CanManageCollections = false });
                 await OpenMenuAsync("collection-second");
                 Require(!Has(ItemCommand.AddToCollection) && !Has(ItemCommand.RemoveFromCollection), "明确拒绝没有隐藏合集操作");
-                await SaveProbeScreenAsync($"collections-{kind}-denied-screen.png");
+                await SaveProbeScreenAsync($"collections-{kind}-denied-screen.png", OpenMenuPopup());
                 CloseMenus();
                 fixture.Session.ReplaceClient(source, source.CurrentConnection with
                 {
@@ -171,7 +171,7 @@ internal sealed partial class ShellNavigationProbe
                     var length = Native.GetClassName(under, className, className.Length);
                     await File.AppendAllTextAsync(log, $"file={name} point={point.X},{point.Y} expected={handle:X} under={under:X} root={root:X} pid={process} class={new string(className, 0, Math.Max(0, length))}\n");
                 }
-                await SaveProbeScreenAsync(name);
+                await SaveProbeScreenAsync(name, OpenMenuPopup());
             }
             MenuFlyoutItem[] MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>().ToArray();

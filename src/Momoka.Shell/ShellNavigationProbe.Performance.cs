@@ -311,7 +311,7 @@ internal sealed partial class ShellNavigationProbe
             Require(row.Title == "新候选", "旧访问借用了新候选表");
             await LayoutAsync(dialog);
             await WaitForDiagnosticsFrameAsync();
-            await SaveProbeScreenAsync("performance-match-new-visit-screen.png");
+            await SaveProbeScreenAsync("performance-match-new-visit-screen.png", PopupContaining(dialog));
             dialog.Hide();
             Stage("second-close");
             await shown.WaitAsync(TimeSpan.FromSeconds(3));

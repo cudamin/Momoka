@@ -324,7 +324,10 @@ internal sealed partial class ShellNavigationProbe
                     picker.IsDropDownOpen = true;
                     await UntilAsync(() => picker.PopupPart?.IsOpen == true);
                     await Task.Delay(250);
-                    await SaveProbeScreenAsync($"aggregate-version-{(showServer ? "multi-server" : sources.Length > 1 ? "same-server" : "single")}-screen.png");
+                    // 展开后选择栏会按列表宽度重新排版，页面也要跟着重排一遍；只等弹层动画不够，
+                    // 否则窗口边缘会停留在上一拍的版面，实屏取样会如实报出露底。
+                    await LayoutAsync(detail);
+                    await SaveProbeScreenAsync($"aggregate-version-{(showServer ? "multi-server" : sources.Length > 1 ? "same-server" : "single")}-screen.png", picker.PopupPart!);
                     picker.IsDropDownOpen = false;
                 }
                 Require(new[] { detail.ViewModel.EpisodeShelf, detail.ViewModel.SeasonShelf, detail.ViewModel.SimilarShelf }

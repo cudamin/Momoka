@@ -820,7 +820,7 @@ internal sealed partial class ShellNavigationProbe
                     page.CloseFilterImmediately();
                     page.ShowSortMenu();
                     await LayoutAsync(page);
-                    await SaveProbeScreenAsync("library-tvshows-episodes-sort-screen.png");
+                    await SaveProbeScreenAsync("library-tvshows-episodes-sort-screen.png", OpenMenuPopup());
                     Get<Flyout>(page, "SortMenu").Hide();
                     await SelectAsync(LibrarySection.Folders);
                     Require(page.ViewModel.SortLabel == "文件名" && page.ViewModel.Cards[0].FolderFrame, "文件夹默认排序或外框不对");
@@ -840,7 +840,7 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(page);
                     page.ShowSortMenu();
                     await LayoutAsync(page);
-                    await SaveProbeScreenAsync("library-tvshows-folders-sort-screen.png");
+                    await SaveProbeScreenAsync("library-tvshows-folders-sort-screen.png", OpenMenuPopup());
                     Get<Flyout>(page, "SortMenu").Hide();
                     page.CloseSettingsImmediately();
                     await SettleAsync();

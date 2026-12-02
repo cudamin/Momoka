@@ -59,13 +59,13 @@ internal sealed partial class ShellNavigationProbe
                 var primaryBox = primary.TransformToVisual(_root).TransformBounds(new(0, 0, primary.ActualWidth, primary.ActualHeight));
                 Require(primaryBox.Bottom <= _root.ActualHeight && primaryBox.Right <= _root.ActualWidth,
                     "保存按钮被窄窗或长表单裁掉");
-                await SaveProbeScreenAsync($"metadata-episode-{width}-top-screen.png");
+                await SaveProbeScreenAsync($"metadata-episode-{width}-top-screen.png", PopupContaining(dialog));
                 await MetadataBringAsync(dialog, Get<TextBox>(dialog, "OverviewBox"));
-                await SaveProbeScreenAsync($"metadata-episode-{width}-ratings-screen.png");
+                await SaveProbeScreenAsync($"metadata-episode-{width}-ratings-screen.png", PopupContaining(dialog));
                 await MetadataBringAsync(dialog, Get<StackPanel>(dialog, "ExternalIdsSection"));
-                await SaveProbeScreenAsync($"metadata-episode-{width}-people-screen.png");
+                await SaveProbeScreenAsync($"metadata-episode-{width}-people-screen.png", PopupContaining(dialog));
                 await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
-                await SaveProbeScreenAsync($"metadata-episode-{width}-settings-screen.png");
+                await SaveProbeScreenAsync($"metadata-episode-{width}-settings-screen.png", PopupContaining(dialog));
                 Require(scroll.ScrollableHeight > 800 && scroll.VerticalOffset > 500, "长表单没有实际滚动到设置尾部");
                 Require(Get<ComboBox>(dialog, "LanguageBox").SelectedItem is ComboBoxItem { Tag: "zh" }
                     && Get<ComboBox>(dialog, "CountryBox").SelectedItem is ComboBoxItem { Tag: "CN" }, "语言和国家没有选中原值");
@@ -144,7 +144,7 @@ internal sealed partial class ShellNavigationProbe
             genres.IsLocked = false;
             Require(!dialog.Edit.LockedFields.Contains("Genres") && genres.Rows.Count == 1,
                 "解锁不应该清空已有条目");
-            await SaveProbeScreenAsync("metadata-list-edited-screen.png");
+            await SaveProbeScreenAsync("metadata-list-edited-screen.png", PopupContaining(dialog));
         }
         finally { dialog.Hide(); await shown; }
     }
@@ -173,7 +173,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => attempts == 1 && !Get<bool>(dialog, "_saving"));
             Require(!shown.IsCompleted && title.Text == "离线修改后的标题" && Get<InfoBar>(dialog, "Problem").IsOpen
                 && dialog.IsPrimaryButtonEnabled, "失败丢失了表单、输入、反馈或重试入口");
-            await SaveProbeScreenAsync("metadata-save-failed-screen.png");
+            await SaveProbeScreenAsync("metadata-save-failed-screen.png", PopupContaining(dialog));
             MetadataInvoke(MetadataButton(dialog, "PrimaryButton"));
             await UntilAsync(() => attempts == 2 && Get<bool>(dialog, "_saving"));
             Require(!dialog.IsPrimaryButtonEnabled && Get<ProgressBar>(dialog, "SavingProgress").Visibility == Visibility.Visible,

@@ -85,7 +85,7 @@ internal sealed partial class ShellNavigationProbe
                     && menu.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在浏览器打开", StringComparison.Ordinal)),
                     "预告目的地未标明");
                 await SettleAsync();
-                await SaveProbeScreenAsync($"detail-trailers-menu-{width}-screen.png");
+                await SaveProbeScreenAsync($"detail-trailers-menu-{width}-screen.png", OpenMenuPopup());
                 menu.Hide();
             }
             var narrow = CompactMore(page);
@@ -96,7 +96,7 @@ internal sealed partial class ShellNavigationProbe
                 && failed.Items.OfType<MenuFlyoutItem>().Any(row => row.Text.Contains("在浏览器打开", StringComparison.Ordinal)),
                 "读取失败未保留远程链接和重试");
             await SettleAsync();
-            await SaveProbeScreenAsync("detail-trailers-failed-screen.png");
+            await SaveProbeScreenAsync("detail-trailers-failed-screen.png", OpenMenuPopup());
             fail = false;
             var retry = failed.Items.OfType<MenuFlyoutItem>().Single(row => row.Text == "重新加载");
             new MenuFlyoutItemAutomationPeer(retry).Invoke();

@@ -116,16 +116,16 @@ internal sealed partial class ShellNavigationProbe
             Require(recovery.ViewModel.Entries.Single().IsRemoved, "恢复目录没有移出文件");
             recovery.ViewModel.Selected = recovery.ViewModel.Entries.Single();
             await LayoutAsync(recovery);
-            await SaveProbeScreenAsync("fnnas-removal-recovery-1280-screen.png");
+            await SaveProbeScreenAsync("fnnas-removal-recovery-1280-screen.png", PopupContaining(recovery!));
             ResizeProbeClient(760, 900);
             await LayoutAsync(recovery);
-            await SaveProbeScreenAsync("fnnas-removal-recovery-760-screen.png");
+            await SaveProbeScreenAsync("fnnas-removal-recovery-760-screen.png", PopupContaining(recovery!));
             ClickDialogPrimary(recovery);
             await UntilAsync(() => !recovery.ViewModel.Busy && recovery.ViewModel.NoticeOpen);
             Require(writes.Count == 2 && !recovery.ViewModel.CanRestore && recovery.ViewModel.Entries.Count == 0,
                 "恢复确认后刷新失败重发/仍允许旧恢复");
             Require(recovery.ViewModel.NoticeTitle?.Contains("已提交恢复", StringComparison.Ordinal) == true, "刷新失败覆盖恢复成功");
-            await SaveProbeScreenAsync("fnnas-removal-saved-refresh-failed-760-screen.png");
+            await SaveProbeScreenAsync("fnnas-removal-saved-refresh-failed-760-screen.png", PopupContaining(recovery!));
             denyRead = false;
             await recovery.ViewModel.ReloadAsync();
             Require(writes.Count == 2 && fixture.Actions.Plays == 0, "刷新重发恢复或误播放");
@@ -151,7 +151,7 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => OpenDialogs().Any(dialog => dialog.Title?.ToString()?.StartsWith("移出", StringComparison.Ordinal) == true));
                 var confirm = OpenDialogs().Single(dialog => dialog.Title?.ToString()?.StartsWith("移出", StringComparison.Ordinal) == true);
                 Require(confirm.DefaultButton == ContentDialogButton.Close && confirm.PrimaryButtonText == "移出", "移出确认默认未取消");
-                await SaveProbeScreenAsync(version ? "fnnas-removal-version-confirm-screen.png" : "fnnas-removal-cancel-screen.png");
+                await SaveProbeScreenAsync(version ? "fnnas-removal-version-confirm-screen.png" : "fnnas-removal-cancel-screen.png", PopupContaining(confirm));
                 if (accept) ClickDialogPrimary(confirm);
                 else confirm.Hide();
                 await operation;

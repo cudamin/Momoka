@@ -91,7 +91,7 @@ internal sealed partial class ShellNavigationProbe
             var header = dialog.ProbeHeader();
             Require(header.Ok, header.Detail);
             headerRead = header.Detail;
-            await SaveProbeScreenAsync("dialog-dismiss-subtitle-screen.png");
+            await SaveProbeScreenAsync("dialog-dismiss-subtitle-screen.png", PopupContaining(dialog));
             dialog.OnCloseForProbe();
             Require(await shown == ContentDialogResult.None, "点右上角 ✕ 没有关表");
         }
@@ -175,7 +175,7 @@ internal sealed partial class ShellNavigationProbe
                     && status.Text.Contains("未确认", StringComparison.Ordinal)
                     && !status.Text.Contains("已挂上", StringComparison.Ordinal), "未变的只读GET解除保护、重发写入或覆盖未确认状态");
                 await LayoutAsync(dialog);
-                await SaveProbeScreenAsync($"subtitle-receipt-{width}-screen.png");
+                await SaveProbeScreenAsync($"subtitle-receipt-{width}-screen.png", PopupContaining(dialog));
                 MetadataInvoke(Get<Button>(dialog, "HeaderCloseButton"));
                 Require(await shown == ContentDialogResult.None, "未确认请求完成后右上角关闭不可用");
             }
@@ -208,7 +208,7 @@ internal sealed partial class ShellNavigationProbe
                     catch (InvalidOperationException error) when (error.Message == "无确认回执被显示为所选字幕已添加")
                     { rejected = true; }
                     Require(rejected, "字幕回执检查未拒绝已知误报成功的反例");
-                    await SaveProbeScreenAsync("subtitle-receipt-negative-control-screen.png");
+                    await SaveProbeScreenAsync("subtitle-receipt-negative-control-screen.png", PopupContaining(wrong));
                 }
                 finally { wrong.Hide(); await wrongShown; }
             }

@@ -306,11 +306,11 @@ internal sealed partial class ShellNavigationProbe
                 {
                     ThemeHost.Apply(theme.Id);
                     await LayoutAsync(dialog);
-                    await SaveProbeScreenAsync($"mp-subscribe-season-picker-{theme.Id}-760.png");
+                    await SaveProbeScreenAsync($"mp-subscribe-season-picker-{theme.Id}-760.png", PopupContaining(dialog));
                 }
             }
             finally { ThemeHost.Apply(originalTheme); }
-            await SaveProbeScreenAsync("mp-subscribe-season-picker-760.png");
+            await SaveProbeScreenAsync("mp-subscribe-season-picker-760.png", PopupContaining(dialog));
             InvokeSubscriptionButton(Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton"));
             // 2026-11-13：点提交当场收窗，写入在窗外接着跑；检查台自己 ShowAsync 才能量真实控件，
             // 所以这里跟产品入口同一段收尾（CompleteAsync），再核对两次写请求。
@@ -342,7 +342,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(needed <= mode.ActualWidth + 1,
                     $"窄窗最后一种订阅方式被裁掉：三段共 {needed:0}、按钮条宽 {mode.ActualWidth:0}");
             }
-            await SaveProbeScreenAsync("mp-subscribe-season-picker-360.png");
+            await SaveProbeScreenAsync("mp-subscribe-season-picker-360.png", PopupContaining(cancelled));
             // 关闭按钮的文案会随产品改（2026-10-25 起是「取消」，之前是「关闭」），探针不钉文案：
             // 只按 ContentDialog 模板里的 CloseButton 名字定位，再与对话框自己的 CloseButtonText 核对一次，
             // 确认挑中的是这颗按钮而不是别处的同名控件。
@@ -361,7 +361,7 @@ internal sealed partial class ShellNavigationProbe
             var emptyModeRows = Descendants(empty).OfType<CommunityToolkit.WinUI.Controls.Segmented>().ToArray();
             Require(emptyModeRows.Length == 2 && emptyModeRows.All(panel => panel.Visibility == Visibility.Collapsed), "未选季仍显示模式选择");
             Require(!empty.IsPrimaryButtonEnabled && empty.PrimaryButtonText == "请选择订阅季", "未选季时提交按钮没有禁用或没有改为「请选择订阅季」");
-            await SaveProbeScreenAsync("mp-subscribe-season-picker-none-760.png");
+            await SaveProbeScreenAsync("mp-subscribe-season-picker-none-760.png", PopupContaining(empty));
             empty.Hide(); await showing; empty.ViewModel.Cancel();
             server.FailExists = true;
             var failed = new MoviePilotSeasonPicker { XamlRoot = _root.XamlRoot };
@@ -380,7 +380,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(failed);
             Require(failed.ViewModel.CanSubmit, "显式选择模式后仍不能提交");
             Require(failed.IsPrimaryButtonEnabled, "显式选择模式后提交按钮仍禁用");
-            await SaveProbeScreenAsync("mp-subscribe-season-picker-failed-760.png");
+            await SaveProbeScreenAsync("mp-subscribe-season-picker-failed-760.png", PopupContaining(failed));
             server.FailExists = false;
             InvokeSubscriptionButton(retry);
             await UntilAsync(() => failed.ViewModel.Seasons[0].Status != "入库状态未知");

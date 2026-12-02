@@ -107,12 +107,61 @@ internal static class MotionScreenCaptureTests
             Assert.Throws<OverflowException>(() => MotionCaptureBounds.Create(int.MaxValue, 0, 1000, 720, new(1, 0, 2, 2)));
             Assert.Throws<OverflowException>(() => MotionCaptureBounds.Create(0, 0, int.MaxValue, int.MaxValue, null));
         });
+        Test("实屏取样：本会话显示器关闭时在BitBlt前拒绝，变暗与未订阅照常取样", () =>
+        {
+            // 关屏后四个取样点照样落在本窗上；没有这条，读回的关屏前旧帧会被当成当前画面（2026-11-30 全量探针）。
+            try
+            {
+                var state = NewState();
+                state.Frames.Enqueue(new(1000, 720, new byte[1000 * 720 * 4]));
+                ProbeDisplay.Observe(0);
+                var error = Assert.Catch<InvalidOperationException>(() => CompositionPlaybackProbe.CaptureMotionFrame(
+                    ProbeEvidenceState.Own, 8, null));
+                Assert.Contains("显示器已关闭", error.Message);
+                Assert.Equal(0, state.ScreenCopies.Count, "关屏时不得拷贝屏幕");
+                Assert.Equal("关", ProbeDisplay.Describe());
+                foreach (var (observed, described) in new[] { (2u, "变暗"), (1u, "开") })
+                {
+                    state = NewState();
+                    state.Frames.Enqueue(new(1000, 720, new byte[1000 * 720 * 4]));
+                    ProbeDisplay.Observe(observed);
+                    Assert.Equal(described, ProbeDisplay.Describe());
+                    Assert.True(CompositionPlaybackProbe.CaptureMotionFrame(ProbeEvidenceState.Own, 9, null).Pixels.Stable);
+                    Assert.Equal(1, state.ScreenCopies.Count);
+                }
+                ProbeDisplay.Observe(7);
+                Assert.Throws<InvalidOperationException>(ProbeDisplay.RequireOn);
+            }
+            finally { ProbeDisplay.Forget(); }
+            Assert.Equal("未知", ProbeDisplay.Describe());
+            Assert.Throws<InvalidOperationException>(ProbeDisplay.RequireOn);
+        });
+        Test("实屏取样：未声明的弹层挡住拍屏时失败，声明的弹层可拍", () =>
+        {
+            var dialog = new object();
+            var menu = new object();
+            var open = new[] { new ProbePopup(dialog, "AniBtScrapeDialog「AniBT 重新整理」") };
+            var error = Assert.Catch<InvalidOperationException>(() => ProbeCaptureGuard.RequireOnlyPopups(open, new HashSet<object>()));
+            Assert.Contains("AniBtScrapeDialog", error.Message);
+            ProbeCaptureGuard.RequireOnlyPopups(open, new HashSet<object> { dialog });
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireOnlyPopups(
+                [new ProbePopup(dialog, "AniBtScrapeDialog「AniBT 重新整理」"), new ProbePopup(menu, "MenuFlyout")],
+                new HashSet<object> { dialog }));
+        });
+        Test("实屏拍屏守卫：岛尺寸和客户区不一致时失败", () =>
+        {
+            ProbeCaptureGuard.RequireIslandSize(1040, 800, 1040, 800);
+            var error = Assert.Catch<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(1040, 800, 1024, 792));
+            Assert.Contains("客户区=1040x800", error.Message);
+            Assert.Contains("岛=1024x792", error.Message);
+        });
     }
 
     private static ProbeEvidenceState NewState()
     {
         var state = new ProbeEvidenceState();
         ProbeEvidenceNative.State = state;
+        ProbeDisplay.Observe(1);
         return state;
     }
 }

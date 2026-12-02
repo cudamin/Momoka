@@ -118,7 +118,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 | 3 发布与快捷方式 | 完整闸门用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过完整 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。上方 `-DesktopPreview` 本地体验不算本闸通过。主树用 `Momoka.lnk`。临时分支用 `-ShortcutName`（直接调用 `tools/shortcut.ps1` 时为 `-Name`）传 `<中文简述>`，用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），不带 `Momoka-` 前缀和扩展名，只含 Unicode 字母（含汉字）、数字和 `._-`，除此之外无空格或标点；回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除。两个脚本的默认名称都是 `Momoka`，分支发布必须显式传名称，禁止写入或覆盖主树快捷方式。 |
 | 4 自检 | 在本次发布件上运行 `tools/selfcheck-diff.ps1`（对照[自检基线](docs/selfcheck-baseline.txt)并调用 `check-report-credentials.py --file` 查凭据），核对失败、缺项和通过降级。`-Log` 只比较既有报告。复核新增、改名或退役的检查后才逐行更新基线，禁止靠接纳失败洗绿。 |
 
-**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。分区探针的实际覆盖以日志目录里的 `shell-probe-scope.txt` 为准，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检默认副屏，单屏回退。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
+**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。分区探针的实际覆盖以日志目录里的 `shell-probe-scope.txt` 为准，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检与实屏探针默认主屏（按 Windows `IsPrimary` 认，`--screen` 可点名枚举序号），实屏证据须以运行日志记下的实际屏幕为准。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
 
 ### 资源占用与等待
 
