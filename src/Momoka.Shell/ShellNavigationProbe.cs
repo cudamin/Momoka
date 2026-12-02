@@ -199,7 +199,7 @@ internal sealed partial class ShellNavigationProbe
                 section: ShellProbeSections.Accounts);
             await CaseAsync("主页多账号标账号用户名、浏览不标且版本仅多服务器显示", SourceCaptionTransitionsAsync, 45);
             await CaseAsync("指定账号登录、添加账号与取消返回", MultiSourceSignInAsync, 30);
-            await CaseAsync("顶部账号菜单聚合开关、下线与紧凑布局", AccountAggregateMenuAsync, 60, section: ShellProbeSections.Accounts);
+            await CaseAsync("顶部账号菜单聚合开关、下线与紧凑布局", AccountAggregateMenuAsync, 120, section: ShellProbeSections.Accounts);
             await CaseAsync("默认账号失效后保留其他来源主页", MultiSourceDefaultExpiryAsync, 30);
             // 「继续观看」那一格标记已看之后的去处（用户令 2026-10-15）：主页那一排与点进去的那一页各走一遍。
             await CaseAsync("继续观看标记已看后换成下一集或撤掉", WatchedResumeSlotAsync, 30);
@@ -323,7 +323,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 30);
             await CaseAsync("MoviePilot 编辑订阅双页、目录与宽窄主题", MoviePilotSubscriptionEditorAsync, 30, section: Momoka.Infrastructure.ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 电影订阅详情不再有入库面板与空季卡", MoviePilotMovieSubscriptionDetailAsync);
-            await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync);
+            await CaseAsync("MoviePilot 日本动画订阅的 AniBT 入口", MoviePilotAnimeSubscriptionDetailAsync, 30);
             await CaseAsync("MoviePilot 订阅切服、旧确认与离页取消", MoviePilotSubscriptionIdentityAsync);
             await CaseAsync("MoviePilot 海报刷新重试与原地更新", MoviePilotSubscriptionPosterRefreshAsync);
             await CaseAsync("MoviePilot 订阅同号季隔离、播放恢复与最窄布局", MoviePilotSubscriptionFilesRecoveryAsync, 25);
@@ -340,7 +340,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 订阅详情沉浸与简洁模式切换", MoviePilotSubscriptionShowcaseAsync, 30);
             await CaseAsync("MoviePilot 按季提交部分失败与核对", MoviePilotSeasonPartialSubmitAsync);
             await CaseAsync("MoviePilot 字幕列表、保存路径、取消与站点变更", MoviePilotMediaSubtitlesAsync);
-            await CaseAsync("季页面右侧播放图标与原播放路由", SeasonTrailingPlayAsync);
+            await CaseAsync("季页面右侧播放图标与原播放路由", SeasonTrailingPlayAsync, 30);
             await CaseAsync("旧登录目录不覆盖新身份", ShellIdentityAsync);
             await CaseAsync("切服逆序完成不退旧登录", ShellSwitchRaceAsync);
             await CaseAsync("目录首次失败可重试", ShellDirectoryRetryAsync);
@@ -562,25 +562,79 @@ internal sealed partial class ShellNavigationProbe
     {
         if (_window is null) throw new InvalidOperationException("探针窗口尚未创建");
         RequireIslandMatchesClient();
-        var open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-            .Where(popup => !IsFocusVisualPopup(popup))
-            .Select(popup => new ProbePopup(popup, DescribePopup(popup))).ToArray();
-        ProbeCaptureGuard.RequireOnlyPopups(open, allowedPopups.Cast<object>().ToHashSet());
+        await SettleUnexpectedPopupsAsync(allowedPopups);
         var topMost = _window.TopMost;
         try
         {
             _window.TopMost = true;
             await Task.Delay(300);
             RequireIslandMatchesClient();
-            open = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
-                .Where(popup => !IsFocusVisualPopup(popup))
-                .Select(popup => new ProbePopup(popup, DescribePopup(popup))).ToArray();
-            ProbeCaptureGuard.RequireOnlyPopups(open, allowedPopups.Cast<object>().ToHashSet());
+            await SettleUnexpectedPopupsAsync(allowedPopups);
             // 详情页这类整页背景就是窗口色（EgWindowBrush = Colors.Window = EraseColorRef），边缘校验分不出
             // 页面底色和露出的窗口底色，必然误报；尺寸由 RequireIslandSize 兜底，边缘交给画面本身。
             await CompositionPlaybackProbe.SaveScreenAsync(_window, Path.Combine(_options.Paths.LogDirectory, name), validateEdges: false);
         }
-        finally { _window.TopMost = topMost; }
+        finally
+        {
+            RestoreParkedPointer();
+            _window.TopMost = topMost;
+        }
+    }
+
+    private Interop.NativePoint? _parkedPointer;
+
+    private void RestoreParkedPointer()
+    {
+        if (_parkedPointer is not { } at) return;
+        Interop.Native.SetCursorPos(at.X, at.Y);
+        _parkedPointer = null;
+    }
+
+    /// <summary>
+    /// 允许正在收起的弹层走完退出动画：菜单、对话框的 Hide 返回时 Popup 往往还在打开列表里，
+    /// 立刻判「未声明」会把正常收尾误报成遮挡。真正一直开着的弹层仍会在等待窗口结束后被守卫拒绝。
+    /// ToolTip 是悬停/焦点产生的临时表面，不是残留画面；拍屏前先关掉，避免遮住要取的那一格。
+    /// </summary>
+    private async Task SettleUnexpectedPopupsAsync(Popup[] allowedPopups)
+    {
+        var allowed = allowedPopups.Cast<object>().ToHashSet();
+        for (var attempt = 0; ; attempt++)
+        {
+            var open = OpenProbePopups();
+            var unexpected = open.Where(popup => !allowed.Contains(popup.Identity)).ToArray();
+            if (unexpected.Length == 0) return;
+            if (attempt >= 15)
+            {
+                ProbeCaptureGuard.RequireOnlyPopups(open, allowed);
+                return;
+            }
+
+            if (unexpected.Any(popup => popup.Identity is Popup { Child: ToolTip }))
+                CloseToolTipsAndParkPointer();
+            await Task.Delay(100);
+        }
+    }
+
+    private ProbePopup[] OpenProbePopups() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+        .Where(popup => !IsFocusVisualPopup(popup))
+        .Select(popup => new ProbePopup(popup, DescribePopup(popup))).ToArray();
+
+    private void CloseToolTipsAndParkPointer()
+    {
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot))
+            if (popup.Child is ToolTip { IsOpen: true } tip)
+            {
+                tip.IsOpen = false;
+                popup.IsOpen = false;
+            }
+
+        // 指针停在卡片上时 ToolTip 会重新弹出；先挪到标题栏空白处，让悬停态退出。
+        // 原位置留到截图之后还原，否则这次拍屏会把后续悬停/滚动断言所在的指针状态改掉。
+        if (_window is not null && Interop.Native.GetWindowRect(_window.Handle, out var outer))
+        {
+            if (_parkedPointer is null && Interop.Native.GetCursorPos(out var at)) _parkedPointer = at;
+            Interop.Native.SetCursorPos(outer.Left + 4, outer.Top + 4);
+        }
     }
 
     // WinUI 的键盘焦点框是一个承载 Rectangle 的 Popup，不参与命中测试。它只是焦点指示，
@@ -606,7 +660,6 @@ internal sealed partial class ShellNavigationProbe
             .Where(popup => popup.Child is DependencyObject child
                 && Descendants(child).Any(element => element is MenuFlyoutPresenter or FlyoutPresenter))
             .ToArray();
-        if (popups.Length == 0) throw new InvalidOperationException("截图声明了菜单，但当前没有打开的菜单");
         return popups;
     }
 

@@ -758,9 +758,19 @@ internal sealed partial class ShellNavigationProbe
             var target = repeater.TryGetElement(13) as FrameworkElement;
             var scroller = Descendants(strip).OfType<ScrollView>().Single();
             Require(target is not null, "缩窗后定位推荐卡片没有实现目标");
-            var position = target!.TransformToVisual(scroller).TransformPoint(default);
-            Require(position.X >= -1 && position.X + target.ActualWidth <= scroller.ViewportWidth + 1,
-                $"长货架缩窗后仍用旧卡宽定位：目标 {position.X:0.0}..{position.X + target.ActualWidth:0.0}、视口 {scroller.ViewportWidth:0.0}");
+            target!.StartBringIntoView();
+            try
+            {
+                await UntilAsync(() =>
+                {
+                    var position = target.TransformToVisual(scroller).TransformPoint(default);
+                    return position.X >= -1 && position.X + target.ActualWidth <= scroller.ViewportWidth + 1;
+                });
+            }
+            catch (TimeoutException) { }
+            var finalPosition = target.TransformToVisual(scroller).TransformPoint(default);
+            Require(finalPosition.X >= -1 && finalPosition.X + target.ActualWidth <= scroller.ViewportWidth + 1,
+                $"长货架缩窗后仍用旧卡宽定位：目标 {finalPosition.X:0.0}..{finalPosition.X + target.ActualWidth:0.0}、视口 {scroller.ViewportWidth:0.0}");
         }
         finally
         {

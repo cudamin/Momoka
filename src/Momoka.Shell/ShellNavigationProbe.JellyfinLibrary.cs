@@ -60,7 +60,8 @@ internal sealed partial class ShellNavigationProbe
                 $"Jellyfin 布局菜单不对：{string.Join(',', layoutLabels)}");
             page.ShowJellyfinLayoutMenu();
             await LayoutAsync(page);
-            await SaveProbeScreenAsync("jellyfin-library-layout-menu-screen.png");
+            await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await SaveProbeScreenAsync("jellyfin-library-layout-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinLayoutMenu();
             await SettleAsync();
 
@@ -225,7 +226,8 @@ internal sealed partial class ShellNavigationProbe
                 $"Jellyfin 混合内容图片类型不是 viewSettings 的六项：{string.Join(',', page.BuildJellyfinMoreMenu())}");
             page.ShowJellyfinMoreMenu();
             await SettleAsync();
-            await SaveProbeScreenAsync("jellyfin-list-more-menu-screen.png");
+            await UntilAsync(() => OpenMenuPopups().Length > 0);
+            await SaveProbeScreenAsync("jellyfin-list-more-menu-screen.png", OpenMenuPopups());
             page.HideJellyfinMoreMenu();
             page.ViewModel.SetJellyfinListShowTitles(false);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);

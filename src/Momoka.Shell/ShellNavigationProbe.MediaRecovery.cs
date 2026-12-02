@@ -53,7 +53,7 @@ internal sealed partial class ShellNavigationProbe
                 dialog.Hide();
                 await SettleAsync();
                 Require(!shown.IsCompleted && !dialog.IsPrimaryButtonEnabled, "识别写入仍在飞时关闭了弹窗或允许重复提交");
-                await SaveProbeScreenAsync(prefix + "-pending-screen.png");
+                await SaveProbeScreenAsync(prefix + "-pending-screen.png", PopupContaining(dialog));
                 pending.TrySetResult(true);
                 await shown;
                 Require(dialog.Touched && calls == 2, "匿名确认后未关闭识别弹窗或重复保存");
@@ -122,7 +122,7 @@ internal sealed partial class ShellNavigationProbe
             dialog.Hide();
             await SettleAsync();
             Require(!shown.IsCompleted && !dialog.IsPrimaryButtonEnabled, "飞牛写入仍在飞时关闭或允许重复保存");
-            await SaveProbeScreenAsync("fnnas-metadata-pending-screen.png");
+            await SaveProbeScreenAsync("fnnas-metadata-pending-screen.png", PopupContaining(dialog));
             pending.TrySetResult(true);
             await shown;
             Require(dialog.Changed && dialog.Edit.Name == "保留飞牛草稿" && calls == 2, "飞牛确认后未关闭或错误发布草稿");

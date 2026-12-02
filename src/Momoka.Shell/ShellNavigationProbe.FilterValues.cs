@@ -58,7 +58,7 @@ internal sealed partial class ShellNavigationProbe
                     var scroll = Descendants(surface).OfType<ScrollViewer>().Single(value => value.Name == "FilterValuesScroll");
                     var footer = Descendants(surface).OfType<HyperlinkButton>().Single();
                     var options = Descendants(surface).OfType<CheckBox>().ToArray();
-                    await SaveProbeScreenAsync($"filter-values-{size.Width}-opened-screen.png", PopupContaining(surface));
+                    await SaveProbeScreenAsync($"filter-values-{size.Width}-opened-screen.png", OpenMenuPopups());
                     Require(options.Length == 30 && options.All(value => value.ActualWidth > surface.ActualWidth - 24),
                         $"复选行没有填满弹层：数量{options.Length}，VM={row.Values.Count}，行宽{string.Join(',', options.Take(3).Select(value => value.ActualWidth))}，表面{surface.ActualWidth}");
                     Require(scroll.ScrollableHeight > 0 && footer.ActualHeight >= 32, "滚动区域或全选入口不可达");
@@ -68,7 +68,7 @@ internal sealed partial class ShellNavigationProbe
                     toggle!.Toggle();
                     await LayoutAsync(surface);
                     Require(selection.Years.SequenceEqual(new[] { "2026" }) && changes == before + 1, "勾选没有单次写入当前年份");
-                    await SaveProbeScreenAsync($"filter-values-{size.Width}-screen.png", PopupContaining(surface));
+                    await SaveProbeScreenAsync($"filter-values-{size.Width}-screen.png", OpenMenuPopups());
                     scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
                     await LayoutAsync(surface);
                     Require(scroll.VerticalOffset > 0 && footer.ActualHeight >= 32, "滚到底后全选消失");
@@ -84,7 +84,7 @@ internal sealed partial class ShellNavigationProbe
                             Require(BrushColor(rectangle.Fill) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框没有跟随当前主题：" + theme.Id);
                             Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
                             await LayoutAsync(surface);
-                            await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", PopupContaining(surface));
+                            await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
                         }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
                     Require(invoke is not null, "全选没有 UIA Invoke 入口");

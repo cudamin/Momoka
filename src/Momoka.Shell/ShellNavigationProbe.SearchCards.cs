@@ -143,7 +143,7 @@ internal sealed partial class ShellNavigationProbe
                 await MoviePilotResourceSortMenuAsync(resourceView, browser, rows, width);
                 var filterDialog = resourceView.OpenAdvancedFilters();
                 await LayoutAsync(filterDialog);
-                await SaveProbeScreenAsync($"mp-search-filters-{width}-screen.png");
+                await SaveProbeScreenAsync($"mp-search-filters-{width}-screen.png", PopupContaining(filterDialog));
                 filterDialog.Hide();
                 resourceView.ClosePopups();
                 await Task.Delay(250);

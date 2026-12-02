@@ -58,7 +58,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => vm.Rows.Count == 1 && vm.Rows[0].History.Id == 2);
             Require(vm.SelectedCount == 1 && original.Where(row => row.History.Id != 2).All(row => !row.Selected),
                 "搜索没有保留当前匹配选择，或筛掉的资源仍授权整理");
-            await SaveProbeScreenAsync("mp-series-search-filtered-screen.png");
+            await SaveProbeScreenAsync("mp-series-search-filtered-screen.png", PopupContaining(picker));
             await EnterAsync("");
             await UntilAsync(() => vm.Rows.Count == 6);
             Require(vm.SelectedCount == 1 && ReferenceEquals(original[1], vm.Rows[1]),
@@ -69,7 +69,7 @@ internal sealed partial class ShellNavigationProbe
             await ChooseAsync("StatusFilterButton", "StatusFilterMenu", "StatusFailed");
             Require(vm.Rows.Count == 0 && vm.EmptyVisibility == Visibility.Visible && vm.SelectedCount == 0 && !picker.IsPrimaryButtonEnabled,
                 "失败筛选零结果没有空态或仍能整理成功记录");
-            await SaveProbeScreenAsync("mp-series-search-empty-screen.png");
+            await SaveProbeScreenAsync("mp-series-search-empty-screen.png", PopupContaining(picker));
             await ChooseAsync("StatusFilterButton", "StatusFilterMenu", "StatusAll");
             Require(vm.Rows.Count == 6 && vm.SelectedCount == 0, "全部状态没有恢复未选择资源");
             vm.SetSelected([vm.Rows[1]], true);
@@ -104,12 +104,12 @@ internal sealed partial class ShellNavigationProbe
             var groupSelect = Descendants(list).OfType<Button>().Single(button => button.Name == "SelectSeriesResourceGroup");
             InvokeGroup(groupSelect);
             Require(vm.SelectedCount == 6 && vm.Rows.All(row => row.Selected), "折叠状态的全选本组没有选择实际成员");
-            await SaveProbeScreenAsync("mp-series-group-collapsed-screen.png");
+            await SaveProbeScreenAsync("mp-series-group-collapsed-screen.png", PopupContaining(picker));
             InvokeGroup(groupToggle);
             await LayoutAsync(picker);
             Require(vm.SelectedCount == 6 && Descendants(list).OfType<CheckBox>().Where(box => box.Name == "SelectSeriesResource")
                 .All(box => box.IsChecked == true), "展开分组没有恢复原生行选择或复选框状态");
-            await SaveProbeScreenAsync("mp-series-group-expanded-screen.png");
+            await SaveProbeScreenAsync("mp-series-group-expanded-screen.png", PopupContaining(picker));
             await ChooseAsync("ResourceViewButton", "ResourceViewMenu", "ViewList");
             Require(!vm.Grouped && vm.SelectedCount == 6 && ReferenceEquals(list.ItemsSource, vm.Rows), "返回列表模式丢失当前选择或仍显示分组头");
             InvokeSeriesButton(picker, "ToggleResourceSelection");
@@ -121,7 +121,8 @@ internal sealed partial class ShellNavigationProbe
                     ThemeHost.Apply(theme.Id);
                     await LayoutAsync(picker);
                     await OpenAsync("ResourceSortButton", "ResourceSortMenu");
-                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png", OpenMenuPopup());
+                    await SaveProbeScreenAsync($"mp-series-menu-{theme.Id}-screen.png",
+                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
                     await CloseAsync(Get<MenuFlyout>(picker, "ResourceSortMenu"), () => Get<MenuFlyout>(picker, "ResourceSortMenu").Hide());
                 }
             }
@@ -164,7 +165,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(selected.Focus(FocusState.Keyboard), $"{menu} 的已选项不可用键盘聚焦");
                     await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(selected.XamlRoot), selected));
                     Require(flyout.IsOpen, $"{menu} 聚焦时意外收起");
-                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png", OpenMenuPopup());
+                    await SaveProbeScreenAsync($"mp-series-{menu}-{width}-screen.png",
+                        [.. OpenMenuPopups(), .. PopupContaining(picker)]);
                     await CloseAsync(flyout, () => flyout.Hide());
                 }
             }

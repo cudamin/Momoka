@@ -85,6 +85,9 @@ function Read-Checks([string]$JsonPath) {
     } catch {
         throw "探针报告不是合法 JSON：$JsonPath；$($_.Exception.Message)"
     }
+    # PowerShell 7 把 JSON 的 [] 读成 $null；空报告与「不是数组」必须分开报，
+    # 否则自测与真实运行都会把「没执行任何检查」误报成格式错误。
+    if ($null -eq $data) { throw "探针报告没有执行任何检查：$JsonPath" }
     if ($data -isnot [System.Array]) { throw "探针报告必须是检查数组：$JsonPath" }
     if ($data.Count -eq 0) { throw "探针报告没有执行任何检查：$JsonPath" }
     $checks = @()
@@ -362,7 +365,13 @@ function Invoke-Run([string[]]$Selected) {
     [IO.Directory]::CreateDirectory($logRoot) | Out-Null
     $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue |
         ForEach-Object { $_.FullName })
-    $arguments = @('--probe-shell', '--probe-section', ($Selected -join ','), $screenArgument)
+    # 全量走无 --probe-section 的默认入口：应用只在没选分区时把 defaultOff 用例记为
+    # 「默认不跑」。显式把 26 个分区全列上会绕过这条判定，把商店预告等长期既有红拖进全量。
+    $arguments = if ($Selected.Count -eq $allSections.Count) {
+        @('--probe-shell', $screenArgument)
+    } else {
+        @('--probe-shell', '--probe-section', ($Selected -join ','), $screenArgument)
+    }
     Write-Host ("运行：{0} {1}" -f $target, ($arguments -join ' '))
     # Windows PowerShell 5.1 的 ProcessStartInfo 没有 ArgumentList；用 Arguments 组装命令行时
     # 逐项转义，--screen=-2 才能作为一个完整参数交给 Momoka（PowerShell 的 & 会把它拆开）。
@@ -423,7 +432,7 @@ if ($Mode -eq 'selftest') {
         try {
             $script:ArchiveDirectory = Join-Path $testRoot ('archive-' + $Name)
             $script:Baseline = $FixtureBaseline
-            $code = Invoke-RunAnalysis @{ Directory = $Directory; ExitCode = $HostExitCode } $Name @('shell')
+            $code = Invoke-RunAnalysis @{ Directory = $Directory; ExitCode = $HostExitCode; Screen = ''; ExpectPrimary = $false } $Name @('shell')
             Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$script:ArchiveDirectory"
             $summary = Get-Content -LiteralPath (Join-Path $script:ArchiveDirectory 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
             Check ($summary.hostExitCode -eq $HostExitCode -and
@@ -483,7 +492,7 @@ if ($Mode -eq 'selftest') {
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
     try {
-        Invoke-RunAnalysis @{ Directory = $empty; ExitCode = 0 } 'empty-run' @('shell')
+        Invoke-RunAnalysis @{ Directory = $empty; ExitCode = 0; Screen = ''; ExpectPrimary = $false } 'empty-run' @('shell')
         throw '空检查报告被运行门禁误判通过。'
     } catch {
         Check ($_.Exception.Message.Contains('探针报告没有执行任何检查')) '空检查报告必须因缺少执行证据而被拒绝。'

@@ -72,7 +72,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗资源清单被压没");
                 Require(selectionAction.ActualWidth > 30 &&
                     Get<TextBlock>(picker, "SelectedResourcesCount").ActualWidth > 30, "窄窗的选择工具不可见");
-                await SaveProbeScreenAsync($"mp-series-reorganize-{width}-screen.png");
+                await SaveProbeScreenAsync($"mp-series-reorganize-{width}-screen.png", PopupContaining(picker));
             }
             ResizeInspect(760, 960);
             foreach (var theme in Momoka.Theming.UiThemes.All)
@@ -87,7 +87,7 @@ internal sealed partial class ShellNavigationProbe
                 var close = Descendants(picker).OfType<Button>().Single(button => button.Name == "CloseButton");
                 Require(primary.Background is SolidColorBrush actionBrush && close.Background is SolidColorBrush closeBrush &&
                     actionBrush.Color != closeBrush.Color, "批量整理与取消使用相同背景，主要操作不清晰");
-                await SaveProbeScreenAsync($"mp-series-reorganize-{theme.Id}-screen.png");
+                await SaveProbeScreenAsync($"mp-series-reorganize-{theme.Id}-screen.png", PopupContaining(picker));
             }
             picker.ViewModel.ClearSelection();
             picker.ViewModel.SetSelected([picker.ViewModel.Rows[0]], true);

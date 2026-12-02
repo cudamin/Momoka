@@ -1764,7 +1764,8 @@ public sealed partial class HomeViewModel : PageViewModel
     {
         if (card.IsNavigation)
         {
-            if (_active && _moviePilotLibraries.Values.Any(entry => ReferenceEquals(entry.Card, card))) card.OpenNavigation();
+            if (_active && (card.Item.Id.StartsWith(LocalLibraryRequest.Prefix, StringComparison.Ordinal)
+                || _moviePilotLibraries.Values.Any(entry => ReferenceEquals(entry.Card, card)))) card.OpenNavigation();
             return;
         }
         if (_actions is null || !Live || !card.IsCurrent) return;

@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
+using Momoka.Diagnostics;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Windows.Foundation;
@@ -340,6 +341,11 @@ internal sealed partial class ShellNavigationProbe
             var vm = page.ViewModel;
             await UntilAsync(() => page.IsReady && vm.AudioTracks.Count > 3 && vm.SelectedAudio is not null);
             await ResizeResponsiveAsync(page, 1280, 900);
+            await LayoutAsync(page);
+            // 角标艺术图是异步解码的：先让它进树并布完，否则第一次量到的是还没让出右栏的旧宽度，
+            // 快速开关后右栏才收到图片宽度，看起来就像展开把选择框压窄了。
+            try { await UntilAsync(() => Get<Image>(page, "CornerArt") is { Visibility: Visibility.Visible, ActualWidth: > 0 }, 80); }
+            catch (TimeoutException) { Log.Info("文件选项", "角标艺术图未在等待窗口内就绪，按当前布局继续量取"); }
             await LayoutAsync(page);
             var audio = Get<EgPicker>(page, vm.IsCompact ? "AudioPicker" : "ColumnAudioPicker");
             void RecordPicker(string stage)

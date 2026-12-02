@@ -116,12 +116,14 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<MenuFlyout>(page, "_storeTrailerTracksMenu").Items.Count == 2, "字幕菜单没有关闭与实际字幕轨");
             Get<MenuFlyout>(page, "_storeTrailerTracksMenu").Hide();
             await Task.Delay(300);
+            // 菜单收起有动画，截图时可能还留在弹层列表里；这时菜单是本次用例自己打开的，
+            // 明确声明即可，不把「还没收完」误报成未声明弹层。
+            await SaveProbeScreenAsync("store-trailer-decoded-screen.png", OpenMenuPopups());
             foreach (var button in Get<CommandBar>(page, "StoreTrailerControls").PrimaryCommands.OfType<AppBarButton>())
             {
                 Require(!string.IsNullOrWhiteSpace(AutomationProperties.GetAutomationId(button)), "预告控制缺少UIA标识");
                 Require(button.ActualWidth == 40 && button.ActualHeight == 40 && button.CornerRadius.TopLeft == 20, "预告控制不是40圆形");
             }
-            await SaveProbeScreenAsync("store-trailer-decoded-screen.png");
             Call(page, "OnStoreTrailerPause", Get<AppBarButton>(page, "StoreTrailerPause"), new RoutedEventArgs());
             await UntilAsync(() => player.PlaybackSession.PlaybackState == MediaPlaybackState.Paused);
             Field(page, "_storeTrailerScrollPaused", true);

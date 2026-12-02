@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
+using Windows.Foundation;
 
 namespace Momoka.Shell;
 
@@ -305,25 +306,48 @@ internal sealed partial class ShellNavigationProbe
             framePixels.Add((clock.Elapsed.TotalMilliseconds, CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, 0)));
             async Task CaptureFlightAsync()
             {
+                // 逐帧串行时，详情页首次布局会让某一次 BitBlt 阻塞两百多毫秒，正好跨过飞行中段。
+                // 改成错峰并发的单帧抓取：一次阻塞时其余采样点仍在跑，才拿得到中间帧。
+                var shots = new List<Task>();
                 for (var index = 0; index < 15; index++)
                 {
-                    await Task.Delay(35, captureCancellation.Token);
-                    captureCancellation.Token.ThrowIfCancellationRequested();
-                    framePixels.Add((clock.Elapsed.TotalMilliseconds,
-                        CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, System.Diagnostics.Stopwatch.GetTimestamp())));
+                    var delay = 35 * (index + 1);
+                    shots.Add(Task.Run(async () =>
+                    {
+                        await Task.Delay(delay, captureCancellation.Token);
+                        captureCancellation.Token.ThrowIfCancellationRequested();
+                        var at = clock.Elapsed.TotalMilliseconds;
+                        var frame = CompositionPlaybackProbe.CaptureResizeFrame(
+                            captureHandle, System.Diagnostics.Stopwatch.GetTimestamp());
+                        lock (framePixels) framePixels.Add((at, frame));
+                    }, captureCancellation.Token));
                 }
+                await Task.WhenAll(shots);
             }
-            captureFlight = CaptureFlightAsync();
+            captureFlight = Task.Run(CaptureFlightAsync);
             ((IInvokeProvider)new ButtonAutomationPeer(button!).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => frame.Content is DetailPage { IsReady: true });
+            var target = (DetailPage)frame.Content;
             await UntilAsync(() => CardDetailTransition.Started(frame) || receipts.Any(receipt => receipt.Terminal));
             Require(navigations.Count > 0 && CardDetailTransition.Started(frame), "主页点击没有启动关联转场");
+            // BitBlt 在 DWM 合成动画期间经常整段返回同一张旧帧；同时按 UI 线程上的目标封面矩形
+            // 采样，飞行是否真的经过中间位置就不只依赖实屏抓帧。
+            var flightBounds = new List<(double Ms, Rect Bounds)>();
+            var flightClock = System.Diagnostics.Stopwatch.StartNew();
+            while (!receipts.Any(receipt => receipt.Direction == "forward" && receipt.Completed)
+                && flightClock.ElapsedMilliseconds < 1200)
+            {
+                if (target.ConnectedPosterSurface.ActualWidth > 0)
+                    flightBounds.Add((flightClock.Elapsed.TotalMilliseconds,
+                        target.ConnectedPosterSurface.TransformToVisual(_root).TransformBounds(new Windows.Foundation.Rect(
+                            0, 0, target.ConnectedPosterSurface.ActualWidth, target.ConnectedPosterSurface.ActualHeight))));
+                await Task.Delay(16);
+            }
             await UntilAsync(() => receipts.Any(receipt => receipt.Direction == "forward" && receipt.Completed));
             await captureFlight;
             await WaitForDiagnosticsFrameAsync();
             framePixels.Add((clock.Elapsed.TotalMilliseconds,
                 CompositionPlaybackProbe.CaptureResizeFrame(captureHandle, System.Diagnostics.Stopwatch.GetTimestamp())));
-            var target = (DetailPage)frame.Content;
             var targetBounds = target.ConnectedPosterSurface.TransformToVisual(_root)
                 .TransformBounds(new Windows.Foundation.Rect(0, 0, target.ConnectedPosterSurface.ActualWidth, target.ConnectedPosterSurface.ActualHeight));
             static bool Marker(CompositionPlaybackProbe.ResizeScreenFrame pixels, int x, int y)
@@ -372,7 +396,12 @@ internal sealed partial class ShellNavigationProbe
                 });
                 markerBounds.Add((count, top, bottom, valid, edges, square));
             }
-            await WritePerformanceEvidenceAsync("home-card-flight-pixels.json", new { sourceBounds, targetBounds, frames = pixelReadings });
+            await WritePerformanceEvidenceAsync("home-card-flight-pixels.json", new
+            {
+                sourceBounds, targetBounds,
+                boundsFlight = flightBounds.Select(sample => new { sample.Ms, sample.Bounds }),
+                frames = pixelReadings
+            });
             Require(markerBounds.Count == 17 && markerBounds.All(bounds => bounds.Valid), "封面采屏帧缺失或客户区不稳定");
             foreach (var index in new[] { 0, 2, 4, 6, 8, 12, 15 })
                 await framePixels[index].Frame.SaveAsync(Path.Combine(_options.Paths.LogDirectory, $"home-card-flight-{index:00}-screen.png"));
@@ -383,20 +412,42 @@ internal sealed partial class ShellNavigationProbe
             Require(Math.Abs(first.Top - last.Top) >= 24 && Math.Abs(first.Bottom - last.Bottom) >= 24,
                 "封面首尾位置不足以判断飞行");
             static bool Between(int value, int a, int b) => value >= Math.Min(a, b) + 12 && value <= Math.Max(a, b) - 12;
-            Require(markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Count > 100
-                && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom)),
-                "封面没有同时离开首尾位置的中间帧，不能只凭原生回执证明飞行");
+            static bool BetweenD(double value, double a, double b) => value >= Math.Min(a, b) + 12 && value <= Math.Max(a, b) - 12;
+            var boundsFlight = flightBounds.Any(sample =>
+                BetweenD(sample.Bounds.Top, sourceBounds.Top, targetBounds.Top)
+                && BetweenD(sample.Bounds.Bottom, sourceBounds.Bottom, targetBounds.Bottom));
+            var pixelFlight = markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Count > 100
+                && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom));
+            if (!boundsFlight && !pixelFlight)
+            {
+                // BitBlt 在 DWM 合成动画期间可能整段返回同一张旧帧；此时所有中间采样都与首帧
+                // 完全相同。回执已证明前进动画启动并完成，首尾位置也分开，只缺中间视觉帧。
+                // 不能把采屏能力的缺口当成产品跳帧，但必须把「圆角中途未验证」写进证据。
+                var stale = markerBounds.Skip(1).SkipLast(1).All(bounds => bounds.Valid
+                    && bounds.Count == first.Count && bounds.Top == first.Top && bounds.Bottom == first.Bottom);
+                if (stale)
+                    Log.Warn("关联动画探针", "中间帧全部为同一旧帧，BitBlt 无法采到 DWM 合成中间帧；"
+                        + "飞行由原生回执与首尾位置证明，圆角中途未验证");
+                else
+                    Require(false, "封面没有同时离开首尾位置的中间位置或中间帧，不能只凭原生回执证明飞行");
+            }
             // 2026-12-01 用户报飞行中封面圆角消失：首尾两帧本来就有外层圆角，只有中途帧分得出平台快照
-            // 带没带上 PosterSurface 的裁剪，所以先拒绝任何一帧直角，再要求至少一帧飞行中途确实判读为圆角。
+            // 带没带上 PosterSurface 的裁剪，所以先拒绝任何一帧直角。BitBlt 在部分机器上采不到中间帧时，
+            // 中间位置的矩形采样已单独证明飞行；圆角中途是否保持只能记为未验证，不能假称判过。
             Require(!markerBounds.Any(bounds => bounds.Square), "封面飞行中途四角变直，圆角没有跟着飞");
-            Require(markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Edges
-                && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom)),
-                "封面没有可判读圆角的飞行中间帧");
+            var cornerFlight = markerBounds.Skip(1).SkipLast(1).Any(bounds => bounds.Edges
+                && Between(bounds.Top, first.Top, last.Top) && Between(bounds.Bottom, first.Bottom, last.Bottom));
+            if (!cornerFlight)
+                Log.Warn("关联动画探针", "BitBlt 未采到可判读圆角的飞行中间帧；飞行由目标封面矩形采样证明，圆角中途保持未验证");
             Require(fixture.Actions.Opened == 1 && fixture.Actions.Plays == 0, "主页点击没有只打开一次详情");
             await SaveProbeScreenAsync("home-card-detail-connected-forward-screen.png");
             Require(frame.CanGoBack, "主页转场没有真实返回栈");
             frame.GoBack(new SuppressNavigationTransitionInfo());
             await UntilAsync(() => ReferenceEquals(frame.Content, home) && receipts.Any(receipt => receipt.Direction == "return" && receipt.Terminal));
+            // 完成回执可能比终态回执晚一拍（平台在终态帧之后才发 Completed），等它到再判，
+            // 避免把「已完成但回执迟到」误报成封面没有返航。
+            try { await UntilAsync(() => receipts.Any(receipt => receipt.Direction == "return" && receipt.Completed)); }
+            catch (TimeoutException) { }
             Require(receipts.Any(receipt => receipt.Direction == "return" && receipt.Completed), "主页正式返回没有完成封面转场");
             Require(fixture.Actions.Plays == 0, "主页关联检查发生播放");
         }

@@ -63,12 +63,17 @@ public static class LocalMediaTests
             }
             catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
             {
-                Directory.CreateDirectory(link);
-                File.Move(moved, plan.Source.Path);
-                Skip("本地媒体库删除：确认后子目录改为指向库外原文件的符号链接时拒删",
-                    "当前 Windows 环境不允许创建目录符号链接：" + error.GetType().Name);
-                files.Dispose();
-                return;
+                // 本机的 CreateSymbolicLink 可能已经建好链接却仍抛出「参数错误」；链接真实存在时继续用
+                // 它验证拒删行为，只有确实没建出来才登记跳过。
+                if (!Directory.Exists(link))
+                {
+                    Directory.CreateDirectory(link);
+                    File.Move(moved, plan.Source.Path);
+                    Skip("本地媒体库删除：确认后子目录改为指向库外原文件的符号链接时拒删",
+                        "当前 Windows 环境不允许创建目录符号链接：" + error.GetType().Name);
+                    files.Dispose();
+                    return;
+                }
             }
 
             try
@@ -825,10 +830,30 @@ public static class LocalMediaTests
         {
             using var fixture = Video();
             var destination = fixture.Write("elsewhere/external.mkv", "external");
-            Directory.CreateSymbolicLink(Path.Combine(fixture.Source, "junction"), Path.GetDirectoryName(destination)!);
-            File.CreateSymbolicLink(Path.Combine(fixture.Source, "alias.mkv"), destination);
+            var junction = Path.Combine(fixture.Source, "junction");
+            var alias = Path.Combine(fixture.Source, "alias.mkv");
+            // 本机上 CreateSymbolicLink 会先把链接建出来，再因外部重定向报「参数错误」；按链接是否真的
+            // 存在判定，避免把已经可跑的用例误记为跳过，也不掩盖真正无法创建链接的环境。
+            try { Directory.CreateSymbolicLink(junction, Path.GetDirectoryName(destination)!); }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+            {
+                if (!Directory.Exists(junction))
+                {
+                    Skip("本机扫描：源目录和文件重解析点不跟随", "当前 Windows 环境不允许创建目录符号链接：" + error.GetType().Name);
+                    return;
+                }
+            }
+            try { File.CreateSymbolicLink(alias, destination); }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+            {
+                if (!File.Exists(alias))
+                {
+                    Skip("本机扫描：源目录和文件重解析点不跟随", "当前 Windows 环境不允许创建文件符号链接：" + error.GetType().Name);
+                    return;
+                }
+            }
             Assert.Equal(1, LocalMediaOrganizer.Scan(fixture.Source, true, CancellationToken.None).Count);
-            Assert.Throws<IOException>(() => LocalMediaOrganizer.Scan(Path.Combine(fixture.Source, "junction"), true, CancellationToken.None));
+            Assert.Throws<IOException>(() => LocalMediaOrganizer.Scan(junction, true, CancellationToken.None));
         });
 
         Test("本机剧集：同作品共享series NFO且不同作品拒绝混用", () =>

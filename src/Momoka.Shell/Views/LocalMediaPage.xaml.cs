@@ -88,7 +88,7 @@ public sealed partial class LocalMediaPage : Page, IShellContent
     {
         if (ViewModel.Busy || sender is not FrameworkElement { Tag: LocalMediaRow row } || row.Attempted) return;
         ViewModel.CurrentRow = row;
-        LocalMediaCorrection.StartBringIntoView();
+        LocalMediaCorrection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
     }
     private async void OnRetryRecognition(object sender, RoutedEventArgs args)
     {

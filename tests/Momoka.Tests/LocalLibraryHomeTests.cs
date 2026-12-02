@@ -24,6 +24,17 @@ internal static class LocalLibraryHomeTests
                 "MP 同步只认自己的三把导航钥匙（电影／电视剧／旧汇总），别的来源一律不碰");
             Assert.True(Read("ViewModels/HomeViewModel.cs").Contains("SyncLocalLibraries();", StringComparison.Ordinal));
         });
+        Test("本地媒体库：首页卡片点击走导航，不落到播放分支", () =>
+        {
+            var source = Read("ViewModels/HomeViewModel.cs");
+            var start = source.IndexOf("internal void Open(CardItem card)", StringComparison.Ordinal);
+            Assert.True(start >= 0, "HomeViewModel.Open(CardItem) 必须存在");
+            var open = source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+            Assert.True(open.Contains("card.Item.Id.StartsWith(LocalLibraryRequest.Prefix", StringComparison.Ordinal),
+                "本地库卡片要在播放分支之前被认出");
+            Assert.True(open.Contains("card.OpenNavigation();", StringComparison.Ordinal),
+                "本地库卡片点击必须走导航，不能继续落到播放或服务器库查找");
+        });
         Test("本地媒体库：首页通知带访问归属并在离页退订", () =>
         {
             var page = Read("Views/HomePage.xaml.cs");

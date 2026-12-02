@@ -29,12 +29,14 @@ internal sealed partial class ShellNavigationProbe
         }
         throw new TimeoutException("Source-linked probe did not settle");
     }
-    private Task SaveProbeScreenAsync(string name)
+    private Task SaveProbeScreenAsync(string name, params object[] allowedPopups)
     {
         Captures++;
         return FailPendingCapture && name.Contains("pending", StringComparison.Ordinal)
             ? Task.FromException(new IOException("anonymous capture failure")) : Task.CompletedTask;
     }
+    // 无窗口边界没有真实弹层；生产探针声明弹层的调用在这里退化为空集合。
+    private static object[] PopupContaining(object element) => [];
     private static IEnumerable<FrameworkElement> Descendants(FrameworkElement element) =>
         element is IdentifyDialog dialog ? dialog.Candidates.Select(dialog.PickButton) : [];
     private static Button MetadataButton(ContentDialog dialog, string name) => new()

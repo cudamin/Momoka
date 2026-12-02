@@ -34,5 +34,7 @@ shell.png
 .zcode/
 # AI coding-tool session data is local user state, not project source.
 .opencode/
+# Codex 的本机 MCP 配置（写着开发机绝对路径，如 xamlmcp.exe），属本机状态而非项目源码
+.codex/
 # 本机沙箱构建的环境变量兜底（写死了本机用户路径），不入库
 envprobe.props

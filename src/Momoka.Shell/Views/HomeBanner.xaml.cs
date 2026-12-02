@@ -856,6 +856,17 @@ public sealed partial class HomeBanner : UserControl
             _restoringEntry = false;
             Rise();
         }
+        else
+        {
+            // 暖返回不重播入场：把上一次可能停在半途的字块直接落到终值，
+            // 否则页面缓存回来时标题/副标题会保持淡入中途的透明度。
+            StopMotion("text");
+            foreach (var (element, shift) in Steps())
+            {
+                element.Opacity = 1;
+                shift.Y = 0;
+            }
+        }
         Paint(slide.Picture);
         PaintLogo(slide);
         SyncRail();

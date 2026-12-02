@@ -106,7 +106,8 @@ internal sealed partial class ShellNavigationProbe
                 Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(services, seed)), "Plex 匿名详情导航失败");
                 page = (DetailPage)frame.Content;
                 page.AttachWindow(_window!);
-                await UntilAsync(() => page.IsReady && page.CurrentItem is not null);
+                await UntilAsync(() => page.IsReady && page.CurrentItem is not null
+                    && Math.Abs(page.ViewModel.PageWidth - width) < 0.6);
                 await LayoutAsync(page);
                 Require(!page.ViewModel.NoticeOpen && page.ViewModel.ToggleWatchedCommand.CanExecute(null),
                     "Plex 初次详情未成功或生成命令主体未就绪");

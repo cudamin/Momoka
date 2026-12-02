@@ -121,6 +121,10 @@ internal sealed partial class ShellNavigationProbe
             // Pixel capture can take longer than a three-second cycle. Capture stationary pixels
             // under a separate long dwell, then start and measure the actual short clock afterwards.
             banner.ApplyDwell(30);
+            // 上一张截图和指针归位可能还带着图层淡入/位移，先让当前帧落定再比像素，
+            // 否则会把过渡尾帧误判成停留期间的背景移动。
+            await UntilAsync(() => banner.Current?.Picture is not null && banner.FrontLayer.Opacity >= 0.99);
+            await Task.Delay(300);
 
             var samples = new List<double>();
             var picture = banner.FrontPicture;

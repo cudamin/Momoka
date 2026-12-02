@@ -44,7 +44,7 @@ internal static class CallerSourceContractTests
             Assert.Contains("ResizeProbeClient(1040, 800);", source);
             Assert.True(source.IndexOf("ResizeProbeClient(1040, 800);", StringComparison.Ordinal)
                 < source.IndexOf("menu.ShowAt(anchor);", StringComparison.Ordinal));
-            Assert.Contains("SaveProbeScreenAsync(\"anime-version-menu.png\")", source);
+            Assert.Contains("SaveProbeScreenAsync(\"anime-version-menu.png\", OpenMenuPopups())", source);
         });
         Program.AsyncCase("R042 实际 VM identify-only 有效预览零写，显式确认 Apply/Refresh 各一次", async _ =>
         {

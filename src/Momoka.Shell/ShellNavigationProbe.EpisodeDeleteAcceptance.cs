@@ -53,7 +53,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(dialog!.Records.Count == 2 && server.Writes == 0, "多版本或多历史未显示完整选择列表，或提前提交");
                     Require(server.HistoryReads - reads == 2, "选择窗重新读取了已核对候选");
                     await LayoutAsync(dialog);
-                    await SaveProbeScreenAsync($"mp-episode-delete-{scenario}-selection-1280.png");
+                    await SaveProbeScreenAsync($"mp-episode-delete-{scenario}-selection-1280.png", PopupContaining(dialog!));
                     if (scenario == "cancel")
                     {
                         await InvokeMediaCardDialogAsync(dialog, "CloseButton");
@@ -67,7 +67,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         ResizeInspect(760, 900);
                         await LayoutAsync(dialog);
-                        await SaveProbeScreenAsync("mp-episode-delete-versions-selection-760.png");
+                        await SaveProbeScreenAsync("mp-episode-delete-versions-selection-760.png", PopupContaining(dialog!));
                     }
                     await InvokeMediaCardDialogAsync(dialog, "PrimaryButton");
                     await UntilAsync(() => operation.IsCompleted || dialog.PrimaryButtonText.Length == 0);
@@ -75,7 +75,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         Require(dialog.CompletedResult is { NeedsReview: true } && ReferenceEquals(frame.Content, before),
                             "目标文件删除失败仍自动关闭或导航");
-                        await SaveProbeScreenAsync("mp-episode-delete-failed.png");
+                        await SaveProbeScreenAsync("mp-episode-delete-failed.png", PopupContaining(dialog!));
                         await InvokeMediaCardDialogAsync(dialog, "CloseButton");
                     }
                 }

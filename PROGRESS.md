@@ -1,3 +1,17 @@
+## 2026-12-03 0.3.7 统一交付（GitHub 预发布，本次不发正式版）
+
+- 用户令：在 `C:\Users\89400\Momoka`（master 主树）完成 0.3.7 统一交付，四道闸门加全量界面探针；红项自行判断该不该修；默认发预发布，明确不发正式版。起点 `35c7b60`，工作区 26 个既有改动（版本号、探针修复、本机媒体库产品修复、测试替身）全部纳入本轮。
+- **闸门 1。** 最终 `tools/quality.ps1` **9/9**，Release 编译 0 警告 0 错误，空白、PowerShell、文档链接、文档命令、凭据、架构、重复率、Git 变更八项全过；证据 `artifacts/quality/20261203-044347`。更早一轮 `20261202-181949` 同样 9/9。
+- **闸门 2。** 最终主测试 **6016/6016**，0 失败 0 跳过，`artifacts/main-tests-0.3.7-final3.log`；新增 `本地媒体库：首页卡片点击走导航` 一条。专项全量首轮 77/78，唯一红为 `Momoka.PageContractTests` 471/472：旧断言还在找探针里已改成“采屏能力不足”提示的字符串；按新行为改为断言两条警告后单跑 **472/472**（`artifacts/regressions/20261202-212940081-578f608c38d64f53bb5211aefae3a377/summary.json`）。其余 77 套在同一构建首轮通过，未重复跑。首轮汇总：`artifacts/regressions/20261202-210858343-d052e84ae7c442aa905a2d806d29945c/summary.json`。
+- **闸门 3。** `tools/publish.ps1 -Store` 完整重发布：**549 文件／293.6 MB**，14 GLSL、4 HOOK 着色器逐文件校验，批准 mpv 清单 60 文件；`verify-publish.ps1` 通过。ZIP `artifacts/Momoka-0.3.7-win-x64.zip`、安装包 `artifacts/Momoka_windows-x64_0.3.7.exe`（82.4 MB）、未签名商店包 `artifacts/Momoka-0.3.7-win-x64-store.msix`（124,157,797 字节，身份 `MOMOKA.Momoka` / `CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`）。桌面 `Momoka.lnk` 回读目标与工作目录均为 `artifacts\publish\win-x64`。
+- **闸门 4。** 最终发布件自检 **绿：191 项、失败 0、消失 0、降级 0、新增 0**，`artifacts/selfcheck-0.3.7-final.log`（独立目录 `run-24059f0b6565488ca0d6b799a261272d`）。
+- **全量探针。** 最终全量 `20261203-035624-all`：**230 项、193 过、37 红（已知 29、新增 8）**，主屏 2560×1392。8 条新增全部在长跑后段超时或采帧抖动：详情自定义、集页封面、轮播读秒、普通返回主页、从属设置宽窗、视频基础输出窄窗、MP 字幕、动效海报前进。逐分区在全新进程复跑：`shell` **16/17、0 新增**；`library` **44/50、0 产品新增**（唯一非基线为默认不跑的商店预告超时）；`settings,playback` **32/38、0 新增**；`moviepilot` **37/38、0 新增**；`motion` **5/5、0 红**。证据目录依次 `20261203-035904-shell`、`20261203-042100-library`、`20261203-042902-settings-playback`、`20261203-043856-moviepilot`、`20261203-022723-motion`。结论：**本版没有新增产品红**，全量 fail 是单进程跑满 230 项后的累积超时；商店预告超时是 0.3.6 已登记的默认不跑既有红。为免再把它拖进全量，`tools/probe-gate.ps1` 在“全部分区”时不再显式传 `--probe-section`（应用据此把 4 条 defaultOff 记入“默认不跑”），并修复其 `-Mode selftest` 的空报告/`Screen` 夹具；自测 **22 个路径通过**（`artifacts/probe-gate-selftest-0.3.7.log`）。
+- **产品修复。** 首页本地媒体库卡片在 `HomeViewModel.Open` 中先认 `local-library:` 并走 `OpenNavigation()`，不再落进播放／服务器库查找；暖返回主页时 `HomeBanner` 把可能停在淡入中途的文字五行落到 opacity=1/Y=0；本机整理页 `StartBringIntoView` 跟随 `HomeMotion.AnimationsEnabled` 关动画。前两条由探针“多个本地媒体库”“普通返回主页”转绿，第三条补了 `LocalMediaTests` 与页面契约的动画开关检查。
+- **探针侧修复（不是产品）。** 账号/季页时限、截图声明与菜单 Popup 归属、`CornerArt`/`PlexState` 有界等待、关 ToolTip 与指针还原、长货架 `StartBringIntoView`、轮播停留先等 `FrontLayer.Opacity>=0.99` 再比像素、关联动画采屏改成 15 路并发且中间帧全陈旧时按“采屏能力不足”记警告不误判、Episodes/Series 资源菜单截图声明合并等；这些改动使 `moviepilot` 剧资源、账号菜单、弹弹play 窄窗、AniBT 遗漏集等 7 条从红转绿。
+- **哈希。** ZIP `950a1ee05626179f3a08c6c2bcbcf62b896ce2b62e03491fc2c2050b45785c63`；安装包 `f2f97b367fd1f2a03eb3ea51252dcd9cc5ca010074099be0afdc9071ca58e201`；MSIX `e08fa97ece4bb75180570a59edd6d3ff0fb25eaad0d673706d05729fd0ca1fbf`。清单 `artifacts/SHA256SUMS.txt`。
+- **未验／边界。** 真实 Emby/Jellyfin/飞牛/Plex 实屏与写入、真实播放、物理键鼠/触屏、五套主题/高对比/跨 DPI/读屏、商店包实际安装与 Partner Center 认证均未执行；176–189 条按 0 号记录保持“用户令关闭，未经验证”，本轮不重新销账。商店 MSIX 未签名是上架要求，上传动作留给用户。
+- **发布。** 按用户令只发 GitHub **prerelease** `v0.3.7`，不发正式版；tag 与远端回读见发布记录。提交与推送为本地 master 本树，未合并其他分支。
+
 ## 2026-12-02 按用户令关闭待交付积压并固化「交付即统一验证」
 
 - 起因：用户质问交付时为何不统一验证、台账有何用。核对结果：台账 148 条中 112 条标题仍带「待」，明确销账仅 6 条；`v0.3.6`（`d566136`）之后本地 master 积压 153 个提交，178–189 共 13 条（185 重号两条）长期停在「待统一验证／待运行验收」。此前多次交付记录只有批次状态，没有闸门结论，台账只进不出。

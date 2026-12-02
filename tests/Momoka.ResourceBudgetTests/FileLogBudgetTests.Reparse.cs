@@ -21,7 +21,7 @@ internal static partial class FileLogBudgetTests
                 var sentinel = System.IO.Path.Combine(targetLogs, "app-20000101.log");
                 File.WriteAllText(sentinel, "protected-target");
                 File.SetLastWriteTimeUtc(sentinel, clock.Now.AddDays(-30).UtcDateTime);
-                Directory.CreateSymbolicLink(link, target);
+                CreateDirectoryLink(link, target);
                 try
                 {
                     Assert.True((File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0);
@@ -44,7 +44,7 @@ internal static partial class FileLogBudgetTests
             var link = System.IO.Path.Combine(directory.Path, FileLogFormat.Name(Day(clock), 0));
             File.WriteAllText(target, "protected-file-target");
             File.SetLastWriteTimeUtc(target, clock.Now.AddDays(-30).UtcDateTime);
-            File.CreateSymbolicLink(link, target);
+            CreateFileLink(link, target);
             try
             {
                 using var sink = NewSink(directory, clock, file: 128, total: 256);
@@ -87,7 +87,7 @@ internal static partial class FileLogBudgetTests
             Assert.True(typeof(FileLogSink).GetField("_current", members)!.GetValue(sink) is null);
             Console.WriteLine($"    rename preflight: handleClosed={handle.IsClosed}; attributes={File.GetAttributes(owned)}; owned={owned}; parked={parked}");
             Directory.Move(owned, parked); // Both absolute paths were checked inside this fixture.
-            Directory.CreateSymbolicLink(owned, target);
+            CreateDirectoryLink(owned, target);
             try
             {
                 clock.Advance(TimeSpan.FromDays(20)); // Real production maintenance, with an inert fixture timer.
@@ -115,5 +115,25 @@ internal static partial class FileLogBudgetTests
         Assert.True(BudgetDirectory.Owns(path));
         Assert.True(path.StartsWith(directory.Path + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
         return path;
+    }
+
+    // 本机的 CreateSymbolicLink 会先把链接建出来，再因外部重定向抛出参数错误或找不到文件。
+    // 链接真实存在时继续用真实重解析点验证拒写；确实没建出来才把原异常抛回去，不掩盖环境缺件。
+    private static void CreateDirectoryLink(string link, string target)
+    {
+        try { Directory.CreateSymbolicLink(link, target); }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+        {
+            if (!Directory.Exists(link)) throw;
+        }
+    }
+
+    private static void CreateFileLink(string link, string target)
+    {
+        try { File.CreateSymbolicLink(link, target); }
+        catch (Exception error) when (error is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+        {
+            if (!File.Exists(link)) throw;
+        }
     }
 }

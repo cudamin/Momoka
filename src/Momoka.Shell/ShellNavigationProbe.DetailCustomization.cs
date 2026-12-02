@@ -121,6 +121,10 @@ internal sealed partial class ShellNavigationProbe
                     row.Rows[0].DownCommand.Execute(null);
                     Require(Stored(type).Select(card => card.Key).SequenceEqual(row.Rows.Select(card => card.Key)),
                         title + " 拖拽完成事件漏发后箭头不能保存");
+                    // 列表的拖拽视觉是一层 Canvas Popup；事务结束后它不参与下面任何读数，先关掉，
+                    // 免得下一张详情页截图把它算成未声明遮挡。
+                    foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).ToArray())
+                        popup.IsOpen = false;
 
                     HomeMotion.ApplyPreference(false);
                     row.Rows[0].DownCommand.Execute(null);

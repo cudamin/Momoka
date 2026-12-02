@@ -253,9 +253,10 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync($"library-fnnas-{context}-list-{width}-screen.png");
             page.ShowFnNasLayoutMenu();
             await LayoutAsync(page);
+            await UntilAsync(() => OpenMenuPopups().Length > 0);
             Require(Get<ListView>(page, "FnNasLayoutList").Items.Cast<LayoutEntry>()
                 .Single(entry => entry.IsChecked).View == LibraryView.List, "飞牛布局菜单未勾选列表");
-            await SaveProbeScreenAsync($"library-fnnas-{context}-list-menu-{width}-screen.png");
+            await SaveProbeScreenAsync($"library-fnnas-{context}-list-menu-{width}-screen.png", OpenMenuPopups());
             page.HideFnNasLayoutMenu();
         }
     }
