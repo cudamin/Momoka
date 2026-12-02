@@ -6,7 +6,7 @@
 - **调用点。** 启动那一趟只在 `IsStable` 为真时弹窗，预发布写一行日志就返回（提示条与对话框都不出现）；设置页手动那一颗照查，读数与对话框抬头/正文换成预发布那一套，中英文各补三条键。隐私政策第 4 节第 5 项补上 `releases/latest` 这一跳，开发与验证文档同步判据、降级与验证场景。
 - **测试。** 更新相关 11 项：tag 类型（含 `-`／`+`／空后缀／单段／nightly）、正式版优先、指针降级与抬升、同号 `0.3.7-beta.1` 转正后能拣到 `0.3.7`、指针掉出清单十条时补回、指针 404 时不成正式版、两条请求的选版、预发布措辞与英文译文。网络那一头用假页替身。
 - **闸门。** 闸门 1 `tools/quality.ps1` 9/9（`artifacts/quality/20261202-142517`），Release 编译 0 警告、0 错误，重复率 60 段／0.45%；`-SkipBuild -SkipDuplication` 复核退出 0。闸门 2 主测试 6007/6007，0 失败、0 跳过。
-- **真实网络（一次性，不进仓库）。** `curl` 实测 `releases.atom` 200、`releases/latest` 302 到 `…/releases/tag/v0.3.6`；临时控制台引 Core 实测 `SendAsync` 跟完重定向后 `RequestMessage.RequestUri` 就是该 tag 页（200），`UpdateClient` 从 0.2.0 查到 `v0.3.6`、`IsStable=true`。随后本机代理 `127.0.0.1:2213` 持续 502／挂起（`curl` 同样 `CONNECT tunnel failed, response 502`），0.2.0 之后的 0.3.5、0.3.6 两个只读用例未取到结果，代理恢复前不重试。
+- **真实网络（一次性，不进仓库）。** `curl` 实测 `releases.atom` 200、`releases/latest` 302 到 `…/releases/tag/v0.3.6`；临时控制台引 Core 实测 `SendAsync` 跟完重定向后 `RequestMessage.RequestUri` 就是该 tag 页（200）。代理 `127.0.0.1:2213` 中途有过一段 502／挂起（`curl` 同样 `CONNECT tunnel failed, response 502`），恢复后三个只读用例一次跑通：0.2.0 → `v0.3.6`、`IsStable=true`；0.3.5 → `v0.3.6`、`IsStable=true`（v0.3.5 当年勾着 pre-release，不给 0.3.5 上的人提示 0.3.6 才是错）；0.3.6 → 没有更新的版本。
 - **未执行。** 桌面体验发布与 `--probe-shell` 设置分区未跑：本次不改 XAML、About 卡的行标签与布局未变，改动只在真实网络检查之后的那一句读数与对话框上，而当前版本 0.3.6 已是最新正式版，实机上按手动检查只会得到「已是最新版本」，证明不了预发布那一路。预发布那一路的证据是假页替身的两条请求用例。
 
 ## 2026-12-02 商店轮播移除外侧光晕并合入本地 master
