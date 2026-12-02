@@ -111,6 +111,21 @@ internal static class WrapLayoutTests
             Assert.Equal(90d, plan.Height, "48 + 10 + 32");
         });
 
+        Test("换行：每个盒子拿到所在那一行的行高", () =>
+        {
+            // 媒体库工具栏：一个 19 高的读数、两颗 32 高的按钮。外壳拿这个行高当不拉伸的孩子那一格的高，写着居中的
+            // 读数才有地方居中（2026-12-01 审查：从前按自己的高摆在行顶，比旁边的按钮高出一截）。
+            var toolbar = WrapLayout.Place([(46, 19), (72, 32), (72, 32)], 900, 8, 8);
+            Assert.Equal("32,32,32", string.Join(',', toolbar.SlotHeights), "同一行都拿本行最高的那个");
+
+            // 换行之后各行各算：第一行里有个 48 高的，第二行只有自己。
+            var wrapped = WrapLayout.Place([(200, 32), (200, 48), (200, 32)], 500, 14, 10);
+            Assert.Equal("48,48,32", string.Join(',', wrapped.SlotHeights));
+            var centered = WrapLayout.Place([(200, 32), (200, 48), (200, 32)], 500, 14, 10, centerRows: true);
+            Assert.Equal("48,48,32", string.Join(',', centered.SlotHeights), "居中只挪横向位置，不动行高");
+            Assert.Equal(0, WrapLayout.Place([], 900, 14, 10).SlotHeights.Count, "空排没有格子");
+        });
+
         Test("换行：居中模式逐行对称，不改变其它面板默认左对齐", () =>
         {
             var plan = WrapLayout.Place(Boxes(200, 200, 200), 500, 14, 10, centerRows: true);

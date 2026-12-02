@@ -172,6 +172,21 @@ internal sealed partial class ShellNavigationProbe
                     var controls = toolbar.TransformToVisual(page).TransformBounds(new(0, 0, toolbar.ActualWidth, toolbar.ActualHeight));
                     Require(controls.Left >= -1 && controls.Right <= page.ActualWidth + 1 && controls.Top >= box.Bottom, "工具栏未在分类下方或被裁切");
                     Require(Math.Abs(controls.Left + controls.Width / 2 - page.ActualWidth / 2) <= 2, "工具栏没有居中");
+                    // 2026-12-01 审查：「共 N 项」比同一行的按钮高出一截 —— WrapRow 从前把每个孩子按自己量出来的高
+                    // 摆在行顶，读数写的 VerticalAlignment="Center" 没处生效。和同一行第一颗按钮比竖向中线。
+                    var count = Get<TextBlock>(page, "LibraryItemCount");
+                    if (count.Visibility == Visibility.Visible)
+                    {
+                        var countBox = count.TransformToVisual(page).TransformBounds(new(0, 0, count.ActualWidth, count.ActualHeight));
+                        var neighbours = Get<WrapRow>(page, "Toolbar").Children.OfType<Button>()
+                            .Where(button => button.Visibility == Visibility.Visible)
+                            .Select(button => button.TransformToVisual(page).TransformBounds(new(0, 0, button.ActualWidth, button.ActualHeight)))
+                            .Where(box => box.Top < countBox.Bottom && countBox.Top < box.Bottom)
+                            .ToList();
+                        Require(neighbours.Count > 0, $"工具栏读数那一行没有按钮（{collection}，{width}）");
+                        var drift = countBox.Top + countBox.Height / 2 - (neighbours[0].Top + neighbours[0].Height / 2);
+                        Require(Math.Abs(drift) <= 1, $"工具栏读数没有和同一行的按钮竖向居中，偏 {drift:0.#}（{collection}，{width}）");
+                    }
                     // 2026-10-19 用户令「emby 库封面和上方组件的空挡太大了，缩短」：收起的选择栏、筛选条、
                     // 状态条与浏览分组从前仍按 RowSpacing 占位，工具栏到封面空出 100 像素。量活元素：
                     // 工具栏下沿到第一张封面之间的距离应当就是一档内容间距，而不是一串空行之和。

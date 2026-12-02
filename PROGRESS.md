@@ -17586,3 +17586,13 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 **未做。** 未在真实右键路径（C# 推真实 JSON → uosc）点开复核，证据来自同一 JSON 形状的注入探针；未验 1.25/1.5 DPI、Win10 无 SegoeIcons 的 MDL2 回退、真实悬停动画、其余 14 行根菜单；未跑自检。工作树提交 `b975408`、`a147c94`、`fd6854a`、`5647644`（分支 `doubao/exclusive-menu-typography`）。
 
 **合并。** 按用户令「合并」以 `--no-ff` 合入 `master`（合并提交 `eedf28b`；台账与主树 173／174 编号撞车，本批顺延为 175）。合并后的产品字节上 `quality.ps1` **9/9**（`artifacts/quality/20261130-013628`，编译 0 警告 0 错误；首跑因 `Microsoft.UI.Xaml.Markup.Compiler` 占文件触发重试，复跑通过）、`Momoka.Tests` **5455/5455**、`tools/test-uosc.py` **75/75**（`artifacts/uosc/20261130-merge-exclusive`）。批准载荷三份 uosc 文件 size/SHA256 与合并字节逐份一致：`Menu.lua` 86293、`TopBar.lua` 25169、`main.lua` 91368。分支工作树与临时快捷方式在合并后清理；未推远端。
+## 2026-12-02 前端审查前四项修复（已合入本地 master，待运行验收）
+
+工作树 `C:/Users/89400/Momoka/.claude/worktrees/gallant-kapitsa-895e39`，分支 `claude/gallant-kapitsa-895e39`，起点 `6abb1a5`。音乐占位字形已提交 `e528cd8`，人物页作品带底线拉满已提交 `83418a8`，播放器音量重影已提交 `cfbd7b2`，`WrapRow` 按行高对齐已提交 `9c903c4`。已按用户要求合入本地 master，未推送。
+
+- 音乐图片专项旧码证明 Audio 仍用胶片（37/38），修复后音乐占位字形专项 38/38。人物页 1280、760 DIP 探针断言三条 Rule 与 ContentControl 同宽，实屏截图 `person-page-1280-screen.png` 与 `person-page-760-screen.png` 显示底线铺满作品带。
+- 播放器重影断言已加入 playback 探针，旧布局 fail-before 在 438 与 430 的顶边读数失败。最后一份 186 项探针报告为 157 过、29 红、26 条基线已知红、4 条基线红转绿，另有 3 条新红：侧栏媒体库预览、轮播媒体库避让、MoviePilot 订阅详情沉浸切换。新红均为超时，MoviePilot 延迟收尾另报长货架缩窗定位异常。播放器跳过按钮用例是 NullReferenceException，改动前基线中同名用例也失败。
+- 2026-12-02 的定向 shell 探针尝试因并发桌面探针造成单实例启动竞态，门禁没有找到本轮新日志，不能作为通过证据。播放器及 WrapRow 相关分区未完成成功复跑，运行验收继续待验。原始记录在 `artifacts/probes/baseline-four-fixes`、`artifacts/probes/final-four-fixes` 和 `artifacts/logs/probe-shell-retry.log`。
+- Release 全方案构建 0 警告、0 错误；Momoka.Tests 5688/5688；31 个相关专项通过。`tools/quality.ps1` 为 7/9，构建、格式、脚本、凭据、架构、重复率、差异检查通过。文档链接和命令检查被用户删除的 `docs/维护热点与重构计划.md` 及其两处旧引用影响；该文件和链接依用户要求保持原样。
+- 修后发布件通过完整发布校验，549 文件、292.0 MB，批准 mpv 清单 60 项。桌面「界面四项修正.lnk」已创建并回读指向来源工作树发布件；合并后未在主树重发。
+- `WrapRow` 共用于 22 份页面和弹窗。对齐修复会让部分之前未生效的垂直居中开始生效，需完成受影响分区实测后才能确认无布局回归。其他未核对项包括读屏、高对比及额外 DPI。

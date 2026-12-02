@@ -29,7 +29,7 @@ public static class WrapLayout
         double.IsInfinity(width) || double.IsNaN(width) ? double.PositiveInfinity : width;
 
     /// <summary>
-    /// 从左往右排，装不下就换行。返回每个盒子的左上角（顺序和传进来的一样）、整排占多大、摆成几行。
+    /// 从左往右排，装不下就换行。返回每个盒子的左上角和所在那一行的行高（顺序和传进来的一样）、整排占多大、摆成几行。
     /// <para>
     /// 一行里的第一个永远留在本行：它自己就比一行宽的话，换行也没有更宽的一行在等着 —— 那时候它只会被裁在
     /// 自己那一格里（框架给下拉的模板本来就以省略号收尾），而不会把后面的顶出去。
@@ -45,9 +45,11 @@ public static class WrapLayout
     {
         var bound = Bound(limit);
         var spots = new (double Left, double Top)[boxes.Count];
+        var slots = new double[boxes.Count];
 
         double x = 0, y = 0, rowHeight = 0, widest = 0;
         var rows = boxes.Count == 0 ? 0 : 1;
+        var rowStart = 0;
 
         for (var i = 0; i < boxes.Count; i++)
         {
@@ -56,10 +58,12 @@ public static class WrapLayout
             // 本行已经有人，再放下去就出界 —— 换行。空行不判，见上面那段。
             if (x > 0 && x + spacing + box.Width > bound + Slack)
             {
+                Array.Fill(slots, rowHeight, rowStart, i - rowStart);
                 y += rowHeight + rowSpacing;
                 x = 0;
                 rowHeight = 0;
                 rows++;
+                rowStart = i;
             }
 
             var left = x > 0 ? x + spacing : 0;
@@ -69,6 +73,8 @@ public static class WrapLayout
             rowHeight = Math.Max(rowHeight, box.Height);
             widest = Math.Max(widest, x);
         }
+
+        Array.Fill(slots, rowHeight, rowStart, boxes.Count - rowStart);
 
         if (centerRows)
         {
@@ -85,14 +91,18 @@ public static class WrapLayout
             }
         }
 
-        return new WrapPlan(spots, double.IsInfinity(bound) ? widest : Math.Min(widest, bound), y + rowHeight, rows);
+        return new WrapPlan(spots, double.IsInfinity(bound) ? widest : Math.Min(widest, bound), y + rowHeight, rows, slots);
     }
 }
 
-/// <summary>摆好之后的一排：每个盒子的左上角、整排占多大、摆成几行。</summary>
+/// <summary>摆好之后的一排：每个盒子的左上角和行高、整排占多大、摆成几行。</summary>
 /// <param name="Spots">每个盒子的左上角，顺序和 <see cref="WrapLayout.Place"/> 收到的一样。</param>
 /// <param name="Width">整排占多宽。有上限时不超过上限 —— 交回去的必须是「给我的这一格」。</param>
 /// <param name="Height">整排占多高：每行取本行最高的那个，加上行间距。</param>
 /// <param name="Rows">摆成几行。一个都不显示时是 0 行。</param>
+/// <param name="SlotHeights">
+/// 每个盒子所在那一行的行高（本行最高的那个），顺序同 <paramref name="Spots"/>。外壳把它当作不拉伸的孩子那一格的高，
+/// 孩子自己的 <c>VerticalAlignment</c> 才有地方生效。
+/// </param>
 public readonly record struct WrapPlan(
-    IReadOnlyList<(double Left, double Top)> Spots, double Width, double Height, int Rows);
+    IReadOnlyList<(double Left, double Top)> Spots, double Width, double Height, int Rows, IReadOnlyList<double> SlotHeights);

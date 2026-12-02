@@ -23,6 +23,11 @@ namespace Momoka.Shell.Views;
 /// 留在本行 —— 它自己就比一行宽的话，换行也没有更宽的一行在等着。
 /// </para>
 /// <para>
+/// 行里竖向怎么摆听孩子自己的 <see cref="FrameworkElement.VerticalAlignment"/>：不拉伸的那些拿整行的高去摆，
+/// 媒体库工具栏写着居中的「共 N 项」才和旁边 32 高的按钮对齐（2026-12-01 之前一律按自己的高摆在行顶，
+/// 写了居中也不生效）。拉伸（文字和面板的默认值）仍按自己量出来的高摆在行顶，带底色的那几块不会被撑高。
+/// </para>
+/// <para>
 /// WinUI 3 自己没有这样一个面板（<c>WrapGrid</c> 只服务列表控件，社区工具包那支 <c>WrapPanel</c> 要多引一个
 /// 包），所以这里自己写一个。换行那点算术在 Core 的 <see cref="WrapLayout"/> 上，量和排都走它
 /// （<see cref="Layout"/>），否则两遍算出来的换行位置迟早会分叉。
@@ -119,7 +124,12 @@ public sealed class WrapRow : Panel
             for (var i = 0; i < kids.Count; i++)
             {
                 var (left, top) = plan.Spots[i];
-                kids[i].Arrange(new Rect(left, top, boxes[i].Width, boxes[i].Height));
+                // 不拉伸的孩子拿整行的高，框架按它自己的 VerticalAlignment 在行里摆（居中的读数才真的居中）。
+                // 拉伸的仍按量出来的高摆在行顶：给它整行的高，带底色的那几块会被撑高。
+                var height = kids[i] is FrameworkElement { VerticalAlignment: not VerticalAlignment.Stretch }
+                    ? plan.SlotHeights[i]
+                    : boxes[i].Height;
+                kids[i].Arrange(new Rect(left, top, boxes[i].Width, height));
             }
         }
 
