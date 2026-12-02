@@ -2,6 +2,8 @@
 
 Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户端。目标是让用户可靠地浏览、播放和管理自己的媒体，保住账号隔离、播放进度和本地偏好。应用采用 C#、WinUI 3、Windows App SDK 和 libmpv，桌面工程为非打包 x64。本文是仓库内常设开发政策的唯一来源。
 
+本文是 [CLAUDE.md](CLAUDE.md) 的镜像，政策正文与技能索引完全一致（`.claude/skills/`）。改规则先改 CLAUDE.md，再同步到本文；两者不一致时一律以 CLAUDE.md 为准（2026-12-02 用户令）。
+
 ## 优先级与完成条件
 
 | 优先级 | 适用范围 | AI 如何执行 |
@@ -26,7 +28,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 | 变更位置 | 必做与禁止 | 验收依据 |
 | --- | --- | --- |
 | Core、Shell | Core 放协议、持久化与无 UI 的业务规则。禁止 Core 引用 Shell、UI 技术栈或框架外运行时程序集。Shell 的 Services、Media、Windowing 禁止回依赖 Views，产品工程禁止依赖测试工程。 | 核对项目引用，用当前编译的程序集运行[架构专项](tests/Momoka.ArchitectureTests/README.md)。 |
-| 页面与服务 | code-behind 处理焦点、输入和纯展示，HTTP、持久化、播放生命周期归服务。普通页面通过 `Attach` 接收依赖（局部既有偏差如 `FilterPanelViewModel` 见[架构说明](.Codex/skills/momoka-winui-shell/references/architecture.md)），跨页视频和音乐播放视图模型由[组合根](src/Momoka.Shell/Composition/ShellServices.cs)持有。只为替换、隔离或收窄能力引入接口，小型纯函数就近复用。 | 从正常页面或命令追到生产实现。生命周期变化覆盖离页、重入、释放与重订阅。 |
+| 页面与服务 | code-behind 处理焦点、输入和纯展示，HTTP、持久化、播放生命周期归服务。普通页面通过 `Attach` 接收依赖（局部既有偏差如 `FilterPanelViewModel` 见[架构说明](.claude/skills/momoka-winui-shell/references/architecture.md)），跨页视频和音乐播放视图模型由[组合根](src/Momoka.Shell/Composition/ShellServices.cs)持有。只为替换、隔离或收窄能力引入接口，小型纯函数就近复用。 | 从正常页面或命令追到生产实现。生命周期变化覆盖离页、重入、释放与重订阅。 |
 | 共享能力 | 影视库按四家服务分别实现与验证。MoviePilot、AniBT 跨服务通用。音乐库共用界面和底栏，动作仍按来源能力执行。集成交换链与独占原生窗口/uosc 分管线检查，另区分内置和外部播放后端（自定义 `mpv.conf` 仅内置独占管线可用，集成管线固定关闭只读，外部后端隐藏设置卡片并忽略）。 | 共享模型或 UI 能力变化，同批更新[后端能力矩阵](docs/后端能力矩阵.md)和受影响后端的显隐、契约测试。默认管线查 `AppSettings`，同窗换片查 `InlineSwitch`，自定义配置查 `MpvCustomConfig`。 |
 | 可读性与界面约定 | 用项目命名、字号刻度、主题角色、`Eg*Style`。保留绑定集合身份，刷新时保持选择和滚动。界面文案与无障碍名称同步中英文资源及占位符，保留片名和用户输入的原文。 | 以 `.editorconfig` 和启用的分析器为准；文本用 LF 与末尾换行，PowerShell 脚本带 UTF-8 BOM，其余文本文件禁带 BOM。新增普通控件用 `tools/scan-automation-ids.js` 检查定位，已有 `x:Name` 不重复设同值 ID。模板还须在适用的运行验收中核对 UIA 树。 |
 
@@ -52,15 +54,15 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 ### WinUI 官方优先与偏离确认
 
-- 新控件类型、新手势/拖拽/弹层/导航、复刻第三方界面或判断样例行为，须查适用版本的官方指南与 Gallery 源码。复用匹配实现，核对 XAML、后台、资源、焦点与生命周期，并在代码注释留固定提交和路径。无匹配样例记录查过的入口。文案、间距、颜色、既有控件或交互模型内的修复按项目既有规范直接改。
+- 新控件类型、新手势/拖拽/弹层/导航或复刻第三方界面，须查适用版本的官方指南。WinUI Gallery 源码只作参考，不再以其为准（2026-12-01 用户令）：可按需对照其 XAML、后台、资源、焦点与生命周期，不要求照搬，也不必在代码注释留提交和路径；实际复制其代码时按上节留出处并遵守许可。文案、间距、颜色、既有控件或交互模型内的修复按项目既有规范直接改。
 - 优先原生控件、系统资源和平台交互。用户要求与已核实的平台硬限制、官方建议冲突，或要改变已确认的产品例外时，先只读核对版本与依据，再就可行方案、代价和验证办法请用户选择。记录确认的范围与取舍，范围或实质代价变动再确认。硬限制不能靠确认解除。普通实现取舍由 AI 完成，只有用户明确要求才先做 Demo。
-- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片可用亚克力；详情页按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令，亚克力那一档同时退役，`UiSettings` 旧字段只为存档往返保留）。外观例外与已确认的产品偏离记在本项；交互上的既定例外另见「功能可用性与显隐」（搜索来源栏）和「弹窗」（点外关闭）。运行验收按[WinUI 验证矩阵](.Codex/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
+- 保留「选择模式」（深色/浅色/跟随系统）、五套固定深色配色与系统浅色配色。对话框表面（`ContentDialog` 继承 `EgDialogSurfaceStyle`）及标准 `Flyout`/`MenuFlyout` 既定实心弹窗背景继续使用实心；详情「更多」菜单（`EgDetailMenuPresenterStyle`）及按主题启用的卡片可用亚克力；详情页按钮与闭合选择框固定用半透明叠层（2026-11-28 用户令，亚克力那一档同时退役，`UiSettings` 旧字段只为存档往返保留）。外观例外与已确认的产品偏离记在本项；交互上的既定例外另见「功能可用性与显隐」（搜索来源栏）和「弹窗」（点外关闭）。运行验收按[WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md)选适用的宽窄、DPI、焦点、键盘、读屏、高对比和动效中断场景。
 
 ### Fluent 界面验收
 
 Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/components/windows) 在 Windows 上的设计原则和 [Windows 应用设计指南](https://learn.microsoft.com/windows/apps/design/guidelines-overview)为标准。按本次受影响界面核对布局层级、间距对齐、文字与图标、主题色与材质、原生控件及交互状态、键盘焦点与可访问性、动效与关闭动效后的行为。项目已确认的例外按上一节执行。
 
-按交付级别选择适用场景，验收记录列出实际检查的界面、状态、判据与结果。需要运行证据时，用截图核对画面，用实际交互或 UIA 核对控件状态与行为。缺少所需证据的项目标为未验证。取证入口和示例见 [WinUI 验证矩阵](.Codex/skills/momoka-verification/references/winui-validation.md#fluent-design-acceptance)。
+按交付级别选择适用场景，验收记录列出实际检查的界面、状态、判据与结果。需要运行证据时，用截图核对画面，用实际交互或 UIA 核对控件状态与行为。缺少所需证据的项目标为未验证。取证入口和示例见 [WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md#fluent-design-acceptance)。
 
 ### 功能可用性与显隐
 
@@ -120,7 +122,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 | 3 发布与快捷方式 | 完整闸门用 `tools/publish.ps1` 发布本树 `artifacts/publish/win-x64`（需根目录 `libmpv-2.dll`），通过完整 `tools/verify-publish.ps1` 后回读 `.lnk` 的 `TargetPath` 与 `WorkingDirectory`。上方 `-DesktopPreview` 本地体验不算本闸通过。主树用 `Momoka.lnk`。临时分支用 `-ShortcutName`（直接调用 `tools/shortcut.ps1` 时为 `-Name`）传 `<中文简述>`，用简短中文说明本次改了什么或新增了什么功能（如 `通知接管`），不带 `Momoka-` 前缀和扩展名，只含 Unicode 字母（含汉字）、数字和 `._-`，除此之外无空格或标点；回读 `<中文简述>.lnk`，清理时用 `-Remove` 移除。两个脚本的默认名称都是 `Momoka`，分支发布必须显式传名称，禁止写入或覆盖主树快捷方式。 |
 | 4 自检 | 在本次发布件上运行 `tools/selfcheck-diff.ps1`（对照[自检基线](docs/selfcheck-baseline.txt)并调用 `check-report-credentials.py --file` 查凭据），核对失败、缺项和通过降级。`-Log` 只比较既有报告。复核新增、改名或退役的检查后才逐行更新基线，禁止靠接纳失败洗绿。 |
 
-**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。分区探针的实际覆盖以日志目录里的 `shell-probe-scope.txt` 为准，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检默认副屏，单屏回退。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
+**证据按实际执行范围记。** 失败保留首份日志，修正代码或运行条件后重跑受影响检查。多步脚本逐步传递退出码，并核对套件实际执行数与范围。CI 绿只覆盖其工作流。分区探针的实际覆盖以日志目录里的 `shell-probe-scope.txt` 为准，定向探针、源码断言、夹具和截图各自只证明实际观察到的行为。自检与实屏探针默认主屏（按 Windows `IsPrimary` 认，`--screen` 可点名枚举序号），实屏证据须以运行日志记下的实际屏幕为准。主题验收覆盖 `UiThemes.cs` 的在用主题及跟随系统的实际深浅状态，实屏与渲染截图分别标明。
 
 ### 资源占用与等待
 
@@ -159,11 +161,11 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 按任务选用仓库内的技能。通用技能与本文件相冲突时，遵循本文件。
 
-- 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.Codex/skills/momoka-project-code-review/SKILL.md)。
-- C# / XAML 修改、审查或规划先读 [WinUI Shell](.Codex/skills/momoka-winui-shell/SKILL.md)。
-- Fluent 2 界面设计、开发判据与验收读 [Fluent 2 设计与验收](.Codex/skills/fluent2-design/SKILL.md)，运行场景沿用验证矩阵。
-- 服务协议按来源读 [Emby](.Codex/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.Codex/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.Codex/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.Codex/skills/momoka-plex-api/SKILL.md)。
-- 播放按路径读[播放](.Codex/skills/momoka-playback/SKILL.md)、[字幕](.Codex/skills/momoka-subtitles/SKILL.md)、[弹幕](.Codex/skills/momoka-danmaku/SKILL.md)、[视频输出](.Codex/skills/momoka-video-output/SKILL.md)、[音频输出](.Codex/skills/momoka-audio-output/SKILL.md)、[着色器](.Codex/skills/mpv-shader-quality/SKILL.md)。
-- 集成及取证读 [MoviePilot](.Codex/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.Codex/skills/momoka-verification/SKILL.md)。
+- 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
+- C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
+- Fluent 2 界面设计、开发判据与验收读 [Fluent 2 设计与验收](.claude/skills/fluent2-design/SKILL.md)，运行场景沿用验证矩阵。
+- 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
+- 播放按路径读[播放](.claude/skills/momoka-playback/SKILL.md)、[字幕](.claude/skills/momoka-subtitles/SKILL.md)、[弹幕](.claude/skills/momoka-danmaku/SKILL.md)、[视频输出](.claude/skills/momoka-video-output/SKILL.md)、[音频输出](.claude/skills/momoka-audio-output/SKILL.md)、[着色器](.claude/skills/mpv-shader-quality/SKILL.md)。
+- 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。
 
 **交付回复用简体中文。** 写清改了什么、哪项检查实际通过、失败或待验，必要时附提交、报告、产物位置及代价。用普通用户能理解的说法，不贴代码。
