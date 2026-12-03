@@ -17834,8 +17834,8 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **合并。** 按用户令「合并」以 `--no-ff` 合入 `master`（合并提交 `0b2e1ec`）。与 master 更新检查批次（`b4826bc`）在 `probe-gate.ps1`、`Momoka.Tests.csproj`、`CompositionPlaybackProbe.Pixels.cs`、`ShellNavigationProbe.cs` 有重叠，按两边意图合并：保留 `HostExitCode` 包装与 `-Screen` 主屏语义、`GuardVisibleForFixture` 与分支 `capture`/`CaptureForFixture` 生成段，`allowOwnedPopups` 与 `validateEdges` 合并到同一 `CapturePixels` 重载。合并后 Shell x64 编译 0 警告 0 错误；`Momoka.Tests` 6013/6015（1 失败为本机不允许创建目录符号链接的既有环境限制「本机扫描：源目录和文件重解析点不跟随」，1 跳过同因；master 同样存在该测试，非合并引入）。分支与工作树在合并后清理。
 ## 2026-12-03 中文字幕简繁识别优化（分支 codex/subtitle-recognition）
 
-- 用户要求优化各服务器字幕识别、读取更多真实媒体库数据，并在验证通过后合并。基于本地 master `9691384`；仅 Emby/Jellyfin 只读取库与媒体元数据，未起播、未写服务端。
+- 用户要求优化各服务器字幕识别、读取更多真实媒体库数据，并在验证通过后合并。基于本地 master 9691384；仅读取 Emby/Jellyfin 库与媒体元数据，未起播、未调用媒体写入接口；会话恢复和读取可能留下服务器访问记录或刷新会话令牌，客户端设置副本哈希未变。
 - 规则调整：对通用中文码或缺语言字段的字幕，允许明确 Title/DisplayTitle 简繁提示补足识别；已知非中文字段优先，两个标题提示互相矛盾时保留交给 mpv；音轨匹配不变。
-- 同批匿名样本修复前后特征匹配 **28/28**：Emby 3 库／15 条目／13 源／122 轨，mpv 接管 7→7；Jellyfin 3 库／15 条目／15 源／152 轨，8→7，其中一源的简体字幕改为显式选择。两个其他 Emby 账号恢复失败；飞牛、Plex 未实测；不代表全库或真实渲染。匿名报告 `work/subtitle-inspect/results/subtitle-samples-bb88409525f34d5089d174b3f62085f1.json`，凭据扫描 0 命中，设置哈希未变。
-- 验证：Release 全方案构建 0 警告／0 错误；`playback-review-fixture` **399/399**；`Momoka.Tests` **6035/6035**；`Momoka.ResourceBrowserTests` **300/300**；架构 **7/7**；脚本、文档链接／命令、凭据、重复率 **59 段／0.36%**、Git 差异检查通过。完整 `tools/quality.ps1` **9/9**，报告目录 `artifacts/quality/20261203-230437`。
-- 待本次提交、快进合入本地 master，并对合并后的同一代码复跑构建与主测试；未推送、未发布。
+- 修复前后结构一致的 **28 个带字幕匿名媒体源样本**（来自两服务各 15 个条目，非 28 个条目）：Emby 3 库／15 条目／13 源／122 轨，mpv 接管 7→7；Jellyfin 3 库／15 条目／15 源／152 轨，接管 8→7；合计接管 15→14。唯一变化是 Jellyfin 第 1 库第 4 条目第 4 源的一条明确简体字幕从 mpv 接管改为客户端显式选择。两个其他 Emby 账号恢复失败；飞牛、Plex 未实测；样本不代表全库或真实渲染。匿名报告 work/subtitle-inspect/results/subtitle-samples-bb88409525f34d5089d174b3f62085f1.json，凭据扫描 0 命中。
+- 整合分支复验：tools/quality.ps1 9/9（artifacts/quality/20261204-000538）；Momoka.Tests 6035/6035、playback-review-fixture 399/399、Momoka.ResourceBrowserTests 300/300，均零失败、零跳过。
+- 整合分支完整质量门和专项均通过，待记录修订提交后快进合入本地 master；合并后在主树复验。未推送、未发布。
