@@ -1,3 +1,11 @@
+## 2026-12-03 MP 更多来源分支清理（目录残余受阻）
+
+- 用户令「分支工作树删掉」。清理前确认来源 `5c010e6` 已完整进入 master `80585e6`，独有提交为 0；来源无跟踪、暂存或普通未跟踪改动，无嵌套仓库或重解析点，未运行来源体验程序。
+- 证据已复制到主树 `artifacts/mp-more-sources-closeout-20261203-213713/`：`artifacts/` 与 `work/` 共 839 文件、211,835,810 字节，逐文件 SHA-256 对比一致，清单 `manifest.json`。构建目录为可重建产物；归档不构成主树验收。
+- 已删除 `doubao/mp-more-sources` 分支和桌面 `MP更多来源.lnk`，Git 工作树注册已移除；主树 `Momoka.lnk` SHA-256 仍为 `E003CA94CEABAF3B298D5EAD27EE557E98163CA827AF3A83808B1F9B379DE26A`，既有 `.agents/` 保留。
+- Git 删除在长路径生成文件处失败（Filename too long），已部分执行；原目录 `C:/Users/89400/.doubao/worktrees/mp-more-sources` 仍有 5 个顶层项、3493 文件，`.git` 已不存在。随后支持长路径的定点递归清理被自动审批策略拒绝（blocked by policy），未换工具绕过；目录残余保持待清理，不得在其中执行 Git 操作。
+- 本会话整合树 `C:/Users/89400/.codex/worktrees/mp-more-sources-merge/Momoka` 是受保护的 primary checkout，上轮归档已被应用拒绝，保持保留。未重跑产品测试、未刷新程序、未推送；台账 196 不销账。
+
 ## 2026-12-03 MP 资源修复合入本地 master
 
 - 用户令「获取不了那算了，合并吧」：停止网页勾选同步调查，合并已完成的资源折叠、筛选联动与离页恢复、站点图标和更多来源弹窗修复；不新增跨应用重启保存或网页勾选同步。
