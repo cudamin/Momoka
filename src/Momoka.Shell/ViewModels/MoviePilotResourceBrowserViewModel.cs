@@ -15,6 +15,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     public const string AllEpisodes = "全部集";
     private readonly List<MoviePilotResourceRow> _all = [];
     private readonly Dictionary<MoviePilotResourceRow, MoviePilotResourceGroup> _groups = [];
+    private IReadOnlyList<MoviePilotResourceRow> _visible = [];
     private bool _resetting;
     private bool _syncingCards;
     private int? _seededEpisode;
@@ -84,11 +85,20 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     /// <summary>当前这批结果有没有内容（不是当前筛剩几条）：改站点时用它判断要不要保留屏幕上的清单。</summary>
     public bool HasResults => _all.Count > 0;
     public Visibility NoMatchesVisibility => _all.Count > 0 && Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>筛选后的全部站点条目；一组的其余来源仍在这一层，只是不单独铺卡片。</summary>
+    public IReadOnlyList<MoviePilotResourceRow> VisibleRows => _visible;
+
+    /// <summary>可见条目集合发生变化（含只增删组内来源、卡片代表不变）。</summary>
+    public event EventHandler? VisibleResourcesChanged;
+
+    internal bool ContainsVisibleRow(MoviePilotResourceRow row) => _visible.Contains(row);
+
     public string CountText
     {
         get
         {
-            var visible = Rows.Count;
+            var visible = _visible.Count;
             if (visible != _all.Count) return UiText.Format("{0} / {1} 个资源", visible, _all.Count);
             return visible == 1 ? UiText.Translate("1 个资源") : UiText.Format("{0} 个资源", visible);
         }
@@ -186,6 +196,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     private void RefreshResults(bool resetFilters)
     {
+        // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
+        // 展开状态与列表里正在使用的组引用都不会丢。
         _groups.Clear();
         var byResource = new Dictionary<MoviePilotResource, MoviePilotResourceRow>(ReferenceEqualityComparer.Instance);
         foreach (var row in _all) byResource[row.Resource] = row;
@@ -344,10 +356,35 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
             desired = _recommendedIndices.Where(currentlyVisible.ContainsKey)
                 .Select(index => currentlyVisible[index]).ToList();
         }
-        Sync(Rows, desired);
-        var grouped = desired.GroupBy(row => _groups[row]).ToArray();
-        foreach (var group in grouped) group.Key.Update(group.ToArray());
-        Sync(Groups, grouped.Select(group => group.Key).ToArray());
+
+        // 同一完整发布在多个站点出现时只铺一张卡（网页端 TorrentCard 的 more 列表）：先按当前排序排全部
+        // 条目，再按“完整发布名＋体积＋媒体身份”归组，组内第一条成为卡片代表，其余进入「更多来源」。
+        // 先重置所有行的组关系，避免筛掉成员后旧引用仍挂在卡片上。
+        foreach (var row in _all) row.SetMore([]);
+        var grouped = new Dictionary<MoviePilotResourceGroup, List<MoviePilotResourceRow>>();
+        foreach (var row in desired)
+        {
+            var group = _groups[row];
+            if (!grouped.TryGetValue(group, out var members)) grouped[group] = members = [];
+            members.Add(row);
+        }
+        var cards = new List<MoviePilotResourceRow>();
+        var groups = new List<MoviePilotResourceGroup>();
+        foreach (var (group, members) in grouped)
+        {
+            group.Update(members);
+            var card = group.Rows[0];
+            card.SetMore(group.Rows.Skip(1).ToArray());
+            cards.Add(card);
+            groups.Add(group);
+        }
+
+        var changed = !_visible.SequenceEqual(desired);
+        // 先落地可见集合，Rows 的 CollectionChanged 里算推荐范围时看到的已经是这一批。
+        _visible = desired;
+        Sync(Rows, cards);
+        Sync(Groups, groups);
+        if (changed) VisibleResourcesChanged?.Invoke(this, EventArgs.Empty);
         RefreshFilterCards();
         Sync(ActiveChoices, Facets.SelectMany(facet => facet.Choices).Where(choice => choice.Selected)
             .Concat(EpisodeCards.Where(choice => choice.Selected && choice.Value != AllEpisodes))
@@ -515,6 +552,7 @@ public sealed partial class MoviePilotResourceGroup : ObservableObject
     {
         Title = rows[0].Title;
         IsExpanded = rows.Count == 1;
+        foreach (var row in rows) Rows.Add(row);
     }
 
     public string Title { get; }

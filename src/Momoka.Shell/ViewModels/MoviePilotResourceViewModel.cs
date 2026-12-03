@@ -100,6 +100,39 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
 
     public Visibility SiteVisibility => string.IsNullOrWhiteSpace(Resource.SiteName) ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>对话框里没有站点图标时的首字占位，和网页端的站点图标回退同一个意思。</summary>
+    public string SiteInitial => SiteName.Trim() is { Length: > 0 } name ? name[..1] : "?";
+
+    private IReadOnlyList<MoviePilotResourceRow> _more = [];
+
+    /// <summary>同一发布在其它站点的条目；卡片自身不在里面。</summary>
+    public IReadOnlyList<MoviePilotResourceRow> More => _more;
+
+    public int MoreCount => _more.Count;
+    public string MoreLabel => UiText.Format("更多来源 ({0})", MoreCount);
+    public Visibility MoreVisibility => MoreCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string MoreAutomationName => UiText.Format("查看其他来源：{0} 个", MoreCount);
+    public string MoreHint => UiText.Translate("打开同一发布的其它站点，不会开始下载");
+
+    internal void SetMore(IReadOnlyList<MoviePilotResourceRow> more)
+    {
+        if (_more.Count == more.Count && _more.SequenceEqual(more)) return;
+        _more = more;
+        OnPropertyChanged(nameof(More));
+        OnPropertyChanged(nameof(MoreCount));
+        OnPropertyChanged(nameof(MoreLabel));
+        OnPropertyChanged(nameof(MoreVisibility));
+        OnPropertyChanged(nameof(MoreAutomationName));
+    }
+
+    /// <summary>“其他来源”清单里的那一行：能下载就点这一行，不能下载就把原因留给读屏和悬停。</summary>
+    public string SourceHint => CanDownload ? UiText.Translate("点击这一行打开下载设置") : CardHint;
+
+    // 对话框每行只有一条副文案：身份拒绝优先，其次才是过程状态。
+    public string SourceStatusText => DownloadProblem.Length > 0 ? DownloadProblem : StatusText;
+    public Visibility SourceStatusVisibility => DownloadProblem.Length > 0 || State != MoviePilotDownloadState.Idle
+        ? Visibility.Visible : Visibility.Collapsed;
+
     public string MetaLine => Resource.MetaLine;
 
     public Visibility MetaVisibility => Resource.MetaLine.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -107,6 +140,8 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(StatusVisibility))]
+    [NotifyPropertyChangedFor(nameof(SourceStatusText))]
+    [NotifyPropertyChangedFor(nameof(SourceStatusVisibility))]
     [NotifyPropertyChangedFor(nameof(SubmittedVisibility))]
     [NotifyPropertyChangedFor(nameof(CardAutomationName))]
     [NotifyPropertyChangedFor(nameof(CardHint))]
@@ -221,6 +256,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         EmptyNotice = "";
         SearchSites.SelectionChanged += OnSearchSitesChanged;
         Browser.Rows.CollectionChanged += OnRecommendationRowsChanged;
+        Browser.VisibleResourcesChanged += OnVisibleResourcesChanged;
         Browser.PropertyChanged += OnRecommendationBrowserChanged;
     }
 
@@ -498,7 +534,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         indices = [];
         connectionStamp = "";
         _recommendationEligibilityFailure = "";
-        var rows = Browser.Rows;
+        var rows = Browser.VisibleRows;
         if (rows.Count == 0)
         {
             _recommendationEligibilityFailure = "当前没有可推荐的资源。";
@@ -560,6 +596,13 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
             || !_recommendationIndices.SequenceEqual(current))) CancelRecommendation();
         RaiseRecommendationProperties();
     }
+
+    /// <summary>
+    /// 组内来源增删时卡片集合可能一点不变（代表没换），但提交给 AI 推荐的索引范围已经变了；
+    /// 和卡片集合变化走同一套撤销判断。
+    /// </summary>
+    private void OnVisibleResourcesChanged(object? sender, EventArgs e) =>
+        OnRecommendationRowsChanged(sender, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
 
     private void OnRecommendationBrowserChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -669,7 +712,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     /// </summary>
     private async Task DownloadAsync(MoviePilotResourceRow row)
     {
-        if (_service is null || !row.CanDownload || !Browser.Rows.Contains(row)) return;
+        if (_service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
         var token = BeginAction();
         if (_chooseDownload is null) return;
         var options = await _chooseDownload(row.Resource, token).ConfigureAwait(true);

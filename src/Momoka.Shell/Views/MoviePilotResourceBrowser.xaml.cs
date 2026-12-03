@@ -64,6 +64,7 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         foreach (var facet in new[] { SiteFilter, SeasonFilter, PromotionFilter, VideoFilter, EditionFilter, ResolutionFilter, GroupFilter })
             facet.ClosePopup();
         AdvancedFilterDialog?.Hide();
+        MoreSourcesDialog?.Hide();
         SortMenu.Hide();
     }
 
@@ -88,6 +89,36 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         dialog.Closed += (_, _) =>
         {
             if (ReferenceEquals(AdvancedFilterDialog, dialog)) AdvancedFilterDialog = null;
+        };
+        _ = dialog.ShowAsync();
+        return dialog;
+    }
+
+    /// <summary>当前打开的「其他来源」弹窗；检查台用它取真实控件，关窗或换页时一并收掉。</summary>
+    internal MoviePilotMoreSourcesDialog? MoreSourcesDialog { get; private set; }
+
+    private void OnMoreSources(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: MoviePilotResourceRow row }) OpenMoreSources(row);
+    }
+
+    /// <summary>
+    /// 打开卡片底栏的「更多来源」弹窗（网页端 TorrentMoreSourcesDialog 的对应物）。清单是这一组除卡片
+    /// 自身之外的站点条目；点其中一行会先收起本层，再由那一行打开下载确认。
+    /// </summary>
+    internal MoviePilotMoreSourcesDialog? OpenMoreSources(MoviePilotResourceRow row)
+    {
+        if (row.More.Count == 0 || XamlRoot is null) return null;
+        if (MoreSourcesDialog is { } opened) return opened;
+        var dialog = new MoviePilotMoreSourcesDialog(row.More)
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme
+        };
+        MoreSourcesDialog = dialog;
+        dialog.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(MoreSourcesDialog, dialog)) MoreSourcesDialog = null;
         };
         _ = dialog.ShowAsync();
         return dialog;

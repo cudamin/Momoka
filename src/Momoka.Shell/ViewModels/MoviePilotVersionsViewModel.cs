@@ -326,7 +326,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
 
     private async Task DownloadAsync(MoviePilotResourceRow row)
     {
-        if (_service is null || !row.CanDownload || !Browser.Rows.Contains(row)) return;
+        if (_service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
         var token = BeginAction();
         if (_chooseDownload is null) return;
         var options = await _chooseDownload(row.Resource, token).ConfigureAwait(true);

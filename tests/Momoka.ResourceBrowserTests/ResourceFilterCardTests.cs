@@ -457,7 +457,7 @@ internal static class ResourceFilterCardTests
             }
             var canonical = string.Concat(structure.ToString(SaveOptions.DisableFormatting).Where(character => !char.IsWhiteSpace(character)));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Named(xml, "ResourceCard").Attribute("Background")?.Value);
-            Assert.Equal("6E659467B05107E6CAB68B3950CDC498C44DE263107DF19FDD4EDAB29E1ADEB0", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
+            Assert.Equal("438BD7C42338DD86B3D0DC7944EB47A149C64DD79D7B10A9C5CAEED2C6841DEE", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
         });
         foreach (var width in new[] { 240d, 280d })
         {
