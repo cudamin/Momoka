@@ -171,10 +171,12 @@ public static class TrackSelection
 
         foreach (var language in languages)
         {
-            // 语言这一关只看语言字段，不看标题（includeTitle: false）——「先确定哪几条字幕是中文」。选中的这批再
-            // 交给标题这一关，那才是「决定不要双语和特效」的地方。
-            var matches = pool.Where(stream => TrackPreference.LanguageMatches(stream, language, includeTitle: false)).ToList();
+            // 先按语言字段确定字幕语言；当服务器只给通用中文码或缺语言字段时，明确的简繁标题可补足变体信息。
+            // 其他标题关键词仍由后续排序规则处理，不能把已知外语轨道改判成中文。
+            var matches = pool.Where(stream => SubtitleLanguageMatches(stream, language)).ToList();
             if (matches.Count == 0) continue;
+            if (namesVariant && TrackLanguagePriority.Canonical(language) == "中文"
+                && matches.Any(SubtitleTitlesConflict)) return SubtitleChoice.None;
 
             // 点了简体中文时，标题写着「繁」的那几条在标题规则之前就让位 —— 用户的关键词是按一种写法敲进去的
             // （「双语」匹配不到「雙語」），把它当成一条排在最后的候补规则不够用：「双语→候补」只压住了
@@ -212,6 +214,57 @@ public static class TrackSelection
     /// （见 <see cref="KeywordFilter"/>）。两条都是空的时候，这一关对这条轨什么也说不出来。
     /// </summary>
     private static string? TitleText(MediaStream stream) => stream.Title ?? stream.DisplayTitle;
+
+    /// <summary>
+    /// Subtitle titles normally remain separate from language matching. Some servers provide only a
+    /// generic Chinese code (chi/zh) or omit language fields while preserving an explicit variant in the
+    /// title; use that hint for Chinese tracks only, never to override a known other language.
+    /// </summary>
+    private static bool SubtitleLanguageMatches(MediaStream stream, string language)
+    {
+        if (TrackPreference.LanguageMatches(stream, language, includeTitle: false)) return true;
+        if (TrackLanguagePriority.Canonical(language) is not ("简体中文" or "繁体中文")) return false;
+        if (HasKnownNonChineseLanguage(stream)) return false;
+        if (SubtitleTitlesConflict(stream)) return false;
+        var genericChinese = TrackLanguagePriority.Matches("中文", stream.Language, stream.DisplayLanguage, null, includeTitle: false);
+        genericChinese &= !TrackLanguagePriority.Matches("简体中文", stream.Language, stream.DisplayLanguage, null, includeTitle: false)
+            && !TrackLanguagePriority.Matches("繁体中文", stream.Language, stream.DisplayLanguage, null, includeTitle: false);
+        var missingLanguage = string.IsNullOrWhiteSpace(stream.Language) && string.IsNullOrWhiteSpace(stream.DisplayLanguage);
+        if (genericChinese)
+        {
+            var variant = SubtitleTitleVariant(stream);
+            return variant.Length == 0 || variant == TrackLanguagePriority.Canonical(language);
+        }
+        return missingLanguage && SubtitleTitleVariant(stream) == TrackLanguagePriority.Canonical(language);
+    }
+
+    private static bool HasKnownNonChineseLanguage(MediaStream stream) => TrackLanguagePriority.Catalogue
+        .Where(entry => entry.Family != "zh")
+        .Any(entry => TrackLanguagePriority.Matches(entry.Label, stream.Language, stream.DisplayLanguage, null, includeTitle: false));
+
+    private static string SubtitleTitleVariant(MediaStream stream)
+    {
+        var titleVariant = SubtitleTitleVariant(stream.Title);
+        var displayTitleVariant = SubtitleTitleVariant(stream.DisplayTitle);
+        if (titleVariant.Length > 0 && displayTitleVariant.Length > 0 && titleVariant != displayTitleVariant) return "";
+        return titleVariant.Length > 0 ? titleVariant : displayTitleVariant;
+    }
+
+    private static bool SubtitleTitlesConflict(MediaStream stream)
+    {
+        var titleVariant = SubtitleTitleVariant(stream.Title);
+        var displayTitleVariant = SubtitleTitleVariant(stream.DisplayTitle);
+        return titleVariant.Length > 0 && displayTitleVariant.Length > 0 && titleVariant != displayTitleVariant;
+    }
+
+    private static string SubtitleTitleVariant(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "";
+        var simplified = System.Text.RegularExpressions.Regex.IsMatch(title, "简体|簡體|简中|簡中|Simplified|zh[-_]Hans|CHS", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var traditional = System.Text.RegularExpressions.Regex.IsMatch(title, "繁体|繁體|繁中|Traditional|zh[-_]Hant|CHT", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (simplified == traditional) return "";
+        return simplified ? "简体中文" : "繁体中文";
+    }
 
     /// <summary>标题里有没有「繁」这个字：繁体、繁體、繁中、繁日雙語都算。</summary>
     private static bool SaysTraditional(string? text) =>

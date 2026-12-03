@@ -246,6 +246,21 @@ internal static class SubtitleBehaviorTests
             Assert.Equal(2, TrackSelection.Resolve(settings, source).Subtitle.Stream?.Index);
         });
 
+        Test("字幕选择：通用中文码配合简繁标题能区分轨道", () =>
+        {
+            var traditional = Subtitle(1, "chi");
+            traditional.Title = "Traditional Chinese";
+            var simplified = Subtitle(2, "chi");
+            simplified.DisplayTitle = "Chinese Simplified";
+            var source = Source(traditional, simplified);
+            var settings = new PlaybackSettings { SubtitleLanguages = ["简体中文", "中文"] };
+
+            Assert.Equal(2, TrackSelection.Resolve(settings, source).Subtitle.Stream?.Index);
+
+            settings.SubtitleLanguages = ["繁体中文", "中文"];
+            Assert.Equal(1, TrackSelection.Resolve(settings, source).Subtitle.Stream?.Index);
+        });
+
         Test("字幕选择：标题分得开简繁时由客户端定，不看库序", () =>
         {
             var traditional = Subtitle(1, "chi");
@@ -256,6 +271,52 @@ internal static class SubtitleBehaviorTests
             var settings = new PlaybackSettings { SubtitleLanguages = ["简体中文", "中文"] };
 
             Assert.Equal(2, TrackSelection.Resolve(settings, source).Subtitle.Stream?.Index);
+        });
+
+        Test("字幕选择：语言字段缺失时用明确的简繁标题识别中文轨", () =>
+        {
+            var traditional = Subtitle(1, "");
+            traditional.Title = "Traditional Chinese";
+            var simplified = Subtitle(2, "");
+            simplified.Title = "Chinese Simplified";
+            var source = Source(traditional, simplified);
+            var settings = new PlaybackSettings { SubtitleLanguages = ["简体中文", "中文"] };
+
+            // 服务器缺失 Language / DisplayLanguage，但标题明确区分简繁；客户端应保留简体优先级。
+            Assert.Equal(2, TrackSelection.Resolve(settings, source).Subtitle.Stream?.Index);
+
+            // 标题不能推翻已知的非中文语言标记。
+            traditional.Language = "eng";
+            traditional.Title = "Chinese Simplified";
+            Assert.Equal(2, TrackSelection.Resolve(settings, Source(traditional, simplified)).Subtitle.Stream?.Index);
+
+            traditional.Language = "";
+            traditional.DisplayLanguage = "eng";
+            Assert.Equal(2, TrackSelection.Resolve(settings, Source(traditional, simplified)).Subtitle.Stream?.Index,
+                "DisplayLanguage 的外语标记也必须优先于标题");
+
+            traditional.Language = "chi";
+            traditional.DisplayLanguage = "eng";
+            Assert.Equal(2, TrackSelection.Resolve(settings, Source(traditional, simplified)).Subtitle.Stream?.Index,
+                "通用中文码不能盖过另一个已知外语字段");
+        });
+
+        Test("字幕选择：Title 与 DisplayTitle 的简繁提示冲突时不猜版本", () =>
+        {
+            var conflicting = Subtitle(1, "chi");
+            conflicting.Title = "Traditional Chinese";
+            conflicting.DisplayTitle = "Chinese Simplified";
+            var source = Source(conflicting);
+            var settings = new PlaybackSettings { SubtitleLanguages = ["简体中文", "中文"] };
+
+            var choice = TrackSelection.Resolve(settings, source).Subtitle;
+            Assert.Null(choice.Stream, "矛盾标题不能被当作简体轨直接选中");
+            Assert.False(choice.Disabled);
+
+            (conflicting.Title, conflicting.DisplayTitle) = (conflicting.DisplayTitle, conflicting.Title);
+            choice = TrackSelection.Resolve(settings, source).Subtitle;
+            Assert.Null(choice.Stream, "反向矛盾同样交给 mpv");
+            Assert.False(choice.Disabled);
         });
 
         // 2026-10-22 用户报的那一条原样复现：两条都写着双语，用户的「双语 → 候补」只压住了简体的「简日双语」，

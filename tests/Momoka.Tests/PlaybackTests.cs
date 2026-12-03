@@ -2426,11 +2426,9 @@ internal static class PlaybackTests
             Assert.Equal(1, TrackSelection.Resolve(settings, source).Subtitle.Stream!.Index, "繁体排在前面就该选它");
         });
 
-        Test("选轨：语言与标题分家——语言只看 Language，简繁靠字段而非标题", () =>
+        Test("选轨：通用中文码按简繁标题区分，外语码仍优先", () =>
         {
-            // 「把 Language 和 Title 分离」（2026-09-22）：两条都只写 chi，标题写着简繁的英文名。语言这一关只认
-            // Language —— chi 都算「中文」（通用），但都不是「简体中文」；标题里的「Chinese Simplified」不再把
-            // 一条轨冒充成简体（这是从前靠标题 hint 做、如今刻意不做的事）。
+            // Jellyfin / 其他后端可能只给通用 chi，但标题明确区分简繁；此时标题补足变体信息。
             var byTitle = SourceWith(
                 Stream(0, "Video", height: 1080),
                 Stream(1, "Subtitle", language: "chi", title: "Traditional Chinese"),
@@ -2438,8 +2436,10 @@ internal static class PlaybackTests
 
             var simplified = Playback(subtitles: ["简体中文"]);
             simplified.SubtitleFallbackToDefault = false;
-            Assert.True(TrackSelection.Resolve(simplified, byTitle).Subtitle.Disabled,
-                "标题写着 Chinese Simplified 也不算简体——语言不看标题");
+            Assert.Equal(2, TrackSelection.Resolve(simplified, byTitle).Subtitle.Stream?.Index);
+
+            simplified.SubtitleLanguages = ["繁体中文"];
+            Assert.Equal(1, TrackSelection.Resolve(simplified, byTitle).Subtitle.Stream?.Index);
 
             simplified.SubtitleLanguages = ["中文"];
             Assert.NotNull(TrackSelection.Resolve(simplified, byTitle).Subtitle.Stream);

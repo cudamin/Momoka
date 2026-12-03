@@ -492,11 +492,10 @@ public static class TrackLanguagePriority
     /// </para>
     /// <para>
     /// <paramref name="includeTitle"/> decides whether the track <em>title</em> may stand in for a
-    /// missing/vague language field via the hint keywords（「简体」on a track whose Language is only
-    /// <c>chi</c>）. The 字幕 side turns this off（「把 Language 和 Title 分离」，2026-09-22）so language means
-    /// language only and the title is judged separately by <see cref="KeywordFilter"/>; the 音轨 side
-    /// keeps it on, because a <c>chi</c>-labelled track titled 粤语 has no other way to be told from 普通话.
-    /// The code and family matching never used the title, so only the hint line is gated.
+    /// missing/vague language field via the hint keywords. Audio selection uses this for spoken variants.
+    /// Subtitle selection keeps this off here; <see cref="TrackSelection"/> separately uses an explicit
+    /// simplified/traditional title only when the server reports a generic Chinese code or no language.
+    /// The code and family matching never use the title, so only the hint line is gated.
     /// </para>
     /// </summary>
     public static bool Matches(string? token, string? language, string? displayLanguage, string? title, bool includeTitle = true)
@@ -506,8 +505,8 @@ public static class TrackLanguagePriority
         if (IsAny(trimmed)) return true;
 
         var entry = ByToken.GetValueOrDefault(trimmed);
-        // Spoken variants outrank a broad Chinese tag when the audio title identifies the voice.
-        // Subtitles deliberately ignore title hints; an unlabelled zh track keeps the existing fallback.
+        // Spoken audio variants outrank a broad Chinese tag when the title identifies the voice.
+        // Subtitle variant matching is handled by TrackSelection after confirming a generic Chinese code.
         if (includeTitle && entry?.Label is "普通话" or "粤语")
         {
             var other = ByToken[entry.Label == "普通话" ? "粤语" : "普通话"];

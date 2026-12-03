@@ -84,11 +84,25 @@ internal static class ResourceFacetStateTests
             var browser = Browser();
             var filter = new MoviePilotResourceFilter
             {
-                Text = "anonymous", Sites = ["missing site"], SeasonEpisodes = ["S09E03"], Seasons = [9],
-                WebSources = ["missing source"], Subtitles = ["中字"], Promotions = ["FREE"],
-                VideoCodecs = ["H265"], Editions = ["WEB-DL"], Resolutions = ["2160p"], ReleaseGroups = ["GROUP"],
-                Label = "附加标签", Season = 9, Episode = 3, Sort = MoviePilotResourceSort.Size, SortDescending = false,
-                PublishedWithinDays = 30, SeededOnly = true, ExcludeHitAndRun = true
+                Text = "anonymous",
+                Sites = ["missing site"],
+                SeasonEpisodes = ["S09E03"],
+                Seasons = [9],
+                WebSources = ["missing source"],
+                Subtitles = ["中字"],
+                Promotions = ["FREE"],
+                VideoCodecs = ["H265"],
+                Editions = ["WEB-DL"],
+                Resolutions = ["2160p"],
+                ReleaseGroups = ["GROUP"],
+                Label = "附加标签",
+                Season = 9,
+                Episode = 3,
+                Sort = MoviePilotResourceSort.Size,
+                SortDescending = false,
+                PublishedWithinDays = 30,
+                SeededOnly = true,
+                ExcludeHitAndRun = true
             };
             var changes = 0;
             browser.FilterChanged += () => changes++;
@@ -160,10 +174,16 @@ internal static class ResourceFacetStateTests
 
     private static MoviePilotResource Resource(string title, string site, string source, string promotion,
         string season, string[] labels) => new()
-    {
-        Title = title, SiteName = site, WebSource = source, Promotion = promotion, SeasonEpisode = season,
-        Labels = labels, Size = 10, TorrentInfo = JsonSerializer.SerializeToElement(new { title = "anonymous fixture" })
-    };
+        {
+            Title = title,
+            SiteName = site,
+            WebSource = source,
+            Promotion = promotion,
+            SeasonEpisode = season,
+            Labels = labels,
+            Size = 10,
+            TorrentInfo = JsonSerializer.SerializeToElement(new { title = "anonymous fixture" })
+        };
 
     private static MoviePilotResourceChoice Choice(MoviePilotResourceFacet facet, string value) =>
         facet.Choices.Single(choice => choice.Value == value);

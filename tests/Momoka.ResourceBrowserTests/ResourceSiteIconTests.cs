@@ -115,7 +115,7 @@ internal static class ResourceSiteIconTests
         {
             using var fixture = new IconFixture();
             fixture.Transport.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new ByteArrayContent(new byte[2 * 1024 * 1024 + 1]) });
+            { Content = new ByteArrayContent(new byte[2 * 1024 * 1024 + 1]) });
             var fetch = Capture(fixture.Service);
             Assert.Throws<MoviePilotException>(() => fetch(7, CancellationToken.None).GetAwaiter().GetResult());
             fixture.Transport.Reply = (_, _) =>
