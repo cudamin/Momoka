@@ -7,7 +7,7 @@
 - 探针：`detail-cards` **2/2**（`artifacts/probes/20261203-095451-detail-cards`）。前两次在 760 宽缩放停在旧客户区（1023／1200），同一时段 master 构建复跑 2/2、随后本树复跑也 2/2，按会话窗口时序记录为环境抖动，未改探针；`moviepilot` **37/38**（`20261203-100030-moviepilot`），唯一红仍是 master 基线同值同败的「轮播折叠阈值漂移 1128.8 → 0.0」。
 - 体验件：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 商店详情亮尾修复` 退出 0（**549 文件／197.1 MB**，libmpv 省略），桌面同名快捷方式回读指向本树 `artifacts\desktop-preview\publish\win-x64`，程序生成于 10:02。
 - 未验：1106 具体宽度实机采屏、五主题/高对比/跨 DPI/读屏与真实播放未跑；未对外发布。
-- 合并：`33624e2` 先合并 master `76d08bd`（台账 191 重号顺延为 192/193），再快进合入本地 master（`76d08bd..33624e2`），未推送；合并树复验 Shell Release/x64 0 警告 0 错误、`Momoka.Tests` 6016/6016、`PageContract` 472/472、`detail-cards` 2/2（`20261203-101517-detail-cards`）、`moviepilot` 37/38（`20261203-102042-moviepilot`，唯一红为基线同值同败的轮播折叠阈值漂移）。
+- 合并：`33624e2` 先合并 master `76d08bd`（台账 191 重号顺延为 192/193），再快进合入本地 master（`76d08bd..33624e2`），未推送；合并树复验 Shell Release/x64 0 警告 0 错误、`Momoka.Tests` 6016/6016、`PageContract` 472/472、`detail-cards` 2/2（`20261203-101517-detail-cards`）、`moviepilot` 37/38（`20261203-102042-moviepilot`，唯一红为基线同值同败的轮播折叠阈值漂移）。分支、工作树与桌面快捷方式随后按用户令删除，证据已复制到 master `artifacts/probes/`。
 
 ## 2026-12-03 商店详情环境底收在剧照下沿（分支 doubao/store-backdrop-tail）
 
@@ -20,7 +20,7 @@
 - **探针。** `detail-cards` **2/2**（`artifacts/probes/20261203-085935-detail-cards`），1240/1241/1242/760/360 截图齐全。1240 宽改前（`20261203-035624-all`）与改后逐点像素：x=700 处 y=380 由 `(34,35,55)` 降到 `(2,10,39)`、y=460 由 `(6,15,35)` 降到 `(1,10,41)`；x=1000 处 y=380 由 `(57,42,61)` 降到 `(3,11,38)`、y=460 由 `(20,21,41)` 降到 `(3,10,40)` —— 画面下沿以下的亮带消失，简介/媒体源/音频区落到深色页面底。`moviepilot` **37/38**（`20261203-091530-moviepilot`），唯一红「主页媒体库与订阅混排、显隐及偏好恢复：订阅混排的轮播折叠阈值漂移 1128.8 → 0.0」在 master 基线的 `20261203-035624-all` 与 `20261203-043856-moviepilot` 中同值同败，不是本次引入；订阅页 `mp-subscription-mode-plain-1240.png` 目视环境底已收在画面下沿，标题下按钮区落到深色底。
 - **体验件／快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 商店详情亮尾修复` 退出 0：**549 文件／197.1 MB**，资源、许可与依赖校验通过，`libmpv 省略=True`（未验证播放，不算闸门 3）；快捷方式 `C:\Users\89400\Desktop\商店详情亮尾修复.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均指向本树 `artifacts\desktop-preview\publish\win-x64`，`desktop-preview.json` 标记 `desktopPreview: true`／`playbackVerified: false`。
 - **未验／边界。** 未在 1106 这一具体宽度实机采屏（探针固定 1240／760／360 与两个断点邻近宽度）；浅色主题只看了 1241/1242 两张；五套主题、高对比、跨 DPI、读屏与真实播放未跑；未对外发布。
-- 合并：随同一分支快进合入本地 master（`33624e2`，`76d08bd..33624e2`），未推送；合并后复验见上一条。
+- 合并：随同一分支快进合入本地 master（`33624e2`，`76d08bd..33624e2`），未推送；合并后复验见上一条。分支与工作树已删除。
 
 ## 2026-12-03 0.3.7 统一交付（GitHub 预发布，本次不发正式版）
 
