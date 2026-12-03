@@ -183,7 +183,11 @@
                                     </Border>
                                     <Grid Grid.Row="2" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind SiteName}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <local:MoviePilotSiteIcon Row="{x:Bind}" Width="20" Height="20" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind SiteName}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </Grid>
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization8" Grid.Column="1" Text="{x:Bind Seeders}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" ToolTipService.ToolTip="做种人数" />
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization9" Grid.Column="2" Text="{x:Bind Peers}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgWarningBrush}" ToolTipService.ToolTip="下载人数" />
                                     </Grid>

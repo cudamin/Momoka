@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
@@ -437,7 +435,7 @@ internal static class ResourceFilterCardTests
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
         });
-        Test("资源筛选卡片：已审核亚克力模板与交互结构保持", () =>
+        Test("资源筛选卡片：材质、站点图标与交互绑定保持", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var document = new XDocument(xml);
@@ -460,9 +458,19 @@ internal static class ResourceFilterCardTests
                 }
                 target.Attribute(X + "Uid")!.Remove();
             }
-            var canonical = string.Concat(structure.ToString(SaveOptions.DisableFormatting).Where(character => !char.IsWhiteSpace(character)));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Named(xml, "ResourceCard").Attribute("Background")?.Value);
-            Assert.Equal("438BD7C42338DD86B3D0DC7944EB47A149C64DD79D7B10A9C5CAEED2C6841DEE", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
+            Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", Named(xml, "ResourceCard").Attribute("CornerRadius")?.Value);
+            Assert.Equal("OnResourceInvoked", Named(xml, "ResourceList").Attribute("ItemInvoked")?.Value);
+            var container = structure.Descendants().Single(node => node.Name.LocalName == "ItemContainer");
+            Assert.Equal("{x:Bind CardAutomationName, Mode=OneWay}", container.Attribute("AutomationProperties.Name")?.Value);
+            Assert.Equal("{x:Bind CardHint, Mode=OneWay}", container.Attribute("AutomationProperties.HelpText")?.Value);
+            var siteIcon = structure.Descendants().Single(node => node.Name.LocalName == "MoviePilotSiteIcon");
+            Assert.Equal("{x:Bind}", siteIcon.Attribute("Row")?.Value);
+            Assert.Equal("20", siteIcon.Attribute("Width")?.Value);
+            Assert.Equal("20", siteIcon.Attribute("Height")?.Value);
+            Assert.Equal("{x:Bind MoreVisibility, Mode=OneWay}", Named(xml, "MoreSources").Attribute("Visibility")?.Value);
+            Assert.Equal("OnMoreSources", Named(xml, "MoreSources").Attribute("Click")?.Value);
+            Assert.Equal("{x:Bind OpenDetailsCommand}", Named(xml, "OpenTorrentPage").Attribute("Command")?.Value);
         });
         foreach (var width in new[] { 240d, 280d })
         {

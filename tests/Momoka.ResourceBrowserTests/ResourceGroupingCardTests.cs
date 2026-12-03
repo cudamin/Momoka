@@ -91,6 +91,8 @@ internal static class ResourceGroupingCardTests
             Assert.Equal("True", list.Attribute("IsItemClickEnabled")?.Value);
             Assert.Equal("OnSourceClick", list.Attribute("ItemClick")?.Value);
             Assert.Equal("{x:Bind Rows}", list.Attribute("ItemsSource")?.Value);
+            Assert.True(list.Descendants().Any(node => node.Name.LocalName == "MoviePilotSiteIcon"
+                && node.Attribute("Row")?.Value == "{x:Bind}"), "其他来源没有使用站点图标");
             Assert.True(list.Descendants().Any(node => node.Attribute("AutomationProperties.HelpText")?.Value == "{x:Bind SourceHint, Mode=OneWay}"),
                 "来源行没有把可点/不可点说明交给读屏");
             Assert.True(list.Descendants().Any(node => node.Attribute("Command")?.Value == "{x:Bind OpenDetailsCommand}"

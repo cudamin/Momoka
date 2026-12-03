@@ -18,6 +18,7 @@ public sealed record MoviePilotResource
     internal int? SearchResultIndex { get; init; }
     public string? Description { get; init; }
     public string? SiteName { get; init; }
+    public int? SiteId { get; init; }
     public long Size { get; init; }
     public int Seeders { get; init; }
     public int Peers { get; init; }

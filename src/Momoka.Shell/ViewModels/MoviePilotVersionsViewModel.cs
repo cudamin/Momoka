@@ -15,6 +15,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     private const string Category = "moviepilot";
     private const string IdlePrompt = "输入关键词，按回车或点击搜索图标，在 MoviePilot 各站点查找资源";
     private MoviePilotService? _service;
+    private Func<int, CancellationToken, Task<byte[]>>? _fetchSiteIcon;
     private ISystemLauncher? _launcher;
     private string _lastKeyword = "";
     private int? _lastAutoEpisode;
@@ -201,7 +202,8 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     {
         _resources = resources;
         _resourceConnectionStamp = service.ConnectionStamp;
-        Browser.SetResults(resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails)
+        _fetchSiteIcon = service.CaptureSiteIconFetcher();
+        Browser.SetResults(resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
         {
             State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
         }), autoEpisode);
@@ -246,7 +248,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
                     if (result.Resources.Count > 0)
                     {
                         _resources = [.. _resources, .. result.Resources];
-                        Browser.AppendResults(result.Resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails)
+                        Browser.AppendResults(result.Resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
                         {
                             State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
                         }));

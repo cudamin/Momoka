@@ -57,13 +57,15 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
 {
     private readonly Func<MoviePilotResourceRow, Task> _download;
     private readonly Action<MoviePilotResourceRow>? _openDetails;
+    private readonly Func<int, CancellationToken, Task<byte[]>>? _fetchSiteIcon;
 
     public MoviePilotResourceRow(MoviePilotResource resource, Func<MoviePilotResourceRow, Task> download,
-        Action<MoviePilotResourceRow>? openDetails = null)
+        Action<MoviePilotResourceRow>? openDetails = null, Func<int, CancellationToken, Task<byte[]>>? fetchSiteIcon = null)
     {
         Resource = resource;
         _download = download;
         _openDetails = openDetails;
+        _fetchSiteIcon = fetchSiteIcon;
     }
 
     public MoviePilotResource Resource { get; }
@@ -102,6 +104,11 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
 
     /// <summary>对话框里没有站点图标时的首字占位，和网页端的站点图标回退同一个意思。</summary>
     public string SiteInitial => SiteName.Trim() is { Length: > 0 } name ? name[..1] : "?";
+
+    internal Task<byte[]> FetchSiteIconAsync(CancellationToken cancellationToken) => Resource.SiteId is { } id && _fetchSiteIcon is not null
+        ? _fetchSiteIcon(id, cancellationToken) : Task.FromResult(Array.Empty<byte>());
+
+    internal Task ValidateSiteIconAsync(CancellationToken cancellationToken) => _fetchSiteIcon?.Invoke(0, cancellationToken) ?? Task.CompletedTask;
 
     private IReadOnlyList<MoviePilotResourceRow> _more = [];
 
@@ -219,6 +226,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     private const string Category = "moviepilot";
 
     private MoviePilotService? _service;
+    private Func<int, CancellationToken, Task<byte[]>>? _fetchSiteIcon;
     private ISystemLauncher? _launcher;
     private MoviePilotMedia? _media;
     private MoviePilotMediaSearchOptions? _options;
@@ -385,7 +393,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
             var found = await _service.SearchResourcesAsync(_media, token, SearchSites.Selection, _options, progress).ConfigureAwait(true);
             if (!IsCurrent(token)) return;
 
-            Browser.SetResults(found.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails)
+            _fetchSiteIcon = _service.CaptureSiteIconFetcher();
+            Browser.SetResults(found.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
             {
                 State = MoviePilotResourceRow.StateOf(_service.DownloadState(resource))
             }), _options?.Episode is > 0 and var episode ? episode : null);
