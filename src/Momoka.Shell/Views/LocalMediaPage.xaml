@@ -10,8 +10,7 @@
             <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
         </DataTemplate>
         <DataTemplate x:Key="LocalLibraryTemplate" x:DataType="vm:LocalMediaLibraryRow">
-            <Border Padding="14" CornerRadius="{StaticResource EgCardCornerRadius}" BorderBrush="{ThemeResource EgBorderBrush}"
-                BorderThickness="1" Background="{ThemeResource EgSurfaceBrush}" Margin="0,0,0,10">
+            <Border Style="{StaticResource EgSettingsSubpageRowStyle}" Margin="0,0,0,10">
                 <StackPanel Spacing="10">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
@@ -52,16 +51,33 @@
             </Border>
         </DataTemplate>
     </Page.Resources>
-    <Grid>
-        <ScrollViewer x:Name="LocalMediaScroll" HorizontalScrollBarVisibility="Disabled">
+    <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!--
+          与通知、诊断同一套二级页页头（2026-12-03 统一）：48x48 徽章 + 26px 标题 + 说明。
+          页名从卡里搬出来，卡片与设置卡同层，换页时标题不跟着卡走。
+        -->
+        <Grid ColumnSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource EgSubpageBadgeBorderStyle}">
+                <FontIcon Style="{StaticResource EgSubpageBadgeIconStyle}" Glyph="&#xE8DE;" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Uid="LocalMediaPage_Localization1" Text="本机整理" Style="{StaticResource EgSubpageTitleStyle}" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Uid="LocalMediaPage_Localization2" Text="添加多个媒体库目录，识别后直接把 NFO、海报与剧照刮削入库；视频保持原位，不改名、不移动、不创建链接。" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
+            </StackPanel>
+        </Grid>
+        <ScrollViewer x:Name="LocalMediaScroll" Grid.Row="1" Margin="0,0,-32,0" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Padding="{StaticResource EgScrollBarLane}">
             <!-- 一张整页背景卡片，不再按目录／识别／元数据拆成多张分区卡片。 -->
-            <Border x:Name="LocalMediaSurface" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                CornerRadius="{StaticResource EgCardCornerRadius}" Padding="20" HorizontalAlignment="Stretch">
+            <Border x:Name="LocalMediaSurface" Style="{StaticResource EgSettingsSubpageCardStyle}" HorizontalAlignment="Stretch">
                 <StackPanel x:Name="LocalMediaBody" Spacing="18" MaxWidth="1200" HorizontalAlignment="Stretch">
-                <StackPanel Spacing="8">
-                    <TextBlock x:Uid="LocalMediaPage_Localization1" Text="本机整理" Style="{StaticResource EgSectionTitleStyle}" AutomationProperties.HeadingLevel="Level1" />
-                    <TextBlock x:Uid="LocalMediaPage_Localization2" Text="添加多个媒体库目录，识别后直接把 NFO、海报与剧照刮削入库；视频保持原位，不改名、不移动、不创建链接。" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
-                </StackPanel>
                 <StackPanel Spacing="10">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -122,7 +138,7 @@
                     <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:LocalMediaRow">
-                            <Border Padding="14" CornerRadius="{StaticResource EgCardCornerRadius}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" Background="{ThemeResource EgSurfaceBrush}">
+                            <Border Style="{StaticResource EgSettingsSubpageRowStyle}">
                                 <StackPanel Spacing="6">
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -167,6 +183,7 @@
                 <TextBlock Text="This product uses the TMDB API but is not endorsed or certified by TMDB." TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.IsMomoka), Mode=OneWay}" />
                 </StackPanel>
             </Border>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </Page>

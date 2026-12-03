@@ -20,12 +20,8 @@
     <Page.Resources>
         <DataTemplate x:Key="EntryTemplate" x:DataType="vm:NotificationRow">
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                BorderThickness="{StaticResource EgCardBorderThickness}"
-                CornerRadius="{StaticResource EgCardCornerRadius}"
-                Margin="0,0,0,12"
-                Padding="20,16">
+                Style="{StaticResource EgSettingsSubpageCardStyle}"
+                Margin="0,0,0,12">
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -94,7 +90,7 @@
                 <TextBlock Text="{x:Bind ViewModel.Subheading, Mode=OneWay}" Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" />
             </StackPanel>
             <CommandBar Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
-                DefaultLabelPosition="Right" Background="{ThemeResource EgSurfaceBrush}"
+                DefaultLabelPosition="Right" Background="{ThemeResource EgSettingsCardBrush}"
                 BorderBrush="{ThemeResource EgCardStrokeBrush}" BorderThickness="{StaticResource EgCardBorderThickness}"
                 CornerRadius="{StaticResource EgCardCornerRadius}" IsOpen="False">
                 <AppBarButton x:Uid="NotificationsPage_AddAction" AutomationProperties.AutomationId="NotificationsAddButton"
@@ -130,8 +126,7 @@
                   最后一集。所以它落在 settings.json，一个字节都不上服务器，阈值也不在这一页 —— 它读的就是
                   「播放行为」里那两行。
                 -->
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                    BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="20,16" Margin="0,0,0,12">
+                <Border Style="{StaticResource EgSettingsSubpageCardStyle}" Margin="0,0,0,12">
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -157,8 +152,7 @@
                     </Grid>
                 </Border>
 
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                    BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="32"
+                <Border Style="{StaticResource EgSettingsSubpageCardStyle}" Padding="32"
                     Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                     <StackPanel HorizontalAlignment="Center" Spacing="16" MaxWidth="420">
                         <FontIcon Glyph="&#xE7E7;" FontSize="{StaticResource EgEmptyIconFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
