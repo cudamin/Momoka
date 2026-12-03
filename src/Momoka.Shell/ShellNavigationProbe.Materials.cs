@@ -530,13 +530,13 @@ internal sealed partial class ShellNavigationProbe
                         {
                             var notifications = (NotificationsPage)page;
                             var toggle = Get<ToggleSwitch>(notifications, "StopReportToggle");
-                            CheckCard(EnclosingCard(toggle));
+                            CheckSettingsVeil(EnclosingCard(toggle), "通知接管卡");
                             var list = Descendants(notifications).OfType<ListView>().Single(view =>
                                 AutomationProperties.GetAutomationId(view) == "NotificationsEntryList");
                             await UntilAsync(() => list.ContainerFromIndex(0) is ListViewItem);
                             var row = (ListViewItem)list.ContainerFromIndex(0);
                             var action = Descendants(row).OfType<Button>().First(button => button.CommandParameter is NotificationRow);
-                            CheckCard(EnclosingCard(action));
+                            CheckSettingsVeil(EnclosingCard(action), "通知条目卡");
                             Require(notifications.StopReport.Bound && notifications.NoteState.Follows, "通知卡原有绑定失效");
                         }
                         if (samples && stage is "library" or "mpcards" or "anibtcards")
@@ -614,7 +614,7 @@ internal sealed partial class ShellNavigationProbe
                             .Where(control => control.Name == "SettingsRowsList" && control.ActualWidth > 0)
                             .Select(control => VisualTreeHelper.GetParent(control)).OfType<Border>().ToArray();
                         Require(settingsCards.Length > 0, "设置卡片没有实际呈现");
-                        foreach (var card in settingsCards) CheckCardMaterial(card, "设置卡片", theme);
+                        foreach (var card in settingsCards) CheckSettingsVeil(card, "设置卡片");
                         await SaveProbeScreenAsync($"acrylic-settings-{theme.Id}-screen.png");
                     }
                 }
@@ -828,21 +828,26 @@ internal sealed partial class ShellNavigationProbe
             aniBtResources = Build(1);
             return new StackPanel { Spacing = 12, Children = { aniBtProgress, aniBtResources } };
         }
-        void CheckCard(Border card)
+        void CheckCardWith(Border card, Func<Brush?, bool> accept, string missing, string notRejected)
         {
-            bool Correct() => card.ActualWidth > 100
-                && ReferenceEquals(card.Background, dark["CardBackgroundFillColorDefaultBrush"])
-                && card.Background is AcrylicBrush;
-            Require(Correct(), "手写卡片未使用设置卡片亚克力");
+            bool Correct() => card.ActualWidth > 100 && accept(card.Background);
+            Require(Correct(), missing);
             var original = card.Background;
             try
             {
                 card.Background = (Brush)dark["EgSurfaceBrush"];
-                Require(!Correct(), "卡片检查未拒绝实色反例");
+                Require(!Correct(), notRejected);
             }
             finally { card.Background = original; }
             Require(Correct(), "卡片反例恢复失败");
         }
+        void CheckCard(Border card) => CheckCardWith(card,
+            background => ReferenceEquals(background, dark["CardBackgroundFillColorDefaultBrush"]) && background is AcrylicBrush,
+            "手写卡片未使用设置卡片亚克力", "卡片检查未拒绝实色反例");
+        void CheckSettingsVeil(Border card, string what) => CheckCardWith(card,
+            // 2026-12-03「统一」：设置卡、通知条目、通知接管都走 EgSettingsCardBrush（官方两档白），不再是深染色亚克力。
+            background => ReferenceEquals(background, dark["EgSettingsCardBrush"]) && background is SolidColorBrush,
+            what + "未使用设置卡官方白或未随主题更新", what + "的检查未拒绝页面面色反例");
         Border EnclosingCard(DependencyObject child)
         {
             for (var node = VisualTreeHelper.GetParent(child); node is not null; node = VisualTreeHelper.GetParent(node))

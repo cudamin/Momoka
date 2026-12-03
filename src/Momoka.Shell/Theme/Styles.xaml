@@ -621,6 +621,28 @@
         <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
         <Setter Property="Padding" Value="20" />
     </Style>
+    <!--
+      设置窗口内嵌的整页卡（2026-12-03 用户令「诊断、通知、本机整理的卡片统一」）：与设置卡同一支
+      官方 Fluent 卡片层（EgSettingsCardBrush，深色 5% 白、浅色 70% 白），不再用页面面色或深染色亚克力。
+      Padding 取设置卡 6 + 设置行 20,11 的合计 —— 左栏换一页时，卡上的字和设置行的字沿对齐。
+      整页卡里的从属行用 EgControlFillBrush 加一圈 EgControlStrokeBrush，是同一套官方控件面，
+      不再铺 EgSurfaceBrush 的实心深面（那在浅色卡片上会读成一块黑砖）。
+    -->
+    <Style x:Key="EgSettingsSubpageCardStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource EgSettingsCardBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+        <Setter Property="Padding" Value="26,17,26,17" />
+    </Style>
+    <!-- 整页卡里的从属行（目录行、待入库文件、账号条目这类）：官方控件面 + 细描边，圆角跟卡片同档。 -->
+    <Style x:Key="EgSettingsSubpageRowStyle" TargetType="Border">
+        <Setter Property="Background" Value="{ThemeResource EgControlFillBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgControlStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+        <Setter Property="Padding" Value="14" />
+    </Style>
     <x:Double x:Key="EgSubpageIconFontSize">24</x:Double>
     <x:Double x:Key="EgEmptyIconFontSize">40</x:Double>
     <Style x:Key="EgSubpageBadgeBorderStyle" TargetType="Border">
