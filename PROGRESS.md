@@ -1,3 +1,17 @@
+## 2026-12-04 0.3.8 统一交付与待交付批次清账（GitHub 预发布）
+
+- 用户令：在 `C:\Users\89400\Momoka`（master 主树）把待交付批次清账，运行闸门和探针；红项自行判断是否修复并复验；代码提交 GitHub，提交信息说明本次变更；完成后自动关机。起点 `1de690f`，台账 191–197 共 7 条待交付，版本从 0.3.7 升到 0.3.8。
+- **闸门 1。** 首次因上一会话残留的 MSBuild 节点占用 `Momoka.SourceExtractor.dll` 构建失败（不是源码红）；`dotnet build-server shutdown` 后重跑，`tools/quality.ps1` **9/9**，Release 编译 0 警告 0 错误，证据 `artifacts/quality/20261204-004328`。
+- **闸门 2。** 主测试 **6035/6035**，0 失败 0 跳过，168.9 秒（`artifacts/logs/maingate-0.3.8.log`）。全量专项回归 **78/78 套通过**，外部 DOM 实跑，0 失败 0 跳过、无 deferred；按文档说明 `-ExcludeSuite Momoka.Tests`，该套在同一 Release 构建单独跑过（`artifacts/regressions/20261203-165026713-5949d2f5759740248615b1724ccdf6b7/summary.json`）。
+- **闸门 3。** `publish.ps1 -Store -Shortcut`：**549 文件／293.8 MB**，14 GLSL、4 HOOK 着色器与批准 mpv 清单 60 文件逐项校验；ZIP `artifacts/Momoka-0.3.8-win-x64.zip`（121,339,881 字节，SHA-256 `3E7B1E06…C37F`）、安装包 `artifacts/Momoka_windows-x64_0.3.8.exe`（86,480,767 字节，`1579EBAC…A72B`）、未签名商店包 `artifacts/Momoka-0.3.8-win-x64-store.msix`（124,207,414 字节，`AC5ABEFA…FE92`）。MSIX 身份 `MOMOKA.Momoka` / `CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`，版本 0.3.8.0。`Momoka.lnk` 回读目标与工作目录均为 `artifacts\publish\win-x64`；发布件 `Momoka.exe` 文件版本 0.3.8.0。
+- **闸门 4。** 发布件自检 **绿：191 项、失败 0、消失 0、降级 0、新增 0**，`artifacts/selfcheck/run-fe8c8061443843ef83facc5fe35eeaf3`。
+- **全量探针。** 首轮因系统息屏产生大量「显示器已关闭」误报，判无效并停止；关闭息屏/屏保并点亮显示器后，以 `detail-cards` 2/2 确认实屏可用，再重跑。最终 `20261204-021802-all`：**231 项、201 过、30 红（已知 27、新增 3、修好 10）**，主屏 2560×1392。3 条新增红均为长跑后段 `TimeoutException`，逐分区新进程复跑：`anibt` **3/3**（`20261204-021918-anibt`）、`accounts` **6/6**（`20261204-022223-accounts`）、`moviepilot` **38 项 37 过、0 新增**（`20261204-023035-moviepilot`，含本批新增检查「MoviePilot 海报刷新重试与原地更新」通过）。结论：**没有新增产品红**。基线为 0.3.7 全量报告 `20261203-035624-all` 写下的 `artifacts/probes/probe-baseline-0.3.8.json`。
+- **SMTC 匿名探针。** 发布件 `--probe-smtc` 退出 0，16 项「通过」，关闭后卡片不再启用、封面清空；`%LOCALAPPDATA%\Momoka\logs\smtc-probe.txt`。
+- **196 清理。** 删除遗留工作树 `C:\Users\89400\.doubao\worktrees\mp-more-sources`（3493 文件／517,827,873 字节）；证据此前已归档主树。
+- **台账。** `docs/待交付批次.md` 新增「统一交付记录（0.3.8）」，191–197 逐条写出验什么、结果与余项，全部按本版交付销账；未验的真实服务器、真实播放、物理输入、五主题/高对比/跨 DPI/读屏、商店包安装认证继续列在各条，不冒充通过。
+- **版本与提交。** `Directory.Build.props` 升 `0.3.8`／`0.3.8.0`；代码、台账与本记录提交后推送 GitHub。按默认发布 GitHub **prerelease v0.3.8**，不发正式版。
+- **未验／边界。** 真实 Emby/Jellyfin/飞牛/Plex 实屏与写入、真实播放、物理键鼠/触屏、五套主题/高对比/跨 DPI/读屏、商店包实际安装与 Partner Center 认证均未执行；商店 MSIX 未签名是上架要求，上传动作留给用户。
+
 ## 2026-12-03 MP 更多来源分支清理（目录残余受阻）
 
 - 用户令「分支工作树删掉」。清理前确认来源 `5c010e6` 已完整进入 master `80585e6`，独有提交为 0；来源无跟踪、暂存或普通未跟踪改动，无嵌套仓库或重解析点，未运行来源体验程序。
