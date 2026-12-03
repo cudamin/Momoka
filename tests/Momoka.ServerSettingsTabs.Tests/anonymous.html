@@ -52,6 +52,9 @@ body.dashboardDocument main { padding-top: 128px; }
 .appfooter, .dashboardFooter { position: fixed; bottom: 0; width: 100%; background: #454b52; padding: 12px; }
 #localToolbar { margin-top: 12px; padding: 12px; position: relative; width: 100%; }
 #dialogBackdrop { position: relative; height: 10px; background: #52675b; }
+/* Upstream ships the toggle as a positioned inline-block box; the skin supplies its size. */
+.toggleSwitch { display: inline-block; position: relative; }
+.emby-toggle-label { display: inline-flex; align-items: center; gap: 8px; }
 </style>
 </head>
 <body>

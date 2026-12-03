@@ -56,6 +56,12 @@ async function createPage(product, options = {}) {
 }
 const tick = async page => { await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))); };
 const visible = (page, selector) => page.locator(selector).isVisible();
+// Computed colours come back in the browser's own serialisation; compare channels and alpha.
+function assertColor(value, rgb, alpha, label) {
+  const parts = String(value).replace(/[^0-9.,]/g, '').split(',').map(Number);
+  assert.equal(parts.slice(0, 3).join(','), rgb, `${label} (got ${value})`);
+  assert(Math.abs(parts[3] - alpha) < 0.004, `${label} (got ${value})`);
+}
 async function noGlobalChrome(page) {
   // The production policy runs on requestAnimationFrame and re-runs from mutation/resize observers,
   // so a fresh document or a just-inserted tab bar may still be on its first painted frame. Poll
@@ -315,6 +321,78 @@ try {
       });
     }
   }
+  await test('both: skin applies native card, input and switch metrics', async () => {
+    for (const product of ['emby', 'jellyfin']) {
+      const page = await createPage(product);
+      try {
+        await page.evaluate(() => {
+          document.getElementById('pageContent').innerHTML =
+            '<form class="dashboardGeneralForm"><div class="fieldsets"><fieldset id="settingCard"><legend>常规</legend>' +
+            '<div class="fieldset-fields"><div class="fieldset-field"><label class="inputLabel" for="skinInput">路径</label>' +
+            '<input class="emby-input" id="skinInput"></div>' +
+            '<label class="emby-toggle-label"><input type="checkbox" class="emby-toggle" id="skinToggle">' +
+            '<span class="toggleSwitch" id="skinSwitch"></span><span>启用</span></label></div></fieldset></div>' +
+            '<div class="MuiOutlinedInput-root" id="muiRoot"><input id="muiInput">' +
+            '<fieldset class="MuiOutlinedInput-notchedOutline" id="muiOutline"><legend><span>地址</span></legend></fieldset></div></form>';
+        });
+        await tick(page);
+        const metrics = await page.evaluate(() => {
+          const card = getComputedStyle(document.getElementById('settingCard'));
+          const input = document.getElementById('skinInput');
+          const inputStyle = getComputedStyle(input);
+          const knob = document.getElementById('skinSwitch').getBoundingClientRect();
+          const root = getComputedStyle(document.documentElement);
+          return {
+            radius: card.borderTopLeftRadius,
+            cardBg: card.backgroundColor,
+            inputHeight: Math.round(input.getBoundingClientRect().height),
+            inputRadius: inputStyle.borderTopLeftRadius,
+            inputBg: inputStyle.backgroundColor,
+            switchWidth: Math.round(knob.width),
+            switchHeight: Math.round(knob.height),
+            muiBorder: getComputedStyle(document.getElementById('muiRoot')).borderTopWidth,
+            notchBorder: getComputedStyle(document.getElementById('muiOutline')).borderTopWidth,
+            cardVar: root.getPropertyValue('--momoka-card-bg').trim(),
+            canvasVar: root.getPropertyValue('--momoka-canvas').trim()
+          };
+        });
+        assert.equal(metrics.radius, '16px', `${product}: cards use EgCardCornerRadius`);
+        assertColor(metrics.cardBg, '255,255,255', 0.051, `${product}: cards use the 5% white card layer`);
+        assert.equal(metrics.cardVar, 'rgba(255, 255, 255, 0.051)', `${product}: card variable reaches the page`);
+        assert.notEqual(metrics.canvasVar, '', `${product}: canvas variable reaches the page`);
+        assert.equal(metrics.inputHeight, 32, `${product}: inputs are 32 high`);
+        assert.equal(metrics.inputRadius, '10px', `${product}: inputs use EgSearchCornerRadius`);
+        assertColor(metrics.inputBg, '255,255,255', 0.059, `${product}: inputs use the official control fill`);
+        assert.equal(metrics.switchWidth, 40, `${product}: switch track is 40 wide`);
+        assert.equal(metrics.switchHeight, 20, `${product}: switch track is 20 high`);
+        if (product === 'jellyfin') {
+          assert.equal(metrics.muiBorder, '1px', 'outlined input draws the single border');
+          assert.equal(metrics.notchBorder, '0px', 'the Material notch must not draw a second border');
+        }
+      } finally { await page.close(); }
+    }
+  });
+  await test('both: skin style stays last in head when the page inserts its own', async () => {
+    for (const product of ['emby', 'jellyfin']) {
+      const page = await createPage(product);
+      try {
+        await tick(page);
+        const own = product === 'emby' ? 'momoka-native' : 'momoka-jellyfin';
+        assert.equal(await page.evaluate(() => document.head.lastElementChild?.id || ''), own,
+          `${product}: skin owns the last head slot`);
+        await page.evaluate(() => {
+          const late = document.createElement('style');
+          late.id = 'late-upstream';
+          late.textContent = '.late-upstream { color: inherit; }';
+          document.head.append(late);
+        });
+        await tick(page);
+        assert.equal(await page.evaluate(() => document.head.lastElementChild?.id || ''), own,
+          `${product}: a late upstream stylesheet must not outrank the skin`);
+        assert.equal(await page.locator('#late-upstream').count(), 1, 'the upstream stylesheet stays in the document');
+      } finally { await page.close(); }
+    }
+  });
   await test('jellyfin: local AppBar and dialog backdrop are not global navigation', async () => {
     const page = await createPage('jellyfin');
     try {
