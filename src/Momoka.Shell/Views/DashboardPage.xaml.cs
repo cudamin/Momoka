@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI;
-using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -375,17 +374,15 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             WebFrame.BorderThickness = new Thickness(0);
         }
 
-        // 画布能不能透出窗口底材：沉浸模式、透明效果开着、这台机器支持 Mica。底材本身在 Mica 挂不上
-        // 或高对比度时由设置窗口落成不透明窗口色，所以这里不必再区分「Mica 是否真的生效」。
-        _transparentCanvas = _immersive && ThemeHost.TransparencyEnabled && MicaController.IsSupported();
-        if (_immersive)
-        {
-            // 沉浸：要么透出底材，要么按实色回退铺窗口色 —— 与设置窗口的回退同一档，
-            // 加载态那层透明遮罩下面才不会露出一块更亮的卡片层。
-            WebFrame.Background = _transparentCanvas
-                ? new SolidColorBrush(Colors.Transparent)
-                : new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
-        }
+        // 这一页的画布永远是实色窗口色，不透出任何东西。
+        //
+        // 设置窗口在网页控制台这一页会摘掉 Mica（用户令「网页控制台页面关闭云母效果」），底材只剩
+        // 一层实色。此时再把网页画布设成透明，透出来的不是窗口色，而是 WinUI 给 WebView2 控件垫的
+        // 默认底（#202020 一档的中性灰）—— 右半边于是与左栏分成两截，卡片再叠 5% 白就成了 #2B2B2B，
+        // 正是截图上那块「怎么都不一样」的灰。所以：画布、控件底、导航前后底色三处全部钉成窗口色。
+        var canvas = ThemeHost.ToColor(ThemeHost.Current.Colors.Window);
+        Web.DefaultBackgroundColor = canvas;
+        if (_immersive) WebFrame.Background = new SolidColorBrush(canvas);
 
         // 主题在「跟随系统」时会在这一页开着的时候变（Windows 切深浅）。订阅一次，换皮肤不重载网页。
         if (_themeChanged is null)
@@ -533,10 +530,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             // 变量表、卡片/控件/滚动条/弹窗这些共用规则在 EmbyWebConsole.SkinCommon 里，只写一份。
             var skin = SkinOptions();
             var colors = skin.Theme.Colors;
-            // 导航前后的空白：透明画布时交给窗口底材，否则取窗口色，网页还没画出来时不闪一块白/黑。
-            Web.DefaultBackgroundColor = _transparentCanvas
-                ? Colors.Transparent
-                : ThemeHost.ToColor(colors.Window);
+            // 导航前后的空白也取窗口色：网页还没画出来时不闪白，也不让控件默认底露出来。
+            Web.DefaultBackgroundColor = ThemeHost.ToColor(colors.Window);
             if (!connection.IsJellyfin)
             {
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
@@ -973,19 +968,9 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         base.OnNavigatedFrom(e);
     }
 
-    /// <summary>这一趟皮肤要用的主题事实。画布那一位在 <see cref="Attach"/> 里算过一次。</summary>
+    /// <summary>这一趟皮肤要用的主题事实。画布永远是实色窗口色，见 <see cref="Attach"/>。</summary>
     private WebConsoleSkinOptions SkinOptions() =>
-        new(ThemeHost.Current, ThemeHost.TransparencyEnabled, _transparentCanvas);
-
-    /// <summary>
-    /// 这一页的画布是否透出窗口底材；<see cref="Attach"/> 里按沉浸模式与 Mica 支持算一次。
-    /// <para>
-    /// 声明放在类尾而不是上面那组字段里：<c>Momoka.DashboardNavigation.Tests</c> 按固定锚点切上面那段
-    /// 源码进一个没有 WinUI 的测试项目，只被未切片方法读到的字段留在切片里会报「从不使用」。
-    /// 位置不影响含义。
-    /// </para>
-    /// </summary>
-    private bool _transparentCanvas;
+        new(ThemeHost.Current, ThemeHost.TransparencyEnabled, TransparentCanvas: false);
 
     /// <summary>
     /// 主题变了（「跟随系统」时 Windows 切深浅最常见）。只换 CSS 变量与浏览器的深浅方案，不重载网页 ——
@@ -998,11 +983,9 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         core.Profile.PreferredColorScheme = theme.IsDark
             ? CoreWebView2PreferredColorScheme.Dark
             : CoreWebView2PreferredColorScheme.Light;
-        Web.DefaultBackgroundColor = _transparentCanvas
-            ? Colors.Transparent
-            : ThemeHost.ToColor(theme.Colors.Window);
-        if (_immersive && !_transparentCanvas)
-            WebFrame.Background = new SolidColorBrush(ThemeHost.ToColor(theme.Colors.Window));
+        var canvas = ThemeHost.ToColor(theme.Colors.Window);
+        Web.DefaultBackgroundColor = canvas;
+        if (_immersive) WebFrame.Background = new SolidColorBrush(canvas);
         _ = ApplySkinVariablesAsync(core);
     }
 

@@ -68,7 +68,7 @@
             <Grid>
                 <WebView2 x:Name="Web" />
                 <!--
-                  原生加载态：透明底，直接透出窗口底材（Mica 或它的实色回退），与左栏同色。
+                  原生加载态：透明底，透出 WebFrame 的窗口色（与左栏同一块实色）。
                   网页在它下面以不透明度 0 等着 —— 不能设成 Collapsed，那会让 WebView2 停掉渲染与脚本；
                   等网页自己报「皮肤已穿好、内容已画」再换过来（见 DashboardPage.OnWebMessage）。
                 -->

@@ -276,6 +276,21 @@ internal static class MicaMaterialTests
             }
         });
 
+        Test("网页控制台画布：设置窗口摘掉云母后不再透底", () =>
+        {
+            // 2026-12-03 用户两次指出「颜色怎么还是不一样」：设置窗口为网页控制台摘掉 Mica 之后，底材只剩
+            // 一层实色，而这一页仍按「Mica 可用」把网页画布设成 transparent —— 透出来的不是窗口色，是
+            // WinUI 给 WebView2 垫的中性灰（#202020），卡片再叠 5% 白就成了 #2B2B2B，右半边与左栏分成两截。
+            // 屏上不报错，只有取色才看得见。这一条钉住：画布永远实色窗口色，网页底色也钉成窗口色。
+            var page = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DashboardPage.xaml.cs"));
+            Assert.Contains("TransparentCanvas: false", page, "网页控制台不该再要透明画布");
+            Assert.DoesNotContain("TransparentCanvas: true", page);
+            Assert.DoesNotContain("Colors.Transparent", page, "网页底色不能留成透明，那会露出控件默认底");
+            Assert.Contains("Web.DefaultBackgroundColor = ThemeHost.ToColor(colors.Window)", page);
+            Assert.Contains("Web.DefaultBackgroundColor = canvas", page);
+            Assert.Contains("if (_immersive) WebFrame.Background = new SolidColorBrush(canvas)", page);
+        });
+
         Test("商店详情内容卡：共享窗口底材，内容层色与高对比度使用系统角色", () =>
         {
             var page = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
