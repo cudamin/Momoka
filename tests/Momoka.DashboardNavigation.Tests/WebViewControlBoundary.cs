@@ -16,6 +16,8 @@ public sealed class WebView2
     }
     public CoreWebView2? CoreWebView2 { get; }
     public Visibility Visibility { get; set; } = Visibility.Visible;
+    public double Opacity { get; set; } = 1;
+    public bool IsHitTestVisible { get; set; } = true;
     internal int StartingSubscribers => _starting?.GetInvocationList().Length ?? 0;
     internal int CompletedSubscribers => _completed?.GetInvocationList().Length ?? 0;
     public event Action<WebView2, CoreWebView2NavigationStartingEventArgs> NavigationStarting

@@ -1,7 +1,10 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.Web.WebView2.Core;
 using Momoka.Diagnostics;
@@ -56,6 +59,11 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
     /// <summary>Long enough for the client's boot to have restored the seeded session before sampling it.</summary>
     private static readonly TimeSpan SampleDelay = TimeSpan.FromSeconds(2.5);
 
+    /// <summary>
+    /// 网页没报就绪时，加载态最多再挡这么久。宁可早一点露出半成品，也不能让人对着加载圈等下去。
+    /// </summary>
+    private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(1.5);
+
     private object? _request;
     private bool _loadContent = true;
     private bool _immersive;
@@ -82,6 +90,12 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
     private string? _sourceKey;
     private readonly CancellationTokenSource _lifetime = new();
     private string _storageKey = EmbyWebConsole.StorageKey;
+
+    /// <summary>网页已经报过「穿好皮肤、内容已画」，这一轮不必再等兜底超时。</summary>
+    private bool _contentReady;
+
+    /// <summary>跟着主题换皮肤的那一条订阅；<see cref="Release"/> 里退掉，页面实例不会因此被钉住。</summary>
+    private Action<Momoka.Theming.UiTheme>? _themeChanged;
 
     /// <summary>
     /// 这一页第几次去载入控制台：导航进来算一次，每按一下「重新载入」再算一次。两条带延时的后续
@@ -213,6 +227,16 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         _settled = false;
         _navigated = null;
         _error = "";
+        _contentReady = false;
+        // 网页先以不透明度 0 藏在原生加载态后面：NavigationCompleted 时 SPA 还没画出设置表单，
+        // 那一刻直接显形就是一次「未换肤闪烁」。离线探针不载入网页，也就没有加载态可等。
+        if (_loadContent)
+        {
+            LoadingOverlay.Visibility = Visibility.Visible;
+            LoadingRing.IsActive = true;
+            Web.Opacity = 0;
+            Web.IsHitTestVisible = false;
+        }
         ShowWeb();
     }
 
@@ -301,6 +325,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             await Task.Delay(350, _lifetime.Token);
             if (!IsCurrentLoad(generation)) return;
             _settled = true;
+            // 同一份文档里的切页不会重发就绪信号（皮肤只报一次），这里按那一帧的等待直接显形。
+            Reveal(generation);
             ShowWeb();
             Say("已载入");
         }
@@ -347,6 +373,18 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             WebFrame.Margin = new Thickness(0);
             WebFrame.CornerRadius = default;
             WebFrame.BorderThickness = new Thickness(0);
+        }
+
+        // 画布能不能透出窗口底材：沉浸模式、透明效果开着、这台机器支持 Mica。底材本身在 Mica 挂不上
+        // 或高对比度时由设置窗口落成不透明窗口色，所以这里不必再区分「Mica 是否真的生效」。
+        _transparentCanvas = _immersive && ThemeHost.TransparencyEnabled && MicaController.IsSupported();
+        if (_transparentCanvas) WebFrame.Background = new SolidColorBrush(Colors.Transparent);
+
+        // 主题在「跟随系统」时会在这一页开着的时候变（Windows 切深浅）。订阅一次，换皮肤不重载网页。
+        if (_themeChanged is null)
+        {
+            _themeChanged = OnThemeChanged;
+            ThemeHost.Changed += _themeChanged;
         }
 
         var services = request.Services;
@@ -456,9 +494,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             // 下面那段脚本把网页端的主题设成 auto（见 EmbyWebConsole.ThemeScript）。设在导航之前，因为
             // 网页端是在启动时读一次深浅来挑主题的。
             //
-            // 只在这里读一次 ThemeHost.Current，不订阅换主题的通知：主题方块在设置的「界面」那张卡上，
-            // 而这一页和那张卡在设置里是互斥的两个选项 —— 换主题必然先离开这一页（离开就 Release），
-            // 回来时 SettingsPage.ShowHosted 是重新导航一次，于是这一行本来就会重新跑。
+            // 换主题的那条路在 Attach 里订阅（见 OnThemeChanged）：设置里的主题卡与这一页互斥，用户点
+            // 主题必然先离开这里；真正会在这一页开着时变的是「跟随系统」遇到 Windows 切深浅。
             core.Profile.PreferredColorScheme = ThemeHost.Current.IsDark
                 ? CoreWebView2PreferredColorScheme.Dark
                 : CoreWebView2PreferredColorScheme.Light;
@@ -466,6 +503,10 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             Web.NavigationCompleted += OnNavigationCompleted;
             Web.NavigationStarting += OnNavigationStarting;
             core.NewWindowRequested += OnNewWindowRequested;
+            core.WebMessageReceived += OnWebMessage;
+            // 先把「一眼是浏览器」的那些东西关掉：状态栏、开发者工具、缩放、滑动导航、自带错误页与
+            // 右键菜单里的非编辑项。纯宿主设置，不碰网页行为。
+            ConfigureCore(core);
 
             // 缺少公开服务器 ID 时保留网页自己的登录流程，不构造一个猜测的 Jellyfin 身份。
             if (!connection.IsJellyfin || !string.IsNullOrWhiteSpace(connection.ServerId))
@@ -481,23 +522,25 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             if (!Live) return;
 
             // 网页端自己的背景、文字与强调色也跟 Momoka：只改这个 WebView 的样式，不写服务器设置，
-            // 手机和其他客户端不受影响。背景取「窗口」色而不是「面」色 —— 设置页的画布就是窗口色，
-            // 网页铺在它上面才不会在右半边露出一块更亮的矩形；卡片仍是面色的那一档。
-            // 两家的类名与主题机制不同，各用自己的一份脚本，不混用。
-            var colors = ThemeHost.Current.Colors;
-            // 导航前后的空白也取窗口色，网页还没画出来时不闪一块白。
-            Web.DefaultBackgroundColor = ThemeHost.ToColor(colors.Window);
+            // 手机和其他客户端不受影响。两家的类名与主题机制不同，各用自己的一份脚本，不混用；
+            // 变量表、卡片/控件/滚动条/弹窗这些共用规则在 EmbyWebConsole.SkinCommon 里，只写一份。
+            var skin = SkinOptions();
+            var colors = skin.Theme.Colors;
+            // 导航前后的空白：透明画布时交给窗口底材，否则取窗口色，网页还没画出来时不闪一块白/黑。
+            Web.DefaultBackgroundColor = _transparentCanvas
+                ? Colors.Transparent
+                : ThemeHost.ToColor(colors.Window);
             if (!connection.IsJellyfin)
             {
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(
                     EmbyWebConsole.ThemeVariablesScript(colors.Window, colors.Text, colors.Accent, colors.TextOnAccent));
                 if (!Live) return;
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.NativeSkinScript(colors));
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.NativeSkinScript(skin));
                 if (!Live) return;
             }
             else
             {
-                await core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.JellyfinNativeSkinScript(colors));
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.JellyfinNativeSkinScript(skin));
                 if (!Live) return;
             }
 
@@ -558,6 +601,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             ShowWeb();
             Say("已载入");
             _ = SampleAsync(navigation.Generation);
+            _ = RevealWhenReadyAsync(navigation.Generation);
             return;
         }
 
@@ -566,6 +610,113 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         _settled = true;
         Log.Warn(Category, $"控制台页面没能打开：{e.WebErrorStatus}");
         Show($"打不开 {_url}\n（{e.WebErrorStatus}）");
+    }
+
+    /// <summary>
+    /// 网页自己报「皮肤穿好了、内容画出来了」的那一下。只认当前绑定服务器那一源、且消息恰好是
+    /// <see cref="EmbyWebConsole.ContentReadyMessage"/> —— 这个控件里会跑任何被载入的页面，别的站点
+    /// 发什么都推不动这一页。
+    /// </summary>
+    private void OnWebMessage(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (!Live || _released || !SameOrigin(e.Source, _url)) return;
+
+        string message;
+        try { message = e.TryGetWebMessageAsString(); }
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException)
+        {
+            Log.Debug(Category, "控制台发来的消息不是文本，忽略");
+            return;
+        }
+
+        if (!string.Equals(message, EmbyWebConsole.ContentReadyMessage, StringComparison.Ordinal)) return;
+        Reveal(_generation);
+    }
+
+    /// <summary>两个地址的协议、主机与非默认端口是否一致；路径与查询不参与。</summary>
+    private static bool SameOrigin(string? source, string address)
+    {
+        if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(address)) return false;
+        return Uri.TryCreate(source, UriKind.Absolute, out var from)
+            && Uri.TryCreate(address, UriKind.Absolute, out var to)
+            && string.Equals(from.GetLeftPart(UriPartial.Authority), to.GetLeftPart(UriPartial.Authority),
+                StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 就绪信号迟迟不来时的兜底（插件页结构特殊、服务器响应很慢）。到点就显形，绝不把人卡在加载圈里。
+    /// </summary>
+    private async Task RevealWhenReadyAsync(int generation)
+    {
+        await Task.Delay(ReadyTimeout);
+        if (IsCurrentLoad(generation)) Reveal(generation);
+    }
+
+    /// <summary>
+    /// 撤掉原生加载态，把网页显出来。同一轮只做一次：网页可能重复报就绪，兜底超时也会走到这里。
+    /// </summary>
+    private void Reveal(int generation)
+    {
+        if (!IsCurrentLoad(generation) || _contentReady) return;
+
+        _contentReady = true;
+        LoadingOverlay.Visibility = Visibility.Collapsed;
+        LoadingRing.IsActive = false;
+        Web.Opacity = 1;
+        Web.IsHitTestVisible = true;
+    }
+
+    /// <summary>
+    /// 把内嵌浏览器上那些一眼是「浏览器」的东西关掉。纯宿主设置：状态栏、开发者工具、缩放、触控板滑动
+    /// 导航、自带错误页，以及右键菜单里除编辑动作之外的项。网页自己的行为一样不动。
+    /// </summary>
+    private void ConfigureCore(CoreWebView2 core)
+    {
+        var settings = core.Settings;
+        // 悬停链接时左下角那条 URL 预览，是最容易认出「这是内嵌网页」的一处。
+        settings.IsStatusBarEnabled = false;
+        settings.AreDevToolsEnabled = false;
+        settings.IsZoomControlEnabled = false;
+        settings.IsPinchZoomEnabled = false;
+        settings.IsSwipeNavigationEnabled = false;
+        // 断网时只显示 Momoka 自己的提示，不显示 Edge 的错误页。
+        settings.IsBuiltInErrorPageEnabled = false;
+        // 加速键整组关掉：F5／Ctrl+R／Ctrl+P／Ctrl+S／Ctrl+U 在这里都属于浏览器而不属于应用；
+        // 编辑键（Ctrl+C/V/X/A/Z）不受这一位影响，输入框照常可用。
+        settings.AreBrowserAcceleratorKeysEnabled = false;
+        core.ContextMenuRequested += OnContextMenuRequested;
+    }
+
+    /// <summary>
+    /// 右键菜单里留下的那几个编辑动作。按快捷键认而不是按文案认：Edge 的菜单文案会跟着系统语言变，
+    /// 而「Ctrl+C」这一串在任何语言下都是同一串。
+    /// </summary>
+    private static readonly string[] EditShortcuts =
+        ["Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+A", "Ctrl+Z", "Ctrl+Y"];
+
+    /// <summary>
+    /// 右键菜单只留编辑动作。非编辑区没有可用项时整份菜单不弹 —— 「检查／打印／另存为／查看源代码」
+    /// 在这个窗口里没有任何意义。
+    /// </summary>
+    private void OnContextMenuRequested(object? sender, CoreWebView2ContextMenuRequestedEventArgs e)
+    {
+        try
+        {
+            for (var index = e.MenuItems.Count - 1; index >= 0; index--)
+            {
+                var item = e.MenuItems[index];
+                if (item.Kind == CoreWebView2ContextMenuItemKind.Command
+                    && EditShortcuts.Contains(item.ShortcutKeyDescription, StringComparer.Ordinal)) continue;
+                e.MenuItems.RemoveAt(index);
+            }
+
+            if (e.MenuItems.Count == 0) e.Handled = true;
+        }
+        catch (Exception error)
+        {
+            // 菜单没收敛成不该把这一页弄崩：让它照浏览器原样弹出来就好。
+            Log.Debug(Category, $"右键菜单没能收敛：{error.Message}");
+        }
     }
 
     private void OnNavigationStarting(WebView2 sender, CoreWebView2NavigationStartingEventArgs e)
@@ -677,6 +828,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         _client = $"{LoadTimeout.TotalSeconds:0} 秒内没有结果";
         Log.Warn(Category, $"控制台 {LoadTimeout.TotalSeconds:0} 秒内既没载入也没报错");
         Say("载入很慢，还在等服务器…");
+        // 等这么久还没结果，就别再让人对着加载圈了：把网页（哪怕是空的）显出来，下面还有读数说明状态。
+        Reveal(generation);
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs e)
@@ -756,6 +909,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
     {
         Notice.Text = message;
         NoticePanel.Visibility = Visibility.Visible;
+        LoadingOverlay.Visibility = Visibility.Collapsed;
+        LoadingRing.IsActive = false;
         Web.Visibility = Visibility.Collapsed;
         Say("");
     }
@@ -782,6 +937,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             _session.PermissionsChanged -= OnSeedIdentityChanged;
             _session.SourcesChanged -= OnSeedSourcesChanged;
         }
+        if (_themeChanged is { } theme) ThemeHost.Changed -= theme;
+        _themeChanged = null;
         _lifetime.Cancel();
         _lifetime.Dispose();
 
@@ -790,7 +947,11 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             Web.NavigationStarting -= OnNavigationStarting;
             Web.NavigationCompleted -= OnNavigationCompleted;
             if (Web.CoreWebView2 is { } core)
+            {
                 core.NewWindowRequested -= OnNewWindowRequested;
+                core.WebMessageReceived -= OnWebMessage;
+                core.ContextMenuRequested -= OnContextMenuRequested;
+            }
             Web.Close();
         }
         catch (Exception error)
@@ -803,5 +964,49 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
     {
         Release();
         base.OnNavigatedFrom(e);
+    }
+
+    /// <summary>这一趟皮肤要用的主题事实。画布那一位在 <see cref="Attach"/> 里算过一次。</summary>
+    private WebConsoleSkinOptions SkinOptions() =>
+        new(ThemeHost.Current, ThemeHost.TransparencyEnabled, _transparentCanvas);
+
+    /// <summary>
+    /// 这一页的画布是否透出窗口底材；<see cref="Attach"/> 里按沉浸模式与 Mica 支持算一次。
+    /// <para>
+    /// 声明放在类尾而不是上面那组字段里：<c>Momoka.DashboardNavigation.Tests</c> 按固定锚点切上面那段
+    /// 源码进一个没有 WinUI 的测试项目，只被未切片方法读到的字段留在切片里会报「从不使用」。
+    /// 位置不影响含义。
+    /// </para>
+    /// </summary>
+    private bool _transparentCanvas;
+
+    /// <summary>
+    /// 主题变了（「跟随系统」时 Windows 切深浅最常见）。只换 CSS 变量与浏览器的深浅方案，不重载网页 ——
+    /// 正在填的表单、滚动位置和已打开的弹窗都留着。
+    /// </summary>
+    private void OnThemeChanged(UiTheme theme)
+    {
+        if (!Live || _released || Web.CoreWebView2 is not { } core) return;
+
+        core.Profile.PreferredColorScheme = theme.IsDark
+            ? CoreWebView2PreferredColorScheme.Dark
+            : CoreWebView2PreferredColorScheme.Light;
+        Web.DefaultBackgroundColor = _transparentCanvas
+            ? Colors.Transparent
+            : ThemeHost.ToColor(theme.Colors.Window);
+        _ = ApplySkinVariablesAsync(core);
+    }
+
+    private async Task ApplySkinVariablesAsync(CoreWebView2 core)
+    {
+        try
+        {
+            await core.ExecuteScriptAsync(EmbyWebConsole.UpdateSkinVariablesScript(SkinOptions()));
+        }
+        catch (Exception error)
+        {
+            // 变量没换成不该把这一页弄坏：网页还留着上一套颜色，重进一次就好了。
+            Log.Debug(Category, $"换主题时没能更新网页变量：{error.Message}");
+        }
     }
 }

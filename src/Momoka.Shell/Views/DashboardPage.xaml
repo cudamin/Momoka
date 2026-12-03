@@ -43,7 +43,7 @@
                     IsTextSelectionEnabled="True" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <CommandBar Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Stretch"
-                DefaultLabelPosition="Right" Background="{ThemeResource EgSurfaceBrush}"
+                DefaultLabelPosition="Right" Background="{ThemeResource EgSettingsCardBrush}"
                 BorderBrush="{ThemeResource EgCardStrokeBrush}" BorderThickness="{StaticResource EgCardBorderThickness}"
                 CornerRadius="{StaticResource EgCardCornerRadius}" IsOpen="False">
                 <AppBarButton x:Uid="DashboardPage_RefreshAction" AutomationProperties.AutomationId="DashboardRefreshButton"
@@ -61,12 +61,24 @@
             x:Name="WebFrame"
             Grid.Row="1"
             Margin="0,16,0,0"
-            Background="{ThemeResource EgSurfaceBrush}"
+            Background="{ThemeResource EgSettingsCardBrush}"
             CornerRadius="{StaticResource EgCardCornerRadius}"
             BorderBrush="{ThemeResource EgCardStrokeBrush}"
             BorderThickness="{StaticResource EgCardBorderThickness}">
             <Grid>
                 <WebView2 x:Name="Web" />
+                <!--
+                  原生加载态：透明底，直接透出窗口底材（Mica 或它的实色回退），与左栏同色。
+                  网页在它下面以不透明度 0 等着 —— 不能设成 Collapsed，那会让 WebView2 停掉渲染与脚本；
+                  等网页自己报「皮肤已穿好、内容已画」再换过来（见 DashboardPage.OnWebMessage）。
+                -->
+                <Grid x:Name="LoadingOverlay" Background="Transparent" Visibility="Collapsed">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                        <ProgressRing x:Name="LoadingRing" Width="36" Height="36" IsActive="False"
+                            Foreground="{ThemeResource EgAccentBrush}" />
+                        <TextBlock x:Uid="DashboardPage_Loading" Style="{StaticResource EgCaptionStyle}" />
+                    </StackPanel>
+                </Grid>
                 <StackPanel x:Name="NoticePanel" Margin="32" MaxWidth="520" HorizontalAlignment="Center"
                     VerticalAlignment="Center" Spacing="20" Visibility="Collapsed">
                     <Border Width="72" Height="72" CornerRadius="{StaticResource EgStatusIconCornerRadius}" Background="{ThemeResource EgAccentSoftBrush}">

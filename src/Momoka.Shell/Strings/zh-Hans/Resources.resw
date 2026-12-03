@@ -775,6 +775,9 @@
   <data name="DashboardPage_Heading.Text" xml:space="preserve">
     <value>服务器控制台</value>
   </data>
+  <data name="DashboardPage_Loading.Text" xml:space="preserve">
+    <value>正在载入服务器设置…</value>
+  </data>
   <data name="DashboardPage_RefreshAction.Label" xml:space="preserve">
     <value>刷新</value>
   </data>

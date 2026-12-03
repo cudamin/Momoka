@@ -14,6 +14,8 @@ public sealed partial class DashboardPage
     private readonly VisualValue NoticePanel = new() { Visibility = Visibility.Collapsed };
     private readonly VisualValue Notice = new();
     private readonly VisualValue Readout = new();
+    private readonly VisualValue LoadingOverlay = new() { Visibility = Visibility.Collapsed };
+    private readonly VisualValue LoadingRing = new();
 
     internal DashboardPage(CoreWebView2 core, EmbySessionScope scope, string? sourceKey)
     {
@@ -36,12 +38,15 @@ public sealed partial class DashboardPage
     internal string FixtureNotice => Notice.Text;
     internal Visibility FixtureNoticeVisibility => NoticePanel.Visibility;
     internal string FixtureReadout => Readout.Text;
+    internal Visibility FixtureLoadingVisibility => LoadingOverlay.Visibility;
+    internal bool FixtureLoadingActive => LoadingRing.IsActive;
     internal int FixtureGeneration => _generation;
     internal void FixtureRefresh() => OnRefresh(Web, new());
     internal void FixtureSeed(string token) { FixtureCore.DocumentSeeds.Add("initial", "seed " + token); _signInScript = "initial"; }
     internal CoreWebView2 FixtureCore => _fixtureCore;
     internal Task FixtureSample() => SampleAsync(_generation);
     internal Task FixtureWatchdog(int generation) => GiveUpAsync(generation);
+    internal Task FixtureRevealWait() => RevealWhenReadyAsync(_generation);
     internal void FixtureShowOldNotice()
     {
         _error = "old fixture error"; // Arrange a preexisting overlay using the real Show method.
@@ -54,4 +59,5 @@ internal sealed class VisualValue
 {
     internal string Text { get; set; } = "";
     internal Visibility Visibility { get; set; } = Visibility.Visible;
+    internal bool IsActive { get; set; }
 }

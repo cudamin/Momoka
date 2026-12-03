@@ -40,6 +40,50 @@ internal static class Program
             Assert.Equal(1, f.Core.NewWindowSubscribers);
             Assert.True(f.Page.FixtureContentEnabled);
         });
+        Case("真实 StartAsync 关掉浏览器痕迹开关", (_, f) =>
+        {
+            Assert.False(f.Core.Settings.IsStatusBarEnabled);
+            Assert.False(f.Core.Settings.AreDevToolsEnabled);
+            Assert.False(f.Core.Settings.IsZoomControlEnabled);
+            Assert.False(f.Core.Settings.IsPinchZoomEnabled);
+            Assert.False(f.Core.Settings.IsSwipeNavigationEnabled);
+            Assert.False(f.Core.Settings.IsBuiltInErrorPageEnabled);
+            Assert.False(f.Core.Settings.AreBrowserAcceleratorKeysEnabled);
+            Assert.Equal(1, f.Core.MessageSubscribers);
+        });
+        Case("网页报就绪后撤掉原生加载态", (_, f) =>
+        {
+            var a = f.Route("dashboard");
+            f.Core.Complete(a);
+            Assert.Equal(Visibility.Visible, f.Page.FixtureLoadingVisibility);
+            Assert.True(f.Page.FixtureLoadingActive);
+            Assert.Equal(0d, f.Page.FixtureWeb.Opacity);
+            Assert.False(f.Page.FixtureWeb.IsHitTestVisible);
+
+            f.Core.EmitMessage(f.Page.CurrentNavigationAddress, EmbyWebConsole.ContentReadyMessage);
+
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureLoadingVisibility);
+            Assert.False(f.Page.FixtureLoadingActive);
+            Assert.Equal(1d, f.Page.FixtureWeb.Opacity);
+            Assert.True(f.Page.FixtureWeb.IsHitTestVisible);
+        });
+        Case("非本源或非就绪消息不推动页面", (_, f) =>
+        {
+            f.Core.Complete(f.Route("dashboard"));
+            f.Core.EmitMessage("http://elsewhere.invalid/web/index.html", EmbyWebConsole.ContentReadyMessage);
+            Assert.Equal(0d, f.Page.FixtureWeb.Opacity);
+            f.Core.EmitMessage(f.Page.CurrentNavigationAddress, "momoka:something-else");
+            Assert.Equal(0d, f.Page.FixtureWeb.Opacity);
+            Assert.Equal(Visibility.Visible, f.Page.FixtureLoadingVisibility);
+        });
+        Case("网页迟迟不报就绪也按超时显形", (queue, f) =>
+        {
+            f.Core.Complete(f.Route("dashboard"));
+            Assert.Equal(0d, f.Page.FixtureWeb.Opacity);
+            queue.Finish(f.Page.FixtureRevealWait());
+            Assert.Equal(1d, f.Page.FixtureWeb.Opacity);
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureLoadingVisibility);
+        });
         foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
         {
             Case("首个整页当前成功 " + kind, (_, f) =>

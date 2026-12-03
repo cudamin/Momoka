@@ -26,9 +26,48 @@ public sealed class CoreWebView2NewWindowRequestedEventArgs
     public string Uri { get; init; } = "http://r019.invalid/help";
 }
 
+// Only the shape the page reads: the source document and the text payload.
+public sealed class CoreWebView2WebMessageReceivedEventArgs(string source, string message)
+{
+    public string Source { get; } = source;
+    public string TryGetWebMessageAsString() => message;
+}
+
+public enum CoreWebView2ContextMenuItemKind
+{
+    Default, Command, CheckBox, Radio, Separator, Submenu
+}
+
+public sealed class CoreWebView2ContextMenuItem(
+    CoreWebView2ContextMenuItemKind kind, string shortcut = "")
+{
+    public CoreWebView2ContextMenuItemKind Kind { get; } = kind;
+    public string ShortcutKeyDescription { get; } = shortcut;
+}
+
+public sealed class CoreWebView2ContextMenuRequestedEventArgs
+{
+    public bool Handled { get; set; }
+    public IList<CoreWebView2ContextMenuItem> MenuItems { get; } = [];
+}
+
+// Only the switches ConfigureCore writes; defaults match the runtime (everything on).
+public sealed class CoreWebView2Settings
+{
+    public bool IsStatusBarEnabled { get; set; } = true;
+    public bool AreDevToolsEnabled { get; set; } = true;
+    public bool IsZoomControlEnabled { get; set; } = true;
+    public bool IsPinchZoomEnabled { get; set; } = true;
+    public bool IsSwipeNavigationEnabled { get; set; } = true;
+    public bool IsBuiltInErrorPageEnabled { get; set; } = true;
+    public bool AreBrowserAcceleratorKeysEnabled { get; set; } = true;
+}
+
 public sealed class CoreWebView2
 {
     private Action<CoreWebView2, CoreWebView2NewWindowRequestedEventArgs>? _newWindow;
+    private Action<CoreWebView2, CoreWebView2WebMessageReceivedEventArgs>? _message;
+    private Action<object?, CoreWebView2ContextMenuRequestedEventArgs>? _contextMenu;
     private WebControl? _owner;
     internal ulong NextId { get; set; } = 1;
     internal bool AutoStart { get; set; } = true;
@@ -39,6 +78,7 @@ public sealed class CoreWebView2
     internal List<NavigationCall> Navigations { get; } = [];
     internal List<ScriptCall> Scripts { get; } = [];
     internal Dictionary<string, string> DocumentSeeds { get; } = [];
+    public CoreWebView2Settings Settings { get; } = new();
     public Task<string> AddScriptToExecuteOnDocumentCreatedAsync(string script)
     { var id = Guid.NewGuid().ToString(); DocumentSeeds.Add(id, script); return Task.FromResult(id); }
     public void RemoveScriptToExecuteOnDocumentCreated(string id) => DocumentSeeds.Remove(id);
@@ -49,6 +89,22 @@ public sealed class CoreWebView2
         add => _newWindow += value;
         remove => _newWindow -= value;
     }
+
+    internal int MessageSubscribers => _message?.GetInvocationList().Length ?? 0;
+    public event Action<CoreWebView2, CoreWebView2WebMessageReceivedEventArgs> WebMessageReceived
+    {
+        add => _message += value;
+        remove => _message -= value;
+    }
+
+    public event Action<object?, CoreWebView2ContextMenuRequestedEventArgs> ContextMenuRequested
+    {
+        add => _contextMenu += value;
+        remove => _contextMenu -= value;
+    }
+
+    internal void EmitMessage(string source, string message) =>
+        _message?.Invoke(this, new CoreWebView2WebMessageReceivedEventArgs(source, message));
 
     internal void Bind(WebControl owner) => _owner = owner;
 
