@@ -8,6 +8,7 @@
 - **有意差异。** 上游先按原始顺序归组再排卡片；本客户端先按当前排序排全部资源、再归组，代表卡跟随排序。上游拉 `site/icon/{site}` 站点图标；本客户端不新增取图请求与凭据路径，弹窗用站点首字占位。
 - **测试。** Shell 与测试工程 Release **0 警告 0 错误**；`Momoka.ResourceBrowserTests` **277/277**（新增 R-036 四条：跨站折卡与下载守卫、站点筛选后重算、中英标签、卡片/弹窗模板契约）；卡片模板结构 SHA 按新增折叠栏和状态行审核后由 `6E6594…` 更新为 `438BD7…`（先按结构审核到 `3D0D45…`，再因折叠栏 chevron 前景色微调复核到最终值）。`Momoka.Tests` 的 `emby-metadata-fixture`（DialogChrome）**64/64**、`local-media-layout-fixture`（Agreements/Layout）**30/30**，新弹窗根样式、弹窗单层约定、字号/颜色/句柄基线全部通过。
 - **探针。** `tools/probe-gate.ps1 -Section moviepilot -Screen 1` **37/38**（`artifacts/probes/20261203-184836-moviepilot`），唯一红是既有「主页媒体库与订阅混排」的轮播折叠阈值 `1128.8 → 0.0`，与本批无关。目标用例「MoviePilot 资源卡片、季集筛选和下载选项」通过：3 张卡 / 4 条可见资源、首卡 `More=[站点乙]`、折叠栏可见且有读屏名、弹窗清单接真实行、选「其他来源」行能打开下载确认并提交站点乙；实屏 `mp-resources-cards-screen.png`、`mp-more-sources-screen.png` 已目视（720 宽，底栏「更多来源 (1)｜2 GB｜ⓘ」，弹窗「其他来源」列出站点乙、2 GB、做种 12）。
+- **体验件／快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP更多来源` 退出 0：**549 文件／197.1 MB**，资源、许可与依赖校验通过，`libmpv 省略=True`（未验证播放，不算闸门 3）；快捷方式 `C:\Users\89400\Desktop\MP更多来源.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均指向本树 `artifacts\desktop-preview\publish\win-x64`，程序生成于 2026-12-03 19:28。
 - **未验／边界。** 弹窗 420/520 窄宽、五套主题/高对比/跨 DPI、物理指针与读屏、真实 MoviePilot 服务器资源、发布件与实际播放均未验证；只完成分支内构建、测试与匿名探针。按偏好不合并、不删除分支，未对外发布。
 
 ## 2026-12-03 Windows 系统媒体控件（SMTC）音乐／视频适配（分支 doubao/smtc-media-session）
