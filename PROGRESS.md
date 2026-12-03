@@ -1,7 +1,7 @@
-## 2026-12-03 设置内嵌控制台原生化（分支 workbuddy/master-42a229a1，待统一验证）
+## 2026-12-03 设置内嵌控制台原生化（已合入本地 master，待实屏验收）
 
-- 用户令：给出《设置内嵌网页原生化方案》要求落地。按其 Commit 1／2／3 实施，Commit 4 的测试并入前两条。
-- 范围：工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-42a229a1`，分支 `workbuddy/master-42a229a1`，起点 `020bbdb`；提交 `cb03178`（皮肤基座）、`5c66fc4`（宿主）、`4d1720f`（豆瓣宿主与技术文档）、`6ba5011`（DOM 夹具断言）、`768cebb`（按方案逐条复核后补齐）、`08de41c`（底色与滚动条归位）、`913c3c4`（画布钉成实色窗口色）。未合并、未推送。
+- 用户令：给出《设置内嵌网页原生化方案》要求落地。用户选择控制台临时改统一实色底；复核截图中的按钮圆角后，用户确认看起来一致并要求合并。按方案实施共用皮肤、宿主收敛、就绪显形及底色修正。
+- 范围：来源工作树 `C:\Users\89400\WorkBuddy\Worktrees\Momoka\master-42a229a1`，分支 `workbuddy/master-42a229a1`，起点 `020bbdb`；产品提交 `cb03178`、`5c66fc4`、`4d1720f`、`6ba5011`、`768cebb`、`08de41c`、`913c3c4`；本轮修复提交 `068ea1b`。已快进合入本地 `master`，最终 `068ea1b2821528900c0a82dcf29ab831b045533f`；未推送。
 - Core：新增 `EmbyWebConsole.SkinCommon.cs` 与 `WebConsoleSkinOptions`，把变量表、共用 CSS 与注入外壳收敛成一处；两份产品皮肤只剩各自结构。共用规则覆盖启动屏压制、字体标尺、4px 格纸版式、16 圆角卡片、控件五态、页签指示条、弹窗与飞出菜单、2px→6px 滚动条、高对比与减动效；`<head>` MutationObserver 保活并在就绪后回 `momoka:content-ready`。Jellyfin MUI 输入改单层边框加外置静态标签，开关 40×20。
 - Shell：`DashboardPage` 在沉浸、透明效果开着且 Mica 可用时用透明画布共用窗口底材；新增透明底加载态，网页以不透明度 0 等到同源就绪信号才显形，1.5 秒兜底、15 秒看门狗先显形再报慢；`CoreWebView2Settings` 关掉状态栏／开发者工具／缩放／捏合／滑动导航／自带错误页／加速键，右键菜单只留编辑动作；订阅 `ThemeHost.Changed` 热更新并在 `Release` 退订。`DoubanSession` 补宿主底色、深浅与防缩放。
 - 复核补齐：窄屏左沿归 0、主滚动容器 `scrollbar-gutter: stable`、加载环配色、MUI 滑块、危险按钮、列表行按钮、API 密钥表、`.toast`、页签 36 高、padded 页 `margin-inline: 0`；把 Emby 的十四个 HSL 变量并入变量表，换主题时随热更新一起刷新；沉浸实色回退改铺窗口色。新增主题矩阵契约用例。
@@ -9,8 +9,10 @@
 - 截图复核修正（用户提供设置窗口截图问「有什么毛病」）：右半边是一块中性灰（#202020）上叠两层卡片（#2B2B2B／#363636），与左栏主题蓝黑分成两截，右侧还挂着 15px 带箭头的经典滚动条。根因：网页在容器上就地写了 `--background-*`，只覆盖 `:root` 压不住元素级声明；`.readOnlyContent` 是整页内容容器却被当成卡片。改法：变量表补 `--momoka-canvas-hue/saturation/lightness`，用 `*` 的 `!important` 规则统一网页自拼底色；`.readOnlyContent` 只在 `.fieldsets-item` 时才是卡片；顶栏铺窗口色；首卡补 12px 上边距；`scrollbar-color`／`scrollbar-width` 复位成 `auto`（否则 Chromium 忽略 `::-webkit-scrollbar`）。
 - 画布不再透底（用户第二次贴图问「颜色怎么还是不一样」）：设置窗口为这一页摘掉 Mica 后，`DashboardPage` 仍按「Mica 可用」把画布设成 `transparent`，透出来的是 WinUI 给 WebView2 垫的中性灰 #202020，卡片叠 5% 白成 #2B2B2B，右半边与左栏 #0C1116 分成两截。改为画布永远实色窗口色：删 `_transparentCanvas`、`SkinOptions` 固定 `TransparentCanvas: false`、`Web.DefaultBackgroundColor` 与 `WebFrame.Background` 一律取窗口色。新增源码契约用例。
 - 体验件：`publish.ps1 -DesktopPreview` 重新发布（549 文件／197.2 MB，libmpv 省略，程序 17:45；发布前把旧目录改名，避开 safe-delete 的批量删除护栏），桌面 `设置网页原生化.lnk` 先删后建并回读；`artifacts\desktop-preview` 下 15:47／16:30／17:18 三份旧件可删。
-- 验证：闸门 1 **9/9**（`artifacts/quality/20261203-173637`），Release 0 警告 0 错误，重复率 **0.36%／59 段**（改动前 0.47%／69，预算 1.00%／70）；主测试 **6031/6031**；`DashboardNavigation` **74/74**；`ServerSettingsTabs` 契约 **16/16**、匿名 DOM **28/28**（0 网络请求、0 页面错误；实测卡片 16 圆角、卡片层 5% 白、输入 32 高、开关 40×20、MUI 单层边框与样式保活）；`PageContract` 472/472、`SettingsLifetime` 68/68、`SettingsDeferredSave` 25/25、`SettingsProbeContract` 43/43、`SettingsAppearance` 50/50、`HomeOrderProbe` 30/30、`CurrentPermissionSnapshot` 54/54。
-- 未验：真机 WebView2 透明画布与 Mica 合成、真实 Emby／Jellyfin 页面上的最终观感、五套主题／高对比／减动效／读屏、右键菜单在各语言下的实际项、`settings` 探针分区、网页控制台撤 Mica 的实屏观感。台账 195 条保留「本条不销账」。
+- 修复：首次 `DashboardPage.Attach()` 在启动网页前先显示原生加载态；网页只有在皮肤样式已安装且浏览器成功解析 CSS 后才发送就绪消息。旧实现对照下，首次加载态及皮肤注入失败的 DOM 回归均按预期失败。
+- 最新修复代码验证：质量闸门 **9/9**（`artifacts/quality/20261203-193412`，Release 0 警告 0 错误，重复率 **0.36%／59 段**）；`Momoka.Tests` **6031/6031**；`DashboardNavigation` **75/75**；`ServerSettingsTabs` 契约 **17/17**、匿名 DOM **29/29**（0 网络请求、0 页面错误）。比较了两张截图，按钮圆角观感接近；本次修复差异不改按钮圆角。合入目标树与上述测试代码相同。
+- 未验：合并后的 `settings` 实屏分区、WebView2 实际渲染、真实 Emby／Jellyfin 页面观感、五套主题／系统浅色／高对比／减动效／读屏、右键菜单不同语言下的实际项及控制台撤 Mica 的实屏观感。`settings` 探针因打包版 Momoka 进程正在占用共享桌面而未运行，未关闭该进程。分支快捷方式 `设置网页原生化修复.lnk` 仍指向旧的 `desktop-preview-fix` 体验件，本轮没有刷新快捷方式或主树体验件；原名称快捷方式也未改。保留台账 195，不销账。
+- 合并后：主树 `C:\Users\89400\Momoka` 快进至 `068ea1b`，已跟踪内容与来源提交一致；原有未跟踪 `.agents/` 保留。未推送。
 
 ## 2026-12-03 Windows 系统媒体控件（SMTC）音乐／视频适配（分支 doubao/smtc-media-session）
 
