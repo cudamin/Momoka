@@ -98,8 +98,12 @@ internal static class DetailLayoutTests
         });
         Test("商店预告背景：只占顶部右侧，保持16:9且异常尺寸回退", () =>
         {
-            Assert.Equal(768d, TrailerPreview.BackgroundWidth(1280));
-            Assert.Equal(432d, TrailerPreview.BackgroundHeight(1280));
+            // 2026-12-03 用户令「降低一点背景图自动缩小的阈值，窗口需要更窄才会开始缩小」：
+            // 保持 920 到窗口 1500，窄过它才按窗口缩；1280 时是 920 × 1280 ÷ 1500。
+            Assert.Equal(920d, TrailerPreview.BackgroundWidth(1500));
+            Assert.True(TrailerPreview.BackgroundWidth(1499) < 920);
+            Assert.Equal(920d * 1280 / 1500, TrailerPreview.BackgroundWidth(1280));
+            Assert.Equal(441.6d, TrailerPreview.BackgroundHeight(1280));
             Assert.Equal(920d, TrailerPreview.BackgroundWidth(2400));
             Assert.Equal(517.5d, TrailerPreview.BackgroundHeight(2400));
             foreach (var width in new[] { 360d, 760d, 1280d, 2400d })
@@ -108,7 +112,7 @@ internal static class DetailLayoutTests
                 Assert.Equal(9d / 16, TrailerPreview.BackgroundHeight(width) / TrailerPreview.BackgroundWidth(width));
             }
             foreach (var width in new[] { 0d, -1, double.NaN, double.PositiveInfinity })
-                Assert.Equal(432d, TrailerPreview.BackgroundHeight(width));
+                Assert.Equal(441.6d, TrailerPreview.BackgroundHeight(width));
         });
         Test("商店预告网页：拒绝HTML注入，关闭嵌入控件和键盘，单视频循环并保留宿主消息", () =>
         {
@@ -165,9 +169,9 @@ internal static class DetailLayoutTests
                 Assert.Equal(TrailerPreview.BackgroundHeight(width), height);
                 Assert.Equal(height, DetailHero.StorePictureHeight(width, 1.5));
             }
-            Assert.Equal(432d, DetailHero.StorePictureHeight(0, 9d / 16));
-            Assert.Equal(432d, DetailHero.StorePictureHeight(double.NaN, 1));
-            Assert.Equal(337.5d, DetailHero.StorePictureHeight(1000, 0));
+            Assert.Equal(441.6d, DetailHero.StorePictureHeight(0, 9d / 16));
+            Assert.Equal(441.6d, DetailHero.StorePictureHeight(double.NaN, 1));
+            Assert.Equal(345d, DetailHero.StorePictureHeight(1000, 0));
         });
 
         Test("商店窄窗背景：1024断点切换，亚克力区域覆盖晚到内容且不依赖原图比例", () =>
