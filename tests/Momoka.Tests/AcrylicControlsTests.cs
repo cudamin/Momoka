@@ -599,24 +599,7 @@ internal static class AcrylicControlsTests
             Assert.Contains("private readonly SolidColorBrush _panelFill = new();", detail);
             Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", detail);
         });
-        Test("设置卡片亚克力：账号与聚合工具卡仍用亚克力底", () =>
-        {
-            var servers = Read("Views/ServersPage.xaml");
-            var cards = new[]
-            {
-                Resource(servers.Root!.Element(Xaml + "Page.Resources")!, "AccountTemplate").Element(Xaml + "Border")!,
-                servers.Descendants(Xaml + "Border").Single(element =>
-                    (string?)element.Attribute("AutomationProperties.AutomationId") == "ServersAggregateCard")
-            };
-            foreach (var card in cards)
-            {
-                Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", (string?)card.Attribute("Background"));
-                Assert.Equal("{ThemeResource EgCardStrokeBrush}", (string?)card.Attribute("BorderBrush"));
-                Assert.Equal("{StaticResource EgCardBorderThickness}", (string?)card.Attribute("BorderThickness"));
-                Assert.Equal("{StaticResource EgCardCornerRadius}", (string?)card.Attribute("CornerRadius"));
-            }
-        });
-        Test("设置内嵌页卡片：诊断、通知、本机整理统一到设置卡的官方白", () =>
+        Test("设置内嵌页卡片：诊断、通知、本机整理与服务器统一到设置卡的官方白", () =>
         {
             // 2026-12-03 用户令「统一」：三张内嵌页不再各拿页面面色或深染亚克力当卡面，
             // 全部走设置卡同一支 EgSettingsCardBrush；内边距取设置卡 6 + 设置行 20,11 的合计。
@@ -652,7 +635,22 @@ internal static class AcrylicControlsTests
                 (string?)Resource(local.Root!.Element(Xaml + "Page.Resources")!, "LocalLibraryTemplate").Element(Xaml + "Border")!.Attribute("Style"));
 
             // 三页里不再有拿页面面色或深染亚克力当卡面的 Border。
-            foreach (var document in new[] { diagnostics, notifications, local })
+            var servers = Read("Views/ServersPage.xaml");
+            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}",
+                (string?)Resource(servers.Root!.Element(Xaml + "Page.Resources")!, "AccountTemplate").Element(Xaml + "Border")!.Attribute("Style"));
+            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}",
+                (string?)servers.Descendants(Xaml + "Border").Single(border =>
+                    (string?)border.Attribute("AutomationProperties.AutomationId") == "ServersAggregateCard").Attribute("Style"));
+            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}",
+                (string?)Named(servers, "ServersEmptyCard").Attribute("Style"));
+            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}",
+                (string?)Resource(servers.Root!.Element(Xaml + "Page.Resources")!, "ServerTemplate").Descendants(Xaml + "Border")
+                    .Single(border => (string?)border.Attribute("Visibility") == "{x:Bind EmptyVisibility}").Attribute("Style"));
+            var accountAction = Resource(servers.Root!.Element(Xaml + "Page.Resources")!, "ServersActionButtonStyle");
+            Assert.Equal("{ThemeResource EgControlFillBrush}", Setter(accountAction, "Background"));
+            Assert.Equal("{ThemeResource EgControlStrokeBrush}", Setter(accountAction, "BorderBrush"));
+
+            foreach (var document in new[] { diagnostics, notifications, local, servers })
                 Assert.False(document.Descendants(Xaml + "Border").Any(border =>
                     (string?)border.Attribute("Background") is "{ThemeResource EgSurfaceBrush}" or "{ThemeResource CardBackgroundFillColorDefaultBrush}"));
         });
