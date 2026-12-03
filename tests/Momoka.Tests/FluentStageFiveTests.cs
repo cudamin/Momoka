@@ -18,6 +18,7 @@ internal static class FluentStageFiveTests
         "NotificationsPage.xaml",
         "DashboardPage.xaml",
         "DiagnosticsPage.xaml",
+        "LocalMediaPage.xaml",
         "FnNasLibrariesPage.xaml",
         "FnNasPreferencesPage.xaml",
         "FnNasSettingsPage.xaml",

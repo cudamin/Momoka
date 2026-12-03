@@ -47,9 +47,7 @@
                 Icon="Folder" Command="{x:Bind ViewModel.OpenLogDirectoryCommand}" />
         </CommandBar>
 
-        <Border Grid.Row="1" Background="{ThemeResource EgSurfaceBrush}" Padding="14,12"
-            BorderBrush="{ThemeResource EgCardStrokeBrush}" BorderThickness="{StaticResource EgCardBorderThickness}"
-            CornerRadius="{StaticResource EgCardCornerRadius}">
+        <Border Grid.Row="1" Style="{StaticResource EgSettingsSubpageCardStyle}">
             <Grid x:Name="StatusCards" ColumnSpacing="16" RowSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -184,7 +182,7 @@
                 Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
                 Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
                 Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" />
-            <Border x:Name="LogPanel" Grid.Row="1" Background="{ThemeResource EgSurfaceBrush}"
+            <Border x:Name="LogPanel" Grid.Row="1" Background="{ThemeResource EgSettingsCardBrush}"
                 BorderBrush="{ThemeResource EgCardStrokeBrush}" BorderThickness="{StaticResource EgCardBorderThickness}"
                 CornerRadius="{StaticResource EgCardCornerRadius}">
                 <Grid>

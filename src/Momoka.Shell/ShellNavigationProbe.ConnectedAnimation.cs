@@ -398,7 +398,8 @@ internal sealed partial class ShellNavigationProbe
             }
             await WritePerformanceEvidenceAsync("home-card-flight-pixels.json", new
             {
-                sourceBounds, targetBounds,
+                sourceBounds,
+                targetBounds,
                 boundsFlight = flightBounds.Select(sample => new { sample.Ms, sample.Bounds }),
                 frames = pixelReadings
             });
