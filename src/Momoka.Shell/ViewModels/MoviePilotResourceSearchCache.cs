@@ -14,8 +14,47 @@ namespace Momoka.Shell.ViewModels;
 internal sealed class MoviePilotResourceSearchCache
 {
     private MoviePilotResourceSearchSnapshot? _last;
+    private object? _owner;
+    internal long Revision { get; private set; }
 
-    internal void Save(MoviePilotResourceSearchSnapshot snapshot) => _last = snapshot;
+    internal void Save(object owner, MoviePilotResourceSearchSnapshot snapshot)
+    {
+        _owner = owner;
+        _last = snapshot;
+        Revision++;
+    }
+
+    internal void SaveIfUnchanged(object owner, long revision, MoviePilotResourceSearchSnapshot snapshot)
+    {
+        if (Revision == revision) Save(owner, snapshot);
+    }
+
+    internal void Claim(object owner, MoviePilotResourceSearchSnapshot snapshot)
+    {
+        if (ReferenceEquals(_last, snapshot))
+        {
+            _owner = owner;
+            Revision++;
+        }
+    }
+
+    internal void Update(object owner, MoviePilotResourceSearchSnapshot snapshot)
+    {
+        if (ReferenceEquals(_owner, owner))
+        {
+            _last = snapshot;
+            Revision++;
+        }
+    }
+
+    internal void UpdateFilter(object owner, MoviePilotResourceFilter filter)
+    {
+        if (ReferenceEquals(_owner, owner) && _last is { } snapshot)
+        {
+            _last = snapshot with { Filter = filter };
+            Revision++;
+        }
+    }
 
     /// <summary>
     /// 同一连接、同一个词才算命中。连接换过（地址/账号/令牌代次变了）或者词不同，都按「没有」处理 ——
@@ -24,7 +63,7 @@ internal sealed class MoviePilotResourceSearchCache
     internal MoviePilotResourceSearchSnapshot? Match(string connectionStamp, string keyword)
     {
         var text = keyword.Trim();
-        return _last is { } last && text.Length > 0
+        return _last is { } last
             && string.Equals(last.ConnectionStamp, connectionStamp, StringComparison.Ordinal)
             && string.Equals(last.Keyword, text, StringComparison.Ordinal) ? last : null;
     }
@@ -35,4 +74,5 @@ internal sealed class MoviePilotResourceSearchCache
 /// </summary>
 internal sealed record MoviePilotResourceSearchSnapshot(string ConnectionStamp, string Keyword,
     IReadOnlyList<MoviePilotResource> Resources, int? AutoEpisode, string EmptyNotice, bool ShowEmptyNotice,
-    MoviePilotDetailSearch? DetailSearch = null, IReadOnlyList<MoviePilotSearchPage>? NextPages = null);
+    MoviePilotDetailSearch? DetailSearch = null, IReadOnlyList<MoviePilotSearchPage>? NextPages = null,
+    MoviePilotResourceFilter? Filter = null);

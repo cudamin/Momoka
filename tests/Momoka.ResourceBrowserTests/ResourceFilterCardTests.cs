@@ -102,8 +102,10 @@ internal static class ResourceFilterCardTests
             first.State = MoviePilotDownloadState.Done;
             vm.SortIndex = (int)MoviePilotResourceSort.Size;
             vm.SortDescending = false;
+            Choice(vm.SiteFacet.Choices, "A").Selected = true;
             Choice(vm.SiteFacet.Choices, "C").Selected = true;
             Choice(vm.ResolutionFacet.Choices, "2160p").Selected = true;
+            Choice(vm.SiteFacet.Choices, "A").Selected = false;
             Assert.Equal(0, vm.Rows.Count);
             Assert.Equal(Visibility.Visible, vm.NoMatchesVisibility);
             Assert.Equal(2, vm.ActiveChoices.Count);
@@ -223,7 +225,7 @@ internal static class ResourceFilterCardTests
             Assert.Equal("站点,季,源,字幕,促销状态,视频编码,质量,分辨率,制作组",
                 string.Join(',', vm.DialogFacets.Select(facet => facet.Label)));
             var source = vm.DialogFacets.Single(facet => facet.Label == "源");
-            Assert.Equal("AMZN,Netflix", string.Join(',', source.Choices.Select(choice => choice.Value)));
+            Assert.Equal("Netflix,AMZN", string.Join(',', source.Choices.Select(choice => choice.Value)));
             Assert.Equal(Visibility.Collapsed, source.SelectionVisibility);
             Choice(source.Choices, "Netflix").Selected = true;
             Assert.Equal("Chinese,Dual", Titles(vm));
@@ -236,7 +238,10 @@ internal static class ResourceFilterCardTests
             subtitle.ClearCommand.Execute(null);
             Assert.Equal("Chinese,Dual", Titles(vm));
             var promotion = vm.DialogFacets.Single(facet => facet.Label == "促销状态");
+            Assert.False(promotion.Choices.Any(choice => choice.Value == "50%"), "其它源才有的促销应随源筛选收起");
+            Choice(source.Choices, "AMZN").Selected = true;
             Choice(promotion.Choices, "50%").Selected = true;
+            Choice(source.Choices, "AMZN").Selected = false;
             Assert.Equal(0, vm.Rows.Count, "源和促销是不同维度的交集");
             Assert.Equal(Visibility.Visible, promotion.SelectionVisibility);
             source.ClearCommand.Execute(null);

@@ -21,6 +21,8 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     private int? _seededEpisode;
     private int[] _recommendedIndices = [];
     private bool _recommendedOnly;
+    private int _suppressFilterChanged;
+    private MoviePilotResourceFilter? _appliedFilter;
 
     public MoviePilotResourceBrowserViewModel()
     {
@@ -91,6 +93,7 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     /// <summary>可见条目集合发生变化（含只增删组内来源、卡片代表不变）。</summary>
     public event EventHandler? VisibleResourcesChanged;
+    internal event Action? FilterChanged;
 
     internal bool ContainsVisibleRow(MoviePilotResourceRow row) => _visible.Contains(row);
 
@@ -134,12 +137,17 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
     /// </summary>
     internal void SetResults(IEnumerable<MoviePilotResourceRow> rows, int? autoEpisode = null)
     {
-        ClearRecommendationState();
-        _seededEpisode = autoEpisode;
-        _all.Clear();
-        _all.AddRange(rows);
-        RefreshResults(resetFilters: true);
-        if (autoEpisode is { } episode) SelectedEpisode = EpisodeChoice(episode);
+        _suppressFilterChanged++;
+        try
+        {
+            ClearRecommendationState();
+            _seededEpisode = autoEpisode;
+            _all.Clear();
+            _all.AddRange(rows);
+            RefreshResults(resetFilters: true);
+            if (autoEpisode is { } episode) SelectedEpisode = EpisodeChoice(episode);
+        }
+        finally { _suppressFilterChanged--; }
     }
 
     internal void AppendResults(IEnumerable<MoviePilotResourceRow> rows)
@@ -196,54 +204,44 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
 
     private void RefreshResults(bool resetFilters)
     {
-        // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
-        // 展开状态与列表里正在使用的组引用都不会丢。
-        _groups.Clear();
-        var byResource = new Dictionary<MoviePilotResource, MoviePilotResourceRow>(ReferenceEqualityComparer.Instance);
-        foreach (var row in _all) byResource[row.Resource] = row;
-        foreach (var resources in MoviePilotResourceGrouping.Group(_all.Select(row => row.Resource)))
+        _suppressFilterChanged++;
+        try
         {
-            var members = resources.Select(resource => byResource[resource]).ToArray();
-            var group = new MoviePilotResourceGroup(members);
-            foreach (var row in members) _groups[row] = group;
+            // 组对象在这一批结果里保持稳定：换排序或筛掉组内成员时更新内容，不重建对象，
+            // 展开状态与列表里正在使用的组引用都不会丢。
+            _groups.Clear();
+            var byResource = new Dictionary<MoviePilotResource, MoviePilotResourceRow>(ReferenceEqualityComparer.Instance);
+            foreach (var row in _all) byResource[row.Resource] = row;
+            foreach (var resources in MoviePilotResourceGrouping.Group(_all.Select(row => row.Resource)))
+            {
+                var members = resources.Select(resource => byResource[resource]).ToArray();
+                var group = new MoviePilotResourceGroup(members);
+                foreach (var row in members) _groups[row] = group;
+            }
+            _resetting = true;
+            FillChoices(Labels, AllLabels, _all.SelectMany(row => row.Resource.Labels));
+            FillNumbers(Seasons, AllSeasons, "S", _all.SelectMany(row => row.Resource.Seasons));
+            if (resetFilters)
+            {
+                SortIndex = 0;
+                SortDescending = true;
+            }
+            else
+            {
+                var season = SelectedNumber(SelectedSeason);
+                var seasons = SeasonFacet.Selected.Select(MoviePilotSeasonEpisodeOptions.SeasonNumber)
+                    .Where(number => number is not null).Select(number => number!.Value).ToHashSet();
+                FillNumbers(Episodes, AllEpisodes, "E", EpisodeChoices(_all
+                    .Where(row => (season is null || row.Resource.Seasons.Contains(season.Value))
+                        && (seasons.Count == 0 || row.Resource.Seasons.Any(seasons.Contains)))
+                    .SelectMany(row => row.Resource.Episodes)));
+            }
+            _resetting = false;
+            if (resetFilters) Reset();
+            else Apply();
+            OnPropertyChanged(nameof(FiltersVisibility));
         }
-        _resetting = true;
-        FillChoices(Labels, AllLabels, _all.SelectMany(row => row.Resource.Labels));
-        FillNumbers(Seasons, AllSeasons, "S", _all.SelectMany(row => row.Resource.Seasons));
-        SetFacet(SiteFacet, _all.Select(row => row.Resource.SiteName));
-        SetFacet(WebSourceFacet, _all.Select(row => row.Resource.WebSource));
-        SetFacet(VideoFacet, _all.Select(row => row.Resource.VideoCodec));
-        SetFacet(EditionFacet, _all.Select(row => row.Resource.Edition));
-        SetFacet(ResolutionFacet, _all.Select(row => row.Resource.Resolution));
-        SetFacet(GroupFacet, _all.Select(row => row.Resource.ReleaseGroup));
-        SubtitleFacet.SetChoices(SubtitleValues(_all).Select(value => (value, value)));
-        // 网页端的「季」筛选列出 meta_info.season_episode 原值：整季 S01、单集 S01E05 都在同一张表里。
-        SeasonFacet.SetChoices(MoviePilotSeasonEpisodeOptions.Order(SeasonValues(_all))
-            .Select(value => (value, value)));
-        // 网页端促销分区的候选就是 volume_factor 原值；缺这个字段的旧回包由 PromotionLabel 按倍率补齐。
-        PromotionFacet.SetChoices(_all.Select(row => row.Resource.PromotionLabel)
-            .Where(label => label.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(label => (label, label)));
-        if (resetFilters)
-        {
-            SortIndex = 0;
-            SortDescending = true;
-        }
-        else
-        {
-            var season = SelectedNumber(SelectedSeason);
-            var seasons = SeasonFacet.Selected.Select(MoviePilotSeasonEpisodeOptions.SeasonNumber)
-                .Where(number => number is not null).Select(number => number!.Value).ToHashSet();
-            FillNumbers(Episodes, AllEpisodes, "E", EpisodeChoices(_all
-                .Where(row => (season is null || row.Resource.Seasons.Contains(season.Value))
-                    && (seasons.Count == 0 || row.Resource.Seasons.Any(seasons.Contains)))
-                .SelectMany(row => row.Resource.Episodes)));
-        }
-        _resetting = false;
-        Sync(DialogFacets, Facets.Where(facet => facet.Choices.Count > 0).ToArray());
-        if (resetFilters) Reset();
-        else Apply();
-        OnPropertyChanged(nameof(FiltersVisibility));
+        finally { _resetting = false; _suppressFilterChanged--; }
     }
 
     [RelayCommand]
@@ -299,52 +297,144 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         Apply();
     }
 
-    /// <summary>季筛选候选：优先用服务器给的 season_episode 原值，缺这个字段才退回 season_list 的季号。</summary>
-    private static IEnumerable<string> SeasonValues(IEnumerable<MoviePilotResourceRow> rows)
+    /// <summary>网页筛选候选仅受其它九维条件约束，已选值始终可见、可取消。</summary>
+    // MoviePilot-Frontend 7c695cf767a69349b8e8db7a7d5da5a100e804f9, useTorrentFilter.ts collectOptions。
+    private void RefreshFacetChoices()
     {
-        foreach (var row in rows)
+        var selected = Facets.Select(facet => facet.Selected).ToArray();
+        var values = Facets.Select(_ => new List<string>()).ToArray();
+        var seen = Facets.Select(_ => new HashSet<string>(StringComparer.OrdinalIgnoreCase)).ToArray();
+        foreach (var row in _all)
         {
-            if (!string.IsNullOrWhiteSpace(row.Resource.SeasonEpisode))
+            var resource = row.Resource;
+            var candidates = Facets.Select(facet => FacetValues(resource, facet.Key).ToArray()).ToArray();
+            var unmatched = -1;
+            for (var index = 0; index < Facets.Count; index++)
             {
-                yield return row.Resource.SeasonEpisode.Trim();
-                continue;
+                var matches = selected[index].Count == 0 || (ReferenceEquals(Facets[index], SeasonFacet)
+                    ? selected[index].Any(value => MoviePilotSeasonEpisodeOptions.Matches(resource, value))
+                    : selected[index].Any(value => candidates[index].Contains(value, StringComparer.OrdinalIgnoreCase)));
+                if (matches) continue;
+                if (unmatched >= 0) { unmatched = -2; break; }
+                unmatched = index;
             }
-            foreach (var season in row.Resource.Seasons) yield return $"S{season:00}";
+            if (unmatched == -2) continue;
+            for (var index = 0; index < Facets.Count; index++)
+                if (unmatched < 0 || unmatched == index)
+                    foreach (var value in candidates[index]) Add(index, value);
+        }
+        _resetting = true;
+        try
+        {
+            for (var index = 0; index < Facets.Count; index++)
+            {
+                foreach (var value in selected[index]) Add(index, value);
+                // 本地的关键词、集号、时间和做种等附加条件不改变网页九维的候选。
+                var ordered = ReferenceEquals(Facets[index], SeasonFacet)
+                    ? MoviePilotSeasonEpisodeOptions.Order(values[index]) : values[index];
+                Facets[index].SetChoices(ordered.Select(value => (value, value)));
+            }
+            Sync(DialogFacets, Facets.Where(facet => facet.Choices.Count > 0).ToArray());
+        }
+        finally { _resetting = false; }
+
+        void Add(int index, string value)
+        {
+            if (!string.IsNullOrWhiteSpace(value) && seen[index].Add(value)) values[index].Add(value);
         }
     }
 
-    /// <summary>网页端「字幕」只看站点明确标注的两个标签，顺序沿用结果出现顺序。</summary>
-    private static IEnumerable<string> SubtitleValues(IEnumerable<MoviePilotResourceRow> rows) =>
-        rows.SelectMany(row => row.Resource.Labels)
-            .Where(MoviePilotResourceFilter.SubtitleLabels.Contains)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+    private static IEnumerable<string> FacetValues(MoviePilotResource resource, string key) => key switch
+    {
+        "site" => SingleValue(resource.SiteName),
+        "season" => !string.IsNullOrWhiteSpace(resource.SeasonEpisode)
+            ? [resource.SeasonEpisode.Trim()] : resource.Seasons.Select(season => $"S{season:00}"),
+        "webSource" => SingleValue(resource.WebSource),
+        "subtitle" => resource.Labels.Where(MoviePilotResourceFilter.SubtitleLabels.Contains),
+        "promotion" => SingleValue(resource.PromotionLabel),
+        "video" => SingleValue(resource.VideoCodec),
+        "edition" => SingleValue(resource.Edition),
+        "resolution" => SingleValue(resource.Resolution),
+        "group" => SingleValue(resource.ReleaseGroup),
+        _ => []
+    };
+
+    private static IEnumerable<string> SingleValue(string? value) => string.IsNullOrWhiteSpace(value) ? [] : [value];
+
+    internal MoviePilotResourceFilter CaptureFilter() => new()
+    {
+        Text = Text,
+        Label = SelectedLabel == AllLabels ? "" : SelectedLabel ?? "",
+        Sites = SiteFacet.Selected,
+        WebSources = WebSourceFacet.Selected,
+        Subtitles = SubtitleFacet.Selected,
+        Resolutions = ResolutionFacet.Selected,
+        VideoCodecs = VideoFacet.Selected,
+        Editions = EditionFacet.Selected,
+        ReleaseGroups = GroupFacet.Selected,
+        Seasons = SeasonFacet.Selected.Select(value => MoviePilotSeasonEpisodeOptions.SeasonNumber(value))
+            .Where(number => number is not null).Select(number => number!.Value).ToArray(),
+        SeasonEpisodes = SeasonFacet.Selected,
+        Promotions = PromotionFacet.Selected,
+        Season = SelectedNumber(SelectedSeason),
+        Episode = SelectedNumber(SelectedEpisode),
+        Sort = (MoviePilotResourceSort)SortIndex,
+        SortDescending = SortDescending,
+        SeededOnly = SeededOnly,
+        ExcludeHitAndRun = ExcludeHitAndRun,
+        PublishedWithinDays = DateIndex switch { 1 => 1, 2 => 7, 3 => 30, 4 => 90, _ => null }
+    };
+
+    internal void RestoreFilter(MoviePilotResourceFilter? state)
+    {
+        if (state is null) return;
+        _suppressFilterChanged++;
+        _resetting = true;
+        try
+        {
+            RestoreFacet(SiteFacet, state.Sites);
+            RestoreFacet(SeasonFacet, state.SeasonEpisodes);
+            RestoreFacet(WebSourceFacet, state.WebSources);
+            RestoreFacet(SubtitleFacet, state.Subtitles);
+            RestoreFacet(PromotionFacet, state.Promotions);
+            RestoreFacet(VideoFacet, state.VideoCodecs);
+            RestoreFacet(EditionFacet, state.Editions);
+            RestoreFacet(ResolutionFacet, state.Resolutions);
+            RestoreFacet(GroupFacet, state.ReleaseGroups);
+            Text = state.Text;
+            SelectedLabel = state.Label.Length == 0 ? AllLabels : state.Label;
+            if (!Labels.Contains(SelectedLabel)) Labels.Add(SelectedLabel);
+            SelectedSeason = state.Season is { } season ? $"S{season:00}" : AllSeasons;
+            if (!Seasons.Contains(SelectedSeason)) Seasons.Add(SelectedSeason);
+            var selectedSeasons = state.Seasons.ToHashSet();
+            FillNumbers(Episodes, AllEpisodes, "E", EpisodeChoices(_all.Where(row =>
+                (state.Season is null || row.Resource.Seasons.Contains(state.Season.Value))
+                && (selectedSeasons.Count == 0 || row.Resource.Seasons.Any(selectedSeasons.Contains)))
+                .SelectMany(row => row.Resource.Episodes).Concat(state.Episode is { } episode ? [episode] : [])));
+            SelectedEpisode = state.Episode is { } selectedEpisode ? EpisodeChoice(selectedEpisode) : AllEpisodes;
+            SortIndex = Enum.IsDefined(state.Sort) ? (int)state.Sort : 0;
+            SortDescending = state.SortDescending;
+            DateIndex = state.PublishedWithinDays switch { 1 => 1, 7 => 2, 30 => 3, 90 => 4, _ => 0 };
+            SeededOnly = state.SeededOnly;
+            ExcludeHitAndRun = state.ExcludeHitAndRun;
+            _resetting = false;
+            Apply();
+        }
+        finally { _resetting = false; _suppressFilterChanged--; }
+    }
+
+    private static void RestoreFacet(MoviePilotResourceFacet facet, IReadOnlyList<string> selected)
+    {
+        facet.SetChoices(facet.Choices.Select(choice => choice.Value).Concat(selected)
+            .Distinct(StringComparer.OrdinalIgnoreCase).Select(value => (value, value)));
+        foreach (var choice in facet.Choices) choice.Selected = selected.Contains(choice.Value, StringComparer.OrdinalIgnoreCase);
+    }
 
     private void Apply()
     {
         if (_resetting) return;
-        var filter = new MoviePilotResourceFilter
-        {
-            Text = Text,
-            Label = SelectedLabel == AllLabels ? "" : SelectedLabel ?? "",
-            Sites = SiteFacet.Selected,
-            WebSources = WebSourceFacet.Selected,
-            Subtitles = SubtitleFacet.Selected,
-            Resolutions = ResolutionFacet.Selected,
-            VideoCodecs = VideoFacet.Selected,
-            Editions = EditionFacet.Selected,
-            ReleaseGroups = GroupFacet.Selected,
-            Seasons = SeasonFacet.Selected.Select(value => MoviePilotSeasonEpisodeOptions.SeasonNumber(value))
-                .Where(number => number is not null).Select(number => number!.Value).ToArray(),
-            SeasonEpisodes = SeasonFacet.Selected,
-            Promotions = PromotionFacet.Selected,
-            Season = SelectedNumber(SelectedSeason),
-            Episode = SelectedNumber(SelectedEpisode),
-            Sort = (MoviePilotResourceSort)SortIndex,
-            SortDescending = SortDescending,
-            SeededOnly = SeededOnly,
-            ExcludeHitAndRun = ExcludeHitAndRun,
-            PublishedWithinDays = DateIndex switch { 1 => 1, 2 => 7, 3 => 30, 4 => 90, _ => null }
-        };
+        var filter = CaptureFilter();
+        RefreshFacetChoices();
         var byResource = new Dictionary<MoviePilotResource, MoviePilotResourceRow>(ReferenceEqualityComparer.Instance);
         foreach (var row in _all) byResource[row.Resource] = row;
         var desired = filter.Apply(_all.Select(row => row.Resource), DateTimeOffset.Now)
@@ -397,7 +487,21 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         OnPropertyChanged(nameof(EpisodeVisibility));
         OnPropertyChanged(nameof(LabelVisibility));
         OnPropertyChanged(nameof(AdvancedSummary));
+        var applied = CaptureFilter();
+        var filterChanged = _appliedFilter is null || !SameFilter(_appliedFilter, applied);
+        _appliedFilter = applied;
+        if (filterChanged && _suppressFilterChanged == 0) FilterChanged?.Invoke();
     }
+
+    private static bool SameFilter(MoviePilotResourceFilter left, MoviePilotResourceFilter right) =>
+        left.Text == right.Text && left.Label == right.Label && left.Season == right.Season && left.Episode == right.Episode
+        && left.Sort == right.Sort && left.SortDescending == right.SortDescending && left.SeededOnly == right.SeededOnly
+        && left.ExcludeHitAndRun == right.ExcludeHitAndRun && left.PublishedWithinDays == right.PublishedWithinDays
+        && new[] { left.Sites, left.SeasonEpisodes, left.WebSources, left.Subtitles, left.Promotions,
+            left.VideoCodecs, left.Editions, left.Resolutions, left.ReleaseGroups }
+            .Zip(new[] { right.Sites, right.SeasonEpisodes, right.WebSources, right.Subtitles, right.Promotions,
+                right.VideoCodecs, right.Editions, right.Resolutions, right.ReleaseGroups })
+            .All(pair => pair.First.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(pair.Second));
 
     private void RefreshFilterCards()
     {
@@ -440,11 +544,6 @@ public sealed partial class MoviePilotResourceBrowserViewModel : ObservableObjec
         Sync(cards, desired);
         foreach (var card in cards) card.Selected = card.Value == current();
     }
-
-    private static void SetFacet(MoviePilotResourceFacet facet, IEnumerable<string?> values) =>
-        facet.SetChoices(values.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value!)
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)
-            .Select(value => (value, value)));
 
     internal static void Sync<T>(ObservableCollection<T> rows, IReadOnlyList<T> desired) where T : class
     {

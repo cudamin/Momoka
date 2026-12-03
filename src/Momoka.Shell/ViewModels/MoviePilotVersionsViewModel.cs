@@ -20,11 +20,13 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     private int? _lastAutoEpisode;
     private MoviePilotDetailSearch? _detailSearch;
     private IReadOnlyList<MoviePilotResource> _resources = [];
+    private string _resourceConnectionStamp = "";
     private IReadOnlyList<MoviePilotSearchPage> _nextPages = [];
     private CancellationToken _query;
 
     /// <summary>本次运行内的上一次结果；只有搜索页那一份接它（见 <see cref="UseCache"/>）。</summary>
     private MoviePilotResourceSearchCache? _cache;
+    private readonly object _cacheOwner = new();
 
     /// <summary>
     /// 这一页的这次活跃期，不是某一次搜索：改站点会作废在飞的搜索，但留下的卡片仍可打开下载确认。
@@ -42,7 +44,11 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
 
     internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>> choose) => _chooseDownload = choose;
 
-    public MoviePilotVersionsViewModel() => SearchSites.SelectionChanged += OnSearchSitesChanged;
+    public MoviePilotVersionsViewModel()
+    {
+        SearchSites.SelectionChanged += OnSearchSitesChanged;
+        Browser.FilterChanged += OnFilterChanged;
+    }
     public MoviePilotSitePickerViewModel SearchSites { get; } = new();
 
     public MoviePilotResourceBrowserViewModel Browser { get; } = new();
@@ -88,6 +94,8 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
             : preference.UseDefault;
         SetNextPages(sameSites ? snapshot.NextPages ?? [] : []);
         ShowResources(service, snapshot.Resources, snapshot.AutoEpisode);
+        Browser.RestoreFilter(snapshot.Filter);
+        _cache.Claim(_cacheOwner, snapshot);
         EmptyNotice = snapshot.EmptyNotice;
         ShowEmptyNotice = snapshot.ShowEmptyNotice;
         IsReady = true;
@@ -104,6 +112,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         Browser.SetResults([]);
         SetNextPages([]);
         _resources = [];
+        _resourceConnectionStamp = "";
         EmptyNotice = IdlePrompt;
         ShowEmptyNotice = true;
     }
@@ -142,6 +151,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         Browser.SetResults([]);
         SetNextPages([]);
         _resources = [];
+        _resourceConnectionStamp = service.ConnectionStamp;
         ShowEmptyNotice = false;
         if (text.Length == 0)
         {
@@ -152,7 +162,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         }
         // 搜别的词从这一刻起就换掉缓存里的上一批：在飞期间离开再回来也不会把旧片的结果挂在新词下面。
         var detail = _detailSearch;
-        _cache?.Save(new(service.ConnectionStamp, text, [], autoEpisode,
+        _cache?.Save(_cacheOwner, new(service.ConnectionStamp, text, [], autoEpisode,
             "上次搜索没有完成，按回车或点击搜索图标重新搜索", true, detail));
         var progress = SearchProgress.Start(detail?.Media.Title ?? "关键词：" + text, detail?.Media.Year, () => IsCurrent(token));
         try
@@ -190,6 +200,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     private void ShowResources(MoviePilotService service, IReadOnlyList<MoviePilotResource> resources, int? autoEpisode)
     {
         _resources = resources;
+        _resourceConnectionStamp = service.ConnectionStamp;
         Browser.SetResults(resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails)
         {
             State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
@@ -203,9 +214,19 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         LoadMoreCommand.NotifyCanExecuteChanged();
     }
 
-    private void SaveResults(MoviePilotService service) =>
-        _cache?.Save(new(service.ConnectionStamp, _lastKeyword, _resources, _lastAutoEpisode,
-            EmptyNotice, ShowEmptyNotice, _detailSearch, _nextPages));
+    private void SaveResults(MoviePilotService service)
+    {
+        if (_resourceConnectionStamp != service.ConnectionStamp) return;
+        _cache?.Update(_cacheOwner, new(_resourceConnectionStamp, _lastKeyword, _resources, _lastAutoEpisode,
+            EmptyNotice, ShowEmptyNotice, _detailSearch, _nextPages, Browser.CaptureFilter()));
+    }
+
+    private void OnFilterChanged()
+    {
+        if (_service is { Available: true } service && _resourceConnectionStamp == service.ConnectionStamp
+            && _cache?.Match(_resourceConnectionStamp, _lastKeyword) is not null)
+            _cache.UpdateFilter(_cacheOwner, Browser.CaptureFilter());
+    }
 
     [RelayCommand(CanExecute = nameof(CanLoadMore))]
     private async Task LoadMore()
@@ -264,16 +285,16 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         var service = _service;
         if (service is not { Available: true } || Busy || Browser.HasResults || _lastKeyword.Length != 0) return;
         var token = BeginBackgroundLoad();
+        var cacheRevision = _cache?.Revision ?? 0;
         try
         {
             var found = await service.LastSearchResultsAsync(token).ConfigureAwait(true);
             if (!IsCurrent(token) || !ReferenceEquals(service, _service) || Browser.HasResults) return;
-            Browser.SetResults(found.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails)
-            {
-                State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
-            }));
+            ShowResources(service, found, null);
             ShowEmptyNotice = found.Count == 0;
             if (found.Count == 0) EmptyNotice = IdlePrompt;
+            _cache?.SaveIfUnchanged(_cacheOwner, cacheRevision, new(_resourceConnectionStamp, "", _resources, null,
+                EmptyNotice, ShowEmptyNotice, Filter: Browser.CaptureFilter()));
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -312,6 +333,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     public override void Dispose()
     {
         SearchSites.SelectionChanged -= OnSearchSitesChanged;
+        Browser.FilterChanged -= OnFilterChanged;
         SearchProgress.Stop();
         _life.Dispose();
         base.Dispose();
