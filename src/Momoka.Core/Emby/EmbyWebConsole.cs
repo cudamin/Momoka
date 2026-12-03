@@ -205,7 +205,9 @@ public static partial class EmbyWebConsole
                 /* Emby 4.10 layout.css uses contain:strict: auto height otherwise collapses to zero
                    and paint containment clips every tab. headroom.css also uses independent translate. */
                 contain: none !important; translate: none !important;
-                background: var(--momoka-window, transparent) !important;
+                /* 顶部不压底色：画布是同一块底材，写死一条色带就在最上面切出一道横缝。
+                   滚起来之后由 Momoka 皮肤的 [data-momoka-scrolled] 规则补遮罩。 */
+                background: transparent !important;
                 border-radius: 0 !important; box-shadow: none !important;
               }
               [data-momoka-tabs-parent] {
@@ -217,7 +219,8 @@ public static partial class EmbyWebConsole
               .skinHeader [data-momoka-tabs-branch] { margin-top: 0 !important; margin-bottom: 0 !important; }
               .skinHeader .headerLeft[data-momoka-tabs-branch] {
                 flex: 0 0 100% !important; width: 100% !important; max-width: 100% !important;
-                min-height: 40px !important; padding-inline: 20px !important; gap: 8px !important;
+                /* 左缘归 0：标题、页签与下方卡片的左沿落在同一条竖线上（正文容器也是左 0）。 */
+                min-height: 40px !important; padding: 8px 20px 8px 0 !important; gap: 8px !important;
               }
               .skinHeader .headerMiddle[data-momoka-tabs-branch] {
                 flex: 1 1 100% !important; width: 100% !important; justify-content: flex-start !important;
@@ -335,6 +338,27 @@ public static partial class EmbyWebConsole
             document.addEventListener("DOMContentLoaded", schedule, { once: true });
             window.addEventListener("load", schedule, { once: true });
             window.addEventListener("resize", schedule);
+            // 页面向下滚之后，固定顶栏要挡住从它背后穿过的正文；顶部不动时它完全透明，与画布连成一片。
+            // 只切一个属性，遮罩与分隔线写在 Momoka 皮肤里，两家网页共用。
+            var scrolled = false;
+            document.addEventListener("scroll", function (event) {
+              try {
+                var target = event.target;
+                var top = 0;
+                if (!target || target === document || target === document.documentElement ||
+                    target === document.body) top = window.scrollY || 0;
+                else top = target.scrollTop || 0;
+                var next = top > 4;
+                if (next === scrolled) return;
+                scrolled = next;
+                var root = document.documentElement;
+                if (!root) return;
+                if (next) root.setAttribute("data-momoka-scrolled", "");
+                else root.removeAttribute("data-momoka-scrolled");
+              } catch (e) {
+                // 顶栏遮罩是锦上添花，算不出来就不加。
+              }
+            }, true);
             schedule();
           } catch (e) {
             // A changed upstream header must not break the rest of the settings console.

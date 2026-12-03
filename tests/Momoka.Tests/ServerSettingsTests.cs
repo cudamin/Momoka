@@ -45,6 +45,9 @@ internal static class ServerSettingsTests
     private static string Labels(IEnumerable<ServerSettingsMenuEntry> entries) =>
         string.Join(",", entries.Select(entry => entry.Label));
 
+    /// <summary>不透明色的 CSS 写法，与皮肤变量表一致。</summary>
+    private static string Hex(ThemeColor color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+
     private static ServerSettingsPluginPage Plugin(
         string name, string? displayName = null, string? href = null, string? section = null,
         string? icon = null, bool enabled = true) => new()
@@ -379,7 +382,8 @@ internal static class ServerSettingsTests
             Assert.Contains(".toggleSwitch", skin);
             Assert.Contains(".button-submit", skin);
             Assert.Contains("gap: 16px", skin, "卡片之间要紧凑");
-            Assert.Contains("border: 0 !important", skin, "卡片不要白边");
+            Assert.Contains("border: 1px solid var(--momoka-card-border)", skin, "卡片用主题描边，高对比时才显出线");
+            Assert.Contains("border-radius: 16px", skin, "卡片圆角对齐 EgCardCornerRadius");
             Assert.Contains("::-webkit-scrollbar", skin);
             Assert.Contains("if (!root) return", skin);
             Assert.Contains("DOMContentLoaded", skin);
@@ -403,12 +407,53 @@ internal static class ServerSettingsTests
             Assert.Contains("fieldset", jellyfin, "旧版设置分组要变成卡片");
             Assert.Contains(".emby-input", jellyfin);
             Assert.Contains("MuiButton-containedPrimary", jellyfin);
-            Assert.Contains("border: 0 !important", jellyfin, "卡片不要白边");
-            Assert.Contains("gap: 12px", jellyfin);
+            Assert.Contains("border: 1px solid var(--momoka-card-border)", jellyfin, "卡片用主题描边，高对比时才显出线");
+            Assert.Contains("gap: 16px", jellyfin);
             Assert.Contains("::-webkit-scrollbar", jellyfin);
             Assert.Contains("if (!root) return", jellyfin);
             Assert.Contains("DOMContentLoaded", jellyfin);
             Assert.DoesNotContain("token", jellyfin, "脚本里不该有凭据");
+        });
+
+        Test("服务器控制台：MUI 输入框只留一层边框，开关做成 40×20 胶囊", () =>
+        {
+            var jellyfin = EmbyWebConsole.JellyfinNativeSkinScript(UiThemes.Default.Colors);
+            // 外层 .MuiOutlinedInput-root 画那一圈圆角边框，里面 Material 的缺口线必须让开，否则是双层框。
+            Assert.Contains(".MuiOutlinedInput-notchedOutline { border: 0 !important; }", jellyfin);
+            Assert.Contains("border: 1px solid var(--momoka-control-stroke)", jellyfin);
+            Assert.Contains(".MuiInputLabel-outlined", jellyfin, "浮动 label 改成外置静态标签");
+            Assert.Contains("width: 40px !important", jellyfin, "开关轨道对齐 WinUI 的 40×20");
+            Assert.Contains("height: 20px !important", jellyfin);
+            Assert.Contains("translateX(20px)", jellyfin, "开启态圆点走到轨道另一头");
+            Assert.Contains(".MuiTouchRipple-root { display: none !important; }", jellyfin, "去掉网页水波纹");
+        });
+
+        Test("服务器控制台：皮肤变量跟着主题、透明效果与画布走", () =>
+        {
+            var theme = UiThemes.Default;
+            var opaque = EmbyWebConsole.NativeSkinScript(
+                new WebConsoleSkinOptions(theme, TransparencyEnabled: true, TransparentCanvas: false));
+            Assert.Contains("\"--momoka-canvas\":\"" + Hex(theme.Colors.Window) + "\"", opaque, "实色画布取窗口色");
+
+            var glass = EmbyWebConsole.NativeSkinScript(
+                new WebConsoleSkinOptions(theme, TransparencyEnabled: true, TransparentCanvas: true));
+            Assert.Contains("\"--momoka-canvas\":\"transparent\"", glass, "透明画布透出窗口底材");
+
+            var solid = EmbyWebConsole.NativeSkinScript(
+                new WebConsoleSkinOptions(theme, TransparencyEnabled: false, TransparentCanvas: false));
+            Assert.Contains(Hex(theme.Colors.SurfaceAlt), solid, "关掉透明效果时卡片落回实心面色");
+
+            // 半透明卡片层与原生 EgSettingsCardBrush 同一档：深色 5% 白。
+            Assert.Contains("rgba(255, 255, 255, 0.051)", opaque);
+
+            Assert.Equal("momoka:content-ready", EmbyWebConsole.ContentReadyMessage);
+            Assert.Contains(EmbyWebConsole.ContentReadyMessage, opaque, "网页要能把「可以显形了」报回来");
+            Assert.Contains("postMessage", opaque);
+
+            var update = EmbyWebConsole.UpdateSkinVariablesScript(new WebConsoleSkinOptions(theme));
+            Assert.Contains("--momoka-card-bg", update);
+            Assert.Contains("__momokaSkinVarsLocked", update, "换主题的写入要压过第一次写入");
+            Assert.DoesNotContain("token", update);
         });
     }
 }

@@ -41,8 +41,10 @@ internal static class Program
         var sources = new[]
         {
             "src/Momoka.Core/Emby/EmbyWebConsole.cs",
+            "src/Momoka.Core/Emby/EmbyWebConsole.SkinCommon.cs",
             "src/Momoka.Core/Emby/EmbyWebConsole.NativeSkin.cs",
-            "src/Momoka.Core/Emby/EmbyWebConsole.JellyfinSkin.cs"
+            "src/Momoka.Core/Emby/EmbyWebConsole.JellyfinSkin.cs",
+            "src/Momoka.Core/Emby/WebConsoleSkinOptions.cs"
         }.ToDictionary(path => path, path => Hash(Path.Combine(tree, path)));
         var colors = UiThemes.Default.Colors;
         var payload = new
