@@ -1,3 +1,11 @@
+## 2026-12-03 Windows 系统媒体控件（SMTC）音乐／视频适配（分支 doubao/smtc-media-session）
+
+- 用户令：先只读审查「SMTC 这个适配了吗」，结论是原先完全未适配；随后「可以，就按照说的优先级建议做，新增工作树分支，本次任务在分支工作树中工作」，按先音乐、后视频推进；完成后「验证，通过后合并」。
+- 范围：工作树 `C:\Users\89400\.doubao\worktrees\smtc\Momoka`，分支 `doubao/smtc-media-session`，起点 `master` `aa9f909`，接入提交 `bca2daa`；先并入 `master` `1f0cdcd`、`acd7bd3`，最终快进合入本地 `master` `d52544d`，未推送；分支与工作树保留，未删除。
+- 实现：Core 新增 `MediaSessionSnapshot` 与音乐队列/视图模型能力；Shell 新增 `WinRtActivationFactory`、`SystemMediaTransportControlsInterop`（`GetForWindow` 槽位 6）、`SystemMediaSession` 与 `MediaSessionCoordinator`；音乐/视频共用一张系统卡片，封面按代际防迟到，时间线约 0.9 秒节流，停止/关窗清卡；只在真实主窗口创建，探针/预告片/卡片预览不建卡；新增匿名 `--probe-smtc`。保留 `input-media-keys=no`，独占 uosc 显式绑定媒体键时由 mpv 接管对应物理键。
+- 验证：合并前的分支基线 `bca2daa` 与并入 `master` 后的 `fb3afbe` 均通过闸门 1 **9/9**、主测试 **6026/6026**、`media-session-fixture` **10/10**、`Momoka.SettingsDeferredSaveTests` **25/25**、`Momoka.ProbeFinalizationTests` **133/133**，`--probe-smtc` 退出码 0。最终 `master` `d52544d` 复验：闸门 1 **9/9**（`artifacts/quality/20261203-105030`），Release 0 警告 0 错误；主测试 **6026/6026**（`artifacts/logs/maingate-smtc-master.log`）、页面契约 **472/472**、`media-session-fixture` **10/10**；`--probe-smtc` 2026-12-03 10:58 退出码 0，真实 `GetForWindow`、音乐/视频类型、标题、艺术家、专辑、封面、播放/暂停、时间线、关闭清卡全部通过，临时卡片已清空。
+- 未验／边界：真实音乐/视频起播后的系统卡片（未登录真实服务器、未写播放记录）；真实硬件媒体键、锁屏、快速设置与音量弹层的实屏观感；独占 uosc 中用户显式绑定媒体键时 mpv 接管物理键的实际冲突；MSIX/打包身份下的 `GetForWindow`；真实封面尺寸与网络失败后的重试。上述不能由匿名探针代替，台账 194 条保留「本条不销账」。
+
 ## 2026-12-03 商店背景图缩小阈值 1533 → 1500（分支 doubao/store-backdrop-tail）
 
 - 用户令：看完上一条环境底修复后要求「降低一点背景图自动缩小的阈值，窗口需要更窄才会开始缩小」；追问后确认目标为窗口 **1500** 才开始缩。
