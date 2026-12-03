@@ -20,6 +20,8 @@ For documentation-only skill changes, check routing, links, source assertions an
 
 ## Change batches and delivery
 
+Determine test obligations from [new-feature tests and small-change exemptions](../../../CLAUDE.md#新增功能测试与小修豁免) before selecting commands or runtime scenarios below. This skill does not add testing obligations for exempt changes.
+
 Select the required checks in the [delivery table](../../../CLAUDE.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.
 
 For each batch in the target tree, map its changed behavior to a test, probe section, screenshot or published file. Compare each run’s scope with the expected cases, including deferred external suites and probe sections skipped by default. Keep the first failure and identify the code or environment change before a rerun. When the checking tool changes, exercise its success and failure paths.
