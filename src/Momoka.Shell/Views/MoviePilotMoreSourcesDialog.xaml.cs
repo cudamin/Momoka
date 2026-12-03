@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.ViewModels;
 
@@ -43,4 +44,6 @@ public sealed partial class MoviePilotMoreSourcesDialog : ContentDialog
     {
         if (args.ClickedItem is MoviePilotResourceRow row) ChooseSource(row);
     }
+
+    private void OnClose(object sender, RoutedEventArgs args) => Hide();
 }

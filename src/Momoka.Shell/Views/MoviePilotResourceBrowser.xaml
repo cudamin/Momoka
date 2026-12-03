@@ -230,28 +230,9 @@
                                      同一发布在其它站点出现时卡片才折出这一栏；点它打开「其他来源」弹窗。 -->
                                 <Grid Grid.Row="1" Padding="10,4" ColumnSpacing="8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <Button x:Name="MoreSources" Style="{StaticResource MoreSourcesButton}" Click="OnMoreSources"
+                                    <Button x:Name="MoreSources" Style="{StaticResource MoreSourcesButton}" Click="OnMoreSources" Tag="{x:Bind}"
                                         Visibility="{x:Bind MoreVisibility, Mode=OneWay}" AutomationProperties.Name="{x:Bind MoreAutomationName, Mode=OneWay}"
                                         ToolTipService.ToolTip="{x:Bind MoreHint}">
-                                        <Button.Resources>
-                                            <ResourceDictionary>
-                                                <ResourceDictionary.ThemeDictionaries>
-                                                    <ResourceDictionary x:Key="Dark">
-                                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgAccentMutedBrush" />
-                                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgAccentSoftBrush" />
-                                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgAccentBrush" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="Light">
-                                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgAccentMutedBrush" />
-                                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgAccentSoftBrush" />
-                                                        <StaticResource x:Key="ButtonForegroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                                                        <StaticResource x:Key="ButtonForegroundPressed" ResourceKey="EgAccentBrush" />
-                                                    </ResourceDictionary>
-                                                    <ResourceDictionary x:Key="HighContrast" />
-                                                </ResourceDictionary.ThemeDictionaries>
-                                            </ResourceDictionary>
-                                        </Button.Resources>
                                         <StackPanel Orientation="Horizontal" Spacing="2">
                                             <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}" VerticalAlignment="Center" Foreground="{ThemeResource EgAccentBrush}" />
                                             <TextBlock Text="{x:Bind MoreLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />

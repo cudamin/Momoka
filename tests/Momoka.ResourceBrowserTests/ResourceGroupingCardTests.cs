@@ -73,9 +73,13 @@ internal static class ResourceGroupingCardTests
             var more = Named(browser, "MoreSources");
             Assert.Equal("Button", more.Name.LocalName);
             Assert.Equal("OnMoreSources", more.Attribute("Click")?.Value);
+            Assert.Equal("{x:Bind}", more.Attribute("Tag")?.Value, "点击来源必须绑定模板的真实资源行");
             Assert.Equal("{x:Bind MoreVisibility, Mode=OneWay}", more.Attribute("Visibility")?.Value);
             Assert.Equal("{x:Bind MoreAutomationName, Mode=OneWay}", more.Attribute("AutomationProperties.Name")?.Value);
             Assert.Equal("{x:Bind MoreHint}", more.Attribute("ToolTipService.ToolTip")?.Value);
+            Assert.False(more.Descendants().Any(node => node.Attribute(X + "Key")?.Value
+                is "ButtonForegroundPointerOver" or "ButtonForegroundPressed"),
+                "模板内静态前景别名会在 PointerOver/Pressed 时解析成 Unknown 并闪退");
             Assert.True(more.Descendants().Any(node => node.Name.LocalName == "TextBlock"
                 && node.Attribute("Text")?.Value == "{x:Bind MoreLabel, Mode=OneWay}"), "折叠栏没有显示来源数量");
             var footer = more.Ancestors().First(node => node.Name.LocalName == "Grid" && node.Attribute("Grid.Row")?.Value == "1");
@@ -84,8 +88,25 @@ internal static class ResourceGroupingCardTests
 
             var dialog = Load(sourceRoot, "MoviePilotMoreSourcesDialog.xaml");
             Assert.Equal("ContentDialog", dialog.Root!.Name.LocalName);
-            Assert.Equal("其他来源", dialog.Root.Attribute("Title")?.Value);
-            Assert.Equal("关闭", dialog.Root.Attribute("CloseButtonText")?.Value);
+            Assert.True(dialog.Root.Attribute("Title") is null);
+            Assert.True(dialog.Root.Attribute("CloseButtonText") is null, "底部关闭按钮应移除");
+            Assert.Equal("其他来源", Named(dialog, "DialogTitleText").Attribute("Text")?.Value);
+            var close = Named(dialog, "HeaderCloseButton");
+            Assert.Equal("OnClose", close.Attribute("Click")?.Value);
+            Assert.Equal("关闭其他来源", close.Attribute("AutomationProperties.Name")?.Value);
+            Assert.Equal("关闭", close.Attribute("ToolTipService.ToolTip")?.Value);
+            Assert.Equal("\uE711", close.Descendants().Single(node => node.Name.LocalName == "FontIcon").Attribute("Glyph")?.Value);
+            var icon = Load(sourceRoot, "MoviePilotSiteIcon.xaml");
+            Assert.True(icon.Descendants().Where(node => node.Name.LocalName == "Grid")
+                .All(node => node.Attribute("Background") is null), "站点图标不应叠加背景");
+            foreach (var language in new[] { "zh-Hans", "en-US" })
+            {
+                var names = XDocument.Load(Path.Combine(sourceRoot, "src/Momoka.Shell/Strings", language, "Resources.resw"))
+                    .Descendants("data").Select(node => node.Attribute("name")!.Value).ToArray();
+                Assert.False(names.Contains("MoviePilotMoreSourcesDialog_Localization1.Title"), "本地化不能覆盖自定义标题行");
+                Assert.False(names.Contains("MoviePilotMoreSourcesDialog_Localization1.CloseButtonText"), "本地化不能恢复底部按钮");
+                Assert.True(names.Contains("MoviePilotMoreSourcesDialog_HeaderCloseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name"));
+            }
             var list = Named(dialog, "SourceList");
             Assert.Equal("ListView", list.Name.LocalName);
             Assert.Equal("True", list.Attribute("IsItemClickEnabled")?.Value);

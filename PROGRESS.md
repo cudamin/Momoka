@@ -1,3 +1,15 @@
+## 2026-12-03 MP 资源筛选恢复、站点图标与更多来源修复（分支 doubao/mp-more-sources）
+
+- 用户要求接手本树搜索页 MoviePilot 资源：顶部标签对齐网页规则且重进保留、补站点图标、修更多来源闪退；随后追加图标去背景、底部关闭改到右上角。工作树 `C:/Users/89400/.doubao/worktrees/mp-more-sources`，分支 `doubao/mp-more-sources`，起点 `1237ecd`。本轮未合并、未推送、未对外发布。
+- **筛选。** 九维候选按其余维度联动并保留已选项，季按季集顺序，其余按结果出现顺序；同次运行离页重建恢复筛选、排序与本地附加条件，新搜索恢复默认。空关键词预读也入缓存；所有者与修订号防旧页面或迟到预读覆盖新批次，资源连接戳防旧资源重存到新连接。此协议在 UI 线程使用，不是线程安全 CAS。不跨应用重启，不与浏览器实时双向同步。上游依据固定 `MoviePilot-Frontend` 提交 `7c695cf767a69349b8e8db7a7d5da5a100e804f9` 的 `useTorrentFilter.ts`、`TorrentFilterBar.vue`、`resource.vue` 与 `TorrentCard.vue`；旧本地 tag 曾漂移，最终按远端精确提交核对。
+- **图标。** 解析正数站点编号，经原 MoviePilot 的 `site/icon/{id}` 及图片代理读取，不直连站点；保留 2 MiB 响应、30 秒超时、原图片并发限制及每批 128 站／8 MiB 内存缓存。同站请求合并，卸载取消，连接切换及解码后核对身份；每批新行重新捕获当前连接。卡片 20px、来源行 26px，去掉额外底色，失败回退首字。已同步中英文隐私说明。
+- **闪退及关闭。** 旧按钮的局部 `StaticResource` 前景别名在 PointerOver/Pressed 解析为 Unknown，匿名实跑复现 `0x800F1001`；删除该别名，恢复平台反馈。点击以 `Tag` 取真实行，修复 DataContext 接线。弹窗正文同宽标题行放右上关闭图标，只取消；移除底部关闭与对应本地化，避免译文将按钮写回。保留点外取消、原样式与选择来源后再开下载确认。
+- **反例与回归。** 旧筛选4条红、旧缓存2条红见 `artifacts/mp-facet-baseline-tests.log`；旧崩溃日志 `shell-probe-20261203-115856474-19104`。追加UI契约先在旧布局上得到299/300、1失败（`artifacts/mp-header-before-tests.log`），修改后同断言300/300、0失败/跳过（`artifacts/mp-header-resource-tests.log`）。Shell Release/x64 0警告0错误（`artifacts/mp-header-build-final.log`）；主测试此前在本批C#上6027/6027（`artifacts/mp-final-main-tests.log`），追加UI后语言9/9、DialogChrome相关64/64、布局约定30/30（`artifacts/mp-header-*-tests.log`）；架构7/7、CLI93/93、probe-gate自测22路径此前通过。定向C#空白检查退出0，工作区加载警告已保留，未宣称完整质量闸门。UIA扫描无句柄旧项6个，本轮无新增。
+- **运行证据。** 新独立匿名分区 `moviepilot-resources` 在正常页面模板上实际执行三态、UIA打开、PNG解码、无额外背景、右上对齐与键盘聚焦、UIA关闭且零下载、重开与选择恰好一次。`artifacts/probes/20261203-204316-moviepilot-resources` 1/1、0红，实屏 `screens/logs/mp-more-sources-load-screen.png` 已目视：关闭图标在右上，底部按钮区收起。图标用匿名PNG，不是实服图标。初次较宽 moviepilot 分区35/39含旧轮播阈值红和旧夹具/遮挡失败，证据 `artifacts/probes/20261203-195124-moviepilot` 保留；不得称完整moviepilot分区通过。
+- **体验件。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP更多来源` 退出0，2026-12-03 20:46刷新本树指定体验目录，549文件／197.2 MB，资源、许可与依赖校验通过，libmpv省略。回读桌面 `MP更多来源.lnk` 的 TargetPath 与 WorkingDirectory 均指向本树体验目录。EXE SHA256 `24266E2C0164591E7F22C7F3476A32D6F8C38FD5F0B212DAA2907E655DE14A2E`，Momoka.dll SHA256 `EB031F93F81F3F919BE44BC0521DC1C8BE1E259468B04851ECAC6428995DBEBF`。最终体验EXE复跑同分区1/1、0红（`artifacts/probes/20261203-205259-moviepilot-resources`）。未运行真实下载或播放，不算完整闸门3。
+- **提交与检查。** 筛选提交 `34fdd4c`，图标提交 `f9a37cd`；弹窗修复与本条记录同批提交。最终文档链接188文件、命令语法188文档／166代码块、变更32文本文件、PowerShell68脚本和凭据扫描均通过，凭据疑似值0；完整质量闸门与统一交付未执行。
+- **待验。** 真实MoviePilot图标与资源、跨DPI、全主题/高对比、Narrator、物理输入全套；本次只完成分支批次验证，不算统一交付或完整闸门3。台账195保持待统一验证、不销账。
+
 ## 2026-12-03 MP 资源卡片「更多来源」折叠栏（分支 doubao/mp-more-sources）
 
 - 用户令：附图报「修复 mp 的资源页面，卡片中没有更多来源折叠栏的问题」；要求新增工作树分支、本次任务在分支工作树中工作，动手前先读 `CLAUDE.md`；随后追加「查mp源码」。按网页端 TorrentCard 的同一发布跨站点折叠补齐。

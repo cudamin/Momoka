@@ -61,7 +61,7 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
 
     internal void ClosePopups()
     {
-        foreach (var facet in new[] { SiteFilter, SeasonFilter, PromotionFilter, VideoFilter, EditionFilter, ResolutionFilter, GroupFilter })
+        foreach (var facet in new[] { SiteFilter, SeasonFilter, WebSourceFilter, SubtitleFilter, PromotionFilter, VideoFilter, EditionFilter, ResolutionFilter, GroupFilter })
             facet.ClosePopup();
         AdvancedFilterDialog?.Hide();
         MoreSourcesDialog?.Hide();
@@ -99,7 +99,7 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
 
     private void OnMoreSources(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: MoviePilotResourceRow row }) OpenMoreSources(row);
+        if (sender is Button { Tag: MoviePilotResourceRow row }) OpenMoreSources(row);
     }
 
     /// <summary>
