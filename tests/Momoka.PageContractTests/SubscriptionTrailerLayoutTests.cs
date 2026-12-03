@@ -67,7 +67,9 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("public double StoreBackdropWidth => DetailHero.StoreBackdropWidth(StorePageWidth);", viewModel);
             Assert.Contains("public double StoreBackdropHeight => DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);", viewModel);
             Assert.Contains("DetailHero.StorePreviewRightMargin(PageWidth, PageWidth)", viewModel);
-            Assert.Contains("public double StoreAmbientHeight => Math.Max(StoreBackdropHeight, HeroBandHeight);", viewModel);
+            // 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：环境底不再跟着资料卡那一叠撑高，
+            // 与剧照盒同高、在画面下沿收口（媒体详情页同一条）。
+            Assert.Contains("public double StoreAmbientHeight => StoreBackdropHeight;", viewModel);
 
             var storeCode = Source("Views/MoviePilotSubscriptionPage.Store.cs");
             Assert.Contains("StoreAmbient.Margin = bleedMargin;", storeCode);

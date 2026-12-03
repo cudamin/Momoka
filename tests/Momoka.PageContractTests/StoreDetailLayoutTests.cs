@@ -558,6 +558,9 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("DetailHero.StoreBackdropWidth(PageWidth)", vm);
             Assert.Contains("DetailHero.StoreBackdropHeight(PageWidth, HeroHeight)", vm);
             Assert.Contains("DetailHero.StorePreviewRightMargin(StoreWindowWidth, PageWidth)", vm);
+            // 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：环境底只铺到剧照盒下沿，
+            // 不再按这一格内容撑高；画面下沿以下交给页面底色。
+            Assert.Contains("public double StoreAmbientHeight => StoreBackdropHeight;", vm);
             // 进入页面那一刻 PageWidth 与内容列同宽；右边距必须跟着宽度变化重算，
             // 否则绑定停在初值 16，要拖动一次窗口才刷新（2026-11-17 用户报的 bug）。
             var detailVm = Source("ViewModels/DetailViewModel.cs");

@@ -71,6 +71,9 @@ internal static partial class DetailActionReadinessTests
                     f.Vm.GetType().GetProperty("FullWindowWidth")!.SetValue(f.Vm, width);
                     var height = (double)f.Get("StoreBackdropHeight")!;
                     Assert.Equal(DetailHero.StoreBackdropHeight(width, (double)f.Get("HeroHeight")!), height);
+                    // 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：环境底跟剧照盒同高，
+                    // 不再按这一格内容撑高（1200/2400 这类宽档会因此比旧值矮）。
+                    Assert.Equal(height, (double)f.Get("StoreAmbientHeight")!);
                     Assert.Equal(DetailHero.StoreBackdropWidth(width), (double)f.Get("StoreBackdropWidth")!);
                     Assert.True((double)f.Get("StillWidth")! > 0 && (double)f.Get("StillHeight")! > 0,
                         "商店窄窗仍把封面尺寸归零：" + shape);
