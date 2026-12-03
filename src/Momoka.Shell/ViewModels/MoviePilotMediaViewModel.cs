@@ -357,8 +357,15 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// <summary>右侧剧照盒的高 —— 同媒体详情页 <see cref="DetailHero.StoreBackdropHeight"/>。</summary>
     public double StoreBackdropHeight => DetailHero.StoreBackdropHeight(StorePageWidth, HeroBandHeight);
 
-    /// <summary>环境底取剧照盒与头部内容里更高的一个，图下沿和头部换行都不露边。</summary>
-    public double StoreAmbientHeight => Math.Max(StoreBackdropHeight, HeroBandHeight);
+    /// <summary>
+    /// 环境底跟剧照盒同高，在画面下沿收口 —— 同媒体详情页 <see cref="DetailViewModel.StoreAmbientHeight"/>。
+    /// <para>
+    /// 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：原先取「剧照盒」与头部内容里更高的一个，
+    /// 宽版式下资料卡那一叠比 16:9 的剧照高，画面下沿到资料卡底部之间就留出一条亮的环境色渐变；窗口
+    /// 越窄剧照越矮，这条越显眼。收成剧照盒高之后，遮罩在画面下沿收干，下面的内容落到页面底色上。
+    /// </para>
+    /// </summary>
+    public double StoreAmbientHeight => StoreBackdropHeight;
 
     /// <summary>
     /// 剧照、预告与亚克力视口共用的右边距。2026-11-17 用户令「加大背景图和右边窗口边缘之间的间距，

@@ -88,13 +88,16 @@ public sealed partial class DetailViewModel
         ? new(0, 0, DetailHero.StorePreviewRightMargin(StoreWindowWidth, PageWidth), 0) : default;
 
     /// <summary>
-    /// 商店背景那块环境底的高度：取「剧照盒」与「这一格内容」里更高的一个。
+    /// 商店背景那块环境底的高度：跟剧照盒同高，在画面下沿收口。
     /// <para>
-    /// 剧照是 16:9，按钮那一排可能比它矮、也可能比它高：只按剧照盒画，底会在按钮上方截断；
-    /// 只按内容画，超宽窗口上图的下半段又会渐隐到窗口画布而不是色底上。取大之后两头都不露边。
+    /// 2026-12-03 用户令「收窄窗口时，背景图下方的渐变太亮了」：环境底原取「剧照盒」与「这一格内容」里
+    /// 更高的一个。宽版式下这一格内容（简介、媒体源、音频）比 16:9 的剧照高出一大截，画面下沿到内容
+    /// 底部之间就留出一条由环境色撑着的亮渐变；窗口越窄剧照越矮，这条越显眼。现在环境底只铺到剧照盒
+    /// 下沿，遮罩在自己的底边收干，下面的内容落到页面底色上。窄档的剧照盒本就是「420 与这一格内容取大」
+    /// （<see cref="DetailHero.StoreBackdropHeight"/>），跟内容一起收，不受这次影响。
     /// </para>
     /// </summary>
-    public double StoreAmbientHeight => Math.Max(StoreBackdropHeight, HeroHeight);
+    public double StoreAmbientHeight => StoreBackdropHeight;
 
     public double StorePreviewWidth => Math.Min(640, PageWidth * 0.46);
 

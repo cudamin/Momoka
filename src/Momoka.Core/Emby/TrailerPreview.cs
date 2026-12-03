@@ -2,9 +2,20 @@ namespace Momoka.Emby;
 
 public static class TrailerPreview
 {
+    /// <summary>窗口再宽也保持这个宽；窄过 <see cref="BackgroundShrinkStart"/> 才开始随窗口等比缩小。</summary>
+    public const double BackgroundMaxWidth = 920;
+
+    /// <summary>
+    /// 2026-12-03 用户令「降低一点背景图自动缩小的阈值，窗口需要更窄才会开始缩小」：
+    /// 原来按窗口的 60% 走，920 ÷ 0.60 ≈ 1533 就开始缩；现在保持 920 到窗口 1500，才往下缩。
+    /// </summary>
+    public const double BackgroundShrinkStart = 1500;
+
     /// <summary>预告只装饰顶部右侧，保持16:9，不铺到左栏或底部正文。</summary>
     public static double BackgroundWidth(double width) =>
-        Math.Min((double.IsFinite(width) && width > 0 ? width : 1280) * 0.60, 920);
+        Math.Min(
+            BackgroundMaxWidth * (double.IsFinite(width) && width > 0 ? width : 1280) / BackgroundShrinkStart,
+            BackgroundMaxWidth);
 
     public static double BackgroundHeight(double width) => BackgroundWidth(width) * 9 / 16;
 
