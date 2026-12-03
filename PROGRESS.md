@@ -1,13 +1,14 @@
 ## 2026-12-03 商店详情环境底收在剧照下沿（分支 doubao/store-backdrop-tail）
 
-- 用户令：附图报「收窄窗口时，背景图下方的渐变太亮了」（《BANANA FISH》商店详情页，1106×562），要求修掉；同时要求新增工作树分支、本次任务在分支工作树中工作。未要求合并或发布。
+- 用户令：附图报「收窄窗口时，背景图下方的渐变太亮了」（《BANANA FISH》商店详情页，1106×562），要求修掉；同时要求新增工作树分支、本次任务在分支工作树中工作。未要求合并或对外发布；随后用户问「快捷方式呢」，按项目规则补发本树桌面体验件并刷新分支快捷方式。
 - 工作树 `C:\Users\89400\.doubao\worktrees\store-backdrop-tail\Momoka`，分支 `doubao/store-backdrop-tail`，起点 master `c6a0dc4`。
 - **根因。** 宽版式（`PageWidth >= DetailHero.StoreWideFloor`）的剧照盒按 `min(0.60 × PageWidth, 920)` 取 16:9 高，比头部内容（简介、媒体源、音频、资料卡）矮；`StoreAmbientHeight` 又取「剧照盒」与「这一格内容」里更高的一个，环境底被撑到内容高度，剧照下沿到内容底部之间就留出一条由环境色撑着的亮渐变。窗口越窄剧照越矮、文字越折越高，这条越长越亮。
 - **改法。** `DetailViewModel.StoreAmbientHeight` 与 `MoviePilotMediaViewModel.StoreAmbientHeight` 都改为 `=> StoreBackdropHeight`：环境底只铺到剧照盒下沿，二维遮罩在自己的底边收干，下面的内容落到页面底色。窄档（<1024）的 `StoreBackdropHeight` 本就是 `max(420, HeroHeight)`、跟内容一起收，行为不变。媒体详情与订阅详情共用同一条视觉规则，两页一起改。
 - **测试。** `StoreDetailLayoutTests` 的商店视口右沿用例新增环境底断言；`SubscriptionTrailerLayoutTests` 把原来钉 `Math.Max(StoreBackdropHeight, HeroBandHeight)` 的断言改成新表达式；`DetailShapeNotificationTests` 在宽度循环里新增 `StoreAmbientHeight == StoreBackdropHeight`（宽档 1200/2400 下旧代码会失败）。
 - **验证。** Shell Release/x64 构建 0 警告 0 错误；`Momoka.PageContractTests` **472/472**；`Momoka.Tests` **6016/6016**（0 失败 0 跳过）。
 - **探针。** `detail-cards` **2/2**（`artifacts/probes/20261203-085935-detail-cards`），1240/1241/1242/760/360 截图齐全。1240 宽改前（`20261203-035624-all`）与改后逐点像素：x=700 处 y=380 由 `(34,35,55)` 降到 `(2,10,39)`、y=460 由 `(6,15,35)` 降到 `(1,10,41)`；x=1000 处 y=380 由 `(57,42,61)` 降到 `(3,11,38)`、y=460 由 `(20,21,41)` 降到 `(3,10,40)` —— 画面下沿以下的亮带消失，简介/媒体源/音频区落到深色页面底。`moviepilot` **37/38**（`20261203-091530-moviepilot`），唯一红「主页媒体库与订阅混排、显隐及偏好恢复：订阅混排的轮播折叠阈值漂移 1128.8 → 0.0」在 master 基线的 `20261203-035624-all` 与 `20261203-043856-moviepilot` 中同值同败，不是本次引入；订阅页 `mp-subscription-mode-plain-1240.png` 目视环境底已收在画面下沿，标题下按钮区落到深色底。
-- **未验／边界。** 未在 1106 这一具体宽度实机采屏（探针固定 1240／760／360 与两个断点邻近宽度）；浅色主题只看了 1241/1242 两张；五套主题、高对比、跨 DPI、读屏与真实播放未跑；本轮不合并、不发布，体验件与快捷方式未刷新。
+- **体验件／快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 商店详情亮尾修复` 退出 0：**549 文件／197.1 MB**，资源、许可与依赖校验通过，`libmpv 省略=True`（未验证播放，不算闸门 3）；快捷方式 `C:\Users\89400\Desktop\商店详情亮尾修复.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均指向本树 `artifacts\desktop-preview\publish\win-x64`，`desktop-preview.json` 标记 `desktopPreview: true`／`playbackVerified: false`。
+- **未验／边界。** 未在 1106 这一具体宽度实机采屏（探针固定 1240／760／360 与两个断点邻近宽度）；浅色主题只看了 1241/1242 两张；五套主题、高对比、跨 DPI、读屏与真实播放未跑；未合并、未对外发布。
 
 ## 2026-12-03 0.3.7 统一交付（GitHub 预发布，本次不发正式版）
 
