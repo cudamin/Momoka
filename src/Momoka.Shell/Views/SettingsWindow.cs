@@ -113,6 +113,13 @@ internal sealed partial class SettingsWindow
     private readonly bool _micaSupported;
 
     /// <summary>
+    /// 网页控制台在屏上时临时摘掉 Mica。那一页是整块网页画布，底材再透出壁纸色就会与左栏分成两截
+    /// （2026-12-03 用户令「网页控制台页面关闭云母效果」）。与「透明效果」开关无关，也不改偏好：
+    /// 只是这一页的底材档位，离开就挂回来。
+    /// </summary>
+    private bool _micaSuspended;
+
+    /// <summary>
     /// Whether the window is on screen. Tracked rather than asked of the OS, because 「shown」 and
     /// 「hidden」 are the two states this class puts it in and nothing else moves it between them.
     /// </summary>
@@ -253,6 +260,16 @@ internal sealed partial class SettingsWindow
     {
         _frame.Navigate(typeof(SettingsPage), request);
 
+        // 页面是缓存的（NavigationCacheMode.Required），这一行每次重设同一个方法，成本是一次引用赋值；
+        // 由它告诉这扇窗「屏上是不是网页控制台」，见 SetMicaSuspended。
+        if (_frame.Content is SettingsPage page)
+        {
+            page.ImmersiveHostChanged = SetMicaSuspended;
+            // Navigate 里已经跑过一次 ShowHosted，那一次订阅还没接上 —— 直接按屏上落着的那一页补报一次，
+            // 否则从主窗口直接打开「控制台」时，这一趟会带着 Mica 露面，直到用户再切一次分类才撤。
+            SetMicaSuspended(page.CurrentPage is DashboardPage);
+        }
+
         // Nothing in this window goes back, and a stack that grows by one per visit is a page kept alive
         // per visit with it.
         _frame.BackStack.Clear();
@@ -304,6 +321,9 @@ internal sealed partial class SettingsWindow
         PauseSystemAppearance();
         Page?.ReleaseHosted();
         _window.AppWindow.Hide();
+        // 收起来之后再换底材：先恢复会在最后一帧闪一下 Mica。窗口在屏上时这一档由页面的分类通知管，
+        // 这里只保证收起后不把「网页控制台」的档位带到下一次打开。
+        SetMicaSuspended(false);
         Hidden?.Invoke();
     }
 
@@ -384,13 +404,16 @@ internal sealed partial class SettingsWindow
     /// </summary>
     private void ApplyBackdrop()
     {
-        // 不支持 Mica、或者设置页把「透明效果」关掉了：撤掉底材，画布落成不透明窗口色。
-        if (!_micaSupported || !ThemeHost.TransparencyEnabled)
+        // 不支持 Mica、设置页把「透明效果」关掉了，或者屏上是网页控制台：撤掉底材，画布落成不透明窗口色。
+        // 最后那一档是这一页自己的要求（见 _micaSuspended）：网页那一半是整块网页画布，底下再透出壁纸色
+        // 就与左栏分成两截；整窗实色之后两边才是同一块底。
+        if (_micaSuspended || !_micaSupported || !ThemeHost.TransparencyEnabled)
         {
-            try { _window.SystemBackdrop = null; }
-            catch (Exception error) { Log.Warn(Category, "撤除设置窗口 Mica 失败", error); }
+            // 先把画布落成实色再摘底材：反过来的话，撤掉 SystemBackdrop 到画布重画之间会有一帧露出桌面。
             _mica = false;
             _canvas.Color = WindowColor(ThemeHost.Current);
+            try { _window.SystemBackdrop = null; }
+            catch (Exception error) { Log.Warn(Category, "撤除设置窗口 Mica 失败", error); }
             _lastSystemAppearance = null;
             return;
         }
@@ -411,6 +434,24 @@ internal sealed partial class SettingsWindow
             _mica = false;
             _canvas.Color = WindowColor(ThemeHost.Current);
         }
+    }
+
+    /// <summary>
+    /// 网页控制台那一页要整窗实色，离开再挂回 Mica（2026-12-03 用户令「网页控制台页面关闭云母效果」）。
+    /// <para>
+    /// 换的是这一页的底材档位，不是「透明效果」这个偏好：不动设置文档，也不影响别的分类。挂起期间走
+    /// <see cref="ApplyBackdrop"/> 里「没有 Mica」那条回退路 —— 撤掉 <c>SystemBackdrop</c>、画布落成
+    /// 不透明窗口色，于是左栏与网页画布是同一块底，中间那条竖缝不再是一深一浅两截。
+    /// </para>
+    /// </summary>
+    private void SetMicaSuspended(bool suspended)
+    {
+        if (_micaSuspended == suspended) return;
+        _micaSuspended = suspended;
+        ApplyBackdrop();
+        // 恢复那一档把画布交回 SelectCanvasColor（Mica 在时透明）；挂起那一档 ApplyBackdrop 已写好实色，
+        // 这里再走一遍是让标题栏按钮的配色跟着同一份系统状态重算。
+        InvalidateSystemAppearance();
     }
 
     /// <summary>

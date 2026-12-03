@@ -700,6 +700,8 @@ public sealed partial class SettingsPage : Page, IShellContent
         if (!ViewModel.ShowsHosted)
         {
             (HostedFrame.Content as IShellContent)?.Release();
+            // 这一栏换回原生卡片：网页控制台那一页的底材要求到此为止，窗口恢复 Mica。
+            ImmersiveHostChanged?.Invoke(false);
             return;
         }
 
@@ -768,7 +770,11 @@ public sealed partial class SettingsPage : Page, IShellContent
             // WebView，也就不会每切一次都重新过一遍启动画面。换服务器时来源键不同，必须新建。
             if (HostedFrame.Content is DashboardPage dashboard
                 && string.Equals(dashboard.SourceKey, sourceKey, StringComparison.Ordinal)
-                && dashboard.TryShowRoute(route)) return;
+                && dashboard.TryShowRoute(route))
+            {
+                ImmersiveHostChanged?.Invoke(true);
+                return;
+            }
 
             page = typeof(DashboardPage);
             parameter = new DashboardRequest(services, route, Immersive: true, SourceKey: sourceKey);
@@ -780,6 +786,10 @@ public sealed partial class SettingsPage : Page, IShellContent
         }
 
         HostedFrame.Navigate(page, parameter);
+
+        // 屏上落的是哪一页：只有网页控制台要求整窗实色，其余托管页（服务器、诊断、通知、飞牛四页）
+        // 仍与左栏共用同一块窗口底材。
+        ImmersiveHostChanged?.Invoke(page == typeof(DashboardPage));
 
         // Nothing in this frame goes back, and a stack that grows by one per visit keeps a page alive with it.
         HostedFrame.BackStack.Clear();
@@ -795,6 +805,13 @@ public sealed partial class SettingsPage : Page, IShellContent
 
     /// <summary>需求 8 的内嵌控制台，只在它正显示时不为 null；自检通过它读那一页的状态。</summary>
     internal DashboardPage? Dashboard => HostedFrame.Content as DashboardPage;
+
+    /// <summary>
+    /// 屏上是不是网页控制台，交给设置窗口决定整窗底材（2026-12-03 用户令「网页控制台页面关闭云母效果」）。
+    /// 网页那一半是整块网页画布，底材再透出壁纸色就与左栏分成两截；设置窗口收到 true 会临时摘掉 Mica。
+    /// 每次换托管页都报一次，窗口那边按状态去重 —— 重复的选中通知不会让底材重算。
+    /// </summary>
+    internal Action<bool>? ImmersiveHostChanged { get; set; }
 
     /// <summary>「通知」那一页正住在这个框里时的引用；自检读它。</summary>
     internal NotificationsPage? Notifications => HostedFrame.Content as NotificationsPage;

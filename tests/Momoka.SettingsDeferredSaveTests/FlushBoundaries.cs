@@ -108,6 +108,10 @@ namespace Momoka.Shell.Views
         // 设置窗口拆成三个分部之后，Hide() 收场时要先停掉系统外观观察（SettingsWindow.Appearance.cs）。
         // 这个夹具不订阅系统外观事件，停不停都一样，所以什么也不做。
         private void PauseSystemAppearance() { }
+
+        // Hide() 收尾要把网页控制台那一档的底材要求撤掉（SettingsWindow.SetMicaSuspended）。
+        // 这里没有真窗口与 SystemBackdrop，撤不撤都一样，只让抽出来的那段编得过。
+        private void SetMicaSuspended(bool suspended) { }
     }
     internal static class ShellSelfCheck
     {

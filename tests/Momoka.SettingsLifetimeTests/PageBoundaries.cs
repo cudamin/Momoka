@@ -334,6 +334,9 @@ namespace Momoka.Shell.Views
         private void ResumeSystemAppearance() { }
         private void PauseSystemAppearance() { }
         private void StopSystemAppearanceWatch() { }
+        // 底材挂起只改窗口的 SystemBackdrop 与画布颜色，这里没有窗口可量；Show 的接线由源码契约与
+        // 实屏自检覆盖，边界只负责让抽出来的那段编得过。
+        private void SetMicaSuspended(bool suspended) { }
         internal SettingsWindow(SettingsPage page)
         {
             _frame = new() { Content = page };

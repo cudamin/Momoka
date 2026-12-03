@@ -5,9 +5,10 @@
 - Core：新增 `EmbyWebConsole.SkinCommon.cs` 与 `WebConsoleSkinOptions`，把变量表、共用 CSS 与注入外壳收敛成一处；两份产品皮肤只剩各自结构。共用规则覆盖启动屏压制、字体标尺、4px 格纸版式、16 圆角卡片、控件五态、页签指示条、弹窗与飞出菜单、2px→6px 滚动条、高对比与减动效；`<head>` MutationObserver 保活并在就绪后回 `momoka:content-ready`。Jellyfin MUI 输入改单层边框加外置静态标签，开关 40×20。
 - Shell：`DashboardPage` 在沉浸、透明效果开着且 Mica 可用时用透明画布共用窗口底材；新增透明底加载态，网页以不透明度 0 等到同源就绪信号才显形，1.5 秒兜底、15 秒看门狗先显形再报慢；`CoreWebView2Settings` 关掉状态栏／开发者工具／缩放／捏合／滑动导航／自带错误页／加速键，右键菜单只留编辑动作；订阅 `ThemeHost.Changed` 热更新并在 `Release` 退订。`DoubanSession` 补宿主底色、深浅与防缩放。
 - 复核补齐：窄屏左沿归 0、主滚动容器 `scrollbar-gutter: stable`、加载环配色、MUI 滑块、危险按钮、列表行按钮、API 密钥表、`.toast`、页签 36 高、padded 页 `margin-inline: 0`；把 Emby 的十四个 HSL 变量并入变量表，换主题时随热更新一起刷新；沉浸实色回退改铺窗口色。新增主题矩阵契约用例。
+- 网页控制台关闭云母（用户令「网页控制台页面关闭云母效果」）：`SettingsPage` 把屏上是不是网页控制台报给设置窗口（`ImmersiveHostChanged`），`SettingsWindow` 用 `_micaSuspended` 在这一页挂起 Mica、整窗落成不透明窗口色，离开或收窗恢复；先落画布再摘底材，避免一帧露桌面。不动「透明效果」偏好。新增源码契约用例「网页控制台底材」。
 - 体验件：`publish.ps1 -DesktopPreview -Shortcut -ShortcutName 设置网页原生化` 退出 0（549 文件／197.2 MB，libmpv 省略），桌面 `设置网页原生化.lnk` 指向本树 `artifacts\desktop-preview\publish\win-x64`。
-- 验证：闸门 1 **9/9**（`artifacts/quality/20261203-153949`），Release 0 警告 0 错误，重复率 **0.36%／59 段**（改动前 0.47%／69，预算 1.00%／70）；主测试 **6029/6029**；`DashboardNavigation` **74/74**；`ServerSettingsTabs` 契约 **16/16**、匿名 DOM **28/28**（0 网络请求、0 页面错误；实测卡片 16 圆角、卡片层 5% 白、输入 32 高、开关 40×20、MUI 单层边框与样式保活）；`PageContract` 472/472、`SettingsLifetime` 68/68、`SettingsProbeContract` 43/43、`ServerSettingsReview` 19/19、`SettingsAppearance` 50/50。
-- 未验：真机 WebView2 透明画布与 Mica 合成、真实 Emby／Jellyfin 页面上的最终观感、五套主题／高对比／减动效／读屏、右键菜单在各语言下的实际项、`settings` 探针分区。台账 195 条保留「本条不销账」。
+- 验证：闸门 1 **9/9**（`artifacts/quality/20261203-161452`），Release 0 警告 0 错误，重复率 **0.36%／59 段**（改动前 0.47%／69，预算 1.00%／70）；主测试 **6030/6030**；`DashboardNavigation` **74/74**；`ServerSettingsTabs` 契约 **16/16**、匿名 DOM **28/28**（0 网络请求、0 页面错误；实测卡片 16 圆角、卡片层 5% 白、输入 32 高、开关 40×20、MUI 单层边框与样式保活）；`PageContract` 472/472、`SettingsLifetime` 68/68、`SettingsDeferredSave` 25/25、`SettingsProbeContract` 43/43、`SettingsAppearance` 50/50、`HomeOrderProbe` 30/30、`CurrentPermissionSnapshot` 54/54。
+- 未验：真机 WebView2 透明画布与 Mica 合成、真实 Emby／Jellyfin 页面上的最终观感、五套主题／高对比／减动效／读屏、右键菜单在各语言下的实际项、`settings` 探针分区、网页控制台撤 Mica 的实屏观感。台账 195 条保留「本条不销账」。
 
 ## 2026-12-03 Windows 系统媒体控件（SMTC）音乐／视频适配（分支 doubao/smtc-media-session）
 

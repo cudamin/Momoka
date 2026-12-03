@@ -229,6 +229,29 @@ internal static class MicaMaterialTests
             Assert.DoesNotContain("SettingsNavigationLayer", page, "分类栏又铺了一块自己的底");
         });
 
+        Test("网页控制台底材：在屏时整窗实色，离开与收窗都恢复云母", () =>
+        {
+            // 2026-12-03 用户令「网页控制台页面关闭云母效果」：网页那一半是整块网页画布，底材再透出壁纸色
+            // 就与左栏分成两截。挂起只改这一页的档位，不动「透明效果」这个偏好。
+            var window = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsWindow.cs"));
+            Assert.Contains("_micaSuspended || !_micaSupported || !ThemeHost.TransparencyEnabled", window,
+                "网页控制台在屏上时仍会挂 Mica");
+            Assert.Contains("private bool _micaSuspended;", window);
+            Assert.Contains("private void SetMicaSuspended(bool suspended)", window);
+            Assert.Contains("page.ImmersiveHostChanged = SetMicaSuspended;", window, "设置窗口没有接住这一页的底材要求");
+            Assert.Contains("SetMicaSuspended(page.CurrentPage is DashboardPage);", window,
+                "从主窗口直接打开控制台时没有补报，第一趟会带着 Mica 露面");
+            // 挂起只走底材，不改偏好：设置文档里那一格是用户的，不是这一页的。
+            Assert.DoesNotContain("_micaSuspended = ThemeHost", window);
+
+            var page = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml.cs"));
+            Assert.Contains("internal Action<bool>? ImmersiveHostChanged { get; set; }", page);
+            Assert.Contains("ImmersiveHostChanged?.Invoke(page == typeof(DashboardPage));", page,
+                "换了托管页却没有报给窗口：别的分类会跟着一起变成实色");
+            Assert.Contains("ImmersiveHostChanged?.Invoke(false);", page,
+                "回到卡片分类或收起窗口时没有恢复云母");
+        });
+
         Test("商店模式底材：详情页与订阅详情页不再挂页面级材质", () =>
         {
             // 2026-11-12 用户令「把媒体详情页的商店模式也改成跟主页一样的」：这两页的底从此就是外壳那块画布
