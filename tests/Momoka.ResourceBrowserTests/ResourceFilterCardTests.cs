@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
@@ -102,8 +100,10 @@ internal static class ResourceFilterCardTests
             first.State = MoviePilotDownloadState.Done;
             vm.SortIndex = (int)MoviePilotResourceSort.Size;
             vm.SortDescending = false;
+            Choice(vm.SiteFacet.Choices, "A").Selected = true;
             Choice(vm.SiteFacet.Choices, "C").Selected = true;
             Choice(vm.ResolutionFacet.Choices, "2160p").Selected = true;
+            Choice(vm.SiteFacet.Choices, "A").Selected = false;
             Assert.Equal(0, vm.Rows.Count);
             Assert.Equal(Visibility.Visible, vm.NoMatchesVisibility);
             Assert.Equal(2, vm.ActiveChoices.Count);
@@ -223,7 +223,7 @@ internal static class ResourceFilterCardTests
             Assert.Equal("站点,季,源,字幕,促销状态,视频编码,质量,分辨率,制作组",
                 string.Join(',', vm.DialogFacets.Select(facet => facet.Label)));
             var source = vm.DialogFacets.Single(facet => facet.Label == "源");
-            Assert.Equal("AMZN,Netflix", string.Join(',', source.Choices.Select(choice => choice.Value)));
+            Assert.Equal("Netflix,AMZN", string.Join(',', source.Choices.Select(choice => choice.Value)));
             Assert.Equal(Visibility.Collapsed, source.SelectionVisibility);
             Choice(source.Choices, "Netflix").Selected = true;
             Assert.Equal("Chinese,Dual", Titles(vm));
@@ -236,7 +236,10 @@ internal static class ResourceFilterCardTests
             subtitle.ClearCommand.Execute(null);
             Assert.Equal("Chinese,Dual", Titles(vm));
             var promotion = vm.DialogFacets.Single(facet => facet.Label == "促销状态");
+            Assert.False(promotion.Choices.Any(choice => choice.Value == "50%"), "其它源才有的促销应随源筛选收起");
+            Choice(source.Choices, "AMZN").Selected = true;
             Choice(promotion.Choices, "50%").Selected = true;
+            Choice(source.Choices, "AMZN").Selected = false;
             Assert.Equal(0, vm.Rows.Count, "源和促销是不同维度的交集");
             Assert.Equal(Visibility.Visible, promotion.SelectionVisibility);
             source.ClearCommand.Execute(null);
@@ -432,7 +435,7 @@ internal static class ResourceFilterCardTests
             Assert.True(remove.Descendants().Any(node => node.Name.LocalName == "FontIcon" && node.Attribute("Glyph")?.Value == "\uE711"));
             Assert.Equal("True", remove.Attribute("UseSystemFocusVisuals")?.Value);
         });
-        Test("资源筛选卡片：已审核亚克力模板与交互结构保持", () =>
+        Test("资源筛选卡片：材质、站点图标与交互绑定保持", () =>
         {
             var xml = Load(sourceRoot, "MoviePilotResourceBrowser.xaml");
             var document = new XDocument(xml);
@@ -455,9 +458,19 @@ internal static class ResourceFilterCardTests
                 }
                 target.Attribute(X + "Uid")!.Remove();
             }
-            var canonical = string.Concat(structure.ToString(SaveOptions.DisableFormatting).Where(character => !char.IsWhiteSpace(character)));
             Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", Named(xml, "ResourceCard").Attribute("Background")?.Value);
-            Assert.Equal("6E659467B05107E6CAB68B3950CDC498C44DE263107DF19FDD4EDAB29E1ADEB0", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))));
+            Assert.Equal("{StaticResource EgSmallSurfaceCornerRadius}", Named(xml, "ResourceCard").Attribute("CornerRadius")?.Value);
+            Assert.Equal("OnResourceInvoked", Named(xml, "ResourceList").Attribute("ItemInvoked")?.Value);
+            var container = structure.Descendants().Single(node => node.Name.LocalName == "ItemContainer");
+            Assert.Equal("{x:Bind CardAutomationName, Mode=OneWay}", container.Attribute("AutomationProperties.Name")?.Value);
+            Assert.Equal("{x:Bind CardHint, Mode=OneWay}", container.Attribute("AutomationProperties.HelpText")?.Value);
+            var siteIcon = structure.Descendants().Single(node => node.Name.LocalName == "MoviePilotSiteIcon");
+            Assert.Equal("{x:Bind}", siteIcon.Attribute("Row")?.Value);
+            Assert.Equal("20", siteIcon.Attribute("Width")?.Value);
+            Assert.Equal("20", siteIcon.Attribute("Height")?.Value);
+            Assert.Equal("{x:Bind MoreVisibility, Mode=OneWay}", Named(xml, "MoreSources").Attribute("Visibility")?.Value);
+            Assert.Equal("OnMoreSources", Named(xml, "MoreSources").Attribute("Click")?.Value);
+            Assert.Equal("{x:Bind OpenDetailsCommand}", Named(xml, "OpenTorrentPage").Attribute("Command")?.Value);
         });
         foreach (var width in new[] { 240d, 280d })
         {

@@ -1,3 +1,35 @@
+## 2026-12-03 MP 资源修复合入本地 master
+
+- 用户令「获取不了那算了，合并吧」：停止网页勾选同步调查，合并已完成的资源折叠、筛选联动与离页恢复、站点图标和更多来源弹窗修复；不新增跨应用重启保存或网页勾选同步。
+- 来源 `doubao/mp-more-sources` 固定 `5c010e6`，目标主树固定 `1c29244`。在隔离整合树合并，产品代码和中英文资源自动合并；仅 `PROGRESS.md`、待交付台账有并行追加冲突，保留两边内容，MP 台账从 195 顺延为 196，控制台 195 不变。
+- 本轮只做本地整合与文档检查，未重跑应用构建、单测、界面探针，未刷新主树程序或快捷方式；来源分支的验证仍只证明该分支，不作为合并后验收，台账 196 不销账。未推送、未对外发布。
+- 主树既有未跟踪 `.agents/` 保留；来源分支的体验件、截图和日志留在原工作树，本轮保留该树与分支。
+
+## 2026-12-03 MP 资源筛选恢复、站点图标与更多来源修复（分支 doubao/mp-more-sources）
+
+- 用户要求接手本树搜索页 MoviePilot 资源：顶部标签对齐网页规则且重进保留、补站点图标、修更多来源闪退；随后追加图标去背景、底部关闭改到右上角。工作树 `C:/Users/89400/.doubao/worktrees/mp-more-sources`，分支 `doubao/mp-more-sources`，起点 `1237ecd`。本轮未合并、未推送、未对外发布。
+- **筛选。** 九维候选按其余维度联动并保留已选项，季按季集顺序，其余按结果出现顺序；同次运行离页重建恢复筛选、排序与本地附加条件，新搜索恢复默认。空关键词预读也入缓存；所有者与修订号防旧页面或迟到预读覆盖新批次，资源连接戳防旧资源重存到新连接。此协议在 UI 线程使用，不是线程安全 CAS。不跨应用重启，不与浏览器实时双向同步。上游依据固定 `MoviePilot-Frontend` 提交 `7c695cf767a69349b8e8db7a7d5da5a100e804f9` 的 `useTorrentFilter.ts`、`TorrentFilterBar.vue`、`resource.vue` 与 `TorrentCard.vue`；旧本地 tag 曾漂移，最终按远端精确提交核对。
+- **图标。** 解析正数站点编号，经原 MoviePilot 的 `site/icon/{id}` 及图片代理读取，不直连站点；保留 2 MiB 响应、30 秒超时、原图片并发限制及每批 128 站／8 MiB 内存缓存。同站请求合并，卸载取消，连接切换及解码后核对身份；每批新行重新捕获当前连接。卡片 20px、来源行 26px，去掉额外底色，失败回退首字。已同步中英文隐私说明。
+- **闪退及关闭。** 旧按钮的局部 `StaticResource` 前景别名在 PointerOver/Pressed 解析为 Unknown，匿名实跑复现 `0x800F1001`；删除该别名，恢复平台反馈。点击以 `Tag` 取真实行，修复 DataContext 接线。弹窗正文同宽标题行放右上关闭图标，只取消；移除底部关闭与对应本地化，避免译文将按钮写回。保留点外取消、原样式与选择来源后再开下载确认。
+- **反例与回归。** 旧筛选4条红、旧缓存2条红见 `artifacts/mp-facet-baseline-tests.log`；旧崩溃日志 `shell-probe-20261203-115856474-19104`。追加UI契约先在旧布局上得到299/300、1失败（`artifacts/mp-header-before-tests.log`），修改后同断言300/300、0失败/跳过（`artifacts/mp-header-resource-tests.log`）。Shell Release/x64 0警告0错误（`artifacts/mp-header-build-final.log`）；主测试此前在本批C#上6027/6027（`artifacts/mp-final-main-tests.log`），追加UI后语言9/9、DialogChrome相关64/64、布局约定30/30（`artifacts/mp-header-*-tests.log`）；架构7/7、CLI93/93、probe-gate自测22路径此前通过。定向C#空白检查退出0，工作区加载警告已保留，未宣称完整质量闸门。UIA扫描无句柄旧项6个，本轮无新增。
+- **运行证据。** 新独立匿名分区 `moviepilot-resources` 在正常页面模板上实际执行三态、UIA打开、PNG解码、无额外背景、右上对齐与键盘聚焦、UIA关闭且零下载、重开与选择恰好一次。`artifacts/probes/20261203-204316-moviepilot-resources` 1/1、0红，实屏 `screens/logs/mp-more-sources-load-screen.png` 已目视：关闭图标在右上，底部按钮区收起。图标用匿名PNG，不是实服图标。初次较宽 moviepilot 分区35/39含旧轮播阈值红和旧夹具/遮挡失败，证据 `artifacts/probes/20261203-195124-moviepilot` 保留；不得称完整moviepilot分区通过。
+- **体验件。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP更多来源` 退出0，2026-12-03 20:46刷新本树指定体验目录，549文件／197.2 MB，资源、许可与依赖校验通过，libmpv省略。回读桌面 `MP更多来源.lnk` 的 TargetPath 与 WorkingDirectory 均指向本树体验目录。EXE SHA256 `24266E2C0164591E7F22C7F3476A32D6F8C38FD5F0B212DAA2907E655DE14A2E`，Momoka.dll SHA256 `EB031F93F81F3F919BE44BC0521DC1C8BE1E259468B04851ECAC6428995DBEBF`。最终体验EXE复跑同分区1/1、0红（`artifacts/probes/20261203-205259-moviepilot-resources`）。未运行真实下载或播放，不算完整闸门3。
+- **提交与检查。** 筛选提交 `34fdd4c`，图标提交 `f9a37cd`；弹窗修复与本条记录同批提交。最终文档链接188文件、命令语法188文档／166代码块、变更32文本文件、PowerShell68脚本和凭据扫描均通过，凭据疑似值0；完整质量闸门与统一交付未执行。
+- **待验。** 真实MoviePilot图标与资源、跨DPI、全主题/高对比、Narrator、物理输入全套；本次只完成分支批次验证，不算统一交付或完整闸门3。台账196（原195顺延）保持待统一验证、不销账。
+
+## 2026-12-03 MP 资源卡片「更多来源」折叠栏（分支 doubao/mp-more-sources）
+
+- 用户令：附图报「修复 mp 的资源页面，卡片中没有更多来源折叠栏的问题」；要求新增工作树分支、本次任务在分支工作树中工作，动手前先读 `CLAUDE.md`；随后追加「查mp源码」。按网页端 TorrentCard 的同一发布跨站点折叠补齐。
+- 工作树 `C:\Users\89400\.doubao\worktrees\mp-more-sources`，分支 `doubao/mp-more-sources`，起点本地 `master`；未合并、未删除分支、未发布。
+- **上游依据。** `MoviePilot-Frontend` 默认分支 `v3`，HEAD `c630c799`（临时只读 clone，未进仓库）：`src/components/cards/TorrentCard.vue` 在 `more.length > 0` 时画底栏「更多来源 (N)」并打开 `TorrentMoreSourcesDialog`；`src/composables/useTorrentFilter.ts` 按 `pendingKey + match_status + meta_info.name + musicQuality + resource_pix + edition + resource_team + season_episode + size` 归组，`matchData.slice(1)` 进 `more`；弹窗逐行站点图标、站名、季集/优惠、体积、做种数和详情箭头，点行选中该站资源。
+- **根因。** 本地 Browser VM 已有 `MoviePilotResourceGrouping.Group` 与 `Groups`，但 `Apply()` 把排序后的全部资源平铺进 `Rows`，`Groups` 只更新、从未渲染，于是每站一张卡、没有折叠栏；旧文档 `docs/MoviePilot订阅.md` 还写着「每个站点的发布保留独立卡片」，本轮按用户令改成网页端口径。
+- **实现。** `MoviePilotResourceRow` 增加 `SiteInitial`、`More`/`MoreCount`/`MoreLabel`/`MoreVisibility`/`MoreAutomationName`/`MoreHint`/`SetMore`、`SourceHint`、`SourceStatusText`/`SourceStatusVisibility`。Browser VM 恢复 `_groups`（`RefreshResults` 建一次、跨排序复用），新增 `_visible`、`VisibleRows`、`VisibleResourcesChanged`、`ContainsVisibleRow`；`CountText` 按可见资源数计；`Apply()` 先按当前排序得到代表顺序，再按组把其余成员 `SetMore`，只把代表放进 `Rows`。AI 推荐订阅可见集合变化并失效旧索引，两处下载守卫改用 `ContainsVisibleRow`，折叠栏里的行仍可下载。XAML 底栏左侧新增 `MoreSources` 按钮（chevron + `MoreLabel`，透明底强调色，含深/浅主题悬停字典），右侧保留体积与详情方钮；身份待核对和过程状态移到发布时间行右侧，窄卡先裁发布时间。新增 `MoviePilotMoreSourcesDialog`（标题「其他来源」、关闭；行含站点首字块、站名、季集/优惠、状态、体积、做种数、详情；点行后收窗，再经 DispatcherQueue 打开该行的下载确认，避免两层 ContentDialog 同时存在）；`MoviePilotResourceBrowser` 增加 `OpenMoreSources(row)` 与 `ClosePopups()` 收口；`Styles.xaml` 注册 `EgDialogSurfaceStyle`；中英资源与 `ShellEnglish.json` 同步。
+- **有意差异。** 上游先按原始顺序归组再排卡片；本客户端先按当前排序排全部资源、再归组，代表卡跟随排序。上游拉 `site/icon/{site}` 站点图标；本客户端不新增取图请求与凭据路径，弹窗用站点首字占位。
+- **测试。** Shell 与测试工程 Release **0 警告 0 错误**；`Momoka.ResourceBrowserTests` **277/277**（新增 R-036 四条：跨站折卡与下载守卫、站点筛选后重算、中英标签、卡片/弹窗模板契约）；卡片模板结构 SHA 按新增折叠栏和状态行审核后由 `6E6594…` 更新为 `438BD7…`（先按结构审核到 `3D0D45…`，再因折叠栏 chevron 前景色微调复核到最终值）。`Momoka.Tests` 的 `emby-metadata-fixture`（DialogChrome）**64/64**、`local-media-layout-fixture`（Agreements/Layout）**30/30**，新弹窗根样式、弹窗单层约定、字号/颜色/句柄基线全部通过。
+- **探针。** `tools/probe-gate.ps1 -Section moviepilot -Screen 1` **37/38**（`artifacts/probes/20261203-184836-moviepilot`），唯一红是既有「主页媒体库与订阅混排」的轮播折叠阈值 `1128.8 → 0.0`，与本批无关。目标用例「MoviePilot 资源卡片、季集筛选和下载选项」通过：3 张卡 / 4 条可见资源、首卡 `More=[站点乙]`、折叠栏可见且有读屏名、弹窗清单接真实行、选「其他来源」行能打开下载确认并提交站点乙；实屏 `mp-resources-cards-screen.png`、`mp-more-sources-screen.png` 已目视（720 宽，底栏「更多来源 (1)｜2 GB｜ⓘ」，弹窗「其他来源」列出站点乙、2 GB、做种 12）。
+- **体验件／快捷方式。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP更多来源` 退出 0：**549 文件／197.1 MB**，资源、许可与依赖校验通过，`libmpv 省略=True`（未验证播放，不算闸门 3）；快捷方式 `C:\Users\89400\Desktop\MP更多来源.lnk` 回读 `TargetPath` 与 `WorkingDirectory` 均指向本树 `artifacts\desktop-preview\publish\win-x64`，程序生成于 2026-12-03 19:28。
+- **未验／边界。** 弹窗 420/520 窄宽、五套主题/高对比/跨 DPI、物理指针与读屏、真实 MoviePilot 服务器资源、发布件与实际播放均未验证；只完成分支内构建、测试与匿名探针。按偏好不合并、不删除分支，未对外发布。
+
 ## 2026-12-03 设置内嵌控制台原生化（已合入本地 master，待实屏验收）
 
 - 用户令：给出《设置内嵌网页原生化方案》要求落地。用户选择控制台临时改统一实色底；复核截图中的按钮圆角后，用户确认看起来一致并要求合并。按方案实施共用皮肤、宿主收敛、就绪显形及底色修正。

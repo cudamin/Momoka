@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-01
+最后更新：2026-12-03
 
 ## 一句话
 
@@ -68,6 +68,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 本机整理的「移出媒体库」只移出索引并保留防重记录；「删除本地文件」在单独确认后永久删除所列源视频，NFO 和图片保留。移除库配置只停止监控并移除入口，不自动清除索引、防重记录或元数据。退出应用后可在已确认不再需要这些记录时手动清理 `local-library.json` 和元数据目录；清理防重记录会使保留的视频在以后扫描时重新成为候选。本地播放进度只写本机，不向媒体服务器上报。[本机整理说明](docs/本机整理.md)
 
+**MoviePilot 站点图标**：显示资源卡片或打开“其他来源”时，Momoka 向已配置的 MoviePilot 发送站点编号读取图标。远程图标地址仅交给该 MoviePilot 的图片代理，Momoka 不直接联系站点，也不向图片地址发送 MoviePilot 登录令牌。图标及本批筛选条件只保存在进程内存，离页取消在飞读取，退出应用清除；在设置中关闭 MoviePilot 可停止后续读取。
+
 **MoviePilot 订阅历史、执行日志和 AI 推荐**：打开这些入口时，Momoka 向你配置的 MoviePilot 发送订阅编号、媒体类型、分页或活动日期等必要参数。历史和日志仅在内存中显示；下载 ZIP 日志时才将 MoviePilot 提供的原始压缩包写入你选择的位置，可自行删除该文件。原始日志可能包含服务器路径或服务端记录的敏感信息，分享前需自行检查。关闭日志弹窗会停止本机实时读取。点击「AI 推荐」时，Momoka 只向 MoviePilot 提交当前筛选资源的原始索引及任务控制参数；MoviePilot 按其配置处理最近搜索缓存，并可能调用其配置的 AI 服务、产生相应费用。Momoka 不直接联系该 AI 服务，不另行保存推荐结果；关闭资源面板会停止轮询，但不能撤回 MoviePilot 已启动的任务或已发送的数据。在设置中关闭 MoviePilot 可停用这些入口。
 
 发往媒体服务器的请求带有这些标识：客户端名 `Momoka`、**本机计算机名**、随机生成并保存在本机的设备 ID、应用版本号，以及你的访问令牌。这些只发给**你自己的服务器**，用途是让服务器认出「这是哪台设备」。
@@ -121,6 +123,8 @@ Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex m
 Local application data defaults to `%LOCALAPPDATA%\Momoka`: your server address, account name and preferences (`settings.json`); passwords, access tokens, Translation API keys and any legacy danmu_api token encrypted with Windows DPAPI; logs without credentials; poster/backdrop and shader caches; screenshots; and WebView2 browsing data. Screenshots may use a directory you select; downloaded media goes to the Momoka subdirectory of the system Videos folder. DandanPlay uses only Momoka's built-in application credential, cached under `cache/danmaku/builtin-credential.bin`, encrypted with Windows DPAPI and refreshed before it expires. User-provided DandanPlay AppId/AppSecret settings are retired. Its search/comment cache lives in `cache/danmaku`, expires after two hours, and keeps at most 16 files. Preference backups exclude credentials. The local font list is only displayed locally.
 
 Each scrobble saves the time, site, show title and sync result on your device. Bangumi records also include the episode number. Momoka keeps the latest 100 records per site across restarts. Records and their recovery copy are stored in `scrobbling-records.json` and `scrobbling-records.backup.json` in the app data folder for local display. To clear these records, close Momoka and delete both files. Once you enable either scrobbling site, you can turn on Windows notifications for failed or skipped syncs in Settings → MoviePilot. The switch is off by default, is saved locally, and can be exported and restored in a credential-free preference backup. Momoka passes only the site and a standard reason to Windows. You can disable future notifications in Momoka settings and clear existing ones in Windows Notification Center.
+
+Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 
 Opening MoviePilot subscription history, activity or execution logs sends the required subscription ID, media type, paging or date parameters to your configured MoviePilot server. History and logs are displayed in memory. Downloading ZIP logs saves the original server archive only to the location you choose; you can delete that file yourself. Raw logs may contain server paths or sensitive information recorded by the server, so review them before sharing. Closing the log dialog stops local live reads. Clicking AI recommendations sends only the original indexes of the filtered resources and task-control parameters to MoviePilot. MoviePilot uses its recent search cache and may call its configured AI provider, with any associated charges. Momoka does not contact that provider directly or separately persist recommendations. Closing the resource panel stops polling but cannot retract a task or data already sent by MoviePilot. Disabling MoviePilot in settings disables these entries.
 

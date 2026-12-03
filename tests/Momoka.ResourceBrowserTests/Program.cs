@@ -47,6 +47,7 @@ internal static class Program
         CachedSearchTests.Register();
         SearchCompactMergeTests.Register(sourceRoot);
         ResourceFilterCardTests.Register(sourceRoot);
+        ResourceGroupingCardTests.Register(sourceRoot);
         SearchPreviewContractTests.Register(sourceRoot);
         ResourceSortMenuTests.Register(sourceRoot);
         SeriesResourceViewTests.Register(sourceRoot);

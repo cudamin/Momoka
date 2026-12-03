@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.MoviePilotSiteIcon"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid IsHitTestVisible="False">
+        <TextBlock x:Name="Initial" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold"
+            Foreground="{ThemeResource EgAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        <Image x:Name="Icon" Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
+    </Grid>
+</UserControl>

@@ -161,6 +161,7 @@ public static class MoviePilotMediaParser
             RecognizedTitle = recognizedTitle,
             Description = Text(torrent, "description"),
             SiteName = Text(torrent, "site_name"),
+            SiteId = Number(torrent, "site") is > 0 and var siteId ? siteId : null,
             Size = Long(torrent, "size"),
             Seeders = Math.Max(0, Number(torrent, "seeders") ?? 0),
             Peers = Math.Max(0, Number(torrent, "peers") ?? 0),

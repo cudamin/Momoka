@@ -14,6 +14,15 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("MoviePilot 资源探针：独立分区保留匿名运行与播放互斥", () =>
+        {
+            Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.MoviePilotResources));
+            Assert.True(StartupArgs.ShellProbeSectionFilter(["--probe-shell", "--probe-section", "moviepilot-resources"])!
+                .SetEquals([ShellProbeSections.MoviePilotResources]));
+            StartupArgs.ValidateShellProbe(["--probe-shell", "--probe-section", "moviepilot-resources", "--screen=-2"]);
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe(
+                ["--probe-shell", "--probe-section", "moviepilot-resources", "--play"]));
+        });
         Test("独占播放探针：两个本地素材单独解析并拒绝正常启动混用", () =>
         {
             Assert.True(StartupArgs.RequestsStandalonePlaybackProbe(["/PROBE-STANDALONE-PLAYBACK=standalone-red.mp4"]));

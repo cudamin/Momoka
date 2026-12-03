@@ -77,6 +77,9 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 - 资源字段来自 `torrent_info`：`page_url`、`description`、`labels`、`pubdate`、`downloadvolumefactor`、`uploadvolumefactor`、`freedate`、`hit_and_run`。清晰度通常来自 `meta_info.resource_pix`。
 - 体积可能是浮点 JSON 数字，优惠因子可能是字符串；缺失不能默认为“免费”。原始数据保留在内存用于下载，显示模型只取必要字段。
 - 过滤当前结果时保持行对象、集合实例与下载状态；显示“符合条件 / 总数”，清除恢复原结果，区分没搜到和被过滤为空。
+- 九维标签候选随其余维度联动，已选值始终保留；季按季集顺序，其余保留结果出现顺序。本地关键词、时间、做种与 HR 条件不改变这九维候选。搜索页缓存同时保留筛选及排序，包含空关键词预读结果；绑定获取时的连接身份，离页再进不清条件，新搜索才重置。
+- 卡片及其他来源行按 `torrent_info.site` 调 `site/icon/{id}`；图标 URL 只经原 MoviePilot 的图片代理读取，保留响应上限、取消与连接代次守卫。只在本批内存缓存，失败用站点首字；刷新搜索时为新行捕获当前连接，不重用旧连接的图标委托。
+- “更多来源”按钮采用平台悬停／按下状态，禁止在模板内用局部 `StaticResource` 前景别名覆盖状态画笔；匿名 `moviepilot-resources` 分区必须先实际切到这两态再开弹窗，单独调用打开方法不能覆盖指针状态崩溃。
 - 新查询、空查询、来源变化与页面释放均须使旧请求失效。切到资源面板时隐藏底层可交互内容，新媒体搜索时收起旧资源层。
 - “种子页面”只接受合法 http(s) 网页地址；不执行本地文件、自定义协议，不把 Cookie 或下载凭据拼进启动参数。外部浏览器登录状态不等于 MoviePilot 的服务会话。
 

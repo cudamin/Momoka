@@ -19,6 +19,17 @@
                 <Setter Property="FontWeight" Value="SemiBold" />
                 <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
             </Style>
+            <!-- 网页端 TorrentCard 底栏那颗「更多来源」文字键：无底、强调色字，悬停仍留在强调色上。 -->
+            <Style x:Key="MoreSourcesButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource ControlFillColorTransparentBrush}" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="6,0" />
+                <Setter Property="MinHeight" Value="28" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
+                <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
@@ -172,7 +183,11 @@
                                     </Border>
                                     <Grid Grid.Row="2" ColumnSpacing="8">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind SiteName}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <local:MoviePilotSiteIcon Row="{x:Bind}" Width="20" Height="20" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind SiteName}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        </Grid>
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization8" Grid.Column="1" Text="{x:Bind Seeders}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" ToolTipService.ToolTip="做种人数" />
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization9" Grid.Column="2" Text="{x:Bind Peers}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgWarningBrush}" ToolTipService.ToolTip="下载人数" />
                                     </Grid>
@@ -180,7 +195,17 @@
                                         MaxLines="2" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
                                     <TextBlock Grid.Row="4" VerticalAlignment="Top" Text="{x:Bind Description}" Style="{StaticResource EgCaptionStyle}" MaxLines="3" TextWrapping="Wrap"
                                         TextTrimming="CharacterEllipsis" Visibility="{x:Bind DescriptionVisibility}" ToolTipService.ToolTip="{x:Bind Description}" />
-                                    <TextBlock Grid.Row="5" Text="{x:Bind PublishedLine}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                                    <Grid Grid.Row="5" ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind PublishedLine}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{x:Bind PublishedLine}" />
+                                        <!-- 身份待核对与过程状态各说各的：前者不因后者出现或消失而收起来。
+                                             底栏留给体积和「更多来源」，这两句放进发布时间这一行，窄卡上先裁发布时间。 -->
+                                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization10" Grid.Column="1" Text="身份待核对" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" Foreground="{ThemeResource EgWarningBrush}"
+                                            Visibility="{x:Bind DownloadProblemVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DownloadProblem}" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
+                                            Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusText, Mode=OneWay}" />
+                                    </Grid>
                                     <local:WrapRow Grid.Row="6" Spacing="4" RowSpacing="4">
                                         <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind WebSourceVisibility}"><TextBlock Text="{x:Bind WebSource}" Style="{StaticResource ResourceTagText}" /></Border>
                                         <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind ResourceTypeVisibility}"><TextBlock Text="{x:Bind ResourceType}" Style="{StaticResource ResourceTagText}" Foreground="{ThemeResource EgDangerBrush}" /></Border>
@@ -201,15 +226,20 @@
                                 <!-- 已加入下载：整圈强调色，和网页端「已下载」的绿框同一个意思；只是读的状态，不接指针。 -->
                                 <Border BorderBrush="{ThemeResource EgAccentBrush}" BorderThickness="{StaticResource EgOutlineThickness}"
                                     CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}" IsHitTestVisible="False" Visibility="{x:Bind SubmittedVisibility, Mode=OneWay}" />
-                                <Grid Grid.Row="1" Padding="12,8" ColumnSpacing="8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}">
+                                <!-- 网页端 TorrentCard 底栏：左边「更多来源 (N)」，右边体积与站点网页方钮。
+                                     同一发布在其它站点出现时卡片才折出这一栏；点它打开「其他来源」弹窗。 -->
+                                <Grid Grid.Row="1" Padding="10,4" ColumnSpacing="8" BorderThickness="0,1,0,0" BorderBrush="{ThemeResource EgBorderBrush}">
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
+                                    <Button x:Name="MoreSources" Style="{StaticResource MoreSourcesButton}" Click="OnMoreSources" Tag="{x:Bind}"
+                                        Visibility="{x:Bind MoreVisibility, Mode=OneWay}" AutomationProperties.Name="{x:Bind MoreAutomationName, Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind MoreHint}">
+                                        <StackPanel Orientation="Horizontal" Spacing="2">
+                                            <FontIcon Glyph="&#xE70D;" FontSize="{StaticResource EgCaptionFontSize}" VerticalAlignment="Center" Foreground="{ThemeResource EgAccentBrush}" />
+                                            <TextBlock Text="{x:Bind MoreLabel, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <!-- 身份待核对与过程状态各说各的：前者不因后者出现或消失而收起来。 -->
-                                        <TextBlock x:Uid="MoviePilotResourceBrowser_Localization10" Text="身份待核对" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" Foreground="{ThemeResource EgWarningBrush}"
-                                            Visibility="{x:Bind DownloadProblemVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DownloadProblem}" />
-                                        <TextBlock Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
-                                            Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" />
+                                        <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
                                         <Button x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Width="30" Height="30" Padding="0"
                                             AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}">
                                             <FontIcon Glyph="&#xE946;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
