@@ -40,8 +40,8 @@
             <Setter Property="MinHeight" Value="34" />
             <Setter Property="CornerRadius" Value="{StaticResource EgPill34CornerRadius}" />
             <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource EgBorderBrush}" />
+            <Setter Property="Background" Value="{ThemeResource EgControlFillBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource EgControlStrokeBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
         </Style>
@@ -66,13 +66,7 @@
 
         <!-- 每个账号是独立卡片。服务器模板只分组，不再套一圈服务器卡片。 -->
         <DataTemplate x:Key="AccountTemplate" x:DataType="vm:AccountRow">
-            <Border Tag="{x:Bind}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                BorderThickness="{StaticResource EgCardBorderThickness}"
-                CornerRadius="{StaticResource EgCardCornerRadius}"
-                Margin="0,0,0,10"
-                Padding="16,12">
+            <Border Tag="{x:Bind}" Style="{StaticResource EgSettingsSubpageCardStyle}" Margin="0,0,0,10">
                 <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
                 <Border.ContextFlyout>
                     <MenuFlyout>
@@ -292,11 +286,7 @@
                     SelectionMode="None"
                     Unloaded="OnAccountListUnloaded" />
                 <!-- 空服务器仍有登录、删除入口；没有账号时不伪造一张账号卡。 -->
-                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                    BorderThickness="{StaticResource EgCardBorderThickness}"
-                    CornerRadius="{StaticResource EgCardCornerRadius}"
-                    Margin="0,0,0,10" Padding="16,12" Visibility="{x:Bind EmptyVisibility}">
+                <Border Grid.Column="1" Style="{StaticResource EgSettingsSubpageCardStyle}" Margin="0,0,0,10" Visibility="{x:Bind EmptyVisibility}">
                     <Grid ColumnSpacing="12" RowSpacing="4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -367,11 +357,7 @@
         <Border
             AutomationProperties.AutomationId="ServersAggregateCard"
             Grid.Row="1"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource EgCardStrokeBrush}"
-            BorderThickness="{StaticResource EgCardBorderThickness}"
-            CornerRadius="{StaticResource EgCardCornerRadius}"
-            Padding="10,8">
+            Style="{StaticResource EgSettingsSubpageCardStyle}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -496,7 +482,7 @@
                 </Grid>
                 <TextBlock
                     Grid.Row="1"
-                    Margin="12,0,12,4"
+                    Margin="0,0,0,2"
                     FontSize="{StaticResource EgCaptionFontSize}"
                     Foreground="{ThemeResource EgTextDimBrush}"
                     Text="{x:Bind ViewModel.AggregateNote, Mode=OneWay}"
@@ -557,8 +543,7 @@
 
         <ScrollView Grid.Row="4" Margin="0,0,-32,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Padding="{StaticResource EgScrollBarLane}">
-                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
-                    BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}" Padding="32"
+                <Border x:Name="ServersEmptyCard" Style="{StaticResource EgSettingsSubpageCardStyle}" Padding="32"
                     Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}">
                     <StackPanel HorizontalAlignment="Center" Spacing="16" MaxWidth="400">
                         <FontIcon Glyph="&#xE774;" FontSize="{StaticResource EgEmptyIconFontSize}" Foreground="{ThemeResource EgAccentBrush}" />

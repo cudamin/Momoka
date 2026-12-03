@@ -47,7 +47,7 @@ internal static class LocalMediaLayoutTests
                 "本机整理不应再声明卡片分区样式");
             var surface = Named(page, "LocalMediaSurface");
             Assert.Equal("Border", surface.Name.LocalName);
-            Assert.Equal("{ThemeResource CardBackgroundFillColorDefaultBrush}", surface.Attribute("Background")?.Value);
+            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}", surface.Attribute("Style")?.Value);
             Assert.True(surface.Descendants().Any(element => element.Attribute(Xaml + "Name")?.Value == "LocalMediaProvider"),
                 "背景卡片没有包住识别区域");
             foreach (var removed in new[] { "LocalLibraryCard", "LocalMediaRecognitionCard", "LocalMediaDirectoriesCard", "LocalLibraryAutomationCard",

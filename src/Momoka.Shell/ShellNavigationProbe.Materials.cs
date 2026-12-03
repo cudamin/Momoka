@@ -508,9 +508,9 @@ internal sealed partial class ShellNavigationProbe
                             var servers = (ServersPage)page;
                             var accounts = Descendants(servers).OfType<Border>().Where(border => border.Tag is AccountRow).ToArray();
                             Require(accounts.Length == 2 && servers.Realised.Accounts == 2, "账号卡未实绘");
-                            foreach (var card in accounts) CheckCard(card);
-                            CheckCard(Descendants(servers).OfType<Border>().Single(border =>
-                                AutomationProperties.GetAutomationId(border) == "ServersAggregateCard"));
+                            foreach (var card in accounts) CheckSettingsVeil(card, "服务器账号卡");
+                            CheckSettingsVeil(Descendants(servers).OfType<Border>().Single(border =>
+                                AutomationProperties.GetAutomationId(border) == "ServersAggregateCard"), "服务器工具栏卡");
                         }
                         else if (stage == "fnnas")
                         {
