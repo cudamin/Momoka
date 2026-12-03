@@ -45,6 +45,8 @@ public static partial class EmbyWebConsole
           width: 100% !important;
           margin-left: 0 !important;
           padding-top: var(--momoka-page-tabs-height, 0px) !important;
+          /* 短页切长页时右侧内容不要突然左移一个滚动条的宽度。 */
+          scrollbar-gutter: stable !important;
         }
         /* AppBody 的旧路由视图是绝对定位，main 的 padding 推不开它；用同一实测偏移。 */
         body.dashboardDocument .mainAnimatedPage {
@@ -231,6 +233,27 @@ public static partial class EmbyWebConsole
           background-color: var(--momoka-control-fill-disabled) !important;
           color: var(--momoka-text-faint) !important;
         }
+        .MuiButton-containedError {
+          background-color: var(--momoka-danger) !important;
+          border: 1px solid var(--momoka-danger) !important;
+          color: var(--momoka-on-accent) !important;
+        }
+        .MuiButton-containedError:hover {
+          background-color: var(--momoka-danger) !important;
+          filter: brightness(1.08);
+        }
+
+        /* ---- Jellyfin：MUI 滑块对齐 WinUI 的 4px 轨道与 16px 圆柄 ---- */
+        .MuiSlider-root { color: var(--momoka-accent) !important; height: 4px !important; padding: 12px 0 !important; }
+        .MuiSlider-rail { background-color: var(--momoka-control-stroke) !important; opacity: 1 !important; height: 4px !important; border-radius: 2px !important; }
+        .MuiSlider-track { border: 0 !important; height: 4px !important; border-radius: 2px !important; }
+        .MuiSlider-thumb {
+          width: 16px !important;
+          height: 16px !important;
+          border: 3px solid var(--momoka-flyout-bg) !important;
+          box-shadow: none !important;
+        }
+        .MuiSlider-thumb:hover { box-shadow: none !important; }
 
         /* ---- Jellyfin：MUI 页签 ---- */
         .MuiTab-root {
@@ -261,6 +284,10 @@ public static partial class EmbyWebConsole
           font-weight: 600 !important;
         }
         .MuiListItem-root, .MuiMenuItem-root { color: var(--momoka-text) !important; }
+        /* 列表行按钮（React 版设置与插件页最常见的一行一个动作）。 */
+        .MuiListItemButton-root { border-radius: 8px !important; }
+        .MuiListItemButton-root:hover { background-color: var(--momoka-overlay-hover) !important; }
+        .MuiListItemButton-root:active { background-color: var(--momoka-overlay-pressed) !important; }
         .MuiDivider-root { border-color: var(--momoka-control-stroke) !important; }
         .MuiAlert-root { border-radius: 8px !important; }
         .MuiAlert-standardInfo { background-color: var(--momoka-info-soft) !important; color: var(--momoka-text) !important; }

@@ -455,5 +455,28 @@ internal static class ServerSettingsTests
             Assert.Contains("__momokaSkinVarsLocked", update, "换主题的写入要压过第一次写入");
             Assert.DoesNotContain("token", update);
         });
+
+        Test("服务器控制台：五套深色、跟随系统深浅与透明开关都进变量表", () =>
+        {
+            // 目录里是五套固定深色 + 跟随系统（深色预览）；浅色那档单独取一次系统浅色。
+            var themes = UiThemes.All.Append(UiThemes.System(dark: false)).ToArray();
+            Assert.True(themes.Count(theme => theme.IsDark) >= 6, "五套固定深色加跟随系统的深色档");
+            Assert.True(themes.Any(theme => !theme.IsDark), "系统浅色也要覆盖");
+            foreach (var theme in themes)
+            {
+                foreach (var transparency in new[] { true, false })
+                {
+                    var script = EmbyWebConsole.NativeSkinScript(
+                        new WebConsoleSkinOptions(theme, transparency, TransparentCanvas: false));
+                    var label = $"{theme.Name}（透明效果 {transparency}）";
+                    Assert.Contains("\"--momoka-window\":\"" + Hex(theme.Colors.Window) + "\"", script, label + " 的窗口色");
+                    Assert.Contains("\"--momoka-accent\":\"" + Hex(theme.Colors.Accent) + "\"", script, label + " 的强调色");
+                    Assert.Contains("\"--momoka-text\":\"" + Hex(theme.Colors.Text) + "\"", script, label + " 的正文色");
+                    // 换主题只换变量，Emby 自己那套 HSL 底色也必须在这张表里，否则热更新后仍是旧色相。
+                    Assert.Contains("\"--background-hue\":", script, label + " 缺 HSL 底色变量");
+                    Assert.Contains("\"--theme-primary-color-hue\":", script, label + " 缺 HSL 强调色变量");
+                }
+            }
+        });
     }
 }

@@ -378,7 +378,14 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         // 画布能不能透出窗口底材：沉浸模式、透明效果开着、这台机器支持 Mica。底材本身在 Mica 挂不上
         // 或高对比度时由设置窗口落成不透明窗口色，所以这里不必再区分「Mica 是否真的生效」。
         _transparentCanvas = _immersive && ThemeHost.TransparencyEnabled && MicaController.IsSupported();
-        if (_transparentCanvas) WebFrame.Background = new SolidColorBrush(Colors.Transparent);
+        if (_immersive)
+        {
+            // 沉浸：要么透出底材，要么按实色回退铺窗口色 —— 与设置窗口的回退同一档，
+            // 加载态那层透明遮罩下面才不会露出一块更亮的卡片层。
+            WebFrame.Background = _transparentCanvas
+                ? new SolidColorBrush(Colors.Transparent)
+                : new SolidColorBrush(ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
+        }
 
         // 主题在「跟随系统」时会在这一页开着的时候变（Windows 切深浅）。订阅一次，换皮肤不重载网页。
         if (_themeChanged is null)
@@ -994,6 +1001,8 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         Web.DefaultBackgroundColor = _transparentCanvas
             ? Colors.Transparent
             : ThemeHost.ToColor(theme.Colors.Window);
+        if (_immersive && !_transparentCanvas)
+            WebFrame.Background = new SolidColorBrush(ThemeHost.ToColor(theme.Colors.Window));
         _ = ApplySkinVariablesAsync(core);
     }
 

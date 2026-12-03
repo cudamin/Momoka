@@ -35,6 +35,7 @@ public static partial class EmbyWebConsole
         .readOnlyContent, form {
           max-width: none !important;
           width: 100% !important;
+          margin-inline: 0 !important;
           box-sizing: border-box !important;
         }
         .dashboardGeneralForm > div:last-child { margin-top: 4px !important; }
@@ -75,6 +76,14 @@ public static partial class EmbyWebConsole
         }
         .taskProgressBar .progressbar-foreground,
         .progressbar-foreground { background-color: var(--momoka-accent) !important; }
+        /* API 密钥表：表头降一档、行悬停用轻叠层、列线走控件描边。 */
+        .tblApiKeys th {
+          font-size: 13px !important;
+          font-weight: 600 !important;
+          color: var(--momoka-text-dim) !important;
+        }
+        .tblApiKeys td { border-bottom: 1px solid var(--momoka-control-stroke) !important; }
+        .tblApiKeys tr:hover td { background-color: var(--momoka-overlay-hover) !important; }
 
         /* ---- Emby：弹窗内部留白 ---- */
         .dialogHeader { padding: 20px 24px 0 !important; }

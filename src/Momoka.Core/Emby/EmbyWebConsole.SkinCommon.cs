@@ -51,6 +51,13 @@ public static partial class EmbyWebConsole
             ? white.WithAlpha(dark ? (byte)0x15 : (byte)0xD9)
             : palette.SurfaceHover;
 
+        // Emby 网页端自己那套 HSL 变量。放在这里而不是只留在 ThemeVariablesScript：换主题时要靠
+        // UpdateSkinVariablesScript 一起刷新，否则网页自己拼出来的底色与强调色会停在上一个主题。
+        var background = palette.Window.ToHsl();
+        var ink = palette.Text.ToHsl();
+        var accentHsl = palette.Accent.ToHsl();
+        var accentCss = Css(palette.Accent);
+
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // 画布：透明时直接透出设置窗口的底材（Mica 或它的实色回退），否则铺窗口色。
@@ -105,9 +112,30 @@ public static partial class EmbyWebConsole
             ["--momoka-scroll-thumb-active"] = Css(dark ? white.WithAlpha(0x8F) : black.WithAlpha(0x8A)),
             ["--momoka-font-ui"] = "\"Microsoft YaHei UI\", \"Segoe UI\", system-ui, sans-serif",
             ["--momoka-font-display"] = "\"Bahnschrift SemiCondensed\", \"Microsoft YaHei UI\", sans-serif",
-            ["--momoka-font-data"] = "\"Cascadia Mono\", Consolas, \"Microsoft YaHei UI\", monospace"
+            ["--momoka-font-data"] = "\"Cascadia Mono\", Consolas, \"Microsoft YaHei UI\", monospace",
+
+            // Emby 网页端用 HSL 三元组拼它自己的底色、字色与强调色；这十四个键与 ThemeVariablesScript
+            // 一致，重复写一遍是为了让热更新也覆盖到它们（Jellyfin 不用这些名字，多设无副作用）。
+            ["--background-hue"] = Number(background.Hue),
+            ["--background-saturation"] = Number(background.Saturation) + "%",
+            ["--background-lightness"] = Number(background.Lightness) + "%",
+            ["--theme-text-color-hue"] = Number(ink.Hue),
+            ["--theme-text-color-saturation"] = Number(ink.Saturation) + "%",
+            ["--theme-text-color-lightness"] = Number(ink.Lightness) + "%",
+            ["--theme-text-color-alpha"] = "1",
+            ["--theme-primary-color-hue"] = Number(accentHsl.Hue),
+            ["--theme-primary-color-saturation"] = Number(accentHsl.Saturation) + "%",
+            ["--theme-primary-color-lightness"] = Number(accentHsl.Lightness) + "%",
+            ["--theme-accent-text-color"] = accentCss,
+            ["--theme-accent-text-color-darkbg"] = accentCss,
+            ["--theme-accent-text-color-lightbg"] = accentCss,
+            ["--theme-accent-text-color-darkbg-alt"] = accentCss,
+            ["--theme-accent-text-color-lightbg-alt"] = accentCss
         };
     }
+
+    private static string Number(double value) =>
+        Math.Round(value, 3).ToString("0.###", CultureInfo.InvariantCulture);
 
     private static string Css(ThemeColor color) => color.A == 0xFF
         ? $"#{color.R:X2}{color.G:X2}{color.B:X2}"
@@ -232,6 +260,8 @@ public static partial class EmbyWebConsole
           width: 100% !important;
           padding: 12px 20px 24px 0 !important;
         }
+        /* 短页切长页时右侧卡片不要突然左移 10px。 */
+        .scrollSlider { scrollbar-gutter: stable !important; }
         .view > .scrollSlider { padding: 12px 20px 24px 0 !important; }
         .view:not(.padded-top-page) > .scrollSlider,
         .scrollSlider.padded-top-page {
@@ -244,8 +274,9 @@ public static partial class EmbyWebConsole
           padding: 0 !important;
         }
         @media (max-width: 600px) {
+          /* 窄窗时 SettingsLayout 自己已经留了 16px 左沿，这里不再双倍缩进。 */
           .scrollSlider, .settingsContainer, .dashboardContainer, .configPage,
-          .readOnlyContent, .content-primary { padding-inline: 16px 16px !important; }
+          .readOnlyContent, .content-primary { padding-inline: 0 16px !important; }
           .scrollSlider .settingsContainer, .scrollSlider .dashboardContainer,
           .scrollSlider .configPage, .scrollSlider .readOnlyContent,
           .content-primary .settingsContainer, .content-primary .readOnlyContent { padding: 0 !important; }
@@ -592,6 +623,18 @@ public static partial class EmbyWebConsole
           min-height: 0 !important;
           font-weight: 400 !important;
         }
+        /* 危险动作：删除类按钮不抢主按钮的强调色，改用危险色描边。 */
+        .button-delete, .btnDelete, .MuiButton-outlinedError {
+          background-color: transparent !important;
+          border: 1px solid var(--momoka-danger) !important;
+          color: var(--momoka-danger) !important;
+        }
+        .button-delete:hover, .btnDelete:hover, .MuiButton-outlinedError:hover {
+          background-color: var(--momoka-overlay-hover) !important;
+        }
+        .button-delete:active, .btnDelete:active, .MuiButton-outlinedError:active {
+          background-color: var(--momoka-overlay-pressed) !important;
+        }
         .paper-icon-button-light, .MuiIconButton-root {
           box-sizing: border-box !important;
           border-radius: 4px !important;
@@ -625,7 +668,7 @@ public static partial class EmbyWebConsole
         }
         .skinHeader .main-tab-button {
           position: relative !important;
-          min-height: 32px !important;
+          min-height: 36px !important;
           height: auto !important;
           padding: 0 12px !important;
           color: var(--momoka-text-dim) !important;
@@ -740,6 +783,14 @@ public static partial class EmbyWebConsole
           background-color: var(--momoka-accent) !important;
           border-radius: 2px !important;
         }
+        /* 网页自己的加载环：统一成强调色，别再转出一圈多色 Material 动画。 */
+        .docspinner, .mdl-spinner, .MuiCircularProgress-root, .MuiCircularProgress-circle {
+          color: var(--momoka-accent) !important;
+        }
+        .docspinner, .mdl-spinner {
+          border-color: var(--momoka-control-stroke) !important;
+          border-top-color: var(--momoka-accent) !important;
+        }
 
         /* ---- 12. 弹窗与飞出菜单：实心面色，圆角与原生一致 ---- */
         .dialog, .actionSheet, .MuiDialog-paper, .MuiMenu-paper, .MuiPopover-paper,
@@ -765,6 +816,14 @@ public static partial class EmbyWebConsole
         }
         .actionSheetMenuItem:active, .MuiMenuItem-root:active {
           background-color: var(--momoka-overlay-pressed) !important;
+        }
+        /* 轻提示条：实心面色，和弹窗同一档。 */
+        .toast {
+          background-color: var(--momoka-flyout-bg) !important;
+          border: 1px solid var(--momoka-border) !important;
+          border-radius: 8px !important;
+          color: var(--momoka-text) !important;
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32) !important;
         }
 
         /* ---- 13. 滚动条：静止 2px 胶囊、悬停展开 ---- */
