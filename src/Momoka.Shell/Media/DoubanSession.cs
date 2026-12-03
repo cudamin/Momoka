@@ -279,6 +279,15 @@ internal sealed class DoubanSession(string profileFolder, IUiDispatcher dispatch
         web.CoreWebView2.Settings.AreDevToolsEnabled = false;
         web.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
         web.CoreWebView2.Settings.IsStatusBarEnabled = false;
+        // 登录弹窗的宿主也收一下：底色取所在对话框的实心面色（加载前不再闪一大块纯白），深浅跟着当前主题，
+        // 缩放与触控板滑动导航关掉。第三方页面本身一个字节都不改 —— 登录和验证码流程照原样走。
+        web.DefaultBackgroundColor = ThemeHost.ToColor(ThemeHost.Current.Colors.Surface);
+        web.CoreWebView2.Profile.PreferredColorScheme = ThemeHost.Current.IsDark
+            ? CoreWebView2PreferredColorScheme.Dark
+            : CoreWebView2PreferredColorScheme.Light;
+        web.CoreWebView2.Settings.IsZoomControlEnabled = false;
+        web.CoreWebView2.Settings.IsPinchZoomEnabled = false;
+        web.CoreWebView2.Settings.IsSwipeNavigationEnabled = false;
     }
 
     private static void Guard(CoreWebView2 core, bool login)
