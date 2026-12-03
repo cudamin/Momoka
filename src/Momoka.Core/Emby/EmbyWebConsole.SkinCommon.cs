@@ -119,6 +119,11 @@ public static partial class EmbyWebConsole
             ["--background-hue"] = Number(background.Hue),
             ["--background-saturation"] = Number(background.Saturation) + "%",
             ["--background-lightness"] = Number(background.Lightness) + "%",
+            // 网页端还给个别容器（.dialog 等）就地写了 --background-*，元素上的局部值会盖过 :root 的
+            // 继承值。这三个别名供 CSS 里那条通配规则压过去，见 BaseSkinCss 第 1 节。
+            ["--momoka-canvas-hue"] = Number(background.Hue),
+            ["--momoka-canvas-saturation"] = Number(background.Saturation) + "%",
+            ["--momoka-canvas-lightness"] = Number(background.Lightness) + "%",
             ["--theme-text-color-hue"] = Number(ink.Hue),
             ["--theme-text-color-saturation"] = Number(ink.Saturation) + "%",
             ["--theme-text-color-lightness"] = Number(ink.Lightness) + "%",
@@ -169,6 +174,15 @@ public static partial class EmbyWebConsole
         main, .view, .content-primary {
           background-color: transparent !important;
           background-image: none !important;
+        }
+        /* 网页端除了 :root，还给个别容器就地写了 --background-*（.dialog 就是一处）。元素上的局部值
+           会盖过 :root 的继承值，整页底色于是又回到它自己的主题 —— 右半边那块中性灰与顶栏横带都是
+           这么来的。通配规则带 !important，优先级高于任何元素级声明，网页自己拼的底色、顶栏、描边
+           因此全部跟着当前主题走。 */
+        * {
+          --background-hue: var(--momoka-canvas-hue) !important;
+          --background-saturation: var(--momoka-canvas-saturation) !important;
+          --background-lightness: var(--momoka-canvas-lightness) !important;
         }
         body {
           font-family: var(--momoka-font-ui) !important;
@@ -283,8 +297,11 @@ public static partial class EmbyWebConsole
         }
 
         /* ---- 4. 卡片：16 圆角、半透明卡片层、无阴影 ---- */
+        /* .readOnlyContent 在设置页是**整页内容容器**，不是卡片：给它铺卡片层会在真卡片底下再垫
+           一张大卡（截图里右半边整块 #2B2B2B 就是它）。只有作为 .fieldsets 一项出现时它才是卡片
+           （Emby Premiere 那块）。 */
         fieldset:not(.MuiOutlinedInput-notchedOutline),
-        .dashboardSection, .paperList, .readOnlyContent, .visualCardBox, .cardBox {
+        .dashboardSection, .paperList, .readOnlyContent.fieldsets-item, .visualCardBox, .cardBox {
           background-color: var(--momoka-card-bg) !important;
           border: 1px solid var(--momoka-card-border) !important;
           border-radius: 16px !important;
@@ -293,7 +310,7 @@ public static partial class EmbyWebConsole
           min-width: 0 !important;
         }
         fieldset:not(.MuiOutlinedInput-notchedOutline),
-        .dashboardSection, .paperList, .readOnlyContent, .visualCardBox {
+        .dashboardSection, .paperList, .readOnlyContent.fieldsets-item, .visualCardBox {
           padding: 20px 24px !important;
         }
         .cardBox { overflow: hidden !important; }
@@ -303,6 +320,11 @@ public static partial class EmbyWebConsole
         .dashboardSection:not(:has(*)) { display: none !important; }
         fieldset:not(.MuiOutlinedInput-notchedOutline) {
           margin: 0 !important;
+        }
+        /* 网页顶栏是 fixed，正文默认紧贴它下沿；原生设置卡片与页头之间留 12，这里补同一条呼吸。 */
+        .fieldsets > fieldset:first-of-type,
+        .readOnlyContent > fieldset:first-of-type {
+          margin-top: 12px !important;
         }
         fieldset:not(.MuiOutlinedInput-notchedOutline) > legend {
           position: static !important;
@@ -652,6 +674,18 @@ public static partial class EmbyWebConsole
         .MuiTouchRipple-root { display: none !important; }
 
         /* ---- 9. 页内页签 ---- */
+        /* 顶栏是 fixed：铺上窗口色，滚动时内容从下面过而不会压在标题上；静止时与画布同色，看不出是一条带。
+           网页自己那层渐变（.skinHeader-withBackground）在深色画布上就是一条脏影，一并去掉。
+           只改底色，不整段隐藏 —— 顶栏里的返回、标题与帮助都还要用。 */
+        .skinHeader {
+          background-color: var(--momoka-window) !important;
+          background-image: none !important;
+          backdrop-filter: none !important;
+        }
+        .skinHeader-withBackground {
+          background-color: var(--momoka-window) !important;
+          background-image: none !important;
+        }
         /* 顶栏那一行自己的左右留白：左缘归 0 与正文卡片对齐，右侧留 20 给滚动条车道。 */
         .skinHeader .headerTop, .skinHeader.headerTop {
           padding-left: 0 !important;
@@ -827,6 +861,13 @@ public static partial class EmbyWebConsole
         }
 
         /* ---- 13. 滚动条：静止 2px 胶囊、悬停展开 ---- */
+        /* 网页端给 :root 写了 scrollbar-color（主题字色 45%）。Chromium 一旦看到这个标准属性，就整段
+           忽略 ::-webkit-scrollbar，滚动条退回 15px 经典样式 —— 带上下箭头、右侧一条灰槽（截图里那根
+           就是）。复位成 auto 之后下面这套胶囊才生效；网页自己声明 none 的隐藏滚动区不受影响。 */
+        html {
+          scrollbar-color: auto !important;
+          scrollbar-width: auto !important;
+        }
         ::-webkit-scrollbar { width: 10px !important; height: 10px !important; background: transparent !important; }
         ::-webkit-scrollbar-track { background: transparent !important; }
         ::-webkit-scrollbar-thumb {
@@ -881,7 +922,7 @@ public static partial class EmbyWebConsole
         /* ---- 16. 高对比与减动效：跟系统设置走，不自己发明一套 ---- */
         @media (forced-colors: active) {
           fieldset:not(.MuiOutlinedInput-notchedOutline),
-          .dashboardSection, .paperList, .readOnlyContent, .visualCardBox, .cardBox,
+          .dashboardSection, .paperList, .readOnlyContent.fieldsets-item, .visualCardBox, .cardBox,
           .dialog, .actionSheet, .MuiDialog-paper, .MuiMenu-paper, .MuiPopover-paper {
             border: 1px solid CanvasText !important;
             background-color: Canvas !important;

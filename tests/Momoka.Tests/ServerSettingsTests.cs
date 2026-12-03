@@ -385,6 +385,16 @@ internal static class ServerSettingsTests
             Assert.Contains("border: 1px solid var(--momoka-card-border)", skin, "卡片用主题描边，高对比时才显出线");
             Assert.Contains("border-radius: 16px", skin, "卡片圆角对齐 EgCardCornerRadius");
             Assert.Contains("::-webkit-scrollbar", skin);
+            // 网页端给 :root 写了 scrollbar-color，Chromium 会因此整段忽略 ::-webkit-scrollbar，
+            // 滚动条退回 15px 经典样式（带上下箭头）。必须把标准属性复位，胶囊才生效。
+            Assert.Contains("scrollbar-color: auto !important", skin, "要复位网页的滚动条标准属性");
+            // 设置页的整页容器不是卡片，只有 .fieldsets 里那一项才是；否则真卡片底下会再垫一张大卡。
+            Assert.Contains(".readOnlyContent.fieldsets-item", skin);
+            Assert.DoesNotContain(".paperList, .readOnlyContent,", skin, "整页容器不该铺卡片层");
+            // 容器上的局部 --background-* 会盖过 :root 的继承值，必须用通配规则压过去。
+            Assert.Contains("--background-hue: var(--momoka-canvas-hue) !important", skin);
+            // 顶栏 fixed：铺窗口色才不会让滚动内容从标题上穿过去。
+            Assert.Contains(".skinHeader-withBackground {", skin);
             Assert.Contains("if (!root) return", skin);
             Assert.Contains("DOMContentLoaded", skin);
             Assert.DoesNotContain("token", skin, "脚本里不该有凭据");
@@ -474,6 +484,7 @@ internal static class ServerSettingsTests
                     Assert.Contains("\"--momoka-text\":\"" + Hex(theme.Colors.Text) + "\"", script, label + " 的正文色");
                     // 换主题只换变量，Emby 自己那套 HSL 底色也必须在这张表里，否则热更新后仍是旧色相。
                     Assert.Contains("\"--background-hue\":", script, label + " 缺 HSL 底色变量");
+                    Assert.Contains("\"--momoka-canvas-hue\":", script, label + " 缺画布 HSL 别名");
                     Assert.Contains("\"--theme-primary-color-hue\":", script, label + " 缺 HSL 强调色变量");
                 }
             }

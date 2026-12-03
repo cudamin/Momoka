@@ -327,13 +327,16 @@ try {
       try {
         await page.evaluate(() => {
           document.getElementById('pageContent').innerHTML =
+            '<div class="readOnlyContent" id="pageShell" style="--background-hue:0;--background-saturation:0%;' +
+            '--background-lightness:12.5%;background-color:hsl(var(--background-hue),' +
+            'var(--background-saturation),var(--background-lightness))">' +
             '<form class="dashboardGeneralForm"><div class="fieldsets"><fieldset id="settingCard"><legend>常规</legend>' +
             '<div class="fieldset-fields"><div class="fieldset-field"><label class="inputLabel" for="skinInput">路径</label>' +
             '<input class="emby-input" id="skinInput"></div>' +
             '<label class="emby-toggle-label"><input type="checkbox" class="emby-toggle" id="skinToggle">' +
             '<span class="toggleSwitch" id="skinSwitch"></span><span>启用</span></label></div></fieldset></div>' +
             '<div class="MuiOutlinedInput-root" id="muiRoot"><input id="muiInput">' +
-            '<fieldset class="MuiOutlinedInput-notchedOutline" id="muiOutline"><legend><span>地址</span></legend></fieldset></div></form>';
+            '<fieldset class="MuiOutlinedInput-notchedOutline" id="muiOutline"><legend><span>地址</span></legend></fieldset></div></form></div>';
         });
         await tick(page);
         const metrics = await page.evaluate(() => {
@@ -353,13 +356,22 @@ try {
             muiBorder: getComputedStyle(document.getElementById('muiRoot')).borderTopWidth,
             notchBorder: getComputedStyle(document.getElementById('muiOutline')).borderTopWidth,
             cardVar: root.getPropertyValue('--momoka-card-bg').trim(),
-            canvasVar: root.getPropertyValue('--momoka-canvas').trim()
+            canvasVar: root.getPropertyValue('--momoka-canvas').trim(),
+            pageBg: getComputedStyle(document.getElementById('pageShell')).backgroundColor,
+            pageRadius: getComputedStyle(document.getElementById('pageShell')).borderTopLeftRadius,
+            scrollbarColor: root.scrollbarColor
           };
         });
         assert.equal(metrics.radius, '16px', `${product}: cards use EgCardCornerRadius`);
         assertColor(metrics.cardBg, '255,255,255', 0.051, `${product}: cards use the 5% white card layer`);
         assert.equal(metrics.cardVar, 'rgba(255, 255, 255, 0.051)', `${product}: card variable reaches the page`);
         assert.notEqual(metrics.canvasVar, '', `${product}: canvas variable reaches the page`);
+        assert.equal(metrics.pageBg, 'rgb(12, 17, 22)',
+          `${product}: a container's own --background-* must not pull the page back to its theme`);
+        assert.equal(metrics.pageRadius, '0px',
+          `${product}: the page content wrapper is not a card`);
+        assert.equal(metrics.scrollbarColor, 'auto',
+          `${product}: page scrollbar-color is reset so the thin capsule applies`);
         assert.equal(metrics.inputHeight, 32, `${product}: inputs are 32 high`);
         assert.equal(metrics.inputRadius, '10px', `${product}: inputs use EgSearchCornerRadius`);
         assertColor(metrics.inputBg, '255,255,255', 0.059, `${product}: inputs use the official control fill`);
