@@ -9,7 +9,7 @@
 - **SMTC 匿名探针。** 发布件 `--probe-smtc` 退出 0，16 项「通过」，关闭后卡片不再启用、封面清空；`%LOCALAPPDATA%\Momoka\logs\smtc-probe.txt`。
 - **196 清理。** 删除遗留工作树 `C:\Users\89400\.doubao\worktrees\mp-more-sources`（3493 文件／517,827,873 字节）；证据此前已归档主树。
 - **台账。** `docs/待交付批次.md` 新增「统一交付记录（0.3.8）」，191–197 逐条写出验什么、结果与余项，全部按本版交付销账；未验的真实服务器、真实播放、物理输入、五主题/高对比/跨 DPI/读屏、商店包安装认证继续列在各条，不冒充通过。
-- **版本与提交。** `Directory.Build.props` 升 `0.3.8`／`0.3.8.0`；代码、台账与本记录提交后推送 GitHub。按默认发布 GitHub **prerelease v0.3.8**，不发正式版。
+- **版本与提交。** `Directory.Build.props` 升 `0.3.8`／`0.3.8.0`；提交 `19aed99`（0.3.8 统一交付），合并远端 README 提交后 `a62d9cf` 推送 `origin/master`，轻量标签 `v0.3.8` 指向 `a62d9cf`。GitHub 预发布 `https://github.com/cudamin/Momoka/releases/tag/v0.3.8`，ZIP／安装包／MSIX／SHA256SUMS 四个附件回读大小与本地一致；不发正式版。
 - **未验／边界。** 真实 Emby/Jellyfin/飞牛/Plex 实屏与写入、真实播放、物理键鼠/触屏、五套主题/高对比/跨 DPI/读屏、商店包实际安装与 Partner Center 认证均未执行；商店 MSIX 未签名是上架要求，上传动作留给用户。
 
 ## 2026-12-03 MP 更多来源分支清理（目录残余受阻）
