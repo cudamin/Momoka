@@ -43,7 +43,22 @@ async function createPage(product, options = {}) {
   page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: options.width || 1000, height: 640 });
   // Same document-created order as DashboardPage: native skin, then drawer/header policy.
-  for (const script of payload.scripts[product]) await page.addInitScript({ content: script });
+  if (options.trackReady) {
+    const instrumentation = `
+      window.__momokaReadyMessages = [];
+      window.chrome = { webview: { postMessage: message => window.__momokaReadyMessages.push(message) } };
+      if (${Boolean(options.blockSkinStyle)}) {
+        window.__momokaAppendChild = Element.prototype.appendChild;
+        Element.prototype.appendChild = function (node) {
+          if (node.id === 'momoka-native' || node.id === 'momoka-jellyfin') throw new Error('fixture blocks skin insertion');
+          return window.__momokaAppendChild.call(this, node);
+        };
+      }
+    `;
+    await page.addInitScript({ content: instrumentation + payload.scripts[product].join('\n') });
+  } else {
+    for (const script of payload.scripts[product]) await page.addInitScript({ content: script });
+  }
   const url = new URL(pathToFileURL(fixturePath));
   url.searchParams.set('product', product);
   if (options.nested === false) url.searchParams.set('nested', 'false');
@@ -381,6 +396,37 @@ try {
           assert.equal(metrics.muiBorder, '1px', 'outlined input draws the single border');
           assert.equal(metrics.notchBorder, '0px', 'the Material notch must not draw a second border');
         }
+      } finally { await page.close(); }
+    }
+  });
+  await test('both: content is not ready until the production skin stylesheet is installed', async () => {
+    for (const product of ['emby', 'jellyfin']) {
+      const page = await createPage(product, { trackReady: true, blockSkinStyle: true });
+      try {
+        await page.waitForTimeout(1700);
+        assert.equal(await page.evaluate(() => document.querySelector('.content-primary')?.innerText.trim().length > 0), true,
+          `${product}: fixture content is ready while style insertion is blocked`);
+        assert.deepEqual(await page.evaluate(() => window.__momokaReadyMessages), [],
+          `${product}: failed style insertion must not reveal the unskinned page`);
+
+        await page.evaluate(() => { Element.prototype.appendChild = window.__momokaAppendChild; });
+        await page.evaluate(script => (0, eval)(script), payload.scripts[product][0]);
+        await page.waitForFunction(() => window.__momokaReadyMessages?.length === 1, null, { timeout: 2000 });
+        const applied = await page.evaluate(id => {
+          const style = document.getElementById(id);
+          return {
+            parentIsHead: style?.parentNode === document.head,
+            lastInHead: document.head.lastElementChild === style,
+            rules: style?.sheet?.cssRules.length || 0,
+            windowColor: getComputedStyle(document.documentElement).getPropertyValue('--momoka-window').trim(),
+            ready: window.__momokaReadyMessages
+          };
+        }, product === 'emby' ? 'momoka-native' : 'momoka-jellyfin');
+        assert.equal(applied.parentIsHead, true, `${product}: production skin is installed in head`);
+        assert.equal(applied.lastInHead, true, `${product}: production skin owns the final head slot`);
+        assert(applied.rules > 0, `${product}: browser parsed the production skin rules`);
+        assert.notEqual(applied.windowColor, '', `${product}: production skin variables are active`);
+        assert.deepEqual(applied.ready, ['momoka:content-ready'], `${product}: report readiness once after applying the skin`);
       } finally { await page.close(); }
     }
   });

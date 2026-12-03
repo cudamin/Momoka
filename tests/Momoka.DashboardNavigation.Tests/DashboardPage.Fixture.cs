@@ -41,6 +41,7 @@ public sealed partial class DashboardPage
     internal Visibility FixtureLoadingVisibility => LoadingOverlay.Visibility;
     internal bool FixtureLoadingActive => LoadingRing.IsActive;
     internal int FixtureGeneration => _generation;
+    internal void FixtureBeginLoad() => BeginLoad();
     internal void FixtureRefresh() => OnRefresh(Web, new());
     internal void FixtureSeed(string token) { FixtureCore.DocumentSeeds.Add("initial", "seed " + token); _signInScript = "initial"; }
     internal CoreWebView2 FixtureCore => _fixtureCore;

@@ -40,6 +40,23 @@ internal static class Program
             Assert.Equal(1, f.Core.NewWindowSubscribers);
             Assert.True(f.Page.FixtureContentEnabled);
         });
+        Case("首次 Attach 前进入网页加载态", (_, f) =>
+        {
+            var source = File.ReadAllText(DashboardSourceEvidence.Path);
+            var attach = source.IndexOf("internal void Attach(DashboardRequest request)", StringComparison.Ordinal);
+            Assert.True(attach >= 0, "Attach 方法必须存在");
+            var start = source.IndexOf("_ = StartAsync(connection,", attach, StringComparison.Ordinal);
+            Assert.True(start > attach, "Attach 必须启动浏览器");
+            Assert.True(source.IndexOf("BeginLoad();", attach, start - attach, StringComparison.Ordinal) >= 0,
+                "首次浏览器启动前必须切入原生加载态");
+
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureLoadingVisibility, "夹具起点模拟 XAML 的默认折叠遮罩");
+            f.Page.FixtureBeginLoad();
+            Assert.Equal(Visibility.Visible, f.Page.FixtureLoadingVisibility);
+            Assert.True(f.Page.FixtureLoadingActive);
+            Assert.Equal(0d, f.Page.FixtureWeb.Opacity);
+            Assert.False(f.Page.FixtureWeb.IsHitTestVisible);
+        });
         Case("真实 StartAsync 关掉浏览器痕迹开关", (_, f) =>
         {
             Assert.False(f.Core.Settings.IsStatusBarEnabled);

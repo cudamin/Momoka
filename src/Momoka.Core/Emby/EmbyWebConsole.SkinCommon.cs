@@ -972,11 +972,13 @@ public static partial class EmbyWebConsole
                 var id = {{idLiteral}};
                 var readyMessage = {{readyLiteral}};
                 var varsSet = false;
+                var skinApplied = false;
 
                 function paint() {
+                  skinApplied = false;
                   try {
                     var root = document.documentElement;
-                    if (!root) return;
+                    if (!root) return false;
                     // 只写一次；换主题走宿主单独发来的变量更新脚本，不能在这里被旧值盖回去。
                     if (!varsSet && !window.__momokaSkinVarsLocked) {
                       for (var name in vars) root.style.setProperty(name, vars[name], "important");
@@ -990,14 +992,19 @@ public static partial class EmbyWebConsole
                     }
                     var head = document.head || root;
                     if (style.parentNode !== head || head.lastElementChild !== style) head.appendChild(style);
+                    if (style.parentNode !== head || head.lastElementChild !== style
+                        || style.textContent !== css || !style.sheet || style.sheet.cssRules.length === 0) return false;
+                    skinApplied = true;
+                    return true;
                   } catch (e) {
                     // 一次没赶上不要紧，后面还有 DOMContentLoaded 与定时器。
+                    return false;
                   }
                 }
 
-                // 就绪信号：皮肤已在 <head> 末尾、启动屏已经不在、正文有内容，才告诉宿主可以显形。
+                // 就绪信号：皮肤样式已安装生效、启动屏已经不在、正文有内容，才告诉宿主可以显形。
                 function ready() {
-                  if (window.__momokaReady) return;
+                  if (window.__momokaReady || !skinApplied) return;
                   try {
                     if (!document.body) return;
                     var splash = document.querySelector(".appSplash, #appSplash, .splashLogo, #splashScreen");

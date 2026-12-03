@@ -446,6 +446,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         }
         _address = _url;
         Say("正在启动内嵌浏览器…");
+        BeginLoad();
         _ = StartAsync(connection, EmbyWebConsole.ProfileDirectory(connection,
             services.GetRequiredService<AppPaths>().WebViewDirectory));
     }

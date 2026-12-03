@@ -6,7 +6,9 @@ same-user mutex. It never starts Momoka, signs in, reads account settings, plays
 configuration. It does not wire a switch into the main `Momoka.Tests/Program.cs`.
 
 The exporter calls the actual built `EmbyWebConsole` skin/drawer methods. The browser fixture runs those
-production scripts at document creation in their production order. It retains the fixture's original
+production scripts at document creation in their production order. The skin readiness case blocks CSS
+insertion, verifies that populated content does not send the host-ready message, then restores insertion
+and verifies the actual browser parsed and applied the production stylesheet before one ready message. It retains the fixture's original
 tab nodes, event handlers and scrollers. Output includes source/Core SHA256 hashes and anonymous
 browser-rendered screenshots; these are **not** actual WinUI/WebView2 or logged-in server screenshots.
 
@@ -38,7 +40,7 @@ handlers, not that every real upstream component or version was exercised.
 
 ## Coverage
 
-- Emby `headerMiddle` inside or beside `headerTop`, dynamically inserted by the tabs manager.
+- Emby `headerMiddle` inside or beside `headerTop`, dynamically inserted by the tabs manager; ready is withheld while the production skin cannot be installed.
 - Jellyfin React/MUI AppBar and legacy `headerTabs`, including absolute-positioned old route views.
 - All ancestor branches that contain page tablists, not a route/name whitelist; global navigation, drawer/backdrop and footer stay hidden. Real page headings, back and help actions
   keep their original nodes and handlers.

@@ -2,13 +2,13 @@
 
 独立题内正式项目；不进入主测试运行器或历史 records。来源代理未改方案，主树整合时已最小加入方案及开发入口。构建时用唯一源码边界原样提取当前
 `src/Momoka.Shell/Views/DashboardPage.xaml.cs` 的生命周期字段/属性、路由/inline、完成/取样/刷新/Release
-方法以及真实 `StartAsync` 的事件订阅语句。每个边界须恰好出现一次，源保持 LF；区域不改写算法，
+方法以及真实 `StartAsync` 的事件订阅语句。测试还核对 `Attach()` 在首次启动前接入 `BeginLoad()`，并执行该真实加载方法。每个边界须恰好出现一次，源保持 LF；区域不改写算法，
 生成件用 `#line` 指向真实源，并嵌入本轮页面 SHA-256，运行时复核，不能拿旧输出作当前证据。
 
-这是**真实 page handler 控制流与 notice/Web 属性的离线验证，不是真 WebView2/WinUI UI 验证**。
+这是**真实 page handler 控制流与 notice/Web 属性的离线验证，不是真 WebView2/WinUI UI 验证**。首次 `Attach()` 的接线以当前源码边界断言，加载状态执行真实 `BeginLoad()`；完整 Attach/Start/login 仍不运行。
 WebView2 调用只在内存记录匿名 `.invalid` URL，脚本只暂停/返回边界结果，不执行 JavaScript 或
 localStorage。WinUI 只替换显隐/文本值；单线程 queue 可在真实 async continuation 应用前挂起。
-页面 Attach/Start/login/凭据注入不运行；源身份在全新的内存 EmbySession 安装，空令牌，秘密与
+页面 Start/login/凭据注入不运行；源身份在全新的内存 EmbySession 安装，空令牌，秘密与
 HTTP 边界任何调用直接失败。不开窗口，不读保存的账号/设置/凭据，不联网真实管理页/服务器，
 不启动 App/native/播放，不取用户级 SelfCheck mutex。
 
