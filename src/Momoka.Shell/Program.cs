@@ -60,6 +60,9 @@ public sealed record StartupOptions
 
     public string? ProbePlayerMotionFile { get; init; }
 
+    /// <summary>Anonymous Win32/COM check of the system media card; no playback or settings.</summary>
+    public bool ProbeMediaSession { get; init; }
+
     public bool ProbeResizeOnly { get; init; }
     public bool ProbeResizeManual { get; init; }
 
@@ -566,6 +569,7 @@ internal static class Program
             ProbePlayerMotion = PlayerMotionProbe.IsRequested(args),
             ProbePlayerMotionFile = Text(args, "--probe-player-motion") ?? Text(args, "--probe-resize")
                 ?? Text(args, "--probe-resize-manual"),
+            ProbeMediaSession = MediaSessionProbe.IsRequested(args),
             ProbeResizeOnly = PlayerMotionProbe.IsResizeRequested(args),
             ProbeResizeManual = Text(args, "--probe-resize-manual") is not null,
             Screen = Number(args, "--screen")
@@ -618,7 +622,7 @@ internal static class Program
         {
             using var desktopProbeSession = options.SelfCheck || options.ProbeShell || options.ProbeSubtitles
                 || options.ProbeStandalonePlayback || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion
-                || options.ProbeResizeOnly || options.ProbeResizeManual
+                || options.ProbeMediaSession || options.ProbeResizeOnly || options.ProbeResizeManual
                 ? new DesktopProbeSession() : null;
             Log.Info(Category, $"{AppIdentity.TitleWithVersion} 启动（WinUI 3 外壳），数据目录 {paths.Root}");
 
@@ -648,7 +652,9 @@ internal static class Program
                 : options.ProbeStandalonePlayback ? StandalonePlaybackProbe.ExitCode
                 : options.ProbeComposition ? CompositionPlaybackProbe.ExitCode
                 : options.ProbeCursor ? CursorVisibilityProbe.ExitCode
-                : options.ProbePlayerMotion ? PlayerMotionProbe.ExitCode : options.SelfCheck ? ShellSelfCheck.ExitCode : 0;
+                : options.ProbePlayerMotion ? PlayerMotionProbe.ExitCode
+                : options.ProbeMediaSession ? MediaSessionProbe.ExitCode
+                : options.SelfCheck ? ShellSelfCheck.ExitCode : 0;
         }
         catch (Exception error)
         {
@@ -674,7 +680,7 @@ internal static class Program
     private static bool ToolingRun(StartupOptions options) =>
         options.Tooling || options.ProbeShell || options.InspectShell || options.ProbeSubtitles || options.InspectSubtitles
         || options.ProbeStandalonePlayback || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion
-        || options.ProbeResizeOnly || options.ProbeResizeManual;
+        || options.ProbeMediaSession || options.ProbeResizeOnly || options.ProbeResizeManual;
 
     /// <summary>
     /// 回收 logs 下过期的探针产物（口径见 <see cref="LogProbeArtifacts"/>）。单次最多删 64 个目录：

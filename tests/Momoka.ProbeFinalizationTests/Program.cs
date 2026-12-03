@@ -33,6 +33,7 @@ internal static partial class Program
             Equal(15, ProgramExitFixture.Exit(new(Paths("standalone-exit")) { ProbeStandalonePlayback = true }), "standalone playback keeps its own exit code");
             Equal(13, ProgramExitFixture.Exit(new(Paths("cursor-exit")) { ProbeCursor = true }), "cursor keeps its own exit code");
             Equal(14, ProgramExitFixture.Exit(new(Paths("motion-exit")) { ProbePlayerMotion = true }), "motion keeps its own exit code");
+            Equal(16, ProgramExitFixture.Exit(new(Paths("media-session-exit")) { ProbeMediaSession = true }), "media session keeps its own exit code");
             return Task.CompletedTask;
         });
         foreach (var kind in Enum.GetValues<ProbeKind>()) RegisterProbe(kind);

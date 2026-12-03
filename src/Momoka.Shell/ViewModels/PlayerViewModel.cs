@@ -705,6 +705,20 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     internal string PlayingItemKey => _nowPlaying?.IdentityKey ?? "";
 
+    /// <summary>Whether 上一集 / 下一集 would find a destination in the list the player holds.</summary>
+    internal bool CanGoNextEpisode => CanStepEpisode(1);
+
+    internal bool CanGoPreviousEpisode => CanStepEpisode(-1);
+
+    /// <summary>
+    /// Mirrors what <see cref="StepEpisodeAsync"/> can still do. When the player has only the opening
+    /// single-episode row, the step itself asks the server for the series list; keep the system button
+    /// enabled for that window instead of claiming the end of a list nobody has loaded yet.
+    /// </summary>
+    private bool CanStepEpisode(int offset) =>
+        EpisodeNavigation.Step(Episodes, PlayingItemKey, offset) is not null
+        || (!HasAggregateQueue && _nowPlaying is { Type: EmbyItemType.Episode } && Episodes.Count <= 1);
+
     private bool HasAggregateQueue => Episodes is UserPlaybackQueue || EpisodeNavigation.HasMultipleSources(Episodes);
 
     internal string EpisodeMenuLabel(EmbyItem episode) => episode.ToPlaybackTitle();

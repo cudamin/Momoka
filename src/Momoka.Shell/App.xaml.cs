@@ -8,6 +8,8 @@ using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Composition;
+using Momoka.Shell.Platform;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Shell.Windowing;
 using Momoka.Theming;
@@ -35,6 +37,8 @@ public partial class App : Application
     private HostWindow? _window;
     private ShellPage? _shell;
     private IDisposable? _activation;
+    private SystemMediaSession? _mediaSession;
+    private MediaSessionCoordinator? _mediaCoordinator;
 
     public App(StartupOptions options)
     {
@@ -42,7 +46,8 @@ public partial class App : Application
         // Resolve the preference before InitializeComponent loads any localized XAML. Anonymous
         // probes must not construct the production container or read saved accounts.
         var anonymous = options.ProbeShell || options.ProbeSubtitles || options.ProbeStandalonePlayback
-            || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion;
+            || options.ProbeComposition || options.ProbeCursor || options.ProbePlayerMotion
+            || options.ProbeMediaSession;
         try
         {
             var language = UiLanguages.System;
@@ -122,6 +127,12 @@ public partial class App : Application
         if (_options.ProbePlayerMotion)
         {
             _ = PlayerMotionProbe.RunAsync(_options);
+            return;
+        }
+
+        if (_options.ProbeMediaSession)
+        {
+            _ = MediaSessionProbe.RunAsync(_options);
             return;
         }
 
@@ -214,6 +225,28 @@ public partial class App : Application
             services.GetRequiredService<PlaybackBackendFactory>().VideoSurface =
                 () => _shell.PlayerRoot.VideoSurface;
             shell.AttachWindow(_window);
+
+            // The system media card is real-window state: anonymous probes returned above, and the
+            // trailer/preview MediaPlayers keep CommandManager disabled so they cannot publish one.
+            try
+            {
+                var dispatcher = services.GetRequiredService<IUiDispatcher>();
+                _mediaSession = new SystemMediaSession(_window.Handle, dispatcher);
+                if (_mediaSession.IsAvailable)
+                {
+                    _mediaCoordinator = new MediaSessionCoordinator(
+                        services.GetRequiredService<PlaybackService>(),
+                        services.GetRequiredService<MusicPlaybackViewModel>(),
+                        services.GetRequiredService<PlayerViewModel>(),
+                        services.GetRequiredService<EmbyImageStore>(),
+                        _mediaSession,
+                        dispatcher);
+                }
+            }
+            catch (Exception error)
+            {
+                Log.Warn(Category, "系统媒体会话初始化失败；本次运行不显示系统媒体卡片", error);
+            }
 
             // A self-check must never consume the production activation signal.
             if (!_options.SelfCheck)
@@ -359,6 +392,13 @@ public partial class App : Application
 
     private void OnWindowClosed()
     {
+        // Before the shell and the container: the coordinator unsubscribes from both view models,
+        // and the session clears its card while the controls object is still usable.
+        _mediaCoordinator?.Dispose();
+        _mediaCoordinator = null;
+        _mediaSession?.Dispose();
+        _mediaSession = null;
+
         ThemeHost.StopSystemWatch();
         _activation?.Dispose();
         _activation = null;

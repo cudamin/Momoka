@@ -43,7 +43,9 @@
         var hide = between(window, "    internal void Hide()", "    /// <summary>");
         Directory.CreateDirectory(Path.GetDirectoryName(Output));
         File.WriteAllText(Output, "#nullable enable\nusing Momoka.Services;\nusing Momoka.Diagnostics;\nusing Microsoft.Extensions.DependencyInjection;\n" +
-            "namespace Momoka.Shell { internal sealed partial class FlushAppFixture {\n" + prepare + close + "} }\n" +
+            "namespace Momoka.Shell { internal sealed partial class FlushAppFixture {\n" +
+            "    private IDisposable? _mediaCoordinator;\n    private IDisposable? _mediaSession;\n" +
+            prepare + close + "} }\n" +
             "namespace Momoka.Shell.Views { internal sealed partial class FlushWindowFixture {\n" + hide + "} }\n", new UTF8Encoding(false));
       ]]></Code>
     </Task>

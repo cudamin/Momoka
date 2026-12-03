@@ -14,6 +14,23 @@ public sealed class MusicQueue
     public MusicRepeat Repeat { get; set; }
     public bool Shuffle { get; set; }
 
+    /// <summary>
+    /// Whether <see cref="Next"/> would land on a playable slot. Mirrors the manual (non-automatic)
+    /// path: shuffle can always pick another slot while more than one exists, and 列表循环 wraps at
+    /// the end; 顺序播放 and 单曲循环 do not.
+    /// </summary>
+    public bool HasNext => Index >= 0 && (Shuffle
+        ? Items.Count > 1 || Repeat == MusicRepeat.All
+        : Index + 1 < Items.Count || Repeat == MusicRepeat.All);
+
+    /// <summary>
+    /// Whether <see cref="Previous"/> has somewhere to go — shuffle history first, then the previous
+    /// slot, then the 列表循环 wrap.
+    /// </summary>
+    public bool HasPrevious => Index >= 0 && (Shuffle
+        ? _history.Count > 0 || Index > 0 || Repeat == MusicRepeat.All
+        : Index > 0 || Repeat == MusicRepeat.All);
+
     public void Replace(IEnumerable<EmbyItem> items, int index)
     {
         var snapshot = items.ToArray();

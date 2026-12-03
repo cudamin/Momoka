@@ -15,6 +15,7 @@ internal sealed record StartupOptions(AppPaths Paths)
     internal bool ProbeComposition { get; init; }
     internal bool ProbeCursor { get; init; }
     internal bool ProbePlayerMotion { get; init; }
+    internal bool ProbeMediaSession { get; init; }
     internal bool InspectShell { get; init; }
     internal bool InspectSubtitles { get; init; }
     internal int Screen { get; init; } = -1;
@@ -27,6 +28,7 @@ internal sealed record StartupOptions(AppPaths Paths)
 internal static class CompositionPlaybackProbe { internal static int ExitCode => 12; }
 internal static class CursorVisibilityProbe { internal static int ExitCode => 13; }
 internal static class PlayerMotionProbe { internal static int ExitCode => 14; }
+internal static class MediaSessionProbe { internal static int ExitCode => 16; }
 internal static class StandalonePlaybackProbe { internal static int ExitCode => 15; }
 
 internal sealed class ProbeHostWindow : IDisposable

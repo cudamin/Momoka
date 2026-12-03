@@ -24,7 +24,7 @@ namespace Momoka.Shell.Interop;
 /// 应用图标和整份 WinAppSDK 的 activatableClass 清单。风险高一个量级，换来的是同一件事。
 /// </para>
 /// </summary>
-internal static partial class InputCursors
+internal static class InputCursors
 {
     /// <summary><c>Microsoft.UI.Input.InputCursor</c> 的运行时类名，工厂按它取。</summary>
     private const string InputCursorClass = "Microsoft.UI.Input.InputCursor";
@@ -48,16 +48,10 @@ internal static partial class InputCursors
     {
         if (cursor == IntPtr.Zero) return null;
 
-        var name = IntPtr.Zero;
-        var factory = IntPtr.Zero;
+        if (!WinRtActivationFactory.TryOpen(InputCursorClass, StaticsInterop, out var factory)) return null;
 
         try
         {
-            if (WindowsCreateString(InputCursorClass, InputCursorClass.Length, out name) < 0) return null;
-
-            var interop = StaticsInterop;
-            if (RoGetActivationFactory(name, ref interop, out factory) < 0 || factory == IntPtr.Zero) return null;
-
             // 槽位 0-2 是 IUnknown，3-5 是 IInspectable，6 就是这个接口唯一的方法。
             var vtable = Marshal.ReadIntPtr(factory);
             var create = Marshal.GetDelegateForFunctionPointer<CreateFromHCursor>(
@@ -74,29 +68,10 @@ internal static partial class InputCursors
         }
         finally
         {
-            if (name != IntPtr.Zero) WindowsDeleteString(name);
-
-            if (factory != IntPtr.Zero)
-            {
-                var release = Marshal.GetDelegateForFunctionPointer<ComRelease>(
-                    Marshal.ReadIntPtr(Marshal.ReadIntPtr(factory), 2 * IntPtr.Size));
-                release(factory);
-            }
+            WinRtActivationFactory.Release(factory);
         }
     }
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     private delegate int CreateFromHCursor(IntPtr self, IntPtr cursor, out IntPtr result);
-
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate uint ComRelease(IntPtr self);
-
-    [LibraryImport("api-ms-win-core-winrt-string-l1-1-0.dll", StringMarshalling = StringMarshalling.Utf16)]
-    private static partial int WindowsCreateString(string source, int length, out IntPtr handle);
-
-    [LibraryImport("api-ms-win-core-winrt-string-l1-1-0.dll")]
-    private static partial int WindowsDeleteString(IntPtr handle);
-
-    [LibraryImport("api-ms-win-core-winrt-l1-1-0.dll")]
-    private static partial int RoGetActivationFactory(IntPtr className, ref Guid interfaceId, out IntPtr factory);
 }

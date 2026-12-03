@@ -72,6 +72,11 @@ internal static class Program
             MusicPlaybackTests.Register();
             return TestHarness.Run();
         }
+        if (args is ["media-session-fixture"])
+        {
+            MediaSessionTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["browse-identity-fixture"])
         {
             AggregateQueryTests.Register();
@@ -667,6 +672,7 @@ internal static class Program
         ActivationListenerTests.Register();
         PlaybackHttpTransportTests.Register();
         PlaybackTests.Register();
+        MediaSessionTests.Register();
         MusicPlaybackTests.Register();
         EpisodeRemovalTests.Register();
         MarkedWatchedSourceTests.Register();

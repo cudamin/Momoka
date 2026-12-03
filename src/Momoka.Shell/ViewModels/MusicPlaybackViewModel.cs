@@ -303,11 +303,22 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         if (OwnsPlayback) await _playback.CommandAsync(arguments);
     }
     internal void ToggleShuffle() { Shuffle = !Shuffle; _queue.Shuffle = Shuffle; }
-    internal void CycleRepeat()
+    internal void SetShuffle(bool enabled)
     {
-        _queue.Repeat = (MusicRepeat)(((int)_queue.Repeat + 1) % 3);
-        RepeatLabel = _queue.Repeat switch { MusicRepeat.All => "列表循环", MusicRepeat.One => "单曲循环", _ => "顺序播放" };
+        if (Shuffle == enabled) return;
+        Shuffle = enabled;
+        _queue.Shuffle = enabled;
     }
+    internal void CycleRepeat() => SetRepeat((MusicRepeat)(((int)_queue.Repeat + 1) % 3));
+    internal void SetRepeat(MusicRepeat repeat)
+    {
+        if (_queue.Repeat == repeat) return;
+        _queue.Repeat = repeat;
+        RepeatLabel = repeat switch { MusicRepeat.All => "列表循环", MusicRepeat.One => "单曲循环", _ => "顺序播放" };
+    }
+    internal bool CanSkipNext => _queue.HasNext;
+    internal bool CanSkipPrevious => _queue.HasPrevious;
+    internal MusicRepeat Repeat => _queue.Repeat;
     internal async Task ToggleFavoriteAsync()
     {
         if (_favoriteBusy || _queue.Index < 0 || !HasIntent) return;
