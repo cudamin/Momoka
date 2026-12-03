@@ -1,4 +1,18 @@
+## 2026-12-03 MP 资源卡片「更多来源」折叠栏（分支 doubao/mp-more-sources）
+
+- 用户令：附图报「修复 mp 的资源页面，卡片中没有更多来源折叠栏的问题」；要求新增工作树分支、本次任务在分支工作树中工作，动手前先读 `CLAUDE.md`；随后追加「查mp源码」。按网页端 TorrentCard 的同一发布跨站点折叠补齐。
+- 工作树 `C:\Users\89400\.doubao\worktrees\mp-more-sources`，分支 `doubao/mp-more-sources`，起点本地 `master`；未合并、未删除分支、未发布。
+- **上游依据。** `MoviePilot-Frontend` 默认分支 `v3`，HEAD `c630c799`（临时只读 clone，未进仓库）：`src/components/cards/TorrentCard.vue` 在 `more.length > 0` 时画底栏「更多来源 (N)」并打开 `TorrentMoreSourcesDialog`；`src/composables/useTorrentFilter.ts` 按 `pendingKey + match_status + meta_info.name + musicQuality + resource_pix + edition + resource_team + season_episode + size` 归组，`matchData.slice(1)` 进 `more`；弹窗逐行站点图标、站名、季集/优惠、体积、做种数和详情箭头，点行选中该站资源。
+- **根因。** 本地 Browser VM 已有 `MoviePilotResourceGrouping.Group` 与 `Groups`，但 `Apply()` 把排序后的全部资源平铺进 `Rows`，`Groups` 只更新、从未渲染，于是每站一张卡、没有折叠栏；旧文档 `docs/MoviePilot订阅.md` 还写着「每个站点的发布保留独立卡片」，本轮按用户令改成网页端口径。
+- **实现。** `MoviePilotResourceRow` 增加 `SiteInitial`、`More`/`MoreCount`/`MoreLabel`/`MoreVisibility`/`MoreAutomationName`/`MoreHint`/`SetMore`、`SourceHint`、`SourceStatusText`/`SourceStatusVisibility`。Browser VM 恢复 `_groups`（`RefreshResults` 建一次、跨排序复用），新增 `_visible`、`VisibleRows`、`VisibleResourcesChanged`、`ContainsVisibleRow`；`CountText` 按可见资源数计；`Apply()` 先按当前排序得到代表顺序，再按组把其余成员 `SetMore`，只把代表放进 `Rows`。AI 推荐订阅可见集合变化并失效旧索引，两处下载守卫改用 `ContainsVisibleRow`，折叠栏里的行仍可下载。XAML 底栏左侧新增 `MoreSources` 按钮（chevron + `MoreLabel`，透明底强调色，含深/浅主题悬停字典），右侧保留体积与详情方钮；身份待核对和过程状态移到发布时间行右侧，窄卡先裁发布时间。新增 `MoviePilotMoreSourcesDialog`（标题「其他来源」、关闭；行含站点首字块、站名、季集/优惠、状态、体积、做种数、详情；点行后收窗，再经 DispatcherQueue 打开该行的下载确认，避免两层 ContentDialog 同时存在）；`MoviePilotResourceBrowser` 增加 `OpenMoreSources(row)` 与 `ClosePopups()` 收口；`Styles.xaml` 注册 `EgDialogSurfaceStyle`；中英资源与 `ShellEnglish.json` 同步。
+- **有意差异。** 上游先按原始顺序归组再排卡片；本客户端先按当前排序排全部资源、再归组，代表卡跟随排序。上游拉 `site/icon/{site}` 站点图标；本客户端不新增取图请求与凭据路径，弹窗用站点首字占位。
+- **测试。** Shell 与测试工程 Release **0 警告 0 错误**；`Momoka.ResourceBrowserTests` **277/277**（新增 R-036 四条：跨站折卡与下载守卫、站点筛选后重算、中英标签、卡片/弹窗模板契约）；卡片模板结构 SHA 按新增折叠栏和状态行审核后由 `6E6594…` 更新为 `438BD7…`（先按结构审核到 `3D0D45…`，再因折叠栏 chevron 前景色微调复核到最终值）。`Momoka.Tests` 的 `emby-metadata-fixture`（DialogChrome）**64/64**、`local-media-layout-fixture`（Agreements/Layout）**30/30**，新弹窗根样式、弹窗单层约定、字号/颜色/句柄基线全部通过。
+- **探针。** `tools/probe-gate.ps1 -Section moviepilot -Screen 1` **37/38**（`artifacts/probes/20261203-184836-moviepilot`），唯一红是既有「主页媒体库与订阅混排」的轮播折叠阈值 `1128.8 → 0.0`，与本批无关。目标用例「MoviePilot 资源卡片、季集筛选和下载选项」通过：3 张卡 / 4 条可见资源、首卡 `More=[站点乙]`、折叠栏可见且有读屏名、弹窗清单接真实行、选「其他来源」行能打开下载确认并提交站点乙；实屏 `mp-resources-cards-screen.png`、`mp-more-sources-screen.png` 已目视（720 宽，底栏「更多来源 (1)｜2 GB｜ⓘ」，弹窗「其他来源」列出站点乙、2 GB、做种 12）。
+- **未验／边界。** 弹窗 420/520 窄宽、五套主题/高对比/跨 DPI、物理指针与读屏、真实 MoviePilot 服务器资源、发布件与实际播放均未验证；只完成分支内构建、测试与匿名探针。按偏好不合并、不删除分支，未对外发布。
+
 ## 2026-12-03 Windows 系统媒体控件（SMTC）音乐／视频适配（分支 doubao/smtc-media-session）
+
+
 
 - 用户令：先只读审查「SMTC 这个适配了吗」，结论是原先完全未适配；随后「可以，就按照说的优先级建议做，新增工作树分支，本次任务在分支工作树中工作」，按先音乐、后视频推进；完成后「验证，通过后合并」。
 - 范围：工作树 `C:\Users\89400\.doubao\worktrees\smtc\Momoka`，分支 `doubao/smtc-media-session`，起点 `master` `aa9f909`，接入提交 `bca2daa`；先并入 `master` `1f0cdcd`、`acd7bd3`，最终快进合入本地 `master` `d52544d`，未推送；分支与工作树保留，未删除。

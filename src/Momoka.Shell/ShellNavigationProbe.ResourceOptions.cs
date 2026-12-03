@@ -32,8 +32,10 @@ internal sealed partial class ShellNavigationProbe
             view.Attach(service, fixture.Launcher);
             await view.SearchAsync("测试资源");
             var browser = view.ViewModel.Browser;
+            Require(browser.Rows.Count == 3 && browser.VisibleRows.Count == 4,
+                "同发布跨站点没有折成一张卡，或筛选范围丢掉了组内来源");
             var first = browser.Rows[0];
-            Require(browser.Rows.Count == 4, "跨站点资源卡片没有逐条保留");
+            Require(first.More.Count == 1 && first.More[0].Resource.SiteName == "站点乙", "卡片没有列出同发布的其它站点");
             var list = Get<MoviePilotResourceBrowser>(view, "Browser");
             await LayoutAsync(view);
             var seasons = Get<MoviePilotResourceFacetPicker>(list, "SeasonFilter");
@@ -91,6 +93,18 @@ internal sealed partial class ShellNavigationProbe
                 "资源卡仍在画下载按钮");
             await SaveProbeScreenAsync("mp-resources-cards-screen.png");
 
+            var moreButton = Descendants(list).OfType<Button>().FirstOrDefault(button =>
+                button.Name == "MoreSources" && button.Visibility == Microsoft.UI.Xaml.Visibility.Visible);
+            Require(moreButton is { Visibility: Microsoft.UI.Xaml.Visibility.Visible } &&
+                AutomationProperties.GetName(moreButton).Contains("其他来源", StringComparison.Ordinal), "折叠栏没有显示或没有读屏名称");
+            var moreDialog = list.OpenMoreSources(first);
+            Require(moreDialog is not null, "点折叠栏没有打开其他来源");
+            await LayoutAsync(moreDialog!);
+            Require(moreDialog!.Rows.Count == 1 && ReferenceEquals(moreDialog.Rows[0], first.More[0]), "弹窗清单不是这一组的其余站点");
+            await SaveProbeScreenAsync("mp-more-sources-screen.png", PopupContaining(moreDialog));
+            moreDialog.Hide();
+            await UntilAsync(() => list.MoreSourcesDialog is null);
+
             var row = browser.Rows[1];
             Require(list.OpenDownload(row), "点卡片没有开始下载确认");
             var cancelled = row.DownloadCommand.ExecutionTask!;
@@ -100,9 +114,13 @@ internal sealed partial class ShellNavigationProbe
             await cancelled;
             Require(server.Downloads.Count == 0 && row.State == MoviePilotDownloadState.Idle, "取消下载仍提交或锁住行");
 
-            Require(list.OpenDownload(row), "第二次点卡片没有开始下载确认");
-            var submitted = row.DownloadCommand.ExecutionTask!;
+            var submitDialog = list.OpenMoreSources(first);
+            Require(submitDialog is not null, "折叠栏没有打开其他来源");
+            await LayoutAsync(submitDialog!);
+            var submitRow = submitDialog!.Rows[0];
+            Require(submitDialog.ChooseSource(submitRow), "其他来源行没有开始下载确认");
             dialog = await DownloadDialogAsync();
+            var submitted = submitRow.DownloadCommand.ExecutionTask!;
             await UntilAsync(() => !dialog.ViewModel.Busy);
             Require(dialog.ViewModel.CanSubmit && Get<StackPanel>(dialog, "DownloadAdvanced").Visibility == Microsoft.UI.Xaml.Visibility.Collapsed,
                 "默认下载不应要求修改识别，高级选项应默认收起");
@@ -174,7 +192,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             InvokeDialog(dialog, "PrimaryButton");
             await submitted;
-            Require(server.Downloads.Count == 1 && row.State == MoviePilotDownloadState.Done, "确认未提交到假下载器");
+            Require(server.Downloads.Count == 1 && submitRow.State == MoviePilotDownloadState.Done, "确认未提交到假下载器");
             var body = server.Downloads[0];
             Require(body.GetProperty("downloader").GetString() == "下载器乙" &&
                 body.GetProperty("save_path").GetString() == "rclone:/media/动画" &&
@@ -182,7 +200,7 @@ internal sealed partial class ShellNavigationProbe
                 body.GetProperty("media_in").GetProperty("media_source").GetString() == "anilist" &&
                 body.GetProperty("media_in").GetProperty("media_id").GetString() == "74", "下载选项、核对媒体或跨站点资源传错");
 
-            var custom = browser.Rows[3];
+            var custom = browser.Rows[2];
             Require(list.OpenDownload(custom), "卡片第三次点击没有开始下载确认");
             var customTask = custom.DownloadCommand.ExecutionTask!;
             dialog = await DownloadDialogAsync();
@@ -194,7 +212,7 @@ internal sealed partial class ShellNavigationProbe
                 server.Downloads[1].GetProperty("save_path").GetString() == "/downloads/custom path", "默认下载器或自定义路径未正确提交");
 
             server.PendingChoices = Pending<bool>();
-            var pendingRow = browser.Rows[2];
+            var pendingRow = browser.Rows[1];
             Require(list.OpenDownload(pendingRow), "卡片第四次点击没有开始下载确认");
             var pending = pendingRow.DownloadCommand.ExecutionTask!;
             dialog = await DownloadDialogAsync();
