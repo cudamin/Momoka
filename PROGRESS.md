@@ -1,4 +1,13 @@
-## 2026-12-05 弹窗表面统一与识别表对齐 Emby 网页端（514a 分支，待合并）
+## 2026-12-05 MoviePilot 六项与弹窗统一批次合入 master
+
+- 用户令「没验证的记到交付里，合并到主树」。本地 `master` 从 `14da8ab` 通过合并提交 `43275bd` 纳入分支 `codex/mp-client-completion` 最终提交 `6d411fc`，共 11 个分支提交、146 个文件（+5230/−1613）；合并结果树 `907f50a4b72cf21f69d78fd6fb7b8fa1d28aebec`。未推送。
+- 冲突只在两份台账：`PROGRESS.md` 与 `docs/待交付批次.md`，两侧记录按时间并排保留。分支原编号 201／202 与 master 已有的架构批次 201 重号，按台账规则顺延为 202（MoviePilot 六项）与 203（弹窗统一），并同步改掉 `PROGRESS` 里「批次 201」的引用；架构批次仍为 201。
+- 合并前先补全交付边界：识别表与统一弹窗只验到分支快照和匿名夹具，合并后需重跑的完整闸门、受影响分区、真实服务与播放、主题与无障碍、窗口宽度档位和失败路径已逐项写进批次 202／203，避免合并后被当作已验。
+- 关键证据归档主树 `artifacts/mp-client-completion-merge-43275bd/`：`metadata` 11/11、`moviepilot` 37/38、`moviepilot-client-features` 7/7 与 6/6、两次静态质量报告，共 554 个文件、71,031,915 字节，逐文件 SHA-256 清单见该目录 `manifest.json`。归档不代表主树运行验收。
+- 合并后只做了编译自检：主树缺 `obj/project.assets.json`，带还原编译 Shell x64 Release 与主测试，两处均 0 警告 0 错误（`work/merge-build-shell.txt`、`work/merge-build-tests.txt`）。未跑单测、探针、发布或闸门，不把编译通过当作交付结论。
+- 分支 `codex/mp-client-completion`、工作树 `C:\Users\89400\.codex\worktrees\514a\Momoka`、桌面 `MP功能补齐.lnk` 与本地体验件保留：快捷方式指向该工作树的 `artifacts/desktop-preview/publish/win-x64`，统一交付发布主树前删除会让体验入口失效。待统一验证通过、主树发布后再按规则清理分支、工作树与快捷方式。
+
+## 2026-12-05 弹窗表面统一与识别表对齐 Emby 网页端（514a 分支，已合入 master）
 
 - **范围与位置。** 工作树 `C:\Users\89400\.codex\worktrees\514a\Momoka`，分支 `codex/mp-client-completion`（起点 `b9591c7`）。按交接单完成弹窗统一：全应用派生 `ContentDialog` 收成一条 `EgDialogSurfaceStyle`（正文与底栏同用 `EgSurfaceBrush` 实心面、`ContentDialogPadding=24`、标题间距 12、底栏间距 24、`EgCardCornerRadius` 圆角，主／次／关闭三颗统一走 `EgDialogPrimaryButtonStyle` 与 `EgDialogSecondaryButtonStyle`）。新增 `Views/DialogFooter.cs` 附加行为：`Opened`/`Loaded` 时把模板 `CommandSpace` 里那三颗键的 `MinHeight=32`、`Padding=11,5,11,6`、主键半粗字写成**本地值**，压过 `DefaultButton="Primary"` 时框架 `PrimaryAsDefaultButton` VisualState 换上的内置 `AccentButtonStyle` —— 那一颗实测矮 1 DIP、整行下移 1 DIP。
 - **识别表（用户 2026-12-05 两条令）。** 底栏只留「搜索」「关闭」（「移除识别」不在这张表里，详情「更多」菜单那条 `ResetMetadataAsync` 命令仍在，未改调用点）；按 Emby 网页端补 IMDb / TheMovieDb / TheTVDB 三格标识符与各自官网（`ItemIdentify.Fields` 固定三家在前，服务器多答的接后，答空也照摆），关闭键文案改「关闭／Close」；宽度随窗口：`Opened` 时按 `XamlRoot.Size` 给正文 `MinWidth`（弹窗 560–960，窗口 1100 时约 960），并跟 `XamlRoot.Changed` 收放，窄窗不顶出屏幕。
@@ -9,7 +18,7 @@
 - **本地体验件。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP功能补齐`：桌面体验验证通过，549 文件／197.6 MB，资源、许可与依赖校验通过（libmpv 省略）；产物 `artifacts/desktop-preview/publish/win-x64`，`Momoka.exe` 文件版本 0.3.8.0，SHA-256 `BABDB2ED81A1970570D41C94A3FE1BF5E9D19203560D3DA1910461F83E638C3E`，`Momoka.dll` `DD0D4EBE85A9C143563DE98DC49B873F27EEFD0A7EA83DF1E2A9865F533AD262`。建快捷方式那一步被安全策略拦下（禁止实例化 `WScript.Shell` COM），发布脚本因此退出 1；桌面 `MP功能补齐.lnk` 原本就指向同一路径，二进制回读确认目标仍为 `...\artifacts\desktop-preview\publish\win-x64\Momoka.exe`，打开即是本轮新产物，未重写 `.lnk`。
 - **待验与边界。** 未推送。① 整合后完整闸门 1–4：分支证据不替代 master 整合代码（含架构修复）的重跑。② `moviepilot` 38 项整合后复核；唯一红「主页媒体库与订阅混排」轮播折叠阈值与主树 0.3.8 同句同读数（既有环境红，不算通过）；媒体管理卡片曾读到 0 尺寸，两次全量通过但根因未定位。③ 真实服务：真实 MoviePilot（含第二存储实例写入）与真实 Emby／Jellyfin 的识别搜索与落地、详情「更多」→「移除识别」真机往返、真实标识符字段（答空／多答）、字幕真实下载。④ 真实播放与 libmpv：本批无播放改动，闸门 3 未跑，主树发布与 `Momoka.lnk` 回读未做。⑤ 主题：识别表有六套主题截图，其余弹窗仅 emby-dark；高对比、跨 DPI／缩放、键盘 Tab 次序、Narrator／读屏、物理键鼠与触屏未验。⑥ 识别表宽度只验一档窗口（1200×900），超宽屏、窗口窄于 640、多显示器与 125%／150% 缩放未验。⑦ 超时、限流、离线、鉴权失效等失败路径只有匿名替身与离线夹具证据。分支、工作树与本地体验件保留。
 
-## 2026-12-04 MoviePilot 客户端六项补齐（514a 分支，待合并）
+## 2026-12-04 MoviePilot 客户端六项补齐（514a 分支，已合入 master）
 
 - **范围与位置。** 用户指定接手 `C:\Users\89400\.codex\worktrees\514a\Momoka`，分支 `codex/mp-client-completion`，起点 `315a2aefa6a0d5c98526cafe62d98295b286d85f`。保留并完成已有未提交实现：多存储实例、搜索诊断、按日订阅活动、洗版进度、二步验证码、影视更多菜单 MP 字幕搜索。明确不做整理队列浏览和下载任务进度／管理。本批为日常功能开发，未要求合并或远端发行。
 - **正常入口与行为。** 媒体更多菜单 → 手动整理：同一路径跨实例须选存储，匹配、预览、确认沿用实例编号；取消零写入，确认匿名第二实例仅提交一次。资源搜索 → 搜索诊断：空结果可查看站点事实、排除分类、规则异常；续页保留失败重试，旧服务隐藏缺失诊断。订阅卡更多 → 订阅活动：本地日界线、各日游标、展开收起、失败重试和刷新保留已读页；手动刷新收到完整列表时同步清理失效活动。订阅墙 → 洗版卡：已下载和已洗版分别取值，缺值未知，恢复普通订阅时回原进度。
