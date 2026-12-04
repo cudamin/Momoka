@@ -56,7 +56,7 @@ internal static class CollectionManagementTests
             using var fixture = new CollectionFixture(MediaServerKind.Emby);
             fixture.Movie.CanEditItems = true;
             fixture.Transport.Fail("Collections/set/Items", HttpStatusCode.Unauthorized)
-                .When("Collections/set/Items", () => fixture.Replace(false));
+                .When("Collections/set/Items", () => fixture.Replace(false, "renewed-collection-fixture"));
             Assert.Throws<UnauthorizedAccessException>(() => Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, default).GetAwaiter().GetResult());
             Assert.Equal(1, fixture.Transport.Count("Collections/set/Items"));
         });
@@ -166,7 +166,7 @@ internal static class CollectionManagementTests
         {
             using var fixture = new CollectionFixture();
             fixture.Transport.Fail("Collections/set/Items", HttpStatusCode.Unauthorized)
-                .When("Collections/set/Items", () => fixture.Replace(false));
+                .When("Collections/set/Items", () => fixture.Replace(false, "renewed-collection-fixture"));
             Assert.Throws<UnauthorizedAccessException>(() => Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, CancellationToken.None).GetAwaiter().GetResult());
             Assert.Equal(1, fixture.Transport.Count("Collections/set/Items"), "旧请求失败后不能用降权客户端再写一次");
         });
@@ -175,7 +175,7 @@ internal static class CollectionManagementTests
         {
             using var fixture = new CollectionFixture();
             fixture.Transport.Sequence("Collections/set/Items", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, ""))
-                .When("Collections/set/Items", () => fixture.Replace(true));
+                .When("Collections/set/Items", () => fixture.Replace(true, "renewed-collection-fixture"));
             Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, CancellationToken.None).GetAwaiter().GetResult();
             Assert.Equal(2, fixture.Transport.Count("Collections/set/Items"));
             Assert.True(fixture.Transport.SentTo("Collections/set/Items").All(sent => sent.Url.EndsWith("?Ids=movie", StringComparison.Ordinal)));
@@ -393,7 +393,15 @@ internal static class CollectionManagementTests
             Movie = Source.Bind(new EmbyItem { Id = "movie", Type = EmbyItemType.Movie });
         }
 
-        public void Replace(bool permission) => Session.ReplaceClient(Source, Source.CurrentConnection with { CanManageCollections = permission });
+        public void Replace(bool permission, string? refreshedToken = null)
+        {
+            var connection = Source.CurrentConnection;
+            Session.ReplaceClient(Source, connection with
+            {
+                CanManageCollections = permission,
+                AccessToken = refreshedToken ?? connection.AccessToken
+            });
+        }
         public void Revoke()
         {
             _sources.Remove(Source.Key);

@@ -100,6 +100,7 @@ public sealed class EmbySessionScope
         public object UserStateOwner { get; } = new();
         public long UserStateRevision;
         public EmbyClient Client { get; set; } = client;
+        public long AuthenticationRevision { get; set; }
         public long PermissionRevision { get; set; }
         public ServerProfile Server { get; } = server;
         public AccountProfile Account { get; } = account;
