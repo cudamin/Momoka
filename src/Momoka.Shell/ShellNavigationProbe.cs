@@ -91,6 +91,12 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            await CaseAsync("MoviePilot 二步验证正常控件与会话复用", MoviePilotTwoFactorAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 整理选择同路径的不同存储实例", MoviePilotStorageInstancesAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 更多菜单字幕搜索与断线保护", MoviePilotSubtitleMenuAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 搜索诊断与分页恢复", MoviePilotSearchDiagnosticsAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 订阅活动按天浏览", MoviePilotSubscriptionActivityDaysAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 洗版与下载进度分开显示", MoviePilotSubscriptionUpgradeProgressAsync, 25, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90, section: ShellProbeSections.Library);

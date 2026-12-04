@@ -27,7 +27,7 @@ $script:screenActual = ''
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
     'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'detail-cards', 'person',
-    'search', 'moviepilot', 'moviepilot-resources', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
+    'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
     'local-media', 'music', 'motion', 'fnnas-subtitles'
 )
@@ -36,7 +36,7 @@ $profiles = @{
     'ui' = @('shell', 'settings', 'shortcuts', 'library', 'detail-cards', 'person', 'search',
         'covers', 'favorites', 'moviepilot', 'moviepilot-resources', 'calendar', 'local-media', 'materials')
     'library' = @('library', 'detail-cards', 'person', 'search', 'covers', 'favorites')
-    'moviepilot' = @('moviepilot', 'moviepilot-resources', 'calendar')
+    'moviepilot' = @('moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar')
     'local-media' = @('local-media')
     'player' = @('playback', 'performance')
     'settings' = @('settings', 'shortcuts', 'materials')
