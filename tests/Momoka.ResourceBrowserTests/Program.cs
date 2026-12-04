@@ -42,6 +42,7 @@ internal static class Program
         if (args is [_, "detail-search"]) return Run();
         SearchSitePreferenceTests.Register();
         SearchProgressTests.Register();
+        SearchDiagnosticsTests.Register();
         SiteGridContractTests.Register(sourceRoot);
         if (args is [_, "search-sites"]) return Run();
         CachedSearchTests.Register();

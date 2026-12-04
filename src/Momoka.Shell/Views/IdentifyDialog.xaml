@@ -2,14 +2,16 @@
 <!--
   「识别」：把一个条目对到刮削源上的某一条记录（Emby 网页端 components/itemidentifier 那一张）。
 
-  照网页端的样子分几段，同一张对话框里换：① 搜索条件 → ② 搜索结果 → ③ 落哪一条，另加一段 ④ 移除识别的那句
-  问话。几段都在这一个 ScrollViewer 里，靠 Visibility 换 —— 开几张 ContentDialog 是不行的（WinUI 同时只允许
-  一张），而开一张再关一张会让用户填过的东西全丢掉。
+  照网页端的样子分几段，同一张对话框里换：① 搜索条件 → ② 搜索结果 → ③ 落哪一条。几段都在这一个
+  ScrollViewer 里，靠 Visibility 换 —— 开几张 ContentDialog 是不行的（WinUI 同时只允许一张），而开一张再关
+  一张会让用户填过的东西全丢掉。
 
-  **按钮就是这张表自己底栏上的三颗**（主、次、关闭），不再在正文末尾另起一行：2026-11-28 用户令
-  「移除识别页面的移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」。底栏那三颗是系统弹窗自带的位置和
-  尺寸（32 高、4 DIP 圆角），也就是「取消」那一颗的邻居，而正文比窗口高的时候只有正文滚、底栏不动。
-  一次只露该露的那两颗、每段写什么字，见 IdentifyDialog.ShowStage。
+  **填条件那一段底栏只有「搜索」和「关闭」两颗**（2026-12-05 用户令：这张表里不再有「移除识别」，那件事在
+  详情「更多」菜单上有自己的一条命令）。底栏那几颗是系统弹窗自带的位置和尺寸（32 高、4 DIP 圆角），正文比
+  窗口高的时候只有正文滚、底栏不动。每段写什么字、露哪几颗，见 IdentifyDialog.ShowStage。
+
+  标识符那几格照网页端摆 IMDb / TheMovieDb / TheTVDB 三家（每家下面挂官网），服务器多答的接在后面 ——
+  见 ItemIdentify.Fields。
 
   每一条规则（哪几种条目能识别、标签怎么写、什么时候不该问）都在 Core 的 ItemIdentify 里；这个文件只决定
   它们长什么样、按什么次序出现。
@@ -25,24 +27,14 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
-            <!-- The framework adds a top-only overlay; keep the complete library window on the sidebar color. -->
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{ThemeResource SystemColorWindowColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
-            <!-- 比默认的 548 宽一档：一屏结果要排得下三张海报，标识符那几格也不至于挤成一列。 -->
-            <x:Double x:Key="ContentDialogMaxWidth">720</x:Double>
+            <!-- 宽度上限放到 1000（2026-12-05 用户令「识别页面不够宽」）；实际宽度由 IdentifyDialog.ApplyBodyWidth
+                 按窗口宽度给正文下限：窗口 1100 时约 960、窗口 760 时约 680，再窄也不低于 560。 -->
+            <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
 
     <ScrollViewer
+        x:Name="Body"
         HorizontalScrollBarVisibility="Disabled"
         HorizontalScrollMode="Disabled"
         VerticalScrollBarVisibility="Auto">
@@ -80,16 +72,7 @@
                 <StackPanel x:Name="ProviderFields" Spacing="{StaticResource EgSpaceM}" />
             </StackPanel>
 
-            <!-- ② 移除识别那一句问话。**不可撤销**，所以和搜索表单分开一段，问清楚再动手；
-                 那一句问话不另开一张 ContentDialog —— WinUI 同时只让开一张。 -->
-            <StackPanel x:Name="ConfirmArea" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
-                <TextBlock
-                    x:Name="ConfirmText"
-                    Style="{StaticResource EgBodyStyle}"
-                    TextWrapping="Wrap" />
-            </StackPanel>
-
-            <!-- ③ 搜索结果 -->
+            <!-- ② 搜索结果 -->
             <StackPanel x:Name="ResultsArea" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
                 <TextBlock x:Uid="IdentifyDialog_Localization3" Style="{StaticResource EgSectionTitleStyle}" Text="搜索结果" />
                 <TextBlock x:Uid="IdentifyDialog_NoResults"
@@ -154,7 +137,7 @@
                 </ItemsControl>
             </StackPanel>
 
-            <!-- ④ 落哪一条 -->
+            <!-- ③ 落哪一条 -->
             <StackPanel x:Name="ApplyArea" Spacing="{StaticResource EgSpaceM}" Visibility="Collapsed">
                 <TextBlock
                     x:Name="ChosenName"

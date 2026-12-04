@@ -144,6 +144,7 @@ namespace Momoka.Shell.Views
         internal Microsoft.UI.Xaml.Controls.AutoSuggestBox MediaIdBox { get; } = new();
         internal Microsoft.UI.Xaml.Controls.ComboBox TargetPathBox { get; } = new();
         internal Microsoft.UI.Xaml.Controls.ComboBox TargetStorageBox { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.TextBlock TargetStorageLabel { get; } = new() { Text = "目的存储" };
         internal Microsoft.UI.Xaml.Controls.ComboBox SourceBox { get; } = new();
         internal Microsoft.UI.Xaml.Controls.ComboBox HistoryBox { get; } = new();
         internal Microsoft.UI.Xaml.Controls.TextBlock HistorySummary { get; } = new();
@@ -237,6 +238,16 @@ namespace Momoka.Shell.Views
         internal void FixtureSelectHistory() => OnHistoryChanged(HistoryBox, new Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs());
         internal MoviePilotTransferRequest FixtureRequest => Request;
         internal void FixtureApplyMatch() => OnUseMatchedPath(this, new Microsoft.UI.Xaml.RoutedEventArgs());
+        internal void FixtureStorage(int index)
+        {
+            TargetStorageBox.SelectedIndex = index;
+            OnStorageChanged(TargetStorageBox, new Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs());
+        }
+        internal void FixtureDirectory(string choice)
+        {
+            TargetPathBox.SelectedItem = choice;
+            OnDirectoryChanged(TargetPathBox, new Microsoft.UI.Xaml.Controls.SelectionChangedEventArgs());
+        }
         internal void FixtureFromHistory(bool enabled)
         {
             FromHistoryToggle.IsOn = enabled;

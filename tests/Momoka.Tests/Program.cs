@@ -544,6 +544,12 @@ internal static class Program
             BangumiRatingTests.Register();
             return TestHarness.Run();
         }
+        if (args is ["moviepilot-client-features-fixture"])
+        {
+            MoviePilotTwoFactorTests.Register();
+            MoviePilotSubtitleQueryTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["moviepilot-login-redirect-fixture"])
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;

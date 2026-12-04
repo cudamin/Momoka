@@ -689,7 +689,15 @@ internal sealed partial class ShellNavigationProbe
             { new { title = "测试电影", type = "电影", media_source = "themoviedb", media_id = "123", tmdb_id = 123 } }));
             if (path.Contains("search/title?", StringComparison.Ordinal) || path.Contains("search/media/", StringComparison.Ordinal))
                 return PendingResource?.Task ?? Task.FromResult(Json(Array.Empty<object>()));
-            throw new InvalidOperationException("非搜索请求");
+            // 外壳自己的可用性轮询也会打到这台夹具（进树那一刻就开始）：正常答掉，别让它变成夹具异常。
+            // 以前弹层开在第二扇窗里，轮询不经过这里；弹层搬进主窗（2026-12-04）之后就成了必答项。
+            if (path.EndsWith("user/current", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { is_active = true, is_superuser = false }));
+            if (path.EndsWith("system/global/user", StringComparison.Ordinal))
+                return Task.FromResult(Json(new { AI_AGENT_ENABLE = false }));
+            // 其余路径一律 404：夹具里抛异常会被外壳的 async void 轮询接成宿主崩溃（0xC000027B），
+            // 而产品面对 404 本来就有自己的失败处理。
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
         }
     }
 }

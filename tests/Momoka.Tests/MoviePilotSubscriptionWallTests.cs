@@ -56,6 +56,18 @@ internal static class MoviePilotSubscriptionWallTests
         WallSort();
         WallOptionsAndLabels();
         WallCardMetrics();
+        Test("订阅洗版进度：按服务端完成集数，下载数与缺失值保持独立", () =>
+        {
+            var item = Subscription(1, total: 6, lack: 2, completed: 1, bestVersion: 1);
+            Assert.Equal("4 / 6 集", item.ProgressCount);
+            Assert.Equal(4, item.DownloadedEpisodes);
+            Assert.Equal(1, item.UpgradeCompletedEpisodes);
+            Assert.Null(Subscription(1, total: 6, completed: 2, bestVersion: 1).DownloadedEpisodes);
+            Assert.Null(Subscription(1, total: 6, lack: 0, bestVersion: 1).UpgradeCompletedEpisodes);
+            Assert.Null(Subscription(1, total: 6, lack: 0, completed: -1, bestVersion: 1).UpgradeCompletedEpisodes);
+            Assert.Equal(6, Subscription(1, total: 6, lack: 0, completed: 7, bestVersion: 1).UpgradeCompletedEpisodes);
+            Assert.Null(Subscription(1, total: 6, lack: 1, completed: 3).UpgradeCompletedEpisodes);
+        });
     }
 
     private static void StageAndLabel()

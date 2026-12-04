@@ -107,15 +107,19 @@ public sealed partial class MoviePilotClient : IDisposable
         Uri apiBase,
         string username,
         string password,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? oneTimeCode = null)
     {
         if (string.IsNullOrWhiteSpace(username)) throw new MoviePilotException("请填写 MoviePilot 用户名");
         if (string.IsNullOrEmpty(password)) throw new MoviePilotException("请填写 MoviePilot 密码");
+        oneTimeCode = oneTimeCode?.Trim();
+        if (!string.IsNullOrEmpty(oneTimeCode) && (oneTimeCode.Length != 6 || !oneTimeCode.All(char.IsAsciiDigit)))
+            throw new MoviePilotException("请输入身份验证器中的六位验证码");
         if (_origin is null)
         {
             var connection = CreateConnection(apiBase);
             Volatile.Write(ref _directConnection, connection);
-            var session = await connection.SignInAsync(apiBase, username, password, cancellationToken).ConfigureAwait(false);
+            var session = await connection.SignInAsync(apiBase, username, password, cancellationToken, oneTimeCode).ConfigureAwait(false);
             var key = (new Uri(apiBase.GetLeftPart(UriPartial.Authority) + "/"), session.AccessToken);
             lock (_directGate)
             {
@@ -128,13 +132,12 @@ public sealed partial class MoviePilotClient : IDisposable
         }
 
         var url = MoviePilotAddress.Combine(apiBase, TokenPath);
+        var form = new Dictionary<string, string> { ["username"] = username.Trim(), ["password"] = password };
+        // MoviePilot ecc01f5, login.py: otp_password is a form field; never persist or put it in the URL.
+        if (!string.IsNullOrEmpty(oneTimeCode)) form["otp_password"] = oneTimeCode;
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
-            Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["username"] = username.Trim(),
-                ["password"] = password
-            })
+            Content = new FormUrlEncodedContent(form)
         };
 
         // 只读头便拒绝 30x，不等代理的跳转正文；ResponseHeadersRead 不包含正文超时，故为登录
@@ -168,12 +171,12 @@ public sealed partial class MoviePilotClient : IDisposable
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                // The server only returns this challenge after validating the password. Keep the
-                // configured credentials and direct the user to its supported login flow.
+                // The server only returns this challenge after validating the password.
                 if (response.Headers.TryGetValues("X-MFA-Required", out var challenge)
                     && challenge.Any(value => value.Equals("true", StringComparison.OrdinalIgnoreCase)))
-                    throw new MoviePilotException("此账号需要二次验证，当前连接方式尚不支持验证码；请在 MoviePilot 网页端核对登录方式", response.StatusCode);
-                throw new MoviePilotException("用户名或密码不正确", response.StatusCode);
+                    throw new MoviePilotTwoFactorRequiredException();
+                throw new MoviePilotException(string.IsNullOrEmpty(oneTimeCode)
+                    ? "用户名或密码不正确" : "用户名、密码或验证码不正确，请输入新的验证码重试", response.StatusCode);
             }
 
             throw new MoviePilotException(

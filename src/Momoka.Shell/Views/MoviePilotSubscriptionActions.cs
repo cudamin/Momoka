@@ -51,7 +51,8 @@ internal static class MoviePilotSubscriptionActions
     {
         if (owner.XamlRoot is not { } root || !owns() || !service.Available) return;
         using var vm = new MoviePilotSubscriptionActionsViewModel();
-        vm.Attach(service, subscription, owns, history);
+        vm.Attach(service, subscription, owns);
+        MoviePilotSubscriptionActivityView? activityView = null;
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(Text(subscription.Media.Display));
         var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
@@ -122,89 +123,8 @@ internal static class MoviePilotSubscriptionActions
         }
         else if (title == "订阅活动")
         {
-            var filters = new WrapRow { Spacing = 12 };
-            var days = new ComboBox { Header = UiText.Translate("时间范围"), ItemsSource = new[] { "最近 7 天", "最近 30 天", "全部" }.Select(UiText.Translate).ToArray(), SelectedIndex = 0, MinWidth = 140 };
-            var kind = new ComboBox { Header = UiText.Translate("活动类型"), ItemsSource = new[] { "全部", "创建", "订阅更新", "状态变更", "完成", "刷新", "搜索" }.Select(UiText.Translate).ToArray(), SelectedIndex = 0, MinWidth = 140 };
-            // WinUI Gallery (6de91fe), Samples/CalendarDatePicker/CalendarDatePickerPage.xaml (Header/Placeholder); Learn Calendar date picker (2026-12-01) documents Date/DateChanged.
-            var date = new CalendarDatePicker { Header = UiText.Translate("指定日期"), MinWidth = 180, PlaceholderText = UiText.Translate("选择日期") };
-            Id(days, "SubscriptionActivityDays"); Id(kind, "SubscriptionActivityKind"); Id(date, "SubscriptionActivityDate");
-            var retry = Button(UiText.Translate("刷新"), "SubscriptionActivityRefresh");
-            filters.Children.Add(days); filters.Children.Add(date); filters.Children.Add(kind); filters.Children.Add(retry);
-            panel.Children.Add(filters);
-            var rows = new StackPanel { Spacing = 8 };
-            var empty = Text(UiText.Translate("暂无订阅活动。"), "SubscriptionActivityEmpty");
-            var more = Button(UiText.Translate("加载更多"), "SubscriptionActivityMore");
-            panel.Children.Add(empty); panel.Children.Add(rows); panel.Children.Add(more);
-            var kinds = new string?[] { null, "created", "updated", "status", "completed", "refresh", "search" };
-            var detailButtons = new List<Button>();
-            async Task Read(bool next)
-            {
-                if (vm.Busy) return;
-                if (!next) { rows.Children.Clear(); detailButtons.Clear(); }
-                DateOnly? selectedDate = date.Date is { } picked ? DateOnly.FromDateTime(picked.DateTime) : null;
-                int? period = selectedDate is not null ? null : days.SelectedIndex switch { 0 => 7, 1 => 30, _ => (int?)null };
-                await vm.LoadActivityAsync(period, kinds[Math.Max(0, kind.SelectedIndex)], next, selectedDate);
-                foreach (var activity in vm.Activities.Skip(rows.Children.Count))
-                {
-                    var content = new StackPanel { Spacing = 8 };
-                    content.Children.Add(Text(activity.Summary));
-                    var details = Text("");
-                    var load = Button(UiText.Translate("查看详情"), "SubscriptionActivityDetails");
-                    load.Click += async (_, _) =>
-                    {
-                        var value = await vm.LoadDetailsAsync(activity);
-                        if (value is null) return;
-                        details.Text = string.IsNullOrWhiteSpace(value) ? UiText.Translate("暂无详细记录。") : value;
-                        load.Visibility = Visibility.Collapsed;
-                    };
-                    detailButtons.Add(load); content.Children.Add(load); content.Children.Add(details);
-                    var row = new Expander
-                    {
-                        Header = activity.Title + " · " + activity.StartedAt?.ToLocalTime().ToString("MM-dd HH:mm"),
-                        Content = content,
-                        HorizontalAlignment = HorizontalAlignment.Stretch,
-                        HorizontalContentAlignment = HorizontalAlignment.Stretch
-                    };
-                    Id(row, "SubscriptionActivityRow"); rows.Children.Add(row);
-                }
-                sync();
-            }
-            sync = () =>
-            {
-                days.IsEnabled = retry.IsEnabled = more.IsEnabled = !vm.Busy;
-                date.IsEnabled = kind.IsEnabled = !vm.Busy;
-                foreach (var button in detailButtons) button.IsEnabled = !vm.Busy;
-                more.Visibility = vm.HasMore ? Visibility.Visible : Visibility.Collapsed;
-                empty.Visibility = vm.IsReady && !vm.Busy && !vm.NoticeOpen && vm.Activities.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            };
-            var changingDate = false;
-            days.SelectionChanged += async (_, _) =>
-            {
-                if (changingDate) return;
-                if (date.Date is not null)
-                {
-                    changingDate = true;
-                    date.Date = null;
-                    changingDate = false;
-                }
-                await Read(false);
-            };
-            date.DateChanged += async (_, _) =>
-            {
-                if (changingDate) return;
-                if (date.Date is not null && days.SelectedIndex != 2)
-                {
-                    changingDate = true;
-                    days.SelectedIndex = 2;
-                    changingDate = false;
-                }
-                await Read(false);
-            };
-            kind.SelectionChanged += async (_, _) => await Read(false);
-            retry.Click += async (_, _) => await Read(false);
-            more.Click += async (_, _) => await Read(true);
-            dialog.Opened += async (_, _) => await Read(false);
-            sync();
+            activityView = new(dialog, scroll, service, subscription, owns, history);
+            panel.Children.Add(activityView.Root);
         }
         else
         {
@@ -231,7 +151,7 @@ internal static class MoviePilotSubscriptionActions
             retry.Click += async (_, _) => await Read();
             dialog.Opened += async (_, _) => await Read();
         }
-        void Invalidate() { vm.Cancel(); dialog.Hide(); }
+        void Invalidate() { activityView?.Dispose(); vm.Cancel(); dialog.Hide(); }
         void Unloaded(object sender, RoutedEventArgs args) => Invalidate();
         void AvailabilityChanged(object? sender, EventArgs args)
         {
@@ -246,6 +166,7 @@ internal static class MoviePilotSubscriptionActions
             service.AvailabilityChanged -= AvailabilityChanged;
             owner.Unloaded -= Unloaded;
             root.Changed -= SizeChanged;
+            activityView?.Dispose();
             vm.Cancel();
         }
     }

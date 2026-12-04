@@ -21,7 +21,7 @@ internal static class Program
                         try { await (identify ? probe.IdentifyForFixtureAsync() : probe.FnNasForFixtureAsync()); }
                         catch (Exception failure) { error = failure; }
                         Assert.Equal(captureFailure, error is IOException, "截图失败不能冒成功；finally必须结清在飞保存后退出");
-                        Assert.Equal(captureFailure || !identify ? 2 : 4, probe.Captures);
+                        Assert.Equal(2, probe.Captures);
                     });
                 });
         Test("R07-008 超限选图明确失败且不读取，取消保持无错误", () =>
@@ -41,21 +41,20 @@ internal static class Program
                 Assert.Null(await ArtworkFile.PickAsync(new Microsoft.UI.Xaml.XamlRoot()));
             });
         });
-        foreach (var reset in new[] { false, true })
-            Test($"R07-005 已确认识别写入保护关闭reset={reset}", () =>
+        Test("R07-005 已确认识别写入保护关闭", () =>
+        {
+            using var queue = new UiQueue();
+            queue.Run(async () =>
             {
-                using var queue = new UiQueue();
-                queue.Run(async () =>
-                {
-                    var written = new TaskCompletionSource();
-                    var dialog = Dialog((_, _) => written.Task, () => written.Task);
-                    if (reset) dialog.Remove(); else dialog.Apply(new RemoteSearchResult { Name = "fixture" });
-                    Assert.False(dialog.TryClose(), "写在飞时取消和点外必须由Closing阻止");
-                    written.SetResult();
-                    await queue.IdleAsync();
-                    Assert.True(dialog.IsClosed && dialog.Touched);
-                });
+                var written = new TaskCompletionSource();
+                var dialog = Dialog((_, _) => written.Task);
+                dialog.Apply(new RemoteSearchResult { Name = "fixture" });
+                Assert.False(dialog.TryClose(), "写在飞时取消和点外必须由Closing阻止");
+                written.SetResult();
+                await queue.IdleAsync();
+                Assert.True(dialog.IsClosed && dialog.Touched);
             });
+        });
         Test("R07-005 关闭搜索后迟到候选不启动预览解码", () =>
         {
             using var queue = new UiQueue();
@@ -64,7 +63,7 @@ internal static class Program
                 var results = new TaskCompletionSource<List<RemoteSearchResult>>();
                 var previews = 0;
                 var dialog = new IdentifyDialog(new EmbyItem { Name = "fixture", Type = EmbyItemType.Movie }, "", () => Task.FromResult(new List<ExternalIdInfo>()),
-                    _ => results.Task, _ => { previews++; return Task.FromResult<byte[]?>([1]); }, (_, _) => Task.CompletedTask, null);
+                    _ => results.Task, _ => { previews++; return Task.FromResult<byte[]?>([1]); }, (_, _) => Task.CompletedTask);
                 dialog.Search();
                 Assert.True(dialog.TryClose());
                 results.SetResult([new RemoteSearchResult { Name = "late", ImageUrl = "https://image.invalid/late" }]);
@@ -73,23 +72,22 @@ internal static class Program
                 Assert.Equal(0, previews);
             });
         });
-        foreach (var reset in new[] { false, true })
-            Test($"R07-005 写失败保留错误与关闭恢复reset={reset}", () =>
+        Test("R07-005 写失败保留错误与关闭恢复", () =>
+        {
+            using var queue = new UiQueue();
+            queue.Run(async () =>
             {
-                using var queue = new UiQueue();
-                queue.Run(async () =>
-                {
-                    var calls = 0;
-                    Task Fail() { calls++; return Task.FromException(new IOException("fixture failure")); }
-                    var dialog = Dialog((_, _) => Fail(), Fail);
-                    if (reset) dialog.Remove(); else dialog.Apply(new RemoteSearchResult { Name = "fixture" });
-                    await queue.IdleAsync();
-                    Assert.Equal(1, calls);
-                    Assert.False(dialog.Touched || dialog.IsClosed);
-                    Assert.True(dialog.Problem.IsOpen);
-                    Assert.True(dialog.TryClose());
-                });
+                var calls = 0;
+                Task Fail() { calls++; return Task.FromException(new IOException("fixture failure")); }
+                var dialog = Dialog((_, _) => Fail());
+                dialog.Apply(new RemoteSearchResult { Name = "fixture" });
+                await queue.IdleAsync();
+                Assert.Equal(1, calls);
+                Assert.False(dialog.Touched || dialog.IsClosed);
+                Assert.True(dialog.Problem.IsOpen);
+                Assert.True(dialog.TryClose());
             });
+        });
         Test("R07-006 在飞关闭受保护，无改动及取消零保存", () =>
         {
             using var queue = new UiQueue();
@@ -147,7 +145,7 @@ internal static class Program
         return Run();
     }
 
-    private static IdentifyDialog Dialog(Func<RemoteSearchResult, bool, Task> apply, Func<Task>? reset) =>
+    private static IdentifyDialog Dialog(Func<RemoteSearchResult, bool, Task> apply) =>
         new(new EmbyItem { Name = "fixture", Type = EmbyItemType.Movie }, "", () => Task.FromResult(new List<ExternalIdInfo>()),
-            _ => Task.FromResult(new List<RemoteSearchResult>()), null, apply, reset);
+            _ => Task.FromResult(new List<RemoteSearchResult>()), null, apply);
 }

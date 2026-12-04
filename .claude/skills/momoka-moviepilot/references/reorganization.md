@@ -21,6 +21,16 @@ Emby 的 `Path` 常是 MoviePilot 已整理后的目标，甚至是软链接。�
 
 路径正确但漏掉类型分类，仍可能把电视剧放到 Emby 库扫描范围外。默认值来自匹配结果，不能一律写 false。更换目录后，应重新核对这组配置。
 
+MoviePilot v3.3.0 后端固定提交 `39e6617a975078f17c1ab649cc6afdd6235f9e72` 的
+`app/api/endpoints/storage.py`、`app/application/storage.py`、`app/api/endpoints/transfer.py` 提供
+存储实例 `id/name/type` 与按实例的目录匹配。前端 v3.3.1 固定提交
+`df34668939d4b65050c7e1ed7dcc24ca0f76afa7` 的 `src/utils/storage.ts` 和
+`src/components/dialog/ReorganizeDialog.vue` 先匹配精确 ID，再按配置顺序解析旧类型别名。
+没有 ID 的旧服务器继续使用类型引用。按实例和目录路径组合选择，手填跨多个实例的同一目录时须先选存储。
+预览和最终提交沿用同一实例引用。新版预览的 `source_storage` 和 `source_item.storage` 用于核对本地源，
+有矛盾则不能确认。旧响应可缺这两个字段。自动路径的匹配结果供选择和参考，预览响应没有目标存储字段，
+需要固定实例和目录时使用「使用匹配路径」或从表单明确选择。
+
 ## 不可跳过的提交边界
 
 - `preview:true` 只出预览；预览成功不等于实际已整理。请求体与对应版本必须能证明这是只读操作。

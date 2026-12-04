@@ -27,6 +27,14 @@ public sealed partial class MoviePilotResourcePanel : UserControl
 
     internal MoviePilotResourceViewModel ViewModel { get; } = new();
 
+    internal MoviePilotSearchDiagnosticsViewModel SearchDiagnostics => ViewModel.SearchDiagnostics;
+
+    private async void OnSearchDiagnostics(object sender, RoutedEventArgs args)
+    {
+        try { await MoviePilotSearchDiagnosticsDialog.ShowAsync(this, SearchDiagnostics); }
+        catch (InvalidOperationException error) { Momoka.Diagnostics.Log.Warn("moviepilot", "打开搜索诊断失败", error); }
+    }
+
     /// <summary>接上媒体、站点选择和下载对话框，等待用户确定搜索范围。</summary>
     internal void Open(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
@@ -66,6 +74,7 @@ public sealed partial class MoviePilotResourcePanel : UserControl
         ResourceList.ClosePopups();
     }
 
+    private void OnLoadMoreResources(object sender, RoutedEventArgs e) => _ = ViewModel.LoadMoreResourcesAsync();
     private void OnRetry(object sender, RoutedEventArgs e) => _ = ViewModel.SearchAsync();
 
     private void OnRecommend(object sender, RoutedEventArgs e) => _ = ViewModel.RecommendAsync();

@@ -28,6 +28,13 @@ public sealed class MoviePilotProbe(MoviePilotClient client)
     {
         var session = await client.SignInAsync(apiBase, username, password, cancellationToken).ConfigureAwait(false);
 
+        return await ReadAsync(session, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal async Task<MoviePilotStatus> ReadAsync(MoviePilotSession session, CancellationToken cancellationToken)
+    {
+        var apiBase = session.ApiBase;
+
         var system = await client
             .GetAsync(apiBase, session.AccessToken, "dashboard/system", cancellationToken)
             .ConfigureAwait(false);

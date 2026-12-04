@@ -103,11 +103,16 @@ internal sealed partial class ShellNavigationProbe
                 await UntilAsync(() => !Descendants(dialog!).OfType<ProgressBar>().Any(bar => bar.Visibility == Visibility.Visible));
                 if (action is "订阅活动" or "文件统计")
                     await UntilAsync(() => Descendants(dialog!).OfType<Expander>().Any());
-                Require(!Descendants(dialog!).OfType<InfoBar>().Any(bar => bar.IsOpen), action + "匿名数据读取失败");
+                var openBars = Descendants(dialog!).OfType<InfoBar>().Where(bar => bar.IsOpen).ToArray();
+                Require(openBars.Length == 0,
+                    action + "匿名数据读取失败：" + string.Join(" | ", openBars.Select(bar => bar.Message)));
                 if (action == "分享订阅") Require(!dialog!.IsPrimaryButtonEnabled, "空分享表单仍可提交");
                 if (action == "订阅活动")
                 {
-                    Descendants(dialog!).OfType<Expander>().Single().IsExpanded = true;
+                    await UntilAsync(() => Descendants(dialog!).OfType<Expander>().Any(item =>
+                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow"));
+                    Descendants(dialog!).OfType<Expander>().Single(item =>
+                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow").IsExpanded = true;
                     await LayoutAsync(dialog!);
                     var details = Descendants(dialog!).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == "SubscriptionActivityDetails");
                     InvokeSubscriptionButton(details);
@@ -1065,6 +1070,7 @@ internal sealed partial class ShellNavigationProbe
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
         internal int SubscriptionReads { get; private set; }
+        internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? ActivityReply { get; set; }
 
         /// <summary>把电视剧媒体详情那一趟扣在手里，用来读「首次读取中的加载动画」。</summary>
         internal TaskCompletionSource<bool>? DetailGate { get; set; }
@@ -1143,13 +1149,24 @@ internal sealed partial class ShellNavigationProbe
             if (path == "/api/v1/download/clients") return Json(new[] { new { name = "qbittorrent" } });
             if (path == "/api/v1/download/paths") return Json(new[] { new { name = "电视剧", download_path = "/媒体库/电视剧", save_path = "local:/媒体库/电视剧" } });
             if (path == "/api/v1/rule/groups") return Json(new { rule_groups = Array.Empty<object>() });
-            if (path == "/api/v1/subscribe/4/activity") return Json(new
+            if (path == "/api/v1/subscribe/4/activity" && ActivityReply is { } activity)
+                return await activity(request, cancellationToken);
+            if (path == "/api/v1/subscribe/4/activity")
             {
-                items = new[] { new { event_id = "fixture-event", kind = "search", source = "manual", status = "completed",
-                    started_at = "2026-11-09T10:00:00+08:00", details_loaded = false,
-                    counts = new { matched = 2 }, details = new { reason = "订阅搜索完成" } } },
-                next_cursor = (string?)null
-            });
+                // 按天浏览：日组带着 since/until 来，活动必须落在那一天中午，否则浏览器判「不在所选日期内」。
+                // 以前这条只回固定的一天，正好落在范围外，页面上就多出一条「不支持按天浏览」的通知。
+                var now = DateTimeOffset.Now;
+                var date = DateTimeOffset.TryParse(Query(request, "since"), out var since) ? since.ToLocalTime().Date : now.Date;
+                return Json(new
+                {
+                    items = new[] { new { event_id = "fixture-event", kind = "search", source = "manual", status = "completed",
+                        started_at = new DateTimeOffset(date.AddHours(12), now.Offset).ToString("yyyy-MM-dd'T'HH:mm:sszzz"),
+                        details_loaded = false,
+                        counts = new { matched = 2 }, details = new { reason = "订阅搜索完成" } } },
+                    next_cursor = (string?)null,
+                    supports_date_filter = true
+                });
+            }
             if (path == "/api/v1/subscribe/4/activity/fixture-event") return Json(new
             {
                 event_id = "fixture-event",

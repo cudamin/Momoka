@@ -109,9 +109,22 @@ public sealed partial class MoviePilotReorganizeDialog
     private void UpdatePathChoices()
     {
         var text = TargetPathBox.Text;
-        // 和上游一样列出全部媒体库目录，不按当前存储筛：选中目录后存储、方式、分类开关都跟着目录配置走。
-        TargetPathBox.ItemsSource = new[] { "自动" }.Concat((_options?.Directories ?? [])
-            .Select(directory => directory.Path).Distinct(StringComparer.Ordinal)).ToList();
+        _directoryChoices.Clear();
+        // 同一路径可能位于不同的存储。显示实例名，保存原路径和实例引用。
+        foreach (var group in (_options?.Directories ?? []).GroupBy(directory => directory.Path, StringComparer.Ordinal))
+        {
+            var directories = group.DistinctBy(directory => directory.Storage, StringComparer.Ordinal).ToArray();
+            foreach (var directory in directories)
+            {
+                var name = _options?.FindStorage(directory.Storage)?.Name ?? MoviePilotDisplayText.Label(directory.Storage);
+                var label = directories.Length == 1 ? directory.Path : $"{directory.Path} · {name}";
+                if (directories.Length > 1 && directories.Count(item =>
+                    (_options?.FindStorage(item.Storage)?.Name ?? MoviePilotDisplayText.Label(item.Storage)) == name) > 1)
+                    label += $" · {MoviePilotDisplayText.Label(directory.Storage)}";
+                _directoryChoices.TryAdd(label, directory);
+            }
+        }
+        TargetPathBox.ItemsSource = new[] { "自动" }.Concat(_directoryChoices.Keys).ToList();
         TargetPathBox.Text = text;
     }
 
@@ -119,6 +132,8 @@ public sealed partial class MoviePilotReorganizeDialog
     {
         _updating = true;
         TargetPathBox.Text = "";
+        _targetStorageChosen = false;
+        _transferMethodChosen = false;
         TargetStorageBox.SelectedIndex = 0;
         TransferTypeBox.SelectedIndex = 0;
         _typeFolder = _categoryFolder = _scrape = null;
@@ -140,7 +155,11 @@ public sealed partial class MoviePilotReorganizeDialog
     private void OnDirectoryChanged(object sender, SelectionChangedEventArgs args)
     {
         if (!_initialized || _updating || _busy) return;
-        // 下拉选中与手输走同一条路：文字没变时 TextChanged 不响，选中同一项仍要重新应用目录配置。
+        if (TargetPathBox.SelectedItem is string choice && _directoryChoices.TryGetValue(choice, out var directory))
+        {
+            ApplyDirectory(directory, preserveMethod: true);
+            return;
+        }
         ApplyTargetPath();
     }
 
@@ -158,18 +177,30 @@ public sealed partial class MoviePilotReorganizeDialog
             _ = RefreshAutomaticTargetAsync();
             return;
         }
-        var path = TargetPathBox.Text.Trim();
-        var directory = _options?.Directories.FirstOrDefault(item => MoviePilotTransfer.SamePath(item.Path, path));
+        var path = TargetPath;
+        if (_directoryChoices.TryGetValue(TargetPathBox.Text.Trim(), out var chosen) &&
+            !string.Equals(path, TargetPathBox.Text.Trim(), StringComparison.Ordinal))
+        {
+            ApplyDirectory(chosen, preserveMethod: true);
+            return;
+        }
+        var selected = SelectedTargetStorage?.Reference ?? "";
+        var matches = (_options?.Directories ?? []).Where(item => MoviePilotTransfer.SamePath(item.Path, path)
+            && (!_targetStorageChosen || selected.Length == 0 || item.Storage == selected)).ToArray();
+        var ambiguous = matches.Select(item => item.Storage).Distinct(StringComparer.Ordinal).Skip(1).Any();
+        var directory = ambiguous ? null : matches.FirstOrDefault();
         _updating = true;
         if (directory is not null)
         {
             SelectStorage(directory.Storage, onlyWhenAutomatic: false);
-            if (TransferTypeBox.SelectedIndex <= 0) TransferTypeBox.SelectedIndex = TransferTypeIndex(directory.TransferType);
+            if (!_transferMethodChosen || TransferTypeBox.SelectedIndex <= 0)
+                TransferTypeBox.SelectedIndex = TransferTypeIndex(directory.TransferType);
             PinFolderOptions(directory.Scrape, directory.TypeFolder, directory.CategoryFolder);
         }
         else
         {
-            SelectStorage("local", onlyWhenAutomatic: true);
+            if (ambiguous) TargetStorageBox.SelectedIndex = 0;
+            else SelectStorage("local", onlyWhenAutomatic: true);
             if (TransferTypeBox.SelectedIndex <= 0) TransferTypeBox.SelectedIndex = TransferTypeIndex("copy");
             PinFolderOptions(false, false, false);
         }
@@ -178,17 +209,24 @@ public sealed partial class MoviePilotReorganizeDialog
         Edited();
     }
 
-    private void SelectStorage(string type, bool onlyWhenAutomatic)
+    private void OnTransferMethodChanged(object sender, SelectionChangedEventArgs args)
     {
-        var current = (TargetStorageBox.SelectedItem as MoviePilotStorage)?.Type ?? "";
-        if (onlyWhenAutomatic && current.Length > 0) return;
-        if (current == type) return;
+        if (!_initialized || _updating) return;
+        _transferMethodChosen = TransferTypeBox.SelectedIndex > 0;
+        Edited();
+    }
+
+    private void SelectStorage(string reference, bool onlyWhenAutomatic)
+    {
+        var selected = SelectedTargetStorage?.Reference ?? "";
+        var current = _options?.StorageReference(reference) ?? reference;
+        if ((onlyWhenAutomatic && selected.Length > 0) || selected == current) return;
         var items = (TargetStorageBox.ItemsSource as IEnumerable<MoviePilotStorage>)?.ToList() ?? [];
-        var storage = items.FirstOrDefault(item => item.Type == type);
+        var storage = items.FirstOrDefault(item => item.Reference == current);
         if (storage is null)
         {
-            if (type.Length == 0) return;
-            storage = new MoviePilotStorage(type == "local" ? "本地" : MoviePilotDisplayText.Label(type), type);
+            if (current.Length == 0) return;
+            storage = new MoviePilotStorage(current == "local" ? "本地" : MoviePilotDisplayText.Label(current), current);
             items.Add(storage);
             TargetStorageBox.ItemsSource = items;
         }
@@ -227,9 +265,20 @@ public sealed partial class MoviePilotReorganizeDialog
     private async void OnStorageChanged(object sender, SelectionChangedEventArgs args)
     {
         if (!_initialized || _updating || _busy) return;
+        _targetStorageChosen = SelectedTargetStorage is { Reference.Length: > 0 };
         _matchedDirectory = null;
+        if (!AutomaticPath)
+        {
+            var path = TargetPath;
+            _updating = true;
+            TargetPathBox.SelectedItem = null;
+            TargetPathBox.Text = path;
+            _updating = false;
+            ApplyTargetPath();
+            return;
+        }
         Edited();
-        if (!AutomaticPath || _histories.Count == 0) return;
+        if (_histories.Count == 0) return;
         SetBusy(true);
         try { await RefreshTargetMatchAsync().ConfigureAwait(true); }
         catch (OperationCanceledException) { }
@@ -241,14 +290,19 @@ public sealed partial class MoviePilotReorganizeDialog
     {
         if (!AutomaticPath || _histories.Count == 0) { UpdateMatchVisibility(); return; }
         var histories = _histories;
-        var storage = (TargetStorageBox.SelectedItem as MoviePilotStorage)?.Type ?? "";
+        var storage = SelectedTargetStorage?.Reference ?? "";
         MatchedPathPanel.Visibility = Visibility.Visible;
         MatchedPathText.Text = "正在匹配目的路径…";
         UseMatchedPathButton.Visibility = Visibility.Collapsed;
         var matched = await _service.TransferHistoryTargetAsync(histories, _lifetime.Token, storage).ConfigureAwait(true);
         if (_lifetime.IsCancellationRequested || !ReferenceEquals(histories, _histories) || !AutomaticPath ||
-            storage != (TargetStorageBox.SelectedItem as MoviePilotStorage)?.Type) return;
+            storage != (SelectedTargetStorage?.Reference ?? "")) return;
         _matchedDirectory = matched.Directories is [var directory] ? directory : null;
+        if (_matchedDirectory is { } match && _options is { } options)
+        {
+            var reference = options.StorageReference(match.Storage);
+            _matchedDirectory = storage.Length == 0 || reference == storage ? match with { Storage = reference } : null;
+        }
         _updating = true;
         // Nullable flags mean inheritance, not false. Show the matched effective switches without
         // turning them into overrides; only a user toggle or explicit directory pins the values.
@@ -268,7 +322,7 @@ public sealed partial class MoviePilotReorganizeDialog
             MatchedPathText.Text = "没有匹配到目的目录，可手动选择；预览会显示实际目标。";
             return;
         }
-        var storage = _options?.Storages.FirstOrDefault(item => item.Type == directory.Storage)?.Name ?? directory.Storage;
+        var storage = _options?.FindStorage(directory.Storage)?.Name ?? directory.Storage;
         MatchedPathText.Text = $"自动匹配到 {MoviePilotDisplayText.Label(storage)} · {MoviePilotDisplayText.Path(directory.Path)}";
     }
 

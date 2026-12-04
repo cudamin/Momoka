@@ -127,10 +127,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
     private SettingsWindow? _settingsWindow;
 
     /// <summary>
-    /// 「在 MoviePilot 搜索其他版本」的第二窗口（需求：点击后新开一个窗口），第一次点那条菜单时建、之后留着，
-    /// 每次点重新填词再弹。Nullable：可能建不起来（第二个 XAML 窗口会创建失败），那时就报一句、不弹，同设置窗口。
+    /// 三个资源搜索入口共享当前窗口内的搜索弹层，关闭时取消请求并恢复底页输入。
     /// </summary>
-    private MoviePilotWindow? _moviePilotWindow;
+    internal MoviePilotSearchDialog SearchDialog => MoviePilotSearch;
 
     /// <summary>
     /// 标题栏的静止前景。悬停采用强调色，按钮的背景始终透明。
@@ -200,12 +199,15 @@ public sealed partial class ShellPage : UserControl, IShellActions
     public ShellPage()
     {
         InitializeComponent();
+        MoviePilotSearch.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => SyncMoviePilotSearchModal());
+        MoviePilotSearch.Closed += (_, _) => _moviePilotSubtitleLookup?.Cancel();
         InitializeSidebar();
         ContentFrame.CacheSize = BrowsePageCacheSize;
         _browsePresentation = new BrowsePresentation(ContentFrame);
 
         ContentFrame.Navigating += (_, args) =>
         {
+            CloseMoviePilotSearch();
             var returning = args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.Back
                 && ContentFrame.Content is DetailPage detail && CardDetailTransition.BeginReturn(detail);
             var detailConnected = returning || CardDetailTransition.IsPrepared(ContentFrame, args.Parameter);
@@ -459,6 +461,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void OnShellPreviewKeyDown(object sender, KeyRoutedEventArgs args)
     {
+        if (MoviePilotSearch.IsOpen) return;
         if (args.Key != Windows.System.VirtualKey.Tab) return;
         _titleSearchTabPending = true;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
@@ -892,8 +895,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         _settingsWindow?.Close();
         _settingsWindow = null;
 
-        _moviePilotWindow?.Close();
-        _moviePilotWindow = null;
+        CloseMoviePilotSearch();
     }
 
     /// <summary>
@@ -1617,16 +1619,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
     }
 
     /// <summary>
-    /// 「在 MoviePilot 搜索其他版本」（<see cref="IShellActions.SearchMoviePilotVersions"/>）：新开或复用那个第二
-    /// 窗口，按条目算好的关键字去搜。集条目把自己的集号一起带过去（<see cref="MoviePilotVersionQuery.TargetEpisode"/>），
-    /// 词里已经不发集号了，结果出来由窗口自动按这一集筛。第二窗口的生命周期归外壳，同
-    /// <see cref="ShowSettings"/> / <see cref="SettingsWindow"/>。
+    /// 在当前窗口打开搜索弹层。集条目带上目标集（<see cref="MoviePilotVersionQuery.TargetEpisode"/>），
+    /// 搜索结果按这一集筛选；底层页面与导航历史保持不变。
     /// </summary>
     internal void SearchMoviePilotVersions(EmbyItem item) =>
         SearchMoviePilotVersions(MoviePilotVersionQuery.Keyword(item), MoviePilotVersionQuery.TargetEpisode(item));
 
     /// <summary>
-    /// 按现成的关键词开同一个窗口。订阅详情里「搜索这一集的资源」走这一支 —— 那边只有订阅快照里的剧名与季集号，
+    /// 按现成的关键词开同一个应用内弹窗。订阅详情里「搜索这一集的资源」走这一支 —— 那边只有订阅快照里的剧名与季集号，
     /// 没有 Emby 条目可算词（见 <see cref="MoviePilotVersionQuery.Keyword(string, int?, int?)"/>），也不带目标集。
     /// 这个单参形态还兼着方法组的角色（订阅页把它当 <c>Action&lt;string&gt;</c> 传），不能并进下面那个可省参的
     /// 重载 —— 方法组转换不认默认参数。
@@ -1643,14 +1643,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         var service = _services.GetService<Momoka.MoviePilot.MoviePilotService>();
         if (service is null || !service.Available) return;
 
-        _moviePilotWindow ??= MoviePilotWindow.TryCreate(_window);
-        if (_moviePilotWindow is null)
-        {
-            Notify("打不开 MoviePilot 窗口，请稍后再试", InfoBarSeverity.Error);
-            return;
-        }
-
-        _moviePilotWindow.Show(service, keyword, _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), episode);
+        CloseMoviePilotSearch();
+        MoviePilotSearch.Show(service, keyword, _services.GetRequiredService<Momoka.Shell.Platform.ISystemLauncher>(), episode);
     }
 
     /// <summary>
@@ -2549,6 +2543,12 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void ReportTitleBarHoles()
     {
+        if (MoviePilotSearch.IsOpen && _window is not null)
+        {
+            _titleHoles = [(0, 0, ActualWidth, ActualHeight)];
+            _window.SetTitleBarHoles(_titleHoles);
+            return;
+        }
         if (TitleActions.ActualWidth > 0 && TitleActions.ActualHeight > 0)
         {
             var titleOrigin = TitleActions.TransformToVisual(AppTitleBar).TransformPoint(new Windows.Foundation.Point());
@@ -2737,6 +2737,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private void OnBackInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (MoviePilotSearch.IsOpen) { args.Handled = true; return; }
         if (Chrome.Visibility != Visibility.Visible || !ContentFrame.CanGoBack) return;
         NavigationTiming.Click("back-keyboard");
         GoBack();
@@ -2745,6 +2746,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private void OnForwardInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (MoviePilotSearch.IsOpen) { args.Handled = true; return; }
         if (Chrome.Visibility != Visibility.Visible || !ContentFrame.CanGoForward) return;
         NavigationTiming.Click("forward-keyboard");
         GoForward();
@@ -2758,6 +2760,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void GoBack()
     {
+        if (MoviePilotSearch.IsOpen) { CloseMoviePilotSearch(); return; }
         PruneMoviePilotHistory();
         if (!ContentFrame.CanGoBack) return;
 
@@ -2775,6 +2778,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void GoForward()
     {
+        if (MoviePilotSearch.IsOpen) return;
         PruneMoviePilotHistory();
         if (!ContentFrame.CanGoForward) return;
 
@@ -3319,6 +3323,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void ReleaseContent()
     {
+        CloseMoviePilotSearch();
         _browsePresentation.Stop();
         if (ContentFrame.Content is IShellContent page) page.Release();
         ContentFrame.Content = null;

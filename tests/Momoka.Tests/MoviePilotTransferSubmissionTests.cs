@@ -12,6 +12,34 @@ internal static class MoviePilotTransferSubmissionTests
 {
     public static void Register()
     {
+        Test("整理预览：按原记录读取官方裸文件数组，生成可确认预览且零写入", () =>
+        {
+            using var fixture = new TransferSubmissionFixture();
+            fixture.Transport.StorageListReply = """[{"storage":"local","type":"file","path":"/downloads/source.mkv"}]""";
+
+            var preview = fixture.Preview(resolveHistoryFiles: true);
+
+            Assert.Equal("/downloads/source.mkv", preview.Result.Items.Single().Source);
+            Assert.Equal("/library/new.mkv", preview.Result.Items.Single().Target);
+            Assert.Equal(1L, fixture.Transport.LastBody.GetProperty("logid").GetInt64());
+            Assert.Equal(1, fixture.Transport.StorageListReads);
+            Assert.Equal(1, fixture.Transport.Previews);
+            Assert.Equal(0, fixture.Transport.Writes);
+        });
+        Test("整理预览：文件查询明确失败时，即使正文带有匹配文件也停止", () =>
+        {
+            using var fixture = new TransferSubmissionFixture();
+            fixture.Transport.StorageListReply = """
+                {"success":false,"data":[{"storage":"local","type":"file","path":"/downloads/source.mkv"}]}
+                """;
+
+            var error = Assert.Catch<MoviePilotException>(() => fixture.Preview(resolveHistoryFiles: true));
+
+            Assert.Contains("看不到这个文件", error.Message);
+            Assert.Equal(1, fixture.Transport.StorageListReads);
+            Assert.Equal(0, fixture.Transport.Previews);
+            Assert.Equal(0, fixture.Transport.Writes);
+        });
         Test("整理回执：顶层成功、逐项状态未知时需核对且同一预览不重发", () =>
         {
             using var fixture = new TransferSubmissionFixture();
@@ -224,7 +252,7 @@ internal sealed class TransferSubmissionFixture : IDisposable
 
     public MoviePilotTransferHistory History() => Complete(Service.FindTransferHistoriesAsync("Original", CancellationToken.None)).Single(history => history.Id == 1);
 
-    public MoviePilotTransferPreview Preview()
+    public MoviePilotTransferPreview Preview(bool resolveHistoryFiles = false)
     {
         var history = History();
         var request = new MoviePilotTransferRequest
@@ -239,7 +267,10 @@ internal sealed class TransferSubmissionFixture : IDisposable
             Type = MoviePilotTransferRequest.TypeMovie,
             Reorganize = true
         };
-        var preview = Complete(Service.TransferPreviewAsync(request, [history.TransferFile], CancellationToken.None));
+        var files = resolveHistoryFiles
+            ? Complete(Service.TransferHistoryFilesAsync(request, CancellationToken.None))
+            : [history.TransferFile];
+        var preview = Complete(Service.TransferPreviewAsync(request, files, CancellationToken.None));
         Assert.True(preview.CanSubmit, "夹具必须产生路径匹配且可提交的真实预览");
         return preview;
     }
@@ -279,12 +310,18 @@ internal sealed class TransferSubmissionTransport : HttpMessageHandler
 {
     public string Failure { get; set; } = "";
     public string? WriteReceipt { get; set; }
+    public string? StorageListReply { get; set; }
     public bool SensitiveOptions { get; set; }
+    public bool MultipleStorages { get; set; }
+    public string MatchedStorage { get; set; } = "local";
+    public string PreviewSourceStorage { get; set; } = "local";
+    public JsonElement LastMatch { get; private set; }
     public bool DuplicateHistory { get; set; }
     public bool OtherSourceHistory { get; set; }
     public string TargetType { get; set; } = "file";
     public Action? OnHistoryRead { get; set; }
     public int Reads { get; private set; }
+    public int StorageListReads { get; private set; }
     public int Previews { get; private set; }
     public int Writes { get; private set; }
     public int LoginRequests { get; private set; }
@@ -329,12 +366,22 @@ internal sealed class TransferSubmissionTransport : HttpMessageHandler
         if (url.AbsolutePath == "/api/v1/storage/options")
         {
             if (Failure == "options-500") return Reply("server-error", HttpStatusCode.InternalServerError);
+            if (MultipleStorages) return Reply("""
+                [{"id":"local","name":"本地","type":"local"},
+                 {"id":"storage-alfa","name":"影视甲","type":"smb"},
+                 {"id":"storage-bravo","name":"影视乙","type":"smb"}]
+                """);
             if (SensitiveOptions) return Reply("""
                 {"success":true,"data":[{"name":"本地","type":"local"},
                  {"name":"api_token=test-private-q006","type":"fixture-cloud"}]}
                 """);
             return Reply("""{"success":true,"data":[{"name":"本地","type":"local"}]}""");
         }
+        if (url.AbsolutePath == "/api/v1/storage/directories" && MultipleStorages)
+            return Reply("""
+                [{"library_storage":"smb","library_path":"/library","transfer_type":"copy","library_category_folder":true},
+                 {"library_storage":"storage-bravo","library_path":"/library","transfer_type":"copy","scraping":true,"library_type_folder":true}]
+                """);
         if (url.AbsolutePath == "/api/v1/storage/directories")
             return SensitiveOptions ? Reply("""
                 {"success":true,"data":[
@@ -347,13 +394,23 @@ internal sealed class TransferSubmissionTransport : HttpMessageHandler
         if (url.AbsolutePath == "/api/v1/system/global/user")
             return Reply("""{"success":true,"data":{"RECOGNIZE_SOURCE":"douban"}}""");
         if (url.AbsolutePath == "/api/v1/transfer/manual/target-path")
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            LastMatch = body.RootElement.Clone();
+            if (MultipleStorages) return Reply(JsonSerializer.Serialize(new
+            {
+                success = true,
+                data = new { target_storage = MatchedStorage, target_path = "/library", transfer_type = "copy", scrape = true }
+            }));
             return Reply("""{"success":true,"data":{"target_storage":"local","target_path":"/library","transfer_type":"softlink","scrape":true,"library_type_folder":true,"library_category_folder":false}}""");
+        }
         if (url.AbsolutePath.StartsWith("/api/v1/media/groups/", StringComparison.Ordinal))
             return Reply("""{"success":true,"data":[{"id":"group-1","name":"播出顺序","group_count":1,"episode_count":12}]}""");
         if (url.AbsolutePath == "/api/v1/storage/list")
         {
             Assert.Equal(HttpMethod.Post, request.Method);
-            return Reply("{\"success\":true,\"data\":[{\"storage\":\"local\",\"type\":\"file\",\"path\":\"/downloads/source.mkv\"}]}");
+            StorageListReads++;
+            return Reply(StorageListReply ?? """{"success":true,"data":[{"storage":"local","type":"file","path":"/downloads/source.mkv"}]}""");
         }
         if (url.AbsolutePath == "/api/v1/transfer/manual")
         {
@@ -380,6 +437,15 @@ internal sealed class TransferSubmissionTransport : HttpMessageHandler
                 if (Failure == "write-rejected") return Reply("missing", HttpStatusCode.NotFound);
                 if (Failure == "write-500") return Reply("failed", HttpStatusCode.InternalServerError);
             }
+            if (preview && MultipleStorages) return Reply(JsonSerializer.Serialize(new
+            {
+                success = true,
+                data = new
+                {
+                    items = new[] { new { source = "/downloads/source.mkv", source_storage = PreviewSourceStorage,
+                    source_item = new { path = "/downloads/source.mkv", storage = "local" }, target = "/library/new.mkv", success = true } }
+                }
+            }));
             return Reply("{\"success\":true,\"data\":{\"items\":[{\"source\":\"/downloads/source.mkv\",\"target\":\"/library/new.mkv\",\"success\":true,\"state\":\"completed\"}]}}");
         }
         throw new AssertionException("匿名夹具拒绝未登记接口：" + url.AbsolutePath);

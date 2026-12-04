@@ -245,7 +245,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border x:Name="LibraryDialogSurface" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
+    <Border x:Name="LibraryDialogSurface" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -270,7 +270,7 @@
                 <TextBlock x:Uid="FilterPanel_Localization1"
                     Grid.Column="1"
                     VerticalAlignment="Center"
-                    Style="{StaticResource EgSubheadStyle}"
+                    Style="{StaticResource EgDialogTitleStyle}"
                     Text="筛选" />
             </Grid>
 

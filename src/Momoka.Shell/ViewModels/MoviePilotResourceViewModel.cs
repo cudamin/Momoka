@@ -230,7 +230,9 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     private ISystemLauncher? _launcher;
     private MoviePilotMedia? _media;
     private MoviePilotMediaSearchOptions? _options;
-    private CancellationToken _query;
+    private readonly List<MoviePilotSearchPage> _nextPages = [];
+    private MoviePilotDetailSearch? _resourceSearch;
+    private string _resourceConnection = "";
     private CancellationTokenSource? _recommendation;
     private int _recommendationGeneration;
     private int _resultsGeneration;
@@ -272,7 +274,10 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     public MoviePilotResourceBrowserViewModel Browser { get; } = new();
     public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
+    public MoviePilotSearchDiagnosticsViewModel SearchDiagnostics { get; } = new();
     public ObservableCollection<MoviePilotResourceRow> Resources => Browser.Rows;
+    public Visibility MoreResourcesVisibility => Show(_nextPages.Count > 0);
+    public bool CanLoadMoreResources => !Busy && !_recommendationBusy && _nextPages.Count > 0;
 
     public Visibility RecommendationVisibility => _options?.Subtitles != true && Browser.HasResults
         ? Visibility.Visible : Visibility.Collapsed;
@@ -328,6 +333,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         _resultsGeneration++;
         _ = BeginAction();
         if (_service is { } previous) previous.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
+        SearchDiagnostics.Clear();
         _service = service;
         service.AvailabilityChanged += OnRecommendationAvailabilityChanged;
         _launcher = launcher;
@@ -349,6 +355,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         _resultsGeneration++;
         base.Cancel();
         IsReady = true;
+        SearchDiagnostics.Clear();
+        ClearResourcePages();
         Browser.SetResults([]);
         Subtitles.Clear();
         EmptyNotice = "选择搜索站点后，点击“搜索资源”开始";
@@ -358,14 +366,16 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     /// <summary>去搜这部片的资源。各站点现捞，可能要等几十秒——忙态那根线会一直转着。</summary>
     internal async Task SearchAsync()
     {
-        if (_service is null || _media is null) return;
+        if (_service is not { } service || _media is not { } media) return;
 
         CancelRecommendation();
         _resultsGeneration++;
         _searchGeneration++;
         var token = BeginLoad();
-        _query = token;
         if (!IsCurrent(token)) return;
+        var stamp = service.ConnectionStamp;
+        SearchDiagnostics.Clear();
+        ClearResourcePages();
         Browser.SetResults([]);
         Subtitles.Clear();
         ShowEmptyNotice = false;
@@ -390,8 +400,15 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
                 foreach (var subtitle in subtitles) Subtitles.Add(new(subtitle, DownloadSubtitleAsync, _service.SubtitleState(subtitle)));
                 EmptyNotice = "没有找到字幕"; ShowEmptyNotice = subtitles.Count == 0; EndLoad(token); return;
             }
-            var found = await _service.SearchResourcesAsync(_media, token, SearchSites.Selection, _options, progress).ConfigureAwait(true);
-            if (!IsCurrent(token)) return;
+            var search = new MoviePilotDetailSearch(media, _options ?? new(), SearchSites.Selection);
+            var page = await service.SearchDetailResourcesAsync(search, token, progress).ConfigureAwait(true);
+            if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+            var found = page.Resources;
+            SearchDiagnostics.Set(page.Diagnostics, service, stamp);
+            _resourceConnection = stamp;
+            _resourceSearch = search;
+            _nextPages.AddRange(page.NextPages);
+            UpdateResourcePages();
 
             _fetchSiteIcon = _service.CaptureSiteIconFetcher();
             Browser.SetResults(found.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
@@ -424,7 +441,65 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     protected override void BusyChanged()
     {
         if (!Busy) SearchProgress.Stop();
+        UpdateResourcePages();
         RaiseRecommendationProperties();
+    }
+
+    private void ClearResourcePages()
+    {
+        _nextPages.Clear();
+        _resourceSearch = null;
+        _resourceConnection = "";
+        UpdateResourcePages();
+    }
+
+    private void UpdateResourcePages()
+    {
+        OnPropertyChanged(nameof(MoreResourcesVisibility));
+        OnPropertyChanged(nameof(CanLoadMoreResources));
+    }
+
+    internal async Task LoadMoreResourcesAsync()
+    {
+        if (!CanLoadMoreResources || _service is not { } service || _resourceSearch is not { } search) return;
+        var stamp = _resourceConnection;
+        var pages = _nextPages.ToArray();
+        var token = BeginLoad();
+        if (!IsCurrent(token)) return;
+        var progress = SearchProgress.Start(search.Media.Title, search.Media.Year, () => IsCurrent(token));
+        try
+        {
+            foreach (var page in pages)
+            {
+                if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                try
+                {
+                    var result = await service.SearchDetailResourcesAsync(search, token, progress, page).ConfigureAwait(true);
+                    if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                    SearchDiagnostics.Set(result.Diagnostics, service, stamp);
+                    if (result.Resources.Count > 0)
+                    {
+                        Browser.ClearRecommendations();
+                        Browser.AppendResults(result.Resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
+                        {
+                            State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
+                        }));
+                        ShowEmptyNotice = false;
+                        _resultsGeneration++;
+                    }
+                    _nextPages.Remove(page);
+                    _nextPages.AddRange(result.NextPages);
+                    UpdateResourcePages();
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    if (!IsCurrent(token)) return;
+                    Report("加载更多资源失败，可重试未完成的来源", error);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally { EndLoad(token); }
     }
 
     internal async Task RecommendAsync()
@@ -628,6 +703,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     private void RaiseRecommendationProperties()
     {
+        OnPropertyChanged(nameof(CanLoadMoreResources));
         OnPropertyChanged(nameof(RecommendationVisibility));
         OnPropertyChanged(nameof(RecommendationBusyVisibility));
         OnPropertyChanged(nameof(RecommendationIsBusy));
@@ -674,6 +750,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         CancelRecommendation();
         _searchGeneration++;
         base.Cancel();
+        ClearResourcePages();
         IsReady = true;
         if (Browser.HasResults || Subtitles.Count > 0)
         {
@@ -693,6 +770,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         if (!_life.IsCancellationRequested) _life.Cancel();
         SearchSites.Cancel();
         Subtitles.Clear();
+        SearchDiagnostics.Clear();
+        ClearResourcePages();
         base.Cancel();
     }
 
@@ -700,6 +779,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     {
         CancelRecommendation();
         SearchProgress.Stop();
+        SearchDiagnostics.Clear();
         _life.Dispose();
         base.Dispose();
     }

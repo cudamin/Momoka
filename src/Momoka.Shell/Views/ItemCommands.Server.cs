@@ -582,8 +582,9 @@ internal static partial class ItemCommands
     /// 接口，不带路径。
     /// </para>
     /// <para>
-    /// 搜、落地、移除识别三件事由那张表自己按下按钮时调回来（三个委托），而不是「选好了再回来一次做」：
+    /// 搜和落地两件事由那张表自己按下按钮时调回来（两个委托），而不是「选好了再回来一次做」：
     /// 一次打开可能搜好几轮、试几条再落地，拆成「对话框返回一个选择」的形状反而要在这里重放一遍那几步。
+    /// 「移除识别」不在这张表里（2026-12-05 用户令），它是「更多」菜单上自己的一条，见 <see cref="ResetMetadataAsync"/>。
     /// </para>
     /// </summary>
     private static Task IdentifyAsync(
@@ -612,8 +613,7 @@ internal static partial class ItemCommands
                         client.GetRemoteSearchImageAsync(url, result.SearchProviderName, token))
                     : Task.FromResult<byte[]?>(null),
                 (result, replaceImages) => TellAsync(session, (client, token) =>
-                    client.ApplyRemoteSearchResultAsync(item.Id, result, replaceImages, token), shell, ItemCommand.Identify),
-                session.Connection.IsJellyfin ? null : () => TellAsync(session, (client, token) => client.ResetMetadataAsync(item.Id, token), shell, ItemCommand.Identify))
+                    client.ApplyRemoteSearchResultAsync(item.Id, result, replaceImages, token), shell, ItemCommand.Identify))
             {
                 XamlRoot = root
             };

@@ -34,8 +34,7 @@ namespace Microsoft.UI.Xaml
         public Dictionary<string, object> Resources { get; } = new()
         {
             ["EgDetailMenuPresenterStyle"] = new Style(),
-            ["EgLibraryDialogSurfaceStyle"] = new Style(),
-            ["LayerFillColorDefaultBrush"] = new object()
+            ["EgDialogSurfaceStyle"] = new Style()
         };
     }
     public class FrameworkElement

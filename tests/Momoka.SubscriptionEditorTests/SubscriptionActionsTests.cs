@@ -29,13 +29,13 @@ internal static class SubscriptionActionsTests
         using var vm = new MoviePilotSubscriptionActionsViewModel();
         var owned = true;
         vm.Attach(fixture.Service, subscription, () => owned);
-        Check(!vm.IsReady, "未读取活动前不能宣称空列表");
-        var collection = vm.Activities;
-        await vm.LoadActivityAsync(7, null);
-        Check(vm.IsReady && vm.Activities.Count == 1 && vm.HasMore && !vm.NoticeOpen, "第一页活动或分页状态错误");
-        Check((await vm.LoadDetailsAsync(vm.Activities[0]))?.Contains("搜索完成", StringComparison.Ordinal) == true, "未读取活动完整详情");
-        await vm.LoadActivityAsync(7, null, more: true);
-        Check(vm.Activities.Count == 2 && !vm.HasMore && ReferenceEquals(collection, vm.Activities), "分页重复条目或替换集合");
+        using var activity = new MoviePilotActivityBrowser(fixture.Service, subscription, () => owned, history: false);
+        await activity.SelectAsync(7, null, null, new(2026, 12, 4));
+        var day = activity.Days.Single();
+        Check(!activity.Grouped && day.Loaded && day.Items.Count == 1 && day.MoreCursor == "next-1", "旧服务兼容或第一页活动错误");
+        Check((await activity.DetailsAsync(day, day.Items[0]))?.Contains("搜索完成", StringComparison.Ordinal) == true, "未读取活动完整详情");
+        await activity.MoreAsync(day);
+        Check(day.Items.Count == 2 && day.MoreCursor is null && ReferenceEquals(day, activity.Days.Single()), "分页重复条目或替换日期组");
         Check(!await vm.ShareAsync("分享说明", "匿名分享人") && vm.NoticeOpen && !vm.Busy, "业务失败没有保留错误和重试状态");
         Check(fixture.Service.SubscriptionNeedsReview(subscription), "无明确回执的写入未保留核对状态");
         fixture.Service.ConfirmSubscriptionReviewed(subscription);
@@ -48,8 +48,8 @@ internal static class SubscriptionActionsTests
         held.SetResult(FakeMoviePilot.Reply(Json("""{"success":true}""")));
         Check(!await share, "旧归属迟到响应仍向弹窗报成功");
         vm.Cancel();
-        await vm.LoadActivityAsync(7, null);
-        Check(vm.Activities.Count == 0 && !vm.Busy, "关闭后仍载入活动");
+        activity.Dispose();
+        Check(!activity.Live && !vm.Busy, "关闭后仍保留弹窗操作权限");
     }
 
     private static void Check(bool value, string message)

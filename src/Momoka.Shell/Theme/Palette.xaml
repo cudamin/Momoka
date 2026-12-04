@@ -91,6 +91,12 @@
             <SolidColorBrush x:Key="EgTextBrush" Color="{StaticResource EgTextColor}" />
             <SolidColorBrush x:Key="EgTextDimBrush" Color="{StaticResource EgTextDimColor}" />
             <SolidColorBrush x:Key="EgTextFaintBrush" Color="{StaticResource EgTextFaintColor}" />
+            <!-- 原生 ContentDialog 正文与底栏共享主题表面，所有来源一致。 -->
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogForeground" ResourceKey="EgTextBrush" />
+            <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="EgCardStrokeBrush" />
+            <StaticResource x:Key="ContentDialogSeparatorBorderBrush" ResourceKey="EgCardStrokeBrush" />
             <SolidColorBrush x:Key="EgTextOnAccentBrush" Color="{StaticResource EgTextOnAccentColor}" />
             <SolidColorBrush x:Key="EgAccentBrush" Color="{StaticResource EgAccentColor}" />
             <SolidColorBrush x:Key="EgAccentHoverBrush" Color="{StaticResource EgAccentHoverColor}" />
@@ -301,8 +307,7 @@
                  内容区仍是这一层 60% 的窗口色压在上面。材质那一头换了，这里的浓度也得跟着重新核。
                  高对比度那一档由下面的 HighContrast 字典接管成系统实色，规则与别的角色一样。
 
-                 别把这颗接到 LayerFillColorDefaultBrush 上：那一支被十几张弹窗和 ContentDialogTopOverlay
-                 当表面用，做成半透明会把弹窗一起变成玻璃。 -->
+                 画布与弹窗的表面各自使用主题角色，弹窗正文和底栏继续保持实心。 -->
             <SolidColorBrush x:Key="EgCanvasBrush" Color="#990C1116" />
             <!-- 侧边栏那层底（2026-11-14 用户令「侧边栏与内容区之间对比度不够高」）：面色压到 85%，
                  比内容画布更实一档 —— 内容画布是 60% 窗口色，栏是 85% 面色，屏上因此分得出「左栏 / 右页面」；
@@ -479,6 +484,12 @@
             <SolidColorBrush x:Key="EgTextBrush" Color="{StaticResource EgTextColor}" />
             <SolidColorBrush x:Key="EgTextDimBrush" Color="{StaticResource EgTextDimColor}" />
             <SolidColorBrush x:Key="EgTextFaintBrush" Color="{StaticResource EgTextFaintColor}" />
+            <!-- 原生 ContentDialog 正文与底栏共享主题表面，所有来源一致。 -->
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogForeground" ResourceKey="EgTextBrush" />
+            <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="EgCardStrokeBrush" />
+            <StaticResource x:Key="ContentDialogSeparatorBorderBrush" ResourceKey="EgCardStrokeBrush" />
             <SolidColorBrush x:Key="EgTextOnAccentBrush" Color="{StaticResource EgTextOnAccentColor}" />
             <SolidColorBrush x:Key="EgAccentBrush" Color="{StaticResource EgAccentColor}" />
             <SolidColorBrush x:Key="EgAccentHoverBrush" Color="{StaticResource EgAccentHoverColor}" />
@@ -736,6 +747,12 @@
             <SolidColorBrush x:Key="EgAccentPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="EgAccentSoftBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="EgAccentMutedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <!-- 原生 ContentDialog 正文与底栏共享主题表面，所有来源一致。 -->
+            <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogBackground" ResourceKey="EgSurfaceBrush" />
+            <StaticResource x:Key="ContentDialogForeground" ResourceKey="EgTextBrush" />
+            <StaticResource x:Key="ContentDialogBorderBrush" ResourceKey="EgCardStrokeBrush" />
+            <StaticResource x:Key="ContentDialogSeparatorBorderBrush" ResourceKey="EgCardStrokeBrush" />
             <SolidColorBrush x:Key="EgDangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="EgInfoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />

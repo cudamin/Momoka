@@ -5,7 +5,8 @@ using System.Text.RegularExpressions;
 namespace Momoka.MoviePilot;
 
 /// <summary>当前订阅的游标分页；无记录与读取失败分别处理，不能由日志补造历史。</summary>
-public sealed record MoviePilotSubscriptionActivityPage(IReadOnlyList<MoviePilotSubscriptionActivity> Items, string? NextCursor)
+public sealed record MoviePilotSubscriptionActivityPage(IReadOnlyList<MoviePilotSubscriptionActivity> Items, string? NextCursor,
+    bool SupportsDateFilter = false)
 {
     public static MoviePilotSubscriptionActivityPage Parse(JsonElement data)
     {
@@ -16,7 +17,8 @@ public sealed record MoviePilotSubscriptionActivityPage(IReadOnlyList<MoviePilot
         var next = cursor.ValueKind == JsonValueKind.String ? cursor.GetString() : null;
         if (next is not null && !MoviePilotSubscriptionActivity.ValidIdentifier(next))
             throw new MoviePilotException("MoviePilot 活动分页标识无效，请重新读取");
-        return new(items.EnumerateArray().Select(MoviePilotSubscriptionActivity.Parse).DistinctBy(item => item.EventId).ToArray(), next);
+        return new(items.EnumerateArray().Select(MoviePilotSubscriptionActivity.Parse).DistinctBy(item => item.EventId).ToArray(), next,
+            MoviePilotSubscription.Member(data, "supports_date_filter").ValueKind == JsonValueKind.True);
     }
 }
 

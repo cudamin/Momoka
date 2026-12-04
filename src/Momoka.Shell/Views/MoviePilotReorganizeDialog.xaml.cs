@@ -18,6 +18,9 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
     private string? _submissionProblem;
     private MoviePilotTransferOptions? _options;
     private MoviePilotDirectory? _matchedDirectory;
+    private readonly Dictionary<string, MoviePilotDirectory> _directoryChoices = new(StringComparer.Ordinal);
+    private bool _targetStorageChosen;
+    private bool _transferMethodChosen;
     private bool? _typeFolder;
     private bool? _categoryFolder;
     private bool? _scrape;
@@ -72,7 +75,10 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
     private bool EditGroup => EditEpisodes && SelectedSource == "themoviedb" &&
         long.TryParse(MediaIdBox.Text.Trim(), System.Globalization.NumberStyles.None,
             System.Globalization.CultureInfo.InvariantCulture, out var id) && id > 0;
-    private bool AutomaticPath => string.IsNullOrWhiteSpace(TargetPathBox.Text) || TargetPathBox.Text.Trim() == "自动";
+    private string TargetPath => _directoryChoices.TryGetValue(TargetPathBox.Text.Trim(), out var directory)
+        ? directory.Path : TargetPathBox.Text.Trim();
+    private bool AutomaticPath => TargetPath.Length == 0 || TargetPath == "自动";
+    private MoviePilotStorage? SelectedTargetStorage => TargetStorageBox.SelectedItem as MoviePilotStorage;
     private string SelectedGroup => EpisodeGroupBox.SelectedItem is MoviePilotEpisodeGroup group && EpisodeGroupBox.Text == group.Label
         ? group.Id : EpisodeGroupBox.Text.Trim() is "默认" or "不指定剧集组" ? "" : EpisodeGroupBox.Text.Trim();
 
@@ -80,8 +86,8 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
     {
         Files = _context.Files,
         Histories = _histories,
-        TargetStorage = (TargetStorageBox.SelectedItem as MoviePilotStorage)?.Type ?? "",
-        TargetPath = AutomaticPath ? "" : TargetPathBox.Text.Trim(),
+        TargetStorage = SelectedTargetStorage?.Reference ?? "",
+        TargetPath = AutomaticPath ? "" : TargetPath,
         TransferType = (TransferTypeBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "",
         Type = FromHistoryToggle.IsOn ? "" : SelectedType,
         MediaSource = SelectedSource,
@@ -107,7 +113,10 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
         {
             _options = await _service.TransferOptionsAsync(_lifetime.Token).ConfigureAwait(true);
             _updating = true;
-            TargetStorageBox.ItemsSource = new[] { new MoviePilotStorage("自动", "") }.Concat(_options.Storages).ToList();
+            TargetStorageBox.ItemsSource = new[] { new MoviePilotStorage("自动", "") }.Concat(_options.Storages
+                .Select(storage => _options.Storages.Count(item => item.Name == storage.Name) > 1
+                    ? storage with { Name = $"{storage.Name} · {MoviePilotDisplayText.Label(storage.Reference)}" }
+                    : storage)).ToList();
             TargetStorageBox.SelectedIndex = 0;
             SourceBox.ItemsSource = new[] { new MoviePilotMediaSource("自动", "", ["电影", "电视剧"]) }.Concat(_options.MediaSources).ToList();
             // The current library ID is TMDB, not the backend's possibly different default source.
@@ -185,7 +194,7 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
     private async Task ApplyHistoryAsync()
     {
         HistoryLookupPanel.Visibility = Visibility.Collapsed;
-        var dependents = MoviePilotTransferHistoryMatch.Dependents(_histories, _relatedHistories);
+        var dependents = MoviePilotTransferHistoryMatch.Dependents(_histories, _relatedHistories, _options);
         _submissionProblem = dependents.Count == 0 ? null : "旧目标被其他软链接记录引用（" +
             string.Join("、", dependents.Select(history => $"#{history.Id}")) +
             "），重新整理会让它们失效。可预览，但请先在 MoviePilot 处理引用关系后再提交。";
@@ -193,17 +202,18 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
         Say(_submissionProblem, InfoBarSeverity.Warning);
     }
 
-    private void ApplyDirectory(MoviePilotDirectory directory)
+    private void ApplyDirectory(MoviePilotDirectory directory, bool preserveMethod = false)
     {
         _updating = true;
         SelectStorage(directory.Storage, onlyWhenAutomatic: false);
-        TargetPathBox.Text = directory.Path;
-        TransferTypeBox.SelectedIndex = TransferTypeIndex(directory.TransferType);
+        _targetStorageChosen = true;
+        TargetPathBox.Text = _directoryChoices.FirstOrDefault(choice => choice.Value == directory).Key ?? directory.Path;
+        if (!preserveMethod || !_transferMethodChosen || TransferTypeBox.SelectedIndex <= 0)
+            TransferTypeBox.SelectedIndex = TransferTypeIndex(directory.TransferType);
         PinFolderOptions(directory.Scrape, directory.TypeFolder, directory.CategoryFolder);
         _updating = false;
         _matchedDirectory = null;
-        InvalidatePreview();
-        UpdateMatchVisibility();
+        Edited();
     }
 
     private async void OnHistoryQuery(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
@@ -250,7 +260,10 @@ public sealed partial class MoviePilotReorganizeDialog : ContentDialog
             if (!preview.CanSubmit) { Say(preview.Result.Message.Length > 0 ? preview.Result.Message : "预览不完整、有失败或没有目标文件，请修正后重试"); return; }
             _preview = preview;
             if (_submissionProblem is not null) { Say(_submissionProblem, InfoBarSeverity.Warning); return; }
-            ConfirmationText.Text = MoviePilotTransfer.Confirmation(request, preview.Result, background: false);
+            var destination = request.TargetStorage is "" or "local" ? "" :
+                $"{TargetStorageLabel.Text} · {MoviePilotDisplayText.Label(SelectedTargetStorage?.Name ?? request.TargetStorage)}";
+            ConfirmationText.Text = MoviePilotTransfer.Confirmation(request, preview.Result, background: false,
+                destination, _options);
             ConfirmationPanel.Visibility = Visibility.Visible;
         }
         catch (OperationCanceledException) { }

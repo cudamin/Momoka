@@ -9,7 +9,6 @@
     xmlns:vm="using:Momoka.Shell.ViewModels" xmlns:local="using:Momoka.Shell.Views"
     xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
     PrimaryButtonText="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}" CloseButtonText="取消" DefaultButton="None"
-    PrimaryButtonStyle="{StaticResource EgDialogPrimaryButtonStyle}" CloseButtonStyle="{StaticResource EgDialogSecondaryButtonStyle}"
     HorizontalContentAlignment="Stretch" SizeChanged="OnPickerSizeChanged" Closing="OnPickerClosing"
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanSubmit, Mode=OneWay}" PrimaryButtonClick="OnSubmit">
     <ContentDialog.Resources>
@@ -19,17 +18,11 @@
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="AccentButtonBackground" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                    <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgAccentBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgAccentHoverBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgAccentPressedBrush" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="AccentButtonBackground" ResourceKey="EgAccentBrush" />
-                    <StaticResource x:Key="AccentButtonBackgroundPointerOver" ResourceKey="EgAccentHoverBrush" />
-                    <StaticResource x:Key="AccentButtonBackgroundPressed" ResourceKey="EgAccentPressedBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOn" ResourceKey="EgAccentBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOnPointerOver" ResourceKey="EgAccentHoverBrush" />
                     <StaticResource x:Key="ToggleSwitchFillOnPressed" ResourceKey="EgAccentPressedBrush" />
@@ -38,8 +31,6 @@
             </ResourceDictionary.ThemeDictionaries>
             <!-- 2026-11-13 用户令「这个弹窗窗口缩小一点，紧凑一点」：比原来那版窄一档，四边留白也收了一档。 -->
             <x:Double x:Key="ContentDialogMaxWidth">620</x:Double>
-            <Thickness x:Key="ContentDialogPadding">16</Thickness>
-            <Thickness x:Key="ContentDialogTitleMargin">0,0,0,10</Thickness>
             <!-- 三种订阅方式：网页端一枚图标配一句短名，这里用 SegmentedItem 自带的 Icon 位，
                  字形在 16 的方框里，和旁边那颗开关同一行高。 -->
             <Style x:Key="SeasonModeItemStyle" TargetType="toolkit:SegmentedItem" BasedOn="{StaticResource ButtonSegmentedItemStyle}">
@@ -57,7 +48,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Glyph="&#xE8F1;" Foreground="{ThemeResource EgTextDimBrush}" FontSize="{StaticResource EgSubheadFontSize}" />
             <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock x:Uid="MoviePilotSeasonPicker_Localization2" Text="请选择订阅季" Style="{StaticResource EgSectionTitleStyle}" />
+                <TextBlock x:Uid="MoviePilotSeasonPicker_Localization2" Text="请选择订阅季" Style="{StaticResource EgDialogTitleStyle}" />
                 <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
             </StackPanel>
             <Button x:Uid="MoviePilotSeasonPicker_DismissSeasonPicker" x:Name="DismissSeasonPicker" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}" Click="OnDismissPicker"

@@ -10,13 +10,23 @@ namespace Microsoft.UI.Xaml
         public object? Tag { get; set; }
         public Visibility Visibility { get; set; }
         public XamlRoot? XamlRoot { get; set; }
+        // 识别弹窗按窗口宽度给正文一个下限（2026-12-05），边界只读不排。
+        public double MinWidth { get; set; }
     }
     public sealed class Application
     {
         public static Application Current { get; } = new();
         public Dictionary<string, object> Resources { get; } = new() { ["EgSpaceXS"] = 4d };
     }
-    public sealed class XamlRoot { public IslandEnvironment ContentIslandEnvironment { get; } = new(); }
+    public sealed class XamlRoot
+    {
+        public IslandEnvironment ContentIslandEnvironment { get; } = new();
+        // 识别弹窗按窗口宽度撑开正文用得到这两样（2026-12-05）：替身给一档常见窗口尺寸，
+        // Changed 只在真件里会响，这里留一个可订阅的钩子，边界用例不依赖它重排。
+        public Windows.Foundation.Size Size { get; set; } = new() { Width = 1200, Height = 900 };
+        public event Action<XamlRoot, XamlRootChangedEventArgs>? Changed { add { } remove { } }
+    }
+    public sealed class XamlRootChangedEventArgs : EventArgs;
     public sealed class IslandEnvironment { public Microsoft.UI.WindowId AppWindowId { get; } = new() { Value = 1 }; }
 }
 
@@ -26,6 +36,11 @@ namespace Microsoft.UI
     public static class Win32Interop { public static IntPtr GetWindowFromWindowId(WindowId id) => (IntPtr)1; }
 }
 namespace WinRT { public static class Interop { public static void InitializeWithWindowInitialize(object picker, IntPtr handle) { } public static class InitializeWithWindow { public static void Initialize(object picker, IntPtr handle) { } } } }
+namespace Windows.Foundation
+{
+    public struct Size { public double Width { get; set; } public double Height { get; set; } }
+}
+
 namespace Windows.Storage.Pickers
 {
     public sealed class FileOpenPicker
@@ -80,6 +95,7 @@ namespace Microsoft.UI.Xaml.Controls
         public bool IsClosed { get; private set; }
         private TaskCompletionSource<ContentDialogResult>? _shown;
         public Task<ContentDialogResult> ShowAsync() { IsClosed = false; return (_shown = new()).Task; }
+        public event Action<ContentDialog, object?>? Opened { add { } remove { } }
         public event Action<ContentDialog, ContentDialogClosingEventArgs>? Closing;
         public event Action<ContentDialog, ContentDialogClosedEventArgs>? Closed;
         public bool TryClose()
@@ -105,6 +121,7 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class InfoBar { public string Message { get; set; } = ""; public bool IsOpen { get; set; } }
     public sealed class StackPanel : Microsoft.UI.Xaml.FrameworkElement { public double Spacing { get; set; } public List<object> Children { get; } = []; }
     public sealed class HyperlinkButton { public object? Content { get; set; } public Uri? NavigateUri { get; set; } }
+    public sealed class ScrollViewer : Microsoft.UI.Xaml.FrameworkElement { }
 }
 
 namespace Microsoft.UI.Xaml.Media.Imaging { public sealed class BitmapImage; }
@@ -132,10 +149,11 @@ namespace Momoka.Shell.Views
     public sealed partial class IdentifyDialog
     {
         internal Microsoft.UI.Xaml.Controls.TextBox NameBox = new() { Text = "fixture" }, YearBox = new();
-        internal Microsoft.UI.Xaml.Controls.TextBlock ChosenName = new(), ChosenDetail = new(), ConfirmText = new(), PathText = new();
+        internal Microsoft.UI.Xaml.Controls.TextBlock ChosenName = new(), ChosenDetail = new(), PathText = new();
         internal Microsoft.UI.Xaml.Controls.CheckBox ReplaceImages = new();
         internal Microsoft.UI.Xaml.Controls.InfoBar Problem = new();
-        internal Microsoft.UI.Xaml.Controls.StackPanel SearchForm = new(), ConfirmArea = new(), ResultsArea = new(), ApplyArea = new(), NoResults = new(), PathRow = new(), ProviderFields = new();
+        internal Microsoft.UI.Xaml.Controls.StackPanel SearchForm = new(), ResultsArea = new(), ApplyArea = new(), NoResults = new(), PathRow = new(), ProviderFields = new();
+        internal Microsoft.UI.Xaml.Controls.ScrollViewer Body = new();
         private void InitializeComponent() { }
         internal Microsoft.UI.Xaml.Controls.Button PickButton(IdentifyCandidate candidate) => new()
         {
@@ -143,10 +161,9 @@ namespace Momoka.Shell.Views
             Visibility = Microsoft.UI.Xaml.Visibility.Visible,
             Invoke = () => OnPick(new Microsoft.UI.Xaml.FrameworkElement { Tag = candidate }, new())
         };
-        // 行动键改由底栏三颗承担之后，边界把「按了主键」「按了次键」直接交给那两段做事。
+        // 行动键改由底栏那两颗承担之后，边界把「按了主键」「按了次键」直接交给那两段做事。
         internal void Apply(Momoka.Emby.RemoteSearchResult result) { _chosen = new(result); _ = ApplyAsync(); }
         internal void Search() => _ = SearchAsync();
-        internal void Remove() => _ = ConfirmRemoveAsync();
     }
     public sealed partial class FnNasMetadataDialog
     {

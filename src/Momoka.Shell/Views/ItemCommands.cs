@@ -640,6 +640,10 @@ internal static partial class ItemCommands
                 shell.SearchMoviePilotVersions(item);
                 break;
 
+            case ItemCommand.MoviePilotSubtitles:
+                shell.SearchMoviePilotSubtitles(scope, item);
+                break;
+
             case ItemCommand.AniBtVersions:
                 shell.SearchAniBtVersions(item);
                 break;
@@ -942,6 +946,7 @@ internal static partial class ItemCommands
             ItemCommand.OpenSeries => 0xE7F4,
             ItemCommand.ViewMissingEpisodes => 0xE8FD,
             ItemCommand.MoviePilotVersions => 0xE721,
+            ItemCommand.MoviePilotSubtitles => 0xED1E,
             ItemCommand.AniBtVersions => 0xE721,
             ItemCommand.MoviePilotReorganize => 0xE8B5,
             ItemCommand.MoviePilotReorganizeMenu => 0xE8B5,

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
+using Momoka.MoviePilot;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Momoka.Theming;
@@ -39,8 +40,7 @@ internal sealed partial class ShellNavigationProbe
                     new ArtworkViewer("离线示例 · 查看图片", picture),
                     new IdentifyDialog(item, "/offline/movie.mkv", () => Task.FromResult(new List<ExternalIdInfo>()),
                         _ => Task.FromResult(new List<RemoteSearchResult>()), null,
-                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入"),
-                        () => throw new InvalidOperationException("表面检查不允许移除识别")),
+                        (_, _) => throw new InvalidOperationException("表面检查不允许识别写入")),
                     new SubtitleDialog(item, new MediaSource { Id = "offline", Container = "mkv" },
                         _ => Task.FromResult(new List<RemoteSubtitleInfo>()),
                         _ => throw new InvalidOperationException("表面检查不下载字幕"),
@@ -87,15 +87,15 @@ internal sealed partial class ShellNavigationProbe
                             $"{theme.Id}/{dialog.GetType().Name} 未使用统一圆角");
                         Require(dialog.BorderThickness == (Thickness)Application.Current.Resources["EgCardBorderThickness"],
                             $"{dialog.GetType().Name} 未沿用统一的对话框描边宽度");
-                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Window),
-                            $"{theme.Id}/{dialog.GetType().Name} 背景与设置侧栏不一致");
+                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Surface),
+                            $"{theme.Id}/{dialog.GetType().Name} 没有使用统一表面");
                         var surface = Descendants(dialog).OfType<Border>().First(border => border.Name == "BackgroundElement");
                         Require(surface.CornerRadius == dialog.CornerRadius && surface.BorderThickness == dialog.BorderThickness
                             && BrushColor(surface.Background) == BrushColor(dialog.Background),
                             $"{dialog.GetType().Name} 模板没有实际消费圆角、描边或背景");
                         var contentScroll = Descendants(dialog).OfType<ScrollViewer>().Single(view => view.Name == "ContentScrollViewer");
-                        Require(contentScroll.Content is Grid top && BrushColor(top.Background) == ThemeHost.ToColor(theme.Colors.Window),
-                            $"{dialog.GetType().Name} 正文仍被框架顶层叠色覆盖");
+                        Require(contentScroll.Content is Grid top && BrushColor(top.Background) == BrushColor(dialog.Background),
+                            $"{dialog.GetType().Name} 正文与底栏表面不一致");
                         await SaveProbeScreenAsync($"library-dialog-{dialog.GetType().Name}-{theme.Id}-screen.png", PopupContaining(dialog));
                     }
                     finally { dialog.Hide(); await shown; }
@@ -114,7 +114,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         await LayoutAsync(panel);
                         var border = (Border)panel.FindName("LibraryDialogSurface");
-                        Require(BrushColor(border.Background) == ThemeHost.ToColor(theme.Colors.Window)
+                        Require(BrushColor(border.Background) == ThemeHost.ToColor(theme.Colors.Surface)
                             && border.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
                             $"{theme.Id}/{name} 没有统一圆角或底色");
                         if (panel is LibrarySettingsPanel settings)
@@ -127,13 +127,13 @@ internal sealed partial class ShellNavigationProbe
                     finally { _root.Children.Remove(holder); }
                 }
                 // This ordinary dynamic dialog is the same type MP subscription/resource editors use.
-                var ordinary = new ContentDialog { XamlRoot = _root.XamlRoot, Title = "普通 / MP 动态窗口保持原样", Content = "离线样式检查", CloseButtonText = "关闭" };
+                var ordinary = new ContentDialog { XamlRoot = _root.XamlRoot, Title = "普通 / MP 动态弹窗", Content = "离线样式检查", CloseButtonText = "关闭" };
                 var ordinaryShown = ordinary.ShowAsync().AsTask();
                 try
                 {
                     await LayoutAsync(ordinary);
                     Require(BrushColor(ordinary.Background) == ThemeHost.ToColor(theme.Colors.Surface),
-                        "媒体库样式污染了普通/MP动态弹窗");
+                        "动态确认弹窗没有使用统一表面");
                 }
                 finally { ordinary.Hide(); await ordinaryShown; }
                 var mp = new MoviePilotSeasonPicker { XamlRoot = _root.XamlRoot, CloseButtonText = "关闭" };
@@ -141,8 +141,8 @@ internal sealed partial class ShellNavigationProbe
                 try
                 {
                     await LayoutAsync(mp);
-                    Require(BrushColor(mp.Background) == ThemeHost.ToColor(theme.Colors.Surface), "MP专有弹窗背景被改成库底色");
-                    await SaveProbeScreenAsync($"library-dialog-mp-unchanged-{theme.Id}-screen.png", PopupContaining(mp));
+                    Require(BrushColor(mp.Background) == ThemeHost.ToColor(theme.Colors.Surface), "MP弹窗没有使用统一表面");
+                    await SaveProbeScreenAsync($"library-dialog-mp-unified-{theme.Id}-screen.png", PopupContaining(mp));
                 }
                 finally { mp.Hide(); await mpShown; }
                 var confirmationChecked = false;
@@ -152,9 +152,9 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(dialog);
-                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Window)
+                        Require(BrushColor(dialog.Background) == ThemeHost.ToColor(theme.Colors.Surface)
                             && dialog.CornerRadius == (CornerRadius)Application.Current.Resources["EgCardCornerRadius"],
-                            "媒体库删除确认未使用局部库样式");
+                            "媒体库删除确认未使用统一弹窗样式");
                         await SaveProbeScreenAsync($"library-dialog-confirmation-{theme.Id}-screen.png", PopupContaining(dialog));
                         confirmationChecked = true;
                         return ContentDialogResult.None;
@@ -162,38 +162,131 @@ internal sealed partial class ShellNavigationProbe
                     finally { dialog.Hide(); await shown; }
                 })("删除确认（离线示例）", "本探针不删除真实媒体", "删除");
                 Require(confirmationChecked, "库确认表面检查没有完成；不能把安全取消/吞异常当作检查通过");
+                await RequireUnifiedMetadataAndTransferAsync(theme, item);
             }
             await CoverLoadingShimmerAsync();
         }
         finally { ThemeHost.Apply(savedTheme); }
     }
 
+    private async Task RequireUnifiedMetadataAndTransferAsync(UiTheme theme, EmbyItem item)
+    {
+        using var fixture = CreateFixture(new MoviePilotStorageProbeServer());
+        await fixture.SelectAsync();
+        await ConnectMoviePilotAsync(fixture);
+        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var metadata = MetadataDialog(MetadataSample());
+        var transfer = new MoviePilotReorganizeDialog(service,
+            new(item.Name, MoviePilotTransferRequest.TypeMovie, "123", null, "", []));
+        var seriesTransfer = new MoviePilotSeriesReorganizeDialog(service,
+            new(item.Name, MoviePilotTransferRequest.TypeSeries, "123", null, "", []));
+        Windows.UI.Color? bodyColor = null;
+        Windows.UI.Color? footerColor = null;
+        foreach (var dialog in new ContentDialog[] { metadata, transfer, seriesTransfer })
+        {
+            dialog.XamlRoot = _root.XamlRoot;
+            var shown = dialog.ShowAsync().AsTask();
+            try
+            {
+                await LayoutAsync(dialog);
+                var contentScroll = Descendants(dialog).OfType<ScrollViewer>().Single(view => view.Name == "ContentScrollViewer");
+                var body = (Grid)contentScroll.Content;
+                var footer = Descendants(dialog).OfType<Grid>().Single(grid => grid.Name == "CommandSpace");
+                var actualBody = BrushColor(body.Background);
+                var actualFooter = BrushColor(footer.Background);
+                Require(actualBody == ThemeHost.ToColor(theme.Colors.Surface)
+                    && actualFooter == actualBody,
+                    $"{theme.Id}/{dialog.GetType().Name} 正文与底栏表面不一致");
+                if (bodyColor is { } expectedBody && footerColor is { } expectedFooter)
+                    Require(actualBody == expectedBody && actualFooter == expectedFooter,
+                        "MP整理与Emby元数据弹窗的正文或底栏不一致");
+                bodyColor = actualBody;
+                footerColor = actualFooter;
+
+                var title = Descendants(dialog).OfType<ContentControl>().Single(control => control.Name == "Title");
+                Require(title.Margin == (Thickness)Application.Current.Resources["ContentDialogTitleMargin"],
+                    "弹窗标题没有采用统一间距");
+                if (dialog == transfer)
+                {
+                    // 这张表打开后自己异步取整理选项，取完会重算匹配面板和「使用匹配路径」的显隐（两者都可能被收起）。
+                    // 先等它落定，再把两者摆出来量几何 —— 这里量的是按钮的样式，匹配逻辑本身在 moviepilot 分区验。
+                    await UntilAsync(() => Get<ContentControl>(transfer, "FormPanel").IsEnabled
+                        && Get<ComboBox>(transfer, "TargetStorageBox").Items.Count > 0, attempts: 200);
+                    var matchedPanel = Get<Border>(transfer, "MatchedPathPanel");
+                    var useMatched = Get<Button>(transfer, "UseMatchedPathButton");
+                    matchedPanel.Visibility = Visibility.Visible;
+                    useMatched.Visibility = Visibility.Visible;
+                    await LayoutAsync(transfer);
+                    Require(matchedPanel.Visibility == Visibility.Visible && useMatched.Visibility == Visibility.Visible,
+                        "单项整理弹窗的匹配面板被它自己的异步加载收起，按钮几何没法量");
+                    RequireDialogActionRadius(useMatched);
+                    Require(useMatched.ActualHeight >= 32 && useMatched.ActualWidth > 0,
+                        "单项整理弹窗的「使用匹配路径」按钮未正常解析或无有效尺寸");
+                }
+                var actions = dialog switch
+                {
+                    _ when dialog == metadata => new[] { FooterButton(metadata, "PrimaryButton"), FooterButton(metadata, "CloseButton") },
+                    _ when dialog == seriesTransfer => new[] { FooterButton(seriesTransfer, "PrimaryButton"), FooterButton(seriesTransfer, "CloseButton") },
+                    _ => new[] { Get<Button>(transfer, "PreviewButton"), Get<Button>(transfer, "QueueButton"), Get<Button>(transfer, "ReorganizeButton") }
+                };
+                foreach (var action in actions)
+                {
+                    RequireDialogActionRadius(action);
+                    Require(action.MinHeight == 32 && action.Padding == new Thickness(11, 5, 11, 6),
+                        "MP整理与元数据底部按钮尺寸未统一");
+                    Require(action.ActualHeight >= action.MinHeight && action.ActualWidth > 0,
+                        "统一弹窗按钮没有可用的实际尺寸");
+                }
+                // 底栏只有主键和关闭键时两颗必须同高同线：框架会把默认键的样式换成内置 AccentButtonStyle，
+                // 那条样式没有 MinHeight，不钉住就比另一颗矮 1 DIP 并整体下移（2026-12-05 实测）。
+                if (actions.Length == 2)
+                    Require(Math.Abs(actions[0].ActualHeight - actions[1].ActualHeight) < 0.5
+                        && actions[0].ActualOffset.Y == actions[1].ActualOffset.Y,
+                        $"弹窗底栏主键与关闭键不同高或不在同一行（Y: P={actions[0].ActualOffset.Y:0.###} C={actions[1].ActualOffset.Y:0.###}，"
+                        + $"H: P={actions[0].ActualHeight:0.###} C={actions[1].ActualHeight:0.###}）");
+                await SaveProbeScreenAsync($"dialog-unified-{dialog.GetType().Name}-{theme.Id}-screen.png", PopupContaining(dialog));
+            }
+            finally { dialog.Hide(); await shown; }
+        }
+    }
+
     /// <summary>
-    /// 识别弹窗的底栏：三颗（主、次、取消）同一行、同高、紧凑圆角，行动键都在「取消」左边。
-    /// 2026-11-28 用户令「移除识别按钮、搜索按钮调整大小后移动到取消按钮左边」—— 尺寸由系统弹窗那三颗
-    /// 自带，位置只能量：同一行、从左到右依次是主键、次键、关闭键。
+    /// 识别弹窗填条件那一段的底栏：只有「搜索」和「关闭」两颗（2026-12-05 用户令去掉「移除识别」，那件事在
+    /// 详情「更多」菜单上），同一行、同高、紧凑圆角；标识符那几格照网页端摆 IMDb / TheMovieDb / TheTVDB 三家，
+    /// 每家下面挂官网 —— 夹具答的是空列表，表单上仍要有这三格。
     /// </summary>
     private static async Task RequireIdentifyFooterAsync(IdentifyDialog dialog)
     {
         dialog.ApplyTemplate();
-        var buttons = new[] { "PrimaryButton", "SecondaryButton", "CloseButton" }
-            .Select(name => FooterButton(dialog, name)).ToArray();
-        foreach (var button in buttons)
-        {
-            RequireDialogActionRadius(button);
-            Require(button.Visibility == Visibility.Visible, $"识别弹窗「{button.Name}」没露面");
-        }
+        var primary = FooterButton(dialog, "PrimaryButton");
+        var secondary = FooterButton(dialog, "SecondaryButton");
+        var close = FooterButton(dialog, "CloseButton");
+        Require(primary.Visibility == Visibility.Visible && close.Visibility == Visibility.Visible,
+            "识别弹窗的「搜索」或「关闭」没露面");
+        Require(secondary.Visibility != Visibility.Visible,
+            "识别弹窗底栏又出现了第二颗行动键（移除识别已经在「更多」菜单上）");
+        Require(primary.ActualOffset.Y == close.ActualOffset.Y,
+            $"识别弹窗的「搜索」没和「关闭」排在同一行（Y: P={primary.ActualOffset.Y:0.###} C={close.ActualOffset.Y:0.###}，H: P={primary.ActualHeight:0.###} C={close.ActualHeight:0.###}）");
+        Require(primary.ActualOffset.X < close.ActualOffset.X, "识别弹窗的「搜索」没有排在「关闭」左边");
+        Require(Math.Abs(primary.ActualHeight - close.ActualHeight) < 0.5, "识别弹窗的「搜索」和「关闭」不一样高");
+        RequireDialogActionRadius(primary);
+        RequireDialogActionRadius(close);
 
-        var primary = buttons[0];
-        var secondary = buttons[1];
-        var close = buttons[2];
-        Require(primary.ActualOffset.Y == close.ActualOffset.Y && secondary.ActualOffset.Y == close.ActualOffset.Y,
-            "识别弹窗的行动键没和「取消」排在同一行");
-        Require(primary.ActualOffset.X < secondary.ActualOffset.X && secondary.ActualOffset.X < close.ActualOffset.X,
-            "识别弹窗的行动键没有排在「取消」左边");
-        Require(Math.Abs(primary.ActualHeight - close.ActualHeight) < 0.5
-            && Math.Abs(secondary.ActualHeight - close.ActualHeight) < 0.5,
-            "识别弹窗的行动键和「取消」不一样高");
+        var columns = Get<StackPanel>(dialog, "ProviderFields").Children.OfType<StackPanel>().ToArray();
+        Require(columns.Length == 3, $"识别弹窗的标识符不是网页端那三家：{columns.Length} 格");
+        var expected = new[]
+        {
+            ("IMDb 标识符", "https://www.imdb.com"),
+            ("TheMovieDb 标识符", "https://www.themoviedb.org"),
+            ("TheTVDB 标识符", "https://www.thetvdb.com")
+        };
+        for (var index = 0; index < expected.Length; index++)
+        {
+            var box = columns[index].Children.OfType<TextBox>().Single();
+            var link = columns[index].Children.OfType<HyperlinkButton>().SingleOrDefault();
+            Require(box.Header as string == expected[index].Item1 && link?.Content as string == expected[index].Item2,
+                $"识别弹窗第 {index + 1} 格标识符不是「{expected[index].Item1}」加官网：{box.Header} / {link?.Content}");
+        }
         await Task.CompletedTask;
     }
 

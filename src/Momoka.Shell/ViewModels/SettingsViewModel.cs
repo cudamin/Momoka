@@ -872,6 +872,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Cancel()
     {
         _active = false;
+        _moviePilotRow?.CancelTest();
         _administrationLoads.Cancel();
         CancelAniBtDownloadLoad();
         _ = FlushSettingsAsync();
@@ -881,6 +882,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Dispose()
     {
         _disposed = true;
+        _moviePilotRow?.CancelTest();
         _active = false;
         _administrationPages.Clear();
         _administrationLoads.Dispose();
@@ -1374,6 +1376,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void ShowCategory(string category)
     {
         var sectionCategory = SectionForCategory(category);
+        if (sectionCategory != MoviePilotCategory) _moviePilotRow?.ClearOneTimeCode();
         foreach (var section in Sections)
         {
             section.IsVisible = string.Equals(section.Category, sectionCategory, StringComparison.Ordinal);
@@ -2693,6 +2696,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         // 行本身只拿读写对，不碰设置对象（同这一页每一条的规矩）。密码那一对是个例外里的例外：写进去的是明文、
         // 存下来的是密文，所以包一层 —— 行永远只见到明文，包和拆都在 MoviePilotCredentials 里。
+        _moviePilotRow?.CancelTest();
         _moviePilotRow = new SettingMoviePilotRow(
             "MoviePilot 连接",
             "接上你自己的 MoviePilot，之后就能在库里查缺集、订阅和搜资源。"
@@ -2743,6 +2747,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     private void SyncMoviePilotSites()
     {
         if (_moviePilotRow is null || _moviePilot is not { } service) return;
+        _moviePilotRow.TwoFactorRequired = service.RequiresTwoFactor;
+        if (!_moviePilotRow.TwoFactorRequired) _moviePilotRow.ClearOneTimeCode();
         if (service.Available && !_moviePilotRow.SearchSites.IsCurrentConnection)
             _moviePilotRow.SearchSites.Attach(service);
         _moviePilotRow.RefreshSites(service.Available);
@@ -2928,7 +2934,9 @@ public sealed partial class SettingsViewModel : PageViewModel
         if (_moviePilot is null) throw new InvalidOperationException(UiText.Translate("设置页还没准备好，稍后再试"));
 
         var moviePilot = Settings.MoviePilot;
-        var status = await _moviePilot.TestConnectionAsync(cancellationToken).ConfigureAwait(true);
+        var code = _moviePilotRow is { TwoFactorRequired: true } row ? row.OneTimeCode : null;
+        var status = await _moviePilot.TestConnectionAsync(cancellationToken, code).ConfigureAwait(true);
+        cancellationToken.ThrowIfCancellationRequested();
         moviePilot.LastUserName = moviePilot.Username.Trim();
         moviePilot.LastConnected = DateTimeOffset.Now;
 

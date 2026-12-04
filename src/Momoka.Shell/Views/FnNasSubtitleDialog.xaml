@@ -6,17 +6,6 @@
     xmlns:views="using:Momoka.Shell.Views">
     <ContentDialog.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{ThemeResource SystemColorWindowColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
@@ -26,7 +15,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="DialogTitleText" Style="{StaticResource EgSectionTitleStyle}"
+            <TextBlock x:Name="DialogTitleText" Style="{StaticResource EgDialogTitleStyle}"
                 TextWrapping="Wrap" VerticalAlignment="Center" />
             <Button x:Uid="FnNasSubtitleDialog_HeaderCloseButton" x:Name="HeaderCloseButton" Grid.Column="1" Click="OnClose"
                 AutomationProperties.Name="关闭飞牛字幕管理" Background="Transparent" BorderThickness="0"

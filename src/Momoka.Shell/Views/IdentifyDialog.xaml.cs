@@ -88,8 +88,9 @@ public sealed partial class IdentifyCandidate : INotifyPropertyChanged
 /// 把结果摆出来、把用户按下的那一下交给调用方。
 /// </para>
 /// <para>
-/// 同一张表里换四段（见 <see cref="ShowStage"/>），一次只露该露的那两颗按钮 —— 它们在底栏（系统弹窗的主、
-/// 次、关闭三颗），正文滚的时候底栏不动。
+/// 同一张表里换三段（见 <see cref="ShowStage"/>），每段只露该露的那几颗按钮 —— 它们在底栏（系统弹窗的主、
+/// 次、关闭三颗），正文滚的时候底栏不动。填条件那一段只有「搜索」和「关闭」；「移除识别」不在这张表里
+/// （2026-12-05 用户令），它在详情「更多」菜单上有自己的一条命令。
 /// </para>
 /// </summary>
 public sealed partial class IdentifyDialog : ContentDialog
@@ -106,10 +107,7 @@ public sealed partial class IdentifyDialog : ContentDialog
         Results,
 
         /// <summary>挑好了，等按「识别」落下去。</summary>
-        Apply,
-
-        /// <summary>「移除识别」那一句问话。</summary>
-        Confirm
+        Apply
     }
 
     private readonly EmbyItem _item;
@@ -117,13 +115,13 @@ public sealed partial class IdentifyDialog : ContentDialog
     private readonly Func<RemoteSearchQuery, Task<List<RemoteSearchResult>>> _search;
     private readonly Func<RemoteSearchResult, Task<byte[]?>>? _picture;
     private readonly Func<RemoteSearchResult, bool, Task> _apply;
-    private readonly Func<Task>? _remove;
     private readonly List<(string Key, TextBox Box)> _idBoxes = [];
     private IdentifyCandidate? _chosen;
     private Stage _stage;
     private bool _closed;
     private bool _writing;
     private int _readRevision;
+    private XamlRoot? _hookedRoot;
 
     /// <summary>这一趟里改过服务器上的东西没有。调用方据此决定要不要重读那一页。</summary>
     public bool Touched { get; private set; }
@@ -141,8 +139,7 @@ public sealed partial class IdentifyDialog : ContentDialog
         Func<Task<List<ExternalIdInfo>>> fields,
         Func<RemoteSearchQuery, Task<List<RemoteSearchResult>>> search,
         Func<RemoteSearchResult, Task<byte[]?>>? picture,
-        Func<RemoteSearchResult, bool, Task> apply,
-        Func<Task>? remove)
+        Func<RemoteSearchResult, bool, Task> apply)
     {
         InitializeComponent();
 
@@ -154,9 +151,13 @@ public sealed partial class IdentifyDialog : ContentDialog
         _search = search;
         _picture = picture;
         _apply = apply;
-        _remove = remove;
         Closing += (_, args) => { if (_writing) args.Cancel = true; };
-        Closed += (_, _) => { _closed = true; _readRevision++; };
+        Closed += (_, _) =>
+        {
+            _closed = true;
+            _readRevision++;
+            if (_hookedRoot is { } root) root.Changed -= OnRootChanged;
+        };
 
         // 标题里带上片名：开着这张表的时候，菜单早没了，而一屏「某某片子对哪一条记录」是很容易认错的。
         Title = $"识别 — {item.Name}";
@@ -168,38 +169,67 @@ public sealed partial class IdentifyDialog : ContentDialog
         }
 
         ShowStage(Stage.Form);
+        Opened += (_, _) => ApplyBodyWidth();
         _ = LoadFieldsAsync();
     }
 
-    /// <summary>问这个条目能填哪几家的标识符，按服务器答的那几家摆出输入框（每家下面挂它自己的网址）。</summary>
+    /// <summary>
+    /// 弹窗宽度跟着窗口走（2026-12-05 用户令「识别页面不够宽」）：正文按窗口宽度撑开，窗口 1100 时弹窗约 960、
+    /// 窗口 760 时约 680，再窄也不低于 560。写死一个下限会在窄窗口把整张表顶出屏幕，所以按 XamlRoot 的实际宽度算；
+    /// 模板里的 MinWidth / MaxWidth 只在套模板那一刻读一次，运行期改它们不生效，改正文自己的 MinWidth 才会重新排。
+    /// </summary>
+    private void ApplyBodyWidth()
+    {
+        if (XamlRoot is not { } root) return;
+        var surface = Math.Clamp(root.Size.Width - 80, 560, 960);
+        // 正文两侧各有 24 DIP 留白（ContentDialogPadding），所以正文的下限要把这两边扣掉。
+        Body.MinWidth = Math.Max(0, surface - 48);
+        // 开着的时候窗口还能缩：跟着 XamlRoot 走，窄下来立刻收，不然那张表会顶出屏幕。
+        if (!ReferenceEquals(_hookedRoot, root))
+        {
+            if (_hookedRoot is { } previous) previous.Changed -= OnRootChanged;
+            _hookedRoot = root;
+            root.Changed += OnRootChanged;
+        }
+    }
+
+    private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => ApplyBodyWidth();
+
+    /// <summary>
+    /// 标识符那几格：按网页端的次序先摆 IMDb / TheMovieDb / TheTVDB 三家（每家下面挂官网链接），
+    /// 服务器多答的那几家接在后面。服务器答空、甚至那一趟直接失败，也照样摆这三家 ——
+    /// 见 <see cref="ItemIdentify.Fields"/>。
+    /// </summary>
     private async Task LoadFieldsAsync()
     {
+        List<ExternalIdInfo>? fromServer = null;
         try
         {
-            var fields = await _fields().ConfigureAwait(true);
-            if (_closed) return;
-            foreach (var info in fields)
-            {
-                var column = new StackPanel { Spacing = Space("EgSpaceXS") };
-
-                var box = new TextBox { Header = ItemIdentify.FieldLabel(info.Name) };
-                column.Children.Add(box);
-                _idBoxes.Add((info.Key, box));
-
-                // 网址那一行照网页端来：点了开系统浏览器。服务器没给网址的那几家（豆瓣有时不给）就只有输入框。
-                if (info.Website is { Length: > 0 } site)
-                    column.Children.Add(new HyperlinkButton
-                    {
-                        Content = site,
-                        NavigateUri = Uri.TryCreate(site, UriKind.Absolute, out var uri) ? uri : null
-                    });
-
-                ProviderFields.Children.Add(column);
-            }
+            fromServer = await _fields().ConfigureAwait(true);
         }
         catch (Exception error)
         {
+            // 那一趟取不到不等于表单上该空着：错话摆出来，三家固定的格子照摆。
             if (!_closed) Report("读取标识符字段失败", error);
+        }
+        if (_closed) return;
+        foreach (var info in ItemIdentify.Fields(fromServer))
+        {
+            var column = new StackPanel { Spacing = Space("EgSpaceXS") };
+
+            var box = new TextBox { Header = ItemIdentify.FieldLabel(info.Name) };
+            column.Children.Add(box);
+            _idBoxes.Add((info.Key, box));
+
+            // 网址那一行照网页端来：点了开系统浏览器。服务器没给网址的那几家（豆瓣有时不给）就只有输入框。
+            if (info.Website is { Length: > 0 } site)
+                column.Children.Add(new HyperlinkButton
+                {
+                    Content = site,
+                    NavigateUri = Uri.TryCreate(site, UriKind.Absolute, out var uri) ? uri : null
+                });
+
+            ProviderFields.Children.Add(column);
         }
     }
 
@@ -282,39 +312,7 @@ public sealed partial class IdentifyDialog : ContentDialog
         }
     }
 
-    /// <summary>「移除识别」：先问一句。这一下把服务器上这个条目的元数据整个重置掉，问不出口就什么都不做。</summary>
-    private void AskRemove()
-    {
-        if (_closed || _writing || _remove is null) return;
-        ConfirmText.Text = ItemIdentify.RemovePrompt(_item.Name);
-        ShowStage(Stage.Confirm);
-    }
-
-    private async Task ConfirmRemoveAsync()
-    {
-        if (_closed || _writing || _remove is not { } remove) return;
-        SetBusy(true);
-        _writing = true;
-        try
-        {
-            await remove().ConfigureAwait(true);
-            Touched = true;
-            _writing = false;
-            Hide();
-        }
-        catch (Exception error)
-        {
-            Report("移除识别失败", error);
-            ShowStage(Stage.Form);
-        }
-        finally
-        {
-            _writing = false;
-            SetBusy(false);
-        }
-    }
-
-    /// <summary>底栏上的主键：这一段的主行动 —— 搜索、识别、移除识别。</summary>
+    /// <summary>底栏上的主键：这一段的主行动 —— 搜索、识别。</summary>
     private void OnPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         // 这张表不靠底栏按键关：一次搜索、一次落地都可能失败，而错话要摆回正文里；成了的那一步自己 Hide()。
@@ -324,38 +322,31 @@ public sealed partial class IdentifyDialog : ContentDialog
         {
             Stage.Form => SearchAsync(),
             Stage.Apply => ApplyAsync(),
-            Stage.Confirm => ConfirmRemoveAsync(),
             _ => Task.CompletedTask
         };
     }
 
-    /// <summary>底栏上的次键：这一段退回去的那一下 —— 移除识别、返回搜索条件、返回搜索结果、取消移除。</summary>
+    /// <summary>底栏上的次键：这一段退回去的那一下 —— 返回搜索条件、返回搜索结果。</summary>
     private void OnSecondaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         args.Cancel = true;
 
         switch (_stage)
         {
-            case Stage.Form:
-                AskRemove();
-                break;
             case Stage.Results:
                 ShowStage(Stage.Form);
                 break;
             case Stage.Apply:
                 ShowStage(Stage.Results);
                 break;
-            case Stage.Confirm:
-                ShowStage(Stage.Form);
-                break;
         }
     }
 
     /// <summary>
-    /// 换一段：正文露那一块，底栏那三颗换字换显隐。四段互斥，所以一份名单就够了。
+    /// 换一段：正文露那一块，底栏那几颗换字换显隐。三段互斥，所以一份名单就够了。
     /// <para>
-    /// 底栏只多不少：主键（这一段的主行动）、次键（这一段退回去的那一下）、关闭键（「取消」，一直在）。
-    /// 全段都摆着会让用户在「返回搜索结果」上按下去发现回的是搜索表单，所以每段只露该露的那两颗。
+    /// 填条件那一段只有「搜索」和「关闭」两颗（2026-12-05 用户令：底栏去掉「移除识别」，那件事在详情「更多」
+    /// 菜单上有自己的一条）；挑完候选之后才多出「返回搜索结果」那一颗。关闭键一直在。
     /// </para>
     /// </summary>
     private void ShowStage(Stage stage)
@@ -363,7 +354,6 @@ public sealed partial class IdentifyDialog : ContentDialog
         _stage = stage;
 
         SearchForm.Visibility = stage == Stage.Form ? Visibility.Visible : Visibility.Collapsed;
-        ConfirmArea.Visibility = stage == Stage.Confirm ? Visibility.Visible : Visibility.Collapsed;
         ResultsArea.Visibility = stage == Stage.Results ? Visibility.Visible : Visibility.Collapsed;
         ApplyArea.Visibility = stage == Stage.Apply ? Visibility.Visible : Visibility.Collapsed;
 
@@ -371,26 +361,18 @@ public sealed partial class IdentifyDialog : ContentDialog
         {
             Stage.Form => UiText.Translate("搜索"),
             Stage.Apply => UiText.Translate("识别"),
-            Stage.Confirm => UiText.Translate("移除识别"),
             _ => ""
         };
 
         SecondaryButtonText = stage switch
         {
-            Stage.Form => _remove is null ? "" : UiText.Translate("移除识别"),
             Stage.Results => UiText.Translate("返回搜索条件"),
             Stage.Apply => UiText.Translate("返回搜索结果"),
-            Stage.Confirm => UiText.Translate("取消移除"),
             _ => ""
         };
 
-        // 默认键：填条件时是搜索，挑完是识别；「移除识别」那一段退到关闭键 —— 那一下是重置，不该让回车按下去。
-        DefaultButton = stage switch
-        {
-            Stage.Results => ContentDialogButton.Secondary,
-            Stage.Confirm => ContentDialogButton.Close,
-            _ => ContentDialogButton.Primary
-        };
+        // 默认键：填条件时是搜索，挑完是识别；只有候选那一段没有主行动，回车落到「返回搜索条件」。
+        DefaultButton = stage == Stage.Results ? ContentDialogButton.Secondary : ContentDialogButton.Primary;
     }
 
     /// <summary>

@@ -75,4 +75,5 @@ internal sealed class MoviePilotResourceSearchCache
 internal sealed record MoviePilotResourceSearchSnapshot(string ConnectionStamp, string Keyword,
     IReadOnlyList<MoviePilotResource> Resources, int? AutoEpisode, string EmptyNotice, bool ShowEmptyNotice,
     MoviePilotDetailSearch? DetailSearch = null, IReadOnlyList<MoviePilotSearchPage>? NextPages = null,
-    MoviePilotResourceFilter? Filter = null);
+    MoviePilotResourceFilter? Filter = null, MoviePilotSearchDiagnostics? Diagnostics = null,
+    MoviePilotSiteSelection? Sites = null);

@@ -60,6 +60,7 @@ internal sealed record LibraryRequest
     /// 而不是先摆本次运行里保存的上一批结果。
     /// </summary>
     public bool MoviePilotResourceSearchNow { get; set; }
+    public (string Type, int? Season, int? Episode)? MoviePilotSubtitleMatch { get; set; }
 
     /// <summary>
     /// 详情页带入的完整检索身份与方式。资源或字幕面板消费后清空，返回时不会重复发起详情查询。

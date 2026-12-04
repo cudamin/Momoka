@@ -7,13 +7,13 @@
     xmlns:local="using:Momoka.Shell.Views">
     <!-- 搜索页第 3 个来源：关键词先找片，点一部片读它的 MoviePilot 字幕（用户令 2026-11-22）。
          字幕接口认影片身份，不认片名，所以这一格多一步选片。 -->
-    <Grid Background="{ThemeResource EgWindowBrush}">
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <StackPanel>
             <ProgressBar Height="2" Margin="0,0,0,8" IsIndeterminate="True"
-                Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
+                Visibility="{x:Bind local:MoviePilotSubtitlePanel.LoadingVisibility(ViewModel.Busy, ViewModel.SearchProgress.IsActive), Mode=OneWay}" />
             <local:MoviePilotSearchProgressView x:Name="SearchProgress" Margin="0,0,0,12" />
         </StackPanel>
         <InfoBar Grid.Row="1" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"

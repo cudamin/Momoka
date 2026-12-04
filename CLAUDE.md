@@ -74,7 +74,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 ### 弹窗
 
-对话框和交互弹层点外关闭只返回取消（`ContentDialog` 结果为 `None`），保留 `Closing` 防护，禁止触发保存或确认。通用 `ContentDialog` 继承 `EgDialogSurfaceStyle`（特殊内容对话框如 `MoviePilotDownloadDialog` 按测试允许范围显式设置 `DialogDismiss.ClosesOnOutsideClick`）。新增派生类型须在 `src/Momoka.Shell/Theme/Styles.xaml` 按类型登记一行样式（媒体库弹窗继承 `EgLibraryDialogSurfaceStyle` 并加入测试的 `LibraryDialogs`），并通过 [DialogChromeTests](tests/Momoka.Tests/DialogChromeTests.cs)。`Flyout`/`MenuFlyout` 保留原生轻关闭，交互 `Popup` 启用 `IsLightDismissEnabled`。
+对话框和交互弹层点外关闭只返回取消（`ContentDialog` 结果为 `None`），保留 `Closing` 防护，禁止触发保存或确认。所有表单弹窗统一继承 `EgDialogSurfaceStyle`（2026-12-04 用户令）：正文、底部按钮区、标题、内边距、圆角与按钮使用公共角色；`EgLibraryDialogSurfaceStyle` 只保留兼容别名，不再另设媒体库底色。新增派生类型须在 `src/Momoka.Shell/Theme/Styles.xaml` 按类型登记一行样式，并通过 [DialogChromeTests](tests/Momoka.Tests/DialogChromeTests.cs)。搜索面板需要保留内层确认对话框时，可使用同一 XamlRoot 的页内模态宿主，外观沿用相同资源，关闭取消请求并恢复底页焦点。`Flyout`/`MenuFlyout` 保留原生轻关闭，交互 `Popup` 启用 `IsLightDismissEnabled`。
 
 ## 凭据
 

@@ -1882,6 +1882,7 @@ public sealed partial class LibraryPage : Page, IShellContent
                 panel.ViewModel.RestoreCached(ViewModel.SearchText);
         }
         // 每次切到这一格都接一遍：字幕那一格也会占用页面上这唯一一颗站点入口，切回来要换回资源这份选择。
+        panel.ViewModel.ResumeDiagnostics();
         SearchSitePicker.Attach(panel.ViewModel.SearchSites);
         // 面板是复用的：回到这一格时重读一次站点偏好（不发请求、不打断在飞的目录读取）。用户可能刚在
         // 订阅详情选过站点再跳回来，只靠建面板那一刻读的那一份会把这次选择漏掉。
@@ -1923,6 +1924,11 @@ public sealed partial class LibraryPage : Page, IShellContent
             _pendingMoviePilotDetailSearch = null;
             _request!.MoviePilotDetailSearch = null;
             _ = panel.ViewModel.LoadSubtitlesAsync(detailSearch.Media, detailSearch.Options.Episode, detailSearch);
+        }
+        else if (_request is { MoviePilotSubtitleMatch: { } match, SearchTerm: { } term } subtitleRequest)
+        {
+            subtitleRequest.MoviePilotSubtitleMatch = null;
+            _ = panel.ViewModel.SearchAsync(term, match);
         }
         return panel;
     }

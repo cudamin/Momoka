@@ -70,10 +70,17 @@
                     </Grid.ColumnDefinitions>
                     <!-- 左：集数进度。 -->
                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center"
-                        Visibility="{x:Bind Card.ProgressVisibility, Mode=OneWay}">
+                        Visibility="{x:Bind Card.WallRegularProgressVisibility, Mode=OneWay}">
                         <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgOnScrimBrush}" />
                         <TextBlock x:Name="CardProgress" Text="{x:Bind Card.ProgressCount, Mode=OneWay}"
                             Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" />
+                    </StackPanel>
+                    <StackPanel x:Name="WallUpgradeProgress" Spacing="2" Grid.ColumnSpan="2" VerticalAlignment="Center"
+                        Visibility="{x:Bind Card.WallUpgradeProgressVisibility, Mode=OneWay}">
+                        <TextBlock x:Name="WallDownloadProgressText" Text="{x:Bind Card.WallDownloadProgress, Mode=OneWay}"
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="WallUpgradeProgressText" Text="{x:Bind Card.WallUpgradeProgress, Mode=OneWay}"
+                            Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <!-- 右：执行态优先，其次暂停／待定；都没有时退到更新时间（网页端 rightBottomStateDisplay）。 -->
                     <TextBlock x:Name="CardState" Grid.Column="2" Text="{x:Bind Card.WallStateText, Mode=OneWay}"

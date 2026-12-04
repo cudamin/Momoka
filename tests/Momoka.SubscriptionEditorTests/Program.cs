@@ -22,6 +22,9 @@ internal static class Program
             return Task.CompletedTask;
         });
         Add("订阅活动分页、详情、分享与弹窗访问期", SubscriptionActionsTests.RunAsync);
+        Add("订阅活动每日独立分页、失败重试和刷新补齐间隔", ActivityDayTests.BrowseAsync);
+        Add("订阅活动更改过滤取消迟到读取、指定日须验证服务支持", ActivityDayTests.SupersededAsync);
+        Add("订阅活动拒绝循环分页游标，保留已加载活动和重试位置", ActivityDayTests.CursorCycleAsync);
         Add("原订阅草稿往返不发送任何未改字段", () =>
         {
             var original = Subscription(); var vm = Create(original);

@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -20,7 +21,16 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(_root);
             var json = MetadataSample();
             var dialog = MetadataDialog(json);
-            var shown = dialog.ShowAsync().AsTask();
+            // 这个用例的表单曾在打开后半秒内被意外关掉（2026-12-04 两次实跑：一次图标被裁成 0×0，一次弹层已不在
+            // 打开列表里）。谁关的只能从关闭那一刻的调用栈看出来，所以非本用例主动关闭的那一下连栈一起记进日志。
+            Task<ContentDialogResult>? shown = null;
+            var closing = false;
+            dialog.Closing += (_, args) =>
+            {
+                if (closing) return;
+                Log.Info("外壳探针", $"元数据布局弹窗被意外关闭：result={args.Result} 已完成={shown?.IsCompleted}\n{Environment.StackTrace}");
+            };
+            shown = dialog.ShowAsync().AsTask();
             try
             {
                 await LayoutAsync(dialog);
@@ -82,7 +92,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(Get<TextBox>(dialog, "ParentIndexBox").Visibility == Visibility.Visible
                     && dialog.Edit.Basic.ParentIndexNumber == "1", "恢复单集时偏好或编号丢失");
             }
-            finally { dialog.Hide(); await shown; }
+            finally { closing = true; dialog.Hide(); await shown; }
         }
     }
 
@@ -249,7 +259,7 @@ internal sealed partial class ShellNavigationProbe
             Require(control.Padding == new Thickness(0) && control.HorizontalContentAlignment == HorizontalAlignment.Center
                 && control.VerticalContentAlignment == VerticalAlignment.Center, "图标小格仍继承了文字按钮内边距");
             Require(icon.ActualWidth + 0.5 >= size.Width && icon.ActualHeight + 0.5 >= size.Height,
-                $"{control.Name} 图标自然尺寸 {size.Width:0.0}×{size.Height:0.0} 被裁成 {icon.ActualWidth:0.0}×{icon.ActualHeight:0.0}");
+                $"{control.Name} 图标自然尺寸 {size.Width:0.0}×{size.Height:0.0} 被裁成 {icon.ActualWidth:0.0}×{icon.ActualHeight:0.0}（btn={control.ActualWidth:0.0}×{control.ActualHeight:0.0} vis={control.Visibility} loaded={icon.IsLoaded}）");
             Require(bounds.Left >= 0 && bounds.Top >= 0 && bounds.Right <= control.ActualWidth + 0.5
                 && bounds.Bottom <= control.ActualHeight + 0.5,
                 $"{control.Name} 图标越出按钮：{bounds}，按钮 {control.ActualWidth:0.0}×{control.ActualHeight:0.0}");

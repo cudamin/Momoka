@@ -20,7 +20,7 @@
         <Grid x:Name="SiteDialogHeader" ColumnSpacing="10">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Glyph="&#xE774;" FontSize="{StaticResource EgBodyFontSize}" VerticalAlignment="Center" />
-            <TextBlock x:Uid="MoviePilotSiteDialog_Localization1" Grid.Column="1" Text="选择站点" Style="{StaticResource EgSubheadStyle}" VerticalAlignment="Center" />
+            <TextBlock x:Uid="MoviePilotSiteDialog_Localization1" Grid.Column="1" Text="选择站点" Style="{StaticResource EgDialogTitleStyle}" VerticalAlignment="Center" />
             <Button x:Uid="MoviePilotSiteDialog_CloseSiteDialog" x:Name="CloseSiteDialog" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}"
                 AutomationProperties.Name="关闭站点选择" ToolTipService.ToolTip="关闭（不保存、不搜索）" Click="OnClose">
                 <FontIcon Glyph="&#xE711;" FontSize="{StaticResource EgCaptionFontSize}" />
@@ -87,8 +87,8 @@
         <Grid x:Name="SearchNowFooter" Grid.Row="1" Margin="0,12,0,0" ColumnSpacing="8" HorizontalAlignment="Right"
             Visibility="{x:Bind SearchNowVisibility}">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <Button x:Uid="MoviePilotSiteDialog_SearchNow" x:Name="SearchNowButton" Content="立即搜索" Style="{StaticResource EgSecondaryButtonStyle}" Click="OnSearchNow" />
-            <Button x:Uid="MoviePilotSiteDialog_Complete" x:Name="CompleteButton" Grid.Column="1" Content="完成" Style="{StaticResource SiteDialogConfirmStyle}" Click="OnComplete" />
+            <Button x:Uid="MoviePilotSiteDialog_SearchNow" x:Name="SearchNowButton" Content="立即搜索" Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnSearchNow" />
+            <Button x:Uid="MoviePilotSiteDialog_Complete" x:Name="CompleteButton" Grid.Column="1" Content="完成" Style="{StaticResource EgDialogPrimaryButtonStyle}" Click="OnComplete" />
         </Grid>
     </Grid>
 </ContentDialog>

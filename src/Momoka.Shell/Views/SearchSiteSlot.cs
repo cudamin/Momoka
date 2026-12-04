@@ -19,9 +19,12 @@ internal static class SearchSiteSlot
 {
     private static readonly ConditionalWeakTable<Grid, ColumnDefinition> Slots = new();
 
-    /// <summary>插好返回 true；模板还没建出来、或者已经插过，返回 false。</summary>
+    /// <summary>插好返回 true；已经插过，返回 false。</summary>
     internal static bool Place(AutoSuggestBox box, MoviePilotSitePicker picker)
     {
+        // 弹层现在建在外壳里、开之前一直收着（2026-12-04），收着的时候模板不会自己建出来，
+        // 那时 Place 只会空手而归、再也没人重试。这里先套一次模板：控件在树上就建得出来。
+        box.ApplyTemplate();
         if (Find<Button>(box, "QueryButton") is not { Parent: Grid host } query) return false;
 
         // WinUI 原生模板把 QueryButton 固定为 32 DIP；只拓宽点击区，不替换 Icon 或 Click，

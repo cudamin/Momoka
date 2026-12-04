@@ -18,13 +18,8 @@ public sealed partial class ShellPage
         if (_services is null || query.Title.Length == 0) return;
         var moviePilot = _services.GetRequiredService<MoviePilotService>();
         if (!moviePilot.Available || !Settings.MoviePilot.AniBtEnabled) return;
-        _moviePilotWindow ??= MoviePilotWindow.TryCreate(_window);
-        if (_moviePilotWindow is null)
-        {
-            Notify("打不开资源搜索窗口，请稍后再试", InfoBarSeverity.Error);
-            return;
-        }
-        _moviePilotWindow.Show(_services.GetRequiredService<AniBtService>(), moviePilot, query,
+        CloseMoviePilotSearch();
+        MoviePilotSearch.Show(_services.GetRequiredService<AniBtService>(), moviePilot, query,
             _services.GetRequiredService<Platform.ISystemLauncher>());
     }
 

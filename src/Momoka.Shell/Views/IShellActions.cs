@@ -147,6 +147,9 @@ internal interface IShellActions
     /// </summary>
     void SearchMoviePilotVersions(EmbyItem item);
 
+    /// <summary>在原媒体账号下读取父剧身份，跳到 MP 字幕搜索页。</summary>
+    void SearchMoviePilotSubtitles(EmbySessionScope scope, EmbyItem item) { }
+
     /// <summary>按番剧名搜索 AniBT；单集的集号单独传给 RSS。</summary>
     void SearchAniBtVersions(EmbyItem item);
 

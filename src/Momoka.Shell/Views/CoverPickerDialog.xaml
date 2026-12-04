@@ -18,18 +18,6 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
-            <!-- The framework adds a top-only overlay; keep the complete library window on the sidebar color. -->
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{ThemeResource SystemColorWindowColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <!-- 默认的 548 只放得下两列封面。 -->
             <x:Double x:Key="ContentDialogMaxWidth">860</x:Double>
         </ResourceDictionary>

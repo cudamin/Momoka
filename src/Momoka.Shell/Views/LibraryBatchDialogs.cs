@@ -67,7 +67,7 @@ internal static class LibraryBatchDialogs
             CloseButtonText = "取消",
             DefaultButton = ContentDialogButton.Close,
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light,
-            Style = (Style)Application.Current.Resources["EgLibraryDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
             Content = new ScrollViewer
             {
                 Content = content,
@@ -77,7 +77,6 @@ internal static class LibraryBatchDialogs
             }
         };
         dialog.Resources["ContentDialogMaxWidth"] = 520d;
-        dialog.Resources["ContentDialogTopOverlay"] = Application.Current.Resources["LayerFillColorDefaultBrush"];
         return dialog;
     }
 

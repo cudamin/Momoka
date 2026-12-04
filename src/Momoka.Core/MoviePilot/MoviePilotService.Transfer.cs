@@ -27,9 +27,12 @@ public sealed partial class MoviePilotService
         var storages = MoviePilotTransfer.Array(await CallAsync((apiBase, token, client) =>
             client.GetAsync(apiBase, token, "storage/options", cancellationToken), cancellationToken, identity)
             .ConfigureAwait(false))
-            .Where(item => MoviePilotTransfer.Text(item, "name").Length > 0)
+            .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
             .Select(item => new MoviePilotStorage(
-                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name")), MoviePilotTransfer.Text(item, "type")))
+                MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
+                    ? name : MoviePilotTransfer.Text(item, "type")),
+                MoviePilotTransfer.Text(item, "type"), MoviePilotTransfer.Text(item, "id")))
+            .DistinctBy(item => item.Reference, StringComparer.Ordinal)
             .ToList();
 
         var directories = MoviePilotTransfer.Array(await CallAsync((apiBase, token, client) =>
@@ -37,7 +40,7 @@ public sealed partial class MoviePilotService
             cancellationToken, identity).ConfigureAwait(false))
             .Where(item => MoviePilotTransfer.Text(item, "library_path") is { Length: > 0 } path && MoviePilotDisplayText.CanDisplay(path))
             .Select(item => new MoviePilotDirectory(
-                MoviePilotTransfer.Text(item, "library_storage") is { Length: > 0 } storage ? storage : "local",
+                ResolveDirectoryStorage(MoviePilotTransfer.Text(item, "library_storage")),
                 MoviePilotTransfer.Text(item, "library_path"),
                 MoviePilotTransfer.Text(item, "transfer_type"),
                 MoviePilotTransfer.Text(item, "overwrite_mode"),
@@ -69,6 +72,12 @@ public sealed partial class MoviePilotService
 
         Log.Info(Category, $"MoviePilot 整理选项：{storages.Count} 个存储、{directories.Count} 个媒体库目录、{sources.Count} 个数据源");
         return new MoviePilotTransferOptions(storages, directories, sources, defaultSource);
+
+        string ResolveDirectoryStorage(string reference)
+        {
+            if (reference.Length == 0) reference = "local";
+            return MoviePilotStorage.Find(storages, reference)?.Reference ?? reference;
+        }
     }
 
     /// <summary>手动整理只读查询 TMDB 剧集组；表单负责检查类型及拒绝过期回话。</summary>
@@ -91,10 +100,11 @@ public sealed partial class MoviePilotService
     /// </summary>
     public async Task<JsonElement> TransferFileAsync(string sourcePath, CancellationToken cancellationToken)
     {
+        // storage/list is read-only and MoviePilot 3.3.0 returns a bare FileItem array.
         var reply = await CallAsync((apiBase, token, client) => client.PostReplyAsync(apiBase, token,
             "storage/list?sort=name",
             new Dictionary<string, object?> { ["storage"] = "local", ["type"] = "file", ["path"] = sourcePath },
-            cancellationToken), cancellationToken).ConfigureAwait(false);
+            cancellationToken, requireEnvelope: false), cancellationToken).ConfigureAwait(false);
 
         var files = MoviePilotTransfer.Array(reply.Data)
             .Where(item => item.ValueKind == JsonValueKind.Object)
@@ -199,7 +209,10 @@ public sealed partial class MoviePilotService
                 CheckIdentity(identity, cancellationToken);
                 var current = await FindTransferHistoriesAsync(path, cancellationToken).ConfigureAwait(false);
                 CheckIdentity(identity, cancellationToken);
-                var dependents = MoviePilotTransferHistoryMatch.Dependents(preview.Request.Histories, current);
+                var options = HasRemoteDependencyCandidate(preview.Request.Histories, current)
+                    ? await TransferOptionsAsync(cancellationToken).ConfigureAwait(false) : null;
+                CheckIdentity(identity, cancellationToken);
+                var dependents = MoviePilotTransferHistoryMatch.Dependents(preview.Request.Histories, current, options);
                 if (dependents.Count > 0)
                     throw new MoviePilotTransferBlockedException("旧目标还被软链接记录引用（" +
                         string.Join("、", dependents.Select(history => $"#{history.Id}")) +
@@ -225,6 +238,12 @@ public sealed partial class MoviePilotService
         Log.Info(Category, $"MoviePilot 手动整理（{(background ? "队列" : "同步")}）：{result.Summary}");
         return result;
     }
+
+    private static bool HasRemoteDependencyCandidate(IReadOnlyList<MoviePilotTransferHistory> selected,
+        IReadOnlyList<MoviePilotTransferHistory> current) =>
+        selected.Any(original => original.TargetStorage is not ("" or "local") &&
+            current.Any(history => history.Id != original.Id && history.Success && history.Mode == "softlink" &&
+                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath)));
 
     private static string TransferConnectionStamp(SessionIdentity identity) => Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(

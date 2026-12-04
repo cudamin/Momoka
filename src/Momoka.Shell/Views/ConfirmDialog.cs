@@ -33,17 +33,16 @@ internal static class ConfirmDialog
     internal static ConfirmRequest For(FrameworkElement owner, Func<ContentDialog, Task<ContentDialogResult>>? show = null) =>
         (title, message, primary) => AskAsync(owner, title, message, primary, show);
 
-    /// <summary>Library-only confirmations; the ordinary/MP confirmation surface remains unchanged.</summary>
+    /// <summary>Compatibility entry for library callers; confirmations share the application dialog surface.</summary>
     internal static ConfirmRequest ForLibrary(FrameworkElement owner, Func<ContentDialog, Task<ContentDialogResult>>? show = null) =>
-        (title, message, primary) => AskAsync(owner, title, message, primary, show, library: true);
+        For(owner, show);
 
     private static async Task<bool> AskAsync(
         FrameworkElement owner,
         string title,
         string message,
         string primary,
-        Func<ContentDialog, Task<ContentDialogResult>>? show,
-        bool library = false)
+        Func<ContentDialog, Task<ContentDialogResult>>? show)
     {
         // Read when the question is asked, not when the delegate was made: a page hands this out in its
         // constructor, which is long before it is in a tree with a root to put a dialog in.
@@ -62,6 +61,7 @@ internal static class ConfirmDialog
             Content = message,
             PrimaryButtonText = primary,
             CloseButtonText = "取消",
+            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
 
             // Close, so a stray Enter or Escape on a 「删除这台服务器」 dialog cancels rather than deletes.
             DefaultButton = ContentDialogButton.Close
@@ -69,15 +69,6 @@ internal static class ConfirmDialog
 
         try
         {
-            if (library)
-            {
-                dialog.Style = (Style)Application.Current.Resources["EgLibraryDialogSurfaceStyle"];
-                var overlay = Application.Current.Resources["LayerFillColorDefaultBrush"];
-                dialog.Resources["ContentDialogTopOverlay"] = overlay;
-                dialog.Resources.ThemeDictionaries["Dark"] = new ResourceDictionary { ["ContentDialogTopOverlay"] = overlay };
-                dialog.Resources.ThemeDictionaries["Light"] = new ResourceDictionary { ["ContentDialogTopOverlay"] = overlay };
-                dialog.Resources.ThemeDictionaries["HighContrast"] = new ResourceDictionary();
-            }
             var result = show is null ? await dialog.ShowAsync() : await show(dialog);
             return result == ContentDialogResult.Primary;
         }

@@ -20,6 +20,9 @@ public sealed partial class MoviePilotSubtitlePanel : UserControl
 
     internal MoviePilotSubtitleSearchViewModel ViewModel { get; } = new();
 
+    public static Visibility LoadingVisibility(bool busy, bool progressActive) =>
+        busy && !progressActive ? Visibility.Visible : Visibility.Collapsed;
+
     internal void Attach(MoviePilotService service)
     {
         ViewModel.Attach(service);

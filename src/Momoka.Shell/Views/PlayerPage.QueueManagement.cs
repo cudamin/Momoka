@@ -38,11 +38,10 @@ public sealed partial class PlayerPage
             Title = UiText.Translate("管理待播项"),
             CloseButtonText = UiText.Translate("完成"),
             DefaultButton = ContentDialogButton.Close,
-            Style = (Style)Application.Current.Resources["EgLibraryDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
             Content = panel,
             RequestedTheme = ActualTheme
         };
-        dialog.Resources["ContentDialogTopOverlay"] = Application.Current.Resources["LayerFillColorDefaultBrush"];
         void UpdateActions()
         {
             var index = list.SelectedIndex;
