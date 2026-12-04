@@ -132,6 +132,59 @@ internal static class ManualDialogTests
             Assert.Equal(0, fixture.Transport.Writes);
             dialog.EmitClosed();
         });
+        Test("手动整理窗口：同类型同路径分别选实例，提交保持第二实例及原路径", () =>
+        {
+            using var fixture = new TransferSubmissionFixture();
+            fixture.Transport.MultipleStorages = true;
+            fixture.Transport.MatchedStorage = "smb";
+            var dialog = Load(fixture);
+            Assert.Contains("影视甲", dialog.MatchedPathText.Text);
+            var choices = (IEnumerable<string>)dialog.TargetPathBox.ItemsSource!;
+            Assert.True(choices.SequenceEqual(new[] { "自动", "/library · 影视甲", "/library · 影视乙" }));
+            dialog.TargetPathBox.Text = "/library";
+            Assert.Equal("", dialog.FixtureRequest.TargetStorage);
+            TransferSubmissionFixture.Complete(dialog.FixturePreviewAsync());
+            Assert.Equal(0, fixture.Transport.Previews);
+            dialog.FixtureStorage(2);
+            Assert.Equal("storage-alfa", dialog.FixtureRequest.TargetStorage);
+            Assert.True(dialog.CategoryFolderToggle.IsOn);
+            dialog.FixtureDirectory("/library · 影视乙");
+            Assert.Equal("storage-bravo", dialog.FixtureRequest.TargetStorage);
+            Assert.True(dialog.TypeFolderToggle.IsOn);
+            Assert.False(dialog.CategoryFolderToggle.IsOn);
+            TransferSubmissionFixture.Complete(dialog.FixturePreviewAsync());
+            Assert.Equal("storage-bravo", fixture.Transport.LastBody.GetProperty("target_storage").GetString());
+            Assert.Equal("/library", fixture.Transport.LastBody.GetProperty("target_path").GetString());
+            Assert.Contains("影视乙", dialog.ConfirmationText.Text);
+            dialog.FixtureConfirm();
+            TransferSubmissionFixture.Complete(dialog.FixtureSubmitAsync());
+            Assert.Equal(1, fixture.Transport.Writes);
+            Assert.Equal("storage-bravo", fixture.Transport.LastBody.GetProperty("target_storage").GetString());
+            dialog.EmitClosed();
+        });
+        Test("手动整理窗口：自动目标带实例，冲突预览不会解锁确认", () =>
+        {
+            using var fixture = new TransferSubmissionFixture();
+            fixture.Transport.MultipleStorages = true;
+            fixture.Transport.MatchedStorage = "storage-bravo";
+            var dialog = Load(fixture);
+            dialog.FixtureStorage(3);
+            Assert.Equal("storage-bravo", fixture.Transport.LastMatch.GetProperty("target_storage").GetString());
+            Assert.Contains("影视乙", dialog.MatchedPathText.Text);
+            fixture.Transport.PreviewSourceStorage = "storage-alfa";
+            TransferSubmissionFixture.Complete(dialog.FixturePreviewAsync());
+            Assert.Null(dialog.FixturePreview);
+            Assert.False(dialog.ReorganizeButton.IsEnabled);
+            Assert.Equal(0, fixture.Transport.Writes);
+            fixture.Transport.PreviewSourceStorage = "local";
+            TransferSubmissionFixture.Complete(dialog.FixturePreviewAsync());
+            Assert.True(dialog.FixturePreview?.CanSubmit == true);
+            dialog.FixtureStorage(2);
+            Assert.Equal("storage-alfa", fixture.Transport.LastMatch.GetProperty("target_storage").GetString());
+            Assert.Equal(Visibility.Collapsed, dialog.UseMatchedPathButton.Visibility);
+            Assert.False(dialog.ReorganizeButton.IsEnabled);
+            dialog.EmitClosed();
+        });
         Test("手动整理窗口：选目录自动带出存储、方式、分类与刮削", () =>
         {
             using var fixture = new TransferSubmissionFixture();

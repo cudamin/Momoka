@@ -4,7 +4,14 @@ using Momoka.Emby;
 
 namespace Momoka.MoviePilot;
 
-public sealed record MoviePilotStorage(string Name, string Type);
+public sealed record MoviePilotStorage(string Name, string Type, string Id = "")
+{
+    public string Reference => Id.Length > 0 ? Id : Type;
+
+    internal static MoviePilotStorage? Find(IEnumerable<MoviePilotStorage> storages, string reference) =>
+        storages.FirstOrDefault(storage => storage.Id.Length > 0 && storage.Id == reference)
+        ?? storages.FirstOrDefault(storage => storage.Type == reference);
+}
 
 public sealed record MoviePilotMediaSource(string Name, string Id, IReadOnlyList<string> Types)
 {
@@ -21,7 +28,12 @@ public sealed record MoviePilotDirectory(string Storage, string Path, string? Tr
 public sealed record MoviePilotTransferOptions(
     IReadOnlyList<MoviePilotStorage> Storages,
     IReadOnlyList<MoviePilotDirectory> Directories,
-    IReadOnlyList<MoviePilotMediaSource> MediaSources, string DefaultMediaSource = "themoviedb");
+    IReadOnlyList<MoviePilotMediaSource> MediaSources, string DefaultMediaSource = "themoviedb")
+{
+    public MoviePilotStorage? FindStorage(string reference) => MoviePilotStorage.Find(Storages, reference);
+
+    public string StorageReference(string reference) => FindStorage(reference)?.Reference ?? reference;
+}
 
 /// <summary>要整理的一个文件：Emby 侧的名字加完整路径，路径必须是 MoviePilot 看得见的那一份。</summary>
 public sealed record MoviePilotTransferFile(string Name, string Path)
@@ -194,6 +206,8 @@ public sealed record MoviePilotTransferRequest
 public sealed class MoviePilotTransferLine
 {
     public string Source { get; set; } = "";
+    public string SourceStorage { get; set; } = "";
+    internal bool SourceStorageConflict { get; set; }
     public string Target { get; set; } = "";
     public string Title { get; set; } = "";
     public string State { get; set; } = "";
@@ -266,8 +280,7 @@ public sealed class MoviePilotTransferPreview
         Request.Histories.Any(history => !MoviePilotDisplayText.CanDisplay(history.TargetPath));
     public bool CanSubmit => Volatile.Read(ref _submissionStarted) == 0 && Result.CanSubmit && !HasHiddenPaths &&
         Result.Items.Count == Files.Count &&
-        Files.All(file => Result.Items.Count(item => MoviePilotTransfer.SamePath(item.Source,
-            MoviePilotTransfer.Text(file, "path"))) == 1);
+        Files.All(file => Result.Items.Count(item => MoviePilotTransfer.SameFile(item, file)) == 1);
 
     internal void Seal(string connectionStamp)
     {
@@ -342,6 +355,15 @@ public static class MoviePilotTransfer
                 $"MoviePilot 返回的文件和要整理的路径对不上（{MoviePilotDisplayText.Path(path)}），已停止；不会改为整理别的目录");
     }
 
+    internal static bool SameFile(MoviePilotTransferLine line, JsonElement file)
+    {
+        // Older versions omit source_storage. All sources currently accepted by RequireFile are local.
+        var storage = Text(file, "storage");
+        return !line.SourceStorageConflict && (line.SourceStorage.Length == 0 || line.SourceStorage == storage ||
+                line.SourceStorage == "local" && storage.Length == 0) &&
+            SamePath(line.Source, Text(file, "path"));
+    }
+
     public static string ParentPath(string path)
     {
         var normal = path.Replace('\\', '/').TrimEnd('/');
@@ -362,9 +384,13 @@ public static class MoviePilotTransfer
             {
                 if (item.ValueKind != JsonValueKind.Object) continue;
                 var itemSuccess = Bool(item, "success");
+                var sourceStorage = Text(item, "source_storage");
+                var embeddedStorage = item.TryGetProperty("source_item", out var file) ? Text(file, "storage") : "";
                 lines.Add(new MoviePilotTransferLine
                 {
                     Source = Text(item, "source"),
+                    SourceStorage = sourceStorage.Length > 0 ? sourceStorage : embeddedStorage,
+                    SourceStorageConflict = sourceStorage.Length > 0 && embeddedStorage.Length > 0 && sourceStorage != embeddedStorage,
                     Target = Text(item, "target"),
                     Title = Text(item, "title"),
                     State = preview ? "preview" : Text(item, "state"),
@@ -408,7 +434,8 @@ public static class MoviePilotTransfer
     }
 
     /// <summary>按下去之前给用户看的那段话：会动哪些文件、怎么动、覆盖和清历史的后果。</summary>
-    public static string Confirmation(MoviePilotTransferRequest request, MoviePilotTransferResult preview, bool background)
+    public static string Confirmation(MoviePilotTransferRequest request, MoviePilotTransferResult preview, bool background,
+        string targetStorageCaption = "", MoviePilotTransferOptions? options = null)
     {
         var mode = request.TransferType switch
         {
@@ -421,14 +448,18 @@ public static class MoviePilotTransfer
 
         var paths = string.Join("\n", preview.Items.Select(item =>
             $"源：{item.DisplaySource}\n目标：{item.DisplayTarget}"));
-        var oldTargets = request.Histories.Select(history => history.TargetPath).Where(path => path.Length > 0)
-            .Distinct(StringComparer.Ordinal).ToList();
+        var oldTargets = request.Histories.Where(history => history.TargetPath.Length > 0)
+            .Select(history => (history.TargetPath, Storage: options?.StorageReference(history.TargetStorage) ?? history.TargetStorage))
+            .Distinct().ToList();
+        var targetStorage = targetStorageCaption.Length > 0 ? targetStorageCaption + "\n" : "";
         return $"{(background ? "把整理加入 MoviePilot 队列" : "现在整理")}，预览共 {preview.Items.Count} 项。\n" +
-            $"整理方式：{mode}\n{paths}\n" +
+            $"整理方式：{mode}\n{targetStorage}{paths}\n" +
             "目标同名文件按 MoviePilot 的覆盖规则处理，同名字幕、音轨可能一起整理；Emby 里记录的原路径可能失效。" +
             (request.Reorganize ? "\n重新整理会清理命中的成功历史和旧目标文件，这一步无法在本客户端撤销。" : "") +
             (oldTargets.Count > 0 ? "\n按原记录整理仍可能清理以下旧目标（关闭重新整理也不代表保留）：\n" +
-                string.Join("\n", oldTargets.Select(MoviePilotDisplayText.Path)) : "") +
+                string.Join("\n", oldTargets.Select(target => target.Storage is "" or "local"
+                    ? MoviePilotDisplayText.Path(target.TargetPath)
+                    : $"{MoviePilotDisplayText.Label(options?.FindStorage(target.Storage)?.Name ?? target.Storage)} · {MoviePilotDisplayText.Path(target.TargetPath)}")) : "") +
             (request.FromHistory ? "\n已开启复用历史识别，旧历史里的媒体信息优先于本次填写的编号。" : "");
     }
 

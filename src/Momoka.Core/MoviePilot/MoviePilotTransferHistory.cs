@@ -91,11 +91,16 @@ public sealed record MoviePilotTransferHistoryPage(IReadOnlyList<MoviePilotTrans
 public static class MoviePilotTransferHistoryMatch
 {
     /// <summary>Storage belongs to file identity; contradictory snapshots cannot authorize file operations.</summary>
-    internal static string Storage(MoviePilotTransferHistory history, bool source)
+    internal static string Storage(MoviePilotTransferHistory history, bool source, MoviePilotTransferOptions? options = null)
     {
         var file = source ? history.SourceFile : history.TargetFile;
         var declared = source ? history.SourceStorage : history.TargetStorage;
         var embedded = MoviePilotTransfer.Text(file, "storage");
+        if (options is not null)
+        {
+            declared = options.StorageReference(declared);
+            embedded = options.StorageReference(embedded);
+        }
         if (declared.Length > 0 && embedded.Length > 0 && declared != embedded)
             throw new MoviePilotException("整理记录的文件存储身份互相矛盾，请先在 MoviePilot 核对");
         return declared.Length > 0 ? declared : embedded.Length > 0 ? embedded
@@ -106,13 +111,14 @@ public static class MoviePilotTransferHistoryMatch
         left.Length == 0 || right.Length == 0 || left == right;
 
     public static IReadOnlyList<MoviePilotTransferHistory> Dependents(
-        IEnumerable<MoviePilotTransferHistory> selected, IEnumerable<MoviePilotTransferHistory> all)
+        IEnumerable<MoviePilotTransferHistory> selected, IEnumerable<MoviePilotTransferHistory> all,
+        MoviePilotTransferOptions? options = null)
     {
         var chosen = selected.ToList();
         return all.Where(history => history.Success && history.Mode == "softlink" &&
             chosen.Any(original => original.Id != history.Id && original.TargetPath.Length > 0 &&
-                SameStorage(Storage(history, source: true), Storage(original, source: false)) &&
-                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath))).ToList();
+                MoviePilotTransfer.SamePath(history.SourcePath, original.TargetPath) &&
+                SameStorage(Storage(history, source: true, options), Storage(original, source: false, options)))).ToList();
     }
 
     /// <summary>Emby 指向整理后的文件；目标路径匹配优先，不能误选把软链接再次当源的后续记录。</summary>

@@ -79,7 +79,7 @@
                             </StackPanel>
                             <StackPanel x:Name="TransferMethodField" Spacing="4">
                                 <ComboBox x:Uid="MoviePilotReorganizeDialog_TransferTypeBox" x:Name="TransferTypeBox" Style="{StaticResource EgComboBoxStyle}"
-                                    AutomationProperties.Name="整理方式" HorizontalAlignment="Stretch" MinWidth="0" SelectionChanged="OnSelectionEdited">
+                                    AutomationProperties.Name="整理方式" HorizontalAlignment="Stretch" MinWidth="0" SelectionChanged="OnTransferMethodChanged">
                                     <ComboBox.Header>
                                         <TextBlock x:Uid="MoviePilotReorganizeDialog_Localization8" Text="整理方式" />
                                     </ComboBox.Header>
