@@ -165,11 +165,12 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 **文档验收。** 核对本次陈述与当前实现，运行 `py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1` 和 `git diff --check`（改台账或进展报告补跑 `py tools/check-report-credentials.py`；改官网到官网仓库按其测试验收，本仓库不再检查官网镜像）。改规则或其路由再运行 `py tools/check-main-tree-policy.py --self-test`，修改检查工具须验证反例会失败（Python 工具跑 `--self-test`，PowerShell 工具跑对应 `tools/test-quality-*.ps1`）。链接和命令语法通过只证明可定位、可解析。纯文档不构建应用、不跑探针、不发布或刷新快捷方式。
 
-按任务选用仓库内的技能。通用技能与本文件相冲突时，遵循本文件。
+按任务选用下列技能。通用技能与本文件相冲突时，遵循本文件。
 
 - 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
 - Fluent 2 界面设计、开发判据与验收读 [Fluent 2 设计与验收](.claude/skills/fluent2-design/SKILL.md)，运行场景沿用验证矩阵。
+- WinUI 3 / Windows App SDK 的开发环境、应用结构、界面实现与审查、窗口、无障碍、性能和部署问题，查阅通用技能 `winui-app`（`%USERPROFILE%\.cc-switch\skills\winui-app\SKILL.md`），按其参考索引选读。Momoka 的构建、运行验收和发布按本文执行。
 - 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
 - 播放按路径读[播放](.claude/skills/momoka-playback/SKILL.md)、[字幕](.claude/skills/momoka-subtitles/SKILL.md)、[弹幕](.claude/skills/momoka-danmaku/SKILL.md)、[视频输出](.claude/skills/momoka-video-output/SKILL.md)、[音频输出](.claude/skills/momoka-audio-output/SKILL.md)、[着色器](.claude/skills/mpv-shader-quality/SKILL.md)。
 - 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。
