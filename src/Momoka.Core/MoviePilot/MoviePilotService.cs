@@ -46,6 +46,10 @@ public sealed partial class MoviePilotService : IDisposable
         lock (_sessionGate)
         {
             _session = null;
+            _availableIdentity = null;
+            _twoFactorIdentity = null;
+            _connectionGeneration++;
+            _availabilityRevision++;
             _transportIdentity = null;
             _imageFetcher = null;
             _lastSubscriptionMediaSearch = null;
@@ -72,7 +76,10 @@ public sealed partial class MoviePilotService : IDisposable
     private SessionIdentity? _transportIdentity;
     private Func<string, CancellationToken, Task<byte[]>>? _imageFetcher;
 
-    private sealed record CachedSession(SessionIdentity Identity, MoviePilotSession Session);
+    private sealed record CachedSession(SessionIdentity Identity, MoviePilotSession Session)
+    {
+        internal MoviePilotClient Client { get; init; } = Identity.Client;
+    }
 
     /// <summary>原始设置开关；界面入口使用 <see cref="Available"/>。</summary>
     public bool Enabled => _settings.MoviePilot.Enabled;
@@ -402,13 +409,18 @@ public sealed partial class MoviePilotService : IDisposable
         await _imageReads.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            CheckIdentity(identity, cancellationToken);
+            MoviePilotClient client;
+            lock (_sessionGate)
+            {
+                CheckIdentity(identity, cancellationToken);
+                client = _session is { } session && session.Identity == identity ? session.Client : identity.Client;
+            }
             // 排队不计入取图期限。上游单次抓图默认二十秒，十二秒会过早放弃未缓存的图。
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             var proxy = MoviePilotAddress.Combine(
                 identity.ApiBase, $"api/v1/system/cache/image?url={Uri.EscapeDataString(url)}");
-            var bytes = await identity.Client.GetBytesAsync(proxy, timeout.Token).ConfigureAwait(false);
+            var bytes = await client.GetBytesAsync(proxy, timeout.Token).ConfigureAwait(false);
             CheckIdentity(identity, timeout.Token);
             return bytes;
         }
@@ -449,7 +461,7 @@ public sealed partial class MoviePilotService : IDisposable
         CheckIdentity(identity, cancellationToken);
         try
         {
-            var result = await call(identity.ApiBase, session.Session.AccessToken, identity.Client).ConfigureAwait(false);
+            var result = await call(identity.ApiBase, session.Session.AccessToken, session.Client).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
             return result;
         }
@@ -462,7 +474,7 @@ public sealed partial class MoviePilotService : IDisposable
             }
             var fresh = await EnsureSessionAsync(identity, cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            var result = await call(identity.ApiBase, fresh.Session.AccessToken, identity.Client).ConfigureAwait(false);
+            var result = await call(identity.ApiBase, fresh.Session.AccessToken, fresh.Client).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
             return result;
         }
@@ -500,6 +512,7 @@ public sealed partial class MoviePilotService : IDisposable
         {
             CheckIdentity(identity, cancellationToken);
             if (_session is { } cached && cached.Identity == identity) return cached;
+            if (_twoFactorIdentity == identity) throw new MoviePilotTwoFactorRequiredException();
             _session = null;
         }
 
@@ -510,16 +523,25 @@ public sealed partial class MoviePilotService : IDisposable
             {
                 CheckIdentity(identity, cancellationToken);
                 if (_session is { } cached && cached.Identity == identity) return cached;
+                if (_twoFactorIdentity == identity) throw new MoviePilotTwoFactorRequiredException();
             }
 
             var password = _credentials.GetPassword(identity.ProtectedPassword);
             if (identity.Username.Length == 0 || password.Length == 0)
                 throw new MoviePilotException("MoviePilot 还没填用户名或密码，先去设置里连一下");
 
+            // Reauthentication cannot inherit the previous session’s resource cookies.
+            var client = _client.CreateConnection(identity.ApiBase);
             MoviePilotSession session;
             try
             {
-                session = await identity.Client.SignInAsync(identity.ApiBase, identity.Username, password, cancellationToken).ConfigureAwait(false);
+                session = await client.SignInAsync(identity.ApiBase, identity.Username, password, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MoviePilotTwoFactorRequiredException)
+            {
+                CheckIdentity(identity, cancellationToken);
+                RequireTwoFactor(identity);
+                throw;
             }
             catch
             {
@@ -529,7 +551,7 @@ public sealed partial class MoviePilotService : IDisposable
             lock (_sessionGate)
             {
                 CheckIdentity(identity, cancellationToken);
-                _session = new CachedSession(identity, session);
+                _session = new CachedSession(identity, session) { Client = client };
                 return _session;
             }
         }

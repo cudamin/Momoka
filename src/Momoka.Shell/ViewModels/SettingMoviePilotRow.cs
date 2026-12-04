@@ -32,6 +32,18 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     private readonly Action<string> _writePassword;
     private readonly Action _save;
     private readonly Func<CancellationToken, Task<string>> _test;
+    private CancellationTokenSource? _testLifetime;
+    private int _testRevision;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TwoFactorVisibility))]
+    public partial bool TwoFactorRequired { get; set; }
+
+    /// <summary>仅当次登录使用；不交给任何设置写入委托。</summary>
+    [ObservableProperty]
+    public partial string OneTimeCode { get; set; } = "";
+
+    public Visibility TwoFactorVisibility => TwoFactorRequired ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// 「默认搜索站点」那一截的选择器。它和搜索框里那颗是同一份视图模型 —— 改的是同一份存下来的选择，
@@ -205,6 +217,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     partial void OnEnabledChanged(bool value)
     {
         if (!_seeded) return;
+        CancelTest();
         _writeEnabled(value);
         _save();
     }
@@ -229,6 +242,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     private void WriteAddress()
     {
         if (!_seeded) return;
+        CancelTest();
         _writeUrl(Url);
         _save();
     }
@@ -236,6 +250,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     partial void OnUsernameChanged(string value)
     {
         if (!_seeded) return;
+        CancelTest();
         _writeUsername(value);
         _save();
     }
@@ -243,6 +258,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     partial void OnPasswordChanged(string value)
     {
         if (!_seeded) return;
+        CancelTest();
         _writePassword(value);
         _save();
 
@@ -255,25 +271,60 @@ public sealed partial class SettingMoviePilotRow : SettingRow
     {
         if (Testing) return;
 
+        if (TwoFactorRequired && (OneTimeCode.Trim().Length != 6 || !OneTimeCode.Trim().All(char.IsAsciiDigit)))
+        {
+            Result = UiText.Translate("请输入身份验证器中的六位验证码");
+            ResultOk = false;
+            return;
+        }
+        using var lifetime = new CancellationTokenSource();
+        _testLifetime = lifetime;
+        var revision = ++_testRevision;
+
         Testing = true;
         ResultOk = false;
         Result = "";
 
         try
         {
-            Result = await _test(CancellationToken.None).ConfigureAwait(true);
+            var result = await _test(lifetime.Token).ConfigureAwait(true);
+            if (revision != _testRevision) return;
+            Result = result;
             ResultOk = true;
+            TwoFactorRequired = false;
+        }
+        catch (OperationCanceledException) { }
+        catch (MoviePilotTwoFactorRequiredException error)
+        {
+            if (revision != _testRevision) return;
+            TwoFactorRequired = true;
+            Result = UiText.Translate(error.Message);
+            ResultOk = false;
         }
         catch (Exception error)
         {
-            // Every failure this can produce is already phrased for a person — the client's exceptions
-            // carry the server's own message. A crash here would be a bug; an error message would not.
-            Result = error.Message;
+            if (revision != _testRevision) return;
+            Result = UiText.Translate(error.Message);
             ResultOk = false;
         }
         finally
         {
-            Testing = false;
+            if (ReferenceEquals(_testLifetime, lifetime)) _testLifetime = null;
+            if (revision == _testRevision) { OneTimeCode = ""; Testing = false; }
         }
     }
+
+    internal void CancelTest()
+    {
+        _testRevision++;
+        _testLifetime?.Cancel();
+        _testLifetime = null;
+        ClearOneTimeCode();
+        TwoFactorRequired = false;
+        Testing = false;
+        Result = "";
+        ResultOk = false;
+    }
+
+    internal void ClearOneTimeCode() => OneTimeCode = "";
 }

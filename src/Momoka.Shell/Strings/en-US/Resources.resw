@@ -4197,4 +4197,16 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="LocalMediaManageDialog_ConfirmationAccept.Content" xml:space="preserve">
     <value>Apply preview</value>
   </data>
+  <data name="SettingsPage_MoviePilotOneTimeCode.Header" xml:space="preserve">
+    <value>Two-factor code</value>
+  </data>
+  <data name="SettingsPage_MoviePilotOneTimeCode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>MoviePilot two-factor code</value>
+  </data>
+  <data name="SettingsPage_MoviePilotOneTimeCode.PlaceholderText" xml:space="preserve">
+    <value>Six digits from your authenticator</value>
+  </data>
+  <data name="SettingsPage_MoviePilotOneTimeCodeNote.Text" xml:space="preserve">
+    <value>The code is used for this sign-in only and cleared after submission.</value>
+  </data>
 </root>

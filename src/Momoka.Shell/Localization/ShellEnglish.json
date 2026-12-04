@@ -672,5 +672,8 @@
   "移除媒体库": "Remove library",
   "确认入库 {0} 个文件。": "Import {0} files.",
   "其余 {0} 个选中文件会一并入库。": "The other {0} selected files will also be imported.",
-  "写入 NFO、海报与剧照；同名元数据不覆盖。": "Write NFO files, posters, and stills. Existing metadata files will not be overwritten."
+  "写入 NFO、海报与剧照；同名元数据不覆盖。": "Write NFO files, posters, and stills. Existing metadata files will not be overwritten.",
+  "请输入身份验证器中的六位验证码": "Enter the six-digit code from your authenticator.",
+  "此账号需要二次验证，请在设置 → MoviePilot 输入身份验证器中的六位验证码": "Two-factor authentication is required. Enter the six-digit authenticator code in Settings → MoviePilot.",
+  "用户名、密码或验证码不正确，请输入新的验证码重试": "The username, password, or code is incorrect. Try again with a new code."
 }

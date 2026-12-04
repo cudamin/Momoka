@@ -827,8 +827,18 @@
                                     Visibility="{x:Bind SavedPasswordVisibility, Mode=OneWay}" />
                             </Grid>
 
+                            <StackPanel Spacing="4" Visibility="{x:Bind TwoFactorVisibility, Mode=OneWay}">
+                                <PasswordBox x:Name="MoviePilotOneTimeCode" x:Uid="SettingsPage_MoviePilotOneTimeCode"
+                                    Header="二步验证码" MaxLength="6" PasswordRevealMode="Peek"
+                                    AutomationProperties.Name="MoviePilot 二步验证码"
+                                    PlaceholderText="身份验证器中的六位数字"
+                                    Password="{x:Bind OneTimeCode, Mode=TwoWay}" IsEnabled="{x:Bind CanTest, Mode=OneWay}" />
+                                <TextBlock x:Uid="SettingsPage_MoviePilotOneTimeCodeNote" Style="{StaticResource EgSettingNote}"
+                                    Text="验证码仅用于本次登录，提交后清空。" TextWrapping="Wrap" />
+                            </StackPanel>
+
                             <StackPanel Orientation="Horizontal" Spacing="12">
-                                <Button x:Uid="SettingsPage_Localization10"
+                                <Button x:Name="MoviePilotTestConnection" x:Uid="SettingsPage_Localization10"
                                     AutomationProperties.Name="测试 MoviePilot 连接"
                                     Command="{x:Bind TestCommand}"
                                     Content="{x:Bind TestLabel, Mode=OneWay}"

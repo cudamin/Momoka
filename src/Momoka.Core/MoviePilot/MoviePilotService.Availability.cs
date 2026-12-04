@@ -8,6 +8,7 @@ public sealed partial class MoviePilotService
     private SessionIdentity? _availableIdentity;
     private long _connectionGeneration;
     private long _availabilityRevision;
+    private SessionIdentity? _twoFactorIdentity;
     private (bool Enabled, string Address, string Username, string ProtectedPassword) _configuration;
 
     private (bool, string, string, string) ReadConfiguration()
@@ -30,13 +31,22 @@ public sealed partial class MoviePilotService
 
     public event EventHandler? AvailabilityChanged;
 
+    public bool RequiresTwoFactor
+    {
+        get { lock (_sessionGate) return _twoFactorIdentity is { } identity && MatchesConfiguration(identity); }
+    }
+
     /// <summary>
     /// 当前缓存会话是否超级管理员。订阅维护里「刷新订阅资源」「更新订阅元数据」是管理员入口
     /// （网页端 canAdmin），界面据此显隐；未登录、会话失效或配置已变时为 false。真正的权限仍由服务器裁决。
     /// </summary>
     public bool IsSuperUser
     {
-        get { lock (_sessionGate) return _session is { } session && MatchesConfiguration(session.Identity) && session.Session.SuperUser; }
+        get
+        {
+            lock (_sessionGate) return Enabled && _availableIdentity is { } identity && _session is { } session
+            && session.Identity == identity && MatchesConfiguration(identity) && session.Session.SuperUser;
+        }
     }
 
     private bool MatchesConfiguration(SessionIdentity identity) =>
@@ -57,6 +67,7 @@ public sealed partial class MoviePilotService
             _availableIdentity = null;
             _historyCapabilities = null;
             _session = null;
+            _twoFactorIdentity = null;
             _transportIdentity = null;
             _imageFetcher = null;
             _lastSubscriptionMediaSearch = null;
@@ -71,7 +82,7 @@ public sealed partial class MoviePilotService
         bool changed;
         lock (_sessionGate)
         {
-            if (revision != _availabilityRevision || !MatchesConfiguration(identity)) return;
+            if (revision != _availabilityRevision || !MatchesConfiguration(identity) || available && _twoFactorIdentity == identity) return;
             changed = (_availableIdentity is not null) != (available && Enabled);
             _availableIdentity = available && Enabled ? identity : null;
             if (!available)
@@ -113,24 +124,63 @@ public sealed partial class MoviePilotService
     }
 
     /// <summary>设置页显式测试也更新同一个连接状态，但不替用户打开开关。</summary>
-    public async Task<MoviePilotStatus> TestConnectionAsync(CancellationToken cancellationToken)
+    public async Task<MoviePilotStatus> TestConnectionAsync(CancellationToken cancellationToken, string? oneTimeCode = null)
     {
         var identity = CaptureIdentity();
+        await _connectionCheck.WaitAsync(cancellationToken).ConfigureAwait(false);
         var revision = Interlocked.Read(ref _availabilityRevision);
         try
         {
-            var status = await new MoviePilotProbe(identity.Client).RunAsync(identity.ApiBase, identity.Username,
-                _credentials.GetPassword(identity.ProtectedPassword), cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (!MatchesConfiguration(identity)) throw new OperationCanceledException("MoviePilot 配置已改变，请重新测试");
-            SetAvailable(identity, revision, true);
-            return status;
+            await _signIn.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!MatchesConfiguration(identity)) throw new OperationCanceledException(cancellationToken);
+                // The candidate shares the HTTP pool, but its resource cookies belong to it until verification passes.
+                var client = _client.CreateConnection(identity.ApiBase);
+                var session = await client.SignInAsync(identity.ApiBase, identity.Username,
+                    _credentials.GetPassword(identity.ProtectedPassword), cancellationToken, oneTimeCode).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!MatchesConfiguration(identity)) throw new OperationCanceledException(cancellationToken);
+                var status = await new MoviePilotProbe(client).ReadAsync(session, cancellationToken).ConfigureAwait(false);
+                bool changed;
+                lock (_sessionGate)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (revision != _availabilityRevision || !MatchesConfiguration(identity))
+                        throw new OperationCanceledException(cancellationToken);
+                    _session = new CachedSession(identity, session) { Client = client };
+                    changed = _twoFactorIdentity is not null || (_availableIdentity is not null) != Enabled;
+                    _twoFactorIdentity = null;
+                    _availableIdentity = Enabled ? identity : null;
+                }
+                if (changed) AvailabilityChanged?.Invoke(this, EventArgs.Empty);
+                return status;
+            }
+            finally { _signIn.Release(); }
         }
         catch (Exception error) when (error is MoviePilotException)
         {
-            SetAvailable(identity, revision, false);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (error is MoviePilotTwoFactorRequiredException) RequireTwoFactor(identity);
+            else SetAvailable(identity, revision, false);
             throw;
         }
+        finally { _connectionCheck.Release(); }
+    }
+
+    private void RequireTwoFactor(SessionIdentity identity)
+    {
+        lock (_sessionGate)
+        {
+            if (!MatchesConfiguration(identity) || _twoFactorIdentity == identity) return;
+            _twoFactorIdentity = identity;
+            _availableIdentity = null;
+            _availabilityRevision++;
+            _historyCapabilities = null;
+            _session = null;
+        }
+        AvailabilityChanged?.Invoke(this, EventArgs.Empty);
     }
 
     internal static bool ConnectionFailed(Exception error) => error is MoviePilotUnreachableException

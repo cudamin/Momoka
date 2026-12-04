@@ -22,6 +22,9 @@ public sealed class MoviePilotTransferBlockedException(string message, Exception
 
 public sealed class MoviePilotOperationBlockedException(string message) : MoviePilotException(message);
 
+public sealed class MoviePilotTwoFactorRequiredException()
+    : MoviePilotException("此账号需要二次验证，请在设置 → MoviePilot 输入身份验证器中的六位验证码", HttpStatusCode.Unauthorized);
+
 internal sealed class MoviePilotSearchRejectedException() : MoviePilotException("MoviePilot 未能完成搜索，请稍后重试");
 
 public sealed class MoviePilotMediaNotRecognizedException() : MoviePilotException("未识别到媒体信息。");
