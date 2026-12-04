@@ -251,6 +251,7 @@ public sealed class EmbySession : IDisposable
             {
                 _vault.SetAccessToken(state.Account, newAccessToken);
                 state.Client = new EmbyClient(_http, state.Client.Connection with { AccessToken = newAccessToken });
+                state.AuthenticationRevision++;
             }
             Persist();
         }
@@ -547,18 +548,25 @@ public sealed class EmbySession : IDisposable
     }
 
     /// <summary>
-    /// 仅替换已在线同身份的确认快照，无认证或持久化副作用；调用方在完成原有提交后再发权限通知。
+    /// 替换同一在线身份的确认快照。
     /// 捕获 Scope 的 Connection 与 Lifetime 不变，执行请求仍按原身份取得最新客户端。
     /// </summary>
-    internal EmbyClient ReplaceClient(EmbySessionScope scope, EmbyConnection connection)
+    internal EmbyClient ReplaceClient(EmbySessionScope scope, EmbyConnection connection) =>
+        ReplaceConfirmedClient(scope, connection, authenticated: false);
+
+    private EmbyClient ReplaceConfirmedClient(EmbySessionScope scope, EmbyConnection connection, bool authenticated)
     {
         lock (_lifecycleGate)
         {
             if (!IsAvailable(scope)) throw new OperationCanceledException("权限快照所属来源已退出");
-            if (!scope.Client.Connection.IsSameIdentityAs(connection))
+            var previous = scope.Client.Connection;
+            if (!previous.IsSameIdentityAs(connection))
                 throw new InvalidOperationException("权限更新不能替换服务器账号身份");
             var state = scope.IdentityState;
             state.Client = new EmbyClient(_http, connection);
+            // A successful login may return the same token.
+            if (authenticated || !string.Equals(previous.AccessToken, connection.AccessToken, StringComparison.Ordinal))
+                state.AuthenticationRevision++;
             state.PermissionRevision++;
             return state.Client;
         }
@@ -590,17 +598,19 @@ public sealed class EmbySession : IDisposable
     {
         var readRevision = scope.UserStateRevision;
         long permissionRevision;
+        long authenticationRevision;
         EmbyClient client;
         lock (_lifecycleGate)
         {
             permissionRevision = scope.PermissionRevision;
+            authenticationRevision = scope.IdentityState.AuthenticationRevision;
             client = scope.Client;
         }
         T result;
         try { result = await InvokeAsync(client, operation, cancellationToken).ConfigureAwait(false); }
         catch (EmbyTokenExpiredException)
         {
-            var fresh = await TryReauthenticateAsync(scope, client, cancellationToken).ConfigureAwait(false);
+            var fresh = await TryReauthenticateAsync(scope, client, authenticationRevision, cancellationToken).ConfigureAwait(false);
             if (fresh is null) throw;
             cancellationToken.ThrowIfCancellationRequested();
             lock (_lifecycleGate)
@@ -629,11 +639,17 @@ public sealed class EmbySession : IDisposable
         catch (Momoka.Plex.PlexApiException error) { throw Momoka.Plex.PlexMediaAdapter.Translate(error); }
     }
 
-    private EmbyClient? ReplacementClient(EmbySessionScope scope, EmbyClient stale) =>
-        !_disposed && _sources.TryGetValue(scope.Key, out var current) && !ReferenceEquals(current.Client, stale)
+    // Called under the lifecycle lock. Permission probes can replace Client while retaining authentication.
+    private bool HasAuthentication(EmbySessionScope scope, long revision) =>
+        IsAvailable(scope) && scope.IdentityState.AuthenticationRevision == revision;
+
+    private EmbyClient? ReplacementClient(EmbySessionScope scope, EmbyClient stale, long authenticationRevision) =>
+        _sources.TryGetValue(scope.Key, out var current) && IsAvailable(current)
+            && !HasAuthentication(scope, authenticationRevision)
             && current.Client.Connection.IsSameIdentityAs(stale.Connection) ? current.Client : null;
 
-    private async Task<EmbyClient?> TryReauthenticateAsync(EmbySessionScope scope, EmbyClient stale, CancellationToken cancellationToken)
+    private async Task<EmbyClient?> TryReauthenticateAsync(EmbySessionScope scope, EmbyClient stale, long authenticationRevision,
+        CancellationToken cancellationToken)
     {
         var state = scope.IdentityState;
         await state.Reauthentication.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -645,14 +661,14 @@ public sealed class EmbySession : IDisposable
             lock (_lifecycleGate)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!IsAvailable(scope) || !ReferenceEquals(scope.Client, stale)) return ReplacementClient(scope, stale);
+                if (!HasAuthentication(scope, authenticationRevision)) return ReplacementClient(scope, stale, authenticationRevision);
                 generation = _attempts.GetValueOrDefault(scope.Key);
                 savedPassword = state.Account.ProtectedPassword;
                 password = _vault.GetPassword(state.Account);
             }
             if (savedPassword.Length == 0)
             {
-                EndSource(scope.Key, "登录状态已过期，请重新登录", stale, generation, false);
+                EndSource(scope.Key, "登录状态已过期，请重新登录", (scope, authenticationRevision, generation), explicitSignOut: false);
                 return null;
             }
             EmbyConnection connection;
@@ -665,27 +681,27 @@ public sealed class EmbySession : IDisposable
             {
                 lock (_lifecycleGate)
                 {
-                    if (!CanCommit(scope.Key, generation) || !IsAvailable(scope) || !ReferenceEquals(scope.Client, stale))
-                        return ReplacementClient(scope, stale);
+                    if (!CanCommit(scope.Key, generation) || !HasAuthentication(scope, authenticationRevision))
+                        return ReplacementClient(scope, stale, authenticationRevision);
                 }
                 if (error is not EmbyApiException) throw;
                 Log.Warn(Category, "一个来源自动重新登录失败", error);
                 // 明确拒绝凭据才撤销来源。网络、超时、403 或服务故障并不能证明密码无效，保留以便重试。
                 if (error is not EmbyAuthenticationException and not EmbyTokenExpiredException) throw;
-                EndSource(scope.Key, "登录状态已过期，请重新登录", stale, generation, false);
+                EndSource(scope.Key, "登录状态已过期，请重新登录", (scope, authenticationRevision, generation), explicitSignOut: false);
                 return null;
             }
             EmbyClient? replacement = null;
             lock (_lifecycleGate)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!CanCommit(scope.Key, generation) || !IsAvailable(scope) || !ReferenceEquals(scope.Client, stale))
-                    return ReplacementClient(scope, stale);
+                if (!CanCommit(scope.Key, generation) || !HasAuthentication(scope, authenticationRevision))
+                    return ReplacementClient(scope, stale, authenticationRevision);
                 if (!HasAddress(state.Server, stale.Connection.ApiBase) || state.Account.ProtectedPassword != savedPassword) return null;
                 if (connection.IsSameIdentityAs(stale.Connection))
                 {
                     SaveCredentials(state.Account, connection, password, state.Account.RememberPassword);
-                    replacement = ReplaceClient(scope, connection);
+                    replacement = ReplaceConfirmedClient(scope, connection, authenticated: true);
                     Persist();
                 }
             }
@@ -694,7 +710,7 @@ public sealed class EmbySession : IDisposable
                 NotifyPermissionsChanged(scope);
                 return replacement;
             }
-            EndSource(scope.Key, "登录状态已过期，请重新登录", stale, generation, false);
+            EndSource(scope.Key, "登录状态已过期，请重新登录", (scope, authenticationRevision, generation), explicitSignOut: false);
             return null;
         }
         finally { state.Reauthentication.Release(); }
@@ -767,7 +783,7 @@ public sealed class EmbySession : IDisposable
         var key = EmbySessionScope.CreateKey(server.Id, account.Id);
         if (_sources.TryGetValue(key, out var existing) && existing.Client.Connection.IsSameIdentityAs(connection))
         {
-            ReplaceClient(existing, connection);
+            ReplaceConfirmedClient(existing, connection, authenticated: true);
             existing.IdentityState.RestoredViews = null;
         }
         else
@@ -810,7 +826,7 @@ public sealed class EmbySession : IDisposable
         foreach (var account in server.Accounts.ToArray()) SignOut(server, account);
     }
 
-    private void EndSource(string key, string reason, EmbyClient? expected = null, long generation = 0,
+    private void EndSource(string key, string reason, (EmbySessionScope Source, long Revision, long Generation)? expected = null,
         bool explicitSignOut = true, AccountProfile? account = null, bool keepCredentials = false, bool notify = true)
     {
         EmbySessionScope? removed;
@@ -819,7 +835,8 @@ public sealed class EmbySession : IDisposable
         {
             if (_disposed) return;
             _sources.TryGetValue(key, out removed);
-            if (expected is not null && (!CanCommit(key, generation) || !ReferenceEquals(removed?.Client, expected))) return;
+            if (expected is { } authentication
+                && (!CanCommit(key, authentication.Generation) || !HasAuthentication(authentication.Source, authentication.Revision))) return;
             _attempts[key] = _attempts.GetValueOrDefault(key) + 1;
             account ??= removed?.IdentityState.Account;
             if (account is not null && !keepCredentials)

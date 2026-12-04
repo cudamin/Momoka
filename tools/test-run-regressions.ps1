@@ -170,6 +170,9 @@ Invoke-Case 'exclude-with-list' 'ok' @('-List', '-ExcludeSuite', $suite) 1 @()
 Invoke-Case 'architecture-current-products' 'ok' @('-Suite', 'Momoka.ArchitectureTests') 0 @('--version', 'restore', 'build', 'restore', 'build', 'run')
 $architectureCalls = @(Get-Content -LiteralPath (Join-Path $fixture 'calls.log') -Encoding UTF8 | Where-Object { $_ })
 Check ($architectureCalls[2].Contains('Momoka.Shell.csproj')) '架构专项必须先构建当前 Shell 及其 Core 引用。'
+$architectureRun = ConvertFrom-Json -InputObject $architectureCalls[-1]
+$expectedShell = [IO.Path]::GetFullPath((Join-Path $fixture $manifest.shellAssembly))
+Check ($architectureRun[-2] -eq '--' -and $architectureRun[-1] -eq $expectedShell) '架构专项必须直接接收本次构建的 Shell DLL 路径。'
 Invoke-Case 'restore-failure' 'restore-fail' @('-Suite', $suite) 1 @('--version', 'restore')
 Invoke-Case 'build-failure' 'build-fail' @('-Suite', $suite) 1 @('--version', 'restore', 'build')
 Invoke-Case 'build-warning' 'warning' @('-Suite', $suite) 1 @('--version', 'restore', 'build')

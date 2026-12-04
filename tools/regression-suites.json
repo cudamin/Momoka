@@ -221,11 +221,11 @@
       "mode": "dotnet",
       "requiresShell": true,
       "arguments": [
-        "{root}"
+        "{shell}"
       ],
       "wrapper": null,
       "readme": "tests/Momoka.ArchitectureTests/README.md",
-      "notes": "先构建当前工作树 Release 的 Core/Shell，再运行；NetArchTest 只读这两个 DLL，不加载 WinUI、不启动应用或连接服务器。"
+      "notes": "先构建当前工作树 Release/x64 Shell，显式传入该输出的 DLL。NetArchTest 读取该 DLL 及同目录 Core，无需加载 WinUI 或启动应用。"
     },
     {
       "id": "Momoka.AtomicFileWriteTests",

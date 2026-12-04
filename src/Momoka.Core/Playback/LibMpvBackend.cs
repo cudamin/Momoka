@@ -614,6 +614,8 @@ internal sealed class LibMpvHandle(
     private long _lastPositionMs = -1;
     private volatile bool _stopRequested;
     private volatile bool _leaveLoop;
+    // File transitions and stop admission share only state changes, never a native call or wait.
+    private readonly Lock _fileTransitionGate = new();
 
     /// <summary>换片交接（见 <see cref="HandOver"/>）—— 收尾据此不拆实例。</summary>
     private volatile bool _handedOver;
@@ -767,21 +769,27 @@ internal sealed class LibMpvHandle(
 
     public void HandOver()
     {
-        if (_stopRequested || _exit.Task.IsCompleted) return;
-        _handedOver = true;
-        _apiGate.NextGeneration();
-        if (_exit.TrySetResult(new PlaybackExit(PlaybackEndReason.Stopped, LastPosition, 0, null)))
-            _finishedReason = PlaybackEndReason.Stopped;
+        lock (_fileTransitionGate)
+        {
+            if (_stopRequested || _exit.Task.IsCompleted) return;
+            _handedOver = true;
+            _apiGate.NextGeneration();
+            if (_exit.TrySetResult(new PlaybackExit(PlaybackEndReason.Stopped, LastPosition, 0, null)))
+                _finishedReason = PlaybackEndReason.Stopped;
+        }
     }
 
     public bool TryRetainAfterEndOfFile()
     {
-        if (!Swapable || signature!.UsesCustomConfig || !_status.Loaded || _swapping || _stopRequested || _apiGate.IsDestroyed
-            || _contextClosed.Task.IsCompleted || _finishedReason != PlaybackEndReason.EndOfFile || !_exit.Task.IsCompleted) return false;
-        if (_handedOver) return true;
-        _handedOver = true;
-        _apiGate.NextGeneration();
-        return true;
+        lock (_fileTransitionGate)
+        {
+            if (!Swapable || signature!.UsesCustomConfig || !_status.Loaded || _swapping || _stopRequested || _apiGate.IsDestroyed
+                || _contextClosed.Task.IsCompleted || _finishedReason != PlaybackEndReason.EndOfFile || !_exit.Task.IsCompleted) return false;
+            if (_handedOver) return true;
+            _handedOver = true;
+            _apiGate.NextGeneration();
+            return true;
+        }
     }
 
     /// <summary>
@@ -826,7 +834,11 @@ internal sealed class LibMpvHandle(
             RetireTransport(nextTransport);
             throw;
         }
-        _apiGate.NextGeneration();
+        if (!TryCommitSwap())
+        {
+            RetireTransport(nextTransport);
+            return false;
+        }
         try
         {
             foreach (var (name, value) in filmOptions)
@@ -877,6 +889,16 @@ internal sealed class LibMpvHandle(
         RetireTransport(previousTransport);
         Log.Info(Category, $"独占换片：不关窗口，同一个 mpv 换源 —— {request.Title}");
         return true;
+    }
+
+    private bool TryCommitSwap()
+    {
+        lock (_fileTransitionGate)
+        {
+            if (_stopRequested || _contextClosed.Task.IsCompleted) return false;
+            _apiGate.NextGeneration();
+            return true;
+        }
     }
 
     private void RetireTransport(PlaybackHttpTransport? transport)
@@ -1750,15 +1772,26 @@ internal sealed class LibMpvHandle(
     /// <summary>Diagnostic evidence for completion of the one native-resource release owner, including a late worker join.</summary>
     internal Task NativeShutdownCompletion => _disposeWork ?? Task.CompletedTask;
 
-    public Task StopAsync()
+    public Task StopAsync() => StopAsync(null);
+
+    public Task StopForFileAsync(long expectedFileGeneration) => StopAsync(expectedFileGeneration);
+
+    private Task StopAsync(long? expectedFileGeneration)
     {
-        lock (_shutdownGate) return _stopTask ??= WaitForShutdownAsync(_stopWork = StopCoreAsync(), "停播");
+        lock (_shutdownGate)
+        {
+            lock (_fileTransitionGate)
+            {
+                if (expectedFileGeneration is { } expected && expected != _apiGate.Generation) return Task.CompletedTask;
+                _stopRequested = true;
+            }
+            return _stopTask ??= WaitForShutdownAsync(_stopWork = StopCoreAsync(), "停播");
+        }
     }
 
     private async Task StopCoreAsync()
     {
         _contextClosed.TrySetResult();
-        _stopRequested = true;
         HttpTransport?.Cancel();
         await Task.Run(() =>
         {
@@ -1787,7 +1820,7 @@ internal sealed class LibMpvHandle(
                 // Admission closes before any native gate wait, so a wedged renderer cannot retain
                 // new writes/reuse. The background owner still waits for every live native user.
                 _contextClosed.TrySetResult();
-                _stopRequested = true;
+                lock (_fileTransitionGate) _stopRequested = true;
                 _leaveLoop = true;
                 HttpTransport?.Cancel();
                 _disposeWork = Task.Run(DisposeAllAsync);

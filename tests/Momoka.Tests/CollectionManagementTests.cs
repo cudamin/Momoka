@@ -56,7 +56,7 @@ internal static class CollectionManagementTests
             using var fixture = new CollectionFixture(MediaServerKind.Emby);
             fixture.Movie.CanEditItems = true;
             fixture.Transport.Fail("Collections/set/Items", HttpStatusCode.Unauthorized)
-                .When("Collections/set/Items", () => fixture.Replace(false));
+                .When("Collections/set/Items", () => fixture.Replace(false, "renewed-collection-fixture"));
             Assert.Throws<UnauthorizedAccessException>(() => Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, default).GetAwaiter().GetResult());
             Assert.Equal(1, fixture.Transport.Count("Collections/set/Items"));
         });
@@ -166,7 +166,7 @@ internal static class CollectionManagementTests
         {
             using var fixture = new CollectionFixture();
             fixture.Transport.Fail("Collections/set/Items", HttpStatusCode.Unauthorized)
-                .When("Collections/set/Items", () => fixture.Replace(false));
+                .When("Collections/set/Items", () => fixture.Replace(false, "renewed-collection-fixture"));
             Assert.Throws<UnauthorizedAccessException>(() => Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, CancellationToken.None).GetAwaiter().GetResult());
             Assert.Equal(1, fixture.Transport.Count("Collections/set/Items"), "旧请求失败后不能用降权客户端再写一次");
         });
@@ -175,7 +175,7 @@ internal static class CollectionManagementTests
         {
             using var fixture = new CollectionFixture();
             fixture.Transport.Sequence("Collections/set/Items", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, ""))
-                .When("Collections/set/Items", () => fixture.Replace(true));
+                .When("Collections/set/Items", () => fixture.Replace(true, "renewed-collection-fixture"));
             Service(fixture).RemoveAsync(Membership(fixture, "set", "movie"), fixture.Movie, CancellationToken.None).GetAwaiter().GetResult();
             Assert.Equal(2, fixture.Transport.Count("Collections/set/Items"));
             Assert.True(fixture.Transport.SentTo("Collections/set/Items").All(sent => sent.Url.EndsWith("?Ids=movie", StringComparison.Ordinal)));
@@ -246,6 +246,38 @@ internal static class CollectionManagementTests
             Assert.True(locksReleased, "用户事件不能在能力锁或会话锁内执行");
             Assert.Equal(false, fixture.Capabilities.IsAdministrator);
             Assert.Equal(new Version(4, 10, 1, 0), fixture.Capabilities.ServerVersion);
+        });
+        Test("匿名菜单权限：通知后重算卡片下载和 Emby 批量删除，权限代次不变", async () =>
+        {
+            using var fixture = RestrictedEmbyFixture();
+            fixture.Replace(false);
+            var movie = fixture.Source.Bind(new EmbyItem
+            { Id = "movie", Type = EmbyItemType.Movie, CanDelete = true });
+            var revision = fixture.Source.PermissionRevision;
+            fixture.Transport.Sequence("Users/user",
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":true}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":false,"EnableContentDeletion":true}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":false,"EnableContentDeletion":false}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":false}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":true}}"""));
+            await fixture.Capabilities.ProbeAsync();
+
+            var visible = new List<(bool Download, bool BatchDelete)>();
+            fixture.Session.PermissionsChanged += (_, source) =>
+            {
+                var permissions = fixture.Capabilities.PermissionsFor(source.Key);
+                visible.Add((ItemMenu.For(movie, permissions: permissions).Any(row => row.Command == ItemCommand.Download),
+                    ItemBatch.Allowed(ItemCommand.Delete, source, new(movie), permissions)));
+            };
+            for (var probe = 0; probe < 5; probe++)
+                await fixture.Capabilities.ProbeAsync();
+
+            Assert.Equal(4, visible.Count, "四次有效变化都应通知，重复同值不发通知");
+            Assert.Equal((false, true), visible[0]);
+            Assert.Equal((false, false), visible[1]);
+            Assert.Equal((true, false), visible[2]);
+            Assert.Equal((true, true), visible[3]);
+            Assert.Equal(revision, fixture.Source.PermissionRevision, "菜单权限变化不能使既有条目授权过期");
         });
         Test("合集权限：内部确认通知重入显式升权，旧Probe不覆盖新快照且版本保留", () =>
         {
@@ -361,7 +393,15 @@ internal static class CollectionManagementTests
             Movie = Source.Bind(new EmbyItem { Id = "movie", Type = EmbyItemType.Movie });
         }
 
-        public void Replace(bool permission) => Session.ReplaceClient(Source, Source.CurrentConnection with { CanManageCollections = permission });
+        public void Replace(bool permission, string? refreshedToken = null)
+        {
+            var connection = Source.CurrentConnection;
+            Session.ReplaceClient(Source, connection with
+            {
+                CanManageCollections = permission,
+                AccessToken = refreshedToken ?? connection.AccessToken
+            });
+        }
         public void Revoke()
         {
             _sources.Remove(Source.Key);

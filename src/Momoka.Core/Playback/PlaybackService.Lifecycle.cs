@@ -54,6 +54,9 @@ public sealed partial class PlaybackService
         {
             lock (_stopGate) return _stopTask ??= StopHandleAsync(Handle);
         }
+
+        public Task StopForReplacementAsync() => FileGeneration is { } generation
+            ? StopHandleAsync(Handle, generation) : StopAsync();
     }
 
     public Task<PlaybackResult> PlayAsync(PlaybackTicket ticket, CancellationToken cancellationToken) =>
@@ -252,19 +255,23 @@ public sealed partial class PlaybackService
             var backendKind = settings.Mpv.Backend;
             PlayingAttempt? old;
             IPlaybackHandle? live;
+            long predecessorGeneration;
             lock (_requestGate)
             {
+                ThrowIfSuperseded(operation);
                 old = _active;
                 live = _current;
+                predecessorGeneration = Generation;
             }
-            if (old is not null) await old.StopAsync().ConfigureAwait(false);
-            else if (live is not null) await StopHandleAsync(live).ConfigureAwait(false);
+            // An active attempt holds the player gate. An ended/parked handle can wait until we own it.
+            if (old is not null) await old.StopForReplacementAsync().ConfigureAwait(false);
 
             await _gate.WaitAsync().ConfigureAwait(false);
-            IPlaybackHandle? handle = ReferenceEquals(_current, live) ? _current : null;
+            IPlaybackHandle? handle = ReferenceEquals(_current, live) && Generation == predecessorGeneration ? _current : null;
             PlayingAttempt? attempt = null;
             try
             {
+                if (handle is not null) ConsumeContinuation(handle, predecessorGeneration);
                 ThrowIfSuperseded(operation);
                 if (handle is not null)
                 {

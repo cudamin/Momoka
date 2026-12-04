@@ -125,6 +125,7 @@ internal sealed class PausingHandle(HandleFixture owner) : IPlaybackHandle, IPla
     internal CommandPause? AfterSwap { get; set; }
     internal Action? BeforeRetention { get; set; }
     internal Action? AfterHandOver { get; set; }
+    internal Func<Func<Task>, Task>? StopBoundary { get; set; }
     internal List<long> ExpectedGenerations { get; } = [];
     internal IPlaybackHandle Inner => owner.Handle;
     private IPlayerControl Control => owner.Handle;
@@ -158,7 +159,9 @@ internal sealed class PausingHandle(HandleFixture owner) : IPlaybackHandle, IPla
         return accepted;
     }
     public Task<PlaybackExit> WaitForExitAsync(CancellationToken token) => Inner.WaitForExitAsync(token);
-    public Task StopAsync() => Inner.StopAsync();
+    public Task StopAsync() => StopBoundary?.Invoke(Inner.StopAsync) ?? Inner.StopAsync();
+    public Task StopForFileAsync(long expectedFileGeneration) => StopBoundary?.Invoke(() => Inner.StopForFileAsync(expectedFileGeneration))
+        ?? Inner.StopForFileAsync(expectedFileGeneration);
     public Task ShowMessageAsync(string text) => Inner.ShowMessageAsync(text);
     public Task SetPropertyAsync(string name, object? value, CancellationToken token) => Inner.SetPropertyAsync(name, value, token);
     public Task<double?> GetPositionAsync(CancellationToken token) => Inner.GetPositionAsync(token);

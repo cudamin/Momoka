@@ -1,3 +1,29 @@
+## 2026-12-04 架构审查四项修复（分支，待合并）
+
+- **授权与基线。** 用户指定同日《Momoka架构审查与优化建议》并要求修复。当前树 `C:\Users\89400\.codex\worktrees\c287\Momoka`，分支 `codex/architecture-review-fixes`，基线 `315a2ae`。原有未跟踪 `.agents/` 保留。四个独立提交：`df664d2`（指定架构程序集）、`ed3b9bb`（权限通知）、`d29f7db`（认证恢复）、`d1981f6`（本地播放归属）。未合并、未推送。
+- **修复。** 架构专项必填 Shell DLL，Core 取同目录；质量和回归入口共用清单路径。权限缓存成功发布后比较有效值，在锁外通知卡片和批量菜单，下载／删除变化不扩大条目授权代次。401 恢复用独立认证代次，保留真正并发重登去重、同账号同令牌显式重登、退出及无密码语义。本地请求捕获前驱前复查当前请求，后台停止由原生文件代次认领，取得播放锁后按句柄和播放代次决定清理权，片尾保留句柄在锁内处理。
+- **复现证据。** `artifacts/architecture-review-fixes/` 保留首份失败：`red-authentication.log` 240 项／4 失败，证明权限变化发生在 401 前或重登中会跳过／丢弃重登，且失败或无密码时撤销遗漏；`red-permissions.log` 228 项／1 失败，四次下载与删除变化通知为 0；`red-playback.log` 31 项／2 失败，迟到停止及清理伤及新播放；交叉自审追加 `red-late-capture.log` 34 项／1 失败，旧本地规划返回后会捕获并停止新影片。相同断言在对应修复后通过。架构 `selection/old-newer-alternates.log` 显示旧版选择更新时间更晚的旁路 DLL，新版 `new-explicit-pair.log` 固定指定配套目录。
+- **编译。** SDK `10.0.400`，使用本树 `nuget.config` 还原。Shell/Core 与受影响测试均 Release 编译，0 警告／0 错误。最终命令 `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release --no-restore`，日志 `final-shell-with-capture-build.log`；Shell 自带 x64 配置。最终自然接续编译见 `final-playback-build.log`。其他测试编译见 `green-build-*.log`、`final-build-*.log`。所有命令使用 `$HOME/.dotnet/dotnet.exe`。
+
+本次定向验证如下，计数按套分别记录，不合计重叠覆盖。测试 DLL 均来自本树相应 `tests/<项目>/bin/Release/net10.0/`，运行前已编译当前测试及其 Core。
+
+| 入口与输入 | 预期及实际结果 | 日志（相对上述证据目录） |
+| --- | --- | --- |
+| `Momoka.Tests.dll review-foundation-core-fixture`，匿名会话与受控 HTTP 顺序 | 401 恢复和身份边界，240/240，失败 0、跳过 0 | `final-authentication.log` |
+| `Momoka.Tests.dll subtitle-target-fixture`，匿名权限变化与菜单判据 | 撤除／恢复下载和 Emby 批量删除入口，同值不通知，228/228 | `final-permissions.log` |
+| `Momoka.NaturalEpisodeContinuationTests.dll`，临时占位文件、真实服务和托管原生端点 | 三种迟到本地请求不伤新播放，正常活跃／片尾替换成功，34/34 | `final-playback.log` |
+| `Momoka.ShaderCommandGenerationTests.dll` | 原生命令代次、停止线程和换片边界，60/60 | `green-shader-generation.log` |
+| `Momoka.LibMpvEndFileTests.dll` | 结束事件、停止及回收，50/50 | `green-end-file.log` |
+| `Momoka.CurrentPermissionSnapshotTests.dll <本树绝对路径>` | 原两参数反射入口与权限来源、管理 VM，46/46；没有传 Shell，未执行可选实际 Settings VM 分支 | `final-permission-snapshot-with-root.log` |
+| `Momoka.SubtitleDialogTests.dll` | 权限替换反射调用和字幕对话框匿名边界，89/89 | `final-subtitle-dialog.log` |
+| `Momoka.ArchitectureTests.dll <清单 shellAssembly 的绝对路径>` | 最终 Shell 同目录 Core 的 7 条架构规则全部通过 | `final-architecture-with-capture.log` |
+| 架构指定路径／缺文件／无参数 | 有旁路 DLL 仍选指定目录；缺 Shell、同目录 Core 或参数分别退出 2 | `selection/new-*.log` |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-quality-dependencies.ps1` | 质量入口指定参数与失败传递，6/6 | `../quality-dependency-tests/ed8926fe386941369029cf3135450e4c/results.json` |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File tools/test-run-regressions.ps1` | 回归入口指定参数、构建失败和清单完整性等，39/39 | `selection/regression-runner-final/results.json` |
+
+- **检查。** 本次 C# 的 `dotnet format whitespace --verify-no-changes --no-restore --include ...` 通过；PowerShell 3 个修改脚本语法／编码通过；`py tools/check-docs.py` 为 188 文件、0 断链，文档命令 232 文档／169 命令块／0 问题。`tools/check-diff.ps1`、`git diff --check` 通过。默认记录和本批顶层日志的 `check-report-credentials.py` 疑似值均为 0。一次权限专项漏传根目录的启动错误保留于 `final-permission-snapshot.log`，修正调用后运行上述 46 项，未将启动失败计作产品失败或通过。
+- **范围与受阻项。** 本轮只有匿名 HTTP、临时占位文件和托管原生替身，没有真实服务器或媒体播放。卡片与批量菜单实窗按小修小改规则免测；通知与两种菜单判据已做上述匿名验证。完整四闸、原生 libmpv／uosc 实窗、外部 mpv、实服认证与播放、完整主题／DPI／无障碍未执行。当前树根缺 `libmpv-2.dll`，播放相关体验发布按规则受阻，未生成发行件或刷新快捷方式，未借用其他树产物。后续先显式提供清单匹配载荷，再按本地播放隔离入口补验与发布。批次 201 保留待合并和待统一验证。
+
 ## 2026-12-04 本机整理分支合入 master
 
 - 本地合并提交 `0ebb98d` 纳入 `codex/local-media-repairs` 的最终提交 `264db21`，覆盖批次 198–200。合并无冲突，结果与合并前预计算的 Git 树一致，合并差异空白检查通过。

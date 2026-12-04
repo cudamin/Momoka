@@ -366,6 +366,135 @@ internal static class Program
             await b.Continuation.DisposeAsync();
             Assert.Equal(1, f.NativeHandle.Native.DestroyCalls);
         });
+        Case("R046 delayed local stop cannot send quit to a reused server window", async () =>
+        {
+            await using var f = new ServiceFixture();
+            var first = f.BeginContinuable(retain: false);
+            await f.WaitUntilStarted();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Handle.StopBoundary = async stop =>
+            {
+                f.Handle.StopBoundary = null;
+                entered.SetResult();
+                await resume.Task;
+                try { await stop(); }
+                finally { stopped.SetResult(); }
+            };
+            var local = f.BeginLocal();
+            Task<PlaybackResult> next;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                next = f.BeginContinuable("B", retain: false);
+                await f.WaitUntilStarted("B");
+                f.NativeHandle.Ready();
+            }
+            finally { resume.SetResult(); }
+            await stopped.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var quitB = f.NativeHandle.Native.Commands.Any(command => command.File == "B" && command.Arguments[0] == "quit");
+            f.EndNative();
+            await first;
+            await next;
+            await ExpectCanceled(local);
+            f.ObservedExpectedFailure(local);
+            Assert.Equal(1, f.BackendStarts, "B must reuse the original handle");
+            Assert.False(quitB, "the original local request must not send quit to B");
+        });
+        Case("R046 superseded local cleanup cannot destroy a newer parked server window", async () =>
+        {
+            await using var f = new ServiceFixture();
+            f.Settings.Playback.AutoPlayNextEpisode = true;
+            var first = f.BeginContinuable(retain: false);
+            await f.WaitUntilStarted();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            f.Handle.StopBoundary = async _ =>
+            {
+                // Isolate post-gate cleanup from the independently covered deferred quit.
+                f.Handle.StopBoundary = null;
+                entered.SetResult();
+                await resume.Task;
+            };
+            var local = f.BeginLocal();
+            PlaybackResult b;
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                var next = f.BeginContinuable("B");
+                await f.WaitUntilStarted("B");
+                f.NativeHandle.Ready();
+                f.EndNative();
+                b = await next;
+            }
+            finally { resume.SetResult(); }
+            await first;
+            await ExpectCanceled(local);
+            f.ObservedExpectedFailure(local);
+            Assert.NotNull(b.Continuation);
+            Assert.True(f.Service.IsPlaying, "B must remain parked after the old request is canceled");
+            Assert.Equal(0, f.NativeHandle.Native.DestroyCalls);
+            await b.Continuation!.DisposeAsync();
+            Assert.Equal(1, f.NativeHandle.Native.DestroyCalls);
+        });
+        Case("R046 superseded local plan cannot capture B as its predecessor", async () =>
+        {
+            await using var f = new ServiceFixture();
+            var first = f.BeginContinuable(retain: false);
+            await f.WaitUntilStarted();
+            using var planning = new CommandPause();
+            f.Settings.Audio.PassthroughCodecs = new PausedPassthroughCodecs(planning);
+            var local = Task.Run(() => f.BeginLocal());
+            Task<PlaybackResult> next;
+            try
+            {
+                // Option construction in the actual planner happens after local admission and before it reads the predecessor.
+                await planning.WaitAsync();
+                next = f.BeginContinuable("B", retain: false);
+                await f.WaitUntilStarted("B");
+                f.NativeHandle.Ready();
+            }
+            finally { planning.Release(); }
+            await ExpectCanceled(local.WaitAsync(TimeSpan.FromSeconds(5)));
+            f.RemoveObservedExpectedFailureByState();
+            var quitB = f.NativeHandle.Native.Commands.Any(command => command.File == "B" && command.Arguments[0] == "quit");
+            f.EndNative();
+            await first;
+            await next;
+            Assert.Equal(1, f.BackendStarts, "B must reuse the original handle");
+            Assert.False(quitB, "the canceled local plan must not capture or stop B");
+        });
+        foreach (var parked in new[] { false, true })
+        {
+            Case($"R046 current local request replaces a {(parked ? "parked" : "playing")} server window", async () =>
+            {
+                await using var f = new ServiceFixture();
+                f.Settings.Playback.AutoPlayNextEpisode = parked;
+                var first = f.BeginContinuable();
+                await f.WaitUntilStarted();
+                PlaybackContinuation? continuation = null;
+                if (parked)
+                {
+                    f.EndNative();
+                    continuation = (await first).Continuation;
+                    Assert.NotNull(continuation);
+                }
+                var replacement = new EndedHandle();
+                f.NextBackendStart = (_, _) => Task.FromResult<IPlaybackHandle>(replacement);
+                var local = f.BeginLocal();
+                await f.WaitUntilStarted("local");
+                Assert.Equal(1, f.NativeHandle.Native.DestroyCalls);
+                if (continuation is not null) await continuation.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.False(replacement.Stopped);
+                replacement.End();
+                var result = await local;
+                Assert.Equal(PlaybackEndReason.EndOfFile, result.Exit.Reason);
+                Assert.Equal(parked ? PlaybackEndReason.EndOfFile : PlaybackEndReason.Stopped, (await first).Exit.Reason);
+                Assert.Equal(2, f.BackendStarts);
+                Assert.Equal(1, replacement.Disposes);
+            });
+        }
         Case("R046 lease queued behind a successor stops waiting when the successor claims it", async () =>
         {
             await using var f = new ServiceFixture();
@@ -502,6 +631,15 @@ internal static class Program
     {
         try { await work; throw new AssertionException("expected cancellation"); }
         catch (OperationCanceledException) { }
+    }
+
+    private sealed class PausedPassthroughCodecs(CommandPause planning) : List<string>, IEnumerable<string>
+    {
+        IEnumerator<string> IEnumerable<string>.GetEnumerator()
+        {
+            planning.Block();
+            return GetEnumerator();
+        }
     }
 
     private static void Case(string name, Func<Task> work) => Test(name, () => work().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult());

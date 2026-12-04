@@ -5,7 +5,7 @@
 2026-11-10：Windows PowerShell 5.1下原生stderr只记日志，恢复错误偏好后按真实退出码判定；调用前清空退出码，未取得退出码也失败。runner回归使用真实.cmd/PowerShell子进程覆盖stderr成功、退出17及未取得退出码，仍保留编译失败、skip、外部 deferred/-IncludeExternal 实跑和清单完整性检查。
 
 
-架构专项同样要求当前 Shell/Core 成功编译，单选时也执行此前置。`quality.ps1` 构建失败或出现告警后明确记为未执行；`-SkipBuild` 只跳过全方案构建，架构部分仍通过专项入口重新编译当前产品和测试。`test-quality-dependencies.ps1` 覆盖失败、告警、成功、跳过全方案与文档命令语法失败五种路径；文档命令使用真实 `check-doc-commands.ps1` 仅解析，编译端点保持隔离夹具。runner 自测还对真实仓库执行清单完整性检查。
+单选架构专项也会编译当前 Shell/Core。回归入口与 `quality.ps1` 均传入清单中的 Shell DLL，专项从该目录读取 Core。`quality.ps1` 在全方案构建失败或出现告警后将架构检查记为未执行。`-SkipBuild` 跳过全方案构建，架构部分仍通过专项入口重新编译当前产品和测试。`test-quality-dependencies.ps1` 覆盖构建失败、告警、成功、架构检查失败、跳过全方案和文档命令语法失败。文档命令使用真实 `check-doc-commands.ps1` 解析，编译端点使用隔离夹具。runner 自测也检查真实仓库的清单完整性。
 
 `regression-suites.json` 显式登记当前全部顶层测试项目，`run-regressions.ps1` 检查清单与实际项目一致。新增或退役项目必须复核并更新清单，不自动猜测参数。既有测试、包装脚本、源码 pins 和断言不迁移；`build.cmd` 行为不变。
 

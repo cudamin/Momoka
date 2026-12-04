@@ -230,6 +230,8 @@ internal static class SessionTests
     /// </summary>
     private static void RegisterReauthentication()
     {
+        RegisterPermissionAndAuthenticationRaces();
+
         Test("令牌中途过期：存过密码就悄悄重登一次，那一趟自己重试", () =>
         {
             var transport = new StubTransport()
@@ -378,6 +380,149 @@ internal static class SessionTests
             Assert.Equal(1, transport.Count("Items"), "重登没成，那一趟就不该再问一遍");
         });
     }
+
+    private static void RegisterPermissionAndAuthenticationRaces()
+    {
+        foreach (var duringLogin in new[] { false, true })
+        {
+            var moment = duringLogin ? "重登返回前" : "原请求返回 401 前";
+            Test($"会话恢复：{moment}更新合集权限后仍须使用重登结果", () =>
+            {
+                var transport = PermissionProbeTransport()
+                    .Answer("Users/AuthenticateByName", SignedIn)
+                    .Sequence("Items/Latest", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, OneItem));
+                var (session, server, account) = Signed(transport);
+                using var lifetime = session;
+                account.ProtectedPassword = PassthroughSecretProtector.Instance.Protect("pw");
+                account.RememberPassword = true;
+                Assert.True(Wait(session.TryRestoreAsync(server, account, default)));
+                var source = session.Capture();
+                Assert.Null(source.CanManageCollections);
+                var capabilities = new Momoka.Services.ServerCapabilities(session);
+                var probed = false;
+                transport.When(duringLogin ? "Users/AuthenticateByName" : "Items/Latest", () =>
+                {
+                    if (probed) return;
+                    Wait(capabilities.ProbeAsync());
+                    probed = source.CanManageCollections == false;
+                });
+
+                var usedFreshToken = false;
+                var items = Wait(source.ExecuteAsync((client, token) =>
+                {
+                    usedFreshToken = client.Connection.AccessToken == "token-fresh";
+                    return client.GetLatestAsync(null, 10, token);
+                }, default));
+
+                Assert.True(probed, "夹具须在指定时间内发布权限");
+                Assert.Equal(1, transport.Count("Users/AuthenticateByName"), "令牌失效后必须重登一次");
+                Assert.True(usedFreshToken, "重试须使用重登返回的令牌");
+                Assert.Equal("m1", items.Single().Id);
+                Assert.Equal(2, transport.Count("Items/Latest"));
+                Assert.True(source.IsAvailable);
+            });
+        }
+
+        foreach (var hasPassword in new[] { false, true })
+        {
+            var reason = hasPassword ? "重登遭明确拒绝" : "没有保存密码";
+            Test($"会话恢复：权限替换后{reason}仍然撤销旧来源", () =>
+            {
+                var transport = PermissionProbeTransport()
+                    .Fail("Users/AuthenticateByName", HttpStatusCode.Unauthorized)
+                    .Fail("Items/Latest", HttpStatusCode.Unauthorized);
+                var (session, server, account) = Signed(transport);
+                using var lifetime = session;
+                if (hasPassword)
+                {
+                    account.ProtectedPassword = PassthroughSecretProtector.Instance.Protect("pw");
+                    account.RememberPassword = true;
+                }
+                Assert.True(Wait(session.TryRestoreAsync(server, account, default)));
+                var capabilities = new Momoka.Services.ServerCapabilities(session);
+                var probed = false;
+                transport.When(hasPassword ? "Users/AuthenticateByName" : "Items/Latest", () =>
+                {
+                    if (probed) return;
+                    probed = true;
+                    Wait(capabilities.ProbeAsync());
+                });
+
+                Assert.Throws<EmbyTokenExpiredException>(() => Wait(session.ExecuteAsync(
+                    (client, token) => client.GetLatestAsync(null, 10, token), default)));
+                Assert.True(probed);
+                Assert.False(session.IsSignedIn);
+                Assert.False(account.HasSavedToken);
+                Assert.Equal(hasPassword ? 1 : 0, transport.Count("Users/AuthenticateByName"));
+                Assert.Equal(1, transport.Count("Items/Latest"), "恢复失败后不能再发过期请求");
+            });
+        }
+
+        Test("会话恢复：两个同时过期的请求共享一次重登", async () =>
+        {
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var transport = PermissionProbeTransport()
+                .Answer("Users/AuthenticateByName", SignedIn)
+                .WhenAsync("Users/AuthenticateByName", token =>
+                {
+                    started.TrySetResult();
+                    return resume.Task.WaitAsync(token);
+                })
+                .Sequence("Limit=10&", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, OneItem))
+                .Sequence("Limit=11&", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, OneItem));
+            var (session, server, account) = Signed(transport);
+            using var lifetime = session;
+            account.ProtectedPassword = PassthroughSecretProtector.Instance.Protect("pw");
+            account.RememberPassword = true;
+            Assert.True(await session.TryRestoreAsync(server, account, deadline.Token));
+
+            var source = session.Capture();
+            var first = ReadAsync(10);
+            await started.Task.WaitAsync(deadline.Token);
+            var second = ReadAsync(11);
+            Assert.Equal(1, transport.Count("Limit=11&"), "第二个请求须在重登返回前发出");
+            resume.TrySetResult();
+            Assert.Equal("m1", (await first).Single().Id);
+            Assert.Equal("m1", (await second).Single().Id);
+            Assert.Equal(1, transport.Count("Users/AuthenticateByName"));
+            Assert.Equal(2, transport.Count("Limit=10&"));
+            Assert.Equal(2, transport.Count("Limit=11&"));
+
+            Task<List<EmbyItem>> ReadAsync(int limit) =>
+                source.ExecuteAsync((client, token) => client.GetLatestAsync(null, limit, token), deadline.Token);
+        });
+
+        Test("会话恢复：同一在线账号显式登录可沿用服务器返回的相同令牌", () =>
+        {
+            var transport = PermissionProbeTransport()
+                .Answer("Users/AuthenticateByName", SignedIn.Replace("token-fresh", "token-1", StringComparison.Ordinal))
+                .Sequence("Items/Latest", (HttpStatusCode.Unauthorized, ""), (HttpStatusCode.OK, OneItem));
+            var (session, server, account) = Signed(transport);
+            using var lifetime = session;
+            Assert.True(Wait(session.TryRestoreAsync(server, account, default)));
+            var source = session.Capture();
+            var reSignedIn = false;
+            transport.When("Items/Latest", () =>
+            {
+                if (reSignedIn) return;
+                reSignedIn = true;
+                Wait(session.SignInAsync(server, account, "pw", account.Username, false, default));
+            });
+
+            var items = Wait(source.ExecuteAsync((client, token) => client.GetLatestAsync(null, 10, token), default));
+            Assert.Equal("m1", items.Single().Id);
+            Assert.True(source.IsAvailable);
+            Assert.Equal(1, transport.Count("Users/AuthenticateByName"), "手动确认已接续，不再发起自动重登");
+        });
+    }
+
+    private static StubTransport PermissionProbeTransport() => new StubTransport()
+        .Answer("Views", Views)
+        .Answer("System/Info/Public", PublicInfo)
+        .Fail("System/Info", HttpStatusCode.Forbidden)
+        .Answer("Users/u1", """{"Id":"u1","Policy":{"IsAdministrator":false}}""");
 
     private static void RegisterSessionReplacement()
     {
