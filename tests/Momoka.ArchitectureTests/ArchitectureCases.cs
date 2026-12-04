@@ -16,11 +16,7 @@ internal static class ArchitectureCases
 {
     public static void Register(string corePath, string shellPath)
     {
-        var searchDirectories = new[]
-        {
-            Path.GetDirectoryName(corePath)!,
-            Path.GetDirectoryName(shellPath)!,
-        };
+        var searchDirectories = new[] { Path.GetDirectoryName(shellPath)! };
         var core = Types.FromFile(corePath, searchDirectories);
         var shell = Types.FromFile(shellPath, searchDirectories);
 

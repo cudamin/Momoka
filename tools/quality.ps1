@@ -133,8 +133,13 @@ try {
         Invoke-ChildScript '架构依赖（当前产品编译后）' 'tools/run-regressions.ps1' @('-Suite', 'Momoka.ArchitectureTests')
     } else { Invoke-Step '架构依赖（NetArchTest）' {
         $log = Join-Path $evidence 'architecture.log'
-        & $dotnet run --project ./tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj `
-            -c Release --no-build --no-restore -- $root *> $log
+        $manifest = Get-Content -LiteralPath (Join-Path $root 'tools/regression-suites.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $shell = [IO.Path]::GetFullPath((Join-Path $root $manifest.shellAssembly))
+        $architectureArgs = @('run', '--project', './tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj',
+            '-c', 'Release', '--no-build', '--no-restore', '--', $shell)
+        $savedEa = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { & $dotnet @architectureArgs *> $log } finally { $ErrorActionPreference = $savedEa }
         Get-Content -LiteralPath $log -Tail 12 | ForEach-Object { Write-Output $_ }
     } }
 

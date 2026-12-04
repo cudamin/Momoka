@@ -1,6 +1,6 @@
 # 架构依赖专项（NetArchTest）
 
-读已编译的 `Momoka.Core.dll` 与 `Momoka.Shell.dll`，用 NetArchTest 的规则表检查分层方向；不加载 WinUI、不启动应用、不连接服务器。已纳入 `Momoka.sln` 与 `tools/regression-suites.json`，入口是 `dotnet run --project tests/Momoka.ArchitectureTests -c Release --no-build -- <工作树根>`。
+用 NetArchTest 读取已编译的 Shell（`Momoka.dll`）及与它配套的 `Momoka.Core.dll`，检查分层方向。检查只读程序集元数据。
 
 ## 规则
 
@@ -19,12 +19,20 @@
 ## 运行
 
 ~~~powershell
-& "$HOME/.dotnet/dotnet.exe" restore 'tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj' --source "$HOME/.nuget/packages" -p:NuGetAudit=false -m:1 -p:BuildInParallel=false
-& "$HOME/.dotnet/dotnet.exe" build 'tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj' -c Release --no-restore -m:1 -p:BuildInParallel=false -p:UseSharedCompilation=false -p:MSBuildNodeReuse=false
-& "$HOME/.dotnet/dotnet.exe" run --project 'tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj' -c Release --no-build --no-restore -- (Get-Location).Path
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-regressions.ps1 -Suite Momoka.ArchitectureTests
 ~~~
 
-先构建当前工作树的 Core 与 Shell（`-c Release`）；本专项自己只读它们的 DLL。默认取 `src/*/bin` 下最新的 Release 产物并在启动时打印路径与时间，找不到就报错，不静默用旧 DLL。
+统一回归入口先构建当前工作树的 Release/x64 Shell 和专项，再按 `tools/regression-suites.json` 的 `shellAssembly` 传入构建输出。质量入口 `tools/quality.ps1` 在全方案 Release 构建成功后使用同一路径。
+
+已构建这两个工程时，可从工作树根目录仅运行专项：
+
+~~~powershell
+$manifest = Get-Content -LiteralPath tools/regression-suites.json -Raw -Encoding UTF8 | ConvertFrom-Json
+$shell = Join-Path (Get-Location).Path $manifest.shellAssembly
+& "$HOME/.dotnet/dotnet.exe" run --project 'tests/Momoka.ArchitectureTests/Momoka.ArchitectureTests.csproj' -c Release --no-build --no-restore -- $shell
+~~~
+
+专项必填参数为 Shell DLL 路径。Core 固定取 Shell 同目录的 `Momoka.Core.dll`。缺少任一文件时直接失败，成功读到时打印实际路径和程序集标识。
 
 ## 边界
 

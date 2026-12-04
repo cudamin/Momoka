@@ -8,6 +8,9 @@ $fixture = Join-Path $run 'anonymous'
 $bom = [Text.UTF8Encoding]::new($true)
 function Save([string]$Name, [string]$Text) { [IO.File]::WriteAllText((Join-Path $fixture $Name), $Text.Replace("`r`n", "`n"), $bom) }
 Save 'Momoka.sln' 'anonymous product marker'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'regression-suites.json') -Destination (Join-Path $fixture 'tools/regression-suites.json')
+$manifest = Get-Content -LiteralPath (Join-Path $fixture 'tools/regression-suites.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$expectedShell = [IO.Path]::GetFullPath((Join-Path $fixture $manifest.shellAssembly))
 $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'quality.ps1'))
 $lookup = '$dotnet = Join-Path $HOME ''.dotnet/dotnet.exe'''
 if ($source.Split([string[]]@($lookup), [StringSplitOptions]::None).Length -ne 2) { throw 'SDK discovery boundary changed.' }
@@ -22,6 +25,7 @@ Save 'fake-dotnet.ps1' @'
 $mode = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'mode.txt'))
 if ($args[0] -eq 'build' -and $mode -eq 'failure') { Write-Output 'anonymous build error'; exit 17 }
 if ($args[0] -eq 'build' -and $mode -eq 'warning') { Write-Output 'anonymous: warning TEST001: warning'; exit 0 }
+if ($args[0] -eq 'run' -and $mode -eq 'architecture-failure') { Write-Error '找不到 Shell 同目录的 Core DLL。'; exit 2 }
 if ($args[0] -eq 'run') { Write-Output '共 1 项，通过 1，失败 0，跳过 0' }
 exit 0
 '@
@@ -32,7 +36,7 @@ if ($Suite.Count -ne 1 -or $Suite[0] -ne 'Momoka.ArchitectureTests') { throw 'un
 exit 0
 '@
 $results = @()
-foreach ($mode in @('failure', 'warning', 'success', 'skip-build', 'command-syntax')) {
+foreach ($mode in @('failure', 'warning', 'success', 'architecture-failure', 'skip-build', 'command-syntax')) {
     Save 'mode.txt' $mode
     Save 'calls.log' ''
     $example = if ($mode -eq 'command-syntax') { '"$HOME/.dotnet/dotnet.exe" build ./fixture.csproj' }
@@ -52,9 +56,16 @@ foreach ($mode in @('failure', 'warning', 'success', 'skip-build', 'command-synt
     } finally { [Console]::OutputEncoding = $savedEncoding; $ErrorActionPreference = $saved }
     $calls = [IO.File]::ReadAllText((Join-Path $fixture 'calls.log'))
     $passed = if ($mode -in @('failure', 'warning')) { $code -ne 0 -and -not $calls.Contains('"run"') -and [IO.File]::ReadAllText($log).Contains('未执行') }
+        elseif ($mode -eq 'architecture-failure') {
+            $output = [IO.File]::ReadAllText($log)
+            $code -ne 0 -and $output.Contains('找不到 Shell 同目录的 Core DLL。') -and $output.Contains('退出码 2')
+        }
         elseif ($mode -eq 'command-syntax') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('UnexpectedToken') }
         elseif ($mode -eq 'skip-build') { $code -eq 0 -and $calls.Contains('fresh-architecture-runner') }
-        else { $code -eq 0 -and $calls.Contains('"run"') }
+        else {
+            $runLine = $calls -split "`n" | Where-Object { $_ -like '*"run"*' } | Select-Object -Last 1
+            $code -eq 0 -and $runLine -and (ConvertFrom-Json -InputObject $runLine)[-1] -eq $expectedShell
+        }
     $results += [pscustomobject]@{ name=$mode; passed=$passed; exitCode=$code }
     Write-Output "$mode : $passed"
 }
