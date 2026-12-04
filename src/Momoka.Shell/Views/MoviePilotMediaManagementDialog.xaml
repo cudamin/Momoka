@@ -13,12 +13,6 @@
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
     </ContentDialog.Resources>
-    <ContentDialog.CloseButtonStyle>
-        <Style TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource EgSurfaceAltBrush}" />
-            <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
-        </Style>
-    </ContentDialog.CloseButtonStyle>
     <Grid x:Name="ManagementPanel" Width="1060" MaxHeight="660" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />

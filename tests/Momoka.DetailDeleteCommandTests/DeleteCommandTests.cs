@@ -161,7 +161,7 @@ internal static class DeleteCommandTests
             Assert.Equal(0, f.Dialogs.Confirmations.Count);
             Assert.Equal(0, f.Transport.Deletes);
         });
-        Test("真实确认入口：库样式与普通/MP样式分离，关闭仍不代表同意", () =>
+        Test("真实确认入口：媒体库与普通确认共用表面，关闭仍不代表同意", () =>
         {
             using var context = new FixtureContext();
             context.Await(CheckAsync());
@@ -171,15 +171,15 @@ internal static class DeleteCommandTests
                 var inspected = 0;
                 var library = await Momoka.Shell.Views.ConfirmDialog.ForLibrary(owner, dialog =>
                 {
-                    Assert.True(ReferenceEquals(dialog.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgLibraryDialogSurfaceStyle"]));
-                    Assert.True(ReferenceEquals(dialog.Resources["ContentDialogTopOverlay"], Microsoft.UI.Xaml.Application.Current.Resources["LayerFillColorDefaultBrush"]));
+                    Assert.True(ReferenceEquals(dialog.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgDialogSurfaceStyle"]));
+                    Assert.False(dialog.Resources.ContainsKey("ContentDialogTopOverlay"));
                     Assert.Equal(ContentDialogButton.Close, dialog.DefaultButton);
                     inspected++;
                     return Task.FromResult(ContentDialogResult.None);
                 })("离线库确认", "不删除媒体", "删除");
                 var ordinary = await Momoka.Shell.Views.ConfirmDialog.For(owner, dialog =>
                 {
-                    Assert.Null(dialog.Style);
+                    Assert.True(ReferenceEquals(dialog.Style, Microsoft.UI.Xaml.Application.Current.Resources["EgDialogSurfaceStyle"]));
                     Assert.False(dialog.Resources.ContainsKey("ContentDialogTopOverlay"));
                     inspected++;
                     return Task.FromResult(ContentDialogResult.None);

@@ -172,7 +172,7 @@ internal static class Program
             Assert.Equal(ThemeHost.ToColor(UiThemes.Resolve("midnight").Colors.Surface),
                 ((SolidColorBrush)midnightRoles["EgSurfaceBrush"]).Color);
         });
-        Test("系统主题：普通及独立下载弹窗样式登记主题，播放信息显式保留局部深色", () =>
+        Test("系统主题：普通及下载弹窗继承主题登记，播放信息显式保留局部深色", () =>
         {
             var styles = System.Xml.Linq.XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Theme", "Styles.xaml"));
             var x = System.Xml.Linq.XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml");
@@ -182,9 +182,23 @@ internal static class Program
             Assert.Equal(2, dialogStyles.Length);
             Assert.Equal(1, dialogStyles.Count(style => (string?)style.Attribute(x + "Key") == "EgDialogSurfaceStyle"));
             Assert.Equal(1, dialogStyles.Count(style => (string?)style.Attribute("TargetType") == "local:MoviePilotDownloadDialog"));
+            var keyed = styles.Descendants().Where(element => element.Name.LocalName == "Style" && element.Attribute(x + "Key") is not null)
+                .ToDictionary(element => element.Attribute(x + "Key")!.Value, element => element);
             foreach (var style in dialogStyles)
-                Assert.True(style.Elements().Any(setter => (string?)setter.Attribute("Property") == "theme:ThemeHost.FollowChanges"
-                    && (string?)setter.Attribute("Value") == "True"));
+            {
+                var seen = new HashSet<System.Xml.Linq.XElement>();
+                var current = style;
+                string? follows = null;
+                while (seen.Add(current))
+                {
+                    var setter = current.Elements().LastOrDefault(element => (string?)element.Attribute("Property") == "theme:ThemeHost.FollowChanges");
+                    if (setter is not null) { follows = (string?)setter.Attribute("Value"); break; }
+                    var parent = (string?)current.Attribute("BasedOn");
+                    if (parent is null || !parent.StartsWith("{StaticResource ", StringComparison.Ordinal) || !parent.EndsWith('}')
+                        || !keyed.TryGetValue(parent["{StaticResource ".Length..^1], out current!)) break;
+                }
+                Assert.Equal("True", follows);
+            }
             var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "MediaInfoDialog.cs"));
             Assert.Contains("ThemeHost.KeepDark(dialog)", source);
         });

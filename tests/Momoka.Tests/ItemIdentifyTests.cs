@@ -38,6 +38,39 @@ internal static class ItemIdentifyTests
             Assert.Equal("TheMovieDb 标识符", ItemIdentify.FieldLabel("TheMovieDb"));
         });
 
+        Test("识别：标识符那几格照网页端摆三家，服务器答空也照样有", () =>
+        {
+            // 2026-12-05 用户令「补全缺少的输入框」：服务器的 ExternalIdInfos 答空时表单上只剩标题和年份。
+            List<ExternalIdInfo>?[] answers = [null, [], [new() { Key = "", Name = "空键" }]];
+            foreach (var answer in answers)
+            {
+                var fields = ItemIdentify.Fields(answer);
+                Assert.Equal("Imdb,Tmdb,Tvdb", string.Join(",", fields.Select(field => field.Key)));
+                Assert.Equal("IMDb,TheMovieDb,TheTVDB", string.Join(",", fields.Select(field => field.Name)));
+                Assert.Equal("https://www.imdb.com,https://www.themoviedb.org,https://www.thetvdb.com",
+                    string.Join(",", fields.Select(field => field.Website)));
+            }
+        });
+
+        Test("识别：服务器答了同一家就用它的名字和官网，多答的接在后面", () =>
+        {
+            var fields = ItemIdentify.Fields(
+            [
+                new ExternalIdInfo { Key = "Douban", Name = "豆瓣", Website = "https://movie.douban.com" },
+                new ExternalIdInfo { Key = "tmdb", Name = "The Movie Database", Website = "https://www.themoviedb.org/x" },
+                new ExternalIdInfo { Key = "Tvdb", Name = "TheTVDB" },
+                new ExternalIdInfo { Key = "Imdb", Name = "IMDb", Website = "" }
+            ]);
+
+            // 三家固定在前、顺序照网页端；键大小写不同也算同一家。
+            Assert.Equal("Imdb,Tmdb,Tvdb,Douban", string.Join(",", fields.Select(field => field.Key)));
+            Assert.Equal("The Movie Database", fields[1].Name, "服务器给的名字优先");
+            Assert.Equal("https://www.themoviedb.org/x", fields[1].Website);
+            Assert.Equal("https://www.thetvdb.com", fields[2].Website, "服务器没给官网就还用我们的");
+            Assert.Equal("https://www.imdb.com", fields[0].Website, "服务器给空官网不等于没有");
+            Assert.Equal("豆瓣", fields[3].Name);
+        });
+
         Test("识别：一个条件都没填就别问", () =>
         {
             Assert.False(ItemIdentify.HasCriteria(null, [null, "  "]));

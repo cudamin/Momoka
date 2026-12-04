@@ -17,6 +17,7 @@ public sealed partial class ShellPage
     {
         if (_moviePilotService is not { Available: true } service || _services is null
             || !scope.IsAvailable || !MoviePilotVersionQuery.Supports(item)) return;
+        CloseMoviePilotSearch();
         var stamp = service.ConnectionStamp;
         var page = ContentFrame.Content;
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(scope.Lifetime);
@@ -63,18 +64,19 @@ public sealed partial class ShellPage
                 if (!Current()) return;
                 if (detail is not null)
                 {
-                    OpenMoviePilotDetailSearch(new(detail.Media with { Season = season },
-                        new(Episode: episode, Subtitles: true), null));
+                    var search = MoviePilotSearch.ShowSubtitlesAsync(service, new MoviePilotDetailSearch(
+                        detail.Media with { Season = season }, new(Episode: episode, Subtitles: true), null));
+                    MoviePilotSearch.BindSourceLifetime(scope.Lifetime);
+                    await search.ConfigureAwait(true);
                     return;
                 }
             }
             var title = MoviePilotSubtitleQuery.Title(full, series);
             if (title.Length == 0) { Notify(UiText.Translate("缺少作品名称，暂时无法搜索字幕"), InfoBarSeverity.Warning); return; }
-            Open(typeof(LibraryPage), LibraryRequest.Search(_services, title) with
-            {
-                SearchSource = 3,
-                MoviePilotSubtitleMatch = (MoviePilotSubtitleQuery.Type(full), season, episode)
-            }, LibraryRequest.SearchTitle(title), LibraryRequest.SearchTag);
+            var searchByTitle = MoviePilotSearch.ShowSubtitlesAsync(service, title,
+                (MoviePilotSubtitleQuery.Type(full), season, episode));
+            MoviePilotSearch.BindSourceLifetime(scope.Lifetime);
+            await searchByTitle.ConfigureAwait(true);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)

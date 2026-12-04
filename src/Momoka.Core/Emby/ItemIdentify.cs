@@ -56,9 +56,9 @@ public static class ItemIdentify
         !jellyfin && item.Type != EmbyItemType.Person && Supports(item);
 
     /// <summary>
-    /// 移除识别之前那一句问话。菜单上的那一条和表里「移除识别」那一段说的是同一件事，所以只有这一份：
-    /// 重置会把服务器上这个条目的元数据整个换掉，手改过的片名、简介和分级一起没掉 —— 两处各写一句，
-    /// 迟早一处说轻了。
+    /// 移除识别之前那一句问话。「更多」菜单上那一条用它（2026-12-05 起识别那张表里不再有这一段）：
+    /// 重置会把服务器上这个条目的元数据整个换掉，手改过的片名、简介和分级一起没掉 —— 这件事只有这一处说法，
+    /// 换个入口各写一句，迟早一处说轻了。
     /// </summary>
     public static string RemovePrompt(string name) =>
         $"将重置服务器上「{name}」的元数据，之后它不再对上任何一部片子。"
@@ -67,6 +67,43 @@ public static class ItemIdentify
 
     /// <summary>一家刮削源的标识符输入框该写什么字。</summary>
     public static string FieldLabel(string providerName) => $"{providerName} {LabelSuffix}";
+
+    /// <summary>
+    /// 表单上固定摆出的那三家（网页端那张表对影视条目就是这三家，2026-12-05 用户令「补全缺少的输入框」）：
+    /// 键、显示名、官网。服务器的 <c>Items/{Id}/ExternalIdInfos</c> 有时答空（插件没装、旧版本，或那一趟按
+    /// <c>IsSupportedAsIdentifier</c> 过滤掉全部），那时表单上就只剩标题和年份两格，和网页端对不上。
+    /// </summary>
+    public static readonly ExternalIdInfo[] StandardProviders =
+    [
+        new() { Key = "Imdb", Name = "IMDb", Website = "https://www.imdb.com" },
+        new() { Key = "Tmdb", Name = "TheMovieDb", Website = "https://www.themoviedb.org" },
+        new() { Key = "Tvdb", Name = "TheTVDB", Website = "https://www.thetvdb.com" }
+    ];
+
+    /// <summary>
+    /// 表单上该摆哪几家：先按网页端的次序摆那三家；服务器答了同一家就用它的名字和官网（它没给官网就还用
+    /// 我们的）；服务器多答的那几家（豆瓣之类）按它自己的次序接在后面。服务器答空也照样有三格。
+    /// </summary>
+    public static List<ExternalIdInfo> Fields(IEnumerable<ExternalIdInfo>? fromServer)
+    {
+        var server = fromServer?.Where(info => info.Key.Length > 0).ToList() ?? [];
+        var fields = new List<ExternalIdInfo>();
+        foreach (var standard in StandardProviders)
+        {
+            var known = server.FirstOrDefault(info => Same(info.Key, standard.Key));
+            fields.Add(known is null ? standard : new ExternalIdInfo
+            {
+                Key = standard.Key,
+                Name = known.Name.Length > 0 ? known.Name : standard.Name,
+                Website = known.Website is { Length: > 0 } ? known.Website : standard.Website
+            });
+        }
+        foreach (var info in server)
+            if (!fields.Any(field => Same(field.Key, info.Key))) fields.Add(info);
+        return fields;
+
+        static bool Same(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// 表单上一个条件都没填就别问。网页端在这里只提示一句、不发请求，这里照办：空查询打过去，刮削源答的是

@@ -53,7 +53,7 @@ internal static class SearchCompactMergeTests
             Assert.Contains("if (!SearchSourceAvailable)", source);
             Assert.Contains("SearchUnavailableSurface.Visibility = available ? Visibility.Collapsed : Visibility.Visible", source);
             Assert.DoesNotContain("SearchSource => SourceTabs.Visibility", source);
-            // 模板里插那一列的做法只有一份（SearchSiteSlot），搜索页与独立窗口都用它。
+            // 模板里插那一列的做法只有一份（SearchSiteSlot），搜索页与应用内搜索弹窗都用它。
             Assert.Contains("SearchSiteSlot.Place(SearchInput, SearchSitePicker)", source);
             var slot = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/SearchSiteSlot.cs"));
             Assert.Contains("host.ColumnDefinitions.Insert(column, slot)", slot);

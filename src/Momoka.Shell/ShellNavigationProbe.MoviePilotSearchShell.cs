@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
@@ -21,47 +22,53 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>
-    /// 「在 MoviePilot 搜索版本」独立窗口的搜索区，与设置页 MoviePilot 卡上的「默认搜索站点」。
-    /// <para>
-    /// 三件事在这里量：窗口标题栏左上角那颗图标换成了全透明的（<see cref="BlankCaptionIcon"/>，大档不动）；
-    /// 搜索框是 40 高、10 圆角的输入框、站点入口住在框里放大镜左边（与搜索页同一份 <see cref="SearchSiteSlot"/>），
-    /// 框上框下不再有那两行字；设置页那一条只在连接可用时露出来，选完对搜索生效，断线收起、恢复后回来。
-    /// </para>
-    /// <para>
-    /// 第二窗口与设置页都是真控件、真模板、真实屏幕取样；后端是 <see cref="SearchProbeServer"/> 与假连接，
-    /// 不登录真实 MoviePilot、不读真实站点目录、不下载。
-    /// </para>
+    /// 同窗 MoviePilot 搜索弹层的搜索区、取消关闭，以及设置页的默认搜索站点。
+    /// 通过生产搜索入口与实际按钮驱动，检查主窗宽窄布局、底页保持、选站和断线恢复。
     /// </summary>
     private async Task MoviePilotSearchShellAsync()
     {
-        var hostApp = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle));
-        var hostBounds = new RectInt32(hostApp.Position.X, hostApp.Position.Y, hostApp.Size.Width, hostApp.Size.Height);
         var server = new SearchProbeServer();
-        using var fixture = CreateFixture(server);
+        using var fixture = CreateFixture(server, new AniBtProbeServer());
         await fixture.SelectAsync();
         await ConnectMoviePilotAsync(fixture);
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
         var scale = _root.XamlRoot.RasterizationScale;
-        var work = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
-            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle),
-            Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
 
-        var created = MoviePilotWindow.TryCreate(_window);
-        Require(created is not null, "MoviePilot 版本窗口建不出来");
-        var window = created!;
-        var presenter = (Microsoft.UI.Windowing.OverlappedPresenter)window.AppWindow.Presenter;
-        var wasTopMost = presenter.IsAlwaysOnTop;
-        var hidden = false;
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        _root.Children.Add(shell);
+        // 弹层已经搬进主窗（2026-12-04），所以这里不再另起一扇窗、也不再动主窗的置顶：
+        // 拍屏那一趟 SaveProbeScreenAsync 自己会把窗口提到最前。
+        var hostSize = new Windows.Graphics.SizeInt32(
+            Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
+                Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle)).Size.Width,
+            Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
+                Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle)).Size.Height);
         try
         {
-            presenter.IsAlwaysOnTop = true;
-            window.Show(service, "测试资源", fixture.Launcher);
-            var view = window.View;
-            // 先把这一扇窗真的排过版（模板应用、Loaded 跑过、站点入口搬进框里）再读控件：
-            // 搜索在假服务器上快得来不及渲染，只等 IsReady 会读到一颗还没有模板的 AutoSuggestBox。
+            // 与同窗搜索那条通过的用例同一姿势：先把窗口定到一档，再让外壳第一次排版。
+            ResizeInspect((int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
+            await LayoutAsync(shell);
+            await (Task)Call(shell, "EnterShellAsync")!;
+            var bottomPage = shell.Pages.Content;
+            var bottomTag = shell.CurrentTag;
+            var backStack = shell.Pages.BackStack.ToArray();
+            var forwardStack = shell.Pages.ForwardStack.ToArray();
+            Require(bottomPage is not null, "搜索弹层用例没有正常进入底页");
+
+            void RequireBottomPage() => Require(ReferenceEquals(shell.Pages.Content, bottomPage)
+                && shell.CurrentTag == bottomTag && shell.Pages.BackStack.SequenceEqual(backStack)
+                && shell.Pages.ForwardStack.SequenceEqual(forwardStack), "搜索弹层改变了底页或前进后退历史");
+
+            shell.SearchMoviePilotVersions("测试资源");
+            var searchDialog = shell.SearchDialog;
+            var view = searchDialog.View;
+            await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.IsReady && !view.ViewModel.Busy);
+            // 模板应用后，站点入口才会搬进搜索框。
             await LayoutAsync(view);
-            await UntilAsync(() => view.ViewModel.IsReady && !view.ViewModel.Busy);
-            window.Activate();
+            _window.Activate();
+            RequireSameWindow();
+            RequireBottomPage();
 
             var input = Get<AutoSuggestBox>(view, "SearchInput");
             var picker = Get<MoviePilotSitePicker>(view, "SearchSitePicker");
@@ -78,14 +85,13 @@ internal sealed partial class ShellNavigationProbe
             // 站点入口住在框的模板里、放大镜左边 —— 不是框下另起一行。
             Require(ReferenceEquals(picker.Parent, VisualTreeHelper.GetParent(query)),
                 "站点入口没有和搜索按钮同住在搜索框模板里");
-            Require(picker.Visibility == Visibility.Visible, "窗口里的站点入口没有显示");
+            Require(picker.Visibility == Visibility.Visible, "搜索弹层里的站点入口没有显示");
 
             foreach (var width in new[] { 900, 640, 480 })
             {
                 var height = width switch { 900 => 680, 640 => 560, _ => 520 };
-                window.AppWindow.MoveAndResize(new RectInt32(work.X + 60, work.Y + 60,
-                    (int)Math.Round(width * scale), (int)Math.Round(height * scale)));
-                window.Activate();
+                ResizeInspect((int)Math.Round(width * scale), (int)Math.Round(height * scale));
+                _window.Activate();
                 await LayoutAsync(view);
                 await Task.Delay(120);
 
@@ -97,39 +103,35 @@ internal sealed partial class ShellNavigationProbe
                 Require(pickerBox.Left >= inputBox.Left && pickerBox.Right <= queryBox.Left
                     && queryBox.Right <= inputBox.Right && pickerBox.Bottom <= inputBox.Bottom,
                     $"{width} 宽时站点入口不在搜索框内、或压到了搜索按钮：picker={pickerBox}, query={queryBox}, input={inputBox}");
-                Require(pickerBox.Width <= (width < 520 ? 108 : 180) + 1,
+                var layout = Get<Grid>(view, "VersionsLayout");
+                var formWidth = layout.ActualWidth - layout.Padding.Left - layout.Padding.Right;
+                Require(pickerBox.Width <= (formWidth < 520 ? 108 : 180) + 1,
                     $"{width} 宽时站点入口超过了这一档的宽度上限：{pickerBox.Width}");
+                RequireSameWindow();
+                RequireBottomPage();
 
-                var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(window.AppWindow.Id);
-                Require(Native.SetWindowPos(handle, Native.HwndTopMost, 0, 0, 0, 0,
-                    Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate), "版本窗口截图前无法提升本轮窗口");
-                await Task.Delay(80);
-                Require(Native.GetVisibleFrame(handle, out var frame), "版本窗口截图前无法读取边框");
-                var hits = new List<string>();
-                foreach (var (x, y) in new[] { (0.05, 0.2), (0.95, 0.2), (0.05, 0.8), (0.95, 0.8) })
-                {
-                    var point = new NativePoint { X = frame.Left + 4 + (int)((frame.Width - 8) * x), Y = frame.Top + 4 + (int)((frame.Height - 8) * y) };
-                    var actual = Native.GetAncestor(Native.WindowFromPoint(point), Native.GaRoot);
-                    Native.GetWindowThreadProcessId(actual, out var owner);
-                    hits.Add($"{point.X},{point.Y}=0x{actual:X} pid={owner}");
-                }
-                File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, $"mp-window-{width}-owner.txt"),
-                    $"target=0x{handle:X}; foreground=0x{Native.GetForegroundWindow():X}; frame={frame.Left},{frame.Top},{frame.Width},{frame.Height}; " + string.Join("; ", hits));
-                // 标题栏小档图标就是那颗全透明的；大档仍是应用图标（任务栏、Alt-Tab 不该跟着变）。
-                var small = Native.SendMessage(handle, Native.WmGetIcon, (IntPtr)0, IntPtr.Zero);
-                var big = Native.SendMessage(handle, Native.WmGetIcon, (IntPtr)1, IntPtr.Zero);
-                Require(small == BlankCaptionIcon.Handle && small != IntPtr.Zero,
-                    "标题栏左上角那颗图标不是全透明的那一颗");
-                Require(big != BlankCaptionIcon.Handle, "大档图标也被换掉了：任务栏和 Alt-Tab 会一起没图");
-                await CompositionPlaybackProbe.SaveWindowScreenAsync(handle,
-                    Path.Combine(_options.Paths.LogDirectory, $"mp-window-{width}-screen.png"));
+                await SaveProbeScreenAsync($"mp-search-dialog-{width}-screen.png");
             }
 
-            // 只能 Hide，不能 Close：这是本进程唯一的 WinUI Window，真关掉会触发「最后一个窗口关了 → 进程退出」
-            //（MoviePilotWindow 头上那段说的就是这个坑）。探针进程最后走 Application.Exit。
-            window.Hide();
-            hidden = true;
+            await CloseSearchAsync();
+            RequireBottomPage();
+
+            // 挂起响应由服务边界替身控制，点击正常关闭按钮后交付迟到结果。
+            var pending = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            server.PendingResource = pending;
+            var pendingKeyword = Uri.EscapeDataString("关闭取消搜索");
+            shell.SearchMoviePilotVersions("关闭取消搜索");
+            await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.Busy
+                && server.Paths.Any(path => path.Contains("search/title?keyword=" + pendingKeyword, StringComparison.Ordinal)));
+            var pendingToken = Get<CancellationToken>(view.ViewModel, "_query");
+            Require(!pendingToken.IsCancellationRequested, "挂起搜索在关闭弹层前已被取消");
+            await CloseSearchAsync();
+            Require(pendingToken.IsCancellationRequested && !view.ViewModel.Busy, "关闭搜索弹层没有取消加载状态");
+            pending.TrySetResult(Json(Array.Empty<object>()));
+            server.PendingResource = null;
             await SettleAsync();
+            Require(!searchDialog.IsOpen, "已取消搜索的迟到响应重新打开了弹层");
+            RequireBottomPage();
 
             var page = CreateMoviePilotSettingsPage(fixture, service);
             await page.ViewModel.ReloadAsync();
@@ -217,21 +219,21 @@ internal sealed partial class ShellNavigationProbe
                 Require(!row.SearchSites.UseDefault && row.SearchSites.Selection?.Ids.Contains(2) == true,
                     "收起再恢复之后原来的站点选择丢了");
 
-                // 设置页选的站点真的进下一次搜索：窗口那一支按同一份设置搜，请求里带着编号。
+                // 设置页选的站点进入同一个 Shell 持有的搜索弹层。
+                page.Visibility = Visibility.Collapsed;
                 server.Paths.Clear();
-                var reopened = MoviePilotWindow.TryCreate(_window);
-                Require(reopened is not null, "第二次建 MoviePilot 版本窗口失败");
-                var again = reopened!;
-                try
-                {
-                    again.Show(service, "设置页默认站点", fixture.Launcher);
-                    await UntilAsync(() => again.View.ViewModel.IsReady && !again.View.ViewModel.Busy);
-                    Require(server.Paths.Any(path => path.Contains("sites=2", StringComparison.Ordinal)),
-                        "设置页选的默认站点没有进入关键词搜索请求");
-                    Require(Get<MoviePilotSitePicker>(again.View, "SearchSitePicker").ViewModel.Summary == "站点乙",
-                        "窗口里的站点入口没有显示设置页选的那一个");
-                }
-                finally { again.Hide(); }
+                shell.SearchMoviePilotVersions("设置页默认站点");
+                await UntilAsync(() => searchDialog.IsOpen && view.ViewModel.IsReady && !view.ViewModel.Busy);
+                await LayoutAsync(view);
+                Require(ReferenceEquals(shell.SearchDialog, searchDialog), "重开搜索没有复用原来的同窗弹层");
+                RequireSameWindow();
+                RequireBottomPage();
+                Require(server.Paths.Any(path => path.Contains("sites=2", StringComparison.Ordinal)),
+                    "设置页选的默认站点没有进入关键词搜索请求");
+                Require(Get<MoviePilotSitePicker>(view, "SearchSitePicker").ViewModel.Summary == "站点乙",
+                    "搜索弹层里的站点入口没有显示设置页选的那一个");
+                await CloseSearchAsync();
+                RequireBottomPage();
             }
             finally
             {
@@ -243,14 +245,30 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            presenter.IsAlwaysOnTop = wasTopMost;
             fixture.Settings.MoviePilot.Enabled = false;
             ClosePopups();
-            if (!hidden) window.Hide();
-            hostApp.MoveAndResize(hostBounds);
+            server.PendingResource?.TrySetResult(Json(Array.Empty<object>()));
+            Call(shell, "ReleaseContent");
+            Call(shell, "StopMoviePilotMonitoring");
+            shell.SignInRoot.Detach();
+            _root.Children.Remove(shell);
+            ResizeInspect(hostSize.Width, hostSize.Height);
             _window.Activate();
             await SettleAsync();
         }
+
+        async Task CloseSearchAsync()
+        {
+            var dialog = shell.SearchDialog;
+            var close = Descendants(dialog).OfType<Button>().Single(button => button.Name == "SearchDialogClose");
+            Require(close.IsEnabled, "搜索弹层的关闭按钮不可操作");
+            ((IInvokeProvider)new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => !dialog.IsOpen);
+        }
+
+        void RequireSameWindow() => Require(ReferenceEquals(shell.SearchDialog.XamlRoot, shell.XamlRoot)
+            && ReferenceEquals(shell.SearchDialog.View.XamlRoot, shell.XamlRoot)
+            && ReferenceEquals(shell.XamlRoot, _root.XamlRoot), "搜索弹层没有留在主窗 XamlRoot");
 
         void ClosePopups()
         {

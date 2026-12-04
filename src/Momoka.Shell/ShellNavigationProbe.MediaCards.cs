@@ -122,7 +122,10 @@ internal sealed partial class ShellNavigationProbe
         void AssertCards(ContentDialog dialog)
         {
             var list = Get<ListView>(dialog, "RecordList");
-            Require(list.ActualWidth > 100 && list.ActualHeight > 40, "卡片清单没有可用空间");
+            Require(list.ActualWidth > 100 && list.ActualHeight > 40,
+                $"卡片清单没有可用空间：清单 {list.ActualWidth:0.#}x{list.ActualHeight:0.#}，"
+                + $"弹窗 {dialog.ActualWidth:0.#}x{dialog.ActualHeight:0.#}，"
+                + $"窗口 {_root.ActualWidth:0.#}x{_root.ActualHeight:0.#}");
             var card = Descendants(dialog).OfType<Grid>().First(grid => grid.Name == "RecordCard");
             var paths = (FrameworkElement)card.FindName("CardPaths");
             var facts = (FrameworkElement)card.FindName("CardFacts");

@@ -14,18 +14,6 @@
 
     <ContentDialog.Resources>
         <ResourceDictionary>
-            <!-- The framework adds a top-only overlay; keep the complete library window on the sidebar color. -->
-            <ResourceDictionary.ThemeDictionaries>
-                <ResourceDictionary x:Key="Dark">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="Light">
-                    <StaticResource x:Key="ContentDialogTopOverlay" ResourceKey="LayerFillColorDefaultBrush" />
-                </ResourceDictionary>
-                <ResourceDictionary x:Key="HighContrast">
-                    <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{ThemeResource SystemColorWindowColor}" />
-                </ResourceDictionary>
-            </ResourceDictionary.ThemeDictionaries>
             <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
@@ -36,7 +24,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="DialogTitleText" Style="{StaticResource EgSectionTitleStyle}"
+            <TextBlock x:Name="DialogTitleText" Style="{StaticResource EgDialogTitleStyle}"
                 TextWrapping="Wrap" VerticalAlignment="Center" />
             <!-- 尺寸统一至少 32x32 并复用圆角图标键形；字号取次标题档压在 20 号标题右边。 -->
             <Button x:Uid="SubtitleDialog_HeaderCloseButton" x:Name="HeaderCloseButton" Grid.Column="1" Click="OnClose"

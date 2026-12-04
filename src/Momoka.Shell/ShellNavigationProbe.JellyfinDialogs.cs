@@ -35,7 +35,6 @@ internal sealed partial class ShellNavigationProbe
                     finally { refresh.Hide(); await refreshShown; }
 
                     var applied = 0;
-                    var removed = 0;
                     var identify = new IdentifyDialog(item, null,
                         () => Task.FromResult(new List<ExternalIdInfo>()),
                         _ => Task.FromResult(new List<RemoteSearchResult>
@@ -43,23 +42,15 @@ internal sealed partial class ShellNavigationProbe
                             new() { Name = "离线候选电影", ProductionYear = 2026, SearchProviderName = "离线元数据源" }
                         }),
                         supported ? _ => Task.FromResult<byte[]?>(null) : null,
-                        (_, _) => { applied++; return Task.CompletedTask; },
-                        supported ? () => { removed++; return Task.CompletedTask; }
-                    : null)
+                        (_, _) => { applied++; return Task.CompletedTask; })
                     { XamlRoot = _root.XamlRoot };
                     var identifyShown = identify.ShowAsync().AsTask();
                     try
                     {
                         await LayoutAsync(identify);
-                        Require(Get<Button>(identify, "SecondaryButton").Visibility == expected,
-                            "移除识别没有随服务器能力显隐");
-                        if (!supported)
-                        {
-                            Call(identify, "AskRemove");
-                            await ((Task)Call(identify, "ConfirmRemoveAsync")!).ConfigureAwait(true);
-                            Require(removed == 0 && Get<StackPanel>(identify, "ConfirmArea").Visibility == Visibility.Collapsed,
-                                "不支持的识别重置仍能进入确认或执行");
-                        }
+                        // 2026-12-05 用户令：这张表里不再有「移除识别」（Jellyfin 本来也不支持重置），底栏只有搜索和关闭。
+                        Require(Get<Button>(identify, "SecondaryButton").Visibility != Visibility.Visible,
+                            "识别表底栏又出现了第二颗行动键");
                         Get<TextBox>(identify, "NameBox").Text = item.Name;
                         await (Task)Call(identify, "SearchAsync")!;
                         await UntilAsync(() => identify.Candidates.Count == 1);

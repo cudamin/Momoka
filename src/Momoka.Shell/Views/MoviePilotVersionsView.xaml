@@ -4,13 +4,13 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Momoka.Shell.Views">
-    <Grid x:Name="VersionsLayout" Padding="16" Background="{ThemeResource EgWindowBrush}">
+    <Grid x:Name="VersionsLayout" Padding="16" Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
         </Grid.RowDefinitions>
         <!--
           搜索框照搜索页那一条做：同样的胶囊与放大镜，站点入口住在框里、放大镜左边（见 MoviePilotVersionsView.
-          PlaceSearchSites）。独立窗口没有来源栏，所以框下不再单起一行站点；框上那行「搜索 MoviePilot 资源」
+          PlaceSearchSites）。应用内搜索弹窗没有来源栏，所以框下不再单起一行站点；框上那行「搜索 MoviePilot 资源」
           也去掉了 —— 窗口标题已经说着这是哪一页，框里的占位文字说着能搜什么（2026-10-30 用户令）。
         -->
         <Grid x:Name="SearchEntry" Margin="0,0,0,12">

@@ -78,6 +78,8 @@
       之下，因为它两种模式都落在标题栏右上角那一格，而它自己不是外壳那一行的一部分。
     -->
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Auto">
+        <UserControl x:Name="SearchBackground" IsTabStop="False">
+        <Grid>
         <!-- 外壳那一行。整块一起收起（播放时），所以是一个 Grid：播放层要整个窗口，而「外壳收一半」是
              没有意义的中间态。 -->
         <Grid
@@ -811,6 +813,10 @@
              window: the island is one shared surface, so anything still visible behind it would paint
              its own opaque background over the region where mpv's child window shows through. -->
         <local:PlayerPage x:Name="Player" Canvas.ZIndex="20" />
+
+        </Grid>
+        </UserControl>
+        <local:MoviePilotSearchDialog x:Name="MoviePilotSearch" Canvas.ZIndex="25" Visibility="Collapsed" />
 
         <!-- The shell's one notification channel, replacing the WinForms toast window. Docked at the
              top because the player owns the bottom of the window, and closable because a report of what

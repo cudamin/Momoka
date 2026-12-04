@@ -6,7 +6,6 @@
     xmlns:local="using:Momoka.Shell.Views"
     xmlns:vm="using:Momoka.Shell.ViewModels"
     CloseButtonText="关闭" DefaultButton="None"
-    CloseButtonStyle="{StaticResource EgDialogSecondaryButtonStyle}"
     HorizontalContentAlignment="Stretch">
     <ContentDialog.Resources>
         <ResourceDictionary>
@@ -101,14 +100,13 @@
             </DataTemplate>
             <!-- 网页端综合筛选是一张居中弹窗（TorrentAllFiltersDialog）：标题行放清除全部，正文可滚动。 -->
             <x:Double x:Key="ContentDialogMaxWidth">760</x:Double>
-            <Thickness x:Key="ContentDialogPadding">16</Thickness>
         </ResourceDictionary>
     </ContentDialog.Resources>
     <ContentDialog.Title>
         <Grid ColumnSpacing="10">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <FontIcon Glyph="&#xE71C;" FontSize="{StaticResource EgSubheadFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
-            <TextBlock x:Uid="MoviePilotResourceBrowser_Localization2" Grid.Column="1" Text="综合筛选" Style="{StaticResource EgSectionTitleStyle}"
+            <TextBlock x:Uid="MoviePilotResourceBrowser_Localization2" Grid.Column="1" Text="综合筛选" Style="{StaticResource EgDialogTitleStyle}"
                 VerticalAlignment="Center" />
             <Button x:Uid="MoviePilotResourceBrowser_ResetAdvancedFilters" x:Name="ResetAdvancedFilters" Grid.Column="2" Content="清除全部"
                 Command="{x:Bind ViewModel.ResetCommand}" Visibility="{x:Bind ViewModel.ResetVisibility, Mode=OneWay}"

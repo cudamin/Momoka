@@ -1,3 +1,13 @@
+## 2026-12-05 弹窗表面统一与识别表对齐 Emby 网页端（514a 分支，待合并）
+
+- **范围与位置。** 工作树 `C:\Users\89400\.codex\worktrees\514a\Momoka`，分支 `codex/mp-client-completion`（起点 `b9591c7`）。按交接单完成弹窗统一：全应用派生 `ContentDialog` 收成一条 `EgDialogSurfaceStyle`（正文与底栏同用 `EgSurfaceBrush` 实心面、`ContentDialogPadding=24`、标题间距 12、底栏间距 24、`EgCardCornerRadius` 圆角，主／次／关闭三颗统一走 `EgDialogPrimaryButtonStyle` 与 `EgDialogSecondaryButtonStyle`）。新增 `Views/DialogFooter.cs` 附加行为：`Opened`/`Loaded` 时把模板 `CommandSpace` 里那三颗键的 `MinHeight=32`、`Padding=11,5,11,6`、主键半粗字写成**本地值**，压过 `DefaultButton="Primary"` 时框架 `PrimaryAsDefaultButton` VisualState 换上的内置 `AccentButtonStyle` —— 那一颗实测矮 1 DIP、整行下移 1 DIP。
+- **识别表（用户 2026-12-05 两条令）。** 底栏只留「搜索」「关闭」（「移除识别」不在这张表里，详情「更多」菜单那条 `ResetMetadataAsync` 命令仍在，未改调用点）；按 Emby 网页端补 IMDb / TheMovieDb / TheTVDB 三格标识符与各自官网（`ItemIdentify.Fields` 固定三家在前，服务器多答的接后，答空也照摆），关闭键文案改「关闭／Close」；宽度随窗口：`Opened` 时按 `XamlRoot.Size` 给正文 `MinWidth`（弹窗 560–960，窗口 1100 时约 960），并跟 `XamlRoot.Changed` 收放，窄窗不顶出屏幕。
+- **同窗搜索的两处补齐。** 弹层建在外壳里、开之前一直收着（2026-12-04 搬入主窗），收着时 `AutoSuggestBox` 模板不建，原来的一次 `Loaded` 空手而归：`SearchSiteSlot.Place` 先 `ApplyTemplate()`；`MoviePilotVersionsView` 在 `SearchInput.LayoutUpdated` 上重试到站点入口搬进框里为止；`MoviePilotSearchDialog.Open` 每次露面再补一枪。480/640/900 三档复验站点入口都在框内、不压放大镜。
+- **验证。** Shell x64 Release 0 警告 0 错误；主测试 **6073/6073**（0 失败 0 跳过，174.7 s）；`Momoka.MediaDialogRecoveryTests` **10/10**；`probe-gate -Section metadata` **11/11**（`artifacts/probes/20261205-021726-metadata`，含识别表六主题截图）；`-Section moviepilot-client-features` **7/7**（`20261205-022852`）；`-Section moviepilot` **38 项 37 过**（`20261205-022807`），唯一红是「主页媒体库与订阅混排」的轮播折叠阈值 `1128.8 → 0.0`，与主树 0.3.8 `20261204-023035` 同一句断言、同一读数（既有环境红，A/B 一致，不是本批引入）。`tools/quality.ps1 -SkipBuild` **7/7**（`artifacts/quality/20261205-023059`）。
+- **顺手修掉的三处验证路障。** ① `SearchProbeServer` 对非搜索请求抛 `InvalidOperationException`：弹层搬进主窗后外壳进树即轮询可用性，`async void` 里没人接住，探针宿主 `0xC000027B` —— 夹具改为正常答 `user/current`、`system/global/user`、其余 404；产品侧 `CheckMoviePilot` 补 `catch (Exception)`（轮询失败只记一行日志，不让整个程序陪葬）。② 订阅活动夹具只回固定一天、且没有 `supports_date_filter`，按天浏览被判「不支持」并弹通知 —— 改为按 `since` 当天中午回一条。③ 媒体管理卡片断言在全量跑里偶发读到 0 尺寸；补上现场读数后连续两次全量都通过，单独跑也通过，判为长跑后段时序抖动，未改产品代码。
+- **实看截图。** 识别表 emby-dark：三格标识符与官网齐全，底栏「搜索」「关闭」同排同高（宽窗两键各占一半，与媒体管理弹窗同一形状）；`编辑元数据` 与 `重新整理剧资源` 同主题同比例：表面、24 留白、16 圆角、标题与底栏几何一致；`手动整理` 的「使用匹配路径」按钮 32 高、圆角与文字正常；字幕搜索只有一处结果、无双重加载动画；同窗搜索窄档布局正常。
+- **边界。** 未合并、未推送；真实 MoviePilot／Emby 服务、真实播放、完整主题／高对比／跨 DPI／读屏未验；完整闸门与全量探针未跑。分支与本地体验件保留。
+
 ## 2026-12-04 MoviePilot 客户端六项补齐（514a 分支，待合并）
 
 - **范围与位置。** 用户指定接手 `C:\Users\89400\.codex\worktrees\514a\Momoka`，分支 `codex/mp-client-completion`，起点 `315a2aefa6a0d5c98526cafe62d98295b286d85f`。保留并完成已有未提交实现：多存储实例、搜索诊断、按日订阅活动、洗版进度、二步验证码、影视更多菜单 MP 字幕搜索。明确不做整理队列浏览和下载任务进度／管理。本批为日常功能开发，未要求合并或远端发行。

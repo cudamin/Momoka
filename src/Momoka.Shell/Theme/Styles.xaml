@@ -234,96 +234,6 @@
         <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
     </Style>
 
-    <!--
-      ===================== 对话框的表面（2026-10-28） =====================
-
-      用户指着「请选择订阅季」那张表说圆角和背景都不对，并把下载确认弹窗（MoviePilotDownloadDialog）
-      指名当样板。源码上这是两套皮：框架默认那张是 ContentDialogBackground 的纯灰底、1 像素边框、
-      OverlayCornerRadius（8）；下载弹窗自己写成了 EgSurfaceBrush 底、EgCardCornerRadius（16）圆角、
-      无边框。所以这里把下载弹窗那四样收成一条共享样式，弹窗不再各写一遍。
-
-      为什么不是只写一条 TargetType="ContentDialog" 的隐式样式：隐式样式按类型精确匹配（同上面
-      EgPicker 那条的理由，2026-10-28 实拍复核过一次 —— 季选择弹窗仍是框架灰底），从 ContentDialog
-      派生的每一张表都匹配不上。所以每个具体弹窗类型各接一行；新增弹窗类型时在这里补一行，
-      DialogChromeTests 会数源码里的派生类清单。
-
-      基础样式必须 BasedOn DefaultContentDialogStyle：派生类型那一行只接样式、不另给模板，模板由这里
-      进来。CornerRadius 由模板里 BackgroundElement 那颗 Border 用 TemplateBinding 吃下，Border 按圆角
-      剪孩子，所以底部按钮区跟着圆；底色同时画到正文和按钮区（CommandSpace 也 TemplateBinding
-      Background）。
-
-      2026-10-30（用户：「更多菜单里的一些弹窗背景不要用亚克力，卡片和按钮等可以用」）：底色是实心
-      EgSurfaceBrush —— 弹窗自己这块面不上亚克力，读字优先；弹窗里的卡片、按钮仍各走各的亚克力，
-      不受这一条影响。下载弹窗头上那四个本地属性仍是它的样板；往后哪张表要有例外，在它自己头上写
-      属性即可，不用拆这条。
-
-      2026-10-29 起这条样式还负责「点弹窗外面就关掉它」（DialogDismiss.ClosesOnOutsideClick）：
-      用户要的是项目里所有弹窗、以及以后新增的弹窗都有这一下，所以它跟表面属性放在同一条基础样式上，
-      派生类型那一行只接样式就一起带上；不得通过本地 False 或替换样式绕过，测试会检查。
-    -->
-    <Style x:Key="EgDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
-        <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
-        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
-        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
-        <Setter Property="local:DialogDismiss.ClosesOnOutsideClick" Value="True" />
-        <Setter Property="theme:ThemeHost.FollowChanges" Value="True" />
-    </Style>
-
-    <!-- 媒体库弹窗（2026-10-28）：只覆盖库管理相关类型，背景与设置侧栏使用同一个主题角色。
-         不改 EgDialogSurfaceStyle：MoviePilot、普通确认框和设置窗口仍维持原来的表面。
-         2026-10-30 弹窗表面不上亚克力之后，这一条继续钉侧栏底色。 -->
-    <Style x:Key="EgLibraryDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}">
-        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
-    </Style>
-    <Style x:Key="EgLibraryFlyoutSurfaceStyle" TargetType="FlyoutPresenter">
-        <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
-        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
-        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
-        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
-        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
-    </Style>
-
-    <!-- 代码里 new 的普通 ContentDialog（确认框、播放信息、通知服务挑选等）。 -->
-    <Style TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-
-    <!-- XAML 里定义的各张表，按类型各接一行；MoviePilotDownloadDialog 保留自己那一份。 -->
-    <Style TargetType="local:AniBtScrapeDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:ArtworkViewer" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:CollectionDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:CoverDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:CoverPickerDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:LocalMediaManageDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotResourceFilterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSeriesReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSeasonPicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSubscriptionLogsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:MoviePilotSiteDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:NotificationEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:NotificationServicePicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
-    <Style TargetType="local:RefreshMetadataDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:SubtitleDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-    <Style TargetType="local:FnNasSubtitleDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
-
-    <!-- 下载弹窗自己的表面写在它头上（见上一条），这里只给它「点外面就关」那一项：不接这一行，它是
-         全项目唯一一张点了外面没反应的弹窗。 -->
-    <Style TargetType="local:MoviePilotDownloadDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
-        <Setter Property="theme:ThemeHost.FollowChanges" Value="True" />
-        <Setter Property="local:DialogDismiss.ClosesOnOutsideClick" Value="True" />
-    </Style>
-
     <!-- 发丝线的粗细。结构靠它，不靠色块 —— 所以只有一档，加粗只发生在框线变强调色的时候。 -->
     <Thickness x:Key="EgHairline">1</Thickness>
     <!-- 封面不画外圈（2026-10-28 用户令）：PosterCard 与主页订阅海报不再切换 EgFrameActiveStyle。
@@ -494,6 +404,9 @@
 
     <Style x:Key="EgSubheadStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSectionTitleStyle}">
         <Setter Property="FontSize" Value="{StaticResource EgSubheadFontSize}" />
+    </Style>
+    <Style x:Key="EgDialogTitleStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSectionTitleStyle}">
+        <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
     </Style>
 
     <!--
@@ -810,8 +723,8 @@
       靠红字。32 也是 `ContentDialogButtonMinHeight` 与 DefaultButtonStyle 的默认值，跟别的弹窗一致。
 
       主键只覆盖 EgPrimaryButtonStyle 的尺寸和圆角，三态、焦点环和禁用行为仍走 AccentButtonStyle；
-      次键保留 DefaultButtonStyle 的中性底和三态，只补几何。只给这一张弹窗用，别处要跟随就显式
-      接这两个键 —— 不写隐式 Button 样式：ContentDialog 底部的按钮也是普通 Button，隐式样式会连
+      次键保留 DefaultButtonStyle 的中性底和三态，只补几何。所有 ContentDialog 底栏统一接这两个键，
+      自定义弹层的操作区也可显式复用。不写隐式 Button 样式：隐式样式会连
       标签页、浮出层和小图标键一起改。
     -->
     <Style x:Key="EgDialogPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
@@ -831,6 +744,76 @@
         <Setter Property="CornerRadius" Value="{ThemeResource ControlCornerRadius}" />
         <Setter Property="Padding" Value="11,5,11,6" />
     </Style>
+
+    <!--
+      所有 ContentDialog 共用原生 DefaultContentDialogStyle（WindowsAppSDK.WinUI 2.7.0）。
+      generic.xaml 的 CommandSpace 取 Background，正文取 ContentDialogTopOverlay；两处都使用 EgSurfaceBrush。
+      字符串标题保留框架的 20 DIP 半粗字和双行换行，富内容标题沿用各自内容。
+      统一资源提供正文/底栏的 24 DIP 留白与 12 DIP 标题间距。
+      派生表继承点外关闭与主题更新，业务确认和取消仍由 ContentDialog 自己处理。
+      底栏三颗键的几何由 DialogFooter 钉住：框架在 DefaultButton 不是 None 时会把那一颗的 Style 换成
+      内置 AccentButtonStyle（没有 MinHeight、也没有半粗字），只靠上面那两条样式，默认键会矮 1 DIP。
+    -->
+    <Thickness x:Key="ContentDialogPadding">24</Thickness>
+    <Thickness x:Key="ContentDialogTitleMargin">0,0,0,12</Thickness>
+    <Thickness x:Key="ContentDialogCommandSpaceMargin">0,24,0,0</Thickness>
+    <Style x:Key="EgDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource DefaultContentDialogStyle}">
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+        <Setter Property="PrimaryButtonStyle" Value="{StaticResource EgDialogPrimaryButtonStyle}" />
+        <Setter Property="SecondaryButtonStyle" Value="{StaticResource EgDialogSecondaryButtonStyle}" />
+        <Setter Property="CloseButtonStyle" Value="{StaticResource EgDialogSecondaryButtonStyle}" />
+        <Setter Property="local:DialogDismiss.ClosesOnOutsideClick" Value="True" />
+        <Setter Property="local:DialogFooter.KeepsSharedGeometry" Value="True" />
+        <Setter Property="theme:ThemeHost.FollowChanges" Value="True" />
+    </Style>
+
+    <!-- 兼容旧调用者，所有对话框使用同一套表面。 -->
+    <Style x:Key="EgLibraryDialogSurfaceStyle" TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style x:Key="EgLibraryFlyoutSurfaceStyle" TargetType="FlyoutPresenter">
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceBrush}" />
+        <Setter Property="Foreground" Value="{ThemeResource EgTextBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource EgCardStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="{StaticResource EgCardBorderThickness}" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgCardCornerRadius}" />
+    </Style>
+
+    <!-- 代码里 new 的普通 ContentDialog（确认框、播放信息、通知服务挑选等）。 -->
+    <Style TargetType="ContentDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+
+    <!-- 隐式样式按精确类型匹配，每个派生 ContentDialog 都登记到共同基础样式。 -->
+    <Style TargetType="local:AniBtScrapeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:ArtworkViewer" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:CollectionDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:CoverDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:CoverPickerDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:EmbyMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasMatchDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasVersionsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasRemovedFilesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:LocalMediaManageDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotResourceFilterDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotSeriesReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotSeasonPicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotSubscriptionLogsDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:MoviePilotSiteDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:NotificationEditDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:NotificationServicePicker" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:RefreshMetadataDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:SubtitleDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+    <Style TargetType="local:FnNasSubtitleDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
+
+    <Style TargetType="local:MoviePilotDownloadDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
 
     <Style x:Key="EgIconButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
         <Setter Property="Width" Value="40" />

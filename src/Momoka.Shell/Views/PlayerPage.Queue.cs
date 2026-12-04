@@ -49,7 +49,7 @@ public sealed partial class PlayerPage
             PrimaryButtonText = UiText.Translate("加入本次队列"),
             CloseButtonText = UiText.Translate("取消"),
             DefaultButton = ContentDialogButton.Close,
-            Style = (Style)Application.Current.Resources["EgLibraryDialogSurfaceStyle"],
+            Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
             Content = new ScrollViewer
             {
                 Content = panel,
@@ -59,7 +59,6 @@ public sealed partial class PlayerPage
             },
             RequestedTheme = ActualTheme
         };
-        dialog.Resources["ContentDialogTopOverlay"] = Application.Current.Resources["LayerFillColorDefaultBrush"];
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(arrangement.Scope.Lifetime);
         var closed = false;
         var refreshingSources = false;

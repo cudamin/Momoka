@@ -97,6 +97,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 搜索诊断与分页恢复", MoviePilotSearchDiagnosticsAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 订阅活动按天浏览", MoviePilotSubscriptionActivityDaysAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 洗版与下载进度分开显示", MoviePilotSubscriptionUpgradeProgressAsync, 25, ShellProbeSections.MoviePilotClientFeatures);
+            await CaseAsync("MoviePilot 与 AniBT 同窗搜索及子表取消", MoviePilotSearchDialogAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多来源弹窗加载、促销与关闭重开", MoviePilotMoreSourcesAsync, 30, section: ShellProbeSections.MoviePilotResources);
             await CaseAsync("Plex 观看写后确认、真实卡片与宽窄详情刷新失败", PlexUserStateAsync, 90, section: ShellProbeSections.PlexState);
             await CaseAsync("播放画面本次队列搜索、确认与取消", PlayerQueueAsync, 90, section: ShellProbeSections.Library);
@@ -223,7 +224,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 订阅详情搜索跳转后自动搜（资源、字幕与站点）", MoviePilotSearchJumpAsync, 60, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 搜索进度流、五主题与窄窗卡片", MoviePilotSearchProgressAsync, 60, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 未识别媒体、错误区分与重试恢复", MoviePilotMediaErrorAsync, 60, ShellProbeSections.MoviePilot);
-            await CaseAsync("MoviePilot 版本窗口搜索区与默认搜索站点", MoviePilotSearchShellAsync, 90, ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 应用内搜索区与默认搜索站点", MoviePilotSearchShellAsync, 90, ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 资源卡片、季集筛选和下载选项", MoviePilotResourceOptionsAsync, 30);
             // 长期无信号：TMDB 剧资源筛选自 2026-11-11 起在 master 基线与发布件上多轮超时或被桌面遮挡。
             // 保留单跑，默认全量不跑。

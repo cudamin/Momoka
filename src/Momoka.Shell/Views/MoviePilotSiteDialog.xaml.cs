@@ -29,9 +29,6 @@ public sealed partial class MoviePilotSiteDialog : ContentDialog
         _owner = owner;
         ViewModel = owner.CreateDraft();
         InitializeComponent();
-        // 根属性上的 StaticResource 早于本表 Resources 求值，拿不到合并进来的确认按钮样式，改在这里接。
-        if (Resources.MergedDictionaries[0].TryGetValue("SiteDialogConfirmStyle", out var style) && style is Style confirm)
-            PrimaryButtonStyle = confirm;
     }
 
     private void OnOpened(ContentDialog sender, ContentDialogOpenedEventArgs args)
@@ -41,9 +38,6 @@ public sealed partial class MoviePilotSiteDialog : ContentDialog
         _observedRoot = XamlRoot;
         if (_observedRoot is not null) _observedRoot.Changed += OnRootChanged;
         ResizeForRoot();
-        // 框架模板给按钮写了本地 Stretch，会压过样式的 Right；不换模板，只调整实际部件。
-        if (DialogDismiss.TemplatePart(this, "PrimaryButton") is Button primary)
-            primary.HorizontalAlignment = HorizontalAlignment.Right;
         _ = ViewModel.ReloadAsync();
         IsPrimaryButtonEnabled = CanConfirm;
         SyncSearchNowButtons();

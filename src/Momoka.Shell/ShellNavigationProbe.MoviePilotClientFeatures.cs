@@ -159,72 +159,93 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(shell);
             await (Task)Call(shell, "EnterShellAsync")!;
             var card = new CardItem(movie, fixture.Images, 170);
-            await InvokeDetailSubtitleMenuAsync(movie);
-            await UntilAsync(() => shell.Pages.Content is LibraryPage { MoviePilotSubtitles: not null });
-            var page = (LibraryPage)shell.Pages.Content;
-            await UntilAsync(() => page.MoviePilotSubtitles!.ViewModel.Subtitles.Count == 1);
+            var page = await InvokeDetailSubtitleMenuAsync(movie);
+            await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
+                && subtitles.ViewModel.Subtitles.Count == 1);
             Require(transport.SubtitleReads == 1 && transport.SubtitlePath.Contains("/123?", StringComparison.Ordinal), "更多菜单未按作品身份搜索字幕");
-            Require(transport.Downloads == 0, "搜索字幕不应下载");
+            Require(ReferenceEquals(shell.Pages.Content, page) && transport.Downloads == 0,
+                "搜索字幕改变了底层详情页或提交了下载");
             menu?.Hide();
             _root.Children.Remove(anchor);
-            await LayoutAsync(page);
+            await LayoutAsync(shell.SearchDialog!);
             await SaveProbeScreenAsync("mp-subtitle-menu-search.png");
             _root.Children.Add(anchor);
+
+            await CloseSubtitleDialogAsync();
+            Require(ReferenceEquals(shell.Pages.Content, page), "关闭字幕弹窗后底层页面改变");
+            await InvokeDetailSubtitleMenuAsync(movie, navigate: false);
+            await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
+                && subtitles.ViewModel.Subtitles.SingleOrDefault()?.Title == "字幕示例.zh.srt");
+            Require(transport.SubtitleReads == 2 && transport.Downloads == 0 && ReferenceEquals(shell.Pages.Content, page),
+                "关闭后重开没有重新查询本作品，或改变了底页或下载状态");
+            await CloseSubtitleDialogAsync();
 
             await InvokeSubtitleMenuAsync(new CardItem(earlier, fixture.Images, 170));
             var earlierToken = await transport.EarlierDetailEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Require(!earlierToken.IsCancellationRequested, "较早点击进入详情查询前已经被取消");
-            Require(ReferenceEquals(shell.Pages.Content, page) && transport.SubtitleReads == 1, "较早点击尚未得到详情就打开了字幕页");
+            Require(ReferenceEquals(shell.Pages.Content, page) && transport.SubtitleReads == 2
+                && shell.SearchDialog?.IsOpen != true, "较早点击尚未得到详情就打开了字幕弹窗或改变底页");
 
             await InvokeSubtitleMenuAsync(new CardItem(later, fixture.Images, 170));
             await transport.LaterDetailEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Require(earlierToken.IsCancellationRequested, "最新点击未立即取消同页较早点击的详情请求");
             transport.ReleaseLaterDetail.TrySetResult(true);
-            LibraryPage? laterPage = null;
-            await UntilAsync(() => (laterPage = shell.Pages.Content as LibraryPage) is not null
-                && laterPage.MoviePilotSubtitles?.ViewModel.Subtitles.Any(row => row.Title == "subtitle-125.zh.srt") == true);
+            await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
+                && subtitles.ViewModel.Subtitles.Any(row => row.Title == "subtitle-125.zh.srt"));
+            var latestDialog = shell.SearchDialog!;
+            var latestPanel = latestDialog.Subtitles;
             transport.ReleaseEarlierDetail.TrySetResult(true);
             await transport.EarlierDetailReturned.Task.WaitAsync(TimeSpan.FromSeconds(5));
             await SettleAsync();
-            Require(ReferenceEquals(shell.Pages.Content, laterPage)
-                && laterPage!.MoviePilotSubtitles!.ViewModel.Subtitles.Select(row => row.Title).SequenceEqual(["subtitle-125.zh.srt"]),
-                "较早点击的迟到响应覆盖了最新点击的字幕页或结果");
-            Require(transport.SubtitleReads == 2 && transport.SubtitlePath.Contains("/125?", StringComparison.Ordinal),
+            Require(ReferenceEquals(shell.Pages.Content, page) && ReferenceEquals(shell.SearchDialog, latestDialog)
+                && latestDialog.IsOpen && ReferenceEquals(latestDialog.Subtitles, latestPanel)
+                && latestPanel.ViewModel.Subtitles.Select(row => row.Title).SequenceEqual(["subtitle-125.zh.srt"]),
+                "较早点击的迟到响应覆盖了最新字幕弹窗、结果或底页");
+            Require(transport.SubtitleReads == 3 && transport.SubtitlePath.Contains("/125?", StringComparison.Ordinal),
                 "两次连续点击应只发起一次最新作品的字幕请求");
             Require(transport.Downloads == 0, "连续点击搜索字幕不应下载");
 
-            await InvokeDetailSubtitleMenuAsync(episode);
-            LibraryPage? candidatePage = null;
-            await UntilAsync(() => (candidatePage = shell.Pages.Content as LibraryPage) is not null
-                && candidatePage.MoviePilotSubtitles?.ViewModel.MediaResults.Count > 0);
-            var panel = candidatePage!.MoviePilotSubtitles!;
+            await CloseSubtitleDialogAsync();
+            var candidatePage = await InvokeDetailSubtitleMenuAsync(episode);
+            await UntilAsync(() => shell.SearchDialog is { IsOpen: true, Subtitles: { } subtitles }
+                && subtitles.ViewModel.MediaResults.Count > 0);
+            var panel = shell.SearchDialog!.Subtitles;
+            Require(ReferenceEquals(shell.Pages.Content, candidatePage), "候选字幕弹窗改变了底层单集详情页");
             Require(panel.ViewModel.MediaResults.Select(row => row.Media.MediaId).SequenceEqual(["126"]),
                 "按单集查找候选时不应显示同名电影");
-            Require(transport.SubtitleReads == 2, "用户选定候选前不应查询字幕");
+            Require(transport.SubtitleReads == 3, "用户选定候选前不应查询字幕");
             await LayoutAsync(panel);
             var candidates = Get<ListView>(panel, "SubtitleMediaResults");
             await UntilAsync(() => Descendants(candidates).OfType<Button>().Any(button => button.Command is not null));
             var viewSubtitles = Descendants(candidates).OfType<Button>().First(button => button.Command is not null);
             ((IInvokeProvider)new ButtonAutomationPeer(viewSubtitles).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => panel.ViewModel.Subtitles.Any(row => row.Title == "subtitle-126.zh.srt"));
-            Require(transport.SubtitleReads == 3 && transport.SubtitlePath.Contains("/126?", StringComparison.Ordinal)
+            Require(transport.SubtitleReads == 4 && transport.SubtitlePath.Contains("/126?", StringComparison.Ordinal)
                 && transport.SubtitlePath.Contains("&season=0", StringComparison.Ordinal)
                 && transport.SubtitlePath.Contains("&episode=2", StringComparison.Ordinal)
                 && transport.Downloads == 0, "选剧后应按父剧候选和特别篇季集搜索，且不下载");
 
-            page = candidatePage!;
+            Require(ReferenceEquals(shell.Pages.Content, candidatePage), "选定字幕候选后底层详情页改变");
+            page = candidatePage;
             fixture.Settings.MoviePilot.Enabled = false;
+            await UntilAsync(() => shell.SearchDialog?.IsOpen != true);
             var unavailable = ItemCommands.Build(fixture.Session, shell, page, card);
             Require(!unavailable.Items.OfType<MenuFlyoutItem>().Any(item => item.Tag is ItemCommand.MoviePilotSubtitles), "断开连接后仍有 MP 字幕菜单");
             ItemCommands.Run(ItemCommand.MoviePilotSubtitles, fixture.Session, shell, page, card);
             await SettleAsync();
-            Require(transport.SubtitleReads == 3, "失效菜单命令仍请求字幕");
+            Require(transport.SubtitleReads == 4 && transport.Downloads == 0 && ReferenceEquals(shell.Pages.Content, page),
+                "失效菜单命令仍请求字幕、提交下载或改变底页");
         }
         finally
         {
             transport.ReleaseEarlierDetail.TrySetResult(true);
             transport.ReleaseLaterDetail.TrySetResult(true);
             menu?.Hide();
+            if (shell.SearchDialog is { IsOpen: true } opened)
+            {
+                InvokeSubscriptionButton(Get<Button>(opened, "SearchDialogClose"));
+                await UntilAsync(() => !opened.IsOpen);
+            }
             // This anonymous navigation shell never attaches a player or a native playback window.
             Call(shell, "ReleaseContent");
             Call(shell, "StopMoviePilotMonitoring");
@@ -244,10 +265,18 @@ internal sealed partial class ShellNavigationProbe
             new MenuFlyoutItemAutomationPeer(entry).Invoke();
         }
 
-        async Task InvokeDetailSubtitleMenuAsync(EmbyItem item)
+        async Task CloseSubtitleDialogAsync()
+        {
+            var dialog = shell.SearchDialog ?? throw new InvalidOperationException("字幕搜索弹窗未创建");
+            InvokeSubscriptionButton(Get<Button>(dialog, "SearchDialogClose"));
+            await UntilAsync(() => !dialog.IsOpen);
+            Require(transport.Downloads == 0, "关闭字幕弹窗提交了下载");
+        }
+
+        async Task<DetailPage> InvokeDetailSubtitleMenuAsync(EmbyItem item, bool navigate = true)
         {
             menu?.Hide();
-            shell.OpenDetail(DetailRequest.For(services, item));
+            if (navigate) shell.OpenDetail(DetailRequest.For(services, item));
             await UntilAsync(() => shell.Pages.Content is DetailPage { IsReady: true });
             var detail = (DetailPage)shell.Pages.Content;
             await LayoutAsync(detail);
@@ -262,6 +291,11 @@ internal sealed partial class ShellNavigationProbe
                 .SelectMany(presenter => presenter.Items).OfType<MenuFlyoutItem>()
                 .FirstOrDefault(row => row.Tag is ItemCommand.MoviePilotSubtitles)) is not null);
             new MenuFlyoutItemAutomationPeer(entry!).Invoke();
+            if (typeof(DetailPage).GetField("_moreMenu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.GetValue(detail) is MenuFlyout detailMenu)
+                detailMenu.Hide();
+            await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                .Any(popup => Descendants(popup.Child).OfType<MenuFlyoutPresenter>().Any()));
+            return detail;
         }
     }
 

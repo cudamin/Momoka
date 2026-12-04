@@ -237,7 +237,7 @@
     <value>There is no content to display on this server yet</value>
   </data>
   <data name="IdentifyDialog_ContentDialog1.CloseButtonText" xml:space="preserve">
-    <value>Cancel</value>
+    <value>Close</value>
   </data>
   <data name="IdentifyDialog_ContentDialog1.Title" xml:space="preserve">
     <value>Identify</value>
@@ -4212,4 +4212,9 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MoviePilotResourcePanel_LoadMoreMoviePilotResources.Content" xml:space="preserve">
     <value>Load more</value>
   </data>
+  <data name="MoviePilotSearchDialog_Title.Text" xml:space="preserve"><value>Search versions in MoviePilot</value></data>
+  <data name="MoviePilotSearchDialog_Close.Content" xml:space="preserve"><value>Close</value></data>
+  <data name="MoviePilotSearchDialog_Close.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close search</value></data>
+  <data name="MoviePilotSearchDialog_SubtitleInput.PlaceholderText" xml:space="preserve"><value>Enter a title</value></data>
+  <data name="MoviePilotSearchDialog_SubtitleInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search MoviePilot subtitles</value></data>
 </root>

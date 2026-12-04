@@ -7,7 +7,7 @@ using Momoka.Shell.ViewModels;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// 「在 MoviePilot 搜索其他版本」独立窗口里装的内容。全部内容在 <see cref="MoviePilotVersionsViewModel"/>；这里
+/// 「在 MoviePilot 搜索其他版本」应用内搜索弹窗里装的内容。全部内容在 <see cref="MoviePilotVersionsViewModel"/>；这里
 /// 留的是视图才做得了的几件事：把连接服务和确认对话框接进视图模型、把搜索框的提交转成一次搜索、以及进来时按
 /// 算好的关键字填框并立刻开搜。
 /// <para>
@@ -24,7 +24,7 @@ public sealed partial class MoviePilotVersionsView : UserControl
     /// <summary>站点下拉的宽度上限，窄窗收一档 —— 和搜索页同一个数（见 LibraryPage.ApplyHeaderLayout）。</summary>
     private double _siteCap;
 
-    /// <summary>站点入口已经搬进搜索框模板了。窗口是建一次留着复用的，搬过就不再搬。</summary>
+    /// <summary>站点入口已经搬进搜索框模板了。控件是建一次留着复用的，搬过就不再搬。</summary>
     private bool _sitePlaced;
 
     public MoviePilotVersionsView()
@@ -45,7 +45,7 @@ public sealed partial class MoviePilotVersionsView : UserControl
     }
 
     /// <summary>
-    /// 由 <see cref="MoviePilotWindow"/> 每次弹出前调一次：接上连接服务与确认对话框，把算好的关键字填进搜索框
+    /// 由 <see cref="MoviePilotSearchDialog"/> 每次弹出前调一次：接上连接服务与确认对话框，把算好的关键字填进搜索框
     /// 并立刻搜。填进框里而不是只搜一次，是为了让用户看得见发的是什么词、也好在原地改词放宽范围。
     /// <paramref name="episode"/> 是集页面带来的目标集（词里没有集号了，搜完由浏览器自动按它筛）；
     /// 用户在框里改词自己搜走的是 <see cref="OnSearch"/>，不带这个参数，自动筛选随之解除。
@@ -53,6 +53,7 @@ public sealed partial class MoviePilotVersionsView : UserControl
     internal void Search(MoviePilotService service, string keyword, ISystemLauncher launcher, int? episode = null)
     {
         Attach(service, launcher);
+        EnsureSearchSitesPlaced();
         SearchInput.Text = keyword;
         _ = ViewModel.SearchAsync(keyword, episode);
     }
@@ -68,7 +69,7 @@ public sealed partial class MoviePilotVersionsView : UserControl
         // 留着它就是搜索结果上方多出来的一道空白（搜索页紧凑布局的探针当场量得出来）。
         SearchEntry.Visibility = sharedInput ? Visibility.Collapsed : Visibility.Visible;
         SearchInput.Visibility = sharedInput ? Visibility.Collapsed : Visibility.Visible;
-        // 页内嵌（搜索页）用的是页自己那颗框和站点入口，这一颗跟着框一起收起；独立窗口里等搬进框里再露出来。
+        // 页内嵌（搜索页）用的是页自己那颗框和站点入口，这一颗跟着框一起收起；应用内搜索弹窗里等搬进框里再露出来。
         SearchSitePicker.Visibility = SearchInput.Visibility == Visibility.Visible && _sitePlaced
             ? Visibility.Visible
             : Visibility.Collapsed;
@@ -79,9 +80,12 @@ public sealed partial class MoviePilotVersionsView : UserControl
 
     /// <summary>
     /// 搜索页内嵌时由页面在进入「MP 资源」来源时调一次：铺 MoviePilot 网页端上次搜索的缓存结果。
-    /// 独立窗口总是带着关键词开搜，不走这一条。
+    /// 应用内搜索弹窗总是带着关键词开搜，不走这一条。
     /// </summary>
     internal Task LoadCachedResultsAsync() => ViewModel.LoadCachedResultsAsync();
+
+    /// <summary>弹层每次露面后补一次：收着的时候 Loaded 来得太早，模板还没建，站点入口没搬进去。</summary>
+    internal void EnsureSearchSitesPlaced() => PlaceSearchSites();
 
     /// <summary>窗口收起时收手：取消在飞的搜索。</summary>
     internal void Release()
@@ -100,11 +104,22 @@ public sealed partial class MoviePilotVersionsView : UserControl
     /// </summary>
     private void PlaceSearchSites()
     {
-        if (!SearchSiteSlot.Place(SearchInput, SearchSitePicker)) return;
+        if (_sitePlaced) return;
+        if (!SearchSiteSlot.Place(SearchInput, SearchSitePicker))
+        {
+            // 弹层一直收在外壳里，收着的时候模板根本建不出来（ApplyTemplate 也只给出一个空根）。
+            // 这里挂到排版上重试：等弹层真露出来、框第一次参与排版，模板才建好。
+            SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated;
+            SearchInput.LayoutUpdated += OnSearchInputLayoutUpdated;
+            return;
+        }
+        SearchInput.LayoutUpdated -= OnSearchInputLayoutUpdated;
         _sitePlaced = true;
         SearchSitePicker.Visibility = SearchInput.Visibility;
         FitSitePicker();
     }
+
+    private void OnSearchInputLayoutUpdated(object? sender, object args) => PlaceSearchSites();
 
     /// <summary>窄窗把站点下拉收窄一档（搜索框里的可用宽度要留给关键词），宽窄两档和搜索页一致。</summary>
     private void FitSitePicker()

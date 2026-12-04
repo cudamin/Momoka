@@ -59,6 +59,9 @@ public sealed partial class ShellPage
         }
         catch (OperationCanceledException) { }
         catch (MoviePilotException error) { Log.Info("moviepilot", "无法读取媒体管理能力：" + Failure.Describe(error)); }
+        // 这是 async void 的定时轮询：任何漏出来的异常都会把整个程序带走（2026-12-05 探针 0xC000027B 实证）。
+        // 轮询失败只该记一行日志，下一个 30 秒还会再来。
+        catch (Exception error) { Log.Warn("moviepilot", "可用性轮询异常：" + error); }
         finally { _moviePilotCheck = null; }
     }
 
@@ -126,7 +129,7 @@ public sealed partial class ShellPage
         MoviePilotAvailabilityChanged?.Invoke(this, EventArgs.Empty);
         if (_moviePilotService is { Available: false })
         {
-            _moviePilotWindow?.Hide();
+            CloseMoviePilotSearch();
             _moviePilotDialog?.Hide();
             if (IsMoviePilotPage(ContentFrame.Content?.GetType())) GoTo("home");
         }

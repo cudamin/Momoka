@@ -60,6 +60,9 @@
 # WelcomePanel / BrandRow 改为居中品牌组与它的字标行，SignInLayout / SignInCard / BrandMark 原名保留。替代覆盖：
 # signin 探针在 1280／1000／999／760／600 DIP 量品牌居中、光幕铺满与表单居中，MicaMaterialTests 钉光幕的
 # 命中、读屏、高对比度归零与按主题上墨。
+# 2026-12-05（识别表对齐 Emby 网页端）：用户令底栏去掉「移除识别」，那一句问话整段删除（它在详情「更多」菜单上有
+# 自己的一条命令），ConfirmArea / ConfirmText 两个句柄随之有意删除；标识符那几格照网页端固定摆三家，由
+# ItemIdentify.Fields 在 Core 里合并，DialogChromeTests 与 metadata 探针盯着。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
@@ -296,8 +299,6 @@ handle  Views/HtmlColorPicker.xaml  ValueBox
 handle  Views/IdentifyDialog.xaml  ApplyArea
 handle  Views/IdentifyDialog.xaml  ChosenDetail
 handle  Views/IdentifyDialog.xaml  ChosenName
-handle  Views/IdentifyDialog.xaml  ConfirmArea
-handle  Views/IdentifyDialog.xaml  ConfirmText
 handle  Views/IdentifyDialog.xaml  IdentifyResult
 handle  Views/IdentifyDialog.xaml  NameBox
 handle  Views/IdentifyDialog.xaml  NoResults

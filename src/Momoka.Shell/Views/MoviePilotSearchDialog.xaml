@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.MoviePilotSearchDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Momoka.Shell.Views"
+    Visibility="Collapsed" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+    TabFocusNavigation="Cycle" KeyDown="OnDialogKeyDown" Unloaded="OnUnloaded">
+    <Grid x:Name="DialogRoot" Background="{ThemeResource EgScrimBrush}" PointerPressed="OnScrimPressed"
+        SizeChanged="OnDialogSizeChanged">
+        <Border x:Name="SearchDialogSurface" Margin="24" MaxWidth="1000" MaxHeight="760"
+            HorizontalAlignment="Center" VerticalAlignment="Center"
+            Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgCardStrokeBrush}"
+            BorderThickness="{StaticResource EgCardBorderThickness}" CornerRadius="{StaticResource EgCardCornerRadius}"
+            PointerPressed="OnSurfacePressed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBlock x:Uid="MoviePilotSearchDialog_Title" x:Name="SearchDialogTitle" Margin="24,24,24,12"
+                    Text="在 MoviePilot 搜索版本" Style="{StaticResource EgDialogTitleStyle}"
+                    TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" />
+                <Grid x:Name="SearchDialogContent" Grid.Row="1" Margin="24,0,24,24">
+                    <local:MoviePilotVersionsView x:Name="VersionsView" Visibility="Collapsed" />
+                    <local:AniBtSearchPanel x:Name="AnimeView" Visibility="Collapsed" />
+                    <Grid x:Name="SubtitleHost" Visibility="Collapsed" RowSpacing="12">
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                        <Grid x:Name="SubtitleEntry" RowSpacing="8">
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                            <AutoSuggestBox x:Uid="MoviePilotSearchDialog_SubtitleInput" x:Name="SubtitleSearchInput"
+                                MinHeight="40" CornerRadius="{StaticResource EgSearchCornerRadius}"
+                                VerticalContentAlignment="Center" TextBoxStyle="{StaticResource EgSearchTextBoxStyle}"
+                                PlaceholderText="输入片名" AutomationProperties.Name="搜索 MoviePilot 字幕"
+                                QueryIcon="Find" QuerySubmitted="OnSubtitleSearch" TextChanged="OnSubtitleTextChanged"
+                                Loaded="OnSubtitleInputLoaded" />
+                            <local:MoviePilotSitePicker x:Name="SubtitleSitePicker" Grid.Row="1"
+                                VerticalAlignment="Center" SearchNow="True" SearchRequested="OnSubtitleSearchRequested" />
+                        </Grid>
+                        <local:MoviePilotSubtitlePanel x:Name="SubtitlesView" Grid.Row="1" />
+                    </Grid>
+                </Grid>
+                <Border x:Name="SearchDialogCommands" Grid.Row="2" Background="{ThemeResource EgSurfaceBrush}"
+                    BorderBrush="{ThemeResource ContentDialogSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="24">
+                    <Button x:Uid="MoviePilotSearchDialog_Close" x:Name="SearchDialogClose" Content="关闭"
+                        AutomationProperties.Name="关闭搜索" HorizontalAlignment="Right" MinWidth="100"
+                        Style="{StaticResource EgDialogSecondaryButtonStyle}" Click="OnClose" />
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

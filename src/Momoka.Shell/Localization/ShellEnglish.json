@@ -1,4 +1,6 @@
 {
+  "在 MoviePilot 搜索版本": "Search versions in MoviePilot",
+  "在 AniBT 搜索版本": "Search versions in AniBT",
   "返回": "Back",
   "全屏": "Fullscreen",
   "播放/暂停": "Play / pause",
@@ -321,7 +323,6 @@
   "识别": "Identify",
   "返回搜索条件": "Back to search criteria",
   "返回搜索结果": "Back to search results",
-  "取消移除": "Cancel removal",
   "在线地址": "Online URL",
   "粘贴内容": "Paste content",
   "NAS 文件": "NAS file",
