@@ -719,5 +719,8 @@
   "已下载 {0} / {1} 集": "Downloaded {0} / {1} episodes",
   "下载进度未知": "Download progress unknown",
   "已洗版 {0} / {1} 集": "Upgraded {0} / {1} episodes",
-  "洗版进度未知": "Upgrade progress unknown"
+  "洗版进度未知": "Upgrade progress unknown",
+  "MP搜索字幕": "Search MP subtitles",
+  "缺少作品名称，暂时无法搜索字幕": "The media title is missing. Subtitle search is unavailable.",
+  "搜索 MP 字幕失败：{0}": "MP subtitle search failed: {0}"
 }

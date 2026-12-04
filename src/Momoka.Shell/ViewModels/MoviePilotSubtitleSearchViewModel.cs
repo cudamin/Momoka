@@ -37,7 +37,7 @@ public sealed partial class MoviePilotSubtitleMediaRow : ObservableObject
 /// （<c>search/subtitle/media</c>），字幕可下载到 MoviePilot 的默认或指定目录。
 /// <para>
 /// 从订阅详情「搜索字幕」进来时已经知道是哪部片，直接走 <see cref="LoadSubtitlesAsync"/>，不经过找片那一步。
-/// 字幕接口没有按片名的关键词搜索，所以这一格不能像资源那样一个词直接出结果。
+/// 按片名进入时由用户确认作品，再按作品身份搜索。
 /// </para>
 /// </summary>
 public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
@@ -50,6 +50,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
     private MoviePilotMedia? _media;
     private int? _episode;
     private MoviePilotDetailSearch? _detailSearch;
+    private (string Type, int? Season, int? Episode)? _libraryMatch;
     public MoviePilotSubtitleSearchViewModel() => SearchSites.SelectionChanged += OnSearchSitesChanged;
     public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
 
@@ -105,9 +106,9 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         ? LoadSubtitlesCoreAsync(media, _episode) : SearchAsync(_lastKeyword);
 
     /// <summary>按片名找片：只铺影片卡，不发字幕请求；点一张卡才读那部片的字幕。</summary>
-    internal async Task SearchAsync(string keyword)
+    internal async Task SearchAsync(string keyword, (string Type, int? Season, int? Episode)? match = null)
     {
-        if (_service is not { } service) return;
+        if (_service is not { Available: true } service) return;
         var text = keyword.Trim();
         if (_media is not null && _detailSearch is { } detail && string.Equals(text, detail.Media.Title, StringComparison.Ordinal))
         {
@@ -115,6 +116,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
             return;
         }
         _detailSearch = null;
+        if (match is not null || text != _lastKeyword) _libraryMatch = match;
         _lastKeyword = text;
         _media = null;
         _episode = null;
@@ -140,7 +142,8 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
             var found = await service.SearchAsync(text, token).ConfigureAwait(true);
             if (!IsCurrent(token)) return;
             MediaResults.Clear();
-            foreach (var media in found.Where(media => media.CanSubscribe && !string.IsNullOrWhiteSpace(media.Type)))
+            foreach (var media in found.Where(media => media.CanSubscribe && !string.IsNullOrWhiteSpace(media.Type)
+                && (_libraryMatch is not { } library || media.Type == library.Type)))
             {
                 if (!IsCurrent(token)) return;
                 MediaResults.Add(new MoviePilotSubtitleMediaRow(media, OpenMedia));
@@ -240,8 +243,9 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
     /// <summary>点一张影片卡：换成这部片的字幕列表。</summary>
     private void OpenMedia(MoviePilotSubtitleMediaRow row)
     {
-        if (_service is null || !MediaResults.Contains(row)) return;
-        _ = LoadSubtitlesAsync(row.Media, null);
+        if (_service is not { Available: true } || !MediaResults.Contains(row)) return;
+        var media = _libraryMatch is { } match ? row.Media with { Season = match.Season } : row.Media;
+        _ = LoadSubtitlesAsync(media, _libraryMatch?.Episode);
     }
 
     [RelayCommand]
@@ -267,6 +271,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
     {
         base.Cancel();
         _detailSearch = null;
+        _libraryMatch = null;
         _lastKeyword = "";
         _media = null;
         _episode = null;
@@ -317,6 +322,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
     internal void Release()
     {
         _detailSearch = null;
+        _libraryMatch = null;
         Cancel();
         _lastKeyword = "";
         _media = null;

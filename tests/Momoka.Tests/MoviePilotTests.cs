@@ -24,6 +24,7 @@ internal static class MoviePilotTests
     public static void Register()
     {
         MoviePilotTwoFactorTests.Register();
+        MoviePilotSubtitleQueryTests.Register();
         MoviePilotAiRecommendTests.Register();
         AddressTests();
         ClientTests();

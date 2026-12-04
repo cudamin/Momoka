@@ -87,6 +87,9 @@ public enum ItemCommand
     /// </summary>
     MoviePilotVersions,
 
+    /// <summary>按作品与季集跳到 MoviePilot 字幕搜索，不修改媒体服务器字幕。</summary>
+    MoviePilotSubtitles,
+
     /// <summary>
     /// 让 MoviePilot 手动整理这个条目背后的文件：识别、改名、搬进媒体库目录（见
     /// <see cref="MoviePilot.MoviePilotTransfer"/>）。同「搜索其他版本」一道，只在开了 MoviePilot 且条目
@@ -490,6 +493,7 @@ public static class ItemMenu
         if (!enabled || !MoviePilotVersionQuery.Supports(item)) return [];
         List<ItemMenuEntry> rows =
         [
+            new(ItemCommand.MoviePilotSubtitles, "MP搜索字幕"),
             new(ItemCommand.MoviePilotVersions, "搜索其他版本")
         ];
 
@@ -512,12 +516,13 @@ public static class ItemMenu
                 new(ItemCommand.MoviePilotDeleteAll, "删除记录及两端")
             ]));
         if (aniBtEnabled && AniBt.AniBtEligibility.Supports(item) && (animeGenre || AniBt.AniBtEligibility.HasGenre(item)))
-            rows[0] = new(ItemCommand.MoviePilotVersions, "搜索不同版本",
+            rows[1] = new(ItemCommand.MoviePilotVersions, "搜索不同版本",
                 [new(ItemCommand.MoviePilotVersions, "MoviePilot"), new(ItemCommand.AniBtVersions, "AniBT")]);
         return rows;
     }
 
     public static bool IsMoviePilot(ItemCommand command) => command is ItemCommand.MoviePilotVersions
+        or ItemCommand.MoviePilotSubtitles
         or ItemCommand.MoviePilotReorganize or ItemCommand.MoviePilotReorganizeMenu or ItemCommand.MoviePilotMediaManagement
         or ItemCommand.MoviePilotDeleteRecord or ItemCommand.MoviePilotDeleteSource
         or ItemCommand.MoviePilotDeleteDestination or ItemCommand.MoviePilotDeleteAll or ItemCommand.MoviePilotSmartReorganize;

@@ -1925,6 +1925,11 @@ public sealed partial class LibraryPage : Page, IShellContent
             _request!.MoviePilotDetailSearch = null;
             _ = panel.ViewModel.LoadSubtitlesAsync(detailSearch.Media, detailSearch.Options.Episode, detailSearch);
         }
+        else if (_request is { MoviePilotSubtitleMatch: { } match, SearchTerm: { } term } subtitleRequest)
+        {
+            subtitleRequest.MoviePilotSubtitleMatch = null;
+            _ = panel.ViewModel.SearchAsync(term, match);
+        }
         return panel;
     }
 
