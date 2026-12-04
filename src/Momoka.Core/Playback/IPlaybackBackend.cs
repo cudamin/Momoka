@@ -52,6 +52,9 @@ public interface IPlaybackHandle : IAsyncDisposable
     /// <summary>Asks mpv to quit, falling back to killing it if it will not.</summary>
     Task StopAsync();
 
+    /// <summary>Stops the captured file. A reusable context must reject a stale file generation before committing to stop.</summary>
+    Task StopForFileAsync(long expectedFileGeneration) => StopAsync();
+
     /// <summary>
     /// 能不能把 <paramref name="request"/> 这一票接过来，在**同一个**实例里播 —— 同一个 mpv、同一个窗口、
     /// 同一套 Lua UI。默认不行：外部 <c>mpv.exe</c> 每次起播都是一个新进程，集成管线的画面挂在宿主的

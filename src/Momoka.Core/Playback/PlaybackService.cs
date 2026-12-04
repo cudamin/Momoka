@@ -149,9 +149,13 @@ public sealed partial class PlaybackService(
         catch (Exception error) { Log.Warn(Category, "释放播放句柄失败", error); }
     }
 
-    private static async Task StopHandleAsync(IPlaybackHandle handle)
+    private static async Task StopHandleAsync(IPlaybackHandle handle, long? fileGeneration = null)
     {
-        try { await Task.Run(handle.StopAsync).ConfigureAwait(false); }
+        try
+        {
+            await Task.Run(() => fileGeneration is { } expected
+                ? handle.StopForFileAsync(expected) : handle.StopAsync()).ConfigureAwait(false);
+        }
         catch (Exception error) { Log.Warn(Category, "停止播放失败", error); }
     }
 

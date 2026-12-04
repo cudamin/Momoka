@@ -18,6 +18,24 @@ internal sealed partial class ServiceFixture
         _plays.Add(task);
         return task;
     }
+    internal Task<PlaybackResult> BeginLocal(string file = "local")
+    {
+        var task = PlayLocalAsync(file);
+        _plays.Add(task);
+        return task;
+    }
+
+    private async Task<PlaybackResult> PlayLocalAsync(string file)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var item = new Momoka.Emby.EmbyItem { Id = file, Name = file, Type = Momoka.Emby.EmbyItemType.Movie };
+            return await Service.PlayLocalAsync(new LocalPlaybackTicket { Item = item, Path = path, Title = file }, CancellationToken.None);
+        }
+        finally { File.Delete(path); }
+    }
+
     internal void ObservedExpectedFailure(Task<PlaybackResult> task)
     {
         Assert.True(task.IsCompleted && !task.IsCompletedSuccessfully, "only an explicitly observed failed/canceled task may leave cleanup tracking");
