@@ -26,13 +26,19 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     private bool _loadingCorrection;
     private bool _searchingCorrection;
     private bool _proxyChangedWhileBusy;
+    private readonly ObservableCollection<LocalMediaRow> _attentionRows = [];
+    private readonly HashSet<LocalMediaRow> _readySelection = [];
 
     public ObservableCollection<LocalMediaRow> Rows { get; } = [];
+    public ObservableCollection<LocalMediaRow> VisibleRows => AttentionOnly ? _attentionRows : Rows;
+    public bool HasVisibleRows => VisibleRows.Count > 0;
     public ObservableCollection<LocalMediaCandidate> Candidates { get; } = [];
     public Func<string, Task<bool>>? Confirm { get; set; }
+    internal Func<HttpMessageHandler>? TmdbTransport { get; set; }
 
     [ObservableProperty] public partial int ProviderIndex { get; set; }
     [ObservableProperty] public partial bool Busy { get; set; }
+    [ObservableProperty] public partial bool AttentionOnly { get; set; }
     [ObservableProperty] public partial bool MpAvailable { get; set; }
     [ObservableProperty] public partial bool HasToken { get; set; }
     [ObservableProperty] public partial string Notice { get; set; } = "添加目录并保存媒体库后扫描；文件保持原位，元数据写入元数据目录。";
@@ -49,7 +55,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     public bool ProviderReady => IsMoviePilot ? MpAvailable : HasToken;
     public bool CanScan => _attached && !Busy && ProviderReady && HasSavedLibrary && _coordinator?.LoadError.Length == 0;
     public bool CanApply => _attached && !Busy && ProviderReady && _coordinator?.LoadError.Length == 0
-        && Rows.Any(row => row.Ready && row.Selected);
+        && _readySelection.Count > 0;
     public bool CanCorrect => _attached && !Busy && ProviderReady && CurrentRow is { Attempted: false };
     public bool CanChooseCandidate => CanCorrect && Candidate is not null;
     public bool ShowCorrection => ProviderReady && CurrentRow is { Attempted: false };
@@ -65,7 +71,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     public string TokenStatus => HasToken
         ? "已保存 API 读访问令牌；输入新值可替换。"
         : "填写 TMDB 网站上 API 设置中的 API 读访问令牌。";
-    public string ApplyLabel => $"确认入库选中项（{Rows.Count(row => row.Ready && row.Selected)}）";
+    public string ApplyLabel => UiText.Format("确认入库选中项（{0}）", _readySelection.Count);
 
     internal void Attach(ISettingsService settings, ISecretProtector protector, MoviePilotService moviePilot)
     {
@@ -122,7 +128,7 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         HasToken = !string.IsNullOrWhiteSpace(token);
         if (HasToken)
         {
-            try { _tmdb = new(token, proxy: ProxyEndpoint.CreateWebProxy(_settings?.Settings.Network.ProxyServer)); }
+            try { _tmdb = new(token, TmdbTransport?.Invoke(), ProxyEndpoint.CreateWebProxy(_settings?.Settings.Network.ProxyServer)); }
             catch (Exception) { HasToken = false; Notice = "已保存的 API 读访问令牌无效，请重新填写。"; }
         }
     }
@@ -170,11 +176,12 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
             }
             foreach (var (library, source) in files)
             {
-                var row = new LocalMediaRow(source, library.Id, library.Name);
-                row.PageEditable = Editable;
+                var row = new LocalMediaRow(source, library.Id, library.Name) { ScanOrder = Rows.Count, PageEditable = Editable };
                 row.PropertyChanged += RowChanged;
                 Rows.Add(row);
+                if (AttentionOnly) _attentionRows.Add(row);
             }
+            OnPropertyChanged(nameof(HasVisibleRows));
             for (var index = 0; index < Rows.Count; index++)
             {
                 operation.Token.ThrowIfCancellationRequested();
@@ -414,27 +421,31 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         try
         {
             if (!CheckMetadataRoot()) return;
-            var text = UiText.Format("文件保持原位：不改名、不移动、不创建硬链接或软链接。\n元数据目录：{0}", selected[0].Plan.MetadataRoot) + "\n\n"
-                + string.Join("\n\n", selected.Select(item => $"{item.Row.SourcePath}\n→ {item.Row.Recognized}\n{item.Plan.Sidecars.First().Path}"))
+            const int previewLimit = 5;
+            var text = UiText.Format("确认入库 {0} 个文件。", selected.Length) + "\n"
+                + UiText.Format("文件保持原位：不改名、不移动、不创建硬链接或软链接。\n元数据目录：{0}", selected[0].Plan.MetadataRoot) + "\n\n"
+                + string.Join("\n\n", selected.Take(previewLimit).Select(item => $"{item.Row.SourcePath}\n→ {item.Row.Recognized}\n{item.Plan.Sidecars.First().Path}"))
+                + (selected.Length > previewLimit ? "\n\n" + UiText.Format("其余 {0} 个选中文件会一并入库。", selected.Length - previewLimit) : "")
                 + "\n\n" + UiText.Translate("写入 NFO、海报与剧照；同名元数据不覆盖。");
             if (!await Confirm(text) || revision != _revision || operation.IsCancellationRequested) return;
             if (!CheckMetadataRoot()) return;
             foreach (var (row, plan) in selected)
             {
                 operation.Token.ThrowIfCancellationRequested();
-                if (!CheckMetadataRoot()) return;
+                if (!CheckMetadataRoot(plan)) return;
                 row.Status = "正在入库…";
                 LocalMediaResult result;
                 try { result = await _coordinator.ExecuteManualAsync(row.LibraryId, plan, _images, operation.Token); }
                 catch (Exception error)
                 {
-                    if (!CheckMetadataRoot()) return;
+                    if (!CheckMetadataRoot(plan)) return;
                     ClearExecutedPlan(row, plan);
                     row.Status = error is OperationCanceledException
                         ? UiText.Translate("已停止后续处理，请核对列表中已经执行的结果。")
                         : UiText.Translate(ErrorText(error));
                     throw;
                 }
+                row.ImportSucceeded = result.Success;
                 ClearExecutedPlan(row, plan);
                 row.Results = result.Items;
                 row.Status = result.Summary;
@@ -447,9 +458,10 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         catch (Exception error) { Notice = ErrorText(error); }
         finally { End(operation); }
 
-        bool CheckMetadataRoot()
+        bool CheckMetadataRoot(LocalMediaPlan? currentPlan = null)
         {
-            if (selected.All(item => _coordinator.UsesCurrentMetadataRoot(item.Plan))) return true;
+            if (currentPlan is null ? selected.All(item => _coordinator.UsesCurrentMetadataRoot(item.Plan))
+                : _coordinator.UsesCurrentMetadataRoot(currentPlan)) return true;
             Invalidate(UiText.Translate("元数据目录已变化，请重新扫描或校正后确认。"), save: false);
             return false;
         }
@@ -492,11 +504,50 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
         Changed();
     }
     public void Stop() => _operation?.Cancel();
-    private void RowChanged(object? sender, PropertyChangedEventArgs args) { if (args.PropertyName is nameof(LocalMediaRow.Selected) or nameof(LocalMediaRow.Ready)) Changed(); }
+    private void RowChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (sender is not LocalMediaRow row || args.PropertyName is not (nameof(LocalMediaRow.Selected) or nameof(LocalMediaRow.Ready))) return;
+        var changed = row.Ready && row.Selected ? _readySelection.Add(row) : _readySelection.Remove(row);
+        if (changed) NotifySelectionChanged();
+        if (!AttentionOnly || args.PropertyName != nameof(LocalMediaRow.Ready)) return;
+        if (row.NeedsAttention)
+        {
+            var index = 0;
+            while (index < _attentionRows.Count && _attentionRows[index].ScanOrder < row.ScanOrder) index++;
+            if (index == _attentionRows.Count || !ReferenceEquals(_attentionRows[index], row))
+                _attentionRows.Insert(index, row);
+        }
+        else
+        {
+            _attentionRows.Remove(row);
+        }
+        OnPropertyChanged(nameof(HasVisibleRows));
+    }
+    private void NotifySelectionChanged()
+    {
+        OnPropertyChanged(nameof(CanApply));
+        OnPropertyChanged(nameof(ApplyLabel));
+    }
+    partial void OnAttentionOnlyChanged(bool value)
+    {
+        _attentionRows.Clear();
+        if (value)
+            foreach (var row in Rows.Where(row => row.NeedsAttention)) _attentionRows.Add(row);
+        OnPropertyChanged(nameof(VisibleRows));
+        OnPropertyChanged(nameof(HasVisibleRows));
+    }
+    partial void OnBusyChanged(bool value)
+    {
+        foreach (var row in Rows) row.PageEditable = !value;
+    }
     private void ClearRows()
     {
         foreach (var row in Rows) row.PropertyChanged -= RowChanged;
         Rows.Clear();
+        _attentionRows.Clear();
+        _readySelection.Clear();
+        OnPropertyChanged(nameof(HasVisibleRows));
+        NotifySelectionChanged();
         CurrentRow = null;
         Candidates.Clear();
     }
@@ -522,7 +573,6 @@ public sealed partial class LocalMediaViewModel : ObservableObject, IDisposable
     }
     private void Changed()
     {
-        foreach (var row in Rows) row.PageEditable = Editable;
         foreach (var name in new[] { nameof(Editable), nameof(IsMoviePilot), nameof(IsMomoka), nameof(ProviderReady), nameof(CanScan), nameof(CanApply), nameof(CanCorrect), nameof(CanChooseCandidate), nameof(ShowCorrection), nameof(ShowEpisodeFields), nameof(TokenStatus), nameof(ApplyLabel), nameof(CurrentFileName), nameof(CanChooseSearchType) })
             OnPropertyChanged(name);
         LibrariesStateChanged();

@@ -666,5 +666,11 @@
   "请核对识别配置后刷新。": "Check the recognition settings, then refresh.",
   "自动监控将稍后重试。": "Folder monitoring will retry later.",
   "文件保持原位：不改名、不移动、不创建硬链接或软链接。\n元数据目录：{0}": "Files stay in place: no renaming, moving, hard links, or symbolic links.\nMetadata folder: {0}",
+  "确认入库选中项（{0}）": "Import selected ({0})",
+  "无法打开入库管理，请重试。": "Could not open import management. Try again.",
+  "确认本机整理": "Confirm local media organization",
+  "移除媒体库": "Remove library",
+  "确认入库 {0} 个文件。": "Import {0} files.",
+  "其余 {0} 个选中文件会一并入库。": "The other {0} selected files will also be imported.",
   "写入 NFO、海报与剧照；同名元数据不覆盖。": "Write NFO files, posters, and stills. Existing metadata files will not be overwritten."
 }

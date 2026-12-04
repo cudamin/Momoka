@@ -3901,25 +3901,25 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="LocalMediaPage_LocalLibraryRemove.Content" xml:space="preserve">
     <value>Remove</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaStop.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaStop.Content" xml:space="preserve">
     <value>Stop</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaCorrectFile.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaCorrectFile.Content" xml:space="preserve">
     <value>Correct match</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSearchText.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearchText.Header" xml:space="preserve">
     <value>Title</value>
   </data>
-  <data name="LocalMediaPage_Localization13.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization13.Content" xml:space="preserve">
     <value>Movie</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSearch.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearch.Content" xml:space="preserve">
     <value>Search</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSeason.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSeason.Header" xml:space="preserve">
     <value>Season number (0 for specials)</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaUpdatePreview.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaUpdatePreview.Content" xml:space="preserve">
     <value>Update preview using the selected title</value>
   </data>
   <data name="MoviePilotSeriesReorganizeDialog_ReloadResources.Content" xml:space="preserve">
@@ -3940,8 +3940,8 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="LocalMediaPage_LibrarySeries.Content" xml:space="preserve">
     <value>TV shows</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaRetryRecognition.Content" xml:space="preserve">
-    <value>Retry recognition for this file</value>
+  <data name="LocalMediaManageDialog_LocalMediaRetryRecognition.Content" xml:space="preserve">
+    <value>Retry recognition</value>
   </data>
   <data name="PlayerPage_FullscreenButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Fullscreen (F)</value>
@@ -4075,31 +4075,31 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Save</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaScan.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaScan.Content" xml:space="preserve">
     <value>Scan and identify</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaSelectFile.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSelectFile.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Select this file</value>
   </data>
 
-  <data name="LocalMediaPage_Localization12.Text" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization12.Text" xml:space="preserve">
     <value>Correct selected file</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaSearchType.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearchType.Header" xml:space="preserve">
     <value>Type</value>
   </data>
 
-  <data name="LocalMediaPage_Localization14.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization14.Content" xml:space="preserve">
     <value>TV show</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaCandidates.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaCandidates.Header" xml:space="preserve">
     <value>Identification results</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaEpisode.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaEpisode.Header" xml:space="preserve">
     <value>Episode number</value>
   </data>
 
@@ -4127,7 +4127,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Mixed content</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaRetryRecognition.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaRetryRecognition.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Retry recognition for this file</value>
   </data>
 
@@ -4163,5 +4163,38 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="LocalLibraryPage_LocalLibraryThumbnailImage.Content" xml:space="preserve">
     <value>Thumbnail</value>
+  </data>
+  <data name="LocalMediaPage_LocalMediaManage.Content" xml:space="preserve">
+    <value>Manage imports</value>
+  </data>
+  <data name="LocalMediaManageDialog.Title" xml:space="preserve">
+    <value>Manage imports</value>
+  </data>
+  <data name="LocalMediaManageDialog.CloseButtonText" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaAttentionOnly.Content" xml:space="preserve">
+    <value>Needs attention only</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaFiles.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Scan results</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaEmpty.Text" xml:space="preserve">
+    <value>There are no files to show.</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaCloseCorrection.Content" xml:space="preserve">
+    <value>Collapse</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaCloseCorrection.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Collapse correction</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationHeading.Text" xml:space="preserve">
+    <value>Confirm import</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationCancel.Content" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationAccept.Content" xml:space="preserve">
+    <value>Apply preview</value>
   </data>
 </root>

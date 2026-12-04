@@ -12,6 +12,9 @@ public sealed partial class LocalMediaRow(LocalMediaSource source, string librar
     public string SourcePath => Source.Path;
     public string FileName => Path.GetFileName(Source.Path);
     internal LocalMediaPlan? Plan { get; set; }
+    internal int ScanOrder { get; init; }
+    internal bool ImportSucceeded { get; set; }
+    internal bool NeedsAttention => !Ready && !ImportSucceeded;
     internal string ConnectionStamp { get; set; } = "";
     internal MoviePilotLocalParsedMetadata? ParsedMetadata { get; set; }
     private bool _attempted;

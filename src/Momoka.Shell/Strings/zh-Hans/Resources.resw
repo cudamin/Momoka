@@ -3922,28 +3922,28 @@
   <data name="LocalMediaPage_LocalLibraryRemove.Content" xml:space="preserve">
     <value>移除</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaStop.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaStop.Content" xml:space="preserve">
     <value>停止</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaCorrectFile.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaCorrectFile.Content" xml:space="preserve">
     <value>校正</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaRetryRecognition.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaRetryRecognition.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>重试识别此文件</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSearchText.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearchText.Header" xml:space="preserve">
     <value>片名</value>
   </data>
-  <data name="LocalMediaPage_Localization13.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization13.Content" xml:space="preserve">
     <value>电影</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSearch.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearch.Content" xml:space="preserve">
     <value>搜索</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaSeason.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSeason.Header" xml:space="preserve">
     <value>季号（特别篇为 0）</value>
   </data>
-  <data name="LocalMediaPage_LocalMediaUpdatePreview.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaUpdatePreview.Content" xml:space="preserve">
     <value>使用所选作品更新预览</value>
   </data>
   <data name="MoviePilotSeriesReorganizeDialog_ReloadResources.Content" xml:space="preserve">
@@ -4096,35 +4096,35 @@
     <value>保存</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaScan.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaScan.Content" xml:space="preserve">
     <value>扫描并识别</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaSelectFile.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSelectFile.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>选择此文件</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaRetryRecognition.Content" xml:space="preserve">
-    <value>重试识别此文件</value>
+  <data name="LocalMediaManageDialog_LocalMediaRetryRecognition.Content" xml:space="preserve">
+    <value>重试识别</value>
   </data>
 
-  <data name="LocalMediaPage_Localization12.Text" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization12.Text" xml:space="preserve">
     <value>校正所选文件</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaSearchType.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaSearchType.Header" xml:space="preserve">
     <value>类型</value>
   </data>
 
-  <data name="LocalMediaPage_Localization14.Content" xml:space="preserve">
+  <data name="LocalMediaManageDialog_Localization14.Content" xml:space="preserve">
     <value>电视剧</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaCandidates.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaCandidates.Header" xml:space="preserve">
     <value>识别结果</value>
   </data>
 
-  <data name="LocalMediaPage_LocalMediaEpisode.Header" xml:space="preserve">
+  <data name="LocalMediaManageDialog_LocalMediaEpisode.Header" xml:space="preserve">
     <value>集号</value>
   </data>
 
@@ -4184,5 +4184,38 @@
   </data>
   <data name="LocalLibraryPage_LocalLibraryThumbnailImage.Content" xml:space="preserve">
     <value>缩略图</value>
+  </data>
+  <data name="LocalMediaPage_LocalMediaManage.Content" xml:space="preserve">
+    <value>入库管理</value>
+  </data>
+  <data name="LocalMediaManageDialog.Title" xml:space="preserve">
+    <value>入库管理</value>
+  </data>
+  <data name="LocalMediaManageDialog.CloseButtonText" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaAttentionOnly.Content" xml:space="preserve">
+    <value>仅显示需处理</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaFiles.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>扫描结果</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaEmpty.Text" xml:space="preserve">
+    <value>没有可显示的文件。</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaCloseCorrection.Content" xml:space="preserve">
+    <value>收起</value>
+  </data>
+  <data name="LocalMediaManageDialog_LocalMediaCloseCorrection.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>收起校正</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationHeading.Text" xml:space="preserve">
+    <value>确认入库</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationCancel.Content" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="LocalMediaManageDialog_ConfirmationAccept.Content" xml:space="preserve">
+    <value>按预览执行</value>
   </data>
 </root>

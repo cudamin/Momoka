@@ -11,7 +11,10 @@ using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
-internal sealed record LocalMediaRequest(IServiceProvider Services);
+internal sealed record LocalMediaRequest(IServiceProvider Services)
+{
+    internal Func<HttpMessageHandler>? TmdbTransport { get; init; }
+}
 
 public sealed partial class LocalMediaPage : Page, IShellContent
 {
@@ -19,6 +22,7 @@ public sealed partial class LocalMediaPage : Page, IShellContent
     private LocalMediaRequest? _request;
     private MoviePilotService? _moviePilot;
     private ContentDialog? _confirmation;
+    private LocalMediaManageDialog? _manager;
     private bool _released;
     public object? NavigationRequest => _request;
 
@@ -39,6 +43,7 @@ public sealed partial class LocalMediaPage : Page, IShellContent
         _request = request;
         _released = false;
         _moviePilot = request.Services.GetRequiredService<MoviePilotService>();
+        ViewModel.TmdbTransport = request.TmdbTransport;
         ViewModel.Attach(request.Services.GetRequiredService<ISettingsService>(), request.Services.GetRequiredService<ISecretProtector>(), _moviePilot);
         if (request.Services.GetService<Services.LocalLibraryCoordinator>() is { } coordinator) ViewModel.UseLibraries(coordinator);
         _moviePilot.AvailabilityChanged += AvailabilityChanged;
@@ -51,16 +56,12 @@ public sealed partial class LocalMediaPage : Page, IShellContent
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_released) return;
-            if (ViewModel.IsMoviePilot) _confirmation?.Hide();
+            if (ViewModel.IsMoviePilot) _manager?.CancelConfirmation();
             ViewModel.RefreshAvailability();
         });
     }
 
     public static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
-    private async void OnScan(object sender, RoutedEventArgs args) => await ViewModel.ScanAsync();
-    private async void OnApply(object sender, RoutedEventArgs args) => await ViewModel.ApplyAsync();
-    private async void OnSearch(object sender, RoutedEventArgs args) => await ViewModel.SearchAsync();
-    private async void OnUpdatePreview(object sender, RoutedEventArgs args) => await ViewModel.CorrectAsync();
     private void OnNewLibrary(object sender, RoutedEventArgs args) => ViewModel.NewLibrary();
     private async void OnSaveLibraryRow(object sender, RoutedEventArgs args)
     {
@@ -81,23 +82,29 @@ public sealed partial class LocalMediaPage : Page, IShellContent
     }
     private async void OnSaveMetadataDirectory(object sender, RoutedEventArgs args) => await ViewModel.SaveMetadataDirectoryAsync();
     private async void OnResetMetadataDirectory(object sender, RoutedEventArgs args) => await ViewModel.ResetMetadataDirectoryAsync();
-    private void OnStop(object sender, RoutedEventArgs args) => ViewModel.Stop();
     private void OnSaveToken(object sender, RoutedEventArgs args) { ViewModel.SaveToken(LocalMediaToken.Password); LocalMediaToken.Password = ""; }
     private void OnClearToken(object sender, RoutedEventArgs args) { ViewModel.SaveToken(""); LocalMediaToken.Password = ""; }
-    private void OnCorrectFile(object sender, RoutedEventArgs args)
+    private async void OnManageFiles(object sender, RoutedEventArgs args)
     {
-        if (ViewModel.Busy || sender is not FrameworkElement { Tag: LocalMediaRow row } || row.Attempted) return;
-        ViewModel.CurrentRow = row;
-        LocalMediaCorrection.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = HomeMotion.AnimationsEnabled });
-    }
-    private async void OnRetryRecognition(object sender, RoutedEventArgs args)
-    {
-        if (_released || ViewModel.Busy || sender is not FrameworkElement { Tag: LocalMediaRow row } || !row.CanRetry) return;
-        try { await ViewModel.RetryRecognitionAsync(row); }
-        catch (OperationCanceledException) { /* Stopping or leaving the page needs no failure notice. */ }
+        if (_released || ViewModel.Busy || _manager is not null || _confirmation is not null || XamlRoot is not { } root) return;
+        try
+        {
+            _manager = new LocalMediaManageDialog(ViewModel, root);
+            LocalMediaManage.IsEnabled = false;
+            await _manager.ShowAsync();
+        }
         catch (Exception)
         {
-            if (!_released) ViewModel.Notice = UiText.Translate("无法重试识别，请检查识别服务配置后重试。");
+            if (!_released) ViewModel.Notice = UiText.Translate("无法打开入库管理，请重试。");
+        }
+        finally
+        {
+            _manager = null;
+            if (!_released)
+            {
+                LocalMediaManage.IsEnabled = true;
+                LocalMediaManage.Focus(FocusState.Programmatic);
+            }
         }
     }
     private async Task<string?> PickFolderAsync(string title)
@@ -113,13 +120,14 @@ public sealed partial class LocalMediaPage : Page, IShellContent
     private async Task<bool> ConfirmAsync(string message)
     {
         if (_released || XamlRoot is null || _confirmation is not null) return false;
+        if (_manager is { } manager) return await manager.ConfirmAsync(message);
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "确认本机整理",
+            Title = UiText.Translate("确认本机整理"),
             Content = new ScrollViewer { MaxHeight = 360, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, MaxWidth = 520 } },
-            PrimaryButtonText = "按预览执行",
-            CloseButtonText = "取消",
+            PrimaryButtonText = UiText.Translate("移除媒体库"),
+            CloseButtonText = UiText.Translate("取消"),
             DefaultButton = ContentDialogButton.Close
         };
         AutomationProperties.SetAutomationId(dialog, "LocalMediaConfirm");
@@ -130,6 +138,7 @@ public sealed partial class LocalMediaPage : Page, IShellContent
     public void Release()
     {
         _released = true;
+        _manager?.Release();
         _confirmation?.Hide();
         if (_moviePilot is { } service) service.AvailabilityChanged -= AvailabilityChanged;
         _moviePilot = null;
