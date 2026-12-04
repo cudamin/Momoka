@@ -247,6 +247,38 @@ internal static class CollectionManagementTests
             Assert.Equal(false, fixture.Capabilities.IsAdministrator);
             Assert.Equal(new Version(4, 10, 1, 0), fixture.Capabilities.ServerVersion);
         });
+        Test("匿名菜单权限：通知后重算卡片下载和 Emby 批量删除，权限代次不变", async () =>
+        {
+            using var fixture = RestrictedEmbyFixture();
+            fixture.Replace(false);
+            var movie = fixture.Source.Bind(new EmbyItem
+            { Id = "movie", Type = EmbyItemType.Movie, CanDelete = true });
+            var revision = fixture.Source.PermissionRevision;
+            fixture.Transport.Sequence("Users/user",
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":true}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":false,"EnableContentDeletion":true}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":false,"EnableContentDeletion":false}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":false}}"""),
+                (HttpStatusCode.OK, """{"Id":"user","Policy":{"IsAdministrator":false,"EnableContentDownloading":true,"EnableContentDeletion":true}}"""));
+            await fixture.Capabilities.ProbeAsync();
+
+            var visible = new List<(bool Download, bool BatchDelete)>();
+            fixture.Session.PermissionsChanged += (_, source) =>
+            {
+                var permissions = fixture.Capabilities.PermissionsFor(source.Key);
+                visible.Add((ItemMenu.For(movie, permissions: permissions).Any(row => row.Command == ItemCommand.Download),
+                    ItemBatch.Allowed(ItemCommand.Delete, source, new(movie), permissions)));
+            };
+            for (var probe = 0; probe < 5; probe++)
+                await fixture.Capabilities.ProbeAsync();
+
+            Assert.Equal(4, visible.Count, "四次有效变化都应通知，重复同值不发通知");
+            Assert.Equal((false, true), visible[0]);
+            Assert.Equal((false, false), visible[1]);
+            Assert.Equal((true, false), visible[2]);
+            Assert.Equal((true, true), visible[3]);
+            Assert.Equal(revision, fixture.Source.PermissionRevision, "菜单权限变化不能使既有条目授权过期");
+        });
         Test("合集权限：内部确认通知重入显式升权，旧Probe不覆盖新快照且版本保留", () =>
         {
             using var fixture = RestrictedEmbyFixture();

@@ -145,13 +145,14 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
         if (source is not { IsAvailable: true }) return default;
         if (source.Connection.IsFnMusic) return new(false, false, false, false, false);
 
-        lock (_gate)
-        {
-            if (_sourcePermissions.TryGetValue(sourceKey, out var cached)
-                && ReferenceEquals(cached.Owner, source.UserStateOwner)
-                && cached.Revision == source.PermissionRevision) return cached.Permissions;
-        }
+        lock (_gate) return EffectivePermissions(source, source.PermissionRevision);
+    }
 
+    // Both menu reads and publication compare the same source and permission revision.
+    private ItemMenuPermissions EffectivePermissions(EmbySessionScope source, long revision)
+    {
+        if (_sourcePermissions.TryGetValue(source.Key, out var cached)
+            && ReferenceEquals(cached.Owner, source.UserStateOwner) && cached.Revision == revision) return cached.Permissions;
         // Probe hasn't answered yet (or the identity was replaced): use whatever the confirmed connection
         // already carries. A restored Emby connection has no policy snapshot, so this is usually 「unknown」
         // and the menu keeps its entries until the probe below fills them in.
@@ -303,15 +304,17 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
                 var user = await source.ExecuteAsync((client, ct) => client.GetCurrentUserAsync(ct), token)
                     .ConfigureAwait(false);
                 var permissions = user.Policy?.ToPermissions(source.Connection.ServerKind) ?? default;
-                var confirmed = -1L;
+                var notify = false;
                 lock (_gate)
                 {
                     if (generation != _generation || token.IsCancellationRequested) return;
-                    confirmed = session.ConfirmCollectionPermission(source, permissions.CanManageCollections, revision,
+                    var previous = EffectivePermissions(source, revision);
+                    var confirmed = session.ConfirmCollectionPermission(source, permissions.CanManageCollections, revision,
                         permissions.CanUploadSubtitles, confirmUpload: source.Connection.IsJellyfin);
-                    if (source.IsAvailable && source.PermissionRevision == confirmed)
+                    if (confirmed >= 0 && source.PermissionRevision == confirmed)
                     {
                         _sourcePermissions[source.Key] = (permissions, source.UserStateOwner, confirmed);
+                        notify = confirmed != revision || previous != permissions;
                         // This same probe changed only library permissions. Keep its already-confirmed
                         // system result valid for the migrated revision; external replacements still expire it.
                         if (_scope is { } scope && ReferenceEquals(scope.UserStateOwner, source.UserStateOwner)
@@ -320,7 +323,7 @@ public sealed class ServerCapabilities(EmbySession session) : IServerCapabilitie
                 }
                 // Observers may reenter capabilities or replace a client. Both caches must be published,
                 // and neither the capability nor session lock may be held while calling them.
-                if (confirmed >= 0 && confirmed != revision) session.NotifyPermissionsChanged(source);
+                if (notify) session.NotifyPermissionsChanged(source);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
