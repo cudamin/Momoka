@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.ViewModels;
 
@@ -46,6 +47,15 @@ public sealed partial class MoviePilotSubscriptionCard
     /// <summary>年份那一行；服务器没给年份就不占位，片名照旧从中间排。</summary>
     public string WallYear => Subscription.Media.Year is { } year ? year.ToString(CultureInfo.InvariantCulture) : "";
     public Visibility WallYearVisibility => WallYear.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public bool ShowsWallUpgradeProgress => Subscription.IsSeries && Subscription.BestVersion && Subscription.TotalEpisodes is > 0;
+    public Visibility WallUpgradeProgressVisibility => ShowsWallUpgradeProgress ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility WallRegularProgressVisibility => !ShowsWallUpgradeProgress && Progress.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string WallDownloadProgress => Subscription.DownloadedEpisodes is { } downloaded
+        ? UiText.Format("已下载 {0} / {1} 集", downloaded, Subscription.TotalEpisodes)
+        : UiText.Translate("下载进度未知");
+    public string WallUpgradeProgress => Subscription.UpgradeCompletedEpisodes is { } completed
+        ? UiText.Format("已洗版 {0} / {1} 集", completed, Subscription.TotalEpisodes)
+        : UiText.Translate("洗版进度未知");
 
     /// <summary>按当前时间重算可见执行态；只在读数变化时通知，避免每个轮询节拍都惊动整张卡片。</summary>
     internal void RefreshExecution(DateTimeOffset now)

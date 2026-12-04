@@ -715,5 +715,9 @@
   "收起全部日期": "Collapse all dates",
   "当前 MoviePilot 版本不支持指定日期筛选。": "This version of MoviePilot does not support filtering by date.",
   "当前 MoviePilot 版本不支持按天浏览，已显示时间范围内的活动。": "This version of MoviePilot does not support browsing by day. Showing activity for the selected time range.",
-  "活动记录不在所选日期内，请重试。": "The activity records are outside the selected date. Try again."
+  "活动记录不在所选日期内，请重试。": "The activity records are outside the selected date. Try again.",
+  "已下载 {0} / {1} 集": "Downloaded {0} / {1} episodes",
+  "下载进度未知": "Download progress unknown",
+  "已洗版 {0} / {1} 集": "Upgraded {0} / {1} episodes",
+  "洗版进度未知": "Upgrade progress unknown"
 }

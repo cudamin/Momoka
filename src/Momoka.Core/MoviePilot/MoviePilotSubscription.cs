@@ -19,10 +19,16 @@ public sealed record MoviePilotSubscription
     public int? MissingDownloads => Number(Data, "lack_episode");
     public int StartEpisode => Math.Max(1, Number(Data, "start_episode") ?? 1);
     public string StateLabel => State switch { "S" => "已暂停", "R" => "订阅中", "N" or "P" => "待处理", _ => "状态未知" };
-    public string ProgressCount => IsSeries && TotalEpisodes is > 0 && MissingDownloads is >= 0
-        ? $"{Math.Clamp(TotalEpisodes.Value - MissingDownloads.Value, 0, TotalEpisodes.Value)} / {TotalEpisodes} 集"
-        : "";
+    public int? DownloadedEpisodes => IsSeries && TotalEpisodes is > 0 && MissingDownloads is >= 0
+        ? Math.Clamp(TotalEpisodes.Value - MissingDownloads.Value, 0, TotalEpisodes.Value)
+        : null;
+    public string ProgressCount => DownloadedEpisodes is { } downloaded ? $"{downloaded} / {TotalEpisodes} 集" : "";
     public string ProgressLabel => ProgressCount.Length > 0 ? "订阅进度 " + ProgressCount : "";
+
+    // MoviePilot's completed_episode follows the active wash mode. lack_episode only tracks downloads.
+    public int? UpgradeCompletedEpisodes => IsSeries && BestVersion && TotalEpisodes is > 0 && CompletedEpisodes is >= 0
+        ? Math.Min(TotalEpisodes.Value, CompletedEpisodes.Value)
+        : null;
 
     /// <summary>
     /// 订阅详情「订阅信息」「订阅规则」两栏读的那些字段。全部只读 <see cref="Data"/> 快照：服务器没给的字段
