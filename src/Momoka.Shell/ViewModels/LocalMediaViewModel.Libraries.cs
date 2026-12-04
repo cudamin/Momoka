@@ -50,6 +50,7 @@ public sealed partial class LocalMediaViewModel
         var saved = _settings?.Settings.LocalMedia.MetadataDirectory ?? "";
         MetadataDirectory = saved.Length > 0 ? saved : DefaultMetadataDirectory;
         MetadataStatus = saved.Length > 0 ? "自定义目录" : "默认目录";
+        if (_coordinator.LoadError.Length > 0) Notice = UiText.Translate(_coordinator.LoadError);
         LibrariesStateChanged();
     }
 
@@ -123,8 +124,19 @@ public sealed partial class LocalMediaViewModel
         using var operation = Begin();
         try
         {
-            _settings.Settings.LocalMedia.MetadataDirectory = value;
-            if (!_settings.TrySave()) throw new IOException();
+            var settings = _settings.Settings.LocalMedia;
+            var previous = settings.MetadataDirectory;
+            var saved = false;
+            try
+            {
+                settings.MetadataDirectory = value;
+                saved = _settings.TrySave();
+                if (!saved) throw new IOException();
+            }
+            finally
+            {
+                if (!saved) settings.MetadataDirectory = previous;
+            }
             MetadataDirectory = value.Length > 0 ? value : DefaultMetadataDirectory;
             MetadataStatus = value.Length > 0 ? "自定义目录" : "默认目录";
             Invalidate("元数据目录已保存，请重新扫描。", save: false);

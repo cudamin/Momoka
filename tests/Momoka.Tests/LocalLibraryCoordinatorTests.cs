@@ -217,6 +217,58 @@ internal static class LocalLibraryCoordinatorTests
             await Task.Delay(400);
             Assert.Equal(0, fixture.Entries("a"), "刷新不应重新加入已移出的作品");
         });
+        foreach (var remove in new[] { false, true })
+            Test("多库协调：配置写盘失败保留原监控 " + (remove ? "移除" : "修改"), async () =>
+            {
+                using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+                var original = fixture.Configuration("a", monitor: true);
+                await fixture.SaveAsync(original);
+                await fixture.CallAsync("StartAsync");
+                Assert.True(fixture.IsRunning("a"));
+                fixture.Settings.Succeed = false;
+                var edited = original.Copy();
+                edited.SourceDirectory = fixture.Source("replacement");
+                var failed = false;
+                try
+                {
+                    if (remove) await fixture.CallAsync("RemoveAsync", original.Id, CancellationToken.None);
+                    else await fixture.SaveAsync(edited);
+                }
+                catch (IOException) { failed = true; }
+                Assert.True(failed);
+                Assert.Equal(original.SourceDirectory, fixture.Settings.Settings.LocalMedia.Libraries.Single().SourceDirectory);
+                Assert.True(fixture.IsRunning("a"), "配置回滚以后原规则应继续监控");
+            });
+        Test("多库协调：更换媒体库目录会隐藏原目录条目", async () =>
+        {
+            using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+            var configuration = fixture.Configuration("a");
+            await fixture.SaveAsync(configuration);
+            await fixture.SeedAsync(configuration);
+            Assert.Equal(1, fixture.Entries("a"));
+            configuration.SourceDirectory = fixture.Source("replacement");
+            await fixture.SaveAsync(configuration);
+            Assert.Equal(0, fixture.Entries("a"));
+            Assert.Equal(1, fixture.Library.Entries.Count);
+        });
+        Test("多库协调：手动库从已存作品编号补图且不重跑文件名识别", async () =>
+        {
+            using var fixture = new Fixture(coordinatorType, dispatcherType, root);
+            var configuration = fixture.Configuration("a");
+            await fixture.SaveAsync(configuration);
+            fixture.Transport.Answer("media/42", """{"title":"Changed title","year":"2026","type":"电影","media_source":"themoviedb","media_id":"42","poster_path":"https://image.tmdb.org/t/p/w500/fixture-poster.jpg"}""")
+                .AnswerBytes("fixture-poster.jpg", [255, 216, 255, 224]);
+            var seeded = await fixture.SeedAsync(configuration, withPoster: true);
+            Assert.True(seeded.IsInLibrary && !seeded.Complete);
+            var posterPath = seeded.Outputs.Single(output => output.Kind == LocalMediaOutputKind.Poster).Path;
+            Assert.False(File.Exists(posterPath));
+            await fixture.CallAsync("RetryIncompleteAsync", "a");
+            Assert.True(fixture.Library.Entries.Single().Complete);
+            Assert.True(File.Exists(posterPath));
+            Assert.Equal(1, fixture.Transport.Count("media/42"));
+            Assert.Equal(0, fixture.Transport.Count("media/recognize"));
+            Assert.False(fixture.IsRunning("a"));
+        });
         return TestHarness.Run();
     }
 
@@ -254,6 +306,8 @@ internal static class LocalLibraryCoordinatorTests
         private readonly Type _type;
         private readonly MoviePilotService _mp;
         public MemorySettings Settings { get; } = new();
+        public StubTransport Transport { get; }
+        public LocalMediaLibrary Library => (LocalMediaLibrary)_type.GetField("_library", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(_coordinator)!;
         public Fixture(Type type, Type dispatcher, string root)
         {
             _type = type;
@@ -265,11 +319,11 @@ internal static class LocalLibraryCoordinatorTests
             Settings.Settings.MoviePilot.Username = "fixture";
             var credentials = new MoviePilotCredentials(PassthroughSecretProtector.Instance);
             credentials.SetPassword(Settings.Settings.MoviePilot, "fixture");
-            var transport = new StubTransport().Answer("login/access-token", """{"access_token":"fixture-token"}""")
+            Transport = new StubTransport().Answer("login/access-token", """{"access_token":"fixture-token"}""")
                 .Answer("dashboard/system", """{"version":"v3.0.8"}""");
             const string media = """{"title":"Example","year":"2026","type":"电影","media_source":"themoviedb","media_id":"42","tmdb_id":42}""";
-            transport.Answer("media/recognize", "{\"meta_info\":{},\"media_info\":" + media + "}").Answer("media/42", media);
-            _mp = new(new(transport), credentials, Settings.Settings);
+            Transport.Answer("media/recognize", "{\"meta_info\":{},\"media_info\":" + media + "}").Answer("media/42", media);
+            _mp = new(new(Transport), credentials, Settings.Settings);
             Assert.True(_mp.RefreshAvailabilityAsync().GetAwaiter().GetResult());
             var proxy = DispatchProxy.Create(dispatcher, typeof(LocalLibraryDispatcherProxy));
             Settings.Settings.LocalMedia.Provider = "moviepilot";
@@ -281,7 +335,20 @@ internal static class LocalLibraryCoordinatorTests
         public LocalMediaLibrarySettings Configuration(string id, bool monitor = false) => new()
         { Id = id, Name = "媒体库" + id, SourceDirectory = Source(id), MonitorEnabled = monitor };
         public Task SaveAsync(LocalMediaLibrarySettings value) => CallAsync("SaveAsync", value, CancellationToken.None);
-        public Task CallAsync(string name, params object?[] args) => (Task)_type.GetMethod(name)!.Invoke(_coordinator, args)!;
+        public Task CallAsync(string name, params object?[] args) => (Task)_type.GetMethods().Single(method =>
+            method.Name == name && method.GetParameters().Length == args.Length
+            && method.GetParameters().Zip(args).All(pair => pair.Second is not null && pair.First.ParameterType.IsInstanceOfType(pair.Second)))
+            .Invoke(_coordinator, args)!;
+        public async Task<LocalMediaLibraryEntry> SeedAsync(LocalMediaLibrarySettings configuration, bool withPoster = false)
+        {
+            File.WriteAllText(Path.Combine(configuration.SourceDirectory, "anonymous.mkv"), "anonymous video");
+            var source = LocalMediaOrganizer.Scan(configuration.SourceDirectory, true, CancellationToken.None).Single();
+            var metadata = new LocalMediaMetadata("Example", 2026, LocalMediaType.Movie, "themoviedb", "42")
+            { PosterUrl = withPoster ? "https://image.tmdb.org/t/p/w500/fixture-poster.jpg" : "" };
+            var plan = LocalMediaOrganizer.Prepare(source, Settings.Settings.LocalMedia.MetadataDirectory, configuration.Name, metadata);
+            await Library.ExecuteAsync(configuration.Id, plan, (_, _) => Task.FromException<byte[]>(new IOException("夹具部分失败")), CancellationToken.None);
+            return Library.Entries.Single();
+        }
         public int Entries(string id) => ((System.Collections.IEnumerable)_type.GetMethod("EntriesFor")!.Invoke(_coordinator, [id])!).Cast<object>().Count();
         public object EntriesFor(string id) => _type.GetMethod("EntriesFor")!.Invoke(_coordinator, [id])!;
         public string Status(string id) => (string)_type.GetMethod("StatusFor")!.Invoke(_coordinator, [id])!;

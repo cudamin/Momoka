@@ -24,8 +24,8 @@ public static class LocalMediaName
     private static readonly Regex EpisodeRange = Pattern(@"(?:E\d{1,4})[ ._]*[-~至][ ._]*(?:E)?\d+(?![A-Za-z0-9])");
     private static readonly Regex XEpisodeMultiple = Pattern(@"(?<![A-Za-z0-9])\d{1,2}[ ._-]*x[ ._-]*\d{1,4}(?:(?:[ ._-]*[-~至][ ._-]*(?:\d{1,2}[ ._-]*x[ ._-]*)?\d+(?![A-Za-z0-9]))|(?:[ ._-]*x[ ._-]*\d{1,4}(?!\d)))+");
     private static readonly Regex SeasonRange = Pattern(@"(?:S\d{1,3})[ ._]*[-~至][ ._]*(?:S)?\d{1,3}(?!\d)");
-    private static readonly Regex Years = Pattern(@"(?<!\d)(?:19|20|21)\d{2}(?!\d)");
-    private static readonly Regex DailyEpisode = Pattern(@"(?<!\d)(?<year>(?:19|20|21)\d{2})[ ._-]+(?<month>\d{1,2})[ ._-]+(?<day>\d{1,2})(?!\d)");
+    private static readonly Regex Years = Pattern(@"(?<!\d)\d{4}(?!\d)");
+    private static readonly Regex DailyEpisode = Pattern(@"(?<!\d)(?<year>\d{4})[ ._-]+\d{1,2}[ ._-]+\d{1,2}(?!\d)");
     private static readonly Regex SeasonFolder = Pattern(@"^(?:Season[ ._-]*|S)(?<number>\d{1,3})$");
     private static readonly Regex FolderEpisodePrefix = Pattern(@"^(?<number>\d{1,3})(?!\d)(?:[ ._-]+|$)");
     private static readonly Regex FolderEpisodeRange = Pattern(@"^\d{1,3}[ ._]*[-~至][ ._]*\d+(?![A-Za-z0-9])");
@@ -47,7 +47,15 @@ public static class LocalMediaName
         ArgumentNullException.ThrowIfNull(fileContext);
         if (fileContext.Length is 0 or > 8192)
             return new() { Problem = "文件名为空或过长，请手动输入标题。" };
+        try { return ParseCore(fileContext); }
+        catch (RegexMatchTimeoutException)
+        {
+            return new() { Problem = "文件名解析超时，请手动校正。" };
+        }
+    }
 
+    private static ParsedLocalMediaName ParseCore(string fileContext)
+    {
         // 不调用Path.GetFullPath/File.Exists：父目录只是标题上下文，解析本身不能接触视频。
         var parts = fileContext.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return new() { Problem = "未找到文件名，请手动输入标题。" };
@@ -61,7 +69,7 @@ public static class LocalMediaName
         var folderSeason = SeasonFolder.Match(directParent);
         var xEpisodes = XEpisodes.Matches(filename).Cast<Match>().ToArray();
         var seasonValues = scopes.SelectMany(scope => Seasons.Matches(scope).Select(Number))
-            .Concat(xEpisodes.Select(match => int.Parse(match.Groups["season"].Value, CultureInfo.InvariantCulture)))
+            .Concat(xEpisodes.Select(match => DecimalNumber(match.Groups["season"].ValueSpan)))
             .Concat(folderSeason.Success ? [Number(folderSeason)] : [])
             .Distinct().ToArray();
         var fileSeasons = Seasons.Matches(filename);
@@ -80,7 +88,7 @@ public static class LocalMediaName
 
         int? season = seasonValues.Length > 0 ? seasonValues[0] : null;
         int? episode = episodes.Count > 0 ? Number(episodes[0])
-            : xEpisodes.Length > 0 ? int.Parse(xEpisodes[0].Groups["episode"].Value, CultureInfo.InvariantCulture)
+            : xEpisodes.Length > 0 ? DecimalNumber(xEpisodes[0].Groups["episode"].ValueSpan)
             : folderEpisode.Success ? Number(folderEpisode) : null;
         if (episode.HasValue && folderSeason.Success && episodes.Count == 0 && !Seasons.IsMatch(filename) && xEpisodes.Length == 0
             && IsTechnicalResolution(episode.Value))
@@ -125,38 +133,40 @@ public static class LocalMediaName
 
     public static TmdbMediaCandidate? UniqueExactMatch(ParsedLocalMediaName parsed, IEnumerable<TmdbMediaCandidate> candidates)
     {
-        ArgumentNullException.ThrowIfNull(parsed);
-        ArgumentNullException.ThrowIfNull(candidates);
-        if (parsed.Problem.Length > 0 || parsed.Title.Length == 0) return null;
-        var titles = SearchQueries(parsed).Select(NormalizeTitle).ToHashSet(StringComparer.Ordinal);
-        var matches = candidates.Where(candidate => candidate.IsSeries == parsed.IsSeries
-            && (!parsed.Year.HasValue || candidate.Year == parsed.Year)
-            && (titles.Contains(NormalizeTitle(candidate.Title)) || titles.Contains(NormalizeTitle(candidate.OriginalTitle))))
-            .ToArray();
-        if (matches.Any(candidate => !candidate.AutoMatchEligible)) return null;
-        var unique = matches.DistinctBy(candidate => candidate.Id, StringComparer.Ordinal).ToArray();
+        var unique = ExactMatches(parsed, candidates).Take(2).ToArray();
         return unique.Length == 1 ? unique[0] : null;
     }
 
+    internal static IEnumerable<TmdbMediaCandidate> ExactMatches(ParsedLocalMediaName parsed, IEnumerable<TmdbMediaCandidate> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+        ArgumentNullException.ThrowIfNull(candidates);
+        if (parsed.Problem.Length > 0 || parsed.Title.Length == 0) return [];
+        var titles = SearchQueries(parsed).Select(NormalizeTitle).ToHashSet(StringComparer.Ordinal);
+        return candidates.Where(candidate => candidate.IsSeries == parsed.IsSeries
+            && (!parsed.Year.HasValue || candidate.Year == parsed.Year)
+            && (titles.Contains(NormalizeTitle(candidate.Title)) || titles.Contains(NormalizeTitle(candidate.OriginalTitle))))
+            .DistinctBy(candidate => candidate.Id, StringComparer.Ordinal);
+    }
+
     /// <summary>
-    /// 依次用整串片名、中文段、拉丁段去搜；第一个得到唯一精确匹配的关键词胜出。
+    /// 提供整串片名和中英分段供搜索；不同关键词返回的精确候选一并核对。
     /// 这样「爱·回家之三代同糖.Like.Mother.Like.Daughter」不会因为整串搜不到而放弃。
     /// </summary>
     public static IReadOnlyList<string> SearchQueries(ParsedLocalMediaName parsed)
     {
         ArgumentNullException.ThrowIfNull(parsed);
         var queries = new List<string>();
-        void Add(string value)
+        void Add(string value, int minimumLength = 2)
         {
             value = Whitespace.Replace(value.Replace('.', ' ').Replace('_', ' '), " ")
                 .Trim(' ', '-', '[', ']', '(', ')', '{', '}');
-            if (value.Length < 2) return;
             var key = NormalizeTitle(value);
-            if (key.Length < 2 || queries.Any(existing => NormalizeTitle(existing) == key)) return;
+            if (key.Length < minimumLength || queries.Any(existing => NormalizeTitle(existing) == key)) return;
             queries.Add(value);
         }
 
-        Add(parsed.Title);
+        Add(parsed.Title, minimumLength: 1);
         foreach (var chunk in parsed.Title.Split(['|', '/', '\\', ';', '；', '、'], StringSplitOptions.RemoveEmptyEntries))
         {
             Add(chunk);
@@ -178,8 +188,9 @@ public static class LocalMediaName
         // 年份只取标题后的最后一个独立年份；片名开头的2001/1917/1984仍保留。
         var yearMatch = Years.Matches(prefix).LastOrDefault(match => match.Index > 0
             && !char.IsLetterOrDigit(prefix[match.Index - 1])
-            && (match.Index + match.Length == prefix.Length || !char.IsLetterOrDigit(prefix[match.Index + match.Length])));
-        int? year = yearMatch is null ? null : int.Parse(yearMatch.Value, CultureInfo.InvariantCulture);
+            && (match.Index + match.Length == prefix.Length || !char.IsLetterOrDigit(prefix[match.Index + match.Length]))
+            && IsYear(match.ValueSpan));
+        int? year = yearMatch is null ? null : DecimalNumber(yearMatch.ValueSpan);
         if (yearMatch is not null) prefix = prefix[..yearMatch.Index];
         else
         {
@@ -208,8 +219,17 @@ public static class LocalMediaName
         return Whitespace.Replace(builder.ToString(), " ").Trim();
     }
 
-    private static int Number(Match match) => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture);
-    private static bool IsDailyEpisode(string filename) => DailyEpisode.IsMatch(filename);
+    private static int Number(Match match) => DecimalNumber(match.Groups["number"].ValueSpan);
+    private static int DecimalNumber(ReadOnlySpan<char> digits)
+    {
+        // 正则的 \d 也捕获全角及其他 Unicode 十进制数字。
+        var number = 0;
+        foreach (var digit in digits)
+            number = number * 10 + CharUnicodeInfo.GetDecimalDigitValue(digit);
+        return number;
+    }
+    private static bool IsYear(ReadOnlySpan<char> digits) => DecimalNumber(digits) is >= 1900 and <= 2199;
+    private static bool IsDailyEpisode(string filename) => DailyEpisode.Matches(filename).Any(match => IsYear(match.Groups["year"].ValueSpan));
     private static bool IsTechnicalResolution(int number) => number is 360 or 480 or 720 or 1080 or 1440 or 2160;
     private static Regex Pattern(string pattern) => new(pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
 }

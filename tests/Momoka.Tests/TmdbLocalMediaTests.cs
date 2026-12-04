@@ -143,6 +143,21 @@ internal static class TmdbLocalMediaTests
             Assert.Equal<int?>(2, parsed.Episode);
             Assert.True(parsed.Problem.Length > 0);
         });
+        Test("本机文件名：全角与阿拉伯文数字可解析季集且保留片名", () =>
+        {
+            var parsed = LocalMediaName.Parse("节目.S０２E١٩.mkv");
+            Assert.Equal("节目", parsed.Title);
+            Assert.Equal<int?>(2, parsed.Season);
+            Assert.Equal<int?>(19, parsed.Episode);
+            Assert.Equal("", parsed.Problem);
+            Assert.Equal<int?>(2026, LocalMediaName.Parse("节目.20٢٦.mkv").Year);
+            Assert.Equal<int?>(3, LocalMediaName.Parse("节目.2x０３.mkv").Episode);
+        });
+        Test("本机文件名：一字完整片名可用于自动查询", () =>
+        {
+            var parsed = LocalMediaName.Parse("X.2022.1080p.mkv");
+            Assert.Equal("X", LocalMediaName.SearchQueries(parsed).Single());
+        });
     }
 
     private static void MatchingTests()
@@ -173,11 +188,77 @@ internal static class TmdbLocalMediaTests
             Assert.Equal(75, parsed.Episode);
             using var handler = new BilingualSearchHandler();
             using var client = new TmdbClient("anonymous-read-token", handler);
-            var match = TmdbLocalMedia.FindUniqueAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult();
-            Assert.NotNull(match);
-            Assert.Equal("331026", match!.Id);
+            var match = TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.Equal("331026", match.Id);
             Assert.True(handler.Queries.Count >= 2, string.Join(" | ", handler.Queries));
-            Assert.Contains("爱·回家之三代同糖", handler.Queries[^1]);
+            Assert.True(handler.Queries.Contains("爱·回家之三代同糖"));
+        });
+        Test("原生识别：双语整名已有多个精确候选，短词命中不得覆盖歧义", () =>
+        {
+            var parsed = LocalMediaName.Parse("北极星.North.Star.S02E19.mkv");
+            using var handler = new BilingualSearchHandler
+            {
+                Override = query => query switch
+                {
+                    "北极星 North Star" => """{"total_pages":1,"results":[{"id":11,"name":"北极星"},{"id":22,"name":"North Star"}]}""",
+                    "北极星" => """{"total_pages":1,"results":[{"id":11,"name":"北极星"}]}""",
+                    _ => """{"total_pages":1,"results":[]}"""
+                }
+            };
+            using var client = new TmdbClient("anonymous-read-token", handler);
+            var error = Assert.Catch<TmdbException>(() =>
+                TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Contains("多个精确匹配", error!.Message);
+            Assert.Equal(1, handler.Queries.Count);
+        });
+        Test("原生识别：首查无结果时合并不同别名的候选", () =>
+        {
+            var parsed = LocalMediaName.Parse("北极星.North.Star.S02E19.mkv");
+            using var handler = new BilingualSearchHandler
+            {
+                Override = query => query switch
+                {
+                    "北极星" => """{"total_pages":1,"results":[{"id":11,"name":"北极星"}]}""",
+                    "North Star" => """{"total_pages":1,"results":[{"id":22,"name":"North Star"}]}""",
+                    _ => """{"total_pages":1,"results":[]}"""
+                }
+            };
+            using var client = new TmdbClient("anonymous-read-token", handler);
+            var error = Assert.Catch<TmdbException>(() =>
+                TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Contains("多个精确匹配", error!.Message);
+        });
+        Test("原生识别：没有精确候选和第一页不完整分别报告", () =>
+        {
+            var parsed = LocalMediaName.Parse("北极星.North.Star.S02E19.mkv");
+            foreach (var pages in new[] { 1, 2 })
+            {
+                using var handler = new BilingualSearchHandler
+                {
+                    Override = _ => $$"""{"total_pages":{{pages}},"results":[]}"""
+                };
+                using var client = new TmdbClient("anonymous-read-token", handler);
+                var error = Assert.Catch<TmdbException>(() =>
+                    TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult());
+                Assert.Contains(pages == 1 ? "未找到精确匹配" : "还有后续页", error!.Message);
+            }
+        });
+        Test("原生识别：分页不全时其他短词的一条命中不能证明唯一", () =>
+        {
+            var parsed = LocalMediaName.Parse("北极星.North.Star.S02E19.mkv");
+            using var handler = new BilingualSearchHandler
+            {
+                Override = query => query switch
+                {
+                    "北极星 North Star" => """{"total_pages":2,"results":[]}""",
+                    "北极星" => """{"total_pages":1,"results":[{"id":11,"name":"北极星"}]}""",
+                    _ => """{"total_pages":1,"results":[]}"""
+                }
+            };
+            using var client = new TmdbClient("anonymous-read-token", handler);
+            var error = Assert.Catch<TmdbException>(() =>
+                TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Contains("还有后续页", error!.Message);
         });
     }
 
@@ -185,14 +266,15 @@ internal static class TmdbLocalMediaTests
     private sealed class BilingualSearchHandler : HttpMessageHandler
     {
         public List<string> Queries { get; } = [];
+        public Func<string, string>? Override { get; init; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var query = Uri.UnescapeDataString(request.RequestUri!.Query);
             var text = query.Split("query=", StringSplitOptions.RemoveEmptyEntries).Skip(1).FirstOrDefault()?.Split('&')[0] ?? "";
             Queries.Add(text);
-            var body = text == "爱·回家之三代同糖"
+            var body = Override?.Invoke(text) ?? (text == "爱·回家之三代同糖"
                 ? """{"page":1,"results":[{"id":331026,"name":"爱·回家之三代同糖","original_name":"愛·回家之三代同糖","first_air_date":"2026-08-10","media_type":"tv","overview":""}],"total_pages":1,"total_results":1}"""
-                : """{"page":1,"results":[],"total_pages":1,"total_results":0}""";
+                : """{"page":1,"results":[],"total_pages":1,"total_results":0}""");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
@@ -207,7 +289,7 @@ internal static class TmdbLocalMediaTests
             using var stub = new StubTransport().Answer("/search/movie?", SearchJson());
             using var capture = new CaptureTransport(stub);
             using var client = new TmdbClient("anonymous-read-token", capture);
-            var found = client.SearchAsync("Movie & ?", false, 2024, default).GetAwaiter().GetResult();
+            var (found, _) = client.SearchAsync("Movie & ?", false, 2024, default).GetAwaiter().GetResult();
             var sent = stub.Only("/search/movie?");
             Assert.Equal("GET", sent.Method);
             Assert.Equal("https://api.themoviedb.org/3/search/movie?query=Movie%20%26%20%3F&language=zh-CN&include_adult=false&page=1&year=2024", sent.Url);
@@ -223,7 +305,7 @@ internal static class TmdbLocalMediaTests
         {
             using var stub = new StubTransport().Answer("/search/tv?", """{"results":[{"id":42,"name":"Series","original_name":"Original Series","first_air_date":"2020-01-02"}]}""");
             using var client = new TmdbClient("anonymous", stub);
-            var found = client.SearchAsync("Series", true, 2020, default).GetAwaiter().GetResult().Single();
+            var found = client.SearchAsync("Series", true, 2020, default).GetAwaiter().GetResult().Candidates.Single();
             Assert.Equal("https://api.themoviedb.org/3/search/tv?query=Series&language=zh-CN&include_adult=false&page=1&first_air_date_year=2020", stub.Only("/search/tv?").Url);
             Assert.Equal("Original Series", found.OriginalTitle);
             Assert.True(found.IsSeries);
@@ -331,10 +413,9 @@ internal static class TmdbLocalMediaTests
         {
             using var stub = new StubTransport().Answer("/search/movie?", SearchJson().Replace("{\"results\":", "{\"total_pages\":2,\"results\":", StringComparison.Ordinal));
             using var client = new TmdbClient("anonymous", stub);
-            var candidates = client.SearchAsync("Movie", false, 2024, default).GetAwaiter().GetResult();
+            var (candidates, complete) = client.SearchAsync("Movie", false, 2024, default).GetAwaiter().GetResult();
             Assert.Equal(1, candidates.Count);
-            Assert.False(candidates[0].AutoMatchEligible);
-            Assert.Null(LocalMediaName.UniqueExactMatch(LocalMediaName.Parse("Movie.2024.mkv"), candidates));
+            Assert.False(complete);
         });
         Test("TMDB 搜索：相同ID不同内容不得当成同一身份", () =>
         {

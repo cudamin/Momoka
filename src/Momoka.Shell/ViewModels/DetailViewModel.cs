@@ -2768,6 +2768,27 @@ public sealed partial class DetailViewModel : PageViewModel
     /// <summary>本机条目所属媒体库；「更多」里的重新刮削用它。</summary>
     public string LocalLibraryId => _detail?.LocalLibraryId ?? _seed?.LocalLibraryId ?? "";
 
+    internal async Task RetryLocalMetadataAsync()
+    {
+        if (!Attached || !_local || _localState is not { } state || _detail is not { } item) return;
+        var lifetime = _lifetime;
+        try
+        {
+            var count = await state.RetryIncompleteAsync(item.LocalLibraryId, item.LocalGroupKey,
+                item.Type == EmbyItemType.Series ? null : item.Id, CancellationToken.None).ConfigureAwait(true);
+            if (!Attached || lifetime != _lifetime) return;
+            await LoadAsync().ConfigureAwait(true);
+            if (!Attached || lifetime != _lifetime) return;
+            _actions?.Notify(UiText.Translate(count == 0 ? "此作品没有需要补全的元数据。" : "已补全此作品缺失的元数据。"));
+        }
+        catch (Exception error)
+        {
+            if (!Attached || lifetime != _lifetime) return;
+            await LoadAsync().ConfigureAwait(true);
+            if (Attached && lifetime == _lifetime) Report("补全元数据失败", error);
+        }
+    }
+
     /// <summary>
     /// The live settings object, read through the service rather than copied: it is one instance for the
     /// process and the settings page edits it in place, so a snapshot taken here would go stale the moment
@@ -2987,6 +3008,18 @@ public sealed partial class DetailViewModel : PageViewModel
         var token = BeginLoad(_ => { ResetTrailers(); ResetExtras(); });
         try
         {
+            if (_localState is { } state)
+            {
+                if (state.LoadError.Length > 0) throw new IOException(state.LoadError);
+                var current = Media.LocalMediaItems.Find(seed, state.EntriesFor(seed.LocalLibraryId));
+                if (current.Item is null)
+                {
+                    ClearDeletedSubject(local: true);
+                    return;
+                }
+                _seed = seed = current.Item;
+                _localEpisodes = current.Episodes;
+            }
             Preview(seed);
             Apply(seed);
             if (!IsCurrent(token)) return;
@@ -4793,7 +4826,7 @@ public sealed partial class DetailViewModel : PageViewModel
         };
     }
 
-    private void ClearDeletedSubject()
+    private void ClearDeletedSubject(bool local = false)
     {
         Cancel();
         _detail = _seed = null;
@@ -4810,7 +4843,10 @@ public sealed partial class DetailViewModel : PageViewModel
         SimilarShelf?.Clear();
         AnnounceShape();
         IsReady = true;
-        Notify(UiText.Translate("条目已删除"), UiText.Translate("此条目已从服务器移除，请返回媒体库查看其它内容。"), InfoBarSeverity.Informational);
+        _local = local;
+        Notify(UiText.Translate(local ? "条目已移出" : "条目已删除"),
+            UiText.Translate(local ? "此条目已不在当前本地媒体库，请返回媒体库查看其它内容。"
+                : "此条目已从服务器移除，请返回媒体库查看其它内容。"), InfoBarSeverity.Informational);
     }
 
     internal Action CaptureReload()

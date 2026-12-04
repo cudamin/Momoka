@@ -933,29 +933,9 @@ public sealed partial class ShellPage : UserControl, IShellActions
     private void OpenLocalItem(EmbyItem item)
     {
         if (_services?.GetService(typeof(LocalLibraryCoordinator)) is not LocalLibraryCoordinator service) return;
-        var entries = service.EntriesFor(item.LocalLibraryId).Where(entry => entry.IsInLibrary).ToArray();
-        if (entries.Length == 0) return;
-
-        if (item.Type == EmbyItemType.Movie)
-        {
-            var movie = entries.FirstOrDefault(entry => entry.Id == item.Id) ?? entries[0];
-            OpenDetail(DetailRequest.ForLocal(_services, Media.LocalMediaItems.Movie(movie)));
-            return;
-        }
-
-        var target = entries.FirstOrDefault(entry => entry.Id == item.Id);
-        if (target is null && item.Type != EmbyItemType.Series) return;
-        var key = target is null ? "" : LocalMediaEntryArtwork.GroupKey(target);
-        var members = target is null
-            ? entries.Where(entry => Media.LocalMediaItems.SeriesKey(item.LocalLibraryId, entry.Metadata) == item.Id).ToArray()
-            : entries.Where(entry => LocalMediaEntryArtwork.GroupKey(entry) == key).ToArray();
-        if (members.Length == 0) return;
-        var series = Media.LocalMediaItems.Series(item.LocalLibraryId, members);
-        var episodes = Media.LocalMediaItems.Sort(members.Select(Media.LocalMediaItems.Episode));
-        var seed = item.Type == EmbyItemType.Series
-            ? series
-            : episodes.FirstOrDefault(episode => episode.Id == item.Id) ?? series;
-        OpenDetail(DetailRequest.ForLocal(_services, seed, episodes));
+        var current = Media.LocalMediaItems.Find(item, service.EntriesFor(item.LocalLibraryId));
+        if (current.Item is not null)
+            OpenDetail(DetailRequest.ForLocal(_services, current.Item, current.Episodes));
     }
 
     /// <summary>

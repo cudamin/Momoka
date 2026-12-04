@@ -56,6 +56,7 @@ public sealed record LocalMediaItemResult(string Path, LocalMediaOutputKind Kind
 }
 public sealed record LocalMediaResult(IReadOnlyList<LocalMediaItemResult> Items, bool Cancelled)
 {
+    internal bool WriteStarted { get; init; }
     public bool Success => !Cancelled && Items.Count > 0 && Items.All(item => item.Satisfied);
     // 可选附属文件（演职人员头像）失败不算失败：那一项只是少一张脸，条目仍是完整的。
     public string Summary => $"完成 {Items.Count(item => item.Success)} 项，失败 {Items.Count(item => !item.Satisfied)} 项" +
@@ -65,19 +66,23 @@ public sealed record LocalMediaResult(IReadOnlyList<LocalMediaItemResult> Items,
 /// <summary>一次原地入库：视频留在源路径，NFO 与图片写进本机元数据目录。</summary>
 public sealed class LocalMediaPlan
 {
-    internal LocalMediaPlan(LocalMediaSource source, string videoPath, LocalMediaMetadata metadata,
+    internal LocalMediaPlan(LocalMediaSource source, string videoPath, string metadataRoot, LocalMediaMetadata metadata,
         IReadOnlyList<LocalMediaSidecar> sidecars)
     {
         Source = source;
         VideoPath = videoPath;
+        MetadataRoot = metadataRoot;
         Metadata = metadata;
         Sidecars = sidecars;
     }
     public LocalMediaSource Source { get; }
     public string VideoPath { get; }
+    public string MetadataRoot { get; }
     public LocalMediaMetadata Metadata { get; }
     public IReadOnlyList<LocalMediaSidecar> Sidecars { get; }
     internal IReadOnlyList<LocalMediaSnapshot> Snapshots { get; init; } = [];
+    internal IReadOnlySet<string>? ReusedPaths { get; init; }
+    internal LocalMediaSidecar? RequiredNfo { get; init; }
     private int _consumed;
     internal bool Consume() => Interlocked.Exchange(ref _consumed, 1) == 0;
 }

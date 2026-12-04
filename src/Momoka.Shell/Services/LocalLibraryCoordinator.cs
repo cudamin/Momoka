@@ -6,6 +6,7 @@ using Momoka.LocalMedia;
 using Momoka.Metadata;
 using Momoka.MoviePilot;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 
 namespace Momoka.Shell.Services;
@@ -24,6 +25,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
     private readonly Dictionary<string, string> _notices = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ManualRun> _manual = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LocalMediaMonitor> _mpMonitors = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _legacyArtworkAttempts = new(StringComparer.Ordinal);
     private bool _started;
     private bool _disposed;
     private long _mpGeneration;
@@ -43,13 +45,20 @@ public sealed class LocalLibraryCoordinator : IDisposable
     }
 
     public IReadOnlyList<LocalMediaLibrarySettings> Libraries => _settings.Settings.LocalMedia.Libraries.Select(value => value.Copy()).ToArray();
-    public IReadOnlyList<LocalMediaLibraryEntry> EntriesFor(string libraryId) =>
-        _library.Entries.Where(entry => entry.LibraryId == libraryId).OrderByDescending(entry => entry.AddedAt).ToArray();
+    public string LoadError => UiText.Translate(_library.LoadError);
+
+    public IReadOnlyList<LocalMediaLibraryEntry> EntriesFor(string libraryId)
+    {
+        var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId);
+        return configuration is null ? [] : _library.Entries.Where(entry => entry.LibraryId == libraryId
+            && LocalMediaLibrary.BelongsToRoot(entry, configuration.SourceDirectory)).ToArray();
+    }
 
     /// <summary>手动识别跳过已有写入回执的文件；只有识别失败且尚未写入的文件仍可重试。</summary>
     internal bool HasWriteAttempt(string libraryId, string sourcePath)
     {
-        if (_disposed) throw new ObjectDisposedException(nameof(LocalLibraryCoordinator));
+        ThrowIfDisposed();
+        EnsureIndexAvailable();
         var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
             ?? throw new InvalidOperationException("媒体库已移除，请重新扫描。");
         var path = LocalMediaFiles.FullPath(sourcePath);
@@ -58,6 +67,9 @@ public sealed class LocalLibraryCoordinator : IDisposable
             throw new IOException("待识别文件不在当前媒体库目录内，请重新扫描。");
         return _library.HasWriteAttempt(libraryId, path);
     }
+
+    internal bool HasPlanWriteAttempt(string libraryId, LocalMediaPlan plan) =>
+        LoadError.Length == 0 && _library.HasWriteAttempt(libraryId, plan.Source.Path);
 
     /// <summary>元数据默认落点；界面用它显示「留空时保存在哪里」。</summary>
     public string DefaultMetadataDirectory => _paths.LocalMediaMetadataDirectory;
@@ -72,11 +84,24 @@ public sealed class LocalLibraryCoordinator : IDisposable
         try { return Path.GetFullPath(value); }
         catch (Exception) { return value; }
     }
+
+    internal bool UsesCurrentMetadataRoot(LocalMediaPlan plan)
+    {
+        try { return SamePath(plan.MetadataRoot, MetadataRoot); }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException) { return false; }
+    }
+
     public string StatusFor(string id)
     {
+        if (LoadError.Length > 0) return LoadError;
         if (_notices.TryGetValue(id, out var notice)) return notice;
-        var state = _running.TryGetValue(id, out var running) ? running.Monitor.Status.Message : "自动监控未开启";
-        var issues = _library.Issues.Where(issue => issue.LibraryId == id).ToArray();
+        var state = _running.TryGetValue(id, out var running) ? UiText.Translate(running.Monitor.Status.Message) : "自动监控未开启";
+        var configuration = Libraries.SingleOrDefault(value => value.Id == id);
+        if (configuration is null) return state;
+        string root;
+        try { root = LocalMediaFiles.FullPath(configuration.SourceDirectory); }
+        catch (Exception error) when (error is IOException or ArgumentException or NotSupportedException) { return state; }
+        var issues = _library.Issues.Where(issue => issue.LibraryId == id && LocalMediaLibrary.IsWithin(issue.SourcePath, root)).ToArray();
         return issues.Length == 0 ? state : state + $" · {issues.Length} 项需要处理\n" + string.Join("\n", issues.Take(5).Select(issue => Path.GetFileName(issue.SourcePath) + "：" + issue.Message));
     }
 
@@ -91,10 +116,12 @@ public sealed class LocalLibraryCoordinator : IDisposable
     {
         configuration = configuration.Copy();
         await _changes.WaitAsync(cancellationToken);
+        var restorePrevious = false;
         try
         {
             ThrowIfDisposed();
             Validate(configuration);
+            restorePrevious = _running.ContainsKey(configuration.Id);
             await StopLibraryAsync(configuration.Id);
             cancellationToken.ThrowIfCancellationRequested();
             var rows = _settings.Settings.LocalMedia.Libraries;
@@ -105,29 +132,35 @@ public sealed class LocalLibraryCoordinator : IDisposable
             _settings.Settings.LocalMedia.SelectedLibraryId = configuration.Id;
             try
             {
-                if (!_settings.TrySave()) throw new IOException("配置未保存成功，自动监控未启动");
+                if (!_settings.TrySave()) throw new IOException();
             }
             catch
             {
                 if (index < 0) rows.RemoveAll(value => value.Id == configuration.Id); else rows[index] = previous!;
                 _settings.Settings.LocalMedia.SelectedLibraryId = previousSelection;
-                _notices[configuration.Id] = "配置未保存成功，自动监控未启动";
-                throw new IOException(_notices[configuration.Id]);
+                throw new IOException(UiText.Translate("配置未保存成功，已保留原有配置。"));
             }
+            restorePrevious = false;
             // 类型修正后重新识别先前未写入的失败项；已执行条目的防重记录继续保留。
-            if (previous is not null && previous.ContentType != configuration.ContentType)
+            if (LoadError.Length == 0 && previous is not null && previous.ContentType != configuration.ContentType)
                 _library.RetryRecognition(configuration.Id);
             if (_started) await StartLibraryAsync(configuration.Copy());
         }
-        finally { _changes.Release(); Notify(); }
+        finally
+        {
+            try { if (restorePrevious) await RestoreMonitorAsync(configuration.Id); }
+            finally { _changes.Release(); Notify(); }
+        }
     }
 
     public async Task RemoveAsync(string id, CancellationToken cancellationToken = default)
     {
         await _changes.WaitAsync(cancellationToken);
+        var restorePrevious = false;
         try
         {
             ThrowIfDisposed();
+            restorePrevious = _running.ContainsKey(id);
             await StopLibraryAsync(id);
             cancellationToken.ThrowIfCancellationRequested();
             var previous = _settings.Settings.LocalMedia.Libraries.Select(value => value.Copy()).ToArray();
@@ -142,8 +175,13 @@ public sealed class LocalLibraryCoordinator : IDisposable
                 _settings.Settings.LocalMedia.Libraries.AddRange(previous);
                 throw new IOException("配置未保存成功，删除尚未落盘；没有删除任何媒体文件。");
             }
+            restorePrevious = false;
         }
-        finally { _changes.Release(); Notify(); }
+        finally
+        {
+            try { if (restorePrevious) await RestoreMonitorAsync(id); }
+            finally { _changes.Release(); Notify(); }
+        }
     }
 
     public Task RefreshAsync(string id)
@@ -156,11 +194,12 @@ public sealed class LocalLibraryCoordinator : IDisposable
     public LocalMediaRemovalRequest PrepareRemoval(string libraryId, IReadOnlyList<LocalMediaLibraryEntry> entries,
         bool deleteSourceFiles = false, LocalMediaRemovalScope scope = LocalMediaRemovalScope.Work)
     {
-        if (_disposed) throw new ObjectDisposedException(nameof(LocalLibraryCoordinator));
+        ThrowIfDisposed();
+        EnsureIndexAvailable();
         var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
             ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
         if (entries.Count == 0 || entries.Any(entry => entry.LibraryId != libraryId
-            || !string.IsNullOrWhiteSpace(entry.Source.RootPath) && !SamePath(entry.Source.RootPath, configuration.SourceDirectory)))
+            || !LocalMediaLibrary.BelongsToRoot(entry, configuration.SourceDirectory)))
             throw new InvalidOperationException("作品已变化，请重新选择后再移除。");
         return _library.PrepareRemoval(libraryId, entries, configuration.SourceDirectory, deleteSourceFiles, scope);
     }
@@ -172,6 +211,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
         try
         {
             ThrowIfDisposed();
+            EnsureIndexAvailable();
             var configuration = Libraries.SingleOrDefault(value => value.Id == request.LibraryId)
                 ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
             if (request.Entries.Count == 0 || request.Entries.Any(entry => entry.LibraryId != request.LibraryId)
@@ -184,14 +224,8 @@ public sealed class LocalLibraryCoordinator : IDisposable
         }
         finally
         {
-            if (_started && !_disposed && !_running.ContainsKey(request.LibraryId)
-                && Libraries.FirstOrDefault(value => value.Id == request.LibraryId) is { } current)
-            {
-                try { await StartLibraryAsync(current); }
-                catch (Exception error) { _notices[request.LibraryId] = "自动监控恢复失败：" + SafeError(error); }
-            }
-            _changes.Release();
-            Notify();
+            try { await RestoreMonitorAsync(request.LibraryId); }
+            finally { _changes.Release(); Notify(); }
         }
     }
 
@@ -204,6 +238,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
         try
         {
             ThrowIfDisposed();
+            EnsureIndexAvailable();
             var configuration = Libraries.SingleOrDefault(value => value.Id == request.LibraryId)
                 ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
             if (request.Entries.Count == 0 || request.Entries.Any(entry => entry.LibraryId != request.LibraryId)
@@ -216,60 +251,107 @@ public sealed class LocalLibraryCoordinator : IDisposable
         }
         finally
         {
-            if (_started && !_disposed && !_running.ContainsKey(request.LibraryId)
-                && Libraries.FirstOrDefault(value => value.Id == request.LibraryId) is { } current)
-            {
-                try { await StartLibraryAsync(current); }
-                catch (Exception error) { _notices[request.LibraryId] = "自动监控恢复失败：" + SafeError(error); }
-            }
-            _changes.Release();
-            Notify();
+            try { await RestoreMonitorAsync(request.LibraryId); }
+            finally { _changes.Release(); Notify(); }
         }
     }
 
-    /// <summary>重试本库已入库但附属文件未完成的条目；只补写缺失项，不覆盖已核对的同作品元数据。</summary>
-    public Task RetryIncompleteAsync(string id)
-    {
-        _library.RetryIncomplete(id);
-        if (_running.TryGetValue(id, out var running)) running.Monitor.Refresh();
-        Notify();
-        return Task.CompletedTask;
-    }
+    /// <summary>按索引记录的作品和单集身份补齐副文件。</summary>
+    public Task RetryIncompleteAsync(string id) => RetryIncompleteAsync(id, null, null, CancellationToken.None);
+
+    internal Task<int> RetryIncompleteAsync(string id, string? groupKey, string? entryId, CancellationToken cancellationToken) =>
+        RunWithoutMonitorAsync(id, async (configuration, token) =>
+        {
+            var entries = _library.IncompleteRetries(id)
+                .Where(entry => LocalMediaLibrary.BelongsToRoot(entry, configuration.SourceDirectory)
+                    && (groupKey is null || LocalMediaEntryArtwork.GroupKey(entry) == groupKey)
+                    && (entryId is null || entry.Id == entryId)).ToArray();
+            if (entries.Length == 0) return 0;
+
+            var moviePilot = _settings.Settings.LocalMedia.Provider == "moviepilot";
+            if (moviePilot && !_moviePilot.Available)
+                throw new IOException(UiText.Translate("请先恢复 MoviePilot 连接后再补全本机元数据。"));
+            var stamp = moviePilot ? _moviePilot.ConnectionStamp : "";
+            using var tmdb = moviePilot ? null : CreateTmdb();
+            if (!moviePilot && tmdb is null)
+                throw new IOException(UiText.Translate("请先保存 TMDB API 读访问令牌后再补全本机元数据。"));
+            Func<string, CancellationToken, Task<byte[]>> images = tmdb is null ? _moviePilot.CaptureImageFetcher() : tmdb.FetchImageAsync;
+            var completed = 0;
+            string? failure = null;
+            foreach (var entry in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    var result = await RepairArtworkAsync(entry, tmdb, stamp, images, token).ConfigureAwait(false);
+                    token.ThrowIfCancellationRequested();
+                    if (result.Success) completed++;
+                    else failure ??= result.Items.FirstOrDefault(item => !item.Satisfied)?.Message ?? result.Summary;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                catch (Exception error) { failure ??= SafeError(error); }
+            }
+            if (failure is not null)
+                throw new IOException(UiText.Format("已补全 {0}/{1} 个条目的元数据。{2}",
+                    completed, entries.Length, UiText.Translate(LocalMediaLibrary.SafeMessage(failure))));
+            return completed;
+        }, cancellationToken);
 
     /// <summary>已看/收藏写到本地索引，默认改作品分组，明确单集编号时只改该集。</summary>
     public bool SetLocalUserState(string libraryId, string groupKey, bool? watched, bool? favorite, string? episodeEntryId = null)
     {
         if (_disposed) return false;
-        var updated = _library.SetUserState(libraryId, groupKey, watched, favorite, episodeEntryId);
+        EnsureIndexAvailable();
+        var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId);
+        if (configuration is null) return false;
+        var updated = _library.SetUserState(libraryId, groupKey, watched, favorite, episodeEntryId, configuration.SourceDirectory);
         if (updated) Notify();
         return updated;
     }
 
-    internal async Task RecognitionChangedAsync()
+    internal async Task RecognitionChangedAsync(bool retryRecognition = false)
     {
-        try { if (_started && !_disposed) await ReconcileAsync(); }
+        try { if (_started && !_disposed) await ReconcileAsync(retryRecognition); }
         catch (Exception error) { Diagnostics.Log.Warn("本地媒体库", SafeError(error)); }
     }
 
-    internal async Task<LocalMediaResult> ExecuteManualAsync(string libraryId, LocalMediaPlan plan,
-        Func<string, CancellationToken, Task<byte[]>> images, CancellationToken cancellationToken)
-    {
-        // 手动确认不与同库的后台任务抢同一个源文件。
-        await _changes.WaitAsync(cancellationToken);
-        ManualRun? run = null;
-        try
+    internal Task<LocalMediaResult> ExecuteManualAsync(string libraryId, LocalMediaPlan plan,
+        Func<string, CancellationToken, Task<byte[]>> images, CancellationToken cancellationToken) =>
+        RunWithoutMonitorAsync(libraryId, (configuration, token) =>
         {
-            var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
-                ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
             if (!SamePath(configuration.SourceDirectory, plan.Source.RootPath))
                 throw new InvalidOperationException("媒体库目录已经改变，请重新预览。");
+            if (!UsesCurrentMetadataRoot(plan))
+                throw new InvalidOperationException(UiText.Translate("元数据目录已经改变，请重新预览。"));
             LocalLibraryContent.EnsureMatches(configuration.ContentType, plan.Metadata.MediaType);
+            return _library.ExecuteAsync(libraryId, plan, images, token);
+        }, cancellationToken);
+
+    private async Task<TResult> RunWithoutMonitorAsync<TResult>(string libraryId,
+        Func<LocalMediaLibrarySettings, CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
+    {
+        await _changes.WaitAsync(cancellationToken);
+        ManualRun run;
+        LocalMediaLibrarySettings configuration;
+        try
+        {
+            ThrowIfDisposed();
+            EnsureIndexAvailable();
+            configuration = Libraries.SingleOrDefault(value => value.Id == libraryId)
+                ?? throw new InvalidOperationException("媒体库已移除，请重新打开。");
+            if (_manual.ContainsKey(libraryId))
+                throw new InvalidOperationException(UiText.Translate("这个媒体库已有本机整理任务正在运行，请等待完成。"));
             await StopLibraryAsync(libraryId);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                await RestoreMonitorAsync(libraryId);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
             run = new(CancellationTokenSource.CreateLinkedTokenSource(cancellationToken));
             _manual[libraryId] = run;
         }
         finally { _changes.Release(); }
-        try { return await Task.Run(() => _library.ExecuteAsync(libraryId, plan, images, run.Cancellation.Token)); }
+        try { return await Task.Run(() => operation(configuration, run.Cancellation.Token)); }
         finally
         {
             run.Completed.TrySetResult();
@@ -279,12 +361,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
                 var ownsSlot = _manual.TryGetValue(libraryId, out var current) && ReferenceEquals(current, run);
                 if (ownsSlot) _manual.Remove(libraryId);
                 run.Cancellation.Dispose();
-                var configuration = Libraries.SingleOrDefault(value => value.Id == libraryId);
-                if (ownsSlot && _started && !_disposed && configuration is not null)
-                {
-                    try { await StartLibraryAsync(configuration); }
-                    catch (Exception error) { _notices[libraryId] = "自动监控恢复失败：" + SafeError(error); }
-                }
+                if (ownsSlot) await RestoreMonitorAsync(libraryId);
             }
             finally { _changes.Release(); Notify(); }
         }
@@ -303,7 +380,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
         finally { _changes.Release(); }
     }
 
-    private async Task ReconcileAsync()
+    private async Task ReconcileAsync(bool retryRecognition = false)
     {
         await _changes.WaitAsync();
         try
@@ -314,7 +391,12 @@ public sealed class LocalLibraryCoordinator : IDisposable
             foreach (var configuration in configurations)
             {
                 // 启动时共享可能暂时离线：让监控先跑起来按重新扫描间隔等待恢复，不把规则卡在错误里。
-                try { Validate(configuration, requireSource: false); await StartLibraryAsync(configuration); }
+                try
+                {
+                    Validate(configuration, requireSource: false);
+                    if (retryRecognition && LoadError.Length == 0) _library.RetryRecognition(configuration.Id);
+                    await StartLibraryAsync(configuration);
+                }
                 catch (Exception error) { _notices[configuration.Id] = SafeError(error); }
             }
         }
@@ -324,16 +406,17 @@ public sealed class LocalLibraryCoordinator : IDisposable
     private async Task StartLibraryAsync(LocalMediaLibrarySettings configuration)
     {
         _notices.Remove(configuration.Id);
-        if (!configuration.MonitorEnabled || _manual.ContainsKey(configuration.Id)) return;
+        if (LoadError.Length > 0 || !configuration.MonitorEnabled || _manual.ContainsKey(configuration.Id)) return;
         TmdbClient? tmdb = null;
         var mpGeneration = Interlocked.Read(ref _mpGeneration);
         var provider = _settings.Settings.LocalMedia.Provider == "moviepilot" ? "moviepilot" : "momoka";
+        var stamp = "";
         Func<LocalMediaSource, CancellationToken, Task<LocalMediaMetadata>> recognize;
         Func<string, CancellationToken, Task<byte[]>> images;
         if (provider == "moviepilot")
         {
             if (!_moviePilot.Available) { _notices[configuration.Id] = "等待 MoviePilot 连接恢复"; return; }
-            var stamp = _moviePilot.ConnectionStamp;
+            stamp = _moviePilot.ConnectionStamp;
             images = _moviePilot.CaptureImageFetcher();
             recognize = async (source, token) =>
             {
@@ -348,34 +431,40 @@ public sealed class LocalLibraryCoordinator : IDisposable
         }
         else
         {
-            string credential;
-            try { credential = _protector.Unprotect(_settings.Settings.LocalMedia.ProtectedTmdbToken); }
-            catch (Exception) { credential = ""; }
-            if (string.IsNullOrWhiteSpace(credential)) { _notices[configuration.Id] = "请先保存 API 读访问令牌"; return; }
-            // 代理在每次重建监控时读一次：设置页改完会喊 ShellPrefs.ApplyProxy，这里重开监控就换上新代理。
-            tmdb = new(credential, proxy: ProxyEndpoint.CreateWebProxy(_settings.Settings.Network.ProxyServer));
+            tmdb = CreateTmdb();
+            if (tmdb is null) { _notices[configuration.Id] = "请先保存 API 读访问令牌"; return; }
             var client = tmdb;
             images = client.FetchImageAsync;
             recognize = async (source, token) =>
             {
                 var parsed = LocalLibraryContent.Parse(Path.GetRelativePath(source.RootPath, source.Path), configuration.ContentType);
                 if (parsed.Problem.Length > 0) throw new InvalidOperationException(parsed.Problem);
-                var selected = await TmdbLocalMedia.FindUniqueAsync(client, parsed, token)
-                    ?? throw new InvalidOperationException("没有唯一匹配，请在本机整理中手动校正。");
+                var selected = await TmdbLocalMedia.MatchRequiredAsync(client, parsed, token);
                 return FromTmdb(await client.DetailsAsync(selected.Id, parsed.IsSeries, parsed.Season, parsed.Episode, token));
             };
         }
-        var monitor = new LocalMediaMonitor(_library, recognize, images);
+        var monitor = new LocalMediaMonitor(_library, recognize, images, async token =>
+        {
+            foreach (var entry in _library.LegacyArtworkRetries(configuration.Id, includePeople: tmdb is not null))
+            {
+                token.ThrowIfCancellationRequested();
+                if (!LocalMediaLibrary.BelongsToRoot(entry, configuration.SourceDirectory)
+                    || !_legacyArtworkAttempts.TryAdd(entry.Id, 0)) continue;
+                try { await RepairArtworkAsync(entry, tmdb, stamp, images, token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
+                {
+                    _legacyArtworkAttempts.TryRemove(entry.Id, out _);
+                    throw;
+                }
+                catch (Exception error) { Diagnostics.Log.Warn("本地媒体库", SafeError(error)); }
+            }
+        });
         monitor.Updated += OnLibraryChanged;
         var state = new RunningLibrary(monitor, tmdb);
         _running[configuration.Id] = state;
         if (provider == "moviepilot") _mpMonitors[configuration.Id] = monitor;
         try
         {
-            // 旧版取图把 WebP 当后缀不符拒写；启动时自动补一次，用户不必先找到重试按钮。
-            _library.RetryBrokenArtwork(configuration.Id);
-            // 旧版没有人物编号与头像：同样在启动时补一次，本机详情页的演职人员才不会永久缺一块。
-            if (tmdb is not null) _library.RetryMissingPeople(configuration.Id);
             await monitor.StartAsync(new(configuration.Id, configuration.SourceDirectory, MetadataRoot, configuration.Name)
             { Recursive = configuration.Recursive, IncludeExisting = true, ProviderKey = provider });
             if (provider == "moviepilot" && mpGeneration != Interlocked.Read(ref _mpGeneration)) monitor.Cancel();
@@ -389,6 +478,58 @@ public sealed class LocalLibraryCoordinator : IDisposable
             tmdb?.Dispose();
             throw;
         }
+    }
+
+    private TmdbClient? CreateTmdb()
+    {
+        string credential;
+        try { credential = _protector.Unprotect(_settings.Settings.LocalMedia.ProtectedTmdbToken); }
+        catch (Exception) { return null; }
+        return string.IsNullOrWhiteSpace(credential) ? null
+            : new(credential, proxy: ProxyEndpoint.CreateWebProxy(_settings.Settings.Network.ProxyServer));
+    }
+
+    private async Task<LocalMediaResult> RepairArtworkAsync(LocalMediaLibraryEntry entry, TmdbClient? tmdb, string stamp,
+        Func<string, CancellationToken, Task<byte[]>> images, CancellationToken token)
+    {
+        var saved = entry.Metadata;
+        var series = saved.MediaType == LocalMediaType.Episode;
+        LocalMediaMetadata refreshed;
+        if (tmdb is not null)
+        {
+            if (saved.MediaSource is not ("themoviedb" or "tmdb"))
+                throw new IOException(UiText.Translate("该条目使用非 TMDB 的作品编号，请切换到 MoviePilot 后重试。"));
+            refreshed = FromTmdb(await tmdb.DetailsAsync(saved.MediaId, series, saved.Season, saved.Episode, token).ConfigureAwait(false));
+        }
+        else
+        {
+            if (!_moviePilot.Available || !_moviePilot.IsCurrentConnection(stamp))
+                throw new IOException(UiText.Translate("MoviePilot 连接已失效，请恢复后重试。"));
+            var known = new MoviePilotMedia
+            {
+                Title = saved.Title,
+                Type = series ? "电视剧" : "电影",
+                MediaSource = saved.MediaSource,
+                MediaId = saved.MediaId,
+                ConnectionStamp = stamp
+            };
+            refreshed = FromMoviePilot(await _moviePilot.ResolveLocalMediaAsync(known, saved.Season, saved.Episode, token).ConfigureAwait(false));
+            if (!_moviePilot.Available || !_moviePilot.IsCurrentConnection(stamp))
+                throw new IOException(UiText.Translate("MoviePilot 连接已失效，请恢复后重试。"));
+        }
+        token.ThrowIfCancellationRequested();
+        return await _library.RetryIncompleteAsync(entry, refreshed, images, token).ConfigureAwait(false);
+    }
+
+    private async Task RestoreMonitorAsync(string id)
+    {
+        if (!_started || _disposed || _running.ContainsKey(id)) return;
+        try
+        {
+            if (Libraries.SingleOrDefault(value => value.Id == id) is { } configuration)
+                await StartLibraryAsync(configuration);
+        }
+        catch (Exception error) { _notices[id] = "自动监控恢复失败：" + SafeError(error); }
     }
 
     private async Task StopLibraryAsync(string id)
@@ -413,15 +554,15 @@ public sealed class LocalLibraryCoordinator : IDisposable
             throw new InvalidOperationException("请填写媒体库名称和目录。");
         if (string.IsNullOrWhiteSpace(configuration.Id))
             throw new InvalidOperationException("媒体库规则无效，请重新选择。");
-        var root = Path.GetFullPath(configuration.SourceDirectory);
+        var root = LocalMediaFiles.FullPath(configuration.SourceDirectory);
         if (requireSource && !Directory.Exists(root)) throw new DirectoryNotFoundException("媒体库目录不存在或当前无法访问。");
         foreach (var other in Libraries.Where(value => value.Id != configuration.Id && !string.IsNullOrWhiteSpace(value.SourceDirectory)))
         {
-            if (string.Equals(other.Name.Trim(), configuration.Name.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrWhiteSpace(other.Name)
+                && string.Equals(LocalMediaOrganizer.LibraryDirectoryName(other.Name), LocalMediaOrganizer.LibraryDirectoryName(configuration.Name), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("媒体库名称不能重复，元数据按名称分目录保存。");
-            var existing = Path.GetFullPath(other.SourceDirectory);
-            if (SamePath(existing, root) || existing.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                || root.StartsWith(Path.TrimEndingDirectorySeparator(existing) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            var existing = LocalMediaFiles.FullPath(other.SourceDirectory);
+            if (LocalMediaLibrary.IsWithin(existing, root) || LocalMediaLibrary.IsWithin(root, existing))
                 throw new InvalidOperationException("媒体库目录不能重复或嵌套，请选择独立目录。");
         }
     }
@@ -430,7 +571,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
     private void OnProxyChanged(NetworkSettings network)
     {
         if (!_started || _disposed) return;
-        _ = RecognitionChangedAsync();
+        _ = RecognitionChangedAsync(retryRecognition: true);
     }
 
     private static bool SamePath(string first, string second) => string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)), StringComparison.OrdinalIgnoreCase);
@@ -459,6 +600,7 @@ public sealed class LocalLibraryCoordinator : IDisposable
                     foreach (var configuration in Libraries.Where(value => _settings.Settings.LocalMedia.Provider == "moviepilot"))
                     {
                         await StopLibraryAsync(configuration.Id);
+                        if (_moviePilot.Available && LoadError.Length == 0) _library.RetryRecognition(configuration.Id);
                         await StartLibraryAsync(configuration);
                     }
                 }
@@ -468,6 +610,10 @@ public sealed class LocalLibraryCoordinator : IDisposable
         });
     }
     private void ThrowIfDisposed() { if (_disposed) throw new ObjectDisposedException(nameof(LocalLibraryCoordinator)); }
+    private void EnsureIndexAvailable()
+    {
+        if (LoadError.Length > 0) throw new IOException(LoadError);
+    }
     public void Dispose()
     {
         _disposed = true; _started = false;

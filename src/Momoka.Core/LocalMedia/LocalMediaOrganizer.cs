@@ -18,20 +18,52 @@ public static partial class LocalMediaOrganizer
         LocalMediaMetadata metadata, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        ArgumentException.ThrowIfNullOrWhiteSpace(metadataRoot);
+        return Prepare(source, LocalMediaFiles.FullPath(metadataRoot), LibraryDirectoryName(libraryName), metadata, null, cancellationToken);
+    }
+
+    internal static LocalMediaPlan PrepareRetry(LocalMediaLibraryEntry entry, LocalMediaMetadata refreshed,
+        CancellationToken cancellationToken)
+    {
+        var episode = entry.Metadata.MediaType == LocalMediaType.Episode;
+        var kind = episode ? LocalMediaOutputKind.EpisodeNfo : LocalMediaOutputKind.MovieNfo;
+        var primary = entry.Outputs.SingleOrDefault(output => output is { Success: true } && output.Kind == kind)
+            ?? throw new IOException("原入库回执没有可校验的 NFO，无法补写元数据。");
+        var primaryPath = LocalMediaFiles.FullPath(primary.Path);
+        var primaryDirectory = MetadataParent(primaryPath);
+        var workDirectory = episode ? MetadataParent(primaryDirectory) : primaryDirectory;
+        var library = MetadataParent(workDirectory);
+        var root = MetadataParent(library);
+        var original = entry.Metadata with
+        {
+            PosterUrl = refreshed.PosterUrl,
+            BackdropUrl = refreshed.BackdropUrl,
+            EpisodeImageUrl = refreshed.EpisodeImageUrl,
+            People = refreshed.People.Length > 0 ? refreshed.People : entry.Metadata.People
+        };
+        return Prepare(entry.Source, root, Path.GetFileName(library), original, entry, cancellationToken);
+    }
+
+    private static string MetadataParent(string path) => Path.GetDirectoryName(path)
+        ?? throw new IOException("原入库回执目录无效，无法补写元数据。");
+
+    private static LocalMediaPlan Prepare(LocalMediaSource source, string root, string libraryDirectory,
+        LocalMediaMetadata metadata, LocalMediaLibraryEntry? retry, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(metadata);
-        ArgumentException.ThrowIfNullOrWhiteSpace(metadataRoot);
         ValidateMetadata(metadata);
         var path = LocalMediaFiles.FullPath(source.Path);
         var sourceRoot = LocalMediaFiles.FullPath(source.RootPath.Length > 0 ? source.RootPath : Path.GetDirectoryName(path)!);
-        if (!Inside(path, sourceRoot)) throw new IOException("源文件不属于扫描目录");
+        if (!LocalMediaLibrary.IsWithin(path, sourceRoot)) throw new IOException("源文件不属于扫描目录");
         using var leases = new LocalMediaFiles();
         leases.Directories(sourceRoot, create: false);
         var snapshot = LocalMediaFiles.Snapshot(path, leases.Read(path), cancellationToken);
         if (snapshot.Length != source.Length || snapshot.LastWriteTimeUtc != source.LastWriteTimeUtc)
             throw new IOException("源文件在扫描后发生变化，请重新扫描");
 
-        var library = Path.Combine(LocalMediaFiles.FullPath(metadataRoot), SafeName(libraryName));
+        var library = Path.Combine(root, libraryDirectory);
         var title = SafeName(metadata.Title);
         var yearTitle = title + (metadata.Year is { } year ? $" ({year})" : "");
         var name = metadata.MediaType == LocalMediaType.Movie ? yearTitle
@@ -70,9 +102,37 @@ public static partial class LocalMediaOrganizer
             people.Add(person with { ImagePath = imagePath });
         }
         var planned = people.Count == 0 ? metadata : metadata with { People = people.ToArray() };
-        var plan = new LocalMediaPlan(source with { Path = path, RootPath = sourceRoot }, path, planned,
+        var primaryNfo = sidecars[0];
+        var reused = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (retry is not null)
+        {
+            var previousPrimary = retry.Outputs.Single(output => output is { Success: true } && output.Kind == primaryNfo.Kind);
+            if (!primaryNfo.Path.Equals(previousPrimary.Path, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("原入库回执路径与作品不一致，无法补写元数据。");
+            foreach (var output in retry.Outputs.Where(output => output.Success))
+                reused.Add(output.Path);
+            for (var index = 0; index < sidecars.Count; index++)
+            {
+                var sidecar = sidecars[index];
+                if (sidecar.Kind is not (LocalMediaOutputKind.Poster or LocalMediaOutputKind.Backdrop or LocalMediaOutputKind.EpisodeImage))
+                    continue;
+                var previous = retry.Outputs.LastOrDefault(output => output.Kind == sidecar.Kind);
+                if (previous is null) continue;
+                var previousPath = LocalMediaFiles.FullPath(previous.Path);
+                var originalStem = Path.ChangeExtension(previousPath, null);
+                if (!string.Equals(originalStem, Path.ChangeExtension(sidecar.Path, null), StringComparison.OrdinalIgnoreCase) ||
+                    Path.GetExtension(previousPath).ToLowerInvariant() is not (".jpg" or ".png" or ".webp"))
+                    throw new IOException("原入库回执的附属文件路径与作品不一致，无法补写元数据。");
+                sidecars[index] = sidecar with { Path = previousPath };
+            }
+        }
+        var plan = new LocalMediaPlan(source with { Path = path, RootPath = sourceRoot }, path, root, planned,
             Array.AsReadOnly(sidecars.ToArray()))
-        { Snapshots = Array.AsReadOnly(new[] { snapshot }) };
+        {
+            Snapshots = Array.AsReadOnly(new[] { snapshot }),
+            ReusedPaths = reused,
+            RequiredNfo = retry is null ? null : primaryNfo
+        };
         cancellationToken.ThrowIfCancellationRequested();
         RequireTargets(plan, leases);
         return plan;
@@ -109,8 +169,7 @@ public static partial class LocalMediaOrganizer
         return Array.AsReadOnly(files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToArray());
     }
 
-    private static bool Inside(string path, string root) => path.Equals(root, StringComparison.OrdinalIgnoreCase) ||
-        path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    internal static string LibraryDirectoryName(string name) => SafeName(name);
 
     private static string ImageExtension(string url)
     {
