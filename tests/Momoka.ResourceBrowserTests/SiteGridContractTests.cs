@@ -224,8 +224,10 @@ internal static class SiteGridContractTests
             Assert.Equal("完成", complete.Attribute("Content")?.Value);
             Assert.Equal("1", complete.Attribute("Grid.Column")?.Value, "完成在右，立即搜索在它左边");
             Assert.Equal("{x:Bind SearchNowVisibility}", footer.Attribute("Visibility")?.Value);
-            Assert.Equal("{StaticResource EgSecondaryButtonStyle}", searchNow.Attribute("Style")?.Value);
-            Assert.Equal("{StaticResource SiteDialogConfirmStyle}", complete.Attribute("Style")?.Value);
+            // 2026-12-05 弹窗表面统一：底栏两颗键改用弹窗那一档的按钮样式（32 高、4 DIP 圆角），
+            // 不再借用页面级 EgSecondaryButtonStyle。
+            Assert.Equal("{StaticResource EgDialogSecondaryButtonStyle}", searchNow.Attribute("Style")?.Value);
+            Assert.Equal("{StaticResource EgDialogPrimaryButtonStyle}", complete.Attribute("Style")?.Value);
         });
 
         Test("站点网格：确认只保存，搜索页的立即搜索才发一次搜索", () =>

@@ -1,3 +1,16 @@
+## 2026-12-05 统一交付 0.3.9（198–203，四闸与全量探针）
+
+- **范围。** 用户令「待交付批次销账，运行闸门和探针；若出现红灯或失败项，自行判断是否需要修复，并在修复后重新验证。将代码提交到 GitHub……更新版本号，打包预发布版本并发布到 GitHub」。主树 `master`，起点 `a62d9cf`（v0.3.8 之后的 28 个提交），处理 198–203 六条，版本 0.3.8 → 0.3.9，GitHub 按默认发预发布。批量决定：旧条目 113–177 未动（12-02 用户令已明确「保持原状」），本轮只销 v0.3.8 之后进入台账的 198–203。
+- **闸门 1。** 缺 `obj/project.assets.json` 先 `dotnet restore ./Momoka.sln`；`tools/quality.ps1` **9/9**，Release 0 警告 0 错误，证据 `artifacts/quality/20261205-062040`。首轮 9/9 为 `20261205-030002`，其后两次代码改动各重跑一次。
+- **闸门 2。** 主测试 **6080/6080**（0 失败 0 跳过，168.4 s，`artifacts/logs/maingate-final.log`）；全量专项 **78/78 套**，外部 DOM 实跑，`-ExcludeSuite Momoka.Tests`，summary `artifacts/regressions/20261204-192808502-b82f4aa4660c4d5889e136617375e203/summary.json`。首轮 74/78：合并后两个源码夹具项目编译失败（`MoviePilotSearch`／`CloseMoviePilotSearch` 不在提取范围）与 4 套 UI 契约断言仍按 203 之前的局部弹窗样式，逐一修正后重跑全绿。
+- **闸门 3。** `publish.ps1 -Store -Shortcut` **549 文件／294.1 MB**，资源／许可／mpv 清单逐项通过；ZIP 121,445,410 字节（SHA-256 `B0813106…9084D`）、安装包 86,554,957 字节（`9E750F2C…A952412`）、未签名 MSIX 124,318,235 字节（`16E93F93…218473`，`MOMOKA.Momoka`／`CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`／0.3.9.0）。`Momoka.lnk` 回读指向 `artifacts\publish\win-x64\Momoka.exe`。
+- **闸门 4。** **190/191**：唯一红「主页大图通栏」读 0×0、轮播 0 张（账号「最近添加」没有带宽图的条目）；同一账号在 0.3.8 正式包复跑同句同读数（`run-216181e769fa4e31b93405c3ed6b9728`），判为账号／服务端数据红，不写基线。同一 0.3.9 构建在 07:21 前（轮播 10 张、剧照 1294×553）曾 191/191 全绿（`run-33983b945cfe4276a123df87caf1d803`）。
+- **全量探针。** `20261205-072126-all` **240 项、205 过、35 红（已知 27、新增 8、修好 10）**。8 条新增红全是长跑后段超时，逐分区新进程复跑：`metadata` 11/11、`settings` 24/28（0 新增）、`moviepilot` 37/38（0 新增）、`moviepilot-resources` 1/1、`fnnas-subtitles` 1/1、`music` 图片检查通过；无新增产品红。基线 `artifacts/probes/probe-baseline-0.3.8.json`。首轮 `20261205-041638-all` 因显示器熄灭全红，判无效改名 `…-INVALID-displayoff`；`2026-12-05 04:20` 全量跑在 music 后段崩 `Microsoft.UI.Xaml 0xC000027B`，根因是 `ShellPage.CalendarAvailable` 在 `_settings` 未接上时空引用（探针构造页面即触发），已修。
+- **修掉的红与路障。** ① `CalendarAvailable` 空引用 → 设置未接上按不可用，`StartAsync` 后重算。② 两个源码夹具项目补 `MoviePilotSearch`／`CloseMoviePilotSearch` 同形空边界，删失效 `_moviePilotWindow`。③ 4 套 UI 契约按 203 统一表面更新（订阅设置、站点底栏、站点主键对齐、AniBT 主键样式）。④ AniBT 探针主键断言从「底色=主题强调色」改为「接 `EgDialogPrimaryButtonStyle`」，文字字段主题断言保留。⑤ `AniBT` 全量跑前的「弹窗表面统一」识别表已由 `metadata` 11/11 覆盖。
+- **提交与发布。** 提交「0.3.9 统一交付」（代码、测试、台账与文档），推送 `origin/master`，轻量标签 `v0.3.9`；GitHub 预发布，ZIP／安装包／MSIX 回读一致；不发正式版。
+- **未验。** 真实 MoviePilot／四后端写入与实屏、真实播放与 libmpv、物理键鼠／触屏、五主题／高对比／跨 DPI／读屏、商店包安装与 Partner Center 认证无本轮证据；MSIX 未签名是上架要求，上传留给用户。
+- **清理。** 桌面 `MP功能补齐.lnk` 目标已随 514a 工作树删除而失效，本轮删除；分支与工作树此前已清。
+
 ## 2026-12-05 MoviePilot 六项与弹窗统一批次合入 master
 
 - 用户令「没验证的记到交付里，合并到主树」。本地 `master` 从 `14da8ab` 通过合并提交 `43275bd` 纳入分支 `codex/mp-client-completion` 最终提交 `6d411fc`，共 11 个分支提交、146 个文件（+5230/−1613）；合并结果树 `907f50a4b72cf21f69d78fd6fb7b8fa1d28aebec`。未推送。

@@ -18,8 +18,11 @@ public sealed partial class ShellPage
     public event EventHandler? MoviePilotAvailabilityChanged;
     public bool MoviePilotMediaManagementEnabled => _moviePilotService?.CanManageHistory == true;
     public bool MoviePilotSmartReorganizeEnabled => _moviePilotService?.CanSmartReorganize == true;
-    private bool CalendarAvailable => MoviePilotCalendarViewModel.HasMoviePilot(_moviePilotService, Settings.MoviePilot)
-        || MoviePilotCalendarViewModel.HasAniBt(Settings.MoviePilot);
+    // _settings 在壳装配完成前可能还没接上（页面构造时就订阅了收藏状态变化）；这一小段里日历入口
+    // 一律视为不可用，StartAsync 接上设置后再由 SyncSidebar 按真实来源重算，不再抛空引用。
+    private bool CalendarAvailable => _settings is { } settings
+        && (MoviePilotCalendarViewModel.HasMoviePilot(_moviePilotService, settings.Settings.MoviePilot)
+            || MoviePilotCalendarViewModel.HasAniBt(settings.Settings.MoviePilot));
 
     private void OpenMoviePilotSubscriptionsAfterSubscribe(MoviePilotMedia media)
     {

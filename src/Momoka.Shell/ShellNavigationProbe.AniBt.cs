@@ -161,12 +161,14 @@ internal sealed partial class ShellNavigationProbe
                 var fileText = Descendants(dialog).OfType<TextBlock>().Single(text => text.Name == "DestinationFileText");
                 var methodText = Descendants(dialog).OfType<TextBlock>().Single(text => text.Name == "TransferMethodText");
                 var primary = Descendants(dialog).OfType<Button>().Single(button => button.Name == "PrimaryButton");
+                // 2026-12-05 弹窗表面统一：主键改由 EgDialogSurfaceStyle 的 EgDialogPrimaryButtonStyle 统一供色
+                // （底色走系统的 AccentButtonBackground*，不再由弹窗局部写 EgAccentBrush）；文字字段仍随主题强调色。
                 Require(title.Foreground is SolidColorBrush titleBrush && titleBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
                     && episodeText.Foreground is SolidColorBrush episodeBrush && episodeBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
                     && fileText.Foreground is SolidColorBrush fileBrush && fileBrush.Color == ThemeHost.ToColor(theme.Colors.Accent)
                     && methodText.Text == row.TransferMethod
-                    && primary.Background is SolidColorBrush buttonBrush && buttonBrush.Color == ThemeHost.ToColor(theme.Colors.Accent),
-                    "AniBT 关键字段没有随当前主题更新或仍显示日志说明");
+                    && ReferenceEquals(primary.Style, Application.Current.Resources["EgDialogPrimaryButtonStyle"]),
+                    "AniBT 关键字段没有随当前主题更新或主键没有接统一弹窗按键样式");
                 await SaveProbeScreenAsync($"anibt-scrape-{theme.Id}-screen.png", PopupContaining(dialog));
             }
             ThemeHost.Apply(originalTheme);

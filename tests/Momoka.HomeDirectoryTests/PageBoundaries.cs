@@ -173,7 +173,6 @@ namespace Momoka.Shell.Views
         private MenuBoundary AccountMenu { get; } = new();
         private PlayerBoundary Player { get; } = new();
         private CloseBoundary? _settingsWindow = null;
-        private CloseBoundary? _moviePilotWindow = null;
         private DispatchBoundary DispatcherQueue { get; } = new();
         private readonly Windowing.HostWindow? _window = null;
         private readonly MoviePilotService? _moviePilotService = null;
@@ -219,6 +218,14 @@ namespace Momoka.Shell.Views
         private void FillSwitchMenus() { }
         private void RememberTrail() { }
         private void SyncChrome() { }
+        // 搜索弹层由 ShellPage.xaml 生成，夹具不编译 XAML；退出与释放路径调用到的关闭入口按生产同名留边界。
+        private SearchModalBoundary MoviePilotSearch { get; } = new();
+        private void CloseMoviePilotSearch() => MoviePilotSearch.Hide();
+        private sealed class SearchModalBoundary
+        {
+            internal bool IsOpen { get; private set; }
+            internal void Hide() => IsOpen = false;
+        }
         private void Notify(string message, Microsoft.UI.Xaml.Controls.InfoBarSeverity severity) => Notices.Add(message);
         private void OpenSubscription(MoviePilotSubscription subscription) => throw new Momoka.Tests.AssertionException("夹具不打开订阅");
         private void OpenMoviePilotMedia(MoviePilotMedia media) => throw new Momoka.Tests.AssertionException("夹具不打开热门媒体");

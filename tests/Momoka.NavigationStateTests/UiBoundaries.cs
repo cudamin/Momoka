@@ -214,6 +214,15 @@ namespace Momoka.Shell.Views
         internal void ClosingForTest() => _closing = true;
         private void SyncChrome() { }
         private void PruneMoviePilotHistory() { }
+        // 搜索弹层由 ShellPage.xaml 生成，夹具不编译 XAML；GoBack／GoForward 与关闭路径调用到的
+        // 这两处按生产同名留边界，弹层打开状态在夹具里恒为收起。
+        private SearchModalBoundary MoviePilotSearch { get; } = new();
+        private void CloseMoviePilotSearch() => MoviePilotSearch.Hide();
+        private sealed class SearchModalBoundary
+        {
+            internal bool IsOpen { get; private set; }
+            internal void Hide() => IsOpen = false;
+        }
         private static string SourcesStamp() => "anonymous";
         private void OpenSubscription(MoviePilotSubscription subscription) => throw new InvalidOperationException("No subscription navigation in this fixture");
         private void OpenMoviePilotMedia(MoviePilotMedia media) => throw new InvalidOperationException("No popular media navigation in this fixture");

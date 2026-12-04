@@ -606,8 +606,11 @@ internal static class Program
             var row = dialog.ViewModel.Rows.Single();
             Assert.Equal("AniBT 重新整理", dialog.Title);
             Assert.False(dialog.HasControl("PreviewDetailsText"));
-            var primaryStyle = dialog.Markup.Descendants().Single(element => element.Name.LocalName == "ContentDialog.PrimaryButtonStyle");
-            Assert.Equal("{ThemeResource EgAccentBrush}", primaryStyle.Descendants().Single(element => element.Name.LocalName == "Setter" && element.Attribute("Property")?.Value == "Background").Attribute("Value")!.Value);
+            // 2026-12-05 弹窗表面统一：主键不再由弹窗内联一份 ContentDialog.PrimaryButtonStyle 写真强调色，
+            // 改由 EgDialogSurfaceStyle 的三颗键样式统一提供（Styles.xaml 已把 local:AniBtScrapeDialog
+            // 登记到该样式）；主键底色与统一形状由 Momoka.Tests 的 DialogChromeTests 断言。
+            Assert.False(dialog.Markup.Descendants().Any(element => element.Name.LocalName == "ContentDialog.PrimaryButtonStyle"),
+                "主键强调色由统一弹窗表面提供，不再局部覆盖");
             foreach (var name in new[] { "PreviewHeadingText", "EpisodeLabelText", "DestinationFileText", "ScrapeResultText" })
                 Assert.Equal("{ThemeResource EgAccentBrush}", dialog.BoundValue(name, "Foreground", row));
             Assert.Equal("匿名动画", dialog.BoundValue("PreviewHeadingText", "Text", row));

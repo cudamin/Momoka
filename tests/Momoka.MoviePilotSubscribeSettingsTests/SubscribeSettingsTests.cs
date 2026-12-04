@@ -970,15 +970,20 @@ internal static class SubscribeSettingsTests
             var root = xaml.Root!; Check.Equal("取消", (string?)root.Attribute("CloseButtonText"));
             Check.Equal("None", (string?)root.Attribute("DefaultButton"));
             // 2026-11-28 用户令「这下面的按钮怎么这么圆，请跟其他页面统一」：底部主次键接弹窗那一档
-            // （32 高、4 DIP 圆角、常规内边距），不再用 22/20 的胶囊；同形约束另见 Momoka.Tests 的弹窗按键检查。
-            Check.Equal("{StaticResource EgDialogPrimaryButtonStyle}", (string?)root.Attribute("PrimaryButtonStyle"));
-            Check.Equal("{StaticResource EgDialogSecondaryButtonStyle}", (string?)root.Attribute("CloseButtonStyle"));
+            // （32 高、4 DIP 圆角、常规内边距），不再用 22/20 的胶囊。
+            // 2026-12-05 弹窗表面统一：三颗键的样式改由 EgDialogSurfaceStyle 统一提供（Styles.xaml
+            // 已把 local:MoviePilotSeasonPicker 登记到该样式），弹窗不再各写一份局部样式；统一形状
+            // 与主键强调由 Momoka.Tests 的 DialogChromeTests 断言。
+            Check.False(root.Attribute("PrimaryButtonStyle") is not null, "主键样式由统一弹窗表面提供");
+            Check.False(root.Attribute("CloseButtonStyle") is not null, "关闭键样式由统一弹窗表面提供");
             Check.Contains("SubmitButtonText", root.Attribute("PrimaryButtonText")?.Value ?? "");
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var names = xaml.Descendants().Select(item => (string?)item.Attribute(x + "Name")).ToHashSet();
             foreach (var name in new[] { "SubscribeSeasons", "PickerEpisodeGroups", "SelectSubscribeSeason", "NormalSubscribeMode", "EpisodeUpgradeMode", "FullSeasonUpgradeMode", "RetrySeasonStates" }) Check.True(names.Contains(name), name);
             Check.True(names.Contains("DismissSeasonPicker"));
-            foreach (var key in new[] { "AccentButtonBackground", "ToggleSwitchFillOn" })
+            // 2026-12-05 弹窗表面统一后主键走 EgDialogPrimaryButtonStyle 自己的强调模板，
+            // 弹窗不再局部覆盖 AccentButtonBackground；剩下的主题角色只有季开关的强调色。
+            foreach (var key in new[] { "ToggleSwitchFillOn" })
                 Check.True(xaml.Descendants().Any(item => (string?)item.Attribute(x + "Key") == key && (string?)item.Attribute("ResourceKey") == "EgAccentBrush"));
             Check.True(xaml.Descendants().Any(item => ((string?)item.Attribute("Text"))?.Contains("AirDateText", StringComparison.Ordinal) == true
                 && (string?)item.Attribute("TextWrapping") == "Wrap"));

@@ -27,7 +27,9 @@ internal static class SiteDialogFlowTests
             Assert.True(ReferenceEquals(result, picker.OpenAsync()), "重复打开应复用在飞任务");
             var dialog = picker.CurrentDialog!;
             Assert.Equal("搜索", dialog.ConfirmText);
-            Assert.Equal(HorizontalAlignment.Right, dialog.Primary.HorizontalAlignment);
+            // 2026-12-05 弹窗表面统一：DialogFooter 把底栏几颗键拉成同宽同线（主键不再靠右收着），
+            // 三颗键铺满底栏，宽窗两键各占一半；形状由 EgDialogPrimaryButtonStyle 提供。
+            Assert.Equal(HorizontalAlignment.Stretch, dialog.Primary.HorizontalAlignment);
             Assert.Equal(2, dialog.ViewModel.Sites.Count);
             dialog.ViewModel.Sites[1].Selected = true;
             Assert.Equal(0, fixture.Saves);
