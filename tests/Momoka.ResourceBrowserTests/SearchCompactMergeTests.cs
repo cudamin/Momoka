@@ -80,7 +80,8 @@ internal static class SearchCompactMergeTests
             var vm = File.ReadAllText(Path.Combine(sourceRoot,
                 "src/Momoka.Shell/ViewModels/MoviePilotVersionsViewModel.cs"));
             Assert.Contains("internal async Task LoadCachedResultsAsync()", vm);
-            Assert.Contains("if (service is not { Available: true } || Busy || Browser.HasResults || _lastKeyword.Length != 0) return;", vm);
+            Assert.Contains("if (service is not { Available: true } || Busy || Browser.HasResults", vm);
+            Assert.Contains("|| _lastKeyword.Length != 0) return;", vm);
             Assert.Contains("BeginBackgroundLoad()", vm);
         });
 

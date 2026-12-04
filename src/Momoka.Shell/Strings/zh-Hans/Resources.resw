@@ -4230,4 +4230,7 @@
   <data name="SettingsPage_MoviePilotOneTimeCodeNote.Text" xml:space="preserve">
     <value>验证码仅用于本次登录，提交后清空。</value>
   </data>
+  <data name="MoviePilotResourcePanel_LoadMoreMoviePilotResources.Content" xml:space="preserve">
+    <value>加载更多</value>
+  </data>
 </root>

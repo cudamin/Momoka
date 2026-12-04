@@ -29,10 +29,13 @@
             Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}" Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
         <Grid Grid.Row="3">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <local:MoviePilotSearchProgressView x:Name="SearchProgress" Margin="0,0,0,12"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
-            <StackPanel Grid.Row="1" Margin="0,0,0,8" Spacing="6"
+            <Button x:Name="SearchDiagnosticsButton" Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource EgSecondaryButtonStyle}"
+                Content="{x:Bind SearchDiagnostics.ActionText, Mode=OneWay}"
+                Visibility="{x:Bind SearchDiagnostics.Visibility, Mode=OneWay}" Click="OnSearchDiagnostics" />
+            <StackPanel Grid.Row="2" Margin="0,0,0,8" Spacing="6"
                 Visibility="{x:Bind ViewModel.RecommendationVisibility, Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
                     <Button x:Name="RequestRecommendation" Content="{x:Bind ViewModel.RecommendationActionText, Mode=OneWay}"
@@ -53,8 +56,8 @@
                     Visibility="{x:Bind ViewModel.RecommendationMessageVisibility, Mode=OneWay}"
                     AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
-            <local:MoviePilotResourceBrowser x:Name="ResourceList" Grid.Row="2" Visibility="{x:Bind ViewModel.TorrentsVisibility, Mode=OneWay}" />
-            <ListView x:Name="SubtitleResults" Grid.Row="2" ItemsSource="{x:Bind ViewModel.Subtitles, Mode=OneWay}" SelectionMode="None"
+            <local:MoviePilotResourceBrowser x:Name="ResourceList" Grid.Row="3" Visibility="{x:Bind ViewModel.TorrentsVisibility, Mode=OneWay}" />
+            <ListView x:Name="SubtitleResults" Grid.Row="3" ItemsSource="{x:Bind ViewModel.Subtitles, Mode=OneWay}" SelectionMode="None"
                 Padding="{StaticResource EgScrollBarLane}"
                 Visibility="{x:Bind ViewModel.SubtitlesVisibility, Mode=OneWay}">
                 <ListView.ItemTemplate>
@@ -68,7 +71,11 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </ListView>
-            <TextBlock Grid.Row="2" Margin="24,48,24,0" HorizontalAlignment="Center" VerticalAlignment="Top"
+            <Button Grid.Row="4" x:Uid="MoviePilotResourcePanel_LoadMoreMoviePilotResources" x:Name="LoadMoreMoviePilotResources"
+                Content="加载更多" HorizontalAlignment="Center" Margin="0,8,0,0" Style="{StaticResource EgSecondaryButtonStyle}"
+                IsEnabled="{x:Bind ViewModel.CanLoadMoreResources, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.MoreResourcesVisibility, Mode=OneWay}" Click="OnLoadMoreResources" />
+            <TextBlock Grid.Row="3" Margin="24,48,24,0" HorizontalAlignment="Center" VerticalAlignment="Top"
                 Foreground="{ThemeResource EgTextDimBrush}" Style="{StaticResource EgBodyStyle}" Text="{x:Bind ViewModel.EmptyNotice, Mode=OneWay}"
                 TextAlignment="Center" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
         </Grid>

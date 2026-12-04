@@ -36,6 +36,14 @@ public sealed partial class MoviePilotVersionsView : UserControl
 
     internal MoviePilotVersionsViewModel ViewModel { get; } = new();
 
+    internal MoviePilotSearchDiagnosticsViewModel SearchDiagnostics => ViewModel.SearchDiagnostics;
+
+    private async void OnSearchDiagnostics(object sender, RoutedEventArgs args)
+    {
+        try { await MoviePilotSearchDiagnosticsDialog.ShowAsync(this, SearchDiagnostics); }
+        catch (InvalidOperationException error) { Momoka.Diagnostics.Log.Warn("moviepilot", "打开搜索诊断失败", error); }
+    }
+
     /// <summary>
     /// 由 <see cref="MoviePilotWindow"/> 每次弹出前调一次：接上连接服务与确认对话框，把算好的关键字填进搜索框
     /// 并立刻搜。填进框里而不是只搜一次，是为了让用户看得见发的是什么词、也好在原地改词放宽范围。

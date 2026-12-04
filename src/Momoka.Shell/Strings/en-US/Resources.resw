@@ -4209,4 +4209,7 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="SettingsPage_MoviePilotOneTimeCodeNote.Text" xml:space="preserve">
     <value>The code is used for this sign-in only and cleared after submission.</value>
   </data>
+  <data name="MoviePilotResourcePanel_LoadMoreMoviePilotResources.Content" xml:space="preserve">
+    <value>Load more</value>
+  </data>
 </root>

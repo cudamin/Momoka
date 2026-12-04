@@ -23,6 +23,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     private IReadOnlyList<MoviePilotResource> _resources = [];
     private string _resourceConnectionStamp = "";
     private IReadOnlyList<MoviePilotSearchPage> _nextPages = [];
+    private MoviePilotSiteSelection? _resultSites;
     private CancellationToken _query;
 
     /// <summary>本次运行内的上一次结果；只有搜索页那一份接它（见 <see cref="UseCache"/>）。</summary>
@@ -54,9 +55,11 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
 
     public MoviePilotResourceBrowserViewModel Browser { get; } = new();
     public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
+    public MoviePilotSearchDiagnosticsViewModel SearchDiagnostics { get; } = new();
     public ObservableCollection<MoviePilotResourceRow> Versions => Browser.Rows;
     public Visibility MoreVisibility => Show(_nextPages.Count > 0);
-    private bool CanLoadMore => !Busy && _nextPages.Count > 0;
+    private bool CanLoadMore => !Busy && _nextPages.Count > 0 && _service is { } service
+        && service.IsCurrentConnection(_resourceConnectionStamp);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
@@ -67,6 +70,8 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     internal void Attach(MoviePilotService service, ISystemLauncher launcher)
     {
         _ = BeginAction();
+        SearchDiagnostics.Clear();
+        SearchDiagnostics.Resume();
         _service = service;
         _launcher = launcher;
         SearchSites.Attach(service);
@@ -77,6 +82,8 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     /// 它每次都是按关键词现开的一趟，不该拿另一处的结果顶上。
     /// </summary>
     internal void UseCache(MoviePilotResourceSearchCache cache) => _cache = cache;
+
+    internal void ResumeDiagnostics() => SearchDiagnostics.Resume();
 
     /// <summary>
     /// 把缓存里同一个词的上一批结果直接摆出来（不发请求）。连接换过或词不同都返回 false，由调用方去真搜。
@@ -89,8 +96,10 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         _lastKeyword = snapshot.Keyword;
         _lastAutoEpisode = snapshot.AutoEpisode;
         _detailSearch = snapshot.DetailSearch;
+        _resultSites = snapshot.Sites ?? _detailSearch?.Sites;
+        SearchDiagnostics.Set(snapshot.Diagnostics, service, snapshot.ConnectionStamp);
         var preference = service.SearchSitePreference();
-        var sameSites = _detailSearch?.Sites is { } sites
+        var sameSites = _resultSites is { } sites
             ? !preference.UseDefault && preference.SiteIds.ToHashSet().SetEquals(sites.Ids)
             : preference.UseDefault;
         SetNextPages(sameSites ? snapshot.NextPages ?? [] : []);
@@ -110,6 +119,8 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         _lastKeyword = "";
         _lastAutoEpisode = null;
         _detailSearch = null;
+        _resultSites = null;
+        SearchDiagnostics.Clear();
         Browser.SetResults([]);
         SetNextPages([]);
         _resources = [];
@@ -149,10 +160,12 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         var token = BeginLoad();
         _query = token;
         if (!IsCurrent(token)) return;
+        SearchDiagnostics.Clear();
         Browser.SetResults([]);
         SetNextPages([]);
         _resources = [];
         _resourceConnectionStamp = service.ConnectionStamp;
+        var stamp = _resourceConnectionStamp;
         ShowEmptyNotice = false;
         if (text.Length == 0)
         {
@@ -177,12 +190,14 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
                 return;
             }
             var sites = SearchSites.Selection;
+            _resultSites = sites;
             if (detail is not null) _detailSearch = detail = detail with { Sites = sites };
             var page = detail is null
-                ? new MoviePilotResourcePage(await service.SearchByKeywordAsync(text, token, sites, progress).ConfigureAwait(true), [])
+                ? await service.SearchKeywordPageAsync(text, token, sites, progress).ConfigureAwait(true)
                 : await service.SearchDetailResourcesAsync(detail, token, progress).ConfigureAwait(true);
-            if (!IsCurrent(token)) return;
+            if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
             var found = page.Resources;
+            SearchDiagnostics.Set(page.Diagnostics, service, stamp);
             ShowResources(service, found, autoEpisode);
             SetNextPages(page.NextPages);
             EmptyNotice = $"MoviePilot 上没搜到「{text}」的可下载版本，换个关键字或稍后再试";
@@ -220,7 +235,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     {
         if (_resourceConnectionStamp != service.ConnectionStamp) return;
         _cache?.Update(_cacheOwner, new(_resourceConnectionStamp, _lastKeyword, _resources, _lastAutoEpisode,
-            EmptyNotice, ShowEmptyNotice, _detailSearch, _nextPages, Browser.CaptureFilter()));
+            EmptyNotice, ShowEmptyNotice, _detailSearch, _nextPages, Browser.CaptureFilter(), SearchDiagnostics.Snapshot, _resultSites));
     }
 
     private void OnFilterChanged()
@@ -233,18 +248,26 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanLoadMore))]
     private async Task LoadMore()
     {
-        if (_service is not { } service || _detailSearch is not { } detail || !CanLoadMore) return;
+        if (_service is not { } service || !CanLoadMore) return;
+        var detail = _detailSearch;
+        var keyword = _lastKeyword;
+        var sites = _resultSites;
+        var stamp = _resourceConnectionStamp;
         var pages = _nextPages.ToArray();
         var token = BeginLoad();
-        var progress = SearchProgress.Start(detail.Media.Title, detail.Media.Year, () => IsCurrent(token));
+        var progress = SearchProgress.Start(detail?.Media.Title ?? keyword, detail?.Media.Year, () => IsCurrent(token));
         try
         {
             foreach (var page in pages)
             {
                 try
                 {
-                    var result = await service.SearchDetailResourcesAsync(detail, token, progress, page).ConfigureAwait(true);
-                    if (!IsCurrent(token)) return;
+                    if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                    var result = detail is null
+                        ? await service.SearchKeywordPageAsync(keyword, token, sites, progress, page).ConfigureAwait(true)
+                        : await service.SearchDetailResourcesAsync(detail, token, progress, page).ConfigureAwait(true);
+                    if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                    SearchDiagnostics.Set(result.Diagnostics, service, stamp);
                     if (result.Resources.Count > 0)
                     {
                         _resources = [.. _resources, .. result.Resources];
@@ -285,18 +308,21 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     internal async Task LoadCachedResultsAsync()
     {
         var service = _service;
-        if (service is not { Available: true } || Busy || Browser.HasResults || _lastKeyword.Length != 0) return;
+        if (service is not { Available: true } || Busy || Browser.HasResults || SearchDiagnostics.Snapshot is not null || _lastKeyword.Length != 0) return;
         var token = BeginBackgroundLoad();
         var cacheRevision = _cache?.Revision ?? 0;
+        var stamp = service.ConnectionStamp;
         try
         {
-            var found = await service.LastSearchResultsAsync(token).ConfigureAwait(true);
-            if (!IsCurrent(token) || !ReferenceEquals(service, _service) || Browser.HasResults) return;
+            var page = await service.LastSearchPageAsync(token).ConfigureAwait(true);
+            if (!IsCurrent(token) || !ReferenceEquals(service, _service) || !service.IsCurrentConnection(stamp) || Browser.HasResults) return;
+            var found = page.Resources;
+            SearchDiagnostics.Set(page.Diagnostics, service, stamp);
             ShowResources(service, found, null);
             ShowEmptyNotice = found.Count == 0;
             if (found.Count == 0) EmptyNotice = IdlePrompt;
             _cache?.SaveIfUnchanged(_cacheOwner, cacheRevision, new(_resourceConnectionStamp, "", _resources, null,
-                EmptyNotice, ShowEmptyNotice, Filter: Browser.CaptureFilter()));
+                EmptyNotice, ShowEmptyNotice, Filter: Browser.CaptureFilter(), Diagnostics: SearchDiagnostics.Snapshot));
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -329,6 +355,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
     {
         if (!_life.IsCancellationRequested) _life.Cancel();
         SearchSites.Cancel();
+        SearchDiagnostics.Suspend();
         base.Cancel();
     }
 
@@ -337,6 +364,7 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         SearchSites.SelectionChanged -= OnSearchSitesChanged;
         Browser.FilterChanged -= OnFilterChanged;
         SearchProgress.Stop();
+        SearchDiagnostics.Clear();
         _life.Dispose();
         base.Dispose();
     }

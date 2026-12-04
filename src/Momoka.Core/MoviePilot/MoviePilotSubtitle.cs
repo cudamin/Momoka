@@ -7,7 +7,11 @@ public sealed record MoviePilotMediaSearchOptions(string Area = "title", int? Ep
 
 public sealed record MoviePilotDetailSearch(MoviePilotMedia Media, MoviePilotMediaSearchOptions Options, MoviePilotSiteSelection? Sites);
 public sealed record MoviePilotSearchPage(string Source, int Number);
-public sealed record MoviePilotResourcePage(IReadOnlyList<MoviePilotResource> Resources, IReadOnlyList<MoviePilotSearchPage> NextPages);
+public sealed record MoviePilotResourcePage(IReadOnlyList<MoviePilotResource> Resources, IReadOnlyList<MoviePilotSearchPage> NextPages,
+    MoviePilotSearchDiagnostics? Diagnostics = null);
+
+internal sealed record MoviePilotSearchRead(JsonElement Data, IReadOnlyList<MoviePilotSearchPage> NextPages,
+    MoviePilotSearchDiagnostics? Diagnostics = null);
 public sealed record MoviePilotSubtitle(MoviePilotMedia Media, JsonElement Data)
 {
     public string Title => MoviePilotSubscription.Text(Data, "title");
@@ -31,7 +35,8 @@ public sealed partial class MoviePilotService
         if (media.Season is >= 0 && media.Type == MoviePilotTransferRequest.TypeSeries) path += "&season=" + media.Season.Value.ToString(CultureInfo.InvariantCulture);
         if (episode is > 0) path += "&episode=" + episode.Value.ToString(CultureInfo.InvariantCulture);
         path += SearchSitesQuery(sites);
-        var data = await ReadSearchAsync(identity, path, progress, cancellationToken, subtitle: true).ConfigureAwait(false);
+        var search = await ReadSearchAsync(identity, path, progress, cancellationToken, subtitle: true).ConfigureAwait(false);
+        var data = search.Data;
         if (data.ValueKind != JsonValueKind.Array) throw new MoviePilotException("字幕搜索结果格式不正确");
         return data.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.Object)
             .Select(item => new MoviePilotSubtitle(media, item.Clone())).ToArray();

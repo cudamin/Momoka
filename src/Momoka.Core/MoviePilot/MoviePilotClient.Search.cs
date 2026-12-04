@@ -9,9 +9,8 @@ public sealed partial class MoviePilotClient
 {
     // resource.vue / search.py: each SSE request owns its progress and final result snapshot.
     // Never read system/progress/search: that shared slot can belong to another browser/search.
-    internal async Task<JsonElement?> SearchStreamAsync(Uri apiBase, string token, string path,
-        IProgress<MoviePilotSearchProgress> progress, CancellationToken cancellationToken,
-        Action<IReadOnlyList<MoviePilotSearchPage>>? pages = null)
+    internal async Task<MoviePilotSearchRead?> SearchStreamAsync(Uri apiBase, string token, string path,
+        IProgress<MoviePilotSearchProgress> progress, CancellationToken cancellationToken)
     {
         var query = path.IndexOf('?');
         var streamPath = query < 0 ? path + "/stream" : path[..query] + "/stream" + path[query..];
@@ -36,7 +35,7 @@ public sealed partial class MoviePilotClient
 
             using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
-            var state = new SearchStreamState(progress, pages);
+            var state = new SearchStreamState(progress);
             var line = new StringBuilder();
             var data = new StringBuilder();
             var buffer = new char[4096];
@@ -100,8 +99,7 @@ public sealed partial class MoviePilotClient
         }
     }
 
-    private sealed class SearchStreamState(IProgress<MoviePilotSearchProgress> progress,
-        Action<IReadOnlyList<MoviePilotSearchPage>>? reportPages)
+    private sealed class SearchStreamState(IProgress<MoviePilotSearchProgress> progress)
     {
         private List<JsonElement>? _final;
         private List<JsonElement>? _batch;
@@ -110,6 +108,7 @@ public sealed partial class MoviePilotClient
         private int _expectedItems;
         private double? _value;
         private IReadOnlyList<MoviePilotSearchPage> _pages = [];
+        private MoviePilotSearchDiagnostics? _diagnostics;
         public bool Done { get; private set; }
 
         public void Accept(string json)
@@ -163,27 +162,28 @@ public sealed partial class MoviePilotClient
                 if (message.TryGetProperty("total_items", out _) &&
                     (!ReadInt(message, "total_items", out var total) || total != _final.Count)) throw Invalid();
                 ReadPages(message);
+                if (message.TryGetProperty("diagnostics", out var diagnostics))
+                    _diagnostics = MoviePilotSearchDiagnostics.Parse(diagnostics, _final.Count);
                 Done = true;
             }
         }
 
-        public JsonElement Result()
+        public MoviePilotSearchRead Result()
         {
             if (!Done || _final is null) throw Invalid();
-            reportPages?.Invoke(_pages);
-            return JsonSerializer.SerializeToElement(_final);
+            return new(JsonSerializer.SerializeToElement(_final), _pages, _diagnostics);
         }
 
         private void ReadPages(JsonElement message)
         {
-            if (reportPages is null || !message.TryGetProperty("sources", out var sources)
+            if (!message.TryGetProperty("sources", out var sources)
                 || sources.ValueKind != JsonValueKind.Array) return;
             var pages = new List<MoviePilotSearchPage>();
             foreach (var source in sources.EnumerateArray())
             {
                 if (source.ValueKind != JsonValueKind.Object || !ReadInt(source, "page", out var page) || page >= int.MaxValue
                     || !source.TryGetProperty("can_continue", out var more) || more.ValueKind != JsonValueKind.True
-                    || MoviePilotTransfer.Text(source, "source") is not { Length: > 0 } key) continue;
+                    || MoviePilotTransfer.Text(source, "source") is not { Length: > 0 and <= 8192 } key) continue;
                 pages.Add(new(key, MoviePilotTransfer.Text(source, "error").Length > 0 ? page : page + 1));
             }
             _pages = pages;
