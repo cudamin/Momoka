@@ -14,6 +14,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
@@ -2635,8 +2636,8 @@ public sealed partial class DetailPage : Page, IShellContent
         };
         menu.Items.Add(folder);
 
-        var refresh = new MenuFlyoutItem { Text = "重新识别并补全元数据" };
-        refresh.Click += (_, _) => _ = RetryLocalMetadataAsync();
+        var refresh = new MenuFlyoutItem { Text = UiText.Translate("补全缺失元数据") };
+        refresh.Click += (_, _) => _ = ViewModel.RetryLocalMetadataAsync();
         menu.Items.Add(refresh);
 
         _moreMenu = menu;
@@ -2645,15 +2646,6 @@ public sealed partial class DetailPage : Page, IShellContent
             if (ReferenceEquals(_moreMenu, menu)) _moreMenu = null;
         };
         menu.ShowAt(anchor);
-    }
-
-    private async Task RetryLocalMetadataAsync()
-    {
-        if (_request?.Services.GetService(typeof(LocalLibraryCoordinator)) is not LocalLibraryCoordinator coordinator) return;
-        var libraryId = ViewModel.LocalLibraryId;
-        if (libraryId.Length == 0) return;
-        await coordinator.RetryIncompleteAsync(libraryId);
-        _actions?.Notify("已开始重新识别并补全本机元数据。");
     }
 
     private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args)

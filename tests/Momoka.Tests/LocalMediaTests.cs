@@ -23,6 +23,192 @@ public static class LocalMediaTests
             Assert.False(LocalMediaLibrary.IsWithin(@"D:\media\movie.mkv", @"C:\media"));
         });
 
+        Test("本机整理：盘符根目录可为实际扫描到的文件生成预览", () =>
+        {
+            using var fixture = Video();
+            var source = LocalMediaOrganizer.Scan(fixture.Source, true, CancellationToken.None).Single();
+            var root = Path.GetPathRoot(source.Path)!;
+            var plan = LocalMediaOrganizer.Prepare(source with { RootPath = root }, fixture.Metadata, "Library", Movie());
+            Assert.Equal(root, plan.Source.RootPath);
+            Assert.Equal(source.Path, plan.VideoPath);
+        });
+
+        Test("本地媒体库：索引损坏时隔离本地库并保留原索引字节", () =>
+        {
+            using var fixture = Video();
+            const string invalid = "[invalid local media index";
+            var index = fixture.Write("metadata/library-index.json", invalid);
+            var library = new LocalMediaLibrary(index);
+            var plan = Prepare(fixture, Movie());
+
+            Assert.Equal(0, library.Entries.Count);
+            Assert.True(library.LoadError.Length > 0);
+            Assert.Throws<IOException>(() => library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Equal(invalid, File.ReadAllText(index));
+            Assert.False(File.Exists(plan.Sidecars.Single().Path));
+        });
+
+        Test("本地媒体库：索引显式空字段阻止读取并保留原文件", () =>
+        {
+            var setup = IngestedLibrary();
+            using var fixture = setup.Files;
+            var document = JsonNode.Parse(File.ReadAllText(setup.Index))!.AsObject();
+            document["Entries"]!.AsArray()[0]!["Metadata"]!["Title"] = null;
+            var invalid = document.ToJsonString();
+            File.WriteAllText(setup.Index, invalid);
+
+            var reloaded = new LocalMediaLibrary(setup.Index);
+
+            Assert.True(reloaded.LoadError.Length > 0);
+            Assert.Equal(0, reloaded.Entries.Count);
+            Assert.Equal(invalid, File.ReadAllText(setup.Index));
+        });
+
+        Test("本地媒体库：预览后源文件变化且未写入时重新扫描可入库", async () =>
+        {
+            using var fixture = Video();
+            var library = new LocalMediaLibrary(Path.Combine(fixture.Metadata, "library-index.json"));
+            var plan = Prepare(fixture, Movie());
+            File.WriteAllText(plan.Source.Path, "anonymous changed video");
+
+            var failure = await library.ExecuteAsync("library", plan, Images, CancellationToken.None);
+            Assert.False(failure.Success);
+            Assert.False(File.Exists(plan.Sidecars.Single().Path));
+            Assert.False(new LocalMediaLibrary(library.FilePath).HasWriteAttempt("library", plan.Source.Path));
+
+            var retry = Prepare(fixture, Movie());
+            Assert.True((await library.ExecuteAsync("library", retry, Images, CancellationToken.None)).Success);
+        });
+
+        Test("本地媒体库：首次防重回执保存失败后允许同一会话重试", async () =>
+        {
+            using var fixture = Video();
+            var index = Path.Combine(fixture.Metadata, "library-index.json");
+            var library = new LocalMediaLibrary(index);
+            var plan = Prepare(fixture, Movie());
+            Directory.CreateDirectory(index);
+
+            Assert.Throws<IOException>(() => library.ExecuteAsync("library", plan, Images, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.False(File.Exists(plan.Sidecars.Single().Path));
+            Assert.False(library.HasWriteAttempt("library", plan.Source.Path));
+            Directory.Delete(index);
+
+            Assert.True((await library.ExecuteAsync("library", plan, Images, CancellationToken.None)).Success);
+        });
+
+        Test("本地媒体库：等待图片时拒绝替换已确认的源视频", async () =>
+        {
+            using var fixture = Video();
+            var library = new LocalMediaLibrary(Path.Combine(fixture.Metadata, "library-index.json"));
+            var plan = Prepare(fixture, Movie() with { PosterUrl = "https://example.invalid/poster.jpg" });
+            Exception? replacementError = null;
+            var result = await library.ExecuteAsync("library", plan, (url, token) =>
+            {
+                try { File.Move(plan.Source.Path, plan.Source.Path + ".old"); }
+                catch (IOException error) { replacementError = error; }
+                if (replacementError is null) File.WriteAllText(plan.Source.Path, "replacement");
+                return Images(url, token);
+            }, CancellationToken.None);
+
+            Assert.True(result.Success, result.Summary);
+            Assert.True(replacementError is IOException, "入库后索引必须仍关联确认时的源文件对象");
+            Assert.Equal("video", File.ReadAllText(plan.Source.Path));
+            File.Move(plan.Source.Path, plan.Source.Path + ".renamed");
+        });
+
+        Test("本地媒体库：已写海报时只重试失败的背景图", async () =>
+        {
+            using var fixture = Video();
+            var library = new LocalMediaLibrary(Path.Combine(fixture.Metadata, "library-index.json"));
+            var metadata = Movie() with
+            {
+                PosterUrl = "https://example.invalid/poster.jpg",
+                BackdropUrl = "https://example.invalid/fanart.jpg"
+            };
+            var plan = Prepare(fixture, metadata);
+            var initial = await library.ExecuteAsync("library", plan, (url, token) => url == metadata.BackdropUrl
+                ? Task.FromException<byte[]>(new IOException("背景图暂不可用"))
+                : Images(url, token), CancellationToken.None);
+            var poster = plan.Sidecars.Single(item => item.Kind == LocalMediaOutputKind.Poster).Path;
+            var posterBytes = File.ReadAllBytes(poster);
+            Assert.False(initial.Success);
+            Assert.True(library.SetUserState("library", LocalMediaEntryArtwork.GroupKey(library.Entries.Single()), true, true));
+
+            var retry = library.IncompleteRetries("library").Single();
+            var requested = new List<string>();
+            var completed = await library.RetryIncompleteAsync(retry, metadata, (url, token) =>
+            {
+                requested.Add(url);
+                return Images(url, token);
+            }, CancellationToken.None);
+
+            Assert.True(completed.Success, completed.Summary);
+            Assert.True(requested.SequenceEqual([metadata.BackdropUrl]));
+            Assert.True(File.ReadAllBytes(poster).SequenceEqual(posterBytes));
+            var reloaded = new LocalMediaLibrary(library.FilePath).Entries.Single();
+            Assert.True(reloaded.Complete && reloaded.Watched && reloaded.Favorite);
+        });
+
+        Test("本地媒体库：补图在取得本轮 NFO 回执前取消时保留原入库条目", async () =>
+        {
+            using var fixture = Video();
+            using var cancellation = new CancellationTokenSource();
+            var library = new LocalMediaLibrary(Path.Combine(fixture.Metadata, "library-index.json"));
+            var metadata = Movie() with { PosterUrl = "https://example.invalid/poster.jpg" };
+            var plan = Prepare(fixture, metadata);
+            var initial = await library.ExecuteAsync("library", plan,
+                (_, _) => Task.FromException<byte[]>(new IOException("海报暂不可用")), CancellationToken.None);
+            Assert.False(initial.Success);
+            var entry = library.IncompleteRetries("library").Single();
+            Assert.True(library.SetUserState("library", LocalMediaEntryArtwork.GroupKey(entry), true, true));
+            var initialIndex = File.ReadAllText(library.FilePath);
+
+            var retry = LocalMediaOrganizer.PrepareRetry(entry, metadata, cancellation.Token);
+            var interruptible = new LocalMediaPlan(retry.Source, retry.VideoPath, retry.MetadataRoot, retry.Metadata,
+                new CancelBeforeSidecarWrite(retry.Sidecars, cancellation))
+            {
+                Snapshots = retry.Snapshots,
+                ReusedPaths = retry.ReusedPaths,
+                RequiredNfo = retry.RequiredNfo
+            };
+            var execute = typeof(LocalMediaLibrary).GetMethod("ExecuteAsync", BindingFlags.Instance | BindingFlags.NonPublic,
+                [typeof(string), typeof(LocalMediaPlan), typeof(Func<string, CancellationToken, Task<byte[]>>),
+                    typeof(CancellationToken), typeof(LocalMediaLibraryEntry)])!;
+            var cancelled = await (Task<LocalMediaResult>)execute.Invoke(library,
+                ["library", interruptible, (Func<string, CancellationToken, Task<byte[]>>)Images, cancellation.Token, entry])!;
+
+            Assert.True(cancelled.Cancelled);
+            Assert.True(cancelled.Items.Single() is { Kind: LocalMediaOutputKind.Video, Success: true },
+                "夹具必须在登记视频之后、产出本轮 NFO 回执之前取消");
+            var reloaded = new LocalMediaLibrary(library.FilePath);
+            Assert.True(reloaded.Entries.Single() is { IsInLibrary: true, Complete: false, Watched: true, Favorite: true },
+                "取消补图应保留已入库状态及用户偏好");
+            Assert.Equal(initialIndex, File.ReadAllText(library.FilePath));
+            Assert.True((await reloaded.RetryIncompleteAsync(reloaded.IncompleteRetries("library").Single(), metadata, Images,
+                CancellationToken.None)).Success);
+        });
+
+        Test("本地媒体库：库根目录更换后整剧只操作当前目录内的分集", async () =>
+        {
+            using var fixture = Video();
+            var newFile = fixture.Write("new-source/episode-2.mkv", "episode 2");
+            var newRoot = Path.GetDirectoryName(newFile)!;
+            var library = new LocalMediaLibrary(Path.Combine(fixture.Metadata, "library-index.json"));
+            var metadata = new LocalMediaMetadata("Series", 2020, LocalMediaType.Episode, "themoviedb", "100")
+            { Season = 1, Episode = 1, EpisodeId = "ep-1" };
+            Assert.True((await library.ExecuteAsync("library", Prepare(fixture, metadata), Images, CancellationToken.None)).Success);
+            var newSource = LocalMediaOrganizer.Scan(newRoot, true, CancellationToken.None).Single();
+            var newPlan = LocalMediaOrganizer.Prepare(newSource, fixture.Metadata, "Library",
+                metadata with { Episode = 2, EpisodeId = "ep-2" });
+            Assert.True((await library.ExecuteAsync("library", newPlan, Images, CancellationToken.None)).Success);
+
+            var current = library.Entries.Single(entry => string.Equals(entry.Source.Path, newPlan.Source.Path, StringComparison.OrdinalIgnoreCase));
+            var request = library.PrepareRemoval("library", [current], newRoot);
+            Assert.True(library.Remove(request).Success);
+            Assert.Equal(1, library.Entries.Single().Metadata.Episode);
+            Assert.True(File.Exists(newFile));
+        });
+
         Test("本地媒体库删除：确认后同路径替换文件不会被删除", () =>
         {
             var setup = IngestedLibrary();
@@ -168,11 +354,11 @@ public static class LocalMediaTests
             Assert.Contains("待核对", attempt["Message"]!.GetValue<string>());
         });
 
-        foreach (var (name, retry) in new (string Name, Action<LocalMediaLibrary> Retry)[]
+        foreach (var (name, retry) in new (string Name, Func<LocalMediaLibrary, IReadOnlyList<LocalMediaLibraryEntry>> Retry)[]
         {
-            ("旧格式图片自动重试", library => library.RetryBrokenArtwork("library")),
-            ("缺失人物自动重试", library => library.RetryMissingPeople("library")),
-            ("未完成项手动重试", library => library.RetryIncomplete("library"))
+            ("旧格式图片自动重试", library => library.LegacyArtworkRetries("library", includePeople: false)),
+            ("缺失人物自动重试", library => library.LegacyArtworkRetries("library", includePeople: true)),
+            ("未完成项手动重试", library => library.IncompleteRetries("library"))
         })
             foreach (var offline in new[] { false, true })
                 Test($"本地媒体库删除恢复：{name}保留{(offline ? "源目录离线" : "同路径替换文件")}待核对项并放开普通失败",
@@ -688,16 +874,15 @@ public static class LocalMediaTests
                 Assert.True(library.WasAttempted("lib", plan.Source.Path));
                 Assert.Equal("", library.Entries.Single().Metadata.People.Single().Id);
 
-                library.RetryMissingPeople("lib");
-                Assert.False(library.WasAttempted("lib", plan.Source.Path));
+                var candidate = library.LegacyArtworkRetries("lib", includePeople: true).Single();
+                Assert.True(library.WasAttempted("lib", plan.Source.Path));
 
                 var upgraded = old with
                 {
                     People = [new LocalMediaPerson("演员甲", "角色甲", false)
                         { Id = "101", ImageUrl = "https://image.tmdb.org/t/p/original/a.jpg" }]
                 };
-                var retry = Prepare(fixture, upgraded);
-                _ = library.ExecuteAsync("lib", retry, Images, CancellationToken.None).GetAwaiter().GetResult();
+                _ = library.RetryIncompleteAsync(candidate, upgraded, Images, CancellationToken.None).GetAwaiter().GetResult();
                 var entry = library.Entries.Single();
                 Assert.True(entry.Complete);
                 Assert.Equal("101", entry.Metadata.People.Single().Id);
@@ -705,8 +890,7 @@ public static class LocalMediaTests
                     Path.Combine("people", "101.jpg"), StringComparison.OrdinalIgnoreCase));
                 Assert.Equal("", entry.Metadata.People.Single().ImageUrl);
 
-                library.RetryMissingPeople("lib");
-                Assert.True(library.WasAttempted("lib", retry.Source.Path), "补过头像后不应再放开");
+                Assert.Equal(0, library.LegacyArtworkRetries("lib", includePeople: true).Count);
             }
             finally
             {
@@ -727,7 +911,7 @@ public static class LocalMediaTests
                 _ = library.ExecuteAsync("lib", plan, Images, CancellationToken.None).GetAwaiter().GetResult();
                 Assert.True(library.Entries.Single().Complete);
 
-                library.RetryMissingPeople("lib");
+                Assert.Equal(1, library.LegacyArtworkRetries("lib", includePeople: true).Count);
                 library.RecognitionFailed("lib", plan.Source.Path, "无法连接TMDB，请检查网络后重试。");
                 Assert.Equal(0, library.Issues.Count);
                 Assert.True(library.Entries.Single().Complete);
@@ -739,7 +923,7 @@ public static class LocalMediaTests
             }
         });
 
-        Test("本机索引：只放开未完成条目的重试记录", () =>
+        Test("本机索引：只补未完成条目并保留防重回执", () =>
         {
             using var fixture = Video();
             var index = Path.Combine(Path.GetTempPath(), "momoka-library-" + Guid.NewGuid().ToString("N"), "local-library.json");
@@ -753,14 +937,12 @@ public static class LocalMediaTests
                 Assert.True(library.WasAttempted("lib", plan.Source.Path));
                 Assert.False(library.Entries.Single().Complete);
 
-                library.RetryIncomplete("lib");
-                Assert.False(library.WasAttempted("lib", plan.Source.Path));
-
-                var retry = Prepare(fixture, metadata);
-                _ = library.ExecuteAsync("lib", retry, Images, CancellationToken.None).GetAwaiter().GetResult();
+                var candidate = library.IncompleteRetries("lib").Single();
+                Assert.True(library.WasAttempted("lib", plan.Source.Path));
+                _ = library.RetryIncompleteAsync(candidate, metadata, Images, CancellationToken.None).GetAwaiter().GetResult();
                 Assert.True(library.Entries.Single().Complete);
-                library.RetryIncomplete("lib");
-                Assert.True(library.WasAttempted("lib", retry.Source.Path));
+                Assert.Equal(0, library.IncompleteRetries("lib").Count);
+                Assert.True(library.WasAttempted("lib", plan.Source.Path));
             }
             finally
             {
@@ -784,11 +966,9 @@ public static class LocalMediaTests
                 Assert.False(library.Entries.Single().Complete);
                 Assert.True(library.WasAttempted("lib", plan.Source.Path));
 
-                library.RetryBrokenArtwork("lib");
-                Assert.False(library.WasAttempted("lib", plan.Source.Path));
-
-                var retry = Prepare(fixture, metadata);
-                _ = library.ExecuteAsync("lib", retry, Images, CancellationToken.None).GetAwaiter().GetResult();
+                var candidate = library.LegacyArtworkRetries("lib", includePeople: false).Single();
+                Assert.True(library.WasAttempted("lib", plan.Source.Path));
+                _ = library.RetryIncompleteAsync(candidate, metadata, Images, CancellationToken.None).GetAwaiter().GetResult();
                 Assert.True(library.Entries.Single().Complete);
             }
             finally
@@ -805,15 +985,16 @@ public static class LocalMediaTests
             try
             {
                 var library = new LocalMediaLibrary(index);
-                var plan = Prepare(fixture, Movie());
-                _ = library.ExecuteAsync("lib", plan, Images, CancellationToken.None).GetAwaiter().GetResult();
+                var metadata = Movie() with { PosterUrl = "https://example.invalid/poster.jpg" };
+                var plan = Prepare(fixture, metadata);
+                _ = library.ExecuteAsync("lib", plan, (_, _) => Task.FromException<byte[]>(new IOException("模拟图片失败")),
+                    CancellationToken.None).GetAwaiter().GetResult();
                 var entry = library.Entries.Single();
                 Assert.False(entry.Watched || entry.Favorite);
 
                 Assert.True(library.SetUserState("lib", LocalMediaEntryArtwork.GroupKey(entry), watched: true, favorite: true));
                 // 重试补写会用这一轮的新元数据重建条目；已看与收藏是用户状态，不能跟着清零。
-                library.RetryIncomplete("lib");
-                _ = library.ExecuteAsync("lib", Prepare(fixture, Movie()), Images, CancellationToken.None).GetAwaiter().GetResult();
+                _ = library.RetryIncompleteAsync(entry, metadata, Images, CancellationToken.None).GetAwaiter().GetResult();
                 Assert.True(library.Entries.Single().Watched && library.Entries.Single().Favorite);
                 var reopened = new LocalMediaLibrary(index);
                 var saved = reopened.Entries.Single();
@@ -1067,7 +1248,7 @@ public static class LocalMediaTests
     }
     private static LocalMediaPlan Prepare(MediaFiles files, LocalMediaMetadata metadata) =>
         LocalMediaOrganizer.Prepare(LocalMediaOrganizer.Scan(files.Source, true, CancellationToken.None).Single(), files.Metadata, "Library", metadata);
-    private static void AssertPendingRetryProtection(Action<LocalMediaLibrary> retry, bool offline)
+    private static void AssertPendingRetryProtection(Func<LocalMediaLibrary, IReadOnlyList<LocalMediaLibraryEntry>> retry, bool offline)
     {
         using var fixture = Video();
         fixture.Write("source/ordinary.mkv", "ordinary-video");
@@ -1115,12 +1296,12 @@ public static class LocalMediaTests
             Assert.True(reopened.WasAttempted("library", pendingPlan.Source.Path));
             Assert.True(reopened.WasAttempted("library", ordinaryPlan.Source.Path));
 
-            retry(reopened);
+            Assert.Equal(ordinaryId, retry(reopened).Single().Id);
 
             Assert.True(reopened.WasAttempted("library", pendingPlan.Source.Path), "重试不能清掉删除结果待核对的防重记录");
             Assert.True(reopened.HasWriteAttempt("library", pendingPlan.Source.Path));
             Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString(), "删除待核对状态和提示必须原样保留");
-            Assert.False(reopened.WasAttempted("library", ordinaryPlan.Source.Path), "普通失败条目仍须放开重试");
+            Assert.True(reopened.WasAttempted("library", ordinaryPlan.Source.Path), "普通失败条目仍须阻止无关扫描重复入库");
             Assert.Equal(2, reopened.Entries.Count);
             Assert.True(reopened.Entries.All(entry => entry.IsInLibrary && !entry.Complete));
             reopened.RecognitionFailed("library", pendingPlan.Source.Path, "模拟迟到的识别失败");
@@ -1130,7 +1311,7 @@ public static class LocalMediaTests
             if (offline) Directory.Move(offlineRoot, fixture.Source);
             var recovered = new LocalMediaLibrary(index);
             Assert.True(recovered.WasAttempted("library", pendingPlan.Source.Path), "目录恢复且索引重读后仍阻止自动重新入库");
-            Assert.False(recovered.WasAttempted("library", ordinaryPlan.Source.Path), "普通重试授权必须持久化");
+            Assert.True(recovered.WasAttempted("library", ordinaryPlan.Source.Path), "补写前保持原防重记录");
             var pendingBytes = File.ReadAllBytes(pendingPlan.Source.Path);
             var imageCalls = 0;
             var blocked = recovered.ExecuteAsync("library", pendingPlan, (_, _) =>
@@ -1146,12 +1327,12 @@ public static class LocalMediaTests
             Assert.Equal(pendingBefore, ReadAttempt(index, pendingPlan.Source.Path).ToJsonString());
             Assert.Equal(pendingId, recovered.Entries.Single(entry => entry.Source.Path == pendingPlan.Source.Path).Id);
 
-            var retryPlan = LocalMediaOrganizer.Prepare(ordinaryPlan.Source, fixture.Metadata, "Library", ordinaryPlan.Metadata with
+            var refresh = ordinaryPlan.Metadata with
             {
                 People = [new LocalMediaPerson("演员甲", "角色甲", false)
                     { Id = "101", ImageUrl = "https://image.tmdb.org/t/p/original/a.jpg" }]
-            });
-            var retried = recovered.ExecuteAsync("library", retryPlan, Images, CancellationToken.None).GetAwaiter().GetResult();
+            };
+            var retried = recovered.RetryIncompleteAsync(retry(recovered).Single(), refresh, Images, CancellationToken.None).GetAwaiter().GetResult();
             Assert.True(retried.Success, retried.Summary);
             Assert.True(recovered.Entries.Single(entry => entry.Id == ordinaryId).Complete);
             Assert.Equal("ordinary-video", File.ReadAllText(ordinaryPlan.Source.Path));
@@ -1209,6 +1390,21 @@ public static class LocalMediaTests
     private static byte[] Jpeg() => [255, 216, 255, 224, 0, 2, 255, 217];
     private static Task<byte[]> Images(string _, CancellationToken cancellation) => Task.FromResult(Jpeg());
     private static LocalMediaResult Execute(LocalMediaPlan plan) => LocalMediaOrganizer.ExecuteAsync(plan, Images, CancellationToken.None).GetAwaiter().GetResult();
+
+    private sealed class CancelBeforeSidecarWrite(IReadOnlyList<LocalMediaSidecar> sidecars, CancellationTokenSource cancellation)
+        : IReadOnlyList<LocalMediaSidecar>
+    {
+        private int _enumerations;
+        public int Count => sidecars.Count;
+        public LocalMediaSidecar this[int index] => sidecars[index];
+        public IEnumerator<LocalMediaSidecar> GetEnumerator()
+        {
+            // The organizer first verifies targets and prepares directories. The third pass writes sidecars.
+            if (++_enumerations == 3) cancellation.Cancel();
+            return sidecars.GetEnumerator();
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
 
     private sealed class MediaFiles : IDisposable
     {

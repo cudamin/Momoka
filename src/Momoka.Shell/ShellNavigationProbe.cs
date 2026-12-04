@@ -115,6 +115,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
             await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: ShellProbeSections.MoviePilot);
             await CaseAsync("本机整理：目录列表、逐行保存、宽窄预览与确认取消", LocalMediaAsync, 75, section: ShellProbeSections.LocalMedia);
+            await CaseAsync("本机整理：TMDB 连接失败、单集重试与确认入库", LocalMediaTmdbRetryAsync, 60, section: ShellProbeSections.LocalMedia);
+            await CaseAsync("本机整理：大量文件列表、需处理筛选与关闭重开", LocalMediaBulkManageAsync, 75, section: ShellProbeSections.LocalMedia);
             await CaseAsync("多个本地媒体库：目录事件自动入库、首页逐库入口", LocalLibrariesAsync, 90, section: ShellProbeSections.LocalMedia);
             await CaseAsync("电影/剧/季页连续缩放跨断点后布局稳定", DetailResizeAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);

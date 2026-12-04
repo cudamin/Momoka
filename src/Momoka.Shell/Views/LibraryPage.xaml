@@ -28,26 +28,6 @@
     Background="Transparent">
 
     <Page.Resources>
-        <Style x:Key="LibraryPillStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
-            <Setter Property="Height" Value="32" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
-            <Setter Property="Background" Value="{ThemeResource EgSurfaceHoverBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
-        <Style x:Key="LibraryTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
-            <Setter Property="Height" Value="28" />
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="Padding" Value="14,0" />
-            <Setter Property="CornerRadius" Value="{StaticResource EgPill28CornerRadius}" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
         <Style x:Key="RecentSearchButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -507,7 +487,7 @@
                         <!-- 标题栏收藏页聚合所有在线账号；两个及以上可收藏账号时给一颗筛选，选择留在返回栈里。 -->
                         <Button x:Uid="LibraryPage_FavoriteAccountButton"
                             x:Name="FavoriteAccountButton"
-                            Style="{StaticResource LibraryPillStyle}"
+                            Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.FavoriteAccountFilterVisibility, Mode=OneWay}"
                             ToolTipService.ToolTip="账号筛选"
                             AutomationProperties.Name="账号筛选">
@@ -543,7 +523,7 @@
                         <Button
                             x:Name="PlayAllButton"
                             MinHeight="32"
-                            Style="{StaticResource LibraryPillStyle}"
+                            Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.DirectPlayVisibility, Mode=OneWay}"
                 x:Uid="LibraryPage_PlayAllButton"
                             Command="{x:Bind ViewModel.PlayAllCommand}"
@@ -558,7 +538,7 @@
                         <Button
                             x:Name="PlayRandomButton"
                             MinHeight="32"
-                            Style="{StaticResource LibraryPillStyle}"
+                            Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.PlayRandomVisibility, Mode=OneWay}"
                 x:Uid="LibraryPage_PlayRandomButton"
                             Command="{x:Bind ViewModel.PlayRandomCommand}"
@@ -571,7 +551,7 @@
                             </StackPanel>
                         </Button>
 
-                        <Button x:Uid="LibraryPage_SortButton" x:Name="SortButton" Style="{StaticResource LibraryPillStyle}"
+                        <Button x:Uid="LibraryPage_SortButton" x:Name="SortButton" Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.SortFilterVisibility, Mode=OneWay}"
                             ToolTipService.ToolTip="排序" AutomationProperties.Name="排序">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -653,7 +633,7 @@
                              页内模态层的，这一块跟着它。 -->
                         <Button x:Uid="LibraryPage_FilterButton"
                             x:Name="FilterButton"
-                            Style="{StaticResource LibraryPillStyle}" Width="{x:Bind ViewModel.FilterButtonWidth, Mode=OneWay}" Padding="0"
+                            Style="{StaticResource EgLibraryPillStyle}" Width="{x:Bind ViewModel.FilterButtonWidth, Mode=OneWay}" Padding="0"
                             AutomationProperties.Name="筛选"
                             MinHeight="32"
                             Visibility="{x:Bind ViewModel.FilterVisibility, Mode=OneWay}"
@@ -681,7 +661,7 @@
                         <!-- Jellyfin list.html 的 btnViewSettings：竖排三点，tooltip「更多」。它开的是
                              viewSettings.template.html 那张设置 —— 图片类型六选一 + 显示标题 ——
                              电影／剧集库根仍用旁边的「布局」按钮。 -->
-                        <Button x:Uid="LibraryPage_JellyfinMoreButton" x:Name="JellyfinMoreButton" Style="{StaticResource LibraryPillStyle}"
+                        <Button x:Uid="LibraryPage_JellyfinMoreButton" x:Name="JellyfinMoreButton" Style="{StaticResource EgLibraryPillStyle}"
                             Width="32" Padding="0" HorizontalContentAlignment="Center"
                             Visibility="{x:Bind ViewModel.JellyfinMoreVisibility, Mode=OneWay}"
                             ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">
@@ -713,7 +693,7 @@
                         </Button>
                         <!-- 飞牛布局按原生页面裁剪：其他库和目录可选列表，电影/电视只选横竖海报。
                              Emby 的分组和显示字段对飞牛接口无效，因此保留独立布局菜单。 -->
-                        <Button x:Uid="LibraryPage_FnNasLayoutButton" x:Name="FnNasLayoutButton" Style="{StaticResource LibraryPillStyle}"
+                        <Button x:Uid="LibraryPage_FnNasLayoutButton" x:Name="FnNasLayoutButton" Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.LayoutVisibility, Mode=OneWay}"
                             ToolTipService.ToolTip="布局" AutomationProperties.Name="布局">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -740,7 +720,7 @@
                         <!-- Jellyfin Web's 「视图」 button. It replaces Emby's gear on a Jellyfin library:
                              the gear's grouping and field switches are Emby settings, and Jellyfin offers
                              a fixed list of layout shapes per tab instead. -->
-                        <Button x:Uid="LibraryPage_JellyfinLayoutButton" x:Name="JellyfinLayoutButton" Style="{StaticResource LibraryPillStyle}"
+                        <Button x:Uid="LibraryPage_JellyfinLayoutButton" x:Name="JellyfinLayoutButton" Style="{StaticResource EgLibraryPillStyle}"
                             Visibility="{x:Bind ViewModel.JellyfinLayoutVisibility, Mode=OneWay}"
                             ToolTipService.ToolTip="布局" AutomationProperties.Name="布局">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -768,7 +748,7 @@
                              子菜单由它接手 —— 那三档只是网页端七档里的三档，图像大小和显示字段也没有入口。
                              打开的是本页盖上来的一块面板（网页端也是个模态框），不是浮层：浮层是亚克力的，
                              卡片墙会从面板底下透上来。 -->
-                        <Button x:Uid="LibraryPage_LibrarySettingsButton" x:Name="LibrarySettingsButton" Style="{StaticResource LibraryPillStyle}"
+                        <Button x:Uid="LibraryPage_LibrarySettingsButton" x:Name="LibrarySettingsButton" Style="{StaticResource EgLibraryPillStyle}"
                             Width="32" Padding="0" ToolTipService.ToolTip="设置" AutomationProperties.Name="设置"
                             Click="OnSettingsClicked"
                             Visibility="{x:Bind ViewModel.SettingsVisibility, Mode=OneWay}">

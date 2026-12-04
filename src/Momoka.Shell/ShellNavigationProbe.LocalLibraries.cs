@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
@@ -40,6 +41,8 @@ internal sealed partial class ShellNavigationProbe
         var sourceMixed = Path.Combine(root, "mixed");
         Directory.CreateDirectory(sourceA); Directory.CreateDirectory(sourceB); Directory.CreateDirectory(sourceMixed);
         await File.WriteAllTextAsync(Path.Combine(sourceA, "Example.2026.mkv"), "existing fake media");
+        await File.WriteAllTextAsync(Path.Combine(sourceMixed, "Sample.2026.mkv"), "mixed fake movie");
+        await File.WriteAllTextAsync(Path.Combine(sourceMixed, "Example.S01E02.mkv"), "mixed fake episode");
         var dispatcher = new UiDispatcher(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()!);
         using var coordinator = new LocalLibraryCoordinator(fixture.SettingsService, PassthroughSecretProtector.Instance,
             fixture.Services.GetRequiredService<MoviePilotService>(), new AppPaths(root), dispatcher);
@@ -49,7 +52,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.EnableImmersive = false;
         await coordinator.SaveAsync(new() { Id = "movies", Name = "本地电影", SourceDirectory = sourceA, ContentType = LocalMediaLibraryType.Movies, MonitorEnabled = true });
         await coordinator.SaveAsync(new() { Id = "series", Name = "本地剧集", SourceDirectory = sourceB, ContentType = LocalMediaLibraryType.Series, MonitorEnabled = true });
-        await coordinator.SaveAsync(new() { Id = "mixed", Name = "本地混合", SourceDirectory = sourceMixed, ContentType = LocalMediaLibraryType.Mixed });
+        await coordinator.SaveAsync(new() { Id = "mixed", Name = "本地混合", SourceDirectory = sourceMixed, ContentType = LocalMediaLibraryType.Mixed, MonitorEnabled = true });
         var shell = new ShellPage();
         shell.Attach(services);
         Field(shell, "_window", _window);
@@ -93,15 +96,25 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => moviesPage.ViewModel.Groups.Count == 1);
             await LayoutAsync(moviesPage);
             Require(moviesPage.ViewModel.Groups.Single().IsMovie, "电影库的作品卡没有按本机条目出现");
-            var movieTabs = Get<SelectorBar>(moviesPage, "LocalLibraryTabs");
-            Require(movieTabs.Visibility == Visibility.Visible
-                && movieTabs.Items.OfType<SelectorBarItem>().Select(item => item.Tag as string)
-                    .SequenceEqual(["movies", "favorites", "genres"])
-                && movieTabs.Items.OfType<SelectorBarItem>().Select(item => item.Text)
-                    .SequenceEqual(["电影", "我的最爱", "类型"]),
-                "电影库实页分类栏目或顺序不符合 Jellyfin 风格");
-            Require(FrameworkElementAutomationPeer.CreatePeerForElement(movieTabs)?.GetName() == "本地媒体库分类",
-                "分类栏没有可访问名称");
+            CheckLocalLibraryToolbar(moviesPage);
+            var movieTabs = Get<WrapRow>(moviesPage, "LocalLibraryTabs");
+            CheckLocalLibraryTabs(movieTabs, ["movies", "recommended", "favorites", "genres"],
+                ["电影", "建议", "我的最爱", "类型"]);
+            Require(!moviesPage.ViewModel.ShowThumbnails && HasLocalArtworkShape(moviesPage, wide: false),
+                "电影库没有默认画竖海报");
+            var movieLayout = Get<Button>(moviesPage, "LocalLibraryLayout");
+            await ChooseLocalLibraryOptionAsync(movieLayout, "封面图", "缩略图");
+            await UntilAsync(() => moviesPage.ViewModel.ShowThumbnails && HasLocalArtworkShape(moviesPage, wide: true));
+            await SaveProbeScreenAsync("local-libraries-movies-thumbnail-screen.png");
+            await ChooseLocalLibraryOptionAsync(movieLayout, "缩略图", "封面图");
+            await UntilAsync(() => !moviesPage.ViewModel.ShowThumbnails && HasLocalArtworkShape(moviesPage, wide: false));
+            SelectTab(movieTabs, "recommended");
+            await UntilAsync(() => moviesPage.ViewModel.SelectedBrowseTabKey == "recommended"
+                && moviesPage.ViewModel.Groups.Count == 1);
+            await LayoutAsync(moviesPage);
+            Require(Get<ItemsView>(moviesPage, "LocalLibraryGroups").Visibility == Visibility.Visible
+                && moviesPage.ViewModel.Groups.Single().Title == "示例电影",
+                "从电影库的建议标签未看到本机电影");
             SelectTab(movieTabs, "genres");
             await UntilAsync(() => moviesPage.ViewModel.BrowseMode == LocalLibraryBrowseMode.Genres
                 && moviesPage.ViewModel.BrowseFacetOptions.Any(facet => facet.Value == "动作"));
@@ -134,32 +147,44 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => moviesPage.ViewModel.SelectedBrowseTabKey == "movies"
                 && moviesPage.ViewModel.Groups.Count == 1);
             Require(moviesPage.ViewModel.SelectedBrowseFacet is null, "返回全部电影时仍保留旧题材下钻");
-            await moviesPage.ViewModel.ToggleFavoriteAsync(moviesPage.ViewModel.Groups.Single());
-            Require(moviesPage.ViewModel.Groups.Single().Favorite, "电影卡片收藏没有即时更新本机索引");
+            var movieGroup = moviesPage.ViewModel.Groups.Single();
+            var movieMenu = await OpenLocalGroupMenuAsync(moviesPage, movieGroup);
+            CheckLocalGroupMenu(movieMenu, "详细信息", "加入收藏");
+            Require(!movieMenu.Any(item => item.Text == "打开所属剧集"), "电影菜单显示了分集专用入口");
+            await SaveProbeScreenAsync("local-libraries-movie-menu-screen.png", OpenMenuPopup());
+            Invoke(movieMenu.Single(item => item.Text == "加入收藏"));
+            await UntilAsync(() => moviesPage.ViewModel.Groups.Single().Favorite
+                && coordinator.EntriesFor("movies").Single().Favorite && !LocalMenuItems(moviesPage).Any());
             SelectTab(movieTabs, "favorites");
             await UntilAsync(() => moviesPage.ViewModel.SelectedBrowseTabKey == "favorites"
                 && moviesPage.ViewModel.Groups.Count == 1);
             Require(moviesPage.ViewModel.Groups.Single().Favorite, "我的最爱分类没有显示刚收藏的电影");
-            await moviesPage.ViewModel.ToggleFavoriteAsync(moviesPage.ViewModel.Groups.Single());
-            Require(moviesPage.ViewModel.Groups.Count == 0 && moviesPage.ViewModel.Empty,
-                "取消收藏后作品没有从我的最爱分类即时移除");
+            movieMenu = await OpenLocalGroupMenuAsync(moviesPage, moviesPage.ViewModel.Groups.Single());
+            Invoke(movieMenu.Single(item => item.Text == "取消收藏"));
+            await UntilAsync(() => moviesPage.ViewModel.Groups.Count == 0 && moviesPage.ViewModel.Empty
+                && !coordinator.EntriesFor("movies").Single().Favorite && !LocalMenuItems(moviesPage).Any());
             SelectTab(movieTabs, "movies");
             await UntilAsync(() => moviesPage.ViewModel.SelectedBrowseTabKey == "movies"
                 && moviesPage.ViewModel.Groups.Count == 1);
             await SaveProbeScreenAsync("local-libraries-movies-screen.png");
+            movieMenu = await OpenLocalGroupMenuAsync(moviesPage, moviesPage.ViewModel.Groups.Single());
+            Invoke(movieMenu.Single(item => item.Text == "详细信息"));
+            await UntilAsync(() => shell.Pages.Content is DetailPage detail && detail.ViewModel.IsLocal
+                && detail.ViewModel.Title == "示例电影" && detail.ViewModel.IsReady);
             shell.GoTo("local-library:series");
             await UntilAsync(() => shell.Pages.Content is LocalLibraryPage page && page.ViewModel.Groups.Count == 1);
             var seriesPage = (LocalLibraryPage)shell.Pages.Content;
             await LayoutAsync(seriesPage);
+            CheckLocalLibraryToolbar(seriesPage);
             var seriesGroup = seriesPage.ViewModel.Groups.Single();
-            var seriesTabs = Get<SelectorBar>(seriesPage, "LocalLibraryTabs");
-            Require(seriesTabs.Visibility == Visibility.Visible
-                && seriesTabs.Items.OfType<SelectorBarItem>().Select(item => item.Tag as string)
-                    .SequenceEqual(["shows", "genres", "studios", "episodes"])
-                && seriesTabs.Items.OfType<SelectorBarItem>().Select(item => item.Text)
-                    .SequenceEqual(["节目", "类型", "制片发行商", "剧集"]),
-                "剧集库实页分类栏目或顺序不符合 Jellyfin 风格");
+            var seriesTabs = Get<WrapRow>(seriesPage, "LocalLibraryTabs");
+            CheckLocalLibraryTabs(seriesTabs, ["shows", "recommended", "genres", "studios", "episodes"],
+                ["节目", "建议", "类型", "制片发行商", "剧集"]);
             Require(seriesGroup.IsSeries && seriesGroup.Entries.Count == 2, "剧集库没有把同一部作品聚成一张卡");
+            SelectTab(seriesTabs, "recommended");
+            await UntilAsync(() => seriesPage.ViewModel.SelectedBrowseTabKey == "recommended"
+                && seriesPage.ViewModel.Groups.Count == 1);
+            Require(seriesPage.ViewModel.Groups.Single().IsSeries, "剧集建议页未按整部作品显示");
             SelectTab(seriesTabs, "genres");
             await UntilAsync(() => seriesPage.ViewModel.BrowseMode == LocalLibraryBrowseMode.Genres
                 && seriesPage.ViewModel.BrowseFacetOptions.Any(facet => facet.Value == "剧情"));
@@ -213,6 +238,29 @@ internal sealed partial class ShellNavigationProbe
                 && seriesPage.ViewModel.Groups.Count == 2);
             Require(seriesPage.ViewModel.Groups.All(group => group.IsEpisodeItem && group.Entries.Count == 1),
                 "剧集分类没有切为逐集卡片");
+            await LayoutAsync(seriesPage);
+            Require(Get<Button>(seriesPage, "LocalLibraryLayout").Visibility == Visibility.Collapsed
+                && HasLocalArtworkShape(seriesPage, wide: true), "分集固定显示横图时仍提供布局，或分集图没有画成横图");
+            var episodeFilter = Get<Button>(seriesPage, "LocalLibraryFilter");
+            await ChooseLocalLibraryOptionAsync(episodeFilter, "全部", "已观看");
+            await UntilAsync(() => seriesPage.ViewModel.Groups.Count == 0 && seriesPage.ViewModel.Empty);
+            await ChooseLocalLibraryOptionAsync(episodeFilter, "已观看", "全部");
+            await UntilAsync(() => seriesPage.ViewModel.Groups.Count == 2 && !seriesPage.ViewModel.Empty);
+            await ChooseLocalLibraryOptionAsync(Get<Button>(seriesPage, "LocalLibrarySort"), "名称", "加入日期");
+            await UntilAsync(() => seriesPage.ViewModel.SortKey == "added"
+                && seriesPage.ViewModel.Groups.Select(group => group.AddedAt)
+                    .SequenceEqual(seriesPage.ViewModel.Groups.Select(group => group.AddedAt).OrderDescending()));
+            var episodeMenu = await OpenLocalGroupMenuAsync(seriesPage, seriesPage.ViewModel.Groups[0]);
+            CheckLocalGroupMenu(episodeMenu, "打开所属剧集", "标为已播放");
+            Invoke(episodeMenu.Single(item => item.Text == "打开所属剧集"));
+            await UntilAsync(() => shell.Pages.Content is DetailPage detail && detail.ViewModel.IsLocal
+                && detail.ViewModel.Title == "示例剧集" && detail.ViewModel.ShownEpisodes.Count == 2);
+            shell.GoTo("local-library:series");
+            await UntilAsync(() => shell.Pages.Content is LocalLibraryPage page
+                && page.ViewModel.Title == "本地剧集" && page.ViewModel.IsReady);
+            seriesPage = (LocalLibraryPage)shell.Pages.Content;
+            seriesTabs = Get<WrapRow>(seriesPage, "LocalLibraryTabs");
+            await LayoutAsync(seriesPage);
             SelectTab(seriesTabs, "shows");
             await UntilAsync(() => seriesPage.ViewModel.SelectedBrowseTabKey == "shows"
                 && seriesPage.ViewModel.Groups.Count == 1);
@@ -249,14 +297,24 @@ internal sealed partial class ShellNavigationProbe
                 && CardFocused() && actions.Visibility == Visibility.Visible);
             await LayoutAsync(seriesPage);
             await SaveProbeScreenAsync("local-libraries-series-actions-screen.png");
+            Invoke(more);
+            await UntilAsync(() => LocalMenuItems(seriesPage).Any(item => item.Text == "打开"));
+            var seriesMenu = LocalMenuItems(seriesPage).ToArray();
+            CheckLocalGroupMenu(seriesMenu, "打开", "标为已播放");
+            Require(!seriesMenu.Any(item => item.Text is "详细信息" or "打开所属剧集"), "整部剧集菜单显示了电影或分集专用入口");
+            await SaveProbeScreenAsync("local-libraries-series-menu-screen.png", OpenMenuPopup());
+            Invoke(seriesMenu.Single(item => item.Text == "标为已播放"));
+            await UntilAsync(() => coordinator.EntriesFor("series").All(entry => entry.Watched)
+                && !LocalMenuItems(seriesPage).Any());
+            await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(container.XamlRoot), more));
             var fileSnapshot = coordinator.EntriesFor("series").Select(entry => entry.Source.Path).Order(StringComparer.Ordinal).ToArray();
             foreach (var command in new[] { "移出媒体库", "删除本地文件" })
             {
                 Require(more.Focus(FocusState.Keyboard), "打开菜单前更多按钮不能取得键盘焦点：" + command + "；" + FocusStateText());
                 Invoke(more);
-                await UntilAsync(() => MenuItems().Any(item => item.Text == "移出媒体库")
-                    && MenuItems().Any(item => item.Text == "删除本地文件"));
-                var action = MenuItems().Single(item => item.Text == command);
+                await UntilAsync(() => LocalMenuItems(seriesPage).Any(item => item.Text == "移出媒体库")
+                    && LocalMenuItems(seriesPage).Any(item => item.Text == "删除本地文件"));
+                var action = LocalMenuItems(seriesPage).Single(item => item.Text == command);
                 Require(action.Focus(FocusState.Keyboard), "删除相关菜单项不能取得键盘焦点：" + command);
                 Invoke(action);
                 await UntilAsync(() => Dialogs().Any(dialog => dialog.Title?.ToString() == command));
@@ -267,7 +325,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(actions.Visibility == Visibility.Visible && actions.Opacity == 1,
                     "确认打开时卡片操作层被收起：" + command + "；" + FocusStateText());
                 Invoke(Descendants(confirm).OfType<Button>().Single(button => button.Name == "CloseButton"));
-                await UntilAsync(() => !Dialogs().Any() && !MenuItems().Any());
+                await UntilAsync(() => !Dialogs().Any() && !LocalMenuItems(seriesPage).Any());
                 // 不手工 Focus/点亮：必须由正式页面在异步确认取消之后恢复原生焦点。
                 await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(container.XamlRoot), more)
                     && CardFocused() && actions.Visibility == Visibility.Visible && actions.Opacity == 1);
@@ -276,16 +334,17 @@ internal sealed partial class ShellNavigationProbe
                 Require(coordinator.EntriesFor("series").Select(entry => entry.Source.Path).Order(StringComparer.Ordinal).SequenceEqual(fileSnapshot)
                     && fileSnapshot.All(File.Exists), "取消确认改变了本地索引或源文件：" + command);
             }
-            var leaveCard = Get<AppBarButton>(seriesPage, "LocalLibraryRefresh");
+            var leaveCard = Get<Button>(seriesPage, "LocalLibrarySort");
+            await SettleAsync();
             Require(leaveCard.Focus(FocusState.Keyboard), "离焦目标不能接受键盘焦点");
-            await UntilAsync(() => !CardFocused() && actions.Visibility == Visibility.Collapsed && actions.Opacity == 0);
-            await seriesPage.ViewModel.ToggleWatchedAsync(seriesGroup);
+            await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(container.XamlRoot), leaveCard) && !CardFocused());
             var watchedEntries = coordinator.EntriesFor("series");
             Require(seriesGroup.Watched && watchedEntries.All(entry => entry.Watched),
                 $"封面已看没有写入本机索引：卡片={seriesGroup.Watched}，索引={string.Join(", ", watchedEntries.Select(entry => $"{entry.Metadata.MediaType}/{entry.Metadata.MediaSource}/{entry.Metadata.MediaId}:{entry.Metadata.Season}/{entry.Metadata.Episode}={entry.Watched}"))}");
             await seriesPage.ViewModel.ToggleFavoriteAsync(seriesGroup);
             Require(seriesGroup.Favorite && coordinator.EntriesFor("series").All(entry => entry.Favorite), "封面收藏没有写入本机索引");
-            await seriesPage.ViewModel.OpenAsync(seriesGroup);
+            seriesMenu = await OpenLocalGroupMenuAsync(seriesPage, seriesGroup);
+            Invoke(seriesMenu.Single(item => item.Text == "打开"));
             await UntilAsync(() => shell.Pages.Content is DetailPage detail && detail.ViewModel.IsLocal);
             var localDetail = (DetailPage)shell.Pages.Content;
             await UntilAsync(() => localDetail.ViewModel.PlayTarget is not null && localDetail.ViewModel.ShownEpisodes.Count == 2
@@ -310,18 +369,10 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Pages.Content is LocalLibraryPage page && page.ViewModel.Title == "本地混合"
                 && page.ViewModel.IsReady);
             var mixedPage = (LocalLibraryPage)shell.Pages.Content;
-            await LayoutAsync(mixedPage);
-            var mixedTabsHost = Get<SelectorBar>(mixedPage, "LocalLibraryTabs").Parent as FrameworkElement;
-            Require(mixedPage.ViewModel.ContentType == LocalMediaLibraryType.Mixed
-                && mixedPage.ViewModel.BrowseTabs.Count == 0
-                && mixedTabsHost is { Visibility: Visibility.Collapsed },
-                "混合内容库仍显示电影／剧集分类栏");
-            await SaveProbeScreenAsync("local-libraries-mixed-screen.png");
+            await CheckMixedLocalLibraryAsync(mixedPage);
             await coordinator.StopAsync();
             Require(server.Writes == 0, "自动本机整理向服务器提交了写操作");
 
-            IEnumerable<MenuFlyoutItem> MenuItems() => VisualTreeHelper.GetOpenPopupsForXamlRoot(seriesPage.XamlRoot)
-                .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>();
             IEnumerable<ContentDialog> Dialogs() => VisualTreeHelper.GetOpenPopupsForXamlRoot(seriesPage.XamlRoot)
                 .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>();
         }
@@ -331,6 +382,77 @@ internal sealed partial class ShellNavigationProbe
             shell.Shutdown();
             _root.Children.Remove(shell);
             _window.TopMost = topMost;
+        }
+    }
+
+    private async Task CheckMixedLocalLibraryAsync(LocalLibraryPage page)
+    {
+        await UntilAsync(() => page.ViewModel.Groups.Count == 2, attempts: 240);
+        await LayoutAsync(page);
+        CheckLocalLibraryToolbar(page);
+        var movie = page.ViewModel.Groups.Single(group => group.IsMovie);
+        var series = page.ViewModel.Groups.Single(group => group.IsSeries && !group.IsEpisodeItem);
+        Require(page.ViewModel.ContentType == LocalMediaLibraryType.Mixed
+            && page.ViewModel.BrowseTabs.Count == 0
+            && Get<WrapRow>(page, "LocalLibraryTabs").Parent is FrameworkElement { Visibility: Visibility.Collapsed }
+            && Get<Button>(page, "LocalLibraryLayout").Visibility == Visibility.Collapsed,
+            "混合内容库仍显示电影／剧集分类栏或单独的布局按钮");
+
+        var more = Get<Button>(page, "LocalLibraryMore");
+        Require(more.Visibility == Visibility.Visible && more.ActualWidth > 0
+            && AutomationProperties.GetName(more) == "更多" && more.Focus(FocusState.Keyboard),
+            "混合内容库更多按钮不可操作");
+        if (more.Flyout is not Flyout menu)
+            throw new InvalidOperationException("混合内容库更多按钮缺少原生浮层");
+        Invoke(more);
+        await UntilAsync(() => menu.IsOpen);
+        var poster = Get<RadioButton>(page, "LocalLibraryPosterImage");
+        var thumbnail = Get<RadioButton>(page, "LocalLibraryThumbnailImage");
+        var showTitle = Get<CheckBox>(page, "LocalLibraryShowTitle");
+        await UntilAsync(() => poster.IsLoaded && thumbnail.IsLoaded && showTitle.IsLoaded);
+        Require(poster.IsChecked == true && thumbnail.IsChecked == false && showTitle.IsChecked == true
+            && HasLocalArtworkShape(page, wide: false) && CaptionsHaveVisibility(Visibility.Visible),
+            "混合内容库没有以竖海报和标题初始化");
+        await SaveProbeScreenAsync("local-libraries-mixed-more-screen.png", OpenMenuPopup());
+        SelectImage(thumbnail);
+        await UntilAsync(() => menu.IsOpen && thumbnail.IsChecked == true
+            && page.ViewModel.ShowThumbnails && HasLocalArtworkShape(page, wide: true));
+        var titleToggle = new CheckBoxAutomationPeer(showTitle).GetPattern(PatternInterface.Toggle) as IToggleProvider;
+        Require(titleToggle is not null, "显示标题缺少 UI Automation 切换模式");
+        titleToggle!.Toggle();
+        await UntilAsync(() => menu.IsOpen && !page.ViewModel.ShowTitles && CaptionsHaveVisibility(Visibility.Collapsed));
+        await SaveProbeScreenAsync("local-libraries-mixed-thumbnail-screen.png", OpenMenuPopup());
+        titleToggle.Toggle();
+        SelectImage(poster);
+        await UntilAsync(() => menu.IsOpen && page.ViewModel.ShowTitles && !page.ViewModel.ShowThumbnails
+            && CaptionsHaveVisibility(Visibility.Visible) && HasLocalArtworkShape(page, wide: false));
+        menu.Hide();
+        await UntilAsync(() => !menu.IsOpen);
+        await SaveProbeScreenAsync("local-libraries-mixed-screen.png");
+
+        var movieMenu = await OpenLocalGroupMenuAsync(page, movie);
+        CheckLocalGroupMenu(movieMenu, "详细信息", "加入收藏");
+        Require(!movieMenu.Any(item => item.Text == "打开所属剧集"), "混合库电影出现分集专用入口");
+        Invoke(movieMenu.Single(item => item.Text == "加入收藏"));
+        await UntilAsync(() => movie.Favorite && !series.Favorite && !LocalMenuItems(page).Any());
+        var seriesMenu = await OpenLocalGroupMenuAsync(page, series);
+        CheckLocalGroupMenu(seriesMenu, "打开", "标为已播放");
+        Require(!seriesMenu.Any(item => item.Text is "详细信息" or "打开所属剧集"), "混合库整部剧集出现电影或分集专用入口");
+        Invoke(seriesMenu.Single(item => item.Text == "标为已播放"));
+        await UntilAsync(() => series.Watched && !movie.Watched && !LocalMenuItems(page).Any());
+
+        bool CaptionsHaveVisibility(Visibility visibility)
+        {
+            var captions = Descendants(page).OfType<ItemContainer>().Where(item => item.Tag is LocalLibraryGroup)
+                .Select(item => item.FindName("GroupCaption")).OfType<FrameworkElement>().ToArray();
+            return captions.Length == 2 && captions.All(caption => caption.Visibility == visibility);
+        }
+
+        static void SelectImage(RadioButton option)
+        {
+            var provider = new RadioButtonAutomationPeer(option).GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider;
+            Require(provider is not null, "图片样式缺少 UI Automation 单选模式");
+            provider!.Select();
         }
     }
 
@@ -372,12 +494,100 @@ internal sealed partial class ShellNavigationProbe
         await LayoutAsync(page);
     }
 
-    private static void SelectTab(SelectorBar tabs, string key)
+    private static void CheckLocalLibraryTabs(WrapRow tabs, string[] keys, string[] labels)
     {
-        var item = tabs.Items.OfType<SelectorBarItem>().Single(candidate => candidate.Tag as string == key);
-        var peer = new SelectorBarItemAutomationPeer(item);
-        Require(peer.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider, "分类项没有 UI Automation 选择模式：" + key);
-        ((ISelectionItemProvider)peer.GetPattern(PatternInterface.SelectionItem)).Select();
+        var buttons = tabs.Children.OfType<ToggleButton>().ToArray();
+        Require(tabs.Visibility == Visibility.Visible && tabs.ActualWidth > 0
+            && buttons.Select(button => button.Tag as string).SequenceEqual(keys)
+            && buttons.Select(button => button.Content as string).SequenceEqual(labels)
+            && buttons[0].IsChecked == true
+            && buttons.All(button => button.IsLoaded && button.Visibility == Visibility.Visible),
+            "本地库未显示应有的 Jellyfin 风格栏目，或出现了预告片");
+        Require(AutomationProperties.GetName(tabs) == "本地媒体库分类", "分类栏没有可访问名称");
+    }
+
+    private static void CheckLocalLibraryToolbar(LocalLibraryPage page)
+    {
+        var toolbar = Get<WrapRow>(page, "LocalLibraryToolbar");
+        Require(!Descendants(toolbar).OfType<FrameworkElement>().Any(element =>
+            element.Name is "LocalLibraryRefresh" or "LocalLibraryOpenSource"
+            || AutomationProperties.GetName(element) is "刷新媒体库" or "打开源目录"),
+            "本地库顶部工具栏仍出现刷新媒体库或打开源目录");
+    }
+
+    private static void SelectTab(WrapRow tabs, string key)
+    {
+        var tab = tabs.Children.OfType<ToggleButton>().Single(candidate => candidate.Tag as string == key);
+        var toggle = new ToggleButtonAutomationPeer(tab).GetPattern(PatternInterface.Toggle) as IToggleProvider;
+        Require(toggle is not null, "分类项没有 UI Automation 切换模式：" + key);
+        if (tab.IsChecked != true) toggle!.Toggle();
+        Require(tab.IsChecked == true, "点击分类没有更新选中状态：" + key);
+    }
+
+    private static bool HasLocalArtworkShape(LocalLibraryPage page, bool wide)
+    {
+        var artwork = Descendants(page).OfType<ItemContainer>()
+            .Select(item => item.FindName("GroupPoster")).OfType<Grid>().FirstOrDefault();
+        return artwork is { ActualWidth: > 0, ActualHeight: > 0 }
+            && (wide ? artwork.ActualWidth > artwork.ActualHeight : artwork.ActualWidth < artwork.ActualHeight);
+    }
+
+    private static async Task ChooseLocalLibraryOptionAsync(Button button, string previous, string next)
+    {
+        Require(button.Visibility == Visibility.Visible && button.ActualWidth > 0 && button.Focus(FocusState.Keyboard),
+            "本地库工具栏入口不可操作：" + button.Name);
+        if (button.Flyout is not MenuFlyout menu)
+            throw new InvalidOperationException("本地库工具栏按钮缺少原生菜单：" + button.Name);
+        await LayoutAsync(button);
+        menu.ShowAt(button);
+        await UntilAsync(() => menu.IsOpen, attempts: 160);
+        var choices = menu.Items.OfType<RadioMenuFlyoutItem>().ToArray();
+        Require(choices.Count(choice => choice.IsChecked) == 1
+            && choices.Single(choice => choice.IsChecked).Text == previous,
+            $"本地库工具栏未勾选当前设置：{button.Name} / {previous}，实际 {string.Join('，', choices.Select(choice => $"{choice.Text}={choice.IsChecked}"))}");
+        var nextChoice = choices.Single(choice => choice.Text == next);
+        await LayoutAsync(nextChoice);
+        await UntilAsync(() => nextChoice.IsLoaded && nextChoice.ActualWidth > 0 && nextChoice.Focus(FocusState.Keyboard));
+        var peer = FrameworkElementAutomationPeer.CreatePeerForElement(nextChoice);
+        Require(peer?.GetPattern(PatternInterface.Toggle) is IToggleProvider && !peer.IsOffscreen(),
+            "本地库菜单项缺少可见的 UI Automation 单选模式：" + next);
+        new MenuFlyoutItemAutomationPeer(nextChoice).Invoke();
+        try
+        {
+            await UntilAsync(() => !menu.IsOpen, attempts: 160);
+        }
+        catch (TimeoutException error)
+        {
+            throw new InvalidOperationException($"本地库菜单未关闭：{button.Name} / {next}，勾选={nextChoice.IsChecked}", error);
+        }
+    }
+
+    private static IEnumerable<MenuFlyoutItem> LocalMenuItems(FrameworkElement page) =>
+        VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
+            .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>();
+
+    private static async Task<MenuFlyoutItem[]> OpenLocalGroupMenuAsync(LocalLibraryPage page, LocalLibraryGroup group)
+    {
+        await LayoutAsync(page);
+        var container = Descendants(page).OfType<ItemContainer>()
+            .Single(item => ReferenceEquals(item.Tag, group));
+        if (container.FindName("GroupMore") is not Button more || container.FindName("GroupActions") is not StackPanel actions)
+            throw new InvalidOperationException("真实作品卡缺少更多按钮或操作层");
+        Require(container.Focus(FocusState.Keyboard), "作品卡不能接受键盘焦点");
+        await UntilAsync(() => actions.Visibility == Visibility.Visible);
+        Require(more.Focus(FocusState.Keyboard), "作品更多按钮不能接受键盘焦点");
+        Invoke(more);
+        await UntilAsync(() => LocalMenuItems(page).Any(item => item.Text == "移出媒体库"));
+        return LocalMenuItems(page).ToArray();
+    }
+
+    private static void CheckLocalGroupMenu(MenuFlyoutItem[] menu, string openLabel, string stateLabel)
+    {
+        var labels = menu.Select(item => item.Text).ToArray();
+        Require(labels.Contains(openLabel) && labels.Contains(stateLabel)
+            && !labels.Any(label => label.Contains("下载", StringComparison.Ordinal)
+                || label.Contains("转码", StringComparison.Ordinal)),
+            "本机作品更多菜单缺少当前类型的适用动作，或包含下载／转码：" + string.Join(", ", labels));
     }
 
     private static void Invoke(FrameworkElement control)

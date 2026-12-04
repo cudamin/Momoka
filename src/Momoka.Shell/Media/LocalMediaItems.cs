@@ -9,6 +9,28 @@ namespace Momoka.Shell.Media;
 /// </summary>
 internal static class LocalMediaItems
 {
+    /// <summary>按原作品或单集身份重读索引；移出的目标不回退到其他作品。</summary>
+    internal static (EmbyItem? Item, IReadOnlyList<EmbyItem> Episodes) Find(
+        EmbyItem requested, IReadOnlyList<LocalMediaLibraryEntry> entries)
+    {
+        var available = entries.Where(entry => entry.IsInLibrary && entry.LibraryId == requested.LocalLibraryId).ToArray();
+        var target = available.FirstOrDefault(entry => entry.Id == requested.Id);
+        if (requested.Type == EmbyItemType.Movie)
+            return (target?.Metadata.MediaType == LocalMediaType.Movie ? Movie(target) : null, []);
+        if (requested.Type != EmbyItemType.Series && target?.Metadata.MediaType != LocalMediaType.Episode)
+            return (null, []);
+
+        var members = available.Where(entry => entry.Metadata.MediaType == LocalMediaType.Episode
+            && (target is null
+                ? SeriesKey(entry.LibraryId, entry.Metadata) == requested.Id
+                : LocalMediaEntryArtwork.GroupKey(entry) == LocalMediaEntryArtwork.GroupKey(target))).ToArray();
+        if (members.Length == 0) return (null, []);
+        var episodes = Sort(members.Select(Episode));
+        return (requested.Type == EmbyItemType.Series
+            ? Series(requested.LocalLibraryId, members)
+            : episodes.FirstOrDefault(episode => episode.Id == requested.Id), episodes);
+    }
+
     /// <summary>一部作品在本地索引里的稳定身份：库 + 数据来源 + 数据来源编号。</summary>
     internal static string SeriesKey(string libraryId, LocalMediaMetadata metadata) =>
         $"local-series:{libraryId}:{metadata.MediaSource}:{metadata.MediaId}";

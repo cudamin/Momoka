@@ -58,7 +58,8 @@ internal static class LocalLibraryHomeTests
             Assert.False(wall.Ancestors(xaml + "ScrollViewer").Any(), "ItemsView 自身滚动，不能嵌套整页滚动器");
             var source = Read("ViewModels/LocalLibraryViewModel.cs");
             Assert.True(source.Contains("entry.IsInLibrary", StringComparison.Ordinal));
-            Assert.False(source.Contains("Momoka.Emby", StringComparison.Ordinal));
+            Assert.False(source.Contains("EmbyClient", StringComparison.Ordinal));
+            Assert.False(source.Contains("MediaSourceScope", StringComparison.Ordinal));
             Assert.True(source.Contains("ReferenceEquals(service, _service)", StringComparison.Ordinal));
             Assert.True(source.Contains("_visit", StringComparison.Ordinal));
             Assert.True(source.Contains("_play is null", StringComparison.Ordinal));

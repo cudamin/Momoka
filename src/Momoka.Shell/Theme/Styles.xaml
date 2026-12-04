@@ -127,6 +127,27 @@
     <CornerRadius x:Key="EgPill34CornerRadius">17</CornerRadius>
     <CornerRadius x:Key="EgPill36CornerRadius">18</CornerRadius>
 
+    <Style x:Key="EgLibraryPillStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgSegmentedTrackCornerRadius}" />
+        <Setter Property="Background" Value="{ThemeResource EgSurfaceHoverBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="{StaticResource EgCaptionFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="EgLibraryTabStyle" TargetType="ToggleButton" BasedOn="{StaticResource DefaultToggleButtonStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="14,0" />
+        <Setter Property="CornerRadius" Value="{StaticResource EgPill28CornerRadius}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FontSize" Value="{StaticResource EgBodyFontSize}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <!-- 播放器、进度条和按内容形状定制的徽标。 -->
     <CornerRadius x:Key="EgPlayerControlCornerRadius">2</CornerRadius>
     <CornerRadius x:Key="EgSpeedWheelCornerRadius">20</CornerRadius>
@@ -281,6 +302,7 @@
     <Style TargetType="local:IdentifyDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
     <Style TargetType="local:MetadataDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
     <Style TargetType="local:MissingEpisodesDialog" BasedOn="{StaticResource EgLibraryDialogSurfaceStyle}" />
+    <Style TargetType="local:LocalMediaManageDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotMediaManagementDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotMoreSourcesDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />
     <Style TargetType="local:MoviePilotReorganizeDialog" BasedOn="{StaticResource EgDialogSurfaceStyle}" />

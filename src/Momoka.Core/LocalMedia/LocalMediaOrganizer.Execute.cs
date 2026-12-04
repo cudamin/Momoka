@@ -13,18 +13,25 @@ public static partial class LocalMediaOrganizer
     public static async Task<LocalMediaResult> ExecuteAsync(LocalMediaPlan plan,
         Func<string, CancellationToken, Task<byte[]>> imageFetch, CancellationToken cancellationToken)
     {
+        using var leases = new LocalMediaFiles();
+        return await ExecuteAsync(plan, imageFetch, leases, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<LocalMediaResult> ExecuteAsync(LocalMediaPlan plan,
+        Func<string, CancellationToken, Task<byte[]>> imageFetch, LocalMediaFiles leases, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(imageFetch);
         var results = new List<LocalMediaItemResult>();
         if (!plan.Consume()) return new([new(plan.VideoPath, LocalMediaOutputKind.Video, false, "本次计划已使用或取消，请重新扫描和确认")], false);
-        using var leases = new LocalMediaFiles();
+        var writeStarted = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var expected in plan.Snapshots)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                using var stream = leases.Read(expected.Path);
+                var stream = leases.Read(expected.Path);
                 var current = LocalMediaFiles.Snapshot(expected.Path, stream, cancellationToken);
                 if (current != expected) throw new IOException("源视频已改变，请重新扫描和确认");
             }
@@ -54,8 +61,7 @@ public static partial class LocalMediaOrganizer
                             results.Add(new(sidecar.Path, sidecar.Kind, true, "已核对并复用同作品文件", sidecar.Optional));
                             continue;
                         }
-                        // 头像按 TMDB 人物编号命名、只落在本作品自己的目录里：存在就是上一轮写好的那一张。
-                        if (sidecar.Kind == LocalMediaOutputKind.PersonImage)
+                        if (ReusableArtwork(sidecar, plan))
                         {
                             _ = leases.Read(sidecar.Path);
                             results.Add(new(sidecar.Path, sidecar.Kind, true, "已核对并复用同作品文件", sidecar.Optional));
@@ -79,6 +85,7 @@ public static partial class LocalMediaOrganizer
                     else bytes = Nfo(plan.Metadata, sidecar.Kind);
                     cancellationToken.ThrowIfCancellationRequested();
                     leases.Recheck();
+                    writeStarted = true;
                     LocalMediaFiles.WriteCompleted(sidecar.Path, bytes);
                     results.Add(new(sidecar.Path, sidecar.Kind, true, "已完成", sidecar.Optional));
                 }
@@ -88,13 +95,13 @@ public static partial class LocalMediaOrganizer
                 catch (Exception error)
                 { results.Add(new(sidecar.Path, sidecar.Kind, false, error.Message, sidecar.Optional)); }
             }
-            return new(Array.AsReadOnly(results.ToArray()), false);
+            return new(Array.AsReadOnly(results.ToArray()), false) { WriteStarted = writeStarted };
         }
-        catch (OperationCanceledException) { return new(Array.AsReadOnly(results.ToArray()), true); }
+        catch (OperationCanceledException) { return new(Array.AsReadOnly(results.ToArray()), true) { WriteStarted = writeStarted }; }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or XmlException)
         {
             results.Add(new(plan.VideoPath, LocalMediaOutputKind.Video, false, error.Message));
-            return new(Array.AsReadOnly(results.ToArray()), false);
+            return new(Array.AsReadOnly(results.ToArray()), false) { WriteStarted = writeStarted };
         }
     }
 
@@ -111,6 +118,8 @@ public static partial class LocalMediaOrganizer
     /// <summary>元数据全部在库目录里：只核对要写的文件，视频本来就该在原处。</summary>
     private static void RequireTargets(LocalMediaPlan plan, LocalMediaFiles leases)
     {
+        if (plan.RequiredNfo is { } required && !SameNfo(required, plan, leases))
+            throw new IOException("原入库 NFO 已不存在或无法核对作品身份，无法补写元数据。");
         foreach (var sidecar in plan.Sidecars)
         {
             leases.Directories(Path.GetDirectoryName(sidecar.Path)!, create: false);
@@ -121,7 +130,7 @@ public static partial class LocalMediaOrganizer
                 _ = leases.Read(sidecar.Path);
                 continue;
             }
-            if (sidecar.Kind == LocalMediaOutputKind.PersonImage)
+            if (ReusableArtwork(sidecar, plan))
             {
                 _ = leases.Read(sidecar.Path);
                 continue;
@@ -130,6 +139,11 @@ public static partial class LocalMediaOrganizer
             throw new IOException($"元数据已存在，未覆盖：{sidecar.Path}");
         }
     }
+
+    private static bool ReusableArtwork(LocalMediaSidecar sidecar, LocalMediaPlan plan) =>
+        sidecar.Kind == LocalMediaOutputKind.PersonImage ||
+        (sidecar.Kind is LocalMediaOutputKind.Poster or LocalMediaOutputKind.Backdrop or LocalMediaOutputKind.EpisodeImage &&
+            plan.ReusedPaths?.Contains(sidecar.Path) == true);
 
     /// <summary>
     /// 已有的 NFO 是不是这一份计划要写的那一个作品。只认 NFO 里的可信编号与季集号：
@@ -143,9 +157,9 @@ public static partial class LocalMediaOrganizer
         if (expectedId.Length == 0) return false;
         try
         {
-            using var stream = leases.Read(sidecar.Path);
+            var stream = leases.Read(sidecar.Path);
             using var reader = XmlReader.Create(stream, new XmlReaderSettings
-            { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = false });
+            { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = false, MaxCharactersInDocument = 1024 * 1024 });
             var document = XDocument.Load(reader);
             var root = document.Root;
             if (root?.Name != expectedRoot) return false;
@@ -174,7 +188,8 @@ public static partial class LocalMediaOrganizer
     {
         var file = plan.Sidecars.Single(item => item.Kind == LocalMediaOutputKind.SeriesNfo).Path;
         var stream = leases.Read(file);
-        using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = false });
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings
+        { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, CloseInput = false, MaxCharactersInDocument = 1024 * 1024 });
         var document = XDocument.Load(reader);
         var ids = document.Root?.Elements("uniqueid").ToArray() ?? [];
         if (document.Root?.Name != "tvshow" || ids.Length != 1 || ids[0].Attribute("type")?.Value != NfoSource(plan.Metadata.MediaSource) || ids[0].Value != plan.Metadata.MediaId)

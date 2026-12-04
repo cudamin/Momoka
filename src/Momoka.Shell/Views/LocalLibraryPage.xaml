@@ -19,49 +19,99 @@
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
     </Page.Resources>
-    <Grid Padding="{StaticResource EgPageMargin}" RowSpacing="{StaticResource EgSpaceL}">
+    <Grid x:Name="LocalLibraryRoot" Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Spacing="{StaticResource EgSpaceS}">
+        <StackPanel>
             <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource EgPageTitleStyle}" TextWrapping="Wrap"
                 AutomationProperties.HeadingLevel="Level1" />
-            <TextBlock Text="{x:Bind ViewModel.SourceDirectory, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-            <!-- 与 Emby 媒体库页同一种页头：左边是这一屏有多少项，右边是整组能力键（刷新 / 重试 /
-                 打开源目录）。重试只在本库确实有未完成的附属文件时出现。 -->
-            <Grid ColumnSpacing="{StaticResource EgSpaceL}">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+            <Border x:Name="LocalLibraryTabsSurface" Margin="0,12,0,0" HorizontalAlignment="Center"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgPill36CornerRadius}" Padding="3"
+                Visibility="{x:Bind ViewModel.BrowseTabsVisibility, Mode=OneWay}">
+                <local:WrapRow x:Uid="LocalLibraryPage_LocalLibraryTabs" x:Name="LocalLibraryTabs" RowSpacing="4" CenterRows="True"
+                    AutomationProperties.Name="本地媒体库分类" />
+            </Border>
+            <local:WrapRow x:Name="LocalLibraryToolbar" Margin="0,12,0,0" HorizontalAlignment="Center" Spacing="8" RowSpacing="8" CenterRows="True"
+                Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}">
                 <TextBlock x:Name="LocalLibraryCount" Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
-                    Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" MaxWidth="200" TextWrapping="Wrap" />
-                <CommandBar x:Name="LocalLibraryCommands" Grid.Column="1" DefaultLabelPosition="Right" IsOpen="False"
-                    Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}">
-                    <AppBarButton x:Uid="LocalLibraryPage_LocalLibraryRefresh" x:Name="LocalLibraryRefresh" Icon="Refresh" Label="刷新媒体库" Click="OnRefresh"
-                        AutomationProperties.Name="刷新媒体库"
-                        Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}" />
-                    <AppBarButton x:Uid="LocalLibraryPage_LocalLibraryRetry" x:Name="LocalLibraryRetry" Icon="Sync" Label="重试未完成项" Click="OnRetryIncomplete"
-                        AutomationProperties.Name="重试未完成项"
-                        Visibility="{x:Bind ViewModel.RetryVisibility, Mode=OneWay}" />
-                    <AppBarButton x:Uid="LocalLibraryPage_LocalLibraryOpenSource" x:Name="LocalLibraryOpenSource" Icon="OpenLocal" Label="打开源目录" Click="OnOpenSource"
-                        AutomationProperties.Name="打开源目录"
-                        Visibility="{x:Bind local:LocalLibraryPage.Show(ViewModel.Available), Mode=OneWay}" />
-                </CommandBar>
-            </Grid>
-            <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
-                Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-            <!-- Jellyfin 风格分类栏：库类型决定可用栏目；混合库不显示分类栏。 -->
-            <Grid Visibility="{x:Bind ViewModel.BrowseTabsVisibility, Mode=OneWay}">
-                <SelectorBar x:Uid="LocalLibraryPage_LocalLibraryTabs" x:Name="LocalLibraryTabs" HorizontalAlignment="Center"
-                    SelectionChanged="OnBrowseTabChanged" AutomationProperties.Name="本地媒体库分类" />
-            </Grid>
-            <HyperlinkButton x:Uid="LocalLibraryPage_LocalLibraryBrowseGroup" x:Name="LocalLibraryBrowseGroup" Content="{x:Bind ViewModel.BrowseGroupLabel, Mode=OneWay}"
+                    Style="{StaticResource EgCaptionStyle}" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="200" TextWrapping="Wrap" />
+                <Button x:Uid="LocalLibraryPage_LocalLibrarySort" x:Name="LocalLibrarySort" Style="{StaticResource EgLibraryPillStyle}"
+                    ToolTipService.ToolTip="排序" AutomationProperties.Name="排序" Visibility="{x:Bind ViewModel.SortVisibility, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE8CB;" />
+                        <TextBlock x:Uid="LocalLibraryPage_SortText" Text="排序" />
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="LocalLibrarySortMenu" Placement="Bottom" Opening="OnSortMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+                <Button x:Uid="LocalLibraryPage_LocalLibraryFilter" x:Name="LocalLibraryFilter" Style="{StaticResource EgLibraryPillStyle}"
+                    ToolTipService.ToolTip="筛选" AutomationProperties.Name="筛选" Visibility="{x:Bind ViewModel.SortVisibility, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE71C;" />
+                        <TextBlock x:Uid="LocalLibraryPage_FilterText" Text="筛选" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="LocalLibraryFilterMenu" Placement="Bottom" Opening="OnFilterMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+                <Button x:Uid="LocalLibraryPage_LocalLibraryLayout" x:Name="LocalLibraryLayout" Style="{StaticResource EgLibraryPillStyle}"
+                    ToolTipService.ToolTip="布局" AutomationProperties.Name="布局" Visibility="{x:Bind ViewModel.LayoutVisibility, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE8A9;" />
+                        <TextBlock x:Uid="LocalLibraryPage_LayoutText" Text="布局" />
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE70D;" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout x:Name="LocalLibraryLayoutMenu" Placement="Bottom" Opening="OnLayoutMenuOpening" />
+                    </Button.Flyout>
+                </Button>
+                <Button x:Uid="LibraryPage_JellyfinMoreButton" x:Name="LocalLibraryMore" Style="{StaticResource EgLibraryPillStyle}"
+                    Width="32" Padding="0" HorizontalContentAlignment="Center"
+                    ToolTipService.ToolTip="更多" AutomationProperties.Name="更多" Visibility="{x:Bind ViewModel.MoreVisibility, Mode=OneWay}">
+                    <FontIcon FontSize="{StaticResource EgBodyFontSize}" FontFamily="Segoe UI Symbol" Glyph="&#x22EE;" />
+                    <Button.Flyout>
+                        <Flyout x:Name="LocalLibraryMoreMenu" Placement="Bottom">
+                            <StackPanel Width="200" Spacing="4">
+                                <TextBlock x:Uid="LibraryPage_Localization10" Text="图片类型" Style="{StaticResource EgDataStyle}" Margin="10,6,10,2" />
+                                <RadioButton x:Uid="LocalLibraryPage_LocalLibraryPosterImage" x:Name="LocalLibraryPosterImage"
+                                    Margin="10,0" MinHeight="36" Content="封面图"
+                                    IsChecked="{x:Bind local:LocalLibraryPage.ShowPoster(ViewModel.ShowThumbnails), Mode=OneWay}"
+                                    Checked="OnMixedImageTypeChecked" />
+                                <RadioButton x:Uid="LocalLibraryPage_LocalLibraryThumbnailImage" x:Name="LocalLibraryThumbnailImage"
+                                    Margin="10,0" MinHeight="36" Content="缩略图"
+                                    IsChecked="{x:Bind ViewModel.ShowThumbnails, Mode=OneWay}" Checked="OnMixedImageTypeChecked" />
+                                <CheckBox x:Uid="LibraryPage_JellyfinShowTitleCheck" x:Name="LocalLibraryShowTitle"
+                                    Margin="10,4,10,8" Content="显示标题" AutomationProperties.Name="显示标题"
+                                    IsChecked="{x:Bind ViewModel.ShowTitles, Mode=OneWay}"
+                                    Checked="OnMixedShowTitleChanged" Unchecked="OnMixedShowTitleChanged" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button x:Uid="LocalLibraryPage_LocalLibraryRetry" x:Name="LocalLibraryRetry" Style="{StaticResource EgLibraryPillStyle}"
+                    AutomationProperties.Name="重试未完成项" Click="OnRetryIncomplete"
+                    Visibility="{x:Bind ViewModel.RetryVisibility, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="{StaticResource EgCaptionFontSize}" Glyph="&#xE895;" />
+                        <TextBlock x:Uid="LocalLibraryPage_RetryText" Text="重试未完成项" />
+                    </StackPanel>
+                </Button>
+            </local:WrapRow>
+            <TextBlock Margin="0,8,0,0" Text="{x:Bind ViewModel.Status, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                Foreground="{ThemeResource EgTextDimBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                Visibility="{x:Bind local:LocalLibraryPage.ShowStatus(ViewModel.Status), Mode=OneWay}" />
+            <HyperlinkButton x:Uid="LocalLibraryPage_LocalLibraryBrowseGroup" x:Name="LocalLibraryBrowseGroup" Margin="0,12,0,0"
+                Content="{x:Bind ViewModel.BrowseGroupLabel, Mode=OneWay}"
                 HorizontalAlignment="Center" ToolTipService.ToolTip="返回分类列表" Click="OnBrowseGroupBack"
                 Visibility="{x:Bind ViewModel.BrowseGroupVisibility, Mode=OneWay}" />
         </StackPanel>
-        <ScrollViewer x:Name="LocalLibraryFacetScroll" Grid.Row="3" Margin="0,0,-32,0"
+        <ScrollViewer x:Name="LocalLibraryFacetScroll" Grid.Row="3" Margin="0,20,-20,0"
             HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
             VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto"
             Visibility="{x:Bind ViewModel.FacetVisibility, Mode=OneWay}">
@@ -80,19 +130,19 @@
                 </ItemsRepeater.ItemTemplate>
             </ItemsRepeater>
         </ScrollViewer>
-        <ProgressBar x:Uid="LocalLibraryPage_Localization1" Grid.Row="1" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
+        <ProgressBar x:Uid="LocalLibraryPage_Localization1" Grid.Row="1" Height="2" IsIndeterminate="{x:Bind ViewModel.Busy, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" AutomationProperties.Name="正在刷新本地媒体库" />
         <InfoBar x:Name="LocalLibraryNotice" Grid.Row="2" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
             Title="{x:Bind ViewModel.NoticeTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NoticeMessage, Mode=OneWay}"
             Severity="{x:Bind ViewModel.NoticeSeverity, Mode=OneWay}" Visibility="{x:Bind ViewModel.NoticeVisibility, Mode=OneWay}" />
-        <!-- 海报墙：和 Emby 媒体库页同一套读法 —— 一个作品一张卡，救回整页宽度重排，点开进详情页。 -->
         <ItemsView x:Name="LocalLibraryGroups" Grid.Row="3" ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
             Visibility="{x:Bind ViewModel.ItemsVisibility, Mode=OneWay}"
-            Margin="0,0,-32,0" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnGroupInvoked"
+            Margin="0,20,-20,0" SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnGroupInvoked"
+            SizeChanged="OnGroupWallSizeChanged" ItemTransitionProvider="{x:Null}"
             Padding="{StaticResource EgScrollBarLane}">
             <ItemsView.Layout>
-                <UniformGridLayout ItemsStretch="None" MinItemWidth="170" MinItemHeight="320"
-                    MinColumnSpacing="16" MinRowSpacing="24" />
+                <UniformGridLayout x:Name="LocalLibraryGrid" ItemsStretch="None"
+                    MinItemWidth="170" MinItemHeight="314" MinColumnSpacing="16" MinRowSpacing="24" />
             </ItemsView.Layout>
             <ItemsView.ItemTemplate>
                 <DataTemplate x:DataType="vm:LocalLibraryGroup">
@@ -104,13 +154,12 @@
                             <SolidColorBrush x:Key="ItemContainerPointerOverBackground" Color="Transparent" />
                             <SolidColorBrush x:Key="ItemContainerPressedBackground" Color="Transparent" />
                         </ItemContainer.Resources>
-                        <Grid Tag="{x:Bind}" Width="170" RowSpacing="8">
+                        <Grid Tag="{x:Bind}" Width="{x:Bind CardWidth, Mode=OneWay}" RowSpacing="8">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <Border Height="255" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceBrush}">
+                            <Border Height="{x:Bind ArtworkHeight, Mode=OneWay}" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceBrush}">
                                 <Grid x:Name="GroupPoster">
                                     <FontIcon Glyph="&#xE8B2;" Foreground="{ThemeResource EgTextDimBrush}" />
                                     <Image Source="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
@@ -154,10 +203,12 @@
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <TextBlock Grid.Row="1" Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}"
-                                TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
-                            <TextBlock Grid.Row="2" Text="{x:Bind Subtitle}" Style="{StaticResource EgCaptionStyle}"
-                                Foreground="{ThemeResource EgTextDimBrush}" TextTrimming="CharacterEllipsis" />
+                            <StackPanel x:Name="GroupCaption" Grid.Row="1" Spacing="8" Visibility="{x:Bind CaptionVisibility, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource EgBodyStyle}"
+                                    TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
+                                <TextBlock Text="{x:Bind Subtitle}" Style="{StaticResource EgCaptionStyle}"
+                                    Foreground="{ThemeResource EgTextDimBrush}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
                         </Grid>
                     </ItemContainer>
                 </DataTemplate>

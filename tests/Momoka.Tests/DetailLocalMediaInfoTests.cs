@@ -12,14 +12,17 @@ internal static partial class DetailActionReadinessTests
 {
     private static void RegisterLocalMediaInfoTests(Assembly assembly, string root)
     {
-        Test("本地单集详情：已看收藏只写该集，其他集及重载状态保持不变", () =>
+        Test("本地单集详情：已看收藏只写该集，刷新读取新增单集并失效已移出目标", () =>
         {
             var output = Path.Combine(root, "artifacts", "local-detail-state", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(output);
             using var moviePilot = new Momoka.MoviePilot.MoviePilotService(new(new StubTransport()),
                 new MoviePilotCredentials(PassthroughSecretProtector.Instance), new AppSettings());
             var coordinatorType = assembly.GetType("Momoka.Shell.Services.LocalLibraryCoordinator", true)!;
-            var coordinator = Activator.CreateInstance(coordinatorType, new LocalLibraryCoordinatorTests.MemorySettings(),
+            var settings = new LocalLibraryCoordinatorTests.MemorySettings();
+            settings.Settings.LocalMedia.Libraries.Add(new()
+            { Id = "local-info", Name = "Library", SourceDirectory = Path.Combine(output, "source") });
+            var coordinator = Activator.CreateInstance(coordinatorType, settings,
                 PassthroughSecretProtector.Instance, moviePilot, new AppPaths(output), null)!;
             try
             {
@@ -50,6 +53,25 @@ internal static partial class DetailActionReadinessTests
                 Assert.True(reopened.Entries.Single(entry => entry.Id == entries[1].Id) is { Watched: true, Favorite: true });
                 Assert.True(reopened.Entries.Single(entry => entry.Id == entries[0].Id) is { Watched: false, Favorite: false });
                 Assert.False(episodes[0].UserData!.Played || episodes[0].UserData!.IsFavorite);
+                var thirdPath = Path.Combine(sourceRoot, "Series.S01E03.mkv");
+                File.WriteAllText(thirdPath, "anonymous third episode");
+                var thirdSource = LocalMediaOrganizer.Scan(sourceRoot, true, CancellationToken.None)
+                    .Single(source => source.Path == thirdPath);
+                var thirdPlan = LocalMediaOrganizer.Prepare(thirdSource, Path.Combine(output, "metadata"), "Library",
+                    new LocalMediaMetadata("anonymous series", 2026, LocalMediaType.Episode, "tmdb", "123")
+                    { Season = 1, Episode = 3 });
+                Assert.True(library.ExecuteAsync("local-info", thirdPlan,
+                    (_, _) => throw new AssertionException("无需图片请求"), CancellationToken.None).GetAwaiter().GetResult().Success);
+                Await(fixture.Load());
+                Assert.Equal(3, ((IReadOnlyList<EmbyItem>)fixture.Get("Episodes")!).Count,
+                    "刷新必须读取索引里新增的单集");
+                Assert.Equal(entries[1].Id, ((EmbyItem)fixture.Get("PlayTarget")!).Id);
+                var current = library.Entries.Single(entry => entry.Id == entries[1].Id);
+                Assert.True(library.Remove(library.PrepareRemoval("local-info", [current], sourceRoot,
+                    scope: LocalMediaRemovalScope.Episode)).Success);
+                Await(fixture.Load());
+                Assert.True(fixture.Get("PlayTarget") is null, "移出后不能继续播放旧快照");
+                Assert.False(fixture.Can("PlayCommand"));
                 Assert.Equal(0, fixture.Transport.TotalRequests);
             }
             finally

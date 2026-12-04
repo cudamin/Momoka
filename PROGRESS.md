@@ -1,3 +1,54 @@
+## 2026-12-04 本机整理入库管理弹窗（分支，待合并）
+
+- 工作树 `C:\Users\89400\.codex\worktrees\local-media-repairs\Momoka`，分支 `codex/local-media-repairs`，起点 `15f5988`。扫描、勾选、校正、单项重试与确认移入「入库管理」。列表采用有界视口和原生 ListView，文件完整路径通过提示可查。「仅显示需处理」聚焦当前需处理文件，已勾选范围由确认按钮计数显示。确认预览显示总数、元数据目录和前五项。关闭重开保留当前页面扫描结果。
+- 本机整理实窗定向命令为 `tools/probe-gate.ps1 -Profile local-media -Strict -CopyScreenshots -Exe <本树 Release x64 Momoka.exe>`，通过 4/4，日志与截图见 `artifacts/probes/20261204-154112-local-media`。211 个匿名电影验证按视口生成容器、滚到末尾、筛出唯一识别失败、单项恢复、确认预览上限、取消零写入和关窗重开。TMDB 匿名两集验证断线和再次失败、重试恢复、确认后季集正确并保存 NFO，源文件字节保留。MoviePilot 电影另走实际确认及取消。主屏检查 600、760、1100 DIP 和恢复宽度。
+- Release x64 构建 0 警告／0 错误。Core 333/333、页面 VM 29/29、布局 30/30、语言 9/9、弹窗与元数据专项 64/64、架构 7/7。早期探针归档 `20261204-153533-local-media` 和 `20261204-153936-local-media` 保留。最后一次重新完整运行通过，前一次暂态收藏探针失败一并保留。真实 TMDB 令牌、实际共享目录及完整主题和无障碍矩阵仍待实测。
+- 桌面独立快捷方式「本机整理修复」指向本树 `artifacts/desktop-preview-management/publish/win-x64/Momoka.exe`，本地体验验证通过，549 个文件、197.4 MB，省略 libmpv。
+
+## 2026-12-04 本机整理模拟用户流程回归
+
+- 在分支 `codex/local-media-repairs` 的本机整理实窗中，用正式页面控件保存匿名令牌、添加电视剧库、填写目录并选类型、保存和扫描。目录内有同一部匿名电视剧的第 18、19 集，文件名包含季集、年份和编码后缀。仅替换手动识别的 TMDB HTTP 传输。第 19 集的详情请求在扫描和第一次重试时注入连接异常。实际页面显示「需要校正」和单集重试按钮，第 18 集预览保留。再次点重试后核对请求仅属于第 19 集，它恢复预览，确认前两集都没有写入索引。点真实入库弹窗的确认按钮后，两集写入索引，核对两个分集 NFO 的季集编号和剧集 NFO，源文件字节一致。
+- 既有 MoviePilot 流程改用真实目录控件、识别来源选择、扫描按钮和确认弹窗。取消后无索引记录和 NFO，确认后写入两者。定向命令为 `tools/probe-gate.ps1 -Profile local-media -Strict -CopyScreenshots -Exe <本树 Release x64 Momoka.exe>`。实窗 3/3，主屏 2560×1392，回执及断线、恢复、入库截图见 `artifacts/probes/20261204-150329-local-media`。前两次运行归档分别为 `20261204-145458-local-media`（通用 HTTP 夹具拒绝 TMDB 主机）和 `20261204-150041-local-media`（滚动定位重试按钮超时）。Release 构建 0 警告、0 错误，匿名 Core 333/333、页面 VM 29/29。
+- 用户截图的文案对应 TMDB 连接异常。同机匿名连通性对照经系统代理收到 API 的 HTTP 401，直连在 8 秒后超时。原请求的 DNS、代理、TLS 或具体连接失败环节无法追溯。识别流程使用隔离目录，真实令牌及原媒体识别未实测。
+
+## 2026-12-04 本机媒体库与 Jellyfin 界面对齐（分支，待合并）
+
+- 工作树 `C:\Users\89400\.codex\worktrees\local-media-repairs\Momoka`，分支 `codex/local-media-repairs`，起点 `cf2a7c7`。本机电影、电视剧和混合库共用现有 Jellyfin 分类与工具栏样式，按本地数据提供排序、观看筛选和图片布局。混合库竖排「更多」可切图片类型和标题。三类库页顶移除刷新和源目录按钮，作品菜单按电影、整剧和分集提供适用操作。库页省略预告片、服务器合集和待播，菜单省略下载与转码。
+- Release x64 Shell 和受影响测试编译通过，零警告零错误。本地库页面 66/66，本机整理 Core 333/333，布局契约 30/30，界面语言 9/9，架构 7/7。日志位于 `artifacts/local-library-jellyfin`。
+- 本树 Release 的 `tools/probe-gate.ps1 -Profile local-media -Strict -CopyScreenshots` 定向实窗 2/2，报告 `artifacts/probes/20261204-143638-local-media`。从首页和侧栏进入匿名的电影、电视剧和混合库，操作收藏、已看、筛选恢复、按加入日期排序、布局、分集跳整剧、混合库切图与标题、移出和删除确认取消。已目视三类库页与混合库菜单。早期探针保留重开菜单与焦点失败日志，最后一次通过正常菜单操作和移焦，移焦后按钮显隐由离线边界检查。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '本机整理修复' -OutputRoot artifacts/desktop-preview-library` 通过。桌面快捷方式已回读到本树体验版，资源、许可与依赖通过。体积 197.3 MB，共 549 个文件，省略 libmpv。
+- 真库读写、实际播放和完整主题、跨 DPI 与无障碍矩阵待验。统一验证与合并状态见批次 199。
+
+## 2026-12-04 本机整理审查后的九项修复（分支，待合并）
+
+- **授权与位置。** 用户在功能审查后要求 Ponytail 修复。工作树 `C:\Users\89400\.codex\worktrees\local-media-repairs\Momoka`，分支 `codex/local-media-repairs`，起点 `50f4b930cc6b49a12777bdeb106b119e4f473053`；修复提交 `3e0ef2d`。仅修复、定向验证和本地界面体验；未合并、未推送、未对外发行。主树仍为 `50f4b93`，仅原有未跟踪 `.agents/`，未改写。
+- **修复范围。** 索引损坏保留原文件并隔离本地扫描／写入，其他功能仍能启动；确定零写入失败恢复防重记录，部分写入与结果未知继续保留；补图沿用已存作品及季集身份、原 NFO 与成功回执、原元数据位置，关闭监控也能手动执行；源视频读取租约延续到索引结果保存；TMDB 自动匹配汇合全名／别名的精确候选，已知歧义或分页不全转校正；源目录范围按实际文件路径判断，兼容盘符根和旧记录；配置保存失败回滚并尝试恢复监控，确认显示计划实际目录；Unicode 十进制季集／年份可解析，监控认证失败等待配置修复、临时失败延后重试；详情刷新重读当前索引，已移出条目清除播放目标，不借用其他作品。
+- **正常入口与匿名输入。** 设置 → 本机整理的扫描、校正、确认、配置保存；本地库的重试未完成项；详情刷新及补全缺失元数据。夹具沿生产解析／计划／写入／索引／协调器／页面 VM 调用，使用临时源视频、匿名 HTTP、坏索引、写盘拒绝和可控图片等待，覆盖歧义、源视频替换、保存失败、换根、关闭监控补图和详情新增单集／移出。没有访问真实服务、凭据或用户媒体。
+- **先红后绿。** 本树旧实现先编译成功，`red-local-media-fixture.log` 315/328、`red-local-media-vm-fixture.log` 26/29、`red-local-library-coordinator-fixture.log` 18/22、`red-local-media-info-fixture.log` 4/5，失败断言在修复后通过。换根用例最初有路径分隔符夹具错误，不作为有效红；纠正后另从 `50f4b93` 提取旧实现独立编译 0 警告／0 错误，用相同当前断言复现旧版错误计入旧根分集，见 `root-change-baseline/old-build.log` 和 `old-result.log`（退出 1）。所有这些日志保存在本树 `artifacts/local-media-repairs/`。
+- **取消边界补齐。** 最后自审补图在视频核对后、本轮 NFO 回执前取消的窗口；原有条目可能被误标为未入库。确定性夹具在附属文件遍历边界取消，确认仅有视频回执，再核对磁盘入库状态、用户偏好、索引字节与后续补图。`red-retry-cancel-fixture.log` 命中该错误；另有监控状态等待发生超时；排查发现轮询可能错过短暂提示，已改为在状态和索引事件中捕获证据，保留原 4 秒等待与自动重试断言。最终只对零写入补图取消恢复原回执、保持条目，修复后 `green-retry-cancel-fixture.log` 333/333；最终四套结果如下。
+- **构建。** 本树 SDK `10.0.400`，Core／Tests net10，Shell net10 Windows x64；已还原并编译当前 Shell Release/x64 和 Tests，均 0 警告／0 错误，`green-shell-build-2.log`、`green-tests-build-2.log`。最终补齐取消窗口后重编 Shell 与 Tests（均 x64），仍为 0 警告／0 错误，见 `final-shell-build.log`、`final-tests-build.log`；体验发布重新编译实际 Shell/Core。
+
+首轮定向测试用本树 `tests/Momoka.Tests/bin/Release/net10.0/Momoka.Tests.dll`，取消修复后的四套复验改用新编 `tests/Momoka.Tests/bin/x64/Release/net10.0/Momoka.Tests.dll`；反射夹具传正常 Release 输出 `src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.dll` 和本树绝对路径。命令形式为 `dotnet <测试 DLL> <下表套件> [本树 Shell DLL] [本树根]`，每套单独进程。
+
+| 本次套件 | 实际结果 | 证据（相对 artifacts/local-media-repairs） |
+| --- | --- | --- |
+| `local-media-fixture` | 333/333，0 失败／0 跳过 | `final-v2-local-media-fixture.log` |
+| `local-media-vm-fixture` | 29/29，0 失败／0 跳过 | `final-v2-local-media-vm-fixture.log` |
+| `local-library-coordinator-fixture` | 22/22，0 失败／0 跳过 | `final-v2-local-library-coordinator-fixture.log` |
+| `local-media-info-fixture` | 5/5，0 失败／0 跳过 | `final-v2-local-media-info-fixture.log` |
+| `detail-action-readiness-fixture` | 112/112，已包含上行 5 项，不重复累计 | `final-detail-action-readiness-fixture.log` |
+| `ui-language-fixture` | 9/9，0 失败／0 跳过 | `final-ui-language-fixture.log` |
+| `local-media-layout-fixture` | 30/30，0 失败／0 跳过 | `final-local-media-layout-fixture.log` |
+| 架构专项 | 7/7，0 失败／0 跳过 | `architecture.log` |
+
+- **既有失败。** 额外 `detail-subject-removal-fixture` 为 36/38，R07-009 宽窗背景强度零档断言失败、R025 飞牛普通刷新预期 1 请求而实际 2；日志 `final-detail-subject-removal-fixture.log`。在旧 `0.3.8+1de690f` Release 产物匿名复现相同 38 条结果、两条失败标题与断言（`baseline-detail-subject-removal.log`）；复制的四个 DLL 与原件 SHA-256 一致，`git diff 1de690f 50f4b93 -- src tests` 为空。两项不是本次引入，未修改无关行为，也不记为全部检查通过。
+- **实窗定向探针。** `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Profile local-media -Strict -CopyScreenshots -Exe <本树正常 Release Momoka.exe>`：本机整理分区 **2/2**，无红、无基线，归档 `artifacts/probes/20261204-124752-local-media`。实际主屏为第 1 屏／共 2 屏、2560×1392；范围清单只有 local-media。目视 `local-media-preview-600-screen.png` 的窄窗目录／预览和 `local-libraries-detail-screen.png` 的示例剧集及分集；匿名隔离运行，没有播放。目录共 25 张图片包含素材，不将其全算作实屏。此为最终零写入取消保护补齐前的本树正常产物探针，该补齐由匿名回归覆盖；最终发布后未重复实窗。
+- **本地体验。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '本机整理修复' -OutputRoot artifacts/desktop-preview-final` 成功，549 文件／197.3 MB，资源、许可与依赖验证通过，日志 `publish-preview-final.log`。桌面 `C:\Users\89400\Desktop\本机整理修复.lnk` 回读 TargetPath 为本树 `artifacts\desktop-preview-final\publish\win-x64\Momoka.exe`，WorkingDirectory 为相同 win-x64，参数为空；主树快捷方式未改。未带 libmpv，只供界面体验，不代表播放、完整闸门 3 或对外发行。
+- **实际发布件复验。** 保留原测试输出，在 `artifacts/local-media-repairs/published-final-fixture` 副本替换为实际发布 Core，传与发布 Shell 字节相同的正常 Release Shell 路径。发布 Shell SHA-256 `63B90A0B8E3098B34B9AEB331F8A46EB9144C18130D9A2312A5B67B8F64E8682`；发布 Core 与副本 Core 均为 `E8C31FA61EA4ECC662E2D62644A66A5FF7AAD9009FEC9F7F7793268E4B2EC427`。四套 `local-media-fixture`、`local-media-vm-fixture`、`local-library-coordinator-fixture`、`local-media-info-fixture` 分别 333/333、29/29、22/22、5/5，进程退出均 0，失败与跳过均 0；日志 `published-final-<套件>.log`。这些是同一覆盖的产物复验，不增加独立用例总数。
+- **静态与文档。** 对三项目本次 C# 文件运行 `dotnet format whitespace --verify-no-changes --no-restore --include ...` 均退出 0（工具有通用工作区加载提示，不是编译警告）；专题、技术说明、后端矩阵同步更新。`py tools/check-docs.py` 188 文件／0 断链，`tools/check-doc-commands.ps1` 188 文档／166 命令块／0 问题，`tools/check-diff.ps1` 与 `git diff --check` 通过。`py tools/check-report-credentials.py` 默认记录扫描疑似值为 0；另扫描本批日志，命中测试名称打印的固定匿名 URL 标记，经源码核对后仅对各次日志做脱敏，断言与计数不变，复扫疑似值为 0。两处文档末尾空行已纠正。
+- **边界与开放项。** 手动 TMDB 搜索仍仅首页，有更多页时提示缩小标题；防重增加哈希优先路径，旧 TargetPath 兼容仍可能线性扫描，无性能测量，不宣称复杂度问题全面解决。真实 TMDB／MoviePilot、真实媒体／网络共享、实际播放、五主题／高对比／跨 DPI／完整键盘读屏、完整统一闸门和发布后实窗未验，记入批次 198。分支、工作树和体验快捷方式保留，待明确合并授权。
+- **临时残余。** 自动审批以策略限制拒绝清理 `artifacts/local-media-repairs/baseline-detail-subject-removal`，未绕过或重试；约 345 MB 旧二进制与匿名夹具保留在忽略目录中，不纳入 Git。首轮 `artifacts/desktop-preview` 体验件也保留作产物对照，桌面入口已改指最终目录。
+
 ## 2026-12-04 0.3.8 统一交付与待交付批次清账（GitHub 预发布）
 
 - 用户令：在 `C:\Users\89400\Momoka`（master 主树）把待交付批次清账，运行闸门和探针；红项自行判断是否修复并复验；代码提交 GitHub，提交信息说明本次变更；完成后自动关机。起点 `1de690f`，台账 191–197 共 7 条待交付，版本从 0.3.7 升到 0.3.8。

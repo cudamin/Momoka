@@ -6,9 +6,6 @@
     xmlns:vm="using:Momoka.Shell.ViewModels"
     Background="Transparent">
     <Page.Resources>
-        <DataTemplate x:Key="CandidateTemplate" x:DataType="vm:LocalMediaCandidate">
-            <TextBlock Text="{x:Bind Label}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
-        </DataTemplate>
         <DataTemplate x:Key="LocalLibraryTemplate" x:DataType="vm:LocalMediaLibraryRow">
             <Border Style="{StaticResource EgSettingsSubpageRowStyle}" Margin="0,0,0,10">
                 <StackPanel Spacing="10">
@@ -127,59 +124,12 @@
                         IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
                     <TextBlock x:Name="LocalMediaMetadataStatus" Text="{x:Bind ViewModel.MetadataStatus, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
                 </StackPanel>
-                <local:WrapRow Spacing="12" RowSpacing="8">
-                    <Button x:Uid="LocalMediaPage_LocalMediaScan" x:Name="LocalMediaScan" Content="扫描并识别" IsEnabled="{x:Bind ViewModel.CanScan, Mode=OneWay}" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.ProviderReady), Mode=OneWay}" Click="OnScan" />
-                    <Button x:Name="LocalMediaApply" Content="{x:Bind ViewModel.ApplyLabel, Mode=OneWay}" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.CanApply), Mode=OneWay}" Click="OnApply" />
-                    <Button x:Uid="LocalMediaPage_LocalMediaStop" x:Name="LocalMediaStop" Content="停止" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.Busy), Mode=OneWay}" Click="OnStop" />
-                </local:WrapRow>
-                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.Busy), Mode=OneWay}" />
-                <TextBlock x:Name="LocalMediaNotice" Text="{x:Bind ViewModel.Notice, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgBodyStyle}" />
-                <ItemsRepeater x:Name="LocalMediaFiles" ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}">
-                    <ItemsRepeater.Layout><StackLayout Spacing="8" /></ItemsRepeater.Layout>
-                    <ItemsRepeater.ItemTemplate>
-                        <DataTemplate x:DataType="vm:LocalMediaRow">
-                            <Border Style="{StaticResource EgSettingsSubpageRowStyle}">
-                                <StackPanel Spacing="6">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                        <CheckBox x:Uid="LocalMediaPage_LocalMediaSelectFile" x:Name="LocalMediaSelectFile" IsChecked="{x:Bind Selected, Mode=TwoWay}" Visibility="{x:Bind local:LocalMediaPage.Show(Ready), Mode=OneWay}" AutomationProperties.Name="选择此文件" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind FileName}" TextWrapping="Wrap" Style="{StaticResource EgDataStrongStyle}" VerticalAlignment="Center" />
-                                        <Button x:Uid="LocalMediaPage_LocalMediaCorrectFile" x:Name="LocalMediaCorrectFile" Grid.Column="2" Content="校正" Click="OnCorrectFile" Tag="{x:Bind}" />
-                                    </Grid>
-                                    <TextBlock Text="{x:Bind LibraryName}" Style="{StaticResource EgCaptionStyle}" />
-                                    <TextBlock Text="{x:Bind Recognized, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgBodyStyle}" />
-                                    <TextBlock Text="{x:Bind SourcePath}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
-                                    <TextBlock Text="{x:Bind VideoPath, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
-                                    <TextBlock Text="{x:Bind Status, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
-                                    <TextBlock Text="{x:Bind ResultDetails, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
-                                    <Button x:Uid="LocalMediaPage_LocalMediaRetryRecognition" x:Name="LocalMediaRetryRecognition" Content="重试识别此文件" Tag="{x:Bind}"
-                                        Visibility="{x:Bind local:LocalMediaPage.Show(CanRetry), Mode=OneWay}"
-                                        IsEnabled="{x:Bind CanRetryNow, Mode=OneWay}"
-                                        Click="OnRetryRecognition" AutomationProperties.Name="重试识别此文件" />
-                                </StackPanel>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsRepeater.ItemTemplate>
-                </ItemsRepeater>
-                <ContentControl IsEnabled="{x:Bind ViewModel.Editable, Mode=OneWay}" HorizontalContentAlignment="Stretch" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.ShowCorrection), Mode=OneWay}">
-                    <StackPanel x:Name="LocalMediaCorrection" Spacing="10">
-                        <TextBlock x:Uid="LocalMediaPage_Localization12" Text="校正所选文件" Style="{StaticResource EgSubheadStyle}" />
-                        <TextBlock Text="{x:Bind ViewModel.CurrentFileName, Mode=OneWay}" TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" />
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <TextBox x:Uid="LocalMediaPage_LocalMediaSearchText" x:Name="LocalMediaSearchText" Header="片名" Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <ComboBox x:Uid="LocalMediaPage_LocalMediaSearchType" x:Name="LocalMediaSearchType" Header="类型" Grid.Column="1" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.CanChooseSearchType), Mode=OneWay}" SelectedIndex="{x:Bind ViewModel.SearchTypeIndex, Mode=TwoWay}"><ComboBoxItem x:Uid="LocalMediaPage_Localization13" Content="电影" /><ComboBoxItem x:Uid="LocalMediaPage_Localization14" Content="电视剧" /></ComboBox>
-                            <Button x:Uid="LocalMediaPage_LocalMediaSearch" x:Name="LocalMediaSearch" Content="搜索" Grid.Column="2" VerticalAlignment="Bottom" IsEnabled="{x:Bind ViewModel.CanCorrect, Mode=OneWay}" Click="OnSearch" />
-                        </Grid>
-                        <ComboBox x:Uid="LocalMediaPage_LocalMediaCandidates" x:Name="LocalMediaCandidates" Header="识别结果" ItemsSource="{x:Bind ViewModel.Candidates, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.Candidate, Mode=TwoWay}" ItemTemplate="{StaticResource CandidateTemplate}" HorizontalAlignment="Stretch" />
-                        <Grid ColumnSpacing="12" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.ShowEpisodeFields), Mode=OneWay}">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBox x:Uid="LocalMediaPage_LocalMediaSeason" x:Name="LocalMediaSeason" Header="季号（特别篇为 0）" Text="{x:Bind ViewModel.SeasonText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBox x:Uid="LocalMediaPage_LocalMediaEpisode" x:Name="LocalMediaEpisode" Grid.Column="1" Header="集号" Text="{x:Bind ViewModel.EpisodeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                        </Grid>
-                        <Button x:Uid="LocalMediaPage_LocalMediaUpdatePreview" x:Name="LocalMediaUpdatePreview" Content="使用所选作品更新预览" IsEnabled="{x:Bind ViewModel.CanChooseCandidate, Mode=OneWay}" Click="OnUpdatePreview" />
-                    </StackPanel>
-                </ContentControl>
+                <StackPanel Spacing="8">
+                    <Button x:Uid="LocalMediaPage_LocalMediaManage" x:Name="LocalMediaManage" Content="入库管理"
+                        Style="{StaticResource EgSubpagePrimaryButtonStyle}" Click="OnManageFiles" />
+                    <TextBlock x:Name="LocalMediaNotice" Text="{x:Bind ViewModel.Notice, Mode=OneWay}" TextWrapping="Wrap"
+                        IsTextSelectionEnabled="True" Style="{StaticResource EgCaptionStyle}" />
+                </StackPanel>
                 <TextBlock Text="This product uses the TMDB API but is not endorsed or certified by TMDB." TextWrapping="Wrap" Style="{StaticResource EgCaptionStyle}" Visibility="{x:Bind local:LocalMediaPage.Show(ViewModel.IsMomoka), Mode=OneWay}" />
                 </StackPanel>
             </Border>

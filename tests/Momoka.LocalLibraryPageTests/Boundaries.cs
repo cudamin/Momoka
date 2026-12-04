@@ -6,7 +6,15 @@ using Momoka.Shell.ViewModels;
 namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
+    public record struct Thickness(double Right);
     public enum FocusState { Keyboard, Programmatic, Pointer, Unfocused }
+    public sealed class SizeChangedEventArgs : EventArgs;
+    public sealed class Style;
+    public sealed class Application
+    {
+        public static Application Current { get; } = new();
+        public Dictionary<string, object> Resources { get; } = new() { ["EgLibraryTabStyle"] = new Style() };
+    }
     public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
     public class RoutedEventArgs : EventArgs;
     public sealed class DependencyProperty;
@@ -91,25 +99,22 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class ItemContainer : Control;
     public sealed class Button : Control;
-    public sealed class AppBarButton : Xaml.FrameworkElement;
-    public sealed class ItemsView : Xaml.FrameworkElement;
-    public sealed class SelectorBar : Xaml.FrameworkElement
+    public sealed class RadioButton : Control;
+    public sealed class CheckBox : Control
     {
-        public IList<object> Items { get; } = new List<object>();
-        public object? SelectedItem { get; set; }
-        public event EventHandler<SelectorBarSelectionChangedEventArgs>? SelectionChanged;
-        internal void RaiseSelectionChanged(object? selectedItem)
-        {
-            SelectedItem = selectedItem;
-            SelectionChanged?.Invoke(this, new SelectorBarSelectionChangedEventArgs());
-        }
+        public bool? IsChecked { get; set; }
     }
-    public sealed class SelectorBarItem : Xaml.FrameworkElement
+    public sealed class ItemsView : Xaml.FrameworkElement
     {
-        public string Text { get; set; } = "";
-        public bool IsSelected { get; set; }
+        public double ActualWidth { get; set; }
+        public Xaml.Thickness Padding { get; set; }
     }
-    public sealed class SelectorBarSelectionChangedEventArgs : EventArgs;
+    public sealed class UniformGridLayout
+    {
+        public int MaximumRowsOrColumns { get; set; }
+        public double MinItemWidth { get; set; }
+        public double MinItemHeight { get; set; }
+    }
     public sealed class ItemsViewItemInvokedEventArgs
     {
         public object? InvokedItem { get; set; }
@@ -123,12 +128,17 @@ namespace Microsoft.UI.Xaml.Controls
         public void ShowAt(Xaml.FrameworkElement target) { LastShown = this; IsOpen = true; }
         public void Hide() { if (IsOpen) { IsOpen = false; Closed?.Invoke(this, EventArgs.Empty); } }
     }
-    public sealed class MenuFlyoutItem : Xaml.FrameworkElement
+    public class MenuFlyoutItem : Xaml.FrameworkElement
     {
         public string Text { get; set; } = "";
         public object? Icon { get; set; }
         public event Xaml.RoutedEventHandler? Click;
         internal void RaiseClick() => Click?.Invoke(this, new Xaml.RoutedEventArgs());
+    }
+    public sealed class RadioMenuFlyoutItem : MenuFlyoutItem
+    {
+        public string GroupName { get; set; } = "";
+        public bool IsChecked { get; set; }
     }
     public sealed class MenuFlyoutSeparator : Xaml.FrameworkElement;
     public sealed class FontIcon : Xaml.FrameworkElement
@@ -140,6 +150,38 @@ namespace Microsoft.UI.Xaml.Controls
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         protected virtual void OnNavigatedTo(Xaml.Navigation.NavigationEventArgs args) { }
         protected virtual void OnNavigatedFrom(Xaml.Navigation.NavigationEventArgs args) { }
+    }
+}
+
+namespace Microsoft.UI.Xaml.Controls.Primitives
+{
+    public sealed class ToggleButton : Controls.Control
+    {
+        private bool? _isChecked;
+        public object? Content { get; set; }
+        public Xaml.Style? Style { get; set; }
+        public bool? IsChecked
+        {
+            get => _isChecked;
+            set
+            {
+                if (_isChecked == value) return;
+                _isChecked = value;
+                if (value == true) Checked?.Invoke(this, new());
+                else Unchecked?.Invoke(this, new());
+            }
+        }
+        public event Xaml.RoutedEventHandler? Checked;
+        public event Xaml.RoutedEventHandler? Unchecked;
+    }
+}
+
+namespace Microsoft.UI.Xaml.Automation
+{
+    public static class AutomationProperties
+    {
+        public static void SetName(Xaml.DependencyObject sender, string name) { }
+        public static void SetAutomationId(Xaml.DependencyObject sender, string id) { }
     }
 }
 
@@ -161,6 +203,11 @@ namespace Microsoft.UI.Dispatching
 
 namespace Momoka.Shell.Views
 {
+    public sealed class WrapRow : Microsoft.UI.Xaml.FrameworkElement
+    {
+        public List<Microsoft.UI.Xaml.UIElement> Children { get; } = [];
+    }
+
     internal static class ConfirmDialog
     {
         internal static Momoka.Shell.ViewModels.ConfirmRequest? Handler { get; set; }
@@ -170,11 +217,12 @@ namespace Momoka.Shell.Views
 
     public sealed partial class LocalLibraryPage
     {
-        internal Microsoft.UI.Xaml.Controls.SelectorBar LocalLibraryTabs { get; } = new();
+        internal WrapRow LocalLibraryTabs { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.RadioButton LocalLibraryThumbnailImage { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.ItemsView LocalLibraryGroups { get; } = new();
+        internal Microsoft.UI.Xaml.Controls.UniformGridLayout LocalLibraryGrid { get; } = new();
         private void InitializeComponent() { }
-        internal void InvokeRefresh() => OnRefresh(new Microsoft.UI.Xaml.Controls.AppBarButton(), new());
-        internal void InvokeRetry() => OnRetryIncomplete(new Microsoft.UI.Xaml.Controls.AppBarButton(), new());
-        internal void InvokeOpenSource() => OnOpenSource(new Microsoft.UI.Xaml.Controls.AppBarButton(), new());
+        internal void InvokeRetry() => OnRetryIncomplete(new Microsoft.UI.Xaml.Controls.Button(), new());
         internal void InvokeMore(LocalLibraryGroup group) => OnGroupMore(new Microsoft.UI.Xaml.FrameworkElement { Tag = group }, new());
         internal void InvokeMore(Microsoft.UI.Xaml.FrameworkElement anchor) => OnGroupMore(anchor, new());
         internal void InvokeGroupLoaded(Microsoft.UI.Xaml.FrameworkElement surface) => OnGroupLoaded(surface, new());
@@ -236,12 +284,15 @@ namespace Momoka.Shell.Services
         public string StatusFor(string id) => "后台监控已开启";
         internal Func<string, Task>? Refresh { get; set; }
         internal Func<string, Task>? RetryIncomplete { get; set; }
+        internal Func<string, string?, string?, CancellationToken, Task<int>>? RetryEntryMetadata { get; set; }
         internal Func<string, string, bool?, bool?, string?, bool>? SetUserState { get; set; }
         internal Func<string, IReadOnlyList<LocalMediaLibraryEntry>, bool, LocalMediaRemovalScope, LocalMediaRemovalRequest>? PrepareRemovalHandler { get; set; }
         internal Func<LocalMediaRemovalRequest, CancellationToken, Task<LocalMediaRemovalResult>>? RemoveHandler { get; set; }
         internal Func<LocalMediaRemovalRequest, CancellationToken, Task<LocalMediaFileDeletionResult>>? DeleteHandler { get; set; }
         public Task RefreshAsync(string id) => Refresh?.Invoke(id) ?? Task.CompletedTask;
         public Task RetryIncompleteAsync(string id) => RetryIncomplete?.Invoke(id) ?? Task.CompletedTask;
+        internal Task<int> RetryIncompleteAsync(string id, string? groupKey, string? entryId, CancellationToken cancellationToken) =>
+            RetryEntryMetadata?.Invoke(id, groupKey, entryId, cancellationToken) ?? Task.FromResult(0);
         public bool SetLocalUserState(string libraryId, string groupKey, bool? watched, bool? favorite, string? episodeEntryId = null) =>
             SetUserState?.Invoke(libraryId, groupKey, watched, favorite, episodeEntryId) ?? true;
         public LocalMediaRemovalRequest PrepareRemoval(string libraryId, IReadOnlyList<LocalMediaLibraryEntry> entries,

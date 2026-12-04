@@ -31,7 +31,8 @@ public sealed class TmdbClient : IDisposable
         _http = new HttpClient(handler, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
-    public async Task<IReadOnlyList<TmdbMediaCandidate>> SearchAsync(string query, bool series, int? year, CancellationToken ct)
+    public async Task<(IReadOnlyList<TmdbMediaCandidate> Candidates, bool IsComplete)> SearchAsync(
+        string query, bool series, int? year, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(query) || query.Length > 500)
             throw new ArgumentException("请输入标题（不超过500字）。", nameof(query));
@@ -43,7 +44,8 @@ public sealed class TmdbClient : IDisposable
         var root = json.RootElement;
         if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("results", out var results) || results.ValueKind != JsonValueKind.Array)
             throw InvalidResponse();
-        var complete = !root.TryGetProperty("total_pages", out var pages) || (pages.TryGetInt32(out var total) && total <= 1);
+        var complete = !root.TryGetProperty("total_pages", out var pages)
+            || pages.ValueKind == JsonValueKind.Number && pages.TryGetInt32(out var total) && total is 0 or 1;
         var found = new List<TmdbMediaCandidate>();
         foreach (var result in results.EnumerateArray())
         {
@@ -56,14 +58,13 @@ public sealed class TmdbClient : IDisposable
                 OriginalTitle = Text(result, series ? "original_name" : "original_title"),
                 Year = Year(date),
                 IsSeries = series,
-                AutoMatchEligible = complete,
                 Overview = Text(result, "overview"),
                 PosterUrl = ImageUrl(result, "poster_path"),
                 BackdropUrl = ImageUrl(result, "backdrop_path")
             });
         }
         if (found.GroupBy(item => item.Id, StringComparer.Ordinal).Any(group => group.Distinct().Count() > 1)) throw InvalidResponse();
-        return found.DistinctBy(item => item.Id, StringComparer.Ordinal).ToArray();
+        return (found.DistinctBy(item => item.Id, StringComparer.Ordinal).ToArray(), complete);
     }
 
     public async Task<TmdbLocalMetadata> DetailsAsync(string id, bool series, int? season, int? episode, CancellationToken ct)
@@ -141,7 +142,7 @@ public sealed class TmdbClient : IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TmdbException("读取TMDB图片超时，请稍后重试。");
+            throw new TmdbException("读取TMDB图片超时，请稍后重试。", isTransient: true);
         }
     }
 
@@ -160,7 +161,7 @@ public sealed class TmdbClient : IDisposable
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TmdbException("读取TMDB响应超时，请稍后重试。");
+            throw new TmdbException("读取TMDB响应超时，请稍后重试。", isTransient: true);
         }
     }
 
@@ -177,8 +178,8 @@ public sealed class TmdbClient : IDisposable
         ct.ThrowIfCancellationRequested();
         HttpResponseMessage response;
         try { response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TmdbException("连接TMDB超时，请稍后重试。"); }
-        catch (HttpRequestException) { throw new TmdbException("无法连接TMDB，请检查网络后重试。"); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TmdbException("连接TMDB超时，请稍后重试。", isTransient: true); }
+        catch (HttpRequestException) { throw new TmdbException("无法连接TMDB，请检查网络后重试。", isTransient: true); }
         if (response.IsSuccessStatusCode) return response;
         var status = response.StatusCode;
         response.Dispose();
@@ -189,7 +190,7 @@ public sealed class TmdbClient : IDisposable
             HttpStatusCode.TooManyRequests => "TMDB请求过于频繁，请稍后重试。",
             >= HttpStatusCode.MultipleChoices and < HttpStatusCode.BadRequest => "TMDB返回了重定向，已停止请求。",
             _ => $"TMDB请求失败（HTTP {(int)status}）。"
-        }, status);
+        }, status, isTransient: status is HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError);
     }
 
     private static async Task<byte[]> ReadBoundedAsync(HttpContent content, int limit, CancellationToken ct)
@@ -208,12 +209,12 @@ public sealed class TmdbClient : IDisposable
                 output.Write(buffer, 0, count);
             }
             if (output.Length == 0 || (promised.HasValue && output.Length != promised.Value))
-                throw new TmdbException("TMDB响应不完整，请重试。");
+                throw new TmdbException("TMDB响应不完整，请重试。", isTransient: true);
             return output.ToArray();
         }
-        catch (IOException) { throw new TmdbException("读取TMDB响应失败，请重试。"); }
-        catch (HttpRequestException) { throw new TmdbException("读取TMDB响应失败，请重试。"); }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TmdbException("读取TMDB响应超时，请重试。"); }
+        catch (IOException) { throw new TmdbException("读取TMDB响应失败，请重试。", isTransient: true); }
+        catch (HttpRequestException) { throw new TmdbException("读取TMDB响应失败，请重试。", isTransient: true); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new TmdbException("读取TMDB响应超时，请重试。", isTransient: true); }
     }
 
     private static bool HasImageSignature(byte[] bytes, string type) => type switch

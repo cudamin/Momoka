@@ -342,6 +342,57 @@ internal static class LocalMediaViewModelTests
             fixture.Run("ApplyAsync");
             Assert.False(Directory.Exists(fixture.Metadata));
         });
+        Test("本机整理 VM：元数据目录保存失败后沿用旧目录和旧预览", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            var newDirectory = Path.Combine(Path.GetDirectoryName(fixture.Metadata)!, "uncommitted");
+            fixture.Set("MetadataDirectory", newDirectory);
+            fixture.Settings.SaveSucceeds = false;
+            fixture.Run("SaveMetadataDirectoryAsync");
+            Assert.Equal("", fixture.Settings.Settings.LocalMedia.MetadataDirectory);
+            Assert.True(fixture.Get<bool>(fixture.Vm, "CanApply"));
+            fixture.Set("Confirm", (Func<string, Task<bool>>)(confirmation =>
+            {
+                Assert.Contains(fixture.Metadata, confirmation);
+                Assert.DoesNotContain(newDirectory, confirmation);
+                return Task.FromResult(true);
+            }));
+            fixture.Run("ApplyAsync");
+            Assert.True(Directory.GetFiles(fixture.Metadata, "*.nfo", SearchOption.AllDirectories).Length == 1);
+            Assert.False(Directory.Exists(newDirectory));
+        });
+        Test("本机整理 VM：确认期间已保存目标目录改变会撤销旧预览", () =>
+        {
+            using var fixture = new Fixture(type, loader, root);
+            fixture.Scan();
+            var newDirectory = Path.Combine(Path.GetDirectoryName(fixture.Metadata)!, "changed");
+            fixture.Set("Confirm", (Func<string, Task<bool>>)(confirmation =>
+            {
+                Assert.Contains(fixture.Metadata, confirmation);
+                fixture.Settings.Settings.LocalMedia.MetadataDirectory = newDirectory;
+                return Task.FromResult(true);
+            }));
+            fixture.Run("ApplyAsync");
+            Assert.False(Directory.Exists(fixture.Metadata));
+            Assert.False(Directory.Exists(newDirectory));
+            Assert.False(fixture.Get<bool>(fixture.Vm, "CanApply"));
+            Assert.False(fixture.Get<bool>(fixture.Row, "Attempted"));
+        });
+        Test("本机整理 VM：全角数字文件可打开手动校正并修改季集", () =>
+        {
+            using var fixture = new Fixture(type, loader, root, LocalMediaLibraryType.Series);
+            fixture.AddSource("节目.S０２E１９.mkv");
+            fixture.Scan();
+            var row = ((IList)fixture.Get<object>(fixture.Vm, "Rows")).Cast<object>()
+                .Single(value => fixture.Get<string>(value, "FileName").StartsWith("节目", StringComparison.Ordinal));
+            fixture.Set("CurrentRow", row);
+            Assert.True(fixture.Get<bool>(fixture.Vm, "CanCorrect"));
+            Assert.Equal("2", fixture.Get<string>(fixture.Vm, "SeasonText"));
+            Assert.Equal("19", fixture.Get<string>(fixture.Vm, "EpisodeText"));
+            fixture.Set("EpisodeText", "18");
+            Assert.Equal("18", fixture.Get<string>(fixture.Vm, "EpisodeText"));
+        });
         Test("本机整理 VM：扫描错误不发送服务器整理和刷新请求", () =>
         {
             using var fixture = new Fixture(type, loader, root);
@@ -520,7 +571,8 @@ internal static class LocalMediaViewModelTests
     {
         public AppSettings Settings { get; } = new();
         public void Save() { }
-        public bool TrySave() => true;
+        internal bool SaveSucceeds { get; set; } = true;
+        public bool TrySave() => SaveSucceeds;
         public bool HasUnsavedChanges => false;
         public event EventHandler? SaveStateChanged { add { } remove { } }
         public ServerProfile ResolveServer(string url) => throw new InvalidOperationException();

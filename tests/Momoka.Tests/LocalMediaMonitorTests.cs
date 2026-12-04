@@ -1,6 +1,8 @@
 using static Momoka.Tests.TestHarness;
 using Momoka.LocalMedia;
 using System.Diagnostics;
+using System.Net;
+using Momoka.Metadata;
 
 namespace Momoka.Tests;
 
@@ -132,6 +134,48 @@ public static class LocalMediaMonitorTests
             monitor.Refresh();
             await Until(() => calls == 2);
         }));
+
+        foreach (var failure in new Exception[]
+        {
+            new TmdbException("匿名限流", HttpStatusCode.TooManyRequests),
+            new TimeoutException("匿名超时"),
+            new TmdbException("匿名认证失败", HttpStatusCode.Unauthorized)
+        })
+            Test($"本地监控：{failure.Message}不落成待校正且恢复后重试", () => Run(async () =>
+            {
+                using var files = new Files();
+                files.Video("film.mkv");
+                var library = new LocalMediaLibrary(files.Index);
+                var calls = 0;
+                await using var monitor = new LocalMediaMonitor(library, (_, _) =>
+                    Interlocked.Increment(ref calls) == 1 ? Task.FromException<LocalMediaMetadata>(failure) : Task.FromResult(Movie()), Image);
+                var failureReported = new TaskCompletionSource<(string Message, int Issues, bool MetadataExists)>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var imported = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                monitor.Updated += (_, _) =>
+                {
+                    var message = monitor.Status.Message;
+                    if (message.Contains(failure.Message, StringComparison.Ordinal))
+                        failureReported.TrySetResult((message, library.Issues.Count, Directory.Exists(files.Metadata)));
+                };
+                library.Changed += (_, _) =>
+                {
+                    if (library.Entries.Count == 1) imported.TrySetResult();
+                };
+                await monitor.StartAsync(files.Options() with { RescanInterval = TimeSpan.FromMilliseconds(500) });
+                var reported = await failureReported.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.False(reported.Message.Contains("待校正", StringComparison.Ordinal));
+                Assert.Equal(0, reported.Issues);
+                Assert.False(reported.MetadataExists);
+                if (failure is TmdbException { StatusCode: HttpStatusCode.Unauthorized })
+                {
+                    await Task.Delay(650);
+                    Assert.Equal(1, Volatile.Read(ref calls), "认证故障应等用户刷新或令牌更换，避免反复请求");
+                    monitor.Refresh();
+                }
+                await imported.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.True(library.Entries.Single().IsInLibrary);
+                Assert.Equal(2, Volatile.Read(ref calls));
+            }));
 
         Test("本地监控：停止取消迟到识别并保证零写", () => Run(async () =>
         {

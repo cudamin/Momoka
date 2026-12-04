@@ -10,8 +10,6 @@ public sealed record TmdbMediaCandidate
     public string OriginalTitle { get; init; } = "";
     public int Year { get; init; }
     public bool IsSeries { get; init; }
-    /// <summary>首屏未包含全部候选时保留手选，禁止宣称是唯一自动匹配。</summary>
-    public bool AutoMatchEligible { get; init; } = true;
     public string Overview { get; init; } = "";
     public string PosterUrl { get; init; } = "";
     public string BackdropUrl { get; init; } = "";
@@ -55,26 +53,36 @@ public sealed record TmdbLocalPerson(string Name, string Role, bool Director)
 }
 
 /// <summary>安全的用户可见错误；不携带请求URL、令牌或服务端响应文本。</summary>
-public sealed class TmdbException(string message, HttpStatusCode? statusCode = null) : Exception(message)
+public sealed class TmdbException(string message, HttpStatusCode? statusCode = null, bool isTransient = false) : Exception(message)
 {
     public HttpStatusCode? StatusCode { get; } = statusCode;
+    public bool IsTransient { get; } = isTransient;
 }
 
 /// <summary>本机文件自动识别：依次尝试整串片名与中英分段关键词，只接受唯一精确匹配。</summary>
 public static class TmdbLocalMedia
 {
-    public static async Task<TmdbMediaCandidate?> FindUniqueAsync(TmdbClient client, ParsedLocalMediaName parsed,
+    public static async Task<TmdbMediaCandidate> MatchRequiredAsync(TmdbClient client, ParsedLocalMediaName parsed,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(parsed);
-        if (parsed.Problem.Length > 0 || parsed.Title.Length == 0) return null;
+        if (parsed.Problem.Length > 0) throw new TmdbException(parsed.Problem);
+        TmdbMediaCandidate? selected = null;
+        var complete = true;
         foreach (var query in LocalMediaName.SearchQueries(parsed))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var candidates = await client.SearchAsync(query, parsed.IsSeries, parsed.Year, cancellationToken).ConfigureAwait(false);
-            if (LocalMediaName.UniqueExactMatch(parsed, candidates) is { } match) return match;
+            var page = await client.SearchAsync(query, parsed.IsSeries, parsed.Year, cancellationToken).ConfigureAwait(false);
+            complete &= page.IsComplete;
+            foreach (var match in LocalMediaName.ExactMatches(parsed, page.Candidates))
+            {
+                if (selected is not null && selected.Id != match.Id)
+                    throw new TmdbException("TMDB 找到多个精确匹配，请手动校正。");
+                selected ??= match;
+            }
         }
-        return null;
+        if (!complete) throw new TmdbException("TMDB 搜索结果还有后续页，无法确认唯一匹配，请手动校正。");
+        return selected ?? throw new TmdbException("TMDB 未找到精确匹配，请手动搜索校正。");
     }
 }

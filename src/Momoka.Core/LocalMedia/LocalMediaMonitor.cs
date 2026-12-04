@@ -1,9 +1,14 @@
+using System.Net;
+using Momoka.Metadata;
+using Momoka.MoviePilot;
+
 namespace Momoka.LocalMedia;
 
 /// <summary>一库一后台工作者，文件事件请求扫描，稳定且可拒写读取的文件才交给只读识别和密封整理计划。</summary>
 public sealed class LocalMediaMonitor(LocalMediaLibrary library,
     Func<LocalMediaSource, CancellationToken, Task<LocalMediaMetadata>> recognize,
-    Func<string, CancellationToken, Task<byte[]>> imageFetch) : IAsyncDisposable
+    Func<string, CancellationToken, Task<byte[]>> imageFetch,
+    Func<CancellationToken, Task>? repairLegacyArtwork = null) : IAsyncDisposable
 {
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private CancellationTokenSource? _cancellation;
@@ -82,14 +87,22 @@ public sealed class LocalMediaMonitor(LocalMediaLibrary library,
         var pending = new Dictionary<string, Candidate>(StringComparer.OrdinalIgnoreCase);
         var excluded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var firstScan = true;
+        var repairPending = repairLegacyArtwork is not null;
         var nextScan = DateTimeOffset.MinValue;
+        var resumeRecognitionAt = DateTimeOffset.MinValue;
+        var recognitionNotice = "";
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
                 try
                 {
-                    if (Interlocked.Exchange(ref _retryRecognition, 0) != 0) library.RetryRecognition(options.LibraryId);
+                    if (Interlocked.Exchange(ref _retryRecognition, 0) != 0)
+                    {
+                        library.RetryRecognition(options.LibraryId);
+                        resumeRecognitionAt = DateTimeOffset.MinValue;
+                        recognitionNotice = "";
+                    }
                     if (watcher is null && Directory.Exists(options.SourceRoot))
                     {
                         using var paths = new LocalMediaFiles();
@@ -125,9 +138,16 @@ public sealed class LocalMediaMonitor(LocalMediaLibrary library,
                         nextScan = now + options.RescanInterval;
                         ready.TrySetResult();
                     }
+                    if (repairPending)
+                    {
+                        repairPending = false;
+                        await repairLegacyArtwork!(cancellationToken).ConfigureAwait(false);
+                    }
                     foreach (var pair in pending.ToArray())
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        if (now < resumeRecognitionAt) break;
+                        recognitionNotice = "";
                         if (library.WasAttempted(options.LibraryId, pair.Key)) { pending.Remove(pair.Key); continue; }
                         var candidate = pair.Value;
                         if (!Observe(candidate, options, now)) continue;
@@ -139,10 +159,20 @@ public sealed class LocalMediaMonitor(LocalMediaLibrary library,
                         catch (IOException) { candidate.StableSince = now; continue; }
                         catch (UnauthorizedAccessException) { candidate.StableSince = now; continue; }
                         SetStatus(new(true, true, pending.Count, "正在识别和整理", candidate.Source.Path));
-                        await ProcessAsync(candidate.Source, options, cancellationToken).ConfigureAwait(false);
+                        try { await ProcessAsync(candidate.Source, options, cancellationToken).ConfigureAwait(false); }
+                        catch (Exception error) when (IsAuthenticationFailure(error) || IsTemporaryFailure(error))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var needsCredentials = IsAuthenticationFailure(error);
+                            resumeRecognitionAt = needsCredentials ? DateTimeOffset.MaxValue : DateTimeOffset.UtcNow + options.RescanInterval;
+                            recognitionNotice = LocalMediaLibrary.SafeMessage(error.Message) + "\n" +
+                                (needsCredentials ? "请核对识别配置后刷新。" : "自动监控将稍后重试。");
+                            break;
+                        }
                         pending.Remove(pair.Key);
                     }
-                    SetStatus(new(true, false, pending.Count, pending.Count > 0 ? "正在等待文件写入稳定" : "正在监控目录"));
+                    SetStatus(new(true, false, pending.Count, recognitionNotice.Length > 0 ? recognitionNotice
+                        : pending.Count > 0 ? "正在等待文件写入稳定" : "正在监控目录"));
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
@@ -178,7 +208,7 @@ public sealed class LocalMediaMonitor(LocalMediaLibrary library,
             cancellationToken.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception error)
+        catch (Exception error) when (!IsAuthenticationFailure(error) && !IsTemporaryFailure(error))
         {
             library.RecognitionFailed(options.LibraryId, source.Path, error.Message);
             SetStatus(new(true, false, 0, "识别或规划失败，待校正。" + LocalMediaLibrary.SafeMessage(error.Message), source.Path));
@@ -188,6 +218,22 @@ public sealed class LocalMediaMonitor(LocalMediaLibrary library,
         var result = await library.ExecuteAsync(options.LibraryId, plan, imageFetch, cancellationToken).ConfigureAwait(false);
         SetStatus(new(true, false, 0, result.Summary, source.Path));
     }
+
+    private static bool IsAuthenticationFailure(Exception error) => error switch
+    {
+        TmdbException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => true,
+        MoviePilotException { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => true,
+        _ => false
+    };
+
+    private static bool IsTemporaryFailure(Exception error) => error switch
+    {
+        TmdbException { IsTransient: true } => true,
+        TmdbException { StatusCode: HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError } => true,
+        MoviePilotException { Status: HttpStatusCode.TooManyRequests or >= HttpStatusCode.InternalServerError } => true,
+        MoviePilotUnreachableException or TimeoutException or HttpRequestException or OperationCanceledException => true,
+        _ => false
+    };
 
     private static bool Observe(Candidate candidate, LocalMediaMonitorOptions options, DateTimeOffset now)
     {

@@ -238,7 +238,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             {
                 Content = entry.Label,
                 Tag = entry.Section,
-                Style = (Style)Resources["LibraryTabStyle"],
+                Style = (Style)Application.Current.Resources["EgLibraryTabStyle"],
                 IsChecked = ViewModel.Section == entry.Section
             };
             // Scoped resource overrides keep the selected pill neutral, like the web reference,

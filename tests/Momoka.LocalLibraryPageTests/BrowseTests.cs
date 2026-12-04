@@ -23,7 +23,7 @@ internal static class BrowseTests
                 LocalMediaType.Episode, "901", ["剧情"], 1, episodeTitle: "Old Episode") with
             { Favorite = true });
             using var vm = Attached(service, "one");
-            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["movies", "favorites", "genres"]));
+            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["movies", "recommended", "favorites", "genres"]));
             Assert.Equal(LocalMediaLibraryType.Movies, vm.ContentType);
             Assert.Equal("movies", vm.SelectedBrowseTabKey);
             Assert.Equal(LocalLibraryBrowseMode.Content, vm.BrowseMode);
@@ -38,7 +38,7 @@ internal static class BrowseTests
             Assert.False(vm.Groups.Any(group => group.IsSeries), "电影库的收藏分类不得混入改库前保留的剧集索引");
 
             vm.Attach(service, "two", new Launcher(), Dispatch);
-            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["shows", "genres", "studios", "episodes"]));
+            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["shows", "recommended", "genres", "studios", "episodes"]));
             Assert.Equal(LocalMediaLibraryType.Series, vm.ContentType);
             Assert.Equal("shows", vm.SelectedBrowseTabKey);
             Assert.Equal(1, vm.Groups.Count);
@@ -101,7 +101,7 @@ internal static class BrowseTests
         {
             var service = Service();
             using var vm = Attached(service, "two");
-            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["shows", "genres", "studios", "episodes"]));
+            Assert.True(vm.BrowseTabs.Select(tab => tab.Key).SequenceEqual(["shows", "recommended", "genres", "studios", "episodes"]));
 
             vm.SelectBrowseTab("shows");
             Assert.Equal(1, vm.Groups.Count);
@@ -515,8 +515,8 @@ internal static class BrowseTests
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             XElement Named(string name) => xml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
             var tabs = Named("LocalLibraryTabs");
-            Assert.Equal("SelectorBar", tabs.Name.LocalName);
-            Assert.Equal("OnBrowseTabChanged", (string?)tabs.Attribute("SelectionChanged"));
+            Assert.Equal("WrapRow", tabs.Name.LocalName);
+            Assert.Equal("True", (string?)tabs.Attribute("CenterRows"));
             Assert.Equal("{x:Bind ViewModel.BrowseTabsVisibility, Mode=OneWay}", (string?)tabs.Parent!.Attribute("Visibility"));
             Assert.False(string.IsNullOrWhiteSpace((string?)tabs.Attribute("AutomationProperties.Name")));
             var facets = Named("LocalLibraryFacets");

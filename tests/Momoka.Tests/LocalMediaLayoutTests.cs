@@ -38,7 +38,7 @@ internal static class LocalMediaLayoutTests
             Assert.Equal("媒体库内容类型", picker.Attribute("AutomationProperties.Name")?.Value);
             Assert.Equal("电影|电视剧|混合内容", string.Join('|', picker.Elements().Select(item => item.Attribute("Content")?.Value)));
             Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.CanChooseSearchType), Mode=OneWay}",
-                Named(page, "LocalMediaSearchType").Attribute("Visibility")?.Value);
+                Named(Page("LocalMediaManageDialog.xaml"), "LocalMediaSearchType").Attribute("Visibility")?.Value);
         });
         Test("本机整理页面：取消卡片分区，目录列表置顶", () =>
         {
@@ -87,18 +87,29 @@ internal static class LocalMediaLayoutTests
             Assert.Equal("OnPickMetadataDirectory", Named(page, "LocalMediaMetadataPick").Attribute("Click")?.Value);
             Assert.Equal("{x:Bind ViewModel.DefaultMetadataDirectory, Mode=OneWay}", Named(page, "LocalMediaMetadataDefault").Attribute("Text")?.Value);
         });
-        Test("本机整理页面：从属区域整组收起、结果列表保持单层卡片", () =>
+        Test("本机整理页面：从属区域整组收起，文件管理在独立弹窗内虚拟滚动", () =>
         {
             var page = Page("LocalMediaPage.xaml");
+            var dialog = Page("LocalMediaManageDialog.xaml");
             Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.IsMomoka), Mode=OneWay}", Named(page, "LocalMediaTmdbCredentials").Attribute("Visibility")?.Value);
             Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.IsMoviePilot), Mode=OneWay}", Named(page, "LocalMediaMpNotice").Attribute("Visibility")?.Value);
-            Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.ShowCorrection), Mode=OneWay}", Named(page, "LocalMediaCorrection").Parent?.Attribute("Visibility")?.Value);
-            Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.CanApply), Mode=OneWay}", Named(page, "LocalMediaApply").Attribute("Visibility")?.Value);
-            var files = Named(page, "LocalMediaFiles");
-            Assert.False(files.Ancestors().Any(element => element.Name.LocalName is "Border" or "SettingsCard"
-                && element.Attribute(Xaml + "Name")?.Value != "LocalMediaSurface"), "结果列表不应再套分区卡片");
+            Assert.Equal("OnManageFiles", Named(page, "LocalMediaManage").Attribute("Click")?.Value);
+            Assert.False(page.Descendants().Any(element => element.Attribute(Xaml + "Name")?.Value == "LocalMediaFiles"));
             Assert.Equal(1, page.Descendants().Count(element => element.Name.LocalName == "ScrollViewer"));
-            Assert.Equal("{x:Bind ViewModel.Rows, Mode=OneWay}", files.Attribute("ItemsSource")?.Value);
+            Assert.Equal("ContentDialog", dialog.Root?.Name.LocalName);
+            Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.ShowCorrection), Mode=OneWay}",
+                Named(dialog, "LocalMediaCorrection").Attribute("Visibility")?.Value);
+            Assert.Equal("{x:Bind local:LocalMediaPage.Show(ViewModel.CanApply), Mode=OneWay}",
+                Named(dialog, "LocalMediaApply").Attribute("Visibility")?.Value);
+            var files = Named(dialog, "LocalMediaFiles");
+            Assert.Equal("ListView", files.Name.LocalName);
+            Assert.Equal("{x:Bind ViewModel.VisibleRows, Mode=OneWay}", files.Attribute("ItemsSource")?.Value);
+            Assert.True(files.Descendants().Any(element => element.Name.LocalName == "ItemsStackPanel"));
+            Assert.False(files.Ancestors().Any(element => element.Name.LocalName is "ScrollViewer" or "StackPanel"),
+                "外层滚动容器会破坏结果列表的虚拟化");
+            Assert.Equal("{x:Bind ViewModel.AttentionOnly, Mode=TwoWay}",
+                Named(dialog, "LocalMediaAttentionOnly").Attribute("IsChecked")?.Value);
+            Assert.Equal("Collapsed", Named(dialog, "ConfirmationBody").Attribute("Visibility")?.Value);
         });
         Test("本地库播放接线：ShellPage 把条目交给本机播放路径", () =>
         {
