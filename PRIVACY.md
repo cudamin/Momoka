@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-03
+最后更新：2026-12-04
 
 ## 一句话
 
@@ -72,6 +72,12 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 **MoviePilot 订阅历史、执行日志和 AI 推荐**：打开这些入口时，Momoka 向你配置的 MoviePilot 发送订阅编号、媒体类型、分页或活动日期等必要参数。历史和日志仅在内存中显示；下载 ZIP 日志时才将 MoviePilot 提供的原始压缩包写入你选择的位置，可自行删除该文件。原始日志可能包含服务器路径或服务端记录的敏感信息，分享前需自行检查。关闭日志弹窗会停止本机实时读取。点击「AI 推荐」时，Momoka 只向 MoviePilot 提交当前筛选资源的原始索引及任务控制参数；MoviePilot 按其配置处理最近搜索缓存，并可能调用其配置的 AI 服务、产生相应费用。Momoka 不直接联系该 AI 服务，不另行保存推荐结果；关闭资源面板会停止轮询，但不能撤回 MoviePilot 已启动的任务或已发送的数据。在设置中关闭 MoviePilot 可停用这些入口。
 
+**MoviePilot 登录与浏览。** 测试连接遇到二步验证时，验证码只作为登录表单字段发给你配置的 MoviePilot。验证码只在内存中用于当次登录，提交结束后清空，设置、备份和日志均不保存。更改连接配置或离开设置会取消尚在处理的测试并清空输入框。验证后的会话留在当前进程中，已发送的请求无法撤回。
+
+资源搜索诊断只使用本次搜索的回包，在内存中保留可显示的站点及规则组标签、计数和原因分类。界面不展示原始规则、请求地址、下载链接或服务端错误原文。按天浏览活动时，应用只向你配置的 MoviePilot 发送所选订阅编号及活动筛选、日期窗口和分页所需参数。关闭弹窗会停止刷新。从影视更多菜单启动字幕搜索时，应用先向此媒体所属服务器读取资料，再按需向 MoviePilot 查询作品名、来源编号、媒体类型或季集。下载字幕须另行确认。
+
+手动整理匹配目标、预览或提交时，应用将所选存储实例的编号（旧服务使用存储类型）和整理所需参数发给你配置的 MoviePilot。存储选项只留在本次整理表单中。取消可阻止尚未提交的整理，已发送的请求无法撤回。
+
 发往媒体服务器的请求带有这些标识：客户端名 `Momoka`、**本机计算机名**、随机生成并保存在本机的设备 ID、应用版本号，以及你的访问令牌。这些只发给**你自己的服务器**，用途是让服务器认出「这是哪台设备」。
 
 **开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录、弹幕、番剧日历、评分和打格子请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
@@ -114,7 +120,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-01
+Last updated: 2026-12-04
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -127,6 +133,12 @@ Each scrobble saves the time, site, show title and sync result on your device. B
 Displaying resource cards or opening other sources sends only the site ID to your configured MoviePilot server to read its icon. Remote icons use that server's image proxy; Momoka does not contact the site directly or send the MoviePilot login token to the image URL. Icons and result filters are held only in process memory. Leaving the page cancels pending reads, exiting clears the memory, and disabling MoviePilot stops future reads.
 
 Opening MoviePilot subscription history, activity or execution logs sends the required subscription ID, media type, paging or date parameters to your configured MoviePilot server. History and logs are displayed in memory. Downloading ZIP logs saves the original server archive only to the location you choose; you can delete that file yourself. Raw logs may contain server paths or sensitive information recorded by the server, so review them before sharing. Closing the log dialog stops local live reads. Clicking AI recommendations sends only the original indexes of the filtered resources and task-control parameters to MoviePilot. MoviePilot uses its recent search cache and may call its configured AI provider, with any associated charges. Momoka does not contact that provider directly or separately persist recommendations. Closing the resource panel stops polling but cannot retract a task or data already sent by MoviePilot. Disabling MoviePilot in settings disables these entries.
+
+**MoviePilot sign-in and browsing.** If a connection test prompts for two-factor authentication, Momoka sends the one-time code as a sign-in form field to your configured MoviePilot server. The code is held in memory for that sign-in and is cleared from the input when the test ends. Settings, backups, and logs never store it. Changing the connection settings or leaving Settings cancels the pending test and clears the input. The verified session stays in the current process. Requests already sent cannot be recalled.
+
+Resource search diagnostics use the current search response. They hold displayable site and rule group labels, counts, and reason categories in memory. The interface omits raw rules, request addresses, download links, and original server errors. Browsing activity by day sends the subscription ID and the required filters, date bounds, and pagination parameters to your configured MoviePilot server. Closing the dialog stops refreshes. Starting a subtitle search from a media menu first reads details from that item's media server, then queries MoviePilot with the title, provider ID, media type, or season and episode as needed. Downloading a subtitle requires separate confirmation.
+
+Matching a destination, previewing, or submitting manual organization sends your configured MoviePilot server the selected storage instance ID (the storage type on older servers) and the necessary organization parameters. Storage options stay in the current form. Canceling prevents an unsubmitted operation. Requests already sent cannot be recalled.
 
 Local-library support keeps local-library names, source paths, content types, monitoring preferences and the metadata directory in `settings.json`; the TMDB API Read Access Token is protected with DPAPI and excluded from preference backups. `local-library.json` stores source-video paths and file identities, verified work and episode metadata, output paths, watched/favorite state, results and duplicate-write prevention records. NFO files, posters, backdrops, episode stills and people images are saved under `metadata\` or your chosen metadata directory. Videos stay in place.
 

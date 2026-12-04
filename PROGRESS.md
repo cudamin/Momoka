@@ -1,3 +1,15 @@
+## 2026-12-04 MoviePilot 客户端六项补齐（514a 分支，待合并）
+
+- **范围与位置。** 用户指定接手 `C:\Users\89400\.codex\worktrees\514a\Momoka`，分支 `codex/mp-client-completion`，起点 `315a2aefa6a0d5c98526cafe62d98295b286d85f`。保留并完成已有未提交实现：多存储实例、搜索诊断、按日订阅活动、洗版进度、二步验证码、影视更多菜单 MP 字幕搜索。明确不做整理队列浏览和下载任务进度／管理。本批为日常功能开发，未要求合并或远端发行。
+- **正常入口与行为。** 媒体更多菜单 → 手动整理：同一路径跨实例须选存储，匹配、预览、确认沿用实例编号；取消零写入，确认匿名第二实例仅提交一次。资源搜索 → 搜索诊断：空结果可查看站点事实、排除分类、规则异常；续页保留失败重试，旧服务隐藏缺失诊断。订阅卡更多 → 订阅活动：本地日界线、各日游标、展开收起、失败重试和刷新保留已读页；手动刷新收到完整列表时同步清理失效活动。订阅墙 → 洗版卡：已下载和已洗版分别取值，缺值未知，恢复普通订阅时回原进度。
+- **验证码与字幕。** 设置 → MoviePilot → 测试连接：挑战不后台重复登录，错误码清空后可重试，成功会话及资源 Cookie 一起发布；改配置／离页清空验证码，失败或取消不发布候选会话。电影／剧／季／集详情更多 → MP搜索字幕：按原媒体账号核对身份；无父剧编号的特别篇先列同类型候选，点击真实查看字幕按钮后保留第 0 季第 2 集，搜索不触发下载。覆盖连续点击旧响应、连接失效显隐及命令拒绝。
+- **编译与离线。** 当前 Shell x64 Release、主测试、ResourceBrowserTests、SubscriptionEditorTests 和 TransferSubmissionTests 用用户级 .NET 10.0.400 编译，均 0 警告／0 错误。主测试 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore`：6070/6070，0 失败／0 跳过。资源专项命令末尾 `-- .`：305/305；订阅编辑活动 24/24；整理提交命令末尾 `-- .`：96/96。完整命令见各 `artifacts/mp-resume-*-build.log`、`mp-resume-*-tests*.log` 与开发手册。资源专项首次漏传树根退出 2、没有执行用例；补参数后通过。活动测试三处格式问题修正后重新构建、24/24 与格式复核通过。
+- **实窗。** `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Section moviepilot-client-features -Strict -CopyScreenshots -Exe src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe`：6/6，报告 `artifacts/probes/20261204-201339-moviepilot-client-features`。桌面体验件用同命令替换 `-Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe` 再验：6/6，报告 `artifacts/probes/20261204-202357-moviepilot-client-features`。主屏工作区 2560×1392；已逐张核对 9 张匿名截图确属各命名界面，验证码 1050／760 窄宽、活动和洗版窄窗以及预览／诊断弹窗均有实际像素。控件经 UIA Invoke／Expand／Toggle 或实际绑定驱动，HTTP 仅匿名替身；不声称物理键鼠或读屏通过。仅此分区，另外 237 项未执行。
+- **旧红与修正。** `20261204-190533`、`20261204-191451` 首两次报告保留；后者 5/6，多存储预览超时。根因是 `storage/list` 的裸文件数组被当成状态信封；当前读法按固定上游纠正，目录替身改用实际信封结构。活动探针改从订阅更多菜单进入，字幕改从详情更多和候选控件进入，不能用旧绿替代当前流程证据。
+- **静态检查。** `tools/quality.ps1 -SkipBuild` 7/7，含当前产品架构 7/7、脚本、链接、文档命令语法、报告凭据、重复率及差异；证据 `artifacts/quality/20261204-201545`，这是定向编译后的静态质量检查，不宣称完整闸门 1。六个受影响项目当前 C# 的 `dotnet format whitespace --verify-no-changes --no-restore --include ...` 通过。自动化句柄扫描新增控件可定位。`tools/probe-gate.ps1 -Mode selftest` 22 个成功／失败路径通过。主测试日志中六处既有测试名称打印匿名 URL 形状，已核对测试源码并脱敏，仅改报告标签、不改断言和计数；默认记录及本批日志复扫疑似值均 0。
+- **本地体验。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP功能补齐` 成功，549 文件、197.5 MB，资源／许可／依赖校验通过，省略 libmpv。桌面 `MP功能补齐.lnk` 的目标及工作目录回读均为本树 `artifacts/desktop-preview/publish/win-x64`。Momoka.exe SHA-256 `34DC5FC85D32C31EC304BCD6F89496970647BB0DD5D123A8D6DF5745F6D42BF8`，Momoka.dll `81859E24DFA1131044ADAD6AE585836123A382D0599939DD1B0DD5613556E2E1`，Momoka.Core.dll `8F328468894A4B54704A2B8DC3569FA306DF5473BC077D65D41048B88488EEAC`。仅本地界面体验，不是完整闸门 3 或播放发行件。
+- **边界。** 上游固定源码、产品入口、隐私双语与项目技能同步。真实 MoviePilot 与四媒体后端联调、真实存储整理／字幕下载、真实认证器、完整主题／DPI／键盘读屏及全部统一闸门未执行；不改主树、不合并、不推送。分支保留，批次 201 待统一验证。原有未跟踪 `.agents/` 保留不纳入提交。
+
 ## 2026-12-04 本机整理分支合入 master
 
 - 本地合并提交 `0ebb98d` 纳入 `codex/local-media-repairs` 的最终提交 `264db21`，覆盖批次 198–200。合并无冲突，结果与合并前预计算的 Git 树一致，合并差异空白检查通过。
