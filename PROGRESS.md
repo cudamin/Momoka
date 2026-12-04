@@ -5,7 +5,8 @@
 - 合并前先补全交付边界：识别表与统一弹窗只验到分支快照和匿名夹具，合并后需重跑的完整闸门、受影响分区、真实服务与播放、主题与无障碍、窗口宽度档位和失败路径已逐项写进批次 202／203，避免合并后被当作已验。
 - 关键证据归档主树 `artifacts/mp-client-completion-merge-43275bd/`：`metadata` 11/11、`moviepilot` 37/38、`moviepilot-client-features` 7/7 与 6/6、两次静态质量报告，共 554 个文件、71,031,915 字节，逐文件 SHA-256 清单见该目录 `manifest.json`。归档不代表主树运行验收。
 - 合并后只做了编译自检：主树缺 `obj/project.assets.json`，带还原编译 Shell x64 Release 与主测试，两处均 0 警告 0 错误（`work/merge-build-shell.txt`、`work/merge-build-tests.txt`）。未跑单测、探针、发布或闸门，不把编译通过当作交付结论。
-- 分支 `codex/mp-client-completion`、工作树 `C:\Users\89400\.codex\worktrees\514a\Momoka`、桌面 `MP功能补齐.lnk` 与本地体验件保留：快捷方式指向该工作树的 `artifacts/desktop-preview/publish/win-x64`，统一交付发布主树前删除会让体验入口失效。待统一验证通过、主树发布后再按规则清理分支、工作树与快捷方式。
+- 分支清理（用户令「清理分支工作树」）：确认 `master..codex/mp-client-completion` 无独有提交、工作树除未跟踪 `.agents/` 外无改动、没有 Momoka 进程后，用 `git worktree remove --force` 删除工作树目录，残留的 `.codex-worktree-name` 与空目录 `514a` 一并清掉；`git branch -d codex/mp-client-completion` 删除分支（原指向 `6d411fc`）。删除前把 `.agents/`、批次 202 的 `artifacts/*.log`、`artifacts/code-review`、本批临时日志与快捷方式副本并入归档，归档现为 687 个文件、74,983,061 字节。
+- 桌面 `MP功能补齐.lnk` 未能删除：当前令牌对该文件只有读权限（SDDL 继承 ACE 给 `CodexSandboxUsers` 仅 `0x1200a9`，写入、改名与底层 `File.Move` 均被拒），回收站接口返回 120，COM 与 `Add-Type` 被安全策略拦下。文件仍在桌面、目标已随工作树删除而失效；归档里有字节一致的副本（2917 字节，SHA-256 前缀 `cb319b0c3fc2d636`），需要时可由用户手动删除或还原快捷方式。主树 `Momoka.lnk` 与 `artifacts/publish/win-x64` 未受影响。
 
 ## 2026-12-05 弹窗表面统一与识别表对齐 Emby 网页端（514a 分支，已合入 master）
 
