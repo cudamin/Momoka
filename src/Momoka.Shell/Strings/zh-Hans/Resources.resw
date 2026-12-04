@@ -3844,12 +3844,6 @@
   <data name="IdentifyDialog_BackToFormButton.Content" xml:space="preserve">
     <value>返回搜索条件</value>
   </data>
-  <data name="LocalLibraryPage_LocalLibraryRefresh.Label" xml:space="preserve">
-    <value>刷新媒体库</value>
-  </data>
-  <data name="LocalLibraryPage_LocalLibraryOpenSource.Label" xml:space="preserve">
-    <value>打开源目录</value>
-  </data>
   <data name="LocalLibraryPage_Localization1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>正在刷新本地媒体库</value>
   </data>
@@ -4002,15 +3996,7 @@
     <value>返回搜索结果</value>
   </data>
 
-  <data name="LocalLibraryPage_LocalLibraryRefresh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>刷新媒体库</value>
-  </data>
-
-  <data name="LocalLibraryPage_LocalLibraryOpenSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>打开源目录</value>
-  </data>
-
-  <data name="LocalLibraryPage_LocalLibraryRetry.Label" xml:space="preserve">
+  <data name="LocalLibraryPage_RetryText.Text" xml:space="preserve">
     <value>重试未完成项</value>
   </data>
 
@@ -4166,4 +4152,37 @@
     <value>混合内容</value>
   </data>
 
+  <data name="LocalLibraryPage_LocalLibrarySort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>排序</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibrarySort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>排序</value>
+  </data>
+  <data name="LocalLibraryPage_SortText.Text" xml:space="preserve">
+    <value>排序</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryFilter.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>筛选</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>筛选</value>
+  </data>
+  <data name="LocalLibraryPage_FilterText.Text" xml:space="preserve">
+    <value>筛选</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryLayout.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>布局</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryLayout.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>布局</value>
+  </data>
+  <data name="LocalLibraryPage_LayoutText.Text" xml:space="preserve">
+    <value>布局</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryPosterImage.Content" xml:space="preserve">
+    <value>封面图</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryThumbnailImage.Content" xml:space="preserve">
+    <value>缩略图</value>
+  </data>
 </root>

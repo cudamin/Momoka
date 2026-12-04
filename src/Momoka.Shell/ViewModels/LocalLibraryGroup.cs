@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Momoka.Infrastructure;
 using Momoka.LocalMedia;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
@@ -15,6 +16,7 @@ public sealed partial class LocalLibraryGroup : ObservableObject
 {
     private CancellationTokenSource? _loading;
     private bool _wanted;
+    private bool _wide;
 
     public LocalLibraryGroup(IReadOnlyList<LocalMediaLibraryEntry> entries, bool episodeItem = false)
     {
@@ -44,15 +46,12 @@ public sealed partial class LocalLibraryGroup : ObservableObject
         }
         Subtitle = string.Join(" · ", new[] { year, KindText }.Where(value => value.Length > 0));
         Status = Incomplete ? "已入库 · 部分附属文件未完成" : "已入库";
-        PosterPath = entries
-            .Select(LocalMediaEntryArtwork.PosterPath)
-            .Select(LocalLibraryArtwork.NormalizePath)
-            .FirstOrDefault(path => path.Length > 0)
-            ?? entries.Select(LocalMediaEntryArtwork.ThumbPath)
-                .Select(LocalLibraryArtwork.NormalizePath)
-                .FirstOrDefault(path => path.Length > 0)
-            ?? "";
+        PosterPath = FindArtwork(LocalMediaEntryArtwork.PosterPath) ?? FindArtwork(LocalMediaEntryArtwork.ThumbPath) ?? "";
+        WideArtworkPath = FindArtwork(LocalMediaEntryArtwork.ThumbPath) ?? FindArtwork(LocalMediaEntryArtwork.BackdropPath) ?? PosterPath;
         ApplyUserState();
+
+        string? FindArtwork(Func<LocalMediaLibraryEntry, string> path) =>
+            entries.Select(path).Select(LocalLibraryArtwork.NormalizePath).FirstOrDefault(value => value.Length > 0);
     }
 
     public IReadOnlyList<LocalMediaLibraryEntry> Entries { get; private set; }
@@ -67,6 +66,7 @@ public sealed partial class LocalLibraryGroup : ObservableObject
     public bool IsMovie => !IsSeries;
     public bool IsEpisodeItem { get; }
     public string PosterPath { get; }
+    private string WideArtworkPath { get; }
     public DateTimeOffset AddedAt => Entries.Max(entry => entry.AddedAt);
 
     /// <summary>整部作品的已看：每一集都看过才算看过，和 Emby 剧卡上的对勾同一个口径。</summary>
@@ -115,7 +115,7 @@ public sealed partial class LocalLibraryGroup : ObservableObject
 
     /// <summary>同步比对用的指纹：条目集合或任一条目的完成状态变了，这张卡就要重造。</summary>
     internal string Stamp => string.Join("\n", Entries.Select(entry =>
-        $"{entry.Id}|{entry.Complete}|{LocalMediaEntryArtwork.PosterPath(entry)}|{entry.AddedAt.UtcTicks}"));
+        $"{entry.Id}|{entry.Complete}|{LocalMediaEntryArtwork.PosterPath(entry)}|{LocalMediaEntryArtwork.ThumbPath(entry)}|{LocalMediaEntryArtwork.BackdropPath(entry)}|{entry.AddedAt.UtcTicks}"));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PlayVisibility))]
@@ -124,18 +124,36 @@ public sealed partial class LocalLibraryGroup : ObservableObject
 
     [ObservableProperty]
     public partial BitmapImage? Poster { get; set; }
+    [ObservableProperty]
+    public partial double CardWidth { get; private set; } = CardSize.PosterWidth;
+    [ObservableProperty]
+    public partial double ArtworkHeight { get; private set; } = CardSize.PosterHeight;
+    [ObservableProperty]
+    public partial Visibility CaptionVisibility { get; set; } = Visibility.Visible;
+
+    internal void SetCardSize(int width, bool wide)
+    {
+        CardWidth = width;
+        ArtworkHeight = CardSize.HeightFor(width, wide);
+        if (_wide == wide) return;
+        _wide = wide;
+        if (!_wanted) return;
+        ReleasePoster();
+        _ = EnsurePosterAsync();
+    }
 
     internal async Task EnsurePosterAsync()
     {
         _wanted = true;
-        if (Poster is not null || _loading is not null || PosterPath.Length == 0) return;
+        var path = _wide ? WideArtworkPath : PosterPath;
+        if (Poster is not null || _loading is not null || path.Length == 0) return;
         var loading = new CancellationTokenSource();
         _loading = loading;
         try
         {
-            var bytes = await LocalLibraryArtwork.ReadAsync(PosterPath, loading.Token);
+            var bytes = await LocalLibraryArtwork.ReadAsync(path, loading.Token);
             if (!Current()) return;
-            var bitmap = await PosterLoader.DecodeAsync(bytes, 340);
+            var bitmap = await PosterLoader.DecodeAsync(bytes, (int)CardWidth * 2);
             if (Current()) Poster = bitmap;
         }
         catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException

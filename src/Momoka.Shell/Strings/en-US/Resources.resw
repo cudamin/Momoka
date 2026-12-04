@@ -3823,12 +3823,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="IdentifyDialog_BackToFormButton.Content" xml:space="preserve">
     <value>Back to search criteria</value>
   </data>
-  <data name="LocalLibraryPage_LocalLibraryRefresh.Label" xml:space="preserve">
-    <value>Refresh library</value>
-  </data>
-  <data name="LocalLibraryPage_LocalLibraryOpenSource.Label" xml:space="preserve">
-    <value>Open source directory</value>
-  </data>
   <data name="LocalLibraryPage_Localization1.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Refreshing local library</value>
   </data>
@@ -3981,15 +3975,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Back to search results</value>
   </data>
 
-  <data name="LocalLibraryPage_LocalLibraryRefresh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Refresh library</value>
-  </data>
-
-  <data name="LocalLibraryPage_LocalLibraryOpenSource.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Open source directory</value>
-  </data>
-
-  <data name="LocalLibraryPage_LocalLibraryRetry.Label" xml:space="preserve">
+  <data name="LocalLibraryPage_RetryText.Text" xml:space="preserve">
     <value>Retry incomplete items</value>
   </data>
 
@@ -4145,4 +4131,37 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Retry recognition for this file</value>
   </data>
 
+  <data name="LocalLibraryPage_LocalLibrarySort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibrarySort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="LocalLibraryPage_SortText.Text" xml:space="preserve">
+    <value>Sort</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryFilter.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="LocalLibraryPage_FilterText.Text" xml:space="preserve">
+    <value>Filter</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryLayout.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryLayout.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="LocalLibraryPage_LayoutText.Text" xml:space="preserve">
+    <value>Layout</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryPosterImage.Content" xml:space="preserve">
+    <value>Poster</value>
+  </data>
+  <data name="LocalLibraryPage_LocalLibraryThumbnailImage.Content" xml:space="preserve">
+    <value>Thumbnail</value>
+  </data>
 </root>

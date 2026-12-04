@@ -1,3 +1,11 @@
+## 2026-12-04 本机媒体库与 Jellyfin 界面对齐（分支，待合并）
+
+- 工作树 `C:\Users\89400\.codex\worktrees\local-media-repairs\Momoka`，分支 `codex/local-media-repairs`，起点 `cf2a7c7`。本机电影、电视剧和混合库共用现有 Jellyfin 分类与工具栏样式，按本地数据提供排序、观看筛选和图片布局。混合库竖排「更多」可切图片类型和标题。三类库页顶移除刷新和源目录按钮，作品菜单按电影、整剧和分集提供适用操作。库页省略预告片、服务器合集和待播，菜单省略下载与转码。
+- Release x64 Shell 和受影响测试编译通过，零警告零错误。本地库页面 66/66，本机整理 Core 333/333，布局契约 30/30，界面语言 9/9，架构 7/7。日志位于 `artifacts/local-library-jellyfin`。
+- 本树 Release 的 `tools/probe-gate.ps1 -Profile local-media -Strict -CopyScreenshots` 定向实窗 2/2，报告 `artifacts/probes/20261204-143638-local-media`。从首页和侧栏进入匿名的电影、电视剧和混合库，操作收藏、已看、筛选恢复、按加入日期排序、布局、分集跳整剧、混合库切图与标题、移出和删除确认取消。已目视三类库页与混合库菜单。早期探针保留重开菜单与焦点失败日志，最后一次通过正常菜单操作和移焦，移焦后按钮显隐由离线边界检查。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '本机整理修复' -OutputRoot artifacts/desktop-preview-library` 通过。桌面快捷方式已回读到本树体验版，资源、许可与依赖通过。体积 197.3 MB，共 549 个文件，省略 libmpv。
+- 真库读写、实际播放和完整主题、跨 DPI 与无障碍矩阵待验。统一验证与合并状态见批次 199。
+
 ## 2026-12-04 本机整理审查后的九项修复（分支，待合并）
 
 - **授权与位置。** 用户在功能审查后要求 Ponytail 修复。工作树 `C:\Users\89400\.codex\worktrees\local-media-repairs\Momoka`，分支 `codex/local-media-repairs`，起点 `50f4b930cc6b49a12777bdeb106b119e4f473053`；修复提交 `3e0ef2d`。仅修复、定向验证和本地界面体验；未合并、未推送、未对外发行。主树仍为 `50f4b93`，仅原有未跟踪 `.agents/`，未改写。

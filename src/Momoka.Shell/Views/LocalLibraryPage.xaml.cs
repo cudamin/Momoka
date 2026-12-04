@@ -1,9 +1,12 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using System.ComponentModel;
+using Momoka.Emby;
 using Momoka.LocalMedia;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
@@ -26,6 +29,8 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
     private readonly Dictionary<FrameworkElement, (long Token, LocalLibraryGroup? Group)> _groupArtwork = [];
     private readonly Dictionary<LocalLibraryGroup, FrameworkElement> _artworkOwners = [];
     private GroupMenuInteraction? _groupMenu;
+    private readonly string _menuScope = Guid.NewGuid().ToString("N");
+    private bool _updatingBrowseTabs;
     public LocalLibraryViewModel ViewModel { get; } = new();
     public object? NavigationRequest => _request;
 
@@ -52,38 +57,120 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
         ViewModel.Attach(request.Service, request.LibraryId, request.Launcher, action => DispatcherQueue.TryEnqueue(() => action()),
             request.Play, request.Open);
         BuildBrowseTabs();
+        UpdateGroupWall();
     }
 
     public static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
-    private void OnRefresh(object sender, RoutedEventArgs args) => _ = ViewModel.ReloadAsync();
+    public static bool ShowPoster(bool thumbnails) => !thumbnails;
+    public static Visibility ShowStatus(string value) => Show(!string.IsNullOrWhiteSpace(value)
+        && value != UiText.Translate("自动监控未开启") && value != UiText.Translate("正在监控目录"));
     private void OnRetryIncomplete(object sender, RoutedEventArgs args) => _ = ViewModel.RetryIncompleteAsync();
-    private void OnOpenSource(object sender, RoutedEventArgs args) => ViewModel.OpenSourceDirectory();
 
     private void BuildBrowseTabs()
     {
         if (LocalLibraryTabs is null) return;
-        LocalLibraryTabs.Items.Clear();
+        LocalLibraryTabs.Children.Clear();
         foreach (var tab in ViewModel.BrowseTabs)
         {
-            LocalLibraryTabs.Items.Add(new SelectorBarItem
+            var button = new ToggleButton
             {
-                Text = tab.Label,
+                Content = tab.Label,
                 Tag = tab.Key,
-                IsSelected = tab.Key == ViewModel.SelectedBrowseTabKey
-            });
+                Style = (Style)Application.Current.Resources["EgLibraryTabStyle"],
+                IsChecked = tab.Key == ViewModel.SelectedBrowseTabKey
+            };
+            AutomationProperties.SetAutomationId(button, "LocalLibrarySection_" + tab.Key);
+            AutomationProperties.SetName(button, tab.Label);
+            button.Checked += OnBrowseTabChanged;
+            button.Unchecked += OnBrowseTabChanged;
+            LocalLibraryTabs.Children.Add(button);
         }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(LocalLibraryViewModel.ContentType) or nameof(LocalLibraryViewModel.BrowseTabs))
+        if (args.PropertyName == nameof(LocalLibraryViewModel.BrowseTabs))
             DispatcherQueue.TryEnqueue(BuildBrowseTabs);
+        else if (args.PropertyName == nameof(LocalLibraryViewModel.SelectedBrowseTabKey))
+            UpdateBrowseTabs();
+        else if (args.PropertyName is nameof(LocalLibraryViewModel.WideCards) or nameof(LocalLibraryViewModel.CoverTitlesVisible))
+            UpdateGroupWall();
     }
 
-    private void OnBrowseTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    private void OnBrowseTabChanged(object sender, RoutedEventArgs args)
     {
-        if (sender.SelectedItem is SelectorBarItem { Tag: string key })
+        if (_updatingBrowseTabs || sender is not ToggleButton { Tag: string key, IsChecked: var selected }) return;
+        if (selected == true && key != ViewModel.SelectedBrowseTabKey)
             ViewModel.SelectBrowseTab(key);
+        else if (key == ViewModel.SelectedBrowseTabKey)
+            UpdateBrowseTabs();
+    }
+
+    private void UpdateBrowseTabs()
+    {
+        if (LocalLibraryTabs is null) return;
+        _updatingBrowseTabs = true;
+        foreach (var button in LocalLibraryTabs.Children.OfType<ToggleButton>())
+            button.IsChecked = button.Tag is string key && key == ViewModel.SelectedBrowseTabKey;
+        _updatingBrowseTabs = false;
+    }
+
+    private void OnSortMenuOpening(object sender, object args)
+    {
+        if (sender is not MenuFlyout menu) return;
+        UpdateOptions(menu, "sort", ViewModel.SortKey,
+            [("name", "名称"), ("added", "加入日期"), ("rating", "公众评分")], ViewModel.ChooseSort);
+    }
+
+    private void OnLayoutMenuOpening(object sender, object args)
+    {
+        if (sender is not MenuFlyout menu) return;
+        UpdateOptions(menu, "layout", ViewModel.ShowThumbnails,
+            [(false, JellyfinLibrary.ViewLabel(LibraryView.Poster)), (true, JellyfinLibrary.ViewLabel(LibraryView.Thumb))],
+            ViewModel.ChooseLayout);
+    }
+
+    private void OnMixedImageTypeChecked(object sender, RoutedEventArgs args) =>
+        ViewModel.ChooseLayout(ReferenceEquals(sender, LocalLibraryThumbnailImage));
+
+    private void OnMixedShowTitleChanged(object sender, RoutedEventArgs args) =>
+        ViewModel.ChooseTitles(sender is CheckBox { IsChecked: true });
+
+    private void OnFilterMenuOpening(object sender, object args)
+    {
+        if (sender is not MenuFlyout menu) return;
+        UpdateOptions(menu, "filter", ViewModel.WatchedFilter,
+            [(null, "全部"), (true, "已观看"), (false, "未观看")], ViewModel.ChooseWatchedFilter);
+    }
+
+    private void UpdateOptions<T>(MenuFlyout menu, string group, T selected, (T Value, string Label)[] options, Action<T> choose)
+    {
+        // Reopening a flyout reuses its presenter, so keep its focusable items alive.
+        if (menu.Items.Count == 0)
+        {
+            foreach (var (value, label) in options)
+            {
+                var choice = new RadioMenuFlyoutItem { Text = UiText.Translate(label), GroupName = _menuScope + "-" + group };
+                choice.Click += (_, _) => choose(value);
+                menu.Items.Add(choice);
+            }
+        }
+        for (var index = 0; index < options.Length; index++)
+        {
+            var item = (RadioMenuFlyoutItem)menu.Items[index];
+            item.IsChecked = EqualityComparer<T>.Default.Equals(options[index].Value, selected);
+        }
+    }
+
+    private void OnGroupWallSizeChanged(object sender, SizeChangedEventArgs args) => UpdateGroupWall();
+
+    private void UpdateGroupWall()
+    {
+        if (LocalLibraryGroups is null || LocalLibraryGrid is null) return;
+        ViewModel.ResizeGrid(LocalLibraryGroups.ActualWidth - LocalLibraryGroups.Padding.Right);
+        LocalLibraryGrid.MaximumRowsOrColumns = ViewModel.GridColumns;
+        LocalLibraryGrid.MinItemWidth = ViewModel.GridCardWidth;
+        LocalLibraryGrid.MinItemHeight = ViewModel.GridRowHeight;
     }
 
     private void OnBrowseFacet(object sender, RoutedEventArgs args)
@@ -216,7 +303,7 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
         if (sender is FrameworkElement { Tag: LocalLibraryGroup group }) _ = ViewModel.ToggleFavoriteAsync(group);
     }
 
-    /// <summary>卡上的「更多」：播放、打开目录、移出/删除作品、重试和刷新。</summary>
+    /// <summary>卡上的「更多」与右键共用同一个菜单。</summary>
     private void OnGroupMore(object sender, RoutedEventArgs args)
     {
         if (sender is not FrameworkElement { Tag: LocalLibraryGroup group } anchor) return;
@@ -242,12 +329,30 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
             surface.Unloaded += OnMenuSurfaceUnloaded;
         }
         menu.Closed += (_, _) => { interaction.Open = false; FinishGroupMenu(interaction); };
-        var play = new MenuFlyoutItem { Text = "播放", Tag = group, Icon = new FontIcon { Glyph = "\uE768" } };
-        play.Click += OnGroupPlay;
-        menu.Items.Add(play);
-        var open = new MenuFlyoutItem { Text = "打开所在文件夹", Tag = group, Icon = new FontIcon { Glyph = "\uE838" } };
-        open.Click += OnGroupOpenLocation;
-        menu.Items.Add(open);
+        if (group.CanPlay)
+            Add("播放", "\uE768", () => ViewModel.PlayAsync(group));
+        if (_request?.Open is not null)
+        {
+            var series = group.IsSeries && !group.IsEpisodeItem;
+            Add(series ? "打开" : "详细信息", series ? "\uE8B7" : "\uE946", () => ViewModel.OpenAsync(group));
+            if (group.IsEpisodeItem)
+                Add("打开所属剧集", "\uE7F4", () => ViewModel.OpenAsync(group, openSeries: true));
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        Add(group.Watched ? "标为未播放" : "标为已播放", group.Watched ? "\uE738" : "\uE73E", () => ViewModel.ToggleWatchedAsync(group));
+        Add(group.Favorite ? "取消收藏" : "加入收藏", group.Favorite ? "\uE8D9" : "\uE734", () => ViewModel.ToggleFavoriteAsync(group));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Add("打开所在文件夹", "\uE838", () =>
+        {
+            ViewModel.OpenLocation(group);
+            return Task.CompletedTask;
+        });
+        if (group.Incomplete)
+        {
+            Add("补全缺失元数据", "\uE72C", () => ViewModel.RetryIncompleteAsync(group));
+            Add("重试本库未完成项", "\uE72C", () => ViewModel.RetryIncompleteAsync());
+        }
+        Add("刷新媒体库", "\uE72C", ViewModel.ReloadAsync);
         menu.Items.Add(new MenuFlyoutSeparator());
         var remove = new MenuFlyoutItem { Text = UiText.Translate("移出媒体库"), Tag = group, Icon = new FontIcon { Glyph = "\uE74D" } };
         remove.Click += OnGroupRemove;
@@ -260,17 +365,15 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
         };
         delete.Click += OnGroupDelete;
         menu.Items.Add(delete);
-        if (group.Incomplete)
-        {
-            var retry = new MenuFlyoutItem { Text = UiText.Translate("重试本库未完成项"), Icon = new FontIcon { Glyph = "\uE72C" } };
-            retry.Click += (_, _) => _ = RunGroupMenuCommandAsync(interaction, ViewModel.RetryIncompleteAsync);
-            menu.Items.Add(retry);
-        }
-        var refresh = new MenuFlyoutItem { Text = "刷新媒体库", Icon = new FontIcon { Glyph = "\uE72C" } };
-        refresh.Click += (_, _) => _ = RunGroupMenuCommandAsync(interaction, ViewModel.ReloadAsync);
-        menu.Items.Add(refresh);
         try { menu.ShowAt(anchor); }
         catch { DismissGroupMenu(); throw; }
+
+        void Add(string label, string glyph, Func<Task> command)
+        {
+            var item = new MenuFlyoutItem { Text = UiText.Translate(label), Icon = new FontIcon { Glyph = glyph } };
+            item.Click += (_, _) => _ = RunGroupMenuCommandAsync(interaction, command);
+            menu.Items.Add(item);
+        }
     }
 
     private void OnGroupRemove(object sender, RoutedEventArgs args)
@@ -281,16 +384,6 @@ public sealed partial class LocalLibraryPage : Page, IShellContent
     private void OnGroupDelete(object sender, RoutedEventArgs args)
     {
         RunGroupMenuCommand(sender, ViewModel.DeleteGroupFilesAsync);
-    }
-
-    private void OnGroupPlay(object sender, RoutedEventArgs args)
-    {
-        RunGroupMenuCommand(sender, ViewModel.PlayAsync);
-    }
-
-    private void OnGroupOpenLocation(object sender, RoutedEventArgs args)
-    {
-        RunGroupMenuCommand(sender, group => { ViewModel.OpenLocation(group); return Task.CompletedTask; });
     }
 
     private void RunGroupMenuCommand(object sender, Func<LocalLibraryGroup, Task> command)
