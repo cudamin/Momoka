@@ -710,5 +710,10 @@
   "有站点请求失败。": "One or more site requests failed.",
   "有站点处于冷却中。": "One or more sites are in cooldown.",
   "未能确认部分站点的结果。": "The outcome could not be confirmed for one or more sites.",
-  "MoviePilot 返回了其他搜索提醒。": "MoviePilot reported another search notice."
+  "MoviePilot 返回了其他搜索提醒。": "MoviePilot reported another search notice.",
+  "展开全部日期": "Expand all dates",
+  "收起全部日期": "Collapse all dates",
+  "当前 MoviePilot 版本不支持指定日期筛选。": "This version of MoviePilot does not support filtering by date.",
+  "当前 MoviePilot 版本不支持按天浏览，已显示时间范围内的活动。": "This version of MoviePilot does not support browsing by day. Showing activity for the selected time range.",
+  "活动记录不在所选日期内，请重试。": "The activity records are outside the selected date. Try again."
 }

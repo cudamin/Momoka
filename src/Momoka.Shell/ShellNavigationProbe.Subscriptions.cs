@@ -107,7 +107,10 @@ internal sealed partial class ShellNavigationProbe
                 if (action == "分享订阅") Require(!dialog!.IsPrimaryButtonEnabled, "空分享表单仍可提交");
                 if (action == "订阅活动")
                 {
-                    Descendants(dialog!).OfType<Expander>().Single().IsExpanded = true;
+                    await UntilAsync(() => Descendants(dialog!).OfType<Expander>().Any(item =>
+                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow"));
+                    Descendants(dialog!).OfType<Expander>().Single(item =>
+                        AutomationProperties.GetAutomationId(item) == "SubscriptionActivityRow").IsExpanded = true;
                     await LayoutAsync(dialog!);
                     var details = Descendants(dialog!).OfType<Button>().Single(button => AutomationProperties.GetAutomationId(button) == "SubscriptionActivityDetails");
                     InvokeSubscriptionButton(details);
@@ -1065,6 +1068,7 @@ internal sealed partial class ShellNavigationProbe
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
         internal int SubscriptionReads { get; private set; }
+        internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? ActivityReply { get; set; }
 
         /// <summary>把电视剧媒体详情那一趟扣在手里，用来读「首次读取中的加载动画」。</summary>
         internal TaskCompletionSource<bool>? DetailGate { get; set; }
@@ -1143,6 +1147,8 @@ internal sealed partial class ShellNavigationProbe
             if (path == "/api/v1/download/clients") return Json(new[] { new { name = "qbittorrent" } });
             if (path == "/api/v1/download/paths") return Json(new[] { new { name = "电视剧", download_path = "/媒体库/电视剧", save_path = "local:/媒体库/电视剧" } });
             if (path == "/api/v1/rule/groups") return Json(new { rule_groups = Array.Empty<object>() });
+            if (path == "/api/v1/subscribe/4/activity" && ActivityReply is { } activity)
+                return await activity(request, cancellationToken);
             if (path == "/api/v1/subscribe/4/activity") return Json(new
             {
                 items = new[] { new { event_id = "fixture-event", kind = "search", source = "manual", status = "completed",

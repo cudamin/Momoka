@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Text.Json;
 
 namespace Momoka.MoviePilot;
 
@@ -41,8 +43,7 @@ public sealed partial class MoviePilotService
         if (kind is not null) query.Add("kind=" + kind);
         if (before is not null) query.Add("before=" + before);
         var path = "subscribe/" + subscription.Id.ToString(CultureInfo.InvariantCulture) + "/activity?" + string.Join('&', query);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await ReadSubscriptionActivityAsync(path, identity, cancellationToken).ConfigureAwait(false);
         return MoviePilotSubscriptionActivityPage.Parse(data);
     }
 
@@ -92,10 +93,25 @@ public sealed partial class MoviePilotService
         var identity = RequireResultConnection(subscription.ConnectionStamp);
         var path = "subscribe/" + subscription.Id.ToString(CultureInfo.InvariantCulture) + "/activity/" + eventId
             + "?history=" + (history ? "true" : "false");
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await ReadSubscriptionActivityAsync(path, identity, cancellationToken).ConfigureAwait(false);
         var activity = MoviePilotSubscriptionActivity.Parse(data);
         if (activity.EventId != eventId) throw new MoviePilotException("活动详情身份不匹配，请重新读取");
         return activity;
+    }
+
+    private async Task<JsonElement> ReadSubscriptionActivityAsync(string path, SessionIdentity identity,
+        CancellationToken cancellationToken)
+    {
+        var reply = await CallAsync(async (address, token, client) =>
+        {
+            try { return (Data: await client.GetAsync(address, token, path, cancellationToken).ConfigureAwait(false), Error: (MoviePilotException?)null); }
+            catch (MoviePilotException error) when (error.Status == HttpStatusCode.ServiceUnavailable)
+            {
+                // Both activity endpoints report a missing repository with 503. Keep the session so the user can retry.
+                return (Data: default, Error: error);
+            }
+        }, cancellationToken, identity).ConfigureAwait(false);
+        if (reply.Error is { } error) throw error;
+        return reply.Data;
     }
 }
