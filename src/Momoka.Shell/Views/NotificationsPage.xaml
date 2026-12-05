@@ -18,6 +18,10 @@
     Background="Transparent">
 
     <Page.Resources>
+        <!-- ListView 默认会在条目卡片下面再画一层悬停底色；这页已有自己的圆角卡片，只去掉多出来的那层。 -->
+        <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ItemContainerPointerOverBackground" Color="Transparent" />
+
         <DataTemplate x:Key="EntryTemplate" x:DataType="vm:NotificationRow">
             <Border
                 Style="{StaticResource EgSettingsSubpageCardStyle}"

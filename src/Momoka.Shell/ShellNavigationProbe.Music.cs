@@ -150,7 +150,16 @@ internal sealed partial class ShellNavigationProbe
                         $"{width} 窗口下播放栏没有压在页面内容上");
                     if (width >= 480)
                     {
-                        Require(bar.ActualHeight <= 80, $"{width} 窗口下播放栏不是单行胶囊：{bar.ActualHeight:0.#}");
+                        // 单行看的是「第二行没有内容、三块都住在第 0 行」。2026-11-27 窗口进度条按触摸热区
+                        // 改成 32 高（847042d），宽窗胶囊因此稳定在 84 左右；旧的 ≤80 读数从那以后一直误报，
+                        // 不能拿它当单行判据。两行回退（窄窗）是 40+40+8 间距加 16 边距，高度下限 104。
+                        var barGrid = Get<Grid>(bar, "BarGrid");
+                        Require(Grid.GetRow(Get<StackPanel>(bar, "Transport")) == 0
+                            && Grid.GetRow(Get<StackPanel>(bar, "Extras")) == 0
+                            && Grid.GetRow(Get<Grid>(bar, "TrackInfo")) == 0
+                            && barGrid.RowDefinitions[1].ActualHeight <= 0.5,
+                            $"{width} 窗口下播放栏排成了两行");
+                        Require(bar.ActualHeight < 100, $"{width} 窗口下单行胶囊过高：{bar.ActualHeight:0.#}");
                         Require(surface.CornerRadius.TopLeft >= bar.ActualHeight / 2 - 0.5, "播放栏不是胶囊形状");
                     }
                     var seek = Get<Slider>(bar, "SeekSlider");

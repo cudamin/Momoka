@@ -1256,7 +1256,10 @@ internal static class LibraryResumePagingTests
             })).ToList();
             if (includeMusic) libraries.Add(Source("a").Bind(new EmbyItem
             {
-                Id = "music", Name = "音乐", CollectionType = "music", Type = EmbyItemType.CollectionFolder
+                Id = "music",
+                Name = "音乐",
+                CollectionType = "music",
+                Type = EmbyItemType.CollectionFolder
             }));
             return _shell.CreateLoadingHome(_session, _images, Settings, libraries, snapshots);
         }

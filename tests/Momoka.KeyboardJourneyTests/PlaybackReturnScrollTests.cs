@@ -8,7 +8,7 @@ internal static class PlaybackReturnScrollTests
 {
     internal static void Register()
     {
-        Test("正式返回保留刷新目标，临时extent夹取后恢复而不依赖第二次ViewChanged", () =>
+        Test("正式返回已停在目标上时临时extent缩短不夹取，范围恢复后仍在目标", () =>
         {
             var page = new DetailPage();
             page.Body.ScrollableHeight = 900;
@@ -16,11 +16,13 @@ internal static class PlaybackReturnScrollTests
             page.ViewModel.Busy = true;
             page.ViewModel.IsReady = false;
             page.KeepScrollThroughReveal(787);
-            page.Body.ChangeOffset(442);
+            Assert.Equal(0, page.Body.Requests.Count);
             page.Body.ChangeExtent(442);
-            Assert.Equal(442d, page.Body.VerticalOffset);
+            Assert.Equal(787d, page.Body.VerticalOffset);
+            Assert.Equal(0, page.Body.Requests.Count, "已在目标上不应追临时范围");
             page.Body.ChangeExtent(900);
             Assert.Equal(787d, page.Body.VerticalOffset);
+            Assert.Equal(0, page.Body.Requests.Count);
             page.ViewModel.Finish();
             Assert.Equal(787d, page.Body.VerticalOffset);
             page.EndRevealLayoutForFixture();

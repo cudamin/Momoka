@@ -54,7 +54,9 @@ internal sealed partial class ShellNavigationProbe
         {
             pending.TrySetResult(false);
             await UntilAsync(() => !Get<bool>(dialog, "_writing"));
-            dialog.Hide();
+            // 弹窗可能已经在第 45 行那次关闭里走完；对已关闭的 ContentDialog 再 Hide 会打到
+            // 原生 IContentDialog.Hide，偶发 0xC0000005（2026-12-05 全量探针复跑崩在这里）。
+            if (!shown.IsCompleted) dialog.Hide();
             await shown;
         }
 
@@ -76,7 +78,7 @@ internal sealed partial class ShellNavigationProbe
             await SettleAsync();
             Require(late.Candidates.Count == 0 && previews == 0, "已关闭搜索仍填入候选或读取预览");
         }
-        finally { search.TrySetResult([]); late.Hide(); await lateShown; }
+        finally { search.TrySetResult([]); if (!lateShown.IsCompleted) late.Hide(); await lateShown; }
     }
 
     /// <summary>按一下底栏主键该做的那一步（搜索／识别）。只按下去、不等着 —— 那几步飞到一半的状态正是这里要看的。</summary>

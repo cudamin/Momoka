@@ -1,3 +1,15 @@
+## 2026-12-05 至 12-06 统一交付 0.4.0（204–209，四闸与全量探针，正式发布）
+
+- **范围与版本。** 用户令「待交付批次销账，运行闸门和探针；若出现红灯或失败项，自行判断是否需要修复，并在修复后重新验证。将代码提交到 GitHub……更新版本号，打包并发布到 GitHub；本次发布正式版而非预览版，同时生成微软商店安装包」，随后明确「发 0.4.0」。主树 `master`，起点 `867f377`（v0.3.9），版本 0.3.9 → 0.4.0（本机整理／本地媒体库退役属破坏性变更），GitHub 发正式版。处理 204–209 六条。
+- **闸门 1。** `quality.ps1` **9/9**，Release 0 警告 0 错误（`artifacts/quality/20261206-001746`）。修复详情返回滚动后在最终代码上重跑仍 9/9（`artifacts/quality/20261205-232908` 为首轮 0.4.0 代码，`artifacts/logs/quality-040-r2-*.log` 为修复后）。
+- **闸门 2。** 主测试 **5752/5752**（0 失败 0 跳过，`artifacts/logs/maingate-040-r2.log`）；专项回归 **77/77 套通过**（`artifacts/regressions/20261205-163151710-f4c9ac2991994ea18c2e6796a949d344/summary.json`，`includeExternal=true`，按说明排除 `Momoka.Tests`，该套在同一构建单独跑 5752/5752）。
+- **闸门 3。** `publish.ps1 -Store -Shortcut`：**549 文件／293.6 MB**，14 GLSL、4 HOOK、批准 mpv 清单 60 文件逐项通过；`Momoka.exe` ProductVersion `0.4.0+feaadafdde9e508adeaa04daeeb9e20608ee857d`，快捷方式回读为 `artifacts\publish\win-x64\Momoka.exe`。ZIP 121,243,897 字节（SHA-256 `40201dcc…7281`）、安装包 86,416,232（`a3ae7fa0…afc8`）、未签名商店包 124,106,006（`f520ddc0…ae93`，`MOMOKA.Momoka`／`CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`／0.4.0.0／x64）。
+- **闸门 4。** 首轮 **190/191**，唯一红「播放回来那一页」：刷新清空货架时可滚范围 699→360，页面被带到临时底部后回不到原位置。`DetailPage.RestoreRevealScroll` 增加「已经停在目标上就不再追临时缩短的范围」，`Momoka.KeyboardJourneyTests` 54/54（原夹具预期同步改为不夹取）；复跑 **191/191**（`run-81e637accf9a42d5a6fb3828ff626388`），最终重发布件再跑 **191/191**（`run-e28550e70924494eaf66f883b1a31e97`）。
+- **全量探针。** `20261206-015930-all`：**237 项、204 过、33 红（已知 30、新增 3、修好 34）**，主屏 2560×1392。3 条新增均为长跑后段时序：`shell` 两条（沉浸主页顶栏宽度 `home=` 空、轮播读秒提前换片）与 `moviepilot` 一条（订阅详情沉浸切换 30s 超时）。逐分区全新进程复跑：`shell` 17 项、16 过、1 条既有红、0 新增（`20261206-020133-shell`）；`moviepilot` 38 项、37 过、1 条既有红、0 新增（`20261206-021156-moviepilot`）。最终 02:19 重发布件再跑 `shell` 17 项 0 新增（`20261206-022727-shell`）、`moviepilot` 38 项 0 新增（`20261206-023800-moviepilot`）。结论：**本版没有新增产品红**。
+- **重发布说明。** 02:19 因测试在首轮发布后覆盖了 `bin` 可信 deps（10.0.11 被写成非自包含版本），`installer.ps1 -SkipPublish` 的载荷校验拒绝；在测试全部结束后按标准顺序重跑 `publish.ps1 -Store -Shortcut`，bin 与发布 deps 恢复 10.0.11，安装包与商店包重建。`Momoka.exe` 哈希与 00:23 版一致，`Momoka.dll` 因重建字节不同；源码与提交未变，自检与两分区探针在最终件上复跑通过。
+- **提交与发布。** 本轮提交、推送、标签与 GitHub 正式 Release 的哈希、链接、附件回读结果，见下方 `docs/待交付批次.md` 的 0.4.0 统一交付记录（发布后回读补记）。
+- **未验。** 真实 MoviePilot／Emby／Jellyfin／飞牛／Plex 实屏与写入、真实播放与 libmpv 窗口、物理键鼠／触屏、五套主题／高对比／跨 DPI／读屏、商店包实际安装与 Partner Center 认证；商店 MSIX 上传留给用户。
+
 ## 2026-12-05 主树移除本机整理与本地媒体库
 
 - **用户要求与树。** 当前 `eeef/Momoka` 从 `788a67e` 建立常驻分支 `codex/local-media-development`，登记提交 `e6333f0`，保留全部功能并设置 Git 工作树锁。本机整理与本地媒体库从主树移除，实施树为 `C:/Users/89400/.codex/worktrees/remove-local-media-20261205/Momoka`、分支 `codex/remove-local-media-20261205`；最终按用户授权整合主树。

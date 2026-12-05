@@ -169,6 +169,31 @@ internal sealed partial class ShellNavigationProbe
             _root.Children.Remove(anchor);
             await LayoutAsync(shell.SearchDialog!);
             await SaveProbeScreenAsync("mp-subtitle-menu-search.png");
+            var subtitleDialog = shell.SearchDialog!;
+            var subtitleInput = Get<AutoSuggestBox>(subtitleDialog, "SubtitleSearchInput");
+            var subtitlePicker = Get<MoviePilotSitePicker>(subtitleDialog, "SubtitleSitePicker");
+            var subtitleQuery = Descendants(subtitleInput).OfType<Button>().Single(button => button.Name == "QueryButton");
+            // 204：字幕搜索框的模板在弹层打开前不存在，站点入口要等框露出来再搬进模板，不能留在框下面另起一行。
+            Require(ReferenceEquals(subtitlePicker.Parent, VisualTreeHelper.GetParent(subtitleQuery)),
+                "字幕搜索弹层的站点入口没有搬进搜索框模板");
+            Require(subtitlePicker.Visibility == Visibility.Visible && subtitlePicker.ActualWidth > 0,
+                "字幕搜索弹层的站点入口没有显示");
+            var subtitleInputBox = Box(subtitleInput);
+            var subtitlePickerBox = Box(subtitlePicker);
+            var subtitleQueryBox = Box(subtitleQuery);
+            Require(subtitlePickerBox.Left >= subtitleInputBox.Left - 0.5 && subtitlePickerBox.Right <= subtitleQueryBox.Left + 0.5
+                && subtitlePickerBox.Bottom <= subtitleInputBox.Bottom + 0.5,
+                $"字幕搜索弹层的站点入口不在输入框内：picker={subtitlePickerBox}, query={subtitleQueryBox}, input={subtitleInputBox}");
+            var subtitleClear = Descendants(subtitleInput).OfType<Button>().SingleOrDefault(button => button.Name == "DeleteButton")
+                ?? throw new InvalidOperationException("字幕搜索框没有原生清空按钮");
+            subtitleInput.Text = "第二部";
+            await LayoutAsync(subtitleDialog);
+            Require(subtitleClear.Visibility == Visibility.Visible, "字幕搜索框有字时清空按钮没有出现");
+            ((IInvokeProvider)new ButtonAutomationPeer(subtitleClear).GetPattern(PatternInterface.Invoke)).Invoke();
+            await LayoutAsync(subtitleDialog);
+            Require(string.IsNullOrEmpty(subtitleInput.Text) && subtitleDialog.IsOpen
+                && ReferenceEquals(subtitlePicker.Parent, VisualTreeHelper.GetParent(subtitleQuery)) && subtitlePicker.Visibility == Visibility.Visible,
+                "清空字幕搜索框把文字、弹层或输入框里的站点入口一起弄丢了");
             _root.Children.Add(anchor);
 
             await CloseSubtitleDialogAsync();

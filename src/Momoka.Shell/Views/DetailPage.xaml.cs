@@ -1664,6 +1664,9 @@ public sealed partial class DetailPage : Page, IShellContent
             StopScrollReveal();
             return;
         }
+        // 已经停在目标上就不要再追临时缩短的可滚范围：刷新清空货架时 extent 会短暂变小，
+        // 夹到临时底部的那一滚会在范围恢复后把页面留在半路（自检「播放回来那一页」699→360）。
+        if (Math.Abs(Body.VerticalOffset - offset) < 1) return;
         var target = Math.Clamp(offset, 0, Body.ScrollableHeight);
         if (Math.Abs(Body.VerticalOffset - target) < 1
             || _revealScrollCorrelation is not null && _revealRequestedOffset is { } requested
