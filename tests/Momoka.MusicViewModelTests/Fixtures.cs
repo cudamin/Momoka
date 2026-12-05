@@ -292,8 +292,12 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
         if (arguments is ["set", "volume", var value])
             Status = Status with { Volume = double.Parse(value, CultureInfo.InvariantCulture), VolumeKnown = true };
         if (arguments is ["add", "volume", var step])
-            Status = Status with { Volume = Math.Clamp(Status.Volume + double.Parse(step, CultureInfo.InvariantCulture),
-                0, AudioSettings.MaxVolume), VolumeKnown = true };
+            Status = Status with
+            {
+                Volume = Math.Clamp(Status.Volume + double.Parse(step, CultureInfo.InvariantCulture),
+                0, AudioSettings.MaxVolume),
+                VolumeKnown = true
+            };
         if (arguments is ["cycle", "pause"])
         { Status = Status with { Paused = !Status.Paused }; PauseChanged?.Invoke(Status.Paused); }
         StatusChanged?.Invoke(Status);
