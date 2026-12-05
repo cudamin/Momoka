@@ -1,3 +1,11 @@
+## 2026-12-05 音乐播放栏悬停滚轮调节音量
+
+- **范围。** 工作树 `C:\Users\89400\.codex\worktrees\daa0\Momoka`，分支 `codex/music-volume-wheel`，基线 `8bb9fa7`；只给底栏音量图标增加悬停滚轮，原有点击展开滑杆与静音保留。普通滚轮每格增减 2，半格按比例，横向滚轮忽略。正式 VM 调用现有 `PlaybackService.AdjustVolumeAsync` 在内核逐次相加，确认后保存；按播放代次和成功输入版本拒绝迟到确认。实现遵循用户指定 `winui-app` 与项目规则；Microsoft Learn 的 `UIElement.PointerWheelChanged`、`PointerPointProperties.MouseWheelDelta` 核对了事件、正负方向、120 每格与横向滚轮识别。
+- **编译与离线。** `dotnet` 实际为 `C:\Users\89400\.dotnet\dotnet.exe`（10.0.400）；先用仓库 `nuget.config` 还原 Shell 和 `Momoka.MusicViewModelTests`。`build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore`、受影响测试 Release 构建均 0 警告 0 错误；`run --project tests/Momoka.MusicViewModelTests/Momoka.MusicViewModelTests.csproj -c Release --no-build --no-restore` 49/49，新增 4 条覆盖连续／反向、上下界、拒绝／异常／读回失败恢复、停止后迟到确认。当前编译程序集架构专项 7/7。
+- **真实控件流程。** `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Section music -Exe C:/Users/89400/.codex/worktrees/daa0/Momoka/src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Screen 0 -CopyScreenshots`：最终 `artifacts/probes/20261205-153418-music` 为 6 项、4 过、2 红。新增音量用例通过：正常激活测试页面后，鼠标移到真实 VolumeButton 原生滚动，全程零音量点击、浮层关闭；正负、半格、首条确认挂起时连续三格、横滚、0/130、拒绝与恢复均核对 VM／滑杆／假内核／保存值，随后原生按钮 Invoke 仍可打开浮层。14 次真实滚轮事件，13 条相对音量命令，无意外绝对命令。证据原目录 `C:\Users\89400\AppData\Local\Momoka\logs\shell-probe-20261205-073309488-33040\logs` 的 `music-volume-wheel.json` 与截图；匿名 HTTP 和音频后端，无真实服务器播放／写入。
+- **失败与界限。** 首次 `20261205-150756-music` 音量用例未收到滚轮；后续 `151237`、`151638`、`152123`、`152442` 保留前台、焦点与指针送达失败。最终测试通过前补了正常页面激活、真实 XAML 命中及悬停前件，没有放宽音量断言。其余两红为 1280 窗胶囊高 84 与侧栏滚动 434→120；缺改动前同环境基线，来源未归因，本轮未扩大修复，禁止称音乐分区全绿。
+- **日常收尾。** 功能、前端一致性和后端矩阵同步；文档链接 189 文件 0 问题、5 文档命令语法 0 问题、报告凭据 0 可疑值、差异格式检查通过。新探针初次格式检查报多成员初始化换行，修正空白后定向 `dotnet format whitespace --verify-no-changes` 通过，并重编 Shell 0 警告 0 错误，行为代码不变。新增手势已实际通过控件流程；真实 libmpv、实服、跨 DPI／高对比／读屏未验。当前树缺根目录 `libmpv-2.dll`，按规则未发布、未刷新快捷方式；待交付批次 205 保留上述两红与未验项。未合入 master、未上传。
+
 ## 2026-12-05 前端一致性文档
 
 - **范围。** 用户要求生成覆盖全部可见前端元素的一致性文档，防止每页另成设计语言。隔离工作树 `C:\Users\89400\.codex\worktrees\frontend-consistency-doc\Momoka`，分支 `codex/frontend-consistency-doc`，源码盘点基线 `d7d10704a8288ac928de06f0e37ca7880e00c86a`。本次提交仅含文档和规则入口，不改产品代码。

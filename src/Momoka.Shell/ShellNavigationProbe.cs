@@ -63,6 +63,7 @@ internal sealed partial class ShellNavigationProbe
             // establish directory dispatch or sidebar integration. Keep this under the same selected scope.
             if (_options.ProbeSections is { Count: 1 } musicOnly && musicOnly.Contains(ShellProbeSections.Music))
             {
+                await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
                 await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
@@ -108,6 +109,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
+            await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);

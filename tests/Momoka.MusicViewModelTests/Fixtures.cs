@@ -244,6 +244,11 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
     public bool IsPaused => Status.Paused;
     public PlayerStatus Status { get; private set; }
     public int Stops { get; private set; }
+    public Func<Task>? BeforeVolumeCommand { get; set; }
+    public Func<Task>? BeforeVolumeRead { get; set; }
+    public bool RejectVolumeCommands { get; set; }
+    public bool ThrowVolumeCommands { get; set; }
+    public bool VolumeReadable { get; set; } = true;
     public ConcurrentQueue<string[]> Commands { get; } = new();
     public event Action<bool>? PauseChanged;
     public event Action<PlayerStatus>? StatusChanged;
@@ -258,7 +263,13 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
     public Task ShowMessageAsync(string text) => Task.CompletedTask;
     public Task SetPropertyAsync(string name, object? value, CancellationToken cancellationToken) => Task.CompletedTask;
     public Task<IReadOnlyList<MpvTrack>> GetTracksAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MpvTrack>>([]);
-    public Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken) => Task.FromResult<double?>(name == "volume" ? Status.Volume : null);
+    public async Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken)
+    {
+        if (name != "volume") return null;
+        var level = Status.Volume;
+        if (BeforeVolumeRead is { } before) await before();
+        return VolumeReadable ? level : null;
+    }
     public Task<string?> GetTextAsync(string name, CancellationToken cancellationToken) =>
         Task.FromResult(name.StartsWith("metadata/by-key/", StringComparison.Ordinal)
             && Metadata.TryGetValue(name["metadata/by-key/".Length..], out var value) ? value : null);
@@ -268,15 +279,24 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
     /// <summary>匿名夹具里的文件标签：测试自己填，不读真实文件。</summary>
     public List<string> DisplayTags { get; } = [];
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.OrdinalIgnoreCase);
-    public Task<bool> CommandAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
+    public async Task<bool> CommandAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Commands.Enqueue(arguments.ToArray());
+        if (arguments is ["set" or "add", "volume", _])
+        {
+            if (BeforeVolumeCommand is { } before) await before();
+            if (ThrowVolumeCommands) throw new IOException("匿名后端音量命令失败");
+            if (RejectVolumeCommands) return false;
+        }
         if (arguments is ["set", "volume", var value])
             Status = Status with { Volume = double.Parse(value, CultureInfo.InvariantCulture), VolumeKnown = true };
+        if (arguments is ["add", "volume", var step])
+            Status = Status with { Volume = Math.Clamp(Status.Volume + double.Parse(step, CultureInfo.InvariantCulture),
+                0, AudioSettings.MaxVolume), VolumeKnown = true };
         if (arguments is ["cycle", "pause"])
         { Status = Status with { Paused = !Status.Paused }; PauseChanged?.Invoke(Status.Paused); }
         StatusChanged?.Invoke(Status);
-        return Task.FromResult(true);
+        return true;
     }
 }

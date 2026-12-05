@@ -146,7 +146,7 @@
                             </StackPanel>
                         </Flyout></Button.Flyout>
                     </Button>
-                    <Button x:Uid="MusicPlayerBar_VolumeButton" x:Name="VolumeButton" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量">
+                    <Button x:Uid="MusicPlayerBar_VolumeButton" x:Name="VolumeButton" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量" PointerWheelChanged="OnVolumeWheel">
                         <FontIcon Glyph="{x:Bind local:MusicPlayerBar.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
                         <Button.Flyout><Flyout Placement="Top"><StackPanel Width="190" Spacing="8">
                             <TextBlock x:Uid="MusicPlayerBar_Localization3" Text="音量" Style="{StaticResource EgBodyStyle}" />
