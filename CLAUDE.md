@@ -66,6 +66,8 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/components/windows) 在 Windows 上的设计原则和 [Windows 应用设计指南](https://learn.microsoft.com/windows/apps/design/guidelines-overview)为标准。按本次受影响界面核对布局层级、间距对齐、文字与图标、主题色与材质、原生控件及交互状态、键盘焦点与可访问性、动效与关闭动效后的行为。项目已确认的例外按上一节执行。
 
+新增或修改可见界面时，按[前端一致性文档](docs/前端一致性.md)定位所属页面家族、共享资源和适用状态。相同语义优先复用相同组件、视觉角色和动效，不在页面内另造近似样式；内容密度、响应式和渲染边界允许的差异按文档中的角色区分。新增表面或改变共享参数时同批维护对应清单，产品例外仍只在本文件定义。
+
 按交付级别选择适用场景，验收记录列出实际检查的界面、状态、判据与结果。需要运行证据时，用截图核对画面，用实际交互或 UIA 核对控件状态与行为。缺少所需证据的项目标为未验证。取证入口和示例见 [WinUI 验证矩阵](.claude/skills/momoka-verification/references/winui-validation.md#fluent-design-acceptance)。
 
 ### 功能可用性与显隐
