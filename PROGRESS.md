@@ -17991,10 +17991,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - 整合分支复验：tools/quality.ps1 9/9（artifacts/quality/20261204-000538）；Momoka.Tests 6035/6035、playback-review-fixture 399/399、Momoka.ResourceBrowserTests 300/300，均零失败、零跳过。
 - 已于 2026-12-04 快进合入本地 master，提交 72431de；未推送、未发布。主树整合后复验尚未完成，见交付台账第 197 条。
 
-## 2026-12-05 Windows CI 日历契约断言修复（分支待合并）
+## 2026-12-05 Windows CI 日历契约断言修复（已合入本地 master）
 
 - **工作树与范围。** 本批位于 C:/Users/89400/.codex/worktrees/fix-calendar-ci-20261205/Momoka，分支 codex/fix-calendar-ci-20261205，起点 245d476。仅修改页面契约测试，不改变生产导航、设置和界面行为，不生成发布件或快捷方式。
 - **首次失败。** GitHub Actions 运行 47450682608 的构建与仓库检查通过；离线回归 76 套通过、1 套失败、1 套外部 DOM 延期，通知专项按 CI 定义显式排除。唯一失败为 Momoka.PageContractTests，472 项中 471 通过、1 失败、0 跳过。867f377 为 CalendarAvailable 加入设置未装配时的短路保护，但测试仍匹配原 Settings.MoviePilot 写法；本轮已读取远端日志和下载的 summary.json、run.log 核实，不以历史本地全绿代替此次失败。
 - **修复。** MoviePilotCalendarWiringTests 同步局部设置变量的访问路径，并检查空设置短路、两个来源的共同括号和可用性表达式不依赖媒体登录。原直接导航门禁、真正打开页面、AniBT 客户端注入断言与既有来源开关行为测试均保留。上述接线检查不等于实际运行 WinUI Shell 的未初始化场景。
-- **本轮验证。** 使用 .NET SDK 10.0.400、用户本机包缓存和正式 tools/run-regressions.ps1 -Suite Momoka.PageContractTests 入口：修改前 artifacts/ci-calendar-before/summary.json 复现 471/472、退出 1；修改后 artifacts/ci-calendar-after/summary.json 为 472/472、0 失败、0 跳过、退出 0，两次均从本树还原并编译当前 Release、0 警告、0 错误。文档链接 188 文件、文档命令 169 个代码块、2 个变更路径的格式检查均通过，记录凭据扫描 0 命中，完整差异自审及独立复核通过。未重跑其余离线套件、外部 DOM、桌面通知、产品探针或发布；GitHub 原运行仍失败，修复尚未合入 master 或推送，远端复验待获授权后触发。
-- **提交状态。** 修复提交 e6697db 已保存在上述分支；代码差异和验证记录已提交，尚未合并、推送或触发远端 CI。
+- **本轮验证。** 使用 .NET SDK 10.0.400、用户本机包缓存和正式 tools/run-regressions.ps1 -Suite Momoka.PageContractTests 入口：修改前 artifacts/ci-calendar-before/summary.json 复现 471/472、退出 1；修改后 artifacts/ci-calendar-after/summary.json 为 472/472、0 失败、0 跳过、退出 0，两次均从本树还原并编译当前 Release、0 警告、0 错误。文档链接 188 文件、文档命令 169 个代码块、2 个变更路径的格式检查均通过，记录凭据扫描 0 命中，完整差异自审及独立复核通过。未重跑其余离线套件、外部 DOM、桌面通知、产品探针或发布；GitHub 原运行仍失败；修复未推送，远端复验待后续推送后触发。
+- **合并状态。** 按本轮用户令“合并”，修复 e6697db 和记录 e502d7c 已从 245d476 快进合入本地 master；核对源提交祖先关系及两文件内容一致，无冲突。仅执行合并，不重跑分支测试、不发布、不推送，GitHub 原运行仍为失败。
+- **清理与证据。** 修前、修后各 restore/build/run 日志及 summary 共 8 文件、84823 字节已归档至主树 artifacts/ci-calendar-fix-20261205-e6697db，manifest.json 逐文件 SHA-256 与源一致。临时分支已删除，本批未生成专属快捷方式，主 Momoka.lnk 哈希未变。应用 archive_worktree 返回“The task's primary checkout cannot be removed.”，遵守当前聊天检出目录保护：源树保留且仍登记，已转为 detached；没有改用其他删除方式。
