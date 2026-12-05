@@ -71,9 +71,35 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         SubtitlesView.Attach(service);
         SubtitleSitePicker.Attach(SubtitlesView.ViewModel.SearchSites);
         SubtitleSearchInput.Text = keyword;
+        PlaceSubtitleSites();
         FocusSearch(SubtitleHost);
         return true;
     }
+
+    /// <summary>
+    /// 字幕搜索框在弹层打开前一直收着，原生 AutoSuggestBox 模板也就不会创建。等它露出来后再把站点入口
+    /// 搬进模板；如果这一帧仍未完成排版，挂到 LayoutUpdated 上补一次，避免站点选择器落在搜索框下方。
+    /// </summary>
+    private void PlaceSubtitleSites()
+    {
+        if (!IsOpen || SubtitleHost.Visibility != Visibility.Visible) return;
+
+        SubtitleSearchInput.ApplyTemplate();
+        var placed = SearchSiteSlot.Place(SubtitleSearchInput, SubtitleSitePicker);
+        var alreadyPlaced = SubtitleSitePicker.Parent is Grid parent && !ReferenceEquals(parent, SubtitleEntry);
+        if (placed || alreadyPlaced)
+        {
+            SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
+            SubtitleSitePicker.Visibility = Visibility.Visible;
+            return;
+        }
+
+        SubtitleSitePicker.Visibility = Visibility.Collapsed;
+        SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
+        SubtitleSearchInput.LayoutUpdated += OnSubtitleSearchLayoutUpdated;
+    }
+
+    private void OnSubtitleSearchLayoutUpdated(object? sender, object args) => PlaceSubtitleSites();
 
     private bool Open(MoviePilotService service, string title, bool anime = false)
     {
@@ -93,7 +119,6 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         Visibility = Visibility.Visible;
         FitSurface();
         VersionsView.EnsureSearchSitesPlaced();
-        if (SearchSiteSlot.Place(SubtitleSearchInput, SubtitleSitePicker)) SubtitleSitePicker.Visibility = Visibility.Visible;
         return true;
     }
 
@@ -113,6 +138,8 @@ public sealed partial class MoviePilotSearchDialog : UserControl
         if (!IsOpen) return;
         _generation++;
         _sourceLifetime.Dispose();
+        SubtitleSearchInput.LayoutUpdated -= OnSubtitleSearchLayoutUpdated;
+        SubtitleSitePicker.Visibility = Visibility.Collapsed;
         if (_service is { } service)
         {
             service.AvailabilityChanged -= OnAvailabilityChanged;
@@ -197,7 +224,7 @@ public sealed partial class MoviePilotSearchDialog : UserControl
 
     private void OnSubtitleInputLoaded(object sender, RoutedEventArgs args)
     {
-        if (SearchSiteSlot.Place(SubtitleSearchInput, SubtitleSitePicker)) SubtitleSitePicker.Visibility = Visibility.Visible;
+        PlaceSubtitleSites();
     }
 
     private async void OnSubtitleSearch(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
