@@ -1178,6 +1178,7 @@
                                             Minimum="0.1" Maximum="20" StepFrequency="0.1" SmallChange="0.1" LargeChange="0.5"
                                             Foreground="Transparent" IsThumbToolTipEnabled="False"
                                             Value="{x:Bind ViewModel.SpeedValue, Mode=TwoWay}" AutomationProperties.Name="播放速度"
+                                            ToolTipService.Placement="Top"
                                             ToolTipService.ToolTip="滚轮调速，左右拖动，右键恢复 1×" />
                         <TextBlock Text="{x:Bind ViewModel.SpeedLabel, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Top"
                                    Foreground="{StaticResource PlayerInkBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
