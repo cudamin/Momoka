@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Playback;
@@ -18,6 +19,10 @@ internal static class Program
             ("旧视频事件排队不撤销新的音乐意图", QueuedVideoAsync),
             ("自动下一曲拒绝上一首迟到收藏", LateFavoriteAsync),
             ("确认音量保存并用于下一曲启动", VolumeNextAsync),
+            ("相对音量连续输入累计，拒绝陈旧显示值", VolumeStepsAsync),
+            ("相对音量上下界夹取，边界反向仍响应", VolumeStepBoundsAsync),
+            ("音量命令拒绝、异常和读回失败不保存，恢复后继续", VolumeStepRecoveryAsync),
+            ("停止后迟到音量读回不污染新歌曲", StoppedVolumeStepAsync),
             ("队列载入收齐 80 加 20 页，离页后仍归音乐拥有", CompleteQueueAsync),
             ("队列第二页 HTTP 挂起时停止拒绝迟到余页", StopSecondPageAsync),
             ("旧音频事件排队不覆盖新歌曲准备", QueuedAudioAsync),
@@ -188,6 +193,142 @@ internal static class Program
         Require(fixture.Backend.Handles[1].Status.Volume == 30, "下一曲仍以旧音量起播");
         await fixture.Music.StopAsync();
         await play;
+    }
+
+    private static async Task VolumeStepsAsync()
+    {
+        await using var fixture = new Fixture();
+        var play = fixture.Music.PlayAsync(fixture.Track("a"));
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        var handle = fixture.Backend.Handles[0];
+        await handle.Listening.Task;
+        fixture.Ui.Drain();
+        await fixture.Music.SetVolumeAsync(30);
+        fixture.Ui.Drain();
+        fixture.Music.Volume = 100;
+        var entered = Signal();
+        var release = Signal();
+        handle.BeforeVolumeCommand = async () => { entered.TrySetResult(); await release.Task; };
+        var first = fixture.Music.StepVolumeAsync(-2);
+        try
+        {
+            await entered.Task;
+            var second = fixture.Music.StepVolumeAsync(-2);
+            var reverse = fixture.Music.StepVolumeAsync(2);
+            release.TrySetResult();
+            await Task.WhenAll(first, second, reverse);
+            Require(handle.Status.Volume == 28 && fixture.Music.Volume == 28
+                && fixture.Settings.Settings.Audio.Volume == 28, "连续步长没有从内核音量累计或被陈旧显示值覆盖");
+            Require(handle.Commands.Where(command => command is ["add", "volume", _])
+                .Select(command => command[2]).SequenceEqual(new[] { "-2", "-2", "2" }),
+                "连续滚轮未保留原始步长和输入次序");
+        }
+        finally { release.TrySetResult(); }
+        await fixture.Music.StopAsync();
+        await play;
+    }
+
+    private static async Task VolumeStepBoundsAsync()
+    {
+        await using var fixture = new Fixture();
+        var play = fixture.Music.PlayAsync(fixture.Track("a"));
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        var handle = fixture.Backend.Handles[0];
+        await handle.Listening.Task;
+        fixture.Ui.Drain();
+        await fixture.Music.SetVolumeAsync(1);
+        await fixture.Music.StepVolumeAsync(-2);
+        await fixture.Music.StepVolumeAsync(-2);
+        Require(fixture.Music.Volume == 0 && fixture.Settings.Settings.Audio.Volume == 0, "向下越过边界后音量未夹到零");
+        await fixture.Music.StepVolumeAsync(2);
+        Require(fixture.Music.Volume == 2, "零音量后向上滚动没有响应");
+        await fixture.Music.SetVolumeAsync(AudioSettings.MaxVolume - 1);
+        await fixture.Music.StepVolumeAsync(2);
+        await fixture.Music.StepVolumeAsync(2);
+        Require(fixture.Music.Volume == AudioSettings.MaxVolume
+            && fixture.Settings.Settings.Audio.Volume == AudioSettings.MaxVolume, "向上越过边界后音量未夹到上限");
+        await fixture.Music.StepVolumeAsync(-2);
+        Require(fixture.Music.Volume == AudioSettings.MaxVolume - 2, "最大音量后向下滚动没有响应");
+        var commands = handle.Commands.Count;
+        var saves = fixture.Settings.Saves;
+        await fixture.Music.StepVolumeAsync(0);
+        await fixture.Music.StepVolumeAsync(double.NaN);
+        await fixture.Music.StepVolumeAsync(double.PositiveInfinity);
+        Require(handle.Commands.Count == commands && fixture.Settings.Saves == saves, "无效步长仍发命令或保存");
+        await fixture.Music.StopAsync();
+        await play;
+    }
+
+    private static async Task VolumeStepRecoveryAsync()
+    {
+        await using var fixture = new Fixture();
+        var play = fixture.Music.PlayAsync(fixture.Track("a"));
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        var handle = fixture.Backend.Handles[0];
+        await handle.Listening.Task;
+        fixture.Ui.Drain();
+        await fixture.Music.SetVolumeAsync(30);
+        fixture.Ui.Drain();
+        var saves = fixture.Settings.Saves;
+        handle.RejectVolumeCommands = true;
+        await fixture.Music.StepVolumeAsync(2);
+        Require(handle.Status.Volume == 30 && fixture.Music.Volume == 30
+            && fixture.Settings.Saves == saves, "拒绝命令后仍显示或保存请求值");
+        handle.RejectVolumeCommands = false;
+        handle.ThrowVolumeCommands = true;
+        await fixture.Music.StepVolumeAsync(2);
+        Require(handle.Status.Volume == 30 && fixture.Music.Volume == 30
+            && fixture.Settings.Saves == saves, "命令异常后仍显示或保存请求值");
+        handle.ThrowVolumeCommands = false;
+        handle.VolumeReadable = false;
+        await fixture.Music.StepVolumeAsync(2);
+        Require(handle.Status.Volume == 32 && fixture.Settings.Settings.Audio.Volume == 30
+            && fixture.Settings.Saves == saves, "读回失败后仍保存未确认音量");
+        handle.VolumeReadable = true;
+        await fixture.Music.StepVolumeAsync(2);
+        Require(fixture.Music.Volume == 34 && fixture.Settings.Settings.Audio.Volume == 34
+            && fixture.Settings.Saves > saves, "失败恢复后没有从真实内核值继续调整并保存");
+        await fixture.Music.StopAsync();
+        await play;
+    }
+
+    private static async Task StoppedVolumeStepAsync()
+    {
+        await using var fixture = new Fixture();
+        var firstPlay = fixture.Music.PlayAsync(fixture.Track("a"));
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        var oldHandle = fixture.Backend.Handles[0];
+        await oldHandle.Listening.Task;
+        fixture.Ui.Drain();
+        await fixture.Music.SetVolumeAsync(30);
+        fixture.Ui.Drain();
+        var entered = Signal();
+        var release = Signal();
+        oldHandle.BeforeVolumeRead = async () => { entered.TrySetResult(); await release.Task; };
+        var step = fixture.Music.StepVolumeAsync(2);
+        try
+        {
+            await entered.Task;
+            await fixture.Music.StopAsync();
+            await firstPlay;
+            var nextPlay = fixture.Music.PlayAsync(fixture.Track("b"));
+            await UntilAsync(() => fixture.Backend.Handles.Length == 2);
+            await fixture.Backend.Handles[1].Listening.Task;
+            fixture.Ui.Drain();
+            var saves = fixture.Settings.Saves;
+            release.TrySetResult();
+            await step;
+            fixture.Ui.Drain();
+            Require(fixture.Music.Title == "b" && fixture.Music.Volume == 30
+                && fixture.Settings.Settings.Audio.Volume == 30 && fixture.Settings.Saves == saves,
+                "上一首迟到的音量读回污染新歌曲或保存偏好");
+            await fixture.Music.StopAsync();
+            var commands = fixture.Backend.Handles[1].Commands.Count;
+            await fixture.Music.StepVolumeAsync(2);
+            Require(fixture.Backend.Handles[1].Commands.Count == commands, "停止音乐后仍可发送音量命令");
+            await nextPlay;
+        }
+        finally { release.TrySetResult(); }
     }
 
     private static async Task CompleteQueueAsync()

@@ -38,6 +38,8 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     private long _statusGeneration;
     private long _trackVersion;
     private long _minimumGeneration;
+    private long _volumeStepVersion;
+    private long _confirmedVolumeStepVersion;
     private Task _stopping = Task.CompletedTask;
     private bool _disposed;
     private bool _favoriteBusy;
@@ -293,6 +295,20 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         if (!await _playback.SetVolumeAsync(value) || generation != _playback.Generation || !OwnsPlayback) return;
         var actual = await _playback.GetNumberAsync("volume");
         if (generation != _playback.Generation || !OwnsPlayback || actual is not { } reading || VolumeMemory.Level(reading) is not { } level) return;
+        _settings.Settings.Audio.Volume = level;
+        _settings.SaveDeferred();
+        Volume = level;
+    }
+    internal async Task StepVolumeAsync(double step)
+    {
+        if (!OwnsPlayback || !double.IsFinite(step) || step == 0) return;
+        var generation = _playback.Generation;
+        var version = ++_volumeStepVersion;
+        // 连续滚轮在内核里逐次相加，不能从尚未读回的显示音量推算绝对值。
+        var actual = await _playback.AdjustVolumeAsync(step);
+        if (generation != _playback.Generation || !OwnsPlayback || actual is not { } reading
+            || VolumeMemory.Level(reading.Level) is not { } level || version < _confirmedVolumeStepVersion) return;
+        _confirmedVolumeStepVersion = version;
         _settings.Settings.Audio.Volume = level;
         _settings.SaveDeferred();
         Volume = level;

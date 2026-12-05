@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
@@ -78,6 +80,15 @@ public sealed partial class MusicPlayerBar : UserControl
     private async void OnVolume(object sender, RangeBaseValueChangedEventArgs args)
     {
         if (_attached && Math.Abs(args.NewValue - ViewModel.Volume) > 0.1) await ViewModel.SetVolumeAsync(args.NewValue);
+    }
+    private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
+    {
+        if (!_attached || args.Handled) return;
+        var properties = args.GetCurrentPoint(VolumeButton).Properties;
+        if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0) return;
+        args.Handled = true;
+        try { await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2); }
+        catch (Exception error) { Log.Warn("音乐", "滚轮调整音量失败", error); }
     }
     private async void OnQueueItem(object sender, ItemClickEventArgs args)
     {
