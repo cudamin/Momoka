@@ -17990,3 +17990,10 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - 修复前后结构一致的 **28 个带字幕匿名媒体源样本**（来自两服务各 15 个条目，非 28 个条目）：Emby 3 库／15 条目／13 源／122 轨，mpv 接管 7→7；Jellyfin 3 库／15 条目／15 源／152 轨，接管 8→7；合计接管 15→14。唯一变化是 Jellyfin 第 1 库第 4 条目第 4 源的一条明确简体字幕从 mpv 接管改为客户端显式选择。两个其他 Emby 账号恢复失败；飞牛、Plex 未实测；样本不代表全库或真实渲染。匿名报告 work/subtitle-inspect/results/subtitle-samples-bb88409525f34d5089d174b3f62085f1.json，凭据扫描 0 命中。
 - 整合分支复验：tools/quality.ps1 9/9（artifacts/quality/20261204-000538）；Momoka.Tests 6035/6035、playback-review-fixture 399/399、Momoka.ResourceBrowserTests 300/300，均零失败、零跳过。
 - 已于 2026-12-04 快进合入本地 master，提交 72431de；未推送、未发布。主树整合后复验尚未完成，见交付台账第 197 条。
+
+## 2026-12-05 Windows CI 日历契约断言修复（分支待合并）
+
+- **工作树与范围。** 本批位于 C:/Users/89400/.codex/worktrees/fix-calendar-ci-20261205/Momoka，分支 codex/fix-calendar-ci-20261205，起点 245d476。仅修改页面契约测试，不改变生产导航、设置和界面行为，不生成发布件或快捷方式。
+- **首次失败。** GitHub Actions 运行 47450682608 的构建与仓库检查通过；离线回归 76 套通过、1 套失败、1 套外部 DOM 延期，通知专项按 CI 定义显式排除。唯一失败为 Momoka.PageContractTests，472 项中 471 通过、1 失败、0 跳过。867f377 为 CalendarAvailable 加入设置未装配时的短路保护，但测试仍匹配原 Settings.MoviePilot 写法；本轮已读取远端日志和下载的 summary.json、run.log 核实，不以历史本地全绿代替此次失败。
+- **修复。** MoviePilotCalendarWiringTests 同步局部设置变量的访问路径，并检查空设置短路、两个来源的共同括号和可用性表达式不依赖媒体登录。原直接导航门禁、真正打开页面、AniBT 客户端注入断言与既有来源开关行为测试均保留。上述接线检查不等于实际运行 WinUI Shell 的未初始化场景。
+- **本轮验证。** 使用 .NET SDK 10.0.400、用户本机包缓存和正式 tools/run-regressions.ps1 -Suite Momoka.PageContractTests 入口：修改前 artifacts/ci-calendar-before/summary.json 复现 471/472、退出 1；修改后 artifacts/ci-calendar-after/summary.json 为 472/472、0 失败、0 跳过、退出 0，两次均从本树还原并编译当前 Release、0 警告、0 错误。文档链接 188 文件、文档命令 169 个代码块、2 个变更路径的格式检查均通过，记录凭据扫描 0 命中，完整差异自审及独立复核通过。未重跑其余离线套件、外部 DOM、桌面通知、产品探针或发布；GitHub 原运行仍失败，修复尚未合入 master 或推送，远端复验待获授权后触发。

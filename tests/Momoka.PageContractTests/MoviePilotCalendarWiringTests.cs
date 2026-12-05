@@ -37,8 +37,10 @@ internal static class MoviePilotCalendarWiringTests
             var moviePilot = Read("ShellPage.MoviePilot.cs");
             var availability = moviePilot[moviePilot.IndexOf("private bool CalendarAvailable", StringComparison.Ordinal)..];
             availability = availability[..availability.IndexOf(';')];
-            Assert.Contains("HasMoviePilot(_moviePilotService, Settings.MoviePilot)", availability);
-            Assert.Contains("|| MoviePilotCalendarViewModel.HasAniBt(Settings.MoviePilot)", availability);
+            Assert.Contains("private bool CalendarAvailable => _settings is { } settings", availability);
+            Assert.Contains("&& (MoviePilotCalendarViewModel.HasMoviePilot(_moviePilotService, settings.Settings.MoviePilot)", availability);
+            Assert.Contains("|| MoviePilotCalendarViewModel.HasAniBt(settings.Settings.MoviePilot))", availability);
+            Assert.DoesNotContain("_session", availability);
             Assert.Contains("GetRequiredService<Momoka.AniBt.AniBtClient>()", block);
         });
 
