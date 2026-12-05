@@ -1,4 +1,5 @@
 -- 播放统计（mpv 内置 stats.lua 的简体中文覆盖版）
+-- Momoka 修改（2026-12-05）：将 current-gpu-context 的显示标签改为“渲染后端”。
 --
 -- 本文件是 mpv 内置脚本 stats.lua 的“中文覆盖版”：
 --   * 统计项（页面 / 字段 / 数量 / 顺序 / 计算逻辑）与参考项目
@@ -964,7 +965,7 @@ local function add_video_out(s)
     append_property(s, "display-names", {prefix_sep="", prefix="(", suffix=")",
                     no_prefix_markup=true, nl="", indent=" "}, nil, true)
     append(s, mp.get_property_native("current-gpu-context"),
-           {prefix="上下文：", nl="", indent=o.prefix_sep .. o.prefix_sep})
+           {prefix="渲染后端：", nl="", indent=o.prefix_sep .. o.prefix_sep})
     append_property(s, "avsync", {prefix="音视频差："})
     append_fps(s, "display-fps", "estimated-display-fps")
     if append_property(s, "decoder-frame-drop-count",
