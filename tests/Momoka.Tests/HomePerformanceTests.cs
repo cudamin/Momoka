@@ -187,6 +187,39 @@ internal static class HomePerformanceTests
             }
             finally { await Supplement(home); ((IDisposable)home).Dispose(); }
         });
+        Case("主页混合影视和音乐：最近添加只返回专辑时仍显示影视轮播，新专辑仍触发刷新", async () =>
+        {
+            using var fixture = new Fixture(shell, 1);
+            var album = new EmbyItem { Id = "album-1", Type = EmbyItemType.MusicAlbum };
+            var movie = new EmbyItem { Id = "film", Type = EmbyItemType.Movie, BackdropImageTags = ["wide"] };
+            var shelfReads = 0;
+            fixture.Transport.LatestReply = uri =>
+            {
+                var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+                var shelf = query["ParentId"] is not null;
+                if (shelf) shelfReads++;
+                var item = shelf || query["IncludeItemTypes"] == "Movie,Series,Episode" ? movie : album;
+                return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new[] { item })
+                };
+            };
+            var home = fixture.CreateLoadingHome(banner: true, includeMusic: true);
+            try
+            {
+                await fixture.LoadHome(home);
+                await Supplement(home);
+                var slide = ((IEnumerable)shell.Get<object>(home, "Slides")).Cast<object>().Single();
+                Assert.Equal(movie.Id, shell.Get<EmbyItem>(slide, "Item").Id);
+                var loaded = shelfReads;
+                await (Task)shell.Invoke(home, "AutoRefreshAsync")!;
+                Assert.Equal(loaded, shelfReads, "同一批数据不应重读货架");
+                album.Id = "album-2";
+                await (Task)shell.Invoke(home, "AutoRefreshAsync")!;
+                Assert.Equal(loaded + 1, shelfReads, "只新增音乐也应重读货架");
+            }
+            finally { await Supplement(home); ((IDisposable)home).Dispose(); }
+        });
         Case("聚合主页：轮播类型筛选仍单独检查全部最新入库", async () =>
         {
             using var fixture = new Fixture(shell, 2, secondSource: true);

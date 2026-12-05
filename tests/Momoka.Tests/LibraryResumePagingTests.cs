@@ -1243,7 +1243,7 @@ internal static class LibraryResumePagingTests
             return home;
         }
 
-        public object CreateLoadingHome(bool banner = false, BrowseSnapshotStore? snapshots = null)
+        public object CreateLoadingHome(bool banner = false, BrowseSnapshotStore? snapshots = null, bool includeMusic = false)
         {
             Settings.Settings.Ui.ShowHomeBanner = banner;
             Transport.HomeReads = true;
@@ -1253,7 +1253,11 @@ internal static class LibraryResumePagingTests
                 Name = "电影",
                 CollectionType = "movies",
                 Type = EmbyItemType.CollectionFolder
-            })).ToArray();
+            })).ToList();
+            if (includeMusic) libraries.Add(Source("a").Bind(new EmbyItem
+            {
+                Id = "music", Name = "音乐", CollectionType = "music", Type = EmbyItemType.CollectionFolder
+            }));
             return _shell.CreateLoadingHome(_session, _images, Settings, libraries, snapshots);
         }
 

@@ -73,13 +73,14 @@ public static class HomeCarousel
     /// <summary>
     /// <see cref="CarouselMediaType"/> 在「最近添加」那一档要向服务器要的类型。剧集按 Series 和 Episode
     /// 一起要：/Items/Latest 的 GroupItems 会把同一部剧并成一条，但并完那条可能以任意一头出现 —— 只要
-    /// Series 的话服务器在有的版本上干脆什么都不给。空表是「不加参数」，就是从前的行为。
+    /// Series 的话服务器在有的版本上干脆什么都不给。「全部媒体」也明确限制为电影和剧集，避免音乐专辑
+    /// 占满最近添加前缀后又在客户端被过滤，导致轮播变成空表。
     /// </summary>
     public static IReadOnlyList<string> LatestTypes(CarouselMediaType media) => media switch
     {
         CarouselMediaType.Movies => [EmbyItemType.Movie],
         CarouselMediaType.Series => [EmbyItemType.Series, EmbyItemType.Episode],
-        _ => []
+        _ => [EmbyItemType.Movie, EmbyItemType.Series, EmbyItemType.Episode]
     };
 
     /// <summary>

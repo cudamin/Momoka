@@ -356,8 +356,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
 
     /// <summary>Note: this endpoint returns a bare array rather than an ItemsResult.</summary>
     /// <param name="includeItemTypes">
-    /// 逗号分隔的类型表（<see cref="HomeCarousel.LatestTypes"/> 的产物），null = 不加参数 —— 轮播「全部
-    /// 媒体」那一档（用户的话，2026-09-13「轮播图要使用什么媒体」）。
+    /// 逗号分隔的条目类型；null 表示不限制类型。轮播使用 <see cref="HomeCarousel.LatestTypes"/>。
     /// </param>
     public Task<List<EmbyItem>> GetLatestAsync(
         string? parentId,

@@ -256,7 +256,7 @@ internal static class HomeCarouselTests
         {
             // 最近添加走 /Items/Latest，GroupItems 并剧之后那条可能以任意一头出现，所以 Series 和 Episode
             // 都要；随机走 /Items SortBy=Random，没有 GroupItems，单集上来就是一部剧一张 —— 只按 Series 要。
-            Assert.Equal(0, HomeCarousel.LatestTypes(CarouselMediaType.All).Count);
+            Assert.True(HomeCarousel.LatestTypes(CarouselMediaType.All).SequenceEqual(["Movie", "Series", "Episode"]));
             Assert.Equal("Movie", HomeCarousel.LatestTypes(CarouselMediaType.Movies)[0]);
             Assert.Equal("Series", HomeCarousel.LatestTypes(CarouselMediaType.Series)[0]);
             Assert.Equal("Episode", HomeCarousel.LatestTypes(CarouselMediaType.Series)[1]);

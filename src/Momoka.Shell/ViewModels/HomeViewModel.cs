@@ -93,7 +93,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     private Task _supplement = Task.CompletedTask;
     private Task _watchBaseline = Task.CompletedTask;
-    private int _watchLimit = LatestSize;
+    private int? _watchCarouselLimit;
 
     private readonly HomeRefresh _refresh = new();
 
@@ -1103,7 +1103,8 @@ public sealed partial class HomeViewModel : PageViewModel
     /// 事，一个后台的例行问询不该在屏上留一条红 —— 只记日志，而且同一场故障只记一条（<see cref="_watchReported"/>）。
     /// </para>
     /// </summary>
-    private async Task<Dictionary<string, string>?> ProbeStampsAsync(CancellationToken token)
+    private async Task<Dictionary<string, string>?> ProbeStampsAsync(CancellationToken token,
+        IReadOnlyDictionary<string, string>? carouselStamps = null)
     {
         var visit = _visit;
         var sources = _sources.Where(scope => scope.IsAvailable && EmbyRealtimeProtocol.Supports(scope.Connection.ServerKind)).ToArray();
@@ -1113,10 +1114,27 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             try
             {
-                var items = await scope
-                    .ExecuteAsync((client, ct) => client.GetLatestAsync(null, _watchLimit, ct), token)
-                    .ConfigureAwait(true);
-                return (scope.Key, LibraryWatch.Stamp(items.Take(LatestSize)), null);
+                async Task<string> LatestStampAsync(int limit, string? types = null)
+                {
+                    var items = await scope.ExecuteAsync((client, ct) =>
+                        client.GetLatestAsync(null, limit, ct, types), token).ConfigureAwait(true);
+                    return LibraryWatch.Stamp(items.Take(LatestSize));
+                }
+
+                if (_watchCarouselLimit is not { } limit)
+                    return (scope.Key, await LatestStampAsync(LatestSize).ConfigureAwait(true), null);
+
+                var watchesMusic = _libraryViews.Any(library => (library.Source ?? _scope)?.Key == scope.Key
+                    && HomeLatest.UsesMusicQuery(library) && Visible(HomeLayout.LibraryKey(library)));
+                string stamp;
+                if (carouselStamps is null)
+                    stamp = await LatestStampAsync(limit, string.Join(',', HomeCarousel.LatestTypes(CarouselMediaType.All))).ConfigureAwait(true);
+                else if (!carouselStamps.TryGetValue(scope.Key, out stamp!))
+                    return (scope.Key, null, null);
+
+                // 影视指纹复用轮播结果；同一来源还有音乐货架时也核对全库，专辑入库仍能触发刷新。
+                if (watchesMusic) stamp += "\u001e" + await LatestStampAsync(LatestSize).ConfigureAwait(true);
+                return (scope.Key, stamp, null);
             }
             catch (Exception error)
             {
@@ -1334,7 +1352,7 @@ public sealed partial class HomeViewModel : PageViewModel
         var reuseCarouselStamps = refreshSlides && _banner && carouselMedia == Emby.CarouselMediaType.All
             && carouselUi?.CarouselSource != Emby.CarouselSource.Random;
         // 基线和下一次通知核对使用相同Limit，避免服务器按数量分组时前缀发生差异。
-        _watchLimit = reuseCarouselStamps ? latestSize : LatestSize;
+        _watchCarouselLimit = reuseCarouselStamps ? latestSize : null;
         var carouselStamps = new Dictionary<string, string>(StringComparer.Ordinal);
         var latest = refreshSlides && _banner ? FetchAsync("轮播", CarouselAsync, token,
             onRead: reuseCarouselStamps ? (scope, items) => carouselStamps[scope.Key] = LibraryWatch.Stamp(items.Take(LatestSize)) : null)
@@ -1350,9 +1368,7 @@ public sealed partial class HomeViewModel : PageViewModel
                     null,
                     latestSize,
                     ct,
-                    Emby.HomeCarousel.LatestTypes(carouselMedia) is { Count: > 0 } types
-                        ? string.Join(',', types)
-                        : null).ConfigureAwait(true);
+                    string.Join(',', HomeCarousel.LatestTypes(carouselMedia))).ConfigureAwait(true);
             return await client.WithCarouselArtworkAsync(items, carouselCount, ct).ConfigureAwait(true);
         }
 
@@ -1443,8 +1459,7 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             await latest.ConfigureAwait(true);
             if (!IsCurrent(token)) return null;
-            return carouselStamps.Where(pair => _sources.Any(scope => scope.Key == pair.Key && scope.IsAvailable))
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            return await ProbeStampsAsync(token, carouselStamps).ConfigureAwait(true);
         }
 
         // 轮播清单不等慢排：自己的列表和补图回来就发布。后台核对那一档仍走「全部成功才发布」的旧规矩，
@@ -1515,8 +1530,7 @@ public sealed partial class HomeViewModel : PageViewModel
         var resumed = Items(HomeLayout.Resume);
         var next = Items(HomeLayout.NextUp);
 
-        // 轮播那份（见上面 latest）同样滤掉音乐类：这条带只站电影和剧集。「全部媒体」那一档音乐从来
-        // 进不了最近添加的前排，这层滤网在；「随机」那一档请求侧就没有音乐，它白跑一遍。
+        // 服务端若忽略影视类型条件，客户端仍会滤掉音乐。
         var newest = WithoutMusic(Shown(latest.Result));
 
         // 各媒体库自己那排按版面次序连成的一串。从前轮播的补位从这儿来，2026-09-13 轮播改用整服最近添加
