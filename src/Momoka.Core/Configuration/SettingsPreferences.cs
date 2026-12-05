@@ -145,6 +145,7 @@ public static class SettingsPreferences
         destination.MoviePilot.CalendarEnabled = source.MoviePilot.CalendarEnabled;
         destination.MoviePilot.CalendarRefreshOnStartup = source.MoviePilot.CalendarRefreshOnStartup;
 
+        // LegacyLocalMediaArchive 仅供共用设置文件往返，不能导出、覆盖或恢复默认。
         // 身份（DeviceId、Servers、LastServerId、LastAccountId）留在目的地。AppSettings 本身不走整组覆盖，
         // 新增的身份字段也不会进入偏好备份。
         // （通知的 Webhook 地址原来也在这里豁免；2026-09-25 通知改走 Emby 服务器，那组设置整个退役了。）

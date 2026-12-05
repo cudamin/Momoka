@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-04
+最后更新：2026-12-05
 
 ## 一句话
 
@@ -25,9 +25,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 | 服务器地址、账号名、界面与播放设置 | `settings.json` | 明文保存地址、账号名和各项设置 |
 | 密码、访问令牌 | `settings.json` | **用 Windows 数据保护接口（DPAPI）加密**，只有本机当前 Windows 账户能解密；不保存明文 |
 | 字幕翻译 API 密钥 | `settings.json` | Windows DPAPI 加密，只在本机当前用户下解密；不回填、不写日志或偏好备份 |
-| 本机整理配置与 TMDB 令牌 | `settings.json` | 库名、源目录、内容类型、监控与元数据目录明文保存；TMDB API 读访问令牌使用 DPAPI 加密，不进入偏好备份 |
-| 本地媒体库索引与防重记录 | `local-library.json` | 保存源视频路径、文件身份、已取得的作品与季集资料、附属文件路径、已看／收藏和处理结果；移出条目的防重记录继续保留 |
-| 本机刮削元数据 | `metadata\` 或你选择的目录 | 保存 NFO、海报、背景图、单集剧照与人物头像；视频原位保留，不上传视频 |
+| 旧版本机整理数据 | `local-library.json`、`metadata\` 或原来选择的目录 | 主树不再读写索引或生成元数据；保留原有文件，不自动删除 |
 | 内置弹弹play 凭据 | `cache\danmaku\builtin-credential.bin` | 从 Momoka 凭据端点取回后用 DPAPI 加密，到期前自动换新；不是你的账号凭据 |
 | 设置备份 | `settings.backup.json` | 不含密码与令牌 |
 | 日志 | `logs\` | 请求地址只记到「协议 + 主机 + 路径」，查询参数被去掉；密码与令牌不写日志 |
@@ -64,9 +62,8 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 11. **Bangumi 官方评分**。打开符合条件的影视媒体库详情时，应用自动向 `api.bgm.tv` 发送公开 Bangumi 条目编号查询评分。部分缺少编号的电影和剧集会发送作品原名或显示标题及首播年份范围用于匹配。请求带有应用名和版本，不发送媒体服务器地址、整库清单、账号、访问令牌或播放记录。评分不写入磁盘。离开详情页会取消尚在处理的查询，已经发送的内容无法撤回。此功能没有独立开关，且不受 MoviePilot 和 AniBT 开关控制。
 12. **Bangumi 与豆瓣打格子（分别开启，默认关闭）**。播放符合条件的剧集时，应用通过你配置的 MoviePilot 服务只读查询作品。识别请求按需使用媒体库的作品名、原名、来源编号和季集坐标，年份用于核对候选。缺少逐集映射且需要寻找 Bangumi 作品时，应用会把已核实的作品标题或专用季名发给 `api.bgm.tv`，单集标题与播出日期在本机比对。如果只有一个常规季、且 MoviePilot 查不到豆瓣候选，应用会通过豆瓣专用 WebView 将已核实的剧名发给 `search.douban.com`，再从 `movie.douban.com` 读取候选详情核对片名和年份。识别后，Bangumi 接收作品或单集编号及目标状态，豆瓣接收作品的「在看」或「看过」状态。Bangumi Access Token 用 DPAPI 加密保存在本机，认证时只发给 `api.bgm.tv`。豆瓣登录在内嵌浏览器中完成，会话由 `webview2\douban\` 下的独立 WebView2 配置管理。豆瓣更新会向本站提交它预填的收藏表单，以保留已有评分、短评、标签及隐私设置。在「设置 → MoviePilot」关闭对应站点可停用同步，也可清除已保存的 Bangumi 令牌或退出豆瓣。已写入的收藏和观看状态由对应站点保留，可在站点内管理。[打格子功能说明](docs/打格子.md)
 
-13. **本机整理识别与刮削（可选）**。手动扫描／校正，或启用目录监控后处理稳定的新文件时，选择 Momoka 来源会向 `api.themoviedb.org` 发送从文件名和有限父目录解析的标题、年份、影视类型及所需作品／季集编号；API 读访问令牌仅置于该 API 的认证头。海报、剧照和人物头像从 `image.tmdb.org` 下载，不携带该令牌。选择 MoviePilot 来源时，只向你配置的 MoviePilot 发送相对目录和文件名文本、校正关键词、媒体来源编号及季集坐标，再读取对应详情和图片；不发送绝对媒体根目录，不上传视频。关闭对应库的自动监控可停止后续自动处理，手动操作仍会发起请求；可清除 TMDB 令牌、改用其他来源或移除库配置。已经发出的查询无法撤回。
 
-本机整理的「移出媒体库」只移出索引并保留防重记录；「删除本地文件」在单独确认后永久删除所列源视频，NFO 和图片保留。移除库配置只停止监控并移除入口，不自动清除索引、防重记录或元数据。退出应用后可在已确认不再需要这些记录时手动清理 `local-library.json` 和元数据目录；清理防重记录会使保留的视频在以后扫描时重新成为候选。本地播放进度只写本机，不向媒体服务器上报。[本机整理说明](docs/本机整理.md)
+2026-12-05 起主树移除本机整理与本地媒体库，不再扫描目录、识别文件、写入本地索引或生成 NFO／图片。旧版留下的 local-library.json、元数据和源视频不会自动删除。旧设置中的本机整理段仅作为不启用的兼容存档原样保存，包含原有加密令牌，不解密且不进入偏好备份；专用常驻开发树可继续读取原配置。
 
 **MoviePilot 站点图标**：显示资源卡片或打开“其他来源”时，Momoka 向已配置的 MoviePilot 发送站点编号读取图标。远程图标地址仅交给该 MoviePilot 的图片代理，Momoka 不直接联系站点，也不向图片地址发送 MoviePilot 登录令牌。图标及本批筛选条件只保存在进程内存，离页取消在飞读取，退出应用清除；在设置中关闭 MoviePilot 可停止后续读取。
 
@@ -120,7 +117,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -140,11 +137,9 @@ Resource search diagnostics use the current search response. They hold displayab
 
 Matching a destination, previewing, or submitting manual organization sends your configured MoviePilot server the selected storage instance ID (the storage type on older servers) and the necessary organization parameters. Storage options stay in the current form. Canceling prevents an unsubmitted operation. Requests already sent cannot be recalled.
 
-Local-library support keeps local-library names, source paths, content types, monitoring preferences and the metadata directory in `settings.json`; the TMDB API Read Access Token is protected with DPAPI and excluded from preference backups. `local-library.json` stores source-video paths and file identities, verified work and episode metadata, output paths, watched/favorite state, results and duplicate-write prevention records. NFO files, posters, backdrops, episode stills and people images are saved under `metadata\` or your chosen metadata directory. Videos stay in place.
+From December 5, 2026, the main branch no longer provides local media organization or local libraries. It does not scan folders, recognize files, write the local index, or generate NFO files or artwork. Existing local-library.json files, metadata and source videos are left on disk. Legacy local-media settings, including existing encrypted tokens, are kept as an inactive compatibility archive without decryption and are excluded from preference backups. The dedicated development branch can continue using this configuration.
 
-For manual scans/corrections, or stable new files in a monitored folder, the Momoka provider sends a title parsed from the filename and limited parent-directory context, year, media type and needed work/season/episode identifiers to `api.themoviedb.org`. The read-access token goes only in that API's authentication header. Artwork comes from `image.tmdb.org` without the token. The MoviePilot provider instead sends relative directory/filename text, correction search terms, provider identifiers and episode coordinates to your configured MoviePilot connection, then reads details and artwork. Neither provider uploads videos or sends the absolute media root. Disable a library's monitoring to stop future automatic processing; manual actions still send queries. You can clear the TMDB token, change provider or remove the library configuration. Requests already sent cannot be recalled.
 
-Removing a local title from the library preserves the video, metadata and duplicate-write prevention record. The separate, confirmed **Delete local files** action permanently deletes the listed source videos while retaining NFO files and artwork. Removing a library configuration stops monitoring and removes its entry, but does not erase its index or metadata. After exiting Momoka, you can manually remove `local-library.json` and the metadata directory when no longer needed; clearing duplicate-write prevention records makes retained videos eligible for later scans again. Local playback progress stays on this device and is not reported to a media server. See [local-library details](docs/本机整理.md).
 
 The app connects to these services, and the optional DandanPlay service described below: (1) your own Emby, Jellyfin, 飞牛影视 or Plex server, at the address you enter, to sign in, browse your library, report playback progress, and sync resume positions; (2) Plex's account service `plex.tv` — only when you sign in with a Plex account: a Plex server does not verify account credentials itself, the account is authenticated by Plex's account service, so when you enter a Plex server and press 登录 the app sends one request to `https://plex.tv/api/v2/users/signin` with your Plex account and password in the body and the client name, app version and this machine's device ID in its headers; that is a third-party service operated by Plex, not by the developer and not the address you entered, and no request goes there unless you choose to sign in with a Plex account; (3) a third-party library-management service that you configure yourself, if you enable that feature, at the address you enter; (4) image URLs that your own server supplies in its metadata (for example `image.tmdb.org`); and (5) the project's own releases page (on by default, can be turned off) — on each launch the app asks the project's releases feed (`github.com/cudamin/Momoka/releases.atom`) whether a newer version exists, and the 「检查新版本」 button in Settings → About sends the same request when you press it. That request carries **no identifying information**: its headers hold only the client name and the app version — no account, no token, no device ID, no machine name, no server address. To stop it, turn off 「启动时自动检查新版本」 in Settings → About; with that switch off the app sends nothing to that address (the manual button next to it still sends one request when you press it).
 

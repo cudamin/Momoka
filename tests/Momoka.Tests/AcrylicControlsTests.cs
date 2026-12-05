@@ -599,7 +599,7 @@ internal static class AcrylicControlsTests
             Assert.Contains("private readonly SolidColorBrush _panelFill = new();", detail);
             Assert.Contains("private readonly SolidColorBrush _infoCardFill = new();", detail);
         });
-        Test("设置内嵌页卡片：诊断、通知、本机整理与服务器统一到设置卡的官方白", () =>
+        Test("设置内嵌页卡片：诊断、通知与服务器统一到设置卡的官方白", () =>
         {
             // 2026-12-03 用户令「统一」：三张内嵌页不再各拿页面面色或深染亚克力当卡面，
             // 全部走设置卡同一支 EgSettingsCardBrush；内边距取设置卡 6 + 设置行 20,11 的合计。
@@ -628,13 +628,6 @@ internal static class AcrylicControlsTests
             Assert.Equal("{ThemeResource EgSettingsCardBrush}",
                 (string?)notifications.Descendants(Xaml + "CommandBar").Single().Attribute("Background"));
 
-            var local = Read("Views/LocalMediaPage.xaml");
-            Assert.Equal("{StaticResource EgSettingsSubpageMargin}", (string?)Named(local, "PageLayout").Attribute("Margin"));
-            Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}", (string?)Named(local, "LocalMediaSurface").Attribute("Style"));
-            Assert.Equal("{StaticResource EgSettingsSubpageRowStyle}",
-                (string?)Resource(local.Root!.Element(Xaml + "Page.Resources")!, "LocalLibraryTemplate").Element(Xaml + "Border")!.Attribute("Style"));
-
-            // 三页里不再有拿页面面色或深染亚克力当卡面的 Border。
             var servers = Read("Views/ServersPage.xaml");
             Assert.Equal("{StaticResource EgSettingsSubpageCardStyle}",
                 (string?)Resource(servers.Root!.Element(Xaml + "Page.Resources")!, "AccountTemplate").Element(Xaml + "Border")!.Attribute("Style"));
@@ -650,7 +643,7 @@ internal static class AcrylicControlsTests
             Assert.Equal("{ThemeResource EgControlFillBrush}", Setter(accountAction, "Background"));
             Assert.Equal("{ThemeResource EgControlStrokeBrush}", Setter(accountAction, "BorderBrush"));
 
-            foreach (var document in new[] { diagnostics, notifications, local, servers })
+            foreach (var document in new[] { diagnostics, notifications, servers })
                 Assert.False(document.Descendants(Xaml + "Border").Any(border =>
                     (string?)border.Attribute("Background") is "{ThemeResource EgSurfaceBrush}" or "{ThemeResource CardBackgroundFillColorDefaultBrush}"));
         });

@@ -877,8 +877,6 @@ public static class ItemDetail
                 IsStub = true,
                 PlexRelation = person.PlexRelation,
                 IsDisplayOnly = person.DisplayWithoutIdentity && person.PlexRelation is null
-                    || person.LocalArtworkPath.Length > 0,
-                LocalArtworkPath = person.LocalArtworkPath
             };
             if (person.PrimaryImageTag is { Length: > 0 } tag) card.ImageTags["Primary"] = tag;
 

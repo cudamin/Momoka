@@ -3,26 +3,11 @@ using Momoka.Services;
 
 namespace Microsoft.Extensions.DependencyInjection
 {
-    // Only settings and the optional inert local-library owner can resolve here.
+    // Only settings can resolve here.
     internal static class FixtureResolution
     {
         internal static T? GetService<T>(this Momoka.Shell.FlushContainer container) where T : class =>
-            container.Settings as T ?? container.Libraries as T;
-    }
-}
-
-namespace Momoka.Shell.Services
-{
-    internal sealed class LocalLibraryCoordinator
-    {
-        internal Exception? StopError { get; init; }
-        internal int StopCalls { get; private set; }
-        internal Task StartAsync() => throw new InvalidOperationException("本夹具禁止本地目录监控");
-        internal Task StopAsync()
-        {
-            StopCalls++;
-            return StopError is { } error ? Task.FromException(error) : Task.CompletedTask;
-        }
+            container.Settings as T;
     }
 }
 
@@ -35,10 +20,9 @@ namespace Momoka.Shell
         internal static int StopSystemWatchCalls { get; private set; }
         internal static void StopSystemWatch() => StopSystemWatchCalls++;
     }
-    internal sealed class FlushContainer(ISettingsService settings, Services.LocalLibraryCoordinator? libraries) : IDisposable
+    internal sealed class FlushContainer(ISettingsService settings) : IDisposable
     {
         internal ISettingsService Settings { get; } = settings;
-        internal Services.LocalLibraryCoordinator? Libraries { get; } = libraries;
         internal bool Disposed { get; private set; }
         public void Dispose() => Disposed = true;
     }
@@ -69,10 +53,10 @@ namespace Momoka.Shell
         internal bool Remembered { get; private set; }
         internal InertShutdown ShutdownBoundary { get; }
         internal FlushContainer ContainerBoundary { get; }
-        internal FlushAppFixture(ISettingsService settings, Services.LocalLibraryCoordinator? libraries = null)
+        internal FlushAppFixture(ISettingsService settings)
         {
             _shell = ShutdownBoundary = new();
-            _container = ContainerBoundary = new(settings, libraries);
+            _container = ContainerBoundary = new(settings);
         }
         internal Task Prepare() => PrepareWindowCloseAsync();
         internal void Close() => OnWindowClosed();

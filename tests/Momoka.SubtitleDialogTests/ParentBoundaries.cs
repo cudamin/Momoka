@@ -31,7 +31,6 @@ internal sealed partial class DetailViewModel : PageViewModel
     private const string Category = "ui";
     private bool _active;
     private bool _actionsReady;
-    private bool _local = false;
     // The extracted Cancel path also drops image diagnostics/cache tickets; this fixture has no images.
     internal object? _heroTiming;
     internal object? _heroCacheTicket;
@@ -44,9 +43,6 @@ internal sealed partial class DetailViewModel : PageViewModel
     // Movies have no episode shelf; retain the real Cancel call without constructing a UI collection.
     private EpisodeShelfBoundary? EpisodeShelf => null;
     private EmbySessionScope? _scope;
-    private bool IsLocalVisit => false;
-    private void ResetLocalVisit() { }
-    private Task LoadLocalAsync() => Task.CompletedTask;
     private EmbyItem? _seed;
     private EmbyItem? _detail;
     private CardItem? _subjectStateCard;

@@ -75,6 +75,7 @@
             between(page, "    private const string Category = \"设置\";", "    internal bool IsReady =>") +
             between(page, "    private async Task RefreshServerAdministrationAsync()", "\n    private void UpdateCategoryGroups()") +
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
+            between(page, "    private bool Select(string category)", "\n    /// <summary>\n    /// Keeps <c>HostedFrame") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Ends this visit\u0027s reads") +
             between(scrobbling, "    private ScrobblingService? _scrobblingService;", "    private async Task LoginDoubanAsync(") +
             "    private Task ShowScrobblingRecordsAsync(ScrobblingProvider provider) => Task.CompletedTask;\n" +

@@ -5,9 +5,9 @@
 
 ---
 
-## 本机整理的 Jellyfin 与 MoviePilot 来源
+## 已退役本机整理的 Jellyfin 与 MoviePilot 来源
 
-本机整理功能核对并适配以下固定源码的可观察行为。媒体库页面使用 Momoka 的 WinUI 控件，文件规则由本地 C# 实现，MoviePilot 识别通过用户配置的服务读取；不随包分发 Jellyfin Web／Server、MoviePilot Python 后端、其运行时或图片资产，也不移植上游完整命名表达式栈。
+主树已于 2026-12-05 移除本机整理及关联本地媒体库；以下仅保留历史来源与许可归属，专用常驻开发树继续维护该功能。历史实现核对并适配以下固定源码的可观察行为。媒体库页面使用 Momoka 的 WinUI 控件，文件规则由本地 C# 实现，MoviePilot 识别通过用户配置的服务读取；不随包分发 Jellyfin Web／Server、MoviePilot Python 后端、其运行时或图片资产，也不移植上游完整命名表达式栈。
 
 | 上游与固定提交 | 本次核对入口 | 本地适配与有意差异 |
 | --- | --- | --- |

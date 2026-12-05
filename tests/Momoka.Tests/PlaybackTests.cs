@@ -86,7 +86,7 @@ internal static class PlaybackTests
             File.WriteAllText(path, "local");
             try
             {
-                var item = new EmbyItem { Id = "local-item", Name = "本地影片", Type = EmbyItemType.Movie, Path = path, IsLocal = true };
+                var item = new EmbyItem { Id = "local-item", Name = "本地影片", Type = EmbyItemType.Movie, Path = path };
                 var playback = service.PlayLocalAsync(new LocalPlaybackTicket { Path = path, Title = "本地影片", Item = item }, CancellationToken.None);
                 handle.Started.Task.WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
                 handle.End(0, PlaybackEndReason.EndOfFile);

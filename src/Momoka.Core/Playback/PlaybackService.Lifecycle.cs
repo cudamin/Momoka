@@ -231,7 +231,7 @@ public sealed partial class PlaybackService
     }
 
     /// <summary>
-    /// 播放已入库的本地文件。与服务器播放共用窗口、轨道、进度和菜单，但不建立服务器会话、不上报进度。
+    /// 播放本地文件。与服务器播放共用窗口、轨道、进度和菜单，但不建立服务器会话、不上报进度。
     /// </summary>
     public async Task<PlaybackResult> PlayLocalAsync(LocalPlaybackTicket ticket, CancellationToken cancellationToken)
     {

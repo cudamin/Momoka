@@ -635,6 +635,7 @@ namespace Momoka.Shell.Views
         internal void SetRequest(SettingsRequest? request) => _request = request;
         internal void PrepareCached(SettingsRequest request) { _request = request; _activityToken = default; }
         internal Task RefreshForContract() => RefreshServerAdministrationAsync();
+        internal bool SelectForContract(string category) => Select(category);
         internal void QueueEntranceForContract() => QueueSettingsEntrance();
         internal void DrainRows()
         {
@@ -704,6 +705,10 @@ namespace Momoka.Shell.ViewModels
         }
     }
     public sealed class SettingsCategoryGroup { }
+    public sealed class SettingsCategoryEntry(object inner)
+    {
+        public string Key => ShellRuntime.Current.Get<string>(inner, "Key");
+    }
     public sealed class SettingsViewModel
     {
         internal object Inner { get; } = ShellRuntime.Current.TakePageViewModel();
@@ -722,6 +727,10 @@ namespace Momoka.Shell.ViewModels
         public IEnumerable<SettingSection> Sections => Runtime.List(Inner, "Sections").Cast<object>().Select(section => new SettingSection(section));
         public bool IsReady => Runtime.Get<bool>(Inner, "IsReady");
         public string SelectedCategory { get => Runtime.Get<string>(Inner, "SelectedCategory"); set => Runtime.Set(Inner, "SelectedCategory", value); }
+        public const string DashboardCategory = "网页控制台";
+        public static string FirstCardCategory => "主页";
+        public string? ConsoleCategory => Runtime.Get<string?>(Inner, "ConsoleCategory");
+        public SettingsCategoryEntry? EntryFor(string category) => Runtime.Invoke(Inner, "EntryFor", category) is { } entry ? new(entry) : null;
         public bool ShowsHosted => Runtime.Get<bool>(Inner, "ShowsHosted");
         public string? SelectedSourceKey => Runtime.Get<string?>(Inner, "SelectedSourceKey");
         public void OnDanmakuPreferencesChanged() => Runtime.Invoke(Inner, "OnDanmakuPreferencesChanged");

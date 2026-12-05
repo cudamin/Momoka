@@ -453,23 +453,6 @@ internal static class Program
             Assert.Equal(180, fixture.Read().Playback.SubtitleScalePercent);
             Assert.Equal(0L, fixture.Store.PendingVersion);
         });
-        Case("本机整理停止异常仍执行播放收尾与真实App设置flush", async fixture =>
-        {
-            fixture.Value = 182;
-            const string privateMarker = "anonymous-local-stop-detail";
-            var libraries = new Momoka.Shell.Services.LocalLibraryCoordinator { StopError = new IOException(privateMarker) };
-            var app = new FlushAppFixture(fixture.Service, libraries);
-            var prepare = app.Prepare();
-            Assert.Equal(1, libraries.StopCalls);
-            Assert.Equal(1, app.ShutdownBoundary.Calls);
-            Assert.False(prepare.IsCompleted);
-            app.ShutdownBoundary.Completion.SetResult();
-            await prepare.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal(182, fixture.Read().Playback.SubtitleScalePercent);
-            Assert.Equal(0L, fixture.Store.PendingVersion);
-            Assert.True(fixture.Counter.Entries.Any(entry => entry.Message == "本地媒体库停止未完成，请检查本机整理状态"));
-            Assert.False(fixture.Counter.Entries.Any(entry => entry.ToString().Contains(privateMarker, StringComparison.Ordinal)));
-        });
         Case("退出flush失败留真实欠项和错误日志，不报告成功", async fixture =>
         {
             fixture.RejectPosts = true;

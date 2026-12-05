@@ -38,6 +38,7 @@ public static class SettingsMigration
         // Repair before anything reads the result: every step below — the version upgrades and
         // Normalize — walks into settings.Playback, settings.Video and the lists, and a document
         // holding a JSON null for one of them deserializes to a real null there.
+        // 本机整理已从主线退役；旧 LocalMedia 段仅存档往返，不解释配置、解密令牌或操作媒体目录。
         var settings = version >= 2 ? ReadCurrent(json) : ReadLegacy(root, protector);
         if (rejectInvalidShortcuts && settings.Shortcuts?.Bindings is { } bindings)
             ShortcutCatalog.ValidateStoredBindings(bindings);
@@ -391,12 +392,6 @@ public static class SettingsMigration
         if (settings.Danmaku is null) settings.Danmaku = new DanmakuSettings();
         if (settings.SubtitleTranslation is null) settings.SubtitleTranslation = new SubtitleTranslationSettings();
         if (settings.MoviePilot is null) settings.MoviePilot = new MoviePilotSettings();
-        settings.LocalMedia ??= new();
-        settings.LocalMedia.SourceDirectory ??= "";
-        settings.LocalMedia.MetadataDirectory ??= "";
-        settings.LocalMedia.ProtectedTmdbToken ??= "";
-        if (settings.LocalMedia.Provider is not ("momoka" or "moviepilot")) settings.LocalMedia.Provider = "momoka";
-        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
         settings.Scrobbling ??= new();
         settings.Scrobbling.Bangumi ??= new();
         settings.Scrobbling.Douban ??= new();
@@ -506,8 +501,6 @@ public static class SettingsMigration
     /// <summary>Clamps anything a hand-edited file could put out of range.</summary>
     public static AppSettings Normalize(AppSettings settings)
     {
-        settings.LocalMedia ??= new();
-        LocalLibrarySettingsMigration.Normalize(settings.LocalMedia);
         settings.Ui.RecentSearches ??= new(StringComparer.Ordinal);
         foreach (var (identity, entries) in settings.Ui.RecentSearches.ToArray())
         {

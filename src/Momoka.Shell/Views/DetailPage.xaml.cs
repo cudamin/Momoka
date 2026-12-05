@@ -14,7 +14,6 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Services;
-using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.Services;
 using Momoka.Shell.ViewModels;
@@ -2552,11 +2551,6 @@ public sealed partial class DetailPage : Page, IShellContent
     private void OnMoreClicked(object sender, RoutedEventArgs e)
     {
         if (sender is not Button anchor) return;
-        if (ViewModel.IsLocal)
-        {
-            ShowLocalMore(anchor);
-            return;
-        }
         if (_session is not { } session
             || _actions is not { } actions
             || _images is not { } images
@@ -2616,42 +2610,8 @@ public sealed partial class DetailPage : Page, IShellContent
         }
     }
 
-    /// <summary>本机条目的「更多」：只放本机做得到的事 —— 从头播放、打开所在文件夹、重新识别补全。</summary>
-    private void ShowLocalMore(Button anchor)
-    {
-        _moreMenu?.Hide();
-        var menu = new MenuFlyout { AreOpenCloseAnimationsEnabled = false };
-        if (ViewModel.PlayTarget is not null)
-        {
-            var restart = new MenuFlyoutItem { Text = "从头播放" };
-            restart.Click += (_, _) => ViewModel.RestartCommand.Execute(null);
-            menu.Items.Add(restart);
-        }
-        var folder = new MenuFlyoutItem { Text = "打开所在文件夹" };
-        folder.Click += (_, _) =>
-        {
-            var path = Path.GetDirectoryName(ViewModel.PlayTarget?.Path ?? "");
-            if (path is { Length: > 0 } && Directory.Exists(path)) _launcher?.OpenFolder(path);
-            else _actions?.Notify("文件夹已不存在，请刷新本地媒体库。", InfoBarSeverity.Warning);
-        };
-        menu.Items.Add(folder);
-
-        var refresh = new MenuFlyoutItem { Text = UiText.Translate("补全缺失元数据") };
-        refresh.Click += (_, _) => _ = ViewModel.RetryLocalMetadataAsync();
-        menu.Items.Add(refresh);
-
-        _moreMenu = menu;
-        menu.Closed += (_, _) =>
-        {
-            if (ReferenceEquals(_moreMenu, menu)) _moreMenu = null;
-        };
-        menu.ShowAt(anchor);
-    }
-
     private void OnCardContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
-        // 本机卡片的动作由本机媒体库负责，不能借当前服务器的会话执行。
-        if (ViewModel.IsLocal) { args.Handled = true; return; }
         var card = sender switch
         {
             PosterCard { Card: { } poster } => poster,

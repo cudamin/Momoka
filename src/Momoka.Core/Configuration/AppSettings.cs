@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Momoka.Emby;
 using Momoka.Mpv;
@@ -70,7 +71,13 @@ public sealed class AppSettings
 
     public ScrobblingSettings Scrobbling { get; set; } = new();
 
-    public LocalMediaSettings LocalMedia { get; set; } = new();
+    /// <summary>
+    /// 只为与常驻开发树共用设置文件保留旧本机段；不解释、解密或激活任何本机功能。
+    /// 该存档不属于可分享的偏好，不参与导入、恢复默认或偏好备份。
+    /// </summary>
+    [JsonPropertyName("LocalMedia")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JsonElement? LegacyLocalMediaArchive { get; set; }
 
     public ServerProfile? FindServer(string? id) =>
         id is null ? null : Servers.FirstOrDefault(server => server.Id == id);

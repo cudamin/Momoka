@@ -532,10 +532,6 @@ public sealed class MediaSource
 
     public List<MediaStream> MediaStreams { get; set; } = [];
 
-    /// <summary>本机文件的文件信息；没有服务器媒体流时直接显示这一行。</summary>
-    [JsonIgnore]
-    public string LocalFileInfoLabel { get; set; } = "";
-
     [JsonIgnore]
     public IEnumerable<MediaStream> AudioStreams => MediaStreams.Where(stream => stream.IsAudio);
 
@@ -572,7 +568,6 @@ public sealed class MediaSource
     /// </summary>
     public string ToFileInfoLabel(bool compactSize = false)
     {
-        if (LocalFileInfoLabel.Length > 0) return LocalFileInfoLabel;
         var parts = new List<string>(6);
         var video = PrimaryVideoStream;
 
@@ -687,10 +682,6 @@ public sealed class EmbyPerson
     /// <summary>Image cache tag for the portrait; null when the server holds no photo.</summary>
     public string? PrimaryImageTag { get; set; }
 
-    /// <summary>本机元数据目录中的人像路径。</summary>
-    [JsonIgnore]
-    public string LocalArtworkPath { get; set; } = "";
-
     /// <summary>What a portrait card shows under the name: the character, else the credit.</summary>
     [JsonIgnore]
     public string Credit => Role is { Length: > 0 } role ? role.Trim() : CreditName(Type);
@@ -735,26 +726,6 @@ public sealed class EmbyItem
     /// <summary>运行期所属服务器账号；不进入服务器 JSON 或持久化设置。</summary>
     [JsonIgnore]
     public EmbySessionScope? Source { get; set; }
-
-    /// <summary>本机条目直接使用原视频路径，不建立服务器播放会话。</summary>
-    [JsonIgnore]
-    public bool IsLocal { get; set; }
-
-    [JsonIgnore]
-    public string LocalArtworkPath { get; set; } = "";
-
-    [JsonIgnore]
-    public string LocalBackdropPath { get; set; } = "";
-
-    [JsonIgnore]
-    public string LocalThumbPath { get; set; } = "";
-
-    [JsonIgnore]
-    public string LocalLibraryId { get; set; } = "";
-
-    /// <summary>已看和收藏按此作品分组写回本地索引。</summary>
-    [JsonIgnore]
-    public string LocalGroupKey { get; set; } = "";
 
     /// <summary>Local confirmation revision when the producing request began; never sent to a server.</summary>
     [JsonIgnore]

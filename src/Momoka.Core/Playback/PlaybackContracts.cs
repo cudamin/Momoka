@@ -90,7 +90,7 @@ public sealed record PlaybackTicket
     public double DisplayRefreshHz { get; init; }
 }
 
-/// <summary>已入库的本地文件：不经过任何服务器，直接交给 mpv 播放。</summary>
+/// <summary>本地文件：不经过任何服务器，直接交给 mpv 播放。</summary>
 public sealed record LocalPlaybackTicket
 {
     public required string Path { get; init; }

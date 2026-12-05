@@ -143,7 +143,7 @@ public sealed class PlaybackPlanner(
     }
 
     /// <summary>
-    /// 本地库条目：不经过 Emby／Plex 等服务器，直接把文件路径交给 mpv。画面、音频与字幕外观仍按设置页
+    /// 本地文件：不经过 Emby／Plex 等服务器，直接把文件路径交给 mpv。画面、音频与字幕外观仍按设置页
     /// 的选项构造；没有服务器来源信息，所以不套用需要片源元数据的帧同步与裁切规则。
     /// </summary>
     public PlaybackRequest PlanLocal(LocalPlaybackTicket ticket, string? audioDevice = null)

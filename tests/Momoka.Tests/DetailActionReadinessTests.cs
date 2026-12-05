@@ -18,7 +18,7 @@ internal static partial class DetailActionReadinessTests
 {
     private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
 
-    internal static int Run(string shellPath, string sourceRoot, bool localMediaInfoOnly = false)
+    internal static int Run(string shellPath, string sourceRoot)
     {
         Console.OutputEncoding = Encoding.UTF8;
         try
@@ -31,16 +31,10 @@ internal static partial class DetailActionReadinessTests
             AssemblyLoadContext.Default.Resolving += (context, name) => File.Exists(Path.Combine(directory, name.Name + ".dll"))
                 ? context.LoadFromAssemblyPath(Path.Combine(directory, name.Name + ".dll")) : null;
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(dll);
-            if (localMediaInfoOnly)
-            {
-                RegisterLocalMediaInfoTests(assembly, root);
-                return TestHarness.Run();
-            }
             RegisterShapeTests(assembly, root);
             RegisterTrailerTests(assembly, root);
             RegisterExtraTests(assembly, root);
             RegisterBangumiRatingTests(assembly, root);
-            RegisterLocalMediaInfoTests(assembly, root);
 
             Test("P1 主体Apply前不提前放开按钮", () =>
             {
@@ -278,12 +272,11 @@ internal static partial class DetailActionReadinessTests
             Reattach(Seed);
         }
 
-        public void Reattach(EmbyItem item, IReadOnlyList<EmbyItem>? localEpisodes = null)
+        public void Reattach(EmbyItem item)
         {
             var assembly = _assembly;
             var request = Activator.CreateInstance(assembly.GetType("Momoka.Shell.Views.DetailRequest", true)!, nonPublic: true)!;
             request.GetType().GetProperty("Item")!.SetValue(request, item);
-            request.GetType().GetProperty("LocalEpisodes")!.SetValue(request, localEpisodes ?? []);
             request.GetType().GetProperty("Services")!.SetValue(request, new TrailerServices(Launcher, _bangumi));
             Invoke(Vm, "Attach", request, Actions, _settings, _session, _images);
         }
@@ -299,8 +292,8 @@ internal static partial class DetailActionReadinessTests
         public void ReplaceClient()
         {
             var current = _scope.IdentityState.Client;
-            var http = (EmbyHttp)typeof(EmbySession).GetField("_http", Members)!.GetValue(_session)!;
-            _scope.IdentityState.Client = new EmbyClient(http, current.Connection with { AccessToken = "replacement-placeholder" });
+            // 通过生产入口推进认证代次，模拟同一身份已完成重认证，而非仅替换权限快照。
+            _session.ReplaceClient(_scope, current.Connection with { AccessToken = "replacement-placeholder" });
             Transport.BeforeExtrasReply = null;
         }
 
