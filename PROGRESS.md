@@ -18034,3 +18034,9 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **本轮验证。** 使用 .NET SDK 10.0.400、用户本机包缓存和正式 tools/run-regressions.ps1 -Suite Momoka.PageContractTests 入口：修改前 artifacts/ci-calendar-before/summary.json 复现 471/472、退出 1；修改后 artifacts/ci-calendar-after/summary.json 为 472/472、0 失败、0 跳过、退出 0，两次均从本树还原并编译当前 Release、0 警告、0 错误。文档链接 188 文件、文档命令 169 个代码块、2 个变更路径的格式检查均通过，记录凭据扫描 0 命中，完整差异自审及独立复核通过。未重跑其余离线套件、外部 DOM、桌面通知、产品探针或发布；GitHub 原运行仍失败；修复未推送，远端复验待后续推送后触发。
 - **合并状态。** 按本轮用户令“合并”，修复 e6697db 和记录 e502d7c 已从 245d476 快进合入本地 master；核对源提交祖先关系及两文件内容一致，无冲突。仅执行合并，不重跑分支测试、不发布、不推送，GitHub 原运行仍为失败。
 - **清理与证据。** 修前、修后各 restore/build/run 日志及 summary 共 8 文件、84823 字节已归档至主树 artifacts/ci-calendar-fix-20261205-e6697db，manifest.json 逐文件 SHA-256 与源一致。临时分支已删除，本批未生成专属快捷方式，主 Momoka.lnk 哈希未变。应用 archive_worktree 返回“The task's primary checkout cannot be removed.”，遵守当前聊天检出目录保护：源树保留且仍登记，已转为 detached；没有改用其他删除方式。
+
+## 2026-12-05 播放统计渲染后端文案（待合并）
+
+- 工作树 C:/Users/89400/.codex/worktrees/stats-render-backend-label/Momoka，分支 codex/stats-render-backend-label，起点 788a67e；本批修改与本段记录同一提交。按用户要求将播放统计的“上下文”改为“渲染后端”，仍读取 current-gpu-context，D3D11 等显示值及统计逻辑不变。
+- 同步脚本修改日期、第三方修改说明和已审阅源码的载荷大小及 SHA-256；未从发布目录反向生成批准值。按小修小改规则免测。仅 Lua 文案及其随包声明变更，无需编译 C# 工程；未运行播放、探针或发布，未合并、未推送。
+- 本轮静态检查：文档链接 189 文件、命令语法 169 个代码块、4 个变更文件的格式和 git diff --check 均通过；报告凭据 0 命中。已独立核对两项源文件的大小及 SHA-256，Lua 差异仅标签和修改说明。上述结果不代表运行界面或发布件验证。
