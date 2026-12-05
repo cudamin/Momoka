@@ -17997,3 +17997,4 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **首次失败。** GitHub Actions 运行 47450682608 的构建与仓库检查通过；离线回归 76 套通过、1 套失败、1 套外部 DOM 延期，通知专项按 CI 定义显式排除。唯一失败为 Momoka.PageContractTests，472 项中 471 通过、1 失败、0 跳过。867f377 为 CalendarAvailable 加入设置未装配时的短路保护，但测试仍匹配原 Settings.MoviePilot 写法；本轮已读取远端日志和下载的 summary.json、run.log 核实，不以历史本地全绿代替此次失败。
 - **修复。** MoviePilotCalendarWiringTests 同步局部设置变量的访问路径，并检查空设置短路、两个来源的共同括号和可用性表达式不依赖媒体登录。原直接导航门禁、真正打开页面、AniBT 客户端注入断言与既有来源开关行为测试均保留。上述接线检查不等于实际运行 WinUI Shell 的未初始化场景。
 - **本轮验证。** 使用 .NET SDK 10.0.400、用户本机包缓存和正式 tools/run-regressions.ps1 -Suite Momoka.PageContractTests 入口：修改前 artifacts/ci-calendar-before/summary.json 复现 471/472、退出 1；修改后 artifacts/ci-calendar-after/summary.json 为 472/472、0 失败、0 跳过、退出 0，两次均从本树还原并编译当前 Release、0 警告、0 错误。文档链接 188 文件、文档命令 169 个代码块、2 个变更路径的格式检查均通过，记录凭据扫描 0 命中，完整差异自审及独立复核通过。未重跑其余离线套件、外部 DOM、桌面通知、产品探针或发布；GitHub 原运行仍失败，修复尚未合入 master 或推送，远端复验待获授权后触发。
+- **提交状态。** 修复提交 e6697db 已保存在上述分支；代码差异和验证记录已提交，尚未合并、推送或触发远端 CI。
