@@ -3223,15 +3223,6 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MusicPlayerBar_QueueShuffleButton.Content" xml:space="preserve">
     <value>Shuffle</value>
   </data>
-  <data name="MusicPlayerBar_VolumeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Volume</value>
-  </data>
-  <data name="MusicPlayerBar_VolumeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Volume</value>
-  </data>
-  <data name="MusicPlayerBar_Localization3.Text" xml:space="preserve">
-    <value>Volume</value>
-  </data>
   <data name="MusicPlayerBar_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Music volume</value>
   </data>
@@ -3285,15 +3276,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="MusicPlayerPage_NextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Next track</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Volume</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Volume</value>
-  </data>
-  <data name="MusicPlayerPage_Localization1.Text" xml:space="preserve">
-    <value>Volume</value>
   </data>
   <data name="MusicPlayerPage_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Music volume</value>

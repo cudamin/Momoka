@@ -146,10 +146,11 @@
                             </StackPanel>
                         </Flyout></Button.Flyout>
                     </Button>
-                    <Button x:Uid="MusicPlayerBar_VolumeButton" x:Name="VolumeButton" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="音量" ToolTipService.ToolTip="音量" PointerWheelChanged="OnVolumeWheel">
+                    <Button x:Name="VolumeButton" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" PointerWheelChanged="OnVolumeWheel" PointerExited="OnVolumePointerExited">
+                        <ToolTipService.ToolTip><ToolTip x:Name="VolumeToolTip" Placement="Top" Content="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" /></ToolTipService.ToolTip>
                         <FontIcon Glyph="{x:Bind local:MusicPlayerBar.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
                         <Button.Flyout><Flyout Placement="Top"><StackPanel Width="190" Spacing="8">
-                            <TextBlock x:Uid="MusicPlayerBar_Localization3" Text="音量" Style="{StaticResource EgBodyStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" />
                             <Slider x:Uid="MusicPlayerBar_VolumeSlider" x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="{x:Bind ViewModel.Volume, Mode=OneWay}" ValueChanged="OnVolume" AutomationProperties.Name="音乐音量" />
                             <Button x:Uid="MusicPlayerBar_MuteButton" x:Name="MuteButton" Content="静音 / 取消静音" Click="OnMute" />
                         </StackPanel></Flyout></Button.Flyout>

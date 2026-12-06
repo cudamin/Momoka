@@ -21,7 +21,12 @@ public sealed partial class MusicPlayerBar : UserControl
     /// <summary>点封面或歌名要展开整页。由外壳决定页面开合与焦点，栏自己只报这一声。</summary>
     internal event Action? ExpandRequested;
 
-    public MusicPlayerBar() => InitializeComponent();
+    public MusicPlayerBar()
+    {
+        InitializeComponent();
+        VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
+        Unloaded += (_, _) => VolumeToolTip.IsOpen = false;
+    }
     internal void Attach(MusicPlaybackViewModel viewModel)
     {
         ViewModel = viewModel;
@@ -87,9 +92,14 @@ public sealed partial class MusicPlayerBar : UserControl
         var properties = args.GetCurrentPoint(VolumeButton).Properties;
         if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0) return;
         args.Handled = true;
-        try { await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2); }
+        try
+        {
+            VolumeToolTip.IsOpen = true;
+            await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2);
+        }
         catch (Exception error) { Log.Warn("音乐", "滚轮调整音量失败", error); }
     }
+    private void OnVolumePointerExited(object sender, PointerRoutedEventArgs args) => VolumeToolTip.IsOpen = false;
     private async void OnQueueItem(object sender, ItemClickEventArgs args)
     {
         if (_attached && args.ClickedItem is EmbyItem item) await ViewModel.SelectAsync(ViewModel.Queue.IndexOf(item));

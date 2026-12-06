@@ -3244,15 +3244,6 @@
   <data name="MusicPlayerBar_QueueShuffleButton.Content" xml:space="preserve">
     <value>随机</value>
   </data>
-  <data name="MusicPlayerBar_VolumeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>音量</value>
-  </data>
-  <data name="MusicPlayerBar_VolumeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>音量</value>
-  </data>
-  <data name="MusicPlayerBar_Localization3.Text" xml:space="preserve">
-    <value>音量</value>
-  </data>
   <data name="MusicPlayerBar_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>音乐音量</value>
   </data>
@@ -3306,15 +3297,6 @@
   </data>
   <data name="MusicPlayerPage_NextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>下一曲</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>音量</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>音量</value>
-  </data>
-  <data name="MusicPlayerPage_Localization1.Text" xml:space="preserve">
-    <value>音量</value>
   </data>
   <data name="MusicPlayerPage_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>音乐音量</value>

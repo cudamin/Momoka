@@ -118,7 +118,10 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial double Duration { get; set; } = 1;
     [ObservableProperty] public partial string PositionClock { get; set; } = "0:00";
     [ObservableProperty] public partial string DurationClock { get; set; } = "0:00";
-    [ObservableProperty] public partial double Volume { get; set; } = 100;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(VolumeLabel))]
+    public partial double Volume { get; set; } = 100;
+    public string VolumeLabel => UiText.Format("音量：{0}%", Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture));
     [ObservableProperty] public partial bool Muted { get; set; }
     [ObservableProperty] public partial bool Favorite { get; set; }
     [ObservableProperty] public partial Visibility FavoriteVisibility { get; set; }

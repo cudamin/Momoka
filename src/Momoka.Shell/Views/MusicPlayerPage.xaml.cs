@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
@@ -38,6 +39,7 @@ public sealed partial class MusicPlayerPage : UserControl
     public MusicPlayerPage()
     {
         InitializeComponent();
+        VolumeButton.Click += (_, _) => VolumeToolTip.IsOpen = false;
         // 用户自己拨歌词时先别抢回滚动位；下一次换句时再看这 8 秒有没有过去。
         LyricsList.AddHandler(PointerWheelChangedEvent,
             new PointerEventHandler((_, _) => _lyricsPauseUntil = Environment.TickCount64 + 8000), true);
@@ -52,7 +54,11 @@ public sealed partial class MusicPlayerPage : UserControl
         ApplySurfaceAppearance();
     }
 
-    private void OnUnloaded(object sender, RoutedEventArgs args) => ThemeHost.Changed -= OnThemeChanged;
+    private void OnUnloaded(object sender, RoutedEventArgs args)
+    {
+        ThemeHost.Changed -= OnThemeChanged;
+        VolumeToolTip.IsOpen = false;
+    }
 
     private void OnThemeChanged(UiTheme _) => ApplySurfaceAppearance();
 
@@ -122,6 +128,7 @@ public sealed partial class MusicPlayerPage : UserControl
     internal void Close()
     {
         if (Visibility != Visibility.Visible) return;
+        VolumeToolTip.IsOpen = false;
         // 从播放页进的全屏，收起时还给窗口化；进页前本来就全屏的不动。
         if (_enteredFull && _window is { Fullscreen: true }) _window.Fullscreen = false;
         _enteredFull = false;
@@ -299,4 +306,20 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         if (_attached && Math.Abs(args.NewValue - ViewModel.Volume) > 0.1) await ViewModel.SetVolumeAsync(args.NewValue);
     }
+
+    private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
+    {
+        if (!_attached || args.Handled) return;
+        var properties = args.GetCurrentPoint(VolumeButton).Properties;
+        if (properties.IsHorizontalMouseWheel || properties.MouseWheelDelta == 0) return;
+        args.Handled = true;
+        try
+        {
+            VolumeToolTip.IsOpen = true;
+            await ViewModel.StepVolumeAsync(properties.MouseWheelDelta / 120d * 2);
+        }
+        catch (Exception error) { Log.Warn("音乐", "滚轮调整音量失败", error); }
+    }
+
+    private void OnVolumePointerExited(object sender, PointerRoutedEventArgs args) => VolumeToolTip.IsOpen = false;
 }

@@ -353,18 +353,21 @@
                             ToolTipService.ToolTip="下一曲">
                             <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE893;" />
                         </Button>
-                        <Button x:Uid="MusicPlayerPage_VolumeButton"
-                            x:Name="VolumeButton"
+                        <Button x:Name="VolumeButton"
                             Grid.Column="4"
                             VerticalAlignment="Center"
-                            AutomationProperties.Name="音量"
+                            AutomationProperties.Name="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}"
                             Style="{StaticResource MusicSmallButtonStyle}"
-                            ToolTipService.ToolTip="音量">
+                            PointerWheelChanged="OnVolumeWheel"
+                            PointerExited="OnVolumePointerExited">
+                            <ToolTipService.ToolTip>
+                                <ToolTip x:Name="VolumeToolTip" Placement="Top" Content="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
+                            </ToolTipService.ToolTip>
                             <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="{x:Bind local:MusicPlayerPage.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
                             <Button.Flyout>
                                 <Flyout Placement="Top">
                                     <StackPanel Width="190" Spacing="8">
-                                        <TextBlock x:Uid="MusicPlayerPage_Localization1" Style="{StaticResource EgBodyStyle}" Text="音量" />
+                                        <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
                                         <Slider x:Uid="MusicPlayerPage_VolumeSlider"
                                             x:Name="VolumeSlider"
                                             Minimum="0"
