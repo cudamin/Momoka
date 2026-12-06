@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
@@ -22,7 +23,10 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     /// <summary>真实音量按钮接收原生滚轮，播放及 HTTP 只到匿名受控系统边界。</summary>
-    private async Task MusicVolumeAsync()
+    private Task MusicVolumeAsync() => MusicVolumeAsync(fullPage: false);
+    private Task MusicPageVolumeAsync() => MusicVolumeAsync(fullPage: true);
+
+    private async Task MusicVolumeAsync(bool fullPage)
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
@@ -56,9 +60,16 @@ internal sealed partial class ShellNavigationProbe
             new UiDispatcher(DispatcherQueue.GetForCurrentThread()), fixture.SettingsService);
         var bar = new MusicPlayerBar { VerticalAlignment = VerticalAlignment.Bottom };
         bar.Attach(vm);
-        var button = Get<Button>(bar, "VolumeButton");
-        var slider = Get<Slider>(bar, "VolumeSlider");
+        var page = new MusicPlayerPage { Visibility = Visibility.Collapsed };
+        page.Attach(vm, _window!);
+        page.CollapseRequested += () => page.Close();
+        FrameworkElement surface = fullPage ? page : bar;
+        var button = Get<Button>(surface, "VolumeButton");
+        var slider = Get<Slider>(surface, "VolumeSlider");
+        var tooltip = Get<ToolTip>(surface, "VolumeToolTip");
+        var prefix = fullPage ? "music-page-volume" : "music-volume-wheel";
         var clicks = 0;
+        var expectedClicks = 0;
         var wheelEvents = 0;
         var pointerEntered = false;
         var trace = new List<object>();
@@ -67,7 +78,9 @@ internal sealed partial class ShellNavigationProbe
         PointerEventHandler observed = (_, _) => wheelEvents++;
         button.AddHandler(UIElement.PointerWheelChangedEvent, observed, true);
         _root.Children.Add(bar);
+        _root.Children.Add(page);
         var restorePointer = Native.GetCursorPos(out var originalPointer);
+        var originalTopMost = _window!.TopMost;
         var playing = vm.PlayAsync(track);
         TaskCompletionSource? pendingInput = null;
         try
@@ -79,6 +92,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !vm.Preparing && vm.Volume == 50);
             ResizeProbeClient(1000, 720);
             await LayoutAsync(bar);
+            _window.TopMost = true;
             _window!.Activate();
             var title = Get<Button>(bar, "TitleButton");
             var titlePoint = title.TransformToVisual(_root).TransformPoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2));
@@ -99,6 +113,13 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => Native.GetForegroundWindow() == _window.Handle, 240);
             Require(title.Focus(FocusState.Keyboard), "音量探针未建立正常页面焦点");
             await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(_root.XamlRoot), title));
+            if (fullPage)
+            {
+                bar.ExpandRequested += () => page.Open();
+                ((IInvokeProvider)new ButtonAutomationPeer(title).GetPattern(PatternInterface.Invoke)).Invoke();
+                await UntilAsync(() => page.Visibility == Visibility.Visible);
+                await LayoutAsync(page);
+            }
             RequireIslandMatchesClient();
             var point = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
             var hits = VisualTreeHelper.FindElementsInHostCoordinates(point, _root).ToArray();
@@ -115,10 +136,10 @@ internal sealed partial class ShellNavigationProbe
             Require(Native.MovePointerTo(target.X - 60, target.Y), "音量探针指针移开失败");
             await Task.Delay(160);
             Require(Native.MovePointerTo(target.X, target.Y), "音量按钮指针移动未送达");
-            await UntilAsync(() => Native.GetCursorPos(out var actual) && Math.Abs(actual.X - target.X) <= 1 && Math.Abs(actual.Y - target.Y) <= 1);
+            await UntilAsync(PointerAtButton);
             Guard();
-            Require(Native.NudgeCursorState(), "音量按钮悬停输入未送达");
-            await WritePerformanceEvidenceAsync("music-volume-wheel-target.json", new
+            if (!pointerEntered) Require(Native.NudgeCursorState(), "音量按钮悬停输入未送达");
+            await WritePerformanceEvidenceAsync(prefix + "-target.json", new
             {
                 point.X,
                 point.Y,
@@ -135,6 +156,22 @@ internal sealed partial class ShellNavigationProbe
             Require(!button.Flyout.IsOpen && clicks == 0, "音量按钮尚未滚动就打开了浮层");
 
             await RollAsync(120, 52, "未点击直接上滚");
+            await SaveProbeScreenAsync(prefix + "-percent-screen.png",
+                VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
+            var confirmedContent = tooltip.Content;
+            var rejectedMissingPercent = false;
+            try
+            {
+                tooltip.Content = "音量";
+                CheckLevel(52, "故意移除百分比反例");
+            }
+            catch (InvalidOperationException error) when (error.Message.EndsWith("未显示实时百分比", StringComparison.Ordinal))
+            {
+                rejectedMissingPercent = true;
+            }
+            finally { tooltip.Content = confirmedContent; }
+            Require(rejectedMissingPercent, "百分比断言未拒绝错误标签");
+            trace.Add(new { step = "反例：缺失百分比须被拒绝", rejected = rejectedMissingPercent });
             await RollAsync(-120, 50, "未点击直接下滚");
             await RollAsync(60, 51, "高精度半格滚轮");
             await RollAsync(-60, 50, "半格反向恢复");
@@ -173,17 +210,50 @@ internal sealed partial class ShellNavigationProbe
             await RollAsync(120, 2, "后端恢复后继续调节");
             Require(clicks == 0 && !button.Flyout.IsOpen, "滚轮手势触发了点击或打开了音量浮层");
             Require(await fixture.SettingsService.FlushAsync(), "音量滚轮确认值未保存");
-            await SaveProbeScreenAsync("music-volume-wheel-screen.png");
+            await SaveProbeScreenAsync(prefix + "-screen.png",
+                VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
 
             // 原生按钮的既有 Invoke/点击路径仍然打开滑杆。
+            Require(tooltip.IsOpen, "点击前百分比提示未打开，无法验证点击关闭");
             ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => button.Flyout.IsOpen);
             Require(slider.Value == 2 && clicks == 1, "原有音量点击入口或同步后的滑杆读数失效");
+            expectedClicks = 1;
+            Require(!tooltip.IsOpen, "点击音量按钮后百分比悬停提示未关闭");
+            ((IRangeValueProvider)new SliderAutomationPeer(slider).GetPattern(PatternInterface.RangeValue)).SetValue(37);
+            await UntilAsync(() => vm.Volume == 37 && handle.Status.Volume == 37 && fixture.Settings.Audio.Volume == 37);
+            Require(button.Flyout is Flyout { Content: StackPanel volumePanel }
+                && volumePanel.Children.OfType<TextBlock>().Single().Text == vm.VolumeLabel,
+                "调整滑杆后弹层标题未更新百分比");
+            Require(vm.VolumeLabel.Contains("37%", StringComparison.Ordinal)
+                && AutomationProperties.GetName(button) == vm.VolumeLabel, "调整滑杆后按钮名称缺少确认百分比");
+            trace.Add(new { step = "实际滑杆控件调到37%", volume = vm.Volume, label = vm.VolumeLabel });
+            await SaveProbeScreenAsync(prefix + "-slider-screen.png", OpenMenuPopups());
             button.Flyout.Hide();
             await UntilAsync(() => !button.Flyout.IsOpen);
-            await WritePerformanceEvidenceAsync("music-volume-wheel.json", new
+            Require(Native.MovePointerTo(target.X - 60, target.Y), "滑杆关闭后移开指针失败");
+            await Task.Delay(100);
+            Require(Native.MovePointerTo(target.X, target.Y), "滑杆关闭后音量悬停输入未送达");
+            await UntilAsync(PointerAtButton);
+            await RollAsync(120, 39, "滑杆调整后继续滚轮");
+            Guard();
+            Require(Native.MovePointerTo(target.X - 60, target.Y), "百分比提示移出目标失败");
+            await UntilAsync(() => !tooltip.IsOpen);
+            trace.Add(new { step = "指针移出关闭提示", tooltip.IsOpen });
+            if (fullPage)
             {
-                input = "native SendInput wheel over real VolumeButton",
+                Require(Native.MovePointerTo(target.X, target.Y), "收起前音量悬停输入未送达");
+                await UntilAsync(PointerAtButton);
+                await RollAsync(120, 41, "收起前音量提示");
+                ((IInvokeProvider)new ButtonAutomationPeer(Get<Button>(page, "CollapseButton")).GetPattern(PatternInterface.Invoke)).Invoke();
+                await UntilAsync(() => page.Visibility == Visibility.Collapsed && !tooltip.IsOpen);
+                trace.Add(new { step = "正常收起入口关闭提示", tooltip.IsOpen });
+            }
+            Require(await fixture.SettingsService.FlushAsync(), "滑杆确认音量未保存");
+            await WritePerformanceEvidenceAsync(prefix + ".json", new
+            {
+                input = "native SendInput wheel and UIA Slider RangeValue over production controls",
+                surface = fullPage ? "MusicPlayerPage" : "MusicPlayerBar",
                 wheelEvents,
                 beforeClick = true,
                 trace,
@@ -207,37 +277,66 @@ internal sealed partial class ShellNavigationProbe
             {
                 Require(handle.Status.Volume == expected && fixture.Settings.Audio.Volume == expected,
                     step + "的后端、显示与保存值不一致");
-                Require(!button.Flyout.IsOpen && clicks == 0, step + "意外打开音量浮层");
-                trace.Add(new { step, volume = vm.Volume, slider = slider.Value, saved = fixture.Settings.Audio.Volume });
+                Require(!button.Flyout.IsOpen && clicks == expectedClicks, step + "意外打开音量浮层");
+                Require(tooltip.IsOpen && Equals(tooltip.Content, vm.VolumeLabel)
+                    && vm.VolumeLabel.Contains(expected.ToString("0", CultureInfo.CurrentCulture) + "%", StringComparison.Ordinal)
+                    && AutomationProperties.GetName(button) == vm.VolumeLabel, step + "未显示实时百分比");
+                Require(Get<Slider>(bar, "VolumeSlider").Value == expected
+                    && Get<Slider>(page, "VolumeSlider").Value == expected, step + "底栏与播放页读数不同步");
+                trace.Add(new { step, volume = vm.Volume, slider = slider.Value, saved = fixture.Settings.Audio.Volume, label = tooltip.Content });
             }
             async Task SendWheelAsync(int delta, bool horizontal = false)
             {
                 Guard();
-                Require(Native.GetCursorPos(out var actual) && Math.Abs(actual.X - target.X) <= 1 && Math.Abs(actual.Y - target.Y) <= 1,
-                    "音量滚轮指针已离开目标，停止输入");
+                Require(PointerAtButton(), "音量滚轮指针已离开目标，停止输入");
                 var previous = wheelEvents;
                 Require(MusicVolumeInput.Wheel(delta, horizontal), "音量滚轮输入未送达");
                 await UntilAsync(() => wheelEvents > previous);
                 Guard();
             }
+            bool PointerAtButton()
+            {
+                if (!Native.GetCursorPos(out var actual)
+                    || Math.Abs(actual.X - target.X) > 4 || Math.Abs(actual.Y - target.Y) > 4
+                    || Native.GetAncestor(Native.WindowFromPoint(actual), Native.GaRoot) != _window.Handle)
+                    return false;
+                var actualPoint = new Point((actual.X - origin.X) / scale, (actual.Y - origin.Y) / scale);
+                return VisualTreeHelper.FindElementsInHostCoordinates(actualPoint, _root).Contains(button);
+            }
             void Guard()
             {
                 var under = Native.WindowFromPoint(target);
                 Native.GetWindowThreadProcessId(under, out var processId);
-                Require(Native.GetForegroundWindow() == _window.Handle && Native.GetAncestor(under, Native.GaRoot) == _window.Handle
-                    && processId == (uint)Environment.ProcessId, "音量滚轮目标不是本次前台探针，停止输入");
+                var foreground = Native.GetForegroundWindow();
+                var root = Native.GetAncestor(under, Native.GaRoot);
+                Require(foreground == _window.Handle && root == _window.Handle && processId == (uint)Environment.ProcessId,
+                    $"音量滚轮目标不是本次前台探针，停止输入：foreground={foreground}, under={under}, root={root}, expected={_window.Handle}, process={processId}");
             }
+        }
+        catch (Exception error)
+        {
+            await WritePerformanceEvidenceAsync(prefix + "-failure.json", new { error = error.ToString(), trace, wheelEvents, clicks });
+            throw;
         }
         finally
         {
             pendingInput?.TrySetResult();
             button.Flyout.Hide();
+            tooltip.IsOpen = false;
             button.RemoveHandler(UIElement.PointerWheelChangedEvent, observed);
-            await vm.StopAsync();
-            await playing.WaitAsync(TimeSpan.FromSeconds(5));
-            await playback.ShutdownAsync();
-            _root.Children.Remove(bar);
-            if (restorePointer) Native.SetCursorPos(originalPointer.X, originalPointer.Y);
+            try
+            {
+                await vm.StopAsync();
+                await playing.WaitAsync(TimeSpan.FromSeconds(5));
+                await playback.ShutdownAsync();
+            }
+            finally
+            {
+                _root.Children.Remove(bar);
+                _root.Children.Remove(page);
+                _window.TopMost = originalTopMost;
+                if (restorePointer) Native.SetCursorPos(originalPointer.X, originalPointer.Y);
+            }
         }
     }
 
@@ -285,6 +384,7 @@ internal sealed partial class ShellNavigationProbe
             _exit.TrySetResult(new PlaybackExit(PlaybackEndReason.Stopped, 0, 0, null));
             return Task.CompletedTask;
         }
+        public void End() => _exit.TrySetResult(new PlaybackExit(PlaybackEndReason.EndOfFile, 0, 0, null));
         public async Task<bool> CommandAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

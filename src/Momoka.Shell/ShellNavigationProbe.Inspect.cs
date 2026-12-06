@@ -117,6 +117,9 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectShellHistory", "返回前进完整历史", ShellHistoryAsync, ShellProbeSections.Shell);
         AddCheck("InspectSidebarNavigation", "音乐目的地返回与前进", SidebarAsync, ShellProbeSections.Shell);
         AddCheck("InspectMusicPaging", "音乐墙分页与重试", () => MusicPagingAsync(), ShellProbeSections.Music);
+        AddCheck("InspectMusicVolume", "音乐底栏音量用户流程", MusicVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
+        AddCheck("InspectMusicPageVolume", "音乐播放页音量用户流程", MusicPageVolumeAsync, ShellProbeSections.Music, timeoutSeconds: 60);
+        AddCheck("InspectMusicModes", "音乐随机与自然换曲流程", MusicModesAsync, ShellProbeSections.Music, timeoutSeconds: 60);
         AddCheck("InspectMusicPagingFailure", "音乐分页定位失败反例", () => MusicPagingAsync(failEntryLocator: true), ShellProbeSections.Music);
         AddCheck("InspectKeyboardJourney", "登录到设置的真实键盘流程", () => KeyboardJourneyAsync(), ShellProbeSections.Shell, timeoutSeconds: 900);
         AddCheck("InspectKeyboardJourneyManual", "手动完成键盘验收（屏内提示）", async () =>
