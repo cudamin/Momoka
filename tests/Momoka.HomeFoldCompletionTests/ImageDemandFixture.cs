@@ -7,7 +7,7 @@ internal sealed partial class PosterDemandFixture
 {
     internal object? XamlRoot { get; set; }
     internal DemandCard Card { get; } = new();
-    internal void Request() => Begin();
+    internal void Request() => ResumePoster();
 }
 
 internal sealed partial class EpisodeDemandFixture
@@ -34,14 +34,26 @@ internal sealed partial class BannerDemandFixture
     internal void Request() => Prefetch();
 }
 
-internal sealed class DemandCard
+internal sealed partial class DemandCard
 {
+    private WeakReference<object>? _holder;
+    private bool _resizeWanted;
+    private bool _deferImageRefresh;
+    private bool _wanted;
+    internal object? Poster { get; set; }
     internal List<Task?> Requests { get; } = [];
+    internal bool IsHeldBy(object container) => HeldBy(container);
+    internal (bool Resize, bool Deferred, bool Wanted) DemandState => (_resizeWanted, _deferImageRefresh, _wanted);
     internal Task EnsurePosterAsync(Task? presentation = null)
     {
         Requests.Add(presentation);
+        _wanted = true;
+        _resizeWanted = true;
+        Poster ??= new object();
         return Task.CompletedTask;
     }
+    private void ClearCollageTiles() { }
+    private void ClearHomeLibraryCoverImages() { }
 }
 
 internal static class BrowsePresentation

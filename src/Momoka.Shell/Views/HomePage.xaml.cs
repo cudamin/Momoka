@@ -212,6 +212,7 @@ public sealed partial class HomePage : Page, IShellContent
             if (_released) return;
             if (!_entranceSuppressed && !_shelfEntranceSuppressed) HomeMotion.Enter(this, ShelfRepeater, HomeRows.Count);
             UpdateLibraryOverlay();
+            ResumeLibraryPosters();
 
             // 暖缓存上屏后回到离开时的位置。布局先落定，再一次性滚过去；动画关掉，返回不该像重新进场。
             if (_restoredScroll is { } offset)
@@ -397,6 +398,13 @@ public sealed partial class HomePage : Page, IShellContent
 
     /// <summary>单调钟（毫秒）。这一页只拿它量「距上一趟摆档过了多久」，见 <see cref="Fold"/>。</summary>
     private static long Now => Environment.TickCount64;
+
+    private void ResumeLibraryPosters()
+    {
+        if (!ViewModel.LibraryOnBanner) return;
+        // 轮播宿主暖返回时内容没有换绑，已实现的库卡仍须补回离页时释放的图片需求。
+        HomeFoldMotion.Find<ShelfStrip>(LibraryHost)?.ForEachRealizedCard(card => card.ResumePoster());
+    }
 
     /// <summary>
     /// 矮窗档一趟行程要走多久：宿主那一趟（<see cref="HomeFoldMotion.DurationMilliseconds"/>）＋迟一拍起步的

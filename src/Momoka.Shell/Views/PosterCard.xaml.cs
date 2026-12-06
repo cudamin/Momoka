@@ -490,7 +490,7 @@ public sealed partial class PosterCard : UserControl
         // （媒体库那一格的网格），保持本来那一档。
         if (Up<ShelfStrip>(this) is { } strip) OnScrim = strip.OnScrim;
 
-        Begin();
+        ResumePoster();
     }
 
     /// <summary>往上找最近的一个 <typeparamref name="T"/>：卡片是模板里的内容，带在它外面好几层。</summary>
@@ -763,10 +763,16 @@ public sealed partial class PosterCard : UserControl
             : Card?.EpisodeFrame == true ? (Style)Resources["EpisodeFrameStyle"]
             : (Style)Application.Current.Resources["EgFrameStyle"];
 
-    /// <summary>
-    /// Deliberately not awaited: a container coming into view must not block the layout pass on a
-    /// download. Everything that can go wrong is handled inside <see cref="CardItem.EnsurePosterAsync"/>.
-    /// </summary>
+    /// <summary>缓存容器重新显示时恢复图片所有权和需求，不依赖 Card 属性重新赋值。</summary>
+    internal void ResumePoster()
+    {
+        if (XamlRoot is null) return;
+        // 缓存返回和翻档会复用已绑定的卡；重新认领后，旧模板的迟到释放不能清掉当前封面。
+        Card?.ClaimCard(this);
+        Begin();
+    }
+
+    /// <summary>图片请求由卡片观察异常，不阻塞容器布局。</summary>
     private void Begin()
     {
         // 初次赋卡可能早于挂入页面；Loaded 会重试。回收幻影仍有 XamlRoot，不能用 _live 拦它。

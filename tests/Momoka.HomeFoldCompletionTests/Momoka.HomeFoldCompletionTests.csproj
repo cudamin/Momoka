@@ -10,6 +10,8 @@
         <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
         <None Include="..\..\src\Momoka.Shell\Views\HomePage.xaml" Link="HomePage.xaml" CopyToOutputDirectory="PreserveNewest" />
         <None Include="..\..\src\Momoka.Shell\Views\PosterCard.xaml" Link="PosterCard.xaml" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="..\..\src\Momoka.Shell\Views\HomePage.xaml.cs" Link="ProductionSources\HomePage.xaml.cs" CopyToOutputDirectory="PreserveNewest" />
+        <None Include="..\..\src\Momoka.Shell\Views\PosterCard.xaml.cs" Link="ProductionSources\PosterCard.xaml.cs" CopyToOutputDirectory="PreserveNewest" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomeFoldMotion.cs" Link="Production\HomeFoldMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Carousel.cs" Link="Production\HomePage.Carousel.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Header.cs" Link="Production\HomePage.Header.cs" />
@@ -25,6 +27,7 @@
             <BannerSource ParameterType="System.String" Required="true" />
             <CountdownSource ParameterType="System.String" Required="true" />
             <PosterSource ParameterType="System.String" Required="true" />
+            <CardSource ParameterType="System.String" Required="true" />
             <EpisodeSource ParameterType="System.String" Required="true" />
             <ProbeSource ParameterType="System.String" Required="true" />
             <OutputSource ParameterType="System.String" Required="true" />
@@ -72,9 +75,15 @@
                     between(banner, "    private void Prefetch()", "\n    /// <summary>\n    /// 箭头在不在屏上。") + "\n}\n";
                 var poster = File.ReadAllText(PosterSource).Replace("\r\n", "\n");
                 generated += "\ninternal sealed partial class PosterCard\n{\n" +
-                    between(poster, "    public event EventHandler? CaptionGeometryChanged;", "\n    private void OnLoaded") + "\n}\n";
+                    between(poster, "    public event EventHandler? CaptionGeometryChanged;", "\n    private void OnLoaded") +
+                    between(poster, "    internal void ResumePoster()", "\n    private void OnPointerEntered") + "\n}\n";
                 generated += "\ninternal sealed partial class PosterDemandFixture\n{\n" +
-                    between(poster, "    private void Begin()", "\n    private void OnPointerEntered") + "\n}\n";
+                    between(poster, "    internal void ResumePoster()", "\n    private void OnPointerEntered") + "\n}\n";
+                var card = File.ReadAllText(CardSource).Replace("\r\n", "\n");
+                generated += "\ninternal sealed partial class DemandCard\n{\n" +
+                    between(card, "    public void ClaimCard(object container)", "\n    /// <summary>\n    /// 放开手上那张解出来的画面") +
+                    between(card, "    public void ReleasePoster(object container, bool keepWaiting = true)", "\n    /// <summary>导航封面") +
+                    between(card, "    private bool HeldBy(object container)", "\n    /// <summary>\n    /// 这张卡不要了") + "\n}\n";
                 var episode = File.ReadAllText(EpisodeSource).Replace("\r\n", "\n");
                 generated += "\ninternal sealed partial class EpisodeDemandFixture\n{\n" +
                     between(episode, "    private void Begin()", "\n    private void OnPointerEntered") + "\n}\n";
@@ -97,6 +106,7 @@
             BannerSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\HomeBanner.xaml.cs"
             CountdownSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\HomeBanner.Countdown.cs"
             PosterSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\PosterCard.xaml.cs"
+            CardSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\CardItem.cs"
             EpisodeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\Views\EpisodeRow.xaml.cs"
             ProbeSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.HomeFold.cs"
             OutputSource="$(IntermediateOutputPath)HomeFoldPage.g.cs" />

@@ -36,7 +36,8 @@ namespace Momoka.Shell.Views
         private void ClosePreview(bool immediately) { }
         private void CancelHoverDwell() { }
         private void ResetMotion() { }
-        private void Begin() { }
+        internal object? XamlRoot { get; set; }
+        internal DemandCard? Card { get; set; }
         internal FrameworkElement Root { get; } = new()
         {
             RenderTransform = new CompositeTransform(),
@@ -279,6 +280,7 @@ namespace Momoka.Shell.Views
             _before = new FoldSites(new Dictionary<object, double>(), strip, info);
         internal void SetReal(bool real) => _foldReal = real;
         internal void ResumeVisit() { _released = false; _navigation++; }
+        internal void ResumeLibraryPosterDemand() => ResumeLibraryPosters();
         internal void SetPlaced(bool on) => _foldOn = on;
         internal (double Line, bool HasNext)? ReadCoversLine() => MeasureCoversLine();
         internal void BindCaptionGeometry(PosterCard card)

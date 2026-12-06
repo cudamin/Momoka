@@ -17,6 +17,7 @@ internal static class Program
         RegisterCaptionGeometry();
         HomeFoldThresholdProbeTests.Register(Case);
         BannerCycleClockTests.Register(Case);
+        PosterResumeTests.Register(Case);
         Cases.Add(("poster/demand-waits-for-tree-and-captures-own-gate", () =>
         {
             var poster = new PosterDemandFixture();

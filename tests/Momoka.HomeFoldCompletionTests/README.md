@@ -4,7 +4,7 @@
 
 独立控制台夹具，先编译当前源，再运行；不加入或运行全 Core／SelfCheck mutex 套件。
 
-图片需求专项另原样提取 PosterCard.Begin 和 HomeBanner.Prefetch：首次绑定没有可视树时不发新图请求，挂树后按当前控件捕获门控；仍在树的回收容器继续可请求。这里替代门控查找和图片客户端，真实 Frame 所属关系由 BrowsePresentation 专项与原生探针验证。
+图片需求专项另原样提取 PosterCard.ResumePoster／Begin、CardItem 的持有者方法和 HomeBanner.Prefetch：首次绑定没有可视树时不发新图请求，挂树后按当前控件捕获门控；仍在树的回收容器继续可请求。叠轮播媒体库返回执行真实 HomePage.ResumeLibraryPosters，只恢复已实现且仍挂树的库卡；当前容器重新认领后，旧容器迟到释放不能清掉封面。这里替代门控查找和图片客户端，真实 Frame 所属关系与单图／拼图／九宫格返回由 Shell 分区的「叠轮播媒体库封面返回、重入与迟到回收」匿名原生探针验证。
 
 ## 覆盖边界
 

@@ -144,6 +144,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectInputFocusSurface", "全站原生输入焦点", InputFocusControlsAsync, ShellProbeSections.Search);
         AddCheck("InspectCardFocusSurface", "卡片与设置名称", CardFocusAndSettingNamesAsync, ShellProbeSections.Settings);
         AddCheck("InspectHomeReturnSurface", "主页键盘返回与动画", HomeNavigationReturnAsync, ShellProbeSections.Shell);
+        AddCheck("InspectHomeLibraryCoverReturn", "叠轮播媒体库封面返回", HomeLibraryCoverReturnAsync, ShellProbeSections.Shell, timeoutSeconds: 45);
         AddCheck("InspectMusicArtwork", "音乐图片读取与列表量测", MusicArtworkAsync, ShellProbeSections.Music, timeoutSeconds: 120);
         AddCheck("InspectLibraryDiscoverySearch", "搜索人物合集和列表", LibraryDiscoverySearchAsync);
         AddCheck("InspectLibraryDiscoveryPeople", "Plex人物与题材", LibraryDiscoveryPeopleAsync);
