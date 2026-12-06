@@ -92,6 +92,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !vm.Preparing && vm.Volume == 50);
             ResizeProbeClient(1000, 720);
             await LayoutAsync(bar);
+            Require(Get<Slider>(bar, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐底栏音量上限不是100");
             _window.TopMost = true;
             _window!.Activate();
             var title = Get<Button>(bar, "TitleButton");
@@ -119,6 +120,7 @@ internal sealed partial class ShellNavigationProbe
                 ((IInvokeProvider)new ButtonAutomationPeer(title).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => page.Visibility == Visibility.Visible);
                 await LayoutAsync(page);
+                Require(Get<Slider>(page, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐播放页音量上限不是100");
             }
             RequireIslandMatchesClient();
             var point = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
@@ -195,10 +197,10 @@ internal sealed partial class ShellNavigationProbe
             Require(handle.VolumeCommandCount == before && vm.Volume == 56, "横向滚轮改变了音量");
             trace.Add(new { step = "忽略横向滚轮", volume = vm.Volume });
 
-            handle.PublishVolume(AudioSettings.MaxVolume - 1);
-            await UntilAsync(() => vm.Volume == AudioSettings.MaxVolume - 1);
-            await RollAsync(120, AudioSettings.MaxVolume, "夹取音量上界");
-            await RollAsync(120, AudioSettings.MaxVolume, "上界继续滚动");
+            handle.PublishVolume(AudioSettings.MusicVolumeMaximum - 1);
+            await UntilAsync(() => vm.Volume == AudioSettings.MusicVolumeMaximum - 1);
+            await RollAsync(120, AudioSettings.MusicVolumeMaximum, "夹取100音量上界");
+            await RollAsync(120, AudioSettings.MusicVolumeMaximum, "100上界继续滚动");
             handle.PublishVolume(1);
             await UntilAsync(() => vm.Volume == 1);
             await RollAsync(-120, 0, "夹取音量下界");
@@ -349,14 +351,18 @@ internal sealed partial class ShellNavigationProbe
         {
             cancellationToken.ThrowIfCancellationRequested();
             Require(request.AudioOnly && request.MediaUrl.Host == "a.invalid", "音量探针拒绝真实媒体或视频请求");
-            Handle = new MusicVolumeHandle();
+            Require(request.PlayerOptions.SingleOrDefault(option => option.Key == "volume-max").Value == "100",
+                "音乐起播参数没有显式限定volume-max=100");
+            Handle = new MusicVolumeHandle(AudioSettings.MusicVolumeMaximum);
             return Task.FromResult<IPlaybackHandle>(Handle);
         }
     }
 
     private sealed class MusicVolumeHandle : IPlaybackHandle, IPlayerControl
     {
+        private readonly double _volumeMaximum;
         private readonly TaskCompletionSource<PlaybackExit> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public MusicVolumeHandle(double volumeMaximum) => _volumeMaximum = volumeMaximum;
         private int _volumeCommandCount;
         public TaskCompletionSource Listening { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource? Pending { get; set; }
@@ -399,7 +405,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (!AcceptVolume) return false;
             var value = double.Parse(text, CultureInfo.InvariantCulture);
-            PublishVolume(Math.Clamp(arguments[0] == "add" ? Status.Volume + value : value, 0, AudioSettings.MaxVolume));
+            PublishVolume(Math.Clamp(arguments[0] == "add" ? Status.Volume + value : value, 0, _volumeMaximum));
             return true;
         }
         public Task<double?> GetPositionAsync(CancellationToken cancellationToken) => Task.FromResult<double?>(0);

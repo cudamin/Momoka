@@ -226,16 +226,19 @@ internal sealed class Backend : IPlaybackBackend
 internal sealed class Handle : IPlaybackHandle, IPlayerControl
 {
     private readonly TaskCompletionSource<PlaybackExit> _exit = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly double _volumeMaximum;
     public Handle(PlaybackRequest request)
     {
         var volume = request.PlayerOptions.FirstOrDefault(pair => pair.Key == "volume").Value;
+        var maximum = request.PlayerOptions.FirstOrDefault(pair => pair.Key == "volume-max").Value;
+        _volumeMaximum = double.TryParse(maximum, CultureInfo.InvariantCulture, out var max) ? max : AudioSettings.MaxVolume;
         Status = new PlayerStatus
         {
             Loaded = true,
             Duration = 120,
             Position = 0,
             VolumeKnown = true,
-            Volume = double.TryParse(volume, CultureInfo.InvariantCulture, out var level) ? level : 100
+            Volume = Math.Clamp(double.TryParse(volume, CultureInfo.InvariantCulture, out var level) ? level : 100, 0, _volumeMaximum)
         };
     }
     public TaskCompletionSource Listening { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -254,6 +257,11 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
     public event Action<PlayerStatus>? StatusChanged;
     public event Action<IReadOnlyList<MpvTrack>>? TracksChanged { add { } remove { } }
     public void Publish(double position = 0) { Status = Status with { Position = position }; StatusChanged?.Invoke(Status); }
+    public void PublishVolume(double volume)
+    {
+        Status = Status with { Volume = volume, VolumeKnown = true };
+        StatusChanged?.Invoke(Status);
+    }
     public void End() => _exit.TrySetResult(new PlaybackExit(PlaybackEndReason.EndOfFile, 120, 0, null));
     public Task<PlaybackExit> WaitForExitAsync(CancellationToken cancellationToken)
     { Listening.TrySetResult(); return _exit.Task.WaitAsync(cancellationToken); }
@@ -290,12 +298,12 @@ internal sealed class Handle : IPlaybackHandle, IPlayerControl
             if (RejectVolumeCommands) return false;
         }
         if (arguments is ["set", "volume", var value])
-            Status = Status with { Volume = double.Parse(value, CultureInfo.InvariantCulture), VolumeKnown = true };
+            Status = Status with { Volume = Math.Clamp(double.Parse(value, CultureInfo.InvariantCulture), 0, _volumeMaximum), VolumeKnown = true };
         if (arguments is ["add", "volume", var step])
             Status = Status with
             {
                 Volume = Math.Clamp(Status.Volume + double.Parse(step, CultureInfo.InvariantCulture),
-                0, AudioSettings.MaxVolume),
+                0, _volumeMaximum),
                 VolumeKnown = true
             };
         if (arguments is ["cycle", "pause"])

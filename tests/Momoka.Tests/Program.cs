@@ -72,6 +72,12 @@ internal static class Program
             MusicLyricsTests.Register();
             return TestHarness.Run();
         }
+        if (args is ["music-volume-fixture"])
+        {
+            MusicTests.Register();
+            MusicPlaybackTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["fnmusic-fixture"])
         {
             FnMusicTests.Register();

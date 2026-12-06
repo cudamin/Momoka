@@ -371,7 +371,7 @@
                                         <Slider x:Uid="MusicPlayerPage_VolumeSlider"
                                             x:Name="VolumeSlider"
                                             Minimum="0"
-                                            Maximum="100"
+                                            Maximum="{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}"
                                             Value="{x:Bind ViewModel.Volume, Mode=OneWay}"
                                             ValueChanged="OnVolume"
                                             AutomationProperties.Name="音乐音量" />

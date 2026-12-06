@@ -30,7 +30,6 @@ public sealed partial class MusicPlayerBar : UserControl
     internal void Attach(MusicPlaybackViewModel viewModel)
     {
         ViewModel = viewModel;
-        VolumeSlider.Maximum = Momoka.Configuration.AudioSettings.MaxVolume;
         Bindings.Update();
         _attached = true;
         SeekSlider.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>

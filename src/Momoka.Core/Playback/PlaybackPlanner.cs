@@ -193,7 +193,8 @@ public sealed class PlaybackPlanner(
             AudioId = map.AudioId(ticket.AudioStreamIndex),
             AudioStreamIndex = ticket.AudioStreamIndex,
             SubtitlesDisabled = true,
-            PlayerOptions = MpvOutputOptions.BuildAudio(settings.Audio, audioDevice),
+            PlayerOptions = MpvOutputOptions.BuildAudio(
+                settings.Audio, audioDevice, AudioSettings.MusicVolumeMaximum),
             RunTimeTicks = duration,
             ItemId = ticket.Item.Id,
             MediaSourceId = source.Id

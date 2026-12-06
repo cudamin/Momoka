@@ -19,6 +19,7 @@ internal static class Program
             ("旧视频事件排队不撤销新的音乐意图", QueuedVideoAsync),
             ("自动下一曲拒绝上一首迟到收藏", LateFavoriteAsync),
             ("确认音量保存并用于下一曲启动", VolumeNextAsync),
+            ("音乐音量上限100贯穿起播、滑杆、滚轮与保存", MusicVolumeCeilingAsync),
             ("相对音量连续输入累计，拒绝陈旧显示值", VolumeStepsAsync),
             ("相对音量上下界夹取，边界反向仍响应", VolumeStepBoundsAsync),
             ("音量命令拒绝、异常和读回失败不保存，恢复后继续", VolumeStepRecoveryAsync),
@@ -228,6 +229,37 @@ internal static class Program
         await play;
     }
 
+    private static async Task MusicVolumeCeilingAsync()
+    {
+        await using var fixture = new Fixture();
+        fixture.Settings.Settings.Audio.Volume = AudioSettings.MaxVolume;
+        var play = fixture.Music.PlayAsync(fixture.Track("music-ceiling"));
+        await UntilAsync(() => fixture.Backend.Handles.Length == 1);
+        var handle = fixture.Backend.Handles[0];
+        await handle.Listening.Task;
+        fixture.Ui.Drain();
+        var options = fixture.Backend.Starts.Single().PlayerOptions.ToDictionary(pair => pair.Key, pair => pair.Value);
+        Require(options["volume-max"] == "100" && !options.ContainsKey("volume"),
+            "历史共享音量130启动音乐时没有被限制到mpv上限100");
+        Require(fixture.Music.VolumeMaximum == AudioSettings.MusicVolumeMaximum
+            && fixture.Music.Volume == AudioSettings.MusicVolumeMaximum, "音乐播放状态或控件上限不是100");
+        handle.PublishVolume(130);
+        fixture.Ui.Drain();
+        Require(fixture.Music.Volume == AudioSettings.MusicVolumeMaximum, "音乐状态回填显示了超过100的读数");
+        await fixture.Music.SetVolumeAsync(130);
+        Require(handle.Status.Volume == AudioSettings.MusicVolumeMaximum
+            && fixture.Music.Volume == AudioSettings.MusicVolumeMaximum
+            && fixture.Settings.Settings.Audio.Volume == AudioSettings.MusicVolumeMaximum,
+            "音乐滑杆输入未在100夹取并保存确认值");
+        await fixture.Music.StepVolumeAsync(2);
+        Require(handle.Status.Volume == AudioSettings.MusicVolumeMaximum
+            && fixture.Music.Volume == AudioSettings.MusicVolumeMaximum
+            && fixture.Settings.Settings.Audio.Volume == AudioSettings.MusicVolumeMaximum,
+            "音乐滚轮突破100或保存了超限音量");
+        await fixture.Music.StopAsync();
+        await play;
+    }
+
     private static async Task VolumeStepBoundsAsync()
     {
         await using var fixture = new Fixture();
@@ -242,13 +274,13 @@ internal static class Program
         Require(fixture.Music.Volume == 0 && fixture.Settings.Settings.Audio.Volume == 0, "向下越过边界后音量未夹到零");
         await fixture.Music.StepVolumeAsync(2);
         Require(fixture.Music.Volume == 2, "零音量后向上滚动没有响应");
-        await fixture.Music.SetVolumeAsync(AudioSettings.MaxVolume - 1);
+        await fixture.Music.SetVolumeAsync(AudioSettings.MusicVolumeMaximum - 1);
         await fixture.Music.StepVolumeAsync(2);
         await fixture.Music.StepVolumeAsync(2);
-        Require(fixture.Music.Volume == AudioSettings.MaxVolume
-            && fixture.Settings.Settings.Audio.Volume == AudioSettings.MaxVolume, "向上越过边界后音量未夹到上限");
+        Require(fixture.Music.Volume == AudioSettings.MusicVolumeMaximum
+            && fixture.Settings.Settings.Audio.Volume == AudioSettings.MusicVolumeMaximum, "向上越过100边界后音量未夹住");
         await fixture.Music.StepVolumeAsync(-2);
-        Require(fixture.Music.Volume == AudioSettings.MaxVolume - 2, "最大音量后向下滚动没有响应");
+        Require(fixture.Music.Volume == AudioSettings.MusicVolumeMaximum - 2, "100上限后向下滚动没有响应");
         var commands = handle.Commands.Count;
         var saves = fixture.Settings.Saves;
         await fixture.Music.StepVolumeAsync(0);

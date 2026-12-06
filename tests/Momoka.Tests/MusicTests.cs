@@ -179,6 +179,10 @@ internal static class MusicTests
                 Assert.True(names.Contains(name), name);
 
             var bar = XDocument.Load(Path.Combine(Path.GetDirectoryName(pagePath)!, "MusicPlayerBar.xaml"));
+            Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}",
+                (string?)page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeSlider").Attribute("Maximum"));
+            Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}",
+                (string?)bar.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeSlider").Attribute("Maximum"));
             foreach (var view in new[] { page, bar })
             {
                 var seek = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeekSlider");

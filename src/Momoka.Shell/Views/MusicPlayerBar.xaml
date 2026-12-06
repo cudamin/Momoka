@@ -151,7 +151,7 @@
                         <FontIcon Glyph="{x:Bind local:MusicPlayerBar.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
                         <Button.Flyout><Flyout Placement="Top"><StackPanel Width="190" Spacing="8">
                             <TextBlock Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" />
-                            <Slider x:Uid="MusicPlayerBar_VolumeSlider" x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="{x:Bind ViewModel.Volume, Mode=OneWay}" ValueChanged="OnVolume" AutomationProperties.Name="音乐音量" />
+                            <Slider x:Uid="MusicPlayerBar_VolumeSlider" x:Name="VolumeSlider" Minimum="0" Maximum="{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}" Value="{x:Bind ViewModel.Volume, Mode=OneWay}" ValueChanged="OnVolume" AutomationProperties.Name="音乐音量" />
                             <Button x:Uid="MusicPlayerBar_MuteButton" x:Name="MuteButton" Content="静音 / 取消静音" Click="OnMute" />
                         </StackPanel></Flyout></Button.Flyout>
                     </Button>
