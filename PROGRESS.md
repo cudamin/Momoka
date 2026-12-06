@@ -1,11 +1,12 @@
-## 2026-12-07 叠轮播媒体库返回封面恢复（分支待合并）
+## 2026-12-07 叠轮播媒体库返回封面恢复（已合入本地 master，待统一验证）
 
 - **范围。** 工作树 `C:/Users/89400/.codex/worktrees/260e/Momoka`，分支 `codex/home-library-cover-return`，基线 `e3f0ebd`。主页 Loaded 在摆好轮播媒体库后，给当前已实现库卡恢复图片需求；卡片 Loaded 重新认领持有权，旧回收容器迟到释放不能清空正在显示的封面。保留货架、卡片、轮播对象及原有图片缓存。
 - **先红后绿。** 新增持有者行为用例在旧生产 Begin 路径实跑 135 项，134 通过、1 失败，失败为旧容器清掉返回后的封面。修复后原样提取生产恢复与持有者方法，专项 137/137；页面契约 472/472、媒体库封面 25/25、主页重入与刷新 66/66、架构 7/7。Shell x64 Release 与主测试编译 0 警告、0 错误；受影响格式、编码空白与重复率检查通过，Shell 格式工具有工作区加载提示，退出 0。日志在 `artifacts/home-library-cover-return/`。
 - **正常入口与实屏。** `powershell -NoProfile -ExecutionPolicy Bypass -File tools/probe-gate.ps1 -Section shell -Exe ./src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Screen 0 -Strict -CopyScreenshots`，18 项通过 17、失败 1；目标封面用例通过。三个匿名库分别显示单图、三格拼图、单图；默认与九宫格各三次正常 Frame 导航返回，检查同卡对象、实际 Image.Source 与最终不透明度，另合成当前 Loaded 后旧容器迟到释放的次序。6 次均三张封面可见，图片 GET 默认 14→14、九宫格 25→25，没有播放或非 GET 请求。主屏第 1 屏，2560×1392 工作区，1420×980 窗口；已查看默认与九宫格第三次返回的实屏，三张库卡均有图。报告 `artifacts/probes/20261207-000759-shell`，详细计数 `artifacts/home-library-cover-return/native-return-samples.json`。
 - **保留失败。** 严格分区唯一红为「侧边栏模式、导航与宽窄布局」滚动 120→434。只读核对改动前主树 `artifacts/probes/20261206-022727-shell/shell-probe.json`，同名失败与读数一致；副本保存在本树 `pre-change-shell-report.json`。同一报告用 `probe-gate.ps1 -Mode analyze -Section shell` 对该基线复核，0 新增红、1 已知红，比较退出 0；严格结果仍为失败，不更新基线、不修本次范围外侧栏。
 - **体验。** `powershell -NoProfile -ExecutionPolicy Bypass -File tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 媒体库封面恢复` 通过，549 文件／197.0 MB，资源、许可与依赖校验通过；省略 libmpv，只供本地界面体验。桌面 `媒体库封面恢复.lnk` 的目标及工作目录回读到本树 `artifacts/desktop-preview/publish/win-x64`；启动该路径后确认 Momoka 顶层窗口有句柄且响应，留给用户体验。
-- **边界。** 未合并、未推送；非统一交付，批次 214 保持开放。真实服务器、播放、其他主题／高对比／跨 DPI、物理输入与读屏未验；未跑全量探针或四闸。
+- **合并与清理。** 按用户令“合并”，本地 `master` 从 `e3f0ebd` 快进至修复提交 `65cb7db`，13 个变更路径与来源提交一致。主树原有 `CLAUDE.md` 改动及 `.agents/` 的 49 个文件逐项核对哈希保持不变。本轮仅合并，未重跑主树构建、产品测试或探针，未发布、未推送；上列证据仍归属来源分支。86 个证据文件／5,869,496 字节已归档至主树 `artifacts/home-library-cover-return-20261207/`，逐文件验证 SHA-256，见 `manifest.json`。临时分支与 `媒体库封面恢复.lnk` 已删除，主树 `Momoka.lnk` 哈希不变。当前聊天工作树已分离到修复提交；因聊天仍使用本目录且体验进程仍运行，目录与 Git 工作树登记保留，未终止程序。
+- **边界。** 批次 214 已合并但保持开放。真实服务器、播放、其他主题／高对比／跨 DPI、物理输入与读屏未验；未跑全量探针或四闸。
 
 ## 2026-12-06 音乐播放控件音量上限改为100
 
