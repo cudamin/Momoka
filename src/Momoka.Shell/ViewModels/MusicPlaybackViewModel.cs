@@ -321,12 +321,13 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     {
         if (OwnsPlayback) await _playback.CommandAsync(arguments);
     }
-    internal void ToggleShuffle() { Shuffle = !Shuffle; _queue.Shuffle = Shuffle; }
+    internal void ToggleShuffle() => SetShuffle(!Shuffle);
     internal void SetShuffle(bool enabled)
     {
+        _queue.Shuffle = enabled;
+        if (enabled && _queue.Repeat == MusicRepeat.One) SetRepeat(MusicRepeat.None);
         if (Shuffle == enabled) return;
         Shuffle = enabled;
-        _queue.Shuffle = enabled;
     }
     internal void CycleRepeat() => SetRepeat((MusicRepeat)(((int)_queue.Repeat + 1) % 3));
     internal void SetRepeat(MusicRepeat repeat)
