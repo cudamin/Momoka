@@ -537,10 +537,17 @@ public static class MpvOutputOptions
     }
 
     /// <summary>Audio output settings shared by video and windowless music playback.</summary>
-    public static IReadOnlyList<KeyValuePair<string, string>> BuildAudio(AudioSettings audio, string? audioDevice = null)
+    public static IReadOnlyList<KeyValuePair<string, string>> BuildAudio(
+        AudioSettings audio, string? audioDevice = null, int? volumeMaximum = null)
     {
         var options = new List<KeyValuePair<string, string>>(12);
         Add(options, "audio-channels", audio.Channels);
+        if (volumeMaximum is { } ceiling)
+        {
+            if (ceiling < 0 || ceiling > AudioSettings.MaxVolume)
+                throw new ArgumentOutOfRangeException(nameof(volumeMaximum));
+            Add(options, "volume-max", ceiling.ToString(CultureInfo.InvariantCulture));
+        }
 
         // Filtered through the catalogue rather than joined as stored: the order stays the same however
         // the boxes were ticked, and a hand-edited settings.json cannot smuggle a codec name mpv would
@@ -572,21 +579,15 @@ public static class MpvOutputOptions
         Add(options, "af", audio.VolumeNormalize);
         if (audio.NormalizeDownmix) Add(options, "audio-normalize-downmix", "yes");
 
-        // 音量 as the player was last left. mpv is started with its own config blocked, so 「the volume
-        // nobody set」 is always 100 and this option is the only thing that carries a level from one file
-        // to the next; 100 itself is left unsaid because that is already where a fresh mpv starts.
-        //
-        // 「not 100」 rather than 「< 100」, which is what this said while the ceiling was 100 and what made
-        // raising the ceiling a lie: a stored 130 matched neither branch, so nothing was sent, mpv started at
-        // 100 and the rail on screen sat at 130. A regression test covers 130 / 100 / 0.
-        //
-        // The upper bound stays, and it is not a duplicate of SettingsMigration's clamp: this is the seam mpv
-        // sees, and a value above volume-max is not a harmless one — mpv.exe exits on an out-of-range option
-        // value rather than playing the file. Above the ceiling nothing is sent, which leaves mpv at its own
-        // 100.
-        if (audio.Volume is >= 0 and <= AudioSettings.MaxVolume and not 100)
+        // A fresh mpv starts at 100, so that value is left unsaid. Video keeps the shared 130 ceiling, which
+        // matches mpv's compiled default; music passes its own ceiling and gets an explicit volume-max=100.
+        // Clamp the shared remembered value for that narrower music range before it reaches mpv.
+        var requestedVolume = volumeMaximum is { } max
+            ? Math.Clamp(audio.Volume, 0, max)
+            : audio.Volume;
+        if (requestedVolume is >= 0 and <= AudioSettings.MaxVolume and not 100)
         {
-            Add(options, "volume", audio.Volume.ToString(CultureInfo.InvariantCulture));
+            Add(options, "volume", requestedVolume.ToString(CultureInfo.InvariantCulture));
         }
 
         // mpv takes seconds; the settings page asks for milliseconds, as every other player does.

@@ -3,6 +3,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -122,6 +123,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     [NotifyPropertyChangedFor(nameof(VolumeLabel))]
     public partial double Volume { get; set; } = 100;
     public string VolumeLabel => UiText.Format("音量：{0}%", Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture));
+    public double VolumeMaximum => AudioSettings.MusicVolumeMaximum;
     [ObservableProperty] public partial bool Muted { get; set; }
     [ObservableProperty] public partial bool Favorite { get; set; }
     [ObservableProperty] public partial Visibility FavoriteVisibility { get; set; }
@@ -293,11 +295,13 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         : Task.CompletedTask;
     internal async Task SetVolumeAsync(double value)
     {
-        if (!OwnsPlayback) return;
+        if (!OwnsPlayback || !double.IsFinite(value)) return;
+        value = Math.Clamp(value, 0, AudioSettings.MusicVolumeMaximum);
         var generation = _playback.Generation;
         if (!await _playback.SetVolumeAsync(value) || generation != _playback.Generation || !OwnsPlayback) return;
         var actual = await _playback.GetNumberAsync("volume");
-        if (generation != _playback.Generation || !OwnsPlayback || actual is not { } reading || VolumeMemory.Level(reading) is not { } level) return;
+        if (generation != _playback.Generation || !OwnsPlayback || actual is not { } reading
+            || MusicVolumeLevel(reading) is not { } level) return;
         _settings.Settings.Audio.Volume = level;
         _settings.SaveDeferred();
         Volume = level;
@@ -310,12 +314,15 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
         // 连续滚轮在内核里逐次相加，不能从尚未读回的显示音量推算绝对值。
         var actual = await _playback.AdjustVolumeAsync(step);
         if (generation != _playback.Generation || !OwnsPlayback || actual is not { } reading
-            || VolumeMemory.Level(reading.Level) is not { } level || version < _confirmedVolumeStepVersion) return;
+            || MusicVolumeLevel(reading.Level) is not { } level || version < _confirmedVolumeStepVersion) return;
         _confirmedVolumeStepVersion = version;
         _settings.Settings.Audio.Volume = level;
         _settings.SaveDeferred();
         Volume = level;
     }
+    private static int? MusicVolumeLevel(double value) => VolumeMemory.Level(value) is { } level
+        ? Math.Clamp(level, 0, AudioSettings.MusicVolumeMaximum)
+        : null;
     private bool OwnsPlayback => HasIntent && _playback.IsAudioOnly && _statusGeneration == _playback.Generation;
     private async Task ControlAsync(params string[] arguments)
     {
@@ -376,7 +383,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
             Duration = Math.Max(1, status.Duration);
             PositionClock = status.PositionClock;
             DurationClock = status.DurationClock;
-            if (status.VolumeKnown) Volume = status.Volume;
+            if (status.VolumeKnown && MusicVolumeLevel(status.Volume) is { } level) Volume = level;
             Muted = status.Muted;
 
             // 文件装载完成之后标签才读得到；每首只问一次，换曲由 ResetLyrics 把闸门打开。

@@ -82,7 +82,6 @@ public sealed partial class MusicPlayerPage : UserControl
         if (_attached) return;
         ViewModel = viewModel;
         _window = window;
-        VolumeSlider.Maximum = Momoka.Configuration.AudioSettings.MaxVolume;
         Bindings.Update();
         _attached = true;
 

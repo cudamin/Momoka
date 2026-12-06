@@ -33,6 +33,7 @@ internal static class MusicPlaybackTests
                 Assert.Null(request.ShaderDecision);
                 Assert.Equal(0, request.ShaderOptionCount);
                 Assert.Equal("37", Option(request.PlayerOptions, "volume"));
+                Assert.Equal("100", Option(request.PlayerOptions, "volume-max"));
                 Assert.Equal("0.25", Option(request.PlayerOptions, "audio-delay"));
                 Assert.False(request.PlayerOptions.Any(option => option.Key is "vo" or "gpu-api" or "profile"
                     or "glsl-shaders" or "sub-font" or "vf"));
@@ -40,6 +41,20 @@ internal static class MusicPlaybackTests
                 Assert.Equal("source", request.MediaSourceId);
             });
         }
+
+        Test("音乐计划：历史音量超过音乐上限时夹到100，视频仍保留共享上限", () =>
+        {
+            var settings = new AppSettings();
+            settings.Audio.Volume = 130;
+            var music = Planner(settings).Plan(Ticket(), Connection());
+            Assert.Equal("100", Option(music.PlayerOptions, "volume-max"));
+            Assert.False(music.PlayerOptions.Any(option => option.Key == "volume"), "音乐100就是mpv启动默认音量");
+
+            var video = MpvOutputOptions.Build(new VideoSettings(), settings.Audio)
+                .ToDictionary(option => option.Key, option => option.Value);
+            Assert.False(video.ContainsKey("volume-max"), "音乐上限不能扩散到影视播放器");
+            Assert.Equal("130", video["volume"], "影视播放器仍可使用共享设置的130上限");
+        });
 
         Test("音乐计划：同源原始音频地址优先且不改变身份与请求头", () =>
         {
@@ -68,13 +83,15 @@ internal static class MusicPlaybackTests
             {
                 Assert.Null(LibMpvBackend.SelectSurface(pipeline, () => throw new AssertionException("音乐不能请求视频面板"), audioOnly: true));
                 var options = LibMpvPipelinePolicy.BuildAudioOnly(
-                    [new("vo", "gpu-next"), new("force-window", "immediate"), new("volume", "37")]);
+                    [new("vo", "gpu-next"), new("force-window", "immediate"),
+                        new("volume", "37"), new("volume-max", "100")]);
                 Assert.Equal("null", options.Last(option => option.Name == "vo").Value);
                 Assert.Equal("no", options.Last(option => option.Name == "video").Value);
                 Assert.Equal("no", options.Last(option => option.Name == "force-window").Value);
                 Assert.Equal("no", options.Last(option => option.Name == "fullscreen").Value);
                 Assert.False(options.Any(option => option.Name is "gpu-api" or "gpu-context" or "wid" or "d3d11-composition-size"));
                 Assert.Equal("37", options.Single(option => option.Name == "volume").Value);
+                Assert.Equal("100", options.Single(option => option.Name == "volume-max").Value);
                 Assert.True(options.Where(option => option.Name is "vo" or "video" or "force-window" or "fullscreen").All(option => option.Required));
             });
         }

@@ -113,7 +113,7 @@ internal sealed partial class ShellNavigationProbe
             vm.Position = 78;
             vm.PositionClock = "1:18";
             vm.DurationClock = "3:35";
-            vm.Volume = 130;
+            vm.Volume = AudioSettings.MusicVolumeMaximum;
             foreach (var track in tracks) vm.Queue.Add(track);
             vm.Visible = true;
             vm.Paused = true;
@@ -173,7 +173,7 @@ internal sealed partial class ShellNavigationProbe
                         "缩短进度条改变了原来的左边缘");
                     Require(Get<ListView>(page, "MusicRows").Padding.Bottom >= bar.ActualHeight,
                         $"{width} 窗口下曲目表没有给悬浮播放栏留避让");
-                    Require(Get<Slider>(bar, "VolumeSlider").Maximum == AudioSettings.MaxVolume, "音量上限不一致");
+                    Require(Get<Slider>(bar, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐音量上限不一致");
                     foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "QueueButton", "VolumeButton" })
                     {
                         var button = Get<Button>(bar, name);

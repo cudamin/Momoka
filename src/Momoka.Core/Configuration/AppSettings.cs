@@ -1142,21 +1142,14 @@ public sealed class AudioSettings
     public int Volume { get; set; } = 100;
 
     /// <summary>
-    /// How far the volume rail goes. <b>130 is mpv's own <c>volume-max</c> default</b>, which is the whole
-    /// reason for that number: staying on it means the client never has to send <c>volume-max</c> at all, so
-    /// there is no second place where the ceiling is stated and no way for the two to disagree.
-    /// <para>
-    /// The rail was pinned at 100 by this client, not by mpv — six places said so independently, and one of
-    /// them (<see cref="Mpv.MpvOutputOptions"/>'s <c>volume</c> line) said it in a way that made a stored 130
-    /// unsendable, so the slider would have shown 130 while mpv sat at 100. Everything reads this constant now.
-    /// </para>
-    /// <para>
-    /// <b>Raising it further would mean sending <c>volume-max</c> too</b>, and above 130 the amplification is
-    /// pure clipping on anything already mastered near full scale — worth deciding deliberately rather than by
-    /// nudging this number.
-    /// </para>
+    /// Shared remembered audio preference and the video player's maximum. It matches mpv's compiled
+    /// <c>volume-max</c> default, so video does not need a separate startup override. Music has its own 100
+    /// maximum and explicitly sends that limit for audio-only playback.
     /// </summary>
     public const int MaxVolume = 130;
+
+    /// <summary>音乐播放控件和纯音频播放管线的上限；影视播放器继续使用 <see cref="MaxVolume"/>。</summary>
+    public const int MusicVolumeMaximum = 100;
 
     /// <summary>
     /// 音量均衡 — one of <see cref="Mpv.MpvOutputOptions.VolumeNormalizers"/>, empty for 「不启用」. Reaches
