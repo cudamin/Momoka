@@ -34,7 +34,6 @@ public sealed partial class PlayerPage
     private void OnTransportValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         PaintTransportReadouts();
-        if (Attached && ReferenceEquals(sender, SeekSlider)) PaintBufferedClock(SeekTrack.ActualWidth, ViewModel.Status);
     }
 
     private void PaintTransportReadouts()

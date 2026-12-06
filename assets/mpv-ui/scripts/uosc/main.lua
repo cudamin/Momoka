@@ -6,7 +6,7 @@
 -- │ 基线：上游 uosc 5.12.0（见下方 uosc_version）。
 -- │ 改动日期：2026-09-19、2026-09-21、2026-09-23、2026-09-24、2026-09-26、2026-09-29、
 -- │           2026-10-07、2026-10-08、2026-10-11、2026-10-16、2026-10-18、2026-10-23、
--- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20
+-- │           2026-10-25、2026-11-02、2026-11-04、2026-11-07、2026-11-10、2026-11-20、2026-12-06
 -- │
 -- │ 补丁清单（升级 uosc 时按此逐条重打）。每处改动都用 `MOMOKA[槽名]` 标记，
 -- │ 全仓一条命令即可枚举全部落点：
@@ -21,6 +21,7 @@
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮的状态来源：state.ontop 初值＋ontop 属性的观察器
 -- │                             （按钮本体与两档画法在 TopBar.lua，同一个槽名 —— 升级 uosc 时两处都要重打）
 -- │     MOMOKA[timeline-parity] 章节别名与集成 TimelineChapterMap 一致
+-- │     MOMOKA[buffered-time] 缓冲秒数固定关闭，保留进度、时间与缓存纹理
 -- │     MOMOKA[drag-cancel]   cursor.lua 保留原生拖窗 canceled 松键，不把取消算成点击
 -- │     MOMOKA[autoload]      autoload 强制 false（defaults 与读配置后各一处）
 -- │     MOMOKA[fileend]       handle_file_end / file_end_timer 整块删除
@@ -381,7 +382,8 @@ defaults = {
 	time_precision = 0,
 	font_bold = false,
 	autohide = false,
-	buffered_time_threshold = 60,
+	-- MOMOKA[buffered-time] 2026-12-06 用户令移除随进度移动的缓冲秒数。
+	buffered_time_threshold = 0,
 	-- 暂停指示只在换集闪烁那一下有对手（宿主控制窗自己画暂停徽章）；
 	-- flash 让视频窗也有同样的反馈，static 会常驻压画面。
 	pause_indicator = 'flash',
@@ -408,6 +410,8 @@ defaults = {
 }
 options = table_copy(defaults)
 function handle_options(changed_options)
+	-- MOMOKA[buffered-time] 配置热更新也不能恢复已移除的缓冲秒数。
+	options.buffered_time_threshold = 0
 	if changed_options.time_precision then
 		timestamp_zero_rep_clear_cache()
 	end
@@ -419,6 +423,8 @@ function handle_options(changed_options)
 	request_render()
 end
 opt.read_options(options, 'uosc', handle_options)
+-- MOMOKA[buffered-time] 初次加载的 script-opts 同样遵守宿主显示约定。
+options.buffered_time_threshold = 0
 -- MOMOKA[autoload] — 宿主裁定（见 defaults 注释）：autoload 在嵌入环境里没有任何合法入口，
 -- 手改的 script-opts 也不允许把它打开 —— 目录续播会 loadfile 任意本机文件。
 options.autoload = false

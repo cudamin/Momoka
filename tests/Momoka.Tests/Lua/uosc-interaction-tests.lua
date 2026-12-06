@@ -358,6 +358,43 @@ do
 				require_equal(item.is_dragging, false)
 				require_equal(item.current.scroll_y, 500)
 			end)
+			test('timeline omits buffered seconds while retaining clocks and cache shading', function()
+				local item = Elements.timeline
+				local names = {'time', 'speed', 'cache_duration', 'time_human', 'destination_time_human', 'uncached_ranges',
+					'chapter_ranges', 'chapters', 'ab_loop_a', 'ab_loop_b'}
+				local saved = {}; for _, name in ipairs(names) do saved[name] = state[name] end
+				local forced, proximity = item.forced_visibility, item.proximity_raw
+				local ok, err = pcall(function()
+					item.forced_visibility, item.proximity_raw = 1, 1
+					state.time_human, state.destination_time_human = '01:40', '15:00'
+					state.chapter_ranges, state.chapters, state.ab_loop_a, state.ab_loop_b = {}, {}, nil, nil
+					state.uncached_ranges = {{0, 90}, {130, 1000}}
+					item:update_dimensions()
+					for _, sample in ipairs({{time = 100, cache = 30, speed = 1},
+						{time = 500, cache = 10, speed = 2}, {time = 980, cache = 1, speed = 0.5}}) do
+						state.time, state.cache_duration, state.speed = sample.time, sample.cache, sample.speed
+						local rendered = item:render()
+						assert(rendered and rendered.text:find('01:40', 1, true), 'elapsed time is missing')
+						assert(rendered.text:find('15:00', 1, true), 'destination time is missing')
+						assert(rendered.text:find('uosc_textures', 1, true), 'cache shading is missing')
+						assert(not rendered.text:find(round(sample.cache / sample.speed) .. 's', 1, true),
+							'buffered seconds still follow the timeline')
+					end
+				end)
+				for _, name in ipairs(names) do state[name] = saved[name] end
+				item.forced_visibility, item.proximity_raw = forced, proximity
+				assert(ok, err)
+			end)
+			test('uosc option reload cannot restore buffered seconds', function()
+				local saved = options.buffered_time_threshold
+				local ok, err = pcall(function()
+					options.buffered_time_threshold = 60
+					handle_options({buffered_time_threshold = true})
+					require_equal(options.buffered_time_threshold, 0)
+				end)
+				options.buffered_time_threshold = saved
+				assert(ok, err)
+			end)
 			test('timeline cancellation restores the original pause state', function()
 				local item = Elements.timeline
 				item:update_dimensions(); item:handle_cursor_down()

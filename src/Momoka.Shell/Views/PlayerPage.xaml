@@ -1309,8 +1309,6 @@
                                Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" Foreground="{StaticResource PlayerInkBrush}" />
                     <TextBlock x:Name="DurationText" Margin="8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Text="{x:Bind ViewModel.RemainingClock, Mode=OneWay}" Foreground="{StaticResource PlayerInkBrush}" />
-                    <TextBlock x:Name="TimelineBufferedText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                               FontSize="{StaticResource EgCaptionFontSize}" Foreground="{StaticResource PlayerInkBrush}" Opacity="0.6" Visibility="Collapsed" />
                 </Grid>
                 <Grid x:Name="TimelinePlayedLabels" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
                     <Grid.Clip><RectangleGeometry x:Name="TimelineLabelClip" /></Grid.Clip>
@@ -1318,8 +1316,6 @@
                                Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" Foreground="{StaticResource PlayerStageBrush}" />
                     <TextBlock Margin="8,0" HorizontalAlignment="Right" VerticalAlignment="Center"
                                Text="{x:Bind ViewModel.RemainingClock, Mode=OneWay}" Foreground="{StaticResource PlayerStageBrush}" />
-                    <TextBlock x:Name="TimelineBufferedPlayedText" HorizontalAlignment="Left" VerticalAlignment="Center"
-                               FontSize="{StaticResource EgCaptionFontSize}" Foreground="{StaticResource PlayerStageBrush}" Opacity="0.6" Visibility="Collapsed" />
                 </Grid>
                 <Border x:Name="SeekHoverLine" Width="1" Opacity="0.33" HorizontalAlignment="Left" Background="{StaticResource PlayerInkBrush}" Visibility="Collapsed" IsHitTestVisible="False" />
             </Grid>

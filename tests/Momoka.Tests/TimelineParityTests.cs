@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Xml.Linq;
 using Momoka.Playback;
 using Momoka.Theming;
 
@@ -8,6 +9,31 @@ internal static class TimelineParityTests
 {
     internal static void Register()
     {
+        TestHarness.Test("时间轴文字：两层仅保留播放时间与剩余时间，不再创建缓存秒数标签", () =>
+        {
+            var page = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/PlayerPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var name in new[] { "TimelineLabels", "TimelinePlayedLabels" })
+            {
+                var layer = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                var labels = layer.Elements().Where(element => element.Name.LocalName == "TextBlock").ToArray();
+                Assert.Equal(2, labels.Length, name + " 只能显示两端时间");
+                Assert.Equal("{x:Bind ViewModel.PositionClock, Mode=OneWay}", (string?)labels[0].Attribute("Text"));
+                Assert.Equal("{x:Bind ViewModel.RemainingClock, Mode=OneWay}", (string?)labels[1].Attribute("Text"));
+            }
+            foreach (var name in new[] { "CacheBar", "ThinTimelineCache", "TimelineSections", "ChapterTicks", "TimelineLoops" })
+                Assert.True(page.Descendants().Any(element => (string?)element.Attribute(x + "Name") == name), name);
+        });
+        TestHarness.Test("时间轴说明：两种内置管线隐藏秒数，外部界面与定向验收边界有说明", () =>
+        {
+            Assert.Contains("不显示跟随进度移动的缓冲秒数", File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md")));
+            var matrix = File.ReadAllText(Path.Combine(Root(), "docs/后端能力矩阵.md"));
+            Assert.Contains("内置集成与独占视频时间轴均隐藏缓冲秒数标签", matrix);
+            Assert.Contains("外部 mpv 的界面由其自身配置决定", matrix);
+            Assert.Contains("timeline-fixture", File.ReadAllText(Path.Combine(Root(), "docs/开发与验证.md")));
+            Assert.Contains("buffered_time_threshold", File.ReadAllText(Path.Combine(Root(), "assets/mpv-ui/README.md")));
+            Assert.Contains("固定关闭时间轴的缓冲秒数提示", File.ReadAllText(Path.Combine(Root(), "THIRD-PARTY-NOTICES.md")));
+        });
         TestHarness.Test("时间轴彩段：OP/ED 与中日文章名按紧邻章节定界", () =>
         {
             foreach (var name in new[] { "OP", "OP 01", "episode opening", "片头", "片头开始", "オープニング", "Intro Start", "INTRO" })

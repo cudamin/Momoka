@@ -538,8 +538,6 @@ handle  Views/PlayerPage.xaml  ThinLine
 handle  Views/PlayerPage.xaml  ThinProgress
 handle  Views/PlayerPage.xaml  ThinTimelineCache
 handle  Views/PlayerPage.xaml  ThinTimelineSections
-handle  Views/PlayerPage.xaml  TimelineBufferedPlayedText
-handle  Views/PlayerPage.xaml  TimelineBufferedText
 handle  Views/PlayerPage.xaml  TimelineLabelClip
 handle  Views/PlayerPage.xaml  TimelineLabels
 handle  Views/PlayerPage.xaml  TimelineLoops

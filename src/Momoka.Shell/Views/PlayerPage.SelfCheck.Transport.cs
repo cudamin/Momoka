@@ -137,7 +137,12 @@ public sealed partial class PlayerPage
         if (ThinTimelineSections.Children.Count != 2 || ThinTimelineCache.Children.Count == 0)
             issues.Add("收起细条没有保留色段与缓存");
         if (ChapterTicks.Children.Count != 3) issues.Add("章节起点未全部保留");
-        if (TimelineBufferedText.Text != "25s" || TimelineBufferedText.Visibility != Visibility.Visible) issues.Add("缓存秒数缺失");
+        foreach (var layer in new[] { TimelineLabels, TimelinePlayedLabels })
+        {
+            var labels = layer.Children.OfType<TextBlock>().ToArray();
+            if (labels.Length != 2 || labels[0].Text != ViewModel.PositionClock || labels[1].Text != ViewModel.RemainingClock)
+                issues.Add("时间轴应只显示播放时间与剩余时间");
+        }
         var chapterX = TimelineScale.XAt(90, width, status.Duration);
         UpdateTimelineHover(chapterX + 3, 1);
         if (_hoveredChapter != 1 || ViewModel.ChapterCaption != "正片"
@@ -156,7 +161,7 @@ public sealed partial class PlayerPage
         if (TimelineSections.Children.Count != 0 || TimelineLoops.Children.Count != 0 || ChapterTicks.Children.Count != 0
             || ThinTimelineSections.Children.Count != 0 || ThinTimelineCache.Children.Count != 0)
             issues.Add("换片后留下旧标记");
-        return (issues.Count == 0, issues.Count == 0 ? "色段/缓存空洞/缓存秒数/A-B/二维吸附/读屏/收缩/换片清理通过"
+        return (issues.Count == 0, issues.Count == 0 ? "色段/缓存空洞/仅两端时间/A-B/二维吸附/读屏/收缩/换片清理通过"
             : string.Join("、", issues));
     }
 

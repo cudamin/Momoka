@@ -4,6 +4,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["timeline-fixture"])
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            TimelineParityTests.Register();
+            AgreementsTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["legacy-local-media-archive-fixture"])
         {
             LegacyLocalMediaArchiveTests.Register();

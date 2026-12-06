@@ -174,6 +174,8 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 **已修改。** Momoka 对上游的改动（宿主通道、控制条排布、无边框顶栏、配色、菜单、快捷键、弹幕输入等）在文件头注明改动日期，落点用 `MOMOKA[槽名]` 标记；逐条清单在 `main.lua` 头部，用 `grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc` 可枚举 Momoka 的改动。下列差异不是 Momoka 改动，单列备查：`elements/Button.lua`、`PauseIndicator.lua`、`WindowBorder.lua` 与 `intl/it.json`、`pt.json`、`zh-HK.json` 来自上游 5.13.0；`lib/std.lua`、`intl.lua`、`char_conv.lua` 为接入/整合包补丁；`elements/Updater.lua` 本地树未包含。散文说明见仓库内 `assets/mpv-ui/README.md`（该文件不随发布包）。按 LGPL-2.1 第 2 条，**修改后的 uosc 整体（含 `elements/DanmakuInput.lua`、`elements/SkipButton.lua`、`lib/momoka_shortcuts.lua` 等新增文件）按 LGPL-2.1 提供**。完整对应源码见 <https://github.com/cudamin/Momoka> 的 `assets/mpv-ui`，按发行 tag 固定（如 <https://github.com/cudamin/Momoka/tree/v0.3.5/assets/mpv-ui>），不指向持续变化的 master。
 
+2026-12-06 修改 `main.lua`：固定关闭时间轴的缓冲秒数提示，初次加载与配置重载均不显示；保留缓存纹理和两端时间。修改后的 uosc 整体继续按 LGPL-2.1 提供。
+
 2026-11-29 修改 `lib/momoka_shortcuts.lua` 与 `elements/Menu.lua`：支持数字动作标识与多种布局字符，按需接收窗口媒体键，区分短跳转按下与松开，并在菜单内屏蔽底层播放快捷键。修改后的 uosc 整体继续按 LGPL-2.1 提供。
 
 2026-11-27 修改 `elements/SkipButton.lua` 与 `lib/momoka_shortcuts.lua`：移除固定的回车／Delete 借键，改由宿主共享快捷键映射随提示显隐分配确认与关闭操作，支持自定义和与普通快捷键共用；提示键按住时占用到松开，并按键名固定绑定标识，避免收起后误触普通动作或把旧长按派给另一键。绘制与点击仍由原元件负责。修改后的 uosc 整体继续按 LGPL-2.1 提供。

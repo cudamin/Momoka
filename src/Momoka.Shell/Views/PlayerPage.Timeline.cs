@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -48,7 +47,6 @@ public sealed partial class PlayerPage
         SeekSlider.Foreground = _timelineInk;
         TimelineMaterial.Background = _timelineFallback;
         PositionText.Foreground = DurationText.Foreground = _timelineInk;
-        TimelineBufferedText.Foreground = _timelineInk;
         foreach (var label in TimelinePlayedLabels.Children.OfType<TextBlock>()) label.Foreground = _timelinePaper;
         Bar.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         Bar.AddHandler(PointerMovedEvent, new PointerEventHandler(OnTimelineMarkerHover), true);
@@ -122,7 +120,7 @@ public sealed partial class PlayerPage
         ChapterPeek.MaxWidth = Math.Max(40, Root.ActualWidth - 16);
         var fontSize = (double)Application.Current.Resources["EgTimelineFontSize"] * (TimelineFullHeight / 31);
         foreach (var label in TimelineLabels.Children.OfType<TextBlock>().Concat(TimelinePlayedLabels.Children.OfType<TextBlock>()))
-            label.FontSize = label == TimelineBufferedText || label == TimelineBufferedPlayedText ? fontSize * 0.8 : fontSize;
+            label.FontSize = fontSize;
         ChapterClock.FontSize = ChapterCaption.FontSize = fontSize;
         PaintCacheTexture(width, height, status.Duration);
         var count = 0;
@@ -152,7 +150,6 @@ public sealed partial class PlayerPage
         TrimChildren(TimelineSections, count);
         PaintLoopMarkers(width, height, status);
         PaintThinTimeline(status);
-        PaintBufferedClock(width, status);
         var textOpacity = TimelineScale.TextOpacity(height, PositionText.FontSize);
         TimelineLabels.Opacity = TimelinePlayedLabels.Opacity = textOpacity;
         SeekSlider.IsEnabled = status.HasDuration;
@@ -284,26 +281,6 @@ public sealed partial class PlayerPage
         var border = new Border();
         canvas.Children.Add(border);
         return border;
-    }
-
-    private void PaintBufferedClock(double width, PlayerStatus status)
-    {
-        var seconds = (status.Cache ?? TimelineCache.Empty).BufferedSeconds(status.Speed);
-        var show = status.HasDuration && (status.Cache ?? TimelineCache.Empty).IsVisible(status.Duration, status.CacheMode, status.NetworkSource)
-            && seconds is >= 0 and < 60;
-        var text = show ? Math.Round(seconds!.Value, MidpointRounding.AwayFromZero).ToString(CultureInfo.InvariantCulture) + "s" : "";
-        TimelineBufferedText.Text = TimelineBufferedPlayedText.Text = text;
-        var measure = new Size(double.PositiveInfinity, double.PositiveInfinity);
-        PositionText.Measure(measure);
-        DurationText.Measure(measure);
-        TimelineBufferedText.Measure(measure);
-        var low = PositionText.DesiredSize.Width + 18;
-        var high = width - DurationText.DesiredSize.Width - 18 - TimelineBufferedText.DesiredSize.Width;
-        show &= high >= low;
-        TimelineBufferedText.Visibility = TimelineBufferedPlayedText.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        if (!show) return;
-        var left = Math.Clamp(width * ViewModel.SeekValue / PlayerViewModel.SeekScale + 5, low, high);
-        TimelineBufferedText.Margin = TimelineBufferedPlayedText.Margin = new Thickness(left, 0, 0, 0);
     }
 
     private int TimelineChapterAt(double x, double y) => !Attached ? -1 : TimelineScale.ChapterAt(x, y,
