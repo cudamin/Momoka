@@ -122,7 +122,7 @@ internal static class Program
                 Assert.Equal("资源：" + row.Title, row.CardAutomationName);
                 Assert.False(row.DownloadCommand.CanExecute(null));
                 var choose = 0;
-                vm.UseDownloadPicker((_, _) => { choose++; return Task.FromResult<MoviePilotDownloadOptions?>(new("fixture", "/fixture")); });
+                vm.UseDownloadPicker((_, _) => { choose++; return Task.FromResult<MoviePilotDownloadSubmission?>(new(new("fixture", "/fixture"), null)); });
                 ResourceFixture.Complete(row.DownloadCommand.ExecuteAsync(null));
                 Assert.Equal(0, choose, "直接旧命令也在真实VM入口拒绝，不启动确认");
                 Assert.Equal(0, fixture.Transport.Writes);
@@ -188,7 +188,7 @@ internal static class Program
             Assert.Equal(2, vm.Resources.Count);
             var first = vm.Resources[0];
             var chosen = new List<MoviePilotResource>();
-            vm.UseDownloadPicker((resource, _) => { chosen.Add(resource); return Task.FromResult<MoviePilotDownloadOptions?>(null); });
+            vm.UseDownloadPicker((resource, _) => { chosen.Add(resource); return Task.FromResult<MoviePilotDownloadSubmission?>(null); });
 
             vm.SearchSites.UseDefault = false;
             Assert.Equal(2, vm.Resources.Count);
@@ -227,6 +227,7 @@ internal static class Program
             Assert.Equal("{x:Bind CardHint, Mode=OneWay}", card.Attribute("AutomationProperties.HelpText")?.Value);
         });
         AniBtResourceLayoutTests.Register(sourceRoot);
+        DownloadSubmissionTests.Register(sourceRoot);
         return Run();
     }
 
@@ -242,9 +243,10 @@ internal sealed class ResourceFixture : IDisposable
     public FixtureLauncher Launcher { get; } = new();
     public static MoviePilotMedia Media => new() { Title = "Target", Type = "电视剧", MediaSource = "themoviedb", MediaId = "42", Season = 1 };
 
-    public ResourceFixture(bool meta = false, string invalid = "", string status = "exact", bool includeSkippedResults = false)
+    public ResourceFixture(bool meta = false, string invalid = "", string status = "exact", bool includeSkippedResults = false,
+        bool allowDownload = false, HttpStatusCode? downloadStatus = null)
     {
-        Transport = new ResourceTransport(meta, invalid, status, includeSkippedResults);
+        Transport = new ResourceTransport(meta, invalid, status, includeSkippedResults, allowDownload, downloadStatus);
         Settings = new AppSettings();
         Settings.MoviePilot.Enabled = true;
         Settings.MoviePilot.Url = "http://192.0.2.10:3001";
@@ -291,11 +293,13 @@ internal sealed class FixtureLauncher : ISystemLauncher
     public void OpenFolder(string path) => throw new AssertionException("资源夹具不得启动文件夹");
 }
 
-internal sealed class ResourceTransport(bool meta, string invalid, string status, bool includeSkippedResults = false) : HttpMessageHandler
+internal sealed class ResourceTransport(bool meta, string invalid, string status, bool includeSkippedResults = false,
+    bool allowDownload = false, HttpStatusCode? downloadStatus = null) : HttpMessageHandler
 {
     private readonly Queue<string> _recommendationReplies = new();
     private readonly List<(string Body, string Authorization)> _recommendationRequests = [];
     public IReadOnlyList<(string Body, string Authorization)> RecommendationRequests => _recommendationRequests;
+    public List<string> Downloads { get; } = [];
     public int Reads { get; private set; }
     public int Writes { get; private set; }
     public void QueueRecommendationReplies(params string[] replies)
@@ -315,6 +319,14 @@ internal sealed class ResourceTransport(bool meta, string invalid, string status
         }
         if (request.Method == HttpMethod.Get && request.RequestUri?.AbsolutePath.EndsWith("/stream", StringComparison.Ordinal) == true)
             return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (request.Method == HttpMethod.Post && allowDownload && request.RequestUri?.AbsolutePath == "/api/v1/download/")
+        {
+            Writes++;
+            Downloads.Add(await request.Content!.ReadAsStringAsync(cancellationToken));
+            return downloadStatus is { } failure
+                ? new HttpResponseMessage(failure) { Content = new StringContent("{\"success\":false}", Encoding.UTF8, "application/json") }
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true}", Encoding.UTF8, "application/json") };
+        }
         if (request.Method != HttpMethod.Get)
         {
             Writes++;

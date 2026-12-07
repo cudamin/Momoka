@@ -586,6 +586,7 @@
   "MoviePilot 已保存 {0} 个字幕文件。": "MoviePilot saved {0} subtitle files.",
   "请求已提交，请在 MoviePilot 核对保存结果。": "Request submitted. Check the saved result in MoviePilot.",
   "下载中…": "Downloading…",
+  "正在添加下载…": "Adding download…",
   "已提交": "Submitted",
   "操作失败": "Operation failed",
   "特别篇": "Specials",

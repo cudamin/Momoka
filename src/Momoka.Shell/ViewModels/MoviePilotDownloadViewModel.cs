@@ -44,8 +44,22 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(SearchVisibility))]
     public partial bool SearchOpen { get; set; }
     [ObservableProperty] public partial string SearchStatus { get; set; } = "";
+    /// <summary>
+    /// 确认后正在把种子交给 MoviePilot。弹窗会留在这儿显示「正在添加下载」，等结果回来再自己关；
+    /// 这一档只是过程状态，不参与 <see cref="PageViewModel.Busy"/> 的载入态。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SubmittingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
+    public partial bool Submitting { get; set; }
 
-    public bool CanEdit => _active && !Busy;
+    public Visibility SubmittingVisibility => Show(Submitting);
+    public string SubmittingText => UiText.Translate("正在添加下载…");
+
+    public bool CanEdit => _active && !Busy && !Submitting;
     public bool CanSubmit => CanEdit && _resource?.DownloadProblem is null && (!_identityEdited || _resolved is not null);
     public bool CanResolve => CanEdit && Source is not null && MediaId.Trim().Length > 0 && MediaType is "电影" or "电视剧";
     public bool CanSearch => CanEdit && Source is not null && SearchText.Trim().Length > 0;
@@ -120,6 +134,24 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
             if (IsCurrent(token)) Report(UiText.Translate("读取下载选项失败，可刷新重试或使用默认设置"), error);
         }
         finally { EndLoad(token); }
+    }
+
+    /// <summary>
+    /// 确认后的真正提交：把种子交给 MoviePilot。弹窗在提交期间留着并显示「正在添加下载」，
+    /// 结果（异常）带回给调用方决定行状态和提示，这里不吞。
+    /// </summary>
+    internal async Task<Exception?> SubmitAsync(CancellationToken token)
+    {
+        if (!CanSubmit || _service is null || _resource is null)
+            return new InvalidOperationException("下载确认已失效，请重新打开后再试");
+        Submitting = true;
+        try
+        {
+            await _service.DownloadAsync(_resource, token, Options).ConfigureAwait(true);
+            return null;
+        }
+        catch (Exception error) { return error; }
+        finally { Submitting = false; }
     }
 
     /// <summary>
@@ -295,7 +327,7 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
         SearchCommand.NotifyCanExecuteChanged();
     }
 
-    public override void Cancel() { _active = false; base.Cancel(); }
+    public override void Cancel() { _active = false; Submitting = false; base.Cancel(); }
     [RelayCommand]
     private async Task Refresh()
     {

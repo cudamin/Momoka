@@ -32,7 +32,7 @@ public sealed partial class MoviePilotDownloadDialog : ContentDialog
         }
     }
 
-    internal static async Task<MoviePilotDownloadOptions?> ShowAsync(FrameworkElement owner, MoviePilotService service,
+    internal static async Task<MoviePilotDownloadSubmission?> ShowAsync(FrameworkElement owner, MoviePilotService service,
         MoviePilotResource resource, CancellationToken token)
     {
         if (owner.XamlRoot is not { } root || token.IsCancellationRequested) return null;
@@ -42,10 +42,27 @@ public sealed partial class MoviePilotDownloadDialog : ContentDialog
             RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light
         };
         dialog.ViewModel.Attach(service, resource);
-        dialog.PrimaryButtonClick += (_, args) =>
+        Exception? error = null;
+        var submitted = false;
+        // 提交期间不给关：请求可能已经到了服务器，这时收起只会让人以为没提交、回头再点一次。
+        dialog.Closing += (_, args) => { if (dialog.ViewModel.Submitting) args.Cancel = true; };
+        dialog.PrimaryButtonClick += async (_, args) =>
         {
-            args.Cancel = !dialog.ViewModel.CanSubmit;
-            if (!args.Cancel) dialog.ViewModel.SavePath = dialog.DownloadPath.Text;
+            // 先留住弹窗，让「正在添加下载」转完；提交有结果（成功或失败）后自己收起。
+            args.Cancel = true;
+            if (!dialog.ViewModel.CanSubmit) return;
+            try
+            {
+                dialog.ViewModel.SavePath = dialog.DownloadPath.Text;
+                submitted = true;
+                error = await dialog.ViewModel.SubmitAsync(token);
+                dialog.Hide();
+            }
+            catch (Exception failure)
+            {
+                // SubmitAsync 已把提交异常带回；这里只兜底收起动作本身，不让它落到未处理异常。
+                Log.Warn("moviepilot", "提交下载后收起下载选项失败", failure);
+            }
         };
         using var registration = token.Register(() => owner.DispatcherQueue.TryEnqueue(() =>
         {
@@ -55,12 +72,13 @@ public sealed partial class MoviePilotDownloadDialog : ContentDialog
         try
         {
             _ = dialog.ViewModel.ReloadAsync();
-            var result = await MoviePilotDialog.ShowAsync(dialog, service);
-            return result == ContentDialogResult.Primary && !token.IsCancellationRequested ? dialog.ViewModel.Options : null;
+            await MoviePilotDialog.ShowAsync(dialog, service);
+            return submitted && !token.IsCancellationRequested
+                ? new MoviePilotDownloadSubmission(dialog.ViewModel.Options, error) : null;
         }
-        catch (Exception error)
+        catch (Exception error2)
         {
-            Log.Warn("moviepilot", "无法显示下载选项", error);
+            Log.Warn("moviepilot", "无法显示下载选项", error2);
             return null;
         }
         finally { dialog.ViewModel.Cancel(); }

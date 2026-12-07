@@ -29,7 +29,15 @@
 - **本地体验。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕平滑` 通过，549 文件／293.6 MB，资源、许可与批准载荷检查通过；桌面 `弹幕平滑.lnk` 的目标及工作目录均回读指向本树 `artifacts/publish/win-x64`，发布的 Lua 与源文件 SHA-256 相同。主快捷方式未刷新。
 - **刷新代价。** 固定 40,000 条匿名评论、1280×720、24 Hz 媒体采样、60 Hz 显示、模拟 10 秒；旧新各预热一次，五轮交替、每轮 100 次均摊中位。回调与 OSD 更新均 300→600 次，600 帧中向左移动 240→600、无移动 360→0、倒退均 0；调度与 Lua 生成 CPU 为每 10 秒 4.06→8.28 ms，每回调 13.54→13.80 微秒。代价主要来自刷新翻倍，不含初始排轨、libass 栅格、GPU、解码或实屏；脚本、源码摘要与原始结果在 `artifacts/danmaku-motion/refresh-cost`。
 - **证据边界。** 本次不运行真实服务器播放、弹幕服务、发送或全量探针；确定性运动断言与无窗口 libass 检查不等于实际屏幕平滑度通过。集成与独占实际播放观感、跨显示刷新率和 DPI 仍待验，未做统一质量闸门或全量主测试，不销账。历史批次 153 与 143 的超过七天待验状态仍保留，按此前提示不自行归档。
+## 2026-12-08 资源卡站点详情不再顺带打开下载栏、下载确认栏显示添加动画（已合入本地 master，待统一验证）
 
+- **范围。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-download-bar-open-jvQIdW`，分支 `fix-download-bar-open-jvQIdW`，基线 `dc9f389`，产品与测试提交 `e4ecf8a`。两项用户要求：点资源卡右下角「站点详情」后不再自动弹下载栏；在下载确认栏点「开始下载」后先显示「正在添加下载」动画，等提交有结果再收起。
+- **修复一。** `ItemsView`/`ItemContainer` 在卡片内按钮按下去后还会补报一次 `ItemInvoked`（与媒体库卡片同源）。`MoviePilotResourceBrowser` 的站点详情按钮补 `Tag`/`Click`，「更多来源」点击时也记下同一张卡与时刻；卡片调用先吞掉 400 ms 内同一张卡的那一次，再按原逻辑打开下载设置。详情按钮自己的网页命令、更多来源弹窗与正常点卡片均不变。
+- **修复二。** 下载提交从调用方移进确认栏：`MoviePilotDownloadViewModel.SubmitAsync` 执行 `DownloadAsync`，`Submitting` 期间标题区显示 16 DIP `ProgressRing` 与「正在添加下载…」（英文 Adding download…），主按钮与选项禁用，`Closing` 拒绝关闭；成功或失败都自动收起，异常经 `MoviePilotDownloadSubmission` 回交调用方决定卡片状态和提示。资源面板、版本窗口与 AniBT 三处下载入口统一走这一契约，卡片不再短暂显示「添加中…」。
+- **测试。** 新增 `DownloadSubmissionTests` 六项：提交期间通知与禁用、失败后恢复、取消/成功/三类异常的结果映射、弹窗模板与英文文案、提交接线、站点详情/更多来源按钮的标记与吞调用契约。`Momoka.ResourceBrowserTests` 311/311（原 305 + 新 6，0 失败 0 跳过）；主测试 5771/5771（0 失败 0 跳过）；Shell x64 Release 编译 0 警告 0 错误；`tools/quality.ps1` 的编译、架构 7/7、重复率 0.37%、脚本、文档、凭据、Git 变更检查通过。
+- **运行验收。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 下载栏详情修复` 通过，549 文件／197.1 MB，资源、许可与依赖校验通过（省略 libmpv，只供本地界面体验），快捷方式回读指向本树 `artifacts/desktop-preview/publish/win-x64`。`tools/probe-gate.ps1 -Section moviepilot,moviepilot-resources -Exe ./artifacts/desktop-preview/publish/win-x64/Momoka.exe -CopyScreenshots` 为 38/39；随后两次 `-Section moviepilot` 为 35/38。目标用例「MoviePilot 资源卡片、季集筛选和下载选项」三次均通过；实拍 `mp-download-submitting-screen.png` 显示标题下方转圈与「正在添加下载…」、主按钮禁用；探针还验证提交期间 `dialog.Hide()` 被拒绝、结束后行状态为「已加入下载」且假服务只收到一次下载。报告 `artifacts/probes/20261208-002240-moviepilot-moviepilot-resources`、`20261208-002853-moviepilot`、`20261208-004850-moviepilot`。
+- **保留红项。** 已知红「主页媒体库与订阅混排、显隐及偏好恢复」轮播折叠阈值 `1128.8 → 0.0` 三次均现，台账已登记；其余两红在三次运行中各不相同（TMDB 剧资源筛选超时、订阅详情长货架首项未虚拟化、搜索海报/订阅分区像素探针窗被其他窗口遮挡），同一构建重复运行红项集合变化，目标用例不受影响，按环境/时序既有红记录，未更新基线。全方案 `dotnet format whitespace` 仍在未改动的 `ShellNavigationProbe.MusicModes.cs` 报既有违例。
+- **未验与取舍。** 未用真实鼠标指针点击站点详情录制吞调用（源码接线、探针吞调用与卡片调用路径已验）；未连接真实 MoviePilot 下载；五套固定深色与系统浅色、高对比、跨 DPI、读屏和窄窗下的新状态未逐一截图；未跑全量探针、完整质量脚本、自检、闸门 3 或推送。本条保留待统一验证。
 ## 2026-12-07 弹幕审查八项修复（已合入本地 master `03fdd5f`，待统一运行验收）
 
 - **范围与状态。** 用户要求自行决定修复项，本轮处理 DM-001 至 DM-008，并补修实窗检查发现的弹幕发送探针可选参数失配。基线 `8cd9d59`，工作树 `C:/Users/89400/.codex/worktrees/danmaku-fixes-20261207/Momoka`，分支 `codex/danmaku-fixes-20261207`；产品与维护提交 `13ecf2a` 至 `377c36f`，已合入本地 master `03fdd5f`，未推送，不销账。主树同期仅推进了记录修正，未拿主树产物代替本树检查。

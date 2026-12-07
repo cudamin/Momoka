@@ -13,6 +13,8 @@
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\AniBtResourceViewModel.cs" Link="Production\AniBtResourceViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\PageViewModel.cs" Link="Production\PageViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotResourceViewModel.cs" Link="Production\MoviePilotResourceViewModel.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotDownloadSubmission.cs" Link="Production\MoviePilotDownloadSubmission.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotDownloadViewModel.cs" Link="Production\MoviePilotDownloadViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotVersionsViewModel.cs" Link="Production\MoviePilotVersionsViewModel.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotResourceSearchCache.cs" Link="Production\MoviePilotResourceSearchCache.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\MoviePilotSubtitleSearchViewModel.cs" Link="Production\MoviePilotSubtitleSearchViewModel.cs" />
