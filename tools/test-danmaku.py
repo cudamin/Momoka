@@ -11,11 +11,14 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
 parser.add_argument('--output', type=Path, required=True)
+parser.add_argument('--startup-late', action='store_true',
+                    help='Seed an already-open file so the shipped script exercises its late-start fallback.')
 args = parser.parse_args()
 root, output = args.root.resolve(), args.output.resolve()
 output.mkdir(parents=True, exist_ok=False)
 source = root / 'assets/mpv-ui/scripts/momoka_danmaku.lua'
-tests = root / 'tests/Momoka.Tests/Lua/danmaku-tests.lua'
+tests = root / ('tests/Momoka.Tests/Lua/danmaku-startup-late-tests.lua'
+                if args.startup_late else 'tests/Momoka.Tests/Lua/danmaku-tests.lua')
 prelude = r'''
 local fixture_mp = require('mp')
 fixture_native_command = fixture_mp.commandv
@@ -50,7 +53,10 @@ fixture_mp.add_periodic_timer = function(interval, callback)
 end
 '''
 script = output / 'momoka_danmaku.lua'
-script.write_text(prelude + '\n' + source.read_text(encoding='utf-8') + '\n' + tests.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
+# 晚装载模式：脚本在 mpv 已经把文件打开之后才开始，stub 必须在 production 代码之前给出文件状态。
+seed = ("fixture_properties = {path='synthetic-loaded-context', ['idle-active']=false}\n"
+        if args.startup_late else '')
+script.write_text(prelude + '\n' + seed + source.read_text(encoding='utf-8') + '\n' + tests.read_text(encoding='utf-8'), encoding='utf-8', newline='\n')
 manifest = {str(path.relative_to(root)).replace('\\', '/'): hashlib.sha256(path.read_bytes()).hexdigest() for path in (source, tests)}
 (output / 'source-hashes.json').write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 directories = [os.add_dll_directory(str(root)), os.add_dll_directory(str(root / 'assets/mpv-runtime'))]
@@ -100,8 +106,11 @@ finally:
     mpv.mpv_terminate_destroy(handle)
     for directory in directories:
         directory.close()
-report = {'completed': finished, 'checks': checks, 'errors': errors,
-          'coverage': 'Bundled libmpv Lua and real libass command; fake clock/canvas/events; no media, window, HTTP or user settings.'}
+report = {'mode': 'startup-late' if args.startup_late else 'default', 'completed': finished, 'checks': checks,
+          'errors': errors,
+          'coverage': 'Bundled libmpv Lua and real libass command; fake clock/canvas/events; '
+                      + ('a synthetic file is already open when the script starts; ' if args.startup_late else '')
+                      + 'no media, window, HTTP or user settings.'}
 (output / 'results.json').write_text(json.dumps(report, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
 for check in checks:
     print(('PASS ' if check['passed'] else 'FAIL ') + check['name'] + ': ' + check.get('detail', ''))

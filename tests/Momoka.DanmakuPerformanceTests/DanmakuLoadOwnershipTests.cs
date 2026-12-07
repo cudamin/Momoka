@@ -239,6 +239,22 @@ internal static class DanmakuLoadOwnershipTests
             Assert.Equal(2, model.SerialForFixture);
             Assert.Equal(2, model.PreviousSerialForFixture);
         });
+        Test("弹幕握手：较当前更小的迟到序号不回退图层", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
+            fixture.Settings.Danmaku.AutoMatch = false;
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SwitchForFixture(Movie("first"));
+            model.ReadyForFixture(2);
+            model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
+            Assert.Equal(2, model.SerialForFixture);
+            Assert.Equal(1, model.Pushes);
+
+            // 新文件序号已到 2，换片窗口里迟到的 1 不能再把图层拨回去重推一遍。
+            model.ReadyForFixture(1);
+            Assert.Equal(2, model.SerialForFixture);
+            Assert.Equal(1, model.Pushes);
+        });
         Test("弹幕握手：新起后端从 1 重新开始，不被上一条播放的序号挡住", () =>
         {
             using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
