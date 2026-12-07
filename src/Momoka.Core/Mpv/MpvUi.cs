@@ -368,6 +368,7 @@ public static class VideoWindowContract
         if (key == MpvDanmaku.Loaded) return MpvDanmaku.IsReceipt(value) ? new(key, value) : null;
         if (key == MpvDanmaku.Send) return MpvDanmaku.ParseSend(value) is not null ? new(key, value) : null;
         if (key == MpvDanmaku.Menu) return value == "open" ? new(key, value) : null;
+        if (key == MpvDanmaku.Panel) return MpvDanmaku.ParsePanelRequest(value) is not null ? new(key, value) : null;
 
         if (key == Shortcut)
             return Playback.ShortcutCatalog.Actions.Any(action => action.Id == value) ? new VideoWindowMessage(key, value) : null;

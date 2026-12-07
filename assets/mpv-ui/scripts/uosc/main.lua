@@ -134,6 +134,8 @@
 -- │     MOMOKA[timeline-drag] 松键按位置提交精确 seek；离开画面只还原暂停（2026-10-07）
 -- │   elements/DanmakuInput.lua
 -- │     MOMOKA[danmaku-input] 标题右侧弹幕输入栏（2026-10-25 新增）
+-- │   elements/DanmakuPanel.lua
+-- │     MOMOKA[danmaku-panel] 视频内弹幕设置与匹配，复用章节菜单（2026-12-08 新增）
 -- │   lib/ass.lua
 -- │     MOMOKA[ass-blur]      rect 的 blur 参数（2026-10-16）
 -- │   lib/std.lua
@@ -1266,6 +1268,12 @@ mp.register_script_message('momoka-danmaku-input-result', function(json)
 	Elements:maybe('danmaku_input', 'result', json)
 end)
 
+-- MOMOKA[danmaku-panel] 独占设置留在视频窗口，来源请求与偏好保存仍由宿主处理。
+local danmaku_panel = require('elements/DanmakuPanel'):new()
+mp.register_script_message('momoka-danmaku-panel-state', function(json)
+	danmaku_panel:set_state(json)
+end)
+
 -- Enabled/configured capability comes from the host, never guessed by Lua.
 local function update_danmaku_toggle()
 	buttons:set('momoka-danmaku-toggle', {
@@ -1281,6 +1289,7 @@ mp.register_script_message('momoka-danmaku-visibility', function(value)
 	if state.has_danmaku == available then return end
 	set_state('has_danmaku', available)
 	update_danmaku_toggle()
+	if not available then danmaku_panel:reset(false) end
 	if not available and Menu:is_open('picture') then Menu:close() end
 	Elements:trigger('dispositions')
 end)

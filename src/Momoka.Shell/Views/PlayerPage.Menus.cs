@@ -321,8 +321,6 @@ public sealed partial class PlayerPage
         }
         menu.Items.Add(settings);
 
-        if (ViewModel.DanmakuAvailable) AddAction("弹幕设置…", () => ViewModel.RequestDanmaku());
-
         void AddAction(string label, Action action)
         {
             var row = new MenuFlyoutItem { Text = UiText.Translate(label) };

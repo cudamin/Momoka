@@ -69,6 +69,8 @@ uosc 按文件名装成第二份 `main`，2026-09-19 撤）。集成模式的画
 ## 与上游的差异（嵌入版裁剪）
 
 **代码里的权威清单**：Momoka 对上游的每处改动都在文件头注明改动日期，落点用 `MOMOKA[槽名]` 标记；
+独占弹幕设置由 `elements/DanmakuPanel.lua` 在视频内绘制，复用 `Menu.lua` 的章节列表、文字输入、滚动与键盘处理。宿主经 `momoka-danmaku-panel-state` 下发外观白名单和匿名结果快照；Lua 经 `momoka-danmaku-panel` 回传设置、搜索和结果索引，不读取服务器地址或凭据。`serial` 与上下文限制迟到消息，编辑草稿会取消旧搜索。升级时保留该模块及 `main.lua` 消息注册。
+
 `main.lua` 顶部有逐条补丁清单。升级 uosc 时用一条命令枚举 Momoka 的改动：
 
 ```

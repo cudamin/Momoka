@@ -631,7 +631,11 @@ internal static class MpvUiTests
                 "Menu.lua 不再按画面菜单切集成尺寸档");
             Assert.True(menu.Contains("self.type == 'picture' and item.plain"),
                 "Menu.lua 不再按宿主给的 plain 画 33 高的纯动作行");
-            Assert.Equal(3, events.Split("Plain: true").Length - 1); // 版本…、播放信息…、弹幕设置…
+            Assert.Equal(2, events.Split("Plain: true").Length - 1); // 版本…、播放信息…
+            Assert.False(events.Contains("new UoscMenuItem(\"弹幕设置…\""), "独占右键重复弹幕设置入口应移除");
+            var integratedMenus = File.ReadAllText(Path.Combine(directory.FullName, "src", "Momoka.Shell",
+                "Views", "PlayerPage.Menus.cs"));
+            Assert.False(integratedMenus.Contains("AddAction(\"弹幕设置…\""), "集成右键重复弹幕设置入口应同步移除");
 
             // 返回按钮：按钮定义在、图标是 arrow_back_ios（装箱 Material Icons Round 里确有此字形）。
             Assert.True(topbar.Contains("self.back_button"), "左上角返回按钮丢了：TopBar.lua 没有 back_button");

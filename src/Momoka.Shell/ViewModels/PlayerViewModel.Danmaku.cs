@@ -122,13 +122,19 @@ public sealed partial class PlayerViewModel
         return request;
     }
 
-    internal void RequestDanmaku() { if (DanmakuAvailable) DanmakuRequested?.Invoke(); }
+    internal void RequestDanmaku()
+    {
+        if (!DanmakuAvailable) return;
+        if (HeadlessPlayback) _ = OpenNativeDanmakuPanelAsync();
+        else DanmakuRequested?.Invoke();
+    }
 
     private string DefaultDanmakuStatus =>
         $"弹幕来源：{DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source)}；搜索作品后选择对应剧集。";
 
     private void ResetDanmaku(EmbyItem? item)
     {
+        InvalidateNativeDanmakuPanel();
         CancelDanmakuRequests();
         // 同窗换片（独占模式选集/连播）沿用同一只 mpv 实例与 Lua 脚本，文件序号只增不减；新起一个后端时
         // 序号从 1 重来。句柄的文件代次在同窗换片时前进、新实例从 0 开始，用它区分这两种情形 —— 只有
@@ -316,6 +322,7 @@ public sealed partial class PlayerViewModel
         }
         else if (DanmakuAvailable && _danmakuFetched) _ = ScheduleDanmakuPushAsync();
         _ = PushDanmakuVisibilityAsync();
+        RefreshNativeDanmakuPanel();
     }
 
     private async Task ScheduleDanmakuPushAsync()
@@ -940,6 +947,7 @@ public sealed partial class PlayerViewModel
         // 不中断并重复推送整库。
         if (serial == _danmakuSerial)
         {
+            NativeDanmakuPanelReady();
             _ = PushDanmakuVisibilityAsync();
             _ = PushDanmakuInputAsync();
             return;
@@ -949,6 +957,7 @@ public sealed partial class PlayerViewModel
         if (serial < _danmakuSerial || (_danmakuSerial == 0 && serial <= _danmakuPreviousSerial)) return;
         _danmakuSerial = serial;
         _danmakuPreviousSerial = serial;
+        NativeDanmakuPanelReady();
         _ = PushDanmakuVisibilityAsync();
         _ = PushDanmakuInputAsync();
         if (_danmakuFetched) _ = PushDanmakuAsync();

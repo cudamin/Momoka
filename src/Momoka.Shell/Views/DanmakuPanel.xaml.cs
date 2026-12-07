@@ -12,7 +12,7 @@ using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>集成浮层与独占弹窗共用的弹幕面板。请求与偏好写入在驻留 view model，页面只画与接输入。</summary>
+/// <summary>集成播放页的弹幕面板。请求与偏好写入在驻留 view model，页面只画与接输入。</summary>
 public sealed partial class DanmakuPanel : UserControl
 {
     private PlayerViewModel? _viewModel;
@@ -354,7 +354,7 @@ public sealed partial class DanmakuPanel : UserControl
         if (pane.Results.Count == 0) return;
         // 列表刚拿到项时还没有高度，立刻 StartBringIntoView 会空转；先让它自己排一次版再滚。
         pane.List.UpdateLayout();
-        pane.List.StartBringIntoView();
+        pane.List.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     /// <summary>一个来源的输入、搜索按钮与结果栏；两份互不共享草稿、请求代次或取消。</summary>

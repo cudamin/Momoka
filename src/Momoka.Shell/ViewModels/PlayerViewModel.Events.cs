@@ -74,6 +74,7 @@ public sealed partial class PlayerViewModel
         if (key == MpvDanmaku.Loaded) { DanmakuScriptLoaded(value); return; }
         if (key == MpvDanmaku.Send) { _ = SendNativeDanmakuAsync(value); return; }
         if (key == MpvDanmaku.Menu) { RequestDanmaku(); return; }
+        if (key == MpvDanmaku.Panel) { _ = HandleNativeDanmakuPanelAsync(value); return; }
         // 装载握手先于「在播」那一问：uosc 是在 mpv_initialize 时装上的，而文件在那之后才打开 ——
         // 握手到的时候片子往往还没开，可宿主手上已经有「这个条目有几版」了。那颗「版本」按钮要在画面
         // 出来之前就摆对，所以这一条不能让它被下面的闸挡掉（其余几条都是「播放中的请求」，照旧要闸）。
@@ -292,7 +293,6 @@ public sealed partial class PlayerViewModel
                 true,
                 false)).ToList();
         items.Add(new UoscMenuItem(PlayerSettingsLinks.MenuLabel, null, true, false, Items: settings));
-        if (DanmakuAvailable) items.Add(new UoscMenuItem("弹幕设置…", $"script-message {MpvDanmaku.Menu} open", true, false, Plain: true));
 
         // title 传 null：画面菜单不画顶部那行「画面」（用户令 2026-09-26）；仍带 anchor 贴光标弹。
         await SendMenuAsync("picture", null, items, anchor: true).ConfigureAwait(true);
@@ -631,7 +631,7 @@ public sealed partial class PlayerViewModel
     /// 是子菜单（画面菜单的分组用），<see cref="Separator"/> 为真时在这一行下方画一条分隔线（uosc 的分隔是
     /// 行属性，不是独立行）。两者都只在写非默认值时进 JSON（见 <see cref="UoscMenuJson"/>）。
     /// <para>
-    /// <see cref="Plain"/> 标出集成侧会画成 <c>MenuFlyoutItem</c> 的纯动作行（播放信息…、弹幕设置…、版本…），
+    /// <see cref="Plain"/> 标出集成侧会画成 <c>MenuFlyoutItem</c> 的纯动作行（播放信息…、版本…），
     /// 它们比子菜单/开关行高 3px（2026-11-29 实测 33 vs 30）。子菜单有 <see cref="Items"/>、开关行靠
     /// <see cref="Active"/> 认；纯动作行两者都没有，只能由宿主显式标，uosc 侧照此画高 33。
     /// </para>

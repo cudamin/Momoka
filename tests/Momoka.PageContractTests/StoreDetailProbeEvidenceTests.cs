@@ -7,20 +7,18 @@ internal static class StoreDetailProbeEvidenceTests
 {
     internal static void Register()
     {
-        Test("独占弹幕运行检查：正式宿主消息到真实弹窗与匿名置顶遮挡前后比较", () =>
+        Test("独占弹幕运行检查：正式宿主消息到视频内 Lua 状态、设置同步与关闭失效", () =>
         {
-            Assert.Contains("DanmakuStandaloneDialogAsync, 30, section: ShellProbeSections.Playback", Read("ShellNavigationProbe.cs"));
+            Assert.Contains("DanmakuStandalonePanelAsync, 30, section: ShellProbeSections.Playback", Read("ShellNavigationProbe.cs"));
             var probe = Read("ShellNavigationProbe.DanmakuDialog.cs");
             Assert.Contains("Call(vm, \"OnVideoWindowMessage\"", probe);
-            Assert.Contains("Call(shell, \"OnDanmakuRequested\")", probe);
-            Assert.Contains("WindowAbove(blocker.Handle, _window.Handle)", probe);
-            Assert.Contains("WindowAbove(_window.Handle, blocker.Handle)", probe);
-            Assert.Contains("blocker.Activate();", probe);
-            Assert.Contains("独占窗重新激活时原弹幕对话框意外关闭", probe);
-            Assert.Contains("new ButtonAutomationPeer(close).GetPattern(PatternInterface.Invoke)", probe);
-            Assert.Contains("CompositionPlaybackProbe.SaveScreenAsync(_window.Handle", probe);
-            Assert.DoesNotContain("await SaveProbeScreenAsync(", probe);
-            Assert.Contains("_dialogFrontHolds\") == 0", probe);
+            Assert.Contains("Notify(MpvDanmaku.Menu, \"open\")", probe);
+            Assert.Contains("MpvDanmaku.PanelState", probe);
+            Assert.Contains("action = \"set\"", probe);
+            Assert.Contains("action = \"close\"", probe);
+            Assert.Contains("dialogRequests == 0", probe);
+            Assert.Contains("关闭后的旧 Lua 操作仍修改偏好或重开面板", probe);
+            Assert.DoesNotContain("new ContentDialog", probe);
         });
         Test("弹幕TMDB运行检查：宽窄正式面板接入真实按钮与假HTTP，不以源码断言替代流程", () =>
         {
@@ -28,15 +26,16 @@ internal static class StoreDetailProbeEvidenceTests
             Assert.Contains("DanmakuPanelAsync(1100)", schedule);
             Assert.Contains("DanmakuPanelAsync(360)", schedule);
             var probe = Read("ShellNavigationProbe.Danmaku.cs");
-            Assert.Contains("await DanmakuPanelTmdbSearchAsync(panel, transport, width);", probe);
-            Assert.Contains("new ButtonAutomationPeer(search).GetPattern(PatternInterface.Invoke)", probe);
+            Assert.Contains("await DanmakuPanelTmdbSearchAsync(panel, vm, transport, width);", probe);
+            Assert.Contains("void Invoke(Button button)", probe);
+            Assert.Contains("new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)", probe);
             Assert.Contains("new DanmakuProbeCredentials(", probe);
             Assert.Contains("无效 TMDB ID 仍发出请求或未恢复搜索按钮", probe);
             Assert.Contains("片名匹配模式仍发送了隐藏的 TMDB 编号", probe);
             Assert.Contains("Get<ComboBox>(panel, \"MatchModeBox\")", probe);
-            Assert.Contains("匹配方式来回切换丢失了片名或 TMDB 草稿", probe);
+            Assert.Contains("切回合并模式丢失了任一栏的片名或 TMDB 草稿", probe);
             Assert.Contains("自部署搜索没有使用标题或泄漏了隐藏的 TMDB 编号", probe);
-            Assert.Contains("切回官方来源丢失了 TMDB 输入草稿或作品类型", probe);
+            Assert.Contains("切到 danmu_api 后没有显示季与首播日期输入或丢失片名", probe);
             Assert.Contains("transport.Writes == 0", probe);
             Assert.DoesNotContain("Call(panel, \"OnSearch\"", probe);
         });
