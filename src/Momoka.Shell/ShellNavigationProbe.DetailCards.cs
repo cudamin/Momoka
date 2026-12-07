@@ -6,8 +6,10 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
+using Momoka.Shell.Interop;
 using Momoka.Shell.Views;
 using Momoka.Theming;
+using Windows.Foundation;
 
 namespace Momoka.Shell;
 
@@ -111,6 +113,7 @@ internal sealed partial class ShellNavigationProbe
             page.AttachWindow(_window);
             await UntilAsync(() => page.IsReady && page.ViewModel.StillImage is not null && Get<bool>(page, "_appearanceObserved"));
             var names = new[] { "EpisodePanel", "InfoPanel", "SeasonPanel", "CastPanel", "SimilarPanel" };
+            var titleTipChecked = false;
             foreach (var width in new[] { 1240, 1025, 1024, 1023, 760, 360, 1240 })
             {
                 ResizeProbeClient(width, 900);
@@ -121,6 +124,13 @@ internal sealed partial class ShellNavigationProbe
                 var panels = names.Select(name => Get<StackPanel>(page, name)).ToArray();
                 CheckEdges(cover, panels, Get<Grid>(page, "StoreScrollContent"));
                 RequireStoreHeroAlignment(page);
+                // 悬停提示只量一次：这一条验的是「停用的片名按钮外面那一层真的收得到指针」，
+                // 与宽度无关；同一次跑里在第二遍 1240 上再量一次只会让指针状态多背一笔。
+                if (!titleTipChecked && width == 1240 && page.ViewModel.StoreMode)
+                {
+                    titleTipChecked = true;
+                    await CheckTitleTipAsync(page);
+                }
                 if (width is 1240 or 760 or 360 && page.ViewModel.StoreMode)
                     await CheckStoreContinueAsync(page, reads);
                 RequireCardOrder(page, fixture.Settings.Ui.SeriesCards.Select(card => card.Key));
@@ -250,6 +260,44 @@ internal sealed partial class ShellNavigationProbe
     }
 
     /// <summary>
+    /// 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：把指针停到片名上，等提示框弹出，
+    /// 读它的内容是不是完整片名。电影、剧、季三页的片名按钮是停用的（命令没有落点），停用的控件收不到指针 ——
+    /// 提示因此挂在片名外面那一层 <c>TitleTipHost</c> 上，这一条量的是那条路真的通。
+    /// </summary>
+    private async Task CheckTitleTipAsync(DetailPage page)
+    {
+        var title = Get<TextBlock>(page, "TitleText");
+        var at = title.TransformToVisual(_root).TransformPoint(new Point(title.ActualWidth / 2, title.ActualHeight / 2));
+        var origin = new NativePoint();
+        Require(Native.ClientToScreen(_window!.Handle, ref origin), "片名提示：无法定位窗口");
+        var scale = _root.XamlRoot.RasterizationScale;
+        var point = new NativePoint
+        {
+            X = origin.X + (int)Math.Round(at.X * scale),
+            Y = origin.Y + (int)Math.Round(at.Y * scale)
+        };
+        // 先把指针挪开再回来：指针本来就停在片名上时不会有 PointerEntered，提示框也就不会弹。
+        Require(Native.MovePointerTo(point.X, Math.Max(0, point.Y - 240)), "片名提示：指针移开失败");
+        await Task.Delay(120);
+        Require(Native.MovePointerTo(point.X, point.Y), "片名提示：指针未送达");
+        try
+        {
+            var shown = false;
+            for (var attempt = 0; attempt < 30 && !shown; attempt++)
+            {
+                await Task.Delay(100);
+                shown = VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot).Any(popup =>
+                    popup.Child is ToolTip { IsOpen: true } tip && Equals(tip.Content, page.ViewModel.Title));
+            }
+            Require(shown, $"片名提示：悬停后没有弹出完整片名「{page.ViewModel.Title}」");
+        }
+        finally
+        {
+            CloseToolTipsAndParkPointer();
+        }
+    }
+
+    /// <summary>
     /// 2026-11-16 用户参考图「把商店页面的连播开关改为这种」：商店档这颗是开关（<c>StoreContinueSwitch</c>），
     /// 挂在集卡右上角。先按指针路径确认它点得到，再核对开/关两档写回，并确认开态轨道使用主题中性色。
     /// </summary>
@@ -328,6 +376,12 @@ internal sealed partial class ShellNavigationProbe
         Require(active.Color == Windows.UI.Color.FromArgb(0xFF, 0x52, 0xB5, 0x4B),
             $"商店模式已观看图标不是绿色：{active.Color}");
         var cover = Get<Border>(page, "PosterStill");
+        // 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：提示框要真的挂着片名 ——
+        // 这一页是剧页（标题说的就是本页自己），提示应等于完整片名，而不是空。提示挂在 TitleTipHost 上：
+        // 片名按钮在这三页是停用的，停用的控件收不到指针，挂它身上不会弹。
+        var titleTip = ToolTipService.GetToolTip(Get<Grid>(page, "TitleTipHost")) as string;
+        Require(titleTip == page.ViewModel.Title && !string.IsNullOrEmpty(titleTip),
+            $"片名提示没有挂上完整片名：{titleTip ?? "空"}、片名 {page.ViewModel.Title ?? "空"}");
         var overview = Get<StackPanel>(page, "OverviewPanel");
         var canvas = Get<Grid>(page, "StoreScrollContent");
         var left = cover.TransformToVisual(canvas).TransformPoint(default).X;
@@ -381,6 +435,14 @@ internal sealed partial class ShellNavigationProbe
                 "商店连播开关缺少左边的「连播」标签或开关本身");
             Require(ReferenceEquals(actionBlock.Parent, Get<StackPanel>(page, "HeroStack")),
                 "商店操作块没有排在片名那一栏里");
+            // 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：宽版式这一段
+            // （1024～1500，右侧剧照还占着 46% 的那几档）片名栏要真的拿到 StoreTextFloor ——
+            // 第三栏（右上角艺术图）在商店档收起，但 Grid.ColumnSpacing 仍留一格；头图那一行少算
+            // 一道栏距，屏上的片名栏就比保底短 22。
+            if (page.ViewModel.PageWidth is >= DetailHero.StoreWideFloor and < 1500)
+                Require(Get<StackPanel>(page, "HeroStack").ActualWidth >= DetailHero.StoreTextFloor - 0.5,
+                    $"商店片名栏没有拿到保底宽度：栏 {Get<StackPanel>(page, "HeroStack").ActualWidth:0.##}、"
+                    + $"保底 {DetailHero.StoreTextFloor:0.##}、页宽 {page.ViewModel.PageWidth:0.##}");
             RequireStoreCoverActionAppearance(page);
             // 2026-11-17 用户令「把商店模式下媒体详情页左上角的封面放大一点，让它上方和徽标上方平行，
             // 下方和播放按钮下方平行」：封面盖住右栏从徽标上沿到主播放键下沿这一段。这一页的封面是 400×600

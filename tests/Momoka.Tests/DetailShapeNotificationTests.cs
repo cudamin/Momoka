@@ -96,10 +96,10 @@ internal static partial class DetailActionReadinessTests
                     Assert.Equal(DetailHero.StoreHeroColumn(contentWidth, leftWidth, stillWidth, 22), (double)f.Get("StoreHeroWidth")!);
                     if (width == 2400d)
                     {
-                        // 自然卡片宽 1934.1935 → 1860，每侧总边距 270；再让出预览 640 + 28、封面 180 + 22。
+                        // 自然卡片宽 1934.1935 → 1860，每侧总边距 270；再让出预览 640 + 28、封面 180 + 两道路距 44。
                         Assert.True(Math.Abs(naturalCardWidth - 1934.1935483870968d) < 1e-6);
                         Assert.Equal(990d, (double)f.Get("StoreTextWidth")!);
-                        Assert.Equal(1192d, (double)f.Get("StoreHeroWidth")!);
+                        Assert.Equal(1214d, (double)f.Get("StoreHeroWidth")!);
                     }
                     // 2026-11-17 用户令「高度要和左边的封面一样高，右边边缘不能超过下面的卡片」：艺术图
                     // 高跟封面一致、宽按图自己的比例（夹具没有图，按 16:9 兜底），上沿与封面同线、右沿贴内容右沿。

@@ -264,6 +264,7 @@ public sealed partial class DetailViewModel : PageViewModel
     // ---------------------------------------------------------------- 头部
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TitleTip))]
     public partial string? Title { get; set; }
 
     /// <summary>
@@ -2096,12 +2097,21 @@ public sealed partial class DetailViewModel : PageViewModel
     public Brush SublineBrush => Painted("EgOnScrimBrush");
 
     /// <summary>
-    /// The 标题按钮's tooltip, or null when there is nowhere to go. Null rather than empty on purpose:
-    /// <c>ToolTipService</c> shows nothing for a null, while an empty string pops an empty box over a
-    /// headline that cannot be pressed.
+    /// 标题按钮的提示：这一行点得动时给「转到剧集：…」，点不动时给片名本身。
+    /// <para>
+    /// 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：片名一行到底、放不下就用省略号
+    /// 收尾（<c>TitleText</c> 的 <c>MaxLines=1</c>），而这一行是屏上唯一能读到名字的地方 —— 电影、剧、季三页
+    /// 从前交 null（提示框整个不弹），鼠标停在半截片名上什么也看不到。现在那三页交片名本身；集页那一行是
+    /// 剧名、点下去进剧页面，提示保留「转到剧集：…」—— 那句话里也带着完整的剧名。
+    /// </para>
+    /// <para>
+    /// Null rather than empty on purpose: <c>ToolTipService</c> shows nothing for a null, while an empty
+    /// string pops an empty box over a headline that has not loaded yet.
+    /// </para>
     /// </summary>
     public string? TitleTip =>
-        TitleLink is { } link ? $"转到{EmbyItemType.ToChinese(link.Type)}：{link.Name}" : null;
+        TitleLink is { } link ? $"转到{EmbyItemType.ToChinese(link.Type)}：{link.Name}"
+        : Title is { Length: > 0 } title ? title : null;
 
     /// <summary>Whether the page is about one episode — the case that moves the emphasis to the subline.</summary>
     private bool IsEpisodePage => _detail?.Type == EmbyItemType.Episode;

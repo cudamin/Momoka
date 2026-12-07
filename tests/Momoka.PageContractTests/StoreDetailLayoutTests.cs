@@ -448,6 +448,12 @@ internal static class StoreDetailLayoutTests
             Assert.Contains("HeroContent.Width = store ? ViewModel.StoreHeroWidth : double.NaN;", store);
             Assert.Contains("Math.Min(520, ViewModel.StoreHeroWidth)", store);
             Assert.Contains("{x:Bind ViewModel.StoreTextWidth, Mode=OneWay}", (string?)Named("HeroStack").Attribute("MaxWidth"));
+            // 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：提示框读 TitleTip，
+            // 非链接页由视图模型交片名本身（行为见 DetailActionReadinessTests 的片名提示用例）。
+            // 提示挂在片名外面那一层 TitleTipHost 上：电影、剧、季三页的片名按钮停用，停用的控件收不到指针。
+            Assert.Equal("{x:Bind ViewModel.TitleTip, Mode=OneWay}",
+                (string?)Named("TitleTipHost").Attribute("ToolTipService.ToolTip"));
+            Assert.Equal("Transparent", (string?)Named("TitleTipHost").Attribute("Background"));
         });
         Test("商店详情：剧情、文件选项和操作键排在封面下方", () =>
         {

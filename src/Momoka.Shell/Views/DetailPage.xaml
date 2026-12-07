@@ -852,36 +852,43 @@
                                  和文本选区一个观感），按钮底下再补回 12 让布局下沿一像素不动 —— 副标题、栏高、
                                  其它三种页面（那三页 Disabled、底板永远透明，从来看不见这条缝）全部照旧；折两行
                                  时两行的行距照旧 45，修的只是最后一行后面的那条尾。 -->
-                            <Button
-                                x:Name="TitleButton"
-                                BorderThickness="0"
-                                Command="{x:Bind ViewModel.OpenTitleCommand}"
-                                HorizontalAlignment="Left"
-                                HorizontalContentAlignment="Left"
-                                Margin="-8,0,0,12"
-                                MinHeight="0"
-                                MinWidth="0"
-                                Padding="8,2,8,4"
+                            <!-- 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：提示挂在这一层、
+                                 不挂在按钮上 —— 电影、剧、季三页的片名按钮是停用的（命令没有落点），停用的
+                                 控件收不到指针，ToolTipService 不会弹。这一层铺满片名那一栏的宽（透明底才
+                                 吃得到指针），鼠标停在半截片名的右边也读得到全文。 -->
+                            <Grid
+                                x:Name="TitleTipHost"
+                                Background="Transparent"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.TitleTip, Mode=OneWay}">
-                                <Button.Resources>
-                                    <ResourceDictionary>
-                                        <ResourceDictionary.ThemeDictionaries>
-                                            <ResourceDictionary x:Key="Dark">
-                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
-                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="Light">
-                                                <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
-                                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
-                                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
-                                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
-                                            </ResourceDictionary>
-                                            <ResourceDictionary x:Key="HighContrast" />
-                                        </ResourceDictionary.ThemeDictionaries>
-                                    </ResourceDictionary>
-                                </Button.Resources>
+                                <Button
+                                    x:Name="TitleButton"
+                                    BorderThickness="0"
+                                    Command="{x:Bind ViewModel.OpenTitleCommand}"
+                                    HorizontalAlignment="Left"
+                                    HorizontalContentAlignment="Left"
+                                    Margin="-8,0,0,12"
+                                    MinHeight="0"
+                                    MinWidth="0"
+                                    Padding="8,2,8,4">
+                                    <Button.Resources>
+                                        <ResourceDictionary>
+                                            <ResourceDictionary.ThemeDictionaries>
+                                                <ResourceDictionary x:Key="Dark">
+                                                    <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                                </ResourceDictionary>
+                                                <ResourceDictionary x:Key="Light">
+                                                    <SolidColorBrush x:Key="ButtonBackground" Color="Transparent" />
+                                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="EgHeroOverlayHoverBrush" />
+                                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="EgHeroOverlayPressedBrush" />
+                                                    <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="Transparent" />
+                                                </ResourceDictionary>
+                                                <ResourceDictionary x:Key="HighContrast" />
+                                            </ResourceDictionary.ThemeDictionaries>
+                                        </ResourceDictionary>
+                                    </Button.Resources>
                                     <!-- 这一格就是片名本身（「把当前页面徽标所在地方替换为剧名」）。原来这里是一格
                                          里摆着两样东西：徽标图解出来了就顶替文字标题，两个 Visibility 一对反的，永远
                                          只有一样在。现在徽标是它头上那一枚（TitlePlate），这一格只剩文字，于是「名字
@@ -890,18 +897,19 @@
                                          轮播那一支（52，和轮播上那个片名同一个键）：长片名折两行时，Bahnschrift 的行距
                                          装不下雅黑的字，两行直接叠在一起（见 Styles.xaml 上那个键）。 -->
                                     <Grid>
-                                    <!-- 2026-11-16 用户令「片名不要自动换行」：一行到底，放不下时省略号收尾 ——
-                                         从前 MaxLines=2，商店档左栏被挤窄时片名折成两行，和下面几行读成一团。 -->
-                                    <TextBlock
-                                        x:Name="TitleText"
-                                        Style="{StaticResource EgHeroTitleStyle}"
-                                        Margin="0,2,0,-14"
-                                    MaxLines="1"
-                                    Text="{x:Bind ViewModel.Title, Mode=OneWay}"
-                                    TextTrimming="CharacterEllipsis"
-                                    TextWrapping="Wrap" />
+                                        <!-- 2026-11-16 用户令「片名不要自动换行」：一行到底，放不下时省略号收尾 ——
+                                             从前 MaxLines=2，商店档左栏被挤窄时片名折成两行，和下面几行读成一团。 -->
+                                        <TextBlock
+                                            x:Name="TitleText"
+                                            Style="{StaticResource EgHeroTitleStyle}"
+                                            Margin="0,2,0,-14"
+                                            MaxLines="1"
+                                            Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"
+                                            TextWrapping="Wrap" />
                                     </Grid>
                                 </Button>
+                            </Grid>
 
                             <!-- 副标题：单集页上是「S2:E7 - 集名」，也就是人真正来看的那一行，所以字号、字重
                                  和字色都由 ViewModel 给（标题号 + SemiBold + 不压暗）；电影和剧上这一行是类型

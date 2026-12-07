@@ -129,6 +129,27 @@ internal static partial class DetailActionReadinessTests
                 Assert.True(f.Get("NoticeOpen") is not true, "相似推荐失败不应变成整页错误");
             });
 
+            Test("P1 片名提示给出全文：非链接页是片名本身，集页是转到剧的完整剧名", () =>
+            {
+                // 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：片名一行到底、放不下就
+                // 省略号，提示框是屏上唯一能读到完整名字的地方。电影页从前交 null（提示框不弹）。
+                using (var movie = new Fixture(assembly, root, Shape.Movie))
+                {
+                    Await(movie.Load());
+                    Assert.Equal("anonymous movie", (string?)movie.Get("TitleTip"));
+                }
+
+                using (var episode = new Fixture(assembly, root, Shape.Episode))
+                {
+                    Await(episode.Load());
+                    // 集页那一行是剧名、点下去进剧页面：提示仍是「转到剧集：…」，那句话里带着完整的剧名
+                    // （这一份夹具的单集没带 SeriesName，剧名回落到本集的名字，也就是屏上那一行字）。
+                    var tip = (string?)episode.Get("TitleTip");
+                    Assert.Equal("转到剧集：anonymous episode", tip);
+                    Assert.Contains((string)episode.Get("Title")!, tip!);
+                }
+            });
+
             Test("P1 离页取消后迟到附属响应不能恢复按钮", () =>
             {
                 using var f = new Fixture(assembly, root, Shape.Movie);
