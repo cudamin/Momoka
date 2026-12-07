@@ -39,9 +39,32 @@ fixture_mp.get_property_native = function(name, fallback)
     return fallback
 end
 fixture_mp.get_property_number = fixture_mp.get_property_native
+fixture_mp.get_property = fixture_mp.get_property_native
+fixture_mp.set_property = function(name, value)
+    if fixture_properties['fixture-reject-' .. name] then return nil, 'fixture rejected property' end
+    fixture_properties[name] = value
+    return true
+end
+fixture_mp.set_property_native = fixture_mp.set_property
 fixture_mp.get_osd_size = function() return fixture_canvas[1], fixture_canvas[2] end
+fixture_overlays, fixture_async_requests, fixture_async_waiting = {}, {}, {}
+fixture_async_defer, fixture_async_fail = false, false
+function fixture_complete_async(success)
+    local item = table.remove(fixture_async_waiting, 1)
+    if not item then return end
+    local target = fixture_overlays[item.request.id]
+    if success and target then target.removed = item.request.format == 'none' end
+    item.callback(success, {}, success and nil or 'fixture rejected overlay')
+end
+fixture_mp.command_native_async = function(request, callback)
+    fixture_async_requests[#fixture_async_requests + 1] = request
+    fixture_async_waiting[#fixture_async_waiting + 1] = {request=request,callback=callback}
+    if not fixture_async_defer then fixture_complete_async(not fixture_async_fail) end
+    return #fixture_async_requests
+end
 fixture_mp.create_osd_overlay = function()
-    local overlay = {data = '', removed = true}
+    local overlay = {data = '', removed = true, id = #fixture_overlays + 1}
+    fixture_overlays[overlay.id] = overlay
     function overlay:update() self.removed = false; return {} end
     function overlay:remove() self.removed = true end
     return overlay

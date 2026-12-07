@@ -506,6 +506,155 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(0, transport.TmdbSearches.Count);
             Assert.Equal(0, transport.Calls.Count(r => r.Path == "/api/v2/search/episodes"));
         }));
+        Test("TMDB 面板：电影编号与类型可从当前条目预填", () => Run((vm, transport) =>
+        {
+            vm.SwitchForFixture(new EmbyItem
+            {
+                Id = "movie",
+                Type = EmbyItemType.Movie,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            });
+            Assert.True(vm.DanmakuSearchIsMovie);
+            Assert.Equal(new DandanPlayTmdbId(209867, true), vm.DanmakuSearchTmdb!.Value);
+            Assert.Equal(0, transport.Calls.Count);
+            return Task.CompletedTask;
+        }));
+        Test("TMDB 面板：单集只预填同源同剧父条目的编号", () => Run((vm, transport) =>
+        {
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                ProviderIds = { ["Tmdb"] = "999999" }
+            };
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            source.Bind(item);
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            Assert.False(vm.DanmakuSearchIsMovie);
+            Assert.Equal(new DandanPlayTmdbId(209867, false), vm.DanmakuSearchTmdb!.Value);
+            parent.Id = "other-series";
+            Assert.Null(vm.DanmakuSearchTmdb);
+            parent.Id = "current-series";
+            transport.Scope("another-media").Bind(parent);
+            Assert.Null(vm.DanmakuSearchTmdb);
+            Assert.Equal(0, transport.Calls.Count);
+            return Task.CompletedTask;
+        }));
+        Test("TMDB 面板：没有来源身份的父剧不当作同源预填", () => Run((vm, transport) =>
+        {
+            vm.SwitchForFixture(new EmbyItem { Id = "episode", Type = EmbyItemType.Episode, SeriesId = "series" },
+                new EmbyItem { Id = "series", Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "209867" } });
+            Assert.Null(vm.DanmakuSearchTmdb);
+            Assert.Equal(0, transport.Calls.Count);
+            return Task.CompletedTask;
+        }));
+        foreach (var isMovie in new[] { false, true })
+            Test($"TMDB 面板：显式编号覆盖当前条目且类型随输入 isMovie={isMovie}", () => Run(async (vm, transport) =>
+            {
+                vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+                transport.TmdbAnimeTitle = "Explicit work";
+                vm.SwitchForFixture(new EmbyItem
+                {
+                    Id = "movie",
+                    Name = "Current work",
+                    Type = EmbyItemType.Movie,
+                    ProviderIds = { ["Tmdb"] = "209867" }
+                });
+                var result = await vm.SearchDanmakuAsync("Current work", "7", null, null, DanmakuSource.DandanPlay,
+                    tmdb: new(123456, isMovie), preferCurrentTmdb: false).WaitAsync(Deadline);
+                Assert.Equal(1, result.Episodes.Count);
+                Assert.Equal(("123456", isMovie ? "1" : "0", "7"), transport.TmdbSearches.Single());
+                Assert.Equal(0, transport.Calls.Count(r => r.Query.Contains("anime=", StringComparison.Ordinal)));
+            }));
+        Test("TMDB 面板：用户清空已有编号后按当前标题搜索", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.DandanTitleMatch = ("Current work", "Current work", 10);
+            vm.SwitchForFixture(new EmbyItem
+            {
+                Id = "movie",
+                Name = "Current work",
+                Type = EmbyItemType.Movie,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            });
+            var result = await vm.SearchDanmakuAsync("Current work", "1", null, null, DanmakuSource.DandanPlay,
+                tmdb: null, preferCurrentTmdb: false).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal(0, transport.TmdbSearches.Count);
+            Assert.Equal(1, transport.Calls.Count(r => r.Query.Contains("anime=Current%20work", StringComparison.Ordinal)));
+        }));
+        Test("TMDB 面板：自部署调用忽略显式编号", () => Run(async (vm, transport) =>
+        {
+            vm.SwitchForFixture(new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie });
+            var result = await vm.SearchDanmakuAsync("New work", null, 2, new DanmakuAirDate(2024),
+                DanmakuSource.DanmuApi, tmdb: new(123456, true), preferCurrentTmdb: false).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal(0, transport.TmdbSearches.Count);
+            Assert.True(transport.Calls.All(r => !r.Query.Contains("tmdb", StringComparison.OrdinalIgnoreCase)));
+        }));
+        Test("合并搜索：两个来源都查询，候选各自带回来源", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.Both;
+            transport.TmdbAnimeTitle = "Dandan work";
+            vm.SwitchForFixture(new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie });
+            var batches = await vm.SearchDanmakuSourcesAsync("New work", "7", null, null, new(209867, true))
+                .WaitAsync(Deadline);
+            Assert.Equal(2, batches.Count);
+            Assert.Equal(DanmakuSource.DandanPlay, batches[0].Source);
+            Assert.Equal(40L, batches[0].Result.Episodes.Single().EpisodeId);
+            Assert.Equal(DanmakuSource.DanmuApi, batches[1].Source);
+            Assert.Equal(20L, batches[1].Result.Episodes.Single().EpisodeId);
+            Assert.Equal(("209867", "1", "7"), transport.TmdbSearches.Single());
+            Assert.Contains("弹弹play 按 TMDB 编号找到 1 个剧集", vm.DanmakuStatus);
+            Assert.Contains("danmu_api 找到 1 个剧集", vm.DanmakuStatus);
+            Assert.Contains("请选择与当前视频对应的一项", vm.DanmakuStatus);
+        }));
+        Test("合并搜索：一个来源失败时保留另一来源的候选并写明失败来源", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.Both;
+            transport.TmdbStatus = HttpStatusCode.TooManyRequests;
+            vm.SwitchForFixture(new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie });
+            var batches = await vm.SearchDanmakuSourcesAsync("New work", "7", null, null, new(209867, true))
+                .WaitAsync(Deadline);
+            Assert.Equal(1, batches.Count);
+            Assert.Equal(DanmakuSource.DanmuApi, batches[0].Source);
+            Assert.Contains("弹弹play：", vm.DanmakuStatus);
+            Assert.Contains("danmu_api 找到 1 个剧集", vm.DanmakuStatus);
+        }));
+        Test("合并搜索：单来源模式只查询这一个来源", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Dandan work";
+            vm.SwitchForFixture(new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie });
+            var batches = await vm.SearchDanmakuSourcesAsync("New work", null, null, null, new(209867, true))
+                .WaitAsync(Deadline);
+            Assert.Equal(1, batches.Count);
+            Assert.Equal(DanmakuSource.DandanPlay, batches[0].Source);
+            Assert.Equal(("209867", "1", ""), transport.TmdbSearches.Single());
+            Assert.Equal(0, transport.Calls.Count(r => r.Path == "/api/v2/search/anime"));
+            Assert.Contains("弹弹play 按 TMDB 编号找到 1 个剧集", vm.DanmakuStatus);
+        }));
+        Test("合并搜索：换片后合并结果不再回填", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.Both;
+            var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            transport.HoldSearch = () => { reached.TrySetResult(); return release.Task; };
+            vm.SwitchForFixture(new EmbyItem { Id = "old-movie", Name = "Old work", Type = EmbyItemType.Movie });
+            var search = vm.SearchDanmakuSourcesAsync("Original work", null, null, null, null);
+            await reached.Task.WaitAsync(Deadline);
+            vm.SwitchForFixture(new EmbyItem { Id = "new-movie", Name = "New work", Type = EmbyItemType.Movie });
+            release.TrySetResult();
+            Assert.Equal(0, (await search.WaitAsync(Deadline)).Count);
+        }));
         Test("Q-016 手动搜索官方：电影按 TMDB 编号和集数，不再发标题", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
@@ -598,22 +747,24 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 r.Path == "/api/v2/search/anime" && r.Host == "old-danmaku.invalid"
                 && r.Query.Contains("keyword=New%20work", StringComparison.Ordinal)));
         }));
-        Test("Q-016 手动搜索 danmu_api：季与年份筛选并显示首播日期", () => Run(async (vm, transport) =>
+        Test("Q-016 手动搜索 danmu_api：季与首播日期筛选并显示首播日期", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
             vm.SwitchForFixture(item);
-            var result = await vm.SearchDanmakuAsync("New work", null, 2, 2024, DanmakuSource.DanmuApi).WaitAsync(Deadline);
+            var result = await vm.SearchDanmakuAsync("New work", null, 2, new DanmakuAirDate(2024, 4, 7),
+                DanmakuSource.DanmuApi).WaitAsync(Deadline);
             Assert.Equal(1, result.Episodes.Count);
             Assert.Equal(2, result.Episodes[0].Season);
             Assert.Equal("2024-04-07", result.Episodes[0].AirDate);
             Assert.Equal(1, transport.Calls.Count(r =>
                 r.Path == "/api/v2/search/anime" && r.Query.Contains("season=2", StringComparison.Ordinal)));
         }));
-        Test("Q-016 手动搜索 danmu_api：播出年份不匹配时不保留结果", () => Run(async (vm, transport) =>
+        Test("Q-016 手动搜索 danmu_api：首播日期不匹配时不保留结果", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
             vm.SwitchForFixture(item);
-            var result = await vm.SearchDanmakuAsync("New work", null, null, 2025, DanmakuSource.DanmuApi).WaitAsync(Deadline);
+            var result = await vm.SearchDanmakuAsync("New work", null, null, new DanmakuAirDate(2025),
+                DanmakuSource.DanmuApi).WaitAsync(Deadline);
             Assert.Equal(0, result.Episodes.Count);
         }));
         Test("Q-016 手动搜索官方：改写标题后按输入标题搜索，不再用当前条目编号", () => Run(async (vm, transport) =>

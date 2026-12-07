@@ -49,12 +49,22 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private int DanmakuCandidatesVersion => _danmakuCandidatesVersion;
     internal AppSettings Settings { get; } = settings;
     internal bool DanmakuAvailable { get; set; } = true;
+    internal DanmakuMatchStore? DanmakuMatches { get; set; }
     internal string DanmakuStatus { get; set; } = "";
     internal int Generation { get => _generation; set => _generation = value; }
     internal int Pushes => _playback.Commands.Count(command =>
         command.Length > 2 && command[2] == MpvDanmaku.Begin);
     internal IReadOnlyList<string[]> Commands => _playback.Commands;
     internal bool Fetched => _danmakuFetched;
+    internal async Task WaitForDanmakuReadyAsync()
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (_danmakuFetched || DanmakuStatus.Contains("已保存的弹幕匹配无法加载", StringComparison.Ordinal)) return;
+            await Task.Delay(10).ConfigureAwait(true);
+        }
+        throw new TimeoutException("已保存的弹幕匹配既没有加载成功，也没有报告无法加载：" + DanmakuStatus);
+    }
     internal IReadOnlyList<DanmakuComment> Applied => _danmakuComments;
     internal IReadOnlyList<DandanPlayEpisode> Candidates => _danmakuCandidates;
     internal DandanPlayEpisode? CustomEpisode => _danmakuDanmuApiEpisode;
@@ -134,6 +144,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private sealed class SyntheticPlayback
     {
         internal bool IsPlaying { get; } = true;
+        internal bool PlayingWithSvp => false;
         internal long Generation { get; set; }
         internal long FileGeneration { get; set; }
         internal long? ActiveFileGeneration => FileGeneration;

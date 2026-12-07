@@ -1012,44 +1012,98 @@
   <data name="DanmakuPanel_Localization2.Text" xml:space="preserve">
     <value>两者合并会请求当前可用的来源，并消耗弹弹play 的共享额度。</value>
   </data>
+  <data name="DanmakuPanel_DandanSection.Text" xml:space="preserve">
+    <value>弹弹play</value>
+  </data>
+  <data name="DanmakuPanel_CustomSection.Text" xml:space="preserve">
+    <value>danmu_api</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.Header" xml:space="preserve">
+    <value>作品名称</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.PlaceholderText" xml:space="preserve">
+    <value>输入作品名称</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 作品名称</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.Header" xml:space="preserve">
+    <value>集数</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.PlaceholderText" xml:space="preserve">
+    <value>留空搜索全部</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 集数，留空搜索全部</value>
+  </data>
   <data name="DanmakuPanel_Localization3.Text" xml:space="preserve">
     <value>选择弹幕库</value>
   </data>
-  <data name="DanmakuPanel_SourceBox.Header" xml:space="preserve">
-    <value>搜索来源</value>
-  </data>
-  <data name="DanmakuPanel_SourceBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕搜索来源</value>
-  </data>
-  <data name="DanmakuPanel_TitleBox.PlaceholderText" xml:space="preserve">
+  <data name="DanmakuPanel_TitleBox.Header" xml:space="preserve">
     <value>作品名称</value>
   </data>
+  <data name="DanmakuPanel_TitleBox.PlaceholderText" xml:space="preserve">
+    <value>输入作品名称</value>
+  </data>
   <data name="DanmakuPanel_TitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕作品名称</value>
+    <value>弹弹play 作品名称</value>
   </data>
   <data name="DanmakuPanel_EpisodeBox.PlaceholderText" xml:space="preserve">
+    <value>留空搜索全部</value>
+  </data>
+  <data name="DanmakuPanel_EpisodeBox.Header" xml:space="preserve">
     <value>集数</value>
   </data>
   <data name="DanmakuPanel_EpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕集数，留空搜索全部</value>
+    <value>弹弹play 集数，留空搜索全部</value>
   </data>
   <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
     <value>季</value>
   </data>
   <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕季数，留空不限</value>
+    <value>danmu_api 季数，留空不限</value>
   </data>
   <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
-    <value>播出年份</value>
+    <value>首播日期 YYYY-MM-DD</value>
   </data>
   <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕播出年份，留空不限</value>
+    <value>danmu_api 首播日期，YYYY-MM-DD 或年份，留空不限</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.Header" xml:space="preserve">
+    <value>TMDB ID</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.PlaceholderText" xml:space="preserve">
+    <value>正整数编号</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>弹幕搜索 TMDB ID</value>
+  </data>
+  <data name="DanmakuPanel_TmdbHint.Text" xml:space="preserve">
+    <value>按当前条目的作品类型查询；电影不带集数。</value>
+  </data>
+  <data name="DanmakuPanel_MatchModeBox.Header" xml:space="preserve">
+    <value>匹配方式</value>
+  </data>
+  <data name="DanmakuPanel_MatchModeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>弹幕匹配方式</value>
+  </data>
+  <data name="DanmakuPanel_MatchByTitle.Content" xml:space="preserve">
+    <value>片名匹配</value>
+  </data>
+  <data name="DanmakuPanel_MatchByTmdb.Content" xml:space="preserve">
+    <value>TMDB ID 匹配</value>
+  </data>
+  <data name="DanmakuPanel_CustomSearchButton.Content" xml:space="preserve">
+    <value>搜索danmu_api</value>
+  </data>
+  <data name="DanmakuPanel_CustomResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 弹幕剧集搜索结果</value>
   </data>
   <data name="DanmakuPanel_SearchButton.Content" xml:space="preserve">
-    <value>搜索</value>
+    <value>搜索弹弹play</value>
   </data>
   <data name="DanmakuPanel_Results.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>弹幕剧集搜索结果</value>
+    <value>弹弹play 弹幕剧集搜索结果</value>
   </data>
   <data name="DanmakuPanel_LoadButton.Content" xml:space="preserve">
     <value>加载所选剧集的弹幕</value>

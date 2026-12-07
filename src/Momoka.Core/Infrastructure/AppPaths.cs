@@ -33,6 +33,9 @@ public sealed class AppPaths
     /// </summary>
     public string MoviePilotCalendarCacheFile => Path.Combine(Root, "cache", "moviepilot-calendar.json");
 
+    /// <summary>手动弹幕匹配的本地缓存；删掉只会让下次播放重新搜索，不是设置或身份。</summary>
+    public string DanmakuMatchCacheFile => Path.Combine(Root, "cache", "danmaku", "manual-matches.json");
+
     /// <summary>
     /// Where mpv keeps its compiled shader cache. It used to land in the mpv config directory via
     /// <c>gpu-shader-cache-dir="~~/cache/shaders_cache"</c>; with no config directory left, the client

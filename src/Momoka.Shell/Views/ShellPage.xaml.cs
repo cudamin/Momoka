@@ -990,6 +990,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     private void OnPlayerSettingsRequested(PlayerSettingsLink link) => ShowSettings(link.Category);
 
     private bool _danmakuDialogOpen;
+    private HostWindow.DialogFrontLease? _danmakuDialogFront;
 
     private async void OnQueueRequested(bool next)
     {
@@ -1009,22 +1010,47 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private async void OnDanmakuRequested()
     {
-        if (_danmakuDialogOpen || Root.XamlRoot is not { } root || !Player.ViewModel.DanmakuAvailable) return;
-        _danmakuDialogOpen = true;
-        _window?.Activate();
-        var panel = new DanmakuPanel();
-        panel.Attach(Player.ViewModel);
-        var dialog = new ContentDialog
+        if (_danmakuDialogOpen)
         {
-            XamlRoot = root,
-            Title = UiText.Translate("弹幕设置与匹配"),
-            Content = panel,
-            CloseButtonText = UiText.Translate("关闭对话框"),
-            DefaultButton = ContentDialogButton.Close,
-        };
-        try { await dialog.ShowAsync().AsTask().ConfigureAwait(true); }
+            try { _danmakuDialogFront?.Activate(); }
+            catch (Exception error) { Log.Warn(Category, "弹幕面板无法重新提到前台", error); }
+            return;
+        }
+        if (Root.XamlRoot is not { } root || !Player.ViewModel.DanmakuAvailable) return;
+        _danmakuDialogOpen = true;
+        DanmakuPanel? panel = null;
+        HostWindow.DialogFrontLease? front = null;
+        try
+        {
+            front = _window?.BringDialogToFront();
+            _danmakuDialogFront = front;
+            panel = new DanmakuPanel();
+            panel.Attach(Player.ViewModel);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                Title = UiText.Translate("弹幕设置与匹配"),
+                Content = panel,
+                CloseButtonText = UiText.Translate("关闭对话框"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            // 输入事件结束可能把焦点交回独占窗；只在这张弹窗仍持有前置作用域时再提一次。
+            var owner = front;
+            dialog.Opened += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                try { owner?.Activate(); }
+                catch (Exception error) { Log.Warn(Category, "弹幕面板无法再次提到前台", error); }
+            });
+            await dialog.ShowAsync().AsTask().ConfigureAwait(true);
+        }
         catch (Exception error) { Log.Warn(Category, "弹不出弹幕面板", error); }
-        finally { panel.Close(); _danmakuDialogOpen = false; }
+        finally
+        {
+            panel?.Close();
+            front?.Dispose();
+            if (ReferenceEquals(_danmakuDialogFront, front)) _danmakuDialogFront = null;
+            _danmakuDialogOpen = false;
+        }
     }
 
     private async Task ShowMediaInfoOverShellAsync()

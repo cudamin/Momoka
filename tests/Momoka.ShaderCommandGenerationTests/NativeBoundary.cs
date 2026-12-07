@@ -33,6 +33,8 @@ internal sealed class NativeBoundary
     internal Func<string, bool>? IsMappedFixtureResource { get; set; }
     internal Action? Shutdown { get; set; }
     internal Action<string>? BeforeRead { get; set; }
+    internal Action<string, string>? AfterWrite { get; set; }
+    internal string? RejectProperty { get; set; }
     internal string? Missing { get; set; }
     internal int DestroyCalls { get; set; }
     internal int SetAttempts { get; set; }
@@ -77,6 +79,10 @@ internal sealed class NativeBoundary
                 record.Result = result;
                 if (result >= 0) Values[arguments[1]] = arguments[2];
                 return result;
+            case "cycle" or "cycle-values" or "add" or "multiply"
+                when arguments.Length >= 2 && arguments[1] == "video-sync":
+                Commands.Add(new NativeCommand(File, [.. arguments]));
+                return Result?.Invoke(arguments) ?? 0;
             case "loadfile" when arguments.Length == 3 && arguments[2] == "replace"
                 && (new Uri(arguments[1]).Host == "r051.invalid" || IsMappedFixtureResource?.Invoke(arguments[1]) == true):
                 var load = new NativeCommand(File, [.. arguments]);
@@ -126,7 +132,7 @@ internal sealed class NativeBoundary
     internal void Write(string name, string value)
     {
         if (!InlineSwitch.PerFilmNames.Contains(name, StringComparer.Ordinal)
-            && !new[] { "start", "vid", "aid", "sid", "alang", "slang", "sub-files", "http-header-fields", "http-proxy", "force-media-title", "pause" }
+            && !new[] { "start", "vid", "aid", "sid", "alang", "slang", "sub-files", "http-header-fields", "http-proxy", "force-media-title", "pause", MpvDanmaku.CadenceBlockedProperty, MpvDanmaku.CadencePendingProperty }
                 .Contains(name, StringComparer.Ordinal))
         {
             ForbiddenCalls++;
@@ -137,6 +143,7 @@ internal sealed class NativeBoundary
         if (name == "http-proxy") Assert.Equal("", value, "本机能力地址必须清空原生代理");
         PropertyWrites.Add(name);
         if (name != "http-header-fields") Values[name] = value;
+        AfterWrite?.Invoke(name, value);
     }
 
     internal IReadOnlyList<string>? ShaderList()

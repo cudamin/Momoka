@@ -30,12 +30,12 @@
 
 | 操作 | 相对请求 | 本地读取 |
 | --- | --- | --- |
-| 手动搜索 | `GET api/v2/search/episodes?anime=<title>&v2=true[&episode=N]`；另取 `GET api/v2/search/anime?keyword=<title>[&season=<season>]` | 剧集行取 `animes[].animeTitle` 和 `episodes[].episodeId/episodeTitle`，最多 1000 条并保留 `HasMore`；`/search/anime` 按 `animeId` 合并 `startDate`，结果行显示季号与首播日期；年份在本地按 `startDate` 前四位过滤 |
+| 手动搜索 | `GET api/v2/search/episodes?anime=<title>&v2=true[&episode=N]`；另取 `GET api/v2/search/anime?keyword=<title>[&season=<season>]` | 剧集行取 `animes[].animeTitle` 和 `episodes[].episodeId/episodeTitle`，最多 1000 条并保留 `HasMore`；`/search/anime` 按 `animeId` 合并 `startDate`，结果行显示季号与首播日期；首播日期输入在本地按 `startDate` 过滤，完整日期或年份均可 |
 | 自动匹配 | `POST api/v2/match`，JSON `{ "fileName": "示例作品 (2024) S01E02" }` | `isMatched=true` 且 `matches[0]` 有正数 `episodeId`、非空 `animeTitle` |
 | 取弹幕 | `GET api/v2/comment/{episodeId}?withRelated=false&chConvert=0` | JSON `comments[].p/m`；沿用共同解析上限 |
 
 - `MatchAsync` 接受去首尾空白后的 2–200 字符且无控制字符的名字；正文只有 `fileName`，没有 `fileHash`、`fileSize`、`videoDuration` 或伪造哈希。`DanmakuMatchRules.MatchFileName` 用媒体元数据构造名字；匹配前置规则和年份回退见主技能。
-- 手动搜索固定按作品名称与集数，不发送 TMDB 编号；上游此版本没有编号搜索参数。手动搜索还会额外请求 `/search/anime`（填了季时带 `season`），按 `animeId` 合并剧集行并读取 `startDate`；播出年份不传给上游，客户端按 `startDate` 前四位本地过滤。弹弹play 官方来源的编号优先规则不适用于这里。
+- 手动搜索固定按作品名称与集数，不发送 TMDB 编号；上游此版本没有编号搜索参数。手动搜索还会额外请求 `/search/anime`（填了季时带 `season`），按 `animeId` 合并剧集行并读取 `startDate`；首播日期不传给上游，客户端按 `startDate` 本地过滤，面板打开时用当前电影或所属剧的首播日期作初值。弹弹play 官方来源的编号优先规则不适用于这里。
 - 上游 `matchAnime` 从 `fileName` 提取标题、年份、季集和可选平台偏好，并可能应用服务端标题映射。Momoka 对第 1 季及以后的单集都会自动请求，季号由 `MatchFileName` 的 `SxxExx` 携带；读取首个结果后，还会拒绝结果标题明确写出的集号与当前视频冲突；没有明确集号不当作反证。上游的跨季映射不改变这条集号核对规则。
 - `success=false`、非零/非法 `errorCode`、非法 JSON 都按协议失败处理。`isMatched=false` 或无有效首个结果是未匹配，不伪造候选。
 - 搜索响应的 `HasMore` 和截断必须保留；上游支持平台选择、收藏和远程映射，不代表 Momoka 提供这些界面或调用。

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -8,6 +9,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Danmaku;
+using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Mpv;
@@ -309,18 +311,37 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Danmaku.Enabled = true;
         fixture.Settings.Danmaku.Source = DanmakuSourceMode.Both;
         fixture.Settings.Danmaku.DanmuApiBaseUrl = "http://127.0.0.1:9321";
+        fixture.Settings.Danmaku.AutoMatch = false;
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"danmaku-panel-{width}"));
         paths.EnsureCreated();
-        using var client = new DandanPlayClient(fixture.Settings, Path.Combine(paths.Root, "cache"), new RejectNetwork());
+        using var transport = new DanmakuPanelSearchTransport();
+        using var client = new DandanPlayClient(fixture.Settings, Path.Combine(paths.Root, "cache"), transport,
+            credentials: new DanmakuProbeCredentials("offline-panel-app", "offline-panel-secret"));
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
         var playback = new PlaybackService(fixture.Session, fixture.Settings, () => throw new InvalidOperationException("离线面板不创建播放后端"),
             new PlaybackPlanner(fixture.Settings, shaders, paths.ShaderCacheDirectory, paths.ScreenshotDirectory), allowPlayback: false);
         var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
+        Field(playback, "_current", new DanmakuProbeHandle());
         vm.Connect();
+        Field(vm, "_nowPlaying", new EmbyItem
+        {
+            Type = EmbyItemType.Movie,
+            Name = "测试作品",
+            ProductionYear = 2020,
+            PremiereDate = new DateTimeOffset(2024, 4, 7, 0, 0, 0, TimeSpan.Zero),
+            ProviderIds = { ["Tmdb"] = "209867" }
+        });
         var panel = new DanmakuPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24), Width = width < 500 ? 300 : 440 };
         panel.Attach(vm);
-        var results = Get<ObservableCollection<DandanPlayEpisode>>(panel, "_results");
-        results.Add(new(230001, "测试作品：用于核对长标题与自动换行", "第 1 话 · 这只是离线夹具，不访问任何服务器"));
+        var dateBox = Get<TextBox>(panel, "DateBox");
+        var seasonBox = Get<TextBox>(panel, "SeasonBox");
+        Require(dateBox.Text == "2024-04-07", $"电影没有把首播日期自动填进 danmu_api 输入框：{dateBox.Text}");
+        Require(seasonBox.Visibility == Visibility.Collapsed && seasonBox.Text == "",
+            "电影仍显示或预填了季输入框");
+        var results = Get<ObservableCollection<DanmakuSearchHit>>(panel, "_dandanResults");
+        results.Add(new(new(230001, "测试作品：用于核对长标题与自动换行", "第 1 话 · 这只是离线夹具，不访问任何服务器"),
+            DanmakuSource.DandanPlay, ""));
+        Get<StackPanel>(panel, "DandanSearchSection").Visibility = Visibility.Visible;
         Get<ListView>(panel, "Results").Visibility = Visibility.Visible;
         vm.DanmakuStatus = "来源：弹弹play · 离线界面夹具；未开始播放、未发送网络请求。";
         _root.Children.Add(panel);
@@ -328,10 +349,10 @@ internal sealed partial class ShellNavigationProbe
         {
             ResizeProbeClient(width, 900);
             await LayoutAsync(panel);
+            Get<ComboBox>(panel, "MatchModeBox").SelectedIndex = 0;
+            await LayoutAsync(panel);
             RequireSearchRadius(Get<TextBox>(panel, "TitleBox"));
-            var sourceBox = Get<ComboBox>(panel, "SourceBox");
-            Require(sourceBox.Visibility == Visibility.Visible && sourceBox.Items.Count == 2,
-                "合并模式面板没有提供两个搜索来源");
+            await DanmakuPanelTmdbSearchAsync(panel, vm, transport, width);
             Require(!fixture.Settings.Danmaku.ShowInput && !vm.DanmakuInputVisible, "合并模式默认应隐藏发送栏");
             vm.ChangeDanmakuPreferences(settings => settings.ShowInput = true);
             Require(vm.DanmakuInputVisible, "合并模式开启输入栏后未显示发送栏");
@@ -404,6 +425,203 @@ internal sealed partial class ShellNavigationProbe
             finally { nextPanel.Close(); holder.Detach(); holder.Shutdown(); }
         }
         finally { panel.Close(); _root.Children.Remove(panel); await vm.ShutdownAsync(); }
+    }
+
+    private async Task DanmakuPanelTmdbSearchAsync(DanmakuPanel panel, PlayerViewModel vm,
+        DanmakuPanelSearchTransport transport, int width)
+    {
+        var tmdbRow = Get<Grid>(panel, "TmdbRow");
+        var tmdb = Get<TextBox>(panel, "TmdbIdBox");
+        var mode = Get<ComboBox>(panel, "MatchModeBox");
+        var title = Get<TextBox>(panel, "TitleBox");
+        var episode = Get<TextBox>(panel, "EpisodeBox");
+        var search = Get<Button>(panel, "SearchButton");
+        var results = Get<ListView>(panel, "Results");
+        var customTitle = Get<TextBox>(panel, "CustomTitleBox");
+        var customEpisode = Get<TextBox>(panel, "CustomEpisodeBox");
+        var customSearch = Get<Button>(panel, "CustomSearchButton");
+        var customResults = Get<ListView>(panel, "CustomResults");
+        var message = Get<TextBlock>(panel, "SessionMessage");
+        var dateBox = Get<TextBox>(panel, "DateBox");
+        var seasonBox = Get<TextBox>(panel, "SeasonBox");
+        Require(mode.Visibility == Visibility.Visible && mode.Items.Count == 2 && tmdb.Text == "209867",
+            "官方搜索没有匹配方式选择或没有预填当前电影的 TMDB ID");
+        Require(search.Content as string == "搜索弹弹play" && customSearch.Content as string == "搜索danmu_api"
+            && search.Visibility == Visibility.Visible && customSearch.Visibility == Visibility.Visible,
+            "合并模式没有给两个来源各一颗搜索按钮");
+        Require(customTitle.Visibility == Visibility.Visible && customTitle.Text == "测试作品",
+            "合并模式没有给 danmu_api 自己一栏可改的片名");
+        Require(results.Visibility == Visibility.Collapsed && customResults.Visibility == Visibility.Collapsed,
+            "还没搜索就显示了某个来源的结果区");
+        mode.SelectedIndex = 1;
+        await LayoutAsync(panel);
+        Require(tmdbRow.Visibility == Visibility.Visible && title.Visibility == Visibility.Collapsed
+            && customTitle.Visibility == Visibility.Visible && customTitle.Text == "测试作品",
+            "弹弹play 切到 TMDB 后没有收起自己的片名，或连 danmu_api 的片名一起收起了");
+        Require(episode.Visibility == Visibility.Collapsed && customEpisode.Visibility == Visibility.Collapsed,
+            "电影仍然显示集数输入");
+        Require(new TextBoxAutomationPeer(tmdb).GetName().Contains("TMDB ID", StringComparison.Ordinal),
+            "TMDB ID 输入框没有可访问名称");
+        Require(tmdb.Focus(FocusState.Keyboard), "TMDB ID 输入框无法取得键盘焦点");
+        episode.Text = "7";
+        customEpisode.Text = "7";
+
+        tmdb.Text = "209868";
+        await SearchAsync(search, results, 1);
+        var official = transport.Requests.Last(request => request.Host == "api.dandanplay.net");
+        Require(official.TmdbId == "209868" && official.TmdbType == "1" && official.Episode is null && official.Title is null,
+            "弹弹play 没有按 TMDB 编号和电影类型请求，或电影仍发送了集数");
+        Require(customResults.Visibility == Visibility.Collapsed, "只搜弹弹play 时自部署结果区被显示");
+        tmdb.StartBringIntoView();
+        await LayoutAsync(panel);
+        await SaveProbeScreenAsync($"player-danmaku-tmdb-{width}-screen.png");
+
+        customTitle.Text = "自部署测试作品";
+        await SearchAsync(customSearch, customResults, 1);
+        var custom = transport.Requests.Last(request => request.Host == "127.0.0.1"
+            && request.Path.EndsWith("/search/episodes", StringComparison.Ordinal));
+        Require(custom.Title == "自部署测试作品" && custom.TmdbId is null && custom.Episode is null,
+            "自部署来源没有按自己那栏的片名搜索或泄漏了 TMDB 编号");
+        Require(results.Visibility == Visibility.Visible && results.Items.Count == 1
+            && customResults.Visibility == Visibility.Visible && customResults.Items.Count == 1,
+            "两个来源的结果没有各占一栏，或后搜的一栏把前一栏清掉了");
+        // 面板自身在滚动区里；等 danmu_api 那一栏真的排出行高，再滚过去拍第二张，两张合起来才是两栏都可见。
+        await UntilAsync(() => customResults.ActualHeight > 0);
+        customResults.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+        await LayoutAsync(panel);
+        await LayoutAsync(panel);
+        await SaveProbeScreenAsync($"player-danmaku-both-{width}-screen.png");
+
+        foreach (var invalid in new[] { "", "abc", "0", "-1", "2147483648" })
+        {
+            var before = transport.Requests.Count;
+            tmdb.Text = invalid;
+            Invoke(search);
+            await LayoutAsync(panel);
+            await UntilAsync(() => message.Visibility == Visibility.Visible && message.Text.Contains("TMDB ID", StringComparison.Ordinal));
+            Require(transport.Requests.Count == before && search.IsEnabled, "无效 TMDB ID 仍发出请求或未恢复搜索按钮");
+        }
+
+        tmdb.Text = "209870";
+        mode.SelectedIndex = 0;
+        await LayoutAsync(panel);
+        Require(tmdbRow.Visibility == Visibility.Collapsed && title.Visibility == Visibility.Visible
+            && title.Text == "测试作品" && episode.Visibility == Visibility.Collapsed,
+            "片名匹配模式没有收起编号并恢复自己的片名，或电影仍显示集数");
+        await SearchAsync(search, results, 1);
+        var byTitle = transport.Requests.Last(request => request.Host == "api.dandanplay.net");
+        Require(byTitle.Title == "测试作品" && byTitle.TmdbId is null && byTitle.TmdbType is null && byTitle.Episode is null,
+            "片名匹配模式仍发送了隐藏的 TMDB 编号或电影集数");
+        title.StartBringIntoView();
+        await LayoutAsync(panel);
+        await SaveProbeScreenAsync($"player-danmaku-title-{width}-screen.png");
+
+        // 换成一集：两栏的集数都回来，TMDB 类型变成剧集，各自照常搜索。
+        Field(vm, "_nowPlaying", new EmbyItem
+        {
+            Type = EmbyItemType.Episode,
+            Name = "测试单集",
+            SeriesId = "series",
+            IndexNumber = 7,
+            ParentIndexNumber = 1,
+            PremiereDate = new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)
+        });
+        Field(vm, "_parent", new EmbyItem
+        {
+            Type = EmbyItemType.Series,
+            Id = "series",
+            Name = "测试剧",
+            PremiereDate = new DateTimeOffset(2024, 4, 7, 0, 0, 0, TimeSpan.Zero)
+        });
+        panel.Attach(vm);
+        await LayoutAsync(panel);
+        Require(dateBox.Text == "2024-04-07", $"单集没有从所属剧自动填首播日期：{dateBox.Text}");
+        Require(seasonBox.Visibility == Visibility.Visible, "播放电视剧时季输入框仍被电影规则收起");
+        Require(mode.SelectedIndex == 0 && tmdbRow.Visibility == Visibility.Collapsed,
+            "没有编号的条目没有回到片名匹配");
+        Require(episode.Visibility == Visibility.Visible && customEpisode.Visibility == Visibility.Visible,
+            "剧集条目没有在两栏都显示集数");
+        title.Text = "测试剧集";
+        episode.Text = "7";
+        customTitle.Text = "测试剧集自部署";
+        customEpisode.Text = "7";
+        mode.SelectedIndex = 1;
+        tmdb.Text = "209870";
+        await LayoutAsync(panel);
+        await SearchAsync(search, results, 1);
+        var seriesRequest = transport.Requests.Last(request => request.Host == "api.dandanplay.net");
+        Require(seriesRequest.TmdbId == "209870" && seriesRequest.TmdbType == "0" && seriesRequest.Episode == "7",
+            "剧集条目没有按剧集类型和集数请求");
+
+        vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.DanmuApi);
+        await UntilAsync(() => Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Collapsed);
+        Require(Get<StackPanel>(panel, "CustomSearchSection").Visibility == Visibility.Visible
+            && Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Collapsed,
+            "单来源 danmu_api 模式仍显示弹弹play 的搜索分区");
+        Require(Get<Grid>(panel, "SeasonDateRow").Visibility == Visibility.Visible
+            && customTitle.Visibility == Visibility.Visible,
+            "切到 danmu_api 后没有显示季与首播日期输入或丢失片名");
+        Require(customEpisode.Visibility == Visibility.Visible, "剧集条目在 danmu_api 下丢了集数");
+        await SearchAsync(customSearch, customResults, 1);
+        var customOnly = transport.Requests.Skip(transport.Requests.Count - 2).ToArray();
+        Require(customOnly.Length == 2 && customOnly.All(request => request.Host == "127.0.0.1"
+                && request.TmdbId is null && request.TmdbType is null)
+            && customOnly.Any(request => request.Path.EndsWith("/search/episodes", StringComparison.Ordinal)),
+            "自部署搜索没有使用标题或泄漏了隐藏的 TMDB 编号");
+        vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.Both);
+        await UntilAsync(() => mode.Visibility == Visibility.Visible);
+        Require(Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Visible
+            && Get<StackPanel>(panel, "CustomSearchSection").Visibility == Visibility.Visible,
+            "切回合并模式没有恢复两个搜索分区");
+        Require(tmdbRow.Visibility == Visibility.Visible && tmdb.Text == "209870" && title.Text == "测试剧集"
+            && customTitle.Text == "测试剧集自部署",
+            "切回合并模式丢失了任一栏的片名或 TMDB 草稿");
+        Require(transport.Writes == 0, "搜索夹具出现非 GET 写入");
+        File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, $"player-danmaku-tmdb-{width}.txt"),
+            "真实 TextBox/ComboBox 与 UIA 搜索按钮流程通过：弹弹play 与 danmu_api 各一栏输入与结果、片名与TMDB二选一、两栏互不覆盖、电影不显示也不发送集数、剧集按集数查、编号类型跟随条目、空及非法编号零请求、隐藏字段不参与请求、切源与草稿保留；匿名假 HTTP，无真实服务与播放。\n");
+
+        void Invoke(Button button) =>
+            ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+        async Task SearchAsync(Button button, ListView list, int expected)
+        {
+            var before = transport.Requests.Count;
+            Invoke(button);
+            await UntilAsync(() => button.IsEnabled && transport.Requests.Count > before
+                && list.Visibility == Visibility.Visible && list.Items.Count == expected);
+            await LayoutAsync(panel);
+        }
+    }
+
+    private sealed record DanmakuPanelSearchRequest(string Host, string Path, string? TmdbId, string? TmdbType, string? Title, string? Episode);
+
+    private sealed class DanmakuPanelSearchTransport : HttpMessageHandler
+    {
+        internal ConcurrentQueue<DanmakuPanelSearchRequest> Requests { get; } = new();
+        internal int Writes { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method != HttpMethod.Get)
+            {
+                Writes++;
+                throw new InvalidOperationException("弹幕搜索探针禁止非 GET 请求");
+            }
+            var uri = request.RequestUri!;
+            if (uri.Host is not ("api.dandanplay.net" or "127.0.0.1")
+                || !uri.AbsolutePath.StartsWith("/api/v2/search/", StringComparison.Ordinal))
+                throw new InvalidOperationException("弹幕搜索探针拒绝未知请求");
+            Requests.Enqueue(new(uri.Host, uri.AbsolutePath, Query(request, "tmdbId"), Query(request, "tmdbIdType"),
+                Query(request, "anime"), Query(request, "episode")));
+            return Task.FromResult(uri.AbsolutePath.EndsWith("/anime", StringComparison.Ordinal)
+                ? Json(new { success = true, errorCode = 0, animes = new[] { new { animeId = 23, startDate = "2024-04-07" } } })
+                : Json(new
+                {
+                    success = true,
+                    errorCode = 0,
+                    hasMore = false,
+                    animes = new[] { new { animeId = 23, animeTitle = "离线 TMDB 搜索结果",
+                        episodes = new[] { new { episodeId = 230001, episodeTitle = "第7话" } } } }
+                }));
+        }
     }
 
     /// <summary>

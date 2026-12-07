@@ -19,6 +19,7 @@ internal static partial class LibMpvNative
         throw new AssertionException("R051 禁止抓真实视频帧");
     internal static int mpv_set_property_string(IntPtr context, string name, string data)
     {
+        if (For(context).RejectProperty == name) return -12;
         For(context).Write(name, data);
         return 0;
     }

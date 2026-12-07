@@ -38,7 +38,7 @@ internal static class DanmakuClientLifetimeTests
         await using var client = new DandanPlayClient(settings,
             Path.Combine(Program.OutputRoot, "metadata-" + Guid.NewGuid().ToString("N")), transport);
         using var cancellation = new CancellationTokenSource();
-        var search = client.SearchAsync("Anonymous show", "2", filtered ? 2 : null, filtered ? 2024 : null,
+        var search = client.SearchAsync("Anonymous show", "2", filtered ? 2 : null, filtered ? new DanmakuAirDate(2024) : null,
             DanmakuSource.DanmuApi, cancellation.Token);
         try
         {

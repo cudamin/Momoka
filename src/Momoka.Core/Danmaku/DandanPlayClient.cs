@@ -57,14 +57,14 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
 
     public Task<DandanPlaySearchResult> SearchAsync(string title, string? episode, DanmakuSource source,
         CancellationToken cancellationToken = default) =>
-        SearchAsync(title, episode, season: null, year: null, source, cancellationToken);
+        SearchAsync(title, episode, season: null, airDate: null, source, cancellationToken);
 
     /// <summary>
     /// danmu_api 可按季筛选并返回作品首播日期：先取剧集列表，再用 /search/anime 的元数据按 animeId 合并。
-    /// 官方来源没有季筛选参数，季与年份只用于自部署来源。
+    /// 官方来源没有季筛选参数，季与首播日期只用于自部署来源。
     /// </summary>
     public async Task<DandanPlaySearchResult> SearchAsync(string title, string? episode,
-        int? season, int? year, DanmakuSource source, CancellationToken cancellationToken = default)
+        int? season, DanmakuAirDate? airDate, DanmakuSource source, CancellationToken cancellationToken = default)
     {
         title = title.Trim();
         if (title.Length is < 2 or > 120) throw new DandanPlayException("请输入 2～120 个字符的作品名称。");
@@ -72,7 +72,7 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         cancellationToken = operation.Token;
         if (source != DanmakuSource.DanmuApi)
             return await SearchCoreAsync(title, episode, source, tmdb: null, cancellationToken).ConfigureAwait(false);
-        return await SearchDanmuApiAsync(title, episode, season, year, cancellationToken).ConfigureAwait(false);
+        return await SearchDanmuApiAsync(title, episode, season, airDate, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -128,12 +128,12 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     }
 
     private async Task<DandanPlaySearchResult> SearchDanmuApiAsync(string title, string? episode,
-        int? season, int? year, CancellationToken cancellationToken)
+        int? season, DanmakuAirDate? airDate, CancellationToken cancellationToken)
     {
         if (season is < 0 or > 99)
             throw new DandanPlayException("季数必须是 0～99 的整数，留空可搜索全部季。");
-        if (year is < 1900 or > 2100)
-            throw new DandanPlayException("播出年份必须是 1900～2100 的整数，留空可搜索全部年份。");
+        if (airDate is { IsValid: false })
+            throw new DandanPlayException("首播日期必须是 1900～2100 年的有效日期。");
 
         var episodes = await SearchCoreAsync(title, episode, DanmakuSource.DanmuApi, tmdb: null, cancellationToken)
             .ConfigureAwait(false);
@@ -144,7 +144,7 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         {
             metadata = await SearchAnimeMetadataAsync(title, season, cancellationToken).ConfigureAwait(false);
         }
-        catch (DandanPlayException) when (season is null && year is null)
+        catch (DandanPlayException) when (season is null && airDate is null)
         {
             // 日期只用于展示；没有筛选要求时，元数据读取失败不阻断剧集列表。
             return new(episodes.Episodes.Select(episodeRow => episodeRow with
@@ -161,11 +161,11 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
             if (!byAnime.TryGetValue(episodeRow.AnimeId, out var anime))
             {
                 // 有筛选条件时无法核对这条结果；无筛选时保留原行，只是缺日期。
-                if (season is not null || year is not null) continue;
+                if (season is not null || airDate is not null) continue;
                 result.Add(episodeRow with { Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle) });
                 continue;
             }
-            if (year is { } requestedYear && !StartsInYear(anime.StartDate, requestedYear)) continue;
+            if (airDate is { } requestedAirDate && !requestedAirDate.Matches(anime.StartDate)) continue;
             result.Add(episodeRow with
             {
                 Season = season ?? DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
@@ -196,10 +196,6 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         }
         return result;
     }
-
-    private static bool StartsInYear(string value, int year) =>
-        value.Length >= 4 && int.TryParse(value.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
-        && parsed == year;
 
     private static string AirDateText(string value) =>
         value.Length >= 10 && value[4] == '-' && value[7] == '-' ? value[..10] : value;

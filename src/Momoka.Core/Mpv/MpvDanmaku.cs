@@ -23,13 +23,16 @@ public static class MpvDanmaku
     public const string Send = "momoka-danmaku-send";
     public const string Visibility = "momoka-danmaku-visibility";
     public const string Shown = "momoka-danmaku-shown";
+    public const string CadenceActiveProperty = "user-data/momoka-danmaku-cadence-active";
+    public const string CadenceBlockedProperty = "user-data/momoka-danmaku-cadence-blocked";
+    public const string CadencePendingProperty = "user-data/momoka-danmaku-cadence-pending";
 
     private static readonly JsonSerializerOptions WireJson = new()
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static string RenderOptions(DanmakuSettings settings, double delay) => JsonSerializer.Serialize(new
+    public static string RenderOptions(DanmakuSettings settings, double delay, bool preserveVideoSync = false) => JsonSerializer.Serialize(new
     {
         show = settings.Show,
         opacity = settings.Opacity,
@@ -42,6 +45,7 @@ public static class MpvDanmaku
         avoidSubtitles = settings.AvoidSubtitles,
         preventOverlap = settings.PreventOverlap,
         speedSyncPlayback = settings.SpeedSyncPlayback,
+        preserveVideoSync,
         fontFamily = settings.FontFamily,
         bold = settings.Bold,
         borderStyle = settings.BorderStyle,

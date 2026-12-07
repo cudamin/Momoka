@@ -14,10 +14,42 @@ local width, height = 1280, 720
 local physical_height, planned_font, planned_area = 720, 36, 360
 local speed_segments, playback_speed = {}, 1
 local media_clock
+local has_scrolling, display_cadence, cadence_suppressed = false, nil, false
+local display_fps, measured_fps, cadence_bad_since, cadence_next_check
 local maximum_duration = 16
 local timer, resize_timer, pending_resize
 local resize_quiet_seconds, resize_max_seconds = 0.15, 0.5
 local render
+local draw_pending, draw_busy, draw_failed, shutting_down
+local submit_draw
+
+-- Native overlay:update is synchronous. One bounded asynchronous request lets the
+-- animation clock keep its cadence; while busy retain only the latest draw/removal.
+submit_draw = function(retry)
+    if shutting_down or draw_busy or not draw_pending then return end
+    local request = draw_pending
+    draw_pending, draw_busy = nil, true
+    mp.command_native_async(request, function(success, _, failure)
+        draw_busy = false
+        if not success and not draw_failed then mp.msg.warn('Danmaku overlay rejected: ' .. tostring(failure)) end
+        draw_failed = not success
+        if not success and request.format == 'none' and not draw_pending and not retry and not shutting_down then
+            -- Clear stops the timer, so a transient removal failure has no later frame
+            -- to repair it. Retry once; a queued successor always takes precedence.
+            draw_pending = request
+            submit_draw(true)
+            return
+        end
+        submit_draw()
+    end)
+end
+
+local function draw_overlay(remove)
+    if shutting_down then return end
+    draw_pending = {name = 'osd-overlay', id = overlay.id, format = remove and 'none' or 'ass-events',
+        data = remove and '' or overlay.data, res_x = overlay.res_x or 0, res_y = overlay.res_y or 0, z = overlay.z}
+    submit_draw()
+end
 
 local function finite(value)
     return type(value) == 'number' and value == value and value ~= math.huge and value ~= -math.huge
@@ -70,6 +102,77 @@ local function advancing()
     return not mp.get_property_native('pause', false)
         and not mp.get_property_native('paused-for-cache', false)
         and not mp.get_property_native('core-idle', false)
+end
+
+local function cadence_flag(name)
+    -- mpv_set_property_string stores user-data flags as strings; Lua's 'no' is truthy.
+    local value = mp.get_property_native('user-data/momoka-danmaku-cadence-' .. name, false)
+    return value == true or value == 'yes' or value == 'true' or value == 1 or value == '1'
+end
+
+local function release_display_cadence()
+    -- The host is committing a user timing choice. Keep restoration ownership
+    -- until its success/failure is known, even if clear stops the drawing timer.
+    if cadence_flag('pending') then return end
+    local owned = display_cadence
+    display_cadence, cadence_bad_since, cadence_next_check = nil, nil, nil
+    if owned and not cadence_flag('blocked')
+        and mp.get_property('video-sync') == owned.applied then
+        mp.set_property('video-sync', owned.original)
+    end
+    if owned then mp.set_property_native('user-data/momoka-danmaku-cadence-active', false) end
+end
+
+local function check_display_cadence()
+    if cadence_flag('pending') then return end
+    if not display_cadence or not advancing() then cadence_bad_since = nil; return end
+    -- A stale/remote Present clock can report 60 Hz but actually wait hundreds of ms.
+    -- Do not let a temporary OSD policy slow the film down in that environment.
+    local now = mp.get_time()
+    if not cadence_next_check or now >= cadence_next_check then
+        -- estimated-display-fps does not reliably send change notifications on every VO.
+        display_fps = mp.get_property_number('display-fps')
+        measured_fps = mp.get_property_number('estimated-display-fps')
+        cadence_next_check = now + 0.5
+    end
+    local bad = finite(display_fps) and finite(measured_fps) and display_fps >= 24
+        and measured_fps > 0 and math.abs(measured_fps - display_fps) / display_fps > 0.25
+    if not bad then cadence_bad_since = nil; return end
+    cadence_bad_since = cadence_bad_since or now
+    if now - cadence_bad_since < 1 then return end
+    cadence_suppressed = true
+    release_display_cadence()
+    mp.msg.warn('Danmaku display cadence unavailable; restored the original video clock')
+end
+
+local function sync_display_cadence()
+    if cadence_flag('pending') then return end
+    local mode = mp.get_property('video-sync', 'audio')
+    if display_cadence and mode ~= display_cadence.applied then
+        -- A menu, profile or another owner changed timing. Keep that choice for this file.
+        display_cadence, cadence_suppressed = nil, true
+        mp.set_property_native('user-data/momoka-danmaku-cadence-active', false)
+    end
+    local wanted = loaded and options.show and has_scrolling
+        and not options.preserveVideoSync
+        and not cadence_flag('blocked')
+        and not mp.get_property_native('interpolation', false)
+    if wanted then
+        for _, filter in ipairs(mp.get_property_native('vf', {})) do
+            if filter.name == 'vapoursynth' or filter.label == 'svp' then wanted = false; break end
+        end
+    end
+    if not wanted then release_display_cadence(); return end
+    if display_cadence or cadence_suppressed or mode ~= 'audio' then return end
+    -- mpv 270367e8af playloop.c handle_osd_redraw defers ordinary playback OSD
+    -- to video frames. Display-sync repeats redraw the OSD at display cadence.
+    -- vdrop retains the audio clock, including passthrough; do not enable interpolation
+    -- or override an existing display-sync / SVP policy. This is temporary, not a preference.
+    local applied = 'display-vdrop'
+    if mp.set_property('video-sync', applied) and mp.get_property('video-sync') == applied then
+        display_cadence = {original = mode, applied = applied}
+        mp.set_property_native('user-data/momoka-danmaku-cadence-active', true)
+    end
 end
 
 local function media_position()
@@ -144,6 +247,7 @@ end
 
 local function rebuild()
     local layout_count = 0
+    has_scrolling = false
     local font = font_size()
     local glyph_height = font_extent(font)
     local line = glyph_height + (options.densityMode == 1 and 2 or 8)
@@ -234,6 +338,7 @@ local function rebuild()
                 reuse[kind] = reuse[kind] + 1
             end
             if chosen then
+                has_scrolling = has_scrolling or comment.mode == 1
                 comment.escaped_text = comment.escaped_text or escape(comment.text)
                 layout_count = layout_count + 1
                 local entry = layout[layout_count] or {}
@@ -251,6 +356,7 @@ local function rebuild()
         end
     end
     for index = #layout, layout_count + 1, -1 do layout[index] = nil end
+    sync_display_cadence()
 end
 
 local function cancel_resize()
@@ -315,8 +421,9 @@ local function lower_bound(time)
 end
 
 render = function(force_resize)
+    check_display_cadence()
     local position = media_position()
-    if not loaded or not options.show or not finite(position) then overlay:remove(); return end
+    if not loaded or not options.show or not finite(position) then draw_overlay(true); return end
     local virtual_width, canvas_height = virtual_canvas_width()
     if not virtual_width then return end
     if force_resize == true then
@@ -326,7 +433,7 @@ render = function(force_resize)
             rebuild()
         end
     else request_resize(virtual_width, canvas_height) end
-    if #layout == 0 then overlay:remove(); return end
+    if #layout == 0 then draw_overlay(true); return end
     -- Follow the canvas immediately; keep lane planning until 150 ms quiet (at most 500 ms per batch).
     -- Seeking and new/configured transfers bypass that delay; no full scan is needed for an ordinary seek.
     height = 720
@@ -369,11 +476,12 @@ render = function(force_resize)
         end
     end
     overlay.res_x, overlay.res_y, overlay.data = virtual_width, height, table.concat(ass, '\n')
-    overlay:update()
+    draw_overlay(false)
 end
 
 local function sync_timer()
     if not timer then return end
+    sync_display_cadence()
     if loaded and options.show and #layout > 0 and advancing() then timer:resume()
     else timer:kill() end
     render()
@@ -381,10 +489,12 @@ end
 
 local function reset(preserve_clock)
     cancel_resize()
+    if preserve_clock ~= true then release_display_cadence() end
     comments, layout, transfer = {}, {}, nil
+    has_scrolling = false
     if preserve_clock ~= true then speed_segments, media_clock = {}, nil end
     options.show = false
-    overlay:remove()
+    draw_overlay(true)
     if timer then timer:kill() end
 end
 
@@ -419,7 +529,8 @@ mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
         avoidSubtitles = value.avoidSubtitles == true, preventOverlap = value.preventOverlap ~= false,
         speedSyncPlayback = value.speedSyncPlayback ~= false, fontFamily = font_family(value.fontFamily),
         bold = value.bold == true, borderStyle = (value.borderStyle == 1 or value.borderStyle == 2) and value.borderStyle or 0,
-        densityMode = (value.densityMode == 1 or value.densityMode == 2) and value.densityMode or 0}
+        densityMode = (value.densityMode == 1 or value.densityMode == 2) and value.densityMode or 0,
+        preserveVideoSync = value.preserveVideoSync == true}
     if not preserve_clock then reset_speed_clock() end
 end)
 
@@ -460,6 +571,7 @@ mp.register_script_message('momoka-danmaku-clear', function(file, id)
     if tonumber(file) == serial and finite(number) and number >= highest_transfer then
         highest_transfer = number
         reset(true)
+        release_display_cadence()
     end
 end)
 
@@ -467,7 +579,9 @@ timer = mp.add_periodic_timer(1 / 60, render)
 timer:kill()
 local function sync_refresh_rate()
     local fps = mp.get_property_number('display-fps')
-    if not finite(fps) or fps < 24 then fps = mp.get_property_number('estimated-display-fps') end
+    display_fps, measured_fps = fps, mp.get_property_number('estimated-display-fps')
+    check_display_cadence()
+    if not finite(fps) or fps < 24 then fps = measured_fps end
     if not finite(fps) or fps < 24 then fps = 60 end
     local interval = 1 / math.min(fps, 144)
     if math.abs(timer.timeout - interval) < 0.000001 then return end
@@ -477,6 +591,10 @@ local function sync_refresh_rate()
 end
 mp.observe_property('display-fps', 'number', sync_refresh_rate)
 mp.observe_property('estimated-display-fps', 'number', sync_refresh_rate)
+for _, property in ipairs({'video-sync', 'interpolation', 'vf', 'user-data/momoka-danmaku-cadence-blocked',
+    'user-data/momoka-danmaku-cadence-pending'}) do
+    mp.observe_property(property, 'native', sync_display_cadence)
+end
 mp.observe_property('speed', 'number', function()
     local value = current_speed()
     local position = media_position()
@@ -510,7 +628,16 @@ mp.register_event('seek', function()
     render(true)
 end)
 mp.register_event('playback-restart', function() media_clock = nil; sync_timer() end)
-mp.register_event('start-file', function() serial = serial + 1; highest_transfer = 0; loaded = false; reset() end)
+mp.register_event('start-file', function()
+    shutting_down = false
+    serial = serial + 1; highest_transfer = 0; loaded = false; reset(); cadence_suppressed = false
+    -- A file boundary retires any host transaction that deferred the old release.
+    -- Discard its restore right before unblocking observers for the successor.
+    display_cadence, cadence_bad_since, cadence_next_check = nil, nil, nil
+    mp.set_property_native('user-data/momoka-danmaku-cadence-active', false)
+    mp.set_property_native('user-data/momoka-danmaku-cadence-pending', false)
+    mp.set_property_native('user-data/momoka-danmaku-cadence-blocked', false)
+end)
 mp.register_event('file-loaded', function()
     -- 启动装配晚于 start-file 时序号可能还是 0；宿主契约只接受正整数。
     serial = math.max(serial, 1)
@@ -518,7 +645,13 @@ mp.register_event('file-loaded', function()
     announce_ready()
 end)
 mp.register_event('end-file', function() loaded = false; reset() end)
-mp.register_event('shutdown', reset)
+mp.register_event('shutdown', function()
+    shutting_down, draw_pending = true, nil
+    loaded = false
+    reset()
+    -- Do not leave final cleanup waiting on a callback after this client exits.
+    overlay:remove()
+end)
 
 -- 脚本比文件打开更晚才跑到这里时（旧装载路径、宿主重装或顺序变化），start-file 已经错过，
 -- 不会有下一次 file-loaded 来补。按播放器当前状态补一次初始化，主动把文件序号交给宿主。
