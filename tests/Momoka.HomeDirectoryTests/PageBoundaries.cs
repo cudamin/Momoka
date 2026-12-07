@@ -75,7 +75,7 @@ namespace Momoka.Shell.Views
     {
         internal HomePage(HomeRequest request) => Request = request;
         public HomeRequest Request { get; }
-        public void Release() { }
+        public void Release() => _released = true;
     }
     internal sealed class LibraryPage;
     internal sealed class MusicLibraryPage;
