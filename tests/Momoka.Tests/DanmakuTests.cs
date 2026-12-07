@@ -13,7 +13,7 @@ namespace Momoka.Tests;
 
 internal static class DanmakuTests
 {
-    private const string Search = """{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","episodes":[{"episodeId":230001,"episodeTitle":"第1话"},{"episodeId":230002,"episodeTitle":"第2话"}]}]}""";
+    private const string Search = """{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07","episodes":[{"episodeId":230001,"episodeTitle":"第1话"},{"episodeId":230002,"episodeTitle":"第2话"}]}]}""";
     private const string Comments = """{"count":3,"comments":[{"p":"12.5,1,16777215,user","m":"滚动测试"},{"p":"1,5,255,user","m":"顶部测试"},{"p":"2,4,16777215,user","m":"底部测试"}]}""";
 
     internal static void Register()
@@ -979,17 +979,59 @@ internal static class DanmakuTests
             fixture.Transport.Response = _ => Reply(Search);
             var result = fixture.Client.SearchAsync("测试作品", "1", DanmakuSource.DanmuApi).GetAwaiter().GetResult();
             Assert.Equal(2, result.Episodes.Count);
-            var request = fixture.Transport.Requests.Single();
+            foreach (var episode in result.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
+            Assert.Equal(2, fixture.Transport.Requests.Count);
+            var request = fixture.Transport.Requests[0];
             Assert.Equal("danmu.test", request.Uri.Host);
             Assert.Equal(9321, request.Uri.Port);
             Assert.Equal("/api/v2/search/episodes", request.Uri.AbsolutePath);
             Assert.Contains(Uri.EscapeDataString("测试作品"), request.Uri.Query);
             Assert.Contains("&episode=1", request.Uri.Query);
-            Assert.False(request.Headers.ContainsKey("X-AppId"));
-            Assert.False(request.Headers.ContainsKey("X-Timestamp"));
-            Assert.False(request.Headers.ContainsKey("X-Signature"));
-            Assert.False(request.Headers.ContainsKey("Authorization"));
-            Assert.DoesNotContain("fixture-secret", request.Uri.AbsoluteUri);
+            var metadata = fixture.Transport.Requests[1];
+            Assert.Equal("/api/v2/search/anime", metadata.Uri.AbsolutePath);
+            Assert.Contains("keyword=" + Uri.EscapeDataString("测试作品"), metadata.Uri.Query);
+            foreach (var entry in fixture.Transport.Requests)
+            {
+                Assert.False(entry.Headers.ContainsKey("X-AppId"));
+                Assert.False(entry.Headers.ContainsKey("X-Timestamp"));
+                Assert.False(entry.Headers.ContainsKey("X-Signature"));
+                Assert.False(entry.Headers.ContainsKey("Authorization"));
+                Assert.DoesNotContain("fixture-secret", entry.Uri.AbsoluteUri);
+            }
+        }));
+
+        Test("danmu_api：按季筛选并带回首播日期", () => InFixture(fixture =>
+        {
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
+                ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
+                : Reply(Search);
+            var result = fixture.Client.SearchAsync("测试作品", "1", 2, 2024, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, result.Episodes.Count);
+            foreach (var episode in result.Episodes)
+            {
+                Assert.Equal(2, episode.Season);
+                Assert.Equal("2024-04-07", episode.AirDate);
+            }
+            var metadata = fixture.Transport.Requests.Single(request => request.Uri.AbsolutePath == "/api/v2/search/anime");
+            Assert.Contains("keyword=" + Uri.EscapeDataString("测试作品"), metadata.Uri.Query);
+            Assert.Contains("season=2", metadata.Uri.Query);
+        }));
+
+        Test("danmu_api：播出年份按 startDate 过滤", () => InFixture(fixture =>
+        {
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
+                ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
+                : Reply(Search);
+            var mismatch = fixture.Client.SearchAsync("测试作品", null, null, 2025, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(0, mismatch.Episodes.Count);
+            var match = fixture.Client.SearchAsync("测试作品", null, null, 2024, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, match.Episodes.Count);
+            foreach (var episode in match.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
         }));
 
         Test("danmu_api：弹幕不签名，缓存按来源与地址隔离", () => InFixture(fixture =>
@@ -1065,13 +1107,17 @@ internal static class DanmakuTests
             danmaku.ProtectedDanmuApiToken = "";
             Assert.True(DanmakuSourceRules.IsSourceReady(fixture.Settings, DanmakuSource.DanmuApi));
             fixture.Client.SearchAsync("测试", null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
-            var requestAfterClear = fixture.Transport.Requests.Single();
+            var requestAfterClear = fixture.Transport.Requests[0];
             Assert.Equal("/api/v2/search/episodes", requestAfterClear.Uri.AbsolutePath);
             Assert.DoesNotContain(sentinel, requestAfterClear.Uri.AbsoluteUri);
             Assert.False(requestAfterClear.Headers.ContainsKey("Authorization"));
-            var file = Directory.GetFiles(fixture.Cache).Single();
-            Assert.DoesNotContain(sentinel, Path.GetFileName(file));
-            Assert.DoesNotContain(sentinel, File.ReadAllText(file));
+            var files = Directory.GetFiles(fixture.Cache);
+            Assert.Equal(2, files.Length);
+            foreach (var file in files)
+            {
+                Assert.DoesNotContain(sentinel, Path.GetFileName(file));
+                Assert.DoesNotContain(sentinel, File.ReadAllText(file));
+            }
         }));
 
         Test("danmu_api：401、403、404、限额与5xx只给来源提示，不回显正文", () => InFixture(fixture =>

@@ -1012,6 +1012,18 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_EpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Danmaku episode; leave blank to search all</value>
   </data>
+  <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
+    <value>Season</value>
+  </data>
+  <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Danmaku season; leave blank for all</value>
+  </data>
+  <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
+    <value>Air year</value>
+  </data>
+  <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Danmaku air year; leave blank for all</value>
+  </data>
   <data name="DanmakuPanel_SearchButton.Content" xml:space="preserve">
     <value>Search</value>
   </data>

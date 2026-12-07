@@ -9,7 +9,8 @@ public sealed record DandanPlaySearchResult(IReadOnlyList<DandanPlayEpisode> Epi
 }
 
 public sealed record DanmakuComment(double Time, int Mode, int Color, string Text);
-public sealed record DandanPlayEpisode(long EpisodeId, string AnimeTitle, string EpisodeTitle)
+public sealed record DandanPlayEpisode(long EpisodeId, string AnimeTitle, string EpisodeTitle,
+    long AnimeId = 0, int? Season = null, string? AirDate = null)
 {
     public string Label => $"{AnimeTitle} · {EpisodeTitle}";
 }

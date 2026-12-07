@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Data;
+using Momoka.Shell.Localization;
 
 namespace Momoka.Shell.Views;
 
@@ -15,6 +16,26 @@ public sealed class EmptyTextToCollapsedConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language) =>
         string.IsNullOrWhiteSpace(value as string) ? Visibility.Collapsed : Visibility.Visible;
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>弹幕结果的季号按界面语言显示；没有季号时返回空串。</summary>
+public sealed class DanmakuSeasonTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        value is int season ? UiText.Format("第 {0} 季", season) : "";
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>只有结果带季号时才显示季号这一格。</summary>
+public sealed class DanmakuSeasonVisibilityConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language) =>
+        value is int ? Visibility.Visible : Visibility.Collapsed;
 
     public object ConvertBack(object value, Type targetType, object parameter, string language) =>
         throw new NotSupportedException();

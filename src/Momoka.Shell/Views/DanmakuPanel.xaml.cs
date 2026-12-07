@@ -60,6 +60,8 @@ public sealed partial class DanmakuPanel : UserControl
         DataContext = viewModel;
         TitleBox.Text = viewModel.DanmakuSearchTitle;
         EpisodeBox.Text = viewModel.DanmakuSearchEpisode;
+        SeasonBox.Text = viewModel.DanmakuSearchSeason;
+        DateBox.Text = "";
         SeedSources(viewModel);
         Seed();
     }
@@ -84,6 +86,7 @@ public sealed partial class DanmakuPanel : UserControl
         ShowToggle.Visibility = Visibility.Collapsed;
         TitleBox.Visibility = Visibility.Collapsed;
         EpisodeBox.Visibility = Visibility.Collapsed;
+        SeasonDateRow.Visibility = Visibility.Collapsed;
         SettingsButton.Visibility = Visibility.Collapsed;
         Appearance.Visibility = Visibility.Collapsed;
         SourceModeSection.Visibility = Visibility.Collapsed;
@@ -167,6 +170,22 @@ public sealed partial class DanmakuPanel : UserControl
     private async void OnSearch(object sender, RoutedEventArgs e)
     {
         if (!Current() || _viewModel is null) return;
+        SessionMessage.Visibility = Visibility.Collapsed;
+        int? season = null;
+        int? year = null;
+        if (_searchSource == DanmakuSource.DanmuApi)
+        {
+            if (!TryOptionalNumber(SeasonBox.Text, 0, 99, out season))
+            {
+                SearchMessage("季数请输入 0～99 的整数，留空表示不限。");
+                return;
+            }
+            if (!TryOptionalNumber(DateBox.Text, 1900, 2100, out year))
+            {
+                SearchMessage("播出年份请输入 1900～2100 的整数，留空表示不限。");
+                return;
+            }
+        }
         CancelPanelSearch();
         var cancellation = new CancellationTokenSource();
         _searchCancellation = cancellation;
@@ -176,7 +195,7 @@ public sealed partial class DanmakuPanel : UserControl
         SearchButton.IsEnabled = false;
         try
         {
-            var matches = await _viewModel.SearchDanmakuAsync(TitleBox.Text, EpisodeBox.Text.Trim(), source, cancellation.Token).ConfigureAwait(true);
+            var matches = await _viewModel.SearchDanmakuAsync(TitleBox.Text, EpisodeBox.Text.Trim(), season, year, source, cancellation.Token).ConfigureAwait(true);
             if (request != _searchRequest || !Current() || connectionVersion != _viewModel.DanmakuConnectionVersion) return;
             _results.Clear();
             _resultsSource = source;
@@ -190,6 +209,21 @@ public sealed partial class DanmakuPanel : UserControl
             cancellation.Dispose();
             if (!_closed && request == _searchRequest) SearchButton.IsEnabled = true;
         }
+    }
+
+    private void SearchMessage(string message)
+    {
+        SessionMessage.Text = message;
+        SessionMessage.Visibility = Visibility.Visible;
+    }
+
+    private static bool TryOptionalNumber(string? text, int minimum, int maximum, out int? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        if (!int.TryParse(text.Trim(), out var parsed) || parsed < minimum || parsed > maximum) return false;
+        value = parsed;
+        return true;
     }
 
     private void OnResultSelected(object sender, SelectionChangedEventArgs e) =>
@@ -219,7 +253,11 @@ public sealed partial class DanmakuPanel : UserControl
             SearchButton.Content = sources.Count > 0 ? $"搜索{sources[0].Label}" : "搜索";
         }
         finally { _sourceSeeding = false; }
+        UpdateSearchFieldVisibility();
     }
+
+    private void UpdateSearchFieldVisibility() =>
+        SeasonDateRow.Visibility = _searchSource == DanmakuSource.DanmuApi ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -233,6 +271,7 @@ public sealed partial class DanmakuPanel : UserControl
         _results.Clear();
         Results.Visibility = Visibility.Collapsed;
         LoadButton.Visibility = Visibility.Collapsed;
+        UpdateSearchFieldVisibility();
     }
 
     private void CancelPanelSearch()
@@ -308,6 +347,7 @@ public sealed partial class DanmakuPanel : UserControl
             }
         }
         finally { _sourceSeeding = false; }
+        UpdateSearchFieldVisibility();
         _results.Clear();
         foreach (var candidate in candidates) _results.Add(candidate);
         _resultsSource = _viewModel.DanmakuCandidatesSource;

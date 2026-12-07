@@ -220,6 +220,116 @@ internal static class DanmakuAutoMatchOwnershipTests
             Assert.True(vm.Fetched);
             Assert.Equal(2, vm.Applied.Count);
         }));
+        Test("Q-016 手动搜索官方：电影按 TMDB 编号和集数，不再发标题", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Localized work";
+            var item = new EmbyItem
+            {
+                Id = "movie",
+                Name = "本地译名",
+                Type = EmbyItemType.Movie,
+                ProductionYear = 2025,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            vm.SwitchForFixture(item);
+            var result = await vm.SearchDanmakuAsync("本地译名", "2", DanmakuSource.DandanPlay).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal(("209867", "1", "2"), transport.TmdbSearches.Single());
+            Assert.Equal(0, transport.Calls.Count(r => r.Query.Contains("anime=", StringComparison.Ordinal)));
+            Assert.Contains("TMDB", vm.DanmakuStatus);
+        }));
+        Test("Q-016 手动搜索官方：单集用所属剧 TMDB 编号和集数", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Localized work";
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "Episode title",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "本地剧名",
+                ParentIndexNumber = 1,
+                IndexNumber = 2
+            };
+            source.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            var result = await vm.SearchDanmakuAsync("本地剧名", "2", DanmakuSource.DandanPlay).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal(("209867", "0", "2"), transport.TmdbSearches.Single());
+            Assert.Equal(0, transport.Calls.Count(r => r.Query.Contains("anime=", StringComparison.Ordinal)));
+            Assert.Equal(0, transport.Calls.Count(r => r.Host == "fixture-media.invalid"));
+        }));
+        Test("Q-016 手动搜索官方：没有 TMDB 编号时回退标题与集数", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            vm.SwitchForFixture(item);
+            await vm.SearchDanmakuAsync("New work", "2", DanmakuSource.DandanPlay).WaitAsync(Deadline);
+            Assert.Equal(0, transport.TmdbSearches.Count);
+            Assert.Equal(1, transport.Calls.Count(r =>
+                r.Query.Contains("anime=New%20work", StringComparison.Ordinal)
+                && r.Query.Contains("episode=2", StringComparison.Ordinal)));
+        }));
+        Test("Q-016 手动搜索官方：TMDB 编号没有结果也不改发标题", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            var item = new EmbyItem
+            {
+                Id = "movie",
+                Name = "本地译名",
+                Type = EmbyItemType.Movie,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            vm.SwitchForFixture(item);
+            var result = await vm.SearchDanmakuAsync("本地译名", null, DanmakuSource.DandanPlay).WaitAsync(Deadline);
+            Assert.Equal(0, result.Episodes.Count);
+            Assert.Equal(1, transport.TmdbSearches.Count);
+            Assert.Equal(0, transport.Calls.Count(r => r.Query.Contains("anime=", StringComparison.Ordinal)));
+            Assert.Contains("TMDB", vm.DanmakuStatus);
+        }));
+        Test("Q-016 手动搜索 danmu_api：仍按标题与集数，不发 TMDB", () => Run(async (vm, transport) =>
+        {
+            var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            vm.SwitchForFixture(item);
+            var result = await vm.SearchDanmakuAsync("New work", null, DanmakuSource.DanmuApi).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal("2024-04-07", result.Episodes[0].AirDate);
+            Assert.Equal(0, transport.TmdbSearches.Count);
+            Assert.Equal(1, transport.Calls.Count(r =>
+                r.Path == "/api/v2/search/episodes" && r.Host == "old-danmaku.invalid"
+                && r.Query.Contains("anime=New%20work", StringComparison.Ordinal)));
+            Assert.Equal(1, transport.Calls.Count(r =>
+                r.Path == "/api/v2/search/anime" && r.Host == "old-danmaku.invalid"
+                && r.Query.Contains("keyword=New%20work", StringComparison.Ordinal)));
+        }));
+        Test("Q-016 手动搜索 danmu_api：季与年份筛选并显示首播日期", () => Run(async (vm, transport) =>
+        {
+            var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            vm.SwitchForFixture(item);
+            var result = await vm.SearchDanmakuAsync("New work", null, 2, 2024, DanmakuSource.DanmuApi).WaitAsync(Deadline);
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.Equal(2, result.Episodes[0].Season);
+            Assert.Equal("2024-04-07", result.Episodes[0].AirDate);
+            Assert.Equal(1, transport.Calls.Count(r =>
+                r.Path == "/api/v2/search/anime" && r.Query.Contains("season=2", StringComparison.Ordinal)));
+        }));
+        Test("Q-016 手动搜索 danmu_api：播出年份不匹配时不保留结果", () => Run(async (vm, transport) =>
+        {
+            var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            vm.SwitchForFixture(item);
+            var result = await vm.SearchDanmakuAsync("New work", null, null, 2025, DanmakuSource.DanmuApi).WaitAsync(Deadline);
+            Assert.Equal(0, result.Episodes.Count);
+        }));
     }
 
     private static void Run(Func<PlayerViewModel, MatchTransport, Task> test)
@@ -288,7 +398,8 @@ internal static class DanmakuAutoMatchOwnershipTests
                 Assert.Equal(newCount >= 0 ? 30L : (long?)null, vm.CustomEpisode?.EpisodeId);
             }
             Assert.Equal(0, vm.Candidates.Count);
-            Assert.Equal(afterFallbackSearch ? 1 : 0, transport.Calls.Count(r => r.Query.Contains("Original%20work", StringComparison.Ordinal)));
+            Assert.Equal(afterFallbackSearch ? 1 : 0, transport.Calls.Count(r => r.Path == "/api/v2/search/episodes"
+                && r.Query.Contains("Original%20work", StringComparison.Ordinal)));
             Assert.Equal(0, transport.Calls.Count(r => r.Path.EndsWith("/comment/20", StringComparison.Ordinal)));
         }
         finally
@@ -313,6 +424,7 @@ internal static class DanmakuAutoMatchOwnershipTests
         internal bool MatchFound { get; set; } = true;
         internal string? MatchFileName { get; private set; }
         internal string? TmdbAnimeTitle { get; set; }
+        internal string AnimeStartDate { get; set; } = "2024-04-07";
         internal long TmdbEpisodeId { get; set; } = 40;
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
@@ -354,6 +466,20 @@ internal static class DanmakuAutoMatchOwnershipTests
                     return Reply(MatchFound
                         ? """{"isMatched":true,"matches":[{"episodeId":10,"animeTitle":"Matched work","episodeTitle":"Selected"}]}"""
                         : """{"isMatched":false}""");
+                case "/api/v2/search/anime":
+                    var metadataQuery = Query(uri);
+                    return Reply(JsonSerializer.Serialize(new
+                    {
+                        animes = new[]
+                        {
+                            new
+                            {
+                                animeId = 5L,
+                                animeTitle = metadataQuery.GetValueOrDefault("keyword", ""),
+                                startDate = AnimeStartDate
+                            }
+                        }
+                    }));
                 case "/api/v2/search/episodes":
                     var query = Query(uri);
                     if (query.TryGetValue("tmdbId", out var tmdbId))
@@ -400,7 +526,7 @@ internal static class DanmakuAutoMatchOwnershipTests
         private static string Row(string animeTitle, long episodeId, string episodeTitle) =>
             JsonSerializer.Serialize(new
             {
-                animes = new[] { new { animeTitle, episodes = new[] { new { episodeId, episodeTitle } } } }
+                animes = new[] { new { animeId = 5L, animeTitle, episodes = new[] { new { episodeId, episodeTitle } } } }
             });
 
         private static HttpResponseMessage Comments(int count) => count < 0
