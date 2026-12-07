@@ -210,14 +210,25 @@ public static class DetailHero
     /// 三颗图标和主播放键在栏的右沿被切掉。撑到 300 之后，徽标按 280×56 的上限整枚画得下，播放键那句
     /// 「继续播放 1:05:33」也放得下；多出来的那一截压在右侧剧照上 —— 画面是装饰，字和键不该为它让到读不清。
     /// </para>
+    /// <para>
+    /// 2026-12-07 用户令「加大片名压在背景图上的面积，让片名更不容易被省略」：300 在 1240 上只放得下
+    /// 五六个汉字（屏上是「我们不可能…」），而右边还压着一大片没被用到的画面。抬到 420 之后同一档能
+    /// 放下九个汉字（「我们不可能成为恋人…」），多出来的一截仍压在剧照上；窗口越宽这一档越早退场
+    /// （1600 起正文列自己就宽过 420，一个像素都不多让）。
+    /// </para>
     /// </summary>
-    public const double StoreTextFloor = 300;
+    public const double StoreTextFloor = 420;
 
     /// <summary>
     /// 商店档片名栏这一次的宽。<paramref name="contentWidth"/> 是让位给右侧剧照之后剩下的内容宽
     /// （<c>DetailViewModel.StoreContentWidth</c>），减掉封面与栏距就是原本留给字的那一截；它比
     /// <see cref="StoreTextFloor"/> 还窄时撑到保底宽度，上限是整幅内容宽 —— 窗口窄到连保底都放不下时
     /// 只收到页边，不顶出页面。
+    /// <para>
+    /// 上限减的是<em>两道</em>栏距：头图那一行有三栏（封面、字、右上角艺术图），商店档第三栏虽然收起，
+    /// <c>Grid.ColumnSpacing</c> 仍在它前面留一格 —— 只减一道的话片名栏实际比保底窄 22，
+    /// 2026-12-07 的 420 保底在 1240 上量出来只有 398。
+    /// </para>
     /// </summary>
     /// <param name="pageWidth">这一页这一次的宽（<c>DetailViewModel.PageWidth</c>）。</param>
     /// <param name="contentWidth">让位给右侧剧照之后剩下的内容宽。</param>
@@ -226,13 +237,17 @@ public static class DetailHero
     public static double StoreTextColumn(double pageWidth, double contentWidth, double stillWidth, double columnSpacing)
     {
         var cover = Math.Max(StoreCoverColumn, stillWidth);
-        var full = Math.Max(0, pageWidth - (2 * StorePageInset(pageWidth)) - cover - columnSpacing);
+        var full = Math.Max(0, pageWidth - (2 * StorePageInset(pageWidth)) - cover - (2 * columnSpacing));
         return Math.Min(Math.Max(contentWidth - cover - columnSpacing, StoreTextFloor), full);
     }
 
     /// <summary>
     /// 商店档头图那一行（封面 + 片名栏）这一次占多宽 —— 片名栏撑到保底宽度时这一行跟着往右长，
     /// 多出来的那一截压在右侧剧照上；上限是整幅内容宽（页宽减两侧留白）。
+    /// <para>
+    /// 两道路距都要算进去：第三栏（右上角艺术图）在商店档收起，但它在 <c>Grid.ColumnSpacing</c> 里
+    /// 仍然占着一格；只算一道的话片名栏拿到的是「保底减 22」，这一行也跟着短一截。
+    /// </para>
     /// </summary>
     /// <param name="pageWidth">同 <see cref="StoreTextColumn"/>。</param>
     /// <param name="contentWidth">同 <see cref="StoreTextColumn"/>。</param>
@@ -242,7 +257,7 @@ public static class DetailHero
     {
         var cover = Math.Max(StoreCoverColumn, stillWidth);
         var full = Math.Max(0, pageWidth - (2 * StorePageInset(pageWidth)));
-        var room = cover + columnSpacing + StoreTextColumn(pageWidth, contentWidth, stillWidth, columnSpacing);
+        var room = cover + (2 * columnSpacing) + StoreTextColumn(pageWidth, contentWidth, stillWidth, columnSpacing);
         return Math.Min(full, Math.Max(contentWidth, room));
     }
 

@@ -54,26 +54,29 @@ internal static class DetailLayoutTests
         });
         Test("商店片名栏：让位放不下时撑到保底宽度并压在剧照上，窗口再窄只收到页边", () =>
         {
-            Assert.Equal(300d, DetailHero.StoreTextFloor);
+            Assert.Equal(420d, DetailHero.StoreTextFloor);
             Assert.Equal(180d, DetailHero.StoreCoverColumn);
             static double Content(double width) => Math.Max(0, width - (2 * DetailHero.StorePageInset(width))
                 - (width >= DetailHero.StoreWideFloor ? Math.Min(640, width * 0.46) + 28 : 0));
 
-            // 1240：让位之后片名栏只剩两百四十来像素，撑到 300；头图那一行跟着长到 502，多出来的压在右侧剧照上。
-            Assert.Equal(300d, DetailHero.StoreTextColumn(1240, Content(1240), 180, 22));
-            Assert.Equal(502d, DetailHero.StoreHeroColumn(1240, Content(1240), 180, 22));
-            // 2400：右侧剧照封顶 640 之后放得下，片名栏不再撑到保底，头图那一行仍是让位后的内容宽。
+            // 1240：让位之后片名栏只剩两百四十来像素，撑到 420；头图那一行跟着长到 644，多出来的压在右侧剧照上。
+            Assert.Equal(420d, DetailHero.StoreTextColumn(1240, Content(1240), 180, 22));
+            Assert.Equal(644d, DetailHero.StoreHeroColumn(1240, Content(1240), 180, 22));
+            // 2400：右侧剧照封顶 640 之后放得下，片名栏不再撑到保底，头图那一行仍是让位后的内容宽加两道路距。
             Assert.Equal(1338d, DetailHero.StoreTextColumn(2400, Content(2400), 180, 22));
-            Assert.Equal(1540d, DetailHero.StoreHeroColumn(2400, Content(2400), 180, 22));
+            Assert.Equal(1562d, DetailHero.StoreHeroColumn(2400, Content(2400), 180, 22));
             // 1024：断点刚过线时内容宽只剩三百出头，保底宽度顶出去 —— 但不超过整幅内容宽。
-            Assert.Equal(300d, DetailHero.StoreTextColumn(1024, Content(1024), 180, 22));
-            Assert.Equal(502d, DetailHero.StoreHeroColumn(1024, Content(1024), 180, 22));
+            Assert.Equal(420d, DetailHero.StoreTextColumn(1024, Content(1024), 180, 22));
+            Assert.Equal(644d, DetailHero.StoreHeroColumn(1024, Content(1024), 180, 22));
             // 窄档本来就把整幅宽度给内容：一个数都不动。
-            Assert.Equal(446d, DetailHero.StoreTextColumn(760, Content(760), 180, 22));
+            Assert.Equal(424d, DetailHero.StoreTextColumn(760, Content(760), 180, 22));
             Assert.Equal(648d, DetailHero.StoreHeroColumn(760, Content(760), 180, 22));
             // 更窄时连保底都放不下：收到页边为止，不顶出页面。
-            Assert.Equal(94d, DetailHero.StoreTextColumn(360, Content(360), 180, 22));
+            Assert.Equal(72d, DetailHero.StoreTextColumn(360, Content(360), 180, 22));
             Assert.Equal(296d, DetailHero.StoreHeroColumn(360, Content(360), 180, 22));
+            // 2026-12-07 用户令「加大片名压在背景图上的面积」：第三栏（右上角艺术图）在商店档收起，但
+            // Grid.ColumnSpacing 仍留一格 —— 头图那一行要把两道路距都算进去，屏上的片名栏才真的等于保底宽。
+            Assert.Equal(DetailHero.StoreTextFloor, DetailHero.StoreHeroColumn(1240, Content(1240), 180, 22) - 180 - 44);
         });
         Test("商店封面：高跟右栏徽标到播放键下沿，宽按图比例且不超过 260，没量到时仍是 180×270", () =>
         {
