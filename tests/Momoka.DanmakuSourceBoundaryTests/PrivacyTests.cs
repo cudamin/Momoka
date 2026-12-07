@@ -47,6 +47,15 @@ internal static class PrivacyTests
             Assert.True(translations.RootElement.TryGetProperty(note, out var entry), "当前提示缺英文翻译");
             ContainsAll(entry.GetString()!, "TMDB", "fall back", "edits", "year", "season", "episode");
         });
+        Test("弹幕维护说明保留匹配、关闭和共用行的修复契约", () =>
+        {
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
+            ContainsAll(guide, "父剧名同样用于官方标题候选", "两阶段都随关闭取消并等待退出",
+                "第一季不能接受明确的其它季", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕");
+            var skill = File.ReadAllText(Path.Combine(Root(), ".claude/skills/momoka-danmaku/SKILL.md"));
+            ContainsAll(skill, "有效父剧名须贯穿", "每次 HTTP 仍分别使用现有 30 秒预算",
+                "未过期缓存回退保留", "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
+        });
     }
 
     private static string Paragraph(string prefix) => File.ReadLines(Path.Combine(Root(), "PRIVACY.md"))
