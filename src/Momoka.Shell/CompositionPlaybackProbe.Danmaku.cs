@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Microsoft.UI.Xaml;
 using Momoka.Mpv;
 using Momoka.Playback;
+using Momoka.Shell.Views;
 using Momoka.Shell.Windowing;
 
 namespace Momoka.Shell;
@@ -56,6 +58,16 @@ internal static partial class CompositionPlaybackProbe
             if (changed(shown, cleared) < 0.0001) throw new InvalidOperationException("没有检测到弹幕图层实际呈现的像素");
             await SaveScreenAsync(window, Path.Combine(output, "composition-danmaku-hidden-screen.png"));
             write("通过：弹幕确有实屏像素，字幕开关不影响弹幕，清除图层后测试文字消失");
+            var page = window.Content as PlayerPage
+                ?? throw new InvalidOperationException("集成弹幕运动探针缺少实际播放页");
+            var video = page.FindName("VideoHost") as FrameworkElement
+                ?? throw new InvalidOperationException("集成弹幕运动探针缺少视频表面");
+            var bounds = video.TransformToVisual(page).TransformBounds(new Windows.Foundation.Rect(0, 0, video.ActualWidth, video.ActualHeight));
+            var scale = page.XamlRoot.RasterizationScale;
+            var rectangle = new DanmakuMotionProbe.Rectangle((int)Math.Round(bounds.X * scale), (int)Math.Round(bounds.Y * scale),
+                (int)Math.Round(bounds.Width * scale), (int)Math.Round(bounds.Height * scale));
+            await DanmakuMotionProbe.RunAsync(handle, window.Handle, rectangle, output, "integrated",
+                area => BrightPixels(window, new Windows.Foundation.Rect(area.X, area.Y, area.Width, area.Height)), write, token);
             await handle.SetPropertyAsync("pause", false, token);
         }
         finally { host.HostMessageReceived -= Message; }

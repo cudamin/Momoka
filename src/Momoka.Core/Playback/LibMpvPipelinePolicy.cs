@@ -1,3 +1,4 @@
+using System.Globalization;
 using Momoka.Configuration;
 
 namespace Momoka.Playback;
@@ -39,7 +40,8 @@ internal static class LibMpvPipelinePolicy
     internal static IReadOnlyList<LibMpvPipelineOption> Build(
         VideoPipelineKind pipeline,
         IReadOnlyList<KeyValuePair<string, string>> playerOptions,
-        (int Width, int Height) surfaceSize = default)
+        (int Width, int Height) surfaceSize = default,
+        double displayRefreshHz = 0)
     {
         var integrated = RequiresSurface(pipeline);
         var options = new List<LibMpvPipelineOption>();
@@ -47,6 +49,12 @@ internal static class LibMpvPipelinePolicy
         {
             if (!IsOwnedOption(name)) options.Add(new(name, value));
         }
+        // mpv 270367e8af d3d11/context.c skips VOCTRL_GET_DISPLAY_FPS in composition
+        // mode, leaving display-sync without a nominal interval. Supply the actual host
+        // display only when known; standalone and explicit caller overrides keep ownership.
+        if (integrated && double.IsFinite(displayRefreshHz) && displayRefreshHz is >= 24 and <= 1000
+            && !playerOptions.Any(option => IsDisplayRefreshOverride(option.Key)))
+            options.Add(new("display-fps-override", displayRefreshHz.ToString(CultureInfo.InvariantCulture)));
 
         // These names/values are verified against the bundled fork, not upstream's "flipping".
         // A single renderer (no fallback list) prevents quietly switching to a different pipeline.
@@ -147,6 +155,13 @@ internal static class LibMpvPipelinePolicy
         ];
         return owned.Any(option => key.Equals(option, StringComparison.OrdinalIgnoreCase)
             || key.StartsWith(option + "-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsDisplayRefreshOverride(string name)
+    {
+        var key = name.Trim().TrimStart('-');
+        return key.Equals("display-fps-override", StringComparison.OrdinalIgnoreCase)
+            || key.Equals("override-display-fps", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

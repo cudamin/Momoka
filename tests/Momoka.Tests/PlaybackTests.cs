@@ -7523,6 +7523,68 @@ internal static class PlaybackTests
 
     private static void RegisterLibMpvPipeline()
     {
+        Test("mpv 管线：集成表面提供真实刷新率，未知值不猜测，独占及显式覆盖不变", () =>
+        {
+            IReadOnlyList<LibMpvPipelineOption> WithRefresh(VideoPipelineKind pipeline,
+                IReadOnlyList<KeyValuePair<string, string>> input, double refresh)
+            {
+                // Run this regression against the preceding three-argument policy as well.
+                // Its real result must fail the new behavior before the production fix.
+                var method = typeof(LibMpvPipelinePolicy).GetMethods(System.Reflection.BindingFlags.Static
+                    | System.Reflection.BindingFlags.NonPublic).SingleOrDefault(candidate =>
+                        candidate.Name == "Build" && candidate.GetParameters().Length == 4);
+                return method is null ? LibMpvPipelinePolicy.Build(pipeline, input, (1600, 900))
+                    : (IReadOnlyList<LibMpvPipelineOption>)method.Invoke(null, [pipeline, input, (1600, 900), refresh])!;
+            }
+
+            foreach (var refresh in new[] { 24d, 59, 59.94, 60, 143, 170, 1000 })
+            {
+                var plan = WithRefresh(VideoPipelineKind.Integrated, [], refresh);
+                var option = plan.Single(item => item.Name == "display-fps-override");
+                Assert.Equal(refresh.ToString(System.Globalization.CultureInfo.InvariantCulture), option.Value);
+                Assert.False(option.Required, "自动显示器读数不进入初始化管线必需项和换片签名");
+                var firstRequired = plan.ToList().FindIndex(item => item.Required);
+                Assert.True(plan.Skip(firstRequired).All(item => item.Required), "普通刷新率在必需管线项之前写入");
+            }
+            foreach (var refresh in new[] { 0d, -1, 1, 23.999, 1000.001, double.NaN,
+                double.PositiveInfinity, double.NegativeInfinity })
+                Assert.False(WithRefresh(VideoPipelineKind.Integrated, [], refresh)
+                    .Any(item => item.Name == "display-fps-override"), "无效显示器读数不得猜成60Hz");
+
+            foreach (var pipeline in new[] { VideoPipelineKind.Integrated, VideoPipelineKind.Standalone })
+            foreach (var name in new[] { "display-fps-override", "override-display-fps",
+                " --DISPLAY-FPS-OVERRIDE ", "--Override-Display-Fps" })
+            {
+                KeyValuePair<string, string>[] input = [new(name, "72.001")];
+                var plan = WithRefresh(pipeline, input, 170);
+                var ordinary = plan.Where(item => !item.Required).ToArray();
+                Assert.Equal(1, ordinary.Length, "用户显式刷新率不能被宿主追加的值覆盖");
+                Assert.Equal(name, ordinary[0].Name);
+                Assert.Equal("72.001", ordinary[0].Value);
+                Assert.Equal("72.001", input[0].Value, "共用请求保持不变");
+            }
+            var standalone = WithRefresh(VideoPipelineKind.Standalone, [], 170);
+            Assert.False(standalone.Any(item => item.Name == "display-fps-override"),
+                "独占模式保留原生窗口的自动刷新率检测");
+            var expected = LibMpvPipelinePolicy.Build(VideoPipelineKind.Standalone, [], (1600, 900));
+            Assert.Equal(string.Join("|", expected), string.Join("|", standalone));
+        });
+
+        Test("mpv 管线：未实现显示读数的表面保持未知，逐片恢复不清除显示器刷新率", () =>
+        {
+            IVideoSurface surface = new PipelineTestSurface();
+            var property = typeof(IVideoSurface).GetProperty("DisplayRefreshHz");
+            Assert.True(property is not null, "真实表面契约必须提供刷新率输入");
+            Assert.Equal(0d, (double)property!.GetValue(surface)!, "旧表面没有读数时保持未知");
+            Assert.False(InlineSwitch.IsFilmScoped("display-fps-override"));
+            Assert.False(InlineSwitch.IsFilmScoped("override-display-fps"));
+            var next = new PlaybackRequest { MediaUrl = new Uri("file:///C:/anonymous-next.mp4"), Title = "匿名下一片" };
+            var writes = InlineSwitch.FilmScoped(new Dictionary<string, string>(), next)
+                .Concat(InlineSwitch.PerFile(next)).ToArray();
+            Assert.False(writes.Any(item => item.Key is "display-fps-override" or "override-display-fps"),
+                "换片属性恢复不能重置播放器实例的显示器刷新率");
+        });
+
         Test("mpv 管线：集成管线盖过默认 Vulkan 钉死 D3D11，独占管线跟随设置（2026-10-11 起）", () =>
         {
             var (planner, _) = Planner();

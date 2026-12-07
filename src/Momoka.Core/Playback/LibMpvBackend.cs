@@ -265,7 +265,7 @@ public sealed class LibMpvBackend(
 
         // 先写普通设置，再读用户文件，最后收口窗口、认证和播放控制。不能在读完后重放普通设置。
         var contract = request.AudioOnly ? LibMpvPipelinePolicy.BuildAudioOnly(request.PlayerOptions)
-            : LibMpvPipelinePolicy.Build(pipeline, request.PlayerOptions, surface?.Size ?? default);
+            : LibMpvPipelinePolicy.Build(pipeline, request.PlayerOptions, surface?.Size ?? default, surface?.DisplayRefreshHz ?? 0);
         foreach (var option in contract.Where(option => !option.Required || custom is not null && option.Name == "gpu-api"))
             Set(context, option.Name, option.Value);
         if (custom is not null)

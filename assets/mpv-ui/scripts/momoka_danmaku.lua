@@ -18,6 +18,7 @@ local has_scrolling, display_cadence, cadence_suppressed = false, nil, false
 local display_fps, measured_fps, cadence_bad_since, cadence_next_check
 local maximum_duration = 16
 local timer, resize_timer, pending_resize
+local frame_interval, frame_deadline = 1 / 60, nil
 local resize_quiet_seconds, resize_max_seconds = 0.15, 0.5
 local render
 local draw_pending, draw_busy, draw_failed, shutting_down
@@ -183,7 +184,7 @@ local function media_position()
     local elapsed = clock and math.max(0, now - clock.at) or 0
     -- time-pos is a discrete media sample, not a display animation clock. Interpolate
     -- between samples; only a discontinuity may move an existing comment backwards.
-    if not clock or now < clock.at or sampled < clock.sampled - 0.001
+    if not clock or now < clock.at
         or math.abs(sampled - clock.sampled) > math.max(0.25, elapsed * clock.rate + 0.125) then
         media_clock = {sampled = sampled, position = sampled, at = now, rate = rate, running = running}
         return sampled
@@ -482,8 +483,16 @@ end
 local function sync_timer()
     if not timer then return end
     sync_display_cadence()
-    if loaded and options.show and #layout > 0 and advancing() then timer:resume()
-    else timer:kill() end
+    if loaded and options.show and #layout > 0 and advancing() then
+        if not timer:is_enabled() then
+            frame_deadline = mp.get_time() + frame_interval
+            timer.timeout = frame_interval
+            timer:resume()
+        end
+    else
+        timer:kill()
+        frame_deadline = nil
+    end
     render()
 end
 
@@ -496,6 +505,7 @@ local function reset(preserve_clock)
     options.show = false
     draw_overlay(true)
     if timer then timer:kill() end
+    frame_deadline = nil
 end
 
 local function current(file, id)
@@ -575,7 +585,19 @@ mp.register_script_message('momoka-danmaku-clear', function(file, id)
     end
 end)
 
-timer = mp.add_periodic_timer(1 / 60, render)
+timer = mp.add_periodic_timer(frame_interval, function()
+    render()
+    if not timer:is_enabled() then frame_deadline = nil; return end
+    -- mpv's periodic timers rearm from the late dispatch time, not their original
+    -- deadline (270367e8af, player/lua/defaults.lua process_timers). Preserve the
+    -- display grid instead: draw only now, skip missed slots and rearm in the future.
+    local now = mp.get_time()
+    local deadline = frame_deadline or now
+    frame_deadline = deadline + math.max(1, math.floor((now - deadline) / frame_interval) + 1) * frame_interval
+    timer:kill()
+    timer.timeout = math.max(0.0001, frame_deadline - now)
+    timer:resume()
+end)
 timer:kill()
 local function sync_refresh_rate()
     local fps = mp.get_property_number('display-fps')
@@ -583,10 +605,10 @@ local function sync_refresh_rate()
     check_display_cadence()
     if not finite(fps) or fps < 24 then fps = measured_fps end
     if not finite(fps) or fps < 24 then fps = 60 end
-    local interval = 1 / math.min(fps, 144)
-    if math.abs(timer.timeout - interval) < 0.000001 then return end
+    local interval = 1 / math.min(fps, 480)
+    if math.abs(frame_interval - interval) < 0.000001 then return end
     timer:kill()
-    timer.timeout = interval
+    frame_interval, frame_deadline, timer.timeout = interval, nil, interval
     sync_timer()
 end
 mp.observe_property('display-fps', 'number', sync_refresh_rate)

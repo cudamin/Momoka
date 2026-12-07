@@ -642,6 +642,49 @@ check('scroll interpolation survives one tenth second between media samples', fu
         previous = current
     end
 end)
+for _, refresh in ipairs({60, 120, 240}) do
+check(tostring(refresh) .. ' Hz scrolling keeps evenly spaced positions between 24 fps media samples', function()
+    restart(); load({comment(0, '匀速逐帧移动')})
+    change_property('display-fps', refresh)
+    require_true(math.abs(timer.timeout - 1 / refresh) < 0.000001, 'animation cannot follow the selected display rate')
+    local entry = layout[1]
+    local expected = (overlay.res_x + entry.width) / entry.duration / refresh
+    local previous = visible_x()
+    for frame = 1, refresh do
+        local now = frame / refresh
+        local sampled = math.floor(now * 24 + 0.000001) / 24
+        local current = advance_frame(now, sampled)
+        local distance = previous - current
+        -- Allow the bounded clock correction and the ASS coordinate's 0.01-unit rounding.
+        require_true(distance > 0 and math.abs(distance - expected) <= expected * 0.06 + 0.02,
+            'uneven scrolling at display frame ' .. frame .. ': distance=' .. tostring(distance)
+                .. ', expected=' .. tostring(expected))
+        previous = current
+    end
+end)
+end
+for _, regression in ipairs({0.002, 0.04}) do
+check(tostring(regression * 1000) .. ' ms media sample regression cannot rewind or jerk scrolling', function()
+    restart(); load({comment(0, '采样回退仍连续移动')})
+    local previous
+    for frame = 0, 60 do
+        local now = frame / 60
+        previous = advance_frame(now, math.floor(now * 24 + 0.000001) / 24)
+    end
+    local entry = layout[1]
+    local expected = (overlay.res_x + entry.width) / entry.duration / 60
+    for frame = 61, 66 do
+        local now = frame / 60
+        local sampled = frame == 61 and 1 - regression or math.floor(now * 24 + 0.000001) / 24
+        local current = advance_frame(now, sampled)
+        local distance = previous - current
+        require_true(distance > 0 and math.abs(distance - expected) <= expected * 0.06 + 0.02,
+            'small media regression snapped or stalled scrolling at frame ' .. frame
+                .. ': distance=' .. tostring(distance) .. ', expected=' .. tostring(expected))
+        previous = current
+    end
+end)
+end
 for _, property in ipairs({'pause', 'paused-for-cache', 'core-idle'}) do
 check(property .. ' freezes the motion clock and resumes without charging the stopped interval', function()
     restart(); load({comment(0, '冻结恢复')})
@@ -700,13 +743,17 @@ check('end and new file discard the preceding interpolated motion owner', functi
     local previous = visible_x()
     require_true(advance_frame(3 + 1 / 60, 0) < previous - 0.01, 'new file cannot start smooth movement')
 end)
-check('animation cadence follows the display refresh rate with safe defaults and a 144 Hz ceiling', function()
+check('animation cadence follows high refresh displays with safe defaults and a 480 Hz ceiling', function()
     restart(); load({comment(0, '刷新率')})
     local cases = {
         {display = 60, estimated = 120, expected = 60},
         {display = 120, estimated = 60, expected = 120},
         {display = 144, expected = 144},
-        {display = 240, expected = 144},
+        {display = 240, expected = 240},
+        {display = 360, expected = 360},
+        {display = 480, expected = 480},
+        {display = 1000, expected = 480},
+        {display = 59.94, expected = 59.94},
         {display = 0, estimated = 120, expected = 120},
         {display = -1, estimated = 0, expected = 60},
         {display = math.huge, estimated = 0 / 0, expected = 60},
@@ -1059,5 +1106,84 @@ check('a brief display estimate mismatch recovers without leaving a stale timeou
     fixture_properties['estimated-display-fps']=60
     load({comment(0,'后续正常显示')})
     require_true(fixture_properties['video-sync']=='display-vdrop', 'old display failure blocked a new file')
+end)
+local function with_dispatched_timer(action)
+    -- mpv defaults.lua rearms periodic callbacks from their actual dispatch time.
+    -- Model that boundary here, while observing native-style kill/resume rearming.
+    local original_kill, original_resume = timer.kill, timer.resume
+    local due = timer.enabled and fixture_clock + timer.timeout or nil
+    timer.kill = function(self) due = nil; return original_kill(self) end
+    timer.resume = function(self)
+        local was_enabled = self.enabled
+        local result = original_resume(self)
+        if not was_enabled then due = fixture_clock + self.timeout end
+        return result
+    end
+    local function dispatch(late)
+        require_true(timer.enabled and due ~= nil, 'no enabled timer deadline to dispatch')
+        fixture_clock = due + late
+        fixture_properties['time-pos'] = math.floor(fixture_clock * 24 + 0.000001) / 24
+        due = fixture_clock + timer.timeout
+        local requests = #fixture_async_requests
+        timer.callback()
+        return fixture_clock, due, #fixture_async_requests - requests
+    end
+    local ok, failure = pcall(action, dispatch, function() return due end)
+    timer.kill, timer.resume = original_kill, original_resume
+    if not ok then error(failure) end
+end
+check('late animation callbacks keep the original display phase without accumulating timer drift', function()
+    with_dispatched_timer(function(dispatch)
+        restart(); load({comment(0, '迟到回调不累积漂移')}); change_property('display-fps', 60)
+        local interval, origin, late = 1 / 60, fixture_clock, 0.0008
+        for frame = 1, 120 do
+            local actual, next_due, draws = dispatch(late)
+            require_true(math.abs(actual - (origin + frame * interval + late)) < 0.00001,
+                'periodic dispatch delay accumulated by frame ' .. frame .. ': phase='
+                    .. tostring(actual - origin - frame * interval))
+            require_true(draws == 1, 'one animation dispatch did not produce exactly one current frame')
+            require_true(next_due > actual and math.abs(next_due - (origin + (frame + 1) * interval)) < 0.00001,
+                'next animation deadline lost the original display phase')
+        end
+    end)
+end)
+check('a long animation callback delay skips expired frames and schedules one future frame', function()
+    with_dispatched_timer(function(dispatch)
+        restart(); load({comment(0, '长迟到只画最新帧')}); change_property('display-fps', 60)
+        local interval, origin = 1 / 60, fixture_clock
+        dispatch(0.0008)
+        local actual, next_due, draws = dispatch(0.2508)
+        require_true(draws == 1, 'late animation replayed expired frames instead of drawing only the latest one')
+        require_true(next_due > actual and next_due - actual < interval,
+            'late animation did not rejoin a future display deadline within one interval')
+        local phase = (next_due - origin) / interval
+        require_true(math.abs(phase - math.floor(phase + 0.5)) < 0.00001,
+            'long callback delay shifted all future display deadlines')
+        local after, following, next_draws = dispatch(0.0008)
+        require_true(next_draws == 1 and after - actual > interval * 0.8
+            and following > after and following - after < interval,
+            'recovery emitted a catch-up burst or stopped future animation')
+    end)
+end)
+check('pause and display-rate changes restart animation cadence from their own resume time', function()
+    with_dispatched_timer(function(dispatch, deadline)
+        restart(); load({comment(0, '恢复与刷新率重锚节拍')}); change_property('display-fps', 60)
+        dispatch(0.0008)
+        change_property('pause', true)
+        require_true(not timer.enabled and deadline() == nil, 'pause retained a scheduled animation deadline')
+        fixture_clock = fixture_clock + 1
+        change_property('pause', false)
+        local resumed = fixture_clock
+        require_true(math.abs(deadline() - resumed - 1 / 60) < 0.00001, 'resume retained an expired deadline')
+        dispatch(0.0008)
+        change_property('display-fps', 120)
+        local changed = fixture_clock
+        require_true(math.abs(deadline() - changed - 1 / 120) < 0.00001, 'refresh change retained the old display cadence')
+        for frame = 1, 12 do
+            local actual = dispatch(0.0008)
+            require_true(math.abs(actual - changed - frame / 120 - 0.0008) < 0.00001,
+                'resumed refresh cadence accumulated timer delay')
+        end
+    end)
 end)
 fixture_native_command('script-message', 'fixture-result', utils.format_json(checks))

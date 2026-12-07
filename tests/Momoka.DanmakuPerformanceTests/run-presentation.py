@@ -1,7 +1,8 @@
-"""Real danmaku presentation through an unattached D3D11 composition swapchain.
+"""Isolated danmaku drawing through an unattached D3D11 composition swapchain.
 
 No visible window, audio, network, user settings or display changes. The explicit
-60 Hz override makes this an isolated GPU scheduling regression, not screen proof.
+60 Hz override makes this an isolated scheduling observation, not screen proof.
+The workflow cannot pass presentation acceptance without actual display samples.
 """
 import argparse
 import ctypes
@@ -79,12 +80,29 @@ anchor = '\nlocal function sync_timer()'
 if snapshot.count(anchor) != 1:
     raise SystemExit('Cannot locate the single production render instrumentation boundary.')
 instrument = r'''
+local presentation_actual_media_position = media_position
+local presentation_motion_sample
+media_position = function(...)
+    local position = presentation_actual_media_position(...)
+    local clock = media_clock
+    presentation_motion_sample = clock and {at=clock.at,position=position} or nil
+    return position
+end
 local presentation_actual_render = render
 render = function(...)
+    local entered = mp.get_time()
+    presentation_motion_sample = nil
     local result = presentation_actual_render(...)
+    local exited = mp.get_time()
     if presentation_start and presentation_phase == 'measure' then
         local x = tonumber(overlay.data:match('pos%(([%d%.%-]+),'))
-        if x then presentation_frames[#presentation_frames + 1] = {at=mp.get_time()-presentation_start,x=x} end
+        local entry = layout[1]
+        local sampled = presentation_motion_sample
+        if x and entry and sampled then
+            presentation_lua_positions[#presentation_lua_positions + 1] = {at=sampled.at-presentation_start,x=x,
+                media_position=sampled.position,render_enter=entered-presentation_start,render_exit=exited-presentation_start,
+                expected_speed=(overlay.res_x+entry.width)/entry.duration}
+        end
     end
     return result
 end
@@ -96,7 +114,7 @@ output.mkdir(parents=True, exist_ok=False)
 prelude = r'''
 local presentation_mp = require('mp')
 local presentation_start, presentation_phase, presentation_file_start
-local presentation_frames, presentation_native, presentation_states = {}, {}, {}
+local presentation_lua_positions, presentation_native, presentation_states = {}, {}, {}
 local presentation_inflight, presentation_max_inflight = 0, 0
 local presentation_async = presentation_mp.command_native_async
 presentation_mp.command_native_async = function(command, callback)
@@ -121,9 +139,10 @@ local function presentation_state(name)
         video_sync=mp.get_property('video-sync'),display_sync=mp.get_property_native('display-sync-active'),
         inflight=presentation_inflight,busy=draw_busy == true,pending=draw_pending ~= nil,
         timer=timer:is_enabled(),show=options.show,comments=#comments,layout=#layout,
-        serial=serial,overlay_text=overlay.data,file_elapsed=mp.get_time()-presentation_file_start,
+        serial=serial,loaded=loaded,eof=mp.get_property_native('eof-reached'),
+        overlay_text=overlay.data,file_elapsed=mp.get_time()-presentation_file_start,
         media_time=mp.get_property_number('time-pos'),
-        passes=name ~= 'measure-start' and mp.get_property_native('vo-passes') or nil}
+        passes=mp.get_property_native('vo-passes')}
     presentation_states[#presentation_states+1] = state
     return state
 end
@@ -142,17 +161,21 @@ local file_count=0
 mp.register_event('file-loaded',function()
     file_count=file_count+1
     presentation_file_start=mp.get_time()
+    mp.set_property_native('pause',false)
     if file_count == 1 then
         presentation_phase='warmup'
         presentation_load(1)
-        mp.add_timeout(0.5,function()
+        mp.add_timeout(0.35,function()
             presentation_phase='measure'
-            presentation_frames={}
+            presentation_lua_positions={}
             presentation_start=mp.get_time()
             presentation_state('measure-start')
-            mp.add_timeout(2.0,function()
+            mp.add_timeout(1.0,function()
                 presentation_phase='clear-request'
                 presentation_stage('measure-end')
+                -- Keep the four-second silent fixture alive during screenshot/clear checks.
+                -- The complete unpaused interval was sampled before changing this property.
+                mp.set_property_native('pause',true)
             end)
         end)
     else
@@ -171,7 +194,7 @@ mp.register_script_message('presentation-clear',function()
 end)
 mp.register_script_message('presentation-finish',function()
     presentation_stage('finished')
-    mp.commandv('script-message','presentation-result',utils.format_json({frames=presentation_frames,
+    mp.commandv('script-message','presentation-result',utils.format_json({lua_positions=presentation_lua_positions,
         native=presentation_native,states=presentation_states,max_inflight=presentation_max_inflight}))
 end)
 '''
@@ -332,38 +355,170 @@ def check(name, passed, detail=''):
 
 
 check('Real anonymous GPU workflow completed', payload is not None)
+shader_diagnostics = {
+    'reliable_as_frame_counter': False,
+    'reason': 'mpv vo-passes/count is a shader timing sample-ring length, not a cumulative frame counter. '
+              'Different fresh/redraw stages and shader identities cannot be summed or differenced into frame rates.',
+    'source': 'mpv 270367e8af video/out/vo_gpu_next.c copy_frame_info_to_mp and player/command.c get_frame_perf',
+}
+actual_presentation = payload.get('actual_presentation') if isinstance(payload, dict) else None
+has_display_samples = isinstance(actual_presentation, dict) and isinstance(actual_presentation.get('samples'), list)
+check('Actual display presentation samples are available', has_display_samples,
+      'Unattached swapchains and Lua-generated coordinates cannot prove actual display cadence.')
 metrics = {}
 if payload:
     try:
+        if not isinstance(payload, dict) or not isinstance(payload.get('states'), list):
+            raise ValueError('Presentation payload must contain a state array.')
+        if any(not isinstance(state, dict) for state in payload['states']):
+            raise ValueError('Every presentation state must be an object.')
         states = {x['name']: x for x in payload['states']}
         start, end = states['measure-start'], states['measure-end']
+        shader_diagnostics.update({'measure_start': start.get('passes'), 'measure_end': end.get('passes')})
         elapsed = end['at'] - start['at']
         if not math.isfinite(elapsed) or elapsed <= 0:
             raise ValueError('Measurement duration must be finite and positive.')
-        frames = payload['frames']
-        moving = [(b['at'] - a['at']) * 1000 for a, b in zip(frames, frames[1:]) if b['x'] < a['x'] - 0.001]
-        updates = sum(b['x'] < a['x'] - 0.001 for a, b in zip(frames, frames[1:]))
+        positions = payload['lua_positions']
+        if not isinstance(positions, list) or len(positions) < 2:
+            raise ValueError('At least two Lua-generated positions are required.')
 
-        def pass_count(state, word):
-            passes = state.get('passes') or {}
-            return sum(item.get('count', 0) for group in passes.values() for item in group
-                       if word in item.get('desc', ''))
+        def finite_number(value):
+            return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
-        overlays = pass_count(end, 'overlay')
-        fresh = pass_count(end, 'upload frame')
-        gpu_elapsed = end['file_elapsed']
-        if not math.isfinite(gpu_elapsed) or gpu_elapsed <= 0:
-            raise ValueError('GPU duration must be finite and positive.')
-        metrics = {'elapsed_seconds': elapsed, 'position_updates': updates, 'position_hz': updates / elapsed,
-                   'position_interval_p95_ms': sorted(moving)[int(0.95 * (len(moving) - 1))] if moving else None,
-                   'osd_gpu_composites': overlays, 'osd_gpu_hz': overlays / gpu_elapsed, 'new_frame_uploads': fresh,
+        if any(not isinstance(item, dict) for item in positions):
+            raise ValueError('Every Lua position sample must be an object.')
+        if not all(finite_number(item.get(key)) for item in positions
+                   for key in ('at', 'x', 'expected_speed', 'media_position', 'render_enter', 'render_exit')):
+            raise ValueError('Lua positions and expected speeds must be finite numbers.')
+        if any(item['expected_speed'] <= 0 or item['at'] < 0 or item['at'] > elapsed + 0.01
+               for item in positions):
+            raise ValueError('Lua samples must belong to the measured interval and have positive speeds.')
+        if any(not item['render_enter'] <= item['at'] <= item['render_exit'] or item['media_position'] < 0
+               for item in positions):
+            raise ValueError('Lua trajectory time must be the production clock sampled within its render call.')
+
+        def percentile(values, fraction):
+            return sorted(values)[max(0, math.ceil(fraction * len(values)) - 1)] if values else None
+
+        updates, backward, speed_errors, advance_intervals = 0, 0, [], []
+        last_advance = 0
+        for previous, current in zip(positions, positions[1:]):
+            seconds = current['at'] - previous['at']
+            distance = previous['x'] - current['x']
+            if seconds < 0 or seconds == 0 and abs(distance) > 0.001:
+                raise ValueError('Lua sample timestamps must advance with position changes.')
+            if seconds == 0:
+                continue
+            if distance > 0.001:
+                updates += 1
+                advance_intervals.append((current['at'] - last_advance) * 1000)
+                last_advance = current['at']
+            elif distance < -0.001:
+                backward += 1
+            expected_distance = (previous['expected_speed'] + current['expected_speed']) * 0.5 * seconds
+            # Production ASS positions have two decimals. Remove only that rounding
+            # uncertainty so near-simultaneous callbacks cannot invent a speed spike.
+            speed_errors.append(max(0, abs(distance - expected_distance) - 0.011) / expected_distance)
+        # Include leading/trailing stalls and all repeated samples, not only moving pairs.
+        advance_intervals.append((elapsed - last_advance) * 1000)
+
+        metrics = {'elapsed_seconds': elapsed, 'lua_position_updates': updates, 'lua_position_hz': updates / elapsed,
+                   'lua_advance_interval_p95_ms': percentile(advance_intervals, 0.95),
+                   'lua_advance_interval_max_ms': max(advance_intervals), 'lua_backward_steps': backward,
+                   'lua_speed_relative_error_p95': percentile(speed_errors, 0.95),
+                   'lua_speed_relative_error_max': max(speed_errors) if speed_errors else None,
                    'cpu_seconds': cpu_seconds, 'wall_seconds': wall_seconds, 'max_async_inflight': payload['max_inflight']}
-        metrics['media_advance_per_wall_second'] = (end['media_time']-start['media_time'])/elapsed
-        check('Media advances at real time', 0.8 <= metrics['media_advance_per_wall_second'] <= 1.2,
-              metrics['media_advance_per_wall_second'])
-        check('OSD actually composites above 50 fps', overlays / gpu_elapsed > 50, metrics['osd_gpu_hz'])
-        check('Visible positions advance above 50 fps', updates / elapsed > 50, metrics['position_hz'])
-        check('Native display-sync is active during scrolling', end.get('display_sync') is True)
+        valid_media = all(finite_number(state.get('media_time')) and state['media_time'] >= 0
+                          and state.get('loaded') is True and state.get('eof') is False
+                          for state in (start, end))
+        check('Measurement boundaries retain a loaded media clock before EOF', valid_media,
+              [{key: state.get(key) for key in ('name', 'media_time', 'loaded', 'eof')} for state in (start, end)])
+        check('Measurement remains within one media file', start.get('serial') == end.get('serial')
+              and finite_number(start.get('serial')) and start['serial'] >= 1)
+        if valid_media:
+            metrics['media_advance_per_wall_second'] = (end['media_time'] - start['media_time']) / elapsed
+        check('Media advances at real time', valid_media
+              and 0.8 <= metrics['media_advance_per_wall_second'] <= 1.2,
+              metrics.get('media_advance_per_wall_second'))
+        check('Lua-generated positions advance above 50 fps', metrics['lua_position_hz'] > 50,
+              metrics['lua_position_hz'])
+        check('Lua-generated positions never move right during uninterrupted scrolling', backward == 0, backward)
+        check('Lua-generated positions do not stall longer than 50 ms',
+              metrics['lua_advance_interval_max_ms'] <= 50, metrics['lua_advance_interval_max_ms'])
+        check('Lua-generated advance intervals have p95 at most two 60 Hz frames',
+              metrics['lua_advance_interval_p95_ms'] <= 1000 / 30 + 0.001, metrics['lua_advance_interval_p95_ms'])
+        check('Lua-generated speed follows the configured trajectory without bursts',
+              bool(speed_errors) and metrics['lua_speed_relative_error_p95'] <= 0.15
+              and metrics['lua_speed_relative_error_max'] <= 0.35,
+              {'p95': metrics['lua_speed_relative_error_p95'], 'max': metrics['lua_speed_relative_error_max']})
+        check('Native display-sync is active at both scrolling boundaries',
+              all(state.get('display_sync') is True for state in (start, end)))
+        if has_display_samples:
+            samples = actual_presentation['samples']
+            metadata_valid = (actual_presentation.get('source') == 'desktop-duplication'
+                              and finite_number(actual_presentation.get('qpc_frequency'))
+                              and actual_presentation['qpc_frequency'] > 0
+                              and isinstance(actual_presentation.get('window_hwnd'), int)
+                              and actual_presentation['window_hwnd'] > 0
+                              and isinstance(actual_presentation.get('process_id'), int)
+                              and actual_presentation['process_id'] > 0
+                              and isinstance(actual_presentation.get('roi'), list)
+                              and len(actual_presentation['roi']) == 4
+                              and all(finite_number(value) for value in actual_presentation['roi'])
+                              and all(value > 0 for value in actual_presentation['roi'][2:]))
+            check('Actual display presentation metadata identifies its window and ROI', metadata_valid)
+            if not metadata_valid or len(samples) < 2:
+                raise ValueError('Actual presentation needs identified window/ROI and at least two samples.')
+            if any(not isinstance(sample, dict) or not all(finite_number(sample.get(key))
+                   for key in ('at', 'x', 'last_present_qpc', 'accumulated_frames')) for sample in samples):
+                raise ValueError('Actual display samples must contain finite timestamp, position and frame metadata.')
+            screen_intervals, screen_backward, screen_moving, screen_speeds = [], 0, 0, []
+            screen_last_change = samples[0]['at']
+            if any(sample['last_present_qpc'] <= 0 or not isinstance(sample['accumulated_frames'], int)
+                   or sample['accumulated_frames'] < 1 for sample in samples):
+                raise ValueError('Actual display samples require positive QPC and integer accumulated frame counts.')
+            for previous, current in zip(samples, samples[1:]):
+                seconds = (current['last_present_qpc'] - previous['last_present_qpc']) / actual_presentation['qpc_frequency']
+                if seconds <= 0 or abs(seconds - current['at'] + previous['at']) > 0.000001:
+                    raise ValueError('Actual display times must match strictly increasing desktop presentation QPC.')
+                distance = previous['x'] - current['x']
+                if distance > 0.001:
+                    screen_moving += 1
+                    screen_speeds.append(distance / seconds)
+                    screen_intervals.append((current['at'] - screen_last_change) * 1000)
+                    screen_last_change = current['at']
+                elif distance < -0.001:
+                    screen_backward += 1
+            screen_elapsed = samples[-1]['at'] - samples[0]['at']
+            screen_intervals.append((samples[-1]['at'] - screen_last_change) * 1000)
+            missed = sum(max(0, sample['accumulated_frames'] - 1) for sample in samples)
+            metrics.update({'actual_display_elapsed_seconds': screen_elapsed,
+                            'actual_display_position_hz': screen_moving / screen_elapsed,
+                            'actual_display_advance_interval_max_ms': max(screen_intervals),
+                            'actual_display_advance_interval_p95_ms': percentile(screen_intervals, 0.95),
+                            'actual_display_backward_steps': screen_backward, 'actual_capture_missed_frames': missed})
+            check('Actual display samples cover the complete measured duration',
+                  screen_elapsed >= elapsed - 0.05, {'measured': elapsed, 'captured': screen_elapsed})
+            check('Actual display capture does not miss accumulated frames', missed == 0, missed)
+            check('Actual displayed positions advance above 50 fps', metrics['actual_display_position_hz'] > 50,
+                  metrics['actual_display_position_hz'])
+            check('Actual displayed positions never move right', screen_backward == 0, screen_backward)
+            check('Actual displayed positions do not stall longer than 50 ms', max(screen_intervals) <= 50,
+                  max(screen_intervals))
+            check('Actual displayed advance intervals have p95 at most two 60 Hz frames',
+                  metrics['actual_display_advance_interval_p95_ms'] <= 1000 / 30 + 0.001,
+                  metrics['actual_display_advance_interval_p95_ms'])
+            screen_distance = samples[0]['x'] - samples[-1]['x']
+            screen_average_speed = screen_distance / screen_elapsed
+            screen_speed_errors = [abs(speed - screen_average_speed) / screen_average_speed
+                                   for speed in screen_speeds] if screen_average_speed > 0 else []
+            metrics['actual_display_speed_relative_error_p95'] = percentile(screen_speed_errors, 0.95)
+            metrics['actual_display_speed_relative_error_max'] = max(screen_speed_errors) if screen_speed_errors else None
+            check('Actual displayed speed does not alternate or burst between frames',
+                  bool(screen_speed_errors) and percentile(screen_speed_errors, 0.95) <= 0.15
+                  and max(screen_speed_errors) <= 0.35,
+                  {'p95': metrics['actual_display_speed_relative_error_p95'],
+                   'max': metrics['actual_display_speed_relative_error_max']})
         check('At most one native overlay request is in flight', payload['max_inflight'] <= 1)
         failed_native = [x for x in payload['native'] if not x.get('success')]
         check('Every actual native asynchronous overlay command succeeds', not failed_native, failed_native)
@@ -382,7 +537,7 @@ if payload:
         check('Next media file owns a fresh serial and restores scrolling',
               states['successor-visible']['serial'] > end['serial'] and states['successor-visible']['show']
               and states['successor-visible']['display_sync'] is True)
-    except (KeyError, TypeError, ValueError, ZeroDivisionError) as error:
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, AttributeError) as error:
         check('Presentation observations are complete and valid', False,
               type(error).__name__ + ': ' + str(error))
 unexpected = [x for x in logs if x['level'] in ('error', 'fatal')
@@ -394,9 +549,14 @@ report = {
     'mode': 'baseline' if args.baseline_source else 'current', 'completed': payload is not None,
     'source_sha256': hashlib.sha256(snapshot_bytes).hexdigest(), 'native_sha256': native_hash,
     'fixture_sha256': FIXTURES, 'mpv_version': entry['version'], 'checks': checks, 'metrics': metrics,
-    'coverage': 'Real local decoder, production danmaku transfer/render/draw, GPU pass counters and raw window screenshots '
+    'shader_diagnostics': shader_diagnostics,
+    'actual_presentation_status': 'provided; inspect actual display checks' if has_display_samples else 'unverified',
+    'coverage': 'Real local decoder, production danmaku transfer/render/draw, shader timing diagnostics and raw window screenshots '
                 'through an unattached 640x360 D3D11 composition swapchain at explicit 60 Hz. No visible window, audio, '
-                'user settings, accounts, network or screen-output proof. Baseline assertions remain identical.',
+                'user settings, accounts, network or screen-output proof. Lua-generated positions describe submitted '
+                'ASS coordinates, not observed screen positions. Shader sample-ring lengths never imply frame rates. '
+                'Actual display acceptance requires separately observed presentation timestamps and ROI positions. '
+                'Baseline assertions remain identical.',
     'known_unattached_swapchain_error': [x for x in logs if (x['prefix'], x['text']) == ALLOWED_ERROR],
     'logs': logs, 'pictures': pictures, 'raw': payload, 'options': options,
 }

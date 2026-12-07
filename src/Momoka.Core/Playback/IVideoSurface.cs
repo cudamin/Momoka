@@ -17,6 +17,14 @@ public interface IVideoSurface
     (int Width, int Height) Size { get; }
 
     /// <summary>
+    /// The hosting display's measured refresh rate in Hz, or 0 when unavailable. The windowless
+    /// D3D11 composition output cannot detect this itself. Safe to read from a backend thread;
+    /// implementations must use cached state or native window queries rather than live XAML.
+    /// Read once at playback startup, independently of rendering size and video frame rate.
+    /// </summary>
+    double DisplayRefreshHz => 0;
+
+    /// <summary>
     /// The requested rendering size or rasterization scale changed. Raised on the UI thread.
     /// Interactive resizing may keep this size stable while the compositor scales live frames;
     /// the final rendering size is published when the drag ends.

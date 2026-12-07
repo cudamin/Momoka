@@ -397,6 +397,15 @@ internal sealed class CompositionVideoTarget : IVideoSurface, IDisposable
 
     public event Action? GeometryChanged;
 
+    private Func<double>? _displayRefresh;
+
+    // Composition has no mpv-owned HWND, so its VO cannot discover the display.
+    // Read only native window state here: the backend may call from a worker.
+    internal void BindDisplay(HostWindow? window) =>
+        Volatile.Write(ref _displayRefresh, window is null ? null : window.RefreshHz);
+
+    public double DisplayRefreshHz => Volatile.Read(ref _displayRefresh)?.Invoke() ?? 0;
+
     private Func<Task<VideoFrame?>>? _captureFrame;
     private bool _geometryHeld;
 
@@ -1120,6 +1129,7 @@ internal sealed class CompositionVideoTarget : IVideoSurface, IDisposable
         _presentationTimer.Stop();
         _presentationTimer.Tick -= OnPresentationTick;
         GeometryChanged = null;
+        Volatile.Write(ref _displayRefresh, null);
         ClearSurface();
         _retainDim = 0;
         RetainFill = false;

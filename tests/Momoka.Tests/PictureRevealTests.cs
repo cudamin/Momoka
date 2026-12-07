@@ -76,6 +76,19 @@ internal static class PictureRevealTests
             var page = shell[Path.Combine("Views", "PlayerPage.xaml.cs")];
             Assert.Contains("if (status.PictureStarted) NotePictureStarted();", page);
         });
+
+        TestHarness.Test("集成刷新率：正式页面与匿名探针共用宿主显示器绑定，解绑后释放", () =>
+        {
+            var shell = Source("src", "Momoka.Shell");
+            var page = shell[Path.Combine("Views", "PlayerPage.xaml.cs")];
+            var target = shell[Path.Combine("Windowing", "CompositionVideoTarget.cs")];
+            Assert.Contains("_videoTarget.BindDisplay(window);", page);
+            Assert.Contains("_videoTarget.BindDisplay(null);", page);
+            Assert.Contains("surface.BindDisplay(window);", shell["CompositionPlaybackProbe.cs"]);
+            Assert.Contains("window.RefreshHz", target);
+            Assert.Contains("public double DisplayRefreshHz", target);
+            Assert.Contains("Volatile.Write(ref _displayRefresh, null);", target);
+        });
     }
 
     /// <summary>仓库根（<c>Momoka.sln</c> 所在）下按子目录拼出来的那些源码文件，按文件名索引。</summary>
