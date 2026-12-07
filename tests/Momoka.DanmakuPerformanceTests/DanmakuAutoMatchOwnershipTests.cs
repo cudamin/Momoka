@@ -10,13 +10,15 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class DanmakuAutoMatchOwnershipTests
+internal static partial class DanmakuAutoMatchOwnershipTests
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private static readonly DandanPlayEpisode Replacement = new(30, "New work", "Selected");
 
     internal static void Register()
     {
+        RegisterCredentialWorkflows();
+        RegisterMatchingWorkflows();
         foreach (var (race, count) in new[] { ("换片", 0), ("换片", 2), ("换片", -1), ("手动重选", 0), ("换连接", 0) })
         {
             Test($"Q-014 {race}后的旧加载不能启动兜底，新加载条数 {count}", () => Run(async (vm, transport) =>
@@ -853,6 +855,7 @@ internal static class DanmakuAutoMatchOwnershipTests
         internal long TmdbEpisodeId { get; set; } = 40;
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
+        internal string? AlternateAnimeTitle { get; set; }
         internal string SeriesResponse { get; set; } =
             """{"Id":"current-series","Type":"Series","ProductionYear":2018}""";
         internal string MovieResponse { get; set; } =
@@ -925,7 +928,7 @@ internal static class DanmakuAutoMatchOwnershipTests
                         return Reply(Row(match.AnimeTitle, match.EpisodeId, "第2话"));
                     return Reply(title == "Manual work" || uri.Host == "api.dandanplay.net"
                         ? """{"animes":[]}"""
-                        : Row(title, 20, "Alternate"));
+                        : Row(AlternateAnimeTitle ?? title, 20, "Alternate"));
                 case "/api/v2/comment/10": return Comments(InitialCount);
                 case "/api/v2/comment/20": return Comments(AlternateCount);
                 case "/api/v2/comment/30": return Comments(NewCount);

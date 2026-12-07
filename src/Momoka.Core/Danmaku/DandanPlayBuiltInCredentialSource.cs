@@ -140,16 +140,21 @@ public sealed class DandanPlayBuiltInCredentialSource : IDandanPlayCredentialSou
                     HttpStatusCode.NotFound => "内置弹幕凭据服务未部署或地址有误（HTTP 404）。",
                     HttpStatusCode.TooManyRequests => "内置弹幕凭据服务请求过于频繁，请稍后重试。",
                     _ => "内置弹幕凭据服务暂时不可用，请稍后重试。",
+                }, response.StatusCode switch
+                {
+                    HttpStatusCode.TooManyRequests => DandanPlayErrorKind.RateLimited,
+                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => DandanPlayErrorKind.AuthFailed,
+                    _ => DandanPlayErrorKind.Other,
                 });
             var bytes = await ReadBoundedAsync(response.Content, deadline.Token).ConfigureAwait(false);
             return Parse(bytes);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new DandanPlayException("获取内置弹幕凭据超时，请检查网络后重试。");
+            throw new DandanPlayException("获取内置弹幕凭据超时，请检查网络后重试。", DandanPlayErrorKind.Timeout);
         }
-        catch (HttpRequestException) { throw new DandanPlayException("无法连接内置弹幕凭据服务，请检查网络后重试。"); }
-        catch (IOException) { throw new DandanPlayException("读取内置弹幕凭据失败，请检查网络后重试。"); }
+        catch (HttpRequestException) { throw new DandanPlayException("无法连接内置弹幕凭据服务，请检查网络后重试。", DandanPlayErrorKind.Network); }
+        catch (IOException) { throw new DandanPlayException("读取内置弹幕凭据失败，请检查网络后重试。", DandanPlayErrorKind.Network); }
     }
 
     private StoredCredential Parse(byte[] bytes)

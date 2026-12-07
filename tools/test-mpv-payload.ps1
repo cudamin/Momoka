@@ -82,6 +82,10 @@ Save-Result 'real approved identity constants (not native execution)' $identityM
 Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejection' $false '发布载荷 libmpv-2.dll 字节大小与批准清单不一致' -Repository $repo
 
 Invoke-Check 'complete synthetic approved payload' $true
+Invoke-ManifestMutation 'wrong danmaku source approval hash' {
+    param($m); ($m.files | Where-Object { $_.path -ceq 'mpv-ui/scripts/momoka_danmaku.lua' }).sha256=('0' * 64)
+} '批准来源 assets/mpv-ui/scripts/momoka_danmaku.lua SHA256'
+Invoke-Check 'reviewed danmaku source hash accepts after rejection' $true
 Invoke-Check 'complete synthetic self-contained payload' $true -SelfContained
 # 桌面体验只允许缺失精确路径的 libmpv；其余依赖、资源和批准摘要仍执行真实 verifier。
 $previewNative = Assert-FixtureTarget (Join-Path $fixture.publish 'libmpv-2.dll')

@@ -98,7 +98,7 @@ public static class DanmakuMatchRules
     }
 
     /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同作品同季才算可替换的候选。</summary>
-    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear)
+    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle = null)
     {
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
@@ -116,26 +116,36 @@ public static class DanmakuMatchRules
             else if (year != referenceYear.Value) return false;
         }
 
-        var work = WorkTitle(candidate.AnimeTitle);
-        if (work.Length == 0) return false;
-        var series = DandanPlayMatching.Title(item);
-        if (Normalize(work) == Normalize(series))
-            return !sequel || DandanPlayMatching.SeasonNumber(series) == season;
-        if (!sequel) return false;
-        return DandanPlayMatching.TrySplitSeason(work, out var baseTitle, out var candidateSeason)
-            && candidateSeason == season
-            && Normalize(baseTitle) == Normalize(series);
+        var candidateTitle = candidate.AnimeTitle;
+        var series = MatchTitle(item, seriesTitle);
+        if (item.Type == EmbyItemType.Episode)
+        {
+            // 季号可能写在括号中，必须先核对再去掉年份与平台标签；第一季也不能接收明确的其他季。
+            if (DandanPlayMatching.TrySplitSeason(candidateTitle, out var candidateBase, out var candidateSeason))
+            {
+                if (candidateSeason != season) return false;
+                candidateTitle = candidateBase;
+            }
+            else if (sequel) return false;
+            if (DandanPlayMatching.TrySplitSeason(series, out var seriesBase, out var seriesSeason))
+            {
+                if (seriesSeason != season) return false;
+                series = seriesBase;
+            }
+        }
+        var work = WorkTitle(candidateTitle);
+        return work.Length > 0 && Normalize(work) == Normalize(series);
     }
 
     /// <summary>零弹幕兜底只收同作品、同集，且不是刚试过的那一条；按搜索结果原顺序保留。</summary>
     public static IReadOnlyList<DandanPlayEpisode> Alternatives(EmbyItem item,
-        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear)
+        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null)
     {
         HashSet<long> seen = [];
         return [.. candidates.Where(candidate => candidate.EpisodeId != attemptedId
             && seen.Add(candidate.EpisodeId)
             && Accepts(item, candidate)
-            && SameWork(item, candidate, seriesYear))];
+            && SameWork(item, candidate, seriesYear, seriesTitle))];
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)

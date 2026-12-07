@@ -42,13 +42,19 @@ methods = extract(settings, '    private IReadOnlyList<SettingSection> DanmakuSe
 (here / 'Settings.g.cs').write_text('#nullable enable\nusing Momoka.Configuration;\nusing Momoka.Danmaku;\nnamespace DanmakuReview;\ninternal sealed partial class SettingsRows\n{\n' + methods + '\n}\n', encoding='utf-8', newline='\n')
 
 probe = 'src/Momoka.Shell/ShellNavigationProbe.DanmakuSend.cs'
+auto_match = extract(probe, '            await (Task)Call(vm, "AutoMatchDanmakuAsync"', '            Require(vm.DanmakuStatus.Contains("搜索结果过多"')
 reset = extract(probe, '            Call(vm, "ResetDanmakuInput"', '            vm.DanmakuDraft = "新影片草稿";')
 cleanup = extract(probe, '            Require(!vm.DanmakuCanSend && button.Visibility == Visibility.Collapsed,',
                   '\n\n        Rect Bounds(FrameworkElement element)\n        {\n            var point = element.TransformToVisual(page).TransformPoint(new Point());\n            return new(point.X, point.Y, element.ActualWidth, element.ActualHeight);\n        }\n    }\n\n    private async Task PlayerDanmakuControlsAsync')
 cleanup = cleanup[cleanup.index('        finally\n'):]
 transport = extract(probe, '    private sealed class DanmakuSendTransport', '    private sealed class DanmakuProbeHandle')
 reflection = extract('src/Momoka.Shell/ShellNavigationProbe.cs', '    private static object? Call(', '    private static void Field(')
-generated = '#nullable enable\nusing System.Net;\nusing System.Text.Json;\nusing System.Reflection;\nnamespace DanmakuReview;\ninternal sealed partial class SendProbeFixture\n{\n'
+generated = '#nullable enable\nusing System.Net;\nusing System.Text.Json;\nusing System.Reflection;\nusing Momoka.Emby;\nnamespace DanmakuReview;\ninternal sealed partial class SendProbeFixture\n{\n'
+generated += '''    internal async Task MatchAsync()
+    {
+        var vm = Vm;
+        var item = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
+''' + auto_match + '\n    }\n'
 generated += '''    internal async Task RunAsync(string failure)
     {
         var vm = Vm;
