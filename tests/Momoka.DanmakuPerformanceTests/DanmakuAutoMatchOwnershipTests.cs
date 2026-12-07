@@ -10,13 +10,14 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-internal static class DanmakuAutoMatchOwnershipTests
+internal static partial class DanmakuAutoMatchOwnershipTests
 {
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(5);
     private static readonly DandanPlayEpisode Replacement = new(30, "New work", "Selected");
 
     internal static void Register()
     {
+        RegisterCredentialWorkflows();
         foreach (var (race, count) in new[] { ("换片", 0), ("换片", 2), ("换片", -1), ("手动重选", 0), ("换连接", 0) })
         {
             Test($"Q-014 {race}后的旧加载不能启动兜底，新加载条数 {count}", () => Run(async (vm, transport) =>
