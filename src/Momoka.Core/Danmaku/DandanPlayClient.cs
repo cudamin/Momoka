@@ -320,19 +320,19 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         {
             throw new DandanPlayException(source == DanmakuSource.DanmuApi
                 ? "danmu_api 连接超时，请检查地址与网络。"
-                : "弹弹play 连接超时，请检查网络后重试。");
+                : "弹弹play 连接超时，请检查网络后重试。", DandanPlayErrorKind.Timeout);
         }
         catch (HttpRequestException)
         {
             throw new DandanPlayException(source == DanmakuSource.DanmuApi
                 ? "无法连接 danmu_api，请检查地址与网络。"
-                : "无法连接弹弹play，请检查网络后重试。");
+                : "无法连接弹弹play，请检查网络后重试。", DandanPlayErrorKind.Network);
         }
         catch (IOException)
         {
             throw new DandanPlayException(source == DanmakuSource.DanmuApi
                 ? "读取 danmu_api 响应失败，请检查网络后重试。"
-                : "读取弹弹play 响应失败，请检查网络后重试。");
+                : "读取弹弹play 响应失败，请检查网络后重试。", DandanPlayErrorKind.Network);
         }
         catch (UriFormatException) { throw new DandanPlayException("弹幕服务返回了无效的跳转地址。"); }
         finally { if (entered) _requests.Release(); }
@@ -357,7 +357,7 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         }
 
         if (_settings.Danmaku.HasLegacyDanmuApiToken())
-            throw new DandanPlayException("danmu_api 已停用旧令牌，请在弹幕设置中清除旧令牌。");
+            throw new DandanPlayException("danmu_api 已停用旧令牌，请在弹幕设置中清除旧令牌。", DandanPlayErrorKind.AuthFailed);
         if (!DanmuApiEndpoint.TryCreate(_settings.Danmaku.DanmuApiBaseUrl, out var baseUri, out var addressError))
             throw new DandanPlayException(addressError);
         // 保留旧版无令牌缓存的键。旧版需要令牌的缓存不会被当成无令牌结果读取。
@@ -372,35 +372,38 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     private static DandanPlayException Failure(Connection connection, HttpResponseMessage response)
     {
         if (connection.Source == DanmakuSource.DanmuApi)
-            return new DandanPlayException(response.StatusCode switch
+            return response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "danmu_api 鉴权失败，仅支持允许无令牌访问的部署。",
-                HttpStatusCode.TooManyRequests => "danmu_api 请求过于频繁，请稍后再试。",
-                HttpStatusCode.NotFound => "danmu_api 没有找到这条弹幕库，请重新搜索。",
-                _ => $"danmu_api 请求失败（HTTP {(int)response.StatusCode}），请稍后重试。",
-            });
-        return new DandanPlayException(response.StatusCode switch
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                    new("danmu_api 鉴权失败，仅支持允许无令牌访问的部署。", DandanPlayErrorKind.AuthFailed),
+                HttpStatusCode.TooManyRequests =>
+                    new("danmu_api 请求过于频繁，请稍后再试。", DandanPlayErrorKind.RateLimited),
+                HttpStatusCode.NotFound => new("danmu_api 没有找到这条弹幕库，请重新搜索。"),
+                _ => new($"danmu_api 请求失败（HTTP {(int)response.StatusCode}），请稍后重试。"),
+            };
+        return response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AuthenticationError(response),
-            HttpStatusCode.TooManyRequests => "弹弹play 请求额度或频率受限，请稍后重试。",
-            _ => $"弹弹play 请求失败（HTTP {(int)response.StatusCode}），请稍后重试。",
-        });
+            HttpStatusCode.TooManyRequests =>
+                new("弹弹play 请求额度或频率受限，请稍后重试。", DandanPlayErrorKind.RateLimited),
+            _ => new($"弹弹play 请求失败（HTTP {(int)response.StatusCode}），请稍后重试。"),
+        };
     }
 
     private bool IsCurrent() => _settings.Danmaku.Enabled;
 
-    private static string AuthenticationError(HttpResponseMessage response)
+    private static DandanPlayException AuthenticationError(HttpResponseMessage response)
     {
         // 官方只定义这几个固定值；未知响应头和错误正文可能夹带凭据，绝不直接展示。
         var reason = response.Headers.TryGetValues("X-Error-Message", out var values) ? values.FirstOrDefault() : null;
-        return reason switch
+        return new(reason switch
         {
             "Invalid Timestamp" => "弹弹play 鉴权失败：系统时间与服务器不一致，请同步 Windows 时间后重试。",
             "Invalid AppId" => "弹弹play 鉴权失败：内置应用凭据无效，请稍后重试。",
             "Invalid Signature" or "Invalid AppSecret" => "弹弹play 鉴权失败：内置密钥或签名无效，请稍后重试。",
             "Missing Authentication Headers" => "弹弹play 鉴权失败：请求缺少应用认证头，请检查代理是否移除了请求头。",
             _ => "弹弹play 鉴权失败，请检查系统时间后重试。",
-        };
+        }, DandanPlayErrorKind.AuthFailed);
     }
 
     private static JsonDocument Parse(byte[] bytes, bool comments, DanmakuSource source, CancellationToken cancellationToken)
@@ -533,4 +536,18 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     }
 }
 
-public sealed class DandanPlayException(string message) : Exception(message);
+/// <summary>弹幕请求失败的可重试性分类；只有 <see cref="Other"/> 值得换查询方式再试。</summary>
+public enum DandanPlayErrorKind
+{
+    Other = 0,
+    RateLimited = 1,
+    AuthFailed = 2,
+    Timeout = 3,
+    Network = 4
+}
+
+public sealed class DandanPlayException(string message, DandanPlayErrorKind kind = DandanPlayErrorKind.Other)
+    : Exception(message)
+{
+    public DandanPlayErrorKind Kind { get; } = kind;
+}

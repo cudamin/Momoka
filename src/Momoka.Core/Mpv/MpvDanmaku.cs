@@ -1,5 +1,7 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Momoka.Configuration;
+using Momoka.Danmaku;
 
 namespace Momoka.Mpv;
 
@@ -22,6 +24,11 @@ public static class MpvDanmaku
     public const string Visibility = "momoka-danmaku-visibility";
     public const string Shown = "momoka-danmaku-shown";
 
+    private static readonly JsonSerializerOptions WireJson = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     public static string RenderOptions(DanmakuSettings settings, double delay) => JsonSerializer.Serialize(new
     {
         show = settings.Show,
@@ -39,7 +46,15 @@ public static class MpvDanmaku
         bold = settings.Bold,
         borderStyle = settings.BorderStyle,
         densityMode = settings.DensityMode
-    });
+    }, WireJson);
+
+    /// <summary>
+    /// 一批弹幕的传输 JSON。中文按原字符下发，不转成 \\uXXXX；
+    /// 载荷只走本机 mpv 命令，不做 HTML 输出，宽松编码在这里不会改变语义。
+    /// </summary>
+    public static string CommentChunk(IEnumerable<DanmakuComment> comments) => JsonSerializer.Serialize(
+        comments.Select(comment => new { time = comment.Time, mode = comment.Mode, color = comment.Color, text = comment.Text }),
+        WireJson);
 
     public sealed record SendRequest(string Context, string RequestId, string Text);
 

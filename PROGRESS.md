@@ -18154,3 +18154,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5768/5768；`danmaku-fixture` 86/86；`Momoka.DanmakuPerformanceTests` 134/134（新增电影缺编号回读、电影已有编号不回读、浏览级父剧回读、飞牛不回读、单集缺剧名借父剧名、无父条目回读剧名六例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：回读后的 TMDB 编号与集号请求、父剧 `SeriesName` 为空时 `MatchFileName` 使用所属剧名、飞牛季详情回填剧名。把三处新行为临时关掉后同一专项 128/134：6 个新增用例中 5 个失败（电影/父剧不回读、缺剧名退回集名），另 1 项 Q-015 电影回读期望也失败，证明用例能识别旧实现。
 - **静态检查。** 本次修改的 6 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件、命令语法 232 文档 171 代码块、9 个变更路径行尾/BOM/空白、报告凭据与 `git diff --check` 通过；主树政策自测通过。
 - **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 4 待后续继续。
+
+## 2026-12-07 弹幕批次 4：聚合状态、请求策略与推送性能（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 3 提交 `576f174` 之上继续。按用户方案做批次 4：合并模式零弹幕兜底的发送目标与文案、播放中途扩充来源补自动匹配、错误分类与请求策略、手动搜索尊重用户改写标题、推送过滤与序列化下沉后台。用户已确认手动搜索采用「B 尊重改写」。
+- **改动。** `TryEmptyDanmakuFallbackAsync` 接收自动匹配已取得的所属剧事实，不再重复读取媒体服务器；合并重载时保留弹弹play 选择（零条也保留 `_danmakuEpisode` 发送目标），两边都零条时状态同时说明弹弹play 与 danmu_api。`DanmakuSettingsChanged` 记录上一来源模式，播放中从单来源扩为合并来源且自动匹配开启时保留已选来源、只为新增来源补匹配；收缩来源不补匹配被移除的一边。`DandanPlayException` 增加 `DandanPlayErrorKind`（`RateLimited`/`AuthFailed`/`Timeout`/`Network`/`Other`）并在 GET、match 与发送路径按状态码和异常分类；自动匹配的编号通道遇到限流、鉴权、超时或网络失败时不再发标题搜索，只有其它错误才换通道。手动搜索弹弹play 在标题框保持默认作品名时仍按 TMDB 编号，用户改写片名后按输入标题搜索。`PushDanmakuAsync` 用 `DanmakuFilter` 快照在后台线程完成过滤与 128 条分块序列化，`MpvDanmaku.CommentChunk`/`RenderOptions` 使用 `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`，中文不再写成 `\uXXXX`。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5771/5771；`danmaku-fixture` 89/89；`Momoka.DanmakuPerformanceTests` 148/148（新增 14 例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：合并模式零弹幕兜底保留发送目标、两边零条状态、兜底复用所属剧事实不重复读取、扩充来源补匹配与保留旧选择、自动匹配关闭不补匹配、收缩来源不补匹配、编号通道限流/鉴权失败不换标题搜索、其它错误仍回退标题、改写标题后按标题搜索、后台过滤与中文原样传输、错误分类、过滤快照。把六处新行为临时还原到旧实现后同一专项 138/148：上述 10 个新用例失败，证明用例能识别旧实现；恢复后复跑 148/148。
+- **静态检查。** 9 个修改 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件、命令语法 232 文档 171 代码块、13 个变更路径行尾/BOM/空白、报告凭据与 `git diff --check` 通过；主树政策自测通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 1–4 均待合并；未连接真实弹弹play／TMDB／danmu_api，未跑全量探针、四闸或发布。

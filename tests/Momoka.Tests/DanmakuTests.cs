@@ -180,7 +180,31 @@ internal static class DanmakuTests
         Test("弹幕：解析和筛选保留40,000条上限", () =>
         {
             var comments = Enumerable.Range(0, 41000).Select(index => new DanmakuComment(index, 1, 0xFFFFFF, $"评论{index}"));
-            Assert.Equal(40000, DanmakuComments.Filter(comments, new()).Count);
+            Assert.Equal(40000, DanmakuComments.Filter(comments, new DanmakuSettings()).Count);
+        });
+
+        Test("弹幕：后台过滤使用拍摄时的快照，不受后续设置修改影响", () =>
+        {
+            var settings = new DanmakuSettings { Scroll = false, Top = false, Bottom = false, Deduplicate = false };
+            var filter = DanmakuFilter.From(settings);
+            settings.Scroll = settings.Top = settings.Bottom = settings.Deduplicate = true;
+            var comments = new[]
+            {
+                new DanmakuComment(1, 1, 0xFFFFFF, "滚动"),
+                new DanmakuComment(2, 4, 0xFFFFFF, "底部"),
+                new DanmakuComment(3, 5, 0xFFFFFF, "顶部"),
+            };
+            Assert.Equal(0, DanmakuComments.Filter(comments, filter).Count);
+            Assert.Equal(3, DanmakuComments.Filter(comments, settings).Count);
+        });
+
+        Test("弹幕：推送分块使用宽松编码，中文原样下发", () =>
+        {
+            var chunk = MpvDanmaku.CommentChunk([new DanmakuComment(1.5, 1, 0xFFFFFF, "中文\"引号\"")]);
+            Assert.Contains("中文", chunk);
+            Assert.DoesNotContain("\\u4E2D", chunk);
+            using var document = JsonDocument.Parse(chunk);
+            Assert.Equal("中文\"引号\"", document.RootElement[0].GetProperty("text").GetString());
         });
 
         Test("弹幕：唯一精确标题可自动选中，续季按季标记核对，歧义和特别篇必须手选", () =>
@@ -656,6 +680,33 @@ internal static class DanmakuTests
                 return response;
             };
             Assert.Throws<DandanPlayException>(() => fixture.Client.GetCommentsAsync(1, true).GetAwaiter().GetResult());
+        }));
+
+        Test("弹弹play：失败分类区分限流、鉴权、超时、网络与其它", () => InFixture(fixture =>
+        {
+            void Kind(HttpStatusCode status, DandanPlayErrorKind expected)
+            {
+                fixture.Transport.Response = _ => Reply("fixture-secret", status);
+                var error = Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult());
+                Assert.Equal(expected, error.Kind);
+                Assert.DoesNotContain("fixture-secret", error.Message);
+            }
+            Kind(HttpStatusCode.Unauthorized, DandanPlayErrorKind.AuthFailed);
+            Kind(HttpStatusCode.TooManyRequests, DandanPlayErrorKind.RateLimited);
+            Kind(HttpStatusCode.BadGateway, DandanPlayErrorKind.Other);
+
+            fixture.Transport.Response = _ => throw new TaskCanceledException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Timeout,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult()).Kind);
+
+            fixture.Transport.Response = _ => throw new HttpRequestException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Network,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult()).Kind);
+
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = _ => throw new HttpRequestException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Network,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.MatchAsync("测试作品 (2025) S01E01").GetAwaiter().GetResult()).Kind);
         }));
 
         Test("弹弹play：用户取消仍抛取消，不被翻译成网络错误", () => InFixture(fixture =>

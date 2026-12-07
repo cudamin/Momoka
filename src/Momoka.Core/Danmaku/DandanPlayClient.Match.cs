@@ -38,10 +38,16 @@ public sealed partial class DandanPlayClient
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new DandanPlayException("danmu_api 自动匹配超时，请手动搜索。");
+            throw new DandanPlayException("danmu_api 自动匹配超时，请手动搜索。", DandanPlayErrorKind.Timeout);
         }
-        catch (HttpRequestException) { throw new DandanPlayException("无法连接 danmu_api，请检查地址与网络。"); }
-        catch (IOException) { throw new DandanPlayException("读取 danmu_api 自动匹配结果失败，请稍后重试。"); }
+        catch (HttpRequestException)
+        {
+            throw new DandanPlayException("无法连接 danmu_api，请检查地址与网络。", DandanPlayErrorKind.Network);
+        }
+        catch (IOException)
+        {
+            throw new DandanPlayException("读取 danmu_api 自动匹配结果失败，请稍后重试。", DandanPlayErrorKind.Network);
+        }
         finally { if (entered) _requests.Release(); }
     }
 

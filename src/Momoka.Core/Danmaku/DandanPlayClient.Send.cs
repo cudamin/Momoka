@@ -58,14 +58,15 @@ public sealed partial class DandanPlayClient
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                 {
                     _credentials?.Invalidate();
-                    throw new DandanPlayException("内置弹幕凭据已失效，已清除缓存；请再发送一次。");
+                    throw new DandanPlayException("内置弹幕凭据已失效，已清除缓存；请再发送一次。",
+                        DandanPlayErrorKind.AuthFailed);
                 }
-                throw new DandanPlayException(response.StatusCode switch
+                throw response.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AuthenticationError(response),
-                    HttpStatusCode.TooManyRequests => "弹弹play 发送额度或频率受限，请稍后再试。",
-                    _ => UnconfirmedSend,
-                });
+                    HttpStatusCode.TooManyRequests => new DandanPlayException("弹弹play 发送额度或频率受限，请稍后再试。",
+                        DandanPlayErrorKind.RateLimited),
+                    _ => new DandanPlayException(UnconfirmedSend),
+                };
             }
             byte[] bytes;
             try { bytes = await ReadBoundedAsync(response.Content, deadline.Token).ConfigureAwait(false); }
@@ -84,12 +85,17 @@ public sealed partial class DandanPlayClient
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new DandanPlayException(dispatched ? UnconfirmedSend : "发送等待超时，请稍后再试。");
+            throw dispatched
+                ? new DandanPlayException(UnconfirmedSend)
+                : new DandanPlayException("发送等待超时，请稍后再试。", DandanPlayErrorKind.Timeout);
         }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException)
+        catch (Exception error) when (error is HttpRequestException or IOException)
         {
-            throw new DandanPlayException(dispatched ? UnconfirmedSend : "无法连接弹弹play，请检查网络。");
+            throw dispatched
+                ? new DandanPlayException(UnconfirmedSend)
+                : new DandanPlayException("无法连接弹弹play，请检查网络。", DandanPlayErrorKind.Network);
         }
+        catch (JsonException) { throw new DandanPlayException(UnconfirmedSend); }
         finally
         {
             // 成功或结果不明都有可能写入，不能继续保留发送之前的 GET 缓存；不额外消耗一次读取额度。

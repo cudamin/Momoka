@@ -50,11 +50,11 @@ metadata: {agent_created: true}
 ## 匹配、加载与聚合
 
 - 自动入口共用 `DanmakuMatchRules.CanAutoMatch`：电影，或第 1 季及以后且集号为正的单集；第 0 季（特别篇）和其他类型不发自动请求，保留手动选择。
-- 弹弹play 优先按 TMDB 编号搜索：电影取条目自身的 `ProviderIds`（`MovieTmdb`），单集取所属剧的编号（`SeriesTmdb`；`DanmakuSeriesFactsAsync` 从当前父条目或 `Browse,ProviderIds` 读取），搜索带 `tmdbId`/`tmdbIdType` 与集号，`UniqueTmdbMatch` 接受译名不同但唯一、季标记一致的作品，并按 `AnimeId` 归并同一作品的平台行（缺失编号才退回完整标题），避免《工作细胞》与《工作细胞!!》被去标点归一化合并。浏览、队列和播放记录入口的电影条目、以及没有编号的同源父剧条目，会按 id 回读一次（电影 `ProviderIds,ProductionYear`，父剧 `Browse,ProviderIds`）补齐编号、年份与剧名；只有 Emby／Jellyfin／Plex 有 TMDB 编号可读，飞牛不白读，回读失败仍按标题搜索。没有编号、编号通道无结果/出错/不唯一时，再按元数据标题搜索：`SeriesName` 优先，Unicode 归一化后只比较字母数字、忽略大小写；`UniqueMatch` 只收唯一结果，`HasMore`、本地截断和多个候选都不能证明唯一。两条通道都按候选标题里的季标记（第二季／第2季／Season 2／2nd Season／S3，含 `(Season 2)`、`[S2]` 括号形式）与当前 `ParentIndexNumber` 核对；裸标题只认第一季，季标记缺失或对不上就留给手动选择。单字片名仍可走 TMDB 编号通道和 danmu_api 文件名匹配，但不发弹弹play 标题搜索。
+- 弹弹play 优先按 TMDB 编号搜索：电影取条目自身的 `ProviderIds`（`MovieTmdb`），单集取所属剧的编号（`SeriesTmdb`；`DanmakuSeriesFactsAsync` 从当前父条目或 `Browse,ProviderIds` 读取），搜索带 `tmdbId`/`tmdbIdType` 与集号，`UniqueTmdbMatch` 接受译名不同但唯一、季标记一致的作品，并按 `AnimeId` 归并同一作品的平台行（缺失编号才退回完整标题），避免《工作细胞》与《工作细胞!!》被去标点归一化合并。浏览、队列和播放记录入口的电影条目、以及没有编号的同源父剧条目，会按 id 回读一次（电影 `ProviderIds,ProductionYear`，父剧 `Browse,ProviderIds`）补齐编号、年份与剧名；只有 Emby／Jellyfin／Plex 有 TMDB 编号可读，飞牛不白读，回读失败仍按标题搜索。没有编号、编号通道无结果/出错/不唯一时，再按元数据标题搜索：`SeriesName` 优先，Unicode 归一化后只比较字母数字、忽略大小写；`UniqueMatch` 只收唯一结果，`HasMore`、本地截断和多个候选都不能证明唯一。两条通道都按候选标题里的季标记（第二季／第2季／Season 2／2nd Season／S3，含 `(Season 2)`、`[S2]` 括号形式）与当前 `ParentIndexNumber` 核对；裸标题只认第一季，季标记缺失或对不上就留给手动选择。单字片名仍可走 TMDB 编号通道和 danmu_api 文件名匹配，但不发弹弹play 标题搜索。编号通道因限流、鉴权、超时或网络失败而报错时，不再接着发标题搜索（同一服务不会因换查询方式恢复，只会多耗一次额度或等待）；只有其它错误才换标题通道。
 - danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份；单集缺 `SeriesName`（飞牛详情只给集名）时由 `MatchTitle` 借用 `DanmakuSeriesFactsAsync` 返回的所属剧名，零弹幕兜底的搜索标题同样如此。换片先提交父条目和来源再启动匹配，仅对同一账号身份且 `SeriesId` 一致的剧条目复用年份。`DanmakuSeriesFactsAsync` 可能只读媒体服务器取得剧年份与 TMDB 编号；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突（第 N 集/话、EP/P、`S01E05` 等形式）；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。零弹幕兜底 `SameWork` 只让裸标题对应第 1 季；续季必须有同季标记，候选年份不早于剧首播年、不晚于当前集播出年；电影按自身 `ProductionYear` 核对。
-- `Both` 自动流程依次匹配两源，再由 `LoadSourcesAsync` 依次读取成功匹配的选择。任一源有匹配就继续；另一源的匹配错误目前不会带入加载后的状态。读取阶段一源失败时保留成功来源，并显示读取失败警告。
-- 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。
-- **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。手动搜索弹弹play 时与自动匹配共用 TMDB 编号优先：电影取条目自身编号、单集取所属剧编号并附集号，没有编号或所属剧读取失败才回退标题；danmu_api 按作品名称和集数，可填季与播出年份：季交给 `/search/anime` 筛选，年份按 `startDate` 本地过滤，结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源。
+- `Both` 自动流程依次匹配两源，再由 `LoadSourcesAsync` 依次读取成功匹配的选择。任一源有匹配就继续；另一源的匹配错误目前不会带入加载后的状态。读取阶段一源失败时保留成功来源，并显示读取失败警告。播放中把单来源改成合并来源且自动匹配开启时，保留已经选好的来源，只为新加入的一边补一次匹配；改回单来源只重载保留来源，不补匹配被移除的一边。
+- 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。合并模式兜底合并结果时保留弹弹play 选择（零条也保留发送目标），两边都零条时状态文案说明两个来源；兜底直接复用自动匹配已取得的所属剧事实，不再重复读取媒体服务器。
+- **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。手动搜索弹弹play 时，标题框保持默认作品名才按 TMDB 编号优先（电影取条目自身编号、单集取所属剧编号并附集号）；用户改写片名后按输入标题搜索，避免手动纠正译名时又被当前条目的编号拉回原作品。danmu_api 按作品名称和集数，可填季与播出年份：季交给 `/search/anime` 筛选，年份按 `startDate` 本地过滤，结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源。
 - `DanmakuComments.Combine` 按时间排序，先取最终最多 40,000 条；它不去重。随后 `Filter` 根据类型、颜色、屏蔽词和 `Deduplicate` 过滤；开启去重时相同文本忽略大小写、距上次保留项严格小于 10 秒才丢弃。
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
@@ -64,6 +64,7 @@ metadata: {agent_created: true}
 - 弹弹play只使用内置凭据。内置密文下发和 DPAPI 缓存不提供应用密钥的保密保证，额度由所有内置用户共享。
 - `DanmuApiEndpoint` 保留根地址前缀。旧令牌密文只保留在本机，用于判断是否需要提示清除。实际支持范围见[自部署来源](references/danmu-api.md#地址与鉴权)。
 - 两源 GET 共用每次 30 秒排队与读取预算、32 MiB 响应上限、两小时缓存和最多 16 份 JSON。缓存文件名用哈希，官方按应用与凭据身份隔离，自部署按无令牌地址隔离。失败不缓存，`MatchAsync` 的 POST 不走 GET 缓存。
+- `DandanPlayException.Kind` 区分 `RateLimited`、`AuthFailed`、`Timeout`、`Network` 与 `Other`：HTTP 429 归限流，401/403 归鉴权，超时归 `Timeout`，连接／读取失败归 `Network`。自动匹配只在 `Other` 时换标题通道；发送已派发后的超时或断连仍按“结果未确认”处理，不因分类变成可安全重试。
 - 只有官方 GET 的 401/403 会使内置凭据失效并换一份重试一次。danmu_api 鉴权失败提示仅支持允许无令牌访问的部署。发送不自动重试。错误正文和未知鉴权头不回显。
 - 修改客户端关闭流程时，保持 `ShutdownAsync` 停止接收、取消并等待所有活动操作退出后再释放 HTTP 和请求闸门，包含缓存解析和已被新请求替代的旧操作。
 
@@ -75,7 +76,7 @@ metadata: {agent_created: true}
 - 发送提示在 Both 下写“发到弹弹play”；只写 `/api/v2/comment/{episodeId}/app` 本应用私有库。必须同时有 `success=true`、`errorCode=0`、`cid>0` 才确认成功；未确认结果可能已经送达。请求派发后清两种关联 GET 缓存，成功只追加本地评论，不额外读取。
 - `Enabled`、`Source`、自部署地址和旧令牌密文属于本机连接，不导出、不被偏好恢复覆盖。仅有旧令牌时显示清除按钮，保存成功才恢复来源。`RestoreAppearance` 保留连接、匹配、显示开关、类型与屏蔽列表。
 - 分类名和设置跳转是跨文件契约：修改时一起核对 `CardCategories`、`SettingsCategoryGlyphConverter`、`PlayerSettingsLinks`、探针与 `MpvUiTests`；跳转令牌保持 `danmaku`，服务名“弹弹play”不等于分类名。
-- 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。
+- 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。过滤使用 `DanmakuFilter.From` 拍下的设置快照，并在后台线程完成过滤与分块序列化，不阻塞 UI；分块 JSON 使用 `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`，中文按原字符下发，不改写成 `\uXXXX`。
 - 进度条热力由 `DanmakuHeat` 从已加载弹幕本地算出，不受颜色、类型和屏蔽词影响，也不额外请求；快照在加载、发送、换片和时长变化时重建，集成页由 `PlayerPage.DanmakuHeat.cs` 画在滑杆之上、缓存之下，独占 uosc 不画。`ShowHeatmap` 默认开，随 `Show` 一起收起。
 - Lua 只做时间轴、轨道和 ASS OSD，不联网、不读媒体或凭据；不占用主/次字幕轨。外观共用 `MpvDanmaku.RenderOptions`；智能防挡指本地防重叠，屏蔽词是本机列表，不承诺人像遮罩、平台账号同步或高级脚本弹幕。
 - 两条内置管线都把 `momoka_danmaku.lua` 并入 `scripts` 启动选项（独占模式与 uosc 目录用分号列表合并，集成模式只有弹幕脚本），在 `mpv_initialize` 与 `loadfile` 之前完成事件注册；运行期 `load-script` 是异步的，可能错过 `start-file`/`file-loaded` 而导致图层等不到文件序号，不再使用。`file-loaded` 与启动补发保证序号 ≥ 1；同窗换片保留上一文件序号，宿主丢弃没有前进的旧握手，重复 `ready` 只补可见性与输入态，不重推整库。小区域或大字号下至少保留一条滚动轨道，顶/底与滚动共用边缘行而不是清空滚动弹幕。
