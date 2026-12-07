@@ -39,7 +39,9 @@ internal sealed partial class ShellNavigationProbe
         vm.Connect();
         Field(vm, "_nowPlaying", new EmbyItem
         {
-            Type = EmbyItemType.Movie, Name = "匿名独占弹幕弹窗", ProviderIds = { ["Tmdb"] = "209867" }
+            Type = EmbyItemType.Movie,
+            Name = "匿名独占弹幕弹窗",
+            ProviderIds = { ["Tmdb"] = "209867" }
         });
         var shell = new ShellPage();
         Field(shell, "_window", _window);
@@ -67,7 +69,8 @@ internal sealed partial class ShellNavigationProbe
             blockerContent.Children.Add(new TextBlock
             {
                 Text = "匿名置顶遮挡窗：只用于验证弹幕设置前置与恢复，不播放媒体。",
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(32),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(32),
                 Style = (Style)Application.Current.Resources["EgBodyStyle"]
             });
             blocker = new HostWindow { Content = blockerContent, FreeSizing = true };

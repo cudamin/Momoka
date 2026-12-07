@@ -160,14 +160,18 @@ internal sealed partial class ShellNavigationProbe
                 await WritePerformanceEvidenceAsync("music-playback-modes.json", new
                 {
                     input = "WinUI Button and MenuFlyoutItem automation Invoke",
-                    workflowCompleted, failure, trace, repeatClicks,
+                    workflowCompleted,
+                    failure,
+                    trace,
+                    repeatClicks,
                     currentTrack = vm.CurrentItem?.Id,
                     queueIndex = vm.QueueIndex,
                     repeat = vm.Repeat.ToString(),
                     shuffle = vm.Shuffle,
                     menuOpen = more.Flyout.IsOpen,
                     naturalEnd = "anonymous controlled backend EndOfFile",
-                    realNetwork = false, nativePlayback = false
+                    realNetwork = false,
+                    nativePlayback = false
                 });
             }
             finally
