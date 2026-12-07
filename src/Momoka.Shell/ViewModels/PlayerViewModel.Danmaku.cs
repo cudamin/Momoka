@@ -27,6 +27,8 @@ public sealed partial class PlayerViewModel
     private DandanPlayEpisode? _danmakuDanmuApiEpisode;
     private bool _danmakuFetched;
     private long _danmakuSerial;
+    private long _danmakuPreviousSerial;
+    private long? _danmakuFileGeneration;
     private long _danmakuTransfer;
     private int _danmakuRequest;
     private int _danmakuSearchRequest;
@@ -96,6 +98,13 @@ public sealed partial class PlayerViewModel
     private void ResetDanmaku(EmbyItem? item)
     {
         CancelDanmakuRequests();
+        // 同窗换片（独占模式选集/连播）沿用同一只 mpv 实例与 Lua 脚本，文件序号只增不减；新起一个后端时
+        // 序号从 1 重来。句柄的文件代次在同窗换片时前进、新实例从 0 开始，用它区分这两种情形 —— 只有
+        // 同窗换片才保留上一文件的序号，用来丢弃换片窗口里晚到的旧握手。
+        var fileGeneration = _playback.ActiveFileGeneration;
+        _danmakuPreviousSerial = fileGeneration is { } currentFile && _danmakuFileGeneration is { } previousFile
+            && currentFile > previousFile ? _danmakuSerial : 0;
+        _danmakuFileGeneration = fileGeneration;
         _danmakuSerial = 0;
         _danmakuTransfer++;
         _danmakuComments = [];
@@ -711,7 +720,20 @@ public sealed partial class PlayerViewModel
 
     private void DanmakuScriptReady(long serial)
     {
+        if (!DanmakuAvailable || serial <= 0) return;
+        // file-loaded 与 ping 回执可能连着到，序号相同：图层已经是这一代，只补可见性与输入态，
+        // 不中断并重复推送整库。
+        if (serial == _danmakuSerial)
+        {
+            _ = PushDanmakuVisibilityAsync();
+            _ = PushDanmakuInputAsync();
+            return;
+        }
+        // 同窗换片时旧文件的 ping 回执可能比新文件的 start-file 先到；序号没有前进就不是这一集的图层，
+        // 直接丢弃，等新文件的序号到达。
+        if (serial < _danmakuSerial || (_danmakuSerial == 0 && serial <= _danmakuPreviousSerial)) return;
         _danmakuSerial = serial;
+        _danmakuPreviousSerial = serial;
         _ = PushDanmakuVisibilityAsync();
         _ = PushDanmakuInputAsync();
         if (_danmakuFetched) _ = PushDanmakuAsync();

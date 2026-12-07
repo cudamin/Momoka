@@ -863,6 +863,54 @@ internal static class DanmakuTests
             Assert.Null(VideoWindowContract.Parse([MpvDanmaku.Menu, "anything"]));
         });
 
+        Test("弹幕：脚本并入启动 scripts（与 uosc 合并），不再走异步 load-script", () =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"momoka-danmaku-scripts-{Guid.NewGuid():N}");
+            try
+            {
+                var script = Path.Combine(root, "mpv-ui", "scripts", "momoka_danmaku.lua");
+                Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+                File.WriteAllText(script, "");
+
+                var ui = new List<KeyValuePair<string, string>>
+                {
+                    new("scripts", @"C:\app\mpv-ui\scripts\uosc"),
+                    new("osc", "no")
+                };
+                var merged = LibMpvBackend.LaunchScripts(root, ui);
+                Assert.Equal(1, merged.Count);
+                Assert.Equal("scripts", merged[0].Key);
+                Assert.Equal(@"C:\app\mpv-ui\scripts\uosc;" + script, merged[0].Value);
+
+                var integrated = LibMpvBackend.LaunchScripts(root, null);
+                Assert.Equal(1, integrated.Count);
+                Assert.Equal(script, integrated[0].Value);
+
+                // 装箱缺弹幕脚本时照旧只装 uosc；两者都缺就没有 scripts 项。
+                File.Delete(script);
+                var uiOnly = LibMpvBackend.LaunchScripts(root, ui);
+                Assert.Equal(1, uiOnly.Count);
+                Assert.Equal(@"C:\app\mpv-ui\scripts\uosc", uiOnly[0].Value);
+                Assert.Equal(0, LibMpvBackend.LaunchScripts(root, null).Count);
+
+                // 装配入口必须把弹幕脚本写进 initialize 之前的 scripts，而不是运行期 load-script。
+                var directory = new DirectoryInfo(AppContext.BaseDirectory);
+                while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
+                    directory = directory.Parent;
+                Assert.NotNull(directory);
+                var source = File.ReadAllText(Path.Combine(
+                    directory!.FullName, "src", "Momoka.Core", "Playback", "LibMpvBackend.cs"));
+                Assert.Contains("LaunchScripts(AppContext.BaseDirectory, uiOptions)", source);
+                Assert.Contains("Signature(settings, playback, request, signatureUi)", source);
+                Assert.Contains("Signature(settings, playback, next, signatureUi)", source);
+                Assert.DoesNotContain("\"load-script\", MpvDanmaku", source);
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+        });
+
         Test("新增快捷键：旧用户自定义绑定优先，新增默认键不抢旧键", () =>
         {
             var bindings = new Dictionary<string, string> { ["toggle-mute"] = "D" };

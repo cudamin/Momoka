@@ -17,7 +17,9 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private CancellationTokenSource? _danmakuSearch;
     private CancellationTokenSource? _danmakuStylePush;
     private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer;
-    private int _danmakuSerial = 1;
+    private long _danmakuSerial = 1;
+    private long _danmakuPreviousSerial;
+    private long? _danmakuFileGeneration;
     private readonly int _playbackAttempt = 1;
     private readonly int _interactionVersion = 1;
     private int _generation;
@@ -53,16 +55,30 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     internal Func<Task>? PresentHook { get; set; }
     internal List<bool> InputResetPreferences { get; } = [];
 
-    internal void SwitchForFixture(EmbyItem item, EmbyItem? parent = null)
+    internal void SwitchForFixture(EmbyItem item, EmbyItem? parent = null, bool sameWindow = false)
+    {
+        ResetPlaybackForFixture(item, parent, sameWindow);
+        // 新起后端时脚本序号从 1 开始；同窗换片保留 0，等生产 DanmakuScriptReady 收到新序号。
+        _danmakuSerial = sameWindow ? 0 : 1;
+    }
+
+    internal void HandshakeSwitchForFixture(EmbyItem item, bool sameWindow) =>
+        ResetPlaybackForFixture(item, null, sameWindow);
+
+    private void ResetPlaybackForFixture(EmbyItem? item, EmbyItem? parent, bool sameWindow)
     {
         _playback.Generation++;
+        if (sameWindow) _playback.FileGeneration++;
+        else _playback.FileGeneration = 0;
         Generation++;
         _nowPlaying = item;
         _parent = parent;
         ResetDanmaku(item);
-        _danmakuSerial = 1;
     }
 
+    internal long SerialForFixture => _danmakuSerial;
+    internal long PreviousSerialForFixture => _danmakuPreviousSerial;
+    internal void ReadyForFixture(long serial) => DanmakuScriptReady(serial);
     internal Task MatchForFixture(EmbyItem item) => AutoMatchDanmakuAsync(item);
     internal void ChangeConnectionForFixture(string address)
     {
@@ -81,6 +97,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private Task ClearDanmakuAsync() => ClearHook?.Invoke() ?? Task.CompletedTask;
     private Task PingDanmakuAsync() => Task.CompletedTask;
     private Task PushDanmakuVisibilityAsync() => Task.CompletedTask;
+    private Task PushDanmakuInputAsync() => Task.CompletedTask;
     private Task ScheduleDanmakuPushAsync() => Task.CompletedTask;
     private Task PushDanmakuAsync()
     {
@@ -101,12 +118,16 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     {
         internal bool IsPlaying { get; } = true;
         internal long Generation { get; set; }
+        internal long FileGeneration { get; set; }
+        internal long? ActiveFileGeneration => FileGeneration;
     }
 }
 
 internal static class DanmakuLoadOwnershipTests
 {
     private static readonly DandanPlayEpisode Episode = new(7, "fixture", "first");
+    private static EmbyItem Movie(string name) =>
+        new() { Id = name, Name = name, Type = EmbyItemType.Movie, ProductionYear = 2025 };
     internal static void Register()
     {
         Test("PERF-05 宿主真实加载方法：同片重选保稿参数送达输入边界", () =>
@@ -200,6 +221,62 @@ internal static class DanmakuLoadOwnershipTests
             Assert.Equal(0, fixture.Credentials.Calls);
             Assert.Equal(0, fixture.Transport.Requests);
             Assert.Equal(0, model.Pushes);
+        });
+        Test("弹幕握手：同窗换片丢弃旧文件序号，新序号到达后才接受", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
+            fixture.Settings.Danmaku.AutoMatch = false;
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SwitchForFixture(Movie("first"));
+            model.ReadyForFixture(1);
+            Assert.Equal(1, model.SerialForFixture);
+
+            // 同一只 mpv 实例换片：旧文件在 start-file 之前的 ping 回执序号是 1，必须丢弃。
+            model.HandshakeSwitchForFixture(Movie("second"), sameWindow: true);
+            model.ReadyForFixture(1);
+            Assert.Equal(0, model.SerialForFixture);
+            model.ReadyForFixture(2);
+            Assert.Equal(2, model.SerialForFixture);
+            Assert.Equal(2, model.PreviousSerialForFixture);
+        });
+        Test("弹幕握手：新起后端从 1 重新开始，不被上一条播放的序号挡住", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
+            fixture.Settings.Danmaku.AutoMatch = false;
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SwitchForFixture(Movie("first"));
+            model.ReadyForFixture(3);
+            Assert.Equal(3, model.PreviousSerialForFixture);
+
+            // 新实例的文件代次从 0 开始：上一文件的序号不能留到这一条播放。
+            model.HandshakeSwitchForFixture(Movie("second"), sameWindow: false);
+            Assert.Equal(0, model.PreviousSerialForFixture);
+            model.ReadyForFixture(1);
+            Assert.Equal(1, model.SerialForFixture);
+        });
+        Test("弹幕握手：重复 ready 只补可见性，不重复推送整库", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
+            fixture.Settings.Danmaku.AutoMatch = false;
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SwitchForFixture(Movie("first"));
+            model.ReadyForFixture(1);
+            model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
+            Assert.Equal(1, model.Pushes);
+
+            // file-loaded 与 ping 回执连着到：图层已经是这一代，不重发 begin/chunk/commit。
+            model.ReadyForFixture(1);
+            Assert.Equal(1, model.Pushes);
+            Assert.Equal(1, model.SerialForFixture);
+        });
+        Test("弹幕握手：功能收起时 ready 不建立图层序号", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(40));
+            fixture.Settings.Danmaku.AutoMatch = false;
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings) { DanmakuAvailable = false };
+            model.HandshakeSwitchForFixture(Movie("first"), sameWindow: false);
+            model.ReadyForFixture(1);
+            Assert.Equal(0, model.SerialForFixture);
         });
     }
 }

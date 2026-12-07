@@ -119,14 +119,38 @@ local function rebuild()
         has_top = has_top or comment.mode == 5
         has_bottom = has_bottom or comment.mode == 4
     end
-    local top_rows = has_top and rows > 0 and math.max(1, math.floor(rows / 5)) or 0
-    local bottom_rows = has_bottom and rows > 0 and math.max(1, math.floor(rows / 5)) or 0
+    -- 滚动轨道优先：小区域 + 大字号时（例如 25% 区域、默认 36 号字只剩两行），固定弹幕不能把
+    -- 滚动弹幕整个挤掉。rows >= 3 保持原比例；rows == 2 只给固定弹幕一条独占行，rows == 1 时
+    -- 顶/底与滚动共用唯一一行 —— 宁可共用边缘轨道，也不让整类滚动弹幕消失。
+    local top_rows, bottom_rows, top_lanes, bottom_lanes = 0, 0, 0, 0
     if not has_scroll then
         top_rows = has_top and (has_bottom and math.ceil(rows / 2) or rows) or 0
         bottom_rows = has_bottom and rows - top_rows or 0
+        top_lanes, bottom_lanes = top_rows, bottom_rows
+    elseif rows > 0 then
+        if rows >= 3 then
+            top_rows = has_top and math.max(1, math.floor(rows / 5)) or 0
+            bottom_rows = has_bottom and math.max(1, math.floor(rows / 5)) or 0
+            if top_rows + bottom_rows > rows - 1 then
+                bottom_rows = math.max(0, rows - 1 - top_rows)
+                top_rows = math.max(0, rows - 1 - bottom_rows)
+            end
+            top_lanes, bottom_lanes = top_rows, bottom_rows
+        elseif rows == 2 then
+            -- 顶部占第一行；底部若存在，与滚动共用最后一排。
+            top_rows = has_top and 1 or 0
+            top_lanes = has_top and 1 or 0
+            bottom_lanes = has_bottom and 1 or 0
+        else
+            -- 只剩一行：滚动占着它，顶/底各允许共用这一行。
+            top_lanes = has_top and 1 or 0
+            bottom_lanes = has_bottom and 1 or 0
+        end
     end
-    if top_rows + bottom_rows > rows then bottom_rows = math.max(0, rows - top_rows) end
     local scroll_rows = has_scroll and math.max(0, rows - top_rows - bottom_rows) or 0
+    if has_scroll and rows > 0 then scroll_rows = math.max(1, scroll_rows) end
+    -- 底部的行号从「最后一排往上数」。共用时按实际轨道数让到最后一排，与滚动的最后一排重合。
+    local bottom_offset = rows - math.max(bottom_rows, bottom_lanes)
     local lanes = {scroll = {}, top = {}, bottom = {}}
     local reuse = {scroll = 0, top = 0, bottom = 0}
     local allow_overlap = not options.preventOverlap or options.densityMode == 2
@@ -151,8 +175,8 @@ local function rebuild()
             local comment_width = comment.measured_width
             local lane_set, count, offset, kind
             if comment.mode == 1 then lane_set, count, offset, kind = lanes.scroll, scroll_rows, top_rows, 'scroll'
-            elseif comment.mode == 5 then lane_set, count, offset, kind = lanes.top, top_rows, 0, 'top'
-            else lane_set, count, offset, kind = lanes.bottom, bottom_rows, rows - bottom_rows, 'bottom' end
+            elseif comment.mode == 5 then lane_set, count, offset, kind = lanes.top, top_lanes, 0, 'top'
+            else lane_set, count, offset, kind = lanes.bottom, bottom_lanes, bottom_offset, 'bottom' end
             local chosen
             for lane = 1, count do
                 local previous = lane_set[lane]
@@ -325,8 +349,12 @@ local function current(file, id)
     return loaded and tonumber(file) == serial and transfer and tostring(id) == transfer
 end
 
+local function announce_ready()
+    mp.commandv('script-message', 'momoka-danmaku-ready', tostring(serial))
+end
+
 mp.register_script_message('momoka-danmaku-ping', function()
-    if loaded then mp.commandv('script-message', 'momoka-danmaku-ready', tostring(serial)) end
+    if loaded then announce_ready() end
 end)
 
 mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
@@ -421,8 +449,20 @@ mp.register_event('seek', function()
 end)
 mp.register_event('start-file', function() serial = serial + 1; highest_transfer = 0; loaded = false; reset() end)
 mp.register_event('file-loaded', function()
+    -- 启动装配晚于 start-file 时序号可能还是 0；宿主契约只接受正整数。
+    serial = math.max(serial, 1)
     loaded = true
-    mp.commandv('script-message', 'momoka-danmaku-ready', tostring(serial))
+    announce_ready()
 end)
 mp.register_event('end-file', function() loaded = false; reset() end)
 mp.register_event('shutdown', reset)
+
+-- 脚本比文件打开更晚才跑到这里时（旧装载路径、宿主重装或顺序变化），start-file 已经错过，
+-- 不会有下一次 file-loaded 来补。按播放器当前状态补一次初始化，主动把文件序号交给宿主。
+local path = mp.get_property_native('path')
+if not loaded and type(path) == 'string' and path ~= ''
+    and mp.get_property_native('idle-active', true) == false then
+    serial = math.max(serial, 1)
+    loaded = true
+    announce_ready()
+end

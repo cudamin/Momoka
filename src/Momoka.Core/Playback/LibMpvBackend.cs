@@ -107,6 +107,11 @@ public sealed class LibMpvBackend(
             if (!request.AudioOnly && uiOptions is null && settings.Pipeline == VideoPipelineKind.Standalone)
                 Log.Warn(Category, $"独占模式未找到 Lua UI 装箱（{MpvUi.ScriptRelativePath}），本次播放没有屏幕控件");
 
+            // 弹幕脚本与 uosc 一样走启动选项，而不是 initialize 之后的 load-script：load-script 是异步的，
+            // 脚本可能晚于 loadfile 才开始跑，从而错过 start-file/file-loaded 的宿主握手（弹幕图层一直等不到
+            // 文件序号）。scripts 在 mpv_initialize 之前生效，脚本在文件打开前就把事件观察架好。
+            var scripts = LaunchScripts(AppContext.BaseDirectory, uiOptions);
+
             // 独占模式那四颗方向键的步长（2026-09-20）。集成模式的键盘归 shell 的快捷键表、mpv 的输入层
             // 整个是关的（input-default-bindings=no），所以那一档不碰 mpv 的绑定表；独占模式正好反过来 ——
             // 视频窗里的键由 mpv 自己那张内建表处理，而内建值是 ↑↓ = ±60 秒，得从这里改写。为什么走
@@ -128,7 +133,7 @@ public sealed class LibMpvBackend(
             // uosc 请求与弹幕图层的文件序号、加载回执都经 ClientMessage；集成模式也要保留弹幕通道。
             PruneEvents(context, keepClientMessage: !request.AudioOnly && (uiOptions is not null || MpvDanmaku.Exists(AppContext.BaseDirectory)));
 
-            var (surface, pipelineOptions) = ApplyOptions(context, nativeRequest, uiOptions, customConfig);
+            var (surface, pipelineOptions) = ApplyOptions(context, nativeRequest, uiOptions, scripts, customConfig);
             if (!request.AudioOnly && request.SvpEnabled)
             {
                 var ipcError = LibMpvNative.mpv_set_option_string(context, "input-ipc-server", MpvSvp.PipePath);
@@ -176,9 +181,8 @@ public sealed class LibMpvBackend(
 
             LibMpvNative.mpv_request_log_messages(context, "warn");
 
-            if (!request.AudioOnly && MpvDanmaku.Exists(AppContext.BaseDirectory)
-                && !Run(context, "load-script", MpvDanmaku.ScriptPath(AppContext.BaseDirectory)))
-                Log.Warn(Category, "弹幕脚本装载失败，本次播放不显示弹幕");
+            // 弹幕脚本不再在这里 load-script：它已经并入 ApplyOptions 的 scripts 启动选项（见 LaunchScripts），
+            // 在 mpv_initialize 之前生效，且与 uosc 同一条装载路径。
 
             // Lua UI 只装一次，装的是 MpvUi.Build 交给 mpv 的 `scripts` 选项 —— 上面那一串选项在
             // mpv_initialize 之前就生效，脚本在 loadfile 之前已经把属性观察架好，文件一开控件就有
@@ -187,16 +191,22 @@ public sealed class LibMpvBackend(
             // 名字是 main/…、控制条上的 script-binding uosc/… 调不到它，白跑一套渲染与观察、还把
             // 每条宿主消息的回声翻一倍。2026-09-19 撤。
 
-            // 换片快路的签名：管线、管线必需项、Lua UI 项，加上这一票选项表的基线部分（去掉末尾的
-            // 着色器链 —— 链是运行期能改的，换片时重写，不该把快路挡在门外）。判断在 Mpv.InlineSwitch：
-            // 逐项相等才允许同一个实例换片，因为 mpv 的启动选项在 initialize 之后改不动。
+            // 换片快路的签名：管线、管线必需项、Lua UI 项（含启动脚本清单），加上这一票选项表的基线部分
+            // （去掉末尾的着色器链 —— 链是运行期能改的，换片时重写，不该把快路挡在门外）。判断在
+            // Mpv.InlineSwitch：逐项相等才允许同一个实例换片，因为 mpv 的启动选项在 initialize 之后改不动。
             // 下一次的签名按当时的设置现算（管线换了就自然对不上）；独立管线的选项表不含画布尺寸，
             // 所以这里不传 size —— 集成管线本来就不走这条快路（surface 非空）。
+            // 启动脚本（uosc 目录 + 弹幕脚本）也是 initialize 前装好的，原样进入签名：换了装箱或脚本路径，
+            // 旧实例接不了，必须重开。同一进程里这条清单是常量，不影响现有换片兼容性。
             cancellationToken.ThrowIfCancellationRequested();
+            var signatureUi = new List<KeyValuePair<string, string>>((uiOptions?.Count ?? 0) + scripts.Count);
+            foreach (var option in uiOptions ?? [])
+                if (option.Key != "scripts") signatureUi.Add(option);
+            signatureUi.AddRange(scripts);
             var signature = request.AudioOnly ? null
-                : Signature(settings, playback, request, uiOptions ?? []) with { UsesCustomConfig = customConfig is not null };
+                : Signature(settings, playback, request, signatureUi) with { UsesCustomConfig = customConfig is not null };
             var handle = new LibMpvHandle(context, surface, signature,
-                request.AudioOnly ? null : next => Signature(settings, playback, next, uiOptions ?? []))
+                request.AudioOnly ? null : next => Signature(settings, playback, next, signatureUi))
             { AudioOnly = request.AudioOnly, CustomConfig = customConfig, SvpLease = svpLease, HttpTransport = httpTransport };
             httpTransport = null;
             customConfig = null;
@@ -245,7 +255,8 @@ public sealed class LibMpvBackend(
     /// </para>
     /// </summary>
     private (IVideoSurface? Surface, IReadOnlyList<KeyValuePair<string, string>> PipelineOptions) ApplyOptions(
-        IntPtr context, PlaybackRequest request, IReadOnlyList<KeyValuePair<string, string>>? uiOptions, MpvCustomConfig? custom)
+        IntPtr context, PlaybackRequest request, IReadOnlyList<KeyValuePair<string, string>>? uiOptions,
+        IReadOnlyList<KeyValuePair<string, string>> scripts, MpvCustomConfig? custom)
     {
         // Snapshot once: settings may change while a session starts. Standalone must never
         // call the provider, not even to discover that the shell has no usable surface.
@@ -339,9 +350,13 @@ public sealed class LibMpvBackend(
 
         if (!string.IsNullOrWhiteSpace(request.Title)) Set(context, "force-media-title", request.Title);
 
-        // 独占模式的 Lua UI 装配选项（osc=no、mpv 自带 OSD 条关闭、无边框、字体目录、脚本路径）。
+        // 独占模式的 Lua UI 装配选项（osc=no、mpv 自带 OSD 条关闭、无边框、字体目录）与启动脚本。
+        // scripts 由 LaunchScripts 合成一条（uosc 目录 + 弹幕脚本），不能分两次写 ——
+        // mpv_set_option_string 是替换语义，后写的那条会把前一条顶掉。
         // 放在管线契约之前：契约是必需项，永远后写后赢。
-        foreach (var option in uiOptions ?? []) Set(context, option.Key, option.Value);
+        foreach (var option in uiOptions ?? [])
+            if (option.Key != "scripts") Set(context, option.Key, option.Value);
+        foreach (var option in scripts) Set(context, option.Key, option.Value);
         if (request.SelectedExternalSubtitle is not null) Set(context, "sid", "no");
 
         // 独占模式那扇 mpv 窗口的窗口策略（窗口形状跟画面、出生尺寸下限、拖窗吸附、按上次保存的那一档
@@ -385,6 +400,28 @@ public sealed class LibMpvBackend(
                 + $"{(custom is not null ? "跟随自定义 mpv.conf" : pinnedApi.Length > 0 ? pinnedApi : "自动挑选（Windows 上是 Direct3D 11）")}；客户端不介入几何"
             : "集成播放：D3D11 composition，独占全屏关闭，画面由宿主合成");
         return (surface, pipelineOptions);
+    }
+
+    /// <summary>
+    /// 启动脚本清单：独占模式的 uosc 目录与弹幕脚本合成<b>一条</b> <c>scripts</c>。
+    /// <para>
+    /// 弹幕脚本必须与 uosc 一样在 <c>mpv_initialize</c> 之前生效。运行期的 <c>load-script</c> 是异步的，
+    /// 脚本可能晚于 <c>loadfile</c> 才开始执行，错过 <c>start-file</c>/<c>file-loaded</c>，宿主永远等不到
+    /// 文件序号握手。随包 libmpv 实测：<c>scripts</c> 的 file-list 用分号分隔（<see cref="MpvListValue.JoinFiles"/>），
+    /// 逗号不会切分。
+    /// </para>
+    /// <para>internal static：没有 mpv 也能钉住合并结果；签名与装配共用这一份答案。</para>
+    /// </summary>
+    internal static IReadOnlyList<KeyValuePair<string, string>> LaunchScripts(
+        string baseDirectory, IReadOnlyList<KeyValuePair<string, string>>? uiOptions)
+    {
+        var scripts = new List<string>(2);
+        foreach (var (key, value) in uiOptions ?? [])
+        {
+            if (key == "scripts" && value.Length > 0) scripts.Add(value);
+        }
+        if (MpvDanmaku.Exists(baseDirectory)) scripts.Add(MpvDanmaku.ScriptPath(baseDirectory));
+        return scripts.Count == 0 ? [] : [new("scripts", MpvListValue.JoinFiles(scripts))];
     }
 
     internal static IVideoSurface? SelectSurface(VideoPipelineKind pipeline, Func<IVideoSurface?> provider, bool audioOnly = false) =>

@@ -18129,3 +18129,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - 同步脚本修改日期、第三方修改说明和已审阅源码的载荷大小及 SHA-256；未从发布目录反向生成批准值。按小修小改规则免测。仅 Lua 文案及其随包声明变更，无需编译 C# 工程；未运行播放、探针或发布，未推送。
 - 本轮静态检查：文档链接 189 文件、命令语法 169 个代码块、4 个变更文件的格式和 git diff --check 均通过；报告凭据 0 命中。已独立核对两项源文件的大小及 SHA-256，Lua 差异仅标签和修改说明。上述结果不代表运行界面或发布件验证。
 - 合并与清理：按用户令“合并”将 c5dc365 从 788a67e 快进合入本地 master；4 个来源文件与提交内容一致，主树已有 56 个修改或未跟踪文件的字节及 Git 状态保持不变。源树无未提交或忽略文件，本批无专属快捷方式。应用 archive_worktree 拒绝删除当前聊天检出目录，提示 The task's primary checkout cannot be removed.；遵守保护保留目录及登记，已将源树切到 detached 并删除临时分支。仅合并与记录静态核对，不代表合并后播放或发布验证。
+
+## 2026-12-07 弹幕批次 1：自动播放握手与渲染轨道稳定性（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，起点 `541d1fe`。按用户方案只做批次 1：消除弹幕脚本异步装载竞态、修复小区域滚动弹幕清空、处理同窗换片旧序号与重复 ready；批次 2–4 未开始，用户要求完成后暂停。
+- **改动。** `LibMpvBackend` 把 `momoka_danmaku.lua` 并入 `mpv_initialize` 之前的 `scripts` 启动选项（独占与 uosc 目录用 `MpvListValue.JoinFiles` 分号合并，集成只装弹幕脚本），删除运行期 `load-script`，启动脚本清单进入同窗换片签名。Lua 侧 `file-loaded` 把 0 号补成 1，并在脚本晚于文件打开时按 `path`/`idle-active` 主动补发 ready；`rebuild` 在滚动/固定混合时保证 `scroll_rows >= 1`，两行区域顶部占一行、底部共享边缘行，一行区域三类共用唯一一行。宿主按句柄文件代次是否前进判断同窗换片，仅此时保留上一文件序号并丢弃未前进的旧 ready；同序 ready 只补可见性与输入态，不重推整库。
+- **验证。** Shell Release x64 构建 0 警告 0 错误；`danmaku-fixture` 82/82；`Momoka.DanmakuPerformanceTests` 120/120（含新增同窗换片、新后端、重复 ready、功能收起四例）；`Momoka.Tests` 全量 5762/5762（新增两处签名源码断言之前），其后受影响 `danmaku-fixture` 复跑 82/82。`py tools/test-danmaku.py` 44/44；用 HEAD 旧 Lua 配同一测试得 42/44，失败的两条正是新增的 25% 区域滚动轨道与 file-loaded 补序号用例。随包 libmpv 空上下文探针以 `scripts` 装载正式 Lua 后 `loadfile`，收到 `file-loaded` 与 `momoka-danmaku-ready 1`。架构专项手动 7/7。
+- **闸门 1 既有红项。** `tools/quality.ps1` 6/9：全方案构建在本批未触碰的 `Momoka.HomeDirectoryTests` 生成夹具处失败（`HomePage.Release` 调用的 `ResumeLibraryPosters` 没有空实现）；`dotnet format whitespace` 在未改动的 `ShellNavigationProbe.MusicModes.cs` 第 163 行失败；架构项因产品构建失败未自动执行，已按专项入口手动跑通 7/7。其余脚本、文档链接、文档命令、报告凭据、重复率（0.37%）与差异检查通过。上述两项与工作树差异无关，未在批次 1 内修改。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 2–4 待后续继续。

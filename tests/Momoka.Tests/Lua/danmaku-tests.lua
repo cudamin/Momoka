@@ -78,6 +78,38 @@ check('all ordinary modes have separate lanes within selected area', function()
         positions[item.y] = true
     end
 end)
+check('quarter-screen default font keeps a scrolling lane for mixed comments', function()
+    restart(); local entries = {}
+    for index = 1, 12 do entries[#entries + 1] = comment(index % 3, '滚动' .. index, 1) end
+    entries[#entries + 1] = comment(0, '顶部', 5)
+    entries[#entries + 1] = comment(0, '底部', 4)
+    load(entries, {show = true, fontSize = 36, area = 25, density = 100})
+    local scroll, top, bottom = 0, 0, 0
+    for _, entry in ipairs(layout) do
+        if entry.mode == 1 then scroll = scroll + 1
+        elseif entry.mode == 5 then top = top + 1
+        else bottom = bottom + 1 end
+    end
+    require_true(scroll >= 1, 'scrolling comments were cleared in a quarter-screen region')
+    require_true(top >= 1 and bottom >= 1, 'fixed modes disappeared from the shared edge tracks')
+    for _, entry in ipairs(layout) do require_true(entry.y + 36 <= 180, 'quarter-screen lane overflow') end
+    fixture_properties['time-pos'] = 0; render()
+    require_true(overlay.data:find('滚动', 1, true), 'scrolling comment never reached ASS output')
+end)
+check('file-loaded without start-file announces serial one and still renders', function()
+    -- 模拟脚本晚于 start-file 才装载：序号仍是 0，file-loaded 必须把它补成宿主契约接受的正整数。
+    serial, loaded, transfer, highest_transfer = 0, false, nil, 0
+    comments, layout = {}, {}
+    fixture_commands = {}
+    fire('file-loaded')
+    require_true(fixture_commands[1] and fixture_commands[1][2] == 'momoka-danmaku-ready'
+        and fixture_commands[1][3] == '1', 'missing start-file did not repair the announced serial')
+    require_true(loaded, 'file-loaded did not mark the layer loaded')
+    load({comment(0, '补发渲染')})
+    require_true(#layout == 1, 'repaired serial cannot accept a transfer')
+    fixture_properties['time-pos'] = 0; render()
+    require_true(overlay.data:find('补发渲染', 1, true), 'repaired serial cannot render')
+end)
 check('font and region extremes keep every line inside region', function()
     for _, font in ipairs({20, 36, 64}) do
         for _, area in ipairs({25, 50, 75, 100}) do

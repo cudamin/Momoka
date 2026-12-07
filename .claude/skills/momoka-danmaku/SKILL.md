@@ -78,6 +78,7 @@ metadata: {agent_created: true}
 - 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。
 - 进度条热力由 `DanmakuHeat` 从已加载弹幕本地算出，不受颜色、类型和屏蔽词影响，也不额外请求；快照在加载、发送、换片和时长变化时重建，集成页由 `PlayerPage.DanmakuHeat.cs` 画在滑杆之上、缓存之下，独占 uosc 不画。`ShowHeatmap` 默认开，随 `Show` 一起收起。
 - Lua 只做时间轴、轨道和 ASS OSD，不联网、不读媒体或凭据；不占用主/次字幕轨。外观共用 `MpvDanmaku.RenderOptions`；智能防挡指本地防重叠，屏蔽词是本机列表，不承诺人像遮罩、平台账号同步或高级脚本弹幕。
+- 两条内置管线都把 `momoka_danmaku.lua` 并入 `scripts` 启动选项（独占模式与 uosc 目录用分号列表合并，集成模式只有弹幕脚本），在 `mpv_initialize` 与 `loadfile` 之前完成事件注册；运行期 `load-script` 是异步的，可能错过 `start-file`/`file-loaded` 而导致图层等不到文件序号，不再使用。`file-loaded` 与启动补发保证序号 ≥ 1；同窗换片保留上一文件序号，宿主丢弃没有前进的旧握手，重复 `ready` 只补可见性与输入态，不重推整库。小区域或大字号下至少保留一条滚动轨道，顶/底与滚动共用边缘行而不是清空滚动弹幕。
 - 宿主负责发送校验、HTTP 与回执；`DanmakuInput` 只编辑草稿并回传消息。输入时播放快捷键让路，换片、换库及输入上下文变化隔离旧回执。临时隐藏保留恢复入口与偏好。升级 uosc 后检查 `main.lua` 仍实例化 `DanmakuInput`。
 
 ## 验证与维护
