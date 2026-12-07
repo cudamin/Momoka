@@ -1,7 +1,7 @@
 ## 2026-12-07 详情页片名：悬停查看全文、片名栏加宽压在背景图上（待统一验证）
 
 - **范围。** 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文，加大片名压在背景图上的面积，让片名更不容易被省略」（附商店模式剧页实屏，片名只到「我们不可能…」）。`DetailViewModel.TitleTip` 在没有落点的页（电影、剧、季）交片名本身，不再交 null；提示挂在片名外面新加的 `TitleTipHost`（透明底、铺满那一栏）上 —— 那三页的片名按钮是停用的，停用的控件收不到指针，提示挂按钮上不会弹。集页仍是「转到剧集：…」，那句话里带着完整剧名。`DetailHero.StoreTextFloor` 300→420；`StoreTextColumn` 与 `StoreHeroColumn` 把第三栏（商店档收起的右上角艺术图）那一格 `Grid.ColumnSpacing` 也算进去，1240 上片名栏从 278 长到 420，片名从「我们不可能…」到「我们不可能成为恋人…」。
-- **验证。** Shell Release/x64 0 警告 0 错误；`episode-display-fixture` 40/40；`detail-action-readiness-fixture` 108/108（新增「片名提示给出全文」）；`Momoka.PageContractTests` 472/472（新增提示层绑定与透明底断言）；主测试 5755/5755、0 失败 0 跳过；原生 `--probe-shell --probe-section detail-cards --screen 1` 2/2、退出 0（`shell-probe-20261207-054315151-27364`），1240/1024/760 实屏逐张目视，指针注入悬停后提示真的弹出（`ToolTip/True/<完整片名>`；26 字长标题的完整内容在同批诊断跑 `shell-probe-20261207-052953328-12060` 的日志里读到）。未跑全量探针、完整质量脚本与发布。
+- **验证。** Shell Release/x64 0 警告 0 错误；`episode-display-fixture` 40/40；`detail-action-readiness-fixture` 108/108（新增「片名提示给出全文」）；`Momoka.PageContractTests` 472/472（新增提示层绑定与透明底断言）；主测试 5755/5755、0 失败 0 跳过；原生 `--probe-shell --probe-section detail-cards --screen 1` 2/2、退出 0（`shell-probe-20261207-054315151-27364`），1240/1024/760 实屏逐张目视，指针注入悬停后提示真的弹出（`ToolTip/True/<完整片名>`；26 字长标题的完整内容在同批诊断跑 `shell-probe-20261207-052953328-12060` 的日志里读到）。未跑全量探针与完整质量脚本；桌面体验件 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 片名悬停` 通过（549 文件／197.0 MB，省略 libmpv），桌面 `片名悬停.lnk` 指向本树 `artifacts/desktop-preview/publish/win-x64`。
 - **待统一验证。** 真实悬停的提示框出现/消失时机与长片名换行、五套固定深色与跟随系统、高对比、跨 DPI、窄窗与 360 压力尺寸、读屏；不销账。
 
 ## 2026-12-07 叠轮播媒体库返回封面恢复（已合入本地 master，待统一验证）
