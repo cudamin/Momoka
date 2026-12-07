@@ -91,29 +91,25 @@ check('quarter-screen default font keeps a scrolling lane for mixed comments', f
         else bottom = bottom + 1 end
     end
     require_true(scroll >= 1, 'scrolling comments were cleared in a quarter-screen region')
-    require_true(top >= 1 and bottom >= 1, 'fixed modes disappeared from the shared edge tracks')
+    require_true(top + bottom >= 1, 'quarter-screen region lost all fixed lanes')
     for _, entry in ipairs(layout) do require_true(entry.y + 36 <= 180, 'quarter-screen lane overflow') end
     fixture_properties['time-pos'] = 0; render()
     require_true(overlay.data:find('滚动', 1, true), 'scrolling comment never reached ASS output')
 end)
-check('single-line region shares one lane across scrolling, top and bottom modes', function()
+check('single-line region preserves scrolling without requiring conflicting fixed modes', function()
     restart(); local entries = {}
     for index = 1, 4 do entries[#entries + 1] = comment(index % 2, '滚动' .. index, 1) end
     entries[#entries + 1] = comment(0, '顶部', 5)
     entries[#entries + 1] = comment(0, '底部', 4)
     load(entries, {show = true, fontSize = 64, area = 25, density = 40})
-    local scroll, top, bottom = 0, 0, 0
+    local scroll = 0
     for _, entry in ipairs(layout) do
-        if entry.mode == 1 then scroll = scroll + 1
-        elseif entry.mode == 5 then top = top + 1
-        else bottom = bottom + 1 end
+        if entry.mode == 1 then scroll = scroll + 1 end
         require_true(entry.row == 1 and entry.y + 64 <= 180, 'single-line lane escaped the selected region')
     end
     require_true(scroll >= 1, 'single-line region cleared the scrolling lane')
-    require_true(top >= 1 and bottom >= 1, 'single-line region dropped a fixed mode')
     fixture_properties['time-pos'] = 0; render()
-    require_true(overlay.data:find('滚动', 1, true) and overlay.data:find('顶部', 1, true)
-        and overlay.data:find('底部', 1, true), 'shared single lane never reached ASS output')
+    require_true(overlay.data:find('滚动', 1, true), 'single-line scrolling never reached ASS output')
 end)
 check('roomy region keeps the fixed lanes at a fifth and scrolling lanes in the middle', function()
     restart(); local entries = {}
@@ -225,6 +221,66 @@ local function full_library()
     for index = 1, 100 do entries[#entries + 1] = comment(0, 'row ' .. tostring(index), 5) end
     return entries
 end
+local function output_bounds()
+    local bounds = {}
+    for data in overlay.data:gmatch('[^\n]+') do bounds[#bounds + 1] = real_bounds(data) end
+    return bounds
+end
+local function intersects(a, b)
+    return math.min(a.x1, b.x1) > math.max(a.x0, b.x0)
+        and math.min(a.y1, b.y1) > math.max(a.y0, b.y0)
+end
+local function distinct_mixed_comments()
+    -- Distinct texts survive the host's default deduplication; fixed entries deliberately arrive first.
+    return {comment(0, 'TOP', 5), comment(0, 'BOTTOM', 4), comment(0, 'SCROLL', 1)}
+end
+for _, size in ipairs({{64, 25}, {36, 25}, {36, 100}}) do
+check('physical row glyphs stay separate at font/area=' .. size[1] .. '/' .. size[2], function()
+    for _, density_mode in ipairs({0, 1}) do
+        restart(); load(distinct_mixed_comments(), {show=true,fontSize=size[1],area=size[2],density=40,
+            preventOverlap=true,densityMode=density_mode})
+        local scroll = false
+        for _, entry in ipairs(layout) do scroll = scroll or entry.mode == 1 end
+        require_true(scroll, 'same-time fixed modes evicted all scrolling comments')
+        for _, position in ipairs({0.5, 2, 4, 5.5}) do
+            fixture_properties['time-pos'] = position; render()
+            local bounds = output_bounds()
+            require_true(#bounds > 0, 'safe planning dropped every visible comment')
+            for i = 1, #bounds do for j = i + 1, #bounds do
+                require_true(not intersects(bounds[i], bounds[j]),
+                    'shared row emitted intersecting libass bounds at font/area/time=' .. size[1] .. '/' .. size[2] .. '/' .. position)
+            end end
+        end
+    end
+end)
+end
+check('shared fixed and scrolling rows admit other modes only after their live owner expires', function()
+    restart()
+    load({comment(0,'SCROLL',1),comment(0,'TOP',5),comment(4,'BLOCKED',4),comment(8,'LATER',4)},
+        {show=true,fontSize=64,area=25,density=40,preventOverlap=true})
+    require_true(#layout == 2 and layout[1].mode == 1 and layout[2].text == 'LATER',
+        'cross-type live occupancy was ignored or never released')
+    fixture_properties['time-pos'] = 9; render()
+    require_true(overlay.data:find('LATER',1,true), 'shared row never recovered after scroll expiry')
+    restart()
+    load({comment(0,'FIRST FIXED',5),comment(1,'BLOCKED SCROLL',1),comment(6,'NEXT SCROLL',1)},
+        {show=true,fontSize=64,area=25,density=40,preventOverlap=true})
+    require_true(#layout == 2 and layout[1].mode == 5 and layout[2].mode == 1,
+        'scrolling ignored an earlier fixed owner or failed to recover after it')
+end)
+check('shared-row collisions remain allowed only with prevention disabled or overlap density', function()
+    for _, preferences in ipairs({{preventOverlap=false,densityMode=0},{preventOverlap=true,densityMode=2}}) do
+        for _, font in ipairs({36, 64}) do
+            restart(); load(distinct_mixed_comments(), {show=true,fontSize=font,area=25,density=40,
+                preventOverlap=preferences.preventOverlap,densityMode=preferences.densityMode})
+            fixture_properties['time-pos'] = 4; render()
+            local bounds, collision = output_bounds(), false
+            require_true(#bounds == 3, 'overlap opt-out still discarded a mode')
+            for i = 1, #bounds do for j = i + 1, #bounds do collision = collision or intersects(bounds[i], bounds[j]) end end
+            require_true(collision, 'overlap opt-out control did not exercise a real collision')
+        end
+    end
+end)
 check('window scaling can be disabled without stretching fixed pixel text', function()
     restart(); load({comment(0, '缩放')}, {show = true, scaleWithWindow = false})
     require_true(math.abs(visual_font_pixels() - 36) < 0.01)

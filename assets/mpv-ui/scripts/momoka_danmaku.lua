@@ -121,7 +121,7 @@ local function rebuild()
     end
     -- 滚动轨道优先：小区域 + 大字号时（例如 25% 区域、默认 36 号字只剩两行），固定弹幕不能把
     -- 滚动弹幕整个挤掉。rows >= 3 保持原比例；rows == 2 只给固定弹幕一条独占行，rows == 1 时
-    -- 顶/底与滚动共用唯一一行 —— 宁可共用边缘轨道，也不让整类滚动弹幕消失。
+    -- 顶/底与滚动共用唯一一行；防重叠时共用行仍须等待另一类型离开。
     local top_rows, bottom_rows, top_lanes, bottom_lanes = 0, 0, 0, 0
     if not has_scroll then
         top_rows = has_top and (has_bottom and math.ceil(rows / 2) or rows) or 0
@@ -152,6 +152,7 @@ local function rebuild()
     -- 底部的行号从「最后一排往上数」。共用时按实际轨道数让到最后一排，与滚动的最后一排重合。
     local bottom_offset = rows - math.max(bottom_rows, bottom_lanes)
     local lanes = {scroll = {}, top = {}, bottom = {}}
+    local row_owners = {}
     local reuse = {scroll = 0, top = 0, bottom = 0}
     local allow_overlap = not options.preventOverlap or options.densityMode == 2
     local measured_key = table.concat({tostring(font), options.fontFamily, tostring(options.bold), tostring(options.borderStyle)}, ':')
@@ -180,9 +181,12 @@ local function rebuild()
             local chosen
             for lane = 1, count do
                 local previous = lane_set[lane]
+                local owner = row_owners[offset + lane]
+                local shared_free = allow_overlap or not owner or owner.mode == comment.mode
+                    or owner.start + owner.duration <= start
                 local free = comment.mode == 1 and eligible(previous, start, comment_width, duration)
                     or comment.mode ~= 1 and (not previous or previous.start + previous.duration <= start)
-                if free then
+                if free and shared_free then
                     chosen = lane
                     break
                 end
@@ -201,6 +205,7 @@ local function rebuild()
                 entry.y, entry.text, entry.color = 8 + (offset + chosen - 1) * line, comment.escaped_text, comment.color
                 entry.clip_top, entry.clip_bottom = math.max(0, entry.y - 4), math.min(area, entry.y + glyph_height)
                 lane_set[chosen] = entry
+                row_owners[entry.row] = entry
                 layout[layout_count] = entry
                 endings[#endings + 1] = start + duration
                 maximum_duration = math.max(maximum_duration, duration)
@@ -399,7 +404,11 @@ end)
 
 mp.register_script_message('momoka-danmaku-commit', function(file, id)
     if not current(file, id) then return end
-    table.sort(comments, function(left, right) return left.time < right.time end)
+    table.sort(comments, function(left, right)
+        if left.time ~= right.time then return left.time < right.time end
+        -- 同时到达时先给滚动排轨，固定类型不能占满小区域的唯一滚动行。
+        return left.mode == 1 and right.mode ~= 1
+    end)
     cancel_resize()
     local canvas_width, canvas_height = virtual_canvas_width()
     width, physical_height = canvas_width or width, canvas_height or physical_height
