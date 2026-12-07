@@ -68,6 +68,8 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     {
         title = title.Trim();
         if (title.Length is < 2 or > 120) throw new DandanPlayException("请输入 2～120 个字符的作品名称。");
+        using var operation = BeginOperation(cancellationToken);
+        cancellationToken = operation.Token;
         if (source != DanmakuSource.DanmuApi)
             return await SearchCoreAsync(title, episode, source, tmdb: null, cancellationToken).ConfigureAwait(false);
         return await SearchDanmuApiAsync(title, episode, season, year, cancellationToken).ConfigureAwait(false);
@@ -77,11 +79,12 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     /// 按 TMDB 编号搜索关联剧集。编号已经确认作品，不混入标题搜索；只在官方弹弹play 来源使用，
     /// 本地化译名与弹弹play 作品名对不上时这条通道仍能识别。
     /// </summary>
-    public Task<DandanPlaySearchResult> SearchByTmdbAsync(DandanPlayTmdbId tmdb, string? episode,
+    public async Task<DandanPlaySearchResult> SearchByTmdbAsync(DandanPlayTmdbId tmdb, string? episode,
         CancellationToken cancellationToken = default)
     {
         if (tmdb.Id <= 0) throw new DandanPlayException("TMDB 编号无效。");
-        return SearchCoreAsync("", episode, DanmakuSource.DandanPlay, tmdb, cancellationToken);
+        using var operation = BeginOperation(cancellationToken);
+        return await SearchCoreAsync("", episode, DanmakuSource.DandanPlay, tmdb, operation.Token).ConfigureAwait(false);
     }
 
     private async Task<DandanPlaySearchResult> SearchCoreAsync(string title, string? episode, DanmakuSource source,
@@ -90,8 +93,6 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         if (episode is { Length: > 0 } && (episode.Length > 6 || !episode.All(char.IsAsciiDigit)
             || !int.TryParse(episode, out var episodeNumber) || episodeNumber <= 0))
             throw new DandanPlayException("集数必须是正整数，留空可搜索全部剧集。");
-        using var operation = BeginOperation(cancellationToken);
-        cancellationToken = operation.Token;
         var parameters = new List<string>(4);
         if (title.Length > 0) parameters.Add("anime=" + Uri.EscapeDataString(title));
         if (tmdb is { } identity)

@@ -1,4 +1,7 @@
+using System.Net;
 using System.Reflection;
+using System.Text;
+using Momoka.Configuration;
 using Momoka.Danmaku;
 using static Momoka.Tests.TestHarness;
 
@@ -14,6 +17,81 @@ internal static class DanmakuClientLifetimeTests
             SupersededLoadsDrainAsync().GetAwaiter().GetResult());
         Test("PERF-05关闭反证：排队搜索/发送一起取消，新入场拒绝且不增加HTTP", () =>
             AllQueuedWorkDrainsAsync().GetAwaiter().GetResult());
+        foreach (var filtered in new[] { false, true })
+            foreach (var cancelFirst in new[] { false, true })
+                Test($"DM-006：两阶段搜索完整排空，筛选 {filtered}，调用者先取消 {cancelFirst}", () =>
+                    MetadataSearchDrainsAsync(filtered, cancelFirst).GetAwaiter().GetResult());
+    }
+
+    private static async Task MetadataSearchDrainsAsync(bool filtered, bool cancelFirst)
+    {
+        var settings = new AppSettings
+        {
+            Danmaku = new()
+            {
+                Enabled = true, Source = DanmakuSourceMode.DanmuApi,
+                DanmuApiBaseUrl = "https://danmu.fixture.invalid/"
+            }
+        };
+        using var transport = new MetadataTransport();
+        await using var client = new DandanPlayClient(settings,
+            Path.Combine(Program.OutputRoot, "metadata-" + Guid.NewGuid().ToString("N")), transport);
+        using var cancellation = new CancellationTokenSource();
+        var search = client.SearchAsync("Anonymous show", "2", filtered ? 2 : null, filtered ? 2024 : null,
+            DanmakuSource.DanmuApi, cancellation.Token);
+        try
+        {
+            await transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            if (cancelFirst) cancellation.Cancel();
+            var shutdown = client.ShutdownAsync();
+            var finishedWithoutDraining = shutdown.IsCompleted;
+            var repeated = client.ShutdownAsync();
+            await CancelledAsync(client.SearchAsync("Another show", null, DanmakuSource.DanmuApi));
+            await CancelledAsync(client.SearchByTmdbAsync(new(1, false), null));
+            var requestsBeforeRelease = transport.Requests;
+            transport.Release.TrySetResult();
+            Exception? outcome = null;
+            try { await search.WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception error) { outcome = error; }
+            await shutdown.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.False(finishedWithoutDraining, "元数据响应未退出时关闭必须等待");
+            Assert.True(ReferenceEquals(shutdown, repeated), "重复关闭复用同一任务");
+            Assert.True(outcome is OperationCanceledException, $"原搜索应以取消结束，实际 {outcome?.GetType().Name ?? "成功"}");
+            Assert.Equal(2, requestsBeforeRelease, "关闭后拒绝新搜索，不发额外 HTTP");
+            Assert.Equal(2, transport.Requests);
+            await CancelledAsync(client.SearchAsync("Another show", null, DanmakuSource.DanmuApi));
+        }
+        finally
+        {
+            transport.Release.TrySetResult();
+            // 失败反证也必须放开替身并收回搜索任务，原错误由上面的行为断言报告。
+            try { await search.WaitAsync(TimeSpan.FromSeconds(3)); } catch (Exception) { }
+            await client.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(3));
+        }
+    }
+
+    private sealed class MetadataTransport : HttpMessageHandler
+    {
+        internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal int Requests { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests++;
+            if (request.RequestUri!.AbsolutePath.EndsWith("/search/anime", StringComparison.Ordinal))
+            {
+                Entered.TrySetResult();
+                // 请求收到取消后仍暂停退出，验证关闭等待实际完成而非只发取消信号。
+                await Release.Task.ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                return Json("""{"animes":[{"animeId":1,"startDate":"2024-01-01"}]}""");
+            }
+            return Json("""{"animes":[{"animeId":1,"animeTitle":"Anonymous show","episodes":[{"episodeId":10,"episodeTitle":"第2集"}]}]}""");
+        }
+
+        private static HttpResponseMessage Json(string value) => new(HttpStatusCode.OK)
+        { Content = new StringContent(value, Encoding.UTF8, "application/json") };
     }
 
     private static async Task CacheDisposalWaitsAsync()
