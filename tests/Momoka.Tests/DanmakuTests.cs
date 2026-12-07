@@ -13,7 +13,7 @@ namespace Momoka.Tests;
 
 internal static class DanmakuTests
 {
-    private const string Search = """{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","episodes":[{"episodeId":230001,"episodeTitle":"第1话"},{"episodeId":230002,"episodeTitle":"第2话"}]}]}""";
+    private const string Search = """{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07","episodes":[{"episodeId":230001,"episodeTitle":"第1话"},{"episodeId":230002,"episodeTitle":"第2话"}]}]}""";
     private const string Comments = """{"count":3,"comments":[{"p":"12.5,1,16777215,user","m":"滚动测试"},{"p":"1,5,255,user","m":"顶部测试"},{"p":"2,4,16777215,user","m":"底部测试"}]}""";
 
     internal static void Register()
@@ -293,6 +293,126 @@ internal static class DanmakuTests
             Assert.False(request.Headers.ContainsKey("X-AppSecret"));
             Assert.False(request.Headers.ContainsKey("Authorization"));
             Assert.DoesNotContain("fixture-secret", request.Uri.AbsoluteUri);
+        }));
+
+        Test("弹弹play：TMDB 编号搜索只带编号与类型，标题可为空", () => InFixture(fixture =>
+        {
+            fixture.Transport.Response = _ => Reply(Search);
+            var tv = fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(21832, IsMovie: false), "6")
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, tv.Episodes.Count);
+            var request = fixture.Transport.Requests.Single();
+            Assert.Equal("/api/v2/search/episodes", request.Uri.AbsolutePath);
+            Assert.Contains("tmdbId=21832", request.Uri.Query);
+            Assert.Contains("tmdbIdType=0", request.Uri.Query);
+            Assert.Contains("&episode=6", request.Uri.Query);
+            Assert.DoesNotContain("anime=", request.Uri.Query);
+            Assert.Equal("fixture-app", request.Headers["X-AppId"]);
+            Assert.Equal(DandanPlayClient.Signature("fixture-app", "fixture-secret",
+                fixture.Now.ToUnixTimeSeconds(), request.Uri.AbsolutePath), request.Headers["X-Signature"]);
+
+            fixture.Transport.Requests.Clear();
+            fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(21832, IsMovie: true), null).GetAwaiter().GetResult();
+            var movie = fixture.Transport.Requests.Single();
+            Assert.Contains("tmdbIdType=1", movie.Uri.Query);
+            Assert.DoesNotContain("episode=", movie.Uri.Query);
+
+            Assert.Throws<DandanPlayException>(() =>
+                fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(0, IsMovie: false), null).GetAwaiter().GetResult());
+            Assert.Equal(1, fixture.Transport.Requests.Count);
+        }));
+
+        Test("弹弹play：TMDB 编号接受不同译名，续季仍按季标记核对", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            var localized = new DandanPlayEpisode(192490006, "Frieren - Beyond Journey's End", "第6话");
+            Assert.Equal(localized, DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized], hasMore: true));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { EpisodeId = 2 }]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { AnimeTitle = "另一个作品" }]));
+            item.ParentIndexNumber = 2;
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
+            var sequel = localized with { AnimeTitle = "葬送的芙莉莲 第二季" };
+            Assert.Equal(sequel, DandanPlayMatching.UniqueTmdbMatch(item,
+                [localized with { AnimeTitle = "第一季" }, sequel]));
+            var inconsistent = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲 第二季",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(inconsistent, [sequel]));
+            var special = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "测试", IndexNumber = 1, ParentIndexNumber = 0 };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(special, [localized]));
+
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试电影" };
+            var movieRow = new DandanPlayEpisode(42, "Test Movie", "正片");
+            Assert.Equal(movieRow, DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
+            var series = new EmbyItem { Type = EmbyItemType.Series, Name = "测试" };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(series, [movieRow]));
+        });
+
+        Test("弹弹play：TMDB 编号只从电影自身和所属剧读取，非法值不采用", () =>
+        {
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, ProviderIds = { ["tmdb"] = "21832" } };
+            Assert.Equal(new DandanPlayTmdbId(21832, true), DandanPlayMatching.MovieTmdb(movie));
+            Assert.Null(DandanPlayMatching.SeriesTmdb(movie));
+
+            var series = new EmbyItem { Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "12345" } };
+            Assert.Equal(new DandanPlayTmdbId(12345, false), DandanPlayMatching.SeriesTmdb(series));
+            Assert.Null(DandanPlayMatching.MovieTmdb(series));
+
+            var episode = new EmbyItem { Type = EmbyItemType.Episode, ProviderIds = { ["Tmdb"] = "999" } };
+            Assert.Null(DandanPlayMatching.MovieTmdb(episode));
+            Assert.Null(DandanPlayMatching.SeriesTmdb(episode));
+
+            foreach (var value in new[] { "0", "-5", "abc", "", "21832.0", "99999999999" })
+            {
+                movie.ProviderIds.Clear();
+                movie.ProviderIds["Tmdb"] = value;
+                Assert.Null(DandanPlayMatching.MovieTmdb(movie));
+            }
+        });
+
+        Test("弹弹play：TMDB 编号通道搜索、匹配和读取弹幕可走完整流程", () => InFixture(fixture =>
+        {
+            var searches = 0;
+            fixture.Transport.Response = request =>
+            {
+                if (request.Uri.AbsolutePath == "/api/v2/search/episodes")
+                {
+                    searches++;
+                    return Reply("""{"success":true,"errorCode":0,"hasMore":false,"animes":[{"animeTitle":"Frieren - Beyond Journey's End","episodes":[{"episodeId":192490006,"episodeTitle":"第6话 送葬"}]}]}""");
+                }
+                return Reply(Comments);
+            };
+            var series = new EmbyItem { Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "209867" } };
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            var tmdb = DandanPlayMatching.SeriesTmdb(series);
+            Assert.NotNull(tmdb);
+            var search = fixture.Client.SearchByTmdbAsync(tmdb!.Value, "6").GetAwaiter().GetResult();
+            var match = DandanPlayMatching.UniqueTmdbMatch(item, search.Episodes, search.HasMore);
+            Assert.Equal(192490006L, match!.EpisodeId);
+            var comments = fixture.Client.GetCommentsAsync(match.EpisodeId, false).GetAwaiter().GetResult();
+            Assert.Equal(3, comments.Count);
+            Assert.Equal(1, searches);
+            Assert.Equal(2, fixture.Transport.Requests.Count);
+            Assert.Contains("tmdbId=209867", fixture.Transport.Requests[0].Uri.Query);
+            Assert.Equal("/api/v2/comment/192490006", fixture.Transport.Requests[1].Uri.AbsolutePath);
         }));
 
         Test("弹弹play：官方截断或本地上限都不把不完整候选认作唯一", () => InFixture(fixture =>
@@ -859,17 +979,59 @@ internal static class DanmakuTests
             fixture.Transport.Response = _ => Reply(Search);
             var result = fixture.Client.SearchAsync("测试作品", "1", DanmakuSource.DanmuApi).GetAwaiter().GetResult();
             Assert.Equal(2, result.Episodes.Count);
-            var request = fixture.Transport.Requests.Single();
+            foreach (var episode in result.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
+            Assert.Equal(2, fixture.Transport.Requests.Count);
+            var request = fixture.Transport.Requests[0];
             Assert.Equal("danmu.test", request.Uri.Host);
             Assert.Equal(9321, request.Uri.Port);
             Assert.Equal("/api/v2/search/episodes", request.Uri.AbsolutePath);
             Assert.Contains(Uri.EscapeDataString("测试作品"), request.Uri.Query);
             Assert.Contains("&episode=1", request.Uri.Query);
-            Assert.False(request.Headers.ContainsKey("X-AppId"));
-            Assert.False(request.Headers.ContainsKey("X-Timestamp"));
-            Assert.False(request.Headers.ContainsKey("X-Signature"));
-            Assert.False(request.Headers.ContainsKey("Authorization"));
-            Assert.DoesNotContain("fixture-secret", request.Uri.AbsoluteUri);
+            var metadata = fixture.Transport.Requests[1];
+            Assert.Equal("/api/v2/search/anime", metadata.Uri.AbsolutePath);
+            Assert.Contains("keyword=" + Uri.EscapeDataString("测试作品"), metadata.Uri.Query);
+            foreach (var entry in fixture.Transport.Requests)
+            {
+                Assert.False(entry.Headers.ContainsKey("X-AppId"));
+                Assert.False(entry.Headers.ContainsKey("X-Timestamp"));
+                Assert.False(entry.Headers.ContainsKey("X-Signature"));
+                Assert.False(entry.Headers.ContainsKey("Authorization"));
+                Assert.DoesNotContain("fixture-secret", entry.Uri.AbsoluteUri);
+            }
+        }));
+
+        Test("danmu_api：按季筛选并带回首播日期", () => InFixture(fixture =>
+        {
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
+                ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
+                : Reply(Search);
+            var result = fixture.Client.SearchAsync("测试作品", "1", 2, 2024, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, result.Episodes.Count);
+            foreach (var episode in result.Episodes)
+            {
+                Assert.Equal(2, episode.Season);
+                Assert.Equal("2024-04-07", episode.AirDate);
+            }
+            var metadata = fixture.Transport.Requests.Single(request => request.Uri.AbsolutePath == "/api/v2/search/anime");
+            Assert.Contains("keyword=" + Uri.EscapeDataString("测试作品"), metadata.Uri.Query);
+            Assert.Contains("season=2", metadata.Uri.Query);
+        }));
+
+        Test("danmu_api：播出年份按 startDate 过滤", () => InFixture(fixture =>
+        {
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
+                ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
+                : Reply(Search);
+            var mismatch = fixture.Client.SearchAsync("测试作品", null, null, 2025, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(0, mismatch.Episodes.Count);
+            var match = fixture.Client.SearchAsync("测试作品", null, null, 2024, DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, match.Episodes.Count);
+            foreach (var episode in match.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
         }));
 
         Test("danmu_api：弹幕不签名，缓存按来源与地址隔离", () => InFixture(fixture =>
@@ -945,13 +1107,17 @@ internal static class DanmakuTests
             danmaku.ProtectedDanmuApiToken = "";
             Assert.True(DanmakuSourceRules.IsSourceReady(fixture.Settings, DanmakuSource.DanmuApi));
             fixture.Client.SearchAsync("测试", null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
-            var requestAfterClear = fixture.Transport.Requests.Single();
+            var requestAfterClear = fixture.Transport.Requests[0];
             Assert.Equal("/api/v2/search/episodes", requestAfterClear.Uri.AbsolutePath);
             Assert.DoesNotContain(sentinel, requestAfterClear.Uri.AbsoluteUri);
             Assert.False(requestAfterClear.Headers.ContainsKey("Authorization"));
-            var file = Directory.GetFiles(fixture.Cache).Single();
-            Assert.DoesNotContain(sentinel, Path.GetFileName(file));
-            Assert.DoesNotContain(sentinel, File.ReadAllText(file));
+            var files = Directory.GetFiles(fixture.Cache);
+            Assert.Equal(2, files.Length);
+            foreach (var file in files)
+            {
+                Assert.DoesNotContain(sentinel, Path.GetFileName(file));
+                Assert.DoesNotContain(sentinel, File.ReadAllText(file));
+            }
         }));
 
         Test("danmu_api：401、403、404、限额与5xx只给来源提示，不回显正文", () => InFixture(fixture =>

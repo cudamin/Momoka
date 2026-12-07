@@ -23,6 +23,33 @@ internal static class Program
             Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, panel.SelectedSource);
             Momoka.Tests.Assert.Equal("搜索danmu_api", panel.SearchLabel);
         });
+        Momoka.Tests.TestHarness.Test("R14-007 danmu_api 手动搜索把季与播出年份送到宿主", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint { Sources = [new("danmu_api", DanmakuSource.DanmuApi)] };
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
+            panel.SetSearchFields("2", "2024");
+            panel.StartSearch();
+            Momoka.Tests.Assert.Equal(2, endpoint.SearchSeason);
+            Momoka.Tests.Assert.Equal(2024, endpoint.SearchYear);
+            endpoint.CompleteSearch(new DandanPlayEpisode(230001, "anonymous", "episode 1", Season: 2, AirDate: "2024-04-07"));
+            context.Drain();
+            Momoka.Tests.Assert.Equal(1, panel.Count);
+        });
+        Momoka.Tests.TestHarness.Test("R14-007 官方来源隐藏季与播出年份输入", () =>
+        {
+            var endpoint = new PanelEndpoint();
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonDateVisibility);
+            panel.ChooseSource(DanmakuSource.DanmuApi);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
+            panel.ChooseSource(DanmakuSource.DandanPlay);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonDateVisibility);
+        });
         foreach (var valid in new[] { false, true })
             Momoka.Tests.TestHarness.Test("R14-006 missing custom endpoint hides dependent settings " + valid, () =>
             {
@@ -237,12 +264,15 @@ internal sealed class PanelEndpoint
     internal int DanmakuConnectionVersion { get; set; }
     internal int DanmakuCandidatesVersion { get; set; }
     internal DanmakuSource SearchSource { get; private set; }
+    internal int? SearchSeason { get; private set; }
+    internal int? SearchYear { get; private set; }
     internal DanmakuSource? LoadSource { get; private set; }
     internal long? LoadedId { get; private set; }
     internal int Cancellations { get; private set; }
     internal CancellationToken SearchToken { get; private set; }
-    internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string episode, DanmakuSource source, CancellationToken cancellationToken)
-    { SearchSource = source; SearchToken = cancellationToken; return _pending.Task; }
+    internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string episode, int? season, int? year,
+        DanmakuSource source, CancellationToken cancellationToken)
+    { SearchSource = source; SearchSeason = season; SearchYear = year; SearchToken = cancellationToken; return _pending.Task; }
     internal Task LoadDanmakuAsync(DandanPlayEpisode episode, DanmakuSource source)
     { LoadSource = source; LoadedId = episode.EpisodeId; return Task.CompletedTask; }
     internal void CompleteSearch(DandanPlayEpisode episode) => _pending.SetResult(new([episode], false));
@@ -267,11 +297,15 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     private DanmakuSource _searchSource;
     private DanmakuSource? _resultsSource;
     private int _resultsConnectionVersion;
-    private readonly Control SearchButton = new(), TitleBox = new(), EpisodeBox = new(), Results = new(), LoadButton = new(), SourceBox = new();
+    private readonly Control SearchButton = new(), TitleBox = new(), EpisodeBox = new(),
+        SeasonBox = new() { Text = "" }, DateBox = new() { Text = "" },
+        SeasonDateRow = new(), SessionMessage = new(), Results = new(), LoadButton = new(), SourceBox = new();
     private bool Current() => !_closed;
     internal int Count => _results.Count;
     internal bool SearchEnabled => SearchButton.IsEnabled;
     internal int Version => _searchRequest;
+    internal Visibility SeasonDateVisibility => SeasonDateRow.Visibility;
+    internal void SetSearchFields(string season, string year) { SeasonBox.Text = season; DateBox.Text = year; }
     internal void StartSearch() => OnSearch(this, new());
     internal void ChooseSource(DanmakuSource source)
     { SourceBox.SelectedItem = new DanmakuSourceOption(source.ToString(), source); OnSourceChanged(this, new()); }

@@ -1033,6 +1033,18 @@
   <data name="DanmakuPanel_EpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>弹幕集数，留空搜索全部</value>
   </data>
+  <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
+    <value>季</value>
+  </data>
+  <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>弹幕季数，留空不限</value>
+  </data>
+  <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
+    <value>播出年份</value>
+  </data>
+  <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>弹幕播出年份，留空不限</value>
+  </data>
   <data name="DanmakuPanel_SearchButton.Content" xml:space="preserve">
     <value>搜索</value>
   </data>

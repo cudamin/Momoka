@@ -58,6 +58,8 @@ public sealed partial class PlayerViewModel
     public bool DanmakuSendSupported => DanmakuSourceRules.CanSend(Settings.Danmaku.Source);
     internal string DanmakuSearchTitle => _nowPlaying is { } item ? DandanPlayMatching.Title(item) : "";
     internal string DanmakuSearchEpisode => _nowPlaying is { } item ? DandanPlayMatching.EpisodeNumber(item) ?? "" : "";
+    internal string DanmakuSearchSeason => _nowPlaying is { Type: EmbyItemType.Episode, ParentIndexNumber: int season } && season > 0
+        ? season.ToString(CultureInfo.InvariantCulture) : "";
     internal DanmakuSettings DanmakuPreferences => Settings.Danmaku;
     internal IReadOnlyList<DandanPlayEpisode> DanmakuCandidates => _danmakuCandidates;
     internal DanmakuSource DanmakuCandidatesSource => _danmakuCandidatesSource;
@@ -273,30 +275,60 @@ public sealed partial class PlayerViewModel
         DanmakuStatus = "正在匹配弹幕…";
         try
         {
-            DandanPlaySearchResult dandan = DandanPlaySearchResult.Empty;
-            var dandanError = "";
-            if (DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DandanPlay)
-                && DanmakuSourceRules.IncludesDandanPlay(Settings.Danmaku.Source))
-            {
-                (dandan, dandanError) = await SearchSourceAsync(
-                    DandanPlayMatching.Title(item), DandanPlayMatching.EpisodeNumber(item),
-                    DanmakuSource.DandanPlay, token).ConfigureAwait(true);
-            }
+            var dandanReady = DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DandanPlay)
+                && DanmakuSourceRules.IncludesDandanPlay(Settings.Danmaku.Source);
+            var customReady = DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DanmuApi)
+                && DanmakuSourceRules.IncludesDanmuApi(Settings.Danmaku.Source);
+            (int? Year, DandanPlayTmdbId? Tmdb) facts = default;
+            if (dandanReady || customReady) facts = await DanmakuSeriesFactsAsync(item, token).ConfigureAwait(true);
             if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
 
-            var dandanMatch = dandanError.Length == 0
-                ? DandanPlayMatching.UniqueMatch(item, dandan.Episodes, dandan.HasMore)
-                : null;
+            var title = DandanPlayMatching.Title(item);
+            var episode = DandanPlayMatching.EpisodeNumber(item);
+            var dandanError = "";
+            var dandanHasMore = false;
+            var dandanCandidates = 0;
+            DandanPlayEpisode? dandanMatch = null;
+            if (dandanReady)
+            {
+                // 优先 TMDB 编号：媒体库与弹弹play 的译名不一致时标题搜不到，编号仍能确认作品。
+                if (facts.Tmdb is { } tmdb)
+                {
+                    var (byTmdb, tmdbError) = await SearchSourceAsync(title, episode, null, null,
+                        DanmakuSource.DandanPlay, token, tmdb).ConfigureAwait(true);
+                    if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
+                    if (tmdbError.Length == 0)
+                    {
+                        dandanHasMore = byTmdb.HasMore;
+                        dandanCandidates = byTmdb.Episodes.Count;
+                        dandanMatch = DandanPlayMatching.UniqueTmdbMatch(item, byTmdb.Episodes, byTmdb.HasMore);
+                    }
+                    else dandanError = tmdbError;
+                }
+                // 没有编号、编号通道读取失败或候选不唯一时，保留原来的标题搜索。
+                if (dandanMatch is null)
+                {
+                    var (byTitle, titleError) = await SearchSourceAsync(title, episode, null, null,
+                        DanmakuSource.DandanPlay, token).ConfigureAwait(true);
+                    if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
+                    if (titleError.Length == 0)
+                    {
+                        dandanHasMore |= byTitle.HasMore;
+                        dandanCandidates += byTitle.Episodes.Count;
+                        dandanMatch = DandanPlayMatching.UniqueMatch(item, byTitle.Episodes, byTitle.HasMore);
+                        dandanError = "";
+                    }
+                    else dandanError = titleError;
+                }
+            }
 
             DandanPlayEpisode? customMatch = null;
             var customError = "";
-            if (DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DanmuApi)
-                && DanmakuSourceRules.IncludesDanmuApi(Settings.Danmaku.Source))
+            if (customReady)
             {
                 try
                 {
-                    var seriesYear = await DanmakuSeriesYearAsync(item, token).ConfigureAwait(true);
-                    if (!DanmakuAvailable || !IsCurrentPlayback(context) || request != _danmakuSearchRequest) return;
+                    var seriesYear = facts.Year;
                     var candidate = await _dandanPlay.MatchAsync(DanmakuMatchRules.MatchFileName(item, seriesYear), token)
                         .ConfigureAwait(true);
                     if (candidate is null) customError = "danmu_api 没有找到匹配。";
@@ -320,33 +352,46 @@ public sealed partial class PlayerViewModel
 
             var notes = new List<string>();
             if (dandanError.Length > 0) notes.Add(dandanError);
-            else if (dandan.HasMore) notes.Add("搜索结果过多，请输入更完整的片名或指定集数后重试。");
-            else if (dandan.Episodes.Count > 0) notes.Add("弹弹play 有多个可能的结果，请手动搜索并选择对应剧集。");
+            else if (dandanHasMore) notes.Add("搜索结果过多，请输入更完整的片名或指定集数后重试。");
+            else if (dandanCandidates > 0) notes.Add("弹弹play 有多个可能的结果，请手动搜索并选择对应剧集。");
             if (customError.Length > 0) notes.Add(customError);
             DanmakuStatus = notes.Count > 0 ? string.Join("；", notes) : "没有找到对应剧集，请尝试其他片名或留空集数。";
         }
         catch (OperationCanceledException) { }
     }
 
-    private async Task<int?> DanmakuSeriesYearAsync(EmbyItem item, CancellationToken cancellationToken)
+    /// <summary>
+    /// 自动匹配要用的所属剧信息：单集取剧的 TMDB 编号与首播年，电影只取条目自己的 TMDB 编号。
+    /// 读取失败只影响这条优先通道，调用方仍按标题搜索。
+    /// </summary>
+    private async Task<(int? Year, DandanPlayTmdbId? Tmdb)> DanmakuSeriesFactsAsync(
+        EmbyItem item, CancellationToken cancellationToken)
     {
-        if (item.Type != EmbyItemType.Episode) return null;
-        if (string.IsNullOrWhiteSpace(item.SeriesId)) return null;
+        if (item.Type == EmbyItemType.Movie) return (null, DandanPlayMatching.MovieTmdb(item));
+        if (item.Type != EmbyItemType.Episode || string.IsNullOrWhiteSpace(item.SeriesId)) return default;
+
+        var scope = _session.Capture(item);
+        EmbyItem? parent = _parent is { Type: EmbyItemType.Series } candidate
+            && string.Equals(candidate.Id, item.SeriesId, StringComparison.Ordinal)
+            && ReferenceEquals(candidate.Source?.UserStateOwner, scope.UserStateOwner)
+            ? candidate : null;
+        // 播放器手上的剧条目已点名 ProviderIds（ResolveSeriesAsync 或详情页），同源同剧直接采用，
+        // 不为同一份元数据再读一趟；没有父条目时才回读一次。
+        if (parent is not null)
+            return (SeriesYear(parent), DandanPlayMatching.SeriesTmdb(parent));
+
         try
         {
-            var scope = _session.Capture(item);
-            if (_parent is { Type: EmbyItemType.Series, ProductionYear: > 0 } parent
-                && string.Equals(parent.Id, item.SeriesId, StringComparison.Ordinal)
-                && ReferenceEquals(parent.Source?.UserStateOwner, scope.UserStateOwner))
-                return parent.ProductionYear;
-
             var series = await scope
-                .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId, token, EmbyFields.Browse), cancellationToken)
+                .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId!, token,
+                    EmbyFields.Browse + ",ProviderIds"), cancellationToken)
                 .ConfigureAwait(true);
-            return series.ProductionYear is > 0 ? series.ProductionYear : null;
+            return (SeriesYear(series), DandanPlayMatching.SeriesTmdb(series));
         }
         catch (OperationCanceledException) { throw; }
-        catch { return null; }
+        catch { return default; }
+
+        static int? SeriesYear(EmbyItem? value) => value?.ProductionYear is > 0 ? value.ProductionYear : null;
     }
 
     private void ClearDanmakuCandidates()
@@ -368,7 +413,7 @@ public sealed partial class PlayerViewModel
 
         DanmakuStatus = $"danmu_api 匹配到的「{attempted.Label}」没有弹幕，正在尝试其他来源行…";
         var (matches, error) = await SearchSourceAsync(DandanPlayMatching.Title(item),
-            DandanPlayMatching.EpisodeNumber(item), DanmakuSource.DanmuApi, owner.Token).ConfigureAwait(true);
+            DandanPlayMatching.EpisodeNumber(item), null, null, DanmakuSource.DanmuApi, owner.Token).ConfigureAwait(true);
         if (!IsCurrentDanmakuFallback(owner)) return;
         Log.Debug("danmaku", $"零弹幕兜底：搜索 error={error} 候选={matches.Episodes.Count}");
         if (error.Length > 0)
@@ -377,7 +422,7 @@ public sealed partial class PlayerViewModel
             return;
         }
 
-        var seriesYear = await DanmakuSeriesYearAsync(item, owner.Token).ConfigureAwait(true);
+        var seriesYear = (await DanmakuSeriesFactsAsync(item, owner.Token).ConfigureAwait(true)).Year;
         if (!IsCurrentDanmakuFallback(owner)) return;
         var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, attempted.EpisodeId, seriesYear);
         Log.Debug("danmaku", $"零弹幕兜底：year={seriesYear} 同作品候选={candidates.Count}"
@@ -421,10 +466,15 @@ public sealed partial class PlayerViewModel
 
     internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string? episode,
         CancellationToken cancellationToken = default) =>
-        SearchDanmakuAsync(title, episode, DefaultSearchSource(), cancellationToken);
+        SearchDanmakuAsync(title, episode, null, null, DefaultSearchSource(), cancellationToken);
 
+    internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string? episode,
+        DanmakuSource source, CancellationToken cancellationToken = default) =>
+        SearchDanmakuAsync(title, episode, null, null, source, cancellationToken);
+
+    /// <summary>季与年份只用于 danmu_api；弹弹play 官方仍按 TMDB 编号与集数。</summary>
     internal async Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string? episode,
-        DanmakuSource source, CancellationToken cancellationToken = default)
+        int? season, int? year, DanmakuSource source, CancellationToken cancellationToken = default)
     {
         if (!DanmakuAvailable || !_playback.IsPlaying) return DandanPlaySearchResult.Empty;
         if (!DanmakuSourceRules.Includes(Settings.Danmaku.Source, source)
@@ -443,7 +493,16 @@ public sealed partial class PlayerViewModel
         DanmakuStatus = $"正在搜索{DanmakuSourceRules.SourceName(source)}…";
         try
         {
-            var (matches, error) = await SearchSourceAsync(title, episode, source, token).ConfigureAwait(true);
+            // 官方来源有 TMDB 编号时只按编号和集数搜索；没有编号或所属剧读取失败才退回标题。
+            DandanPlayTmdbId? tmdb = null;
+            if (source == DanmakuSource.DandanPlay && _nowPlaying is { } item)
+            {
+                tmdb = (await DanmakuSeriesFactsAsync(item, token).ConfigureAwait(true)).Tmdb;
+                if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable)
+                    return DandanPlaySearchResult.Empty;
+                if (tmdb is not null) DanmakuStatus = "正在按 TMDB 编号搜索弹弹play…";
+            }
+            var (matches, error) = await SearchSourceAsync(title, episode, season, year, source, token, tmdb).ConfigureAwait(true);
             if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable)
                 return DandanPlaySearchResult.Empty;
             if (error.Length > 0)
@@ -451,20 +510,39 @@ public sealed partial class PlayerViewModel
                 DanmakuStatus = error;
                 return DandanPlaySearchResult.Empty;
             }
-            DanmakuStatus = matches.HasMore
-                ? "搜索结果过多，请输入更完整的片名或指定集数后重试。"
-                : matches.Episodes.Count == 0
-                    ? $"{DanmakuSourceRules.SourceName(source)} 没有找到对应剧集，请尝试其他片名或留空集数。"
-                    : $"找到 {matches.Episodes.Count} 个剧集（{DanmakuSourceRules.SourceName(source)}），请选择与当前视频对应的一项。";
+            if (tmdb is not null)
+            {
+                DanmakuStatus = matches.HasMore
+                    ? "弹弹play 返回了多个候选，请指定集数后重试。"
+                    : matches.Episodes.Count == 0
+                        ? "弹弹play 按当前条目的 TMDB 编号没有找到对应剧集，请检查集数后重试。"
+                        : $"按 TMDB 编号找到 {matches.Episodes.Count} 个剧集（弹弹play），请选择与当前视频对应的一项。";
+            }
+            else
+            {
+                DanmakuStatus = matches.HasMore
+                    ? "搜索结果过多，请输入更完整的片名或指定集数后重试。"
+                    : matches.Episodes.Count == 0
+                        ? $"{DanmakuSourceRules.SourceName(source)} 没有找到对应剧集，请尝试其他片名、季或年份。"
+                        : $"找到 {matches.Episodes.Count} 个剧集（{DanmakuSourceRules.SourceName(source)}），请选择与当前视频对应的一项。";
+            }
             return matches;
         }
         catch (OperationCanceledException) { return DandanPlaySearchResult.Empty; }
     }
 
     private async Task<(DandanPlaySearchResult Result, string Error)> SearchSourceAsync(
-        string title, string? episode, DanmakuSource source, CancellationToken token)
+        string title, string? episode, int? season, int? year, DanmakuSource source, CancellationToken token,
+        DandanPlayTmdbId? tmdb = null)
     {
-        try { return (await _dandanPlay.SearchAsync(title, episode, source, token).ConfigureAwait(true), ""); }
+        try
+        {
+            DandanPlaySearchResult result;
+            if (tmdb is { } id && source == DanmakuSource.DandanPlay)
+                result = await _dandanPlay.SearchByTmdbAsync(id, episode, token).ConfigureAwait(true);
+            else result = await _dandanPlay.SearchAsync(title, episode, season, year, source, token).ConfigureAwait(true);
+            return (result, "");
+        }
         catch (DandanPlayException error) { return (DandanPlaySearchResult.Empty, error.Message); }
     }
 

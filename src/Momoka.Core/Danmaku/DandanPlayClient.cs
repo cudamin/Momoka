@@ -55,18 +55,53 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         CancellationToken cancellationToken = default) =>
         SearchAsync(title, episode, DanmakuSource.DandanPlay, cancellationToken);
 
-    public async Task<DandanPlaySearchResult> SearchAsync(string title, string? episode, DanmakuSource source,
-        CancellationToken cancellationToken = default)
+    public Task<DandanPlaySearchResult> SearchAsync(string title, string? episode, DanmakuSource source,
+        CancellationToken cancellationToken = default) =>
+        SearchAsync(title, episode, season: null, year: null, source, cancellationToken);
+
+    /// <summary>
+    /// danmu_api 可按季筛选并返回作品首播日期：先取剧集列表，再用 /search/anime 的元数据按 animeId 合并。
+    /// 官方来源没有季筛选参数，季与年份只用于自部署来源。
+    /// </summary>
+    public async Task<DandanPlaySearchResult> SearchAsync(string title, string? episode,
+        int? season, int? year, DanmakuSource source, CancellationToken cancellationToken = default)
     {
         title = title.Trim();
         if (title.Length is < 2 or > 120) throw new DandanPlayException("请输入 2～120 个字符的作品名称。");
+        if (source != DanmakuSource.DanmuApi)
+            return await SearchCoreAsync(title, episode, source, tmdb: null, cancellationToken).ConfigureAwait(false);
+        return await SearchDanmuApiAsync(title, episode, season, year, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 按 TMDB 编号搜索关联剧集。编号已经确认作品，不混入标题搜索；只在官方弹弹play 来源使用，
+    /// 本地化译名与弹弹play 作品名对不上时这条通道仍能识别。
+    /// </summary>
+    public Task<DandanPlaySearchResult> SearchByTmdbAsync(DandanPlayTmdbId tmdb, string? episode,
+        CancellationToken cancellationToken = default)
+    {
+        if (tmdb.Id <= 0) throw new DandanPlayException("TMDB 编号无效。");
+        return SearchCoreAsync("", episode, DanmakuSource.DandanPlay, tmdb, cancellationToken);
+    }
+
+    private async Task<DandanPlaySearchResult> SearchCoreAsync(string title, string? episode, DanmakuSource source,
+        DandanPlayTmdbId? tmdb, CancellationToken cancellationToken)
+    {
         if (episode is { Length: > 0 } && (episode.Length > 6 || !episode.All(char.IsAsciiDigit)
             || !int.TryParse(episode, out var episodeNumber) || episodeNumber <= 0))
             throw new DandanPlayException("集数必须是正整数，留空可搜索全部剧集。");
         using var operation = BeginOperation(cancellationToken);
         cancellationToken = operation.Token;
-        var path = "/api/v2/search/episodes?anime=" + Uri.EscapeDataString(title) + "&v2=true";
-        if (!string.IsNullOrEmpty(episode)) path += "&episode=" + Uri.EscapeDataString(episode);
+        var parameters = new List<string>(4);
+        if (title.Length > 0) parameters.Add("anime=" + Uri.EscapeDataString(title));
+        if (tmdb is { } identity)
+        {
+            parameters.Add("tmdbId=" + identity.Id.ToString(CultureInfo.InvariantCulture));
+            parameters.Add("tmdbIdType=" + identity.Type.ToString(CultureInfo.InvariantCulture));
+        }
+        parameters.Add("v2=true");
+        if (!string.IsNullOrEmpty(episode)) parameters.Add("episode=" + Uri.EscapeDataString(episode));
+        var path = "/api/v2/search/episodes?" + string.Join('&', parameters);
         using var document = await GetAsync(path, comments: false, source, cancellationToken).ConfigureAwait(false);
         var result = new List<DandanPlayEpisode>();
         if (!document.RootElement.TryGetProperty("animes", out var animes) || animes.ValueKind != JsonValueKind.Array)
@@ -77,16 +112,98 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         {
             var animeTitle = Text(anime, "animeTitle");
             if (animeTitle.Length == 0 || !anime.TryGetProperty("episodes", out var episodes) || episodes.ValueKind != JsonValueKind.Array) continue;
+            var animeId = anime.TryGetProperty("animeId", out var animeIdElement)
+                && animeIdElement.ValueKind == JsonValueKind.Number && animeIdElement.TryGetInt64(out var animeIdValue)
+                && animeIdValue > 0 ? animeIdValue : 0;
             foreach (var entry in episodes.EnumerateArray())
             {
                 if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("episodeId", out var id)
                     || id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var number) || number <= 0 || !ids.Add(number)) continue;
                 if (result.Count == 1000) return new(result, true);
-                result.Add(new(number, animeTitle, Text(entry, "episodeTitle")));
+                result.Add(new(number, animeTitle, Text(entry, "episodeTitle"), AnimeId: animeId));
             }
         }
         return new(result, hasMore);
     }
+
+    private async Task<DandanPlaySearchResult> SearchDanmuApiAsync(string title, string? episode,
+        int? season, int? year, CancellationToken cancellationToken)
+    {
+        if (season is < 0 or > 99)
+            throw new DandanPlayException("季数必须是 0～99 的整数，留空可搜索全部季。");
+        if (year is < 1900 or > 2100)
+            throw new DandanPlayException("播出年份必须是 1900～2100 的整数，留空可搜索全部年份。");
+
+        var episodes = await SearchCoreAsync(title, episode, DanmakuSource.DanmuApi, tmdb: null, cancellationToken)
+            .ConfigureAwait(false);
+        if (episodes.Episodes.Count == 0) return episodes;
+
+        IReadOnlyList<DandanPlayAnimeMetadata> metadata;
+        try
+        {
+            metadata = await SearchAnimeMetadataAsync(title, season, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DandanPlayException) when (season is null && year is null)
+        {
+            // 日期只用于展示；没有筛选要求时，元数据读取失败不阻断剧集列表。
+            return new(episodes.Episodes.Select(episodeRow => episodeRow with
+            {
+                Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
+            }).ToArray(), episodes.HasMore);
+        }
+
+        var byAnime = metadata.GroupBy(anime => anime.AnimeId)
+            .ToDictionary(group => group.Key, group => group.First());
+        var result = new List<DandanPlayEpisode>(episodes.Episodes.Count);
+        foreach (var episodeRow in episodes.Episodes)
+        {
+            if (!byAnime.TryGetValue(episodeRow.AnimeId, out var anime))
+            {
+                // 有筛选条件时无法核对这条结果；无筛选时保留原行，只是缺日期。
+                if (season is not null || year is not null) continue;
+                result.Add(episodeRow with { Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle) });
+                continue;
+            }
+            if (year is { } requestedYear && !StartsInYear(anime.StartDate, requestedYear)) continue;
+            result.Add(episodeRow with
+            {
+                Season = season ?? DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
+                AirDate = AirDateText(anime.StartDate),
+            });
+        }
+        return new(result, episodes.HasMore);
+    }
+
+    private async Task<IReadOnlyList<DandanPlayAnimeMetadata>> SearchAnimeMetadataAsync(string title, int? season,
+        CancellationToken cancellationToken)
+    {
+        var parameters = new List<string>(2) { "keyword=" + Uri.EscapeDataString(title) };
+        if (season is { } value) parameters.Add("season=" + value.ToString(CultureInfo.InvariantCulture));
+        var path = "/api/v2/search/anime?" + string.Join('&', parameters);
+        using var document = await GetAsync(path, comments: false, DanmakuSource.DanmuApi, cancellationToken)
+            .ConfigureAwait(false);
+        if (!document.RootElement.TryGetProperty("animes", out var animes) || animes.ValueKind != JsonValueKind.Array)
+            throw new DandanPlayException("danmu_api 返回了无法识别的搜索结果。");
+        var result = new List<DandanPlayAnimeMetadata>();
+        foreach (var anime in animes.EnumerateArray())
+        {
+            if (result.Count == 1000) break;
+            if (anime.ValueKind != JsonValueKind.Object
+                || !anime.TryGetProperty("animeId", out var id) || id.ValueKind != JsonValueKind.Number
+                || !id.TryGetInt64(out var animeId) || animeId <= 0) continue;
+            result.Add(new(animeId, Text(anime, "startDate")));
+        }
+        return result;
+    }
+
+    private static bool StartsInYear(string value, int year) =>
+        value.Length >= 4 && int.TryParse(value.AsSpan(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+        && parsed == year;
+
+    private static string AirDateText(string value) =>
+        value.Length >= 10 && value[4] == '-' && value[7] == '-' ? value[..10] : value;
+
+    private sealed record DandanPlayAnimeMetadata(long AnimeId, string StartDate);
 
     public Task<IReadOnlyList<DanmakuComment>> GetCommentsAsync(long episodeId, bool withRelated,
         CancellationToken cancellationToken = default) =>

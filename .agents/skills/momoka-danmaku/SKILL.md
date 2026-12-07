@@ -18,7 +18,7 @@ metadata: {agent_created: true}
 | --- | --- | --- |
 | 服务地址 | 固定官方 `api.dandanplay.net` | 用户部署的根地址，可含反向代理前缀；Momoka 不提供公共服务 |
 | 鉴权 | Momoka 内置应用凭据，三个签名头 | 仅接入允许无令牌请求的部署；旧令牌未清除时不可用 |
-| 自动匹配 | 标题与集号搜索，再判断唯一精确标题 | `POST /api/v2/match`，正文只有 `fileName` |
+| 自动匹配 | TMDB 编号优先，回退标题与集号搜索，再判断唯一 | `POST /api/v2/match`，正文只有 `fileName` |
 | 手动搜索 | 一次选择这个来源 | 一次选择这个来源 |
 | 弹幕读取 | v2 JSON；可包含关联弹幕 | 兼容的 v2 JSON；不启用弹弹play 的关联选项 |
 | 发送 | 只写本应用的 `/app` 私有库 | 当前产品没有发送路径 |
@@ -30,11 +30,11 @@ metadata: {agent_created: true}
 
 | 位置 | 职责 |
 | --- | --- |
-| `src/Momoka.Core/Danmaku/DandanPlayClient.cs` | 按来源连接、搜索与读取、鉴权、重定向、限长、缓存和关闭时排空请求 |
+| `src/Momoka.Core/Danmaku/DandanPlayClient.cs` | 按来源连接、标题与 TMDB 编号搜索、读取、鉴权、重定向、限长、缓存和关闭时排空请求 |
 | `src/Momoka.Core/Danmaku/DandanPlayClient.Match.cs` / `DandanPlayClient.Send.cs` | danmu_api 自动匹配 / 弹弹play私有库发送 |
 | `src/Momoka.Core/Danmaku/DanmuApiEndpoint.cs`、`src/Momoka.Core/Configuration/DanmakuSettings.cs` | 自部署地址、旧密文的本机兼容与清除 |
 | `src/Momoka.Core/Danmaku/DanmakuSourceRules.cs` / `DanmakuSource.cs` | 模式、来源身份、本地可用性、手动来源与发送能力 |
-| `src/Momoka.Core/Danmaku/DandanPlayMatching.cs` / `DanmakuMatchRules.cs` | 官方唯一精确匹配 / 自部署文件名与返回集号校验 |
+| `src/Momoka.Core/Danmaku/DandanPlayMatching.cs` / `DanmakuMatchRules.cs` | 官方 TMDB 编号与唯一标题匹配 / 自部署文件名与返回集号校验 |
 | `src/Momoka.Core/Danmaku/DanmakuComment.cs` | 两源共用解析、排序合并、屏蔽与去重 |
 | `src/Momoka.Core/Danmaku/DanmakuHeat.cs` | 进度条热力：按秒聚合、按轨道宽度切桶、95 分位开方归一化与悬停 5 秒计数 |
 | `src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs` / `DandanPlayBuiltInCredentialSource.cs` / `IDandanPlayCredentialSource.cs` | 内置端点参数、解密、刷新、缓存与离线凭据替换点 |
@@ -50,11 +50,11 @@ metadata: {agent_created: true}
 ## 匹配、加载与聚合
 
 - 自动入口共用 `DanmakuMatchRules.CanAutoMatch`：电影，或第 1 季及以后且集号为正的单集；第 0 季（特别篇）和其他类型不发自动请求，保留手动选择。
-- 弹弹play按元数据标题搜索；`SeriesName` 优先，Unicode 归一化后只比较字母数字、忽略大小写。`UniqueMatch` 只收唯一结果；`HasMore`、本地截断和多个候选都不能证明唯一。续季按候选标题里的季标记（第二季／第2季／Season 2／2nd Season／S3）与当前 `ParentIndexNumber` 核对；裸标题只认第一季，季标记缺失或对不上就留给手动选择。
-- danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份。换片先提交父条目和来源再启动匹配，仅对同一账号身份且 `SeriesId` 一致的剧条目复用年份。`DanmakuSeriesYearAsync` 可能只读媒体服务器取得剧年份；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。
+- 弹弹play 优先按 TMDB 编号搜索：电影取条目自身的 `ProviderIds`（`MovieTmdb`），单集取所属剧的编号（`SeriesTmdb`；`DanmakuSeriesFactsAsync` 从当前父条目或 `Browse,ProviderIds` 读取），搜索带 `tmdbId`/`tmdbIdType` 与集号，`UniqueTmdbMatch` 接受译名不同但唯一、季标记一致的作品。没有编号、编号通道无结果/出错/不唯一时，再按元数据标题搜索：`SeriesName` 优先，Unicode 归一化后只比较字母数字、忽略大小写；`UniqueMatch` 只收唯一结果，`HasMore`、本地截断和多个候选都不能证明唯一。两条通道都按候选标题里的季标记（第二季／第2季／Season 2／2nd Season／S3）与当前 `ParentIndexNumber` 核对；裸标题只认第一季，季标记缺失或对不上就留给手动选择。
+- danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份。换片先提交父条目和来源再启动匹配，仅对同一账号身份且 `SeriesId` 一致的剧条目复用年份。`DanmakuSeriesFactsAsync` 可能只读媒体服务器取得剧年份与 TMDB 编号；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。
 - `Both` 自动流程依次匹配两源，再由 `LoadSourcesAsync` 依次读取成功匹配的选择。任一源有匹配就继续；另一源的匹配错误目前不会带入加载后的状态。读取阶段一源失败时保留成功来源，并显示读取失败警告。
 - 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。
-- **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。不能把手动选择描述成逐次累加两源。
+- **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。手动搜索弹弹play 时与自动匹配共用 TMDB 编号优先：电影取条目自身编号、单集取所属剧编号并附集号，没有编号或所属剧读取失败才回退标题；danmu_api 按作品名称和集数，可填季与播出年份：季交给 `/search/anime` 筛选，年份按 `startDate` 本地过滤，结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源。
 - `DanmakuComments.Combine` 按时间排序，先取最终最多 40,000 条；它不去重。随后 `Filter` 根据类型、颜色、屏蔽词和 `Deduplicate` 过滤；开启去重时相同文本忽略大小写、距上次保留项严格小于 10 秒才丢弃。
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
