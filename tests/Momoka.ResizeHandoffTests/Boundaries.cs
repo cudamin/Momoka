@@ -132,7 +132,7 @@ namespace Momoka.Shell.Windowing
         }
         public WindowForm Form => WindowForms.Of(Fullscreen, _maximized);
         public (int Width, int Height) ClientSize => (Native.Client.Width, Native.Client.Height);
-        public bool TopMost { get; set; }
+        public bool TopMost { get => _topMost; set => _topMost = value; }
         internal List<WindowForm> Forms { get; } = [];
         internal void ToggleMaximize()
         {
@@ -246,7 +246,13 @@ namespace Momoka.Shell.Interop
 {
     internal static class Native
     {
-        internal const uint SwpNoZOrder = 4, SwpNoActivate = 16;
+        internal const uint SwpNoSize = 1, SwpNoMove = 2, SwpNoZOrder = 4, SwpNoActivate = 16;
+        internal const int GwlExStyle = -20, WsExTopMost = 8;
+        internal static readonly IntPtr HwndTopMost = new(-1), HwndNoTopMost = new(-2);
+        internal static bool HostTopMost { get; private set; }
+        internal static bool HostInFront { get; set; }
+        internal static bool CompetitorTopMost { get; set; }
+        internal static IntPtr GetWindowLongPtr(IntPtr handle, int index) => HostTopMost ? (IntPtr)WsExTopMost : IntPtr.Zero;
         internal const int WmSizing = 0x0214;
         internal static NativeRect Outer { get; private set; }
         internal static NativeRect Client { get; private set; }
@@ -260,6 +266,17 @@ namespace Momoka.Shell.Interop
         internal static bool SetWindowPos(IntPtr handle, IntPtr after, int left, int top, int width, int height, uint flags)
         {
             if (FailSetWindowPos) return false;
+            if ((flags & SwpNoZOrder) == 0 && after == HwndTopMost)
+            {
+                HostTopMost = true;
+                HostInFront = true;
+            }
+            else if ((flags & SwpNoZOrder) == 0 && after == HwndNoTopMost)
+            {
+                HostTopMost = false;
+                HostInFront = !CompetitorTopMost;
+            }
+            if ((flags & (SwpNoMove | SwpNoSize)) == (SwpNoMove | SwpNoSize)) return true;
             Apply(new NativeRect { Left = left, Top = top, Right = left + width, Bottom = top + height });
             Applied.Add(Outer);
             SizeApplied?.Invoke();
@@ -274,6 +291,7 @@ namespace Momoka.Shell.Interop
         {
             Apply(new NativeRect { Left = 92, Top = 92, Right = 748, Bottom = 468 });
             Applied.Clear(); SizeApplied = null; FailSetWindowPos = false;
+            HostTopMost = false; HostInFront = true; CompetitorTopMost = false;
         }
     }
 }

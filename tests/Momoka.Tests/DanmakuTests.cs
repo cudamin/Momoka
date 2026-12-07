@@ -21,6 +21,27 @@ internal static class DanmakuTests
 #if DANMAKU_HEAT_RENDERING_FIXTURE
         DanmakuHeatRenderingTests.Register();
 #endif
+        Test("弹幕：新建、旧配置缺字段和恢复外观的默认速度为1，显式0.6仍保留", () =>
+        {
+            var defaults = new DanmakuSettings();
+            Assert.Equal(1d, defaults.Speed);
+            var missing = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
+            missing.Normalize();
+            Assert.Equal(1d, missing.Speed);
+            using var defaultOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(missing, 0));
+            Assert.Equal(1d, defaultOptions.RootElement.GetProperty("speed").GetDouble());
+
+            var saved = JsonSerializer.Deserialize<DanmakuSettings>("""{"Speed":0.6}""")!;
+            saved.Normalize();
+            Assert.Equal(0.6, saved.Speed);
+            using var savedOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+            Assert.Equal(0.6, savedOptions.RootElement.GetProperty("speed").GetDouble());
+            saved.RestoreAppearance();
+            Assert.Equal(1d, saved.Speed);
+            using var restoredOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+            Assert.Equal(1d, restoredOptions.RootElement.GetProperty("speed").GetDouble());
+        });
+
         Test("弹幕：新增外观字段从旧配置补齐，非法字体和档位不能进入渲染", () =>
         {
             var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"FontFamily":"bad\\\\font{tag}","BorderStyle":99,"DensityMode":-1}""")!;
@@ -34,6 +55,16 @@ internal static class DanmakuTests
             Assert.Equal("Microsoft YaHei", json.GetProperty("FontFamily").GetString());
             Assert.Equal(0, json.GetProperty("BorderStyle").GetInt32());
             Assert.Equal(0, json.GetProperty("DensityMode").GetInt32());
+        });
+
+        Test("弹幕：播放会话的时序归属随外观消息下发，普通会话默认不保留", () =>
+        {
+            var settings = new DanmakuSettings();
+            using var ordinary = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0));
+            Assert.False(ordinary.RootElement.GetProperty("preserveVideoSync").GetBoolean());
+            using var svp = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0, preserveVideoSync: true));
+            Assert.True(svp.RootElement.GetProperty("preserveVideoSync").GetBoolean());
+            Assert.Equal(1d, svp.RootElement.GetProperty("speed").GetDouble());
         });
 
         Test("弹幕：只恢复显示外观，来源、启用、匹配和屏蔽词不改变", () =>
@@ -1169,7 +1200,7 @@ internal static class DanmakuTests
             fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
                 ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
                 : Reply(Search);
-            var result = fixture.Client.SearchAsync("测试作品", "1", 2, 2024, DanmakuSource.DanmuApi)
+            var result = fixture.Client.SearchAsync("测试作品", "1", 2, new DanmakuAirDate(2024, 4, 7), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
             Assert.Equal(2, result.Episodes.Count);
             foreach (var episode in result.Episodes)
@@ -1182,19 +1213,29 @@ internal static class DanmakuTests
             Assert.Contains("season=2", metadata.Uri.Query);
         }));
 
-        Test("danmu_api：播出年份按 startDate 过滤", () => InFixture(fixture =>
+        Test("danmu_api：首播日期按 startDate 过滤", () => InFixture(fixture =>
         {
             UseDanmuApi(fixture);
             fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
                 ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
                 : Reply(Search);
-            var mismatch = fixture.Client.SearchAsync("测试作品", null, null, 2025, DanmakuSource.DanmuApi)
+            var mismatch = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2025), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
             Assert.Equal(0, mismatch.Episodes.Count);
-            var match = fixture.Client.SearchAsync("测试作品", null, null, 2024, DanmakuSource.DanmuApi)
+            var dayMismatch = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 4, 8), DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(0, dayMismatch.Episodes.Count);
+            var match = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 4, 7), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
             Assert.Equal(2, match.Episodes.Count);
             foreach (var episode in match.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
+            var yearOnly = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024), DanmakuSource.DanmuApi)
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, yearOnly.Episodes.Count);
+            var invalid = Assert.Catch<DandanPlayException>(() =>
+                fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 13, 1), DanmakuSource.DanmuApi)
+                    .GetAwaiter().GetResult());
+            Assert.Contains("首播日期", invalid.Message);
         }));
 
         Test("danmu_api：弹幕不签名，缓存按来源与地址隔离", () => InFixture(fixture =>
@@ -1533,6 +1574,105 @@ internal static class DanmakuTests
             var peek = xaml.IndexOf("x:Name=\"ChapterPeek\"", StringComparison.Ordinal);
             var readout = xaml.IndexOf("x:Name=\"DanmakuHeatPeek\"", StringComparison.Ordinal);
             Assert.True(peek >= 0 && readout > peek, "热力读数没有放进章节预览");
+        });
+
+        Test("danmu_api 首播日期：完整日期、纯年份与本地校验", () =>
+        {
+            Assert.True(DanmakuAirDate.TryParse("2024-04-07", out var full));
+            Assert.False(full.IsYearOnly);
+            Assert.True(full.Matches("2024-04-07T00:00:00.000Z"));
+            Assert.False(full.Matches("2024-04-08"));
+            Assert.True(DanmakuAirDate.TryParse("2024/4/7", out var slashed));
+            Assert.Equal(full, slashed);
+            Assert.True(DanmakuAirDate.TryParse("2024", out var year));
+            Assert.True(year.IsYearOnly);
+            Assert.True(year.Matches("2024-04-07T00:00:00.000Z"));
+            Assert.False(year.Matches("2025-04-07"));
+            foreach (var invalid in new[] { "2024-13-01", "2024-02-30", "1700", "2101", "abc", "2024-04", "" })
+                Assert.False(DanmakuAirDate.TryParse(invalid, out _));
+        });
+
+        Test("手动弹幕匹配缓存：跨实例读回、同媒体覆盖、来源身份不符不复用", () =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "momoka-danmaku-match-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var path = Path.Combine(root, "cache", "danmaku", "manual-matches.json");
+                const string key = "server|episode|series:9|s1e2";
+                var store = new DanmakuMatchStore(path);
+                Assert.Null(store.Find(key));
+                store.Save(new(key, DanmakuSource.DanmuApi, "http://danmu.test:9321/",
+                    new DandanPlayEpisode(42, "作品", "第2话", 7, 1, "2024-04-07"), DateTimeOffset.UtcNow));
+                var reopened = new DanmakuMatchStore(path);
+                var found = reopened.Find(key);
+                Assert.Equal(42, found!.Episode.EpisodeId);
+                Assert.Equal(DanmakuSource.DanmuApi, found.Source);
+                Assert.Equal(1, found.Episode.Season);
+                Assert.Equal("2024-04-07", found.Episode.AirDate);
+                Assert.Null(reopened.Find(key, DanmakuSource.DandanPlay, "dandanplay"));
+                Assert.Null(reopened.Find("server|episode|series:9|s2e2"));
+
+                reopened.Save(new(key, DanmakuSource.DandanPlay, "dandanplay",
+                    new DandanPlayEpisode(43, "作品", "第2话"), DateTimeOffset.UtcNow));
+                var replaced = new DanmakuMatchStore(path).Find(key);
+                Assert.Equal(DanmakuSource.DandanPlay, replaced!.Source);
+                Assert.Equal(43, replaced.Episode.EpisodeId);
+                Assert.Null(new DanmakuMatchStore(path).Find(key, DanmakuSource.DanmuApi, "http://danmu.test:9321/"));
+
+                File.WriteAllText(path, "{ broken");
+                Assert.Null(new DanmakuMatchStore(path).Find(key));
+                new DanmakuMatchStore(path).Save(new(key, DanmakuSource.DandanPlay, "dandanplay",
+                    new DandanPlayEpisode(44, "作品", "第2话"), DateTimeOffset.UtcNow));
+                Assert.Equal(44, new DanmakuMatchStore(path).Find(key)!.Episode.EpisodeId);
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        });
+
+        Test("手动弹幕匹配缓存：目录不存在时首次保存自动创建", () =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), "momoka-danmaku-match-dir-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var path = Path.Combine(root, "cache", "danmaku", "manual-matches.json");
+                const string key = "server|movie|tmdb:209867";
+                new DanmakuMatchStore(path).Save(new(key, DanmakuSource.DandanPlay, "dandanplay",
+                    new DandanPlayEpisode(45, "作品", "正片"), DateTimeOffset.UtcNow));
+                Assert.True(File.Exists(path));
+                Assert.Equal(45, new DanmakuMatchStore(path).Find(key)!.Episode.EpisodeId);
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        });
+
+        Test("手动弹幕匹配键：单集按剧与集号稳定，电影按 TMDB 共用", () =>
+        {
+            static EmbyItem Episode(string id, int season, int episode) => new()
+            {
+                Id = id,
+                Type = EmbyItemType.Episode,
+                SeriesId = "series-9",
+                ParentIndexNumber = season,
+                IndexNumber = episode,
+            };
+            Assert.Equal(DanmakuMatchKey.For(Episode("ep-1", 1, 2)), DanmakuMatchKey.For(Episode("ep-rencoded", 1, 2)));
+            Assert.False(DanmakuMatchKey.For(Episode("ep-1", 1, 2)) == DanmakuMatchKey.For(Episode("ep-2", 2, 2)));
+            static EmbyItem Movie(string id) => new()
+            {
+                Id = id,
+                Type = EmbyItemType.Movie,
+                Name = "作品",
+                ProviderIds = { ["Tmdb"] = "209867" },
+            };
+            Assert.Equal(DanmakuMatchKey.For(Movie("movie-a")), DanmakuMatchKey.For(Movie("movie-b")));
+            Assert.Equal("dandanplay", DanmakuMatchStore.SourceIdentity(DanmakuSource.DandanPlay, null));
+            Assert.Equal("http://danmu.test:9321/",
+                DanmakuMatchStore.SourceIdentity(DanmakuSource.DanmuApi, "http://danmu.test:9321"));
+            Assert.Null(DanmakuMatchStore.SourceIdentity(DanmakuSource.DanmuApi, "not a url"));
         });
     }
 

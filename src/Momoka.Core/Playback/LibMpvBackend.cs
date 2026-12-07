@@ -878,6 +878,9 @@ internal sealed class LibMpvHandle(
         }
         try
         {
+            // Revoke the old Lua restore before establishing the successor's full
+            // per-film options, including an explicit same-value video-sync choice.
+            if (!BlockDanmakuCadence()) { RetireTransport(nextTransport); return false; }
             foreach (var (name, value) in filmOptions)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -1445,6 +1448,12 @@ internal sealed class LibMpvHandle(
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (_handedOver || _stopRequested) return false;
+            if (name == "video-sync") return ChangeVideoSync(() =>
+            {
+                var timingError = LibMpvNative.mpv_set_property_string(context, name, text);
+                if (timingError < 0) Log.Warn(Category, $"设置 mpv 属性 {name} 失败：{LibMpvBackend.Describe(timingError)}");
+                return timingError >= 0;
+            });
             var error = LibMpvNative.mpv_set_property_string(context, name, text);
             if (error < 0) Log.Warn(Category, $"设置 mpv 属性 {name} 失败：{LibMpvBackend.Describe(error)}");
             return true;
@@ -1974,6 +1983,11 @@ internal sealed class LibMpvHandle(
 
     private bool Command(params string[] arguments)
     {
+        // The ownership transaction shares this native/file gate, including same-value
+        // writes that do not produce an mpv property-change notification.
+        if (arguments.Length >= 2 && arguments[1] == "video-sync"
+            && arguments[0] is "set" or "cycle" or "cycle-values" or "add" or "multiply")
+            return ChangeVideoSync(() => _eachFrameScreenshot.Execute(arguments, command => LibMpvBackend.Run(context, command)));
         // 返回值交出去，不只是写进日志：调用方要拿它决定「按了截图之后到底要不要说已保存」。
         if (arguments.Length >= 3 && arguments[0] == "script-message-to" && arguments[1] == MpvAnalysis.ScriptName)
         {
@@ -1982,6 +1996,41 @@ internal sealed class LibMpvHandle(
             return LibMpvBackend.Run(context, [.. arguments, generation]);
         }
         return _eachFrameScreenshot.Execute(arguments, command => LibMpvBackend.Run(context, command));
+    }
+
+    private bool BlockDanmakuCadence()
+    {
+        return SetDanmakuCadenceFlag(MpvDanmaku.CadenceBlockedProperty, true);
+    }
+
+    private bool ChangeVideoSync(Func<bool> change)
+    {
+        var previouslyBlocked = MpvAnalysis.IsTrue(ReadNativeText(MpvDanmaku.CadenceBlockedProperty));
+        // Lua retains its restore owner while pending, even if clear or a property
+        // notification is dispatched between these synchronous native calls.
+        if (!SetDanmakuCadenceFlag(MpvDanmaku.CadencePendingProperty, true)) return false;
+        var succeeded = false;
+        try
+        {
+            if (!BlockDanmakuCadence()) return false;
+            succeeded = change();
+            return succeeded;
+        }
+        finally
+        {
+            // Only return the marker we borrowed; never write an old video-sync value
+            // over a later choice. The file/native gate excludes another host writer.
+            if (!succeeded) SetDanmakuCadenceFlag(MpvDanmaku.CadenceBlockedProperty, previouslyBlocked);
+            SetDanmakuCadenceFlag(MpvDanmaku.CadencePendingProperty, false);
+        }
+    }
+
+    private bool SetDanmakuCadenceFlag(string name, bool value)
+    {
+        var error = LibMpvNative.mpv_set_property_string(context, name, value ? "yes" : "no");
+        if (error >= 0) return true;
+        Log.Warn(Category, $"接管 mpv 视频同步失败：{LibMpvBackend.Describe(error)}");
+        return false;
     }
 }
 

@@ -92,6 +92,7 @@ internal static class ShellServices
             provider.GetRequiredService<AppSettings>(),
             Path.Combine(paths.Root, "cache", "danmaku"),
             credentials: provider.GetRequiredService<DandanPlayBuiltInCredentialSource>()));
+        services.AddSingleton(new DanmakuMatchStore(paths.DanmakuMatchCacheFile));
         services.AddSingleton<SettingsStore>();
 
         // The settings object is loaded once and then edited in place by the settings page, so it has to

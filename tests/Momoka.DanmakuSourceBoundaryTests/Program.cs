@@ -13,6 +13,232 @@ internal static class Program
     {
         var sendProbeFailures = await SendProbeTests.RunAsync();
         PrivacyTests.Register();
+        Momoka.Tests.TestHarness.Test("TMDB 面板搜索：意外失败有提示且按钮恢复，不逸出UI事件", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint();
+            var panel = new Panel(endpoint);
+            panel.StartSearch();
+            endpoint.FailSearch(new IOException("anonymous private response"));
+            context.Drain();
+            Momoka.Tests.Assert.True(panel.SearchEnabled);
+            Momoka.Tests.Assert.Contains("搜索弹幕失败", panel.Message);
+            Momoka.Tests.Assert.DoesNotContain("private response", panel.Message);
+        });
+        Momoka.Tests.TestHarness.Test("TMDB 面板搜索：取消不显示失败并恢复按钮", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint();
+            var panel = new Panel(endpoint);
+            panel.StartSearch();
+            endpoint.FailSearch(new OperationCanceledException());
+            context.Drain();
+            Momoka.Tests.Assert.True(panel.SearchEnabled);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.MessageVisibility);
+        });
+        Momoka.Tests.TestHarness.Test("TMDB 面板搜索：迟到异常不覆盖已切换的匹配方式", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint();
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            panel.StartSearch();
+            panel.SelectMatchMode(byTmdb: true);
+            endpoint.FailSearch(new IOException("anonymous late failure"));
+            context.Drain();
+            Momoka.Tests.Assert.True(panel.SearchEnabled);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.MessageVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.TmdbVisibility);
+        });
+        Momoka.Tests.TestHarness.Test("TMDB 手动输入：官方来源把编号和条目类型传给宿主", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint { DanmakuSearchIsMovie = true };
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            panel.SelectMatchMode(byTmdb: true);
+            panel.SetTmdbFields(" 123456 ");
+            panel.StartSearch();
+            var request = endpoint.Requests.Single();
+            Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, request.Source);
+            Momoka.Tests.Assert.Equal(new DandanPlayTmdbId(123456, true), request.Tmdb!.Value);
+            Momoka.Tests.Assert.Null(request.Episode);
+            endpoint.CompleteSearch(new(230001, "anonymous", "episode 1"));
+            context.Drain();
+        });
+        Momoka.Tests.TestHarness.Test("TMDB 手动输入：剧集条目取剧集类型并照发集数", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint { DanmakuSearchIsMovie = false };
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            panel.SelectMatchMode(byTmdb: true);
+            panel.SetTmdbFields("123456");
+            panel.SetEpisode(" 7 ");
+            panel.StartSearch();
+            var request = endpoint.Requests.Single();
+            Momoka.Tests.Assert.Equal(new DandanPlayTmdbId(123456, false), request.Tmdb!.Value);
+            Momoka.Tests.Assert.Equal("7", request.Episode);
+            endpoint.CompleteSearch(new(230001, "anonymous", "episode 7"));
+            context.Drain();
+        });
+        Momoka.Tests.TestHarness.Test("TMDB 手动输入：片名模式忽略已有编号", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint();
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            panel.SetTmdbFields("123456");
+            panel.SelectMatchMode(byTmdb: false);
+            panel.StartSearch();
+            Momoka.Tests.Assert.Null(endpoint.Requests.Single().Tmdb);
+            endpoint.CompleteSearch(new(230001, "anonymous", "episode 1"));
+            context.Drain();
+        });
+        foreach (var invalid in new[] { "", "0", "-1", "+12", "12.5", "１２３", "2147483648", "wrong" })
+            Momoka.Tests.TestHarness.Test("TMDB 手动输入：非法编号不发请求 " + invalid, () =>
+            {
+                var endpoint = new PanelEndpoint();
+                var panel = new Panel(endpoint);
+                panel.SeedForTest();
+                panel.SetTmdbFields(invalid);
+                panel.SelectMatchMode(byTmdb: true);
+                panel.StartSearch();
+                Momoka.Tests.Assert.Equal(0, endpoint.Searches);
+                Momoka.Tests.Assert.Contains("TMDB ID", panel.Message);
+            });
+        Momoka.Tests.TestHarness.Test("TMDB 手动输入：显式匹配方式显隐并保留两个草稿", () =>
+        {
+            var panel = new Panel(new PanelEndpoint());
+            panel.SeedForTest();
+            panel.SetTmdbFields("123456");
+            panel.SelectMatchMode(byTmdb: true);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.TitleVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.TmdbVisibility);
+            panel.SelectMatchMode(byTmdb: false);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.TitleVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.TmdbVisibility);
+            Momoka.Tests.Assert.Equal("123456", panel.TmdbText);
+            Momoka.Tests.Assert.Equal("anonymous title", panel.TitleText);
+        });
+        Momoka.Tests.TestHarness.Test("电影按条目类型隐藏集数，剧集保留集数", () =>
+        {
+            var movie = new PanelEndpoint { DanmakuSearchIsMovie = true };
+            var moviePanel = new Panel(movie);
+            moviePanel.SeedForTest();
+            moviePanel.SelectMatchMode(byTmdb: true);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, moviePanel.EpisodeVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, moviePanel.CustomEpisodeVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, moviePanel.SeasonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, moviePanel.DateVisibility);
+            moviePanel.SelectMatchMode(byTmdb: false);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, moviePanel.EpisodeVisibility);
+            var series = new PanelEndpoint { DanmakuSearchIsMovie = false };
+            var seriesPanel = new Panel(series);
+            seriesPanel.SeedForTest();
+            seriesPanel.SelectMatchMode(byTmdb: true);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, seriesPanel.EpisodeVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, seriesPanel.SeasonVisibility);
+        });
+        Momoka.Tests.TestHarness.Test("电影隐藏的集数草稿不参与请求", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint { DanmakuSearchIsMovie = true };
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            panel.SelectMatchMode(byTmdb: false);
+            panel.SetEpisode("3");
+            panel.StartSearch();
+            var request = endpoint.Requests.Single();
+            Momoka.Tests.Assert.Null(request.Episode);
+            Momoka.Tests.Assert.Null(request.Tmdb);
+            endpoint.CompleteSearch(new(230001, "anonymous", "movie"));
+            context.Drain();
+        });
+        Momoka.Tests.TestHarness.Test("合并模式：两个来源各一颗按钮、各一栏结果、分开搜索", () =>
+        {
+            using var context = new QueueContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            var endpoint = new PanelEndpoint
+            {
+                DanmakuSearchIsMovie = true,
+                Sources = [new("弹弹play", DanmakuSource.DandanPlay), new("danmu_api", DanmakuSource.DanmuApi)]
+            };
+            var panel = new Panel(endpoint);
+            panel.SeedForTest();
+            Momoka.Tests.Assert.Equal("搜索弹弹play", panel.SearchLabel);
+            Momoka.Tests.Assert.Equal("搜索danmu_api", panel.CustomSearchLabel);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomSearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DandanSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanResultsVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomResultsVisibility);
+            panel.SelectMatchMode(byTmdb: true);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.TitleVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomTitleVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.TmdbVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.EpisodeVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomEpisodeVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DateVisibility);
+            panel.SetTmdbFields("123456");
+            panel.SetSearchFields("2", "2024");
+            panel.StartSearch();
+            var official = endpoint.Requests.Single();
+            Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, official.Source);
+            Momoka.Tests.Assert.Equal(new DandanPlayTmdbId(123456, true), official.Tmdb!.Value);
+            Momoka.Tests.Assert.Null(official.Season);
+            Momoka.Tests.Assert.Null(official.AirDate);
+            endpoint.CompleteSearch(new(11, "dandan hit", "episode 1"));
+            context.Drain();
+            Momoka.Tests.Assert.Equal(1, panel.Count);
+            Momoka.Tests.Assert.Equal(0, panel.CustomCount);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DandanResultsVisibility);
+            Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, panel.Hits[0].Source);
+            panel.LoadFirst();
+            Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, endpoint.LoadSource!.Value);
+            Momoka.Tests.Assert.Equal(11L, endpoint.LoadedId!.Value);
+
+            panel.StartCustomSearch();
+            var custom = endpoint.Requests.Single();
+            Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, custom.Source);
+            Momoka.Tests.Assert.Null(custom.Tmdb);
+            // 电影没有季：即使季框里还留着草稿，也不能把隐藏的季号发出去。
+            Momoka.Tests.Assert.Null(custom.Season);
+            Momoka.Tests.Assert.Equal(new DanmakuAirDate(2024), custom.AirDate!.Value);
+            endpoint.CompleteSearch(new(22, "custom hit", "episode 2"));
+            context.Drain();
+            Momoka.Tests.Assert.Equal(1, panel.CustomCount);
+            Momoka.Tests.Assert.Equal(1, panel.Count);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomResultsVisibility);
+            Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, panel.CustomHits[0].Source);
+            panel.LoadCustomFirst();
+            Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, endpoint.LoadSource!.Value);
+            Momoka.Tests.Assert.Equal(22L, endpoint.LoadedId!.Value);
+        });
+        Momoka.Tests.TestHarness.Test("单来源模式只显示这一来源的按钮和结果栏", () =>
+        {
+            var official = new Panel(new PanelEndpoint());
+            official.SeedForTest();
+            Momoka.Tests.Assert.Equal("搜索弹弹play", official.SearchLabel);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, official.SearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, official.CustomSearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(1, official.SearchSources.Count);
+            var custom = new Panel(new PanelEndpoint { Sources = [new("danmu_api", DanmakuSource.DanmuApi)] });
+            custom.SeedForTest();
+            Momoka.Tests.Assert.Equal("搜索danmu_api", custom.CustomSearchLabel);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, custom.SearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, custom.CustomSearchButtonVisibility);
+        });
         Momoka.Tests.TestHarness.Test("R14-004 current panel refreshes sources after connection changes", () =>
         {
             var endpoint = new PanelEndpoint();
@@ -21,10 +247,11 @@ internal static class Program
             endpoint.Sources = [new("danmu_api", DanmakuSource.DanmuApi)];
             endpoint.DanmakuConnectionVersion++;
             panel.ConnectionChanged();
-            Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, panel.SelectedSource);
-            Momoka.Tests.Assert.Equal("搜索danmu_api", panel.SearchLabel);
+            Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, panel.SearchSources.Single());
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SearchButtonVisibility);
+            Momoka.Tests.Assert.Equal("搜索danmu_api", panel.CustomSearchLabel);
         });
-        Momoka.Tests.TestHarness.Test("R14-007 danmu_api 手动搜索把季与播出年份送到宿主", () =>
+        Momoka.Tests.TestHarness.Test("R14-007 danmu_api 手动搜索把季与首播日期送到宿主", () =>
         {
             using var context = new QueueContext();
             SynchronizationContext.SetSynchronizationContext(context);
@@ -32,24 +259,41 @@ internal static class Program
             var panel = new Panel(endpoint);
             panel.SeedForTest();
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
-            panel.SetSearchFields("2", "2024");
-            panel.StartSearch();
-            Momoka.Tests.Assert.Equal(2, endpoint.SearchSeason);
-            Momoka.Tests.Assert.Equal(2024, endpoint.SearchYear);
+            panel.SetSearchFields("2", "2024-04-07");
+            panel.StartCustomSearch();
+            Momoka.Tests.Assert.Equal(2, endpoint.LastSeason);
+            Momoka.Tests.Assert.Equal(new DanmakuAirDate(2024, 4, 7), endpoint.LastAirDate!.Value);
             endpoint.CompleteSearch(new DandanPlayEpisode(230001, "anonymous", "episode 1", Season: 2, AirDate: "2024-04-07"));
             context.Drain();
-            Momoka.Tests.Assert.Equal(1, panel.Count);
+            Momoka.Tests.Assert.Equal(1, panel.CustomCount);
         });
-        Momoka.Tests.TestHarness.Test("R14-007 官方来源隐藏季与播出年份输入", () =>
+        Momoka.Tests.TestHarness.Test("R14-007 首播日期非法时不发请求", () =>
         {
-            var endpoint = new PanelEndpoint();
+            var endpoint = new PanelEndpoint { Sources = [new("danmu_api", DanmakuSource.DanmuApi)] };
             var panel = new Panel(endpoint);
             panel.SeedForTest();
-            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonDateVisibility);
-            panel.ChooseSource(DanmakuSource.DanmuApi);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
-            panel.ChooseSource(DanmakuSource.DandanPlay);
-            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonDateVisibility);
+            foreach (var invalid in new[] { "2024-13-01", "2024-02-30", "1700", "abc", "2024-04" })
+            {
+                panel.SetSearchFields("2", invalid);
+                panel.StartCustomSearch();
+                Momoka.Tests.Assert.Equal(0, endpoint.Searches);
+                Momoka.Tests.Assert.Contains("首播日期", panel.Message);
+            }
+        });
+        Momoka.Tests.TestHarness.Test("R14-007 季与首播日期只在包含自部署来源时显示", () =>
+        {
+            var official = new Panel(new PanelEndpoint());
+            official.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, official.SeasonDateVisibility);
+            var custom = new Panel(new PanelEndpoint { Sources = [new("danmu_api", DanmakuSource.DanmuApi)] });
+            custom.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Visible, custom.SeasonDateVisibility);
+            var both = new Panel(new PanelEndpoint
+            {
+                Sources = [new("弹弹play", DanmakuSource.DandanPlay), new("danmu_api", DanmakuSource.DanmuApi)]
+            });
+            both.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Visible, both.SeasonDateVisibility);
         });
         foreach (var valid in new[] { false, true })
             Momoka.Tests.TestHarness.Test("R14-006 missing custom endpoint hides dependent settings " + valid, () =>
@@ -129,17 +373,22 @@ internal static class Program
                 SynchronizationContext.SetSynchronizationContext(context);
                 var endpoint = new PanelEndpoint();
                 var panel = new Panel(endpoint);
-                panel.ChooseSource(DanmakuSource.DanmuApi);
+                panel.SeedForTest();
                 panel.StartSearch();
-                if (switched) panel.ChooseSource(DanmakuSource.DandanPlay);
-                endpoint.CompleteSearch(new DandanPlayEpisode(230001, "anonymous custom result", "episode 1"));
+                if (switched)
+                {
+                    endpoint.Sources = [new("danmu_api", DanmakuSource.DanmuApi)];
+                    endpoint.DanmakuConnectionVersion++;
+                    panel.ConnectionChanged();
+                }
+                endpoint.CompleteSearch(new DandanPlayEpisode(230001, "anonymous late result", "episode 1"));
                 context.Drain();
                 Momoka.Tests.Assert.Equal(switched ? 0 : 1, panel.Count);
                 Momoka.Tests.Assert.True(panel.SearchEnabled);
                 if (!switched)
                 {
                     panel.LoadFirst();
-                    Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, endpoint.LoadSource!.Value);
+                    Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, endpoint.LoadSource!.Value);
                     Momoka.Tests.Assert.Equal(230001L, endpoint.LoadedId!.Value);
                 }
             });
@@ -276,9 +525,22 @@ internal sealed class QueueContext : SynchronizationContext, IDisposable
 internal enum Visibility { Visible, Collapsed }
 internal sealed class RoutedEventArgs : EventArgs;
 internal sealed class SelectionChangedEventArgs : EventArgs;
-internal sealed class Control
+internal static class UiText
+{
+    internal static string Translate(string text) => text;
+}
+internal sealed class Button : Control;
+internal sealed class ListView : Control;
+internal sealed class TextBlock : Control;
+internal sealed class TextBox : Control;
+internal sealed class ComboBox : Control;
+internal sealed class Grid : Control;
+
+internal class Control
 {
     public bool IsEnabled { get; set; } = true;
+    public void StartBringIntoView() { }
+    public void UpdateLayout() { }
     public Visibility Visibility { get; set; }
     public string Text { get; set; } = "anonymous title";
     public object? Content { get; set; }
@@ -288,64 +550,124 @@ internal sealed class Control
     public int SelectedIndex { get; set; }
 }
 
+internal sealed record DanmakuSearchHit(DandanPlayEpisode Episode, DanmakuSource Source, string SourceLabel);
+internal sealed record DanmakuSourceSearch(DanmakuSource Source, DandanPlaySearchResult Result);
+
 internal sealed class PanelEndpoint
 {
     internal bool DanmakuShown => true;
     internal bool DanmakuAvailable => true;
+    internal bool DanmakuSearchIsMovie { get; set; }
+    internal string DanmakuSearchAirDate { get; set; } = "";
     internal IReadOnlyList<DanmakuSourceOption> Sources { get; set; } = [new("弹弹play", DanmakuSource.DandanPlay)];
     internal IReadOnlyList<DanmakuSourceOption> DanmakuSearchSources() => Sources;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
-    private readonly TaskCompletionSource<DandanPlaySearchResult> _pending = new();
     internal int DanmakuConnectionVersion { get; set; }
     internal int DanmakuCandidatesVersion { get; set; }
-    internal DanmakuSource SearchSource { get; private set; }
-    internal int? SearchSeason { get; private set; }
-    internal int? SearchYear { get; private set; }
-    internal DanmakuSource? LoadSource { get; private set; }
-    internal long? LoadedId { get; private set; }
     internal int Cancellations { get; private set; }
     internal CancellationToken SearchToken { get; private set; }
-    internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string episode, int? season, int? year,
-        DanmakuSource source, CancellationToken cancellationToken)
-    { SearchSource = source; SearchSeason = season; SearchYear = year; SearchToken = cancellationToken; return _pending.Task; }
+    internal int Searches { get; private set; }
+    internal List<(DanmakuSource Source, string? Title, string? Episode, int? Season, DanmakuAirDate? AirDate, DandanPlayTmdbId? Tmdb)> Requests { get; } = [];
+    internal int? LastSeason => Requests.Count > 0 ? Requests[^1].Season : null;
+    internal DanmakuAirDate? LastAirDate => Requests.Count > 0 ? Requests[^1].AirDate : null;
+    internal DanmakuSource? LoadSource { get; private set; }
+    internal long? LoadedId { get; private set; }
+    private TaskCompletionSource<IReadOnlyList<DanmakuSourceSearch>> _pending = new();
+    internal Task<IReadOnlyList<DanmakuSourceSearch>> SearchDanmakuSourcesAsync(string title, string? episode,
+        int? season, DanmakuAirDate? airDate, DandanPlayTmdbId? tmdb, IReadOnlyList<DanmakuSource>? only = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (_pending.Task.IsCompleted) _pending = new();
+        Requests.Clear();
+        foreach (var source in only ?? [.. Sources.Select(option => option.Source)])
+        {
+            var official = source == DanmakuSource.DandanPlay;
+            Requests.Add((source, title, episode, official ? null : season, official ? null : airDate, official ? tmdb : null));
+        }
+        SearchToken = cancellationToken;
+        Searches++;
+        return _pending.Task;
+    }
+    internal void CompleteSearch(DandanPlayEpisode episode) =>
+        _pending.SetResult([.. Requests.Select(request => new DanmakuSourceSearch(request.Source, new([episode], false)))]);
+    internal void CompleteBatch(params (DanmakuSource Source, DandanPlayEpisode Episode)[] rows) =>
+        _pending.SetResult([.. rows.Select(row => new DanmakuSourceSearch(row.Source, new([row.Episode], false)))]);
     internal Task LoadDanmakuAsync(DandanPlayEpisode episode, DanmakuSource source)
     { LoadSource = source; LoadedId = episode.EpisodeId; return Task.CompletedTask; }
-    internal void CompleteSearch(DandanPlayEpisode episode) => _pending.SetResult(new([episode], false));
+    internal void FailSearch(Exception error) => _pending.SetException(error);
     internal void CancelDanmakuSearch() => Cancellations++;
 }
 
 internal sealed partial class Panel(PanelEndpoint endpoint)
 {
     private readonly PanelEndpoint? _viewModel = endpoint;
-    private readonly ObservableCollection<DandanPlayEpisode> _results = [];
+    private readonly ObservableCollection<DanmakuSearchHit> _dandanResults = [];
+    private readonly ObservableCollection<DanmakuSearchHit> _customResults = [];
+    private SearchPane? _dandanPaneInstance, _customPaneInstance;
+    private SearchPane _dandanPane => _dandanPaneInstance ??= new(DanmakuSource.DandanPlay, _dandanResults,
+        Results, SearchButton, TitleBox, EpisodeBox, MatchModeBox, TmdbIdBox, TmdbRow, null, null);
+    private SearchPane _customPane => _customPaneInstance ??= new(DanmakuSource.DanmuApi, _customResults,
+        CustomResults, CustomSearchButton, CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox, DateBox);
     private bool _closed = false;
-    private CancellationTokenSource? _searchCancellation;
-    private bool _sourceSeeding = false;
+    private bool _selectionSync = false;
+    private IReadOnlyList<DanmakuSource> _searchSources = [];
     private void Seed() { }
     private void SeedSourceModes() { }
     private void SeedCandidates() { }
     internal void SeedForTest() => SeedSources(_viewModel!);
     internal void ConnectionChanged() => OnPlayerChanged(_viewModel, new(nameof(PanelEndpoint.DanmakuConnectionVersion)));
-    internal DanmakuSource SelectedSource => _searchSource;
-    internal string SearchLabel => SearchButton.Content?.ToString() ?? "";
-    private int _searchRequest;
-    private DanmakuSource _searchSource;
-    private DanmakuSource? _resultsSource;
-    private int _resultsConnectionVersion;
-    private readonly Control SearchButton = new(), TitleBox = new(), EpisodeBox = new(),
+    internal IReadOnlyList<DanmakuSource> SearchSources => _searchSources;
+    private readonly Button SearchButton = new() { Content = "搜索弹弹play" },
+        CustomSearchButton = new() { Content = "搜索danmu_api" }, LoadButton = new();
+    private readonly ListView Results = new() { Visibility = Visibility.Collapsed },
+        CustomResults = new() { Visibility = Visibility.Collapsed };
+    private readonly TextBox TitleBox = new(), EpisodeBox = new() { Text = "" },
+        CustomTitleBox = new(), CustomEpisodeBox = new() { Text = "" },
         SeasonBox = new() { Text = "" }, DateBox = new() { Text = "" },
-        SeasonDateRow = new(), SessionMessage = new(), Results = new(), LoadButton = new(), SourceBox = new();
+        TmdbIdBox = new() { Text = "" };
+    private readonly ComboBox MatchModeBox = new();
+    private readonly Grid SeasonDateRow = new(), TmdbRow = new();
+    private readonly Control SessionMessage = new(),
+        DandanSearchSection = new(), CustomSearchSection = new();
     private bool Current() => !_closed;
-    internal int Count => _results.Count;
+    internal int Count => _dandanResults.Count;
+    internal int CustomCount => _customResults.Count;
+    internal IReadOnlyList<DanmakuSearchHit> Hits => _dandanResults;
+    internal IReadOnlyList<DanmakuSearchHit> CustomHits => _customResults;
+    internal Visibility DandanSectionVisibility => DandanSearchSection.Visibility;
+    internal Visibility CustomSectionVisibility => CustomSearchSection.Visibility;
+    internal Visibility DandanResultsVisibility => Results.Visibility;
+    internal Visibility CustomResultsVisibility => CustomResults.Visibility;
+    internal Visibility SearchButtonVisibility => DandanSearchSection.Visibility;
+    internal Visibility CustomSearchButtonVisibility => CustomSearchSection.Visibility;
     internal bool SearchEnabled => SearchButton.IsEnabled;
-    internal int Version => _searchRequest;
-    internal Visibility SeasonDateVisibility => SeasonDateRow.Visibility;
-    internal void SetSearchFields(string season, string year) { SeasonBox.Text = season; DateBox.Text = year; }
-    internal void StartSearch() => OnSearch(this, new());
-    internal void ChooseSource(DanmakuSource source)
-    { SourceBox.SelectedItem = new DanmakuSourceOption(source.ToString(), source); OnSourceChanged(this, new()); }
+    internal string SearchLabel => SearchButton.Content?.ToString() ?? "";
+    internal string CustomSearchLabel => CustomSearchButton.Content?.ToString() ?? "";
+    internal Visibility SeasonDateVisibility => CustomSearchSection.Visibility == Visibility.Visible
+        ? SeasonDateRow.Visibility
+        : Visibility.Collapsed;
+    internal Visibility SeasonVisibility => SeasonBox.Visibility;
+    internal Visibility DateVisibility => DateBox.Visibility;
+    internal Visibility TmdbVisibility => TmdbRow.Visibility;
+    internal Visibility TitleVisibility => TitleBox.Visibility;
+    internal Visibility CustomTitleVisibility => CustomTitleBox.Visibility;
+    internal Visibility EpisodeVisibility => EpisodeBox.Visibility;
+    internal Visibility CustomEpisodeVisibility => CustomEpisodeBox.Visibility;
+    internal string TitleText => TitleBox.Text;
+    internal string TmdbText => TmdbIdBox.Text;
+    internal string Message => SessionMessage.Text;
+    internal Visibility MessageVisibility => SessionMessage.Visibility;
+    internal void SetTmdbFields(string text) => TmdbIdBox.Text = text;
+    internal void SetEpisode(string text) => EpisodeBox.Text = text;
+    internal void SetCustomFields(string title, string episode) { CustomTitleBox.Text = title; CustomEpisodeBox.Text = episode; }
+    internal void SetSearchFields(string season, string airDate) { SeasonBox.Text = season; DateBox.Text = airDate; }
+    internal void SelectMatchMode(bool byTmdb) { MatchModeBox.SelectedIndex = byTmdb ? 1 : 0; OnMatchModeChanged(this, new()); }
+    internal void StartSearch() => OnSearch(SearchButton, new());
+    internal void StartCustomSearch() => OnSearch(CustomSearchButton, new());
     internal void LoadFirst()
-    { Results.SelectedItem = _results.Single(); OnLoad(this, new()); }
+    { Results.SelectedItem = _dandanResults.First(); OnLoad(this, new()); }
+    internal void LoadCustomFirst()
+    { CustomResults.SelectedItem = _customResults.First(); OnLoad(this, new()); }
 }
 
 internal sealed partial class Host(AppSettings settings)

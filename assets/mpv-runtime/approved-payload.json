@@ -98,8 +98,8 @@
     {
       "path": "mpv-ui/scripts/momoka_danmaku.lua",
       "source": "assets/mpv-ui/scripts/momoka_danmaku.lua",
-      "size": 24064,
-      "sha256": "2a0e1885045cf06ff19fa169b9b5fc8f9aca6147d55cfb17fc12c000d3dacfb2"
+      "size": 33397,
+      "sha256": "23624c4d30386cebd5c74b8912fa6f820d4a7b0e9792ac23950c4a6ef40df6c2"
     },
     {
       "path": "mpv-ui/scripts/momoka_subtitle_translation.lua",

@@ -36,6 +36,8 @@ metadata: {agent_created: true}
 | `src/Momoka.Core/Danmaku/DanmakuSourceRules.cs` / `DanmakuSource.cs` | 模式、来源身份、本地可用性、手动来源与发送能力 |
 | `src/Momoka.Core/Danmaku/DandanPlayMatching.cs` / `DanmakuMatchRules.cs` | 官方 TMDB 编号与唯一标题匹配 / 自部署文件名与返回集号校验 |
 | `src/Momoka.Core/Danmaku/DanmakuComment.cs` | 两源共用解析、排序合并、屏蔽与去重 |
+| `src/Momoka.Core/Danmaku/DanmakuAirDate.cs` | danmu_api 首播日期筛选：完整日期／年份解析与 `startDate` 核对 |
+| `src/Momoka.Core/Danmaku/DanmakuMatchStore.cs` | 手动匹配的本机缓存、媒体键、来源身份与覆盖／清除 |
 | `src/Momoka.Core/Danmaku/DanmakuHeat.cs` | 进度条热力：按秒聚合、按轨道宽度切桶、95 分位开方归一化与悬停 5 秒计数 |
 | `src/Momoka.Core/Danmaku/DandanPlayBuiltIn.cs` / `DandanPlayBuiltInCredentialSource.cs` / `IDandanPlayCredentialSource.cs` | 内置端点参数、解密、刷新、缓存与离线凭据替换点 |
 | `src/Momoka.Core/Configuration/DanmakuSettings.cs` / `SettingsPreferences.cs` | 当前默认值、归一化、外观恢复与连接备份边界 |
@@ -54,7 +56,9 @@ metadata: {agent_created: true}
 - danmu_api 使用 `DanmakuMatchRules.MatchFileName` 拼出 `标题 (年份) S02E06`，电影省略季集号。单集优先用所属剧首播年，取不到才退回本集年份；单集缺 `SeriesName`（飞牛详情只给集名）时由 `MatchTitle` 借用 `DanmakuSeriesFactsAsync` 返回的所属剧名，零弹幕兜底的搜索标题同样如此。换片先提交父条目和来源再启动匹配，仅对同一账号身份且 `SeriesId` 一致的剧条目复用年份。`DanmakuSeriesFactsAsync` 可能只读媒体服务器取得剧年份与 TMDB 编号；不会下载视频来算哈希。`MatchAsync` 只取有效的 `matches[0]`，再由 `Accepts` 拒绝明确集号冲突（第 N 集/话、EP/P、`S01E05` 等形式）；结果未写集号时不据此拒绝，也不能宣称已验证集号一致。续季的季号由文件名携带，客户端不另行核对结果标题的季标记。零弹幕兜底 `SameWork` 只让裸标题对应第 1 季；续季必须有同季标记，候选年份不早于剧首播年、不晚于当前集播出年；电影按自身 `ProductionYear` 核对。
 - `Both` 自动流程依次匹配两源，再由 `LoadSourcesAsync` 依次读取成功匹配的选择。任一源有匹配就继续；另一源的匹配错误目前不会带入加载后的状态。读取阶段一源失败时保留成功来源，并显示读取失败警告。播放中把单来源改成合并来源且自动匹配开启时，保留已经选好的来源，只为新加入的一边补一次匹配；改回单来源只重载保留来源，不补匹配被移除的一边。
 - 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。合并模式兜底合并结果时保留弹弹play 选择（零条也保留发送目标），两边都零条时状态文案说明两个来源；兜底直接复用自动匹配已取得的所属剧事实，不再重复读取媒体服务器。
-- **手动一次只搜索和加载一源。** `AvailableSources` 列出模式包含且本地配置有效的来源；`LoadDanmakuAsync` 只传一个选择并替换原加载结果。手动搜索弹弹play 时，标题框保持默认作品名才按 TMDB 编号优先（电影取条目自身编号、单集取所属剧编号并附集号）；用户改写片名后按输入标题搜索，避免手动纠正译名时又被当前条目的编号拉回原作品。danmu_api 按作品名称和集数，可填季与播出年份：季交给 `/search/anime` 筛选，年份按 `startDate` 本地过滤，结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源。
+- **面板分栏搜索、按行加载。** `AvailableSources` 列出模式包含且本地配置有效的来源；面板按栏调用 `SearchDanmakuSourcesAsync(only: [pane.Source])`，每栏有自己的输入、按钮、结果集与请求代次，`DanmakuSearchHit` 让每行带上所属来源，`LoadDanmakuAsync` 只按选中行的来源加载并替换原加载结果。官方面板通过 `MatchModeBox` 在片名匹配与 TMDB ID 匹配中二选一：片名模式仅按输入标题；编号模式只用显式编号与集数，作品类型跟随正在播放的条目（电影取电影，剧集取剧集），不再另设类型选择框；季与集数随条目类型显隐，电影不显示也不发送，剧集在官方栏显示集数、danmu_api 栏显示季与集数。空或非法编号提示后零请求，不自动改用标题。已有的电影自身编号或同源同剧父条目编号可预填；切换保留草稿并废弃在途结果。合并模式把两个来源做成两个分区：各有自己的片名、集数、搜索按钮和结果栏（danmu_api 另有季与首播日期），两栏互不等待、互不覆盖，选中行按所属来源加载；点哪边只查哪边。danmu_api 隐藏匹配方式与 TMDB 输入，按作品名称和集数，可填季与首播日期：季交给 `/search/anime` 筛选，首播日期按 `startDate` 本地过滤，支持 `YYYY-MM-DD` 或年份；打开面板时从当前电影的首播日期或单集所属剧的首播日期自动填入，之后可改、可清空；结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源，也不能说合并模式仍要用户先挑一个来源。
+- **手动匹配持久化。** 仅手动选择并在 `LoadDanmakuAsync` 成功读取后写入 `DanmakuMatchStore`；自动匹配和零条兜底不写。媒体键由媒体服务器身份 + 电影 TMDB（无编号退回条目 id）或剧 id + 季 + 集组成，所以换文件、换版本后同一集仍能对上；danmu_api 记录还绑定规范化的服务根地址，弹弹play 固定为官方身份。下一次播放先查这份缓存，命中且来源模式包含、连接可用时直接 `LoadSourcesAsync`，不再自动匹配或搜索；地址变更、来源被排除时保留记录但不复用，库读取失败则删除记录并在自动匹配开启时回退。手动重选失败不覆盖上一次可用记录。
+- 独占 uosc 的 `momoka-danmaku-menu open` 经驻留 VM 进入 `ShellPage.OnDanmakuRequested`；主窗弹框由 `HostWindow.BringDialogToFront` 临时进入置顶层，关闭后归还原层级，不改图钉或持久偏好。Lua 发出消息不代表弹窗实际可见：需要匿名置顶窗口、真实 ContentDialog 与屏幕证据；创建／排队激活失败和过期作用域由窗口交接专项覆盖。
 - `DanmakuComments.Combine` 按时间排序，先取最终最多 40,000 条；它不去重。随后 `Filter` 根据类型、颜色、屏蔽词和 `Deduplicate` 过滤；开启去重时相同文本忽略大小写、距上次保留项严格小于 10 秒才丢弃。
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
@@ -83,7 +87,9 @@ metadata: {agent_created: true}
 - 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。过滤使用 `DanmakuFilter.From` 拍下的设置快照，并在后台线程完成过滤与分块序列化，不阻塞 UI；分块 JSON 使用 `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`，中文按原字符下发，不改写成 `\uXXXX`。
 - 进度条热力由 `DanmakuHeat` 从已加载弹幕本地算出，不受颜色、类型和屏蔽词影响，也不额外请求；快照在加载、发送、换片和时长变化时重建，集成页由 `PlayerPage.DanmakuHeat.cs` 画在滑杆之上、缓存之下，独占 uosc 不画。`ShowHeatmap` 默认开，随 `Show` 一起收起。
 - Lua 只做时间轴、轨道和 ASS OSD，不联网、不读媒体或凭据；不占用主/次字幕轨。外观共用 `MpvDanmaku.RenderOptions`；智能防挡指本地防重叠，屏蔽词是本机列表，不承诺人像遮罩、平台账号同步或高级脚本弹幕。
+- `Speed` 默认 1，缺字段与 `RestoreAppearance` 都回到 1；有效的已保存速度（如 0.6）仍保留。Lua 用 `mp.get_time()` 单调时钟在 `time-pos` 采样间插值，普通新采样逐步纠偏且不倒退，缺采样最多领先 250 ms。刷新优先 `display-fps`，其次 `estimated-display-fps`，无有效值回退 60 Hz，上限 144 Hz；暂停、缓冲与 `core-idle` 冻结，seek、playback-restart 与换片重锚，同片外观重传和替换保留时钟。确定性 Lua 回归覆盖运动与生命周期，不能替代实际播放观感验收。
 - 两条内置管线都把 `momoka_danmaku.lua` 并入 `scripts` 启动选项（独占模式与 uosc 目录用分号列表合并，集成模式只有弹幕脚本），在 `mpv_initialize` 与 `loadfile` 之前完成事件注册；运行期 `load-script` 是异步的，可能错过 `start-file`/`file-loaded` 而导致图层等不到文件序号，不再使用。`file-loaded` 与启动补发保证序号 ≥ 1；同窗换片保留上一文件序号，宿主丢弃没有前进的旧握手，重复 `ready` 只补可见性与输入态，不重推整库。小区域或大字号下至少保留一条滚动轨道，顶/底与滚动共用边缘行而不是清空滚动弹幕。
+- 实际平滑度必须覆盖 OSD 合成：普通 audio 同步只在视频帧合成 OSD。滚动且非插值／SVP 会话临时申请 `display-vdrop`，异步绘制最多一笔在途并合并最新帧；隐藏／清空恢复原值，同值用户选择由宿主 `user-data/momoka-danmaku-cadence-blocked` 撤销恢复权。用户选择以 `cadence-pending` 保留恢复权，失败归还标记、成功交接；user-data 的 `yes/no` 字符串须显式解析。清除失败仅重试一次、后继帧优先，退出同步移除。Swap 在逐片参数写入前标记交接，新 start-file 在旧释放后清标记；SVP 用当前播放票据的 `preserveVideoSync`，不能只等滤镜出现才避让。名义和实测显示刷新率持续一秒偏离超过 25% 时恢复原模式、本片不再尝试，避免异常 Present 时钟拖慢视频。实际帧率入口为 `tests/Momoka.DanmakuPerformanceTests/run-presentation.py --output <全新目录>`；保留 50 Hz 与原生 display-sync 断言，假时钟和无窗口 GPU 结果都不能替代实屏观感。
 - 宿主负责发送校验、HTTP 与回执；`DanmakuInput` 只编辑草稿并回传消息。输入时播放快捷键让路，换片、换库及输入上下文变化隔离旧回执。临时隐藏保留恢复入口与偏好。升级 uosc 后检查 `main.lua` 仍实例化 `DanmakuInput`。
 
 共用物理行时，防重叠按实际行等待其它类型的评论离开，同类型仍用原有追尾／固定占用规则；空间不足丢弃冲突项。同时间先排滚动弹幕，关闭防重叠或选择重叠密度仍允许重叠。测试使用不同文本，避免默认去重提前删掉碰撞输入；真实 libass 字形边界通过不等于实屏验收。

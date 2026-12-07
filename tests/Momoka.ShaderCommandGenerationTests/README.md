@@ -1,5 +1,9 @@
 # R-051：切链事务的原生文件代次
 
+## 弹幕临时显示节拍交接
+
+本专项还调用生产 `LibMpvHandle` 的真实属性、命令和 Swap 入口，检查显式同值 `video-sync` 选择在原生执行前撤销弹幕恢复权，逐片参数在交接标记之后写入并保留同窗复用。标记写败、旧代次及取消不得留下后续写；SVP 保护取当前播放会话快照。原生边界只记录和返回匿名结果，不证明实际帧率或画面流畅；GPU 节拍专项见 [弹幕性能夹具](../Momoka.DanmakuPerformanceTests/README.md#弹幕实际合成节拍)。
+
 ## 2026-11-10：认证转发下的同窗换片
 
 共享 native seam 接受真实 handle 注册的匿名来源能力地址，并只允许把 http-proxy 清为空值；未注册的本地地址和其他属性仍拒绝。新增实际 Swap 清除旧代理回归，当前 60/60；自然 EOF 共享夹具 27/27。该接线不执行 HTTP，真实逐段 HTTP/EDL 由主测试的可选原生入口单独核验。
@@ -51,6 +55,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/Momoka.ShaderCommandGe
 本轮未修生产的精确基点为 d82ad11bd3593c1ee01c02fe7c2a03d0ac52e4e7。先保持真实 Service/Backend 不变并用同夹具得红；最终夹具还以精确 Git blob 作为单独编译输入配对，绝不覆盖工作区。来源红证据和编译/格式失败保留于来源树 `work/r051/logs/`，主树本轮结果保留于 `work/r051/runner-*` 与 `artifacts/staged-repair/batch05/r051/`，最终结果与来源在 [本题 PROGRESS](../../PROGRESS.md) 与该批修复提交。
 
 所有 native 返回值均为**合成端点响应**，不表示真实 mpv 接受了设置，更不表示 GLSL 编译或实际画面正确。这里只证明执行点的 handle/file 所有权、参数 marshalling 和托管事务控制流；没有 DLL resolver/初始化/事件线程/真实媒体/真实 native 调用。
+
+`DanmakuCadenceTests` 覆盖同窗换片前的节拍交接、同值与相对同步命令、取消和过期文件拒绝。用户选择以 `cadence-pending` 暂存恢复权，native 失败或抛异常归还原标记，成功才保留用户接管；覆盖标记拒绝、失败后的有效选择和排队下一片。Lua 另测实际 `yes/no` 字符串解析，托管替身不能证明 user-data 的原生类型或屏幕流畅度。
 匿名身份只装在内存中；拒绝所有 HTTP、凭据/DPAPI、配置 IO 和登录/恢复/重认证。原样 UI 边界不代表真实 WinUI/窗口/指针/布局；外部契约不代表真实 mpv.exe/IPC。完整 Core/SelfCheck、用户 mutex、播放探针、真实服务器、发布/推送由主树会话另行串行验收，本项目不代跑。
 
 ## 主树限定整合

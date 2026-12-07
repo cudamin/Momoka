@@ -20,19 +20,60 @@ internal static class PrivacyTests
             var text = Paragraph("An additional optional destination").ToLowerInvariant();
             ContainsAll(text, "tmdb", "episode", "not unique", "season mismatch", "fall back", "edits", "entered title", "disable");
         });
+        Test("TMDB 手动输入的发送字段和二选一语义同步中英文隐私与操作说明", () =>
+        {
+            ContainsAll(Paragraph("6. **弹弹play"), "手动填写或修改 TMDB ID", "作品类型", "跟随正在播放的条目", "片名匹配", "TMDB ID 匹配", "输入标题");
+            ContainsAll(Paragraph("An additional optional destination"), "manually enter or change the TMDB ID", "media type", "follows the playing item", "title matching", "TMDB ID matching", "entered title");
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
+            ContainsAll(guide, "片名匹配", "TMDB ID 匹配", "跟随正在播放的条目", "电影没有季和集数", "空编号不会回退标题", "danmu_api 隐藏匹配方式与 TMDB 输入");
+            ContainsAll(guide, "分成两栏", "各有自己的片名", "结果栏");
+            ContainsAll(Paragraph("8. **你自己部署的 danmu_api"), "分成两栏", "各自查询、各自列出候选");
+        });
+        Test("TMDB 输入控件与校验提示同步中文英文资源", () =>
+        {
+            foreach (var language in new[] { "zh-Hans", "en-US" })
+            {
+                var resources = System.Xml.Linq.XDocument.Load(Path.Combine(Root(),
+                    "src/Momoka.Shell/Strings", language, "Resources.resw"));
+                var names = resources.Root!.Elements("data").Select(element => element.Attribute("name")!.Value).ToHashSet();
+                foreach (var name in new[] { "DanmakuPanel_TmdbIdBox.Header", "DanmakuPanel_TmdbIdBox.PlaceholderText",
+                    "DanmakuPanel_TmdbIdBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                    "DanmakuPanel_TmdbHint.Text",
+                    "DanmakuPanel_MatchModeBox.Header", "DanmakuPanel_MatchByTitle.Content", "DanmakuPanel_MatchByTmdb.Content",
+                    "DanmakuPanel_DandanSection.Text", "DanmakuPanel_CustomSection.Text",
+                    "DanmakuPanel_CustomTitleBox.Header", "DanmakuPanel_CustomTitleBox.PlaceholderText",
+                    "DanmakuPanel_CustomTitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                    "DanmakuPanel_CustomEpisodeBox.Header", "DanmakuPanel_CustomEpisodeBox.PlaceholderText",
+                    "DanmakuPanel_CustomEpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                    "DanmakuPanel_CustomSearchButton.Content",
+                    "DanmakuPanel_CustomResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" })
+                    Assert.True(names.Contains(name), language + " 缺少 " + name);
+                Assert.True(!names.Contains("DanmakuPanel_TmdbTypeBox.Header"), language + " 仍保留作品类型选择框");
+            }
+            using var translations = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(),
+                "src/Momoka.Shell/Localization/ShellEnglish.json")));
+            Assert.True(translations.RootElement.TryGetProperty("TMDB ID 请输入正整数，或切换到片名匹配。", out var warning));
+            Assert.Contains("positive integer TMDB ID", warning.GetString()!);
+        });
         foreach (var english in new[] { false, true })
             Test($"DM-008 自部署区分自动文件名与手动本地年份 english={english}", () =>
             {
                 var text = Paragraph(english ? "Optional self-hosted danmu_api" : "8. **你自己部署的 danmu_api");
                 ContainsAll(text, "fileName", "S02E06", "TMDB");
                 if (english)
+                {
                     ContainsAll(text, "automatic", "year", "season", "locally", "Disable",
                         "If automatic matching loads zero comments, the app also searches for alternative candidates by title and episode number.",
-                        "without sending that year as a search field", "No TMDB ID is sent to danmu_api.");
+                        "without sending that date as a search field", "No TMDB ID is sent to danmu_api.",
+                        "prefilled", "manual-matches.json", "next playback");
+                }
                 else
+                {
                     ContainsAll(text, "自动", "年份", "季集号", "本机", "关闭",
                         "自动匹配结果为零条弹幕时，还会按作品名和集数搜索其它同作品候选。",
-                        "不作为手动搜索字段发送", "不发送 TMDB 编号。");
+                        "不作为搜索字段发送", "不发送 TMDB 编号。",
+                        "首播日期", "manual-matches.json", "下次播放");
+                }
             });
         Test("DM-008 设置启用提示实际包含两来源发送字段与回退条件", () =>
         {

@@ -654,5 +654,7 @@
   "用户名、密码或验证码不正确，请输入新的验证码重试": "The username, password, or code is incorrect. Try again with a new code.",
   "MP搜索字幕": "Search MP subtitles",
   "缺少作品名称，暂时无法搜索字幕": "The media title is missing. Subtitle search is unavailable.",
-  "搜索 MP 字幕失败：{0}": "MP subtitle search failed: {0}"
+  "搜索 MP 字幕失败：{0}": "MP subtitle search failed: {0}",
+  "TMDB ID 请输入正整数，或切换到片名匹配。": "Enter a positive integer TMDB ID, or switch to title matching.",
+  "搜索弹幕失败，请稍后重试。": "Danmaku search failed. Please try again later."
 }

@@ -7,4 +7,5 @@ ShaderCommandGenerationTests.Register();
 ShaderBatchTests.Register();
 NativeThreadDiscipline.Register();
 SvpPlaybackTests.Register();
+DanmakuCadenceTests.Register();
 return TestHarness.Run();

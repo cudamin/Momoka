@@ -102,6 +102,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     private readonly EmbyImageStore _images;
     private readonly ShaderGroupResolver _shaders;
 
+    /// <summary>手动选过的弹幕库按媒体条目缓存；为空时本机不保存也不复用。</summary>
+    internal DanmakuMatchStore? DanmakuMatches { get; }
+
     /// <summary>
     /// The UI thread. Every one of the player service's events arrives on whichever thread mpv's event loop
     /// happens to be on, and all of them end in a bound property.
@@ -306,7 +309,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         IUiDispatcher ui,
         DandanPlayClient dandanPlay,
         FontLibrary? fonts = null,
-        IServerCapabilities? playerCapabilities = null)
+        IServerCapabilities? playerCapabilities = null,
+        DanmakuMatchStore? danmakuMatches = null)
     {
         _playback = playback;
         _settings = settings;
@@ -317,6 +321,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         _dandanPlay = dandanPlay;
         _danmakuFonts = fonts ?? new FontLibrary();
         _playerCapabilities = playerCapabilities;
+        DanmakuMatches = danmakuMatches;
 
         // Every number the bar shows starts from the same empty snapshot the stop path returns it to, so
         // the clock reads 0:00 and the glyph reads 播放 before anything has ever played.

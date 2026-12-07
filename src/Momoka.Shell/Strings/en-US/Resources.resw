@@ -991,44 +991,98 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_Localization2.Text" xml:space="preserve">
     <value>Combined mode queries available sources and uses the shared DandanPlay quota.</value>
   </data>
+  <data name="DanmakuPanel_DandanSection.Text" xml:space="preserve">
+    <value>DandanPlay</value>
+  </data>
+  <data name="DanmakuPanel_CustomSection.Text" xml:space="preserve">
+    <value>danmu_api</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.Header" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.PlaceholderText" xml:space="preserve">
+    <value>Enter a title</value>
+  </data>
+  <data name="DanmakuPanel_CustomTitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api title</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.Header" xml:space="preserve">
+    <value>Episode</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.PlaceholderText" xml:space="preserve">
+    <value>Blank for all</value>
+  </data>
+  <data name="DanmakuPanel_CustomEpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api episode; leave blank for all</value>
+  </data>
   <data name="DanmakuPanel_Localization3.Text" xml:space="preserve">
     <value>Choose a danmaku library</value>
   </data>
-  <data name="DanmakuPanel_SourceBox.Header" xml:space="preserve">
-    <value>Search source</value>
-  </data>
-  <data name="DanmakuPanel_SourceBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku search source</value>
-  </data>
-  <data name="DanmakuPanel_TitleBox.PlaceholderText" xml:space="preserve">
+  <data name="DanmakuPanel_TitleBox.Header" xml:space="preserve">
     <value>Title</value>
   </data>
+  <data name="DanmakuPanel_TitleBox.PlaceholderText" xml:space="preserve">
+    <value>Enter a title</value>
+  </data>
   <data name="DanmakuPanel_TitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku title</value>
+    <value>DandanPlay title</value>
   </data>
   <data name="DanmakuPanel_EpisodeBox.PlaceholderText" xml:space="preserve">
+    <value>Blank for all</value>
+  </data>
+  <data name="DanmakuPanel_EpisodeBox.Header" xml:space="preserve">
     <value>Episode</value>
   </data>
   <data name="DanmakuPanel_EpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku episode; leave blank to search all</value>
+    <value>DandanPlay episode; leave blank for all</value>
   </data>
   <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
     <value>Season</value>
   </data>
   <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku season; leave blank for all</value>
+    <value>danmu_api season; leave blank for all</value>
   </data>
   <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
-    <value>Air year</value>
+    <value>First air date YYYY-MM-DD</value>
   </data>
   <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku air year; leave blank for all</value>
+    <value>danmu_api first air date, YYYY-MM-DD or year; leave blank for all</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.Header" xml:space="preserve">
+    <value>TMDB ID</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.PlaceholderText" xml:space="preserve">
+    <value>Positive integer ID</value>
+  </data>
+  <data name="DanmakuPanel_TmdbIdBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Danmaku TMDB ID</value>
+  </data>
+  <data name="DanmakuPanel_TmdbHint.Text" xml:space="preserve">
+    <value>Searches with the current item's media type; movies have no episode.</value>
+  </data>
+  <data name="DanmakuPanel_MatchModeBox.Header" xml:space="preserve">
+    <value>Match by</value>
+  </data>
+  <data name="DanmakuPanel_MatchModeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Danmaku matching method</value>
+  </data>
+  <data name="DanmakuPanel_MatchByTitle.Content" xml:space="preserve">
+    <value>Title</value>
+  </data>
+  <data name="DanmakuPanel_MatchByTmdb.Content" xml:space="preserve">
+    <value>TMDB ID</value>
+  </data>
+  <data name="DanmakuPanel_CustomSearchButton.Content" xml:space="preserve">
+    <value>Search danmu_api</value>
+  </data>
+  <data name="DanmakuPanel_CustomResults.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api episode search results</value>
   </data>
   <data name="DanmakuPanel_SearchButton.Content" xml:space="preserve">
-    <value>Search</value>
+    <value>Search DandanPlay</value>
   </data>
   <data name="DanmakuPanel_Results.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Danmaku episode search results</value>
+    <value>DandanPlay episode search results</value>
   </data>
   <data name="DanmakuPanel_LoadButton.Content" xml:space="preserve">
     <value>Load danmaku for the selected episode</value>

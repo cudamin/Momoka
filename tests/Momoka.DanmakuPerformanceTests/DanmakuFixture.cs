@@ -82,14 +82,19 @@ internal sealed class DanmakuFixture : IDisposable
     {
         private int _requests;
         internal int Requests => Volatile.Read(ref _requests);
+        internal List<string> Paths { get; } = [];
         internal byte[] Body { get; set; } = [];
         internal bool Forbid { get; set; }
+        internal string? FailPathContains { get; set; }
         internal Func<CancellationToken, Task>? BeforeReturn { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Interlocked.Increment(ref _requests);
+            lock (Paths) Paths.Add(request.RequestUri!.AbsolutePath);
             if (Forbid) throw new InvalidOperationException("有效缓存命中不应联网。");
             if (BeforeReturn is { } callback) await callback(token).ConfigureAwait(false);
+            if (FailPathContains is { } fragment && request.RequestUri!.AbsolutePath.Contains(fragment, StringComparison.Ordinal))
+                return new(HttpStatusCode.NotFound) { Content = new ByteArrayContent([]) };
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent(Body) };
         }
     }

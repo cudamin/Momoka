@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Mpv;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;
@@ -15,18 +17,17 @@ public sealed partial class DanmakuPanel : UserControl
 {
     private PlayerViewModel? _viewModel;
     private PlayerViewModel.InteractionContext _context;
-    private readonly ObservableCollection<DandanPlayEpisode> _results = [];
+    private readonly ObservableCollection<DanmakuSearchHit> _dandanResults = [];
+    private readonly ObservableCollection<DanmakuSearchHit> _customResults = [];
+    private SearchPane _dandanPane = null!;
+    private SearchPane _customPane = null!;
     private bool _seeding;
-    private bool _sourceSeeding;
     private bool _sourceModeSeeding;
     private bool _changingSourceMode;
-    private DanmakuSource _searchSource = DanmakuSource.DandanPlay;
-    private DanmakuSource? _resultsSource;
-    private int _resultsConnectionVersion;
+    private bool _selectionSync;
+    private IReadOnlyList<DanmakuSource> _searchSources = [];
     private bool _closed;
     private int _candidatesVersion = -1;
-    private int _searchRequest;
-    private CancellationTokenSource? _searchCancellation;
     private readonly ObservableCollection<string> _fontFamilies = [];
 
     public DanmakuPanel()
@@ -35,7 +36,12 @@ public sealed partial class DanmakuPanel : UserControl
         DensityModeBox.ItemsSource = new[] { "正常", "较多", "重叠" };
         BorderStyleBox.ItemsSource = new[] { "描边", "重墨", "45° 投影" };
         FontFamilyBox.ItemsSource = _fontFamilies;
-        Results.ItemsSource = _results;
+        Results.ItemsSource = _dandanResults;
+        CustomResults.ItemsSource = _customResults;
+        _dandanPane = new(DanmakuSource.DandanPlay, _dandanResults, Results, SearchButton, TitleBox, EpisodeBox,
+            MatchModeBox, TmdbIdBox, TmdbRow, null, null);
+        _customPane = new(DanmakuSource.DanmuApi, _customResults, CustomResults, CustomSearchButton,
+            CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox, DateBox);
         Loaded += (_, _) =>
         {
             _closed = false;
@@ -58,10 +64,16 @@ public sealed partial class DanmakuPanel : UserControl
         _viewModel = viewModel;
         _context = viewModel.CaptureInteraction();
         DataContext = viewModel;
-        TitleBox.Text = viewModel.DanmakuSearchTitle;
-        EpisodeBox.Text = viewModel.DanmakuSearchEpisode;
+        var title = viewModel.DanmakuSearchTitle;
+        var episode = viewModel.DanmakuSearchEpisode;
+        TitleBox.Text = title;
+        CustomTitleBox.Text = title;
+        EpisodeBox.Text = episode;
+        CustomEpisodeBox.Text = episode;
+        TmdbIdBox.Text = viewModel.DanmakuSearchTmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "";
+        MatchModeBox.SelectedIndex = viewModel.DanmakuSearchTmdb is null ? 0 : 1;
         SeasonBox.Text = viewModel.DanmakuSearchSeason;
-        DateBox.Text = "";
+        DateBox.Text = viewModel.DanmakuSearchAirDate;
         SeedSources(viewModel);
         Seed();
     }
@@ -70,8 +82,8 @@ public sealed partial class DanmakuPanel : UserControl
     {
         if (_closed) return;
         _closed = true;
-        _searchRequest++;
-        CancelPanelSearch();
+        CancelPaneSearch(_dandanPane);
+        CancelPaneSearch(_customPane);
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnPlayerChanged;
@@ -84,15 +96,11 @@ public sealed partial class DanmakuPanel : UserControl
         SessionMessage.Text = "播放或弹幕连接已切换，请重新打开面板。";
         SessionMessage.Visibility = Visibility.Visible;
         ShowToggle.Visibility = Visibility.Collapsed;
-        TitleBox.Visibility = Visibility.Collapsed;
-        EpisodeBox.Visibility = Visibility.Collapsed;
-        SeasonDateRow.Visibility = Visibility.Collapsed;
+        DandanSearchSection.Visibility = Visibility.Collapsed;
+        CustomSearchSection.Visibility = Visibility.Collapsed;
         SettingsButton.Visibility = Visibility.Collapsed;
         Appearance.Visibility = Visibility.Collapsed;
         SourceModeSection.Visibility = Visibility.Collapsed;
-        SourceBox.Visibility = Visibility.Collapsed;
-        SearchButton.Visibility = Visibility.Collapsed;
-        Results.Visibility = Visibility.Collapsed;
         LoadButton.Visibility = Visibility.Collapsed;
         return false;
     }
@@ -102,12 +110,9 @@ public sealed partial class DanmakuPanel : UserControl
         if (e.PropertyName == nameof(PlayerViewModel.DanmakuShown) && Current()) Seed();
         else if (e.PropertyName == nameof(PlayerViewModel.DanmakuConnectionVersion) && Current() && _viewModel is { } vm)
         {
-            _searchRequest++;
-            CancelPanelSearch();
-            _results.Clear();
-            _resultsSource = null;
-            Results.Visibility = LoadButton.Visibility = Visibility.Collapsed;
-            SearchButton.IsEnabled = true;
+            ResetPane(_dandanPane);
+            ResetPane(_customPane);
+            LoadButton.Visibility = Visibility.Collapsed;
             SeedSources(vm);
             SeedSourceModes();
         }
@@ -170,44 +175,78 @@ public sealed partial class DanmakuPanel : UserControl
     private async void OnSearch(object sender, RoutedEventArgs e)
     {
         if (!Current() || _viewModel is null) return;
+        var pane = ReferenceEquals(sender, CustomSearchButton) ? _customPane : _dandanPane;
         SessionMessage.Visibility = Visibility.Collapsed;
         int? season = null;
-        int? year = null;
-        if (_searchSource == DanmakuSource.DanmuApi)
+        DanmakuAirDate? airDate = null;
+        DandanPlayTmdbId? tmdb = null;
+        // 隐藏的集数框里可能还留着草稿；电影不带集数发请求。
+        var episode = pane.Episode.Visibility == Visibility.Visible ? pane.Episode.Text.Trim() : null;
+        if (pane.Official && pane.Mode?.SelectedIndex == 1)
         {
-            if (!TryOptionalNumber(SeasonBox.Text, 0, 99, out season))
+            if (!int.TryParse(pane.Tmdb?.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
+            {
+                SearchMessage(UiText.Translate("TMDB ID 请输入正整数，或切换到片名匹配。"));
+                return;
+            }
+            tmdb = new(id, _viewModel.DanmakuSearchIsMovie);
+        }
+        if (!pane.Official)
+        {
+            // 电影没有季；隐藏的季草稿不参与校验或请求，避免换片后把上一部剧的季号带出去。
+            if (pane.Season is { Visibility: Visibility.Visible }
+                && !TryOptionalNumber(pane.Season.Text, 0, 99, out season))
             {
                 SearchMessage("季数请输入 0～99 的整数，留空表示不限。");
                 return;
             }
-            if (!TryOptionalNumber(DateBox.Text, 1900, 2100, out year))
+            if (!string.IsNullOrWhiteSpace(pane.Date?.Text))
             {
-                SearchMessage("播出年份请输入 1900～2100 的整数，留空表示不限。");
-                return;
+                if (!DanmakuAirDate.TryParse(pane.Date.Text, out var parsedDate))
+                {
+                    SearchMessage("首播日期请输入 YYYY-MM-DD 或年份，留空表示不限。");
+                    return;
+                }
+                airDate = parsedDate;
             }
         }
-        CancelPanelSearch();
+        CancelPaneSearch(pane);
         var cancellation = new CancellationTokenSource();
-        _searchCancellation = cancellation;
-        var request = ++_searchRequest;
-        var source = _searchSource;
+        pane.Cancellation = cancellation;
+        var request = ++pane.Request;
         var connectionVersion = _viewModel.DanmakuConnectionVersion;
-        SearchButton.IsEnabled = false;
+        pane.Button.IsEnabled = false;
+        pane.Touched = true;
         try
         {
-            var matches = await _viewModel.SearchDanmakuAsync(TitleBox.Text, EpisodeBox.Text.Trim(), season, year, source, cancellation.Token).ConfigureAwait(true);
-            if (request != _searchRequest || !Current() || connectionVersion != _viewModel.DanmakuConnectionVersion) return;
-            _results.Clear();
-            _resultsSource = source;
-            _resultsConnectionVersion = connectionVersion;
-            foreach (var match in matches.Episodes) _results.Add(match);
-            Results.Visibility = _results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            var batches = await _viewModel.SearchDanmakuSourcesAsync(pane.Title.Text, episode, season, airDate, tmdb,
+                only: [pane.Source], cancellationToken: cancellation.Token).ConfigureAwait(true);
+            if (request != pane.Request || !Current() || connectionVersion != _viewModel.DanmakuConnectionVersion) return;
+            pane.Results.Clear();
+            ClearSelection();
+            pane.ConnectionVersion = connectionVersion;
+            foreach (var batch in batches)
+            {
+                foreach (var match in batch.Result.Episodes)
+                    pane.Results.Add(new DanmakuSearchHit(match, pane.Source, ""));
+            }
+            UpdatePaneResults(pane);
+        }
+        catch (OperationCanceledException)
+        {
+            // 关闭、切换来源或匹配方式会取消请求；取消不作为搜索失败提示。
+        }
+        catch (Exception)
+        {
+            if (!_closed && request == pane.Request && Current()
+                && connectionVersion == _viewModel.DanmakuConnectionVersion)
+                SearchMessage(UiText.Translate("搜索弹幕失败，请稍后重试。"));
         }
         finally
         {
-            if (ReferenceEquals(_searchCancellation, cancellation)) _searchCancellation = null;
+            if (ReferenceEquals(pane.Cancellation, cancellation)) pane.Cancellation = null;
             cancellation.Dispose();
-            if (!_closed && request == _searchRequest) SearchButton.IsEnabled = true;
+            if (!_closed && request == pane.Request) pane.Button.IsEnabled = true;
         }
     }
 
@@ -226,58 +265,138 @@ public sealed partial class DanmakuPanel : UserControl
         return true;
     }
 
-    private void OnResultSelected(object sender, SelectionChangedEventArgs e) =>
-        LoadButton.Visibility = Results.SelectedItem is DandanPlayEpisode ? Visibility.Visible : Visibility.Collapsed;
+    private DanmakuSearchHit? SelectedHit =>
+        Results.SelectedItem as DanmakuSearchHit ?? CustomResults.SelectedItem as DanmakuSearchHit;
+
+    private void OnResultSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_selectionSync) return;
+        _selectionSync = true;
+        try
+        {
+            if (ReferenceEquals(sender, Results) && Results.SelectedItem is not null) CustomResults.SelectedItem = null;
+            else if (ReferenceEquals(sender, CustomResults) && CustomResults.SelectedItem is not null) Results.SelectedItem = null;
+        }
+        finally { _selectionSync = false; }
+        LoadButton.Visibility = SelectedHit is not null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ClearSelection()
+    {
+        _selectionSync = true;
+        try
+        {
+            Results.SelectedItem = null;
+            CustomResults.SelectedItem = null;
+        }
+        finally { _selectionSync = false; }
+    }
 
     private async void OnLoad(object sender, RoutedEventArgs e)
     {
-        if (!Current() || _viewModel is null || Results.SelectedItem is not DandanPlayEpisode episode
-            || _resultsSource is not { } source || !_results.Contains(episode)
-            || _resultsConnectionVersion != _viewModel.DanmakuConnectionVersion) return;
+        if (!Current() || _viewModel is null || SelectedHit is not { } hit) return;
+        var pane = hit.Source == DanmakuSource.DanmuApi ? _customPane : _dandanPane;
+        if (!pane.Results.Contains(hit) || pane.ConnectionVersion != _viewModel.DanmakuConnectionVersion) return;
         LoadButton.IsEnabled = false;
-        try { await _viewModel.LoadDanmakuAsync(episode, source).ConfigureAwait(true); }
+        try { await _viewModel.LoadDanmakuAsync(hit.Episode, hit.Source).ConfigureAwait(true); }
         finally { if (!_closed) LoadButton.IsEnabled = true; }
     }
 
     private void SeedSources(PlayerViewModel viewModel)
     {
-        var sources = viewModel.DanmakuSearchSources();
-        _sourceSeeding = true;
-        try
-        {
-            SourceBox.ItemsSource = sources;
-            SourceBox.DisplayMemberPath = nameof(DanmakuSourceOption.Label);
-            SourceBox.SelectedIndex = sources.Count > 0 ? 0 : -1;
-            _searchSource = sources.Count > 0 ? sources[0].Source : DanmakuSource.DandanPlay;
-            SourceBox.Visibility = sources.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
-            SearchButton.Content = sources.Count > 0 ? $"搜索{sources[0].Label}" : "搜索";
-        }
-        finally { _sourceSeeding = false; }
-        UpdateSearchFieldVisibility();
+        var options = viewModel.DanmakuSearchSources();
+        _searchSources = [.. options.Select(option => option.Source)];
+        SearchButton.Content = "搜索弹弹play";
+        CustomSearchButton.Content = "搜索danmu_api";
+        UpdateSections();
     }
 
-    private void UpdateSearchFieldVisibility() =>
-        SeasonDateRow.Visibility = _searchSource == DanmakuSource.DanmuApi ? Visibility.Visible : Visibility.Collapsed;
-
-    private void OnSourceChanged(object sender, SelectionChangedEventArgs e)
+    private void UpdateSections()
     {
-        if (_sourceSeeding || SourceBox.SelectedItem is not DanmakuSourceOption option) return;
-        _searchRequest++;
-        CancelPanelSearch();
-        _resultsSource = null;
-        SearchButton.IsEnabled = true;
-        _searchSource = option.Source;
-        SearchButton.Content = $"搜索{option.Label}";
-        _results.Clear();
-        Results.Visibility = Visibility.Collapsed;
+        var official = _searchSources.Contains(DanmakuSource.DandanPlay);
+        var custom = _searchSources.Contains(DanmakuSource.DanmuApi);
+        DandanSearchSection.Visibility = official ? Visibility.Visible : Visibility.Collapsed;
+        CustomSearchSection.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        var movie = _viewModel?.DanmakuSearchIsMovie == true;
+        _dandanPane.UpdateVisibility(movie);
+        _customPane.UpdateVisibility(movie);
+    }
+
+    private void OnMatchModeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_viewModel is null || !Current()) return;
+        ResetPane(_dandanPane);
         LoadButton.Visibility = Visibility.Collapsed;
-        UpdateSearchFieldVisibility();
+        UpdateSections();
+        SessionMessage.Visibility = Visibility.Collapsed;
     }
 
-    private void CancelPanelSearch()
+    private static void CancelPaneSearch(SearchPane pane)
     {
-        _searchCancellation?.Cancel();
-        _searchCancellation = null;
+        pane.Cancellation?.Cancel();
+        pane.Cancellation = null;
+    }
+
+    private void ResetPane(SearchPane pane)
+    {
+        pane.Request++;
+        CancelPaneSearch(pane);
+        pane.Results.Clear();
+        pane.Touched = false;
+        pane.ConnectionVersion = 0;
+        pane.List.Visibility = Visibility.Collapsed;
+        pane.Button.IsEnabled = true;
+    }
+
+    private void UpdatePaneResults(SearchPane pane)
+    {
+        pane.List.Visibility = pane.Results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (pane.Results.Count == 0) return;
+        // 列表刚拿到项时还没有高度，立刻 StartBringIntoView 会空转；先让它自己排一次版再滚。
+        pane.List.UpdateLayout();
+        pane.List.StartBringIntoView();
+    }
+
+    /// <summary>一个来源的输入、搜索按钮与结果栏；两份互不共享草稿、请求代次或取消。</summary>
+    private sealed class SearchPane(
+        DanmakuSource source,
+        ObservableCollection<DanmakuSearchHit> results,
+        ListView list,
+        Button button,
+        TextBox title,
+        TextBox episode,
+        ComboBox? mode,
+        TextBox? tmdb,
+        Grid? tmdbRow,
+        TextBox? season,
+        TextBox? date)
+    {
+        internal DanmakuSource Source { get; } = source;
+        internal ObservableCollection<DanmakuSearchHit> Results { get; } = results;
+        internal ListView List { get; } = list;
+        internal Button Button { get; } = button;
+        internal TextBox Title { get; } = title;
+        internal TextBox Episode { get; } = episode;
+        internal ComboBox? Mode { get; } = mode;
+        internal TextBox? Tmdb { get; } = tmdb;
+        internal Grid? TmdbRow { get; } = tmdbRow;
+        internal TextBox? Season { get; } = season;
+        internal TextBox? Date { get; } = date;
+        internal bool Official { get; } = source == DanmakuSource.DandanPlay;
+        internal int Request { get; set; }
+        internal int ConnectionVersion { get; set; }
+        internal CancellationTokenSource? Cancellation { get; set; }
+        internal bool Touched { get; set; }
+
+        internal void UpdateVisibility(bool movie)
+        {
+            var byTmdb = Official && Mode?.SelectedIndex == 1;
+            if (TmdbRow is not null) TmdbRow.Visibility = byTmdb ? Visibility.Visible : Visibility.Collapsed;
+            Title.Visibility = byTmdb ? Visibility.Collapsed : Visibility.Visible;
+            Episode.Visibility = movie ? Visibility.Collapsed : Visibility.Visible;
+            // 电影没有季：收起季输入；集数同样不显示、不发送。
+            if (Season is not null) Season.Visibility = movie ? Visibility.Collapsed : Visibility.Visible;
+        }
     }
 
     private void OnShowToggled(object sender, RoutedEventArgs e)
@@ -329,32 +448,19 @@ public sealed partial class DanmakuPanel : UserControl
         _candidatesVersion = _viewModel.DanmakuCandidatesVersion;
         var candidates = _viewModel.DanmakuCandidates;
         if (candidates.Count == 0) return;
-        _searchRequest++;
-        CancelPanelSearch();
-        _sourceSeeding = true;
-        try
-        {
-            if (SourceBox.ItemsSource is IEnumerable<DanmakuSourceOption> options)
-            {
-                foreach (var option in options)
-                {
-                    if (option.Source != _viewModel.DanmakuCandidatesSource) continue;
-                    SourceBox.SelectedItem = option;
-                    _searchSource = option.Source;
-                    SearchButton.Content = $"搜索{option.Label}";
-                    break;
-                }
-            }
-        }
-        finally { _sourceSeeding = false; }
-        UpdateSearchFieldVisibility();
-        _results.Clear();
-        foreach (var candidate in candidates) _results.Add(candidate);
-        _resultsSource = _viewModel.DanmakuCandidatesSource;
-        _resultsConnectionVersion = _viewModel.DanmakuConnectionVersion;
-        Results.Visibility = Visibility.Visible;
+        var pane = _viewModel.DanmakuCandidatesSource == DanmakuSource.DanmuApi ? _customPane : _dandanPane;
+        if (!_searchSources.Contains(pane.Source)) return;
+        pane.Request++;
+        CancelPaneSearch(pane);
+        pane.Results.Clear();
+        ClearSelection();
+        pane.Touched = true;
+        pane.ConnectionVersion = _viewModel.DanmakuConnectionVersion;
+        foreach (var candidate in candidates)
+            pane.Results.Add(new DanmakuSearchHit(candidate, pane.Source, ""));
+        UpdateSections();
+        UpdatePaneResults(pane);
         LoadButton.Visibility = Visibility.Collapsed;
-        SearchButton.IsEnabled = true;
     }
 
     private void OnStyleChanged(object sender, RangeBaseValueChangedEventArgs e)

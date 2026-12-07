@@ -287,6 +287,7 @@ internal static partial class Program
             Assert.True(page.ViewModel.Playback.Pauses.SequenceEqual([true, false]));
         });
         RegisterWindowChanges();
+        RegisterDialogFront();
         return Run();
     }
 
