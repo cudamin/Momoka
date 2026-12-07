@@ -42,8 +42,9 @@ public sealed partial class SettingsViewModel
 
         var rows = new List<SettingRow>
         {
-            Toggle("启用弹幕", "默认关闭。开启后使用「来源与聚合」里选择的来源；弹弹play 使用 Momoka 内置凭据，"
-                + "danmu_api 使用你自己部署的服务。搜索或自动匹配会把作品名称和集数发送到所选服务，"
+            Toggle("启用弹幕", "默认关闭。弹弹play 使用内置凭据，优先发送 TMDB 编号与集号；"
+                + "自动匹配按结果或错误类型回退作品名，手动改名时发送输入标题。danmu_api 使用你自己部署的服务，"
+                + "自动匹配发送作品名、可用年份与季集号，手动搜索发送标题、集数和填写的季。"
                 + "不上传视频、媒体服务器地址或登录信息。",
                 () => settings.Enabled, value => settings.Enabled = value, after: RefreshDanmakuRows),
         };

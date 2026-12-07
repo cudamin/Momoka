@@ -3,7 +3,11 @@ using Momoka.Danmaku;
 
 namespace DanmakuReview;
 
-internal class SettingRow(string label) { internal string Label { get; } = label; }
+internal class SettingRow(string label, string description = "")
+{
+    internal string Label { get; } = label;
+    internal string Description { get; } = description;
+}
 internal sealed class SettingSection(string category, string title, string description, List<SettingRow> rows)
 {
     internal string Category { get; } = category;
@@ -31,9 +35,10 @@ internal sealed partial class SettingsRows(AppSettings settings)
     internal bool CanSave { get; set; } = true;
     internal int Refreshes { get; private set; }
     internal string[] Labels() => DanmakuSections().SelectMany(s => s.Rows).Select(r => r.Label).ToArray();
+    internal string Note(string label) => DanmakuSections().SelectMany(s => s.Rows).Single(r => r.Label == label).Description;
     internal SettingFactRow ClearTokenRow() => DanmakuSections().SelectMany(s => s.Rows).OfType<SettingFactRow>()
         .Single(row => row.Label == "danmu_api 旧令牌");
-    private static SettingRow Toggle(string label, string description, Func<bool> get, Action<bool> set, Action after) => new(label);
+    private static SettingRow Toggle(string label, string description, Func<bool> get, Action<bool> set, Action after) => new(label, description);
     private static SettingRow Choice<T>(string label, (string Label, T Value)[] choices, Func<T> get, Action<T> set, string description, Action after) => new(label);
     private static SettingRow Text(string label, string placeholder, Func<string> get, Action<string> set, string description, Action after) => new(label);
     private static SettingRow Slider(string label, double min, double max, double step, Func<double> get, Action<double> set, string description = "", Action? after = null) => new(label);

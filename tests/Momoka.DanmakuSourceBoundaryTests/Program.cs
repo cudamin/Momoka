@@ -12,6 +12,7 @@ internal static class Program
     private static async Task<int> Main()
     {
         var sendProbeFailures = await SendProbeTests.RunAsync();
+        PrivacyTests.Register();
         Momoka.Tests.TestHarness.Test("R14-004 current panel refreshes sources after connection changes", () =>
         {
             var endpoint = new PanelEndpoint();

@@ -411,7 +411,7 @@
   "danmu_api（自己部署）": "danmu_api (self-hosted)",
   "两者合并": "Merge both",
   "启用弹幕": "Enable danmaku",
-  "默认关闭。开启后使用「来源与聚合」里选择的来源；弹弹play 使用 Momoka 内置凭据，danmu_api 使用你自己部署的服务。搜索或自动匹配会把作品名称和集数发送到所选服务，不上传视频、媒体服务器地址或登录信息。": "Off by default. Use the source selected under Sources and aggregation. DandanPlay uses Momoka's built-in credentials; danmu_api uses your self-hosted service. Search and automatic matching send the title and episode number to the selected service, never video, media-server addresses, or sign-in data.",
+  "默认关闭。弹弹play 使用内置凭据，优先发送 TMDB 编号与集号；自动匹配按结果或错误类型回退作品名，手动改名时发送输入标题。danmu_api 使用你自己部署的服务，自动匹配发送作品名、可用年份与季集号，手动搜索发送标题、集数和填写的季。不上传视频、媒体服务器地址或登录信息。": "Off by default. DandanPlay uses built-in credentials and prefers the TMDB ID and episode number. Automatic matching can fall back to the work title depending on results or error type; when the user edits the title, manual search sends that entered title. Your self-hosted danmu_api receives the title, available year and season/episode coordinates for automatic matching, or the title, episode number and optional season for manual search. No video, media-server address or sign-in data is uploaded.",
   "自动匹配弹幕": "Match danmaku automatically",
   "自动匹配只接受能确认的作品与集数；danmu_api 会带年份并核对集号，弹弹play 续季按标题里的季标记核对。特别篇或不确定的结果在播放页手动搜索选择，避免串集。": "Automatic matching accepts only confirmed titles and episodes. danmu_api checks year and episode number; DandanPlay checks season markers in sequel titles. Choose specials or uncertain matches manually during playback to avoid the wrong episode.",
   "包含关联弹幕": "Include linked danmaku",
