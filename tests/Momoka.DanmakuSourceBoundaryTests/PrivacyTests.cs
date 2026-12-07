@@ -56,6 +56,51 @@ internal static class PrivacyTests
             ContainsAll(skill, "有效父剧名须贯穿", "每次 HTTP 仍分别使用现有 30 秒预算",
                 "未过期缓存回退保留", "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
         });
+        Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
+        {
+            foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
+            {
+                ValidateRepairRecord(RepairSection(File.ReadAllText(Path.Combine(Root(), path))));
+            }
+        });
+        foreach (var boundary in new[] { "整次结果失败", "其余六红保留", "阻断统一交付" })
+            Test($"弹幕修复记录拒绝丢失验收边界：{boundary}", () =>
+            {
+                var section = RepairSection(File.ReadAllText(Path.Combine(Root(), "PROGRESS.md")));
+                ValidateRepairRecord(section);
+                Assert.Throws<AssertionException>(() => ValidateRepairRecord(
+                    section.Replace(boundary, "结果全部通过", StringComparison.Ordinal)));
+            });
+        Test("弹幕修复记录移到后面及更新合并状态仍核对本批", () =>
+        {
+            var section = RepairSection(File.ReadAllText(Path.Combine(Root(), "PROGRESS.md")));
+            foreach (var status in new[] { "未合入 master", "已合入本地 master" })
+            {
+                var updated = section.Replace("未合入 master", status, StringComparison.Ordinal)
+                    .Replace("已合入本地 master", status, StringComparison.Ordinal);
+                var document = "## 后续其它批次\n\n其它记录。\n\n" + updated + "\n## 更早批次\n\n旧记录。";
+                Assert.Equal(updated.TrimEnd(), RepairSection(document).TrimEnd());
+                ValidateRepairRecord(RepairSection(document));
+            }
+        });
+    }
+
+    private static string RepairSection(string text)
+    {
+        var lines = text.Split('\n');
+        var start = Array.FindIndex(lines, line => line.StartsWith('#')
+            && line.Contains("弹幕审查八项修复", StringComparison.Ordinal));
+        Assert.True(start >= 0, "缺少弹幕修复记录");
+        var end = Array.FindIndex(lines, start + 1, line => line.StartsWith('#'));
+        return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
+    }
+
+    private static void ValidateRepairRecord(string section)
+    {
+        ContainsAll(section, "codex/danmaku-fixes-20261207", "DM-001", "DM-008",
+            "200/200", "168/168", "8/10", "整次结果失败", "其余六红保留", "阻断统一交付", "不销账");
+        Assert.True(section.Contains("未合入 master", StringComparison.Ordinal)
+            || section.Contains("已合入本地 master", StringComparison.Ordinal), "缺少本批合并状态");
     }
 
     private static string Paragraph(string prefix) => File.ReadLines(Path.Combine(Root(), "PRIVACY.md"))
