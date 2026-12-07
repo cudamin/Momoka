@@ -27,6 +27,15 @@
                 <TextBlock x:Uid="MoviePilotDownloadDialog_Localization2" Text="确认下载" Style="{StaticResource EgDialogTitleStyle}" />
                 <TextBlock Text="{x:Bind ViewModel.Heading, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
                     Foreground="{ThemeResource EgTextDimBrush}" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                <!-- 点「开始下载」后弹窗不立刻关：先把「正在添加下载」转出来，提交有结果（成功或失败）再收起。
+                     标题区不会被正文滚走，窄窗与高级选项展开时也看得见。 -->
+                <StackPanel Orientation="Horizontal" Spacing="8" AutomationProperties.LiveSetting="Polite"
+                    Visibility="{x:Bind ViewModel.SubmittingVisibility, Mode=OneWay}">
+                    <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.Submitting, Mode=OneWay}"
+                        VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw" />
+                    <TextBlock Text="{x:Bind ViewModel.SubmittingText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}"
+                        Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
+                </StackPanel>
             </StackPanel>
             <Button x:Uid="MoviePilotDownloadDialog_DismissDownload" x:Name="DismissDownload" Grid.Column="2" Click="OnDismiss" Style="{StaticResource EgIconButtonStyle}"
                 AutomationProperties.Name="取消下载" ToolTipService.ToolTip="取消下载">

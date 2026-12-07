@@ -158,7 +158,8 @@
         </ItemsControl>
         <Grid Grid.Row="2">
             <!-- 整张卡就是下载入口（2026-10-29 用户令，对齐网页端 TorrentCard）：点卡片打开下载选择栏，
-                 卡上不再有下载按钮。右下角那颗方钮只负责打开站点网页，自己吃掉指针事件，不会顺带下载。 -->
+                 卡上不再有下载按钮。右下角那颗方钮只打开站点网页；它按下去之后 ItemContainer 紧跟的那次调用
+                 由 code-behind 吞掉，不会顺带打开下载栏。 -->
             <ItemsView x:Name="ResourceList" ItemsSource="{x:Bind ViewModel.Rows, Mode=OneWay}"
                 Padding="{StaticResource EgScrollBarLane}"
                 SelectionMode="None" IsItemInvokedEnabled="True" ItemInvoked="OnResourceInvoked" ItemTransitionProvider="{x:Null}">
@@ -240,7 +241,8 @@
                                     </Button>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                         <TextBlock Text="{x:Bind SizeText}" Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" />
-                                        <Button x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Width="30" Height="30" Padding="0"
+                                        <Button x:Name="OpenTorrentPage" Command="{x:Bind OpenDetailsCommand}" Tag="{x:Bind}" Click="OnOpenDetails"
+                                            Width="30" Height="30" Padding="0"
                                             AutomationProperties.Name="{x:Bind DetailsAutomationName}" Visibility="{x:Bind DetailsVisibility}" ToolTipService.ToolTip="{x:Bind DetailsHint}">
                                             <FontIcon Glyph="&#xE946;" FontSize="{StaticResource EgBodyFontSize}" Foreground="{ThemeResource EgAccentBrush}" />
                                         </Button>

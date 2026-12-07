@@ -42,9 +42,9 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         return _life.Token;
     }
 
-    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>>? _chooseDownload;
+    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
 
-    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>> choose) => _chooseDownload = choose;
+    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>> choose) => _chooseDownload = choose;
 
     public MoviePilotVersionsViewModel()
     {
@@ -381,22 +381,17 @@ public sealed partial class MoviePilotVersionsViewModel : PageViewModel
         if (_service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
         var token = BeginAction();
         if (_chooseDownload is null) return;
-        var options = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
-        if (options is null || token.IsCancellationRequested) return;
-        row.State = MoviePilotDownloadState.Working;
-        try
+        var submission = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
+        if (submission?.Options is null || token.IsCancellationRequested) return;
+
+        if (submission.Error is not { } error)
         {
-            await _service.DownloadAsync(row.Resource, token, options).ConfigureAwait(true);
-            if (token.IsCancellationRequested) return;
             row.State = MoviePilotDownloadState.Done;
             Notify(null, $"已加入下载：{row.Title}", InfoBarSeverity.Success);
+            return;
         }
-        catch (Exception error)
-        {
-            if (token.IsCancellationRequested) return;
-            row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
-                ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
-            Report($"加入下载未完成：{row.Title}", error);
-        }
+        row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
+            ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
+        Report($"加入下载未完成：{row.Title}", error);
     }
 }

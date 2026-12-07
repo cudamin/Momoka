@@ -89,7 +89,7 @@ internal static class SearchSitePreferenceTests
             ResourceFixture.Complete(vm.SearchAsync("Target"));
             var row = vm.Versions.Single();
             var chosen = 0;
-            vm.UseDownloadPicker((_, _) => { chosen++; return Task.FromResult<MoviePilotDownloadOptions?>(null); });
+            vm.UseDownloadPicker((_, _) => { chosen++; return Task.FromResult<MoviePilotDownloadSubmission?>(null); });
 
             vm.Cancel();
             vm.Attach(fixture.Service, new FixtureLauncher());

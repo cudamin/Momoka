@@ -24,12 +24,20 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
     private static Visibility DescendingIconVisibility(bool descending) => descending ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
-    /// 点卡片（指针单击或键盘回车）：打开下载选择栏。卡片上的详情方钮自己处理指针，不会走到这里。
+    /// 点卡片（指针单击或键盘回车）：打开下载选择栏。卡片底栏的站点详情与「更多来源」按下去之后，
+    /// <c>ItemContainer</c> 还会紧跟着报一次调用，那一次要丢掉，否则点详情会顺带弹出下载栏。
     /// 身份待核对、已加入下载或结果不明的行按钮不可执行，这一次点按什么也不做 —— 卡片说明里已经写清原因。
     /// </summary>
     private void OnResourceInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
     {
-        if (args.InvokedItem is MoviePilotResourceRow row) OpenDownload(row);
+        if (args.InvokedItem is MoviePilotResourceRow row) InvokeRow(row);
+    }
+
+    /// <summary>卡片调用这一支；探针绕开真实指针时也走这里。</summary>
+    internal bool InvokeRow(MoviePilotResourceRow row)
+    {
+        if (ConsumeActionInvoke(row)) return false;
+        return OpenDownload(row);
     }
 
     /// <summary>卡片的下载入口；探针绕开真实指针时也走这一支。</summary>
@@ -38,6 +46,47 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
         if (!row.DownloadCommand.CanExecute(null)) return false;
         row.DownloadCommand.Execute(null);
         return true;
+    }
+
+    /// <summary>
+    /// 卡片底栏那颗方钮与「更多来源」按下去之后，<c>ItemContainer</c> 紧跟着报上来的那一次「调用」
+    /// 要丢掉。它会和按钮自己的动作同时发生，用户看到的就是「点了站点详情，下载栏自己弹出来」。
+    /// 只认同一张卡、离按下的那一下很近；过了这一小段，点卡片还是正常的打开下载设置。
+    /// </summary>
+    private void OnOpenDetails(object sender, RoutedEventArgs e) => MarkCardAction(sender);
+
+    private void MarkCardAction(object sender)
+    {
+        if (sender is Button { Tag: MoviePilotResourceRow row }) MarkCardAction(row);
+    }
+
+    /// <summary>按钮按下时留下的标记；探针复现同一时刻。</summary>
+    internal void MarkCardAction(MoviePilotResourceRow row)
+    {
+        _lastActionRow = row;
+        _lastActionAt = Environment.TickCount64;
+    }
+
+    private bool ConsumeActionInvoke(MoviePilotResourceRow row)
+    {
+        if (!ReferenceEquals(row, _lastActionRow)) return false;
+        _lastActionRow = null;
+        return Environment.TickCount64 - _lastActionAt < 400;
+    }
+
+    private MoviePilotResourceRow? _lastActionRow;
+    private long _lastActionAt;
+
+    /// <summary>探针：详情/更多来源按钮之后紧跟的同一张卡调用要被吞掉，之后正常点卡片仍然放行。</summary>
+    internal bool ProbeActionInvokeGuard()
+    {
+        if (ViewModel.Rows.FirstOrDefault() is not { } row) return false;
+
+        MarkCardAction(row);
+        var suppressed = ConsumeActionInvoke(row);
+        var later = ConsumeActionInvoke(row);
+        _lastActionRow = null;
+        return suppressed && !later;
     }
 
     private void OnSortMenuOpening(object sender, object e)
@@ -99,7 +148,11 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
 
     private void OnMoreSources(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: MoviePilotResourceRow row }) OpenMoreSources(row);
+        if (sender is Button { Tag: MoviePilotResourceRow row })
+        {
+            MarkCardAction(sender);
+            OpenMoreSources(row);
+        }
     }
 
     /// <summary>

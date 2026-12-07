@@ -105,6 +105,13 @@ internal sealed partial class ShellNavigationProbe
             moreDialog.Hide();
             await UntilAsync(() => list.MoreSourcesDialog is null);
 
+            // 站点详情/更多来源自己按下去之后，ItemContainer 紧跟的那一次卡片调用要被吞掉：
+            // 不能再打开下载栏；过了那一小段，点卡片还是正常的下载入口。
+            Require(list.ProbeActionInvokeGuard(), "按钮之后紧跟的同一张卡调用没有被吞掉");
+            var actionRow = browser.Rows[1];
+            list.MarkCardAction(actionRow);
+            Require(!list.InvokeRow(actionRow), "点了站点详情之后紧跟的卡片调用又打开了下载栏");
+
             var row = browser.Rows[1];
             Require(list.OpenDownload(row), "点卡片没有开始下载确认");
             var cancelled = row.DownloadCommand.ExecutionTask!;
@@ -190,9 +197,28 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"mp-download-{theme.Id}-screen.png", PopupContaining(dialog));
             }
             ThemeHost.Apply(originalTheme);
+            // 点「开始下载」后弹窗留住并转「正在添加下载」，等提交结果回来才关；转圈期间不许再提交、也关不掉。
+            var sawSubmitting = false;
+            dialog.ViewModel.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(MoviePilotDownloadViewModel.Submitting) && dialog.ViewModel.Submitting)
+                    sawSubmitting = true;
+            };
+            server.PendingDownload = Pending<bool>();
             InvokeDialog(dialog, "PrimaryButton");
+            await UntilAsync(() => sawSubmitting && server.Downloads.Count == 1);
+            await LayoutAsync(dialog);
+            Require(dialog.ViewModel.Submitting && !dialog.IsPrimaryButtonEnabled, "提交期间没有显示「正在添加下载」或仍可重复提交");
+            await Task.Delay(200);
+            await SaveProbeScreenAsync("mp-download-submitting-screen.png", PopupContaining(dialog));
+            dialog.Hide();
+            await Task.Delay(150);
+            Require(VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).SelectMany(popup => Descendants(popup.Child))
+                .OfType<MoviePilotDownloadDialog>().Any(open => ReferenceEquals(open, dialog)), "提交期间弹窗被关掉了");
+            server.PendingDownload.TrySetResult(true);
             await submitted;
-            Require(server.Downloads.Count == 1 && submitRow.State == MoviePilotDownloadState.Done, "确认未提交到假下载器");
+            Require(!dialog.ViewModel.Submitting && server.Downloads.Count == 1 && submitRow.State == MoviePilotDownloadState.Done,
+                "确认未提交到假下载器或提交结束没有收起转圈");
             var body = server.Downloads[0];
             Require(body.GetProperty("downloader").GetString() == "下载器乙" &&
                 body.GetProperty("save_path").GetString() == "rclone:/media/动画" &&
@@ -268,6 +294,7 @@ internal sealed partial class ShellNavigationProbe
         internal int Searches { get; private set; }
         internal string LastSearch { get; private set; } = "";
         internal TaskCompletionSource<bool>? PendingChoices { get; set; }
+        internal TaskCompletionSource<bool>? PendingDownload { get; set; }
         internal bool FailSources { get; set; }
         internal bool FailPaths { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
@@ -287,6 +314,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
                 Downloads.Add(body.RootElement.Clone());
+                if (PendingDownload is { } held) await held.Task;
                 return Json(new { success = true });
             }
             Require(request.Method == HttpMethod.Get, "未登记的资源写入请求");

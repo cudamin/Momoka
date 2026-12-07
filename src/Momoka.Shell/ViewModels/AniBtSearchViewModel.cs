@@ -95,7 +95,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
     private AniBtService? _service;
     private MoviePilotService? _moviePilot;
     private ISystemLauncher? _launcher;
-    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>>? _chooseDownload;
+    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
     private CancellationToken _query;
     private string _connection = "";
     private string _keyword = "";
@@ -200,7 +200,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
         _launcher = launcher;
     }
 
-    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>> choose) =>
+    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>> choose) =>
         _chooseDownload = choose;
 
     internal int? Episode => _episode;
@@ -448,23 +448,18 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
         if (_moviePilot is null || _chooseDownload is null || !row.CanDownload || !Current(_query)
             || SelectedAnime is null || !Browser.Rows.Contains(row)) return;
         var token = _query;
-        var options = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
-        if (options is null || !Current(token)) return;
-        row.State = MoviePilotDownloadState.Working;
-        try
+        var submission = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
+        if (submission?.Options is null || !Current(token)) return;
+
+        if (submission.Error is not { } error)
         {
-            await _moviePilot.DownloadAsync(row.Resource, token, options).ConfigureAwait(true);
-            if (!Current(token)) return;
             row.State = MoviePilotDownloadState.Done;
             Notify(null, $"已加入 MoviePilot 下载：{row.Title}", InfoBarSeverity.Success);
+            return;
         }
-        catch (Exception error)
-        {
-            if (!Current(token)) return;
-            row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
-                ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
-            Report($"加入下载未完成：{row.Title}", error);
-        }
+        row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
+            ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
+        Report($"加入下载未完成：{row.Title}", error);
     }
 
     protected override void BusyChanged() => AnnounceCommands();

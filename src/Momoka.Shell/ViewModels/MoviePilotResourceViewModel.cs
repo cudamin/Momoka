@@ -257,9 +257,9 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         return _life.Token;
     }
 
-    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>>? _chooseDownload;
+    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
 
-    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadOptions?>> choose) => _chooseDownload = choose;
+    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>> choose) => _chooseDownload = choose;
 
     public MoviePilotResourceViewModel()
     {
@@ -793,7 +793,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     /// <summary>
     /// 点一张资源卡：先二次确认（对外副作用 —— 真的把种子加进 MoviePilot 的下载器、开始下载），确认了
-    /// 才下单。成功置「已加入下载」，失败置「重试下载」，那句话已是给人看的。
+    /// 才下单。确认与提交都在弹窗里完成，那里会转「正在添加下载」；回来时只剩结果要记 —— 成功置
+    /// 「已加入下载」，失败置「重试下载」或「请先核对」，那句话已是给人看的。
     /// <para>
     /// 这里认的是「这张卡还在当前结果里、面板还开着」，不是某一次搜索的代次：改站点会作废在飞的搜索，
     /// 但留下的卡仍然是用户眼前这一批，点开下载确认不该因此失效。
@@ -804,24 +805,18 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         if (_service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
         var token = BeginAction();
         if (_chooseDownload is null) return;
-        var options = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
-        if (options is null || token.IsCancellationRequested) return;
+        var submission = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
+        if (submission?.Options is null || token.IsCancellationRequested) return;
 
-        row.State = MoviePilotDownloadState.Working;
-        try
+        if (submission.Error is not { } error)
         {
-            await _service.DownloadAsync(row.Resource, token, options).ConfigureAwait(true);
-            if (token.IsCancellationRequested) return;
             row.State = MoviePilotDownloadState.Done;
             Notify(null, $"已加入下载：{row.Title}", InfoBarSeverity.Success);
+            return;
         }
-        catch (Exception error)
-        {
-            if (token.IsCancellationRequested) return;
-            row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
-                ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
-            Log.Warn(Category, $"下载「{row.Title}」未完成", error);
-            Report($"加入下载未完成：{row.Title}", error);
-        }
+        row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
+            ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
+        Log.Warn(Category, $"下载「{row.Title}」未完成", error);
+        Report($"加入下载未完成：{row.Title}", error);
     }
 }
