@@ -29,7 +29,8 @@ internal static class DanmakuClientLifetimeTests
         {
             Danmaku = new()
             {
-                Enabled = true, Source = DanmakuSourceMode.DanmuApi,
+                Enabled = true,
+                Source = DanmakuSourceMode.DanmuApi,
                 DanmuApiBaseUrl = "https://danmu.fixture.invalid/"
             }
         };

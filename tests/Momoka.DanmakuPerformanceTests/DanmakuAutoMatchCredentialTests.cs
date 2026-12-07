@@ -83,8 +83,11 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         const string secret = "anonymous-cache-secret";
         await File.WriteAllTextAsync(cache, protector.Protect(JsonSerializer.Serialize(new
         {
-            kid = "anonymous-kid", appId, appSecret = secret,
-            exp = now.AddHours(1).ToUnixTimeSeconds(), refreshAt = now.AddMinutes(-1).ToUnixTimeSeconds()
+            kid = "anonymous-kid",
+            appId,
+            appSecret = secret,
+            exp = now.AddHours(1).ToUnixTimeSeconds(),
+            refreshAt = now.AddMinutes(-1).ToUnixTimeSeconds()
         })));
         using var transport = new CredentialFailureTransport(failure);
         using var source = new DandanPlayBuiltInCredentialSource(protector, cache,
