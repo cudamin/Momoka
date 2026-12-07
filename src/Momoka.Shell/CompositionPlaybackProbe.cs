@@ -59,6 +59,7 @@ internal static partial class CompositionPlaybackProbe
             window.Closed += stopping.Cancel;
             window.Show(false, options.Screen, new WindowBounds(80, 80, 1040, 680));
             window.TopMost = true;
+            surface.BindDisplay(window);
             await UntilAsync(() => page.XamlRoot is not null && surface.Size is { Width: > 0, Height: > 0 },
                 "XAML 视频宿主完成布局");
             Write($"窗口 HWND=0x{window.Handle.ToInt64():X}，surface={surface.Size}");

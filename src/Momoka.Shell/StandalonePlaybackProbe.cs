@@ -97,6 +97,13 @@ internal static class StandalonePlaybackProbe
             Write($"原生窗口识别：{DescribeWindow(window)}");
             await RequirePlaybackAdvanceAsync(handle, token);
             await RequireRenderedColorAsync(window, "首次起播", red: true, token);
+            if (!Native.GetClientRect(window, out var motionClient))
+                throw new InvalidOperationException("独占弹幕运动探针无法读取视频客户区");
+            await DanmakuMotionProbe.RunAsync(handle, window,
+                new DanmakuMotionProbe.Rectangle(0, 0, motionClient.Width, motionClient.Height),
+                options.Paths.LogDirectory, "standalone",
+                area => CompositionPlaybackProbe.BrightPixels(window,
+                    new Windows.Foundation.Rect(area.X, area.Y, area.Width, area.Height)), Write, token);
 
             var generation = handle.FileGeneration;
             Require(handle.CanSwapTo(nextRequest), "正式 libmpv 接受第二份配置相同的换片请求");

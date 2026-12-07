@@ -50,6 +50,7 @@ internal static class Program
         DanmakuAutoMatchOwnershipTests.Register();
         DanmakuPersistenceTests.Register();
         DanmakuClientLifetimeTests.Register();
+        DanmakuMotionProbeTests.Register();
         return TestHarness.Run();
     }
 }

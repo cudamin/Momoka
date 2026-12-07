@@ -492,6 +492,7 @@ public sealed partial class PlayerPage : UserControl
         ViewModel = viewModel;
         _shell = shell;
         _window = window;
+        _videoTarget.BindDisplay(window);
         _cursorVisibilityEvents?.Dispose();
         _cursorVisibilityEvents = null;
         if (ViewModel.PictureInHostWindow)
@@ -641,6 +642,7 @@ public sealed partial class PlayerPage : UserControl
         _cursorVisibilityEvents?.Dispose();
         _cursorVisibilityEvents = null;
         _shell = null;
+        _videoTarget.BindDisplay(null);
         _window = null;
     }
 

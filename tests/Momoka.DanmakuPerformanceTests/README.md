@@ -37,7 +37,7 @@ py ./tools/test-uosc.py --root . --output ./work/perf-danmaku-lua/uosc-final-new
 py ./tests/Momoka.DanmakuPerformanceTests/run-lua.py --root . --output ./work/perf-danmaku-lua/lua-failure-new --inject-failure
 ```
 
-Lua 专项采用真实脚本、真实 LuaJIT/JSON、假时钟/字幕属性/OSD 计数；链接原有功能测试中的实际 libass 接收检查。`--real-timers` 另开两个空闲 context，实际使用随包 Lua timer event loop，验证暂停尺寸稳定、文件取消、EOF 停轮询和新 cue 恢复；它不加载媒体，字幕/尺寸/overlay 仍为合成边界。不能与 `--baseline-source` 合用。
+Lua 专项采用真实脚本、真实 LuaJIT/JSON、假时钟/字幕属性/OSD 计数；链接原有功能测试中的实际 libass 接收检查。`--real-timers` 另开两个空闲 context，实际使用随包 Lua timer event loop，验证暂停尺寸稳定、文件取消、EOF 停轮询和新 cue 恢复；弹幕另以 48 次回调、每次 2 ms 合成工作和一次 122 ms 阻塞检查绝对截止时间不累积漂移、迟到时只画一次并跳过错过的显示时隙。它不加载媒体，字幕/尺寸/overlay 仍为合成边界，只证明原生 Lua 排程行为，不能代替实屏。不能与 `--baseline-source` 合用。
 
 `run-lua.py --baseline-source <目录>` 只取明确命名 `baseline-momoka_danmaku.lua` / `baseline-momoka_subtitle_translation.lua` 的基点副本，可复测同夹具旧行为，结果标注 baseline，不能冒充最终修复测试。
 
@@ -48,13 +48,33 @@ Lua 专项采用真实脚本、真实 LuaJIT/JSON、假时钟/字幕属性/OSD �
 
 ### 弹幕实际合成节拍
 
-`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --output artifacts/danmaku-presentation-new` 使用固定摘要的两段匿名本地视频、随包内核与当前生产 Lua，在未附着窗口的 640×360 D3D11 composition 交换链中验证实际 GPU OSD 合成、位置移动、单个异步请求、清空后的原始像素与换片恢复。所有输出目录必须全新；不读取用户设置、访问网络或打开音频设备。刷新率显式固定 60 Hz，因此只是隔离 GPU 调度证据，不能代替实屏。
+弹幕使用单调时钟插值；`time-pos` 微小回退不硬重置，明确 seek、playback-restart、换片或大幅时间跳变才重新锚定。刷新优先显示器读数、无有效值回退 60 Hz，上限 480 Hz；按显示栅格绝对截止时间排程，迟到只画当前一帧并跳过旧时隙，不以本次绘制结束时间重新累计整段间隔。合成时钟和真实 Lua timer 回归不能代替实际展示证据。
 
-同一组断言要求 OSD 合成与有效位置移动均超过 50 次／秒、媒体时间按实际时间推进、`display-sync-active=true`、清空后实际字形消失且不复活。`--baseline-source <本地Lua快照>` 对旧代码执行相同断言；`--inject-failure` 必须退出 1。工具拒绝 URL、UNC、重解析路径、错误摘要及已有输出目录。未附着交换链无法查询输出信息的固定错误单列，其余原生／Lua 错误都失败；显卡不可用、桌面节拍异常及帧率未达标必须保留失败，不降低门槛。
+`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --output artifacts/danmaku-presentation-new` 使用固定摘要的两段匿名本地视频、随包内核与当前生产 Lua，观察未附着窗口的 640×360 D3D11 composition 交换链、单个异步请求、清空后的原始像素与换片恢复。所有输出目录必须全新；不读取用户设置、访问网络或打开音频设备。刷新率显式固定 60 Hz，只是隔离绘制诊断；未附着、无音频的 Present 行为可能不符合真实显示节拍，媒体慢放或快放都失败，不通过缩短断言或修改同步开关洗绿。
 
-`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --self-test` 不创建原生上下文，执行正式报告收尾的正常、缺媒体时间、缺阶段、零时长、无回执、慢放与注入失败用例，同时核对弹幕Lua批准摘要与源码一致，以及本次体验刷新记录仍保留GPU失败和未提交状态。缺字段和无效时长必须写出非通过报告、原始观测及已算出的指标，退出 1，不能以异常丢失证据。它不代表 GPU 测试通过。
+**纠正旧指标口径。** `vo-passes/count` 是着色器 GPU 计时样本环长度，不是累计合成帧数。不同 fresh／redraw 阶段、不同着色器的样本池不能相加或作差后换算成合成 Hz。正式报告只在 `shader_diagnostics` 保留两端原始数据，并标明不能作为帧计数；删除旧 `osd_gpu_hz`／合成帧数指标。历史原始报告与失败记录仍保留，但其中这类 Hz 数值撤回帧率含义，不能用于确认旧版本或本次已达到 50 Hz。
 
-源码核对固定为批准 mpv `270367e8af`：`player/playloop.c` 的 `handle_osd_redraw` 在正常播放等视频帧，`player/video.c` 的 `handle_display_sync_frame` 决定重复显示帧和同步补偿，`video/out/vo_gpu_next.c` 的 `draw_frame` 在每次目标帧绘制时更新 OSD。Lua timer 或属性写入通过不代表实际合成达到显示刷新率。
+Lua 轨迹以生产 `media_clock.at`／`position` 配对 ASS 坐标，另外记录同一次 render 进入／退出时间，不用返回后的时戳代替计算时刻，也不在测量起止额外调用 render。当前 60 Hz 隔离诊断要求 Lua 有效向左移动超过 50 次／秒、零向右回跳、最长停顿不超过 50 ms、移动间隔 P95 不超过两个显示帧，以及配置轨迹的速度误差 P95 不超过 15%、最大不超过 35%。起止必须仍是同一片、有效媒体时钟、未 EOF、`display-sync-active=true`，媒体按实时推进；清空后字形消失且不复活。Lua 坐标不是已显示像素，缺少实际展示采样必须标为未验证并退出 1，因此单独跑本未附着工作流不能通过实际流畅度验收。`--baseline-source <本地Lua快照>` 使用同一断言，`--inject-failure` 必须退出 1；工具继续拒绝 URL、UNC、重解析路径、错误摘要和已有目录，保留失败证据。
+
+实际展示采集入口为 `screen-capture.py`，协议采用明确目标窗口 `window_hwnd`、`process_id`、局部 `roi`、`qpc_frequency` 和 `samples`；每项样本含 `at`、实际字形轨迹 `x`、桌面更新时间 `last_present_qpc`、`accumulated_frames`。`at` 来自 Desktop Duplication 的 `LastPresentTime`／QPC，不能用抓图循环的到达时间；`AccumulatedFrames > 1` 表示采集遗漏，不能当应用卡顿或通过，追踪失败也不得丢弃以抹平曲线。只保存获准窗口的局部弹幕区域，不保存完整桌面。输出 `results.json` 顶层采用上述协议，并含检查、指标、失败与覆盖边界；实际位置来自单行白字的列投影相关，需窄条 ROI、对比背景和不歧义的文字，跟踪丢失保留 `x=null`／`tracking_valid=false` 并失败。
+
+先只运行不占桌面的工具自测：
+
+```powershell
+py -B tests/Momoka.DanmakuPerformanceTests/screen-capture.py --self-test
+```
+
+实际采集须在串行桌面验收中先核对窗口、所属 PID 和无私人内容的客户区；下面是待填 HWND／PID／矩形的示意，不能照抄执行。矩形使用物理像素 `x,y,width,height`，必须完全位于目标客户区及同一显示器。`--seconds` 接受 1.2–10 秒；`--minimum-hz` 不得低于 50，高刷验收还须与同条件网页对比，不能降低它洗绿。输出目录必须全新，ROI PNG 在采集结束后编码，避免图片写盘挤占实时采样。当前工具和协议存在不代表已经采得实屏结果。
+
+```powershell-example
+py -B tests/Momoka.DanmakuPerformanceTests/screen-capture.py --window <已核对的HWND> --pid <对应PID> --roi <客户区x,y,width,height> --seconds 3 --minimum-hz 50 --output <全新目录>
+```
+
+集成、独占和哔哩哔哩当前网页端须在同一显示器、刷新率、DPI、可视区尺寸、1 倍速及相近弹幕速度／密度下顺序采集。先证明采集无遗漏，再比较实际位置的有效更新率、最长停顿、P95／P99、向右回跳与速度波动，保留原始轨迹、时间戳和局部图。固定 60 Hz 的基础门槛仍为有效移动超过 50 次／秒、零向右回跳、最长停顿不超过 50 ms；这只是基础回归，还须达到同条件网页对照的观感，不能将 50 Hz 直接当作高刷屏的完整验收。真实服务播放仍遵守 CLAUDE.md 的授权边界，优先匿名本地素材。
+
+`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --self-test` 不创建原生上下文。它覆盖报告收尾、缺字段／无效时长、200 ms 停顿、右跳、速度交替、错误采样时戳、媒体慢放／EOF／跨片、缺实际展示数据与伪造 QPC／漏帧等反例；完整通过用例模拟了合格的实际展示采样，不把“有字段”当真实取证。另核对批准摘要、历史体验刷新章节仍保留 GPU 失败与未提交状态。任何失败都须写出非通过报告、原始观测及已算指标，退出 1；自测不代表 GPU 或实屏通过。
+
+源码核对固定为批准 mpv `270367e8af`：`player/playloop.c::handle_osd_redraw` 在正常播放等待视频帧；`player/video.c::handle_display_sync_frame` 决定重复帧和同步补偿；`video/out/vo_gpu_next.c::copy_frame_info_to_mp` 把 `pass->num_samples` 作为 `count`，`player/command.c::get_frame_perf` 原样输出。Lua timer、属性写入和 shader 样本数都不能证明实际展示达到刷新率。
 
 既有 ASS 转义与随包 `assets/mpv-ui/scripts/uosc/lib/utils.lua` 的 `ass_escape`（反斜杠与花括号分支）逐行核对；本次仅缓存既有结果，不改变换行政策。timer kill/resume/one-shot 及 overlay update/remove 的 Lua 源码读取自批准 `libmpv-2.dll` 内嵌默认实现，固定 DLL SHA256 `fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17`，不是依据上游文档猜 API。实际 native-timer 用例另证其当前运行语义。
 
