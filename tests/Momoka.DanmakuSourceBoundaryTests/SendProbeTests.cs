@@ -13,6 +13,14 @@ internal static class SendProbeTests
     internal static async Task<int> RunAsync()
     {
         var cases = new List<(string Name, Func<Task> Run)>();
+        cases.Add(("弹幕发送探针自动匹配调用显式传入保留选择参数", async () =>
+        {
+            await using var fixture = new SendProbeFixture();
+            await fixture.MatchAsync().WaitAsync(TimeSpan.FromSeconds(1));
+            Assert.Equal(1, fixture.Vm.AutoMatches);
+            Assert.Equal(0, fixture.Vm.KeptSelections.Count);
+        }
+        ));
         cases.Add(("弹幕发送探针换片调用匹配实际可选参数并保留新草稿", async () =>
         {
             await using var fixture = new SendProbeFixture();

@@ -57,7 +57,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await PlayerDanmakuControlsAsync(page, vm, fixture.Settings);
             var item = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试作品" };
-            await (Task)Call(vm, "AutoMatchDanmakuAsync", item)!;
+            await (Task)Call(vm, "AutoMatchDanmakuAsync", item, null)!;
             Require(vm.DanmakuStatus.Contains("搜索结果过多", StringComparison.Ordinal) && transport.GetComments == 0,
                 "不完整结果未提示细化或自动取了弹幕");
             var result = await vm.SearchDanmakuAsync("测试作品", "1");
