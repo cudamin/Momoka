@@ -69,7 +69,8 @@ internal static class DanmakuAutoMatchOwnershipTests
             ("different account", DanmakuSourceMode.DanmuApi, "Series title (2018) S01E02", 1),
             ("none", DanmakuSourceMode.DanmuApi, "Series title (2018) S01E02", 1),
             ("missing series", DanmakuSourceMode.DanmuApi, "Series title (2026) S01E02", 0),
-            ("movie", DanmakuSourceMode.DanmuApi, "New work (2025)", 0),
+            // 电影绑定来源但没有 ProviderIds：按 id 回读一次，编号对 danmu_api 模式没有影响。
+            ("movie", DanmakuSourceMode.DanmuApi, "New work (2025)", 1),
         })
         {
             Test($"Q-015 匹配年份使用当前播放来源和所属剧，父级 {parentKind}，模式 {mode}", () =>
@@ -96,6 +97,8 @@ internal static class DanmakuAutoMatchOwnershipTests
                         Type = EmbyItemType.Series,
                         ProductionYear = 2001
                     };
+                    // 同源同剧且已点名 ProviderIds 时直接采用，不再回读；没有编号的浏览级父条目走回读。
+                    if (parentKind == "same") parent.ProviderIds["Imdb"] = "tt1";
                     (parentKind == "different account" ? transport.Scope("other-media") : source).Bind(parent);
 
                     vm.SwitchForFixture(item, parentKind == "none" ? null : parent);
@@ -185,6 +188,164 @@ internal static class DanmakuAutoMatchOwnershipTests
             Assert.Equal(1, transport.TmdbSearches.Count);
             Assert.Equal(("209867", "0", "2"), transport.TmdbSearches[0]);
             Assert.Equal(2, vm.Applied.Count);
+        }));
+        Test("跨入口：电影缺 ProviderIds 时回读一次并按 TMDB 编号匹配", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Localized work";
+            transport.TmdbCommentCount = 3;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "movie",
+                Name = "本地译名",
+                Type = EmbyItemType.Movie,
+                ProductionYear = 2025
+            };
+            source.Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(1, transport.Calls.Count(r => r.Host == "fixture-media.invalid"
+                && r.Path.EndsWith("/Items/movie", StringComparison.Ordinal)));
+            Assert.Equal(("209867", "1", ""), transport.TmdbSearches.Single());
+            Assert.True(vm.Fetched);
+            Assert.Equal(3, vm.Applied.Count);
+        }));
+        Test("跨入口：电影已有 ProviderIds 时不回读", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Localized work";
+            transport.TmdbCommentCount = 2;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "movie",
+                Name = "本地译名",
+                Type = EmbyItemType.Movie,
+                ProductionYear = 2025,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            source.Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(0, transport.Calls.Count(r => r.Host == "fixture-media.invalid"));
+            Assert.Equal(("209867", "1", ""), transport.TmdbSearches.Single());
+            Assert.Equal(2, vm.Applied.Count);
+        }));
+        Test("跨入口：浏览级父剧缺 ProviderIds 时回读补齐 TMDB 编号", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.SeriesResponse =
+                """{"Id":"current-series","Type":"Series","Name":"Series title","ProductionYear":2001,"ProviderIds":{"Tmdb":"209867"}}""";
+            transport.TmdbAnimeTitle = "Localized work";
+            transport.TmdbCommentCount = 2;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "Episode title",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "本地剧名",
+                ParentIndexNumber = 1,
+                IndexNumber = 2
+            };
+            source.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                ProductionYear = 2001
+            };
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(1, transport.Calls.Count(r => r.Host == "fixture-media.invalid"));
+            Assert.Equal(("209867", "0", "2"), transport.TmdbSearches.Single());
+            Assert.True(vm.Fetched);
+            Assert.Equal(2, vm.Applied.Count);
+        }));
+        Test("跨入口：飞牛父剧没有 TMDB 编号时不回读", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            var source = transport.Scope("fixture-media", MediaServerKind.FnNas);
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "Episode title",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "剧名",
+                ParentIndexNumber = 1,
+                IndexNumber = 2
+            };
+            source.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                Name = "剧名",
+                ProductionYear = 2001
+            };
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(0, transport.Calls.Count(r => r.Host == "fixture-media.invalid"));
+            Assert.Equal(0, transport.TmdbSearches.Count);
+        }));
+        Test("跨入口：单集缺 SeriesName 时用父剧名匹配 danmu_api", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.InitialCount = 2;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "第 2 集",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                ParentIndexNumber = 1,
+                IndexNumber = 2
+            };
+            source.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                Name = "Series title",
+                ProductionYear = 2001,
+                ProviderIds = { ["Imdb"] = "tt1" }
+            };
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal("Series title (2001) S01E02", transport.MatchFileName);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.True(vm.Fetched);
+            Assert.Equal(2, vm.Applied.Count);
+        }));
+        Test("跨入口：无父条目时回读所属剧名补进 danmu_api 文件名", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.SeriesResponse =
+                """{"Id":"current-series","Type":"Series","Name":"Series title","ProductionYear":2001}""";
+            transport.InitialCount = 2;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "第 2 集",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                ParentIndexNumber = 1,
+                IndexNumber = 2
+            };
+            source.Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(1, transport.Calls.Count(r => r.Host == "fixture-media.invalid"));
+            Assert.Equal("Series title (2001) S01E02", transport.MatchFileName);
+            Assert.True(vm.Fetched);
         }));
         Test("TMDB 优先：编号候选季标记对不上时回退标题搜索", () => Run(async (vm, transport) =>
         {
@@ -482,21 +643,24 @@ internal static class DanmakuAutoMatchOwnershipTests
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
         internal string SeriesResponse { get; set; } =
             """{"Id":"current-series","Type":"Series","ProductionYear":2018}""";
+        internal string MovieResponse { get; set; } =
+            """{"Id":"movie","Type":"Movie","ProductionYear":2025,"ProviderIds":{"Tmdb":"209867"}}""";
         internal List<(string Id, string Type, string Episode)> TmdbSearches { get; } = [];
         internal ConcurrentQueue<(string Host, string Path, string Query)> Calls { get; } = new();
 
         internal MatchTransport(AppSettings settings)
         {
-            _media = new MediaTransport(Calls, () => SeriesResponse);
+            _media = new MediaTransport(Calls, () => SeriesResponse, () => MovieResponse);
             Session = (EmbySession)Activator.CreateInstance(typeof(EmbySession), Members, null,
                 [settings, null, new CredentialVault(new NoSecrets()), new DeviceIdentity("anonymous", "fixture", "fixture", "0"), _media], null)!;
         }
 
-        internal EmbySessionScope Scope(string name)
+        internal EmbySessionScope Scope(string name, MediaServerKind kind = MediaServerKind.Emby)
         {
             var account = new AccountProfile { Id = "anonymous", Username = "anonymous" };
             var server = new ServerProfile { Id = name, Name = name, Url = $"https://{name}.invalid/", Accounts = [account] };
-            var connection = new EmbyConnection(new Uri(server.Url), "placeholder-only", "anonymous", "anonymous", name, Session.Device);
+            var connection = new EmbyConnection(new Uri(server.Url), "placeholder-only", "anonymous", "anonymous", name, Session.Device)
+            { ServerKind = kind };
             var http = (EmbyHttp)typeof(EmbySession).GetField("_http", Members)!.GetValue(Session)!;
             var identityType = typeof(EmbySessionScope).GetNestedType("Identity", BindingFlags.NonPublic)!;
             var identity = Activator.CreateInstance(identityType, Members | BindingFlags.Public, null, [new EmbyClient(http, connection), server, account], null)!;
@@ -589,15 +753,20 @@ internal static class DanmakuAutoMatchOwnershipTests
             new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
         private sealed class MediaTransport(ConcurrentQueue<(string Host, string Path, string Query)> calls,
-            Func<string> series) : HttpMessageHandler
+            Func<string> series, Func<string> movie) : HttpMessageHandler
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 var uri = request.RequestUri!;
                 calls.Enqueue((uri.Host, uri.AbsolutePath, uri.Query));
-                if (uri.Host != "fixture-media.invalid" || !uri.AbsolutePath.EndsWith("/Items/current-series", StringComparison.Ordinal))
+                if (uri.Host != "fixture-media.invalid")
                     throw new AssertionException("未登记的匿名媒体读取 " + uri.AbsolutePath);
-                return Task.FromResult(Reply(series()));
+                if (uri.AbsolutePath.EndsWith("/Items/current-series", StringComparison.Ordinal))
+                    return Task.FromResult(Reply(series()));
+                // 电影回读的 id 不固定，统一返回同一份匿名电影详情。
+                if (uri.AbsolutePath.Contains("/Items/", StringComparison.Ordinal))
+                    return Task.FromResult(Reply(movie()));
+                throw new AssertionException("未登记的匿名媒体读取 " + uri.AbsolutePath);
             }
         }
 

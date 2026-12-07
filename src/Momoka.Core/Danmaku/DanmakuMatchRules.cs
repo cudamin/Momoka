@@ -34,9 +34,9 @@ public static class DanmakuMatchRules
         _ => false
     };
 
-    public static string MatchFileName(EmbyItem item, int? seriesYear = null)
+    public static string MatchFileName(EmbyItem item, int? seriesYear = null, string? seriesTitle = null)
     {
-        var title = DandanPlayMatching.Title(item).Trim();
+        var title = MatchTitle(item, seriesTitle).Trim();
         // 单集的 ProductionYear 是这一集的播出年；连载多年的动画要拿整部剧的首播年去匹配，否则续集匹配不到。
         var productionYear = item.Type == EmbyItemType.Episode && seriesYear is > 0
             ? seriesYear
@@ -49,6 +49,16 @@ public static class DanmakuMatchRules
         var episode = item.IndexNumber ?? 0;
         return $"{title}{year} S{season:00}E{episode:00}";
     }
+
+    /// <summary>
+    /// 匹配用的作品名。单集缺 <see cref="EmbyItem.SeriesName"/>（飞牛详情只给集名）时借所属剧名，
+    /// 避免拿「第 1 集」这类集名去搜索；已有剧名的单集与电影仍用条目自己的标题。
+    /// </summary>
+    public static string MatchTitle(EmbyItem item, string? seriesTitle = null) =>
+        item.Type == EmbyItemType.Episode && string.IsNullOrWhiteSpace(item.SeriesName)
+            && !string.IsNullOrWhiteSpace(seriesTitle)
+                ? seriesTitle.Trim()
+                : DandanPlayMatching.Title(item);
 
     public static bool Accepts(EmbyItem item, DandanPlayEpisode? match)
     {

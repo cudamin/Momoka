@@ -18146,3 +18146,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5766/5766；`danmaku-fixture` 85/85；`Momoka.DanmakuPerformanceTests` 127/127（新增单字片名 TMDB、danmu_api 文件名、无编号不发标题搜索三例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：S02 裸标题候选拒绝、同季标记接受、续季晚年份接受且超出当前集年份拒绝、电影同名不同年过滤、括号季标记正反例、AnimeId 平台行归并/不同作品拒绝合并、`S01E05` 集号冲突与匹配。
 - **静态检查。** 本次修改的 5 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件 0 断链、命令语法 171 块 0 问题、8 个变更路径行尾/BOM/空白、报告凭据 0 命中与 `git diff --check` 均通过。
 - **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 3–4 待后续继续。
+
+## 2026-12-07 弹幕批次 3：跨入口与多后端元数据补全（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 2 提交 `ea3b7c6` 之上继续。按用户方案只做批次 3：补齐电影/浏览级父剧缺失的 `ProviderIds`，修复飞牛单集缺 `SeriesName` 的匹配退化；批次 4 未开始。
+- **改动。** `DanmakuSeriesFactsAsync` 扩展为返回 `(Year, Tmdb, SeriesTitle)`：电影缺 `ProviderIds` 且有来源时按 id 回读 `"ProviderIds,ProductionYear"`；单集父条目命中同源同剧但没有 `ProviderIds` 且来源为 Emby／Jellyfin／Plex 时回读 `Browse,ProviderIds`，补齐编号、首播年与剧名；飞牛没有 TMDB 编号不回读；回读失败保留父条目已有事实并回退标题搜索。`DanmakuMatchRules.MatchTitle` 在单集缺 `SeriesName` 时用所属剧名兜底，`MatchFileName`、自动匹配、零弹幕兜底统一使用；`TryEmptyDanmakuFallbackAsync` 复用同一次 facts 的年份，避免重复读取。`FnNasMediaAdapter.ResolveEpisodeSeriesAsync` 从父季 `tv_title` 回填 `item.SeriesName`。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5768/5768；`danmaku-fixture` 86/86；`Momoka.DanmakuPerformanceTests` 134/134（新增电影缺编号回读、电影已有编号不回读、浏览级父剧回读、飞牛不回读、单集缺剧名借父剧名、无父条目回读剧名六例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：回读后的 TMDB 编号与集号请求、父剧 `SeriesName` 为空时 `MatchFileName` 使用所属剧名、飞牛季详情回填剧名。把三处新行为临时关掉后同一专项 128/134：6 个新增用例中 5 个失败（电影/父剧不回读、缺剧名退回集名），另 1 项 Q-015 电影回读期望也失败，证明用例能识别旧实现。
+- **静态检查。** 本次修改的 6 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件、命令语法 232 文档 171 代码块、9 个变更路径行尾/BOM/空白、报告凭据与 `git diff --check` 通过；主树政策自测通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 4 待后续继续。

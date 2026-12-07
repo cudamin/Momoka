@@ -1349,6 +1349,36 @@ internal static class DanmakuTests
             Assert.Equal("测试电影 (2024)", DanmakuMatchRules.MatchFileName(movie, 2020));
         });
 
+        Test("弹幕：danmu_api 文件名在单集缺剧名时借用所属剧名", () =>
+        {
+            // 飞牛单集详情可能只有集名；匹配要用所属剧名，不能拿「第 3 集」去搜。
+            var episode = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                Name = "第 3 集",
+                IndexNumber = 3,
+                ParentIndexNumber = 1,
+                ProductionYear = 2025
+            };
+            Assert.Equal("第 3 集 (2025) S01E03", DanmakuMatchRules.MatchFileName(episode));
+            Assert.Equal("所属剧 (2020) S01E03", DanmakuMatchRules.MatchFileName(episode, 2020, "所属剧"));
+
+            // 已有剧名时以条目自己的剧名为准，外部剧名不改写它。
+            var named = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "原名",
+                Name = "第 3 集",
+                IndexNumber = 3,
+                ParentIndexNumber = 1
+            };
+            Assert.Equal("原名 S01E03", DanmakuMatchRules.MatchFileName(named, null, "别的剧名"));
+
+            // 电影没有所属剧，外部剧名不参与。
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试电影", ProductionYear = 2024 };
+            Assert.Equal("测试电影 (2024)", DanmakuMatchRules.MatchFileName(movie, null, "所属剧"));
+        });
+
         Test("弹幕：danmu_api 匹配结果核对显式集号", () =>
         {
             var episode = new EmbyItem

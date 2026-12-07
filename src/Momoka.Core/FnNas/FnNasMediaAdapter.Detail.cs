@@ -16,6 +16,9 @@ public sealed partial class FnNasMediaAdapter
             throw new FnNasApiException("飞牛影视季详情缺少有效的父剧信息，无法读取剧集列表");
         item.SeriesId = season.SeriesId;
         item.SeasonName = season.Name;
+        // 单集详情可能只带季的 parent_guid 而没有 tv_title；借季条目上的剧名补回，
+        // 弹幕匹配与播放标题不再退化成用集名搜索。
+        if (!string.IsNullOrWhiteSpace(season.SeriesName)) item.SeriesName = season.SeriesName;
     }
 
     // 官方 0.9.8 的 JB hook 单独调用 person/list/:guid；最多读取实际展示的40名人员。
