@@ -218,9 +218,14 @@ internal static class DanmakuTests
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 Season 2"));
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 2nd Season"));
             Assert.Equal(3, DandanPlayMatching.SeasonNumber("测试作品 S3"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 (Season 2)"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 [S2]"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品（S2）"));
             Assert.Equal(12, DandanPlayMatching.SeasonNumber("测试作品 第十二季"));
             Assert.Equal(20, DandanPlayMatching.SeasonNumber("测试作品 第二十季"));
             Assert.Null(DandanPlayMatching.SeasonNumber("测试作品"));
+            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S01E05"));
+            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S2E05"));
             Assert.Null(DandanPlayMatching.SeasonNumber("86 -不存在的战区-"));
             Assert.Null(DandanPlayMatching.SeasonNumber(""));
         });
@@ -249,6 +254,47 @@ internal static class DanmakuTests
             var sequel = new DandanPlayEpisode(10856, "工作细胞 第二季(2021)【日番】from bilibili", "第1话 肿包");
             Assert.Equal(1, DanmakuMatchRules.Alternatives(sequelItem, [sequel], 0, 2021).Count);
             Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [sequel], 0, 2021).Count);
+        });
+
+        Test("弹幕：零弹幕兜底裸标题只认第一季，续季按同季标记与播出年核对", () =>
+        {
+            var sequelItem = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "工作细胞",
+                IndexNumber = 1,
+                ParentIndexNumber = 2,
+                ProductionYear = 2022
+            };
+            // 裸标题只认第一季，S02E01 不能挂到第一季的来源行。
+            var bare = new DandanPlayEpisode(10842, "工作细胞(2018)【日番】from bilibili", "第1话");
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelItem, [bare], 0, 2018).Count);
+
+            // 后续季允许晚于剧首播年，但不超过当前集的播出年。
+            var sequel2022 = new DandanPlayEpisode(10857, "工作细胞 第二季(2022)【日番】from bilibili", "第1话 肿包");
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(sequelItem, [sequel2022], 0, 2018).Count);
+            var sequel2023 = sequel2022 with { EpisodeId = 10858, AnimeTitle = "工作细胞 第二季(2023)【日番】from bilibili" };
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelItem, [sequel2023], 0, 2018).Count);
+
+            // 剧名本身带同季标记时，同季候选仍可共用裸标题比较。
+            var named = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "工作细胞 第二季",
+                IndexNumber = 1,
+                ParentIndexNumber = 2
+            };
+            var namedBare = new DandanPlayEpisode(10859, "工作细胞 第二季(2022)【日番】from bilibili", "第1话");
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(named, [namedBare], 0, 2018).Count);
+        });
+
+        Test("弹幕：零弹幕兜底按电影自身年份过滤同名不同年候选", () =>
+        {
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "工作细胞：细胞大作战", ProductionYear = 2024 };
+            var sameYear = new DandanPlayEpisode(3001, "工作细胞：细胞大作战(2024)【动画电影】from bilibili", "正片");
+            var otherYear = sameYear with { EpisodeId = 3002, AnimeTitle = "工作细胞：细胞大作战(2020)【动画电影】from bilibili" };
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(movie, [sameYear], 0, null).Count);
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(movie, [otherYear], 0, null).Count);
         });
 
         Test("弹弹play：签名按官方串联顺序，不含查询参数", () =>
@@ -358,6 +404,24 @@ internal static class DanmakuTests
             Assert.Null(DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
             var series = new EmbyItem { Type = EmbyItemType.Series, Name = "测试" };
             Assert.Null(DandanPlayMatching.UniqueTmdbMatch(series, [movieRow]));
+        });
+
+        Test("弹弹play：TMDB 候选按 AnimeId 归并平台行，不同作品不合并", () =>
+        {
+            var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "工作细胞", IndexNumber = 1, ParentIndexNumber = 1 };
+            var row = new DandanPlayEpisode(10842, "工作细胞(2018)【日番】from bilibili", "第1话", AnimeId: 975);
+            var mirror = row with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
+            Assert.Equal(row, DandanPlayMatching.UniqueTmdbMatch(item, [row, mirror]));
+
+            // 去标点归一化会把《工作细胞》与《工作细胞!!》并成同名；AnimeId 不同时必须拒绝合并。
+            var plain = row with { AnimeTitle = "工作细胞", AnimeId = 976 };
+            var excl = plain with { AnimeTitle = "工作细胞!!", AnimeId = 977 };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [plain, excl]));
+
+            // 缺失 AnimeId 的旧格式仍按完整标题分组，跨平台后缀不冒充同一行。
+            var untagged = row with { AnimeId = 0 };
+            var untaggedMirror = untagged with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [untagged, untaggedMirror]));
         });
 
         Test("弹弹play：TMDB 编号只从电影自身和所属剧读取，非法值不采用", () =>
@@ -1302,6 +1366,11 @@ internal static class DanmakuTests
             Assert.False(DanmakuMatchRules.Accepts(episode, null));
             Assert.Equal(22, DanmakuMatchRules.ExplicitEpisodeNumber("第22话 魔道争锋1"));
             Assert.Equal(1, DanmakuMatchRules.ExplicitEpisodeNumber("【youku】 第1集"));
+            Assert.Equal(5, DanmakuMatchRules.ExplicitEpisodeNumber("S01E05 标题"));
+            Assert.Equal(5, DanmakuMatchRules.ExplicitEpisodeNumber("s1e5 标题"));
+            Assert.False(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "测试", "S01E05 标题")));
+            episode.IndexNumber = 5;
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "测试", "S01E05 标题")));
             Assert.Null(DanmakuMatchRules.ExplicitEpisodeNumber("2020年"));
             var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试" };
             Assert.True(DanmakuMatchRules.Accepts(movie, new DandanPlayEpisode(1, "测试", "第22话")));

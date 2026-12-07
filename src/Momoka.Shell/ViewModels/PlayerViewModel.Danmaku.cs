@@ -266,7 +266,6 @@ public sealed partial class PlayerViewModel
     private async Task AutoMatchDanmakuAsync(EmbyItem item)
     {
         var context = CaptureInteraction();
-        if (DandanPlayMatching.Title(item).Trim().Length < 2) return;
         // 特别篇或集号缺失时不发含糊的自动请求；仍然可以从播放页手动搜索。
         if (!DanmakuMatchRules.CanAutoMatch(item))
         {
@@ -314,8 +313,9 @@ public sealed partial class PlayerViewModel
                     }
                     else dandanError = tmdbError;
                 }
-                // 没有编号、编号通道读取失败或候选不唯一时，保留原来的标题搜索。
-                if (dandanMatch is null)
+                // 没有编号、编号通道读取失败或候选不唯一时，保留原来的标题搜索；
+                // 单字片名仍可走编号通道和 danmu_api 文件名匹配，但不发含糊的标题搜索。
+                if (dandanMatch is null && title.Trim().Length >= 2)
                 {
                     var (byTitle, titleError) = await SearchSourceAsync(title, episode, null, null,
                         DanmakuSource.DandanPlay, token).ConfigureAwait(true);

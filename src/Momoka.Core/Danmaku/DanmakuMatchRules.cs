@@ -14,6 +14,9 @@ public static class DanmakuMatchRules
     private static readonly Regex LatinEpisode = new(@"(?:^|[\s\[【(（])(?:EP?|Episode)\s*(\d{1,6})(?=$|[\s\]】)）.,，。:：-])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex SeasonEpisode = new(@"(?:^|[^0-9A-Za-z])S\d{1,2}\s*E(\d{1,6})(?=$|[^0-9])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex PlatformSuffix = new(@"\s*from\s+\S+\s*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -61,6 +64,7 @@ public static class DanmakuMatchRules
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
         var match = ChineseEpisode.Match(title);
+        if (!match.Success) match = SeasonEpisode.Match(title);
         if (!match.Success) match = LatinEpisode.Match(title);
         return match.Success
             && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
@@ -83,16 +87,31 @@ public static class DanmakuMatchRules
             ? year : null;
     }
 
-    /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同名同季才算可替换的候选。</summary>
+    /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同作品同季才算可替换的候选。</summary>
     public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear)
     {
-        if (WorkYear(candidate.AnimeTitle) is { } year && seriesYear is > 0 && year != seriesYear.Value) return false;
+        var season = item.ParentIndexNumber ?? 0;
+        var sequel = item.Type == EmbyItemType.Episode && season > 1;
+        // 电影没有所属剧，按条目自己的年份核对；续季首播晚于第 1 季，不能用剧首播年精确拒绝。
+        var referenceYear = item.Type == EmbyItemType.Movie ? item.ProductionYear : seriesYear;
+        if (WorkYear(candidate.AnimeTitle) is { } year && referenceYear is > 0)
+        {
+            if (sequel)
+            {
+                // 续季候选落在从剧首播年到当前集播出年的范围内；缺集年份时只卡下界。
+                var upper = item.ProductionYear is > 0 && item.ProductionYear >= referenceYear
+                    ? item.ProductionYear.Value : int.MaxValue;
+                if (year < referenceYear.Value || year > upper) return false;
+            }
+            else if (year != referenceYear.Value) return false;
+        }
+
         var work = WorkTitle(candidate.AnimeTitle);
         if (work.Length == 0) return false;
         var series = DandanPlayMatching.Title(item);
-        if (Normalize(work) == Normalize(series)) return true;
-        var season = item.ParentIndexNumber;
-        if (season is not > 1) return false;
+        if (Normalize(work) == Normalize(series))
+            return !sequel || DandanPlayMatching.SeasonNumber(series) == season;
+        if (!sequel) return false;
         return DandanPlayMatching.TrySplitSeason(work, out var baseTitle, out var candidateSeason)
             && candidateSeason == season
             && Normalize(baseTitle) == Normalize(series);

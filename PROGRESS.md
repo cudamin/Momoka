@@ -18138,3 +18138,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **追加验收测试（2026-12-07）。** 补上批次 1 剩余覆盖：`BackendLifecycleTests` 钉住启动脚本清单参与同窗换片签名（同清单换集名仍可复用，少弹幕脚本或没有 `scripts` 必须重开）；`DanmakuLoadOwnershipTests` 钉住新序号已到 2 后迟到的 1 不回退、不重推；Lua 夹具补单行区域（64 号字、25% 区域）滚动/顶/底共用唯一轨道，以及满屏 11 行时顶/底各 `floor(rows/5)=2` 行、滚动占中间 3–9 行的原比例。`tools/test-danmaku.py` 新增 `--startup-late` 模式：在脚本启动前把 `path` 与 `idle-active=false` 注入 stub，核对启动兜底补发 `momoka-danmaku-ready 1` 且仍能接收并渲染传输；HEAD 旧 Lua 跑同一用例失败（`startup fallback did not claim the already open file`），证明用例能识别旧缺陷。本轮实际结果：主测试 5763/5763、弹幕专项 121/121、`danmaku-fixture` 82/82、Lua 46/46、晚装载 1/1；文档链接 232 文件、命令语法 171 块、6 个变更路径格式与 `git diff --check` 均通过。
 - **闸门 1 既有红项。** `tools/quality.ps1` 6/9：全方案构建在本批未触碰的 `Momoka.HomeDirectoryTests` 生成夹具处失败（`HomePage.Release` 调用的 `ResumeLibraryPosters` 没有空实现）；`dotnet format whitespace` 在未改动的 `ShellNavigationProbe.MusicModes.cs` 第 163 行失败；架构项因产品构建失败未自动执行，已按专项入口手动跑通 7/7。其余脚本、文档链接、文档命令、报告凭据、重复率（0.37%）与差异检查通过。上述两项与工作树差异无关，未在批次 1 内修改。
 - **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 2–4 待后续继续。
+
+## 2026-12-07 弹幕批次 2：自动识别核心纠错（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 1 提交 `cc40cb6` 之上继续。按用户方案只做批次 2：danmu_api 零弹幕兜底续季串季与电影年份、单字片名早退、季号/集号正则与 `UniqueTmdbMatch` 分组键；批次 3–4 未开始。
+- **改动。** `DanmakuMatchRules.SameWork`：裸标题只认第 1 季（剧名自带同季标记时例外），续季必须有同季标记；电影用自身 `ProductionYear` 精确核对，续季候选用剧首播年到当前集播出年的范围核对。`AutoMatchDanmakuAsync` 删除单字片名全局早退，只在实际回退弹弹play 标题搜索前要求片名至少 2 个字符，让单字片名继续走 TMDB 编号与 danmu_api 文件名通道。`DandanPlayMatching`：英文季标记边界补中英文括号，识别 `(Season 2)`、`[S2]`；`UniqueTmdbMatch` 优先按 `AnimeId` 归并同作品平台行，缺失编号才退回完整标题；`ExplicitEpisodeNumber` 新增 `S01E05` 形式。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5766/5766；`danmaku-fixture` 85/85；`Momoka.DanmakuPerformanceTests` 127/127（新增单字片名 TMDB、danmu_api 文件名、无编号不发标题搜索三例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：S02 裸标题候选拒绝、同季标记接受、续季晚年份接受且超出当前集年份拒绝、电影同名不同年过滤、括号季标记正反例、AnimeId 平台行归并/不同作品拒绝合并、`S01E05` 集号冲突与匹配。
+- **静态检查。** 本次修改的 5 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件 0 断链、命令语法 171 块 0 问题、8 个变更路径行尾/BOM/空白、报告凭据 0 命中与 `git diff --check` 均通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 3–4 待后续继续。

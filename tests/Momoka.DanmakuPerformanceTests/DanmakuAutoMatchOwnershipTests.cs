@@ -220,6 +220,58 @@ internal static class DanmakuAutoMatchOwnershipTests
             Assert.True(vm.Fetched);
             Assert.Equal(2, vm.Applied.Count);
         }));
+        Test("单字片名：电影仍按 TMDB 编号自动匹配", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.TmdbAnimeTitle = "Localized work";
+            transport.TmdbCommentCount = 3;
+            var item = new EmbyItem
+            {
+                Id = "movie",
+                Name = "她",
+                Type = EmbyItemType.Movie,
+                ProductionYear = 2013,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.True(vm.Fetched);
+            Assert.Equal(3, vm.Applied.Count);
+            Assert.Equal(1, transport.TmdbSearches.Count);
+            Assert.Equal(("209867", "1", ""), transport.TmdbSearches[0]);
+            Assert.Equal(0, transport.Calls.Count(r => r.Query.Contains("anime=", StringComparison.Ordinal)));
+        }));
+        Test("单字片名：danmu_api 仍按文件名自动匹配", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.InitialCount = 2;
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "第1集",
+                Type = EmbyItemType.Episode,
+                SeriesName = "K",
+                ParentIndexNumber = 1,
+                IndexNumber = 1,
+                ProductionYear = 2012
+            };
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal("K (2012) S01E01", transport.MatchFileName);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.True(vm.Fetched);
+            Assert.Equal(2, vm.Applied.Count);
+        }));
+        Test("单字片名：没有 TMDB 编号时不发弹弹play标题搜索", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            var item = new EmbyItem { Id = "movie", Name = "她", Type = EmbyItemType.Movie, ProductionYear = 2013 };
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.False(vm.Fetched);
+            Assert.Equal(0, transport.TmdbSearches.Count);
+            Assert.Equal(0, transport.Calls.Count(r => r.Path == "/api/v2/search/episodes"));
+        }));
         Test("Q-016 手动搜索官方：电影按 TMDB 编号和集数，不再发标题", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
