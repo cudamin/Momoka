@@ -523,6 +523,10 @@ public sealed partial class PlayerViewModel
     /// <summary>
     /// Fetches the series row behind an episode. Emby's episode records usually carry no genres of
     /// their own, so without this the anime shader rule would never fire on a TV show.
+    /// <para>
+    /// <c>ProviderIds</c> rides along because 弹幕自动匹配 reads the show's TMDB 编号 from this row;
+    /// the episode's own ProviderIds are that episode's ids and cannot stand in for the series.
+    /// </para>
     /// </summary>
     private async Task<EmbyItem?> ResolveSeriesAsync(EmbyItem item, EmbySessionScope scope, CancellationToken cancellationToken)
     {
@@ -531,7 +535,7 @@ public sealed partial class PlayerViewModel
         try
         {
             return await scope
-                .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId!, token, EmbyFields.Browse), cancellationToken)
+                .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId!, token, EmbyFields.Browse + ",ProviderIds"), cancellationToken)
                 .ConfigureAwait(true);
         }
         catch (OperationCanceledException) { throw; }

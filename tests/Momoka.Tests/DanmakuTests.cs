@@ -295,6 +295,126 @@ internal static class DanmakuTests
             Assert.DoesNotContain("fixture-secret", request.Uri.AbsoluteUri);
         }));
 
+        Test("弹弹play：TMDB 编号搜索只带编号与类型，标题可为空", () => InFixture(fixture =>
+        {
+            fixture.Transport.Response = _ => Reply(Search);
+            var tv = fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(21832, IsMovie: false), "6")
+                .GetAwaiter().GetResult();
+            Assert.Equal(2, tv.Episodes.Count);
+            var request = fixture.Transport.Requests.Single();
+            Assert.Equal("/api/v2/search/episodes", request.Uri.AbsolutePath);
+            Assert.Contains("tmdbId=21832", request.Uri.Query);
+            Assert.Contains("tmdbIdType=0", request.Uri.Query);
+            Assert.Contains("&episode=6", request.Uri.Query);
+            Assert.DoesNotContain("anime=", request.Uri.Query);
+            Assert.Equal("fixture-app", request.Headers["X-AppId"]);
+            Assert.Equal(DandanPlayClient.Signature("fixture-app", "fixture-secret",
+                fixture.Now.ToUnixTimeSeconds(), request.Uri.AbsolutePath), request.Headers["X-Signature"]);
+
+            fixture.Transport.Requests.Clear();
+            fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(21832, IsMovie: true), null).GetAwaiter().GetResult();
+            var movie = fixture.Transport.Requests.Single();
+            Assert.Contains("tmdbIdType=1", movie.Uri.Query);
+            Assert.DoesNotContain("episode=", movie.Uri.Query);
+
+            Assert.Throws<DandanPlayException>(() =>
+                fixture.Client.SearchByTmdbAsync(new DandanPlayTmdbId(0, IsMovie: false), null).GetAwaiter().GetResult());
+            Assert.Equal(1, fixture.Transport.Requests.Count);
+        }));
+
+        Test("弹弹play：TMDB 编号接受不同译名，续季仍按季标记核对", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            var localized = new DandanPlayEpisode(192490006, "Frieren - Beyond Journey's End", "第6话");
+            Assert.Equal(localized, DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized], hasMore: true));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { EpisodeId = 2 }]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized, localized with { AnimeTitle = "另一个作品" }]));
+            item.ParentIndexNumber = 2;
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [localized]));
+            var sequel = localized with { AnimeTitle = "葬送的芙莉莲 第二季" };
+            Assert.Equal(sequel, DandanPlayMatching.UniqueTmdbMatch(item,
+                [localized with { AnimeTitle = "第一季" }, sequel]));
+            var inconsistent = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲 第二季",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(inconsistent, [sequel]));
+            var special = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "测试", IndexNumber = 1, ParentIndexNumber = 0 };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(special, [localized]));
+
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试电影" };
+            var movieRow = new DandanPlayEpisode(42, "Test Movie", "正片");
+            Assert.Equal(movieRow, DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow]));
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
+            var series = new EmbyItem { Type = EmbyItemType.Series, Name = "测试" };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(series, [movieRow]));
+        });
+
+        Test("弹弹play：TMDB 编号只从电影自身和所属剧读取，非法值不采用", () =>
+        {
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, ProviderIds = { ["tmdb"] = "21832" } };
+            Assert.Equal(new DandanPlayTmdbId(21832, true), DandanPlayMatching.MovieTmdb(movie));
+            Assert.Null(DandanPlayMatching.SeriesTmdb(movie));
+
+            var series = new EmbyItem { Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "12345" } };
+            Assert.Equal(new DandanPlayTmdbId(12345, false), DandanPlayMatching.SeriesTmdb(series));
+            Assert.Null(DandanPlayMatching.MovieTmdb(series));
+
+            var episode = new EmbyItem { Type = EmbyItemType.Episode, ProviderIds = { ["Tmdb"] = "999" } };
+            Assert.Null(DandanPlayMatching.MovieTmdb(episode));
+            Assert.Null(DandanPlayMatching.SeriesTmdb(episode));
+
+            foreach (var value in new[] { "0", "-5", "abc", "", "21832.0", "99999999999" })
+            {
+                movie.ProviderIds.Clear();
+                movie.ProviderIds["Tmdb"] = value;
+                Assert.Null(DandanPlayMatching.MovieTmdb(movie));
+            }
+        });
+
+        Test("弹弹play：TMDB 编号通道搜索、匹配和读取弹幕可走完整流程", () => InFixture(fixture =>
+        {
+            var searches = 0;
+            fixture.Transport.Response = request =>
+            {
+                if (request.Uri.AbsolutePath == "/api/v2/search/episodes")
+                {
+                    searches++;
+                    return Reply("""{"success":true,"errorCode":0,"hasMore":false,"animes":[{"animeTitle":"Frieren - Beyond Journey's End","episodes":[{"episodeId":192490006,"episodeTitle":"第6话 送葬"}]}]}""");
+                }
+                return Reply(Comments);
+            };
+            var series = new EmbyItem { Type = EmbyItemType.Series, ProviderIds = { ["Tmdb"] = "209867" } };
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "葬送的芙莉莲",
+                IndexNumber = 6,
+                ParentIndexNumber = 1
+            };
+            var tmdb = DandanPlayMatching.SeriesTmdb(series);
+            Assert.NotNull(tmdb);
+            var search = fixture.Client.SearchByTmdbAsync(tmdb!.Value, "6").GetAwaiter().GetResult();
+            var match = DandanPlayMatching.UniqueTmdbMatch(item, search.Episodes, search.HasMore);
+            Assert.Equal(192490006L, match!.EpisodeId);
+            var comments = fixture.Client.GetCommentsAsync(match.EpisodeId, false).GetAwaiter().GetResult();
+            Assert.Equal(3, comments.Count);
+            Assert.Equal(1, searches);
+            Assert.Equal(2, fixture.Transport.Requests.Count);
+            Assert.Contains("tmdbId=209867", fixture.Transport.Requests[0].Uri.Query);
+            Assert.Equal("/api/v2/comment/192490006", fixture.Transport.Requests[1].Uri.AbsolutePath);
+        }));
+
         Test("弹弹play：官方截断或本地上限都不把不完整候选认作唯一", () => InFixture(fixture =>
         {
             fixture.Transport.Response = _ => Reply("""{"success":true,"hasMore":true,"animes":[{"animeTitle":"测试作品","episodes":[{"episodeId":230001,"episodeTitle":"第1话"}]}]}""");

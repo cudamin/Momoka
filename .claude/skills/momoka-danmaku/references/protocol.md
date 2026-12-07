@@ -21,13 +21,15 @@ X-Signature: base64(SHA256(appId + timestamp + path + appSecret))
 
 | 用途 | 请求 | 是否签名 | 重定向 | 缓存 |
 | --- | --- | --- | --- | --- |
-| 搜索剧集 | `GET /api/v2/search/episodes?anime=<title>&v2=true[&episode=N]` | 是 | 不跟随 | 2 小时 |
+| 搜索剧集 | `GET /api/v2/search/episodes?anime=<title>&v2=true[&episode=N]`；可按 `tmdbId=<id>&tmdbIdType=<0|1>` 搜 | 是 | 不跟随 | 2 小时 |
 | 获取弹幕 | `GET /api/v2/comment/{episodeId}?withRelated=<true|false>&chConvert=0` | 是 | 允许最多 3 次，仅限官方 HTTPS 子域 | 2 小时 |
 | 发送应用弹幕 | `POST /api/v2/comment/{episodeId}/app` | 是 | 不跟随 | 请求派发后删缓存 |
 
 ### 搜索
 
 - `title` 去空白后要求 2–120 字符；`episode` 留空表示全部，否则必须是 1–6 位正整数。
+- 官方还支持按 TMDB 编号检索：`tmdbId` 为正整数，`tmdbIdType` 为 0（电视剧，默认）或 1（电影）。此时可只传编号、不传 `anime`，返回该编号的关联作品（可能有多个）；同时传标题时官方会先按标题搜索再过滤编号，客户端不使用这种组合。
+- 自动匹配优先走编号通道：电影取条目自身的 TMDB 编号，单集取所属剧的编号并附当前集号。编号通道无结果、读取失败或不能唯一确认时，才回退到 `anime` 标题与集号搜索。
 - 响应结构：
 
 ```json
@@ -134,7 +136,7 @@ X-Signature: base64(SHA256(appId + timestamp + path + appSecret))
 ## 未覆盖
 
 - 没有真实服务的长稳监控、额度耗尽演练或主库写入验证。
-- 官方来源没有视频文件哈希识别；自动匹配按媒体元数据标题搜索。danmu_api 的 `fileName` 自动匹配另见对应参考，同样不读取视频字节来算哈希。
+- 官方来源没有视频文件哈希识别；自动匹配优先使用媒体元数据里的 TMDB 编号（电影用自身、单集用所属剧），没有编号或对不上时按标题搜索。danmu_api 的 `fileName` 自动匹配另见对应参考，同样不读取视频字节来算哈希。
 - 没有关注、观看历史、用户 OAuth 或跨设备同步。
 - 没有高级脚本弹幕、弹幕举报、删除或编辑。
 - 公开文档与 Swagger 可能滞后；新增接口前先以官方文档和开发者中心核对，再写测试固定本地行为。

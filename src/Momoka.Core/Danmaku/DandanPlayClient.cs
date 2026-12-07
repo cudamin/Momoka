@@ -60,13 +60,38 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
     {
         title = title.Trim();
         if (title.Length is < 2 or > 120) throw new DandanPlayException("请输入 2～120 个字符的作品名称。");
+        return await SearchCoreAsync(title, episode, source, tmdb: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 按 TMDB 编号搜索关联剧集。编号已经确认作品，不混入标题搜索；只在官方弹弹play 来源使用，
+    /// 本地化译名与弹弹play 作品名对不上时这条通道仍能识别。
+    /// </summary>
+    public Task<DandanPlaySearchResult> SearchByTmdbAsync(DandanPlayTmdbId tmdb, string? episode,
+        CancellationToken cancellationToken = default)
+    {
+        if (tmdb.Id <= 0) throw new DandanPlayException("TMDB 编号无效。");
+        return SearchCoreAsync("", episode, DanmakuSource.DandanPlay, tmdb, cancellationToken);
+    }
+
+    private async Task<DandanPlaySearchResult> SearchCoreAsync(string title, string? episode, DanmakuSource source,
+        DandanPlayTmdbId? tmdb, CancellationToken cancellationToken)
+    {
         if (episode is { Length: > 0 } && (episode.Length > 6 || !episode.All(char.IsAsciiDigit)
             || !int.TryParse(episode, out var episodeNumber) || episodeNumber <= 0))
             throw new DandanPlayException("集数必须是正整数，留空可搜索全部剧集。");
         using var operation = BeginOperation(cancellationToken);
         cancellationToken = operation.Token;
-        var path = "/api/v2/search/episodes?anime=" + Uri.EscapeDataString(title) + "&v2=true";
-        if (!string.IsNullOrEmpty(episode)) path += "&episode=" + Uri.EscapeDataString(episode);
+        var parameters = new List<string>(4);
+        if (title.Length > 0) parameters.Add("anime=" + Uri.EscapeDataString(title));
+        if (tmdb is { } identity)
+        {
+            parameters.Add("tmdbId=" + identity.Id.ToString(CultureInfo.InvariantCulture));
+            parameters.Add("tmdbIdType=" + identity.Type.ToString(CultureInfo.InvariantCulture));
+        }
+        parameters.Add("v2=true");
+        if (!string.IsNullOrEmpty(episode)) parameters.Add("episode=" + Uri.EscapeDataString(episode));
+        var path = "/api/v2/search/episodes?" + string.Join('&', parameters);
         using var document = await GetAsync(path, comments: false, source, cancellationToken).ConfigureAwait(false);
         var result = new List<DandanPlayEpisode>();
         if (!document.RootElement.TryGetProperty("animes", out var animes) || animes.ValueKind != JsonValueKind.Array)

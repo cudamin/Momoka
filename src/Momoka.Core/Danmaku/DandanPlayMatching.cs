@@ -6,8 +6,15 @@ using Momoka.Emby;
 
 namespace Momoka.Danmaku;
 
+/// <summary>弹弹play 搜索用的 TMDB 编号；<see cref="Type"/> 对应官方 <c>tmdbIdType</c>（0 电视剧，1 电影）。</summary>
+public readonly record struct DandanPlayTmdbId(int Id, bool IsMovie)
+{
+    public int Type => IsMovie ? 1 : 0;
+}
+
 /// <summary>
-/// 标题搜索不等于文件识别。只自动接受唯一的精确标题；续季按标题里的季标记核对，特别篇留给手动选择。
+/// 标题搜索不等于文件识别。优先用 TMDB 编号确认作品；按标题搜索时只自动接受唯一的精确标题，
+/// 续季按标题里的季标记核对，特别篇留给手动选择。
 /// </summary>
 public static class DandanPlayMatching
 {
@@ -31,6 +38,51 @@ public static class DandanPlayMatching
     public static string? EpisodeNumber(EmbyItem item) => item.Type == EmbyItemType.Episode
         && item.ParentIndexNumber is not 0 && item.IndexNumber is > 0
             ? item.IndexNumber.Value.ToString(CultureInfo.InvariantCulture) : null;
+
+    /// <summary>电影条目自己的 TMDB 编号；单集的 ProviderIds 只有这一集自己的编号，不能拿来搜剧。</summary>
+    public static DandanPlayTmdbId? MovieTmdb(EmbyItem item) =>
+        item.Type == EmbyItemType.Movie ? ReadTmdb(item, isMovie: true) : null;
+
+    /// <summary>剧集条目的 TMDB 编号，给这部剧各季的单集共用。</summary>
+    public static DandanPlayTmdbId? SeriesTmdb(EmbyItem item) =>
+        item.Type == EmbyItemType.Series ? ReadTmdb(item, isMovie: false) : null;
+
+    private static DandanPlayTmdbId? ReadTmdb(EmbyItem item, bool isMovie)
+    {
+        // 字典比较器不由这里决定（服务器大小写可能不同），逐项忽略大小写找。
+        var value = item.ProviderIds
+            .FirstOrDefault(pair => string.Equals(pair.Key, "Tmdb", StringComparison.OrdinalIgnoreCase)).Value;
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? new(id, isMovie) : null;
+    }
+
+    /// <summary>
+    /// TMDB 编号已经确认作品，标题不同（本地化译名）也接受；候选仍须唯一。续季只认带同季标记的结果，
+    /// 裸标题仍只认第一季，避免 S02E06 悄悄挂到第一季第六集。特别篇不走自动匹配。
+    /// </summary>
+    public static DandanPlayEpisode? UniqueTmdbMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates,
+        bool hasMore = false)
+    {
+        if (hasMore) return null;
+        if (item.Type is not (EmbyItemType.Episode or EmbyItemType.Movie)) return null;
+        var season = item.ParentIndexNumber ?? 0;
+        if (item.Type == EmbyItemType.Episode)
+        {
+            if (season < 1 || item.IndexNumber is not > 0) return null;
+            if (SeasonNumber(Title(item)) is { } titledSeason && titledSeason != season) return null;
+        }
+
+        var groups = candidates
+            .Where(candidate => item.Type != EmbyItemType.Episode || SeasonAgrees(candidate.AnimeTitle, season))
+            .GroupBy(candidate => Normalize(candidate.AnimeTitle))
+            .ToArray();
+        if (groups.Length != 1) return null;
+        var episodes = groups[0].Select(candidate => candidate.EpisodeId).Distinct().ToArray();
+        return episodes.Length == 1 ? groups[0].First() : null;
+    }
+
+    private static bool SeasonAgrees(string title, int season) =>
+        SeasonNumber(title) is { } candidate ? candidate == season : season == 1;
 
     public static DandanPlayEpisode? UniqueMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates, bool hasMore = false)
     {

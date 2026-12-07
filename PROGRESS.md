@@ -1,3 +1,9 @@
+## 2026-12-07 弹弹play 自动匹配优先 TMDB 编号
+
+- **范围。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/feat-dandanplay-tmdb-id-sCRds0`，分支 `feat-dandanplay-tmdb-id-sCRds0`，基线 `dc78c33`。弹弹play 搜索新增官方 `tmdbId`/`tmdbIdType`（0 电视剧、1 电影）通道：电影取条目自身 `ProviderIds`，单集取所属剧编号并附当前集号；编号无结果、读取失败或不能唯一确认时回退原有标题搜索。`UniqueTmdbMatch` 接受译名不同但唯一的作品，续季仍按季标记核对，裸标题只认第一季。手动搜索不变。
+- **测试。** Shell x64 Release 与主测试 Release 编译均为 0 警告、0 错误；`danmaku-fixture` 79/79（新增 4 项：请求参数、TMDB 编号提取、TMDB 唯一匹配、编号通道读取弹幕流程）。弹幕自动匹配专项 106/106，新增 4 项走真实 `AutoMatchDanmakuAsync`：电影编号、单集所属剧编号、无父条目回读 `ProviderIds`、编号候选季标记不匹配时回退标题；原有 Q-014/Q-015 保持通过。来源边界 24/24，架构 7/7。`check-docs`、`check-doc-commands`、`check-diff`、`git diff --check`、报告凭据检查（0 可疑值）与本次修改文件的空白校验通过。
+- **保留与待验。** 全方案 `dotnet format whitespace` 仍在未改动的 `src/Momoka.Shell/ShellNavigationProbe.MusicModes.cs` 报既有空格违例（最后修改 `cf8fc40`），非本次引入；未连接真实弹弹play 与真实 TMDB 关联数据，未验证官方额度、真实译名、播放窗口、探针或发布。批次 215 保留待统一验证。
+
 ## 2026-12-07 叠轮播媒体库返回封面恢复（已合入本地 master，待统一验证）
 
 - **范围。** 工作树 `C:/Users/89400/.codex/worktrees/260e/Momoka`，分支 `codex/home-library-cover-return`，基线 `e3f0ebd`。主页 Loaded 在摆好轮播媒体库后，给当前已实现库卡恢复图片需求；卡片 Loaded 重新认领持有权，旧回收容器迟到释放不能清空正在显示的封面。保留货架、卡片、轮播对象及原有图片缓存。
