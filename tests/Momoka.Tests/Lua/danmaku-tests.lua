@@ -7,6 +7,7 @@ local function require_true(value, message) if not value then error(message or '
 local function fire(name) for _, callback in ipairs(fixture_events[name] or {}) do callback({event = name}) end end
 local function call(name, ...) fixture_messages[name](...) end
 local function restart()
+    fixture_clock = 0
     fixture_properties = {pause = false, ['time-pos'] = 0}
     fixture_canvas = {1280, 720}
     fixture_commands = {}
@@ -600,5 +601,168 @@ check('same-file clear and replacement preserve compensated time while old data 
     require_true(#comments==0 and #layout==0 and overlay.removed and not timer.enabled, 'clear retains the old library')
     load({comment(0,'替换来源')}, {show=true,speedSyncPlayback=false}, 3)
     require_true(math.abs(visible_x()-before)<0.01, 'same-file clear rewinds playback-rate history')
+end)
+local function change_property(name, value)
+    fixture_properties[name] = value
+    local observer = fixture_observers[name]
+    require_true(type(observer) == 'function', 'property is not observed: ' .. name)
+    observer(name, value)
+end
+local function exact_scroll_x(position)
+    local entry = layout[1]
+    return overlay.res_x - (motion_time(position) - entry.start) * (overlay.res_x + entry.width) / entry.duration
+end
+local function advance_frame(now, position)
+    fixture_clock = now
+    if position ~= nil then fixture_properties['time-pos'] = position end
+    timer.callback()
+    return visible_x()
+end
+check('60 Hz scroll advances on every frame between 24 fps media clock samples without reversing', function()
+    restart(); load({comment(0, '连续移动')})
+    local previous = visible_x()
+    for frame = 1, 30 do
+        local now = frame / 60
+        local position = math.floor(now * 24 + 0.000001) / 24
+        local current = advance_frame(now, position)
+        require_true(current and current < previous - 0.01,
+            'scroll stalled or moved backwards at display frame ' .. frame)
+        previous = current
+    end
+end)
+check('scroll interpolation survives one tenth second between media samples', function()
+    restart(); load({comment(0, '稀疏时钟')})
+    local previous = visible_x()
+    for frame = 1, 30 do
+        local now = frame / 60
+        local position = math.floor(now * 10 + 0.000001) / 10
+        local current = advance_frame(now, position)
+        require_true(current and current < previous - 0.01,
+            'sparse media sample stalled or reversed scrolling at display frame ' .. frame)
+        previous = current
+    end
+end)
+for _, property in ipairs({'pause', 'paused-for-cache', 'core-idle'}) do
+check(property .. ' freezes the motion clock and resumes without charging the stopped interval', function()
+    restart(); load({comment(0, '冻结恢复')})
+    advance_frame(0.05, 0)
+    change_property(property, true)
+    local stopped = visible_x()
+    require_true(not timer.enabled, property .. ' leaves the animation timer running')
+    advance_frame(2.05, 0)
+    require_true(math.abs(visible_x() - stopped) < 0.01, property .. ' allows wall time to move a comment')
+    change_property(property, false)
+    require_true(timer.enabled, property .. ' does not resume the animation timer')
+    local resumed = visible_x()
+    local current = advance_frame(2.05 + 1 / 60, 0)
+    require_true(current < resumed - 0.01 and resumed - current < 10,
+        property .. ' resumes with a stopped-time jump or no movement')
+end)
+end
+check('seek and playback restart anchor scrolling to the selected media position', function()
+    restart(); load({comment(0, '重新定位')})
+    advance_frame(0.1, 0.08)
+    fixture_properties['time-pos'] = 3.5; fire('seek')
+    require_true(math.abs(visible_x() - exact_scroll_x(3.5)) < 0.02, 'forward seek retained interpolation debt')
+    fixture_clock = 1; fixture_properties['time-pos'] = 0.5; fire('seek')
+    require_true(math.abs(visible_x() - exact_scroll_x(0.5)) < 0.02, 'backward seek retained later motion')
+    advance_frame(1.05, 0.5)
+    fixture_clock = 2; fixture_properties['time-pos'] = 1.5; fire('playback-restart')
+    require_true(math.abs(visible_x() - exact_scroll_x(1.5)) < 0.02, 'playback restart retained a stale clock anchor')
+    change_property('pause', true)
+    fixture_properties['time-pos'] = 2.5; fire('seek')
+    require_true(math.abs(visible_x() - exact_scroll_x(2.5)) < 0.02, 'paused seek did not render its exact position')
+end)
+check('playback speed changes keep interpolated positions continuous in both synchronization modes', function()
+    for _, synchronized in ipairs({true, false}) do
+        restart(); fixture_properties.speed = 1
+        load({comment(0, '变速平滑')}, {show = true, speedSyncPlayback = synchronized})
+        local before = advance_frame(0.02, 0)
+        change_property('speed', 2)
+        require_true(math.abs(visible_x() - before) < 0.02, 'speed change jumped an interpolated comment')
+        local after = advance_frame(0.02 + 1 / 60, 0)
+        local first = layout[1]
+        local expected = (overlay.res_x + first.width) / first.duration / 60 * (synchronized and 2 or 1)
+        require_true(math.abs((before - after) - expected) < 0.05,
+            'interpolation applied the playback speed incorrectly for sync=' .. tostring(synchronized))
+    end
+end)
+check('end and new file discard the preceding interpolated motion owner', function()
+    restart(); load({comment(0, '旧片时钟')})
+    advance_frame(0.1, 0.08)
+    fire('end-file')
+    require_true(overlay.removed and not timer.enabled, 'end-file retains interpolated drawing')
+    fixture_clock = 3
+    fixture_properties['time-pos'] = 0
+    fire('start-file'); fire('file-loaded')
+    load({comment(0, '新片时钟')})
+    require_true(math.abs(visible_x() - exact_scroll_x(0)) < 0.02, 'new file retained the old interpolation anchor')
+    local previous = visible_x()
+    require_true(advance_frame(3 + 1 / 60, 0) < previous - 0.01, 'new file cannot start smooth movement')
+end)
+check('animation cadence follows the display refresh rate with safe defaults and a 144 Hz ceiling', function()
+    restart(); load({comment(0, '刷新率')})
+    local cases = {
+        {display = 60, estimated = 120, expected = 60},
+        {display = 120, estimated = 60, expected = 120},
+        {display = 144, expected = 144},
+        {display = 240, expected = 144},
+        {display = 0, estimated = 120, expected = 120},
+        {display = -1, estimated = 0, expected = 60},
+        {display = math.huge, estimated = 0 / 0, expected = 60},
+        {expected = 60},
+    }
+    for index, entry in ipairs(cases) do
+        fixture_properties['display-fps'], fixture_properties['estimated-display-fps'] = entry.display, entry.estimated
+        change_property('estimated-display-fps', entry.estimated)
+        change_property('display-fps', entry.display)
+        require_true(math.abs(timer.timeout - 1 / entry.expected) < 0.000001,
+            'wrong refresh interval for display case ' .. index)
+        require_true(timer.enabled, 'changing display refresh rate stopped active animation')
+    end
+end)
+check('missing media samples stop extrapolation after a quarter second and recover without reversing', function()
+    restart(); load({comment(0, '缺采样边界')})
+    local previous = visible_x()
+    for frame = 1, 15 do
+        local current = advance_frame(frame / 60, 0)
+        require_true(current <= previous, 'missing media samples moved a comment backwards')
+        previous = current
+    end
+    local bounded = visible_x()
+    require_true(math.abs(bounded - exact_scroll_x(0.25)) < 0.02, 'extrapolation did not stop at its lead limit')
+    for _, now in ipairs({0.5, 1, 2}) do
+        require_true(math.abs(advance_frame(now, 0) - bounded) < 0.01, 'unreported stall lets comments run away')
+    end
+    local recovering = advance_frame(2 + 1 / 60, 0.2)
+    require_true(recovering < bounded - 0.01, 'new media samples did not recover smooth movement')
+    require_true(advance_frame(2 + 2 / 60, 0.2) < recovering - 0.01, 'recovered clock stalled between samples')
+end)
+check('same-file appearance and replacement transfers retain an interpolated position between media samples', function()
+    for _, synchronized in ipairs({true, false}) do
+        restart(); load({comment(0, '重传保持')}, {show = true, speedSyncPlayback = synchronized})
+        local before = advance_frame(0.05, 0)
+        load({comment(0, '重传保持')}, {show = true, speedSyncPlayback = synchronized, opacity = 35}, 2)
+        require_true(math.abs(visible_x() - before) < 0.01, 'appearance transfer lost an interpolated position')
+        call('momoka-danmaku-clear', tostring(serial), '3')
+        load({comment(0, '重传保持')}, {show = true, speedSyncPlayback = synchronized}, 4)
+        require_true(math.abs(visible_x() - before) < 0.01, 'replacement transfer lost an interpolated position')
+        require_true(advance_frame(0.05 + 1 / 60, 0) < before - 0.01, 'replacement transfer cannot continue smooth movement')
+    end
+end)
+check('display refresh changes preserve a paused clock and resume at the new interval', function()
+    restart(); load({comment(0, '暂停刷新率')})
+    advance_frame(0.05, 0)
+    change_property('pause', true)
+    local stopped = visible_x()
+    fixture_clock = 2
+    change_property('display-fps', 120)
+    require_true(not timer.enabled and math.abs(timer.timeout - 1 / 120) < 0.000001,
+        'refresh update resumed a paused timer or lost the new interval')
+    require_true(math.abs(visible_x() - stopped) < 0.01, 'refresh update advanced a paused comment')
+    change_property('pause', false)
+    local resumed = visible_x()
+    require_true(timer.enabled and math.abs(timer.timeout - 1 / 120) < 0.000001)
+    require_true(advance_frame(2 + 1 / 120, 0) < resumed - 0.01, 'resumed clock ignored the display interval')
 end)
 fixture_native_command('script-message', 'fixture-result', utils.format_json(checks))

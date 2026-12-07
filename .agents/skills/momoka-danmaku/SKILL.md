@@ -78,6 +78,7 @@ metadata: {agent_created: true}
 - 两源都解析 `p/m`：模式只接受 1/4/5，时间 0–86400 秒且有限，颜色 24 位，去控制字符、文本最多 300 字符。宿主过滤后按 `begin → chunk(128 条) → commit` 传给 Lua；文件序号与传输序号拒绝迟到数据。
 - 进度条热力由 `DanmakuHeat` 从已加载弹幕本地算出，不受颜色、类型和屏蔽词影响，也不额外请求；快照在加载、发送、换片和时长变化时重建，集成页由 `PlayerPage.DanmakuHeat.cs` 画在滑杆之上、缓存之下，独占 uosc 不画。`ShowHeatmap` 默认开，随 `Show` 一起收起。
 - Lua 只做时间轴、轨道和 ASS OSD，不联网、不读媒体或凭据；不占用主/次字幕轨。外观共用 `MpvDanmaku.RenderOptions`；智能防挡指本地防重叠，屏蔽词是本机列表，不承诺人像遮罩、平台账号同步或高级脚本弹幕。
+- `Speed` 默认 1，缺字段与 `RestoreAppearance` 都回到 1；有效的已保存速度（如 0.6）仍保留。Lua 用 `mp.get_time()` 单调时钟在 `time-pos` 采样间插值，普通新采样逐步纠偏且不倒退，缺采样最多领先 250 ms。刷新优先 `display-fps`，其次 `estimated-display-fps`，无有效值回退 60 Hz，上限 144 Hz；暂停、缓冲与 `core-idle` 冻结，seek、playback-restart 与换片重锚，同片外观重传和替换保留时钟。确定性 Lua 回归覆盖运动与生命周期，不能替代实际播放观感验收。
 - 宿主负责发送校验、HTTP 与回执；`DanmakuInput` 只编辑草稿并回传消息。输入时播放快捷键让路，换片、换库及输入上下文变化隔离旧回执。临时隐藏保留恢复入口与偏好。升级 uosc 后检查 `main.lua` 仍实例化 `DanmakuInput`。
 
 ## 验证与维护

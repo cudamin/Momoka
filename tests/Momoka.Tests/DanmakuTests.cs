@@ -21,6 +21,27 @@ internal static class DanmakuTests
 #if DANMAKU_HEAT_RENDERING_FIXTURE
         DanmakuHeatRenderingTests.Register();
 #endif
+        Test("弹幕：新建、旧配置缺字段和恢复外观的默认速度为1，显式0.6仍保留", () =>
+        {
+            var defaults = new DanmakuSettings();
+            Assert.Equal(1d, defaults.Speed);
+            var missing = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
+            missing.Normalize();
+            Assert.Equal(1d, missing.Speed);
+            using var defaultOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(missing, 0));
+            Assert.Equal(1d, defaultOptions.RootElement.GetProperty("speed").GetDouble());
+
+            var saved = JsonSerializer.Deserialize<DanmakuSettings>("""{"Speed":0.6}""")!;
+            saved.Normalize();
+            Assert.Equal(0.6, saved.Speed);
+            using var savedOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+            Assert.Equal(0.6, savedOptions.RootElement.GetProperty("speed").GetDouble());
+            saved.RestoreAppearance();
+            Assert.Equal(1d, saved.Speed);
+            using var restoredOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+            Assert.Equal(1d, restoredOptions.RootElement.GetProperty("speed").GetDouble());
+        });
+
         Test("弹幕：新增外观字段从旧配置补齐，非法字体和档位不能进入渲染", () =>
         {
             var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"FontFamily":"bad\\\\font{tag}","BorderStyle":99,"DensityMode":-1}""")!;

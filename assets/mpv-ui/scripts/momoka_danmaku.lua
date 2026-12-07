@@ -13,6 +13,7 @@ local options = {show = false, opacity = 70, fontSize = 36, speed = 1, area = 50
 local width, height = 1280, 720
 local physical_height, planned_font, planned_area = 720, 36, 360
 local speed_segments, playback_speed = {}, 1
+local media_clock
 local maximum_duration = 16
 local timer, resize_timer, pending_resize
 local resize_quiet_seconds, resize_max_seconds = 0.15, 0.5
@@ -63,6 +64,43 @@ end
 
 local function current_speed()
     return clamp(mp.get_property_number('speed', 1), 0.01, 100, 1)
+end
+
+local function advancing()
+    return not mp.get_property_native('pause', false)
+        and not mp.get_property_native('paused-for-cache', false)
+        and not mp.get_property_native('core-idle', false)
+end
+
+local function media_position()
+    local sampled = mp.get_property_number('time-pos')
+    if not finite(sampled) then media_clock = nil; return nil end
+    local now, running, rate = mp.get_time(), advancing(), current_speed()
+    local clock = media_clock
+    local elapsed = clock and math.max(0, now - clock.at) or 0
+    -- time-pos is a discrete media sample, not a display animation clock. Interpolate
+    -- between samples; only a discontinuity may move an existing comment backwards.
+    if not clock or now < clock.at or sampled < clock.sampled - 0.001
+        or math.abs(sampled - clock.sampled) > math.max(0.25, elapsed * clock.rate + 0.125) then
+        media_clock = {sampled = sampled, position = sampled, at = now, rate = rate, running = running}
+        return sampled
+    end
+    local step = clock.running and elapsed * clock.rate or 0
+    local position = clock.position + step
+    if not running and sampled ~= clock.sampled then
+        -- Frame stepping and paused seeks must use the selected frame exactly.
+        position = sampled
+    elseif running and clock.running then
+        if sampled ~= clock.sampled then
+            -- Correct clock drift gradually, rather than snapping to each new video
+            -- sample and undoing the interpolation already shown on screen.
+            position = position + math.max(-step * 0.05, math.min(step * 0.05, sampled - position))
+        end
+        -- A missing buffering notification cannot let comments run ahead indefinitely.
+        position = math.max(clock.position, math.min(position, sampled + rate * 0.25))
+    end
+    clock.sampled, clock.position, clock.at, clock.rate, clock.running = sampled, position, now, rate, running
+    return position
 end
 
 local function motion_time(position)
@@ -277,7 +315,7 @@ local function lower_bound(time)
 end
 
 render = function(force_resize)
-    local position = mp.get_property_number('time-pos')
+    local position = media_position()
     if not loaded or not options.show or not finite(position) then overlay:remove(); return end
     local virtual_width, canvas_height = virtual_canvas_width()
     if not virtual_width then return end
@@ -336,7 +374,7 @@ end
 
 local function sync_timer()
     if not timer then return end
-    if loaded and options.show and #layout > 0 and not mp.get_property_native('pause', false) then timer:resume()
+    if loaded and options.show and #layout > 0 and advancing() then timer:resume()
     else timer:kill() end
     render()
 end
@@ -344,7 +382,7 @@ end
 local function reset(preserve_clock)
     cancel_resize()
     comments, layout, transfer = {}, {}, nil
-    if preserve_clock ~= true then speed_segments = {} end
+    if preserve_clock ~= true then speed_segments, media_clock = {}, nil end
     options.show = false
     overlay:remove()
     if timer then timer:kill() end
@@ -425,12 +463,24 @@ mp.register_script_message('momoka-danmaku-clear', function(file, id)
     end
 end)
 
-timer = mp.add_periodic_timer(1 / 30, render)
+timer = mp.add_periodic_timer(1 / 60, render)
 timer:kill()
+local function sync_refresh_rate()
+    local fps = mp.get_property_number('display-fps')
+    if not finite(fps) or fps < 24 then fps = mp.get_property_number('estimated-display-fps') end
+    if not finite(fps) or fps < 24 then fps = 60 end
+    local interval = 1 / math.min(fps, 144)
+    if math.abs(timer.timeout - interval) < 0.000001 then return end
+    timer:kill()
+    timer.timeout = interval
+    sync_timer()
+end
+mp.observe_property('display-fps', 'number', sync_refresh_rate)
+mp.observe_property('estimated-display-fps', 'number', sync_refresh_rate)
 mp.observe_property('speed', 'number', function()
     local value = current_speed()
+    local position = media_position()
     if not loaded or options.speedSyncPlayback or value == playback_speed then playback_speed = value; return end
-    local position = mp.get_property_number('time-pos')
     if not finite(position) then return end
     local motion = motion_time(position)
     while #speed_segments > 0 and speed_segments[#speed_segments].position >= position do
@@ -449,13 +499,17 @@ end
 for _, property in ipairs({'sid', 'sub-visibility', 'secondary-sid', 'secondary-sub-visibility'}) do
     mp.observe_property(property, 'native', subtitles_changed)
 end
-mp.observe_property('pause', 'bool', sync_timer)
-mp.observe_property('time-pos', 'number', function() if mp.get_property_native('pause', false) then render() end end)
+for _, property in ipairs({'pause', 'paused-for-cache', 'core-idle'}) do
+    mp.observe_property(property, 'bool', sync_timer)
+end
+mp.observe_property('time-pos', 'number', function() if not advancing() then render() end end)
 mp.observe_property('osd-dimensions', 'native', render)
 mp.register_event('seek', function()
+    media_clock = nil
     if loaded and not options.speedSyncPlayback then reset_speed_clock(); rebuild() end
     render(true)
 end)
+mp.register_event('playback-restart', function() media_clock = nil; sync_timer() end)
 mp.register_event('start-file', function() serial = serial + 1; highest_transfer = 0; loaded = false; reset() end)
 mp.register_event('file-loaded', function()
     -- 启动装配晚于 start-file 时序号可能还是 0；宿主契约只接受正整数。

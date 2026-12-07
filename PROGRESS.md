@@ -1,3 +1,13 @@
+## 2026-12-07 弹幕平滑移动与速度默认值（分支完成，待合并与实际观感验收）
+
+- **范围与状态。** 用户要求修复移动抖动，并将速度 0.6 调为 1、设为默认。本树 `C:/Users/89400/.codex/worktrees/2a31/Momoka`，基线 `e855c56`，分支 `codex/danmaku-smooth-motion-20261207`；只在本树修改，未合并、未推送。核对时本机保存的 `Danmaku.Speed` 与当前代码默认均已是 1，因此不重写真实设置；新增用例锁定新建、缺字段、渲染下发与恢复外观默认均为 1，有效的其他用户偏好仍保留。
+- **改法。** 原脚本固定 30 Hz 且直接使用离散视频时间；现用单调时钟在视频采样间连续推进，正常纠偏不倒退，显示刷新率优先、无效时 60 Hz、最高 144 Hz。暂停、缓冲、空闲冻结；跳转、播放重启和换片重新对齐，同片外观重传保留位置。无缓冲通知但采样停住时最多外推 250 ms。只更新自有 Lua 源码的批准大小与摘要，原生 DLL 批准值不变。
+- **先红后绿。** `py tools/test-danmaku.py --output artifacts/danmaku-motion/old-lua` 在旧实现新增 9 项全红、既有 51 项全绿。首版修复 9 项转绿，但 3 项真实字形边界回归暴露 0.5 秒时间跳变未重锚；收紧跳变判断后相同断言通过，首份失败保留。最终 `artifacts/danmaku-motion/review-boundaries` 为 63/63（新增 12），包含 24/10 Hz 媒体采样、逐帧连续移动、暂停缓冲、变速、跳转、换片、同片重传、缺采样和刷新率切换；晚加载 1/1。
+- **构建与相关回归。** SDK 10.0.400；当前 Core、Tests 与 Shell x64 Release 编译 0 警告、0 错误。`dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build -- danmaku-fixture` 为 90/90（新增默认速度 1 项）；`py tests/Momoka.DanmakuPerformanceTests/run-lua.py --output artifacts/danmaku-motion/performance` 为弹幕 71/71、附带翻译 18/18；同入口 `--real-timers --output artifacts/danmaku-motion/real-timers` 两组各 3/3。`tools/run-regressions.ps1 -Suite Momoka.ArchitectureTests` 为 7/7。统计重叠，不相加作为独立覆盖。文档链接、命令解析、格式与差异检查通过。
+- **本地体验。** `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕平滑` 通过，549 文件／293.6 MB，资源、许可与批准载荷检查通过；桌面 `弹幕平滑.lnk` 的目标及工作目录均回读指向本树 `artifacts/publish/win-x64`，发布的 Lua 与源文件 SHA-256 相同。主快捷方式未刷新。
+- **刷新代价。** 固定 40,000 条匿名评论、1280×720、24 Hz 媒体采样、60 Hz 显示、模拟 10 秒；旧新各预热一次，五轮交替、每轮 100 次均摊中位。回调与 OSD 更新均 300→600 次，600 帧中向左移动 240→600、无移动 360→0、倒退均 0；调度与 Lua 生成 CPU 为每 10 秒 4.06→8.28 ms，每回调 13.54→13.80 微秒。代价主要来自刷新翻倍，不含初始排轨、libass 栅格、GPU、解码或实屏；脚本、源码摘要与原始结果在 `artifacts/danmaku-motion/refresh-cost`。
+- **证据边界。** 本次不运行真实服务器播放、弹幕服务、发送或全量探针；确定性运动断言与无窗口 libass 检查不等于实际屏幕平滑度通过。集成与独占实际播放观感、跨显示刷新率和 DPI 仍待验，未做统一质量闸门或全量主测试，不销账。历史批次 153 与 143 的超过七天待验状态仍保留，按此前提示不自行归档。
+
 ## 2026-12-07 弹幕审查八项修复（已合入本地 master `03fdd5f`，待统一运行验收）
 
 - **范围与状态。** 用户要求自行决定修复项，本轮处理 DM-001 至 DM-008，并补修实窗检查发现的弹幕发送探针可选参数失配。基线 `8cd9d59`，工作树 `C:/Users/89400/.codex/worktrees/danmaku-fixes-20261207/Momoka`，分支 `codex/danmaku-fixes-20261207`；产品与维护提交 `13ecf2a` 至 `377c36f`，已合入本地 master `03fdd5f`，未推送，不销账。主树同期仅推进了记录修正，未拿主树产物代替本树检查。

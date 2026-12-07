@@ -25,6 +25,8 @@ fixture_native_command = fixture_mp.commandv
 fixture_native_overlay = fixture_mp.create_osd_overlay
 fixture_events, fixture_messages, fixture_observers = {}, {}, {}
 fixture_commands, fixture_properties, fixture_canvas = {}, {}, {1280, 720}
+fixture_clock = 0
+fixture_mp.get_time = function() return fixture_clock end
 fixture_mp.register_event = function(name, callback)
     fixture_events[name] = fixture_events[name] or {}
     table.insert(fixture_events[name], callback)
