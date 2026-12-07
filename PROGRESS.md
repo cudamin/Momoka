@@ -18189,11 +18189,13 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **推送。** 已推送 `origin/master`（`https://github.com/cudamin/Momoka.git`），远端由 `1d87626` 前进到 `06f88a6`，本地与远端 0/0。
 - **清理。** 该分支没有专属桌面快捷方式，主树 `Momoka.lnk` 未改动。已执行 `git worktree remove --force` 与 `git branch -d`：分支已删除，工作树登记已移除；目录 `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L` 因仍有进程占用（“正由另一进程使用”）未能删除，作为残留目录待会话释放后清理。
 
-## 2026-12-07 Windows CI 编译失败修复（分支 `codex/fix-windows-ci-20261207`，待合并）
+## 2026-12-07 Windows CI 编译失败修复（已合入本地 master `672efa8`，未推送）
 
 - **目标与定位。** 修复截图中的 Windows CI 编译失败，保留生产源码提取与原检查强度。GitHub 运行 `47770562658` 对应远端 `master` 的 `8cd9d59`：还原成功，Release 编译报四错，首页目录夹具缺 `ResumeLibraryPosters`，弹幕来源夹具缺来源模式字段和双参数自动匹配边界；后续主测试、仓库检查及离线专项因前置失败未执行。
 - **工作树与改动。** 本树 `C:/Users/89400/.codex/worktrees/fix-windows-ci-20261207/Momoka`，基线为本地 `master` 的 `e855c56`，已经包含尚未推送的弹幕来源夹具修复 `13ecf2a`。本轮补齐首页封面恢复测试端点，扩展冷／暖／历史导航、重入和播放返回的真实 Loaded 顺序断言，新增释放后迟到 Loaded 不恢复封面的反例；不改产品或 CI 工作流。
 - **先红后绿。** 新工作树还原后运行 `dotnet build tests/Momoka.HomeDirectoryTests/Momoka.HomeDirectoryTests.csproj -c Release --no-restore -warnaserror`，先复现首页生成文件 CS0103（`artifacts/ci-repair/home-before-build.log`）。补齐边界后 `dotnet build Momoka.sln -c Release --no-restore -warnaserror` 通过，0 警告、0 错误。SDK 10.0.400，实际命令使用本机用户级 SDK；还原使用仓库包源与 `--disable-parallel -p:NuGetAudit=false`。
 - **本次测试。** 当前 Release 构建以 `dotnet run --project <对应项目> -c Release --no-build --no-restore` 运行：首页目录 84/84、弹幕来源边界 43/43（另发送子组 8/8）、首页封面与折叠专项 137/137、主测试 5771/5771；架构专项对本树新 Shell DLL 与配套 Core 为 7/7，均 0 失败、0 跳过。日志在 `artifacts/ci-repair`。新增释放反例只证明 Loaded 尊重释放标记；实际图片恢复由已有封面专项验证，不据此声明真实 WinUI 渲染或完整 Release 清理已验。
 - **仓库检查。** `py tools/check-main-tree-policy.py --self-test` 通过（459 个负例拒绝）；文档链接 232 文件零断链、文档命令 171 代码块零语法问题、68 个 PowerShell 脚本检查、报告凭据扫描、改动文件空白格式、差异格式与 `git diff --check` 通过。重复率 0.37%、60 段，预算内。对应入口为 `tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-scripts.ps1`、`tools/check-report-credentials.py`、`tools/check-duplication.ps1`、`tools/check-diff.ps1`，以及定向 `dotnet format whitespace --verify-no-changes`。
-- **状态与边界。** 分支保留待合并；未推送，线上失败运行尚未被新提交替代。本轮仅验证修复涉及的专项、主测试、编译和仓库检查，未跑完整离线专项集合、实窗探针、发布或自检，不销账既有产品批次。重新运行旧提交仍会遇到相同编译问题；需将包含两项夹具修复的提交推送后再核对 GitHub CI。
+- **合并。** 用户要求“合并”，将修复 `a1ed2b6` 以 `--no-ff` 合入本地 master；合并提交 `672efa8`，双亲为 `e855c56` 与 `a1ed2b6`。主树与已测试来源分支的完整 Git 树一致，无冲突；本轮核对祖先归属、四个文件的差异范围、干净状态与差异格式，没有重跑构建或产品测试。未推送，线上失败运行尚未被新提交替代；本地合并不等于线上 CI 通过。
+- **证据与清理。** 来源的全部 artifacts 已复制到主树 `artifacts/ci-repair-merged-20261207`：52 文件／1,117,139 字节，逐文件 SHA-256 一致，清单 `manifest.json`。本任务没有专属桌面快捷方式，主树 `Momoka.lnk` 摘要未变。临时分支、工作树登记及聊天附件已移除；Git 清理报告 Invalid argument 后，残留目录 `C:/Users/89400/.codex/worktrees/fix-windows-ci-20261207/Momoka` 仍有 3819 个子项，`.git` 已不存在。后续原生 PowerShell 递归删除被自动审批策略拒绝，未换用其它删除方式；残留待清理，不能在该目录内运行 Git 进行清理。
+- **验证边界。** 上述编译与测试证据属于来源分支；本次合并没有引入其它产品输入。未跑完整离线专项集合、实窗探针、发布或自检，不销账既有产品批次。重新运行旧提交仍会遇到相同编译问题；需将包含两项夹具修复的提交推送后再核对 GitHub CI。
