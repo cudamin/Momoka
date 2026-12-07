@@ -122,6 +122,9 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private void RefreshDanmakuInput() { }
     private void RefreshDanmakuHeat() { }
     private void RefreshDanmakuProperties() { }
+    private void InvalidateNativeDanmakuPanel() { }
+    private void RefreshNativeDanmakuPanel() { }
+    private void NativeDanmakuPanelReady() { }
     private void OnPropertyChanged(string property)
     {
         _ = (_danmakuDelay, _danmakuCandidatesSource);

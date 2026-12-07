@@ -212,7 +212,7 @@ internal sealed partial class ShellNavigationProbe
         }
 
         Call(page, "OnPictureMenuOpening", page, new object());
-        Require(MenuDanmakuRows().Count == 2, "启用后右键缺少面板或弹幕设置入口");
+        Require(MenuDanmakuRows().Count == 1, "右键应只保留播放设置中的弹幕配置入口");
         var settingsGroup = pictureMenu.Items.OfType<MenuFlyoutSubItem>().Single(group => group.Text == PlayerSettingsLinks.MenuLabel);
         var settingsRequests = 0;
         void Requested(PlayerSettingsLink link) { if (link.Token == "danmaku") settingsRequests++; }
@@ -241,7 +241,7 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.ApplyDanmaku();
             await LayoutAsync(page);
             Call(page, "OnPictureMenuOpening", page, new object());
-            Require(toggle.Visibility == Visibility.Visible && MenuDanmakuRows().Count == 2, "重新启用未恢复播放入口");
+            Require(toggle.Visibility == Visibility.Visible && MenuDanmakuRows().Count == 1, "重新启用未恢复播放按钮，或右键重复弹幕入口");
 
             settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
             settings.Danmaku.DanmuApiBaseUrl = "";
@@ -265,7 +265,7 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.ApplyDanmaku();
             await LayoutAsync(page);
             Call(page, "OnPictureMenuOpening", page, new object());
-            Require(toggle.Visibility == Visibility.Visible && MenuDanmakuRows().Count == 2
+            Require(toggle.Visibility == Visibility.Visible && MenuDanmakuRows().Count == 1
                 && settings.Danmaku.Opacity == opacity && settings.Danmaku.Show, "恢复内置后端未恢复原值与入口");
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "danmaku-toggle-layout.txt"), layout);
         }

@@ -4,6 +4,16 @@
   "shellAssembly": "src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.dll",
   "suites": [
     {
+      "id": "Momoka.DanmakuPanelTests",
+      "project": "tests/Momoka.DanmakuPanelTests/Momoka.DanmakuPanelTests.csproj",
+      "mode": "dotnet",
+      "requiresShell": false,
+      "arguments": [],
+      "wrapper": null,
+      "readme": "tests/Momoka.DanmakuPanelTests/README.md",
+      "notes": "原样独占弹幕面板JSON桥接的设置、搜索加载和过期身份拒绝；匿名服务、播放命令、字体与设置边界，不创建窗口、不联网或读取真实设置。"
+    },
+    {
       "id": "Momoka.SidebarPreviewTests",
       "project": "tests/Momoka.SidebarPreviewTests/Momoka.SidebarPreviewTests.csproj",
       "mode": "dotnet",

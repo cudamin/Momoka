@@ -1174,6 +1174,174 @@ do
 				input_state({visible = false}); draw_input()
 				require_equal(input.geometry, nil)
 			end)
+			local function panel_state(overrides)
+				local value = {context = string.rep('a', 32), serial = 1, open = true, available = true,
+					status = '已加载 12 条弹幕', sourceMode = 2,
+					sourceModes = {{id = 0, title = '弹弹play'}, {id = 1, title = 'danmu_api'}, {id = 2, title = '两者合并'}},
+					sources = {{id = 0, title = '弹弹play'}, {id = 1, title = 'danmu_api'}},
+					preferences = {show = true, opacity = 70, fontSize = 36, speed = 1, area = 50, density = 40,
+						densityMode = 0, borderStyle = 0, fontFamily = 'Microsoft YaHei', blockedWords = '',
+						scaleWithWindow = true, preventOverlap = true, speedSyncPlayback = true,
+						scroll = true, top = true, bottom = true, color = true, deduplicate = true},
+					defaults = {title = '匿名作品', episode = '1', season = '1', airDate = '2020', tmdb = '', isMovie = false},
+					fonts = {'Microsoft YaHei', 'Arial'}, results = {}, resultSource = 1, resultId = '', busy = false}
+				for key, item in pairs(overrides or {}) do value[key] = item end
+				return value
+			end
+			local function open_panel(value)
+				local panel = require('elements/DanmakuPanel'):new()
+				-- No media is opened: the real event establishes the same first-file serial.
+				emit('file-loaded')
+				panel:set_state(utils.format_json(value or panel_state()))
+				assert(Menu:is_open('danmaku'), 'normal state message did not open the video menu')
+				return panel, Menu:is_open('danmaku')
+			end
+			local function activate_panel_row(item, title)
+				for index, row in ipairs(item.current.items) do
+					if row.title == title then
+						item:select_index(index)
+						item:activate_selected_item(create_shortcut('enter'), false)
+						return
+					end
+				end
+				error('menu row missing: ' .. title)
+			end
+			local function last_panel_action()
+				for index = #commands, 1, -1 do
+					local command = commands[index]
+					if command[1] == 'script-message' and command[2] == 'momoka-danmaku-panel' then return utils.parse_json(command[3]) end
+				end
+				error('no panel action reached the host')
+			end
+			test('danmaku panel uses chapter menu geometry and real setting rows', function()
+				local panel, item = open_panel()
+				require_equal(item.item_height, 36)
+				require_equal(item.font_size, 17)
+				assert(item:render().text:find('弹幕设置与匹配', 1, true))
+				activate_panel_row(item, '显示与外观')
+				activate_panel_row(item, '不透明度')
+				activate_panel_row(item, '85%')
+				local action = last_panel_action()
+				require_equal(action.action, 'set'); require_equal(action.key, 'opacity'); require_equal(action.value, 85)
+				require_equal(action.context, string.rep('a', 32))
+				item:activate_menu('momoka-danmaku')
+				activate_panel_row(item, '显示弹幕')
+				assert(not item:get_menu('momoka-danmaku-appearance'), 'disabled display kept dependent appearance controls')
+				activate_panel_row(item, '显示弹幕')
+				assert(item:get_menu('momoka-danmaku-appearance'), 'display recovery did not restore appearance')
+				panel:reset(false)
+			end)
+			test('danmaku panel edits Chinese drafts searches and loads only the host result snapshot', function()
+				local value = panel_state()
+				local panel, item = open_panel(value)
+				activate_panel_row(item, 'danmu_api')
+				activate_panel_row(item, '作品名称')
+				item:search_query_replace('新片名🙂')
+				item:search_submit()
+				require_equal(item.current.id, 'momoka-danmaku-source-1')
+				activate_panel_row(item, '搜索danmu_api')
+				local action = last_panel_action()
+				require_equal(action.action, 'search'); require_equal(action.title, '新片名🙂'); require_equal(action.source, 1)
+				require_equal(action.episode, '1'); require_equal(action.airDate, '2020'); require_equal(action.tmdb, '')
+				value.open, value.resultId = false, string.rep('b', 32)
+				value.results = {{title = '匿名作品 第 1 集', hint = '第 1 季'}}
+				panel:set_state(utils.format_json(value))
+				activate_panel_row(item, '匿名作品 第 1 集')
+				action = last_panel_action()
+				require_equal(action.action, 'load'); require_equal(action.resultId, value.resultId); require_equal(action.index, 1)
+				require_equal(action.episodeId, nil); require_equal(action.source, nil)
+				panel:reset(false)
+			end)
+			test('danmaku panel movie controls and conditional overlap stay consistent', function()
+				local value = panel_state()
+				value.defaults.isMovie, value.preferences.densityMode = true, 2
+				local panel, item = open_panel(value)
+				assert(not item:get_menu('momoka-danmaku-source-1-episode'))
+				assert(not item:get_menu('momoka-danmaku-source-1-season'))
+				for _, row in ipairs(item:get_menu('momoka-danmaku-appearance').items) do
+					assert(row.title ~= '智能防挡弹幕', 'overlap mode kept ineffective overlap switch')
+				end
+				panel:reset(false)
+			end)
+			test('danmaku panel close and file boundaries release keys and reject late states', function()
+				local value = panel_state()
+				local panel, item = open_panel(value)
+				activate_panel_row(item, '关闭')
+				require_equal(last_panel_action().action, 'close')
+				require_equal(Menu:is_open('danmaku'), nil)
+				panel:set_state(utils.format_json(value))
+				require_equal(Menu:is_open('danmaku'), nil)
+				value.context = string.rep('c', 32)
+				panel:set_state(utils.format_json(value))
+				assert(Menu:is_open('danmaku'))
+				emit('start-file')
+				require_equal(Menu:is_open('danmaku'), nil)
+				value.context = string.rep('d', 32)
+				panel:set_state(utils.format_json(value))
+				require_equal(Menu:is_open('danmaku'), nil)
+				require_equal(properties['input-ime'], false)
+			end)
+			test('danmaku panel updates cannot take over an unrelated menu', function()
+				local value = panel_state()
+				local panel = open_panel(value)
+				local other = menu({type = 'chapters', title = '章节', items = {{title = '第一章', value = 1}}})
+				value.open = false
+				panel:set_state(utils.format_json(value))
+				require_equal(Menu:is_open(), other)
+			end)
+			test('danmaku panel preserves IME and invalid TMDB never falls back to title search', function()
+				for _, original in ipairs({false, true}) do
+					properties['input-ime'] = original
+					local panel, item = open_panel()
+					require_equal(properties['input-ime'], original)
+					activate_panel_row(item, '弹弹play')
+					activate_panel_row(item, '作品名称')
+					require_equal(properties['input-ime'], true)
+					item:search_query_replace('匿名中文草稿')
+					item:search_submit()
+					require_equal(properties['input-ime'], original)
+					activate_panel_row(item, '匹配方式')
+					activate_panel_row(item, 'TMDB ID 匹配')
+					item:activate_menu('momoka-danmaku-source-0')
+					local before = count_command('script-message', 'momoka-danmaku-panel')
+					activate_panel_row(item, '搜索弹弹play')
+					require_equal(count_command('script-message', 'momoka-danmaku-panel'), before)
+					activate_panel_row(item, 'TMDB ID')
+					item:search_query_replace('209867'); item:search_submit()
+					activate_panel_row(item, '搜索弹弹play')
+					local action = last_panel_action()
+					require_equal(action.matchMode, 'tmdb'); require_equal(action.tmdb, '209867')
+					panel:reset(true)
+					require_equal(properties['input-ime'], original)
+				end
+			end)
+			test('danmaku panel draft edits cancel pending search and retire old results', function()
+				local value = panel_state({busy = true, resultId = string.rep('b', 32),
+					results = {{title = '旧作品', hint = '旧结果'}}})
+				local panel, item = open_panel(value)
+				activate_panel_row(item, 'danmu_api'); activate_panel_row(item, '作品名称')
+				item:search_query_replace('新作品'); item:search_submit()
+				require_equal(last_panel_action().action, 'cancelSearch')
+				require_equal(last_panel_action().source, 1)
+				value.open, value.busy = false, false
+				panel:set_state(utils.format_json(value))
+				for _, row in ipairs(item:get_menu('momoka-danmaku-source-1').items) do
+					assert(row.title ~= '旧作品', 'late result revived after changing the search draft')
+				end
+				activate_panel_row(item, '搜索danmu_api')
+				require_equal(last_panel_action().title, '新作品')
+				panel:reset(false)
+			end)
+			test('danmaku panel hides unavailable source modes and keeps long status readable', function()
+				local value = panel_state({sourceModes = {{id = 0, title = '弹弹play'}, {id = 2, title = '两者合并'}},
+					status = string.rep('匿名作品与弹幕状态', 35)})
+				display.width, display.bx = 360, 360
+				local panel, item = open_panel(value)
+				require_equal(#item:get_menu('momoka-danmaku-sourceMode').items, 2)
+				activate_panel_row(item, '当前状态')
+				assert(item:render().text:find('匿名作品', 1, true))
+				panel:reset(false)
+			end)
 			test('subline draws in a real italic family, with a synthetic-italic prefix', function()
 				local _, _, bar = draw_input(1280, '测试标题')
 				bar:set_subline('987.4 MB · 1080p · H264 · EAC3 · MWeb')

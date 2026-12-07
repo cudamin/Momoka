@@ -43,7 +43,8 @@ metadata: {agent_created: true}
 | `src/Momoka.Core/Configuration/DanmakuSettings.cs` / `SettingsPreferences.cs` | 当前默认值、归一化、外观恢复与连接备份边界 |
 | `src/Momoka.Shell/ViewModels/SettingsViewModel.Danmaku.cs` | 四张卡、原地更新与显隐恢复 |
 | `src/Momoka.Shell/ViewModels/PlayerViewModel.Danmaku.cs` / `PlayerViewModel.DanmakuSend.cs` | 匹配、加载、聚合、播放身份、脚本传输与发送状态 |
-| `src/Momoka.Shell/Views/PlayerPage.Danmaku.cs`、`src/Momoka.Shell/Views/DanmakuPanel.xaml` | 集成页和独占面板的入口 |
+| `src/Momoka.Shell/Views/PlayerPage.Danmaku.cs`、`src/Momoka.Shell/Views/DanmakuPanel.xaml` | 集成播放页的弹幕入口和面板 |
+| `src/Momoka.Shell/ViewModels/PlayerViewModel.DanmakuPanel.cs`、`assets/mpv-ui/scripts/uosc/elements/DanmakuPanel.lua` | 独占视频内菜单、外观白名单、搜索快照与消息归属 |
 | `src/Momoka.Core/Mpv/MpvDanmaku.cs`、`assets/mpv-ui/scripts/momoka_danmaku.lua` | 内置两条管线共用消息契约与独立 OSD |
 | `assets/mpv-ui/scripts/uosc/elements/DanmakuInput.lua`、`assets/mpv-ui/scripts/uosc/main.lua` | 独占输入栏与注册；升级 uosc 时保留补丁 |
 | `tests/Momoka.Tests/DanmakuTests.cs`、`src/Momoka.Shell/ShellNavigationProbe.Danmaku.cs` | 离线协议、设置与聚合测试；Shell 设置/面板/发送探针 |
@@ -58,7 +59,7 @@ metadata: {agent_created: true}
 - 成功返回空 `comments` 也算已加载，记录为零条；全部读取失败才保持未加载。弹弹play成功但零条仍可建立发送目标。danmu_api 自动匹配的零条兜底沿用成功加载的播放、连接、搜索与加载身份；换片、换连接或手动操作作废旧兜底。合并模式兜底合并结果时保留弹弹play 选择（零条也保留发送目标），两边都零条时状态文案说明两个来源；兜底直接复用自动匹配已取得的所属剧事实，不再重复读取媒体服务器。
 - **面板分栏搜索、按行加载。** `AvailableSources` 列出模式包含且本地配置有效的来源；面板按栏调用 `SearchDanmakuSourcesAsync(only: [pane.Source])`，每栏有自己的输入、按钮、结果集与请求代次，`DanmakuSearchHit` 让每行带上所属来源，`LoadDanmakuAsync` 只按选中行的来源加载并替换原加载结果。官方面板通过 `MatchModeBox` 在片名匹配与 TMDB ID 匹配中二选一：片名模式仅按输入标题；编号模式只用显式编号与集数，作品类型跟随正在播放的条目（电影取电影，剧集取剧集），不再另设类型选择框；季与集数随条目类型显隐，电影不显示也不发送，剧集在官方栏显示集数、danmu_api 栏显示季与集数。空或非法编号提示后零请求，不自动改用标题。已有的电影自身编号或同源同剧父条目编号可预填；切换保留草稿并废弃在途结果。合并模式把两个来源做成两个分区：各有自己的片名、集数、搜索按钮和结果栏（danmu_api 另有季与首播日期），两栏互不等待、互不覆盖，选中行按所属来源加载；点哪边只查哪边。danmu_api 隐藏匹配方式与 TMDB 输入，按作品名称和集数，可填季与首播日期：季交给 `/search/anime` 筛选，首播日期按 `startDate` 本地过滤，支持 `YYYY-MM-DD` 或年份；打开面板时从当前电影的首播日期或单集所属剧的首播日期自动填入，之后可改、可清空；结果行显示季号与首播日期。不能把手动选择描述成逐次累加两源，也不能说合并模式仍要用户先挑一个来源。
 - **手动匹配持久化。** 仅手动选择并在 `LoadDanmakuAsync` 成功读取后写入 `DanmakuMatchStore`；自动匹配和零条兜底不写。媒体键由媒体服务器身份 + 电影 TMDB（无编号退回条目 id）或剧 id + 季 + 集组成，所以换文件、换版本后同一集仍能对上；danmu_api 记录还绑定规范化的服务根地址，弹弹play 固定为官方身份。下一次播放先查这份缓存，命中且来源模式包含、连接可用时直接 `LoadSourcesAsync`，不再自动匹配或搜索；地址变更、来源被排除时保留记录但不复用，库读取失败则删除记录并在自动匹配开启时回退。手动重选失败不覆盖上一次可用记录。
-- 独占 uosc 的 `momoka-danmaku-menu open` 经驻留 VM 进入 `ShellPage.OnDanmakuRequested`；主窗弹框由 `HostWindow.BringDialogToFront` 临时进入置顶层，关闭后归还原层级，不改图钉或持久偏好。Lua 发出消息不代表弹窗实际可见：需要匿名置顶窗口、真实 ContentDialog 与屏幕证据；创建／排队激活失败和过期作用域由窗口交接专项覆盖。
+- 独占 uosc 的 `momoka-danmaku-menu open` 经驻留 VM 下发 `momoka-danmaku-panel-state`，在视频内复用章节菜单和输入控件。`momoka-danmaku-panel` 只回传白名单设置、搜索草稿或结果快照索引；宿主检查面板上下文、播放与连接代次，Lua 用文件 `serial` 拒绝迟到打开。改变字段或匹配方式走 `cancelSearch`；TMDB 模式显式传 `matchMode`，空或非法编号零请求。关闭、换片及连接失效后旧操作不得写入；右键删除顶层“弹幕设置…”行，保留“播放设置 → 弹幕”全局配置入口。控件流程由 `tools/test-uosc.py`、宿主桥接由 `Momoka.DanmakuPanelTests` 覆盖，真实独占实窗像素另验。
 - `DanmakuComments.Combine` 按时间排序，先取最终最多 40,000 条；它不去重。随后 `Filter` 根据类型、颜色、屏蔽词和 `Deduplicate` 过滤；开启去重时相同文本忽略大小写、距上次保留项严格小于 10 秒才丢弃。
 - 保留来源身份贯穿请求、缓存、选择、数量与发送目标。不要用一个裸 `episodeId` 代替两源选择，也不要把 danmu_api 服务端自己的多平台聚合等同于 Momoka 的 `Both`。
 
