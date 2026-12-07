@@ -1,14 +1,14 @@
-## 2026-12-07 弹幕手动搜索：官方 TMDB 编号与 danmu_api 季/播出日期
+## 2026-12-07 弹幕手动搜索：官方 TMDB 编号与 danmu_api 季/播出日期（已合入本地 master `ac723f4`，待统一验证）
 
 - **范围。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/feat-dandanplay-tmdb-id-sCRds0`，分支 `feat-dandanplay-tmdb-id-sCRds0`，基线 `ccaac75`。播放面板手动搜索选择弹弹play 官方时，有 TMDB 编号就只按编号与集数请求，不再发作品名称；没有编号或所属剧读取失败才回退标题与集数。danmu_api 仍按标题与集数，并新增「季」「播出年份」输入：季传给 `/api/v2/search/anime` 筛选，年份按返回的首播日期 `startDate` 本地过滤，结果行显示季号与首播日期；官方来源隐藏这两个输入。danmu_api 不发送 TMDB 编号。隐私说明同步发送字段与返回日期边界。
 - **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；`danmaku-fixture` 81/81（新增 2 项：按季筛选并带回首播日期、播出年份按 startDate 过滤）；弹幕专项 115/115（新增/扩展 Q-016：官方电影/单集编号、无编号回退、编号无结果不改发标题、danmu_api 标题搜索带日期、季与年份筛选、年份不匹配）；来源边界 26/26（新增 2 项：季/年份送到宿主、官方隐藏输入）；架构 7/7。文档链接、命令语法、差异格式与本次修改文件空白校验通过。
-- **保留与待验。** 全方案空白检查仍有未改动 `src/Momoka.Shell/ShellNavigationProbe.MusicModes.cs` 的既有违例；未连接真实弹弹play 与 danmu_api，未验证真实 TMDB 关联数据、danmu_api 季/日期返回、官方额度、播放窗口、探针或发布。批次 216 保留待统一验证。
+- **保留与待验。** 全方案空白检查仍有未改动 `src/Momoka.Shell/ShellNavigationProbe.MusicModes.cs` 的既有违例；未连接真实弹弹play 与 danmu_api，未验证真实 TMDB 关联数据、danmu_api 季/日期返回、官方额度、播放窗口、探针或发布。批次 216 保留待统一验证。分支已合入本地 master `ac723f4`，工作树与体验快捷方式已清理。
 
-## 2026-12-07 弹弹play 自动匹配优先 TMDB 编号
+## 2026-12-07 弹弹play 自动匹配优先 TMDB 编号（已合入本地 master `ac723f4`，待统一验证）
 
 - **范围。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/feat-dandanplay-tmdb-id-sCRds0`，分支 `feat-dandanplay-tmdb-id-sCRds0`，基线 `dc78c33`。弹弹play 搜索新增官方 `tmdbId`/`tmdbIdType`（0 电视剧、1 电影）通道：电影取条目自身 `ProviderIds`，单集取所属剧编号并附当前集号；编号无结果、读取失败或不能唯一确认时回退原有标题搜索。`UniqueTmdbMatch` 接受译名不同但唯一的作品，续季仍按季标记核对，裸标题只认第一季。手动搜索不变。
 - **测试。** Shell x64 Release 与主测试 Release 编译均为 0 警告、0 错误；`danmaku-fixture` 79/79（新增 4 项：请求参数、TMDB 编号提取、TMDB 唯一匹配、编号通道读取弹幕流程）。弹幕自动匹配专项 106/106，新增 4 项走真实 `AutoMatchDanmakuAsync`：电影编号、单集所属剧编号、无父条目回读 `ProviderIds`、编号候选季标记不匹配时回退标题；原有 Q-014/Q-015 保持通过。来源边界 24/24，架构 7/7。`check-docs`、`check-doc-commands`、`check-diff`、`git diff --check`、报告凭据检查（0 可疑值）与本次修改文件的空白校验通过。
-- **保留与待验。** 全方案 `dotnet format whitespace` 仍在未改动的 `src/Momoka.Shell/ShellNavigationProbe.MusicModes.cs` 报既有空格违例（最后修改 `cf8fc40`），非本次引入；未连接真实弹弹play 与真实 TMDB 关联数据，未验证官方额度、真实译名、播放窗口、探针或发布。批次 215 保留待统一验证。
+- **保留与待验。** 全方案 `dotnet format whitespace` 仍在未改动的 `src/Momoka.Shell/ShellNavigationProbe.MusicModes.cs` 报既有空格违例（最后修改 `cf8fc40`），非本次引入；未连接真实弹弹play 与真实 TMDB 关联数据，未验证官方额度、真实译名、播放窗口、探针或发布。批次 215 保留待统一验证。分支已合入本地 master `ac723f4`，工作树与体验快捷方式已清理。
 
 ## 2026-12-07 叠轮播媒体库返回封面恢复（已合入本地 master，待统一验证）
 
