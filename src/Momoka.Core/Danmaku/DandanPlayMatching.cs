@@ -93,11 +93,12 @@ public static class DandanPlayMatching
     private static bool SeasonAgrees(string title, int season) =>
         SeasonNumber(title) is { } candidate ? candidate == season : season == 1;
 
-    public static DandanPlayEpisode? UniqueMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates, bool hasMore = false)
+    public static DandanPlayEpisode? UniqueMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates,
+        bool hasMore = false, string? seriesTitle = null)
     {
         // 官方 hasMore 或本地截断表示还有未见候选，当前页的一项不能证明唯一。
         if (hasMore) return null;
-        var title = Title(item);
+        var title = DanmakuMatchRules.MatchTitle(item, seriesTitle);
         if (item.Type != EmbyItemType.Episode)
         {
             var normalizedTitle = Normalize(title);
@@ -109,9 +110,9 @@ public static class DandanPlayMatching
         if (season < 1 || item.IndexNumber is not > 0) return null;
         // 一套 SeriesName 经常覆盖多季；相同标题的 S02E06 不能悄悄挂到第一季第六集。
         var seasonOfSeries = SeasonNumber(title);
-        var seriesTitle = Normalize(title);
+        var normalizedSeriesTitle = Normalize(title);
         var matches = candidates
-            .Where(candidate => SameSeason(candidate.AnimeTitle, seriesTitle, season, seasonOfSeries))
+            .Where(candidate => SameSeason(candidate.AnimeTitle, normalizedSeriesTitle, season, seasonOfSeries))
             .ToArray();
         return matches.Length == 1 ? matches[0] : null;
     }

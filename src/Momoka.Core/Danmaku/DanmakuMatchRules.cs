@@ -98,7 +98,7 @@ public static class DanmakuMatchRules
     }
 
     /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同作品同季才算可替换的候选。</summary>
-    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear)
+    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle = null)
     {
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
@@ -118,7 +118,7 @@ public static class DanmakuMatchRules
 
         var work = WorkTitle(candidate.AnimeTitle);
         if (work.Length == 0) return false;
-        var series = DandanPlayMatching.Title(item);
+        var series = MatchTitle(item, seriesTitle);
         if (Normalize(work) == Normalize(series))
             return !sequel || DandanPlayMatching.SeasonNumber(series) == season;
         if (!sequel) return false;
@@ -129,13 +129,13 @@ public static class DanmakuMatchRules
 
     /// <summary>零弹幕兜底只收同作品、同集，且不是刚试过的那一条；按搜索结果原顺序保留。</summary>
     public static IReadOnlyList<DandanPlayEpisode> Alternatives(EmbyItem item,
-        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear)
+        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null)
     {
         HashSet<long> seen = [];
         return [.. candidates.Where(candidate => candidate.EpisodeId != attemptedId
             && seen.Add(candidate.EpisodeId)
             && Accepts(item, candidate)
-            && SameWork(item, candidate, seriesYear))];
+            && SameWork(item, candidate, seriesYear, seriesTitle))];
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)

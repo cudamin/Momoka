@@ -353,7 +353,7 @@ public sealed partial class PlayerViewModel
                     {
                         dandanHasMore |= byTitle.HasMore;
                         dandanCandidates += byTitle.Episodes.Count;
-                        dandanMatch = DandanPlayMatching.UniqueMatch(item, byTitle.Episodes, byTitle.HasMore);
+                        dandanMatch = DandanPlayMatching.UniqueMatch(item, byTitle.Episodes, byTitle.HasMore, facts.SeriesTitle);
                         dandanError = "";
                     }
                     else dandanError = titleError;
@@ -502,7 +502,7 @@ public sealed partial class PlayerViewModel
             return;
         }
 
-        var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, attempted.EpisodeId, facts.Year);
+        var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, attempted.EpisodeId, facts.Year, facts.SeriesTitle);
         Log.Debug("danmaku", $"零弹幕兜底：year={facts.Year} 同作品候选={candidates.Count}"
             + (candidates.Count > 0 ? $" 首个={candidates[0].EpisodeId}" : ""));
         if (candidates.Count > 0)
