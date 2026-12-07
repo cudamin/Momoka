@@ -855,6 +855,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal long TmdbEpisodeId { get; set; } = 40;
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
+        internal string? AlternateAnimeTitle { get; set; }
         internal string SeriesResponse { get; set; } =
             """{"Id":"current-series","Type":"Series","ProductionYear":2018}""";
         internal string MovieResponse { get; set; } =
@@ -927,7 +928,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                         return Reply(Row(match.AnimeTitle, match.EpisodeId, "第2话"));
                     return Reply(title == "Manual work" || uri.Host == "api.dandanplay.net"
                         ? """{"animes":[]}"""
-                        : Row(title, 20, "Alternate"));
+                        : Row(AlternateAnimeTitle ?? title, 20, "Alternate"));
                 case "/api/v2/comment/10": return Comments(InitialCount);
                 case "/api/v2/comment/20": return Comments(AlternateCount);
                 case "/api/v2/comment/30": return Comments(NewCount);

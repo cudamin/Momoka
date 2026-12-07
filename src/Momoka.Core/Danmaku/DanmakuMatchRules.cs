@@ -116,15 +116,25 @@ public static class DanmakuMatchRules
             else if (year != referenceYear.Value) return false;
         }
 
-        var work = WorkTitle(candidate.AnimeTitle);
-        if (work.Length == 0) return false;
+        var candidateTitle = candidate.AnimeTitle;
         var series = MatchTitle(item, seriesTitle);
-        if (Normalize(work) == Normalize(series))
-            return !sequel || DandanPlayMatching.SeasonNumber(series) == season;
-        if (!sequel) return false;
-        return DandanPlayMatching.TrySplitSeason(work, out var baseTitle, out var candidateSeason)
-            && candidateSeason == season
-            && Normalize(baseTitle) == Normalize(series);
+        if (item.Type == EmbyItemType.Episode)
+        {
+            // 季号可能写在括号中，必须先核对再去掉年份与平台标签；第一季也不能接收明确的其他季。
+            if (DandanPlayMatching.TrySplitSeason(candidateTitle, out var candidateBase, out var candidateSeason))
+            {
+                if (candidateSeason != season) return false;
+                candidateTitle = candidateBase;
+            }
+            else if (sequel) return false;
+            if (DandanPlayMatching.TrySplitSeason(series, out var seriesBase, out var seriesSeason))
+            {
+                if (seriesSeason != season) return false;
+                series = seriesBase;
+            }
+        }
+        var work = WorkTitle(candidateTitle);
+        return work.Length > 0 && Normalize(work) == Normalize(series);
     }
 
     /// <summary>零弹幕兜底只收同作品、同集，且不是刚试过的那一条；按搜索结果原顺序保留。</summary>

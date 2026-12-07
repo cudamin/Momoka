@@ -1,4 +1,5 @@
 using Momoka.Configuration;
+using Momoka.Danmaku;
 using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 
@@ -8,6 +9,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
 {
     private static void RegisterMatchingWorkflows()
     {
+        RegisterBracketedSeasons();
         foreach (var mode in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi })
         foreach (var facts in new[] { "current parent", "read parent", "read failure" })
         {
@@ -107,4 +109,62 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         Id = "episode", Name = "Episode title", Type = EmbyItemType.Episode,
         SeriesId = "current-series", ParentIndexNumber = 1, IndexNumber = 2
     };
+
+    private static void RegisterBracketedSeasons()
+    {
+        foreach (var (open, close) in new[] { ("(", ")"), ("（", "）"), ("[", "]"), ("【", "】") })
+        foreach (var marker in new[] { "Season 2", "第2季", "2nd Season", "S2" })
+        {
+            var title = $"Series title {open}{marker}{close} (2024) from fixture";
+            Test($"DM-004 括号季号在同作品校验中保留：{open}{marker}{close}", () =>
+            {
+                var item = MissingSeriesTitle();
+                item.SeriesName = "Series title";
+                item.ProductionYear = 2024;
+                var candidate = new DandanPlayEpisode(20, title, "第2集");
+                item.ParentIndexNumber = 2;
+                Assert.Equal(1, DanmakuMatchRules.Alternatives(item, [candidate], 10, 2024).Count);
+                item.ParentIndexNumber = 1;
+                Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [candidate], 10, 2024).Count);
+                item.ParentIndexNumber = 3;
+                Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [candidate], 10, 2024).Count);
+            });
+        }
+        foreach (var season in new[] { 1, 2, 3 })
+        {
+            Test($"DM-004 零条兜底流程按括号季号选择，当前第{season}季", () => Run(async (vm, transport) =>
+            {
+                transport.AlternateAnimeTitle = "Series title (Season 2) (2024) from fixture";
+                transport.InitialCount = 0;
+                transport.AlternateCount = 2;
+                var scope = transport.Scope("fixture-media");
+                var item = MissingSeriesTitle();
+                item.SeriesName = "Series title";
+                item.ProductionYear = 2024;
+                item.ParentIndexNumber = season;
+                scope.Bind(item);
+                var parent = new EmbyItem
+                {
+                    Id = "current-series", Name = "Series title", Type = EmbyItemType.Series, ProductionYear = 2024,
+                    ProviderIds = { ["Imdb"] = "tt1" }
+                };
+                scope.Bind(parent);
+                vm.SwitchForFixture(item, parent);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+                Assert.Equal(season == 2 ? 20L : 10L, vm.CustomEpisode?.EpisodeId);
+                Assert.Equal(season == 2 ? 2 : 0, vm.Applied.Count);
+                Assert.Equal(season == 2 ? 1 : 0, transport.Calls.Count(call => call.Path == "/api/v2/comment/20"));
+            }));
+        }
+        Test("DM-004 括号第一季允许正确候选，裸标题仍不能确认续季", () =>
+        {
+            var item = MissingSeriesTitle();
+            item.SeriesName = "Series title";
+            var first = new DandanPlayEpisode(20, "Series title (Season 1) (2024) from fixture", "第2集");
+            Assert.True(DanmakuMatchRules.SameWork(item, first, 2024));
+            item.ParentIndexNumber = 2;
+            Assert.False(DanmakuMatchRules.SameWork(item, first, 2024));
+            Assert.False(DanmakuMatchRules.SameWork(item, first with { AnimeTitle = "Series title (2024) from fixture" }, 2024));
+        });
+    }
 }
