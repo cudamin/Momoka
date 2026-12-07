@@ -180,7 +180,31 @@ internal static class DanmakuTests
         Test("弹幕：解析和筛选保留40,000条上限", () =>
         {
             var comments = Enumerable.Range(0, 41000).Select(index => new DanmakuComment(index, 1, 0xFFFFFF, $"评论{index}"));
-            Assert.Equal(40000, DanmakuComments.Filter(comments, new()).Count);
+            Assert.Equal(40000, DanmakuComments.Filter(comments, new DanmakuSettings()).Count);
+        });
+
+        Test("弹幕：后台过滤使用拍摄时的快照，不受后续设置修改影响", () =>
+        {
+            var settings = new DanmakuSettings { Scroll = false, Top = false, Bottom = false, Deduplicate = false };
+            var filter = DanmakuFilter.From(settings);
+            settings.Scroll = settings.Top = settings.Bottom = settings.Deduplicate = true;
+            var comments = new[]
+            {
+                new DanmakuComment(1, 1, 0xFFFFFF, "滚动"),
+                new DanmakuComment(2, 4, 0xFFFFFF, "底部"),
+                new DanmakuComment(3, 5, 0xFFFFFF, "顶部"),
+            };
+            Assert.Equal(0, DanmakuComments.Filter(comments, filter).Count);
+            Assert.Equal(3, DanmakuComments.Filter(comments, settings).Count);
+        });
+
+        Test("弹幕：推送分块使用宽松编码，中文原样下发", () =>
+        {
+            var chunk = MpvDanmaku.CommentChunk([new DanmakuComment(1.5, 1, 0xFFFFFF, "中文\"引号\"")]);
+            Assert.Contains("中文", chunk);
+            Assert.DoesNotContain("\\u4E2D", chunk);
+            using var document = JsonDocument.Parse(chunk);
+            Assert.Equal("中文\"引号\"", document.RootElement[0].GetProperty("text").GetString());
         });
 
         Test("弹幕：唯一精确标题可自动选中，续季按季标记核对，歧义和特别篇必须手选", () =>
@@ -218,9 +242,14 @@ internal static class DanmakuTests
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 Season 2"));
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 2nd Season"));
             Assert.Equal(3, DandanPlayMatching.SeasonNumber("测试作品 S3"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 (Season 2)"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 [S2]"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品（S2）"));
             Assert.Equal(12, DandanPlayMatching.SeasonNumber("测试作品 第十二季"));
             Assert.Equal(20, DandanPlayMatching.SeasonNumber("测试作品 第二十季"));
             Assert.Null(DandanPlayMatching.SeasonNumber("测试作品"));
+            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S01E05"));
+            Assert.Null(DandanPlayMatching.SeasonNumber("测试作品 S2E05"));
             Assert.Null(DandanPlayMatching.SeasonNumber("86 -不存在的战区-"));
             Assert.Null(DandanPlayMatching.SeasonNumber(""));
         });
@@ -249,6 +278,47 @@ internal static class DanmakuTests
             var sequel = new DandanPlayEpisode(10856, "工作细胞 第二季(2021)【日番】from bilibili", "第1话 肿包");
             Assert.Equal(1, DanmakuMatchRules.Alternatives(sequelItem, [sequel], 0, 2021).Count);
             Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [sequel], 0, 2021).Count);
+        });
+
+        Test("弹幕：零弹幕兜底裸标题只认第一季，续季按同季标记与播出年核对", () =>
+        {
+            var sequelItem = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "工作细胞",
+                IndexNumber = 1,
+                ParentIndexNumber = 2,
+                ProductionYear = 2022
+            };
+            // 裸标题只认第一季，S02E01 不能挂到第一季的来源行。
+            var bare = new DandanPlayEpisode(10842, "工作细胞(2018)【日番】from bilibili", "第1话");
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelItem, [bare], 0, 2018).Count);
+
+            // 后续季允许晚于剧首播年，但不超过当前集的播出年。
+            var sequel2022 = new DandanPlayEpisode(10857, "工作细胞 第二季(2022)【日番】from bilibili", "第1话 肿包");
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(sequelItem, [sequel2022], 0, 2018).Count);
+            var sequel2023 = sequel2022 with { EpisodeId = 10858, AnimeTitle = "工作细胞 第二季(2023)【日番】from bilibili" };
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(sequelItem, [sequel2023], 0, 2018).Count);
+
+            // 剧名本身带同季标记时，同季候选仍可共用裸标题比较。
+            var named = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "工作细胞 第二季",
+                IndexNumber = 1,
+                ParentIndexNumber = 2
+            };
+            var namedBare = new DandanPlayEpisode(10859, "工作细胞 第二季(2022)【日番】from bilibili", "第1话");
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(named, [namedBare], 0, 2018).Count);
+        });
+
+        Test("弹幕：零弹幕兜底按电影自身年份过滤同名不同年候选", () =>
+        {
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "工作细胞：细胞大作战", ProductionYear = 2024 };
+            var sameYear = new DandanPlayEpisode(3001, "工作细胞：细胞大作战(2024)【动画电影】from bilibili", "正片");
+            var otherYear = sameYear with { EpisodeId = 3002, AnimeTitle = "工作细胞：细胞大作战(2020)【动画电影】from bilibili" };
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(movie, [sameYear], 0, null).Count);
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(movie, [otherYear], 0, null).Count);
         });
 
         Test("弹弹play：签名按官方串联顺序，不含查询参数", () =>
@@ -358,6 +428,24 @@ internal static class DanmakuTests
             Assert.Null(DandanPlayMatching.UniqueTmdbMatch(movie, [movieRow, movieRow with { EpisodeId = 43 }]));
             var series = new EmbyItem { Type = EmbyItemType.Series, Name = "测试" };
             Assert.Null(DandanPlayMatching.UniqueTmdbMatch(series, [movieRow]));
+        });
+
+        Test("弹弹play：TMDB 候选按 AnimeId 归并平台行，不同作品不合并", () =>
+        {
+            var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "工作细胞", IndexNumber = 1, ParentIndexNumber = 1 };
+            var row = new DandanPlayEpisode(10842, "工作细胞(2018)【日番】from bilibili", "第1话", AnimeId: 975);
+            var mirror = row with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
+            Assert.Equal(row, DandanPlayMatching.UniqueTmdbMatch(item, [row, mirror]));
+
+            // 去标点归一化会把《工作细胞》与《工作细胞!!》并成同名；AnimeId 不同时必须拒绝合并。
+            var plain = row with { AnimeTitle = "工作细胞", AnimeId = 976 };
+            var excl = plain with { AnimeTitle = "工作细胞!!", AnimeId = 977 };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [plain, excl]));
+
+            // 缺失 AnimeId 的旧格式仍按完整标题分组，跨平台后缀不冒充同一行。
+            var untagged = row with { AnimeId = 0 };
+            var untaggedMirror = untagged with { AnimeTitle = "工作细胞(2018)【动漫】from 360" };
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [untagged, untaggedMirror]));
         });
 
         Test("弹弹play：TMDB 编号只从电影自身和所属剧读取，非法值不采用", () =>
@@ -592,6 +680,33 @@ internal static class DanmakuTests
                 return response;
             };
             Assert.Throws<DandanPlayException>(() => fixture.Client.GetCommentsAsync(1, true).GetAwaiter().GetResult());
+        }));
+
+        Test("弹弹play：失败分类区分限流、鉴权、超时、网络与其它", () => InFixture(fixture =>
+        {
+            void Kind(HttpStatusCode status, DandanPlayErrorKind expected)
+            {
+                fixture.Transport.Response = _ => Reply("fixture-secret", status);
+                var error = Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult());
+                Assert.Equal(expected, error.Kind);
+                Assert.DoesNotContain("fixture-secret", error.Message);
+            }
+            Kind(HttpStatusCode.Unauthorized, DandanPlayErrorKind.AuthFailed);
+            Kind(HttpStatusCode.TooManyRequests, DandanPlayErrorKind.RateLimited);
+            Kind(HttpStatusCode.BadGateway, DandanPlayErrorKind.Other);
+
+            fixture.Transport.Response = _ => throw new TaskCanceledException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Timeout,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult()).Kind);
+
+            fixture.Transport.Response = _ => throw new HttpRequestException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Network,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.SearchAsync("测试", null).GetAwaiter().GetResult()).Kind);
+
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = _ => throw new HttpRequestException("fixture");
+            Assert.Equal(DandanPlayErrorKind.Network,
+                Assert.Catch<DandanPlayException>(() => fixture.Client.MatchAsync("测试作品 (2025) S01E01").GetAwaiter().GetResult()).Kind);
         }));
 
         Test("弹弹play：用户取消仍抛取消，不被翻译成网络错误", () => InFixture(fixture =>
@@ -861,6 +976,54 @@ internal static class DanmakuTests
             Assert.Null(VideoWindowContract.Parse([MpvDanmaku.Loaded, "2:42:x"]));
             Assert.Equal(MpvDanmaku.Menu, VideoWindowContract.Parse([MpvDanmaku.Menu, "open"])?.Key);
             Assert.Null(VideoWindowContract.Parse([MpvDanmaku.Menu, "anything"]));
+        });
+
+        Test("弹幕：脚本并入启动 scripts（与 uosc 合并），不再走异步 load-script", () =>
+        {
+            var root = Path.Combine(Path.GetTempPath(), $"momoka-danmaku-scripts-{Guid.NewGuid():N}");
+            try
+            {
+                var script = Path.Combine(root, "mpv-ui", "scripts", "momoka_danmaku.lua");
+                Directory.CreateDirectory(Path.GetDirectoryName(script)!);
+                File.WriteAllText(script, "");
+
+                var ui = new List<KeyValuePair<string, string>>
+                {
+                    new("scripts", @"C:\app\mpv-ui\scripts\uosc"),
+                    new("osc", "no")
+                };
+                var merged = LibMpvBackend.LaunchScripts(root, ui);
+                Assert.Equal(1, merged.Count);
+                Assert.Equal("scripts", merged[0].Key);
+                Assert.Equal(@"C:\app\mpv-ui\scripts\uosc;" + script, merged[0].Value);
+
+                var integrated = LibMpvBackend.LaunchScripts(root, null);
+                Assert.Equal(1, integrated.Count);
+                Assert.Equal(script, integrated[0].Value);
+
+                // 装箱缺弹幕脚本时照旧只装 uosc；两者都缺就没有 scripts 项。
+                File.Delete(script);
+                var uiOnly = LibMpvBackend.LaunchScripts(root, ui);
+                Assert.Equal(1, uiOnly.Count);
+                Assert.Equal(@"C:\app\mpv-ui\scripts\uosc", uiOnly[0].Value);
+                Assert.Equal(0, LibMpvBackend.LaunchScripts(root, null).Count);
+
+                // 装配入口必须把弹幕脚本写进 initialize 之前的 scripts，而不是运行期 load-script。
+                var directory = new DirectoryInfo(AppContext.BaseDirectory);
+                while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
+                    directory = directory.Parent;
+                Assert.NotNull(directory);
+                var source = File.ReadAllText(Path.Combine(
+                    directory!.FullName, "src", "Momoka.Core", "Playback", "LibMpvBackend.cs"));
+                Assert.Contains("LaunchScripts(AppContext.BaseDirectory, uiOptions)", source);
+                Assert.Contains("Signature(settings, playback, request, signatureUi)", source);
+                Assert.Contains("Signature(settings, playback, next, signatureUi)", source);
+                Assert.DoesNotContain("\"load-script\", MpvDanmaku", source);
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
         });
 
         Test("新增快捷键：旧用户自定义绑定优先，新增默认键不抢旧键", () =>
@@ -1237,6 +1400,36 @@ internal static class DanmakuTests
             Assert.Equal("测试电影 (2024)", DanmakuMatchRules.MatchFileName(movie, 2020));
         });
 
+        Test("弹幕：danmu_api 文件名在单集缺剧名时借用所属剧名", () =>
+        {
+            // 飞牛单集详情可能只有集名；匹配要用所属剧名，不能拿「第 3 集」去搜。
+            var episode = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                Name = "第 3 集",
+                IndexNumber = 3,
+                ParentIndexNumber = 1,
+                ProductionYear = 2025
+            };
+            Assert.Equal("第 3 集 (2025) S01E03", DanmakuMatchRules.MatchFileName(episode));
+            Assert.Equal("所属剧 (2020) S01E03", DanmakuMatchRules.MatchFileName(episode, 2020, "所属剧"));
+
+            // 已有剧名时以条目自己的剧名为准，外部剧名不改写它。
+            var named = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "原名",
+                Name = "第 3 集",
+                IndexNumber = 3,
+                ParentIndexNumber = 1
+            };
+            Assert.Equal("原名 S01E03", DanmakuMatchRules.MatchFileName(named, null, "别的剧名"));
+
+            // 电影没有所属剧，外部剧名不参与。
+            var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试电影", ProductionYear = 2024 };
+            Assert.Equal("测试电影 (2024)", DanmakuMatchRules.MatchFileName(movie, null, "所属剧"));
+        });
+
         Test("弹幕：danmu_api 匹配结果核对显式集号", () =>
         {
             var episode = new EmbyItem
@@ -1254,6 +1447,11 @@ internal static class DanmakuTests
             Assert.False(DanmakuMatchRules.Accepts(episode, null));
             Assert.Equal(22, DanmakuMatchRules.ExplicitEpisodeNumber("第22话 魔道争锋1"));
             Assert.Equal(1, DanmakuMatchRules.ExplicitEpisodeNumber("【youku】 第1集"));
+            Assert.Equal(5, DanmakuMatchRules.ExplicitEpisodeNumber("S01E05 标题"));
+            Assert.Equal(5, DanmakuMatchRules.ExplicitEpisodeNumber("s1e5 标题"));
+            Assert.False(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "测试", "S01E05 标题")));
+            episode.IndexNumber = 5;
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "测试", "S01E05 标题")));
             Assert.Null(DanmakuMatchRules.ExplicitEpisodeNumber("2020年"));
             var movie = new EmbyItem { Type = EmbyItemType.Movie, Name = "测试" };
             Assert.True(DanmakuMatchRules.Accepts(movie, new DandanPlayEpisode(1, "测试", "第22话")));

@@ -25,6 +25,18 @@ internal static partial class FnNasMediaTests
             Assert.True(fixture.Transport.Paths.Contains("/v/api/v1/person/list/season"));
             Assert.False(fixture.Transport.Paths.Contains("/v/api/v1/season/list/episode96"));
         });
+        Test("飞牛详情：单集缺剧名时从父季回填所属剧名", () =>
+        {
+            using var fixture = DetailListsFixture();
+            var previous = fixture.Transport.Override;
+            fixture.Transport.Override = (request, token) => request.RequestUri!.AbsolutePath == "/v/api/v1/item/season"
+                ? Task.FromResult(DetailEnvelope(
+                    """{"guid":"season","title":"第一季","type":"Season","parent_guid":"series","tv_title":"牧神记"}"""))
+                : previous!(request, token);
+            var detail = fixture.Session.Client.GetItemAsync("episode96", default).GetAwaiter().GetResult();
+            Assert.Equal("牧神记", detail.SeriesName);
+            Assert.Equal("牧神记 S01E96 延康双雄", detail.ToPlaybackTitle());
+        });
         Test("飞牛详情：季的 parent_guid 恢复父剧，已有 tv_guid 的集不补取父季", () =>
         {
             using var fixture = DetailListsFixture();

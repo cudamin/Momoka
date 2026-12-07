@@ -24,7 +24,8 @@ public static class DandanPlayMatching
     private static readonly Regex ChineseSeason = new(@"第\s*([0-9]{1,2}|[一二三四五六七八九十]{1,3})\s*[季期部]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    private static readonly Regex EnglishSeason = new(@"(?:^|[\s\-_:：·])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[\s\-_:：·])",
+    private static readonly Regex EnglishSeason = new(
+        @"(?:^|[\s\-_:：·(（\[【])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[\s\-_:：·)）\]】])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TrailingYear = new(@"\s*[\(（\[【]\s*(?:19|20)\d{2}\s*[\)）\]】]\s*$",
@@ -74,12 +75,20 @@ public static class DandanPlayMatching
 
         var groups = candidates
             .Where(candidate => item.Type != EmbyItemType.Episode || SeasonAgrees(candidate.AnimeTitle, season))
-            .GroupBy(candidate => Normalize(candidate.AnimeTitle))
+            .GroupBy(CandidateKey)
             .ToArray();
         if (groups.Length != 1) return null;
         var episodes = groups[0].Select(candidate => candidate.EpisodeId).Distinct().ToArray();
         return episodes.Length == 1 ? groups[0].First() : null;
     }
+
+    /// <summary>
+    /// 编号通道已经确认作品，优先按 AnimeId 归并同一作品的平台行；缺失编号时才退回完整标题。
+    /// 只按去标点标题会把《工作细胞》与《工作细胞!!》并成一组。
+    /// </summary>
+    private static string CandidateKey(DandanPlayEpisode candidate) => candidate.AnimeId > 0
+        ? "id:" + candidate.AnimeId.ToString(CultureInfo.InvariantCulture)
+        : "title:" + Normalize(candidate.AnimeTitle);
 
     private static bool SeasonAgrees(string title, int season) =>
         SeasonNumber(title) is { } candidate ? candidate == season : season == 1;

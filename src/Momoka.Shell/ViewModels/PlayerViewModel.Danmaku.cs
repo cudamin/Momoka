@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
@@ -27,6 +26,8 @@ public sealed partial class PlayerViewModel
     private DandanPlayEpisode? _danmakuDanmuApiEpisode;
     private bool _danmakuFetched;
     private long _danmakuSerial;
+    private long _danmakuPreviousSerial;
+    private long? _danmakuFileGeneration;
     private long _danmakuTransfer;
     private int _danmakuRequest;
     private int _danmakuSearchRequest;
@@ -42,6 +43,7 @@ public sealed partial class PlayerViewModel
     private IReadOnlyList<DandanPlayEpisode> _danmakuCandidates = [];
     private DanmakuSource _danmakuCandidatesSource = DanmakuSource.DandanPlay;
     private int _danmakuCandidatesVersion;
+    private DanmakuSourceMode _danmakuSourceMode;
 
     [ObservableProperty]
     public partial string DanmakuStatus { get; set; } = "弹幕来源：弹弹play；搜索作品后选择对应剧集。";
@@ -96,6 +98,13 @@ public sealed partial class PlayerViewModel
     private void ResetDanmaku(EmbyItem? item)
     {
         CancelDanmakuRequests();
+        // 同窗换片（独占模式选集/连播）沿用同一只 mpv 实例与 Lua 脚本，文件序号只增不减；新起一个后端时
+        // 序号从 1 重来。句柄的文件代次在同窗换片时前进、新实例从 0 开始，用它区分这两种情形 —— 只有
+        // 同窗换片才保留上一文件的序号，用来丢弃换片窗口里晚到的旧握手。
+        var fileGeneration = _playback.ActiveFileGeneration;
+        _danmakuPreviousSerial = fileGeneration is { } currentFile && _danmakuFileGeneration is { } previousFile
+            && currentFile > previousFile ? _danmakuSerial : 0;
+        _danmakuFileGeneration = fileGeneration;
         _danmakuSerial = 0;
         _danmakuTransfer++;
         _danmakuComments = [];
@@ -110,6 +119,7 @@ public sealed partial class PlayerViewModel
         _danmakuWarning = "";
         ClearDanmakuCandidates();
         _danmakuSourceSummary = DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source);
+        _danmakuSourceMode = Settings.Danmaku.Source;
         _danmakuConnection = DanmakuConnection();
         _danmuApiConnection = DanmuApiConnection();
         DanmakuConnectionVersion++;
@@ -179,6 +189,13 @@ public sealed partial class PlayerViewModel
         var connection = DanmakuConnection();
         if (connection != _danmakuConnection)
         {
+            var previousMode = _danmakuSourceMode;
+            _danmakuSourceMode = Settings.Danmaku.Source;
+            // 播放中把单来源改成合并来源时，只重载旧选择不会补上新加入的一边。
+            var expanded = DanmakuSourceRules.IncludesDandanPlay(Settings.Danmaku.Source)
+                    && !DanmakuSourceRules.IncludesDandanPlay(previousMode)
+                || DanmakuSourceRules.IncludesDanmuApi(Settings.Danmaku.Source)
+                    && !DanmakuSourceRules.IncludesDanmuApi(previousMode);
             _danmakuConnection = connection;
             DanmakuConnectionVersion++;
             OnPropertyChanged(nameof(DanmakuConnectionVersion));
@@ -211,7 +228,13 @@ public sealed partial class PlayerViewModel
                     selections.Add((DanmakuSource.DandanPlay, chosenDandan));
                 if (chosenCustom is not null && DanmakuSourceRules.Includes(Settings.Danmaku.Source, DanmakuSource.DanmuApi))
                     selections.Add((DanmakuSource.DanmuApi, chosenCustom));
-                if (selections.Count > 0) _ = LoadSourcesAsync(selections);
+                if (selections.Count > 0)
+                {
+                    // 扩来源且自动匹配开启时，保留旧选择并为新增来源补一次匹配；否则只重载旧选择。
+                    if (expanded && Settings.Danmaku.AutoMatch && DanmakuMatchRules.CanAutoMatch(current))
+                        _ = AutoMatchDanmakuAsync(current, selections);
+                    else _ = LoadSourcesAsync(selections);
+                }
                 else if (Settings.Danmaku.AutoMatch) _ = AutoMatchDanmakuAsync(current);
             }
         }
@@ -254,10 +277,10 @@ public sealed partial class PlayerViewModel
             ? DanmakuSource.DandanPlay
             : DanmakuSource.DanmuApi;
 
-    private async Task AutoMatchDanmakuAsync(EmbyItem item)
+    private async Task AutoMatchDanmakuAsync(EmbyItem item,
+        IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)>? keep = null)
     {
         var context = CaptureInteraction();
-        if (DandanPlayMatching.Title(item).Trim().Length < 2) return;
         // 特别篇或集号缺失时不发含糊的自动请求；仍然可以从播放页手动搜索。
         if (!DanmakuMatchRules.CanAutoMatch(item))
         {
@@ -275,15 +298,23 @@ public sealed partial class PlayerViewModel
         DanmakuStatus = "正在匹配弹幕…";
         try
         {
-            var dandanReady = DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DandanPlay)
+            // 扩充来源时保留用户已经选好的旧来源，只给新加入的一边补匹配。
+            var kept = new List<(DanmakuSource Source, DandanPlayEpisode Episode)>(2);
+            if (keep is not null)
+                foreach (var selection in keep)
+                    if (DanmakuSourceRules.Includes(Settings.Danmaku.Source, selection.Source)
+                        && DanmakuSourceRules.IsSourceReady(Settings, selection.Source)) kept.Add(selection);
+            var dandanReady = !kept.Any(selection => selection.Source == DanmakuSource.DandanPlay)
+                && DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DandanPlay)
                 && DanmakuSourceRules.IncludesDandanPlay(Settings.Danmaku.Source);
-            var customReady = DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DanmuApi)
+            var customReady = !kept.Any(selection => selection.Source == DanmakuSource.DanmuApi)
+                && DanmakuSourceRules.IsSourceReady(Settings, DanmakuSource.DanmuApi)
                 && DanmakuSourceRules.IncludesDanmuApi(Settings.Danmaku.Source);
-            (int? Year, DandanPlayTmdbId? Tmdb) facts = default;
+            (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle) facts = default;
             if (dandanReady || customReady) facts = await DanmakuSeriesFactsAsync(item, token).ConfigureAwait(true);
             if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
 
-            var title = DandanPlayMatching.Title(item);
+            var title = DanmakuMatchRules.MatchTitle(item, facts.SeriesTitle);
             var episode = DandanPlayMatching.EpisodeNumber(item);
             var dandanError = "";
             var dandanHasMore = false;
@@ -292,9 +323,10 @@ public sealed partial class PlayerViewModel
             if (dandanReady)
             {
                 // 优先 TMDB 编号：媒体库与弹弹play 的译名不一致时标题搜不到，编号仍能确认作品。
+                var retryByTitle = true;
                 if (facts.Tmdb is { } tmdb)
                 {
-                    var (byTmdb, tmdbError) = await SearchSourceAsync(title, episode, null, null,
+                    var (byTmdb, tmdbError, tmdbKind) = await SearchSourceAsync(title, episode, null, null,
                         DanmakuSource.DandanPlay, token, tmdb).ConfigureAwait(true);
                     if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
                     if (tmdbError.Length == 0)
@@ -303,12 +335,18 @@ public sealed partial class PlayerViewModel
                         dandanCandidates = byTmdb.Episodes.Count;
                         dandanMatch = DandanPlayMatching.UniqueTmdbMatch(item, byTmdb.Episodes, byTmdb.HasMore);
                     }
-                    else dandanError = tmdbError;
+                    else
+                    {
+                        dandanError = tmdbError;
+                        // 限流、鉴权、超时和网络失败换标题再搜只会再耗一次配额或等待，只有其它错误才值得换通道。
+                        retryByTitle = tmdbKind == DandanPlayErrorKind.Other;
+                    }
                 }
-                // 没有编号、编号通道读取失败或候选不唯一时，保留原来的标题搜索。
-                if (dandanMatch is null)
+                // 没有编号、编号通道读取失败或候选不唯一时，保留原来的标题搜索；
+                // 单字片名仍可走编号通道和 danmu_api 文件名匹配，但不发含糊的标题搜索。
+                if (dandanMatch is null && retryByTitle && title.Trim().Length >= 2)
                 {
-                    var (byTitle, titleError) = await SearchSourceAsync(title, episode, null, null,
+                    var (byTitle, titleError, _) = await SearchSourceAsync(title, episode, null, null,
                         DanmakuSource.DandanPlay, token).ConfigureAwait(true);
                     if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
                     if (titleError.Length == 0)
@@ -329,7 +367,8 @@ public sealed partial class PlayerViewModel
                 try
                 {
                     var seriesYear = facts.Year;
-                    var candidate = await _dandanPlay.MatchAsync(DanmakuMatchRules.MatchFileName(item, seriesYear), token)
+                    var candidate = await _dandanPlay.MatchAsync(
+                            DanmakuMatchRules.MatchFileName(item, seriesYear, facts.SeriesTitle), token)
                         .ConfigureAwait(true);
                     if (candidate is null) customError = "danmu_api 没有找到匹配。";
                     else if (DanmakuMatchRules.Accepts(item, candidate)) customMatch = candidate;
@@ -340,13 +379,14 @@ public sealed partial class PlayerViewModel
             if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
 
             var selections = new List<(DanmakuSource Source, DandanPlayEpisode Episode)>(2);
+            selections.AddRange(kept);
             if (dandanMatch is not null) selections.Add((DanmakuSource.DandanPlay, dandanMatch));
             if (customMatch is not null) selections.Add((DanmakuSource.DanmuApi, customMatch));
             if (selections.Count > 0)
             {
                 var emptyLoad = await LoadSourcesAsync(selections).ConfigureAwait(true);
                 if (emptyLoad is { } empty)
-                    await TryEmptyDanmakuFallbackAsync(item, empty).ConfigureAwait(true);
+                    await TryEmptyDanmakuFallbackAsync(item, empty, facts).ConfigureAwait(true);
                 return;
             }
 
@@ -361,13 +401,35 @@ public sealed partial class PlayerViewModel
     }
 
     /// <summary>
-    /// 自动匹配要用的所属剧信息：单集取剧的 TMDB 编号与首播年，电影只取条目自己的 TMDB 编号。
-    /// 读取失败只影响这条优先通道，调用方仍按标题搜索。
+    /// 自动匹配要用的所属剧信息：单集取剧的 TMDB 编号、首播年与剧名，电影取条目自己的编号与年份。
+    /// 浏览、队列和播放记录入口可能没有点名 ProviderIds，按 id 回读一次；读取失败只影响这条优先通道，
+    /// 调用方仍按标题搜索。
     /// </summary>
-    private async Task<(int? Year, DandanPlayTmdbId? Tmdb)> DanmakuSeriesFactsAsync(
+    private async Task<(int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle)> DanmakuSeriesFactsAsync(
         EmbyItem item, CancellationToken cancellationToken)
     {
-        if (item.Type == EmbyItemType.Movie) return (null, DandanPlayMatching.MovieTmdb(item));
+        if (item.Type == EmbyItemType.Movie)
+        {
+            var tmdb = DandanPlayMatching.MovieTmdb(item);
+            // 列表、队列和播放记录入口的电影可能只带 MediaSources 而没有 ProviderIds；
+            // 回读补齐编号与年份，编号通道才能确认作品。没有所属来源的记录不借默认账号跨来源读。
+            if (tmdb is null && item.ProviderIds.Count == 0 && item.Source is not null)
+            {
+                try
+                {
+                    var full = await item.Source
+                        .ExecuteAsync((client, token) => client.GetItemAsync(item.Id, token,
+                            "ProviderIds,ProductionYear"), cancellationToken)
+                        .ConfigureAwait(true);
+                    tmdb = DandanPlayMatching.MovieTmdb(full);
+                    if (item.ProductionYear is not > 0 && full.ProductionYear is > 0)
+                        item.ProductionYear = full.ProductionYear;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { }
+            }
+            return (item.ProductionYear is > 0 ? item.ProductionYear : null, tmdb, null);
+        }
         if (item.Type != EmbyItemType.Episode || string.IsNullOrWhiteSpace(item.SeriesId)) return default;
 
         var scope = _session.Capture(item);
@@ -376,22 +438,33 @@ public sealed partial class PlayerViewModel
             && ReferenceEquals(candidate.Source?.UserStateOwner, scope.UserStateOwner)
             ? candidate : null;
         // 播放器手上的剧条目已点名 ProviderIds（ResolveSeriesAsync 或详情页），同源同剧直接采用，
-        // 不为同一份元数据再读一趟；没有父条目时才回读一次。
-        if (parent is not null)
-            return (SeriesYear(parent), DandanPlayMatching.SeriesTmdb(parent));
-
-        try
+        // 不为同一份元数据再读一趟；没有父条目、或父条目来自浏览列表没有编号时回读一次，
+        // 补齐 TMDB 编号、首播年与剧名。飞牛没有 TMDB 编号，不白读。
+        if (parent is null || (parent.ProviderIds.Count == 0 && SupportsTmdb(scope)))
         {
-            var series = await scope
-                .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId!, token,
-                    EmbyFields.Browse + ",ProviderIds"), cancellationToken)
-                .ConfigureAwait(true);
-            return (SeriesYear(series), DandanPlayMatching.SeriesTmdb(series));
+            try
+            {
+                var series = await scope
+                    .ExecuteAsync((client, token) => client.GetItemAsync(item.SeriesId!, token,
+                        EmbyFields.Browse + ",ProviderIds"), cancellationToken)
+                    .ConfigureAwait(true);
+                return (SeriesYear(series), DandanPlayMatching.SeriesTmdb(series), SeriesTitle(series));
+            }
+            catch (OperationCanceledException) { throw; }
+            catch
+            {
+                // 回读失败只影响编号通道；父条目已有的年份和剧名仍然可用，调用方按标题搜索。
+                return (SeriesYear(parent), parent is null ? null : DandanPlayMatching.SeriesTmdb(parent),
+                    SeriesTitle(parent));
+            }
         }
-        catch (OperationCanceledException) { throw; }
-        catch { return default; }
+        return (SeriesYear(parent), DandanPlayMatching.SeriesTmdb(parent!), SeriesTitle(parent));
 
         static int? SeriesYear(EmbyItem? value) => value?.ProductionYear is > 0 ? value.ProductionYear : null;
+        static string? SeriesTitle(EmbyItem? value) =>
+            string.IsNullOrWhiteSpace(value?.Name) ? null : value.Name;
+        static bool SupportsTmdb(EmbySessionScope scope) => scope.Connection.ServerKind
+            is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex;
     }
 
     private void ClearDanmakuCandidates()
@@ -404,28 +477,33 @@ public sealed partial class PlayerViewModel
 
     /// <summary>
     /// danmu_api 自动匹配成功但返回零条时，用该次加载的身份试一个同名同集候选；
-    /// 仍为空时可以把候选交给面板。合并模式保留已有的弹弹play 内容。
+    /// 仍为空时可以把候选交给面板。合并模式保留已有的弹弹play 内容与发送目标。
     /// </summary>
-    private async Task TryEmptyDanmakuFallbackAsync(EmbyItem item, EmptyDanmakuLoad empty)
+    private async Task TryEmptyDanmakuFallbackAsync(EmbyItem item, EmptyDanmakuLoad empty,
+        (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle) facts)
     {
         var (owner, attempted) = empty;
         if (!IsCurrentDanmakuFallback(owner)) return;
 
-        DanmakuStatus = $"danmu_api 匹配到的「{attempted.Label}」没有弹幕，正在尝试其他来源行…";
-        var (matches, error) = await SearchSourceAsync(DandanPlayMatching.Title(item),
+        // 合并模式下弹弹play 也零条时把两边一起说清楚；有内容时只报 danmu_api 这一边。
+        var bothEmpty = _danmakuEpisode is not null && _danmakuDandanCount == 0;
+        var emptySources = bothEmpty
+            ? $"弹弹play 与 danmu_api 匹配到的「{attempted.Label}」都没有弹幕"
+            : $"danmu_api 匹配到的「{attempted.Label}」没有弹幕";
+        DanmakuStatus = $"{emptySources}，正在尝试其他来源行…";
+        // 自动匹配已经读过所属剧事实，兜底直接复用，不再为剧名和年份多读一趟媒体服务器。
+        var (matches, error, _) = await SearchSourceAsync(DanmakuMatchRules.MatchTitle(item, facts.SeriesTitle),
             DandanPlayMatching.EpisodeNumber(item), null, null, DanmakuSource.DanmuApi, owner.Token).ConfigureAwait(true);
         if (!IsCurrentDanmakuFallback(owner)) return;
         Log.Debug("danmaku", $"零弹幕兜底：搜索 error={error} 候选={matches.Episodes.Count}");
         if (error.Length > 0)
         {
-            DanmakuStatus = $"自动匹配到的「{attempted.Label}」没有弹幕；{error}";
+            DanmakuStatus = $"{emptySources}；{error}";
             return;
         }
 
-        var seriesYear = (await DanmakuSeriesFactsAsync(item, owner.Token).ConfigureAwait(true)).Year;
-        if (!IsCurrentDanmakuFallback(owner)) return;
-        var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, attempted.EpisodeId, seriesYear);
-        Log.Debug("danmaku", $"零弹幕兜底：year={seriesYear} 同作品候选={candidates.Count}"
+        var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, attempted.EpisodeId, facts.Year);
+        Log.Debug("danmaku", $"零弹幕兜底：year={facts.Year} 同作品候选={candidates.Count}"
             + (candidates.Count > 0 ? $" 首个={candidates[0].EpisodeId}" : ""));
         if (candidates.Count > 0)
         {
@@ -438,7 +516,8 @@ public sealed partial class PlayerViewModel
                 if (fetched.Count > 0)
                 {
                     var merged = new List<(DanmakuSource Source, DandanPlayEpisode Episode)>(2);
-                    if (_danmakuDandanCount > 0 && _danmakuEpisode is { } dandan)
+                    // 弹弹play 匹配成功但零条时也保留这项选择，发送仍要用它作为目标；为它再读一次会命中缓存。
+                    if (_danmakuEpisode is { } dandan)
                         merged.Add((DanmakuSource.DandanPlay, dandan));
                     merged.Add((DanmakuSource.DanmuApi, candidates[0]));
                     await LoadSourcesAsync(merged, owner).ConfigureAwait(true);
@@ -454,14 +533,14 @@ public sealed partial class PlayerViewModel
         if (_danmakuDandanCount > 0) return;
         if (candidates.Count == 0)
         {
-            DanmakuStatus = $"自动匹配到的「{attempted.Label}」没有弹幕，也没有找到同作品的其它来源行；请手动搜索。";
+            DanmakuStatus = $"{emptySources}，也没有找到同作品的其它来源行；请手动搜索。";
             return;
         }
         _danmakuCandidates = candidates;
         _danmakuCandidatesSource = DanmakuSource.DanmuApi;
         _danmakuCandidatesVersion++;
         OnPropertyChanged(nameof(DanmakuCandidatesVersion));
-        DanmakuStatus = $"自动匹配到的「{attempted.Label}」没有弹幕；已列出同作品候选，请选择其它来源行。";
+        DanmakuStatus = $"{emptySources}；已列出同作品候选，请选择其它来源行。";
     }
 
     internal Task<DandanPlaySearchResult> SearchDanmakuAsync(string title, string? episode,
@@ -493,16 +572,21 @@ public sealed partial class PlayerViewModel
         DanmakuStatus = $"正在搜索{DanmakuSourceRules.SourceName(source)}…";
         try
         {
-            // 官方来源有 TMDB 编号时只按编号和集数搜索；没有编号或所属剧读取失败才退回标题。
+            // 官方来源：标题没被改写时优先 TMDB 编号；用户改写片名代表要搜别的作品，改用输入的标题。
             DandanPlayTmdbId? tmdb = null;
             if (source == DanmakuSource.DandanPlay && _nowPlaying is { } item)
             {
-                tmdb = (await DanmakuSeriesFactsAsync(item, token).ConfigureAwait(true)).Tmdb;
-                if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable)
-                    return DandanPlaySearchResult.Empty;
+                var typed = title.Trim();
+                var currentTitle = DanmakuSearchTitle.Trim();
+                if (typed.Length == 0 || string.Equals(typed, currentTitle, StringComparison.OrdinalIgnoreCase))
+                {
+                    tmdb = (await DanmakuSeriesFactsAsync(item, token).ConfigureAwait(true)).Tmdb;
+                    if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable)
+                        return DandanPlaySearchResult.Empty;
+                }
                 if (tmdb is not null) DanmakuStatus = "正在按 TMDB 编号搜索弹弹play…";
             }
-            var (matches, error) = await SearchSourceAsync(title, episode, season, year, source, token, tmdb).ConfigureAwait(true);
+            var (matches, error, _) = await SearchSourceAsync(title, episode, season, year, source, token, tmdb).ConfigureAwait(true);
             if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable)
                 return DandanPlaySearchResult.Empty;
             if (error.Length > 0)
@@ -531,7 +615,7 @@ public sealed partial class PlayerViewModel
         catch (OperationCanceledException) { return DandanPlaySearchResult.Empty; }
     }
 
-    private async Task<(DandanPlaySearchResult Result, string Error)> SearchSourceAsync(
+    private async Task<(DandanPlaySearchResult Result, string Error, DandanPlayErrorKind Kind)> SearchSourceAsync(
         string title, string? episode, int? season, int? year, DanmakuSource source, CancellationToken token,
         DandanPlayTmdbId? tmdb = null)
     {
@@ -541,9 +625,9 @@ public sealed partial class PlayerViewModel
             if (tmdb is { } id && source == DanmakuSource.DandanPlay)
                 result = await _dandanPlay.SearchByTmdbAsync(id, episode, token).ConfigureAwait(true);
             else result = await _dandanPlay.SearchAsync(title, episode, season, year, source, token).ConfigureAwait(true);
-            return (result, "");
+            return (result, "", DandanPlayErrorKind.Other);
         }
-        catch (DandanPlayException error) { return (DandanPlaySearchResult.Empty, error.Message); }
+        catch (DandanPlayException error) { return (DandanPlaySearchResult.Empty, error.Message, error.Kind); }
     }
 
     internal Task LoadDanmakuAsync(DandanPlayEpisode episode) =>
@@ -686,7 +770,8 @@ public sealed partial class PlayerViewModel
         var transfer = ++_danmakuTransfer;
         var settings = Settings.Danmaku;
         var options = MpvDanmaku.RenderOptions(settings, _danmakuDelay);
-        var filtered = DanmakuComments.Filter(_danmakuComments, settings);
+        var filter = DanmakuFilter.From(settings);
+        var comments = _danmakuComments;
         bool Current() => IsCurrentPlayback(context) && serial == _danmakuSerial && transfer == _danmakuTransfer && DanmakuAvailable;
         async Task<bool> Send(string message, string? data = null)
         {
@@ -698,20 +783,38 @@ public sealed partial class PlayerViewModel
             if (!done && Current()) DanmakuStatus = "弹幕图层未能更新，请重新加载弹幕或重开播放。";
             return done && Current();
         }
+        // 过滤和分块序列化可能扫四万条；放到后台线程，别在拖动样式或换片时占住 UI。
+        IReadOnlyList<string> chunks;
+        try
+        {
+            chunks = await Task.Run(() => DanmakuComments.Filter(comments, filter)
+                .Chunk(128).Select(MpvDanmaku.CommentChunk).ToArray(), _lifetime.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { return; }
+        if (!Current()) return;
         if (!await Send(MpvDanmaku.Begin, options).ConfigureAwait(true)) return;
         // 分块而不是一次发送数 MB 的命令；每拍核对播放身份，旧片的迟到块也会被 Lua 的文件序号拦下。
-        for (var offset = 0; offset < filtered.Count; offset += 128)
-        {
-            var chunk = JsonSerializer.Serialize(filtered.Skip(offset).Take(128).Select(comment => new
-            { time = comment.Time, mode = comment.Mode, color = comment.Color, text = comment.Text }));
+        foreach (var chunk in chunks)
             if (!await Send(MpvDanmaku.Chunk, chunk).ConfigureAwait(true)) return;
-        }
         await Send(MpvDanmaku.Commit).ConfigureAwait(true);
     }
 
     private void DanmakuScriptReady(long serial)
     {
+        if (!DanmakuAvailable || serial <= 0) return;
+        // file-loaded 与 ping 回执可能连着到，序号相同：图层已经是这一代，只补可见性与输入态，
+        // 不中断并重复推送整库。
+        if (serial == _danmakuSerial)
+        {
+            _ = PushDanmakuVisibilityAsync();
+            _ = PushDanmakuInputAsync();
+            return;
+        }
+        // 同窗换片时旧文件的 ping 回执可能比新文件的 start-file 先到；序号没有前进就不是这一集的图层，
+        // 直接丢弃，等新文件的序号到达。
+        if (serial < _danmakuSerial || (_danmakuSerial == 0 && serial <= _danmakuPreviousSerial)) return;
         _danmakuSerial = serial;
+        _danmakuPreviousSerial = serial;
         _ = PushDanmakuVisibilityAsync();
         _ = PushDanmakuInputAsync();
         if (_danmakuFetched) _ = PushDanmakuAsync();

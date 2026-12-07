@@ -39,21 +39,33 @@ public static class DanmakuComments
     public static IReadOnlyList<DanmakuComment> Combine(params IEnumerable<DanmakuComment>[] sources) =>
         sources.SelectMany(source => source).OrderBy(comment => comment.Time).Take(MaximumCount).ToArray();
 
-    public static IReadOnlyList<DanmakuComment> Filter(IEnumerable<DanmakuComment> comments, DanmakuSettings settings)
+    public static IReadOnlyList<DanmakuComment> Filter(IEnumerable<DanmakuComment> comments, DanmakuSettings settings) =>
+        Filter(comments, DanmakuFilter.From(settings));
+
+    /// <summary>用调用时拍下的快照过滤，后台线程扫描期间设置变化不会让结果半新半旧。</summary>
+    public static IReadOnlyList<DanmakuComment> Filter(IEnumerable<DanmakuComment> comments, DanmakuFilter filter)
     {
-        var words = settings.BlockedWords.Split(['\n', '\r', ',', '，'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var words = filter.BlockedWords.Split(['\n', '\r', ',', '，'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var previous = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var result = new List<DanmakuComment>();
         foreach (var comment in comments.OrderBy(comment => comment.Time))
         {
-            if (comment.Mode == 1 && !settings.Scroll || comment.Mode == 4 && !settings.Bottom
-                || comment.Mode == 5 && !settings.Top || !settings.Color && comment.Color != 0xFFFFFF
+            if (comment.Mode == 1 && !filter.Scroll || comment.Mode == 4 && !filter.Bottom
+                || comment.Mode == 5 && !filter.Top || !filter.Color && comment.Color != 0xFFFFFF
                 || words.Any(word => comment.Text.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
-            if (settings.Deduplicate && previous.TryGetValue(comment.Text, out var last) && comment.Time - last < 10) continue;
+            if (filter.Deduplicate && previous.TryGetValue(comment.Text, out var last) && comment.Time - last < 10) continue;
             previous[comment.Text] = comment.Time;
             result.Add(comment);
             if (result.Count == MaximumCount) break;
         }
         return result;
     }
+}
+
+/// <summary>过滤设置的只读快照，供后台扫描使用；字符串本身不可变，布尔字段在拍摄后不再读取原设置。</summary>
+public readonly record struct DanmakuFilter(bool Scroll, bool Top, bool Bottom, bool Color, bool Deduplicate,
+    string BlockedWords)
+{
+    public static DanmakuFilter From(DanmakuSettings settings) =>
+        new(settings.Scroll, settings.Top, settings.Bottom, settings.Color, settings.Deduplicate, settings.BlockedWords);
 }

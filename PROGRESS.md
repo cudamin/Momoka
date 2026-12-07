@@ -18136,3 +18136,36 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - 同步脚本修改日期、第三方修改说明和已审阅源码的载荷大小及 SHA-256；未从发布目录反向生成批准值。按小修小改规则免测。仅 Lua 文案及其随包声明变更，无需编译 C# 工程；未运行播放、探针或发布，未推送。
 - 本轮静态检查：文档链接 189 文件、命令语法 169 个代码块、4 个变更文件的格式和 git diff --check 均通过；报告凭据 0 命中。已独立核对两项源文件的大小及 SHA-256，Lua 差异仅标签和修改说明。上述结果不代表运行界面或发布件验证。
 - 合并与清理：按用户令“合并”将 c5dc365 从 788a67e 快进合入本地 master；4 个来源文件与提交内容一致，主树已有 56 个修改或未跟踪文件的字节及 Git 状态保持不变。源树无未提交或忽略文件，本批无专属快捷方式。应用 archive_worktree 拒绝删除当前聊天检出目录，提示 The task's primary checkout cannot be removed.；遵守保护保留目录及登记，已将源树切到 detached 并删除临时分支。仅合并与记录静态核对，不代表合并后播放或发布验证。
+
+## 2026-12-07 弹幕批次 1：自动播放握手与渲染轨道稳定性（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，起点 `541d1fe`。按用户方案只做批次 1：消除弹幕脚本异步装载竞态、修复小区域滚动弹幕清空、处理同窗换片旧序号与重复 ready；批次 2–4 未开始，用户要求完成后暂停。
+- **改动。** `LibMpvBackend` 把 `momoka_danmaku.lua` 并入 `mpv_initialize` 之前的 `scripts` 启动选项（独占与 uosc 目录用 `MpvListValue.JoinFiles` 分号合并，集成只装弹幕脚本），删除运行期 `load-script`，启动脚本清单进入同窗换片签名。Lua 侧 `file-loaded` 把 0 号补成 1，并在脚本晚于文件打开时按 `path`/`idle-active` 主动补发 ready；`rebuild` 在滚动/固定混合时保证 `scroll_rows >= 1`，两行区域顶部占一行、底部共享边缘行，一行区域三类共用唯一一行。宿主按句柄文件代次是否前进判断同窗换片，仅此时保留上一文件序号并丢弃未前进的旧 ready；同序 ready 只补可见性与输入态，不重推整库。
+- **验证。** Shell Release x64 构建 0 警告 0 错误；`danmaku-fixture` 82/82；`Momoka.DanmakuPerformanceTests` 120/120（含新增同窗换片、新后端、重复 ready、功能收起四例）；`Momoka.Tests` 全量 5762/5762（新增两处签名源码断言之前），其后受影响 `danmaku-fixture` 复跑 82/82。`py tools/test-danmaku.py` 44/44；用 HEAD 旧 Lua 配同一测试得 42/44，失败的两条正是新增的 25% 区域滚动轨道与 file-loaded 补序号用例。随包 libmpv 空上下文探针以 `scripts` 装载正式 Lua 后 `loadfile`，收到 `file-loaded` 与 `momoka-danmaku-ready 1`。架构专项手动 7/7。
+- **追加验收测试（2026-12-07）。** 补上批次 1 剩余覆盖：`BackendLifecycleTests` 钉住启动脚本清单参与同窗换片签名（同清单换集名仍可复用，少弹幕脚本或没有 `scripts` 必须重开）；`DanmakuLoadOwnershipTests` 钉住新序号已到 2 后迟到的 1 不回退、不重推；Lua 夹具补单行区域（64 号字、25% 区域）滚动/顶/底共用唯一轨道，以及满屏 11 行时顶/底各 `floor(rows/5)=2` 行、滚动占中间 3–9 行的原比例。`tools/test-danmaku.py` 新增 `--startup-late` 模式：在脚本启动前把 `path` 与 `idle-active=false` 注入 stub，核对启动兜底补发 `momoka-danmaku-ready 1` 且仍能接收并渲染传输；HEAD 旧 Lua 跑同一用例失败（`startup fallback did not claim the already open file`），证明用例能识别旧缺陷。本轮实际结果：主测试 5763/5763、弹幕专项 121/121、`danmaku-fixture` 82/82、Lua 46/46、晚装载 1/1；文档链接 232 文件、命令语法 171 块、6 个变更路径格式与 `git diff --check` 均通过。
+- **闸门 1 既有红项。** `tools/quality.ps1` 6/9：全方案构建在本批未触碰的 `Momoka.HomeDirectoryTests` 生成夹具处失败（`HomePage.Release` 调用的 `ResumeLibraryPosters` 没有空实现）；`dotnet format whitespace` 在未改动的 `ShellNavigationProbe.MusicModes.cs` 第 163 行失败；架构项因产品构建失败未自动执行，已按专项入口手动跑通 7/7。其余脚本、文档链接、文档命令、报告凭据、重复率（0.37%）与差异检查通过。上述两项与工作树差异无关，未在批次 1 内修改。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 2–4 待后续继续。
+
+## 2026-12-07 弹幕批次 2：自动识别核心纠错（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 1 提交 `cc40cb6` 之上继续。按用户方案只做批次 2：danmu_api 零弹幕兜底续季串季与电影年份、单字片名早退、季号/集号正则与 `UniqueTmdbMatch` 分组键；批次 3–4 未开始。
+- **改动。** `DanmakuMatchRules.SameWork`：裸标题只认第 1 季（剧名自带同季标记时例外），续季必须有同季标记；电影用自身 `ProductionYear` 精确核对，续季候选用剧首播年到当前集播出年的范围核对。`AutoMatchDanmakuAsync` 删除单字片名全局早退，只在实际回退弹弹play 标题搜索前要求片名至少 2 个字符，让单字片名继续走 TMDB 编号与 danmu_api 文件名通道。`DandanPlayMatching`：英文季标记边界补中英文括号，识别 `(Season 2)`、`[S2]`；`UniqueTmdbMatch` 优先按 `AnimeId` 归并同作品平台行，缺失编号才退回完整标题；`ExplicitEpisodeNumber` 新增 `S01E05` 形式。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5766/5766；`danmaku-fixture` 85/85；`Momoka.DanmakuPerformanceTests` 127/127（新增单字片名 TMDB、danmu_api 文件名、无编号不发标题搜索三例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：S02 裸标题候选拒绝、同季标记接受、续季晚年份接受且超出当前集年份拒绝、电影同名不同年过滤、括号季标记正反例、AnimeId 平台行归并/不同作品拒绝合并、`S01E05` 集号冲突与匹配。
+- **静态检查。** 本次修改的 5 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件 0 断链、命令语法 171 块 0 问题、8 个变更路径行尾/BOM/空白、报告凭据 0 命中与 `git diff --check` 均通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 3–4 待后续继续。
+
+## 2026-12-07 弹幕批次 3：跨入口与多后端元数据补全（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 2 提交 `ea3b7c6` 之上继续。按用户方案只做批次 3：补齐电影/浏览级父剧缺失的 `ProviderIds`，修复飞牛单集缺 `SeriesName` 的匹配退化；批次 4 未开始。
+- **改动。** `DanmakuSeriesFactsAsync` 扩展为返回 `(Year, Tmdb, SeriesTitle)`：电影缺 `ProviderIds` 且有来源时按 id 回读 `"ProviderIds,ProductionYear"`；单集父条目命中同源同剧但没有 `ProviderIds` 且来源为 Emby／Jellyfin／Plex 时回读 `Browse,ProviderIds`，补齐编号、首播年与剧名；飞牛没有 TMDB 编号不回读；回读失败保留父条目已有事实并回退标题搜索。`DanmakuMatchRules.MatchTitle` 在单集缺 `SeriesName` 时用所属剧名兜底，`MatchFileName`、自动匹配、零弹幕兜底统一使用；`TryEmptyDanmakuFallbackAsync` 复用同一次 facts 的年份，避免重复读取。`FnNasMediaAdapter.ResolveEpisodeSeriesAsync` 从父季 `tv_title` 回填 `item.SeriesName`。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5768/5768；`danmaku-fixture` 86/86；`Momoka.DanmakuPerformanceTests` 134/134（新增电影缺编号回读、电影已有编号不回读、浏览级父剧回读、飞牛不回读、单集缺剧名借父剧名、无父条目回读剧名六例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：回读后的 TMDB 编号与集号请求、父剧 `SeriesName` 为空时 `MatchFileName` 使用所属剧名、飞牛季详情回填剧名。把三处新行为临时关掉后同一专项 128/134：6 个新增用例中 5 个失败（电影/父剧不回读、缺剧名退回集名），另 1 项 Q-015 电影回读期望也失败，证明用例能识别旧实现。
+- **静态检查。** 本次修改的 6 个 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件、命令语法 232 文档 171 代码块、9 个变更路径行尾/BOM/空白、报告凭据与 `git diff --check` 通过；主树政策自测通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 4 待后续继续。
+
+## 2026-12-07 弹幕批次 4：聚合状态、请求策略与推送性能（分支 fix-danmaku-batch-1-tjON0L，待合并）
+
+- **工作树与范围。** `C:/Users/89400/.trae-cn/worktrees/Momoka/fix-danmaku-batch-1-tjON0L`，分支 `fix-danmaku-batch-1-tjON0L`，在批次 3 提交 `576f174` 之上继续。按用户方案做批次 4：合并模式零弹幕兜底的发送目标与文案、播放中途扩充来源补自动匹配、错误分类与请求策略、手动搜索尊重用户改写标题、推送过滤与序列化下沉后台。用户已确认手动搜索采用「B 尊重改写」。
+- **改动。** `TryEmptyDanmakuFallbackAsync` 接收自动匹配已取得的所属剧事实，不再重复读取媒体服务器；合并重载时保留弹弹play 选择（零条也保留 `_danmakuEpisode` 发送目标），两边都零条时状态同时说明弹弹play 与 danmu_api。`DanmakuSettingsChanged` 记录上一来源模式，播放中从单来源扩为合并来源且自动匹配开启时保留已选来源、只为新增来源补匹配；收缩来源不补匹配被移除的一边。`DandanPlayException` 增加 `DandanPlayErrorKind`（`RateLimited`/`AuthFailed`/`Timeout`/`Network`/`Other`）并在 GET、match 与发送路径按状态码和异常分类；自动匹配的编号通道遇到限流、鉴权、超时或网络失败时不再发标题搜索，只有其它错误才换通道。手动搜索弹弹play 在标题框保持默认作品名时仍按 TMDB 编号，用户改写片名后按输入标题搜索。`PushDanmakuAsync` 用 `DanmakuFilter` 快照在后台线程完成过滤与 128 条分块序列化，`MpvDanmaku.CommentChunk`/`RenderOptions` 使用 `JavaScriptEncoder.UnsafeRelaxedJsonEscaping`，中文不再写成 `\uXXXX`。同步弹幕技能与用户文档。
+- **测试。** Shell x64 Release 与主测试 Release 编译均 0 警告、0 错误；主测试全量 5771/5771；`danmaku-fixture` 89/89；`Momoka.DanmakuPerformanceTests` 148/148（新增 14 例）；`py tools/test-danmaku.py` 46/46；`py tools/test-uosc.py` 77/77。新增用例覆盖：合并模式零弹幕兜底保留发送目标、两边零条状态、兜底复用所属剧事实不重复读取、扩充来源补匹配与保留旧选择、自动匹配关闭不补匹配、收缩来源不补匹配、编号通道限流/鉴权失败不换标题搜索、其它错误仍回退标题、改写标题后按标题搜索、后台过滤与中文原样传输、错误分类、过滤快照。把六处新行为临时还原到旧实现后同一专项 138/148：上述 10 个新用例失败，证明用例能识别旧实现；恢复后复跑 148/148。
+- **静态检查。** 9 个修改 C# 文件 `dotnet format whitespace --verify-no-changes --include` 通过（仅工作区加载警告）；架构专项 7/7；文档链接 232 文件、命令语法 232 文档 171 代码块、13 个变更路径行尾/BOM/空白、报告凭据与 `git diff --check` 通过；主树政策自测通过。
+- **未合并。** 分支与工作树保留，未推送、未发布、未刷新快捷方式。批次 1–4 均待合并；未连接真实弹弹play／TMDB／danmu_api，未跑全量探针、四闸或发布。

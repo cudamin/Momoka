@@ -82,6 +82,32 @@ internal static class BackendLifecycleTests
                 string.Join(",", LibMpvBackend.Signature(integrated, new PlaybackSettings(), d3d11, []).PipelineOptions));
         });
 
+        // 弹幕脚本与 uosc 同走 mpv_initialize 之前的 scripts；这份启动清单进了签名，换了脚本就必须重开。
+        Test("内置换片：启动脚本清单参与签名", () =>
+        {
+            var settings = new MpvSettings { Pipeline = VideoPipelineKind.Standalone };
+            var playback = new PlaybackSettings();
+            var withDanmaku = new[]
+            {
+                new KeyValuePair<string, string>("scripts",
+                    @"C:\app\mpv-ui\scripts\uosc;C:\app\mpv-ui\scripts\momoka_danmaku.lua")
+            };
+            var uoscOnly = new[] { new KeyValuePair<string, string>("scripts", @"C:\app\mpv-ui\scripts\uosc") };
+
+            Assert.True(InlineSwitch.SameSignature(
+                LibMpvBackend.Signature(settings, playback, Request(), withDanmaku),
+                LibMpvBackend.Signature(settings, playback, Request() with { Title = "next" }, withDanmaku)),
+                "同一份启动脚本清单，换集名不该逼着重开");
+            Assert.False(InlineSwitch.SameSignature(
+                LibMpvBackend.Signature(settings, playback, Request(), withDanmaku),
+                LibMpvBackend.Signature(settings, playback, Request(), uoscOnly)),
+                "少了弹幕脚本，旧实例的图层接不了下一票");
+            Assert.False(InlineSwitch.SameSignature(
+                LibMpvBackend.Signature(settings, playback, Request(), withDanmaku),
+                LibMpvBackend.Signature(settings, playback, Request(), [])),
+                "没有 scripts 项与带弹幕脚本不是同一层");
+        });
+
         // 2026-11-29：同一部片的两个版本（4K HDR 2.39 ↔ 1080p SDR 16:9）与同剧规格不同的集数，
         // 差别全落在逐片输出项上（HDR 组、去色带参数、vf、裁切、插值/同步）。这些项换片时会按新票重写，
         // 所以签名该相等、窗口不该重开；真正的启动项（vo、profile）变了仍不接，必须重开。

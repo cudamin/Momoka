@@ -18,9 +18,12 @@ def between(text, start, end):
 
 methods = [
     between(text, '    private int CancelDanmakuSearch()', '    internal void RequestDanmaku()'),
+    between(text, '    internal string DanmakuSearchTitle', '    internal DanmakuSettings DanmakuPreferences'),
     between(text, '    private string DefaultDanmakuStatus', '    private void RefreshDanmakuProperties()'),
     between(text, '    private void DanmakuSettingsChanged()', '    private async Task ScheduleDanmakuPushAsync()'),
     between(text, '    private DanmakuSource DefaultSearchSource()', '    private async Task PushDanmakuAsync()'),
+    between(text, '    private async Task PushDanmakuAsync()', '    private void DanmakuScriptReady(long serial)'),
+    between(text, '    private void DanmakuScriptReady(long serial)', '    private void DanmakuScriptLoaded(string receipt)'),
 ]
 
 interaction_source = source.with_name('PlayerViewModel.Interaction.cs')
@@ -33,6 +36,6 @@ output = args.output.resolve()
 output.parent.mkdir(parents=True, exist_ok=True)
 hashes = '\n'.join('// Production source SHA256: ' + hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (source, interaction_source))
-output.write_text(hashes + '\n#nullable enable\nusing Momoka.Danmaku;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nnamespace Momoka.Tests;\n'
+output.write_text(hashes + '\n#nullable enable\nusing System.Globalization;\nusing Momoka.Danmaku;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Momoka.Mpv;\nnamespace Momoka.Tests;\n'
                   + 'internal sealed partial class PlayerViewModel\n{\n' + '\n\n'.join(methods) + '\n}\n',
                   encoding='utf-8', newline='\n')

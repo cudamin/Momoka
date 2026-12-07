@@ -78,6 +78,77 @@ check('all ordinary modes have separate lanes within selected area', function()
         positions[item.y] = true
     end
 end)
+check('quarter-screen default font keeps a scrolling lane for mixed comments', function()
+    restart(); local entries = {}
+    for index = 1, 12 do entries[#entries + 1] = comment(index % 3, '滚动' .. index, 1) end
+    entries[#entries + 1] = comment(0, '顶部', 5)
+    entries[#entries + 1] = comment(0, '底部', 4)
+    load(entries, {show = true, fontSize = 36, area = 25, density = 100})
+    local scroll, top, bottom = 0, 0, 0
+    for _, entry in ipairs(layout) do
+        if entry.mode == 1 then scroll = scroll + 1
+        elseif entry.mode == 5 then top = top + 1
+        else bottom = bottom + 1 end
+    end
+    require_true(scroll >= 1, 'scrolling comments were cleared in a quarter-screen region')
+    require_true(top >= 1 and bottom >= 1, 'fixed modes disappeared from the shared edge tracks')
+    for _, entry in ipairs(layout) do require_true(entry.y + 36 <= 180, 'quarter-screen lane overflow') end
+    fixture_properties['time-pos'] = 0; render()
+    require_true(overlay.data:find('滚动', 1, true), 'scrolling comment never reached ASS output')
+end)
+check('single-line region shares one lane across scrolling, top and bottom modes', function()
+    restart(); local entries = {}
+    for index = 1, 4 do entries[#entries + 1] = comment(index % 2, '滚动' .. index, 1) end
+    entries[#entries + 1] = comment(0, '顶部', 5)
+    entries[#entries + 1] = comment(0, '底部', 4)
+    load(entries, {show = true, fontSize = 64, area = 25, density = 40})
+    local scroll, top, bottom = 0, 0, 0
+    for _, entry in ipairs(layout) do
+        if entry.mode == 1 then scroll = scroll + 1
+        elseif entry.mode == 5 then top = top + 1
+        else bottom = bottom + 1 end
+        require_true(entry.row == 1 and entry.y + 64 <= 180, 'single-line lane escaped the selected region')
+    end
+    require_true(scroll >= 1, 'single-line region cleared the scrolling lane')
+    require_true(top >= 1 and bottom >= 1, 'single-line region dropped a fixed mode')
+    fixture_properties['time-pos'] = 0; render()
+    require_true(overlay.data:find('滚动', 1, true) and overlay.data:find('顶部', 1, true)
+        and overlay.data:find('底部', 1, true), 'shared single lane never reached ASS output')
+end)
+check('roomy region keeps the fixed lanes at a fifth and scrolling lanes in the middle', function()
+    restart(); local entries = {}
+    for index = 1, 100 do entries[#entries + 1] = comment(0, '顶部' .. index, 5) end
+    for index = 1, 100 do entries[#entries + 1] = comment(index * 0.01, '滚动' .. index, 1) end
+    for index = 1, 100 do entries[#entries + 1] = comment(0, '底部' .. index, 4) end
+    load(entries, {show = true, fontSize = 36, area = 100, density = 100})
+    -- 默认 36 号字、满屏高是 11 行：顶/底各 floor(11/5)=2 行，滚动占中间 3..9 行。
+    local top, scroll_low, scroll_high, bottom = 0, math.huge, 0, math.huge
+    for _, entry in ipairs(layout) do
+        if entry.mode == 5 then top = math.max(top, entry.row)
+        elseif entry.mode == 4 then bottom = math.min(bottom, entry.row)
+        else
+            scroll_low = math.min(scroll_low, entry.row)
+            scroll_high = math.max(scroll_high, entry.row)
+        end
+    end
+    require_true(top == 2, 'top lanes no longer take floor(rows/5)')
+    require_true(scroll_low == 3 and scroll_high == 9, 'scrolling lanes no longer fill the middle rows')
+    require_true(bottom == 10, 'bottom lanes no longer start after the scrolling rows')
+end)
+check('file-loaded without start-file announces serial one and still renders', function()
+    -- 模拟脚本晚于 start-file 才装载：序号仍是 0，file-loaded 必须把它补成宿主契约接受的正整数。
+    serial, loaded, transfer, highest_transfer = 0, false, nil, 0
+    comments, layout = {}, {}
+    fixture_commands = {}
+    fire('file-loaded')
+    require_true(fixture_commands[1] and fixture_commands[1][2] == 'momoka-danmaku-ready'
+        and fixture_commands[1][3] == '1', 'missing start-file did not repair the announced serial')
+    require_true(loaded, 'file-loaded did not mark the layer loaded')
+    load({comment(0, '补发渲染')})
+    require_true(#layout == 1, 'repaired serial cannot accept a transfer')
+    fixture_properties['time-pos'] = 0; render()
+    require_true(overlay.data:find('补发渲染', 1, true), 'repaired serial cannot render')
+end)
 check('font and region extremes keep every line inside region', function()
     for _, font in ipairs({20, 36, 64}) do
         for _, area in ipairs({25, 50, 75, 100}) do
