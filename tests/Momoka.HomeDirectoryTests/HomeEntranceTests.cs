@@ -27,6 +27,8 @@ namespace Momoka.Tests
                         Assert.False(page.PlaybackEntranceSuppressed, "普通导航不改变播放返回与折叠抑制位");
                         Assert.Equal(restored ? 1 : 0, page.ViewModel.BackgroundReads);
                         Assert.Equal(restored ? 0 : 1, page.ViewModel.InitialReads);
+                        Assert.Equal("overlay,posters", string.Join(',', page.LoadedArtworkCalls),
+                            "Loaded 必须先落定媒体库叠层，再恢复一次封面需求");
                         // 生产页头在 RestoreVisit 与 Loaded 各同步一次标题墨色；夹具只要求这一趟确实同步过，
                         // 不把内部调用次数钉死（2026-11-14 页头拆到 HomePage.Header.cs 后是两处）。
                         Assert.True(page.TitlePaintCalls >= 1, "冷访问与暖返回都要同步轮播标题状态");
@@ -43,6 +45,8 @@ namespace Momoka.Tests
                 page.Visit(NavigationMode.New, restored: false);
                 page.RaiseLoaded();
                 Assert.Equal(1, page.EnterCalls);
+                Assert.Equal("overlay,posters,overlay,posters", string.Join(',', page.LoadedArtworkCalls),
+                    "每次重新加载都要恢复当前容器的封面需求");
                 return Task.CompletedTask;
             });
             test("主页货架入场：播放返回继续保持静态", () =>
@@ -53,6 +57,19 @@ namespace Momoka.Tests
                 page.SuppressPlaybackEntrance();
                 page.RaiseLoaded();
                 Assert.Equal(0, page.EnterCalls);
+                Assert.Equal("overlay,posters", string.Join(',', page.LoadedArtworkCalls),
+                    "播放返回抑制入场动画时仍要恢复封面");
+                return Task.CompletedTask;
+            });
+            test("主页货架入场：已释放页面的迟到 Loaded 不恢复封面", () =>
+            {
+                var page = new HomePage(new HomeRequest(null!, [], null));
+                page.WireLoaded();
+                page.Visit(NavigationMode.New, restored: false);
+                page.Release();
+                page.RaiseLoaded();
+                Assert.Equal(0, page.EnterCalls);
+                Assert.Equal(0, page.LoadedArtworkCalls.Count, "已释放页面不再更新叠层或请求封面");
                 return Task.CompletedTask;
             });
         }
@@ -86,6 +103,7 @@ namespace Momoka.Shell.Views
         internal int TitlePaintCalls { get; private set; }
         internal int HeaderRestoreCalls { get; private set; }
         internal double HeaderRestoreTarget { get; private set; }
+        internal List<string> LoadedArtworkCalls { get; } = [];
         // 恢复算法由 HomeFoldCompletionTests 逐字编译 HomePage.Header.cs 验证。
         // 本目录／账号夹具只记录正式 Loaded 调用交出的目标，并用惯性滚动端点接住。
         private void BeginHeaderScrollRestore(double offset)
@@ -107,7 +125,9 @@ namespace Momoka.Shell.Views
         }
         internal void SuppressPlaybackEntrance() => _entranceSuppressed = true;
         internal void RaiseLoaded() => Loaded?.Invoke(this, null);
-        private void UpdateLibraryOverlay() { }
+        // 图片实现由 HomeFoldCompletionTests 原样提取验证；这里记录 Loaded 对界面端点的调用。
+        private void UpdateLibraryOverlay() => LoadedArtworkCalls.Add("overlay");
+        private void ResumeLibraryPosters() => LoadedArtworkCalls.Add("posters");
     }
 
     internal sealed class EntranceState
