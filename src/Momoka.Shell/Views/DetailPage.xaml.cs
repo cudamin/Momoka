@@ -1116,8 +1116,11 @@ public sealed partial class DetailPage : Page, IShellContent
 
         var panel = panel0.TransformToVisual(root)
             .TransformBounds(new Rect(0, 0, panel0.ActualWidth, panel0.ActualHeight));
-        var edge = panel.Right - padding.Right;
         var window = XamlRoot.Size;
+        var edge = panel.Right - padding.Right;
+        // 商店版式把音频与字幕并排搬进不裁剪的 Canvas（2026-11-16 用户令「不要省略，直接压在背景图上」），
+        // 长轨道名允许越过片名栏落到背景图上。这一档的右界是窗口，不是片名栏；越出窗口仍然红。
+        if (ViewModel.StoreMode && !ViewModel.IsCompact) edge = window.Width - padding.Right;
 
         var read = new List<string>();
         var rows = new List<double>();
