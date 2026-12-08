@@ -514,29 +514,33 @@ public sealed class LocalMediaLibrary
     {
         EnsureAvailable();
         if (string.IsNullOrWhiteSpace(libraryId) || string.IsNullOrWhiteSpace(groupKey)) return false;
-        var updated = false;
         lock (_gate)
         {
             if (episodeEntryId is not null && (!_entries.TryGetValue(episodeEntryId, out var episode)
                 || episode.LibraryId != libraryId || LocalMediaEntryArtwork.GroupKey(episode) != groupKey || !IsEpisode(episode)))
                 return false;
-            foreach (var pair in _entries.Where(pair => pair.Value.LibraryId == libraryId
+            var affected = _entries.Where(pair => pair.Value.LibraryId == libraryId
                 && (episodeEntryId is null || pair.Key == episodeEntryId)
                 && (sourceRoot is null || BelongsToRoot(pair.Value, sourceRoot))
-                && string.Equals(LocalMediaEntryArtwork.GroupKey(pair.Value), groupKey, StringComparison.Ordinal)).ToArray())
+                && string.Equals(LocalMediaEntryArtwork.GroupKey(pair.Value), groupKey, StringComparison.Ordinal)).ToArray();
+            if (affected.Length == 0) return false;
+            foreach (var (id, entry) in affected)
             {
-                var entry = pair.Value;
-                _entries[pair.Key] = entry with
+                _entries[id] = entry with
                 {
                     Watched = watched ?? entry.Watched,
                     Favorite = favorite ?? entry.Favorite
                 };
-                updated = true;
             }
-            if (updated) SaveLocked();
+            try { SaveLocked(); }
+            catch
+            {
+                foreach (var (id, entry) in affected) _entries[id] = entry;
+                throw;
+            }
         }
-        if (updated) Notify();
-        return updated;
+        Notify();
+        return true;
     }
 
     internal void RetryRecognition(string libraryId)

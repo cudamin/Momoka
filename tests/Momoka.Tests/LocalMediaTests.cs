@@ -1007,6 +1007,34 @@ public static class LocalMediaTests
             }
         });
 
+        Test("本机索引：已看与收藏保存失败时回滚内存并避免后续误写", () =>
+        {
+            var (files, library, index) = IngestedEpisodes();
+            using var fixture = files;
+            var first = library.Entries.Single(entry => entry.Metadata.Episode == 1);
+            var second = library.Entries.Single(entry => entry.Metadata.Episode == 2);
+            var group = LocalMediaEntryArtwork.GroupKey(first);
+            Assert.True(library.SetUserState("library", group, watched: true, favorite: null, episodeEntryId: first.Id));
+            var changed = 0;
+            library.Changed += (_, _) => changed++;
+
+            File.Move(index, index + ".backup");
+            Directory.CreateDirectory(index);
+            Assert.Throws<IOException>(() => library.SetUserState("library", group, watched: false, favorite: true));
+            Assert.True(library.Entries.Single(entry => entry.Id == first.Id) is { Watched: true, Favorite: false });
+            Assert.True(library.Entries.Single(entry => entry.Id == second.Id) is { Watched: false, Favorite: false });
+            Assert.Equal(0, changed, "失败保存不能通知界面状态已更新");
+
+            Directory.Delete(index);
+            File.Move(index + ".backup", index);
+            Assert.True(library.SetUserState("library", group, watched: null, favorite: true, episodeEntryId: second.Id));
+            Assert.Equal(1, changed);
+            var saved = new LocalMediaLibrary(index).Entries;
+            Assert.True(saved.Single(entry => entry.Id == first.Id) is { Watched: true, Favorite: false },
+                "保存第二集的收藏时，第一集仍保留原有的已看和收藏");
+            Assert.True(saved.Single(entry => entry.Id == second.Id) is { Watched: false, Favorite: true });
+        });
+
         Test("本机扫描：源目录和文件重解析点不跟随", () =>
         {
             using var fixture = Video();
