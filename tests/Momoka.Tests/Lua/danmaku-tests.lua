@@ -169,8 +169,11 @@ check('scroll lanes reject catch-up collision for faster long successor', functi
     require_true(eligible(first, 4, 600, 8), 'safe lane never reopens')
 end)
 check('speed and delay alter schedule and remain finite after invalid options', function()
+    restart(); load({comment(2, '延迟')}, {show = true, speed = 1, delay = 1.5})
+    local normal_duration = layout[1].duration
     restart(); load({comment(2, '延迟')}, {show = true, speed = 2, delay = 1.5})
-    require_true(layout[1].start == 3.5 and layout[1].duration == 4)
+    require_true(layout[1].start == 3.5 and normal_duration > 0 and math.abs(layout[1].duration * 2 - normal_duration) < 0.000001,
+        'speed two did not halve the Bilibili duration')
     load({comment(0, '非法值')}, {show = true, opacity = -1, fontSize = 1000, speed = -2, area = 999, density = 999}, 2)
     require_true(options.opacity == 10 and options.fontSize == 64 and options.speed == 0.5 and options.area == 100 and options.density == 100)
 end)
@@ -257,11 +260,15 @@ end)
 end
 check('shared fixed and scrolling rows admit other modes only after their live owner expires', function()
     restart()
-    load({comment(0,'SCROLL',1),comment(0,'TOP',5),comment(4,'BLOCKED',4),comment(8,'LATER',4)},
+    load({comment(0,'SCROLL',1),comment(0,'TOP',5)},
+        {show=true,fontSize=64,area=25,density=40,preventOverlap=true})
+    local release_time = layout[1].duration + 1
+    restart()
+    load({comment(0,'SCROLL',1),comment(0,'TOP',5),comment(4,'BLOCKED',4),comment(release_time,'LATER',4)},
         {show=true,fontSize=64,area=25,density=40,preventOverlap=true})
     require_true(#layout == 2 and layout[1].mode == 1 and layout[2].text == 'LATER',
         'cross-type live occupancy was ignored or never released')
-    fixture_properties['time-pos'] = 9; render()
+    fixture_properties['time-pos'] = release_time + 1; render()
     require_true(overlay.data:find('LATER',1,true), 'shared row never recovered after scroll expiry')
     restart()
     load({comment(0,'FIRST FIXED',5),comment(1,'BLOCKED SCROLL',1),comment(6,'NEXT SCROLL',1)},
@@ -289,8 +296,32 @@ check('window scaling can be disabled without stretching fixed pixel text', func
     require_true(math.abs(visual_font_pixels() - 36) < 0.02, 'fixed pixel font grew with window')
     fixture_canvas = {640, 360}; fire('seek')
     require_true(math.abs(visual_font_pixels() - 36) < 0.02, 'fixed pixel font shrank with window')
-    load({comment(0, '比例')}, {show = true, scaleWithWindow = true}, 2)
-    require_true(math.abs(visual_font_pixels() - 18) < 0.01, 'proportional mode stopped scaling')
+    fixture_canvas = {320, 180}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 36) < 0.02, 'fixed pixel font shrank in a tiny window')
+end)
+check('default text stays fixed in enlarged windows and follows Bilibili small-window scaling', function()
+    restart(); load({comment(0, '小窗字号')}, {show = true})
+    fixture_canvas = {1920, 1080}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'enlarged window changed the default font')
+    fixture_canvas = {640, 360}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 22.8667) < 0.03, 'small window did not use the web scale')
+    fixture_canvas = {320, 180}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 21.3333) < 0.03, 'tiny window did not use the minimum web scale')
+    fixture_canvas = {1280, 720}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'restored window did not restore the default font')
+end)
+check('default scroll duration follows Bilibili viewport speed curve', function()
+    -- Use fixed ASS widths so this test isolates the official viewport formula and
+    -- the production ASS-to-physical width conversion from the heuristic measurer.
+    local saved_text_width = text_width
+    text_width = function() return fixture_canvas[2] == 720 and 155 or 107 end
+    restart(); fixture_canvas = {1280, 720}; load({comment(0, 'ABCD')}, {show = true})
+    local ordinary = layout[1].duration
+    restart(); fixture_canvas = {1920, 1080}; load({comment(0, 'ABCD')}, {show = true})
+    local enlarged = layout[1].duration
+    text_width = saved_text_width
+    require_true(math.abs(ordinary - 10.09846509625114) < 0.000001, 'ordinary viewport differs from the web duration vector')
+    require_true(math.abs(enlarged - 13.097743752969919) < 0.000001, 'enlarged viewport differs from the physical-width web vector')
 end)
 check('subtitle avoidance reserves bottom fifth and restores it on main track visibility changes', function()
     restart()
@@ -451,7 +482,8 @@ check('unsynchronized slow comments survive beyond sixteen media seconds and exp
     load({comment(0, '长时长')}, {show = true, speed = 0.5, speedSyncPlayback = false})
     fixture_properties['time-pos'] = 20; render()
     require_true(overlay.data:find('长时长', 1, true), 'hardcoded sixteen-second lookup loses compensated comments')
-    fixture_properties['time-pos'] = 32; render()
+    local expiry = layout[1].duration * fixture_properties.speed + 1
+    fixture_properties['time-pos'] = expiry; render()
     require_true(not overlay.data:find('长时长', 1, true), 'expired compensated comment remains')
 end)
 check('invalid new preferences fall back without hiding valid default comments', function()
@@ -537,7 +569,7 @@ check('same-file appearance retransmission preserves compensated positions acros
     load({comment(0,'透明度不移动')}, {show=true,speedSyncPlayback=false})
     fixture_properties['time-pos']=2; render()
     fixture_properties.speed=2; fixture_observers.speed()
-    fixture_properties['time-pos']=8; render()
+    fixture_properties['time-pos']=layout[1].duration + 2; render()
     local before=visible_x()
     load({comment(0,'透明度不移动')}, {show=true,speedSyncPlayback=false,opacity=35}, 2)
     require_true(math.abs(before-visible_x())<0.01, 'appearance reload resets the compensated clock')
@@ -551,10 +583,10 @@ end)
 check('same-file appearance retransmission never revives an expired compensated comment', function()
     restart(); fixture_properties.speed=1
     load({comment(0,'不能复活')}, {show=true,speedSyncPlayback=false})
-    fixture_properties['time-pos']=8; render()
+    fixture_properties['time-pos']=layout[1].duration + 1; render()
     require_true(not overlay.data:find('不能复活',1,true), 'comment has not reached its original expiry')
     fixture_properties.speed=2; fixture_observers.speed()
-    fixture_properties['time-pos']=10; render()
+    fixture_properties['time-pos']=12; render()
     require_true(not overlay.data:find('不能复活',1,true))
     load({comment(0,'不能复活')}, {show=true,speedSyncPlayback=false,opacity=50}, 2)
     require_true(not overlay.data:find('不能复活',1,true), 'opacity reload revives an expired comment')
@@ -581,7 +613,7 @@ check('sync mode and file changes deliberately reset compensated clocks without 
     load({comment(0,'换模式')}, {show=true,speedSyncPlayback=false})
     fixture_properties['time-pos']=2; render()
     fixture_properties.speed=2; fixture_observers.speed()
-    fixture_properties['time-pos']=10; render()
+    fixture_properties['time-pos']=layout[1].duration + 2; render()
     require_true(overlay.data:find('换模式',1,true), 'mixed rate comment is not active')
     load({comment(0,'换模式')}, {show=true,speedSyncPlayback=true}, 2)
     require_true(not overlay.data:find('换模式',1,true), 'switch to synchronized motion keeps compensated time')

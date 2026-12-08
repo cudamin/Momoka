@@ -119,7 +119,7 @@ if not fixture_baseline then
         queued.callback(); fixture_advance(0.3)
         require_true(rebuild_count == 1, 'cancelled seek timer rebuilt a second time')
     end)
-    check('PERF-07: returning to committed width cancels resize; physical same-aspect/invalid sizes do not rebuild', function()
+    check('PERF-07: returning to committed width cancels resize; enlarged same-aspect settles once and invalid sizes do not rebuild', function()
         restart_at_canvas(); load_count(1000)
         reset_measurement()
         fixture_canvas[1] = 1500; fixture_observers['osd-dimensions']()
@@ -128,10 +128,11 @@ if not fixture_baseline then
         require_true(pending_resize == nil, 'return-to-base left a rebuild pending')
         queued.callback(); fixture_advance(0.3)
         fixture_canvas = {1920,1080}; fixture_observers['osd-dimensions'](); fixture_advance(0.2)
+        require_true(rebuild_count == 1, 'enlarged same-aspect canvas did not settle exactly once')
         for _, canvas in ipairs({{0,720},{1280,0},{math.huge,720},{1280,0/0}}) do
             fixture_canvas = canvas; fixture_observers['osd-dimensions']()
         end
-        require_true(rebuild_count == 0, 'same aspect or invalid canvas rebuilt')
+        require_true(rebuild_count == 1, 'invalid canvas rebuilt after the valid resize')
     end)
     check('PERF-07: start-file, end-file, clear and new config discard already-dispatched resize ownership', function()
         for _, boundary in ipairs({'start-file','end-file','clear','new-config','successor-file'}) do
@@ -148,7 +149,11 @@ if not fixture_baseline then
             require_true(rebuild_count == after_boundary, boundary .. ' accepted old resize callback')
             if boundary == 'new-config' or boundary == 'successor-file' then
                 require_true(#comments == 200 and options.fontSize == 48 and width == 1500, 'config waited for resize')
-                require_true(layout[1].start == 20 and layout[1].duration == 4, 'delay/speed kept old schedule')
+                local speed_two_duration = layout[1].duration
+                require_true(layout[1].start == 20 and speed_two_duration > 0, 'config lost the updated schedule')
+                load_count(200, 3, 48, 1, 20)
+                require_true(math.abs(speed_two_duration * 2 - layout[1].duration) < 0.000001,
+                    'speed two did not halve the updated schedule')
             else require_true(#comments == 0 and #layout == 0 and overlay.removed, boundary .. ' left old data') end
             fixture_call('momoka-danmaku-chunk', tostring(old_file), '1', utils.format_json({{time=0,mode=1,color=1,text='old'}}))
             require_true(#comments == ((boundary == 'new-config' or boundary == 'successor-file') and 200 or 0), 'old transfer regained ownership')

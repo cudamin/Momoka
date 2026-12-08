@@ -10,7 +10,7 @@ local comments, layout = {}, {}
 local options = {show = false, opacity = 70, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
     scaleWithWindow = true, avoidSubtitles = false, preventOverlap = true, speedSyncPlayback = true,
     fontFamily = 'Microsoft YaHei', bold = false, borderStyle = 0, densityMode = 0}
-local width, height = 1280, 720
+local width, height, physical_width = 1280, 720, 1280
 local physical_height, planned_font, planned_area = 720, 36, 360
 local speed_segments, playback_speed = {}, 1
 local media_clock
@@ -70,8 +70,20 @@ local function font_family(value)
     return trimmed ~= '' and trimmed or 'Microsoft YaHei'
 end
 
+local function small_window_scale(canvas_height)
+    -- Bilibili npd.491.8e830665.js getFontSize (2026-12-08), normalized to 27 px and capped at 1.
+    if canvas_height <= 314 then return 16 / 27 end
+    if canvas_height <= 499 then return math.min(1, (0.0385 * canvas_height + 3.29) / 27) end
+    if canvas_height <= 608 then return math.min(1, 0.041 * canvas_height / 27) end
+    if canvas_height <= 700 then return math.min(1, (0.022 * canvas_height + 12) / 27) end
+    return 1
+end
+
 local function font_size(canvas_height)
-    return options.scaleWithWindow and options.fontSize or options.fontSize * 720 / (canvas_height or physical_height)
+    local current_height = canvas_height or physical_height
+    local physical_font = options.fontSize
+    if options.scaleWithWindow then physical_font = physical_font * small_window_scale(current_height) end
+    return physical_font * 720 / current_height
 end
 
 local function font_extent(font)
@@ -96,6 +108,40 @@ end
 
 local function current_speed()
     return clamp(mp.get_property_number('speed', 1), 0.01, 100, 1)
+end
+
+local duration_bands = {
+    {boundary = 558, maximum = 13, minimum = 7},
+    {boundary = 888, maximum = 14, minimum = 8},
+    {boundary = 1082, maximum = 14, minimum = 9},
+    {boundary = 1246, maximum = 15, minimum = 10},
+    {boundary = 1452, maximum = 16, minimum = 11},
+    {boundary = 1744, maximum = 18, minimum = 13},
+    {boundary = 2314, maximum = 20, minimum = 14},
+    {boundary = 2560, maximum = 22, minimum = 16}
+}
+
+local function bilibili_duration(container_width, comment_width)
+    -- Bilibili's tz duration curve; both inputs must use the same viewport pixel coordinates.
+    if not finite(container_width) or not finite(comment_width) or container_width <= 0 or comment_width <= 0
+        or container_width < duration_bands[1].boundary then return 4.5 end
+    local maximum, minimum
+    if container_width > duration_bands[#duration_bands].boundary then
+        local extra = math.floor((container_width - duration_bands[#duration_bands].boundary) / 500)
+        maximum, minimum = 22 + extra, 16 + extra
+    else
+        for index = 2, #duration_bands do
+            if container_width <= duration_bands[index].boundary then
+                maximum, minimum = duration_bands[index - 1].maximum, duration_bands[index - 1].minimum
+                break
+            end
+        end
+    end
+    if not maximum or not minimum then return 4.5 end
+    local curve = math.log((maximum - minimum) / 0.1 - 1) / 0.2 + 0.2
+    local duration = minimum + (maximum - minimum) /
+        (1 + math.exp(-0.2 * (comment_width / container_width - curve)))
+    return finite(duration) and duration or 4.5
 end
 
 local function advancing()
@@ -302,7 +348,6 @@ local function rebuild()
     for _, comment in ipairs(comments) do
         local media_start = comment.time + options.delay
         local start = motion_time(media_start)
-        local duration = (comment.mode == 1 and 8 or 6) / options.speed
         -- Compact the bounded density queue in place instead of allocating one table per comment.
         local kept = 0
         for index = 1, #endings do
@@ -316,6 +361,10 @@ local function rebuild()
                 comment.measured_key = measured_key
             end
             local comment_width = comment.measured_width
+            local duration = 6 / options.speed
+            if comment.mode == 1 then
+                duration = bilibili_duration(physical_width, comment_width * physical_height / 720) / options.speed
+            end
             local lane_set, count, offset, kind
             if comment.mode == 1 then lane_set, count, offset, kind = lanes.scroll, scroll_rows, top_rows, 'scroll'
             elseif comment.mode == 5 then lane_set, count, offset, kind = lanes.top, top_lanes, 0, 'top'
@@ -368,22 +417,24 @@ local function virtual_canvas_width()
     local w, h = mp.get_osd_size()
     if not finite(w) or not finite(h) or w <= 0 or h <= 0 then return nil end
     local value = math.floor(w / h * 720 + 0.5)
-    return finite(value) and value > 0 and value or nil, h
+    return finite(value) and value > 0 and value or nil, h, w
 end
 
-local function canvas_changed(value, canvas_height)
+local function canvas_changed(value, canvas_height, latest_physical_width)
     return math.abs(width - value) > 1
-        or not options.scaleWithWindow and math.abs(planned_font - font_size(canvas_height)) > 0.01
+        or math.abs(physical_width - (latest_physical_width or physical_width)) > 1
+        or math.abs(planned_font - font_size(canvas_height)) > 0.01
 end
 
 local function settle_resize(request)
     -- A killed timeout may already have been dispatched. It cannot rebuild a successor file/transfer.
     if pending_resize ~= request or not loaded or request.file ~= serial or request.transfer ~= transfer then return end
     -- Sample once more at the boundary, including paused/temporarily unavailable canvases.
-    local latest, canvas_height = virtual_canvas_width()
-    if not latest or not canvas_changed(latest, canvas_height) then cancel_resize(); return end
-    if math.abs(request.width - latest) > 1 or not options.scaleWithWindow and request.height ~= canvas_height then
-        request.width, request.height, request.changed = latest, canvas_height, mp.get_time()
+    local latest, canvas_height, latest_physical_width = virtual_canvas_width()
+    if not latest or not canvas_changed(latest, canvas_height, latest_physical_width) then cancel_resize(); return end
+    if math.abs(request.width - latest) > 1 or request.height ~= canvas_height
+        or math.abs(request.physical_width - latest_physical_width) > 1 then
+        request.width, request.height, request.physical_width, request.changed = latest, canvas_height, latest_physical_width, mp.get_time()
     end
     local due = math.min(request.changed + resize_quiet_seconds, request.started + resize_max_seconds)
     local remaining = due - mp.get_time()
@@ -392,21 +443,23 @@ local function settle_resize(request)
         return
     end
     pending_resize, resize_timer = nil, nil
-    width, physical_height = request.width, request.height
+    width, physical_height, physical_width = request.width, request.height, request.physical_width
     rebuild()
     render()
 end
 
-local function request_resize(value, canvas_height)
-    if not canvas_changed(value, canvas_height) then cancel_resize(); return end
+local function request_resize(value, canvas_height, latest_physical_width)
+    if not canvas_changed(value, canvas_height, latest_physical_width) then cancel_resize(); return end
     local now = mp.get_time()
     if pending_resize then
-        if math.abs(pending_resize.width - value) > 1 or not options.scaleWithWindow and pending_resize.height ~= canvas_height then
-            pending_resize.width, pending_resize.height, pending_resize.changed = value, canvas_height, now
+        if math.abs(pending_resize.width - value) > 1 or pending_resize.height ~= canvas_height
+            or math.abs(pending_resize.physical_width - latest_physical_width) > 1 then
+            pending_resize.width, pending_resize.height, pending_resize.physical_width, pending_resize.changed = value, canvas_height, latest_physical_width, now
         end
         return
     end
-    local request = {width = value, height = canvas_height, started = now, changed = now, file = serial, transfer = transfer}
+    local request = {width = value, height = canvas_height, physical_width = latest_physical_width,
+        started = now, changed = now, file = serial, transfer = transfer}
     pending_resize = request
     resize_timer = mp.add_timeout(resize_quiet_seconds, function() settle_resize(request) end)
 end
@@ -424,15 +477,15 @@ render = function(force_resize)
     check_display_cadence()
     local position = media_position()
     if not loaded or not options.show or not finite(position) then draw_overlay(true); return end
-    local virtual_width, canvas_height = virtual_canvas_width()
+    local virtual_width, canvas_height, latest_physical_width = virtual_canvas_width()
     if not virtual_width then return end
     if force_resize == true then
         cancel_resize()
-        if canvas_changed(virtual_width, canvas_height) then
-            width, physical_height = virtual_width, canvas_height
+        if canvas_changed(virtual_width, canvas_height, latest_physical_width) then
+            width, physical_height, physical_width = virtual_width, canvas_height, latest_physical_width
             rebuild()
         end
-    else request_resize(virtual_width, canvas_height) end
+    else request_resize(virtual_width, canvas_height, latest_physical_width) end
     if #layout == 0 then draw_overlay(true); return end
     -- Follow the canvas immediately; keep lane planning until 150 ms quiet (at most 500 ms per batch).
     -- Seeking and new/configured transfers bypass that delay; no full scan is needed for an ordinary seek.
@@ -559,8 +612,9 @@ mp.register_script_message('momoka-danmaku-commit', function(file, id)
         return left.mode == 1 and right.mode ~= 1
     end)
     cancel_resize()
-    local canvas_width, canvas_height = virtual_canvas_width()
-    width, physical_height = canvas_width or width, canvas_height or physical_height
+    local canvas_width, canvas_height, latest_physical_width = virtual_canvas_width()
+    width, physical_height, physical_width = canvas_width or width, canvas_height or physical_height,
+        latest_physical_width or physical_width
     rebuild()
     sync_timer()
     mp.commandv('script-message', 'momoka-danmaku-loaded', tostring(serial) .. ':' .. transfer .. ':' .. tostring(#comments))
