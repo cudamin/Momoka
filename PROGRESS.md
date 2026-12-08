@@ -1,3 +1,10 @@
+## 2026-12-08 豆瓣识别失败保留季集并回退通用季名（已合并本地 master）
+
+- **问题与修复。** 用户反馈 MoviePilot 无法确认豆瓣播放作品或季集时跳过同步，且该集未被识别、历史中也没有记录。`84ad90e` 让豆瓣识别失败的历史记录保留已知季集；`d123fc5` 排除“第二季”“第2期”等通用季名作为作品名，并回退用父剧名、季号和年份匹配后复核候选。合并提交 `f3dc2e2` 已进入本地 `master`。当前主树 `7395c8d` 包含该合并，未推送。
+- **最终主树验证。** 在最终主树构建并运行 `Momoka.Tests`：**5790/5790**，失败 0、跳过 0（`artifacts/scrobbling-record-episode/main-master-20261208-7395c8d.log`）。打格子专项 **165/165**，失败 0、跳过 0（归档 `artifacts/scrobbling-record-episode/branch/artifacts/scrobbling-record-episode/targeted-final.log`）；记录筛选 UI 探针 **1/1**（`artifacts/scrobbling-record-episode/ui/shell-probe.json`）。主树 Shell x64 Release 构建 0 警告、0 错误，最终构建日志与完整质量检查证据见 `artifacts/scrobbling-record-episode/master/artifacts/quality/20261208-223959`。最终主测试日志 SHA-256：`7484B7473C54873CC59D53C308F6BA0E4F5D5D6AD181AFE406EB46817399F56A`。
+- **未验证范围。** 未在真实 MoviePilot、豆瓣或 Bangumi 连接上播放目标集复核实际同步；离线主测试与匿名探针不代表真实站点播放验证。本次只在本地合并与记录，未推送或发布。
+- **收尾状态。** 主测试日志已加入任务清单并逐项核对 SHA-256。来源树另有 158 个 ignored 文件（2,322,179 字节）已镜像到 `artifacts/scrobbling-record-episode/branch/source-tree` 并写入独立清单，其中含非本修复的历史审查与设置夹具。系统策略拒绝了递归清理这些镜像副本的操作，来源分支 `codex/scrobbling-record-episode` 与工作树因此保留；未改用其他方式删除。无本任务专属快捷方式。
+
 ## 2026-12-08 订阅详情页剧情折叠与操作排间距
 
 - 工作树 `1765/Momoka`，分支 `codex/subscription-overview`，起点 `01605f8`。功能提交 `68ac510`「统一订阅详情页剧情折叠与按钮布局」已合入本地 `master`，合并提交 `3b9918d`（合并前主树 `f3dc2e2`）。
