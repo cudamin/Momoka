@@ -70,6 +70,7 @@
   "未知": "Unknown",
   "集数未知": "Episode unknown",
   "第 {0} 集": "Ep. {0}",
+  "第 {0} 季 第 {1} 集": "Season {0}, Ep. {1}",
   "对应集号无法确认，已跳过": "The corresponding episode number could not be confirmed. Sync skipped.",
   "Bangumi 无法核实 TMDB 对应的单集，已跳过同步": "Bangumi could not verify the episode mapped from TMDB. Sync skipped.",
   "没有找到 TMDB 对应的唯一 Bangumi 单集，已跳过同步": "No unique Bangumi episode mapping was found for this TMDB episode. Sync skipped.",

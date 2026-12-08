@@ -21,10 +21,10 @@ internal sealed partial class ShellNavigationProbe
         using var bangumi = new BangumiClient(http);
         using var service = new ScrobblingService(new AppSettings(), PassthroughSecretProtector.Instance, bangumi,
             new RejectScrobblingDouban());
-        void Record(ScrobblingProvider provider, string title, ScrobblingRecordOutcome outcome) =>
-            Call(service, "AddRecord", provider, title, 8, outcome, "匿名同步结果");
+        void Record(ScrobblingProvider provider, string title, ScrobblingRecordOutcome outcome, int? season = null) =>
+            Call(service, "AddRecord", provider, title, 8, outcome, "匿名同步结果", season);
 
-        Record(ScrobblingProvider.Douban, "离线示例四", ScrobblingRecordOutcome.Skipped);
+        Record(ScrobblingProvider.Douban, "离线示例四", ScrobblingRecordOutcome.Skipped, season: 2);
         Record(ScrobblingProvider.Douban, "离线示例三", ScrobblingRecordOutcome.Watched);
         Record(ScrobblingProvider.Douban, "离线示例二", ScrobblingRecordOutcome.Watching);
         Record(ScrobblingProvider.Douban, "离线示例一", ScrobblingRecordOutcome.Failed);
@@ -40,16 +40,23 @@ internal sealed partial class ShellNavigationProbe
                 Require(filter.Visibility == Visibility.Visible && filter.SelectedIndex == 0 && filter.Items.Count == 5
                     && !string.IsNullOrEmpty(AutomationProperties.GetName(filter)), "同步记录没有完整且可访问的筛选选项");
                 Require(list.Items.Count == 4 && list.Visibility == Visibility.Visible, "全部记录未完整显示");
-                Require(list.Items[0] is ScrobblingRecordRow doubanRow && doubanRow.EpisodeTitle == "离线示例一",
-                    "豆瓣记录标题应只显示作品名");
-                await UntilAsync(() => Descendants(list).OfType<TextBlock>()
-                    .Any(text => text.Text == "离线示例一" && text.ActualHeight > 0));
-                var outcomes = new[] { "在看", "已看", "已跳过", "失败" };
-                for (var index = 0; index < outcomes.Length; index++)
+                var episodeLabel = string.Format(UiText.Translate("第 {0} 集"), 8);
+                (string Outcome, string Title)[] expected =
+                [
+                    ("在看", "离线示例二"),
+                    ("已看", "离线示例三"),
+                    ("已跳过", $"离线示例四 · {UiText.Format("第 {0} 季 第 {1} 集", 2, 8)}"),
+                    ("失败", $"离线示例一 · {episodeLabel}")
+                ];
+                for (var index = 0; index < expected.Length; index++)
                 {
+                    var (outcome, title) = expected[index];
                     filter.SelectedIndex = index + 1;
                     Require(list.Items.Count == 1 && list.Items[0] is ScrobblingRecordRow row
-                        && row.Outcome == UiText.Translate(outcomes[index]), $"「{outcomes[index]}」筛选显示了错误的记录");
+                        && row.Outcome == UiText.Translate(outcome) && row.EpisodeTitle == title,
+                        $"豆瓣「{outcome}」筛选应显示「{title}」");
+                    await UntilAsync(() => list.ContainerFromIndex(0) is ListViewItem item
+                        && Descendants(item).OfType<TextBlock>().Any(text => text.Text == title && text.ActualHeight > 0));
                 }
                 var firstFailure = list.Items[0];
                 var source = list.ItemsSource;
@@ -67,9 +74,9 @@ internal sealed partial class ShellNavigationProbe
                     && selection is ScrobblingRecordsFilterOption { Text: var count } && count.EndsWith("(25)", StringComparison.Ordinal),
                     "实时记录未保留筛选或旧行，或者最新记录未排首位");
 
-                await LayoutAsync(list);
                 var scroll = Descendants(list).OfType<ScrollViewer>().First();
                 var panel = (ItemsStackPanel)list.ItemsPanelRoot;
+                await UntilAsync(() => scroll.ActualHeight > 0 && scroll.ScrollableHeight > 0);
                 await ScrollProbeAsync(scroll, scroll.ScrollableHeight * .45);
                 Require(panel.FirstVisibleIndex > 0 && panel.FirstVisibleIndex < list.Items.Count, "长列表未滚动到中段");
                 var firstVisible = list.Items[panel.FirstVisibleIndex];
@@ -157,7 +164,7 @@ internal sealed partial class ShellNavigationProbe
             static void Toggle(ToggleSwitch control) =>
                 ((IToggleProvider)new ToggleSwitchAutomationPeer(control).GetPattern(PatternInterface.Toggle)).Toggle();
 
-            Require(VisibleToggle(SettingsViewModel.MoviePilotCategory) is { IsOn: false }
+            Require(VisibleToggle("MoviePilot 连接") is { IsOn: false }
                 && VisibleToggle("启用豆瓣自动标记") is not null, "MoviePilot 关闭时应保留连接恢复和两个打格子入口");
             Require(VisibleToggle(Notification) is null && !fixture.Settings.Scrobbling.NotifyOnFailure,
                 "两站关闭时通知开关未隐藏或开启了默认通知");

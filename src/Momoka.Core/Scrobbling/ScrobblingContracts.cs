@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Momoka.MoviePilot;
 
 namespace Momoka.Scrobbling;
@@ -13,7 +14,11 @@ public sealed record ScrobblingSubject(long Id, string Title, int? EpisodeCount)
 public sealed record ScrobblingCandidate(long Id, string Title, int? Year, int? EpisodeCount, string? Detail = null);
 public sealed record BangumiEpisode(long Id, int Number);
 public sealed record ScrobblingRecord(DateTimeOffset At, ScrobblingProvider Provider, string Title,
-    int? EpisodeNumber, ScrobblingRecordOutcome Outcome, string Detail);
+    int? EpisodeNumber, ScrobblingRecordOutcome Outcome, string Detail)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? SeasonNumber { get; init; }
+}
 
 internal interface IScrobblingIdentityLookup
 {
