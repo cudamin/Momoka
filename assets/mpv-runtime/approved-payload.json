@@ -158,8 +158,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
-      "size": 14999,
-      "sha256": "1d2cacf075571427b51a5517cd40225f7a3508b7d4747ebf8223f882018de4ac"
+      "size": 15277,
+      "sha256": "f2728f6131f18893835de3f8f266905eeefdabf8f3846fb7205e28e4ba6ed189"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Element.lua",
@@ -182,8 +182,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 86293,
-      "sha256": "f68163c9d92020df8ac7f6009b56124e487fdcedba41b3f21b3a668622c6c912"
+      "size": 87199,
+      "sha256": "3ff33120f97210a1fed8098fbca5b91b48466688bc0fa5b98472d5d9719ad757"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",

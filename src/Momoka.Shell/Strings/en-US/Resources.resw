@@ -1036,14 +1036,20 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_EpisodeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>DandanPlay episode; leave blank for all</value>
   </data>
-  <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
+  <data name="DanmakuPanel_SeasonBox.Header" xml:space="preserve">
     <value>Season</value>
+  </data>
+  <data name="DanmakuPanel_SeasonBox.PlaceholderText" xml:space="preserve">
+    <value>Blank for all</value>
   </data>
   <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>danmu_api season; leave blank for all</value>
   </data>
+  <data name="DanmakuPanel_DateBox.Header" xml:space="preserve">
+    <value>First air date</value>
+  </data>
   <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
-    <value>First air date YYYY-MM-DD</value>
+    <value>YYYY-MM-DD or year</value>
   </data>
   <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>danmu_api first air date, YYYY-MM-DD or year; leave blank for all</value>

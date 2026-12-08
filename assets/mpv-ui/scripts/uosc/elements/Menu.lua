@@ -2064,28 +2064,36 @@ function Menu:draw_panel(ass, panel)
 
 		if menu.search then
 			do
+				-- MOMOKA[danmaku-editor] — 弹幕面板里编辑集数/季数/日期的那一栏（菜单项是「应用」，
+				-- 不是搜索）不画放大镜，输入内容贴左排进框里。2026-12-08 用户报「搜索和数字的位置
+				-- 反了」：原先放大镜占着左端、query 右对齐贴到框右沿，值看着像被挤到搜索框的另一头。
+				local show_icon = menu.search_icon ~= false
+				local left_align = menu.search_align == 'left'
+
 				-- Icon
 				local icon_size, icon_opacity = self.font_size * 1.3, menu_opacity * (requires_submit and 0.5 or 1)
 				local icon_rect = {
 					ax = rect.ax,
 					ay = rect.ay,
-					bx = content_rect.ax + icon_size + self.item_padding * 1.5,
+					bx = show_icon and (content_rect.ax + icon_size + self.item_padding * 1.5) or content_rect.ax,
 					by = rect.by,
 				}
 
-				if is_current and requires_submit then
-					cursor:zone('primary_down', icon_rect, function() self:search_submit() end)
-					if get_point_to_rectangle_proximity(cursor, icon_rect) <= 0 then
-						icon_opacity = menu_opacity
+				if show_icon then
+					if is_current and requires_submit then
+						cursor:zone('primary_down', icon_rect, function() self:search_submit() end)
+						if get_point_to_rectangle_proximity(cursor, icon_rect) <= 0 then
+							icon_opacity = menu_opacity
+						end
 					end
-				end
 
-				ass:icon(rect.ax + icon_size / 2, rect.cy, icon_size, 'search', {
-					color = fg,
-					opacity = icon_opacity,
-					clip = '\\clip(' ..
-						icon_rect.ax .. ',' .. icon_rect.ay .. ',' .. icon_rect.bx .. ',' .. icon_rect.by .. ')',
-				})
+					ass:icon(rect.ax + icon_size / 2, rect.cy, icon_size, 'search', {
+						color = fg,
+						opacity = icon_opacity,
+						clip = '\\clip(' ..
+							icon_rect.ax .. ',' .. icon_rect.ay .. ',' .. icon_rect.bx .. ',' .. icon_rect.by .. ')',
+					})
+				end
 
 				-- Query/Placeholder
 				local cursor_height_half, cursor_thickness = round(self.font_size * 0.6), round(self.font_size / 12)
@@ -2099,25 +2107,35 @@ function Menu:draw_panel(ass, panel)
 						clip = '\\clip(' .. icon_rect.bx .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
 					}
 					local query, cursor = menu.search.query, menu.search.cursor
+					local head_no_escape = string.sub(query, 1, cursor)
 					-- Add a ZWNBSP suffix to prevent libass from trimming trailing spaces
-					local head = ass_escape(string.sub(query, 1, cursor)) .. '\239\187\191'
+					local head = ass_escape(head_no_escape) .. '\239\187\191'
 					local tail_no_escape = string.sub(query, cursor + 1)
 					local tail = ass_escape(tail_no_escape) .. '\239\187\191'
-					cursor_ax = math.max(round(cursor_ax - text_width(tail_no_escape, opts)), rect.cx)
+					if left_align then
+						cursor_ax = icon_rect.bx + self.item_padding + round(text_width(head_no_escape, opts))
+					else
+						cursor_ax = math.max(round(cursor_ax - text_width(tail_no_escape, opts)), rect.cx)
+					end
 					ass:txt(cursor_ax, rect.cy, 6, head, opts)
 					ass:txt(cursor_ax, rect.cy, 4, tail, opts)
 				else
 					local placeholder = (menu.search_style == 'palette' and menu.ass_safe_title)
 						and menu.ass_safe_title
 						or (requires_submit and t('type & ctrl+enter to search') or t('type to search'))
-					ass:txt(rect.bx, rect.cy, 6, placeholder, {
+					local placeholder_opts = {
 						size = self.font_size,
 						italic = true,
 						color = bgt,
 						wrap = 2,
 						opacity = menu_opacity * 0.4,
 						clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',
-					})
+					}
+					if left_align then
+						ass:txt(icon_rect.bx + self.item_padding, rect.cy, 4, placeholder, placeholder_opts)
+					else
+						ass:txt(rect.bx, rect.cy, 6, placeholder, placeholder_opts)
+					end
 				end
 
 				-- Selected input indicator for submittable searches.

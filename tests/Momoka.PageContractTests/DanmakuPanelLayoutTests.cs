@@ -1,0 +1,79 @@
+using System.Xml.Linq;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>集成弹幕面板 danmu_api 搜索区的排版契约：季、集同行（季前集后），首播日期独占下一行。</summary>
+internal static class DanmakuPanelLayoutTests
+{
+    internal static void Register()
+    {
+        Test("R：集成弹幕面板季、集同行且首播日期单独一行", () =>
+        {
+            var grid = SeasonDateRow();
+            Assert.True(LayoutIsCorrect(grid), "季、集应在同一行（季前集后），首播日期独占下一行并跨两列");
+
+            // 负向：旧布局（集数在 Grid 外，日期与季同行）必须被同一断言识别。
+            var old = new XElement(grid);
+            var episode = old.Elements().Single(element => Name(element) == "CustomEpisodeBox");
+            episode.Remove();
+            old.Add(episode);
+            old.Elements().Single(element => Name(element) == "DateBox").SetAttributeValue("Grid.Row", null);
+            Assert.False(LayoutIsCorrect(old), "旧布局没有被识别，用例形同虚设");
+        });
+
+        Test("R：集成弹幕面板季、集、首播日期都有中英文列名", () =>
+        {
+            var root = FindRoot();
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_SeasonBox.Header", "季数");
+            AssertHeader(root, "en-US", "DanmakuPanel_SeasonBox.Header", "Season");
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_CustomEpisodeBox.Header", "集数");
+            AssertHeader(root, "en-US", "DanmakuPanel_CustomEpisodeBox.Header", "Episode");
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_DateBox.Header", "首播日期");
+            AssertHeader(root, "en-US", "DanmakuPanel_DateBox.Header", "First air date");
+        });
+    }
+
+    private static bool LayoutIsCorrect(XElement grid)
+    {
+        var boxes = grid.Elements().Where(element => element.Name.LocalName == "TextBox").ToList();
+        if (boxes.Count != 3) return false;
+        var season = boxes[0];
+        var episode = boxes[1];
+        var date = boxes[2];
+        if (Name(season) != "SeasonBox" || Name(episode) != "CustomEpisodeBox" || Name(date) != "DateBox") return false;
+        if (string.IsNullOrWhiteSpace((string?)season.Attribute("Header"))
+            || string.IsNullOrWhiteSpace((string?)episode.Attribute("Header"))
+            || string.IsNullOrWhiteSpace((string?)date.Attribute("Header"))) return false;
+        return (string?)season.Attribute("Grid.Row") is null
+            && (string?)episode.Attribute("Grid.Row") is null
+            && (string?)episode.Attribute("Grid.Column") == "1"
+            && (string?)date.Attribute("Grid.Row") == "1"
+            && (string?)date.Attribute("Grid.ColumnSpan") == "2";
+    }
+
+    private static XElement SeasonDateRow()
+    {
+        var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DanmakuPanel.xaml"));
+        return page.Descendants().Single(element => element.Name.LocalName == "Grid" && Name(element) == "SeasonDateRow");
+    }
+
+    private static string? Name(XElement element) =>
+        (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"));
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new AssertionException("找不到本次编译所属的工作树");
+    }
+
+    private static void AssertHeader(string root, string language, string key, string expected)
+    {
+        var resources = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Strings", language, "Resources.resw"));
+        var value = resources.Root?.Elements("data")
+            .Single(element => (string?)element.Attribute("name") == key)
+            .Element("value")?.Value;
+        Assert.Equal(expected, value);
+    }
+}

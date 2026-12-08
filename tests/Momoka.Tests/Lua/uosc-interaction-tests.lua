@@ -1315,6 +1315,31 @@ do
 					require_equal(properties['input-ime'], original)
 				end
 			end)
+			test('danmaku editors left-align the value and draw no search glyph', function()
+				-- 2026-12-08 用户报「搜索和数字的位置反了」：编辑集数/季数/日期时不该出现放大镜，
+				-- 值也不能贴到框右沿。改动在 Menu.lua 的 MOMOKA[danmaku-editor] 与 editor 的两个字段。
+				local panel, item = open_panel()
+				activate_panel_row(item, 'danmu_api')
+				activate_panel_row(item, '集数')
+				local editor = item.current
+				require_equal(editor.search_icon, false, 'editor kept the search icon')
+				require_equal(editor.search_align, 'left', 'editor value is not left aligned')
+				item:search_query_replace('7')
+				local function value_x(ass_text)
+					for tags in ass_text:gmatch('({[^}]*})7') do
+						local x = tags:match('\\pos%((%d+)')
+						if x then return tonumber(x) end
+					end
+				end
+				local text = item:render().text
+				local left = value_x(text)
+				editor.search_align = 'right'
+				local right = value_x(item:render().text)
+				assert(left and right, 'editor value was not drawn')
+				local width = editor.width or 300
+				assert(left < right - width / 3, 'value did not move to the left edge: ' .. left .. ' / ' .. right)
+				panel:reset(false)
+			end)
 			test('danmaku panel draft edits cancel pending search and retire old results', function()
 				local value = panel_state({busy = true, resultId = string.rep('b', 32),
 					results = {{title = '旧作品', hint = '旧结果'}}})

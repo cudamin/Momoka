@@ -107,6 +107,7 @@ internal static class Program
         SidebarResizeContractTests.Register();
         SidebarIconTests.Register();
         SettingsControlNameTests.Register();
+        DanmakuPanelLayoutTests.Register();
         SystemManagedThemeRoleTests.Register();
         DeferredCardsTests.Register();
         FilterValuesTests.Register();

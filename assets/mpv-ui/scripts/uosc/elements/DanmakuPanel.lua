@@ -162,6 +162,9 @@ function DanmakuPanel:editor(id, title, value, maximum, source, key)
 		value ~= '' and value or '留空')
 	item.search_style, item.search_debounce, item.on_search = 'palette', 'submit', 'callback'
 	item.search_suggestion = value
+	-- 这一栏是数字/日期编辑器，不是搜索：不画放大镜，输入内容与光标贴左 —— 2026-12-08 用户报
+	-- 「搜索和数字的位置反了」，改动落在 Menu.lua 的 MOMOKA[danmaku-editor]。
+	item.search_icon, item.search_align = false, 'left'
 	return item
 end
 
