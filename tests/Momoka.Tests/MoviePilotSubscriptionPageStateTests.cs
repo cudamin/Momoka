@@ -33,6 +33,7 @@ internal static class MoviePilotSubscriptionPageStateTests
                 var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(shell);
                 var type = assembly.GetType("Momoka.Shell.ViewModels.MoviePilotSubscriptionsViewModel", true)!;
                 RegisterImageLifetime(assembly);
+                RegisterOverviewState(assembly);
 
                 Console.WriteLine("订阅分类与分集状态：真实Shell VM，禁止配置／凭据／网络／写入／窗口");
                 Console.WriteLine("Shell=" + shell);
@@ -160,18 +161,25 @@ internal static class MoviePilotSubscriptionPageStateTests
                     f.Transport.Release();
                     read.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
                 });
-                Test("R-036 当前源码页在AttachRow之前设置分类且保留原刷新接线", () =>
+                Test("R-036 订阅库先选分类再读取，详情标签的空态可刷新", () =>
                 {
                     var page = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml.cs"));
-                    var scope = page.IndexOf("UsePageCategory(request.Key)", StringComparison.Ordinal);
-                    Assert.True(scope > page.IndexOf("_owner = new MoviePilotHomeSubscriptions()", StringComparison.Ordinal));
-                    Assert.True(scope < page.IndexOf("Subscriptions.AttachRow", StringComparison.Ordinal));
+                    var owner = page.IndexOf("_owner = new MoviePilotHomeSubscriptions()", StringComparison.Ordinal);
+                    var scope = page.IndexOf("_owner.ViewModel.UsePageCategory(request.Key)", StringComparison.Ordinal);
+                    var attach = page.IndexOf("_owner.Attach(request.Service, request.Open)", StringComparison.Ordinal);
+                    Assert.True(owner >= 0 && owner < scope && scope < attach, "建立属主后须先设置分类再开始读取");
+                    Assert.Contains("_tab == SubscriptionLibraryTab.Detail ? ViewModel.EmptyStateVisibility : Visibility.Collapsed", page);
+                    Assert.Contains("_observed.PropertyChanged += OnViewModelChanged;", page);
+                    var changeHandler = page[page.IndexOf("private void OnViewModelChanged(", StringComparison.Ordinal)..];
+                    Assert.Contains("nameof(MoviePilotSubscriptionsViewModel.EmptyStateVisibility)", changeHandler);
+                    Assert.Contains("Bindings.Update();", changeHandler);
                     Assert.Contains("private void OnRefresh(object sender, RoutedEventArgs e) => _ = ViewModel.ReloadAsync();", page);
-                    var xaml = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml"));
-                    Assert.Contains("Visibility=\"{x:Bind PageEmptyVisibility(ViewModel.EmptyStateVisibility), Mode=OneWay}\"", xaml);
-                    Assert.Contains("private Visibility PageEmptyVisibility(Visibility visibility) => _wallCategory ? Visibility.Collapsed : visibility;", page);
-                    Assert.Contains("x:Name=\"RefreshSubscriptions\"", xaml);
-                    Assert.Contains("Click=\"OnRefresh\"", xaml);
+                    var xaml = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionsPage.xaml"));
+                    XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                    var empty = xaml.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "EmptyState");
+                    Assert.Equal("{x:Bind TabEmptyVisibility(), Mode=OneTime}", (string?)empty.Attribute("Visibility"));
+                    var refresh = empty.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "RefreshSubscriptions");
+                    Assert.Equal("OnRefresh", (string?)refresh.Attribute("Click"));
                 });
                 RegisterEpisodeRows(assembly, root);
                 RegisterDetailLayout(root);
@@ -204,12 +212,22 @@ internal static class MoviePilotSubscriptionPageStateTests
             // 2026-11-17 用户令「去简介两个字，剧情说明 tmdb、imdb、下方的按钮移动到封面下方，向左对齐」。
             Assert.False(document.Descendants().Any(element => element.Name.LocalName == "TextBlock"
                 && (string?)element.Attribute("Text") == "简介"), "「简介」两个字还在页面上");
-            Assert.True(ReferenceEquals(Named("HeroOverview").Parent, primary));
-            Assert.True(ReferenceEquals(Named("HeroOverview").ElementsBeforeSelf().Last(), Named("HeroGrid")));
-            Assert.True(ReferenceEquals(Named("HeroOverview").ElementsAfterSelf().First(), Named("DetailActions")));
+            var overviewPanel = Named("HeroOverview");
             var actions = Named("DetailActions");
+            Assert.True(ReferenceEquals(overviewPanel.Parent, primary));
+            Assert.True(ReferenceEquals(overviewPanel.ElementsBeforeSelf().Last(), Named("HeroGrid")));
+            Assert.True(ReferenceEquals(overviewPanel.ElementsAfterSelf().First(), actions));
+            Assert.Contains("TextVisibility(MediaViewModel.Overview)", (string?)overviewPanel.Attribute("Visibility") ?? "");
+            Assert.Equal("0,0,0,8", (string?)overviewPanel.Attribute("Margin"), "有剧情时为下一排按钮多留 8 DIP");
+            var overview = Named("HeroOverviewText");
+            var readMore = Named("HeroOverviewReadMore");
+            Assert.True(ReferenceEquals(overview.Parent, overviewPanel) && ReferenceEquals(readMore.Parent, overviewPanel));
+            Assert.Equal("{x:Bind MediaViewModel.ToggleOverviewCommand}", (string?)readMore.Attribute("Command"));
+            var tip = overview.Descendants().Single(element => element.Name.LocalName == "ToolTip");
+            var fullText = tip.Descendants().Single(element => element.Name.LocalName == "TextBlock");
+            Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)fullText.Attribute("Text"));
             // 2026-11-28 用户令「参考网页端源码美化订阅详情页的按钮」：搜索资源与播放取强调色浅底，
-            // 搜索字幕取信息色浅底，订阅入口取警告色浅底；AniBT、预告片、编辑仍是无色底。每颗带字的键
+            // 搜索字幕取信息色浅底，订阅入口取警告色浅底；AniBT 与预告片仍是无色底。每颗带字的键
             // 都经 ContentTemplate 长出一枚前置图标。Content 仍是字符串，探针与自动化名照旧读它。
             var tones = new Dictionary<string, string>
             {
@@ -225,11 +243,10 @@ internal static class MoviePilotSubscriptionPageStateTests
                 ["SearchMediaSubtitles"] = "EgSubtitleActionContent",
                 ["ChooseSubscribeSeasons"] = "EgSubscribeActionContent",
                 ["PlayMediaLibraryItem"] = "EgPlayActionContent",
-                ["PlaySubscriptionTrailer"] = "EgTrailerActionContent",
-                ["EditSubscription"] = "EgEditActionContent"
+                ["PlaySubscriptionTrailer"] = "EgTrailerActionContent"
             };
             foreach (var name in new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons",
-                         "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "EditSubscription", "MoreActions" })
+                         "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "MoreActions" })
             {
                 var button = Named(name);
                 var key = name == "MoreActions" ? "EgRoundButtonStyle" : tones.GetValueOrDefault(name, "EgActionButtonStyle");
@@ -249,6 +266,8 @@ internal static class MoviePilotSubscriptionPageStateTests
                 Assert.True(content.Descendants().Any(element => element.Name.LocalName == "FontIcon"),
                     name + " 的前置图标没了");
             }
+            Assert.False(actions.Elements().Any(element => (string?)element.Attribute(x + "Name") == "EditSubscription"),
+                "编辑订阅仍占用操作排");
             // 同日用户令「TMDB IMDb 移到 一场生日，两个世界。 下面」。
             Assert.True(ReferenceEquals(Named("MediaSourceLinks").Parent, Named("HeroContent")));
             Assert.True(ReferenceEquals(Named("MediaSourceLinks").ElementsBeforeSelf().Last(), Named("MediaTagline")));
@@ -400,6 +419,85 @@ internal static class MoviePilotSubscriptionPageStateTests
         });
     }
 
+    private static void RegisterOverviewState(Assembly shell)
+    {
+        Test("MP 订阅详情剧情：根据实际截断选择全文提示或展开，切换模式保留展开状态", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: false);
+            fixture.Set("Overview", "长剧情");
+            fixture.Set("Immersive", false);
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+            fixture.Set("OverviewTrimmed", true);
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Visible");
+
+            fixture.Set("Immersive", true);
+            AssertPresentation(4, "CharacterEllipsis", "Visible", "Collapsed");
+            Assert.Equal("阅读更多", fixture.Get("ReadMoreText"));
+            var toggle = (System.Windows.Input.ICommand)fixture.Get("ToggleOverviewCommand");
+            toggle.Execute(null);
+            fixture.Set("OverviewTrimmed", false); // 展开后全文适配。
+            AssertPresentation(0, "None", "Visible", "Collapsed");
+            Assert.Equal("收起", fixture.Get("ReadMoreText"));
+
+            fixture.Set("Immersive", false);
+            fixture.Set("OverviewTrimmed", true);
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Visible");
+            fixture.Set("Immersive", true);
+            fixture.Set("OverviewTrimmed", false);
+            AssertPresentation(0, "None", "Visible", "Collapsed");
+            toggle.Execute(null);
+            fixture.Set("OverviewTrimmed", true);
+            AssertPresentation(4, "CharacterEllipsis", "Visible", "Collapsed");
+
+            fixture.Set("Overview", "短剧情");
+            fixture.Set("OverviewTrimmed", false);
+            AssertPresentation(4, "CharacterEllipsis", "Collapsed", "Collapsed");
+
+            fixture.Set("OverviewTrimmed", true);
+            fixture.Set("Overview", "  "); // 内容已清空，上一轮排版的裁切读数仍可能为 true。
+            AssertPresentation(4, "CharacterEllipsis", "Collapsed", "Collapsed");
+            fixture.Set("Immersive", false);
+            AssertPresentation(2, "CharacterEllipsis", "Collapsed", "Collapsed");
+
+            void AssertPresentation(int lines, string trimming, string linkVisibility, string tipVisibility)
+            {
+                Assert.Equal(lines, (int)fixture.Get("OverviewMaxLines"));
+                Assert.Equal(trimming, fixture.Get("OverviewTrimming").ToString());
+                Assert.Equal(linkVisibility, fixture.Get("ReadMoreVisibility").ToString());
+                Assert.Equal(tipVisibility, fixture.Get("OverviewTipVisibility").ToString());
+            }
+        });
+
+        Test("MP 订阅详情剧情：另一个条目即使剧情相同也要收起，裁切继续跟随控件", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: true);
+            const string overview = "两部作品共用的长剧情。";
+            fixture.Set("Overview", overview);
+            fixture.Set("Immersive", true);
+            fixture.Set("OverviewTrimmed", true);
+            ((System.Windows.Input.ICommand)fixture.Get("ToggleOverviewCommand")).Execute(null);
+            fixture.Set("Immersive", false); // 简洁模式两行被截断，换片前后控件读数都为 true。
+
+            var next = new MoviePilotMedia
+            {
+                Title = "Another series",
+                Type = "电视剧",
+                MediaSource = "themoviedb",
+                MediaId = "43",
+                ConnectionStamp = fixture.Service.ConnectionStamp,
+                Overview = overview
+            };
+            fixture.Type.GetMethod("Attach", Members)!.Invoke(fixture.Vm,
+                [fixture.Service, next, "", false, null, null, null, CancellationToken.None]);
+
+            Assert.Equal("Visible", fixture.Get("OverviewTipVisibility").ToString());
+            fixture.Set("Immersive", true);
+            Assert.Equal(4, (int)fixture.Get("OverviewMaxLines"));
+            Assert.Equal("阅读更多", fixture.Get("ReadMoreText"));
+            Assert.Equal("Visible", fixture.Get("ReadMoreVisibility").ToString());
+        });
+    }
+
     private sealed class MediaFixture : IDisposable
     {
         private readonly MoviePilotClient _client;
@@ -431,6 +529,8 @@ internal static class MoviePilotSubscriptionPageStateTests
             Type.GetMethod("Attach", Members)!.Invoke(Vm, [Service, media, "", false, null, null, null, CancellationToken.None]);
         }
         public Type Type => Vm.GetType();
+        public object Get(string property) => Type.GetProperty(property, Members)!.GetValue(Vm)!;
+        public void Set(string property, object value) => Type.GetProperty(property, Members)!.SetValue(Vm, value);
         public void UseFetch(Func<string, CancellationToken, Task<byte[]>> fetch) => Type.GetField("_fetchImage", Members)!.SetValue(Vm, fetch);
         public void Reload() => ((Task)Type.GetMethod("ReloadAsync", Members)!.Invoke(Vm, null)!).GetAwaiter().GetResult();
         public void Cancel() => Type.GetMethod("Cancel", Members)!.Invoke(Vm, null);

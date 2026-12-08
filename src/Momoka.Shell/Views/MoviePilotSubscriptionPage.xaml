@@ -77,12 +77,6 @@
                 <TextBlock Text="{Binding}" VerticalAlignment="Center" />
             </StackPanel>
         </DataTemplate>
-        <DataTemplate x:Key="EgEditActionContent">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-                <FontIcon FontSize="{StaticResource EgBodyFontSize}" Glyph="&#xE70F;" />
-                <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-            </StackPanel>
-        </DataTemplate>
         <!-- 预告片控制排：同媒体详情页那颗 40×40 的圆形底色键（Gallery CommandBar 样例同一档尺寸）。 -->
         <Style x:Key="EgPreviewButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Width" Value="40" />
@@ -333,11 +327,25 @@
                         </ItemsRepeater>
                     </StackPanel>
                 </Grid>
-                <StackPanel x:Name="HeroOverview" VerticalAlignment="Top"
-                    Background="Transparent" BorderThickness="0"
-                    Padding="0" Spacing="{StaticResource EgSpaceS}">
-                    <TextBlock Text="{x:Bind MediaViewModel.Overview, Mode=OneWay}" Style="{StaticResource EgBodyStyle}"
-                        TextWrapping="Wrap" MaxWidth="520" HorizontalAlignment="Left" />
+                <StackPanel x:Name="HeroOverview" VerticalAlignment="Top" Margin="0,0,0,8" Spacing="2"
+                    Background="Transparent" BorderThickness="0" Padding="0"
+                    Visibility="{x:Bind local:MoviePilotSubscriptionPage.TextVisibility(MediaViewModel.Overview), Mode=OneWay}">
+                    <TextBlock x:Name="HeroOverviewText" Style="{StaticResource EgBodyStyle}"
+                        Text="{x:Bind MediaViewModel.Overview, Mode=OneWay}" TextWrapping="Wrap"
+                        MaxWidth="520" HorizontalAlignment="Left" LineHeight="24" IsTextSelectionEnabled="True"
+                        IsTextTrimmedChanged="OnOverviewTrimmedChanged"
+                        MaxLines="{x:Bind MediaViewModel.OverviewMaxLines, Mode=OneWay}"
+                        TextTrimming="{x:Bind MediaViewModel.OverviewTrimming, Mode=OneWay}">
+                        <ToolTipService.ToolTip>
+                            <ToolTip Visibility="{x:Bind MediaViewModel.OverviewTipVisibility, Mode=OneWay}">
+                                <TextBlock Text="{x:Bind MediaViewModel.Overview, Mode=OneWay}" TextWrapping="Wrap" MaxWidth="520" />
+                            </ToolTip>
+                        </ToolTipService.ToolTip>
+                    </TextBlock>
+                    <HyperlinkButton x:Name="HeroOverviewReadMore" HorizontalAlignment="Left" Padding="0,4,0,4"
+                        Command="{x:Bind MediaViewModel.ToggleOverviewCommand}"
+                        Content="{x:Bind MediaViewModel.ReadMoreText, Mode=OneWay}"
+                        Visibility="{x:Bind MediaViewModel.ReadMoreVisibility, Mode=OneWay}" />
                 </StackPanel>
                 <local:WrapRow x:Name="DetailActions" Spacing="10" RowSpacing="10">
                     <Button x:Uid="MoviePilotSubscriptionPage_SearchSubscription" x:Name="SearchSubscription" Content="搜索资源"
@@ -364,10 +372,6 @@
                     <Button x:Uid="MoviePilotSubscriptionPage_PlaySubscriptionTrailer" x:Name="PlaySubscriptionTrailer" Content="预告片"
                         Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgTrailerActionContent}"
                         Visibility="{x:Bind MediaViewModel.TrailerButtonVisibility, Mode=OneWay}" Click="OnTrailerButtonClick" />
-                    <Button x:Uid="MoviePilotSubscriptionPage_EditSubscription" x:Name="EditSubscription" Content="编辑订阅"
-                        Style="{StaticResource EgActionButtonStyle}" ContentTemplate="{StaticResource EgEditActionContent}"
-                        Visibility="{x:Bind SubscriptionSectionVisibility(ViewModel.Deleted), Mode=OneWay}"
-                        IsEnabled="{x:Bind ViewModel.CanWriteSelected, Mode=OneWay}" Click="OnEdit" />
                     <Button x:Uid="MoviePilotSubscriptionPage_MoreActions" x:Name="MoreActions" Style="{StaticResource EgRoundButtonStyle}" Click="OnMoreActions"
                         ToolTipService.ToolTip="更多" AutomationProperties.Name="更多">
                         <FontIcon FontSize="{StaticResource EgSubheadFontSize}" Glyph="&#xE712;" />

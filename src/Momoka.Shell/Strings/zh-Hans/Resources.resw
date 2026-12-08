@@ -3016,9 +3016,6 @@
   <data name="MoviePilotSubscriptionPage_PlaySubscriptionTrailer.Content" xml:space="preserve">
     <value>预告片</value>
   </data>
-  <data name="MoviePilotSubscriptionPage_EditSubscription.Content" xml:space="preserve">
-    <value>编辑订阅</value>
-  </data>
   <data name="MoviePilotSubscriptionPage_MoreActions.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>更多</value>
   </data>

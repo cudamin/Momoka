@@ -231,6 +231,10 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSubscriptionDetailAsync()
     {
         using var server = new SubscriptionProbeServer();
+        server.Items[4]["description"] = "";
+        var shortOverview = server.SeriesOverview;
+        server.SeriesOverview = ResponsiveOverview + ResponsiveOverview;
+        server.PersonImagePath = "/person-initial-" + Guid.NewGuid().ToString("N") + "-";
         server.Poster = await FixtureImageAsync();
         // 下方三段（演职员／相关推荐／相似作品）这一轮换了版式，夹具给它们内容 —— 默认那三条 tmdb 接口回的是
         // 空数组，三段都收着，屏上什么都量不到。
@@ -263,6 +267,11 @@ internal sealed partial class ShellNavigationProbe
             var loadingPanel = Get<StackPanel>(page, "DetailLoadingStatus");
             var loadingProgress = Get<ProgressBar>(page, "DetailLoadingProgress");
             var loadingShimmer = Get<Shimmer>(page, "DetailPosterShimmer");
+            var overviewPanel = Get<StackPanel>(page, "HeroOverview");
+            var actions = Get<WrapRow>(page, "DetailActions");
+            var emptyGap = Bounds(actions, page).Top - Bounds(Get<Grid>(page, "HeroGrid"), page).Bottom;
+            Require(overviewPanel.Visibility == Visibility.Collapsed && Math.Abs(emptyGap - 12) < 1,
+                $"订阅快照没有剧情时仍占位，封面区与操作排间距 {emptyGap:0.#} DIP");
             Require(loadingProgress.Visibility == Visibility.Visible && loadingProgress.IsIndeterminate && loadingShimmer.IsActive
                 && ElementCompositionPreview.GetElementChildVisual(loadingShimmer) is SpriteVisual,
                 "首次读取媒体详情时顶部进度或封面局部流光没有启动");
@@ -295,6 +304,7 @@ internal sealed partial class ShellNavigationProbe
                 && loadingPanel.ActualHeight == 0,
                 "媒体详情读取完成后顶部进度或封面流光没有收起");
             Require(page.MediaViewModel.Detail is not null, "媒体详情读取失败：" + page.MediaViewModel.NoticeMessage);
+            await CheckSubscriptionOverviewAsync(page, fixture.Settings.Ui, server, shortOverview);
             Require(vm.Episodes.Count == 4 && vm.Episodes.Count(episode => episode.InLibrary) == 1, "入库和下载被混为一谈：" + vm.NoticeMessage);
             Require(vm.Episodes[1].Status == "已下载 · 待入库", "待入库集状态丢失");
             Require(vm.Episodes[0].CanPlay && !vm.Episodes[1].CanPlay, "已入库没有播放入口或缺集允许播放");
@@ -468,20 +478,17 @@ internal sealed partial class ShellNavigationProbe
                     "详情正文还留着加载条：" + string.Join("、", Descendants(Get<ScrollViewer>(page, "DetailScroll")).OfType<ProgressBar>()
                         .Select(bar => string.IsNullOrEmpty(bar.Name) ? "（无名）" : bar.Name)));
 
-                // 操作排（用户令 2026-10-12：「只留这四个按钮 + 一个编辑订阅按钮，其他的折叠到更多按钮里」
-                // ＋「复刻电影页面的更多按钮」）：五颗带字的键按这个次序排着，右端一颗见方的圆角图标键。
+                // 操作排：编辑订阅保留在「更多」菜单里，详情页这排只显示常用动作。
                 // 2026-10-19 起「搜索AniBT」也是一颗常驻在树上的键，只有日本动画才显示；这一条夹具不是动画。
-                var actions = Descendants(page).OfType<WrapRow>()
-                    .Single(row => Descendants(row).OfType<Button>().Any(button => button.Name == "MoreActions"));
                 var rowButtons = Descendants(actions).OfType<Button>().ToArray();
                 Require(rowButtons.Select(button => button.Name).SequenceEqual(
-                        new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "EditSubscription", "MoreActions" }),
-                    "操作排不是「搜索资源 + AniBT + 搜索字幕 + 播放 + 预告片 + 编辑 + 更多」：" + string.Join("、", rowButtons.Select(button => button.Name)));
+                        new[] { "SearchSubscription", "SearchAniBt", "SearchMediaSubtitles", "ChooseSubscribeSeasons", "PlayMediaLibraryItem", "PlaySubscriptionTrailer", "MoreActions" }),
+                    "操作排动作不符：" + string.Join("、", rowButtons.Select(button => button.Name)));
                 var actionCorner = (CornerRadius)Application.Current.Resources["EgMediaActionCornerRadius"];
                 Require(rowButtons.All(button => button.CornerRadius == actionCorner),
                     "订阅详情操作按钮没有共用媒体详情的圆角");
                 Require(rowButtons.Select(button => button.Content as string).SequenceEqual(
-                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片", "编辑订阅", null }),
+                        new[] { "搜索资源", "搜索AniBT", "搜索字幕", page.MediaViewModel.SubscribeLabel, "播放已入库", "预告片", null }),
                     "操作排上的文案不对：" + string.Join("、", rowButtons.Select(button => button.Content?.ToString() ?? "（图标）")));
                 Require(Get<Button>(page, "PlaySubscriptionTrailer").Visibility == Visibility.Collapsed,
                     "夹具没有可用的库内预告片，预告片按钮却出现了");
@@ -692,12 +699,17 @@ internal sealed partial class ShellNavigationProbe
             Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
             await LayoutAsync(page);
             var portraitGate = new TaskCompletionSource<bool>();
+            server.PersonImagePath = "/person-probe-" + Guid.NewGuid().ToString("N") + "-";
+            server.PersonImageRequestCount = 0;
+            server.GatedPortraitRequestCount = 0;
             server.ImageGate = portraitGate;
-            server.ImageGateUrl = "/person-";
+            server.ImageGateUrl = server.PersonImagePath;
             try
             {
                 await related.ReloadAsync();
-                await UntilAsync(() => related.People.Count == 12 && related.People.Any(card => card.ImagePending));
+                await UntilAsync(() => related.People.Count == 12 && related.People.All(card => card.ImagePending)
+                    && Volatile.Read(ref server.PersonImageRequestCount) == 12
+                    && Volatile.Read(ref server.GatedPortraitRequestCount) == 12);
                 Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
                 await LayoutAsync(page);
                 var waiting = Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
@@ -936,6 +948,74 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private async Task CheckSubscriptionOverviewAsync(MoviePilotSubscriptionPage page, UiSettings ui,
+        SubscriptionProbeServer server, string shortOverview)
+    {
+        var overview = Get<TextBlock>(page, "HeroOverviewText");
+        var toggle = Get<HyperlinkButton>(page, "HeroOverviewReadMore");
+        var panel = Get<StackPanel>(page, "HeroOverview");
+        var actions = Get<WrapRow>(page, "DetailActions");
+        var media = page.MediaViewModel;
+        var originalMode = ui.EnableImmersive;
+        void SetImmersive(bool enabled)
+        {
+            ui.EnableImmersive = enabled;
+            ShellPrefs.ApplyAppearance(ui);
+        }
+        void RequireActionGap()
+        {
+            var gap = Bounds(actions, page).Top - Bounds(panel, page).Bottom;
+            Require(Math.Abs(gap - 20) < 1, $"剧情说明与操作排间距 {gap:0.#} DIP，预期 20 DIP");
+        }
+        try
+        {
+            SetImmersive(false);
+            await LayoutAsync(page);
+            await UntilAsync(() => Volatile.Read(ref server.PersonImageRequestCount) == 12);
+            await UntilAsync(() => media.People.All(card => !card.ImagePending));
+            var tip = ToolTipService.GetToolTip(overview) as ToolTip
+                ?? throw new InvalidOperationException("剧情控件没有原生全文提示");
+            Require(overview.Text == server.SeriesOverview && overview.IsTextTrimmed && overview.MaxLines == 2
+                && overview.TextTrimming == TextTrimming.CharacterEllipsis && toggle.Visibility == Visibility.Collapsed
+                && tip is { Visibility: Visibility.Visible, Content: TextBlock full }
+                && full.Text == overview.Text && full.TextWrapping == TextWrapping.Wrap, "商店模式长剧情没有两行省略及全文提示");
+            RequireActionGap();
+            await SaveProbeScreenAsync("mp-subscription-overview-store-screen.png");
+
+            SetImmersive(true);
+            await LayoutAsync(page);
+            var foldedHeight = overview.ActualHeight;
+            Require(overview.IsTextTrimmed && overview.MaxLines == 4 && tip.Visibility == Visibility.Collapsed
+                && toggle.Visibility == Visibility.Visible && Equals(toggle.Content, "阅读更多"), "沉浸模式长剧情没有四行摘要和阅读更多");
+            var invoke = (IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(toggle)!.GetPattern(PatternInterface.Invoke);
+            invoke.Invoke();
+            await LayoutAsync(page);
+            Require(!overview.IsTextTrimmed && overview.MaxLines == 0 && overview.ActualHeight > foldedHeight
+                && toggle.Visibility == Visibility.Visible && Equals(toggle.Content, "收起"), "点击阅读更多后没有展开全文");
+            RequireActionGap();
+            await SaveProbeScreenAsync("mp-subscription-overview-expanded-screen.png");
+            invoke.Invoke();
+            await LayoutAsync(page);
+            Require(overview.IsTextTrimmed && overview.MaxLines == 4 && Math.Abs(overview.ActualHeight - foldedHeight) < 1
+                && Equals(toggle.Content, "阅读更多"), "点击收起后没有恢复原摘要");
+
+            server.SeriesOverview = shortOverview;
+            await page.MediaViewModel.ReloadAsync();
+            await LayoutAsync(page);
+            Require(overview.Text == shortOverview && !overview.IsTextTrimmed && toggle.Visibility == Visibility.Collapsed,
+                "刷新到短剧情后仍显示阅读更多");
+            SetImmersive(false);
+            await LayoutAsync(page);
+            Require(!overview.IsTextTrimmed && tip.Visibility == Visibility.Collapsed && toggle.Visibility == Visibility.Collapsed,
+                "商店模式短剧情仍显示全文入口");
+        }
+        finally
+        {
+            server.SeriesOverview = shortOverview;
+            SetImmersive(originalMode);
+        }
+    }
+
     private static void InvokeSubscriptionButton(Button button)
     {
         var peer = new ButtonAutomationPeer(button);
@@ -1060,6 +1140,7 @@ internal sealed partial class ShellNavigationProbe
         /// 与截图都不看它们，凭空多三段只会让那些用例的版面跟着变。
         /// </summary>
         internal bool Related { get; set; }
+        internal string SeriesOverview { get; set; } = "一段关于相遇、离别与重逢的故事。";
 
         /// <summary>把电视剧那份媒体详情标成动画；只有「日本动画订阅的 AniBT 入口」那一条打开。</summary>
         internal bool Anime { get; set; }
@@ -1081,6 +1162,9 @@ internal sealed partial class ShellNavigationProbe
         /// </summary>
         internal TaskCompletionSource<bool>? ImageGate { get; set; }
         internal string ImageGateUrl { get; set; } = "";
+        internal string PersonImagePath { get; set; } = "/person-";
+        internal int PersonImageRequestCount;
+        internal int GatedPortraitRequestCount;
         internal string DetailFailure { get; set; } = "";
         internal bool FailSubscriptionRead { get; set; }
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -1091,7 +1175,13 @@ internal sealed partial class ShellNavigationProbe
             {
                 var url = Query(request, "url") ?? "";
                 ImageRequests.Add(url);
-                if (ImageGate is { } gate && url.Contains(ImageGateUrl, StringComparison.Ordinal)) await gate.Task;
+                if (url.Contains(PersonImagePath, StringComparison.Ordinal))
+                    Interlocked.Increment(ref PersonImageRequestCount);
+                if (ImageGate is { } gate && url.Contains(ImageGateUrl, StringComparison.Ordinal))
+                {
+                    Interlocked.Increment(ref GatedPortraitRequestCount);
+                    await gate.Task;
+                }
                 return new(HttpStatusCode.OK)
                 {
                     Content = new ByteArrayContent(url == FailedImageUrl ? []
@@ -1218,7 +1308,7 @@ internal sealed partial class ShellNavigationProbe
                     networks = new[] { "富士电视台", "TOKYO MX" },
                     poster_path = "https://poster.invalid/4.png",
                     backdrop_path = "https://poster.invalid/backdrop-4.png",
-                    overview = "一段关于相遇、离别与重逢的故事。",
+                    overview = SeriesOverview,
                     tagline = "下一次相遇，在旅途的尽头。",
                     // 2026-11-17 资料卡补类型一行；非动画夹具给一个普通类型，AniBT 判定仍只认动画。
                     genres = Anime ? new[] { new { name = "动画" } } : new[] { new { name = "剧情" } },
@@ -1350,12 +1440,12 @@ internal sealed partial class ShellNavigationProbe
         }
 
         /// <summary>演职员夹具铺满宽窗并溢出，各有头像；完整验证原资料卡右侧也实际排入卡片。</summary>
-        private static object[] RelatedPeople() => Enumerable.Range(1, 12).Select(index => (object)new
+        private object[] RelatedPeople() => Enumerable.Range(1, 12).Select(index => (object)new
         {
             id = "person-" + index,
             name = index == 1 ? "Doha Ramadan · 演员完整姓名" : "演员" + index,
             character = index == 1 ? "Laila · 需要换行的完整角色说明" : "角色 " + index,
-            profile_path = "https://poster.invalid/person-" + index + ".png"
+            profile_path = "https://poster.invalid" + PersonImagePath + index + ".png"
         }).ToArray();
 
         /// <summary>相关推荐与相似作品各十二部，确保宽窗右侧有足够内容可见。</summary>
