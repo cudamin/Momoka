@@ -50,8 +50,10 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private int DanmakuCandidatesVersion => _danmakuCandidatesVersion;
     internal AppSettings Settings { get; } = settings;
     internal bool DanmakuAvailable { get; set; } = true;
+    internal bool DanmakuShown => Settings.Danmaku.Show;
     internal DanmakuMatchStore? DanmakuMatches { get; set; }
     internal string DanmakuStatus { get; set; } = "";
+    internal List<string> MatchNotices { get; } = [];
     internal int Generation { get => _generation; set => _generation = value; }
     internal int Pushes => _playback.Commands.Count(command =>
         command.Length > 2 && command[2] == MpvDanmaku.Begin);
@@ -126,6 +128,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private void InvalidateNativeDanmakuPanel() { }
     private void RefreshNativeDanmakuPanel() { }
     private void NativeDanmakuPanelReady() { }
+    private void ShowDanmakuMatchFailureNotice(string message) => MatchNotices.Add(message);
     private void OnPropertyChanged(string property)
     {
         _ = (_danmakuDelay, _danmakuCandidatesSource);

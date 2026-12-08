@@ -1,6 +1,7 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Diagnostics;
@@ -376,6 +377,10 @@ public sealed partial class PlayerViewModel
         if (!DanmakuMatchRules.CanAutoMatch(item))
         {
             DanmakuStatus = "特别篇或集号缺失时请手动搜索并选择弹幕库，避免串集。";
+            Log.Warn("danmaku", $"弹幕自动匹配未进行：特别篇或集号缺失（{DandanPlayMatching.Title(item)}，"
+                + $"类型 {item.Type}，季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}，"
+                + $"集 {item.IndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}）；请手动搜索");
+            if (DanmakuShown) ShowDanmakuMatchFailureNotice("弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
             return;
         }
         if (!DanmakuAvailable) return;
@@ -408,13 +413,14 @@ public sealed partial class PlayerViewModel
             var title = DanmakuMatchRules.MatchTitle(item, facts.SeriesTitle);
             var episode = DandanPlayMatching.EpisodeNumber(item);
             var dandanError = "";
+            var dandanTmdbError = "";
             var dandanHasMore = false;
             var dandanCandidates = 0;
+            var retryByTitle = true;
             DandanPlayEpisode? dandanMatch = null;
             if (dandanReady)
             {
                 // 优先 TMDB 编号：媒体库与弹弹play 的译名不一致时标题搜不到，编号仍能确认作品。
-                var retryByTitle = true;
                 if (facts.Tmdb is { } tmdb)
                 {
                     var (byTmdb, tmdbError, tmdbKind) = await SearchSourceAsync(title, episode, null, null,
@@ -429,6 +435,8 @@ public sealed partial class PlayerViewModel
                     }
                     else
                     {
+                        // 编号通道的失败保留下来给日志；片名通道成功时状态不引用它，免得把已回退的通道说成失败。
+                        dandanTmdbError = tmdbError;
                         dandanError = tmdbError;
                         // 限流、鉴权、超时和网络失败换标题再搜只会再耗一次配额或等待，只有其它错误才值得换通道。
                         retryByTitle = tmdbKind == DandanPlayErrorKind.Other;
@@ -455,6 +463,7 @@ public sealed partial class PlayerViewModel
 
             DandanPlayEpisode? customMatch = null;
             var customError = "";
+            var customNoMatch = false;
             if (customReady)
             {
                 try
@@ -463,7 +472,11 @@ public sealed partial class PlayerViewModel
                     var candidate = await _dandanPlay.MatchAsync(
                             DanmakuMatchRules.MatchFileName(item, seriesYear, facts.SeriesTitle), token)
                         .ConfigureAwait(true);
-                    if (candidate is null) customError = "danmu_api 没有找到匹配。";
+                    if (candidate is null)
+                    {
+                        customError = "danmu_api 没有找到匹配。";
+                        customNoMatch = true;
+                    }
                     else if (!DanmakuMatchRules.Accepts(item, candidate))
                         customError = "danmu_api 匹配到的集号与当前视频不一致，请手动搜索。";
                     else
@@ -502,6 +515,48 @@ public sealed partial class PlayerViewModel
             else if (dandanCandidates > 0) notes.Add("弹弹play 有多个可能的结果，请手动搜索并选择对应剧集。");
             if (customError.Length > 0) notes.Add(customError);
             DanmakuStatus = notes.Count > 0 ? string.Join("；", notes) : "没有找到对应剧集，请尝试其他片名或留空集数。";
+
+            // 日志逐通道留下实际环节（编号通道、片名通道、自部署匹配与保留选择），提示只说最主要的失败原因。
+            var dandanReasons = new List<string>(4);
+            if (!dandanReady) dandanReasons.Add("未包含或未就绪");
+            else
+            {
+                if (dandanTmdbError.Length > 0) dandanReasons.Add("TMDB 通道出错：" + dandanTmdbError);
+                if (dandanError.Length > 0) dandanReasons.Add("片名通道出错：" + dandanError);
+                if (dandanError.Length == 0)
+                {
+                    if (dandanHasMore) dandanReasons.Add("结果过多");
+                    else if (dandanCandidates > 0) dandanReasons.Add($"候选 {dandanCandidates} 个但无法唯一对应");
+                    else if (retryByTitle && title.Trim().Length < 2) dandanReasons.Add("片名不足 2 个字符，未发片名搜索");
+                    else dandanReasons.Add("没有匹配");
+                }
+            }
+            var customReasons = new List<string>(2);
+            if (!customReady) customReasons.Add("未包含或未就绪");
+            else customReasons.Add(customError.Length > 0 ? customError : "没有匹配");
+            Log.Warn("danmaku", $"弹幕自动匹配失败：模式 {DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source)}，"
+                + $"条目「{item.Name}」搜索「{title}」季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"} "
+                + $"集 {episode ?? "无"} TMDB {facts.Tmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "无"}；"
+                + $"弹弹play：{string.Join("，", dandanReasons)}；danmu_api：{string.Join("，", customReasons)}；"
+                + $"已保留 {kept.Count} 项");
+            if (DanmakuShown)
+            {
+                // 提示里只点名实际参与的来源；合并模式下 danmu_api 未配置时不要把没发过请求的它写成失败。
+                var tried = new List<string>(2);
+                if (dandanReady) tried.Add("弹弹play");
+                if (customReady) tried.Add("danmu_api");
+                var triedLabel = tried.Count > 0
+                    ? string.Join(" + ", tried)
+                    : DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source);
+                var headline = dandanError.Length > 0 ? dandanError
+                    : dandanTmdbError.Length > 0 ? dandanTmdbError
+                    : customError.Length > 0 && !customNoMatch ? customError
+                    : dandanHasMore ? "搜索结果过多，请细化片名或集数后重试"
+                    : $"{triedLabel} 没有找到能唯一对应的剧集";
+                ShowDanmakuMatchFailureNotice(headline.Contains("手动搜索", StringComparison.Ordinal)
+                    ? $"弹幕匹配失败：{headline}"
+                    : $"弹幕匹配失败：{headline.TrimEnd('。')}；可打开弹幕面板手动搜索。");
+            }
         }
         catch (OperationCanceledException) { }
     }
@@ -1092,5 +1147,15 @@ public sealed partial class PlayerViewModel
         _danmakuDelay = Math.Clamp(_danmakuDelay + delta, -300, 300);
         _ = ScheduleDanmakuPushAsync();
         _ = _playback.CommandAsync("show-text", $"弹幕延迟：{_danmakuDelay.ToString("+0.0;-0.0;0", CultureInfo.InvariantCulture)} 秒", "1200");
+    }
+
+    /// <summary>
+    /// 自动匹配失败的一次性提示。集成播放页用外壳的通知条；独占视频窗没有外壳，改用视频内的 OSD。
+    /// 是否提示由调用方按「显示弹幕」决定，关闭显示时只写日志。
+    /// </summary>
+    private void ShowDanmakuMatchFailureNotice(string message)
+    {
+        if (HeadlessPlayback) _ = _playback.CommandAsync("show-text", message, "2500");
+        else Noticed?.Invoke(message, InfoBarSeverity.Warning);
     }
 }
