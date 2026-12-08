@@ -408,6 +408,13 @@ internal static class MoviePilotScrobblingTests
             Assert.Equal(84L, completed?.DoubanId);
             Assert.Equal(2, completed?.TmdbSeasonLastEpisode);
 
+            foreach (var genericSeason in new[] { "第二季", "第2期" })
+            {
+                transport.Answer(SeriesDetail, tmdb.Replace("第 2 季", genericSeason, StringComparison.Ordinal));
+                Assert.Equal(84L, fixture.Resolve(episode: 0)?.DoubanId, genericSeason);
+                Assert.Contains(Uri.EscapeDataString("示例剧 第2季"), transport.SentTo("&media_source=douban")[^1].Url);
+            }
+
             foreach (var wrongDetail in new[]
             {
                 counterpart.Replace("第二季", "第一季", StringComparison.Ordinal),
