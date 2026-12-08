@@ -559,6 +559,51 @@ internal static class DanmakuTests
             Assert.Equal(11091L, candidates[0].EpisodeId);
         });
 
+        Test("danmu_api：续季正式名称匹配前先拒绝括号中的错误季号", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "原系列名",
+                IndexNumber = 7,
+                ParentIndexNumber = 2,
+                ProductionYear = 2026
+            };
+            const string seasonTitle = "续作正式名称";
+            var correctSeason = new DandanPlayEpisode(21001,
+                "续作正式名称 (Season 2) (2025)【动画】from fixture", "第7集", AnimeId: 2025);
+            var wrongSeason = new DandanPlayEpisode(31001,
+                "续作正式名称 (Season 3) (2025)【动画】from fixture", "第7集", AnimeId: 2026);
+            var unmarkedSeasonTitle = new DandanPlayEpisode(21002,
+                "续作正式名称 (2025)【动画】from fixture", "第7集", AnimeId: 2027);
+
+            Assert.True(DanmakuMatchRules.SameWork(item, correctSeason, 2024, "原系列名", seasonTitle));
+            Assert.False(DanmakuMatchRules.SameWork(item, wrongSeason, 2024, "原系列名", seasonTitle));
+            Assert.True(DanmakuMatchRules.SameWork(item, unmarkedSeasonTitle, 2024, "原系列名", seasonTitle));
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(item, [wrongSeason], 0, 2024, "原系列名", seasonTitle).Count);
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(item, [correctSeason], 0, 2024, "原系列名", seasonTitle).Count);
+            Assert.Equal(1, DanmakuMatchRules.Alternatives(item, [unmarkedSeasonTitle], 0, 2024, "原系列名", seasonTitle).Count);
+        });
+
+        Test("danmu_api：自部署季名匹配说明显式季号先于括号清理核对", () =>
+        {
+            var root = RepositoryRoot();
+            foreach (var skillDirectory in new[] { ".claude", ".agents" })
+            {
+                var skillPath = Path.Combine(root, skillDirectory, "skills", "momoka-danmaku", "SKILL.md");
+                var skill = File.ReadAllText(skillPath);
+                var markerOrder = skillDirectory == ".agents"
+                    ? "先核对候选的显式季标记，再清理括号标签"
+                    : "清理括号标签前核对显式季标记";
+                Assert.True(skill.Contains(markerOrder, StringComparison.Ordinal));
+                Assert.True(skill.Contains("季条目正式标题可接受无季标记的续季候选", StringComparison.Ordinal));
+                Assert.True(skill.Contains("候选显式写出错误季号时必须拒绝", StringComparison.Ordinal));
+            }
+
+            var featureDocs = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
+            Assert.True(featureDocs.Contains("候选明确写了错误季号时仍会拒绝", StringComparison.Ordinal));
+        });
+
         Test("弹弹play：TMDB 编号通道搜索、匹配和读取弹幕可走完整流程", () => InFixture(fixture =>
         {
             var searches = 0;

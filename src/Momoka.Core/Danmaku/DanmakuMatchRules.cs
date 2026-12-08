@@ -119,19 +119,26 @@ public static class DanmakuMatchRules
 
         var candidateTitle = candidate.AnimeTitle;
         var series = MatchTitle(item, seriesTitle);
-        // 续作换名（第 2 季叫「圣诞服女郎」）：季条目的片名就是这一季的作品名，对上了就是同作品同季，
-        // 不必要求候选写成「第 N 季」——弹幕站的条目本来就没有这个标记。
-        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.TrySeasonWorkTitle(seasonTitle, out var seasonWork)
-            && Normalize(WorkTitle(candidateTitle)) == Normalize(seasonWork)) return true;
+        var candidateHasSeason = false;
         if (item.Type == EmbyItemType.Episode)
         {
-            // 季号可能写在括号中，必须先核对再去掉年份与平台标签；第一季也不能接收明确的其他季。
+            // 季号可能写在括号中。先核对并剥离季标记，之后的标题清理不能抹掉错误季号。
             if (DandanPlayMatching.TrySplitSeason(candidateTitle, out var candidateBase, out var candidateSeason))
             {
                 if (candidateSeason != season) return false;
                 candidateTitle = candidateBase;
+                candidateHasSeason = true;
             }
-            else if (sequel) return false;
+        }
+
+        // 续作换名（第 2 季叫「圣诞服女郎」）：季条目的片名就是这一季的作品名，候选可以不带季标记，
+        // 但若候选显式写了季号，上面必须先确认与当前季一致。
+        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.TrySeasonWorkTitle(seasonTitle, out var seasonWork)
+            && Normalize(WorkTitle(candidateTitle)) == Normalize(seasonWork)) return true;
+
+        if (item.Type == EmbyItemType.Episode)
+        {
+            if (sequel && !candidateHasSeason) return false;
             if (DandanPlayMatching.TrySplitSeason(series, out var seriesBase, out var seriesSeason))
             {
                 if (seriesSeason != season) return false;

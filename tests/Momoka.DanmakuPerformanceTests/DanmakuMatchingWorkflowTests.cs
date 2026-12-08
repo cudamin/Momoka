@@ -124,6 +124,49 @@ internal static partial class DanmakuAutoMatchOwnershipTests
 
     private static void RegisterBracketedSeasons()
     {
+        Test("DM-004 danmu_api：续季正式名称相同也不接收括号内的错误季号", () => Run(async (vm, transport) =>
+        {
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "Episode title",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "Original series",
+                ParentIndexNumber = 2,
+                IndexNumber = 7,
+                ProductionYear = 2026
+            };
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Name = "Original series",
+                Type = EmbyItemType.Series,
+                ProductionYear = 2018,
+                ProviderIds = { ["Imdb"] = "tt1" }
+            };
+            source.Bind(item);
+            source.Bind(parent);
+            transport.MatchAnimeTitle = "Sequel title (2025)";
+            transport.MatchEpisodeTitle = "第7集";
+            transport.AlternateAnimeTitle = "Sequel title (Season 3) (2025) from fixture";
+            transport.SeasonsResponse =
+                """{"Items":[{"Id":"season-2","Type":"Season","IndexNumber":2,"Name":"Sequel title"}],"TotalRecordCount":1}""";
+            transport.InitialCount = 0;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            vm.SwitchForFixture(item, parent);
+
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, vm.Applied.Count);
+            Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/20"));
+            Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/search/episodes"
+                && call.Query.Contains("anime=Original%20series", StringComparison.Ordinal)));
+        }));
+
         foreach (var (open, close) in new[] { ("(", ")"), ("（", "）"), ("[", "]"), ("【", "】") })
             foreach (var marker in new[] { "Season 2", "第2季", "2nd Season", "S2" })
             {

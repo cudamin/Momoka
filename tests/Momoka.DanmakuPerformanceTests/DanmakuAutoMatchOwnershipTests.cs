@@ -1104,6 +1104,8 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal int AlternateCount { get; set; } = 2;
         internal int NewCount { get; set; }
         internal bool MatchFound { get; set; } = true;
+        internal string MatchAnimeTitle { get; set; } = "Matched work";
+        internal string MatchEpisodeTitle { get; set; } = "Selected";
         internal string? MatchFileName { get; private set; }
         internal string? TmdbAnimeTitle { get; set; }
         internal HttpStatusCode? TmdbStatus { get; set; }
@@ -1155,7 +1157,11 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                     using (var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)))
                         MatchFileName = json.RootElement.GetProperty("fileName").GetString();
                     return Reply(MatchFound
-                        ? """{"isMatched":true,"matches":[{"episodeId":10,"animeTitle":"Matched work","episodeTitle":"Selected"}]}"""
+                        ? JsonSerializer.Serialize(new
+                        {
+                            isMatched = true,
+                            matches = new[] { new { episodeId = 10L, animeTitle = MatchAnimeTitle, episodeTitle = MatchEpisodeTitle } }
+                        })
                         : """{"isMatched":false}""");
                 case "/api/v2/search/anime":
                     var metadataQuery = Query(uri);
