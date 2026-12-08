@@ -8,6 +8,7 @@
 - **闸门 3。** `tools/publish.ps1 -Shortcut`：最终件 **550 文件／293.8 MB**，14 个 GLSL、4 个 HOOK、批准 mpv 清单 61 个文件（52 UI／2 native）逐项校验通过；`Momoka.exe` ProductVersion `0.4.1+9a4fc533f29dfc22981e3dd6561c9a77280bc028`；桌面 `Momoka.lnk` 回读目标与工作目录均为本树 `artifacts\publish\win-x64`。中间两次发布分别因用户正在运行程序而失败一次、自检修正后重发。
 - **闸门 4。** 首轮 191 项 1 红：`设置窗口底材`（通过 → 失败），原因是自检走查从网页控制台切回卡片后立即收尾，分类导航尚未完成，读到的仍是控制台页按设计摘掉 Mica 的挂起态；`cea672b` 改为切回后最多等十拍托管页离开再收尾。复跑又发现 `文件页文件选项`（通过 → 失败）：商店宽版式把音频与字幕并排放进不裁剪的 Canvas，并按 2026-11-16 用户令允许长轨道名压在背景图上，判据却仍按片名栏右沿卡；`9a4fc53` 在该版式改用窗口右沿为界（越出窗口仍红）。最终最终件复跑 **191/191、失败 0、消失 0、降级 0、新增 0**（`artifacts/selfcheck/run-609f9415c23049f5b02c69eb637c1e2c`）。
 - **产物。** 安装包 `artifacts/Momoka_windows-x64_0.4.1.exe` **86,480,699 字节**，SHA-256 `82D6D13C12B0FE24AAC65F5D10D8AB262825C73A171D8E54FC7CD959F5718EB0`；免安装包 `artifacts/Momoka-0.4.1-win-x64.zip` **121,332,023 字节**，SHA-256 `F87EFEED49CD723024B4D2DF66B6151946E59BABB36F6C6E4A70109CDCBCA058`；`artifacts/SHA256SUMS.txt` 186 字节，仅含上述两件。按既定发布范围不生成商店 MSIX、不上传 Release。
+- **发布。** 提交 `a09ed88` 已推送 `8cd9d59..a09ed88`，轻量标签 `v0.4.1` 指向同一提交。GitHub Release `https://github.com/cudamin/Momoka/releases/tag/v0.4.1` 为正式版（`draft=false`、`prerelease=false`），按用户令**不标记 Latest**（v0.4.0 保持 Latest）。三件附件上传后回读：安装包 86,480,699 字节／`sha256:82d6d13c…8eb0`、ZIP 121,332,023 字节／`sha256:f87efeed…a058`、SHA256SUMS 186 字节，均与本地一致。
 - **未验与边界。** 全量探针及依赖实窗的观感、像素、物理键鼠、读屏按用户令跳过；真实 Emby／Jellyfin／飞牛／Plex／MoviePilot 与弹弹play／danmu_api 写入和播放、libmpv 原生窗口、五套主题／高对比／跨 DPI 未验证；安装包只在本机生成，未做实际安装验证。
 
 ## 2026-12-08 打格子匹配失败原因日志（待统一验证）
