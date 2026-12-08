@@ -535,6 +535,12 @@ internal static partial class ShellSelfCheck
     private static int _dashboardStep;
 
     /// <summary>
+    /// 从控制台切回卡片后等托管页真的离开的拍数。控制台在屏时设置窗口按设计摘掉 Mica，
+    /// 底材检查紧接在走查之后读，导航没落完就会被当成挂起态；上限只防导航失败时无限等。
+    /// </summary>
+    private static int _dashboardWaits;
+
+    /// <summary>
     /// 「通知」那一页的走查步（2026-09-25，通知从卡片改成内嵌页时加的）：0 没开始，1 已选中、等它装载完，
     /// 2 快照拿完、该去控制台了。排在卡片走完之后、控制台之前 —— 卡片那边一走完名单就只剩内嵌页，通知是
     /// 顺路的第一站。装载要真连服务器读一次条目表，所以中间那档是「等多久都在等」：拿不到 ready 就一直
@@ -949,7 +955,12 @@ internal static partial class ShellSelfCheck
             return true;
         }
 
-        return false;
+        // 分类已切回，导航是异步的：托管页还在时先等它让出 HostedFrame。底材检查读的是
+        // 窗口级 Mica，而控制台页期间它按设计是摘掉的。超过上限按当前状态收尾，让底材
+        // 检查如实报红，而不是把整次自检拖住。
+        if (page.Dashboard is null || _dashboardWaits >= 10) return false;
+        _dashboardWaits++;
+        return true;
     }
 
     /// <summary>Where the current stage lives, or null when this server has no such page.</summary>
