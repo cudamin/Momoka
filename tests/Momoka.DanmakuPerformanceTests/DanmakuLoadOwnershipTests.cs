@@ -45,6 +45,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private DanmakuSource _danmakuCandidatesSource;
     private DanmakuSourceMode _danmakuSourceMode;
     private int _danmakuCandidatesVersion;
+    private readonly Dictionary<string, string?> _danmakuSeasonTitles = [];
     private int DanmakuConnectionVersion { get; set; }
     private int DanmakuCandidatesVersion => _danmakuCandidatesVersion;
     internal AppSettings Settings { get; } = settings;

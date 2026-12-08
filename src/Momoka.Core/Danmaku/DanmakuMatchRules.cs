@@ -98,7 +98,8 @@ public static class DanmakuMatchRules
     }
 
     /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同作品同季才算可替换的候选。</summary>
-    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle = null)
+    public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear,
+        string? seriesTitle = null, string? seasonTitle = null)
     {
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
@@ -118,6 +119,10 @@ public static class DanmakuMatchRules
 
         var candidateTitle = candidate.AnimeTitle;
         var series = MatchTitle(item, seriesTitle);
+        // 续作换名（第 2 季叫「圣诞服女郎」）：季条目的片名就是这一季的作品名，对上了就是同作品同季，
+        // 不必要求候选写成「第 N 季」——弹幕站的条目本来就没有这个标记。
+        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.TrySeasonWorkTitle(seasonTitle, out var seasonWork)
+            && Normalize(WorkTitle(candidateTitle)) == Normalize(seasonWork)) return true;
         if (item.Type == EmbyItemType.Episode)
         {
             // 季号可能写在括号中，必须先核对再去掉年份与平台标签；第一季也不能接收明确的其他季。
@@ -139,13 +144,14 @@ public static class DanmakuMatchRules
 
     /// <summary>零弹幕兜底只收同作品、同集，且不是刚试过的那一条；按搜索结果原顺序保留。</summary>
     public static IReadOnlyList<DandanPlayEpisode> Alternatives(EmbyItem item,
-        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null)
+        IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null,
+        string? seasonTitle = null)
     {
         HashSet<long> seen = [];
         return [.. candidates.Where(candidate => candidate.EpisodeId != attemptedId
             && seen.Add(candidate.EpisodeId)
             && Accepts(item, candidate)
-            && SameWork(item, candidate, seriesYear, seriesTitle))];
+            && SameWork(item, candidate, seriesYear, seriesTitle, seasonTitle))];
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)

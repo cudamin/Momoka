@@ -3,7 +3,12 @@ using Momoka.Configuration;
 
 namespace Momoka.Danmaku;
 
-public sealed record DandanPlaySearchResult(IReadOnlyList<DandanPlayEpisode> Episodes, bool HasMore)
+/// <summary>
+/// <paramref name="AirDateIgnored"/>：首播日期把结果筛空了，这一份是不带日期重算的。
+/// 自动填入的日期常是整部剧的首播（第 2 季不在这年），硬筛会让搜索看起来什么都没有。
+/// </summary>
+public sealed record DandanPlaySearchResult(IReadOnlyList<DandanPlayEpisode> Episodes, bool HasMore,
+    bool AirDateIgnored = false)
 {
     public static DandanPlaySearchResult Empty { get; } = new([], false);
 }

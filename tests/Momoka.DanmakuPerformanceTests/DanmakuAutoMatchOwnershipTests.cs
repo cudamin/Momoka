@@ -420,6 +420,52 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal("Series title (2001) S01E02", transport.MatchFileName);
             Assert.True(vm.Fetched);
         }));
+        Test("续作换名：按季条目的正式片名认作品，不要求候选写「第 2 季」", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            // 弹弹play 的候选按作品分条：上一季、剧场版、本季各自一条，本季那条没有季号标记。
+            transport.TmdbAnimeRows = JsonSerializer.Serialize(new
+            {
+                hasMore = false,
+                animes = new object[]
+                {
+                    new { animeId = 1L, animeTitle = "Series title", episodes = new[] { new { episodeId = 11, episodeTitle = "第1话 first" } } },
+                    new { animeId = 2L, animeTitle = "Another work", episodes = new[] { new { episodeId = 21, episodeTitle = "第1话 other" } } },
+                    new { animeId = 3L, animeTitle = "Sequel title", episodes = new[] { new { episodeId = 30, episodeTitle = "第1话 sequel" } } },
+                }
+            });
+            transport.SeasonsResponse =
+                """{"Items":[{"Id":"season-2","Type":"Season","IndexNumber":2,"Name":"Sequel title"}],"TotalRecordCount":1}""";
+            transport.NewCount = 5;
+            var source = transport.Scope("fixture-media");
+            var item = new EmbyItem
+            {
+                Id = "episode",
+                Name = "Episode title",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "Series title",
+                ParentIndexNumber = 2,
+                IndexNumber = 1,
+                ProductionYear = 2025
+            };
+            source.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Type = EmbyItemType.Series,
+                ProductionYear = 2018,
+                ProviderIds = { ["Tmdb"] = "209867" }
+            };
+            source.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.True(vm.Fetched);
+            Assert.Equal(30L, vm.DandanEpisode?.EpisodeId);
+            Assert.Equal(5, vm.Applied.Count);
+            Assert.Equal(1, transport.Calls.Count(r => r.Path.EndsWith("/Items", StringComparison.Ordinal)
+                && r.Query.Contains("ParentId=current-series", StringComparison.Ordinal)));
+        }));
         Test("TMDB 优先：编号候选季标记对不上时回退标题搜索", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
@@ -759,13 +805,16 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(1, transport.Calls.Count(r =>
                 r.Path == "/api/v2/search/anime" && r.Query.Contains("season=2", StringComparison.Ordinal)));
         }));
-        Test("Q-016 手动搜索 danmu_api：首播日期不匹配时不保留结果", () => Run(async (vm, transport) =>
+        Test("Q-016 手动搜索 danmu_api：首播日期筛空时保留结果并标记忽略日期", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
             vm.SwitchForFixture(item);
             var result = await vm.SearchDanmakuAsync("New work", null, null, new DanmakuAirDate(2025),
                 DanmakuSource.DanmuApi).WaitAsync(Deadline);
-            Assert.Equal(0, result.Episodes.Count);
+            // 自动填入的首播日期常是整部剧的首播：筛空时退回不带日期重算，状态里说明日期没参与。
+            Assert.Equal(1, result.Episodes.Count);
+            Assert.True(result.AirDateIgnored);
+            Assert.Contains("已忽略日期", vm.DanmakuStatus);
         }));
         Test("Q-016 手动搜索官方：改写标题后按输入标题搜索，不再用当前条目编号", () => Run(async (vm, transport) =>
         {
@@ -1007,6 +1056,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
         internal string? AlternateAnimeTitle { get; set; }
+        /// <summary>TMDB 编号通道的原始响应；多作品候选（续作换名）没法用单条标题表达。</summary>
+        internal string? TmdbAnimeRows { get; set; }
+        /// <summary>季列表：续作换名的线索就在这里。</summary>
+        internal string SeasonsResponse { get; set; } = """{"Items":[],"TotalRecordCount":0}""";
         internal string SeriesResponse { get; set; } =
             """{"Id":"current-series","Type":"Series","ProductionYear":2018}""";
         internal string MovieResponse { get; set; } =
@@ -1016,7 +1069,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
 
         internal MatchTransport(AppSettings settings)
         {
-            _media = new MediaTransport(Calls, () => SeriesResponse, () => MovieResponse);
+            _media = new MediaTransport(Calls, () => SeriesResponse, () => MovieResponse, () => SeasonsResponse);
             Session = (EmbySession)Activator.CreateInstance(typeof(EmbySession), Members, null,
                 [settings, null, new CredentialVault(new NoSecrets()), new DeviceIdentity("anonymous", "fixture", "fixture", "0"), _media], null)!;
         }
@@ -1068,9 +1121,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                     {
                         TmdbSearches.Add((tmdbId, query.GetValueOrDefault("tmdbIdType", ""), query.GetValueOrDefault("episode", "")));
                         if (TmdbStatus is { } status) return new(status);
-                        return Reply(TmdbAnimeTitle is { } tmdbTitle
-                            ? Row(tmdbTitle, TmdbEpisodeId, "第2话")
-                            : """{"animes":[]}""");
+                        return Reply(TmdbAnimeRows
+                            ?? (TmdbAnimeTitle is { } tmdbTitle
+                                ? Row(tmdbTitle, TmdbEpisodeId, "第2话")
+                                : """{"animes":[]}"""));
                     }
                     var title = query.GetValueOrDefault("anime", "");
                     if (title == "Original work" && HoldSearch is { } hold) await hold();
@@ -1120,7 +1174,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
         private sealed class MediaTransport(ConcurrentQueue<(string Host, string Path, string Query)> calls,
-            Func<string> series, Func<string> movie) : HttpMessageHandler
+            Func<string> series, Func<string> movie, Func<string> seasons) : HttpMessageHandler
         {
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
@@ -1128,6 +1182,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 calls.Enqueue((uri.Host, uri.AbsolutePath, uri.Query));
                 if (uri.Host != "fixture-media.invalid")
                     throw new AssertionException("未登记的匿名媒体读取 " + uri.AbsolutePath);
+                // 季列表：剧的子条目查询，弹幕自动匹配拿季名核对续作换名。
+                if (uri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal)
+                    && uri.Query.Contains("ParentId=", StringComparison.Ordinal))
+                    return Task.FromResult(Reply(seasons()));
                 if (uri.AbsolutePath.EndsWith("/Items/current-series", StringComparison.Ordinal))
                     return Task.FromResult(Reply(series()));
                 // 电影回读的 id 不固定，统一返回同一份匿名电影详情。

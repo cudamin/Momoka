@@ -58,11 +58,12 @@ public static class DandanPlayMatching
     }
 
     /// <summary>
-    /// TMDB 编号已经确认作品，标题不同（本地化译名）也接受；候选仍须唯一。续季只认带同季标记的结果，
+    /// TMDB 编号已经确认作品，标题不同（本地化译名）也接受；候选仍须唯一。续季先看季条目自己的正式片名
+    /// （第 2 季可能叫「圣诞服女郎」，弹幕站也没有季号），再用标题里的季标记核对，
     /// 裸标题仍只认第一季，避免 S02E06 悄悄挂到第一季第六集。特别篇不走自动匹配。
     /// </summary>
     public static DandanPlayEpisode? UniqueTmdbMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates,
-        bool hasMore = false)
+        bool hasMore = false, string? seasonTitle = null)
     {
         if (hasMore) return null;
         if (item.Type is not (EmbyItemType.Episode or EmbyItemType.Movie)) return null;
@@ -71,16 +72,65 @@ public static class DandanPlayMatching
         {
             if (season < 1 || item.IndexNumber is not > 0) return null;
             if (SeasonNumber(Title(item)) is { } titledSeason && titledSeason != season) return null;
+            // 续作换名：季条目的正式片名就是作品名（「圣诞服女郎」= 第 2 季），候选不必写「第 N 季」。
+            if (UniqueSeasonWork(candidates, season, seasonTitle) is { } bySeasonName) return bySeasonName;
         }
 
-        var groups = candidates
-            .Where(candidate => item.Type != EmbyItemType.Episode || SeasonAgrees(candidate.AnimeTitle, season))
-            .GroupBy(CandidateKey)
-            .ToArray();
+        return Unique(candidates.Where(candidate =>
+            item.Type != EmbyItemType.Episode || SeasonAgrees(candidate.AnimeTitle, season)));
+    }
+
+    /// <summary>
+    /// 季条目名对得上唯一一份候选时直接采用；季名是「第 2 季」这类通用名或一份都对不上时返回空，
+    /// 调用方仍按季标记的老规则走。
+    /// </summary>
+    private static DandanPlayEpisode? UniqueSeasonWork(IReadOnlyList<DandanPlayEpisode> candidates, int season,
+        string? seasonTitle)
+    {
+        if (!TrySeasonWorkTitle(seasonTitle, out var work)) return null;
+        var normalized = Normalize(work);
+        // 候选自己写了季号时不接受别的季；没有季号的候选才是这一支要接的情形。
+        return Unique(candidates.Where(candidate => SeasonCompatible(candidate.AnimeTitle, season)
+            && CandidateWork(candidate.AnimeTitle) == normalized));
+    }
+
+    private static DandanPlayEpisode? Unique(IEnumerable<DandanPlayEpisode> candidates)
+    {
+        var groups = candidates.GroupBy(CandidateKey).ToArray();
         if (groups.Length != 1) return null;
         var episodes = groups[0].Select(candidate => candidate.EpisodeId).Distinct().ToArray();
         return episodes.Length == 1 ? groups[0].First() : null;
     }
+
+    /// <summary>
+    /// 季条目自己的名字。续作经常换一个正式片名（第 2 季叫「青春猪头少年不会梦到圣诞服女郎」），
+    /// 弹幕站的作品也用这个名字，季号标记反而不存在。纯「第 2 季」「Season 2」这类通用名不算片名。
+    /// </summary>
+    public static bool TrySeasonWorkTitle(string? seasonName, out string title)
+    {
+        title = "";
+        if (string.IsNullOrWhiteSpace(seasonName)) return false;
+        var name = seasonName.Trim();
+        if (SeasonNumber(name) is not null)
+        {
+            // 带季标记的季名：去掉标记后还剩字才算正式片名，「第 2 季」只剩空。
+            if (!TrySplitSeason(name, out var baseTitle, out _)) return false;
+            name = baseTitle;
+        }
+        name = DanmakuMatchRules.WorkTitle(name);
+        if (name.Length < 2) return false;
+        title = name;
+        return true;
+    }
+
+    /// <summary>候选的作品名：去掉季标记、年份、方括号标签与平台后缀，只留作品本身。</summary>
+    private static string CandidateWork(string candidateTitle) =>
+        Normalize(DanmakuMatchRules.WorkTitle(
+            TrySplitSeason(candidateTitle, out var baseTitle, out _) ? baseTitle : candidateTitle));
+
+    /// <summary>候选没写季号时不算反证；写了就必须和当前季一致。</summary>
+    private static bool SeasonCompatible(string title, int season) => SeasonNumber(title) is not { } marked
+        || marked == season;
 
     /// <summary>
     /// 编号通道已经确认作品，优先按 AnimeId 归并同一作品的平台行；缺失编号时才退回完整标题。
@@ -94,7 +144,7 @@ public static class DandanPlayMatching
         SeasonNumber(title) is { } candidate ? candidate == season : season == 1;
 
     public static DandanPlayEpisode? UniqueMatch(EmbyItem item, IReadOnlyList<DandanPlayEpisode> candidates,
-        bool hasMore = false, string? seriesTitle = null)
+        bool hasMore = false, string? seriesTitle = null, string? seasonTitle = null)
     {
         // 官方 hasMore 或本地截断表示还有未见候选，当前页的一项不能证明唯一。
         if (hasMore) return null;
@@ -108,6 +158,8 @@ public static class DandanPlayMatching
 
         var season = item.ParentIndexNumber ?? 0;
         if (season < 1 || item.IndexNumber is not > 0) return null;
+        // 续作换名时片名搜索只搜得到上一季的作品名，季条目名才是这一季的作品名。
+        if (UniqueSeasonWork(candidates, season, seasonTitle) is { } bySeasonName) return bySeasonName;
         // 一套 SeriesName 经常覆盖多季；相同标题的 S02E06 不能悄悄挂到第一季第六集。
         var seasonOfSeries = SeasonNumber(title);
         var normalizedSeriesTitle = Normalize(title);

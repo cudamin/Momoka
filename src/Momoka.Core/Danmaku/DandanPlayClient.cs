@@ -155,23 +155,33 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
 
         var byAnime = metadata.GroupBy(anime => anime.AnimeId)
             .ToDictionary(group => group.Key, group => group.First());
-        var result = new List<DandanPlayEpisode>(episodes.Episodes.Count);
-        foreach (var episodeRow in episodes.Episodes)
+        List<DandanPlayEpisode> Filter(DanmakuAirDate? requestedDate)
         {
-            if (!byAnime.TryGetValue(episodeRow.AnimeId, out var anime))
+            var rows = new List<DandanPlayEpisode>(episodes.Episodes.Count);
+            foreach (var episodeRow in episodes.Episodes)
             {
-                // 有筛选条件时无法核对这条结果；无筛选时保留原行，只是缺日期。
-                if (season is not null || airDate is not null) continue;
-                result.Add(episodeRow with { Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle) });
-                continue;
+                if (!byAnime.TryGetValue(episodeRow.AnimeId, out var anime))
+                {
+                    // 有筛选条件时无法核对这条结果；无筛选时保留原行，只是缺日期。
+                    if (season is not null || requestedDate is not null) continue;
+                    rows.Add(episodeRow with { Season = DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle) });
+                    continue;
+                }
+                if (requestedDate is { } requestedAirDate && !requestedAirDate.Matches(anime.StartDate)) continue;
+                rows.Add(episodeRow with
+                {
+                    Season = season ?? DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
+                    AirDate = AirDateText(anime.StartDate),
+                });
             }
-            if (airDate is { } requestedAirDate && !requestedAirDate.Matches(anime.StartDate)) continue;
-            result.Add(episodeRow with
-            {
-                Season = season ?? DandanPlayMatching.SeasonNumber(episodeRow.AnimeTitle),
-                AirDate = AirDateText(anime.StartDate),
-            });
+            return rows;
         }
+
+        var result = Filter(airDate);
+        // 自动填入的首播日期是整部剧的首播（第 2 季、剧场版都不在这一天），按日硬筛会把结果清空。
+        // 日期把结果筛空时退回不带日期的同一份查询，并记下日期没有参与，面板据此说明。
+        if (result.Count == 0 && airDate is not null && episodes.Episodes.Count > 0)
+            return new(Filter(null), episodes.HasMore, AirDateIgnored: true);
         return new(result, episodes.HasMore);
     }
 

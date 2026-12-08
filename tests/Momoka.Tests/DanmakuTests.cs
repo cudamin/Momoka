@@ -501,6 +501,58 @@ internal static class DanmakuTests
             }
         });
 
+        Test("弹幕：季条目换名时按季名认作品，通用季名不算片名", () =>
+        {
+            Assert.True(DandanPlayMatching.TrySeasonWorkTitle("青春猪头少年不会梦到圣诞服女郎", out var work));
+            Assert.Equal("青春猪头少年不会梦到圣诞服女郎", work);
+            Assert.True(DandanPlayMatching.TrySeasonWorkTitle("青之箱 第二季", out var marked));
+            Assert.Equal("青之箱", marked);
+            foreach (var generic in new[] { "第 2 季", "第二季", "Season 2", "S2", "  ", "第2期" })
+                Assert.False(DandanPlayMatching.TrySeasonWorkTitle(generic, out _), generic);
+
+            // 第 2 季换名（「圣诞服女郎」）：季条目的名字才认得出这一季，候选根本没有季号标记。
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode, SeriesName = "青春猪头少年不会梦到兔女郎学姐",
+                IndexNumber = 1, ParentIndexNumber = 2, ProductionYear = 2025
+            };
+            var first = new DandanPlayEpisode(139000001, "青春猪头少年不会梦到兔女郎学姐", "第1话 学姐是兔女郎");
+            var movie = new DandanPlayEpisode(143970001, "青春猪头少年不会梦到怀梦美少女", "第1话 青春笨蛋少年不做怀梦少女的梦");
+            var sequel = new DandanPlayEpisode(183000001, "青春猪头少年不会梦到圣诞服女郎", "第1话 思春期不会结束");
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel]));
+            Assert.Equal(sequel, DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel],
+                seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
+            Assert.Equal(sequel, DandanPlayMatching.UniqueMatch(item, [first, movie, sequel],
+                seriesTitle: "青春猪头少年不会梦到兔女郎学姐", seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
+            // 通用季名照旧按季标记核对：三份候选都没有季号，仍然不猜。
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [first, movie, sequel], seasonTitle: "第 2 季"));
+            // 同名却分属两个弹幕库时仍不猜。
+            Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item,
+                [sequel, sequel with { EpisodeId = 183000002 }],
+                seasonTitle: "青春猪头少年不会梦到圣诞服女郎"));
+        });
+
+        Test("danmu_api：续季按季核对，第一季的候选不再当成续季", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode, SeriesName = "青之箱", IndexNumber = 7, ParentIndexNumber = 2,
+                ProductionYear = 2026
+            };
+            // danmu_api 的文件名匹配只认年份与集号：S02E07 会被配成第一季第七集。
+            var seasonOne = new DandanPlayEpisode(10784, "青之箱(2024)【动漫】from 360",
+                "【bilibili1】 第7集", AnimeId: 254428);
+            var seasonTwo = new DandanPlayEpisode(11091, "青之箱 第二季(2026)【动画】from renren",
+                "【renren】 第07集", AnimeId: 59105);
+            Assert.True(DanmakuMatchRules.Accepts(item, seasonOne));
+            Assert.False(DanmakuMatchRules.SameWork(item, seasonOne, 2024, "青之箱"));
+            Assert.True(DanmakuMatchRules.SameWork(item, seasonTwo, 2024, "青之箱"));
+            var candidates = DanmakuMatchRules.Alternatives(item, [seasonOne, seasonTwo, seasonTwo with { EpisodeId = 11091 }],
+                0, 2024, "青之箱");
+            Assert.Equal(1, candidates.Count);
+            Assert.Equal(11091L, candidates[0].EpisodeId);
+        });
+
         Test("弹弹play：TMDB 编号通道搜索、匹配和读取弹幕可走完整流程", () => InFixture(fixture =>
         {
             var searches = 0;
@@ -1213,25 +1265,31 @@ internal static class DanmakuTests
             Assert.Contains("season=2", metadata.Uri.Query);
         }));
 
-        Test("danmu_api：首播日期按 startDate 过滤", () => InFixture(fixture =>
+        Test("danmu_api：首播日期按 startDate 过滤，筛空时忽略日期并说明", () => InFixture(fixture =>
         {
             UseDanmuApi(fixture);
             fixture.Transport.Response = request => request.Uri.AbsolutePath == "/api/v2/search/anime"
                 ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":23,"animeTitle":"测试作品","startDate":"2024-04-07"}]}""")
                 : Reply(Search);
+            // 自动填入的首播日期经常是整部剧的首播（第 2 季、剧场版都不在这一天）：筛空时退回不带日期，
+            // 结果照给但标记出来，不能让面板看起来什么都没有。
             var mismatch = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2025), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
-            Assert.Equal(0, mismatch.Episodes.Count);
+            Assert.Equal(2, mismatch.Episodes.Count);
+            Assert.True(mismatch.AirDateIgnored);
             var dayMismatch = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 4, 8), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
-            Assert.Equal(0, dayMismatch.Episodes.Count);
+            Assert.Equal(2, dayMismatch.Episodes.Count);
+            Assert.True(dayMismatch.AirDateIgnored);
             var match = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 4, 7), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
             Assert.Equal(2, match.Episodes.Count);
+            Assert.False(match.AirDateIgnored);
             foreach (var episode in match.Episodes) Assert.Equal("2024-04-07", episode.AirDate);
             var yearOnly = fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024), DanmakuSource.DanmuApi)
                 .GetAwaiter().GetResult();
             Assert.Equal(2, yearOnly.Episodes.Count);
+            Assert.False(yearOnly.AirDateIgnored);
             var invalid = Assert.Catch<DandanPlayException>(() =>
                 fixture.Client.SearchAsync("测试作品", null, null, new DanmakuAirDate(2024, 13, 1), DanmakuSource.DanmuApi)
                     .GetAwaiter().GetResult());
