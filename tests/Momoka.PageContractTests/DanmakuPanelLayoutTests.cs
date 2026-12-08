@@ -20,6 +20,11 @@ internal static class DanmakuPanelLayoutTests
             old.Add(episode);
             old.Elements().Single(element => Name(element) == "DateBox").SetAttributeValue("Grid.Row", null);
             Assert.False(LayoutIsCorrect(old), "旧布局没有被识别，用例形同虚设");
+
+            // 负向：给季框加回固定宽度，季集大小与间距又会对不上。
+            var fixedWidth = new XElement(grid);
+            fixedWidth.Elements().Single(element => Name(element) == "SeasonBox").SetAttributeValue("Width", "70");
+            Assert.False(LayoutIsCorrect(fixedWidth), "固定宽度没有被识别");
         });
 
         Test("R：集成弹幕面板季、集、首播日期都有中英文列名", () =>
@@ -36,6 +41,9 @@ internal static class DanmakuPanelLayoutTests
 
     private static bool LayoutIsCorrect(XElement grid)
     {
+        var columns = grid.Elements().Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+            .Elements().Select(element => (string?)element.Attribute("Width")).ToList();
+        if (columns.Count != 2 || columns.Any(width => width != "*")) return false;
         var boxes = grid.Elements().Where(element => element.Name.LocalName == "TextBox").ToList();
         if (boxes.Count != 3) return false;
         var season = boxes[0];
@@ -45,9 +53,12 @@ internal static class DanmakuPanelLayoutTests
         if (string.IsNullOrWhiteSpace((string?)season.Attribute("Header"))
             || string.IsNullOrWhiteSpace((string?)episode.Attribute("Header"))
             || string.IsNullOrWhiteSpace((string?)date.Attribute("Header"))) return false;
+        // 两列等分、两个框都拉伸：固定宽度在拉伸格里会居中，季集之间留一大段空档，大小也不一致。
         return (string?)season.Attribute("Grid.Row") is null
             && (string?)episode.Attribute("Grid.Row") is null
             && (string?)episode.Attribute("Grid.Column") == "1"
+            && season.Attribute("Width") is null && season.Attribute("HorizontalAlignment") is null
+            && episode.Attribute("Width") is null && episode.Attribute("HorizontalAlignment") is null
             && (string?)date.Attribute("Grid.Row") == "1"
             && (string?)date.Attribute("Grid.ColumnSpan") == "2";
     }
