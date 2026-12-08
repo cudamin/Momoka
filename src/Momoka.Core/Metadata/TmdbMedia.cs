@@ -62,15 +62,22 @@ public sealed class TmdbException(string message, HttpStatusCode? statusCode = n
 /// <summary>本机文件自动识别：依次尝试整串片名与中英分段关键词，只接受唯一精确匹配。</summary>
 public static class TmdbLocalMedia
 {
+    private const int MaxSearchQueries = 16;
+
     public static async Task<TmdbMediaCandidate> MatchRequiredAsync(TmdbClient client, ParsedLocalMediaName parsed,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(parsed);
         if (parsed.Problem.Length > 0) throw new TmdbException(parsed.Problem);
+        cancellationToken.ThrowIfCancellationRequested();
+        var queries = LocalMediaName.SearchQueries(parsed);
+        if (queries.Count > MaxSearchQueries)
+            throw new TmdbException("片名分段过多，请手动校正。");
+
         TmdbMediaCandidate? selected = null;
         var complete = true;
-        foreach (var query in LocalMediaName.SearchQueries(parsed))
+        foreach (var query in queries)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var page = await client.SearchAsync(query, parsed.IsSeries, parsed.Year, cancellationToken).ConfigureAwait(false);

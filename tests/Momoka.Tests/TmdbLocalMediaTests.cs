@@ -193,6 +193,35 @@ internal static class TmdbLocalMediaTests
             Assert.True(handler.Queries.Count >= 2, string.Join(" | ", handler.Queries));
             Assert.True(handler.Queries.Contains("爱·回家之三代同糖"));
         });
+        Test("原生识别：16 个不同搜索词仍可用最后一个别名匹配", () =>
+        {
+            var aliases = Enumerable.Range(1, 15).Select(index => $"Alias{index:D2}").Append("ALIAS01");
+            var parsed = LocalMediaName.Parse(string.Join(';', aliases) + ".mkv");
+            using var handler = new BilingualSearchHandler
+            {
+                Override = query => query == "Alias15"
+                    ? """{"total_pages":1,"results":[{"id":42,"title":"Alias15"}]}"""
+                    : """{"total_pages":1,"results":[]}"""
+            };
+            using var client = new TmdbClient("anonymous-read-token", handler);
+            var match = TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult();
+            Assert.Equal("42", match.Id);
+            Assert.Equal(16, handler.Queries.Count, "整名和 15 个别名各搜索一次，重复别名不占名额");
+        });
+        Test("原生识别：17 个不同搜索词转手动校正，已取消的扫描保持取消", () =>
+        {
+            var aliases = Enumerable.Range(1, 16).Select(index => $"Alias{index:D2}");
+            var parsed = LocalMediaName.Parse(string.Join(';', aliases) + ".mkv");
+            using var handler = new BilingualSearchHandler();
+            using var client = new TmdbClient("anonymous-read-token", handler);
+            var error = Assert.Catch<TmdbException>(() =>
+                TmdbLocalMedia.MatchRequiredAsync(client, parsed, CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Equal(0, handler.Queries.Count, "超限时须在第一次搜索前转手动校正");
+            Assert.Contains("手动校正", error!.Message);
+            Assert.Throws<OperationCanceledException>(() =>
+                TmdbLocalMedia.MatchRequiredAsync(client, parsed, new CancellationToken(canceled: true)).GetAwaiter().GetResult());
+            Assert.Equal(0, handler.Queries.Count);
+        });
         Test("原生识别：双语整名已有多个精确候选，短词命中不得覆盖歧义", () =>
         {
             var parsed = LocalMediaName.Parse("北极星.North.Star.S02E19.mkv");

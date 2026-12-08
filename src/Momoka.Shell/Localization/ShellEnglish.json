@@ -650,6 +650,7 @@
   "条目已移出": "Item removed",
   "此条目已不在当前本地媒体库，请返回媒体库查看其它内容。": "This item is no longer in this local library. Return to the library to view other titles.",
   "TMDB 找到多个精确匹配，请手动校正。": "TMDB found multiple exact matches. Select the correct title manually.",
+  "片名分段过多，请手动校正。": "The filename contains too many title variants. Search for the correct title manually.",
   "TMDB 搜索结果还有后续页，无法确认唯一匹配，请手动校正。": "TMDB has more results on later pages, so a unique match cannot be confirmed. Select the correct title manually.",
   "TMDB 未找到精确匹配，请手动搜索校正。": "TMDB found no exact match. Search for the correct title manually.",
   "元数据目录已变化，请重新扫描或校正后确认。": "The metadata folder has changed. Scan again or correct the title before confirming.",
