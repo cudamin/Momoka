@@ -20,7 +20,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private CancellationTokenSource? _danmakuLoad;
     private CancellationTokenSource? _danmakuSearch;
     private CancellationTokenSource? _danmakuStylePush;
-    private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer;
+    private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer, _danmakuFinalStatusTransfer, _danmakuNotifiedMatchRequest;
     private long _danmakuSerial = 1;
     private long _danmakuPreviousSerial;
     private long? _danmakuFileGeneration;
@@ -79,7 +79,8 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
         set => _playback.PresentHook = value;
     }
     internal List<bool> InputResetPreferences { get; } = [];
-
+    internal void LoadedForFixture(int serial, int transfer, int count) =>
+        DanmakuScriptLoaded($"{serial}:{transfer}:{count.ToString(CultureInfo.InvariantCulture)}");
     internal void SwitchForFixture(EmbyItem item, EmbyItem? parent = null, bool sameWindow = false)
     {
         ResetPlaybackForFixture(item, parent, sameWindow);
@@ -112,8 +113,15 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     }
 
     internal long SerialForFixture => _danmakuSerial;
+    internal int TransferForFixture => _danmakuTransfer;
     internal long PreviousSerialForFixture => _danmakuPreviousSerial;
     internal void ReadyForFixture(long serial) => DanmakuScriptReady(serial);
+    internal void ConfirmLastCommitForFixture(int count)
+    {
+        var commit = Commands.Last(command => command.Length > 4 && command[2] == MpvDanmaku.Commit);
+        DanmakuScriptLoaded($"{commit[3]}:{commit[4]}:{count.ToString(CultureInfo.InvariantCulture)}");
+    }
+
     internal Task MatchForFixture(EmbyItem item) => AutoMatchDanmakuAsync(item);
     internal void ChangeConnectionForFixture(string address)
     {

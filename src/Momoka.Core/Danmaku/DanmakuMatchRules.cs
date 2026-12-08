@@ -8,16 +8,16 @@ namespace Momoka.Danmaku;
 /// <summary>danmu_api 自动匹配的文件名与集号核对规则。</summary>
 public static class DanmakuMatchRules
 {
-    private static readonly Regex ChineseEpisode = new(@"第\s*(\d{1,6})\s*[集话話]",
+    private static readonly Regex ChineseEpisode = new(@"第\s*(?<episode>\d{1,6})\s*[集话話期]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    private static readonly Regex LatinEpisode = new(@"(?:^|[\s\[【(（])(?:EP?|Episode)\s*(\d{1,6})(?=$|[\s\]】)）.,，。:：-])",
+    private static readonly Regex LatinEpisode = new(@"(?:^|[\s\[【(（])(?:EP?|Episode)\s*(?<episode>\d{1,6})(?=$|[\s\]】)）.,，。:：-])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex SeasonEpisode = new(@"(?:^|[^0-9A-Za-z])S\d{1,2}\s*E(\d{1,6})(?=$|[^0-9])",
+    private static readonly Regex SeasonEpisode = new(@"(?:^|[^0-9A-Za-z])S(?<season>\d{1,2})\s*E(?<episode>\d{1,6})(?=$|[^0-9])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex PlatformSuffix = new(@"\s*from\s+\S+\s*$",
+    private static readonly Regex PlatformSuffix = new(@"\s*from\s+(\S+)\s*$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex BracketedTag = new(@"[\(（\[【][^\)）\]】]*[\)）\]】]",
@@ -60,28 +60,34 @@ public static class DanmakuMatchRules
                 ? seriesTitle.Trim()
                 : DandanPlayMatching.Title(item);
 
-    public static bool Accepts(EmbyItem item, DandanPlayEpisode? match)
+    public static bool Accepts(EmbyItem item, DandanPlayEpisode? match, bool requireExplicitNumber = false)
     {
         if (match is null) return false;
-        if (item.Type != EmbyItemType.Episode) return item.Type == EmbyItemType.Movie;
+        if (item.Type != EmbyItemType.Episode) return item.Type == EmbyItemType.Movie && !requireExplicitNumber;
         if (item.IndexNumber is not > 0) return false;
-        var explicitNumber = ExplicitEpisodeNumber(match.EpisodeTitle);
-        return explicitNumber is null || explicitNumber == item.IndexNumber;
+        var marker = EpisodeMarker(match.EpisodeTitle);
+        if (!marker.Success) return !requireExplicitNumber;
+        return Number(marker.Groups["episode"]) == item.IndexNumber
+            && (!marker.Groups["season"].Success || Number(marker.Groups["season"]) == item.ParentIndexNumber);
     }
 
     /// <summary>只认标题里明确写出的集号；没有写就不拿它当反证。</summary>
-    public static int? ExplicitEpisodeNumber(string? title)
+    public static int? ExplicitEpisodeNumber(string? title) => Number(EpisodeMarker(title).Groups["episode"]);
+
+    internal static int? ExplicitEpisodeSeason(string title) => Number(SeasonEpisode.Match(title).Groups["season"]);
+
+    private static Match EpisodeMarker(string? title)
     {
-        if (string.IsNullOrWhiteSpace(title)) return null;
-        var match = ChineseEpisode.Match(title);
-        if (!match.Success) match = SeasonEpisode.Match(title);
+        if (string.IsNullOrWhiteSpace(title)) return Match.Empty;
+        var match = SeasonEpisode.Match(title);
+        if (!match.Success) match = ChineseEpisode.Match(title);
         if (!match.Success) match = LatinEpisode.Match(title);
-        return match.Success
-            && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
-            && number > 0
-                ? number
-                : null;
+        return match;
     }
+
+    private static int? Number(Group digits) =>
+        digits.Success && int.TryParse(digits.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            && number > 0 ? number : null;
 
     /// <summary>
     /// danmu_api 搜索结果的作品名形如「工作细胞(2018)【日番】from bilibili」。
@@ -105,21 +111,18 @@ public static class DanmakuMatchRules
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
         // 电影没有所属剧，按条目自己的年份核对；续季首播晚于第 1 季，不能用剧首播年精确拒绝。
         var referenceYear = item.Type == EmbyItemType.Movie ? item.ProductionYear : seriesYear;
-        if (WorkYear(candidate.AnimeTitle) is { } year && referenceYear is > 0)
+        if (WorkYear(candidate.AnimeTitle) is { } year)
         {
-            if (sequel)
-            {
-                // 续季候选落在从剧首播年到当前集播出年的范围内；缺集年份时只卡下界。
-                var upper = item.ProductionYear is > 0 && item.ProductionYear >= referenceYear
-                    ? item.ProductionYear.Value : int.MaxValue;
-                if (year < referenceYear.Value || year > upper) return false;
-            }
-            else if (year != referenceYear.Value) return false;
+            if (referenceYear is > 0 && (sequel ? year < referenceYear : year != referenceYear)) return false;
+            if (sequel && item.ProductionYear is > 0 && item.ProductionYear >= referenceYear.GetValueOrDefault()
+                && year > item.ProductionYear) return false;
         }
 
         var candidateTitle = candidate.AnimeTitle;
         var series = MatchTitle(item, seriesTitle);
-        var candidateHasSeason = false;
+        var episodeSeason = item.Type == EmbyItemType.Episode ? ExplicitEpisodeSeason(candidate.EpisodeTitle) : null;
+        if (episodeSeason is not null && episodeSeason != season) return false;
+        var candidateHasSeason = episodeSeason is not null;
         if (item.Type == EmbyItemType.Episode)
         {
             // 季号可能写在括号中。先核对并剥离季标记，之后的标题清理不能抹掉错误季号。
@@ -129,36 +132,49 @@ public static class DanmakuMatchRules
                 candidateTitle = candidateBase;
                 candidateHasSeason = true;
             }
-        }
-
-        // 续作换名（第 2 季叫「圣诞服女郎」）：季条目的片名就是这一季的作品名，候选可以不带季标记，
-        // 但若候选显式写了季号，上面必须先确认与当前季一致。
-        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.TrySeasonWorkTitle(seasonTitle, out var seasonWork)
-            && Normalize(WorkTitle(candidateTitle)) == Normalize(seasonWork)) return true;
-
-        if (item.Type == EmbyItemType.Episode)
-        {
-            if (sequel && !candidateHasSeason) return false;
             if (DandanPlayMatching.TrySplitSeason(series, out var seriesBase, out var seriesSeason))
             {
                 if (seriesSeason != season) return false;
                 series = seriesBase;
             }
         }
+
+        // 续作换名（第 2 季叫「圣诞服女郎」）：季条目的片名就是这一季的作品名，候选可以不带季标记，
+        // 但若候选显式写了季号，上面必须先确认与当前季一致。
+        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.TrySeasonWorkTitle(seasonTitle, out var seasonWork, series)
+            && Normalize(WorkTitle(candidateTitle)) == Normalize(seasonWork)) return true;
+
+        if (sequel && !candidateHasSeason) return false;
         var work = WorkTitle(candidateTitle);
-        return work.Length > 0 && Normalize(work) == Normalize(series);
+        if (work.Length == 0) return false;
+        var normalizedWork = Normalize(work);
+        var normalizedSeries = Normalize(series);
+        return normalizedWork == normalizedSeries
+            || item.Type == EmbyItemType.Episode && !string.IsNullOrWhiteSpace(seriesTitle)
+                && normalizedWork == Normalize(seriesTitle);
     }
 
-    /// <summary>零弹幕兜底只收同作品、同集，且不是刚试过的那一条；按搜索结果原顺序保留。</summary>
+    /// <summary>从完整搜索结果确认同作品同集。同一作品在不同平台的镜像可以轮流读取。</summary>
     public static IReadOnlyList<DandanPlayEpisode> Alternatives(EmbyItem item,
         IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null,
-        string? seasonTitle = null)
+        string? seasonTitle = null, bool hasMore = false)
     {
-        HashSet<long> seen = [];
-        return [.. candidates.Where(candidate => candidate.EpisodeId != attemptedId
-            && seen.Add(candidate.EpisodeId)
-            && Accepts(item, candidate)
-            && SameWork(item, candidate, seriesYear, seriesTitle, seasonTitle))];
+        if (hasMore || !CanAutoMatch(item)) return [];
+        var rows = candidates.Where(candidate =>
+                (item.Type == EmbyItemType.Movie
+                    ? ExplicitEpisodeNumber(candidate.EpisodeTitle) is null
+                    : Accepts(item, candidate, requireExplicitNumber: true))
+                && SameWork(item, candidate, seriesYear, seriesTitle, seasonTitle))
+            .DistinctBy(candidate => candidate.EpisodeId).ToArray();
+        if (rows.Length > 1)
+        {
+            // 两个不同库只有在同作品同年份且确属不同平台时才能互换。同平台重号留给手动选择。
+            var works = rows.Select(row => (WorkTitle(row.AnimeTitle), WorkYear(row.AnimeTitle))).Distinct();
+            var platforms = rows.Select(row => PlatformSuffix.Match(row.AnimeTitle).Groups[1].Value).ToArray();
+            if (works.Skip(1).Any() || platforms.Contains("")
+                || platforms.Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length) return [];
+        }
+        return [.. rows.Where(candidate => candidate.EpisodeId != attemptedId)];
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)

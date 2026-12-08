@@ -29,7 +29,7 @@ X-Signature: base64(SHA256(appId + timestamp + path + appSecret))
 
 - `title` 去空白后要求 2–120 字符；`episode` 留空表示全部，否则必须是 1–6 位正整数。
 - 官方还支持按 TMDB 编号检索：`tmdbId` 为正整数，`tmdbIdType` 为 0（电视剧，默认）或 1（电影）。此时可只传编号、不传 `anime`，返回该编号的关联作品（可能有多个）；同时传标题时官方会先按标题搜索再过滤编号，客户端不使用这种组合。
-- 自动匹配与手动搜索都优先走编号通道：电影取条目自身的 TMDB 编号，单集取所属剧的编号并附当前集号。手动搜索在编号存在时只发编号与集号，不再发标题；没有编号或所属剧读取失败才回退到 `anime` 标题与集号搜索。
+- 电影取自身的 TMDB 编号，单集取所属剧的编号并附集号。自动匹配的编号及片名查询均未确认且结果完整、查询无错时，可按剧编号或已知剧名省略 `episode` 展开全剧目录，只采纳能从标题核对当前集号与季的唯一候选；结果不完整时不自动选取。手动面板使用用户选择的编号或片名模式，集数留空可浏览全部剧集。
 - 响应结构：
 
 ```json
@@ -49,7 +49,7 @@ X-Signature: base64(SHA256(appId + timestamp + path + appSecret))
 }
 ```
 
-- 客户端只读 `animes[].animeTitle` 与 `episodes[].episodeId` / `episodeTitle`，平展成最多 1000 条；达到上限时把结果标成 `hasMore = true`。`hasMore = true` 时不允许自动匹配，因为当前页的一项不能证明唯一。
+- 客户端读取 `animeId`、`animeTitle` 及 `episodes[].episodeId` / `episodeTitle`。最多保留 1000 条，更多行或服务端 `hasMore` 会标为不完整。完整性未知或不同库仍有歧义时，交由用户手动选择。
 - 去重按 `episodeId`；标题为空或结构不符的条目跳过。
 
 ### 获取弹幕

@@ -36,8 +36,8 @@
 
 - `MatchAsync` 接受去首尾空白后的 2–200 字符且无控制字符的名字；正文只有 `fileName`，没有 `fileHash`、`fileSize`、`videoDuration` 或伪造哈希。`DanmakuMatchRules.MatchFileName` 用媒体元数据构造名字；匹配前置规则和年份回退见主技能。
 - 手动搜索固定按作品名称与集数，不发送 TMDB 编号；上游此版本没有编号搜索参数。手动搜索还会额外请求 `/search/anime`（填了季时带 `season`），按 `animeId` 合并剧集行并读取 `startDate`；播出年份不传给上游，客户端按 `startDate` 前四位本地过滤。弹弹play 官方来源的编号优先规则不适用于这里。
-- 上游 `matchAnime` 从 `fileName` 提取标题、年份、季集和可选平台偏好，并可能应用服务端标题映射。Momoka 对第 1 季及以后的单集都会自动请求，季号由 `MatchFileName` 的 `SxxExx` 携带；读取首个结果后，还会拒绝结果标题明确写出的集号与当前视频冲突；没有明确集号不当作反证。上游的跨季映射不改变这条集号核对规则。
-- `success=false`、非零/非法 `errorCode`、非法 JSON 都按协议失败处理。`isMatched=false` 或无有效首个结果是未匹配，不伪造候选。
+- 上游 `matchAnime` 从 `fileName` 提取片名、年份与季集，并可能应用服务端标题映射。客户端核对首个有效返回里的季集标记，明确冲突时放弃该行。续季的初始返回若没有可核对的季集标记，只会在完整目录搜索确认同作品、同季、同集后读取。文件名匹配未命中或冲突时，客户端按片名搜索；带集号的查询没有可核对的行时，可省略 `episode` 检查完整目录。搜索结果中的单集必须读到明确集号；不完整结果不会自动选择或读取候选。电影核对片名和可用年份。
+- `success=false`、非零或非法 `errorCode`、非法 JSON 作为请求失败。`isMatched=false` 或无有效首行是正常未命中，可进入按片名搜索的回退。
 - 搜索响应的 `HasMore` 和截断必须保留；上游支持平台选择、收藏和远程映射，不代表 Momoka 提供这些界面或调用。
 - **输出格式须为 JSON。** 当前 Momoka 没有追加 `format=json`。上游 `formatDanmuResponse` 在缺少该参数时使用 `DANMU_OUTPUT_FORMAT`，默认是 `json`；若用户改为 XML 等格式，会触发本地解析失败。先核对部署输出格式，不把 XML 当作空弹幕吞掉。
 - Momoka 没有调用按视频 URL 读取、XML、分片、时长、收藏、管理或本地弹幕上传接口；也没有向 danmu_api 发送评论的链路。

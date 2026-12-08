@@ -91,11 +91,28 @@ internal static class PrivacyTests
         Test("弹幕维护说明保留匹配、关闭和共用行的修复契约", () =>
         {
             var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
-            ContainsAll(guide, "父剧名同样用于官方标题候选", "两阶段都随关闭取消并等待退出",
-                "第一季不能接受明确的其它季", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕");
-            var skill = File.ReadAllText(Path.Combine(Root(), ".claude/skills/momoka-danmaku/SKILL.md"));
-            ContainsAll(skill, "有效父剧名须贯穿", "每次 HTTP 仍分别使用现有 30 秒预算",
-                "未过期缓存回退保留", "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
+            ContainsAll(guide, "父剧名同样用于官方标题候选", "按顺序读取，直到找到有弹幕的库",
+                "第一季拒绝明确标为其他季的候选", "候选不完整时不自动选取",
+                "普通视频、音乐视频、预告片与音频", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕");
+            foreach (var directory in new[] { ".agents", ".claude" })
+            {
+                var skill = File.ReadAllText(Path.Combine(Root(), directory, "skills/momoka-danmaku/SKILL.md"));
+                ContainsAll(skill, "电影，或第 1 季及以后且集号为正的剧集单集",
+                    "普通视频、音乐视频、预告片、音频和其他类型不发自动请求",
+                    "初始续季结果若缺明确季集号，只能由完整目录里的明确集号确认",
+                    "完整目录", "不完整搜索结果都不用于自动选择或读取候选",
+                    "MatchAsync` 的 POST 不走 GET 缓存", "最多 16 份 JSON",
+                    "DanmakuComments.Combine");
+                var danmuApi = File.ReadAllText(Path.Combine(Root(), directory,
+                    "skills/momoka-danmaku/references/danmu-api.md"));
+                ContainsAll(danmuApi, "完整目录搜索确认同作品、同季、同集后读取",
+                    "不完整结果不会自动选择或读取候选");
+                var protocol = File.ReadAllText(Path.Combine(Root(), directory,
+                    "skills/momoka-danmaku/references/protocol.md"));
+                ContainsAll(protocol, "结果完整、查询无错", "全剧目录", "结果不完整时不自动选取");
+            }
+            var implementationSkill = File.ReadAllText(Path.Combine(Root(), ".claude/skills/momoka-danmaku/SKILL.md"));
+            ContainsAll(implementationSkill, "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
         });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {

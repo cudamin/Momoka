@@ -6,6 +6,7 @@ using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;
+using Momoka.Mpv;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -19,6 +20,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
     {
         RegisterCredentialWorkflows();
         RegisterMatchingWorkflows();
+        RegisterEmptyMatchWorkflows();
         foreach (var (race, count) in new[] { ("换片", 0), ("换片", 2), ("换片", -1), ("手动重选", 0), ("换连接", 0) })
         {
             Test($"Q-014 {race}后的旧加载不能启动兜底，新加载条数 {count}", () => Run(async (vm, transport) =>
@@ -52,6 +54,68 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 Assert.Equal(1, transport.Calls.Count(r => r.Path.EndsWith("/comment/20", StringComparison.Ordinal)));
             }));
         }
+        Test("Q-014 备用来源候选逐个试读，空行后继续尝试下一平台", () => Run(async (vm, transport) =>
+        {
+            var item = Movie();
+            transport.DanmuApiSearchRows =
+            [
+                new(20, "New work (2025) from source-one", "正片", 5),
+                new(30, "New work (2025) from source-two", "正片", 6)
+            ];
+            transport.InitialCount = 0;
+            transport.AlternateEmpty = true;
+            transport.NewCount = 3;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item);
+
+            Assert.Equal(30L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(3, vm.Applied.Count);
+            Assert.True(transport.Calls.Where(call => call.Path.Contains("/comment/", StringComparison.Ordinal))
+                .Select(call => call.Path).SequenceEqual(["/api/v2/comment/10", "/api/v2/comment/20", "/api/v2/comment/30"]));
+        }));
+        Test("Q-014 备用搜索被截断时不读取候选或自动切换", () => Run(async (vm, transport) =>
+        {
+            var item = Movie();
+            transport.InitialCount = 0;
+            transport.SearchHasMore = true;
+            transport.DanmuApiSearchRows = [new(5, "New work (2025) from source-one", "Episode 2", 20)];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item);
+
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, vm.Candidates.Count);
+            Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/20"));
+            Assert.Contains("不完整", vm.DanmakuStatus);
+            Assert.Equal(1, vm.MatchNotices.Count);
+        }));
+        Test("Q-014 自动匹配失败：打开弹幕面板显示一次原因并保留恢复入口", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Show = true;
+            var item = Movie();
+            transport.InitialCount = -1;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item);
+
+            Assert.Contains("失败", vm.DanmakuStatus);
+            Assert.Equal(1, vm.MatchNotices.Count);
+            var status = vm.DanmakuStatus;
+            var noticeCount = vm.MatchNotices.Count;
+            vm.LoadedForFixture(1, vm.TransferForFixture, 0);
+            Assert.Equal(status, vm.DanmakuStatus);
+            Assert.Equal(noticeCount, vm.MatchNotices.Count);
+        }));
+        Test("Q-014 自动匹配加载失败：关闭弹幕显示时保留原因但不通知", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Show = false;
+            var item = Movie();
+            transport.InitialCount = -1;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item);
+
+            Assert.Contains("失败", vm.DanmakuStatus);
+            Assert.Equal(0, vm.MatchNotices.Count);
+        }));
         Test("Q-014 合并模式零弹幕兜底保留弹弹play发送目标", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Source = DanmakuSourceMode.Both;
@@ -74,6 +138,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(20L, vm.CustomEpisode?.EpisodeId);
             Assert.True(vm.Fetched);
             Assert.Equal(2, vm.Applied.Count);
+            Assert.Equal(0, vm.MatchNotices.Count);
             // 合并重载再读弹弹play 会命中两小时缓存，不重复消耗接口。
             Assert.Equal(1, transport.Calls.Count(r => r.Path == "/api/v2/comment/40"));
         }));
@@ -98,6 +163,28 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Contains("danmu_api", vm.DanmakuStatus);
             Assert.Equal(1, vm.Candidates.Count);
         }));
+        Test("Q-014 来源扩充失败提示新来源并保留原来源结果", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Show = true;
+            vm.Settings.Danmaku.AutoMatch = false;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.InitialCount = 2;
+            var item = Movie();
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+
+            vm.Settings.Danmaku.AutoMatch = true;
+            transport.EmptyEpisodeSearch = true;
+            vm.ChangeSourceForFixture(DanmakuSourceMode.Both);
+            await UntilAsync(() => vm.MatchNotices.Count == 1).WaitAsync(Deadline);
+
+            Assert.Contains("新增弹幕来源匹配失败", vm.MatchNotices[0]);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.True(vm.Fetched);
+            Assert.Equal(2, vm.Applied.Count);
+        }));
+
         Test("Q-014 零弹幕兜底复用自动匹配的所属剧事实，不重复读取媒体服务器", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
@@ -1007,6 +1094,105 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         }));
     }
 
+    private static void RegisterEmptyMatchWorkflows()
+    {
+        foreach (var (series, season, year) in new[] { ("城市短片", 0, 2025), ("海潮档案", 1, 2021), ("青之箱", 2, 2026) })
+        {
+            Test($"切换 danmu_api 后按作品、季集找有弹幕的平台：{series}", () => Run(async (vm, transport) =>
+            {
+                var movie = season == 0;
+                var item = movie ? Movie(series) : new EmbyItem
+                {
+                    Id = "episode",
+                    Name = "单集标题",
+                    Type = EmbyItemType.Episode,
+                    SeriesName = series,
+                    ParentIndexNumber = season,
+                    IndexNumber = 7,
+                    ProductionYear = year
+                };
+                var work = season > 1 ? $"{series} 第二季" : series;
+                var episode = movie ? "正片" : "第07集";
+                transport.MatchAnimeTitle = $"{work}({year})【动画】from first";
+                transport.MatchEpisodeTitle = episode;
+                transport.DanmuApiSearchRows =
+                [
+                    new(40, movie ? $"{series}({year - 1})" : $"{series} 第三季", episode, 4),
+                    new(10, transport.MatchAnimeTitle, episode, 1),
+                    new(20, $"{work}({year}) from second", episode, 2),
+                    new(30, $"{work}({year}) from third", episode, 3)
+                ];
+                transport.InitialCount = transport.AlternateCount = 0;
+                transport.NewCount = 2;
+
+                vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+                vm.SwitchForFixture(item);
+                Assert.Equal(0, transport.Calls.Count);
+                vm.Settings.Danmaku.AutoMatch = true;
+                vm.ChangeSourceForFixture(DanmakuSourceMode.DanmuApi);
+                await UntilAsync(() => vm.Commands.Any(command => command.Length > 2 && command[2] == MpvDanmaku.Chunk)
+                    || vm.Candidates.Count > 0 || vm.MatchNotices.Count > 0);
+
+                Assert.Equal(30L, vm.CustomEpisode?.EpisodeId);
+                Assert.Equal(2, vm.Applied.Count);
+                Assert.Equal(0, vm.MatchNotices.Count);
+                Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/match"));
+                Assert.True(transport.Calls.Where(call => call.Path.Contains("/comment/", StringComparison.Ordinal))
+                    .Select(call => call.Path).SequenceEqual(["/api/v2/comment/10", "/api/v2/comment/20", "/api/v2/comment/30"]));
+            }));
+        }
+
+        Test("从两者合并改为只有空弹幕的来源后，自动匹配给出手动恢复提示", () => Run(async (vm, transport) =>
+        {
+            var item = Movie();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.Both;
+            transport.DandanTitleMatch = (item.Name, item.Name, 40);
+            transport.TmdbCommentCount = 3;
+            transport.MatchAnimeTitle = item.Name;
+            transport.InitialCount = 0;
+            transport.AlternateAnimeTitle = "不相关的作品";
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+            Assert.Equal(3, vm.Applied.Count);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+
+            var previousNotices = vm.MatchNotices.Count;
+            vm.Settings.Danmaku.AutoMatch = true;
+            vm.ChangeSourceForFixture(DanmakuSourceMode.DanmuApi);
+            await UntilAsync(() => vm.MatchNotices.Count > previousNotices);
+
+            Assert.Null(vm.DandanEpisode);
+            Assert.Equal(0, vm.Applied.Count);
+            Assert.Equal(previousNotices + 1, vm.MatchNotices.Count);
+            Assert.Contains("danmu_api", vm.MatchNotices.Last());
+            vm.ConfirmLastCommitForFixture(0);
+            Assert.Contains("手动", vm.DanmakuStatus);
+        }));
+
+        foreach (var show in new[] { true, false })
+        {
+            Test($"自动匹配到空弹幕库，图层回执后仍可看到手动恢复入口：显示={show}", () => Run(async (vm, transport) =>
+            {
+                var item = Movie("冬日纪事");
+                vm.Settings.Danmaku.Show = show;
+                transport.MatchAnimeTitle = item.Name;
+                transport.EmptyEpisodeSearch = true;
+                transport.InitialCount = 0;
+                vm.SwitchForFixture(item);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+                Assert.True(vm.Fetched);
+                Assert.Equal(0, vm.Applied.Count);
+                Assert.Contains("手动", vm.DanmakuStatus);
+                vm.ConfirmLastCommitForFixture(0);
+                vm.ConfirmLastCommitForFixture(0);
+                Assert.Contains("手动", vm.DanmakuStatus);
+                Assert.Equal(show ? 1 : 0, vm.MatchNotices.Count);
+                if (show) Assert.Contains("danmu_api", vm.MatchNotices.Single());
+            }));
+        }
+    }
+
     private static async Task UntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + Deadline;
@@ -1104,8 +1290,12 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal int AlternateCount { get; set; } = 2;
         internal int NewCount { get; set; }
         internal bool MatchFound { get; set; } = true;
+        internal bool AlternateEmpty { get; set; }
+        internal bool SearchHasMore { get; set; }
         internal string MatchAnimeTitle { get; set; } = "Matched work";
         internal string MatchEpisodeTitle { get; set; } = "Selected";
+        internal string? AlternateEpisodeTitle { get; set; }
+        internal bool EmptyDanmuApiNumberedSearch { get; set; }
         internal string? MatchFileName { get; private set; }
         internal string? TmdbAnimeTitle { get; set; }
         internal HttpStatusCode? TmdbStatus { get; set; }
@@ -1114,8 +1304,13 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
         internal string? AlternateAnimeTitle { get; set; }
+        internal IReadOnlyList<DandanPlayEpisode>? DanmuApiSearchRows { get; set; }
         /// <summary>TMDB 编号通道的原始响应；多作品候选（续作换名）没法用单条标题表达。</summary>
         internal string? TmdbAnimeRows { get; set; }
+        internal string? TmdbEpisodeRows { get; set; }
+        internal HttpStatusCode? TmdbCatalogStatus { get; set; }
+        internal string? DandanTitleCatalog { get; set; }
+        internal bool EmptyEpisodeSearch { get; set; }
         /// <summary>季列表：续作换名的线索就在这里。</summary>
         internal string SeasonsResponse { get; set; } = """{"Items":[],"TotalRecordCount":0}""";
         internal string SeriesResponse { get; set; } =
@@ -1164,6 +1359,12 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                         })
                         : """{"isMatched":false}""");
                 case "/api/v2/search/anime":
+                    if (DanmuApiSearchRows is { } works)
+                        return Reply(JsonSerializer.Serialize(new
+                        {
+                            animes = works.DistinctBy(row => row.AnimeId).Select(row =>
+                                new { animeId = row.AnimeId, animeTitle = row.AnimeTitle, startDate = AnimeStartDate })
+                        }));
                     var metadataQuery = Query(uri);
                     return Reply(JsonSerializer.Serialize(new
                     {
@@ -1183,22 +1384,43 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                     {
                         TmdbSearches.Add((tmdbId, query.GetValueOrDefault("tmdbIdType", ""), query.GetValueOrDefault("episode", "")));
                         if (TmdbStatus is { } status) return new(status);
-                        return Reply(TmdbAnimeRows
+                        if (!query.ContainsKey("episode") && TmdbCatalogStatus is { } catalogStatus) return new(catalogStatus);
+                        if (EmptyEpisodeSearch && query.ContainsKey("episode")) return Reply("""{"animes":[]}""");
+                        return Reply((query.ContainsKey("episode") ? TmdbEpisodeRows : null) ?? TmdbAnimeRows
                             ?? (TmdbAnimeTitle is { } tmdbTitle
                                 ? Row(tmdbTitle, TmdbEpisodeId, "第2话")
                                 : """{"animes":[]}"""));
                     }
                     var title = query.GetValueOrDefault("anime", "");
+                    if (uri.Host == "api.dandanplay.net" && !query.ContainsKey("episode") && DandanTitleCatalog is { } catalog)
+                        return Reply(catalog);
                     if (title == "Original work" && HoldSearch is { } hold) await hold();
+                    if (EmptyDanmuApiNumberedSearch && uri.Host == "old-danmaku.invalid" && query.ContainsKey("episode"))
+                        return Reply("""{"animes":[]}""");
+                    if (EmptyEpisodeSearch) return Reply("""{"animes":[]}""");
+                    if (uri.Host == "old-danmaku.invalid" && DanmuApiSearchRows is { } rows)
+                        return Reply(JsonSerializer.Serialize(new
+                        {
+                            hasMore = SearchHasMore,
+                            animes = rows.GroupBy(row => row.AnimeId).Select(group => new
+                            {
+                                animeId = group.Key,
+                                animeTitle = group.First().AnimeTitle,
+                                episodes = group.Select(row => new { episodeId = row.EpisodeId, episodeTitle = row.EpisodeTitle })
+                            })
+                        }));
                     if (DandanTitleMatch is { } match && uri.Host == "api.dandanplay.net"
                         && string.Equals(title, match.QueryTitle, StringComparison.Ordinal))
                         return Reply(Row(match.AnimeTitle, match.EpisodeId, "第2话"));
                     return Reply(title == "Manual work" || uri.Host == "api.dandanplay.net"
                         ? """{"animes":[]}"""
-                        : Row(AlternateAnimeTitle ?? title, 20, "Alternate"));
+                        : Row(AlternateAnimeTitle ?? title, 20, AlternateEpisodeTitle
+                            ?? (query.TryGetValue("episode", out var number) ? $"Episode {number}" : "正片")));
                 case "/api/v2/comment/10": return Comments(InitialCount);
-                case "/api/v2/comment/20": return Comments(AlternateCount);
+                case "/api/v2/comment/20": return Comments(AlternateEmpty ? 0 : AlternateCount);
                 case "/api/v2/comment/30": return Comments(NewCount);
+                case "/api/v2/comment/5": return Comments(AlternateEmpty ? 0 : AlternateCount);
+                case "/api/v2/comment/6": return Comments(NewCount);
                 case "/api/v2/comment/40": return Comments(TmdbCommentCount);
                 default: throw new AssertionException("未登记的匿名弹幕请求 " + uri.AbsolutePath);
             }
@@ -1222,7 +1444,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             return result;
         }
 
-        private static string Row(string animeTitle, long episodeId, string episodeTitle) =>
+        internal static string Row(string animeTitle, long episodeId, string episodeTitle) =>
             JsonSerializer.Serialize(new
             {
                 animes = new[] { new { animeId = 5L, animeTitle, episodes = new[] { new { episodeId, episodeTitle } } } }
