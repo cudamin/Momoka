@@ -1,3 +1,19 @@
+## 2026-12-08 打格子匹配失败原因日志（待统一验证）
+
+- **用户要求。**「还有打格子匹配失败也要在日志里记录」。
+- **改动。** `ScrobblingService` 在自动匹配无法建立站点身份时写入分类 `scrobbling` 的 Warn 日志：站点（单站或两站合并）、作品名、季集、媒体库提供方编号（如 `Tmdb=123`）和记录原因；MoviePilot 返回的季集与播放坐标不符时附加实际 `media_source`／`media_id`／季集，未返回身份时写明。覆盖媒体库读取失败或超时、季集无法确认、MoviePilot 未连接、识别失败或超时、两站无法确认作品或单集、豆瓣末集复核失败等匹配阶段；站点写入结果未确认仍沿既有记录与通知，不记成匹配失败。日志不含令牌、Cookie、站点响应正文或异常原文。
+- **测试。** Core 与 `Momoka.Tests` Release 编译 **0 警告 0 错误**；`Momoka.Tests` **5787/5787**（0 失败 0 跳过）；`scrobbling-fixture` **164/164**（0 失败 0 跳过），新增 5 条「打格子日志」用例：成功保持静默且识别失败记录原因／季集／编号、识别异常只写本地原因且不带私有错误、季集不符记录 MoviePilot 实际返回值、Bangumi 找不到对应集记录跳过原因、两站共用一次失败合并站点标签；`tools/quality.ps1` **9/9**（证据 `artifacts/quality/20261208-144400`）；`py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`py tools/check-report-credentials.py` 和 `git diff --check` 通过。
+- **文档。** `docs/打格子.md` 与 `.claude/skills/momoka-moviepilot/SKILL.md` 补日志字段与不含内容。
+- **未验与边界。** 未在真实 MoviePilot／Bangumi／豆瓣连接上复核日志内容与量级；未运行探针、闸门 4 自检或发布。工作树另有他人未提交的格式化与 `0.4.1` 版本号改动，本轮未改也未纳入。本条不销账。
+
+## 2026-12-08 弹幕自动匹配失败提示与原因日志（待统一验证）
+
+- **用户要求。**「开启弹幕时候，新增一个弹幕匹配失败的提示，然后日志中记录为什么匹配失败，方便排查」。
+- **改动。** `PlayerViewModel.Danmaku.cs`：自动匹配没有选出任何来源时（以及特别篇／集号缺失而跳过自动匹配时），在「显示弹幕」开启的情况下给一次提示——集成播放页经既有 `Noticed` 通知条（`InfoBarSeverity.Warning`），独占视频窗经 mpv `show-text` OSD；关闭显示只写日志。提示只概括主要原因（来源错误、编号通道错误、结果过多或「实际参与的来源没有找到能唯一对应的剧集」），并保留「可打开弹幕面板手动搜索」。日志（分类 `danmaku`，Warn）逐通道记录来源模式、条目名与搜索片名、季集、TMDB 编号、弹弹play 编号通道／片名通道的结果或错误、danmu_api 的结果或错误、保留选择数；编号通道出错后回退片名仍无结果时，`dandanTmdbError` 单独保留，两段原因都写进日志。`customNoMatch` 用来区分 danmu_api「真的没匹配」与「集号冲突」等可操作错误。
+- **测试。** Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` **5782/5782**（0 失败 0 跳过）；`Momoka.DanmakuPerformanceTests` 最终代码首轮 **237/238**，红项是既有间歇性 `DM-006：两阶段搜索完整排空，筛选 True，调用者先取消 False`（与本改动无关，批次 222 已记录同类红），原样重跑 **238/238**（0 失败 0 跳过，证据 `work/danmaku-match-failure-notice-final2-20261208-141547`），四条新增 DM-018 覆盖：开启弹幕只提示一次并写全原因、关闭弹幕只写日志、特别篇跳过也提示且零请求、编号通道 502 后回退片名无结果时保留 HTTP 502；`Momoka.DanmakuSourceBoundaryTests` **65/65**；`tools/quality.ps1` **9/9**（含编译、空白、脚本、文档链接与命令、报告凭据、架构 7/7、重复率、Git 变更；证据 `artifacts/quality/20261208-141927`）。为通过格式闸门，定点修正 `tests/Momoka.Tests/DanmakuTests.cs` 两处既有对象初始化器换行（纯空白，不改断言）。
+- **文档。** `docs/弹幕与快捷键.md` 补匹配失败提示与日志字段说明；`.claude/skills/momoka-danmaku/SKILL.md` 补同一契约；`tests/Momoka.DanmakuPerformanceTests/README.md` 补 DM-018 覆盖与「实际 InfoBar／OSD 呈现不在离线夹具内」的边界。
+- **未验与边界。** 没有在实窗里复核集成通知条与独占 OSD 的位置、时长、读屏和两种管线下的观感（离线夹具只核对提示文案、触发条件、日志与零请求；`Noticed`／`show-text` 分支未直接驱动 WinUI 或 mpv）；未运行探针、闸门 4 自检、真实弹幕服务或发布。工作树另有一批他人未提交的格式化与 `0.4.1` 版本号改动（`Directory.Build.props`、`DanmakuMotionProbe.cs`、`ShellNavigationProbe.DanmakuDialog.cs`、`PlayerViewModel.DanmakuPanel.cs`、`PlaybackTests.cs`、`PlayerConstructorBoundary.cs`、`SubtitleDropOwnershipTests/PageBoundary.cs`、`DanmakuSourceBoundaryTests/Program.cs`），本轮未改也未纳入；本条不销账。
+
 ## 2026-12-08 弹幕自动匹配认「续作换名」＋danmu_api 首播日期不再把搜索筛空（本地体验已刷新，闸门与探针待统一交付）
 
 - **用户两条要求。**「弹弹play 不是能匹配第二季……没有自动匹配」（附面板里 TMDB 207347／集 7 能搜到「青之箱 第二季」，以及标题栏「青之箱 S02E07」；随后又报「青春猪头少年不会梦到兔女郎学姐 S02E01」+ TMDB 82739 也不自动匹配）；另一条「修复 danmu_api 自动填写了首播日期后会导致搜不出来的问题」。

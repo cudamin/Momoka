@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Playback;
@@ -109,11 +111,13 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         var doubanWatched = false;
         string? lastLookupIssue = null;
 
-        void RecordShared(ScrobblingRecordOutcome outcome, string reason)
+        void RecordShared(ScrobblingRecordOutcome outcome, string reason, PlayingEpisode? knownEpisode = null, EmbyItem? knownSeries = null)
         {
             if (bangumi) AddRecord(ScrobblingProvider.Bangumi, sourceEpisode.Title, sourceEpisode.Number, outcome, reason);
             if (douban) AddRecord(ScrobblingProvider.Douban, sourceEpisode.Title, null, outcome, reason);
-            NotifyIssue(bangumi && douban ? null : bangumi ? ScrobblingProvider.Bangumi : ScrobblingProvider.Douban, outcome, reason);
+            var provider = bangumi && douban ? (ScrobblingProvider?)null : bangumi ? ScrobblingProvider.Bangumi : ScrobblingProvider.Douban;
+            NotifyIssue(provider, outcome, reason);
+            LogMatchIssue(provider, knownEpisode ?? sourceEpisode, knownSeries, reason);
         }
 
         async Task<LibraryEpisode?> ReadLibraryAsync(CancellationToken token)
@@ -125,13 +129,13 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (!CanSync() || token.IsCancellationRequested || library is null) return null;
             if (library.Series is null)
             {
-                RecordShared(ScrobblingRecordOutcome.Skipped, "媒体库无法确认当前播放的季集，已跳过同步");
+                RecordShared(ScrobblingRecordOutcome.Skipped, "媒体库无法确认当前播放的季集，已跳过同步", library.Episode);
                 return null;
             }
 
             if (stamp.Length == 0)
             {
-                RecordShared(ScrobblingRecordOutcome.Skipped, "请先连接 MoviePilot，已跳过打格子");
+                RecordShared(ScrobblingRecordOutcome.Skipped, "请先连接 MoviePilot，已跳过打格子", library.Episode, library.Series);
                 return null;
             }
             return library;
@@ -144,15 +148,17 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             var forBangumi = provider == ScrobblingProvider.Bangumi;
             if (requireEpisode && !episode.Regular)
             {
-                if (forBangumi) RecordIssue(provider, episode, ScrobblingRecordOutcome.Skipped, "对应集号无法确认，已跳过");
+                if (forBangumi)
+                    RecordMatchIssue(provider, episode, series, ScrobblingRecordOutcome.Skipped, "对应集号无法确认，已跳过");
                 return null;
             }
 
-            void RecordLookupIssue(ScrobblingRecordOutcome outcome, string reason)
+            void RecordLookupIssue(ScrobblingRecordOutcome outcome, string reason, string? detail = null)
             {
                 AddRecord(provider, episode.Title, forBangumi ? episode.Number : null, outcome, reason);
                 if (Interlocked.Exchange(ref lastLookupIssue, reason) != reason)
                     NotifyIssue(provider, outcome, reason);
+                LogMatchIssue(provider, episode, series, reason, detail);
             }
 
             var season = Math.Max(0, episode.Season ?? 0);
@@ -167,7 +173,10 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (identity is null || !Current() || token.IsCancellationRequested) return null;
             if (identity.Match is not { } match || match.Season != season || match.Episode != number)
             {
-                RecordLookupIssue(ScrobblingRecordOutcome.Skipped, "MoviePilot 无法确认播放作品或季集，已跳过同步");
+                RecordLookupIssue(ScrobblingRecordOutcome.Skipped, "MoviePilot 无法确认播放作品或季集，已跳过同步",
+                    identity.Match is { } found
+                        ? $"MoviePilot 返回 {found.MediaSource} {found.MediaId}，季 {found.Season} 集 {found.Episode}"
+                        : "MoviePilot 未返回作品身份");
                 return null;
             }
             if (match.ConnectionStamp != stamp) return null;
@@ -223,7 +232,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (match is null) return;
             if (match.Identity.TmdbSeasonLookupFailed || match.Identity.DoubanLookupFailed)
             {
-                RecordIssue(ScrobblingProvider.Douban, match.Episode, ScrobblingRecordOutcome.Failed,
+                RecordMatchIssue(ScrobblingProvider.Douban, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
                     "MoviePilot 核实豆瓣末集失败，请检查连接和豆瓣数据源");
                 return;
             }
@@ -233,7 +242,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (match.Identity.DoubanId != subjectId || match.Identity.TmdbId != started.Identity.TmdbId
                 || match.Identity.MediaSource != started.Identity.MediaSource)
             {
-                RecordIssue(ScrobblingProvider.Douban, match.Episode, ScrobblingRecordOutcome.Skipped,
+                RecordMatchIssue(ScrobblingProvider.Douban, match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
                     "MoviePilot 未能核实起播时的豆瓣作品，已保留在看状态");
                 return;
             }
@@ -251,8 +260,11 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (match.Identity.DoubanId is not { } subjectId)
             {
                 if (match.Identity.DoubanLookupFailed)
-                    RecordIssue(provider, match.Episode, ScrobblingRecordOutcome.Failed, "MoviePilot 查询豆瓣作品失败，请检查连接和豆瓣数据源");
-                else RecordIssue(provider, match.Episode, ScrobblingRecordOutcome.Skipped, "MoviePilot 未确认对应的豆瓣作品，已跳过同步");
+                    RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
+                        "MoviePilot 查询豆瓣作品失败，请检查连接和豆瓣数据源");
+                else
+                    RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
+                        "MoviePilot 未确认对应的豆瓣作品，已跳过同步");
                 return false;
             }
 
@@ -336,7 +348,8 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (!current()) return;
         if (match.Identity.BangumiLookupFailed && match.Identity.BangumiId is null)
         {
-            RecordIssue(provider, match.Episode, ScrobblingRecordOutcome.Failed, "MoviePilot 查询 Bangumi 作品失败，请检查连接和 Bangumi 数据源");
+            RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
+                "MoviePilot 查询 Bangumi 作品失败，请检查连接和 Bangumi 数据源");
             return;
         }
         var result = await RunStageAsync(() => FindBangumiEpisodeAsync(snapshot, scope, match, token), current, token,
@@ -345,7 +358,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (result is null || !current()) return;
         if (result.EpisodeId is not { } episodeId)
         {
-            RecordIssue(provider, match.Episode, ScrobblingRecordOutcome.Skipped,
+            RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
                 result.SkipReason ?? "对应集号无法确认，已跳过");
             return;
         }
@@ -431,6 +444,30 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         AddRecord(provider, episode.Title, provider == ScrobblingProvider.Bangumi ? episode.Number : null, outcome, reason);
         NotifyIssue(provider, outcome, reason);
     }
+
+    /// <summary>记录无法建立站点身份的匹配失败，并把作品、季集和媒体库编号一并写入日志。</summary>
+    private void RecordMatchIssue(ScrobblingProvider provider, PlayingEpisode episode, EmbyItem? series,
+        ScrobblingRecordOutcome outcome, string reason, string? detail = null)
+    {
+        RecordIssue(provider, episode, outcome, reason);
+        LogMatchIssue(provider, episode, series, reason, detail);
+    }
+
+    private static void LogMatchIssue(ScrobblingProvider? provider, PlayingEpisode episode, EmbyItem? series,
+        string reason, string? detail = null)
+    {
+        var anchors = series is { ProviderIds.Count: > 0 } identified
+            ? string.Join("，", identified.ProviderIds.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(pair => $"{pair.Key}={pair.Value}"))
+            : "无";
+        Log.Warn("scrobbling", $"打格子匹配失败：站点 {ProviderLabel(provider)}，作品「{episode.Title}」，"
+            + $"季 {episode.Season?.ToString(CultureInfo.InvariantCulture) ?? "无"} "
+            + $"集 {episode.Number?.ToString(CultureInfo.InvariantCulture) ?? "无"}，媒体库编号 {anchors}；{reason}"
+            + (detail is null ? "" : $"（{detail}）"));
+    }
+
+    private static string ProviderLabel(ScrobblingProvider? provider) =>
+        provider is { } value ? ProviderName(value) : "Bangumi 和豆瓣";
 
     private static async Task<T?> RunStageAsync<T>(Func<Task<T?>> work, Func<bool> allowed, CancellationToken token,
         Func<Exception, string> failure, string timeout, Action<string> report) where T : class

@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Playback;
@@ -318,6 +319,123 @@ internal static partial class ScrobblingServiceTests
                     record.Outcome, issue);
                 Assert.DoesNotContain("synthetic-private-error", record.Detail);
             }
+        });
+
+        Case("打格子日志：成功保持静默，识别不到时记录原因、季集和媒体库编号", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.SeriesProviderIds["Tmdb"] = "123";
+                fixture.SeriesProviderIds["Douban"] = "77";
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+                Assert.Equal(0, sink.Entries.Count(item => item.Category == "scrobbling"));
+
+                fixture.Identity.Reply = (_, _) => Task.FromResult<MoviePilotScrobblingMatch?>(null);
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Equal(LogLevel.Warn, entry.Level);
+                Assert.Contains("打格子匹配失败：站点 豆瓣", entry.Message);
+                Assert.Contains("作品「Offline Series」", entry.Message);
+                Assert.Contains("季 1 集 1", entry.Message);
+                Assert.Contains("Tmdb=123", entry.Message);
+                Assert.Contains("Douban=77", entry.Message);
+                Assert.Contains("MoviePilot 无法确认播放作品或季集，已跳过同步", entry.Message);
+                Assert.Contains("MoviePilot 未返回作品身份", entry.Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：识别异常只记录本地原因，不带私有错误", async () =>
+        {
+            const string PrivateError = "synthetic-private-error";
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.Identity.Reply = (_, _) => throw new IOException(PrivateError);
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("MoviePilot 打格子识别失败，请检查连接和媒体资料", entry.Message);
+                Assert.DoesNotContain(PrivateError, entry.Message);
+                Assert.Null(entry.Detail);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：MoviePilot 返回的季集不符时记录实际返回值", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.Identity.Reply = (_, _) => Task.FromResult<MoviePilotScrobblingMatch?>(
+                    new(fixture.Identity.Stamp, "themoviedb", "11", 11, 9, 1, 100, null, 8));
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("打格子匹配失败", entry.Message);
+                Assert.Contains("MoviePilot 返回 themoviedb 11，季 9 集 1", entry.Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：Bangumi 找不到对应集时记录跳过原因", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Bangumi);
+                fixture.SeriesProviderIds["Bangumi"] = "101";
+                fixture.BangumiTransport.Episodes = [(1001, 1)];
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket(8)).FinishAsync(90, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("站点 Bangumi", entry.Message);
+                Assert.Contains("季 1 集 8", entry.Message);
+                Assert.Contains("Bangumi=101", entry.Message);
+                Assert.Contains("对应集号无法确认，已跳过", entry.Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：两站共用一次识别失败，记录合并站点和媒体库编号", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Bangumi);
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.SeriesProviderIds["Tmdb"] = "123";
+                fixture.Identity.Stamp = "";
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("站点 Bangumi 和豆瓣", entry.Message);
+                Assert.Contains("作品「Offline Series」", entry.Message);
+                Assert.Contains("季 1 集 1", entry.Message);
+                Assert.Contains("Tmdb=123", entry.Message);
+                Assert.Contains("请先连接 MoviePilot，已跳过打格子", entry.Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
         });
 
         Case("打格子服务：连载第八集跳过特别篇，Bangumi 按集标记且豆瓣保持在看", async () =>
