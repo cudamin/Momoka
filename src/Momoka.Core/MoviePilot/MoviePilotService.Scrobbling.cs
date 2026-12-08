@@ -239,6 +239,8 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             var seasonMetadata = seasons.FirstOrDefault(item => item.Number == season);
             var seasonName = seasonMetadata?.PickerLabel.Contains(" · ", StringComparison.Ordinal) == true
                 ? ScrobblingTitle(seasonMetadata.Name) : null;
+            if (seasonName is not null && DandanPlayMatching.TrySplitSeason(seasonName, out var baseTitle, out _)
+                && baseTitle.Length == 0) seasonName = null;
             var term = seasonName;
             if (term is null && titles.FirstOrDefault() is { } name)
             {

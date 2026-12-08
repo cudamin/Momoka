@@ -83,14 +83,17 @@ public sealed partial class ScrobblingService
     }
 
     private void AddRecord(ScrobblingProvider provider, string? title, int? episodeNumber,
-        ScrobblingRecordOutcome outcome, string detail)
+        ScrobblingRecordOutcome outcome, string detail, int? seasonNumber = null)
     {
         var safeTitle = CleanRecordText(title, 160);
         var safeDetail = CleanRecordText(detail, 240);
         // Serialize the full snapshot under the same lock as the append, so concurrent results cannot overwrite one another.
         lock (_recordsGate)
         {
-            AppendRecord(new(DateTimeOffset.UtcNow, provider, safeTitle, episodeNumber, outcome, safeDetail));
+            AppendRecord(new(DateTimeOffset.UtcNow, provider, safeTitle, episodeNumber, outcome, safeDetail)
+            {
+                SeasonNumber = seasonNumber
+            });
             SaveRecords();
         }
         SetStatus(ProviderName(provider) + "：" + safeDetail);
