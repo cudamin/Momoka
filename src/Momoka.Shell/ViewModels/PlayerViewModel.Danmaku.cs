@@ -44,8 +44,8 @@ public sealed partial class PlayerViewModel
     private DanmakuSource _danmakuCandidatesSource = DanmakuSource.DandanPlay;
     private int _danmakuCandidatesVersion;
     private DanmakuSourceMode _danmakuSourceMode;
-    /// <summary>剧 + 季 → 季条目自己的片名；续作换名（第 2 季叫「圣诞服女郎」）时它是唯一能对上弹幕站作品的线索。</summary>
-    private readonly Dictionary<string, string?> _danmakuSeasonTitles = [];
+    /// <summary>剧 + 季 → 季条目自己的片名与首播日期；续作换名、续季首播都靠它。</summary>
+    private readonly Dictionary<string, (string? Title, string? Premiere)> _danmakuSeasons = [];
 
     [ObservableProperty]
     public partial string DanmakuStatus { get; set; } = "弹幕来源：弹弹play；搜索作品后选择对应剧集。";
@@ -74,12 +74,18 @@ public sealed partial class PlayerViewModel
                     ? DandanPlayMatching.SeriesTmdb(parent) : null
         : null;
 
-    /// <summary>danmu_api 的首播日期初值：电影取自身，单集取所属剧；没有日期才退回年份。</summary>
+    /// <summary>
+    /// danmu_api 的首播日期初值：电影取自身，单集取所属剧。续季的首播不是剧的首播 —— 季条目有日期就用它，
+    /// 季条目没有日期就留空（青之箱第 2 季），别拿上一季的日期去筛这一季；没有季条目信息才退回剧的日期。
+    /// </summary>
     internal string DanmakuSearchAirDate => DanmakuSearchAirDateText(_nowPlaying);
 
     private string DanmakuSearchAirDateText(EmbyItem? item)
     {
         if (item is null) return "";
+        if (item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1
+            && DanmakuSeasonKey(item) is { } key && _danmakuSeasons.TryGetValue(key, out var season))
+            return season.Premiere ?? "";
         var work = item.Type == EmbyItemType.Episode && _parent is { Type: EmbyItemType.Series } parent
             && string.Equals(item.SeriesId, parent.Id, StringComparison.Ordinal)
                 ? parent : item;
@@ -596,38 +602,52 @@ public sealed partial class PlayerViewModel
         EmbySessionScope scope, EmbyItem item, (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle) facts,
         CancellationToken cancellationToken) =>
         (facts.Year, facts.Tmdb, facts.SeriesTitle, item.ParentIndexNumber is > 1
-            ? await DanmakuSeasonTitleAsync(scope, item.SeriesId!, item.ParentIndexNumber.Value, cancellationToken)
-                .ConfigureAwait(true)
+            ? (await DanmakuSeasonAsync(scope, item.SeriesId!, item.ParentIndexNumber.Value, cancellationToken)
+                .ConfigureAwait(true)).Title
             : null);
 
     /// <summary>
     /// 续作经常换一个正式片名：第 2 季叫「青春猪头少年不会梦到圣诞服女郎」，弹幕站的条目用这个名字，
-    /// 季号标记根本不存在。季条目的名字是唯一能对上它的线索；一次请求就够，读不到只影响这条通道。
+    /// 季号标记根本不存在。季条目的名字是唯一能对上它的线索，季条目的首播日期则是这一季首播日期的来源；
+    /// 一次请求就够，读不到只影响这两条通道。
     /// </summary>
-    private async Task<string?> DanmakuSeasonTitleAsync(EmbySessionScope scope, string seriesId, int season,
-        CancellationToken cancellationToken)
+    private async Task<(string? Title, string? Premiere)> DanmakuSeasonAsync(EmbySessionScope scope, string seriesId,
+        int season, CancellationToken cancellationToken)
     {
-        var key = $"{scope.Key}|{seriesId}|{season}";
-        if (_danmakuSeasonTitles.TryGetValue(key, out var cached)) return cached;
-        string? title = null;
+        var key = DanmakuSeasonKey(scope.Key, seriesId, season);
+        if (_danmakuSeasons.TryGetValue(key, out var cached)) return cached;
+        (string? Title, string? Premiere) facts = default;
         try
         {
             var result = await scope.ExecuteAsync((client, token) => client.GetItemsAsync(new ItemQuery
             {
                 ParentId = seriesId,
                 IncludeItemTypes = [EmbyItemType.Season],
+                Fields = "PremiereDate",
                 Limit = 100
             }, token), cancellationToken).ConfigureAwait(true);
             var match = result.Items.FirstOrDefault(seasonItem => seasonItem.IndexNumber == season);
-            if (match is not null && DandanPlayMatching.TrySeasonWorkTitle(match.Name, out var work)) title = work;
+            if (match is not null)
+            {
+                facts.Title = DandanPlayMatching.TrySeasonWorkTitle(match.Name, out var work) ? work : null;
+                if (match.PremiereDate is { } date)
+                    facts.Premiere = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
         }
         catch (OperationCanceledException) { throw; }
-        catch { /* 季条目读不到只影响「续作换名」这一条通道，按季标记的老规则继续。 */ }
+        catch { /* 季条目读不到只影响「续作换名」与续季首播这两条通道，按剧本身的老规则继续。 */ }
         // 播放器一次会话里换不了几部剧；上限只是防止长期驻留的列表把字典撑大。
-        if (_danmakuSeasonTitles.Count >= 64) _danmakuSeasonTitles.Clear();
-        _danmakuSeasonTitles[key] = title;
-        return title;
+        if (_danmakuSeasons.Count >= 64) _danmakuSeasons.Clear();
+        _danmakuSeasons[key] = facts;
+        return facts;
     }
+
+    private static string? DanmakuSeasonKey(EmbyItem item) => item.Source is { } source
+        && !string.IsNullOrWhiteSpace(item.SeriesId) && item.ParentIndexNumber is { } season
+            ? DanmakuSeasonKey(source.Key, item.SeriesId, season) : null;
+
+    private static string DanmakuSeasonKey(string scopeKey, string seriesId, int season) =>
+        $"{scopeKey}|{seriesId}|{season}";
 
     private void ClearDanmakuCandidates()
     {
