@@ -239,7 +239,7 @@ internal sealed partial class ShellNavigationProbe
             var menu = page.BuildMoreMenu().Items.OfType<MenuFlyoutItem>().ToArray();
             Require(menu.Single(item => item.Text == "核对后继续").IsEnabled, "详情菜单缺少可用的核对入口");
             Require(menu.Where(item => item.Text is "恢复订阅" or "重置订阅" or "编辑" or "搜索" or "取消订阅").All(item => !item.IsEnabled), "待核对状态仍开放写操作");
-            Require(!Get<Button>(page, "EditSubscription").IsEnabled, "头部编辑没有跟随待核对状态");
+            Require(!menu.Single(item => item.Text == "编辑").IsEnabled, "待核对状态下仍可从更多菜单编辑订阅");
             await page.ManageSubscriptionAsync(MoviePilotSubscriptionAction.Reset);
             Require(server.Writes.Count == 1, "结果不明后再次发出了写请求");
             vm.UseConfirm((_, _, _) => Task.FromResult(false));
@@ -248,6 +248,8 @@ internal sealed partial class ShellNavigationProbe
             vm.UseConfirm((_, _, _) => Task.FromResult(true));
             await vm.ReviewAsync(vm.Selected!);
             Require(vm.CanWriteSelected && server.Writes.Count == 1, "核对没有恢复编辑或擅自重放了操作");
+            Require(page.BuildMoreMenu().Items.OfType<MenuFlyoutItem>().Single(item => item.Text == "编辑").IsEnabled,
+                "核对后更多菜单没有恢复编辑入口");
             await page.ManageSubscriptionAsync(MoviePilotSubscriptionAction.Resume);
             Require(server.Writes.Count == 2 && vm.DetailStatus == "订阅中", "核对后的操作未恢复");
 
