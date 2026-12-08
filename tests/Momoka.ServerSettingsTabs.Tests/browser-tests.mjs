@@ -399,6 +399,56 @@ try {
       } finally { await page.close(); }
     }
   });
+  await test('emby: dashboard lists share the section card surface', async () => {
+    const page = await createPage('emby');
+    try {
+      await page.evaluate(() => {
+        document.getElementById('pageContent').innerHTML =
+          '<div class="dashboardSections"><div class="dashboardSection" id="dashboardCard">' +
+          '<h3>服务器</h3><div class="flex"><div class="paperList" id="dashboardList" style="padding:1em">' +
+          '<p>版本与服务器地址</p><p class="infoBanner" id="dashboardInfo">需要重启服务器</p></div></div></div>' +
+          '<div class="paperList" id="standaloneList">独立列表</div></div>';
+      });
+      await tick(page);
+      const metrics = await page.evaluate(() => {
+        const style = selector => getComputedStyle(document.querySelector(selector));
+        const card = style('#dashboardCard');
+        const list = style('#dashboardList');
+        const standalone = style('#standaloneList');
+        return {
+          cardRadius: card.borderTopLeftRadius,
+          cardBackground: card.backgroundColor,
+          listRadius: list.borderTopLeftRadius,
+          listBackground: list.backgroundColor,
+          listBorder: list.borderTopWidth,
+          listPadding: list.padding,
+          infoBackground: style('#dashboardInfo').backgroundColor,
+          infoRadius: style('#dashboardInfo').borderTopLeftRadius,
+          standaloneBackground: standalone.backgroundColor,
+          standaloneRadius: standalone.borderTopLeftRadius,
+          infoVisible: document.querySelector('#dashboardInfo').getClientRects().length > 0
+        };
+      });
+      assert.equal(metrics.cardRadius, '16px', 'The dashboard section keeps the shared card radius');
+      assertColor(metrics.cardBackground, '255,255,255', 0.051, 'The dashboard section keeps the shared card surface');
+      assert.equal(metrics.listRadius, '0px', 'The nested list no longer draws another card');
+      assert.equal(metrics.listBackground, 'rgba(0, 0, 0, 0)', 'The nested list uses its section surface');
+      assert.equal(metrics.listBorder, '0px', 'The nested list has no second card border');
+      assert.equal(metrics.listPadding, '0px', 'Inline server markup does not add a second card inset');
+      assert.notEqual(metrics.infoBackground, metrics.cardBackground,
+        'An update/restart notice retains its information-state surface');
+      assert.equal(metrics.infoRadius, '8px', 'An inline notice keeps its own compact shape');
+      assertColor(metrics.standaloneBackground, '255,255,255', 0.051,
+        'Lists outside dashboard cards retain their shared-card appearance');
+      assert.equal(metrics.standaloneRadius, '16px', 'Standalone lists retain their shared card radius');
+      assert.equal(metrics.infoVisible, true, 'Dashboard server information remains visible');
+      await page.screenshot({ path: path.join(output, 'emby-dashboard-card.png') });
+      await page.setViewportSize({ width: 320, height: 640 });
+      await tick(page);
+      assert.equal(await visible(page, '#dashboardInfo'), true, 'The card content remains visible at narrow width');
+      await page.screenshot({ path: path.join(output, 'emby-dashboard-card-narrow.png') });
+    } finally { await page.close(); }
+  });
   await test('both: content is not ready until the production skin stylesheet is installed', async () => {
     for (const product of ['emby', 'jellyfin']) {
       const page = await createPage(product, { trackReady: true, blockSkinStyle: true });

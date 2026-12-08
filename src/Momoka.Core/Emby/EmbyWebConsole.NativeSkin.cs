@@ -44,6 +44,14 @@ public static partial class EmbyWebConsole
         .dashboardSection { min-width: 0 !important; flex-basis: calc(50% - 8px) !important; }
         .dashboardSection-mini { padding: 20px 24px !important; }
         .dashboardSection .sectionTitle { font-size: 18px !important; }
+        /* 控制台分区本身就是卡片，内层列表沿用外层表面，避免再套一层底色。 */
+        .dashboardSection .paperList {
+          padding: 0 !important;
+          background: transparent !important;
+          border: 0 !important;
+          border-radius: 0 !important;
+          box-shadow: none !important;
+        }
         .dashboardSection .btnMore, .dashboardSection .moreButton {
           color: var(--momoka-text-dim) !important;
         }
