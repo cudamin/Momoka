@@ -1,8 +1,8 @@
 ## 2026-12-05 本机整理常驻开发树
 
-- 用户指定当前 `C:/Users/89400/.codex/worktrees/eeef/Momoka` 专用于本机整理开发；从 `788a67e` 建立常驻分支 `codex/local-media-development`，保留本机整理和本地媒体库，已设置 Git 工作树锁，原因为用户指定常驻、禁止自动清理。协作边界写入本树 CLAUDE。
+- 用户最初指定本机工作树 `C:/Users/89400/.codex/worktrees/eeef/Momoka` 专用于本机整理开发，并从 `788a67e` 建立常驻分支。2026-12-08 分支改名为 GitHub 常驻分支 `本地整理`。分支保留本机整理和本地媒体库，工作树可在保存未提交改动与验证材料后删除。
 - 主树删除这两项功能的实现放在独立临时树，不能整批回灌本常驻树；公共修复按需定点同步，常驻树不参与临时分支自动清理。
-- 建树时已有 `Directory.Build.props`、`docs/待交付批次.md`、三个 ShellNavigationProbe 分部、`NotificationsPage.xaml`、`LibraryResumePagingTests.cs` 的未提交修改和未跟踪 `.agents/`；原样保留，本次登记不纳入提交。
+- 建树时已有 `Directory.Build.props`、`docs/待交付批次.md`、三个 ShellNavigationProbe 分部、`NotificationsPage.xaml`、`LibraryResumePagingTests.cs` 的未提交修改和未跟踪 `.agents/`；登记阶段原样保留。本次删除工作树前将这些内容存入 stash `6eb9cc35d5dff4d70a6fd18092fdcdd8fe27b09e`，并在 `C:/Users/89400/.codex/local-media-closeout-20261208` 保留忽略的验证资料与 `.agents/` 副本。
 - 本次仅登记树与功能范围。文档链接 189 份、命令语法 171 块、文本格式与差异、政策检查（416 个反例）及报告凭据检查全部通过；未构建、运行或刷新本树体验件。
 - 主树退役已完成：功能删除 `3338ea7`、整合 `8456641`、复验记录 `cf01617`。本常驻树保持 `e6333f0` 的功能代码与原有未提交修改，未带入主树删除提交；原配置、索引和元数据保留。主树编译和定向回归通过，程序运行中未刷新体验件，具体边界见主树 PROGRESS。临时实施树因被应用认作当前聊天主检出而受保护，已转 detached 并删除已合并临时分支，目录待安全归档；后续本机整理开发明确使用本节 eeef 路径。
 
