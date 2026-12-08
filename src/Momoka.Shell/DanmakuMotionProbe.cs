@@ -72,11 +72,25 @@ internal static class DanmakuMotionProbe
             await Send(token, "script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Ping);
             file = (await ready.Task.WaitAsync(TimeSpan.FromSeconds(3), token)).ToString(CultureInfo.InvariantCulture);
             await Send(token, "script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Begin, file, transfer,
-                JsonSerializer.Serialize(new { show = true, opacity = 100, fontSize = 36, speed = 1, area = 25,
-                    density = 10, borderStyle = 0, preventOverlap = true }));
+                JsonSerializer.Serialize(new
+                {
+                    show = true,
+                    opacity = 100,
+                    fontSize = 36,
+                    speed = 1,
+                    area = 25,
+                    density = 10,
+                    borderStyle = 0,
+                    preventOverlap = true
+                }));
             await Send(token, "script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Chunk, file, transfer,
-                JsonSerializer.Serialize(Enumerable.Range(0, 2).Select(_ => new { time = 0, mode = 1, color = 0xFFFFFF,
-                    text = "MOMOKA MOTION 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ" })));
+                JsonSerializer.Serialize(Enumerable.Range(0, 2).Select(_ => new
+                {
+                    time = 0,
+                    mode = 1,
+                    color = 0xFFFFFF,
+                    text = "MOMOKA MOTION 0123456789 ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                })));
             await Send(token, "script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Commit, file, transfer);
             _ = await loaded.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
             prepared = Now();
@@ -170,15 +184,30 @@ internal static class DanmakuMotionProbe
             var path = Path.Combine(directory, name);
             var receipt = new
             {
-                phase, pipeline, pid = Environment.ProcessId, hwnd = window.ToInt64(),
+                phase,
+                pipeline,
+                pid = Environment.ProcessId,
+                hwnd = window.ToInt64(),
                 client_rectangle = new Rectangle(0, 0, client.Width, client.Height),
-                client_screen_origin = new { x = screen.X, y = screen.Y }, video_rectangle_client = video,
-                capture_rectangle_client = capture, qpc_frequency = Stopwatch.Frequency, prepared, started, ended,
-                capture_lane = 2, fixture_font_size = 36, fixture_comment_count = 2,
-                media_started_seconds = mediaStarted, media_ended_seconds = mediaEnded,
-                diagnostics_started = diagnosticsStarted, diagnostics_ended = diagnosticsEnded,
-                capture_preparation_seconds = 2, motion_warmup_milliseconds = 500, measurement_seconds = 2,
-                cleanup_verified = cleanupVerified, failure = failure?.GetType().Name,
+                client_screen_origin = new { x = screen.X, y = screen.Y },
+                video_rectangle_client = video,
+                capture_rectangle_client = capture,
+                qpc_frequency = Stopwatch.Frequency,
+                prepared,
+                started,
+                ended,
+                capture_lane = 2,
+                fixture_font_size = 36,
+                fixture_comment_count = 2,
+                media_started_seconds = mediaStarted,
+                media_ended_seconds = mediaEnded,
+                diagnostics_started = diagnosticsStarted,
+                diagnostics_ended = diagnosticsEnded,
+                capture_preparation_seconds = 2,
+                motion_warmup_milliseconds = 500,
+                measurement_seconds = 2,
+                cleanup_verified = cleanupVerified,
+                failure = failure?.GetType().Name,
                 coverage = "Real local playback commands and screen pixel presence; external screen capture must judge presented motion."
             };
             var pending = path + ".tmp";

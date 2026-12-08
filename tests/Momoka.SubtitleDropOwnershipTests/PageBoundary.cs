@@ -59,5 +59,8 @@ internal sealed class InertLifetime : IDisposable
 {
     public void Stop() { }
     public void Update() { }
+    // 2026-12-08：生产页面在 Attach/Detach 时把宿主窗口交给视频目标读取显示刷新率，
+    // 本专项只核对字幕拖放归属，窗口绑定在这里保持无副作用。
+    public void BindDisplay(HostWindow? window) { }
     public void Dispose() { }
 }

@@ -513,8 +513,11 @@ internal static class DanmakuTests
             // 第 2 季换名（「圣诞服女郎」）：季条目的名字才认得出这一季，候选根本没有季号标记。
             var item = new EmbyItem
             {
-                Type = EmbyItemType.Episode, SeriesName = "青春猪头少年不会梦到兔女郎学姐",
-                IndexNumber = 1, ParentIndexNumber = 2, ProductionYear = 2025
+                Type = EmbyItemType.Episode,
+                SeriesName = "青春猪头少年不会梦到兔女郎学姐",
+                IndexNumber = 1,
+                ParentIndexNumber = 2,
+                ProductionYear = 2025
             };
             var first = new DandanPlayEpisode(139000001, "青春猪头少年不会梦到兔女郎学姐", "第1话 学姐是兔女郎");
             var movie = new DandanPlayEpisode(143970001, "青春猪头少年不会梦到怀梦美少女", "第1话 青春笨蛋少年不做怀梦少女的梦");
@@ -536,7 +539,10 @@ internal static class DanmakuTests
         {
             var item = new EmbyItem
             {
-                Type = EmbyItemType.Episode, SeriesName = "青之箱", IndexNumber = 7, ParentIndexNumber = 2,
+                Type = EmbyItemType.Episode,
+                SeriesName = "青之箱",
+                IndexNumber = 7,
+                ParentIndexNumber = 2,
                 ProductionYear = 2026
             };
             // danmu_api 的文件名匹配只认年份与集号：S02E07 会被配成第一季第七集。

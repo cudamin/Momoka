@@ -143,23 +143,44 @@ public sealed partial class PlayerViewModel
                 // 仅复制外观白名单；连接地址、旧令牌及其他本机凭据不会进入 Lua。
                 var payload = JsonSerializer.Serialize(new
                 {
-                    context, serial = _danmakuSerial, open = open && available, available,
+                    context,
+                    serial = _danmakuSerial,
+                    open = open && available,
+                    available,
                     status = _nativeDanmakuPanelMessage.Length > 0 ? _nativeDanmakuPanelMessage : DanmakuStatus,
                     sourceMode = (int)settings.Source,
                     sourceModes = NativeDanmakuSourceModes(),
                     sources = DanmakuSearchSources().Select(source => new { id = (int)source.Source, title = source.Label }),
                     preferences = new
                     {
-                        show = settings.Show, scaleWithWindow = settings.ScaleWithWindow, avoidSubtitles = settings.AvoidSubtitles,
-                        preventOverlap = settings.PreventOverlap, speedSyncPlayback = settings.SpeedSyncPlayback, bold = settings.Bold,
-                        scroll = settings.Scroll, top = settings.Top, bottom = settings.Bottom, color = settings.Color, deduplicate = settings.Deduplicate,
-                        opacity = settings.Opacity, fontSize = settings.FontSize, speed = settings.Speed, area = settings.Area, density = settings.Density,
-                        densityMode = settings.DensityMode, borderStyle = settings.BorderStyle, fontFamily = settings.FontFamily, blockedWords = settings.BlockedWords
+                        show = settings.Show,
+                        scaleWithWindow = settings.ScaleWithWindow,
+                        avoidSubtitles = settings.AvoidSubtitles,
+                        preventOverlap = settings.PreventOverlap,
+                        speedSyncPlayback = settings.SpeedSyncPlayback,
+                        bold = settings.Bold,
+                        scroll = settings.Scroll,
+                        top = settings.Top,
+                        bottom = settings.Bottom,
+                        color = settings.Color,
+                        deduplicate = settings.Deduplicate,
+                        opacity = settings.Opacity,
+                        fontSize = settings.FontSize,
+                        speed = settings.Speed,
+                        area = settings.Area,
+                        density = settings.Density,
+                        densityMode = settings.DensityMode,
+                        borderStyle = settings.BorderStyle,
+                        fontFamily = settings.FontFamily,
+                        blockedWords = settings.BlockedWords
                     },
                     defaults = new
                     {
-                        title = DanmakuSearchTitle, episode = DanmakuSearchEpisode, season = DanmakuSearchSeason,
-                        airDate = DanmakuSearchAirDate, tmdb = DanmakuSearchTmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "",
+                        title = DanmakuSearchTitle,
+                        episode = DanmakuSearchEpisode,
+                        season = DanmakuSearchSeason,
+                        airDate = DanmakuSearchAirDate,
+                        tmdb = DanmakuSearchTmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "",
                         isMovie = DanmakuSearchIsMovie
                     },
                     fonts = _nativeDanmakuPanelFonts,
@@ -169,7 +190,9 @@ public sealed partial class PlayerViewModel
                         hint = string.Join(" · ", new[] { result.EpisodeTitle,
                             result.Season is { } season ? $"第 {season} 季" : "", result.AirDate ?? "" }.Where(text => text.Length > 0))
                     }),
-                    resultSource = (int)_nativeDanmakuPanelResultSource, resultId = _nativeDanmakuPanelResultId, busy = _nativeDanmakuPanelBusy
+                    resultSource = (int)_nativeDanmakuPanelResultSource,
+                    resultId = _nativeDanmakuPanelResultId,
+                    busy = _nativeDanmakuPanelBusy
                 }, DanmakuPanelJson);
                 return await _playback.CommandForActiveFileAsync(_nativeDanmakuPanelPlayback.PlaybackGeneration, _nativeDanmakuPanelFile,
                     "script-message", MpvDanmaku.PanelState, payload).ConfigureAwait(true);

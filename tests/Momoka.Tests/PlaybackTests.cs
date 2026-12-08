@@ -7552,17 +7552,17 @@ internal static class PlaybackTests
                     .Any(item => item.Name == "display-fps-override"), "无效显示器读数不得猜成60Hz");
 
             foreach (var pipeline in new[] { VideoPipelineKind.Integrated, VideoPipelineKind.Standalone })
-            foreach (var name in new[] { "display-fps-override", "override-display-fps",
-                " --DISPLAY-FPS-OVERRIDE ", "--Override-Display-Fps" })
-            {
-                KeyValuePair<string, string>[] input = [new(name, "72.001")];
-                var plan = WithRefresh(pipeline, input, 170);
-                var ordinary = plan.Where(item => !item.Required).ToArray();
-                Assert.Equal(1, ordinary.Length, "用户显式刷新率不能被宿主追加的值覆盖");
-                Assert.Equal(name, ordinary[0].Name);
-                Assert.Equal("72.001", ordinary[0].Value);
-                Assert.Equal("72.001", input[0].Value, "共用请求保持不变");
-            }
+                foreach (var name in new[] { "display-fps-override", "override-display-fps",
+                    " --DISPLAY-FPS-OVERRIDE ", "--Override-Display-Fps" })
+                {
+                    KeyValuePair<string, string>[] input = [new(name, "72.001")];
+                    var plan = WithRefresh(pipeline, input, 170);
+                    var ordinary = plan.Where(item => !item.Required).ToArray();
+                    Assert.Equal(1, ordinary.Length, "用户显式刷新率不能被宿主追加的值覆盖");
+                    Assert.Equal(name, ordinary[0].Name);
+                    Assert.Equal("72.001", ordinary[0].Value);
+                    Assert.Equal("72.001", input[0].Value, "共用请求保持不变");
+                }
             var standalone = WithRefresh(VideoPipelineKind.Standalone, [], 170);
             Assert.False(standalone.Any(item => item.Name == "display-fps-override"),
                 "独占模式保留原生窗口的自动刷新率检测");

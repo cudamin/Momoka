@@ -535,11 +535,17 @@ internal sealed class TextBlock : Control;
 internal sealed class TextBox : Control;
 internal sealed class ComboBox : Control;
 internal sealed class Grid : Control;
+internal sealed class BringIntoViewOptions
+{
+    public bool AnimationDesired { get; set; }
+}
 
 internal class Control
 {
     public bool IsEnabled { get; set; } = true;
     public void StartBringIntoView() { }
+    // 2026-12-08：面板在结果到达后按无动画选项滚到首项，夹具保留同名重载。
+    public void StartBringIntoView(BringIntoViewOptions options) { }
     public void UpdateLayout() { }
     public Visibility Visibility { get; set; }
     public string Text { get; set; } = "anonymous title";
@@ -673,6 +679,9 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
 internal sealed partial class Host(AppSettings settings)
 {
     private string _danmakuInputContext = "original";
+    // 2026-12-08：生产宿主在状态变化时同步独占面板；本夹具只核对集成面板与来源边界，
+    // 原生面板桥接由 Momoka.DanmakuPanelTests 覆盖，这里保持无副作用。
+    private void RefreshNativeDanmakuPanel() { }
     private readonly HashSet<string> _danmakuNativeRequests = [];
     private CancellationTokenSource? _danmakuSend;
     private bool _preserveDanmakuDraft;

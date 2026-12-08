@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Danmaku;
@@ -14,6 +15,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task DanmakuStandalonePanelAsync()
     {
         using var fixture = CreateFixture();
+        // 在播身份要带会话作用域（PlaybackService 的在播尝试按它上报）；先匿名选择夹具服务器。
+        await fixture.SelectAsync();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
         fixture.Settings.Danmaku.Enabled = true;
         fixture.Settings.Danmaku.AutoMatch = false;
@@ -29,6 +32,16 @@ internal sealed partial class ShellNavigationProbe
             new PlaybackPlanner(fixture.Settings, shaders, paths.ShaderCacheDirectory, paths.ScreenshotDirectory), allowPlayback: false);
         var handle = new DanmakuPanelProbeHandle();
         Field(playback, "_current", handle);
+        // 面板状态按文件代次发给当前在播句柄（CommandForActiveFileAsync）；夹具必须同时给出在播身份，
+        // 否则服务层会按「已结束/未开始」拒绝，面板永远收不到第一条状态。构造不会启动后端或上报。
+        var request = new PlaybackRequest { MediaUrl = new Uri("file:///C:/offline/not-played.mp4"), Title = "离线独占弹幕面板夹具" };
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+        var tracksType = typeof(PlaybackService).Assembly.GetType("Momoka.Playback.PlaybackTrackState")!;
+        var tracks = Activator.CreateInstance(tracksType, flags, null, [new Momoka.Emby.MediaSource(), request], null)!;
+        var attemptType = typeof(PlaybackService).GetNestedType("PlayingAttempt", BindingFlags.NonPublic)!;
+        var attempt = Activator.CreateInstance(attemptType, flags, null,
+            [handle, request, playback.Generation, tracks, fixture.Session.Capture()], null)!;
+        Field(playback, "_active", attempt);
         var vm = new PlayerViewModel(playback, fixture.SettingsService, fixture.Session, fixture.Images, shaders, fixture.Dispatcher, client);
         vm.Connect();
         Field(vm, "_nowPlaying", new EmbyItem
