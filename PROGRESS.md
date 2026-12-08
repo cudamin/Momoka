@@ -1,3 +1,9 @@
+## 2026-12-08 Windows CI 详情页文件选项越界回归
+
+- GitHub 运行 `48038438943` 的离线回归在 `e4d9550` 上有一套失败。用原提交重新构建 `Momoka.DetailStickyHeaderTests`，复现相同的两项失败，104 项中 102 项通过。商店宽版允许长轨道名延伸到背景图，旧用例把仍在窗口内的字幕框判作越界。
+- `PickerFitTests` 分别检查整排右移和字幕框右沿。长字幕框超出面板但仍在 1280 DIP 宽的窗口内时，只有商店宽版通过。窗口收窄到 850 DIP 后，四种布局都须检出越界。通过 `tools/run-regressions.ps1 -Suite Momoka.DetailStickyHeaderTests` 运行，Release 编译零警告、零错误，104 项全部通过，零跳过。修前与修后报告分别在本树 `artifacts/regressions/20261208-122816911-9d43cf80ca3b40a4ada52bb6fb36e1f2`、`artifacts/regressions/20261208-123013484-0a994924ba864ad39b9fcc933ba74b12`。
+- 该基线还原整份解决方案后，`tools/quality.ps1` 九项通过，日志在 `artifacts/quality/20261208-203128`。工作树 `%USERPROFILE%/.codex/worktrees/fix-offline-regression-geometry-ci-20261208/Momoka`，分支 `codex/fix-offline-regression-geometry-ci-20261208`。修复提交「修正详情页文件选项越界回归」，父提交为 `e4d9550`，待合并。
+
 ## 2026-12-08 统一交付 0.4.1（210–226，四闸、全量回归与正式发布；全量探针按用户令跳过）
 
 - **范围与版本。** 用户令「待交付批次销账，运行闸门和探针；若出现红灯或失败项，自行判断是否需要修复，并在修复后重新验证。将代码提交到 GitHub……检查日志中的错误……更新版本号，打包并发布到 GitHub」，执行中追加「跳过全量探针，仅在发布 Latest 时跑全量探针」。主树 `master`，版本 0.4.0 → 0.4.1，GitHub 发正式版但**不标记 Latest**（v0.4.0 保持 Latest），因此本轮不跑全量探针。处理批次 210–226。

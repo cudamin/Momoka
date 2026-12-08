@@ -34,31 +34,36 @@ internal static class PickerFitTests
                 Assert.False(page.PickerFit().Ok, missing);
             }
         });
-        Test("文件选项自检：文字与字幕整体右移仍失败，选择框超宽仍失败", () =>
+        Test("文件选项自检：商店宽版文字与字幕整体右移时报左沿偏移", () =>
         {
             var page = new DetailPage();
             page.SetUpPickerGeometry();
             page.AudioPickerRow.LayoutX = 40;
             page.SubtitlePickerRow.LayoutX += 40;
-            Assert.False(page.PickerFit().Ok);
-            page.SetUpPickerGeometry();
-            page.AudioPickerRow.LayoutX = 0;
-            page.ColumnSubtitlePicker.ActualWidth = 500;
             var reading = page.PickerFit();
-            Assert.False(reading.Ok);
-            Assert.Contains("出界", reading.Detail);
+            Assert.False(reading.Ok, reading.Detail);
+            Assert.Contains("偏离左沿", reading.Detail);
         });
-        Test("文件选项自检：沉浸宽版和紧凑版保留各自左沿与越界判据", () =>
+        Test("文件选项自检：只有商店宽版允许字幕超出面板，超出窗口一律报错", () =>
         {
             foreach (var store in new[] { false, true })
                 foreach (var compact in new[] { false, true })
                 {
                     var page = new DetailPage();
                     page.SetUpPickerGeometry(store, compact);
-                    Assert.True(page.PickerFit().Ok);
-                    if (compact) page.SubtitlePicker.ActualWidth = 800;
-                    else page.ColumnSubtitlePicker.ActualWidth = 800;
-                    Assert.False(page.PickerFit().Ok);
+                    var normal = page.PickerFit();
+                    Assert.True(normal.Ok, normal.Detail);
+
+                    // 拉宽后，四种布局里的选择框都越过面板，但仍在 1280 DIP 的窗口内。
+                    var subtitle = compact ? page.SubtitlePicker : page.ColumnSubtitlePicker;
+                    subtitle.ActualWidth = 800;
+                    var beyondPanel = page.PickerFit();
+                    Assert.Equal(store && !compact, beyondPanel.Ok, $"商店={store}，紧凑={compact}，{beyondPanel.Detail}");
+
+                    page.XamlRoot!.Size = new(850, 800);
+                    var beyondWindow = page.PickerFit();
+                    Assert.False(beyondWindow.Ok, beyondWindow.Detail);
+                    Assert.Contains("出界", beyondWindow.Detail);
                 }
         });
         Test("文件选项自检：双份显隐与缺少播放落点仍拒绝", () =>
