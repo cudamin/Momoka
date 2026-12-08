@@ -378,14 +378,23 @@ public sealed partial class PlayerViewModel
         IReadOnlyList<(DanmakuSource Source, DandanPlayEpisode Episode)>? keep = null)
     {
         var context = CaptureInteraction();
-        // 特别篇或集号缺失时不发含糊的自动请求；仍然可以从播放页手动搜索。
+        // 不适用的媒体类型不进入自动匹配；特别篇或季集信息缺失时仍可手动搜索。
         if (!DanmakuMatchRules.CanAutoMatch(item))
         {
-            DanmakuStatus = "特别篇或集号缺失时请手动搜索并选择弹幕库，避免串集。";
-            Log.Warn("danmaku", $"弹幕自动匹配未进行：特别篇或集号缺失（{DandanPlayMatching.Title(item)}，"
+            var unsupportedType = item.Type is not (EmbyItemType.Episode or EmbyItemType.Movie);
+            var reason = unsupportedType
+                ? "当前媒体类型不参与自动匹配"
+                : item.ParentIndexNumber == 0
+                    ? "特别篇不进行自动匹配"
+                    : "剧集季号或集号缺失，不进行自动匹配";
+            DanmakuStatus = unsupportedType
+                ? "当前媒体类型不参与自动匹配，可打开弹幕面板手动搜索。"
+                : "特别篇或季集信息缺失时请手动搜索并选择弹幕库，避免串集。";
+            Log.Info("danmaku", $"弹幕自动匹配未进行：{reason}（{DandanPlayMatching.Title(item)}，"
                 + $"类型 {item.Type}，季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}，"
                 + $"集 {item.IndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}）；请手动搜索");
-            if (DanmakuShown) ShowDanmakuMatchFailureNotice("弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
+            if (!unsupportedType && DanmakuShown)
+                ShowDanmakuMatchFailureNotice("弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
             return;
         }
         if (!DanmakuAvailable) return;

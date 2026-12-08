@@ -237,8 +237,10 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         }));
         foreach (var type in new[] { EmbyItemType.Video, EmbyItemType.MusicVideo, EmbyItemType.Trailer, EmbyItemType.Audio })
         {
-            Test($"DM-019 非目标媒体类型 {type} 不发自动匹配请求", () => Run(async (vm, transport) =>
+            Test($"DM-019 非目标媒体类型 {type} 跳过自动匹配且不提示失败", () => Run(async (vm, transport) =>
             {
+                vm.Settings.Danmaku.Show = true;
+                using var log = new CapturedLog();
                 var item = new EmbyItem { Id = "standalone", Name = "独立视频", Type = type, ProductionYear = 2025 };
                 vm.SwitchForFixture(item);
                 await vm.MatchForFixture(item).WaitAsync(Deadline);
@@ -246,6 +248,9 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 Assert.Equal(0, transport.Calls.Count);
                 Assert.Null(vm.CustomEpisode);
                 Assert.Null(vm.DandanEpisode);
+                Assert.Equal(0, vm.MatchNotices.Count);
+                Assert.Contains("不参与自动匹配", vm.DanmakuStatus);
+                Assert.Contains($"类型 {type}", log.Single("danmaku", "自动匹配未进行").Message);
             }));
         }
     }
