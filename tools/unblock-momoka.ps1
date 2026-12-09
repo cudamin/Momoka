@@ -118,15 +118,16 @@ function Test-MomokaProduct {
     }
 }
 
-function Get-Motw {
+function Get-MotwState {
     param([string]$FullName)
     try {
         $streams = Get-Item -LiteralPath $FullName -Stream * -ErrorAction Stop
-        if ($streams | Where-Object { $_.Stream -eq 'Zone.Identifier' }) {
-            return ((Get-Content -LiteralPath $FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue) -join ' ')
-        }
-    } catch { }
-    return $null
+        # 空流同样存在；判定是否解除只需要流名称。
+        if ($streams | Where-Object { $_.Stream -eq 'Zone.Identifier' }) { return 'Present' }
+        return 'Missing'
+    } catch {
+        return 'Unknown'
+    }
 }
 
 $candidates = [System.Collections.Generic.List[object]]::new()
@@ -135,7 +136,7 @@ foreach ($root in $existing) {
         Where-Object { $_.Name -match $namePattern } |
         ForEach-Object {
             if (-not (Test-MomokaProduct -FullName $_.FullName -Extension $_.Extension)) { return }
-            $motw = Get-Motw -FullName $_.FullName
+            $motw = Get-MotwState -FullName $_.FullName
             $sig = '（压缩包，不看签名）'
             if ($ShowSignature -and $_.Extension -ne '.zip') {
                 try { $sig = (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status.ToString() } catch { $sig = '读不出来' }
@@ -144,7 +145,7 @@ foreach ($root in $existing) {
                 FullName = $_.FullName
                 Time     = $_.LastWriteTime
                 SizeMB   = [math]::Round($_.Length / 1MB, 1)
-                Motw     = [bool]$motw
+                Motw     = $motw
                 Sig      = $sig
             })
         }
@@ -155,24 +156,28 @@ if ($candidates.Count -eq 0) {
     return
 }
 
-$locked = @($candidates | Where-Object { $_.Motw } | Sort-Object FullName)
+$locked = @($candidates | Where-Object { $_.Motw -eq 'Present' } | Sort-Object FullName)
+$unknown = @($candidates | Where-Object { $_.Motw -eq 'Unknown' } | Sort-Object FullName)
 
 Write-Output ("找到 Momoka 可执行文件 {0} 个，其中带「来自互联网」标记的 {1} 个：" -f $candidates.Count, $locked.Count)
 foreach ($item in $locked) {
     Write-Output ("  [带标记] {0}  {1} MB  {2}" -f $item.Time, $item.SizeMB, $item.FullName)
     if ($ShowSignature) { Write-Output ("           签名：{0}" -f $item.Sig) }
 }
-if ($locked.Count -eq 0) {
-    Write-Output '  （没有）—— 这台机器上已经没有会被 SmartScreen 评估的 Momoka 文件了。'
+if ($locked.Count -eq 0) { Write-Output '  （未发现带标记的文件）' }
+foreach ($item in $unknown) {
+    Write-Output ("  [读取标记失败] {0}" -f $item.FullName)
 }
 Write-Output ''
 
 if (-not $Apply) {
     Write-Output '以上只是清点，没有改动任何文件。要真摘掉标记，重跑并加上 -Apply。'
+    if ($unknown.Count -gt 0) { exit 1 }
     return
 }
 
 if ($locked.Count -eq 0) {
+    if ($unknown.Count -gt 0) { exit 1 }
     Write-Output '没有需要摘标记的文件，什么都没动。'
     return
 }
@@ -183,24 +188,25 @@ if ($locked.Count -eq 0) {
 # 所以两条路都走一遍，再**读回真实状态**判断成败，而不是相信命令的返回值。
 $done = 0
 foreach ($item in $locked) {
-    $removed = $false
     try {
         Unblock-File -LiteralPath $item.FullName -ErrorAction SilentlyContinue
     } catch { }
-    if (-not (Get-Motw -FullName $item.FullName)) { $removed = $true }
+    $state = Get-MotwState -FullName $item.FullName
 
-    if (-not $removed) {
+    if ($state -eq 'Present') {
         # 第二条路：直接删掉那个备用数据流。Unblock-File 走的是同一个东西，
         # 但在它被拦下的环境里这一条有时能过。
         try {
             Remove-Item -LiteralPath "$($item.FullName):Zone.Identifier" -Force -ErrorAction Stop
         } catch { }
-        if (-not (Get-Motw -FullName $item.FullName)) { $removed = $true }
+        $state = Get-MotwState -FullName $item.FullName
     }
 
-    if ($removed) {
+    if ($state -eq 'Missing') {
         Write-Output ("  已解除锁定：{0}" -f $item.FullName)
         $done++
+    } elseif ($state -eq 'Unknown') {
+        Write-Output ("  失败：无法确认标记是否已移除 —— {0}" -f $item.FullName)
     } else {
         Write-Output ("  失败：标记还在 —— {0}" -f $item.FullName)
     }
@@ -209,14 +215,7 @@ foreach ($item in $locked) {
 Write-Output ''
 Write-Output ("共处理 {0} 个文件，成功 {1} 个。" -f $locked.Count, $done)
 
-if ($done -lt $locked.Count) {
-    Write-Output ''
-    Write-Output '有文件没改成。最常见的原因是当前终端跑在受限沙箱里：它对这个目录的写入会被'
-    Write-Output '静默忽略（不报错，也不生效）。换一个普通 PowerShell 窗口重跑同一条命令即可：'
-    Write-Output ''
-    Write-Output ("    powershell -NoProfile -File `"{0}`" -Apply" -f $PSCommandPath)
-    Write-Output ''
+if ($done -lt $locked.Count -or $unknown.Count -gt 0) {
+    Write-Output '有文件未完成核对或解除。检查文件路径和访问权限后，可按原参数重试。'
     exit 1
-} else {
-    Write-Output '再双击一次被拦的那个安装包试试：这次应当直接进安装向导，不再问「仍要运行」。'
 }
