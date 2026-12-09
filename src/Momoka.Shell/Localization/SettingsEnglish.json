@@ -449,7 +449,7 @@
   "使用所选字体的粗体。": "Use the selected font's bold weight.",
   "描边类型": "Outline style",
   "弹幕描边类型": "Danmaku outline style",
-  "描边、加粗黑边或右下方 45° 投影。": "An outline, heavy black outline, or down-right 45° shadow.",
+  "纯黑弹幕使用白边，其余颜色使用黑边。": "Pure black comments use a white outline. Other colors use a black outline.",
   "弹幕显示区域（%）": "Danmaku display area (%)",
   "25% 顶部四分之一、50% 半屏、75% 四分之三、100% 全屏。": "25%: top quarter; 50%: top half; 75%: top three quarters; 100%: full screen.",
   "同屏弹幕上限": "Maximum simultaneous danmaku",

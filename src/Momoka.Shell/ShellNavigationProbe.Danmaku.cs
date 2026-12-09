@@ -390,7 +390,10 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync($"player-danmaku-panel-bottom-{width}-screen.png");
             Call(panel, "OnRestoreAppearance", Get<Button>(panel, "RestoreAppearanceButton"), new RoutedEventArgs());
             Require(fixture.Settings.Danmaku.Enabled && fixture.Settings.Danmaku.BlockedWords == "测试屏蔽词"
-                && fixture.Settings.Danmaku.Opacity == 70 && !fixture.Settings.Danmaku.Bold && fixture.Settings.Danmaku.ScaleWithWindow,
+                && opacity.Value == 80 && fixture.Settings.Danmaku.Opacity == 80
+                && (string?)Get<ComboBox>(panel, "FontFamilyBox").SelectedItem == "Microsoft YaHei Semibold"
+                && Get<ComboBox>(panel, "BorderStyleBox").SelectedIndex == 1
+                && !fixture.Settings.Danmaku.Bold && fixture.Settings.Danmaku.ScaleWithWindow,
                 "恢复外观没有复位，或清空了启用/屏蔽词");
             opacity.Value = 45;
             Field(vm, "_generation", 1);

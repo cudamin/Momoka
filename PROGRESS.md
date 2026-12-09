@@ -1,3 +1,23 @@
+## 2026-12-09 集成弹幕面板滚动条贴右（批次 234）
+
+- `b4215eb` 去掉集成弹层右侧 16 DIP 的额外缩进。原生滚动条与内容之间保留操作空间，面板按宽度自动换行，关闭横向滚动。
+- 从播放页按钮打开匿名浮层。改前新增断言在 1100 DIP 窗口失败，滚动条距右缘 18 DIP，正文右侧预留 37 DIP。修复后 1100×720 和 360×500 DIP 两档分别实测为 2 DIP 和 21 DIP，均可滚到底。主屏播放分区 9/11，无新增红。既有失败分别为返回主页超时、跳过按钮探针读取已退役字段抛出空引用。
+- 分支 Shell x64、页面契约和架构 Release 构建均为 0 警告、0 错误，页面契约 477/477，架构 7/7。`tools/probe-gate.ps1 -Section playback -CopyScreenshots -Exe <本树 Release Momoka.exe> -Baseline <改前 shell-probe.json>` 的原始报告、实屏截图和量测见 `artifacts/danmaku-web-outline-20261209/danmaku-scroll-edge`。
+
+## 2026-12-09 集成弹幕面板自动换行与外观默认值（批次 233）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/952f/Momoka`，分支 `codex/danmaku-web-outline`，改前体验件对应 `4d11b52`。默认值与换行布局分别由 `da5f405`、`c9c9103` 合入本地 master。保留原有纵向间距。单一来源名称和弹幕库标题同行，显示及类型复选项按可用宽度换行，季集仍等分同行，首播日期独占下一行。原生浮层外壳关闭滚动，面板内部只纵向滚动。
+- 设置与渲染器对新建、缺字段和恢复外观使用 80%、Microsoft YaHei Semibold、重墨。显式有效旧值继续读取。本机 libass 使用 DirectWrite 解析命中已安装的 600 字重。默认值旧实现弹幕定向 100/106、Lua 104/106，更新后 106/106、106/106；Lua 含性能 114/114，晚启动 1/1，uosc 86/86。Shell x64、主测试和页面契约 Release 构建均 0 警告和 0 错误。旧弹幕面板使页面契约新增断言失败，当前页面契约 477/477，架构 7/7。日志在 `artifacts/danmaku-web-outline-20261209/danmaku-panel-defaults` 和 `artifacts/danmaku-web-outline-20261209/danmaku-panel-layout`。
+- `tools/probe-gate.ps1 -Section playback -CopyScreenshots -Exe <本树 Release Momoka.exe> -Baseline <改前 shell-probe.json>` 从播放页按钮打开实际浮层。主屏 1100×720 和 360×500 DIP 检查边界、正常复选项并排、窄窗长文案换行和尾部按钮可达。面板恢复外观及两个搜索来源回归通过。报告在 `artifacts/danmaku-web-outline-20261209/danmaku-panel-layout/playback-final`，证据包括 `player-danmaku-flyout-360-screen.png` 和 `player-danmaku-flyout-display-screen.png`。分区 9/11，无新增红。改前体验件的同分区报告 `artifacts/danmaku-web-outline-20261209/probes/20261209-173701-playback` 同样复现返回主页超时和跳过按钮探针读取已退役字段引起的空引用。
+- `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕描边` 通过发布校验，桌面快捷方式和随包脚本回读见 `artifacts/danmaku-web-outline-20261209/danmaku-panel-layout/published-asset.json`。本轮实窗弹幕面板使用匿名夹具，跨屏 DPI、读屏、真实服务器播放与合并后统一验证待补。
+
+## 2026-12-09 B 站网页风格弹幕描边（批次 232）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/952f/Momoka`，分支 `codex/danmaku-web-outline`，基线 `a3198cb`，功能提交 `4d11b52` 已合入本地 master。按 B 站桌面视频页公开构建的三种文字阴影调校内置播放器。新配置和恢复外观默认选重墨，显式保存的档位仍按原编号读取。设置页中英文说明同步白边／黑边规则。三档共用旧常规描边的轨道间距和滚动测宽。
+- 复现对照 `artifacts/danmaku-web-outline-20261209/danmaku-border-checks`。旧脚本无软边、纯黑字无白边、投影偏移随尺寸变化。原生离屏合成用同一匿名灰底素材、同一文字，与 Chromium 按网页 CSS 参数的输出比较。70% 不透明度的 20 项断言从旧版 6/20 到终版 20/20，另采 10% 和 100% 两档。`outline-comparison-final.png`、`final-70/results.json` 和 `pixels-final.log` 为终版证据。四万条同负载调整十次布局，旧版与终版各只重建一次，接纳排入 3570 条相同，单次 Lua CPU 采样 14 ms 与 13 ms。
+- Shell x64、主测试与专项 Release 构建 0 警告、0 错误。弹幕定向 105/105，弹幕 C# 性能专项 284/284，中英文定向 7/7，架构 7/7。随包 Lua 弹幕功能 106/106、含性能回归 114/114，真实计时器 6/6，晚启动 1/1。`publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕描边` 校验通过，回读快捷方式指向本树 `artifacts/publish/win-x64/Momoka.exe`，随包 Lua 摘要与像素报告一致。
+- 匿名素材实窗。集成 `--probe-composition` 通过弹幕三模式、显示和清除，后续尺寸诊断复现 `a3198cb` 的窗口边缘露底而退出 1。独占 `--probe-standalone-playback` 初版完整通过，终版首次被 Chrome 遮挡，第二次起始采样区检出白字而退出 1，清除核对通过。同一区域的原生离屏对照表明，旧版和终版在 0 秒均为零白像素，下一帧（0.033 秒，仍在探针的 0.15 秒容差内）均为 54 个白像素，清除后归零。实窗失败未留实际停帧位置，原轮次原因未确认。原始日志在 `standalone-playback-probe-reviewed*`、`composition-probe-reviewed`，停帧对照见 `paused-roi-comparison/results.json`。两条管线的完整实窗复验、真实服务器播放与合并后的统一验证待验。
+
 ## 2026-12-09 新增 Momoka 打包发布技能（已合入主树）
 
 - 技能提交 `bd3537c`，已合入本地 `master`（合入前 `8aeb242`）。主树技能正文保存在 `.claude/skills/momoka-release/`。

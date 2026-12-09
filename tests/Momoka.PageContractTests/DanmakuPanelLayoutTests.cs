@@ -3,11 +3,33 @@ using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
 
-/// <summary>集成弹幕面板 danmu_api 搜索区的排版契约：季、集同行（季前集后），首播日期独占下一行。</summary>
+/// <summary>集成弹幕面板的换行、滚动与搜索区排版契约。</summary>
 internal static class DanmakuPanelLayoutTests
 {
     internal static void Register()
     {
+        Test("R：集成弹幕面板按视口宽度换行并保留纵向滚动", () =>
+        {
+            var panel = PanelDocument();
+            var scroll = panel.Descendants().SingleOrDefault(element => Name(element) == "PanelScroll")
+                ?? throw new AssertionException("缺少弹幕面板的纵向视口");
+            Assert.Equal("ScrollViewer", scroll.Name.LocalName);
+            Assert.Equal("Disabled", (string?)scroll.Attribute("HorizontalScrollBarVisibility"));
+            Assert.Equal("Auto", (string?)scroll.Attribute("VerticalScrollBarVisibility"));
+
+            var display = scroll.Descendants().SingleOrDefault(element => Name(element) == "DisplayOptionsRow")
+                ?? throw new AssertionException("显示复选项仍然没有按可用宽度换行");
+            Assert.Equal("WrapRow", display.Name.LocalName);
+            Assert.True(display.Descendants().Any(element => Name(element) == "ScaleCheck")
+                && display.Descendants().Any(element => Name(element) == "SubtitleCheck"),
+                "两个显示复选项应在同一可换行区域");
+            var title = scroll.Descendants().SingleOrDefault(element => Name(element) == "SearchHeading")
+                ?? throw new AssertionException("缺少弹幕库标题");
+            Assert.True(title.Ancestors().Any(ancestor => ancestor.Name.LocalName == "WrapRow"
+                && ancestor.Descendants().Any(element => Name(element) == "SingleSourceLabel")),
+                "弹幕库标题和单一来源标识应随可用宽度换行");
+        });
+
         Test("R：集成弹幕面板季、集同行且首播日期单独一行", () =>
         {
             var grid = SeasonDateRow();
@@ -65,9 +87,11 @@ internal static class DanmakuPanelLayoutTests
 
     private static XElement SeasonDateRow()
     {
-        var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DanmakuPanel.xaml"));
-        return page.Descendants().Single(element => element.Name.LocalName == "Grid" && Name(element) == "SeasonDateRow");
+        return PanelDocument().Descendants().Single(element => element.Name.LocalName == "Grid" && Name(element) == "SeasonDateRow");
     }
+
+    private static XDocument PanelDocument() =>
+        XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "DanmakuPanel.xaml"));
 
     private static string? Name(XElement element) =>
         (string?)element.Attribute(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"));

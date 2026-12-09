@@ -6,6 +6,10 @@ namespace Momoka.Configuration;
 /// </summary>
 public sealed class DanmakuSettings
 {
+    private const double DefaultOpacity = 80;
+    private const string DefaultFontFamily = "Microsoft YaHei Semibold";
+    private const int DefaultBorderStyle = 1; // 重墨
+
     private readonly Lock _danmuApiTokenGate = new();
 
     public bool Enabled { get; set; }
@@ -54,7 +58,7 @@ public sealed class DanmakuSettings
 
     /// <summary>播放页的弹幕输入框；出厂关（2026-11-08 按当前设置抄成默认，此前是开）。</summary>
     public bool ShowInput { get; set; }
-    public double Opacity { get; set; } = 70;
+    public double Opacity { get; set; } = DefaultOpacity;
     public double FontSize { get; set; } = 36;
     public double Speed { get; set; } = 1;
     public double Area { get; set; } = 50;
@@ -63,9 +67,9 @@ public sealed class DanmakuSettings
     public bool AvoidSubtitles { get; set; }
     public bool PreventOverlap { get; set; } = true;
     public bool SpeedSyncPlayback { get; set; } = true;
-    public string FontFamily { get; set; } = "Microsoft YaHei";
+    public string FontFamily { get; set; } = DefaultFontFamily;
     public bool Bold { get; set; }
-    public int BorderStyle { get; set; }
+    public int BorderStyle { get; set; } = DefaultBorderStyle;
     public int DensityMode { get; set; }
     public bool Scroll { get; set; } = true;
     public bool Top { get; set; } = true;
@@ -83,15 +87,15 @@ public sealed class DanmakuSettings
         ProtectedDanmuApiToken = token[..Math.Min(token.Length, 8192)].Trim();
         var words = BlockedWords ?? "";
         BlockedWords = words[..Math.Min(words.Length, 4000)];
-        Opacity = Clamp(Opacity, 10, 100, 70);
+        Opacity = Clamp(Opacity, 10, 100, DefaultOpacity);
         FontSize = Clamp(FontSize, 20, 64, 36);
         Speed = Clamp(Speed, 0.5, 2, 1);
         Area = Clamp(Area, 25, 100, 50);
         Density = Math.Clamp(Density, 10, 100);
         var font = (FontFamily ?? "").Trim();
         FontFamily = font.Length is > 0 and <= 128 && !font.Any(character => char.IsControl(character) || character is '{' or '}' or '\\')
-            ? font : "Microsoft YaHei";
-        if (BorderStyle is < 0 or > 2) BorderStyle = 0;
+            ? font : DefaultFontFamily;
+        if (BorderStyle is < 0 or > 2) BorderStyle = DefaultBorderStyle;
         if (DensityMode is < 0 or > 2) DensityMode = 0;
     }
 

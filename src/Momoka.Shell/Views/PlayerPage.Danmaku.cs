@@ -99,7 +99,13 @@ public sealed partial class PlayerPage
         CloseDanmakuPanel();
         var panel = new DanmakuPanel();
         panel.Attach(ViewModel);
-        var flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.Top };
+        var flyout = new Flyout
+        {
+            Content = panel,
+            Placement = FlyoutPlacementMode.Top,
+            ShouldConstrainToRootBounds = true,
+            FlyoutPresenterStyle = (Style)Resources["PlayerDanmakuPresenterStyle"],
+        };
         _danmakuPanel = panel;
         _danmakuFlyout = flyout;
         flyout.Opened += (_, _) =>

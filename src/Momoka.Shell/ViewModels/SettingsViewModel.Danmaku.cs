@@ -113,7 +113,7 @@ public sealed partial class SettingsViewModel
                 displayRows.Add(DanmakuFont(settings));
                 displayRows.Add(Toggle("弹幕粗体", "使用所选字体的粗体。", () => settings.Bold, value => settings.Bold = value, after: ApplyDanmakuSettings));
                 displayRows.Add(Choice("弹幕描边类型", DanmakuBorderStyles, () => settings.BorderStyle, value => settings.BorderStyle = value,
-                    "描边、加粗黑边或右下方 45° 投影。", after: ApplyDanmakuSettings));
+                    "纯黑弹幕使用白边，其余颜色使用黑边。", after: ApplyDanmakuSettings));
                 displayRows.Add(Slider("弹幕显示区域（%）", 25, 100, 25, () => settings.Area, value => settings.Area = value,
                     "25% 顶部四分之一、50% 半屏、75% 四分之三、100% 全屏。", after: ApplyDanmakuSettings));
                 displayRows.Add(Slider("同屏弹幕上限", 10, 100, 10, () => settings.Density, value => settings.Density = (int)value,

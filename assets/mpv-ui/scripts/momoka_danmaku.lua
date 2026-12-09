@@ -7,9 +7,20 @@ overlay.z = -10 -- uosc/normal OSD stays above comments.
 local serial, loaded, transfer = 0, false, nil
 local highest_transfer = 0
 local comments, layout = {}, {}
-local options = {show = false, opacity = 70, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
+local default_opacity = 80
+local default_font_family = 'Microsoft YaHei Semibold'
+local default_border_style = 1 -- Heavy ink, also the Bilibili desktop player's default.
+-- Approximated with one ASS event per comment. See Bilibili npd.491.8e830665.js getShadow.
+-- These are physical pixels so resizing the OSD canvas does not thicken the edge.
+local border_styles = {
+    [0] = {border = 0.35, blur = 0.55, shadow = 0},
+    [1] = {border = 0.90, blur = 0.55, shadow = 0},
+    [2] = {border = 0.15, blur = 0.65, shadow = 1}
+}
+local text_padding = 11 -- Reserve the same width for all three soft edges.
+local options = {show = false, opacity = default_opacity, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
     scaleWithWindow = true, avoidSubtitles = false, preventOverlap = true, speedSyncPlayback = true,
-    fontFamily = 'Microsoft YaHei', bold = false, borderStyle = 0, densityMode = 0}
+    fontFamily = default_font_family, bold = false, borderStyle = default_border_style, densityMode = 0}
 local host_window_big, host_monitor_height, host_window_revision = false, nil, 0
 local native_monitor_height
 local width, height, physical_width = 1280, 720, 1280
@@ -68,9 +79,9 @@ local function escape(text)
 end
 
 local function font_family(value)
-    if type(value) ~= 'string' or #value > 256 or value:find('[\\{}%c]') then return 'Microsoft YaHei' end
+    if type(value) ~= 'string' or #value > 256 or value:find('[\\{}%c]') then return default_font_family end
     local trimmed = value:match('^%s*(.-)%s*$')
-    return trimmed ~= '' and trimmed or 'Microsoft YaHei'
+    return trimmed ~= '' and trimmed or default_font_family
 end
 
 local function font_size(canvas_height)
@@ -89,7 +100,7 @@ end
 local function font_extent(font)
     -- Emoji and fallback fonts can be taller than fs; leave room for their ink and bold strokes.
     -- Each lane is also clipped below so an exceptional font cannot draw into its neighbor.
-    return font * 1.4 + (options.borderStyle == 1 and 6 or 3)
+    return font * 1.4 + 3
 end
 
 local function subtitle_visible()
@@ -274,10 +285,7 @@ local function text_width(text, font)
     for character in text:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
         units = units + (#character == 1 and (character == ' ' and 0.5 or 1) or 1.1)
     end
-    -- The estimate intentionally includes bold and outline/shadow extents. Font families are
-    -- cache identities even when this conservative estimate happens to be identical.
-    local stroke = options.borderStyle == 1 and 6 or 3
-    return math.max(font, units * font * (options.bold and 1.1 or 1) + 8 + stroke)
+    return math.max(font, units * font * (options.bold and 1.1 or 1) + text_padding)
 end
 
 local function eligible(previous, start, comment_width, duration)
@@ -343,7 +351,7 @@ local function rebuild()
     local row_owners = {}
     local reuse = {scroll = 0, top = 0, bottom = 0}
     local allow_overlap = not options.preventOverlap or options.densityMode == 2
-    local measured_key = table.concat({tostring(font), options.fontFamily, tostring(options.bold), tostring(options.borderStyle)}, ':')
+    local measured_key = table.concat({tostring(font), options.fontFamily, tostring(options.bold)}, ':')
     local endings = {}
     for _, comment in ipairs(comments) do
         local media_start = comment.time + options.delay
@@ -498,9 +506,16 @@ render = function(force_resize)
     local transition = math.abs(font - planned_font) > 0.01 or math.abs(virtual_width - width) > 1
     local occupied = transition and options.preventOverlap and options.densityMode ~= 2 and {} or nil
     local motion = motion_time(position)
-    local border = options.borderStyle == 1 and 3 or options.borderStyle == 2 and 0 or 1.5
-    local shadow = options.borderStyle == 2 and 3 or 0
+    local style = border_styles[options.borderStyle]
+    local pixel = height / canvas_height
     local alpha = math.floor((100 - options.opacity) * 255 / 100 + 0.5)
+    local appearance = string.format('\\fn%s\\fs%.2f\\b%d\\bord%.3f\\blur%.3f\\shad%.3f\\q2\\alpha&H%02X&',
+        options.fontFamily, font, options.bold and 1 or 0, style.border * pixel, style.blur * pixel, style.shadow * pixel, alpha)
+    if style.shadow > 0 then
+        -- ASS blends the offset shadow under the letters. Soften it to match the browser's broader drop shadow.
+        local shadow_alpha = math.floor(255 - (255 - alpha) * 0.5 + 0.5)
+        appearance = appearance .. string.format('\\4a&H%02X&', shadow_alpha)
+    end
     for index = lower_bound(motion - maximum_duration), #layout do
         local entry = layout[index]
         if entry.start > motion then break end
@@ -508,8 +523,7 @@ render = function(force_resize)
         if elapsed >= 0 and elapsed < entry.duration and entry.row <= rows then
             -- The full schedule stays deferred, but visible lane geometry follows the new font now.
             -- Cached widths have a constant padding; scale only their text part until the rebuild.
-            local padding = 8 + (options.borderStyle == 1 and 6 or 3)
-            local entry_width = (entry.width - padding) * font / planned_font + padding
+            local entry_width = (entry.width - text_padding) * font / planned_font + text_padding
             local x = entry.mode == 1 and virtual_width - elapsed * (virtual_width + entry_width) / entry.duration or virtual_width / 2
             local left, right = entry.mode == 1 and x or x - entry_width / 2,
                 entry.mode == 1 and x + entry_width or x + entry_width / 2
@@ -521,10 +535,11 @@ render = function(force_resize)
                 local alignment = entry.mode == 1 and 7 or 8
                 local color = entry.color
                 local red, green, blue = math.floor(color / 65536), math.floor(color / 256) % 256, color % 256
+                local edge = color == 0 and 'FFFFFF' or '000000'
                 -- Clip to the selected area, including strokes/fallback glyphs with unusual metrics.
-                ass[#ass + 1] = string.format('{\\an%d\\pos(%.2f,%.2f)\\fn%s\\fs%.2f\\b%d\\bord%.1f\\shad%d\\q2\\clip(0,%.2f,%.2f,%.2f)\\alpha&H%02X&\\1c&H%02X%02X%02X&}%s',
-                    alignment, x, y, options.fontFamily, font, options.bold and 1 or 0, border, shadow,
-                    math.max(0, y - 4), virtual_width, math.min(planned_area, y + glyph_height), alpha, blue, green, red, entry.text)
+                ass[#ass + 1] = string.format('{\\an%d\\pos(%.2f,%.2f)%s\\clip(0,%.2f,%.2f,%.2f)\\1c&H%02X%02X%02X&\\3c&H%s&\\4c&H%s&}%s',
+                    alignment, x, y, appearance, math.max(0, y - 4), virtual_width, math.min(planned_area, y + glyph_height),
+                    blue, green, red, edge, edge, entry.text)
             end
         end
     end
@@ -601,13 +616,14 @@ mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
     reset(preserve_clock)
     highest_transfer = number
     transfer = tostring(id)
-    options = {show = value.show == true, opacity = clamp(value.opacity, 10, 100, 70),
+    options = {show = value.show == true, opacity = clamp(value.opacity, 10, 100, default_opacity),
         fontSize = clamp(value.fontSize, 20, 64, 36), speed = clamp(value.speed, 0.5, 2, 1),
         area = clamp(value.area, 25, 100, 50), density = math.floor(clamp(value.density, 10, 100, 40)),
         delay = clamp(value.delay, -300, 300, 0), scaleWithWindow = value.scaleWithWindow ~= false,
         avoidSubtitles = value.avoidSubtitles == true, preventOverlap = value.preventOverlap ~= false,
         speedSyncPlayback = value.speedSyncPlayback ~= false, fontFamily = font_family(value.fontFamily),
-        bold = value.bold == true, borderStyle = (value.borderStyle == 1 or value.borderStyle == 2) and value.borderStyle or 0,
+        bold = value.bold == true,
+        borderStyle = (value.borderStyle == 0 or value.borderStyle == 2) and value.borderStyle or default_border_style,
         densityMode = (value.densityMode == 1 or value.densityMode == 2) and value.densityMode or 0,
         preserveVideoSync = value.preserveVideoSync == true}
     update_host_window(value.windowFormBig == true, value.monitorHeight, value.windowRevision)

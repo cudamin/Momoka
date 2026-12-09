@@ -96,6 +96,7 @@ public sealed partial class DanmakuPanel : UserControl
         SessionMessage.Text = "播放或弹幕连接已切换，请重新打开面板。";
         SessionMessage.Visibility = Visibility.Visible;
         ShowToggle.Visibility = Visibility.Collapsed;
+        SearchHeadingRow.Visibility = Visibility.Collapsed;
         DandanSearchSection.Visibility = Visibility.Collapsed;
         CustomSearchSection.Visibility = Visibility.Collapsed;
         SettingsButton.Visibility = Visibility.Collapsed;
@@ -306,6 +307,11 @@ public sealed partial class DanmakuPanel : UserControl
     {
         var options = viewModel.DanmakuSearchSources();
         _searchSources = [.. options.Select(option => option.Source)];
+        var singleSource = options.Count == 1;
+        SearchHeadingRow.Visibility = options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SingleSourceLabel.Visibility = singleSource ? Visibility.Visible : Visibility.Collapsed;
+        SingleSourceLabel.Text = singleSource ? options[0].Label : "";
+        DandanSectionLabel.Visibility = CustomSectionLabel.Visibility = singleSource ? Visibility.Collapsed : Visibility.Visible;
         SearchButton.Content = "搜索弹弹play";
         CustomSearchButton.Content = "搜索danmu_api";
         UpdateSections();

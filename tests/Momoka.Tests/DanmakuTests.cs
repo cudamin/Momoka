@@ -42,6 +42,34 @@ internal static class DanmakuTests
             Assert.Equal(1d, restoredOptions.RootElement.GetProperty("speed").GetDouble());
         });
 
+        Test("弹幕：新建和旧配置缺字段使用80%、微软雅黑半粗和重墨", () =>
+        {
+            var missing = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
+            missing.Normalize();
+            foreach (var settings in new[] { new DanmakuSettings(), missing })
+            {
+                using var options = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0));
+                Assert.Equal(80d, options.RootElement.GetProperty("opacity").GetDouble());
+                Assert.Equal("Microsoft YaHei Semibold", options.RootElement.GetProperty("fontFamily").GetString());
+                Assert.False(options.RootElement.GetProperty("bold").GetBoolean());
+                Assert.Equal(1, options.RootElement.GetProperty("borderStyle").GetInt32());
+            }
+        });
+
+        Test("弹幕：显式保存的70%、常规微软雅黑和三种描边仍原样下发", () =>
+        {
+            for (var style = 0; style <= 2; style++)
+            {
+                var saved = JsonSerializer.Deserialize<DanmakuSettings>(
+                    $$"""{"Opacity":70,"FontFamily":"Microsoft YaHei","BorderStyle":{{style}}}""")!;
+                saved.Normalize();
+                using var options = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+                Assert.Equal(70d, options.RootElement.GetProperty("opacity").GetDouble());
+                Assert.Equal("Microsoft YaHei", options.RootElement.GetProperty("fontFamily").GetString());
+                Assert.Equal(style, options.RootElement.GetProperty("borderStyle").GetInt32());
+            }
+        });
+
         Test("弹幕：新增外观字段从旧配置补齐，非法字体和档位不能进入渲染", () =>
         {
             var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"FontFamily":"bad\\\\font{tag}","BorderStyle":99,"DensityMode":-1}""")!;
@@ -52,8 +80,8 @@ internal static class DanmakuTests
             Assert.True(json.GetProperty("PreventOverlap").GetBoolean());
             Assert.True(json.GetProperty("SpeedSyncPlayback").GetBoolean());
             Assert.True(json.GetProperty("ShowHeatmap").GetBoolean());
-            Assert.Equal("Microsoft YaHei", json.GetProperty("FontFamily").GetString());
-            Assert.Equal(0, json.GetProperty("BorderStyle").GetInt32());
+            Assert.Equal("Microsoft YaHei Semibold", json.GetProperty("FontFamily").GetString());
+            Assert.Equal(1, json.GetProperty("BorderStyle").GetInt32());
             Assert.Equal(0, json.GetProperty("DensityMode").GetInt32());
         });
 
@@ -114,7 +142,7 @@ internal static class DanmakuTests
 
         Test("弹幕：只恢复显示外观，来源、启用、匹配和屏蔽词不改变", () =>
         {
-            var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"Enabled":true,"Show":false,"Source":1,"DanmuApiBaseUrl":"http://127.0.0.1:9321","ProtectedDanmuApiToken":"cipher","AutoMatch":false,"BlockedWords":"spoiler","Opacity":20,"Bold":true,"FontFamily":"Arial","DensityMode":2}""")!;
+            var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"Enabled":true,"Show":false,"Source":1,"DanmuApiBaseUrl":"http://127.0.0.1:9321","ProtectedDanmuApiToken":"cipher","AutoMatch":false,"BlockedWords":"spoiler","Opacity":20,"Bold":true,"FontFamily":"Arial","BorderStyle":2,"DensityMode":2}""")!;
             var restore = typeof(DanmakuSettings).GetMethod("RestoreAppearance");
             Assert.True(restore is not null, "缺少仅恢复外观的操作");
             restore!.Invoke(settings, null);
@@ -125,9 +153,11 @@ internal static class DanmakuTests
             Assert.Equal("spoiler", settings.BlockedWords);
             Assert.Equal("http://127.0.0.1:9321", settings.DanmuApiBaseUrl);
             Assert.Equal("cipher", settings.ProtectedDanmuApiToken);
-            Assert.Equal(70d, settings.Opacity);
-            Assert.False(json.GetProperty("Bold").GetBoolean());
-            Assert.Equal("Microsoft YaHei", json.GetProperty("FontFamily").GetString());
+            using var options = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0));
+            Assert.Equal(80d, options.RootElement.GetProperty("opacity").GetDouble());
+            Assert.False(options.RootElement.GetProperty("bold").GetBoolean());
+            Assert.Equal("Microsoft YaHei Semibold", options.RootElement.GetProperty("fontFamily").GetString());
+            Assert.Equal(1, options.RootElement.GetProperty("borderStyle").GetInt32());
             Assert.Equal(0, json.GetProperty("DensityMode").GetInt32());
         });
 
@@ -170,7 +200,7 @@ internal static class DanmakuTests
             settings.Danmaku.Density = 1000;
             settings.Danmaku.BlockedWords = new string('字', 4500);
             SettingsMigration.Normalize(settings);
-            Assert.Equal(70d, settings.Danmaku.Opacity);
+            Assert.Equal(80d, settings.Danmaku.Opacity);
             Assert.Equal(36d, settings.Danmaku.FontSize);
             Assert.Equal(0.5, settings.Danmaku.Speed);
             Assert.Equal(100d, settings.Danmaku.Area);
@@ -208,7 +238,7 @@ internal static class DanmakuTests
             SettingsPreferences.Apply(live, new AppSettings());
             Assert.True(ReferenceEquals(reference, live.Danmaku));
             Assert.True(live.Danmaku.Enabled);
-            Assert.Equal(70d, live.Danmaku.Opacity);
+            Assert.Equal(80d, live.Danmaku.Opacity);
             Assert.False(live.Danmaku.ShowInput);
         });
 
@@ -1323,7 +1353,7 @@ internal static class DanmakuTests
             Assert.Equal(DanmakuSourceMode.DanmuApi, live.Danmaku.Source);
             Assert.Equal("http://127.0.0.1:9321", live.Danmaku.DanmuApiBaseUrl);
             Assert.Equal("cipher-token", live.Danmaku.ProtectedDanmuApiToken);
-            Assert.Equal(70d, live.Danmaku.Opacity);
+            Assert.Equal(80d, live.Danmaku.Opacity);
         });
 
         Test("弹幕：来源包含关系、发送能力与可用性", () =>

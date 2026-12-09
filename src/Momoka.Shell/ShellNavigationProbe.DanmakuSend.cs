@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Danmaku;
@@ -208,6 +209,8 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(settings.Danmaku.Show && input.Visibility == Visibility.Visible, "一键恢复未更新弹幕或输入栏");
             await SaveProbeScreenAsync($"player-danmaku-toggle-on-{width}-screen.png");
+            if (width is 1100 or 360)
+                await VerifyDanmakuFlyoutLayoutAsync(page, panelButton, width);
             layout.Add($"{width}: panel={Bounds(panelButton)}; toggle={Bounds(toggle)}; state={settings.Danmaku.Show}");
         }
 
@@ -284,6 +287,114 @@ internal sealed partial class ShellNavigationProbe
         {
             var point = element.TransformToVisual(page).TransformPoint(new Point());
             return new(point.X, point.Y, element.ActualWidth, element.ActualHeight);
+        }
+    }
+
+    private async Task VerifyDanmakuFlyoutLayoutAsync(PlayerPage page, Button panelButton, int width)
+    {
+        if (width == 360)
+        {
+            ResizeProbeClient(width, 500);
+            await LayoutAsync(page);
+        }
+        try
+        {
+            ((IInvokeProvider)new ButtonAutomationPeer(panelButton).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => Get<DanmakuPanel?>(page, "_danmakuPanel") is { IsLoaded: true });
+            var panel = Get<DanmakuPanel>(page, "_danmakuPanel");
+            await LayoutAsync(panel);
+            DependencyObject? parent = VisualTreeHelper.GetParent(panel);
+            while (parent is not null && parent is not FlyoutPresenter)
+                parent = VisualTreeHelper.GetParent(parent);
+            var presenter = parent as FlyoutPresenter ?? throw new InvalidOperationException("没有找到弹幕浮层外壳");
+            Require(ScrollViewer.GetHorizontalScrollMode(presenter) == ScrollMode.Disabled
+                && ScrollViewer.GetHorizontalScrollBarVisibility(presenter) == ScrollBarVisibility.Disabled
+                && ScrollViewer.GetVerticalScrollMode(presenter) == ScrollMode.Disabled
+                && ScrollViewer.GetVerticalScrollBarVisibility(presenter) == ScrollBarVisibility.Disabled,
+                $"{width}：弹幕浮层外壳抢占了滚动");
+            var surface = Bounds(presenter, _root);
+            Require(surface.Left >= -1 && surface.Right <= _root.ActualWidth + 1
+                && surface.Top >= -1 && surface.Bottom <= _root.ActualHeight + 1,
+                $"{width}：弹幕浮层越出播放窗口 {surface}");
+
+            var scroll = Get<ScrollViewer>(panel, "PanelScroll");
+            Require(scroll.HorizontalScrollMode == ScrollMode.Disabled
+                && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled
+                && scroll.ViewportWidth > 0 && scroll.ViewportHeight > 0 && scroll.ScrollableHeight > 1,
+                $"{width}：弹幕面板缺少有限视口或纵向滚动范围");
+            await ScrollProbeAsync(scroll, 0);
+            var bar = Descendants(scroll).OfType<ScrollBar>()
+                .SingleOrDefault(candidate => candidate.Name == "VerticalScrollBar" && BelongsTo(candidate, scroll))
+                ?? throw new InvalidOperationException($"{width}：弹幕面板未找到自己的原生纵向滚动条");
+            var content = scroll.Content as FrameworkElement
+                ?? throw new InvalidOperationException($"{width}：弹幕面板没有可测量的正文");
+            var barBounds = Bounds(bar, presenter);
+            var contentBounds = Bounds(content, presenter);
+            var pixel = 1 / (panel.XamlRoot?.RasterizationScale ?? 1);
+            var barInset = presenter.ActualWidth - barBounds.Right;
+            var contentInset = presenter.ActualWidth - contentBounds.Right;
+            var reading = $"{width} DIP：浮层宽={presenter.ActualWidth:0.00}，滚动条={barBounds}，正文={contentBounds}，"
+                + $"滚动条右距={barInset:0.00}，正文右距={contentInset:0.00}，视口宽={scroll.ViewportWidth:0.00}";
+            File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, $"danmaku-flyout-scroll-lane-{width}.txt"), reading);
+            Require(bar.Visibility == Visibility.Visible && barBounds.Width > 0 && barBounds.Height > 0
+                && barInset >= -pixel && barInset <= 3 + pixel, $"原生纵向滚动条未贴到弹层右侧：{reading}");
+            Require(contentBounds.Width > 0 && contentBounds.Right <= barBounds.Left + pixel && contentInset <= 28 + pixel,
+                $"弹幕正文未用足可用宽度或压住滚动条：{reading}");
+            var row = Get<WrapRow>(panel, "DisplayOptionsRow");
+            var scale = Get<CheckBox>(panel, "ScaleCheck");
+            var subtitle = Get<CheckBox>(panel, "SubtitleCheck");
+            var source = Get<TextBlock>(panel, "SingleSourceLabel");
+            Require(source.Visibility == Visibility.Visible && source.Text == "弹弹play"
+                && Get<TextBlock>(panel, "DandanSectionLabel").Visibility == Visibility.Collapsed,
+                "单一来源没有和弹幕库标题合为一组");
+            await SaveProbeScreenAsync($"player-danmaku-flyout-{width}-screen.png", PopupContaining(presenter));
+
+            var originalHeight = scale.ActualHeight;
+            if (width == 360)
+                scale.Content = "弹幕随窗口缩放，" + new string('幕', 70);
+            await LayoutAsync(row);
+            var first = Bounds(scale, row);
+            var second = Bounds(subtitle, row);
+            Require(first.Width > 0 && second.Width > 0 && first.Right <= row.ActualWidth + 1
+                && second.Right <= row.ActualWidth + 1, $"{width}：显示选项越过可用宽度");
+            Require(width == 1100
+                    ? second.Left >= first.Right + row.Spacing - 1 && second.Top < first.Bottom - 1
+                    : first.Height > originalHeight && second.Top >= first.Bottom + row.RowSpacing - 1,
+                $"{width}：显示选项没有按可用空间排布，第一项 {first}，第二项 {second}");
+            if (width == 1100)
+            {
+                row.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.2 });
+                await UntilAsync(() => Bounds(row, scroll).Top >= -1 && Bounds(row, scroll).Bottom <= scroll.ViewportHeight + 1);
+                await SaveProbeScreenAsync("player-danmaku-flyout-display-screen.png", PopupContaining(presenter));
+            }
+
+            var footer = Get<Button>(panel, "SettingsButton");
+            footer.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 });
+            await UntilAsync(() => scroll.VerticalOffset > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 1);
+            var footerBounds = Bounds(footer, scroll);
+            Require(footerBounds.Top >= -1 && footerBounds.Bottom <= scroll.ViewportHeight + 1,
+                $"{width}：滚到底后设置按钮仍未完整进入视口 {footerBounds}");
+            Require(scroll.ScrollableWidth < 1 && Math.Abs(scroll.HorizontalOffset) < 1,
+                $"{width}：定位底部按钮后出现横向滚动或位移");
+        }
+        finally
+        {
+            Call(page, "CloseDanmakuPanel");
+            if (width == 360)
+            {
+                ResizeProbeClient(width, 720);
+                await LayoutAsync(page);
+            }
+        }
+
+        static Rect Bounds(FrameworkElement element, UIElement relativeTo) =>
+            element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+        static bool BelongsTo(ScrollBar bar, ScrollViewer scroll)
+        {
+            for (var ancestor = VisualTreeHelper.GetParent(bar); ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
+                if (ancestor is ScrollViewer owner) return ReferenceEquals(owner, scroll);
+            return false;
         }
     }
 

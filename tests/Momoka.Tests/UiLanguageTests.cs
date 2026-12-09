@@ -80,6 +80,8 @@ internal static class UiLanguageTests
             {
                 UiText.Language = UiLanguages.English;
                 Assert.Equal("Interface language", UiText.Translate("界面语言"));
+                Assert.Equal("Pure black comments use a white outline. Other colors use a black outline.",
+                    UiText.Translate("纯黑弹幕使用白边，其余颜色使用黑边。"));
                 Assert.Equal("English", UiText.Translate("English"));
                 Assert.Equal("用户自定义电影名称甲", UiText.Translate("用户自定义电影名称甲"));
                 Assert.Equal("Interface language\nmpv-option=auto", UiText.Translate("界面语言\nmpv-option=auto"));
