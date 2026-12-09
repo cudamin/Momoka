@@ -488,6 +488,7 @@ public sealed partial class PlayerPage
     {
         // 记下这一档：SyncChromeScale 拿它比「档位变了没有」。
         _chromeBig = fullscreen;
+        if (Attached) ViewModel.SetDanmakuWindowForm(fullscreen, _window?.MonitorSize().Height ?? 0);
         RefreshBackShortcutHint();
 
         // 与标题簇同一批的还有五处（2026-09-28 起逐批并档，更晚「复刻独占模式的控件放大策略到集成模式」

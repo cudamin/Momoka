@@ -37,13 +37,14 @@ internal static class DanmakuMotionProbe
             || video.Width <= 0 || video.Height <= 0 || video.X + video.Width > client.Width
             || video.Y + video.Height > client.Height)
             throw new InvalidOperationException("弹幕运动探针的视频表面不在实际客户区内");
-        var inset = Math.Max(2, (int)Math.Ceiling(video.Height * 4d / 720));
-        // Fixed anonymous font36/default border: glyph=36*1.4+3, line=glyph+8.
-        // Populate two lanes and capture only lane two, below the native caption buttons.
-        const double glyphHeight = 36 * 1.4 + 3;
-        const double secondLineY = 8 + glyphHeight + 8;
-        var captureTop = (int)Math.Ceiling((secondLineY - 4) * video.Height / 720);
-        var captureBottom = (int)Math.Floor((secondLineY + glyphHeight) * video.Height / 720);
+        const int fontSize = 36;
+        var canvasScale = video.Height / 720d;
+        var inset = Math.Max(2, (int)Math.Ceiling(4 * canvasScale));
+        // The fixture sets a physical pixel font. The renderer scales lane padding in ASS coordinates.
+        var glyphHeight = fontSize * 1.4 + 3 * canvasScale;
+        var secondLineY = 16 * canvasScale + glyphHeight;
+        var captureTop = (int)Math.Ceiling(secondLineY - 4 * canvasScale);
+        var captureBottom = (int)Math.Floor(secondLineY + glyphHeight);
         var capture = new Rectangle(video.X + inset, video.Y + captureTop, video.Width - inset * 2,
             captureBottom - captureTop);
         if (capture.Width <= 0 || capture.Height <= 0) throw new InvalidOperationException("弹幕运动采样区域为空");
@@ -76,9 +77,10 @@ internal static class DanmakuMotionProbe
                 {
                     show = true,
                     opacity = 100,
-                    fontSize = 36,
+                    fontSize,
+                    scaleWithWindow = false,
                     speed = 1,
-                    area = 25,
+                    area = 100,
                     density = 10,
                     borderStyle = 0,
                     preventOverlap = true
@@ -197,7 +199,7 @@ internal static class DanmakuMotionProbe
                 started,
                 ended,
                 capture_lane = 2,
-                fixture_font_size = 36,
+                fixture_font_size = fontSize,
                 fixture_comment_count = 2,
                 media_started_seconds = mediaStarted,
                 media_ended_seconds = mediaEnded,

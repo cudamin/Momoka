@@ -6,9 +6,16 @@ end
 local function require_true(value, message) if not value then error(message or 'assertion failed') end end
 local function fire(name) for _, callback in ipairs(fixture_events[name] or {}) do callback({event = name}) end end
 local function call(name, ...) fixture_messages[name](...) end
+local function change_property(name, value)
+    fixture_properties[name] = value
+    local observer = fixture_observers[name]
+    require_true(type(observer) == 'function', 'property is not observed: ' .. name)
+    observer(name, value)
+end
 local function restart()
     fixture_clock = 0
-    fixture_properties = {pause = false, ['time-pos'] = 0}
+    fixture_properties = {pause = false, fullscreen = false, ['window-maximized'] = false, ['time-pos'] = 0}
+    host_window_big, host_monitor_height, host_window_revision, native_monitor_height = false, nil, 0, nil
     fixture_canvas = {1280, 720}
     fixture_commands = {}
     fire('start-file'); fire('file-loaded')
@@ -117,8 +124,8 @@ check('roomy region keeps the fixed lanes at a fifth and scrolling lanes in the 
     for index = 1, 100 do entries[#entries + 1] = comment(0, '顶部' .. index, 5) end
     for index = 1, 100 do entries[#entries + 1] = comment(index * 0.01, '滚动' .. index, 1) end
     for index = 1, 100 do entries[#entries + 1] = comment(0, '底部' .. index, 4) end
-    load(entries, {show = true, fontSize = 36, area = 100, density = 100})
-    -- 默认 36 号字、满屏高是 11 行：顶/底各 floor(11/5)=2 行，滚动占中间 3..9 行。
+    load(entries, {show = true, fontSize = 36, area = 100, density = 100, scaleWithWindow = false})
+    -- 固定 36 像素、满屏高是 11 行：顶/底各 floor(11/5)=2 行，滚动占中间 3..9 行。
     local top, scroll_low, scroll_high, bottom = 0, math.huge, 0, math.huge
     for _, entry in ipairs(layout) do
         if entry.mode == 5 then top = math.max(top, entry.row)
@@ -299,16 +306,90 @@ check('window scaling can be disabled without stretching fixed pixel text', func
     fixture_canvas = {320, 180}; fire('seek')
     require_true(math.abs(visual_font_pixels() - 36) < 0.02, 'fixed pixel font shrank in a tiny window')
 end)
-check('default text stays fixed in enlarged windows and follows Bilibili small-window scaling', function()
-    restart(); load({comment(0, '小窗字号')}, {show = true})
+check('2K reference font size stays the same in ordinary and fullscreen windows', function()
+    restart(); load({comment(0, '2K基准字号')}, {show = true})
+    fixture_canvas = {2560, 1440}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, '2K window differs from the calibrated font size')
     fixture_canvas = {1920, 1080}; fire('seek')
-    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'enlarged window changed the default font')
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, '1080p canvas on the 2K screen changed the font')
     fixture_canvas = {640, 360}; fire('seek')
-    require_true(math.abs(visual_font_pixels() - 22.8667) < 0.03, 'small window did not use the web scale')
-    fixture_canvas = {320, 180}; fire('seek')
-    require_true(math.abs(visual_font_pixels() - 21.3333) < 0.03, 'tiny window did not use the minimum web scale')
-    fixture_canvas = {1280, 720}; fire('seek')
-    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'restored window did not restore the default font')
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'ordinary window was mistaken for a tiny window')
+    fixture_canvas = {2560, 1440}
+    change_property('fullscreen', true)
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, '2K fullscreen changed the reference font size')
+end)
+check('paused native window scales with the display it actually moves to', function()
+    restart(); fixture_properties.pause = true
+    change_property('display-height', 1080)
+    load({comment(0, '原生跨屏', 5)}, {show = true, monitorHeight = 0, windowRevision = 0})
+    require_true(math.abs(visual_font_pixels() - 24.75) < 0.03, '1080p monitor did not set its own pixel font')
+    fixture_canvas = {1920, 1080}
+    change_property('fullscreen', true)
+    require_true(math.abs(visual_font_pixels() - 24.75) < 0.03, '1080p fullscreen changed the font')
+    fixture_canvas = {1280, 720}
+    change_property('fullscreen', false)
+    change_property('display-height', 2160)
+    require_true(math.abs(visual_font_pixels() - 49.5) < 0.03, '4K monitor did not update the paused window')
+    change_property('display-height', nil)
+    require_true(math.abs(visual_font_pixels() - 49.5) < 0.03, 'unavailable monitor height discarded the last reading')
+    change_property('display-height', 1440)
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'returning to 2K did not restore the reference font')
+end)
+check('only tiny windowed canvases shrink, while fullscreen keeps the reference size', function()
+    restart(); load({comment(0, '全屏字号')}, {show = true})
+    fixture_canvas = {1280, 600}
+    change_property('fullscreen', true)
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'fullscreen changed the selected physical font size')
+    fixture_canvas = {640, 180}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'low-resolution fullscreen was mistaken for a small window')
+    change_property('fullscreen', false)
+    require_true(math.abs(visual_font_pixels() - 33 * 16 / 27) < 0.03, 'tiny window did not shrink to its minimum')
+    fixture_canvas = {640, 313}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 33 * 313 / 314) < 0.03, 'tiny-window scaling was discontinuous at its upper boundary')
+    fixture_canvas = {640, 314}; fire('seek')
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'normal-size window did not recover the selected font size')
+end)
+check('invalid monitor heights are ignored and disabled window scaling remains fixed', function()
+    restart(); load({comment(0, '固定字号')}, {show = true, scaleWithWindow = false, fontSize = 36})
+    fixture_canvas = {2560, 1440}; fire('seek')
+    change_property('display-height', 0)
+    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'invalid monitor height changed the font')
+    change_property('display-height', 2160)
+    require_true(math.abs(visual_font_pixels() - 36) < 0.03, 'disabled scaling changed the fixed pixel font')
+end)
+check('integrated fullscreen state disables small-window scaling and restores it on exit', function()
+    restart(); fixture_canvas = {640, 180}
+    load({comment(0, '集成全屏字号')}, {show = true, windowFormBig = true, monitorHeight = 1440, windowRevision = 1})
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'initial fullscreen state was missing from the danmaku transfer')
+    call('momoka-danmaku-window-form', 'no', '1440', '2')
+    require_true(math.abs(visual_font_pixels() - 33 * 16 / 27) < 0.03, 'integrated tiny-window state did not shrink')
+    call('momoka-danmaku-window-form', 'yes', '1080', '3')
+    require_true(math.abs(visual_font_pixels() - 24.75) < 0.03, 'integrated fullscreen on a 1080p monitor used the wrong font')
+    call('momoka-danmaku-window-form', 'no', '1440', '4')
+    require_true(math.abs(visual_font_pixels() - 33 * 16 / 27) < 0.03, 'integrated tiny-window state failed to restore scaling a second time')
+end)
+check('older host messages cannot roll back the current fullscreen or display size', function()
+    restart(); fixture_canvas = {640, 180}
+    load({comment(0, '集成起播')}, {show = true, windowFormBig = false, monitorHeight = 1440, windowRevision = 1})
+    call('momoka-danmaku-window-form', 'yes', '2160', '4')
+    change_property('display-height', 1080)
+    call('momoka-danmaku-window-form', 'no', '1080', '3')
+    call('momoka-danmaku-window-form', 'no', '1', '5')
+    load({comment(0, '迟到配置')}, {show = true, windowFormBig = false, monitorHeight = 1080, windowRevision = 2}, 2)
+    require_true(math.abs(visual_font_pixels() - 49.5) < 0.03, 'stale window state replaced the latest host resolution and fullscreen')
+    call('momoka-danmaku-window-form', 'yes', '1080', '5')
+    require_true(math.abs(visual_font_pixels() - 24.75) < 0.03, 'invalid height should not consume the next revision')
+    fire('start-file'); fire('file-loaded')
+    load({comment(0, '同窗换片')}, {show = true, windowFormBig = true, monitorHeight = 2160, windowRevision = 4})
+    require_true(math.abs(visual_font_pixels() - 24.75) < 0.03, 'same-window load reset the latest display ownership')
+end)
+check('maximized mpv window keeps the selected font size at low canvas height', function()
+    restart(); load({comment(0, '最大化字号')}, {show = true})
+    fixture_canvas = {640, 180}
+    change_property('window-maximized', true)
+    require_true(math.abs(visual_font_pixels() - 33) < 0.03, 'maximized mpv window was mistaken for a small window')
+    change_property('window-maximized', false)
+    require_true(math.abs(visual_font_pixels() - 33 * 16 / 27) < 0.03, 'restoring a tiny mpv window did not restore scaling')
 end)
 check('default scroll duration follows Bilibili viewport speed curve', function()
     -- Use fixed ASS widths so this test isolates the official viewport formula and
@@ -634,12 +715,6 @@ check('same-file clear and replacement preserve compensated time while old data 
     load({comment(0,'替换来源')}, {show=true,speedSyncPlayback=false}, 3)
     require_true(math.abs(visible_x()-before)<0.01, 'same-file clear rewinds playback-rate history')
 end)
-local function change_property(name, value)
-    fixture_properties[name] = value
-    local observer = fixture_observers[name]
-    require_true(type(observer) == 'function', 'property is not observed: ' .. name)
-    observer(name, value)
-end
 local function exact_scroll_x(position)
     local entry = layout[1]
     return overlay.res_x - (motion_time(position) - entry.start) * (overlay.res_x + entry.width) / entry.duration

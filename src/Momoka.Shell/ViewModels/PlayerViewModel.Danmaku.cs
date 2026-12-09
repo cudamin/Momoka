@@ -14,6 +14,10 @@ namespace Momoka.Shell.ViewModels;
 
 public sealed partial class PlayerViewModel
 {
+    private bool _danmakuWindowFormBig;
+    private int _danmakuMonitorHeight;
+    private long _danmakuWindowRevision;
+
     private readonly FontLibrary _danmakuFonts;
     private readonly DandanPlayClient _dandanPlay;
     private CancellationTokenSource? _danmakuLoad;
@@ -357,6 +361,21 @@ public sealed partial class PlayerViewModel
     }
 
     private Task<bool> PingDanmakuAsync() => _playback.CommandAsync("script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Ping);
+
+    internal void SetDanmakuWindowForm(bool big, int monitorHeight)
+    {
+        // 独占视频窗可能在另一块屏幕，只有集成管线使用宿主窗口的形态和显示器。
+        if (!PictureInHostWindow) return;
+        var resolvedMonitorHeight = monitorHeight is >= 480 and <= 10000 ? monitorHeight : _danmakuMonitorHeight;
+        if (_danmakuWindowFormBig == big && _danmakuMonitorHeight == resolvedMonitorHeight) return;
+        _danmakuWindowFormBig = big;
+        _danmakuMonitorHeight = resolvedMonitorHeight;
+        var revision = ++_danmakuWindowRevision;
+        if (DanmakuAvailable && _playback.CanControl)
+            _ = _playback.CommandAsync("script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.WindowForm,
+                big ? "yes" : "no", resolvedMonitorHeight.ToString(CultureInfo.InvariantCulture),
+                revision.ToString(CultureInfo.InvariantCulture));
+    }
 
     private Task<bool> ClearDanmakuAsync() => _playback.CommandAsync("script-message-to", MpvDanmaku.ScriptName, MpvDanmaku.Clear,
         _danmakuSerial.ToString(CultureInfo.InvariantCulture), _danmakuTransfer.ToString(CultureInfo.InvariantCulture));
@@ -1163,7 +1182,6 @@ public sealed partial class PlayerViewModel
         var serial = _danmakuSerial;
         var transfer = ++_danmakuTransfer;
         var settings = Settings.Danmaku;
-        var options = MpvDanmaku.RenderOptions(settings, _danmakuDelay, _playback.PlayingWithSvp);
         var filter = DanmakuFilter.From(settings);
         var comments = _danmakuComments;
         bool Current() => IsCurrentPlayback(context) && serial == _danmakuSerial && transfer == _danmakuTransfer && DanmakuAvailable;
@@ -1186,6 +1204,11 @@ public sealed partial class PlayerViewModel
         }
         catch (OperationCanceledException) { return; }
         if (!Current()) return;
+        // 过滤期间可能切了全屏或显示器，Begin 必须带发送当拍的窗口状态和修订号。
+        var integrated = PictureInHostWindow;
+        var options = MpvDanmaku.RenderOptions(settings, _danmakuDelay, _playback.PlayingWithSvp,
+            integrated && _danmakuWindowFormBig, integrated ? _danmakuMonitorHeight : 0,
+            integrated ? _danmakuWindowRevision : 0);
         if (!await Send(MpvDanmaku.Begin, options).ConfigureAwait(true)) return;
         // 分块而不是一次发送数 MB 的命令；每拍核对播放身份，旧片的迟到块也会被 Lua 的文件序号拦下。
         foreach (var chunk in chunks)

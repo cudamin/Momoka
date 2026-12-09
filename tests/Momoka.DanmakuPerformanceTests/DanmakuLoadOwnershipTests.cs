@@ -50,6 +50,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private int DanmakuCandidatesVersion => _danmakuCandidatesVersion;
     internal AppSettings Settings { get; } = settings;
     internal bool DanmakuAvailable { get; set; } = true;
+    internal bool PictureInHostWindow { get; set; } = true;
     internal bool DanmakuShown => Settings.Danmaku.Show;
     internal DanmakuMatchStore? DanmakuMatches { get; set; }
     internal string DanmakuStatus { get; set; } = "";
@@ -99,7 +100,11 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
 
     internal void ClearCommandsForFixture() => _playback.Commands.Clear();
 
-    internal Task PushForFixtureAsync() => PushDanmakuAsync();
+    internal Task PushForFixtureAsync(IReadOnlyList<DanmakuComment>? comments = null)
+    {
+        if (comments is not null) _danmakuComments = comments;
+        return PushDanmakuAsync();
+    }
 
     private void ResetPlaybackForFixture(EmbyItem? item, EmbyItem? parent, bool sameWindow)
     {
@@ -351,6 +356,58 @@ internal static class DanmakuLoadOwnershipTests
             model.ReadyForFixture(1);
             Assert.Equal(0, model.SerialForFixture);
         });
+        Test("PERF-05 宿主真实推送：后台过滤期间切全屏并跨屏，首条配置采用新窗口状态", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(4));
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SetDanmakuWindowForm(false, 1080);
+            model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
+            model.ClearCommandsForFixture();
+            using var filtering = new ManualResetEventSlim();
+            using var resume = new ManualResetEventSlim();
+            var pending = model.PushForFixtureAsync(new PausedComments(model.Applied, filtering, resume));
+            try
+            {
+                Assert.True(filtering.Wait(TimeSpan.FromSeconds(10)), "后台过滤没有读到弹幕");
+                model.SetDanmakuWindowForm(true, 2160);
+            }
+            finally
+            {
+                resume.Set();
+                pending.GetAwaiter().GetResult();
+            }
+
+            var begin = model.Commands.Single(command => command.Length > 5 && command[2] == MpvDanmaku.Begin);
+            using var snapshot = JsonDocument.Parse(begin[5]);
+            Assert.True(snapshot.RootElement.GetProperty("windowFormBig").GetBoolean(), "迟到的外观传输带回了窗口化状态");
+            Assert.Equal(2160, snapshot.RootElement.GetProperty("monitorHeight").GetInt32());
+            var live = model.Commands.Single(command => command.Contains(MpvDanmaku.WindowForm));
+            Assert.True(model.Commands.TakeWhile(command => command != begin).Contains(live), "夹具没有在 Begin 前完成窗口切换");
+            Assert.True(live.TakeLast(3).SequenceEqual(new[] { "yes", "2160",
+                snapshot.RootElement.GetProperty("windowRevision").GetInt64().ToString(CultureInfo.InvariantCulture) }));
+        });
+        Test("弹幕窗口：集成与独占分别从画面所属窗口取得显示器", () =>
+        {
+            using var fixture = new DanmakuFixture(DanmakuFixture.Body(4));
+            using var model = new PlayerViewModel(fixture.Client, fixture.Settings);
+            model.SetDanmakuWindowForm(true, 2160);
+            model.SetDanmakuWindowForm(false, 0);
+            model.SetDanmakuWindowForm(false, 2160);
+            var updates = model.Commands.Where(command => command.Contains(MpvDanmaku.WindowForm)).ToArray();
+            Assert.Equal(2, updates.Length);
+            Assert.True(updates[0].TakeLast(3).SequenceEqual(new[] { "yes", "2160", "1" }));
+            Assert.True(updates[1].TakeLast(3).SequenceEqual(new[] { "no", "2160", "2" }));
+
+            model.PictureInHostWindow = false;
+            model.ClearCommandsForFixture();
+            model.SetDanmakuWindowForm(true, 1080);
+            model.LoadDanmakuAsync(Episode).GetAwaiter().GetResult();
+            Assert.False(model.Commands.Any(command => command.Contains(MpvDanmaku.WindowForm)));
+            var begin = model.Commands.Single(command => command.Length > 5 && command[2] == MpvDanmaku.Begin);
+            using var native = JsonDocument.Parse(begin[5]);
+            Assert.False(native.RootElement.GetProperty("windowFormBig").GetBoolean());
+            Assert.Equal(0, native.RootElement.GetProperty("monitorHeight").GetInt32());
+        });
         Test("PERF-05 宿主真实推送：过滤与分块序列化在后台，中文不转义", () =>
         {
             using var fixture = new DanmakuFixture(ChineseBody(40000));
@@ -378,6 +435,20 @@ internal static class DanmakuLoadOwnershipTests
             Assert.Contains("中文弹幕", chunk);
             Assert.DoesNotContain("\\u4E2D", chunk);
         });
+    }
+
+    private sealed class PausedComments(IReadOnlyList<DanmakuComment> source,
+        ManualResetEventSlim filtering, ManualResetEventSlim resume) : IReadOnlyList<DanmakuComment>
+    {
+        public int Count => source.Count;
+        public DanmakuComment this[int index] => source[index];
+        public IEnumerator<DanmakuComment> GetEnumerator()
+        {
+            filtering.Set();
+            if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("等待测试放行弹幕过滤超时");
+            return source.GetEnumerator();
+        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private static byte[] ChineseBody(int count)

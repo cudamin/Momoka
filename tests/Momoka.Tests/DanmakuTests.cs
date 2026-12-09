@@ -62,9 +62,54 @@ internal static class DanmakuTests
             var settings = new DanmakuSettings();
             using var ordinary = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0));
             Assert.False(ordinary.RootElement.GetProperty("preserveVideoSync").GetBoolean());
+            Assert.False(ordinary.RootElement.GetProperty("windowFormBig").GetBoolean());
+            Assert.Equal(0, ordinary.RootElement.GetProperty("monitorHeight").GetInt32());
+            Assert.Equal(0L, ordinary.RootElement.GetProperty("windowRevision").GetInt64());
             using var svp = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0, preserveVideoSync: true));
             Assert.True(svp.RootElement.GetProperty("preserveVideoSync").GetBoolean());
             Assert.Equal(1d, svp.RootElement.GetProperty("speed").GetDouble());
+            using var fullscreen = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0,
+                preserveVideoSync: true, windowFormBig: true, monitorHeight: 1440, windowRevision: 2));
+            Assert.True(fullscreen.RootElement.GetProperty("windowFormBig").GetBoolean());
+            Assert.Equal(1440, fullscreen.RootElement.GetProperty("monitorHeight").GetInt32());
+            Assert.Equal(2L, fullscreen.RootElement.GetProperty("windowRevision").GetInt64());
+            using var fourK = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0, monitorHeight: 2160));
+            Assert.Equal(2160, fourK.RootElement.GetProperty("monitorHeight").GetInt32());
+        });
+
+        Test("弹幕：字号缩放说明采用 2K 基准，旧配置和恢复外观沿用字号设置", () =>
+        {
+            var legacy = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
+            legacy.Normalize();
+            Assert.Equal(36d, legacy.FontSize);
+            Assert.True(legacy.ScaleWithWindow);
+            var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"FontSize":42,"ScaleWithWindow":false}""")!;
+            settings.Normalize();
+            using var fixedOptions = JsonDocument.Parse(MpvDanmaku.RenderOptions(settings, 0));
+            Assert.Equal(42d, fixedOptions.RootElement.GetProperty("fontSize").GetDouble());
+            Assert.False(fixedOptions.RootElement.GetProperty("scaleWithWindow").GetBoolean());
+            settings.RestoreAppearance();
+            Assert.Equal(36d, settings.FontSize);
+            Assert.True(settings.ScaleWithWindow);
+
+            var root = RepositoryRoot();
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
+            Assert.Contains("默认字号 36 在 2560×1440 屏幕上对应 33 像素", guide);
+            Assert.Contains("普通窗口、最大化与全屏共用", guide);
+            Assert.Contains("直接使用设置中的字号作为物理像素值", guide);
+        });
+
+        Test("弹幕：全屏缩放修复后的随包脚本摘要与固定批准清单一致", () =>
+        {
+            var root = RepositoryRoot();
+            var scriptPath = Path.Combine(root, "assets", "mpv-ui", "scripts", "momoka_danmaku.lua");
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(
+                root, "assets", "mpv-runtime", "approved-payload.json")));
+            var entry = manifest.RootElement.GetProperty("files").EnumerateArray()
+                .Single(file => file.GetProperty("path").GetString() == MpvDanmaku.ScriptRelativePath.Replace('\\', '/'));
+            var bytes = File.ReadAllBytes(scriptPath);
+            Assert.Equal(bytes.Length, entry.GetProperty("size").GetInt32());
+            Assert.Equal(Convert.ToHexStringLower(SHA256.HashData(bytes)), entry.GetProperty("sha256").GetString());
         });
 
         Test("弹幕：只恢复显示外观，来源、启用、匹配和屏蔽词不改变", () =>
@@ -1188,10 +1233,25 @@ internal static class DanmakuTests
                 Assert.NotNull(directory);
                 var source = File.ReadAllText(Path.Combine(
                     directory!.FullName, "src", "Momoka.Core", "Playback", "LibMpvBackend.cs"));
+                var shellDanmaku = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Shell", "ViewModels", "PlayerViewModel.Danmaku.cs"));
+                var shellChrome = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Shell", "Views", "PlayerPage.Chrome.cs"));
+                var shellPage = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Shell", "Views", "PlayerPage.xaml.cs"));
+                var hostWindow = File.ReadAllText(Path.Combine(directory.FullName,
+                    "src", "Momoka.Shell", "Windowing", "HostWindow.cs"));
                 Assert.Contains("LaunchScripts(AppContext.BaseDirectory, uiOptions)", source);
                 Assert.Contains("Signature(settings, playback, request, signatureUi)", source);
                 Assert.Contains("Signature(settings, playback, next, signatureUi)", source);
                 Assert.DoesNotContain("\"load-script\", MpvDanmaku", source);
+                Assert.Contains("SetDanmakuWindowForm(fullscreen, _window?.MonitorSize().Height ?? 0);", shellChrome);
+                Assert.Contains("SetDanmakuWindowForm(BigChrome, _window?.MonitorSize().Height ?? 0);", shellPage);
+                Assert.Contains("case Native.WmMove:\n                var monitor = Native.MonitorFromWindow", hostWindow);
+                Assert.Contains("case Native.WmDisplayChange:\n                GeometryChanged?.Invoke();", hostWindow);
+                Assert.Contains("MpvDanmaku.WindowForm,", shellDanmaku);
+                Assert.Contains("integrated ? _danmakuMonitorHeight : 0", shellDanmaku);
+                Assert.Contains("integrated ? _danmakuWindowRevision : 0", shellDanmaku);
             }
             finally
             {

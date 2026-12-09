@@ -678,6 +678,7 @@ public sealed partial class PlayerPage : UserControl
         // 两档尺寸的兜底：系统那几条改形态的路（双击标题、Win+↑、拖到顶）只留下 WM_SIZE 这一个痕迹，
         // 而这里正是 WM_SIZE 的接收点。档位没变时它什么也不做（拖动改尺寸每几毫秒就来一次）。
         SyncChromeScale();
+        if (Attached) ViewModel.SetDanmakuWindowForm(BigChrome, _window?.MonitorSize().Height ?? 0);
         if (Attached) ViewModel.NoteSurface(MeasureSurface);
     }
 
@@ -914,6 +915,7 @@ public sealed partial class PlayerPage : UserControl
             ApplyChromeScale();
             SetPinned(false);
         }
+        ViewModel.SetDanmakuWindowForm(BigChrome, _window?.MonitorSize().Height ?? 0);
         UpdateStandaloneHint();
         // 进场轨道还在飞时不在这里跳窗：快启动的片子（本地小文件）这条事件来得比换手早，抢在淡入
         // 呈现之前跳窗就是把「旧尺寸内容钉在放大后的窗口左上角」放出来。交给淡入换手上那条

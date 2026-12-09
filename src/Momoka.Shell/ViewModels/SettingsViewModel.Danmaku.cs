@@ -93,7 +93,7 @@ public sealed partial class SettingsViewModel
                 if (DanmakuSourceRules.CanSend(settings.Source))
                     displayRows.Add(Toggle("显示弹幕输入栏", "在播放器顶部影片标题右侧显示输入栏；关闭不影响观看弹幕。",
                         () => settings.ShowInput, value => settings.ShowInput = value, after: RefreshDanmakuRows));
-                displayRows.Add(Toggle("弹幕随窗口缩放", "正常和放大窗口保持字号；极小窗口按画面高度缩小；关闭时保持固定像素字号。",
+                displayRows.Add(Toggle("弹幕随窗口缩放", "以 2560×1440 显示器为字号基准；普通和放大窗口保持一致；分辨率变化时按显示器高度缩放；极小窗口按画面高度缩小；关闭时保持固定像素字号。",
                     () => settings.ScaleWithWindow, value => settings.ScaleWithWindow = value, after: ApplyDanmakuSettings));
                 displayRows.Add(Toggle("防挡字幕", "字幕可见时为底部预留 20% 的画面；关闭字幕后自动恢复显示区域。",
                     () => settings.AvoidSubtitles, value => settings.AvoidSubtitles = value, after: ApplyDanmakuSettings));

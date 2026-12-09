@@ -105,6 +105,7 @@ internal sealed partial class HostWindow : IDisposable
     private int _clientTransitionDepth;
     private NativeRect _lastClientRect;
     private bool _lastMaximized;
+    private IntPtr _geometryMonitor;
     private bool _restoringBrowse;
 
     /// <summary>
@@ -758,12 +759,10 @@ internal sealed partial class HostWindow : IDisposable
 
     /// <summary>
     /// Raised whenever this window's size — or the monitor it is mostly on — may have moved: a resize in
-    /// progress, the end of a drag, full screen either way, and a DPI change. The 着色器档位 is the only
-    /// listener, and it debounces: see <see cref="Playback.OutputWatch"/>.
+    /// progress, full screen either way, or a change in monitor, resolution or DPI.
     /// <para>
-    /// The end of a drag is in the list for the case that raises nothing else — a window moved onto another
-    /// monitor of the same size sends no <c>WM_SIZE</c> and, at matching scale, no <c>WM_DPICHANGED</c> either,
-    /// yet the full-screen plan prepared for the old screen has just gone stale.
+    /// Moving between displays at the same DPI can leave the client size untouched.
+    /// The player can also drag its own window without going through the system's move loop.
     /// </para>
     /// </summary>
     internal event Action? GeometryChanged;
@@ -3105,6 +3104,19 @@ internal sealed partial class HostWindow : IDisposable
                 Native.GetClientRect(window, out var erase);
                 Native.FillRect(wParam, ref erase, CurrentEraseBrush);
                 return new IntPtr(1);
+
+            case Native.WmMove:
+                var monitor = Native.MonitorFromWindow(window, Native.MonitorDefaultToNearest);
+                if (monitor != _geometryMonitor)
+                {
+                    _geometryMonitor = monitor;
+                    GeometryChanged?.Invoke();
+                }
+                break;
+
+            case Native.WmDisplayChange:
+                GeometryChanged?.Invoke();
+                break;
 
             case Native.WmSize:
                 var beforeSize = _lastClientRect;

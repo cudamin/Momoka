@@ -430,7 +430,7 @@
   "显示弹幕输入栏": "Show danmaku input",
   "在播放器顶部影片标题右侧显示输入栏；关闭不影响观看弹幕。": "Show an input beside the title at the top of the player. Hiding it does not affect viewing danmaku.",
   "弹幕随窗口缩放": "Scale danmaku with window",
-  "正常和放大窗口保持字号；极小窗口按画面高度缩小；关闭时保持固定像素字号。": "Keep the font size in normal and enlarged windows; shrink it only in very small windows. When disabled, use a fixed pixel size.",
+  "以 2560×1440 显示器为字号基准；普通和放大窗口保持一致；分辨率变化时按显示器高度缩放；极小窗口按画面高度缩小；关闭时保持固定像素字号。": "Use a 2560×1440 monitor as the font-size reference. Keep the size consistent in normal and enlarged windows, scale with monitor height at other resolutions, and shrink only in very small windows. When disabled, use a fixed pixel size.",
   "防挡字幕": "Keep subtitles clear",
   "字幕可见时为底部预留 20% 的画面；关闭字幕后自动恢复显示区域。": "Reserve the bottom 20% while subtitles are visible. Restore the display area when subtitles are off.",
   "弹幕密度": "Danmaku density",

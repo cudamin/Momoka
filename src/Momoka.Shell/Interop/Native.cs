@@ -216,7 +216,9 @@ internal static partial class Native
 
     /// <summary>WM_GETICON，问回来的是 <see cref="WmSetIcon"/> 装进去的那一颗（wParam 同上：0 小档、1 大档）。</summary>
     public const uint WmGetIcon = 0x007F;
+    public const uint WmMove = 0x0003;
     public const uint WmSize = 0x0005;
+    public const uint WmDisplayChange = 0x007E;
     public const uint WmClose = 0x0010;
     public const uint WmNcMouseMove = 0x00A0;
     public const uint WmEraseBackground = 0x0014;

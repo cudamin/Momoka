@@ -175,7 +175,7 @@ if not fixture_baseline then
     end)
     check('PERF-07: text width/escape caches reuse accepted text, never untrusted derived payload fields', function()
         restart_at_canvas()
-        fixture_call('momoka-danmaku-begin', tostring(serial), '1', utils.format_json({show=true}))
+        fixture_call('momoka-danmaku-begin', tostring(serial), '1', utils.format_json({show=true,scaleWithWindow=false}))
         fixture_call('momoka-danmaku-chunk', tostring(serial), '1', utils.format_json({
             {time=0,mode=1,color=16777215,text='{\\pos(0,0)}',measured_font=36,measured_width=-999,escaped_text='injected'}
         }))

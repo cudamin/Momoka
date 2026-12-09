@@ -13,6 +13,7 @@ public static class MpvDanmaku
     public const string Ready = "momoka-danmaku-ready";
     public const string Loaded = "momoka-danmaku-loaded";
     public const string Ping = "momoka-danmaku-ping";
+    public const string WindowForm = "momoka-danmaku-window-form";
     public const string Begin = "momoka-danmaku-begin";
     public const string Chunk = "momoka-danmaku-chunk";
     public const string Commit = "momoka-danmaku-commit";
@@ -34,7 +35,13 @@ public static class MpvDanmaku
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static string RenderOptions(DanmakuSettings settings, double delay, bool preserveVideoSync = false) => JsonSerializer.Serialize(new
+    public static string RenderOptions(
+        DanmakuSettings settings,
+        double delay,
+        bool preserveVideoSync = false,
+        bool windowFormBig = false,
+        int monitorHeight = 0,
+        long windowRevision = 0) => JsonSerializer.Serialize(new
     {
         show = settings.Show,
         opacity = settings.Opacity,
@@ -43,6 +50,9 @@ public static class MpvDanmaku
         area = settings.Area,
         density = settings.Density,
         delay,
+        windowFormBig,
+        monitorHeight,
+        windowRevision,
         scaleWithWindow = settings.ScaleWithWindow,
         avoidSubtitles = settings.AvoidSubtitles,
         preventOverlap = settings.PreventOverlap,

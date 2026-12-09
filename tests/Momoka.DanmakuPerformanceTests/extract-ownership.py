@@ -17,6 +17,8 @@ def between(text, start, end):
     return text[first:last].rstrip()
 
 methods = [
+    between(text, '    private bool _danmakuWindowFormBig;', '    private readonly FontLibrary _danmakuFonts;'),
+    between(text, '    internal void SetDanmakuWindowForm(', '    private Task<bool> ClearDanmakuAsync()'),
     between(text, '    private int CancelDanmakuSearch()', '    internal void RequestDanmaku()'),
     between(text, '    internal string DanmakuSearchTitle', '    internal DanmakuSettings DanmakuPreferences'),
     between(text, '    private string DefaultDanmakuStatus', '    private void RefreshDanmakuProperties()'),

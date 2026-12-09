@@ -26,6 +26,10 @@ internal static class DanmakuMotionProbeTests
             var chunk = handle.Commands.Single(command => command.Length > 2 && command[2] == MpvDanmaku.Chunk);
             using var comments = JsonDocument.Parse(chunk[5]);
             Assert.Equal(2, comments.RootElement.GetArrayLength());
+            var begin = handle.Commands.Single(command => command.Length > 2 && command[2] == MpvDanmaku.Begin);
+            using var appearance = JsonDocument.Parse(begin[5]);
+            Assert.False(appearance.RootElement.GetProperty("scaleWithWindow").GetBoolean());
+            Assert.Equal(36, appearance.RootElement.GetProperty("fontSize").GetInt32());
             using var complete = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "danmaku-motion-complete.json")));
             Assert.True(complete.RootElement.GetProperty("cleanup_verified").GetBoolean());
             Assert.True(complete.RootElement.GetProperty("started").GetProperty("qpc").GetInt64()
@@ -34,6 +38,16 @@ internal static class DanmakuMotionProbeTests
             Assert.False(handle.Visible);
             Assert.False(handle.Status.Paused);
             Assert.Equal(0, handle.Subscribers);
+        });
+        Test("运动实屏探针：360 像素高的样片仍按固定字号采第二行", () =>
+        {
+            var handle = new Handle();
+            var directory = Path.Combine(Program.OutputRoot, "motion-probe-short-canvas");
+            Run(handle, directory, videoHeight: 360).GetAwaiter().GetResult();
+            using var ready = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "danmaku-motion-ready.json")));
+            var capture = ready.RootElement.GetProperty("capture_rectangle_client");
+            Assert.Equal(58, capture.GetProperty("y").GetInt32());
+            Assert.Equal(53, capture.GetProperty("height").GetInt32());
         });
         foreach (var failure in new[] { "seek", "commit", "pixels", "stalled" })
         {
@@ -154,8 +168,8 @@ internal static class DanmakuMotionProbeTests
         });
     }
 
-    private static Task Run(Handle handle, string directory) => DanmakuMotionProbe.RunAsync(handle, new IntPtr(123),
-        new DanmakuMotionProbe.Rectangle(0, 0, 1280, 720), directory, "fixture",
+    private static Task Run(Handle handle, string directory, int videoHeight = 720) => DanmakuMotionProbe.RunAsync(handle, new IntPtr(123),
+        new DanmakuMotionProbe.Rectangle(0, 0, 1280, videoHeight), directory, "fixture",
         area => handle.Fail == "pixels" ? 0 : handle.Visible && handle.Position >= 1 ? 100 : 0, _ => { },
         CancellationToken.None, (elapsed, token) =>
         {

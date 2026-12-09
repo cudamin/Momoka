@@ -10,6 +10,8 @@ local comments, layout = {}, {}
 local options = {show = false, opacity = 70, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
     scaleWithWindow = true, avoidSubtitles = false, preventOverlap = true, speedSyncPlayback = true,
     fontFamily = 'Microsoft YaHei', bold = false, borderStyle = 0, densityMode = 0}
+local host_window_big, host_monitor_height, host_window_revision = false, nil, 0
+local native_monitor_height
 local width, height, physical_width = 1280, 720, 1280
 local physical_height, planned_font, planned_area = 720, 36, 360
 local speed_segments, playback_speed = {}, 1
@@ -71,19 +73,16 @@ local function font_family(value)
     return trimmed ~= '' and trimmed or 'Microsoft YaHei'
 end
 
-local function small_window_scale(canvas_height)
-    -- Bilibili npd.491.8e830665.js getFontSize (2026-12-08), normalized to 27 px and capped at 1.
-    if canvas_height <= 314 then return 16 / 27 end
-    if canvas_height <= 499 then return math.min(1, (0.0385 * canvas_height + 3.29) / 27) end
-    if canvas_height <= 608 then return math.min(1, 0.041 * canvas_height / 27) end
-    if canvas_height <= 700 then return math.min(1, (0.022 * canvas_height + 12) / 27) end
-    return 1
-end
-
 local function font_size(canvas_height)
     local current_height = canvas_height or physical_height
-    local physical_font = options.fontSize
-    if options.scaleWithWindow then physical_font = physical_font * small_window_scale(current_height) end
+    if not options.scaleWithWindow then return options.fontSize * 720 / current_height end
+    local monitor_height = host_monitor_height or native_monitor_height or 1440
+    -- The default setting of 36 renders as 33 physical pixels at 1440p.
+    local physical_font = options.fontSize * (33 / 36) * (monitor_height / 1440)
+    if current_height < 314 and not host_window_big and not mp.get_property_native('fullscreen', false)
+        and not mp.get_property_native('window-maximized', false) then
+        physical_font = physical_font * math.max(16 / 27, current_height / 314)
+    end
     return physical_font * 720 / current_height
 end
 
@@ -573,6 +572,23 @@ mp.register_script_message('momoka-danmaku-ping', function()
     if loaded then announce_ready() end
 end)
 
+local function valid_monitor_height(value)
+    return finite(value) and value >= 480 and value <= 10000
+end
+
+local function update_host_window(big, monitor_height, revision)
+    -- A background command or transfer can arrive after a newer window notification.
+    if not finite(revision) or revision ~= math.floor(revision) or revision <= host_window_revision
+        or (monitor_height ~= 0 and not valid_monitor_height(monitor_height)) then return false end
+    host_window_big, host_monitor_height, host_window_revision = big, monitor_height ~= 0 and monitor_height or nil, revision
+    return true
+end
+
+mp.register_script_message('momoka-danmaku-window-form', function(value, monitor_height, revision)
+    if (value == 'yes' or value == 'no')
+        and update_host_window(value == 'yes', tonumber(monitor_height), tonumber(revision)) then render(true) end
+end)
+
 mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
     local number = tonumber(id)
     if not loaded or tonumber(file) ~= serial or not finite(number) or number ~= math.floor(number)
@@ -594,6 +610,7 @@ mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
         bold = value.bold == true, borderStyle = (value.borderStyle == 1 or value.borderStyle == 2) and value.borderStyle or 0,
         densityMode = (value.densityMode == 1 or value.densityMode == 2) and value.densityMode or 0,
         preserveVideoSync = value.preserveVideoSync == true}
+    update_host_window(value.windowFormBig == true, value.monitorHeight, value.windowRevision)
     if not preserve_clock then reset_speed_clock() end
 end)
 
@@ -698,6 +715,14 @@ for _, property in ipairs({'pause', 'paused-for-cache', 'core-idle'}) do
 end
 mp.observe_property('time-pos', 'number', function() if not advancing() then render() end end)
 mp.observe_property('osd-dimensions', 'native', render)
+mp.observe_property('fullscreen', 'bool', function() render(true) end)
+mp.observe_property('window-maximized', 'bool', function() render(true) end)
+mp.observe_property('display-height', 'number', function(_, monitor_height)
+    -- The native player can move independently of the Shell window.
+    if not valid_monitor_height(monitor_height) or monitor_height == native_monitor_height then return end
+    native_monitor_height = monitor_height
+    if not host_monitor_height then render(true) end
+end)
 mp.register_event('seek', function()
     media_clock = nil
     if loaded and not options.speedSyncPlayback then reset_speed_clock(); rebuild() end
