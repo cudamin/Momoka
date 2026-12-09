@@ -26,6 +26,7 @@ internal static class ItemActionTests
 
     public static void Register()
     {
+        RegisterPathSegments();
         RegisterWrites();
         RegisterMetadata();
         RegisterIdentify();
@@ -37,6 +38,88 @@ internal static class ItemActionTests
         RegisterDownload();
         RegisterPurePlans();
     }
+
+    private static void RegisterPathSegments()
+    {
+        Test("条目路由：Emby 与 Jellyfin 拒绝无效标识且不发送请求", () =>
+        {
+            foreach (var product in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+            {
+                using var stub = new StubTransport();
+                using var http = new EmbyHttp(stub);
+                var client = PathTestClient(http, product);
+                (string Name, Func<string, Task> Run)[] calls =
+                [
+                    ("详情", id => client.GetItemAsync(id, default)),
+                    ("剧季", id => client.GetSeasonsAsync(id, default)),
+                    ("剧集", id => client.GetEpisodesAsync(id, null, default)),
+                    ("相似条目", id => client.GetSimilarAsync(id, 4, default)),
+                    ("已看", id => client.MarkPlayedAsync(id, default)),
+                    ("未看", id => client.MarkUnplayedAsync(id, default)),
+                    ("收藏", id => client.SetFavoriteAsync(id, true, default)),
+                    ("读元数据", id => client.GetItemJsonAsync(id, default)),
+                    ("写元数据", id => client.UpdateItemAsync(id, new JsonObject(), default)),
+                    ("识别编号", id => client.GetExternalIdInfosAsync(id, default)),
+                    ("提交识别", id => client.ApplyRemoteSearchResultAsync(id, new RemoteSearchResult(), false, default)),
+                    ("应用远程图", id => client.ApplyRemoteImageAsync(id, "Primary", "https://image.invalid/poster.jpg", null, default)),
+                    ("读图", id => client.GetImageBytesAsync(id, "Primary", null, 300, default)),
+                    ("上传图", id => client.UploadImageAsync(id, "Primary", [], "image/png", default)),
+                    ("删除图", id => client.DeleteImageAsync(id, "Backdrop", 1, default)),
+                    ("下载", id => client.DownloadToFileAsync(id, "unused-fixture-file", null, default))
+                ];
+                foreach (var id in new[] { "", " ", ".", "..", "/", "\\", "a?", "a#", "a\u0007" })
+                {
+                    foreach (var (name, run) in calls)
+                        Assert.Throws<ArgumentException>(() => Wait(run(id)), $"{product} {name}");
+                    if (product == MediaServerKind.Emby)
+                    {
+                        Assert.Throws<ArgumentException>(() => Wait(client.HideFromResumeAsync(id, true, default)));
+                        Assert.Throws<ArgumentException>(() => Wait(client.ValidateItemRefreshAsync(id, default)));
+                    }
+                }
+                Assert.Throws<ArgumentException>(() => Wait(client.UploadImageAsync("item-42", " ", [], "image/png", default)));
+                Assert.Throws<ArgumentException>(() => Wait(client.DeleteImageAsync("item-42", " ", 1, default)));
+                Assert.Equal(0, stub.Total);
+            }
+        });
+
+        Test("条目路由：Emby 与 Jellyfin 旧版和新版保留合法编号、请求动词与用户作用域", () =>
+        {
+            foreach (var (product, version, basePath, userPrefix) in new[]
+            {
+                (MediaServerKind.Emby, "", "/emby/", "Users/u1/"),
+                (MediaServerKind.Jellyfin, "10.11.0", "/media/", "Users/u1/"),
+                (MediaServerKind.Jellyfin, "12.2.0", "/media/", "User")
+            })
+            {
+                var played = $"{basePath}{userPrefix}PlayedItems/item-42";
+                var favorite = $"{basePath}{userPrefix}FavoriteItems/item-42";
+                using var stub = new StubTransport().Answer(played, "{}").Answer(favorite, "{}");
+                using var http = new EmbyHttp(stub);
+                var client = PathTestClient(http, product, version);
+
+                Wait(client.MarkPlayedAsync("item-42", default));
+                Wait(client.SetFavoriteAsync("item-42", false, default));
+
+                var playedRequest = stub.Only(played);
+                var favoriteRequest = stub.Only(favorite);
+                Assert.Equal("POST", playedRequest.Method);
+                Assert.Equal(played, new Uri(playedRequest.Url).AbsolutePath);
+                Assert.Equal("DELETE", favoriteRequest.Method);
+                Assert.Equal(favorite, new Uri(favoriteRequest.Url).AbsolutePath);
+                Assert.Equal(2, stub.Total);
+            }
+        });
+    }
+
+    private static EmbyClient PathTestClient(EmbyHttp http, MediaServerKind product, string version = "") =>
+        new(http, new EmbyConnection(
+            new Uri(product == MediaServerKind.Emby ? Base : "https://jellyfin.invalid/media/"),
+            "fixture-token", "u1", "fixture-user", "fixture-server", DeviceIdentity.Create("fixture-device", "1"))
+        {
+            ServerKind = product,
+            ServerVersion = version
+        });
 
     // ── 会写东西的那几条 ──────────────────────────────────────────────────────────────────────────────
 

@@ -17,8 +17,19 @@ public sealed partial class EmbyClient
 
     internal static string CollectionId(string value)
     {
-        if (string.IsNullOrWhiteSpace(value) || value is "." or ".." || value.IndexOfAny(['/', '\\', '?', '#', ',']) >= 0)
+        if (!IsValidPathSegment(value) || value.Contains(','))
             throw new ArgumentException("合集或媒体标识无效", nameof(value));
         return value;
     }
+
+    private static string PathSegment(string value)
+    {
+        if (!IsValidPathSegment(value))
+            throw new ArgumentException("请求路径中的标识无效", nameof(value));
+        return Uri.EscapeDataString(value);
+    }
+
+    private static bool IsValidPathSegment(string value) =>
+        !string.IsNullOrWhiteSpace(value) && value is not ("." or "..")
+        && value.IndexOfAny(['/', '\\', '?', '#']) < 0 && !value.Any(char.IsControl);
 }
