@@ -332,14 +332,17 @@ internal static class UpdateTests
             var packageVersion = $"{version}.0";
             Assert.True(Version.TryParse(packageVersion, out var storeVersion), "商店包版本必须是四段整数");
             Assert.True(storeVersion!.Major > 0 || storeVersion.Minor > 0 || storeVersion.Build > 0, "商店包不能使用全零占位版本");
+            Assert.True(storeVersion.Minor < 10 && storeVersion.Build < 10, "发行号的第二、第三段满十进位");
+            Assert.Equal($"{storeVersion.Major}.{storeVersion.Minor}.{storeVersion.Build}", version, "发行号使用规范的三段数字");
             Assert.Equal(0, storeVersion.Revision, "微软商店要求保留第四段为零");
             Assert.Equal(packageVersion, group.Element("AssemblyVersion")!.Value, "程序集四段版本与发行号一致");
             Assert.Equal(packageVersion, group.Element("FileVersion")!.Value, "文件四段版本与商店包版本一致");
 
             var assembly = typeof(AppSettings).Assembly;
             Assert.Equal(packageVersion, assembly.GetName().Version!.ToString(), "实际构建不能沿用旧程序集版本");
-            Assert.Equal(packageVersion, FileVersionInfo.GetVersionInfo(assembly.Location).FileVersion,
-                "实际文件版本必须更新，不能只改源码中的声明");
+            var fileVersion = FileVersionInfo.GetVersionInfo(assembly.Location);
+            Assert.Equal(packageVersion, fileVersion.FileVersion, "实际文件版本必须更新，不能只改源码中的声明");
+            Assert.Equal(version, fileVersion.ProductVersion?.Split('+', 2)[0], "实际产品版本应与三段发行号一致");
         });
 
         Test("检查更新：0.1.7 升至 0.1.9 后不重复提示同一发行版", () =>
