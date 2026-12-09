@@ -184,18 +184,24 @@ public sealed partial class DetailPage
     {
         StoreTrailerPreview? preview = null;
         StoreYouTubePreview? youTube = null;
+        string? stage = null;
         try
         {
             preview = await StoreTrailerPreview.CreateAsync(subject, token);
             if (token.IsCancellationRequested || generation != _storeTrailerGeneration
                 || !ReferenceEquals(ViewModel.CurrentItem, subject) || !ViewModel.StoreMode || !IsLoaded) return;
+            stage = "媒体详情准备预告画面";
             // 元数据/媒体准备期间文字列可能完成实测，首帧使用当前环境底坐标。
             LayoutStoreTrailer();
             if (preview is null)
             {
                 var id = TrailerPreview.YouTubeId(subject);
-                Log.Info("预告", $"《{subject.Name}》商店预告：本地预告未命中，YouTubeId={id ?? "-"}");
-                if (id is null) return;
+                if (id is null)
+                {
+                    Log.Info(TrailerDiagnostics.Category, "媒体详情未找到可自动播放的本地或 YouTube 预告");
+                    return;
+                }
+                stage = "媒体详情初始化 YouTube 预告";
                 var environment = await _request!.Services.GetRequiredService<YouTubeSession>().GetEnvironmentAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (generation != _storeTrailerGeneration || !ReferenceEquals(ViewModel.CurrentItem, subject)) return;
@@ -215,6 +221,7 @@ public sealed partial class DetailPage
                 StoreTrailerHost.Visibility = Visibility.Visible;
                 StoreTrailerHost.Opacity = 0;
                 UpdateStoreTrailerControls();
+                stage = "媒体详情加载 YouTube 预告";
                 await youTube.StartAsync(id, Path.Combine(_request!.Services.GetRequiredService<Momoka.Infrastructure.AppPaths>().LogDirectory,
                     "trailer-preview", Guid.NewGuid().ToString("N")), token, playing =>
                 {
@@ -226,28 +233,30 @@ public sealed partial class DetailPage
                         StopStoreTrailer();
                         if (!signedIn)
                         {
-                            Log.Info("预告", $"《{subject.Name}》的 YouTube 预告未起播：未登录 YouTube，已提示登录");
                             ViewModel.NotifyTrailerSignInRequired(() => _ = SignInYouTubeAsync(subject));
                             return;
                         }
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告未起播，已提示加载失败");
                         ViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
                         return;
                     }
                     RevealStoreTrailer();
-                });
+                }, "媒体详情");
                 return;
             }
+            stage = "媒体详情启动本地预告播放器";
             _storeTrailerPreview = preview;
             preview = null;
             StartStoreMedia(MediaSource.CreateFromUri(_storeTrailerPreview.Source), generation);
 
         }
         catch (OperationCanceledException) { }
-        catch
+        catch (Exception error)
         {
-            if (generation == _storeTrailerGeneration)
+            if (!token.IsCancellationRequested && generation == _storeTrailerGeneration)
             {
+                // 本地预告准备和 YouTube 播放器已记录自身的失败原因。
+                if (stage is not null && youTube?.FailureReported != true)
+                    TrailerDiagnostics.Failed(stage, error);
                 // 播放器超时/失败时，错误回调不一定跑过；预览还在树上就在收起前补一次提示。
                 if (youTube is not null && ReferenceEquals(_storeYouTube, youTube))
                 {
@@ -255,15 +264,9 @@ public sealed partial class DetailPage
                     _storeTrailerFailed = subject;
                     StopStoreTrailer();
                     if (!signedIn)
-                    {
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告超时/失败：未登录 YouTube，已提示登录");
                         ViewModel.NotifyTrailerSignInRequired(() => _ = SignInYouTubeAsync(subject));
-                    }
                     else
-                    {
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告超时/失败，已提示加载失败");
                         ViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
-                    }
                 }
                 else
                 {
@@ -285,16 +288,19 @@ public sealed partial class DetailPage
         {
             if (generation == _storeTrailerGeneration && IsLoaded && ViewModel.StoreMode) RevealStoreTrailer();
         });
-        _storeTrailerPlayer.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        _storeTrailerPlayer.MediaFailed += (_, error) =>
         {
-            if (generation == _storeTrailerGeneration)
+            var kind = error.Error;
+            var hresult = error.ExtendedErrorCode?.HResult;
+            DispatcherQueue.TryEnqueue(() =>
             {
-                Log.Info("预告", $"《{_storeTrailerSubject?.Name}》的本地预告加载失败，已提示");
+                if (generation != _storeTrailerGeneration || _storeTrailerLoad?.IsCancellationRequested == true) return;
+                TrailerDiagnostics.PlaybackFailed("媒体详情", kind, hresult);
                 _storeTrailerFailed = _storeTrailerSubject;
                 StopStoreTrailer();
                 ViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
-            }
-        });
+            });
+        };
         _storeTrailerElement = new MediaPlayerElement
         {
             AreTransportControlsEnabled = false,

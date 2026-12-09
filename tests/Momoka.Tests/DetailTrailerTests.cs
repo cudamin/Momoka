@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Collections;
 using System.Net;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 
@@ -29,18 +30,96 @@ internal static partial class DetailActionReadinessTests
             using var f = TrailersFixture(assembly, root);
             f.Transport.Trailers[0].MediaSources = [new() { Id = "preview", Container = "mp4" }];
             Await(f.Load());
-            var previewType = assembly.GetType("Momoka.Shell.Media.StoreTrailerPreview", true)!;
-            var task = (Task)previewType.GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic)!
-                .Invoke(null, [f.Seed, CancellationToken.None])!;
+            var task = PrepareTrailerPreview(assembly, f.Seed);
             Await(task);
             var preview = task.GetType().GetProperty("Result")!.GetValue(task)!;
             Assert.NotNull(preview);
-            var uri = (Uri)previewType.GetProperty("Source", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(preview)!;
+            var uri = (Uri)preview.GetType().GetProperty("Source", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(preview)!;
             Assert.True(uri.IsLoopback);
             Assert.DoesNotContain("offline", uri.AbsoluteUri);
             Assert.DoesNotContain("trailer", uri.AbsoluteUri);
             Assert.Equal(0, f.Actions.Plays);
             ((IAsyncDisposable)preview).DisposeAsync().AsTask().GetAwaiter().GetResult();
+        });
+
+        Test("预告片：列表请求失败记录 HTTP 状态与来源，不写服务端正文", () =>
+        {
+            const string privateValue = "fixture-private-trailer-response";
+            using var f = TrailersFixture(assembly, root, privateValue);
+            f.Transport.TrailerStatus = HttpStatusCode.ServiceUnavailable;
+            f.Transport.TrailerResponseBody = privateValue;
+            Await(f.Load());
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                var selection = TrailerMenu(f);
+                var menuError = (string)selection.GetType().GetProperty("Error")!.GetValue(selection)!;
+                Assert.Contains("503", menuError);
+                Assert.DoesNotContain(privateValue, menuError);
+                Assert.Throws<EmbyApiException>(() => Await(PrepareTrailerPreview(assembly, f.Seed)));
+                var failures = log.Snapshot().Where(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn).ToArray();
+                Assert.Equal(2, failures.Length);
+                Assert.Contains("媒体详情读取预告列表", failures[0].Message);
+                Assert.Contains("读取本地预告列表", failures[1].Message);
+                foreach (var failure in failures)
+                {
+                    Assert.Contains("Emby", failure.Message);
+                    Assert.Contains("HTTP 503", failure.Message);
+                    Assert.Null(failure.Detail);
+                }
+                Assert.DoesNotContain(privateValue, string.Join("\n", log.Snapshot()));
+                Assert.DoesNotContain("detail-readiness.invalid", string.Join("\n", failures));
+                Assert.Equal(2, f.Transport.TrailerReceipts.Count);
+                foreach (var receipt in f.Transport.TrailerReceipts)
+                {
+                    Assert.Equal("detail-readiness.invalid", receipt.Uri.Host);
+                    Assert.Equal(privateValue, receipt.Token);
+                    Assert.DoesNotContain(privateValue, receipt.Uri.AbsoluteUri);
+                }
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Test("预告片：服务器返回 HTTP 200 时也能识别响应无法解析", () =>
+        {
+            using var f = TrailersFixture(assembly, root);
+            f.Transport.TrailerResponseBody = "fixture-invalid-json";
+            Await(f.Load());
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                Assert.Throws<EmbyApiException>(() => Await(PrepareTrailerPreview(assembly, f.Seed)));
+                var failure = log.Snapshot().Single(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn);
+                Assert.Contains("媒体库响应无法解析（HTTP 200）", failure.Message);
+                Assert.DoesNotContain("fixture-invalid-json", failure.ToString());
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Test("预告片：媒体信息失败与空列表记录不同原因", () =>
+        {
+            using var f = TrailersFixture(assembly, root);
+            Await(f.Load());
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                Assert.Throws<EmbyApiException>(() => Await(PrepareTrailerPreview(assembly, f.Seed)));
+                f.Transport.Trailers.Clear();
+                var preview = PrepareTrailerPreview(assembly, f.Seed);
+                Await(preview);
+                Assert.Null(preview.GetType().GetProperty("Result")!.GetValue(preview));
+                var entries = log.Snapshot().Where(entry => entry.Category == "预告").ToArray();
+                Assert.Equal(2, entries.Length);
+                Assert.Equal(LogLevel.Warn, entries[0].Level);
+                Assert.Contains("读取本地预告媒体信息", entries[0].Message);
+                Assert.Contains("HTTP 404", entries[0].Message);
+                Assert.Equal(LogLevel.Info, entries[1].Level);
+                Assert.Contains("本地预告列表为空", entries[1].Message);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
         });
 
         Test("预告片：详情没有资源时隐藏入口", () =>
@@ -189,9 +268,9 @@ internal static partial class DetailActionReadinessTests
         });
     }
 
-    private static Fixture TrailersFixture(Assembly assembly, string root)
+    private static Fixture TrailersFixture(Assembly assembly, string root, string accessToken = "placeholder-only")
     {
-        var fixture = new Fixture(assembly, root, Shape.Movie);
+        var fixture = new Fixture(assembly, root, Shape.Movie, accessToken: accessToken);
         fixture.Seed.LocalTrailerCount = 1;
         fixture.Transport.Trailers.Add(new()
         {
@@ -209,6 +288,11 @@ internal static partial class DetailActionReadinessTests
         Await(task);
         return task.GetType().GetProperty("Result")!.GetValue(task)!;
     }
+
+    private static Task PrepareTrailerPreview(Assembly assembly, EmbyItem subject) =>
+        (Task)assembly.GetType("Momoka.Shell.Media.StoreTrailerPreview", true)!
+            .GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic)!
+            .Invoke(null, [subject, CancellationToken.None])!;
 
     private static IList TrailerOptions(object selection) => (IList)selection.GetType().GetProperty("Options")!.GetValue(selection)!;
     private static void OpenTrailer(Fixture f, object selection, object? option) => Await((Task)Invoke(f.Vm, "OpenTrailerAsync", selection, option)!);

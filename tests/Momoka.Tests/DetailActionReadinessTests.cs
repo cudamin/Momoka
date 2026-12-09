@@ -217,7 +217,8 @@ internal static partial class DetailActionReadinessTests
         public bool Busy => Get("Busy") is true;
 
         public Fixture(Assembly assembly, string root, Shape shape, bool stub = false,
-            MediaServerKind kind = MediaServerKind.Emby, string version = "4.10.1.0", BangumiClient? bangumi = null)
+            MediaServerKind kind = MediaServerKind.Emby, string version = "4.10.1.0", BangumiClient? bangumi = null,
+            string accessToken = "placeholder-only")
         {
             _assembly = assembly;
             _bangumi = bangumi;
@@ -229,7 +230,7 @@ internal static partial class DetailActionReadinessTests
             Directory.CreateDirectory(output);
             _session = new EmbySession(_settings.Settings, new SettingsStore(new AppPaths(output + "|no-settings"), secrets), new CredentialVault(secrets), device, Transport);
             var http = (EmbyHttp)typeof(EmbySession).GetField("_http", Members)!.GetValue(_session)!;
-            var connection = new EmbyConnection(new Uri("https://detail-readiness.invalid/emby/"), "placeholder-only", "fixture", "fixture", "fixture", device)
+            var connection = new EmbyConnection(new Uri("https://detail-readiness.invalid/emby/"), accessToken, "fixture", "fixture", "fixture", device)
             { ServerKind = kind, ServerVersion = version, ServerId = "fixture-server" };
             var identity = new EmbySessionScope.Identity(new EmbyClient(http, connection), new ServerProfile { Id = "fixture", ServerKind = kind }, new AccountProfile { Id = "fixture" });
             _scope = new EmbySessionScope(_session, identity);
@@ -378,6 +379,8 @@ internal static partial class DetailActionReadinessTests
         public int TrailerRequests { get; private set; }
         public bool HoldTrailers { get; set; }
         public HttpStatusCode TrailerStatus { get; set; } = HttpStatusCode.OK;
+        public string? TrailerResponseBody { get; set; }
+        public List<(Uri Uri, string? Token)> TrailerReceipts { get; } = [];
         public TaskCompletionSource<bool> TrailerRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> TrailerRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource<bool> DetailRequested { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -417,9 +420,13 @@ internal static partial class DetailActionReadinessTests
             if (path.EndsWith("/LocalTrailers", StringComparison.Ordinal))
             {
                 TrailerRequests++;
+                TrailerReceipts.Add((request.RequestUri!, request.Headers.TryGetValues("X-Emby-Token", out var values)
+                    ? values.Single() : null));
                 TrailerRequested.TrySetResult(true);
                 // Deliberately ignore cancellation here, so the VM must reject a late response too.
                 if (HoldTrailers) await TrailerRelease.Task.ConfigureAwait(false);
+                if (TrailerResponseBody is { } body)
+                    return new HttpResponseMessage(TrailerStatus) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
                 return TrailerStatus == HttpStatusCode.OK ? Json(Trailers) : Status(TrailerStatus);
             }
             if (path.Contains("/Images/", StringComparison.OrdinalIgnoreCase)) return Status(HttpStatusCode.NotFound);

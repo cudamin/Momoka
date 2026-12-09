@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;
+using Momoka.Shell.Media;
 using Momoka.Shell.Platform;
 
 namespace Momoka.Shell.ViewModels;
@@ -77,10 +78,12 @@ public sealed partial class DetailViewModel
                     selection.Options.Add(new TrailerOption(string.IsNullOrWhiteSpace(item.Name) ? "预告片" : item.Name, item));
                 }
             }
-            catch (OperationCanceledException) { return null; }
             catch (Exception error)
             {
-                if (!OwnsTrailers(selection)) return null;
+                var current = OwnsTrailers(selection);
+                if (current || error is EmbyTokenExpiredException)
+                    TrailerDiagnostics.Failed("媒体详情读取预告列表", error, scope.Connection.ServerKind);
+                if (!current) return null;
                 selection.Error = "读取服务器预告片失败：" + Failure.Describe(error);
             }
         }
@@ -88,7 +91,11 @@ public sealed partial class DetailViewModel
         foreach (var link in remote)
             selection.Options.Add(new TrailerOption(link.Name ?? "预告片", url: link.Url));
         _trailersEmpty = selection.Options.Count == 0 && selection.Error is null;
-        if (_trailersEmpty) Notify("暂无预告片", "服务器未返回可用的预告片", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
+        if (_trailersEmpty)
+        {
+            Log.Info(TrailerDiagnostics.Category, "媒体详情的预告列表为空：服务器未返回可用预告");
+            Notify("暂无预告片", "服务器未返回可用的预告片", Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational);
+        }
         OnPropertyChanged(nameof(TrailerVisibility));
         OnPropertyChanged(nameof(TailMinHeight));
         OnPropertyChanged(nameof(TrailerButtonVisibility));
@@ -129,7 +136,11 @@ public sealed partial class DetailViewModel
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            if (OwnsTrailers(selection)) Report("打开预告片失败", error);
+            if (OwnsTrailers(selection))
+            {
+                TrailerDiagnostics.Failed("媒体详情打开预告片", error, selection.Source.Connection.ServerKind);
+                Report("打开预告片失败", error);
+            }
         }
     }
 }

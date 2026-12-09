@@ -85,7 +85,7 @@ internal sealed partial class ShellNavigationProbe
             host.Opacity = 1;
             Get<CommandBar>(page, "StoreTrailerControls").Visibility = Visibility.Visible;
             Call(page, "UpdateStoreTrailerControls");
-        });
+        }, "匿名预览");
         await UntilAsync(() => Get<bool>(page, "_storeTrailerOpened"));
         await UntilAsync(() => instrumentationReady);
         Require(apiRequests == 1 && embedRequests == 1, "网页夹具没有截获实际API和iframe请求");

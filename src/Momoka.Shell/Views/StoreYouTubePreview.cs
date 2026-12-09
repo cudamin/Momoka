@@ -15,6 +15,7 @@ internal sealed record TrailerCaptionTrack(string Language, string Name);
 internal sealed class StoreYouTubePreview(CoreWebView2Environment environment) : IDisposable
 {
     private const string Origin = "https://momoka";
+    private const string LogCategory = "预告";
     private const string CaptionPrefix = "captions:";
     private readonly CoreWebView2Environment _environment = environment;
     private readonly WebView2 _web = new() { IsHitTestVisible = false, IsTabStop = false };
@@ -32,10 +33,11 @@ internal sealed class StoreYouTubePreview(CoreWebView2Environment environment) :
 
     /// <summary>这次起播时共享配置里有没有 YouTube 登录态；失败时页面据此决定提示登录还是一般失败。</summary>
     internal bool HasSession { get; private set; }
+    internal bool FailureReported { get; private set; }
     internal event Action? PlaybackChanged;
     internal event Action? CaptionsChanged;
 
-    internal async Task StartAsync(string id, string folder, CancellationToken token, Action<bool> state)
+    internal async Task StartAsync(string id, string folder, CancellationToken token, Action<bool> state, string entry)
     {
         token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(folder);
@@ -53,6 +55,7 @@ internal sealed class StoreYouTubePreview(CoreWebView2Environment environment) :
         token.ThrowIfCancellationRequested();
         if (_disposed) return;
         var core = _web.CoreWebView2;
+        var sessionKnown = true;
         try
         {
             var cookies = await core.CookieManager.GetCookiesAsync("https://www.youtube.com");
@@ -61,8 +64,10 @@ internal sealed class StoreYouTubePreview(CoreWebView2Environment environment) :
         catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException)
         {
             HasSession = false;
+            sessionKnown = false;
         }
-        Log.Info("预告", $"YouTube 预告 id={id} 登录态={HasSession}");
+        token.ThrowIfCancellationRequested();
+        if (_disposed) return;
         core.IsMuted = _muted;
         core.Settings.AreDefaultContextMenusEnabled = false;
         core.Settings.AreDevToolsEnabled = false;
@@ -71,33 +76,72 @@ internal sealed class StoreYouTubePreview(CoreWebView2Environment environment) :
         core.NewWindowRequested += (_, args) => args.Handled = true;
         core.DownloadStarting += (_, args) => args.Cancel = true;
         core.NavigationStarting += (_, args) => { if (args.Uri != Origin + "/index.html") args.Cancel = true; };
-        core.NavigationCompleted += (_, args) => { if (!_disposed && !args.IsSuccess) _playingCompleted?.TrySetException(new IOException("预告片网页加载失败")); };
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (!args.IsSuccess && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                ReportFailure($"网页导航失败（{args.WebErrorStatus}）");
+        };
+        var autoplayBlocked = false;
         core.WebMessageReceived += (_, args) =>
         {
-            if (_disposed || token.IsCancellationRequested || args.Source != Origin + "/index.html") return;
+            if (_disposed || token.IsCancellationRequested || FailureReported || args.Source != Origin + "/index.html") return;
             var message = args.TryGetWebMessageAsString();
             if (message == "ready") { if (!_active) _playingCompleted?.TrySetResult(); Send(_muted ? "mute" : "unmute"); Send(_active ? "play" : "pause"); }
-            else if (message == "playing") { _playingCompleted?.TrySetResult(); SetPlayback(true); state(true); }
-            else if (message == "paused" || message == "blocked") SetPlayback(false);
-            else if (message.StartsWith(CaptionPrefix, StringComparison.Ordinal)) ReadCaptions(message[CaptionPrefix.Length..]);
-            else if (message.StartsWith("error", StringComparison.Ordinal))
+            else if (message == "playing")
             {
-                Log.Info("预告", $"YouTube 预告 id={id} 报错 {message}");
-                _playingCompleted?.TrySetException(new IOException("预告片播放失败"));
-                state(false);
+                autoplayBlocked = false;
+                _playingCompleted?.TrySetResult();
+                SetPlayback(true);
+                state(true);
+            }
+            else if (message == "paused") SetPlayback(false);
+            else if (message == "blocked")
+            {
+                if (!autoplayBlocked && _playingCompleted?.Task.IsCompletedSuccessfully == true && _active)
+                    Log.Info(LogCategory, $"{entry}的 YouTube 预告：自动播放被阻止");
+                autoplayBlocked = true;
+                SetPlayback(false);
+            }
+            else if (message.StartsWith(CaptionPrefix, StringComparison.Ordinal)) ReadCaptions(message[CaptionPrefix.Length..]);
+            else if (message == "error" || message.StartsWith("error:", StringComparison.Ordinal))
+            {
+                var reason = message switch
+                {
+                    "error" => "播放器脚本加载失败",
+                    "error:2" => "播放参数无效（2）",
+                    "error:5" => "播放器无法播放（5）",
+                    "error:100" => "视频不存在或不可用（100）",
+                    "error:101" => "视频禁止嵌入（101）",
+                    "error:150" => "视频禁止嵌入（150）",
+                    "error:153" => "播放器缺少来源标识（153）",
+                    _ => "播放器返回未知错误"
+                };
+                ReportFailure(reason);
             }
         };
         core.Navigate(Origin + "/index.html");
         // 需要登录的网络上，播放器会停在登录卡片而不触发 onError；20 秒内没有起播就按失败收尾，
         // 让详情页明确提示。代理慢时首帧可能接近十秒，留足余量，别把真的在加载误判成失败。
-        var finished = await Task.WhenAny(_playingCompleted.Task, Task.Delay(TimeSpan.FromSeconds(20), token));
-        if (finished != _playingCompleted.Task)
+        var startup = _playingCompleted.Task;
+        var finished = await Task.WhenAny(startup, Task.Delay(TimeSpan.FromSeconds(20), token));
+        if (finished != startup && !startup.IsCompleted)
         {
-            Log.Info("预告", $"YouTube 预告 id={id} 20 秒内未起播（登录态={HasSession}）");
-            throw new IOException("预告片播放超时");
+            token.ThrowIfCancellationRequested();
+            ReportFailure(autoplayBlocked ? "自动播放被阻止，等待起播超时（20 秒）" : "等待起播超时（20 秒）");
+            if (!startup.IsCompleted) token.ThrowIfCancellationRequested();
         }
-        await _playingCompleted.Task;
+        await startup;
         token.ThrowIfCancellationRequested();
+
+        void ReportFailure(string reason)
+        {
+            if (_disposed || token.IsCancellationRequested || FailureReported) return;
+            FailureReported = true;
+            var signedIn = !sessionKnown ? "未确认" : HasSession ? "已登录" : "未登录";
+            Log.Warn(LogCategory, $"{entry}的 YouTube 预告：{reason}，登录态={signedIn}");
+            _playingCompleted?.TrySetException(new IOException(reason));
+            state(false);
+        }
     }
 
     private void SetPlayback(bool playing)

@@ -1,3 +1,4 @@
+using Momoka.Diagnostics;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
@@ -79,6 +80,85 @@ internal static class StoreTrailerWebTests
             Assert.True(states.SequenceEqual(new[] { true, false, true, false }));
             Assert.False(fixture.Preview.IsPlaying);
         });
+        Test("网页预告：记录导航失败原因，只报告一次", () =>
+        {
+            using var fixture = new Fixture(active: true);
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                fixture.Core.FailNavigation();
+                fixture.Core.FailNavigation();
+                Assert.Throws<IOException>(() => fixture.Startup.GetAwaiter().GetResult());
+                var failure = log.Snapshot().Single(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn);
+                Assert.Contains("CannotConnect", failure.Message);
+                Assert.Null(failure.Detail);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+        Test("网页预告：就绪后发生导航失败也通知页面一次", () =>
+        {
+            var states = new List<bool>();
+            using var fixture = new Fixture(state: states.Add);
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                fixture.Core.FailNavigation();
+                fixture.Core.RaiseMessage("error:150");
+                fixture.Core.RaiseMessage("playing");
+                Assert.True(states.SequenceEqual(new[] { false }));
+                Assert.False(fixture.Preview.IsPlaying);
+                Assert.Equal(1, log.Snapshot().Count(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn));
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+        Test("网页预告：记录 YouTube 错误码，忽略重复消息和网页原文", () =>
+        {
+            using var fixture = new Fixture(active: true, signedIn: true);
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                fixture.Core.RaiseMessage("error:150");
+                fixture.Core.RaiseMessage("error:fixture-private-trailer-value");
+                Assert.Throws<IOException>(() => fixture.Startup.GetAwaiter().GetResult());
+                var failure = log.Snapshot().Single(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn);
+                Assert.Contains("150", failure.Message);
+                Assert.Contains("禁止嵌入", failure.Message);
+                Assert.Contains("已登录", failure.Message);
+                Assert.DoesNotContain("fixture-private-trailer-value", string.Join("\n", log.Snapshot()));
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+        Test("网页预告：未知错误只记录固定原因", () =>
+        {
+            using var fixture = new Fixture(active: true);
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                fixture.Core.RaiseMessage("error:fixture-private-trailer-value");
+                Assert.Throws<IOException>(() => fixture.Startup.GetAwaiter().GetResult());
+                var failure = log.Snapshot().Single(entry => entry.Category == "预告" && entry.Level == LogLevel.Warn);
+                Assert.Contains("播放器返回未知错误", failure.Message);
+                Assert.DoesNotContain("fixture-private-trailer-value", failure.ToString());
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+        Test("网页预告：主动取消等待不会记为起播超时", () =>
+        {
+            using var fixture = new Fixture(active: true);
+            var log = new RingBufferLogSink();
+            Log.UseSink(log);
+            try
+            {
+                fixture.Cancel.Cancel();
+                Assert.Throws<OperationCanceledException>(() => fixture.Startup.GetAwaiter().GetResult());
+                Assert.False(log.Snapshot().Any(entry => entry.Category == "预告"));
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
         Test("网页预告：错误来源、取消和释放后消息不改变生产状态", () =>
         {
             using var fixture = new Fixture();
@@ -143,22 +223,27 @@ internal static class StoreTrailerWebTests
 
     private sealed class Fixture : IDisposable
     {
+        private readonly string _folder = Path.Combine(AppContext.BaseDirectory, "trailer-web-boundary", Guid.NewGuid().ToString("N"));
         internal StoreYouTubePreview Preview { get; }
         internal CancellationTokenSource Cancel { get; } = new();
         internal Microsoft.Web.WebView2.Core.CoreWebView2 Core => Preview.Element.TestCore;
+        internal Task Startup { get; }
 
-        internal Fixture(bool signedIn = false)
+        internal Fixture(bool signedIn = false, bool active = false, Action<bool>? state = null)
         {
             Preview = new(new Microsoft.Web.WebView2.Core.CoreWebView2Environment());
             if (signedIn) Preview.Element.TestCore.CookieManager.Cookies.Add(new() { Name = "__Secure-3PSID" });
-            var folder = Path.Combine(AppContext.BaseDirectory, "trailer-web-boundary", Guid.NewGuid().ToString("N"));
-            Preview.StartAsync("Abc_123-xyz", folder, Cancel.Token, _ => { }).GetAwaiter().GetResult();
+            if (active) Preview.SetActive(true);
+            Startup = Preview.StartAsync("Abc_123-xyz", _folder, Cancel.Token, state ?? (_ => { }), "匿名预览");
+            if (active) Core.Navigated.Task.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            else Startup.GetAwaiter().GetResult();
         }
 
         public void Dispose()
         {
             Preview.Dispose();
             Cancel.Dispose();
+            Directory.Delete(_folder, recursive: true);
         }
     }
 }

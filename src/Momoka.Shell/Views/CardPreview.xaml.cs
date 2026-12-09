@@ -391,10 +391,17 @@ public sealed partial class CardPreview : UserControl
         {
             if (generation == _trailerGeneration) RevealTrailer();
         });
-        player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        player.MediaFailed += (_, error) =>
         {
-            if (generation == _trailerGeneration) StopTrailer();
-        });
+            var kind = error.Error;
+            var hresult = error.ExtendedErrorCode?.HResult;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (generation != _trailerGeneration) return;
+                TrailerDiagnostics.PlaybackFailed("悬停预览", kind, hresult);
+                StopTrailer();
+            });
+        };
         player.Source = source;
     }
 

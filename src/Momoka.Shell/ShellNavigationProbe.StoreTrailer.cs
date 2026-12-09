@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Media.Core;
@@ -65,6 +66,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("store-backdrop-wide-screen.png");
             // 两行摘要、按钮隐藏与全文提示由 StoreDetailBackdropAsync 在宽窄往返中完整核对。
             Call(page, "StopStoreTrailer");
+            await CheckStoreTrailerFailureLogAsync(page);
             page.ViewModel.CurrentItem!.RemoteTrailers = [new() { Url = "https://youtu.be/Abc_123-xyz" }];
             Field(page, "_storeTrailerSubject", page.ViewModel.CurrentItem);
             var generation = Get<int>(page, "_storeTrailerGeneration");
@@ -151,6 +153,24 @@ internal sealed partial class ShellNavigationProbe
             if (frame.Content is IShellContent content) content.Release();
             _root.Children.Remove(host);
         }
+    }
+
+    private async Task CheckStoreTrailerFailureLogAsync(DetailPage page)
+    {
+        var log = Program.LogBuffer ?? throw new InvalidOperationException("探针日志尚未启用");
+        var watermark = log.SnapshotAfter(0).Watermark;
+        var source = MediaSource.CreateFromUri(new Uri(Path.Combine(_options.Paths.LogDirectory, "missing-store-trailer.mp4")));
+        Field(page, "_storeTrailerSubject", page.ViewModel.CurrentItem);
+        Call(page, "StartStoreMedia", source, Get<int>(page, "_storeTrailerGeneration"));
+        await UntilAsync(() => page.ViewModel.NoticeOpen && Get<MediaPlayer?>(page, "_storeTrailerPlayer") is null);
+        var failures = log.SnapshotAfter(watermark).Entries.Where(entry => entry.Category == "预告"
+            && entry.Level == LogLevel.Warn && entry.Message.StartsWith("媒体详情播放本地预告失败", StringComparison.Ordinal)).ToArray();
+        Require(failures.Length == 1 && failures[0].Message.Contains("0x", StringComparison.Ordinal)
+            && failures[0].Detail is null && !failures[0].Message.Contains("missing-store-trailer", StringComparison.Ordinal),
+            "本地预告失败未记录一次有效错误码，或日志包含原始文件名");
+        await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "store-trailer-failure.txt"), failures[0].ToString());
+        page.ViewModel.DismissNotice();
+        Field(page, "_storeTrailerFailed", null);
     }
 
     // 明暗细条作为真实模糊对照，避免深色渐变让未生效的亚克力也看起来通过。

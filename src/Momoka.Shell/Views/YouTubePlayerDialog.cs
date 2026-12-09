@@ -14,8 +14,6 @@ namespace Momoka.Shell.Views;
 /// </summary>
 internal static class YouTubePlayerDialog
 {
-    private const string Category = "YouTube 预告";
-
     /// <summary>返回 true 表示用户要去系统浏览器打开。</summary>
     internal static async Task<bool> ShowAsync(FrameworkElement owner, string id, string title, YouTubeSession session)
     {
@@ -77,13 +75,20 @@ internal static class YouTubePlayerDialog
                 if (Uri.TryCreate(args.Uri, UriKind.Absolute, out var next)) core.Navigate(next.AbsoluteUri);
             };
             core.DownloadStarting += (_, args) => args.Cancel = true;
+            var token = lifetime.Token;
+            core.NavigationCompleted += (_, args) =>
+            {
+                if (!token.IsCancellationRequested && !args.IsSuccess
+                    && args.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled)
+                    Log.Warn(TrailerDiagnostics.Category, $"YouTube 预告窗口网页加载失败（{args.WebErrorStatus}）");
+            };
             browser.Click += (_, _) => { browserRequested = true; dialog.Hide(); };
             core.Navigate($"https://www.youtube.com/watch?v={id}");
             await dialog.ShowAsync();
         }
         catch (Exception error)
         {
-            Log.Warn(Category, "无法打开 YouTube 预告窗口", error);
+            TrailerDiagnostics.Failed("打开 YouTube 预告窗口", error);
         }
         finally
         {

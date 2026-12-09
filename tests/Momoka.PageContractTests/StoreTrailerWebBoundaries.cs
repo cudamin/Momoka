@@ -41,7 +41,12 @@ namespace Microsoft.Web.WebView2.Core
         internal string Uri { get; } = uri;
         internal bool Cancel { get; set; }
     }
-    internal sealed class CoreWebView2NavigationCompletedEventArgs : EventArgs { internal bool IsSuccess { get; set; } }
+    internal enum CoreWebView2WebErrorStatus { Unknown, CannotConnect, OperationCanceled }
+    internal sealed class CoreWebView2NavigationCompletedEventArgs : EventArgs
+    {
+        internal bool IsSuccess { get; set; }
+        internal CoreWebView2WebErrorStatus WebErrorStatus { get; set; }
+    }
     internal sealed class CoreWebView2WebMessageReceivedEventArgs(string source, string message) : EventArgs
     {
         internal string Source { get; } = source;
@@ -64,6 +69,7 @@ namespace Microsoft.Web.WebView2.Core
         internal CoreWebView2CookieManager CookieManager { get; } = new();
         internal bool IsMuted { get; set; }
         internal List<string> Commands { get; } = [];
+        internal TaskCompletionSource Navigated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal event EventHandler<CoreWebView2NewWindowRequestedEventArgs>? NewWindowRequested;
         internal event EventHandler<CoreWebView2DownloadStartingEventArgs>? DownloadStarting;
         internal event EventHandler<CoreWebView2NavigationStartingEventArgs>? NavigationStarting;
@@ -79,7 +85,10 @@ namespace Microsoft.Web.WebView2.Core
             if (starting.Cancel) return;
             NavigationCompleted?.Invoke(this, new() { IsSuccess = true });
             RaiseMessage("ready", uri);
+            Navigated.TrySetResult();
         }
+        internal void FailNavigation() =>
+            NavigationCompleted?.Invoke(this, new() { WebErrorStatus = CoreWebView2WebErrorStatus.CannotConnect });
         internal void RaiseMessage(string message, string source = "https://momoka/index.html") =>
             WebMessageReceived?.Invoke(this, new(source, message));
         internal bool TryOpenWindow()

@@ -183,22 +183,32 @@ public sealed partial class MoviePilotSubscriptionPage
     {
         StoreTrailerPreview? preview = null;
         StoreYouTubePreview? youTube = null;
+        string? stage = null;
         try
         {
             preview = await StoreTrailerPreview.CreateAsync(subject, token);
             if (token.IsCancellationRequested || generation != _trailerGeneration
                 || !ReferenceEquals(MediaViewModel.TrailerSubject, subject) || !MediaViewModel.Plain || !IsLoaded) return;
+            stage = "订阅详情准备预告画面";
             LayoutStoreTrailer();
             if (preview is null)
             {
                 var id = TrailerPreview.YouTubeId(subject);
-                if (id is null) { _trailerFailed = subject; StopStoreTrailer(); return; }
-                if (_request?.YouTube is not { } session)
+                if (id is null)
                 {
+                    Log.Info(TrailerDiagnostics.Category, "订阅详情未找到可自动播放的本地或 YouTube 预告");
                     _trailerFailed = subject;
                     StopStoreTrailer();
                     return;
                 }
+                if (_request?.YouTube is not { } session)
+                {
+                    Log.Warn(TrailerDiagnostics.Category, "订阅详情初始化 YouTube 预告失败：登录服务不可用");
+                    _trailerFailed = subject;
+                    StopStoreTrailer();
+                    return;
+                }
+                stage = "订阅详情初始化 YouTube 预告";
                 var environment = await session.GetEnvironmentAsync(token);
                 token.ThrowIfCancellationRequested();
                 if (generation != _trailerGeneration || !ReferenceEquals(MediaViewModel.TrailerSubject, subject)) return;
@@ -218,6 +228,7 @@ public sealed partial class MoviePilotSubscriptionPage
                 StoreTrailerHost.Visibility = Visibility.Visible;
                 StoreTrailerHost.Opacity = 0;
                 UpdateStoreTrailerControls();
+                stage = "订阅详情加载 YouTube 预告";
                 await youTube.StartAsync(id, Path.Combine((_request?.Paths ?? AppPaths.Default).LogDirectory,
                     "trailer-preview", Guid.NewGuid().ToString("N")), token, playing =>
                 {
@@ -230,27 +241,28 @@ public sealed partial class MoviePilotSubscriptionPage
                         StopStoreTrailer();
                         if (!signedIn)
                         {
-                            Log.Info("预告", $"《{subject.Name}》的 YouTube 预告未起播：未登录 YouTube，已提示登录");
                             MediaViewModel.NotifyTrailerSignInRequired(() => _ = SignInYouTubeAsync(subject));
                             return;
                         }
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告未起播，已提示加载失败");
                         MediaViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
                         return;
                     }
                     RevealStoreTrailer();
-                });
+                }, "订阅详情");
                 return;
             }
+            stage = "订阅详情启动本地预告播放器";
             _trailerPreview = preview;
             preview = null;
             StartStoreMedia(MediaSource.CreateFromUri(_trailerPreview.Source), generation);
         }
         catch (OperationCanceledException) { }
-        catch
+        catch (Exception error)
         {
-            if (generation == _trailerGeneration)
+            if (!token.IsCancellationRequested && generation == _trailerGeneration)
             {
+                if (stage is not null && youTube?.FailureReported != true)
+                    TrailerDiagnostics.Failed(stage, error);
                 // 错误回调不一定跑过；预览还在树上就在收起前补一次提示。
                 if (youTube is not null && ReferenceEquals(_trailerYouTube, youTube))
                 {
@@ -258,15 +270,9 @@ public sealed partial class MoviePilotSubscriptionPage
                     _trailerFailed = subject;
                     StopStoreTrailer();
                     if (!signedIn)
-                    {
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告超时/失败：未登录 YouTube，已提示登录");
                         MediaViewModel.NotifyTrailerSignInRequired(() => _ = SignInYouTubeAsync(subject));
-                    }
                     else
-                    {
-                        Log.Info("预告", $"《{subject.Name}》的 YouTube 预告超时/失败，已提示加载失败");
                         MediaViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
-                    }
                 }
                 else
                 {
@@ -287,15 +293,19 @@ public sealed partial class MoviePilotSubscriptionPage
         {
             if (generation == _trailerGeneration && IsLoaded && MediaViewModel.Plain) RevealStoreTrailer();
         });
-        _trailerPlayer.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        _trailerPlayer.MediaFailed += (_, error) =>
         {
-            if (generation == _trailerGeneration)
+            var kind = error.Error;
+            var hresult = error.ExtendedErrorCode?.HResult;
+            DispatcherQueue.TryEnqueue(() =>
             {
+                if (generation != _trailerGeneration || _trailerLoad?.IsCancellationRequested == true) return;
+                TrailerDiagnostics.PlaybackFailed("订阅详情", kind, hresult);
                 _trailerFailed = _trailerSubject;
                 StopStoreTrailer();
                 MediaViewModel.NotifyTrailerLoadFailed(CloseStoreTrailer);
-            }
-        });
+            });
+        };
         _trailerElement = new MediaPlayerElement
         {
             AreTransportControlsEnabled = false,
@@ -478,8 +488,14 @@ public sealed partial class MoviePilotSubscriptionPage
                         && !string.IsNullOrWhiteSpace(item.Id))
                         options.Add((string.IsNullOrWhiteSpace(item.Name) ? "预告片" : item.Name, item, null));
             }
-            catch (OperationCanceledException) { return; }
-            catch (Exception failure) { error = "读取服务器预告片失败：" + Failure.Describe(failure); }
+            catch (Exception failure)
+            {
+                var current = !lifetime.IsCancellationRequested && scope.IsAvailable && ReferenceEquals(_trailerMenu, menu);
+                if (current || failure is EmbyTokenExpiredException)
+                    TrailerDiagnostics.Failed("订阅详情读取预告列表", failure, scope.Connection.ServerKind);
+                if (!current) return;
+                error = "读取服务器预告片失败：" + Failure.Describe(failure);
+            }
         }
         foreach (var link in ItemTrailers.Remote(subject))
             options.Add((link.Name ?? "预告片", null, link.Url));
@@ -507,7 +523,10 @@ public sealed partial class MoviePilotSubscriptionPage
             menu.Items.Add(new MenuFlyoutItem { Text = error, IsEnabled = false });
         }
         else if (menu.Items.Count == 0)
+        {
+            Log.Info(TrailerDiagnostics.Category, "订阅详情的预告列表为空：服务器未返回可用预告");
             menu.Items.Add(new MenuFlyoutItem { Text = "服务器未返回可用的预告片", IsEnabled = false });
+        }
     }
 
     private async Task PlaySubscriptionTrailerAsync(EmbyItem trailer)

@@ -1,3 +1,4 @@
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;
 
@@ -15,31 +16,47 @@ internal sealed class StoreTrailerPreview : IAsyncDisposable
     {
         if (subject.Source is not { IsAvailable: true } scope || !ItemTrailers.Supports(scope.Connection.ServerKind)
             || subject.LocalTrailerCount is not > 0) return null;
-        var candidates = await scope.ExecuteAsync((client, ct) => client.GetLocalTrailersAsync(subject.Id, ct), token);
-        foreach (var candidate in candidates)
+        var stage = "读取本地预告列表";
+        try
         {
-            token.ThrowIfCancellationRequested();
-            if (!candidate.IsPlayable || candidate.Id == subject.Id || string.IsNullOrWhiteSpace(candidate.Id)) continue;
-            var trailer = candidate.MediaSources.Count > 0 ? candidate
-                : await scope.ExecuteAsync((client, ct) => client.GetItemAsync(candidate.Id, ct), token);
-            if (!scope.IsAvailable || trailer.Id != candidate.Id || trailer.Source?.Key != scope.Key
-                || string.IsNullOrWhiteSpace(trailer.Id) || trailer.Id == subject.Id || !trailer.IsPlayable
-                || trailer.MediaSources.FirstOrDefault() is not { } source) continue;
-            token.ThrowIfCancellationRequested();
-            var connection = scope.CurrentConnection;
-            var request = new PlaybackRequest
+            var candidates = await scope.ExecuteAsync((client, ct) => client.GetLocalTrailersAsync(subject.Id, ct), token);
+            foreach (var candidate in candidates)
             {
-                MediaUrl = EmbyUrl.Stream(connection.ApiBase, trailer.Id, source.Id, source.Container),
-                Title = "预告片预览",
-                HttpHeaders = MediaServerHeaders.Create(connection.Device, connection.AccessToken, connection.ServerKind),
-                StartSeconds = 0,
-                SubtitlesDisabled = true
-            };
-            var transport = new PlaybackHttpTransport(request);
-            try { return new StoreTrailerPreview(transport, transport.Prepare(request).MediaUrl); }
-            catch { await transport.DisposeAsync(); throw; }
+                token.ThrowIfCancellationRequested();
+                if (!candidate.IsPlayable || candidate.Id == subject.Id || string.IsNullOrWhiteSpace(candidate.Id)) continue;
+                stage = "读取本地预告媒体信息";
+                var trailer = candidate.MediaSources.Count > 0 ? candidate
+                    : await scope.ExecuteAsync((client, ct) => client.GetItemAsync(candidate.Id, ct), token);
+                if (!scope.IsAvailable || trailer.Id != candidate.Id || trailer.Source?.Key != scope.Key
+                    || string.IsNullOrWhiteSpace(trailer.Id) || trailer.Id == subject.Id || !trailer.IsPlayable
+                    || trailer.MediaSources.FirstOrDefault() is not { } source) continue;
+                token.ThrowIfCancellationRequested();
+                stage = "准备本地预告媒体流";
+                var connection = scope.CurrentConnection;
+                var request = new PlaybackRequest
+                {
+                    MediaUrl = EmbyUrl.Stream(connection.ApiBase, trailer.Id, source.Id, source.Container),
+                    Title = "预告片预览",
+                    HttpHeaders = MediaServerHeaders.Create(connection.Device, connection.AccessToken, connection.ServerKind),
+                    StartSeconds = 0,
+                    SubtitlesDisabled = true
+                };
+                var transport = new PlaybackHttpTransport(request);
+                try { return new StoreTrailerPreview(transport, transport.Prepare(request).MediaUrl); }
+                catch { await transport.DisposeAsync(); throw; }
+            }
+            token.ThrowIfCancellationRequested();
+            if (scope.IsAvailable)
+                Log.Info(TrailerDiagnostics.Category, candidates.Count == 0
+                    ? $"本地预告列表为空（{scope.Connection.ServerKind}）"
+                    : $"本地预告列表有 {candidates.Count} 项，未找到可播放的预告（{scope.Connection.ServerKind}）");
+            return null;
         }
-        return null;
+        catch (Exception error) when (error is EmbyTokenExpiredException || (!token.IsCancellationRequested && scope.IsAvailable))
+        {
+            TrailerDiagnostics.Failed(stage, error, scope.Connection.ServerKind);
+            throw;
+        }
     }
 
     public ValueTask DisposeAsync() => _transport.DisposeAsync();

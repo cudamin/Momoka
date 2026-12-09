@@ -1512,19 +1512,22 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private async void ShowYouTubeTrailer(string id, string title)
     {
-        Log.Info("预告", $"打开 YouTube 播放窗 id={id}《{title}》");
         try
         {
-            if (_services?.GetService<YouTubeSession>() is not { } session) return;
+            if (_services?.GetService<YouTubeSession>() is not { } session)
+            {
+                Log.Warn(TrailerDiagnostics.Category, "打开 YouTube 预告窗口失败：登录服务不可用");
+                return;
+            }
             if (await YouTubePlayerDialog.ShowAsync(this, id, title, session))
             {
                 try { _services!.GetRequiredService<Platform.ISystemLauncher>().OpenUrl($"https://www.youtube.com/watch?v={id}"); }
-                catch (Exception error) { Log.Warn("YouTube 预告", "打不开系统浏览器", error); }
+                catch (Exception error) { TrailerDiagnostics.Failed("在系统浏览器打开 YouTube 预告", error); }
             }
         }
         catch (Exception error)
         {
-            Log.Warn("YouTube 预告", "打开 YouTube 预告窗口失败", error);
+            TrailerDiagnostics.Failed("打开 YouTube 预告窗口", error);
         }
     }
 

@@ -1091,21 +1091,19 @@ public sealed partial class PosterCard : UserControl
     private async Task LoadPreviewTrailerAsync(CardItem card, CardPreview preview, CancellationTokenSource cts)
     {
         StoreTrailerPreview? trailer = null;
+        string? stage = "悬停预览读取媒体信息";
         try
         {
             var subject = await EnsurePreviewDetailsAsync(card, cts.Token).ConfigureAwait(true);
             if (!ShellPrefs.Trailers.HoverAutoplay || cts.IsCancellationRequested || !_previewOpen
                 || !ReferenceEquals(Card, card) || !ReferenceEquals(_preview, preview)) return;
 
+            stage = null; // StoreTrailerPreview 记录请求和媒体流准备失败。
             trailer = await StoreTrailerPreview.CreateAsync(subject, cts.Token).ConfigureAwait(true);
-            if (trailer is null)
-            {
-                Log.Debug("封面预览", $"无本地预告（{card.Title}），保持静态宽图");
-                return;
-            }
-            if (cts.IsCancellationRequested || !_previewOpen
+            if (trailer is null || cts.IsCancellationRequested || !_previewOpen
                 || !ReferenceEquals(Card, card) || !ReferenceEquals(_preview, preview)) return;
 
+            stage = "悬停预览启动本地预告播放器";
             preview.PlayTrailer(trailer);
             trailer = null;
         }
@@ -1114,7 +1112,9 @@ public sealed partial class PosterCard : UserControl
         }
         catch (Exception error)
         {
-            Log.Debug("封面预览", $"预告片加载失败（{card.Title}）：{error.Message}");
+            if (stage is not null && !cts.IsCancellationRequested && _previewOpen
+                && ReferenceEquals(Card, card) && ReferenceEquals(_preview, preview))
+                TrailerDiagnostics.Failed(stage, error, card.Scope?.Connection.ServerKind);
         }
         finally
         {
