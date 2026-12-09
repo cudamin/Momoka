@@ -10,10 +10,24 @@ namespace Momoka.MoviePilot;
 
 internal sealed record DoubanSubjectLookup(string Title, string? OriginalTitle, int Year);
 
+internal sealed class MoviePilotScrobblingReadException(string stage, string reason, HttpStatusCode? status = null,
+    bool timedOut = false) : MoviePilotException(reason, status)
+{
+    internal bool TimedOut { get; } = timedOut;
+    internal string Diagnostic => Status is { } code
+        ? FormattableString.Invariant($"{stage}：{Message}（HTTP {(int)code}）")
+        : $"{stage}：{Message}";
+}
+
 internal sealed record MoviePilotScrobblingMatch(string ConnectionStamp, string MediaSource, string MediaId,
     int? TmdbId, int Season, int Episode, long? TmdbEpisodeId, long? BangumiId, long? DoubanId, int? DoubanEpisode = null,
-    int? TmdbSeasonLastEpisode = null, bool BangumiLookupFailed = false, bool DoubanLookupFailed = false,
-    bool TmdbSeasonLookupFailed = false, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null);
+    int? TmdbSeasonLastEpisode = null, string? BangumiLookupDiagnostic = null, string? DoubanLookupDiagnostic = null,
+    string? TmdbSeasonLookupDiagnostic = null, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null)
+{
+    internal bool BangumiLookupFailed => BangumiLookupDiagnostic is not null;
+    internal bool DoubanLookupFailed => DoubanLookupDiagnostic is not null;
+    internal bool TmdbSeasonLookupFailed => TmdbSeasonLookupDiagnostic is not null;
+}
 
 public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 {
@@ -71,17 +85,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
         {
-            throw new MoviePilotUnreachableException("MoviePilot 打格子识别超时，请检查连接后重试");
-        }
-        catch (MoviePilotException error)
-        {
-            // 回应可以包含服务器原话、地址或令牌。业务层只拿本地文案和状态。
-            var message = error.Status switch
-            {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "MoviePilot 拒绝识别请求，请检查登录和权限",
-                _ => "MoviePilot 打格子识别失败，请检查连接和媒体资料"
-            };
-            throw new MoviePilotException(message, error.Status);
+            throw new MoviePilotScrobblingReadException("读取识别资料", "MoviePilot 识别等待超时", timedOut: true);
         }
 
         async Task<MoviePilotScrobblingMatch?> ResolveAsync()
@@ -96,17 +100,17 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                     () => VerifyNativeSiteAsync("douban"));
                 var native = await Task.WhenAll(nativeBangumi, nativeDouban).ConfigureAwait(false);
                 var (bangumi, douban) = (native[0], native[1]);
-                if (bangumi is (null, false) && douban is (null, false)) return null;
-                var source = (bangumi.Id, douban.Id, bangumi.Failed) switch
+                if (bangumi is (null, null) && douban is (null, null)) return null;
+                var source = (bangumi.Id, douban.Id, bangumi.Diagnostic) switch
                 {
                     (not null, _, _) => "bangumi",
                     (_, not null, _) => "douban",
-                    (_, _, true) => "bangumi",
+                    (_, _, not null) => "bangumi",
                     _ => "douban"
                 };
                 return new(stamp, source, anchors[source], null, season, episode, null, bangumi.Id, douban.Id,
                     DoubanEpisode: douban.Id is not null && season > 1 && hasEpisode ? episode : null,
-                    BangumiLookupFailed: bangumi.Failed, DoubanLookupFailed: douban.Failed);
+                    BangumiLookupDiagnostic: bangumi.Diagnostic, DoubanLookupDiagnostic: douban.Diagnostic);
             }
 
             var tmdbId = ScrobblingNumber(anchors.GetValueOrDefault(ScrobblingTmdb));
@@ -139,14 +143,15 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 
             long? episodeId = null;
             int? seasonLastEpisode = null;
-            var seasonLookupFailed = false;
+            string? seasonLookupDiagnostic = null;
             BangumiEpisodeLookup? bangumiEpisodeLookup = null;
             var findBangumiSubject = includeBangumi && BangumiTmdbMap.Find(tmdb, season, episode) is null;
             if (hasEpisode)
             {
                 try
                 {
-                    var seasonEpisodes = await ReadAsync(FormattableString.Invariant($"tmdb/{tmdbId}/{season}")).ConfigureAwait(false);
+                    var seasonEpisodes = await ReadAsync(FormattableString.Invariant($"tmdb/{tmdbId}/{season}"),
+                        "读取季集").ConfigureAwait(false);
                     if (seasonEpisodes.ValueKind == JsonValueKind.Array)
                     {
                         var episodes = seasonEpisodes.EnumerateArray()
@@ -164,10 +169,10 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                         }
                     }
                 }
-                catch (MoviePilotException) when (includeDouban)
+                catch (MoviePilotScrobblingReadException error) when (includeDouban && !error.TimedOut)
                 {
                     CheckIdentity(identity, timeout.Token);
-                    seasonLookupFailed = true;
+                    seasonLookupDiagnostic = error.Diagnostic;
                 }
             }
 
@@ -175,7 +180,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 () => FindSiteAsync("bangumi", detail, idText));
             var doubanTask = ReadTargetAsync(includeDouban, () => FindSiteAsync("douban", detail, idText));
             var targets = await Task.WhenAll(bangumiTask, doubanTask).ConfigureAwait(false);
-            if (episodeId is null && targets[1] is (null, false) && !seasonLookupFailed && doubanSearch is null) return null;
+            if (episodeId is null && targets[1] is (null, null) && seasonLookupDiagnostic is null && doubanSearch is null) return null;
             // A rejected explicit site ID must not open a new search for a different subject.
             if (targets[0].Id is null)
             {
@@ -186,19 +191,20 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                     bangumiEpisodeLookup = bangumiEpisodeLookup with { ExcludedSubjects = excludedBangumiSubjects };
             }
             return new(stamp, ScrobblingTmdb, idText, tmdb, season, episode, episodeId, targets[0].Id, targets[1].Id,
-                TmdbSeasonLastEpisode: seasonLastEpisode, BangumiLookupFailed: targets[0].Failed || includeBangumi && seasonLookupFailed,
-                DoubanLookupFailed: targets[1].Failed, TmdbSeasonLookupFailed: seasonLookupFailed,
+                TmdbSeasonLastEpisode: seasonLastEpisode,
+                BangumiLookupDiagnostic: targets[0].Diagnostic ?? (includeBangumi ? seasonLookupDiagnostic : null),
+                DoubanLookupDiagnostic: targets[1].Diagnostic, TmdbSeasonLookupDiagnostic: seasonLookupDiagnostic,
                 BangumiEpisodeLookup: bangumiEpisodeLookup, DoubanSearch: doubanSearch);
         }
 
-        async Task<(long? Id, bool Failed)> ReadTargetAsync(bool enabled, Func<Task<long?>> read)
+        async Task<(long? Id, string? Diagnostic)> ReadTargetAsync(bool enabled, Func<Task<long?>> read)
         {
-            if (!enabled) return (null, false);
-            try { return (await read().ConfigureAwait(false), false); }
-            catch (MoviePilotException)
+            if (!enabled) return (null, null);
+            try { return (await read().ConfigureAwait(false), null); }
+            catch (MoviePilotScrobblingReadException error) when (!error.TimedOut)
             {
                 CheckIdentity(identity, timeout.Token);
-                return (null, true);
+                return (null, error.Diagnostic);
             }
         }
 
@@ -366,7 +372,7 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             // season 属于原来源，tmdb_season 属于目标；关系没有站点条目内集号。
             var path = $"media/mapping?media_source={source}&media_id={id}&type=tv";
             if (number is { } value) path += FormattableString.Invariant($"&season={value}");
-            var mapping = await ReadAsync(path).ConfigureAwait(false);
+            var mapping = await ReadAsync(path, "查询站点对应关系").ConfigureAwait(false);
             if (mapping.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
                 var directSeasonAgrees = season == 1 ? NativeSeason(info) : source == "douban" && number == season;
@@ -408,12 +414,13 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             || MoviePilotSubscription.Number(data, "season") == 1;
 
         Task<JsonElement> SearchAsync(string source, string term) => ReadAsync(
-            FormattableString.Invariant($"media/search?title={Uri.EscapeDataString(term)}&type=media&page=1&count={ScrobblingSearchLimit}&media_source={source}"));
+            FormattableString.Invariant($"media/search?title={Uri.EscapeDataString(term)}&type=media&page=1&count={ScrobblingSearchLimit}&media_source={source}"),
+            "搜索作品");
 
         async Task<JsonElement?> DetailAsync(string source, string id, bool independentSeason = false)
         {
             var path = $"media/{id}?media_source={source}&type_name={Uri.EscapeDataString(ScrobblingSeriesType)}";
-            var data = await ReadAsync(path).ConfigureAwait(false);
+            var data = await ReadAsync(path, "读取作品详情").ConfigureAwait(false);
             if (data.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null
                 || data.ValueKind == JsonValueKind.Object && !data.EnumerateObject().Any()) return null;
             if (ScrobblingPrimaryId(data, source) != id || !AnchorsAgree(data, source, id, independentSeason)) return null;
@@ -425,12 +432,17 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             && anchors.All(pair => pair.Key == source ? independentSeason || pair.Value == id
                 : ScrobblingFieldAgrees(data, ScrobblingIdField(pair.Key), pair.Key, pair.Value));
 
-        async Task<JsonElement> ReadAsync(string path)
+        async Task<JsonElement> ReadAsync(string path, string stage)
         {
             try
             {
-                return await CallWithSessionAsync((address, token, client) => client.ReadScrobblingMetadataAsync(address, token, path, timeout.Token),
-                    timeout.Token, identity).ConfigureAwait(false);
+                return await CallWithSessionAsync((address, token, client) =>
+                    client.ReadScrobblingMetadataAsync(address, token, path, stage, timeout.Token), timeout.Token, identity)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested && timeout.IsCancellationRequested)
+            {
+                throw new MoviePilotScrobblingReadException(stage, "MoviePilot 识别等待超时", timedOut: true);
             }
             catch (MoviePilotException error) when (error.Status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed
                 or HttpStatusCode.NotImplemented)
@@ -438,6 +450,16 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 // 旧版本可以没有已有关系接口；再次核对连接，404 也可能迟到。
                 CheckIdentity(identity, timeout.Token);
                 return default;
+            }
+            catch (MoviePilotException error) when (error is not MoviePilotScrobblingReadException)
+            {
+                var reason = error switch
+                {
+                    { Status: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } => "登录失效或权限不足",
+                    MoviePilotUnreachableException => "无法连接 MoviePilot 或请求未响应",
+                    _ => "MoviePilot 请求失败"
+                };
+                throw new MoviePilotScrobblingReadException(stage, reason, error.Status);
             }
         }
     }
@@ -587,7 +609,10 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 
 public sealed partial class MoviePilotClient
 {
-    internal async Task<JsonElement> ReadScrobblingMetadataAsync(Uri apiBase, string token, string path, CancellationToken cancellationToken)
+    private const int ScrobblingResponseLimit = 8 * 1024 * 1024;
+
+    internal async Task<JsonElement> ReadScrobblingMetadataAsync(Uri apiBase, string token, string path, string stage,
+        CancellationToken cancellationToken)
     {
         var url = MoviePilotAddress.Combine(apiBase, BasePath + path);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -596,16 +621,50 @@ public sealed partial class MoviePilotClient
         using var response = await SendAsync(request, cancellationToken, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.Unauthorized)
             throw new MoviePilotTokenExpiredException("MoviePilot 登录已过期");
-        if (!response.IsSuccessStatusCode)
-            throw new MoviePilotException("MoviePilot 打格子识别请求失败", response.StatusCode);
+        var status = response.StatusCode;
+        var possibleLegacyMapping = status == HttpStatusCode.UnprocessableEntity
+            && path.StartsWith("media/mapping?", StringComparison.Ordinal);
+        if (!response.IsSuccessStatusCode && !possibleLegacyMapping)
+            throw new MoviePilotScrobblingReadException(stage,
+                status == HttpStatusCode.Forbidden ? "登录失效或权限不足" : "MoviePilot 返回失败状态", status);
+        if (response.Content.Headers.ContentLength is > ScrobblingResponseLimit)
+            throw new MoviePilotScrobblingReadException(stage, "响应超过大小上限", status);
         try
         {
-            await response.Content.LoadIntoBufferAsync(8 * 1024 * 1024, cancellationToken).ConfigureAwait(false);
+            await response.Content.LoadIntoBufferAsync(ScrobblingResponseLimit, cancellationToken).ConfigureAwait(false);
         }
         catch (HttpRequestException)
         {
-            throw new MoviePilotException("MoviePilot 打格子识别响应过大或读取中断");
+            throw new MoviePilotScrobblingReadException(stage, "响应过大或读取中断", status);
         }
-        return await ReadDataAsync(response, cancellationToken).ConfigureAwait(false);
+        if (possibleLegacyMapping)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            // v3.1.3 的详情路由把 mapping 当成条目编号，且要求 type_name。只兼容这一种校验响应。
+            if (IsLegacyScrobblingMappingReply(body)) return default;
+            throw new MoviePilotScrobblingReadException(stage, "MoviePilot 拒绝查询参数", status);
+        }
+
+        MoviePilotReply reply;
+        try { reply = await ReadReplyAsync(response, cancellationToken).ConfigureAwait(false); }
+        catch (MoviePilotException) { throw new MoviePilotScrobblingReadException(stage, "响应无法解析", status); }
+        if (!reply.Success)
+            throw new MoviePilotScrobblingReadException(stage, "MoviePilot 未能完成识别", status);
+        return reply.Data;
+    }
+
+    private static bool IsLegacyScrobblingMappingReply(string body)
+    {
+        try
+        {
+            using var json = JsonDocument.Parse(body);
+            var details = MoviePilotSubscription.Member(json.RootElement, "detail");
+            return details.ValueKind == JsonValueKind.Array && details.GetArrayLength() == 1
+                && MoviePilotSubscription.Text(details[0], "type") == "missing"
+                && MoviePilotSubscription.Member(details[0], "loc") is { ValueKind: JsonValueKind.Array } location
+                && location.GetArrayLength() == 2 && MoviePilotSubscription.Scalar(location[0]) == "query"
+                && MoviePilotSubscription.Scalar(location[1]) == "type_name";
+        }
+        catch (JsonException) { return false; }
     }
 }

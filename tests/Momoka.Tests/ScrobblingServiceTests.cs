@@ -357,7 +357,7 @@ internal static partial class ScrobblingServiceTests
                 Assert.Contains("Tmdb=123", entry.Message);
                 Assert.Contains("Douban=77", entry.Message);
                 Assert.Contains("MoviePilot 无法确认播放作品或季集，已跳过同步", entry.Message);
-                Assert.Contains("MoviePilot 未返回作品身份", entry.Message);
+                Assert.Contains("未取得可确认的作品身份", entry.Message);
 
                 Assert.Equal("Offline Series · 第 1 季 第 1 集", ScrobblingRecordTitle.Format(record));
             }
@@ -384,6 +384,54 @@ internal static partial class ScrobblingServiceTests
             }
             finally { Log.UseSink(NullLogSink.Instance); }
         });
+        foreach (var (route, status, stage) in new[]
+        {
+            ("/media/42?", HttpStatusCode.BadGateway, "读取作品详情"),
+            ("/media/42?", HttpStatusCode.OK, "响应无法解析"),
+            ("/media/search?", HttpStatusCode.ServiceUnavailable, "搜索作品")
+        })
+        {
+            Case(FormattableString.Invariant($"打格子日志：真实识别链保留{stage}和 HTTP {(int)status}，不带异常正文"), async () =>
+            {
+                const string privateResponse = "synthetic-private-upstream-response";
+                using var responses = new StubTransport()
+                    .Answer("/login/access-token", """{"access_token":"anonymous-only"}""")
+                    .Answer("/dashboard/system", "{}")
+                    .Answer("/media/42?", """{"media_source":"themoviedb","media_id":42,"type":"电视剧"}""")
+                    .Answer(route, status, privateResponse);
+                using var client = new MoviePilotClient(responses);
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.Settings.MoviePilot.Enabled = true;
+                fixture.Settings.MoviePilot.Url = "https://fixture.invalid:3001";
+                fixture.Settings.MoviePilot.Username = "fixture";
+                fixture.SeriesProviderIds["Tmdb"] = "42";
+                var credentials = new MoviePilotCredentials(PassthroughSecretProtector.Instance);
+                credentials.SetPassword(fixture.Settings.MoviePilot, "anonymous-only");
+                using var moviePilot = new MoviePilotService(client, credentials, fixture.Settings);
+                Assert.True(await moviePilot.RefreshAvailabilityAsync());
+                using var service = new ScrobblingService(fixture.Settings, PassthroughSecretProtector.Instance,
+                    fixture.Bangumi, fixture.Douban, notifyIssue: null, identityLookup: moviePilot);
+                var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+                Log.UseSink(sink);
+                try
+                {
+                    var attempt = service.CreateAttempt(fixture.Ticket(), fixture.Scope, Request())!;
+                    await attempt.FinishAsync(5, true);
+
+                    var record = service.GetRecords(ScrobblingProvider.Douban).Single();
+                    Assert.Equal(ScrobblingRecordOutcome.Failed, record.Outcome);
+                    Assert.Equal(0, fixture.Douban.Marks.Count);
+                    var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                    Assert.Contains(stage, entry.Message);
+                    Assert.Contains(FormattableString.Invariant($"HTTP {(int)status}"), entry.Message);
+                    Assert.DoesNotContain(privateResponse, entry.Message);
+                    Assert.DoesNotContain(privateResponse, record.Detail);
+                    Assert.Null(entry.Detail);
+                }
+                finally { Log.UseSink(NullLogSink.Instance); }
+            });
+        }
 
         Case("打格子日志：MoviePilot 返回的季集不符时记录实际返回值", async () =>
         {
@@ -525,7 +573,7 @@ internal static partial class ScrobblingServiceTests
                 fixture.Settings.Scrobbling.NotifyOnFailure = true;
                 fixture.Identity.Reply = (request, _) => Task.FromResult<MoviePilotScrobblingMatch?>(new(
                     fixture.Identity.Stamp, "themoviedb", "123", 123, request.Season, request.Episode,
-                    null, null, 8, TmdbSeasonLookupFailed: failed && request.Episode > 0));
+                    null, null, 8, TmdbSeasonLookupDiagnostic: failed && request.Episode > 0 ? "读取季集失败" : null));
                 fixture.Refresh();
 
                 await fixture.Create(fixture.Ticket(12)).FinishAsync(90, true);

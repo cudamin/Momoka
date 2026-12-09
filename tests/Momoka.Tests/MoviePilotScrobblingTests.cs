@@ -164,6 +164,51 @@ internal static class MoviePilotScrobblingTests
             transport.Answer(SiteDetail, site.Replace("示例剧", "另一部剧", StringComparison.Ordinal));
             Assert.Null(Identify());
         });
+        Test("MP 打格子：旧共享关系地址落入详情路由时，允许独立核实过的豆瓣编号", () =>
+        {
+            const string legacyRoute = """
+                {"detail":[{"type":"missing","loc":["query","type_name"],"msg":"Field required","input":null}]}
+                """;
+            using var transport = new StubTransport().Answer(SeriesDetail, Series).Answer(SiteDetail, Site)
+                .Answer(MappingPath, HttpStatusCode.UnprocessableEntity, legacyRoute);
+            using var fixture = new ConnectedFixture(transport);
+            var anchors = new Dictionary<string, string> { ["Tmdb"] = "42", ["Douban"] = "84" };
+
+            var result = fixture.Resolve(anchors, season: 1, episode: 0);
+
+            Assert.Equal(84L, result?.DoubanId);
+            Assert.False(result!.DoubanLookupFailed);
+            Assert.Equal("GET", transport.Only(MappingPath).Method);
+            Assert.Equal(0, transport.Count(SearchPath));
+
+            transport.Answer(SiteDetail, Site.Replace("\"tmdb_id\":42", "\"tmdb_id\":43", StringComparison.Ordinal));
+            Assert.Null(fixture.Resolve(anchors, season: 1, episode: 0)?.DoubanId);
+        });
+        Test("MP 打格子：共享关系的其他 422 仍为识别失败", () =>
+        {
+            const string missingSeason = """
+                {"detail":[{"type":"missing","loc":["query","season"],"msg":"Field required","input":null}]}
+                """;
+            const string multipleErrors = """
+                {"detail":[{"type":"missing","loc":["query","type_name"]},{"type":"int_parsing","loc":["query","season"]}]}
+                """;
+            using var transport = new StubTransport().Answer(SeriesDetail, Series).Answer(SiteDetail, Site);
+            using var fixture = new ConnectedFixture(transport);
+            var anchors = new Dictionary<string, string> { ["Tmdb"] = "42", ["Douban"] = "84" };
+
+            foreach (var response in new[] { missingSeason, multipleErrors, Secret })
+            {
+                transport.Answer(MappingPath, HttpStatusCode.UnprocessableEntity, response);
+                var result = fixture.Resolve(anchors, season: 1, episode: 0);
+
+                Assert.Null(result?.DoubanId);
+                Assert.True(result?.DoubanLookupFailed == true);
+                Assert.Contains("查询站点对应关系", result?.DoubanLookupDiagnostic);
+                Assert.Contains("HTTP 422", result?.DoubanLookupDiagnostic);
+                Assert.DoesNotContain(Secret, result?.DoubanLookupDiagnostic);
+            }
+            Assert.True(transport.SentTo(MappingPath).All(request => request.Method == "GET"));
+        });
         Test("MP 打格子：无库 ID 时唯一标题及年份须回读，豆瓣第二季用明确季名定位并核验共享关系", () =>
         {
             using var transport = new StubTransport()

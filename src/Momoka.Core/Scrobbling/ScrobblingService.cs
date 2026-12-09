@@ -164,20 +164,39 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
             var season = Math.Max(0, episode.Season ?? 0);
             var number = requireEpisode ? episode.Number!.Value : 0;
-            var identity = await RunStageAsync(async () => new LookupResult(
-                    await _identityLookup.ResolveScrobblingEpisodeAsync(series.Name, series.OriginalTitle,
+            const string identificationFailed = "MoviePilot 打格子识别失败，请检查连接和媒体资料";
+            const string identificationTimedOut = "MoviePilot 打格子识别超时，请检查连接后重试";
+            async Task<LookupResult?> ResolveIdentityAsync()
+            {
+                try
+                {
+                    var match = await _identityLookup.ResolveScrobblingEpisodeAsync(series.Name, series.OriginalTitle,
                         series.ProductionYear ?? series.PremiereDate?.Year, series.ProviderIds,
-                        season, number, forBangumi, !forBangumi, token, stamp).ConfigureAwait(false)),
-                Current, token, _ => "MoviePilot 打格子识别失败，请检查连接和媒体资料",
-                "MoviePilot 打格子识别超时，请检查连接后重试",
+                        season, number, forBangumi, !forBangumi, token, stamp).ConfigureAwait(false);
+                    return new(match);
+                }
+                catch (MoviePilotScrobblingReadException error)
+                {
+                    return new(null, error);
+                }
+            }
+
+            var identity = await RunStageAsync(ResolveIdentityAsync, Current, token, _ => identificationFailed,
+                identificationTimedOut,
                 reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
             if (identity is null || !Current() || token.IsCancellationRequested) return null;
+            if (identity.Failure is { } failure)
+            {
+                RecordLookupIssue(ScrobblingRecordOutcome.Failed,
+                    failure.TimedOut ? identificationTimedOut : identificationFailed, failure.Diagnostic);
+                return null;
+            }
             if (identity.Match is not { } match || match.Season != season || match.Episode != number)
             {
                 RecordLookupIssue(ScrobblingRecordOutcome.Skipped, "MoviePilot 无法确认播放作品或季集，已跳过同步",
                     identity.Match is { } found
                         ? $"MoviePilot 返回 {found.MediaSource} {found.MediaId}，季 {found.Season} 集 {found.Episode}"
-                        : "MoviePilot 未返回作品身份");
+                        : "未取得可确认的作品身份");
                 return null;
             }
             if (match.ConnectionStamp != stamp) return null;
@@ -234,7 +253,8 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             if (match.Identity.TmdbSeasonLookupFailed || match.Identity.DoubanLookupFailed)
             {
                 RecordMatchIssue(ScrobblingProvider.Douban, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
-                    "MoviePilot 核实豆瓣末集失败，请检查连接和豆瓣数据源");
+                    "MoviePilot 核实豆瓣末集失败，请检查连接和豆瓣数据源",
+                    match.Identity.TmdbSeasonLookupDiagnostic ?? match.Identity.DoubanLookupDiagnostic);
                 return;
             }
             // The same verified single-season identity can reuse the website ID established at start.
@@ -262,7 +282,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             {
                 if (match.Identity.DoubanLookupFailed)
                     RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
-                        "MoviePilot 查询豆瓣作品失败，请检查连接和豆瓣数据源");
+                        "MoviePilot 查询豆瓣作品失败，请检查连接和豆瓣数据源", match.Identity.DoubanLookupDiagnostic);
                 else
                     RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
                         "MoviePilot 未确认对应的豆瓣作品，已跳过同步");
@@ -290,7 +310,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
             CanSync, Sync, scope.Lifetime, syncTimeout: _syncTimeout, additionalLifetime: snapshot.Cancellation);
     }
 
-    private sealed record LookupResult(MoviePilotScrobblingMatch? Match);
+    private sealed record LookupResult(MoviePilotScrobblingMatch? Match, MoviePilotScrobblingReadException? Failure = null);
     private sealed record LibraryEpisode(PlayingEpisode Episode, EmbyItem? Series);
 
     private async Task<long?> FindDoubanSubjectAsync(DoubanSubjectLookup lookup, Func<bool> current, CancellationToken token)
@@ -351,7 +371,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (match.Identity.BangumiLookupFailed && match.Identity.BangumiId is null)
         {
             RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Failed,
-                "MoviePilot 查询 Bangumi 作品失败，请检查连接和 Bangumi 数据源");
+                "MoviePilot 查询 Bangumi 作品失败，请检查连接和 Bangumi 数据源", match.Identity.BangumiLookupDiagnostic);
             return;
         }
         var result = await RunStageAsync(() => FindBangumiEpisodeAsync(snapshot, scope, match, token), current, token,
