@@ -1,3 +1,10 @@
+## 2026-12-09 集成弹幕面板自动换行与外观默认值（批次 233）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/952f/Momoka`，分支 `codex/danmaku-web-outline`，改前体验件对应 `4d11b52`，待本地合并。默认值提交 `da5f405`，布局随本条同批提交。保留原有纵向间距。单一来源名称和弹幕库标题同行，显示及类型复选项按可用宽度换行，季集仍等分同行，首播日期独占下一行。原生浮层外壳关闭滚动，面板内部只纵向滚动。
+- 设置与渲染器对新建、缺字段和恢复外观使用 80%、Microsoft YaHei Semibold、重墨。显式有效旧值继续读取。本机 libass 使用 DirectWrite 解析命中已安装的 600 字重。默认值旧实现弹幕定向 100/106、Lua 104/106，更新后 106/106、106/106；Lua 含性能 114/114，晚启动 1/1，uosc 86/86。Shell x64、主测试和页面契约 Release 构建均 0 警告和 0 错误。旧弹幕面板使页面契约新增断言失败，当前页面契约 477/477，架构 7/7。日志在 `artifacts/danmaku-panel-defaults` 和 `artifacts/danmaku-panel-layout`。
+- `tools/probe-gate.ps1 -Section playback -CopyScreenshots -Exe <本树 Release Momoka.exe> -Baseline <改前 shell-probe.json>` 从播放页按钮打开实际浮层。主屏 1100×720 和 360×500 DIP 检查边界、正常复选项并排、窄窗长文案换行和尾部按钮可达。面板恢复外观及两个搜索来源回归通过。报告在 `artifacts/danmaku-panel-layout/playback-final`，证据包括 `player-danmaku-flyout-360-screen.png` 和 `player-danmaku-flyout-display-screen.png`。分区 9/11，无新增红。改前体验件的同分区报告 `artifacts/probes/20261209-173701-playback` 同样复现返回主页超时和跳过按钮探针读取已退役字段引起的空引用。
+- `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕描边` 通过发布校验，桌面快捷方式和随包脚本回读见 `artifacts/danmaku-panel-layout/published-asset.json`。本轮实窗弹幕面板使用匿名夹具，跨屏 DPI、读屏、真实服务器播放与合并后统一验证待补。
+
 ## 2026-12-09 B 站网页风格弹幕描边（批次 232）
 
 - 工作树 `C:/Users/89400/.codex/worktrees/952f/Momoka`，分支 `codex/danmaku-web-outline`，基线 `a3198cb`，待合并。按 B 站桌面视频页公开构建的三种文字阴影调校内置播放器。新配置和恢复外观默认选重墨，显式保存的档位仍按原编号读取。设置页中英文说明同步白边／黑边规则。三档共用旧常规描边的轨道间距和滚动测宽。

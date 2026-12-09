@@ -153,6 +153,15 @@
             <Setter Property="BorderBrush" Value="{StaticResource PlayerEdgeBrush}" />
         </Style>
 
+        <!-- 弹幕面板自身负责纵向滚动，外层按弹层的有限宽度测量内容。 -->
+        <Style x:Key="PlayerDanmakuPresenterStyle" TargetType="FlyoutPresenter"
+               BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+            <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+        </Style>
+
         <!-- 倍速轮盘那只浮层的系统底板（普通 Flyout 不像菜单那样自带一层）——没有它，半透明的面板底下
              什么也采不到，屏上还是一块色板。 -->
         <DesktopAcrylicBackdrop x:Key="PlayerAcrylicBackdrop" />
