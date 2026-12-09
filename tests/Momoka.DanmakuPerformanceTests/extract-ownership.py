@@ -26,6 +26,7 @@ methods = [
     between(text, '    private DanmakuSource DefaultSearchSource()', '    private async Task PushDanmakuAsync()'),
     between(text, '    private async Task PushDanmakuAsync()', '    private void DanmakuScriptReady(long serial)'),
     between(text, '    private void DanmakuScriptReady(long serial)', '    internal void ToggleDanmaku()'),
+    between(text, '    private void ShowDanmakuMatchFailureNotice(', '\n}'),
 ]
 
 interaction_source = source.with_name('PlayerViewModel.Interaction.cs')

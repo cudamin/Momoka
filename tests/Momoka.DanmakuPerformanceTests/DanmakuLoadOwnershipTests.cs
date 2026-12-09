@@ -20,7 +20,8 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private CancellationTokenSource? _danmakuLoad;
     private CancellationTokenSource? _danmakuSearch;
     private CancellationTokenSource? _danmakuStylePush;
-    private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer, _danmakuFinalStatusTransfer, _danmakuNotifiedMatchRequest;
+    private int _danmakuRequest, _danmakuSearchRequest, _danmakuTransfer, _danmakuNotifiedMatchRequest;
+    private (int Request, string Notice)? _danmakuMatchFailure;
     private long _danmakuSerial = 1;
     private long _danmakuPreviousSerial;
     private long? _danmakuFileGeneration;
@@ -44,6 +45,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private IReadOnlyList<DandanPlayEpisode> _danmakuCandidates = [];
     private DanmakuSource _danmakuCandidatesSource;
     private DanmakuSourceMode _danmakuSourceMode;
+    private bool _danmakuAutoMatch;
     private int _danmakuCandidatesVersion;
     private readonly Dictionary<string, (string? Title, string? Premiere)> _danmakuSeasons = [];
     private int DanmakuConnectionVersion { get; set; }
@@ -51,6 +53,7 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     internal AppSettings Settings { get; } = settings;
     internal bool DanmakuAvailable { get; set; } = true;
     internal bool PictureInHostWindow { get; set; } = true;
+    internal bool HeadlessPlayback { get; set; }
     internal bool DanmakuShown => Settings.Danmaku.Show;
     internal DanmakuMatchStore? DanmakuMatches { get; set; }
     internal string DanmakuStatus { get; set; } = "";
@@ -98,6 +101,18 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
         DanmakuSettingsChanged();
     }
 
+    internal void ChangeAutoMatchForFixture(bool value)
+    {
+        Settings.Danmaku.AutoMatch = value;
+        DanmakuSettingsChanged();
+    }
+
+    internal void ChangeDanmakuShownForFixture(bool value)
+    {
+        Settings.Danmaku.Show = value;
+        DanmakuSettingsChanged();
+    }
+
     internal void ClearCommandsForFixture() => _playback.Commands.Clear();
 
     internal Task PushForFixtureAsync(IReadOnlyList<DanmakuComment>? comments = null)
@@ -141,7 +156,8 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
     private void InvalidateNativeDanmakuPanel() { }
     private void RefreshNativeDanmakuPanel() { }
     private void NativeDanmakuPanelReady() { }
-    private void ShowDanmakuMatchFailureNotice(string message) => MatchNotices.Add(message);
+    private enum InfoBarSeverity { Warning }
+    private Action<string, InfoBarSeverity> Noticed => (message, _) => MatchNotices.Add(message);
     private void OnPropertyChanged(string property)
     {
         _ = (_danmakuDelay, _danmakuCandidatesSource);
@@ -171,6 +187,8 @@ internal sealed partial class PlayerViewModel(DandanPlayClient client, AppSettin
         internal bool CanControl => true;
         internal Func<Task>? PresentHook { get; set; }
         internal List<string[]> Commands { get; } = [];
+        internal Task<bool> CommandForActiveFileAsync(long generation, long? fileGeneration, params string[] arguments) =>
+            generation == Generation && fileGeneration == FileGeneration ? CommandAsync(arguments) : Task.FromResult(false);
         internal Task<bool> CommandAsync(params string[] arguments)
         {
             Commands.Add(arguments);

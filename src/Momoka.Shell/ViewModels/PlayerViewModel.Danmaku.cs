@@ -45,12 +45,13 @@ public sealed partial class PlayerViewModel
     private string _danmakuSourceSummary = "弹弹play";
     private string _danmakuLabel = "";
     private string _danmakuWarning = "";
-    private long _danmakuFinalStatusTransfer;
+    private (int Request, string Notice)? _danmakuMatchFailure;
     private int _danmakuNotifiedMatchRequest;
     private IReadOnlyList<DandanPlayEpisode> _danmakuCandidates = [];
     private DanmakuSource _danmakuCandidatesSource = DanmakuSource.DandanPlay;
     private int _danmakuCandidatesVersion;
     private DanmakuSourceMode _danmakuSourceMode;
+    private bool _danmakuAutoMatch;
     /// <summary>剧 + 季 → 季条目自己的片名与首播日期；续作换名、续季首播都靠它。</summary>
     private readonly Dictionary<string, (string? Title, string? Premiere)> _danmakuSeasons = [];
 
@@ -173,6 +174,7 @@ public sealed partial class PlayerViewModel
         ClearDanmakuCandidates();
         _danmakuSourceSummary = DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source);
         _danmakuSourceMode = Settings.Danmaku.Source;
+        _danmakuAutoMatch = Settings.Danmaku.AutoMatch;
         _danmakuConnection = DanmakuConnection();
         _danmuApiConnection = DanmuApiConnection();
         DanmakuConnectionVersion++;
@@ -235,6 +237,7 @@ public sealed partial class PlayerViewModel
     {
         _danmakuRequest++;
         _danmakuSearchRequest++;
+        _danmakuMatchFailure = null;
         _danmakuLoad?.Cancel();
         _danmakuLoad?.Dispose();
         _danmakuLoad = null;
@@ -282,6 +285,8 @@ public sealed partial class PlayerViewModel
     private void DanmakuSettingsChanged()
     {
         if (_lifetime.IsCancellationRequested) return;
+        var autoMatchEnabled = Settings.Danmaku.AutoMatch && !_danmakuAutoMatch;
+        _danmakuAutoMatch = Settings.Danmaku.AutoMatch;
         RefreshDanmakuProperties();
         var connection = DanmakuConnection();
         if (connection != _danmakuConnection)
@@ -338,8 +343,14 @@ public sealed partial class PlayerViewModel
                 else if (Settings.Danmaku.AutoMatch) _ = AutoMatchDanmakuAsync(current);
             }
         }
-        else if (DanmakuAvailable && _danmakuFetched) _ = ScheduleDanmakuPushAsync();
+        else if (DanmakuAvailable)
+        {
+            if (autoMatchEnabled && _nowPlaying is { } item && _danmakuComments.Count == 0)
+                _ = AutoMatchDanmakuAsync(item);
+            else if (_danmakuFetched) _ = ScheduleDanmakuPushAsync();
+        }
         _ = PushDanmakuVisibilityAsync();
+        ShowDanmakuMatchFailureNotice();
         RefreshNativeDanmakuPanel();
     }
 
@@ -406,14 +417,16 @@ public sealed partial class PlayerViewModel
                 : item.ParentIndexNumber == 0
                     ? "特别篇不进行自动匹配"
                     : "剧集季号或集号缺失，不进行自动匹配";
-            DanmakuStatus = unsupportedType
+            var skippedStatus = unsupportedType
                 ? "当前媒体类型不参与自动匹配，可打开弹幕面板手动搜索。"
                 : "特别篇或季集信息缺失时请手动搜索并选择弹幕库，避免串集。";
+            DanmakuStatus = skippedStatus;
             Log.Info("danmaku", $"弹幕自动匹配未进行：{reason}（{DandanPlayMatching.Title(item)}，"
                 + $"类型 {item.Type}，季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}，"
                 + $"集 {item.IndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"}）；请手动搜索");
-            if (!unsupportedType && DanmakuShown)
-                ShowDanmakuMatchFailureNotice("弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
+            if (!unsupportedType)
+                ReportDanmakuLoadResult(CancelDanmakuSearch(), skippedStatus,
+                    "弹幕未自动匹配：特别篇或集号缺失，请打开弹幕面板手动搜索。");
             return;
         }
         if (!DanmakuAvailable) return;
@@ -1192,7 +1205,8 @@ public sealed partial class PlayerViewModel
                 serial.ToString(CultureInfo.InvariantCulture), transfer.ToString(CultureInfo.InvariantCulture) };
             if (data is not null) arguments.Add(data);
             var done = await _playback.CommandAsync([.. arguments]).ConfigureAwait(true);
-            if (!done && Current()) DanmakuStatus = "弹幕图层未能更新，请重新加载弹幕或重开播放。";
+            if (!done && Current() && _danmakuMatchFailure?.Request != _danmakuSearchRequest)
+                DanmakuStatus = "弹幕图层未能更新，请重新加载弹幕或重开播放。";
             return done && Current();
         }
         // 过滤和分块序列化可能扫四万条；放到后台线程，别在拖动样式或换片时占住 UI。
@@ -1226,6 +1240,7 @@ public sealed partial class PlayerViewModel
             NativeDanmakuPanelReady();
             _ = PushDanmakuVisibilityAsync();
             _ = PushDanmakuInputAsync();
+            ShowDanmakuMatchFailureNotice();
             return;
         }
         // 同窗换片时旧文件的 ping 回执可能比新文件的 start-file 先到；序号没有前进就不是这一集的图层，
@@ -1236,6 +1251,7 @@ public sealed partial class PlayerViewModel
         NativeDanmakuPanelReady();
         _ = PushDanmakuVisibilityAsync();
         _ = PushDanmakuInputAsync();
+        ShowDanmakuMatchFailureNotice();
         if (_danmakuFetched) _ = PushDanmakuAsync();
     }
 
@@ -1245,20 +1261,16 @@ public sealed partial class PlayerViewModel
         if (parts.Length != 3 || !long.TryParse(parts[0], out var serial) || !long.TryParse(parts[1], out var transfer)
             || serial != _danmakuSerial || transfer != _danmakuTransfer || !DanmakuAvailable) return;
         var label = _danmakuLabel.Length > 0 ? _danmakuLabel : "当前视频";
-        if (_danmakuFinalStatusTransfer == transfer) return;
+        if (_danmakuMatchFailure?.Request == _danmakuSearchRequest) return;
         DanmakuStatus = $"来源：{_danmakuSourceSummary} · {label} · 已加载 {parts[2]} 条弹幕"
             + (_danmakuWarning.Length > 0 ? $"；{_danmakuWarning}" : "");
     }
 
     private void ReportDanmakuLoadResult(int request, string status, string notice)
     {
-        _danmakuFinalStatusTransfer = _danmakuTransfer;
+        _danmakuMatchFailure = (request, notice);
         DanmakuStatus = status;
-        if (DanmakuShown && _danmakuNotifiedMatchRequest != request)
-        {
-            _danmakuNotifiedMatchRequest = request;
-            ShowDanmakuMatchFailureNotice(notice);
-        }
+        ShowDanmakuMatchFailureNotice();
     }
 
     internal void ToggleDanmaku()
@@ -1278,12 +1290,24 @@ public sealed partial class PlayerViewModel
     }
 
     /// <summary>
-    /// 自动匹配失败的一次性提示。集成播放页用外壳的通知条；独占视频窗没有外壳，改用视频内的 OSD。
-    /// 是否提示由调用方按「显示弹幕」决定，关闭显示时只写日志。
+    /// 匹配失败保留到搜索或播放身份发生变化。在独占窗口等当前文件的 Lua 握手后才显示 OSD。
     /// </summary>
-    private void ShowDanmakuMatchFailureNotice(string message)
+    private void ShowDanmakuMatchFailureNotice()
     {
-        if (HeadlessPlayback) _ = _playback.CommandAsync("show-text", message, "2500");
-        else Noticed?.Invoke(message, InfoBarSeverity.Warning);
+        if (!DanmakuAvailable || !DanmakuShown || _danmakuMatchFailure is not { } failure
+            || failure.Request != _danmakuSearchRequest || _danmakuNotifiedMatchRequest == failure.Request) return;
+        if (HeadlessPlayback && (_danmakuSerial <= 0 || !_playback.CanControl
+            || _danmakuFileGeneration != _playback.ActiveFileGeneration)) return;
+
+        _danmakuNotifiedMatchRequest = failure.Request;
+        if (HeadlessPlayback) _ = ShowNativeDanmakuMatchFailureAsync(failure.Request, failure.Notice);
+        else Noticed?.Invoke(failure.Notice, InfoBarSeverity.Warning);
+    }
+
+    private async Task ShowNativeDanmakuMatchFailureAsync(int request, string notice)
+    {
+        var sent = await _playback.CommandForActiveFileAsync(_playback.Generation, _danmakuFileGeneration,
+            "show-text", notice, "2500").ConfigureAwait(true);
+        if (!sent && _danmakuNotifiedMatchRequest == request) _danmakuNotifiedMatchRequest = 0;
     }
 }

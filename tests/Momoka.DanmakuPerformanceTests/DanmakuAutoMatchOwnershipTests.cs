@@ -21,6 +21,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         RegisterCredentialWorkflows();
         RegisterMatchingWorkflows();
         RegisterEmptyMatchWorkflows();
+        RegisterMatchNoticeWorkflows();
         foreach (var (race, count) in new[] { ("换片", 0), ("换片", 2), ("换片", -1), ("手动重选", 0), ("换连接", 0) })
         {
             Test($"Q-014 {race}后的旧加载不能启动兜底，新加载条数 {count}", () => Run(async (vm, transport) =>
@@ -1091,6 +1092,77 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 && r.Query.Contains("anime=New%20work", StringComparison.Ordinal)));
             Assert.True(vm.Fetched);
             Assert.Equal(2, vm.Applied.Count);
+        }));
+    }
+
+    private static void RegisterMatchNoticeWorkflows()
+    {
+        Test("danmu_api：播放中单独打开自动匹配后立即开始匹配", () => Run(async (vm, transport) =>
+        {
+            transport.MatchFound = false;
+            transport.EmptyEpisodeSearch = true;
+            vm.Settings.Danmaku.Show = true;
+            vm.SwitchForFixture(Movie());
+            Assert.Equal(0, transport.Calls.Count);
+
+            vm.ChangeAutoMatchForFixture(true);
+            Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/match"));
+            await UntilAsync(() => vm.MatchNotices.Count == 1).WaitAsync(Deadline);
+            vm.ChangeAutoMatchForFixture(true);
+            Assert.Equal(1, transport.Calls.Count(call => call.Path == "/api/v2/match"));
+            Assert.Contains("手动搜索", vm.MatchNotices.Single());
+        }));
+
+        Test("danmu_api：弹幕图层稍后就绪并读回空库时保留失败原因", () => Run(async (vm, transport) =>
+        {
+            transport.InitialCount = 0;
+            transport.AlternateEmpty = true;
+            vm.Settings.Danmaku.Show = true;
+            var item = Movie();
+            vm.HandshakeSwitchForFixture(item, sameWindow: false);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            var result = vm.DanmakuStatus;
+            Assert.Contains("没有弹幕", result);
+            Assert.Equal(1, vm.MatchNotices.Count);
+            vm.ReadyForFixture(1);
+            await UntilAsync(() => vm.Commands.Any(command => command.Length > 4 && command[2] == MpvDanmaku.Commit));
+            vm.ConfirmLastCommitForFixture(0);
+            Assert.Equal(result, vm.DanmakuStatus);
+            Assert.Equal(1, vm.MatchNotices.Count);
+        }));
+
+        Test("danmu_api：匹配失败后首次开启弹幕显示会补发一次提示", () => Run(async (vm, transport) =>
+        {
+            transport.MatchFound = false;
+            transport.EmptyEpisodeSearch = true;
+            vm.Settings.Danmaku.Show = false;
+            var item = Movie();
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(0, vm.MatchNotices.Count);
+            vm.ChangeDanmakuShownForFixture(true);
+            Assert.Contains("手动搜索", vm.MatchNotices.Single());
+            vm.ChangeDanmakuShownForFixture(false);
+            vm.ChangeDanmakuShownForFixture(true);
+            Assert.Equal(1, vm.MatchNotices.Count);
+        }));
+
+        Test("danmu_api：独占首片的匹配失败等当前文件就绪后通知一次", () => Run(async (vm, transport) =>
+        {
+            vm.HeadlessPlayback = true;
+            vm.Settings.Danmaku.Show = true;
+            transport.MatchFound = false;
+            transport.EmptyEpisodeSearch = true;
+            var item = Movie();
+            vm.HandshakeSwitchForFixture(item, sameWindow: false);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.False(vm.Commands.Any(command => command[0] == "show-text"));
+            vm.ReadyForFixture(1);
+            vm.ReadyForFixture(1);
+            Assert.Contains("手动搜索", vm.Commands.Single(command => command[0] == "show-text")[1]);
         }));
     }
 

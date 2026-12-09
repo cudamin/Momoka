@@ -722,6 +722,7 @@ internal sealed partial class Host(AppSettings settings)
     private string _danmakuConnection = "";
     private string _danmuApiConnection = "";
     private DanmakuSourceMode _danmakuSourceMode = settings.Danmaku.Source;
+    private bool _danmakuAutoMatch = settings.Danmaku.AutoMatch;
     internal int DanmakuConnectionVersion { get; private set; }
     private DandanPlayEpisode? _danmakuEpisode;
     private DandanPlayEpisode? _danmakuDanmuApiEpisode;
@@ -767,4 +768,5 @@ internal sealed partial class Host(AppSettings settings)
     { AutoMatches++; KeptSelections = keep ?? []; return Task.CompletedTask; }
     private Task ScheduleDanmakuPushAsync() => Task.CompletedTask;
     private Task PushDanmakuVisibilityAsync() => Task.CompletedTask;
+    private void ShowDanmakuMatchFailureNotice() { }
 }
