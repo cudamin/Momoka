@@ -473,18 +473,22 @@ check('font family and bold styles reach actual ASS without accepting font tag i
     require_true(overlay.data:find('\\fnArial', 1, true) and overlay.data:find('\\b1', 1, true), 'requested font/bold was ignored')
     local first = real_bounds()
     require_true(first.x1 > first.x0 and first.y1 > first.y0)
-    load({comment(0, 'plain', 5)}, {show = true, fontFamily = 'Microsoft YaHei', bold = false}, 2)
-    require_true(overlay.data:find('\\fnMicrosoft YaHei', 1, true) and overlay.data:find('\\b0', 1, true), 'restore retained old bold/font')
+    load({comment(0, 'plain', 5)}, {show = true, opacity = 70, fontFamily = 'Microsoft YaHei', bold = false}, 2)
+    require_true(overlay.data:find('\\fnMicrosoft YaHei\\fs', 1, true) and overlay.data:find('\\b0', 1, true),
+        'explicit legacy regular font was replaced')
+    require_true(overlay.data:find('\\alpha&H4D&', 1, true), 'explicit legacy 70% opacity was replaced')
     load({comment(0, 'safe', 5)}, {show = true, fontFamily = 'Arial}\\pos(0,0){', bold = true}, 3)
     require_true(not overlay.data:find('Arial}\\pos', 1, true), 'font name injected ASS position')
     real_bounds()
 end)
-check('outline and heavy ink use distinct soft edges and missing style uses heavy ink', function()
+check('missing appearance uses 80% opacity, Microsoft YaHei Semibold and heavy ink', function()
     restart(); load({comment(0, 'Style测试', 5)}, {show = true, borderStyle = 0})
     local normal = real_bounds()
     require_true(overlay.data:find('\\bord0.350\\blur0.550\\shad0.000', 1, true), 'outline is not a centered soft edge')
     load({comment(0, 'Style测试', 5)}, {show = true}, 2)
     local heavy = real_bounds()
+    require_true(overlay.data:find('\\fnMicrosoft YaHei Semibold\\fs', 1, true), 'default font is not Semibold')
+    require_true(overlay.data:find('\\alpha&H33&', 1, true), 'default opacity is not 80%')
     require_true(options.borderStyle == 1 and overlay.data:find('\\bord0.900\\blur0.550\\shad0.000', 1, true),
         'default heavy ink is not a stronger centered soft edge')
     require_true(normal.x1 > normal.x0 and heavy.x1 > heavy.x0, 'a soft style lost its native glyphs')
@@ -611,10 +615,12 @@ check('unsynchronized slow comments survive beyond sixteen media seconds and exp
 end)
 check('invalid new preferences fall back without hiding valid default comments', function()
     restart()
-    load({comment(0, '默认')}, {show = true, fontFamily = 42, borderStyle = -1, densityMode = 99, bold = 'true',
+    load({comment(0, '默认')}, {show = true, opacity = 'invalid', fontFamily = 42, borderStyle = -1, densityMode = 99, bold = 'true',
         scaleWithWindow = 'false', preventOverlap = 'false', speedSyncPlayback = 'false'})
     require_true(overlay.data:find('默认', 1, true))
-    require_true(overlay.data:find('\\fnMicrosoft YaHei', 1, true) and overlay.data:find('\\b0', 1, true))
+    require_true(overlay.data:find('\\fnMicrosoft YaHei Semibold\\fs', 1, true) and overlay.data:find('\\b0', 1, true),
+        'invalid font/bold did not use defaults')
+    require_true(overlay.data:find('\\alpha&H33&', 1, true), 'invalid opacity did not fall back to 80%')
     require_true(options.borderStyle == 1 and options.densityMode == 0 and options.scaleWithWindow == true
         and options.preventOverlap == true and options.speedSyncPlayback == true, 'invalid new preferences changed defaults')
 end)

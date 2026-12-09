@@ -7,6 +7,8 @@ overlay.z = -10 -- uosc/normal OSD stays above comments.
 local serial, loaded, transfer = 0, false, nil
 local highest_transfer = 0
 local comments, layout = {}, {}
+local default_opacity = 80
+local default_font_family = 'Microsoft YaHei Semibold'
 local default_border_style = 1 -- Heavy ink, also the Bilibili desktop player's default.
 -- Approximated with one ASS event per comment. See Bilibili npd.491.8e830665.js getShadow.
 -- These are physical pixels so resizing the OSD canvas does not thicken the edge.
@@ -16,9 +18,9 @@ local border_styles = {
     [2] = {border = 0.15, blur = 0.65, shadow = 1}
 }
 local text_padding = 11 -- Reserve the same width for all three soft edges.
-local options = {show = false, opacity = 70, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
+local options = {show = false, opacity = default_opacity, fontSize = 36, speed = 1, area = 50, density = 40, delay = 0,
     scaleWithWindow = true, avoidSubtitles = false, preventOverlap = true, speedSyncPlayback = true,
-    fontFamily = 'Microsoft YaHei', bold = false, borderStyle = default_border_style, densityMode = 0}
+    fontFamily = default_font_family, bold = false, borderStyle = default_border_style, densityMode = 0}
 local host_window_big, host_monitor_height, host_window_revision = false, nil, 0
 local native_monitor_height
 local width, height, physical_width = 1280, 720, 1280
@@ -77,9 +79,9 @@ local function escape(text)
 end
 
 local function font_family(value)
-    if type(value) ~= 'string' or #value > 256 or value:find('[\\{}%c]') then return 'Microsoft YaHei' end
+    if type(value) ~= 'string' or #value > 256 or value:find('[\\{}%c]') then return default_font_family end
     local trimmed = value:match('^%s*(.-)%s*$')
-    return trimmed ~= '' and trimmed or 'Microsoft YaHei'
+    return trimmed ~= '' and trimmed or default_font_family
 end
 
 local function font_size(canvas_height)
@@ -614,7 +616,7 @@ mp.register_script_message('momoka-danmaku-begin', function(file, id, json)
     reset(preserve_clock)
     highest_transfer = number
     transfer = tostring(id)
-    options = {show = value.show == true, opacity = clamp(value.opacity, 10, 100, 70),
+    options = {show = value.show == true, opacity = clamp(value.opacity, 10, 100, default_opacity),
         fontSize = clamp(value.fontSize, 20, 64, 36), speed = clamp(value.speed, 0.5, 2, 1),
         area = clamp(value.area, 25, 100, 50), density = math.floor(clamp(value.density, 10, 100, 40)),
         delay = clamp(value.delay, -300, 300, 0), scaleWithWindow = value.scaleWithWindow ~= false,
