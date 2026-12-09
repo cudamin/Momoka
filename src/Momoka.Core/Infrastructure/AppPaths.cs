@@ -130,6 +130,8 @@ public sealed class AppPaths
     /// <see cref="EnsureCreated"/> runs while logging starts up, so by the time anything reads
     /// settings the new directory already exists. Copies rather than moves, so rolling back to the
     /// old build is still possible, and never throws — a failed migration must not stop startup.
+    /// Source and destination must be separate directory trees. Links are skipped during optional
+    /// data copying, and a linked root, ancestor or source settings file is ineligible.
     /// </para>
     /// </summary>
     /// <returns>The directory migrated from, or null when nothing was carried over.</returns>
@@ -140,10 +142,12 @@ public sealed class AppPaths
         try
         {
             legacyRoot = Path.GetFullPath(legacyRoot);
-            if (string.Equals(legacyRoot, Root, StringComparison.OrdinalIgnoreCase)) return null;
+            if (IsWithinDirectory(Root, legacyRoot) || IsWithinDirectory(legacyRoot, Root)) return null;
+            if (!IsOrdinaryDirectoryPath(legacyRoot, allowMissing: false)
+                || !IsOrdinaryDirectoryPath(Root, allowMissing: true)) return null;
             if (File.Exists(SettingsFile)) return null;
             var sourceSettings = Path.Combine(legacyRoot, "settings.json");
-            if (!File.Exists(sourceSettings)) return null;
+            if ((File.GetAttributes(sourceSettings) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) return null;
 
             Directory.CreateDirectory(Root);
             var temporary = SettingsFile + $".{Guid.NewGuid():N}.tmp";
@@ -315,20 +319,61 @@ public sealed class AppPaths
         return first ?? Default;
     }
 
+    private static bool IsWithinDirectory(string path, string directory)
+    {
+        var relative = Path.GetRelativePath(directory, path);
+        return !Path.IsPathRooted(relative) && relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+    }
+
+    private static bool IsOrdinaryDirectoryPath(string path, bool allowMissing)
+    {
+        var components = new Stack<DirectoryInfo>();
+        for (var directory = new DirectoryInfo(path); directory is not null; directory = directory.Parent)
+            components.Push(directory);
+
+        while (components.TryPop(out var directory))
+        {
+            var attributes = AttributesIfPresent(directory.FullName);
+            if (attributes is null) return allowMissing;
+            if (!IsOrdinaryDirectory(attributes.Value)) return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsOrdinaryDirectory(FileAttributes attributes) =>
+        (attributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
+
+    private static FileAttributes? AttributesIfPresent(string path)
+    {
+        try { return File.GetAttributes(path); }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
     private static void CopyTree(string from, string to)
     {
+        if (!IsOrdinaryDirectory(File.GetAttributes(from))) return;
+        if (AttributesIfPresent(to) is { } destination && !IsOrdinaryDirectory(destination)) return;
         Directory.CreateDirectory(to);
 
-        foreach (var file in Directory.EnumerateFiles(from))
+        foreach (var entry in new DirectoryInfo(from).EnumerateFileSystemInfos())
         {
-            var target = Path.Combine(to, Path.GetFileName(file));
-            if (File.Exists(target)) continue;
-            try { File.Copy(file, target); }
+            var target = Path.Combine(to, entry.Name);
+            try
+            {
+                var attributes = File.GetAttributes(entry.FullName);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.Directory) != 0)
+                    CopyTree(entry.FullName, target);
+                else if (AttributesIfPresent(target) is null)
+                    File.Copy(entry.FullName, target);
+            }
+            // Optional entries can disappear, be unreadable or conflict with data already present.
+            // Keep copying the remaining ordinary entries after an individual failure.
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
-
-        foreach (var directory in Directory.EnumerateDirectories(from))
-            CopyTree(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
 }
