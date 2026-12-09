@@ -17,6 +17,7 @@ POLICY = "CLAUDE.md"
 DOC = "docs/开发与验证.md"
 SKILL = ".claude/skills/momoka-verification/SKILL.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
+RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
 FRONTEND = "docs/前端一致性.md"
 LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
@@ -124,6 +125,9 @@ DECISIONS = {
         ("`Momoka <版本号>`", "`v<版本号>`", "预发布状态仅用 GitHub 的 `Pre-release` 标记"),
         ("简体中文", "普通用户角度", "新增功能和问题修复", "MoviePilot 和各媒体库的适配版本", "安装包未签名",
          "推荐从微软商店下载", "安装步骤、验证结果和已知问题留在各自的项目记录里", "省略技术术语和代码"),
+        ("日志复查", "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
+         "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
+         "原因、触发条件或影响变化时重新排查", "重跑受影响检查", "必需检查失败、跳过或未执行仍阻断"),
         ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
         ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "主树实际目录并核对快捷方式"),
         ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
@@ -150,6 +154,7 @@ ROUTES = {
     SKILL: ("git-与协作", "四道闸门与日常交付", "资源占用与等待", "发布状态与销账", "fluent-界面验收", "每次修改的测试与交付"),
     RELEASE: ("git-与协作", "每次修改的测试与交付", "四道闸门与日常交付", "资源占用与等待",
               "发布状态与销账", "播放相关改动的验证三档", "凭据"),
+    RELEASE_DETAILS: ("发布状态与销账",),
     FRONTEND: ("fluent-界面验收", "每次修改的测试与交付"),
     LEDGER: ("git-与协作", "四道闸门与日常交付", "发布状态与销账", "每次修改的测试与交付"),
     MATRIX: ("播放相关改动的验证三档",),
@@ -159,6 +164,10 @@ REQUIRED = {
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
+    RELEASE: ("references/release-details.md#triage-application-logs",),
+    RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",
+                      "Reopen a fixed issue when it reproduces on the candidate",
+                      "Apply the required gate and probe criteria to this run"),
     LEDGER: ("写清树与合并状态", "未纳入的批次保持待合并", "保留剩余未销账条目", "## 交付时怎么做", "## 已交付",
              "记录新增或扩展的用例", "保留未通过的批次"),
     MATRIX: ("| 共享能力 | Emby | Jellyfin | 飞牛影视 | Plex |", "真实验证按后端分开记账",
@@ -326,6 +335,9 @@ def self_test(texts: dict[str, str]) -> int:
         ("新增功能和问题修复", "验证细节和已知问题"),
         ("MoviePilot 和各媒体库的适配版本", "内部构建版本"),
         ("安装包未签名", "安装包已签名"),
+        ("相同提示也须核对原因再归并", "相同提示直接归并"),
+        ("仅在当前候选版本复现时重开", "任何版本有日志即重开"),
+        ("必需检查失败、跳过或未执行仍阻断对应交付", "沿用已有日志处理结论即可通过必需检查"),
         ("仅供定位", "结果也算完整闸门"),
         ("无延期、跳过、失败及遗漏", "允许延期、跳过、失败及遗漏"),
         ("只比较既有报告", "可用旧报告验收当前构建"),
