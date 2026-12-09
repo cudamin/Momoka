@@ -44,6 +44,7 @@ public sealed class UpdateClient : IDisposable
     public const string Repository = "cudamin/Momoka";
 
     private const string Category = "更新";
+    private const int AtomByteLimit = 2 * 1024 * 1024;
 
     /// <summary>Atom 正文里那个命名空间；不带它一个 <c>entry</c> 都找不着。</summary>
     private static readonly XNamespace Atom = "http://www.w3.org/2005/Atom";
@@ -75,7 +76,11 @@ public sealed class UpdateClient : IDisposable
         _handler = handler;
 
         // 15 秒：这一趟是启动路径上的一个附带动作，用户没有在等它；连不上由上面的 8 秒兜底。
-        _http = new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) };
+        _http = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = TimeSpan.FromSeconds(15),
+            MaxResponseContentBufferSize = AtomByteLimit
+        };
 
         // GitHub 的接口没有 User-Agent 就答 403，所以这个头不是可选的。构造时设一次、此后只读 —— 与
         // EmbyHttp 里「不要在每个请求之前改 DefaultRequestHeaders」那句不冲突，那一句说的是并发写同一份头。
