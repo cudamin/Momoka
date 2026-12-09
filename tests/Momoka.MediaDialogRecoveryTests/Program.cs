@@ -41,6 +41,36 @@ internal static class Program
                 Assert.Null(await ArtworkFile.PickAsync(new Microsoft.UI.Xaml.XamlRoot()));
             });
         });
+        Test("R07-001 选图以打开后的长度限量，超限时关闭流且不读取", () =>
+        {
+            using var queue = new UiQueue();
+            queue.Run(async () =>
+            {
+                var root = new Microsoft.UI.Xaml.XamlRoot();
+                try
+                {
+                    var grown = new Windows.Storage.Pickers.FakeFile(1, (64UL << 20) + 1);
+                    Windows.Storage.Pickers.FileOpenPicker.Selected = grown;
+                    Exception? failure = null;
+                    try { await ArtworkFile.PickAsync(root); }
+                    catch (Exception error) { failure = error; }
+                    Assert.True(failure is InvalidOperationException);
+                    Assert.Contains("64 MiB", failure!.Message);
+                    Assert.Equal(1, grown.Opens);
+                    Assert.Equal(0, grown.Stream.Reads);
+                    Assert.True(grown.Stream.Disposed);
+
+                    var ordinary = new Windows.Storage.Pickers.FakeFile(8, 4);
+                    Windows.Storage.Pickers.FileOpenPicker.Selected = ordinary;
+                    var artwork = await ArtworkFile.PickAsync(root);
+                    Assert.Equal("fixture.jpg", artwork!.Value.FileName);
+                    Assert.Equal(4, artwork.Value.Bytes.Length);
+                    Assert.Equal(1, ordinary.Stream.Reads);
+                    Assert.True(ordinary.Stream.Disposed);
+                }
+                finally { Windows.Storage.Pickers.FileOpenPicker.Selected = null; }
+            });
+        });
         Test("R07-005 已确认识别写入保护关闭", () =>
         {
             using var queue = new UiQueue();

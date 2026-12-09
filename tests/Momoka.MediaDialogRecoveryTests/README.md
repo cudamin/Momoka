@@ -1,8 +1,8 @@
 # 媒体弹窗恢复专项
 
-当前正式入口共12项。编译链接生产 IdentifyDialog、FnNasMetadataDialog、ArtworkFile 及完整 `ShellNavigationProbe.MediaRecovery.cs`；控件、ShowAsync、截图和布局是无窗口边界，业务委托仅使用内存 Task，没有会话、客户端、设置或媒体写入。
+编译链接生产 IdentifyDialog、FnNasMetadataDialog、ArtworkFile 及完整 `ShellNavigationProbe.MediaRecovery.cs`；控件、ShowAsync、截图和布局是无窗口边界，业务委托仅使用内存 Task，没有会话、客户端、设置或媒体写入。
 
-8项原弹窗规则继续检查识别写在飞关闭、关闭搜索迟到结果、失败保反馈、飞牛保稿重试和64MiB选图拒绝。新增4项执行两个真实探针体的正常/在飞截图失败流程，确认失败不能冒成功且 finally 结清保存并关闭。
+弹窗规则检查识别写在飞关闭、关闭搜索迟到结果、失败保反馈、飞牛保稿重试和 64 MiB 选图拒绝。选图夹具分别控制文件属性大小和打开后的流大小，验证超限时关闭流且不读取，普通文件按打开后的长度返回图像快照。4项执行两个真实探针体的正常/在飞截图失败流程，确认失败不能冒成功且 finally 结清保存并关闭。
 
 ```powershell
 & 'C:\Users\89400\.dotnet\dotnet.exe' build tests/Momoka.MediaDialogRecoveryTests/Momoka.MediaDialogRecoveryTests.csproj -c Release -p:Platform=x64 --no-restore -m:1 -p:UseSharedCompilation=false -p:MSBuildNodeReuse=false
