@@ -114,11 +114,13 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 |---|---|
 | 文件 | `libmpv-2.dll`（exe 根目录，101,242,880 字节 / 96.6 MiB） |
 | 上游 | <https://github.com/mpv-player/mpv> |
-| 构建 | <https://github.com/zhongfly/mpv-winbuild>（基于 shinchiro/mpv-winbuild-cmake） |
+| 构建脚本 | [zhongfly/mpv-winbuild 固定提交](https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477)（入口为 `.github/workflows/mpv.yml`） |
 | 版本 | mpv v0.41.0-1163-g270367e8a（提交 `270367e8af…`），构建于 2026-10-14 03:08:54 |
 | 发布 | release `2026-10-14-270367e8af` 的 `mpv-dev-lgpl-x86_64-20261014-git-270367e8af.7z` |
-| 固定源码 | [mpv commit 270367e8af7e2f49fc3d3f8da03c985f5ae3b402](https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402)；[对应构建发布页](https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-10-14-270367e8af) |
-| 归档 SHA256 | `1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d`（与发布页 `sha256.txt` 一致） |
+| 对应源代码 | [mpv 源码](https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402)、[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/c705686a33f0f195f1190392a68b3342f847944a) |
+| 构建记录 | [此归档 SHA256 对应的 GitHub 构建证明](https://api.github.com/repos/zhongfly/mpv-winbuild/attestations/sha256:1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d) |
+| 构建配方 | [shinchiro/mpv-winbuild-cmake 当时的默认分支快照](https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6)（按构建时间和提交历史推定，构建证明未固定此检出） |
+| 归档 SHA256 | `1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d` |
 | 文件 SHA256 | `fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17` |
 | 版权 | Copyright © 2000–2026 mpv/MPlayer/mplayer2 projects |
 | 许可正文 | `LICENSE.LGPL-2.1.txt`、`LICENSE.LGPL-3.0.txt`、`LICENSE.GPL-3.0.txt`（exe 根目录） |
@@ -137,8 +139,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 5 / 10 / 3 / 6 次）。这几条与「LGPL 构建」的说法互相印证。
 
 **义务：** Momoka 自身选择 GPL-3.0-or-later 不改变随包这一份 DLL 的 LGPL 许可，
-要随二进制提供许可正文（上面三份文本）与对应源代码的获取地址 —— mpv、它链入的 FFmpeg 与
-构建脚本都在上表的地址。**这份 dll 按上游原样分发，本项目没有改动它。**
+随二进制一并提供上述三份许可正文、mpv 与所链接 FFmpeg 的源码获取地址和构建脚本。构建证明中的同轮 x64 LGPL FFmpeg 归档名为 `ffmpeg-lgpl-x86_64-git-c705686a3.7z`。Momoka 原样分发上游的 DLL。
 
 **与 uosc 那半无关。** 内核换不换，`mpv-ui` 里的 uosc 修改部分仍是 LGPL-2.1（见第二节）。
 
@@ -151,7 +152,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 | 项 | 值 |
 |---|---|
 | 文件 | `vulkan-1.dll`（exe 根目录） |
-| 上游 | <https://github.com/KhronosGroup/Vulkan-Loader> |
+| 对应源代码 | [Khronos Vulkan-Loader v1.4.359 的提交](https://github.com/KhronosGroup/Vulkan-Loader/tree/fbfe4e7b3126dba48e4551fef5c6a19f15d6de12) |
 | 版本 | 1.4.359.0（1.4.359.Dev Build） |
 | 许可正文 | `LICENSE.Apache-2.0.txt`（exe 根目录） |
 

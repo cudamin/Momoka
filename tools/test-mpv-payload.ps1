@@ -79,6 +79,27 @@ $identityMatches = $approved.schemaVersion -eq 1 -and $approved.approvalId -ceq 
 Save-Result 'real approved identity constants (not native execution)' $identityMatches 0 ([pscustomobject]@{
     exitCode=0; output="approved=$approvedPath; libmpv=101242880/fe583af...; vulkan=581120/13dd448a...; version/release/archive asserted; no native execution.`n";
     executable='in-process assertion'; arguments=@($approvedPath) })
+# Pin the source index and archive proof for the approved binary.
+$sourceLinks = @(
+    'https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402'
+    'https://github.com/FFmpeg/FFmpeg/tree/c705686a33f0f195f1190392a68b3342f847944a'
+    'https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477'
+    'https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6'
+    ('https://api.github.com/repos/zhongfly/mpv-winbuild/attestations/sha256:' + $lib[0].archiveSha256)
+    'https://github.com/KhronosGroup/Vulkan-Loader/tree/fbfe4e7b3126dba48e4551fef5c6a19f15d6de12'
+)
+$retiredReleaseLink = 'https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-10-14-270367e8af'
+foreach ($relative in @('assets/mpv-runtime/NOTICE.txt', 'THIRD-PARTY-NOTICES.md')) {
+    $sourcePath = Get-ChildPath $repo $relative
+    $sourceText = [IO.File]::ReadAllText($sourcePath)
+    $missingLinks = @($sourceLinks | Where-Object { -not $sourceText.Contains($_) })
+    $retiredLinkPresent = $sourceText.Contains($retiredReleaseLink)
+    $passed = $missingLinks.Count -eq 0 -and -not $retiredLinkPresent
+    $code = if ($passed) { 0 } else { 1 }
+    Save-Result ('pinned source index: ' + $relative) $passed 0 ([pscustomobject]@{
+        exitCode=$code; output="Missing pinned links: $($missingLinks -join ', '). Retired release link present: $retiredLinkPresent"
+        executable='in-process assertion'; arguments=@($sourcePath) })
+}
 Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejection' $false '发布载荷 libmpv-2.dll 字节大小与批准清单不一致' -Repository $repo
 
 Invoke-Check 'complete synthetic approved payload' $true

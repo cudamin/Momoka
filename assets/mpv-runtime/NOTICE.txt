@@ -17,15 +17,24 @@ compares the two locations, so they cannot drift apart.
 
 libmpv-2.dll  (in the repository root; copied next to the exe by Momoka.Shell.csproj)
 
-  Upstream:  https://github.com/mpv-player/mpv
-  Build:     https://github.com/zhongfly/mpv-winbuild (based on shinchiro/mpv-winbuild-cmake)
+  mpv source:    https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402
+  FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/c705686a33f0f195f1190392a68b3342f847944a
+  Build scripts: https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477
   Version:   mpv v0.41.0-1163-g270367e8a
              commit 270367e8af7e2f49fc3d3f8da03c985f5ae3b402, built 2026-10-14 03:08:54
              Copyright (C) 2000-2026 mpv/MPlayer/mplayer2 projects
   Release:   tag 2026-10-14-270367e8af, asset
              mpv-dev-lgpl-x86_64-20261014-git-270367e8af.7z
   Archive:   SHA256 1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d
-             (identical to the hash the release publishes in sha256.txt)
+  Build provenance for this archive:
+             https://api.github.com/repos/zhongfly/mpv-winbuild/attestations/sha256:1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d
+  The attestation identifies the workflow at the build-scripts revision above.
+  It lists the LGPL x64 FFmpeg archive from the same run as
+  ffmpeg-lgpl-x86_64-git-c705686a3.7z. The historic build-recipe snapshot is:
+             https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6
+  The workflow checked out the recipe repository's default branch. This
+  revision was its latest commit at the time, inferred from commit history.
+  The attestation records the workflow revision and does not pin that checkout.
   File:      SHA256 fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17
              101,242,880 bytes
   License:   LGPL-2.1-or-later (mpv itself), statically linked against an LGPL-3.0
@@ -45,9 +54,9 @@ libmpv-2.dll  (in the repository root; copied next to the exe by Momoka.Shell.cs
   Consequence: LGPL allows linking without the copyleft reaching the application,
   so Momoka chooses its own license (GPL-3.0-or-later; see LICENSE and the
   limited Microsoft-components permission in THIRD-PARTY-NOTICES.md). The DLL is
-  still an LGPL work -- its license texts travel with it, and its corresponding
-  source is at the upstream addresses above. Until 2026-10-14 the bundled DLL was
-  a GPL build, which forced the whole application to GPL-2.0-or-later; that
+  still an LGPL work. Its license texts travel with it, and the source and
+  build materials are at the revisions above. Until 2026-10-14 the bundled DLL
+  was a GPL build, which forced the whole application to GPL-2.0-or-later. That
   history and the re-check procedure are in THIRD-PARTY-NOTICES.md and in the
   license audit under docs/.
 
@@ -56,14 +65,14 @@ libmpv-2.dll  (in the repository root; copied next to the exe by Momoka.Shell.cs
 
 vulkan-1.dll
 
-  Upstream:  https://github.com/KhronosGroup/Vulkan-Loader
+  Source for tag v1.4.359: https://github.com/KhronosGroup/Vulkan-Loader/tree/fbfe4e7b3126dba48e4551fef5c6a19f15d6de12
   Version:   1.4.359.0 (1.4.359.Dev Build)
   SHA256:    13dd448a97495763b5cce84b8ade84cd2fa13c71f7e871f3c7d509eca845ad0f
   License:   Apache-2.0. See LICENSE.Apache-2.0.txt.
 
-  This is libmpv's only non-system dependency; it is a static import, so libmpv
-  fails to load without it. Provenance and the re-check procedure after an
-  upgrade are in README.md in this directory.
+  This is libmpv's only non-system DLL import. Libmpv fails to load without
+  it. The repository's assets/mpv-runtime/README.md records its provenance
+  and how to recheck after an upgrade.
 
 
 License text sources:
@@ -75,7 +84,6 @@ License text sources:
   license-list-data on 2026-10-14. The LGPL-2.1, LGPL-3.0 and GPL-3.0 texts
   for the bundled third-party components arrived with assets/shaders on 2026-10-04.
 
-The complete distributed source of Momoka is available at:
-  https://github.com/cudamin/Momoka
-The corresponding source of mpv, of the FFmpeg it links and of the
-Vulkan-Loader is available at the upstream addresses above.
+The corresponding Momoka source and build scripts are available at the tag
+for this package's version:
+  https://github.com/cudamin/Momoka/tags
