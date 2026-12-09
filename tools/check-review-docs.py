@@ -16,13 +16,17 @@ IMAGE_PERFORMANCE = "tests/Momoka.ImagePerformanceTests/README.md"
 PAGE_CONTRACT = "tests/Momoka.PageContractTests/README.md"
 README_EN = "README_EN.md"
 LOCAL_MEDIA_NOTES = "docs/本机整理.md"
+AUDIO_SKILL = ".agents/skills/momoka-audio-output/SKILL.md"
+AUDIO_SETTINGS = "src/Momoka.Core/Configuration/AppSettings.cs"
+PLAYBACK_PLANNER = "src/Momoka.Core/Playback/PlaybackPlanner.cs"
+MPV_OPTIONS = "src/Momoka.Core/Mpv/MpvOutputOptions.cs"
 
 FILES = (
     "PRIVACY.md", "README.md",
     "docs/开发与验证.md", "docs/MoviePilot订阅.md", "docs/Plex支持.md",
     DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, REFERENCE,
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
-    README_EN, LOCAL_MEDIA_NOTES,
+    README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
 )
 
 
@@ -47,6 +51,7 @@ def check(root: Path) -> dict[str, bool]:
     reference_text = texts[REFERENCE]
     reference_links = re.findall(r"\]\(([^)]+)\)", reference_text)
     readme_en_features, _, readme_en_history = texts[README_EN].partition("## Development and verification")
+    audio_skill = texts[AUDIO_SKILL]
     return {
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
@@ -54,6 +59,12 @@ def check(root: Path) -> dict[str, bool]:
         and "local file organization and its associated media libraries" in readme_en_history
         and f"]({LOCAL_MEDIA_NOTES})" in readme_en_history
         and "主树移除本机整理及关联本地媒体库" in texts[LOCAL_MEDIA_NOTES],
+        "R13-004": all(f"{name} = {value}" in audio_skill and f"const int {name} = {value};" in texts[AUDIO_SETTINGS]
+                        for name, value in (("MaxVolume", 130), ("MusicVolumeMaximum", 100)))
+        and "显式下发" in audio_skill and "`volume-max`" in audio_skill
+        and re.search(r"\bMpvOutputOptions\.BuildAudio\(\s*settings\.Audio, audioDevice, AudioSettings\.MusicVolumeMaximum\)",
+                      texts[PLAYBACK_PLANNER]) is not None
+        and 'Add(options, "volume-max", ceiling.' in texts[MPV_OPTIONS],
         "R18-001": all(word in cn for word in ("danmu_api", "字幕翻译", "路径", "取消"))
         and all(word in en for word in ("danmu_api", "Translation", "directory", "cancel", "charges"))
         and "you may instead enter your own AppId" not in en
