@@ -698,16 +698,15 @@ internal static class DanmakuTests
             {
                 var skillPath = Path.Combine(root, skillDirectory, "skills", "momoka-danmaku", "SKILL.md");
                 var skill = File.ReadAllText(skillPath);
-                Assert.Contains("SameWork` 先核对显式季标记，再清理括号标签", skill);
+                var markerOrder = skillDirectory == ".agents"
+                    ? "先核对候选的显式季标记，再清理括号标签"
+                    : "清理括号标签前核对显式季标记";
+                Assert.True(skill.Contains(markerOrder, StringComparison.Ordinal));
+                Assert.True(skill.Contains("季条目正式标题可接受无季标记的续季候选", StringComparison.Ordinal));
+                Assert.True(skill.Contains("候选显式写出错误季号时必须拒绝", StringComparison.Ordinal));
                 Assert.Contains("全剧目录", skill);
                 Assert.Contains("明确集号", skill);
                 Assert.Contains("零条图层回执", skill);
-                if (skillDirectory == ".claude")
-                {
-                    Assert.Contains("候选年份优先取作品标题括号内的年份", skill);
-                    Assert.Contains("季条目正式标题可确认未写季号的续季候选", skill);
-                    Assert.Contains("候选显式写出错误季号时必须拒绝", skill);
-                }
             }
 
             var featureDocs = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
@@ -1592,7 +1591,7 @@ internal static class DanmakuTests
             Assert.Equal(1, fixture.Transport.Requests.Count);
         }));
 
-        Test("danmu_api：match 发送 fileName，保留全部待确认候选，未匹配返回空", () => InFixture(fixture =>
+        Test("danmu_api：match 发送 fileName，只取第一条匹配，未匹配返回空", () => InFixture(fixture =>
         {
             UseDanmuApi(fixture);
             fixture.Transport.Response = _ => Reply("""
@@ -1601,9 +1600,8 @@ internal static class DanmakuTests
                   {"episodeId":2,"animeTitle":"另一个","episodeTitle":"第1集"}]}
                 """);
             var match = fixture.Client.MatchAsync("测试作品 (2025) S01E01").GetAwaiter().GetResult();
-            Assert.True(match.Episodes.Select(row => row.EpisodeId).SequenceEqual([10198L, 2L]));
-            Assert.Equal("测试作品(2025)", match.Episodes[0].AnimeTitle);
-            Assert.False(match.HasMore);
+            Assert.Equal(10198L, match!.EpisodeId);
+            Assert.Equal("测试作品(2025)", match.AnimeTitle);
             var request = fixture.Transport.Requests.Single();
             Assert.Equal(HttpMethod.Post, request.Method);
             Assert.Equal("/api/v2/match", request.Uri.AbsolutePath);
@@ -1614,7 +1612,7 @@ internal static class DanmakuTests
 
             fixture.Transport.Requests.Clear();
             fixture.Transport.Response = _ => Reply("""{"success":true,"errorCode":0,"isMatched":false,"matches":[]}""");
-            Assert.Equal(0, fixture.Client.MatchAsync("测试作品").GetAwaiter().GetResult().Episodes.Count);
+            Assert.Null(fixture.Client.MatchAsync("测试作品").GetAwaiter().GetResult());
             Assert.Equal(1, fixture.Transport.Requests.Count);
         }));
 

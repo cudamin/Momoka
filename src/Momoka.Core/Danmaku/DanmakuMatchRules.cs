@@ -103,24 +103,19 @@ public static class DanmakuMatchRules
             ? year : null;
     }
 
-    private static int? CandidateYear(DandanPlayEpisode candidate) =>
-        WorkYear(candidate.AnimeTitle)
-        ?? (DanmakuAirDate.TryParse(candidate.AirDate, out var date) ? date.Year : null);
-
     /// <summary>danmu_api 常把同一作品拆成多个平台行；只有同作品同季才算可替换的候选。</summary>
     public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear,
         string? seriesTitle = null, string? seasonTitle = null)
     {
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
-        // 日期只作年份证据。剧集不能早于剧首播，也不可能在所播单集之后才首播。
-        var airingYear = item.ProductionYear is > 0 ? item.ProductionYear : item.PremiereDate?.Year;
-        var referenceYear = item.Type == EmbyItemType.Movie ? airingYear : seriesYear;
-        if (CandidateYear(candidate) is { } year)
+        // 电影没有所属剧，按条目自己的年份核对；续季首播晚于第 1 季，不能用剧首播年精确拒绝。
+        var referenceYear = item.Type == EmbyItemType.Movie ? item.ProductionYear : seriesYear;
+        if (WorkYear(candidate.AnimeTitle) is { } year)
         {
             if (referenceYear is > 0 && (sequel ? year < referenceYear : year != referenceYear)) return false;
-            if (item.Type == EmbyItemType.Episode && airingYear is > 0
-                && airingYear >= referenceYear.GetValueOrDefault() && year > airingYear) return false;
+            if (sequel && item.ProductionYear is > 0 && item.ProductionYear >= referenceYear.GetValueOrDefault()
+                && year > item.ProductionYear) return false;
         }
 
         var candidateTitle = candidate.AnimeTitle;
@@ -164,32 +159,22 @@ public static class DanmakuMatchRules
         IReadOnlyList<DandanPlayEpisode> candidates, long attemptedId, int? seriesYear, string? seriesTitle = null,
         string? seasonTitle = null, bool hasMore = false)
     {
-        if (hasMore) return [];
-        var (rows, _) = ConfirmCandidates(item, candidates, seriesYear, seriesTitle, seasonTitle);
-        return [.. rows.Where(candidate => candidate.EpisodeId != attemptedId)];
-    }
-
-    internal static (IReadOnlyList<DandanPlayEpisode> Rows, bool Ambiguous) ConfirmCandidates(EmbyItem item,
-        IReadOnlyList<DandanPlayEpisode> candidates, int? seriesYear, string? seriesTitle, string? seasonTitle,
-        bool filenameMatch = false)
-    {
-        if (!CanAutoMatch(item)) return ([], false);
-        var requireEpisodeNumber = !filenameMatch || candidates.Count != 1 || item.ParentIndexNumber is > 1;
+        if (hasMore || !CanAutoMatch(item)) return [];
         var rows = candidates.Where(candidate =>
                 (item.Type == EmbyItemType.Movie
                     ? ExplicitEpisodeNumber(candidate.EpisodeTitle) is null
-                    : Accepts(item, candidate, requireExplicitNumber: requireEpisodeNumber))
+                    : Accepts(item, candidate, requireExplicitNumber: true))
                 && SameWork(item, candidate, seriesYear, seriesTitle, seasonTitle))
             .DistinctBy(candidate => candidate.EpisodeId).ToArray();
         if (rows.Length > 1)
         {
             // 两个不同库只有在同作品同年份且确属不同平台时才能互换。同平台重号留给手动选择。
-            var works = rows.Select(row => (Normalize(WorkTitle(row.AnimeTitle)), CandidateYear(row))).Distinct();
+            var works = rows.Select(row => (WorkTitle(row.AnimeTitle), WorkYear(row.AnimeTitle))).Distinct();
             var platforms = rows.Select(row => PlatformSuffix.Match(row.AnimeTitle).Groups[1].Value).ToArray();
             if (works.Skip(1).Any() || platforms.Contains("")
-                || platforms.Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length) return ([], true);
+                || platforms.Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length) return [];
         }
-        return (rows, false);
+        return [.. rows.Where(candidate => candidate.EpisodeId != attemptedId)];
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)
