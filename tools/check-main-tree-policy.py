@@ -128,6 +128,10 @@ DECISIONS = {
         ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "主树实际目录并核对快捷方式"),
         ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
     ),
+    "工程韧性与并发冲突防御": (
+        ("并行开发冲突", "bin/", "obj/", "artifacts/"),
+        ("配置注入隔离", "tests/"),
+    ),
     "Git 与协作": (
         ("唯一长期主树", "一个写入会话", "主树已有他人/用户未提交改动时用独立工作树"),
         ("只在用户明确要求合并时合入 master", "未合并保留分支"),
@@ -245,6 +249,9 @@ def sections(lines: list[str]) -> dict[str, list[str]]:
 
 
 def validate(texts: dict[str, str]) -> None:
+    control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[POLICY])
+    if control:
+        raise ValueError(f"unexpected control character in {POLICY}: U+{ord(control[0]):04X}")
     prose: dict[str, str] = {}
     for name, text in texts.items():
         if "\r" in text or not text.endswith("\n"):
@@ -288,6 +295,9 @@ def self_test(texts: dict[str, str]) -> int:
             rejected += 1
         else:
             raise AssertionError(f"invalid policy passed: {name}: {old or new}")
+
+    for control in ("\x08", "\x07", "\x09"):
+        must_reject(POLICY, "", control, append=True)
 
     for rules in DECISIONS.values():
         for fragments in rules:
