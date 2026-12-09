@@ -541,6 +541,22 @@ internal static class UiLanguageDisplayTests
             finally { ((IDisposable)vm).Dispose(); }
         }));
 
+        TestHarness.Test("音乐播放页：更多菜单的三种循环状态都随界面语言显示", () =>
+        {
+            var page = sample.GetType().Assembly.GetType("Momoka.Shell.Views.MusicPlayerPage", throwOnError: true)!;
+            var repeatLabel = page.GetMethod("RepeatMenuLabel", BindingFlags.Public | BindingFlags.Static)!;
+            foreach (var (label, english) in new[]
+            {
+                ("顺序播放", "Repeat mode: Play in order"),
+                ("列表循环", "Repeat mode: Repeat all"),
+                ("单曲循环", "Repeat mode: Repeat one")
+            })
+            {
+                English(() => Assert.Equal(english, (string)repeatLabel.Invoke(null, [label])!));
+                fixture.WithUiLanguage(UiLanguages.Chinese, () => Assert.Equal("循环：" + label, (string)repeatLabel.Invoke(null, [label])!));
+            }
+        });
+
         object NewViewModel(SettingsPageStateTests.FakeSettings settings)
         {
             var vm = fixture.NewViewModel();

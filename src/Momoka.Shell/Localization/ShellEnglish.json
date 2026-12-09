@@ -529,6 +529,7 @@
   "开/关 下混归一化": "Toggle downmix normalization",
   "开/关 精确跳转时丢帧": "Toggle frame dropping during precise seeks",
   "切换 默认字体": "Cycle default font",
+  "循环：{0}": "Repeat mode: {0}",
   "顺序播放": "Play in order",
   "列表循环": "Repeat all",
   "单曲循环": "Repeat one",

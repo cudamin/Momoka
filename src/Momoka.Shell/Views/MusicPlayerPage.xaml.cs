@@ -10,6 +10,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Music;
+using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Windowing;
 using Momoka.Theming;
@@ -140,7 +141,7 @@ public sealed partial class MusicPlayerPage : UserControl
 
     public static string FavoriteLabel(bool value) => value ? "取消收藏" : "收藏歌曲";
     public static string VolumeGlyph(bool value) => char.ConvertFromUtf32(value ? 0xE74F : 0xE767);
-    public static string RepeatMenuLabel(string label) => $"循环：{label}";
+    public static string RepeatMenuLabel(string label) => UiText.Format("循环：{0}", UiText.Translate(label));
     public static string QueueDuration(long? ticks) => TimeFormat.Clock(ticks);
 
     // Geometry不能跨控件关联；播放页只为自己的PathIcon创建并复用状态路径。
