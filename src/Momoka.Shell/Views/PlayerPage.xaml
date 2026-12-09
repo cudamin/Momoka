@@ -153,9 +153,10 @@
             <Setter Property="BorderBrush" Value="{StaticResource PlayerEdgeBrush}" />
         </Style>
 
-        <!-- 弹幕面板自身负责纵向滚动，外层按弹层的有限宽度测量内容。 -->
+        <!-- 面板已给滚动条留出宽度，外壳右侧无需再缩进。 -->
         <Style x:Key="PlayerDanmakuPresenterStyle" TargetType="FlyoutPresenter"
                BasedOn="{StaticResource DefaultFlyoutPresenterStyle}">
+            <Setter Property="Padding" Value="16,15,0,17" />
             <Setter Property="ScrollViewer.HorizontalScrollMode" Value="Disabled" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
             <Setter Property="ScrollViewer.VerticalScrollMode" Value="Disabled" />

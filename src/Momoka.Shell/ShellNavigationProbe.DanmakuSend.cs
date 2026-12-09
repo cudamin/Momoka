@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Danmaku;
@@ -322,6 +323,23 @@ internal sealed partial class ShellNavigationProbe
                 && scroll.ViewportWidth > 0 && scroll.ViewportHeight > 0 && scroll.ScrollableHeight > 1,
                 $"{width}：弹幕面板缺少有限视口或纵向滚动范围");
             await ScrollProbeAsync(scroll, 0);
+            var bar = Descendants(scroll).OfType<ScrollBar>()
+                .SingleOrDefault(candidate => candidate.Name == "VerticalScrollBar" && BelongsTo(candidate, scroll))
+                ?? throw new InvalidOperationException($"{width}：弹幕面板未找到自己的原生纵向滚动条");
+            var content = scroll.Content as FrameworkElement
+                ?? throw new InvalidOperationException($"{width}：弹幕面板没有可测量的正文");
+            var barBounds = Bounds(bar, presenter);
+            var contentBounds = Bounds(content, presenter);
+            var pixel = 1 / (panel.XamlRoot?.RasterizationScale ?? 1);
+            var barInset = presenter.ActualWidth - barBounds.Right;
+            var contentInset = presenter.ActualWidth - contentBounds.Right;
+            var reading = $"{width} DIP：浮层宽={presenter.ActualWidth:0.00}，滚动条={barBounds}，正文={contentBounds}，"
+                + $"滚动条右距={barInset:0.00}，正文右距={contentInset:0.00}，视口宽={scroll.ViewportWidth:0.00}";
+            File.WriteAllText(Path.Combine(_options.Paths.LogDirectory, $"danmaku-flyout-scroll-lane-{width}.txt"), reading);
+            Require(bar.Visibility == Visibility.Visible && barBounds.Width > 0 && barBounds.Height > 0
+                && barInset >= -pixel && barInset <= 3 + pixel, $"原生纵向滚动条未贴到弹层右侧：{reading}");
+            Require(contentBounds.Width > 0 && contentBounds.Right <= barBounds.Left + pixel && contentInset <= 28 + pixel,
+                $"弹幕正文未用足可用宽度或压住滚动条：{reading}");
             var row = Get<WrapRow>(panel, "DisplayOptionsRow");
             var scale = Get<CheckBox>(panel, "ScaleCheck");
             var subtitle = Get<CheckBox>(panel, "SubtitleCheck");
@@ -371,6 +389,13 @@ internal sealed partial class ShellNavigationProbe
 
         static Rect Bounds(FrameworkElement element, UIElement relativeTo) =>
             element.TransformToVisual(relativeTo).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+        static bool BelongsTo(ScrollBar bar, ScrollViewer scroll)
+        {
+            for (var ancestor = VisualTreeHelper.GetParent(bar); ancestor is not null; ancestor = VisualTreeHelper.GetParent(ancestor))
+                if (ancestor is ScrollViewer owner) return ReferenceEquals(owner, scroll);
+            return false;
+        }
     }
 
     private sealed class DanmakuSendTransport : HttpMessageHandler
