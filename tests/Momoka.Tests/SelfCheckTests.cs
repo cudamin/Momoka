@@ -102,6 +102,11 @@ internal static class SelfCheckTests
             File.Delete(source.SettingsFile);
             Assert.Throws<FileNotFoundException>(() => SelfCheckRun.Create(source, Path.Combine(root, "missing"), Protector));
             Assert.False(Directory.Exists(Path.Combine(root, "missing")));
+            File.Move(source.SettingsBackupFile, source.SettingsLegacyRecoveryFile);
+            var recoveryOnly = Snapshot(source.Root);
+            Assert.Throws<FileNotFoundException>(() => SelfCheckRun.Create(source, Path.Combine(root, "recovery-only"), Protector));
+            Assert.False(Directory.Exists(Path.Combine(root, "recovery-only")));
+            Assert.Equal(recoveryOnly, Snapshot(source.Root));
         }));
 
         Test("自检：复制锁定失败清理目录并释放mutex", () => WithFixture((source, root) =>

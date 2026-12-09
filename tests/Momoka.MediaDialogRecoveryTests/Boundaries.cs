@@ -49,15 +49,27 @@ namespace Windows.Storage.Pickers
         public List<string> FileTypeFilter { get; } = [];
         public Task<FakeFile?> PickSingleFileAsync() => Task.FromResult(Selected);
     }
-    public sealed class FakeFile(ulong size)
+    public sealed class FakeFile(ulong size, ulong? openedSize = null)
     {
         public string Name => "fixture.jpg";
         public int Opens { get; private set; }
+        public FakeStream Stream { get; } = new(openedSize ?? size);
         public Task<FakeProperties> GetBasicPropertiesAsync() => Task.FromResult(new FakeProperties(size));
-        public Task<FakeStream> OpenReadAsync() { Opens++; return Task.FromResult(new FakeStream(size)); }
+        public Task<FakeStream> OpenReadAsync() { Opens++; return Task.FromResult(Stream); }
     }
     public sealed record FakeProperties(ulong Size);
-    public sealed class FakeStream(ulong size) : IDisposable { public ulong Size => size; public object GetInputStreamAt(ulong offset) => new(); public void Dispose() { } }
+    public sealed class FakeStream(ulong size) : IDisposable
+    {
+        public ulong Size => size;
+        public int Reads { get; private set; }
+        public bool Disposed { get; private set; }
+        public object GetInputStreamAt(ulong offset)
+        {
+            Reads++;
+            return new object();
+        }
+        public void Dispose() => Disposed = true;
+    }
 }
 namespace Windows.Storage.Streams
 {

@@ -59,13 +59,68 @@ function Run-Unblock([string]$HostPath, [string]$Directory, [string]$LogName, [b
     return [pscustomobject]@{ code = $code; output = [IO.File]::ReadAllText($log) }
 }
 
+$queryFixture = Join-Path $run 'query-fixture.ps1'
+[IO.File]::WriteAllText($queryFixture, @'
+param([string]$Source, [string]$Directory, [string]$Events, [switch]$Apply)
+$attempted = @{}
+function Get-Item {
+    [CmdletBinding()]param([string]$LiteralPath, [string]$Stream)
+    if ($Stream -eq '*') {
+        $name = [IO.Path]::GetFileName($LiteralPath)
+        if ($name -eq 'Momoka-unreadable.zip' -or ($name -eq 'Momoka-uncertain.zip' -and $attempted.ContainsKey($name))) {
+            throw [IO.IOException]::new('anonymous stream enumeration failure')
+        }
+        [pscustomobject]@{Stream=':$DATA'}
+        if (-not $attempted.ContainsKey($name)) { [pscustomobject]@{Stream='Zone.Identifier'} }
+        return
+    }
+    Microsoft.PowerShell.Management\Get-Item @PSBoundParameters
+}
+function Get-Content {
+    [CmdletBinding()]param([string]$LiteralPath, [string]$Stream)
+    if ($Stream -eq 'Zone.Identifier') {
+        if ([IO.Path]::GetFileName($LiteralPath) -eq 'Momoka-empty.zip') { return }
+        return '[ZoneTransfer]'
+    }
+    Microsoft.PowerShell.Management\Get-Content @PSBoundParameters
+}
+function Unblock-File {
+    [CmdletBinding()]param([string]$LiteralPath)
+    $name = [IO.Path]::GetFileName($LiteralPath)
+    [IO.File]::AppendAllText($Events, "unblock $name`n")
+    $attempted[$name] = $true
+}
+function Remove-Item {
+    [CmdletBinding()]param([string]$LiteralPath, [switch]$Force)
+    [IO.File]::AppendAllText($Events, "remove $LiteralPath`n")
+}
+$global:LASTEXITCODE = 0
+& $Source -Path $Directory -Apply:$Apply
+exit $LASTEXITCODE
+'@, [Text.UTF8Encoding]::new($true))
+
+function Run-QueryFixture([string]$HostPath, [string]$Directory, [string]$LogName, [bool]$Apply) {
+    $eventFile = Join-Path $run ($LogName + '.events')
+    [IO.File]::WriteAllText($eventFile, '')
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $queryFixture,
+        '-Source', $source, '-Directory', $Directory, '-Events', $eventFile)
+    if ($Apply) { $arguments += '-Apply' }
+    $log = Join-Path $run ($LogName + '.log')
+    $saved = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        & $HostPath @arguments *>&1 | Out-File -LiteralPath $log -Width 4096
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $saved }
+    return [pscustomobject]@{ code = $code; output = [IO.File]::ReadAllText($log); events = [IO.File]::ReadAllLines($eventFile) }
+}
+
 $hosts = @((Get-Command powershell.exe -ErrorAction Stop).Source,
     (Get-Command pwsh.exe -ErrorAction Stop).Source)
 
-foreach ($hostPath in $hosts) {
-    $hostName = [IO.Path]::GetFileNameWithoutExtension($hostPath)
-    $prefix = Join-Path $run $hostName
-    $empty = Join-Path $prefix 'empty'
+function Test-UnblockHost([string]$HostPath, [string]$Prefix) {
+    $hostName = [IO.Path]::GetFileNameWithoutExtension($HostPath)
+    $empty = Join-Path $Prefix 'empty'
     [IO.Directory]::CreateDirectory($empty) | Out-Null
     $result = Run-Unblock $hostPath $empty ($hostName + '-empty') $true
     Check ($result.code -eq 0 -and $result.output.Contains('没找到任何')) "$hostName 无候选成功退出"
@@ -79,6 +134,22 @@ foreach ($hostPath in $hosts) {
     $result = Run-Unblock $hostPath ([IO.Path]::GetDirectoryName($inventory.path)) ($hostName + '-inventory') $false
     Check ($result.code -eq 0 -and $result.output.Contains('以上只是清点')) "$hostName 只清点成功退出"
     Check ((Has-Mark $inventory.path) -and (Get-FileHash -LiteralPath $inventory.path).Hash -eq $inventory.hash) "$hostName 清点保留实际标记和文件字节"
+
+    $query = Join-Path $prefix 'query'
+    $null = New-Archive $query 'Momoka-unreadable.zip' $false
+    $null = New-Archive $query 'Momoka-uncertain.zip' $false
+    $null = New-Archive $query 'Momoka-empty.zip' $false
+    $result = Run-QueryFixture $hostPath $query ($hostName + '-query-inventory') $false
+    Check ($result.code -eq 1 -and $result.output.Contains('读取标记失败') -and
+        $result.output.Contains('Momoka-unreadable.zip') -and $result.events.Count -eq 0) "$hostName 清点报告查询失败且不写入"
+    Check ($result.output -match '(?m)^.*\[带标记\].*Momoka-empty\.zip') "$hostName 空来源标记流也算存在"
+
+    $result = Run-QueryFixture $hostPath $query ($hostName + '-query-apply') $true
+    Check ($result.code -eq 1 -and $result.output.Contains('共处理 2 个文件，成功 1 个。')) "$hostName 查询失败使本轮返回失败且继续处理其他文件"
+    Check (($result.events -join ',') -eq 'unblock Momoka-empty.zip,unblock Momoka-uncertain.zip') "$hostName 查询失败的文件既不误删也不盲目回退"
+    Check ($result.output.Contains('失败：无法确认标记是否已移除') -and
+        $result.output.Contains('Momoka-uncertain.zip') -and
+        $result.output -notmatch '(?m)^.*已解除锁定.*Momoka-uncertain\.zip') "$hostName 无法确认解除时不报成功"
 
     foreach ($extension in @('msix', 'appx')) {
         foreach ($identity in @('local', 'store', 'wrong-name', 'wrong-publisher', 'missing', 'malformed', 'dtd')) {
@@ -137,6 +208,26 @@ foreach ($hostPath in $hosts) {
             foreach ($file in $files) {
                 Check (-not (Has-Mark $file.path) -and (Get-FileHash -LiteralPath $file.path).Hash -eq $file.hash) "$hostName $scenario 重试清除标记且主文件字节不变"
             }
+        }
+    }
+}
+
+foreach ($hostPath in $hosts) {
+    $fixtureRoot = [IO.Path]::GetFullPath((Join-Path $run ([IO.Path]::GetFileNameWithoutExtension($hostPath))))
+    if (-not $fixtureRoot.StartsWith($run + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or
+        (Test-Path -LiteralPath $fixtureRoot)) {
+        throw "夹具目录必须在本轮证据目录内且尚不存在：$fixtureRoot"
+    }
+    try {
+        Test-UnblockHost $hostPath $fixtureRoot
+    } finally {
+        $fixtureDirectory = Get-Item -LiteralPath $fixtureRoot -ErrorAction SilentlyContinue
+        if ($fixtureDirectory) {
+            if ($fixtureDirectory.FullName -ne $fixtureRoot -or
+                ($fixtureDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "夹具目录已变化，无法清理：$fixtureRoot"
+            }
+            $fixtureDirectory.Delete($true)
         }
     }
 }

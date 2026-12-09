@@ -295,6 +295,30 @@ internal static class UpdateTests
             }
         });
 
+        Test("检查更新：Atom 在 2 MiB 边界可用，超过上限直接失败", () =>
+        {
+            const int limit = 2 * 1024 * 1024;
+            var current = new Version(0, 3, 6);
+            var feed = Feed("v0.3.7");
+            using (var stub = new StubReleases(feed.PadRight(limit), "v0.3.7"))
+            using (var client = new UpdateClient(stub))
+            {
+                var release = client.FindNewerAsync(current, default).GetAwaiter().GetResult();
+                Assert.Equal("v0.3.7", release?.Tag);
+                Assert.Equal(2, stub.Count, "边界内的清单正常查正式版指针");
+            }
+
+            foreach (var declareLength in new[] { true, false })
+            {
+                var content = new AtomContent(feed.PadRight(limit + 1), declareLength);
+                using var stub = new StubReleases(content, "v0.3.7");
+                using var client = new UpdateClient(stub);
+                var error = Assert.Catch<UpdateException>(() => client.FindNewerAsync(current, default).GetAwaiter().GetResult());
+                Assert.True(error.InnerException is HttpRequestException, "超过传输缓冲上限时沿用更新检查失败处理");
+                Assert.Equal(1, stub.Count, "超限时不再请求正式版指针");
+            }
+        });
+
         Test("发布版本：程序集和文件版本只认共享属性中的版本", () =>
         {
             var directory = new DirectoryInfo(AppContext.BaseDirectory);
@@ -425,8 +449,10 @@ internal static class UpdateTests
     /// （<paramref name="official"/> 为 null 时答 404，即「还没有正式版」）。重定向由替身自己走完 —— 真客户端跟完
     /// 之后手上拿的就是终点地址，这里把终点写进 <see cref="HttpResponseMessage.RequestMessage"/>，形状一致。
     /// </summary>
-    private sealed class StubReleases(string feed, string? official) : HttpMessageHandler
+    private sealed class StubReleases(HttpContent feed, string? official) : HttpMessageHandler
     {
+        public StubReleases(string feed, string? official) : this(new StringContent(feed), official) { }
+
         public int Count { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -435,7 +461,7 @@ internal static class UpdateTests
             var url = request.RequestUri!.AbsoluteUri;
 
             if (url.Contains("releases.atom", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(feed) });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = feed });
 
             if (official is null) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
 
@@ -444,6 +470,16 @@ internal static class UpdateTests
             {
                 RequestMessage = new HttpRequestMessage(HttpMethod.Get, page)
             });
+        }
+    }
+
+    private sealed class AtomContent(string feed, bool declareLength) : StringContent(feed)
+    {
+        protected override bool TryComputeLength(out long length)
+        {
+            if (declareLength) return base.TryComputeLength(out length);
+            length = 0;
+            return false;
         }
     }
 }

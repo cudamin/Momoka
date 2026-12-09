@@ -86,6 +86,95 @@ internal static partial class SettingsTests
             finally { Directory.Delete(root, recursive: true); }
         });
 
+        Test("数据迁移：跳过源目录的联接，正常附属文件继续复制", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
+            try
+            {
+                var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
+                var ordinary = Directory.CreateDirectory(Path.Combine(prior, "ordinary")).FullName;
+                var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+                File.WriteAllText(Path.Combine(prior, "settings.json"), "{}");
+                File.WriteAllText(Path.Combine(ordinary, "kept.txt"), "ordinary");
+                File.WriteAllText(Path.Combine(outside, "outside.txt"), "outside");
+                var paths = new AppPaths(Path.Combine(root, "current"));
+
+                LogProbeArtifactsTests.WithJunction(Path.Combine(prior, "linked"), outside, _ =>
+                {
+                    Assert.Equal(prior, paths.MigrateFrom(prior));
+                    Assert.Equal("{}", File.ReadAllText(paths.SettingsFile));
+                    Assert.Equal("ordinary", File.ReadAllText(Path.Combine(paths.Root, "ordinary", "kept.txt")));
+                    Assert.False(Directory.Exists(Path.Combine(paths.Root, "linked")));
+                    Assert.Equal("outside", File.ReadAllText(Path.Combine(outside, "outside.txt")));
+                });
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        });
+
+        foreach (var nested in new[] { false, true })
+            Test($"数据迁移：拒绝源{(nested ? "祖先" : "根目录")}联接，继续后续普通候选", () =>
+            {
+                var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
+                try
+                {
+                    var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+                    var ordinary = Directory.CreateDirectory(Path.Combine(root, "ordinary")).FullName;
+                    var linkedSource = nested ? Directory.CreateDirectory(Path.Combine(outside, "nested")).FullName : outside;
+                    File.WriteAllText(Path.Combine(linkedSource, "settings.json"), "{\"DeviceId\":\"linked\"}");
+                    File.WriteAllText(Path.Combine(ordinary, "settings.json"), "{\"DeviceId\":\"ordinary\"}");
+                    var paths = new AppPaths(Path.Combine(root, "current"));
+
+                    LogProbeArtifactsTests.WithJunction(Path.Combine(root, "linked"), outside, link =>
+                    {
+                        var candidate = nested ? Path.Combine(link, "nested") : link;
+                        Assert.Equal(ordinary, paths.MigrateFromAny([candidate, ordinary]));
+                        Assert.Equal("{\"DeviceId\":\"ordinary\"}", File.ReadAllText(paths.SettingsFile));
+                    });
+                }
+                finally { Directory.Delete(root, recursive: true); }
+            });
+
+        Test("数据迁移：跳过目标目录中已有的联接", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
+            try
+            {
+                var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
+                var cache = Directory.CreateDirectory(Path.Combine(prior, "cache")).FullName;
+                var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+                File.WriteAllText(Path.Combine(prior, "settings.json"), "{}");
+                File.WriteAllText(Path.Combine(cache, "new.txt"), "optional");
+                var paths = new AppPaths(Directory.CreateDirectory(Path.Combine(root, "current")).FullName);
+
+                LogProbeArtifactsTests.WithJunction(Path.Combine(paths.Root, "cache"), outside, _ =>
+                {
+                    Assert.Equal(prior, paths.MigrateFrom(prior));
+                    Assert.Equal("{}", File.ReadAllText(paths.SettingsFile));
+                    Assert.False(File.Exists(Path.Combine(outside, "new.txt")));
+                });
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        });
+
+        Test("数据迁移：目标祖先为联接时不写入主设置", () =>
+        {
+            var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;
+            try
+            {
+                var prior = Directory.CreateDirectory(Path.Combine(root, "prior")).FullName;
+                var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+                File.WriteAllText(Path.Combine(prior, "settings.json"), "{}");
+
+                LogProbeArtifactsTests.WithJunction(Path.Combine(root, "linked"), outside, link =>
+                {
+                    var paths = new AppPaths(Path.Combine(link, "current"));
+                    Assert.Null(paths.MigrateFrom(prior));
+                    Assert.False(Directory.Exists(Path.Combine(outside, "current")));
+                });
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        });
+
         Test("数据迁移：主文件目标是目录时不误报成功或复制附属文件", () =>
         {
             var root = Directory.CreateTempSubdirectory("momoka-migration").FullName;

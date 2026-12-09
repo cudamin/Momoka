@@ -171,7 +171,7 @@ internal static class LogProbeArtifactsTests
         }));
     }
 
-    private static void WithJunction(string link, string target, Action<string> body)
+    internal static void WithJunction(string link, string target, Action<string> body)
     {
         var start = new ProcessStartInfo("cmd.exe")
         {

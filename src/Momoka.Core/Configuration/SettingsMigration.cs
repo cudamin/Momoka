@@ -29,7 +29,7 @@ public static class SettingsMigration
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) return NewDefaults();
 
-        var version = ReadInt(root, "SchemaVersion") ?? 1;
+        var version = ReadSchemaVersion(root) ?? 1;
 
         // v25 退役服务器的独占／聚合模式：ServerAccess 属性已删除，反序列化会丢掉整段旧键。
         // v26 把它作为用户可拨的「聚合模式」布尔键接回来，缺键读成关闭（装机默认）—— 升级后只恢复上次那一个来源，
@@ -1037,12 +1037,30 @@ public static class SettingsMigration
         if (string.IsNullOrWhiteSpace(value)) return "";
         try
         {
-            return protector.Protect(value);
+            if (protector.Protect(value) is { Length: > 0 } cipher) return cipher;
         }
-        catch
+        catch (Exception)
         {
-            return "";
+            // A protector's error can include the input. Only the fixed recovery message may escape.
+            throw new LegacySettingsProtectionException();
         }
+        throw new LegacySettingsProtectionException();
+    }
+
+    internal static int? ReadSchemaVersion(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        if (root.TryGetProperty("SchemaVersion", out var canonical))
+            return canonical.ValueKind == JsonValueKind.Number && canonical.TryGetInt32(out var number) ? number : null;
+
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.Name.Equals("SchemaVersion", StringComparison.OrdinalIgnoreCase)
+                && property.Value.ValueKind == JsonValueKind.Number
+                && property.Value.TryGetInt32(out var version))
+                return version;
+        }
+        return null;
     }
 
     private static string? ReadString(JsonElement element, string name) =>
@@ -1058,3 +1076,6 @@ public static class SettingsMigration
             ? value.GetBoolean()
             : null;
 }
+
+internal sealed class LegacySettingsProtectionException()
+    : IOException("无法加密旧版设置中的访问令牌，原文件已保留");

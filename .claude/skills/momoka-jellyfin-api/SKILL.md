@@ -58,6 +58,8 @@ This is the largest difference and the dangerous one, because it produces wrong 
 
 The per-call table, including the routes with no documented Jellyfin equivalent, is in [Endpoint map](references/endpoints.md). Read it before changing any path.
 
+The shared `EmbyClient.PathSegment` checks item identifiers before the version-specific route mapping. Invalid segments fail before HTTP. `ItemActionTests` covers both products and the legacy and current Jellyfin user routes with an in-memory transport.
+
 ### 4. "Not in the spec" cuts both ways
 
 `momoka-emby-api` records a case where this client uses routes the *Emby* spec omits. Jellyfin is the mirror image, and it adds a policy: its release notes say that "if an endpoint is not listed in the OpenAPI specification it should not be used".

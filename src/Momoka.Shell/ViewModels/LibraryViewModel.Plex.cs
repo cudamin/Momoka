@@ -188,15 +188,23 @@ public sealed partial class LibraryViewModel
 
     internal async Task TogglePlexFilterAsync()
     {
-        if (!IsPlexSection || !_active || !SourcesAvailable) return;
+        if (!IsPlexSection || !_active || _scope is not { IsAvailable: true } scope || _request is not { } request) return;
         PlexFilterOpen = !PlexFilterOpen;
-        if (PlexFilterOpen)
+        if (!PlexFilterOpen) return;
+
+        var catalog = EnsurePlexCatalogAsync();
+        var epoch = _plexEpoch;
+        var token = _plexLifetime?.Token ?? default;
+        await catalog.ConfigureAwait(true);
+        if (!PlexCurrent(scope, request, epoch, token) || !PlexFilterOpen || PlexCatalog is null) return;
+
+        try { await LoadPlexRowsAsync(scope, request, epoch, token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
         {
-            await EnsurePlexCatalogAsync().ConfigureAwait(true);
-            if (_scope is { IsAvailable: true } scope && _request is { } request && _plexLifetime is { } lifetime && PlexCatalog is not null)
-                try { await LoadPlexRowsAsync(scope, request, _plexEpoch, lifetime.Token).ConfigureAwait(true); }
-                catch (OperationCanceledException) { }
-                catch (Exception error) { PlexFilterError = "读取筛选选项失败，可重试或清除筛选。"; Report("读取筛选选项失败", error); }
+            if (!PlexCurrent(scope, request, epoch, token) || !PlexFilterOpen) return;
+            PlexFilterError = "读取筛选选项失败，可重试或清除筛选。";
+            Report("读取筛选选项失败", error);
         }
     }
     internal void ClosePlexFilter() => PlexFilterOpen = false;
@@ -242,14 +250,16 @@ public sealed partial class LibraryViewModel
 
     internal async Task SelectPlexTypeAsync(string type)
     {
-        if (!IsPlexSection || !_active || PlexCatalog?.Types.Any(entry => entry.Id == type) != true || _plexFilters.Type == type) return;
+        if (!IsPlexSection || !_active || _scope is not { IsAvailable: true } scope || _request is not { } request
+            || PlexCatalog?.Types.Any(entry => entry.Id == type) != true || _plexFilters.Type == type) return;
         _plexFilters.Type = type;
         _plexFilters.TypeIsExplicit = true;
         _plexFilters.Values.Clear();
-        _plexEpoch++;
+        var epoch = ++_plexEpoch;
         _plexLifetime?.Cancel();
         _plexLifetime?.Dispose();
         _plexLifetime = new CancellationTokenSource();
+        var token = _plexLifetime.Token;
         _plexCatalogTask = null;
         _plexSelectionOperations.Clear();
         RememberPlexFilters();
@@ -257,10 +267,15 @@ public sealed partial class LibraryViewModel
         _plexTypeRestoring = true;
         PlexSelectedType = PlexTypes.FirstOrDefault(entry => entry.Value == type);
         _plexTypeRestoring = false;
-        if (_scope is { } scope && _request is { } request && _plexLifetime is { } lifetime)
-            try { await LoadPlexRowsAsync(scope, request, _plexEpoch, lifetime.Token).ConfigureAwait(true); }
-            catch (OperationCanceledException) { return; }
-            catch (Exception error) { PlexFilterError = "读取筛选选项失败，可重试。"; Report("读取筛选选项失败", error); }
+        try { await LoadPlexRowsAsync(scope, request, epoch, token).ConfigureAwait(true); }
+        catch (OperationCanceledException) { return; }
+        catch (Exception error)
+        {
+            if (!PlexCurrent(scope, request, epoch, token)) return;
+            PlexFilterError = "读取筛选选项失败，可重试。";
+            Report("读取筛选选项失败", error);
+        }
+        if (!PlexCurrent(scope, request, epoch, token)) return;
         ResultsReset?.Invoke();
         await ReloadAsync().ConfigureAwait(true);
     }

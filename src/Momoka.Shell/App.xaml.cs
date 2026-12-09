@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -8,6 +9,7 @@ using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Composition;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -275,6 +277,12 @@ public partial class App : Application
     private async Task StartAsync(ShellPage shell)
     {
         await shell.StartAsync().ConfigureAwait(true);
+
+        if (_container?.GetRequiredService<SettingsStore>().LegacyCredentialRecoveryPending == true)
+        {
+            shell.Notify(UiText.Translate("无法加密旧版账号凭据，已保留原设置，本次暂停保存。请检查 Windows 用户环境后重启 Momoka。"),
+                InfoBarSeverity.Warning);
+        }
 
         // 「开启应用后自动检查有没有新版本」：开关在设置 → 关于，关着时外壳那一趟什么都不做（见
         // ShellPage.CheckForUpdatesAsync —— 「关掉就不再联网检查」落地的地方就是那里）。不 await：一趟网络请求

@@ -77,6 +77,11 @@ function Get-JsonPath([string]$Directory) {
     throw "目录里没有 shell-probe.json：$Directory"
 }
 
+function Assert-UniqueCheckName([hashtable]$Names, [string]$Name, [string]$Source) {
+    if ($Names.ContainsKey($Name)) { throw "${Source}存在重名检查，无法按名称比较：$Name" }
+    $Names[$Name] = $true
+}
+
 function Read-Checks([string]$JsonPath) {
     try {
         $data = Get-Content -LiteralPath $JsonPath -Raw -Encoding utf8 | ConvertFrom-Json
@@ -93,8 +98,7 @@ function Read-Checks([string]$JsonPath) {
     foreach ($item in $data) {
         $name = [string]$item.Name
         if (-not $name) { throw "探针报告存在空名称：$JsonPath" }
-        if ($names.ContainsKey($name)) { throw "探针报告存在重名检查，无法按名称比较：$name" }
-        $names[$name] = $true
+        Assert-UniqueCheckName $names $name '探针报告'
         if ($item.Passed -isnot [bool]) { throw "探针报告缺少布尔 Passed：$name" }
         $checks += [pscustomobject]@{
             Name = $name
@@ -117,10 +121,12 @@ function Read-Baseline([string]$Path) {
     }
     $passed = @{}
     $failed = @{}
+    $names = @{}
     foreach ($item in $items) {
         $name = [string]$item.name
         if (-not $name) { $name = [string]$item.Name }
         if (-not $name) { throw "基线存在空名称：$Path" }
+        Assert-UniqueCheckName $names $name '基线'
         if ($item.passed -is [bool]) { $value = [bool]$item.passed }
         elseif ($item.Passed -is [bool]) { $value = [bool]$item.Passed }
         else { throw "基线缺少布尔 passed：$name" }
@@ -417,7 +423,7 @@ if ($Mode -eq 'selftest') {
         $saved = $ErrorActionPreference
         try {
             $ErrorActionPreference = 'Continue'
-            & $hostExe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @Arguments -ArchiveDirectory $archive *> $log
+            & $hostExe -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath @Arguments -ArchiveDirectory $archive *>&1 | Out-File -LiteralPath $log -Width 4096
             $code = $LASTEXITCODE
         } finally { $ErrorActionPreference = $saved }
         Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$log"
@@ -454,6 +460,14 @@ if ($Mode -eq 'selftest') {
     $archive = Invoke-ProbeCase 'known-red' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell', '-Baseline', $baselineGreen) 0
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.knownRed).Count -eq 1 -and @($summary.newRed).Count -eq 0 -and $summary.verdict -eq 'pass') '已知红没有被识别。'
+
+    $duplicateBaseline = Join-Path $testRoot 'baseline-duplicate.json'
+    [IO.File]::WriteAllText($duplicateBaseline,
+        '{"checks":[{"name":"甲","passed":true},{"name":"甲","passed":false}]}', $utf8)
+    $archive = Invoke-ProbeCase 'duplicate-baseline' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell',
+        '-Baseline', $duplicateBaseline) 2
+    $duplicateLog = [IO.File]::ReadAllText((Join-Path $testRoot 'duplicate-baseline.log'))
+    Check ($duplicateLog.Contains('基线存在重名检查') -and -not (Test-Path -LiteralPath $archive)) '歧义基线应在给出结果前被拒绝。'
 
     # Replace only the process boundary: run-mode report and host-status handling stay production code.
     Invoke-RunCase 'run-green' $green 0 0
@@ -518,7 +532,7 @@ if ($Mode -eq 'selftest') {
 
     $cases.Add([pscustomobject]@{ name = 'probe-gate'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $testRoot 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
-    Write-Output "通过 probe-gate 自测（22 个路径）。证据 $testRoot"
+    Write-Output "通过 probe-gate 自测（23 个路径）。证据 $testRoot"
     exit 0
 }
 

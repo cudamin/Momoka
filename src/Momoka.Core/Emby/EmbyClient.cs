@@ -180,7 +180,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         if (Connection.IsFnNas) return await FnNasMedia.GetItemAsync(itemId, cancellationToken,
             includePeople: fields == EmbyFields.Detail || fields.Split(',').Contains("People", StringComparer.Ordinal)).ConfigureAwait(false);
         if (Connection.IsPlex) return await PlexMedia.GetItemAsync(itemId, cancellationToken).ConfigureAwait(false);
-        var url = Url($"Users/{Connection.UserId}/Items/{itemId}", ("Fields", fields));
+        var url = Url($"Users/{Connection.UserId}/Items/{PathSegment(itemId)}", ("Fields", fields));
         var item = await http.GetJsonAsync<EmbyItem>(url, Context, cancellationToken).ConfigureAwait(false);
         ApplyItemFileSize(item);
         await ReadVersionFilesAsync(item, order, cancellationToken).ConfigureAwait(false);
@@ -528,7 +528,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (Connection.IsFnNas) return await FnNasMedia.GetSeasonsAsync(seriesId, cancellationToken).ConfigureAwait(false);
         if (Connection.IsPlex) return await PlexMedia.GetSeasonsAsync(seriesId, cancellationToken).ConfigureAwait(false);
-        var url = Url($"Shows/{seriesId}/Seasons",
+        var url = Url($"Shows/{PathSegment(seriesId)}/Seasons",
             ("UserId", Connection.UserId),
             ("Fields", EmbyFields.Browse));
         var result = await http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken).ConfigureAwait(false);
@@ -539,7 +539,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (Connection.IsFnNas) return await FnNasMedia.GetEpisodesAsync(seriesId, seasonId, cancellationToken).ConfigureAwait(false);
         if (Connection.IsPlex) return await PlexMedia.GetEpisodesAsync(seriesId, seasonId, cancellationToken).ConfigureAwait(false);
-        var url = Url($"Shows/{seriesId}/Episodes",
+        var url = Url($"Shows/{PathSegment(seriesId)}/Episodes",
             ("UserId", Connection.UserId),
             ("SeasonId", seasonId),
             ("SortBy", EmbySortBy.Number),
@@ -634,7 +634,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (Connection.IsFnNas) return await FnNasMedia.GetSimilarAsync(itemId, limit, cancellationToken).ConfigureAwait(false);
         if (Connection.IsPlex) return await PlexMedia.GetSimilarAsync(itemId, limit, cancellationToken).ConfigureAwait(false);
-        var url = Url($"Items/{itemId}/Similar",
+        var url = Url($"Items/{PathSegment(itemId)}/Similar",
             ("UserId", Connection.UserId),
             ("Limit", limit.ToString()),
             ("Fields", EmbyFields.Browse));
@@ -654,7 +654,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (Connection.IsFnNas) return FnNasMedia.SetWatchedAsync(itemId, true, cancellationToken);
         if (Connection.IsPlex) return PlexMedia.SetWatchedAsync(itemId, true, cancellationToken);
-        var url = Url($"Users/{Connection.UserId}/PlayedItems/{itemId}");
+        var url = Url($"Users/{Connection.UserId}/PlayedItems/{PathSegment(itemId)}");
         return http.PostForJsonAsync<EmbyUserData>(url, null, Context, cancellationToken);
     }
 
@@ -663,7 +663,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     {
         if (Connection.IsFnNas) return FnNasMedia.SetWatchedAsync(itemId, false, cancellationToken);
         if (Connection.IsPlex) return PlexMedia.SetWatchedAsync(itemId, false, cancellationToken);
-        var url = Url($"Users/{Connection.UserId}/PlayedItems/{itemId}");
+        var url = Url($"Users/{Connection.UserId}/PlayedItems/{PathSegment(itemId)}");
         return http.DeleteForJsonAsync<EmbyUserData>(url, Context, cancellationToken);
     }
 
@@ -675,7 +675,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         // Plex's server API has no per-item favourite flag at all — favourites there belong to the
         // account service, not to the library — so this is refused rather than faked as a label.
         if (Connection.IsPlex) throw new NotSupportedException("Plex 不支持收藏条目");
-        var url = Url($"Users/{Connection.UserId}/FavoriteItems/{itemId}");
+        var url = Url($"Users/{Connection.UserId}/FavoriteItems/{PathSegment(itemId)}");
         return isFavorite
             ? http.PostForJsonAsync<EmbyUserData>(url, null, Context, cancellationToken)
             : http.DeleteForJsonAsync<EmbyUserData>(url, Context, cancellationToken);
@@ -703,7 +703,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// <inheritdoc cref="MarkPlayedAsync"/>
     public Task<EmbyUserData?> HideFromResumeAsync(string itemId, bool hide, CancellationToken cancellationToken)
     {
-        var url = Url($"Users/{Connection.UserId}/Items/{itemId}/HideFromResume",
+        var url = Url($"Users/{Connection.UserId}/Items/{PathSegment(itemId)}/HideFromResume",
             ("Hide", hide ? "true" : "false"));
         return http.PostForJsonAsync<EmbyUserData>(url, null, Context, cancellationToken);
     }
@@ -719,7 +719,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public Task<JsonObject> GetItemJsonAsync(string itemId, CancellationToken cancellationToken)
     {
-        var url = Url($"Users/{Connection.UserId}/Items/{itemId}");
+        var url = Url($"Users/{Connection.UserId}/Items/{PathSegment(itemId)}");
         return http.GetJsonAsync<JsonObject>(url, Context, cancellationToken);
     }
 
@@ -728,7 +728,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// report rather than to hide, since nothing about the item is wrong.
     /// </summary>
     public Task UpdateItemAsync(string itemId, JsonObject item, CancellationToken cancellationToken) =>
-        http.PostAsync(Url($"Items/{itemId}"), item, Context, cancellationToken);
+        http.PostAsync(Url($"Items/{PathSegment(itemId)}"), item, Context, cancellationToken);
 
     // ---- 合集、刮削、扫库、删除 ------------------------------------------------
 
@@ -810,7 +810,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public Task ValidateItemRefreshAsync(string itemId, CancellationToken cancellationToken) =>
         http.PostAsync(
-            Url($"Items/{itemId}/Refresh",
+            Url($"Items/{PathSegment(itemId)}/Refresh",
                 ("Recursive", "true"),
                 ("MetadataRefreshMode", "ValidationOnly"),
                 ("ImageRefreshMode", "ValidationOnly")),
@@ -842,7 +842,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// </summary>
     public Task<List<ExternalIdInfo>> GetExternalIdInfosAsync(string itemId, CancellationToken cancellationToken) =>
         http.GetJsonAsync<List<ExternalIdInfo>>(
-            Url($"Items/{itemId}/ExternalIdInfos", ("IsSupportedAsIdentifier", "true")),
+            Url($"Items/{PathSegment(itemId)}/ExternalIdInfos", ("IsSupportedAsIdentifier", "true")),
             Context,
             cancellationToken);
 
@@ -877,7 +877,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         bool replaceAllImages,
         CancellationToken cancellationToken) =>
         http.PostAsync(
-            Url($"Items/RemoteSearch/Apply/{itemId}",
+            Url($"Items/RemoteSearch/Apply/{PathSegment(itemId)}",
                 ("ReplaceAllImages", replaceAllImages ? "true" : "false")),
             result,
             Context,
@@ -1134,7 +1134,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         string? providerName,
         CancellationToken cancellationToken) =>
         http.PostAsync(
-            Url($"Items/{itemId}/RemoteImages/Download",
+            Url($"Items/{PathSegment(itemId)}/RemoteImages/Download",
                 ("Type", imageType),
                 ("ProviderName", providerName),
                 ("ImageUrl", imageUrl)),
@@ -1194,7 +1194,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         string contentType,
         CancellationToken cancellationToken) =>
         http.PostBytesAsync(
-            Url($"Items/{itemId}/Images/{imageType}"),
+            Url(ImagePath(itemId, imageType, index: null)),
             Connection.IsJellyfin ? System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(bytes)) : bytes,
             contentType,
             Context,
@@ -1203,10 +1203,11 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
     /// <summary>
     /// 一种图在服务器上那个地址的尾部（<c>Items/{id}/Images/{type}</c>，背景图多一个序号）。
     /// </summary>
-    internal static string ImagePath(string itemId, string imageType, int? index) =>
-        index is { } position
-            ? $"Items/{itemId}/Images/{imageType}/{position}"
-            : $"Items/{itemId}/Images/{imageType}";
+    internal static string ImagePath(string itemId, string imageType, int? index)
+    {
+        var path = $"Items/{PathSegment(itemId)}/Images/{PathSegment(imageType)}";
+        return index is { } position ? $"{path}/{position}" : path;
+    }
 
     /// <summary>
     /// 按语言搜一遍这个文件的字幕。<paramref name="language"/> 是三字母代码（<c>chi</c>、<c>eng</c>），
@@ -1290,7 +1291,7 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         IProgress<(long Done, long? Total)>? progress,
         CancellationToken cancellationToken) =>
         http.DownloadToFileAsync(
-            Url($"Items/{itemId}/Download"),
+            Url($"Items/{PathSegment(itemId)}/Download"),
             path,
             Context,
             progress,

@@ -58,6 +58,15 @@ class ReviewDocsTests(unittest.TestCase):
             target.write_text(content.replace(old, new), encoding="utf-8", newline="\n")
             self.assertFalse(docs.check(root)[finding])
 
+    def test_retired_local_library_claim(self):
+        self.mutate(docs.README_EN, "## Features", "## Features\n\n- **Local libraries:** Browse local files.", "R13-001")
+
+    def test_local_library_retirement_link(self):
+        self.mutate(docs.README_EN, f"]({docs.LOCAL_MEDIA_NOTES})", "](docs/missing.md)", "R13-001")
+
+    def test_music_limit_matches_playback_chain(self):
+        self.mutate(docs.AUDIO_SKILL, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
+
     def test_external_data_disclosure(self):
         self.mutate("PRIVACY.md", "Translation", "REDACTED", "R18-001")
 
@@ -74,7 +83,7 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate("docs/开发与验证.md", "Handshake", "`api_key` 与 `deviceId` 进查询串", "R18-004")
 
     def test_retired_credentials(self):
-        self.mutate(docs.FILES[8], "未过期缓存可继续用", "用户可改用自定义凭据", "R18-005")
+        self.mutate(docs.ENDPOINT, "未过期缓存可继续用", "用户可改用自定义凭据", "R18-005")
 
     def test_search_navigation_exception(self):
         self.mutate("docs/MoviePilot订阅.md", "五个来源始终显示", "来源隐藏", "R18-006")
@@ -83,13 +92,13 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
 
     def test_whole_series_playback(self):
-        self.mutate(docs.FILES[10], "whole-series", "one-season", "R18-008")
+        self.mutate(docs.PLAYBACK, "whole-series", "one-season", "R18-008")
 
     def test_view_coverage(self):
-        self.mutate(docs.FILES[11], "seven Emby", "all nine library", "R18-009")
+        self.mutate(docs.VERIFICATION, "seven Emby", "all nine library", "R18-009")
 
     def test_reference_link_target(self):
-        self.mutate(docs.FILES[12], "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
+        self.mutate(docs.REFERENCE, "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
 
 
 if __name__ == "__main__":

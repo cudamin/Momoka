@@ -70,7 +70,6 @@ if ($Status -and ($Setup -or $TrustPublisher -or $SetAppCheck -or $SetShellSmart
     throw '-Status 只读，不能与 -Setup、-TrustPublisher、-SetAppCheck 或 -SetShellSmartScreen 混用。'
 }
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
-$pfxPath = Join-Path $repo 'artifacts\code-signing-Momoka.pfx'
 
 # signtool 没有随系统装（这台机器没有 Windows SDK），但 SDK.BuildTools 这个 NuGet 包里有，
 # 本机 NuGet 缓存里就有三份。挑版本最高的一份用。
@@ -228,6 +227,7 @@ if ($Setup) {
         -Type CodeSigningCert `
         -KeyUsage DigitalSignature `
         -KeyAlgorithm RSA `
+        -KeyExportPolicy NonExportable `
         -KeyLength 3072 `
         -HashAlgorithm SHA256 `
         -CertStoreLocation 'Cert:\CurrentUser\My' `
@@ -236,13 +236,7 @@ if ($Setup) {
     Write-Output ("  指纹：{0}" -f $new.Thumbprint)
     Write-Output ("  有效期到：{0:yyyy-MM-dd}" -f $new.NotAfter)
 
-    Write-Output '==== 导出带私钥的 pfx（artifacts 已被 git 忽略，私钥不进仓库）===='
-    New-Item -ItemType Directory -Path (Split-Path -Parent $pfxPath) -Force | Out-Null
-    $pwd = ConvertTo-SecureString -String 'momoka' -Force -AsPlainText
-    Export-PfxCertificate -Cert $new -FilePath $pfxPath -Password $pwd | Out-Null
-    Write-Output ("  已导出：{0}" -f $pfxPath)
-
-    Write-Output '==== 装进本机受信任存储（这一步才是让 SmartScreen 不再问的关键）===='
+    Write-Output '==== 将公开证书装进本机受信任存储 ===='
     $pub = Join-Path $env:TEMP 'Momoka-code-signing.cer'
     Export-Certificate -Cert $new -FilePath $pub -Force | Out-Null
     Import-Certificate -FilePath $pub -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null

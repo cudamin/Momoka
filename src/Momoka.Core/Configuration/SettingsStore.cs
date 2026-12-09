@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Momoka.Diagnostics;
@@ -12,7 +13,9 @@ namespace Momoka.Configuration;
 public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 {
     private const string Category = "settings";
+    private static readonly UTF8Encoding SettingsEncoding = new(false);
     private readonly object _gate = new();
+    private readonly Dictionary<string, LegacyRecoveryCopy> _legacyRecovery = new(StringComparer.Ordinal);
     // 编辑登记不能等待磁盘锁；滑块的热路径只递增代次，不快照、不做 IO。
     private readonly object _stateGate = new();
     private long _editVersion;
@@ -29,17 +32,35 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
     public AppPaths Paths { get; } = paths;
 
+    /// <summary>A legacy credential could not be protected. Keep the original intact until the next load.</summary>
+    internal bool LegacyCredentialRecoveryPending { get; private set; }
+
     /// <summary>普通启动先确定当前可恢复配置，再考虑旧产品数据目录；不用于只读自检。</summary>
     public string? PrepareStartupData(IEnumerable<string> priorRoots)
     {
-        if (File.Exists(Paths.SettingsFile)) return null;
-        // 复用正常 Load 的实际读取规则，而不是仅凭备份存在就封死旧目录恢复。
-        // 只读验证不消耗/改写备份，也不隔离；稍后的 Load 从同一当前目录正式恢复。
-        if (File.Exists(Paths.SettingsBackupFile) && TryRead(Paths.SettingsBackupFile, out _)) return null;
-        return Paths.MigrateFromAny(priorRoots);
+        lock (_gate)
+        {
+            if (File.Exists(Paths.SettingsFile)) return null;
+            // 只读检查当前恢复副本；旧凭据暂时无法保护时也保留其恢复优先级。
+            if ((File.Exists(Paths.SettingsBackupFile)
+                    && (TryRead(Paths.SettingsBackupFile, out _) || LegacyCredentialRecoveryPending))
+                || (File.Exists(Paths.SettingsLegacyRecoveryFile) && TryRead(Paths.SettingsLegacyRecoveryFile, out _)))
+                return null;
+            return Paths.MigrateFromAny(priorRoots);
+        }
     }
 
     public AppSettings Load()
+    {
+        lock (_gate)
+        {
+            LegacyCredentialRecoveryPending = false;
+            _legacyRecovery.Clear();
+            return LoadSettings();
+        }
+    }
+
+    private AppSettings LoadSettings()
     {
         if (File.Exists(Paths.SettingsFile))
         {
@@ -47,11 +68,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             if (mainVersion is { } futureVersion && futureVersion > AppSettings.CurrentSchemaVersion)
             {
                 Log.Warn(Category, $"主设置文件版本 {futureVersion} 高于当前版本 {AppSettings.CurrentSchemaVersion}，保留原文件并尝试备份");
-                if (File.Exists(Paths.SettingsBackupFile)
-                    && TryRead(Paths.SettingsBackupFile, out var compatibleBackup))
-                    return compatibleBackup;
-
-                return SettingsMigration.NewDefaults();
+                return LoadRecovery();
             }
 
             if (TryRead(Paths.SettingsFile, out var settings))
@@ -70,8 +87,15 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
                 return settings;
             }
 
-            Log.Warn(Category, "主设置文件无法解析，尝试读取备份");
-            Quarantine(Paths.SettingsFile);
+            if (LegacyCredentialRecoveryPending)
+            {
+                Log.Warn(Category, "已保留旧版主设置文件，尝试读取本机恢复备份");
+            }
+            else
+            {
+                Log.Warn(Category, "主设置文件无法解析，尝试读取备份");
+                Quarantine(Paths.SettingsFile);
+            }
         }
         else
         {
@@ -79,8 +103,19 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
 
         // 主文件缺失也走恢复路径：上次启动可能刚隔离坏文件，还没来得及重新保存就退出了。
+        return LoadRecovery();
+    }
+
+    private AppSettings LoadRecovery()
+    {
         if (File.Exists(Paths.SettingsBackupFile) && TryRead(Paths.SettingsBackupFile, out var fromBackup))
             return fromBackup;
+
+        if (File.Exists(Paths.SettingsLegacyRecoveryFile) && TryRead(Paths.SettingsLegacyRecoveryFile, out var legacyRecovery))
+        {
+            Log.Warn(Category, "本机恢复备份不可用，已读取旧版设置的加密恢复副本");
+            return legacyRecovery;
+        }
 
         Log.Info(Category, "没有可用的设置文件，使用默认设置");
         return SettingsMigration.NewDefaults();
@@ -94,14 +129,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     public AppSettings LoadStrict()
     {
         var json = File.ReadAllText(Paths.SettingsFile);
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("SchemaVersion", out var version)
-            || !version.TryGetInt32(out var number) || number < 2 || number > AppSettings.CurrentSchemaVersion)
+        using var document = ParseSettings(json);
+        if (SettingsMigration.ReadSchemaVersion(document.RootElement) is not (>= 2 and <= AppSettings.CurrentSchemaVersion))
             throw new InvalidDataException("自检需要已保存的 DPAPI 格式设置，不导入旧明文设置或默认值");
         return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
     }
@@ -129,14 +158,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     public AppSettings ReadBackup(string path)
     {
         var json = File.ReadAllText(path);
-        using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-        {
-            AllowTrailingCommas = true,
-            CommentHandling = JsonCommentHandling.Skip
-        });
-        if (document.RootElement.ValueKind != JsonValueKind.Object
-            || !document.RootElement.TryGetProperty("SchemaVersion", out var version)
-            || !version.TryGetInt32(out var number) || number < 2 || number > AppSettings.CurrentSchemaVersion)
+        using var document = ParseSettings(json);
+        if (SettingsMigration.ReadSchemaVersion(document.RootElement) is not (>= 2 and <= AppSettings.CurrentSchemaVersion))
             throw new InvalidDataException("这个文件不是有效的 Momoka 配置备份");
 
         return SettingsMigration.FromJson(json, protector, rejectInvalidShortcuts: true);
@@ -217,14 +240,36 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
     private void WriteSnapshot(SettingsSaveSnapshot snapshot)
     {
+        // Saving a fallback from this run would replace the original even if protection now works.
+        if (LegacyCredentialRecoveryPending) throw new LegacySettingsProtectionException();
         var document = snapshot.Document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions)
             ?? throw new InvalidDataException("无法创建设置保存快照");
-        EnsureNoNewerSchemaOnDisk(Paths.SettingsFile, document.SchemaVersion);
-        EnsureNoNewerSchemaOnDisk(Paths.SettingsBackupFile, document.SchemaVersion);
+        var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
+        var backupVersion = ReadSchemaVersion(Paths.SettingsBackupFile);
+        var savingVersion = document.SchemaVersion;
+        EnsureNoNewerSchema(mainVersion, savingVersion);
+        EnsureNoNewerSchema(backupVersion, savingVersion);
         SettingsMigration.Normalize(document);
         document.SchemaVersion = AppSettings.CurrentSchemaVersion;
         var json = JsonSerializer.Serialize(document, SettingsSerializer.WriteOptions);
-        AtomicFile.WriteAllText(Paths.SettingsFile, json, new UTF8Encoding(false), Paths.SettingsBackupFile);
+        try
+        {
+            if (mainVersion is >= 2)
+            {
+                AtomicFile.WriteAllText(Paths.SettingsFile, json, SettingsEncoding, Paths.SettingsBackupFile);
+            }
+            else
+            {
+                PrepareProtectedRecoveryCopy(backupVersion, savingVersion);
+                AtomicFile.WriteAllText(Paths.SettingsFile, json, SettingsEncoding);
+            }
+        }
+        catch (LegacySettingsProtectionException)
+        {
+            LegacyCredentialRecoveryPending = true;
+            throw;
+        }
+        _legacyRecovery.Clear();
         lock (_stateGate)
         {
             _savedVersion = Math.Max(_savedVersion, snapshot.Version);
@@ -233,11 +278,62 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         }
     }
 
-    private static void EnsureNoNewerSchemaOnDisk(string path, int savingVersion)
+    private void PrepareProtectedRecoveryCopy(int? backupVersion, int savingVersion)
     {
-        if (!File.Exists(path)) return;
+        // Commit the protected predecessor before replacing the original. When a usable newer
+        // backup won at startup, keep it in its recovery slot and retain the old main separately.
+        var previousMain = ReadLegacyRecoveryCopy(Paths.SettingsFile, savingVersion);
+        if (backupVersion is >= 2 && TryRead(Paths.SettingsBackupFile, out _))
+        {
+            if (previousMain is null || File.ReadAllText(Paths.SettingsBackupFile) == previousMain) return;
+            WriteLegacyRecoveryCopy(previousMain, savingVersion);
+            return;
+        }
 
-        if (ReadSchemaVersion(path) is { } number && number > savingVersion)
+        // Preserve both inputs. If the main commit is interrupted, the regular backup must still
+        // represent the old main so a restart restores the settings it used before the attempt.
+        var previousBackup = ReadLegacyRecoveryCopy(Paths.SettingsBackupFile, savingVersion);
+        if (previousBackup is not null && previousMain is not null)
+            WriteLegacyRecoveryCopy(previousBackup, savingVersion);
+        var previous = previousMain ?? previousBackup;
+        if (previous is not null) AtomicFile.WriteAllText(Paths.SettingsBackupFile, previous, SettingsEncoding);
+    }
+
+    private void WriteLegacyRecoveryCopy(string protectedSettings, int savingVersion)
+    {
+        var recovery = Paths.SettingsLegacyRecoveryFile;
+        EnsureNoNewerSchema(ReadSchemaVersion(recovery), savingVersion);
+        AtomicFile.WriteAllText(recovery, protectedSettings, SettingsEncoding);
+    }
+
+    private string? ReadLegacyRecoveryCopy(string path, int savingVersion)
+    {
+        try
+        {
+            var json = File.ReadAllText(path);
+            using var document = ParseSettings(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+            var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
+            EnsureNoNewerSchema(version, savingVersion);
+            if (version is >= 2) return null;
+            var fingerprint = Fingerprint(json);
+            if (_legacyRecovery.TryGetValue(path, out var cached) && cached.Fingerprint == fingerprint)
+                return cached.ProtectedJson;
+
+            var protectedSettings = SettingsMigration.FromJson(json, protector);
+            return JsonSerializer.Serialize(protectedSettings, SettingsSerializer.WriteOptions);
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+        catch (JsonException) { return null; }
+    }
+
+    private static string Fingerprint(string json) =>
+        Convert.ToHexString(SHA256.HashData(SettingsEncoding.GetBytes(json)));
+
+    private static void EnsureNoNewerSchema(int? version, int savingVersion)
+    {
+        if (version is { } number && number > savingVersion)
         {
             throw new InvalidDataException(
                 $"设置文件版本 {number} 高于本次保存版本 {savingVersion}，拒绝覆盖以保护较新配置");
@@ -250,20 +346,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
-            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
-
-            foreach (var property in document.RootElement.EnumerateObject())
-            {
-                if (property.Name.Equals("SchemaVersion", StringComparison.OrdinalIgnoreCase)
-                    && property.Value.ValueKind == JsonValueKind.Number
-                    && property.Value.TryGetInt32(out var version))
-                    return version;
-            }
+            using var document = ParseSettings(File.ReadAllText(path));
+            return SettingsMigration.ReadSchemaVersion(document.RootElement);
         }
         catch (JsonException)
         {
@@ -280,6 +364,12 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
 
         return null;
     }
+
+    private static JsonDocument ParseSettings(string json) => JsonDocument.Parse(json, new JsonDocumentOptions
+    {
+        AllowTrailingCommas = true,
+        CommentHandling = JsonCommentHandling.Skip
+    });
 
     internal void ReportPendingSaveFailure(Exception error) => RecordSaveFailure(PendingVersion, error);
 
@@ -308,18 +398,22 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         try
         {
             var json = File.ReadAllText(path);
-            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
-            {
-                AllowTrailingCommas = true,
-                CommentHandling = JsonCommentHandling.Skip
-            });
+            using var document = ParseSettings(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("设置文件必须是 JSON 对象");
-            if (ReadSchemaVersion(path) is { } version && version > AppSettings.CurrentSchemaVersion)
-                throw new InvalidDataException(
-                    $"设置文件版本 {version} 高于当前版本 {AppSettings.CurrentSchemaVersion}");
+            var version = SettingsMigration.ReadSchemaVersion(document.RootElement);
+            EnsureNoNewerSchema(version, AppSettings.CurrentSchemaVersion);
             settings = SettingsMigration.FromJson(json, protector);
+            if (version is null or < 2)
+                _legacyRecovery[path] = new(Fingerprint(json), JsonSerializer.Serialize(settings, SettingsSerializer.WriteOptions));
             return true;
+        }
+        catch (LegacySettingsProtectionException error)
+        {
+            LegacyCredentialRecoveryPending = true;
+            Log.Warn(Category, error.Message);
+            settings = SettingsMigration.NewDefaults();
+            return false;
         }
         // Deliberately every exception, not the three that used to be listed here (JSON, IO,
         // permissions). This class promises Load never throws, and the promise is what keeps the app
@@ -352,4 +446,6 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             Log.Warn(Category, "无法保留损坏的设置文件", error);
         }
     }
+
+    private sealed record LegacyRecoveryCopy(string Fingerprint, string ProtectedJson);
 }

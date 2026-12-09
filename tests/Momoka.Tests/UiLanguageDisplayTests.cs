@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Momoka.Configuration;
 using Momoka.Emby;
 
@@ -18,6 +19,70 @@ internal static class UiLanguageDisplayTests
         var sample = fixture.NewRow("SettingChoice", "", (Action)(() => { }));
         var language = sample.GetType().Assembly.GetType("Momoka.Shell.Localization.UiText", throwOnError: true)!
             .GetProperty("Language", BindingFlags.Static | BindingFlags.Public)!;
+
+        TestHarness.Test("服务器账号卡片：双语状态和操作保留用户与服务器值", () =>
+        {
+            var profile = new ServerProfile { Name = "媒体库", Url = "https://fixture.invalid/登录", ServerKind = MediaServerKind.FnNas };
+            var owner = fixture.NewRow("ServersViewModel");
+            var group = fixture.NewRow("ServerRow", owner, profile, false, null, Array.Empty<EmbySessionScope>(), true);
+            var cases = new[]
+            {
+                (new AccountProfile { Username = "登录" }, true, true, "Connected", "已连接"),
+                (new AccountProfile { Username = "设为默认" }, false, true, "Connected", "已连接"),
+                (new AccountProfile { Username = "令牌账号", ProtectedAccessToken = "fixture-token", ProtectedPassword = "fixture-password" }, false, false, "Saved sign-in token", "已保存登录令牌"),
+                (new AccountProfile { Username = "密码账号", ProtectedPassword = "fixture-password" }, false, false, "Saved password", "已保存密码"),
+                (new AccountProfile(), false, false, "Sign-in required", "需要登录")
+            };
+            foreach (var (account, current, connected, englishStatus, chineseStatus) in cases)
+            {
+                var row = fixture.NewRow("AccountRow", group, account, current, connected, true);
+                English(() =>
+                {
+                    Assert.Equal(profile.Name, fixture.Get<string>(row, "ServerName"));
+                    Assert.Equal(profile.Url, fixture.Get<string>(row, "Url"));
+                    Assert.Equal("fnOS Video", fixture.Get<string>(row, "KindLabel"));
+                    Assert.Equal(account.Username.Length == 0 ? "Unnamed account" : account.Username, fixture.Get<string>(row, "Username"));
+                    Assert.Equal(englishStatus, fixture.Get<string>(row, "Status"));
+                    Assert.Equal(connected ? "Set as default" : "Sign in", fixture.Get<string>(row, "LoginShortLabel"));
+                    Assert.Equal(connected ? "Set as default account" : "Sign in", fixture.Get<string>(row, "LoginLabel"));
+                    Assert.Equal("Delete account", fixture.Get<string>(row, "DeleteLabel"));
+                    Assert.Equal(current ? "Collapsed" : "Visible", fixture.Get<object>(row, "LoginVisibility").ToString());
+                });
+                fixture.WithUiLanguage(UiLanguages.Chinese, () =>
+                {
+                    Assert.Equal("飞牛影视", fixture.Get<string>(row, "KindLabel"));
+                    Assert.Equal(account.Username.Length == 0 ? "未命名账号" : account.Username, fixture.Get<string>(row, "Username"));
+                    Assert.Equal(chineseStatus, fixture.Get<string>(row, "Status"));
+                    Assert.Equal(connected ? "设为默认" : "登录", fixture.Get<string>(row, "LoginShortLabel"));
+                    Assert.Equal(connected ? "设为默认管理账号" : "登录账号", fixture.Get<string>(row, "LoginLabel"));
+                    Assert.Equal("删除账号", fixture.Get<string>(row, "DeleteLabel"));
+                });
+            }
+
+            profile.ServerKind = MediaServerKind.FnMusic;
+            English(() => Assert.Equal("fnOS Music", fixture.Get<string>(group, "KindLabel")));
+        });
+
+        TestHarness.Test("服务器账号卡片：按钮和读屏绑定已翻译的文案", () =>
+        {
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var page = XDocument.Load(Path.Combine(fixture.Root, "src/Momoka.Shell/Views/ServersPage.xaml"));
+            var card = page.Descendants(xaml + "DataTemplate").Single(template => (string?)template.Attribute(x + "Key") == "AccountTemplate");
+            var login = card.Descendants(xaml + "Button").Single(button => (string?)button.Attribute(x + "Name") == "AccountLoginButton");
+            var delete = card.Descendants(xaml + "Button").Single(button => (string?)button.Attribute(x + "Name") == "AccountDeleteButton");
+            Assert.Equal("{x:Bind LoginLabel}", (string?)login.Attribute("AutomationProperties.Name"));
+            Assert.Equal("{x:Bind LoginLabel}", (string?)login.Attribute("ToolTipService.ToolTip"));
+            Assert.Equal("{x:Bind LoginShortLabel}", (string?)login.Descendants(xaml + "TextBlock").Single().Attribute("Text"));
+            Assert.Equal("{x:Bind DeleteLabel}", (string?)delete.Attribute("AutomationProperties.Name"));
+            var tooltipKey = (string?)delete.Attribute(x + "Uid") + ".[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip";
+            foreach (var (locale, expected) in new[] { ("en-US", "Delete account"), ("zh-Hans", "删除账号") })
+            {
+                var resources = XDocument.Load(Path.Combine(fixture.Root, "src/Momoka.Shell/Strings", locale, "Resources.resw"));
+                Assert.Equal(expected, (string?)resources.Descendants("data")
+                    .Single(entry => (string?)entry.Attribute("name") == tooltipKey).Element("value"));
+            }
+        });
 
         TestHarness.Test("界面语言真实行：英文展示不调用选项回调，选择仍写原始值且只保存一次", () => English(() =>
         {
@@ -475,6 +540,22 @@ internal static class UiLanguageDisplayTests
             }
             finally { ((IDisposable)vm).Dispose(); }
         }));
+
+        TestHarness.Test("音乐播放页：更多菜单的三种循环状态都随界面语言显示", () =>
+        {
+            var page = sample.GetType().Assembly.GetType("Momoka.Shell.Views.MusicPlayerPage", throwOnError: true)!;
+            var repeatLabel = page.GetMethod("RepeatMenuLabel", BindingFlags.Public | BindingFlags.Static)!;
+            foreach (var (label, english) in new[]
+            {
+                ("顺序播放", "Repeat mode: Play in order"),
+                ("列表循环", "Repeat mode: Repeat all"),
+                ("单曲循环", "Repeat mode: Repeat one")
+            })
+            {
+                English(() => Assert.Equal(english, (string)repeatLabel.Invoke(null, [label])!));
+                fixture.WithUiLanguage(UiLanguages.Chinese, () => Assert.Equal("循环：" + label, (string)repeatLabel.Invoke(null, [label])!));
+            }
+        });
 
         object NewViewModel(SettingsPageStateTests.FakeSettings settings)
         {

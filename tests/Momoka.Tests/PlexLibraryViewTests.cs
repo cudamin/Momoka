@@ -85,6 +85,38 @@ internal static class PlexLibraryViewTests
             Assert.Equal("8", f.Query().PlexFilters!.Values["genre"].Single());
             Assert.Equal("8", f.Settings.Settings.Ui.PlexFilters.Single().Value.Values["genre"].Single());
         }));
+        foreach (var toggle in new[] { true, false })
+            Test($"Plex 实际VM：{(toggle ? "打开筛选" : "切换类型")}的迟到错误不覆盖新类型或重载", () => SingleThread.Run(async () =>
+            {
+                using var f = new Fixture(shell);
+                await f.Load();
+                if (!toggle) await (Task)shell.Invoke(f.Vm, "SelectPlexTypeAsync", "4")!;
+
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                f.Transport.OptionGates = [gate];
+                f.Transport.FailFirstOption = true;
+                var pending = toggle
+                    ? (Task)shell.Invoke(f.Vm, "TogglePlexFilterAsync")!
+                    : (Task)shell.Invoke(f.Vm, "SelectPlexTypeAsync", "1")!;
+                int reads;
+                try
+                {
+                    await f.Transport.FirstOptionEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    await (Task)shell.Invoke(f.Vm, "SelectPlexTypeAsync", "4")!;
+                    Assert.Equal("", f.Get<string>("PlexFilterError"));
+                    Assert.Equal("year", shell.Get<string>(f.Many("PlexFilterRows").Single(), "Field"));
+                    reads = f.Transport.Requests.Count(uri => uri.AbsolutePath.EndsWith("/all", StringComparison.Ordinal));
+                }
+                finally
+                {
+                    gate.TrySetResult();
+                    await pending;
+                }
+                Assert.Equal("", f.Get<string>("PlexFilterError"));
+                Assert.Equal("year", shell.Get<string>(f.Many("PlexFilterRows").Single(), "Field"));
+                Assert.Equal("4", f.Query().PlexFilters!.Type);
+                Assert.Equal(reads, f.Transport.Requests.Count(uri => uri.AbsolutePath.EndsWith("/all", StringComparison.Ordinal)));
+            }));
         Test("Plex 实际VM：目录加载后筛选排序显现，选择写入同源库且查询带原生值", () => SingleThread.Run(async () =>
         {
             using var f = new Fixture(shell);
@@ -212,6 +244,7 @@ internal static class PlexLibraryViewTests
         public TaskCompletionSource? Gate { get; set; }
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource[]? OptionGates { get; set; }
+        public bool FailFirstOption { get; set; }
         public TaskCompletionSource FirstOptionEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource SecondOptionEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _optionReads;
@@ -228,6 +261,8 @@ internal static class PlexLibraryViewTests
                 {
                     (read == 0 ? FirstOptionEntered : SecondOptionEntered).TrySetResult();
                     await gates[read].Task;
+                    if (read == 0 && FailFirstOption)
+                        return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 }
             }
             if (uri.AbsolutePath == "/library/sections/1" && Gate is { } gate) { Entered.TrySetResult(); await gate.Task; }
@@ -246,7 +281,7 @@ internal static class PlexLibraryViewTests
             if (uri.AbsolutePath == "/library/sections/1" && !Empty)
             {
                 var container = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
-                container["Type"]!.AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""{"type":"episode","key":"/library/sections/1/all?type=4","title":"单集","Filter":[],"Sort":[{"key":"titleSort","descKey":"titleSort:desc","title":"标题"}]}"""));
+                container["Type"]!.AsArray().Add(System.Text.Json.Nodes.JsonNode.Parse("""{"type":"episode","key":"/library/sections/1/all?type=4","title":"单集","Filter":[{"filter":"year","filterType":"integer","key":"/library/sections/1/year?type=4","title":"年份"}],"Sort":[{"key":"titleSort","descKey":"titleSort:desc","title":"标题"}]}"""));
                 json = container.ToJsonString();
             }
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"MediaContainer\":" + json + "}") };

@@ -78,7 +78,7 @@ public sealed class SelfCheckRun : IDisposable
             {
                 // A genuinely fresh account may show sample pages. A missing primary with a saved
                 // backup is not a fresh account: do not hide that failure behind new defaults.
-                if (ExistsStrict(source.SettingsBackupFile))
+                if (ExistsStrict(source.SettingsBackupFile) || ExistsStrict(source.SettingsLegacyRecoveryFile))
                     throw new FileNotFoundException("自检主设置缺失但存在备份；请先通过正常启动恢复设置");
                 settings = SettingsMigration.NewDefaults();
             }

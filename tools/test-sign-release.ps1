@@ -16,7 +16,6 @@ if ($errors.Count) { throw '生产脚本解析失败。' }
 # validation code, including Show-CertStatus, executes unchanged in a child host.
 $replacements = @{
     'Get-SignTool' = 'function Get-SignTool { return $env:MOMOKA_FIXTURE_SIGNER }'
-    'Get-MomokaCert' = 'function Get-MomokaCert { param([string]$WantThumbprint); if ($env:MOMOKA_FIXTURE_NO_CERT -eq "1") { throw "anonymous no certificate" }; return [pscustomobject]@{Thumbprint="ANONYMOUS";NotAfter=[datetime]"2030-01-01"} }'
     'Test-Admin' = 'function Test-Admin { return $true }'
 }
 $functions = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $replacements.ContainsKey($n.Name) }, $true))
@@ -33,6 +32,12 @@ $fixtureSource = Join-Path $fixtureTools 'sign-release.ps1'
 $signer = Join-Path $run 'anonymous-signer.ps1'
 [IO.File]::WriteAllText($signer, @'
 [IO.File]::AppendAllText($env:MOMOKA_FIXTURE_EVENTS, "sign`n")
+if ($args -notcontains '/sha1' -or $args[$args.IndexOf('/sha1') + 1] -ne 'ANONYMOUS' -or
+    $args -notcontains '/s' -or $args[$args.IndexOf('/s') + 1] -ne 'My' -or $args -contains '/f') {
+    $global:LASTEXITCODE = 1
+    Write-Output 'Error: expected the selected certificate from the personal store'
+    return
+}
 [IO.File]::AppendAllText([string]$args[-1], ' signed by anonymous fixture')
 $global:LASTEXITCODE = 0
 Write-Output 'Successfully signed'
@@ -44,19 +49,29 @@ $ErrorActionPreference = 'Stop'
 $case = Get-Content -LiteralPath $Scenario -Raw | ConvertFrom-Json
 $env:MOMOKA_FIXTURE_EVENTS = $case.events
 $env:MOMOKA_FIXTURE_SIGNER = $case.signer
-$env:MOMOKA_FIXTURE_NO_CERT = $case.noCert
 $env:TEMP = $case.temp
 function Record-Write([string]$Operation) { [IO.File]::AppendAllText($case.events, $Operation + "`n") }
 function Get-ChildItem {
     [CmdletBinding()]param([string[]]$Path,[string]$LiteralPath,[switch]$Recurse,[switch]$File)
-    if ($Path -and $Path[0].StartsWith('Cert:')) { return }
+    if ($Path -and $Path[0].StartsWith('Cert:')) {
+        if ($case.noCert -or $case.flags.Status) { return }
+        if ($Path -contains 'Cert:\CurrentUser\My') {
+            [pscustomobject]@{Subject='CN=Momoka';HasPrivateKey=$false;Thumbprint='NO-KEY';NotAfter=[datetime]'2031-01-01'}
+            [pscustomobject]@{Subject='CN=Momoka';HasPrivateKey=$true;Thumbprint='ANONYMOUS';NotAfter=[datetime]'2030-01-01'}
+        }
+        return
+    }
     Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
 }
 function Get-ItemProperty { [CmdletBinding()]param([string]$LiteralPath); return [pscustomobject]@{} }
-function New-SelfSignedCertificate { Record-Write 'certificate-create'; return [pscustomobject]@{Thumbprint='ANONYMOUS';NotAfter=[datetime]'2030-01-01'} }
+function New-SelfSignedCertificate {
+    param([string]$CertStoreLocation, [string]$KeyExportPolicy)
+    Record-Write "certificate-create $CertStoreLocation $KeyExportPolicy"
+    return [pscustomobject]@{Thumbprint='ANONYMOUS';NotAfter=[datetime]'2030-01-01'}
+}
 function Export-PfxCertificate { Record-Write 'private-key-export' }
-function Export-Certificate { Record-Write 'certificate-export' }
-function Import-Certificate { Record-Write 'certificate-import' }
+function Export-Certificate { param($Cert, [string]$FilePath); Record-Write "certificate-export $($Cert.Thumbprint) $([IO.Path]::GetExtension($FilePath))" }
+function Import-Certificate { param([string]$FilePath, [string]$CertStoreLocation); Record-Write "certificate-import $CertStoreLocation $([IO.Path]::GetExtension($FilePath))" }
 function New-Item { Record-Write 'item-write' }
 function New-ItemProperty { Record-Write 'registry-write' }
 function Remove-ItemProperty { Record-Write 'registry-delete' }
@@ -122,12 +137,20 @@ foreach ($hostPath in @((Get-Command powershell.exe).Source, (Get-Command pwsh.e
         $saved = $ErrorActionPreference
         try { $ErrorActionPreference = 'Continue'; & $hostPath -NoProfile -ExecutionPolicy Bypass -File $runner -Scenario $casePath *> (Join-Path $directory 'output.log'); $code = $LASTEXITCODE }
         finally { $ErrorActionPreference = $saved }
-        $writeCount = @([IO.File]::ReadAllLines($events)).Count
+        $writes = @([IO.File]::ReadAllLines($events))
+        $writeCount = $writes.Count
         $readCount = @([IO.File]::ReadAllLines($reads)).Count
         $prefix = "$hostName $($scenario.name)"
         Check ($code -eq $scenario.exit) "$prefix 退出码预期 $($scenario.exit) 实际 $code"
         Check ($(if ($scenario.writes -eq 0) { $writeCount -eq 0 } else { $writeCount -gt 0 })) "$prefix 外部写入边界"
         Check ($readCount -eq $scenario.reads) "$prefix 目标签名读取数"
+        if ($scenario.name -eq 'normal-setup') {
+            Check ($writes -notcontains 'private-key-export') "$prefix 证书初始化不导出私钥"
+            Check ($writes -contains 'certificate-create Cert:\CurrentUser\My NonExportable') "$prefix 签名私钥保留在用户证书库，禁止导出"
+            Check (($writes -contains 'certificate-export ANONYMOUS .cer') -and
+                ($writes -contains 'certificate-import Cert:\LocalMachine\Root .cer') -and
+                ($writes -contains 'certificate-import Cert:\LocalMachine\TrustedPeople .cer')) "$prefix 两个受信任存储使用同一公开证书"
+        }
         $unchanged = (Get-FileHash -LiteralPath $files[0]).Hash -eq $hashes[0] -and (Get-FileHash -LiteralPath $files[1]).Hash -eq $hashes[1]
         Check ($(if ($scenario.name -eq 'normal-sign') { -not $unchanged } else { $unchanged })) "$prefix 匿名文件字节"
     }

@@ -37,7 +37,7 @@ internal static class ArtworkFile
 {
     private const string Category = "ui";
 
-    private const long MaxBytes = 64L << 20;
+    private const ulong MaxBytes = 64UL << 20;
 
     /// <summary>
     /// 弹一次文件框，读回选中那张图。用户取消、或者说这个环境拿不到窗口句柄，都返回 null。
@@ -63,13 +63,12 @@ internal static class ArtworkFile
         if (file is null) return null;
 
         var properties = await file.GetBasicPropertiesAsync();
-        if (properties.Size > MaxBytes)
-        {
-            throw new InvalidOperationException("图片超过 64 MiB 大小上限，请选择较小的图片。");
-        }
+        CheckSize(properties.Size);
 
         using var stream = await file.OpenReadAsync();
-        var size = (int)stream.Size;
+        var streamSize = stream.Size;
+        CheckSize(streamSize);
+        var size = (int)streamSize;
         if (size == 0) return null;
 
         // DataReader 而不是 stream.ReadAsync：WinRT 的 IRandomAccessStream 那一头要一个 IBuffer，
@@ -83,6 +82,12 @@ internal static class ArtworkFile
         }
 
         return new PickedArtwork(bytes, file.Name);
+    }
+
+    private static void CheckSize(ulong size)
+    {
+        if (size > MaxBytes)
+            throw new InvalidOperationException("图片超过 64 MiB 大小上限，请选择较小的图片。");
     }
 
     /// <summary>

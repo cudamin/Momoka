@@ -27,6 +27,7 @@ public sealed partial class MoviePilotClient : IDisposable
 {
     private const string Category = "moviepilot";
     private const string BasePath = "api/v1/";
+    private const int ImageByteLimit = 16 * 1024 * 1024;
 
     /// <summary>
     /// Where the login endpoint lives. Form-encoded, not JSON: this is a FastAPI OAuth2 password flow, and
@@ -203,14 +204,24 @@ public sealed partial class MoviePilotClient : IDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("image/*"));
-
-        using var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
-            throw new MoviePilotException(
-                Describe(response, "取图"), response.StatusCode);
-
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(_http.Timeout);
+        try
+        {
+            using var response = await SendAsync(request, timeout.Token, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+                throw new MoviePilotException(Describe(response, "取图"), response.StatusCode);
+            return await ReadResourceBytesAsync(response.Content, ImageByteLimit, "取图", timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new MoviePilotUnreachableException($"连接 {url.Host} 超时");
+        }
+        catch (Exception error) when (error is HttpRequestException or IOException)
+        {
+            throw new MoviePilotUnreachableException($"无法连接到 {url.Host}，请检查地址和网络");
+        }
     }
 
     /// <summary>

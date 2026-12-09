@@ -173,6 +173,11 @@ internal static class Program
             };
             var panel = new Panel(endpoint);
             panel.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchHeadingVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SingleSourceVisibility);
+            Momoka.Tests.Assert.Equal("", panel.SingleSourceText);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DandanHeadingVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomHeadingVisibility);
             Momoka.Tests.Assert.Equal("搜索弹弹play", panel.SearchLabel);
             Momoka.Tests.Assert.Equal("搜索danmu_api", panel.CustomSearchLabel);
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchButtonVisibility);
@@ -225,19 +230,32 @@ internal static class Program
             Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, endpoint.LoadSource!.Value);
             Momoka.Tests.Assert.Equal(22L, endpoint.LoadedId!.Value);
         });
-        Momoka.Tests.TestHarness.Test("单来源模式只显示这一来源的按钮和结果栏", () =>
+        Momoka.Tests.TestHarness.Test("单来源模式只显示这一来源的标题、按钮和结果栏", () =>
         {
-            var official = new Panel(new PanelEndpoint());
-            official.SeedForTest();
-            Momoka.Tests.Assert.Equal("搜索弹弹play", official.SearchLabel);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, official.SearchButtonVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Collapsed, official.CustomSearchButtonVisibility);
-            Momoka.Tests.Assert.Equal(1, official.SearchSources.Count);
-            var custom = new Panel(new PanelEndpoint { Sources = [new("danmu_api", DanmakuSource.DanmuApi)] });
-            custom.SeedForTest();
-            Momoka.Tests.Assert.Equal("搜索danmu_api", custom.CustomSearchLabel);
-            Momoka.Tests.Assert.Equal(Visibility.Collapsed, custom.SearchButtonVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, custom.CustomSearchButtonVisibility);
+            foreach (var (source, label) in new[] { (DanmakuSource.DandanPlay, "弹弹play"), (DanmakuSource.DanmuApi, "danmu_api") })
+            {
+                var panel = new Panel(new PanelEndpoint { Sources = [new(label, source)] });
+                panel.SeedForTest();
+                Momoka.Tests.Assert.Equal(source, panel.SearchSources.Single());
+                Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchHeadingVisibility);
+                Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SingleSourceVisibility);
+                Momoka.Tests.Assert.Equal(label, panel.SingleSourceText);
+                Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanHeadingVisibility);
+                Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomHeadingVisibility);
+                var official = source == DanmakuSource.DandanPlay;
+                Momoka.Tests.Assert.Equal(official ? "搜索弹弹play" : "搜索danmu_api", official ? panel.SearchLabel : panel.CustomSearchLabel);
+                Momoka.Tests.Assert.Equal(official ? Visibility.Visible : Visibility.Collapsed, panel.SearchButtonVisibility);
+                Momoka.Tests.Assert.Equal(official ? Visibility.Collapsed : Visibility.Visible, panel.CustomSearchButtonVisibility);
+            }
+        });
+        Momoka.Tests.TestHarness.Test("无可用来源时隐藏搜索标题和两个搜索分区", () =>
+        {
+            var panel = new Panel(new PanelEndpoint { Sources = [] });
+            panel.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SearchHeadingVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SingleSourceVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomSectionVisibility);
         });
         Momoka.Tests.TestHarness.Test("R14-004 current panel refreshes sources after connection changes", () =>
         {
@@ -248,6 +266,7 @@ internal static class Program
             endpoint.DanmakuConnectionVersion++;
             panel.ConnectionChanged();
             Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, panel.SearchSources.Single());
+            Momoka.Tests.Assert.Equal("danmu_api", panel.SingleSourceText);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SearchButtonVisibility);
             Momoka.Tests.Assert.Equal("搜索danmu_api", panel.CustomSearchLabel);
         });
@@ -633,13 +652,20 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
         TmdbIdBox = new() { Text = "" };
     private readonly ComboBox MatchModeBox = new();
     private readonly Grid SeasonDateRow = new(), TmdbRow = new();
-    private readonly Control SessionMessage = new(),
+    private readonly Control SessionMessage = new(), SearchHeadingRow = new(),
         DandanSearchSection = new(), CustomSearchSection = new();
+    private readonly TextBlock SingleSourceLabel = new() { Text = "", Visibility = Visibility.Collapsed },
+        DandanSectionLabel = new() { Text = "弹弹play" }, CustomSectionLabel = new() { Text = "danmu_api" };
     private bool Current() => !_closed;
     internal int Count => _dandanResults.Count;
     internal int CustomCount => _customResults.Count;
     internal IReadOnlyList<DanmakuSearchHit> Hits => _dandanResults;
     internal IReadOnlyList<DanmakuSearchHit> CustomHits => _customResults;
+    internal Visibility SearchHeadingVisibility => SearchHeadingRow.Visibility;
+    internal Visibility SingleSourceVisibility => SingleSourceLabel.Visibility;
+    internal string SingleSourceText => SingleSourceLabel.Text;
+    internal Visibility DandanHeadingVisibility => DandanSectionLabel.Visibility;
+    internal Visibility CustomHeadingVisibility => CustomSectionLabel.Visibility;
     internal Visibility DandanSectionVisibility => DandanSearchSection.Visibility;
     internal Visibility CustomSectionVisibility => CustomSearchSection.Visibility;
     internal Visibility DandanResultsVisibility => Results.Visibility;

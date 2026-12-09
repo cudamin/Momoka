@@ -42,27 +42,27 @@ public static class MpvDanmaku
         bool windowFormBig = false,
         int monitorHeight = 0,
         long windowRevision = 0) => JsonSerializer.Serialize(new
-    {
-        show = settings.Show,
-        opacity = settings.Opacity,
-        fontSize = settings.FontSize,
-        speed = settings.Speed,
-        area = settings.Area,
-        density = settings.Density,
-        delay,
-        windowFormBig,
-        monitorHeight,
-        windowRevision,
-        scaleWithWindow = settings.ScaleWithWindow,
-        avoidSubtitles = settings.AvoidSubtitles,
-        preventOverlap = settings.PreventOverlap,
-        speedSyncPlayback = settings.SpeedSyncPlayback,
-        preserveVideoSync,
-        fontFamily = settings.FontFamily,
-        bold = settings.Bold,
-        borderStyle = settings.BorderStyle,
-        densityMode = settings.DensityMode
-    }, WireJson);
+        {
+            show = settings.Show,
+            opacity = settings.Opacity,
+            fontSize = settings.FontSize,
+            speed = settings.Speed,
+            area = settings.Area,
+            density = settings.Density,
+            delay,
+            windowFormBig,
+            monitorHeight,
+            windowRevision,
+            scaleWithWindow = settings.ScaleWithWindow,
+            avoidSubtitles = settings.AvoidSubtitles,
+            preventOverlap = settings.PreventOverlap,
+            speedSyncPlayback = settings.SpeedSyncPlayback,
+            preserveVideoSync,
+            fontFamily = settings.FontFamily,
+            bold = settings.Bold,
+            borderStyle = settings.BorderStyle,
+            densityMode = settings.DensityMode
+        }, WireJson);
 
     /// <summary>
     /// 一批弹幕的传输 JSON。中文按原字符下发，不转成 \\uXXXX；
