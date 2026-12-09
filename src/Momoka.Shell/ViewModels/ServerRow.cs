@@ -42,7 +42,7 @@ public sealed partial class ServerRow : ObservableObject
 
     public string Url => Profile.Url;
 
-    public string KindLabel => ServerAccess.KindName(Profile.ServerKind);
+    public string KindLabel => UiText.Translate(ServerAccess.KindName(Profile.ServerKind));
 
     /// <summary>在线状态排序的分组键：有账号在线的一组在前，没有的一组在后。</summary>
     public int StatusRank => Accounts.Any(account => account.IsConnected) ? 0 : 1;
@@ -175,13 +175,13 @@ public sealed partial class AccountRow : ObservableObject
 
     public string KindLabel => ServerGroup.KindLabel;
 
-    public string Username => string.IsNullOrWhiteSpace(Account.Username) ? "未命名账号" : Account.Username;
+    public string Username => string.IsNullOrWhiteSpace(Account.Username) ? UiText.Translate("未命名账号") : Account.Username;
 
     /// <summary>凭据的优先级与登录页一致；在线和当前状态只属于这个账号，不借用同服其他账号的状态。</summary>
-    public string Status => IsConnected ? "已连接"
+    public string Status => UiText.Translate(IsConnected ? "已连接"
         : Account.HasSavedToken ? "已保存登录令牌"
         : Account.HasSavedPassword ? "已保存密码"
-        : "需要登录";
+        : "需要登录");
 
     public bool IsCurrent { get; }
 
@@ -190,17 +190,17 @@ public sealed partial class AccountRow : ObservableObject
     public bool Aggregate { get; }
 
     /// <summary>账号卡那颗主按钮：在线的动作是「设为默认」，离线的动作是「登录」。</summary>
-    public string LoginShortLabel => IsConnected ? "设为默认" : "登录";
+    public string LoginShortLabel => UiText.Translate(IsConnected ? "设为默认" : "登录");
 
     /// <summary>完整提示与自动化名称；按钮上只用得下短标签。</summary>
-    public string LoginLabel => IsConnected ? "设为默认管理账号" : "登录账号";
+    public string LoginLabel => UiText.Translate(IsConnected ? "设为默认管理账号" : "登录账号");
 
     public string LoginGlyph => IsConnected ? "\uE73E" : "\uE77B";
 
     /// <summary>状态排序的分组键：已连接 0、保存令牌 1、保存密码 2、需要登录 3。</summary>
     public int StatusRank => IsConnected ? 0 : Account.HasSavedToken ? 1 : Account.HasSavedPassword ? 2 : 3;
 
-    public string DeleteLabel => "删除账号";
+    public string DeleteLabel => UiText.Translate("删除账号");
 
     public Visibility LoginVisibility => IsCurrent ? Visibility.Collapsed : Visibility.Visible;
 
