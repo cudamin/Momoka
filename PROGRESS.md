@@ -4,6 +4,7 @@
 - 技能入口为 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)，同时登记 Codex 入口。覆盖待交付批次销账、闸门与探针、日志复查和失败修复后的复验、打包、GitHub 发布与交付汇总。
 - 默认发布 GitHub Pre-release，只交付 GitHub 安装包、免安装包和校验清单。明确要求正式版时设为 GitHub Latest，另交付未签名的微软商店 MSIX，用户自行上传。标题统一为 `Momoka <版本号>`，版本尾段满十进位。发布说明用简短中文写新增和修复，末尾列 MoviePilot 与媒体库的适配版本、未签名提示和微软商店链接。
 - 技能格式、文档链接、命令语法、文件格式和策略反例检查均通过。只验证本次技能、文档与规则检查器，应用未打包，GitHub 未发布新版本。
+- **清理。** 已解除聊天附件并删除本地分支 `codex/momoka-release-skill`、工作树登记和检出目录。已核对无该树的桌面快捷方式。**待清理（空目录）。** 外层目录 `C:/Users/89400/.codex/worktrees/momoka-release-skill` 已确认无文件，删除命令被自动审批策略拦截。
 
 ## 2026-12-09 弹幕自动匹配续季与连续集号修复（本地已合并 master，批次 229）
 
