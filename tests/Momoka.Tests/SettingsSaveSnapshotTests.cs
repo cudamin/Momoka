@@ -22,6 +22,8 @@ internal static class SettingsSaveSnapshotTests
         Test("保存快照：不再把 Normalize 捕获的旧搜索覆盖回活设置", RejectOldHistoryWriteback);
         Test("保存快照：后台提交期间的新搜索由后续保存完整落盘", EditWhileCommitting);
         Test("保存快照：文件失败保活值、旧文件和欠项，重试恢复", FailedCommitKeepsEdit);
+        Test("保存快照：主文件或备份高于本次 Schema 时拒绝覆盖", NewerSchemaFilesAreNotOverwritten);
+        Test("设置恢复：旧版回写主文件后优先恢复较新备份", NewerBackupRecoversAfterOlderSave);
     }
 
     private static void SaveDoesNotEditLive()
@@ -142,6 +144,97 @@ internal static class SettingsSaveSnapshotTests
         Assert.True(fixture.Service.TrySave());
         Assert.False(fixture.Store.HasUnsavedChanges);
         Assert.Equal("new-search", RecentSearch.Read(fixture.Store.Load().Ui, Connection)[0].Term);
+    }
+
+    private static void NewerSchemaFilesAreNotOverwritten()
+    {
+        foreach (var futureFile in new[] { "main", "backup" })
+        {
+            using var fixture = new Fixture();
+            fixture.Store.Save(fixture.Settings);
+            fixture.Store.Save(fixture.Settings);
+
+            var target = futureFile == "main" ? fixture.Store.Paths.SettingsFile : fixture.Store.Paths.SettingsBackupFile;
+            var other = futureFile == "main" ? fixture.Store.Paths.SettingsBackupFile : fixture.Store.Paths.SettingsFile;
+            var savedJson = File.ReadAllText(target);
+            var futureJson = "{\n  \"FutureSettings\": { \"Preserved\": true },"
+                + savedJson[1..].Replace($"\"SchemaVersion\": {AppSettings.CurrentSchemaVersion}",
+                    $"\"SchemaVersion\": {AppSettings.CurrentSchemaVersion + 1}", StringComparison.Ordinal);
+            File.WriteAllText(target, futureJson);
+            var otherBefore = File.ReadAllText(other);
+
+            if (futureFile == "main")
+            {
+                var loaded = fixture.Store.Load();
+                Assert.Equal(futureJson, File.ReadAllText(target), "读取较新主文件不能隔离或改写它");
+                Assert.Equal(otherBefore, File.ReadAllText(other), "读取较新主文件不能改写备份");
+                Assert.Equal(AppSettings.CurrentSchemaVersion, loaded.SchemaVersion,
+                    "当前运行态用可识别字段启动");
+                Assert.Equal(fixture.Settings.DeviceId, loaded.DeviceId,
+                    "当前运行态从兼容备份恢复，而不是退回默认配置");
+            }
+
+            RecentSearch.Remember(fixture.Settings.Ui, Connection, "new-search");
+            Assert.False(fixture.Service.TrySave(), $"较新 Schema 的 {futureFile} 文件必须阻止保存");
+            Assert.True(fixture.Store.HasUnsavedChanges, "拒绝覆盖时保留未保存状态");
+            Assert.Equal(futureJson, File.ReadAllText(target), "较新版本文件逐字节保留");
+            Assert.Equal(otherBefore, File.ReadAllText(other), "另一份主/备文件保持不变");
+
+            fixture.Store.RegisterDeferredChange();
+            var snapshot = fixture.Store.CapturePendingSave(fixture.Settings)
+                ?? throw new InvalidOperationException("应捕获到延迟保存快照");
+            Assert.False(fixture.Store.TrySaveSnapshot(snapshot), "延迟保存也必须拒绝覆盖较新 Schema");
+            Assert.Equal(futureJson, File.ReadAllText(target), "延迟保存不得改写较新版本文件");
+            Assert.Equal(otherBefore, File.ReadAllText(other), "延迟保存不得改写配对文件");
+        }
+
+        using (var fixture = new Fixture())
+        {
+            fixture.Store.Save(fixture.Settings);
+            fixture.Store.Save(fixture.Settings);
+            var mainBefore = File.ReadAllText(fixture.Store.Paths.SettingsFile);
+            var backupBefore = File.ReadAllText(fixture.Store.Paths.SettingsBackupFile);
+            fixture.Settings.SchemaVersion = AppSettings.CurrentSchemaVersion - 1;
+
+            Assert.False(fixture.Service.TrySave(), "旧版本保存不能降级新版主配置");
+            Assert.True(fixture.Store.HasUnsavedChanges, "旧版本保存被拒后保留欠项");
+            Assert.Equal(mainBefore, File.ReadAllText(fixture.Store.Paths.SettingsFile));
+            Assert.Equal(backupBefore, File.ReadAllText(fixture.Store.Paths.SettingsBackupFile));
+        }
+    }
+
+    private static void NewerBackupRecoversAfterOlderSave()
+    {
+        using var fixture = new Fixture();
+        fixture.Settings.DeviceId = "newer-backup-device";
+        fixture.Settings.Scrobbling.Bangumi.Enabled = true;
+        fixture.Settings.Scrobbling.Bangumi.ProtectedAccessToken = "protected-scrobbling-fixture";
+        fixture.Settings.Scrobbling.Douban.Enabled = true;
+        fixture.Settings.Danmaku.DanmuApiBaseUrl = "https://danmu.invalid/api";
+        fixture.Store.Save(fixture.Settings);
+        var newer = File.ReadAllText(fixture.Store.Paths.SettingsFile);
+
+        var older = new AppSettings { SchemaVersion = AppSettings.CurrentSchemaVersion - 1, DeviceId = "older-main-device" };
+        File.WriteAllText(fixture.Store.Paths.SettingsFile, JsonSerializer.Serialize(older, SettingsSerializer.WriteOptions));
+        File.WriteAllText(fixture.Store.Paths.SettingsBackupFile, newer);
+
+        var recovered = fixture.Store.Load();
+        Assert.Equal("newer-backup-device", recovered.DeviceId,
+            "旧程序写回较低 Schema 的主文件时保留较新备份中的配置");
+        Assert.True(recovered.Scrobbling.Bangumi.Enabled);
+        Assert.Equal("protected-scrobbling-fixture", recovered.Scrobbling.Bangumi.ProtectedAccessToken);
+        Assert.True(recovered.Scrobbling.Douban.Enabled);
+        Assert.Equal("https://danmu.invalid/api", recovered.Danmaku.DanmuApiBaseUrl);
+        Assert.Equal(AppSettings.CurrentSchemaVersion - 1,
+            JsonDocument.Parse(File.ReadAllText(fixture.Store.Paths.SettingsFile)).RootElement
+                .GetProperty("SchemaVersion").GetInt32(),
+            "加载恢复不擅自覆盖旧主文件");
+
+        recovered.DeviceId = "recovered-current-device";
+        fixture.Store.Save(recovered);
+        var saved = fixture.Store.Load();
+        Assert.Equal("recovered-current-device", saved.DeviceId, "正常保存以恢复后的较新文档修复主配置");
+        Assert.Equal(AppSettings.CurrentSchemaVersion, saved.SchemaVersion);
     }
 
     private sealed class EditOnLookupComparer : IEqualityComparer<string>
