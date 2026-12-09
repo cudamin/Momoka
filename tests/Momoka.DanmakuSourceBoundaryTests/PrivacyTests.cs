@@ -99,14 +99,14 @@ internal static class PrivacyTests
                 var skill = File.ReadAllText(Path.Combine(Root(), directory, "skills/momoka-danmaku/SKILL.md"));
                 ContainsAll(skill, "电影，或第 1 季及以后且集号为正的剧集单集",
                     "普通视频、音乐视频、预告片、音频和其他类型不发自动请求",
-                    "初始续季结果若缺明确季集号，只能由完整目录里的明确集号确认",
-                    "完整目录", "不完整搜索结果都不用于自动选择或读取候选",
+                    "完整目录", "只用完整结果",
                     "MatchAsync` 的 POST 不走 GET 缓存", "最多 16 份 JSON",
                     "DanmakuComments.Combine");
+                if (directory == ".claude")
+                    Assert.Contains("续季候选须有明确集号", skill);
                 var danmuApi = File.ReadAllText(Path.Combine(Root(), directory,
                     "skills/momoka-danmaku/references/danmu-api.md"));
-                ContainsAll(danmuApi, "完整目录搜索确认同作品、同季、同集后读取",
-                    "不完整结果不会自动选择或读取候选");
+                ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选");
                 var protocol = File.ReadAllText(Path.Combine(Root(), directory,
                     "skills/momoka-danmaku/references/protocol.md"));
                 ContainsAll(protocol, "结果完整、查询无错", "全剧目录", "结果不完整时不自动选取");

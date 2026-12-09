@@ -7,10 +7,10 @@ namespace Momoka.Danmaku;
 public sealed partial class DandanPlayClient
 {
     /// <summary>
-    /// danmu_api 的 /api/v2/match：用片名、年份和集号换取单一条目，避免多源搜索结果让自动匹配失效。
+    /// danmu_api 的 /api/v2/match：用片名、年份和集号获取候选，由调用方核对作品、季集和年份。
     /// 只走用户自部署的来源，不签名，也不跟随跳转。
     /// </summary>
-    public async Task<DandanPlayEpisode?> MatchAsync(string fileName, CancellationToken cancellationToken = default)
+    public async Task<DandanPlaySearchResult> MatchAsync(string fileName, CancellationToken cancellationToken = default)
     {
         fileName = (fileName ?? "").Trim();
         if (fileName.Length is < 2 or > 200 || fileName.Any(char.IsControl))
@@ -51,7 +51,7 @@ public sealed partial class DandanPlayClient
         finally { if (entered) _requests.Release(); }
     }
 
-    private static DandanPlayEpisode? ParseMatch(byte[] bytes)
+    private static DandanPlaySearchResult ParseMatch(byte[] bytes)
     {
         JsonDocument document;
         try { document = JsonDocument.Parse(bytes); }
@@ -64,17 +64,22 @@ public sealed partial class DandanPlayClient
                 || root.TryGetProperty("errorCode", out var code)
                     && (code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var number) || number != 0))
                 throw new DandanPlayException("danmu_api 拒绝了自动匹配请求。");
-            if (!root.TryGetProperty("isMatched", out var matched) || matched.ValueKind != JsonValueKind.True)
-                return null;
-            if (!root.TryGetProperty("matches", out var matches) || matches.ValueKind != JsonValueKind.Array
-                || matches.GetArrayLength() == 0) return null;
-            var first = matches[0];
-            if (first.ValueKind != JsonValueKind.Object
-                || !first.TryGetProperty("episodeId", out var id) || id.ValueKind != JsonValueKind.Number
-                || !id.TryGetInt64(out var episodeId) || episodeId <= 0) return null;
-            var animeTitle = Text(first, "animeTitle");
-            if (animeTitle.Length == 0) return null;
-            return new DandanPlayEpisode(episodeId, animeTitle, Text(first, "episodeTitle"));
+            if (!root.TryGetProperty("isMatched", out var matched) || matched.ValueKind != JsonValueKind.True
+                || !root.TryGetProperty("matches", out var matches) || matches.ValueKind != JsonValueKind.Array)
+                return DandanPlaySearchResult.Empty;
+            var results = new List<DandanPlayEpisode>();
+            var hasMore = root.TryGetProperty("hasMore", out var more) && more.ValueKind == JsonValueKind.True;
+            foreach (var match in matches.EnumerateArray())
+            {
+                if (match.ValueKind != JsonValueKind.Object
+                    || !match.TryGetProperty("episodeId", out var id) || id.ValueKind != JsonValueKind.Number
+                    || !id.TryGetInt64(out var episodeId) || episodeId <= 0) continue;
+                var animeTitle = Text(match, "animeTitle");
+                if (animeTitle.Length == 0) continue;
+                if (results.Count == 1000) return new(results, true);
+                results.Add(new(episodeId, animeTitle, Text(match, "episodeTitle")));
+            }
+            return new(results, hasMore);
         }
     }
 }

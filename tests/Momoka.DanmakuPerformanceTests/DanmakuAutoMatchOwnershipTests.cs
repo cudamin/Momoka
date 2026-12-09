@@ -925,6 +925,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         Test("Q-016 手动搜索 danmu_api：仍按标题与集数，不发 TMDB", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            transport.AnimeStartDate = "2024-04-07";
             vm.SwitchForFixture(item);
             var result = await vm.SearchDanmakuAsync("New work", null, DanmakuSource.DanmuApi).WaitAsync(Deadline);
             Assert.Equal(1, result.Episodes.Count);
@@ -940,6 +941,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         Test("Q-016 手动搜索 danmu_api：季与首播日期筛选并显示首播日期", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            transport.AnimeStartDate = "2024-04-07";
             vm.SwitchForFixture(item);
             var result = await vm.SearchDanmakuAsync("New work", null, 2, new DanmakuAirDate(2024, 4, 7),
                 DanmakuSource.DanmuApi).WaitAsync(Deadline);
@@ -952,6 +954,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         Test("Q-016 手动搜索 danmu_api：首播日期筛空时保留结果并标记忽略日期", () => Run(async (vm, transport) =>
         {
             var item = new EmbyItem { Id = "movie", Name = "New work", Type = EmbyItemType.Movie };
+            transport.AnimeStartDate = "2024-04-07";
             vm.SwitchForFixture(item);
             var result = await vm.SearchDanmakuAsync("New work", null, null, new DanmakuAirDate(2025),
                 DanmakuSource.DanmuApi).WaitAsync(Deadline);
@@ -1364,14 +1367,15 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal bool MatchFound { get; set; } = true;
         internal bool AlternateEmpty { get; set; }
         internal bool SearchHasMore { get; set; }
-        internal string MatchAnimeTitle { get; set; } = "Matched work";
+        internal string? MatchAnimeTitle { get; set; }
         internal string MatchEpisodeTitle { get; set; } = "Selected";
+        internal IReadOnlyList<DandanPlayEpisode>? DanmuApiMatchRows { get; set; }
         internal string? AlternateEpisodeTitle { get; set; }
         internal bool EmptyDanmuApiNumberedSearch { get; set; }
         internal string? MatchFileName { get; private set; }
         internal string? TmdbAnimeTitle { get; set; }
         internal HttpStatusCode? TmdbStatus { get; set; }
-        internal string AnimeStartDate { get; set; } = "2024-04-07";
+        internal string AnimeStartDate { get; set; } = "";
         internal long TmdbEpisodeId { get; set; } = 40;
         internal int TmdbCommentCount { get; set; } = 3;
         internal (string QueryTitle, string AnimeTitle, long EpisodeId)? DandanTitleMatch { get; set; }
@@ -1423,11 +1427,16 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 case "/api/v2/match":
                     using (var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken)))
                         MatchFileName = json.RootElement.GetProperty("fileName").GetString();
+                    var matchTitle = System.Text.RegularExpressions.Regex.Replace(MatchFileName ?? "",
+                        @" S\d+E\d+$", "");
+                    matchTitle = System.Text.RegularExpressions.Regex.Replace(matchTitle, @" \(\d{4}\)$", "");
+                    var matchRows = DanmuApiMatchRows ?? [new(10, MatchAnimeTitle ?? matchTitle, MatchEpisodeTitle)];
                     return Reply(MatchFound
                         ? JsonSerializer.Serialize(new
                         {
                             isMatched = true,
-                            matches = new[] { new { episodeId = 10L, animeTitle = MatchAnimeTitle, episodeTitle = MatchEpisodeTitle } }
+                            matches = matchRows.Select(row => new
+                                { episodeId = row.EpisodeId, animeTitle = row.AnimeTitle, episodeTitle = row.EpisodeTitle })
                         })
                         : """{"isMatched":false}""");
                 case "/api/v2/search/anime":
