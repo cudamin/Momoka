@@ -1,4 +1,4 @@
-﻿# Momoka 项目开发与验收规则
+# Momoka 项目开发与验收规则
 
 Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户端。目标是让用户可靠地浏览、播放和管理自己的媒体，保住账号隔离、播放进度和本地偏好。应用采用 C#、WinUI 3、Windows App SDK 和 libmpv，桌面工程为非打包 x64。本文是仓库内常设开发政策的唯一来源，也是唯一的规则文件；原来的 AGENTS.md 镜像已按用户令删除（2026-12-02），任何工具都读本文。
 
@@ -140,8 +140,10 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 ### 发布状态与销账
 
-- **版本。** 日常改动沿用现有发行号。升版从 [Directory.Build.props](Directory.Build.props) 修改三段 `Version`，程序集与文件版本为对应四段 `.0`。已发布版本禁止覆盖或复用。对外契约有破坏性变化时写明受影响用户、迁移与恢复方法。重新编译运行 [UpdateTests](tests/Momoka.Tests/UpdateTests.cs)，核对实际程序集、包名、标签与包内版本。商店包另核对清单身份、架构和版本，预留商店身份以 [store-identity.json](tools/store-identity.json) 为单一来源同步清单。涉及通知等对分发形态敏感的 Windows App SDK 行为时，分别按自包含与框架依赖形态验证（后者须目标机具备匹配版本 Windows App Runtime）。
+- **版本。** 日常改动沿用现有发行号。发行版本使用三段数字，第二、三段各用一位，满十向前进位（如 `0.1.9 → 0.2.0`）。升版从 [Directory.Build.props](Directory.Build.props) 修改三段 `Version`，程序集与文件版本为对应四段 `.0`。已发布版本禁止覆盖或复用。对外契约有破坏性变化时，在对应用户文档写明受影响用户、迁移与恢复方法。重新编译运行 [UpdateTests](tests/Momoka.Tests/UpdateTests.cs)，核对实际程序集、包名、标签与包内版本。商店包另核对清单身份、架构和版本，预留商店身份以 [store-identity.json](tools/store-identity.json) 为单一来源同步清单。涉及通知等对分发形态敏感的 Windows App SDK 行为时，分别按自包含与框架依赖形态验证（后者须目标机具备匹配版本 Windows App Runtime）。
 - **发行。** GitHub 预发布与正式发布均须明确上传授权、当前版本四闸和适用运行验收全过。先验最终代码与对应源码、构建资料，再核对实际交付目录或包内容。`-SkipPublish` 复用目录时须能证明其来源与哈希；通过 `tools/installer.ps1` 打安装包即使传 `-SkipPublish` 也须先通过 `tools/verify-publish.ps1`。`tools/sign-release.ps1` 自签证书与 `tools/unblock-momoka.ps1` 仅作本机或受管环境排障，对外分发的 SmartScreen 判定与未签名相同，仓库与交付目录勿保留低强制完整性标签（`Mandatory Label\Low`）。记录目标提交、工作区差异、四闸各自结果、具体失败/未验项、各产物 SHA-256 与实际上传状态。上传后回读目标版本及附件。生成商店包、提交商店、安装和认证分别按实际结果记载。
+- **发行渠道与名称。** GitHub 默认发布 `Pre-release`，保持原有 `Latest` 指向，产物为 EXE、ZIP 和 SHA-256 清单，不生成微软商店安装包。用户明确要求正式版时，设为 GitHub `Latest`，另生成未签名的微软商店 MSIX 供用户上传。两个渠道统一用 `Momoka <版本号>` 作为 Release 标题（如 `Momoka 0.4.1`），用 `v<版本号>` 作为标签，预发布状态仅用 GitHub 的 `Pre-release` 标记。
+- **GitHub 发布说明。** 用简体中文从普通用户角度简短写新增功能和问题修复。末尾先列 MoviePilot 和各媒体库的适配版本，再提示 GitHub 安装包未签名，推荐从微软商店下载。安装步骤、验证结果和已知问题留在各自的项目记录里。发布说明省略技术术语和代码。
 - **销账。** 只关闭已合入 master、已纳入目标提交、必需检查全过且交付产物已核对的条目。未合并、失败或未验的部分继续保留，混合条目拆开。合并后的代码必须重新验证，分支报告只覆盖该分支。主树交付须在整合后的代码验收通过后发布到主树实际目录并核对快捷方式。
 - **用户令关闭台账。** 用户明确要求不经验证直接关闭条目时，仅关闭台账记录，结论写「按用户令关闭，未经验证」，列明该条原有未验项、代码基线与未提交差异。未经验证的关闭不算交付通过，不得据此宣称发布件可用或对外发行。关闭后新增同类改动须重新建条。
 
@@ -178,6 +180,7 @@ Momoka 的界面验收以 [Microsoft Fluent 2](https://fluent2.microsoft.design/
 
 按任务选用下列技能。通用技能与本文件相冲突时，遵循本文件。
 
+- 待交付批次销账、版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)。
 - 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
 - Fluent 2 界面设计、开发判据与验收读 [Fluent 2 设计与验收](.claude/skills/fluent2-design/SKILL.md)，运行场景沿用验证矩阵。

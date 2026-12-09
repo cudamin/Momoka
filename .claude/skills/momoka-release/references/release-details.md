@@ -1,0 +1,45 @@
+# Release details
+
+## Triage application logs
+
+Inspect available gate, probe, and isolated runtime logs from the candidate. Before the first run, or when investigating a reported symptom, locate the relevant version and time window in [the application log directory](../../../../docs/开发与验证.md#数据与路径) through the app's diagnostics. Use the operation, input, outcome, fallback, and retry evidence together. For the user-facing symptoms below, read relevant info and warning entries as well as errors.
+
+| Symptom | Diagnose and verify |
+| --- | --- |
+| 弹幕自动匹配失败 | Use the [danmaku skill](../../momoka-danmaku/SKILL.md) and the `danmaku` entries from [PlayerViewModel.Danmaku](../../../../src/Momoka.Shell/ViewModels/PlayerViewModel.Danmaku.cs). Check media eligibility, source (弹弹play or danmu_api), title/season/episode evidence, ambiguity, timeout, and the manual search result. Reproduce with the relevant anonymous matching fixture. |
+| 打格子失败 | Read [打格子](../../../../docs/打格子.md#验证) and `scrobbling` entries from [ScrobblingService](../../../../src/Momoka.Core/Scrobbling/ScrobblingService.cs). Find the stage (MoviePilot identification, Bangumi or 豆瓣 match, account/eligibility, or sync response). Verify the in-scope match, result, and history with the documented offline flow. Real site writes follow CLAUDE.md. |
+| 预告片加载失败 | Read [the trailer verification entry](../../../../docs/开发与验证.md#详情页预告片2026-11-10) and the `预告` entries from [detail](../../../../src/Momoka.Shell/Views/DetailPage.StoreTrailer.cs) or [MoviePilot subscription detail](../../../../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.Trailer.cs). Check library metadata, YouTube results/session, timeout, fallback, and the user's visible state. Use `trailer-fixture` or the affected library probe as appropriate. |
+
+Fix reproducible in-scope regressions and verify the corrected behavior. Record expected no-match or ambiguity, environmental failures, and external outages with their evidence and impact. Missing mandatory verification still blocks the corresponding delivery. Save anonymized decisions and rerun results. Run [the report credential checker](../../../../tools/check-report-credentials.py) on generated evidence before sharing it publicly.
+
+## Assemble and verify the distributables
+
+Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks. Check the prerequisites for the requested artifacts. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Use the directory and archives from gate 3. On master, `publish.ps1 -Shortcut` generates the ZIP for a Pre-release. For a stable release, `publish.ps1 -Store -Shortcut` also generates the unsigned Store MSIX. Build the EXE with `installer.ps1 -SkipPublish` after confirming the directory's provenance and hashes. The installer's default publish uses `-NoArchive` and removes the same-version ZIP. Keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.
+
+| Output | Expected default artifact and checks |
+| --- | --- |
+| GitHub installation EXE | `artifacts/Momoka_windows-x64_<version>.exe`. Inspect the embedded version and executable signature state. |
+| GitHub portable ZIP | `artifacts/Momoka-<version>-win-x64.zip`. Check its layout and that the main executable and payload match the tested publish directory. |
+| GitHub checksums | Write `artifacts/SHA256SUMS.txt` for the exact EXE and ZIP to upload. Compare local hashes with the uploaded digest or read-back bytes. |
+| Microsoft Store MSIX | `artifacts/Momoka-<version>-win-x64-store.msix`. Inspect the packaged manifest for x64, the four-part version, and Name, Publisher, and PublisherDisplayName from [store-identity.json](../../../../tools/store-identity.json). Verify the expected unsigned state and record the SHA-256 for handoff. The source manifest retains its version placeholder. |
+
+Verify the local package contents and available corresponding source and build materials before publishing. Check `origin` against the repository specified by CLAUDE.md. Confirm the tag resolves to the verified commit. Read back the GitHub Release URL, tag, publication type, Latest status, and attachment names, sizes, and SHA-256. After an interrupted remote write, read the remote commit, tag, Release state, and asset hashes. Reuse matching results and complete missing steps. Leave conflicting tags or existing assets intact and resolve the conflict before advancing. If using a draft to stage assets, verify their contents and complete authorized publication. Hand off the Store MSIX directly to the user. Report Store generation, submission, installation, and certification according to the actual result.
+
+## GitHub channel and title
+
+Apply the selected channel through GitHub release metadata. When using GitHub CLI, pass `--prerelease --latest=false` for a Pre-release and `--prerelease=false --latest` for the requested stable release. In either channel, set the title to exactly `Momoka <version>` (for example `Momoka 0.4.1`), with the channel shown by GitHub's own status. Before publishing, note the existing Latest tag. After a Pre-release confirm the Latest pointer is unchanged. After a stable release confirm it resolves to the new tag.
+
+## Store package only
+
+Use the requested version and [the applicable verification level](../../../../CLAUDE.md#四道闸门与日常交付). Run `publish.ps1 -Store` and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
+
+## Write GitHub release notes
+
+Write concise Simplified Chinese for Momoka users. Use one short sentence per change in the tagged range. Structure the release notes in this order.
+
+1. **新增功能**. Say what users can now do.
+2. **问题修复**. Describe the problem users encountered and what now works. Omit either change heading when it has no entries. Keep installation steps, validation details, known issues, and code in their project records. Put any required migration instructions in the relevant user documentation. Use everyday words in the notes.
+3. **适配版本**. At the bottom, list MoviePilot and the media libraries Emby, Jellyfin, 飞牛影视, and Plex. Give a short feature qualifier when evidence covers only that feature. Use 版本未确认 where a specific version cannot be established.
+4. End with “GitHub 安装包未签名，推荐从微软商店下载 Momoka。” Link “微软商店下载 Momoka” to the direct Store download URL in [README](../../../../README.md#下载与运行).
+
+Check compatibility claims against [MoviePilot 接口与版本](../../../../docs/MoviePilot订阅.md#接口与版本), [the MoviePilot skill](../../momoka-moviepilot/SKILL.md), and [the media-library evidence index](../../../../docs/后端能力矩阵.md#证据入口). For 飞牛影视 include both web and media service versions where confirmed. Use historical live evidence within its verified scope after checking that the feature remains compatible on the release candidate. Treat upstream snapshots as source comparisons and use minimum versions only with a confirmed feature-specific requirement. Keep the evidence trail in the project records.
