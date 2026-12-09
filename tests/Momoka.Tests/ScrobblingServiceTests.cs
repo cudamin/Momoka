@@ -8,6 +8,7 @@ using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Playback;
 using Momoka.Scrobbling;
+using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -155,6 +156,7 @@ internal static partial class ScrobblingServiceTests
             var record = fixture.Service.GetRecords(ScrobblingProvider.Douban).Single();
             Assert.Equal(ScrobblingRecordOutcome.Watching, record.Outcome);
             Assert.Null(record.EpisodeNumber);
+            Assert.Equal("Offline Series", ScrobblingRecordTitle.Format(record));
             Assert.DoesNotContain("Bangumi", string.Join(" ", fixture.Service.GetRecords(ScrobblingProvider.Douban).Select(item => item.Detail)));
             Assert.Equal(0, fixture.Service.GetRecords(ScrobblingProvider.Bangumi).Count);
         });
@@ -317,6 +319,9 @@ internal static partial class ScrobblingServiceTests
                 var record = fixture.Service.GetRecords(ScrobblingProvider.Douban).Single();
                 Assert.Equal(issue == "lookup-error" ? ScrobblingRecordOutcome.Failed : ScrobblingRecordOutcome.Skipped,
                     record.Outcome, issue);
+                Assert.Equal("Offline Series", record.Title, issue);
+                Assert.Equal(1, record.EpisodeNumber, issue);
+                Assert.Equal(1, record.SeasonNumber, issue);
                 Assert.DoesNotContain("synthetic-private-error", record.Detail);
             }
         });
@@ -338,6 +343,12 @@ internal static partial class ScrobblingServiceTests
                 fixture.Identity.Reply = (_, _) => Task.FromResult<MoviePilotScrobblingMatch?>(null);
                 await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
 
+                var record = fixture.Service.GetRecords(ScrobblingProvider.Douban)
+                    .Single(item => item.Outcome == ScrobblingRecordOutcome.Skipped);
+                Assert.Equal("Offline Series", record.Title);
+                Assert.Equal(1, record.EpisodeNumber);
+                Assert.Contains("MoviePilot 无法确认播放作品或季集", record.Detail);
+
                 var entry = sink.Entries.Single(item => item.Category == "scrobbling");
                 Assert.Equal(LogLevel.Warn, entry.Level);
                 Assert.Contains("打格子匹配失败：站点 豆瓣", entry.Message);
@@ -347,6 +358,8 @@ internal static partial class ScrobblingServiceTests
                 Assert.Contains("Douban=77", entry.Message);
                 Assert.Contains("MoviePilot 无法确认播放作品或季集，已跳过同步", entry.Message);
                 Assert.Contains("MoviePilot 未返回作品身份", entry.Message);
+
+                Assert.Equal("Offline Series · 第 1 季 第 1 集", ScrobblingRecordTitle.Format(record));
             }
             finally { Log.UseSink(NullLogSink.Instance); }
         });
@@ -576,7 +589,7 @@ internal static partial class ScrobblingServiceTests
 
         Case("打格子服务：详情补齐父剧再匹配，父剧缺失或集号冲突会记录跳过", async () =>
         {
-            foreach (var issue in new[] { "ready", "no-data", "wrong-episode" })
+            foreach (var issue in new[] { "ready", "no-data", "wrong-episode", "wrong-parent" })
             {
                 using var fixture = new Fixture();
                 fixture.Enable(ScrobblingProvider.Douban);
@@ -584,18 +597,25 @@ internal static partial class ScrobblingServiceTests
                 {
                     "ready" => new() { Id = "episode-1", Type = EmbyItemType.Episode, SeriesId = "series", ParentIndexNumber = 1, IndexNumber = 1 },
                     "wrong-episode" => new() { Id = "episode-1", Type = EmbyItemType.Episode, SeriesId = "series", ParentIndexNumber = 1, IndexNumber = 2 },
+                    "wrong-parent" => new() { Id = "episode-1", Type = EmbyItemType.Episode, SeriesId = "other", ParentIndexNumber = 2, IndexNumber = 1 },
                     _ => null
                 };
                 fixture.Refresh();
                 var ticket = fixture.Ticket(1);
                 ticket.Item.SeriesId = null;
+                ticket.Item.SeriesName = "播放时的作品";
                 ticket.Item.ParentIndexNumber = null;
 
                 await fixture.Create(ticket).FinishAsync(5, true);
 
                 Assert.Equal(issue == "ready" ? "8:doing" : "", fixture.Douban.Describe(), issue);
-                Assert.Equal(issue == "ready" ? ScrobblingRecordOutcome.Watching : ScrobblingRecordOutcome.Skipped,
-                    fixture.Service.GetLatestRecord(ScrobblingProvider.Douban)!.Outcome, issue);
+                var record = fixture.Service.GetRecords(ScrobblingProvider.Douban).Single();
+                Assert.Equal(issue == "ready" ? ScrobblingRecordOutcome.Watching : ScrobblingRecordOutcome.Skipped, record.Outcome, issue);
+                if (issue != "ready")
+                {
+                    var expected = issue == "wrong-parent" ? "播放时的作品 · 第 2 季 第 1 集" : "播放时的作品 · 第 1 集";
+                    Assert.Equal(expected, ScrobblingRecordTitle.Format(record), issue);
+                }
                 Assert.Equal(issue == "ready" ? 1 : 0, fixture.Identity.Requests.Count);
             }
         });

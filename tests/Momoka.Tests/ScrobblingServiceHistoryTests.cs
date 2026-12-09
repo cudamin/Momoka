@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Momoka.MoviePilot;
 using Momoka.Scrobbling;
+using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -8,6 +10,37 @@ internal static partial class ScrobblingServiceTests
 {
     private static void RegisterHistory()
     {
+        Case("打格子历史：豆瓣识别不到时，重启后能区分同一作品两季的第七集", async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-scrobbling-episodes");
+            try
+            {
+                var path = Path.Combine(directory.FullName, "scrobbling-records.json");
+                var legacy = new ScrobblingRecord(DateTimeOffset.UnixEpoch, ScrobblingProvider.Douban,
+                    "旧作品", null, ScrobblingRecordOutcome.Skipped, "已跳过同步");
+                File.WriteAllText(path, JsonSerializer.Serialize(new[] { legacy }));
+                using (var fixture = new Fixture(recordsPath: path))
+                {
+                    fixture.Enable(ScrobblingProvider.Douban);
+                    fixture.Identity.Reply = (_, _) => Task.FromResult<MoviePilotScrobblingMatch?>(null);
+                    fixture.Refresh();
+                    foreach (var season in new[] { 1, 2 })
+                        await fixture.Create(fixture.Ticket(7, season)).FinishAsync(5, true);
+                    Assert.Equal(0, fixture.Douban.Marks.Count);
+                }
+
+                using var reopened = new Fixture(recordsPath: path);
+                var records = reopened.Service.GetRecords(ScrobblingProvider.Douban);
+                Assert.Equal(3, records.Count);
+                Assert.Equal(ScrobblingRecordOutcome.Skipped, records[0].Outcome);
+                Assert.Equal(7, records[0].EpisodeNumber);
+                Assert.Equal("Offline Series · 第 2 季 第 7 集", ScrobblingRecordTitle.Format(records[0]));
+                Assert.Equal("Offline Series · 第 1 季 第 7 集", ScrobblingRecordTitle.Format(records[1]));
+                Assert.Equal("旧作品", ScrobblingRecordTitle.Format(records[2]));
+            }
+            finally { directory.Delete(recursive: true); }
+        });
+
         Case("打格子历史：两站播放记录在重启后保留且与凭据隔离", async () =>
         {
             var directory = Directory.CreateTempSubdirectory("momoka-scrobbling-records");

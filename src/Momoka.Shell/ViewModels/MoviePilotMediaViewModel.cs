@@ -9,6 +9,7 @@ using Momoka.AniBt;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 
 namespace Momoka.Shell.ViewModels;
@@ -211,7 +212,32 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     }
 
     [ObservableProperty] public partial string Title { get; set; } = "";
-    [ObservableProperty] public partial string Overview { get; set; } = "";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
+    public partial string Overview { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverviewMaxLines))]
+    [NotifyPropertyChangedFor(nameof(OverviewTrimming))]
+    [NotifyPropertyChangedFor(nameof(ReadMoreText))]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    public partial bool OverviewExpanded { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
+    public partial bool OverviewTrimmed { get; set; }
+
+    public int OverviewMaxLines => Plain ? 2 : OverviewExpanded ? 0 : 4;
+    public TextTrimming OverviewTrimming => !Plain && OverviewExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+    public string ReadMoreText => UiText.Translate(OverviewExpanded ? "收起" : "阅读更多");
+    public Visibility ReadMoreVisibility => Show(!Plain && !string.IsNullOrWhiteSpace(Overview) && (OverviewTrimmed || OverviewExpanded));
+    public Visibility OverviewTipVisibility => Show(Plain && OverviewTrimmed && !string.IsNullOrWhiteSpace(Overview));
+
+    [RelayCommand]
+    private void ToggleOverview() => OverviewExpanded = !OverviewExpanded;
+
     [ObservableProperty] public partial string Tagline { get; set; } = "";
     [ObservableProperty] public partial string Meta { get; set; } = "";
     [ObservableProperty] public partial string Rating { get; set; } = "";
@@ -420,6 +446,10 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverviewMaxLines))]
+    [NotifyPropertyChangedFor(nameof(OverviewTrimming))]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
     public partial bool Immersive { get; set; } = true;
 
     /// <summary>商店模式 —— 显示模式关掉沉浸之后这一页的样子：顶部渐隐背景与内容卡面。</summary>
@@ -625,6 +655,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
         _search = search; _subscribe = subscribe; _lifetime = CancellationTokenSource.CreateLinkedTokenSource(lifetimeToken);
         _initialSelection = picker;
         _seasonDrafts.Clear();
+        OverviewExpanded = false;
         Title = media.Display; Overview = media.Overview ?? ""; Meta = media.SourceLabel + " · " + media.MediaId + " · " + media.Type;
         Submitted = false;
         AniBtSearch = false;

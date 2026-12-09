@@ -206,6 +206,9 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
         ApplyBodyLayout(args.NewSize.Width);
     }
 
+    private void OnOverviewTrimmedChanged(object sender, object args) =>
+        MediaViewModel.OverviewTrimmed = ((TextBlock)sender).IsTextTrimmed;
+
     private void ApplyBodyLayout(double width)
     {
         var side = width >= FactsSideBreakpoint;
@@ -303,7 +306,6 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
             DetailPoster.Height = compact ? CompactPosterHeight : PosterHeight;
         }
         HeroRow.Margin = plain ? default : new Thickness(0, HeroRowTop, 0, HeroRowBottom);
-        HeroOverview.VerticalAlignment = VerticalAlignment.Top;
     }
 
     /// <summary>
@@ -362,10 +364,7 @@ public sealed partial class MoviePilotSubscriptionPage : Page, IShellContent
     }
 
     /// <summary>
-    /// 操作排右端那颗「更多」（用户令 2026-10-12：「只留这四个按钮 + 一个编辑订阅按钮，其他的折叠到更多按钮
-    /// （参考其他页新增）里」「复刻电影页面的更多按钮」）。收进去的是排上原来那四颗 —— 暂停／恢复订阅、重置
-    /// 订阅、管理订阅、刷新 —— 加上封面更多键上的编辑、搜索与取消订阅：文案、显隐、可用性与动作逐条沿用它们
-    /// 原来的那几条，只是从一排键换成菜单项。
+    /// 操作排右端的「更多」提供编辑和管理订阅的入口。
     /// <para>
     /// **这一层不再折叠**（用户令 2026-10-12：「订阅页面的更多按钮不要折叠，去掉重复的选项」，随后指明说的是
     /// 「管理订阅」那一条）：原先「管理订阅」是一个 <c>MenuFlyoutSubItem</c>，摊开之后里面还有一条「暂停」一条

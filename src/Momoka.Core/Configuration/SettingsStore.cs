@@ -43,7 +43,32 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         if (File.Exists(Paths.SettingsFile))
         {
-            if (TryRead(Paths.SettingsFile, out var settings)) return settings;
+            var mainVersion = ReadSchemaVersion(Paths.SettingsFile);
+            if (mainVersion is { } futureVersion && futureVersion > AppSettings.CurrentSchemaVersion)
+            {
+                Log.Warn(Category, $"主设置文件版本 {futureVersion} 高于当前版本 {AppSettings.CurrentSchemaVersion}，保留原文件并尝试备份");
+                if (File.Exists(Paths.SettingsBackupFile)
+                    && TryRead(Paths.SettingsBackupFile, out var compatibleBackup))
+                    return compatibleBackup;
+
+                return SettingsMigration.NewDefaults();
+            }
+
+            if (TryRead(Paths.SettingsFile, out var settings))
+            {
+                mainVersion ??= 1;
+                var backupVersion = ReadSchemaVersion(Paths.SettingsBackupFile);
+                if (backupVersion is { } newerVersion
+                    && newerVersion > mainVersion
+                    && newerVersion <= AppSettings.CurrentSchemaVersion
+                    && TryRead(Paths.SettingsBackupFile, out var newerBackup))
+                {
+                    Log.Warn(Category, $"主设置版本 {mainVersion} 低于备份版本 {newerVersion}，使用较新的备份恢复");
+                    return newerBackup;
+                }
+
+                return settings;
+            }
 
             Log.Warn(Category, "主设置文件无法解析，尝试读取备份");
             Quarantine(Paths.SettingsFile);
@@ -194,6 +219,8 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
     {
         var document = snapshot.Document.Deserialize<AppSettings>(SettingsSerializer.ReadOptions)
             ?? throw new InvalidDataException("无法创建设置保存快照");
+        EnsureNoNewerSchemaOnDisk(Paths.SettingsFile, document.SchemaVersion);
+        EnsureNoNewerSchemaOnDisk(Paths.SettingsBackupFile, document.SchemaVersion);
         SettingsMigration.Normalize(document);
         document.SchemaVersion = AppSettings.CurrentSchemaVersion;
         var json = JsonSerializer.Serialize(document, SettingsSerializer.WriteOptions);
@@ -204,6 +231,54 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             // 写盘期间的新编辑仍欠一次保存；旧成功不能清除较新的失败/欠项。
             if (_editVersion == snapshot.Version) _hasUnsavedChanges = false;
         }
+    }
+
+    private static void EnsureNoNewerSchemaOnDisk(string path, int savingVersion)
+    {
+        if (!File.Exists(path)) return;
+
+        if (ReadSchemaVersion(path) is { } number && number > savingVersion)
+        {
+            throw new InvalidDataException(
+                $"设置文件版本 {number} 高于本次保存版本 {savingVersion}，拒绝覆盖以保护较新配置");
+        }
+    }
+
+    private static int? ReadSchemaVersion(string path)
+    {
+        if (!File.Exists(path)) return null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip
+            });
+            if (document.RootElement.ValueKind != JsonValueKind.Object) return null;
+
+            foreach (var property in document.RootElement.EnumerateObject())
+            {
+                if (property.Name.Equals("SchemaVersion", StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.Number
+                    && property.Value.TryGetInt32(out var version))
+                    return version;
+            }
+        }
+        catch (JsonException)
+        {
+            // A malformed backup must not stop a valid main file from loading or being repaired.
+        }
+        catch (IOException)
+        {
+            // Let the normal read/atomic-write path report a transient sharing violation.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // The ordinary loader owns permission-failure recovery and logging.
+        }
+
+        return null;
     }
 
     internal void ReportPendingSaveFailure(Exception error) => RecordSaveFailure(PendingVersion, error);
@@ -240,6 +315,9 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             });
             if (document.RootElement.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException("设置文件必须是 JSON 对象");
+            if (ReadSchemaVersion(path) is { } version && version > AppSettings.CurrentSchemaVersion)
+                throw new InvalidDataException(
+                    $"设置文件版本 {version} 高于当前版本 {AppSettings.CurrentSchemaVersion}");
             settings = SettingsMigration.FromJson(json, protector);
             return true;
         }

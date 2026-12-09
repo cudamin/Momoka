@@ -113,11 +113,12 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
         void RecordShared(ScrobblingRecordOutcome outcome, string reason, PlayingEpisode? knownEpisode = null, EmbyItem? knownSeries = null)
         {
-            if (bangumi) AddRecord(ScrobblingProvider.Bangumi, sourceEpisode.Title, sourceEpisode.Number, outcome, reason);
-            if (douban) AddRecord(ScrobblingProvider.Douban, sourceEpisode.Title, null, outcome, reason);
+            var episode = knownEpisode ?? sourceEpisode;
+            if (bangumi) AddIssueRecord(ScrobblingProvider.Bangumi, episode, outcome, reason);
+            if (douban) AddIssueRecord(ScrobblingProvider.Douban, episode, outcome, reason);
             var provider = bangumi && douban ? (ScrobblingProvider?)null : bangumi ? ScrobblingProvider.Bangumi : ScrobblingProvider.Douban;
             NotifyIssue(provider, outcome, reason);
-            LogMatchIssue(provider, knownEpisode ?? sourceEpisode, knownSeries, reason);
+            LogMatchIssue(provider, episode, knownSeries, reason);
         }
 
         async Task<LibraryEpisode?> ReadLibraryAsync(CancellationToken token)
@@ -155,7 +156,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
             void RecordLookupIssue(ScrobblingRecordOutcome outcome, string reason, string? detail = null)
             {
-                AddRecord(provider, episode.Title, forBangumi ? episode.Number : null, outcome, reason);
+                AddIssueRecord(provider, episode, outcome, reason);
                 if (Interlocked.Exchange(ref lastLookupIssue, reason) != reason)
                     NotifyIssue(provider, outcome, reason);
                 LogMatchIssue(provider, episode, series, reason, detail);
@@ -337,8 +338,9 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         if (string.IsNullOrWhiteSpace(episode.SeriesId)) return new(episode, null);
         var series = await client.GetItemAsync(episode.SeriesId!, token, "ProviderIds,OriginalTitle,ProductionYear,PremiereDate,Status")
             .ConfigureAwait(false);
-        return new(episode with { Title = series.Name },
-            series.Type == EmbyItemType.Series && series.Id == episode.SeriesId ? series : null);
+        return series.Type == EmbyItemType.Series && series.Id == episode.SeriesId
+            ? new(episode with { Title = series.Name }, series)
+            : new(episode, null);
     }
 
     private async Task SyncBangumiAsync(Snapshot snapshot, EmbySessionScope scope, PlaybackMatch match, Func<bool> current,
@@ -441,8 +443,15 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
 
     private void RecordIssue(ScrobblingProvider provider, PlayingEpisode episode, ScrobblingRecordOutcome outcome, string reason)
     {
-        AddRecord(provider, episode.Title, provider == ScrobblingProvider.Bangumi ? episode.Number : null, outcome, reason);
+        AddIssueRecord(provider, episode, outcome, reason);
         NotifyIssue(provider, outcome, reason);
+    }
+
+    private void AddIssueRecord(ScrobblingProvider provider, PlayingEpisode episode, ScrobblingRecordOutcome outcome, string reason)
+    {
+        var number = episode.Number is > 0 ? episode.Number : null;
+        var season = provider == ScrobblingProvider.Douban && number.HasValue && episode.Season >= 0 ? episode.Season : null;
+        AddRecord(provider, episode.Title, number, outcome, reason, season);
     }
 
     /// <summary>记录无法建立站点身份的匹配失败，并把作品、季集和媒体库编号一并写入日志。</summary>

@@ -37,13 +37,19 @@ internal sealed partial class ShellNavigationProbe
             "头部仍垫着卡面或局部材质");
         // 2026-11-17 用户令「去简介两个字，剧情说明 tmdb、imdb、下方的按钮移动到封面下方，向左对齐」：
         // 剧情说明与操作排是封面那一行下面的兄弟，左沿与封面同一条。
-        Require(!content.Children.Contains(overview) && overview.VerticalAlignment == VerticalAlignment.Top
-            && Top(overview, page) >= Top(grid, page) + grid.ActualHeight - 0.5
-            && Math.Abs(overview.TransformToVisual(poster).TransformPoint(default).X) <= 1,
-            "剧情说明没有挪到封面下方并与封面左对齐");
-        Require(Top(actions, page) - Top(overview, page) - overview.ActualHeight is >= 10 and <= 14
-            && Math.Abs(actions.TransformToVisual(overview).TransformPoint(default).X) <= 1,
-            "操作排没有紧随剧情说明或与剧情说明左对齐");
+        if (overview.Visibility == Visibility.Visible)
+        {
+            Require(!content.Children.Contains(overview) && overview.VerticalAlignment == VerticalAlignment.Top
+                && Top(overview, page) >= Top(grid, page) + grid.ActualHeight - 0.5
+                && Math.Abs(overview.TransformToVisual(poster).TransformPoint(default).X) <= 1,
+                "剧情说明没有挪到封面下方并与封面左对齐");
+            Require(Math.Abs(Top(actions, page) - Top(overview, page) - overview.ActualHeight - 20) <= 1,
+                "剧情说明与操作排之间应有 20 DIP 间距");
+        }
+        else
+            Require(Math.Abs(Top(actions, page) - Top(grid, page) - grid.ActualHeight - primary.Spacing) <= 1,
+                "空剧情留下了额外间距");
+        Require(Math.Abs(actions.TransformToVisual(poster).TransformPoint(default).X) <= 1, "操作排没有与封面左对齐");
         Require(page.MediaViewModel.Plain
             ? Math.Abs(poster.ActualWidth - 140) < 1 && Math.Abs(poster.ActualHeight - 210) < 1
             : poster.ActualWidth >= 154 && poster.ActualHeight >= 220

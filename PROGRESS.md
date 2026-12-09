@@ -1,9 +1,25 @@
-## 2026-12-08 弹幕自动匹配续季与连续集号修复（分支，批次 229）
+## 2026-12-09 弹幕自动匹配续季与连续集号修复（本地已合并 master，批次 229）
 
-- **范围。** 用户反馈《青之箱》S02E07 选择 danmu_api 后未自动匹配／未提示失败，以及《药屋少女的呢喃》S01E55 按连续集号匹配失败；要求按所有适用媒体类型泛化，后明确普通视频、音乐视频、预告片不纳入匹配。工作树 `C:/Users/89400/.codex/worktrees/c665/Momoka`，分支 `codex/danmaku-auto-match-recovery`，基线 `5c02a99`，功能提交 `ae47b02`、验收边界记录 `e63e945`、跳过提示修正 `2c44aec`；未合并、未推送。
+- **范围。** 用户反馈《青之箱》S02E07 选择 danmu_api 后未自动匹配／未提示失败，以及《药屋少女的呢喃》S01E55 按连续集号匹配失败；要求按所有适用媒体类型泛化，后明确普通视频、音乐视频、预告片不纳入匹配。工作树 `C:/Users/89400/.codex/worktrees/c665/Momoka`，分支 `codex/danmaku-auto-match-recovery`，基线 `5c02a99`，功能提交 `ae47b02`、验收记录 `e63e945`、跳过提示修正 `2c44aec`。主树 `9f3fc2f` 与随后提交 `3f457f3` 已整合至本地 `master`，未推送。
 - **改动。** danmu_api 不把续季初始匹配到的裸集名／合集当作已确认集数；改走完整作品目录，只接受能核对同作品、同季、同集的明确候选，目录无确认项或 `HasMore` 时不读取。官方 TMDB 与标题目录也要求显式集号，保留续作正式片名匹配。集标题识别补充“期”、`SxxEyy` 季集双校验；零条备用平台搜索仅接受完整结果里的同作品同集行，并排除作品、年份、季、集、平台歧义。适用范围维持电影与季号／集号有效的剧集单集；普通视频、音乐视频、预告片、音频、剧集／季容器与特别篇不自动匹配，留给手动搜索。通知和状态保留匹配失败／空库原因及手动入口。
 - **分支验证。** Core 与主弹幕 Release 构建 0 警告、0 错误；`danmaku-fixture` **102/102**；`Momoka.DanmakuPerformanceTests` Release 构建 0 警告、0 错误及复跑 **278/278**；`Momoka.DanmakuSourceBoundaryTests` **65/65**（发送边界 8/8）；Shell x64 Release 构建 0 警告、0 错误。`tools/quality.ps1` **9/9**，证据 `artifacts/quality/20261209-000905`；全量 `Momoka.Tests` **5792/5792**。全量回归初轮 78 套：73 passed、4 failed、1 deferred，主测试按同构建单独执行后排除。弹幕专项初轮出现 1 条 DM-006 取消竞态红，同二进制独立复跑 **278/278**；其余失败为 DetailStickyHeader 两项源码契约、详情图片提取器被并行 MSBuild 节点锁定、NaturalContinuation 提取器同样被 PID 4848 锁定。详情图片专项单独重跑 **46/46**；外部 `Momoka.ServerSettingsTabs.Tests` 用 Node/Playwright/Edge 实跑 **29/29**。完整质量门禁 9/9 与主测试 5792/5792通过，分支全量汇总仍有未修失败，不能记作全专项全绿。
-- **待验。** `playback` 实窗探针因分支发布件不存在而未运行；闸门 4 自检及完整发布未运行，发布载荷缺本树 `libmpv-2.dll`。主树仍在 `master=9f3fc2f` 且有另一项 `SettingsStore.cs`、`SettingsSaveSnapshotTests.cs` 未提交改动，未进行本地合并。真实服务器与弹弹play／danmu_api 播放、集成通知与独占 OSD 实窗位置、读屏、窄窗、DPI仍待验。非目标媒体提示现已明确为“不参与自动匹配”，测试覆盖不发请求、状态、无失败通知和日志类型。批次号按主树现有 227、228 顺延为 229，本条不销账。
+- **待验。** `playback` 实窗探针因分支发布件不存在未运行；闸门 4 自检及完整发布未运行，发布载荷缺本树 `libmpv-2.dll`。真实服务器与弹弹play／danmu_api 播放、集成通知与独占 OSD 实窗位置、读屏、窄窗、DPI仍待验。非目标媒体提示明确为“不参与自动匹配”，测试覆盖不发请求、状态、无失败通知和日志类型。批次号按主树现有 227、228 顺延为 229，本条不销账。
+- **整合后复验。** 主树提交 `3f457f3` 纳入整合后，Shell x64 Release 构建、`danmaku-fixture` **102/102**、`Momoka.DanmakuPerformanceTests` **278/278**、`Momoka.DanmakuSourceBoundaryTests` **65/65**（发送边界 8/8）通过。完整全量汇总的原失败详情见本条前文，整合后仅重跑上述弹幕相关范围。
+
+## 2026-12-08 豆瓣识别失败保留季集并回退通用季名（已合并本地 master）
+
+- **问题与修复。** 用户反馈 MoviePilot 无法确认豆瓣播放作品或季集时跳过同步，且该集未被识别、历史中也没有记录。`84ad90e` 让豆瓣识别失败的历史记录保留已知季集；`d123fc5` 排除“第二季”“第2期”等通用季名作为作品名，并回退用父剧名、季号和年份匹配后复核候选。合并提交 `f3dc2e2` 已进入本地 `master`。当前主树 `7395c8d` 包含该合并，未推送。
+- **最终主树验证。** 在最终主树构建并运行 `Momoka.Tests`：**5790/5790**，失败 0、跳过 0（`artifacts/scrobbling-record-episode/main-master-20261208-7395c8d.log`）。打格子专项 **165/165**，失败 0、跳过 0（归档 `artifacts/scrobbling-record-episode/branch/artifacts/scrobbling-record-episode/targeted-final.log`）；记录筛选 UI 探针 **1/1**（`artifacts/scrobbling-record-episode/ui/shell-probe.json`）。主树 Shell x64 Release 构建 0 警告、0 错误，最终构建日志与完整质量检查证据见 `artifacts/scrobbling-record-episode/master/artifacts/quality/20261208-223959`。最终主测试日志 SHA-256：`7484B7473C54873CC59D53C308F6BA0E4F5D5D6AD181AFE406EB46817399F56A`。
+- **未验证范围。** 未在真实 MoviePilot、豆瓣或 Bangumi 连接上播放目标集复核实际同步；离线主测试与匿名探针不代表真实站点播放验证。本次只在本地合并与记录，未推送或发布。
+- **收尾状态。** 主测试日志已加入任务清单并逐项核对 SHA-256。来源树 `artifacts/` 与 `work/` 中 158 个非生成文件（2,322,179 字节）已镜像到 `artifacts/scrobbling-record-episode/branch/source-tree` 并写入独立清单。`git worktree remove --force` 因 `Filename too long` 退出 255，但已解除工作树登记并移除 `.git` 指针；分支 `codex/scrobbling-record-episode` 已删除，聊天附件已解除。来源目录仍残留 4,606 个文件，包括 `tests` 4,530 个、`tools` 71 个、`vibe_images` 1 个、`work` 3 个和 `THIRD-PARTY-NOTICES.md` 1 个，未归档这些目录的内容，也未继续递归删除。无本任务专属快捷方式。
+
+## 2026-12-08 订阅详情页剧情折叠与操作排间距
+
+- 工作树 `1765/Momoka`，分支 `codex/subscription-overview`，起点 `01605f8`。功能提交 `68ac510`「统一订阅详情页剧情折叠与按钮布局」已合入本地 `master`，合并提交 `3b9918d`（合并前主树 `f3dc2e2`）。
+- 订阅详情沿用媒体详情的阅读交互。简洁模式两行省略，截断时悬停看全文。沉浸模式默认四行，长剧情可以展开、收起。剧情到按钮排的间距由 12 增至 20 DIP，剧情为空时收起并保留原有的 12 DIP 间距。编辑订阅从操作排右端的“更多 → 编辑”进入。
+- 合并后在主树重新构建 Shell x64 Release、Momoka.Tests Release 和 PageContractTests Release，均 0 警告／0 错误；订阅详情专项 45/45、页面契约 476/476、架构检查 7/7。页面契约测试直接检查当前 XAML；VM 专项验证两行／四行、展开状态及换条目重新折叠。
+- 分支体验件旧实窗报告 3/3 通过，报告与截图位于 `artifacts/subscription-overview/shell-probe-20261208-125048413-29160`。较新的 MoviePilot 分区报告 `artifacts/probes/20261208-222305-moviepilot` 为 34/38：订阅详情用例在到达剧情断言前超时，TMDB 分组选择和长货架虚拟化失败尚未归属，首页轮播阈值红项为旧失败。本批实窗新增断言因此未获最新运行确认。
+- `py tools/check-docs.py` 检查 233 个文档、0 断链；`tools/check-doc-commands.ps1` 检查 233 个文档、0 命令语法问题；凭据扫描和 14 个变更文本文件的行尾／BOM／空白检查通过。跨 DPI、文字缩放、键盘和读屏仍待验。专属桌面快捷方式已删除，临时分支已删除；聊天工作树保留并分离到主树记录提交 `ddc184c`，探针与体验件证据留在该目录。本次只做本地合并，未推送或发布。
 
 ## 2026-12-08 统一交付 0.4.1（210–226，四闸、全量回归与正式发布；全量探针按用户令跳过）
 
@@ -419,7 +435,7 @@
 - **运行证据。** 新独立匿名分区 `moviepilot-resources` 在正常页面模板上实际执行三态、UIA打开、PNG解码、无额外背景、右上对齐与键盘聚焦、UIA关闭且零下载、重开与选择恰好一次。`artifacts/probes/20261203-204316-moviepilot-resources` 1/1、0红，实屏 `screens/logs/mp-more-sources-load-screen.png` 已目视：关闭图标在右上，底部按钮区收起。图标用匿名PNG，不是实服图标。初次较宽 moviepilot 分区35/39含旧轮播阈值红和旧夹具/遮挡失败，证据 `artifacts/probes/20261203-195124-moviepilot` 保留；不得称完整moviepilot分区通过。
 - **体验件。** `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName MP更多来源` 退出0，2026-12-03 20:46刷新本树指定体验目录，549文件／197.2 MB，资源、许可与依赖校验通过，libmpv省略。回读桌面 `MP更多来源.lnk` 的 TargetPath 与 WorkingDirectory 均指向本树体验目录。EXE SHA256 `24266E2C0164591E7F22C7F3476A32D6F8C38FD5F0B212DAA2907E655DE14A2E`，Momoka.dll SHA256 `EB031F93F81F3F919BE44BC0521DC1C8BE1E259468B04851ECAC6428995DBEBF`。最终体验EXE复跑同分区1/1、0红（`artifacts/probes/20261203-205259-moviepilot-resources`）。未运行真实下载或播放，不算完整闸门3。
 - **提交与检查。** 筛选提交 `34fdd4c`，图标提交 `f9a37cd`；弹窗修复与本条记录同批提交。最终文档链接188文件、命令语法188文档／166代码块、变更32文本文件、PowerShell68脚本和凭据扫描均通过，凭据疑似值0；完整质量闸门与统一交付未执行。
-- **待验。** 真实MoviePilot图标与资源、跨DPI、全主题/高对比、Narrator、物理输入全套；本次只完成分支批次验证，不算统一交付或完整闸门3。台账196（原195顺延）保持待统一验证、不销账。
+- **待验。** `playback` 实窗探针因分支发布件不存在未运行；闸门 4 自检及完整发布未运行，发布载荷缺本树 `libmpv-2.dll`。真实服务器与弹弹play／danmu_api 播放、集成通知与独占 OSD 实窗位置、读屏、窄窗、DPI仍待验。非目标媒体提示明确为“不参与自动匹配”，测试覆盖不发请求、状态、无失败通知和日志类型。批次号按主树现有 227、228 顺延为 229，本条不销账。
 
 ## 2026-12-03 MP 资源卡片「更多来源」折叠栏（分支 doubao/mp-more-sources）
 

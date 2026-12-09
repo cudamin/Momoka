@@ -13,7 +13,7 @@ internal static class SubscriptionTrailerLayoutTests
 
     internal static void Register()
     {
-        Test("MP 剧情说明布局：不继承卡片圆角，正文在520宽内自动换行", () =>
+        Test("MP 剧情说明布局：无卡片外框，在 520 宽内换行并按详情模式折叠", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroOverview");
@@ -30,8 +30,8 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
             Assert.Null(text.Attribute("Width"));
             Assert.Null(text.Attribute("Height"));
-            Assert.Null(text.Attribute("MaxLines"));
-            Assert.Null(text.Attribute("TextTrimming"));
+            Assert.Equal("{x:Bind MediaViewModel.OverviewMaxLines, Mode=OneWay}", (string?)text.Attribute("MaxLines"));
+            Assert.Equal("{x:Bind MediaViewModel.OverviewTrimming, Mode=OneWay}", (string?)text.Attribute("TextTrimming"));
         });
         Test("订阅详情：商店尾部把正文纸面让到剧照和预告控制排下面", () =>
         {
