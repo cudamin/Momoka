@@ -21,6 +21,10 @@ internal static class MoviePilotImageConcurrencyTests
             () => IdentityAsync().GetAwaiter().GetResult());
         Test("MP 图片夹具：取消接收完成后才释放监听套接字",
             () => StopListenerAsync().GetAwaiter().GetResult());
+        Test("MP 图片：正常代理响应原样返回", () => ImageBodyAcceptedAsync().GetAwaiter().GetResult());
+        Test("MP 图片：已声明超限的正文在读取前拒绝", () => ImageBodyLimitedAsync(declareLength: true).GetAwaiter().GetResult());
+        Test("MP 图片：未声明长度的正文在上限后停止", () => ImageBodyLimitedAsync(declareLength: false).GetAwaiter().GetResult());
+        Test("MP 图片：读正文时取消立即释放响应", () => ImageBodyCanceledAsync().GetAwaiter().GetResult());
     }
 
     private static async Task StopListenerAsync()
@@ -127,6 +131,122 @@ internal static class MoviePilotImageConcurrencyTests
         Assert.True(await service.RefreshAvailabilityAsync());
         await service.CaptureImageFetcher()("https://image.invalid/new.jpg", default).WaitAsync(TimeSpan.FromSeconds(3));
         Assert.Equal(5, server.Images);
+    }
+
+    private static async Task ImageBodyAcceptedAsync()
+    {
+        using var body = new ImageBody(4);
+        using var transport = new ImageTransport(body, declareLength: true);
+        using var client = new MoviePilotClient(transport);
+        using var service = Service(client, ImageTransport.Origin, out _);
+
+        var bytes = await service.CaptureImageFetcher()("https://image.invalid/poster.jpg", default);
+        Assert.Equal(4, bytes.Length);
+        Assert.True(bytes.All(value => value == 0xA5));
+        Assert.True(body.Disposed, "读完时释放正文流");
+    }
+
+    private static async Task ImageBodyLimitedAsync(bool declareLength)
+    {
+        const int limit = 16 * 1024 * 1024;
+        using var body = new ImageBody(limit + 64 * 1024);
+        using var transport = new ImageTransport(body, declareLength);
+        using var client = new MoviePilotClient(transport);
+        using var service = Service(client, ImageTransport.Origin, out _);
+
+        var fetch = service.CaptureImageFetcher();
+        try
+        {
+            await fetch("https://image.invalid/poster.jpg", default);
+            Assert.True(false, "超限图片应返回可处理的取图失败");
+        }
+        catch (MoviePilotException error)
+        {
+            Assert.Contains("超过本地读取上限", error.Message);
+        }
+        Assert.Equal(declareLength ? 0 : limit + 1, body.BytesRead);
+        Assert.True(body.Disposed, "超限时释放正文流");
+    }
+
+    private static async Task ImageBodyCanceledAsync()
+    {
+        using var body = new ImageBody(4, pause: true);
+        using var transport = new ImageTransport(body, declareLength: false);
+        using var client = new MoviePilotClient(transport);
+        using var service = Service(client, ImageTransport.Origin, out _);
+        using var cancellation = new CancellationTokenSource();
+
+        var fetch = service.CaptureImageFetcher()("https://image.invalid/poster.jpg", cancellation.Token);
+        try
+        {
+            await body.Reading.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        }
+        finally { await cancellation.CancelAsync(); }
+        try
+        {
+            await fetch.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.True(false, "取消读取应向调用者返回取消");
+        }
+        catch (OperationCanceledException) { }
+        Assert.Equal(0, body.BytesRead);
+        Assert.True(body.Disposed, "取消时释放正文流");
+    }
+
+    private sealed class ImageTransport(ImageBody body, bool declareLength) : HttpMessageHandler
+    {
+        internal static readonly Uri Origin = new("https://moviepilot.invalid:3001/");
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal(new Uri(Origin, "api/v1/system/cache/image?url=https%3A%2F%2Fimage.invalid%2Fposter.jpg"), request.RequestUri);
+            Assert.Equal("image/*", request.Headers.Accept.Single().MediaType);
+            var content = new StreamContent(body);
+            if (declareLength) content.Headers.ContentLength = body.TotalBytes;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+        }
+    }
+
+    private sealed class ImageBody(int totalBytes, bool pause = false) : Stream
+    {
+        public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int TotalBytes => totalBytes;
+        public int BytesRead { get; private set; }
+        public bool Disposed { get; private set; }
+        public override bool CanRead => !Disposed;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count) => ReadBytes(buffer.AsSpan(offset, count));
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Reading.TrySetResult();
+            if (pause) await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return ReadBytes(buffer.Span);
+        }
+
+        private int ReadBytes(Span<byte> buffer)
+        {
+            var read = Math.Min(buffer.Length, totalBytes - BytesRead);
+            buffer[..read].Fill(0xA5);
+            BytesRead += read;
+            return read;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class ImageServer : IAsyncDisposable
