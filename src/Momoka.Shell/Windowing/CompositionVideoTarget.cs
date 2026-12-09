@@ -406,19 +406,19 @@ internal sealed class CompositionVideoTarget : IVideoSurface, IDisposable
 
     public double DisplayRefreshHz => Volatile.Read(ref _displayRefresh)?.Invoke() ?? 0;
 
-    private Func<Task<VideoFrame?>>? _captureFrame;
+    private Func<bool, Task<VideoFrame?>>? _captureFrame;
     private bool _geometryHeld;
 
-    public void SetFrameCapture(Func<Task<VideoFrame?>>? capture)
+    public void SetFrameCapture(Func<bool, Task<VideoFrame?>>? capture)
     {
         lock (_gate) _captureFrame = capture;
     }
 
-    internal Task<VideoFrame?> CaptureFrameAsync()
+    internal Task<VideoFrame?> CaptureFrameAsync(bool includeOverlays = true)
     {
-        Func<Task<VideoFrame?>>? capture;
+        Func<bool, Task<VideoFrame?>>? capture;
         lock (_gate) capture = _disposed ? null : _captureFrame;
-        return capture?.Invoke() ?? Task.FromResult<VideoFrame?>(null);
+        return capture?.Invoke(includeOverlays) ?? Task.FromResult<VideoFrame?>(null);
     }
 
     internal void HoldGeometry(bool hold)

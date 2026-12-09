@@ -5,10 +5,11 @@ namespace Momoka.Mpv;
 
 internal static class LibMpvFrame
 {
-    internal static VideoFrame? Capture(IntPtr context)
+    internal static VideoFrame? Capture(IntPtr context, bool includeOverlays)
     {
+        // mpv 270367e8af's scaled mode uses the window geometry with subtitle and OSD rendering disabled.
         var args = new[] { Marshal.StringToCoTaskMemUTF8("screenshot-raw"),
-            Marshal.StringToCoTaskMemUTF8("window"), IntPtr.Zero };
+            Marshal.StringToCoTaskMemUTF8(includeOverlays ? "window" : "scaled"), IntPtr.Zero };
         var result = Marshal.AllocHGlobal(Marshal.SizeOf<LibMpvNative.MpvNode>());
         Marshal.StructureToPtr(new LibMpvNative.MpvNode(), result, false);
         try

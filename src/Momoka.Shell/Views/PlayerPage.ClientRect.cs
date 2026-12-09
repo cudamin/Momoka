@@ -250,7 +250,9 @@ public sealed partial class PlayerPage
             {
                 _videoTarget.HoldGeometry(true);
                 held = true;
-                var frame = await _videoTarget.CaptureFrameAsync().WaitAsync(TimeSpan.FromMilliseconds(750));
+                // 保留帧会随客户区缩放。弹幕由新画布按物理像素重绘，交接期间只承接视频画面。
+                var includeOverlays = !(viewModel.DanmakuAvailable && viewModel.DanmakuShown);
+                var frame = await _videoTarget.CaptureFrameAsync(includeOverlays).WaitAsync(TimeSpan.FromMilliseconds(750));
                 if (PendingWindowChange(owner) is not { } latest) return;
                 request = latest;
 

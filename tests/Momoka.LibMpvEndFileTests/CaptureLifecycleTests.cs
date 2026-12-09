@@ -7,6 +7,22 @@ internal static class CaptureLifecycleTests
 {
     internal static void Register(Action<string, Func<Task>> test)
     {
+        test("窗口保留帧：视频截图保留目标画布，抓取失败不回退到有叠层的截图", async () =>
+        {
+            await using var playback = new HandleFixture();
+            var commands = new List<string[]>();
+            playback.Native.CaptureResult = command =>
+            {
+                commands.Add(command);
+                return -12;
+            };
+
+            Assert.Null(LibMpvFrame.Capture((IntPtr)48, includeOverlays: false));
+            Assert.Null(LibMpvFrame.Capture((IntPtr)48, includeOverlays: true));
+            Assert.Equal(2, commands.Count);
+            Assert.True(commands[0].SequenceEqual(["screenshot-raw", "scaled"]));
+            Assert.True(commands[1].SequenceEqual(["screenshot-raw", "window"]));
+        });
         test("播放分析：活跃检测不能同窗覆盖到下一票", async () =>
         {
             await using var f = new HandleFixture(standalone: true);

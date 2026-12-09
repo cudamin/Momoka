@@ -27,8 +27,13 @@ internal static partial class LibMpvNative
         return Boundary.CommandResult?.Invoke(command) ?? 0;
     }
 
-    internal static int mpv_command_ret(IntPtr context, IntPtr[] args, IntPtr result) =>
-        throw new AssertionException("R048 不抓真实视频帧");
+    internal static int mpv_command_ret(IntPtr context, IntPtr[] args, IntPtr result)
+    {
+        var command = args.TakeWhile(pointer => pointer != IntPtr.Zero)
+            .Select(pointer => Marshal.PtrToStringUTF8(pointer) ?? "").ToArray();
+        return Boundary.CaptureResult?.Invoke(command)
+            ?? throw new AssertionException("未安排的托管截图端点");
+    }
 
     internal static int mpv_set_property_string(IntPtr context, string name, string data)
     {

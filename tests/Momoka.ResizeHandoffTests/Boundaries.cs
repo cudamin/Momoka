@@ -41,6 +41,8 @@ namespace Momoka.Shell.ViewModels
         private EmbyItem? _nowPlaying;
         public bool Paused { get; set; }
         public bool PictureInHostWindow { get; set; } = true;
+        public bool DanmakuAvailable { get; set; }
+        public bool DanmakuShown { get; set; }
         internal FrameBoundary? CoverBackdropFrame => null;
         public PlaybackBoundary Playback => _playback;
         public void SwapFile() => _playback.ActiveFileGeneration++;
@@ -71,10 +73,12 @@ namespace Momoka.Shell.Windowing
         public TaskCompletionSource? PendingCommit { get; set; }
         public FrameBoundary? CompletedFrame { get; set; }
         public List<TaskCompletionSource<FrameBoundary?>> Captures { get; } = [];
+        public List<bool> CaptureOverlays { get; } = [];
         public List<string> Trace { get; } = [];
-        public Task<FrameBoundary?> CaptureFrameAsync()
+        public Task<FrameBoundary?> CaptureFrameAsync(bool includeOverlays = true)
         {
             Trace.Add("capture");
+            CaptureOverlays.Add(includeOverlays);
             var capture = new TaskCompletionSource<FrameBoundary?>();
             Captures.Add(capture);
             if (CompletedFrame is { } frame) capture.SetResult(frame);

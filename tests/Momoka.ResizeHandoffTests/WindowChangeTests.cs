@@ -125,6 +125,43 @@ internal static partial class Program
             Assert.True(page.Window.Forms.SequenceEqual([WindowForm.Maximized]));
         });
 
+        Test("窗口切换：全屏往返的保留画面不会缩放屏上的弹幕", () =>
+        {
+            var page = Page();
+            page.ViewModel.Paused = true;
+            page.ViewModel.DanmakuAvailable = true;
+            page.ViewModel.DanmakuShown = true;
+            page.Target.CompletedFrame = new FrameBoundary(1);
+
+            page.Fullscreen(true);
+            Complete(page.WindowChange);
+            page.Fullscreen(false);
+            Complete(page.WindowChange);
+
+            Assert.True(page.Target.CaptureOverlays.SequenceEqual([false, false]));
+            Assert.True(page.Window.Forms.SequenceEqual([WindowForm.Fullscreen, WindowForm.Windowed]));
+            Assert.True(page.ViewModel.Paused);
+            Assert.True(page.ViewModel.DanmakuShown);
+            Assert.Equal(2, VideoFrameOverlay.Created.Count);
+            Assert.True(VideoFrameOverlay.Created.All(overlay => overlay.Disposed));
+        });
+
+        Test("窗口切换：弹幕关闭或不可用时沿用带叠层的窗口截图", () =>
+        {
+            foreach (var (available, shown) in new[] { (false, true), (true, false) })
+            {
+                var page = Page();
+                page.ViewModel.DanmakuAvailable = available;
+                page.ViewModel.DanmakuShown = shown;
+                page.Target.CompletedFrame = new FrameBoundary(1);
+
+                page.Fullscreen(true);
+                Complete(page.WindowChange);
+
+                Assert.True(page.Target.CaptureOverlays.SequenceEqual([true]));
+            }
+        });
+
         Test("窗口切换：旧请求失效并等待恢复时，新窗口的请求仍能独立完成", () =>
         {
             var page = Page();

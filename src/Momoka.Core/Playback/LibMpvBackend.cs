@@ -1361,8 +1361,8 @@ internal sealed class LibMpvHandle(
         }, composition: true);
     }
 
-    private Task<VideoFrame?> CaptureFrameAsync() => Task.Run(() =>
-        _apiGate.Run(() => LibMpvFrame.Capture(context), composition: true));
+    private Task<VideoFrame?> CaptureFrameAsync(bool includeOverlays) => Task.Run(() =>
+        _apiGate.Run(() => LibMpvFrame.Capture(context, includeOverlays), composition: true));
 
     private void StopComposition() => _apiGate.StopComposition(() =>
     {

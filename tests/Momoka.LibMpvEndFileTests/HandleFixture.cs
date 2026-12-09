@@ -174,7 +174,7 @@ internal sealed class SurfaceBoundary : IVideoSurface
         Chains.Add(value);
         if (value == IntPtr.Zero) DetachCalls++;
     }
-    public void SetFrameCapture(Func<Task<VideoFrame?>>? capture)
+    public void SetFrameCapture(Func<bool, Task<VideoFrame?>>? capture)
     {
         if (capture is null) CaptureClearCalls++;
     }
