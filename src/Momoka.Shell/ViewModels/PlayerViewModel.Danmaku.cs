@@ -538,46 +538,28 @@ public sealed partial class PlayerViewModel
             {
                 try
                 {
-                    var candidate = await _dandanPlay.MatchAsync(
+                    var matched = await _dandanPlay.MatchAsync(
                             DanmakuMatchRules.MatchFileName(item, facts.Year, facts.SeriesTitle), token)
                         .ConfigureAwait(true);
                     if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
-                    var conflictingSeason = item.Type == EmbyItemType.Episode
-                        && DandanPlayMatching.SeasonNumber(candidate?.AnimeTitle) is { } season
-                        && season != item.ParentIndexNumber;
-                    var sameWork = item.Type != EmbyItemType.Episode || item.ParentIndexNumber is not > 1
-                        || candidate is not null
-                            && DanmakuMatchRules.SameWork(item, candidate, facts.Year, facts.SeriesTitle, facts.SeasonTitle);
-                    var needsEpisodeConfirmation = candidate is not null
-                        && item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1
-                        && !DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber: true);
-                    if (item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1 && candidate is not null
-                        && (!sameWork || conflictingSeason))
-                        customError = "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。";
-                    if (!conflictingSeason && sameWork && DanmakuMatchRules.Accepts(item, candidate))
-                        customMatch = candidate;
+                    var (confirmed, _) = DanmakuMatchRules.ConfirmCandidates(item, matched.Episodes, facts.Year,
+                        facts.SeriesTitle, facts.SeasonTitle, filenameMatch: true);
+                    if (!matched.HasMore) customMatch = confirmed.FirstOrDefault();
 
-                    // 文件名没有命中、匹配了错误季集，或续季返回了不带季标的作品时，按作品搜索核对。
-                    if (title.Trim().Length is >= 2 and <= 120 && (customMatch is null || needsEpisodeConfirmation
+                    // 按作品复核没有确认的文件名结果以及续季。搜索发现歧义时不再借用文件名结果。
+                    if (title.Trim().Length is >= 2 and <= 120 && (customMatch is null
                         || item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1))
                     {
-                        var (alternative, error) = await SearchDanmuApiCandidateAsync(item, title, episode, facts,
-                            searchCatalog: customMatch is null || needsEpisodeConfirmation, token).ConfigureAwait(true);
-                        // 续季的裸集标题不能确认具体集数，只有搜索结果明确匹配作品、季与集时才采用。
-                        customMatch = alternative ?? (needsEpisodeConfirmation ? null : customMatch);
-                        if (customMatch is null)
-                        {
-                            customNoMatch = candidate is null && error.Length == 0;
-                            customError = error.Length > 0 ? error
-                                : customNoMatch ? "danmu_api 没有找到匹配。"
-                                : "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。";
-                        }
+                        var (alternative, error, unconfirmedCandidates) = await SearchDanmuApiCandidateAsync(item, title, episode, facts,
+                            searchCatalog: customMatch is null, token).ConfigureAwait(true);
+                        if (alternative is not null || unconfirmedCandidates) customMatch = alternative;
+                        if (customMatch is null) customError = error;
                     }
                     if (customMatch is null && customError.Length == 0)
                     {
-                        customNoMatch = candidate is null;
+                        customNoMatch = matched.Episodes.Count == 0 && !matched.HasMore;
                         customError = customNoMatch ? "danmu_api 没有找到匹配。"
-                            : "danmu_api 匹配到的季集与当前视频不一致，请手动搜索。";
+                            : "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。";
                     }
                 }
                 catch (DandanPlayException error) { customError = error.Message; }
@@ -670,23 +652,28 @@ public sealed partial class PlayerViewModel
     /// <summary>
     /// 按作品与集号确认候选。服务按季内序号筛空时，从该作品的完整目录核对行内的明确集号。
     /// </summary>
-    private async Task<(DandanPlayEpisode? Match, string Error)> SearchDanmuApiCandidateAsync(EmbyItem item,
+    private async Task<(DandanPlayEpisode? Match, string Error, bool UnconfirmedCandidates)> SearchDanmuApiCandidateAsync(EmbyItem item,
         string title, string? episode, (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle, string? SeasonTitle) facts,
         bool searchCatalog, CancellationToken token)
     {
         var season = item.ParentIndexNumber is > 1 ? item.ParentIndexNumber : null;
         var (matches, error, _) = await SearchSourceAsync(title, episode, season, null, DanmakuSource.DanmuApi, token)
             .ConfigureAwait(true);
+        var confirmation = Confirm(matches);
         if (error.Length == 0 && searchCatalog && episode is not null && !matches.HasMore
-            && !matches.Episodes.Any(row => DanmakuMatchRules.Accepts(item, row, requireExplicitNumber: true)
-                && DanmakuMatchRules.SameWork(item, row, facts.Year, facts.SeriesTitle, facts.SeasonTitle)))
+            && confirmation.Rows.Count == 0 && !confirmation.Ambiguous)
+        {
             (matches, error, _) = await SearchSourceAsync(title, null, season, null, DanmakuSource.DanmuApi, token)
                 .ConfigureAwait(true);
-        if (error.Length > 0) return (null, error);
-        if (matches.HasMore) return (null, "danmu_api 搜索结果不完整，请手动搜索。");
-        var candidates = DanmakuMatchRules.Alternatives(item, matches.Episodes, 0, facts.Year, facts.SeriesTitle,
-            facts.SeasonTitle, matches.HasMore);
-        return (candidates.FirstOrDefault(), "");
+            confirmation = Confirm(matches);
+        }
+        if (error.Length > 0) return (null, error, false);
+        if (matches.HasMore) return (null, "danmu_api 搜索结果不完整，请手动搜索。", true);
+        if (confirmation.Ambiguous) return (null, "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。", true);
+        return (confirmation.Rows.FirstOrDefault(), "", false);
+
+        (IReadOnlyList<DandanPlayEpisode> Rows, bool Ambiguous) Confirm(DandanPlaySearchResult result) =>
+            DanmakuMatchRules.ConfirmCandidates(item, result.Episodes, facts.Year, facts.SeriesTitle, facts.SeasonTitle);
     }
 
     /// <summary>

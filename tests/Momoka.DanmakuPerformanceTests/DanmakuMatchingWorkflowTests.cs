@@ -16,6 +16,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         RegisterMatchFailureReporting();
         RegisterNoMatchFallbacks();
         RegisterDanmuApiSearchFallbacks();
+        RegisterDanmuApiCandidateConfirmation();
         foreach (var mode in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi })
             foreach (var facts in new[] { "current parent", "read parent", "read failure" })
             {
@@ -368,6 +369,138 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                     Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
                 }));
         }
+    }
+
+    private static void RegisterDanmuApiCandidateConfirmation()
+    {
+        Test("danmu_api 对同年异日的同作品同季集镜像自动匹配", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.MatchFound = false;
+            transport.AnimeStartDate = "2026-01-01";
+            transport.DanmuApiSearchRows =
+            [
+                new(20, "边城巡航2099(2026)【电视剧】from renren", "[renren] 第05集", 1),
+                new(30, "边城巡航2099【电视剧】from second", "[second] S01E05", 2)
+            ];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(20L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(2, vm.Applied.Count);
+            Assert.Equal(0, vm.MatchNotices.Count);
+        }));
+
+        Test("danmu_api 搜索到同平台的不同弹幕库时报告歧义", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.MatchFound = false;
+            transport.AnimeStartDate = "2026-01-01";
+            transport.DanmuApiSearchRows =
+            [
+                new(20, "边城巡航2099(2026) from renren", "[renren] 第05集", 1),
+                new(30, "边城巡航2099(2026) from renren", "[renren] 第05集", 2)
+            ];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Null(vm.CustomEpisode);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path.Contains("/comment/", StringComparison.Ordinal)));
+            Assert.Contains("无法唯一确认", vm.DanmakuStatus);
+            Assert.Contains("手动搜索", vm.MatchNotices.Single());
+        }));
+
+        Test("danmu_api 文件名命中其他年份时只读取同年同季集", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.MatchAnimeTitle = "边城巡航2099(2099)【电视剧】from first";
+            transport.MatchEpisodeTitle = "S01E05";
+            transport.InitialCount = 3;
+            transport.AnimeStartDate = "2026-01-01";
+            transport.DanmuApiSearchRows =
+            [
+                new(20, "边城巡航2099(2026)【电视剧】from renren", "[renren] 第05集", 1),
+                new(30, "边城巡航2099(2026)【电视剧】from second", "[second] S02E05", 2)
+            ];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(20L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/30"));
+        }));
+
+        Test("danmu_api 文件名返回多条时核对后面的同作品同季集候选", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.DanmuApiMatchRows =
+            [
+                new(10, "边城巡航2099(2026) from first", "S02E05"),
+                new(20, "边城巡航2099(2026) from second", "[second] 第05集")
+            ];
+            transport.EmptyEpisodeSearch = true;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(20L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/search/episodes"));
+        }));
+
+        Test("danmu_api 文件名返回同平台的不同弹幕库时不按第一条加载", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.DanmuApiMatchRows =
+            [
+                new(10, "边城巡航2099(2026) from renren", "[renren] 第05集"),
+                new(20, "边城巡航2099(2026) from renren", "[renren] 第05集")
+            ];
+            transport.EmptyEpisodeSearch = true;
+            transport.InitialCount = 3;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Null(vm.CustomEpisode);
+            Assert.Contains("无法唯一确认", vm.DanmakuStatus);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path.Contains("/comment/", StringComparison.Ordinal)));
+        }));
+
+        Test("danmu_api 候选只有首播日期且年份与所属剧不符时不加载", () => Run(async (vm, transport) =>
+        {
+            var item = CurrentSeriesEpisode();
+            item.SeriesId = "current-series";
+            transport.Scope("fixture-media").Bind(item);
+            transport.SeriesResponse = """
+                {"Id":"current-series","Type":"Series","Name":"边城巡航2099","ProductionYear":2026}
+                """;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.MatchFound = false;
+            transport.AnimeStartDate = "2025-11-24";
+            transport.DanmuApiSearchRows = [new(20, "边城巡航2099 from renren", "[renren] 第05集", 1)];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Null(vm.CustomEpisode);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path.Contains("/comment/", StringComparison.Ordinal)));
+            Assert.Contains("手动搜索", vm.MatchNotices.Single());
+        }));
+
+        static EmbyItem CurrentSeriesEpisode() => new()
+        {
+            Id = "episode-5",
+            Name = "归航",
+            Type = EmbyItemType.Episode,
+            SeriesName = "边城巡航2099",
+            ParentIndexNumber = 1,
+            IndexNumber = 5,
+            ProductionYear = 2026,
+            PremiereDate = new DateTimeOffset(2026, 11, 24, 0, 0, 0, TimeSpan.Zero)
+        };
     }
 
     private static EmbyItem MissingSeriesTitle() => new()
