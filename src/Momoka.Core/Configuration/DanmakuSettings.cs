@@ -6,6 +6,8 @@ namespace Momoka.Configuration;
 /// </summary>
 public sealed class DanmakuSettings
 {
+    private const int DefaultBorderStyle = 1; // 重墨
+
     private readonly Lock _danmuApiTokenGate = new();
 
     public bool Enabled { get; set; }
@@ -65,7 +67,7 @@ public sealed class DanmakuSettings
     public bool SpeedSyncPlayback { get; set; } = true;
     public string FontFamily { get; set; } = "Microsoft YaHei";
     public bool Bold { get; set; }
-    public int BorderStyle { get; set; }
+    public int BorderStyle { get; set; } = DefaultBorderStyle;
     public int DensityMode { get; set; }
     public bool Scroll { get; set; } = true;
     public bool Top { get; set; } = true;
@@ -91,7 +93,7 @@ public sealed class DanmakuSettings
         var font = (FontFamily ?? "").Trim();
         FontFamily = font.Length is > 0 and <= 128 && !font.Any(character => char.IsControl(character) || character is '{' or '}' or '\\')
             ? font : "Microsoft YaHei";
-        if (BorderStyle is < 0 or > 2) BorderStyle = 0;
+        if (BorderStyle is < 0 or > 2) BorderStyle = DefaultBorderStyle;
         if (DensityMode is < 0 or > 2) DensityMode = 0;
     }
 

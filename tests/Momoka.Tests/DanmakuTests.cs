@@ -42,6 +42,22 @@ internal static class DanmakuTests
             Assert.Equal(1d, restoredOptions.RootElement.GetProperty("speed").GetDouble());
         });
 
+        Test("弹幕：描边缺省和恢复外观使用重墨，显式保存的三档仍各自下发", () =>
+        {
+            var defaults = JsonSerializer.Deserialize<DanmakuSettings>("{}")!;
+            Assert.Equal(1, defaults.BorderStyle);
+            for (var style = 0; style <= 2; style++)
+            {
+                var saved = JsonSerializer.Deserialize<DanmakuSettings>($$"""{"BorderStyle":{{style}}}""")!;
+                saved.Normalize();
+                using var options = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+                Assert.Equal(style, options.RootElement.GetProperty("borderStyle").GetInt32());
+                saved.RestoreAppearance();
+                using var restored = JsonDocument.Parse(MpvDanmaku.RenderOptions(saved, 0));
+                Assert.Equal(1, restored.RootElement.GetProperty("borderStyle").GetInt32());
+            }
+        });
+
         Test("弹幕：新增外观字段从旧配置补齐，非法字体和档位不能进入渲染", () =>
         {
             var settings = JsonSerializer.Deserialize<DanmakuSettings>("""{"FontFamily":"bad\\\\font{tag}","BorderStyle":99,"DensityMode":-1}""")!;
@@ -53,7 +69,7 @@ internal static class DanmakuTests
             Assert.True(json.GetProperty("SpeedSyncPlayback").GetBoolean());
             Assert.True(json.GetProperty("ShowHeatmap").GetBoolean());
             Assert.Equal("Microsoft YaHei", json.GetProperty("FontFamily").GetString());
-            Assert.Equal(0, json.GetProperty("BorderStyle").GetInt32());
+            Assert.Equal(1, json.GetProperty("BorderStyle").GetInt32());
             Assert.Equal(0, json.GetProperty("DensityMode").GetInt32());
         });
 

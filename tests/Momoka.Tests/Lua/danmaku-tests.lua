@@ -479,28 +479,70 @@ check('font family and bold styles reach actual ASS without accepting font tag i
     require_true(not overlay.data:find('Arial}\\pos', 1, true), 'font name injected ASS position')
     real_bounds()
 end)
-check('outline, heavy outline and diagonal projection produce distinct real glyph footprints', function()
+check('outline and heavy ink use distinct soft edges and missing style uses heavy ink', function()
     restart(); load({comment(0, 'Style测试', 5)}, {show = true, borderStyle = 0})
     local normal = real_bounds()
-    load({comment(0, 'Style测试', 5)}, {show = true, borderStyle = 1}, 2)
+    require_true(overlay.data:find('\\bord0.350\\blur0.550\\shad0.000', 1, true), 'outline is not a centered soft edge')
+    load({comment(0, 'Style测试', 5)}, {show = true}, 2)
     local heavy = real_bounds()
-    require_true(overlay.data:find('\\bord3', 1, true), 'heavy outline was not applied')
-    require_true(heavy.x1 - heavy.x0 > normal.x1 - normal.x0, 'heavy outline does not expand native footprint')
-    load({comment(0, 'Style测试', 5)}, {show = true, borderStyle = 2}, 3)
-    require_true(overlay.data:find('\\bord0', 1, true) and overlay.data:find('\\shad3', 1, true), 'diagonal shadow was not applied')
-    real_bounds()
+    require_true(options.borderStyle == 1 and overlay.data:find('\\bord0.900\\blur0.550\\shad0.000', 1, true),
+        'default heavy ink is not a stronger centered soft edge')
+    require_true(normal.x1 > normal.x0 and heavy.x1 > heavy.x0, 'a soft style lost its native glyphs')
 end)
-check('font, bold and border changes refresh width caches used to prevent collisions', function()
-    restart(); load({comment(0, 'WW中文😀')}, {show = true})
+check('solid black glyphs use a white edge and colored glyphs retain a black edge in every style and lane', function()
+    local entries = {comment(0, 'Black', 5, 0), comment(0, 'Color', 4, 0x1280DC), comment(0, 'White', 1)}
+    for _, style in ipairs({0, 1, 2}) do
+        restart(); fixture_properties['time-pos'] = 1.5
+        load(entries, {show = true, area = 100, borderStyle = style})
+        local black = overlay.data:match('[^\n]+Black')
+        local color = overlay.data:match('[^\n]+Color')
+        local white = overlay.data:match('[^\n]+White')
+        local function has_colors(line, fill, edge)
+            return line and line:find('\\1c&H' .. fill .. '&', 1, true)
+                and line:find('\\3c&H' .. edge .. '&\\4c&H' .. edge .. '&', 1, true)
+        end
+        require_true(has_colors(black, '000000', 'FFFFFF'), 'black glyph has no white edge')
+        require_true(has_colors(color, 'DC8012', '000000'), 'color glyph has an incorrect edge or fill')
+        require_true(has_colors(white, 'FFFFFF', '000000'), 'white glyph has an incorrect edge or fill')
+        real_bounds()
+    end
+end)
+check('projection keeps a soft edge and one physical pixel of offset on different canvas heights', function()
+    for _, canvas in ipairs({{640, 360}, {2560, 1440}}) do
+        restart(); fixture_canvas = canvas
+        load({comment(0, 'Style测试', 5)}, {show = true, opacity = 70, borderStyle = 2})
+        local function pixels(tag)
+            local value = tonumber(overlay.data:match('\\' .. tag .. '([%d.]+)'))
+            require_true(value ~= nil, 'missing projection parameter ' .. tag)
+            return value * canvas[2] / overlay.res_y
+        end
+        require_true(math.abs(pixels('shad') - 1) < 0.01, 'diagonal offset changed with canvas scale')
+        require_true(math.abs(pixels('blur') - 0.65) < 0.01 and math.abs(pixels('bord') - 0.15) < 0.01,
+            'soft edge changed with canvas scale')
+        require_true(overlay.data:find('\\alpha&H4D&\\4a&HA6&', 1, true), 'shadow alpha did not follow text opacity')
+        real_bounds()
+    end
+end)
+check('font and bold changes refresh width caches used to prevent collisions', function()
+    restart(); load({comment(0, 'WW中文😀')}, {show = true, borderStyle = 0})
     local plain = layout[1].width
     options.bold = true; rebuild()
     require_true(layout[1].width > plain, 'bold reused unstyled width')
-    local bold_width = layout[1].width
-    options.borderStyle = 1; rebuild()
-    require_true(layout[1].width > bold_width, 'heavy outline reused old width')
     local old_key = comments[1].measured_key
     options.fontFamily = 'Arial'; rebuild()
     require_true(comments[1].measured_key ~= old_key, 'family change retained width cache key')
+end)
+check('changing edge style on the same video preserves scrolling width, speed and lane spacing', function()
+    restart(); fixture_properties['time-pos'] = 2
+    local entries = {comment(0, '在路上'), comment(0, '第二行')}
+    load(entries, {show = true, borderStyle = 0})
+    require_true(#layout == 2, 'missing scrolling lanes')
+    local width, duration, y, x = layout[1].width, layout[1].duration, layout[2].y, visible_x()
+    for _, style in ipairs({1, 2}) do
+        load(entries, {show = true, borderStyle = style}, style + 1)
+        require_true(#layout == 2 and layout[1].width == width and layout[1].duration == duration
+            and layout[2].y == y and visible_x() == x, 'edge style changed the geometry of moving comments')
+    end
 end)
 check('real glyph bounds stay inside every chosen region for bold and border style extremes', function()
     for _, family in ipairs({'Microsoft YaHei', 'Arial'}) do
@@ -573,7 +615,7 @@ check('invalid new preferences fall back without hiding valid default comments',
         scaleWithWindow = 'false', preventOverlap = 'false', speedSyncPlayback = 'false'})
     require_true(overlay.data:find('默认', 1, true))
     require_true(overlay.data:find('\\fnMicrosoft YaHei', 1, true) and overlay.data:find('\\b0', 1, true))
-    require_true(options.borderStyle == 0 and options.densityMode == 0 and options.scaleWithWindow == true
+    require_true(options.borderStyle == 1 and options.densityMode == 0 and options.scaleWithWindow == true
         and options.preventOverlap == true and options.speedSyncPlayback == true, 'invalid new preferences changed defaults')
 end)
 check('fixed pixel text recovers after a tiny window has no room for one safe lane', function()
@@ -588,11 +630,10 @@ check('safe mode keeps real bold emoji glyphs from intersecting a neighboring fi
     load({comment(0,'MW国😀',5),comment(0,'MW国😀',5)}, {show=true,bold=true,borderStyle=1,densityMode=1,fontSize=36,area=100})
     require_true(#layout == 2)
     local bounds = {}
-    for index, entry in ipairs(layout) do
-        local data = string.format('{\\an8\\pos(640,%.2f)\\fnMicrosoft YaHei\\fs36\\b1\\bord3\\shad0\\q2}%s',entry.y,entry.text)
-        bounds[index] = real_bounds(data)
+    for data in overlay.data:gmatch('[^\n]+') do
+        bounds[#bounds + 1] = real_bounds((data:gsub('\\clip%([^)]*%)', '')))
     end
-    require_true(bounds[1].y1 <= bounds[2].y0, 'tight lanes overlap actual bold/fallback glyphs')
+    require_true(#bounds == 2 and bounds[1].y1 <= bounds[2].y0, 'tight lanes overlap actual bold/fallback glyphs')
 end)
 check('compensated rate changes preserve safe visible survivors until their actual duration ends', function()
     restart(); fixture_properties.speed=1

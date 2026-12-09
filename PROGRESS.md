@@ -1,3 +1,10 @@
+## 2026-12-09 B 站网页风格弹幕描边（批次 232）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/952f/Momoka`，分支 `codex/danmaku-web-outline`，基线 `a3198cb`，待合并。按 B 站桌面视频页公开构建的三种文字阴影调校内置播放器。新配置和恢复外观默认选重墨，显式保存的档位仍按原编号读取。设置页中英文说明同步白边／黑边规则。三档共用旧常规描边的轨道间距和滚动测宽。
+- 复现对照 `artifacts/danmaku-border-checks`。旧脚本无软边、纯黑字无白边、投影偏移随尺寸变化。原生离屏合成用同一匿名灰底素材、同一文字，与 Chromium 按网页 CSS 参数的输出比较。70% 不透明度的 20 项断言从旧版 6/20 到终版 20/20，另采 10% 和 100% 两档。`outline-comparison-final.png`、`final-70/results.json` 和 `pixels-final.log` 为终版证据。四万条同负载调整十次布局，旧版与终版各只重建一次，接纳排入 3570 条相同，单次 Lua CPU 采样 14 ms 与 13 ms。
+- Shell x64、主测试与专项 Release 构建 0 警告、0 错误。弹幕定向 105/105，弹幕 C# 性能专项 284/284，中英文定向 7/7，架构 7/7。随包 Lua 弹幕功能 106/106、含性能回归 114/114，真实计时器 6/6，晚启动 1/1。`publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕描边` 校验通过，回读快捷方式指向本树 `artifacts/publish/win-x64/Momoka.exe`，随包 Lua 摘要与像素报告一致。
+- 匿名素材实窗。集成 `--probe-composition` 通过弹幕三模式、显示和清除，后续尺寸诊断复现 `a3198cb` 的窗口边缘露底而退出 1。独占 `--probe-standalone-playback` 初版完整通过，终版首次被 Chrome 遮挡，第二次起始采样区检出白字而退出 1，清除核对通过。同一区域的原生离屏对照表明，旧版和终版在 0 秒均为零白像素，下一帧（0.033 秒，仍在探针的 0.15 秒容差内）均为 54 个白像素，清除后归零。实窗失败未留实际停帧位置，原轮次原因未确认。原始日志在 `standalone-playback-probe-reviewed*`、`composition-probe-reviewed`，停帧对照见 `paused-roi-comparison/results.json`。两条管线的完整实窗复验、真实服务器播放与合并后的统一验证待验。
+
 ## 2026-12-09 弹幕自动匹配续季与连续集号修复（本地已合并 master，批次 229）
 
 - **范围。** 用户反馈《青之箱》S02E07 选择 danmu_api 后未自动匹配／未提示失败，以及《药屋少女的呢喃》S01E55 按连续集号匹配失败；要求按所有适用媒体类型泛化，后明确普通视频、音乐视频、预告片不纳入匹配。工作树 `C:/Users/89400/.codex/worktrees/c665/Momoka`，分支 `codex/danmaku-auto-match-recovery`，基线 `5c02a99`，功能提交 `ae47b02`、验收记录 `e63e945`、跳过提示修正 `2c44aec`。主树 `9f3fc2f` 与随后提交 `3f457f3` 已整合至本地 `master`，未推送。
