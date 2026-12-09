@@ -147,6 +147,7 @@ internal static partial class SettingsTests
         RegisterMoviePilotNulls();
         RegisterDirectoryRecovery();
         RegisterDirectoryMigration();
+        RegisterLegacyCredentialMigration();
         RegisterPaths();
     }
 

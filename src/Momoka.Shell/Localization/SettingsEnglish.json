@@ -1088,6 +1088,7 @@
   "已保存密钥；输入新值可替换": "A key is saved; enter a new value to replace it",
   "尚未保存密钥": "No key saved",
   "无法加密密钥，尚未保存。请检查 Windows 用户环境后重试。": "The key could not be encrypted and was not saved. Check your Windows user environment, then retry.",
+  "无法加密旧版账号凭据，已保留原设置，本次暂停保存。请检查 Windows 用户环境后重启 Momoka。": "Momoka could not encrypt credentials from an older version. Your original settings were kept, and saving is paused for this session. Check your Windows user environment and restart Momoka.",
   "正在测试…": "Testing…",
   "测试连接": "Test connection",
   "字幕示例，\n第二行": "Subtitle preview,\nSecond line",

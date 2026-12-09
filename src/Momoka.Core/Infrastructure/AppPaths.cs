@@ -23,6 +23,9 @@ public sealed class AppPaths
     public string SettingsFile => Path.Combine(Root, "settings.json");
 
     public string SettingsBackupFile => Path.Combine(Root, "settings.backup.json");
+
+    internal string SettingsLegacyRecoveryFile => Path.Combine(Root, "settings.legacy-recovery.json");
+
     public string ScrobblingRecordsFile => Path.Combine(Root, "scrobbling-records.json");
 
     public string ImageCacheDirectory => Path.Combine(Root, "cache", "images");
@@ -305,7 +308,8 @@ public sealed class AppPaths
             first ??= paths;
             // Diagnostics must keep the current profile's recovery problem visible. Choosing an older
             // main file would bypass SelfCheckRun's strict "restore the current backup first" guard.
-            if (File.Exists(paths.SettingsFile) || File.Exists(paths.SettingsBackupFile)) return paths;
+            if (File.Exists(paths.SettingsFile) || File.Exists(paths.SettingsBackupFile)
+                || File.Exists(paths.SettingsLegacyRecoveryFile)) return paths;
         }
 
         return first ?? Default;
