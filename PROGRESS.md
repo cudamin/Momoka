@@ -1,3 +1,9 @@
+## 2026-12-10 删除重复的技能副本（批次 237）
+
+- `git rm -r .agents`。`.agents/skills` 在 `dc78c33` 一次性拷入 49 个文件后与 `.claude/skills` 分叉：16 个技能中 10 个内容不同、合计落后 121 行，缺 `momoka-release/references` 整个目录，且 `377c36f`、`4e6c7d6`、`2443700`、`37868a0`、`bd12ba9`、`6784156`、`c5bd5f0` 只更新了 `.claude/skills`。逐文件比对确认 `.agents` 无独有文件，仓库内无引用（`.codex/config.toml` 只配 `xamlmcp`，根目录无 `AGENTS.md`，CLAUDE.md 技能索引全部指向 `.claude/skills`）。
+- 仓库 `.workbuddy/skills` 的 5 个 `embynian-*` 停在 2026-09-29，落后对应 `momoka-*` 72～141 行，且是 WorkBuddy 项目级技能的实际加载路径。按「禁止在工具私有目录镜像技能」换成指向 `.claude/skills/momoka-*` 的目录联接，`dir` 回读为 `<JUNCTION>`，经联接读到的 `name` 与目标一致。该目录不入库，删前备份 `work/skills-backup-embynian-20261210.zip`（8 个文件）。
+- 未跑构建与运行检查：本次只删文档副本、改本机联接，不触及源码、测试和脚本。
+
 ## 2026-12-09 全项目代码审查修复（批次 236）
 
 - 工作树 `C:/Users/89400/.codex/worktrees/040b/Momoka`，分支 `codex/review-fixes-20261209`，审查基线 `bd12ba9`。去重后的 16 项分别提交。另用 `6109b6b` 补齐基线弹幕测试夹具与格式校验。本地发布基于 `6109b6b`。修复分支头 `f144418` 已合入本地 master。逐项提交和回归证据见主树 `artifacts/reviews/2026-12-09-bd12ba9/审查记录.md` 与同目录 `verification`。
