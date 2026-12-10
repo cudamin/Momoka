@@ -53,6 +53,13 @@ internal static class PosterCornerContractTests
                 element.Name.LocalName == "DataTemplate" && (string?)element.Attribute(x + "Key") == "PersonTemplate");
             Assert.True(detailPerson.Descendants().Any(element => element.Name.LocalName == "PosterCard"),
                 "详情人物卡没有走 PosterCard");
+
+            var coverSource = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views",
+                "PosterCard.LibraryCover.cs"));
+            Assert.Contains("ArtContent.SizeChanged += (_, _) => ClipArtToPosterCorners()",
+                File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "PosterCard.xaml.cs")));
+            Assert.Contains("CreateGeometricClip", coverSource);
+            Assert.Contains("EgPosterCornerRadius", coverSource);
         });
     }
 

@@ -314,6 +314,7 @@ public sealed partial class PosterCard : UserControl
         ];
         _ = new AnimatedPoster(Poster, _posterArrival);
         AttachAnimatedTiles();
+        ArtContent.SizeChanged += (_, _) => ClipArtToPosterCorners();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
