@@ -18389,4 +18389,4 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **测试。** `Momoka.Tests` Release 构建 0 警告 0 错误，主测试 5832/5832、0 失败 0 跳过（新增三条契约用例，首跑有一条因选择器带逗号写错而失败，修正后复跑全绿）。首跑失败日志保留在 `artifacts/console-surface-tests.log` 的追加历史之外未覆盖，修正后同一文件为全绿结果。
 - **质量闸门 1。** `tools/quality.ps1` 7/9：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）与 Git 变更全过；「编译（Release）」红在 `tests/Momoka.DashboardNavigation.Tests` 编译抽取出来的 `DashboardPage.xaml.cs` 回调区间时缺 `CoreWebView2ProcessFailedEventArgs`，「架构依赖」按规则未执行。该红由本树 HEAD `1cd498b`（内嵌控制台接住浏览器进程失败）引入，本批只改 Core 皮肤与其契约测试，未触碰该页；主树 `C:/Users/89400/Momoka` 同在 `1cd498b`，同一份 csproj，因此这是全方案既有红，不是本次回归。修法需给该测试项目补 WebView2 引用或收窄它抽取的区间，属另一条逻辑变更，留给用户决定。
 
-- **未验。** 本机到 `172.17.0.2:8096` 与公网 `8096` 均超时，真实控制台无法打开；`Momoka.ServerSettingsTabs.Tests` 的浏览器 DOM 夹具依赖 Playwright，本机未安装，未运行。真实服务器上的两块信息条与各页列表悬停／键盘焦点留给统一交付。未推送、未发布、未刷新快捷方式。
+- **未验。** 本机到 `172.17.0.2:8096` 与公网 `8096` 均超时，真实控制台无法打开；`Momoka.ServerSettingsTabs.Tests` 的浏览器 DOM 夹具依赖 Playwright，本机未安装，未运行。真实服务器上的两块信息条与各页列表悬停／键盘焦点留给统一交付。未推送。已按 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台皮肤'` 发布本树桌面体验件（552 文件／200.4 MB，验证通过，不计入闸门 3），桌面快捷方式「控制台皮肤」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，主树 `Momoka.lnk` 未动。
