@@ -7,6 +7,22 @@ internal static class MoviePilotCalendarWiringTests
 {
     internal static void Register()
     {
+        Test("日历展开探针：等待焦点滚动与展开布局稳定后才比较原偏移", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(Root(), "src/Momoka.Shell/ShellNavigationProbe.Calendar.cs"));
+            var bring = probe.IndexOf("more.StartBringIntoView(", StringComparison.Ordinal);
+            var settleBefore = probe.IndexOf("await SettleCalendarExpansionAsync(\"展开前\")", bring, StringComparison.Ordinal);
+            var capture = probe.IndexOf("var offset = scroll.VerticalOffset;", bring, StringComparison.Ordinal);
+            var invoke = probe.IndexOf("InvokeCalendarButton(more);", capture, StringComparison.Ordinal);
+            var settleAfter = probe.IndexOf("await SettleCalendarExpansionAsync(\"展开后\")", invoke, StringComparison.Ordinal);
+            var compare = probe.IndexOf("Math.Abs(scroll.VerticalOffset - offset) < 2", invoke, StringComparison.Ordinal);
+            Assert.True(bring >= 0 && settleBefore > bring && capture > settleBefore
+                && invoke > capture && settleAfter > invoke && compare > settleAfter,
+                "焦点和BringIntoView仍在途时不能记录展开基线，展开后也须等实际布局完成");
+            Assert.Contains("ProbeLayoutStability.WaitAsync", probe);
+            Assert.Contains("calendar-expansion-observations.txt", probe);
+            Assert.Contains("scroll.ViewChanged -= OnExpansionViewChanged", probe);
+        });
         Test("MP 日历接线：侧栏真实入口与页面 Tag 指向同一目的地", () =>
         {
             var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/ShellPage.xaml"));

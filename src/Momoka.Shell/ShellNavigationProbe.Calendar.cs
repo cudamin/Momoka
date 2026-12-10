@@ -102,20 +102,70 @@ internal sealed partial class ShellNavigationProbe
                 .Single(button => AutomationProperties.GetAutomationId(button) == moreId);
             var moreLabel = FrameworkElementAutomationPeer.CreatePeerForElement(more)?.GetName();
             Require(!string.IsNullOrWhiteSpace(moreLabel), "展开按钮缺少可读名称");
-            Require(more.Focus(FocusState.Keyboard), "超过五条时不能使用键盘定位展开按钮");
-            more.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
-            await LayoutAsync(page);
-            var offset = scroll.VerticalOffset;
-            InvokeCalendarButton(more);
-            await UntilAsync(() => CalendarCards(crowdedDay).Count() == 6);
-            await LayoutAsync(page);
-            Require(Math.Abs(scroll.VerticalOffset - offset) < 2 && ReferenceEquals(firstDay, CalendarDay(grid, first)),
-                "展开日期时重建空日格或跳动滚动位置");
-            Require(FrameworkElementAutomationPeer.CreatePeerForElement(more)?.GetName() != moreLabel,
-                "展开后可访问名称没有变为收起");
-            Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), more), "原格展开后丢失键盘焦点");
-            InvokeCalendarButton(more);
-            await UntilAsync(() => CalendarCards(crowdedDay).Count() == 5);
+            var expansionReads = new List<string>();
+            var expansionStage = "聚焦前";
+            var scrollIntermediate = false;
+            void RecordExpansion(string action)
+            {
+                var box = Bounds(more, scroll);
+                expansionReads.Add($"{expansionStage}/{action}: offset={scroll.VerticalOffset:0.###}, "
+                    + $"extent={scroll.ExtentHeight:0.###}, viewport={scroll.ViewportHeight:0.###}, "
+                    + $"button={box.Top:0.###}..{box.Bottom:0.###}, focus={more.FocusState}, "
+                    + $"sameFirst={ReferenceEquals(firstDay, CalendarDay(grid, first))}, "
+                    + $"sameCrowded={ReferenceEquals(crowdedDay, CalendarDay(grid, crowdedDate))}, "
+                    + $"cards={CalendarCards(crowdedDay).Count()}, intermediate={scrollIntermediate}");
+            }
+            void OnExpansionViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+            {
+                scrollIntermediate = args.IsIntermediate;
+                RecordExpansion("ViewChanged");
+            }
+            async Task SettleCalendarExpansionAsync(string stage)
+            {
+                expansionStage = stage;
+                await ProbeLayoutStability.WaitAsync(() =>
+                {
+                    page.UpdateLayout();
+                    var box = Bounds(more, scroll);
+                    return new(page.XamlRoot is not null && scroll.ViewportHeight > 0 && !scrollIntermediate,
+                        [scroll.VerticalOffset, scroll.ExtentHeight, scroll.ViewportHeight,
+                            grid.ActualHeight, box.Top, box.Height]);
+                }, () => Task.Delay(25), "日历" + stage);
+                RecordExpansion("已稳定");
+            }
+            scroll.ViewChanged += OnExpansionViewChanged;
+            try
+            {
+                RecordExpansion("开始");
+                Require(more.Focus(FocusState.Keyboard), "超过五条时不能使用键盘定位展开按钮");
+                more.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+                await LayoutAsync(page);
+                await SettleCalendarExpansionAsync("展开前");
+                var offset = scroll.VerticalOffset;
+                expansionStage = "展开调用";
+                InvokeCalendarButton(more);
+                await UntilAsync(() => CalendarCards(crowdedDay).Count() == 6);
+                await LayoutAsync(page);
+                await SettleCalendarExpansionAsync("展开后");
+                Require(Math.Abs(scroll.VerticalOffset - offset) < 2 && ReferenceEquals(firstDay, CalendarDay(grid, first)),
+                    $"展开日期时重建空日格或跳动滚动位置：offset={offset:0.###}->{scroll.VerticalOffset:0.###}, "
+                        + $"sameFirst={ReferenceEquals(firstDay, CalendarDay(grid, first))}, "
+                        + $"sameCrowded={ReferenceEquals(crowdedDay, CalendarDay(grid, crowdedDate))}");
+                Require(FrameworkElementAutomationPeer.CreatePeerForElement(more)?.GetName() != moreLabel,
+                    "展开后可访问名称没有变为收起");
+                Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), more), "原格展开后丢失键盘焦点");
+                expansionStage = "收起调用";
+                InvokeCalendarButton(more);
+                await UntilAsync(() => CalendarCards(crowdedDay).Count() == 5);
+                await LayoutAsync(page);
+                await SettleCalendarExpansionAsync("收起后");
+            }
+            finally
+            {
+                scroll.ViewChanged -= OnExpansionViewChanged;
+                await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory,
+                    "calendar-expansion-observations.txt"), expansionReads);
+            }
             await ScrollProbeAsync(scroll, 0);
 
             // 同一页面从宽到最小客户区再恢复，侧栏保持打开，观察真实控件的布局而不是窗口宽度常量。
