@@ -57,6 +57,7 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public enum TextTrimming { None, CharacterEllipsis }
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
     public enum ContentDialogResult { None, Primary, Secondary }
     public class ContentDialog : Microsoft.UI.Xaml.FrameworkElement
