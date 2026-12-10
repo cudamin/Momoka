@@ -24,6 +24,11 @@ namespace Momoka.Shell.Views;
 /// 竖排那一行的 <c>hiddenScrollY</c> 把纵向滚动关掉（用户 2026-12-11 实测「网页端滚不了」）。
 /// 上一版本先是按条目数压字号、后又套可滚的 ScrollViewer，两次都是自己发明的规则。
 /// </para>
+/// <para>
+/// **亮哪一格也由外面给，滚动不参与**（2026-12-11 用户令「默认不选中、往下滑别自己切」）。
+/// Jellyfin 的 <c>updateControls</c> 只读查询里的 <c>NameStartsWith</c>，Emby 的滚动跟随不学：
+/// 这里只有 <see cref="SetCurrent"/> 一句话说了算，没人调它就一格都不亮。
+/// </para>
 /// </summary>
 public sealed partial class AlphaBar : UserControl
 {
@@ -44,13 +49,6 @@ public sealed partial class AlphaBar : UserControl
 
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
 
-    private readonly StackPanel _panel = new()
-    {
-        Spacing = 0,
-        TabFocusNavigation = KeyboardNavigationMode.Once,
-        XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
-    };
-
     /// <summary>服务器给的那一列，已经截到 <see cref="MaxRows"/>。</summary>
     private IReadOnlyList<string> _letters = DefaultAlphabet;
 
@@ -63,11 +61,8 @@ public sealed partial class AlphaBar : UserControl
     {
         InitializeComponent();
 
-        // Built here rather than in markup: the list is a loop, and the loop is also where the click
-        // wiring and the button map live — keeping the three together is the whole point of not
-        // writing the alphabet out in XAML. StackPanel directly rather than another ItemsRepeater:
-        // the collection is replaced whole when it changes.
-        Letters.Content = _panel;
+        // 按钮在代码里建（见 Build）：字表是一列循环，点击接线与按钮表也在那里 —— 三件事放在一起，
+        // 才不用把字母表在 XAML 里再写一遍。XAML 里那个 StackPanel 只管居中与承载。
         Build();
     }
 
@@ -95,7 +90,7 @@ public sealed partial class AlphaBar : UserControl
 
     private void Build()
     {
-        _panel.Children.Clear();
+        Letters.Children.Clear();
         _buttons.Clear();
 
         var capacity = Math.Min(Capacity(), _letters.Count);
@@ -117,7 +112,7 @@ public sealed partial class AlphaBar : UserControl
             button.GotFocus += (_, _) => ActivateTabStop(button);
             button.KeyDown += OnLetterKeyDown;
             _buttons[letter] = button;
-            _panel.Children.Add(button);
+            Letters.Children.Add(button);
         }
 
         if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;
@@ -143,8 +138,8 @@ public sealed partial class AlphaBar : UserControl
     }
 
     /// <summary>
-    /// Lights one letter up, or none. Given the letter rather than asked to work it out: which letter
-    /// the grid is on depends on the sort order and the rows, which are the grid's facts.
+    /// 点亮一格，或者一格都不亮（<c>null</c>）。**这一句就是唯一的来源**：库页给的是「当前筛的是哪个
+    /// 首字」，不是「滚到哪儿了」—— 滚动跟随已按用户令撤掉（2026-12-11「往下滑别自己切」）。
     /// </summary>
     public void SetCurrent(string? letter)
     {

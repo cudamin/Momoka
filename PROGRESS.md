@@ -1,3 +1,13 @@
+## 2026-12-11 字母条改成 Jellyfin 的精准筛选；居中、不跟滚动、默认不选中（批次 245）
+
+- 用户令三条：①「为什么侧边栏会自动选中然后往下滑的时候会自己切自己切换呢？改回成默认不选中，然后选择栏要居中」；②「参考 Jellyfin 网页端源码，修改它的侧边栏筛选功能，Jellyfin 是精准筛选」；③「emby 库的也要居中，也不跟随滚动」。承上：批次 244 已按用户令合入 master（`0ddc682`），本批在其上继续。
+- **Jellyfin 的源码口径**（`src/components/alphaPicker/alphaPicker.js`）：`onAlphaPickerClick` 是 `(this._currentValue || '').toUpperCase() === value.toUpperCase() ? this.value(null, true) : this.value(value, true)` —— **点同一格＝取消，点别的＝换成它**；值由 `alphavaluechanged` 交给列表，写进查询的 `NameStartsWith`（`updateControls` 里 `query.NameLessThan` 对应 `#`），整份重查。高亮只读 `query.NameStartsWith`，**不跟滚动**，所以「默认不选中、滑动别自己切」与「精准筛选」是同一件事的两面。Emby 网页端那套 `NameStartsWithOrGreater` 数行跳转是另一套语义。
+- **做法（筛选）**：`ItemQuery` 加 `NamePrefix`（→ `NameStartsWith`）与 `NameBefore`（→ `NameLessThan`）；`LibraryViewModel.ChooseAlphaPrefix` 同值取消、否则替换，`BuildRangeQuery` 把它加在分页与计数那一趟上，`AlphaPrefix` 非空时 `AlphaVisibility` 不再要求总数 > 30（否则再点同一格是唯一的取消方式却够不着），换排序或翻成降序自动 `ClearAlphaPrefix`。范围只限 Emby 库页（`CanFilterByAlpha`）：索引页问的是 `/Genres`、`/Studios`，Plex／飞牛／Jellyfin 各有自己的查询语言，这些页点字母仍走原来的 `JumpToAsync`。前缀列表请求另把 `NameStartsWith`／`NameLessThan` 抹掉（与网页端 `getPrefixes` 一致），点 阿 之后整列首字仍在。
+- **做法（居中与高亮）**：`AlphaBar` 的 `ScrollViewer` 换成 markup 里一个 `VerticalAlignment="Center"` 的 `StackPanel`（网页端 `.alphaPicker-fixed` 的 `justify-content:center`），容量截断逻辑不变所以不会溢出；`LibraryPage.SyncAlphaFromScroll` 连同四处调用整个删掉，亮哪格只由 `AlphaPrefix` 给，进页收尾也会设一次（通常是空 —— 这就是默认不选中）。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5835/5835**（焦点约定改为钉 XAML 上的 `TabFocusNavigation="Once"`、`XYFocusKeyboardNavigation="Enabled"`）；页面契约 **493/493**（新增一条钉精准筛选：`NamePrefix`／`NameBefore` 的参数映射、同值取消、`#` 走 `NameLessThan`、筛着时栏留着、换排序撤掉、页面先试筛选再退回跳转、不再有 `SyncAlphaFromScroll`，并核 `Letters` 是居中的 `StackPanel`、没有滚动器）；`tools/publish.ps1 -NoArchive` 发布校验 552 文件 326.8 MB（`Momoka.dll` 01:28:49）。
+- **未验**：探针与自检本轮未跑（延续用户「不要跑探针」）。筛选后计数、空结果、46 个首字在真库上的表现都待实窗看；探针里 Plex 用例与假中文库用例按现有断言不受影响，但没实跑。桌面 `Momoka-ec71d10c.lnk` 覆盖写照旧被系统拒，路径未变。
+- 未合并 master、未推送（合并与否待用户定）。
+
 ## 2026-12-10 字母条：27 格硬上限、不滚只裁；切排序不再回落 A–Z（批次 244）
 
 - 用户第二天实测两条：「网页端滚不了」「选了其他排序方式后再切回标题，侧边栏会变回 # A B C…（附截图，27 格英文表）」。批次 243 说「网页端整列自己滚」是**望文生义**：`scrollY hiddenScrollY` 里 `hiddenScrollY` 把纵向滚动关掉了，类名有 `scrollY` 不等于滚得动。

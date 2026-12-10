@@ -28,9 +28,12 @@ public sealed partial class EmbyClient
             ("EnableUserData", "false")
         };
         // 网页端 modules/tabbedview/listcontroller.js 的 getPrefixes 就是这么做的：把这一页查询里
-        // 与「哪一页、排哪边、要哪些字段」有关的参数全部抹掉（SortBy、StartIndex、Limit、Fields、
-        // NameStartsWithOrGreater 都在内），只留作用域与筛选。分组顺序由服务器自己给。
-        parameters.AddRange(scope.ToParameters().Where(pair => pair.Key is not ("SortBy" or "SortOrder" or "StartIndex" or "Limit" or "Fields")));
+        // 与「哪一页、排哪边、要哪些字段、筛了哪个字」有关的参数全部抹掉（SortBy、StartIndex、Limit、
+        // Fields、NameStartsWithOrGreater、NameStartsWith、NameLessThan 都在内），只留作用域与筛选。
+        // 分组顺序由服务器自己给。点 阿 之后仍要看到整列首字，靠的就是这里不把它发出去。
+        parameters.AddRange(scope.ToParameters().Where(pair => pair.Key
+            is not ("SortBy" or "SortOrder" or "StartIndex" or "Limit" or "Fields"
+                or "NameStartsWithOrGreater" or "NameStartsWith" or "NameLessThan")));
 
         var prefixes = await http
             .GetJsonAsync<List<EmbyPrefix>>(Url("Items/Prefixes", [.. parameters]), Context, cancellationToken)

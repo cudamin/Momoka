@@ -256,6 +256,23 @@ public sealed class ItemQuery
     /// </summary>
     public string? NameStartsWith { get; init; }
 
+    /// <summary>
+    /// 精准筛选：只留名字**以这个前缀开头**的条目（<c>NameStartsWith</c>，Jellyfin 网页端 alphaPicker
+    /// 点一格字母时写进查询的就是它）。与 <see cref="NameStartsWith"/> 不是一回事 —— 那一个发给服务器
+    /// 时叫 <c>NameStartsWithOrGreater</c>，是「从这里往后」的定位，不是筛选。
+    /// <para>
+    /// 2026-12-11 用户令「参考 Jellyfin 网页端源码，Jellyfin 是精准筛选」：点 阿 就只显示「阿」开头的，
+    /// 再点同一格取消。所以这一格进的是分页查询本身，不是 <see cref="Limit"/> 0 的计数趟。
+    /// </para>
+    /// </summary>
+    public string? NamePrefix { get; set; }
+
+    /// <summary>
+    /// 精准筛选的另一半：只留名字**排在它之前**的条目（<c>NameLessThan</c>）。Jellyfin 的 <c>#</c> 那一格
+    /// 就是这么落地的（<c>query.NameLessThan</c> 对应 <c>#</c>）—— 数字与符号开头的名字都排在 "A" 前面。
+    /// </summary>
+    public string? NameBefore { get; set; }
+
     public static ItemQuery Children(string parentId, int startIndex, int limit, string sortBy, bool descending) => new()
     {
         ParentId = parentId,
@@ -399,6 +416,8 @@ public sealed class ItemQuery
         if (IncludeItemTypes.Count > 0) parameters.Add(("IncludeItemTypes", string.Join(',', IncludeItemTypes)));
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
         if (!string.IsNullOrWhiteSpace(NameStartsWith)) parameters.Add(("NameStartsWithOrGreater", NameStartsWith!.Trim()));
+        if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
+        if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
 
         foreach (var filter in Filtering()) parameters.Add(filter);
 

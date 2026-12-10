@@ -324,6 +324,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (e.PropertyName == nameof(LibraryViewModel.SortLabel)
             || e.PropertyName == nameof(LibraryViewModel.SortDescending))
             Alpha.SetCurrent(null);
+        // 亮哪一格只看「正在筛哪个首字」：滚动、换排序都按这条走（换排序时 ViewModel 会把它清空）。
+        if (e.PropertyName == nameof(LibraryViewModel.AlphaPrefix)) Alpha.SetCurrent(ViewModel.AlphaPrefix);
         // 栏出没要么按总数、要么按排序，两个都走这个通知；让位与格宽跟着重算。
         if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();
         // 这一列写什么也跟着查询走：Emby 上是服务器给的首字（阿、奥、八…），换了筛选或排序就换一列。
@@ -705,6 +707,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 字母条在不在也落在这里：Attach 期间的通知只跳过不执行，这一趟要给出最终版面。
         ApplyAlphaResize();
         Alpha.SetLetters(ViewModel.AlphaLetters);
+        // 亮哪一格只由「正在筛哪个首字」决定；进页时它通常是空的，所以默认没有选中。
+        Alpha.SetCurrent(ViewModel.AlphaPrefix);
         NavigationTiming.Mark("attach-end");
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
@@ -1138,7 +1142,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         var remaining = sender.ExtentHeight - (sender.VerticalOffset + sender.ViewportHeight);
         if (remaining < sender.ViewportHeight) ViewModel.LoadMore();
 
-        SyncAlphaFromScroll();
     }
 
     private void OnUpcomingViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
@@ -1185,7 +1188,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void PumpIfShort()
     {
         ViewModel.RowsArrived();
-        SyncAlphaFromScroll();
         RevealWallIfReset();
 
         if (!ViewModel.HasMore) return;
@@ -1378,8 +1380,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             if (version != _removalVersion) return;
             _removingCard = false;
             if (_released || !ViewModel.QueryCurrent(token)) return;
-            SyncAlphaFromScroll();
-            PumpIfShort();
+                PumpIfShort();
         });
     }
 
@@ -2231,8 +2232,15 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// did, not a walk of rows this grid happens to hold — and this page does the scrolling, which is
     /// the one half the view model cannot do: how far down the list the user is belongs to the view.
     /// </summary>
+    /// <summary>
+    /// 点了一格字母。**库页按 Jellyfin 网页端筛，不滚**（2026-12-11 用户令「Jellyfin 是精准筛选」）：
+    /// 点 阿 就只剩阿开头的条目，再点同一格取消，高亮由 <see cref="LibraryViewModel.AlphaPrefix"/> 给。
+    /// 索引页问的是 <c>/Genres</c>、<c>/Studios</c>，没有 <c>NameStartsWith</c> 这一说，仍旧数行跳。
+    /// </summary>
     private async void OnAlphaJump(object? sender, string letter)
     {
+        if (ViewModel.ChooseAlphaPrefix(letter)) return;
+
         if (await ViewModel.JumpToAsync(letter).ConfigureAwait(true) is not { } jump) return;
 
         if (!_released && XamlRoot is not null)
@@ -2258,20 +2266,6 @@ public sealed partial class LibraryPage : Page, IShellContent
             HorizontalAlignmentRatio = 0,
             VerticalAlignmentRatio = 0
         });
-    }
-
-    /// <summary>
-    /// Lights the letter bar up for wherever the user has scrolled to. Called from the scroll event,
-    /// cheaply: <see cref="ItemsView.TryGetItemIndex"/> asks the live layout which item is nearest the
-    /// viewport's top-left corner, so responsive column counts, stretched cells and layout spacing are
-    /// already reflected in the answer.
-    /// </summary>
-    private void SyncAlphaFromScroll()
-    {
-        if (_scroll is null || Alpha.Visibility != Visibility.Visible) return;
-        if (!CardWall.TryGetItemIndex(0, 0, out var index)) return;
-
-        Alpha.SetCurrent(ViewModel.CurrentLetterOf(index));
     }
 
     /// <summary>Applies the current view shape to the live controls: which template the grid draws
