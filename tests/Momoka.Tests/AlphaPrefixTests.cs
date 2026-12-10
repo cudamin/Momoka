@@ -68,6 +68,38 @@ internal static class AlphaPrefixTests
             Assert.Equal(0, letters.Count);
             Assert.Equal(0, fixture.Transport.Sent.Count);
         });
+
+        Test("字母筛选：Jellyfin 照旧走 /Users/{id}/Items，筛选用 NameStartsWith／NameLessThan", () =>
+        {
+            // Jellyfin 网页端的字母条是精准筛选（见 ItemQuery.NamePrefix／NameBefore 的说明）。
+            // 这里钉住客户端没有为它换端点、也没有混进 Emby 的 OrGreater 跳转参数。
+            using var fixture = new PrefixFixture(MediaServerKind.Jellyfin);
+            fixture.Transport.Body = """{"Items":[],"TotalRecordCount":0}""";
+
+            fixture.Client.GetItemsAsync(new ItemQuery
+            {
+                ParentId = "6",
+                Recursive = true,
+                NamePrefix = "B"
+            }, CancellationToken.None).GetAwaiter().GetResult();
+            var prefix = fixture.Transport.Sent.Single();
+            Assert.Equal("/Users/user/Items", prefix.Uri.AbsolutePath);
+            Assert.Equal("B", prefix.Query["NameStartsWith"]);
+            Assert.False(prefix.Query.ContainsKey("NameLessThan"));
+            Assert.False(prefix.Query.ContainsKey("NameStartsWithOrGreater"));
+
+            fixture.Client.GetItemsAsync(new ItemQuery
+            {
+                ParentId = "6",
+                Recursive = true,
+                NameBefore = "A"
+            }, CancellationToken.None).GetAwaiter().GetResult();
+            var hash = fixture.Transport.Sent.Last();
+            Assert.Equal("/Users/user/Items", hash.Uri.AbsolutePath);
+            Assert.Equal("A", hash.Query["NameLessThan"]);
+            Assert.False(hash.Query.ContainsKey("NameStartsWith"));
+            Assert.False(hash.Query.ContainsKey("NameStartsWithOrGreater"));
+        });
     }
 
     private static EmbyConnection Connection(MediaServerKind kind) => new(

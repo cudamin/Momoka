@@ -1,3 +1,24 @@
+## 2026-12-11 接管工作树：字母条按 Emby／Jellyfin 各自网页端（Emby 跳转、Jellyfin 精准筛选）（批次 246）
+
+- 用户令：「你来接手这个工作树，复刻上图 emby 和 Jellyfin 各自的媒体库侧边栏筛选功能到本项目，验收时候要求点击侧边栏后筛选的结果和网页端一致」。接手时树里已有批次 245 的提交 `c5ef159`（居中、不跟滚动、默认不选中）与 `e00b9d1`（把精准筛选套在 Emby 上、改走根端点 `/Items`）。本轮先按「参考与复刻先读源码」核对两家网页端，发现 245 把平台套反了，按各自口径改正。
+- **Emby 4.10.1.0（本机服务器 `192.168.31.230:8896` 的 `/web/`，未登录、只读静态资源）**：`modules/tabbedview/listcontroller.js` 的 `alphavaluechanged` 处理调用 `trySelectValue` —— `NameStartsWithOrGreater`（`Identity`／`Artist`／`AlbumArtist` 各有对应字段）加 `Limit=0` 数出「从这里往后」的条数，再 `itemsContainer.scrollToIndex`；**是跳转，不筛掉别的条目**。`modules/alphapicker/alphapicker.js` 的按钮就是调用方给的 `options.prefixes`（`/Items/Prefixes` 的中文首字），点击只派发值，不在客户端筛选。同页 `enableAlphaPicker` 还要求名称序、非横向滚动且条目数 > 30（30 条以内不画），与本地 `AlphaVisibility` 的阈值同源。
+- **Jellyfin Web 10.10.7（`jellyfin/jellyfin-web` 标签 `v10.10.7`）**：`src/components/alphaPicker/alphaPicker.js` 的 `onAlphaPickerClick` 是 `(this._currentValue || '').toUpperCase() === value.toUpperCase() ? this.value(null, true) : this.value(value, true)` —— **点同一格取消、点别的换成它**；`src/controllers/movies/movies.js` 与 `src/controllers/list.js` 的 `alphavaluechanged` 把值写进查询：`newValue === '#' ? query.NameLessThan = 'A' : query.NameStartsWith = newValue`，`StartIndex = 0` 后整份重查；高亮由 `updateControls(query)` 只读这两个参数，不跟滚动。字母表固定 `#`＋A–Z，没有 30 条阈值，筛选到十项后栏仍在（再点同一格是唯一取消方式）。
+- **改动**：`CanFilterByAlpha` 从「非 Jellyfin」改成「Jellyfin 库页与 list 页」，`ChooseAlphaPrefix` 只接管 Jellyfin；Emby 回到 `JumpToAsync`（`NameStartsWithOrGreater` 数行 + 页面滚动）。`ItemQuery` 保留 `NamePrefix`（→`NameStartsWith`）并补 `NameBefore`（→`NameLessThan`），删掉 245 为 Emby 试出来的 `PreferRootItems`、根端点 `/Items` 分支、5xx 撤销筛选兜底与 `EmbyHttp` 5xx 查询串日志。`#` 那一格照 Jellyfin 网页端写 `NameLessThan='A'`。切分类签时也撤掉筛选（网页端一签一份独立查询；否则筛选会带进没有栏的另一页）。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5837/5837**、0 失败 0 跳过（新增 `EmbyTests` 三条参数映射与 `AlphaPrefixTests` 的 Jellyfin 端点／参数用例）；页面契约 **493/493**（把 245 的「按 Jellyfin 精准筛选」改成「Jellyfin 筛选、Emby 跳转」，钉 `NameBefore`→`NameLessThan`、`#` 分支、`CanFilterByAlpha` 只认 Jellyfin、Emby 页仍回 `JumpToAsync`）。`docs/前端一致性.md` 与 `docs/开发与验证.md` 已改成各按各自网页端。
+- **未验（按用户令「这一轮不跑探针」）**：`--probe-section library` 本轮未执行；已补的两段探针（Emby 假中文库点「八」应整库 40 项并滚动、只发 `NameStartsWithOrGreater`；Jellyfin 假 40 部点 B 只剩 10 部、再点恢复、`#` 发 `NameLessThan=A`）**代码已编译、未实跑**。真实 Emby／Jellyfin 服务器与网页端的并排点击对照未做。
+- **桌面体验（用户令「改好了刷新桌面快捷方式让我验收」）**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 字母筛选 -NoArchive` 通过（553 文件／326.9 MB，体验验证通过，不计闸门 3）；桌面 `字母筛选.lnk` 指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，发布件 0.4.2.0（2026-12-11 02:26），主树 `Momoka.lnk` 未动。闸门 1／2 完整回归、闸门 3／4 与探针按用户令记入[待交付批次 246](docs/待交付批次.md)，留到后续统一交付补跑。
+- 未合并 master、未推送（合并与否待用户定）。台账见 [待交付批次 246](docs/待交付批次.md)。
+
+## 2026-12-11 字母条改成 Jellyfin 的精准筛选；居中、不跟滚动、默认不选中（批次 245）
+
+- 用户令三条：①「为什么侧边栏会自动选中然后往下滑的时候会自己切自己切换呢？改回成默认不选中，然后选择栏要居中」；②「参考 Jellyfin 网页端源码，修改它的侧边栏筛选功能，Jellyfin 是精准筛选」；③「emby 库的也要居中，也不跟随滚动」。承上：批次 244 已按用户令合入 master（`0ddc682`），本批在其上继续。
+- **Jellyfin 的源码口径**（`src/components/alphaPicker/alphaPicker.js`）：`onAlphaPickerClick` 是 `(this._currentValue || '').toUpperCase() === value.toUpperCase() ? this.value(null, true) : this.value(value, true)` —— **点同一格＝取消，点别的＝换成它**；值由 `alphavaluechanged` 交给列表，写进查询的 `NameStartsWith`（`updateControls` 里 `query.NameLessThan` 对应 `#`），整份重查。高亮只读 `query.NameStartsWith`，**不跟滚动**，所以「默认不选中、滑动别自己切」与「精准筛选」是同一件事的两面。Emby 网页端那套 `NameStartsWithOrGreater` 数行跳转是另一套语义。
+- **做法（筛选）**：`ItemQuery` 加 `NamePrefix`（→ `NameStartsWith`）与 `NameBefore`（→ `NameLessThan`）；`LibraryViewModel.ChooseAlphaPrefix` 同值取消、否则替换，`BuildRangeQuery` 把它加在分页与计数那一趟上，`AlphaPrefix` 非空时 `AlphaVisibility` 不再要求总数 > 30（否则再点同一格是唯一的取消方式却够不着），换排序或翻成降序自动 `ClearAlphaPrefix`。范围只限 Emby 库页（`CanFilterByAlpha`）：索引页问的是 `/Genres`、`/Studios`，Plex／飞牛／Jellyfin 各有自己的查询语言，这些页点字母仍走原来的 `JumpToAsync`。前缀列表请求另把 `NameStartsWith`／`NameLessThan` 抹掉（与网页端 `getPrefixes` 一致），点 阿 之后整列首字仍在。
+- **做法（居中与高亮）**：`AlphaBar` 的 `ScrollViewer` 换成 markup 里一个 `VerticalAlignment="Center"` 的 `StackPanel`（网页端 `.alphaPicker-fixed` 的 `justify-content:center`），容量截断逻辑不变所以不会溢出；`LibraryPage.SyncAlphaFromScroll` 连同四处调用整个删掉，亮哪格只由 `AlphaPrefix` 给，进页收尾也会设一次（通常是空 —— 这就是默认不选中）。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5835/5835**（焦点约定改为钉 XAML 上的 `TabFocusNavigation="Once"`、`XYFocusKeyboardNavigation="Enabled"`）；页面契约 **493/493**（新增一条钉精准筛选：`NamePrefix`／`NameBefore` 的参数映射、同值取消、`#` 走 `NameLessThan`、筛着时栏留着、换排序撤掉、页面先试筛选再退回跳转、不再有 `SyncAlphaFromScroll`，并核 `Letters` 是居中的 `StackPanel`、没有滚动器）；`tools/publish.ps1 -NoArchive` 发布校验 552 文件 326.8 MB（`Momoka.dll` 01:28:49）。
+- **未验**：探针与自检本轮未跑（延续用户「不要跑探针」）。筛选后计数、空结果、46 个首字在真库上的表现都待实窗看；探针里 Plex 用例与假中文库用例按现有断言不受影响，但没实跑。桌面 `Momoka-ec71d10c.lnk` 覆盖写照旧被系统拒，路径未变。
+- 未合并 master、未推送（合并与否待用户定）。
+
 ## 2026-12-10 字母条：27 格硬上限、不滚只裁；切排序不再回落 A–Z（批次 244）
 
 - 用户第二天实测两条：「网页端滚不了」「选了其他排序方式后再切回标题，侧边栏会变回 # A B C…（附截图，27 格英文表）」。批次 243 说「网页端整列自己滚」是**望文生义**：`scrollY hiddenScrollY` 里 `hiddenScrollY` 把纵向滚动关掉了，类名有 `scrollY` 不等于滚得动。

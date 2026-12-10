@@ -134,7 +134,6 @@ public sealed partial class LibraryPage
                 _anchorAttempts = 0;
                 // 已请求的锚点在这里仍是权威值。ScrollTo 尚可能在合成线程排队，
                 // 不把这一拍的中间位置写回；后续用户滚动/离页再捕获实际位置。
-                SyncAlphaFromScroll();
             });
         });
     }

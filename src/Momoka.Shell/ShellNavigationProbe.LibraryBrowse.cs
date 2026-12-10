@@ -976,8 +976,20 @@ internal sealed partial class ShellNavigationProbe
                 if (Query(request, "ParentId") != "library-alpha")
                     return Task.FromResult(FakeTransport.Standard(request));
                 foreach (var item in alphaItems) item.ImageTags["Primary"] = "fixture";
+                // Emby 网页端点一格是跳转（modules/tabbedview/listcontroller.js 的 trySelectValue）：
+                // 先问「从这里往后还有多少条」—— NameStartsWithOrGreater + Limit=0，再算落点。假服务器
+                // 必须照这个口径答，否则跳转永远落在 0。这里把 alphaPrefixes 的顺序当成服务器的排序口径
+                // （真实 Emby 的前缀列与条目列表就用同一套排序）。
+                var from = Query(request, "NameStartsWithOrGreater");
+                var fromIndex = from is null ? 0 : Array.IndexOf(alphaPrefixes, from);
+                var total = from is null ? alphaItems.Count : (alphaPrefixes.Length - fromIndex) * 4;
+                var start = int.Parse(Query(request, "StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
                 var limit = int.Parse(Query(request, "Limit") ?? "40", System.Globalization.CultureInfo.InvariantCulture);
-                return Task.FromResult(Json(new { Items = limit > 0 ? alphaItems.Take(limit).ToArray() : Array.Empty<EmbyItem>(), TotalRecordCount = alphaItems.Count }));
+                return Task.FromResult(Json(new
+                {
+                    Items = limit > 0 ? alphaItems.Skip(start).Take(limit).ToArray() : Array.Empty<EmbyItem>(),
+                    TotalRecordCount = total
+                }));
             };
             page?.Release();
             frame.Navigate(typeof(LibraryPage), new LibraryRequest
@@ -1009,6 +1021,32 @@ internal sealed partial class ShellNavigationProbe
             alphaBar.UpdateLayout();
             Require(alphaBar.LettersHeld.Count == alphaPrefixes.Length, "窄窗下字母条的字表变了");
             await SaveProbeScreenAsync("library-alpha-prefixes-760-screen.png");
+
+            // 2026-12-11：Emby 网页端点一格是**跳转**，不是筛选（listcontroller.js 的 trySelectValue：
+            // NameStartsWithOrGreater 数行后 scrollToIndex）。点「八」应只发 OrGreater 的计数、整库仍是
+            // 四十项，并真的滚到「八」那一组；如果哪天又把它改成 NameStartsWith 筛选，这里会红。
+            var beforeClick = fixture.Transport.Requests.Count;
+            var baButton = Descendants(alphaBar).OfType<Button>().Single(button => Equals(button.Content, "八"));
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(baButton)
+                .GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => fixture.Transport.Requests.Skip(beforeClick).Any(value =>
+                    Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=八", StringComparison.Ordinal))
+                && !alphaViewModel.Busy);
+            await LayoutAsync(page);
+            Require(alphaViewModel.AlphaPrefix is null && alphaViewModel.Cards.Count == alphaItems.Count,
+                $"Emby 点一格筛掉了别的条目（{alphaViewModel.AlphaPrefix}／{alphaViewModel.Cards.Count}）");
+            Require(alphaViewModel.Cards.Count > 8 && alphaViewModel.Cards[8].Item.Name.StartsWith('八'),
+                "Emby 的跳转落点没有落在「八」那一组");
+            Require(!fixture.Transport.Requests.Skip(beforeClick).Any(value =>
+                {
+                    var query = Uri.UnescapeDataString(value);
+                    return query.Contains("?NameStartsWith=", StringComparison.Ordinal)
+                        || query.Contains("&NameStartsWith=", StringComparison.Ordinal);
+                }),
+                "Emby 字母条发了精准筛选的 NameStartsWith；网页端那一格只做 OrGreater 跳转");
+            Require(Get<ScrollView>(page, "_scroll").VerticalOffset > 0, "Emby 点一格后没有滚动到目标行");
+            Require(alphaBar.CurrentLetter == "八", $"Emby 点过的字母没有亮（{alphaBar.CurrentLetter}）");
+            await SaveProbeScreenAsync("library-alpha-jump-760-screen.png");
         }
         finally
         {

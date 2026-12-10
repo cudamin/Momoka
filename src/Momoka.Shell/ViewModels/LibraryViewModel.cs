@@ -472,7 +472,9 @@ public sealed partial class LibraryViewModel : PageViewModel
         && Section != LibrarySection.Collections && !IsJellyfinNextUpPage && !IsServerPlaylistPage
         && (IsPlex ? PlexHasAlphabet : SupportsBrowseConditions) && _request?.IsSearch != true && IsNameSortInForce
         && (!IsJellyfin || JellyfinLibrary.HasAlphabetPicker(CollectionType, Section))
-        && !SortDescending && _total is > 30);
+        && !SortDescending
+        // 筛着的时候总数可能只剩几部，这一列必须留着：再点同一格是唯一的取消方式（Jellyfin 也这样）。
+        && (AlphaPrefix is not null || _total is > 30));
 
     /// <summary>
     /// 字母条这一列到底写什么。**空列表＝照旧写 #、A…Z**（Plex、Jellyfin、飞牛与还没问到的时候）。
@@ -496,6 +498,75 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>正在问的那一份，重复的页落定不再发第二趟。</summary>
     private string? _alphaLoading;
+
+    /// <summary>
+    /// 正在按哪个首字筛（Jellyfin 网页端 alphaPicker 的 <c>NameStartsWith</c>）。<c>null</c>＝不筛，
+    /// 那一列一格都不亮 —— 「默认不选中」就是这一格为空（2026-12-11 用户令）。
+    /// </summary>
+    internal string? AlphaPrefix { get; private set; }
+
+    /// <summary>
+    /// 点了一格字母，按当前平台各自网页端的口径走。Jellyfin 是**精准筛选**：
+    /// <c>alphaPicker.js</c> 的 <c>onAlphaPickerClick</c> 是 <c>(this._currentValue || '').toUpperCase()
+    /// === value.toUpperCase() ? this.value(null, true) : this.value(value, true)</c> —— 点同一格＝取消，
+    /// 点别的＝换成它；值写进查询的 <c>NameStartsWith</c>（<c>#</c> 写 <c>NameLessThan='A'</c>），列表整份
+    /// 重查。<c>updateControls</c> 的高亮也只读这个参数，所以滚到哪儿都不影响亮哪格。
+    /// <para>
+    /// Emby 不是这套：本机 4.10.1.0 的 <c>modules/tabbedview/listcontroller.js</c> 把点击交给
+    /// <c>trySelectValue</c>，用 <c>NameStartsWithOrGreater</c> 数行后 <c>scrollToIndex</c> —— 是跳转，
+    /// 不筛掉别的条目。所以这里只接管 Jellyfin，其余平台返回 false，调用方仍走
+    /// <see cref="JumpToAsync"/>。两条路径各按各自网页端，2026-12-11 用户令「复刻 emby 和 Jellyfin 各自
+    /// 的媒体库侧边栏筛选功能，点击结果和网页端一致」。
+    /// </para>
+    /// </summary>
+    /// <returns>这一页认不认这种筛法。Jellyfin 的库页与 list 页（<c>list.js</c>）认；Emby、Plex、飞牛
+    /// 与索引页（问 <c>/Genres</c>、<c>/Studios</c>）返回 false，调用方退回原来的滚动跳转。</returns>
+    internal bool ChooseAlphaPrefix(string letter)
+    {
+        if (!CanFilterByAlpha) return false;
+
+        var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;
+        if (string.Equals(next, AlphaPrefix, StringComparison.Ordinal)) return true;
+
+        AlphaPrefix = next;
+        OnPropertyChanged(nameof(AlphaPrefix));
+        OnPropertyChanged(nameof(AlphaVisibility));
+        ResultsReset?.Invoke();
+        Requery();
+
+        Log.Debug(Category, next is null ? "字母筛选：全部" : $"字母筛选：{next}");
+        return true;
+    }
+
+    /// <summary>
+    /// 换排序、翻方向或切分类时把字母筛选撤掉：那一列只在名称序里出现，筛还留着就成了一颗取消不了的
+    /// 筛选。Jellyfin 网页端换排序只把栏藏起来、查询里的 <c>NameStartsWith</c> 仍然生效，这里不学那
+    /// 一半 —— 藏起来的筛选没法取消。
+    /// </summary>
+    private void ClearAlphaPrefix()
+    {
+        if (AlphaPrefix is null) return;
+
+        AlphaPrefix = null;
+        OnPropertyChanged(nameof(AlphaPrefix));
+        OnPropertyChanged(nameof(AlphaVisibility));
+    }
+
+    /// <summary>
+    /// 哪几页能用 <c>NameStartsWith</c>／<c>NameLessThan</c> 筛：Jellyfin 的库页与 list 页。Emby 点一格
+    /// 是滚动跳转（见 <see cref="ChooseAlphaPrefix"/>）；Plex／飞牛各有自己的查询语言；收藏、主页某一排
+    /// 点进来的页与索引页也各有身份。这些页都不发筛选参数，继续走滚动跳转。
+    /// <para>
+    /// 判据挂在 <see cref="AlphaVisibility"/> 上：栏没画出来（不是名称序、页面上没有这一列）就没有可点的
+    /// 格子；Jellyfin list 页（<c>list.js</c>）也在这条里，它的查询对文件夹子项同样带
+    /// <c>NameStartsWith</c>。
+    /// </para>
+    /// </summary>
+    private bool CanFilterByAlpha => _active && IsJellyfin && (IsSectionLibrary || IsJellyfinListPage)
+        && !IsBrowseIndex && AlphaVisibility == Visibility.Visible;
+
+    /// <summary>Jellyfin 库页这一趟要带上的精准筛选；其它页面与平台为 <c>null</c>（不发这两个参数）。</summary>
+    private string? JellyfinAlpha => CanFilterByAlpha && AlphaPrefix is { Length: > 0 } prefix ? prefix : null;
 
     /// <summary>
     /// Jellyfin's name sort carries a year tie-breaker (<c>SortName,ProductionYear</c>) and the mixed
@@ -601,9 +672,15 @@ public sealed partial class LibraryViewModel : PageViewModel
         _ = LoadAlphaLettersAsync(scope, source, key, token);
     }
 
-    /// <summary>把「这一份查询是不是同一份」压成一个串：排序、作用域与筛选都在里面，翻页参数不在。</summary>
+    /// <summary>
+    /// 把「这一份查询是不是同一份」压成一个串：排序、作用域与筛选都在里面，翻页参数不在。
+    /// <para>
+    /// **字母筛选本身不在内**：那一列写的是整库的首字，点 阿 之后不该只剩「阿」一格 ——
+    /// 网页端 <c>getPrefixes</c> 也把 <c>NameStartsWith</c>／<c>NameLessThan</c> 一并抹掉。
+    /// </para>
+    /// </summary>
     private static string AlphaKeyOf(ItemQuery source) => string.Join('&', source.ToParameters()
-        .Where(pair => pair.Key is not ("StartIndex" or "Limit" or "Fields"))
+        .Where(pair => pair.Key is not ("StartIndex" or "Limit" or "Fields" or "NameStartsWith" or "NameLessThan"))
         .Select(pair => $"{pair.Key}={pair.Value}"));
 
     private void PublishAlphaLetters(IReadOnlyList<string> letters)
@@ -1116,6 +1193,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         _request.LoadedCount = 0;
         ResetFnNasFilters();
         ResetPlex();
+        // 分类签换了，Jellyfin 网页端也是一个标签一份独立查询；筛还留着就会带进另一页。
+        ClearAlphaPrefix();
         RestoreSort();
         RestoreFilters();
         RestoreDisplay();
@@ -2700,6 +2779,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (key == SortKey && option.DescendingByDefault == SortDescending) return;
 
         SortKey = key;
+        // 换了排序，字母筛选就不再有落点（那一列只在名称序里）；留着它就成了取消不了的筛选。
+        ClearAlphaPrefix();
         ShowSort(option.Label, option.DescendingByDefault);
         RememberSort();
         ResultsReset?.Invoke();
@@ -3271,6 +3352,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     partial void OnSortDescendingChanged(bool value)
     {
         if (_syncingDirection) return;
+        // 降序时这一列不显示（见 AlphaVisibility），筛还留着就取消不了。
+        if (value) ClearAlphaPrefix();
         if (IsPlexSection && value && PlexType?.Sorts.Any(sort => sort.Key == SortKey && sort.DescKey.Length > 0) != true)
         {
             ShowSort(SortLabel, false);
@@ -3639,6 +3722,16 @@ public sealed partial class LibraryViewModel : PageViewModel
     private ItemQuery? BuildRangeQuery(int start, int limit)
     {
         var query = BuildQueryCore(start, limit);
+
+        // Jellyfin 的字母精准筛选（alphaPicker 的 NameStartsWith／NameLessThan）：只加在 Jellyfin 库页与
+        // list 页那一份查询上，分页与计数都带着它，所以「点 B 只剩 B 开头的」在第二页之后也成立。
+        // `#` 那一格照网页端写 NameLessThan='A'（movies.js / list.js 的 if (newValue === '#') 分支）。
+        if (query is not null && JellyfinAlpha is { Length: > 0 } prefix)
+        {
+            if (prefix == "#") query.NameBefore = "A";
+            else query.NamePrefix = prefix;
+        }
+
         if (query is not null) query.FnNasFilters = IsFnNas ? _fnNasFilters.Clone() : null;
         if (query is not null && IsPlexSection && (PlexCatalog?.Types.Count > 0 || _plexFilters.HasConditions))
         {

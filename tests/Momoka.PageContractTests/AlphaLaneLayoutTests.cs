@@ -59,7 +59,7 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("RefreshWallMetrics();", source);
             // 三个入口都要接上：栏显隐、Attach 收尾（连同这一列的字）、栏自己太矮收起／恢复。
             Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();", source);
-            Assert.Contains("ApplyAlphaResize();\n        Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", source);
+            Assert.Contains("ApplyAlphaResize();\n        Alpha.SetLetters(ViewModel.AlphaLetters);", source);
             Assert.Contains("Alpha.SizeChanged += (_, _) => ApplyAlphaResize();", source);
         });
 
@@ -116,9 +116,13 @@ internal static class AlphaLaneLayoutTests
             // `setPrefixes` 第一句 `27 < prefixes.length && (prefixes.length = 27)`；竖排那一行的
             // `hiddenScrollY` 把纵向滚动关掉（2026-12-11 用户实测「网页端滚不了」）。上一版既压过字号
             // 又套过可滚的 ScrollViewer，都是望文生义：类名里有 scrollY 不等于滚得动。
-            var scroller = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Scroller");
-            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollMode"));
-            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
+            var letters = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Letters");
+            Assert.Equal("StackPanel", letters.Name.LocalName);
+            // 垂直居中：网页端 `.alphaPicker-fixed` 的 `justify-content:center`（2026-12-11 用户令）。
+            Assert.Equal("Center", (string?)letters.Attribute("VerticalAlignment"));
+            Assert.True(bar.Descendants().All(element => element.Name.LocalName != "ScrollViewer"),
+                "这一列不该再有滚动器：网页端 hiddenScrollY 下滚不动，我们也不滚");
+
             Assert.Contains("private const int MaxRows = 27;", code);
             Assert.Contains("if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];", code);
             Assert.Contains("private const double MinStripHeight = 3 * RowHeight;", code);
@@ -130,7 +134,8 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("GetAlphaPrefixesAsync", viewModel);
             var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
             Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);", page);
-            Assert.Contains("Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", page);
+            Assert.Contains("Alpha.SetLetters(ViewModel.AlphaLetters);", page);
+            Assert.Contains("Alpha.SetCurrent(ViewModel.AlphaPrefix);\n        NavigationTiming.Mark(\"attach-end\");", page);
         });
 
         Test("切排序再切回标题：字表原样留着，不回落成 # A…Z", () =>
@@ -154,6 +159,49 @@ internal static class AlphaLaneLayoutTests
                 + "            return;\n"
                 + "        }",
                 body);
+        });
+
+        Test("字母条各自照网页端：Jellyfin 精准筛选、Emby 跳转，不跟滚动", () =>
+        {
+            // 2026-12-11 用户令「复刻 emby 和 Jellyfin 各自的媒体库侧边栏筛选功能，点击结果和网页端一致」。
+            // 两边不是同一套：
+            //  - Jellyfin Web 10.10.7（src/components/alphaPicker/alphaPicker.js、src/controllers/movies/movies.js、
+            //    src/controllers/list.js）：点一格把 NameStartsWith（`#` 写 NameLessThan='A'）写进查询，整份重查；
+            //    点同一格取消（onAlphaPickerClick 的三元）；高亮只读这个参数。
+            //  - Emby 4.10.1.0（web/modules/tabbedview/listcontroller.js、web/modules/alphapicker/alphapicker.js）：
+            //    点一格交给 trySelectValue，用 NameStartsWithOrGreater 数行后 scrollToIndex，是跳转不是筛选。
+            var query = Read("src/Momoka.Core/Emby/ItemQuery.cs");
+            Assert.Contains("public string? NamePrefix { get; set; }", query);
+            Assert.Contains("parameters.Add((\"NameStartsWith\", NamePrefix!.Trim()))", query);
+            Assert.Contains("public string? NameBefore { get; set; }", query);
+            Assert.Contains("parameters.Add((\"NameLessThan\", NameBefore!.Trim()))", query);
+            Assert.DoesNotContain("PreferRootItems", query);
+
+            var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
+            Assert.Contains("internal bool ChooseAlphaPrefix(string letter)", viewModel);
+            // 点同一格＝取消，点别的＝换成它（onAlphaPickerClick 的三元）。
+            Assert.Contains("var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;", viewModel);
+            // 只有 Jellyfin 走精准筛选；Emby 与 Plex 仍交给调用方的 JumpToAsync。
+            Assert.Contains("private bool CanFilterByAlpha => _active && IsJellyfin", viewModel);
+            // `#` 那一格照网页端写 NameLessThan='A'；其余字母写 NameStartsWith。
+            Assert.Contains("if (prefix == \"#\") query.NameBefore = \"A\";", viewModel);
+            Assert.Contains("else query.NamePrefix = prefix;", viewModel);
+            // 筛着的时候总数可能只剩几部，这一列要留着，否则取消不掉。
+            Assert.Contains("(AlphaPrefix is not null || _total is > 30)", viewModel);
+            // 换排序、切分类撤掉筛选（藏起来的筛选没法取消；见 ClearAlphaPrefix 的说明）。
+            Assert.Contains("ClearAlphaPrefix();", viewModel);
+
+            var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("if (ViewModel.ChooseAlphaPrefix(letter)) return;", page);
+            Assert.Contains("if (await ViewModel.JumpToAsync(letter).ConfigureAwait(true) is not { } jump) return;", page);
+            Assert.Contains("Alpha.SetCurrent(ViewModel.AlphaPrefix);", page);
+            Assert.DoesNotContain("SyncAlphaFromScroll", page);
+            Assert.DoesNotContain("SyncAlphaFromScroll", Read("src/Momoka.Shell/Views/LibraryPage.Anchor.cs"));
+
+            // 前缀列表不受筛选影响：Emby 点过一格之后整列首字仍在（getPrefixes 也会抹掉这两个参数）。
+            var prefixes = Read("src/Momoka.Core/Emby/EmbyClient.Prefixes.cs");
+            Assert.Contains("\"NameStartsWith\"", prefixes);
+            Assert.Contains("\"NameLessThan\"", prefixes);
         });
     }
 

@@ -10,6 +10,8 @@
   - **不缩字、不滚**：竖排那一行虽然带 `scrollY hiddenScrollY`，`hiddenScrollY` 把纵向滚动关掉了
     （用户 2026-12-11 实测「网页端滚不了」）。放不下就裁，和截断同一套规则。上一版给它套了可滚的
     ScrollViewer，那是按类名望文生义，源码里的净效果是 hidden。
+  - **垂直居中**：网页端 `.alphaPicker-fixed` 是 `justify-content:center`，整列落在可见高度中间。
+    2026-12-11 用户令「选择栏要居中」，所以下面是一个居中的 StackPanel，不是撑满的滚动器。
   - 样式照 alphapicker.css：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height: 1.4em`、字重 600；
     `.alphaPickerRow-vertical` 字号 clamp(80%, 1rem, 82%)。这里落成 28 宽、18 高的行、13 的字
     （28 是改前那条栏杆的宽度，用户调好的左 10／右 18 因此不用动）。
@@ -61,7 +63,9 @@
 
     <Grid x:Name="Root">
         <!-- 覆盖在网格右缘之上，不占布局位置（对应 alphaPicker-fixed 的 position:fixed）。字列在代码里建
-             （见 .xaml.cs）。Border 现在只是量取与对齐的锚点，不画任何东西：网页端就没有底板。 -->
+             （见 .xaml.cs）。Border 只是量取与对齐的锚点，不画任何东西：网页端就没有底板。
+             字列垂直居中：网页端 `.alphaPicker-fixed` 的 `justify-content:center` 就是这一条
+             （2026-12-11 用户令「选择栏要居中」；上一版是上下撑满、从顶部开始排）。 -->
         <Border
             x:Name="Rail"
             Background="Transparent"
@@ -69,17 +73,13 @@
             Margin="0,4,2,4"
             Padding="0,5"
             VerticalAlignment="Stretch">
-            <!-- 滚动模式 Disabled：内容超出就被裁掉、拖不动，正是 `hiddenScrollY` 的净效果。
-                 留着 ScrollViewer 是因为它负责裁剪 —— WinUI 的 Grid/Border 默认不裁子孙。 -->
-            <ScrollViewer
-                x:Name="Scroller"
-                HorizontalScrollBarVisibility="Disabled"
-                HorizontalScrollMode="Disabled"
+            <StackPanel
+                x:Name="Letters"
                 IsTabStop="False"
-                VerticalScrollBarVisibility="Disabled"
-                VerticalScrollMode="Disabled">
-                <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
-            </ScrollViewer>
+                Spacing="0"
+                TabFocusNavigation="Once"
+                VerticalAlignment="Center"
+                XYFocusKeyboardNavigation="Enabled" />
         </Border>
     </Grid>
 </UserControl>

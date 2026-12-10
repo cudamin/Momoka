@@ -61,8 +61,10 @@ internal static class KeyboardFocusNavigationTests
             Assert.Equal("False", (string?)Named(xaml, "Letters").Attribute("IsTabStop"));
 
             var code = ReadSource("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
-            Assert.Contains("TabFocusNavigation = KeyboardNavigationMode.Once", code);
-            Assert.Contains("XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled", code);
+            // 这两个属性 2026-12-11 随「居中」搬到了 XAML 上：那一列现在是 markup 里的 StackPanel
+            // （原先由代码 new 出来），键盘漫游的约定没变。
+            Assert.Equal("Once", (string?)Named(xaml, "Letters").Attribute("TabFocusNavigation"));
+            Assert.Equal("Enabled", (string?)Named(xaml, "Letters").Attribute("XYFocusKeyboardNavigation"));
             // 一列只留一个 Tab 停靠：字表长短由服务器定（Emby 上是首字，上限 27 格），
             // 停靠点仍是「画出来的第一个按钮」，不是写死的第 0 个字母。
             Assert.Contains("IsTabStop = false", code);
