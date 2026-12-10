@@ -18388,3 +18388,25 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **证据边界。** B 站网页端仅做 CSS linear 动画与 requestAnimationFrame 的只读对照，未做同条件像素级对比；实屏结果证明匿名素材在本机当前显示节拍下连续移动，不宣称所有设备或所有桌面环境与网页端完全等同。
 - **合并。** 来源提交 `5dc63b2` 以 `--no-ff` 无冲突合入本地 `master`，合并提交 `279e19f`，双亲为 `6a8caa0` 与 `5dc63b2`，完整 Git 文件树与来源提交相同。按用户要求快速合并，主树全量 Release 构建尝试中断，未取得通过结果；未重跑产品测试或播放探针。统一交付待验范围见台账 221；本次未推送、未发布。
 - **证据与清理。** 分支实屏原始帧、失败尝试与测试日志等 2757 个文件已归档至主树 `artifacts/danmaku-fluid-merge-20261208/`，逐文件校对大小与 SHA-256，清单为 `manifest.json`。临时分支已删除；原工作树仍为当前聊天的检出目录，保留登记并分离到 `5dc63b2`。无属于本工作树的桌面快捷方式，未改主快捷方式。
+
+## 2026-12-10 内嵌控制台信息条去蓝底与列表行去白卡片（批次 237）
+
+- **用户令与复现。** 用户附控制台截图，令「去掉这个地方的蓝色卡片」，并说明「去掉重叠的白色卡片（其他网页内嵌的页面也有）」。两种现象都在本机匿名复现：Emby 的 `.infoBanner` 被 Momoka 映射成 `--momoka-info-soft`，实测 `rgb(23, 39, 58)` 与截图同值；列表行悬停时 Momoka 自己那档 13.7% 白与网页 `.listItem-content-bg::before` 的正文色 20% 叠成 31% 白，且 `::before` 外扩 4.62px，越过行界压住相邻两行；键盘聚焦时网页把 `--focus-background-*`（Emby 原值纯白）压到 90%，整行成白板、文字亮度归零。
+- **改动。** `EmbyWebConsole.SkinCommon.cs` 共用基座三处：信息条底改取 `--momoka-card-bg`（警告条仍走警告色，`.infoBannerIcon` 留着语义）；列表行收掉 `::before` 悬停白底与 `--focus-background-*` 白板，焦点改用 `--momoka-overlay-pressed` 并清阴影；变量表补 `--focus-background-hue/saturation/lightness`（取画布色）与 `--focus-text-color-lightness`（取正文亮度）。Emby 与 Jellyfin 共用同一份基座，其他内嵌页面一并生效。
+- **匿名浏览器证据。** 用生产 CSS（从 `SkinCommon`／`NativeSkin` 的原始字符串取文本）加网页上游那几条规则搭离线页，Edge 无头 + CDP 强制 `:hover` / `:focus-visible` 取色并截图，改前／改后各三态：`artifacts/console-surface/`（`before-*.png`、`after-*.png`、`measure.json`、`shot.mjs`）。改后信息条 `rgba(255,255,255,0.05)`、悬停 13.7% 单档、聚焦 21.6% 中性档且文字保持 `rgb(246,246,246)`。这是匿名复现页，不是真实 Emby 控制台截图。
+- **测试。** `Momoka.Tests` Release 构建 0 警告 0 错误，主测试 5832/5832、0 失败 0 跳过（新增三条契约用例，首跑有一条因选择器带逗号写错而失败，修正后复跑全绿）。首跑失败日志保留在 `artifacts/console-surface-tests.log` 的追加历史之外未覆盖，修正后同一文件为全绿结果。
+- **质量闸门 1。** `tools/quality.ps1` 7/9：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）与 Git 变更全过；「编译（Release）」红在 `tests/Momoka.DashboardNavigation.Tests` 编译抽取出来的 `DashboardPage.xaml.cs` 回调区间时缺 `CoreWebView2ProcessFailedEventArgs`，「架构依赖」按规则未执行。该红由本树 HEAD `1cd498b`（内嵌控制台接住浏览器进程失败）引入，本批只改 Core 皮肤与其契约测试，未触碰该页；主树 `C:/Users/89400/Momoka` 同在 `1cd498b`，同一份 csproj，因此这是全方案既有红，不是本次回归。修法需给该测试项目补 WebView2 引用或收窄它抽取的区间，属另一条逻辑变更，留给用户决定。
+
+- **未验。** 本机到 `172.17.0.2:8096` 与公网 `8096` 均超时，真实控制台无法打开；`Momoka.ServerSettingsTabs.Tests` 的浏览器 DOM 夹具依赖 Playwright，本机未安装，未运行。真实服务器上的两块信息条与各页列表悬停／键盘焦点留给统一交付。未推送。已按 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台皮肤'` 发布本树桌面体验件（552 文件／200.4 MB，验证通过，不计入闸门 3），桌面快捷方式「控制台皮肤」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，主树 `Momoka.lnk` 未动。
+
+## 2026-12-10 内嵌控制台信息条去卡片与列表行卡片左右外扩（批次 239）
+
+- **用户令与复现（原编号 238，与封面圆角批次重号，合入 master 时改为 239）。** 用户附三张截图，令两条：版本／端口／地址那一块「参考网页去掉卡片」；列表行「卡片左边的范围不对，参考网页端修改」。先核对来源：`Ui.Theme=emby-dark`、`AppearanceMode=dark`，且浅色那张的页面底色 `#F8F8FA`、卡片纯白、绿 `#52B54B`、图标正圆 `#E8E8EA`、行卡片 `#CCCCCC`（纯黑 20% 压纯白）—— 全部对不上 Momoka 浅色档（窗口 `#F1F3F6`、悬停黑 9.8%、图标色跟正文），用户也确认那是 Edge 里打开的网页端；深色那张的底色 `#0C1116`、卡片 `#383C40`（白 13.7% 叠 `#181D22`）、图标方块 `#1C252E` 逐像素对上 `--momoka-canvas`、`--momoka-overlay-hover` 与 `--momoka-surface-alt`，即 Momoka 控制台。
+- **根因。** 从内嵌控制台缓存的 Emby 4.10.1.0 主题样式表读到网页自己的悬停几何：`.listItem-hoverable:hover .listItem-content::before` 是 `top:0`／`bottom:0` 加 `left/right:-.6em`（14px 字号下左右各 8.4px，与用户截图里卡片比图标左缘多出的 9px 对得上）。上一批只把底色染在行内盒子上，卡片左右各少 .6em，左边就比网页窄一截。信息条那块：网页 `.infoBanner` 铺的是 `--card-background`，在 `paperList` 里等于容器自己的面色，Momoka 再叠一层 `--momoka-card-bg` 加描边就是卡里嵌卡。
+- **改动。** `EmbyWebConsole.SkinCommon.cs` 共用基座两处：悬停与焦点的底色改铺在 `::before` 上、取网页那组几何（左右 -.6em、上下 0），行内盒子保持透明，网页那两层（悬停正文色 20%、焦点白板）继续收掉；`.infoBanner`／`.betaInfoBanner` 撤掉底色、描边与圆角，内容（版本号、端口、两个访问地址、连接帮助按钮）全留，警告条仍走警告色。Emby 与 Jellyfin 共用这一份。
+- **匿名浏览器证据。** 生产 CSS 改造前后两份（后者取自 `git show HEAD:`）+ 网页上游那几条规则搭离线页，Edge 无头 + CDP 强制 `:hover`／`:focus-visible`：改前悬停卡片 `x=48..719`（左缘正是图标方块左缘）、信息条 `rgba(255, 255, 255, 0.05)` 带描边；改后悬停卡片 `x=40..727`（左右各外扩 8px，与网页 9px 同档）、信息条 `rgba(0, 0, 0, 0)`，聚焦 `21.6%` 中性档且上下不越行界。证据在 `artifacts/console-card/`（`before-hover.png`、`after-hover.png`、`after-focus.png`、`after-idle.png`、`measure.json`、`shot.mjs`）。
+- **测试。** `Momoka.Tests` Release 构建 0 警告 0 错误；主测试 **5832/5832**、0 失败 0 跳过（21:16:20–21:19:36）。两条契约用例改写：信息条无底色／无描边且内容与警告档保留；悬停与焦点铺在 `::before`、左右 -.6em／上下 0、行内盒子透明。
+- **并发占位。** 前三次主测试各有 16 条自检用例报「已有当前用户的自检运行中」：另一工作树 `master-ec71d10c` 的探针在本机连续开跑（`logs/shell-probe-20261210-125102*`、`130653*`、`131000*`、`131357*`），自检互斥锁被占。等到 21:16 的空窗后重跑才全绿；这 16 条不是本次改动引起，日志中对应的 `build` 与其余用例均为通过。
+- **质量闸门 1。** `tools/quality.ps1` **7/9**：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）、Git 变更全过；「编译（Release）」仍红在 `tests/Momoka.DashboardNavigation.Tests` 抽取编译 `DashboardPage.xaml.cs` 时缺 `CoreWebView2ProcessFailedEventArgs`（本树 HEAD `1cd498b` 引入，与本批路径无关），「架构依赖」按规则未执行。与批次 237 同一份既有红。
+- **发布。** 已按 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台卡片范围'` 发布本树体验件（552 文件／200.4 MB，桌面体验验证通过，不计入闸门 3），快捷方式「控制台卡片范围」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；主树 `Momoka.lnk` 与另一工作树（`master-ec71d10c`）里正在跑的探针件未动。
+- **未验。** 真实控制台仍未在 Momoka 里打开核对（`192.168.31.230:8896` 是 Emby 4.10.1.0，可达；`8096` 实为 Jellyfin 10.10.7；但用真实账号截图未获授权）。实机悬停／聚焦与信息条留给统一交付。

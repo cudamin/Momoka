@@ -40,10 +40,38 @@ internal static class ServerSettingsTests
         RegisterMatch();
         RegisterRequest();
         RegisterHideDrawerScript();
+        RegisterConsoleSurfaces();
     }
 
     private static string Labels(IEnumerable<ServerSettingsMenuEntry> entries) =>
         string.Join(",", entries.Select(entry => entry.Label));
+
+    /// <summary>从皮肤脚本里切出一条规则的正文；皮肤 CSS 已经 JSON 转义，按规则头到第一个右括号取。</summary>
+    private static string Rule(string script, string header)
+    {
+        var start = script.IndexOf(header, StringComparison.Ordinal);
+        Assert.True(start >= 0, "找不到规则：" + header);
+        var end = script.IndexOf('}', start);
+        Assert.True(end > start, "规则没有收尾：" + header);
+        return script[start..end];
+    }
+
+    /// <summary>
+    /// 同 <see cref="Rule"/>，但取最后一次出现的那条：同一组选择器可能先作为上一条规则的中段被复述
+    /// （例如几何那条把 <c>:focus-visible</c> 的选择器也列了一遍），从头找会落到上一条里。
+    /// </summary>
+    private static string RuleLast(string script, string header)
+    {
+        var start = script.LastIndexOf(header, StringComparison.Ordinal);
+        Assert.True(start >= 0, "找不到规则：" + header);
+        var end = script.IndexOf('}', start);
+        Assert.True(end > start, "规则没有收尾：" + header);
+        return script[start..end];
+    }
+
+    /// <summary>变量表里的数字写法，与 <c>SkinVariables</c> 一致。</summary>
+    private static string Num(double value) =>
+        Math.Round(value, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>不透明色的 CSS 写法，与皮肤变量表一致。</summary>
     private static string Hex(ThemeColor color) => $"#{color.R:X2}{color.G:X2}{color.B:X2}";
@@ -487,6 +515,72 @@ internal static class ServerSettingsTests
                     Assert.Contains("\"--momoka-canvas-hue\":", script, label + " 缺画布 HSL 别名");
                     Assert.Contains("\"--theme-primary-color-hue\":", script, label + " 缺 HSL 强调色变量");
                 }
+            }
+        });
+    }
+
+    /// <summary>
+    /// 2026-12-10 的两组用户令：控制台里那两块蓝底信息条先不染蓝、后干脆不套卡片（内容照留）；列表行在
+    /// 悬停／聚焦时不再叠出白色卡片，卡片范围又要和网页端对齐（左右各外扩 .6em、上下贴着行）。两条都落在
+    /// 共用基座里，Emby 与 Jellyfin 共用同一份。
+    /// </summary>
+    private static void RegisterConsoleSurfaces()
+    {
+        Test("服务器控制台：信息条不套卡片，内容、图标与警告档都留着", () =>
+        {
+            var emby = EmbyWebConsole.NativeSkinScript(UiThemes.Default.Colors);
+            var banner = Rule(emby, ".infoBanner, .betaInfoBanner {");
+            Assert.Contains("background-color: transparent !important;", banner, "信息条不再自带卡片底");
+            Assert.Contains("border: 0 !important;", banner, "也不留那道描边");
+            Assert.DoesNotContain("--momoka-info-soft", banner, "信息条不染蓝");
+            Assert.DoesNotContain("--momoka-card-bg", banner, "卡片层也不再铺，否则是卡里嵌卡");
+            Assert.DoesNotContain("display: none", banner, "只去卡片，不隐藏内容");
+            // 警告条继续走警告色：它是「有事要处理」，不是信息。
+            var warning = Rule(emby, ".warningBanner {");
+            Assert.Contains("background-color: var(--momoka-warning-soft) !important;", warning);
+            Assert.Contains(".infoBannerIcon", emby, "信息图标保留，语义留在图标上");
+            Assert.Contains(".serverUpToDateCheckIcon", emby, "「已是最新版本」那颗勾也留着");
+        });
+
+        Test("服务器控制台：列表行悬停/焦点照网页铺在 ::before 上，左右各外扩 .6em", () =>
+        {
+            foreach (var (script, label) in new[]
+            {
+                (EmbyWebConsole.NativeSkinScript(UiThemes.Default.Colors), "Emby"),
+                (EmbyWebConsole.JellyfinNativeSkinScript(UiThemes.Default.Colors), "Jellyfin")
+            })
+            {
+                // 网页给 .listItem-content::before 的几何是 top:0／bottom:0 加 left/right:-.6em：
+                // 只在行内左右外扩，上下贴着行。行内盒子自己着色的话卡片左右各少 .6em，左边比网页窄一截。
+                var hover = Rule(script, ".listItem-hoverable:hover .listItem-content::before,");
+                Assert.Contains("top: 0 !important;", hover, label + " 悬停层上下贴着行");
+                Assert.Contains("bottom: 0 !important;", hover, label + " 悬停层不越过行界");
+                Assert.Contains("left: -.6em !important;", hover, label + " 左边跟网页一样外扩 .6em");
+                Assert.Contains("right: -.6em !important;", hover, label + " 右边同样外扩");
+                Assert.Contains("border-radius: .6em !important;", hover, label + " 圆角取同一档");
+                Assert.Contains("background-color: var(--momoka-overlay-hover) !important;", hover, label + " 悬停走 Momoka 自己那档");
+                var focus = RuleLast(script, ".listItem:focus-visible .listItem-content::before,");
+                Assert.Contains("background-color: var(--momoka-overlay-pressed) !important;", focus, label + " 焦点改用中性按下档");
+                // 行内盒子必须保持透明，否则网页那条 !important 的焦点底色会把白板铺回来。
+                var body = Rule(script, ".listItem-hoverable:hover .listItem-content,");
+                Assert.Contains("background-color: transparent !important;", body, label + " 行内盒子不再自己着色");
+                Assert.DoesNotContain("--momoka-overlay", body, label + " 底色只落在 ::before 上");
+            }
+        });
+
+        Test("服务器控制台：网页的纯白焦点底色换成画布色", () =>
+        {
+            foreach (var theme in UiThemes.All.Append(UiThemes.System(dark: false)))
+            {
+                var script = EmbyWebConsole.NativeSkinScript(new WebConsoleSkinOptions(theme));
+                var label = theme.Name;
+                var canvas = theme.Colors.Window.ToHsl();
+                Assert.Contains("\"--focus-background-hue\":\"" + Num(canvas.Hue) + "\"", script, label + " 焦点底色跟画布色相");
+                Assert.Contains("\"--focus-background-lightness\":\"" + Num(canvas.Lightness) + "%\"", script, label + " 焦点底色跟画布亮度");
+                Assert.Contains("\"--focus-text-color-lightness\":\""
+                    + Num(theme.Colors.Text.ToHsl().Lightness) + "%\"", script, label + " 焦点字色跟正文");
+                // Emby 原值就是纯白，留着的话深色卡片上仍是一块白板。
+                Assert.DoesNotContain("\"--focus-background-lightness\":\"100%\"", script, label + " 焦点底色仍是纯白");
             }
         });
     }

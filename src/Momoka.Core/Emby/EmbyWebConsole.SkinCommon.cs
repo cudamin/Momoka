@@ -135,7 +135,15 @@ public static partial class EmbyWebConsole
             ["--theme-accent-text-color-darkbg"] = accentCss,
             ["--theme-accent-text-color-lightbg"] = accentCss,
             ["--theme-accent-text-color-darkbg-alt"] = accentCss,
-            ["--theme-accent-text-color-lightbg-alt"] = accentCss
+            ["--theme-accent-text-color-lightbg-alt"] = accentCss,
+
+            // Emby 把键盘焦点那块底写成纯白（自己页面里是 --focus-background-hue:0、saturation:0%、
+            // lightness:100%，再压到 .9），深色卡片上就是一整块白板，还越过行界盖住上下两行。这里换成
+            // 画布色与正文亮度：焦点那一档不再自带底色，反馈交给 BaseSkinCss 第 10 节那层中性叠层。
+            ["--focus-background-hue"] = Number(background.Hue),
+            ["--focus-background-saturation"] = Number(background.Saturation) + "%",
+            ["--focus-background-lightness"] = Number(background.Lightness) + "%",
+            ["--focus-text-color-lightness"] = Number(ink.Lightness) + "%"
         };
     }
 
@@ -740,9 +748,52 @@ public static partial class EmbyWebConsole
           border: 0 !important;
           border-radius: 8px !important;
         }
-        .listItem-hoverable:hover .listItem-content,
-        .listItem-hoverable:hover .listItem-content-bg {
+        /* 悬停与焦点照网页自己那组几何铺：网页给 .listItem-content::before 的是
+           top:0／bottom:0 加 left/right:-.6em（值取自内嵌控制台缓存到的主题样式表）—— 只在行内左右
+           各外扩 .6em，上下贴着行。它另给 .listItem-content-bg::before 铺正文色 20%，那层是四周外扩的，
+           会越过行界压住上下两行（用户令 2026-12-10「去掉重叠的白色卡片」）。这里统一取前者的几何，
+           底色铺在这个伪元素上，行内盒子自己不再着色 —— 只染盒子的话卡片左右各少 .6em，左边比网页窄
+           一截（用户令 2026-12-10「这卡片左边的范围不对，参考网页端修改」）。
+           网页那两层（悬停正文色 20%、焦点 --focus-background-* 白板）仍然一并收掉。 */
+        .listItem-hoverable:hover .listItem-content::before,
+        .listItem-hoverable:hover .listItem-content-bg::before,
+        .listItem:focus-visible .listItem-content::before,
+        .listItem:focus-visible .listItem-content-bg::before,
+        .listItem-tv:focus .listItem-content::before,
+        .listItem-tv:focus .listItem-content-bg::before {
+          content: "" !important;
+          position: absolute !important;
+          top: 0 !important;
+          bottom: 0 !important;
+          left: -.6em !important;
+          right: -.6em !important;
+          border: 0 !important;
+          border-radius: .6em !important;
           background-color: var(--momoka-overlay-hover) !important;
+          box-shadow: none !important;
+          z-index: -1 !important;
+        }
+        .listItem:focus-visible .listItem-content::before,
+        .listItem:focus-visible .listItem-content-bg::before,
+        .listItem-tv:focus .listItem-content::before,
+        .listItem-tv:focus .listItem-content-bg::before {
+          background-color: var(--momoka-overlay-pressed) !important;
+        }
+        /* 行内盒子本身保持透明，否则网页那条 !important 的焦点底色会把白板又铺回来。 */
+        .listItem-hoverable:hover .listItem-content,
+        .listItem-hoverable:hover .listItem-content-bg,
+        .listItem:focus-visible .listItem-content,
+        .listItem:focus-visible .listItem-content-bg,
+        .listItem-tv:focus .listItem-content,
+        .listItem-tv:focus .listItem-content-bg {
+          background-color: transparent !important;
+          box-shadow: none !important;
+        }
+        .listItem-hoverable:hover .listItem-content-bg::after,
+        .listItem:focus-visible .listItem-content-bg::after,
+        .listItem-tv:focus .listItem-content-bg::after {
+          background-color: transparent !important;
+          box-shadow: none !important;
         }
         .listItemImageContainer, .defaultCardBackground {
           background-color: var(--momoka-surface-alt) !important;
@@ -777,14 +828,25 @@ public static partial class EmbyWebConsole
         }
 
         /* ---- 11. 信息条、进度与滑块 ---- */
-        .infoBanner, .warningBanner, .betaInfoBanner {
-          background-color: var(--momoka-info-soft) !important;
+        /* 信息条不套卡片（用户令 2026-12-10「参考网页去掉卡片」）：网页给 .infoBanner 铺的是
+           --card-background，在 paperList 里就是容器自己的面色，所以它读起来是「卡片里的一段字」；
+           Momoka 再给它一层 --momoka-card-bg 加一道描边，等于卡片里又嵌一张卡。底色、描边、圆角全撤，
+           内容（版本号、端口、两个访问地址、连接帮助按钮）一个不删，语义留在图标上。
+           警告条仍走警告色 —— 它是「有事要处理」，不是信息。 */
+        .infoBanner, .betaInfoBanner {
+          background-color: transparent !important;
+          border: 0 !important;
+          border-radius: 0 !important;
+          color: var(--momoka-text) !important;
+          box-shadow: none !important;
+        }
+        .warningBanner {
+          background-color: var(--momoka-warning-soft) !important;
           border: 1px solid var(--momoka-control-stroke) !important;
           border-radius: 8px !important;
           color: var(--momoka-text) !important;
           box-shadow: none !important;
         }
-        .warningBanner { background-color: var(--momoka-warning-soft) !important; }
         .infoBannerIcon { color: var(--momoka-info) !important; }
         .warningBannerIcon { color: var(--momoka-warning) !important; }
         .serverUpToDateCheckIcon { color: var(--momoka-accent) !important; }
