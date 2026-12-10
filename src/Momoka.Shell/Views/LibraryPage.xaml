@@ -1136,13 +1136,13 @@
             <!-- 字母跳转条：只在按名称排序且有足够条目时出现（对应 Emby 的 enableAlphaPicker +
                  总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。
                  它浮在结果区右缘、不占列（滚动条仍在最右边）：封面让位靠卡片墙的右内边距
-                 （LibraryPage.ApplyAlphaResize）。外边距 18 是量出来的，不是拍的 —— 栏杆自带 2 的
-                 右边距（见 AlphaBar.xaml 的 Rail Margin），18 + 2 = 20 才是栏到滚动器右沿那 20 像素；
-                 2026-12-10 用户令「左侧空档 10、右侧空档 20」。 -->
+                 （LibraryPage.ApplyAlphaResize）。外边距 16 是量出来的，不是拍的 —— 栏杆自带 2 的
+                 右边距（见 AlphaBar.xaml 的 Rail Margin），16 + 2 = 18 才是栏到滚动器右沿那 18 像素；
+                 2026-12-10 用户令「左侧空档 10、右侧空档 18」。 -->
             <local:AlphaBar
                 x:Name="Alpha"
                 Grid.Row="2"
-                Margin="0,0,18,0"
+                Margin="0,0,16,0"
                 JumpRequested="OnAlphaJump"
                 Visibility="{x:Bind ViewModel.AlphaVisibility, Mode=OneWay}" />
         </Grid>
