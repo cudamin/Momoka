@@ -127,7 +127,7 @@ if (-not $dotnet) {
     throw "找不到能满足 global.json 的 dotnet SDK（试过：$($dotnetCandidates -join '、')）。请安装 .NET 10 SDK，或用 -DotnetPath 指定 dotnet.exe。"
 }
 
-# 着色器文件（2026-09-03 起）和 libmpv 唯一那个非系统依赖 vulkan-1.dll（2026-09-04 起）都在仓库里，
+# 着色器文件（2026-09-03 起）和供图形后端动态加载的 Vulkan loader（2026-09-04 起）都在仓库里，
 # 由 csproj 当普通内容文件拷进输出目录 —— 从前两样都是发布时从 `C:\mpv_config-2026.08.12` 现拷的，
 # 那等于「这个程序能不能正确发布，取决于另一个软件还装没装」。下面这两条只在检出不完整时会红。
 # assets\fonts 不在这张必备清单里：v19 起不再打包任何字幕字体（默认微软雅黑 UI 半粗是系统字体），

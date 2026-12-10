@@ -28,10 +28,9 @@ if (-not $DesktopPreview -and (Test-Path -LiteralPath (Join-Path $root 'desktop-
     throw '发布验证失败：桌面体验件不能作为完整发行包；请重新执行不带 -DesktopPreview 的发布。'
 }
 if (-not $DesktopPreview) { Require-File (Join-Path $root 'libmpv-2.dll') '内置 libmpv' }
-# libmpv-2.dll 的静态导入里唯一一个不属于 Windows 的 dll（2026-09-04 起来自仓库的 assets\mpv-runtime，
-# 从前是从用户自己那套便携版 mpv 里现拷的）。缺了它 libmpv 连加载都失败，一帧都放不出来 —— 而四道闸门
-# 里没有一关会真的起播，所以这一行是它唯一的守卫。
-Require-File (Join-Path $root 'vulkan-1.dll') 'libmpv 依赖的 Vulkan loader'
+# 当前批准 libmpv 的静态导入均为 Windows 系统组件，Vulkan 由图形后端动态加载。
+# 随包 loader 为 GPU 后端提供固定备选，按清单验收其存在及字节。
+Require-File (Join-Path $root 'vulkan-1.dll') '图形后端的 Vulkan loader'
 
 # 许可正文必须随二进制走：libmpv-2.dll 是 LGPL（mpv 自身 LGPL-2.1-or-later，它静态链入的 FFmpeg 是
 # LGPL-3.0，判定依据见 assets\mpv-runtime\NOTICE.txt），vulkan-1.dll 是 Apache-2.0，项目自身是 GPL-3.0-or-later，

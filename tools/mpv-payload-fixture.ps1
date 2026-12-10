@@ -203,11 +203,11 @@ function New-MpvPayloadFixture([string]$RepositoryRoot, [string]$FixtureRoot) {
         $lib.release = 'r067-offline-fixture-v1'
         $lib.asset = 'r067-offline-fixture-v1.txt'
         $lib.archiveSha256 = 'ecc03910db2f181665a30d98cf1ba2e7263ad5944bdf93f6885325011ee0e6d9'
-        '101,242,880' = '70'
+        ($lib.size.ToString('N0', [Globalization.CultureInfo]::InvariantCulture)) = '70'
         '581,120' = '70'
     }
     $encoding = [Text.UTF8Encoding]::new($false)
-    foreach ($name in @('assets\mpv-runtime\README.md', 'assets\mpv-runtime\NOTICE.txt', 'THIRD-PARTY-NOTICES.md')) {
+    foreach ($name in @('assets\mpv-runtime\README.md', 'assets\mpv-runtime\NOTICE.txt', 'assets\mpv-runtime\SOURCES.libmpv.txt', 'THIRD-PARTY-NOTICES.md')) {
         $path = Join-Path $repository $name
         $text = [IO.File]::ReadAllText($path)
         foreach ($pair in $replacement.GetEnumerator()) { $text = $text.Replace($pair.Key, $pair.Value) }

@@ -108,58 +108,32 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## 一、播放内核与运行时
 
-### mpv / libmpv — `LGPL-2.1-or-later`（静态链 LGPL-3.0 的 FFmpeg，合起来按 LGPL-3.0 处理）
+### mpv / libmpv — LGPL-2.1-or-later（静态链接 LGPL-3.0 的 FFmpeg，DLL 整体按 LGPL-3.0 分发）
 
 | 项 | 值 |
 |---|---|
-| 文件 | `libmpv-2.dll`（exe 根目录，101,242,880 字节 / 96.6 MiB） |
+| 文件 | libmpv-2.dll（exe 根目录，132,579,328 字节 / 126.44 MiB） |
 | 上游 | <https://github.com/mpv-player/mpv> |
-| 构建脚本 | [zhongfly/mpv-winbuild 固定提交](https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477)（入口为 `.github/workflows/mpv.yml`） |
-| 版本 | mpv v0.41.0-1163-g270367e8a（提交 `270367e8af…`），构建于 2026-10-14 03:08:54 |
-| 发布 | release `2026-10-14-270367e8af` 的 `mpv-dev-lgpl-x86_64-20261014-git-270367e8af.7z` |
-| 对应源代码 | [mpv 源码](https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402)、[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/c705686a33f0f195f1190392a68b3342f847944a) |
-| 构建记录 | [此归档 SHA256 对应的 GitHub 构建证明](https://api.github.com/repos/zhongfly/mpv-winbuild/attestations/sha256:1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d) |
-| 构建配方 | [shinchiro/mpv-winbuild-cmake 当时的默认分支快照](https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6)（按构建时间和提交历史推定，构建证明未固定此检出） |
-| 归档 SHA256 | `1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d` |
-| 文件 SHA256 | `fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17` |
+| 版本 | mpv v0.42.0-dev-g97f1d5071（提交 `97f1d50712d2f1256a6a99a5031a91ba9804e65b`），PE 时间戳为 2026-12-03 15:10:01 UTC |
+| 发布 | 固定批准 release `2026-12-03-97f1d5071` 的 `libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip` |
+| 对应源代码 | [mpv 源码](https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b)、[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7) |
+| 构建脚本 | [mpv 固定版本 ci](https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b/ci) |
+| 构建配方 | [FFmpeg-Builds 固定版本](https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f) |
+| 构建记录 | [官方构建 run 47133079861](https://github.com/mpv-player/mpv/actions/runs/47133079861) |
+| 归档 SHA256 | `4f74a9f4e8b16ac9dc0eeb95e3ec6977ec37a27318e03771302c3c8910e23b01` |
+| 文件 SHA256 | `c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5` |
+| 完整对应源码 | [Momoka 0.4.2 源码附件](https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip) |
+| 源码附件 SHA256 | `2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3` |
 | 版权 | Copyright © 2000–2026 mpv/MPlayer/mplayer2 projects |
-| 许可正文 | `LICENSE.LGPL-2.1.txt`、`LICENSE.LGPL-3.0.txt`、`LICENSE.GPL-3.0.txt`（exe 根目录） |
-| 判定依据 | `assets/mpv-runtime/NOTICE.txt` |
+| 许可正文 | LICENSE.LGPL-2.1.txt、LICENSE.LGPL-3.0.txt、LICENSE.GPL-3.0.txt、LICENSE.libmpv-dependencies.txt |
 
-**这份是 LGPL 构建，不是 GPL 构建。** 依据是这份二进制自己报出来的构建配置行 ——
-`--vo=help` 那类清单随 `-Dcplayer=false` 一起没了，所以改从 libmpv 的日志接口读启动横幅：
-
-```
--Dgpl=false -Ddvdnav=disabled -Drubberband=disabled -Dopenal=disabled
--Dcplayer=false -Dlibmpv=true ...
-```
-
-它的功能表里没有 `gpl` / `direct3d` / `dvdnav` / `rubberband`；二进制里 `libx264`、`libx265`、
-`libdvdcss`、`dvdread` 这四个 GPL-only 组件的字符串出现 **0** 次（换掉的那份 GPL 构建是
-5 / 10 / 3 / 6 次）。这几条与「LGPL 构建」的说法互相印证。
-
-**义务：** Momoka 自身选择 GPL-3.0-or-later 不改变随包这一份 DLL 的 LGPL 许可，
-随二进制一并提供上述三份许可正文、mpv 与所链接 FFmpeg 的源码获取地址和构建脚本。构建证明中的同轮 x64 LGPL FFmpeg 归档名为 `ffmpeg-lgpl-x86_64-git-c705686a3.7z`。Momoka 原样分发上游的 DLL。
-
-**与 uosc 那半无关。** 内核换不换，`mpv-ui` 里的 uosc 修改部分仍是 LGPL-2.1（见第二节）。
-
-2026-10-14 之前随包的是 GPL 构建（`mpv v0.41.0-923-g7b8915bc1`，dyphire/mpv-winbuild），
-那时整个应用被迫按 GPL-2.0-or-later 分发；换成 LGPL 构建的来龙去脉与两轮判定见
-`docs/第三方组件许可合规.md`。
+官方 x64 LGPL job 使用 -Dgpl=false，记录了与批准归档一致的上传摘要。Momoka 原样分发该 DLL。上游下载入口采用可移动的 git-release 标签，本仓以固定提交、构建编号和两个摘要定位 2026 年 12 月 3 日这份构建，固定批准 release 为本仓标识。
 
 ### libmpv 内嵌依赖的来源与归属
 
-随包 DLL 的版本字符串确认包含以下组件。已恢复的源码地址和构建材料索引见随包 SOURCES.libmpv.txt，libass、SDL、Opus 与 libvpx 的上游版权、许可条件和免责声明原文见 LICENSE.libmpv-dependencies.txt。
+随包 SOURCES.libmpv.txt 与源码附件记录精确版本、下载来源及摘要。附件包含 90 份容器缓存对应源码、mpv 与 FFmpeg 主源码、额外检出、构建脚本与补丁、全部 255 份 Cargo registry crate，以及静态链接的 GCC/Rust 运行库源码。容器固定为 ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-lgpl@sha256:f6f70ebcec494c03999e923bd10755e359c7f33d43c7df827e9655a2dc809128。
 
-| 组件 | 实际二进制中的版本 | 对应源码 | 许可 |
-|---|---|---|---|
-| libass | 0.17.5-11-gf61db567e6593df3470e91594bcd4ad2d0473aff | [固定提交](https://github.com/libass/libass/tree/f61db567e6593df3470e91594bcd4ad2d0473aff) | ISC |
-| libplacebo | v7.375.0 (v7.360.0-153-g1dd0226-dirty) | [基准提交](https://github.com/haasn/libplacebo/tree/1dd022687b9ac1dd996855b51433bf770ae76aab) | LGPL-2.1-or-later，正文见 LICENSE.LGPL-2.1.txt |
-| SDL | release-2.32.0-261-g8acf7cfc | [固定提交](https://github.com/libsdl-org/SDL/tree/8acf7cfc0f88717e5c036f60f0314bfcafe39189) | zlib |
-| Opus | 1.6.1-81-g51bd2e6 | [固定提交](https://github.com/xiph/opus/tree/51bd2e649f4516d103ab9a7f22a768595621e847) | BSD-3-Clause |
-| libvpx | v1.17.0-69-g63bcd588 | [固定提交](https://github.com/webmproject/libvpx/tree/63bcd588b50bd514c4590edaeae3d70813233ae7) | BSD-3-Clause |
-
-libplacebo 的配方会将跟踪的 glad、fast_float 子模块替换成另外检出的来源链接，这可以产生 dirty 标记。历史构建的完整差异与各次级依赖版本仍待确认，不能据此认定 dirty 仅来自这两处。当前索引保留已恢复的事实，完整对应源码清单尚未闭合。
+源码仅移除 .git 历史，保留工作文件、子模块内容、生成输入及原始许可。LICENSE.libmpv-dependencies.txt 汇集精确源码内的版权、许可条件和免责声明，也保留其中工具、测试与捆绑子组件的说明。未尝试逐字节重建 DLL。
 
 ### vulkan-1.dll — `Apache-2.0`
 
@@ -170,8 +144,7 @@ libplacebo 的配方会将跟踪的 glad、fast_float 子模块替换成另外�
 | 版本 | 1.4.359.0（1.4.359.Dev Build） |
 | 许可正文 | `LICENSE.Apache-2.0.txt`（exe 根目录） |
 
-`libmpv-2.dll` 唯一的非系统依赖（静态导入，缺它 libmpv 连加载都失败）。出处与升级后重查导入表
-的办法见 `assets/mpv-runtime/README.md`。
+批准 DLL 的静态导入均为 Windows 系统组件。Vulkan loader 由图形后端动态加载，随包文件作为 GPU 后端备选。出处与升级检查见 assets/mpv-runtime/README.md。
 
 ---
 

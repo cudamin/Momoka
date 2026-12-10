@@ -1,55 +1,448 @@
 Source index for the approved libmpv-2.dll
 
-Binary SHA256:
-  fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17
-The archive proof and primary source revisions are listed in NOTICE.txt.
+Binary SHA256
+  c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5
+Binary size 132579328 bytes
+Version mpv v0.42.0-dev-g97f1d5071
+Approval identity 2026-12-03-97f1d5071
+Official archive libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip
+Official archive SHA256 4f74a9f4e8b16ac9dc0eeb95e3ec6977ec37a27318e03771302c3c8910e23b01
+Official build https://github.com/mpv-player/mpv/actions/runs/47133079861
 
-The following revisions are embedded in the DLL's own version strings.
-Full revisions were resolved against each upstream repository.
+Complete corresponding source and build materials
+  https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip
+Source archive SHA256 2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3
+Source archive contains 90 container source archives and all 255 registry crates
+from subrandr Cargo.lock, exact mpv build inputs, patches, build scripts, receipts,
+GCC 16.2.0 libgcc/libstdc++ sources and Rust 1.100.1 standard library sources.
+Only .git history directories were removed. Original license files are retained.
+Byte-for-byte rebuilding has not been attempted.
 
-libass
-  meson, commit: 0.17.5-11-gf61db567e6593df3470e91594bcd4ad2d0473aff
-  https://github.com/libass/libass/tree/f61db567e6593df3470e91594bcd4ad2d0473aff
-  ISC. Copyright and permission are in LICENSE.libmpv-dependencies.txt.
+mpv
+  https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b
+FFmpeg
+  https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7
+Build scripts
+  https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b/ci
+Container build recipe, patches and configuration
+  https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f
+Pinned container
+  ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-lgpl@sha256:f6f70ebcec494c03999e923bd10755e359c7f33d43c7df827e9655a2dc809128
 
-libplacebo
-  v7.375.0 (v7.360.0-153-g1dd0226-dirty)
-  https://github.com/haasn/libplacebo/tree/1dd022687b9ac1dd996855b51433bf770ae76aab
-  LGPL-2.1-or-later. See LICENSE.LGPL-2.1.txt.
-  Its build recipe replaces the tracked 3rdparty/glad and 3rdparty/fast_float
-  gitlinks with symlinks to separately checked out source repositories.
-  This explains a possible dirty tree state without proving that these were
-  the only differences in the historical build. The actual external versions
-  and complete historical working-tree changes remain unconfirmed.
+The upstream git-release tag is mutable. The commit, workflow run, official
+archive digest and binary digest above fix this December 3, 2026 build.
+LICENSE.libmpv-dependencies.txt retains exact copyright and license notices.
+LICENSE.LGPL-2.1.txt, LICENSE.LGPL-3.0.txt and LICENSE.GPL-3.0.txt accompany it.
 
-SDL
-  SDL-release-2.32.0-261-g8acf7cfc
-  https://github.com/libsdl-org/SDL/tree/8acf7cfc0f88717e5c036f60f0314bfcafe39189
-  zlib license. See LICENSE.libmpv-dependencies.txt.
+Additional exact source inputs
 
-Opus
-  libopus 1.6.1-81-g51bd2e6
-  https://github.com/xiph/opus/tree/51bd2e649f4516d103ab9a7f22a768595621e847
-  BSD-3-Clause. See LICENSE.libmpv-dependencies.txt.
+mpv 97f1d50712d2f1256a6a99a5031a91ba9804e65b
+  https://codeload.github.com/mpv-player/mpv/tar.gz/97f1d50712d2f1256a6a99a5031a91ba9804e65b
+  mpv-97f1d50712d2f1256a6a99a5031a91ba9804e65b.tar.gz SHA256 be81090acf40fe0bcfb9a7b3c76f3827b60a0e166368c9533ae51ebd6ed49a42
 
-libvpx
-  v1.17.0-69-g63bcd588
-  https://github.com/webmproject/libvpx/tree/63bcd588b50bd514c4590edaeae3d70813233ae7
-  BSD-3-Clause. See LICENSE.libmpv-dependencies.txt.
+FFmpeg 6821e70fc6c4ed591f2772de32eb5f3796fe7dd7
+  https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7
+  FFmpeg-6821e70fc6c4ed591f2772de32eb5f3796fe7dd7.tar.gz SHA256 415264f478294c265eb34992e6884eff4dc2a79960e1d750d5961c3cda0852cf
 
-Build materials
-  https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477
-  Includes build.sh and compile-lgpl-libmpv.patch.
-  https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6
-  The recipe revision is inferred from its history at the build time.
-  It includes patches for LuaJIT, Fontconfig, OpenSSL, spirv-cross and others.
-  Many dependency recipes use moving branches. This snapshot alone does not
-  identify the exact historical revisions of every statically linked module.
+LuaJIT b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+  https://codeload.github.com/LuaJIT/LuaJIT/tar.gz/b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+  LuaJIT-b82d612fe6d4d9901e63cb9fb9d7ddd201b03180.tar.gz SHA256 f3d3ac2702e8fac5e7db30d8ac8092e5180113f769d6f5ae0ac88d1f79c2ae9e
 
-Evidence boundary
-  The GitHub attestation matches the approved archive digest and records the
-  outer workflow revision. It does not record the dependency source cache.
-  The historical run and its dependency log artifacts currently return 404.
-  This index preserves the source revisions recovered from the actual DLL.
-  The complete corresponding-source inventory remains unconfirmed.
-  Byte-for-byte rebuilding has not been attempted.
+libarchive d8f47bcb67378c00ec2000e5f2fd092dcd52351d
+  https://codeload.github.com/libarchive/libarchive/tar.gz/d8f47bcb67378c00ec2000e5f2fd092dcd52351d
+  libarchive-d8f47bcb67378c00ec2000e5f2fd092dcd52351d.tar.gz SHA256 c70520c59e1907ed517793680676197704dbd0a12530a81960627051553550e8
+
+libsixel c6df738c808e73d60ef641f9561c8158e3ec9543
+  https://codeload.github.com/saitoha/libsixel/tar.gz/c6df738c808e73d60ef641f9561c8158e3ec9543
+  libsixel-c6df738c808e73d60ef641f9561c8158e3ec9543.tar.gz SHA256 15135b07bed686b9048dea3fbf2df060de0e2fbe3efbb4c248913324cf95e6fa
+
+subrandr d73d44a65e318580e60f153fa84be5a90dde72df
+  https://codeload.github.com/afishhh/subrandr/tar.gz/d73d44a65e318580e60f153fa84be5a90dde72df
+  subrandr-d73d44a65e318580e60f153fa84be5a90dde72df.tar.gz SHA256 af2ba4042926bc7048da043fd6e1596450963b99fb07afce89d526388f1a024f
+
+winmd 0f1eae3bfa63fa2ba3c2912cbfe72a01db94cc5a
+  https://codeload.github.com/microsoft/winmd/tar.gz/0f1eae3bfa63fa2ba3c2912cbfe72a01db94cc5a
+  winmd-0f1eae3bfa63fa2ba3c2912cbfe72a01db94cc5a.tar.gz SHA256 e7d1755d763b7ad48acc66d04df7028951ec9af4e17496dfcfe2bc176f945af1
+
+windows-rs 65c0c07b5b88ac031cf56acddd9f892efee1634a
+  https://codeload.github.com/microsoft/windows-rs/tar.gz/65c0c07b5b88ac031cf56acddd9f892efee1634a
+  windows-rs-65c0c07b5b88ac031cf56acddd9f892efee1634a.tar.gz SHA256 eb6068536298f5cb200286903e96665bd7008f47faa8af92b718b4a25cc00871
+
+cppwinrt 2.0.250303.1
+  https://codeload.github.com/microsoft/cppwinrt/tar.gz/2.0.250303.1
+  cppwinrt-2.0.250303.1.tar.gz SHA256 da75b7047f4615a3db582ed8c75ee327f228b05bb47750621593594d2d0459e1
+
+mujs 1.3.8
+  https://codeload.github.com/ArtifexSoftware/mujs/tar.gz/1.3.8
+  mujs-1.3.8.tar.gz SHA256 506d34882f2620a2fdeb6db63dbb7a8ffd98f417689d8f3c84f2feac275e39a9
+
+Container source working trees
+
+10-mingw-std-threads
+  10-mingw-std-threads.tar.xz SHA256 e98e9641961c56509798537f5714ebe46c080e07c3e239599a1f8894a9a38af0
+  https://github.com/meganz/mingw-std-threads.git c931bac289dd431f1dd30fc4a5d1a7be36668073
+
+10-mingw
+  10-mingw.tar.xz SHA256 f47a39a9a3e1c508fc08da4c0bb9d3027ad6abc9096893dcd9a219996e6cd853
+  https://git.code.sf.net/p/mingw-w64/mingw-w64.git 41eb042358a52011b35350392130dcdc94a8ead8
+
+20-libiconv
+  20-libiconv.tar.xz SHA256 4220f122110a59ee157405351cf654e7ee76a245e09839578d04063feb827f3e
+  https://git.savannah.gnu.org/git/libiconv.git baaba39736e3b498e1597bf0e5e899b1f753fb01
+  https://git.savannah.gnu.org/git/gnulib.git f9e4c24e9bf3f878a11505a8d06bec965f0fca02
+
+20-zlib
+  20-zlib.tar.xz SHA256 d77515d212748d4669ca0fb6dc9c19752b12285f5822c99e486f9de675bf0654
+  https://github.com/madler/zlib.git 99623ef7097352da7993ba614161fd6a311e046e
+
+25-fribidi
+  25-fribidi.tar.xz SHA256 4e00b772e7b3d9d0c563d479cb16fe6a9cb57642e0867e5659effeeefb832ffa
+  https://github.com/fribidi/fribidi.git 15393e4937aa95bcf865d92143735746aeb654fa
+
+25-gmp
+  25-gmp.tar.xz SHA256 3c95a2b6e6082b49718125b5a5fb129c27ba9efb217c6c98baaa8f5e30f79138
+  https://github.com/BtbN/gmplib.git f9095918ead819c0a2340232891b5acac24b8085
+
+25-libogg
+  25-libogg.tar.xz SHA256 a5944c6cd61c9b7412e0576b73bf038b5b940022a1f72ef68f3977df2a1dcabb
+  https://github.com/xiph/ogg.git 06a5e0262cdc28aa4ae6797627a783b5010440f0
+
+25-libpng
+  25-libpng.tar.xz SHA256 bbe09e78683040d68cb844403887d958c9f6d8e6b1fd58a74c64664489bf80f8
+  https://github.com/glennrp/libpng.git 5408ee7a2e56555cc4b0acc4051ae241fee38cf3
+
+25-libxml2
+  25-libxml2.tar.xz SHA256 405ffe8abc189aea04c7b3352f37ab764489dbd0e2fba970d9d682a768d050bb
+  https://github.com/GNOME/libxml2.git 21c8223ac091b81d5914c52eb20b1b063e29cb92
+
+25-openssl
+  25-openssl.tar.xz SHA256 95a2c4426febfbe2804579e003a04b42acc36da915548deee80d35a1343bb1cb
+  https://github.com/openssl/openssl.git openssl-3.6.5
+
+25-xz
+  25-xz.tar.xz SHA256 ceff742944ad5eca406cc2ea0ce22f73f11931da1b4a8021f9544b370534b66f
+  https://github.com/tukaani-project/xz.git f54febc540607b3bdee0a0e6793355df2a7e9f61
+
+45-brotli
+  45-brotli.tar.xz SHA256 fe28af80f68ad6989b6698ebc654dc9c6b16d46a1829162b73f811909d61f667
+  https://github.com/google/brotli.git 3dce8720b74194027c7b4cf42dee5bd159786df5
+
+25-freetype
+  25-freetype.tar.xz SHA256 fe42ce9d370f30e199cedd3fc4fecb04b69fdab5230ddb199f1637f887b40ec9
+  https://gitlab.freedesktop.org/freetype/freetype.git dbb00e529e69a2be629a9ef98498e4f9b188aab1
+
+35-fontconfig
+  35-fontconfig.tar.xz SHA256 3bf84b980fb54282da7d8c56bcaea0adfad7dbdd6d94dd69402b28d9402334df
+  https://gitlab.freedesktop.org/fontconfig/fontconfig.git bb21be622280981392c0335fc22202fbba46d247
+
+45-harfbuzz
+  45-harfbuzz.tar.xz SHA256 55a10148a9c2a92bb7317da97febe322c27eb3a1a7a89f267b5ecee5191b241b
+  https://github.com/harfbuzz/harfbuzz.git 8f1a4e0634a35182e5dd04401edcf57acf5eb12e
+
+50-freetype
+  50-freetype.tar.xz SHA256 a2052bd4d5b258352529de432e79f26ab73fcc081912041afb68b6a28aa52a19
+  https://gitlab.freedesktop.org/freetype/freetype.git dbb00e529e69a2be629a9ef98498e4f9b188aab1
+
+45-lcms2
+  45-lcms2.tar.xz SHA256 10029a9db7741da46eff953a77d930530dbc7e24c2052626ea76671455127c63
+  https://github.com/mm2/Little-CMS.git ed288c301bd85eaabcb9e1ae0f73540c5f129e1e
+
+45-libffi
+  45-libffi.tar.xz SHA256 3ac4dcbe62bdae84bf353a59bc92ff95fe36a3ddacb1cf77472b34730be7957c
+  https://github.com/libffi/libffi.git de7afe7aa9e8ab7ac36429428a7222caae1e7988
+
+45-libsamplerate
+  45-libsamplerate.tar.xz SHA256 8cbb540b3a948fc20c63130b2b674eeb0823f2756afd4601772295553def22bd
+  https://github.com/libsndfile/libsamplerate.git 0844c208f683527c08ea8a80acc13b398aa9c8bf
+
+45-libudfread
+  45-libudfread.tar.xz SHA256 622396ba3ed3f34690be154d3fb7c771cdd234dabd9ab767e051dc2394c69db9
+  https://code.videolan.org/videolan/libudfread.git b0bc6957e7e07d5f35391f210596d9eb71cffdd9
+
+45-libunibreak
+  45-libunibreak.tar.xz SHA256 7ef3bb8551e3f8c5f8dbcff01e9a0181e063fb073d3437305e6c7a98bb830cc7
+  https://github.com/adah1972/libunibreak.git ff24f284a567a006c183b3507b6c650d6ec68b94
+
+45-libvorbis
+  45-libvorbis.tar.xz SHA256 10afcac4664cecadd7407b629f4e131421a8eb36d04940ab36f9faa09aeb88ae
+  https://github.com/xiph/vorbis.git 1b75110b5a2754ba1931d82dd83cb822b266a21d
+
+45-opencl
+  45-opencl.tar.xz SHA256 3b10cae7e7c4d0e813e34bad854c481d7a7fa607e3e54b27c8a2bd13b4b1662c
+  https://github.com/KhronosGroup/OpenCL-Headers.git 82f60316cc142e7b21dc1d8983b26de18858fbd9
+  https://github.com/KhronosGroup/OpenCL-ICD-Loader.git d0be526adb156de7f701024acc811182c984d4c5
+
+45-pcre2
+  45-pcre2.tar.xz SHA256 40c15127f0a83b0201ab37aadd71be2522779424ea6c70d9dae0119334df5d76
+  https://github.com/PCRE2Project/pcre2.git 49d26bca00694ae940adde6d8bd056d8bfc168fa
+
+45-pixman
+  45-pixman.tar.xz SHA256 947694b6d7f5eaac7b064c6e0051e6652b91db31cf00a77397231ae1552dc9d9
+  https://gitlab.freedesktop.org/pixman/pixman.git b88b92e512a33a222e08352e87ff90a57d33c7b5
+
+45-vmaf
+  45-vmaf.tar.xz SHA256 26dac7b30189064538f197d10f3d9909bfb7bd7c14097197d3315b03f8e7af74
+  https://github.com/Netflix/vmaf.git cf677baaa039723876fff8c2677164f25102e684
+
+45-xxhash
+  45-xxhash.tar.xz SHA256 c54d33c98a835b51edbe1ff3a55982e04c48fa57fe9b73a5914bd36fab5b1019
+  https://github.com/Cyan4973/xxHash.git 2ec67caeb18ec15ae60c0853174331089acddfc0
+
+45-zstd
+  45-zstd.tar.xz SHA256 096a84223809f443eed429020288f2eebd096d1ad1d5569a3b7ac9f883dbbe0d
+  https://github.com/facebook/zstd.git de6359d7ea2949afa1407ed2fc2423777ebf1e23
+
+40-vulkan-headers
+  40-vulkan-headers.tar.xz SHA256 65ebb46eb3d07b37be57bebf2ab5f090050aefb72774d38879b7d67ac4a09632
+  https://github.com/KhronosGroup/Vulkan-Headers.git v1.4.368
+
+45-vulkan-loader
+  45-vulkan-loader.tar.xz SHA256 e1776e28332568536af8cf3cdae8c4ea0826349429083ef6f25ae7f462b7ca90
+  https://github.com/BtbN/Vulkan-Shim-Loader.git 65b3936528cd92eb4ea3de485d03f858a3850484
+  https://github.com/KhronosGroup/Vulkan-Headers.git v1.4.368
+
+50-shaderc
+  50-shaderc.tar.xz SHA256 546fea3daa1bbd7aa2979fecf0a804326ee96adeb446d86c7c319298292020af
+  https://github.com/google/shaderc.git 05814952134d09f8b54ae925afe578fc341cf6c1
+
+55-spirv-cross
+  55-spirv-cross.tar.xz SHA256 dd3b83cfdc9ffd8cf41017a86551b46b92042b5dbae260cdeef0b99920396db2
+  https://github.com/KhronosGroup/SPIRV-Cross.git 57e4efcc84112abcd426dc5ec248b5339bee04f2
+
+60-spirv-headers
+  60-spirv-headers.tar.xz SHA256 08cd05d92fba6850fd610f54f1db18ed088db5ff4ac9312e64246b8c1bf507d4
+  https://github.com/KhronosGroup/SPIRV-Headers.git 5c6004e758e0c80185ef2cee93ae5c10fa342a5b
+
+50-amf
+  50-amf.tar.xz SHA256 a38dd9e6505777002850a36c1b26f17dc87792bf99637035b735ff811a6904a3
+  https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git 57ee0cfb0e1a08d9041f77435653794c1b012be0
+
+50-aom
+  50-aom.tar.xz SHA256 48e2573254b0821b7e3c72590adf5d6783ef1dd4efa088cf10b849cbf8c14d0e
+  https://aomedia.googlesource.com/aom aac27b8f291ed449fac576bcce0ad0ca189be851
+
+50-chromaprint
+  50-chromaprint.tar.xz SHA256 7bfe58ce5c3c78e2a1b606a1a9852a1f5e2bf136b9662800c91968db69e16ec1
+  https://github.com/acoustid/chromaprint.git 3b38c100022bdfb49be7797c4828a476f1621d55
+
+50-dav1d
+  50-dav1d.tar.xz SHA256 272f4270bf67de2c8ce89131954629ac5efdd1440eceae498b9842caf2f1221a
+  https://code.videolan.org/videolan/dav1d.git 6c7bee685677fd997a431302be4fea8ea4017606
+
+50-ffnvcodec
+  50-ffnvcodec.tar.xz SHA256 536f75e40f98cca4ff3fee6a47de8c63023ae6fcdf8bfd7ce9cb4c2c2bdd0cc6
+  https://github.com/FFmpeg/nv-codec-headers.git f2053071ea93137255b6dcf42e9b4c9e0965a44e
+  https://github.com/FFmpeg/nv-codec-headers.git ced4f8eba3ba5dd431932cba17928f0dffdaeb2b
+  https://github.com/FFmpeg/nv-codec-headers.git 833faee5f7b8d3f56444347c587f4aed11ee213f
+
+50-gme
+  50-gme.tar.xz SHA256 275435e0cec624502b305ec20468eb4d860dca4c9893ac19db93ed16e899d2e5
+  https://github.com/libgme/game-music-emu.git 8238afd9503a59ffcec0e2685584d5ce819ad7c6
+
+50-kvazaar
+  50-kvazaar.tar.xz SHA256 3fb6d1cef2c39cab5313eb7886573a8f28bdaf81c9d3aacf7baf6d01dc056c4d
+  https://github.com/ultravideo/kvazaar.git ec7562da7f5971f9fa3f984db358371e74bf3c7d
+
+50-lcevcdec
+  50-lcevcdec.tar.xz SHA256 58a819cbc09c00cbea977b0ff6e9f058ed75bc22e14b0ce0f16266b5f9817390
+  https://github.com/v-novaltd/LCEVCdec.git e295d8438ba554bc541fb269baa9cbd567b626a8
+
+50-libaribb24
+  50-libaribb24.tar.xz SHA256 5aaf9589affbfc6c35a18c3dc2452689aa8867468b74969e0dd3171ec5802766
+  https://github.com/nkoriyama/aribb24.git 5e9be272f96e00f15a2f3c5f8ba7e124862aec38
+
+50-libaribcaption
+  50-libaribcaption.tar.xz SHA256 1dfba90cbb43a254adac78fd5f61688806d0a636513fe6c17a60ef0554e71f7e
+  https://github.com/xqq/libaribcaption.git d59c9d6403645dd7e8098b02b887a6723b15259b
+
+50-libass
+  50-libass.tar.xz SHA256 8336c1b1cb5284424b3f22afd1da489a3a2ac8bac4ff747d0d19963aa7adb9f2
+  https://github.com/libass/libass.git 21b5a54fceff49c126c201d4b51c6445287a5072
+
+50-libbluray
+  50-libbluray.tar.xz SHA256 7e02ab81cda025f76fbac617d130f4d8498bdc9680f0bd9aa17ef7caf1e65018
+  https://code.videolan.org/videolan/libbluray.git 4613535451af402c6d72665e8cd88be1b29c9158
+
+40-libpsl
+  40-libpsl.tar.xz SHA256 fe4d101afd28c893b0aa29206b292c39325511ec6841d2b97967fa840f7a3920
+  https://github.com/rockdaboot/libpsl.git 88331dae18f1824ab033f7e77880cf65814fc21a
+  https://github.com/publicsuffix/list.git ee4f2faaca9387a7cf3d433e68484b82c9542543
+
+40-nghttp2
+  40-nghttp2.tar.xz SHA256 b40ac8eb4b57947c9c892657dee329a968c8e45da35ef9f63344d71b58c57aab
+  https://github.com/nghttp2/nghttp2.git c785bf23f9d77966085ae1b32717f3e8c8d12090
+
+40-nghttp3
+  40-nghttp3.tar.xz SHA256 dda11b42c3812bcd8ef0d528b8e357b537e940784ab5619e54e26c251b669991
+  https://github.com/ngtcp2/nghttp3.git e06a63ac6a0267149b480cd7fe04c8ea9a366d9e
+
+40-ngtcp2
+  40-ngtcp2.tar.xz SHA256 93ea0188081280083ce1978ea04a9f72aeedd90ab4c93ec407c0893018af4b16
+  https://github.com/ngtcp2/ngtcp2.git 9595a0dda7990b95cc2ff728d2524d7db0a8b7f3
+
+50-libcurl
+  50-libcurl.tar.xz SHA256 7e028237133e14bb3430fe48ebd539ccb7e73df95a88dadf302c21119898598d
+  https://github.com/curl/curl.git d999cc6c6bb1f73ca60593355e522f97240317ad
+
+50-libjxl
+  50-libjxl.tar.xz SHA256 1f0c737fd43ce5f5063818ec9a124f7f0416ba79893a54ab822f0d469bda16a5
+  https://github.com/libjxl/libjxl.git a14f4e0ff32c07cbd19eae144c850e8bbfee2261
+
+50-libmp3lame
+  50-libmp3lame.tar.xz SHA256 1e45fe9daa8e2d6538ab5c5d81f38d1ae9421f5682ee3fd3fdeceec4e518bdd0
+  https://svn.code.sf.net/p/lame/svn/trunk/lame
+
+50-libopus
+  50-libopus.tar.xz SHA256 61344247671c9e49dc052996866db5a8ac1725bcbb31d1ac8cfd00a308de88c2
+  https://github.com/xiph/opus.git f1afc4222aff7c5456d27581ec618ae64158fbe1
+
+50-libplacebo
+  50-libplacebo.tar.xz SHA256 91c2d6dc909cc25c8fda672ea1b58a3155b1a50e958f2ab10db44105a84e937c
+  https://code.videolan.org/videolan/libplacebo.git e608e5b799b6515af2689fddbbed66ffae7b724c
+
+40-mbedtls
+  40-mbedtls.tar.xz SHA256 3a21b2a705102d21459bdeb4d77caeb153cf0055387f4ba439cc1b9cddeba223
+  https://github.com/ARMmbed/mbedtls.git v4.3.0
+
+50-librist
+  50-librist.tar.xz SHA256 3aa817da8b8fb71313a84ce79304b8ebb7f4c40d4b6517bbea5f3a4836e4456f
+  https://code.videolan.org/rist/librist.git a911bee8904d88beb1ccd3349ff9a3de1cadc1a6
+
+10-glib
+  10-glib.tar.xz SHA256 a18938c46c504a3dd09dfccaf714cef56e581bc7c93a372c5eaafd959ea3ebeb
+  https://github.com/GNOME/glib.git 5cf924587ed152260d85c6ca8733546bcad5ee42
+
+20-cairo
+  20-cairo.tar.xz SHA256 3c0c42ff38a0b80f59bbece9f477314f94634b173cc127526c39e1679b0bf028
+  https://gitlab.freedesktop.org/cairo/cairo.git 07adef44b00a9765e9bdb92c4e6f3772debc83c2
+
+30-pango
+  30-pango.tar.xz SHA256 e6a6b11f7d01aee18fbc3b72816096a57d6d239325853db5e3d34a2de76398d8
+  https://github.com/GNOME/pango.git 6bd640fdbdfe4d751cc17e0fff25caa6a372d303
+
+99-librsvg
+  99-librsvg.tar.xz SHA256 7a520c89a8a4f437f3e1e35344962786f433207d0ad5afcdc089005814a75490
+  https://github.com/GNOME/librsvg.git a6ab2529560de5e17551a9ca3ed9e8a9b9bc9a2e
+
+50-libssh
+  50-libssh.tar.xz SHA256 a96976b4e98cd395169621930e51063b9b55128c2cd9b71bd9d8e01c0a4a7a91
+  https://gitlab.com/libssh/libssh-mirror.git 5138d46fd3b844d525b05938bf55a6d0d924c8d2
+
+50-libtheora
+  50-libtheora.tar.xz SHA256 455ef9b26ee48dc8793f0348fd22ae2494aa3d138e41d77bb4495687a7773f87
+  https://github.com/xiph/theora.git 28fd5ec77f0ad0e07a371cef1047828116f6bd8a
+
+50-libvpx
+  50-libvpx.tar.xz SHA256 8447dac4fe62ab591e9b323b3c287458b66dbbd8c9c2bf2f5567dd4fc199fcc8
+  https://chromium.googlesource.com/webm/libvpx 7e000a41a7727d5b9477dbbe5727431560d6a16c
+
+50-libwebp
+  50-libwebp.tar.xz SHA256 f91cda91903108b428237241e3acd4f1ef0c664d250efc07d10d6cea5a6b31d3
+  https://chromium.googlesource.com/webm/libwebp 67b8354c37d21f36d6d5cdd027ca0bcf94d3243d
+
+50-libzmq
+  50-libzmq.tar.xz SHA256 58290b6eed8457f1902b454a192771566dd92383f348551a2079e49df2e3c56a
+  https://github.com/zeromq/libzmq.git 46493370217ac135246617fa2f6ac819d8b61bfc
+
+96-lv2
+  96-lv2.tar.xz SHA256 96cbd5cafc30b276f4e100c5446f6352a64d21e48e99bff1f27bfb3db9a0cff9
+  https://github.com/lv2/lv2.git 3c57dae600a5ad8d05acd53ee3490f7d91cb7be6
+
+96-serd
+  96-serd.tar.xz SHA256 351d24cea6d7a92542508f4d3873e239a0f931f584a321723a756b482d639f49
+  https://github.com/drobilla/serd.git b621b0bc790d1e8102d3138ead16b974ddda8432
+
+96-zix
+  96-zix.tar.xz SHA256 b2b5c9b5ff5175af6eb6b877748c4b23aefdc72009e06129f4a6d7895c0ee278
+  https://github.com/drobilla/zix.git 17d632393f5addb6fa24dda2927b96515407cca7
+
+97-sord
+  97-sord.tar.xz SHA256 834bd2b5c6cd64e66a58e9999392c2e0b9d9689822988c8dabb50d4644f26c30
+  https://github.com/drobilla/sord.git 4b5232bb91e7f2f1b84df384494d073fabbcd312
+
+98-sratom
+  98-sratom.tar.xz SHA256 a545c0ca1979906017465fff2ddb5ac08413d92be4791ca839328bea3688b4c0
+  https://github.com/lv2/sratom.git 9e8ee84eed502e6030ce8bb49694fd28542b08fc
+
+99-lilv
+  99-lilv.tar.xz SHA256 4cffa148274bead4e1f36c50fc0d96c0d773d3fe096adaa5620a46a9b16243d4
+  https://github.com/lv2/lilv.git 4b8f30055fa5cb4134a2eb45fc1555bc04289314
+
+50-onevpl
+  50-onevpl.tar.xz SHA256 6de0ff90dcadea083bacbfd33c9ec1084b061d78383b79ef07cee1a2a1fd9de6
+  https://github.com/intel/libvpl.git 412c5cffe3022d5ebb8a955c3b30afe7bd2e3929
+
+50-openal
+  50-openal.tar.xz SHA256 4dba4eda67ec07c88788b75320c3cf77eacc9b8906d6455e06aa12fb97a22f34
+  https://github.com/kcat/openal-soft.git 0609c8df5848040a13d67d790ac65ed95fad265f
+
+50-openapv
+  50-openapv.tar.xz SHA256 9b3c63e54351a0fd2f6962be3e4d15090ffb1df294a25399f2320fbfbb81a4a6
+  https://github.com/AcademySoftwareFoundation/openapv.git 3f0291391dbb1fbc27229b2543aad4ce778b0d72
+
+50-opencore-amr
+  50-opencore-amr.tar.xz SHA256 a5cceae2348ae55e1dbced18719b927ea6a851674caad476f95e73e6bf15445a
+  https://git.code.sf.net/p/opencore-amr/code 7dba8c32238418ce0b316a852b2224df586ca896
+
+50-openh264
+  50-openh264.tar.xz SHA256 2302a844c7bda310d4cd90d4a0d8277d03863e9e774021ca3d69756eb2a0f346
+  https://github.com/cisco/openh264.git 1bca62311e447fd9c39fc93de2c4b96cd5ce971c
+
+50-openjpeg
+  50-openjpeg.tar.xz SHA256 b7ac330f76656d9ec12458df6173ca7dfa987a52aa3ddf10cca9f6ced64abd55
+  https://github.com/uclouvain/openjpeg.git 8314119b067c0fc77834731168daaebd379fdb12
+
+50-openmpt
+  50-openmpt.tar.xz SHA256 48e4b945fe630fab309c89e2bed805a0f952022ba172a39b0a6231a8571f9229
+  https://github.com/OpenMPT/openmpt.git ad7ba02b3fd1212e65cca02c41476af4368491ce
+
+50-rav1e
+  50-rav1e.tar.xz SHA256 970d57944b81797f8935780aafcce68606072555a1ee0201cb18e12d7f5e7c56
+  https://github.com/xiph/rav1e.git 31435de9d76fddd38f6dcc31d4014574cebb2092
+
+50-sdl
+  50-sdl.tar.xz SHA256 16e7fb52fa4585abe0c46c9cc76cc73566a4b64b604a913c7bb72732c01e7578
+  https://github.com/libsdl-org/SDL.git fe30456e94e89ef2cab50172121bffb7f7f50830
+
+50-snappy
+  50-snappy.tar.xz SHA256 344ff83538df1155f08a72dd490dae99abf009db83b85352b753869bb42e94b5
+  https://github.com/google/snappy.git 946606459314e55d029c85f9a8c46f8809467f0f
+
+50-soxr
+  50-soxr.tar.xz SHA256 9d64bdd0b78c1529ee5bef929ea3efb0741e678e28a34f33bfdf8d4c2d5672cd
+  https://git.code.sf.net/p/soxr/code 945b592b70470e29f917f4de89b4281fbbd540c0
+
+50-srt
+  50-srt.tar.xz SHA256 91b154426a29922e07c8f0e403261863b2ef82606d4b61033bc5011e5068c74d
+  https://github.com/Haivision/srt.git 23af65f7dafb0f65b80312b859f80aeece557924
+
+50-svtav1
+  50-svtav1.tar.xz SHA256 2011b3a1adf6e3c90f77cc756a2ec1aaa6b947ac5832b4bcadafaeb50e62bb86
+  https://github.com/AOMediaCodec/SVT-AV1.git 5fdf6b2f373bd96256bb6b45f892077b1b4431d9
+
+50-twolame
+  50-twolame.tar.xz SHA256 b71223130e9226477a133a3a2bbe3ccc56cd0c5aabf0361968ef765abef5fcbc
+  https://github.com/njh/twolame.git 6fced852d4d5cfad58cf9dbe3ea619b08e87d398
+
+50-uavs3d
+  50-uavs3d.tar.xz SHA256 e7449db79c2401d1ae2028f4418c9f08ec41f9f67e3d715979429e426aa43007
+  https://github.com/uavs3/uavs3d.git 0e20d2c291853f196c68922a264bcd8471d75b68
+
+50-libva
+  50-libva.tar.xz SHA256 3585b5b6100db78e174555fc1712fc28541c0697e1760e4ecd43b6225e412f54
+  https://github.com/intel/libva.git f052e984e0c8bf10784198cc311b23c567b1367f
+
+50-vapoursynth
+  50-vapoursynth.tar.xz SHA256 8949d5aaa5d545db602225f2bfca31b54b9efca26ada4bb9c6c564a736421bf7
+  https://github.com/vapoursynth/vapoursynth.git R82
+
+50-vvenc
+  50-vvenc.tar.xz SHA256 f539538d0e534b5006e95dc563a8445735e392dc0d10db497f5c82958432ddc4
+  https://github.com/fraunhoferhhi/vvenc.git 7804c92e133983e5d81c88d0ae642201d73ee457
+
+50-zimg
+  50-zimg.tar.xz SHA256 ed5c5f5257351e92cec28bd0025de5389d26784f35c98538e42cee0d183b46d0
+  https://github.com/sekrit-twc/zimg.git 67e0603271c080e22c8429856dd4a8a56587e61e
+
+See the source ZIP evidence indexes for full Cargo crate checksums, original
+cache hashes, build-details, package versions, runtime source checksums and job log.

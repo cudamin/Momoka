@@ -1,7 +1,7 @@
 Momoka bundled runtime notices
 
-The two DLLs in this directory are copied next to Momoka.exe on every build and
-publish. The license text for each ships in the publish root:
+The two DLLs are copied next to Momoka.exe on every build and publish.
+The following license texts and source index ship in the publish root.
 
   LICENSE                  Momoka GPL v3 text; project grant: GPL-3.0-or-later
   THIRD-PARTY-NOTICES.md    Momoka grant, Microsoft-components permission and attributions
@@ -9,59 +9,48 @@ publish. The license text for each ships in the publish root:
   LICENSE.LGPL-3.0.txt     libmpv-2.dll, the FFmpeg it links statically
   LICENSE.GPL-3.0.txt      referenced by the LGPL-3.0 text above
   LICENSE.Apache-2.0.txt   vulkan-1.dll
+  LICENSE.libmpv-dependencies.txt  retained dependency copyright and license notices
+  SOURCES.libmpv.txt       fixed source and build-material inventory
 
-The three LGPL/GPL files are byte-identical copies of the canonical ones under
-assets/shaders, where the shader sources point at them. tools/verify-publish.ps1
-compares the two locations, so they cannot drift apart.
+The three LGPL/GPL files are byte-identical copies of the canonical files under
+assets/shaders. tools/verify-publish.ps1 compares both locations.
 
+libmpv-2.dll  (repository root; copied next to the exe by Momoka.Shell.csproj)
 
-libmpv-2.dll  (in the repository root; copied next to the exe by Momoka.Shell.csproj)
-
-  mpv source:    https://github.com/mpv-player/mpv/tree/270367e8af7e2f49fc3d3f8da03c985f5ae3b402
-  FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/c705686a33f0f195f1190392a68b3342f847944a
-  Build scripts: https://github.com/zhongfly/mpv-winbuild/tree/8a39c5134b8e16f104ee56a5d85e36a592ad9477
-  Version:   mpv v0.41.0-1163-g270367e8a
-             commit 270367e8af7e2f49fc3d3f8da03c985f5ae3b402, built 2026-10-14 03:08:54
+  mpv source:    https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b
+  FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7
+  Build scripts: https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b/ci
+  Build recipe:  https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f
+  Build record:  https://github.com/mpv-player/mpv/actions/runs/47133079861
+  Version:   mpv v0.42.0-dev-g97f1d5071
+             commit 97f1d50712d2f1256a6a99a5031a91ba9804e65b, PE timestamp 2026-12-03 15:10:01 UTC
              Copyright (C) 2000-2026 mpv/MPlayer/mplayer2 projects
-  Release:   tag 2026-10-14-270367e8af, asset
-             mpv-dev-lgpl-x86_64-20261014-git-270367e8af.7z
-  Archive:   SHA256 1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d
-  Build provenance for this archive:
-             https://api.github.com/repos/zhongfly/mpv-winbuild/attestations/sha256:1488b4458279561a4a0134ddf837989dcc8045308ac521657a98a284bcd8529d
-  The attestation identifies the workflow at the build-scripts revision above.
-  It lists the LGPL x64 FFmpeg archive from the same run as
-  ffmpeg-lgpl-x86_64-git-c705686a3.7z. The historic build-recipe snapshot is:
-             https://github.com/shinchiro/mpv-winbuild-cmake/tree/1f8d2e76255abc48f0456d9be99b4cab9c6566e6
-  The workflow checked out the recipe repository's default branch. This
-  revision was its latest commit at the time, inferred from commit history.
-  The attestation records the workflow revision and does not pin that checkout.
-  File:      SHA256 fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17
-             101,242,880 bytes
+  Release:   tag 2026-12-03-97f1d5071, asset
+             libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip
+  Archive:   SHA256 4f74a9f4e8b16ac9dc0eeb95e3ec6977ec37a27318e03771302c3c8910e23b01
+  File:      SHA256 c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5
+             132,579,328 bytes
   License:   LGPL-2.1-or-later (mpv itself), statically linked against an LGPL-3.0
              FFmpeg, so the DLL as distributed is an LGPL-3.0 work.
 
-  Why this is the LGPL build, not the GPL one. The binary reports its own
-  configure line at startup. The "--vo=help" style listings are gone with
-  -Dcplayer=false, so read it through the libmpv log interface:
+  The official x86_64 LGPL job reports -Dgpl=false and the exact archive digest
+  above. Its build-details and full job log identify the mpv/FFmpeg checkouts,
+  patches, commands, toolchain and pinned container image. The image is
+  ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-lgpl@sha256:f6f70ebcec494c03999e923bd10755e359c7f33d43c7df827e9655a2dc809128.
+  The upstream download uses the mutable git-release tag. The Release field
+  above is Momoka's immutable approval identity for the December 3 build.
+  The upstream filename, workflow run and both digests fix its actual bytes.
+  Upstream download location at approval time
+  https://github.com/mpv-player/mpv/releases/download/git-release/libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip
 
-    -Dgpl=false -Ddvdnav=disabled -Drubberband=disabled -Dopenal=disabled
-    -Dcplayer=false -Dlibmpv=true ...
-
-  Its enabled-features line carries no gpl, direct3d, dvdnav or rubberband, and
-  the strings libx264, libx265, libdvdcss and dvdread appear zero times in the
-  file (the previous GPL build had 5, 10, 3 and 6 occurrences).
-
-  Consequence: LGPL allows linking without the copyleft reaching the application,
-  so Momoka chooses its own license (GPL-3.0-or-later; see LICENSE and the
-  limited Microsoft-components permission in THIRD-PARTY-NOTICES.md). The DLL is
-  still an LGPL work. Its license texts travel with it, and the source and
-  build materials are at the revisions above. Until 2026-10-14 the bundled DLL
-  was a GPL build, which forced the whole application to GPL-2.0-or-later. That
-  history and the re-check procedure are in THIRD-PARTY-NOTICES.md and in the
-  license audit under docs/.
-
-  Unmodified: shipped exactly as upstream builds it.
-
+  Complete corresponding source and build materials for this distribution
+  https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip
+  Source archive SHA256 2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3
+  The archive contains all 90 cached container source archives, exact mpv inputs,
+  all 255 Cargo registry crates and statically linked GCC/Rust runtime sources.
+  Original source files, patches, build scripts, source/byte indexes and official
+  build receipts are retained. Only .git history directories were removed.
+  No byte-for-byte rebuild has been attempted. The DLL is distributed unchanged.
 
 vulkan-1.dll
 
@@ -70,29 +59,22 @@ vulkan-1.dll
   SHA256:    13dd448a97495763b5cce84b8ade84cd2fa13c71f7e871f3c7d509eca845ad0f
   License:   Apache-2.0. See LICENSE.Apache-2.0.txt.
 
-  This is libmpv's only non-system DLL import. Libmpv fails to load without
-  it. The repository's assets/mpv-runtime/README.md records its provenance
-  and how to recheck after an upgrade.
+  The approved libmpv PE has only Windows system static imports. Vulkan is
+  dynamically loaded by the graphics backend. This loader is retained as a
+  bundled fallback. Its bytes remain the previously approved 581,120-byte file.
 
+License text sources
 
-Embedded dependencies of libmpv-2.dll
-
-  The binary also contains libass, libplacebo, SDL, Opus and libvpx.
-  SOURCES.libmpv.txt lists their recovered source revisions and the remaining
-  historical dependency-source boundary. LICENSE.libmpv-dependencies.txt
-  retains the libass, SDL, Opus and libvpx copyright and license notices.
-  Libplacebo uses LGPL-2.1-or-later; see LICENSE.LGPL-2.1.txt.
-
-
-License text sources:
+  LICENSE.libmpv-dependencies.txt retains copyright and license texts from the
+  exact corresponding source materials. SOURCES.libmpv.txt identifies each input.
+  Original source archives also retain complete license files, including notices
+  for tools, tests and bundled subcomponents. A binary Kerberos installer RTF
+  license remains in its source archive and is listed in the completion receipt.
   The project LICENSE is the unmodified GNU GPL v3 text retrieved from
-  https://www.gnu.org/licenses/gpl-3.0.txt on 2026-11-21. The project grant is
-  GPL-3.0-or-later, with the limited additional permission stated in
-  THIRD-PARTY-NOTICES.md; that file also retains the former project MIT notice.
-  LICENSE.Apache-2.0.txt and the former MIT text were retrieved from SPDX
-  license-list-data on 2026-10-14. The LGPL-2.1, LGPL-3.0 and GPL-3.0 texts
-  for the bundled third-party components arrived with assets/shaders on 2026-10-04.
+  https://www.gnu.org/licenses/gpl-3.0.txt on 2026-11-21. The project grant and
+  limited Microsoft-components permission are in THIRD-PARTY-NOTICES.md.
+  LICENSE.Apache-2.0.txt was retrieved from SPDX license-list-data on 2026-10-14.
+  The LGPL/GPL texts arrived with assets/shaders on 2026-10-04.
 
-The corresponding Momoka source and build scripts are available at the tag
-for this package's version:
-  https://github.com/cudamin/Momoka/tags
+The corresponding Momoka source and build scripts are fixed by tag v0.4.2
+  https://github.com/cudamin/Momoka/tree/v0.4.2
