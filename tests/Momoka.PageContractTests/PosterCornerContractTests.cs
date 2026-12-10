@@ -7,7 +7,7 @@ internal static class PosterCornerContractTests
 {
     internal static void Register()
     {
-        Test("封面圆角：海报、媒体库、继续观看、集列表和音乐列表共用 Emby 折算档", () =>
+        Test("封面圆角：海报、媒体库、继续观看、集列表、音乐列表和人物封面共用 Emby 折算档", () =>
         {
             var root = RepositoryRoot();
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -40,6 +40,19 @@ internal static class PosterCornerContractTests
             Assert.True(Load(root, "MusicLibraryPage.xaml").Descendants().Any(element =>
                 (string?)element.Attribute("CornerRadius") == "{StaticResource EgPosterCornerRadius}"),
                 "音乐列表外框没有读封面圆角");
+
+            var personPage = Load(root, "PersonPage.xaml");
+            Assert.True(personPage.Descendants().Any(element => element.Name.LocalName == "Border"
+                && (string?)element.Attribute("Style") == "{StaticResource EgFrameStyle}"),
+                "人物页照片没有读胶片格样式");
+            var personCards = personPage.Descendants().Single(element => element.Name.LocalName == "DataTemplate"
+                && (string?)element.Attribute(x + "Key") == "CardTemplate");
+            Assert.True(personCards.Descendants().Any(element => element.Name.LocalName == "PosterCard"),
+                "人物作品卡没有走 PosterCard");
+            var detailPerson = Load(root, "DetailPage.xaml").Descendants().Single(element =>
+                element.Name.LocalName == "DataTemplate" && (string?)element.Attribute(x + "Key") == "PersonTemplate");
+            Assert.True(detailPerson.Descendants().Any(element => element.Name.LocalName == "PosterCard"),
+                "详情人物卡没有走 PosterCard");
         });
     }
 

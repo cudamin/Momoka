@@ -1,7 +1,7 @@
 ## 2026-12-10 封面圆角对齐 Emby 网页端（批次 238）
 
 - 工作树 `C:/Users/89400/.doubao/worktrees/cover-corner-radius/Momoka`，分支 `doubao/cover-corner-radius`，起点 `1cd498b`，产品提交 `dc6f580`。`EgPosterCornerRadius` 12→9：Emby Web 4.10.1.0 的 `modules/cardbuilder/card.css` 中 `.cardImageContainer`／`.visualCardBox`／`.cardOverlayContainer` 为 `.6em`，`modules/fonts/fonts.css` 的根字号 90.15%，折算约 8.65px，WinUI 取 9。海报、媒体库封面、继续观看、集列表和音乐列表都经 `EgFrameStyle` 或该键共用；`EgSmallArtworkCornerRadius=8`、`EgLibraryCoverTileCornerRadius=3` 不变。
-- Shell x64 Release 0 警告 0 错误；`Momoka.PageContractTests` 486/486（新增一条钉住共享档和五个封面宿主）；`Momoka.ConnectedAnimationTests` 90/90、`Momoka.MusicArtworkTests` 38/38。`dotnet format whitespace --verify-no-changes`、`check-docs.py`、`check-doc-commands.ps1`、`check-diff.ps1`、`git diff --check` 均通过。
+- Shell x64 Release 0 警告 0 错误；`Momoka.PageContractTests` 486/486（新增一条钉住共享档和海报、媒体库、继续观看、集列表、音乐列表及人物页／人物卡宿主）；`Momoka.ConnectedAnimationTests` 90/90、`Momoka.MusicArtworkTests` 38/38。`dotnet format whitespace --verify-no-changes`、`check-docs.py`、`check-doc-commands.ps1`、`check-diff.ps1`、`git diff --check` 均通过。
 - `--probe-shell --probe-section library,music` 22 项、20 过、2 红：Plex 字母跳转与详情封面等距，均为本批未触碰路径；基线复跑被另一工作树的 Momoka 占用桌面阻断，未把两红认作既有红。音乐墙、集列表实屏已目视。`shell` 分区的媒体库封面与继续观看实屏、跨主题／DPI／高对比和基线复跑留待统一验证。`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '封面圆角'` 校验通过，桌面 `封面圆角.lnk` 指向本树体验件。未合并、未推送。
 
 ## 2026-12-10 删除重复的技能副本（批次 237）
