@@ -75,6 +75,15 @@ vulkan-1.dll
   and how to recheck after an upgrade.
 
 
+Embedded dependencies of libmpv-2.dll
+
+  The binary also contains libass, libplacebo, SDL, Opus and libvpx.
+  SOURCES.libmpv.txt lists their recovered source revisions and the remaining
+  historical dependency-source boundary. LICENSE.libmpv-dependencies.txt
+  retains the libass, SDL, Opus and libvpx copyright and license notices.
+  Libplacebo uses LGPL-2.1-or-later; see LICENSE.LGPL-2.1.txt.
+
+
 License text sources:
   The project LICENSE is the unmodified GNU GPL v3 text retrieved from
   https://www.gnu.org/licenses/gpl-3.0.txt on 2026-11-21. The project grant is

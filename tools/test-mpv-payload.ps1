@@ -100,6 +100,34 @@ foreach ($relative in @('assets/mpv-runtime/NOTICE.txt', 'THIRD-PARTY-NOTICES.md
         exitCode=$code; output="Missing pinned links: $($missingLinks -join ', '). Retired release link present: $retiredLinkPresent"
         executable='in-process assertion'; arguments=@($sourcePath) })
 }
+# These are actual embedded dependency versions and their retained upstream notices.
+$dependencyMaterials = @{
+    'SOURCES.libmpv.txt' = @(
+        'https://github.com/libass/libass/tree/f61db567e6593df3470e91594bcd4ad2d0473aff'
+        'https://github.com/haasn/libplacebo/tree/1dd022687b9ac1dd996855b51433bf770ae76aab'
+        'https://github.com/libsdl-org/SDL/tree/8acf7cfc0f88717e5c036f60f0314bfcafe39189'
+        'https://github.com/xiph/opus/tree/51bd2e649f4516d103ab9a7f22a768595621e847'
+        'https://github.com/webmproject/libvpx/tree/63bcd588b50bd514c4590edaeae3d70813233ae7'
+        'v7.375.0 (v7.360.0-153-g1dd0226-dirty)'
+        'The historical run and its dependency log artifacts currently return 404.'
+    )
+    'LICENSE.libmpv-dependencies.txt' = @(
+        'Copyright (C) 2006-2016 libass contributors'
+        'Copyright (C) 1997-2026 Sam Lantinga'
+        'Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,'
+        'Copyright (c) 2010, The WebM Project authors. All rights reserved.'
+    )
+}
+foreach ($name in $dependencyMaterials.Keys) {
+    $path = Get-ChildPath $repo ('assets/mpv-runtime/' + $name)
+    $content = if (Test-Path -LiteralPath $path -PathType Leaf) { [IO.File]::ReadAllText($path) } else { '' }
+    $missing = @($dependencyMaterials[$name] | Where-Object { -not $content.Contains($_) })
+    $approvedEntry = @($approved.files | Where-Object { $_.path -ceq $name -and $_.source -ceq ('assets/mpv-runtime/' + $name) })
+    $passed = $missing.Count -eq 0 -and $approvedEntry.Count -eq 1
+    Save-Result ('embedded dependency materials: ' + $name) $passed 0 ([pscustomobject]@{
+        exitCode=$(if ($passed) { 0 } else { 1 }); output="Missing declarations: $($missing -join ', '); approved entries: $($approvedEntry.Count)"
+        executable='in-process assertion'; arguments=@($path) })
+}
 Invoke-Check 'real manifest source/NOTICE consistency and synthetic native rejection' $false '发布载荷 libmpv-2.dll 字节大小与批准清单不一致' -Repository $repo
 
 Invoke-Check 'complete synthetic approved payload' $true
@@ -149,7 +177,8 @@ foreach ($entry in $approved.files | Where-Object { $_.path.StartsWith('mpv-ui/'
         param($target); Remove-Item -LiteralPath $target
     } $entry.path.Split('/')[-1]
 }
-foreach ($name in @('libmpv-2.dll', 'vulkan-1.dll', 'LICENSE', 'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md')) {
+foreach ($name in @('libmpv-2.dll', 'vulkan-1.dll', 'LICENSE', 'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md',
+    'LICENSE.libmpv-dependencies.txt', 'SOURCES.libmpv.txt')) {
     Invoke-FileMutation ('missing runtime ' + $name) (Join-Path $fixture.publish $name) {
         param($target); Remove-Item -LiteralPath $target
     } $name
@@ -157,7 +186,8 @@ foreach ($name in @('libmpv-2.dll', 'vulkan-1.dll', 'LICENSE', 'LICENSE.Apache-2
 foreach ($relative in @('mpv-ui/scripts/uosc/lib/std.lua', 'mpv-ui/scripts/uosc/lib/utils.lua',
     'mpv-ui/fonts/MaterialIconsRound-Regular.otf', 'mpv-ui/scripts/uosc/intl/zh-hans.json',
     'mpv-ui/scripts/stats.lua', 'mpv-ui/LICENSE-MaterialIcons.txt', 'libmpv-2.dll', 'vulkan-1.dll',
-    'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md')) {
+    'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md',
+    'LICENSE.libmpv-dependencies.txt', 'SOURCES.libmpv.txt')) {
     Invoke-FileMutation ('same-size corrupt ' + $relative) (Join-Path $fixture.publish $relative.Replace('/', '\')) {
         param($target); $bytes = [IO.File]::ReadAllBytes($target); $bytes[0] = $bytes[0] -bxor 1; [IO.File]::WriteAllBytes($target, $bytes)
     } 'SHA256'

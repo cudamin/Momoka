@@ -147,6 +147,20 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 那时整个应用被迫按 GPL-2.0-or-later 分发；换成 LGPL 构建的来龙去脉与两轮判定见
 `docs/第三方组件许可合规.md`。
 
+### libmpv 内嵌依赖的来源与归属
+
+随包 DLL 的版本字符串确认包含以下组件。已恢复的源码地址和构建材料索引见随包 SOURCES.libmpv.txt，libass、SDL、Opus 与 libvpx 的上游版权、许可条件和免责声明原文见 LICENSE.libmpv-dependencies.txt。
+
+| 组件 | 实际二进制中的版本 | 对应源码 | 许可 |
+|---|---|---|---|
+| libass | 0.17.5-11-gf61db567e6593df3470e91594bcd4ad2d0473aff | [固定提交](https://github.com/libass/libass/tree/f61db567e6593df3470e91594bcd4ad2d0473aff) | ISC |
+| libplacebo | v7.375.0 (v7.360.0-153-g1dd0226-dirty) | [基准提交](https://github.com/haasn/libplacebo/tree/1dd022687b9ac1dd996855b51433bf770ae76aab) | LGPL-2.1-or-later，正文见 LICENSE.LGPL-2.1.txt |
+| SDL | release-2.32.0-261-g8acf7cfc | [固定提交](https://github.com/libsdl-org/SDL/tree/8acf7cfc0f88717e5c036f60f0314bfcafe39189) | zlib |
+| Opus | 1.6.1-81-g51bd2e6 | [固定提交](https://github.com/xiph/opus/tree/51bd2e649f4516d103ab9a7f22a768595621e847) | BSD-3-Clause |
+| libvpx | v1.17.0-69-g63bcd588 | [固定提交](https://github.com/webmproject/libvpx/tree/63bcd588b50bd514c4590edaeae3d70813233ae7) | BSD-3-Clause |
+
+libplacebo 的配方会将跟踪的 glad、fast_float 子模块替换成另外检出的来源链接，这可以产生 dirty 标记。历史构建的完整差异与各次级依赖版本仍待确认，不能据此认定 dirty 仅来自这两处。当前索引保留已恢复的事实，完整对应源码清单尚未闭合。
+
 ### vulkan-1.dll — `Apache-2.0`
 
 | 项 | 值 |
