@@ -1,3 +1,10 @@
+## 2026-12-10 封面圆角对齐 Emby 网页端（批次 238）
+
+- 工作树 `C:/Users/89400/.doubao/worktrees/cover-corner-radius/Momoka`，分支 `doubao/cover-corner-radius`，起点 `1cd498b`，产品提交 `dc6f580`。`EgPosterCornerRadius` 12→9：Emby Web 4.10.1.0 的 `modules/cardbuilder/card.css` 中 `.cardImageContainer`／`.visualCardBox`／`.cardOverlayContainer` 为 `.6em`，`modules/fonts/fonts.css` 的根字号 90.15%，折算约 8.65px，WinUI 取 9。海报、媒体库封面、继续观看、集列表和音乐列表都经 `EgFrameStyle` 或该键共用；`EgSmallArtworkCornerRadius=8`、`EgLibraryCoverTileCornerRadius=3` 不变。
+- Shell x64 Release 0 警告 0 错误；`Momoka.PageContractTests` 486/486（新增一条钉住共享档和海报、媒体库、继续观看、集列表、音乐列表及人物页／人物卡宿主）；`Momoka.ConnectedAnimationTests` 90/90、`Momoka.MusicArtworkTests` 38/38。`dotnet format whitespace --verify-no-changes`、`check-docs.py`、`check-doc-commands.ps1`、`check-diff.ps1`、`git diff --check` 均通过。
+- 匿名探针两组：`library,music` 22 项、20 过、2 红（Plex 字母跳转、详情封面等距，均见已知红清单）；`person,shell` 20 项、18 过、2 红（侧边栏滚动 120→434 为已在 master 复现的既有红，诊断首入像素被 Chrome 窗口遮挡为环境红）。人物页 2/2 通过，人物页照片、主页媒体库封面、集列表和音乐墙实屏已目视。跨主题／DPI／高对比和最终整合后的统一复验仍留待。`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '封面圆角'` 校验通过，桌面 `封面圆角.lnk` 指向本树体验件。未合并、未推送。
+- 主页媒体库入口卡外角补裁：`PosterCard` 的自定义媒体库封面在 `Canvas` 里只按 208×117 矩形裁海报墙，外层 `LibraryCoverSurface` 的 9 圆角没有穿过 `ContentPresenter` 裁到画布，Wall／Stack 预设入口卡外角仍露出直角海报。把 `Art` 内层 `Grid` 命名为 `ArtContent`，在 `SizeChanged` 用 `CompositionRoundedRectangleGeometry` + `CompositionGeometricClip` 按 `EgPosterCornerRadius` 裁整个内容层；`HomeLibraryCoverReturn` 增加运行时 clip 断言，页面契约补源码契约。Shell Release 0 警告 0 错误，页面契约 486/486；主屏 `shell` 探针 18 项 17 过 1 红（唯一红为侧栏滚动 120→434，master 可复现的既有红），`home-library-cover-return-wall-1-screen.png` 实屏确认入口卡四角为 9，未新增产品红。
+
 ## 2026-12-10 删除重复的技能副本（批次 237）
 
 - `git rm -r .agents`。`.agents/skills` 在 `dc78c33` 一次性拷入 49 个文件后与 `.claude/skills` 分叉：16 个技能中 10 个内容不同、合计落后 121 行，缺 `momoka-release/references` 整个目录，且 `377c36f`、`4e6c7d6`、`2443700`、`37868a0`、`bd12ba9`、`6784156`、`c5bd5f0` 只更新了 `.claude/skills`。逐文件比对确认 `.agents` 无独有文件，仓库内无引用（`.codex/config.toml` 只配 `xamlmcp`，根目录无 `AGENTS.md`，CLAUDE.md 技能索引全部指向 `.claude/skills`）。

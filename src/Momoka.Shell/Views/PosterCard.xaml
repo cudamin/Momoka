@@ -92,7 +92,7 @@
             Margin="{x:Bind Card.ArtMargin, Mode=OneWay}"
             Padding="{x:Bind Card.ArtworkPadding, Mode=OneWay}"
             Style="{StaticResource EgFrameStyle}">
-            <Grid>
+            <Grid x:Name="ArtContent">
                 <FontIcon
                     FontSize="32"
                     Foreground="{ThemeResource EgTextFaintBrush}"

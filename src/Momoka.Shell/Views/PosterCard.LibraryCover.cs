@@ -1,11 +1,14 @@
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Theming;
+using System.Numerics;
 using Windows.Foundation;
 using Windows.UI.ViewManagement;
 
@@ -187,6 +190,20 @@ public sealed partial class PosterCard
             Canvas.SetTop(frame, y);
             canvas.Children.Add(frame);
         }
+    }
+
+    // 封面画布自己按矩形裁海报墙，外框的圆角不会穿过 ContentPresenter 裁到它；
+    // 在 ArtContent 这一层统一按封面档裁圆角，媒体库入口和悬停预览才不会在角上露出直角海报。
+    private void ClipArtToPosterCorners()
+    {
+        if (ArtContent.ActualWidth <= 0 || ArtContent.ActualHeight <= 0) return;
+        var corner = (CornerRadius)Application.Current.Resources["EgPosterCornerRadius"];
+        var visual = ElementCompositionPreview.GetElementVisual(ArtContent);
+        var compositor = visual.Compositor;
+        var geometry = compositor.CreateRoundedRectangleGeometry();
+        geometry.Size = new Vector2((float)ArtContent.ActualWidth, (float)ArtContent.ActualHeight);
+        geometry.CornerRadius = new Vector2((float)corner.TopLeft);
+        visual.Clip = compositor.CreateGeometricClip(geometry);
     }
 
     private static Windows.UI.Color Color(ThemeColor color) => Windows.UI.Color.FromArgb(color.A, color.R, color.G, color.B);

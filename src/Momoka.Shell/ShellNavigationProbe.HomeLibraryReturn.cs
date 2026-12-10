@@ -1,6 +1,8 @@
 using System.Net;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -160,6 +162,11 @@ internal sealed partial class ShellNavigationProbe
             {
                 var host = Get<ContentPresenter>(poster, "LibraryCoverHost");
                 if (card.HomeLibraryCoverImages.Count == 0 || host.Content is null || host.Opacity != 1) return false;
+                var cover = ElementCompositionPreview.GetElementVisual(Get<Grid>(poster, "ArtContent"));
+                var corner = (CornerRadius)Application.Current.Resources["EgPosterCornerRadius"];
+                if (cover.Clip is not CompositionGeometricClip clip
+                    || clip.Geometry is not CompositionRoundedRectangleGeometry geometry
+                    || Math.Abs(geometry.CornerRadius.X - corner.TopLeft) > 0.1) return false;
                 var images = Descendants(host).OfType<Image>().ToArray();
                 return highContrast ? images.Length == 0 : images.Length == 9
                     && images.All(image => image.Source is not null && image.Opacity == 1);

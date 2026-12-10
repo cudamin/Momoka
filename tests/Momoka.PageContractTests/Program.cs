@@ -120,6 +120,7 @@ internal static class Program
         HoverMotionTests.Register();
         PosterHoverDwellTests.Register();
         DetailSectionCardTests.Register();
+        PosterCornerContractTests.Register();
         StoreDetailLayoutTests.Register();
         SubscriptionTrailerLayoutTests.Register();
         SubscriptionResourceFlowTests.Register();
