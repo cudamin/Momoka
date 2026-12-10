@@ -871,17 +871,19 @@ internal sealed partial class ShellNavigationProbe
                         && VisualStateManager.GoToState(picker, state, false), "按钮或选择框缺少状态：" + state);
                     await LayoutAsync(picker);
                     var key = "ComboBoxBackground" + (state == "Normal" ? "" : state);
-                    Require(background.Background is AcrylicBrush { AlwaysUseFallback: true } actual
-                        && ReferenceEquals(actual, picker.Resources[key]), $"{picker.Name}/{state} 未保持独立的选择框背景");
                     var buttonFill = Descendants(reference).OfType<ContentPresenter>()
-                        .First(presenter => presenter.Name == "ContentPresenter").Background as AcrylicBrush;
-                    var pickerFill = (AcrylicBrush)background.Background;
+                        .First(presenter => presenter.Name == "ContentPresenter").Background;
+                    var ownedFill = picker.Resources[key] as Brush;
+                    Brush?[] shared = [.. keys.Select(key => dark[key] as Brush),
+                        Application.Current.Resources["ButtonBackground"] as Brush,
+                        Application.Current.Resources["ComboBoxBackground"] as Brush];
                     var alpha = (state == "Normal" ? 15d : state == "PointerOver" ? 21d : 8d) / 255;
-                    Require(buttonFill is { AlwaysUseFallback: true } && pickerFill.FallbackColor == buttonFill.FallbackColor
-                        && Math.Abs(pickerFill.Opacity - buttonFill.Opacity) < 0.001
-                        && pickerFill.FallbackColor.A == 255 && pickerFill.FallbackColor.R == 255
-                        && Math.Abs(pickerFill.Opacity - alpha) < 0.001,
-                        picker.Name + "/" + state + " 选择框与按钮未共用平台默认薄白");
+                    Require(PickerBackgroundMatches(background.Background, ownedFill, buttonFill, shared,
+                        Microsoft.UI.Colors.White, alpha),
+                        $"{picker.Name}/{state} 未保持独立的半透明选择框背景："
+                            + DescribePickerBackground(background.Background, ownedFill, buttonFill, shared));
+                    Require(!PickerBackgroundMatches(buttonFill, ownedFill, buttonFill, shared,
+                        Microsoft.UI.Colors.White, alpha), "选择框背景检查未拒绝按钮画刷污染");
                     reads.Add($"{ThemeHost.Current.Id}/{picker.Name}/{state}: 保持选择框底色");
                 }
                 Require(picker.Background is AcrylicBrush { AlwaysUseFallback: true } resting

@@ -62,6 +62,7 @@ public sealed partial class DetailPage
             SourcePicker, AudioPicker, SubtitlePicker })
         {
             // 展开面与行背景留给 Palette 的亚克力及 WinUI 原状态，闭合态才与按钮共用薄白。
+            // 闭合 Background 只由本地副本持有，XAML 不再绑定共享 ButtonBackground，避免换主题覆盖它。
             _controlBackgrounds.Add(ControlBackgroundBrushes.ForDetail(picker, lightSurface: true));
         }
         PaintContinueInk();

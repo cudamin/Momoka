@@ -275,7 +275,8 @@ internal static class InputControlThemeTests
                 Assert.Equal(3, pickers.Length, name + " 的文件选项范围变了");
                 foreach (var picker in pickers)
                 {
-                    Assert.Equal("{ThemeResource ButtonBackground}", (string?)picker.Attribute("Background"));
+                    Assert.Null(picker.Attribute("Background"),
+                        "详情闭合框底色应由独立画刷持有，不能在换主题时重新绑定共享按钮背景");
                     Assert.Null(picker.Attribute("CornerRadius"));
                     Assert.Null(picker.Attribute("ItemContainerStyle"));
                 }

@@ -1,3 +1,5 @@
+using System.Xml.Linq;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Shell;
@@ -8,6 +10,76 @@ internal static class PickerForegroundProbeTests
 {
     internal static void Run(Action<string, Action> check)
     {
+        check("详情六颗闭合选择框不声明会随主题重绑的共享背景", () =>
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
+            Require(root is not null, "未找到当前仓库");
+            var page = XDocument.Load(Path.Combine(root!.FullName, "src", "Momoka.Shell", "Views", "DetailPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var name in new[] { "ColumnSourcePicker", "ColumnAudioPicker", "ColumnSubtitlePicker",
+                "SourcePicker", "AudioPicker", "SubtitlePicker" })
+            {
+                var picker = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+                Require(picker.Attribute("Background") is null, name + " 仍声明共享背景，换主题可覆盖本地副本");
+            }
+        });
+        check("选择框背景探针保留局部三态并拒绝共享画刷与错误底色", () =>
+        {
+            var picker = new ComboBox();
+            var button = new Button();
+            var otherPicker = new ComboBox();
+            var pickerBrushes = ControlBackgroundBrushes.ForDetail(picker, lightSurface: true);
+            var buttonBrushes = ControlBackgroundBrushes.ForDetail(button, lightSurface: true);
+            var otherBrushes = ControlBackgroundBrushes.ForDetail(otherPicker, lightSurface: true);
+            var original = picker.Background;
+            var resource = (SolidColorBrush)Application.Current.Resources["EgDetailActionBrush"];
+            var previousColor = resource.Color;
+            try
+            {
+                foreach (Windows.UI.Color color in new Windows.UI.Color[] { 0xFFFFFFFFu, 0xFF123456u, 0xFFFFFFFFu })
+                {
+                    resource.Color = color with { A = 15 };
+                    pickerBrushes.Apply(15d / 255 * 100, tint: color);
+                    buttonBrushes.Apply(15d / 255 * 100, tint: color);
+                    otherBrushes.Apply(15d / 255 * 100, tint: color);
+                    Require(ReferenceEquals(original, picker.Background), "主题重绘替换了闭合背景对象");
+                    foreach (var (suffix, alpha) in new[] { ("", 15d / 255), ("PointerOver", 21d / 255), ("Pressed", 8d / 255) })
+                    {
+                        var actual = (AcrylicBrush)picker.Resources["ComboBoxBackground" + suffix];
+                        var reference = (AcrylicBrush)button.Resources["ButtonBackground" + suffix];
+                        Brush?[] shared = [(Brush)Application.Current.Resources["ButtonBackground"], actual];
+                        Require(ShellNavigationProbe.PickerBackgroundMatches(actual, actual, reference, [], color, alpha), "独立生产画刷被拒绝");
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(actual, actual, reference, shared, color, alpha), "共享画刷污染被放行");
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(reference, actual, reference, [], color, alpha), "按钮画刷污染被放行");
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(otherPicker.Resources["ComboBoxBackground" + suffix] as Brush,
+                            actual, reference, [], color, alpha), "其他选择框的同色画刷被放行");
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(new SolidColorBrush { Color = color }, actual, reference, [], color, alpha),
+                            "实色背景被放行");
+                        actual.FallbackColor = 0xFF00FF00u;
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(actual, actual, reference, [], color, alpha), "错误颜色被放行");
+                        actual.FallbackColor = color;
+                        actual.Opacity = alpha + 0.1;
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(actual, actual, reference, [], color, alpha), "错误浓度被放行");
+                        actual.Opacity = alpha;
+                        actual.AlwaysUseFallback = false;
+                        Require(!ShellNavigationProbe.PickerBackgroundMatches(actual, actual, reference, [], color, alpha), "实际亚克力被当作叠层");
+                        actual.AlwaysUseFallback = true;
+                    }
+                }
+            }
+            finally { resource.Color = previousColor; }
+        });
+        check("选择框背景诊断保留类型浓度与共享归属", () =>
+        {
+            var actual = new AcrylicBrush { FallbackColor = 0xFF123456u, Opacity = 0.25, AlwaysUseFallback = true };
+            var text = ShellNavigationProbe.DescribePickerBackground(actual, actual, new SolidColorBrush(), [actual]);
+            foreach (var value in new[] { "actual=Acrylic/#FF123456/opacity=0.25/fallback=True",
+                "button=SolidColorBrush", "localReference=True", "buttonReference=False", "sharedReference=True" })
+                Require(text.Contains(value, StringComparison.Ordinal), "背景诊断丢失字段：" + value);
+            Require(ShellNavigationProbe.DescribePickerBackground(null, null, new Brush(), []).Contains("actual=null", StringComparison.Ordinal),
+                "缺少背景被伪装成有效读数");
+        });
         foreach (var light in new[] { false, true })
             check("选择框前景探针核对实际" + (light ? "亮" : "暗") + "底并拒绝相反色", () =>
             {
