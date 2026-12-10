@@ -1,3 +1,12 @@
+## 2026-12-10 媒体库字母条让位（批次 238）
+
+- 用户令：先「补一下 emby 电影媒体库没有这个侧边筛选栏的问题」，随即撤回（「电影媒体库的侧边栏筛选是正常的，不用补」）；再两条「这个侧边筛选栏不要压在封面上，给它留空位」「滚动条放最右边别放筛选栏左边」。工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-ec71d10c`，分支 `workbuddy/master-ec71d10c`，基线 `1cd498b`，提交 `e78274a`（让位）与 `1002a77`（读数修正）。
+- **做法**：栏照网页端 `alphaPicker-fixed` 留在结果区右缘、不占列（右沿离窗口 20，滚动条仍在最右边）；让位落在卡片墙自己的右内边距上 —— `LibraryPage.ApplyAlphaResize` 在栏显示时把 `CardWall.Padding` 从 `EgScrollBarLane`（20）扩到 58（栏宽 30 加 8 空档），栏收起、或窗口太矮栏自己整条收着（`AlphaBar.Drawn` 为假）时回到车道，改完当场 `RefreshWallMetrics` 重算格宽并 `ApplyTableWidth`。三个入口都接上：`AlphaVisibility` 通知、`Attach` 收尾、`Alpha.SizeChanged`。测量用 `LibraryPage.AlphaClearance()`：量 `AlphaBar.RailBounds`（不是撑满整行的 UserControl 外壳）与真实化 `PosterCard` 的右沿，回收池停在外面的容器不计。
+- **第一版是错的**：曾把栏放进结果区右侧 Auto 列，滚动器随之变窄、滚动条被挤到栏左边；用户令直接否掉，已回退。留此一行免得再犯。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **488/488**（新增 `AlphaLaneLayoutTests` 三条：栏不占列、让位数与三个入口、太矮不留空）；主测试 **5829/5829**（`PageScrollChromeTests` 改为钉栏右沿 20 与卡片墙车道内边距）；`tools/publish.ps1 -NoArchive` 发布校验 552 文件、326.8 MB；媒体库分区探针 `shell-probe-20261210-132348064-13796` **50 项、43 过、7 红**，7 红全是既有红（Plex 字母跳转、详情封面与面包屑等距、商店预告、悬停预览、影视网页分类超时、收藏与预告文字居中）。Plex 用例新增的让位断言在该用例既有红之前执行并通过，日志记「栏杆 710、最右封面 700、墙 740、让位 58」，余量 **10 DIP**；同轮截图 `discovery-filters-760-screen.png` 目视：封面与栏之间有空档，栏右侧仍是窗口最右沿。
+- **阻断与未验**：`tools/quality.ps1` 构建红在 `tests/Momoka.DashboardNavigation.Tests` 编译 `DashboardPage.xaml.cs` 缺 `CoreWebView2ProcessFailedEventArgs`，本批未改该文件，属该测试工程的既有缺口，闸门 1 因此未全绿（其余 7 项子检查通过：空白、脚本、文档链接、文档命令、报告凭据、重复率 0.36%、Git 变更）。自检（闸门 4）、真实 Emby 名称序库与英文实窗未跑。`publish.ps1 -Shortcut` 写桌面 `字母条让位.lnk` 报 UnauthorizedAccessException（发布件本身已更新，下次重试）。
+- 未合并 master、未推送。
+
 ## 2026-12-10 删除重复的技能副本（批次 237）
 
 - `git rm -r .agents`。`.agents/skills` 在 `dc78c33` 一次性拷入 49 个文件后与 `.claude/skills` 分叉：16 个技能中 10 个内容不同、合计落后 121 行，缺 `momoka-release/references` 整个目录，且 `377c36f`、`4e6c7d6`、`2443700`、`37868a0`、`bd12ba9`、`6784156`、`c5bd5f0` 只更新了 `.claude/skills`。逐文件比对确认 `.agents` 无独有文件，仓库内无引用（`.codex/config.toml` 只配 `xamlmcp`，根目录无 `AGENTS.md`，CLAUDE.md 技能索引全部指向 `.claude/skills`）。
