@@ -6,8 +6,9 @@
 - **改动**：`CanFilterByAlpha` 从「非 Jellyfin」改成「Jellyfin 库页与 list 页」，`ChooseAlphaPrefix` 只接管 Jellyfin；Emby 回到 `JumpToAsync`（`NameStartsWithOrGreater` 数行 + 页面滚动）。`ItemQuery` 保留 `NamePrefix`（→`NameStartsWith`）并补 `NameBefore`（→`NameLessThan`），删掉 245 为 Emby 试出来的 `PreferRootItems`、根端点 `/Items` 分支、5xx 撤销筛选兜底与 `EmbyHttp` 5xx 查询串日志。`#` 那一格照 Jellyfin 网页端写 `NameLessThan='A'`。切分类签时也撤掉筛选（网页端一签一份独立查询；否则筛选会带进没有栏的另一页）。
 - **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5837/5837**、0 失败 0 跳过（新增 `EmbyTests` 三条参数映射与 `AlphaPrefixTests` 的 Jellyfin 端点／参数用例）；页面契约 **493/493**（把 245 的「按 Jellyfin 精准筛选」改成「Jellyfin 筛选、Emby 跳转」，钉 `NameBefore`→`NameLessThan`、`#` 分支、`CanFilterByAlpha` 只认 Jellyfin、Emby 页仍回 `JumpToAsync`）。`docs/前端一致性.md` 与 `docs/开发与验证.md` 已改成各按各自网页端。
 - **未验（按用户令「这一轮不跑探针」）**：`--probe-section library` 本轮未执行；已补的两段探针（Emby 假中文库点「八」应整库 40 项并滚动、只发 `NameStartsWithOrGreater`；Jellyfin 假 40 部点 B 只剩 10 部、再点恢复、`#` 发 `NameLessThan=A`）**代码已编译、未实跑**。真实 Emby／Jellyfin 服务器与网页端的并排点击对照未做。
-- **桌面体验（用户令「改好了刷新桌面快捷方式让我验收」）**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 字母筛选 -NoArchive` 通过（553 文件／326.9 MB，体验验证通过，不计闸门 3）；桌面 `字母筛选.lnk` 指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，发布件 0.4.2.0（2026-12-11 02:26），主树 `Momoka.lnk` 未动。闸门 1／2 完整回归、闸门 3／4 与探针按用户令记入[待交付批次 246](docs/待交付批次.md)，留到后续统一交付补跑。
-- 未合并 master、未推送（合并与否待用户定）。台账见 [待交付批次 246](docs/待交付批次.md)。
+- **桌面体验（用户令「改好了刷新桌面快捷方式让我验收」）**：分支 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 字母筛选 -NoArchive` 通过（553 文件／326.9 MB，体验验证通过，不计闸门 3）；分支快捷方式已在合并后按既令清理。**主树体验件与 `Momoka.lnk` 未刷新**，仍指合并前的发布件。
+- **合并（用户令「合并到主树」「快速合并，没做完的记到待交付里」）**：`0a6646a` 以 `--no-ff` 合入本地 master，主树原有未提交的 `CLAUDE.md`、`docs/技术文档.md` 与 `docs/selfcheck-baseline.txt` 删除原样保留。合并后在主树跑 Shell x64 Release **0 警告 0 错误**、页面契约 **493/493**；合并后的主测试完整重跑被用户中断，记为未执行（分支同一份代码为 5837/5837，只作参考）。分支工作树、本地分支与桌面 `字母筛选.lnk`／`Momoka-ec71d10c.lnk` 已按既令清理。
+- 已合入本地 master（`0a6646a`），未推送。闸门 1／2 完整回归、合并后主测试、闸门 3／4、`library` 探针与真实网页并排对照均记入[待交付批次 246](docs/待交付批次.md)，留到统一交付补跑。
 
 ## 2026-12-11 字母条改成 Jellyfin 的精准筛选；居中、不跟滚动、默认不选中（批次 245）
 
