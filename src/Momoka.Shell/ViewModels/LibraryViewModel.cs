@@ -2504,6 +2504,19 @@ public sealed partial class LibraryViewModel : PageViewModel
         catch (Exception error)
         {
             if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
+
+            // 字母精准筛选把查询打挂了（2026-12-11 实测：本机 Emby 4.10.1.0 的 /Users/{id}/Items 带
+            // NameStartsWith 返回 500，而 /Items 同一个参数是好的）：撤掉筛选重查，别让整页卡在错误条上。
+            // 完整查询参数由 EmbyHttp 的 5xx 日志记下来，下一轮照着修。
+            if (AlphaPrefix is not null && error is EmbyApiException api && (int?)api.StatusCode >= 500)
+            {
+                Log.Warn(Category, $"字母筛选「{AlphaPrefix}」让服务器返回 {(int?)api.StatusCode}，已撤掉筛选重查", error);
+                ClearAlphaPrefix();
+                ResultsReset?.Invoke();
+                Requery();
+                return;
+            }
+
             SetPageFailed(true);
             Log.Warn(Category, $"读取「{Heading}」失败", error);
             Report($"读取「{Heading}」失败，请刷新重试", error);
@@ -3712,10 +3725,13 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         // 字母精准筛选（Jellyfin 的 NameStartsWith／NameLessThan）：只加在库页那一份查询上，
         // 分页与计数都带着它，所以「点 阿 只剩阿开头的」在第二页之后也成立。
-        if (query is not null && EmbyAlpha is { } prefix)
+        // Emby 没有 NameLessThan（实测静默忽略、返回全量），所以 `#` 那一格在 Emby 上不筛；
+        // 它的前缀列本来也不含 `#`，只有问不到首字、回落 A–Z 时才画得出来。
+        if (query is not null && EmbyAlpha is { Length: > 0 } prefix && prefix != "#")
         {
-            if (prefix == "#") query.NameBefore = "A";
-            else query.NamePrefix = prefix;
+            query.NamePrefix = prefix;
+            // NameStartsWith 在 /Users/{id}/Items 上会把服务器打挂（实测 500），根端点 /Items 才认。
+            query.PreferRootItems = true;
         }
 
         if (query is not null) query.FnNasFilters = IsFnNas ? _fnNasFilters.Clone() : null;

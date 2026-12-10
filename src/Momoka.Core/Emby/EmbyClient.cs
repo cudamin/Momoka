@@ -80,7 +80,12 @@ public sealed partial class EmbyClient(EmbyHttp http, EmbyConnection connection)
         if (Connection.IsFnNas) return FnNasMedia.GetItemsAsync(query, cancellationToken);
         if (Connection.IsPlex) return PlexMedia.GetItemsAsync(query, cancellationToken);
         if (MusicItems(query, cancellationToken) is { } music) return music;
-        var url = Url($"Users/{Connection.UserId}/Items", query.ToParameters());
+        var parameters = query.ToParameters();
+        // 字母精准筛选那一趟走根端点 /Items：/Users/{id}/Items 带 NameStartsWith 在本机 4.10.1.0 上是 500
+        // （见 ItemQuery.PreferRootItems），别处照旧。
+        var url = query.PreferRootItems
+            ? Url("Items", [.. parameters, ("UserId", Connection.UserId)])
+            : Url($"Users/{Connection.UserId}/Items", parameters);
         return http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken);
     }
 

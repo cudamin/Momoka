@@ -268,10 +268,15 @@ public sealed class ItemQuery
     public string? NamePrefix { get; set; }
 
     /// <summary>
-    /// 精准筛选的另一半：只留名字**排在它之前**的条目（<c>NameLessThan</c>）。Jellyfin 的 <c>#</c> 那一格
-    /// 就是这么落地的（<c>query.NameLessThan</c> 对应 <c>#</c>）—— 数字与符号开头的名字都排在 "A" 前面。
+    /// 这一趟改走根端点 <c>/Items</c>（补 <c>UserId</c> 参数），而不是惯用的 <c>/Users/{id}/Items</c>。
+    /// <para>
+    /// 只为字母精准筛选开这条路：2026-12-11 在本机 Emby 4.10.1.0 上实测，同样的参数
+    /// <c>/Items?…&amp;NameStartsWith=可</c> 正常返回，而 <c>/Users/{id}/Items</c> 带同一个参数服务器返回
+    /// 500。<c>/Items</c> 同样带 <c>UserData</c>（已看／收藏）与 <c>TotalRecordCount</c>，所以这一格只是换
+    /// 端点，不改语义。
+    /// </para>
     /// </summary>
-    public string? NameBefore { get; set; }
+    public bool PreferRootItems { get; set; }
 
     public static ItemQuery Children(string parentId, int startIndex, int limit, string sortBy, bool descending) => new()
     {
@@ -417,7 +422,6 @@ public sealed class ItemQuery
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
         if (!string.IsNullOrWhiteSpace(NameStartsWith)) parameters.Add(("NameStartsWithOrGreater", NameStartsWith!.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
-        if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
 
         foreach (var filter in Filtering()) parameters.Add(filter);
 

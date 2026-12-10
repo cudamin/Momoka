@@ -459,7 +459,10 @@ public sealed partial class EmbyHttp : IDisposable
                     await ReadBodySafelyAsync(response, cancellationToken).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
                 }
-                Log.Warn(Category, $"{method} {Redact(url)} -> {(int)response.StatusCode}");
+                Log.Warn(Category, $"{method} {Redact(url)} -> {(int)response.StatusCode}"
+                    // 5xx 是服务器自己炸的，参数往往是唯一的线索（2026-12-11 字母筛选在
+                    // /Users/{id}/Items 上返回 500 时，光看路径什么都查不出来）。令牌在请求头里，不在 URL 里。
+                    + ((int)response.StatusCode >= 500 ? $"　查询：{url.Query}" : string.Empty));
                 // 资源来源的 401 不是 Emby 令牌失效，不能触发原服务器重新登录。
                 if (!authenticated && response.StatusCode == HttpStatusCode.Unauthorized)
                     throw new EmbyApiException("重定向资源拒绝访问", response.StatusCode);

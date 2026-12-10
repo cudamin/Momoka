@@ -168,17 +168,18 @@ internal static class AlphaLaneLayoutTests
             // 高亮只读这个参数，不跟滚动 —— 所以「默认不选中、往下滑别自己切」是同一件事。
             var query = Read("src/Momoka.Core/Emby/ItemQuery.cs");
             Assert.Contains("public string? NamePrefix { get; set; }", query);
-            Assert.Contains("public string? NameBefore { get; set; }", query);
             Assert.Contains("parameters.Add((\"NameStartsWith\", NamePrefix!.Trim()))", query);
-            Assert.Contains("parameters.Add((\"NameLessThan\", NameBefore!.Trim()))", query);
 
             var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
             Assert.Contains("internal bool ChooseAlphaPrefix(string letter)", viewModel);
             // 点同一格＝取消，点别的＝换成它（onAlphaPickerClick 的三元）。
             Assert.Contains("var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;", viewModel);
-            // `#` 走 NameLessThan，其余走 NameStartsWith。
-            Assert.Contains("if (prefix == \"#\") query.NameBefore = \"A\";", viewModel);
-            Assert.Contains("else query.NamePrefix = prefix;", viewModel);
+            // `#` 不发筛选：Emby 没有 NameLessThan（实测静默忽略、返回全量）。
+            Assert.Contains("EmbyAlpha is { Length: > 0 } prefix && prefix != \"#\"", viewModel);
+            Assert.Contains("query.NamePrefix = prefix;", viewModel);
+            // 这一趟改走根端点 /Items：/Users/{id}/Items 带 NameStartsWith 在本机 4.10.1.0 上是 500。
+            Assert.Contains("query.PreferRootItems = true;", viewModel);
+            Assert.Contains("public bool PreferRootItems { get; set; }", query);
             // 筛着的时候总数可能只剩几部，这一列要留着，否则取消不掉。
             Assert.Contains("(AlphaPrefix is not null || _total is > 30)", viewModel);
             // 换排序就撤（那一列只在名称序里，见 AlphaVisibility）。
