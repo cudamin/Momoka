@@ -18411,3 +18411,12 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **质量闸门 1。** `tools/quality.ps1` **7/9**：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）、Git 变更全过；「编译（Release）」仍红在 `tests/Momoka.DashboardNavigation.Tests` 抽取编译 `DashboardPage.xaml.cs` 时缺 `CoreWebView2ProcessFailedEventArgs`（本树 HEAD `1cd498b` 引入，与本批路径无关），「架构依赖」按规则未执行。与批次 237 同一份既有红。
 - **发布。** 已按 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台卡片范围'` 发布本树体验件（552 文件／200.4 MB，桌面体验验证通过，不计入闸门 3），快捷方式「控制台卡片范围」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；主树 `Momoka.lnk` 与另一工作树（`master-ec71d10c`）里正在跑的探针件未动。
 - **未验。** 真实控制台仍未在 Momoka 里打开核对（`192.168.31.230:8896` 是 Emby 4.10.1.0，可达；`8096` 实为 Jellyfin 10.10.7；但用真实账号截图未获授权）。实机悬停／聚焦与信息条留给统一交付。
+
+## 2026-12-10 控制台卡片批次合入 master 与整合复验（批次 239 合入）
+
+- **用户令「合并到主树」。** `workbuddy/master-adf7f63a` 与 master（`89f4c7b`，封面圆角批次）已分叉，无法快进，`7708bee` 以 `--no-ff` 合入。冲突只有台账顶部的同号条目：保留主树 `238` 封面圆角，把内嵌控制台那条改为 `239` 并在标题与正文注明原编号，PROGRESS 标题同步改号（锚点跟着变），批次 237 一并进来。
+- **合并后编译与回归。** Shell x64 Release 与 `Momoka.Tests` Release 各 0 警告 0 错误（`artifacts/merge-console-card-build.log`、`…-tests-build.log`）；主测试 **5832/5832**、0 失败 0 跳过（21:38:39–21:41:55，`artifacts/merge-console-card-tests.log`）。等自检互斥锁空窗后开跑，避开另一工作树的探针。
+- **发布与校验。** `tools/publish.ps1` 发布主树 `artifacts/publish/win-x64`：552 文件、326.8 MB，批准 mpv 清单 63 个文件（52 UI／2 native，来源 `mpv-lgpl-2026-12-03-97f1d5071`）、14 GLSL／4 HOOK 逐文件许可校验，ZIP 另存。`verify-publish.ps1 -PublishRoot artifacts\publish\win-x64 -SelfContained` 通过（31 秒）。
+- **快捷方式。** `shortcut.ps1 -Name Momoka` 重写 `Momoka.lnk` 被沙箱拒写（`UnauthorizedAccessException`，桌面既有文件不许覆盖；新建「控制台卡片范围.lnk」时是允许的）。回读现有 `Momoka.lnk` 里嵌的 UTF-16 路径：TargetPath `C://Users//89400//Momoka//artifacts//publish//win-x64//Momoka.exe`、WorkingDirectory 同目录 —— 主树快捷方式本就指向这个路径，exe 已于 21:44 换成新构建，功能上等价。
+- **教训。** `verify-publish.ps1` 的 `-PublishRoot` 是必填参数，漏传时脚本会在交互提示上挂住（本次白等约 40 分钟才终止重跑）；后续调用一律带 `-NonInteractive` 与完整参数。
+- **未做。** 探针、实机控制台截图、闸门 1 既有红（`tests/Momoka.DashboardNavigation.Tests` 缺 WebView2 引用）都不在本轮范围；统一验收仍留待。
