@@ -35,7 +35,8 @@ internal static class Program
             ("正在播放的身份键跟着曲目走，停止后清空", CurrentKeyAsync),
             ("内嵌歌词：装好后读标签、进度高亮、停止清空", LyricsAsync),
             ("服务器歌词：飞牛音乐先读 lyric/list，播放进度照常高亮", ServerLyricsAsync)
-        }.Concat(MusicShuffleTests.Cases()).Concat(MusicPagingTests.Cases()).ToArray();
+        }.Concat(MusicShuffleTests.Cases()).Concat(MusicPagingTests.Cases())
+            .Concat(MusicVolumeCaptureTests.Cases()).ToArray();
         var failures = 0;
         foreach (var (name, run) in cases)
         {

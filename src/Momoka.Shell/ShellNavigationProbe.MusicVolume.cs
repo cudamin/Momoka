@@ -158,8 +158,7 @@ internal sealed partial class ShellNavigationProbe
             Require(!button.Flyout.IsOpen && clicks == 0, "音量按钮尚未滚动就打开了浮层");
 
             await RollAsync(120, 52, "未点击直接上滚");
-            await SaveProbeScreenAsync(prefix + "-percent-screen.png",
-                VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
+            await SaveVolumeScreenAsync(prefix + "-percent-screen.png");
             var confirmedContent = tooltip.Content;
             var rejectedMissingPercent = false;
             try
@@ -212,8 +211,7 @@ internal sealed partial class ShellNavigationProbe
             await RollAsync(120, 2, "后端恢复后继续调节");
             Require(clicks == 0 && !button.Flyout.IsOpen, "滚轮手势触发了点击或打开了音量浮层");
             Require(await fixture.SettingsService.FlushAsync(), "音量滚轮确认值未保存");
-            await SaveProbeScreenAsync(prefix + "-screen.png",
-                VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
+            await SaveVolumeScreenAsync(prefix + "-screen.png");
 
             // 原生按钮的既有 Invoke/点击路径仍然打开滑杆。
             Require(tooltip.IsOpen, "点击前百分比提示未打开，无法验证点击关闭");
@@ -266,6 +264,18 @@ internal sealed partial class ShellNavigationProbe
                 realNetwork = false,
                 nativePlayback = false
             });
+
+            async Task SaveVolumeScreenAsync(string name)
+            {
+                Guard();
+                await SaveProbeScreenAsync(name, VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                    .Where(popup => ReferenceEquals(popup.Child, tooltip)).ToArray());
+                // 截图可能等待弹层收尾并暂时挪开指针。继续滚轮前重新核对窗口归属和实际按钮命中。
+                Guard();
+                Require(Native.MovePointerTo(target.X, target.Y), "音量截图后恢复悬停指针失败");
+                await UntilAsync(PointerAtButton);
+                Guard();
+            }
 
             async Task RollAsync(int delta, double expected, string step)
             {

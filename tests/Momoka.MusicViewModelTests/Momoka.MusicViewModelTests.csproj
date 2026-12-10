@@ -51,6 +51,41 @@
     <ExtractMusicPagingSource Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/Views/MusicLibraryPage.xaml.cs" OutputSource="$(IntermediateOutputPath)MusicPagingSource.g.cs" />
     <ItemGroup><Compile Include="$(IntermediateOutputPath)MusicPagingSource.g.cs" /></ItemGroup>
   </Target>
+  <UsingTask TaskName="ExtractMusicVolumeCapture" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <OutputSource ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var source = File.ReadAllText(Source).Replace("\r\n", "\n");
+        const string start = "            async Task SaveVolumeScreenAsync(string name)";
+        const string end = "            async Task RollAsync(";
+        var first = source.IndexOf(start, StringComparison.Ordinal);
+        var last = first < 0 ? -1 : source.IndexOf(end, first + start.Length, StringComparison.Ordinal);
+        if (first < 0 || last <= first || source.IndexOf(start, first + start.Length, StringComparison.Ordinal) >= 0
+            || source.IndexOf(end, last + end.Length, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException("Music volume capture boundaries are missing or ambiguous");
+        foreach (var suffix in new[] { "-percent-screen.png", "-screen.png" })
+            if (source.IndexOf("await SaveVolumeScreenAsync(prefix + \"" + suffix + "\");", StringComparison.Ordinal) < 0)
+                throw new InvalidOperationException("Music volume capture caller bypassed its pointer recovery");
+        var generated = "// Extracted verbatim from the current music probe. Native and capture endpoints are substitutes.\n#nullable enable\n" +
+            "using System.Linq;\nusing Microsoft.UI.Xaml.Media;\nusing Native = Momoka.MusicViewModelTests.MusicVolumeCaptureNative;\n" +
+            "namespace Momoka.MusicViewModelTests;\ninternal sealed partial class MusicVolumeCaptureBoundary\n{\n" +
+            "    internal async Task CaptureAsync(string name)\n    {\n" +
+            "        var target = Target;\n        var tooltip = Tooltip;\n        await SaveVolumeScreenAsync(name);\n" +
+            source.Substring(first, last - first) + "    }\n}\n";
+        Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
+        if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
+            File.WriteAllText(OutputSource, generated, new UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="GenerateMusicVolumeCapture" BeforeTargets="CoreCompile">
+    <ExtractMusicVolumeCapture Source="$(MSBuildProjectDirectory)/../../src/Momoka.Shell/ShellNavigationProbe.MusicVolume.cs" OutputSource="$(IntermediateOutputPath)MusicVolumeCapture.g.cs" />
+    <ItemGroup><Compile Include="$(IntermediateOutputPath)MusicVolumeCapture.g.cs" /></ItemGroup>
+  </Target>
   <ItemGroup>
     <!-- Source-linked UI code shares the production translator and embedded dictionaries. -->
     <Compile Include="../../src/Momoka.Shell/Localization/UiText.cs" Link="Production/UiText.cs" />
