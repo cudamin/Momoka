@@ -21,8 +21,8 @@ RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
 FRONTEND = "docs/前端一致性.md"
 LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
-WINUI_SHELL = ".agents/skills/momoka-winui-shell/SKILL.md"
-GALLERY_MAP = ".agents/skills/momoka-winui-shell/references/gallery-source-map.md"
+WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
+GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 
 # A tuple belongs to one decision (a paragraph, bullet or table row) inside a specific
 # section. Keep short condition/action/assertion fragments here, not mirrors of paragraphs.
@@ -168,10 +168,10 @@ ROUTES = {
     GALLERY_MAP: ("winui-官方优先与偏离确认",),
 }
 REQUIRED = {
-    WINUI_SHELL: ("requires the applicable Microsoft Learn guidance",
-                  "Consult WinUI Gallery when its sample helps", "when copying code"),
-    GALLERY_MAP: ("Gallery source is optional reference material",
-                  "When consulting a Gallery sample", "When copying code"),
+    WINUI_SHELL: ("**requires** the applicable Learn guidance",
+                  "WinUI Gallery source is a reference only, not the standard", "code is actually copied"),
+    GALLERY_MAP: ("Gallery source is a reference, not the standard",
+                  "When consulting a Gallery sample", "when copying code"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
