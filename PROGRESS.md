@@ -1,3 +1,13 @@
+## 2026-12-10 字母条改网页端口径：服务器给的首字，纯字无底板（批次 242）
+
+- 用户令「emby库的侧边筛选栏要和网页端一致」，附网页端右侧那一列的截图（中文首字）。同日再叮嘱「侧边栏的那几个筛选项是实时变化的不是固定的」——这一列**本来就跟着当前查询走**，不是把截图里的字抄进代码。
+- **网页端口径查实**：本机 Emby 4.10.1.0 实测 `GET /Items/Prefixes?UserId=…&ParentId=6&Recursive=true&IncludeItemTypes=Movie` 回 `阿 奥 八 痴 非 好 红 极 记 精 警 剧 聚 决 可 绿 伦 罗 买 麦 梦 摩 诺 潘 骗 生 十 死 偷 投 妥 侠 下 心 新 星 用 油 月 再 蜘 忠 卓 F V`，与截图逐字一致；不带 `IncludeItemTypes` 问会答出另一批（少「痴」多「精」），所以作用域必须照抄这一页。Jellyfin Web 的 `alphaPicker` 是固定 A–Z（源码已核），网页端那种首字列是 Emby 的行为。
+- **做法**：`EmbyClient.GetAlphaPrefixesAsync` 照这一页的查询问 `Items/Prefixes`，去掉 `StartIndex`／`Limit`／`Fields`（要的是整库，不是这一页），`UserId`＋`EnableImages/EnableUserData=false`；返回的 `Name` 去空去重按服务器顺序。视图模型 `AlphaLetters` 只在栏真要显示时问一次，**同一份查询一个指纹**（翻页不重问，筛选／排序／分区一变自然重问），失败退回 A–Z；`CurrentLetterOf` 在首字模式下返回该组自己的字。页面在 `AlphaLetters` 变化时交给 `AlphaBar.SetLetters`。
+- **外观照网页端**：`AlphaBar` 的 Rail 改为**透明无边框**（截图里字直接落在页面上，右边就是滚动条）；列高不再写死 27 格，`Resize` 按条目数与可用高度算行高（9～20 DIP、字号 0.62 倍），短于 9 整条收起。`Compact` 状态与两套紧凑样式随之删除，`Agreements.txt` 句柄基线同步并注明理由。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5832/5832**（新增 `AlphaPrefixTests` 三条：请求形状与解析、空名重名过滤、Jellyfin 不发请求）；页面契约 **490/490**（新增一条钉「透明无底板 + 字表由外部给 + 页面转交」）；发布校验 552 文件 326.8 MB。
+- **未验（按用户令本轮不跑探针）**：媒体库分区探针跑到「季·末尾播放」那条旧用例时宿主崩溃（`0xC0000005`，堆栈在 `SeasonTrailingPlayAsync`，不是本批新增的那条），**没有重跑**；本轮新加的假中文库用例（十个首字、每字四部，核 `AlphaBar.LettersHeld` 就是服务器给的那十个字）因此**未实窗验证**。视觉效果与 46 个首字在 760 宽下的行高压缩也待下一轮实窗核对。
+- 未合并 master、未推送。
+
 ## 2026-12-10 字母条右侧空档 18（批次 241）
 
 - 用户令「右侧空档 18」（在批次 240 定下的左 10／右 20 之上把右侧再收 2）。`Alpha` 外边距 18 → **16**，`AlphaReserve` 38 → **36**（`CardWall.Padding` 58 → 56）。

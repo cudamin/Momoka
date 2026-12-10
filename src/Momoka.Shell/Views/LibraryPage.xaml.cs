@@ -326,6 +326,8 @@ public sealed partial class LibraryPage : Page, IShellContent
             Alpha.SetCurrent(null);
         // 栏出没要么按总数、要么按排序，两个都走这个通知；让位与格宽跟着重算。
         if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();
+        // 这一列写什么也跟着查询走：Emby 上是服务器给的首字（阿、奥、八…），换了筛选或排序就换一列。
+        if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);
     }
 
     /// <summary>
@@ -702,6 +704,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
         // 字母条在不在也落在这里：Attach 期间的通知只跳过不执行，这一趟要给出最终版面。
         ApplyAlphaResize();
+        Alpha.SetLetters(ViewModel.AlphaLetters);
         NavigationTiming.Mark("attach-end");
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  右缘的字母跳转条，参考 Emby Theater 的 alphaPicker（桌面布局 fixed-right）：
+  右缘的字母跳转条，照 Emby 网页端的 alphaPicker（桌面布局 fixed-right）：
 
-  - 一列小按钮：#、A…Z。点击 → 页面把网格滚到该字母的第一项。
-  - 当前位置的字母高亮（accent 色加粗），随滚动更新 —— 对应 alphaPickerButton-current。
-  - 高度不足时先压缩按钮，再收起整条，和 alphaPicker 的响应式规则一致。
-
-  按钮用 RepeatButton 的外观参数不行 —— MenuFlyout 之外最轻的选项就是 Button 去掉边框
-  缩小字号。竖排 27 个按钮用 ItemsRepeater + 纵向 StackLayout，容器本身不滚动
-  （alphaPicker 桌面版也不滚，靠字号压缩）。
+  - 一列小按钮。**写哪几个字不是写死的**：Emby 上取服务器答的首字（/Items/Prefixes），中文库里就是
+    阿、奥、八…，英文片名才会有 F、V 这种字母；其余服务器仍走 #、A…Z（见 AlphaBar.SetLetters）。
+  - 点击 → 页面把网格滚到该组的第一项。
+  - 当前位置那一个高亮（accent 色加粗），随滚动更新 —— 对应 alphaPickerButton-selected。
+  - 网页端这一列是**纯字**：没有底板、没有边框，字直接落在页面上，右边就是滚动条。2026-12-10 用户令
+    「emby库的侧边筛选栏要和网页端一致」，所以 Border 只留版面与量取之用，不再画底色。
+  - 高度不够时先压字号，再收起整条（alphaPicker 的响应式规则）；条目多时行高跟着算，不写死 27 格。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.AlphaBar"
@@ -20,12 +20,6 @@
     <VisualStateManager.VisualStateGroups>
         <VisualStateGroup x:Name="HeightStates">
             <VisualState x:Name="Full" />
-            <VisualState x:Name="Compact">
-                <VisualState.Setters>
-                    <Setter Target="Rail.Padding" Value="0,3" />
-                    <Setter Target="Rail.CornerRadius" Value="{StaticResource EgAlphaIndicatorCompactCornerRadius}" />
-                </VisualState.Setters>
-            </VisualState>
             <VisualState x:Name="Hidden">
                 <VisualState.Setters>
                     <Setter Target="Rail.Visibility" Value="Collapsed" />
@@ -35,7 +29,9 @@
     </VisualStateManager.VisualStateGroups>
 
     <UserControl.Resources>
-        <!-- 一个字母按钮。BasedOn 必须有：Button 的模板来自框架的隐式样式，不 BasedOn 就没模板。 -->
+        <!-- 一个字按钮。BasedOn 必须有：Button 的模板来自框架的隐式样式，不 BasedOn 就没模板。
+             行高与字号由代码按条目数算（见 AlphaBar.Resize）—— 这一列在中文库里可能有四十多格，
+             写死 18 会撑出屏幕。 -->
         <Style x:Key="EgAlphaButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
@@ -50,33 +46,20 @@
             <Setter Property="FontSize" Value="11" />
         </Style>
 
-        <!-- 当前字母：accent 色 + 加粗。FontWeight 在样式里设不了（要跟着 IsCurrent 走），
+        <!-- 当前那一格：accent 色 + 加粗。FontWeight 在样式里设不了（要跟着 IsCurrent 走），
              由代码在点击/滚动更新时切换两个样式的引用。 -->
         <Style x:Key="EgAlphaCurrentStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaButtonStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
-            <Setter Property="FontWeight" Value="Bold" />
-        </Style>
-
-        <Style x:Key="EgAlphaCompactButtonStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaButtonStyle}">
-            <Setter Property="Height" Value="14" />
-            <Setter Property="FontSize" Value="9" />
-        </Style>
-
-        <Style x:Key="EgAlphaCompactCurrentStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaCompactButtonStyle}">
             <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
     </UserControl.Resources>
 
     <Grid x:Name="Root">
-        <!-- 覆盖在网格右缘之上，不占布局位置（对应 alphaPicker-fixed 的 position:fixed）。字母列在
-             代码里建（见 .xaml.cs），27 个按钮是一次循环的事，写进 XAML 只是抄一遍字母表。 -->
+        <!-- 覆盖在网格右缘之上，不占布局位置（对应 alphaPicker-fixed 的 position:fixed）。字列在代码里建
+             （见 .xaml.cs）。Border 现在只是量取与对齐的锚点，不画任何东西：网页端就没有底板。 -->
         <Border
             x:Name="Rail"
-            Background="{ThemeResource EgSurfaceBrush}"
-            BorderBrush="{ThemeResource EgBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="{StaticResource EgAlphaIndicatorCornerRadius}"
+            Background="Transparent"
             HorizontalAlignment="Right"
             Margin="0,4,2,4"
             Padding="0,5"

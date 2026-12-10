@@ -754,6 +754,7 @@ internal static class Program
         ImageIdentityTests.Register();
         BrowsingPreferencesTests.Register();
         LibrarySearchTests.Register();
+        AlphaPrefixTests.Register();
         AggregateQueryTests.Register();
         LibraryBrowseTests.Register();
         LibraryRecommendedTests.Register();

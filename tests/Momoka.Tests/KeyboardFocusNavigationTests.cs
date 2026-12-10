@@ -55,7 +55,7 @@ internal static class KeyboardFocusNavigationTests
             }
         });
 
-        TestHarness.Test("字母导航条：启用单 Tab 停靠与漫游焦点，消除 27 次顺序穿越", () =>
+        TestHarness.Test("字母导航条：启用单 Tab 停靠与漫游焦点，一列只穿一次", () =>
         {
             var xaml = LoadView("AlphaBar.xaml");
             Assert.Equal("False", (string?)Named(xaml, "Letters").Attribute("IsTabStop"));
@@ -63,7 +63,10 @@ internal static class KeyboardFocusNavigationTests
             var code = ReadSource("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
             Assert.Contains("TabFocusNavigation = KeyboardNavigationMode.Once", code);
             Assert.Contains("XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled", code);
-            Assert.Contains("IsTabStop = letter == Alphabet[0]", code);
+            // 一列只留一个 Tab 停靠：字表长短由服务器定（Emby 上是首字，可能四十多格），
+            // 停靠点仍是「第一个按钮」，不是写死的第 0 个字母。
+            Assert.Contains("IsTabStop = false", code);
+            Assert.Contains("if (_buttons.Count > 0) _buttons[_letters[0]].IsTabStop = true;", code);
             Assert.DoesNotContain("TabIndex = Array.IndexOf", code);
             Assert.Contains("ActivateTabStop(target);", code);
             var activateAt = code.IndexOf("ActivateTabStop(target);", StringComparison.Ordinal);

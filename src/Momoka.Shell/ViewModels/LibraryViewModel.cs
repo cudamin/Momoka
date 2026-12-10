@@ -475,6 +475,29 @@ public sealed partial class LibraryViewModel : PageViewModel
         && !SortDescending && _total is > 30);
 
     /// <summary>
+    /// 字母条这一列到底写什么。**空列表＝照旧写 #、A…Z**（Plex、Jellyfin、飞牛与还没问到的时候）。
+    /// <para>
+    /// Emby 换成服务器答的**首字**（<c>/Items/Prefixes</c>），这是 2026-12-10 用户令「emby库的侧边筛选栏
+    /// 要和网页端一致」的全部内容：网页端那一列在中文库里就是 阿、奥、八…，不是二十六格字母 ——
+    /// 它按库里真有的一组组首字画，字母只在真有英文条目时才出现（本机电影库回 46 个前缀，
+    /// 末尾的 F、V 就是英文片名的首字母）。
+    /// </para>
+    /// <para>
+    /// 组与组之间按服务器排序分界，所以「第 n 个前缀」既是按钮的文字，也是跳转要找的那一组第一项
+    /// （计数仍走 <c>NameStartsWithOrGreater</c>，见 <see cref="JumpToAsync"/>）。
+    /// </para>
+    /// </summary>
+    public IReadOnlyList<string> AlphaLetters => _alphaLetters;
+
+    private IReadOnlyList<string> _alphaLetters = [];
+
+    /// <summary>已经拿到首字的那一份查询的指纹；<c>null</c> 表示这一份还没问过。</summary>
+    private string? _alphaKey;
+
+    /// <summary>正在问的那一份，重复的页落定不再发第二趟。</summary>
+    private string? _alphaLoading;
+
+    /// <summary>
     /// Jellyfin's name sort carries a year tie-breaker (<c>SortName,ProductionYear</c>) and the mixed
     /// library's default starts with <c>IsFolder</c>; both are still name orderings for the letter bar.
     /// </summary>
@@ -533,6 +556,73 @@ public sealed partial class LibraryViewModel : PageViewModel
         PlayRandomCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(AlphaVisibility));
         OnPropertyChanged(nameof(ExtendedSearchCategoriesVisibility));
+        RefreshAlphaLetters();
+    }
+
+    /// <summary>
+    /// 这一页的字母条该写哪些字：Emby 问服务器，其余照旧。判据、比价与失败都收在这里 ——
+    /// 页面只认 <see cref="AlphaLetters"/>。
+    /// <para>
+    /// 只在栏真的要显示时才问：排序不是名称序、条目不够多、搜索页上，那一列根本不存在，多跑一趟是白花。
+    /// 同一份查询只问一次（指纹相同就跳过），翻页不会把它再要一遍；筛选、排序、分区任何一处变了，
+    /// 指纹跟着变，自然会重问。
+    /// </para>
+    /// </summary>
+    private void RefreshAlphaLetters()
+    {
+        if (_request is null || IsJellyfin || IsPlex || IsFnNas || _scope?.Connection.IsFnMusic == true || IsBrowseIndex
+            || AlphaVisibility != Visibility.Visible || _scope is not { IsAvailable: true } scope
+            || BuildQuery(0) is not { } source)
+        {
+            PublishAlphaLetters([]);
+            return;
+        }
+
+        var key = AlphaKeyOf(source);
+        if (key == _alphaKey || key == _alphaLoading) return;
+
+        _alphaLoading = key;
+        var token = _queryToken;
+        _ = LoadAlphaLettersAsync(scope, source, key, token);
+    }
+
+    /// <summary>把「这一份查询是不是同一份」压成一个串：排序、作用域与筛选都在里面，翻页参数不在。</summary>
+    private static string AlphaKeyOf(ItemQuery source) => string.Join('&', source.ToParameters()
+        .Where(pair => pair.Key is not ("StartIndex" or "Limit" or "Fields"))
+        .Select(pair => $"{pair.Key}={pair.Value}"));
+
+    private void PublishAlphaLetters(IReadOnlyList<string> letters)
+    {
+        if (_alphaLetters.Count == letters.Count && _alphaLetters.SequenceEqual(letters)) return;
+        _alphaLetters = letters;
+        OnPropertyChanged(nameof(AlphaLetters));
+    }
+
+    private async Task LoadAlphaLettersAsync(EmbySessionScope scope, ItemQuery source, string key, CancellationToken token)
+    {
+        try
+        {
+            var letters = await scope
+                .ExecuteAsync((client, ct) => client.GetAlphaPrefixesAsync(source, ct), token)
+                .ConfigureAwait(true);
+            if (!QueryCurrent(token)) return;
+            _alphaKey = key;
+            PublishAlphaLetters(letters);
+            Log.Debug(Category, $"字母条首字 {letters.Count} 个：{string.Join('、', letters)}");
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            // 问不到就照旧写 A–Z：一列字母总比一条空栏好，也不值得为它在页面上报错。
+            if (!QueryCurrent(token)) return;
+            _alphaKey = key;
+            PublishAlphaLetters([]);
+            Log.Debug(Category, $"读取字母条首字失败，退回 A–Z：{error.Message}");
+        }
+        finally
+        {
+            if (_alphaLoading == key) _alphaLoading = null;
+        }
     }
 
     [ObservableProperty]
@@ -2820,6 +2910,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// The letter a given row starts with — what the bar should light up after a jump or a scroll.
     /// SortName when the server sent one, else the name; uppercased, and # for anything that is not a
     /// letter, which is the bar's own first bucket.
+    /// <para>
+    /// 2026-12-10 起这一列在 Emby 上写的是服务器给的首字（阿、八、F…），所以「这一行属于哪一格」不再只
+    /// 有字母与 # 两种答案：首字本身就是组名时点它。空的 <see cref="_alphaLetters"/> 仍是旧的 A–Z
+    /// 口径 —— 非字母归 #，别把中文名点成一格不存在的按钮。
+    /// </para>
     /// </summary>
     internal string CurrentLetterOf(int index)
     {
@@ -2827,7 +2922,11 @@ public sealed partial class LibraryViewModel : PageViewModel
 
         var name = Cards[index].Item.SortName is { Length: > 0 } sort ? sort : Cards[index].Item.Name;
         var first = name.TrimStart().FirstOrDefault();
-        return char.IsAsciiLetter(first) ? first.ToString().ToUpperInvariant() : "#";
+        if (first == default) return "#";
+
+        var label = char.IsAsciiLetter(first) ? char.ToUpperInvariant(first).ToString() : first.ToString();
+        if (_alphaLetters.Count == 0) return char.IsAsciiLetter(first) ? label : "#";
+        return _alphaLetters.Contains(label, StringComparer.Ordinal) ? label : "#";
     }
 
     /// <summary>

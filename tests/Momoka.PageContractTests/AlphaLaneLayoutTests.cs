@@ -57,9 +57,9 @@ internal static class AlphaLaneLayoutTests
             // 改了内边距要当场重算格宽（滚动器宽度没变，SizeChanged 不会替它发通知）。
             Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
             Assert.Contains("RefreshWallMetrics();", source);
-            // 三个入口都要接上：栏显隐、Attach 收尾、栏自己太矮收起／恢复。
+            // 三个入口都要接上：栏显隐、Attach 收尾（连同这一列的字）、栏自己太矮收起／恢复。
             Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();", source);
-            Assert.Contains("ApplyAlphaResize();\n        NavigationTiming.Mark(\"attach-end\");", source);
+            Assert.Contains("ApplyAlphaResize();\n        Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", source);
             Assert.Contains("Alpha.SizeChanged += (_, _) => ApplyAlphaResize();", source);
         });
 
@@ -79,8 +79,7 @@ internal static class AlphaLaneLayoutTests
         });
 
         Test("两侧空档按用户定的 10／18：右边那 18 由栏外边距 16 加栏杆自己的 2 拼成", () =>
-        {
-            // 栏杆自带 2 的右边距（AlphaBar.xaml 的 Rail Margin）。不把这 2 算进去，栏到滚动器右沿就多 2，
+        {            // 栏杆自带 2 的右边距（AlphaBar.xaml 的 Rail Margin）。不把这 2 算进去，栏到滚动器右沿就多 2，
             // 而用户 2026-12-10 最后定的是 18 —— 这类差一像素的事只能靠把两个来源都钉住。
             var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
             var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
@@ -95,6 +94,31 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("lane.LeftGap, lane.RightGap", probe);
             var selfCheck = Read("src/Momoka.Shell/ShellSelfCheck.Pages.cs");
             Assert.Contains("clearance.LeftGap:0.#} / {clearance.RightGap:0.#", selfCheck);
+        });
+
+        Test("字母条照网页端：纯字无底板，写哪几个字由服务器给", () =>
+        {
+            // 2026-12-10 用户令「emby库的侧边筛选栏要和网页端一致」，给的是网页端那一列的中文首字。
+            // 网页端 alphaPicker 没有底板也没有边框（字直接落在页面上，右边就是滚动条），所以这里
+            // 钉住「透明」这一条：再填回 EgSurface 就成了自己发明的胶囊，不是网页端。
+            var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
+            var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
+            Assert.Equal("Transparent", (string?)rail.Attribute("Background"));
+            Assert.Null(rail.Attribute("BorderBrush"));
+            Assert.Null(rail.Attribute("BorderThickness"));
+
+            // 字表不是写死的：控制接受外部给的列表，默认仍是 #、A…Z（Plex／Jellyfin／飞牛与没问到的时候）。
+            var code = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            Assert.Contains("public void SetLetters(IReadOnlyList<string>? letters)", code);
+            Assert.Contains("private static readonly string[] DefaultAlphabet = [\"#\", \"A\"", code);
+
+            // 这一列的内容由视图模型决定（Emby 上是 /Items/Prefixes 的首字），页面只负责转交。
+            var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
+            Assert.Contains("public IReadOnlyList<string> AlphaLetters => _alphaLetters;", viewModel);
+            Assert.Contains("GetAlphaPrefixesAsync", viewModel);
+            var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);", page);
+            Assert.Contains("Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", page);
         });
     }
 
