@@ -1,0 +1,183 @@
+using System.Xml.Linq;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>
+/// 字母跳转条与网格右缘（2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」）。
+/// <para>
+/// 栏仍照网页端 <c>alphaPicker-fixed</c> 那样浮在结果区右缘、不占列 —— 用户要的次序是「封面 → 栏 →
+/// 滚动条」，滚动条必须留在最右边。所以「不压封面」不靠挪栏，而靠网格自己的右内边距：栏显示时在滚动条
+/// 车道之外多让出 36（栏 28 宽 + 8 空档），收起时回到只有车道。栏离窗口 16，加上栏杆自己的 2 右边距，
+/// 才是「栏到滚动器右沿 18」那一段 —— 两个数都是 2026-12-10 用户在实窗上定的（先令两侧等宽，随即改令
+/// 「太宽了，改回去」，最后落在左侧空档 10、右侧空档 18）。
+/// </para>
+/// <para>
+/// 这里钉住接线：栏不在任何列里、右沿离窗口 20（滚动条外侧）、让位数与来源；真屏上的坐标（最右一张封面
+/// 停在栏左沿之前）由自检「媒体库视图与字母条」与探针 <c>AlphaClearance</c> 量活的控件证明。
+/// </para>
+/// </summary>
+internal static class AlphaLaneLayoutTests
+{
+    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    internal static void Register()
+    {
+        Test("字母条浮在右缘不占列：网格与滚动器仍铺满结果区，滚动条留在最右边", () =>
+        {
+            var layout = ResultLayout();
+
+            // 结果区只有行、没有列：栏一旦搬进某一列，滚动器就跟着变窄，滚动条跑到栏左边去。
+            Assert.True(!layout.Elements().Any(element => element.Name.LocalName == "Grid.ColumnDefinitions"),
+                "结果区不该有列定义");
+
+            var alpha = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Alpha");
+            Assert.Null(alpha.Attribute("Grid.Column"));
+            // 右沿离窗口 16：栏杆自己还有 2 的右边距（AlphaBar.xaml 的 Rail Margin），合起来才是栏到滚动器
+            // 右沿的 18。这里改回 18 就会让那一段变 20，2026-12-10 用户最后定的是 18。
+            Assert.Equal(16d, Right((string?)alpha.Attribute("Margin")));
+
+            // 网格住在这层最外面的滚动器里，它自己不能被限定到某一列，否则右侧那条滚动条就离开窗口边。
+            var table = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "TableScroll");
+            Assert.Null(table.Attribute("Grid.Column"));
+            Assert.Null(table.Attribute("Grid.ColumnSpan"));
+        });
+
+        Test("网格右缘按栏显隐让位：多让 36，收起回到滚动条车道", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+
+            // 让位数 36 = 栏 28（26 的按钮列 + 边框 2）加 8 的空档（2026-12-10 用户令「左侧空档 10」，
+            // 760 宽上让 36 时可用宽 704 正好被四列整除、尾差 0，封面停在 704，左沿才落得下 10）。
+            Assert.Contains("private const double AlphaReserve = 36;", source);
+            // 车道从 XAML 的 EgScrollBarLane 记下来，代码里不另写一个 20。
+            Assert.Contains("_lanePadding = CardWall.Padding;", source);
+            Assert.Contains("_lanePadding.Right + AlphaReserve", source);
+            Assert.Contains("CardWall.Padding = wanted;", source);
+            // 改了内边距要当场重算格宽（滚动器宽度没变，SizeChanged 不会替它发通知）。
+            Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
+            Assert.Contains("RefreshWallMetrics();", source);
+            // 三个入口都要接上：栏显隐、Attach 收尾（连同这一列的字）、栏自己太矮收起／恢复。
+            Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();", source);
+            Assert.Contains("ApplyAlphaResize();\n        Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", source);
+            Assert.Contains("Alpha.SizeChanged += (_, _) => ApplyAlphaResize();", source);
+        });
+
+        Test("栏太矮整条收起时不留空档：网格认的是栏真画出来没有", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn", source);
+            // 量的是栏杆，不是那个撑满整行的透明外壳 —— 外壳原点在结果区左端，会量出一个假的负数。
+            // 两端都要：左沿算「压没压到封面」，右沿算「栏到自己那条空档有多宽」。
+            Assert.Contains("var (left, railRight) = Alpha.RailBounds(this);", source);
+            Assert.Contains("var rightGap = outer - railRight;", source);
+
+            var bar = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            Assert.Contains("internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;", bar);
+            Assert.Contains("internal (double Left, double Right) RailBounds(FrameworkElement ancestor)", bar);
+            Assert.Contains("Rail.TransformToVisual(ancestor).TransformPoint", bar);
+        });
+
+        Test("两侧空档按用户定的 10／18：右边那 18 由栏外边距 16 加栏杆自己的 2 拼成", () =>
+        {            // 栏杆自带 2 的右边距（AlphaBar.xaml 的 Rail Margin）。不把这 2 算进去，栏到滚动器右沿就多 2，
+            // 而用户 2026-12-10 最后定的是 18 —— 这类差一像素的事只能靠把两个来源都钉住。
+            var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
+            var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
+            Assert.Equal(2d, Right((string?)rail.Attribute("Margin")));
+            Assert.Equal(16d, Right((string?)ResultLayout().Descendants()
+                .Single(element => (string?)element.Attribute(X + "Name") == "Alpha").Attribute("Margin")));
+
+            // 左段的让位数写死在页面里，两侧的实际读数由自检与探针打出来（不再断言「一样宽」：用户改令了）。
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("private const double AlphaReserve = 36;", source);
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryDiscoveryFilters.cs");
+            Assert.Contains("lane.LeftGap, lane.RightGap", probe);
+            var selfCheck = Read("src/Momoka.Shell/ShellSelfCheck.Pages.cs");
+            Assert.Contains("clearance.LeftGap:0.#} / {clearance.RightGap:0.#", selfCheck);
+        });
+
+        Test("字母条照网页端：纯字无底板，写哪几个字由服务器给", () =>
+        {
+            // 2026-12-10 用户令「emby库的侧边筛选栏要和网页端一致」，给的是网页端那一列的中文首字。
+            // 网页端 alphaPicker 没有底板也没有边框（字直接落在页面上，右边就是滚动条），所以这里
+            // 钉住「透明」这一条：再填回 EgSurface 就成了自己发明的胶囊，不是网页端。
+            var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
+            var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
+            Assert.Equal("Transparent", (string?)rail.Attribute("Background"));
+            Assert.Null(rail.Attribute("BorderBrush"));
+            Assert.Null(rail.Attribute("BorderThickness"));
+
+            // 字表不是写死的：控制接受外部给的列表，默认仍是 #、A…Z（Plex／Jellyfin／飞牛与没问到的时候）。
+            var code = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            Assert.Contains("public void SetLetters(IReadOnlyList<string>? letters)", code);
+            Assert.Contains("private static readonly string[] DefaultAlphabet = [\"#\", \"A\"", code);
+
+            // 上限 27 格、放不下就裁、不缩不滚 —— 三条都对着 alphapicker.js 的原文：
+            // `setPrefixes` 第一句 `27 < prefixes.length && (prefixes.length = 27)`；竖排那一行的
+            // `hiddenScrollY` 把纵向滚动关掉（2026-12-11 用户实测「网页端滚不了」）。上一版既压过字号
+            // 又套过可滚的 ScrollViewer，都是望文生义：类名里有 scrollY 不等于滚得动。
+            var scroller = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Scroller");
+            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollMode"));
+            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
+            Assert.Contains("private const int MaxRows = 27;", code);
+            Assert.Contains("if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];", code);
+            Assert.Contains("private const double MinStripHeight = 3 * RowHeight;", code);
+            Assert.Contains("_shown = [.. _letters.Take(capacity)];", code);
+
+            // 这一列的内容由视图模型决定（Emby 上是 /Items/Prefixes 的首字），页面只负责转交。
+            var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
+            Assert.Contains("public IReadOnlyList<string> AlphaLetters => _alphaLetters;", viewModel);
+            Assert.Contains("GetAlphaPrefixesAsync", viewModel);
+            var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);", page);
+            Assert.Contains("Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", page);
+        });
+
+        Test("切排序再切回标题：字表原样留着，不回落成 # A…Z", () =>
+        {
+            // 2026-12-11 用户实测：选了别的排序再切回标题，这一列变回 # A B C…。原因是清空与「暂时不画」
+            // 共用一条分支 —— 字表被抹成空，指纹却留着，切回来时指纹相同、不再问服务器，SetLetters 就
+            // 落到了它自己的 A–Z 兜底。这条钉的是两件事：平台分支才清空（并连指纹一起清），
+            // 「栏此刻不该出现」只 return。
+            var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
+            var start = viewModel.IndexOf("private void RefreshAlphaLetters()", StringComparison.Ordinal);
+            var end = viewModel.IndexOf("private static string AlphaKeyOf", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "找不到 RefreshAlphaLetters 的主体");
+
+            var body = viewModel[start..end];
+            Assert.Equal(1, body.Split("PublishAlphaLetters([])").Length - 1);
+            Assert.Contains("_alphaKey = null;", body);
+            Assert.Contains(
+                "if (AlphaVisibility != Visibility.Visible || _scope is not { IsAvailable: true } scope\n"
+                + "            || BuildQuery(0) is not { } source)\n"
+                + "        {\n"
+                + "            return;\n"
+                + "        }",
+                body);
+        });
+    }
+
+    private static XElement ResultLayout()
+    {
+        var page = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/LibraryPage.xaml"));
+        return page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "LibraryResultLayout");
+    }
+
+    private static double Right(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return 0;
+        var parts = value.Split(',');
+        if (parts.Length < 4) return 0;
+        return double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string Read(string relativePath) =>
+        File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath));
+
+    private static string RepositoryRoot()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (File.Exists(Path.Combine(folder.FullName, "Momoka.sln"))) return folder.FullName;
+        throw new AssertionException("未找到当前测试工作树");
+    }
+}

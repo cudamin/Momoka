@@ -269,9 +269,23 @@ internal static partial class ShellSelfCheck
         // spare, the letter jump bar. The bar's rule is the view model's (名称升序且总数 > 30)；what is
         // checked here is that the rule and the visibility the page actually drew agree, which is the
         // half a markup binding could get wrong on its own.
+        //
+        // 2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」：栏照网页端浮在右缘、滚动条留在
+        // 最右边，网格在右边多让出栏那一条（见 LibraryPage.ApplyAlphaResize）。所以这里同时量活的坐标 ——
+        // 最靠右那张封面要停在栏的左沿之前。只比可见性证明不了这件事：栏照样能显示，而网格仍旧铺到它
+        // 底下。栏没显示（或窗口太矮、栏自己整条收着）时这一半不适用。
+        //
+        // 同日先令「把两边的空隙弄成一样的」，随即改令「太宽了，改回去」（左侧空档 10、右侧空档 20）：
+        // 两侧不再追求等宽，所以只核「封面没被压到」，两侧的实际读数照样打进报告 —— 它比一句「通过了」
+        // 有用，下一回改宽度就能对着这几个数比。
         var alphaWanted = library.SortKey == EmbySortBy.Name && !library.Descending && library.Cards > 30;
-        check("媒体库视图与字母条", library.AlphaShown == alphaWanted,
-            $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}（名称序 {library.Cards} 张 → 应{(alphaWanted ? "显示" : "收起")}）");
+        var clearance = library.AlphaClearance;
+        var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
+        var laneText = clearance.Applicable
+            ? $"栏两侧空档 {clearance.LeftGap:0.#} / {clearance.RightGap:0.#}（{library.AlphaLanding}）"
+            : "栏没画出来，横向余量不适用";
+        check("媒体库视图与字母条", library.AlphaShown == alphaWanted && laneOk,
+            $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}（名称序 {library.Cards} 张 → 应{(alphaWanted ? "显示" : "收起")}）；{laneText}");
 
         // 需求 4, informational and the reason this line exists: 徽标/横幅图/艺术图 are drawn by this build
         // now, and nothing but a count off the real catalogue says whether they will ever be seen. Counted

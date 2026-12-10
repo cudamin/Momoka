@@ -934,8 +934,9 @@
         <!-- Emby 结果区整块（网格 + 字母条 + 空态）包进 EmbyContent，好被「MoviePilot」分段一处切走
              （见 OnSourceChanged）。 -->
         <Grid x:Name="EmbyContent" Grid.Row="2" Margin="0,0,-32,0">
-            <!-- Grid so the letter bar can sit over the scroller's right edge without taking a column
-                 away from it（Emby 的 alphaPicker 是 position:fixed 的覆盖层，不是布局成员）。 -->
+            <!-- 字母条还是网页端那种固定右缘的做法（alphaPicker-fixed），盖在网格右缘之上、不占格子；
+                 2026-12-10 用户令「不要压在封面上，给它留空位」之后，网格自己在右边多让出一条
+                 「栏宽 + 空档」，由页面按栏目显隐设置（见 ApplyAlphaResize）。滚动条仍在最右边。 -->
             <Grid x:Name="LibraryResultLayout" RowSpacing="16">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <ScrollViewer x:Name="SearchCategoriesScroll" HorizontalScrollBarVisibility="Auto"
@@ -1129,11 +1130,19 @@
             </ScrollViewer>
 
             <!-- 字母跳转条：只在按名称排序且有足够条目时出现（对应 Emby 的 enableAlphaPicker +
-                 总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。 -->
+                 总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。
+                 位置照网页端固定右缘：右沿离窗口 20，滚动条留在这条栏的右边。封面不让到它底下靠的是
+                 网格自己的右缘让位（ApplyAlphaResize），不是这个浮层的位置。 -->
+            <!-- 字母跳转条：只在按名称排序且有足够条目时出现（对应 Emby 的 enableAlphaPicker +
+                 总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。
+                 它浮在结果区右缘、不占列（滚动条仍在最右边）：封面让位靠卡片墙的右内边距
+                 （LibraryPage.ApplyAlphaResize）。外边距 16 是量出来的，不是拍的 —— 栏杆自带 2 的
+                 右边距（见 AlphaBar.xaml 的 Rail Margin），16 + 2 = 18 才是栏到滚动器右沿那 18 像素；
+                 2026-12-10 用户令「左侧空档 10、右侧空档 18」。 -->
             <local:AlphaBar
                 x:Name="Alpha"
-                Margin="0,0,20,0"
                 Grid.Row="2"
+                Margin="0,0,16,0"
                 JumpRequested="OnAlphaJump"
                 Visibility="{x:Bind ViewModel.AlphaVisibility, Mode=OneWay}" />
         </Grid>

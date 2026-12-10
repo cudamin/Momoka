@@ -145,6 +145,27 @@ public sealed partial class LibraryPage : Page, IShellContent
     private readonly SolidColorBrush _tabForeground = new();
 
     /// <summary>
+    /// 卡片墙右缘那条滚动条车道（XAML 里的 <c>EgScrollBarLane</c>）。栏出现时在这条车道之外再加
+    /// <see cref="AlphaReserve"/> 让给字母条，栏收起就回到这一份。
+    /// </summary>
+    private readonly Thickness _lanePadding;
+
+    /// <summary>
+    /// 字母条占走的那一条：栏 28 宽（26 的按钮列加边框 2）加 8 的空档。
+    /// <para>
+    /// 2026-12-10 用户把两侧定成「左侧空档 10、右侧空档 18」：外面那 18 由 XAML 里 <c>Alpha</c> 的外边距 16
+    /// 加栏杆自己的 2 达成（见 LibraryPage.xaml），左侧这 8 由这里让出 —— 封面要停在离窗口 20 + 36 = 56 处，
+    /// 也就是车道 20 再加这一段。
+    /// </para>
+    /// <para>
+    /// 这一档能精确落位，是因为 760 宽减 56 得 704，正好被四列（列距 16、卡宽向下取整）整除：可用 704 →
+    /// 卡 164 → 铺到 704，尾差为 0，封面右沿 704、栏杆左沿 714，左边正好 10。换别的让位数就会撞上取整
+    /// 尾差（702 只铺到 700、右边偏 2），所以别随手改这个 36。
+    /// </para>
+    /// </summary>
+    private const double AlphaReserve = 36;
+
+    /// <summary>
     /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
     /// </summary>
     private readonly DispatcherQueueTimer _gridResize;
@@ -153,6 +174,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         NavigationTiming.Mark("page-ctor-begin");
         InitializeComponent();
+        // 车道宽度照 XAML 里那份资源记下来，代码里不另写一个 20：主题改了这里跟着走。
+        _lanePadding = CardWall.Padding;
         InitializeSelection();
         NavigationTiming.Mark("init-end");
         NavigationCacheMode = NavigationCacheMode.Enabled;
@@ -217,6 +240,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 量的是外面这层滚动器而不是卡片墙自己：墙的宽度是算出来钉上去的（见 ApplyWallMetrics），
         // 量它自己等于拿上一帧的答案算这一帧。
         TableScroll.SizeChanged += (_, _) => OnWallWidthChanged();
+        // 栏自己太矮收起来／恢复时，网格右缘的让位跟着变（它不改滚动器的宽度，所以得单独听）。
+        Alpha.SizeChanged += (_, _) => ApplyAlphaResize();
         UpcomingScroll.SizeChanged += (_, _) => ViewModel.ResizeUpcoming(UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right);
         UpcomingScroll.ViewChanged += OnUpcomingViewChanged;
         FavoritesScroll.SizeChanged += (_, _) => ViewModel.ResizeFavorites(FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right);
@@ -299,6 +324,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (e.PropertyName == nameof(LibraryViewModel.SortLabel)
             || e.PropertyName == nameof(LibraryViewModel.SortDescending))
             Alpha.SetCurrent(null);
+        // 栏出没要么按总数、要么按排序，两个都走这个通知；让位与格宽跟着重算。
+        if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();
+        // 这一列写什么也跟着查询走：Emby 上是服务器给的首字（阿、奥、八…），换了筛选或排序就换一列。
+        if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);
     }
 
     /// <summary>
@@ -521,6 +550,53 @@ public sealed partial class LibraryPage : Page, IShellContent
         return (cell.ActualWidth, sample.ActualWidth, CardWall.ActualWidth, TableScroll.ActualWidth);
     }
 
+    /// <summary>
+    /// 探针与自检：字母条和内容之间的横向关系。栏照网页端浮在网格之上、不占列（滚动条留在最右边），
+    /// 「不压在封面上」靠的是卡片墙的右缘让位（<see cref="ApplyAlphaResize"/>）；这里量的是活的控件 ——
+    /// 最靠右那张封面（没有卡片就按网格的让位算）必须停在栏的左沿之前。
+    /// </summary>
+    /// <returns>
+    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→滚动器右沿）。
+    /// 栏没显示，或者窗口太矮、栏自己整条收着时 <c>Applicable</c> 为 false —— 那时没有东西可压。
+    /// </returns>
+    internal (bool Applicable, double Clearance, double LeftGap, double RightGap) AlphaClearance()
+    {
+        if (Alpha.Visibility != Visibility.Visible || !Alpha.Drawn) return (false, 0, 0, 0);
+
+        Alpha.UpdateLayout();
+        CardWall.UpdateLayout();
+
+        var origin = new Windows.Foundation.Point(0, 0);
+        // 量栏杆，不是 AlphaBar 这个撑满整行的透明外壳：它的原点在结果区左端，会量出一个假的负数。
+        var (left, railRight) = Alpha.RailBounds(this);
+
+        var wallLeft = CardWall.TransformToVisual(this).TransformPoint(origin).X;
+        var wallWidth = CardWall.ActualWidth;
+        var right = -double.MaxValue;
+        var counted = 0;
+        foreach (var card in DescendantsOf(CardWall).OfType<PosterCard>())
+        {
+            var x = card.TransformToVisual(this).TransformPoint(origin).X;
+            // ItemsView 的回收池会把用不上的容器停在视口之外：那几张不能当成「铺到栏底下」。
+            if (x < wallLeft - 1 || x > wallLeft + wallWidth + 1) continue;
+            counted++;
+            right = Math.Max(right, x + card.ActualWidth);
+        }
+
+        if (counted == 0) right = wallLeft + wallWidth - CardWall.Padding.Right;
+
+        // 栏右侧那条空档量到滚动器的右沿：切走的那一截之后，滚动条仍在那儿。
+        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth;
+        var leftGap = left - right;
+        var rightGap = outer - railRight;
+
+        Landing = $"栏杆 {left:0.#}–{railRight:0.#}、最右封面 {right:0.#}（{counted} 张）、墙 {wallWidth:0.#}、让位 {CardWall.Padding.Right:0.#}、左空档 {leftGap:0.#}、右空档 {rightGap:0.#}";
+        return (true, leftGap, leftGap, rightGap);
+    }
+
+    /// <summary>上一次 <see cref="AlphaClearance"/> 量到的原始读数，探针与自检把它带进失败信息。</summary>
+    internal string Landing { get; private set; } = "";
+
     /// <summary>视觉树里所有这种东西，按从外到里的顺序。</summary>
     private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node)
     {
@@ -626,6 +702,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             ApplyView();
             BuildBrowseSections();
         }
+        // 字母条在不在也落在这里：Attach 期间的通知只跳过不执行，这一趟要给出最终版面。
+        ApplyAlphaResize();
+        Alpha.SetLetters(ViewModel.AlphaLetters);
         NavigationTiming.Mark("attach-end");
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
@@ -830,7 +909,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>
     /// 卡片与网格当场同步尺寸，图片刷新单独防抖。跨列数时继续保留原有滚动锚点。
     /// </summary>
-    private void OnWallWidthChanged()
+    private void OnWallWidthChanged(object? sender = null, SizeChangedEventArgs? e = null) => RefreshWallMetrics();
+
+    private void RefreshWallMetrics()
     {
         var anchor = ViewModel.WindowStart > 0 && !_restoringAnchor ? ReadScrollAnchor() : null;
         var columns = ViewModel.GridColumns;
@@ -861,9 +942,30 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         // 卡片墙在右边让出一条滚动条车道（见 CardWall 的 Padding）；版面按让完以后的宽度铺格子，
         // 量外面那层滚动器之后要减掉这条带子，否则格宽是按多出 20 像素算的、卡片对不上格子。
+        // 字母条在的时候这条带子还多让出它那一段（见 ApplyAlphaResize），同一个减法一并算进去。
         var width = TableScroll.ActualWidth - CardWall.Padding.Right;
         if (width <= 0 || !double.IsFinite(width)) return;
         ViewModel.ResizeGrid(width);
+    }
+
+    /// <summary>
+    /// 字母条在不在，决定网格右缘让不让位。栏照网页端浮在网格之上、不占列（滚动条仍留在最右边），所以
+    /// 这一让只能落在卡片墙的右内边距上：让出「栏宽 + 空档」（<see cref="AlphaReserve"/>），栏收起时回到
+    /// 只有滚动条车道。改了内边距必须顺手重算格宽 —— 滚动器自己的宽度没变，SizeChanged 不会替它发通知；
+    /// 表格画布跟着重算，免得列宽还算着让位之前那一版。
+    /// </summary>
+    private void ApplyAlphaResize()
+    {
+        // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
+        var shown = ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn;
+        var wanted = shown
+            ? new Thickness(_lanePadding.Left, _lanePadding.Top, _lanePadding.Right + AlphaReserve, _lanePadding.Bottom)
+            : _lanePadding;
+        if (CardWall.Padding.Equals(wanted)) return;
+
+        CardWall.Padding = wanted;
+        RefreshWallMetrics();
+        ApplyTableWidth();
     }
 
     /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>

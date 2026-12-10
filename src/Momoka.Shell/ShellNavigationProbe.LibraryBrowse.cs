@@ -953,6 +953,62 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(760, 900);
             await LayoutAsync(page);
             await SaveProbeScreenAsync("library-folder-drilldown-760-screen.png");
+
+            // 字母条写什么（2026-12-10 用户令「emby库的侧边筛选栏要和网页端一致」）：网页端那一列不是
+            // A–Z，是服务器答的首字。假服务器照 `/Items/Prefixes` 的答复形状回十个中文首字，四格一组，
+            // 页面要照这十个字画，而不是二十六格字母。
+            var alphaPrefixes = new[] { "阿", "奥", "八", "痴", "非", "好", "红", "极", "记", "精" };
+            var alphaItems = alphaPrefixes
+                .SelectMany(prefix => Enumerable.Range(0, 4).Select(index => new EmbyItem
+                {
+                    Id = $"alpha-{prefix}-{index}",
+                    Name = prefix + "作品" + index,
+                    SortName = prefix + "作品" + index,
+                    Type = EmbyItemType.Movie
+                }))
+                .ToList();
+            fixture.Transport.Reply = (request, _) =>
+            {
+                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
+                if (request.RequestUri.AbsolutePath.EndsWith("/Items/Prefixes", StringComparison.Ordinal))
+                    return Task.FromResult(Json(alphaPrefixes.Select(prefix => new { Name = prefix, Id = prefix }).ToArray()));
+                if (Query(request, "ParentId") != "library-alpha")
+                    return Task.FromResult(FakeTransport.Standard(request));
+                foreach (var item in alphaItems) item.ImageTags["Primary"] = "fixture";
+                var limit = int.Parse(Query(request, "Limit") ?? "40", System.Globalization.CultureInfo.InvariantCulture);
+                return Task.FromResult(Json(new { Items = limit > 0 ? alphaItems.Take(limit).ToArray() : Array.Empty<EmbyItem>(), TotalRecordCount = alphaItems.Count }));
+            };
+            page?.Release();
+            frame.Navigate(typeof(LibraryPage), new LibraryRequest
+            {
+                Services = fixture.Services,
+                Title = "离线中文库",
+                ParentId = "library-alpha",
+                CollectionType = "movies"
+            });
+            page = (LibraryPage)frame.Content;
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+            var alphaViewModel = page.ViewModel;
+            var nameEntry = alphaViewModel.SortEntries().Single(entry => entry.Option.Value == EmbySortBy.Name);
+            alphaViewModel.ChooseSort(nameEntry.Option);
+            await UntilAsync(() => !alphaViewModel.Busy);
+            ResizeProbeClient(1100, 1000);
+            await LayoutAsync(page);
+            Require(page.AlphaShown, "中文库按名称排序、四十项，字母条却没有出现");
+            var alphaBar = Get<AlphaBar>(page, "Alpha");
+            await UntilAsync(() => alphaBar.LettersHeld.Count == alphaPrefixes.Length);
+            var held = string.Join(',', alphaBar.LettersHeld);
+            Require(held == string.Join(',', alphaPrefixes),
+                $"字母条没有照服务器给的首字画（实际 {held}）");
+            Require(alphaViewModel.AlphaLetters.Count == alphaPrefixes.Length,
+                "视图模型没有把首字交给页面（仍是 A–Z）");
+            await SaveProbeScreenAsync("library-alpha-prefixes-1100-screen.png");
+            ResizeProbeClient(760, 900);
+            await LayoutAsync(page);
+            alphaBar.UpdateLayout();
+            Require(alphaBar.LettersHeld.Count == alphaPrefixes.Length, "窄窗下字母条的字表变了");
+            await SaveProbeScreenAsync("library-alpha-prefixes-760-screen.png");
         }
         finally
         {

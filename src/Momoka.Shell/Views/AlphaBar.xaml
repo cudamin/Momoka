@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  右缘的字母跳转条，参考 Emby Theater 的 alphaPicker（桌面布局 fixed-right）：
+  右缘的字母跳转条，照 Emby 网页端的 modules/alphapicker/alphapicker.js（本机 4.10.1.0 源码）：
 
-  - 一列小按钮：#、A…Z。点击 → 页面把网格滚到该字母的第一项。
-  - 当前位置的字母高亮（accent 色加粗），随滚动更新 —— 对应 alphaPickerButton-current。
-  - 高度不足时先压缩按钮，再收起整条，和 alphaPicker 的响应式规则一致。
-
-  按钮用 RepeatButton 的外观参数不行 —— MenuFlyout 之外最轻的选项就是 Button 去掉边框
-  缩小字号。竖排 27 个按钮用 ItemsRepeater + 纵向 StackLayout，容器本身不滚动
-  （alphaPicker 桌面版也不滚，靠字号压缩）。
+  - 按钮来自 `options.prefixes`，也就是服务器 /Items/Prefixes 的答复 —— 中文库里就是 阿、奥、八…，
+    英文片名才会有 F、V。没有 A–Z 兜底，兜底是调用方的事（见 AlphaBar.SetLetters）。
+  - **上限 27 格**：`AlphaPicker.prototype.setPrefixes` 第一句就是 `27 < prefixes.length &&
+    (prefixes.length = 27)`，多的直接截掉。本机电影库回 46 个首字，网页端只画前 27 个 ——
+    上一版本把 46 个全画出来，用户看到的正是「可选项比网页端多那么多」（2026-12-11 追问）。
+  - **不缩字、不滚**：竖排那一行虽然带 `scrollY hiddenScrollY`，`hiddenScrollY` 把纵向滚动关掉了
+    （用户 2026-12-11 实测「网页端滚不了」）。放不下就裁，和截断同一套规则。上一版给它套了可滚的
+    ScrollViewer，那是按类名望文生义，源码里的净效果是 hidden。
+  - 样式照 alphapicker.css：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height: 1.4em`、字重 600；
+    `.alphaPickerRow-vertical` 字号 clamp(80%, 1rem, 82%)。这里落成 28 宽、18 高的行、13 的字
+    （28 是改前那条栏杆的宽度，用户调好的左 10／右 18 因此不用动）。
+  - `.alphaPicker-fixed` 是 position:fixed、上下撑满，所以这一条整列上下拉通，内容不再居中。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.AlphaBar"
@@ -20,12 +25,6 @@
     <VisualStateManager.VisualStateGroups>
         <VisualStateGroup x:Name="HeightStates">
             <VisualState x:Name="Full" />
-            <VisualState x:Name="Compact">
-                <VisualState.Setters>
-                    <Setter Target="Rail.Padding" Value="0,3" />
-                    <Setter Target="Rail.CornerRadius" Value="{StaticResource EgAlphaIndicatorCompactCornerRadius}" />
-                </VisualState.Setters>
-            </VisualState>
             <VisualState x:Name="Hidden">
                 <VisualState.Setters>
                     <Setter Target="Rail.Visibility" Value="Collapsed" />
@@ -35,11 +34,12 @@
     </VisualStateManager.VisualStateGroups>
 
     <UserControl.Resources>
-        <!-- 一个字母按钮。BasedOn 必须有：Button 的模板来自框架的隐式样式，不 BasedOn 就没模板。 -->
+        <!-- 一个字按钮。BasedOn 必须有：Button 的模板来自框架的隐式样式，不 BasedOn 就没模板。
+             行高与字号照网页端，固定不随条目数变。 -->
         <Style x:Key="EgAlphaButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Width" Value="26" />
+            <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="18" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
@@ -47,41 +47,39 @@
             <Setter Property="Foreground" Value="{ThemeResource EgTextFaintBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
-        <!-- 当前字母：accent 色 + 加粗。FontWeight 在样式里设不了（要跟着 IsCurrent 走），
+        <!-- 当前那一格：accent 色 + 加粗。FontWeight 在样式里设不了（要跟着 IsCurrent 走），
              由代码在点击/滚动更新时切换两个样式的引用。 -->
         <Style x:Key="EgAlphaCurrentStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaButtonStyle}">
-            <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
-            <Setter Property="FontWeight" Value="Bold" />
-        </Style>
-
-        <Style x:Key="EgAlphaCompactButtonStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaButtonStyle}">
-            <Setter Property="Height" Value="14" />
-            <Setter Property="FontSize" Value="9" />
-        </Style>
-
-        <Style x:Key="EgAlphaCompactCurrentStyle" TargetType="Button" BasedOn="{StaticResource EgAlphaCompactButtonStyle}">
             <Setter Property="Foreground" Value="{ThemeResource EgAccentBrush}" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
     </UserControl.Resources>
 
     <Grid x:Name="Root">
-        <!-- 覆盖在网格右缘之上，不占布局位置（对应 alphaPicker-fixed 的 position:fixed）。字母列在
-             代码里建（见 .xaml.cs），27 个按钮是一次循环的事，写进 XAML 只是抄一遍字母表。 -->
+        <!-- 覆盖在网格右缘之上，不占布局位置（对应 alphaPicker-fixed 的 position:fixed）。字列在代码里建
+             （见 .xaml.cs）。Border 现在只是量取与对齐的锚点，不画任何东西：网页端就没有底板。 -->
         <Border
             x:Name="Rail"
-            Background="{ThemeResource EgSurfaceBrush}"
-            BorderBrush="{ThemeResource EgBorderBrush}"
-            BorderThickness="1"
-            CornerRadius="{StaticResource EgAlphaIndicatorCornerRadius}"
+            Background="Transparent"
             HorizontalAlignment="Right"
             Margin="0,4,2,4"
             Padding="0,5"
-            VerticalAlignment="Center">
-            <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
+            VerticalAlignment="Stretch">
+            <!-- 滚动模式 Disabled：内容超出就被裁掉、拖不动，正是 `hiddenScrollY` 的净效果。
+                 留着 ScrollViewer 是因为它负责裁剪 —— WinUI 的 Grid/Border 默认不裁子孙。 -->
+            <ScrollViewer
+                x:Name="Scroller"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                IsTabStop="False"
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
+                <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>

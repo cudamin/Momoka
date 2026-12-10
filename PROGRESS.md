@@ -1,3 +1,66 @@
+## 2026-12-10 字母条：27 格硬上限、不滚只裁；切排序不再回落 A–Z（批次 244）
+
+- 用户第二天实测两条：「网页端滚不了」「选了其他排序方式后再切回标题，侧边栏会变回 # A B C…（附截图，27 格英文表）」。批次 243 说「网页端整列自己滚」是**望文生义**：`scrollY hiddenScrollY` 里 `hiddenScrollY` 把纵向滚动关掉了，类名有 `scrollY` 不等于滚得动。
+- **限制的真身在源码里**：`modules/alphapicker/alphapicker.js` 的 `setPrefixes` 第一句就是 `27 < prefixes.length && (prefixes.length = 27)` —— 超过 27 个前缀**直接截掉**。本机电影库 46 个首字到网页端只剩前 27 个，用户问的「可选项比网页端多那么多」正是这一截。竖排行那对类名净效果是 `overflow-y: hidden`：不滚、不缩，放不下就裁。
+- **做法（外观）**：`AlphaBar` 去掉可滚（`Scroller` 改 `VerticalScrollMode=Disabled`，留着只为裁剪）；`MaxRows = 27` 在 `SetLetters` 里截断；`RowHeight = 18` 固定，`Build` 按可用高度只画放得下的前几格（`_shown`），键盘导航遍历 `_shown`；矮到露不出三行仍整条收起。批次 243 的「可滚」一说与相关注释全部改写。
+- **做法（回落的 bug）**：`RefreshAlphaLetters` 原来把「栏暂时不该出现」与「这台服务器不写首字」并成一条清空分支 —— 字表被抹成空、指纹 `_alphaKey` 却留着，切回名称序时指纹相同、不再问服务器，`SetLetters([])` 就落到 A–Z 兜底。现在分开：只有 Jellyfin／Plex／飞牛／音乐／索引页／没有请求时清空，并**连指纹一起清**；栏只是暂不显示时 `return`，不动字表。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5832/5832**（焦点约定同步成 `_shown[0]`）；页面契约 **491/491**（新增一条钉「清空只剩一处、平台分支清指纹、暂不显示只 return」，并把 `Scroller` 的断言从 Enabled／Hidden 改成 Disabled／Disabled、钉 `MaxRows = 27` 与容量截断）；发布校验 552 文件 326.8 MB（`Momoka.dll` 00:55:47）。
+- **未验**：探针与自检本轮未跑（延续用户「不要跑探针」；上一轮那次在「季·末尾播放」旧用例崩过也没复查）。27 上限在 760 宽下裁到多少格、切排序再切回的实际表现，都待实窗看。
+- 未合并 master、未推送。
+
+## 2026-12-10 字母条按网页端源码改：可滚动的一列，不缩字不截断（批次 243）
+
+- 用户令「别参考我给你的读，参考网页端源码」，并追问「不限制吗？可选项比网页端多那么多」。批次 242 按截图量出来「一行 20、字号 12」，又自作主张**按条目数压字号**把六十多个首字塞进一屏 —— 那是自己发明的规则。
+- **源码口径**（本机 4.10.1.0，静态资源直接抓）：`modules/alphapicker/alphapicker.js` 里竖排的按钮就是 `options.prefixes`，**没有 A–Z 兜底**；竖排那一行加 `scrollY hiddenScrollY` —— **整列自己滚、滚动条藏起来，不缩字也不截断**。`modules/tabbedview/listcontroller.js` 的 `getPrefixes` 把查询里的 `SortBy`／`StartIndex`／`Limit`／`Fields`／`NameStartsWithOrGreater` 全部置 null 再调 `getPrefixes`（`/Items/Prefixes`），只留作用域与 `IncludeItemTypes`。样式取 `modules/alphapicker/alphapicker.css`：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height:1.4em`、字重 600；`.alphaPickerRow-vertical` 字号 `clamp(80%,1rem,82%)`；`.alphaPicker-fixed` 上下撑满。
+- **做法**：`AlphaBar` 的 Rail 里套一个 `ScrollViewer`（`VerticalScrollBarVisibility=Hidden`、`VerticalScrollMode=Enabled`），Rail 由居中改 `Stretch`；按钮 28 宽、18 高、13 号 SemiBold（28 与改前那条栏杆同宽，用户调好的左 10／右 18 不动，`AlphaReserve` 仍是 36）；矮到露不出三行（`MinStripHeight`）才整条收起。批次 242 的 `Capacity`／`_shown` 截断逻辑与压字号全部删除。客户端请求同步照源码：去掉 `SortBy`／`SortOrder`／`StartIndex`／`Limit`／`Fields`。
+- **验证**：Shell 0 警告 0 错误；主测试 **5832/5832**（`AlphaPrefixTests` 改为断言不再发 `Limit`／`SortBy`）；页面契约 **490/490**（钉 `Scroller` 的竖滚与隐藏滚动条、不再有 Take 截断）；发布校验 552 文件 326.8 MB。
+- **未验**（沿用用户令「这一轮不要跑探针，记到交付里」）：媒体库探针未跑，上一轮那次在「季·末尾播放」旧用例上崩过一次（`0xC0000005`）也没复查；滚动这一列的实际手感与 760 宽下的表现待实窗看。
+- 未合并 master、未推送。
+
+## 2026-12-10 字母条改网页端口径：服务器给的首字，纯字无底板（批次 242）
+
+- 用户令「emby库的侧边筛选栏要和网页端一致」，附网页端右侧那一列的截图（中文首字）。同日再叮嘱「侧边栏的那几个筛选项是实时变化的不是固定的」——这一列**本来就跟着当前查询走**，不是把截图里的字抄进代码。
+- **网页端口径查实**：本机 Emby 4.10.1.0 实测 `GET /Items/Prefixes?UserId=…&ParentId=6&Recursive=true&IncludeItemTypes=Movie` 回 `阿 奥 八 痴 非 好 红 极 记 精 警 剧 聚 决 可 绿 伦 罗 买 麦 梦 摩 诺 潘 骗 生 十 死 偷 投 妥 侠 下 心 新 星 用 油 月 再 蜘 忠 卓 F V`，与截图逐字一致；不带 `IncludeItemTypes` 问会答出另一批（少「痴」多「精」），所以作用域必须照抄这一页。Jellyfin Web 的 `alphaPicker` 是固定 A–Z（源码已核），网页端那种首字列是 Emby 的行为。
+- **做法**：`EmbyClient.GetAlphaPrefixesAsync` 照这一页的查询问 `Items/Prefixes`，去掉 `StartIndex`／`Limit`／`Fields`（要的是整库，不是这一页），`UserId`＋`EnableImages/EnableUserData=false`；返回的 `Name` 去空去重按服务器顺序。视图模型 `AlphaLetters` 只在栏真要显示时问一次，**同一份查询一个指纹**（翻页不重问，筛选／排序／分区一变自然重问），失败退回 A–Z；`CurrentLetterOf` 在首字模式下返回该组自己的字。页面在 `AlphaLetters` 变化时交给 `AlphaBar.SetLetters`。
+- **外观照网页端**：`AlphaBar` 的 Rail 改为**透明无边框**（截图里字直接落在页面上，右边就是滚动条）；列高不再写死 27 格，`Resize` 按条目数与可用高度算行高（9～20 DIP、字号 0.62 倍），短于 9 整条收起。`Compact` 状态与两套紧凑样式随之删除，`Agreements.txt` 句柄基线同步并注明理由。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5832/5832**（新增 `AlphaPrefixTests` 三条：请求形状与解析、空名重名过滤、Jellyfin 不发请求）；页面契约 **490/490**（新增一条钉「透明无底板 + 字表由外部给 + 页面转交」）；发布校验 552 文件 326.8 MB。
+- **未验（按用户令本轮不跑探针）**：媒体库分区探针跑到「季·末尾播放」那条旧用例时宿主崩溃（`0xC0000005`，堆栈在 `SeasonTrailingPlayAsync`，不是本批新增的那条），**没有重跑**；本轮新加的假中文库用例（十个首字、每字四部，核 `AlphaBar.LettersHeld` 就是服务器给的那十个字）因此**未实窗验证**。视觉效果与 46 个首字在 760 宽下的行高压缩也待下一轮实窗核对。
+- 未合并 master、未推送。
+
+## 2026-12-10 字母条右侧空档 18（批次 241）
+
+- 用户令「右侧空档 18」（在批次 240 定下的左 10／右 20 之上把右侧再收 2）。`Alpha` 外边距 18 → **16**，`AlphaReserve` 38 → **36**（`CardWall.Padding` 58 → 56）。
+- **这一档是精确的，不是撞运气**：760 宽减 56 得 704，正好被四列（列距 16、卡宽向下取整）整除、尾差 0 —— 可用 704 → 卡 164 → 铺到 704，封面右沿 704、栏杆左沿 714，左侧正好 10，右侧 18。前几档都在吃取整尾差（可用 702 只能铺到 700、可用 692 恰好整除），批次 240 的左侧 12 就是这么来的。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **489/489**；主测试 **5829/5829**；`tools/publish.ps1 -NoArchive` 发布校验 552 文件、326.8 MB（`Momoka.dll` 23:19:15）。契约与 `PageScrollChromeTests` 的 18／38 同步改 16／36，两份文档同步。
+- **未验**：探针与自检本轮未跑（用户上一轮令「这一轮不跑」延续），两侧 10／18 属按取整模型推算；桌面 `Momoka-ec71d10c.lnk` 仍指向本树发布目录，覆盖写依旧被系统拒（第四次），双击即 23:19 的新件。
+- 未合并 master、未推送。
+
+## 2026-12-10 字母条两侧空档收窄（批次 240）
+
+- 用户令「太宽了，改回去，在原有的基础上右侧收窄一个像素」，澄清后落成**左侧空档 10、右侧空档 20**，并注明「改完直接更新桌面快捷方式，探针记到交付里，这一轮不跑」。承接批次 239 的等宽做法，改回窄的。
+- **做法**：`Alpha` 外边距 20 → **18**（栏杆自己带 `Margin="0,4,2,4"` 的 2，18 + 2 = 栏到滚动器右沿那 20）；`AlphaReserve` 52 → **38**（`CardWall.Padding` 72 → 58，退回批次 238 的让位）。批次 239 加的两处等宽断言（自检、探针的 `|左 − 右| ≤ 1`）按新令撤掉：两侧不再追求等宽，改为只核「封面没被压到」，左右读数照样打进日志、`Landing` 与探针证据。契约新增一条钉「栏外边距 18 + 栏杆 2 = 20」与让位 38；`PageScrollChromeTests` 的栏右沿断言 20 改 18。
+- **推算读数（本轮按用户令未跑探针）**：760 宽应是栏杆 712–740、最右封面 700、**左空档 12、右空档 20**。左侧 10 在这个宽度上做不到 —— 四列、列距 16、卡宽向下取整，可用宽 702 算出 163 宽的卡、铺到 700 停住，2 的尾差买不回来，左侧只剩 8 或 12 两种可能；取 12 保右边正好 20。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **489/489**；主测试 **5829/5829**；`tools/publish.ps1 -NoArchive` 发布校验 552 文件、326.8 MB（`Momoka.dll` 23:07:12）。**未跑**：媒体库分区探针与自检（用户令本轮不跑，两侧 12／20 属推算值，待下一轮实窗核对）。桌面 `Momoka-ec71d10c.lnk` 覆盖写再次被系统拒（`UnauthorizedAccessException`，第三次），路径未变、发布件已是新版，双击即新件。
+- 未合并 master、未推送。
+
+## 2026-12-10 字母条两侧空档等宽（批次 239）
+
+- 用户令「把两边的空隙弄成一样的」（附一张媒体库右缘截图：封面到栏一段窄、栏到窗口一段宽）。承接批次 238 的让位做法，只改让位数与它的读数。
+- **数从实窗量出来，不是推出来**：批次 238 按「栏宽 30 + 8 空档」定 `AlphaReserve = 38`，实测 760 宽窗口上是左空档 18、右空档 22（栏杆 710–738 只有 28 宽，右沿到滚动器右沿 22）——差 4 就是用户眼里的一窄一宽。先改 48（左 18／右 22 不变，说明推的模型错了），再按实测关系定 **52**：`CardWall.Padding` 20 → 72，左空档 22、右空档 22。
+- **读数扩展**：`LibraryPage.AlphaClearance()` 返回值加上 `LeftGap` / `RightGap` 两段（左段量最右 `PosterCard` 右沿到栏杆左沿，右段量栏杆右沿到 `TableScroll` 右沿），`Landing` 一并带出。自检「媒体库视图与字母条」与媒体库探针 Plex 用例都新增 `|左 − 右| ≤ 1` 的断言 —— 只量「没压到封面」证明不了两边一样宽。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **489/489**（`AlphaLaneLayoutTests` 新增一条钉两处等宽断言与右段的量取对象，原「量栏杆」一条随签名改动更新）；主测试 **5829/5829**；`tools/publish.ps1 -NoArchive` 发布校验 552 文件、326.8 MB；媒体库分区探针 `shell-probe-20261210-143137649-19900` **50 项、43 过、7 红**，7 红与批次 238 同一份既有红清单（Plex 字母跳转仍停在「实际字母按钮没有滚动到目标行」、详情封面与面包屑等距、商店预告、悬停预览、影视网页分类超时、收藏与预告文字居中），新增的等宽断言在其之前执行并通过。日志记「栏杆 710–738、最右封面 688（25 张）、墙 740、让位 72、左空档 22、右空档 22」；截图 `discovery-filters-760-screen.png` 逐像素复核：末张封面右沿 687，空档 688–709（22 px），栏杆 710–737（28），空档 738–759（22 px）。
+- **未验**：自检（闸门 4）、`tools/quality.ps1`（批次 238 已记的 `Momoka.DashboardNavigation.Tests` 既有编译红未动）、真实 Emby 名称序库与英文实窗。等宽只在 760 宽窗口上量过；格宽取整会让别的宽度差出 1～2 DIP，闸门容差按 1 DIP 记。
+- 本批同时按用户令「弄个这个分支的快捷方式」建桌面 `Momoka-ec71d10c.lnk`，指向本树 `artifacts\publish\win-x64\Momoka.exe`；批次 238 的 `字母条让位.lnk` 暂留。未合并 master、未推送。
+
+## 2026-12-10 媒体库字母条让位（批次 238）
+
+- 用户令：先「补一下 emby 电影媒体库没有这个侧边筛选栏的问题」，随即撤回（「电影媒体库的侧边栏筛选是正常的，不用补」）；再两条「这个侧边筛选栏不要压在封面上，给它留空位」「滚动条放最右边别放筛选栏左边」。工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-ec71d10c`，分支 `workbuddy/master-ec71d10c`，基线 `1cd498b`，提交 `e78274a`（让位）与 `1002a77`（读数修正）。
+- **做法**：栏照网页端 `alphaPicker-fixed` 留在结果区右缘、不占列（右沿离窗口 20，滚动条仍在最右边）；让位落在卡片墙自己的右内边距上 —— `LibraryPage.ApplyAlphaResize` 在栏显示时把 `CardWall.Padding` 从 `EgScrollBarLane`（20）扩到 58（栏宽 30 加 8 空档），栏收起、或窗口太矮栏自己整条收着（`AlphaBar.Drawn` 为假）时回到车道，改完当场 `RefreshWallMetrics` 重算格宽并 `ApplyTableWidth`。三个入口都接上：`AlphaVisibility` 通知、`Attach` 收尾、`Alpha.SizeChanged`。测量用 `LibraryPage.AlphaClearance()`：量 `AlphaBar.RailBounds`（不是撑满整行的 UserControl 外壳）与真实化 `PosterCard` 的右沿，回收池停在外面的容器不计。
+- **第一版是错的**：曾把栏放进结果区右侧 Auto 列，滚动器随之变窄、滚动条被挤到栏左边；用户令直接否掉，已回退。留此一行免得再犯。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **488/488**（新增 `AlphaLaneLayoutTests` 三条：栏不占列、让位数与三个入口、太矮不留空）；主测试 **5829/5829**（`PageScrollChromeTests` 改为钉栏右沿 20 与卡片墙车道内边距）；`tools/publish.ps1 -NoArchive` 发布校验 552 文件、326.8 MB；媒体库分区探针 `shell-probe-20261210-132348064-13796` **50 项、43 过、7 红**，7 红全是既有红（Plex 字母跳转、详情封面与面包屑等距、商店预告、悬停预览、影视网页分类超时、收藏与预告文字居中）。Plex 用例新增的让位断言在该用例既有红之前执行并通过，日志记「栏杆 710、最右封面 700、墙 740、让位 58」，余量 **10 DIP**；同轮截图 `discovery-filters-760-screen.png` 目视：封面与栏之间有空档，栏右侧仍是窗口最右沿。
+- **阻断与未验**：`tools/quality.ps1` 构建红在 `tests/Momoka.DashboardNavigation.Tests` 编译 `DashboardPage.xaml.cs` 缺 `CoreWebView2ProcessFailedEventArgs`，本批未改该文件，属该测试工程的既有缺口，闸门 1 因此未全绿（其余 7 项子检查通过：空白、脚本、文档链接、文档命令、报告凭据、重复率 0.36%、Git 变更）。自检（闸门 4）、真实 Emby 名称序库与英文实窗未跑。`publish.ps1 -Shortcut` 写桌面 `字母条让位.lnk` 报 UnauthorizedAccessException（发布件本身已更新，下次重试）。
+- 未合并 master、未推送。
+
 ## 2026-12-10 封面圆角对齐 Emby 网页端（批次 238）
 
 - 工作树 `C:/Users/89400/.doubao/worktrees/cover-corner-radius/Momoka`，分支 `doubao/cover-corner-radius`，起点 `1cd498b`，产品提交 `dc6f580`。`EgPosterCornerRadius` 12→9：Emby Web 4.10.1.0 的 `modules/cardbuilder/card.css` 中 `.cardImageContainer`／`.visualCardBox`／`.cardOverlayContainer` 为 `.6em`，`modules/fonts/fonts.css` 的根字号 90.15%，折算约 8.65px，WinUI 取 9。海报、媒体库封面、继续观看、集列表和音乐列表都经 `EgFrameStyle` 或该键共用；`EgSmallArtworkCornerRadius=8`、`EgLibraryCoverTileCornerRadius=3` 不变。

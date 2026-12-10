@@ -63,6 +63,9 @@
 # 2026-12-05（识别表对齐 Emby 网页端）：用户令底栏去掉「移除识别」，那一句问话整段删除（它在详情「更多」菜单上有
 # 自己的一条命令），ConfirmArea / ConfirmText 两个句柄随之有意删除；标识符那几格照网页端固定摆三家，由
 # ItemIdentify.Fields 在 Core 里合并，DialogChromeTests 与 metadata 探针盯着。
+# 2026-12-10（字母条照网页端）：Compact 状态与它的两套紧凑样式有意删除 —— 列高不再写死 27 格，改由
+# AlphaBar.Resize 按条目数与可用高度算行高，字号跟着行高走；Full / Hidden 仍在。用户令「emby库的
+# 侧边筛选栏要和网页端一致」，同一批把这一列的字改成服务器给的首字（Emby /Items/Prefixes）。
 analyzer  Microsoft.WindowsAppSDK.Analyzers.dll  E989099A0E369A1F2C114B4D86A82789F1006D73EFC719DB96E9BBE45D88671C
 analyzer  Microsoft.WindowsAppSDK.Analyzers.targets  80E801C7D787248009CF365268A8DBDD16A30399806B3FE85A7FE87BADBA3727
 bind  Views/DetailPage.xaml  ViewModel.CastShelf.Cards
@@ -102,7 +105,6 @@ font-size  Views/ShelfStrip.xaml  2
 font-size  Views/ShellPage.xaml  3
 font-size  Views/ShortcutCaptureBox.xaml  1
 font-size  Views/SignInPage.xaml  1
-handle  Views/AlphaBar.xaml  Compact
 handle  Views/AlphaBar.xaml  Full
 handle  Views/AlphaBar.xaml  HeightStates
 handle  Views/AlphaBar.xaml  Hidden

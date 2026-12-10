@@ -6,70 +6,141 @@ using Windows.System;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// The letter jump bar on a library grid's right edge, in the form Emby Theater's alphaPicker takes on
-/// the desktop: a vertical strip of # and A–Z buttons that scrolls the grid to the first item whose
-/// name starts there.
+/// The letter jump bar on a library grid's right edge, in the form the web client's alphaPicker takes
+/// on the desktop: a vertical strip of one-character buttons that scrolls the grid to the first item
+/// whose name starts there.
 /// <para>
 /// The bar is dumb: it raises <see cref="JumpRequested"/> and draws whatever
 /// <see cref="SetCurrent"/> tells it. The count-to-index arithmetic, the query and the scrolling live
 /// where the grid lives — this control knows nothing about items or scroll offsets.
 /// </para>
 /// <para>
-/// The current letter is a style swap rather than a visual state, because the two styles differ by two
-/// setters and a visual state group would be a template of this control's own just to carry them.
+/// **写哪几个字由外面给**（<see cref="SetLetters"/>）。网页端 <c>alphapicker.js</c> 画的就是
+/// <c>options.prefixes</c> —— 服务器 <c>/Items/Prefixes</c> 的答复 —— 中文库是 阿、奥、八…，不是 A–Z。
+/// </para>
+/// <para>
+/// **上限 27 格、放不下就裁、不缩不滚**，三条都对着本机 4.10.1.0 的源码：
+/// <c>setPrefixes</c> 第一句把超过 27 的前缀截掉（<c>27 &lt; prefixes.length &amp;&amp; (prefixes.length = 27)</c>），
+/// 竖排那一行的 <c>hiddenScrollY</c> 把纵向滚动关掉（用户 2026-12-11 实测「网页端滚不了」）。
+/// 上一版本先是按条目数压字号、后又套可滚的 ScrollViewer，两次都是自己发明的规则。
 /// </para>
 /// </summary>
 public sealed partial class AlphaBar : UserControl
 {
-    // 27 buttons at 18px plus the rail padding/border need roughly 500px. Below 400px the
-    // picker would obscure more of the grid than it helps, so Emby-style behaviour is to hide it.
-    private const double CompactHeight = 510;
-    private const double HiddenHeight = 400;
+    /// <summary>
+    /// 这一列最多几格。不是我们挑的数：<c>alphapicker.js</c> 的 <c>setPrefixes</c> 就是这么截的，
+    /// 本机电影库 46 个首字到网页端只剩前 27 个 —— 用户看到的「可选项比网页端多那么多」正是差这一截。
+    /// </summary>
+    private const int MaxRows = 27;
 
-    /// <summary># then A–Z, the alphaPicker's own prefix list.</summary>
-    private static readonly string[] Alphabet = ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
+    /// <summary>一格的固定高度，与 XAML 里按钮的 <c>Height</c> 一致（网页端 1.4em 落在 ~18）。</summary>
+    private const double RowHeight = 18;
+
+    /// <summary>一列至少要能露出三行才值得画；再矮就整条收起，和上一版「太矮就收」是同一条规则。</summary>
+    private const double MinStripHeight = 3 * RowHeight;
+
+    /// <summary># then A–Z: what the bar writes when nobody supplied a prefix list.</summary>
+    private static readonly string[] DefaultAlphabet = ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
 
     private readonly Dictionary<string, Button> _buttons = new(StringComparer.Ordinal);
 
-    private bool _compact;
+    private readonly StackPanel _panel = new()
+    {
+        Spacing = 0,
+        TabFocusNavigation = KeyboardNavigationMode.Once,
+        XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
+    };
+
+    /// <summary>服务器给的那一列，已经截到 <see cref="MaxRows"/>。</summary>
+    private IReadOnlyList<string> _letters = DefaultAlphabet;
+
+    /// <summary>这一列此刻真画出来的那几格：高度不够时是 <see cref="_letters"/> 的前缀。</summary>
+    private IReadOnlyList<string> _shown = DefaultAlphabet;
+
     private string? _currentLetter;
 
     public AlphaBar()
     {
         InitializeComponent();
 
-        // Built here rather than in markup: twenty-seven buttons is a loop, and the loop is also where
-        // the click wiring and the button map live — keeping the three together is the whole point of
-        // not writing the alphabet out in XAML.
-        var panel = new StackPanel
+        // Built here rather than in markup: the list is a loop, and the loop is also where the click
+        // wiring and the button map live — keeping the three together is the whole point of not
+        // writing the alphabet out in XAML. StackPanel directly rather than another ItemsRepeater:
+        // the collection is replaced whole when it changes.
+        Letters.Content = _panel;
+        Build();
+    }
+
+    /// <summary>A letter was clicked. The letter itself is the argument — the bar holds nothing else.</summary>
+    public event EventHandler<string>? JumpRequested;
+
+    /// <summary>
+    /// Replaces the strip with <paramref name="letters"/>, in the order given. Null or empty restores
+    /// the #、A…Z list. More than 27 entries are cut to the first 27 — that is the web client's own
+    /// ceiling (see <see cref="MaxRows"/>), not a display choice.
+    /// <para>
+    /// Order matters: it is the grid's sort order, so the n-th button is the n-th group's first item.
+    /// The caller decides what those characters are (see <c>LibraryViewModel.AlphaLetters</c>).
+    /// </para>
+    /// </summary>
+    public void SetLetters(IReadOnlyList<string>? letters)
+    {
+        IReadOnlyList<string> next = letters is { Count: > 0 } ? letters : DefaultAlphabet;
+        if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];
+        if (next.Count == _letters.Count && next.SequenceEqual(_letters, StringComparer.Ordinal)) return;
+
+        _letters = [.. next];
+        Build();
+    }
+
+    private void Build()
+    {
+        _panel.Children.Clear();
+        _buttons.Clear();
+
+        var capacity = Math.Min(Capacity(), _letters.Count);
+        _shown = [.. _letters.Take(capacity)];
+
+        foreach (var letter in _shown)
         {
-            Spacing = 0,
-            TabFocusNavigation = KeyboardNavigationMode.Once,
-            XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
-        };
-        foreach (var letter in Alphabet)
-        {
+            // A prefix list could in principle repeat a character; two buttons for one group is a bug,
+            // so the second is dropped rather than silently replacing the first in the map.
+            if (_buttons.ContainsKey(letter)) continue;
             var button = new Button
             {
                 Content = letter,
                 Style = (Style)Resources["EgAlphaButtonStyle"],
-                IsTabStop = letter == Alphabet[0],
+                IsTabStop = false,
                 UseSystemFocusVisuals = true
             };
             button.Click += (_, _) => JumpRequested?.Invoke(this, letter);
             button.GotFocus += (_, _) => ActivateTabStop(button);
             button.KeyDown += OnLetterKeyDown;
             _buttons[letter] = button;
-            panel.Children.Add(button);
+            _panel.Children.Add(button);
         }
 
-        // StackPanel directly rather than another ItemsRepeater: the collection never changes, so
-        // virtualisation would only add a recycler between the buttons and their handlers.
-        Letters.Content = panel;
+        if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;
+        if (_currentLetter is { } current && !_buttons.ContainsKey(current)) _currentLetter = null;
+
+        ApplyButtonStyles();
+
+        // 字表换了而高度没变时不会来 SizeChanged：显示状态要在这里重新判一次（容量没变就不会再重建，
+        // 递归因此只一层）。
+        UpdateState();
     }
 
-    /// <summary>A letter was clicked. The letter itself is the argument — the bar holds nothing else.</summary>
-    public event EventHandler<string>? JumpRequested;
+    /// <summary>
+    /// 这一列放得下几格：从控件高度里减掉栏杆自己的外边距与内边距，按固定行高整除。
+    /// 放不下的那几格不画 —— 网页端 <c>hiddenScrollY</c> 下也是被裁掉，不是缩小或滚走。
+    /// </summary>
+    private int Capacity()
+    {
+        if (ActualHeight <= 0) return 0;
+
+        var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
+        return Math.Max(0, (int)Math.Floor((ActualHeight - chrome) / RowHeight));
+    }
 
     /// <summary>
     /// Lights one letter up, or none. Given the letter rather than asked to work it out: which letter
@@ -83,26 +154,28 @@ public sealed partial class AlphaBar : UserControl
             ActivateTabStop(current);
     }
 
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();
+
+    /// <summary>
+    /// 太矮就整条收起；高度变了还得重排 —— 容量变了才重建按钮（几十个按钮重建很便宜，但没必要
+    /// 每次 SizeChanged 都做）。
+    /// </summary>
+    private void UpdateState()
     {
-        var height = e.NewSize.Height;
-        var state = height < HiddenHeight ? "Hidden" : height < CompactHeight ? "Compact" : "Full";
-        var compact = state == "Compact";
+        if (_letters.Count == 0) return;
 
-        VisualStateManager.GoToState(this, state, false);
+        var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
+        var fits = ActualHeight > 0 && ActualHeight - chrome >= MinStripHeight;
+        VisualStateManager.GoToState(this, fits ? "Full" : "Hidden", false);
+        if (!fits) return;
 
-        if (_compact == compact) return;
-
-        _compact = compact;
-        ApplyButtonStyles();
+        if (Math.Min(Capacity(), _letters.Count) != _shown.Count) Build();
     }
 
     private void ApplyButtonStyles()
     {
-        var plainKey = _compact ? "EgAlphaCompactButtonStyle" : "EgAlphaButtonStyle";
-        var currentKey = _compact ? "EgAlphaCompactCurrentStyle" : "EgAlphaCurrentStyle";
-        var plain = (Style)Resources[plainKey];
-        var current = (Style)Resources[currentKey];
+        var plain = (Style)Resources["EgAlphaButtonStyle"];
+        var current = (Style)Resources["EgAlphaCurrentStyle"];
 
         foreach (var (value, button) in _buttons)
             button.Style = value == _currentLetter ? current : plain;
@@ -116,20 +189,21 @@ public sealed partial class AlphaBar : UserControl
     {
         if (sender is not Button { Content: string letter }) return;
 
-        var index = Array.IndexOf(Alphabet, letter);
+        var index = _shown.ToList().IndexOf(letter);
+        if (index < 0) return;
         var next = e.Key switch
         {
             VirtualKey.Up or VirtualKey.Left => index - 1,
             VirtualKey.Down or VirtualKey.Right => index + 1,
             VirtualKey.Home => 0,
-            VirtualKey.End => Alphabet.Length - 1,
+            VirtualKey.End => _shown.Count - 1,
             _ => index
         };
 
-        next = Math.Clamp(next, 0, Alphabet.Length - 1);
+        next = Math.Clamp(next, 0, _shown.Count - 1);
         if (next == index) return;
 
-        var target = _buttons[Alphabet[next]];
+        if (!_buttons.TryGetValue(_shown[next], out var target)) return;
         ActivateTabStop(target);
         e.Handled = target.Focus(FocusState.Keyboard);
     }
@@ -155,4 +229,21 @@ public sealed partial class AlphaBar : UserControl
     internal IReadOnlyList<string> LettersHeld => [.. _buttons.Keys];
 
     internal string? CurrentLetter => _currentLetter;
+
+    /// <summary>
+    /// 这一条此刻真的画出来了没有。库页把它当成浮在右缘的覆盖层，所以「页面要它显示」与「它自己
+    /// 因为窗口太矮收起来了」是两件事：前者看 <see cref="UIElement.Visibility"/>，后者是这里。
+    /// </summary>
+    internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// 栏杆在给定祖先坐标系里的左右沿。**不能拿这个控件的原点顶替**：它自己撑满整条行，原点在结果区
+    /// 左端，真正画出来的那条栏杆右对齐在里面（库页比的是封面与栏杆，不是这个透明外壳）。
+    /// </summary>
+    internal (double Left, double Right) RailBounds(FrameworkElement ancestor)
+    {
+        if (!Drawn || ancestor is null) return (0, 0);
+        var point = Rail.TransformToVisual(ancestor).TransformPoint(new Windows.Foundation.Point(0, 0));
+        return (point.X, point.X + Rail.ActualWidth);
+    }
 }
