@@ -18380,3 +18380,13 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **证据边界。** B 站网页端仅做 CSS linear 动画与 requestAnimationFrame 的只读对照，未做同条件像素级对比；实屏结果证明匿名素材在本机当前显示节拍下连续移动，不宣称所有设备或所有桌面环境与网页端完全等同。
 - **合并。** 来源提交 `5dc63b2` 以 `--no-ff` 无冲突合入本地 `master`，合并提交 `279e19f`，双亲为 `6a8caa0` 与 `5dc63b2`，完整 Git 文件树与来源提交相同。按用户要求快速合并，主树全量 Release 构建尝试中断，未取得通过结果；未重跑产品测试或播放探针。统一交付待验范围见台账 221；本次未推送、未发布。
 - **证据与清理。** 分支实屏原始帧、失败尝试与测试日志等 2757 个文件已归档至主树 `artifacts/danmaku-fluid-merge-20261208/`，逐文件校对大小与 SHA-256，清单为 `manifest.json`。临时分支已删除；原工作树仍为当前聊天的检出目录，保留登记并分离到 `5dc63b2`。无属于本工作树的桌面快捷方式，未改主快捷方式。
+
+## 2026-12-10 内嵌控制台信息条去蓝底与列表行去白卡片（批次 237）
+
+- **用户令与复现。** 用户附控制台截图，令「去掉这个地方的蓝色卡片」，并说明「去掉重叠的白色卡片（其他网页内嵌的页面也有）」。两种现象都在本机匿名复现：Emby 的 `.infoBanner` 被 Momoka 映射成 `--momoka-info-soft`，实测 `rgb(23, 39, 58)` 与截图同值；列表行悬停时 Momoka 自己那档 13.7% 白与网页 `.listItem-content-bg::before` 的正文色 20% 叠成 31% 白，且 `::before` 外扩 4.62px，越过行界压住相邻两行；键盘聚焦时网页把 `--focus-background-*`（Emby 原值纯白）压到 90%，整行成白板、文字亮度归零。
+- **改动。** `EmbyWebConsole.SkinCommon.cs` 共用基座三处：信息条底改取 `--momoka-card-bg`（警告条仍走警告色，`.infoBannerIcon` 留着语义）；列表行收掉 `::before` 悬停白底与 `--focus-background-*` 白板，焦点改用 `--momoka-overlay-pressed` 并清阴影；变量表补 `--focus-background-hue/saturation/lightness`（取画布色）与 `--focus-text-color-lightness`（取正文亮度）。Emby 与 Jellyfin 共用同一份基座，其他内嵌页面一并生效。
+- **匿名浏览器证据。** 用生产 CSS（从 `SkinCommon`／`NativeSkin` 的原始字符串取文本）加网页上游那几条规则搭离线页，Edge 无头 + CDP 强制 `:hover` / `:focus-visible` 取色并截图，改前／改后各三态：`artifacts/console-surface/`（`before-*.png`、`after-*.png`、`measure.json`、`shot.mjs`）。改后信息条 `rgba(255,255,255,0.05)`、悬停 13.7% 单档、聚焦 21.6% 中性档且文字保持 `rgb(246,246,246)`。这是匿名复现页，不是真实 Emby 控制台截图。
+- **测试。** `Momoka.Tests` Release 构建 0 警告 0 错误，主测试 5832/5832、0 失败 0 跳过（新增三条契约用例，首跑有一条因选择器带逗号写错而失败，修正后复跑全绿）。首跑失败日志保留在 `artifacts/console-surface-tests.log` 的追加历史之外未覆盖，修正后同一文件为全绿结果。
+- **质量闸门 1。** `tools/quality.ps1` 7/9：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）与 Git 变更全过；「编译（Release）」红在 `tests/Momoka.DashboardNavigation.Tests` 编译抽取出来的 `DashboardPage.xaml.cs` 回调区间时缺 `CoreWebView2ProcessFailedEventArgs`，「架构依赖」按规则未执行。该红由本树 HEAD `1cd498b`（内嵌控制台接住浏览器进程失败）引入，本批只改 Core 皮肤与其契约测试，未触碰该页；主树 `C:/Users/89400/Momoka` 同在 `1cd498b`，同一份 csproj，因此这是全方案既有红，不是本次回归。修法需给该测试项目补 WebView2 引用或收窄它抽取的区间，属另一条逻辑变更，留给用户决定。
+
+- **未验。** 本机到 `172.17.0.2:8096` 与公网 `8096` 均超时，真实控制台无法打开；`Momoka.ServerSettingsTabs.Tests` 的浏览器 DOM 夹具依赖 Playwright，本机未安装，未运行。真实服务器上的两块信息条与各页列表悬停／键盘焦点留给统一交付。未推送、未发布、未刷新快捷方式。

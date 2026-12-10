@@ -135,7 +135,15 @@ public static partial class EmbyWebConsole
             ["--theme-accent-text-color-darkbg"] = accentCss,
             ["--theme-accent-text-color-lightbg"] = accentCss,
             ["--theme-accent-text-color-darkbg-alt"] = accentCss,
-            ["--theme-accent-text-color-lightbg-alt"] = accentCss
+            ["--theme-accent-text-color-lightbg-alt"] = accentCss,
+
+            // Emby 把键盘焦点那块底写成纯白（自己页面里是 --focus-background-hue:0、saturation:0%、
+            // lightness:100%，再压到 .9），深色卡片上就是一整块白板，还越过行界盖住上下两行。这里换成
+            // 画布色与正文亮度：焦点那一档不再自带底色，反馈交给 BaseSkinCss 第 10 节那层中性叠层。
+            ["--focus-background-hue"] = Number(background.Hue),
+            ["--focus-background-saturation"] = Number(background.Saturation) + "%",
+            ["--focus-background-lightness"] = Number(background.Lightness) + "%",
+            ["--focus-text-color-lightness"] = Number(ink.Lightness) + "%"
         };
     }
 
@@ -744,6 +752,24 @@ public static partial class EmbyWebConsole
         .listItem-hoverable:hover .listItem-content-bg {
           background-color: var(--momoka-overlay-hover) !important;
         }
+        /* 网页自己还各带一层：悬停时给 .listItem-content-bg::before 铺正文色 20%，聚焦时整块
+           --focus-background-* 压到 .9（Emby 原值是纯白）。和上面那一档叠起来就是一张白卡片，还越过
+           行界压住上下两行（用户令 2026-12-10「去掉重叠的白色卡片」，其他内嵌页面同一套）。这两层一并
+           收掉，悬停只留 Momoka 自己那档；焦点改用按下档，仍然一眼能看出焦点落在哪一行。 */
+        .listItem-hoverable:hover .listItem-content-bg::before,
+        .listItem-hoverable:hover .listItem-content-bg::after,
+        .listItem:focus-visible .listItem-content-bg::before,
+        .listItem:focus-visible .listItem-content-bg::after,
+        .listItem-tv:focus .listItem-content-bg::before,
+        .listItem-tv:focus .listItem-content-bg::after {
+          background-color: transparent !important;
+          box-shadow: none !important;
+        }
+        .listItem:focus-visible .listItem-content-bg,
+        .listItem-tv:focus .listItem-content-bg {
+          background-color: var(--momoka-overlay-pressed) !important;
+          box-shadow: none !important;
+        }
         .listItemImageContainer, .defaultCardBackground {
           background-color: var(--momoka-surface-alt) !important;
           background-image: none !important;
@@ -777,8 +803,11 @@ public static partial class EmbyWebConsole
         }
 
         /* ---- 11. 信息条、进度与滑块 ---- */
+        /* 信息条不染蓝（用户令 2026-12-10「去掉这个地方的蓝色卡片」，内容照留）：底色取卡片层，
+           在设置卡片里就是一块比周围略亮的中性面，语义留在图标上。警告条仍走警告色 —— 它是「有事要处理」，
+           不是信息。 */
         .infoBanner, .warningBanner, .betaInfoBanner {
-          background-color: var(--momoka-info-soft) !important;
+          background-color: var(--momoka-card-bg) !important;
           border: 1px solid var(--momoka-control-stroke) !important;
           border-radius: 8px !important;
           color: var(--momoka-text) !important;
