@@ -18400,4 +18400,5 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **测试。** `Momoka.Tests` Release 构建 0 警告 0 错误；主测试 **5832/5832**、0 失败 0 跳过（21:16:20–21:19:36）。两条契约用例改写：信息条无底色／无描边且内容与警告档保留；悬停与焦点铺在 `::before`、左右 -.6em／上下 0、行内盒子透明。
 - **并发占位。** 前三次主测试各有 16 条自检用例报「已有当前用户的自检运行中」：另一工作树 `master-ec71d10c` 的探针在本机连续开跑（`logs/shell-probe-20261210-125102*`、`130653*`、`131000*`、`131357*`），自检互斥锁被占。等到 21:16 的空窗后重跑才全绿；这 16 条不是本次改动引起，日志中对应的 `build` 与其余用例均为通过。
 - **质量闸门 1。** `tools/quality.ps1` **7/9**：空白、脚本、文档链接、文档命令、报告凭据、重复率（0.36%）、Git 变更全过；「编译（Release）」仍红在 `tests/Momoka.DashboardNavigation.Tests` 抽取编译 `DashboardPage.xaml.cs` 时缺 `CoreWebView2ProcessFailedEventArgs`（本树 HEAD `1cd498b` 引入，与本批路径无关），「架构依赖」按规则未执行。与批次 237 同一份既有红。
+- **发布。** 已按 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '控制台卡片范围'` 发布本树体验件（552 文件／200.4 MB，桌面体验验证通过，不计入闸门 3），快捷方式「控制台卡片范围」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`；主树 `Momoka.lnk` 与另一工作树（`master-ec71d10c`）里正在跑的探针件未动。
 - **未验。** 真实控制台仍未在 Momoka 里打开核对（`192.168.31.230:8896` 是 Emby 4.10.1.0，可达；`8096` 实为 Jellyfin 10.10.7；但用真实账号截图未获授权）。实机悬停／聚焦与信息条留给统一交付。
