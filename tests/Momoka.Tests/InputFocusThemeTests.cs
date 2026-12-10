@@ -99,7 +99,7 @@ internal static class InputFocusThemeTests
             }
         });
 
-        Test("输入底色：设置搜索保持原样，快捷键框接输入玻璃", () =>
+        Test("输入底色：设置搜索保持窗口色，快捷键静止态使用官方控件面", () =>
         {
             var settings = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SettingsPage.xaml"));
             Assert.Equal("{ThemeResource EgWindowBrush}", settings.Descendants().Single(element =>
@@ -107,6 +107,19 @@ internal static class InputFocusThemeTests
             var shortcut = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShortcutCaptureBox.xaml"));
             Assert.Equal("{ThemeResource EgControlFillBrush}", shortcut.Descendants().Single(element =>
                 element.Attribute(Xaml + "Name")?.Value == "ComboBorder").Attribute("Background")?.Value);
+        });
+
+        Test("快捷键实窗探针按当前控件角色核对静止底色，保留错色与材质反例", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.InputFocus.cs"));
+            Assert.Contains("ThemeHost.ColorOf(\"Dark\", \"EgControlFillBrush\")", source);
+            Assert.Contains("IsShortcutRestBackground(shortcutFrame.Background, controlFill)", source);
+            Assert.Contains("!IsShortcutRestBackground(null, controlFill)", source);
+            Assert.Contains("!IsShortcutRestBackground(new AcrylicBrush { TintColor = controlFill }, controlFill)", source);
+            Assert.Contains("!IsShortcutRestBackground(new SolidColorBrush(ThemeHost.ToColor(applied.Colors.Accent)), controlFill)", source);
+            Assert.Contains("IsNeutralInputBorder(border.BorderBrush, expected)", source);
+            Assert.Contains("shortcutFill.Color == background", source);
+            Assert.Contains("IsNeutralInputBorder(shortcut.FocusVisualPrimaryBrush", source);
         });
 
         Test("输入底色：播放器输入沿用画面玻璃背景，不被普通表单底色覆盖", () =>

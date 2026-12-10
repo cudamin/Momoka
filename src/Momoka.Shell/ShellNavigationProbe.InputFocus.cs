@@ -76,6 +76,8 @@ internal sealed partial class ShellNavigationProbe
                     var expected = ThemeHost.ToColor(applied.Colors.BorderStrong);
                     var background = ThemeHost.ToColor(applied.Colors.Window);
                     var glass = ThemeHost.ToColor(InputControlTheme.Glass(applied));
+                    var controlFill = ThemeHost.ColorOf("Dark", "EgControlFillBrush")
+                        ?? throw new InvalidOperationException("快捷键控件面缺少当前主题颜色");
                     Require(background != ThemeHost.ToColor(applied.Colors.SurfaceAlt), "样例卡片与页面底色没有区别");
                     foreach (var key in new[] { "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused",
                         "TextControlBackgroundDisabled" })
@@ -160,8 +162,13 @@ internal sealed partial class ShellNavigationProbe
                     var shortcutFrame = Descendants(shortcut).OfType<Border>().Single(control => control.Name == "ComboBorder");
                     Require(shortcutFrame.CornerRadius == new CornerRadius(10), "快捷键框未使用统一圆角");
                     Require(Get<Button>(shortcut, "ClearButton").CornerRadius == new CornerRadius(10), "快捷键清除框未使用统一圆角");
-                    Require(shortcutFrame.Background is AcrylicBrush shortcutGlass && shortcutGlass.TintColor == glass,
-                        $"{theme.Id} 快捷键输入框静止时未使用输入玻璃");
+                    Require(IsShortcutRestBackground(new SolidColorBrush(controlFill), controlFill)
+                        && !IsShortcutRestBackground(null, controlFill)
+                        && !IsShortcutRestBackground(new AcrylicBrush { TintColor = controlFill }, controlFill)
+                        && !IsShortcutRestBackground(new SolidColorBrush(ThemeHost.ToColor(applied.Colors.Accent)), controlFill),
+                        "快捷键静止底色检查未拒绝缺失、错误材质或错误颜色");
+                    Require(IsShortcutRestBackground(shortcutFrame.Background, controlFill),
+                        $"{theme.Id} 快捷键输入框静止时未使用官方控件面");
                     Call(shortcut, "StartCapture");
                     try
                     {
@@ -193,6 +200,8 @@ internal sealed partial class ShellNavigationProbe
     }
 
     private static bool IsInputBackground(Color? actual, Color expected) => actual == expected;
+
+    private static bool IsShortcutRestBackground(Brush? brush, Color expected) => brush is SolidColorBrush solid && solid.Color == expected;
 
     private static bool IsNeutralInputBorder(Brush? brush, Color expected) => brush is SolidColorBrush color && color.Color == expected;
 
