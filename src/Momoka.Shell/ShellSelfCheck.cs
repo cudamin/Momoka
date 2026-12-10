@@ -535,6 +535,12 @@ internal static partial class ShellSelfCheck
     private static int _dashboardStep;
 
     /// <summary>
+    /// 选好控制台后等它自己落定用掉的拍数（判据见 <see cref="WaitForConsole"/>）。与下面那个「等它离开」
+    /// 的计数分开：两段各有各的上限，共用一个会被前一段吃掉。
+    /// </summary>
+    private static int _dashboardSettleWaits;
+
+    /// <summary>
     /// 从控制台切回卡片后等托管页真的离开的拍数。控制台在屏时设置窗口按设计摘掉 Mica，
     /// 底材检查紧接在走查之后读，导航没落完就会被当成挂起态；上限只防导航失败时无限等。
     /// </summary>
@@ -691,6 +697,30 @@ internal static partial class ShellSelfCheck
         // answered yet as a broken one. 152 was exactly cards + console with nothing to spare.
         _ => 164
     };
+
+    /// <summary>
+    /// 内嵌控制台还要不要再等一拍。它要先拉起 WebView2、注册免登录种子，然后才导航 —— 这一串比一拍
+    /// （500ms）长得多，而整段设置走查共用一份累计预算：慢服务器上前面几页超支时，控制台还没落定就被
+    /// 预算放行，读到的必然是「浏览器起来了、还没注入」（2026-12-10 实测四轮都是这样，同一台机器上
+    /// 一小时前同一个账号是绿的）。页面自己保证会落定 —— 启动与登记各有 8 秒上限（见
+    /// <c>DashboardPage.StartupTimeout</c>），导航之后还有 15 秒看门狗，成功、失败、超时都置 IsReady ——
+    /// 所以这里按它自己的上限等，不拿走查预算截断。
+    /// <para>
+    /// 页面还没建出来时只给几拍：那说明托管框没导航成功，继续等也等不到，按「走查没走到」收尾。
+    /// </para>
+    /// </summary>
+    internal static bool WaitForConsole(bool hasConsole, bool ready, int waits) =>
+        hasConsole ? !ready && waits < ConsoleSettleWaits : waits < ConsoleBuildWaits;
+
+    /// <summary>
+    /// 等控制台落定的上限：60 拍＝30 秒。最坏的一趟是「浏览器不回话」：启动 8 秒、登记 8 秒（两者共用
+    /// 一条 8 秒上限），导航之后再等 15 秒看门狗，二十几秒才落定 —— 等不到那一刻就读数，等于把一次
+    /// 超时报成「没注入免登录」。
+    /// </summary>
+    internal const int ConsoleSettleWaits = 60;
+
+    /// <summary>等托管框把控制台那一页建出来的上限。</summary>
+    internal const int ConsoleBuildWaits = 4;
 
     /// <summary>
     /// Snapshots the page the walk is on and opens the next one. False when there is nowhere left to go,
@@ -880,6 +910,7 @@ internal static partial class ShellSelfCheck
         if (page.ViewModel.ConsoleCategory is { } consoleCategory)
         {
             _dashboardStep = 1;
+            _dashboardSettleWaits = 0;
             page.SelectedCategory = consoleCategory;
         }
         else
@@ -943,9 +974,18 @@ internal static partial class ShellSelfCheck
     {
         if (_dashboardStep == 1)
         {
+            // 控制台还没落定就再等一拍（判据见 WaitForConsole）：读在半路上只会读到「浏览器刚起来、
+            // 还没注入免登录」，把一次正常的慢启动报成产品坏了。
+            var console = page.Dashboard;
+            if (WaitForConsole(console is not null, console?.IsReady ?? false, _dashboardSettleWaits))
+            {
+                _dashboardSettleWaits++;
+                return true;
+            }
+
             _dashboardStep = 2;
 
-            if (page.Dashboard is { } console)
+            if (console is not null)
             {
                 var (ready, url, core, seeded, navigated, error, client) = console.Summary;
                 _dashboard = new DashboardState(ready, url, core, seeded, navigated, error, client);

@@ -63,6 +63,45 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
     /// </summary>
     private static readonly TimeSpan ReadyTimeout = TimeSpan.FromSeconds(1.5);
 
+    /// <summary>
+    /// 拉起内嵌浏览器与登记免登录脚本，各自最多等这么久。两者都是对浏览器进程的调用：进程活着却不回话时
+    /// （2026-12-10 实测：浏览器、GPU、网络子进程都在，<c>AddScriptToExecuteOnDocumentCreatedAsync</c> 与
+    /// <c>ExecuteScriptAsync</c> 一起永不返回），不设上限就是一枚永远转下去的加载圈 —— 看门狗要到导航发起
+    /// 之后才启动，卡在这两步之前它根本轮不上。
+    /// </summary>
+    private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// 等一件浏览器调用，最多 <see cref="StartupTimeout"/>。超时之后那一次调用还挂在浏览器那边，它的结果
+    /// （可能是异常）没有人等，这里顺手接住，别留成未观察的任务异常。
+    /// </summary>
+    private static async Task<T> AwaitBrowserAsync<T>(Task<T> call, CancellationToken token)
+    {
+        try
+        {
+            return await call.WaitAsync(StartupTimeout, token);
+        }
+        catch (TimeoutException)
+        {
+            _ = call.ContinueWith(static task => _ = task.Exception, TaskScheduler.Default);
+            throw;
+        }
+    }
+
+    /// <inheritdoc cref="AwaitBrowserAsync{T}(Task{T}, CancellationToken)"/>
+    private static async Task AwaitBrowserAsync(Task call, CancellationToken token)
+    {
+        try
+        {
+            await call.WaitAsync(StartupTimeout, token);
+        }
+        catch (TimeoutException)
+        {
+            _ = call.ContinueWith(static task => _ = task.Exception, TaskScheduler.Default);
+            throw;
+        }
+    }
+
     private object? _request;
     private bool _loadContent = true;
     private bool _immersive;
@@ -491,7 +530,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
                 .CreateWithOptionsAsync("", profile, new CoreWebView2EnvironmentOptions());
             if (!Live) return;
 
-            await Web.EnsureCoreWebView2Async(environment);
+            await AwaitBrowserAsync(Web.EnsureCoreWebView2Async(environment).AsTask(), _lifetime.Token);
             if (!Live || Web.CoreWebView2 is not { } core) return;
             _core = true;
 
@@ -509,6 +548,10 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             Web.NavigationStarting += OnNavigationStarting;
             core.NewWindowRequested += OnNewWindowRequested;
             core.WebMessageReceived += OnWebMessage;
+            // 浏览器进程死掉时，脚本登记与脚本执行都不会报错，只会永远等不到结果（2026-12-10 实测：
+            // 渲染进程以 exit=5 崩掉，之后连 ExecuteScriptAsync 都不返回）。把这件事接住，页面才能说
+            // 出「崩了」，而不是转一个永远转不完的加载圈。
+            core.ProcessFailed += OnCoreProcessFailed;
             // 先把「一眼是浏览器」的那些东西关掉：状态栏、开发者工具、缩放、滑动导航、自带错误页与
             // 右键菜单里的非编辑项。纯宿主设置，不碰网页行为。
             ConfigureCore(core);
@@ -516,9 +559,10 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             // 缺少公开服务器 ID 时保留网页自己的登录流程，不构造一个猜测的 Jellyfin 身份。
             if (!connection.IsJellyfin || !string.IsNullOrWhiteSpace(connection.ServerId))
             {
-                await EnsureSignInSeedAsync(core);
+                var seeded = await EnsureSignInSeedAsync(core);
                 if (!Live) return;
-                _seeded = true;
+                // 只有真登记上才算数：超时或浏览器不回应时留在 false，读数与自检照实说「没注入」。
+                if (seeded) _seeded = true;
             }
 
             if (!connection.IsJellyfin)
@@ -560,6 +604,15 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
             _ = GiveUpAsync(_generation);
         }
         catch (OperationCanceledException) when (_released || _lifetime.IsCancellationRequested) { }
+        catch (TimeoutException)
+        {
+            // 浏览器进程在，但一直不回话（见 StartupTimeout）。这条比下面那条更接近「装好了却用不了」，
+            // 措辞里要留出重开一次的余地，而不是让人对着加载圈猜。
+            _error = $"内嵌浏览器 {StartupTimeout.TotalSeconds:0} 秒没有回应";
+            _settled = true;
+            Log.Warn(Category, "内嵌控制台启动超时：浏览器进程没有回应");
+            if (!_released) Show($"{_error}。可以点右上角「用浏览器打开」看同一个页面，或关掉设置窗口重开一次。");
+        }
         catch (Exception error)
         {
             // Most likely no WebView2 runtime on the machine. Say so instead of showing an empty box.
@@ -634,6 +687,26 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
 
         if (!string.Equals(message, EmbyWebConsole.ContentReadyMessage, StringComparison.Ordinal)) return;
         Reveal(_generation);
+    }
+
+    /// <summary>
+    /// 浏览器进程死了。这一步必须自己收尾：进程一死，<c>AddScriptToExecuteOnDocumentCreatedAsync</c>、
+    /// <c>ExecuteScriptAsync</c> 和导航全都不会给结果，页面会永远停在加载态上，看门狗也等不到
+    /// <c>NavigationCompleted</c>（它只在导航发起之后才启动，卡在启动阶段就轮不上）。
+    /// </summary>
+    private void OnCoreProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs e)
+    {
+        Log.Warn(Category, $"内嵌浏览器进程失败：{e.ProcessFailedKind}（exit={e.ExitCode}，{e.Reason}）");
+        if (_released || _settled) return;
+
+        _error = e.ProcessFailedKind switch
+        {
+            CoreWebView2ProcessFailedKind.BrowserProcessExited => "内嵌浏览器进程退出了",
+            CoreWebView2ProcessFailedKind.RenderProcessExited => "内嵌浏览器的渲染进程崩溃了",
+            _ => $"内嵌浏览器出了问题（{e.ProcessFailedKind}）"
+        };
+        _settled = true;
+        Show($"{_error}。可以点右上角「用浏览器打开」看同一个页面，或关掉设置窗口重开一次。");
     }
 
     /// <summary>两个地址的协议、主机与非默认端口是否一致；路径与查询不参与。</summary>
@@ -867,23 +940,44 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
         if (_scope is { } scope) OnSeedIdentityChanged(sender, scope);
     }
 
-    private async Task EnsureSignInSeedAsync(CoreWebView2 core)
+    /// <summary>
+    /// 把这一趟的会话登记成「文档创建时执行」的脚本。返回 <c>true</c> 只代表脚本真的登记上了 ——
+    /// 超时、已释放、或这份连接本来就该走网页自己的登录流程，都返回 <c>false</c>，让读数照实说话。
+    /// </summary>
+    private async Task<bool> EnsureSignInSeedAsync(CoreWebView2 core)
     {
         await _seedGate.WaitAsync(_lifetime.Token);
         try
         {
-            if (!Live || _scope is not { } scope) return;
+            if (!Live || _scope is not { } scope) return false;
             var connection = await scope.ExecuteAsync((client, _) => Task.FromResult(client.Connection), _lifetime.Token);
-            if (!Live) return;
-            if (_seedConnection == connection) return;
+            if (!Live) return false;
+            if (_seedConnection == connection) return _signInScript is not null;
             if (_signInScript is { } old) core.RemoveScriptToExecuteOnDocumentCreated(old);
             _signInScript = null;
             _seedConnection = null;
-            if (connection.IsJellyfin && string.IsNullOrWhiteSpace(connection.ServerId)) return;
-            var added = await core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.SignInScript(connection));
-            if (!Live) { core.RemoveScriptToExecuteOnDocumentCreated(added); return; }
+            if (connection.IsJellyfin && string.IsNullOrWhiteSpace(connection.ServerId)) return false;
+
+            // 登记不上不等于打不开：宁可让网页自己要求登录，也不能把整页卡在加载态上（见 StartupTimeout）。
+            // 未登记时 _seeded 保持 false，自检与读数都照实说「没注入」。
+            string added;
+            try
+            {
+                added = await AwaitBrowserAsync(
+                    core.AddScriptToExecuteOnDocumentCreatedAsync(EmbyWebConsole.SignInScript(connection)).AsTask(),
+                    _lifetime.Token);
+            }
+            catch (TimeoutException)
+            {
+                Log.Warn(Category, $"免登录脚本 {StartupTimeout.TotalSeconds:0} 秒没有登记上：浏览器进程没有回应，"
+                    + "这一趟按未注入继续，网页会自己要求登录");
+                return false;
+            }
+
+            if (!Live) { core.RemoveScriptToExecuteOnDocumentCreated(added); return false; }
             _signInScript = added;
             _seedConnection = connection;
+            return true;
         }
         finally { _seedGate.Release(); }
     }
@@ -954,6 +1048,7 @@ public sealed partial class DashboardPage : Page, IShellContent, ISessionScopedP
                 core.NewWindowRequested -= OnNewWindowRequested;
                 core.WebMessageReceived -= OnWebMessage;
                 core.ContextMenuRequested -= OnContextMenuRequested;
+                core.ProcessFailed -= OnCoreProcessFailed;
             }
             Web.Close();
         }

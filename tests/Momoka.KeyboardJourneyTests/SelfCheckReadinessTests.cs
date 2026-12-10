@@ -164,6 +164,23 @@ internal static class SelfCheckReadinessTests
             Assert.Equal(("主页", 2, 2, 2), readings[0]);
             Assert.Equal(("外观", 3, 5, 5), readings[1]);
         });
+        Test("控制台未落定不按走查预算读取，落定或到自己的上限后才快照", () =>
+        {
+            // 控制台在场但没落定：一直等到它自己的上限（页面 15 秒看门狗先落定），不拿走查预算截断。
+            Assert.True(ShellSelfCheck.WaitForConsole(hasConsole: true, ready: false, waits: 0));
+            Assert.True(ShellSelfCheck.WaitForConsole(true, false, ShellSelfCheck.ConsoleSettleWaits - 1));
+            Assert.False(ShellSelfCheck.WaitForConsole(true, false, ShellSelfCheck.ConsoleSettleWaits));
+            // 已经落定就不等，哪怕一拍都还没等。
+            Assert.False(ShellSelfCheck.WaitForConsole(true, true, 0));
+            // 托管框还没把这一页建出来：只给几拍，之后按「走查没走到」收尾，不无限等。
+            Assert.True(ShellSelfCheck.WaitForConsole(false, false, 0));
+            Assert.False(ShellSelfCheck.WaitForConsole(false, false, ShellSelfCheck.ConsoleBuildWaits));
+            var source = File.ReadAllText(Path.Combine(Root(), "src/Momoka.Shell/ShellSelfCheck.cs"));
+            Assert.Contains("if (WaitForConsole(console is not null, console?.IsReady ?? false, _dashboardSettleWaits))", source);
+            var wait = source.IndexOf("_dashboardSettleWaits++;", StringComparison.Ordinal);
+            var snapshot = source.IndexOf("_dashboard = new DashboardState(", StringComparison.Ordinal);
+            Assert.True(wait >= 0 && snapshot > wait, "等控制台落定应先于快照");
+        });
     }
 
     private static DetailPage Page(double offset)

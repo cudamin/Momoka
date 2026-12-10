@@ -815,6 +815,7 @@ internal static class Program
         ThemeTests.Register();
         SystemThemeSettingsTests.Register();
         MicaMaterialTests.Register();
+        DashboardConsoleTests.Register();
         InputControlThemeTests.Register();
         AcrylicControlsTests.Register();
         DialogChromeTests.Register();
