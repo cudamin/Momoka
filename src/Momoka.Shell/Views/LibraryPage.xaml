@@ -1133,10 +1133,16 @@
                  总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。
                  位置照网页端固定右缘：右沿离窗口 20，滚动条留在这条栏的右边。封面不让到它底下靠的是
                  网格自己的右缘让位（ApplyAlphaResize），不是这个浮层的位置。 -->
+            <!-- 字母跳转条：只在按名称排序且有足够条目时出现（对应 Emby 的 enableAlphaPicker +
+                 总数 > 30）。点击跳到该字母第一项；当前字母高亮随滚动更新。
+                 它浮在结果区右缘、不占列（滚动条仍在最右边）：封面让位靠卡片墙的右内边距
+                 （LibraryPage.ApplyAlphaResize）。外边距 18 是量出来的，不是拍的 —— 栏杆自带 2 的
+                 右边距（见 AlphaBar.xaml 的 Rail Margin），18 + 2 = 20 才是栏到滚动器右沿那 20 像素；
+                 2026-12-10 用户令「左侧空档 10、右侧空档 20」。 -->
             <local:AlphaBar
                 x:Name="Alpha"
                 Grid.Row="2"
-                Margin="0,0,20,0"
+                Margin="0,0,18,0"
                 JumpRequested="OnAlphaJump"
                 Visibility="{x:Bind ViewModel.AlphaVisibility, Mode=OneWay}" />
         </Grid>

@@ -275,12 +275,12 @@ internal static partial class ShellSelfCheck
         // 最靠右那张封面要停在栏的左沿之前。只比可见性证明不了这件事：栏照样能显示，而网格仍旧铺到它
         // 底下。栏没显示（或窗口太矮、栏自己整条收着）时这一半不适用。
         //
-        // 同日再令「把两边的空隙弄成一样的」：栏左右那两条空档（封面→栏、栏→滚动器右沿）要一样宽。
-        // 这一条只能量，算不出来 —— 让位是内边距、卡片自己还有内边距，两处差一点就是眼里的一宽一窄。
+        // 同日先令「把两边的空隙弄成一样的」，随即改令「太宽了，改回去」（左侧空档 10、右侧空档 20）：
+        // 两侧不再追求等宽，所以只核「封面没被压到」，两侧的实际读数照样打进报告 —— 它比一句「通过了」
+        // 有用，下一回改宽度就能对着这几个数比。
         var alphaWanted = library.SortKey == EmbySortBy.Name && !library.Descending && library.Cards > 30;
         var clearance = library.AlphaClearance;
-        var lanesEven = Math.Abs(clearance.LeftGap - clearance.RightGap) <= 1;
-        var laneOk = !clearance.Applicable || (clearance.Clearance >= -0.5 && lanesEven);
+        var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
         var laneText = clearance.Applicable
             ? $"栏两侧空档 {clearance.LeftGap:0.#} / {clearance.RightGap:0.#}（{library.AlphaLanding}）"
             : "栏没画出来，横向余量不适用";
