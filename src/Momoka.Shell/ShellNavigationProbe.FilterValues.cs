@@ -18,6 +18,33 @@ internal sealed partial class ShellNavigationProbe
         var savedTheme = ThemeHost.Current.Id;
         var panel = new FilterPanel();
         var holder = new Border { Child = panel, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var layoutReads = new List<string>();
+        var requestedSize = "初始化";
+        Flyout? activeFlyout = null;
+        Grid? activeSurface = null;
+        FilterValuesRow? activeRow = null;
+        void RecordFilterLayout(string stage, FrameworkElement element)
+        {
+            static string Geometry(FrameworkElement? value) => value is null ? "null"
+                : $"{value.GetType().Name}/{value.Name}/{value.ActualWidth:0.###}x{value.ActualHeight:0.###}"
+                    + $"/requested={value.Width:0.###}x{value.Height:0.###}/loaded={value.IsLoaded}"
+                    + $"/visible={value.Visibility}/xamlRoot={value.XamlRoot is not null}";
+            var popups = _root.XamlRoot is null ? 0 : VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot).Count;
+            layoutReads.Add($"{requestedSize}/{stage}: element={Geometry(element)}, root={Geometry(_root)}, "
+                + $"holder={Geometry(holder)}, surface={Geometry(activeSurface)}, "
+                + $"flyout={activeFlyout?.IsOpen}, rowOpen={activeRow?.IsOpen}, popups={popups}");
+        }
+        async Task LayoutFilterAsync(string stage, FrameworkElement element)
+        {
+            RecordFilterLayout(stage + "开始", element);
+            try { await LayoutAsync(element); }
+            catch (TimeoutException error)
+            {
+                RecordFilterLayout(stage + "超时", element);
+                throw new TimeoutException($"筛选探针布局阶段 {requestedSize}/{stage} 超时，实际读数见 filter-values-layout-observations.txt", error);
+            }
+            RecordFilterLayout(stage + "完成", element);
+        }
         _root.Children.Add(holder);
         try
         {
@@ -33,21 +60,25 @@ internal sealed partial class ShellNavigationProbe
             });
             foreach (var size in new[] { (Width: 1100, Height: 900), (Width: 760, Height: 700), (Width: 360, Height: 500) })
             {
+                requestedSize = $"{size.Width}x{size.Height}";
                 ResizeProbeClient(size.Width, size.Height);
-                await LayoutAsync(_root);
+                await LayoutFilterAsync("调整窗口后", _root);
                 holder.Width = _root.ActualWidth - 48;
                 holder.Height = _root.ActualHeight - 48;
-                await LayoutAsync(panel);
+                await LayoutFilterAsync("面板容器就绪", panel);
                 var row = panel.ViewModel.Rows.OfType<FilterValuesRow>().Single(value => value.Field.ListKey == EmbyFilterBy.Keys.Years);
+                activeRow = row;
                 var button = Descendants(panel).OfType<Button>().Single(value => ReferenceEquals(value.DataContext, row));
                 button.StartBringIntoView();
-                await LayoutAsync(panel);
+                await LayoutFilterAsync("年份入口可见", panel);
                 var flyout = (Flyout)button.Flyout;
+                activeFlyout = flyout;
                 flyout.ShowAt(button);
                 try
                 {
                     var surface = (Grid)flyout.Content;
-                    await LayoutAsync(surface);
+                    activeSurface = surface;
+                    await LayoutFilterAsync("展开表面", surface);
                     FlyoutPresenter? presenter = null;
                     // Content is wrapped by the platform template; locate the actual popup presenter.
                     for (DependencyObject? parent = surface; parent is not null; parent = VisualTreeHelper.GetParent(parent))
@@ -66,11 +97,11 @@ internal sealed partial class ShellNavigationProbe
                     Require(toggle is not null, "复选行没有 UIA Toggle 入口");
                     var before = changes;
                     toggle!.Toggle();
-                    await LayoutAsync(surface);
+                    await LayoutFilterAsync("勾选后", surface);
                     Require(selection.Years.SequenceEqual(new[] { "2026" }) && changes == before + 1, "勾选没有单次写入当前年份");
                     await SaveProbeScreenAsync($"filter-values-{size.Width}-screen.png", OpenMenuPopups());
-                    scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
-                    await LayoutAsync(surface);
+                    await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
+                    await LayoutFilterAsync("滚到底后", surface);
                     Require(scroll.VerticalOffset > 0 && footer.ActualHeight >= 32, "滚到底后全选消失");
                     if (size.Width == 1100)
                         foreach (var theme in UiThemes.All)
@@ -83,20 +114,27 @@ internal sealed partial class ShellNavigationProbe
                             var rectangle = Descendants(options[0]).OfType<Microsoft.UI.Xaml.Shapes.Rectangle>().Single(value => value.Name == "NormalRectangle");
                             Require(BrushColor(rectangle.Fill) == ThemeHost.ToColor(theme.Colors.Accent), "勾选框没有跟随当前主题：" + theme.Id);
                             Require(BrushColor(label.Foreground) == ThemeHost.ToColor(theme.Colors.Text), "年份文字没有保持正文颜色");
-                            await LayoutAsync(surface);
+                            await LayoutFilterAsync("主题切换后", surface);
                             await SaveProbeScreenAsync($"filter-values-{theme.Id}-screen.png", OpenMenuPopups());
                         }
                     var invoke = FrameworkElementAutomationPeer.CreatePeerForElement(footer)?.GetPattern(PatternInterface.Invoke) as IInvokeProvider;
                     Require(invoke is not null, "全选没有 UIA Invoke 入口");
                     invoke!.Invoke();
-                    await LayoutAsync(panel);
+                    await LayoutFilterAsync("全选后", panel);
                     Require(selection.Years.Count == 0 && selection.Genres.SequenceEqual(new[] { "动画" }) && changes == before + 2,
                         "全选清掉其它字段或重复刷新");
                     Require(!row.IsOpen, "全选后列表没有关闭");
                     await UntilAsync(() => !VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
                         .Any(popup => ReferenceEquals(popup.Child, presenter)));
                 }
-                finally { flyout.Hide(); }
+                finally
+                {
+                    flyout.Hide();
+                    RecordFilterLayout("弹层清理", panel);
+                    activeFlyout = null;
+                    activeSurface = null;
+                    activeRow = null;
+                }
             }
             Require(reads == 1, "重开列表重复请求");
         }
@@ -105,6 +143,8 @@ internal sealed partial class ShellNavigationProbe
             panel.Dismiss();
             _root.Children.Remove(holder);
             ThemeHost.Apply(savedTheme);
+            await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory,
+                "filter-values-layout-observations.txt"), layoutReads);
         }
     }
 }

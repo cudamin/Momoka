@@ -8,6 +8,22 @@ internal static class FilterValuesTests
 {
     internal static void Register()
     {
+        Test("筛选探针：每次布局标记阶段和实际几何，失败也保存弹层状态", () =>
+        {
+            var root = new DirectoryInfo(AppContext.BaseDirectory);
+            while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
+            Assert.NotNull(root);
+            var probe = File.ReadAllText(Path.Combine(root!.FullName, "src/Momoka.Shell/ShellNavigationProbe.FilterValues.cs"));
+            foreach (var stage in new[] { "调整窗口后", "面板容器就绪", "年份入口可见", "展开表面", "勾选后", "滚到底后", "主题切换后", "全选后" })
+                Assert.Contains("LayoutFilterAsync(\"" + stage + "\"", probe);
+            foreach (var field in new[] { "element=", "root=", "holder=", "surface=", "flyout=", "rowOpen=", "popups=" })
+                Assert.Contains(field, probe);
+            Assert.Contains("catch (TimeoutException error)", probe);
+            Assert.Contains("filter-values-layout-observations.txt", probe);
+            Assert.Contains("await ScrollProbeAsync(scroll, scroll.ScrollableHeight)", probe);
+            Assert.DoesNotContain("scroll.ChangeView(null, double.MaxValue", probe);
+            Assert.Equal(1, probe.Split("await LayoutAsync(", StringSplitOptions.None).Length - 1);
+        });
         Test("筛选全选：只清当前字段、刷新复选且仅通知一次", () =>
         {
             var selection = new ItemFilters();
