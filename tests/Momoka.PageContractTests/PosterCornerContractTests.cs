@@ -1,0 +1,55 @@
+using System.Xml.Linq;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+internal static class PosterCornerContractTests
+{
+    internal static void Register()
+    {
+        Test("封面圆角：海报、媒体库、继续观看、集列表和音乐列表共用 Emby 折算档", () =>
+        {
+            var root = RepositoryRoot();
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var styles = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Theme", "Styles.xaml"));
+            var poster = styles.Root!.Elements()
+                .Single(element => (string?)element.Attribute(x + "Key") == "EgPosterCornerRadius");
+            Assert.Equal("9", poster.Value.Trim(), "封面圆角应按 Emby Web 4.10.1.0 的 .6em／90.15% 根字号折算取整");
+            var frame = styles.Root.Elements()
+                .Single(element => (string?)element.Attribute(x + "Key") == "EgFrameStyle");
+            Assert.Equal("{StaticResource EgPosterCornerRadius}", frame.Elements()
+                .Single(element => (string?)element.Attribute("Property") == "CornerRadius")
+                .Attribute("Value")?.Value);
+
+            var posterCard = Load(root, "PosterCard.xaml");
+            foreach (var name in new[] { "PosterSurface", "LibraryCoverSurface" })
+                Assert.Equal("{StaticResource EgPosterCornerRadius}", posterCard.Descendants()
+                    .Single(element => (string?)element.Attribute(x + "Name") == name)
+                    .Attribute("CornerRadius")?.Value, name);
+            Assert.Equal("{StaticResource EgFrameStyle}", posterCard.Descendants()
+                .Single(element => (string?)element.Attribute(x + "Name") == "Art")
+                .Attribute("Style")?.Value, "继续观看等普通海报卡");
+
+            foreach (var page in new[] { "EpisodeRow.xaml", "MusicLibraryPage.xaml" })
+            {
+                var xml = Load(root, page);
+                Assert.True(xml.Descendants().Any(element =>
+                    (string?)element.Attribute("Style") == "{StaticResource EgFrameStyle}"),
+                    page + " 的封面没有读胶片格样式");
+            }
+            Assert.True(Load(root, "MusicLibraryPage.xaml").Descendants().Any(element =>
+                (string?)element.Attribute("CornerRadius") == "{StaticResource EgPosterCornerRadius}"),
+                "音乐列表外框没有读封面圆角");
+        });
+    }
+
+    private static XDocument Load(string root, string page) =>
+        XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", page));
+
+    private static string RepositoryRoot()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (File.Exists(Path.Combine(folder.FullName, "Momoka.sln"))) return folder.FullName;
+        throw new AssertionException("未找到当前测试工作树");
+    }
+}

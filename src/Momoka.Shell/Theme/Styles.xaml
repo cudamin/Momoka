@@ -103,7 +103,10 @@
 
     <!-- 卡片、对话框、封面和列表容器。详情卡片的拼接轮廓由完整卡片圆角派生。 -->
     <CornerRadius x:Key="EgCardCornerRadius">16</CornerRadius>
-    <CornerRadius x:Key="EgPosterCornerRadius">12</CornerRadius>
+    <!-- 封面档对齐 Emby Web 4.10.1.0：modules/cardbuilder/card.css 的 .cardImageContainer／.visualCardBox／
+         .cardOverlayContainer 都是 .6em，modules/fonts/fonts.css 的根字号 90.15%，折合 8.65px，WinUI 取整 9。
+         海报、媒体库封面、继续观看、集列表和音乐列表都经 EgFrameStyle 或这个键共用这一档。 -->
+    <CornerRadius x:Key="EgPosterCornerRadius">9</CornerRadius>
     <CornerRadius x:Key="EgSmallArtworkCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="EgLargeArtworkCornerRadius">24</CornerRadius>
     <CornerRadius x:Key="EgLibraryCoverTileCornerRadius">3</CornerRadius>
@@ -247,9 +250,9 @@
     <x:Double x:Key="EgCornerBadgeSize">20</x:Double>
 
     <!--
-      同一颗方块的圆角（「封面右上角的那个改成圆角」，2026-09-14）。取 6，不是封面那档 12 —— 这颗只有
-      20 见方，12 就是整颗圆掉了、读不出它是个角标；6 让四个角都磨圆一点，还看得出是块方牌。
-      右上角那一角同时在框的圆角里（EgFrameStyle 按 12 剪孩子，比 6 大），所以那一角实际看的是框的弧，
+      同一颗方块的圆角（「封面右上角的那个改成圆角」，2026-09-14）。取 6，不是封面那档 9 —— 这颗只有
+      20 见方，9 也快整颗圆掉了、读不出它是个角标；6 让四个角都磨圆一点，还看得出是块方牌。
+      右上角那一角同时在框的圆角里（EgFrameStyle 按 9 剪孩子，比 6 大），所以那一角实际看的是框的弧，
       另外三个角看这里的 6。数字和对勾共用这一颗，圆角自然也共用。
     -->
 
@@ -505,7 +508,7 @@
       胶片格：海报、缩略图、剧照外面那一圈。签名元素就是这根线 —— 卡片的所有状态都由它和它四个角上
       的东西表达，不靠药丸徽章、不靠阴影、不靠缩放：
 
-        · 静止        1px 发丝框，圆角 8（「把封面改成圆角的」，见 EgPosterCornerRadius）
+        · 静止        1px 发丝框，圆角 9（「把封面改成圆角的」，见 EgPosterCornerRadius）
         · 指针/焦点   整圈变强调色（唯一会给整圈上色的事，所以它和持久状态永不撞车）
         · 看到一半    2px 强调色压在下边框线上，长度就是进度
         · 还剩几集    右上角一颗强调色方块，里面是等宽的数字
@@ -515,7 +518,7 @@
       圆角一上来，里面那几件东西是被这一圈剪着的（Border 会按 CornerRadius 裁孩子）：右上角那颗方块
       跟着圆了一个角，底边那条进度两头各被切掉两三个像素。两处都是对的 —— 它们本来就说自己是「框的
       一部分」，框圆了它们就该跟着圆。那颗方块自己另有一档 6 的圆角（EgCornerBadgeCornerRadius，
-      2026-09-14）：朝里的三个角是它自己的弧度，只有朝外那一角是这一圈剪出来的 —— 框的 12 比它的 6
+      2026-09-14）：朝里的三个角是它自己的弧度，只有朝外那一角是这一圈剪出来的 —— 框的 9 比它的 6
       大，所以那一角读的是框的弧。
     -->
     <Style x:Key="EgFrameStyle" TargetType="Border">
