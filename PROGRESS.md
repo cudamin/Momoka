@@ -5,6 +5,7 @@
 - 匿名探针两组：`library,music` 22 项、20 过、2 红（Plex 字母跳转、详情封面等距，均见已知红清单）；`person,shell` 20 项、18 过、2 红（侧边栏滚动 120→434 为已在 master 复现的既有红，诊断首入像素被 Chrome 窗口遮挡为环境红）。人物页 2/2 通过，人物页照片、主页媒体库封面、集列表和音乐墙实屏已目视。跨主题／DPI／高对比和最终整合后的统一复验仍留待。`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '封面圆角'` 校验通过，桌面 `封面圆角.lnk` 指向本树体验件。已按用户令合入本地 master，未推送。
 - 主页媒体库入口卡外角补裁：`PosterCard` 的自定义媒体库封面在 `Canvas` 里只按 208×117 矩形裁海报墙，外层 `LibraryCoverSurface` 的 9 圆角没有穿过 `ContentPresenter` 裁到画布，Wall／Stack 预设入口卡外角仍露出直角海报。把 `Art` 内层 `Grid` 命名为 `ArtContent`，在 `SizeChanged` 用 `CompositionRoundedRectangleGeometry` + `CompositionGeometricClip` 按 `EgPosterCornerRadius` 裁整个内容层；`HomeLibraryCoverReturn` 增加运行时 clip 断言，页面契约补源码契约。Shell Release 0 警告 0 错误，页面契约 486/486；主屏 `shell` 探针 18 项 17 过 1 红（唯一红为侧栏滚动 120→434，master 可复现的既有红），`home-library-cover-return-wall-1-screen.png` 实屏确认入口卡四角为 9，未新增产品红。
 - 2026-12-10 用户令合并。`60e4c73` 以 `--no-ff` 合入本地 master，主树原有未提交 `CLAUDE.md` 与两份未跟踪交接文档保持原样。合并后 Shell x64 Release 0 警告 0 错误，页面契约 486/486、连接动画 90/90、音乐封面 38/38。仅合并未触发探针、四闸或发布；主树 `Momoka.lnk` 未动，统一验收与交付留待。
+- 2026-12-10 用户令清理分支：确认 `doubao/cover-corner-radius` 已全部进入 master、工作树干净且无 `Momoka.exe` 占用后，删除工作树 `C:/Users/89400/.doubao/worktrees/cover-corner-radius/Momoka`、本地分支和桌面 `封面圆角.lnk`；探针证据已先归档到主树 `artifacts/probes/20261210-210958-shell-radius-s0`、`20261210-203058-person-shell` 和 `artifacts/cover-corner-check`。未推送。
 
 ## 2026-12-10 删除重复的技能副本（批次 237）
 
