@@ -17,7 +17,8 @@ namespace Momoka.Tests
                 });
             Test("R17-005-later-timeout", async () =>
             {
-                var services = new CommandServiceProvider { Session = new() { Failure = new TimeoutException("anonymous"), FailAt = 2 } };
+                // 3 = 合集列表（2 是挑选候选封面那一趟；前置查询失败仍由上面几条覆盖）。
+                var services = new CommandServiceProvider { Session = new() { Failure = new TimeoutException("anonymous"), FailAt = 3 } };
                 var result = await CommandReadsFixture.ProbeCommandsAsync(services);
                 Ensure(result is { Ok: false }, "failed service step must not count as verified success");
             });
