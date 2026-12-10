@@ -46,6 +46,58 @@ def payload():
 
 
 class ReportTests(unittest.TestCase):
+    def native_preflight(self, observed_digest, approved_digest):
+        native_hash = next(node for node in TREE.body if isinstance(node, ast.Assign)
+                           and any(isinstance(target, ast.Name) and target.id == 'NATIVE_HASH'
+                                   for target in node.targets))
+        first = next(i for i, node in enumerate(TREE.body) if isinstance(node, ast.Assign)
+                     and any(isinstance(target, ast.Name) and target.id == 'native'
+                             for target in node.targets))
+        last = next(i for i, node in enumerate(TREE.body) if isinstance(node, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == 'fixtures'
+                            for target in node.targets))
+        preflight = compile(ast.Module(body=[native_hash, *TREE.body[first:last]], type_ignores=[]),
+                            str(SOURCE), 'exec')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'libmpv-2.dll').write_bytes(b'anonymous native boundary')
+            manifest = root / 'assets/mpv-runtime/approved-payload.json'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({'native': [
+                {'path': 'libmpv-2.dll', 'sha256': approved_digest}]}), encoding='utf-8')
+            namespace = {'root': root, 'local_path': lambda path: path, 'json': json,
+                         'hashlib': SimpleNamespace(sha256=lambda data: SimpleNamespace(
+                             hexdigest=lambda: observed_digest))}
+            exec(preflight, namespace)
+
+    def test_presentation_uses_reviewed_december_native_identity(self):
+        constant = next(node.value for node in TREE.body if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == 'NATIVE_HASH'
+                                for target in node.targets))
+        expected = 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5'
+        self.assertEqual(expected, ast.literal_eval(constant))
+        self.native_preflight(expected, expected)
+
+    def test_presentation_rejects_wrong_native_or_approval_digest(self):
+        expected = 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5'
+        for observed, approved, message in [
+                ('0' * 64, expected, 'fixed approved digest'),
+                (expected, '0' * 64, 'requires explicit review'),
+                ('fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17',
+                 expected, 'fixed approved digest')]:
+            with self.subTest(observed=observed, approved=approved):
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.native_preflight(observed, approved)
+
+    def test_presentation_documents_current_fixed_source_and_digest(self):
+        readme = SOURCE.with_name('README.md').read_text(encoding='utf-8')
+        self.assertIn('97f1d50712d2f1256a6a99a5031a91ba9804e65b', readme)
+        self.assertIn('c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5', readme)
+        self.assertIn('video/out/gpu_next/video.c::copy_frame_info_to_mp', readme)
+        _, report = self.finalize(payload())
+        self.assertIn('mpv 97f1d5071 video/out/gpu_next/video.c',
+                      report['shader_diagnostics']['source'])
+
     def test_approved_lua_matches_source(self):
         root = SOURCE.parents[2]
         manifest = json.loads((root / 'assets/mpv-runtime/approved-payload.json').read_text(encoding='utf-8'))

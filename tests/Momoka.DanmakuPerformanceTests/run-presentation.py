@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-NATIVE_HASH = 'fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17'
+NATIVE_HASH = 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5'
 FIXTURES = {
     'standalone-red.mp4': 'bff2e52bb5a21c3c055b234c8ec2bfc0883c40f12f4c36eaec8f115295078b94',
     'standalone-cyan.mp4': '14e64adb6f501bea147b0c50099851495793e44d2675cdd25fba194a8313aa49',
@@ -359,7 +359,7 @@ shader_diagnostics = {
     'reliable_as_frame_counter': False,
     'reason': 'mpv vo-passes/count is a shader timing sample-ring length, not a cumulative frame counter. '
               'Different fresh/redraw stages and shader identities cannot be summed or differenced into frame rates.',
-    'source': 'mpv 270367e8af video/out/vo_gpu_next.c copy_frame_info_to_mp and player/command.c get_frame_perf',
+    'source': 'mpv 97f1d5071 video/out/gpu_next/video.c copy_frame_info_to_mp and player/command.c get_frame_perf',
 }
 actual_presentation = payload.get('actual_presentation') if isinstance(payload, dict) else None
 has_display_samples = isinstance(actual_presentation, dict) and isinstance(actual_presentation.get('samples'), list)

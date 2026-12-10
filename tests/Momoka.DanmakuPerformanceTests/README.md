@@ -72,11 +72,11 @@ py -B tests/Momoka.DanmakuPerformanceTests/screen-capture.py --window <已核对
 
 集成、独占和哔哩哔哩当前网页端须在同一显示器、刷新率、DPI、可视区尺寸、1 倍速及相近弹幕速度／密度下顺序采集。先证明采集无遗漏，再比较实际位置的有效更新率、最长停顿、P95／P99、向右回跳与速度波动，保留原始轨迹、时间戳和局部图。固定 60 Hz 的基础门槛仍为有效移动超过 50 次／秒、零向右回跳、最长停顿不超过 50 ms；这只是基础回归，还须达到同条件网页对照的观感，不能将 50 Hz 直接当作高刷屏的完整验收。真实服务播放仍遵守 CLAUDE.md 的授权边界，优先匿名本地素材。
 
-`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --self-test` 不创建原生上下文。它覆盖报告收尾、缺字段／无效时长、200 ms 停顿、右跳、速度交替、错误采样时戳、媒体慢放／EOF／跨片、缺实际展示数据与伪造 QPC／漏帧等反例；完整通过用例模拟了合格的实际展示采样，不把“有字段”当真实取证。另核对批准摘要、历史体验刷新章节仍保留 GPU 失败与未提交状态。任何失败都须写出非通过报告、原始观测及已算指标，退出 1；自测不代表 GPU 或实屏通过。
+`py tests/Momoka.DanmakuPerformanceTests/run-presentation.py --self-test` 不创建原生上下文。它覆盖固定内核摘要的接受与错误 DLL、旧 DLL、错误批准摘要拒绝，报告收尾、缺字段／无效时长、200 ms 停顿、右跳、速度交替、错误采样时戳、媒体慢放／EOF／跨片、缺实际展示数据与伪造 QPC／漏帧等反例；完整通过用例模拟了合格的实际展示采样，不把“有字段”当真实取证。另核对批准摘要、历史体验刷新章节仍保留 GPU 失败与未提交状态。任何失败都须写出非通过报告、原始观测及已算指标，退出 1；自测不代表 GPU 或实屏通过。
 
-源码核对固定为批准 mpv `270367e8af`：`player/playloop.c::handle_osd_redraw` 在正常播放等待视频帧；`player/video.c::handle_display_sync_frame` 决定重复帧和同步补偿；`video/out/vo_gpu_next.c::copy_frame_info_to_mp` 把 `pass->num_samples` 作为 `count`，`player/command.c::get_frame_perf` 原样输出。Lua timer、属性写入和 shader 样本数都不能证明实际展示达到刷新率。
+源码核对固定为 mpv `97f1d50712d2f1256a6a99a5031a91ba9804e65b`。`player/playloop.c::handle_osd_redraw` 在正常播放时让 OSD 随视频帧重绘，`player/video.c::handle_display_sync_frame` 决定重复帧和同步补偿。`copy_frame_info_to_mp` 已移至 `video/out/gpu_next/video.c`，`video/out/gpu_next/video.c::copy_frame_info_to_mp` 将 `pass->num_samples` 限于 `VO_PERF_SAMPLE_COUNT` 后写入 `count`，`player/command.c::get_frame_perf` 输出该长度及相应样本。固定源码压缩包 SHA256 为 `be81090acf40fe0bcfb9a7b3c76f3827b60a0e166368c9533ae51ebd6ed49a42`，文件与完整依赖来源见[播放器源码索引](../../assets/mpv-runtime/SOURCES.libmpv.txt)。Lua timer、属性写入和 shader 样本数都不能证明实际展示达到刷新率。
 
-既有 ASS 转义与随包 `assets/mpv-ui/scripts/uosc/lib/utils.lua` 的 `ass_escape`（反斜杠与花括号分支）逐行核对；本次仅缓存既有结果，不改变换行政策。timer kill/resume/one-shot 及 overlay update/remove 的 Lua 源码读取自批准 `libmpv-2.dll` 内嵌默认实现，固定 DLL SHA256 `fe583af31036bf3f3adacf6659e1bd448b568091b0334675573a3e303ec89d17`，不是依据上游文档猜 API。实际 native-timer 用例另证其当前运行语义。
+既有 ASS 转义与随包 `assets/mpv-ui/scripts/uosc/lib/utils.lua` 的 `ass_escape`（反斜杠与花括号分支）逐行核对，本次保留既有转义结果与换行政策。上述固定源码的 `player/lua/defaults.lua` 仍将 one-shot 定时器设为 `oneshot=true`，kill 清除定时器与截止时点，resume 按剩余间隔或 timeout 重排。overlay update 调用 `osd-overlay`，remove 发送 `format=none`。对应 DLL SHA256 固定为 `c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5`，实际 native-timer 用例另证随包运行语义。此前旧内核的 GPU 失败记录继续保留，新内核的实际绘制与实屏结果须分别重验。
 
 ## 集成与批准边界
 
