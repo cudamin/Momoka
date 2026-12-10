@@ -1436,7 +1436,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                         {
                             isMatched = true,
                             matches = matchRows.Select(row => new
-                                { episodeId = row.EpisodeId, animeTitle = row.AnimeTitle, episodeTitle = row.EpisodeTitle })
+                            { episodeId = row.EpisodeId, animeTitle = row.AnimeTitle, episodeTitle = row.EpisodeTitle })
                         })
                         : """{"isMatched":false}""");
                 case "/api/v2/search/anime":
