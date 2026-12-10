@@ -425,16 +425,39 @@ internal sealed partial class ShellNavigationProbe
 
             async Task ConfirmDeleteAsync(CardItem card, bool confirm)
             {
+                var receipt = Pending<bool>();
+                fixture.Actions.CaptureNotify = (_, severity) =>
+                {
+                    if (severity == InfoBarSeverity.Error) receipt.TrySetResult(false);
+                };
                 ItemCommands.Run(ItemCommand.Delete, fixture.Session, fixture.Actions, page, card,
-                    changed: () => throw new InvalidOperationException("删除不应重载第一页"), removed: page.RemovalCallback());
+                    changed: () => throw new InvalidOperationException("删除不应重载第一页"), removed: removedCard =>
+                    {
+                        page.RemovalCallback()(removedCard);
+                        receipt.TrySetResult(true);
+                    });
                 ContentDialog? dialog = null;
                 await UntilAsync(() => (dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(page.XamlRoot)
                     .SelectMany(popup => Descendants(popup.Child)).OfType<ContentDialog>().FirstOrDefault()) is not null);
                 await LayoutAsync(dialog!);
                 Require(dialog!.DefaultButton == ContentDialogButton.Close, "删除确认默认按钮改变");
                 var button = Descendants(dialog).OfType<Button>().Single(control => control.Name == (confirm ? "PrimaryButton" : "CloseButton"));
-                ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
-                await Task.Delay(200);
+                var closed = Pending<bool>();
+                void OnClosed(ContentDialog sender, ContentDialogClosedEventArgs args) => closed.TrySetResult(true);
+                dialog.Closed += OnClosed;
+                try
+                {
+                    ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+                    await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    if (confirm) Require(await receipt.Task.WaitAsync(TimeSpan.FromSeconds(5)) == !failDelete,
+                        "删除回执与当前失败夹具不一致");
+                    else Require(!receipt.Task.IsCompleted, "取消删除仍收到写入回执");
+                }
+                finally
+                {
+                    dialog.Closed -= OnClosed;
+                    fixture.Actions.CaptureNotify = null;
+                }
             }
 
             await ConfirmDeleteAsync(removed, false);

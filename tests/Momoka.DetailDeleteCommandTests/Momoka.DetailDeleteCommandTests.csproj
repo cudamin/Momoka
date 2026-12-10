@@ -44,9 +44,10 @@
         var page = File.ReadAllText(Path.Combine(SourceRoot, "DetailPage.xaml.cs")).Replace("\r\n", "\n");
         var fnnas = File.ReadAllText(Path.Combine(SourceRoot, "ItemCommands.FnNas.cs")).Replace("\r\n", "\n");
         var commands = File.ReadAllText(Path.Combine(SourceRoot, "ItemCommands.cs")).Replace("\r\n", "\n");
+        var probe = File.ReadAllText(Path.Combine(SourceRoot, "..", "ShellNavigationProbe.Favorites.cs")).Replace("\r\n", "\n");
         var generated = "#nullable enable\n// Verbatim current-tree production bodies; never edit generated output.\n" +
             "using System.Runtime.CompilerServices;\nusing Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Momoka.FnNas;\nusing Momoka.Infrastructure;\n" +
-            "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nnamespace Momoka.Shell.Views;\n" +
+            "using Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Automation.Peers;\nusing Microsoft.UI.Xaml.Automation.Provider;\nnamespace Momoka.Shell.Views;\n" +
             "internal static partial class ItemCommands\n{\n" +
             between(commands, "    private const string Category", "    /// <summary>\n    /// The handler both grids attach.") +
             between(server, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。") +
@@ -68,6 +69,10 @@
             between(commands, "            case ItemCommand.Delete:\n                _ = DeleteAsync(", "\n    /// <summary>\n    /// 已看，") + "\n}\n" +
             "\ninternal sealed partial class DetailPage\n{\n" +
             between(page, "    private void OnMoreClicked(", "\n    /// <summary>\n    /// An item in any of the four sections") + "\n}\n";
+        var deleteWait = between(probe, "                var closed = Pending<bool>();", "\n            }\n\n            await ConfirmDeleteAsync(removed, false);");
+        generated += "\ninternal sealed partial class DeleteProbeReceiptFixture\n{\n" +
+            "    internal async Task RunAsync(bool confirm, bool failDelete)\n    {\n        var fixture = this;\n        var dialog = Dialog;\n        var button = Button;\n        var receipt = Receipt;\n" +
+            deleteWait + "\n    }\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
             File.WriteAllText(OutputSource, generated, new UTF8Encoding(false));

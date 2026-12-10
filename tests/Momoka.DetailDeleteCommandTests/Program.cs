@@ -28,6 +28,7 @@ internal static class Program
             DeleteCommandTests.Register();
             RemovalCommandTests.Register();
             ResetMetadataCommandTests.Register();
+            DeleteProbeReceiptTests.Register();
             return TestHarness.Run();
         }
         catch (Exception error)

@@ -997,7 +997,8 @@ internal sealed partial class ShellNavigationProbe
             if (CapturePlay is { } capture) { capture(item, episodes); return Task.CompletedTask; }
             throw new InvalidOperationException("探针禁止播放");
         }
-        public void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) { }
+        public Action<string, InfoBarSeverity>? CaptureNotify { get; set; }
+        public void Notify(string message, InfoBarSeverity severity = InfoBarSeverity.Informational) => CaptureNotify?.Invoke(message, severity);
         public void ReportMarkedWatched(EmbyItem item) { }
         public Action<EmbyItem?>? FavoritesChanged { get; set; }
         public void RefreshFavorites(EmbyItem? changed = null) => FavoritesChanged?.Invoke(changed);

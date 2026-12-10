@@ -80,6 +80,7 @@ namespace Microsoft.UI.Xaml.Controls
     public enum InfoBarSeverity { Informational, Success, Warning, Error }
     public enum ContentDialogResult { None, Primary, Secondary }
     public enum ContentDialogButton { None, Primary, Secondary, Close }
+    public sealed class ContentDialogClosedEventArgs : EventArgs;
     public class ContentControl : FrameworkElement
     {
         public object? Content { get; set; }
@@ -87,6 +88,9 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Button : ContentControl;
     public class ContentDialog : ContentControl
     {
+        public event Action<ContentDialog, ContentDialogClosedEventArgs>? Closed;
+        internal void CompleteClose() => Closed?.Invoke(this, new());
+        internal int CloseSubscribers => Closed?.GetInvocationList().Length ?? 0;
         public Style? Style { get; set; }
         public ResourceDictionary Resources { get; } = [];
         public ElementTheme RequestedTheme { get; set; }
@@ -97,6 +101,22 @@ namespace Microsoft.UI.Xaml.Controls
         public Task<ContentDialogResult> ShowAsync() => Momoka.Tests.DialogPlan.Current.Show(this);
     }
 
+}
+
+namespace Microsoft.UI.Xaml.Automation.Provider
+{
+    internal interface IInvokeProvider { void Invoke(); }
+}
+
+namespace Microsoft.UI.Xaml.Automation.Peers
+{
+    internal enum PatternInterface { Invoke }
+    internal sealed class ButtonAutomationPeer(Momoka.Shell.Views.DeleteProbeReceiptFixture.FixtureButton button)
+        : Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider
+    {
+        internal object GetPattern(PatternInterface pattern) => this;
+        public void Invoke() => button.OnInvoke();
+    }
 }
 
 namespace Momoka.Shell.Media
