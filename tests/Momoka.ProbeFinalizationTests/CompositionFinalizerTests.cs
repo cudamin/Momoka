@@ -58,7 +58,11 @@ namespace Momoka.Shell
         private sealed class LocalReportRoot { internal LocalReportChildren Children { get; } = new(); }
         private sealed class LocalReportChildren { internal bool Removed; internal void Remove(object holder) => Removed = true; }
     }
-    internal static class ThemeHost { internal static void Apply(object theme) { } }
+    internal static class ThemeHost
+    {
+        internal static object? LastApplied { get; private set; }
+        internal static void Apply(object theme) => LastApplied = theme;
+    }
     internal sealed partial class MotionFinalizerFixture
     {
         internal CompositionFinalizerFixture.FixtureHandle Handle { get; } = new();

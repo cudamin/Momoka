@@ -46,6 +46,7 @@ internal static partial class Program
         RegisterCommandReads();
         RegisterProbeLifetimes();
         RegisterCompositionFinalizer();
+        RegisterSettingsOpeningCleanup();
         RegisterAnonymousHostInputs();
         RegisterSameAssemblyInputs();
         var failures = 0;

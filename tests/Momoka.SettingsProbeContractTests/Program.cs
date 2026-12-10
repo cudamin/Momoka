@@ -41,6 +41,9 @@ internal static class Program
 
     private static void Register()
     {
+        ShellProbeServicesTests.Register(System.Runtime.Loader.AssemblyLoadContext.Default.Assemblies.Single(
+            assembly => string.Equals(assembly.GetName().Name, "Momoka", StringComparison.Ordinal)),
+            SettingsProbeInputs.SourceRoot);
         Test("主页搜索探针只接受当前三卡标题，旧两卡、缺卡、重复和乱序均拒绝", () =>
         {
             Assert.True(ShellNavigationProbe.SettingsHomeCardsMatch(["轮播图", "主页版面", "媒体库封面"]));

@@ -44,6 +44,8 @@ internal sealed partial class ShellNavigationProbe
             .AddSingleton(fixture.SettingsService).AddSingleton(paths)
             .AddSingleton(fixture.Session).AddSingleton(fixture.Images)
             .AddSingleton(fixture.Services.GetRequiredService<Media.DetailHeroCache>())
+            .AddSingleton(fixture.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>())
+            .AddSingleton(fixture.Services.GetRequiredService<Media.DoubanSession>())
             .AddSingleton<IServerCapabilities>(fixture.Capabilities)
             .AddSingleton<ISecretProtector>(PassthroughSecretProtector.Instance)
             .AddSingleton<ISystemLauncher>(fixture.Launcher).AddSingleton<IStartupRegistration>(fixture.Startup)
@@ -58,47 +60,49 @@ internal sealed partial class ShellNavigationProbe
         var window = SettingsWindow.TryCreate(_window) ?? throw new InvalidOperationException("正式设置窗口创建失败");
         _openingProbeWindows.Add(window);
         timing.Add($"创建 {watch.ElapsedMilliseconds} ms；显示={Native.IsWindowVisible(window.Handle)}");
-        window.Show(new SettingsRequest(services, "界面"));
-        timing.Add($"首次导航和显示 {watch.ElapsedMilliseconds} ms");
-        var page = window.Page ?? throw new InvalidOperationException("正式设置页未导航");
-        Require(Get<Action?>(page.ViewModel, "_clearHeroCache") is not null, "初次设置页未绑定详情背景清理");
-        await LayoutAsync(page);
-        await WaitForSettingsSettledAsync(page);
-        await WaitForDiagnosticsFrameAsync();
-        timing.Add($"首次正文稳定 {watch.ElapsedMilliseconds} ms；行={page.Realised}");
-
-        // 2026-11-14 用户报「点完设置会自动跑到主窗口后面，再点一次设置也不会跑到前面」。这一步走用户
-        // 真正走的那条路：先把主窗口提到前面（盖住设置窗口），再按一次设置。Window.Activate 对已经
-        // 看得见的窗口只 SetActiveWindow、不改 z 序，所以 Show 必须自己 MoveInZOrderAtTop。
-        // 放在 presenter.IsAlwaysOnTop 之前：那个开关是探针为了拍图自己加的置顶，会把这里要验的东西
-        // 整个盖过去。
-        _window!.Activate();
-        window.Show(new SettingsRequest(services, "界面"));
-        await LayoutAsync(page);
-        await WaitForDiagnosticsFrameAsync();
-        Require(SettingsWindowIsInFront(window), "主窗口在前时再按设置，设置窗口没有回到主窗口前面");
-        timing.Add($"重按设置回到最前 {watch.ElapsedMilliseconds} ms");
-
-        // 2026-11-15 用户再报「点完设置自动跑到主窗口后面」：Show 跑在主窗口那颗设置按钮的 Click 里，
-        // 事件返回后主窗口的 XAML 岛把前台与键盘焦点收回去，刚提上来的设置窗口又被压到后面。这里按真实
-        // 顺序摆出「Show 之后同一拍主窗口抢回前台」，Show 排在下一拍的那一次「激活 + 提到最前」必须把
-        // 它重新拿回来。放到 HWND_BOTTOM 而不是把主窗口提到 HWND_TOP：后者的成败取决于当下谁在前台，
-        // 换一台机器就可能没摆成；「设置窗口在最底下」是确定的，这一条回归才有前提。
-        window.Show(new SettingsRequest(services, "界面"));
-        _window.Activate();
-        Native.SetWindowPos(window.Handle, Native.HwndBottom, 0, 0, 0, 0,
-            Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate);
-        Require(!SettingsWindowIsInFront(window), "设置窗口没能摆到主窗口后面，这条回归没有可量的前提");
-        await LayoutAsync(page);
-        await WaitForDiagnosticsFrameAsync();
-        Require(SettingsWindowIsInFront(window), "主窗口在设置窗显现后抢回前台，下一拍没有把设置窗口重新提到前面");
-        timing.Add($"主窗口抢回前台后设置窗回到最前 {watch.ElapsedMilliseconds} ms");
-
-        var appWindow = AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(window.Handle));
-        var presenter = (OverlappedPresenter)appWindow.Presenter;
-        var wasTopMost = presenter.IsAlwaysOnTop;
+        OverlappedPresenter? presenter = null;
+        var wasTopMost = false;
         try
         {
+            window.Show(new SettingsRequest(services, "界面"));
+            timing.Add($"首次导航和显示 {watch.ElapsedMilliseconds} ms");
+            var page = window.Page ?? throw new InvalidOperationException("正式设置页未导航");
+            Require(Get<Action?>(page.ViewModel, "_clearHeroCache") is not null, "初次设置页未绑定详情背景清理");
+            await LayoutAsync(page);
+            await WaitForSettingsSettledAsync(page);
+            await WaitForDiagnosticsFrameAsync();
+            timing.Add($"首次正文稳定 {watch.ElapsedMilliseconds} ms；行={page.Realised}");
+
+            // 2026-11-14 用户报「点完设置会自动跑到主窗口后面，再点一次设置也不会跑到前面」。这一步走用户
+            // 真正走的那条路：先把主窗口提到前面（盖住设置窗口），再按一次设置。Window.Activate 对已经
+            // 看得见的窗口只 SetActiveWindow、不改 z 序，所以 Show 必须自己 MoveInZOrderAtTop。
+            // 放在 presenter.IsAlwaysOnTop 之前：那个开关是探针为了拍图自己加的置顶，会把这里要验的东西
+            // 整个盖过去。
+            _window!.Activate();
+            window.Show(new SettingsRequest(services, "界面"));
+            await LayoutAsync(page);
+            await WaitForDiagnosticsFrameAsync();
+            Require(SettingsWindowIsInFront(window), "主窗口在前时再按设置，设置窗口没有回到主窗口前面");
+            timing.Add($"重按设置回到最前 {watch.ElapsedMilliseconds} ms");
+
+            // 2026-11-15 用户再报「点完设置自动跑到主窗口后面」：Show 跑在主窗口那颗设置按钮的 Click 里，
+            // 事件返回后主窗口的 XAML 岛把前台与键盘焦点收回去，刚提上来的设置窗口又被压到后面。这里按真实
+            // 顺序摆出「Show 之后同一拍主窗口抢回前台」，Show 排在下一拍的那一次「激活 + 提到最前」必须把
+            // 它重新拿回来。放到 HWND_BOTTOM 而不是把主窗口提到 HWND_TOP：后者的成败取决于当下谁在前台，
+            // 换一台机器就可能没摆成；「设置窗口在最底下」是确定的，这一条回归才有前提。
+            window.Show(new SettingsRequest(services, "界面"));
+            _window.Activate();
+            Native.SetWindowPos(window.Handle, Native.HwndBottom, 0, 0, 0, 0,
+                Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate);
+            Require(!SettingsWindowIsInFront(window), "设置窗口没能摆到主窗口后面，这条回归没有可量的前提");
+            await LayoutAsync(page);
+            await WaitForDiagnosticsFrameAsync();
+            Require(SettingsWindowIsInFront(window), "主窗口在设置窗显现后抢回前台，下一拍没有把设置窗口重新提到前面");
+            timing.Add($"主窗口抢回前台后设置窗回到最前 {watch.ElapsedMilliseconds} ms");
+
+            var appWindow = AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(window.Handle));
+            presenter = (OverlappedPresenter)appWindow.Presenter;
+            wasTopMost = presenter.IsAlwaysOnTop;
             presenter.IsAlwaysOnTop = true;
             var groups = page.ViewModel.CategoryGroups;
             var sections = page.ViewModel.Sections;
@@ -157,7 +161,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             window.Hide();
-            presenter.IsAlwaysOnTop = wasTopMost;
+            if (presenter is not null) presenter.IsAlwaysOnTop = wasTopMost;
             Get<Window>(window, "_window").Content = null;
             await playback.ShutdownAsync();
             ThemeHost.Apply(theme);

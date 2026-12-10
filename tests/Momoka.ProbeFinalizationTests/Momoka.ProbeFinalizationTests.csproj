@@ -34,6 +34,7 @@
             <CompositionSource ParameterType="System.String" Required="true" />
             <MotionSource ParameterType="System.String" Required="true" />
             <BannerClockSource ParameterType="System.String" Required="true" />
+            <SettingsOpeningSource ParameterType="System.String" Required="true" />
             <OutputSource ParameterType="System.String" Required="true" />
         </ParameterGroup>
         <Task>
@@ -147,6 +148,11 @@
                     "\n        }\n    }\n\n    private static async Task<byte[]> ReadBannerRegionAsync");
                 generated += "\ninternal sealed partial class LocalReportFinalizerFixture\n{\n" +
                     "    internal void Run()\n    {\n        var banner = new object();\n        var readings = Array.Empty<string>();\n        try { }\n" + bannerClockTail + "\n        }\n    }\n}\n";
+                var settingsOpening = File.ReadAllText(SettingsOpeningSource).Replace("\r\n", "\n");
+                var settingsCleanup = between(settingsOpening, "        finally\n        {\n            window.Hide();", "\n    }\n\n    /// <summary>");
+                generated += "\ninternal sealed partial class SettingsOpeningCleanupFixture\n{\n" +
+                    "    internal async Task RunAsync(Func<Task> open)\n    {\n        var window = Window;\n        var presenter = Presenter;\n        var wasTopMost = false;\n        var playback = Playback;\n        var theme = \"fixture-original\";\n        try { await open(); }\n" +
+                    settingsCleanup + "\n    }\n}\n";
                 Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
                 if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)
                     File.WriteAllText(OutputSource, generated, new UTF8Encoding(false));
@@ -170,6 +176,7 @@
             CompositionSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\CompositionPlaybackProbe.cs"
             MotionSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\PlayerMotionProbe.cs"
             BannerClockSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.HomeBannerClock.cs"
+            SettingsOpeningSource="$(MSBuildProjectDirectory)\..\..\src\Momoka.Shell\ShellNavigationProbe.SettingsOpening.cs"
             OutputSource="$(IntermediateOutputPath)SelfCheckFinalCallback.g.cs" />
         <ItemGroup>
             <Compile Include="$(IntermediateOutputPath)SelfCheckFinalCallback.g.cs" />
