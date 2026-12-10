@@ -84,6 +84,15 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("discovery-sort-menu-760-screen.png", OpenMenuPopup());
             Get<Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase>(page, "SortMenu").Hide();
             await LayoutAsync(page);
+            // 2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」：栏浮在右缘、不占列，网格在
+            // 右边多让出栏那一条 —— 量最靠右的封面与栏左沿的余量，退回复盖层就会变负。放在字母按钮那
+            // 一步之前，免得这一条被该用例既有的滚动失败盖住。
+            var lane = page.AlphaClearance();
+            Require(lane.Applicable && lane.Clearance >= -0.5,
+                $"字母条压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}" : "栏没画出来，量不到")}");
+            Momoka.Diagnostics.Log.Info("外壳探针",
+                $"字母条让位：{(lane.Applicable ? $"{lane.Clearance:0.#}" : "不适用")}（最右封面到栏左沿）");
+            evidence.Add(new { AlphaClearance = lane.Clearance });
             var jump = await view.JumpToAsync("B");
             Require(jump is { Index: 3, Letter: "B" } && server.AlphabetReads == 1,
                 "Plex字母跳转没有使用服务端桶计数");

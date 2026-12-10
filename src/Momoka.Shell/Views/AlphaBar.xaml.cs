@@ -155,4 +155,10 @@ public sealed partial class AlphaBar : UserControl
     internal IReadOnlyList<string> LettersHeld => [.. _buttons.Keys];
 
     internal string? CurrentLetter => _currentLetter;
+
+    /// <summary>
+    /// 这一条此刻真的画出来了没有。库页把它放进结果区右侧那条 Auto 列，所以「页面要它显示」与「它自己
+    /// 因为窗口太矮收起来了」是两件事：前者看 <see cref="UIElement.Visibility"/>，后者是这里。
+    /// </summary>
+    internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;
 }

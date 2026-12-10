@@ -142,6 +142,7 @@ internal static partial class ShellSelfCheck
         bool ViewRestored,
         int GridTextHeight,
         bool AlphaShown,
+        (bool Applicable, double Clearance) AlphaClearance,
         string Artwork,
         (bool Found, string Still, string Over, string Pressed) Halo);
 

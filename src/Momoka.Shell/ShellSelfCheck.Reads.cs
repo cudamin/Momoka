@@ -323,6 +323,7 @@ internal static partial class ShellSelfCheck
             CardSize.Chrome + (library.ViewModel.Fields.Contains(LibraryField.Tagline)
                 || library.ViewModel.Fields.Contains(LibraryField.Overview) ? 18 : 0),
             library.AlphaShown,
+            library.AlphaClearance(),
             library.ArtworkCensus,
             library.ContainerHalo());
     }

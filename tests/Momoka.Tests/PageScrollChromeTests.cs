@@ -85,7 +85,10 @@ internal static class PageScrollChromeTests
             Assert.Contains("UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right", source);
             Assert.Contains("FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right", source);
             Assert.Contains("SearchGroupsScroll.ActualWidth - ((StackPanel)SearchGroupsScroll.Content).Padding.Right", source);
+            // 字母条照网页端浮在右缘（2026-12-10 用户令「不要压在封面上，给它留空位」）：栏本身仍离窗口
+            // 20，让位落在卡片墙的右内边距上（LibraryPage.AlphaReserve），滚动条仍在最右边。
             Assert.Equal(20d, Right(Named(library, "Alpha").Attribute("Margin")?.Value));
+            Assert.Equal(20d, Right(Named(library, "CardWall").Attribute("Padding")?.Value));
             Assert.Contains("TableScroll.HorizontalScrollMode = table ? ScrollMode.Enabled : ScrollMode.Disabled", source);
             Assert.Equal("Hidden", Named(Page("ShelfStrip.xaml"), "Scroller").Attribute("VerticalScrollBarVisibility")?.Value);
         });

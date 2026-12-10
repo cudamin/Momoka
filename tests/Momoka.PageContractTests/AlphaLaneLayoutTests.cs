@@ -1,0 +1,95 @@
+using System.Xml.Linq;
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+/// <summary>
+/// 字母跳转条与网格右缘（2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」）。
+/// <para>
+/// 栏仍照网页端 <c>alphaPicker-fixed</c> 那样浮在结果区右缘、不占列 —— 用户要的次序是「封面 → 栏 →
+/// 滚动条」，滚动条必须留在最右边。所以「不压封面」不靠挪栏，而靠网格自己的右内边距：栏显示时在滚动条
+/// 车道之外多让出 38（栏宽 30 + 8 空档），收起时回到只有车道。
+/// </para>
+/// <para>
+/// 这里钉住接线：栏不在任何列里、右沿离窗口 20（滚动条外侧）、让位数与来源；真屏上的坐标（最右一张封面
+/// 停在栏左沿之前）由自检「媒体库视图与字母条」与探针 <c>AlphaClearance</c> 量活的控件证明。
+/// </para>
+/// </summary>
+internal static class AlphaLaneLayoutTests
+{
+    private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    internal static void Register()
+    {
+        Test("字母条浮在右缘不占列：网格与滚动器仍铺满结果区，滚动条留在最右边", () =>
+        {
+            var layout = ResultLayout();
+
+            // 结果区只有行、没有列：栏一旦搬进某一列，滚动器就跟着变窄，滚动条跑到栏左边去。
+            Assert.True(!layout.Elements().Any(element => element.Name.LocalName == "Grid.ColumnDefinitions"),
+                "结果区不该有列定义");
+
+            var alpha = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Alpha");
+            Assert.Null(alpha.Attribute("Grid.Column"));
+            // 右沿离窗口 20：滚动条占最右那十几像素，栏在它左边，两者不叠。
+            Assert.Equal(20d, Right((string?)alpha.Attribute("Margin")));
+
+            // 网格住在这层最外面的滚动器里，它自己不能被限定到某一列，否则右侧那条滚动条就离开窗口边。
+            var table = layout.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "TableScroll");
+            Assert.Null(table.Attribute("Grid.Column"));
+            Assert.Null(table.Attribute("Grid.ColumnSpan"));
+        });
+
+        Test("网格右缘按栏显隐让位：多让 38，收起回到滚动条车道", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+
+            // 让位数 = 栏宽 30（26 的按钮列 + 边框 2 + 栏自己的右沿 2）加 8 的空档。
+            Assert.Contains("private const double AlphaReserve = 38;", source);
+            // 车道从 XAML 的 EgScrollBarLane 记下来，代码里不另写一个 20。
+            Assert.Contains("_lanePadding = CardWall.Padding;", source);
+            Assert.Contains("_lanePadding.Right + AlphaReserve", source);
+            Assert.Contains("CardWall.Padding = wanted;", source);
+            // 改了内边距要当场重算格宽（滚动器宽度没变，SizeChanged 不会替它发通知）。
+            Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
+            Assert.Contains("RefreshWallMetrics();", source);
+            // 三个入口都要接上：栏显隐、Attach 收尾、栏自己太矮收起／恢复。
+            Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaVisibility)) ApplyAlphaResize();", source);
+            Assert.Contains("ApplyAlphaResize();\n        NavigationTiming.Mark(\"attach-end\");", source);
+            Assert.Contains("Alpha.SizeChanged += (_, _) => ApplyAlphaResize();", source);
+        });
+
+        Test("栏太矮整条收起时不留空档：网格认的是栏真画出来没有", () =>
+        {
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn", source);
+
+            var bar = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
+            Assert.Contains("internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;", bar);
+        });
+    }
+
+    private static XElement ResultLayout()
+    {
+        var page = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/LibraryPage.xaml"));
+        return page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "LibraryResultLayout");
+    }
+
+    private static double Right(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return 0;
+        var parts = value.Split(',');
+        if (parts.Length < 4) return 0;
+        return double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static string Read(string relativePath) =>
+        File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath));
+
+    private static string RepositoryRoot()
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (File.Exists(Path.Combine(folder.FullName, "Momoka.sln"))) return folder.FullName;
+        throw new AssertionException("未找到当前测试工作树");
+    }
+}
