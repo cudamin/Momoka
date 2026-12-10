@@ -71,7 +71,13 @@ namespace Momoka.Shell
     internal sealed class CommandSession
     {
         internal bool IsSignedIn => true;
+        internal CommandConnection Connection { get; init; } = new();
         internal bool HasFile { get; init; }
+
+        internal sealed class CommandConnection
+        {
+            internal bool IsJellyfin { get; init; }
+        }
         internal int FailAt { get; init; }
         internal Exception? Failure { get; init; }
 
