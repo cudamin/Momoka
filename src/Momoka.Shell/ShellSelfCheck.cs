@@ -127,8 +127,11 @@ internal static partial class ShellSelfCheck
         bool Ready,
         string Heading,
         int Cards,
+        int Total,
         string? Preset,
         string SortKey,
+        string SortLabel,
+        bool NameSort,
         bool Descending,
         IReadOnlyList<string> SortLabels,
         IReadOnlyList<string> FilterLabels,
@@ -502,6 +505,9 @@ internal static partial class ShellSelfCheck
     /// </summary>
     private static DiagnosticsState? _diagnostics;
 
+    /// <summary>诊断页行的模板有时在落地那一拍还没实现出第一行；给同一页几拍，读到的仍是最后一拍。</summary>
+    private static int _diagnosticLooks;
+
     private sealed record DiagnosticsState(
         bool Ready,
         int Rows,
@@ -805,7 +811,11 @@ internal static partial class ShellSelfCheck
                 if (_fileReturn is null && shell.Pages.Content is DetailPage back && ReadPlaybackReturn(back)) return true;
             }
             else if (_stage == 3) _servers = ReadServers(shell);
-            else if (_stage == 4) _diagnostics = ReadDiagnostics(shell);
+            else if (_stage == 4)
+            {
+                _diagnostics = ReadDiagnostics(shell);
+                if (_diagnostics is { Ready: true, Drawn: 0 } && ++_diagnosticLooks < 6) return true;
+            }
 
             _stage++;
 

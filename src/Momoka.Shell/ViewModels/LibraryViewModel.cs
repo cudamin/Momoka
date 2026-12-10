@@ -574,6 +574,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     private bool IsNameSortInForce => IsPlex ? PlexHasAlphabet : IsJellyfin ? JellyfinLibrary.IsNameSort(SortKey) : SortKey == EmbySortBy.Name;
 
+    /// <summary>For the self-check: the letter bar's first half, in the active server's own sort language.</summary>
+    internal bool NameSortInForce => IsNameSortInForce;
+
     /// <summary>
     /// 这台服务器认不认 Emby 那套浏览条件 —— 字母跳转、筛选面板、按库记住筛选。飞牛与 Plex 各有自己的
     /// 查询语言，装不出同一套条件，所以这三样在它们名下一起收起来（排序仍按各自支持的那几档单独裁剪，
@@ -1259,6 +1262,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     internal int LoadedCount => WindowEnd;
+
+    /// <summary>服务器报告的总数；负数表示还没问到。字母条判据读的是它，不是已加载的那一页。</summary>
+    internal int TotalCount => _total;
 
     /// <summary>The first row this grid loaded, for <c>--play</c>. Null before the first page arrives.</summary>
     internal EmbyItem? FirstItem => Cards.Count > 0 ? Cards[0].Item : null;

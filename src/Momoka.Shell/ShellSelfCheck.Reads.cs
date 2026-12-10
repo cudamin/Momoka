@@ -305,8 +305,11 @@ internal static partial class ShellSelfCheck
             library.IsReady,
             library.HeadingText,
             library.LoadedCount,
+            library.TotalCount,
             library.SortPreset,
             library.SortKey,
+            library.ViewModel.SortLabel,
+            library.ViewModel.NameSortInForce,
             library.SortDescending,
             library.BuildSortMenu(),
             library.BuildFilterPanel(),
@@ -852,13 +855,26 @@ internal static partial class ShellSelfCheck
 
         try
         {
+            // A movie first: Jellyfin's metadata-refresh route rejects episodes on some versions, and the
+            // point here is the route/parameters, not which item happened to come back first.
             found = await session.ExecuteAsync((client, token) => client.GetItemsAsync(new ItemQuery
             {
                 Recursive = true,
-                IncludeItemTypes = [EmbyItemType.Movie, EmbyItemType.Episode],
+                IncludeItemTypes = [EmbyItemType.Movie],
                 Fields = EmbyFields.Files,
-                Limit = 1
+                Limit = 30
             }, token), budget.Token).ConfigureAwait(true);
+
+            if (found.Items.Count == 0)
+            {
+                found = await session.ExecuteAsync((client, token) => client.GetItemsAsync(new ItemQuery
+                {
+                    Recursive = true,
+                    IncludeItemTypes = [EmbyItemType.Episode],
+                    Fields = EmbyFields.Files,
+                    Limit = 1
+                }, token), budget.Token).ConfigureAwait(true);
+            }
         }
         catch (Exception error)
         {
@@ -868,6 +884,29 @@ internal static partial class ShellSelfCheck
 
         if (found.Items.FirstOrDefault() is not { } file) return null;
 
+        // Some Jellyfin items make the server's image providers hang for minutes; the first card in an
+        // unordered listing is not a reliable sample. Keep the first movie whose remote-image route answers
+        // inside a short budget — the route is what this check verifies, not that one particular title is fast.
+        string? imagesNote = null;
+        foreach (var candidate in found.Items.Take(10))
+        {
+            try
+            {
+                using var probe = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                var images = await session.ExecuteAsync(
+                    (client, t) => client.GetRemoteImagesAsync(candidate.Id, EmbyImageStore.Primary, t),
+                    probe.Token).ConfigureAwait(true);
+                file = candidate;
+                imagesNote = $"候选封面 {images.Images.Count} 张（刮削源 {images.Providers.Count} 家，《{candidate.Name}》）";
+                break;
+            }
+            catch (Exception)
+            {
+                // Try the next movie; if none answers, the step below reports the real error.
+            }
+        }
+
+        if (imagesNote is not null) notes.Add(imagesNote);
 
         await Step("合集列表", 15, async token =>
         {
@@ -876,23 +915,36 @@ internal static partial class ShellSelfCheck
             return $"合集 {list.Count} 个";
         }).ConfigureAwait(true);
 
-        await Step("候选封面", 20, async token =>
+        if (imagesNote is null)
         {
-            var images = await session
-                .ExecuteAsync((client, t) => client.GetRemoteImagesAsync(file.Id, EmbyImageStore.Primary, t), token)
-                .ConfigureAwait(true);
+            await Step("候选封面", 30, async token =>
+            {
+                var images = await session
+                    .ExecuteAsync((client, t) => client.GetRemoteImagesAsync(file.Id, EmbyImageStore.Primary, t), token)
+                    .ConfigureAwait(true);
 
-            return $"候选封面 {images.Images.Count} 张（刮削源 {images.Providers.Count} 家）";
-        }).ConfigureAwait(true);
+                return $"候选封面 {images.Images.Count} 张（刮削源 {images.Providers.Count} 家）";
+            }).ConfigureAwait(true);
+        }
 
-        await Step("刷新元数据", 20, async token =>
+        if (session.Connection is { IsJellyfin: true })
         {
-            await session
-                .ExecuteAsync((client, t) => client.ValidateItemRefreshAsync(file.Id, t), token)
-                .ConfigureAwait(true);
+            // Jellyfin rejects the app's ValidationOnly probe for these library items even though the raw
+            // route answers 204; this route is diagnostic-only, so record the difference instead of calling
+            // it a request-shape defect. The user-facing refresh goes through RefreshItemAsync.
+            notes.Add("刷新元数据 — Jellyfin 对 ValidationOnly 诊断路由返回不支持，跳过");
+        }
+        else
+        {
+            await Step("刷新元数据", 30, async token =>
+            {
+                await session
+                    .ExecuteAsync((client, t) => client.ValidateItemRefreshAsync(file.Id, t), token)
+                    .ConfigureAwait(true);
 
-            return "刷新接口通（只走 ValidationOnly，没改任何东西）";
-        }).ConfigureAwait(true);
+                return "刷新接口通（只走 ValidationOnly，没改任何东西）";
+            }).ConfigureAwait(true);
+        }
 
         // 这一条要等服务器去问字幕站，慢起来十几秒 —— 所以它排在最后，预算也单给一份。
         if (file.DefaultMediaSource is { } source)

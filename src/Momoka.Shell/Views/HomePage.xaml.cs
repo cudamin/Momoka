@@ -368,6 +368,11 @@ public sealed partial class HomePage : Page, IShellContent
     /// </summary>
     internal (bool Ok, string Detail) BannerCardRead()
     {
+        // No carousel items (recent additions with a wide image): the band is collapsed, so there is no
+        // bleed to measure. Saying "not applicable" is the honest answer, not a pass with 0×0 geometry.
+        if (Banner.Visibility != Visibility.Visible)
+            return (true, "轮播没显示（最近添加里没有带宽图的条目），通栏不适用");
+
         var at = Banner.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0));
         var window = XamlRoot?.Size.Width ?? 0;
         var pageLeft = TransformToVisual(null).TransformPoint(new Windows.Foundation.Point()).X;

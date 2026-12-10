@@ -341,6 +341,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>For the self-check and the two tooling paths, which have to see the page from outside.</summary>
     internal int LoadedCount => ViewModel.LoadedCount;
 
+    /// <summary>For the self-check: the server's total, which is what the letter bar's rule reads.</summary>
+    internal int TotalCount => ViewModel.TotalCount;
+
     // Kept for the shell self-check and breadcrumb code, both of which need the page's title from
     // outside. Reads the view model rather than the slate: the slate is what draws it, and a probe
     // that walks the tree would be testing the drawing instead of the answer.

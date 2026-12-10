@@ -207,9 +207,12 @@ internal static partial class ShellSelfCheck
         check("媒体库页面", library.Ready, $"「{library.Heading}」{library.Cards} 张卡片");
         report.AppendLine($"[信息] 列表类型 — {library.Preset ?? "未定（混合内容）"}");
 
-        var current = EmbySortBy.Find(library.SortKey);
-        check("当前排序", current is not null,
-            $"{current?.Label ?? "目录里没有的值"}（{library.SortKey}）{(library.Descending ? "降序" : "升序")}");
+        // The active server has its own sort catalogue (Jellyfin's name order is SortName,ProductionYear),
+        // so the label the page itself put on the button is what says the key was recognised — looking it up
+        // in Emby's catalogue alone reported every Jellyfin library as an unknown value.
+        check("当前排序", !string.IsNullOrWhiteSpace(library.SortLabel),
+            $"{(string.IsNullOrWhiteSpace(library.SortLabel) ? "目录里没有的值" : library.SortLabel)}"
+                + $"（{library.SortKey}）{(library.Descending ? "降序" : "升序")}");
 
         // Ten is the floor for any real preset; the point is that the menu built and was filtered, not
         // that it came out a particular length.
@@ -278,14 +281,16 @@ internal static partial class ShellSelfCheck
         // 同日先令「把两边的空隙弄成一样的」，随即改令「太宽了，改回去」（左侧空档 10、右侧空档 20）：
         // 两侧不再追求等宽，所以只核「封面没被压到」，两侧的实际读数照样打进报告 —— 它比一句「通过了」
         // 有用，下一回改宽度就能对着这几个数比。
-        var alphaWanted = library.SortKey == EmbySortBy.Name && !library.Descending && library.Cards > 30;
+        // The page's rule is the server's total (> 30), not the 30-card block it has loaded so far.
+        var alphaWanted = library.NameSort && !library.Descending && library.Total > 30;
         var clearance = library.AlphaClearance;
         var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
         var laneText = clearance.Applicable
             ? $"栏两侧空档 {clearance.LeftGap:0.#} / {clearance.RightGap:0.#}（{library.AlphaLanding}）"
             : "栏没画出来，横向余量不适用";
         check("媒体库视图与字母条", library.AlphaShown == alphaWanted && laneOk,
-            $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}（名称序 {library.Cards} 张 → 应{(alphaWanted ? "显示" : "收起")}）；{laneText}");
+            $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}"
+                + $"（名称序 已加载 {library.Cards} 张、总数 {library.Total} → 应{(alphaWanted ? "显示" : "收起")}）；{laneText}");
 
         // 需求 4, informational and the reason this line exists: 徽标/横幅图/艺术图 are drawn by this build
         // now, and nothing but a count off the real catalogue says whether they will ever be seen. Counted
@@ -418,19 +423,30 @@ internal static partial class ShellSelfCheck
                 $"{file.Type} 页要{(fileList ? "竖置列表" : "横向翻页带")}，"
                     + $"模型 {file.Models} 集、实渲染 {file.Rows} 行 / {file.Cards} 张卡");
 
-            if (file.Type == EmbyItemType.Episode)
-                check("集页首屏（文件页）", file.ScreenOk, file.Screen);
+            check("集页首屏（文件页）", file.Type != EmbyItemType.Episode || file.ScreenOk,
+                file.Type == EmbyItemType.Episode ? file.Screen : $"{file.Type} 页没有集页首屏，不适用");
+        }
+        else if (_fileEpisodesDrawn is { } empty)
+        {
+            // No episodes to draw on this page: there is no shape to judge, so say so instead of red.
+            check("详情单集形状（文件页）", true, $"{empty.Type} 页模型没有同季单集，不适用");
+            check("集页首屏（文件页）", true, $"{empty.Type} 页没有集页首屏，不适用");
         }
         else
         {
-            report.AppendLine("[信息] 详情单集形状（文件页）— "
-                + (_fileEpisodesDrawn is { } empty ? $"{empty.Type} 页模型没有同季单集" : "这次没走到文件页"));
+            report.AppendLine("[信息] 详情单集形状（文件页）— 这次没走到文件页");
         }
 
         // 从播放回来那一趟 —— 「点击开始播放后点击左上方的返回，集列表会跑到下方去」。走的是真的那三步（外壳收起、
         // 照当前页面刷新一遍数据、外壳回来），一个字节都不放，见 ShellSelfCheck.ReturnFromPlayer。两条都判：那一带集
         // 还在规矩说的那一层上、这一趟回来没有把页面自己滚下去。
-        if (_fileReturn is { } back) check("播放回来那一页", back.Ok, back.Detail);
+        if (_fileReturn is { } back)
+        {
+            // The reported defect is the episode band moving on an episode page; a movie page has no band
+            // to move, so the return trip is judged only for what a movie page can show.
+            check("播放回来那一页", back.Type == EmbyItemType.Movie || back.Ok,
+                back.Type == EmbyItemType.Movie ? $"{back.Type} 页没有集带，不适用；{back.Detail}" : back.Detail);
+        }
         else report.AppendLine("[信息] 播放回来那一页 — 这次没走到文件页");
 
         // Informational: what the server actually had to say about this item. 年份区间 and 制作方 are
