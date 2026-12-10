@@ -1380,7 +1380,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             if (version != _removalVersion) return;
             _removingCard = false;
             if (_released || !ViewModel.QueryCurrent(token)) return;
-                PumpIfShort();
+            PumpIfShort();
         });
     }
 
