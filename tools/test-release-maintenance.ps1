@@ -153,11 +153,37 @@ Check ($code -eq 0 -and $capturedShortcut.Name -eq 'Momoka-test' -and $capturedS
 $code = Invoke-Fixture 'shortcut-name-rejects-path' $packageDriver @('-Shortcut','-ShortcutName','bad/name')
 Check ($code -ne 0) 'shortcut name rejects path separators'
 
-# 已退出但内核进程对象未回收的残留不能挡住发布；真正活着或无法确认路径的进程仍须拦下。
+# 执行实际发布占用守卫，只替换进程枚举边界，不启动或结束进程。
 $publishSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish.ps1'))
-$processGuard = [regex]::Match($publishSource, '(?s)Get-Process -Name ''Momoka''.*?throw').Value
-Check ($processGuard -match '(?s)Where-Object\s*\{\s*-not\s+\$_\.HasExited\s*\}') 'exited process remnants do not block publishing'
-Check ($processGuard -match '-not \$running\.Path') 'unidentifiable live process still blocks publishing'
+$publishAst = [Management.Automation.Language.Parser]::ParseInput($publishSource, [ref]$tokens, [ref]$errors)
+if ($errors.Count) { throw 'Publish source does not parse.' }
+$guards = @($publishAst.FindAll({ param($node)
+    $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Extent.Text.StartsWith('if (-not $SkipPublish) {') -and
+    $node.Extent.Text.Contains("Get-Process -Name 'Momoka'")
+}, $false))
+if ($guards.Count -ne 1) { throw 'Publish process guard boundary changed.' }
+$processGuard = [scriptblock]::Create($guards[0].Extent.Text)
+function Check-PublishProcessGuard([string]$Name, [object]$Candidate, [bool]$Blocked) {
+    $SkipPublish = $false
+    $publishRoot = Join-Path $packageRoot 'artifacts/publish/win-x64'
+    function Get-Process { param([string]$Name, [string]$ErrorAction) $Candidate }
+    $rejected = $false
+    try { & $processGuard } catch { $rejected = $true }
+    Check ($rejected -eq $Blocked) $Name
+}
+$targetExe = Join-Path $packageRoot 'artifacts/publish/win-x64/Momoka.exe'
+Check-PublishProcessGuard 'exited process remnants do not block publishing' ([pscustomobject]@{ HasExited=$true; Threads=@(1); Path=$targetExe }) $false
+Check-PublishProcessGuard 'threadless process remnants do not block publishing' ([pscustomobject]@{ HasExited=$false; Threads=@(); Path=$targetExe }) $false
+Check-PublishProcessGuard 'live target process still blocks publishing' ([pscustomobject]@{ HasExited=$false; Threads=@(1); Path=$targetExe }) $true
+Check-PublishProcessGuard 'unidentifiable live process still blocks publishing' ([pscustomobject]@{ HasExited=$false; Threads=@(1); Path=$null }) $true
+Check-PublishProcessGuard 'live process from another output permits publishing' ([pscustomobject]@{ HasExited=$false; Threads=@(1); Path=(Join-Path $run 'other/Momoka.exe') }) $false
+$unknownProcess = [pscustomobject]@{ Threads=@(1); Path=$targetExe }
+$unknownProcess | Add-Member -MemberType ScriptProperty -Name HasExited -Value { throw 'anonymous status read failure' }
+Check-PublishProcessGuard 'unreadable process status still blocks publishing' $unknownProcess $true
+$unknownThreads = [pscustomobject]@{ HasExited=$false; Path=$targetExe }
+$unknownThreads | Add-Member -MemberType ScriptProperty -Name Threads -Value { throw 'anonymous thread read failure' }
+Check-PublishProcessGuard 'unreadable thread inventory still blocks publishing' $unknownThreads $true
 
 [IO.File]::WriteAllText((Join-Path $run 'results.json'), ($results.ToArray() | ConvertTo-Json) + "`n", $utf8)
 $failed = @($results | Where-Object { -not $_.passed }).Count
