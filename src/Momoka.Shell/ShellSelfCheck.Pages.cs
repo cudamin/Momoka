@@ -274,11 +274,15 @@ internal static partial class ShellSelfCheck
         // 最右边，网格在右边多让出栏那一条（见 LibraryPage.ApplyAlphaResize）。所以这里同时量活的坐标 ——
         // 最靠右那张封面要停在栏的左沿之前。只比可见性证明不了这件事：栏照样能显示，而网格仍旧铺到它
         // 底下。栏没显示（或窗口太矮、栏自己整条收着）时这一半不适用。
+        //
+        // 同日再令「把两边的空隙弄成一样的」：栏左右那两条空档（封面→栏、栏→滚动器右沿）要一样宽。
+        // 这一条只能量，算不出来 —— 让位是内边距、卡片自己还有内边距，两处差一点就是眼里的一宽一窄。
         var alphaWanted = library.SortKey == EmbySortBy.Name && !library.Descending && library.Cards > 30;
         var clearance = library.AlphaClearance;
-        var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
+        var lanesEven = Math.Abs(clearance.LeftGap - clearance.RightGap) <= 1;
+        var laneOk = !clearance.Applicable || (clearance.Clearance >= -0.5 && lanesEven);
         var laneText = clearance.Applicable
-            ? $"栏与最右封面的余量 {clearance.Clearance:0.#}（{library.AlphaLanding}）"
+            ? $"栏两侧空档 {clearance.LeftGap:0.#} / {clearance.RightGap:0.#}（{library.AlphaLanding}）"
             : "栏没画出来，横向余量不适用";
         check("媒体库视图与字母条", library.AlphaShown == alphaWanted && laneOk,
             $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}（名称序 {library.Cards} 张 → 应{(alphaWanted ? "显示" : "收起")}）；{laneText}");

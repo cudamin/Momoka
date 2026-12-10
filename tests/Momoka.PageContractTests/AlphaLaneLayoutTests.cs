@@ -8,7 +8,8 @@ namespace Momoka.Tests;
 /// <para>
 /// 栏仍照网页端 <c>alphaPicker-fixed</c> 那样浮在结果区右缘、不占列 —— 用户要的次序是「封面 → 栏 →
 /// 滚动条」，滚动条必须留在最右边。所以「不压封面」不靠挪栏，而靠网格自己的右内边距：栏显示时在滚动条
-/// 车道之外多让出 38（栏宽 30 + 8 空档），收起时回到只有车道。
+/// 车道之外多让出 52（栏宽 28 加 22 空档，再加卡片自己那 2 的右内边距，与栏右沿到滚动器右沿的 22 一样宽），
+/// 收起时回到只有车道。
 /// </para>
 /// <para>
 /// 这里钉住接线：栏不在任何列里、右沿离窗口 20（滚动条外侧）、让位数与来源；真屏上的坐标（最右一张封面
@@ -40,12 +41,13 @@ internal static class AlphaLaneLayoutTests
             Assert.Null(table.Attribute("Grid.ColumnSpan"));
         });
 
-        Test("网格右缘按栏显隐让位：多让 38，收起回到滚动条车道", () =>
+        Test("网格右缘按栏显隐让位：多让 52，收起回到滚动条车道", () =>
         {
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
 
-            // 让位数 = 栏宽 30（26 的按钮列 + 边框 2 + 栏自己的右沿 2）加 8 的空档。
-            Assert.Contains("private const double AlphaReserve = 38;", source);
+            // 让位数 52 = 栏宽 28（26 的按钮列 + 边框 2）加 22 的空档再加卡片自己那 2 的右内边距；
+            // 栏右沿到滚动器右沿实测也是 22，两段一样宽（2026-12-10 用户令「把两边的空隙弄成一样的」）。
+            Assert.Contains("private const double AlphaReserve = 52;", source);
             // 车道从 XAML 的 EgScrollBarLane 记下来，代码里不另写一个 20。
             Assert.Contains("_lanePadding = CardWall.Padding;", source);
             Assert.Contains("_lanePadding.Right + AlphaReserve", source);
@@ -64,12 +66,26 @@ internal static class AlphaLaneLayoutTests
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
             Assert.Contains("ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn", source);
             // 量的是栏杆，不是那个撑满整行的透明外壳 —— 外壳原点在结果区左端，会量出一个假的负数。
-            Assert.Contains("var (left, _) = Alpha.RailBounds(this);", source);
+            // 两端都要：左沿算「压没压到封面」，右沿算「栏到自己那条空档有多宽」（两边等宽是用户令）。
+            Assert.Contains("var (left, railRight) = Alpha.RailBounds(this);", source);
+            Assert.Contains("var rightGap = outer - railRight;", source);
 
             var bar = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
             Assert.Contains("internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;", bar);
             Assert.Contains("internal (double Left, double Right) RailBounds(FrameworkElement ancestor)", bar);
             Assert.Contains("Rail.TransformToVisual(ancestor).TransformPoint", bar);
+        });
+
+        Test("栏两侧空档要一样宽：让位数与两处断言都钉在同一份量上", () =>
+        {
+            // 两侧等宽不能只写在注释里：探针与自检都要真的比这两段（差一像素就是眼里的一宽一窄）。
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryDiscoveryFilters.cs");
+            Assert.Contains("Math.Abs(lane.LeftGap - lane.RightGap) <= 1", probe);
+            var selfCheck = Read("src/Momoka.Shell/ShellSelfCheck.Pages.cs");
+            Assert.Contains("Math.Abs(clearance.LeftGap - clearance.RightGap) <= 1", selfCheck);
+            // 右段量到滚动器右沿，不是量到栏自己：不这样的话「一样宽」就退化成一句空话。
+            var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
+            Assert.Contains("TableScroll.ActualWidth", source);
         });
     }
 

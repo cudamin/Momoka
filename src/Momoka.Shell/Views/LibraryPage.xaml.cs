@@ -151,14 +151,16 @@ public sealed partial class LibraryPage : Page, IShellContent
     private readonly Thickness _lanePadding;
 
     /// <summary>
-    /// 字母条占走的那一条：栏自己 30 宽（26 的按钮列 + 边框与右沿 2）加 8 的空档。
+    /// 字母条占走的那一条。两边空档一样宽是 2026-12-10 用户令（「把两边的空隙弄成一样的」）。
     /// <para>
-    /// 栏右沿离窗口 20（见 XAML 的 <c>Alpha</c>），所以封面要停在离窗口 20 + 30 + 8 = 58 处 —— 这正是
-    /// 车道 20 再加这一段。栏按网页端那样浮在网格之上、不占列，这条让位就是「不压在封面上」的全部凭据：
-    /// 滚动条还在最右边（网格右沿撑到窗口），栏夹在封面与滚动条之间。
+    /// 栏自己 28 宽（26 的按钮列加边框 2），右沿到滚动器右沿量出来是 22，所以左边也让出 22 ——
+    /// 28 + 22 + 卡片自己那 2 的右内边距 = 52，封面就停在离窗口 20 + 52 = 72 处（车道 20 再加这一段）。
+    /// 这几个数是 760 宽窗口上量出来的，不是推出来的：只按「栏宽 + 8」凑会让左边窄 8，用户看到的正是
+    /// 一窄一宽。栏照网页端浮在网格之上、不占列，这条让位就是「不压在封面上」的全部凭据：滚动条还在
+    /// 最右边（网格右沿撑到窗口），栏夹在封面与滚动条之间。
     /// </para>
     /// </summary>
-    private const double AlphaReserve = 38;
+    private const double AlphaReserve = 52;
 
     /// <summary>
     /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
@@ -549,19 +551,19 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// 最靠右那张封面（没有卡片就按网格的让位算）必须停在栏的左沿之前。
     /// </summary>
     /// <returns>
-    /// 栏真画出来时返回两者的余量（正值＝封面没被压到）；栏没显示，或者窗口太矮、栏自己整条收着时
-    /// <c>Applicable</c> 为 false —— 那时没有东西可压。
+    /// 栏真画出来时返回封面到栏左沿的余量，以及栏两侧的空档（左：最右封面→栏，右：栏→滚动器右沿）。
+    /// 栏没显示，或者窗口太矮、栏自己整条收着时 <c>Applicable</c> 为 false —— 那时没有东西可压。
     /// </returns>
-    internal (bool Applicable, double Clearance) AlphaClearance()
+    internal (bool Applicable, double Clearance, double LeftGap, double RightGap) AlphaClearance()
     {
-        if (Alpha.Visibility != Visibility.Visible || !Alpha.Drawn) return (false, 0);
+        if (Alpha.Visibility != Visibility.Visible || !Alpha.Drawn) return (false, 0, 0, 0);
 
         Alpha.UpdateLayout();
         CardWall.UpdateLayout();
 
         var origin = new Windows.Foundation.Point(0, 0);
         // 量栏杆，不是 AlphaBar 这个撑满整行的透明外壳：它的原点在结果区左端，会量出一个假的负数。
-        var (left, _) = Alpha.RailBounds(this);
+        var (left, railRight) = Alpha.RailBounds(this);
 
         var wallLeft = CardWall.TransformToVisual(this).TransformPoint(origin).X;
         var wallWidth = CardWall.ActualWidth;
@@ -578,8 +580,13 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         if (counted == 0) right = wallLeft + wallWidth - CardWall.Padding.Right;
 
-        Landing = $"栏杆 {left:0.#}、最右封面 {right:0.#}（{counted} 张）、墙 {wallWidth:0.#}、让位 {CardWall.Padding.Right:0.#}";
-        return (true, left - right);
+        // 栏右侧那条空档量到滚动器的右沿：切走的那一截之后，滚动条仍在那儿。
+        var outer = TableScroll.TransformToVisual(this).TransformPoint(origin).X + TableScroll.ActualWidth;
+        var leftGap = left - right;
+        var rightGap = outer - railRight;
+
+        Landing = $"栏杆 {left:0.#}–{railRight:0.#}、最右封面 {right:0.#}（{counted} 张）、墙 {wallWidth:0.#}、让位 {CardWall.Padding.Right:0.#}、左空档 {leftGap:0.#}、右空档 {rightGap:0.#}";
+        return (true, leftGap, leftGap, rightGap);
     }
 
     /// <summary>上一次 <see cref="AlphaClearance"/> 量到的原始读数，探针与自检把它带进失败信息。</summary>
