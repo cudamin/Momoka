@@ -161,37 +161,44 @@ internal static class AlphaLaneLayoutTests
                 body);
         });
 
-        Test("字母条按 Jellyfin 精准筛选：点一格筛、再点取消，不跟滚动", () =>
+        Test("字母条各自照网页端：Jellyfin 精准筛选、Emby 跳转，不跟滚动", () =>
         {
-            // 2026-12-11 用户令「参考 Jellyfin 网页端源码，Jellyfin 是精准筛选」。它的 alphaPicker 把
-            // 点中的字母写进查询的 NameStartsWith（`#` 那一格写 NameLessThan），列表整份重查；
-            // 高亮只读这个参数，不跟滚动 —— 所以「默认不选中、往下滑别自己切」是同一件事。
+            // 2026-12-11 用户令「复刻 emby 和 Jellyfin 各自的媒体库侧边栏筛选功能，点击结果和网页端一致」。
+            // 两边不是同一套：
+            //  - Jellyfin Web 10.10.7（src/components/alphaPicker/alphaPicker.js、src/controllers/movies/movies.js、
+            //    src/controllers/list.js）：点一格把 NameStartsWith（`#` 写 NameLessThan='A'）写进查询，整份重查；
+            //    点同一格取消（onAlphaPickerClick 的三元）；高亮只读这个参数。
+            //  - Emby 4.10.1.0（web/modules/tabbedview/listcontroller.js、web/modules/alphapicker/alphapicker.js）：
+            //    点一格交给 trySelectValue，用 NameStartsWithOrGreater 数行后 scrollToIndex，是跳转不是筛选。
             var query = Read("src/Momoka.Core/Emby/ItemQuery.cs");
             Assert.Contains("public string? NamePrefix { get; set; }", query);
             Assert.Contains("parameters.Add((\"NameStartsWith\", NamePrefix!.Trim()))", query);
+            Assert.Contains("public string? NameBefore { get; set; }", query);
+            Assert.Contains("parameters.Add((\"NameLessThan\", NameBefore!.Trim()))", query);
+            Assert.DoesNotContain("PreferRootItems", query);
 
             var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
             Assert.Contains("internal bool ChooseAlphaPrefix(string letter)", viewModel);
             // 点同一格＝取消，点别的＝换成它（onAlphaPickerClick 的三元）。
             Assert.Contains("var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;", viewModel);
-            // `#` 不发筛选：Emby 没有 NameLessThan（实测静默忽略、返回全量）。
-            Assert.Contains("EmbyAlpha is { Length: > 0 } prefix && prefix != \"#\"", viewModel);
-            Assert.Contains("query.NamePrefix = prefix;", viewModel);
-            // 这一趟改走根端点 /Items：/Users/{id}/Items 带 NameStartsWith 在本机 4.10.1.0 上是 500。
-            Assert.Contains("query.PreferRootItems = true;", viewModel);
-            Assert.Contains("public bool PreferRootItems { get; set; }", query);
+            // 只有 Jellyfin 走精准筛选；Emby 与 Plex 仍交给调用方的 JumpToAsync。
+            Assert.Contains("private bool CanFilterByAlpha => _active && IsJellyfin", viewModel);
+            // `#` 那一格照网页端写 NameLessThan='A'；其余字母写 NameStartsWith。
+            Assert.Contains("if (prefix == \"#\") query.NameBefore = \"A\";", viewModel);
+            Assert.Contains("else query.NamePrefix = prefix;", viewModel);
             // 筛着的时候总数可能只剩几部，这一列要留着，否则取消不掉。
             Assert.Contains("(AlphaPrefix is not null || _total is > 30)", viewModel);
-            // 换排序就撤（那一列只在名称序里，见 AlphaVisibility）。
+            // 换排序、切分类撤掉筛选（藏起来的筛选没法取消；见 ClearAlphaPrefix 的说明）。
             Assert.Contains("ClearAlphaPrefix();", viewModel);
 
             var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
             Assert.Contains("if (ViewModel.ChooseAlphaPrefix(letter)) return;", page);
+            Assert.Contains("if (await ViewModel.JumpToAsync(letter).ConfigureAwait(true) is not { } jump) return;", page);
             Assert.Contains("Alpha.SetCurrent(ViewModel.AlphaPrefix);", page);
             Assert.DoesNotContain("SyncAlphaFromScroll", page);
             Assert.DoesNotContain("SyncAlphaFromScroll", Read("src/Momoka.Shell/Views/LibraryPage.Anchor.cs"));
 
-            // 前缀列表不受筛选影响：点 阿 之后整列首字还在。
+            // 前缀列表不受筛选影响：Emby 点过一格之后整列首字仍在（getPrefixes 也会抹掉这两个参数）。
             var prefixes = Read("src/Momoka.Core/Emby/EmbyClient.Prefixes.cs");
             Assert.Contains("\"NameStartsWith\"", prefixes);
             Assert.Contains("\"NameLessThan\"", prefixes);

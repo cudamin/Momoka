@@ -1,3 +1,14 @@
+## 2026-12-11 接管工作树：字母条按 Emby／Jellyfin 各自网页端（Emby 跳转、Jellyfin 精准筛选）（批次 246）
+
+- 用户令：「你来接手这个工作树，复刻上图 emby 和 Jellyfin 各自的媒体库侧边栏筛选功能到本项目，验收时候要求点击侧边栏后筛选的结果和网页端一致」。接手时树里已有批次 245 的提交 `c5ef159`（居中、不跟滚动、默认不选中）与 `e00b9d1`（把精准筛选套在 Emby 上、改走根端点 `/Items`）。本轮先按「参考与复刻先读源码」核对两家网页端，发现 245 把平台套反了，按各自口径改正。
+- **Emby 4.10.1.0（本机服务器 `192.168.31.230:8896` 的 `/web/`，未登录、只读静态资源）**：`modules/tabbedview/listcontroller.js` 的 `alphavaluechanged` 处理调用 `trySelectValue` —— `NameStartsWithOrGreater`（`Identity`／`Artist`／`AlbumArtist` 各有对应字段）加 `Limit=0` 数出「从这里往后」的条数，再 `itemsContainer.scrollToIndex`；**是跳转，不筛掉别的条目**。`modules/alphapicker/alphapicker.js` 的按钮就是调用方给的 `options.prefixes`（`/Items/Prefixes` 的中文首字），点击只派发值，不在客户端筛选。同页 `enableAlphaPicker` 还要求名称序、非横向滚动且条目数 > 30（30 条以内不画），与本地 `AlphaVisibility` 的阈值同源。
+- **Jellyfin Web 10.10.7（`jellyfin/jellyfin-web` 标签 `v10.10.7`）**：`src/components/alphaPicker/alphaPicker.js` 的 `onAlphaPickerClick` 是 `(this._currentValue || '').toUpperCase() === value.toUpperCase() ? this.value(null, true) : this.value(value, true)` —— **点同一格取消、点别的换成它**；`src/controllers/movies/movies.js` 与 `src/controllers/list.js` 的 `alphavaluechanged` 把值写进查询：`newValue === '#' ? query.NameLessThan = 'A' : query.NameStartsWith = newValue`，`StartIndex = 0` 后整份重查；高亮由 `updateControls(query)` 只读这两个参数，不跟滚动。字母表固定 `#`＋A–Z，没有 30 条阈值，筛选到十项后栏仍在（再点同一格是唯一取消方式）。
+- **改动**：`CanFilterByAlpha` 从「非 Jellyfin」改成「Jellyfin 库页与 list 页」，`ChooseAlphaPrefix` 只接管 Jellyfin；Emby 回到 `JumpToAsync`（`NameStartsWithOrGreater` 数行 + 页面滚动）。`ItemQuery` 保留 `NamePrefix`（→`NameStartsWith`）并补 `NameBefore`（→`NameLessThan`），删掉 245 为 Emby 试出来的 `PreferRootItems`、根端点 `/Items` 分支、5xx 撤销筛选兜底与 `EmbyHttp` 5xx 查询串日志。`#` 那一格照 Jellyfin 网页端写 `NameLessThan='A'`。切分类签时也撤掉筛选（网页端一签一份独立查询；否则筛选会带进没有栏的另一页）。
+- **验证**：Shell x64 Release 0 警告 0 错误；主测试 **5837/5837**、0 失败 0 跳过（新增 `EmbyTests` 三条参数映射与 `AlphaPrefixTests` 的 Jellyfin 端点／参数用例）；页面契约 **493/493**（把 245 的「按 Jellyfin 精准筛选」改成「Jellyfin 筛选、Emby 跳转」，钉 `NameBefore`→`NameLessThan`、`#` 分支、`CanFilterByAlpha` 只认 Jellyfin、Emby 页仍回 `JumpToAsync`）。`docs/前端一致性.md` 与 `docs/开发与验证.md` 已改成各按各自网页端。
+- **未验（按用户令「这一轮不跑探针」）**：`--probe-section library` 本轮未执行；已补的两段探针（Emby 假中文库点「八」应整库 40 项并滚动、只发 `NameStartsWithOrGreater`；Jellyfin 假 40 部点 B 只剩 10 部、再点恢复、`#` 发 `NameLessThan=A`）**代码已编译、未实跑**。真实 Emby／Jellyfin 服务器与网页端的并排点击对照未做。
+- **桌面体验（用户令「改好了刷新桌面快捷方式让我验收」）**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 字母筛选 -NoArchive` 通过（553 文件／326.9 MB，体验验证通过，不计闸门 3）；桌面 `字母筛选.lnk` 指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，发布件 0.4.2.0（2026-12-11 02:26），主树 `Momoka.lnk` 未动。闸门 1／2 完整回归、闸门 3／4 与探针按用户令记入[待交付批次 246](docs/待交付批次.md)，留到后续统一交付补跑。
+- 未合并 master、未推送（合并与否待用户定）。台账见 [待交付批次 246](docs/待交付批次.md)。
+
 ## 2026-12-11 字母条改成 Jellyfin 的精准筛选；居中、不跟滚动、默认不选中（批次 245）
 
 - 用户令三条：①「为什么侧边栏会自动选中然后往下滑的时候会自己切自己切换呢？改回成默认不选中，然后选择栏要居中」；②「参考 Jellyfin 网页端源码，修改它的侧边栏筛选功能，Jellyfin 是精准筛选」；③「emby 库的也要居中，也不跟随滚动」。承上：批次 244 已按用户令合入 master（`0ddc682`），本批在其上继续。

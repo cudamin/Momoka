@@ -306,6 +306,115 @@ internal sealed partial class ShellNavigationProbe
                 "Jellyfin 文件夹页缺少筛选或更多键");
             await LayoutAsync(page);
             await SaveProbeScreenAsync("jellyfin-folder-list-screen.png");
+
+            // 2026-12-11 用户令「复刻 emby 和 Jellyfin 各自的媒体库侧边栏筛选功能，点击结果和网页端一致」。
+            // Jellyfin 网页端点一格是**精准筛选**（alphaPicker.js + movies.js／list.js）：NameStartsWith=B
+            // 整份重查，点同一格取消；`#` 写 NameLessThan='A'。40 部片：2 个数字开头、A/B/C 各 10、D 8。
+            page.Release();
+            var alphaItems = new List<EmbyItem>();
+            void AddAlpha(string name)
+            {
+                var movie = new EmbyItem { Id = $"jf-alpha-{alphaItems.Count}", Name = name, SortName = name, Type = EmbyItemType.Movie };
+                movie.ImageTags[EmbyImageStore.Primary] = "fixture";
+                alphaItems.Add(movie);
+            }
+            AddAlpha("10 部电影");
+            AddAlpha("7 号房间");
+            foreach (var letter in new[] { "A", "B", "C" })
+                for (var index = 1; index <= 10; index++) AddAlpha($"{letter} 电影 {index:00}");
+            for (var index = 1; index <= 8; index++) AddAlpha($"D 电影 {index:00}");
+
+            fixture.Transport.Reply = (request, _) =>
+            {
+                if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
+                if (request.RequestUri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal)
+                    && Query(request, "ParentId") == "jf-alpha")
+                {
+                    var prefix = Query(request, "NameStartsWith");
+                    var before = Query(request, "NameLessThan");
+                    var filtered = prefix is not null
+                        ? alphaItems.Where(item => (item.SortName ?? item.Name).StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList()
+                        : before is not null
+                            ? alphaItems.Where(item => string.Compare(item.SortName ?? item.Name, before, StringComparison.OrdinalIgnoreCase) < 0).ToList()
+                            : alphaItems;
+                    var start = int.Parse(Query(request, "StartIndex") ?? "0");
+                    var limit = int.Parse(Query(request, "Limit") ?? "60");
+                    return Task.FromResult(Json(new
+                    {
+                        Items = filtered.Skip(start).Take(limit).ToArray(),
+                        TotalRecordCount = filtered.Count
+                    }));
+                }
+                return Task.FromResult(JellyfinResponse(request, poster));
+            };
+            frame.Navigate(typeof(LibraryPage), new LibraryRequest
+            {
+                Services = fixture.Services,
+                Title = "离线 Jellyfin 筛选",
+                ParentId = "jf-alpha",
+                CollectionType = "movies"
+            });
+            page = (LibraryPage)frame.Content;
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
+            ResizeProbeClient(1100, 1000);
+            await LayoutAsync(page);
+            var alphaView = page.ViewModel;
+            var jfAlphaBar = Get<AlphaBar>(page, "Alpha");
+            await UntilAsync(() => jfAlphaBar.LettersHeld.Count == 27);
+            Require(page.AlphaShown && alphaView.AlphaLetters.Count == 0,
+                "Jellyfin 四十项名称序没有露出 A–Z 字母条");
+            Require(string.Join(',', jfAlphaBar.LettersHeld)
+                == "#,A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z",
+                $"Jellyfin 字母条不是 #、A–Z：{string.Join(',', jfAlphaBar.LettersHeld)}");
+            Require(jfAlphaBar.CurrentLetter is null, "Jellyfin 字母条默认就选中了一格");
+
+            string LastAlphaQuery() => Uri.UnescapeDataString(
+                fixture.Transport.Requests.Last(value => value.Contains("ParentId=jf-alpha", StringComparison.Ordinal)));
+            var alphaReads = fixture.Transport.Requests.Count;
+            var bButton = Descendants(jfAlphaBar).OfType<Button>().Single(button => Equals(button.Content, "B"));
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(bButton)
+                .GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => fixture.Transport.Requests.Skip(alphaReads).Any(value =>
+                    Uri.UnescapeDataString(value).Contains("NameStartsWith=B", StringComparison.Ordinal))
+                && !alphaView.Busy && alphaView.Cards.Count == 10);
+            Require(alphaView.AlphaPrefix == "B" && jfAlphaBar.CurrentLetter == "B"
+                && alphaView.Cards.All(card => card.Item.Name.StartsWith('B')),
+                $"Jellyfin 点 B 没有只剩 B 开头的（{alphaView.AlphaPrefix}／{alphaView.Cards.Count}）");
+            Require(page.AlphaShown, "Jellyfin 筛选到十项后字母条消失了，取消不掉");
+            Require(!fixture.Transport.Requests.Skip(alphaReads).Any(value =>
+                Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater", StringComparison.Ordinal)),
+                "Jellyfin 字母条发了 Emby 的 OrGreater 跳转参数");
+            await SaveProbeScreenAsync("jellyfin-alpha-filter-B-screen.png");
+
+            // 点同一格＝取消（onAlphaPickerClick 的三元），整库回来。
+            alphaReads = fixture.Transport.Requests.Count;
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(bButton)
+                .GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => alphaView.AlphaPrefix is null && !alphaView.Busy
+                && alphaView.Cards.Count == alphaItems.Count
+                && !LastAlphaQuery().Contains("NameStartsWith=", StringComparison.Ordinal)
+                && !LastAlphaQuery().Contains("NameLessThan=", StringComparison.Ordinal));
+            Require(jfAlphaBar.CurrentLetter is null, "Jellyfin 取消筛选后字母条仍亮着");
+            Require(!fixture.Transport.Requests.Skip(alphaReads).Any(value =>
+                Uri.UnescapeDataString(value).Contains("NameStartsWith=", StringComparison.Ordinal)),
+                "Jellyfin 取消筛选后仍带着 NameStartsWith");
+
+            // `#` 那一格照网页端写 NameLessThan='A'，只剩数字/符号开头。
+            alphaReads = fixture.Transport.Requests.Count;
+            var hashButton = Descendants(jfAlphaBar).OfType<Button>().Single(button => Equals(button.Content, "#"));
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(hashButton)
+                .GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => fixture.Transport.Requests.Skip(alphaReads).Any(value =>
+                    Uri.UnescapeDataString(value).Contains("NameLessThan=A", StringComparison.Ordinal))
+                && !alphaView.Busy && alphaView.Cards.Count == 2);
+            Require(alphaView.AlphaPrefix == "#" && jfAlphaBar.CurrentLetter == "#"
+                && alphaView.Cards.All(card => card.Item.Name[0] is '1' or '7'),
+                $"Jellyfin 的 # 桶没有只剩数字开头（{alphaView.AlphaPrefix}／{alphaView.Cards.Count}）");
+            Require(!fixture.Transport.Requests.Skip(alphaReads).Any(value =>
+                Uri.UnescapeDataString(value).Contains("NameStartsWith=#", StringComparison.Ordinal)),
+                "Jellyfin 的 # 桶发了 NameStartsWith=#，网页端写的是 NameLessThan=A");
+            await SaveProbeScreenAsync("jellyfin-alpha-filter-hash-screen.png");
         }
         finally
         {

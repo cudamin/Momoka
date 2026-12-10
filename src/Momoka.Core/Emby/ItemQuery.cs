@@ -257,26 +257,24 @@ public sealed class ItemQuery
     public string? NameStartsWith { get; init; }
 
     /// <summary>
-    /// 精准筛选：只留名字**以这个前缀开头**的条目（<c>NameStartsWith</c>，Jellyfin 网页端 alphaPicker
-    /// 点一格字母时写进查询的就是它）。与 <see cref="NameStartsWith"/> 不是一回事 —— 那一个发给服务器
-    /// 时叫 <c>NameStartsWithOrGreater</c>，是「从这里往后」的定位，不是筛选。
+    /// Jellyfin 字母条的精准筛选：只留名字**以这个前缀开头**的条目（发给服务器叫 <c>NameStartsWith</c>）。
+    /// 与 <see cref="NameStartsWith"/> 不是一回事 —— 那一个发给服务器时叫 <c>NameStartsWithOrGreater</c>，
+    /// 是 Emby 网页端「从这里往后」的跳转定位，不是筛选。
     /// <para>
-    /// 2026-12-11 用户令「参考 Jellyfin 网页端源码，Jellyfin 是精准筛选」：点 阿 就只显示「阿」开头的，
-    /// 再点同一格取消。所以这一格进的是分页查询本身，不是 <see cref="Limit"/> 0 的计数趟。
+    /// Jellyfin Web 10.10.7（<c>src/controllers/movies/movies.js</c> 的 <c>alphavaluechanged</c> 处理、
+    /// <c>src/controllers/list.js</c> 的 <c>modifyQueryWithFilters</c>）点一格字母就把值写进查询的
+    /// <c>NameStartsWith</c>，列表整份重查；<c>#</c> 那一格写 <see cref="NameBefore"/>。所以这一格进的是
+    /// 分页查询本身，不是 <see cref="Limit"/> 0 的计数趟。
     /// </para>
     /// </summary>
     public string? NamePrefix { get; set; }
 
     /// <summary>
-    /// 这一趟改走根端点 <c>/Items</c>（补 <c>UserId</c> 参数），而不是惯用的 <c>/Users/{id}/Items</c>。
-    /// <para>
-    /// 只为字母精准筛选开这条路：2026-12-11 在本机 Emby 4.10.1.0 上实测，同样的参数
-    /// <c>/Items?…&amp;NameStartsWith=可</c> 正常返回，而 <c>/Users/{id}/Items</c> 带同一个参数服务器返回
-    /// 500。<c>/Items</c> 同样带 <c>UserData</c>（已看／收藏）与 <c>TotalRecordCount</c>，所以这一格只是换
-    /// 端点，不改语义。
-    /// </para>
+    /// Jellyfin 的 <c>NameLessThan</c>：字母条 <c>#</c> 那一格的筛选值（网页端固定写 <c>'A'</c>，
+    /// 见 <c>movies.js</c> / <c>list.js</c> 的 <c>if (newValue === '#')</c> 分支）。只与
+    /// <see cref="NamePrefix"/> 二选一，不单独出现在别的查询里。
     /// </summary>
-    public bool PreferRootItems { get; set; }
+    public string? NameBefore { get; set; }
 
     public static ItemQuery Children(string parentId, int startIndex, int limit, string sortBy, bool descending) => new()
     {
@@ -422,6 +420,7 @@ public sealed class ItemQuery
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
         if (!string.IsNullOrWhiteSpace(NameStartsWith)) parameters.Add(("NameStartsWithOrGreater", NameStartsWith!.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
+        if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
 
         foreach (var filter in Filtering()) parameters.Add(filter);
 

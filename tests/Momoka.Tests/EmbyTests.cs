@@ -367,6 +367,29 @@ internal static class EmbyTests
             Assert.Contains("SortOrder=Descending", query);
         });
 
+        Test("查询：字母条筛选用 NameStartsWith，`#` 用 NameLessThan，Emby 跳转仍用 OrGreater", () =>
+        {
+            // Jellyfin Web 10.10.7 的 alphaPicker 把点中的字母写进 NameStartsWith；`#` 那一格固定写
+            // NameLessThan='A'（src/controllers/movies/movies.js、src/controllers/list.js）。
+            var prefix = new ItemQuery { ParentId = "lib-1", NamePrefix = "B" }.ToParameters()
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            Assert.Equal("B", prefix["NameStartsWith"]);
+            Assert.False(prefix.ContainsKey("NameLessThan"));
+            Assert.False(prefix.ContainsKey("NameStartsWithOrGreater"));
+
+            var hash = new ItemQuery { ParentId = "lib-1", NameBefore = "A" }.ToParameters()
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            Assert.Equal("A", hash["NameLessThan"]);
+            Assert.False(hash.ContainsKey("NameStartsWith"));
+
+            // Emby 的点一格是跳转：找「从这里往后」的第一项，仍是 NameStartsWithOrGreater。
+            var jump = new ItemQuery { ParentId = "lib-1", NameStartsWith = "B", Limit = 0 }.ToParameters()
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            Assert.Equal("B", jump["NameStartsWithOrGreater"]);
+            Assert.False(jump.ContainsKey("NameStartsWith"));
+            Assert.False(jump.ContainsKey("NameLessThan"));
+        });
+
         Test("查询：人物作品的 PersonTypes 只在带人物 id 时发出", () =>
         {
             var query = new ItemQuery

@@ -2233,8 +2233,14 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// the one half the view model cannot do: how far down the list the user is belongs to the view.
     /// </summary>
     /// <summary>
-    /// 点了一格字母。**库页按 Jellyfin 网页端筛，不滚**（2026-12-11 用户令「Jellyfin 是精准筛选」）：
-    /// 点 阿 就只剩阿开头的条目，再点同一格取消，高亮由 <see cref="LibraryViewModel.AlphaPrefix"/> 给。
+    /// 点了一格字母，两边各按各自网页端走：
+    /// <list type="bullet">
+    /// <item>Jellyfin（<c>alphaPicker.js</c>＋<c>movies.js</c>／<c>list.js</c>）：精准筛选。点 B 就只剩
+    /// B 开头的条目，再点同一格取消；高亮由 <see cref="LibraryViewModel.AlphaPrefix"/> 给。</item>
+    /// <item>Emby（<c>tabbedview/listcontroller.js</c> 的 <c>trySelectValue</c>）：数行后跳转。前缀列来自
+    /// 服务器的 <c>/Items/Prefixes</c>（中文库是汉字），<see cref="LibraryViewModel.JumpToAsync"/> 算出落点，
+    /// 这一页只负责滚过去。</item>
+    /// </list>
     /// 索引页问的是 <c>/Genres</c>、<c>/Studios</c>，没有 <c>NameStartsWith</c> 这一说，仍旧数行跳。
     /// </summary>
     private async void OnAlphaJump(object? sender, string letter)

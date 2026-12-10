@@ -506,18 +506,21 @@ public sealed partial class LibraryViewModel : PageViewModel
     internal string? AlphaPrefix { get; private set; }
 
     /// <summary>
-    /// 点了一格字母。**按 Jellyfin 网页端筛，不是跳**：<c>alphaPicker.js</c> 的
-    /// <c>onAlphaPickerClick</c> 是 <c>(this._currentValue || '').toUpperCase() === value.toUpperCase()
-    /// ? this.value(null, true) : this.value(value, true)</c> —— 点同一格＝取消，点别的＝换成它；
-    /// 值写进查询的 <c>NameStartsWith</c>，列表整份重查。<c>updateControls</c> 的高亮也只读这个参数，
-    /// 所以滚到哪儿都不影响亮哪格。
+    /// 点了一格字母，按当前平台各自网页端的口径走。Jellyfin 是**精准筛选**：
+    /// <c>alphaPicker.js</c> 的 <c>onAlphaPickerClick</c> 是 <c>(this._currentValue || '').toUpperCase()
+    /// === value.toUpperCase() ? this.value(null, true) : this.value(value, true)</c> —— 点同一格＝取消，
+    /// 点别的＝换成它；值写进查询的 <c>NameStartsWith</c>（<c>#</c> 写 <c>NameLessThan='A'</c>），列表整份
+    /// 重查。<c>updateControls</c> 的高亮也只读这个参数，所以滚到哪儿都不影响亮哪格。
     /// <para>
-    /// 2026-12-11 用户令「参考 Jellyfin 网页端源码，Jellyfin 是精准筛选」，同时要求「默认不选中、
-    /// 往下滑别自己切」。Emby 网页端那套 <c>NameStartsWithOrGreater</c> 数行跳转因此不再用于库页。
+    /// Emby 不是这套：本机 4.10.1.0 的 <c>modules/tabbedview/listcontroller.js</c> 把点击交给
+    /// <c>trySelectValue</c>，用 <c>NameStartsWithOrGreater</c> 数行后 <c>scrollToIndex</c> —— 是跳转，
+    /// 不筛掉别的条目。所以这里只接管 Jellyfin，其余平台返回 false，调用方仍走
+    /// <see cref="JumpToAsync"/>。两条路径各按各自网页端，2026-12-11 用户令「复刻 emby 和 Jellyfin 各自
+    /// 的媒体库侧边栏筛选功能，点击结果和网页端一致」。
     /// </para>
     /// </summary>
-    /// <returns>这一页认不认这种筛法。索引页（类型／播出平台）问的是 <c>/Genres</c>、<c>/Studios</c>，
-    /// 没有 <c>NameStartsWith</c> 这一说，返回 false，调用方退回原来的滚动跳转。</returns>
+    /// <returns>这一页认不认这种筛法。Jellyfin 的库页与 list 页（<c>list.js</c>）认；Emby、Plex、飞牛
+    /// 与索引页（问 <c>/Genres</c>、<c>/Studios</c>）返回 false，调用方退回原来的滚动跳转。</returns>
     internal bool ChooseAlphaPrefix(string letter)
     {
         if (!CanFilterByAlpha) return false;
@@ -536,7 +539,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 换排序或翻方向时把字母筛选撤掉：那一列只在名称序里出现，筛还留着就成了一颗取消不了的筛选。
+    /// 换排序、翻方向或切分类时把字母筛选撤掉：那一列只在名称序里出现，筛还留着就成了一颗取消不了的
+    /// 筛选。Jellyfin 网页端换排序只把栏藏起来、查询里的 <c>NameStartsWith</c> 仍然生效，这里不学那
+    /// 一半 —— 藏起来的筛选没法取消。
     /// </summary>
     private void ClearAlphaPrefix()
     {
@@ -548,14 +553,20 @@ public sealed partial class LibraryViewModel : PageViewModel
     }
 
     /// <summary>
-    /// 哪几页能用 <c>NameStartsWith</c> 筛：只有 Emby 的库页。Plex／飞牛各有自己的查询语言；Jellyfin
-    /// 的列表页问的是文件夹子项；收藏、主页某一排点进来的页与索引页也各有身份 —— 它们都退回滚动跳转。
+    /// 哪几页能用 <c>NameStartsWith</c>／<c>NameLessThan</c> 筛：Jellyfin 的库页与 list 页。Emby 点一格
+    /// 是滚动跳转（见 <see cref="ChooseAlphaPrefix"/>）；Plex／飞牛各有自己的查询语言；收藏、主页某一排
+    /// 点进来的页与索引页也各有身份。这些页都不发筛选参数，继续走滚动跳转。
+    /// <para>
+    /// 判据挂在 <see cref="AlphaVisibility"/> 上：栏没画出来（不是名称序、页面上没有这一列）就没有可点的
+    /// 格子；Jellyfin list 页（<c>list.js</c>）也在这条里，它的查询对文件夹子项同样带
+    /// <c>NameStartsWith</c>。
+    /// </para>
     /// </summary>
-    private bool CanFilterByAlpha => _active && IsSectionLibrary && !IsPlex && !IsJellyfin && !IsBrowseIndex
-        && _request is { IsFavorites: false, Row: null } && !Aggregated;
+    private bool CanFilterByAlpha => _active && IsJellyfin && (IsSectionLibrary || IsJellyfinListPage)
+        && !IsBrowseIndex && AlphaVisibility == Visibility.Visible;
 
-    /// <summary>库页这一趟要带上的精准筛选；其它页面与平台为 <c>null</c>（不发这两个参数）。</summary>
-    private string? EmbyAlpha => CanFilterByAlpha && AlphaPrefix is { Length: > 0 } prefix ? prefix : null;
+    /// <summary>Jellyfin 库页这一趟要带上的精准筛选；其它页面与平台为 <c>null</c>（不发这两个参数）。</summary>
+    private string? JellyfinAlpha => CanFilterByAlpha && AlphaPrefix is { Length: > 0 } prefix ? prefix : null;
 
     /// <summary>
     /// Jellyfin's name sort carries a year tie-breaker (<c>SortName,ProductionYear</c>) and the mixed
@@ -1182,6 +1193,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         _request.LoadedCount = 0;
         ResetFnNasFilters();
         ResetPlex();
+        // 分类签换了，Jellyfin 网页端也是一个标签一份独立查询；筛还留着就会带进另一页。
+        ClearAlphaPrefix();
         RestoreSort();
         RestoreFilters();
         RestoreDisplay();
@@ -2504,19 +2517,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         catch (Exception error)
         {
             if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
-
-            // 字母精准筛选把查询打挂了（2026-12-11 实测：本机 Emby 4.10.1.0 的 /Users/{id}/Items 带
-            // NameStartsWith 返回 500，而 /Items 同一个参数是好的）：撤掉筛选重查，别让整页卡在错误条上。
-            // 完整查询参数由 EmbyHttp 的 5xx 日志记下来，下一轮照着修。
-            if (AlphaPrefix is not null && error is EmbyApiException api && (int?)api.StatusCode >= 500)
-            {
-                Log.Warn(Category, $"字母筛选「{AlphaPrefix}」让服务器返回 {(int?)api.StatusCode}，已撤掉筛选重查", error);
-                ClearAlphaPrefix();
-                ResultsReset?.Invoke();
-                Requery();
-                return;
-            }
-
             SetPageFailed(true);
             Log.Warn(Category, $"读取「{Heading}」失败", error);
             Report($"读取「{Heading}」失败，请刷新重试", error);
@@ -3723,15 +3723,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     {
         var query = BuildQueryCore(start, limit);
 
-        // 字母精准筛选（Jellyfin 的 NameStartsWith／NameLessThan）：只加在库页那一份查询上，
-        // 分页与计数都带着它，所以「点 阿 只剩阿开头的」在第二页之后也成立。
-        // Emby 没有 NameLessThan（实测静默忽略、返回全量），所以 `#` 那一格在 Emby 上不筛；
-        // 它的前缀列本来也不含 `#`，只有问不到首字、回落 A–Z 时才画得出来。
-        if (query is not null && EmbyAlpha is { Length: > 0 } prefix && prefix != "#")
+        // Jellyfin 的字母精准筛选（alphaPicker 的 NameStartsWith／NameLessThan）：只加在 Jellyfin 库页与
+        // list 页那一份查询上，分页与计数都带着它，所以「点 B 只剩 B 开头的」在第二页之后也成立。
+        // `#` 那一格照网页端写 NameLessThan='A'（movies.js / list.js 的 if (newValue === '#') 分支）。
+        if (query is not null && JellyfinAlpha is { Length: > 0 } prefix)
         {
-            query.NamePrefix = prefix;
-            // NameStartsWith 在 /Users/{id}/Items 上会把服务器打挂（实测 500），根端点 /Items 才认。
-            query.PreferRootItems = true;
+            if (prefix == "#") query.NameBefore = "A";
+            else query.NamePrefix = prefix;
         }
 
         if (query is not null) query.FnNasFilters = IsFnNas ? _fnNasFilters.Clone() : null;
