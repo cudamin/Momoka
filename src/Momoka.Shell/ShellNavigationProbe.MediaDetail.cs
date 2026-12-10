@@ -590,6 +590,7 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(1240, 1000);
         page.Attach(new(service, subscription, Settings: settingsService, SetTitleStrip: strips.Add));
         var readings = new List<string>();
+        var shelfReadings = new List<string>();
         try
         {
             var media = page.MediaViewModel;
@@ -750,9 +751,40 @@ internal sealed partial class ShellNavigationProbe
             var strip = Get<ShelfStrip>(page, "MediaRecommendations");
             strip.StartBringIntoView();
             await LayoutAsync(page);
-            strip.FocusOn(19);
-            await LayoutAsync(page);
             var repeater = Descendants(strip).OfType<ItemsRepeater>().Single();
+            var scroller = Descendants(strip).OfType<ScrollView>().Single();
+            void RecordSubscriptionShelf(string stage)
+            {
+                var actualIndices = Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(repeater))
+                    .Select(index => repeater.GetElementIndex((UIElement)VisualTreeHelper.GetChild(repeater, index)))
+                    .Where(index => index >= 0).Order().ToArray();
+                shelfReadings.Add($"{stage}: offset={strip.Offset:0.###}, requested={strip.Requested:0.###}, "
+                    + $"pending={strip.PendingFocus}, scrollable={scroller.ScrollableWidth:0.###}, "
+                    + $"extent={scroller.ExtentWidth:0.###}, viewport={scroller.ViewportWidth:0.###}, "
+                    + $"cache={repeater.HorizontalCacheLength:0.###}, actualIndices={string.Join(',', actualIndices)}");
+            }
+            async Task SettleSubscriptionShelfAsync(string stage)
+            {
+                RecordSubscriptionShelf(stage + "开始");
+                try
+                {
+                    await ProbeLayoutStability.WaitAsync(() =>
+                    {
+                        page.UpdateLayout();
+                        return new(strip.PendingFocus < 0 && scroller.ViewportWidth > 0
+                            && Math.Abs(strip.Offset - strip.Requested) <= 1,
+                            [strip.Offset, strip.Requested, scroller.ScrollableWidth, scroller.ViewportWidth]);
+                    }, () => Task.Delay(25), "订阅货架" + stage);
+                }
+                finally { RecordSubscriptionShelf(stage + "稳定结果"); }
+            }
+            strip.FocusOn(19);
+            await SettleSubscriptionShelfAsync("宽窗末尾");
+            try { await UntilAsync(() => repeater.TryGetElement(0) is null); }
+            finally
+            {
+                RecordSubscriptionShelf("宽窗回收结果");
+            }
             Require(repeater.TryGetElement(0) is null, "长货架夹具没有虚拟化首项，未覆盖末尾缩窗");
             ResizeProbeClient(760, 1000);
             await UntilAsync(() => !media.WideLayout);
@@ -760,9 +792,8 @@ internal sealed partial class ShellNavigationProbe
             strip.StartBringIntoView();
             await LayoutAsync(page);
             strip.FocusOn(13);
-            await LayoutAsync(page);
+            await SettleSubscriptionShelfAsync("窄窗目标");
             var target = repeater.TryGetElement(13) as FrameworkElement;
-            var scroller = Descendants(strip).OfType<ScrollView>().Single();
             Require(target is not null, "缩窗后定位推荐卡片没有实现目标");
             target!.StartBringIntoView();
             try
@@ -777,6 +808,7 @@ internal sealed partial class ShellNavigationProbe
             var finalPosition = target.TransformToVisual(scroller).TransformPoint(default);
             Require(finalPosition.X >= -1 && finalPosition.X + target.ActualWidth <= scroller.ViewportWidth + 1,
                 $"长货架缩窗后仍用旧卡宽定位：目标 {finalPosition.X:0.0}..{finalPosition.X + target.ActualWidth:0.0}、视口 {scroller.ViewportWidth:0.0}");
+            RecordSubscriptionShelf("窄窗目标完整可见");
         }
         finally
         {
@@ -784,6 +816,7 @@ internal sealed partial class ShellNavigationProbe
             page.Release();
             _root.Children.Remove(page);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "mp-subscription-mode.txt"), readings);
+            File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "subscription-shelf-observations.txt"), shelfReadings);
             ResizeInspect(1420, 980);
         }
     }

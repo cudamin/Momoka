@@ -13,6 +13,27 @@ internal static class SubscriptionTrailerLayoutTests
 
     internal static void Register()
     {
+        Test("订阅长货架探针等待末尾滚动和实际回收，再以窄窗新尺寸检查目标", () =>
+        {
+            var probe = Source("ShellNavigationProbe.MediaDetail.cs");
+            var focus = probe.IndexOf("strip.FocusOn(19);", StringComparison.Ordinal);
+            var settled = probe.IndexOf("await SettleSubscriptionShelfAsync(\"宽窗末尾\")", focus, StringComparison.Ordinal);
+            var recycled = probe.IndexOf("await UntilAsync(() => repeater.TryGetElement(0) is null)", focus, StringComparison.Ordinal);
+            var require = probe.IndexOf("Require(repeater.TryGetElement(0) is null", focus, StringComparison.Ordinal);
+            var resize = probe.IndexOf("ResizeProbeClient(760, 1000);", focus, StringComparison.Ordinal);
+            Assert.True(focus >= 0 && settled > focus && recycled > settled && require > recycled && resize > require,
+                "首项回收判据必须在实际滚动稳定后执行，不能只等已有布局尺寸");
+            Assert.Contains("strip.PendingFocus < 0", probe);
+            Assert.Contains("Math.Abs(strip.Offset - strip.Requested) <= 1", probe);
+            Assert.Contains("ProbeLayoutStability.WaitAsync", probe);
+            Assert.Contains("scroller.ScrollableWidth, scroller.ViewportWidth", probe);
+            Assert.Contains("repeater.HorizontalCacheLength", probe);
+            Assert.Contains("subscription-shelf-observations.txt", probe);
+            Assert.Contains("actualIndices=", probe);
+            Assert.Contains("finally\n            {\n                RecordSubscriptionShelf(\"宽窗回收结果\");", probe);
+            Assert.Contains("await SettleSubscriptionShelfAsync(\"窄窗目标\")", probe);
+            Assert.Contains("finalPosition.X >= -1 && finalPosition.X + target.ActualWidth <= scroller.ViewportWidth + 1", probe);
+        });
         Test("MP 剧情说明布局：无卡片外框，在 520 宽内换行并按详情模式折叠", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
