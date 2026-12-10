@@ -15,17 +15,19 @@ namespace Momoka.Shell.Views;
 /// where the grid lives — this control knows nothing about items or scroll offsets.
 /// </para>
 /// <para>
-/// **写哪几个字由外面给**（<see cref="SetLetters"/>）。网页端那一列不是 #、A…Z，而是库里真的有的
-/// 首字 —— 中文库就是 阿、奥、八…，所以这一列在 Emby 上跟服务器走，其余服务器仍用默认字母表。
+/// **写哪几个字由外面给**（<see cref="SetLetters"/>）。网页端 <c>alphapicker.js</c> 画的就是
+/// <c>options.prefixes</c> —— 服务器 <c>/Items/Prefixes</c> 的答复 —— 中文库是 阿、奥、八…，不是 A–Z。
+/// </para>
+/// <para>
+/// 条目放不下时**不缩字、不截断**：网页端给竖排那一行加了 <c>scrollY hiddenScrollY</c>，整列自己滚、
+/// 滚动条藏起来。这里就是同一件事（见 XAML 的 Scroller）—— 上一版按条目数压字号，六十多个首字被压成
+/// 13px 一行，用户一眼看出「可选项比网页端多那么多」。
 /// </para>
 /// </summary>
 public sealed partial class AlphaBar : UserControl
 {
-    /// <summary>Row height floor: below this the glyphs stop being readable and the strip is hidden.</summary>
-    private const double MinRow = 9;
-
-    /// <summary>Row height ceiling — the web client's own density, ~20px at 100%.</summary>
-    private const double MaxRow = 20;
+    /// <summary>一列至少要能露出三行才值得画；再矮就整条收起，和上一版「太矮就收」是同一条规则。</summary>
+    private const double MinStripHeight = 3 * 18;
 
     /// <summary># then A–Z: what the bar writes when nobody supplied a prefix list.</summary>
     private static readonly string[] DefaultAlphabet = ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
@@ -49,7 +51,7 @@ public sealed partial class AlphaBar : UserControl
         // Built here rather than in markup: the list is a loop, and the loop is also where the click
         // wiring and the button map live — keeping the three together is the whole point of not
         // writing the alphabet out in XAML. StackPanel directly rather than another ItemsRepeater:
-        // the collection rarely changes, and when it does it is replaced whole.
+        // the collection is replaced whole when it changes.
         Letters.Content = _panel;
         Build();
     }
@@ -98,11 +100,11 @@ public sealed partial class AlphaBar : UserControl
             _panel.Children.Add(button);
         }
 
-        if (_buttons.Count > 0) _buttons[_letters[0]].IsTabStop = true;
+        if (_letters.Count > 0 && _buttons.TryGetValue(_letters[0], out var first)) first.IsTabStop = true;
         if (_currentLetter is { } current && !_buttons.ContainsKey(current)) _currentLetter = null;
 
         ApplyButtonStyles();
-        Resize();
+        UpdateState();
     }
 
     /// <summary>
@@ -117,34 +119,16 @@ public sealed partial class AlphaBar : UserControl
             ActivateTabStop(current);
     }
 
-    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Resize();
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();
 
-    /// <summary>
-    /// Fits the strip to the height it was given: the row height is what is left after the rail's own
-    /// padding and margins, capped at the web client's density. A library with forty-odd prefixes gets
-    /// smaller rows rather than a strip taller than the window; below <see cref="MinRow"/> it hides,
-    /// which is the same rule as before for short windows.
-    /// </summary>
-    private void Resize()
+    /// <summary>太矮就整条收起；高度够了就交给里面那一列自己滚（网页端也不缩字、不截断）。</summary>
+    private void UpdateState()
     {
-        if (_buttons.Count == 0 || ActualHeight <= 0) return;
+        if (_buttons.Count == 0) return;
 
         var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
-        var row = Math.Floor((ActualHeight - chrome) / _buttons.Count);
-        if (row < MinRow)
-        {
-            VisualStateManager.GoToState(this, "Hidden", false);
-            return;
-        }
-
-        VisualStateManager.GoToState(this, "Full", false);
-        row = Math.Min(row, MaxRow);
-        var font = Math.Clamp(Math.Round(row * 0.62, 1), 9, 13);
-        foreach (var button in _buttons.Values)
-        {
-            button.Height = row;
-            button.FontSize = font;
-        }
+        var state = ActualHeight > 0 && ActualHeight - chrome < MinStripHeight ? "Hidden" : "Full";
+        VisualStateManager.GoToState(this, state, false);
     }
 
     private void ApplyButtonStyles()
@@ -206,9 +190,8 @@ public sealed partial class AlphaBar : UserControl
     internal string? CurrentLetter => _currentLetter;
 
     /// <summary>
-    /// 这一条此刻真的画出来了没有。库页把它放进结果区右侧那条 Auto 列（实际是浮在右缘、靠让位留空），
-    /// 所以「页面要它显示」与「它自己因为窗口太矮收起来了」是两件事：前者看
-    /// <see cref="UIElement.Visibility"/>，后者是这里。
+    /// 这一条此刻真的画出来了没有。库页把它当成浮在右缘的覆盖层，所以「页面要它显示」与「它自己
+    /// 因为窗口太矮收起来了」是两件事：前者看 <see cref="UIElement.Visibility"/>，后者是这里。
     /// </summary>
     internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;
 

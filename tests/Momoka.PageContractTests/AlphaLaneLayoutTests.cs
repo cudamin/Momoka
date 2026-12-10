@@ -112,6 +112,14 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("public void SetLetters(IReadOnlyList<string>? letters)", code);
             Assert.Contains("private static readonly string[] DefaultAlphabet = [\"#\", \"A\"", code);
 
+            // 网页端 alphapicker.js 给竖排那一行加了 `scrollY hiddenScrollY`：不缩字、不截断，整列自己滚。
+            // 上一版按条目数压字号，六十多个首字被压成 13px 一行，用户一眼看出「可选项比网页端多那么多」。
+            var scroller = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Scroller");
+            Assert.Equal("Hidden", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
+            Assert.Equal("Enabled", (string?)scroller.Attribute("VerticalScrollMode"));
+            Assert.Contains("private const double MinStripHeight = 3 * 18;", code);
+            Assert.DoesNotContain("_shown = [.. _letters.Take(capacity)]", code);
+
             // 这一列的内容由视图模型决定（Emby 上是 /Items/Prefixes 的首字），页面只负责转交。
             var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
             Assert.Contains("public IReadOnlyList<string> AlphaLetters => _alphaLetters;", viewModel);

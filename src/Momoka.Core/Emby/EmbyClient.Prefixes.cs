@@ -27,9 +27,10 @@ public sealed partial class EmbyClient
             ("EnableImages", "false"),
             ("EnableUserData", "false")
         };
-        parameters.AddRange(scope.ToParameters().Where(pair => pair.Key is not ("StartIndex" or "Limit" or "Fields")));
-        // 本项目最大的库也到不了这个数；写出来只为让服务器别按默认窗口截断。
-        parameters.Add(("Limit", "1000"));
+        // 网页端 modules/tabbedview/listcontroller.js 的 getPrefixes 就是这么做的：把这一页查询里
+        // 与「哪一页、排哪边、要哪些字段」有关的参数全部抹掉（SortBy、StartIndex、Limit、Fields、
+        // NameStartsWithOrGreater 都在内），只留作用域与筛选。分组顺序由服务器自己给。
+        parameters.AddRange(scope.ToParameters().Where(pair => pair.Key is not ("SortBy" or "SortOrder" or "StartIndex" or "Limit" or "Fields")));
 
         var prefixes = await http
             .GetJsonAsync<List<EmbyPrefix>>(Url("Items/Prefixes", [.. parameters]), Context, cancellationToken)

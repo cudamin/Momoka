@@ -1,3 +1,12 @@
+## 2026-12-10 字母条按网页端源码改：可滚动的一列，不缩字不截断（批次 243）
+
+- 用户令「别参考我给你的读，参考网页端源码」，并追问「不限制吗？可选项比网页端多那么多」。批次 242 按截图量出来「一行 20、字号 12」，又自作主张**按条目数压字号**把六十多个首字塞进一屏 —— 那是自己发明的规则。
+- **源码口径**（本机 4.10.1.0，静态资源直接抓）：`modules/alphapicker/alphapicker.js` 里竖排的按钮就是 `options.prefixes`，**没有 A–Z 兜底**；竖排那一行加 `scrollY hiddenScrollY` —— **整列自己滚、滚动条藏起来，不缩字也不截断**。`modules/tabbedview/listcontroller.js` 的 `getPrefixes` 把查询里的 `SortBy`／`StartIndex`／`Limit`／`Fields`／`NameStartsWithOrGreater` 全部置 null 再调 `getPrefixes`（`/Items/Prefixes`），只留作用域与 `IncludeItemTypes`。样式取 `modules/alphapicker/alphapicker.css`：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height:1.4em`、字重 600；`.alphaPickerRow-vertical` 字号 `clamp(80%,1rem,82%)`；`.alphaPicker-fixed` 上下撑满。
+- **做法**：`AlphaBar` 的 Rail 里套一个 `ScrollViewer`（`VerticalScrollBarVisibility=Hidden`、`VerticalScrollMode=Enabled`），Rail 由居中改 `Stretch`；按钮 28 宽、18 高、13 号 SemiBold（28 与改前那条栏杆同宽，用户调好的左 10／右 18 不动，`AlphaReserve` 仍是 36）；矮到露不出三行（`MinStripHeight`）才整条收起。批次 242 的 `Capacity`／`_shown` 截断逻辑与压字号全部删除。客户端请求同步照源码：去掉 `SortBy`／`SortOrder`／`StartIndex`／`Limit`／`Fields`。
+- **验证**：Shell 0 警告 0 错误；主测试 **5832/5832**（`AlphaPrefixTests` 改为断言不再发 `Limit`／`SortBy`）；页面契约 **490/490**（钉 `Scroller` 的竖滚与隐藏滚动条、不再有 Take 截断）；发布校验 552 文件 326.8 MB。
+- **未验**（沿用用户令「这一轮不要跑探针，记到交付里」）：媒体库探针未跑，上一轮那次在「季·末尾播放」旧用例上崩过一次（`0xC0000005`）也没复查；滚动这一列的实际手感与 760 宽下的表现待实窗看。
+- 未合并 master、未推送。
+
 ## 2026-12-10 字母条改网页端口径：服务器给的首字，纯字无底板（批次 242）
 
 - 用户令「emby库的侧边筛选栏要和网页端一致」，附网页端右侧那一列的截图（中文首字）。同日再叮嘱「侧边栏的那几个筛选项是实时变化的不是固定的」——这一列**本来就跟着当前查询走**，不是把截图里的字抄进代码。

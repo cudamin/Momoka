@@ -38,9 +38,13 @@ internal static class AlphaPrefixTests
             Assert.Equal("6", sent.Query["ParentId"]);
             Assert.Equal("true", sent.Query["Recursive"]);
             Assert.Equal("Movie", sent.Query["IncludeItemTypes"]);
-            Assert.Equal("1000", sent.Query["Limit"]);
+            // 网页端 listcontroller.getPrefixes 把这些「哪一页／排哪边／要哪些字段」的参数全抹掉：
+            // 前缀列表要的是整库的分组，不是这一页那一屏。
             Assert.False(sent.Query.ContainsKey("StartIndex"));
+            Assert.False(sent.Query.ContainsKey("Limit"));
             Assert.False(sent.Query.ContainsKey("Fields"));
+            Assert.False(sent.Query.ContainsKey("SortBy"));
+            Assert.False(sent.Query.ContainsKey("SortOrder"));
             Assert.Equal("false", sent.Query["EnableImages"]);
             Assert.Equal("false", sent.Query["EnableUserData"]);
         });

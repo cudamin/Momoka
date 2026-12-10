@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  右缘的字母跳转条，照 Emby 网页端的 alphaPicker（桌面布局 fixed-right）：
+  右缘的字母跳转条，照 Emby 网页端的 modules/alphapicker/alphapicker.js（本机 4.10.1.0 源码）：
 
-  - 一列小按钮。**写哪几个字不是写死的**：Emby 上取服务器答的首字（/Items/Prefixes），中文库里就是
-    阿、奥、八…，英文片名才会有 F、V 这种字母；其余服务器仍走 #、A…Z（见 AlphaBar.SetLetters）。
-  - 点击 → 页面把网格滚到该组的第一项。
-  - 当前位置那一个高亮（accent 色加粗），随滚动更新 —— 对应 alphaPickerButton-selected。
-  - 网页端这一列是**纯字**：没有底板、没有边框，字直接落在页面上，右边就是滚动条。2026-12-10 用户令
-    「emby库的侧边筛选栏要和网页端一致」，所以 Border 只留版面与量取之用，不再画底色。
-  - 高度不够时先压字号，再收起整条（alphaPicker 的响应式规则）；条目多时行高跟着算，不写死 27 格。
+  - 按钮来自 `options.prefixes`，也就是服务器 /Items/Prefixes 的答复 —— 中文库里就是 阿、奥、八…，
+    英文片名才会有 F、V。没有 A–Z 兜底，兜底是调用方的事（见 AlphaBar.SetLetters）。
+  - 竖排时那一行带 `scrollY hiddenScrollY`：**整列可滚动、滚动条藏起来**。既不缩字也不截断，窗口放得下
+    几格看几格，剩下的滚进去 —— 上一版按条目数压字号，六十多个首字压成 13px 一行，用户一眼看出
+    「可选项比网页端多那么多」。
+  - 样式照 alphapicker.css：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height: 1.4em`、字重 600；
+    `.alphaPickerRow-vertical` 字号 clamp(80%, 1rem, 82%)。这里落成 28 宽、18 高的行、13 的字
+    （28 是改前那条栏杆的宽度，用户调好的左 10／右 18 因此不用动）。
+  - `.alphaPicker-fixed` 是 position:fixed、上下撑满，所以这一条整列上下拉通，内容不再居中。
 -->
 <UserControl
     x:Class="Momoka.Shell.Views.AlphaBar"
@@ -30,12 +32,11 @@
 
     <UserControl.Resources>
         <!-- 一个字按钮。BasedOn 必须有：Button 的模板来自框架的隐式样式，不 BasedOn 就没模板。
-             行高与字号由代码按条目数算（见 AlphaBar.Resize）—— 这一列在中文库里可能有四十多格，
-             写死 18 会撑出屏幕。 -->
+             行高与字号照网页端，固定不随条目数变。 -->
         <Style x:Key="EgAlphaButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="Width" Value="26" />
+            <Setter Property="Width" Value="28" />
             <Setter Property="Height" Value="18" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="BorderThickness" Value="0" />
@@ -43,7 +44,8 @@
             <Setter Property="Foreground" Value="{ThemeResource EgTextFaintBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
         <!-- 当前那一格：accent 色 + 加粗。FontWeight 在样式里设不了（要跟着 IsCurrent 走），
@@ -63,8 +65,17 @@
             HorizontalAlignment="Right"
             Margin="0,4,2,4"
             Padding="0,5"
-            VerticalAlignment="Center">
-            <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
+            VerticalAlignment="Stretch">
+            <!-- 整列可滚、滚动条藏起来：网页端那一行就是 `scrollY hiddenScrollY`。 -->
+            <ScrollViewer
+                x:Name="Scroller"
+                HorizontalScrollBarVisibility="Disabled"
+                HorizontalScrollMode="Disabled"
+                IsTabStop="False"
+                VerticalScrollBarVisibility="Hidden"
+                VerticalScrollMode="Enabled">
+                <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
+            </ScrollViewer>
         </Border>
     </Grid>
 </UserControl>
