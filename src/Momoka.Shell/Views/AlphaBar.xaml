@@ -4,9 +4,12 @@
 
   - 按钮来自 `options.prefixes`，也就是服务器 /Items/Prefixes 的答复 —— 中文库里就是 阿、奥、八…，
     英文片名才会有 F、V。没有 A–Z 兜底，兜底是调用方的事（见 AlphaBar.SetLetters）。
-  - 竖排时那一行带 `scrollY hiddenScrollY`：**整列可滚动、滚动条藏起来**。既不缩字也不截断，窗口放得下
-    几格看几格，剩下的滚进去 —— 上一版按条目数压字号，六十多个首字压成 13px 一行，用户一眼看出
-    「可选项比网页端多那么多」。
+  - **上限 27 格**：`AlphaPicker.prototype.setPrefixes` 第一句就是 `27 < prefixes.length &&
+    (prefixes.length = 27)`，多的直接截掉。本机电影库回 46 个首字，网页端只画前 27 个 ——
+    上一版本把 46 个全画出来，用户看到的正是「可选项比网页端多那么多」（2026-12-11 追问）。
+  - **不缩字、不滚**：竖排那一行虽然带 `scrollY hiddenScrollY`，`hiddenScrollY` 把纵向滚动关掉了
+    （用户 2026-12-11 实测「网页端滚不了」）。放不下就裁，和截断同一套规则。上一版给它套了可滚的
+    ScrollViewer，那是按类名望文生义，源码里的净效果是 hidden。
   - 样式照 alphapicker.css：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height: 1.4em`、字重 600；
     `.alphaPickerRow-vertical` 字号 clamp(80%, 1rem, 82%)。这里落成 28 宽、18 高的行、13 的字
     （28 是改前那条栏杆的宽度，用户调好的左 10／右 18 因此不用动）。
@@ -66,14 +69,15 @@
             Margin="0,4,2,4"
             Padding="0,5"
             VerticalAlignment="Stretch">
-            <!-- 整列可滚、滚动条藏起来：网页端那一行就是 `scrollY hiddenScrollY`。 -->
+            <!-- 滚动模式 Disabled：内容超出就被裁掉、拖不动，正是 `hiddenScrollY` 的净效果。
+                 留着 ScrollViewer 是因为它负责裁剪 —— WinUI 的 Grid/Border 默认不裁子孙。 -->
             <ScrollViewer
                 x:Name="Scroller"
                 HorizontalScrollBarVisibility="Disabled"
                 HorizontalScrollMode="Disabled"
                 IsTabStop="False"
-                VerticalScrollBarVisibility="Hidden"
-                VerticalScrollMode="Enabled">
+                VerticalScrollBarVisibility="Disabled"
+                VerticalScrollMode="Disabled">
                 <ContentControl x:Name="Letters" HorizontalContentAlignment="Center" IsTabStop="False" />
             </ScrollViewer>
         </Border>

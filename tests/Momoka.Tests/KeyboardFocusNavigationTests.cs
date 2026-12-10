@@ -63,10 +63,10 @@ internal static class KeyboardFocusNavigationTests
             var code = ReadSource("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
             Assert.Contains("TabFocusNavigation = KeyboardNavigationMode.Once", code);
             Assert.Contains("XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled", code);
-            // 一列只留一个 Tab 停靠：字表长短由服务器定（Emby 上是首字，可能四十多格），
-            // 停靠点仍是「第一个按钮」，不是写死的第 0 个字母。
+            // 一列只留一个 Tab 停靠：字表长短由服务器定（Emby 上是首字，上限 27 格），
+            // 停靠点仍是「画出来的第一个按钮」，不是写死的第 0 个字母。
             Assert.Contains("IsTabStop = false", code);
-            Assert.Contains("if (_letters.Count > 0 && _buttons.TryGetValue(_letters[0], out var first)) first.IsTabStop = true;", code);
+            Assert.Contains("if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;", code);
             Assert.DoesNotContain("TabIndex = Array.IndexOf", code);
             Assert.Contains("ActivateTabStop(target);", code);
             var activateAt = code.IndexOf("ActivateTabStop(target);", StringComparison.Ordinal);

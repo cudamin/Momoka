@@ -567,14 +567,29 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 同一份查询只问一次（指纹相同就跳过），翻页不会把它再要一遍；筛选、排序、分区任何一处变了，
     /// 指纹跟着变，自然会重问。
     /// </para>
+    /// <para>
+    /// **「先别画」不等于「换个字表」**：2026-12-11 用户令「选了其他排序方式后再切回标题侧边栏会变回
+    /// # A B C…」。从前这一处与「不支持首字的平台」共用一条清空分支，字表被抹成空、指纹却留了下来，
+    /// 于是切回名称序时指纹相同、不再问服务器，栏就落回了 `SetLetters` 的 A–Z 兜底。现在分开：
+    /// 只有这台服务器/这一页**本来就不写首字**时才清空并连指纹一起清（下次进来重问）；栏只是暂时
+    /// 不该出现时什么都不动，切回来就能直接沿用已拿到的首字。
+    /// </para>
     /// </summary>
     private void RefreshAlphaLetters()
     {
-        if (_request is null || IsJellyfin || IsPlex || IsFnNas || _scope?.Connection.IsFnMusic == true || IsBrowseIndex
-            || AlphaVisibility != Visibility.Visible || _scope is not { IsAvailable: true } scope
+        // A–Z 对这几家就是正解，不是「还没问到」：字表要真空着，指纹也一并清掉。
+        if (_request is null || IsJellyfin || IsPlex || IsFnNas || _scope?.Connection.IsFnMusic == true || IsBrowseIndex)
+        {
+            _alphaKey = null;
+            _alphaLoading = null;
+            PublishAlphaLetters([]);
+            return;
+        }
+
+        // 栏此刻不该出现（排序不是名称序、条目不够多、搜索页、作用域还没就绪）：保留已经拿到的首字。
+        if (AlphaVisibility != Visibility.Visible || _scope is not { IsAvailable: true } scope
             || BuildQuery(0) is not { } source)
         {
-            PublishAlphaLetters([]);
             return;
         }
 

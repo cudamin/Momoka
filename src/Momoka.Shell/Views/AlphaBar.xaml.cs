@@ -19,15 +19,25 @@ namespace Momoka.Shell.Views;
 /// <c>options.prefixes</c> —— 服务器 <c>/Items/Prefixes</c> 的答复 —— 中文库是 阿、奥、八…，不是 A–Z。
 /// </para>
 /// <para>
-/// 条目放不下时**不缩字、不截断**：网页端给竖排那一行加了 <c>scrollY hiddenScrollY</c>，整列自己滚、
-/// 滚动条藏起来。这里就是同一件事（见 XAML 的 Scroller）—— 上一版按条目数压字号，六十多个首字被压成
-/// 13px 一行，用户一眼看出「可选项比网页端多那么多」。
+/// **上限 27 格、放不下就裁、不缩不滚**，三条都对着本机 4.10.1.0 的源码：
+/// <c>setPrefixes</c> 第一句把超过 27 的前缀截掉（<c>27 &lt; prefixes.length &amp;&amp; (prefixes.length = 27)</c>），
+/// 竖排那一行的 <c>hiddenScrollY</c> 把纵向滚动关掉（用户 2026-12-11 实测「网页端滚不了」）。
+/// 上一版本先是按条目数压字号、后又套可滚的 ScrollViewer，两次都是自己发明的规则。
 /// </para>
 /// </summary>
 public sealed partial class AlphaBar : UserControl
 {
+    /// <summary>
+    /// 这一列最多几格。不是我们挑的数：<c>alphapicker.js</c> 的 <c>setPrefixes</c> 就是这么截的，
+    /// 本机电影库 46 个首字到网页端只剩前 27 个 —— 用户看到的「可选项比网页端多那么多」正是差这一截。
+    /// </summary>
+    private const int MaxRows = 27;
+
+    /// <summary>一格的固定高度，与 XAML 里按钮的 <c>Height</c> 一致（网页端 1.4em 落在 ~18）。</summary>
+    private const double RowHeight = 18;
+
     /// <summary>一列至少要能露出三行才值得画；再矮就整条收起，和上一版「太矮就收」是同一条规则。</summary>
-    private const double MinStripHeight = 3 * 18;
+    private const double MinStripHeight = 3 * RowHeight;
 
     /// <summary># then A–Z: what the bar writes when nobody supplied a prefix list.</summary>
     private static readonly string[] DefaultAlphabet = ["#", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"];
@@ -41,7 +51,12 @@ public sealed partial class AlphaBar : UserControl
         XYFocusKeyboardNavigation = XYFocusKeyboardNavigationMode.Enabled
     };
 
+    /// <summary>服务器给的那一列，已经截到 <see cref="MaxRows"/>。</summary>
     private IReadOnlyList<string> _letters = DefaultAlphabet;
+
+    /// <summary>这一列此刻真画出来的那几格：高度不够时是 <see cref="_letters"/> 的前缀。</summary>
+    private IReadOnlyList<string> _shown = DefaultAlphabet;
+
     private string? _currentLetter;
 
     public AlphaBar()
@@ -61,7 +76,8 @@ public sealed partial class AlphaBar : UserControl
 
     /// <summary>
     /// Replaces the strip with <paramref name="letters"/>, in the order given. Null or empty restores
-    /// the #、A…Z list.
+    /// the #、A…Z list. More than 27 entries are cut to the first 27 — that is the web client's own
+    /// ceiling (see <see cref="MaxRows"/>), not a display choice.
     /// <para>
     /// Order matters: it is the grid's sort order, so the n-th button is the n-th group's first item.
     /// The caller decides what those characters are (see <c>LibraryViewModel.AlphaLetters</c>).
@@ -69,7 +85,8 @@ public sealed partial class AlphaBar : UserControl
     /// </summary>
     public void SetLetters(IReadOnlyList<string>? letters)
     {
-        var next = letters is { Count: > 0 } ? letters : DefaultAlphabet;
+        IReadOnlyList<string> next = letters is { Count: > 0 } ? letters : DefaultAlphabet;
+        if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];
         if (next.Count == _letters.Count && next.SequenceEqual(_letters, StringComparer.Ordinal)) return;
 
         _letters = [.. next];
@@ -81,7 +98,10 @@ public sealed partial class AlphaBar : UserControl
         _panel.Children.Clear();
         _buttons.Clear();
 
-        foreach (var letter in _letters)
+        var capacity = Math.Min(Capacity(), _letters.Count);
+        _shown = [.. _letters.Take(capacity)];
+
+        foreach (var letter in _shown)
         {
             // A prefix list could in principle repeat a character; two buttons for one group is a bug,
             // so the second is dropped rather than silently replacing the first in the map.
@@ -100,11 +120,26 @@ public sealed partial class AlphaBar : UserControl
             _panel.Children.Add(button);
         }
 
-        if (_letters.Count > 0 && _buttons.TryGetValue(_letters[0], out var first)) first.IsTabStop = true;
+        if (_shown.Count > 0) _buttons[_shown[0]].IsTabStop = true;
         if (_currentLetter is { } current && !_buttons.ContainsKey(current)) _currentLetter = null;
 
         ApplyButtonStyles();
+
+        // 字表换了而高度没变时不会来 SizeChanged：显示状态要在这里重新判一次（容量没变就不会再重建，
+        // 递归因此只一层）。
         UpdateState();
+    }
+
+    /// <summary>
+    /// 这一列放得下几格：从控件高度里减掉栏杆自己的外边距与内边距，按固定行高整除。
+    /// 放不下的那几格不画 —— 网页端 <c>hiddenScrollY</c> 下也是被裁掉，不是缩小或滚走。
+    /// </summary>
+    private int Capacity()
+    {
+        if (ActualHeight <= 0) return 0;
+
+        var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
+        return Math.Max(0, (int)Math.Floor((ActualHeight - chrome) / RowHeight));
     }
 
     /// <summary>
@@ -121,14 +156,20 @@ public sealed partial class AlphaBar : UserControl
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();
 
-    /// <summary>太矮就整条收起；高度够了就交给里面那一列自己滚（网页端也不缩字、不截断）。</summary>
+    /// <summary>
+    /// 太矮就整条收起；高度变了还得重排 —— 容量变了才重建按钮（几十个按钮重建很便宜，但没必要
+    /// 每次 SizeChanged 都做）。
+    /// </summary>
     private void UpdateState()
     {
-        if (_buttons.Count == 0) return;
+        if (_letters.Count == 0) return;
 
         var chrome = Rail.Margin.Top + Rail.Margin.Bottom + Rail.Padding.Top + Rail.Padding.Bottom;
-        var state = ActualHeight > 0 && ActualHeight - chrome < MinStripHeight ? "Hidden" : "Full";
-        VisualStateManager.GoToState(this, state, false);
+        var fits = ActualHeight > 0 && ActualHeight - chrome >= MinStripHeight;
+        VisualStateManager.GoToState(this, fits ? "Full" : "Hidden", false);
+        if (!fits) return;
+
+        if (Math.Min(Capacity(), _letters.Count) != _shown.Count) Build();
     }
 
     private void ApplyButtonStyles()
@@ -148,21 +189,21 @@ public sealed partial class AlphaBar : UserControl
     {
         if (sender is not Button { Content: string letter }) return;
 
-        var index = _letters.ToList().IndexOf(letter);
+        var index = _shown.ToList().IndexOf(letter);
         if (index < 0) return;
         var next = e.Key switch
         {
             VirtualKey.Up or VirtualKey.Left => index - 1,
             VirtualKey.Down or VirtualKey.Right => index + 1,
             VirtualKey.Home => 0,
-            VirtualKey.End => _letters.Count - 1,
+            VirtualKey.End => _shown.Count - 1,
             _ => index
         };
 
-        next = Math.Clamp(next, 0, _letters.Count - 1);
+        next = Math.Clamp(next, 0, _shown.Count - 1);
         if (next == index) return;
 
-        if (!_buttons.TryGetValue(_letters[next], out var target)) return;
+        if (!_buttons.TryGetValue(_shown[next], out var target)) return;
         ActivateTabStop(target);
         e.Handled = target.Focus(FocusState.Keyboard);
     }

@@ -112,13 +112,17 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("public void SetLetters(IReadOnlyList<string>? letters)", code);
             Assert.Contains("private static readonly string[] DefaultAlphabet = [\"#\", \"A\"", code);
 
-            // 网页端 alphapicker.js 给竖排那一行加了 `scrollY hiddenScrollY`：不缩字、不截断，整列自己滚。
-            // 上一版按条目数压字号，六十多个首字被压成 13px 一行，用户一眼看出「可选项比网页端多那么多」。
+            // 上限 27 格、放不下就裁、不缩不滚 —— 三条都对着 alphapicker.js 的原文：
+            // `setPrefixes` 第一句 `27 < prefixes.length && (prefixes.length = 27)`；竖排那一行的
+            // `hiddenScrollY` 把纵向滚动关掉（2026-12-11 用户实测「网页端滚不了」）。上一版既压过字号
+            // 又套过可滚的 ScrollViewer，都是望文生义：类名里有 scrollY 不等于滚得动。
             var scroller = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Scroller");
-            Assert.Equal("Hidden", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
-            Assert.Equal("Enabled", (string?)scroller.Attribute("VerticalScrollMode"));
-            Assert.Contains("private const double MinStripHeight = 3 * 18;", code);
-            Assert.DoesNotContain("_shown = [.. _letters.Take(capacity)]", code);
+            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollMode"));
+            Assert.Equal("Disabled", (string?)scroller.Attribute("VerticalScrollBarVisibility"));
+            Assert.Contains("private const int MaxRows = 27;", code);
+            Assert.Contains("if (next.Count > MaxRows) next = [.. next.Take(MaxRows)];", code);
+            Assert.Contains("private const double MinStripHeight = 3 * RowHeight;", code);
+            Assert.Contains("_shown = [.. _letters.Take(capacity)];", code);
 
             // 这一列的内容由视图模型决定（Emby 上是 /Items/Prefixes 的首字），页面只负责转交。
             var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
@@ -127,6 +131,29 @@ internal static class AlphaLaneLayoutTests
             var page = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
             Assert.Contains("if (e.PropertyName == nameof(LibraryViewModel.AlphaLetters)) Alpha.SetLetters(ViewModel.AlphaLetters);", page);
             Assert.Contains("Alpha.SetLetters(ViewModel.AlphaLetters);\n        NavigationTiming.Mark(\"attach-end\");", page);
+        });
+
+        Test("切排序再切回标题：字表原样留着，不回落成 # A…Z", () =>
+        {
+            // 2026-12-11 用户实测：选了别的排序再切回标题，这一列变回 # A B C…。原因是清空与「暂时不画」
+            // 共用一条分支 —— 字表被抹成空，指纹却留着，切回来时指纹相同、不再问服务器，SetLetters 就
+            // 落到了它自己的 A–Z 兜底。这条钉的是两件事：平台分支才清空（并连指纹一起清），
+            // 「栏此刻不该出现」只 return。
+            var viewModel = Read("src/Momoka.Shell/ViewModels/LibraryViewModel.cs");
+            var start = viewModel.IndexOf("private void RefreshAlphaLetters()", StringComparison.Ordinal);
+            var end = viewModel.IndexOf("private static string AlphaKeyOf", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start, "找不到 RefreshAlphaLetters 的主体");
+
+            var body = viewModel[start..end];
+            Assert.Equal(1, body.Split("PublishAlphaLetters([])").Length - 1);
+            Assert.Contains("_alphaKey = null;", body);
+            Assert.Contains(
+                "if (AlphaVisibility != Visibility.Visible || _scope is not { IsAvailable: true } scope\n"
+                + "            || BuildQuery(0) is not { } source)\n"
+                + "        {\n"
+                + "            return;\n"
+                + "        }",
+                body);
         });
     }
 
