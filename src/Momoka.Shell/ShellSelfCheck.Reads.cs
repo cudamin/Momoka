@@ -324,6 +324,7 @@ internal static partial class ShellSelfCheck
                 || library.ViewModel.Fields.Contains(LibraryField.Overview) ? 18 : 0),
             library.AlphaShown,
             library.AlphaClearance(),
+            library.Landing,
             library.ArtworkCensus,
             library.ContainerHalo());
     }

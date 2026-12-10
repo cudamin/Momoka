@@ -63,9 +63,13 @@ internal static class AlphaLaneLayoutTests
         {
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
             Assert.Contains("ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn", source);
+            // 量的是栏杆，不是那个撑满整行的透明外壳 —— 外壳原点在结果区左端，会量出一个假的负数。
+            Assert.Contains("var (left, _) = Alpha.RailBounds(this);", source);
 
             var bar = Read("src/Momoka.Shell/Views/AlphaBar.xaml.cs");
             Assert.Contains("internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;", bar);
+            Assert.Contains("internal (double Left, double Right) RailBounds(FrameworkElement ancestor)", bar);
+            Assert.Contains("Rail.TransformToVisual(ancestor).TransformPoint", bar);
         });
     }
 

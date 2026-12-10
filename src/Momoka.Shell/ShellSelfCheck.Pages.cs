@@ -278,7 +278,7 @@ internal static partial class ShellSelfCheck
         var clearance = library.AlphaClearance;
         var laneOk = !clearance.Applicable || clearance.Clearance >= -0.5;
         var laneText = clearance.Applicable
-            ? $"栏与滚动面的余量 {clearance.Clearance:0.#}"
+            ? $"栏与最右封面的余量 {clearance.Clearance:0.#}（{library.AlphaLanding}）"
             : "栏没画出来，横向余量不适用";
         check("媒体库视图与字母条", library.AlphaShown == alphaWanted && laneOk,
             $"视图「{library.View}」、字母条{(library.AlphaShown ? "显示" : "收起")}（名称序 {library.Cards} 张 → 应{(alphaWanted ? "显示" : "收起")}）；{laneText}");

@@ -560,16 +560,30 @@ public sealed partial class LibraryPage : Page, IShellContent
         CardWall.UpdateLayout();
 
         var origin = new Windows.Foundation.Point(0, 0);
-        var left = Alpha.TransformToVisual(this).TransformPoint(origin).X;
+        // 量栏杆，不是 AlphaBar 这个撑满整行的透明外壳：它的原点在结果区左端，会量出一个假的负数。
+        var (left, _) = Alpha.RailBounds(this);
 
-        var right = double.NegativeInfinity;
+        var wallLeft = CardWall.TransformToVisual(this).TransformPoint(origin).X;
+        var wallWidth = CardWall.ActualWidth;
+        var right = -double.MaxValue;
+        var counted = 0;
         foreach (var card in DescendantsOf(CardWall).OfType<PosterCard>())
-            right = Math.Max(right, card.TransformToVisual(this).TransformPoint(origin).X + card.ActualWidth);
-        if (right is double.NegativeInfinity)
-            right = CardWall.TransformToVisual(this).TransformPoint(origin).X + CardWall.ActualWidth - CardWall.Padding.Right;
+        {
+            var x = card.TransformToVisual(this).TransformPoint(origin).X;
+            // ItemsView 的回收池会把用不上的容器停在视口之外：那几张不能当成「铺到栏底下」。
+            if (x < wallLeft - 1 || x > wallLeft + wallWidth + 1) continue;
+            counted++;
+            right = Math.Max(right, x + card.ActualWidth);
+        }
 
+        if (counted == 0) right = wallLeft + wallWidth - CardWall.Padding.Right;
+
+        Landing = $"栏杆 {left:0.#}、最右封面 {right:0.#}（{counted} 张）、墙 {wallWidth:0.#}、让位 {CardWall.Padding.Right:0.#}";
         return (true, left - right);
     }
+
+    /// <summary>上一次 <see cref="AlphaClearance"/> 量到的原始读数，探针与自检把它带进失败信息。</summary>
+    internal string Landing { get; private set; } = "";
 
     /// <summary>视觉树里所有这种东西，按从外到里的顺序。</summary>
     private static IEnumerable<DependencyObject> DescendantsOf(DependencyObject node)

@@ -88,10 +88,9 @@ internal sealed partial class ShellNavigationProbe
             // 右边多让出栏那一条 —— 量最靠右的封面与栏左沿的余量，退回复盖层就会变负。放在字母按钮那
             // 一步之前，免得这一条被该用例既有的滚动失败盖住。
             var lane = page.AlphaClearance();
+            Momoka.Diagnostics.Log.Info("外壳探针", $"字母条让位：{(lane.Applicable ? $"{lane.Clearance:0.#}" : "不适用")}；{page.Landing}");
             Require(lane.Applicable && lane.Clearance >= -0.5,
-                $"字母条压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}" : "栏没画出来，量不到")}");
-            Momoka.Diagnostics.Log.Info("外壳探针",
-                $"字母条让位：{(lane.Applicable ? $"{lane.Clearance:0.#}" : "不适用")}（最右封面到栏左沿）");
+                $"字母条压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}，{page.Landing}" : "栏没画出来，量不到")}");
             evidence.Add(new { AlphaClearance = lane.Clearance });
             var jump = await view.JumpToAsync("B");
             Require(jump is { Index: 3, Letter: "B" } && server.AlphabetReads == 1,

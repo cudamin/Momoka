@@ -161,4 +161,15 @@ public sealed partial class AlphaBar : UserControl
     /// 因为窗口太矮收起来了」是两件事：前者看 <see cref="UIElement.Visibility"/>，后者是这里。
     /// </summary>
     internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// 栏杆在给定祖先坐标系里的左右沿。**不能拿这个控件的原点顶替**：它自己撑满整条行，原点在结果区
+    /// 左端，真正画出来的那条栏杆右对齐在里面（库页比的是封面与栏杆，不是这个透明外壳）。
+    /// </summary>
+    internal (double Left, double Right) RailBounds(FrameworkElement ancestor)
+    {
+        if (!Drawn || ancestor is null) return (0, 0);
+        var point = Rail.TransformToVisual(ancestor).TransformPoint(new Windows.Foundation.Point(0, 0));
+        return (point.X, point.X + Rail.ActualWidth);
+    }
 }
