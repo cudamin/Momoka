@@ -82,7 +82,7 @@ git diff --check
 以及 Starting 的 `IsRedirected` / WinUI WebView2 的事件签名。事件重叠与 hash 不产生新 Starting 的行为
 另核 Microsoft 官方 navigation-events 文档。没有依赖机器上更高版本 Runtime 的 metadata。
 
-目标覆盖：A/B 完成两种顺序、旧失败/成功、真实 B 失败/取消、三路由、Starting 回来前的请求间隙、
+目标覆盖：A/B 完成两种顺序、旧失败/成功、真实 B 失败/取消、完整浏览器/渲染进程失败收尾、三路由、Starting 回来前的请求间隙、
 UInt64 ID、当前成功清 notice、Refresh/Release/源撤销/默认源与指定源、新 page 重开、同文档 inline/hash、
 inline 整页回退、脚本新文档/渲染等待与旧 async 回调、Sample 成功/异常/queue 和 watchdog 当前性。
 真实引擎实际事件顺序/取消概率、页面像素/焦点/DOM/render、完整 Attach/启动、真实管理页面均未验证；

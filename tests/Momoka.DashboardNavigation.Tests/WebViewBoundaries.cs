@@ -20,6 +20,26 @@ public sealed class CoreWebView2NavigationCompletedEventArgs(ulong id, bool succ
 
 public enum CoreWebView2WebErrorStatus { Unknown, OperationCanceled, Timeout, HostNameNotResolved }
 
+public enum CoreWebView2ProcessFailedKind
+{
+    BrowserProcessExited, RenderProcessExited, RenderProcessUnresponsive, FrameRenderProcessExited,
+    UtilityProcessExited, SandboxHelperProcessExited, GpuProcessExited, PpapiPluginProcessExited,
+    PpapiBrokerProcessExited, UnknownProcessExited
+}
+
+public enum CoreWebView2ProcessFailedReason
+{
+    Unexpected, Unresponsive, Terminated, Crashed, LaunchFailed, OutOfMemory, ProfileDeleted
+}
+
+public sealed class CoreWebView2ProcessFailedEventArgs(
+    CoreWebView2ProcessFailedKind kind, int exitCode, CoreWebView2ProcessFailedReason reason)
+{
+    public CoreWebView2ProcessFailedKind ProcessFailedKind { get; } = kind;
+    public int ExitCode { get; } = exitCode;
+    public CoreWebView2ProcessFailedReason Reason { get; } = reason;
+}
+
 public sealed class CoreWebView2NewWindowRequestedEventArgs
 {
     public bool Handled { get; set; }
@@ -68,6 +88,7 @@ public sealed class CoreWebView2
     private Action<CoreWebView2, CoreWebView2NewWindowRequestedEventArgs>? _newWindow;
     private Action<CoreWebView2, CoreWebView2WebMessageReceivedEventArgs>? _message;
     private Action<object?, CoreWebView2ContextMenuRequestedEventArgs>? _contextMenu;
+    private Action<CoreWebView2, CoreWebView2ProcessFailedEventArgs>? _processFailed;
     private WebControl? _owner;
     internal ulong NextId { get; set; } = 1;
     internal bool AutoStart { get; set; } = true;
@@ -102,6 +123,17 @@ public sealed class CoreWebView2
         add => _contextMenu += value;
         remove => _contextMenu -= value;
     }
+
+    internal int ProcessFailedSubscribers => _processFailed?.GetInvocationList().Length ?? 0;
+    public event Action<CoreWebView2, CoreWebView2ProcessFailedEventArgs> ProcessFailed
+    {
+        add => _processFailed += value;
+        remove => _processFailed -= value;
+    }
+
+    internal void EmitProcessFailed(CoreWebView2ProcessFailedKind kind, int exitCode = 0,
+        CoreWebView2ProcessFailedReason reason = CoreWebView2ProcessFailedReason.Crashed) =>
+        _processFailed?.Invoke(this, new(kind, exitCode, reason));
 
     internal void EmitMessage(string source, string message) =>
         _message?.Invoke(this, new CoreWebView2WebMessageReceivedEventArgs(source, message));
@@ -161,6 +193,13 @@ public sealed class CoreWebView2
     }
 
     internal void EmitNewWindow() => _newWindow?.Invoke(this, new());
+}
+
+// The real Shell sees Windows.Foundation.IAsyncOperation<T> here; the in-memory boundary only
+// needs the AsTask() shape the page's timeout wrapper calls.
+internal static class TaskBoundaryExtensions
+{
+    internal static Task<T> AsTask<T>(this Task<T> task) => task;
 }
 
 internal sealed record NavigationCall(ulong Id, string Uri);

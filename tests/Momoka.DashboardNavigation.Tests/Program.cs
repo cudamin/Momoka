@@ -38,7 +38,29 @@ internal static class Program
             Assert.Equal(1, f.Page.FixtureWeb.StartingSubscribers);
             Assert.Equal(1, f.Page.FixtureWeb.CompletedSubscribers);
             Assert.Equal(1, f.Core.NewWindowSubscribers);
+            Assert.Equal(1, f.Core.ProcessFailedSubscribers);
             Assert.True(f.Page.FixtureContentEnabled);
+        });
+        Case("浏览器进程失败时收尾并提示可恢复入口", (_, f) =>
+        {
+            f.Core.Complete(f.Route("dashboard"));
+            f.Core.EmitProcessFailed(CoreWebView2ProcessFailedKind.RenderProcessExited, 5);
+            Assert.Equal("内嵌浏览器的渲染进程崩溃了", f.Page.Summary.Error);
+            Assert.True(f.Page.Summary.Ready);
+            Assert.Equal(Visibility.Visible, f.Page.FixtureNoticeVisibility);
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureWeb.Visibility);
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureLoadingVisibility);
+            Assert.Contains("内嵌浏览器的渲染进程崩溃了", f.Page.FixtureNotice);
+            Assert.Contains("用浏览器打开", f.Page.FixtureNotice);
+        });
+        Case("浏览器进程退出按整进程失败提示", (_, f) =>
+        {
+            f.Core.Complete(f.Route("dashboard"));
+            f.Core.EmitProcessFailed(CoreWebView2ProcessFailedKind.BrowserProcessExited, 5);
+            Assert.Equal("内嵌浏览器进程退出了", f.Page.Summary.Error);
+            Assert.Equal(Visibility.Visible, f.Page.FixtureNoticeVisibility);
+            Assert.Equal(Visibility.Collapsed, f.Page.FixtureWeb.Visibility);
+            Assert.True(f.Page.Summary.Ready);
         });
         Case("首次 Attach 前进入网页加载态", (_, f) =>
         {
