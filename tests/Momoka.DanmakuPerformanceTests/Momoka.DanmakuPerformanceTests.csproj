@@ -12,6 +12,7 @@
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
         <Compile Include="..\Momoka.Tests\DanmakuTests.cs" Link="DanmakuTests.cs" />
         <Compile Include="..\..\src\Momoka.Shell\DanmakuMotionProbe.cs" Link="DanmakuMotionProbe.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\PlayerMotionProbe.Danmaku.cs" Link="PlayerMotionProbe.Danmaku.cs" />
         <Compile Include="$(IntermediateOutputPath)PlayerViewModel.Danmaku.Load.g.cs" />
     </ItemGroup>
     <Target Name="ExtractDanmakuLoadOwnership" BeforeTargets="BeforeCompile"

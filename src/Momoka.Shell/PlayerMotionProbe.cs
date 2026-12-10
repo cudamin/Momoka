@@ -1139,6 +1139,58 @@ internal static class PlayerMotionProbe
                 Require(!page.PlayerVisible && shell.SignInVisible && !surface.IsRetained,
                     "后端拆除和迟到的退出通知不会重新盖住浏览页");
             }
+            Write("阶段：匿名弹幕实际全屏交接");
+            var danmakuSettings = services.GetRequiredService<AppSettings>().Danmaku;
+            var originalEnabled = danmakuSettings.Enabled;
+            var originalShown = danmakuSettings.Show;
+            var originalAutoMatch = danmakuSettings.AutoMatch;
+            try
+            {
+                danmakuSettings.Enabled = true;
+                danmakuSettings.Show = true;
+                danmakuSettings.AutoMatch = false;
+                var fixtureRoot = new DirectoryInfo(AppContext.BaseDirectory);
+                while (fixtureRoot is not null && !File.Exists(Path.Combine(fixtureRoot.FullName, "Momoka.sln")))
+                    fixtureRoot = fixtureRoot.Parent;
+                if (fixtureRoot is null) throw new InvalidOperationException("弹幕交接素材必须位于当前检出树内");
+                var fixture = StandalonePlaybackProbe.ValidateFixtures([
+                    "--probe-standalone-playback", Path.Combine(fixtureRoot.FullName, "tests", "fixtures", "standalone-red.mp4"),
+                    "--probe-standalone-playback-next", Path.Combine(fixtureRoot.FullName, "tests", "fixtures", "standalone-cyan.mp4")]);
+                page.ViewModel.CoverUp = true;
+                page.BeginMotionProbe(false);
+                await page.WindowChange;
+                handle = await backend.StartAsync(request with { MediaUrl = new Uri(fixture.FirstFile) }, token);
+                control = (IPlayerControl)handle;
+                await Until(() => control.Status.PictureStarted, "弹幕交接红色匿名素材首帧已上屏");
+                page.ProbePictureStarted();
+                page.ViewModel.CoverUp = false;
+                await Until(() => surface.HasPicture && surface.IsContentReady && page.MotionProbeState.CoverHidden,
+                    "弹幕交接前实际画面与加载层落定");
+                window.TopMost = true;
+                await DanmakuHandoffProbe.RunAsync(handle, options.Paths.LogDirectory, () =>
+                {
+                    var bounds = VideoFrameOverlay.ClientRect(window.Handle);
+                    var display = VideoFrameOverlay.FullscreenRect(window.Handle);
+                    return new(window.Handle.ToInt64(), bounds.Left, bounds.Top, bounds.Width, bounds.Height, display.Height,
+                        window.Fullscreen, page.FullscreenFrameVisible, page.ViewModel.DanmakuAvailable, page.ViewModel.DanmakuShown);
+                }, async (fullscreen, cancellation) =>
+                {
+                    page.SetFullscreen(fullscreen);
+                    await page.WindowChange.WaitAsync(TimeSpan.FromSeconds(6), cancellation);
+                    await Until(() => surface.IsContentReady && !page.MotionProbeState.Animating,
+                        "匿名弹幕全屏事务缓冲和动效完成");
+                }, Write, token);
+                await page.ReturnToBrowseBeforeStopAsync();
+                await handle.StopAsync();
+                await handle.DisposeAsync();
+                handle = null;
+            }
+            finally
+            {
+                danmakuSettings.Enabled = originalEnabled;
+                danmakuSettings.Show = originalShown;
+                danmakuSettings.AutoMatch = originalAutoMatch;
+            }
             ExitCode = 0;
             Write("结果：自动断言通过；非阻断诊断见上文");
 

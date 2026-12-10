@@ -707,9 +707,8 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 await related.ReloadAsync();
-                await UntilAsync(() => related.People.Count == 12 && related.People.All(card => card.ImagePending)
-                    && Volatile.Read(ref server.PersonImageRequestCount) == 12
-                    && Volatile.Read(ref server.GatedPortraitRequestCount) == 12);
+                await UntilAsync(() => PortraitProbeReady(related.People.Count, related.People.All(card => card.ImagePending),
+                    Volatile.Read(ref server.PersonImageRequestCount), Volatile.Read(ref server.GatedPortraitRequestCount)));
                 Get<ShelfStrip>(page, "MediaPeople").StartBringIntoView();
                 await LayoutAsync(page);
                 var waiting = Descendants(Get<ShelfStrip>(page, "MediaPeople")).OfType<Shimmer>()
@@ -740,6 +739,13 @@ internal sealed partial class ShellNavigationProbe
             }
         }
     }
+
+    /// <summary>
+    /// 流光就绪判据：十二张封面都在等，且生产图片服务的每一路在飞请求都已被夹具扣住。
+    /// 生产并发上限是四路（2026-12-10 实测），不能要求十二路同时在飞 —— 那是一条永远等不到的判据。
+    /// </summary>
+    private static bool PortraitProbeReady(int count, bool allPending, int requests, int gated) =>
+        count == 12 && allPending && requests is >= 1 and <= 12 && requests == gated;
 
     /// <summary>
     /// 电影订阅详情（用户令 2026-10-12：「删掉红框框出来的地方，还有上方那条什么都没有、纯占位置的」）。

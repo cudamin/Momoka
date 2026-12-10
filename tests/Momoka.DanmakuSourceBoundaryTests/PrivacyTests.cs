@@ -94,23 +94,22 @@ internal static class PrivacyTests
             ContainsAll(guide, "父剧名同样用于官方标题候选", "按顺序读取，直到找到有弹幕的库",
                 "第一季拒绝明确标为其他季的候选", "候选不完整时不自动选取",
                 "普通视频、音乐视频、预告片与音频", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕");
-            foreach (var directory in new[] { ".agents", ".claude" })
-            {
-                var skill = File.ReadAllText(Path.Combine(Root(), directory, "skills/momoka-danmaku/SKILL.md"));
-                ContainsAll(skill, "电影，或第 1 季及以后且集号为正的剧集单集",
-                    "普通视频、音乐视频、预告片、音频和其他类型不发自动请求",
-                    "完整目录", "只用完整结果",
-                    "MatchAsync` 的 POST 不走 GET 缓存", "最多 16 份 JSON",
-                    "DanmakuComments.Combine");
-                if (directory == ".claude")
-                    Assert.Contains("续季候选须有明确集号", skill);
-                var danmuApi = File.ReadAllText(Path.Combine(Root(), directory,
-                    "skills/momoka-danmaku/references/danmu-api.md"));
-                ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选");
-                var protocol = File.ReadAllText(Path.Combine(Root(), directory,
-                    "skills/momoka-danmaku/references/protocol.md"));
-                ContainsAll(protocol, "结果完整、查询无错", "全剧目录", "结果不完整时不自动选取");
-            }
+            // 2026-12-10：`.agents/skills` 的分叉副本已删除，技能文档只认 `.claude/skills` 这一份。
+            Assert.False(Directory.Exists(Path.Combine(Root(), ".agents", "skills")),
+                "技能文档出现第二份副本：`.claude/skills` 才是唯一来源");
+            var skill = File.ReadAllText(Path.Combine(Root(), ".claude", "skills/momoka-danmaku/SKILL.md"));
+            ContainsAll(skill, "电影，或第 1 季及以后且集号为正的剧集单集",
+                "普通视频、音乐视频、预告片、音频和其他类型不发自动请求",
+                "完整目录", "只用完整结果",
+                "MatchAsync` 的 POST 不走 GET 缓存", "最多 16 份 JSON",
+                "DanmakuComments.Combine");
+            Assert.Contains("续季候选须有明确集号", skill);
+            var danmuApi = File.ReadAllText(Path.Combine(Root(),
+                ".claude", "skills/momoka-danmaku/references/danmu-api.md"));
+            ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选");
+            var protocol = File.ReadAllText(Path.Combine(Root(),
+                ".claude", "skills/momoka-danmaku/references/protocol.md"));
+            ContainsAll(protocol, "结果完整、查询无错", "全剧目录", "结果不完整时不自动选取");
             var implementationSkill = File.ReadAllText(Path.Combine(Root(), ".claude/skills/momoka-danmaku/SKILL.md"));
             ContainsAll(implementationSkill, "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
         });

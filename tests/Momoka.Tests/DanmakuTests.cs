@@ -694,21 +694,18 @@ internal static class DanmakuTests
         Test("弹幕说明涵盖全剧目录、跨平台零条恢复、回执与手动入口", () =>
         {
             var root = RepositoryRoot();
-            foreach (var skillDirectory in new[] { ".claude", ".agents" })
-            {
-                var skillPath = Path.Combine(root, skillDirectory, "skills", "momoka-danmaku", "SKILL.md");
-                var skill = File.ReadAllText(skillPath);
-                Assert.Contains("SameWork` 先核对显式季标记，再清理括号标签", skill);
-                Assert.Contains("全剧目录", skill);
-                Assert.Contains("明确集号", skill);
-                Assert.Contains("零条图层回执", skill);
-                if (skillDirectory == ".claude")
-                {
-                    Assert.Contains("候选年份优先取作品标题括号内的年份", skill);
-                    Assert.Contains("季条目正式标题可确认未写季号的续季候选", skill);
-                    Assert.Contains("候选显式写出错误季号时必须拒绝", skill);
-                }
-            }
+            // 2026-12-10：`.agents/skills` 的分叉副本已删除，技能文档只认 `.claude/skills` 这一份。
+            Assert.False(Directory.Exists(Path.Combine(root, ".agents", "skills")),
+                "技能文档出现第二份副本：`.claude/skills` 才是唯一来源");
+            var skillPath = Path.Combine(root, ".claude", "skills", "momoka-danmaku", "SKILL.md");
+            var skill = File.ReadAllText(skillPath);
+            Assert.Contains("SameWork` 先核对显式季标记，再清理括号标签", skill);
+            Assert.Contains("全剧目录", skill);
+            Assert.Contains("明确集号", skill);
+            Assert.Contains("零条图层回执", skill);
+            Assert.Contains("候选年份优先取作品标题括号内的年份", skill);
+            Assert.Contains("季条目正式标题可确认未写季号的续季候选", skill);
+            Assert.Contains("候选显式写出错误季号时必须拒绝", skill);
 
             var featureDocs = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
             Assert.True(featureDocs.Contains("候选明确写了错误季号时仍会拒绝", StringComparison.Ordinal));

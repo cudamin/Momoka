@@ -369,6 +369,69 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterRelatedLoading(Assembly shell, string root)
     {
+        var probeReady = shell.GetType("Momoka.Shell.ShellNavigationProbe", true)!.GetMethod("PortraitProbeReady",
+            BindingFlags.Static | BindingFlags.NonPublic)
+            ?? throw new AssertionException("缺少实际头像流光探针就绪判据");
+        bool Ready(int count, bool allPending, int requests, int gated) =>
+            (bool)probeReady.Invoke(null, [count, allPending, requests, gated])!;
+        Test("MP 头像流光探针：排队卡片与在飞请求均等待，拒绝空请求和漏扣请求", () =>
+        {
+            Assert.False(Ready(12, true, 0, 0));
+            Assert.True(Ready(12, true, 1, 1));
+            Assert.True(Ready(12, true, 4, 4));
+            Assert.True(Ready(12, true, 12, 12));
+            Assert.False(Ready(11, true, 4, 4));
+            Assert.False(Ready(12, false, 4, 4));
+            Assert.False(Ready(12, true, 4, 3));
+            Assert.False(Ready(12, true, 4, 5));
+            Assert.False(Ready(12, true, 13, 13));
+        });
+        Test("MP 头像流光探针：真实四并发服务的十二张图能到达就绪并在放闸后全部结束", () =>
+        {
+            using var transport = new StubTransport();
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fourRequests = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requests = 0;
+            var gated = 0;
+            transport.AnswerBytes("system/cache/image", [1, 2, 3]).WhenAsync("system/cache/image", token =>
+            {
+                Interlocked.Increment(ref requests);
+                if (Interlocked.Increment(ref gated) == 4) fourRequests.TrySetResult();
+                return release.Task.WaitAsync(token);
+            });
+            using var client = new MoviePilotClient(transport);
+            var settings = new AppSettings();
+            settings.MoviePilot.Enabled = true;
+            settings.MoviePilot.Url = "https://moviepilot.invalid:3001/";
+            settings.MoviePilot.Username = "anonymous";
+            settings.MoviePilot.ProtectedPassword = "fixture-password";
+            using var service = new MoviePilotService(client, new MoviePilotCredentials(PassthroughSecretProtector.Instance), settings);
+            var fetch = service.CaptureImageFetcher();
+            var pending = new bool[12];
+            var images = Enumerable.Range(0, 12).Select(ReadAsync).ToArray();
+            try
+            {
+                fourRequests.Task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+                Assert.Equal(4, Volatile.Read(ref requests), "持闸时其余八张保留在生产队列");
+                Assert.True(Ready(pending.Length, pending.All(value => value), Volatile.Read(ref requests), Volatile.Read(ref gated)),
+                    "十二张都在等待时，四张在飞与八张排队即可检查可见封面的流光");
+                Assert.True(images.All(image => !image.IsCompleted));
+            }
+            finally
+            {
+                release.TrySetResult();
+                Task.WhenAll(images).WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult();
+            }
+            Assert.Equal(12, Volatile.Read(ref requests));
+            Assert.True(pending.All(value => !value), "放闸后全部图像等待必须结束");
+
+            async Task ReadAsync(int index)
+            {
+                pending[index] = true;
+                try { await fetch($"https://image.invalid/person-{index}.png", default); }
+                finally { pending[index] = false; }
+            }
+        });
         Test("MP 详情：演职员、相关推荐、相似作品与剧集组在订阅列表读完前并行发出", () =>
         {
             using var fixture = new MediaFixture(shell, series: true);
