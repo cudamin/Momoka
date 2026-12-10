@@ -435,9 +435,9 @@ try {
       assert.equal(metrics.listBackground, 'rgba(0, 0, 0, 0)', 'The nested list uses its section surface');
       assert.equal(metrics.listBorder, '0px', 'The nested list has no second card border');
       assert.equal(metrics.listPadding, '0px', 'Inline server markup does not add a second card inset');
-      assert.notEqual(metrics.infoBackground, metrics.cardBackground,
-        'An update/restart notice retains its information-state surface');
-      assert.equal(metrics.infoRadius, '8px', 'An inline notice keeps its own compact shape');
+      assert.equal(metrics.infoBackground, 'rgba(0, 0, 0, 0)',
+        'An update/restart notice no longer draws another card surface');
+      assert.equal(metrics.infoRadius, '0px', 'An inline notice keeps the page layout without a card shape');
       assertColor(metrics.standaloneBackground, '255,255,255', 0.051,
         'Lists outside dashboard cards retain their shared-card appearance');
       assert.equal(metrics.standaloneRadius, '16px', 'Standalone lists retain their shared card radius');
