@@ -4,6 +4,8 @@
 - Release x64 编译 0 警告、0 错误。用 `tools/run-regressions.ps1 -Suite` 运行 BrowsePresentation 35/35、NavigationState 11/11、SidebarPreview 59/59、PageContract 495/495、Architecture 7/7。
 - `tools/probe-gate.ps1 -Section performance` 在 Windows 主屏，用真实侧栏控件依次选择两个匿名影视库。甲库列表响应挂起时已显示甲库页，切到乙库后甲库请求被取消，放回迟到响应后乙库的标题、侧栏选中和列表正确。Windows 10.0.26300、1280×800 夹具窗口中单次同机对照，从导航开始到淡入启动约 249→62 ms，从导航开始到首帧约 250→148 ms。改动前该用例因列表读取早于首帧失败，改动后通过。对照位于 `artifacts/probes/sidebar-library-before` 和 `artifacts/probes/sidebar-library-after`。归档分析 11/13，普通库深返回和普通根缓存返回两项在改动前后均超时，新增红 0，见 `artifacts/probes/sidebar-library-verified/summary.json`。
 - `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '侧栏切库'` 验证通过。回读桌面「侧栏切库」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`。原生对照使用本树 Release 构建，实服切库和桌面体验件的单独实窗未验。
+- 追加 `309cffd` 移除影视库和音乐库的顶部加载条。影视库卡片视图等首批列表时先显示一排占位，列表回来后换成真实卡片，图片未到的卡片继续扫光。关闭动画时占位保持静态。
+- 本次 Release x64 编译 0 警告、0 错误。用 `tools/run-regressions.ps1 -Suite` 运行 PageContract 496/496、LibraryHeader 21/21、BrowsePresentation 35/35、UiMotion 153/153。顶部条用例在改动前识别出失败。主屏 `tools/probe-gate.ps1 -Section performance` 的侧栏用例通过，挂起列表时读到 6 张占位，独立挂起图片时真实封面流光已启用，图片到达后停止。分区 11/13，两项既有返回问题继续开放，新增失败 0。报告在 `artifacts/probes/sidebar-library-cover-shimmer`。同名桌面体验快捷方式已刷新。真实服务器的图片请求耗时待测。
 
 ## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
 
