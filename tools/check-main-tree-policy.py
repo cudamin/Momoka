@@ -162,6 +162,11 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
     },
     RULE_RELEASE: {
+        "无人值守执行": (
+            ("日常维护", "销账", "日志", "打包和发布", "无需等待用户确认", "本轮授权"),
+            ("AI 自行决定执行中的技术取舍", "修复", "复验", "继续下一步"),
+            ("只记录受阻事项", "完成其余独立步骤", "最终汇报", "恢复入口"),
+        ),
         "发布状态与销账": (
             ("第二、三段各用一位", "满十向前进位", "`0.1.9 → 0.2.0`", "Directory.Build.props", "UpdateTests",
              "实际程序集", "清单身份", "store-identity.json", "自包含与框架依赖"),
@@ -246,11 +251,15 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("docs/开发与验证.md#单独生成商店包", "verified", "MSIX path and SHA-256"),
         ),
         "Resume candidate promotion": (
-            ("promotion.json", "before moving", "relative paths and SHA-256", "previous-*", "publish lock"),
+            ("promotion.json", "before moving", "relative paths and SHA-256", "previous-*", "publish lock", "shortcut name"),
             ("official directory matches the verified candidate", "shortcut", "ledger"),
             ("candidate still matches", "previous official", "promote-publish.ps1"),
             ("official directory is missing", "one new backup", "restore", "Assert-PublishProcessesStopped"),
             ("conflicting directory", "preserve", "rebuild and verify"),
+        ),
+        "Assemble and verify the distributables": (
+            ("Before the first remote write", "already authorized channel and actions", "previous Latest tag",
+             "expected asset names and SHA-256", "compare the remote commit", "complete missing steps"),
         ),
     },
 }
@@ -301,6 +310,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     RELEASE: (
         (RULE_COLLAB, "git-与协作"),
+        (RULE_RELEASE, "无人值守执行"),
         (POLICY, "每次修改的测试与交付"),
         (RULE_VERIFY, "四道闸门与日常交付"),
         (RULE_VERIFY, "资源占用与等待"),
@@ -348,10 +358,12 @@ REQUIRED = {
                   "When consulting a Gallery sample", "when copying code"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
-          "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致"),
+          "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致",
+          "`Directory.Build.props` 的发行号与已验版本一致"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
-    RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs"),
+    RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs",
+              "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Decide independently which findings warrant a fix", "Make those fixes directly",
@@ -537,6 +549,10 @@ def validate(texts: dict[str, str]) -> None:
     if len(agents_non_empty) > 15:
         raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
 
+    release_intro = prose[RELEASE].partition("# Momoka packaging and release\n")[2].split("\n## ", 1)[0]
+    if "docs/rules/发布与依赖.md#无人值守执行)" not in release_intro:
+        raise ValueError("unattended execution must apply to every release skill entry")
+
     ledger_lines = [line for line in prose[LEDGER].splitlines() if line.strip()]
     if not ledger_lines or ledger_lines[0] != "# 待交付批次台账":
         raise ValueError("pending-delivery ledger must start with '# 待交付批次台账'")
@@ -610,6 +626,9 @@ def self_test(texts: dict[str, str]) -> int:
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
     release_sections = sections(prose_lines(texts[RELEASE]))
+    unattended = next(line for line in texts[RELEASE].splitlines() if "docs/rules/发布与依赖.md#无人值守执行)" in line)
+    daily_only = texts[RELEASE].replace(unattended, "").replace("## 日常维护\n", f"## 日常维护\n\n{unattended}\n")
+    must_reject(RELEASE, texts[RELEASE], daily_only)
     for title in RELEASE_STEP_COUNTS:
         content = "\n".join(release_sections[title])
         first_two_steps = re.search(r"(?ms)^(1\. .*?)(^2\. .*?)(?=^3\. )", content)

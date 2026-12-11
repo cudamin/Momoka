@@ -10,6 +10,8 @@ description: >-
 
 Read [CLAUDE.md](../../../CLAUDE.md) from the active worktree at the start and after context compaction. Use the [current verification commands](../../../docs/开发与验证.md#现行规范先读这里), [packaging commands](../../../docs/开发与验证.md#发布与交付), and the [verification skill](../momoka-verification/SKILL.md). Open [release details](references/release-details.md) for log triage, artifact checks, and release notes. Apply the stages requested for this run. For log-only investigation, use log triage and the checks affected by any fix. For a request limited to the Microsoft Store package, use the [Store package procedure](references/release-details.md#store-package-only) and the applicable verification level.
 
+所有入口都按[无人值守执行](../../../docs/rules/发布与依赖.md#无人值守执行)办理。依据本轮已有授权做决定、修复和重试，连续完成可执行的步骤，最后汇报结果。远端操作使用已有凭据，在本次 Git/GCM 进程环境设 `GIT_TERMINAL_PROMPT=0` 和 `GCM_INTERACTIVE=0`，使用 GitHub CLI 时设 `GH_PROMPT_DISABLED=1`。
+
 ## 日常维护
 
 用户明确要求「跑日常维护」或同义操作时，依次完成以下步骤。升版、发行包、发布标签、GitHub Release 和微软商店发行按明确的发版请求办理。
@@ -45,6 +47,6 @@ After all required checks pass, [record the directory hashes before switching an
 ## Close delivery items, package, and publish
 
 1. Before packaging, close the ledger items included in the verified master target whose remaining work is complete, required checks passed, and local deliverable was checked. Apply [发布状态与销账](../../../docs/rules/发布与依赖.md#发布状态与销账). Split partially verified items and keep portions awaiting package or upload evidence open. Record the checked commit, reports, and local deliverable in [PROGRESS.md](../../../PROGRESS.md).
-2. Build and verify the [requested distributables](references/release-details.md#assemble-and-verify-the-distributables) from the verified publish directory. Tie the packaged bytes to the exact tested release commit. Close any items whose only remaining requirement was a package check that now passes. Confirm the requested publish scope and check the [GitHub release notes](references/release-details.md#write-github-release-notes) in plain Simplified Chinese before remote writes.
+2. Build and verify the [requested distributables](references/release-details.md#assemble-and-verify-the-distributables) from the verified publish directory. Tie the packaged bytes to the exact tested release commit. Close any items whose only remaining requirement was a package check that now passes. Match the channel and assets to the existing authorization and check the [GitHub release notes](references/release-details.md#write-github-release-notes) in plain Simplified Chinese before remote writes.
 3. For an authorized GitHub release, push the tested source and publish the Release at its verified tag in the selected channel. Read back remote master, the tag's commit, the exact title, the Release type, `/releases/latest`, and uploaded assets. For a stable release, hand off the Store MSIX path and SHA-256 for the user to upload.
 4. Close any items whose only remaining requirement was an upload check that now passes. Record actual upload results in [PROGRESS.md](../../../PROGRESS.md). Keep ledger and progress updates in a follow-up commit and preserve the release tag. Report in Simplified Chinese with the version and Release, commits, gate and probe results and report locations, log decisions, closed and open batches, and the absolute artifact paths and SHA-256 values.
