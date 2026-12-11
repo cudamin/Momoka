@@ -13,7 +13,7 @@ namespace Momoka.Configuration;
 /// </summary>
 public sealed class AppSettings
 {
-    public const int CurrentSchemaVersion = 29;
+    public const int CurrentSchemaVersion = 30;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
@@ -710,30 +710,30 @@ public sealed class PlaybackSettings
     public bool AutoFullscreenOnPlayback { get; set; }
 
     /// <summary>
-    /// 窗口不在前台时，单击画面直接播放/暂停（用户令 2026-11-20：「在设置中新增无论 momoka 播放页面是否为
-    /// 前台窗口，都可以直接点击播放/暂停的选项」；同日续令「不要添加到设置页面，添加到播放页面的右键菜单中」）。
+    /// 非前台窗口无法点击画面播放/暂停（用户令 2026-12-11：「按钮改名还有功能改为，非前台窗口无法点击画面
+    /// 播放/暂停，默认打开」）。开着（装机默认）时，从别的窗口回来点画面的第一下只把播放窗口带到前台，
+    /// 不播放/暂停；关着时那一下直接播放/暂停。
     /// <para>
     /// <b>入口在播放页右键菜单的「导航」组，不是设置页上的一行</b>——两条管线都从
     /// <c>PlayerMenuCatalog.Root</c> 的那一行取当前档与当前快捷键：集成模式由 <c>PlayerPage</c> 的目录构建画出
     /// 勾选行，独占模式由 <c>PlayerViewModel.PushPictureMenuAsync</c> 推给 uosc；两处写的是这一格，跨重启保留。
-    /// 2026-11-20 用户令「移到导航里」之前，这一行挂在「更多」区尾部。
     /// </para>
     /// <para>
-    /// <b>关着（装机默认）是 2026-09-23 定下的老行为：</b>从别的窗口回来，第一下点击只把播放窗口带到前台，
-    /// 要再点一下才播放/暂停 —— 判据见 <see cref="Playback.WakeClick"/>；独占模式那一份在
-    /// <c>assets/mpv-ui/scripts/uosc/main.lua</c> 的 MOMOKA[click-pause-wake]。开着时那一下「叫醒」不再被
-    /// 吃掉：第一下点击就把播放/暂停切了，窗口照常被带到前台。
+    /// 这一格是 2026-11-20「窗口不在前台时单击画面播放/暂停」的反向改写：旧开关开着才允许第一下直接切，
+    /// 新开关开着才拦下第一下。旧键由 v30 迁移按相反值搬过来，当初特意拨过旧开关的那一档继续生效；旧文件
+    /// 没有这个键时读出来就是 true（默认打开），与旧版默认拦下第一下的行为一致。
     /// </para>
     /// <para>
-    /// 缺键的旧设置文件读出来是 false，行为一个像素都不变，所以不需要迁移；恢复默认（<see cref="SettingsPreferences"/>）
-    /// 整组抄 <see cref="PlaybackSettings"/>，这一项自动跟着回关，正在播的独占窗口由
-    /// <c>ShellPrefs.ApplyActivationClick</c> 推给 uosc。
+    /// 判据见 <see cref="Playback.WakeClick"/>；独占模式那一份在
+    /// <c>assets/mpv-ui/scripts/uosc/main.lua</c> 的 MOMOKA[click-pause-wake]。恢复默认
+    /// （<see cref="SettingsPreferences"/>）整组抄 <see cref="PlaybackSettings"/>，这一项自动跟着回到打开，
+    /// 正在播的独占窗口由 <c>ShellPrefs.ApplyActivationClick</c> 推给 uosc。
     /// </para>
     /// <para>
     /// 只作用于内置播放器。外置 mpv.exe 的画面与输入都归用户自己那份配置，客户端不插手。
     /// </para>
     /// </summary>
-    public bool ActivationClickTogglesPlayback { get; set; }
+    public bool BlockInactiveClickPlayback { get; set; } = true;
 
     // 「调整窗口大小后继续播放」那一格 2026-11-08 按用户令删掉了（「在设置中删掉这个选项，固定设置为打开」）：
     // 拖边收尾从此一律替用户放开，判据只剩 Playback.ResizeFreeze.Freezes 那一半（什么时候冻）。

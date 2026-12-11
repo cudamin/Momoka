@@ -108,6 +108,8 @@ internal static class UiLanguageTests
                 Assert.Equal("Move up", UiText.Translate("上移"));
                 Assert.Equal("Move down", UiText.Translate("下移"));
                 Assert.Equal("Remove", UiText.Translate("移除"));
+                Assert.Equal("Inactive window: clicking the video cannot play / pause",
+                    UiText.Translate("非前台窗口无法点击画面播放/暂停"));
                 UiText.Language = UiLanguages.Chinese;
                 Assert.Equal("管理待播项…", UiText.Translate("管理待播项…"));
             }

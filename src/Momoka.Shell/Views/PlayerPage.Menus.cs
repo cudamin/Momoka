@@ -250,7 +250,7 @@ public sealed partial class PlayerPage
     // 2026-09-27 晚用户令「移除集成模式右下角的更多按钮」：右下那颗按钮（`MoreButton`）与控制条上它挂的
     // 那个 `MoreMenu` 一起摘掉了。**菜单本体没有跟着删** —— 着色器三档、跳过片头/片尾、自动连播、
     // 播放信息这几行只有这一处入口，删按钮不等于删功能。整棵拼装仍是「每次打开现算」（每行都显当前值）。
-    // 2026-11-20 用户令「移到导航里」后，窗口不在前台时单击画面播放/暂停从这一棵挪进了 Core 目录的
+    // 2026-11-20 用户令「移到导航里」后，非前台窗口的画面单击开关从这一棵挪进了 Core 目录的
     // 「导航」组，跟着目录一起建、一起打勾、一起显示快捷键。
     //
     // ⚠️ 这一棵挂在右键画面菜单上（见 `OnPictureMenuOpening`）：2026-09-27 晚右下角那颗「更多」按钮撤掉时，
@@ -572,7 +572,7 @@ public sealed partial class PlayerPage
                             // 拨到新档，不等下一次开菜单（填值的那次读数发生在打开时）。
                             if (picked.HostAction == PlayerMenuCatalog.ActivationClickAction
                                 && source is ToggleMenuFlyoutItem toggle)
-                                toggle.IsChecked = ViewModel.ActivationClickTogglesPlayback;
+                                toggle.IsChecked = ViewModel.BlockInactiveClickPlayback;
                         }
                     };
 

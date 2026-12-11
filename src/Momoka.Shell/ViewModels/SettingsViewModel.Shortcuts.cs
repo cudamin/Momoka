@@ -52,7 +52,7 @@ public sealed partial class SettingsViewModel
             ]),
 
         ("播放控制",
-            "音量、静音、全屏、置顶、窗口不在前台时的画面单击与播放信息。音量键只亮音量条，不叫出整套播放控件。",
+            "音量、静音、全屏、置顶、非前台窗口时的画面单击限制与播放信息。音量键只亮音量条，不叫出整套播放控件。",
             [
                 "volume-up", "volume-down", "toggle-mute",
                 "toggle-fullscreen", "toggle-pin", "toggle-background-click",

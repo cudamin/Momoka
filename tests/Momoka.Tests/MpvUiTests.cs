@@ -251,7 +251,7 @@ internal static class MpvUiTests
             Assert.Null(VideoWindowContract.Parse(["momoka-something", "x"]));
         });
 
-        // 右键菜单拨「窗口不在前台时单击画面播放/暂停」：只有 toggle 这一个值合法，别的都不知所云。
+        // 右键菜单拨「非前台窗口无法点击画面播放/暂停」：只有 toggle 这一个值合法，别的都不知所云。
         TestHarness.Test("后台单击开关消息只认 toggle", () =>
         {
             Assert.Equal(VideoWindowContract.ActivationClickToggle,
@@ -347,14 +347,14 @@ internal static class MpvUiTests
                 VideoWindowContract.SkipOffer,
                 // 左上角第二行的文件信息（宿主→uosc，方向不影响这条硬规矩）。
                 VideoWindowContract.Subline,
-                // 「窗口不在前台时单击画面播放/暂停」的开关（宿主→uosc，2026-11-20）。
+                // 「非前台窗口无法点击画面播放/暂停」的开关（宿主→uosc，2026-11-20 新增，2026-12-11 反向）。
                 VideoWindowContract.ActivationClick,
                 // 右键菜单统一（2026-09-29）添的三条：跳过档位、连播开关、播放信息 —— 「更多」那一棵
                 // 在独占模式的同款行点中回宿主的 value。
                 VideoWindowContract.SkipMode,
                 VideoWindowContract.AutoPlayNext,
                 VideoWindowContract.MediaInfo,
-                // 「窗口不在前台时单击画面播放/暂停」的菜单开关（uosc→宿主，2026-11-20）。
+                // 「非前台窗口无法点击画面播放/暂停」的菜单开关（uosc→宿主，2026-11-20 新增）。
                 VideoWindowContract.ActivationClickToggle,
                 // 2026-10-01 添的设置菜单消息：画面菜单末尾的设置行。
                 VideoWindowContract.OpenSettings,
@@ -403,12 +403,14 @@ internal static class MpvUiTests
             // 叫醒窗口的那一下不作数（用户令 2026-09-23）：判据是 mpv 的 focused，命中在兜底命中区里。
             Assert.True(main.Contains("momoka_click_pause_waking"), "点击暂停丢了：没有「叫醒窗口的那一下」这道闸");
             Assert.True(main.Contains("observe_property('focused'"), "点击暂停丢了：没有订阅 focused，叫醒那一下判不出来");
-            // 这道闸的总开关（设置 → 播放行为，2026-11-20）：宿主经 momoka-activation-click 推 '1'／'0'，
-            // uosc 收到后整个让开那道闸；缺省仍是老行为。
+            // 这道闸的总开关（播放页右键菜单「导航」组，2026-11-20 新增、2026-12-11 反向并默认打开）：宿主经
+            // momoka-activation-click 推 '1'／'0'，uosc 收到后整个让开那道闸；缺省仍是拦下第一下。
             Assert.True(main.Contains($"register_script_message('{VideoWindowContract.ActivationClick}'"),
-                "「窗口不在前台时单击画面播放/暂停」丢了：uosc 没接宿主推来的开关");
-            Assert.True(main.Contains("momoka_click_pause_direct"),
-                "「窗口不在前台时单击画面播放/暂停」丢了：叫醒闸没有开关量");
+                "「非前台窗口无法点击画面播放/暂停」丢了：uosc 没接宿主推来的开关");
+            Assert.True(main.Contains("momoka_click_pause_block_inactive"),
+                "「非前台窗口无法点击画面播放/暂停」丢了：叫醒闸没有开关量");
+            Assert.True(main.Contains("momoka_click_pause_block_inactive = true"),
+                "「非前台窗口无法点击画面播放/暂停」丢了：缺省没有拦下第一下");
             // 滚轮＝音量：兜底命中区要在 render 里登记（最低优先级，元素先命中），命令必须 no-osd。
             Assert.True(main.Contains("momoka_wheel_volume_zone"), "滚轮音量丢了：main.lua 里没有兜底命中区");
             Assert.True(main.Contains("'no-osd', 'add', 'volume'"), "滚轮音量没走 no-osd：左上角的 Volume OSD 会回来");
