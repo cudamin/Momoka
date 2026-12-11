@@ -1,3 +1,11 @@
+## 2026-12-11 媒体库封面拖窗换行
+
+- 产品提交 `6ecca12` 位于工作树 `C:/Users/89400/.codex/worktrees/b476/Momoka` 的 `codex/library-cover-resize` 分支，待合并。增、减列门槛各离原断点 16 DIP，同列时实时分摊可用宽度。大库深处仅在将要换列时读取滚动锚点，停拖后刷新图片。
+- 主屏匿名 Emby 媒体库显示 12 张海报，通过 `tools/probe-gate.ps1 -Section library -Exe <本树程序>` 改变实际客户区宽度，记录 23 次缩放后到达目标宽度的第一个渲染帧。旧版从 633 到 635 DIP 时从 3 列变 4 列，单卡从 200 缩至 146 DIP。体验版从窄侧过来保持 3 列，单卡由 200 变 201 DIP。从宽侧回来保持 4 列。连续收窄 760 至 711 DIP 时，四列封面从 178 逐步缩至 165 DIP。
+- 同一探针驱动在旧产品上 40/51 通过，在体验版上 44/51 通过。相对旧版新增失败 0，已知失败 7 项，涉及 Plex 字母跳转、详情页对齐、商店预告、Emby 与 Jellyfin 浏览、电视节目收藏卡与预告卡。两次报告及逐帧读数分别在 `artifacts/probes/library-cover-resize-baseline/` 和 `artifacts/probes/library-cover-resize-after/`。早期驱动在上一帧提交前连续调窗，第一次读数中断，保留在 `artifacts/probes/library-cover-resize-before/`。
+- Release 构建 0 警告、0 错误。以本树 x64 Release DLL 执行 `library-deep-return-fixture`，修前两个新增用例失败，修后 25/25 通过，含 619、651 DIP 附近的小数宽度和封面大小档位切换。主测试 5849/5849、页面契约 495/495、架构检查 7/7。真实账号大库深处和跨 DPI 的拖窗体验留待统一验收。
+- `tools/publish.ps1 -DesktopPreview` 生成 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，资源、许可和依赖检查通过。已核对实窗报告中的程序与程序集哈希，并回读桌面「媒体库封面缩放」快捷方式的目标及工作目录。
+
 ## 2026-12-11 热门订阅封面常态显示
 
 - 产品提交 `3f602c8` 和验收记录 `ab7dc85` 已快进合入本地 `master`。调整「热门订阅」卡片的绘制顺序，让封面和缺图图标显示在按钮底色上方。
