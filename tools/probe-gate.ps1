@@ -20,7 +20,6 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $utf8 = [Text.UTF8Encoding]::new($false)
-$script:screenActual = ''
 
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
@@ -163,19 +162,56 @@ function Get-ScreenLine([string]$RunDirectory) {
     return ([string]$line[-1].Line -replace '^.*主窗口开在第', '主窗口开在第').Trim()
 }
 
-function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng, [string]$ScreenNote) {
+function Read-ArchivedRun([string]$Directory) {
+    $path = Join-Path $Directory 'summary.json'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    $summary = Get-Content -LiteralPath $path -Raw -Encoding utf8 | ConvertFrom-Json
+    if ($summary.kind -ne 'probe-gate') { throw "不是探针门禁回执：$path" }
+    if ($summary.schemaVersion -eq 2) {
+        $json = Get-JsonPath $Directory
+        $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
+        if ((Get-FileHash -LiteralPath $json).Hash -cne $summary.reportSha256 -or
+            (Get-FileHash -LiteralPath $scope).Hash -cne $summary.scopeSha256) {
+            throw "归档报告或分区清单与运行回执不一致：$path"
+        }
+        return $summary.originalRun
+    }
+    if ($summary.schemaVersion -ne 1) { throw "不支持的探针门禁回执版本：$path" }
+
+    # 旧版 run 会记录退出码，旧版 analyze 一律留空。
+    if ($null -eq $summary.hostExitCode) { return $null }
+    return [pscustomobject]@{
+        directory = $summary.sourceDirectory
+        processId = $null
+        executable = $null
+        executableSha256 = $null
+        assemblySha256 = $null
+        exitCode = $summary.hostExitCode
+        screen = $summary.screen
+        screenActual = $summary.screenActual
+        verdict = $summary.verdict
+    }
+}
+
+function Get-ArchivedScreenLine([string]$Directory) {
+    $path = Join-Path $Directory 'screen.txt'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return Get-ScreenLine $Directory }
+    $line = Select-String -LiteralPath $path -Pattern '^实际：(主窗口开在第 .+)$' -Encoding utf8 | Select-Object -Last 1
+    if ($null -eq $line) { return '' }
+    return $line.Matches[0].Groups[1].Value
+}
+
+function Copy-Evidence([string]$RunDirectory, [string]$Archive, [bool]$CopyPng, [string]$ScreenNote, [string]$ScreenActual) {
     $json = Get-JsonPath $RunDirectory
     Copy-Item -LiteralPath $json -Destination (Join-Path $Archive 'shell-probe.json')
     $scope = Join-Path (Split-Path $json -Parent) 'shell-probe-scope.txt'
     if (Test-Path -LiteralPath $scope -PathType Leaf) {
         Copy-Item -LiteralPath $scope -Destination (Join-Path $Archive 'shell-probe-scope.txt')
     }
-    $actual = Get-ScreenLine $RunDirectory
-    $requestText = if ($ScreenNote) { $ScreenNote } else { '未指定（归档分析）' }
-    $actualText = if ($actual) { $actual } else { '本轮运行日志里没有开屏记录' }
+    $requestText = if ($ScreenNote) { $ScreenNote } else { '缺少原始运行请求记录' }
+    $actualText = if ($ScreenActual) { $ScreenActual } else { '没有开屏记录' }
     [IO.File]::WriteAllText((Join-Path $Archive 'screen.txt'),
         "请求：$requestText`n实际：$actualText`n", $utf8)
-    $script:screenActual = $actual
     $screens = @(Get-ChildItem -LiteralPath $RunDirectory -Recurse -File -Filter '*.png' -ErrorAction SilentlyContinue)
     $lines = @("共 $($screens.Count) 张截图", '原始目录：' + [IO.Path]::GetFullPath($RunDirectory))
     foreach ($screen in $screens) {
@@ -208,14 +244,25 @@ function Assert-Scope([string]$RunDirectory, [string[]]$Selected) {
 }
 
 function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selected,
-    [Nullable[int]]$HostExitCode = $null, [string]$ScreenNote, [bool]$ExpectPrimary) {
+    $OriginalRun, [string]$ScreenActual) {
+    $hostExitCode = if ($OriginalRun) { $OriginalRun.exitCode } else { $null }
+    $screenNote = if ($OriginalRun) { $OriginalRun.screen } else { '' }
+    if ($OriginalRun -and ($hostExitCode -isnot [int] -and $hostExitCode -isnot [long])) {
+        throw "探针门禁回执缺少有效的宿主退出码：$RunDirectory"
+    }
     $json = Get-JsonPath $RunDirectory
     $checks = @(Read-Checks $json)
     $failed = @($checks | Where-Object { -not $_.Passed })
     $passedCount = $checks.Count - $failed.Count
-    # Final cleanup can fail after the last JSON save. An all-green file cannot override that exit.
-    # A nonzero exit with recorded case failures may still use the explicit known-red baseline.
-    $hostFailure = $null -ne $HostExitCode -and $HostExitCode -ne 0 -and $failed.Count -eq 0
+    # 退出 1 可对应已登记的用例红项。宿主收尾失败和异常退出单独阻断。
+    $hostCheckFailed = ($failed | ForEach-Object { $_.Name }) -contains '探针宿主'
+    $hostFailure = $OriginalRun -and ($hostExitCode -notin @(0, 1) -or $hostCheckFailed -or
+        ($hostExitCode -eq 0 -and $failed.Count -gt 0) -or ($hostExitCode -eq 1 -and $failed.Count -eq 0))
+    $screenFailure = $OriginalRun -and (-not $screenNote -or $ScreenActual -notmatch
+        '^主窗口开在第 [1-9]\d* 块屏幕（共 [1-9]\d* 块，主屏）(?:，.*)?$')
+    $evidenceFailure = if (-not $OriginalRun) { '缺少带宿主退出码的原始运行回执，归档仅供排查。' }
+        elseif ($hostFailure) { "宿主退出码 $hostExitCode 或宿主失败记录与完整用例结果不符。" }
+        elseif ($screenFailure) { '原运行缺少主屏取证记录或实际位于非主屏。' }
 
     $baselineState = $null
     if ($Baseline) {
@@ -232,41 +279,44 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
     if ($baselineState) {
         $known = @($failed | Where-Object { $baselineState.Failed.ContainsKey($_.Name) })
         $newRed = @($failed | Where-Object { -not $baselineState.Failed.ContainsKey($_.Name) })
-        $fixed = @($baselineState.Failed.Keys | Where-Object { $name = $_; -not ($checks | Where-Object { $_.Name -eq $name -and -not $_.Passed }) })
+        $fixed = @($checks | Where-Object { $_.Passed -and $baselineState.Failed.ContainsKey($_.Name) } |
+            ForEach-Object { $_.Name })
         if ($Strict) { $newRed = $failed }
     } else {
         $newRed = $failed
     }
 
+    $verdict = if (-not $OriginalRun) { 'unverified' }
+        elseif ($evidenceFailure -or $newRed.Count) { 'fail' }
+        else { 'pass' }
+    if ($OriginalRun -and -not $OriginalRun.verdict) { $OriginalRun.verdict = $verdict }
+
     $archive = New-Archive $Label
-    Copy-Evidence $RunDirectory $archive ([bool]$CopyScreenshots) $ScreenNote
-
-    # 实屏证据只在主屏算数（2026-12-02 用户令）：副屏 1080 宽，1240 DIP 的宽窗会被裁掉右边。
-    if ($ExpectPrimary) {
-        if (-not $script:screenActual) { throw "本轮运行日志里没有开屏记录，不能声称在主屏取证：$RunDirectory" }
-        if ($script:screenActual -notmatch '块，主屏）') { throw "本轮没有开在主屏，实屏证据不成立：$($script:screenActual)" }
-    }
-
+    Copy-Evidence $RunDirectory $archive ([bool]$CopyScreenshots) $screenNote $ScreenActual
     $summary = [ordered]@{
-        schemaVersion = 1
+        schemaVersion = 2
         kind = 'probe-gate'
         generatedAt = [DateTime]::UtcNow.ToString('o')
         sourceDirectory = [IO.Path]::GetFullPath($RunDirectory)
         sections = @($Selected)
-        screen = $ScreenNote
-        screenActual = $script:screenActual
+        screen = $screenNote
+        screenActual = $ScreenActual
+        originalRun = $OriginalRun
+        reportSha256 = (Get-FileHash -LiteralPath (Join-Path $archive 'shell-probe.json')).Hash
+        scopeSha256 = (Get-FileHash -LiteralPath (Join-Path $archive 'shell-probe-scope.txt')).Hash
         total = $checks.Count
         passed = $passedCount
         failed = $failed.Count
-        hostExitCode = $HostExitCode
+        hostExitCode = $hostExitCode
         hostFailure = $hostFailure
+        screenFailure = $screenFailure
         newRed = @($newRed | ForEach-Object { $_.Name })
         knownRed = @($known | ForEach-Object { $_.Name })
         fixedRed = @($fixed)
         baseline = if ($Baseline) { [IO.Path]::GetFullPath($Baseline) } else { $null }
         strict = [bool]$Strict
-        verdict = if ($newRed.Count -eq 0 -and -not $hostFailure) { 'pass' } else { 'fail' }
-        reason = if ($hostFailure) { '宿主非零退出，但报告没有红项；报告不能证明探针完整结束。' } elseif (-not $baselineState) { '无基线：任何红项都阻断。' } elseif ($Strict) {
+        verdict = $verdict
+        reason = if ($evidenceFailure) { $evidenceFailure } elseif (-not $baselineState) { '无基线：任何红项都阻断。' } elseif ($Strict) {
             '严格模式：任何红项都阻断。'
         } else { '与基线比较：只阻断新增红项；已知红仍须在台账登记。' }
     }
@@ -275,7 +325,7 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
 
     if ($UpdateBaseline) {
         if (-not $Baseline) { throw '-UpdateBaseline 必须与 -Baseline 一起使用。' }
-        if ($hostFailure) { throw '宿主异常退出且报告没有红项，不能用不完整证据更新基线。' }
+        if ($evidenceFailure) { throw "不能用不完整证据更新基线。$evidenceFailure 证据：$archive" }
         $baselineObject = [ordered]@{
             schemaVersion = 1
             kind = 'probe-baseline'
@@ -305,8 +355,8 @@ function Invoke-Analysis([string]$RunDirectory, [string]$Label, [string[]]$Selec
             Write-Host ("  {0} {1} — {2}" -f $mark, $item.Name, $first)
         }
     }
-    if ($hostFailure) {
-        Write-Host "结论：阻断（宿主退出码 $HostExitCode，报告未记录失败）。证据：$archive"
+    if ($evidenceFailure) {
+        Write-Host "结论：阻断。$evidenceFailure 证据：$archive"
         return 1
     }
     if ($newRed.Count) {
@@ -348,7 +398,28 @@ function Get-LiveMomoka {
 }
 
 function Invoke-RunAnalysis($Run, [string]$Label, [string[]]$Selected) {
-    return Invoke-Analysis $Run.Directory $Label $Selected $Run.ExitCode $Run.Screen ([bool]$Run.ExpectPrimary)
+    $actual = Get-ScreenLine $Run.Directory
+    $receipt = [pscustomobject]@{
+        directory = $Run.Directory
+        processId = $Run.ProcessId
+        executable = $Run.Executable
+        executableSha256 = $Run.ExecutableSha256
+        assemblySha256 = $Run.AssemblySha256
+        exitCode = $Run.ExitCode
+        screen = $Run.Screen
+        screenActual = $actual
+        verdict = $null
+    }
+    return Invoke-Analysis $Run.Directory $Label $Selected $receipt $actual
+}
+
+function Get-FreshProbeDirectory([string]$LogRoot, [string[]]$Before, [int]$ProcessId, [int]$ExitCode) {
+    $matches = @(Get-ChildItem -LiteralPath $LogRoot -Directory -Filter "shell-probe-*-$ProcessId" |
+        Where-Object { $Before -notcontains $_.FullName })
+    if ($matches.Count -ne 1) {
+        throw "探针宿主 PID $ProcessId 退出 $ExitCode，未找到唯一对应的新日志目录。"
+    }
+    return $matches[0].FullName
 }
 
 function Invoke-Run([string[]]$Selected) {
@@ -365,6 +436,9 @@ function Invoke-Run([string[]]$Selected) {
     $screenArgument = if ($Screen -eq 0) { '--screen=-2' } else { "--screen=$Screen" }
     $screenNote = if ($Screen -eq 0) { '主屏（--screen=-2，按 Windows 的 IsPrimary 认）' } else { "枚举第 $Screen 块（--screen=$Screen）" }
 
+    $exeHash = (Get-FileHash -LiteralPath $target).Hash
+    $assembly = [IO.Path]::ChangeExtension($target, '.dll')
+    $assemblyHash = if (Test-Path -LiteralPath $assembly -PathType Leaf) { (Get-FileHash -LiteralPath $assembly).Hash }
     $logRoot = Join-Path $env:LOCALAPPDATA 'Momoka/logs'
     [IO.Directory]::CreateDirectory($logRoot) | Out-Null
     $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue |
@@ -385,15 +459,22 @@ function Invoke-Run([string[]]$Selected) {
         if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
     }) -join ' ')
     $process = [Diagnostics.Process]::Start($startInfo)
-    $process.WaitForExit()
-    if ($process.ExitCode -notin @(0, 1)) { throw "探针宿主退出码 $($process.ExitCode)，未生成可判读报告。" }
-    $after = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue)
-    $fresh = @($after | Where-Object { $before -notcontains $_.FullName } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1)
-    if (-not $fresh.Count) { throw '探针结束了，但没有找到本轮新日志目录。' }
-    $runDirectory = $fresh[0].FullName
+    try {
+        $processId = $process.Id
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+    } finally { $process.Dispose() }
+    $runDirectory = Get-FreshProbeDirectory $logRoot $before $processId $exitCode
     Assert-Scope $runDirectory $Selected
-    return @{ Directory = $runDirectory; ExitCode = $process.ExitCode; Screen = $screenNote; ExpectPrimary = ($Screen -eq 0) }
+    return @{
+        Directory = $runDirectory
+        ExitCode = $exitCode
+        Screen = $screenNote
+        ProcessId = $processId
+        Executable = $target
+        ExecutableSha256 = $exeHash
+        AssemblySha256 = $assemblyHash
+    }
 }
 
 if ($Mode -eq 'selftest') {
@@ -401,10 +482,13 @@ if ($Mode -eq 'selftest') {
     $testRoot = Join-Path $root ('artifacts/probe-gate-tests/' + [guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory($testRoot) | Out-Null
     $cases = [Collections.Generic.List[object]]::new()
+    $primaryNote = '主屏（--screen=-2，按 Windows 的 IsPrimary 认）'
+    $primaryScreen = '主窗口开在第 2 块屏幕（共 2 块，主屏），工作区 2560x1440 @ 0,0'
+    $otherScreen = '主窗口开在第 1 块屏幕（共 2 块，非主屏），工作区 1920x1080 @ 2560,0'
     function Check([bool]$Condition, [string]$Message) {
         if (-not $Condition) { throw $Message }
     }
-    function Write-Report([string]$Name, [string[]]$Names, [bool[]]$PassedValues) {
+    function Write-Report([string]$Name, [string[]]$Names, [bool[]]$PassedValues, [string]$ActualScreen = $primaryScreen) {
         $directory = Join-Path $testRoot $Name
         [IO.Directory]::CreateDirectory((Join-Path $directory 'logs')) | Out-Null
         $checks = @()
@@ -415,7 +499,13 @@ if ($Mode -eq 'selftest') {
             (ConvertTo-Json -InputObject $checks -Depth 4), $utf8)
         [IO.File]::WriteAllText((Join-Path $directory 'logs/shell-probe-scope.txt'),
             "执行区域：shell`n未执行区域：无`n未执行检查：0`n默认不跑：0`n", $utf8)
+        if ($ActualScreen) {
+            [IO.File]::WriteAllText((Join-Path $directory 'logs/app-fixture.log'), "[INFO] $ActualScreen`n", $utf8)
+        }
         return $directory
+    }
+    function Read-Summary([string]$Archive) {
+        return Get-Content -LiteralPath (Join-Path $Archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     }
     function Invoke-ProbeCase([string]$Name, [string[]]$Arguments, [int]$ExpectedExit) {
         $archive = Join-Path $testRoot ('archive-' + $Name)
@@ -427,6 +517,7 @@ if ($Mode -eq 'selftest') {
             $code = $LASTEXITCODE
         } finally { $ErrorActionPreference = $saved }
         Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$log"
+        $cases.Add([pscustomobject]@{ name = $Name; passed = $true })
         return $archive
     }
     function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
@@ -436,53 +527,127 @@ if ($Mode -eq 'selftest') {
         try {
             $script:ArchiveDirectory = Join-Path $testRoot ('archive-' + $Name)
             $script:Baseline = $FixtureBaseline
-            $code = Invoke-RunAnalysis @{ Directory = $Directory; ExitCode = $HostExitCode; Screen = ''; ExpectPrimary = $false } $Name @('shell')
+            $code = Invoke-RunAnalysis @{
+                Directory = $Directory
+                ExitCode = $HostExitCode
+                Screen = $primaryNote
+                ProcessId = 1234
+                Executable = (Join-Path $testRoot 'fixture.exe')
+                ExecutableSha256 = ('A' * 64)
+                AssemblySha256 = ('B' * 64)
+            } $Name @('shell')
             Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$script:ArchiveDirectory"
-            $summary = Get-Content -LiteralPath (Join-Path $script:ArchiveDirectory 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
+            $summary = Read-Summary $script:ArchiveDirectory
             Check ($summary.hostExitCode -eq $HostExitCode -and
                 ($summary.verdict -eq 'pass') -eq ($ExpectedExit -eq 0)) "$Name 宿主退出码与门禁回执不一致。"
+            $cases.Add([pscustomobject]@{ name = $Name; passed = $true })
+            return $script:ArchiveDirectory
         } finally {
             $script:ArchiveDirectory = $savedArchive
             $script:Baseline = $savedBaseline
         }
     }
 
+    # Replace the process boundary with anonymous reports, then reanalyze through the real CLI.
     $green = Write-Report 'green' @('甲', '乙') @($true, $true)
-    $null = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'shell') 0
+    $greenRun = Invoke-RunCase 'run-green' $green 0 0
+    $archive = Invoke-ProbeCase 'green' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell') 0
+    $summary = Read-Summary $archive
+    Check ($summary.originalRun.processId -eq 1234 -and
+        $summary.originalRun.executable -eq (Join-Path $testRoot 'fixture.exe') -and
+        $summary.originalRun.executableSha256 -ceq ('A' * 64) -and
+        $summary.originalRun.assemblySha256 -ceq ('B' * 64) -and $summary.originalRun.directory -eq $green -and
+        $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
+        $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
     $red = Write-Report 'red' @('甲', '乙') @($false, $true)
-    $null = Invoke-ProbeCase 'red-strict' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell') 1
+    $redRun = Invoke-RunCase 'run-red-host-nonzero' $red 1 1
+    $null = Invoke-ProbeCase 'red-strict' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell') 1
 
     $baselineGreen = Join-Path $testRoot 'baseline-green.json'
     [IO.File]::WriteAllText($baselineGreen,
         (ConvertTo-Json -InputObject ([ordered]@{ schemaVersion = 1; sections = @('shell');
             checks = @([ordered]@{ name = '甲'; passed = $false }, [ordered]@{ name = '乙'; passed = $true }) }) -Depth 5), $utf8)
-    $archive = Invoke-ProbeCase 'known-red' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell', '-Baseline', $baselineGreen) 0
-    $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
-    Check (@($summary.knownRed).Count -eq 1 -and @($summary.newRed).Count -eq 0 -and $summary.verdict -eq 'pass') '已知红没有被识别。'
+    $archive = Invoke-ProbeCase 'known-red' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell', '-Baseline', $baselineGreen) 0
+    $summary = Read-Summary $archive
+    Check (@($summary.knownRed).Count -eq 1 -and @($summary.newRed).Count -eq 0 -and
+        $summary.verdict -eq 'pass' -and $summary.originalRun.verdict -eq 'fail') '已知红未被识别，或原始严格结论丢失。'
 
     $duplicateBaseline = Join-Path $testRoot 'baseline-duplicate.json'
     [IO.File]::WriteAllText($duplicateBaseline,
         '{"checks":[{"name":"甲","passed":true},{"name":"甲","passed":false}]}', $utf8)
-    $archive = Invoke-ProbeCase 'duplicate-baseline' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell',
+    $archive = Invoke-ProbeCase 'duplicate-baseline' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell',
         '-Baseline', $duplicateBaseline) 2
     $duplicateLog = [IO.File]::ReadAllText((Join-Path $testRoot 'duplicate-baseline.log'))
     Check ($duplicateLog.Contains('基线存在重名检查') -and -not (Test-Path -LiteralPath $archive)) '歧义基线应在给出结果前被拒绝。'
 
-    # Replace only the process boundary: run-mode report and host-status handling stay production code.
-    Invoke-RunCase 'run-green' $green 0 0
-    Invoke-RunCase 'run-green-host-failed' $green 1 1
-    Invoke-RunCase 'run-red-host-failed' $red 1 1
-    Invoke-RunCase 'run-known-red' $red 1 0 $baselineGreen
-    Invoke-RunCase 'run-green-host-failed-with-baseline' $green 1 1 $baselineGreen
+    $hostFailed = Invoke-RunCase 'run-green-host-failed' $green 1 1
+    $archive = Invoke-ProbeCase 'analyze-host-failed' @('-Mode', 'analyze', '-ReportDirectory', $hostFailed,
+        '-Section', 'shell', '-Baseline', $baselineGreen) 1
+    $summary = Read-Summary $archive
+    Check ($summary.hostExitCode -eq 1 -and $summary.originalRun.verdict -eq 'fail' -and
+        $summary.verdict -eq 'fail' -and $summary.hostFailure) '宿主退出失败在归档重判中丢失。'
+    $null = Invoke-ProbeCase 'analyze-host-failed-again' @('-Mode', 'analyze', '-ReportDirectory', $archive, '-Section', 'shell') 1
+    $null = Invoke-RunCase 'run-known-red' $red 1 0 $baselineGreen
+
+    $crash = Invoke-RunCase 'run-process-crash' $red -1073741819 1 $baselineGreen
+    $null = Invoke-ProbeCase 'analyze-crash' @('-Mode', 'analyze', '-ReportDirectory', $crash, '-Section', 'shell', '-Baseline', $baselineGreen) 1
+
+    $wrongScreen = Write-Report 'wrong-screen' @('甲','乙') @($true,$true) $otherScreen
+    $wrongScreenRun = Invoke-RunCase 'run-on-non-primary' $wrongScreen 0 1
+    $archive = Invoke-ProbeCase 'analyze-on-non-primary' @('-Mode', 'analyze', '-ReportDirectory', $wrongScreenRun, '-Section', 'shell') 1
+    $summary = Read-Summary $archive
+    Check ($summary.screenActual -eq $otherScreen -and $summary.screenFailure -and
+        $summary.verdict -eq 'fail') '副屏证据在归档重判中被放行或丢失。'
+    $noScreen = Write-Report 'no-screen' @('甲','乙') @($true,$true) ''
+    $null = Invoke-RunCase 'run-no-screen' $noScreen 0 1
+
+    $legacy = Join-Path $testRoot 'legacy'
+    [IO.Directory]::CreateDirectory($legacy) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $greenRun 'shell-probe.json'), (Join-Path $greenRun 'shell-probe-scope.txt') -Destination $legacy
+    [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$otherScreen`n", $utf8)
+    $archive = Invoke-ProbeCase 'legacy-no-receipt' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 1
+    $summary = Read-Summary $archive
+    Check ($summary.screenActual -eq $otherScreen -and $null -eq $summary.originalRun -and
+        $summary.verdict -eq 'unverified') '只剩报告和截屏记录的旧目录应保留实屏诊断且无法通过。'
+
+    $legacyReceipt = [ordered]@{
+        schemaVersion = 1; kind = 'probe-gate'; sourceDirectory = $green
+        hostExitCode = 0; screen = $primaryNote; screenActual = $primaryScreen; verdict = 'pass'
+    }
+    $legacyReceiptPath = Join-Path $legacy 'summary.json'
+    [IO.File]::WriteAllText($legacyReceiptPath, (ConvertTo-Json -InputObject $legacyReceipt), $utf8)
+    $null = Invoke-ProbeCase 'contradictory-screen-records' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 2
+    [IO.File]::WriteAllText((Join-Path $legacy 'screen.txt'), "请求：$primaryNote`n实际：$primaryScreen`n", $utf8)
+    $archive = Invoke-ProbeCase 'legacy-run-primary' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 0
+    $summary = Read-Summary $archive
+    Check ($summary.screenActual -eq $primaryScreen -and $summary.originalRun.directory -eq $green -and
+        $summary.originalRun.verdict -eq 'pass' -and $summary.verdict -eq 'pass') '有首次运行回执的旧报告应继续支持。'
+    $legacyReceipt.hostExitCode = $null
+    [IO.File]::WriteAllText($legacyReceiptPath, (ConvertTo-Json -InputObject $legacyReceipt), $utf8)
+    $null = Invoke-ProbeCase 'legacy-analysis-only' @('-Mode', 'analyze', '-ReportDirectory', $legacy, '-Section', 'shell') 1
+
+    $unknownBaseline = Join-Path $testRoot 'invalid-baseline.json'
+    $null = Invoke-ProbeCase 'baseline-without-run' @('-Mode', 'analyze', '-ReportDirectory', $green, '-Section', 'shell',
+        '-Baseline', $unknownBaseline, '-UpdateBaseline') 2
+    $null = Invoke-ProbeCase 'baseline-with-host-failure' @('-Mode', 'analyze', '-ReportDirectory', $hostFailed, '-Section', 'shell',
+        '-Baseline', $unknownBaseline, '-UpdateBaseline') 2
+    $null = Invoke-ProbeCase 'baseline-with-wrong-screen' @('-Mode', 'analyze', '-ReportDirectory', $wrongScreenRun, '-Section', 'shell',
+        '-Baseline', $unknownBaseline, '-UpdateBaseline') 2
+    Check (-not (Test-Path -LiteralPath $unknownBaseline)) '缺少原始运行证据或已有宿主/主屏失败的归档，不得用来写基线。'
+
+    $tampered = Join-Path $testRoot 'changed-report'
+    Copy-Item -LiteralPath $greenRun -Destination $tampered -Recurse
+    Add-Content -LiteralPath (Join-Path $tampered 'shell-probe.json') -Value ' ' -Encoding utf8
+    $null = Invoke-ProbeCase 'changed-report' @('-Mode', 'analyze', '-ReportDirectory', $tampered, '-Section', 'shell') 2
 
     $newRed = Write-Report 'new-red' @('甲', '丙') @($false, $false)
-    $archive = Invoke-ProbeCase 'new-red' @('-Mode', 'analyze', '-ReportDirectory', $newRed, '-Section', 'shell', '-Baseline', $baselineGreen) 1
+    $candidate = Invoke-RunCase 'run-new-red' $newRed 1 1
+    $archive = Invoke-ProbeCase 'new-red' @('-Mode', 'analyze', '-ReportDirectory', $candidate, '-Section', 'shell', '-Baseline', $baselineGreen) 1
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.newRed).Count -eq 1 -and @($summary.knownRed).Count -eq 1) '新增红与已知红没有分开计数。'
 
-    $fixed = Write-Report 'fixed' @('甲', '乙') @($true, $true)
-    $archive = Invoke-ProbeCase 'fixed' @('-Mode', 'analyze', '-ReportDirectory', $fixed, '-Section', 'shell', '-Baseline', $baselineGreen) 0
+    $archive = Invoke-ProbeCase 'fixed' @('-Mode', 'analyze', '-ReportDirectory', $greenRun, '-Section', 'shell', '-Baseline', $baselineGreen) 0
     $summary = Get-Content -LiteralPath (Join-Path $archive 'summary.json') -Raw -Encoding utf8 | ConvertFrom-Json
     Check (@($summary.fixedRed).Count -eq 1) '已修复红项没有记录。'
 
@@ -504,7 +669,7 @@ if ($Mode -eq 'selftest') {
     $empty = Write-Report 'empty' @() @()
     $null = Invoke-ProbeCase 'empty-report' @('-Mode', 'analyze', '-ReportDirectory', $empty, '-Section', 'shell') 2
     try {
-        Invoke-RunAnalysis @{ Directory = $empty; ExitCode = 0; Screen = ''; ExpectPrimary = $false } 'empty-run' @('shell')
+        Invoke-Analysis $empty 'empty-run' @('shell') $null ''
         throw '空检查报告被运行门禁误判通过。'
     } catch {
         Check ($_.Exception.Message.Contains('探针报告没有执行任何检查')) '空检查报告必须因缺少执行证据而被拒绝。'
@@ -515,11 +680,11 @@ if ($Mode -eq 'selftest') {
     $null = Invoke-ProbeCase 'missing-report' @('-Mode', 'analyze', '-ReportDirectory', $missing, '-Section', 'shell') 2
 
     $baselinePath = Join-Path $testRoot 'baseline-created.json'
-    $null = Invoke-ProbeCase 'update-baseline' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell',
+    $null = Invoke-ProbeCase 'update-baseline' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell',
         '-Baseline', $baselinePath) 2
-    $null = Invoke-ProbeCase 'update-baseline-write' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell',
+    $null = Invoke-ProbeCase 'update-baseline-write' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell',
         '-Baseline', $baselinePath, '-UpdateBaseline') 1
-    $null = Invoke-ProbeCase 'known-after-update' @('-Mode', 'analyze', '-ReportDirectory', $red, '-Section', 'shell',
+    $null = Invoke-ProbeCase 'known-after-update' @('-Mode', 'analyze', '-ReportDirectory', $redRun, '-Section', 'shell',
         '-Baseline', $baselinePath) 0
 
     $sectionSource = Get-Content -LiteralPath (Join-Path $root 'src/Momoka.Core/Infrastructure/ShellProbeSections.cs') -Raw -Encoding utf8
@@ -530,9 +695,32 @@ if ($Mode -eq 'selftest') {
     $extraInTool = @($allSections | Where-Object { $sourceSections -notcontains $_ })
     Check (-not $missingInTool.Count -and -not $extraInTool.Count) "探针分区与源码不一致：漏 $($missingInTool -join ',')；多 $($extraInTool -join ',')"
 
-    $cases.Add([pscustomobject]@{ name = 'probe-gate'; passed = $true })
+    $cases.Add([pscustomobject]@{ name = 'section-source-parity'; passed = $true })
+
+    $logFixture = Join-Path $testRoot 'run-identity'
+    $staleRun = [IO.Directory]::CreateDirectory((Join-Path $logFixture 'shell-probe-stale-1234')).FullName
+    $currentRun = [IO.Directory]::CreateDirectory((Join-Path $logFixture 'shell-probe-current-1234')).FullName
+    $null = [IO.Directory]::CreateDirectory((Join-Path $logFixture 'shell-probe-concurrent-1235'))
+    Check ((Get-FreshProbeDirectory $logFixture @($staleRun) 1234 0) -eq $currentRun) '只能选取本轮 PID 对应的新日志。'
+    try {
+        Get-FreshProbeDirectory $logFixture @($staleRun, $currentRun) 1234 0
+        throw '错误地选了其他运行的日志。'
+    } catch {
+        Check ($_.Exception.Message.Contains('未找到唯一对应的新日志目录')) '没有对应日志时必须明确报错。'
+    }
+    $cases.Add([pscustomobject]@{ name = 'run-directory-identity'; passed = $true })
+
+    $guide = [IO.File]::ReadAllText((Join-Path $root 'docs/开发与验证.md'))
+    $examples = @([regex]::Matches($guide, 'probe-gate\.ps1 -Mode analyze -ReportDirectory (\S+) -Section library -Baseline (\S+)'))
+    Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and
+        $examples[0].Groups[2].Value -eq $examples[1].Groups[2].Value) '手册的两次运行须使用独立归档和同一基线文件。'
+    $verificationSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-verification/SKILL.md'))
+    $danmakuSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-danmaku/SKILL.md'))
+    Check ($verificationSkill.Contains('--probe-shell inspect --screen=-2') -and
+        $danmakuSkill.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
+    $cases.Add([pscustomobject]@{ name = 'documented-probe-commands'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $testRoot 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
-    Write-Output "通过 probe-gate 自测（23 个路径）。证据 $testRoot"
+    Write-Output "通过 probe-gate 自测（$($cases.Count) 个路径）。证据 $testRoot"
     exit 0
 }
 
@@ -550,7 +738,13 @@ try {
         $directory = [IO.Path]::GetFullPath($ReportDirectory)
         Assert-Scope $directory $selected
         $label = if ($Profile) { $Profile } else { ($selected -join '-') }
-        $code = Invoke-Analysis $directory $label $selected $null '' $false
+        $receipt = Read-ArchivedRun $directory
+        $archivedScreen = Get-ArchivedScreenLine $directory
+        if ($receipt -and $archivedScreen -and $archivedScreen -cne $receipt.screenActual) {
+            throw "归档开屏记录与运行回执不一致：$directory"
+        }
+        $actual = if ($receipt) { $receipt.screenActual } else { $archivedScreen }
+        $code = Invoke-Analysis $directory $label $selected $receipt $actual
         exit $code
     }
 } catch {
