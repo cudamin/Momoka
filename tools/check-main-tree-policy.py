@@ -63,6 +63,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("协作与文档", "docs/rules/协作与文档.md"),
         ),
         "按任务选用技能": (
+            ("跑日常维护", f"{RELEASE}#日常维护", "维护范围内", "提交检查", "推送到 GitHub"),
             ("通用技能", "winui-app", "用户级技能目录", "不绑定特定切换器路径"),
             ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
         ),
@@ -197,6 +198,15 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
         ),
     },
+    RELEASE: {
+        "日常维护": (
+            ("明确要求", "跑日常维护", "依次", "GitHub Release", "明确的发版请求"),
+            ("1. ", "补齐", "剩余工作", "最终整合代码", "统一交付验证", "复验", "核对交付结果后关闭", "仍受阻的部分保留"),
+            ("2. ", "上次有记录的复查结束时间", "自行决定是否修复", "补测试", "重新验收受影响的交付事项",
+             "恢复为待交付", "覆盖缺口"),
+            ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+        ),
+    },
 }
 
 # Consumer documents route to the layered owner file and anchor instead of restating mandatory decisions.
@@ -222,6 +232,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_RELEASE, "依赖与分析器升级"),
         (RULE_COLLAB, "git-与协作"),
         (RULE_COLLAB, "文档查阅与维护"),
+        (RELEASE, "日常维护"),
     ),
     AGENTS: (
         (POLICY, "按改动内容查阅规则"),
@@ -293,7 +304,7 @@ REQUIRED = {
           "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
-    RELEASE: ("references/release-details.md#triage-application-logs",),
+    RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",
                       "Reopen a fixed issue when it reproduces on the candidate",
                       "Apply the required gate and probe criteria to this run"),
@@ -481,6 +492,10 @@ def validate(texts: dict[str, str]) -> None:
         anchors_by_owner[owner] = {slug(heading) for heading in owner_sections}
         for title, rules in owner_decisions.items():
             logical_blocks = decision_blocks(owner_sections.get(title, []))
+            if (owner, title) == (RELEASE, "日常维护"):
+                steps = re.findall(r"^(\d+)\. ", "\n".join(logical_blocks), re.M)
+                if steps != ["1", "2", "3"]:
+                    raise ValueError("daily maintenance must complete delivery, review logs, then push")
             for fragments in rules:
                 if not any(all(part in block for part in fragments) for block in logical_blocks):
                     raise ValueError(f"missing decision: {owner} / {title}: {', '.join(fragments)}")
@@ -532,6 +547,12 @@ def self_test(texts: dict[str, str]) -> int:
         for owner, anchor in required_routes:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
+
+    maintenance = "\n".join(sections(prose_lines(texts[RELEASE]))["日常维护"])
+    order = re.search(r"(?ms)^(1\. .*?)(^2\. .*?)(?=^3\. )", maintenance)
+    if not order:
+        raise AssertionError("daily maintenance fixture has no ordered steps")
+    must_reject(RELEASE, order[0], order[2] + order[1])
 
     must_reject(DOC, "probe-gate.ps1 -Exe $candidateExe -Section library",
                 "probe-gate.ps1 -Section library")

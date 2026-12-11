@@ -39,6 +39,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 通用技能与本项目规则冲突时，遵循本项目规则。
 
+- 明确要求「跑日常维护」或同义操作时，直接按[日常维护流程](.claude/skills/momoka-release/SKILL.md#日常维护)执行。该运行指令授权将本轮维护范围内通过适用提交检查的变更推送到 GitHub。
 - 待交付批次销账、版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)。
 - 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
