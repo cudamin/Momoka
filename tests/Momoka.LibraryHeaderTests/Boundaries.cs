@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Momoka.Configuration;
+using Momoka.Emby;
 
 // Value-only WinUI boundaries. The fixture executes the actual page methods, not a layout engine.
 namespace Microsoft.UI.Xaml
@@ -7,11 +9,12 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public enum HorizontalAlignment { Left, Center, Right, Stretch }
     public enum FocusState { Unfocused, Keyboard, Programmatic }
+    public sealed class XamlRoot { public (double Width, double Height) Size { get; set; } }
     public sealed class RoutedEventArgs : EventArgs;
     public class DependencyObject { public DependencyObject? VisualParent { get; set; } }
     public class UIElement : DependencyObject
     {
-        public object? XamlRoot { get; set; }
+        public XamlRoot? XamlRoot { get; set; }
         public static object KeyDownEvent { get; } = new();
         public static object KeyUpEvent { get; } = new();
         private readonly List<(object Event, Delegate Handler)> _handlers = [];
@@ -142,6 +145,11 @@ namespace Momoka.Shell.Views
         public bool IsFnNas => SourceServerKind == Momoka.Emby.MediaServerKind.FnNas;
         public bool IsJellyfin => SourceServerKind == Momoka.Emby.MediaServerKind.Jellyfin;
         public Visibility MoviePilotTabsVisibility { get; set; }
+        public Visibility AlphaVisibility { get; set; } = Visibility.Collapsed;
+        public LibraryView View { get; set; }
+        public bool IsBrowseIndex { get; set; }
+        public void ResizeUpcoming(double width) { }
+        public void ResizeFavorites(double width) { }
     }
     public sealed class HeaderTabs : FrameworkElement
     {
@@ -163,9 +171,22 @@ namespace Momoka.Shell.Views
         internal static int Prepared;
         internal static bool Prepare(Frame? frame, UIElement? source) { Prepared++; return true; }
     }
-    public sealed partial class LibraryPage
+    public sealed class HeaderAlphaBar : FrameworkElement
+    {
+        public double RailRightInset => 2;
+        public bool Drawn { get; set; }
+    }
+
+    public sealed partial class LibraryPage : FrameworkElement
     {
         private bool _attaching;
+        private readonly Thickness _lanePadding = new(0, 0, 20, 0);
+        private readonly Thickness _alphaMargin = new(0, 0, 16, 0);
+        private const double AlphaReserve = 38;
+        private double? _storeInset;
+        private readonly HeaderSettings _settings = new();
+        private sealed class HeaderSettings { public AppSettings Settings { get; } = new(); }
+        public UiSettings Ui => _settings.Settings.Ui;
         internal (bool IsSearch, bool BoxShown) SearchState => (_request.IsSearch, true);
         private readonly HeaderRequest _request = new();
         private readonly FrameworkElement _moviePilotPanel = new(), _moviePilotResources = new(), _moviePilotSubtitles = new(), _aniBtPanel = new();
@@ -174,6 +195,16 @@ namespace Momoka.Shell.Views
         public Grid PageRoot { get; } = new();
         public Grid HeaderGrid { get; } = new();
         public FrameworkElement UpcomingScroll { get; } = new() { Parent = new Grid() };
+        public FrameworkElement UpcomingGroups { get; } = new() { Margin = new Thickness(0, 0, 20, 32) };
+        public FrameworkElement FavoritesScroll { get; } = new();
+        public FrameworkElement FavoritesGroups { get; } = new() { Margin = new Thickness(0, 0, 20, 32) };
+        public FrameworkElement RecommendedRows { get; } = new() { Margin = new Thickness(0, 0, 20, 32) };
+        public FrameworkElement LibraryBatchSurface { get; } = new();
+        public FrameworkElement UpcomingLoadingPanel { get; } = new();
+        public FrameworkElement UpcomingRetryButton { get; } = new();
+        public FrameworkElement LibraryEmptyPanel { get; } = new() { Margin = new Thickness(24, 72, 24, 0) };
+        public FrameworkElement TableScroll { get; } = new();
+        public FrameworkElement CardWall { get; } = new() { Padding = new Thickness(0, 0, 20, 0) };
         public FrameworkElement SearchCategories { get; } = new();
         public FrameworkElement SearchCategoriesScroll { get; } = new();
         public FrameworkElement LibrarySectionsSurface { get; } = new();
@@ -190,12 +221,15 @@ namespace Momoka.Shell.Views
         public FrameworkElement SearchSurface { get; } = new();
         public FrameworkElement SearchEntry { get; } = new();
         public FrameworkElement SearchForm { get; } = new();
-        public FrameworkElement Alpha { get; } = new();
+        public HeaderAlphaBar Alpha { get; } = new() { Margin = new Thickness(0, 0, 16, 0) };
         public HeaderTabs SourceTabs { get; } = new();
         public HeaderSitePicker SearchSitePicker { get; } = new();
         public int SearchSource { get; set; }
         public bool SearchSourceAvailable { get; set; }
         public int HeaderApplies { get; private set; }
+        private void RefreshWallMetrics() { }
+        public void ApplyGridView() => ApplyAlphaResize();
+
         public void Apply(bool search = false, bool attaching = false, bool resume = false)
         {
             _request.IsSearch = search;

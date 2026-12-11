@@ -151,6 +151,59 @@ internal static class Program
             page.Apply();
             Assert.Equal(0, page.HeaderApplies);
         });
+        Test("商店媒体库按窗口而非页内宽度切换对称边距，滚动视口仍铺到右边", () =>
+        {
+            var page = new LibraryPage { ActualWidth = 510, XamlRoot = new XamlRoot() };
+            page.HeaderLayout.ActualWidth = 440;
+            page.ViewModel.IsSectionLibrary = true;
+            foreach (var (windowWidth, inset) in new[] { (1100d, 35d), (719.99, 25d), (720d, 35d), (720.01, 35d), (719d, 25d) })
+            {
+                page.XamlRoot.Size = (windowWidth, 800);
+                page.Apply();
+                Assert.Equal(new Thickness(inset, 20, inset, 20), page.PageRoot.Margin);
+                Assert.Equal(-inset, page.EmbyContent.Margin.Right);
+                Assert.Equal(inset, page.CardWall.Padding.Right);
+                Assert.Equal(0d, page.TableScroll.Margin.Right);
+                Assert.Equal(inset, page.LibraryBatchSurface.Margin.Right);
+                Assert.Equal(24d + inset, page.LibraryEmptyPanel.Margin.Right);
+                foreach (var group in new[] { page.RecommendedRows, page.FavoritesGroups, page.UpcomingGroups })
+                    Assert.Equal(new Thickness(0, 0, inset, 32), group.Margin);
+            }
+        });
+        Test("字母栏跟随商店页边距并为卡片让位，切换沉浸和搜索时恢复原布局", () =>
+        {
+            var page = new LibraryPage { XamlRoot = new XamlRoot { Size = (720, 800) } };
+            page.ViewModel.AlphaVisibility = Visibility.Visible;
+            page.Alpha.Drawn = true;
+            page.Apply();
+            Assert.Equal(35d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
+            Assert.Equal(73d, page.CardWall.Padding.Right);
+
+            page.ViewModel.View = LibraryView.Table;
+            page.ApplyGridView();
+            Assert.Equal(73d, page.TableScroll.Margin.Right);
+            Assert.Equal(0d, page.CardWall.Padding.Right);
+            page.ViewModel.View = LibraryView.Poster;
+            page.ApplyGridView();
+            Assert.Equal(0d, page.TableScroll.Margin.Right);
+            Assert.Equal(73d, page.CardWall.Padding.Right);
+
+            page.Ui.EnableImmersive = true;
+            page.Apply();
+            Assert.Equal(new Thickness(32, 28, 32, 28), page.PageRoot.Margin);
+            Assert.Equal(18d, page.Alpha.Margin.Right + page.Alpha.RailRightInset);
+            Assert.Equal(56d, page.CardWall.Padding.Right);
+            Assert.Equal(0d, page.TableScroll.Margin.Right);
+            Assert.Equal(20d, page.FavoritesGroups.Margin.Right);
+
+            page.Ui.EnableImmersive = false;
+            page.ViewModel.AlphaVisibility = Visibility.Collapsed;
+            page.Apply();
+            Assert.Equal(35d, page.CardWall.Padding.Right);
+            page.Apply(search: true);
+            Assert.Equal(new Thickness(32, 40, 32, 28), page.PageRoot.Margin);
+            Assert.Equal(20d, page.CardWall.Padding.Right);
+        });
         Test("详情音频与字幕标签保留中文冒号", () =>
         {
             var document = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Strings/zh-Hans/Resources.resw"));

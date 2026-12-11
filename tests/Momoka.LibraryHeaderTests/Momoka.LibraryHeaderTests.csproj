@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Momoka.Shell/Views/ShellPage.Search.cs" Link="Production/ShellPage.Search.cs" />
+    <Compile Include="../../src/Momoka.Shell/Views/StorePageLayout.cs" Link="Production/StorePageLayout.cs" />
     <Compile Include="../Momoka.Tests/TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="../Momoka.Tests/AgreementsTests.cs" Link="AgreementsTests.cs" />
     <ProjectReference Include="../../src/Momoka.Core/Momoka.Core.csproj" />
@@ -21,7 +22,7 @@
       <Using Namespace="System.Text" />
       <Code Type="Fragment" Language="cs"><![CDATA[
         var source = File.ReadAllText(Source);
-        const string begin = "    private void ApplyHeaderLayout()";
+        const string begin = "    private void ApplyAlphaResize()";
         const string end = "    /// <summary>官网页端的三件顺序";
         var first = source.IndexOf(begin, StringComparison.Ordinal);
         var last = source.IndexOf(end, StringComparison.Ordinal);

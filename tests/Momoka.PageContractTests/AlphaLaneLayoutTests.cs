@@ -7,13 +7,11 @@ namespace Momoka.Tests;
 /// 字母跳转条与网格右缘（2026-12-10 用户令「这个侧边筛选栏不要压在封面上，给它留空位」）。
 /// <para>
 /// 栏仍照网页端 <c>alphaPicker-fixed</c> 那样浮在结果区右缘、不占列 —— 用户要的次序是「封面 → 栏 →
-/// 滚动条」，滚动条必须留在最右边。所以「不压封面」不靠挪栏，而靠网格自己的右内边距：栏显示时在滚动条
-/// 车道之外多让出 36（栏 28 宽 + 8 空档），收起时回到只有车道。栏离窗口 16，加上栏杆自己的 2 右边距，
-/// 才是「栏到滚动器右沿 18」那一段 —— 两个数都是 2026-12-10 用户在实窗上定的（先令两侧等宽，随即改令
-/// 「太宽了，改回去」，最后落在左侧空档 10、右侧空档 18）。
+/// 滚动条」，滚动条留在最右边。栏显示时在其右侧留白之内再给栏宽 28、空档 10 让位。
+/// 沉浸模式下栏的右侧留白由栏外的 16 和栏杆自带的 2 组成，商店模式下跟随页面边距。
 /// </para>
 /// <para>
-/// 这里钉住接线：栏不在任何列里、右沿离窗口 20（滚动条外侧）、让位数与来源；真屏上的坐标（最右一张封面
+/// 这里钉住接线：栏不在任何列里、留白和让位由页面提供；真屏上的坐标（最右一张封面
 /// 停在栏左沿之前）由自检「媒体库视图与字母条」与探针 <c>AlphaClearance</c> 量活的控件证明。
 /// </para>
 /// </summary>
@@ -43,16 +41,14 @@ internal static class AlphaLaneLayoutTests
             Assert.Null(table.Attribute("Grid.ColumnSpan"));
         });
 
-        Test("网格右缘按栏显隐让位：多让 36，收起回到滚动条车道", () =>
+        Test("网格右缘按字母栏显隐让位，收起回到当前页面留白", () =>
         {
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
 
-            // 让位数 36 = 栏 28（26 的按钮列 + 边框 2）加 8 的空档（2026-12-10 用户令「左侧空档 10」，
-            // 760 宽上让 36 时可用宽 704 正好被四列整除、尾差 0，封面停在 704，左沿才落得下 10）。
-            Assert.Contains("private const double AlphaReserve = 36;", source);
-            // 车道从 XAML 的 EgScrollBarLane 记下来，代码里不另写一个 20。
+            // 卡片墙从栏的右沿多让位 28 + 10，沉浸模式的总让位仍是 18 + 38。
+            Assert.Contains("private const double AlphaReserve = 38;", source);
             Assert.Contains("_lanePadding = CardWall.Padding;", source);
-            Assert.Contains("_lanePadding.Right + AlphaReserve", source);
+            Assert.Contains("Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve", source);
             Assert.Contains("CardWall.Padding = wanted;", source);
             // 改了内边距要当场重算格宽（滚动器宽度没变，SizeChanged 不会替它发通知）。
             Assert.Contains("TableScroll.ActualWidth - CardWall.Padding.Right", source);
@@ -78,18 +74,16 @@ internal static class AlphaLaneLayoutTests
             Assert.Contains("Rail.TransformToVisual(ancestor).TransformPoint", bar);
         });
 
-        Test("两侧空档按用户定的 10／18：右边那 18 由栏外边距 16 加栏杆自己的 2 拼成", () =>
-        {            // 栏杆自带 2 的右边距（AlphaBar.xaml 的 Rail Margin）。不把这 2 算进去，栏到滚动器右沿就多 2，
-            // 而用户 2026-12-10 最后定的是 18 —— 这类差一像素的事只能靠把两个来源都钉住。
+        Test("字母栏沉浸右边距由 16 加 2 组成，商店边距扣除栏杆自带的 2", () =>
+        {
             var bar = XDocument.Load(Path.Combine(RepositoryRoot(), "src/Momoka.Shell/Views/AlphaBar.xaml"));
             var rail = bar.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "Rail");
             Assert.Equal(2d, Right((string?)rail.Attribute("Margin")));
             Assert.Equal(16d, Right((string?)ResultLayout().Descendants()
                 .Single(element => (string?)element.Attribute(X + "Name") == "Alpha").Attribute("Margin")));
 
-            // 左段的让位数写死在页面里，两侧的实际读数由自检与探针打出来（不再断言「一样宽」：用户改令了）。
             var source = Read("src/Momoka.Shell/Views/LibraryPage.xaml.cs");
-            Assert.Contains("private const double AlphaReserve = 36;", source);
+            Assert.Contains("alphaInset - Alpha.RailRightInset", source);
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryDiscoveryFilters.cs");
             Assert.Contains("lane.LeftGap, lane.RightGap", probe);
             var selfCheck = Read("src/Momoka.Shell/ShellSelfCheck.Pages.cs");

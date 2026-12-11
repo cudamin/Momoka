@@ -14,7 +14,7 @@
     2026-12-11 用户令「选择栏要居中」，所以下面是一个居中的 StackPanel，不是撑满的滚动器。
   - 样式照 alphapicker.css：`.alphaPickerButton-vertical` 宽 2.75ch、`max-height: 1.4em`、字重 600；
     `.alphaPickerRow-vertical` 字号 clamp(80%, 1rem, 82%)。这里落成 28 宽、18 高的行、13 的字
-    （28 是改前那条栏杆的宽度，用户调好的左 10／右 18 因此不用动）。
+    （库页按这 28 DIP 宽度与 10 DIP 空档给字母栏让位）。
   - `.alphaPicker-fixed` 是 position:fixed、上下撑满，所以这一条整列上下拉通，内容不再居中。
 -->
 <UserControl

@@ -2,12 +2,13 @@
 <!--
   MoviePilot 的订阅库：侧边栏按电影／电视剧分类，首页的 MP 订阅库汇总两类；首页那两排的标题也进这里。
 
-  同一份订阅现在有三种读法，用标题右边那排胶囊切换（样式照媒体库「混合内容」的 电影和节目／类型／文件夹）：
-  · 详情 —— 竖版海报墙（图一那种封面＋标题），点封面进订阅媒体详情页；
-  · 订阅 —— 横幅订阅墙（图二），点卡片弹编辑订阅；这一档也是从主页标题进来时的默认页；
-  · 热门订阅 —— 网页端 SubscribePopularView 的排序／风格／评分筛选与无限续页。
+  标题下方的胶囊切换四个分区：
+  · 详情 —— 初次进入默认显示竖版海报墙，点封面进订阅媒体详情页；
+  · 订阅 —— 横幅订阅墙，点卡片弹出编辑订阅；
+  · 热门订阅 —— 网页端 SubscribePopularView 的排序／风格／评分筛选与无限续页；
+  · 历史 —— 已完成的订阅。
 
-  数据只有一份：三个标签共用这一页自己的 MoviePilotHomeSubscriptions，墙与海报墙不各拉一遍。
+  海报墙与横幅墙共用这一页的 MoviePilotHomeSubscriptions。
   分类页收起与页标题重复的分区小标题，汇总库两支都铺、各带一个「电影／电视剧」小标题。
 -->
 <Page
@@ -37,7 +38,7 @@
 
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ViewChanged="OnScrollerViewChanged">
         <StackPanel Padding="32,28,20,28" Spacing="{StaticResource EgSpaceXL}">
-            <!-- 标题一行、三颗胶囊一行居中：与媒体库 LibraryPage 的 HeaderLayout 同一版式
+            <!-- 标题一行、胶囊一行居中：与媒体库 LibraryPage 的 HeaderLayout 同一版式
                  （标题 Grid.Row=0，分类胶囊 Grid.Row=1、ColumnSpan=2、HorizontalAlignment=Center）。
                  2026-11-29 用户令「这个要居中」：胶囊不再挂在标题右边，改成标题下面居中一排。 -->
             <Grid RowSpacing="12">

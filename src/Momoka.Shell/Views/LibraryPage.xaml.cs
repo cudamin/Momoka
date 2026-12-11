@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
@@ -149,21 +150,12 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <see cref="AlphaReserve"/> 让给字母条，栏收起就回到这一份。
     /// </summary>
     private readonly Thickness _lanePadding;
+    private readonly Thickness _alphaMargin;
+    private double? _storeInset;
+    private XamlRoot? _layoutRoot;
 
-    /// <summary>
-    /// 字母条占走的那一条：栏 28 宽（26 的按钮列加边框 2）加 8 的空档。
-    /// <para>
-    /// 2026-12-10 用户把两侧定成「左侧空档 10、右侧空档 18」：外面那 18 由 XAML 里 <c>Alpha</c> 的外边距 16
-    /// 加栏杆自己的 2 达成（见 LibraryPage.xaml），左侧这 8 由这里让出 —— 封面要停在离窗口 20 + 36 = 56 处，
-    /// 也就是车道 20 再加这一段。
-    /// </para>
-    /// <para>
-    /// 这一档能精确落位，是因为 760 宽减 56 得 704，正好被四列（列距 16、卡宽向下取整）整除：可用 704 →
-    /// 卡 164 → 铺到 704，尾差为 0，封面右沿 704、栏杆左沿 714，左边正好 10。换别的让位数就会撞上取整
-    /// 尾差（702 只铺到 700、右边偏 2），所以别随手改这个 36。
-    /// </para>
-    /// </summary>
-    private const double AlphaReserve = 36;
+    /// <summary>从栏杆的右沿到卡片墙的可用区右沿，包含栏宽 28 和避让空档 10。</summary>
+    private const double AlphaReserve = 38;
 
     /// <summary>
     /// 尺寸即时更新，只把图片重新取样留到停拖后，避免每帧为新宽度重复取图。
@@ -176,6 +168,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         InitializeComponent();
         // 车道宽度照 XAML 里那份资源记下来，代码里不另写一个 20：主题改了这里跟着走。
         _lanePadding = CardWall.Padding;
+        _alphaMargin = Alpha.Margin;
         InitializeSelection();
         NavigationTiming.Mark("init-end");
         NavigationCacheMode = NavigationCacheMode.Enabled;
@@ -242,9 +235,9 @@ public sealed partial class LibraryPage : Page, IShellContent
         TableScroll.SizeChanged += (_, _) => OnWallWidthChanged();
         // 栏自己太矮收起来／恢复时，网格右缘的让位跟着变（它不改滚动器的宽度，所以得单独听）。
         Alpha.SizeChanged += (_, _) => ApplyAlphaResize();
-        UpcomingScroll.SizeChanged += (_, _) => ViewModel.ResizeUpcoming(UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right);
+        UpcomingScroll.SizeChanged += (_, _) => ResizeUpcomingGroups();
         UpcomingScroll.ViewChanged += OnUpcomingViewChanged;
-        FavoritesScroll.SizeChanged += (_, _) => ViewModel.ResizeFavorites(FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right);
+        FavoritesScroll.SizeChanged += (_, _) => ResizeFavoriteGroups();
         SearchGroupsScroll.SizeChanged += (_, _) => OnSearchGroupsWidthChanged();
         SearchGroupsScroll.ViewChanged += OnSearchGroupsViewChanged;
 
@@ -656,6 +649,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // hunt.
         var services = request.Services;
         _settings = services.GetRequiredService<ISettingsService>();
+        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
+        ShellPrefs.AppearanceChanged += OnAppearanceChanged;
         _session = services.GetRequiredService<EmbySession>();
         _session.PermissionsChanged += OnBatchPermissionsChanged;
         _session.SourcesChanged += OnBatchSourcesChanged;
@@ -800,6 +795,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             NavigationCacheMode = NavigationCacheMode.Disabled;
         _timing = null;
         _released = true;
+        ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
         ResetWallReveal();
         if (_moviePilot is { } moviePilot) moviePilot.AvailabilityChanged -= OnMoviePilotAvailabilityChanged;
         _moviePilot = null;
@@ -851,6 +847,8 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        _layoutRoot = XamlRoot;
+        if (_layoutRoot is { } root) root.Changed += OnWindowLayoutChanged;
         ThemeHost.Changed -= UpdateTabColors;
         ThemeHost.Changed += UpdateTabColors;
         UpdateTabColors(ThemeHost.Current);
@@ -902,6 +900,8 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        if (_layoutRoot is { } root) root.Changed -= OnWindowLayoutChanged;
+        _layoutRoot = null;
         ThemeHost.Changed -= UpdateTabColors;
         HomeMotion.Stop(SearchSurface);
         _gridResize.Stop();
@@ -912,6 +912,17 @@ public sealed partial class LibraryPage : Page, IShellContent
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) => ApplyHeaderLayout();
+
+    private void OnWindowLayoutChanged(XamlRoot sender, XamlRootChangedEventArgs e)
+    {
+        if (!_released && StoreContentInset != _storeInset) ApplyHeaderLayout();
+    }
+
+    private void OnAppearanceChanged(UiSettings ui)
+    {
+        if (!_released && ReferenceEquals(ui, _settings?.Settings.Ui) && StoreContentInset != _storeInset)
+            ApplyHeaderLayout();
+    }
 
     /// <summary>
     /// 卡片与网格当场同步尺寸，图片刷新单独防抖。跨列数时继续保留原有滚动锚点。
@@ -948,7 +959,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void ApplyWallMetrics()
     {
         // 卡片墙在右边让出一条滚动条车道（见 CardWall 的 Padding）；版面按让完以后的宽度铺格子，
-        // 量外面那层滚动器之后要减掉这条带子，否则格宽是按多出 20 像素算的、卡片对不上格子。
+        // 量外面那层滚动器之后要减掉这条带子，否则卡片对不上格子。
         // 字母条在的时候这条带子还多让出它那一段（见 ApplyAlphaResize），同一个减法一并算进去。
         var width = TableScroll.ActualWidth - CardWall.Padding.Right;
         if (width <= 0 || !double.IsFinite(width)) return;
@@ -958,21 +969,22 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>
     /// 字母条在不在，决定网格右缘让不让位。栏照网页端浮在网格之上、不占列（滚动条仍留在最右边），所以
     /// 这一让只能落在卡片墙的右内边距上：让出「栏宽 + 空档」（<see cref="AlphaReserve"/>），栏收起时回到
-    /// 只有滚动条车道。改了内边距必须顺手重算格宽 —— 滚动器自己的宽度没变，SizeChanged 不会替它发通知；
-    /// 表格画布跟着重算，免得列宽还算着让位之前那一版。
+    /// 页面原有的右侧留白。卡片墙改了 Padding 要当场重算格宽，商店表格由视口 SizeChanged 重算画布。
     /// </summary>
     private void ApplyAlphaResize()
     {
         // 页面要它显示（AlphaVisibility）与它自己因为窗口太矮整条收着是两回事：后者不该留空。
         var shown = ViewModel.AlphaVisibility == Visibility.Visible && Alpha.Drawn;
-        var wanted = shown
-            ? new Thickness(_lanePadding.Left, _lanePadding.Top, _lanePadding.Right + AlphaReserve, _lanePadding.Bottom)
-            : _lanePadding;
-        if (CardWall.Padding.Equals(wanted)) return;
+        var right = shown ? Alpha.Margin.Right + Alpha.RailRightInset + AlphaReserve : _storeInset ?? _lanePadding.Right;
+        // 商店表格从滚动视口留白，让横向滚动经过的列始终留在字母栏左侧。
+        var insetTable = _storeInset.HasValue && ViewModel.View == LibraryView.Table && !ViewModel.IsBrowseIndex;
+        var wanted = new Thickness(_lanePadding.Left, _lanePadding.Top, insetTable ? 0 : right, _lanePadding.Bottom);
+        var tableMargin = new Thickness(0, 0, insetTable ? right : 0, 0);
+        if (CardWall.Padding.Equals(wanted) && TableScroll.Margin.Equals(tableMargin)) return;
 
         CardWall.Padding = wanted;
+        TableScroll.Margin = tableMargin;
         RefreshWallMetrics();
-        ApplyTableWidth();
     }
 
     /// <summary>库名独占一行，分类与工具栏在下面分别居中；搜索保留自己的版式。</summary>
@@ -1004,11 +1016,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         var contentGap = new Thickness(0, compactResume ? 28 : 20, 0, 0);
         var pageMargin = (Thickness)Application.Current.Resources["EgPageMargin"];
         // 顶部 32 DIP 供原生窗口按钮使用，再留 8 DIP；去掉搜索标题后内容仍整体上移。
-        // 库根、Jellyfin 的 list 根与所有文件夹下钻页都用库页这 20 边距：卡片宽度是「可用宽 ÷ 列数」，
-        // 同样是 1368 宽的窗口，32 边距会让下钻页从 7 列掉成 6 列、封面比 Emby 库大一档
-        // （2026-11-01 用户令「参考 emby 库封面的大小统一其他库的封面大小」）。
-        PageRoot.Margin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
+        pageMargin = search ? new Thickness(pageMargin.Left, 40, pageMargin.Right, pageMargin.Bottom)
             : sectionLibrary || fnNasRoot || folderDrillDown || jellyfinList ? new Thickness(20) : pageMargin;
+        var storeInset = StoreContentInset;
+        PageRoot.Margin = storeInset is double inset ? new Thickness(inset, pageMargin.Top, inset, pageMargin.Bottom) : pageMargin;
         PageRoot.RowSpacing = search ? 0 : contentPage ? 4 : headerByMargin ? 0 : 20;
         HeaderGrid.RowSpacing = search || contentPage || headerByMargin ? 0 : 16;
         HeaderLayout.RowSpacing = search || headerByMargin ? 0 : sectionLibrary ? 12 : 20;
@@ -1026,6 +1037,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         var contentMargin = headerByMargin ? contentGap : searchGap;
         // 与详情页一样，滚动视口一直铺到页面右沿；安全留白由滚动内容提供。
         EmbyContent.Margin = new Thickness(0, contentMargin.Top, -PageRoot.Margin.Right, contentMargin.Bottom);
+        ApplyResultInsets(storeInset);
         ApplySearchPanelMargins(searchGap);
         LibraryBusyBar.Margin = LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
             : headerByMargin ? contentGap : searchGap;
@@ -1105,6 +1117,35 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_moviePilotSubtitles is { } subtitles) subtitles.Margin = margin;
         if (_aniBtPanel is { } aniBt) aniBt.Margin = margin;
     }
+
+    private double? StoreContentInset => _request?.IsSearch != true && _settings?.Settings.Ui.EnableImmersive == false
+        ? StorePageLayout.HorizontalInset(XamlRoot?.Size.Width ?? ActualWidth)
+        : null;
+
+    private void ApplyResultInsets(double? inset)
+    {
+        if (_storeInset == inset) return;
+        _storeInset = inset;
+
+        var right = inset ?? _lanePadding.Right;
+        var groupsMargin = new Thickness(0, 0, right, UpcomingGroups.Margin.Bottom);
+        RecommendedRows.Margin = FavoritesGroups.Margin = UpcomingGroups.Margin = groupsMargin;
+        LibraryBatchSurface.Margin = new Thickness(0, 0, inset ?? 0, 0);
+        UpcomingLoadingPanel.Margin = UpcomingRetryButton.Margin = LibraryBatchSurface.Margin;
+        var emptyMargin = LibraryEmptyPanel.Margin;
+        LibraryEmptyPanel.Margin = new Thickness(emptyMargin.Left, emptyMargin.Top,
+            emptyMargin.Left + (inset ?? 0), emptyMargin.Bottom);
+        Alpha.Margin = inset is double alphaInset
+            ? new Thickness(0, _alphaMargin.Top, alphaInset - Alpha.RailRightInset, _alphaMargin.Bottom)
+            : _alphaMargin;
+        ApplyAlphaResize();
+        ResizeUpcomingGroups();
+        ResizeFavoriteGroups();
+    }
+
+    private void ResizeUpcomingGroups() => ViewModel.ResizeUpcoming(UpcomingScroll.ActualWidth - UpcomingGroups.Margin.Right);
+
+    private void ResizeFavoriteGroups() => ViewModel.ResizeFavorites(FavoritesScroll.ActualWidth - FavoritesGroups.Margin.Right);
 
     /// <summary>官网页端的三件顺序：筛选、排序、布局。只对飞牛库根重排，其它服务器保持原顺序。</summary>
     private void ReorderFnNasToolbar()
@@ -2321,6 +2362,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 表格的列头与每一行同一套宽度；换成别的视图就整行收起（一个像素都不占）。
         TableHeader.Visibility = ViewModel.View == LibraryView.Table ? Visibility.Visible : Visibility.Collapsed;
         if (ViewModel.View == LibraryView.Table) BuildTableHeader();
+        ApplyAlphaResize();
         ApplyTableWidth();
 
         // 换模板/换版面会让 ItemsView 把整面墙重新实现一遍，屏幕上是瞬间跳变。只补一段很短的
