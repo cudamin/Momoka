@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ipaddress
+import json
 from pathlib import Path
 import re
 
@@ -28,6 +29,9 @@ FNNAS_SKILL = ".claude/skills/momoka-fnnas-media-api/SKILL.md"
 FNNAS_ENDPOINTS = ".claude/skills/momoka-fnnas-media-api/references/endpoints.md"
 FNNAS_MANAGEMENT = "src/Momoka.Core/FnNas/FnNasClient.Management.cs"
 FNNAS_SUPPORT = "docs/飞牛影视.md"
+VIDEO_SOURCES = ".claude/skills/momoka-video-output/references/sources.md"
+MPV_PAYLOAD = "assets/mpv-runtime/approved-payload.json"
+MPV_NOTICE = "assets/mpv-runtime/NOTICE.txt"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -37,6 +41,7 @@ FILES = (
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
     FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
+    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE,
 )
 
 
@@ -44,6 +49,19 @@ def private_urls(text: str) -> list[str]:
     hosts = re.findall(r"https?://(\d{1,3}(?:\.\d{1,3}){3})(?=[:/\s\"<>]|$)", text)
     ranges = tuple(ipaddress.ip_network(value) for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
     return [host for host in hosts if any(ipaddress.ip_address(host) in network for network in ranges)]
+
+
+def video_sources_match_payload(sources: str, payload: str, notice: str) -> bool:
+    approved = json.loads(payload)
+    version = next((entry["version"] for entry in approved["native"] if entry["path"] == "libmpv-2.dll"), "")
+    revision = re.search(r"-g([0-9a-f]{7,40})$", version)
+    upstream = re.search(r"https://github\.com/mpv-player/mpv/tree/([0-9a-f]{40})", notice)
+    if not revision or not upstream or not upstream[1].startswith(revision[1]) or version not in sources:
+        return False
+    refs = re.findall(r"https://github\.com/mpv-player/mpv/blob/([^/]+)/DOCS/man/(options|vf)\.rst", sources)
+    return {page for _, page in refs} == {"options", "vf"} and all(
+        commit == upstream[1] for commit, _ in refs
+    )
 
 
 def check(root: Path) -> dict[str, bool]:
@@ -81,6 +99,8 @@ def check(root: Path) -> dict[str, bool]:
         and any(all(word in paragraph for word in ("多服务器", "默认收起", "帐号", "管理员", "影视服务器"))
                 for paragraph in texts[FNNAS_SKILL].split("\n\n"))
         and "两组一起收起" not in texts[FNNAS_SKILL],
+        "mpv video manuals match approved payload": video_sources_match_payload(
+            texts[VIDEO_SOURCES], texts[MPV_PAYLOAD], texts[MPV_NOTICE]),
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
         and not re.search(r"\blocal (?:libraries|files can also be identified)\b", readme_en_features, re.I)

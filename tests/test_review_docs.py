@@ -1,5 +1,6 @@
 """Content regressions and negative checks; no service calls or real account data."""
 import importlib.util
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -106,6 +107,21 @@ class ReviewDocsTests(unittest.TestCase):
 
     def test_fnnas_multi_server_entries(self):
         self.mutate(docs.FNNAS_SKILL, "服务器组默认收起", "两组一起收起", "fnOS multi-server settings")
+
+    def test_mpv_manuals_match_the_approved_revision(self):
+        version = "mpv v0.43.0-400-g1234abc"
+        payload = json.dumps({"native": [{"path": "libmpv-2.dll", "version": version}]})
+        sha = "1234abc" + "0" * 33
+        upstream = f"https://github.com/mpv-player/mpv/tree/{sha}"
+        urls = [f"https://github.com/mpv-player/mpv/blob/{sha}/DOCS/man/{page}.rst" for page in ("options", "vf")]
+        sources = "\n".join([version, *urls])
+        self.assertTrue(docs.video_sources_match_payload(sources, payload, upstream))
+        for url in urls:
+            with self.subTest(url=url):
+                stale = sources.replace(url, url.replace(sha, "1" * 40))
+                self.assertFalse(docs.video_sources_match_payload(stale, payload, upstream))
+        self.assertFalse(docs.video_sources_match_payload("\n".join([version, urls[0]]), payload, upstream))
+        self.assertFalse(docs.video_sources_match_payload(sources, payload, upstream.replace(sha, "1" * 40)))
 
     def test_moviepilot_subscription_rejection(self):
         self.mutate(docs.MOVIEPILOT_SEARCH, "显示客户端生成的提示", "让服务器自己的拒绝话术上屏",
