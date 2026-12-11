@@ -74,12 +74,12 @@ class ReportTests(unittest.TestCase):
         constant = next(node.value for node in TREE.body if isinstance(node, ast.Assign)
                         and any(isinstance(target, ast.Name) and target.id == 'NATIVE_HASH'
                                 for target in node.targets))
-        expected = 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5'
+        expected = 'e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1'
         self.assertEqual(expected, ast.literal_eval(constant))
         self.native_preflight(expected, expected)
 
     def test_presentation_rejects_wrong_native_or_approval_digest(self):
-        expected = 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5'
+        expected = 'e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1'
         for observed, approved, message in [
                 ('0' * 64, expected, 'fixed approved digest'),
                 (expected, '0' * 64, 'requires explicit review'),
@@ -91,11 +91,11 @@ class ReportTests(unittest.TestCase):
 
     def test_presentation_documents_current_fixed_source_and_digest(self):
         readme = SOURCE.with_name('README.md').read_text(encoding='utf-8')
-        self.assertIn('97f1d50712d2f1256a6a99a5031a91ba9804e65b', readme)
-        self.assertIn('c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5', readme)
+        self.assertIn('afd386480c27e8556e9fdef503a9ca82ab754d4f', readme)
+        self.assertIn('e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1', readme)
         self.assertIn('video/out/gpu_next/video.c::copy_frame_info_to_mp', readme)
         _, report = self.finalize(payload())
-        self.assertIn('mpv 97f1d5071 video/out/gpu_next/video.c',
+        self.assertIn('mpv afd38648 video/out/gpu_next/video.c',
                       report['shader_diagnostics']['source'])
 
     def test_approved_lua_matches_source(self):

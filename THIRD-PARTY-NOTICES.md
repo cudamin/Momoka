@@ -112,28 +112,25 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 | 项 | 值 |
 |---|---|
-| 文件 | libmpv-2.dll（exe 根目录，132,579,328 字节 / 126.44 MiB） |
-| 上游 | <https://github.com/mpv-player/mpv> |
-| 版本 | mpv v0.42.0-dev-g97f1d5071（提交 `97f1d50712d2f1256a6a99a5031a91ba9804e65b`），PE 时间戳为 2026-12-03 15:10:01 UTC |
-| 发布 | 固定批准 release `2026-12-03-97f1d5071` 的 `libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip` |
-| 对应源代码 | [mpv 源码](https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b)、[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7) |
-| 构建脚本 | [mpv 固定版本 ci](https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b/ci) |
-| 构建配方 | [FFmpeg-Builds 固定版本](https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f) |
-| 构建记录 | [官方构建 run 47133079861](https://github.com/mpv-player/mpv/actions/runs/47133079861) |
-| 归档 SHA256 | `4f74a9f4e8b16ac9dc0eeb95e3ec6977ec37a27318e03771302c3c8910e23b01` |
-| 文件 SHA256 | `c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5` |
-| 完整对应源码 | [Momoka 0.4.2 源码附件](https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip) |
-| 源码附件 SHA256 | `2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3` |
+| 文件 | libmpv-2.dll（exe 根目录，102,803,456 字节 / 98.04 MiB） |
+| 上游 | <https://github.com/mpv-player/mpv>，Windows 构建来自 <https://github.com/zhongfly/mpv-winbuild> |
+| 版本 | mpv v0.42.0-269-gafd386480（提交 `afd386480c27e8556e9fdef503a9ca82ab754d4f`），PE 时间戳为 2026-12-10 12:23:46 UTC |
+| 发布 | 固定批准 release `2026-12-10-afd386480` 的 `mpv-dev-lgpl-x86_64-20261210-git-afd386480c.7z` |
+| 归档 SHA256 | `cbc707c66e3d8f16abca355a2c36b4fcc8feb0f7a7fbe9c75e11419e5dfa9f75` |
+| 文件 SHA256 | `e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1` |
+| 对应源代码 | [mpv 源码](https://github.com/mpv-player/mpv/tree/afd386480c27e8556e9fdef503a9ca82ab754d4f)、[FFmpeg 源码](https://github.com/FFmpeg/FFmpeg/tree/3166f4523bb7c31e18fdcc498d41fc5c284a21ab) |
+| 构建脚本 | [zhongfly/mpv-winbuild 固定提交](https://github.com/zhongfly/mpv-winbuild/tree/4b2acbd735cb8ed6501fdcd910e152a84221163f)、工具链 <https://github.com/shinchiro/mpv-winbuild-cmake> |
+| 构建记录 | [zhongfly run 48541224249](https://github.com/zhongfly/mpv-winbuild/actions/runs/48541224249) |
 | 版权 | Copyright © 2000–2026 mpv/MPlayer/mplayer2 projects |
-| 许可正文 | LICENSE.LGPL-2.1.txt、LICENSE.LGPL-3.0.txt、LICENSE.GPL-3.0.txt、LICENSE.libmpv-dependencies.txt |
+| 许可正文 | LICENSE.LGPL-2.1.txt、LICENSE.LGPL-3.0.txt、LICENSE.GPL-3.0.txt |
 
-官方 x64 LGPL job 使用 -Dgpl=false，记录了与批准归档一致的上传摘要。Momoka 原样分发该 DLL。上游下载入口采用可移动的 git-release 标签，本仓以固定提交、构建编号和两个摘要定位 2026 年 12 月 3 日这份构建，固定批准 release 为本仓标识。
+该轮构建以 -Dgpl=false -Dlibmpv=true -Dcplayer=false 配置 mpv，PE 报告 `mpv v0.42.0-269-gafd386480` 与 `FFmpeg N-129786-g3166f4523`，发行 `sha256.txt` 与上述归档摘要一致。Momoka 原样分发该 DLL，未逐字节重建。
 
 ### libmpv 内嵌依赖的来源与归属
 
-随包 SOURCES.libmpv.txt 与源码附件记录精确版本、下载来源及摘要。附件包含 90 份容器缓存对应源码、mpv 与 FFmpeg 主源码、额外检出、构建脚本与补丁、全部 255 份 Cargo registry crate，以及静态链接的 GCC/Rust 运行库源码。容器固定为 ghcr.io/ffmpeg-builds/ffmpeg-builds/win64-lgpl@sha256:f6f70ebcec494c03999e923bd10755e359c7f33d43c7df827e9655a2dc809128。
+libmpv-2.dll 静态链接 FFmpeg、libass、fontconfig、FreeType、HarfBuzz、FriBidi、libunibreak、libplacebo、shaderc/LLVM、dav1d、libvpx、aom、SVT-AV1、libjpeg、zimg、libbluray、libarchive、libudfread、libsamplerate、rubberband、speex、lcms2、uchardet、nghttp2、nghttp3、ngtcp2、OpenSSL、libcurl、SDL2、LuaJIT 以及 MinGW-w64/GCC 运行库。各库的精确版本由该轮构建工作流检出的工具链提交固定，`SOURCES.libmpv.txt` 按二进制内可核对的名称列出输入，版权与许可正文保留在各自上游源码树。
 
-源码仅移除 .git 历史，保留工作文件、子模块内容、生成输入及原始许可。LICENSE.libmpv-dependencies.txt 汇集精确源码内的版权、许可条件和免责声明，也保留其中工具、测试与捆绑子组件的说明。未尝试逐字节重建 DLL。
+Momoka 不随包附带上游依赖的合并声明文本：对应源码与原始许可按上述固定提交可取回。就本次批准构建，Momoka 在发行日起三年内经项目 issue 提供完整对应源码。未尝试逐字节重建 DLL。
 
 ### vulkan-1.dll — `Apache-2.0`
 
@@ -144,7 +141,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 | 版本 | 1.4.359.0（1.4.359.Dev Build） |
 | 许可正文 | `LICENSE.Apache-2.0.txt`（exe 根目录） |
 
-批准 DLL 的静态导入均为 Windows 系统组件。Vulkan loader 由图形后端动态加载，随包文件作为 GPU 后端备选。出处与升级检查见 assets/mpv-runtime/README.md。
+批准 DLL 的 47 个静态导入中，非系统的只有 vulkan-1.dll，延迟导入为空，因此该 loader 必须随包放在 exe 旁边。出处与升级检查见 assets/mpv-runtime/README.md。
 
 ---
 

@@ -68,33 +68,36 @@ $approvedPath = Join-Path $repo 'assets\mpv-runtime\approved-payload.json'
 $approved = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText($approvedPath))
 $lib = @($approved.native | Where-Object { $_.path -ceq 'libmpv-2.dll' })
 $vulkan = @($approved.native | Where-Object { $_.path -ceq 'vulkan-1.dll' })
-$identityMatches = $approved.schemaVersion -eq 1 -and $approved.approvalId -ceq 'mpv-lgpl-2026-12-03-97f1d5071' -and
-    $lib.Count -eq 1 -and $vulkan.Count -eq 1 -and $lib[0].size -eq 132579328 -and
-    $lib[0].sha256 -ceq 'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5' -and
-    $lib[0].version -ceq 'mpv v0.42.0-dev-g97f1d5071' -and $lib[0].release -ceq '2026-12-03-97f1d5071' -and
-    $lib[0].asset -ceq 'libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip' -and
-    $lib[0].archiveSha256 -ceq '4f74a9f4e8b16ac9dc0eeb95e3ec6977ec37a27318e03771302c3c8910e23b01' -and
+$identityMatches = $approved.schemaVersion -eq 1 -and $approved.approvalId -ceq 'mpv-lgpl-2026-12-10-afd386480' -and
+    $lib.Count -eq 1 -and $vulkan.Count -eq 1 -and $lib[0].size -eq 102803456 -and
+    $lib[0].sha256 -ceq 'e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1' -and
+    $lib[0].version -ceq 'mpv v0.42.0-269-gafd386480' -and $lib[0].release -ceq '2026-12-10-afd386480' -and
+    $lib[0].asset -ceq 'mpv-dev-lgpl-x86_64-20261210-git-afd386480c.7z' -and
+    $lib[0].archiveSha256 -ceq 'cbc707c66e3d8f16abca355a2c36b4fcc8feb0f7a7fbe9c75e11419e5dfa9f75' -and
     $vulkan[0].size -eq 581120 -and $vulkan[0].version -ceq '1.4.359.0' -and
     $vulkan[0].sha256 -ceq '13dd448a97495763b5cce84b8ade84cd2fa13c71f7e871f3c7d509eca845ad0f'
 Save-Result 'real approved identity constants (not native execution)' $identityMatches 0 ([pscustomobject]@{
-    exitCode=0; output="approved=$approvedPath; libmpv=132579328/c15bf9e...; vulkan=581120/13dd448a...; version/release/archive asserted; no native execution.`n";
+    exitCode=0; output="approved=$approvedPath; libmpv=102803456/e20608e3...; vulkan=581120/13dd448a...; version/release/archive asserted; no native execution.`n";
     executable='in-process assertion'; arguments=@($approvedPath) })
 # Pin the source index and archive proof for the approved binary.
 $sourceLinks = @(
-    'https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b'
-    'https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7'
-    'https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f'
-    'https://github.com/mpv-player/mpv/actions/runs/47133079861'
-    'https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip'
-    '2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3'
+    'https://github.com/mpv-player/mpv/tree/afd386480c27e8556e9fdef503a9ca82ab754d4f'
+    'https://github.com/FFmpeg/FFmpeg/tree/3166f4523bb7c31e18fdcc498d41fc5c284a21ab'
+    'https://github.com/zhongfly/mpv-winbuild/tree/4b2acbd735cb8ed6501fdcd910e152a84221163f'
+    'https://github.com/zhongfly/mpv-winbuild/actions/runs/48541224249'
+    'https://github.com/shinchiro/mpv-winbuild-cmake'
     'https://github.com/KhronosGroup/Vulkan-Loader/tree/fbfe4e7b3126dba48e4551fef5c6a19f15d6de12'
 )
-$retiredReleaseLink = 'https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-10-14-270367e8af'
+$retiredReleaseLinks = @(
+    'https://github.com/zhongfly/mpv-winbuild/releases/tag/2026-10-14-270367e8af'
+    'https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip'
+    'libmpv-v0.42.0-dev-g97f1d5071-47133079861-x86_64-w64-mingw32-lgpl.zip'
+)
 foreach ($relative in @('assets/mpv-runtime/NOTICE.txt', 'THIRD-PARTY-NOTICES.md')) {
     $sourcePath = Get-ChildPath $repo $relative
     $sourceText = [IO.File]::ReadAllText($sourcePath)
     $missingLinks = @($sourceLinks | Where-Object { -not $sourceText.Contains($_) })
-    $retiredLinkPresent = $sourceText.Contains($retiredReleaseLink)
+    $retiredLinkPresent = @($retiredReleaseLinks | Where-Object { $sourceText.Contains($_) }).Count -gt 0
     $passed = $missingLinks.Count -eq 0 -and -not $retiredLinkPresent
     $code = if ($passed) { 0 } else { 1 }
     Save-Result ('pinned source index: ' + $relative) $passed 0 ([pscustomobject]@{
@@ -105,10 +108,9 @@ foreach ($relative in @('assets/mpv-runtime/README.md', 'docs/第三方组件许
     $path = Join-Path $repo $relative
     Assert-PlainPath $path
     $content = [IO.File]::ReadAllText($path)
-    $expected = @('97f1d50712d2f1256a6a99a5031a91ba9804e65b',
-        'c15bf9e44d671ecdb6dff648e84e0611a5fe10f7251567ddf9995bf8d0c75af5',
-        '2216615df7a7c742d3d56774f5fe42b86f5569ce37af73897c4970992dad74e3',
-        'https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip')
+    $expected = @('afd386480c27e8556e9fdef503a9ca82ab754d4f',
+        'e20608e3c00a2d4d6329cff1164864cfccbd21ea482832dbbe7fce9989f046d1',
+        'cbc707c66e3d8f16abca355a2c36b4fcc8feb0f7a7fbe9c75e11419e5dfa9f75')
     $missing = @($expected | Where-Object { -not $content.Contains($_) })
     Save-Result ('release native source documentation: ' + $relative) ($missing.Count -eq 0) 0 ([pscustomobject]@{
         exitCode=$(if ($missing.Count -eq 0) { 0 } else { 1 }); output="Missing fixed source values: $($missing -join ', ')"
@@ -117,21 +119,13 @@ foreach ($relative in @('assets/mpv-runtime/README.md', 'docs/第三方组件许
 # These are actual embedded dependency versions and their retained upstream notices.
 $dependencyMaterials = @{
     'SOURCES.libmpv.txt' = @(
-        'https://github.com/mpv-player/mpv/tree/97f1d50712d2f1256a6a99a5031a91ba9804e65b'
-        'https://github.com/FFmpeg/FFmpeg/tree/6821e70fc6c4ed591f2772de32eb5f3796fe7dd7'
-        'https://github.com/BtbN/FFmpeg-Builds/tree/451e14d68f79cb7aa7916ff7f50961fc306ffb1f'
-        'https://github.com/cudamin/Momoka/releases/download/v0.4.2/Momoka-0.4.2-libmpv-sources.zip'
-        'all 255 registry crates'
-        'GCC 16.2.0 libgcc/libstdc++ sources and Rust 1.100.1 standard library sources.'
-        'Only .git history directories were removed.'
-    )
-    'LICENSE.libmpv-dependencies.txt' = @(
-        'Copyright (C) 2006-2016 libass contributors'
-        'Copyright (C) 1997-2026 Sam Lantinga'
-        'Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,'
-        'Copyright (c) 2010, The WebM Project authors. All rights reserved.'
-        'NVIDIA'
-        'GCC RUNTIME LIBRARY EXCEPTION'
+        'https://github.com/mpv-player/mpv/tree/afd386480c27e8556e9fdef503a9ca82ab754d4f'
+        'https://github.com/FFmpeg/FFmpeg/tree/3166f4523bb7c31e18fdcc498d41fc5c284a21ab'
+        'https://github.com/zhongfly/mpv-winbuild/tree/4b2acbd735cb8ed6501fdcd910e152a84221163f'
+        'https://github.com/shinchiro/mpv-winbuild-cmake'
+        '-Dgpl=false'
+        'Momoka supplies the complete corresponding'
+        'three years from the release date'
     )
 }
 foreach ($name in $dependencyMaterials.Keys) {
@@ -194,7 +188,7 @@ foreach ($entry in $approved.files | Where-Object { $_.path.StartsWith('mpv-ui/'
     } $entry.path.Split('/')[-1]
 }
 foreach ($name in @('libmpv-2.dll', 'vulkan-1.dll', 'LICENSE', 'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md',
-    'LICENSE.libmpv-dependencies.txt', 'SOURCES.libmpv.txt')) {
+    'SOURCES.libmpv.txt')) {
     Invoke-FileMutation ('missing runtime ' + $name) (Join-Path $fixture.publish $name) {
         param($target); Remove-Item -LiteralPath $target
     } $name
@@ -203,7 +197,7 @@ foreach ($relative in @('mpv-ui/scripts/uosc/lib/std.lua', 'mpv-ui/scripts/uosc/
     'mpv-ui/fonts/MaterialIconsRound-Regular.otf', 'mpv-ui/scripts/uosc/intl/zh-hans.json',
     'mpv-ui/scripts/stats.lua', 'mpv-ui/LICENSE-MaterialIcons.txt', 'libmpv-2.dll', 'vulkan-1.dll',
     'LICENSE.Apache-2.0.txt', 'NOTICE.txt', 'THIRD-PARTY-NOTICES.md',
-    'LICENSE.libmpv-dependencies.txt', 'SOURCES.libmpv.txt')) {
+    'SOURCES.libmpv.txt')) {
     Invoke-FileMutation ('same-size corrupt ' + $relative) (Join-Path $fixture.publish $relative.Replace('/', '\')) {
         param($target); $bytes = [IO.File]::ReadAllBytes($target); $bytes[0] = $bytes[0] -bxor 1; [IO.File]::WriteAllBytes($target, $bytes)
     } 'SHA256'
@@ -365,7 +359,7 @@ $sourceIndexPath = Assert-FixtureTarget (Join-Path $fixture.repository 'assets\m
 $sourceIndexBytes = [IO.File]::ReadAllBytes($sourceIndexPath)
 $sourceIdentityMutations = @(
     @{ name='binary SHA256'; value='  d6374aff98695bac2538b24b1708806cd626202c2c1786212784e88aa62e9dd0'; needle='SOURCES libmpv SHA256' }
-    @{ name='archive asset'; value='Official archive r067-offline-fixture-v1.txt'; needle='SOURCES libmpv archive' }
+    @{ name='archive asset'; value='r067-offline-fixture-v1.txt'; needle='SOURCES libmpv archive' }
     @{ name='archive SHA256'; value='Official archive SHA256 ecc03910db2f181665a30d98cf1ba2e7263ad5944bdf93f6885325011ee0e6d9'; needle='SOURCES archive SHA256' }
     @{ name='version'; value='Version mpv v0.0.0-r067-fixture'; needle='SOURCES libmpv version' }
     @{ name='approval identity'; value='Approval identity r067-offline-fixture-v1'; needle='SOURCES libmpv approval identity' }

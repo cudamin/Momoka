@@ -120,7 +120,7 @@ foreach ($value in @($lib.version, $lib.release, $lib.asset, $lib.archiveSha256,
 Assert-Declaration $libReadme ('(?m)^\| 文件 SHA256 \| `' + $lib.sha256 + '` \|\r?$') 'README libmpv SHA256'
 Assert-Declaration $libReadme ('(?m)^\| 大小 \| ' + [regex]::Escape($sizeText) + ' 字节') 'README libmpv size'
 Assert-Declaration $libReadme ('(?m)^\| 版本 \| `' + [regex]::Escape($lib.version) + '`（提交 ') 'README libmpv version'
-Assert-Declaration $libReadme ('(?m)^\| 出处 \| mpv-player/mpv 的固定批准 release `' + [regex]::Escape($lib.release) + '`，资产 `' + [regex]::Escape($lib.asset) + '` \|\r?$') 'README libmpv release/asset'
+Assert-Declaration $libReadme ('(?m)^\| 出处 \| zhongfly/mpv-winbuild 的固定批准 release `' + [regex]::Escape($lib.release) + '`，资产 `' + [regex]::Escape($lib.asset) + '` \|\r?$') 'README libmpv release/asset'
 Assert-Declaration $libThird ('(?m)^\| 版本 \| ' + [regex]::Escape($lib.version) + '（提交 ') 'THIRD-PARTY-NOTICES libmpv version'
 Assert-Declaration $vulkanReadme ('(?m)^\| 版本 \| ' + [regex]::Escape($vulkan.version) + '（') 'README Vulkan version'
 Assert-Declaration $vulkanThird ('(?m)^\| 版本 \| ' + [regex]::Escape($vulkan.version) + '（') 'THIRD-PARTY-NOTICES Vulkan version'
