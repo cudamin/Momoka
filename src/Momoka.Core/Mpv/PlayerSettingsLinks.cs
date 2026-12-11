@@ -24,7 +24,7 @@ public sealed record PlayerSettingsLink(string Label, string Token, string Categ
 /// <para>
 /// 这些行不执行 mpv 命令，所以它们不进 <see cref="PlayerMenuCatalog"/>：那份目录的每一行都是「跑一串 mpv
 /// 命令 + 用 <c>${property}</c> 回读」，而这些行的动作是「把那扇设置窗口开在这张卡上」——由宿主执行，与
-/// 版本…／播放信息…一样属于「更多」那一棵。
+/// 播放信息…一样属于「更多」那一棵。
 /// </para>
 /// </summary>
 public static class PlayerSettingsLinks

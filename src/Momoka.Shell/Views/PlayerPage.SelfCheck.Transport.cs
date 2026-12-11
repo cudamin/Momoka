@@ -80,7 +80,7 @@ public sealed partial class PlayerPage
             // 「更多」那一棵 2026-09-27 晚不再挂在控制条那颗按钮上（那颗按钮撤了），改拼进右键画面菜单 ——
             // 这里仍把它整棵拼一遍，只问「延迟入口已移除」那一条老判据；拼装目标改成本地一只临时浮层。
             var moreProbe = new MenuFlyout();
-            OnMoreMenuOpening(moreProbe, Root);
+            OnMoreMenuOpening(moreProbe);
             if (moreProbe.Items.OfType<MenuFlyoutSubItem>().Any(row => row.Text.Contains("延迟", StringComparison.Ordinal)))
                 issues.Add("更多菜单仍有延迟入口");
             var layers = ProbeTimelineArtwork();
