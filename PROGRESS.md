@@ -54,7 +54,8 @@
 - **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **494/494**（新增一条「今天整格淡强调底色标记，日期不再套圆形徽标」，钉样式、`BasedOn`、接线与 `EgPill28CornerRadius` 退役）。`tools/probe-gate.ps1 -Section calendar -Exe ./artifacts/desktop-preview/publish/win-x64/Momoka.exe -Baseline artifacts/probes/probe-baseline.json` 为 **1 例既有红、新增红 0**（红项仍是批次 148 登记过的 600 DIP 卡片断言，与本批无关；`artifacts/probes/20261211-140913-calendar`）。探针在既有红之前实读今天所在格：主题 midnight、格底色 `#FF192742` 等于角色淡底、日期字 `#FF659DF7` 等于角色强调字、日期底框无背景且圆角 0（`calendar-today-marker.txt`）；760 DIP 实屏截图确认整格变色、数字无圆。
 - **桌面体验**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 日历今天底色 -NoArchive` 通过（552 文件／295.4 MB，libmpv 省略=False 且通过载荷校验），桌面独立快捷方式 `日历今天底色.lnk` 回读指向本树 `artifacts/desktop-preview/publish/win-x64`；主树 `Momoka.lnk` 未改动。体验件不代表闸门 3。
 - **后续（2026-12-11 用户令「换成设置页面卡片的那种背景」）**：`CalendarTodayCellStyle` 的底色从 `EgAccentSoftBrush` 换成设置页卡片同一角色 `EgSettingsCardBrush`（透明效果开启时深色 5%／浅色 70% 白，关闭时落回 `SurfaceAlt`）；日期数字、无圆徽标与整格标记范围不变。合同用例同步钉 `EgSettingsCardBrush`；日历探针按同一条角色公式核对现实底色并记录透明开关状态。验证：Shell x64 Release **0 警告 0 错误**；页面契约 **495/495**；`--probe-section calendar` **1 例既有红、新增红 0**（仍是 600 DIP 卡片断言，`artifacts/probes/20261211-143217-calendar`），读数主题 midnight、格底 `#0DFFFFFF`＝期望设置卡底、透明效果开、日期字强调色、底框无背景且圆角 0；760 DIP 截图见整格换成设置卡白。分支体验件 `-DesktopPreview -Shortcut -ShortcutName 日历设置卡底 -NoArchive` 通过（551 文件／197.4 MB，libmpv 省略=True）。
-- **未验**：真实服务器日历与系统高对比实屏本轮未复核，按规则留在台账；本分支未合并 master。
+- **合并主树（2026-12-11）**：`2c926a7` 以 `--no-ff` 合入本地 master。合并后 Shell x64 Release **0 警告 0 错误**、页面契约 **495/495**、`--probe-section calendar` **1 例既有红、新增红 0**（`artifacts/probes/20261211-151034-calendar`，读数 `#0DFFFFFF`＝设置卡底）；探针跑在合并后的体验目录构建上。`-DesktopPreview` 的正式校验被无关批次阻断：`23a0688` 改了 `THIRD-PARTY-NOTICES.md` 却未同步 `assets/mpv-runtime/approved-payload.json`，`verify-publish` 报批准来源字节不一致，未绕过发布；分支 worktree 与桌面 `日历设置卡底.lnk` 已按用户既令清理。
+- **未验**：真实服务器日历与系统高对比实屏本轮未复核，按规则留在台账。
 
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
