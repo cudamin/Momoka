@@ -532,7 +532,10 @@ public static class LibraryCardMetrics
     /// 避免窄窗口少排一列后把海报放大一档。布局直接使用这份列数与格宽，不再用 Fill 二次扩宽。
     /// <see cref="Fit"/> 保留给仍按最小宽度铺排的订阅墙。
     /// </summary>
-    public static (int Columns, int Cell) FitWall(double available, int preferred, double spacing = ColumnSpacing)
+    public static (int Columns, int Cell) FitWall(double available, int preferred, double spacing = ColumnSpacing) =>
+        FitWall(available, preferred, spacing, previousColumns: 0);
+
+    internal static (int Columns, int Cell) FitWall(double available, int preferred, double spacing, int previousColumns)
     {
         var target = Math.Max(1, preferred);
         if (!double.IsFinite(available) || available <= 0) return (1, target);
@@ -540,6 +543,13 @@ public static class LibraryCardMetrics
         var gap = double.IsFinite(spacing) ? Math.Max(0, spacing) : ColumnSpacing;
         var columns = (int)Math.Clamp(Math.Round((available + gap) / (target + gap), MidpointRounding.AwayFromZero),
             1, int.MaxValue);
+        // 拖窗刚跨过相邻列数的中点时，多走一条列距才换行；从两侧接近时各自沿用原列数。
+        // 首次测量、切换大小档位或一次跨过多列，直接选最接近目标宽度的列数。
+        if (previousColumns > 0 && Math.Abs(columns - previousColumns) == 1)
+        {
+            var breakpoint = (columns + (double)previousColumns) / 2 * (target + gap) - gap;
+            if (Math.Abs(available - breakpoint) < gap) columns = previousColumns;
+        }
         var maximum = (int)Math.Clamp(Math.Floor((available + gap) / (1 + gap)), 1, int.MaxValue);
         columns = Math.Min(columns, maximum);
         var cell = (int)Math.Clamp(Math.Floor((available - (columns - 1) * gap) / columns), 1, int.MaxValue);

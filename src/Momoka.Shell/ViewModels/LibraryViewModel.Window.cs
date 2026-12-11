@@ -18,7 +18,7 @@ public sealed partial class LibraryViewModel
     internal event Action? WindowChanged;
     internal int WindowStart => _windowStart;
     internal int WindowEnd => _windowStart + Cards.Count;
-    internal int GridColumns => View is LibraryView.List or LibraryView.Table ? 1 : GridFit.Columns;
+    internal int GridColumns => View is LibraryView.List or LibraryView.Table ? 1 : _gridFit.Columns;
     internal bool HasPrevious => WindowEligible && _firstPage && _windowStart > 0;
 
     /// <summary>
