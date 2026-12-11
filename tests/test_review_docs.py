@@ -70,6 +70,15 @@ class ReviewDocsTests(unittest.TestCase):
     def test_external_data_disclosure(self):
         self.mutate("PRIVACY.md", "Translation", "REDACTED", "R18-001")
 
+    def test_plex_privacy_disclosure_in_each_language(self):
+        for absent in ("播放列表或合集", "playlists or collections"):
+            with self.subTest(absent=absent):
+                self.mutate("PRIVACY.md", absent, "[omitted]", "Plex privacy disclosure")
+
+    def test_plex_socket_owner_link(self):
+        self.mutate(docs.PLEX_TRANSPORT, f"](../../../../{docs.PLEX_REALTIME})",
+                    "](../SKILL.md)", "Plex WebSocket ownership")
+
     def test_shared_folder_deletion(self):
         self.mutate("PRIVACY.md", "shared folder", "folder", "R18-002")
 

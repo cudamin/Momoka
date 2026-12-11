@@ -74,6 +74,16 @@ class SupportDocsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "private server address"):
             support.check(root)
 
+    def test_plex_private_addresses_rejected(self):
+        for address in ("192.168.1.5:32400", "http://10.1.2.3:32400", "https://172.16.0.1"):
+            with self.subTest(address=address):
+                root = self.fixture()
+                path = root / "docs/Plex支持.md"
+                path.write_text(path.read_text(encoding="utf-8") + f"\n{address}\n",
+                                encoding="utf-8", newline="\n")
+                with self.assertRaisesRegex(ValueError, "private server address in public support copy"):
+                    support.check(root)
+
     def test_crlf_rejected(self):
         root = self.fixture()
         path = root / "docs/Jellyfin支持.md"
@@ -98,8 +108,9 @@ class SupportDocsTests(unittest.TestCase):
     def test_plex_support_doc_unverified_and_token_boundary(self):
         self.mutation("docs/Plex支持.md", "没有对任何真实 Plex 服务器做过核对",
                       "已在真实 Plex 服务器完成全部验证", "Plex support doc must state no real server")
-        self.mutation("docs/Plex支持.md", "请求头 `X-Plex-Token`",
-                      "查询串 `?X-Plex-Token=secret`", "credential field or URL token in Plex")
+        for field in ("`X-Plex-Token` 请求头", "`?x-plex-token=fixture` 查询串"):
+            with self.subTest(field=field):
+                self.mutation("docs/Plex支持.md", "请求头传递", field, "credential field in public support copy")
 
 
 if __name__ == "__main__":

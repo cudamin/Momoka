@@ -1,7 +1,6 @@
 # Transport, credentials and errors
 
-`PlexHttp` is the only place this client performs HTTP for Plex. Nothing else in `Momoka.Core` may open a
-socket for it, and no caller may build a request URI by hand.
+`PlexHttp` owns the HTTP API transport for Plex. Use `PlexEndpoint` for media-server API paths. The shared `EmbyRealtimeConnection` owns the Plex notification WebSocket, including connection, rejection of redirects and reconnection. `PlexRealtimeProtocol` interprets notification events. [Shared connection](../../../../src/Momoka.Core/Emby/EmbyRealtimeConnection.cs) · [Plex notification events](../../../../src/Momoka.Core/Plex/PlexRealtimeProtocol.cs)
 
 ## Headers
 

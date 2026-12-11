@@ -1,6 +1,6 @@
 # Momoka 隐私政策
 
-最后更新：2026-12-05
+最后更新：2026-12-11
 
 ## 一句话
 
@@ -48,7 +48,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 应用只与以下地址通信：
 
 1. **你自己的 Emby / Jellyfin / 飞牛影视 / Plex 服务器** —— 你在应用里填的地址。用于登录、读取媒体库、上报播放进度、同步续播位置与「看过」标记。
-2. **Plex 的账号服务 `plex.tv`**（只有你用 Plex 账号登录时才会连） —— Plex 服务器本身不校验账号密码，账号由 Plex 的账号服务认证，所以填了 Plex 服务器并按下登录时，应用会向 `https://plex.tv/api/v2/users/signin` 发一次请求，正文里是你的 Plex 账号与密码，请求头里是客户端名、应用版本号和本机的设备 ID。这是**由 Plex 运营的第三方服务**，不是开发者运营的，也不是你填的那个地址；不登录 Plex 就不会有任何请求发到那里。
+2. **Plex 运营的账号服务 `plex.tv`**。输入账号密码并登录时，应用把 Plex 账号和密码通过请求正文发给 `https://plex.tv/api/v2/users/signin`。已登录后，浏览视频播放列表或合集、读取其操作权限时，如果 Plex 媒体服务器要求确认非匿名账号，应用还会通过 `https://plex.tv/api/v2/user` 查询账号 ID 与匿名状态。这次查询使用现有的 Plex 访问令牌，仅通过请求头发送。两类请求还发送客户端名、Windows 平台、应用版本和本机的设备 ID。撤销设备授权的方法见第 7 节。
 3. **你自己配置的第三方片库管理服务**（可选功能） —— 你在应用里填的地址。用于搜索、订阅与整理。
 4. **你的服务器在元数据里给出的图片地址** —— 海报与背景图可能由你的服务器指向第三方图片服务（例如 `image.tmdb.org`）。应用只是按服务器给出的地址取图，不自行决定去哪个第三方。
 5. **本项目的发布页**（可关闭，默认开启） —— 应用在每次启动时会向本项目的发布页源（`github.com/cudamin/Momoka/releases.atom`）查询有没有比当前这一版新的版本，并向同一仓库的 `github.com/cudamin/Momoka/releases/latest` 确认哪一版是正式版（这一跳只读它重定向到的版本页地址，不读页面正文）；「设置 → 关于」里的「检查新版本」按钮也会在你按下的那一刻发一次同样的请求。这个请求**不携带任何身份信息**：请求头里只有客户端名与应用版本号，不含账号、令牌、设备 ID、计算机名或你的服务器地址。不想要这个检查，把「设置 → 关于」里的「启动时自动检查新版本」关掉即可 —— 关掉之后，应用不会再向该地址发出任何请求（那一格旁边的手动按钮仍会按你的意思发一次）。
@@ -78,9 +78,9 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 手动整理匹配目标、预览或提交时，应用将所选存储实例的编号（旧服务使用存储类型）和整理所需参数发给你配置的 MoviePilot。存储选项只留在本次整理表单中。取消可阻止尚未提交的整理，已发送的请求无法撤回。
 
-发往媒体服务器的请求带有这些标识：客户端名 `Momoka`、**本机计算机名**、随机生成并保存在本机的设备 ID、应用版本号，以及你的访问令牌。这些只发给**你自己的服务器**，用途是让服务器认出「这是哪台设备」。
+应用按媒体服务器的协议发送客户端名 `Momoka`、随机生成并保存在本机的设备 ID、应用版本和访问令牌。部分协议也发送本机计算机名。这些字段用于让媒体服务器识别设备。Plex 账号服务收到的字段见第 2 项。
 
-**开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录、弹幕、番剧日历、评分和打格子请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
+**开发者不会接收上述媒体服务凭据与使用数据。** Plex 登录与账号权限查询、弹幕、番剧日历、评分和打格子请求由对应服务处理。第 7 项是开发者运营的凭据端点，只用于下发应用凭据，不承载你的作品查询或播放数据。关于页的 GitHub 点星、问题反馈与弹弹play 网站按钮仅在点击后交给默认浏览器打开。
 
 **实时字幕翻译（可选、默认关闭）**：你开启并配置 API 密钥后，当前显示的主文字字幕会逐句发给 Google Cloud Translation、Microsoft Translator，或你配置的兼容 OpenAI AI 服务。请求包含字幕原文、源/目标语言与服务所需配置；密钥只在请求头，不进入 URL、日志或子进程参数。谷歌/微软只允许官方端点，AI 自定义端点只允许 HTTPS 或本机 HTTP 回环地址。第三方可能按量收费并按其隐私政策处理原文。应用仅缓存每片最多 256 句译文于内存，切片清除，不保存字幕原文/译文文件；关闭、注销与切片撤销旧请求。没有文字字幕、PGS/VOBSUB 图形字幕不作 OCR 或语音识别。网络取消不能撤回第三方已经收到的文本。
 
@@ -120,7 +120,7 @@ Momoka 是一个本地播放客户端。**开发者不收集遥测、使用统�
 
 # Momoka Privacy Policy
 
-Last updated: 2026-12-05
+Last updated: 2026-12-11
 
 Momoka is a Windows desktop client for an Emby, Jellyfin, 飞牛影视 or Plex media server that you own or are authorized to use.
 
@@ -146,9 +146,9 @@ From December 5, 2026, the main branch no longer provides local media organizati
 
 
 
-The app connects to these services, and the optional DandanPlay service described below: (1) your own Emby, Jellyfin, 飞牛影视 or Plex server, at the address you enter, to sign in, browse your library, report playback progress, and sync resume positions; (2) Plex's account service `plex.tv` — only when you sign in with a Plex account: a Plex server does not verify account credentials itself, the account is authenticated by Plex's account service, so when you enter a Plex server and press 登录 the app sends one request to `https://plex.tv/api/v2/users/signin` with your Plex account and password in the body and the client name, app version and this machine's device ID in its headers; that is a third-party service operated by Plex, not by the developer and not the address you entered, and no request goes there unless you choose to sign in with a Plex account; (3) a third-party library-management service that you configure yourself, if you enable that feature, at the address you enter; (4) image URLs that your own server supplies in its metadata (for example `image.tmdb.org`); and (5) the project's own releases page (on by default, can be turned off) — on each launch the app asks the project's releases feed (`github.com/cudamin/Momoka/releases.atom`) whether a newer version exists, and the 「检查新版本」 button in Settings → About sends the same request when you press it. That request carries **no identifying information**: its headers hold only the client name and the app version — no account, no token, no device ID, no machine name, no server address. To stop it, turn off 「启动时自动检查新版本」 in Settings → About; with that switch off the app sends nothing to that address (the manual button next to it still sends one request when you press it).
+The app connects to these services, and the optional DandanPlay service described below: (1) your own Emby, Jellyfin, 飞牛影视 or Plex server, at the address you enter, to sign in, browse your library, report playback progress, and sync resume positions; (2) the account service `plex.tv`, operated by Plex. When you sign in with a password, the app sends your Plex account and password in the body of its request to `https://plex.tv/api/v2/users/signin`. After sign-in, when you browse video playlists or collections or check permissions for them, the app may look up the account ID and anonymous status at `https://plex.tv/api/v2/user` if your Plex media server requires a non-anonymous account. It sends your existing Plex access token in a request header. Both requests also send the client name, Windows platform, app version and your device ID; (3) a third-party library-management service that you configure yourself, if you enable that feature, at the address you enter; (4) image URLs that your own server supplies in its metadata (for example `image.tmdb.org`); and (5) the project's own releases page (on by default, can be turned off) — on each launch the app asks the project's releases feed (`github.com/cudamin/Momoka/releases.atom`) whether a newer version exists, and the 「检查新版本」 button in Settings → About sends the same request when you press it. That request carries **no identifying information**: its headers hold only the client name and the app version — no account, no token, no device ID, no machine name, no server address. To stop it, turn off 「启动时自动检查新版本」 in Settings → About; with that switch off the app sends nothing to that address (the manual button next to it still sends one request when you press it).
 
-Requests to your media server carry the client name `Momoka`, this computer's machine name, a randomly generated device ID stored locally, the app version, and your access token — sent only to your own server, so it can identify this device. The update feed in item (5) carries none of those identifiers; item (2) is also not an address you entered, but it is only reached when you choose to sign in with a Plex account, and it carries the Plex credentials you type.
+Depending on the protocol, Momoka sends your media server the client name `Momoka`, a locally stored random device ID, the app version, and your access token. Some protocols also send your computer name. The media server uses these fields to identify the device. Item (2) lists the fields sent to Plex's account service. The update feed in item (5) receives the client name and app version.
 
 When the optional DandanPlay source is enabled, the app also contacts Momoka's credential endpoint at `https://yuanshenqidon.dpdns.org/api/danmaku/credential`. The app adds only the `Momoka/<version>` User-Agent; the HTTP stack may add standard Accept and encoding headers. The endpoint returns an AES-GCM-encrypted application credential and receives no work title, episode number, media-server address, account, token, or comment text. Cloudflare, as the host, may log network-layer information under its own policy.
 

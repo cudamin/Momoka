@@ -20,6 +20,8 @@ AUDIO_SKILL = ".claude/skills/momoka-audio-output/SKILL.md"
 AUDIO_SETTINGS = "src/Momoka.Core/Configuration/AppSettings.cs"
 PLAYBACK_PLANNER = "src/Momoka.Core/Playback/PlaybackPlanner.cs"
 MPV_OPTIONS = "src/Momoka.Core/Mpv/MpvOutputOptions.cs"
+PLEX_TRANSPORT = ".claude/skills/momoka-plex-api/references/http-and-auth.md"
+PLEX_REALTIME = "src/Momoka.Core/Emby/EmbyRealtimeConnection.cs"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -27,6 +29,7 @@ FILES = (
     DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, REFERENCE,
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
+    PLEX_TRANSPORT, PLEX_REALTIME,
 )
 
 
@@ -52,7 +55,15 @@ def check(root: Path) -> dict[str, bool]:
     reference_links = re.findall(r"\]\(([^)]+)\)", reference_text)
     readme_en_features, _, readme_en_history = texts[README_EN].partition("## Development and verification")
     audio_skill = texts[AUDIO_SKILL]
+    plex_cn = next((line for line in cn.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
+    plex_en = next((line for line in en.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     return {
+        "Plex privacy disclosure": all(re.search(r"https://plex\.tv/api/v2/user\b", line) for line in (plex_cn, plex_en))
+        and all(word in plex_cn for word in ("播放列表", "合集", "匿名", "令牌", "设备 ID", "应用版本"))
+        and all(word in plex_en.lower() for word in ("playlist", "collection", "anonymous", "token", "device id", "app version")),
+        "Plex WebSocket ownership": f"](../../../../{PLEX_REALTIME})" in texts[PLEX_TRANSPORT]
+        and "WebSocket" in texts[PLEX_TRANSPORT]
+        and "new ClientWebSocket()" in texts[PLEX_REALTIME],
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
         and not re.search(r"\blocal (?:libraries|files can also be identified)\b", readme_en_features, re.I)

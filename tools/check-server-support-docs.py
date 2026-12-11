@@ -16,10 +16,11 @@ FILES = (
     ".claude/skills/momoka-fnnas-media-api/SKILL.md",
     ".claude/skills/momoka-plex-api/SKILL.md",
 )
-# 对外承诺实测范围的三份文档：私网地址与凭据字段只在这三份里守。
-SUPPORT = ("README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md")
+# 有实服播放记录的文档需要声明续播覆盖与写入边界。
+MEASURED_SUPPORT = ("README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md")
+PUBLIC_SUPPORT = (*MEASURED_SUPPORT, "docs/Plex支持.md")
 PRIVATE = r"(?:https?://)?(?:192\.168\.|10\.(?:\d+\.){2}|172\.(?:1[6-9]|2\d|3[01])\.)"
-CREDENTIALS = ("ProtectedAccessToken", "ProtectedPassword", "authx=", "api_key=")
+CREDENTIALS = ("protectedaccesstoken", "protectedpassword", "authx=", "api_key=", "x-plex-token")
 
 
 def check(root: Path) -> None:
@@ -30,12 +31,12 @@ def check(root: Path) -> None:
         if b"\r" in data:
             raise ValueError(f"non-LF support document: {relative}")
         texts[relative] = data.decode("utf-8")
-    readme, jellyfin, fnnas = (texts[p] for p in SUPPORT)
+    readme, jellyfin, fnnas = (texts[p] for p in MEASURED_SUPPORT)
 
     for version, document, name in (("10.10.7", jellyfin, "Jellyfin"), ("0.9.8", fnnas, "飞牛"), ("0.8.43", fnnas, "飞牛")):
         if version not in document:
             raise ValueError(f"missing measured server version {version}: {name}")
-    for relative in SUPPORT:
+    for relative in MEASURED_SUPPORT:
         for claim in ("管理写入未验证", "续播"):
             if claim not in texts[relative]:
                 raise ValueError(f"missing support boundary {claim}: {relative}")
@@ -58,15 +59,13 @@ def check(root: Path) -> None:
     plex = texts["docs/Plex支持.md"]
     if "没有对任何真实 Plex 服务器做过核对" not in plex:
         raise ValueError("Plex support doc must state no real server has been verified")
-    if any(name in plex for name in (*CREDENTIALS, "X-Plex-Token=")):
-        raise ValueError("credential field or URL token in Plex support copy")
     if "/socket?api_key=" in jellyfin:
         raise ValueError("Jellyfin websocket documentation puts credentials in URL")
-    for relative in SUPPORT:
+    for relative in PUBLIC_SUPPORT:
         text = texts[relative]
         if re.search(PRIVATE, text):
             raise ValueError(f"private server address in public support copy: {relative}")
-        if any(name in text for name in CREDENTIALS):
+        if any(name in text.lower() for name in CREDENTIALS):
             raise ValueError(f"credential field in public support copy: {relative}")
     for relative, text in texts.items():
         for target in re.findall(r"\]\(([^)]+)\)", text):
