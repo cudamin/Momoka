@@ -29,12 +29,12 @@ internal static class UpdateTests
     {
         Test("检查更新：认得出发布页上的 tag 与版本类型", () =>
         {
-            // 发布页上的 tag 带 v，本地手上这一版不带 —— 两种写法都要认，而且都是正式版。
+            // 两种写法使用同一版号。没有后缀时由正式版指针确认渠道。
             Assert.True(UpdateVersion.TryReadTag("v0.1.6", out var tagged, out var taggedChannel), "v0.1.6");
             Assert.True(UpdateVersion.TryReadTag("0.1.6", out var plain, out var plainChannel), "0.1.6");
             Assert.Equal(0, UpdateVersion.Compare(tagged, plain), "带不带 v 是同一版");
-            Assert.Equal(ReleaseChannel.Stable, taggedChannel, "光秃秃的 tag 是正式版");
-            Assert.Equal(ReleaseChannel.Stable, plainChannel, "本地写法也是正式版");
+            Assert.Equal(ReleaseChannel.Unconfirmed, taggedChannel, "仅凭 tag 无法确认渠道");
+            Assert.Equal(ReleaseChannel.Unconfirmed, plainChannel, "无前缀时同样等待确认");
 
             Assert.True(UpdateVersion.TryReadTag("  V1.0  ", out var two, out _), "两段也认、两头空白不算");
             Assert.Equal("1.0.0.0", two.ToString(), "缺的两段补齐成 0");
@@ -78,10 +78,10 @@ internal static class UpdateTests
             var current = new Version(0, 1, 6);
             var releases = new[]
             {
-                new AppRelease(new Version(0, 1, 5, 0), "v0.1.5", "https://example/0.1.5"),
-                new AppRelease(new Version(0, 2, 0, 0), "v0.2.0", "https://example/0.2.0"),
-                new AppRelease(new Version(0, 1, 7, 0), "v0.1.7", "https://example/0.1.7"),
-                new AppRelease(new Version(0, 1, 6, 0), "v0.1.6", "https://example/0.1.6")
+                new AppRelease(new Version(0, 1, 5, 0), "v0.1.5", "https://example/0.1.5", ReleaseChannel.Stable),
+                new AppRelease(new Version(0, 2, 0, 0), "v0.2.0", "https://example/0.2.0", ReleaseChannel.Stable),
+                new AppRelease(new Version(0, 1, 7, 0), "v0.1.7", "https://example/0.1.7", ReleaseChannel.Stable),
+                new AppRelease(new Version(0, 1, 6, 0), "v0.1.6", "https://example/0.1.6", ReleaseChannel.Stable)
             };
 
             var newest = UpdateVersion.NewestNewer(releases, current);
@@ -91,7 +91,7 @@ internal static class UpdateTests
 
             // 只有当前这一版和更旧的：答「没有新版」而不是硬挑一个 —— 挑错了用户会去下一份和手上一样的东西。
             Assert.Null(
-                UpdateVersion.NewestNewer([new AppRelease(new Version(0, 1, 6, 0), "v0.1.6", "https://example")], current),
+                UpdateVersion.NewestNewer([new AppRelease(new Version(0, 1, 6, 0), "v0.1.6", "https://example", ReleaseChannel.Stable)], current),
                 "清单里只有当前这一版");
 
             Assert.Null(UpdateVersion.NewestNewer([], current), "空清单");
@@ -100,7 +100,7 @@ internal static class UpdateTests
         Test("检查更新：有正式版就不推预发布", () =>
         {
             var current = new Version(0, 3, 6);
-            var stable = new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example/0.3.7");
+            var stable = new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example/0.3.7", ReleaseChannel.Stable);
             var beta = new AppRelease(new Version(0, 4, 0, 0), "v0.4.0-beta.1", "https://example/0.4.0-beta.1",
                 ReleaseChannel.Prerelease);
 
@@ -125,40 +125,26 @@ internal static class UpdateTests
         Test("检查更新：GitHub 的正式版指针把没转正的版本降成预发布", () =>
         {
             // 本项目的 tag 一直不带上缀，正式与否靠发布页那个 pre-release 勾 —— 只看 tag 会把勾着的 0.3.7 当正式版。
-            IReadOnlyList<AppRelease> list =
-            [
-                new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example/0.3.7"),
-                new AppRelease(new Version(0, 3, 6, 0), "v0.3.6", "https://example/0.3.6"),
-                new AppRelease(new Version(0, 3, 5, 0), "v0.3.5", "https://example/0.3.5")
-            ];
+            var list = UpdateClient.Parse(Feed("v0.3.7", "v0.3.6", "v0.3.5", "v0.3.7-beta.1"))!;
+            var official = list[1] with { Channel = ReleaseChannel.Stable };
+            var reconciled = UpdateVersion.ApplyOfficial(list, official).ToDictionary(release => release.Tag);
+            Assert.Equal(ReleaseChannel.Prerelease, reconciled["v0.3.7"].Channel);
+            Assert.Equal(ReleaseChannel.Stable, reconciled["v0.3.6"].Channel);
+            Assert.Equal(ReleaseChannel.Unconfirmed, reconciled["v0.3.5"].Channel);
+            Assert.Equal(ReleaseChannel.Prerelease, reconciled["v0.3.7-beta.1"].Channel);
+            Assert.Equal(ReleaseChannel.Unconfirmed, list[0].Channel, "传进来的清单不被改写");
 
-            var reconciled = UpdateVersion.ApplyOfficial(list, new Version(0, 3, 6, 0));
-            Assert.Equal(ReleaseChannel.Prerelease, reconciled[0].Channel, "比指针高的那版还没转正");
-            Assert.Equal(ReleaseChannel.Stable, reconciled[1].Channel, "指针那一版就是正式版");
-            Assert.Equal("v0.3.7", reconciled[0].Tag, "降级不改编清单本身的内容");
-            Assert.Equal(ReleaseChannel.Stable, list[0].Channel, "传进来的清单不被改写");
+            var newer = UpdateVersion.NewestNewer(reconciled.Values, new Version(0, 3, 6));
+            Assert.Equal("v0.3.7", newer!.Tag, "正式版已安装时仍能手动发现较新的候选");
+            Assert.False(newer.IsStable, "较新的预发布不触发启动提示");
 
-            // 指针那一版比手上高：0.3.6 的人该看到 0.3.7，但它此刻已经被降成预发布，所以启动那一趟不会弹。
-            var newer = UpdateVersion.NewestNewer(reconciled, new Version(0, 3, 6));
-            Assert.Equal("v0.3.7", newer!.Tag, "清单里最高的一版");
-            Assert.False(newer.IsStable, "被指针降成预发布之后就进不了自动提示");
+            var promoted = list[0] with { Channel = ReleaseChannel.Stable };
+            var newest = UpdateVersion.NewestNewer(UpdateVersion.ApplyOfficial(list, promoted), new Version(0, 3, 6));
+            Assert.Equal(promoted, newest, "指针跟上后可以自动提示同一个标签");
 
-            // 指针抬到 0.3.7 之后，同一份清单里它就是正式版 —— 正式版发了就得弹，这一边不能误判。
-            var promoted = UpdateVersion.NewestNewer(UpdateVersion.ApplyOfficial(list, new Version(0, 3, 7, 0)), new Version(0, 3, 6));
-            Assert.Equal("v0.3.7", promoted!.Tag, "指针跟上之后它就是该提示的那一版");
-            Assert.True(promoted.IsStable, "正式版不许被误判成预发布");
-
-            // 指针这一趟没拿到（没有正式版、网络断了）：退化成只看 tag，不把整趟检查判成失败。
-            var fallback = UpdateVersion.ApplyOfficial(list, null);
-            Assert.True(fallback[0].IsStable, "没有指针时只看 tag，不额外造类型");
-            Assert.Equal("v0.3.7", fallback[0].Tag, "原样返回");
-
-            // 带后缀的 tag 无论如何都不是正式版，指针也抬不动它。
-            IReadOnlyList<AppRelease> suffixed =
-            [
-                new AppRelease(new Version(0, 3, 7, 0), "v0.3.7-beta.1", "https://example", ReleaseChannel.Prerelease)
-            ];
-            Assert.False(UpdateVersion.ApplyOfficial(suffixed, new Version(0, 3, 7, 0))[0].IsStable, "带后缀的不算正式版");
+            var fallback = UpdateVersion.ApplyOfficial(list, null).ToArray();
+            Assert.Equal(ReleaseChannel.Unconfirmed, fallback[0].Channel, "没有指针时保留候选，发布类型待确认");
+            Assert.Equal(ReleaseChannel.Prerelease, fallback[3].Channel, "已知预发布仍按预发布处理");
         });
 
         Test("检查更新：发布清单读得懂，坏的那几条跳过", () =>
@@ -223,7 +209,7 @@ internal static class UpdateTests
             // 带后缀的条目留着，只是标成预发布：清单里一条预发布不该让整份作废，也不该被当正式版。
             Assert.Equal("v0.2.0-beta.1", releases[2].Tag, "预发布条目也在清单里");
             Assert.Equal(ReleaseChannel.Prerelease, releases[2].Channel, "它的类型是预发布");
-            Assert.True(releases[0].IsStable, "没有后缀的那条是正式版");
+            Assert.Equal(ReleaseChannel.Unconfirmed, releases[0].Channel, "Atom 无法确认无后缀条目的渠道");
 
             // 读不出来与「一版都没有」是两件事：混成一个的话，发布页抽风时手动检查会答「已是最新版本」。
             Assert.Null(UpdateClient.Parse("Not Found"), "仓库改名后 GitHub 回的就是这段纯文本");
@@ -292,6 +278,66 @@ internal static class UpdateTests
 
                 Assert.Equal("v0.3.7", release!.Tag, "拣同一个号的正式版，不拣它的 beta");
                 Assert.True(release.IsStable, "转正之后要能自动提示");
+            }
+        });
+
+        Test("检查更新：没有正式版指针时无后缀候选仍可手动查看且不触发启动提示", () =>
+        {
+            foreach (var status in new[] { HttpStatusCode.NotFound, HttpStatusCode.BadGateway })
+            {
+                using var stub = new StubReleases(Feed("v0.4.4"), official: null) { MissingOfficialStatus = status };
+                using var client = new UpdateClient(stub);
+                var release = client.FindNewerAsync(new Version(0, 4, 3), CancellationToken.None)
+                    .GetAwaiter().GetResult();
+
+                Assert.Equal(2, stub.Count, "清单与正式版指针各问一次");
+                Assert.Equal("v0.4.4", release?.Tag, "手动检查仍可看到 Atom 候选");
+                Assert.False(release!.IsStable, $"正式版指针返回 {(int)status} 时不得触发启动提示");
+                Assert.Equal(ReleaseChannel.Unconfirmed, release.Channel);
+                Assert.Equal("https://github.com/cudamin/Momoka/releases/tag/v0.4.4", release.PageUrl);
+                Assert.Equal("发现新版本，发布类型待确认", UpdateNotice.TitleOf(release));
+                Assert.Equal("发现版本 0.4.4，发布类型待确认",
+                    string.Format(UpdateNotice.FoundFormatOf(release), release.VersionText));
+                Assert.Contains("暂未确认", UpdateNotice.Prompt(release, new Version(0, 4, 3)));
+            }
+
+            using var timedOut = new StubReleases(Feed("v0.4.4"), official: null) { OfficialTimesOut = true };
+            using var timeoutClient = new UpdateClient(timedOut);
+            var candidate = timeoutClient.FindNewerAsync(new Version(0, 4, 3), CancellationToken.None)
+                .GetAwaiter().GetResult();
+            Assert.Equal(ReleaseChannel.Unconfirmed, candidate!.Channel);
+            Assert.False(candidate.IsStable);
+
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("New version available. Release type unconfirmed.", UiText.Translate(UpdateNotice.TitleOf(candidate)));
+                Assert.Equal("Version 0.4.4 available. Release type unconfirmed.",
+                    UiText.Format(UpdateNotice.FoundFormatOf(candidate), candidate.VersionText));
+                Assert.Equal("Momoka 0.4.4 is available. Your current version is 0.4.3. The release type could not be confirmed. Open the download page to check?",
+                    UiText.Format(UpdateNotice.PromptFormatOf(candidate), candidate.VersionText, "0.4.3"));
+            }
+            finally { UiText.Language = original; }
+        });
+
+        Test("检查更新：正式版指针必须指向本仓库的有效发布页", () =>
+        {
+            foreach (var page in new[]
+            {
+                "https://github.com/other/repo/releases/tag/v0.4.4",
+                "https://example.invalid/cudamin/Momoka/releases/tag/v0.4.4",
+                "https://github.com/cudamin/Momoka/releases/latest",
+                "https://github.com/cudamin/Momoka/releases/tag/v0.4.4-beta.1"
+            })
+            {
+                using var stub = new StubReleases(Feed("v0.4.4"), official: null) { OfficialPage = new Uri(page) };
+                using var client = new UpdateClient(stub);
+                var candidate = client.FindNewerAsync(new Version(0, 4, 3), CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                Assert.Equal("v0.4.4", candidate?.Tag);
+                Assert.Equal(ReleaseChannel.Unconfirmed, candidate!.Channel, page);
+                Assert.False(candidate.IsStable, page);
             }
         });
 
@@ -369,7 +415,7 @@ internal static class UpdateTests
 
         Test("检查更新：提示第二段写明在 设置 → 关于 里打开或关闭自动检查", () =>
         {
-            var release = new AppRelease(new Version(0, 3, 2, 0), "v0.3.2", "https://example/0.3.2");
+            var release = new AppRelease(new Version(0, 3, 2, 0), "v0.3.2", "https://example/0.3.2", ReleaseChannel.Stable);
             var current = new Version(0, 3, 1);
 
             // 设置页拿模板走 UiText.Format、启动那一趟拿 Prompt：两处共用一份措辞，成品必须就是模板填出来的那一个。
@@ -404,10 +450,11 @@ internal static class UpdateTests
 
             // 抬头与正文都得换一套：套用正式版那句「已发布，是否打开下载页」，用户分不出手上这一版是测试版。
             Assert.Equal("发现预发布版本", UpdateNotice.TitleOf(beta));
-            Assert.Equal("发现新版本", UpdateNotice.TitleOf(new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example")));
+            var stable = new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example", ReleaseChannel.Stable);
+            Assert.Equal("发现新版本", UpdateNotice.TitleOf(stable));
             Assert.Equal(UpdateNotice.PrereleasePromptFormat, UpdateNotice.PromptFormatOf(beta));
             Assert.Equal("发现预发布版本 {0}", UpdateNotice.FoundFormatOf(beta));
-            Assert.Equal("发现新版本 {0}", UpdateNotice.FoundFormatOf(new AppRelease(new Version(0, 3, 7, 0), "v0.3.7", "https://example")));
+            Assert.Equal("发现新版本 {0}", UpdateNotice.FoundFormatOf(stable));
 
             Assert.Equal(
                 "Momoka 0.4.0 是预发布版本，当前是 0.3.6。预发布版本只用于测试，不会自动弹出更新提示。是否打开下载页？",
@@ -457,6 +504,9 @@ internal static class UpdateTests
         public StubReleases(string feed, string? official) : this(new StringContent(feed), official) { }
 
         public int Count { get; private set; }
+        public HttpStatusCode MissingOfficialStatus { get; init; } = HttpStatusCode.NotFound;
+        public bool OfficialTimesOut { get; init; }
+        public Uri? OfficialPage { get; init; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -466,9 +516,11 @@ internal static class UpdateTests
             if (url.Contains("releases.atom", StringComparison.Ordinal))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = feed });
 
-            if (official is null) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (OfficialTimesOut) return Task.FromException<HttpResponseMessage>(new OperationCanceledException());
+            if (OfficialPage is null && official is null)
+                return Task.FromResult(new HttpResponseMessage(MissingOfficialStatus));
 
-            var page = new Uri($"https://github.com/cudamin/Momoka/releases/tag/{official}");
+            var page = OfficialPage ?? new Uri($"https://github.com/cudamin/Momoka/releases/tag/{official}");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {
                 RequestMessage = new HttpRequestMessage(HttpMethod.Get, page)

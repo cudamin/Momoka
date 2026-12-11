@@ -4,6 +4,11 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        if (args is ["update-check-fixture"])
+        {
+            UpdateTests.Register();
+            return TestHarness.Run();
+        }
         if (args is ["timeline-fixture"])
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;

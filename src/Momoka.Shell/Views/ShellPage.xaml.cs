@@ -1306,10 +1306,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 要处理的事，写一行日志就够。真发现新的正式版才弹一句，带一颗「打开下载页」。
     /// </para>
     /// <para>
-    /// <b>预发布一律不弹。</b>自动弹窗只在用户没有开口的时候出现，那是他最容易被打断的一刻：一版还在测试的构建
-    /// 弹到脸上，等于把「有个东西没做完」当成「你该升级了」推给所有人。所以这一趟只认
-    /// <see cref="AppRelease.IsStable"/>，预发布最多写一行日志；想在装测试版的人按设置页那颗手动按钮，那里会
-    /// 说清它是预发布（见 <c>SettingsViewModel.CheckForUpdatesAsync</c>）。
+    /// <see cref="AppRelease.IsStable"/> 表示 GitHub 确认的正式版。手动检查也可查看其他候选。
     /// </para>
     /// </summary>
     internal async Task CheckForUpdatesAsync()
@@ -1323,15 +1320,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
             var current = new Version(AppIdentity.Version);
             var release = await _services.GetRequiredService<UpdateClient>()
                 .FindNewerAsync(current, CancellationToken.None).ConfigureAwait(true);
-            if (release is null) return;
-
-            // 只有正式稳定版才自动提示。判据只在 Core（AppRelease.IsStable），这里不再自己认一遍 tag ——
-            // 两处各认一遍迟早一处改了另一处没跟上，而那种错法是「某一版测试版又开始弹了」。
-            if (!release.IsStable)
-            {
-                Log.Info(Category, $"启动时检查更新：发现预发布版本 {release.Tag}，不自动提示");
-                return;
-            }
+            if (release is not { IsStable: true }) return;
 
             // 窗口还没落到树上（还没有 XamlRoot）时弹不出对话框，退成一条不带按钮的提示 —— 那一句里指向设置页
             // 那颗手动按钮，仍然给得出去处。

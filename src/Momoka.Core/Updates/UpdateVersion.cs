@@ -13,7 +13,7 @@ namespace Momoka.Updates;
 public static class UpdateVersion
 {
     /// <summary>
-    /// 从发布页的 tag 读出版本号与版本类型，认不出来返回 false。
+    /// 读取 tag 中的版本号。带后缀的 tag 为预发布，其余等待正式版指针确认。
     /// <para>
     /// <b>带后缀就是预发布。</b>发布页上可能有 <c>nightly</c>、<c>v0.1.6-beta.2</c>、<c>v0.2.0-rc1</c> 这类 tag：
     /// 前者根本不是版本号（跳过），后者是版本号但没转正 —— 分隔符（<c>-</c> 或 <c>+</c>）之后的东西一律不算正式版，
@@ -24,7 +24,7 @@ public static class UpdateVersion
     public static bool TryReadTag(string? tag, out Version version, out ReleaseChannel channel)
     {
         version = new Version(0, 0);
-        channel = ReleaseChannel.Stable;
+        channel = ReleaseChannel.Unconfirmed;
 
         var text = tag?.Trim();
         if (string.IsNullOrEmpty(text)) return false;
@@ -45,7 +45,7 @@ public static class UpdateVersion
         if (!text.Contains('.') || !Version.TryParse(text, out var parsed)) return false;
 
         version = Normalize(parsed);
-        channel = suffixed ? ReleaseChannel.Prerelease : ReleaseChannel.Stable;
+        if (suffixed) channel = ReleaseChannel.Prerelease;
         return true;
     }
 
@@ -63,55 +63,43 @@ public static class UpdateVersion
     /// 这份发布清单里比 <paramref name="current"/> 新的一版，没有就是 null。
     /// <para>
     /// <b>正式版优先。</b>只要有一版比手上新的正式版，就答它，哪怕同一份清单里还有一版号更大的预发布 ——
-    /// 0.3.6 上的人该被提醒去下 0.3.7 正式版，而不是去下 0.4.0 的测试版。没有更新的正式版时才退到最高的那一版
-    /// 预发布，此时 <see cref="AppRelease.IsStable"/> 是 false，自动提示那一路据此闭嘴（见 <c>ShellPage</c>）。
+    /// 0.3.6 上的人会收到 0.3.7 正式版提示。没有更新的正式版时才退到最高的
+    /// 候选（预发布或发布类型待确认），供设置页手动查看。
     /// </para>
     /// </summary>
     public static AppRelease? NewestNewer(IEnumerable<AppRelease> releases, Version current)
     {
         AppRelease? stable = null;
-        AppRelease? prerelease = null;
+        AppRelease? candidateRelease = null;
 
         foreach (var release in releases)
         {
             if (Compare(release.Version, current) <= 0) continue;
             if (release.IsStable) stable = Higher(stable, release);
-            else prerelease = Higher(prerelease, release);
+            else candidateRelease = Higher(candidateRelease, release);
         }
 
-        return stable ?? prerelease;
+        return stable ?? candidateRelease;
 
         static AppRelease Higher(AppRelease? held, AppRelease candidate) =>
             held is null || Compare(candidate.Version, held.Version) > 0 ? candidate : held;
     }
 
     /// <summary>
-    /// 把 GitHub 的「最新正式版」指针接到清单上：比它还高的版本一律按预发布算。
-    /// <para>
-    /// <b>为什么需要这一条。</b>本项目的发行习惯是 tag 一律不带上缀（<c>v0.3.5</c>），正式与否靠发布页那个
-    /// pre-release 勾——从 v0.1.9 到 v0.3.5 的每一版都是这么发的。只看 tag 的话，一版勾着 pre-release 的
-    /// <c>v0.3.7</c> 会被当成正式版，开机就弹到用户脸上。GitHub 的 <c>/releases/latest</c> 只指向最新的正式版，
-    /// 于是「比它高」就等于「还没转正」，不必让发版的人多记一条规矩。
-    /// </para>
-    /// <para>
-    /// 只管「更高」那一边：比指针低的一律照 tag 判断（历史条目里混着的旧预发布，只要有更新的正式版在，就轮不到它
-    /// 被选中，见 <see cref="NewestNewer"/>）。tag 自带后缀的条目保持预发布 —— 带后缀的 tag 无论如何都不算正式版。
-    /// 指针这一趟没拿到（没有正式版、网络断了）时传 null，退化成只看 tag。
-    /// </para>
+    /// 合并 GitHub 确认的正式版和 Atom 清单。正式版掉出清单时仍能被发现。
+    /// 高于它的无后缀版本按预发布处理。缺少指针时保留 Atom 解析的发布类型。
     /// </summary>
-    public static IReadOnlyList<AppRelease> ApplyOfficial(IReadOnlyList<AppRelease> releases, Version? official)
+    public static IEnumerable<AppRelease> ApplyOfficial(IEnumerable<AppRelease> releases, AppRelease? official)
     {
-        if (official is null) return releases;
+        if (official is not null) yield return official;
 
-        var result = new AppRelease[releases.Count];
-        for (var index = 0; index < releases.Count; index++)
+        foreach (var release in releases)
         {
-            var release = releases[index];
-            result[index] = release.IsStable && Compare(release.Version, official) > 0
+            if (release.Tag == official?.Tag) continue;
+            yield return official is not null && release.Channel == ReleaseChannel.Unconfirmed
+                && Compare(release.Version, official.Version) > 0
                 ? release with { Channel = ReleaseChannel.Prerelease }
                 : release;
         }
-
-        return result;
     }
 }

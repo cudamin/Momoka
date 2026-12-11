@@ -31,7 +31,7 @@ namespace Momoka.Updates;
 /// alternate、title、content、author 这几栏），光凭 tag 分不出 <c>v0.3.5</c> 是测试版还是正式版 —— 本项目的
 /// tag 从来不带后缀。所以另发一次 <c>/releases/latest</c>，只读它的重定向终点（<c>…/releases/tag/v0.3.6</c>），
 /// 拿到 GitHub 眼里的最新正式版，判据在 <see cref="UpdateVersion.ApplyOfficial"/>。这一趟仍在 github.com 上、
-/// 不碰匿名接口的配额；答 404（还没有正式版）或读不出来时退化成只看 tag，不让整趟检查失败。
+/// 不碰匿名接口的配额。指针读不到时，手动检查仍显示候选，无后缀版本的发布类型保留为待确认。
 /// </para>
 /// <para>
 /// 和 <see cref="Emby.EmbyHttp"/> 一样是自带 <see cref="HttpMessageHandler"/> 的客户端，不共用那个：那个客户端
@@ -91,9 +91,8 @@ public sealed class UpdateClient : IDisposable
     /// <summary>
     /// 比 <paramref name="current"/> 新的一版；没有就是 null（含「清单读不出来」以外的所有正常答案）。
     /// <para>
-    /// 有更新的正式版就答正式版，否则答最高的那一版预发布 —— <see cref="AppRelease.IsStable"/> 说得出是哪一种，
-    /// 要不要弹提示由调用方按它决定（启动那一趟只认正式版）。连不上、答非所问、正文读不出来都抛
-    /// <see cref="UpdateException"/>，由调用方决定这一趟要不要惊动用户（启动时那一趟不惊动，手动那一趟要说一句）。
+    /// 优先返回 GitHub 确认的正式版，其余候选供手动查看。启动提示由 <see cref="AppRelease.IsStable"/> 控制。
+    /// 发布清单无法读取时抛出 <see cref="UpdateException"/>。
     /// </para>
     /// </summary>
     public async Task<AppRelease?> FindNewerAsync(Version current, CancellationToken cancellationToken)
@@ -124,20 +123,12 @@ public sealed class UpdateClient : IDisposable
         if (Parse(xml) is not { } releases) throw new UpdateException("发布页的响应读不出来");
 
         var official = await FindOfficialAsync(cancellationToken).ConfigureAwait(false);
-        var list = UpdateVersion.ApplyOfficial(releases, official?.Version);
-
-        // 指针那一版可能已经掉出 Atom 源的十条之外（连着发了好几版预发布），补进来才不至于漏掉它。判据是「清单里
-        // 有没有同一版的正式版」，不是「有没有同一个号」—— 0.3.7-beta.1 和转正后的 0.3.7 是同一个号，前者不能让
-        // 后者进不来，否则正版发了却永远不提示。
-        if (official is not null
-            && !list.Any(release => release.IsStable && UpdateVersion.Compare(release.Version, official.Version) == 0))
-            list = [.. list, official];
-
-        var release = UpdateVersion.NewestNewer(list, current);
+        var release = UpdateVersion.NewestNewer(UpdateVersion.ApplyOfficial(releases, official), current);
         Log.Info(Category, release switch
         {
             null => $"检查更新：{current.ToString(3)} 已是最新",
-            { IsStable: false } preview => $"检查更新：发现预发布版本 {preview.Tag}（当前 {current.ToString(3)}，不自动提示）",
+            { Channel: ReleaseChannel.Prerelease } preview => $"检查更新：发现预发布版本 {preview.Tag}（当前 {current.ToString(3)}）",
+            { Channel: ReleaseChannel.Unconfirmed } candidate => $"检查更新：版本 {candidate.Tag} 的发布类型未确认（当前 {current.ToString(3)}）",
             { } stable => $"检查更新：发现新版本 {stable.Tag}（当前 {current.ToString(3)}）"
         });
 
@@ -145,7 +136,7 @@ public sealed class UpdateClient : IDisposable
     }
 
     /// <summary>
-    /// GitHub 眼里的最新正式版；还没有正式版、或这一趟没读出来时返回 null（调用方据此退化成只看 tag）。
+    /// 读取 GitHub 最新正式版。没有有效指针时返回 null。
     /// <para>
     /// 只读 <c>/releases/latest</c> 那一跳的终点：<see cref="HttpCompletionOption.ResponseHeadersRead"/> 让正文
     /// 留在网上，<see cref="HttpResponseMessage.RequestMessage"/> 跟完重定向之后指向的是最终那一页，tag 就在它的
@@ -169,30 +160,31 @@ public sealed class UpdateClient : IDisposable
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
-                Log.Info(Category, "发布页还没有正式版，本次只按 tag 判断版本类型");
+                Log.Info(Category, "发布页未提供正式版指针");
                 return null;
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                Log.Warn(Category, $"发布页的正式版指针答 HTTP {(int)response.StatusCode}，本次只按 tag 判断版本类型");
+                Log.Warn(Category, $"发布页的正式版指针答 HTTP {(int)response.StatusCode}，未确认正式版");
                 return null;
             }
 
             if (response.RequestMessage?.RequestUri is not { } page || TagOf(page) is not { } tag) return null;
             if (!UpdateVersion.TryReadTag(tag, out var version, out var channel)) return null;
 
-            // 指针指向一个带后缀的 tag 时不当它是正式版：那一页本来就不该由 GitHub 选成 latest，宁可退回只看 tag。
-            return channel == ReleaseChannel.Stable ? new AppRelease(version, tag, page.AbsoluteUri) : null;
+            return channel == ReleaseChannel.Unconfirmed
+                ? new AppRelease(version, tag, page.AbsoluteUri, ReleaseChannel.Stable)
+                : null;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            Log.Warn(Category, "读取发布页的正式版指针超时，本次只按 tag 判断版本类型");
+            Log.Warn(Category, "读取发布页的正式版指针超时");
             return null;
         }
         catch (HttpRequestException error)
         {
-            Log.Warn(Category, $"读取发布页的正式版指针失败：{error.Message}，本次只按 tag 判断版本类型");
+            Log.Warn(Category, $"读取发布页的正式版指针失败：{error.Message}");
             return null;
         }
     }
@@ -231,7 +223,6 @@ public sealed class UpdateClient : IDisposable
         foreach (var entry in feed.Elements(Atom + "entry"))
         {
             if (PageOf(entry) is not { } page) continue;
-            if (page.Scheme != Uri.UriSchemeHttp && page.Scheme != Uri.UriSchemeHttps) continue;
             if (TagOf(page) is not { } tag) continue;
             if (!UpdateVersion.TryReadTag(tag, out var version, out var channel)) continue;
 
@@ -253,17 +244,17 @@ public sealed class UpdateClient : IDisposable
         return null;
     }
 
-    /// <summary>从 <c>…/releases/tag/&lt;tag&gt;</c> 里把 tag 抠出来；地址长得不像就是 null。</summary>
+    /// <summary>从本仓库的 GitHub 发布页地址读取 tag。</summary>
     private static string? TagOf(Uri page)
     {
-        const string marker = "/releases/tag/";
+        const string prefix = "/" + Repository + "/releases/tag/";
+        if (page.Scheme != Uri.UriSchemeHttps || !page.IsDefaultPort || page.UserInfo.Length != 0
+            || !string.Equals(page.Host, ReleasesEndpoint.Host, StringComparison.OrdinalIgnoreCase)
+            || !page.AbsolutePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            return null;
 
-        var url = page.AbsoluteUri;
-        var index = url.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
-        if (index < 0) return null;
-
-        var tag = Uri.UnescapeDataString(url[(index + marker.Length)..]).Trim('/');
-        return tag.Length == 0 ? null : tag;
+        var tag = Uri.UnescapeDataString(page.AbsolutePath[prefix.Length..]).TrimEnd('/');
+        return tag.Length == 0 || tag.Contains('/') ? null : tag;
     }
 
     public void Dispose()
