@@ -286,8 +286,10 @@ public sealed partial class ShellPage
         // 应用名只在商店侧栏浏览态显示，独立于按钮行，位于导航按钮右侧；沉浸整块收起。
         // 主页与收藏也在这条栏出现时让给栏里的入口（2026-11-12 晚）：那一档左边只剩返回 · 折叠，
         // 栏里第一项就是「主页」、收藏那条也在栏里 —— 同一页不出两个同样的入口。
-        HomeButton.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
-        SettingsButton.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        // 登录卡上这一整排收起（2026-12-11 用户令）：栏不在屏上，主页与设置也没有可去的地方。
+        var signIn = SignInVisible;
+        HomeButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;
+        SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;
         // 搜索框（标题栏正中）与工具排的放大镜（含 TitleUtilities 容器显隐）：门槛与顶班规则在 SyncTitleSearch 里。
         SyncTitleSearch();
         // 主页、返回与前进每一档都在；设置、收藏在侧边栏那一档让给栏里的入口（见 SyncTitleActions）。
