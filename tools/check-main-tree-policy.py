@@ -32,6 +32,9 @@ LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
 WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
 GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
+RELEASE_PACKAGING = "Close delivery items, package, and publish"
+RELEASE_STAGES = ("Select the candidate", "Verify and repair", RELEASE_PACKAGING)
+RELEASE_STEP_COUNTS = {"日常维护": 3, RELEASE_PACKAGING: 4}
 
 # Each entry maps owner file -> section title -> tuples of fragments belonging to one decision
 # (a paragraph, bullet or table row) inside that section.
@@ -169,11 +172,14 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("`Momoka <版本号>`", "`v<版本号>`", "预发布状态仅用 GitHub 的 `Pre-release` 标记"),
             ("简体中文", "普通用户角度", "新增功能和问题修复", "MoviePilot 和各媒体库的适配版本", "安装包未签名",
              "推荐从微软商店下载", "安装步骤、验证结果和已知问题留在各自的项目记录里", "省略技术术语和代码"),
-            ("日志复查", "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
+            ("日志复查", "发版前主动复查已有应用日志", "候选件验收时再复查本轮闸门、探针和运行日志",
+             "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
              "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
              "原因、触发条件或影响变化时重新排查", "重跑受影响检查", "必需检查失败、跳过或未执行仍阻断"),
             ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
             ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "原样切换到主树实际目录", "刷新并核对快捷方式"),
+            ("先完成目标范围内的待交付事项", "打发行包前销账已满足条件的条目",
+             "要求核对发行包或上传结果的条目，在取得对应证据后销账"),
             ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
         ),
         "依赖与分析器升级": (
@@ -205,6 +211,22 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("2. ", "上次有记录的复查结束时间", "自行决定是否修复", "补测试", "重新验收受影响的交付事项",
              "恢复为待交付", "覆盖缺口"),
             ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
+        ),
+        "Select the candidate": (
+            ("1. ", "pending-delivery ledger", "complete the remaining work for each included batch"),
+            ("2. ", "Before building the release candidate", "review existing application logs",
+             "which new errors warrant a fix", "fix them", "add tests"),
+        ),
+        "Verify and repair": (
+            ("Before promoting the candidate", "review the new gate, probe, and runtime logs",
+             "fix product or test issues in scope", "rerun the affected checks"),
+        ),
+        RELEASE_PACKAGING: (
+            ("1. ", "Before packaging", "close the ledger items", "required checks passed",
+             "local deliverable was checked", "awaiting package or upload evidence open"),
+            ("2. ", "Build and verify", "requested distributables", "only remaining requirement was a package check that now passes"),
+            ("3. ", "publish the Release", "Read back"),
+            ("4. ", "only remaining requirement was an upload check that now passes", "preserve the release tag"),
         ),
     },
 }
@@ -490,12 +512,15 @@ def validate(texts: dict[str, str]) -> None:
     for owner, owner_decisions in DECISIONS.items():
         owner_sections = sections(prose[owner].splitlines())
         anchors_by_owner[owner] = {slug(heading) for heading in owner_sections}
+        if owner == RELEASE and tuple(title for title in owner_sections if title in RELEASE_STAGES) != RELEASE_STAGES:
+            raise ValueError("release must select and verify the candidate before closing and packaging")
         for title, rules in owner_decisions.items():
             logical_blocks = decision_blocks(owner_sections.get(title, []))
-            if (owner, title) == (RELEASE, "日常维护"):
+            if owner == RELEASE and title in RELEASE_STEP_COUNTS:
                 steps = re.findall(r"^(\d+)\. ", "\n".join(logical_blocks), re.M)
-                if steps != ["1", "2", "3"]:
-                    raise ValueError("daily maintenance must complete delivery, review logs, then push")
+                expected = [str(step) for step in range(1, RELEASE_STEP_COUNTS[title] + 1)]
+                if steps != expected:
+                    raise ValueError(f"release skill steps are out of order: {title}")
             for fragments in rules:
                 if not any(all(part in block for part in fragments) for block in logical_blocks):
                     raise ValueError(f"missing decision: {owner} / {title}: {', '.join(fragments)}")
@@ -548,11 +573,20 @@ def self_test(texts: dict[str, str]) -> int:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
-    maintenance = "\n".join(sections(prose_lines(texts[RELEASE]))["日常维护"])
-    order = re.search(r"(?ms)^(1\. .*?)(^2\. .*?)(?=^3\. )", maintenance)
-    if not order:
-        raise AssertionError("daily maintenance fixture has no ordered steps")
-    must_reject(RELEASE, order[0], order[2] + order[1])
+    release_sections = sections(prose_lines(texts[RELEASE]))
+    for title in RELEASE_STEP_COUNTS:
+        content = "\n".join(release_sections[title])
+        first_two_steps = re.search(r"(?ms)^(1\. .*?)(^2\. .*?)(?=^3\. )", content)
+        if not first_two_steps:
+            raise AssertionError(f"release fixture has no ordered steps: {title}")
+        must_reject(RELEASE, first_two_steps[0], first_two_steps[2] + first_two_steps[1])
+
+    verification_heading = "\n## Verify and repair\n"
+    packaging_heading = f"\n## {RELEASE_PACKAGING}\n"
+    before_packaging, packaging = texts[RELEASE].split(packaging_heading)
+    before_verification, verification = before_packaging.split(verification_heading)
+    must_reject(RELEASE, texts[RELEASE],
+                before_verification + packaging_heading + packaging + verification_heading + verification)
 
     must_reject(DOC, "probe-gate.ps1 -Exe $candidateExe -Section library",
                 "probe-gate.ps1 -Section library")
