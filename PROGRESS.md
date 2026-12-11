@@ -6,7 +6,7 @@
 - **验证**：Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` Release 0 警告 0 错误，主测试 **5838/5838**、0 失败 0 跳过（首跑 5837/5838，唯一失败 `MP Cookie：带路径 API 基址的直接令牌仍续种所属 Cookie` 为测试收尾 socket 竞态，同夹具单独重跑 18/18 通过，与本改动无关；重跑整套全绿）；`Momoka.PageContractTests` **494/494**、0 失败 0 跳过（新增用例实际执行）。`tools/publish.ps1 -DesktopPreview` 通过（551 文件、197.4 MB，`libmpv` 省略=True），`tools/probe-gate.ps1 -Section shell -Exe …` **18 例、通过 17、红 1**：唯一红「侧边栏模式、导航与宽窄布局」是 2026-11-28 在 master 基点 `ee37e4c` 上记录过的既有滚动恢复红（同样 `offset=120/434 extent=1860 viewport=424`），本次新增的混合库图标断言在该红之前执行并通过；实屏截图 `sidebar-on-1240-screen.png` 看到「A 的混合内容」为四宫格，电影／电视剧／音乐不变。
 - **顺带修正**：248 改了 `assets/mpv-ui/scripts/uosc/elements/Menu.lua` 的一行注释却未同步批准载荷清单，发布验证按批准字节拒绝；已按审阅后的实际文件更新 `assets/mpv-runtime/approved-payload.json`（独立提交），本次桌面预览发布通过。
 - **未验／受阻**：本树没有 `libmpv-2.dll`，闸门 3 完整发布与快捷方式未运行（`-DesktopPreview` 仅本地体验，不计闸门 3）；真实 Emby／Jellyfin 服务器侧边栏的实服对照未做；`shell` 分区沿用既有红且无基线，不能报全绿。以上记入[待交付批次 249](docs/待交付批次.md)。
-- 未合并 master、未推送。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
 
 ## 2026-12-11 播放页右键菜单去掉「版本…」入口（批次 248）
 
@@ -16,7 +16,7 @@
 - **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建）。
 - **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，右键菜单实窗画面（集成与独占两种模式）未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 248](docs/待交付批次.md)。
 - **载荷清单修正（2026-12-11 后续，批次 249 内）**：本批改了 `Menu.lua` 的一行注释（87199→87173 字节）却没同步 `assets/mpv-runtime/approved-payload.json`，发布验证按批准字节拒绝。已按审阅后的实际文件更新该条 `size` 与 `sha256`（`git diff ee1b06a^ ee1b06a -- …/Menu.lua` 核对仅注释差异），`tools/publish.ps1 -DesktopPreview` 重新发布通过；闸门 3 仍因缺 `libmpv-2.dll` 未跑。
-- 未合并 master、未推送。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
 
 ## 2026-12-11 播放页「版本」按钮悬停提示简化为「切换版本」（批次 247）
 
@@ -25,7 +25,15 @@
 - **测试**：`PlayerInteractionTests` 新增「版本按钮：悬停提示与可访问名称统一为短句『切换版本』」——钉 `VersionButton` 的 `x:Uid="PlayerPage_VersionButton"`，并断言中英两份 `Resources.resw` 里名称与悬停提示都等于该短句。
 - **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建；较上次 5837 多 1 条即本用例）。本树首次还原后编译，`Momoka.Tests` Release 构建 0 警告 0 错误。
 - **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，播放页悬停实窗画面未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 247](docs/待交付批次.md)。
-- 未合并 master、未推送。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
+
+## 2026-12-11 日历页「今天」改为整格淡强调底色，去掉日期上的圆形徽标
+
+- 用户令「去掉日历页面的对应日期上面的那个圆形背景，改为对应日期背景变色」，并在追问中确认范围是「整个日期格变色」。
+- **改动**：`MoviePilotCalendarPage` 退役 `CalendarTodayBadgeStyle`（实心强调圆）；日期数字容器不再设圆角；新增 `CalendarTodayCellStyle`（基于 `CalendarDayCellStyle`，底色 `EgAccentSoftBrush`）套在今天的日格上；`CalendarTodayDateStyle` 文字改用 `AccentTextFillColorPrimaryBrush`，与本页分段控件选中字同一角色。高对比下 `EgAccentSoftBrush` 映射窗口色，格底不额外着色，日期字仍随系统强调色。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **494/494**（新增一条「今天整格淡强调底色标记，日期不再套圆形徽标」，钉样式、`BasedOn`、接线与 `EgPill28CornerRadius` 退役）。`tools/probe-gate.ps1 -Section calendar -Exe ./artifacts/desktop-preview/publish/win-x64/Momoka.exe -Baseline artifacts/probes/probe-baseline.json` 为 **1 例既有红、新增红 0**（红项仍是批次 148 登记过的 600 DIP 卡片断言，与本批无关；`artifacts/probes/20261211-140913-calendar`）。探针在既有红之前实读今天所在格：主题 midnight、格底色 `#FF192742` 等于角色淡底、日期字 `#FF659DF7` 等于角色强调字、日期底框无背景且圆角 0（`calendar-today-marker.txt`）；760 DIP 实屏截图确认整格变色、数字无圆。
+- **桌面体验**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 日历今天底色 -NoArchive` 通过（552 文件／295.4 MB，libmpv 省略=False 且通过载荷校验），桌面独立快捷方式 `日历今天底色.lnk` 回读指向本树 `artifacts/desktop-preview/publish/win-x64`；主树 `Momoka.lnk` 未改动。体验件不代表闸门 3。
+- **未验**：真实服务器日历与系统高对比实屏本轮未复核，按规则留在台账。
 
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
