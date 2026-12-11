@@ -30,7 +30,7 @@ public sealed partial class PlayerPage
     /// 「目录自己算出来的 ＋ 同一只 <c>OnMoreMenuOpening</c> 现拼一棵的计数」来比 —— 两侧都由代码量出来，
     /// 不写死数字：目录里加一行仍当天被覆盖，而「更多」那一棵自身的那条自检在
     /// <see cref="ProbeControlMenus"/> 里（它把这一棵现拼一只临时浮层、问「至少五行」），
-    /// 这里只保证它确实落进了右键菜单。「窗口不在前台时单击画面播放/暂停」2026-11-20 起在目录的
+    /// 这里只保证它确实落进了右键菜单。「非前台窗口无法点击画面播放/暂停」2026-11-20 起在目录的
     /// 「导航」组，所以行数、勾数和快捷键右列都跟着目录算，不再算进「更多」。
     /// </para>
     /// <para>
@@ -52,7 +52,7 @@ public sealed partial class PlayerPage
         // 并进来的「更多」那一棵：现拼一次量它的行数，再把它那条分隔线一起算上（OnPictureMenuOpening
         // 在目录与这一棵之间插了一条 MenuFlyoutSeparator）。
         var more = new MenuFlyout();
-        OnMoreMenuOpening(more, Root);
+        OnMoreMenuOpening(more);
         var (moreRows, moreGroups, moreRules) = CountMenu(more.Items);
         wantRows += moreRows;
         wantGroups += moreGroups;
@@ -258,7 +258,7 @@ public sealed partial class PlayerPage
         Open("字幕", SubtitleMenu, () => OnSubtitleMenuOpening(this, new object()), 1);
 
         var moreProbe = new MenuFlyout();
-        Open("更多", moreProbe, () => OnMoreMenuOpening(moreProbe, Root), 5);
+        Open("更多", moreProbe, () => OnMoreMenuOpening(moreProbe), 5);
 
         return (failures == 0, string.Join("、", built));
     }

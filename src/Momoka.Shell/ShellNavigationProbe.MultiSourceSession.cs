@@ -66,11 +66,25 @@ internal sealed partial class ShellNavigationProbe
             Require((string)loginButton.Content == "登录并添加", "登录按钮绑定没有跟上模式文案");
 
             shell.OpenSignIn(server, newAccount: true);
+            await LayoutAsync(shell);
             Require(shell.SignInRoot.ViewModel.Username.Length == 0 && shell.SignInRoot.ViewModel.Password.Length == 0,
                 "添加账号仍预填已有账号的用户名或密码");
-            Require(Get<Button>(shell, "HomeButton").IsEnabled, "添加账号时缺少返回主页入口");
-            Call(shell, "OnHomeClicked", shell, new RoutedEventArgs());
+            // 2026-12-11 用户令：登录页左上角不显示主页、设置、搜索；已登录的「添加账号」只留一颗大号返回。
+            var home = Get<Button>(shell, "HomeButton");
+            var settings = Get<Button>(shell, "SettingsButton");
+            var search = Get<Button>(shell, "SearchButton");
+            var returnButton = Get<Button>(shell, "SignInReturnButton");
+            Require(home.Visibility == Visibility.Collapsed && settings.Visibility == Visibility.Collapsed
+                && search.Visibility == Visibility.Collapsed,
+                $"登录页仍显示左上角浏览入口：主页 {home.Visibility}、设置 {settings.Visibility}、搜索 {search.Visibility}");
+            Require(returnButton.Visibility == Visibility.Visible && returnButton.IsEnabled
+                && returnButton.ActualWidth >= 48 && returnButton.ActualHeight >= 36,
+                $"添加账号时左上角没有大号返回：{returnButton.Visibility}、{returnButton.ActualWidth:0}×{returnButton.ActualHeight:0}");
+            await SaveProbeScreenAsync("signin-account-return.png");
+            Call(shell, "OnSignInReturnClicked", returnButton, new RoutedEventArgs());
             await UntilAsync(() => !shell.SignInVisible && shell.CurrentTag == "home" && shell.ActiveContentReady);
+            Require(returnButton.Visibility == Visibility.Collapsed && home.Visibility == Visibility.Visible,
+                "从添加账号返回后登录卡的大号返回没有收起或主页键没有恢复");
             Require(original.IsAvailable && fixture.Session.Sources.Count == 1,
                 "取消添加账号时改变了已有来源");
         }

@@ -363,7 +363,7 @@
     <value>Switch version</value>
   </data>
   <data name="PlayerPage_VersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>Other versions of this item (4K / 1080p / Director's Cut). Playback resumes at the current position after switching.</value>
+    <value>Switch version</value>
   </data>
   <data name="PlayerPage_StandaloneHint.Text" xml:space="preserve">
     <value>Video is displayed in a separate mpv window, outside the WinUI compositor.
@@ -539,6 +539,12 @@ Closing the video window or leaving this page stops playback.</value>
     <value>Back</value>
   </data>
   <data name="ShellPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="ShellPage_SignInReturnButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="ShellPage_SignInReturnButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Back</value>
   </data>
   <data name="ShellPage_ForwardButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">

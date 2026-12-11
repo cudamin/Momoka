@@ -250,7 +250,7 @@ public sealed partial class PlayerPage
     // 2026-09-27 晚用户令「移除集成模式右下角的更多按钮」：右下那颗按钮（`MoreButton`）与控制条上它挂的
     // 那个 `MoreMenu` 一起摘掉了。**菜单本体没有跟着删** —— 着色器三档、跳过片头/片尾、自动连播、
     // 播放信息这几行只有这一处入口，删按钮不等于删功能。整棵拼装仍是「每次打开现算」（每行都显当前值）。
-    // 2026-11-20 用户令「移到导航里」后，窗口不在前台时单击画面播放/暂停从这一棵挪进了 Core 目录的
+    // 2026-11-20 用户令「移到导航里」后，非前台窗口的画面单击开关从这一棵挪进了 Core 目录的
     // 「导航」组，跟着目录一起建、一起打勾、一起显示快捷键。
     //
     // ⚠️ 这一棵挂在右键画面菜单上（见 `OnPictureMenuOpening`）：2026-09-27 晚右下角那颗「更多」按钮撤掉时，
@@ -261,8 +261,9 @@ public sealed partial class PlayerPage
     // 2026-09-29 用户令「删掉右键菜单里的这些」（截图从「片段循环」下面那条线拍到「选集…」）：跟控制条
     // 和键盘重复的那一整块摘掉了 —— 播放/暂停、统计、上一章节、下一章节、章节、音轨…、字幕…、播放速度…、
     // 上一集、下一集、选集…。这些都另有入口（空格、统计钮、PageUp/PageDown、章节钮、音轨/字幕/倍速/选集
-    // 钮、P/N），摘掉不等于删功能。版本… 不在截图里，照旧留下；画面目录里的片段循环是它在集成模式里
-    // 唯一的入口，也不动。
+    // 钮、P/N），摘掉不等于删功能。当时版本… 不在截图里，照旧留下；2026-12-11 用户令「去掉播放页面右键
+    // 菜单中的 版本 按钮」后它也摘掉了 —— 控制条上那颗版本按钮仍是入口，摘掉不等于删功能。画面目录里的
+    // 片段循环是它在集成模式里唯一的入口，也不动。
 
     /// <summary>
     /// 更多: the rows that have no other entrance. Built on every open rather than kept in XAML, because
@@ -270,28 +271,23 @@ public sealed partial class PlayerPage
     /// 跳过 does.
     /// <para>
     /// 2026-09-27 晚独立的那颗按钮撤下之后，这一棵拼进的是右键画面菜单（<paramref name="menu"/>），
-    /// 不再是控制条右下角那颗 `MoreButton` 挂的浮层；锚点参数化是为了让子菜单还能贴着当前那颗宿主浮层
-    /// 弹出（见 <see cref="OnPictureMenuOpening"/>）。2026-09-29 起它不再带跟控制条重复的那一排
-    /// （播放/暂停到选集…，见上）。
+    /// 不再是控制条右下角那颗 `MoreButton` 挂的浮层。2026-09-29 起它不再带跟控制条重复的那一排
+    /// （播放/暂停到选集…，见上）；2026-12-11 起版本… 也不再拼进来（用户令「去掉播放页面右键菜单中的
+    /// 版本 按钮」，控制条那颗版本按钮仍是入口），于是这一棵里没有还需要锚点的子浮层，参数只剩菜单本身。
     /// </para>
     /// <para>
     /// 2026-09-29 用户令「统一独占模式和集成模式的右键菜单选项」：这一棵在独占模式有了同款 ——
-    /// <c>PlayerViewModel.PushPictureMenuAsync</c> 把同一批行（版本…、着色器、跳过片头片尾、自动播放
+    /// <c>PlayerViewModel.PushPictureMenuAsync</c> 把同一批行（着色器、跳过片头片尾、自动播放
     /// 下一集、播放信息…）按同一次序拼进推给 uosc 的菜单。两处各是各的
     /// UI 栈（这边 XAML 行，那边 uosc 菜单行），但行集、次序与文案必须一致 —— 改这边任何一行，那边要跟上，
     /// 反过来也一样。「导航」组的行不在这棵里，它由 Core 目录统一拼给两条管线。
     /// </para>
     /// </summary>
-    private void OnMoreMenuOpening(MenuFlyout menu, FrameworkElement anchor)
+    private void OnMoreMenuOpening(MenuFlyout menu)
     {
         if (!Attached) return;
 
         menu.Items.Clear();
-        if (ViewModel.VersionControlsVisible)
-        {
-            AddAction("版本…", () => VersionMenu.ShowAt(anchor));
-            menu.Items.Add(new MenuFlyoutSeparator());
-        }
         menu.Items.Add(BuildShaderMenu());
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(BuildSkipMenu());
@@ -320,13 +316,6 @@ public sealed partial class PlayerPage
             settings.Items.Add(row);
         }
         menu.Items.Add(settings);
-
-        void AddAction(string label, Action action)
-        {
-            var row = new MenuFlyoutItem { Text = UiText.Translate(label) };
-            row.Click += (_, _) => action();
-            menu.Items.Add(row);
-        }
     }
 
     /// <summary>
@@ -460,7 +449,7 @@ public sealed partial class PlayerPage
         foreach (var item in BuildMenuItems(_pictureNodes)) PictureMenu.Items.Add(item);
         if (PictureMenu.Items.Count > 0) PictureMenu.Items.Add(new MenuFlyoutSeparator());
         var more = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
-        OnMoreMenuOpening(more, Root);
+        OnMoreMenuOpening(more);
         while (more.Items.Count > 0)
         {
             var row = more.Items[0];
@@ -572,7 +561,7 @@ public sealed partial class PlayerPage
                             // 拨到新档，不等下一次开菜单（填值的那次读数发生在打开时）。
                             if (picked.HostAction == PlayerMenuCatalog.ActivationClickAction
                                 && source is ToggleMenuFlyoutItem toggle)
-                                toggle.IsChecked = ViewModel.ActivationClickTogglesPlayback;
+                                toggle.IsChecked = ViewModel.BlockInactiveClickPlayback;
                         }
                     };
 

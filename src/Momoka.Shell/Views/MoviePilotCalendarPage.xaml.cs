@@ -179,7 +179,6 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
 
         var (start, end) = MoviePilotCalendarLayout.Window(month);
         var today = DateOnly.FromDateTime(DateTime.Today);
-        var dateCorners = (CornerRadius)Application.Current.Resources["EgPill28CornerRadius"];
         for (var date = start; date < end; date = date.AddDays(1))
         {
             var day = date;
@@ -200,10 +199,8 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
                 MinWidth = 28,
                 MinHeight = 28,
                 Padding = new Thickness(3, 0, 3, 0),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                CornerRadius = dateCorners
+                HorizontalAlignment = HorizontalAlignment.Center
             };
-            if (isToday) badge.Style = (Style)Resources["CalendarTodayBadgeStyle"];
             var cards = new StackPanel { Spacing = 4, Visibility = Visibility.Collapsed };
             var more = new Button
             {
@@ -223,6 +220,7 @@ public sealed partial class MoviePilotCalendarPage : Page, IShellContent
             panel.Children.Add(extraCards);
             var border = Cell(panel, new Thickness(3));
             border.MinHeight = 58;
+            if (isToday) border.Style = (Style)Resources["CalendarTodayCellStyle"];
             AutomationProperties.SetAutomationId(border, "CalendarDay" + day.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
             AutomationProperties.SetName(border, dateName);
             var cell = new DayCell(border, cards, more, extraCards);

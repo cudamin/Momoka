@@ -57,14 +57,16 @@
                 <Setter Property="Foreground" Value="{ThemeResource EgTextDimBrush}" />
                 <Setter Property="FontWeight" Value="Normal" />
             </Style>
+            <!-- 2026-12-11 用户令「去掉日期上的圆形背景，改为对应日期背景变色」与「换成设置页面卡片的那种背景」：
+                 今天不再套实心强调圆，整格铺设置页卡片同一层底色（EgSettingsCardBrush），日期数字只用强调文字色。 -->
             <Style x:Key="CalendarTodayDateStyle" TargetType="TextBlock" BasedOn="{StaticResource CalendarDateStyle}">
-                <Setter Property="Foreground" Value="{ThemeResource EgTextOnAccentBrush}" />
-            </Style>
-            <Style x:Key="CalendarTodayBadgeStyle" TargetType="Border">
-                <Setter Property="Background" Value="{ThemeResource EgAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
             </Style>
             <Style x:Key="CalendarDayCellStyle" TargetType="Border">
                 <Setter Property="BorderBrush" Value="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            </Style>
+            <Style x:Key="CalendarTodayCellStyle" TargetType="Border" BasedOn="{StaticResource CalendarDayCellStyle}">
+                <Setter Property="Background" Value="{ThemeResource EgSettingsCardBrush}" />
             </Style>
         </ResourceDictionary>
     </Page.Resources>

@@ -107,7 +107,8 @@ public static class PlayerMenuCatalog
         Group("导航",
             // 2026-11-20 用户令「移到导航里」：这一行原来拼在「更多」尾部，现在进目录树，两条管线一起从
             // 这里取。它不是 mpv 属性行：勾由宿主读 PlaybackSettings 后填值，点中走 HostAction。
-            new PlayerMenuNode(PlayerMenuKind.Command, "窗口不在前台时单击画面播放/暂停", [], "", [])
+            // 2026-12-11 用户令改名并反向：「非前台窗口无法点击画面播放/暂停」，默认打开。
+            new PlayerMenuNode(PlayerMenuKind.Command, "非前台窗口无法点击画面播放/暂停", [], "", [])
             {
                 HostAction = ActivationClickAction,
                 Shortcut = BackgroundClickShortcut,
@@ -471,19 +472,20 @@ public static class PlayerMenuCatalog
     public const string PlaybackInfoShortcut = "show-playback-info";
 
     /// <summary>
-    /// 目录里「窗口不在前台时单击画面播放/暂停」那一行的宿主动作（2026-11-20 从「更多」移进「导航」）。
-    /// 与 <see cref="BackgroundClickShortcut"/> 同一个 Id：菜单行、快捷键、uosc 的 MenuIndex 回包走的是同一件事。
+    /// 目录里「非前台窗口无法点击画面播放/暂停」那一行的宿主动作（2026-11-20 从「更多」移进「导航」，
+    /// 2026-12-11 改名并反向）。与 <see cref="BackgroundClickShortcut"/> 同一个 Id：菜单行、快捷键、uosc 的
+    /// MenuIndex 回包走的是同一件事。
     /// </summary>
     public const string ActivationClickAction = "toggle-background-click";
 
     /// <summary>
-    /// 「窗口不在前台时单击画面播放/暂停」那一行的快捷键动作（2026-11-20 用户令「记得加快捷键」）。
+    /// 「非前台窗口无法点击画面播放/暂停」那一行的快捷键动作（2026-11-20 用户令「记得加快捷键」）。
     /// 与 <see cref="PlaybackInfoShortcut"/> 同一个道理：菜单行的右列都要从同一个 Id 取当前键。
     /// </summary>
     public const string BackgroundClickShortcut = ActivationClickAction;
 
     /// <summary>
-    /// 上面那一行打勾用的键 —— 不是 mpv 属性，宿主读 <c>PlaybackSettings.ActivationClickTogglesPlayback</c>
+    /// 上面那一行打勾用的键 —— 不是 mpv 属性，宿主读 <c>PlaybackSettings.BlockInactiveClickPlayback</c>
     /// 后以 yes/no 填进读数表（<c>PlayerViewModel.ReadMenuChecksAsync</c>），两条管线据此显示当前档。
     /// </summary>
     public const string ActivationClickSettingProperty = "momoka/settings/activation-click";

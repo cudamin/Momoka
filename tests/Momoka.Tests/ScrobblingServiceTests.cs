@@ -453,6 +453,54 @@ internal static partial class ScrobblingServiceTests
             finally { Log.UseSink(NullLogSink.Instance); }
         });
 
+        Case("打格子日志：豆瓣网站补查无唯一候选时记录候选摘要", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.Identity.Reply = (request, _) => Task.FromResult<MoviePilotScrobblingMatch?>(
+                    new(fixture.Identity.Stamp, "themoviedb", "42", 42, request.Season, request.Episode, 1000, null, null,
+                        TmdbSeasonLastEpisode: 12, DoubanSearch: new DoubanSubjectLookup("示例剧", "Fixture Original", 2024)));
+                fixture.Douban.SearchPage = [new(84, "译名甲", 2024, null), new(85, "译名乙", 2024, null)];
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("MoviePilot 未确认对应的豆瓣作品，已跳过同步", entry.Message);
+                Assert.Contains("有多个可用候选", entry.Message);
+                Assert.Contains("84", entry.Message);
+                Assert.Contains("85", entry.Message);
+                Assert.Equal("MoviePilot 未确认对应的豆瓣作品，已跳过同步",
+                    fixture.Service.GetRecords(ScrobblingProvider.Douban).Single().Detail);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        Case("打格子日志：MoviePilot 未给出可补查的豆瓣条目时记录原因", async () =>
+        {
+            var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();
+            Log.UseSink(sink);
+            try
+            {
+                using var fixture = new Fixture();
+                fixture.Enable(ScrobblingProvider.Douban);
+                fixture.Identity.Reply = (request, _) => Task.FromResult<MoviePilotScrobblingMatch?>(
+                    new(fixture.Identity.Stamp, "themoviedb", "42", 42, request.Season, request.Episode, 1000, null, null,
+                        TmdbSeasonLastEpisode: 12));
+                fixture.Refresh();
+                await fixture.Create(fixture.Ticket()).FinishAsync(5, true);
+
+                var entry = sink.Entries.Single(item => item.Category == "scrobbling");
+                Assert.Contains("MoviePilot 未确认对应的豆瓣作品，已跳过同步", entry.Message);
+                Assert.Contains("MoviePilot 未给出可核验的豆瓣条目，网站补查未启用", entry.Message);
+                Assert.Equal(0, fixture.Douban.Searches.Count);
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
         Case("打格子日志：Bangumi 找不到对应集时记录跳过原因", async () =>
         {
             var sink = new Momoka.Tests.PlaybackSourceRevocation.RecordingSink();

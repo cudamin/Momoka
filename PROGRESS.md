@@ -8,7 +8,66 @@
   - `--probe-shell --probe-section shortcuts` 在 Release 构建上直跑 **3/3** 通过（主屏第 1 块，日志 `--screen=1`），含新增断言：长按 ← 发 `set play-direction backward`、`set hwdec no`、速度＝快退跨度；松手发 `forward`、恢复 `hwdec` 与原速度；拒绝方向选项时退回连续快退并还原硬解；硬解让不出来时不进入倒放、速度不变；本场第二次长按不再反复切硬解。报告归档 `artifacts/probes/20261211-070100-shortcuts`（`shell-probe.json` 3/3）。
   - 与发行内核同一文件的隔离探针（批准 `libmpv-2.dll`，`mpv v0.42.0-269-gafd386480`，180 秒本地片段，`vo=null`）：`set play-direction backward` 与 `set speed 2` 均返回 0，2 秒内 `time-pos` 90.000→87.600（-2.400，恰为 2× 倒放）；恢复 `forward` 与 1× 后 1 秒为 +0.967，确认倍速倒放与还原都生效。
   - **发布件**：`tools/publish.ps1 -ShortcutName '长按倒放'` 发布本树 `artifacts/publish/win-x64`（551 文件、295.4 MB；批准 mpv 清单 62 文件＝52 UI、2 native，来源 `mpv-lgpl-2026-12-10-afd386480`），`tools/verify-publish.ps1 -PublishRoot 'artifacts/publish/win-x64' -SelfContained` 通过。首次只传了名称、没加 `-Shortcut`（该开关默认关闭），发布后桌面上没有快捷方式；随后用 `tools/publish.ps1 -SkipPublish -NoArchive -Shortcut -ShortcutName '长按倒放'` 复用同一份已验证发布件，创建桌面 `长按倒放.lnk`，回读 `TargetPath`、`WorkingDirectory` 均指向本树 `artifacts\publish\win-x64`；主树 `Momoka.lnk` 未被覆盖，仍指向 `C:\Users\89400\Momoka\artifacts\publish\win-x64`、写入时间未变。这只是分支体验件，不代表主树闸门 3。
-- **未验**：真实服务器媒体（Emby／Jellyfin／飞牛／Plex）上的长按倒放、真实硬解画面与声音切换、实窗物理键长按；需要当次播放授权或实窗，未执行。闸门 2 全量专项、闸门 4 自检未在本分支跑。分支 `fix-long-press-rewind-j6hWrJ` 未合入 master，未推送；条目见[待交付批次 247](docs/待交付批次.md)。
+- **未验**：真实服务器媒体（Emby／Jellyfin／飞牛／Plex）上的长按倒放、真实硬解画面与声音切换、实窗物理键长按；需要当次播放授权或实窗，未执行。闸门 2 全量专项、闸门 4 自检未在本分支跑。已随本次合并进入本地 master；条目见[待交付批次 252](docs/待交付批次.md)。
+
+## 2026-12-11 非前台窗口无法点击画面播放/暂停：按钮改名、开关反向并默认打开（批次 251）
+
+- 用户令：「按钮改名还有功能改为，非前台窗口无法点击画面播放/暂停    默认打开」（附播放页右键菜单「导航」组截图）。
+- **改名与反向**：右键菜单「导航」组与快捷键页的动作名从「窗口不在前台时单击画面播放/暂停」改为「非前台窗口无法点击画面播放/暂停」。开关含义也反过来：勾选（默认）＝从别的窗口回来第一下只激活窗口、不播放/暂停；取消勾选才允许第一下直接播放/暂停。2026-09-23 定下的叫醒闸、2026-11-20 加的那个反向开关在这里合成一格，默认档回到「拦下第一下」，所以没动过设置的人行为不变。
+- **设置迁移**：`PlaybackSettings.ActivationClickTogglesPlayback`（默认关）换成 `BlockInactiveClickPlayback`（默认开），`AppSettings.CurrentSchemaVersion` 29→30；v30 从原始文档读旧键并按相反值搬（旧 true → 新 false，旧 false 或缺键 → 新 true），当初特意要求第一下直接切的人升级后仍然如此。
+- **两条管线**：集成模式由 `WakeClick.IsWaking` 与 `PlayerPage.OnPointerPressed` 按新开关决定吃不吃第一下，`PlayerPage.Menus` 勾选状态与 `ReadMenuChecksAsync` 读数同批改；独占模式 uosc 的 `MOMOKA[click-pause-wake]` 改用 `momoka_click_pause_block_inactive`，缺省 `true`＝拦下，宿主握手与拨开关时经 `momoka-activation-click` 推 `'1'`／`'0'`。快捷键仍是 B，动作 Id `toggle-background-click` 不变，旧绑定不受影响；`ShellEnglish.json`、`SettingsEnglish.json` 与快捷键分区说明同步新文案。
+- **验证（分支）**：`src/Momoka.Shell` x64 Release **0 警告 0 错误**（Core 同批）；主测试 **5838/5838、0 失败 0 跳过**（新增 v30 迁移两档、新默认开与关掉后能记住、`WakeClick` 关掉档、菜单行新名与位于「导航」、uosc 缺省拦下与消息接线、快捷键动作名、英文文案）；`tools/quality.ps1` **9/9**。
+- **合并**：`3163fb2` 以 `--no-ff` 合入本地 master。主树 Shell x64 Release **0 警告 0 错误**（本机取不到 NuGet 漏洞源，按离线隔离参数 `-p:NuGetAudit=false` 重新还原后编译；本批未增改依赖，审计不适用），主测试 **5846/5846**、0 失败 0 跳过，`tools/quality.ps1` **9/9**（`artifacts/quality/20261211-145353`）。未推送。
+- **未验**：真实窗口点击与内置独占窗口实机点击；本树没有 `libmpv-2.dll`，`--probe-section playback` 与播放实窗验收未跑，播放相关改动按规则不发布桌面体验件。均已记入[待交付批次 251](docs/待交付批次.md)。
+
+## 2026-12-11 豆瓣网站补查：译名不同时按唯一同年剧集确定条目（批次 250）
+
+- **用户令**（附 13:17 打格子日志截图）：「参考mp插件修复」。播放「被放逐的作弊赋予魔术师享受随心所欲的第二人生。」第 1 季第 10 集时，豆瓣同步被跳过，日志为「MoviePilot 未确认对应的豆瓣作品，已跳过同步」。
+- **参考实现（先读源码）**：honue/MoviePilot-Plugins 固定提交 `cb277b273ebfea93ba37059a6f1ca5f22233fec1` 的 `plugins/doubanwatching/DoubanHelper.py: get_subject_id` 用剧名请求豆瓣站点搜索并直接采用首条 `subject/` 结果，不比对标题或年份；`__init__.py: format_title` 只去掉季号。
+- **根因**：该条目的豆瓣中文名是「被流放的开挂魔术师讴歌随心所欲第二人生」，与 TMDB／Emby 的「被放逐的作弊赋予魔术师享受随心所欲的第二人生。」不同；豆瓣搜索把「中文名 原名」并列在同一条目里，原名在 TMDB 还带副标题。网页补查要求候选标题与已知标题完全相等，唯一的 2026 年候选因此被拒，未建立豆瓣编号。
+- **改动**：`FindDoubanSubjectAsync` 先按标题和年份取唯一候选；没有任何标题相符候选时，按站点搜索完整结果中唯一的同年剧集确定目标（与插件采用首条结果一致），详情页仍须同一编号、同一年份，且详情显示名是搜索标题的前缀。`MoviePilotScrobblingMatch` 新增 `DoubanSearchDiagnostic`；跳过时把搜索词、候选编号／名称／年份或「未启用网站补查」写入打格子日志，用户记录仍只显示原来的原因。`docs/打格子.md`、`THIRD-PARTY-NOTICES.md` 同步。
+- **验证**：Core Release 0/0；Shell x64 Release 0/0；`Momoka.Tests` x64 Release 0/0；全量主测试 **5844/5844**、0 失败 0 跳过；`scrobbling-fixture` **177/177**（新增 `translated-title`、`translated-detail`、`translated-ambiguous`、`translated-wrong-year`、`translated-rejected` 五条选条目用例与两条诊断日志用例）；`tools/quality.ps1` **9/9**（`artifacts/quality/20261211-140042`，编译 0 警告 0 错误、架构 7/7、重复率 0.36%）；`py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check`、`py tools/check-report-credentials.py` 通过。
+- **未验**：真实 MoviePilot 索引与豆瓣登录会话下的起播／末集写入未获本次授权，未在真实服务器验证；本条待统一交付。
+- **分支**：`fix-reference-mp-plugin-xTYrcq`，未合并、未推送。
+
+## 2026-12-11 侧边栏混合内容库换图标（批次 249）
+
+- **用户令**（附侧边栏截图，选中第二项「混合内容」）：给侧边栏的混合内容库换一个图标。
+- **改动**：`ShellPage.RegisterSidebarLibraryIcon` 新增混合内容分支——`CollectionType` 为 `mixed`（Emby 由 `SourceLibraries.MarkMixedLibrariesAsync` 按库根 Subviews 标记）或 `null`（Jellyfin 混合库在 `/Views` 里为 null，10.10.7 实服；也覆盖 Emby 标记失败）时不再回退电影胶片，改用 Segoe Fluent Icons 的 ViewAll（`\uE8A9`）四宫格表示「电影、剧集等多种内容」；选中态按 `SegoeIcons.ttf` 1.56 的四宫格外轮廓手写四块实心圆角方（`F0 …`，16×16，去掉内孔，与音符／胶片同法）。电影、电视剧、音乐与 MoviePilot 两条订阅的图标未动；`null` 的兜底也从胶片改为四宫格。
+- **测试**：`Momoka.PageContractTests` 新增「侧栏混合内容库使用四宫格且选中态填实四块」（`mixed` 与 `null` 两路：线框 E8A9、实心 PathIcon 四条子路径、16×16、选中／还原换图），原有胶片用例的 `null` 期望移出（`movies`／`unknown` 仍回退胶片）；`ShellNavigationProbe.SidebarAsync` 夹具新增一座 `mixed` 库（两源共 4／8 处媒体库数量断言同步），并在真实 `NavigationViewItem` 上断言混合库那一行拿到 E8A9。
+- **验证**：Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` Release 0 警告 0 错误，主测试 **5838/5838**、0 失败 0 跳过（首跑 5837/5838，唯一失败 `MP Cookie：带路径 API 基址的直接令牌仍续种所属 Cookie` 为测试收尾 socket 竞态，同夹具单独重跑 18/18 通过，与本改动无关；重跑整套全绿）；`Momoka.PageContractTests` **494/494**、0 失败 0 跳过（新增用例实际执行）。`tools/publish.ps1 -DesktopPreview` 通过（551 文件、197.4 MB，`libmpv` 省略=True），`tools/probe-gate.ps1 -Section shell -Exe …` **18 例、通过 17、红 1**：唯一红「侧边栏模式、导航与宽窄布局」是 2026-11-28 在 master 基点 `ee37e4c` 上记录过的既有滚动恢复红（同样 `offset=120/434 extent=1860 viewport=424`），本次新增的混合库图标断言在该红之前执行并通过；实屏截图 `sidebar-on-1240-screen.png` 看到「A 的混合内容」为四宫格，电影／电视剧／音乐不变。
+- **顺带修正**：248 改了 `assets/mpv-ui/scripts/uosc/elements/Menu.lua` 的一行注释却未同步批准载荷清单，发布验证按批准字节拒绝；已按审阅后的实际文件更新 `assets/mpv-runtime/approved-payload.json`（独立提交），本次桌面预览发布通过。
+- **未验／受阻**：本树没有 `libmpv-2.dll`，闸门 3 完整发布与快捷方式未运行（`-DesktopPreview` 仅本地体验，不计闸门 3）；真实 Emby／Jellyfin 服务器侧边栏的实服对照未做；`shell` 分区沿用既有红且无基线，不能报全绿。以上记入[待交付批次 249](docs/待交付批次.md)。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
+
+## 2026-12-11 播放页右键菜单去掉「版本…」入口（批次 248）
+
+- **用户令**（附播放页右键画面菜单截图，截到「片段循环」「版本…」「着色器：未启用」三行）：去掉播放页面右键菜单中的「版本」按钮。
+- **改动**：集成模式右键画面菜单（`PlayerPage.OnMoreMenuOpening`，右键菜单尾部「更多」那一棵）不再拼「版本…」行，原先只为它服务的本地 `AddAction` 一并退役；独占模式推给 uosc 的同一棵（`PlayerViewModel.PushPictureMenuAsync`）同步摘掉版本行，两条管线的行集与次序仍保持一致。控制条 `VersionButton` 与独占模式 uosc 顶栏那颗版本按钮仍是入口，`VersionMenu`／`OnVersionMenuOpening`／`PushVersionMenuAsync` 与换版续播逻辑未动。摘掉版本行后这一棵没有还需要锚点的子浮层，`OnMoreMenuOpening` 的参数收成 `MenuFlyout menu`，四处调用同步；`ShellEnglish.json` 里不再使用的「版本…」译文一并删除。
+- **测试**：扩展 `MpvUiTests`「独占模式菜单补丁（锚点/标题/无加载行/右键尺寸）与左上角返回按钮都在」用例 —— `Plain: true` 期望由 2 改为 1（只剩播放信息…），并新增两条反向断言：两条管线的源码都不再出现 `new UoscMenuItem("版本…"` 与 `AddAction("版本…"`。
+- **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建）。
+- **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，右键菜单实窗画面（集成与独占两种模式）未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 248](docs/待交付批次.md)。
+- **载荷清单修正（2026-12-11 后续，批次 249 内）**：本批改了 `Menu.lua` 的一行注释（87199→87173 字节）却没同步 `assets/mpv-runtime/approved-payload.json`，发布验证按批准字节拒绝。已按审阅后的实际文件更新该条 `size` 与 `sha256`（`git diff ee1b06a^ ee1b06a -- …/Menu.lua` 核对仅注释差异），`tools/publish.ps1 -DesktopPreview` 重新发布通过；闸门 3 仍因缺 `libmpv-2.dll` 未跑。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
+
+## 2026-12-11 播放页「版本」按钮悬停提示简化为「切换版本」（批次 247）
+
+- **用户令**（附播放页控制条截图）：悬停提示「这个条目的其他版本（4K / 1080p / 导演剪辑版），换版后从当前位置接着放」简化为「切换版本」。
+- **改动**：`PlayerPage_VersionButton` 的 `ToolTipService.ToolTip` 中英文资源同改（中文「切换版本」、英文「Switch version」），与该键已有的 `AutomationProperties.Name` 一致；`PlayerPage.xaml` 的 `VersionButton` 仍走 `x:Uid`，按钮显隐、菜单与换版续播逻辑未动。
+- **测试**：`PlayerInteractionTests` 新增「版本按钮：悬停提示与可访问名称统一为短句『切换版本』」——钉 `VersionButton` 的 `x:Uid="PlayerPage_VersionButton"`，并断言中英两份 `Resources.resw` 里名称与悬停提示都等于该短句。
+- **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建；较上次 5837 多 1 条即本用例）。本树首次还原后编译，`Momoka.Tests` Release 构建 0 警告 0 错误。
+- **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，播放页悬停实窗画面未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 247](docs/待交付批次.md)。
+- 合并：`f256413` 以 `--no-ff` 合入本地 master；主树 Shell x64 Release 0 警告 0 错误、页面契约 494/494。未推送。
+
+## 2026-12-11 日历页「今天」改为整格淡强调底色，去掉日期上的圆形徽标
+
+- 用户令「去掉日历页面的对应日期上面的那个圆形背景，改为对应日期背景变色」，并在追问中确认范围是「整个日期格变色」。
+- **改动**：`MoviePilotCalendarPage` 退役 `CalendarTodayBadgeStyle`（实心强调圆）；日期数字容器不再设圆角；新增 `CalendarTodayCellStyle`（基于 `CalendarDayCellStyle`，底色 `EgAccentSoftBrush`）套在今天的日格上；`CalendarTodayDateStyle` 文字改用 `AccentTextFillColorPrimaryBrush`，与本页分段控件选中字同一角色。高对比下 `EgAccentSoftBrush` 映射窗口色，格底不额外着色，日期字仍随系统强调色。
+- **验证**：Shell x64 Release **0 警告 0 错误**；页面契约 **494/494**（新增一条「今天整格淡强调底色标记，日期不再套圆形徽标」，钉样式、`BasedOn`、接线与 `EgPill28CornerRadius` 退役）。`tools/probe-gate.ps1 -Section calendar -Exe ./artifacts/desktop-preview/publish/win-x64/Momoka.exe -Baseline artifacts/probes/probe-baseline.json` 为 **1 例既有红、新增红 0**（红项仍是批次 148 登记过的 600 DIP 卡片断言，与本批无关；`artifacts/probes/20261211-140913-calendar`）。探针在既有红之前实读今天所在格：主题 midnight、格底色 `#FF192742` 等于角色淡底、日期字 `#FF659DF7` 等于角色强调字、日期底框无背景且圆角 0（`calendar-today-marker.txt`）；760 DIP 实屏截图确认整格变色、数字无圆。
+- **桌面体验**：`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 日历今天底色 -NoArchive` 通过（552 文件／295.4 MB，libmpv 省略=False 且通过载荷校验），桌面独立快捷方式 `日历今天底色.lnk` 回读指向本树 `artifacts/desktop-preview/publish/win-x64`；主树 `Momoka.lnk` 未改动。体验件不代表闸门 3。
+- **后续（2026-12-11 用户令「换成设置页面卡片的那种背景」）**：`CalendarTodayCellStyle` 的底色从 `EgAccentSoftBrush` 换成设置页卡片同一角色 `EgSettingsCardBrush`（透明效果开启时深色 5%／浅色 70% 白，关闭时落回 `SurfaceAlt`）；日期数字、无圆徽标与整格标记范围不变。合同用例同步钉 `EgSettingsCardBrush`；日历探针按同一条角色公式核对现实底色并记录透明开关状态。验证：Shell x64 Release **0 警告 0 错误**；页面契约 **495/495**；`--probe-section calendar` **1 例既有红、新增红 0**（仍是 600 DIP 卡片断言，`artifacts/probes/20261211-143217-calendar`），读数主题 midnight、格底 `#0DFFFFFF`＝期望设置卡底、透明效果开、日期字强调色、底框无背景且圆角 0；760 DIP 截图见整格换成设置卡白。分支体验件 `-DesktopPreview -Shortcut -ShortcutName 日历设置卡底 -NoArchive` 通过（551 文件／197.4 MB，libmpv 省略=True）。
+- **合并主树（2026-12-11）**：`2c926a7` 以 `--no-ff` 合入本地 master。合并后 Shell x64 Release **0 警告 0 错误**、页面契约 **495/495**、`--probe-section calendar` **1 例既有红、新增红 0**（`artifacts/probes/20261211-151034-calendar`，读数 `#0DFFFFFF`＝设置卡底）；探针跑在合并后的体验目录构建上。`-DesktopPreview` 的正式校验被无关批次阻断：`23a0688` 改了 `THIRD-PARTY-NOTICES.md` 却未同步 `assets/mpv-runtime/approved-payload.json`，`verify-publish` 报批准来源字节不一致，未绕过发布；分支 worktree 与桌面 `日历设置卡底.lnk` 已按用户既令清理。
+- **未验**：真实服务器日历与系统高对比实屏本轮未复核，按规则留在台账。
 
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 

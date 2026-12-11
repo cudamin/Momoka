@@ -2577,12 +2577,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void SyncTitleSearch()
     {
+        var signIn = SignInVisible;
         var searchBoxArea = SidebarShown && Chrome.Visibility == Visibility.Visible && TitleSearchPage is null;
         var shown = searchBoxArea && ActualWidth >= 700;
         var searchBoxVisibility = shown ? Visibility.Visible : Visibility.Collapsed;
-        var buttonShown = !SidebarShown || (searchBoxArea && ActualWidth < 700);
+        // 登录卡上搜索与整排工具一起收起（2026-12-11 用户令）：未登录没有可搜的库，添加账号时那颗返回是唯一入口。
+        var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));
         var buttonVisibility = buttonShown ? Visibility.Visible : Visibility.Collapsed;
-        var utilitiesVisibility = !SidebarShown || buttonShown ? Visibility.Visible : Visibility.Collapsed;
+        var utilitiesVisibility = !signIn && (!SidebarShown || buttonShown) ? Visibility.Visible : Visibility.Collapsed;
         var layoutChanged = TitleSearchBox.Visibility != searchBoxVisibility
             || SearchButton.Visibility != buttonVisibility
             || TitleUtilities.Visibility != utilitiesVisibility;
@@ -2598,6 +2600,18 @@ public sealed partial class ShellPage : UserControl, IShellActions
             _sidebarTitleLayoutPending = true;
             ReportTitleBarHoles();
         }
+    }
+
+    /// <summary>
+    /// 登录卡左上角那颗大号返回（2026-12-11 用户令「已登录时新增账号时在左上角新增一个大号的返回按钮」）：
+    /// 只在已登录、这张卡是从账号菜单进来的时候才会在屏上（显隐见 <see cref="SyncTitleActions"/>）。按一下
+    /// 就是把浏览界面换回来，和原来那颗主页键在同一情形下做的事相同；登录卡本身在屏时那几颗浏览入口都已收起。
+    /// </summary>
+    private void OnSignInReturnClicked(object sender, RoutedEventArgs e)
+    {
+        if (!SignInVisible || _session?.IsSignedIn != true) return;
+        NavigationTiming.Click("signin-return-button");
+        _ = EnterShellAsync();
     }
 
     /// <summary>
@@ -3224,7 +3238,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
         RebuildSidebarLibraries();
 
         // 账号那颗也收起来：没登录它没的可切，而且在登录卡上它上面的菜单（切换服务器／注销）一个都不通。
-        // 标题栏那一排（主页、收藏、设置、搜索、返回、前进）照旧留着 —— 它是窗口的外壳。
+        // 左上那一排（主页、收藏、设置、搜索、返回、前进）在登录卡上一并收起；已登录的「添加账号／切换账号」
+        // 只留一颗大号返回（见 SyncTitleActions），按一下就把浏览界面换回来。
         AccountButton.Visibility = Visibility.Collapsed;
         SignIn.Visibility = Visibility.Visible;
 

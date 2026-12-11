@@ -56,6 +56,7 @@ internal sealed partial class ShellNavigationProbe
                     {
                         new EmbyItem { Id = prefix + "-movies", Name = prefix + " 的电影", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" },
                         new EmbyItem { Id = prefix + "-shows", Name = prefix + " 的电视剧", Type = EmbyItemType.CollectionFolder, CollectionType = "tvshows" },
+                        new EmbyItem { Id = prefix + "-mixed", Name = prefix + " 的混合内容", Type = EmbyItemType.CollectionFolder, CollectionType = "mixed" },
                         new EmbyItem { Id = "music", Name = "音乐库", Type = EmbyItemType.CollectionFolder, CollectionType = "music" }
                     }
                 }));
@@ -137,8 +138,14 @@ internal sealed partial class ShellNavigationProbe
                 $"切换侧栏重建主页货架或重新请求了数据：page={ReferenceEquals(home, frame.Content)} "
                 + $"shelves={shelves.Length}/{home.ViewModel.Shelves.Count} same={shelves.SequenceEqual(home.ViewModel.Shelves)} "
                 + $"requests={requests}/{DataRequests()} width={shell.ActualWidth:0} pane={nav.IsPaneOpen}");
-            Require(shell.LibraryViews.Count == 3 && nav.MenuItems.OfType<NavigationViewItem>().Count(item =>
-                item.Tag is string tag && tag.StartsWith("library:", StringComparison.Ordinal)) == 3, "媒体库数量或音乐入口错误");
+            Require(shell.LibraryViews.Count == 4 && nav.MenuItems.OfType<NavigationViewItem>().Count(item =>
+                item.Tag is string tag && tag.StartsWith("library:", StringComparison.Ordinal)) == 4, "媒体库数量或音乐入口错误");
+            // 2026-12-11 用户令「给侧边栏的混合内容库换一个图标」：混合库那一行要拿到四宫格（ViewAll），
+            // 不再和电影库共用胶片；选中态的四块实心由 SidebarIconTests 的行为用例钉住。
+            var mixedKey = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == "A-mixed"));
+            var mixedRow = nav.MenuItems.OfType<NavigationViewItem>().Single(item => item.Tag as string == mixedKey);
+            Require(mixedRow.Icon is FontIcon { Glyph: "\uE8A9" },
+                $"混合内容库没有换成四宫格：{(mixedRow.Icon as FontIcon)?.Glyph ?? mixedRow.Icon?.GetType().Name}");
             Require(home.BannerCardRead().Ok, "侧栏模式轮播不是四边留白的圆角大图：" + home.BannerCardRead().Detail);
             Require(shell.TitleStripNow == TitleStrip.Plain && ShellSelfCheck.ReadInk(shell, _window!).Ok,
                 "商店轮播标题墨色没有恢复主题");
@@ -530,10 +537,10 @@ internal sealed partial class ShellNavigationProbe
 
             await fixture.SelectAsync("b.invalid");
             await (Task)Call(shell, "EnterShellAsync")!;
-            await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == 6);
+            await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == 8);
             var switched = nav.MenuItems.OfType<NavigationViewItem>()
                 .Where(item => item.Tag is string tag && tag.StartsWith("library:", StringComparison.Ordinal)).ToArray();
-            Require(switched.Length == 6 && !fixture.Settings.Ui.EnableImmersive
+            Require(switched.Length == 8 && !fixture.Settings.Ui.EnableImmersive
                 && switched.Select(item => (string)item.Tag).ToHashSet(StringComparer.Ordinal)
                     .SetEquals(shell.LibraryViews.Select(HomeLayout.LibraryKey)), "第二个账号上线后没有保留所有来源的独立媒体库");
             Call(shell, "ShowSignIn", null, false, null);

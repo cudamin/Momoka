@@ -585,34 +585,48 @@ internal static partial class SettingsTests
             Assert.True(loaded.Playback.AutoFullscreenOnPlayback, "开了就得记住，不然每次开机都要重开");
         });
 
-        // 「窗口不在前台时单击画面播放/暂停」（用户令 2026-11-20：「在设置中新增无论 momoka 播放页面是否为前台
-        // 窗口，都可以直接点击播放/暂停的选项」，同日续令把入口从设置页改到播放页右键菜单）。偏好值仍住在
-        // PlaybackSettings：和自动全屏同一类，装机默认关，缺键的旧文件行为不变，所以不需要迁移；
-        // 这里钉的正是那两件 —— 默认关、开了记得住。
-        Test("播放偏好：窗口不在前台时单击画面播放/暂停出厂是关的", () =>
+        // 「非前台窗口无法点击画面播放/暂停」（2026-11-20 新增，2026-12-11 用户令改名并反向、默认打开）。
+        // 偏好值住在 PlaybackSettings：装机默认开，关掉能记住；旧文件里那个含义相反的键由 v30 迁移按相反值搬过来。
+        Test("播放偏好：非前台窗口无法点击画面播放/暂停出厂是开的", () =>
         {
             var fresh = SettingsMigration.NewDefaults();
-            Assert.False(fresh.Playback.ActivationClickTogglesPlayback,
-                "出厂关 —— 没动过这一行的人仍是「第一下只把窗口带到前台」");
+            Assert.True(fresh.Playback.BlockInactiveClickPlayback,
+                "出厂开 —— 没动过这一行的人从别的窗口回来，第一下只把窗口带到前台");
 
             var older = SettingsMigration.FromJson(
                 "{\"SchemaVersion\":" + AppSettings.CurrentSchemaVersion
                     + ",\"Playback\":{\"AutoPlayNextEpisode\":true}}",
                 Protector);
 
-            Assert.False(older.Playback.ActivationClickTogglesPlayback);
+            Assert.True(older.Playback.BlockInactiveClickPlayback);
         });
 
-        Test("播放偏好：窗口不在前台时单击画面播放/暂停开着能记住", () =>
+        Test("播放偏好：非前台窗口无法点击画面播放/暂停关掉能记住", () =>
         {
             var original = SettingsMigration.NewDefaults();
-            original.Playback.ActivationClickTogglesPlayback = true;
+            original.Playback.BlockInactiveClickPlayback = false;
 
             var loaded = SettingsMigration.FromJson(
                 JsonSerializer.Serialize(original, SettingsSerializer.WriteOptions),
                 Protector);
 
-            Assert.True(loaded.Playback.ActivationClickTogglesPlayback, "开了就得记住，不然每次开机都要重开");
+            Assert.False(loaded.Playback.BlockInactiveClickPlayback, "关掉就得记住，不然每次开机都要重关");
+        });
+
+        Test("播放偏好：旧的反向键按相反值搬到新开关，升级不改变行为", () =>
+        {
+            // v29 的旧键 true＝用户特意允许第一下直接播放/暂停：升级后新开关必须是关（不拦）。
+            var allowed = SettingsMigration.FromJson(
+                "{\"SchemaVersion\":29,\"Playback\":{\"ActivationClickTogglesPlayback\":true}}",
+                Protector);
+            Assert.False(allowed.Playback.BlockInactiveClickPlayback, "旧开关打开过的人继续享有第一下直接切");
+            Assert.Equal(AppSettings.CurrentSchemaVersion, allowed.SchemaVersion);
+
+            // 旧键 false＝当年默认（叫醒那一下不作数）：升级后新开关是开，行为一个像素都不变。
+            var blocked = SettingsMigration.FromJson(
+                "{\"SchemaVersion\":29,\"Playback\":{\"ActivationClickTogglesPlayback\":false}}",
+                Protector);
+            Assert.True(blocked.Playback.BlockInactiveClickPlayback);
         });
 
         // 播放页置顶（2026-11-20 用户令「持久化保存播放页面右上角的置顶状态，不再固定设置为置顶」）：

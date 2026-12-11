@@ -22,7 +22,8 @@ internal sealed class MoviePilotScrobblingReadException(string stage, string rea
 internal sealed record MoviePilotScrobblingMatch(string ConnectionStamp, string MediaSource, string MediaId,
     int? TmdbId, int Season, int Episode, long? TmdbEpisodeId, long? BangumiId, long? DoubanId, int? DoubanEpisode = null,
     int? TmdbSeasonLastEpisode = null, string? BangumiLookupDiagnostic = null, string? DoubanLookupDiagnostic = null,
-    string? TmdbSeasonLookupDiagnostic = null, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null)
+    string? TmdbSeasonLookupDiagnostic = null, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null,
+    string? DoubanSearchDiagnostic = null)
 {
     internal bool BangumiLookupFailed => BangumiLookupDiagnostic is not null;
     internal bool DoubanLookupFailed => DoubanLookupDiagnostic is not null;

@@ -237,6 +237,12 @@ internal sealed partial class ShellNavigationProbe
             late.TrySetResult(Items(0, 0));
             await restore;
             Require(shell.SignInVisible && !fixture.Session.IsSignedIn, "最后账号下线后迟到自动连接复活了来源");
+            // 2026-12-11 用户令：未登录的登录页左上角不显示主页、设置、搜索；大号返回只属于已登录的添加账号。
+            Require(Get<Button>(shell, "HomeButton").Visibility == Visibility.Collapsed
+                && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Collapsed
+                && Get<Button>(shell, "SearchButton").Visibility == Visibility.Collapsed
+                && Get<Button>(shell, "SignInReturnButton").Visibility == Visibility.Collapsed,
+                "未登录的登录页仍显示左上角按钮");
             Require(secondAccount.HasSavedToken && secondAccount.AutoConnect != false && fixture.Actions.Plays == 0,
                 "最后账号下线未保留凭据或意外请求播放");
 

@@ -163,6 +163,29 @@ internal static class MoviePilotCalendarWiringTests
             Assert.DoesNotContain("SelectDate(", page);
         });
 
+        Test("MP 日历日格：今天整格铺设置卡底色，日期不再套圆形徽标", () =>
+        {
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml"));
+            XElement Keyed(string key) => xaml.Descendants().Single(element => element.Attribute(x + "Key")?.Value == key);
+            Assert.False(xaml.Descendants().Any(element => element.Attribute(x + "Key")?.Value == "CalendarTodayBadgeStyle"),
+                "圆形徽标样式必须退役");
+            var cell = Keyed("CalendarTodayCellStyle");
+            Assert.Equal("Border", cell.Attribute("TargetType")?.Value);
+            Assert.Equal("{StaticResource CalendarDayCellStyle}", cell.Attribute("BasedOn")?.Value);
+            Assert.Equal("{ThemeResource EgSettingsCardBrush}", cell.Elements()
+                .Single(setter => setter.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
+            var date = Keyed("CalendarTodayDateStyle");
+            Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", date.Elements()
+                .Single(setter => setter.Attribute("Property")?.Value == "Foreground").Attribute("Value")?.Value);
+            var page = Read("MoviePilotCalendarPage.xaml.cs");
+            var render = Between(page, "private void BuildMonth(", "private Border Cell(");
+            Assert.Contains("if (isToday) border.Style = (Style)Resources[\"CalendarTodayCellStyle\"];", render);
+            Assert.DoesNotContain("CalendarTodayBadgeStyle", page);
+            Assert.DoesNotContain("EgPill28CornerRadius", page);
+            Assert.DoesNotContain("CornerRadius", render);
+        });
+
         Test("MP 日历事件卡：同格海报、标题、集数、入库和更新时间均有原生展示", () =>
         {
             var card = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarEventCard.xaml"));

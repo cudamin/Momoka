@@ -324,6 +324,17 @@ public static class SettingsMigration
             settings.Buffer.WanMegabytes = megabytes;
         }
 
+        // v30 把「窗口不在前台时单击画面播放/暂停」改名为「非前台窗口无法点击画面播放/暂停」（2026-12-11
+        // 用户令），含义也跟着反过来：旧键 true＝允许第一下直接切，新键 true＝拦下第一下。旧键已从模型里删掉，
+        // 只能从原始文档读；写着的每一档都按相反值搬过来，否则当初特意打开旧开关的人会在升级后被切回默认。
+        // 旧文件没有这个键（装机默认）时新属性保持 true —— 与旧默认行为相同，这里不用写一行。
+        if (version < 30 && root.TryGetProperty("Playback", out var clickPlayback)
+            && clickPlayback.ValueKind == JsonValueKind.Object
+            && ReadBool(clickPlayback, "ActivationClickTogglesPlayback") is { } toggledDirectly)
+        {
+            settings.Playback.BlockInactiveClickPlayback = !toggledDirectly;
+        }
+
         settings.SchemaVersion = AppSettings.CurrentSchemaVersion;
         return Normalize(settings);
     }

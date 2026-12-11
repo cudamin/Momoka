@@ -894,31 +894,32 @@ public sealed partial class PlayerViewModel : ObservableObject
     internal bool AutoFullscreenOnPlayback => Settings.Playback.AutoFullscreenOnPlayback && !_replacingPlayback;
 
     /// <summary>
-    /// 「窗口不在前台时，单击画面直接播放/暂停」（播放页右键菜单「导航」组，
-    /// <see cref="Configuration.PlaybackSettings.ActivationClickTogglesPlayback"/>，默认关）。集成模式由
-    /// <c>PlayerPage.OnPointerPressed</c> 每一次按下现读，拨完下一拍就认；独占模式那一头住在 mpv 的 uosc
-    /// 脚本里、读不到设置文件，由 <c>PlayerViewModel.NoteActivationClick</c> 把新值推过去。
+    /// 「非前台窗口无法点击画面播放/暂停」（播放页右键菜单「导航」组，
+    /// <see cref="Configuration.PlaybackSettings.BlockInactiveClickPlayback"/>，默认打开；2026-12-11 用户令由
+    /// 「窗口不在前台时单击画面播放/暂停」改名并反向）。集成模式由 <c>PlayerPage.OnPointerPressed</c> 每一次按下
+    /// 现读，拨完下一拍就认；独占模式那一头住在 mpv 的 uosc 脚本里、读不到设置文件，由
+    /// <c>PlayerViewModel.NoteActivationClick</c> 把新值推过去。
     /// <para>写入口径与 <see cref="AutoPlayNextEpisode"/> 相同：两条管线的菜单行都落到这里，写内存再落盘。</para>
     /// </summary>
-    internal bool ActivationClickTogglesPlayback
+    internal bool BlockInactiveClickPlayback
     {
-        get => Settings.Playback.ActivationClickTogglesPlayback;
+        get => Settings.Playback.BlockInactiveClickPlayback;
         set
         {
-            if (Settings.Playback.ActivationClickTogglesPlayback == value) return;
-            Settings.Playback.ActivationClickTogglesPlayback = value;
+            if (Settings.Playback.BlockInactiveClickPlayback == value) return;
+            Settings.Playback.BlockInactiveClickPlayback = value;
             _settings.Save();
         }
     }
 
     /// <summary>
-    /// 翻转「窗口不在前台时单击画面播放/暂停」——右键菜单（两条管线）与快捷键共用的那一下。
+    /// 翻转「非前台窗口无法点击画面播放/暂停」——右键菜单（两条管线）与快捷键共用的那一下。
     /// 写完把值推给独占模式的 uosc（<see cref="NoteActivationClick"/>），叫醒闸当场跟着变；集成模式那一句
     /// 在 <see cref="HeadlessPlayback"/> 为假时是空操作，页面下一次按下直接现读。
     /// </summary>
-    internal void ToggleActivationClickPlayback()
+    internal void ToggleBlockInactiveClickPlayback()
     {
-        ActivationClickTogglesPlayback = !ActivationClickTogglesPlayback;
+        BlockInactiveClickPlayback = !BlockInactiveClickPlayback;
         NoteActivationClick();
     }
 

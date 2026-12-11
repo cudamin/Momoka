@@ -287,16 +287,16 @@ public static class VideoWindowContract
     public const string Subline = "momoka-subline";
 
     /// <summary>
-    /// <b>宿主 → uosc</b>：窗口不在前台时，单击画面是否直接播放/暂停（<c>'1'</c> 开、<c>'0'</c> 关，缺省 <c>'0'</c>）。
-    /// 值来自设置 → 播放行为（<see cref="Configuration.PlaybackSettings.ActivationClickTogglesPlayback"/>，2026-11-20
-    /// 用户令）。uosc 的 <c>MOMOKA[click-pause-wake]</c> 按它决定要不要吃掉「叫醒窗口的那一下」：关着是老行为
-    /// （第一下只激活窗口），开着时第一下直接播放/暂停。
+    /// <b>宿主 → uosc</b>：非前台窗口是否无法点击画面播放/暂停（<c>'1'</c> 拦下、<c>'0'</c> 允许第一下直接切，
+    /// 缺省 <c>'1'</c>）。值来自播放页右键菜单「导航」组（<see cref="Configuration.PlaybackSettings.BlockInactiveClickPlayback"/>，
+    /// 2026-11-20 用户令新增，2026-12-11 改名并反向、默认打开）。uosc 的 <c>MOMOKA[click-pause-wake]</c> 按它决定
+    /// 要不要吃掉「叫醒窗口的那一下」：开着（默认）是老行为（第一下只激活窗口），关着时第一下直接播放/暂停。
     /// <para>
     /// 方向与 <see cref="VersionCount"/>/<see cref="EpisodeCount"/> 相同，所以它<b>故意不进 <see cref="Parse"/></b>
     /// （宿主不会收到自己发出去的东西）；名字照旧守 <see cref="Episodes"/> 那条硬规矩 —— 不许与任何脚本绑定同名
     /// （uosc 那边是一条 <c>mp.register_script_message('momoka-activation-click', …)</c>），<c>MpvUiTests</c> 的
     /// 「绑定名 ≠ 消息名」把它一并数进去。什么时候发：uosc 装载完成的握手（<see cref="Ready"/>）那一下，以及
-    /// 设置页拨开关之后（<c>ShellPrefs.ApplyActivationClick</c>）。
+    /// 拨开关之后（<c>ShellPrefs.ApplyActivationClick</c>）。
     /// </para>
     /// </summary>
     public const string ActivationClick = "momoka-activation-click";
@@ -321,7 +321,7 @@ public static class VideoWindowContract
     public const string AutoPlayNext = "momoka-autoplay-next";
 
     /// <summary>
-    /// uosc → 宿主：右键画面菜单里拨了「窗口不在前台时单击画面播放/暂停」（<see cref="Configuration.PlaybackSettings.ActivationClickTogglesPlayback"/>，
+    /// uosc → 宿主：右键画面菜单里拨了「非前台窗口无法点击画面播放/暂停」（<see cref="Configuration.PlaybackSettings.BlockInactiveClickPlayback"/>，
     /// 2026-11-20），值固定 <c>toggle</c>。与 <see cref="AutoPlayNext"/> 同一款：拨到哪边由宿主按当前值现算，
     /// 写完由宿主把新值经 <see cref="ActivationClick"/> 推回 uosc，叫醒闸当场跟着变。
     /// </summary>

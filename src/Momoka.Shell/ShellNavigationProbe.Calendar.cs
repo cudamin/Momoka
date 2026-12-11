@@ -167,6 +167,33 @@ internal sealed partial class ShellNavigationProbe
                     "calendar-expansion-observations.txt"), expansionReads);
             }
             await ScrollProbeAsync(scroll, 0);
+            // 2026-12-11 用户令：去掉日期上的圆形背景，改为对应日期背景变色。
+            var markedDay = CalendarDay(grid, today);
+            var markedText = Descendants(markedDay).OfType<TextBlock>()
+                .Single(text => AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level2);
+            var highContrast = new AccessibilitySettings().HighContrast;
+            Require(markedText.Parent is Border badge && badge.Background is null && badge.CornerRadius == new CornerRadius(0),
+                "今天日期仍套着圆形徽标");
+            // 设置卡同一层底色：透明效果开启时是深色 5%／浅色 70% 白，关掉时落回同主题的次面实色。
+            var cardVeil = ThemeHost.TransparencyEnabled
+                ? (ThemeHost.Current.IsDark
+                    ? Windows.UI.Color.FromArgb(0x0D, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(0xB3, 255, 255, 255))
+                : ThemeHost.ToColor(ThemeHost.Current.Colors.SurfaceAlt);
+            Require(grid.Children.OfType<Border>().Count(day => day.Background is not null) == 1
+                && markedDay.Background is SolidColorBrush mark
+                && (highContrast || mark.Color == cardVeil),
+                "今天没有改用设置卡底色标记");
+            Require(markedText.Foreground is SolidColorBrush ink
+                && (highContrast || ink.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)),
+                "今天日期文字没有换成强调色");
+            var markerFrame = markedText.Parent as Border;
+            await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "calendar-today-marker.txt"),
+                $"主题={ThemeHost.Current.Id}；今天格底色={(markedDay.Background as SolidColorBrush)?.Color.ToString() ?? "无"}；"
+                + $"期望设置卡底={cardVeil}；透明效果={(ThemeHost.TransparencyEnabled ? "开" : "关")}；"
+                + $"日期文字={(markedText.Foreground as SolidColorBrush)?.Color.ToString() ?? "无"}；"
+                + $"角色强调字={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)}；"
+                + $"日期底框={((markerFrame?.Background is null) ? "无" : "有")}；圆角={markerFrame?.CornerRadius}\n");
 
             // 同一页面从宽到最小客户区再恢复，侧栏保持打开，观察真实控件的布局而不是窗口宽度常量。
             var next = Get<Button>(page, "NextMonth");

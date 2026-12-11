@@ -28,6 +28,14 @@ public sealed partial class ShellPage
     {
         if (collectionType == "tvshows")
             RegisterSidebarIcon(item, new FontIcon { Glyph = "\uE714" }, new FontIcon { Glyph = "\uEA0C" });
+        else if (collectionType is "mixed" or null)
+            // 2026-12-11 用户令「给侧边栏的混合内容库换一个图标」：混合库不再借电影胶片。
+            // Emby 的混合库由 SourceLibraries.MarkMixedLibrariesAsync 按库根 Subviews 标成 mixed；
+            // Jellyfin 的混合库在 /Views 里 CollectionType 为 null（10.10.7 实服），都走这一支。
+            // ViewAll（E8A9）的四宫格表示「电影、剧集等多种内容」，与单一类型图标区分；
+            // 系统只有线框字，选中态按 SegoeIcons.ttf 1.56 的外轮廓填实四块、去掉内孔（同音符/胶片做法）。
+            RegisterSidebarIcon(item, new FontIcon { Glyph = "\uE8A9" }, SidebarPathIcon(
+                "F0 M 2.5,1 H 5.5 A 1.5,1.5 0 0 1 7,2.5 V 5.5 A 1.5,1.5 0 0 1 5.5,7 H 2.5 A 1.5,1.5 0 0 1 1,5.5 V 2.5 A 1.5,1.5 0 0 1 2.5,1 Z M 10.5,1 H 13.5 A 1.5,1.5 0 0 1 15,2.5 V 5.5 A 1.5,1.5 0 0 1 13.5,7 H 10.5 A 1.5,1.5 0 0 1 9,5.5 V 2.5 A 1.5,1.5 0 0 1 10.5,1 Z M 2.5,9 H 5.5 A 1.5,1.5 0 0 1 7,10.5 V 13.5 A 1.5,1.5 0 0 1 5.5,15 H 2.5 A 1.5,1.5 0 0 1 1,13.5 V 10.5 A 1.5,1.5 0 0 1 2.5,9 Z M 10.5,9 H 13.5 A 1.5,1.5 0 0 1 15,10.5 V 13.5 A 1.5,1.5 0 0 1 13.5,15 H 10.5 A 1.5,1.5 0 0 1 9,13.5 V 10.5 A 1.5,1.5 0 0 1 10.5,9 Z"));
         else if (MusicCatalog.IsLibrary(collectionType))
             // Gallery 同一提交 Samples/Iconography/IconsData.json 的 Audio（E8D6），与音乐页保持一致。
             // 系统没有同形实心配对；按 SegoeIcons.ttf 1.56 的 E8D6 外轮廓填实，去掉三个内孔。

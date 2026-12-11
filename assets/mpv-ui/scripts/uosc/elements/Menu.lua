@@ -443,7 +443,7 @@ end
 -- 同时兼容不可选择的独立分隔项，不改动菜单索引和回调值。
 function Menu:row_body_height(item)
 	if item.separator and item.selectable == false and not item.items then return 0 end
-	-- MOMOKA[menu-style] — 集成 PictureMenu 里纯动作行（MenuFlyoutItem：播放信息…/弹幕设置…/版本…）
+	-- MOMOKA[menu-style] — 集成 PictureMenu 里纯动作行（MenuFlyoutItem：播放信息…）
 	-- 实际高 33；子菜单（MenuFlyoutSubItem）与开关行（ToggleMenuFlyoutItem）是 30。宿主用
 	-- `plain: true` 标出前者 —— `active: false` 每行都有，不能拿来区分。
 	if self.type == 'picture' and item.plain then return self.item_plain_height end

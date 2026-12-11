@@ -376,7 +376,7 @@
     <value>切换版本</value>
   </data>
   <data name="PlayerPage_VersionButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
-    <value>这个条目的其他版本（4K / 1080p / 导演剪辑版），换版后从当前位置接着放</value>
+    <value>切换版本</value>
   </data>
   <data name="PlayerPage_StandaloneHint.Text" xml:space="preserve">
     <value>画面由 mpv 独立窗口呈现，不经过 WinUI 合成器。
@@ -552,6 +552,12 @@
     <value>返回</value>
   </data>
   <data name="ShellPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="ShellPage_SignInReturnButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>返回</value>
+  </data>
+  <data name="ShellPage_SignInReturnButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>返回</value>
   </data>
   <data name="ShellPage_ForwardButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
