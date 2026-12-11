@@ -240,6 +240,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "partial", "after recording the findings"),
             ("new part", "shorter", "prefix has changed", "read failure", "run ID"),
         ),
+        "Store package only": (
+            ("docs/开发与验证.md#单独生成商店包", "verified", "MSIX path and SHA-256"),
+        ),
     },
 }
 
@@ -335,7 +338,8 @@ REQUIRED = {
     GALLERY_MAP: ("Gallery source is a reference, not the standard",
                   "When consulting a Gallery sample", "when copying code"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
-          "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory"),
+          "](待交付批次.md)", "<中文简述>", "不带 `Momoka-` 前缀", "TargetPath", "WorkingDirectory",
+          "按相对路径复制到 `$storeOutput/publish/win-x64`", "逐文件 SHA-256 与已验清单一致"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
     RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs"),
@@ -490,6 +494,11 @@ def validate(texts: dict[str, str]) -> None:
     external_paths = {"-ExternalNode", "-ExternalNodeModules", "-ExternalBrowser"}
     if not full_regression or not external_paths.issubset(full_regression[0].split()):
         raise ValueError("full regression example must pass Node, its modules and the browser to the runner")
+    store_guide = re.search(r"(?ms)^### 单独生成商店包\n(.*?)(?=^#{1,3} |\Z)", texts[DOC])
+    store_commands = re.findall(r"^& \./tools/publish\.ps1 (.+)$", store_guide[1] if store_guide else "", re.M)
+    if (len(store_commands) != 1 or "-OutputRoot $storeOutput" not in store_commands[0]
+            or set(store_commands[0].split()) != {"-SkipPublish", "-Store", "-NoArchive", "-OutputRoot", "$storeOutput"}):
+        raise ValueError("Store-only command must reuse the isolated publish directory and generate just the MSIX")
     guide = re.search(r"(?ms)^### 候选件验收与正式目录切换\n(.*?)(?=^#{1,3} |\Z)", texts[DOC])
     commands = re.findall(r"^& \./tools/(\S+\.ps1) (.+)$", guide[1] if guide else "", re.M)
     required_steps = {"publish.ps1": "-OutputRoot $candidateOutput", "probe-gate.ps1": "-Exe $candidateExe",
@@ -610,6 +619,8 @@ def self_test(texts: dict[str, str]) -> int:
                 "probe-gate.ps1 -Section library")
     for option in ("-ExternalNode ", "-ExternalNodeModules ", "-ExternalBrowser "):
         must_reject(DOC, option, "")
+    must_reject(DOC, "-NoArchive -OutputRoot $storeOutput", "-OutputRoot $storeOutput")
+    must_reject(DOC, "-OutputRoot $storeOutput", "-OutputRoot artifacts")
     must_reject(DOC, "publish.ps1 -OutputRoot $candidateOutput -NoArchive",
                 "publish.ps1 -OutputRoot $candidateOutput -NoArchive -Shortcut")
     must_reject(DOC, "promote-publish.ps1 -CandidateRoot $candidateRoot",

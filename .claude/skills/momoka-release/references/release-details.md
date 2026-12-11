@@ -41,7 +41,7 @@ Apply the selected channel through GitHub release metadata. When using GitHub CL
 
 ## Store package only
 
-Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Run `publish.ps1 -SkipPublish -Store` on the verified publish directory and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
+Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Follow the [isolated Store-only command](../../../../docs/开发与验证.md#单独生成商店包) to package the verified directory and check the MSIX against the table above. Give the user the absolute MSIX path and SHA-256 for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
 
 ## Write GitHub release notes
 
