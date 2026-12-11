@@ -200,14 +200,22 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                 return null;
             }
             if (match.ConnectionStamp != stamp) return null;
-            if (!forBangumi && !requireEpisode && match is { DoubanId: null, DoubanLookupFailed: false, DoubanSearch: { } search })
+            if (!forBangumi && !requireEpisode && match is { DoubanId: null, DoubanLookupFailed: false })
             {
-                var found = await RunStageAsync(async () => new LookupResult(match with
-                { DoubanId = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false) }),
-                    Current, token, _ => "豆瓣网站查询失败，请检查登录状态后重试", "豆瓣网站查询超时，已跳过同步",
-                    reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
-                if (found?.Match is not { } resolved || !Current() || token.IsCancellationRequested) return null;
-                match = resolved;
+                if (match.DoubanSearch is { } search)
+                {
+                    var found = await RunStageAsync(async () =>
+                        {
+                            var (id, diagnostic) = await FindDoubanSubjectAsync(search, Current, token).ConfigureAwait(false);
+                            return new LookupResult(match with { DoubanId = id, DoubanSearchDiagnostic = diagnostic });
+                        },
+                        Current, token, _ => "豆瓣网站查询失败，请检查登录状态后重试", "豆瓣网站查询超时，已跳过同步",
+                        reason => RecordLookupIssue(ScrobblingRecordOutcome.Failed, reason)).ConfigureAwait(false);
+                    if (found?.Match is not { } resolved || !Current() || token.IsCancellationRequested) return null;
+                    match = resolved;
+                }
+                else
+                    match = match with { DoubanSearchDiagnostic = "MoviePilot 未给出可核验的豆瓣条目，网站补查未启用" };
             }
             return new(episode, series, match);
         }
@@ -285,7 +293,7 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
                         "MoviePilot 查询豆瓣作品失败，请检查连接和豆瓣数据源", match.Identity.DoubanLookupDiagnostic);
                 else
                     RecordMatchIssue(provider, match.Episode, match.Series, ScrobblingRecordOutcome.Skipped,
-                        "MoviePilot 未确认对应的豆瓣作品，已跳过同步");
+                        "MoviePilot 未确认对应的豆瓣作品，已跳过同步", match.Identity.DoubanSearchDiagnostic);
                 return false;
             }
 
@@ -313,7 +321,8 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
     private sealed record LookupResult(MoviePilotScrobblingMatch? Match, MoviePilotScrobblingReadException? Failure = null);
     private sealed record LibraryEpisode(PlayingEpisode Episode, EmbyItem? Series);
 
-    private async Task<long?> FindDoubanSubjectAsync(DoubanSubjectLookup lookup, Func<bool> current, CancellationToken token)
+    private async Task<(long? Id, string? Diagnostic)> FindDoubanSubjectAsync(DoubanSubjectLookup lookup,
+        Func<bool> current, CancellationToken token)
     {
         bool TitleAgrees(string title)
         {
@@ -325,10 +334,47 @@ public sealed partial class ScrobblingService : IPlaybackScrobbler, IDisposable
         }
 
         var candidates = await _douban.SearchCompleteSubjectsAsync(lookup.Title, token).ConfigureAwait(false);
-        var matches = candidates.Where(item => TitleAgrees(item.Title) && (item.Year is null || item.Year == lookup.Year)).Take(2).ToArray();
-        if (matches is not [var candidate] || candidate.Id <= 0 || candidate.Year != lookup.Year || !current() || token.IsCancellationRequested) return null;
+        var titled = candidates.Where(item => TitleAgrees(item.Title)).Take(2).ToArray();
+        // 豆瓣的中文译名常与 TMDB 不同，站点搜索仍会把条目排在结果里。honue/MoviePilot-Plugins 的
+        // plugins/doubanwatching/DoubanHelper.py: get_subject_id 直接采用首条结果；这里在没有标题相符
+        // 候选时改用完整结果中唯一的同年剧集，再由条目详情核对同一编号、年份和显示名。
+        var siteTranslated = titled.Length == 0;
+        var matches = (siteTranslated
+                ? candidates.Where(item => item.Year == lookup.Year)
+                : titled.Where(item => item.Year is null || item.Year == lookup.Year))
+            .Take(2).ToArray();
+        if (matches is not [var candidate] || candidate.Id <= 0 || candidate.Year != lookup.Year
+            || !current() || token.IsCancellationRequested)
+            return (null, DescribeCandidates(siteTranslated, matches));
         var subject = await _douban.SubjectAsync(candidate.Id, token).ConfigureAwait(false);
-        return subject.Id == candidate.Id && subject.Year == lookup.Year && TitleAgrees(subject.Title) ? subject.Id : null;
+        var accepted = subject.Id == candidate.Id && subject.Year == lookup.Year
+            && (TitleAgrees(subject.Title) || siteTranslated && DisplayTitleNamesSubject(candidate.Title, subject.Title));
+        return accepted ? (subject.Id, null)
+            : (null, $"候选 {candidate.Id} 的详情为「{ShortTitle(subject.Title)}」"
+                + FormattableString.Invariant($"（{subject.Year?.ToString(CultureInfo.InvariantCulture) ?? "年份未知"}）")
+                + "，与搜索结果或年份不符");
+
+        string DescribeCandidates(bool translated, IReadOnlyList<ScrobblingCandidate> picked)
+        {
+            if (candidates.Count == 0) return $"豆瓣网站搜索「{lookup.Title}」没有返回完整的剧集候选";
+            var names = string.Join("，", candidates.Take(2).Select(item =>
+                FormattableString.Invariant($"{item.Id}「{ShortTitle(item.Title)}」")
+                + (item.Year is { } year ? year.ToString(CultureInfo.InvariantCulture) : "年份未知")));
+            if (picked.Count == 2) return $"豆瓣网站搜索「{lookup.Title}」有多个可用候选，无法唯一确定：{names}";
+            if (picked.Count == 1) return $"豆瓣网站搜索「{lookup.Title}」的唯一候选「{ShortTitle(picked[0].Title)}」年份无法确认";
+            return $"豆瓣网站搜索「{lookup.Title}」{FormattableString.Invariant($"（{lookup.Year}）")}"
+                + (translated ? "没有年份相符的剧集候选" : "没有标题和年份相符的剧集候选")
+                + $"，前两条为：{names}";
+        }
+    }
+
+    private static string ShortTitle(string title) => title.Length <= 40 ? title : title[..40] + "…";
+
+    private static bool DisplayTitleNamesSubject(string displayTitle, string subjectTitle)
+    {
+        var display = displayTitle.Trim().Normalize(NormalizationForm.FormKC);
+        var subject = subjectTitle.Trim().Normalize(NormalizationForm.FormKC);
+        return subject.Length > 0 && display.StartsWith(subject, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task<LibraryEpisode?> ReadEpisodeAsync(EmbyClient client, PlayingEpisode episode, CancellationToken token)

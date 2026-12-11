@@ -1,3 +1,13 @@
+## 2026-12-11 豆瓣网站补查：译名不同时按唯一同年剧集确定条目（分支 fix-reference-mp-plugin-xTYrcq）
+
+- **用户令**（附 13:17 打格子日志截图）：「参考mp插件修复」。播放「被放逐的作弊赋予魔术师享受随心所欲的第二人生。」第 1 季第 10 集时，豆瓣同步被跳过，日志为「MoviePilot 未确认对应的豆瓣作品，已跳过同步」。
+- **参考实现（先读源码）**：honue/MoviePilot-Plugins 固定提交 `cb277b273ebfea93ba37059a6f1ca5f22233fec1` 的 `plugins/doubanwatching/DoubanHelper.py: get_subject_id` 用剧名请求豆瓣站点搜索并直接采用首条 `subject/` 结果，不比对标题或年份；`__init__.py: format_title` 只去掉季号。
+- **根因**：该条目的豆瓣中文名是「被流放的开挂魔术师讴歌随心所欲第二人生」，与 TMDB／Emby 的「被放逐的作弊赋予魔术师享受随心所欲的第二人生。」不同；豆瓣搜索把「中文名 原名」并列在同一条目里，原名在 TMDB 还带副标题。网页补查要求候选标题与已知标题完全相等，唯一的 2026 年候选因此被拒，未建立豆瓣编号。
+- **改动**：`FindDoubanSubjectAsync` 先按标题和年份取唯一候选；没有任何标题相符候选时，按站点搜索完整结果中唯一的同年剧集确定目标（与插件采用首条结果一致），详情页仍须同一编号、同一年份，且详情显示名是搜索标题的前缀。`MoviePilotScrobblingMatch` 新增 `DoubanSearchDiagnostic`；跳过时把搜索词、候选编号／名称／年份或「未启用网站补查」写入打格子日志，用户记录仍只显示原来的原因。`docs/打格子.md`、`THIRD-PARTY-NOTICES.md` 同步。
+- **验证**：Core Release 0/0；Shell x64 Release 0/0；`Momoka.Tests` x64 Release 0/0；全量主测试 **5844/5844**、0 失败 0 跳过；`scrobbling-fixture` **177/177**（新增 `translated-title`、`translated-detail`、`translated-ambiguous`、`translated-wrong-year`、`translated-rejected` 五条选条目用例与两条诊断日志用例）；`tools/quality.ps1` **9/9**（`artifacts/quality/20261211-140042`，编译 0 警告 0 错误、架构 7/7、重复率 0.36%）；`py tools/check-docs.py`、`tools/check-doc-commands.ps1`、`tools/check-diff.ps1`、`git diff --check`、`py tools/check-report-credentials.py` 通过。
+- **未验**：真实 MoviePilot 索引与豆瓣登录会话下的起播／末集写入未获本次授权，未在真实服务器验证；本条待统一交付。
+- **分支**：`fix-reference-mp-plugin-xTYrcq`，未合并、未推送。
+
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
 - **用户令**：先问 shinchiro/mpv-winbuild-cmake 能否使用；核对后该仓库的 release 只有 GPL 构建、没有 lgpl 资产，采用会把内核许可从 LGPL 变成 GPL，故改用 zhongfly/mpv-winbuild 的 x64 LGPL 资产（与 0.4.1 同源）。用户同时令删除 GitHub `v0.4.2` Release 与标签、版本改 0.4.3 重新发正式版 `Latest`，不再附 1.19 GB 源码包。
