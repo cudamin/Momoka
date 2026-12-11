@@ -174,7 +174,7 @@ internal static class SettingsSearchTests
             // 2026-11-24 用户令「快退也要」：快退、快进各有一行长按倍率，分别紧跟在同向的「跨度（秒）」后面。
             foreach (var (actionId, label, note) in new[]
             {
-                ("seek-backward", "长按快退倍率", "按住「快退」快捷键时，每 200ms 连续回退「倍率 × 200ms」进度，不改变播放倍速"),
+                ("seek-backward", "长按快退倍率", "按住「快退」快捷键时，以该倍速倒放；内核不支持倒放时改为连续快退"),
                 ("seek-forward", "长按快进倍速", "按住「快进」快捷键时，以该倍速连续快进")
             })
             {

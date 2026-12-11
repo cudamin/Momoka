@@ -1,3 +1,15 @@
+## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
+
+- **用户令**：「长按快退用不了，应该是倍速倒放才对」。核对旧实现：长按 ← 只是每 200ms 发一次 `seek relative+exact`，真实片源上每次精确跳转都要重解码，下一次跳转又取消上一次，画面看起来不动；行为也不是倒放。
+- **改动**：长按 ← 改用 mpv 原生倒放——`play-direction=backward` 加 `speed=快退跨度`，松手回 `play-direction=forward` 并恢复按下前倍速；→ 仍是倍速正放，单击两键仍只跳秒数。倒放前先把 `hwdec` 让成 `no`、松手恢复（mpv 手册已知问题：倒放与硬解同用可能耗尽显存并崩溃）。方向选项按 `play-direction`、`play-dir` 顺序试，认下哪个就缓存哪个；内核不认倒放时退回原来的连续快退，并在本场播放记住不再重试，避免每次长按都让硬解白切两回；暂停时同样退回连续快退。所有写入带起按时的文件代次，`StartPlaybackAsync` 在换片前等方向与硬解收尾落地，避免同窗换片带着 backward 起播。设置页说明、英文翻译、`docs/弹幕与快捷键.md` 与 `AppSettings` 注释同步。
+- **验证**：
+  - `tools/quality.ps1`（闸门 1）**9/9 通过**：Release 编译 0 警告 0 错误、空白、PowerShell 68 个脚本、191 个文档、报告凭据、7 项架构、重复代码 0.36%（预算 1.00%）、14 个变更文件的行尾/BOM/空白。证据 `artifacts/quality/20261211-150147`。首次运行因 MSBuild 子节点退出（MSB4166，非代码错误），关闭 build server 后重跑通过。
+  - Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` 的 `native-menu-fixture`（含 ShortcutTests）**511/511**；`settings-search-fixture` **23/23**；`Momoka.NaturalContinuationCallerTests`（实际 `PlayerViewModel.Transport` 提取链）**89/89**。
+  - `--probe-shell --probe-section shortcuts` 在 Release 构建上直跑 **3/3** 通过（主屏第 1 块，日志 `--screen=1`），含新增断言：长按 ← 发 `set play-direction backward`、`set hwdec no`、速度＝快退跨度；松手发 `forward`、恢复 `hwdec` 与原速度；拒绝方向选项时退回连续快退并还原硬解；硬解让不出来时不进入倒放、速度不变；本场第二次长按不再反复切硬解。报告归档 `artifacts/probes/20261211-070100-shortcuts`（`shell-probe.json` 3/3）。
+  - 与发行内核同一文件的隔离探针（批准 `libmpv-2.dll`，`mpv v0.42.0-269-gafd386480`，180 秒本地片段，`vo=null`）：`set play-direction backward` 与 `set speed 2` 均返回 0，2 秒内 `time-pos` 90.000→87.600（-2.400，恰为 2× 倒放）；恢复 `forward` 与 1× 后 1 秒为 +0.967，确认倍速倒放与还原都生效。
+  - **发布件**：`tools/publish.ps1 -ShortcutName '长按倒放'` 发布本树 `artifacts/publish/win-x64`（551 文件、295.4 MB；批准 mpv 清单 62 文件＝52 UI、2 native，来源 `mpv-lgpl-2026-12-10-afd386480`），`tools/verify-publish.ps1 -PublishRoot 'artifacts/publish/win-x64' -SelfContained` 通过。首次只传了名称、没加 `-Shortcut`（该开关默认关闭），发布后桌面上没有快捷方式；随后用 `tools/publish.ps1 -SkipPublish -NoArchive -Shortcut -ShortcutName '长按倒放'` 复用同一份已验证发布件，创建桌面 `长按倒放.lnk`，回读 `TargetPath`、`WorkingDirectory` 均指向本树 `artifacts\publish\win-x64`；主树 `Momoka.lnk` 未被覆盖，仍指向 `C:\Users\89400\Momoka\artifacts\publish\win-x64`、写入时间未变。这只是分支体验件，不代表主树闸门 3。
+- **未验**：真实服务器媒体（Emby／Jellyfin／飞牛／Plex）上的长按倒放、真实硬解画面与声音切换、实窗物理键长按；需要当次播放授权或实窗，未执行。闸门 2 全量专项、闸门 4 自检未在本分支跑。已随本次合并进入本地 master；条目见[待交付批次 252](docs/待交付批次.md)。
+
 ## 2026-12-11 非前台窗口无法点击画面播放/暂停：按钮改名、开关反向并默认打开（批次 251）
 
 - 用户令：「按钮改名还有功能改为，非前台窗口无法点击画面播放/暂停    默认打开」（附播放页右键菜单「导航」组截图）。

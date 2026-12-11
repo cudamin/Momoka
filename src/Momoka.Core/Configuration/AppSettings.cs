@@ -641,11 +641,13 @@ public sealed class PlaybackSettings
     public int SeekBackwardLongSeconds { get; set; } = 30;
 
     /// <summary>
-    /// 长按 ← 的倍率（2026-11-24 用户令「快退也要」，在快退下面同样挂一行「快退跨度（倍）」）。
+    /// 长按 ← 的倍率（2026-11-24 用户令「快退也要」，在快退下面同样挂一行「快退跨度（倍）」；
+    /// 2026-12-11 用户令「长按快退用不了，应该是倍速倒放才对」）。
     /// <para>
-    /// 单击 ← 仍只跳 <see cref="SeekBackwardSeconds"/>；按住超过「长按判定时间」之后，每
-    /// <see cref="Momoka.Playback.SeekHold.RewindStepMilliseconds"/> 按「倍率 × 200ms」把进度往回推，
-    /// 不改播放速度。与 <see cref="SeekForwardHoldMultiplier"/> 分开两格：→ 管播放倍速、← 管回退速率，
+    /// 单击 ← 仍只跳 <see cref="SeekBackwardSeconds"/>；按住超过「长按判定时间」之后，以这个倍率倒放
+    /// （mpv 的 <c>play-direction=backward</c> 加 <c>speed</c>）。内核或文件不支持倒放、或者播放已暂停时，
+    /// 退回每 <see cref="Momoka.Playback.SeekHold.RewindStepMilliseconds"/> 按「倍率 × 200ms」把进度
+    /// 往回推的连续快退。与 <see cref="SeekForwardHoldMultiplier"/> 分开两格：→ 管正放倍速、← 管倒放倍率，
     /// 设置页各有一行，用户可以把两者调成不同的数。
     /// </para>
     /// <para>

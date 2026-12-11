@@ -148,7 +148,7 @@
   "长按快进倍速": "Hold fast-forward speed",
   "按住「快进」快捷键时，以该倍速连续快进": "Fast-forward continuously at this speed while holding Seek forward.",
   "长按快退倍率": "Hold rewind multiplier",
-  "按住「快退」快捷键时，每 200ms 连续回退「倍率 × 200ms」进度，不改变播放倍速": "While holding Seek backward, step backward by multiplier × 200ms every 200ms without changing playback speed.",
+  "按住「快退」快捷键时，以该倍速倒放；内核不支持倒放时改为连续快退": "While holding Seek backward, play in reverse at this speed. Kernels that cannot reverse fall back to continuous backward steps.",
   "快退跨度（秒）": "Seek backward (seconds)",
   "短按「快退」快捷键时跳转的秒数（默认 ←）": "Seconds jumped on a short press of Seek backward (default: ←).",
   "大步快进跨度（秒）": "Large seek forward (seconds)",

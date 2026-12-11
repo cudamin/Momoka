@@ -245,7 +245,7 @@ public sealed partial class SettingsViewModel
         var playback = Settings.Playback;
         Subordinate("seek-backward", "快退跨度（秒）", "短按「快退」快捷键时跳转的秒数（默认 ←）",
             1, 600, () => playback.SeekBackwardSeconds, value => playback.SeekBackwardSeconds = value);
-        Subordinate("seek-backward", "长按快退倍率", "按住「快退」快捷键时，每 200ms 连续回退「倍率 × 200ms」进度，不改变播放倍速",
+        Subordinate("seek-backward", "长按快退倍率", "按住「快退」快捷键时，以该倍速倒放；内核不支持倒放时改为连续快退",
             PlaybackSettings.MinimumSeekHoldMultiplier, PlaybackSettings.MaximumSeekHoldMultiplier,
             () => playback.SeekBackwardHoldMultiplier, value => playback.SeekBackwardHoldMultiplier = value);
         Subordinate("seek-forward", "快进跨度（秒）", "短按「快进」快捷键时跳转的秒数（默认 →）",

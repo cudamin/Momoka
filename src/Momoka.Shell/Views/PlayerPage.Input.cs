@@ -804,7 +804,7 @@ public sealed partial class PlayerPage : IWin32KeySink
         if (repeated && (action is "toggle-pause" or "toggle-fullscreen" or ShortcutCatalog.ExitPlayback)) return true;
 
         wakeChrome = WakesChrome(action);
-        // 单击跳秒，按住半秒后 → 倍速、← 连续快退。自动重复交给同一段长按判定。
+        // 单击跳秒，按住半秒后 → 倍速、← 倍速倒放（不支持倒放时退回连续快退）。自动重复交给同一段长按判定。
         if (SeekHold.IsSeek(action))
         {
             ViewModel.NoteSeekKeyPress(action, (int)key, repeated);
