@@ -1,6 +1,7 @@
 """Failure-path tests for the offline report credential scanner."""
 from pathlib import Path
 import importlib.util
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -79,6 +80,23 @@ class ReportCredentialTests(unittest.TestCase):
         self.assertNotIn("fixture-secret", updated)
         self.assertNotIn("fixture-proxy", updated)
         self.assertEqual([], scanner.scan_paths(Path("."), []))
+
+    def test_explicit_files_must_exist_before_check_or_redaction(self):
+        root = self.fixture()
+        report = root / "report.md"
+        report.write_text("clean\n", encoding="utf-8")
+        command = [sys.executable, "-B", scanner.__file__, "--file", str(report)]
+        self.assertEqual(0, subprocess.run(command, capture_output=True).returncode)
+        secret = "https://example.invalid/?token=fixture-sensitive-value\n"
+        report.write_text(secret, encoding="utf-8")
+        for invalid in (root / "missing.md", root):
+            for mode in ([], ["--redact"]):
+                with self.subTest(invalid=invalid.name, mode=mode):
+                    result = subprocess.run([*command, "--file", str(invalid), *mode], capture_output=True)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn(b"missing-report", result.stdout)
+                    self.assertNotIn(b"fixture-sensitive-value", result.stdout + result.stderr)
+                    self.assertEqual(secret, report.read_text(encoding="utf-8"))
 
     def test_self_test_cli(self):
         self.assertEqual(0, scanner.self_test())

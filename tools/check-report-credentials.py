@@ -115,15 +115,16 @@ def scan_paths(root: Path, paths: list[Path]) -> list[Finding]:
     seen: set[Path] = set()
     for path in paths:
         resolved = path.resolve()
-        if resolved in seen or not resolved.is_file():
+        if resolved in seen:
             continue
         seen.add(resolved)
         try:
             text = resolved.read_bytes().decode("utf-8-sig")
-            relative = resolved.relative_to(root.resolve()).as_posix()
-        except UnicodeDecodeError:
+        except (OSError, UnicodeDecodeError):
             findings.append(Finding(path.name, 1, "unreadable-report"))
             continue
+        try:
+            relative = resolved.relative_to(root.resolve()).as_posix()
         except ValueError:
             relative = resolved.as_posix()
         findings.extend(inspect_text(relative, text))
@@ -131,7 +132,7 @@ def scan_paths(root: Path, paths: list[Path]) -> list[Finding]:
 
 
 def scan_defaults(root: Path) -> list[Finding]:
-    paths = [root / name for name in DEFAULT_FILES]
+    paths = [root / name for name in DEFAULT_FILES if (root / name).is_file()]
     for relative in DEFAULT_DIRS:
         directory = root / relative
         if directory.is_dir():
@@ -174,6 +175,11 @@ def main() -> int:
     if args.self_test:
         return self_test()
     root = args.root.resolve()
+    # Validate the entire explicit list before a redaction can modify its first report.
+    for path in args.file:
+        if not path.is_file():
+            print(Finding(path.name, 1, "missing-report").render())
+            return 1
     if args.redact:
         paths = args.file if args.file else [
             *[root / name for name in DEFAULT_FILES],
@@ -181,7 +187,7 @@ def main() -> int:
         ]
         total = 0
         for path in paths:
-            if not path.is_file():
+            if not args.file and not path.is_file():
                 continue
             text = path.read_bytes().decode("utf-8-sig")
             updated, count = redact_text(text)
