@@ -127,6 +127,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("批次级", "日常 UI 按改动运行相关测试", "libmpv-2.dll", "禁止绕过发布", "自动发布本树", "刷新快捷方式", "体验刷新不销账", "仅合并不触发"),
             ("统一交付级", "用户明确要求", "目标提交", "已纳入", "最终整合代码", "闸门 1", "闸门 2", "闸门 3"),
             ("交付即统一验证", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
+            ("纯文档交付", "规则与技能", "文档验收", "混合批次"),
             ("四闸全验", "发新版本", "升级依赖或分析器", "失败、跳过或未执行", "阻断"),
             ("四闸全验", "不含本次改动", "-UpdateBaseline", "不能当基线", "新增红禁止直接写入基线",
              "相对基线无新增红", "既有红逐条登记"),
@@ -199,6 +200,10 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
 
 # Consumer documents route to the layered owner file and anchor instead of restating mandatory decisions.
 ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
+    "CONTRIBUTING.md": (
+        (POLICY, "每次修改的测试与交付"),
+        (RULE_COLLAB, "文档查阅与维护"),
+    ),
     POLICY: (
         (RULE_ARCH, "动手前核对项目配置"),
         (RULE_ARCH, "分层与代码风格"),
