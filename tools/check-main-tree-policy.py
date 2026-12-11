@@ -219,6 +219,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "Decide independently which new errors warrant a fix", "make the fixes directly", "add regression tests"),
         ),
         "Verify and repair": (
+            ("2. ", "complete gate 2 command", "docs/开发与验证.md#现行规范先读这里", "`-ExternalNode`",
+             "`-ExternalNodeModules`", "`-ExternalBrowser`", "summary.json"),
             ("Before promoting the candidate", "review the new gate, probe, and runtime logs",
              "decide which newly logged errors need a fix", "Diagnose each failed check",
              "fix product or test issues in scope", "rerun the affected checks"),
@@ -483,6 +485,11 @@ def slug(heading: str) -> str:
 
 
 def validate(texts: dict[str, str]) -> None:
+    full_regression = re.search(r"(?m)^powershell [^\n]*tools/run-regressions\.ps1 -All -IncludeExternal\b.*",
+                                texts[DOC].replace("`\n", " "))
+    external_paths = {"-ExternalNode", "-ExternalNodeModules", "-ExternalBrowser"}
+    if not full_regression or not external_paths.issubset(full_regression[0].split()):
+        raise ValueError("full regression example must pass Node, its modules and the browser to the runner")
     guide = re.search(r"(?ms)^### 候选件验收与正式目录切换\n(.*?)(?=^#{1,3} |\Z)", texts[DOC])
     commands = re.findall(r"^& \./tools/(\S+\.ps1) (.+)$", guide[1] if guide else "", re.M)
     required_steps = {"publish.ps1": "-OutputRoot $candidateOutput", "probe-gate.ps1": "-Exe $candidateExe",
@@ -601,6 +608,8 @@ def self_test(texts: dict[str, str]) -> int:
 
     must_reject(DOC, "probe-gate.ps1 -Exe $candidateExe -Section library",
                 "probe-gate.ps1 -Section library")
+    for option in ("-ExternalNode ", "-ExternalNodeModules ", "-ExternalBrowser "):
+        must_reject(DOC, option, "")
     must_reject(DOC, "publish.ps1 -OutputRoot $candidateOutput -NoArchive",
                 "publish.ps1 -OutputRoot $candidateOutput -NoArchive -Shortcut")
     must_reject(DOC, "promote-publish.ps1 -CandidateRoot $candidateRoot",
