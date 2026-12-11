@@ -5,6 +5,7 @@
 - **测试**：扩展 `MpvUiTests`「独占模式菜单补丁（锚点/标题/无加载行/右键尺寸）与左上角返回按钮都在」用例 —— `Plain: true` 期望由 2 改为 1（只剩播放信息…），并新增两条反向断言：两条管线的源码都不再出现 `new UoscMenuItem("版本…"` 与 `AddAction("版本…"`。
 - **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建）。
 - **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，右键菜单实窗画面（集成与独占两种模式）未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 248](docs/待交付批次.md)。
+- **载荷清单修正（2026-12-11 后续，批次 249 内）**：本批改了 `Menu.lua` 的一行注释（87199→87173 字节）却没同步 `assets/mpv-runtime/approved-payload.json`，发布验证按批准字节拒绝。已按审阅后的实际文件更新该条 `size` 与 `sha256`（`git diff ee1b06a^ ee1b06a -- …/Menu.lua` 核对仅注释差异），`tools/publish.ps1 -DesktopPreview` 重新发布通过；闸门 3 仍因缺 `libmpv-2.dll` 未跑。
 - 未合并 master、未推送。
 
 ## 2026-12-11 播放页「版本」按钮悬停提示简化为「切换版本」（批次 247）
