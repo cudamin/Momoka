@@ -172,8 +172,9 @@ internal static partial class ShortcutTests
             Assert.Equal(Key("BracketLeft"), Default("speed-down"));
             Assert.Equal(Key("Z"), Default("subtitle-delay-decrease"));
             Assert.Equal(Key("Z", shift: true), Default("subtitle-delay-increase"));
-            // 2026-11-20 添的那一颗：窗口不在前台时单击画面播放/暂停（B＝Background）。
+            // 2026-11-20 添的那一颗：非前台窗口无法点击画面播放/暂停（B＝Background；2026-12-11 改名并反向）。
             Assert.Equal(Key("B"), Default("toggle-background-click"));
+            Assert.Equal("非前台窗口无法点击画面播放/暂停", ShortcutCatalog.Label("toggle-background-click"));
         });
 
         Test("快捷键表：四颗方向键各归一对步长，音量让到 Ctrl+方向键（2026-09-20 那两句话）", () =>

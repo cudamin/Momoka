@@ -1,3 +1,12 @@
+## 2026-12-11 非前台窗口无法点击画面播放/暂停：按钮改名、开关反向并默认打开（批次 251）
+
+- 用户令：「按钮改名还有功能改为，非前台窗口无法点击画面播放/暂停    默认打开」（附播放页右键菜单「导航」组截图）。
+- **改名与反向**：右键菜单「导航」组与快捷键页的动作名从「窗口不在前台时单击画面播放/暂停」改为「非前台窗口无法点击画面播放/暂停」。开关含义也反过来：勾选（默认）＝从别的窗口回来第一下只激活窗口、不播放/暂停；取消勾选才允许第一下直接播放/暂停。2026-09-23 定下的叫醒闸、2026-11-20 加的那个反向开关在这里合成一格，默认档回到「拦下第一下」，所以没动过设置的人行为不变。
+- **设置迁移**：`PlaybackSettings.ActivationClickTogglesPlayback`（默认关）换成 `BlockInactiveClickPlayback`（默认开），`AppSettings.CurrentSchemaVersion` 29→30；v30 从原始文档读旧键并按相反值搬（旧 true → 新 false，旧 false 或缺键 → 新 true），当初特意要求第一下直接切的人升级后仍然如此。
+- **两条管线**：集成模式由 `WakeClick.IsWaking` 与 `PlayerPage.OnPointerPressed` 按新开关决定吃不吃第一下，`PlayerPage.Menus` 勾选状态与 `ReadMenuChecksAsync` 读数同批改；独占模式 uosc 的 `MOMOKA[click-pause-wake]` 改用 `momoka_click_pause_block_inactive`，缺省 `true`＝拦下，宿主握手与拨开关时经 `momoka-activation-click` 推 `'1'`／`'0'`。快捷键仍是 B，动作 Id `toggle-background-click` 不变，旧绑定不受影响；`ShellEnglish.json`、`SettingsEnglish.json` 与快捷键分区说明同步新文案。
+- **验证（分支）**：`src/Momoka.Shell` x64 Release **0 警告 0 错误**（Core 同批）；主测试 **5838/5838、0 失败 0 跳过**（新增 v30 迁移两档、新默认开与关掉后能记住、`WakeClick` 关掉档、菜单行新名与位于「导航」、uosc 缺省拦下与消息接线、快捷键动作名、英文文案）；`tools/quality.ps1` **9/9**。
+- **未验**：真实窗口点击与内置独占窗口实机点击；本树没有 `libmpv-2.dll`，`--probe-section playback` 与播放实窗验收未跑，播放相关改动按规则不发布桌面体验件。均已记入[待交付批次 251](docs/待交付批次.md)。
+
 ## 2026-12-11 豆瓣网站补查：译名不同时按唯一同年剧集确定条目（批次 250）
 
 - **用户令**（附 13:17 打格子日志截图）：「参考mp插件修复」。播放「被放逐的作弊赋予魔术师享受随心所欲的第二人生。」第 1 季第 10 集时，豆瓣同步被跳过，日志为「MoviePilot 未确认对应的豆瓣作品，已跳过同步」。

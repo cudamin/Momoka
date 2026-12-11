@@ -87,8 +87,8 @@ public sealed partial class PlayerViewModel
             // 左上角第二行的文件信息也一样：握手到的时候宿主手上已经有条目与媒体源，趁画面还没出来把
             // 副标题摆对，别等第一次 OnNowPlayingChanged。
             NoteSubline();
-            // 「窗口不在前台时单击画面播放/暂停」的开关（2026-11-20）：uosc 的判定里没有设置文件，
-            // 握手这一拍先把值摆对，之后拨开关由 ShellPrefs.ApplyActivationClick 再推。
+            // 「非前台窗口无法点击画面播放/暂停」的开关（2026-11-20 新增，2026-12-11 改名并反向）：uosc 的判定里
+            // 没有设置文件，握手这一拍先把值摆对，之后拨开关由 ShellPrefs.ApplyActivationClick 再推。
             NoteActivationClick();
             _ = PushNativeShortcutsAsync(force: true);
             _ = PushDanmakuVisibilityAsync();
@@ -207,9 +207,9 @@ public sealed partial class PlayerViewModel
                 break;
 
             case VideoWindowContract.ActivationClickToggle:
-                // 右键画面菜单拨了「窗口不在前台时单击画面播放/暂停」（2026-11-20）。与上一条同一套：
-                // 值固定 toggle、按当前值现算；写完之后把新值推回 uosc，叫醒闸当场跟着变。
-                ToggleActivationClickPlayback();
+                // 右键画面菜单拨了「非前台窗口无法点击画面播放/暂停」（2026-11-20，2026-12-11 反向）。与上一条
+                // 同一套：值固定 toggle、按当前值现算；写完之后把新值推回 uosc，叫醒闸当场跟着变。
+                ToggleBlockInactiveClickPlayback();
                 break;
 
             case VideoWindowContract.Queue:
@@ -239,7 +239,7 @@ public sealed partial class PlayerViewModel
     /// <c>RunMenuNodeAsync</c> 跑），后半是集成模式「更多」那一棵的同款 —— 着色器、跳过片头片尾、
     /// 自动播放下一集、播放信息…（2026-09-29 用户令「统一独占模式和集成模式的右键菜单选项」；
     /// 版本… 2026-12-11 用户令去掉）。
-    /// 「窗口不在前台时单击画面播放/暂停」2026-11-20 用户令「移到导航里」后进了前半的目录树，
+    /// 「非前台窗口无法点击画面播放/暂停」2026-11-20 用户令「移到导航里」后进了前半的目录树，
     /// 与集成侧共用那一行、那一格设置和快捷键，不再在「更多」尾部另拼一行。
     /// <para>
     /// 「更多」的那几行在两条管线里各有各的拼法（集成侧是 XAML 行、走 <c>PlayerPage.OnMoreMenuOpening</c>，
@@ -343,7 +343,7 @@ public sealed partial class PlayerViewModel
     /// even on the piped backend. 读不到（没在播、句柄刚换）就是空表，行一律不打勾。
     /// <para>
     /// <see cref="PlayerMenuCatalog.ActivationClickSettingProperty"/> 是表里的例外：它不是 mpv 属性，读的是
-    /// <see cref="ActivationClickTogglesPlayback"/> 那格设置，宿主自己填 yes/no，不能发给 mpv 问。
+    /// <see cref="BlockInactiveClickPlayback"/> 那格设置，宿主自己填 yes/no，不能发给 mpv 问。
     /// </para>
     /// </summary>
     internal async Task<IReadOnlyDictionary<string, string?>> ReadMenuChecksAsync()
@@ -359,7 +359,7 @@ public sealed partial class PlayerViewModel
         {
             if (!IsCurrentInteraction(context)) return new Dictionary<string, string?>(StringComparer.Ordinal);
             values[property] = property == PlayerMenuCatalog.ActivationClickSettingProperty
-                ? ActivationClickTogglesPlayback ? "yes" : "no"
+                ? BlockInactiveClickPlayback ? "yes" : "no"
                 : await _playback.GetTextAsync(property).ConfigureAwait(true);
         }
 
@@ -506,9 +506,9 @@ public sealed partial class PlayerViewModel
     private void NoteSubline() => _ = PushSublineAsync();
 
     /// <summary>
-    /// 把「窗口不在前台时，单击画面直接播放/暂停」推给独占模式的视频窗 —— 那一道判定住在 uosc 的
+    /// 把「非前台窗口无法点击画面播放/暂停」推给独占模式的视频窗 —— 那一道判定住在 uosc 的
     /// <c>MOMOKA[click-pause-wake]</c> 里（assets/mpv-ui/scripts/uosc/main.lua），它读不到设置文件，只能由宿主
-    /// 把答案送过去：值是 <c>'1'</c>（开着，叫醒那一下也照常播放/暂停）或 <c>'0'</c>（关着，老行为）。
+    /// 把答案送过去：值是 <c>'1'</c>（开着，叫醒那一下仍被拦下）或 <c>'0'</c>（关着，第一下直接播放/暂停）。
     /// <para>
     /// 调用点与 <see cref="NoteVersionCount"/> 同一套：uosc 装载握手的应答（画面还没出来就摆对）、右键菜单里
     /// 拨动 <see cref="VideoWindowContract.ActivationClickToggle"/> 那一下，以及恢复默认／恢复配置之后经
@@ -522,10 +522,10 @@ public sealed partial class PlayerViewModel
     {
         if (!HeadlessPlayback) return;
 
-        var value = ActivationClickTogglesPlayback ? "1" : "0";
+        var value = BlockInactiveClickPlayback ? "1" : "0";
 
         if (!await _playback.CommandAsync("script-message", VideoWindowContract.ActivationClick, value).ConfigureAwait(true))
-            Log.Debug(Category, $"「窗口不在前台时单击画面播放/暂停」（{value}）没能送到视频窗 —— uosc 还没起来？");
+            Log.Debug(Category, $"「非前台窗口无法点击画面播放/暂停」（{value}）没能送到视频窗 —— uosc 还没起来？");
     }
 
     /// <summary>
@@ -847,7 +847,7 @@ public sealed partial class PlayerViewModel
         PlaybackStarted?.Invoke();
         _ = PushNativeShortcutsAsync(force: true);
         // 换片/换集也重推一次（同快捷键那一句）：握手那次若落在 uosc 装载之前，命令会落空；
-        // 这一句保证下一集起播时视频窗里的「单击画面播放/暂停」开关仍是设置里的值。
+        // 这一句保证下一集起播时视频窗里的「非前台窗口无法点击画面播放/暂停」开关仍是设置里的值。
         NoteActivationClick();
 
         _ = PopulateTracksAsync(_generation);
