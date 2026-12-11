@@ -174,17 +174,23 @@ internal sealed partial class ShellNavigationProbe
             var highContrast = new AccessibilitySettings().HighContrast;
             Require(markedText.Parent is Border badge && badge.Background is null && badge.CornerRadius == new CornerRadius(0),
                 "今天日期仍套着圆形徽标");
+            // 设置卡同一层底色：透明效果开启时是深色 5%／浅色 70% 白，关掉时落回同主题的次面实色。
+            var cardVeil = ThemeHost.TransparencyEnabled
+                ? (ThemeHost.Current.IsDark
+                    ? Windows.UI.Color.FromArgb(0x0D, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(0xB3, 255, 255, 255))
+                : ThemeHost.ToColor(ThemeHost.Current.Colors.SurfaceAlt);
             Require(grid.Children.OfType<Border>().Count(day => day.Background is not null) == 1
                 && markedDay.Background is SolidColorBrush mark
-                && (highContrast || mark.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentSoft)),
-                "今天没有改用整格淡强调底色标记");
+                && (highContrast || mark.Color == cardVeil),
+                "今天没有改用设置卡底色标记");
             Require(markedText.Foreground is SolidColorBrush ink
                 && (highContrast || ink.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)),
                 "今天日期文字没有换成强调色");
             var markerFrame = markedText.Parent as Border;
             await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "calendar-today-marker.txt"),
                 $"主题={ThemeHost.Current.Id}；今天格底色={(markedDay.Background as SolidColorBrush)?.Color.ToString() ?? "无"}；"
-                + $"角色淡底={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentSoft)}；"
+                + $"期望设置卡底={cardVeil}；透明效果={(ThemeHost.TransparencyEnabled ? "开" : "关")}；"
                 + $"日期文字={(markedText.Foreground as SolidColorBrush)?.Color.ToString() ?? "无"}；"
                 + $"角色强调字={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)}；"
                 + $"日期底框={((markerFrame?.Background is null) ? "无" : "有")}；圆角={markerFrame?.CornerRadius}\n");

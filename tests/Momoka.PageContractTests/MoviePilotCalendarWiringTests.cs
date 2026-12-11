@@ -163,7 +163,7 @@ internal static class MoviePilotCalendarWiringTests
             Assert.DoesNotContain("SelectDate(", page);
         });
 
-        Test("MP 日历日格：今天整格淡强调底色标记，日期不再套圆形徽标", () =>
+        Test("MP 日历日格：今天整格铺设置卡底色，日期不再套圆形徽标", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var xaml = XDocument.Load(Path.Combine(Root(), "src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml"));
@@ -173,7 +173,7 @@ internal static class MoviePilotCalendarWiringTests
             var cell = Keyed("CalendarTodayCellStyle");
             Assert.Equal("Border", cell.Attribute("TargetType")?.Value);
             Assert.Equal("{StaticResource CalendarDayCellStyle}", cell.Attribute("BasedOn")?.Value);
-            Assert.Equal("{ThemeResource EgAccentSoftBrush}", cell.Elements()
+            Assert.Equal("{ThemeResource EgSettingsCardBrush}", cell.Elements()
                 .Single(setter => setter.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
             var date = Keyed("CalendarTodayDateStyle");
             Assert.Equal("{ThemeResource AccentTextFillColorPrimaryBrush}", date.Elements()
