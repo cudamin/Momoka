@@ -2,7 +2,13 @@
 
 ## Triage application logs
 
-Inspect available gate, probe, and isolated runtime logs from the candidate. Before the first run, or when investigating a reported symptom, locate the relevant version and time window in [the application log directory](../../../../docs/开发与验证.md#数据与路径) through the app's diagnostics. Use the operation, input, outcome, fallback, and retry evidence together. For the user-facing symptoms below, read relevant info and warning entries as well as errors.
+For a reported symptom, locate the relevant version and time window in [the application log directory](../../../../docs/开发与验证.md#数据与路径). Use the operation, input, outcome, fallback, and retry evidence together. Read the relevant info and warning entries as well as errors.
+
+For maintenance and release reviews, enumerate all retained parts each time, including numbered parts for earlier dates. On the first review, or when the previous record has only a time window, read the available parts from the beginning, match known findings to their prior decisions, and record any coverage already lost to rotated files.
+
+Keep the positions in this worktree's local `artifacts/maintenance/log-review.json`. For each source and part name, read up to the byte length observed when opening it. Save the byte offset after the last complete record actually reviewed and the SHA-256 of the reviewed prefix. Include multiline details. If a partial UTF-8 record or an ambiguous multiline tail ends the snapshot, review what is readable and resume at the start of that record next time. Atomically replace the checkpoint after recording the findings or their outstanding follow-up. Store only file identifiers, positions and digests in it.
+
+Read a new part from byte zero. If it is shorter than the saved offset or the prefix has changed, record the gap and rescan that part. On a read failure retain its last confirmed position and continue with the other parts. Record a missing part's unverified tail as a coverage gap. Check the gate, probe and isolated runtime reports by their own run ID, including any rerun after a fix.
 
 | Symptom | Diagnose and verify |
 | --- | --- |

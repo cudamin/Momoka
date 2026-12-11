@@ -209,7 +209,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "日常维护": (
             ("明确要求", "跑日常维护", "依次", "GitHub Release", "明确的发版请求"),
             ("1. ", "补齐", "剩余工作", "最终整合代码", "统一交付验证", "复验", "核对交付结果后关闭", "仍受阻的部分保留"),
-            ("2. ", "上次有记录的复查结束时间", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
+            ("2. ", "每个分卷实际读到的字节位置", "AI 根据复现证据和影响自行决定是否修复", "需要修复时直接处理",
              "补测试", "重新验收受影响的交付事项", "恢复为待交付", "覆盖缺口"),
             ("3. ", "适用的提交检查", "整个待推送范围", "授权范围和提交检查均满足", "git push origin master", "回读远端提交"),
         ),
@@ -229,6 +229,14 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("2. ", "Build and verify", "requested distributables", "only remaining requirement was a package check that now passes"),
             ("3. ", "publish the Release", "Read back"),
             ("4. ", "only remaining requirement was an upload check that now passes", "preserve the release tag"),
+        ),
+    },
+    RELEASE_DETAILS: {
+        "Triage application logs": (
+            ("all retained parts", "only a time window", "from the beginning", "rotated"),
+            ("log-review.json", "source and part name", "byte offset", "SHA-256 of the reviewed prefix",
+             "partial", "after recording the findings"),
+            ("new part", "shorter", "prefix has changed", "read failure", "run ID"),
         ),
     },
 }
