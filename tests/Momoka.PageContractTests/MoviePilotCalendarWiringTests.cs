@@ -171,7 +171,7 @@ internal static class MoviePilotCalendarWiringTests
             Assert.False(xaml.Descendants().Any(element => element.Attribute(x + "Key")?.Value == "CalendarTodayBadgeStyle"),
                 "圆形徽标样式必须退役");
             var cell = Keyed("CalendarTodayCellStyle");
-            Assert.Equal("Border", cell.Name.LocalName);
+            Assert.Equal("Border", cell.Attribute("TargetType")?.Value);
             Assert.Equal("{StaticResource CalendarDayCellStyle}", cell.Attribute("BasedOn")?.Value);
             Assert.Equal("{ThemeResource EgAccentSoftBrush}", cell.Elements()
                 .Single(setter => setter.Attribute("Property")?.Value == "Background").Attribute("Value")?.Value);
