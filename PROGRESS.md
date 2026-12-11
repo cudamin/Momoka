@@ -1,3 +1,12 @@
+## 2026-12-11 播放页「版本」按钮悬停提示简化为「切换版本」（批次 247）
+
+- **用户令**（附播放页控制条截图）：悬停提示「这个条目的其他版本（4K / 1080p / 导演剪辑版），换版后从当前位置接着放」简化为「切换版本」。
+- **改动**：`PlayerPage_VersionButton` 的 `ToolTipService.ToolTip` 中英文资源同改（中文「切换版本」、英文「Switch version」），与该键已有的 `AutomationProperties.Name` 一致；`PlayerPage.xaml` 的 `VersionButton` 仍走 `x:Uid`，按钮显隐、菜单与换版续播逻辑未动。
+- **测试**：`PlayerInteractionTests` 新增「版本按钮：悬停提示与可访问名称统一为短句『切换版本』」——钉 `VersionButton` 的 `x:Uid="PlayerPage_VersionButton"`，并断言中英两份 `Resources.resw` 里名称与悬停提示都等于该短句。
+- **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建；较上次 5837 多 1 条即本用例）。本树首次还原后编译，`Momoka.Tests` Release 构建 0 警告 0 错误。
+- **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，播放页悬停实窗画面未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 247](docs/待交付批次.md)。
+- 未合并 master、未推送。
+
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
 - **用户令**：先问 shinchiro/mpv-winbuild-cmake 能否使用；核对后该仓库的 release 只有 GPL 构建、没有 lgpl 资产，采用会把内核许可从 LGPL 变成 GPL，故改用 zhongfly/mpv-winbuild 的 x64 LGPL 资产（与 0.4.1 同源）。用户同时令删除 GitHub `v0.4.2` Release 与标签、版本改 0.4.3 重新发正式版 `Latest`，不再附 1.19 GB 源码包。
