@@ -288,6 +288,31 @@ Invoke-FileMutation 'README evidence drift' (Join-Path $fixture.repository 'asse
 } 'README.md'
 $noticePath = Assert-FixtureTarget (Join-Path $fixture.repository 'assets\mpv-runtime\NOTICE.txt')
 $noticeBytes = [IO.File]::ReadAllBytes($noticePath)
+$publishedNotice = Assert-FixtureTarget (Join-Path $fixture.publish 'NOTICE.txt')
+$publishedNoticeBytes = [IO.File]::ReadAllBytes($publishedNotice)
+$props = [xml]([IO.File]::ReadAllText((Join-Path $fixture.repository 'Directory.Build.props')))
+$tag = 'v' + $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+$notice = [IO.File]::ReadAllText($noticePath)
+$incorrectTag = if ($tag -ceq 'v0.0.0') { 'v0.0.1' } else { 'v0.0.0' }
+$sourceTagCases = [ordered]@{
+    'stale corresponding source tag with current link' = $notice.Replace("fixed by tag $tag", "fixed by tag $incorrectTag")
+    'stale corresponding source link with current tag' = $notice.Replace("/tree/$tag", "/tree/$incorrectTag")
+}
+foreach ($case in $sourceTagCases.GetEnumerator()) {
+    try {
+        [IO.File]::WriteAllText($noticePath, $case.Value, $encoding)
+        [IO.File]::WriteAllText($publishedNotice, $case.Value, $encoding)
+        Invoke-ManifestMutation $case.Key {
+            param($m)
+            $entry = $m.files | Where-Object { $_.path -ceq 'NOTICE.txt' }
+            $entry.size = (Get-Item -LiteralPath $noticePath).Length
+            $entry.sha256 = (Get-FileHash -LiteralPath $noticePath -Algorithm SHA256).Hash.ToLowerInvariant()
+        } 'Momoka 对应源码标签与链接'
+    } finally {
+        [IO.File]::WriteAllBytes($noticePath, $noticeBytes)
+        [IO.File]::WriteAllBytes($publishedNotice, $publishedNoticeBytes)
+    }
+}
 try {
     [IO.File]::WriteAllText($noticePath, [IO.File]::ReadAllText($noticePath).Replace('mpv v0.0.0-r067-fixture', 'mpv v99.0.0-unapproved'), $encoding)
     Invoke-ManifestMutation 'updated NOTICE byte hash still rejects conflicting version evidence' {

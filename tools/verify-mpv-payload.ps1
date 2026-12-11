@@ -71,6 +71,18 @@ if (Test-Path -LiteralPath (Get-ChildPath $repository $lib.source) -PathType Lea
 }
 
 $notice = [IO.File]::ReadAllText((Get-ChildPath $repository 'assets/mpv-runtime/NOTICE.txt'))
+$props = [xml]([IO.File]::ReadAllText((Get-ChildPath $repository 'Directory.Build.props')))
+$appVersion = $props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+if ($appVersion -cnotmatch '^(0|[1-9][0-9]*)\.[0-9]\.[0-9]$') {
+    Fail-Payload 'Directory.Build.props 缺少规范的三段发行号。'
+}
+$tag = 'v' + $appVersion
+$source = 'https://github.com/cudamin/Momoka/tree/' + $tag
+$declaration = [regex]::Matches($notice, '(?m)^The corresponding Momoka source and build scripts are fixed by tag (?<tag>\S+)\r?\n  (?<source>\S+)\r?$')
+if ($declaration.Count -ne 1 -or $declaration[0].Groups['tag'].Value -cne $tag -or
+    $declaration[0].Groups['source'].Value -cne $source) {
+    Fail-Payload "NOTICE.txt 的 Momoka 对应源码标签与链接必须匹配发行号 $appVersion。"
+}
 $readme = [IO.File]::ReadAllText((Get-ChildPath $repository 'assets/mpv-runtime/README.md'))
 $thirdParty = [IO.File]::ReadAllText((Get-ChildPath $repository 'THIRD-PARTY-NOTICES.md'))
 $sourceIndex = [IO.File]::ReadAllText((Get-ChildPath $repository 'assets/mpv-runtime/SOURCES.libmpv.txt'))
@@ -145,7 +157,7 @@ foreach ($file in @(Get-PlainFiles $uiRoot -Recurse)) {
 }
 # 待验 deps 不授予白名单；信任当前树固定 restore/selected TFM-RID/包归档与 Release 编译输出。
 . (Join-Path $PSScriptRoot 'mpv-payload-dependencies.ps1')
-$dependencySources = Assert-TrustedDependencies $repository $publish $project -SelfContained:$SelfContained
+$dependencySources = Assert-TrustedDependencies $repository $publish $project $appVersion -SelfContained:$SelfContained
 foreach ($file in @(Get-PlainFiles $publish)) {
     if ($expected.ContainsKey($file.Name)) { continue }
     if ($file.Extension -ieq '.txt' -or $file.Name -match '^(LICENSE|.*NOTICE|(?:lib)?mpv|vulkan|lua).*') {

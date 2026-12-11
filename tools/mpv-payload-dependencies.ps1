@@ -63,7 +63,7 @@ function Read-RuntimepackApproval([string]$Repository,[string]$Tfm,[string]$Rid,
 
 # 只读信任输入：当前树 restore 的单一 TFM/RID + 固定包归档 + 当前项目 Release 输出。
 # PublishRoot/Momoka.deps.json 是待验数据，任何 target/library/path 都不能自行授权 extra DLL。
-function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Project, [switch]$SelfContained) {
+function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Project, [string]$AppVersion, [switch]$SelfContained) {
     $tfms = @($Project.SelectNodes('/Project/PropertyGroup/TargetFramework') | ForEach-Object { $_.InnerText } | Select-Object -Unique)
     $rids = @($Project.SelectNodes('/Project/PropertyGroup/RuntimeIdentifier') | ForEach-Object { $_.InnerText } | Select-Object -Unique)
     if ($tfms.Count -ne 1 -or $rids.Count -ne 1 -or $rids[0] -cne 'win-x64') { Fail-Payload '可信构建 TFM/RID 不唯一或不是 win-x64。' }
@@ -95,8 +95,6 @@ function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Proj
     $active=$trustedDeps.runtimeTarget.name
     if ($tfm -cnotmatch '^net(?<version>[0-9]+\.[0-9]+)(?:-|$)') { Fail-Payload '可信项目 TFM 无法映射。' }
     $expectedTarget='.NETCoreApp,Version=v'+$Matches.version+'/'+$rid
-    $props=[xml]([IO.File]::ReadAllText((Get-ChildPath $Repository 'Directory.Build.props')))
-    $version=$props.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
     if ($active -isnot [string] -or -not [string]::Equals($active,$expectedTarget,[StringComparison]::Ordinal) -or
         $trustedDeps.targets.$active -isnot [pscustomobject]) { Fail-Payload '可信构建 deps selected target/RID 不符。' }
     . (Join-Path $PSScriptRoot 'mpv-nuget-content-hash.ps1')
@@ -206,7 +204,7 @@ function Assert-TrustedDependencies([string]$Repository, [string]$Publish, $Proj
                         if (Test-Path -LiteralPath $referenceCopy -PathType Leaf) { Fail-Payload '当前 Shell 引用副本与可信 Core 编译资产不符。' }
                         Add-Dependency $name $coreOutputs[0] $key
                     } else { Add-Dependency $name $referenceCopy $key }
-                } elseif ([string]::Equals($library.Name,($assembly+'/'+$version),[StringComparison]::Ordinal) -and $name -ceq ($assembly+'.dll')) {
+                } elseif ([string]::Equals($library.Name,($assembly+'/'+$AppVersion),[StringComparison]::Ordinal) -and $name -ceq ($assembly+'.dll')) {
                     Add-Dependency $name (Get-ChildPath $output $name) $key
                 } elseif ($library.Name.StartsWith('Microsoft.Web.WebView2.Core.Projection/',[StringComparison]::Ordinal)) {
                     $webview=@($selected.PSObject.Properties | Where-Object { $_.Name -match '^Microsoft\.Web\.WebView2/' })
