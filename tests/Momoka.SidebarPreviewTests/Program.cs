@@ -650,19 +650,19 @@ internal static class Program
             Assert.True(rebuild.IndexOf("TrackPreviewItem(item);", StringComparison.Ordinal)
                 < rebuild.IndexOf("Sidebar.MenuItems.Insert(at++, item);", StringComparison.Ordinal));
         });
-        Test("导航Invoke和SelectionChanged将实际目标交给点击抑制且早于GoTo", () =>
+        Test("导航Invoke和SelectionChanged先抑制实际目标预览再切换目的地", () =>
         {
             var sidebar = ReadSource("Views/ShellPage.Sidebar.cs");
             var invoked = Between(sidebar, "    private void OnSidebarItemInvoked(", "    private void OnSidebarSelectionChanged(");
             Assert.Contains("SuppressLibraryPreview(args.InvokedItemContainer as NavigationViewItem);", invoked);
             Assert.True(invoked.IndexOf("SuppressLibraryPreview(", StringComparison.Ordinal)
-                < invoked.IndexOf("GoTo(tag);", StringComparison.Ordinal));
-            var selected = Between(sidebar, "    private void OnSidebarSelectionChanged(", "\n}\n");
+                < invoked.IndexOf("GoToSidebarDestination(tag);", StringComparison.Ordinal));
+            var selected = Between(sidebar, "    private void OnSidebarSelectionChanged(", "    private void GoToSidebarDestination(");
             Assert.Contains("SuppressLibraryPreview(args.SelectedItem as NavigationViewItem);", selected);
             Assert.True(selected.IndexOf("if (_syncingSidebar", StringComparison.Ordinal)
                 < selected.IndexOf("SuppressLibraryPreview(", StringComparison.Ordinal));
             Assert.True(selected.IndexOf("SuppressLibraryPreview(", StringComparison.Ordinal)
-                < selected.IndexOf("GoTo(tag);", StringComparison.Ordinal));
+                < selected.IndexOf("GoToSidebarDestination(tag);", StringComparison.Ordinal));
         });
         Test("独立预览探针显式属于Shell分区，宽窄检查共用唯一helper", () =>
         {

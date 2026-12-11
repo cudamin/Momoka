@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using Momoka.Emby;
 using static Momoka.Tests.LibraryResumePagingTests;
 using static Momoka.Tests.TestHarness;
@@ -66,6 +67,99 @@ internal static class LibraryDeepReturnTests
             Assert.False(page.Contains("UniformGridLayoutItemsStretch.Fill", StringComparison.Ordinal),
                 "ApplyView 不能覆盖静态None配置");
         });
+        foreach (var count in new[] { 0, 2 })
+            Case($"首屏封面占位：精确缓存 {count} 项，只供同一查询和账号读取", async () =>
+            {
+                using var fixture = new Fixture(shell, count, secondSource: true);
+                fixture.Transport.Rows["a"] = Enumerable.Range(0, count).Select(Movie).ToList();
+                var store = new BrowseSnapshotStore();
+                var cold = fixture.CreateLibraryView(store);
+                using var coldLifetime = (IDisposable)cold;
+                Assert.Null(shell.Get<int?>(cold, "CachedLibraryTotal"), "冷库总数尚未知");
+                Assert.Equal(0, fixture.RequestCount, "查询占位上限不应发 HTTP");
+
+                await Load(cold, true);
+                Assert.Equal(count, Cards(cold).Count);
+                Assert.True(fixture.Transport.LibraryReads.Count > 0, "已使用匿名列表响应");
+                shell.Invoke(cold, "Cancel");
+                Assert.Null(shell.Get<int?>(cold, "CachedLibraryTotal"), "离页的 VM 不能再提供缓存总数");
+                var before = fixture.RequestCount;
+
+                var request = Request(cold);
+                var warm = fixture.CreateLibraryView(store, request);
+                using (var warmLifetime = (IDisposable)warm)
+                {
+                    Assert.Equal<int?>(count, shell.Get<int?>(warm, "CachedLibraryTotal"));
+                    Assert.Equal(0, Cards(warm).Count, "读取占位上限不能提早回填真实卡片");
+                }
+
+                var changed = fixture.CreateLibraryView(store, parentType: EmbyItemType.Folder);
+                using (var changedLifetime = (IDisposable)changed)
+                    Assert.Null(shell.Get<int?>(changed, "CachedLibraryTotal"), "另一查询需要自己的总数");
+
+                shell.Set(request, "Source", fixture.Source("b"));
+                var other = fixture.CreateLibraryView(store, request);
+                using var otherLifetime = (IDisposable)other;
+                Assert.Null(shell.Get<int?>(other, "CachedLibraryTotal"), "同一库 ID 不能跨账号使用旧总数");
+                Assert.Equal(before, fixture.RequestCount);
+            });
+
+        Case("首屏封面占位：Jellyfin 首字查询的总数与整库快照分开", async () =>
+        {
+            using var fixture = new Fixture(shell, 32, firstKind: MediaServerKind.Jellyfin);
+            var movies = Enumerable.Range(0, 32).Select(Movie).ToList();
+            movies[0].Name = "Beta";
+            movies[1].Name = "Bravo";
+            var requests = new List<Uri>();
+            fixture.Transport.SearchReply = uri =>
+            {
+                requests.Add(uri);
+                var rows = uri.Query.Contains("NameStartsWith=B", StringComparison.Ordinal)
+                    ? movies.Take(2).ToList()
+                    : movies;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new ItemsResult { Items = rows, TotalRecordCount = rows.Count }))
+                });
+            };
+            var store = new BrowseSnapshotStore();
+            var filtered = fixture.CreateLibraryView(store);
+            using var filteredLifetime = (IDisposable)filtered;
+            await Load(filtered, true);
+            Assert.Equal<int?>(32, shell.Get<int?>(filtered, "CachedLibraryTotal"));
+
+            var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            Action onArrival = () => arrived.TrySetResult();
+            var pageArrived = filtered.GetType().GetEvent("PageArrived", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            pageArrived.GetAddMethod(true)!.Invoke(filtered, [onArrival]);
+            try
+            {
+                Assert.True((bool)shell.Invoke(filtered, "ChooseAlphaPrefix", "B")!);
+                await arrived.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.True(requests[^1].Query.Contains("NameStartsWith=B", StringComparison.Ordinal));
+                Assert.Equal(2, Cards(filtered).Count);
+                Assert.Equal<int?>(2, shell.Get<int?>(filtered, "CachedLibraryTotal"));
+            }
+            finally { pageArrived.GetRemoveMethod(true)!.Invoke(filtered, [onArrival]); }
+
+            shell.Invoke(filtered, "CaptureAnchor", 1, -12d, 4);
+            shell.Invoke(filtered, "Cancel");
+            var before = requests.Count;
+            var returned = fixture.CreateLibraryView(store, Request(filtered));
+            using var returnedLifetime = (IDisposable)returned;
+            Assert.Equal("B", shell.Get<string?>(returned, "AlphaPrefix"));
+            Assert.True(shell.Get<bool>(returned, "HasSavedAnchor"));
+            Assert.Equal<int?>(2, shell.Get<int?>(returned, "CachedLibraryTotal"));
+            Assert.Equal(0, Cards(returned).Count);
+
+            var reopened = fixture.CreateLibraryView(store);
+            using var reopenedLifetime = (IDisposable)reopened;
+            Assert.Null(shell.Get<string?>(reopened, "AlphaPrefix"));
+            Assert.Equal<int?>(32, shell.Get<int?>(reopened, "CachedLibraryTotal"));
+            Assert.Equal(0, Cards(reopened).Count);
+            Assert.Equal(before, requests.Count);
+        });
+
         Case("深返回：2000 项库在 1500 附近只恢复有限窗口且首个核对不读前缀", async () =>
         {
             using var fixture = Movies(shell);

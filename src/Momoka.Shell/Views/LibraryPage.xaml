@@ -28,6 +28,11 @@
     Background="Transparent">
 
     <Page.Resources>
+        <DataTemplate x:Key="LibraryLoadingPosterTemplate">
+            <Border Style="{StaticResource EgFrameStyle}">
+                <local:Shimmer CornerRadius="{StaticResource EgPosterCornerRadius}" IsActive="True" />
+            </Border>
+        </DataTemplate>
         <Style x:Key="RecentSearchButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
             <Setter Property="Background" Value="{ThemeResource SubtleFillColorTransparentBrush}" />
             <Setter Property="BorderThickness" Value="0" />
@@ -901,15 +906,6 @@
             </Border>
         </Grid>
 
-        <!-- Indeterminate and one row of its own: a ring in the middle of the page would move the
-             grid when it appeared, and the grid is already showing whatever arrived first. -->
-        <ProgressBar
-            x:Name="LibraryBusyBar"
-            Grid.Row="1"
-            Height="2"
-            IsIndeterminate="True"
-            Visibility="{x:Bind ViewModel.LibraryBusyVisibility, Mode=OneWay}" />
-
         <!-- TwoWay on IsOpen, so dismissing the bar is recorded rather than only drawn: the next
              failure has to be able to reopen it. -->
         <InfoBar
@@ -1028,6 +1024,12 @@
                                 MinRowSpacing="24" />
                         </ItemsView.Layout>
                     </ItemsView>
+                    <Canvas x:Name="LibraryLoadingPosters" Grid.Row="1" IsHitTestVisible="False"
+                        Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+                        <Canvas.Clip>
+                            <RectangleGeometry />
+                        </Canvas.Clip>
+                    </Canvas>
                 </Grid>
             </ScrollViewer>
 

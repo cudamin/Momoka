@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 
@@ -17,6 +18,7 @@ public sealed partial class ShellPage
     private const double SidebarWideThreshold = 1008;
     private const double SidebarMinimalThreshold = 641;
     private readonly Dictionary<string, NavigationViewItem> _sidebarLibraries = new(StringComparer.Ordinal);
+    private LibraryRequest? _sidebarLibraryNavigation;
     private CompositeTransform? _sidebarPaneClip;
     private bool _sidebarMode;
     private bool _sidebarPlaying;
@@ -625,7 +627,7 @@ public sealed partial class ShellPage
             return;
         }
         // Invoking the selected home item must still retry a failed directory request.
-        GoTo(tag);
+        GoToSidebarDestination(tag);
         if (tag == "home")
         {
             _ = Favorites.RefreshAsync();
@@ -640,8 +642,27 @@ public sealed partial class ShellPage
         if (_syncingSidebar || !SidebarShown || args.SelectedItem is not NavigationViewItem { Tag: string tag }
             || tag == "settings") return;
         SuppressLibraryPreview(args.SelectedItem as NavigationViewItem);
-        GoTo(tag);
+        GoToSidebarDestination(tag);
         if (MinimalSidebar && Sidebar.IsPaneOpen) Sidebar.IsPaneOpen = false;
+    }
+
+    private void GoToSidebarDestination(string tag)
+    {
+        if (_current == tag || !_libraries.TryGetValue(tag, out var library))
+        {
+            GoTo(tag);
+            return;
+        }
+
+        // 两个侧栏事件共用同一次切库；已经选中的库也不会再播入场。
+        var previous = _sidebarLibraryNavigation;
+        _sidebarLibraryNavigation = library;
+        try
+        {
+            NavigationTiming.Click("sidebar-library");
+            GoTo(tag);
+        }
+        finally { _sidebarLibraryNavigation = previous; }
     }
 
     private void OnSidebarDismissPointerPressed(object sender, PointerRoutedEventArgs e)

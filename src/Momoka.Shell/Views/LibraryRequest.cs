@@ -46,6 +46,8 @@ internal sealed record LibraryRequest
 
     public string? BrowseGroup { get; set; }
 
+    internal string? AlphaPrefix { get; set; }
+
     public string? SearchTerm { get; set; }
 
     public LibrarySearchCategory SearchCategory { get; set; }

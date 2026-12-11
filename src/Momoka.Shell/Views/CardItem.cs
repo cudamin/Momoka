@@ -654,7 +654,9 @@ public sealed partial class CardItem : INotifyPropertyChanged
     }
 
     /// <summary>The picture's inset inside a Jellyfin card, or the folder frame's own margin.</summary>
-    public Thickness ArtMargin => _cardLayout ? new Thickness(8, 8, 8, 0) : FrameMargin;
+    public Thickness ArtMargin => _cardLayout ? new Thickness(CardArtInset, CardArtInset, CardArtInset, 0) : FrameMargin;
+
+    internal const int CardArtInset = 8;
 
     public Visibility CardLayoutVisibility => Show(_cardLayout);
 

@@ -63,7 +63,8 @@ internal static class BrowseSnapshotKeys
         ItemFilters filters,
         FnNasFilterSelection fnNasFilters,
         LibraryDisplay display,
-        Momoka.Plex.PlexFilterSelection? plexFilters = null)
+        Momoka.Plex.PlexFilterSelection? plexFilters,
+        string? alphaPrefix)
     {
         var text = new StringBuilder(320);
         AddSources(text, sources);
@@ -87,6 +88,7 @@ internal static class BrowseSnapshotKeys
 
         Add(text, sortKey);
         Add(text, descending);
+        Add(text, alphaPrefix);
         AddList(text, filters.Toggles);
         AddList(text, filters.Genres);
         AddList(text, filters.OfficialRatings);

@@ -15,6 +15,7 @@ using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
+using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
 
@@ -59,6 +60,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private ScrollView? _scroll;
     private bool _released = true;
     private int _navigation;
+    private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
 
     /// <summary>暖缓存恢复后要落回的滚动位置；滚动器或布局还没就绪时先存着，由首次 Loaded 消费。</summary>
@@ -304,6 +306,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility;
         // Attach 那一段的通知不逐条执行：挂完之后统一跑一次最终视图、分区和头部布局。
         if (_attaching) return;
+        if (e.PropertyName is nameof(LibraryViewModel.Busy) or nameof(LibraryViewModel.View)
+            or nameof(LibraryViewModel.GridVisibility) or nameof(LibraryViewModel.GridColumns)
+            or nameof(LibraryViewModel.CachedLibraryTotal)) UpdateLoadingPosters();
         RefreshSelectionAvailability();
         if (e.PropertyName == nameof(LibraryViewModel.View)) ApplyView();
         if (e.PropertyName == nameof(LibraryViewModel.Fields)) ApplyTableWidth();
@@ -710,15 +715,41 @@ public sealed partial class LibraryPage : Page, IShellContent
         NavigationTiming.Mark("attach-end");
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
-        else
+        else _ = StartNavigationLoadAsync(request, _navigation, resumed);
+    }
+
+    private async Task StartNavigationLoadAsync(LibraryRequest request, int navigation, bool resumed)
+    {
+        var firstFrame = BrowsePresentation.WaitToLoadLibraryAsync(this);
+        try
         {
-            // 同一身份与查询下有快照就先摆出来；没有才走首次读取。两条都由 LoadNavigationAsync 收尾，
-            // 区别只在它是否等待网络、是否串行补读之前的页。
+            if (!firstFrame.IsCompleted)
+            {
+                var query = ViewModel.QueryToken;
+                _waitingForNavigationFrame = true;
+                UpdateLoadingPosters();
+                await firstFrame.ConfigureAwait(true);
+                if (_released || navigation != _navigation) return;
+                _waitingForNavigationFrame = false;
+                if (query != ViewModel.QueryToken)
+                {
+                    UpdateLoadingPosters();
+                    return;
+                }
+            }
+
+            // 暖缓存回填也会触发布局，侧栏切库先让新库页显示，再恢复原来的列表和位置。
             var restored = resumed || ViewModel.RestoreSnapshot();
-            NavigationTiming.Mark(resumed ? "page-reuse-hit" : "page-reuse-miss");
-            NavigationTiming.Mark(restored ? "snapshot-hit" : "snapshot-miss");
-            NavigationTiming.Mark("reload-start");
-            _ = LoadNavigationAsync(request, _navigation);
+            _timing?.Mark(resumed ? "page-reuse-hit" : "page-reuse-miss");
+            _timing?.Mark(restored ? "snapshot-hit" : "snapshot-miss");
+            _timing?.Mark("reload-start");
+            var loading = LoadNavigationAsync(request, navigation);
+            UpdateLoadingPosters();
+            await loading.ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "媒体库导航加载失败", error);
         }
     }
 
@@ -806,9 +837,12 @@ public sealed partial class LibraryPage : Page, IShellContent
         SearchSitePicker.ClosePopup();
         if (_request is { } request)
         {
-            RememberScrollAnchor(allowReleased: true);
-            request.ScrollOffset = ContentScrollOffset;
-            request.LoadedCount = ViewModel.LoadedCount;
+            if (!_waitingForNavigationFrame)
+            {
+                RememberScrollAnchor(allowReleased: true);
+                request.ScrollOffset = ContentScrollOffset;
+                request.LoadedCount = ViewModel.LoadedCount;
+            }
             if (request.IsSearch)
             {
                 request.SearchTerm = ViewModel.SearchText;
@@ -822,6 +856,8 @@ public sealed partial class LibraryPage : Page, IShellContent
                 }
             }
         }
+        _waitingForNavigationFrame = false;
+        UpdateLoadingPosters();
         ViewModel.Cancel();
         _pendingAnchor = null;
         _pendingScroll = null;
@@ -843,6 +879,49 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         Release();
         base.OnNavigatedFrom(e);
+    }
+
+    private void UpdateLoadingPosters()
+    {
+        var tiles = LibraryLoadingPosters.Children;
+        if (_attaching || _released || _request is not { Section: LibrarySection.Items } request
+            || HomeLayout.LibraryId(request.Tag) is null || ViewModel.View is LibraryView.List or LibraryView.Table
+            || ViewModel.GridVisibility != Visibility.Visible
+            || !(_waitingForNavigationFrame || ViewModel.Busy) || ViewModel.Cards.Count > 0)
+        {
+            LibraryLoadingPosters.Visibility = Visibility.Collapsed;
+            if (tiles.Count > 0) tiles.Clear();
+            return;
+        }
+
+        // 占位沿用卡片墙的格宽和行距。Canvas 只画可见区域，避免撑大列表或影响量宽。
+        var padding = CardWall.Padding;
+        var artInset = ViewModel.IsCardFrameView ? CardItem.CardArtInset : 0;
+        var viewportHeight = TableScroll.ActualHeight - padding.Top - padding.Bottom - artInset;
+        var columns = ViewModel.GridColumns;
+        var rowPitch = ViewModel.RowHeight + CardLayout.MinRowSpacing;
+        var count = LibraryCardMetrics.VisiblePosterCount(columns, viewportHeight, rowPitch, ViewModel.CachedLibraryTotal);
+        while (tiles.Count > count) tiles.RemoveAt(tiles.Count - 1);
+        LibraryLoadingPosters.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (count == 0) return;
+
+        var bounds = new Rect(0, 0, TableScroll.ActualWidth, TableScroll.ActualHeight);
+        var clip = (RectangleGeometry)LibraryLoadingPosters.Clip;
+        if (clip.Rect != bounds) clip.Rect = bounds;
+        var width = ViewModel.CellWidth;
+        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardBuildWidth, ViewModel.Section, ViewModel.IndexKind);
+        var columnPitch = width + CardLayout.MinColumnSpacing;
+        var artWidth = Math.Max(1, width - 2 * artInset);
+        var template = (DataTemplate)Resources["LibraryLoadingPosterTemplate"];
+        while (tiles.Count < count) tiles.Add((Border)template.LoadContent());
+        for (var index = 0; index < count; index++)
+        {
+            var tile = (Border)tiles[index];
+            tile.Width = artWidth;
+            tile.Height = height;
+            Canvas.SetLeft(tile, padding.Left + artInset + index % columns * columnPitch);
+            Canvas.SetTop(tile, padding.Top + artInset + index / columns * rowPitch);
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -927,7 +1006,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>
     /// 卡片与网格当场同步尺寸，图片刷新单独防抖。跨列数时继续保留原有滚动锚点。
     /// </summary>
-    private void OnWallWidthChanged(object? sender = null, SizeChangedEventArgs? e = null) => RefreshWallMetrics();
+    private void OnWallWidthChanged()
+    {
+        RefreshWallMetrics();
+        UpdateLoadingPosters();
+    }
 
     private void RefreshWallMetrics()
     {
@@ -1039,7 +1122,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         EmbyContent.Margin = new Thickness(0, contentMargin.Top, -PageRoot.Margin.Right, contentMargin.Bottom);
         ApplyResultInsets(storeInset);
         ApplySearchPanelMargins(searchGap);
-        LibraryBusyBar.Margin = LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
+        LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
             : headerByMargin ? contentGap : searchGap;
         // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
         // 页内不再重复一道大标题；标题收起后工具条独占头部，居中摆放。

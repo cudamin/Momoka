@@ -215,7 +215,6 @@ namespace Momoka.Shell.Views
         public FrameworkElement LibraryFilterChips { get; } = new();
         public FrameworkElement FnNasFilterPanel { get; } = new();
         public FrameworkElement EmbyContent { get; } = new();
-        public FrameworkElement LibraryBusyBar { get; } = new();
         public FrameworkElement LibraryNoticeBar { get; } = new();
         public FrameworkElement LibraryTitle { get; } = new();
         public FrameworkElement SearchSurface { get; } = new();

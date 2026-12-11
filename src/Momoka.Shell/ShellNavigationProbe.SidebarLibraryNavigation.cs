@@ -1,0 +1,303 @@
+using System.Net;
+using Microsoft.UI.Composition;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
+using Momoka.Diagnostics;
+using Momoka.Emby;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    private async Task PerformanceSidebarLibraryNavigationAsync()
+    {
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync();
+        fixture.Session.TakeRestoredViews();
+        var firstLibrary = new EmbyItem
+        {
+            Id = "sidebar-library-a",
+            Name = "匿名媒体库甲",
+            Type = EmbyItemType.CollectionFolder,
+            CollectionType = "movies"
+        };
+        var secondLibrary = new EmbyItem
+        {
+            Id = "sidebar-library-b",
+            Name = "匿名媒体库乙",
+            Type = EmbyItemType.CollectionFolder,
+            CollectionType = "movies"
+        };
+        var libraries = new[] { firstLibrary, secondLibrary };
+        fixture.Settings.Ui.EnableImmersive = false;
+        fixture.Settings.Ui.AnimationsEnabled = true;
+        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
+        foreach (var row in fixture.Settings.Ui.HomeRows) row.Visible = row.Key == HomeLayout.Libraries;
+
+        var firstRead = Pending<CancellationToken>();
+        var releaseFirst = Pending<bool>();
+        var firstReply = Pending<bool>();
+        var posters = Enumerable.Range(1, 2).Select(index => (Film: new EmbyItem
+        {
+            Id = $"sidebar-film-{index}",
+            Name = $"乙库电影 {index}",
+            Type = EmbyItemType.Movie,
+            ImageTags = new() { [EmbyImageStore.Primary] = "sidebar-poster" }
+        }, Requested: Pending<bool>(), Release: Pending<bool>())).ToArray();
+        var secondFilms = posters.Select(poster => poster.Film).ToList();
+        var posterBytes = await FixtureImageAsync();
+        fixture.Transport.Reply = async (request, token) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/Views", StringComparison.Ordinal))
+                return Json(new ItemsResult { Items = [.. libraries], TotalRecordCount = libraries.Length });
+            var poster = posters.FirstOrDefault(entry => path.Contains($"/Items/{entry.Film.Id}/Images/Primary", StringComparison.Ordinal));
+            if (poster.Film is not null)
+            {
+                poster.Requested.TrySetResult(true);
+                await poster.Release.Task.WaitAsync(token).ConfigureAwait(false);
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(posterBytes) };
+            }
+            if (!path.EndsWith("/Items", StringComparison.Ordinal)) return FakeTransport.Standard(request);
+            var parentId = Query(request, "ParentId");
+            if (parentId == firstLibrary.Id)
+            {
+                firstRead.TrySetResult(token);
+                // 模拟服务端已经在处理请求，客户端取消后仍能收到迟到的旧响应。
+                await releaseFirst.Task.ConfigureAwait(false);
+                firstReply.TrySetResult(true);
+                var firstFilm = new EmbyItem { Id = "sidebar-film-a", Name = "甲库电影", Type = EmbyItemType.Movie };
+                return Json(new ItemsResult { Items = [firstFilm], TotalRecordCount = 1 });
+            }
+            return parentId == secondLibrary.Id
+                ? Json(new ItemsResult { Items = secondFilms, TotalRecordCount = secondFilms.Count })
+                : FakeTransport.Standard(request);
+        };
+
+        var preference = HomeMotion.PreferenceEnabled;
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        _root.Children.Add(shell);
+        var sink = new BrowseTimingSink();
+        string? firstRun = null;
+        string? secondRun = null;
+        var animationsEnabled = false;
+        var motionAtFirstSelectionReturn = false;
+        var firstCanceled = false;
+        var placeholderSizes = new List<object>();
+        var cardsWaitingForPosters = 0;
+        var firstPosterSettledIndependently = false;
+        var postersArrived = 0;
+        var warmWaitingPosters = 0;
+        var completed = false;
+        try
+        {
+            HomeMotion.ApplyPreference(true);
+            animationsEnabled = HomeMotion.AnimationsEnabled;
+            ResizeProbeClient(1280, 1020);
+            await LayoutAsync(shell);
+            await (Task)Call(shell, "EnterShellAsync")!;
+            await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == libraries.Length);
+            await LayoutAsync(shell);
+            Require(!firstRead.Task.IsCompleted, "打开侧栏前已发出甲库列表请求，无法观察点击后的加载");
+
+            var sidebar = Get<NavigationView>(shell, "Sidebar");
+            NavigationViewItem FindLibrary(EmbyItem library)
+            {
+                var tag = HomeLayout.LibraryKey(shell.LibraryViews.Single(view => view.Id == library.Id));
+                return sidebar.MenuItems.OfType<NavigationViewItem>().Single(item => Equals(item.Tag, tag));
+            }
+
+            var firstItem = FindLibrary(firstLibrary);
+            var secondItem = FindLibrary(secondLibrary);
+            NavigationTiming.Start(new NavigationTimingRecorder(sink));
+            firstRun = SelectLibrary(firstItem);
+            motionAtFirstSelectionReturn = sink.Has(firstRun, "browse-motion-start");
+            var firstToken = await firstRead.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await UntilAsync(() => sink.Has(firstRun, "browse-first-frame"));
+            AssertStages(firstRun);
+            Require(!animationsEnabled || motionAtFirstSelectionReturn, "侧栏选择返回时页面动画尚未启动");
+            var firstPage = shell.Pages.Content as LibraryPage ?? throw new InvalidOperationException("侧栏没有打开甲库");
+            Require(firstPage.HeadingText == firstLibrary.Name && firstPage.ViewModel.Cards.Count == 0
+                && !firstPage.IsReady && !firstReply.Task.IsCompleted
+                && ReferenceEquals(sidebar.SelectedItem, firstItem), "甲库响应挂起时侧栏没有切到正确的库页");
+            Require(firstPage.FindName("LibraryBusyBar") is null, "甲库等待列表时仍显示顶部进度条");
+            var firstPlaceholders = Get<FrameworkElement>(firstPage, "LibraryLoadingPosters");
+            var viewport = Get<ScrollViewer>(firstPage, "TableScroll");
+            var tall = await MeasurePlaceholdersAsync("宽高");
+            Require(tall.Rows > 1 && tall.Columns > 1, "甲库等待列表时占位封面没有铺到首屏的多行");
+            await SaveProbeScreenAsync("sidebar-library-loading-screen.png");
+            ResizeProbeClient(1280, 580);
+            var shortWindow = await MeasurePlaceholdersAsync("宽矮");
+            Require(shortWindow.Rows < tall.Rows && shortWindow.Columns == tall.Columns, "占位行数没有随视口高度调整");
+            ResizeProbeClient(860, 1020);
+            var narrow = await MeasurePlaceholdersAsync("窄高");
+            Require(narrow.Columns < tall.Columns && narrow.Rows > 1, "占位列数没有随视口宽度调整");
+            HomeMotion.ApplyPreference(false);
+            Require(firstPlaceholders.Visibility == Visibility.Visible
+                && Descendants(firstPlaceholders).OfType<Shimmer>()
+                    .All(shimmer => shimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(shimmer) is null),
+                "关闭动画后静态封面占位消失或流光仍在运行");
+            HomeMotion.ApplyPreference(true);
+            ResizeProbeClient(1280, 800);
+            await LayoutAsync(firstPage);
+
+            secondRun = SelectLibrary(secondItem);
+            firstCanceled = firstToken.IsCancellationRequested;
+            Require(firstCanceled, "切换到乙库没有取消甲库列表请求");
+            await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true });
+            AssertStages(secondRun);
+            await Task.WhenAll(posters.Select(poster => poster.Requested.Task)).WaitAsync(TimeSpan.FromSeconds(3));
+
+            releaseFirst.TrySetResult(true);
+            await firstReply.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await LayoutAsync(shell);
+            var secondPage = (LibraryPage)shell.Pages.Content;
+            var secondPlaceholders = Get<FrameworkElement>(secondPage, "LibraryLoadingPosters");
+            Require(secondPlaceholders.Visibility == Visibility.Collapsed && !Descendants(secondPlaceholders).OfType<Shimmer>().Any(),
+                "乙库列表回来后仍显示临时占位封面");
+            var secondTitle = Get<TextBlock>(secondPage, "LibraryTitle");
+            Require(ReferenceEquals(sidebar.SelectedItem, secondItem) && Equals(shell.CurrentTag, secondItem.Tag)
+                && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Visible && secondTitle.ActualHeight > 0
+                && secondPage.ViewModel.Cards.Select(card => card.Item.Id).SequenceEqual(secondFilms.Select(film => film.Id)),
+                "甲库的迟到响应覆盖了乙库标题、选中项或列表");
+
+            var shownCards = secondFilms.Select(film =>
+            {
+                var card = Descendants(secondPage).OfType<PosterCard>()
+                    .First(card => card.Card?.Item.Id == film.Id && card.ActualHeight > 0);
+                return (Card: card, Shimmer: Descendants(card).OfType<Shimmer>().Single());
+            }).ToArray();
+            cardsWaitingForPosters = shownCards.Count(CardHasPendingPoster);
+            Require(cardsWaitingForPosters == secondFilms.Count, "乙库没有按返回的条目逐张显示待图流光");
+            posters[0].Release.TrySetResult(true);
+            await UntilAsync(() => CardHasSettledPoster(shownCards[0]));
+            firstPosterSettledIndependently = CardHasPendingPoster(shownCards[1]) && !posters[1].Release.Task.IsCompleted;
+            Require(firstPosterSettledIndependently, "第一张封面到达后仍在等图的第二张也停止了流光");
+            posters[1].Release.TrySetResult(true);
+            await UntilAsync(() => shownCards.All(CardHasSettledPoster));
+            postersArrived = shownCards.Length;
+
+            // 保留真实列表快照，从侧栏再次打开全新的页控件，观察快照回填前的首帧。
+            shell.Pages.CacheSize = 0;
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage);
+            await LayoutAsync((FrameworkElement)shell.Pages.Content);
+            var warmFirstFrame = Pending<int>();
+            void MeasureWarmFirstFrame(object? sender, object args)
+            {
+                if (shell.Pages.Content is not LibraryPage { IsLoaded: true } page || page.HeadingText != secondLibrary.Name) return;
+                var panel = Get<FrameworkElement>(page, "LibraryLoadingPosters");
+                warmFirstFrame.TrySetResult(panel.Visibility == Visibility.Visible && page.ViewModel.Cards.Count == 0
+                    ? Descendants(panel).OfType<Shimmer>().Count(shimmer => shimmer.IsActive && shimmer.ActualHeight > 0)
+                    : 0);
+            }
+
+            CompositionTarget.Rendering += MeasureWarmFirstFrame;
+            try
+            {
+                var warmRun = SelectLibrary(FindLibrary(secondLibrary));
+                warmWaitingPosters = await warmFirstFrame.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Require(warmWaitingPosters == secondFilms.Count, "暖库首帧的占位数没有跟随上一次准确的条目数");
+                await UntilAsync(() => sink.Has(warmRun, "snapshot-hit"));
+            }
+            finally { CompositionTarget.Rendering -= MeasureWarmFirstFrame; }
+
+            Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
+                "侧栏切库探针发生播放或服务写入");
+            completed = true;
+
+            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window)
+            {
+                await LayoutAsync(firstPage);
+                var shimmers = Descendants(firstPlaceholders).OfType<Shimmer>().ToArray();
+                Require(firstPlaceholders.Visibility == Visibility.Visible && shimmers.Length > 0
+                    && (!firstPlaceholders.IsHitTestVisible || firstPlaceholders.Parent is UIElement { IsHitTestVisible: false })
+                    && shimmers.All(shimmer => shimmer is { IsActive: true, ActualWidth: > 0, ActualHeight: > 0 }
+                        && HasExpectedShimmerVisual(shimmer)), $"甲库等待列表时没有按动画设置显示占位封面（{window}）");
+                var positions = shimmers.Select(shimmer => shimmer.TransformToVisual(viewport).TransformPoint(default)).ToArray();
+                Require(positions.All(point => point.X >= -1 && point.X < viewport.ActualWidth
+                    && point.Y >= -1 && point.Y < viewport.ActualHeight), $"首屏占位封面摆到了视口外（{window}）");
+                var columns = positions.Select(point => Math.Round(point.X, 1)).Distinct().Count();
+                var rows = positions.Select(point => Math.Round(point.Y, 1)).Distinct().Count();
+                placeholderSizes.Add(new { window, viewport.ActualWidth, viewport.ActualHeight, columns, rows, count = shimmers.Length });
+                return (columns, rows);
+            }
+
+            string SelectLibrary(NavigationViewItem item)
+            {
+                var before = sink.Snapshot().Count(IsSidebarClick);
+                // 基线没有侧栏专用 click 标记时，仍可从同一控件入口读取旧导航时序。
+                var baselineRun = NavigationTiming.Click("probe-sidebar-library")!;
+                SelectSidebarItem(item);
+                var clicks = sink.Snapshot().Where(IsSidebarClick).ToArray();
+                var run = clicks.Length > before ? clicks[^1].RunId : baselineRun.RunId;
+                Require(clicks.Length <= before + 1, "侧栏一次选择启动了多次切库");
+                return run;
+            }
+
+            void AssertStages(string run)
+            {
+                var entries = sink.Snapshot().Where(entry => entry.RunId == run).ToArray();
+                var stages = entries.Select(entry => entry.Stage).ToArray();
+                var first = Array.IndexOf(stages, "browse-first-frame");
+                var reload = Array.IndexOf(stages, "reload-start");
+                Require(first >= 0 && first < reload, "库页首帧之前已开始加载列表：" + string.Join(',', stages));
+                var motion = Array.IndexOf(stages, "browse-motion-start");
+                var attach = Array.IndexOf(stages, "attach-begin");
+                Require(animationsEnabled ? motion >= 0 && motion < attach : motion < 0,
+                    "侧栏切库动画与页面初始化的顺序错误：" + string.Join(',', stages));
+                Require(entries.Any(IsSidebarClick), "侧栏切库阶段没有使用实际点击的计时记录");
+            }
+        }
+        finally
+        {
+            try
+            {
+                await WritePerformanceEvidenceAsync("sidebar-library-navigation.json", new
+                {
+                    completed,
+                    animationsEnabled,
+                    motionAtFirstSelectionReturn,
+                    firstRun,
+                    secondRun,
+                    firstCanceled,
+                    firstResponseReturned = firstReply.Task.IsCompleted,
+                    placeholderSizes,
+                    cardsWaitingForPosters,
+                    firstPosterSettledIndependently,
+                    postersArrived,
+                    warmWaitingPosters,
+                    events = sink.Snapshot()
+                });
+            }
+            finally
+            {
+                Call(shell, "StopMoviePilotMonitoring");
+                Call(shell, "ReleaseContent");
+                shell.SignInRoot.Detach();
+                _root.Children.Remove(shell);
+                releaseFirst.TrySetResult(true);
+                foreach (var poster in posters) poster.Release.TrySetResult(true);
+                NavigationTiming.Stop();
+                HomeMotion.ApplyPreference(preference);
+            }
+        }
+
+        static bool IsSidebarClick(NavigationTimingEvent entry) => entry.Scenario == "sidebar-library" && entry.Stage == "click";
+        bool CardHasPendingPoster((PosterCard Card, Shimmer Shimmer) item) =>
+            item.Card.Card is { ImagePending: true, Poster: null } && item.Shimmer.IsActive && HasExpectedShimmerVisual(item.Shimmer);
+        static bool CardHasSettledPoster((PosterCard Card, Shimmer Shimmer) item) =>
+            item.Card.Card is { Poster: not null, ImagePending: false } && !item.Shimmer.IsActive
+            && ElementCompositionPreview.GetElementChildVisual(item.Shimmer) is null;
+
+        bool HasExpectedShimmerVisual(Shimmer shimmer)
+        {
+            var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
+            return animationsEnabled ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null;
+        }
+    }
+}

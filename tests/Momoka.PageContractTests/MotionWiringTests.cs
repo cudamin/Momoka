@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -46,6 +47,40 @@ internal static class MotionWiringTests
             Assert.Contains("_motion.Start();", start);
             Assert.Contains("if (!_motion.AnimationsEnabled)", start);
             Assert.Contains("_motion.Stop();", source[source.IndexOf("    private void OnUnloaded(", StringComparison.Ordinal)..]);
+        });
+        Test("媒体库加载时没有顶部进度条，仍保留封面流光和失败重试", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var library = XDocument.Load(Path.Combine(views, "LibraryPage.xaml"));
+            var music = XDocument.Load(Path.Combine(views, "MusicLibraryPage.xaml"));
+            foreach (var page in new[] { library, music })
+            {
+                Assert.False(page.Descendants().Any(element => element.Name.LocalName == "ProgressBar" &&
+                    (string?)element.Attribute("Visibility") is
+                        "{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" or "{x:Bind ViewModel.LibraryBusyVisibility, Mode=OneWay}"),
+                    "媒体库不应把列表加载显示成页面顶部进度条");
+            }
+
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var notice = library.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "LibraryNoticeBar");
+            Assert.Equal("InfoBar", notice.Name.LocalName);
+            Assert.Equal("{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}", (string?)notice.Attribute("IsOpen"));
+            var retry = notice.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "LibraryRetryButton");
+            Assert.Equal("OnLibraryRetryClicked", (string?)retry.Attribute("Click"));
+
+            var poster = XDocument.Load(Path.Combine(views, "PosterCard.xaml"));
+            Assert.True(poster.Descendants().Any(element => element.Name.LocalName == "Shimmer" &&
+                (string?)element.Attribute("IsActive") == "{x:Bind Card.ImagePending, Mode=OneWay}"));
+        });
+        Test("媒体库占位跟随可见行列，已知总数时不画多余卡片", () =>
+        {
+            Assert.Equal(8, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, null));
+            Assert.Equal(12, LibraryCardMetrics.VisiblePosterCount(4, 601, 300, null));
+            Assert.Equal(6, LibraryCardMetrics.VisiblePosterCount(3, 600, 300, null));
+            Assert.Equal(2, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 2));
+            Assert.Equal(0, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 0));
+            Assert.Equal(8, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 20_000));
+            Assert.Equal(0, LibraryCardMetrics.VisiblePosterCount(4, 0, 300, null));
         });
         Test("外壳提示条经 ToastPresence 进出：关闭钮先淡出，指针与焦点停留暂停倒计时，探针字段不变", () =>
         {

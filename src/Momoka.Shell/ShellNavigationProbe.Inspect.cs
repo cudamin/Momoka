@@ -153,6 +153,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectDetailScrollPerformance", "详情竖滚帧节奏", PerformanceDetailScrollAsync, ShellProbeSections.Performance, timeoutSeconds: 60);
         AddCheck("InspectLongSeries", "长剧季跳与首尾焦点", PerformanceLongSeriesAsync, ShellProbeSections.Performance, timeoutSeconds: 90);
         AddCheck("InspectBrowsePresentation", "首帧和晚图淡入", PerformanceBrowsePresentationAsync);
+        AddCheck("InspectSidebarLibraryNavigation", "侧栏切库即时淡入", PerformanceSidebarLibraryNavigationAsync, ShellProbeSections.Performance, timeoutSeconds: 30);
         Add("InspectDetailCustomization", "详情自定义", async () =>
         {
             if (frame.Content is IShellContent previous) previous.Release();
