@@ -127,7 +127,7 @@ Two rules about the integrated page's 10 Hz ticker:
 
 ## Conditional screenshot controls
 
-Follow [CLAUDE.md's visibility policy](../../../CLAUDE.md#功能可用性与显隐). In `SettingsViewModel.ScreenshotCard`, keep format selection available; show the WebP lossless switch only for WebP, and quality/compression only for lossy WebP. `RefreshScreenshotCard` rebuilds the applicable rows without resetting the stored dependent preferences. Keep this UI rule separate from `MpvBaseline.ScreenshotOptions.ToMpvOptions` and `PlaybackService.ApplyScreenshotOptionsAsync`: hiding a control is not a reason to drop a required live option update or leave stale backend state.
+Follow [the visibility policy](../../../docs/rules/架构与代码规范.md#功能可用性与显隐). In `SettingsViewModel.ScreenshotCard`, keep format selection available; show the WebP lossless switch only for WebP, and quality/compression only for lossy WebP. `RefreshScreenshotCard` rebuilds the applicable rows without resetting the stored dependent preferences. Keep this UI rule separate from `MpvBaseline.ScreenshotOptions.ToMpvOptions` and `PlaybackService.ApplyScreenshotOptionsAsync`: hiding a control is not a reason to drop a required live option update or leave stale backend state.
 
 Use [the visibility transition checks](../momoka-verification/SKILL.md#capability-dependent-visibility) for lossy → lossless → lossy and WebP → PNG → WebP. Confirm the actual toggle, restored values and layout; a passing render-pipeline selector probe does not establish lossless-toggle coverage.
 

@@ -9,24 +9,21 @@ description: "Verify Momoka changes using CLAUDE.md: fresh build/test evidence, 
 
 ## Select WinUI evidence by feature
 
-For UI acceptance, apply the [Fluent design standard](../../../CLAUDE.md#fluent-界面验收) using the applicable observations in the [WinUI validation matrix](references/winui-validation.md#fluent-design-acceptance).
-Use [Fluent 2 design and acceptance](../fluent2-design/SKILL.md) for design criteria and reporting; this skill and the validation matrix continue to own runtime evidence and its limits.
-
 For material, layout/DPI, input/accessibility, binding, collection, animation, window or deployment changes, read the relevant rows of the [WinUI validation matrix](references/winui-validation.md). For Mica/Acrylic also read the [surface and API guide](../momoka-winui-shell/references/materials.md). Source/API support, recommended placement, real pixels and measured performance are separate claims.
 
-Use [CLAUDE.md's official-guidance confirmation rule](../../../CLAUDE.md#winui-官方优先与偏离确认) before a requested deviation is implemented. A visual test cannot retrospectively approve an unconfirmed product choice. Keep unavailable system/monitor/assistive-technology coverage explicit; a simulated configuration is only evidence for the simulated boundary.
+Keep unavailable system/monitor/assistive-technology coverage explicit; a simulated configuration is only evidence for the simulated boundary.
 
-For documentation-only skill changes, check routing, links, source assertions and realistic read-only decision scenarios. Use the [document map](../../../docs/技术文档.md#14-文档地图) and [documentation policy](../../../CLAUDE.md#文档查阅与维护) to maintain useful notes and remove superseded ones with their active references. Structure validation does not measure actual automatic skill discovery or prove product runtime behavior.
+For documentation-only skill changes, check routing, links, source assertions and realistic read-only decision scenarios. Use the [document map](../../../docs/技术文档.md#14-文档地图) and [documentation policy](../../../docs/rules/协作与文档.md#文档查阅与维护) to maintain useful notes and remove superseded ones with their active references. Structure validation does not measure actual automatic skill discovery or prove product runtime behavior.
 
 ## Change batches and delivery
 
 Use [tests and delivery for every change](../../../CLAUDE.md#每次修改的测试与交付) to choose the cases to add or extend, then select the applicable commands and runtime scenarios below.
 
-Select the required checks in the [delivery table](../../../CLAUDE.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.
+Select the required checks in the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.
 
 For each batch in the target tree, map its changed behavior to a test, probe section, screenshot or published file. Compare each run’s scope with the expected cases, including deferred external suites and probe sections skipped by default. Keep the first failure and identify the code or environment change before a rerun. When the checking tool changes, exercise its success and failure paths.
 
-Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../CLAUDE.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../CLAUDE.md#发布状态与销账) for upload and closure decisions.
+Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../docs/rules/协作与文档.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../docs/rules/发布与依赖.md#发布状态与销账) for upload and closure decisions.
 
 For a local desktop preview without playback-related changes, use the `-DesktopPreview` entry in
 [the current commands](../../../docs/开发与验证.md#现行规范先读这里), for example
@@ -39,14 +36,14 @@ require verification. The output contains `desktop-preview.json`; default comple
 rejects that marker. Read the shortcut target and working directory against this preview directory. Record this as a
 local UI preview, not complete gate 3 or playback verification, and do not use it for installers or
 external distribution. The complete publish path still requires the original approved payload under
-[CLAUDE.md](../../../CLAUDE.md#四道闸门与日常交付). The same section defines what counts as playback-related
+[验证与交付](../../../docs/rules/验证与交付.md#四道闸门与日常交付). The same section defines what counts as playback-related
 and forbids pointing the main `Momoka.lnk` at a preview without `libmpv-2.dll`.
 
 ## Before accepting a result
 
 ### Waiting for an occupied resource
 
-Use a read-only probe to identify the owning process and executable path. Release the probe's handle before the real operation acquires its own lock. Follow the [waiting policy](../../../CLAUDE.md#资源占用与等待) for time limits, retries and reporting.
+Use a read-only probe to identify the owning process and executable path. Release the probe's handle before the real operation acquires its own lock. Follow the [waiting policy](../../../docs/rules/验证与交付.md#资源占用与等待) for time limits, retries and reporting.
 
 ### Shipped runtime approval
 
@@ -143,7 +140,7 @@ Correct properties do not prove correct pixels. A clipped poster or blank backgr
 
 ## Capability-dependent visibility
 
-Verify [CLAUDE.md's visibility policy](../../../CLAUDE.md#功能可用性与显隐) through the real controls in an isolated fixture. Use [the Shell skill](../momoka-winui-shell/SKILL.md#capability-dependent-visibility) to locate the notification or rebuild path.
+Verify [the visibility policy](../../../docs/rules/架构与代码规范.md#功能可用性与显隐) through the real controls in an isolated fixture. Use [the Shell skill](../momoka-winui-shell/SKILL.md#capability-dependent-visibility) to locate the notification or rebuild path.
 
 1. Check both initial states, then change the prerequisite through the actual toggle or selector: available → unavailable → restored, without reopening the page. Also check reentry, import and reset when they affect that prerequisite. For an asynchronous service, ensure late results cannot reopen an unavailable surface.
 2. Inspect the rendered rows, menus and containers. Hidden controls must leave no dependent note, separator, empty card or layout gap, and keyboard focus must not reach them. Check that the enabling switch or mode selector remains usable and that unrelated content stays visible. `IsEnabled=false` and off-screen placement do not prove hiding.

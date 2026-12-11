@@ -10,7 +10,7 @@ Inspect available gate, probe, and isolated runtime logs from the candidate. Bef
 | 打格子失败 | Read [打格子](../../../../docs/打格子.md#验证) and `scrobbling` entries from [ScrobblingService](../../../../src/Momoka.Core/Scrobbling/ScrobblingService.cs). Find the stage (MoviePilot identification, Bangumi or 豆瓣 match, account/eligibility, or sync response). Verify the in-scope match, result, and history with the documented offline flow. Real site writes follow CLAUDE.md. |
 | 预告片加载失败 | Read the `预告` entries for the observed stage and safe error code. Use [the trailer verification entry](../../../../docs/开发与验证.md#详情页预告片2026-11-10) to check media-library replies, YouTube login, page load, playback, timeouts, and fallback. Compare the user's visible result and distinguish missing trailers and cancellation from failed requests or playback. |
 
-Apply the log review rule in [发布状态与销账](../../../../CLAUDE.md#发布状态与销账). Search [PROGRESS.md](../../../../PROGRESS.md) and the [pending-delivery ledger](../../../../docs/待交付批次.md) by operation, failing stage, and cause. Group repeated entries when the evidence points to the same cause.
+Apply the log review rule in [发布状态与销账](../../../../docs/rules/发布与依赖.md#发布状态与销账). Search [PROGRESS.md](../../../../PROGRESS.md) and the [pending-delivery ledger](../../../../docs/待交付批次.md) by operation, failing stage, and cause. Group repeated entries when the evidence points to the same cause.
 
 Use the original fix record for old-build occurrences after confirming the candidate includes the fix. Reopen a fixed issue when it reproduces on the candidate. Confirm that previously recorded no-match, ambiguity, environment, or upstream explanations still fit this run. Investigate new causes, changed triggers, and changed impact. Fix reproducible in-scope regressions and rerun the affected checks.
 
@@ -35,7 +35,7 @@ Apply the selected channel through GitHub release metadata. When using GitHub CL
 
 ## Store package only
 
-Use the requested version and [the applicable verification level](../../../../CLAUDE.md#四道闸门与日常交付). Run `publish.ps1 -Store` and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
+Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Run `publish.ps1 -Store` and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
 
 ## Write GitHub release notes
 

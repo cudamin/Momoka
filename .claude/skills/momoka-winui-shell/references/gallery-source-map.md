@@ -1,6 +1,6 @@
 # Official evidence and Gallery source map
 
-Policy: [CLAUDE.md](../../../../CLAUDE.md#winui-官方优先与偏离确认). Read this when selecting a control or asserting an official recommendation. The source inventory below is evidence from 2026-11-12, not a dependency lock for the application.
+Policy: [架构与代码规范](../../../../docs/rules/架构与代码规范.md#参考与复刻先读源码). Read this when selecting a control or asserting an official recommendation. The source inventory below is evidence from 2026-11-12, not a dependency lock for the application.
 
 ## Evidence recorded for this refactor
 

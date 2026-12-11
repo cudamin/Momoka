@@ -1,4 +1,4 @@
-"""Check the repository's development policy and the routes to its authoritative sections.
+"""Check the repository's layered development policy and the routes to its authoritative sections.
 
 Run: py tools/check-main-tree-policy.py --self-test
 Reads selected repository documents and runs in-memory counterexamples. The checks
@@ -14,6 +14,13 @@ from posixpath import dirname, relpath
 import re
 
 POLICY = "CLAUDE.md"
+RULE_ARCH = "docs/rules/架构与代码规范.md"
+RULE_SECURITY = "docs/rules/安全与凭据.md"
+RULE_VERIFY = "docs/rules/验证与交付.md"
+RULE_RELEASE = "docs/rules/发布与依赖.md"
+RULE_COLLAB = "docs/rules/协作与文档.md"
+POLICY_FILES = (POLICY, RULE_ARCH, RULE_SECURITY, RULE_VERIFY, RULE_RELEASE, RULE_COLLAB)
+
 DOC = "docs/开发与验证.md"
 SKILL = ".claude/skills/momoka-verification/SKILL.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
@@ -24,148 +31,214 @@ MATRIX = "docs/后端能力矩阵.md"
 WINUI_SHELL = ".claude/skills/momoka-winui-shell/SKILL.md"
 GALLERY_MAP = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
 
-# A tuple belongs to one decision (a paragraph, bullet or table row) inside a specific
-# section. Keep short condition/action/assertion fragments here, not mirrors of paragraphs.
-DECISIONS = {
-    "优先级与完成条件": (
-        ("P0 红线", "授权", "真实数据与凭据", "证据真实性"),
-        ("P1 必做", "阻断", "检查并集"),
-        ("P2 默认", "等效实现", "证据", "不突破硬性依赖边界"),
-        ("上下文压缩后先重读", "当前工作树"),
-        ("可独立回滚", "一个 Git 提交", "新增或扩展", "#每次修改的测试与交付"),
-        ("待提交差异", "调用链", "错误出口"),
-        ("失败", "未执行", "不适用", "缺少", "未验证"),
-    ),
-    "每次修改的测试与交付": (
-        ("每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
-         "按实际改动面选择", "禁止仅运行既有测试代替编写相关测试"),
-        ("每个新增功能必须编写", "可重复执行", "模拟真实用户使用流程测试", "在本次代码上通过后才能交付",
-         "正常页面、控件或命令入口", "沿生产调用链", "用户可观察的最终结果", "实际驱动控件",
-         "不能仅调用底层辅助函数或检查源码字符串代替流程测试", "替身只放在服务或系统边界", "仍遵守本文授权要求"),
-        ("测试入口、输入、操作步骤、预期结果、实际测试命令和本次结果", "所有必需测试在本次代码上通过后才算完成交付",
-         "未编写、未执行、跳过或失败都阻断交付", "不能免测"),
-    ),
-    "动手前核对项目配置": (
-        ("global.json", ".csproj", "nuget.config", "前滚策略", "$HOME/.dotnet/dotnet.exe"),
-        ("未跟踪的原生库", "libmpv-2.dll", "ReparsePoint", "隐式依赖", "记录缺件及受阻的检查"),
-    ),
-    "分层与代码风格": (
-        ("禁止 Core 引用 Shell", "框架外运行时", "Windowing 禁止回依赖 Views", "架构专项"),
-        ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
-        ("文本用 LF 与末尾换行", "PowerShell 脚本带 UTF-8 BOM", "其余文本文件禁带 BOM"),
-        ("AgreementsTests", "逐项更新并运行", "BannedSymbols.txt", "NoWarn", "实测现场与失效条件", "async void", "兜底异常"),
-    ),
-    "异常、并发与数据兼容": (
-        ("丢弃迟到结果", "复查该身份及权限", "切换默认账号", "原账号退出"),
-        ("结果未知", "禁止对回执丢失的写入盲目重发", "实际调用次数"),
-        ("损坏文件", "无效输入须报错且不写入", "旧快照不能覆盖新值"),
-    ),
-    "参考与复刻先读源码": (("版本源码", "固定提交或版本", "未引用外部实现", "直接查本仓"),),
-    "WinUI 官方优先与偏离确认": (
-        ("新控件类型", "须查", "官方指南", "Gallery 源码只作参考", "不要求照搬", "实际复制其代码时", "既有控件", "直接改"),
-        ("官方建议冲突", "只读核对", "请用户选择"),
-        ("选择模式", "五套固定深色配色与系统浅色配色", "实心弹窗背景", "EgDetailMenuPresenterStyle"),
-    ),
-    "Fluent 界面验收": (
-        ("Microsoft Fluent 2", "Windows 应用设计指南", "为标准"),
-        ("需要运行证据时", "用截图核对画面", "实际交互或 UIA", "标为未验证"),
-    ),
-    "功能可用性与显隐": (("MoviePilot 字幕", "始终显示", "保留选中项", "阻止请求"),),
-    "弹窗": (
-        ("点外关闭", "只返回取消", "禁止触发保存或确认"),
-        ("EgDialogSurfaceStyle", "DialogChromeTests", "IsLightDismissEnabled"),
-    ),
-    "凭据": (
-        ("客户端持久化须走", "ISecretProtector", "DPAPI", "wrangler secret", "wrangler.jsonc", "DandanPlayBuiltIn"),
-        ("凭据禁止进入 URL", "子进程参数", "禁止鉴权跨源", "按未支持处理"),
-        ("占位令牌", "禁止出口", "check-report-credentials.py", "--file", "疑似值必须为零"),
-    ),
-    "播放相关改动的验证（三档）": (
-        ("默认展示", "不起播", "隔离目录"),
-        ("隔离本地播放", "不登录、不上报", "拒绝 URL", "两段哈希"),
-        ("真实服务器播放或写入", "明确授权", "账号和操作", "未获授权改用匿名夹具"),
-    ),
-    "依赖与分析器升级": (
-        ("稳定发行版", "传递依赖", "未核", "NuGetAudit=false", "不替代依赖维护的漏洞审计", "先还原", "四道闸门"),
-        ("独立可信来源", "禁止从待验发布目录反向生成白名单"),
-        ("分发权未核实", "适用的对应源码义务", "禁止装入发行包"),
-    ),
-    "四道闸门与日常交付": (
-        ("本节各级测试要求先适用", "每次修改的测试与交付", "混合批次取各项必需检查的并集"),
-        ("提交级", "编译受影响项目及测试", "运行新增或扩展的用例", "纯文档补相关文档测试", "不发布应用"),
-        ("批次级", "日常 UI 按改动运行相关测试", "libmpv-2.dll", "禁止绕过发布", "自动发布本树", "刷新快捷方式", "体验刷新不销账", "仅合并不触发"),
-        ("统一交付级", "用户明确要求", "目标提交", "已纳入", "最终整合代码", "闸门 1", "闸门 2", "闸门 3"),
-        ("交付即统一验证", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
-        ("四闸全验", "发新版本", "升级依赖或分析器", "失败、跳过或未执行", "阻断"),
-        ("四闸全验", "不含本次改动", "-UpdateBaseline", "不能当基线", "新增红禁止直接写入基线",
-         "相对基线无新增红", "既有红逐条登记"),
-        ("高风险 XAML", "首次引用控件基样式", "跨资源字典取键", "字典加载顺序",
-         "匿名隔离", "应用模板", "无法安全隔离或加载失败时，暂缓体验发布"),
-        ("本地桌面体验", "需要 libmpv 才能出现或验证", "`playback` 探针分区", "拿不准时按播放相关处理",
-         "Momoka.lnk", "含批准 `libmpv-2.dll`", "独立快捷方式", "禁止用于安装包"),
-        ("tools/quality.ps1", "0 警告、0 错误", "-SkipBuild", "-SkipDuplication", "仅供定位", "重复率超预算", "提交说明写理由"),
-        ("编译成功才可", "--no-build", "失败 0、跳过 0", "tools/run-regressions.ps1", "deferred", "-All -IncludeExternal",
-         "summary.json", "无延期、跳过、失败及遗漏"),
-        ("tools/publish.ps1", "verify-publish.ps1", "TargetPath", "WorkingDirectory", "tools/shortcut.ps1",
-         "无空格或标点", "<中文简述>.lnk", "不带 `Momoka-` 前缀", "改了什么或新增了什么功能"),
-        ("本次发布件", "selfcheck-diff.ps1", "selfcheck-baseline.txt", "check-report-credentials.py --file",
-         "缺项", "通过降级", "只比较既有报告", "禁止靠接纳失败"),
-    ),
-    "资源占用与等待": (
-        ("SelfCheckRun.MutexName", "只读探针", "可中断等待", "释放后由正式操作重新取得锁", "竞争失败继续等待"),
-        ("禁止结束用户或其他会话的进程、绕过锁", "最多等待 30 秒", "跳过本次发布", "快捷方式仍指向旧版"),
-        ("超时或确需用户处理", "具体占用", "未完成检查"),
-        ("宿主系统写入可见状态", "匿名测试标识", "自清理测试状态", "禁止残留测试项"),
-    ),
-    "发布状态与销账": (
-        ("第二、三段各用一位", "满十向前进位", "`0.1.9 → 0.2.0`", "Directory.Build.props", "UpdateTests",
-         "实际程序集", "清单身份", "store-identity.json", "自包含与框架依赖"),
-        ("预发布与正式发布均须明确上传授权", "四闸", "验收全过", "目标提交", "SHA-256", "上传状态",
-         "tools/installer.ps1", "Mandatory Label\\Low"),
-        ("默认发布 `Pre-release`", "保持原有 `Latest` 指向", "不生成微软商店安装包",
-         "用户明确要求正式版时", "设为 GitHub `Latest`", "未签名的微软商店 MSIX 供用户上传"),
-        ("`Momoka <版本号>`", "`v<版本号>`", "预发布状态仅用 GitHub 的 `Pre-release` 标记"),
-        ("简体中文", "普通用户角度", "新增功能和问题修复", "MoviePilot 和各媒体库的适配版本", "安装包未签名",
-         "推荐从微软商店下载", "安装步骤、验证结果和已知问题留在各自的项目记录里", "省略技术术语和代码"),
-        ("日志复查", "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
-         "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
-         "原因、触发条件或影响变化时重新排查", "重跑受影响检查", "必需检查失败、跳过或未执行仍阻断"),
-        ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
-        ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "主树实际目录并核对快捷方式"),
-        ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
-    ),
-    "工程韧性与并发冲突防御": (
-        ("并行开发冲突", "bin/", "obj/", "artifacts/"),
-        ("配置注入隔离", "tests/"),
-    ),
-    "Git 与协作": (
-        ("唯一长期主树", "一个写入会话", "主树已有他人/用户未提交改动时用独立工作树"),
-        ("只在用户明确要求合并时合入 master", "未合并保留分支"),
-        ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
-         "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
-        ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
-    ),
-    "文档查阅与维护": (
-        ("对外支持文档", "已实测服务端版本", "未验证范围", "严禁写入私网 IP"),
-        ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
-        ("可复用的结论放回维护入口", "禁止在", ".opencode/", "镜像政策或技能"),
-        ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
-    ),
+# Each entry maps owner file -> section title -> tuples of fragments belonging to one decision
+# (a paragraph, bullet or table row) inside that section.
+DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
+    POLICY: {
+        "优先级与完成条件": (
+            ("P0 红线", "授权", "真实数据与凭据", "证据真实性"),
+            ("P1 必做", "阻断", "检查并集"),
+            ("P2 默认", "等效实现", "证据", "不突破硬性依赖边界"),
+            ("上下文压缩后先重读", "当前工作树"),
+            ("可独立回滚", "一个 Git 提交", "新增或扩展", "#每次修改的测试与交付"),
+            ("待提交差异", "调用链", "错误出口"),
+            ("失败", "未执行", "不适用", "缺少", "未验证"),
+        ),
+        "每次修改的测试与交付": (
+            ("每个逻辑变更必须新增或扩展相关测试", "纯重构", "文案", "配置", "文档", "项目规则", "验证工具",
+             "按实际改动面选择", "禁止仅运行既有测试代替编写相关测试"),
+            ("每个新增功能必须编写", "可重复执行", "模拟真实用户使用流程测试", "在本次代码上通过后才能交付",
+             "正常页面、控件或命令入口", "沿生产调用链", "用户可观察的最终结果", "实际驱动控件",
+             "不能仅调用底层辅助函数或检查源码字符串代替流程测试", "替身只放在服务或系统边界", "授权要求"),
+            ("测试入口、输入、操作步骤、预期结果、实际测试命令和本次结果", "所有必需测试在本次代码上通过后才算完成交付",
+             "未编写、未执行、跳过或失败都阻断交付", "不能免测"),
+        ),
+        "按改动内容查阅规则": (
+            ("架构与代码规范", "docs/rules/架构与代码规范.md"),
+            ("安全与凭据", "docs/rules/安全与凭据.md"),
+            ("验证与交付", "docs/rules/验证与交付.md"),
+            ("发布与依赖", "docs/rules/发布与依赖.md"),
+            ("协作与文档", "docs/rules/协作与文档.md"),
+        ),
+    },
+    RULE_ARCH: {
+        "动手前核对项目配置": (
+            ("global.json", ".csproj", "nuget.config", "前滚策略", "$HOME/.dotnet/dotnet.exe"),
+            ("未跟踪的原生库", "libmpv-2.dll", "ReparsePoint", "隐式依赖", "记录缺件及受阻的检查"),
+        ),
+        "分层与代码风格": (
+            ("禁止 Core 引用 Shell", "框架外运行时", "Windowing 禁止回依赖 Views", "架构专项"),
+            ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
+            ("文本用 LF 与末尾换行", "PowerShell 脚本带 UTF-8 BOM", "其余文本文件禁带 BOM"),
+            ("AgreementsTests", "逐项更新并运行", "BannedSymbols.txt", "NoWarn", "实测现场与失效条件", "async void", "兜底异常"),
+        ),
+        "异常、并发与数据兼容": (
+            ("丢弃迟到结果", "复查该身份及权限", "切换默认账号", "原账号退出"),
+            ("结果未知", "禁止对回执丢失的写入盲目重发", "实际调用次数"),
+            ("损坏文件", "无效输入须报错且不写入", "旧快照不能覆盖新值"),
+        ),
+        "参考与复刻先读源码": (
+            ("版本源码", "固定提交或版本", "未引用外部实现", "直接查本仓"),
+        ),
+        "功能可用性与显隐": (
+            ("MoviePilot 字幕", "始终显示", "保留选中项", "阻止请求"),
+        ),
+        "弹窗": (
+            ("点外关闭", "只返回取消", "禁止触发保存或确认"),
+            ("EgDialogSurfaceStyle", "DialogChromeTests", "IsLightDismissEnabled"),
+        ),
+    },
+    RULE_SECURITY: {
+        "凭据": (
+            ("客户端持久化须走", "ISecretProtector", "DPAPI", "wrangler secret", "wrangler.jsonc", "DandanPlayBuiltIn"),
+            ("凭据禁止进入 URL", "子进程参数", "禁止鉴权跨源", "按未支持处理"),
+            ("占位令牌", "禁止出口", "check-report-credentials.py", "--file", "疑似值必须为零"),
+        ),
+    },
+    RULE_VERIFY: {
+        "播放相关改动的验证（三档）": (
+            ("默认展示", "不起播", "隔离目录"),
+            ("隔离本地播放", "不登录、不上报", "拒绝 URL", "两段哈希"),
+            ("真实服务器播放或写入", "明确授权", "账号和操作", "未获授权改用匿名夹具"),
+        ),
+        "四道闸门与日常交付": (
+            ("本节各级测试要求先适用", "每次修改的测试与交付", "混合批次取各项必需检查的并集"),
+            ("提交级", "编译受影响项目及测试", "运行新增或扩展的用例", "纯文档补相关文档测试", "不发布应用"),
+            ("批次级", "日常 UI 按改动运行相关测试", "libmpv-2.dll", "禁止绕过发布", "自动发布本树", "刷新快捷方式", "体验刷新不销账", "仅合并不触发"),
+            ("统一交付级", "用户明确要求", "目标提交", "已纳入", "最终整合代码", "闸门 1", "闸门 2", "闸门 3"),
+            ("交付即统一验证", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
+            ("四闸全验", "发新版本", "升级依赖或分析器", "失败、跳过或未执行", "阻断"),
+            ("四闸全验", "不含本次改动", "-UpdateBaseline", "不能当基线", "新增红禁止直接写入基线",
+             "相对基线无新增红", "既有红逐条登记"),
+            ("高风险 XAML", "首次引用控件基样式", "跨资源字典取键", "字典加载顺序",
+             "匿名隔离", "应用模板", "无法安全隔离或加载失败时，暂缓体验发布"),
+            ("本地桌面体验", "需要 libmpv 才能出现或验证", "`playback` 探针分区", "拿不准时按播放相关处理",
+             "Momoka.lnk", "含批准 `libmpv-2.dll`", "独立快捷方式", "禁止用于安装包"),
+            ("tools/quality.ps1", "0 警告、0 错误", "-SkipBuild", "-SkipDuplication", "仅供定位", "重复率超预算", "提交说明写理由"),
+            ("编译成功才可", "--no-build", "失败 0、跳过 0", "tools/run-regressions.ps1", "deferred", "-All -IncludeExternal",
+             "summary.json", "无延期、跳过、失败及遗漏"),
+            ("tools/publish.ps1", "verify-publish.ps1", "TargetPath", "WorkingDirectory", "tools/shortcut.ps1",
+             "无空格或标点", "<中文简述>.lnk", "不带 `Momoka-` 前缀", "改了什么或新增了什么功能"),
+            ("本次发布件", "selfcheck-diff.ps1", "selfcheck-baseline.txt", "check-report-credentials.py --file",
+             "缺项", "通过降级", "只比较既有报告", "禁止靠接纳失败"),
+        ),
+        "资源占用与等待": (
+            ("SelfCheckRun.MutexName", "只读探针", "可中断等待", "释放后由正式操作重新取得锁", "竞争失败继续等待"),
+            ("禁止结束用户或其他会话的进程、绕过锁", "最多等待 30 秒", "跳过本次发布", "快捷方式仍指向旧版"),
+            ("超时或确需用户处理", "具体占用", "未完成检查"),
+            ("宿主系统写入可见状态", "匿名测试标识", "自清理测试状态", "禁止残留测试项"),
+        ),
+        "工程韧性与并发冲突防御": (
+            ("并行开发冲突", "bin/", "obj/", "artifacts/"),
+            ("配置注入隔离", "tests/"),
+        ),
+    },
+    RULE_RELEASE: {
+        "发布状态与销账": (
+            ("第二、三段各用一位", "满十向前进位", "`0.1.9 → 0.2.0`", "Directory.Build.props", "UpdateTests",
+             "实际程序集", "清单身份", "store-identity.json", "自包含与框架依赖"),
+            ("预发布与正式发布均须明确上传授权", "四闸", "验收全过", "目标提交", "SHA-256", "上传状态",
+             "tools/installer.ps1", "Mandatory Label\\Low"),
+            ("默认发布 `Pre-release`", "保持原有 `Latest` 指向", "不生成微软商店安装包",
+             "用户明确要求正式版时", "设为 GitHub `Latest`", "未签名的微软商店 MSIX 供用户上传"),
+            ("`Momoka <版本号>`", "`v<版本号>`", "预发布状态仅用 GitHub 的 `Pre-release` 标记"),
+            ("简体中文", "普通用户角度", "新增功能和问题修复", "MoviePilot 和各媒体库的适配版本", "安装包未签名",
+             "推荐从微软商店下载", "安装步骤、验证结果和已知问题留在各自的项目记录里", "省略技术术语和代码"),
+            ("日志复查", "操作、失败阶段和有证据的原因", "PROGRESS.md", "待交付批次台账", "核对原因再归并",
+             "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
+             "原因、触发条件或影响变化时重新排查", "重跑受影响检查", "必需检查失败、跳过或未执行仍阻断"),
+            ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
+            ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "主树实际目录并核对快捷方式"),
+            ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
+        ),
+        "依赖与分析器升级": (
+            ("稳定发行版", "传递依赖", "未核", "NuGetAudit=false", "不替代依赖维护的漏洞审计", "先还原", "四道闸门"),
+            ("独立可信来源", "禁止从待验发布目录反向生成白名单"),
+            ("分发权未核实", "适用的对应源码义务", "禁止装入发行包"),
+        ),
+    },
+    RULE_COLLAB: {
+        "Git 与协作": (
+            ("唯一长期主树", "一个写入会话", "主树已有他人/用户未提交改动时用独立工作树"),
+            ("只在用户明确要求合并时合入 master", "未合并保留分支"),
+            ("按内容确认全部进入 master", "工作树干净", "没有未保留改动或独有提交", "没有其他会话占用",
+             "立即删除分支快捷方式、临时分支及其工作树", "任一项不明则登记待清理", "未合并分支禁止删除"),
+            ("只暂存本任务", "禁止将 `.gitignore` 排除", "libmpv-2.dll", "不写死协作者模型版本", "获明确上传授权后", "git push origin master"),
+        ),
+        "文档查阅与维护": (
+            ("对外支持文档", "已实测服务端版本", "未验证范围", "严禁写入私网 IP"),
+            ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
+            ("可复用的结论放回维护入口", "禁止在", ".opencode/", "镜像政策或技能"),
+            ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
+        ),
+    },
 }
 
-# Consumer documents route to the owner instead of restating all of the mandatory decisions.
-ROUTES = {
-    DOC: ("git-与协作", "四道闸门与日常交付", "资源占用与等待", "发布状态与销账", "播放相关改动的验证三档",
-          "fluent-界面验收", "每次修改的测试与交付"),
-    SKILL: ("git-与协作", "四道闸门与日常交付", "资源占用与等待", "发布状态与销账", "fluent-界面验收", "每次修改的测试与交付"),
-    RELEASE: ("git-与协作", "每次修改的测试与交付", "四道闸门与日常交付", "资源占用与等待",
-              "发布状态与销账", "播放相关改动的验证三档", "凭据"),
-    RELEASE_DETAILS: ("发布状态与销账",),
-    FRONTEND: ("fluent-界面验收", "每次修改的测试与交付"),
-    LEDGER: ("git-与协作", "四道闸门与日常交付", "发布状态与销账", "每次修改的测试与交付"),
-    MATRIX: ("播放相关改动的验证三档",),
-    WINUI_SHELL: ("winui-官方优先与偏离确认",),
-    GALLERY_MAP: ("winui-官方优先与偏离确认",),
+# Consumer documents route to the layered owner file and anchor instead of restating mandatory decisions.
+ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
+    POLICY: (
+        (RULE_ARCH, "动手前核对项目配置"),
+        (RULE_ARCH, "分层与代码风格"),
+        (RULE_ARCH, "异常并发与数据兼容"),
+        (RULE_ARCH, "参考与复刻先读源码"),
+        (RULE_ARCH, "功能可用性与显隐"),
+        (RULE_ARCH, "弹窗"),
+        (RULE_SECURITY, "凭据"),
+        (RULE_VERIFY, "播放相关改动的验证三档"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "资源占用与等待"),
+        (RULE_VERIFY, "工程韧性与并发冲突防御"),
+        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_RELEASE, "依赖与分析器升级"),
+        (RULE_COLLAB, "git-与协作"),
+        (RULE_COLLAB, "文档查阅与维护"),
+    ),
+    DOC: (
+        (RULE_COLLAB, "git-与协作"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "资源占用与等待"),
+        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_VERIFY, "播放相关改动的验证三档"),
+        (POLICY, "每次修改的测试与交付"),
+    ),
+    SKILL: (
+        (RULE_COLLAB, "git-与协作"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "资源占用与等待"),
+        (RULE_RELEASE, "发布状态与销账"),
+        (POLICY, "每次修改的测试与交付"),
+    ),
+    RELEASE: (
+        (RULE_COLLAB, "git-与协作"),
+        (POLICY, "每次修改的测试与交付"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_VERIFY, "资源占用与等待"),
+        (RULE_RELEASE, "发布状态与销账"),
+        (RULE_VERIFY, "播放相关改动的验证三档"),
+        (RULE_SECURITY, "凭据"),
+    ),
+    RELEASE_DETAILS: (
+        (RULE_RELEASE, "发布状态与销账"),
+    ),
+    FRONTEND: (
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (POLICY, "每次修改的测试与交付"),
+    ),
+    LEDGER: (
+        (RULE_COLLAB, "git-与协作"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+        (RULE_RELEASE, "发布状态与销账"),
+        (POLICY, "每次修改的测试与交付"),
+    ),
+    MATRIX: (
+        (RULE_VERIFY, "播放相关改动的验证三档"),
+    ),
+    WINUI_SHELL: (
+        (RULE_ARCH, "动手前核对项目配置"),
+    ),
+    GALLERY_MAP: (
+        (RULE_ARCH, "参考与复刻先读源码"),
+    ),
 }
 REQUIRED = {
     WINUI_SHELL: ("**requires** the applicable Learn guidance",
@@ -193,10 +266,15 @@ RETIRED_TEST_RULES = (
     "只运行既有测试即可交付",
     "测试失败仍可完成交付",
 )
+RETIRED_UI_RULES = (
+    "WinUI 官方优先与偏离确认",
+    "Fluent 界面验收",
+    "fluent2-design",
+)
 FORBIDDEN = {
-    WINUI_SHELL: ("a matching Gallery comparison", "copy that implementation rather than rewriting it"),
-    GALLERY_MAP: ("copying it is the default", "copy-first rule"),
-    POLICY: RETIRED_TEST_RULES + (
+    WINUI_SHELL: ("a matching Gallery comparison", "copy that implementation rather than rewriting it") + RETIRED_UI_RULES,
+    GALLERY_MAP: ("copying it is the default", "copy-first rule") + RETIRED_UI_RULES,
+    POLICY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "文件锁须请用户关闭",
         "分支做完只合并",
         "临时分支完成后主动合入主树",
@@ -204,15 +282,31 @@ FORBIDDEN = {
         "合进 master 才算这一轮做完",
         "五套固定深色主题及跟随系统",
         "「更多」菜单中既定的实心弹窗背景",
-        # Retired 2026-12-01: Gallery source is a reference only, not a matching sample to copy.
         "官方指南与 Gallery 源码",
         "复用匹配实现",
     ),
-    DOC: RETIRED_TEST_RULES + (
+    RULE_ARCH: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "五套固定深色主题及跟随系统",
+        "「更多」菜单中既定的实心弹窗背景",
+        "官方指南与 Gallery 源码",
+        "复用匹配实现",
+    ),
+    RULE_SECURITY: RETIRED_TEST_RULES + RETIRED_UI_RULES,
+    RULE_VERIFY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "文件锁须请用户关闭",
+    ),
+    RULE_RELEASE: RETIRED_TEST_RULES + RETIRED_UI_RULES,
+    RULE_COLLAB: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "分支做完只合并",
+        "临时分支完成后主动合入主树",
+        "分支做完自动合并",
+        "合进 master 才算这一轮做完",
+    ),
+    DOC: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "合并与日常收尾不跑这一闸",
         "真实服务器播放无需用户授权",
     ),
-    SKILL: RETIRED_TEST_RULES + (
+    SKILL: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "small-change exemptions",
         "This skill does not add testing obligations for exempt changes.",
         "At batch close, run gate 2, the affected runtime checks/probes and gate 3 once",
@@ -220,8 +314,8 @@ FORBIDDEN = {
         "Daily UI edits run no probes, native run checks or acceptance screenshots",
         "A user request to deliver closes the pending ledger entries at the requested commit",
     ),
-    FRONTEND: RETIRED_TEST_RULES + ("测试豁免",),
-    LEDGER: (
+    FRONTEND: RETIRED_TEST_RULES + RETIRED_UI_RULES + ("测试豁免",),
+    LEDGER: RETIRED_UI_RULES + (
         "分支已发布即算交付",
         "只记已合入 master 的东西",
         "只在合并完成时追加、只在交付完成时销账",
@@ -267,10 +361,16 @@ def sections(lines: list[str]) -> dict[str, list[str]]:
     return result
 
 
+def slug(heading: str) -> str:
+    return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+
+
 def validate(texts: dict[str, str]) -> None:
-    control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[POLICY])
-    if control:
-        raise ValueError(f"unexpected control character in {POLICY}: U+{ord(control[0]):04X}")
+    for policy_file in POLICY_FILES:
+        control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[policy_file])
+        if control:
+            raise ValueError(f"unexpected control character in {policy_file}: U+{ord(control[0]):04X}")
+
     prose: dict[str, str] = {}
     for name, text in texts.items():
         if "\r" in text or not text.endswith("\n"):
@@ -280,18 +380,20 @@ def validate(texts: dict[str, str]) -> None:
             if phrase in prose[name]:
                 raise ValueError(f"superseded or conflicting rule: {name}: {phrase}")
 
-    policy = sections(prose[POLICY].splitlines())
-    for title, rules in DECISIONS.items():
-        for fragments in rules:
-            if not any(all(part in line for part in fragments) for line in policy.get(title, ())):
-                raise ValueError(f"missing decision: {POLICY} / {title}: {', '.join(fragments)}")
+    anchors_by_owner: dict[str, set[str]] = {}
+    for owner, owner_decisions in DECISIONS.items():
+        owner_sections = sections(prose[owner].splitlines())
+        anchors_by_owner[owner] = {slug(heading) for heading in owner_sections}
+        for title, rules in owner_decisions.items():
+            for fragments in rules:
+                if not any(all(part in line for part in fragments) for line in owner_sections.get(title, ())):
+                    raise ValueError(f"missing decision: {owner} / {title}: {', '.join(fragments)}")
 
-    anchors = {re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-") for heading in policy}
-    for name, required_anchors in ROUTES.items():
+    for name, required_routes in ROUTES.items():
         links = LINK.findall(re.sub(r"`[^`\n]*`", "", prose[name]))
-        for anchor in required_anchors:
-            target = f"{relpath(POLICY, dirname(name))}#{anchor}"
-            if target not in links or anchor not in anchors:
+        for owner, anchor in required_routes:
+            target = f"{relpath(owner, dirname(name))}#{anchor}"
+            if target not in links or anchor not in anchors_by_owner.get(owner, set()):
                 raise ValueError(f"missing policy link: {name}: {target}")
     for name, phrases in REQUIRED.items():
         for phrase in phrases:
@@ -315,23 +417,25 @@ def self_test(texts: dict[str, str]) -> int:
         else:
             raise AssertionError(f"invalid policy passed: {name}: {old or new}")
 
-    for control in ("\x08", "\x07", "\x09"):
-        must_reject(POLICY, "", control, append=True)
+    for policy_file in POLICY_FILES:
+        for control in ("\x08", "\x07", "\x09"):
+            must_reject(policy_file, "", control, append=True)
 
-    for rules in DECISIONS.values():
-        for fragments in rules:
-            for fragment in fragments:
-                must_reject(POLICY, fragment, "")
+    for owner, owner_decisions in DECISIONS.items():
+        for rules in owner_decisions.values():
+            for fragments in rules:
+                for fragment in fragments:
+                    must_reject(owner, fragment, "")
     for name, phrases in REQUIRED.items():
         for phrase in phrases:
             must_reject(name, phrase, "")
     for name, phrases in FORBIDDEN.items():
         for phrase in phrases:
             must_reject(name, "", phrase, append=True)
-    for name, link_anchors in ROUTES.items():
-        for anchor in link_anchors:
-            old = f"{relpath(POLICY, dirname(name))}#{anchor}"
-            must_reject(name, old, old.replace("CLAUDE.md", "README.md"))
+    for name, required_routes in ROUTES.items():
+        for owner, anchor in required_routes:
+            old = f"{relpath(owner, dirname(name))}#{anchor}"
+            must_reject(name, old, old.replace(Path(owner).name, "README.md"))
 
     # Coverage in an individual matrix cell can change as new evidence arrives.
     matrix = texts[MATRIX]
@@ -341,72 +445,70 @@ def self_test(texts: dict[str, str]) -> int:
     cells[-2] = " 新增实服证据见本批记录 "
     validate({**texts, MATRIX: matrix.replace(row, "|".join(cells))})
 
-    # Exercise meaning-changing edits, including a good rule hidden outside its owner.
-    for old, wrong in (
-        ("每个逻辑变更必须新增或扩展相关测试", "只有新增功能才需要编写测试"),
-        ("禁止仅运行既有测试代替编写相关测试", "既有用例运行通过便无需新增断言"),
-        ("未编写、未执行、跳过或失败都阻断交付", "记录失败即可完成交付"),
-        ("未经验证的关闭不算交付通过", "未经验证的关闭可以记为已交付"),
-        ("`0.1.9 → 0.2.0`", "`0.1.9 → 0.1.10`"),
-        ("默认发布 `Pre-release`", "默认发布正式版"),
-        ("不生成微软商店安装包", "同时生成微软商店安装包"),
-        ("设为 GitHub `Latest`", "保留旧版为 GitHub `Latest`"),
-        ("`Momoka <版本号>`", "`Momoka <版本号>（预发布）`"),
-        ("新增功能和问题修复", "验证细节和已知问题"),
-        ("MoviePilot 和各媒体库的适配版本", "内部构建版本"),
-        ("安装包未签名", "安装包已签名"),
-        ("相同提示也须核对原因再归并", "相同提示直接归并"),
-        ("仅在当前候选版本复现时重开", "任何版本有日志即重开"),
-        ("必需检查失败、跳过或未执行仍阻断对应交付", "沿用已有日志处理结论即可通过必需检查"),
-        ("仅供定位", "结果也算完整闸门"),
-        ("无延期、跳过、失败及遗漏", "允许延期、跳过、失败及遗漏"),
-        ("只比较既有报告", "可用旧报告验收当前构建"),
-        ("只在用户明确要求合并时合入 master", "完成就合入 master"),
-        ("凭据禁止进入 URL", "凭据允许进入 URL"),
-        ("预发布与正式发布均须明确上传授权", "预发布可以免验并上传"),
-        ("无法安全隔离或加载失败时，暂缓体验发布", "无法安全隔离或加载失败时，照常体验发布"),
-        ("禁止触发保存或确认", "可以触发保存或确认"),
-        ("为标准。按本次受影响界面", "作为可选参考。按本次受影响界面"),
-        ("需要运行证据时，用截图核对画面，用实际交互或 UIA 核对控件状态与行为。", "截图和交互证据均可省略。"),
-        ("不突破硬性依赖边界", "可突破硬性依赖边界"),
-        ("仅内置独占管线可用", "对内置集成与外部后端均可用"),
-        ("其余文本文件禁带 BOM", "其余文本文件需带 BOM"),
-        ("五套固定深色配色与系统浅色配色", "五套固定深色主题及跟随系统"),
-        ("Gallery 源码只作参考，不再以其为准", "Gallery 源码为准"),
-        ("不要求照搬", "须照搬匹配样例"),
-        ("无空格或标点", "允许空格和标点"),
-        ("主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
-        ("缺 `libmpv-2.dll` 时禁止绕过发布", "缺 `libmpv-2.dll` 时可跳过发布"),
-        ("拿不准时按播放相关处理", "拿不准时按无播放改动处理"),
-        ("缺该 DLL 的体验件只写带 `<中文简述>` 的独立快捷方式", "缺该 DLL 的体验件也可写主树 `Momoka.lnk`"),
-        ("新增红禁止直接写入基线", "新增红可直接写入基线"),
-        ("含本次改动的运行或重试结果不能当基线", "含本次改动的运行或重试结果也可当基线"),
-        ("禁止在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能",
-         "允许在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能"),
-        ("禁止符号链接、联接点等 `ReparsePoint`", "允许符号链接和联接点"),
-        ("降级分析器规则、修改 [BannedSymbols.txt](tools/BannedSymbols.txt) 或新增 `NoWarn` 须写出实测现场与失效条件，WinUI 事件处理器留用 `async void` 须在处理器内兜底异常",
+    # Exercise meaning-changing edits across layered rule owners.
+    for owner, old, wrong in (
+        (POLICY, "每个逻辑变更必须新增或扩展相关测试", "只有新增功能才需要编写测试"),
+        (POLICY, "禁止仅运行既有测试代替编写相关测试", "既有用例运行通过便无需新增断言"),
+        (POLICY, "未编写、未执行、跳过或失败都阻断交付", "记录失败即可完成交付"),
+        (POLICY, "不突破硬性依赖边界", "可突破硬性依赖边界"),
+        (RULE_ARCH, "仅内置独占管线可用", "对内置集成与外部后端均可用"),
+        (RULE_ARCH, "其余文本文件禁带 BOM", "其余文本文件需带 BOM"),
+        (RULE_ARCH, "禁止触发保存或确认", "可以触发保存或确认"),
+        (RULE_ARCH, "禁止符号链接、联接点等 `ReparsePoint`", "允许符号链接和联接点"),
+        (RULE_ARCH, "降级分析器规则、修改 [BannedSymbols.txt](../../tools/BannedSymbols.txt) 或新增 `NoWarn` 须写出实测现场与失效条件，WinUI 事件处理器留用 `async void` 须在处理器内兜底异常",
          "为快速消警可直接降级分析器且无需记录现场"),
-        ("仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库",
+        (RULE_SECURITY, "凭据禁止进入 URL", "凭据允许进入 URL"),
+        (RULE_SECURITY, "仅用 `wrangler secret` 存放内置弹幕应用机密，严禁写入 `wrangler.jsonc`、`dist/` 或仓库",
          "可直接将内置弹幕应用机密写入前端代码并提交仓库"),
-        ("不替代依赖维护的漏洞审计", "可免除依赖维护的漏洞审计"),
-        ("重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由",
+        (RULE_VERIFY, "仅供定位", "结果也算完整闸门"),
+        (RULE_VERIFY, "无延期、跳过、失败及遗漏", "允许延期、跳过、失败及遗漏"),
+        (RULE_VERIFY, "只比较既有报告", "可用旧报告验收当前构建"),
+        (RULE_VERIFY, "无法安全隔离或加载失败时，暂缓体验发布", "无法安全隔离或加载失败时，照常体验发布"),
+        (RULE_VERIFY, "无空格或标点", "允许空格和标点"),
+        (RULE_VERIFY, "缺 `libmpv-2.dll` 时禁止绕过发布", "缺 `libmpv-2.dll` 时可跳过发布"),
+        (RULE_VERIFY, "拿不准时按播放相关处理", "拿不准时按无播放改动处理"),
+        (RULE_VERIFY, "缺该 DLL 的体验件只写带 `<中文简述>` 的独立快捷方式", "缺该 DLL 的体验件也可写主树 `Momoka.lnk`"),
+        (RULE_VERIFY, "新增红禁止直接写入基线", "新增红可直接写入基线"),
+        (RULE_VERIFY, "含本次改动的运行或重试结果不能当基线", "含本次改动的运行或重试结果也可当基线"),
+        (RULE_VERIFY, "重复率超预算须先审新增克隆，仅确属模板化/刻意结构时才调高上限并在提交说明写理由",
          "重复率超预算时可直接调高上限且无需说明"),
-        ("禁止残留测试项", "允许保留测试项供下次复用"),
-        ("自包含与框架依赖", "只验自包含而跳过框架依赖"),
-        ("禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
-        ("严禁写入私网 IP", "可保留内网测试地址"),
-        ("本仓库不保留", "本仓库保留"),
+        (RULE_VERIFY, "禁止残留测试项", "允许保留测试项供下次复用"),
+        (RULE_RELEASE, "未经验证的关闭不算交付通过", "未经验证的关闭可以记为已交付"),
+        (RULE_RELEASE, "`0.1.9 → 0.2.0`", "`0.1.9 → 0.1.10`"),
+        (RULE_RELEASE, "默认发布 `Pre-release`", "默认发布正式版"),
+        (RULE_RELEASE, "不生成微软商店安装包", "同时生成微软商店安装包"),
+        (RULE_RELEASE, "设为 GitHub `Latest`", "保留旧版为 GitHub `Latest`"),
+        (RULE_RELEASE, "`Momoka <版本号>`", "`Momoka <版本号>（预发布）`"),
+        (RULE_RELEASE, "新增功能和问题修复", "验证细节和已知问题"),
+        (RULE_RELEASE, "MoviePilot 和各媒体库的适配版本", "内部构建版本"),
+        (RULE_RELEASE, "安装包未签名", "安装包已签名"),
+        (RULE_RELEASE, "相同提示也须核对原因再归并", "相同提示直接归并"),
+        (RULE_RELEASE, "仅在当前候选版本复现时重开", "任何版本有日志即重开"),
+        (RULE_RELEASE, "必需检查失败、跳过或未执行仍阻断对应交付", "沿用已有日志处理结论即可通过必需检查"),
+        (RULE_RELEASE, "预发布与正式发布均须明确上传授权", "预发布可以免验并上传"),
+        (RULE_RELEASE, "不替代依赖维护的漏洞审计", "可免除依赖维护的漏洞审计"),
+        (RULE_RELEASE, "自包含与框架依赖", "只验自包含而跳过框架依赖"),
+        (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
+        (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
+        (RULE_COLLAB, "禁止在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能",
+         "允许在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能"),
+        (RULE_COLLAB, "禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
+        (RULE_COLLAB, "严禁写入私网 IP", "可保留内网测试地址"),
+        (RULE_COLLAB, "本仓库不保留", "本仓库保留"),
     ):
-        must_reject(POLICY, old, wrong)
-    must_reject(POLICY, "\n### 弹窗\n", "")
-    must_reject(POLICY, "\n### Fluent 界面验收\n", "")
-    release = next(line for line in sections(prose_lines(texts[POLICY]))["发布状态与销账"]
+        must_reject(owner, old, wrong)
+
+    must_reject(RULE_ARCH, "\n### 弹窗\n", "")
+    must_reject(POLICY, "", "### WinUI 官方优先与偏离确认\n", append=True)
+    must_reject(POLICY, "", "### Fluent 界面验收\n", append=True)
+    must_reject(POLICY, "", "- [Fluent 2](.claude/skills/fluent2-design/SKILL.md)\n", append=True)
+    release = next(line for line in sections(prose_lines(texts[RULE_RELEASE]))["发布状态与销账"]
                    if "预发布与正式发布均须明确上传授权" in line)
     must_reject(LEDGER, "写清树与合并状态", "<!--写清树与合并状态-->")
-    must_reject(POLICY, release, f"<!-- {release} -->")
-    must_reject(POLICY, release, f"```text\n{release}\n```")
-    broken = texts[POLICY].replace(release, "")
-    must_reject(POLICY, texts[POLICY], broken + "\n" + release + "\n")
+    must_reject(RULE_RELEASE, release, f"<!-- {release} -->")
+    must_reject(RULE_RELEASE, release, f"```text\n{release}\n```")
+    broken = texts[RULE_RELEASE].replace(release, "")
+    must_reject(RULE_RELEASE, texts[RULE_RELEASE], broken + "\n" + release + "\n")
     return rejected
 
 
@@ -416,7 +518,8 @@ def main() -> int:
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
     try:
-        texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in (POLICY, *ROUTES)}
+        all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES))
+        texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in all_docs}
         validate(texts)
         count = self_test(texts) if args.self_test else 0
     except (OSError, ValueError) as error:

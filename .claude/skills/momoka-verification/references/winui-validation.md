@@ -2,9 +2,9 @@
 
 Policy and gate timing belong to [CLAUDE.md](../../../../CLAUDE.md). Commands and argument syntax belong to [development documentation](../../../../docs/开发与验证.md). This matrix selects evidence for affected features; it does not require every combination for a text edit or every small UI change.
 
-## Fluent design acceptance
+## UI acceptance observations
 
-Use [the project acceptance rule](../../../../CLAUDE.md#fluent-界面验收) to select applicable observations for the changed surface.
+Use [前端一致性](../../../../docs/前端一致性.md) and [验证与交付](../../../../docs/rules/验证与交付.md#四道闸门与日常交付) to select applicable observations for the changed surface.
 
 | Area | What to observe |
 | --- | --- |

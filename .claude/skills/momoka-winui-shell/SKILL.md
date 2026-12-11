@@ -5,9 +5,9 @@ description: "Plan, implement or review Momoka C# and WinUI XAML: native control
 
 # Momoka — WinUI shell
 
-Read [CLAUDE.md](../../../CLAUDE.md), especially [official guidance and deviation confirmation](../../../CLAUDE.md#winui-官方优先与偏离确认), before proposing a UI change. Before editing, follow [the required project configuration checks](../../../CLAUDE.md#动手前核对项目配置). Versions and runtime behavior come from current source, not old comments or this skill. Use the current worktree; enumerate affected views instead of assuming an old inventory is complete.
+Read [CLAUDE.md](../../../CLAUDE.md) and [架构与代码规范](../../../docs/rules/架构与代码规范.md) (especially [the required project configuration checks](../../../docs/rules/架构与代码规范.md#动手前核对项目配置)) before proposing or editing a UI change. Versions and runtime behavior come from current source, not old comments or this skill. Use the current worktree; enumerate affected views instead of assuming an old inventory is complete.
 
-For module or cross-layer reviews, start with the relevant sections of [技术文档](../../../docs/技术文档.md). Use its [document map](../../../docs/技术文档.md#14-文档地图) for existing feature, animation, sticky-header and image-search notes before creating another explanation; maintain or retire them under [the documentation policy](../../../CLAUDE.md#文档查阅与维护).
+For module or cross-layer reviews, start with the relevant sections of [技术文档](../../../docs/技术文档.md). Use its [document map](../../../docs/技术文档.md#14-文档地图) for existing feature, animation, sticky-header and image-search notes before creating another explanation; maintain or retire them under [the documentation policy](../../../docs/rules/协作与文档.md#文档查阅与维护).
 
 ## Start with the affected experience
 
@@ -24,7 +24,6 @@ For a new control base style, a key resolved across resource dictionaries, or a 
 
 | Task | Required reference |
 | --- | --- |
-| Fluent 2 layout, visual hierarchy, component states or design acceptance | [Fluent 2 design and acceptance](../fluent2-design/SKILL.md); use its design criteria without replacing project policy or this skill's implementation guidance |
 | Mica, Acrylic, transparency, materials on any surface, fallback or backdrop settings | [Detailed materials guide](references/materials.md), then the affected entries of the [WinUI validation matrix](../momoka-verification/references/winui-validation.md) |
 | Choose controls, adapt window sizes, DPI/text scaling, keyboard/Narrator, motion, deployment | [WinUI feature guidance](references/winui-features.md) |
 | Find official examples, compare versions or explain a recommendation | [Gallery source map](references/gallery-source-map.md) |

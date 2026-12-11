@@ -1,6 +1,6 @@
 # Mica, Acrylic and surface composition
 
-Read for every material/background change, including a new opacity slider or a restyled control. Approval policy is in [CLAUDE.md](../../../../CLAUDE.md#winui-官方优先与偏离确认); evidence sources and the Gallery revision are in the [source map](gallery-source-map.md). This guide specifies selection, implementation and verification methods. It does not silently authorize replacing existing product choices.
+Read for every material/background change, including a new opacity slider or a restyled control. Project rules live in [CLAUDE.md](../../../../CLAUDE.md) and [前端一致性](../../../../docs/前端一致性.md); evidence sources and the Gallery revision are in the [source map](gallery-source-map.md). This guide specifies selection, implementation and verification methods. It does not silently authorize replacing existing product choices.
 
 ## 1. Name the material correctly
 

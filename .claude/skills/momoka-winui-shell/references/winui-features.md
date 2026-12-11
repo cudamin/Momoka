@@ -1,6 +1,6 @@
 # Applying WinUI features to Momoka
 
-Use for controls, layout, binding, collections, motion, accessibility and platform integration. Read [policy](../../../../CLAUDE.md#winui-官方优先与偏离确认); the [source routes](gallery-source-map.md) are references, not a standard. Materials have their own [detailed guide](materials.md). The techniques here are defaults to evaluate, not a blanket migration instruction.
+Use for controls, layout, binding, collections, motion, accessibility and platform integration. Read [架构与代码规范](../../../../docs/rules/架构与代码规范.md); the [source routes](gallery-source-map.md) are references, not a standard. Materials have their own [detailed guide](materials.md). The techniques here are defaults to evaluate, not a blanket migration instruction.
 
 ## Native controls and command surfaces
 

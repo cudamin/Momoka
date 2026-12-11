@@ -16,7 +16,7 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 
 ## Upstream source comparison
 
-- For an upstream comparison, reproduction, or change that relies on upstream behavior, read the relevant official frontend or backend at the applicable tag or commit. Start with the [source map and comparison procedure](references/upstream-download.md) and follow imports and routes for the feature in scope. For Momoka-only defects with no upstream dependency, trace local callers and regression tests under [CLAUDE.md's source-first rule](../../../CLAUDE.md#参考与复刻先读源码).
+- For an upstream comparison, reproduction, or change that relies on upstream behavior, read the relevant official frontend or backend at the applicable tag or commit. Start with the [source map and comparison procedure](references/upstream-download.md) and follow imports and routes for the feature in scope. For Momoka-only defects with no upstream dependency, trace local callers and regression tests under [the source-first rule](../../../docs/rules/架构与代码规范.md#参考与复刻先读源码).
 - For a UI comparison, read the upstream component and its tests. For the season picker, use `src/components/dialog/SubscribeSeasonDialog.vue` and `SubscribeSeasonDialog.spec.ts`. Check defaults, disabled or empty states, per-item actions, labels, retry paths and conditional visibility alongside the request contract.
 - Record the revision, paths, relevant symbols and observed differences. If the source or applicable revision is unavailable, identify the comparison that remains unverified.
 - In a read-only review, report the differences and their impact. For an authorized implementation, update the affected local controls, view models and regression tests within Momoka's supported features and server versions. Trace downstream callers to the actual request and record intentional differences.
@@ -30,7 +30,7 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 
 ## 可用性与入口显隐
 
-遵循 [CLAUDE.md 的显隐规则](../../../CLAUDE.md#功能可用性与显隐)，实现与验证分别联读 [Shell 技能](../momoka-winui-shell/SKILL.md#capability-dependent-visibility)和[验证技能](../momoka-verification/SKILL.md#capability-dependent-visibility)。
+遵循 [显隐规则](../../../docs/rules/架构与代码规范.md#功能可用性与显隐)，实现与验证分别联读 [Shell 技能](../momoka-winui-shell/SKILL.md#capability-dependent-visibility)和[验证技能](../momoka-verification/SKILL.md#capability-dependent-visibility)。
 
 - 入口判断使用 `MoviePilotService.Available`：开关已开启，且当前配置在本进程成功连接。`Enabled`、历史连接时间和缓存令牌都不能单独作为可用证据；配置变化通过 `AvailabilityChanged` 撤销旧状态。
 - 核对搜索面板、主页订阅、侧栏「订阅」那一段（两条入口与那条分区标题同进同退，见 `ShellPage.Sidebar.cs` 的 `SyncSidebar`）、订阅管理、条目菜单及已打开的附属窗口。`ItemMenu.MoviePilotBlock` 在不可用时返回空组；`ShellPage.MoviePilot.cs` 收起窗口和对话框、退出不可用订阅页并清理前进/后退历史。新增入口须接入同一变化链，保留设置中的启用、连接配置和状态反馈。
@@ -119,4 +119,4 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 
 ## 交付
 
-按 [CLAUDE.md 的改动类型表](../../../CLAUDE.md#四道闸门与日常交付) 选择本轮验证与交付要求，具体命令见 [开发与验证](../../../docs/开发与验证.md)；订阅与入库功能的对外说明在 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)。报告实测、未覆盖与失败项；不把历史失败当成通过，不用改基线消除未经解决的红项。项目规则和入口从源码获取，避免在技能里固化当前版本号、测试数、真实账号或某次媒体路径。
+按 [验证与交付的改动分级表](../../../docs/rules/验证与交付.md#四道闸门与日常交付) 选择本轮验证与交付要求，具体命令见 [开发与验证](../../../docs/开发与验证.md)；订阅与入库功能的对外说明在 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)。报告实测、未覆盖与失败项；不把历史失败当成通过，不用改基线消除未经解决的红项。项目规则和入口从源码获取，避免在技能里固化当前版本号、测试数、真实账号或某次媒体路径。
