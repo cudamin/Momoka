@@ -201,3 +201,33 @@ function Assert-NativeManifest($manifest) {
     }
     return $native
 }
+
+function Assert-PublishProcessesStopped([string[]]$Executables) {
+    foreach ($running in @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue | Where-Object {
+        # 已退出或无线程的残留进程不会占用发布目录。
+        try { -not $_.HasExited -and @($_.Threads).Count -gt 0 } catch { $true }
+    })) {
+        if (-not $running.Path -or $Executables -contains $running.Path) {
+            throw '交付程序仍在运行或无法确认它的路径。等待占用释放后重新核对并发布；原发布目录尚未清理。'
+        }
+    }
+}
+
+function Enter-PublishLock([string]$Repository) {
+    # One lock for the regular publisher and candidate promotion in this checkout.
+    $canonical = [IO.Path]::GetFullPath($Repository).TrimEnd('\', '/').ToUpperInvariant()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $nameSuffix = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($canonical))).Replace('-', '') }
+    finally { $sha.Dispose() }
+
+    $mutex = [Threading.Mutex]::new($false, "Global\Momoka.Publish.$nameSuffix")
+    try {
+        try { $acquired = $mutex.WaitOne(0) }
+        catch [Threading.AbandonedMutexException] { $acquired = $true }
+        if (-not $acquired) { throw "本工作树已有发布或切换任务，等待其退出后再执行：$Repository" }
+        return $mutex
+    } catch {
+        $mutex.Dispose()
+        throw
+    }
+}

@@ -128,6 +128,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("统一交付级", "用户明确要求", "目标提交", "已纳入", "最终整合代码", "闸门 1", "闸门 2", "闸门 3"),
             ("交付即统一验证", "新增或扩展的相关测试在最终整合代码上的结果", "被阻断项的具体原因"),
             ("纯文档交付", "规则与技能", "文档验收", "混合批次"),
+            ("候选件验收", "候选目录", "-Exe", "原样切换", "快捷方式"),
             ("四闸全验", "发新版本", "升级依赖或分析器", "失败、跳过或未执行", "阻断"),
             ("四闸全验", "不含本次改动", "-UpdateBaseline", "不能当基线", "新增红禁止直接写入基线",
              "相对基线无新增红", "既有红逐条登记"),
@@ -171,7 +172,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
              "当前候选已包含修复时引用原记录", "当前候选版本复现时重开", "无结果、环境或上游问题可沿用仍适用的结论",
              "原因、触发条件或影响变化时重新排查", "重跑受影响检查", "必需检查失败、跳过或未执行仍阻断"),
             ("只关闭已合入 master", "目标提交", "必需检查全过", "交付产物已核对", "继续保留"),
-            ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "主树实际目录并核对快捷方式"),
+            ("合并后的代码必须重新验证", "分支报告只覆盖该分支", "原样切换到主树实际目录", "刷新并核对快捷方式"),
             ("仅关闭台账记录", "按用户令关闭，未经验证", "未经验证的关闭不算交付通过"),
         ),
         "依赖与分析器升级": (
@@ -438,6 +439,17 @@ def slug(heading: str) -> str:
 
 
 def validate(texts: dict[str, str]) -> None:
+    guide = re.search(r"(?ms)^### 候选件验收与正式目录切换\n(.*?)(?=^#{1,3} |\Z)", texts[DOC])
+    commands = re.findall(r"^& \./tools/(\S+\.ps1) (.+)$", guide[1] if guide else "", re.M)
+    required_steps = {"publish.ps1": "-OutputRoot $candidateOutput", "probe-gate.ps1": "-Exe $candidateExe",
+                      "selfcheck-diff.ps1": "-Exe $candidateExe", "promote-publish.ps1": "-CandidateRoot $candidateRoot",
+                      "shortcut.ps1": "-Exe"}
+    if [name for name, _ in commands if name in required_steps] != list(required_steps):
+        raise ValueError("candidate guide must build, verify, promote, then refresh the shortcut")
+    for name, arguments in commands:
+        if name in required_steps and (required_steps[name] not in arguments or
+                                       (name == "publish.ps1" and "-Shortcut" in arguments)):
+            raise ValueError(f"candidate guide points at the wrong output: {name}")
     for policy_file in POLICY_FILES:
         control = re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texts[policy_file])
         if control:
@@ -520,6 +532,13 @@ def self_test(texts: dict[str, str]) -> int:
         for owner, anchor in required_routes:
             old = f"{relpath(owner, dirname(name))}#{anchor}"
             must_reject(name, old, old.replace(Path(owner).name, "README.md"))
+
+    must_reject(DOC, "probe-gate.ps1 -Exe $candidateExe -Section library",
+                "probe-gate.ps1 -Section library")
+    must_reject(DOC, "publish.ps1 -OutputRoot $candidateOutput -NoArchive",
+                "publish.ps1 -OutputRoot $candidateOutput -NoArchive -Shortcut")
+    must_reject(DOC, "promote-publish.ps1 -CandidateRoot $candidateRoot",
+                "publish.ps1 -Shortcut")
 
     # Coverage in an individual matrix cell can change as new evidence arrives.
     matrix = texts[MATRIX]

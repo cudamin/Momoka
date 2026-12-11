@@ -153,23 +153,13 @@ Check ($code -eq 0 -and $capturedShortcut.Name -eq 'Momoka-test' -and $capturedS
 $code = Invoke-Fixture 'shortcut-name-rejects-path' $packageDriver @('-Shortcut','-ShortcutName','bad/name')
 Check ($code -ne 0) 'shortcut name rejects path separators'
 
-# 执行实际发布占用守卫，只替换进程枚举边界，不启动或结束进程。
-$publishSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'publish.ps1'))
-$publishAst = [Management.Automation.Language.Parser]::ParseInput($publishSource, [ref]$tokens, [ref]$errors)
-if ($errors.Count) { throw 'Publish source does not parse.' }
-$guards = @($publishAst.FindAll({ param($node)
-    $node -is [Management.Automation.Language.IfStatementAst] -and
-    $node.Extent.Text.StartsWith('if (-not $SkipPublish) {') -and
-    $node.Extent.Text.Contains("Get-Process -Name 'Momoka'")
-}, $false))
-if ($guards.Count -ne 1) { throw 'Publish process guard boundary changed.' }
-$processGuard = [scriptblock]::Create($guards[0].Extent.Text)
+# 执行实际占用守卫，只替换进程枚举边界。
+. (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
 function Check-PublishProcessGuard([string]$Name, [object]$Candidate, [bool]$Blocked) {
-    $SkipPublish = $false
     $publishRoot = Join-Path $packageRoot 'artifacts/publish/win-x64'
     function Get-Process { param([string]$Name, [string]$ErrorAction) $Candidate }
     $rejected = $false
-    try { & $processGuard } catch { $rejected = $true }
+    try { Assert-PublishProcessesStopped (Join-Path $publishRoot 'Momoka.exe') } catch { $rejected = $true }
     Check ($rejected -eq $Blocked) $Name
 }
 $targetExe = Join-Path $packageRoot 'artifacts/publish/win-x64/Momoka.exe'
@@ -184,6 +174,107 @@ Check-PublishProcessGuard 'unreadable process status still blocks publishing' $u
 $unknownThreads = [pscustomobject]@{ HasExited=$false; Path=$targetExe }
 $unknownThreads | Add-Member -MemberType ScriptProperty -Name Threads -Value { throw 'anonymous thread read failure' }
 Check-PublishProcessGuard 'unreadable thread inventory still blocks publishing' $unknownThreads $true
+
+# Run the actual promotion and full publish verifier on a pinned synthetic package.
+. (Join-Path $PSScriptRoot 'mpv-payload-fixture.ps1')
+$publishFixture = New-MpvPayloadFixture $repo (Join-Path $run 'promotion')
+$fixtureTools = Join-Path $publishFixture.repository 'tools'
+[IO.Directory]::CreateDirectory($fixtureTools) | Out-Null
+foreach ($file in @('promote-publish.ps1', 'verify-publish.ps1', 'verify-mpv-payload.ps1',
+        'mpv-payload-common.ps1', 'mpv-payload-dependencies.ps1', 'mpv-nuget-content-hash.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $fixtureTools
+}
+
+$candidateRelative = 'artifacts/candidates/fixture candidate/publish/win-x64'
+$candidate = Join-Path $publishFixture.repository $candidateRelative
+$official = Join-Path $publishFixture.repository 'artifacts/publish/win-x64'
+[IO.Directory]::CreateDirectory((Split-Path -Parent $candidate)) | Out-Null
+[IO.Directory]::Move($publishFixture.publish, $candidate)
+$mainExe = Join-Path $candidate 'Momoka.exe'
+$oldMarker = Join-Path $official 'old-publish.txt'
+Save $oldMarker 'old publish bytes'
+$promoteScript = Join-Path $fixtureTools 'promote-publish.ps1'
+
+function Snapshot-Files([string]$Directory) {
+    foreach ($file in @(Get-PlainFiles $Directory -Recurse | Sort-Object FullName)) {
+        $relative = $file.FullName.Substring($Directory.Length + 1)
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        Write-Output "$relative $hash"
+    }
+}
+function Keeps-OldPublish {
+    return (Test-Path -LiteralPath $oldMarker -PathType Leaf) -and
+        ([IO.File]::ReadAllText($oldMarker) -ceq 'old publish bytes') -and
+        @(Get-ChildItem -LiteralPath (Split-Path -Parent $official) -Filter 'win-x64.previous-*').Count -eq 0
+}
+$beforePromotion = @(Snapshot-Files $candidate)
+$code = Invoke-Fixture 'promote-outside' $promoteScript @('-CandidateRoot', $official)
+Check ($code -ne 0 -and (Keeps-OldPublish)) 'candidate outside the allowed root preserves the published directory'
+$code = Invoke-Fixture 'promote-wrong-shape' $promoteScript @('-CandidateRoot', (Split-Path -Parent $candidate))
+Check ($code -ne 0 -and (Keeps-OldPublish)) 'incomplete candidate path preserves the published directory'
+
+$redirect = Join-Path $publishFixture.repository 'artifacts/candidates/redirect'
+$fixtureSourceParent = Split-Path -Parent (Split-Path -Parent $candidate)
+New-Item -ItemType Junction -Path $redirect -Target $fixtureSourceParent | Out-Null
+try {
+    $code = Invoke-Fixture 'promote-junction' $promoteScript @('-CandidateRoot', (Join-Path $redirect 'publish/win-x64'))
+    Check ($code -ne 0 -and (Keeps-OldPublish)) 'candidate directory junction is refused without writing through it'
+} finally { [IO.Directory]::Delete($redirect) }
+
+$desktopMarker = Join-Path $candidate 'desktop-preview.json'
+Save $desktopMarker '{"desktopPreview":true}'
+try {
+    $code = Invoke-Fixture 'promote-reject-preview' $promoteScript @('-CandidateRoot', $candidate)
+    Check ($code -ne 0 -and (Keeps-OldPublish)) 'complete verifier rejects a desktop preview and preserves the old output'
+} finally { Remove-Item -LiteralPath $desktopMarker }
+
+$hostfxr = Join-Path $candidate 'hostfxr.dll'
+$hideHost = Join-Path (Split-Path -Parent $candidate) 'fixture-hostfxr.dll'
+[IO.File]::Move($hostfxr, $hideHost)
+try {
+    $code = Invoke-Fixture 'promote-missing-runtime' $promoteScript @('-CandidateRoot', $candidate)
+    Check ($code -ne 0 -and (Keeps-OldPublish)) 'promotion requires the complete self-contained runtime'
+} finally { [IO.File]::Move($hideHost, $hostfxr) }
+
+$held = Enter-PublishLock $publishFixture.repository
+try {
+    $code = Invoke-Fixture 'promote-lock' $promoteScript @('-CandidateRoot', $candidate)
+    Check ($code -ne 0 -and (Keeps-OldPublish)) 'another publish task owns the promotion lock'
+} finally {
+    $held.ReleaseMutex()
+    $held.Dispose()
+}
+$held = Enter-PublishLock $packageRoot
+try {
+    $code = Invoke-Fixture 'ordinary-publish-lock' $packageDriver
+    Check ($code -ne 0) 'ordinary publisher observes the same checkout lock'
+} finally {
+    $held.ReleaseMutex()
+    $held.Dispose()
+}
+
+# Windows allows reading this marker but refuses the directory rename until the handle closes.
+$handle = [IO.File]::Open($mainExe, 'Open', 'Read', 'Read')
+try {
+    $code = Invoke-Fixture 'promote-rollback' $promoteScript @('-CandidateRoot', $candidate, '-Verbose')
+    $log = [IO.File]::ReadAllText((Join-Path $run 'promote-rollback.log'))
+    Check ($code -ne 0 -and (Keeps-OldPublish) -and $log.Contains('已恢复旧发布件') -and
+        (Test-Path -LiteralPath $mainExe -PathType Leaf)) 'blocked candidate rename restores old output and keeps candidate'
+} finally { $handle.Dispose() }
+
+$otherBackup = Join-Path (Split-Path -Parent $official) 'win-x64.previous-existing'
+Save (Join-Path $otherBackup 'sentinel.txt') 'prior recovery files'
+Push-Location -LiteralPath $publishFixture.repository
+try {
+    $code = Invoke-Fixture 'promote-success' $promoteScript @('-CandidateRoot', $candidateRelative)
+} finally { Pop-Location }
+$promoted = Test-Path -LiteralPath (Join-Path $official 'Momoka.exe') -PathType Leaf
+$afterPromotion = if ($promoted) { @(Snapshot-Files $official) } else { @() }
+Check ($code -eq 0 -and $promoted -and (($beforePromotion -join [char]10) -ceq ($afterPromotion -join [char]10))) 'promotion installs the exact verified bytes'
+Check ($code -eq 0 -and (-not (Test-Path -LiteralPath $candidate)) -and
+    (-not (Test-Path -LiteralPath $oldMarker)) -and
+    ([IO.File]::ReadAllText((Join-Path $otherBackup 'sentinel.txt')) -ceq 'prior recovery files') -and
+    @(Get-ChildItem -LiteralPath (Split-Path -Parent $official) -Filter 'win-x64.previous-*').Count -eq 1) 'successful promotion consumes the candidate and clears only its own rollback directory'
 
 [IO.File]::WriteAllText((Join-Path $run 'results.json'), ($results.ToArray() | ConvertTo-Json) + "`n", $utf8)
 $failed = @($results | Where-Object { -not $_.passed }).Count

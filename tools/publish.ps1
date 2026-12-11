@@ -161,239 +161,236 @@ $msixPath = if ($Store) {
 }
 $stageRoot = Join-Path $outputRootResolved "msix-stage\$Runtime"
 
-if (-not $SkipPublish) {
-    $targetExe = Join-Path $publishRoot 'Momoka.exe'
-    # 已退出但内核进程对象还没被回收的残留不挡发布（2026-11-16：无窗口、无线程的崩溃残影
-    # 让发布一直误判“仍在运行”）。真正活着的进程照旧拦下。
-    foreach ($running in @(Get-Process -Name 'Momoka' -ErrorAction SilentlyContinue | Where-Object {
-        try { -not $_.HasExited -and @($_.Threads).Count -gt 0 } catch { $true }
-    })) {
-        if (-not $running.Path -or [string]::Equals($running.Path, $targetExe, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw '交付程序仍在运行或无法确认它的路径。等待占用释放后重新核对并发布；原发布目录尚未清理。'
-        }
-    }
-}
-
-# Resolve-Path keeps a junction's logical name. Validate all outputs before creating/removing
-# anything, including archives, so none of the writes can traverse an output ancestor link.
 . (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
-$outputBoundary = $outputRootResolved.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
-foreach ($outputPath in @($publishRoot, $stageRoot, $zipPath, $msixPath)) {
-    if (-not ([IO.Path]::GetFullPath($outputPath)).StartsWith($outputBoundary, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "拒绝操作输出目录之外的路径：$outputPath"
-    }
-    Assert-PlainPath $outputPath
-}
-# 只有真要重新发布的时候才清 publish；-SkipPublish 那一趟连碰都不碰它。理由是文件锁：程序正开着的时候
-# 它自己那些 dll（clrjit.dll 第一个）删不掉，于是整个脚本在第一步就死 —— 而「程序开着」恰恰是想单独打个
-# 包给人装的时候最常见的状态。msix-stage 照旧每次重建，它没人占着。
-$toClean = @($stageRoot)
-if (-not $SkipPublish) { $toClean += $publishRoot }
-foreach ($path in $toClean) {
-    if (Test-Path -LiteralPath $path) {
-        # Finish all directory preflights before clearing even the first output.
-        $null = @(Get-PlainFiles $path -Recurse)
-    }
-}
-New-Item -ItemType Directory -Path $outputRootResolved -Force | Out-Null
-foreach ($path in $toClean) {
-    if (Test-Path -LiteralPath $path) {
-        Assert-PlainPath $path
-        Remove-Item -LiteralPath $path -Recurse -Force
-    }
-}
-# 上一次的压缩包一律删掉，-NoArchive 也删：一个跟刚发布的目录对不上的 zip 比没有 zip 更坏。
-if (Test-Path -LiteralPath $zipPath -PathType Leaf) { Remove-Item -LiteralPath $zipPath -Force }
-
-# .msix 是另一回事，2026-09-06 改的：从前它跟 zip 一起被无条件删掉，于是「打一次包 → 再跑一遍闸门」
-# 这个再普通不过的次序会把刚交出去的安装包悄悄弄没 —— 真发生过一次，用户拿着路径去装，文件已经不在了。
-# 现在只有这一趟真的要重打包（-Msix）时才删。留着的那一份可能对不上刚发布的目录，所以留就要说一声：
-# 版本号一样而内容更旧的安装包，比没有安装包更坏，这一句就是防它。
-if ($Msix) {
-    if (Test-Path -LiteralPath $msixPath -PathType Leaf) { Remove-Item -LiteralPath $msixPath -Force }
-} elseif (Test-Path -LiteralPath $msixPath -PathType Leaf) {
-    Write-Warning "留着上一次的安装包没动：$msixPath —— 它是更早那次构建的，别拿它当刚发布的这一份。要重打包加 -Msix -Sign。"
-}
-
-$selfContained = -not $FrameworkDependent
-$publishArgs = @(
-    'publish', $project,
-    '-c', $Configuration,
-    '-r', $Runtime,
-    '--self-contained', ($selfContained.ToString().ToLowerInvariant()),
-    '-p:Platform=x64',
-    ('-p:WindowsAppSDKSelfContained=' + $selfContained.ToString().ToLowerInvariant()),
-    '-p:PublishSingleFile=false',
-    '-p:PublishReadyToRun=false',
-    '-p:DebugSymbols=false',
-    '-p:DebugType=None',
-    '-o', $publishRoot
-)
-
-if ($SkipPublish) {
-    if (-not (Test-Path -LiteralPath (Join-Path $publishRoot 'Momoka.exe') -PathType Leaf)) {
-        throw "给了 -SkipPublish，但 $publishRoot 里没有 Momoka.exe。先跑一次不带这个开关的发布。"
-    }
-    Write-Output "跳过发布，拿 $publishRoot 里现成的那一份（它可能不是刚构建的，见 -SkipPublish 的说明）。"
-} else {
-    Write-Output ("发布 {0} ({1}, {2})..." -f $project, $Runtime, ($(if ($selfContained) { '自包含' } else { '框架依赖' })))
-    & $dotnet @publishArgs
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCODE。" }
-}
-
-$verification = @{ PublishRoot = $publishRoot; RepositoryRoot = $repo; SelfContained = $selfContained }
-if ($DesktopPreview) {
-    # 显式标记，即使后来补上 DLL，正式验证和安装包仍拒绝复用本地体验件。
-    $previewMetadata = [ordered]@{ schemaVersion = 1; desktopPreview = $true; playbackVerified = $false;
-        omittedLibMpv = -not (Test-Path -LiteralPath (Join-Path $publishRoot 'libmpv-2.dll') -PathType Leaf) }
-    [IO.File]::WriteAllText((Join-Path $publishRoot 'desktop-preview.json'),
-        ($previewMetadata | ConvertTo-Json).Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
-    $verification.DesktopPreview = $true
-}
-& $verify @verification
-if ($LASTEXITCODE -ne 0) { throw '发布验证失败。' }
-
-if ($NoArchive) {
-    Write-Output '按 -NoArchive 跳过打包。'
-} else {
-    Compress-Archive -Path (Join-Path $publishRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
-    Write-Output "ZIP 已生成：$zipPath"
-}
-
-if ($Shortcut) {
-    & $shortcutScript -Exe (Join-Path $publishRoot 'Momoka.exe') -Name $ShortcutName
-}
-
-if ($Msix) {
-    # 打包走 WinApp CLI，不走 makeappx。
-    #
-    # 从前这里找的是 Windows SDK 里的 makeappx.exe —— 而**这台机器上根本没装 Windows SDK**，所以
-    # `-Msix` 一直只会抛「找不到 makeappx.exe」，这也就是「打包成 MSIX」这件活一直欠着的实际原因。
-    # `winapp package` 自己把布局、PRI、打包、签名四件事做完（winui-packaging 那份技能的 Quick
-    # Reference 就是这么写的），不需要 SDK，所以这条路在这台机器上是通的。
-    $winapp = Get-Command winapp -ErrorAction SilentlyContinue
-    if (-not $winapp) {
-        throw '请求了 -Msix，但 PATH 上没有 winapp（WinApp CLI 0.6+）。装它见 winui-setup 那份技能；这台机器上没有 Windows SDK，所以没有第二条路。'
+$publishLock = Enter-PublishLock $repo
+try {
+    if (-not $SkipPublish) {
+        Assert-PublishProcessesStopped (Join-Path $publishRoot 'Momoka.exe')
     }
 
-    # winapp 0.7.0 起会把「vX.Y.Z is available. To update, visit …」写到 stderr。本脚本开头是
-    # $ErrorActionPreference = 'Stop'，PowerShell 5.1 会把 native 命令的 stderr 变成终止错误 ——
-    # 打包其实成功（退出码 0、包也生成了），脚本却停在那一行更新提示上，报出来的还不是真因。
-    # native 工具的成败只认退出码，所以这三处调用统一摘出 Stop 的作用范围。
-    function Invoke-WinApp {
-        param([string[]]$Arguments)
-        $previous = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        try { & $winapp.Path @Arguments } finally { $ErrorActionPreference = $previous }
-    }
-
-    New-Item -ItemType Directory -Path (Join-Path $stageRoot 'Assets') -Force | Out-Null
-    Copy-Item -Path (Join-Path $publishRoot '*') -Destination $stageRoot -Recurse -Force
-
-    # MSIX logos must be PNG. Convert the repository ICO at packaging time so no generated binary
-    # has to be checked in.
-    Add-Type -AssemblyName System.Drawing
-    $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $repo 'app.ico'))
-    $iconBitmap = $icon.ToBitmap()
-    try {
-        foreach ($asset in @(@('StoreLogo.png', 50), @('Square44x44Logo.png', 44), @('Square150x150Logo.png', 150))) {
-            $bitmap = New-Object -TypeName System.Drawing.Bitmap -ArgumentList ([int]$asset[1]), ([int]$asset[1])
-            try {
-                $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-                try {
-                    $graphics.Clear([System.Drawing.Color]::Transparent)
-                    $graphics.DrawImage($iconBitmap, 0, 0, $asset[1], $asset[1])
-                    $bitmap.Save((Join-Path $stageRoot "Assets\$($asset[0])"), [System.Drawing.Imaging.ImageFormat]::Png)
-                } finally { $graphics.Dispose() }
-            } finally { $bitmap.Dispose() }
+    # Resolve-Path keeps a junction's logical name. Validate all outputs before creating/removing
+    # anything, including archives, so none of the writes can traverse an output ancestor link.
+    $outputBoundary = $outputRootResolved.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    foreach ($outputPath in @($publishRoot, $stageRoot, $zipPath, $msixPath)) {
+        if (-not ([IO.Path]::GetFullPath($outputPath)).StartsWith($outputBoundary, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "拒绝操作输出目录之外的路径：$outputPath"
         }
-    } finally {
-        $iconBitmap.Dispose()
-        $icon.Dispose()
+        Assert-PlainPath $outputPath
     }
-
-    # 清单从仓库里那一份来，不再在这个脚本里写第二遍。它是包身份唯一的出处，`winapp cert generate
-    # --manifest` 也是从它读 Publisher 的；版本号则相反 —— 它在 Directory.Build.props 里，下面按那一份
-    # 改写清单里的占位值，好让程序集和包不会各报一个版本。
-    $manifestSource = Join-Path $repo 'src\Momoka.Shell\Package.appxmanifest'
-    if (-not (Test-Path -LiteralPath $manifestSource -PathType Leaf)) {
-        throw "找不到 $manifestSource。它是包身份唯一的出处，winui-packaging 那条「不要删掉 Package.appxmanifest」说的就是它。"
-    }
-    # -Encoding UTF8 不能省：这个脚本跑在 Windows PowerShell 5.1 上，Get-Content -Raw 对没有 BOM 的文件
-    # 按 ANSI 代码页读，于是清单里的中文进来就是乱码，写进包里的显示名和说明也跟着乱。
-    $manifestXml = [xml](Get-Content -LiteralPath $manifestSource -Raw -Encoding UTF8)
-    $manifestXml.Package.Identity.Version = $packageVersion
-
-    # 上架包把身份换成 Partner Center 预留的那一组。这是**唯一**允许改写清单身份的地方，值只写在
-    # tools\store-identity.json 一个文件里 —— 商店那边改了预留就同步那一份，不在脚本里写第二遍。
-    # 其余字段（能力、目标设备、图标、语言）两边共用，不复制第二份清单，免得改了这边忘了那边。
-    if ($Store) {
-        $storeIdentityPath = Join-Path $PSScriptRoot 'store-identity.json'
-        if (-not (Test-Path -LiteralPath $storeIdentityPath -PathType Leaf)) {
-            throw "请求了 -Store，但找不到 $storeIdentityPath。里面是 Partner Center「查看产品标识」那几行。"
+    # 只有真要重新发布的时候才清 publish；-SkipPublish 那一趟连碰都不碰它。理由是文件锁：程序正开着的时候
+    # 它自己那些 dll（clrjit.dll 第一个）删不掉，于是整个脚本在第一步就死 —— 而「程序开着」恰恰是想单独打个
+    # 包给人装的时候最常见的状态。msix-stage 照旧每次重建，它没人占着。
+    $toClean = @($stageRoot)
+    if (-not $SkipPublish) { $toClean += $publishRoot }
+    foreach ($path in $toClean) {
+        if (Test-Path -LiteralPath $path) {
+            # Finish all directory preflights before clearing even the first output.
+            $null = @(Get-PlainFiles $path -Recurse)
         }
-        $storeIdentity = Get-Content -LiteralPath $storeIdentityPath -Raw -Encoding UTF8 | ConvertFrom-Json
-        foreach ($field in @('identityName', 'publisher', 'publisherDisplayName')) {
-            if ([string]::IsNullOrWhiteSpace($storeIdentity.$field)) { throw "store-identity.json 缺字段：$field" }
+    }
+    New-Item -ItemType Directory -Path $outputRootResolved -Force | Out-Null
+    foreach ($path in $toClean) {
+        if (Test-Path -LiteralPath $path) {
+            Assert-PlainPath $path
+            Remove-Item -LiteralPath $path -Recurse -Force
         }
-        $manifestXml.Package.Identity.Name = $storeIdentity.identityName
-        $manifestXml.Package.Identity.Publisher = $storeIdentity.publisher
-        $manifestXml.Package.Properties.PublisherDisplayName = $storeIdentity.publisherDisplayName
+    }
+    # 上一次的压缩包一律删掉，-NoArchive 也删：一个跟刚发布的目录对不上的 zip 比没有 zip 更坏。
+    if (Test-Path -LiteralPath $zipPath -PathType Leaf) { Remove-Item -LiteralPath $zipPath -Force }
+
+    # .msix 是另一回事，2026-09-06 改的：从前它跟 zip 一起被无条件删掉，于是「打一次包 → 再跑一遍闸门」
+    # 这个再普通不过的次序会把刚交出去的安装包悄悄弄没 —— 真发生过一次，用户拿着路径去装，文件已经不在了。
+    # 现在只有这一趟真的要重打包（-Msix）时才删。留着的那一份可能对不上刚发布的目录，所以留就要说一声：
+    # 版本号一样而内容更旧的安装包，比没有安装包更坏，这一句就是防它。
+    if ($Msix) {
+        if (Test-Path -LiteralPath $msixPath -PathType Leaf) { Remove-Item -LiteralPath $msixPath -Force }
+    } elseif (Test-Path -LiteralPath $msixPath -PathType Leaf) {
+        Write-Warning "留着上一次的安装包没动：$msixPath —— 它是更早那次构建的，别拿它当刚发布的这一份。要重打包加 -Msix -Sign。"
     }
 
-    $manifestPath = Join-Path $stageRoot 'AppxManifest.xml'
-    $manifestXml.Save($manifestPath)
+    $selfContained = -not $FrameworkDependent
+    $publishArgs = @(
+        'publish', $project,
+        '-c', $Configuration,
+        '-r', $Runtime,
+        '--self-contained', ($selfContained.ToString().ToLowerInvariant()),
+        '-p:Platform=x64',
+        ('-p:WindowsAppSDKSelfContained=' + $selfContained.ToString().ToLowerInvariant()),
+        '-p:PublishSingleFile=false',
+        '-p:PublishReadyToRun=false',
+        '-p:DebugSymbols=false',
+        '-p:DebugType=None',
+        '-o', $publishRoot
+    )
 
-    # 证书先备好，好让打包那一步顺手签名（技能里那条「宁可 package --cert，不要 package 完再 sign」）。
-    $cert = $null
-    if ($Sign) {
-        $cert = $CertPath
-        if ([string]::IsNullOrWhiteSpace($cert)) {
-            # 自签证书放进 artifacts，跟别的生成物一起 —— 它带私钥，不该进仓库（artifacts 已被忽略）。
-            # --if-exists skip 让重复发布不至于每次换一张新证书：换了的话上次信任过的那张就白信任了。
-            $cert = Join-Path $outputRootResolved 'devcert.pfx'
-            Invoke-WinApp @('cert', 'generate', '--manifest', $manifestPath, '--output', $cert, '--if-exists', 'skip', '--quiet')
-            if ($LASTEXITCODE -ne 0) { throw "winapp cert generate 失败，退出码 $LASTEXITCODE。" }
+    if ($SkipPublish) {
+        if (-not (Test-Path -LiteralPath (Join-Path $publishRoot 'Momoka.exe') -PathType Leaf)) {
+            throw "给了 -SkipPublish，但 $publishRoot 里没有 Momoka.exe。先跑一次不带这个开关的发布。"
         }
-        if (-not (Test-Path -LiteralPath $cert -PathType Leaf)) { throw "找不到证书：$cert" }
-    }
-
-    # --skip-pri 是必须的，不是省一步。发布目录里那个 Momoka.pri 已经把框架那三份并进来了（见
-    # verify-publish.ps1 里那一大段），让 winapp 再生成一遍会盖掉它、并出一个 103 KB 的版本 —— 装出来的
-    # 程序一启动就死在 App.xaml。
-    $packArgs = @('package', $stageRoot, '--manifest', $manifestPath, '--output', $msixPath, '--skip-pri')
-    if ($Store) {
-        # 显式写死 --no-sign，不靠「项目没配签名」这个默认。将来谁给项目加了签名配置，上架包会悄悄
-        # 变成自签包，而商店那边只会报一个难查的身份/签名不匹配。
-        $packArgs += '--no-sign'
-    }
-    if ($cert) {
-        $packArgs += @('--cert', $cert, '--cert-password', $CertPassword)
-    }
-    Invoke-WinApp $packArgs
-    if ($LASTEXITCODE -ne 0) { throw "winapp package 失败，退出码 $LASTEXITCODE。" }
-
-    if ($Store) {
-        Write-Output "上架包已生成（未签名）：$msixPath"
-        Write-Output "包身份：$($storeIdentity.identityName) ／ $($storeIdentity.publisher)"
-        Write-Output '未签名是故意的：商店收未签名的包，由 Partner Center 用预留身份的证书重签。'
-        Write-Output '下一步只能你来：Partner Center → 产品版本 → 包 → 上传这个 .msix。'
-    } elseif (-not $cert) {
-        Write-Output "MSIX 已生成（未签名）：$msixPath"
-        Write-Output '未签名的包装不上。加 -Sign 让脚本自签，或者用 -CertPath 指一张真证书。'
+        Write-Output "跳过发布，拿 $publishRoot 里现成的那一份（它可能不是刚构建的，见 -SkipPublish 的说明）。"
     } else {
-        if (-not [string]::IsNullOrWhiteSpace($Timestamp)) {
-            Invoke-WinApp @('sign', $msixPath, $cert, '--password', $CertPassword, '--timestamp', $Timestamp)
-            if ($LASTEXITCODE -ne 0) { throw "winapp sign（加时间戳）失败，退出码 $LASTEXITCODE。" }
-        }
-        Write-Output "MSIX 已生成并签名：$msixPath"
-        Write-Output "证书：$cert"
-        if ([string]::IsNullOrWhiteSpace($Timestamp)) {
-            Write-Output '没有加时间戳，所以这张签名会随证书一起过期 —— 交出去的版本请传 -Timestamp。'
-        }
-        Write-Output ''
-        Write-Output '还差一步，而且只有你能做（要管理员权限的终端），一台机器只用做一次：'
-        Write-Output "    winapp cert install `"$cert`""
-        Write-Output '信任之后双击那个 .msix 就能装。'
+        Write-Output ("发布 {0} ({1}, {2})..." -f $project, $Runtime, ($(if ($selfContained) { '自包含' } else { '框架依赖' })))
+        & $dotnet @publishArgs
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败，退出码 $LASTEXITCODE。" }
     }
+
+    $verification = @{ PublishRoot = $publishRoot; RepositoryRoot = $repo; SelfContained = $selfContained }
+    if ($DesktopPreview) {
+        # 显式标记，即使后来补上 DLL，正式验证和安装包仍拒绝复用本地体验件。
+        $previewMetadata = [ordered]@{ schemaVersion = 1; desktopPreview = $true; playbackVerified = $false;
+            omittedLibMpv = -not (Test-Path -LiteralPath (Join-Path $publishRoot 'libmpv-2.dll') -PathType Leaf) }
+        [IO.File]::WriteAllText((Join-Path $publishRoot 'desktop-preview.json'),
+            ($previewMetadata | ConvertTo-Json).Replace("`r`n", "`n") + "`n", [Text.UTF8Encoding]::new($false))
+        $verification.DesktopPreview = $true
+    }
+    & $verify @verification
+    if ($LASTEXITCODE -ne 0) { throw '发布验证失败。' }
+
+    if ($NoArchive) {
+        Write-Output '按 -NoArchive 跳过打包。'
+    } else {
+        Compress-Archive -Path (Join-Path $publishRoot '*') -DestinationPath $zipPath -CompressionLevel Optimal
+        Write-Output "ZIP 已生成：$zipPath"
+    }
+
+    if ($Shortcut) {
+        & $shortcutScript -Exe (Join-Path $publishRoot 'Momoka.exe') -Name $ShortcutName
+    }
+
+    if ($Msix) {
+        # 打包走 WinApp CLI，不走 makeappx。
+        #
+        # 从前这里找的是 Windows SDK 里的 makeappx.exe —— 而**这台机器上根本没装 Windows SDK**，所以
+        # `-Msix` 一直只会抛「找不到 makeappx.exe」，这也就是「打包成 MSIX」这件活一直欠着的实际原因。
+        # `winapp package` 自己把布局、PRI、打包、签名四件事做完（winui-packaging 那份技能的 Quick
+        # Reference 就是这么写的），不需要 SDK，所以这条路在这台机器上是通的。
+        $winapp = Get-Command winapp -ErrorAction SilentlyContinue
+        if (-not $winapp) {
+            throw '请求了 -Msix，但 PATH 上没有 winapp（WinApp CLI 0.6+）。装它见 winui-setup 那份技能；这台机器上没有 Windows SDK，所以没有第二条路。'
+        }
+
+        # winapp 0.7.0 起会把「vX.Y.Z is available. To update, visit …」写到 stderr。本脚本开头是
+        # $ErrorActionPreference = 'Stop'，PowerShell 5.1 会把 native 命令的 stderr 变成终止错误 ——
+        # 打包其实成功（退出码 0、包也生成了），脚本却停在那一行更新提示上，报出来的还不是真因。
+        # native 工具的成败只认退出码，所以这三处调用统一摘出 Stop 的作用范围。
+        function Invoke-WinApp {
+            param([string[]]$Arguments)
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try { & $winapp.Path @Arguments } finally { $ErrorActionPreference = $previous }
+        }
+
+        New-Item -ItemType Directory -Path (Join-Path $stageRoot 'Assets') -Force | Out-Null
+        Copy-Item -Path (Join-Path $publishRoot '*') -Destination $stageRoot -Recurse -Force
+
+        # MSIX logos must be PNG. Convert the repository ICO at packaging time so no generated binary
+        # has to be checked in.
+        Add-Type -AssemblyName System.Drawing
+        $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Join-Path $repo 'app.ico'))
+        $iconBitmap = $icon.ToBitmap()
+        try {
+            foreach ($asset in @(@('StoreLogo.png', 50), @('Square44x44Logo.png', 44), @('Square150x150Logo.png', 150))) {
+                $bitmap = New-Object -TypeName System.Drawing.Bitmap -ArgumentList ([int]$asset[1]), ([int]$asset[1])
+                try {
+                    $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+                    try {
+                        $graphics.Clear([System.Drawing.Color]::Transparent)
+                        $graphics.DrawImage($iconBitmap, 0, 0, $asset[1], $asset[1])
+                        $bitmap.Save((Join-Path $stageRoot "Assets\$($asset[0])"), [System.Drawing.Imaging.ImageFormat]::Png)
+                    } finally { $graphics.Dispose() }
+                } finally { $bitmap.Dispose() }
+            }
+        } finally {
+            $iconBitmap.Dispose()
+            $icon.Dispose()
+        }
+
+        # 清单从仓库里那一份来，不再在这个脚本里写第二遍。它是包身份唯一的出处，`winapp cert generate
+        # --manifest` 也是从它读 Publisher 的；版本号则相反 —— 它在 Directory.Build.props 里，下面按那一份
+        # 改写清单里的占位值，好让程序集和包不会各报一个版本。
+        $manifestSource = Join-Path $repo 'src\Momoka.Shell\Package.appxmanifest'
+        if (-not (Test-Path -LiteralPath $manifestSource -PathType Leaf)) {
+            throw "找不到 $manifestSource。它是包身份唯一的出处，winui-packaging 那条「不要删掉 Package.appxmanifest」说的就是它。"
+        }
+        # -Encoding UTF8 不能省：这个脚本跑在 Windows PowerShell 5.1 上，Get-Content -Raw 对没有 BOM 的文件
+        # 按 ANSI 代码页读，于是清单里的中文进来就是乱码，写进包里的显示名和说明也跟着乱。
+        $manifestXml = [xml](Get-Content -LiteralPath $manifestSource -Raw -Encoding UTF8)
+        $manifestXml.Package.Identity.Version = $packageVersion
+
+        # 上架包把身份换成 Partner Center 预留的那一组。这是**唯一**允许改写清单身份的地方，值只写在
+        # tools\store-identity.json 一个文件里 —— 商店那边改了预留就同步那一份，不在脚本里写第二遍。
+        # 其余字段（能力、目标设备、图标、语言）两边共用，不复制第二份清单，免得改了这边忘了那边。
+        if ($Store) {
+            $storeIdentityPath = Join-Path $PSScriptRoot 'store-identity.json'
+            if (-not (Test-Path -LiteralPath $storeIdentityPath -PathType Leaf)) {
+                throw "请求了 -Store，但找不到 $storeIdentityPath。里面是 Partner Center「查看产品标识」那几行。"
+            }
+            $storeIdentity = Get-Content -LiteralPath $storeIdentityPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            foreach ($field in @('identityName', 'publisher', 'publisherDisplayName')) {
+                if ([string]::IsNullOrWhiteSpace($storeIdentity.$field)) { throw "store-identity.json 缺字段：$field" }
+            }
+            $manifestXml.Package.Identity.Name = $storeIdentity.identityName
+            $manifestXml.Package.Identity.Publisher = $storeIdentity.publisher
+            $manifestXml.Package.Properties.PublisherDisplayName = $storeIdentity.publisherDisplayName
+        }
+
+        $manifestPath = Join-Path $stageRoot 'AppxManifest.xml'
+        $manifestXml.Save($manifestPath)
+
+        # 证书先备好，好让打包那一步顺手签名（技能里那条「宁可 package --cert，不要 package 完再 sign」）。
+        $cert = $null
+        if ($Sign) {
+            $cert = $CertPath
+            if ([string]::IsNullOrWhiteSpace($cert)) {
+                # 自签证书放进 artifacts，跟别的生成物一起 —— 它带私钥，不该进仓库（artifacts 已被忽略）。
+                # --if-exists skip 让重复发布不至于每次换一张新证书：换了的话上次信任过的那张就白信任了。
+                $cert = Join-Path $outputRootResolved 'devcert.pfx'
+                Invoke-WinApp @('cert', 'generate', '--manifest', $manifestPath, '--output', $cert, '--if-exists', 'skip', '--quiet')
+                if ($LASTEXITCODE -ne 0) { throw "winapp cert generate 失败，退出码 $LASTEXITCODE。" }
+            }
+            if (-not (Test-Path -LiteralPath $cert -PathType Leaf)) { throw "找不到证书：$cert" }
+        }
+
+        # --skip-pri 是必须的，不是省一步。发布目录里那个 Momoka.pri 已经把框架那三份并进来了（见
+        # verify-publish.ps1 里那一大段），让 winapp 再生成一遍会盖掉它、并出一个 103 KB 的版本 —— 装出来的
+        # 程序一启动就死在 App.xaml。
+        $packArgs = @('package', $stageRoot, '--manifest', $manifestPath, '--output', $msixPath, '--skip-pri')
+        if ($Store) {
+            # 显式写死 --no-sign，不靠「项目没配签名」这个默认。将来谁给项目加了签名配置，上架包会悄悄
+            # 变成自签包，而商店那边只会报一个难查的身份/签名不匹配。
+            $packArgs += '--no-sign'
+        }
+        if ($cert) {
+            $packArgs += @('--cert', $cert, '--cert-password', $CertPassword)
+        }
+        Invoke-WinApp $packArgs
+        if ($LASTEXITCODE -ne 0) { throw "winapp package 失败，退出码 $LASTEXITCODE。" }
+
+        if ($Store) {
+            Write-Output "上架包已生成（未签名）：$msixPath"
+            Write-Output "包身份：$($storeIdentity.identityName) ／ $($storeIdentity.publisher)"
+            Write-Output '未签名是故意的：商店收未签名的包，由 Partner Center 用预留身份的证书重签。'
+            Write-Output '下一步只能你来：Partner Center → 产品版本 → 包 → 上传这个 .msix。'
+        } elseif (-not $cert) {
+            Write-Output "MSIX 已生成（未签名）：$msixPath"
+            Write-Output '未签名的包装不上。加 -Sign 让脚本自签，或者用 -CertPath 指一张真证书。'
+        } else {
+            if (-not [string]::IsNullOrWhiteSpace($Timestamp)) {
+                Invoke-WinApp @('sign', $msixPath, $cert, '--password', $CertPassword, '--timestamp', $Timestamp)
+                if ($LASTEXITCODE -ne 0) { throw "winapp sign（加时间戳）失败，退出码 $LASTEXITCODE。" }
+            }
+            Write-Output "MSIX 已生成并签名：$msixPath"
+            Write-Output "证书：$cert"
+            if ([string]::IsNullOrWhiteSpace($Timestamp)) {
+                Write-Output '没有加时间戳，所以这张签名会随证书一起过期 —— 交出去的版本请传 -Timestamp。'
+            }
+            Write-Output ''
+            Write-Output '还差一步，而且只有你能做（要管理员权限的终端），一台机器只用做一次：'
+            Write-Output "    winapp cert install `"$cert`""
+            Write-Output '信任之后双击那个 .msix 就能装。'
+        }
+    }
+} finally {
+    $publishLock.ReleaseMutex()
+    $publishLock.Dispose()
 }

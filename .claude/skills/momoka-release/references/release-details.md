@@ -18,7 +18,7 @@ Record the reviewed build, evidence, impact, and any new diagnosis or rerun resu
 
 ## Assemble and verify the distributables
 
-Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks. Check the prerequisites for the requested artifacts. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Use the directory and archives from gate 3. On master, `publish.ps1 -Shortcut` generates the ZIP for a Pre-release. For a stable release, `publish.ps1 -Store -Shortcut` also generates the unsigned Store MSIX. Build the EXE with `installer.ps1 -SkipPublish` after confirming the directory's provenance and hashes. The installer's default publish uses `-NoArchive` and removes the same-version ZIP. Keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.
+Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks. Check the prerequisites for the requested artifacts. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Use the directory and archives from gate 3. On master, `publish.ps1 -SkipPublish` generates the ZIP from the promoted directory for a Pre-release. For a stable release, `publish.ps1 -SkipPublish -Store` also generates the unsigned Store MSIX. Build the EXE with `installer.ps1 -SkipPublish` after confirming the directory's provenance and hashes. The installer's default publish uses `-NoArchive` and removes the same-version ZIP. Keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.
 
 | Output | Expected default artifact and checks |
 | --- | --- |
@@ -35,7 +35,7 @@ Apply the selected channel through GitHub release metadata. When using GitHub CL
 
 ## Store package only
 
-Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Run `publish.ps1 -Store` and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
+Use the requested version and [the applicable verification level](../../../../docs/rules/验证与交付.md#四道闸门与日常交付). Run `publish.ps1 -SkipPublish -Store` on the verified publish directory and check the MSIX against the table above. Use a dedicated `-OutputRoot` within this worktree's `artifacts` if the default location already holds a deliverable to preserve. Give the user the verified absolute MSIX path and hash for upload. Invoke the GitHub, shortcut, installer, and ledger steps only if the request or the applicable verification level calls for them.
 
 ## Write GitHub release notes
 
