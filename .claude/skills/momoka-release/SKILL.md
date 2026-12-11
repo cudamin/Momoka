@@ -40,7 +40,7 @@ Run the applicable `tools/probe-gate.ps1` scope under the same policy. For a ful
 
 Before promoting the candidate, [review the new gate, probe, and runtime logs](references/release-details.md#triage-application-logs) against the earlier decisions and keep the first failing report. Use the same criteria to decide which newly logged errors need a fix. Diagnose each failed check, fix product or test issues in scope, and rerun the affected checks after each fix or environment correction. Update the candidate commit after code fixes, rebuild the candidate, and repeat dependent checks when their inputs change. Record any user-directed scope exception and its coverage. Leave required failures, skips, and missing evidence open under the four-gate policy.
 
-After all required checks pass, run `tools/promote-publish.ps1 -CandidateRoot <candidate publish directory>`. Create the shortcut to the promoted executable, read back `TargetPath` and `WorkingDirectory`, and use `-SkipPublish` for release packaging. Use the worktree’s required shortcut name.
+After all required checks pass, [record the directory hashes before switching and use them on restart](references/release-details.md#resume-candidate-promotion). On the first switch, run `tools/promote-publish.ps1 -CandidateRoot <candidate publish directory>`. Create or refresh this worktree's shortcut to the promoted executable, read back `TargetPath` and `WorkingDirectory`, and use `-SkipPublish` for release packaging.
 
 ## Close delivery items, package, and publish
 

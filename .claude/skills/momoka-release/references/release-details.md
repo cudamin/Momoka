@@ -22,6 +22,17 @@ Use the original fix record for old-build occurrences after confirming the candi
 
 Record the reviewed build, evidence, impact, and any new diagnosis or rerun result. Link the earlier entry for confirmed repeats. Apply the required gate and probe criteria to this run. Run [the report credential checker](../../../../tools/check-report-credentials.py) on generated evidence before sharing it publicly.
 
+## Resume candidate promotion
+
+After candidate acceptance, take the worktree's [publish lock](../../../../tools/mpv-payload-common.ps1) with `Enter-PublishLock`. Save `promotion.json` in the unique candidate output root, outside `publish/win-x64`, before moving either directory. Record the tested commit, worktree differences, verification reports, candidate and official paths, and the complete relative paths and SHA-256 of their files. Record an absent official directory explicitly and list existing `win-x64.previous-*` names. Use `Get-PlainFiles -Recurse` for the file list. Finish writing the receipt atomically before invoking [the promotion script](../../../../tools/promote-publish.ps1) in the same PowerShell session. Release and dispose of the lock in `finally`.
+
+On restart, read the receipt, confirm the intended revision and reports, reacquire the same lock and compare the actual directories to the recorded file lists and hashes.
+
+- If the official directory matches the verified candidate, the switch succeeded. Check the shortcut, correct it if needed, read back the target and working directory, and finish outstanding ledger or packaging steps.
+- If the candidate still matches and the official directory is the recorded previous official version, run `promote-publish.ps1` normally. The same applies when the official directory was absent before the switch and is still absent.
+- If the official directory is missing but the receipt records an old version, identify one new backup by comparing the before-and-after names and matching its entire contents to the old version. Under the lock, confirm both paths are directly inside this worktree's `artifacts/publish`, check them with `Assert-PlainPath` and check occupancy with `Assert-PublishProcessesStopped`. Then restore that backup to the official path and resume the normal switch with the verified candidate.
+- For a conflicting directory or an unidentifiable backup, preserve the files and record the exact conflict. If only the candidate is missing or damaged, keep the previous official version in place and rebuild and verify a fresh candidate for the intended source. For an older run without a receipt, use equivalent existing acceptance evidence or repeat the missing verification on a fresh candidate.
+
 ## Assemble and verify the distributables
 
 Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks. Check the prerequisites for the requested artifacts. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Use the directory and archives from gate 3. On master, `publish.ps1 -SkipPublish` generates the ZIP from the promoted directory for a Pre-release. For a stable release, `publish.ps1 -SkipPublish -Store` also generates the unsigned Store MSIX. Build the EXE with `installer.ps1 -SkipPublish` after confirming the directory's provenance and hashes. The installer's default publish uses `-NoArchive` and removes the same-version ZIP. Keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.

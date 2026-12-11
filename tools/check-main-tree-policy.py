@@ -224,6 +224,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("Before promoting the candidate", "review the new gate, probe, and runtime logs",
              "decide which newly logged errors need a fix", "Diagnose each failed check",
              "fix product or test issues in scope", "rerun the affected checks"),
+            ("After all required checks pass", "references/release-details.md#resume-candidate-promotion",
+             "promote-publish.ps1", "TargetPath", "WorkingDirectory"),
         ),
         RELEASE_PACKAGING: (
             ("1. ", "Before packaging", "close the ledger items", "required checks passed",
@@ -242,6 +244,13 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "Store package only": (
             ("docs/开发与验证.md#单独生成商店包", "verified", "MSIX path and SHA-256"),
+        ),
+        "Resume candidate promotion": (
+            ("promotion.json", "before moving", "relative paths and SHA-256", "previous-*", "publish lock"),
+            ("official directory matches the verified candidate", "shortcut", "ledger"),
+            ("candidate still matches", "previous official", "promote-publish.ps1"),
+            ("official directory is missing", "one new backup", "restore", "Assert-PublishProcessesStopped"),
+            ("conflicting directory", "preserve", "rebuild and verify"),
         ),
     },
 }
