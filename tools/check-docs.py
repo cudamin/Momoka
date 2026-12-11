@@ -1,4 +1,4 @@
-"""Check relative Markdown links and anchors in tracked documentation.
+"""Check relative Markdown links and anchors in the working tree's non-ignored documentation.
 
 Run: py tools/check-docs.py
 Test: py tools/check-docs.py --self-test
@@ -42,18 +42,25 @@ def headings(path: Path) -> set[str]:
             continue
         match = HEADING.match(line)
         if match:
-            values.add(slug(match.group(2)))
+            base = slug(match.group(2))
+            anchor = base
+            suffix = 0
+            while anchor in values:
+                suffix += 1
+                anchor = f"{base}-{suffix}"
+            values.add(anchor)
     return values
 
 
 def tracked_docs(root: Path) -> list[Path]:
     try:
         output = subprocess.check_output(
-            ["git", "-C", str(root), "-c", "core.quotepath=false", "ls-files", "-z", "*.md"],
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
             stderr=subprocess.DEVNULL,
         )
-        return [root / name for name in output.decode("utf-8").split("\0") if name]
-    except Exception:
+        paths = {root / name for name in output.decode("utf-8").split("\0") if name}
+        return sorted(path for path in paths if path.is_file())
+    except (FileNotFoundError, subprocess.CalledProcessError):
         return sorted(path for path in root.rglob("*.md") if ".git" not in path.parts)
 
 
@@ -91,12 +98,10 @@ def check_file(path: Path) -> list[str]:
                 target = target[1:-1]
             elif " " in target:
                 target = target.split()[0]
-            if target.startswith(SCHEMES) or target.startswith("#") or LOCAL_ABSOLUTE.match(target):
+            if target.startswith(SCHEMES) or LOCAL_ABSOLUTE.match(target):
                 continue
             relative, _, anchor = target.partition("#")
-            if not relative:
-                continue
-            resolved = (path.parent / unquote(relative)).resolve()
+            resolved = (path.parent / unquote(relative)).resolve() if relative else path
             if not resolved.exists():
                 failures.append(f"{path}:{number}: missing {target}")
                 continue
@@ -109,11 +114,14 @@ def check_file(path: Path) -> list[str]:
 def self_test() -> int:
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        (root / "b.md").write_text("# 目标\n", encoding="utf-8")
+        (root / "b.md").write_text("# 目标\n# 目标\n", encoding="utf-8")
         (root / "a.md").write_text(
             "# 自测\n\n"
             "[ok](b.md)\n"
             "[anchor](b.md#目标)\n"
+            "[duplicate](b.md#目标-1)\n"
+            "[local-heading](#自测)\n"
+            "[local-missing](#没有本节)\n"
             "[web](https://example.com)\n"
             "[skip](file:///C:/missing)\n"
             "[local](C:/missing-local-evidence)\n"
@@ -139,13 +147,21 @@ def self_test() -> int:
         if not any("names missing skill gone" in failure for failure in index_failures):
             raise AssertionError("self-test did not reject a stale skill index entry")
         failures = [item for path in tracked_docs(root) for item in check_file(path)]
-        expected = ("missing.md", "missing anchor b.md#不存在", "missing .claude/skills/gone/SKILL.md")
+        expected = ("missing.md", "missing anchor b.md#不存在", "missing anchor #没有本节",
+                    "missing .claude/skills/gone/SKILL.md")
         for marker in expected:
             if not any(marker in failure for failure in failures):
                 raise AssertionError(f"self-test did not reject {marker}")
-        if len(failures) != 3:
-            raise AssertionError(f"self-test expected 3 failures, got {len(failures)}: {failures}")
-    print("Document link self-test passed: valid, external, fenced, inline and local-absolute links handled; broken file and anchor rejected.")
+        if len(failures) != len(expected):
+            raise AssertionError(f"self-test found unexpected failures: {failures}")
+        subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+        (root / ".gitignore").write_text("ignored.md\n", encoding="utf-8")
+        (root / "ignored.md").write_text("[ignored](missing.md)\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(root), "add", "--", "b.md"], check=True)
+        docs = set(tracked_docs(root))
+        if not {root / "a.md", root / "b.md"} <= docs or root / "ignored.md" in docs:
+            raise AssertionError("tracked and untracked documents must be checked, ignored files excluded")
+    print("Document link self-test passed: tracked and untracked files, local and cross-file anchors, duplicate headings and ignored examples.")
     return 0
 
 
