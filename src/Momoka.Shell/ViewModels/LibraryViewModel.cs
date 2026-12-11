@@ -1333,7 +1333,6 @@ public sealed partial class LibraryViewModel : PageViewModel
     public bool UpcomingLoading => IsUpcomingPage && Busy && !_firstPage;
     public Visibility UpcomingLoadingVisibility => Show(UpcomingLoading);
     public Visibility UpcomingErrorVisibility => Show(IsUpcomingPage && !Busy && _pageFailed && !_firstPage);
-    public Visibility LibraryBusyVisibility => Show(Busy && !UpcomingLoading);
     private int _upcomingCardWidth = LibraryUpcoming.CardWidth;
     private int _upcomingReadCount;
 
@@ -1342,7 +1341,6 @@ public sealed partial class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(UpcomingLoading));
         OnPropertyChanged(nameof(UpcomingLoadingVisibility));
         OnPropertyChanged(nameof(UpcomingErrorVisibility));
-        OnPropertyChanged(nameof(LibraryBusyVisibility));
     }
 
     /// <summary>

@@ -312,6 +312,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             ToolbarSurface.Visibility = _request?.IsSearch == true ? Visibility.Collapsed : ViewModel.ToolbarVisibility;
         // Attach 那一段的通知不逐条执行：挂完之后统一跑一次最终视图、分区和头部布局。
         if (_attaching) return;
+        if (e.PropertyName is nameof(LibraryViewModel.Busy) or nameof(LibraryViewModel.View)
+            or nameof(LibraryViewModel.GridVisibility) or nameof(LibraryViewModel.CellWidth)
+            or nameof(LibraryViewModel.GridColumns)) UpdateLoadingPosters();
         RefreshSelectionAvailability();
         if (e.PropertyName == nameof(LibraryViewModel.View)) ApplyView();
         if (e.PropertyName == nameof(LibraryViewModel.Fields)) ApplyTableWidth();
@@ -728,12 +731,15 @@ public sealed partial class LibraryPage : Page, IShellContent
             {
                 var query = ViewModel.QueryToken;
                 _waitingForNavigationFrame = true;
-                if (!resumed) ViewModel.Busy = true;
+                UpdateLoadingPosters();
                 await firstFrame.ConfigureAwait(true);
                 if (_released || navigation != _navigation) return;
                 _waitingForNavigationFrame = false;
-                if (query != ViewModel.QueryToken) return;
-                if (!resumed) ViewModel.Busy = false;
+                if (query != ViewModel.QueryToken)
+                {
+                    UpdateLoadingPosters();
+                    return;
+                }
             }
 
             // 暖缓存回填也会触发布局，侧栏切库先让新库页显示，再恢复原来的列表和位置。
@@ -741,7 +747,9 @@ public sealed partial class LibraryPage : Page, IShellContent
             _timing?.Mark(resumed ? "page-reuse-hit" : "page-reuse-miss");
             _timing?.Mark(restored ? "snapshot-hit" : "snapshot-miss");
             _timing?.Mark("reload-start");
-            await LoadNavigationAsync(request, navigation).ConfigureAwait(true);
+            var loading = LoadNavigationAsync(request, navigation);
+            UpdateLoadingPosters();
+            await loading.ConfigureAwait(true);
         }
         catch (Exception error)
         {
@@ -852,6 +860,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             }
         }
         _waitingForNavigationFrame = false;
+        UpdateLoadingPosters();
         ViewModel.Cancel();
         _pendingAnchor = null;
         _pendingScroll = null;
@@ -873,6 +882,33 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         Release();
         base.OnNavigatedFrom(e);
+    }
+
+    private void UpdateLoadingPosters()
+    {
+        var tiles = LibraryLoadingPosters.Children;
+        if (_released || _request is not { Section: LibrarySection.Items } request
+            || HomeLayout.LibraryId(request.Tag) is null || ViewModel.View is LibraryView.List or LibraryView.Table
+            || !(_waitingForNavigationFrame || ViewModel.Busy) || ViewModel.Cards.Count > 0)
+        {
+            LibraryLoadingPosters.Visibility = Visibility.Collapsed;
+            if (tiles.Count > 0) tiles.Clear();
+            return;
+        }
+
+        // 占位只铺首行，共用真实卡片的列数和尺寸。画在 Canvas 上，避免撑大列表或影响量宽。
+        var count = ViewModel.GridColumns;
+        var width = ViewModel.CellWidth;
+        var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardBuildWidth, ViewModel.Section, ViewModel.IndexKind);
+        var template = (DataTemplate)Resources["LibraryLoadingPosterTemplate"];
+        while (tiles.Count > count) tiles.RemoveAt(tiles.Count - 1);
+        while (tiles.Count < count) tiles.Add((Border)template.LoadContent());
+        foreach (Border tile in tiles)
+        {
+            tile.Width = width;
+            tile.Height = height;
+        }
+        LibraryLoadingPosters.Visibility = Visibility.Visible;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -1053,7 +1089,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 与详情页一样，滚动视口一直铺到页面右沿；安全留白由滚动内容提供。
         EmbyContent.Margin = new Thickness(0, contentMargin.Top, -PageRoot.Margin.Right, contentMargin.Bottom);
         ApplySearchPanelMargins(searchGap);
-        LibraryBusyBar.Margin = LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
+        LibraryNoticeBar.Margin = compactResume ? new Thickness(0, 12, 0, 0)
             : headerByMargin ? contentGap : searchGap;
         // 文件夹下钻页的面包屑已经写着「媒体库 > 文件夹名」，网页端 list.html 也把这一行放在顶栏里，
         // 页内不再重复一道大标题；标题收起后工具条独占头部，居中摆放。

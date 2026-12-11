@@ -467,14 +467,6 @@
                     HorizontalAlignment="Center"
                     Text="换个关键词，或者刷新一下这个库" />
             </StackPanel>
-
-            <!-- 读取：一条 2 像素的进度线，不是压在列表正中的一颗转圈。 -->
-            <ProgressBar
-                x:Name="LoadingBar"
-                Height="2"
-                IsIndeterminate="True"
-                VerticalAlignment="Top"
-                Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
         </Grid>
     </Grid>
 </Page>
