@@ -631,10 +631,14 @@ internal static class MpvUiTests
                 "Menu.lua 不再按画面菜单切集成尺寸档");
             Assert.True(menu.Contains("self.type == 'picture' and item.plain"),
                 "Menu.lua 不再按宿主给的 plain 画 33 高的纯动作行");
-            Assert.Equal(2, events.Split("Plain: true").Length - 1); // 版本…、播放信息…
+            Assert.Equal(1, events.Split("Plain: true").Length - 1); // 播放信息…
+            // 2026-12-11 用户令「去掉播放页面右键菜单中的 版本 按钮」：两条管线的右键菜单都不再拼版本行
+            // （控制条与 uosc 顶栏那颗版本按钮仍是入口）。
+            Assert.False(events.Contains("new UoscMenuItem(\"版本…\""), "独占右键菜单不应再有版本行");
             Assert.False(events.Contains("new UoscMenuItem(\"弹幕设置…\""), "独占右键重复弹幕设置入口应移除");
             var integratedMenus = File.ReadAllText(Path.Combine(directory.FullName, "src", "Momoka.Shell",
                 "Views", "PlayerPage.Menus.cs"));
+            Assert.False(integratedMenus.Contains("AddAction(\"版本…\""), "集成右键菜单不应再有版本行");
             Assert.False(integratedMenus.Contains("AddAction(\"弹幕设置…\""), "集成右键重复弹幕设置入口应同步移除");
 
             // 返回按钮：按钮定义在、图标是 arrow_back_ios（装箱 Material Icons Round 里确有此字形）。

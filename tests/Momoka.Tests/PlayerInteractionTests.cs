@@ -142,6 +142,28 @@ internal static class PlayerInteractionTests
             Assert.Contains("SpeedStrip.Width > speedRoom", code);
             Assert.Contains("SpeedStrip.Visibility = Visibility.Collapsed", code);
         });
+        TestHarness.Test("版本按钮：悬停提示与可访问名称统一为短句「切换版本」", () =>
+        {
+            // 2026-12-11 用户令：原先那句「这个条目的其他版本（4K / 1080p / 导演剪辑版），换版后从当前位置
+            // 接着放」太长，悬停提示简化为「切换版本」，与可访问名称同一句；中英文资源同步。
+            var root = RepositoryRoot();
+            var document = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "PlayerPage.xaml"));
+            XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var button = document.Descendants().Single(element => element.Name.LocalName == "Button"
+                && element.Attribute(xaml + "Name")?.Value == "VersionButton");
+            Assert.Equal("PlayerPage_VersionButton", button.Attribute(xaml + "Uid")?.Value);
+            foreach (var (locale, expected) in new[] { ("zh-Hans", "切换版本"), ("en-US", "Switch version") })
+            {
+                var resources = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Strings", locale, "Resources.resw"));
+                foreach (var property in new[]
+                {
+                    "[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                    "[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"
+                })
+                    Assert.Equal(expected, resources.Descendants("data").Single(element =>
+                        element.Attribute("name")?.Value == "PlayerPage_VersionButton." + property).Element("value")?.Value);
+            }
+        });
 
         TestHarness.Test("暂停/播放徽标：136 的方框外面套着两档用的 Viewbox", () =>
         {

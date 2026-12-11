@@ -1,3 +1,32 @@
+## 2026-12-11 侧边栏混合内容库换图标（批次 249）
+
+- **用户令**（附侧边栏截图，选中第二项「混合内容」）：给侧边栏的混合内容库换一个图标。
+- **改动**：`ShellPage.RegisterSidebarLibraryIcon` 新增混合内容分支——`CollectionType` 为 `mixed`（Emby 由 `SourceLibraries.MarkMixedLibrariesAsync` 按库根 Subviews 标记）或 `null`（Jellyfin 混合库在 `/Views` 里为 null，10.10.7 实服；也覆盖 Emby 标记失败）时不再回退电影胶片，改用 Segoe Fluent Icons 的 ViewAll（`\uE8A9`）四宫格表示「电影、剧集等多种内容」；选中态按 `SegoeIcons.ttf` 1.56 的四宫格外轮廓手写四块实心圆角方（`F0 …`，16×16，去掉内孔，与音符／胶片同法）。电影、电视剧、音乐与 MoviePilot 两条订阅的图标未动；`null` 的兜底也从胶片改为四宫格。
+- **测试**：`Momoka.PageContractTests` 新增「侧栏混合内容库使用四宫格且选中态填实四块」（`mixed` 与 `null` 两路：线框 E8A9、实心 PathIcon 四条子路径、16×16、选中／还原换图），原有胶片用例的 `null` 期望移出（`movies`／`unknown` 仍回退胶片）；`ShellNavigationProbe.SidebarAsync` 夹具新增一座 `mixed` 库（两源共 4／8 处媒体库数量断言同步），并在真实 `NavigationViewItem` 上断言混合库那一行拿到 E8A9。
+- **验证**：Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` Release 0 警告 0 错误，主测试 **5838/5838**、0 失败 0 跳过（首跑 5837/5838，唯一失败 `MP Cookie：带路径 API 基址的直接令牌仍续种所属 Cookie` 为测试收尾 socket 竞态，同夹具单独重跑 18/18 通过，与本改动无关；重跑整套全绿）；`Momoka.PageContractTests` **494/494**、0 失败 0 跳过（新增用例实际执行）。`tools/publish.ps1 -DesktopPreview` 通过（551 文件、197.4 MB，`libmpv` 省略=True），`tools/probe-gate.ps1 -Section shell -Exe …` **18 例、通过 17、红 1**：唯一红「侧边栏模式、导航与宽窄布局」是 2026-11-28 在 master 基点 `ee37e4c` 上记录过的既有滚动恢复红（同样 `offset=120/434 extent=1860 viewport=424`），本次新增的混合库图标断言在该红之前执行并通过；实屏截图 `sidebar-on-1240-screen.png` 看到「A 的混合内容」为四宫格，电影／电视剧／音乐不变。
+- **顺带修正**：248 改了 `assets/mpv-ui/scripts/uosc/elements/Menu.lua` 的一行注释却未同步批准载荷清单，发布验证按批准字节拒绝；已按审阅后的实际文件更新 `assets/mpv-runtime/approved-payload.json`（独立提交），本次桌面预览发布通过。
+- **未验／受阻**：本树没有 `libmpv-2.dll`，闸门 3 完整发布与快捷方式未运行（`-DesktopPreview` 仅本地体验，不计闸门 3）；真实 Emby／Jellyfin 服务器侧边栏的实服对照未做；`shell` 分区沿用既有红且无基线，不能报全绿。以上记入[待交付批次 249](docs/待交付批次.md)。
+- 未合并 master、未推送。
+
+## 2026-12-11 播放页右键菜单去掉「版本…」入口（批次 248）
+
+- **用户令**（附播放页右键画面菜单截图，截到「片段循环」「版本…」「着色器：未启用」三行）：去掉播放页面右键菜单中的「版本」按钮。
+- **改动**：集成模式右键画面菜单（`PlayerPage.OnMoreMenuOpening`，右键菜单尾部「更多」那一棵）不再拼「版本…」行，原先只为它服务的本地 `AddAction` 一并退役；独占模式推给 uosc 的同一棵（`PlayerViewModel.PushPictureMenuAsync`）同步摘掉版本行，两条管线的行集与次序仍保持一致。控制条 `VersionButton` 与独占模式 uosc 顶栏那颗版本按钮仍是入口，`VersionMenu`／`OnVersionMenuOpening`／`PushVersionMenuAsync` 与换版续播逻辑未动。摘掉版本行后这一棵没有还需要锚点的子浮层，`OnMoreMenuOpening` 的参数收成 `MenuFlyout menu`，四处调用同步；`ShellEnglish.json` 里不再使用的「版本…」译文一并删除。
+- **测试**：扩展 `MpvUiTests`「独占模式菜单补丁（锚点/标题/无加载行/右键尺寸）与左上角返回按钮都在」用例 —— `Plain: true` 期望由 2 改为 1（只剩播放信息…），并新增两条反向断言：两条管线的源码都不再出现 `new UoscMenuItem("版本…"` 与 `AddAction("版本…"`。
+- **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建）。
+- **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，右键菜单实窗画面（集成与独占两种模式）未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 248](docs/待交付批次.md)。
+- **载荷清单修正（2026-12-11 后续，批次 249 内）**：本批改了 `Menu.lua` 的一行注释（87199→87173 字节）却没同步 `assets/mpv-runtime/approved-payload.json`，发布验证按批准字节拒绝。已按审阅后的实际文件更新该条 `size` 与 `sha256`（`git diff ee1b06a^ ee1b06a -- …/Menu.lua` 核对仅注释差异），`tools/publish.ps1 -DesktopPreview` 重新发布通过；闸门 3 仍因缺 `libmpv-2.dll` 未跑。
+- 未合并 master、未推送。
+
+## 2026-12-11 播放页「版本」按钮悬停提示简化为「切换版本」（批次 247）
+
+- **用户令**（附播放页控制条截图）：悬停提示「这个条目的其他版本（4K / 1080p / 导演剪辑版），换版后从当前位置接着放」简化为「切换版本」。
+- **改动**：`PlayerPage_VersionButton` 的 `ToolTipService.ToolTip` 中英文资源同改（中文「切换版本」、英文「Switch version」），与该键已有的 `AutomationProperties.Name` 一致；`PlayerPage.xaml` 的 `VersionButton` 仍走 `x:Uid`，按钮显隐、菜单与换版续播逻辑未动。
+- **测试**：`PlayerInteractionTests` 新增「版本按钮：悬停提示与可访问名称统一为短句『切换版本』」——钉 `VersionButton` 的 `x:Uid="PlayerPage_VersionButton"`，并断言中英两份 `Resources.resw` 里名称与悬停提示都等于该短句。
+- **验证**：Shell x64 Release **0 警告 0 错误**；主测试 **5838/5838**、0 失败 0 跳过（同一 Release 构建；较上次 5837 多 1 条即本用例）。本树首次还原后编译，`Momoka.Tests` Release 构建 0 警告 0 错误。
+- **未验／受阻**：本树没有 `libmpv-2.dll`、也没有 `artifacts/`，播放页悬停实窗画面未看，闸门 3 完整发布与快捷方式未运行（按主规则记为受阻，不以 `-DesktopPreview` 替代）；受影响探针未跑。以上记入[待交付批次 247](docs/待交付批次.md)。
+- 未合并 master、未推送。
+
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
 - **用户令**：先问 shinchiro/mpv-winbuild-cmake 能否使用；核对后该仓库的 release 只有 GPL 构建、没有 lgpl 资产，采用会把内核许可从 LGPL 变成 GPL，故改用 zhongfly/mpv-winbuild 的 x64 LGPL 资产（与 0.4.1 同源）。用户同时令删除 GitHub `v0.4.2` Release 与标签、版本改 0.4.3 重新发正式版 `Latest`，不再附 1.19 GB 源码包。

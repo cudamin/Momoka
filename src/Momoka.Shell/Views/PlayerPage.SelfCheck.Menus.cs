@@ -52,7 +52,7 @@ public sealed partial class PlayerPage
         // 并进来的「更多」那一棵：现拼一次量它的行数，再把它那条分隔线一起算上（OnPictureMenuOpening
         // 在目录与这一棵之间插了一条 MenuFlyoutSeparator）。
         var more = new MenuFlyout();
-        OnMoreMenuOpening(more, Root);
+        OnMoreMenuOpening(more);
         var (moreRows, moreGroups, moreRules) = CountMenu(more.Items);
         wantRows += moreRows;
         wantGroups += moreGroups;
@@ -258,7 +258,7 @@ public sealed partial class PlayerPage
         Open("字幕", SubtitleMenu, () => OnSubtitleMenuOpening(this, new object()), 1);
 
         var moreProbe = new MenuFlyout();
-        Open("更多", moreProbe, () => OnMoreMenuOpening(moreProbe, Root), 5);
+        Open("更多", moreProbe, () => OnMoreMenuOpening(moreProbe), 5);
 
         return (failures == 0, string.Join("、", built));
     }

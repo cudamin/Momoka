@@ -182,8 +182,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 87199,
-      "sha256": "3ff33120f97210a1fed8098fbca5b91b48466688bc0fa5b98472d5d9719ad757"
+      "size": 87173,
+      "sha256": "ebd0c1e5f74ffb45e8b81f1ba43fff0a4240a280edd15984a4ec09d6989fdfbb"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",

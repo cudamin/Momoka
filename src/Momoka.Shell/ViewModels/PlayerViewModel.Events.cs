@@ -236,8 +236,9 @@ public sealed partial class PlayerViewModel
     /// 把右键画面菜单推给视频窗的 uosc 画 —— 与集成模式右键（<c>PlayerPage.OnPictureMenuOpening</c>）<b>同一张</b>：
     /// 前半是 <see cref="PlayerMenuCatalog"/> 那棵目录（命令叶子按 DFS 先序编号，序号对着
     /// <see cref="PlayerMenuCatalog.Commands"/>，点中回 <see cref="VideoWindowContract.MenuIndex"/>、宿主用
-    /// <c>RunMenuNodeAsync</c> 跑），后半是集成模式「更多」那一棵的同款 —— 版本…、着色器、跳过片头片尾、
-    /// 自动播放下一集、播放信息…（2026-09-29 用户令「统一独占模式和集成模式的右键菜单选项」）。
+    /// <c>RunMenuNodeAsync</c> 跑），后半是集成模式「更多」那一棵的同款 —— 着色器、跳过片头片尾、
+    /// 自动播放下一集、播放信息…（2026-09-29 用户令「统一独占模式和集成模式的右键菜单选项」；
+    /// 版本… 2026-12-11 用户令去掉）。
     /// 「窗口不在前台时单击画面播放/暂停」2026-11-20 用户令「移到导航里」后进了前半的目录树，
     /// 与集成侧共用那一行、那一格设置和快捷键，不再在「更多」尾部另拼一行。
     /// <para>
@@ -270,13 +271,10 @@ public sealed partial class PlayerViewModel
         if (items.Count > 0 && items[^1].Separator != true)
             items[^1] = items[^1] with { Separator = true };
 
-        // —— 「更多」那一棵，行集与次序照抄 OnMoreMenuOpening：版本…（有第二版才在）、着色器、跳过片头片尾、
-        // 自动播放下一集、播放信息…；集成侧在这些行之间放的是独立分隔线，这里落在前一行上。
+        // —— 「更多」那一棵，行集与次序照抄 OnMoreMenuOpening：着色器、跳过片头片尾、自动播放下一集、
+        // 播放信息…；集成侧在这些行之间放的是独立分隔线，这里落在前一行上。版本… 2026-12-11 用户令
+        // 「去掉播放页面右键菜单中的 版本 按钮」后两边一起摘掉（控制条与 uosc 顶栏那颗版本按钮仍是入口）。
         // 后台单击开关已在「导航」目录里（见 PlayerMenuCatalog），不在这里重复。
-        if (VersionControlsVisible)
-            items.Add(new UoscMenuItem("版本…", $"script-message {VideoWindowContract.Versions} open",
-                true, false, Separator: true, Plain: true));
-
         items.Add(BuildUoscShaderMenu());
         items[^1] = items[^1] with { Separator = true };
         items.Add(BuildUoscSkipMenu());
@@ -631,7 +629,7 @@ public sealed partial class PlayerViewModel
     /// 是子菜单（画面菜单的分组用），<see cref="Separator"/> 为真时在这一行下方画一条分隔线（uosc 的分隔是
     /// 行属性，不是独立行）。两者都只在写非默认值时进 JSON（见 <see cref="UoscMenuJson"/>）。
     /// <para>
-    /// <see cref="Plain"/> 标出集成侧会画成 <c>MenuFlyoutItem</c> 的纯动作行（播放信息…、版本…），
+    /// <see cref="Plain"/> 标出集成侧会画成 <c>MenuFlyoutItem</c> 的纯动作行（播放信息…），
     /// 它们比子菜单/开关行高 3px（2026-11-29 实测 33 vs 30）。子菜单有 <see cref="Items"/>、开关行靠
     /// <see cref="Active"/> 认；纯动作行两者都没有，只能由宿主显式标，uosc 侧照此画高 33。
     /// </para>

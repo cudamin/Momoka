@@ -54,13 +54,34 @@ internal static class SidebarIconTests
             var shows = shell.ContractPair(shell.ContractLibrary("tvshows"));
             Assert.Equal("\uE714", ((FontIcon)shows.Outline).Glyph);
             Assert.Equal("\uEA0C", ((FontIcon)shows.Filled).Glyph);
-            foreach (var type in new string?[] { "movies", "unknown", null })
+            foreach (var type in new string?[] { "movies", "unknown" })
             {
                 var pair = shell.ContractPair(shell.ContractLibrary(type));
                 Assert.Equal("\uE8B2", ((FontIcon)pair.Outline).Glyph);
                 Assert.True(((PathIcon)pair.Filled).Data.StartsWith("F0 M 3.9375,15", StringComparison.Ordinal));
                 Assert.Equal(16d, ((PathIcon)pair.Filled).Width);
                 Assert.Equal(16d, ((PathIcon)pair.Filled).Height);
+            }
+        });
+        Test("侧栏混合内容库使用四宫格且选中态填实四块", () =>
+        {
+            // 2026-12-11 用户令「给侧边栏的混合内容库换一个图标」：Emby 标记后的 mixed 与
+            // Jellyfin /Views 里 CollectionType 为 null 的混合库都不能再显示电影胶片。
+            var shell = new ShellPage();
+            foreach (var type in new string?[] { "mixed", null })
+            {
+                var mixed = shell.ContractLibrary(type);
+                var pair = shell.ContractPair(mixed);
+                Assert.Equal("\uE8A9", ((FontIcon)pair.Outline).Glyph);
+                var filled = (PathIcon)pair.Filled;
+                Assert.True(filled.Data.StartsWith("F0 M 2.5,1", StringComparison.Ordinal));
+                Assert.Equal(16d, filled.Width);
+                Assert.Equal(16d, filled.Height);
+                Assert.Equal(4, filled.Data.Count(character => character == 'M'));
+                shell.ContractSelect(mixed);
+                Assert.True(ReferenceEquals(mixed.Icon, pair.Filled));
+                shell.ContractSelect(shell.ContractItems[0]);
+                Assert.True(ReferenceEquals(mixed.Icon, pair.Outline));
             }
         });
         Test("侧栏音乐库使用双音符且选中与返回保留同形配对", () =>
