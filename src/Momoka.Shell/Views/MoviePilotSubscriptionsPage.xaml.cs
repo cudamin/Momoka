@@ -12,7 +12,7 @@ using Momoka.Theming;
 
 namespace Momoka.Shell.Views;
 
-/// <summary>订阅库标签。默认停在「订阅」（用户 2026-11-29 点名：主页标题进来先看当前订阅）。</summary>
+/// <summary>订阅库标签。</summary>
 internal enum SubscriptionLibraryTab
 {
     Detail,
@@ -38,16 +38,14 @@ internal sealed record MoviePilotSubscriptionsRequest(
     internal string Title => UiText.Translate(Key == LibraryKey ? LibraryTitle : HomeLayout.FixedTitle(Key)!);
 
     /// <summary>
-    /// 当前标签。写在这张请求上而不是页面里，是因为返回/前进会带着同一份请求重建页面：
-    /// 从「详情」点进一条订阅再返回，应该回到「详情」，而不是被默认值拉回「订阅」。
+    /// 新入口默认显示「详情」，返回或前进时沿用同一份请求上的当前标签。
     /// </summary>
-    internal SubscriptionLibraryTab Tab { get; set; } = SubscriptionLibraryTab.Subscriptions;
+    internal SubscriptionLibraryTab Tab { get; set; } = SubscriptionLibraryTab.Detail;
 }
 
 /// <summary>
 /// 一页 MoviePilot 订阅库（电影、电视剧或汇总）。数据和刷新来自这一页自己的
-/// <see cref="MoviePilotHomeSubscriptions"/>；三个标签只是同一份数据的三种读法：
-/// 海报墙、横幅墙、热门推荐。这一页另加标题、读取中的转圈、空态与「连不上就退出去」的寿命管理。
+/// <see cref="MoviePilotHomeSubscriptions"/>；页面提供详情海报墙、订阅横幅墙、热门订阅和完成历史。
 /// </summary>
 public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
 {
@@ -58,7 +56,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
     private MoviePilotSubscriptionsRequest? _request;
     private MoviePilotHomeSubscriptions? _owner;
     private MoviePilotSubscriptionsViewModel? _observed;
-    private SubscriptionLibraryTab _tab = SubscriptionLibraryTab.Subscriptions;
+    private SubscriptionLibraryTab _tab = SubscriptionLibraryTab.Detail;
 
     public MoviePilotSubscriptionsPage()
     {
@@ -167,7 +165,7 @@ public sealed partial class MoviePilotSubscriptionsPage : Page, IShellContent
             : ReferenceEquals(sender, PopularTabButton) ? SubscriptionLibraryTab.Popular
             : ReferenceEquals(sender, HistoryTabButton) ? SubscriptionLibraryTab.History
             : SubscriptionLibraryTab.Subscriptions;
-        // 点已选中的胶囊会先被 ToggleButton 反选；这里按回去，不把三个标签全灭掉。
+        // 点已选中的胶囊时恢复选中态。
         if (tab == _tab) { ApplyTab(tab, navigate: false); return; }
         ApplyTab(tab);
     }

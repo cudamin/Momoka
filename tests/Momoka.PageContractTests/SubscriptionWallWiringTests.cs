@@ -9,7 +9,7 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests
 {
     /// <summary>
-    /// 订阅库标签的接线契约：默认落在「订阅」；三个入口（电影／电视剧／汇总库）都立墙并轮询；
+    /// 订阅库标签的接线契约：电影、电视剧和汇总库的新入口默认显示「详情」，订阅墙仍接入数据并轮询；
     /// 「详情」只显示海报墙、「热门订阅」和「历史」只在切过来时激活；离开标签与离开页面都把轮询／请求松开。
     /// 编译链接真实页面 code-behind，三个视图是边界替身（只记录接线与启停信号），
     /// 不证明真实 WinUI 布局、DispatcherTimer 启停或渲染——那些由运行期 UI 探针覆盖。
@@ -20,25 +20,26 @@ namespace Momoka.Tests
         {
             foreach (var key in new[] { HomeLayout.MoviePilotMovies, HomeLayout.MoviePilotSeries, MoviePilotSubscriptionsRequest.LibraryKey })
             {
-                Test("订阅库接线：默认落在订阅墙并启动轮询 " + key, () =>
+                Test("订阅库接线：默认显示详情海报墙 " + key, () =>
                 {
                     var page = new MoviePilotSubscriptionsPage();
                     page.Attach(Request(key));
-                    Assert.Equal(SubscriptionLibraryTab.Subscriptions, page.ContractTab);
-                    Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
-                    Assert.Equal(Visibility.Collapsed, page.ContractDetailVisibility);
+                    Assert.Equal(SubscriptionLibraryTab.Detail, page.ContractTab);
+                    Assert.Equal(Visibility.Collapsed, page.ContractWallVisibility);
+                    Assert.Equal(Visibility.Visible, page.ContractDetailVisibility);
                     Assert.Equal(Visibility.Collapsed, page.ContractPopularVisibility);
                     Assert.Equal(Visibility.Collapsed, page.ContractHistoryVisibility);
                     Assert.Equal(1, page.ContractWallAttaches);
                     Assert.True(page.ContractWallActive, "进入订阅库后墙应处于轮询激活态");
                     Assert.Equal(1, page.ContractPosterWallAttaches);
-                    Assert.Equal(Visibility.Collapsed, page.ContractTabEmptyVisibility);
+                    Assert.Equal(Visibility.Visible, page.ContractTabEmptyVisibility);
                 });
-                Test("订阅库接线：真实 OnNavigatedTo 也立墙 " + key, () =>
+                Test("订阅库接线：页面导航默认进入详情 " + key, () =>
                 {
                     var page = new MoviePilotSubscriptionsPage();
                     page.ContractNavigateTo(Request(key));
-                    Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
+                    Assert.Equal(Visibility.Visible, page.ContractDetailVisibility);
+                    Assert.Equal(Visibility.Collapsed, page.ContractWallVisibility);
                     Assert.True(page.ContractWallActive);
                 });
                 Test("订阅库接线：Release 停轮询并松开三块 " + key, () =>
@@ -107,10 +108,10 @@ namespace Momoka.Tests
                 var page = new MoviePilotSubscriptionsPage();
                 page.Attach(request);
                 Assert.Equal(0, HomeMotion.Reveals.Count, "进页就播了换标签淡入");
-                page.ContractClickTab("subscriptions");
+                page.ContractClickTab("detail");
                 Assert.Equal(0, HomeMotion.Reveals.Count, "点已选中的标签也播了换标签淡入");
 
-                foreach (var tab in new[] { "detail", "popular", "subscriptions" })
+                foreach (var tab in new[] { "subscriptions", "popular", "detail" })
                 {
                     page.ContractClickTab(tab);
                     Assert.Equal((page.ContractPanel(tab), 0, 150, 6d), HomeMotion.Reveals.LastOrDefault(),
@@ -118,10 +119,10 @@ namespace Momoka.Tests
                 }
                 Assert.Equal(3, HomeMotion.Reveals.Count, "一次换标签只淡入一次");
 
-                page.ContractClickTab("detail");
+                page.ContractClickTab("subscriptions");
                 var restored = new MoviePilotSubscriptionsPage();
                 restored.Attach(request);
-                Assert.Equal(SubscriptionLibraryTab.Detail, restored.ContractTab);
+                Assert.Equal(SubscriptionLibraryTab.Subscriptions, restored.ContractTab);
                 Assert.Equal(4, HomeMotion.Reveals.Count, "返回订阅库恢复标签时又播了换标签淡入");
             });
             Test("订阅库接线：电视剧入口的热门跟着电视剧", () =>
@@ -161,23 +162,23 @@ namespace Momoka.Tests
             {
                 var request = Request(HomeLayout.MoviePilotMovies);
                 var page = new MoviePilotSubscriptionsPage();
-                page.Attach(request);
-                page.ContractClickTab("detail");
-                Assert.Equal(SubscriptionLibraryTab.Detail, request.Tab);
+                page.ContractNavigateTo(request);
+                page.ContractClickTab("subscriptions");
+                page.ContractNavigateFrom();
 
                 var restored = new MoviePilotSubscriptionsPage();
-                restored.Attach(request);
-                Assert.Equal(SubscriptionLibraryTab.Detail, restored.ContractTab);
-                Assert.Equal(Visibility.Visible, restored.ContractDetailVisibility);
-                Assert.Equal(Visibility.Collapsed, restored.ContractWallVisibility);
+                restored.ContractNavigateTo(request);
+                Assert.Equal(SubscriptionLibraryTab.Subscriptions, restored.ContractTab);
+                Assert.Equal(Visibility.Collapsed, restored.ContractDetailVisibility);
+                Assert.Equal(Visibility.Visible, restored.ContractWallVisibility);
             });
-            Test("订阅库接线：点已选中的标签不会被反选成三空", () =>
+            Test("订阅库接线：再次点击详情仍保留详情", () =>
             {
                 var page = new MoviePilotSubscriptionsPage();
                 page.Attach(Request(HomeLayout.MoviePilotMovies));
-                page.ContractClickTab("subscriptions");
-                Assert.Equal(SubscriptionLibraryTab.Subscriptions, page.ContractTab);
-                Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
+                page.ContractClickTab("detail");
+                Assert.Equal(SubscriptionLibraryTab.Detail, page.ContractTab);
+                Assert.Equal(Visibility.Visible, page.ContractDetailVisibility);
             });
             Test("订阅库接线：滚到底只让热门标签续页", () =>
             {
@@ -194,10 +195,12 @@ namespace Momoka.Tests
                 var page = new MoviePilotSubscriptionsPage();
                 page.Attach(Request(HomeLayout.MoviePilotMovies));
                 Assert.Equal(1, page.ContractPopularPrepares);
+                page.ContractClickTab("subscriptions");
                 page.Attach(Request(MoviePilotSubscriptionsRequest.LibraryKey));
                 Assert.Equal(2, page.ContractPopularPrepares);
-                Assert.True(page.ContractWallActive, "汇总库现在也立墙");
-                Assert.Equal(Visibility.Visible, page.ContractWallVisibility);
+                Assert.True(page.ContractWallActive, "汇总库的订阅墙应接入轮询");
+                Assert.Equal(Visibility.Visible, page.ContractDetailVisibility);
+                Assert.Equal(Visibility.Collapsed, page.ContractWallVisibility);
             });
             // 契约测试用的是边界替身，加载不了真实 XAML：EgSpace* 是 Double 刻度，
             // 接到 Padding / Margin / BorderThickness（都是 Thickness）上会在 InitializeComponent

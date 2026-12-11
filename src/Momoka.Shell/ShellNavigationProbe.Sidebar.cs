@@ -1111,28 +1111,8 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<NavigationView>(shell, "Sidebar").SelectedItem is NavigationViewItem { Tag: string tag }
                 && tag == HomeLayout.MoviePilotMovies, "订阅列表页没有高亮对应的侧栏项");
             AssertSidebarIconSelection(shell);
-            // 订阅库自 2026-11-29 起是三个标签：默认「订阅」，横幅墙立着，海报墙与热门收着；
-            // 电影入口那一页的墙里也只有电影（电视剧只在电视剧入口出现）。
+            RequireSubscriptionDetail(page);
             var detailTab = Get<ToggleButton>(page, "DetailTabButton");
-            Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
-                && Get<MoviePilotSubscriptionPopularView>(page, "Popular").Visibility == Visibility.Collapsed
-                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible
-                && Get<ToggleButton>(page, "SubscriptionsTabButton").IsChecked == true
-                && detailTab.IsChecked == false
-                && Get<ToggleButton>(page, "PopularTabButton").IsChecked == false,
-                "订阅库没有默认落在「订阅」标签");
-            Require(page.ViewModel.Wall.Count > 0 && page.ViewModel.Wall.All(card => !card.Subscription.IsSeries),
-                "电影订阅入口的墙里混进了电视剧");
-            Require(Get<StackPanel>(page, "EmptyState").Visibility == Visibility.Collapsed, "有订阅时仍显示空态");
-            await SaveProbeScreenAsync("sidebar-moviepilot-page-screen.png");
-
-            // 切到「详情」应把海报墙立起来、把横幅墙收起；切回「订阅」恢复。
-            Call(page, "OnTabClicked", detailTab, new RoutedEventArgs());
-            await LayoutAsync(page);
-            Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Visible
-                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Collapsed
-                && detailTab.IsChecked == true,
-                "切到「详情」没有立起海报墙");
             // 2026-11-29 用户令：标签要像媒体库那样在标题下面居中；海报墙要按可用宽度摊格子，
             // 最右一列贴住内容区右沿（从前卡片钉 170＋18，窗口一宽右边空一片）。
             var tabSurface = Get<Border>(page, "TabSurface");
@@ -1140,12 +1120,13 @@ internal sealed partial class ShellNavigationProbe
             var tabBox = Bounds(tabSurface, page);
             var headerBox = Bounds(tabParent, page);
             Require(Math.Abs((tabBox.Left + tabBox.Right) / 2 - (headerBox.Left + headerBox.Right) / 2) <= 1.5,
-                $"三颗标签没有在标题行居中：标签中心 {(tabBox.Left + tabBox.Right) / 2:0.#}，标题行中心 {(headerBox.Left + headerBox.Right) / 2:0.#}");
+                $"标签没有在标题行居中：标签中心 {(tabBox.Left + tabBox.Right) / 2:0.#}，标题行中心 {(headerBox.Left + headerBox.Right) / 2:0.#}");
             var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
             await LayoutAsync(posterWall);
             var posters = Descendants(posterWall).OfType<MoviePilotSubscriptionPoster>()
                 .Where(poster => poster.ActualWidth > 0).ToList();
             Require(posters.Count > 1, $"详情海报墙没有画出卡片：{posters.Count}");
+            Require(posters.All(poster => poster.Card?.Subscription.IsSeries == false), "电影详情海报墙混入了电视剧");
             var posterBoxes = posters.Select(poster => Bounds(poster, posterWall)).ToList();
             var firstRowTop = posterBoxes.Min(box => box.Top);
             var firstRow = posterBoxes.Where(box => Math.Abs(box.Top - firstRowTop) <= 1).ToList();
@@ -1162,16 +1143,21 @@ internal sealed partial class ShellNavigationProbe
                     $"海报墙最右一列没有贴住右沿：墙宽 {posterWall.ActualWidth:0.#}，最右 {rightEdge:0.#}");
             await SaveProbeScreenAsync("sidebar-moviepilot-detail-screen.png");
             var subscriptionsTab = Get<ToggleButton>(page, "SubscriptionsTabButton");
-            Call(page, "OnTabClicked", subscriptionsTab, new RoutedEventArgs());
-            await LayoutAsync(page);
+            var wall = Get<MoviePilotSubscriptionWallView>(page, "Wall");
+            await SelectSubscriptionTabAsync(page, subscriptionsTab);
             Require(Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
-                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible,
-                "从「详情」切回「订阅」没有恢复横幅墙");
+                && wall.Visibility == Visibility.Visible && detailTab.IsChecked == false,
+                "从「详情」切到「订阅」没有显示横幅墙");
+            Require(page.ViewModel.Wall.Count > 0 && page.ViewModel.Wall.All(card => !card.Subscription.IsSeries),
+                "电影订阅入口的墙里混进了电视剧");
+            await SaveProbeScreenAsync("sidebar-moviepilot-page-screen.png");
+            await SelectSubscriptionTabAsync(page, detailTab);
+            RequireSubscriptionDetail(page);
+            await SelectSubscriptionTabAsync(page, subscriptionsTab);
 
             // 订阅墙的工具栏（2026-11-12 用户令）：删掉那一排带字的药丸，换成网页端订阅页头部那三个图标
             // ——筛选、拖拽排序、批量；排序项并进筛选面板。这里量的是三颗键真立起来、面板里真是
             // 「名称＋状态＋排序」、选中一行真把墙筛掉，而不是只读 XAML 文本。
-            var wall = Get<MoviePilotSubscriptionWallView>(page, "Wall");
             Require(wall.Visibility == Visibility.Visible, "分类页没有立起订阅墙");
             var wallFilter = Get<Button>(wall, "WallFilterButton");
             var wallSortMode = Get<Button>(wall, "WallSortModeButton");
@@ -1217,6 +1203,12 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(seriesPage);
             Require(Get<TextBlock>(seriesPage, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotSeries),
                 "换到电视剧入口后标题没跟着换");
+            RequireSubscriptionDetail(seriesPage);
+            var seriesPosters = Descendants(Get<MoviePilotSubscriptionPosterWallView>(seriesPage, "PosterWall"))
+                .OfType<MoviePilotSubscriptionPoster>().Where(poster => poster.ActualWidth > 0).ToArray();
+            Require(seriesPosters.Length > 0 && seriesPosters.All(poster => poster.Card?.Subscription.IsSeries == true),
+                "电视剧详情海报墙没有只画电视剧");
+            await SelectSubscriptionTabAsync(seriesPage, Get<ToggleButton>(seriesPage, "SubscriptionsTabButton"));
             var seriesWall = Get<MoviePilotSubscriptionWallView>(seriesPage, "Wall");
             Require(seriesWall.Visibility == Visibility.Visible
                 && seriesPage.ViewModel.Wall.Count > 0
@@ -1256,6 +1248,12 @@ internal sealed partial class ShellNavigationProbe
             _window.SetTitleBarHoles();
             HomeMotion.ApplyPreference(originalAnimations);
             ResizeInspect(1420, 980);
+        }
+
+        static async Task SelectSubscriptionTabAsync(MoviePilotSubscriptionsPage target, ToggleButton button)
+        {
+            Call(target, "OnTabClicked", button, new RoutedEventArgs());
+            await LayoutAsync(target);
         }
     }
 

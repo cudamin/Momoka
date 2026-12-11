@@ -3,10 +3,12 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Windows.Graphics.Imaging;
@@ -127,15 +129,16 @@ internal sealed partial class ShellNavigationProbe
             ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);
             var page = (MoviePilotSubscriptionsPage)shell.Pages.Content;
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
             Require(shell.CurrentTag == HomeLayout.MoviePilotMovies
                 && Get<TextBlock>(page, "PageTitle").Text == HomeLayout.FixedTitle(HomeLayout.MoviePilotMovies),
                 "首页电影订阅卡没有落到电影分类页");
-            // 分类页默认落在「订阅」标签，横幅墙立着，海报墙与热门收着（2026-11-29 三标签）。
-            Require(Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible
-                && Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Collapsed
-                && Get<MoviePilotSubscriptionPopularView>(page, "Popular").Visibility == Visibility.Collapsed,
-                "电影分类页没有默认落在「订阅」并立墙");
+            RequireSubscriptionDetail(page);
+            var posterWall = Get<MoviePilotSubscriptionPosterWallView>(page, "PosterWall");
+            Require(Descendants(posterWall).OfType<MoviePilotSubscriptionPoster>().Any(poster =>
+                    poster.ActualWidth > 0 && poster.Card?.Subscription.IsSeries == false),
+                "从首页打开「详情」后没有画出电影海报");
             await SaveProbeScreenAsync("mp-library-all-screen.png");
             Call(shell, "GoBack");
             await UntilAsync(() => shell.Pages.Content is HomePage returned && returned.IsReady);
@@ -153,14 +156,15 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => home.ViewModel.LibraryShelf?.Cards.Count(card => card.IsNavigation) == 2);
             await LayoutAsync(home);
             await SaveProbeScreenAsync("mp-library-restored-screen.png");
-            home.ViewModel.Open(home.ViewModel.LibraryShelf!.Cards.First(card => card.IsNavigation));
+            home.ViewModel.Open(MovieCard());
             await UntilAsync(() => shell.Pages.Content is MoviePilotSubscriptionsPage);
             page = (MoviePilotSubscriptionsPage)shell.Pages.Content;
+            await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
-            // 分类页把页面级空态收起，零订阅的标题与说明由订阅墙自己那块画。
-            Require(Get<StackPanel>(page, "EmptyState").Visibility == Visibility.Collapsed
-                && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Visible,
-                "零订阅时分类页没有把空态交给订阅墙");
+            RequireSubscriptionDetail(page, empty: true);
+            Require(Get<TextBlock>(page, "EmptyText").Text == UiText.Translate("暂无电影订阅")
+                && Get<Button>(page, "RefreshSubscriptions").ActualWidth > 0,
+                "没有电影订阅时，「详情」未显示空态文案与刷新按钮");
             await SaveProbeScreenAsync("mp-library-empty-screen.png");
             fixture.Settings.MoviePilot.Enabled = false;
             await UntilAsync(() => shell.Pages.Content is HomePage ready && ready.IsReady);
@@ -183,6 +187,22 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(animations);
             ResizeInspect(1420, 980);
         }
+    }
+
+    private static void RequireSubscriptionDetail(MoviePilotSubscriptionsPage page, bool empty = false)
+    {
+        Require(Get<ToggleButton>(page, "DetailTabButton").IsChecked == true
+            && Get<ToggleButton>(page, "SubscriptionsTabButton").IsChecked == false
+            && Get<ToggleButton>(page, "PopularTabButton").IsChecked == false
+            && Get<ToggleButton>(page, "HistoryTabButton").IsChecked == false
+            && Get<StackPanel>(page, "DetailPanel").Visibility == Visibility.Visible
+            && Get<MoviePilotSubscriptionWallView>(page, "Wall").Visibility == Visibility.Collapsed
+            && Get<MoviePilotSubscriptionPopularView>(page, "Popular").Visibility == Visibility.Collapsed
+            && Get<MoviePilotSubscriptionHistoryView>(page, "History").Visibility == Visibility.Collapsed,
+            "订阅库没有选中「详情」或仍显示其他标签内容");
+        var emptyState = Get<StackPanel>(page, "EmptyState");
+        Require(emptyState.Visibility == (empty ? Visibility.Visible : Visibility.Collapsed),
+            "订阅库「详情」没有按读取结果显示空态");
     }
 
     private async Task CheckLibraryCoverLoaderAsync(SubscriptionProbeServer server)
