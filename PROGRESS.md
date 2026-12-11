@@ -1,3 +1,10 @@
+## 2026-12-11 侧栏媒体库先淡入再加载（批次 255）
+
+- 工作树 `293a/Momoka`，分支 `codex/sidebar-library-motion`，产品提交 `245adb4`，待合并。侧栏选择影视库或音乐库时，目标页交给 Frame 即启动淡入。首帧之后才补列表，快速换库会取消旧页读取。
+- Release x64 编译 0 警告、0 错误。用 `tools/run-regressions.ps1 -Suite` 运行 BrowsePresentation 35/35、NavigationState 11/11、SidebarPreview 59/59、PageContract 495/495、Architecture 7/7。
+- `tools/probe-gate.ps1 -Section performance` 在 Windows 主屏，用真实侧栏控件依次选择两个匿名影视库。甲库列表响应挂起时已显示甲库页，切到乙库后甲库请求被取消，放回迟到响应后乙库的标题、侧栏选中和列表正确。Windows 10.0.26300、1280×800 夹具窗口中单次同机对照，从导航开始到淡入启动约 249→62 ms，从导航开始到首帧约 250→148 ms。改动前该用例因列表读取早于首帧失败，改动后通过。对照位于 `artifacts/probes/sidebar-library-before` 和 `artifacts/probes/sidebar-library-after`。归档分析 11/13，普通库深返回和普通根缓存返回两项在改动前后均超时，新增红 0，见 `artifacts/probes/sidebar-library-verified/summary.json`。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '侧栏切库'` 验证通过。回读桌面「侧栏切库」指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`。原生对照使用本树 Release 构建，实服切库和桌面体验件的单独实窗未验。
+
 ## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
 
 - **用户令**：「长按快退用不了，应该是倍速倒放才对」。核对旧实现：长按 ← 只是每 200ms 发一次 `seek relative+exact`，真实片源上每次精确跳转都要重解码，下一次跳转又取消上一次，画面看起来不动；行为也不是倒放。
