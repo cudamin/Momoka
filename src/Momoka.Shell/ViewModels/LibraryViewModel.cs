@@ -264,7 +264,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         + (IsCardFrameView ? LibraryCardMetrics.CardFrameChrome : 0);
 
     /// <summary>Jellyfin's two card layouts draw their artwork and text on a card surface.</summary>
-    private bool IsCardFrameView => View is LibraryView.PosterCard or LibraryView.ThumbCard;
+    internal bool IsCardFrameView => View is LibraryView.PosterCard or LibraryView.ThumbCard;
 
     /// <summary>多出来的那一行字（宣传语或概要）占的高度；没勾这两项就是 0。</summary>
     private double NoteHeight => Fields.Contains(LibraryField.Tagline) || Fields.Contains(LibraryField.Overview) ? 18 : 0;
@@ -503,7 +503,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 正在按哪个首字筛（Jellyfin 网页端 alphaPicker 的 <c>NameStartsWith</c>）。<c>null</c>＝不筛，
     /// 那一列一格都不亮 —— 「默认不选中」就是这一格为空（2026-12-11 用户令）。
     /// </summary>
-    internal string? AlphaPrefix { get; private set; }
+    internal string? AlphaPrefix => _request?.AlphaPrefix;
 
     /// <summary>
     /// 点了一格字母，按当前平台各自网页端的口径走。Jellyfin 是**精准筛选**：
@@ -523,12 +523,12 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 与索引页（问 <c>/Genres</c>、<c>/Studios</c>）返回 false，调用方退回原来的滚动跳转。</returns>
     internal bool ChooseAlphaPrefix(string letter)
     {
-        if (!CanFilterByAlpha) return false;
+        if (_request is not { } request || !CanFilterByAlpha) return false;
 
         var next = string.Equals(AlphaPrefix, letter, StringComparison.Ordinal) ? null : letter;
         if (string.Equals(next, AlphaPrefix, StringComparison.Ordinal)) return true;
 
-        AlphaPrefix = next;
+        request.AlphaPrefix = next;
         OnPropertyChanged(nameof(AlphaPrefix));
         OnPropertyChanged(nameof(AlphaVisibility));
         ResultsReset?.Invoke();
@@ -545,9 +545,9 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     private void ClearAlphaPrefix()
     {
-        if (AlphaPrefix is null) return;
+        if (_request is not { AlphaPrefix: not null } request) return;
 
-        AlphaPrefix = null;
+        request.AlphaPrefix = null;
         OnPropertyChanged(nameof(AlphaPrefix));
         OnPropertyChanged(nameof(AlphaVisibility));
     }
@@ -1786,6 +1786,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         RestoreSort();
         RestoreFilters();
         RestoreDisplay();
+        if (!CanFilterByAlpha) ClearAlphaPrefix();
         RefreshBrowseChrome();
         EnsureRecentSearches();
     }
@@ -1801,7 +1802,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         && Cards.Count <= BrowseSnapshotStore.MaxItemsPerSnapshot && _scope?.IsAvailable == true;
 
     private string NavigationContentKey() => BrowseSnapshotKeys.Library(_sourceTokens, _request!, SortKey,
-        SortDescending, _filters, _fnNasFilters, _display, _plexFilters);
+        SortDescending, _filters, _fnNasFilters, _display, _plexFilters, AlphaPrefix);
 
     private string NavigationPreferencesKey()
     {
@@ -1872,14 +1873,17 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private void RefreshSnapshotKey()
     {
-        _snapshotKey = null;
-        if (_request is null || _settings is null || !CacheEligible) return;
-
-        _snapshotKey = BrowseSnapshotKeys.Library(
-            _sourceTokens, _request, SortKey, SortDescending, _filters, _fnNasFilters, _display,
-            _plexFilters);
-        if (_request.AnchorQueryKey is not null && _request.AnchorQueryKey != _snapshotKey) ClearAnchor();
+        var previous = _snapshotKey;
+        _snapshotKey = _request is not null && _settings is not null && CacheEligible ? NavigationContentKey() : null;
+        if (_snapshotKey is not null && _request?.AnchorQueryKey is { } anchorKey && anchorKey != _snapshotKey) ClearAnchor();
+        if (_snapshotKey != previous) OnPropertyChanged(nameof(CachedLibraryTotal));
     }
+
+    /// <summary>Previous total for this query and login, without restoring the cards before the first frame.</summary>
+    internal int? CachedLibraryTotal =>
+        _active && SourcesAvailable && CacheEligible && _snapshotKey is not null && _snapshots is not null
+        && _snapshots.TryGetLibrary(_snapshotKey, _sourceTokens, out var snapshot)
+        && snapshot is { FirstPage: true, Total: >= 0 } ? snapshot.Total : null;
 
     /// <summary>
     /// Runs the search page's box. Reloads in place rather than navigating: a new page per search would

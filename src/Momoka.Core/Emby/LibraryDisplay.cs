@@ -482,6 +482,16 @@ public static class LibraryCardMetrics
     /// </summary>
     public const double ColumnSpacing = 16;
 
+    /// <summary>Only reserve rows whose artwork starts inside the viewport, capped by a known query total.</summary>
+    public static int VisiblePosterCount(int columns, double viewportHeight, double rowPitch, int? total)
+    {
+        if (columns < 1 || !(viewportHeight > 0) || !(rowPitch > 0)
+            || !double.IsFinite(viewportHeight) || !double.IsFinite(rowPitch)) return 0;
+
+        var slots = Math.Ceiling(viewportHeight / rowPitch) * columns;
+        return (int)Math.Min(slots, Math.Max(0, total ?? int.MaxValue));
+    }
+
     /// <summary>
     /// Jellyfin's card layouts put the artwork and its two text lines inside a card surface. The picture
     /// keeps its own height, so the extra height is the surface's top/bottom padding; see

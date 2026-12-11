@@ -1024,8 +1024,11 @@
                                 MinRowSpacing="24" />
                         </ItemsView.Layout>
                     </ItemsView>
-                    <Canvas Grid.Row="1" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
-                        <StackPanel x:Name="LibraryLoadingPosters" Orientation="Horizontal" Spacing="16" Visibility="Collapsed" />
+                    <Canvas x:Name="LibraryLoadingPosters" Grid.Row="1" IsHitTestVisible="False"
+                        Visibility="Collapsed" AutomationProperties.AccessibilityView="Raw">
+                        <Canvas.Clip>
+                            <RectangleGeometry />
+                        </Canvas.Clip>
                     </Canvas>
                 </Grid>
             </ScrollViewer>

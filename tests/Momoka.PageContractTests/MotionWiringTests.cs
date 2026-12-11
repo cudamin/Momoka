@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -70,6 +71,16 @@ internal static class MotionWiringTests
             var poster = XDocument.Load(Path.Combine(views, "PosterCard.xaml"));
             Assert.True(poster.Descendants().Any(element => element.Name.LocalName == "Shimmer" &&
                 (string?)element.Attribute("IsActive") == "{x:Bind Card.ImagePending, Mode=OneWay}"));
+        });
+        Test("媒体库占位跟随可见行列，已知总数时不画多余卡片", () =>
+        {
+            Assert.Equal(8, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, null));
+            Assert.Equal(12, LibraryCardMetrics.VisiblePosterCount(4, 601, 300, null));
+            Assert.Equal(6, LibraryCardMetrics.VisiblePosterCount(3, 600, 300, null));
+            Assert.Equal(2, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 2));
+            Assert.Equal(0, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 0));
+            Assert.Equal(8, LibraryCardMetrics.VisiblePosterCount(4, 600, 300, 20_000));
+            Assert.Equal(0, LibraryCardMetrics.VisiblePosterCount(4, 0, 300, null));
         });
         Test("外壳提示条经 ToastPresence 进出：关闭钮先淡出，指针与焦点停留暂停倒计时，探针字段不变", () =>
         {

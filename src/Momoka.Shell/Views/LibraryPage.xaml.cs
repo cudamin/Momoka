@@ -14,6 +14,7 @@ using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
 using Momoka.Theming;
+using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
 
@@ -313,8 +314,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         // Attach 那一段的通知不逐条执行：挂完之后统一跑一次最终视图、分区和头部布局。
         if (_attaching) return;
         if (e.PropertyName is nameof(LibraryViewModel.Busy) or nameof(LibraryViewModel.View)
-            or nameof(LibraryViewModel.GridVisibility) or nameof(LibraryViewModel.CellWidth)
-            or nameof(LibraryViewModel.GridColumns)) UpdateLoadingPosters();
+            or nameof(LibraryViewModel.GridVisibility) or nameof(LibraryViewModel.GridColumns)
+            or nameof(LibraryViewModel.CachedLibraryTotal)) UpdateLoadingPosters();
         RefreshSelectionAvailability();
         if (e.PropertyName == nameof(LibraryViewModel.View)) ApplyView();
         if (e.PropertyName == nameof(LibraryViewModel.Fields)) ApplyTableWidth();
@@ -887,8 +888,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void UpdateLoadingPosters()
     {
         var tiles = LibraryLoadingPosters.Children;
-        if (_released || _request is not { Section: LibrarySection.Items } request
+        if (_attaching || _released || _request is not { Section: LibrarySection.Items } request
             || HomeLayout.LibraryId(request.Tag) is null || ViewModel.View is LibraryView.List or LibraryView.Table
+            || ViewModel.GridVisibility != Visibility.Visible
             || !(_waitingForNavigationFrame || ViewModel.Busy) || ViewModel.Cards.Count > 0)
         {
             LibraryLoadingPosters.Visibility = Visibility.Collapsed;
@@ -896,19 +898,34 @@ public sealed partial class LibraryPage : Page, IShellContent
             return;
         }
 
-        // 占位只铺首行，共用真实卡片的列数和尺寸。画在 Canvas 上，避免撑大列表或影响量宽。
-        var count = ViewModel.GridColumns;
+        // 占位沿用卡片墙的格宽和行距。Canvas 只画可见区域，避免撑大列表或影响量宽。
+        var padding = CardWall.Padding;
+        var artInset = ViewModel.IsCardFrameView ? CardItem.CardArtInset : 0;
+        var viewportHeight = TableScroll.ActualHeight - padding.Top - padding.Bottom - artInset;
+        var columns = ViewModel.GridColumns;
+        var rowPitch = ViewModel.RowHeight + CardLayout.MinRowSpacing;
+        var count = LibraryCardMetrics.VisiblePosterCount(columns, viewportHeight, rowPitch, ViewModel.CachedLibraryTotal);
+        while (tiles.Count > count) tiles.RemoveAt(tiles.Count - 1);
+        LibraryLoadingPosters.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (count == 0) return;
+
+        var bounds = new Rect(0, 0, TableScroll.ActualWidth, TableScroll.ActualHeight);
+        var clip = (RectangleGeometry)LibraryLoadingPosters.Clip;
+        if (clip.Rect != bounds) clip.Rect = bounds;
         var width = ViewModel.CellWidth;
         var height = LibraryCardMetrics.Height(ViewModel.View, ViewModel.CardBuildWidth, ViewModel.Section, ViewModel.IndexKind);
+        var columnPitch = width + CardLayout.MinColumnSpacing;
+        var artWidth = Math.Max(1, width - 2 * artInset);
         var template = (DataTemplate)Resources["LibraryLoadingPosterTemplate"];
-        while (tiles.Count > count) tiles.RemoveAt(tiles.Count - 1);
         while (tiles.Count < count) tiles.Add((Border)template.LoadContent());
-        foreach (Border tile in tiles)
+        for (var index = 0; index < count; index++)
         {
-            tile.Width = width;
+            var tile = (Border)tiles[index];
+            tile.Width = artWidth;
             tile.Height = height;
+            Canvas.SetLeft(tile, padding.Left + artInset + index % columns * columnPitch);
+            Canvas.SetTop(tile, padding.Top + artInset + index / columns * rowPitch);
         }
-        LibraryLoadingPosters.Visibility = Visibility.Visible;
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -978,7 +995,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>
     /// 卡片与网格当场同步尺寸，图片刷新单独防抖。跨列数时继续保留原有滚动锚点。
     /// </summary>
-    private void OnWallWidthChanged(object? sender = null, SizeChangedEventArgs? e = null) => RefreshWallMetrics();
+    private void OnWallWidthChanged()
+    {
+        RefreshWallMetrics();
+        UpdateLoadingPosters();
+    }
 
     private void RefreshWallMetrics()
     {

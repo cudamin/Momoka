@@ -3,6 +3,7 @@ using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -39,25 +40,25 @@ internal sealed partial class ShellNavigationProbe
         var firstRead = Pending<CancellationToken>();
         var releaseFirst = Pending<bool>();
         var firstReply = Pending<bool>();
-        var secondFilm = new EmbyItem
+        var posters = Enumerable.Range(1, 2).Select(index => (Film: new EmbyItem
         {
-            Id = "sidebar-film-b",
-            Name = "乙库电影",
+            Id = $"sidebar-film-{index}",
+            Name = $"乙库电影 {index}",
             Type = EmbyItemType.Movie,
             ImageTags = new() { [EmbyImageStore.Primary] = "sidebar-poster" }
-        };
+        }, Requested: Pending<bool>(), Release: Pending<bool>())).ToArray();
+        var secondFilms = posters.Select(poster => poster.Film).ToList();
         var posterBytes = await FixtureImageAsync();
-        var posterRead = Pending<bool>();
-        var releasePoster = Pending<bool>();
         fixture.Transport.Reply = async (request, token) =>
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path.EndsWith("/Views", StringComparison.Ordinal))
                 return Json(new ItemsResult { Items = [.. libraries], TotalRecordCount = libraries.Length });
-            if (path.Contains($"/Items/{secondFilm.Id}/Images/Primary", StringComparison.Ordinal))
+            var poster = posters.FirstOrDefault(entry => path.Contains($"/Items/{entry.Film.Id}/Images/Primary", StringComparison.Ordinal));
+            if (poster.Film is not null)
             {
-                posterRead.TrySetResult(true);
-                await releasePoster.Task.WaitAsync(token).ConfigureAwait(false);
+                poster.Requested.TrySetResult(true);
+                await poster.Release.Task.WaitAsync(token).ConfigureAwait(false);
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(posterBytes) };
             }
             if (!path.EndsWith("/Items", StringComparison.Ordinal)) return FakeTransport.Standard(request);
@@ -72,7 +73,7 @@ internal sealed partial class ShellNavigationProbe
                 return Json(new ItemsResult { Items = [firstFilm], TotalRecordCount = 1 });
             }
             return parentId == secondLibrary.Id
-                ? Json(new ItemsResult { Items = [secondFilm], TotalRecordCount = 1 })
+                ? Json(new ItemsResult { Items = secondFilms, TotalRecordCount = secondFilms.Count })
                 : FakeTransport.Standard(request);
         };
 
@@ -86,15 +87,17 @@ internal sealed partial class ShellNavigationProbe
         var animationsEnabled = false;
         var motionAtFirstSelectionReturn = false;
         var firstCanceled = false;
-        var waitingPosters = 0;
-        var cardWaitingForPoster = false;
-        var posterArrived = false;
+        var placeholderSizes = new List<object>();
+        var cardsWaitingForPosters = 0;
+        var firstPosterSettledIndependently = false;
+        var postersArrived = 0;
+        var warmWaitingPosters = 0;
         var completed = false;
         try
         {
             HomeMotion.ApplyPreference(true);
             animationsEnabled = HomeMotion.AnimationsEnabled;
-            ResizeProbeClient(1280, 800);
+            ResizeProbeClient(1280, 1020);
             await LayoutAsync(shell);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == libraries.Length);
@@ -122,53 +125,107 @@ internal sealed partial class ShellNavigationProbe
                 && !firstPage.IsReady && !firstReply.Task.IsCompleted
                 && ReferenceEquals(sidebar.SelectedItem, firstItem), "甲库响应挂起时侧栏没有切到正确的库页");
             Require(firstPage.FindName("LibraryBusyBar") is null, "甲库等待列表时仍显示顶部进度条");
-            await LayoutAsync(firstPage);
-            var firstPlaceholders = Get<StackPanel>(firstPage, "LibraryLoadingPosters");
-            var shimmers = Descendants(firstPlaceholders).OfType<Shimmer>().ToArray();
-            Require(firstPlaceholders.Visibility == Visibility.Visible && firstPlaceholders.Parent is Canvas { IsHitTestVisible: false }
-                && firstPlaceholders.ActualHeight > 0 && shimmers.Length > 0
-                && shimmers.All(shimmer => shimmer.IsActive && HasExpectedShimmerVisual(shimmer)),
-                "甲库等待列表时没有按动画设置显示占位封面");
-            waitingPosters = shimmers.Length;
+            var firstPlaceholders = Get<FrameworkElement>(firstPage, "LibraryLoadingPosters");
+            var viewport = Get<ScrollViewer>(firstPage, "TableScroll");
+            var tall = await MeasurePlaceholdersAsync("宽高");
+            Require(tall.Rows > 1 && tall.Columns > 1, "甲库等待列表时占位封面没有铺到首屏的多行");
+            await SaveProbeScreenAsync("sidebar-library-loading-screen.png");
+            ResizeProbeClient(1280, 580);
+            var shortWindow = await MeasurePlaceholdersAsync("宽矮");
+            Require(shortWindow.Rows < tall.Rows && shortWindow.Columns == tall.Columns, "占位行数没有随视口高度调整");
+            ResizeProbeClient(860, 1020);
+            var narrow = await MeasurePlaceholdersAsync("窄高");
+            Require(narrow.Columns < tall.Columns && narrow.Rows > 1, "占位列数没有随视口宽度调整");
             HomeMotion.ApplyPreference(false);
             Require(firstPlaceholders.Visibility == Visibility.Visible
-                && shimmers.All(shimmer => shimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(shimmer) is null),
+                && Descendants(firstPlaceholders).OfType<Shimmer>()
+                    .All(shimmer => shimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(shimmer) is null),
                 "关闭动画后静态封面占位消失或流光仍在运行");
             HomeMotion.ApplyPreference(true);
+            ResizeProbeClient(1280, 800);
+            await LayoutAsync(firstPage);
 
             secondRun = SelectLibrary(secondItem);
             firstCanceled = firstToken.IsCancellationRequested;
             Require(firstCanceled, "切换到乙库没有取消甲库列表请求");
             await UntilAsync(() => shell.Pages.Content is LibraryPage { IsReady: true });
             AssertStages(secondRun);
-            await posterRead.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await Task.WhenAll(posters.Select(poster => poster.Requested.Task)).WaitAsync(TimeSpan.FromSeconds(3));
 
             releaseFirst.TrySetResult(true);
             await firstReply.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await LayoutAsync(shell);
             var secondPage = (LibraryPage)shell.Pages.Content;
-            var secondPlaceholders = Get<StackPanel>(secondPage, "LibraryLoadingPosters");
-            Require(secondPlaceholders.Visibility == Visibility.Collapsed && secondPlaceholders.Children.Count == 0,
-                "乙库列表回来后仍显示整排占位封面");
+            var secondPlaceholders = Get<FrameworkElement>(secondPage, "LibraryLoadingPosters");
+            Require(secondPlaceholders.Visibility == Visibility.Collapsed && !Descendants(secondPlaceholders).OfType<Shimmer>().Any(),
+                "乙库列表回来后仍显示临时占位封面");
             var secondTitle = Get<TextBlock>(secondPage, "LibraryTitle");
             Require(ReferenceEquals(sidebar.SelectedItem, secondItem) && Equals(shell.CurrentTag, secondItem.Tag)
                 && secondTitle.Text == secondLibrary.Name && secondTitle.Visibility == Visibility.Visible && secondTitle.ActualHeight > 0
-                && secondPage.ViewModel.Cards.Select(card => card.Item.Id).SequenceEqual([secondFilm.Id]),
+                && secondPage.ViewModel.Cards.Select(card => card.Item.Id).SequenceEqual(secondFilms.Select(film => film.Id)),
                 "甲库的迟到响应覆盖了乙库标题、选中项或列表");
 
-            var posterCard = Descendants(secondPage).OfType<PosterCard>()
-                .First(card => card.Card?.Item.Id == secondFilm.Id && card.ActualHeight > 0);
-            var cardShimmer = Descendants(posterCard).OfType<Shimmer>().Single();
-            cardWaitingForPoster = posterCard.Card is { ImagePending: true, Poster: null } && cardShimmer.IsActive
-                && HasExpectedShimmerVisual(cardShimmer);
-            Require(cardWaitingForPoster && !releasePoster.Task.IsCompleted, "乙库卡片等待封面时没有按动画设置显示流光");
-            releasePoster.TrySetResult(true);
-            await UntilAsync(() => posterCard.Card is { Poster: not null, ImagePending: false } && !cardShimmer.IsActive
-                && ElementCompositionPreview.GetElementChildVisual(cardShimmer) is null);
-            posterArrived = true;
+            var shownCards = secondFilms.Select(film =>
+            {
+                var card = Descendants(secondPage).OfType<PosterCard>()
+                    .First(card => card.Card?.Item.Id == film.Id && card.ActualHeight > 0);
+                return (Card: card, Shimmer: Descendants(card).OfType<Shimmer>().Single());
+            }).ToArray();
+            cardsWaitingForPosters = shownCards.Count(CardHasPendingPoster);
+            Require(cardsWaitingForPosters == secondFilms.Count, "乙库没有按返回的条目逐张显示待图流光");
+            posters[0].Release.TrySetResult(true);
+            await UntilAsync(() => CardHasSettledPoster(shownCards[0]));
+            firstPosterSettledIndependently = CardHasPendingPoster(shownCards[1]) && !posters[1].Release.Task.IsCompleted;
+            Require(firstPosterSettledIndependently, "第一张封面到达后仍在等图的第二张也停止了流光");
+            posters[1].Release.TrySetResult(true);
+            await UntilAsync(() => shownCards.All(CardHasSettledPoster));
+            postersArrived = shownCards.Length;
+
+            // 保留真实列表快照，从侧栏再次打开全新的页控件，观察快照回填前的首帧。
+            shell.Pages.CacheSize = 0;
+            SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+            await UntilAsync(() => shell.Pages.Content is HomePage);
+            await LayoutAsync((FrameworkElement)shell.Pages.Content);
+            var warmFirstFrame = Pending<int>();
+            void MeasureWarmFirstFrame(object? sender, object args)
+            {
+                if (shell.Pages.Content is not LibraryPage { IsLoaded: true } page || page.HeadingText != secondLibrary.Name) return;
+                var panel = Get<FrameworkElement>(page, "LibraryLoadingPosters");
+                warmFirstFrame.TrySetResult(panel.Visibility == Visibility.Visible && page.ViewModel.Cards.Count == 0
+                    ? Descendants(panel).OfType<Shimmer>().Count(shimmer => shimmer.IsActive && shimmer.ActualHeight > 0)
+                    : 0);
+            }
+
+            CompositionTarget.Rendering += MeasureWarmFirstFrame;
+            try
+            {
+                var warmRun = SelectLibrary(FindLibrary(secondLibrary));
+                warmWaitingPosters = await warmFirstFrame.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                Require(warmWaitingPosters == secondFilms.Count, "暖库首帧的占位数没有跟随上一次准确的条目数");
+                await UntilAsync(() => sink.Has(warmRun, "snapshot-hit"));
+            }
+            finally { CompositionTarget.Rendering -= MeasureWarmFirstFrame; }
+
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                 "侧栏切库探针发生播放或服务写入");
             completed = true;
+
+            async Task<(int Columns, int Rows)> MeasurePlaceholdersAsync(string window)
+            {
+                await LayoutAsync(firstPage);
+                var shimmers = Descendants(firstPlaceholders).OfType<Shimmer>().ToArray();
+                Require(firstPlaceholders.Visibility == Visibility.Visible && shimmers.Length > 0
+                    && (!firstPlaceholders.IsHitTestVisible || firstPlaceholders.Parent is UIElement { IsHitTestVisible: false })
+                    && shimmers.All(shimmer => shimmer is { IsActive: true, ActualWidth: > 0, ActualHeight: > 0 }
+                        && HasExpectedShimmerVisual(shimmer)), $"甲库等待列表时没有按动画设置显示占位封面（{window}）");
+                var positions = shimmers.Select(shimmer => shimmer.TransformToVisual(viewport).TransformPoint(default)).ToArray();
+                Require(positions.All(point => point.X >= -1 && point.X < viewport.ActualWidth
+                    && point.Y >= -1 && point.Y < viewport.ActualHeight), $"首屏占位封面摆到了视口外（{window}）");
+                var columns = positions.Select(point => Math.Round(point.X, 1)).Distinct().Count();
+                var rows = positions.Select(point => Math.Round(point.Y, 1)).Distinct().Count();
+                placeholderSizes.Add(new { window, viewport.ActualWidth, viewport.ActualHeight, columns, rows, count = shimmers.Length });
+                return (columns, rows);
+            }
 
             string SelectLibrary(NavigationViewItem item)
             {
@@ -209,9 +266,11 @@ internal sealed partial class ShellNavigationProbe
                     secondRun,
                     firstCanceled,
                     firstResponseReturned = firstReply.Task.IsCompleted,
-                    waitingPosters,
-                    cardWaitingForPoster,
-                    posterArrived,
+                    placeholderSizes,
+                    cardsWaitingForPosters,
+                    firstPosterSettledIndependently,
+                    postersArrived,
+                    warmWaitingPosters,
                     events = sink.Snapshot()
                 });
             }
@@ -222,13 +281,19 @@ internal sealed partial class ShellNavigationProbe
                 shell.SignInRoot.Detach();
                 _root.Children.Remove(shell);
                 releaseFirst.TrySetResult(true);
-                releasePoster.TrySetResult(true);
+                foreach (var poster in posters) poster.Release.TrySetResult(true);
                 NavigationTiming.Stop();
                 HomeMotion.ApplyPreference(preference);
             }
         }
 
         static bool IsSidebarClick(NavigationTimingEvent entry) => entry.Scenario == "sidebar-library" && entry.Stage == "click";
+        bool CardHasPendingPoster((PosterCard Card, Shimmer Shimmer) item) =>
+            item.Card.Card is { ImagePending: true, Poster: null } && item.Shimmer.IsActive && HasExpectedShimmerVisual(item.Shimmer);
+        static bool CardHasSettledPoster((PosterCard Card, Shimmer Shimmer) item) =>
+            item.Card.Card is { Poster: not null, ImagePending: false } && !item.Shimmer.IsActive
+            && ElementCompositionPreview.GetElementChildVisual(item.Shimmer) is null;
+
         bool HasExpectedShimmerVisual(Shimmer shimmer)
         {
             var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
