@@ -59,16 +59,17 @@
                 <!-- 宽度/高度跟着墙摊出来的格宽走（code-behind ApplyWallMetrics），列距行距交给版面。 -->
                 <StackPanel Width="{x:Bind CardWidth, Mode=OneWay}" Spacing="6">
                     <Grid Height="{x:Bind CardHeight, Mode=OneWay}" CornerRadius="{StaticResource EgPosterCornerRadius}" Background="{ThemeResource EgSurfaceAltBrush}">
+                        <Button x:Name="OpenCard" Style="{StaticResource EgArtworkTileStyle}" BorderThickness="0"
+                            Click="OnOpenCard" Tag="{x:Bind}" automation:AutomationProperties.Name="{x:Bind Title}" />
+                        <!-- 封面和缺图字形叠在按钮底色之上，点击仍由按钮接收。 -->
                         <Grid IsHitTestVisible="False" Visibility="{x:Bind PosterVisibility, Mode=OneWay}"
                             CornerRadius="{StaticResource EgPosterCornerRadius}">
                             <Grid.Background>
                                 <ImageBrush ImageSource="{x:Bind Poster, Mode=OneWay}" Stretch="UniformToFill" />
                             </Grid.Background>
                         </Grid>
-                        <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}"
+                        <FontIcon Glyph="&#xE714;" Style="{StaticResource EgArtworkEmptyGlyphStyle}" IsHitTestVisible="False"
                             Visibility="{x:Bind GlyphVisibility, Mode=OneWay}" />
-                        <Button x:Name="OpenCard" Style="{StaticResource EgArtworkTileStyle}" BorderThickness="0"
-                            Click="OnOpenCard" Tag="{x:Bind}" automation:AutomationProperties.Name="{x:Bind Title}" />
                         <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="6" Padding="6,3"
                             CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}" Background="{ThemeResource EgScrimBrush}"
                             Visibility="{x:Bind RatingVisibility}">

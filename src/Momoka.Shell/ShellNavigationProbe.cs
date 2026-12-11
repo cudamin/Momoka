@@ -332,6 +332,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Jellyfin 字幕未知上传只读恢复", JellyfinUploadRecoveryAsync, 60,
                 section: ShellProbeSections.JellyfinUpload);
             await CaseAsync("MoviePilot 订阅分区、封面与管理操作", MoviePilotSubscriptionsAsync, 30);
+            await CaseAsync("MoviePilot 热门订阅封面常态显示与打开详情", MoviePilotPopularPosterAsync, 20, ShellProbeSections.MoviePilot);
             // 这一条从 2026-10-12 起多两帧「下方三段」的截图与一段等待（演职员／相关推荐／相似作品那三排卡片
             // 的图是异步抓的），12 秒的默认限时不够 —— 同视频基础输出用例的理由。
             await CaseAsync("MoviePilot 订阅详情、入库缺集与编辑", MoviePilotSubscriptionDetailAsync, 30);

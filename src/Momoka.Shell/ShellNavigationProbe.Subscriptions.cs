@@ -1153,6 +1153,7 @@ internal sealed partial class ShellNavigationProbe
         internal bool CompactEpisodes { get; set; }
 
         internal byte[] Poster { get; set; } = [];
+        internal string? PopularPosterUrl { get; set; }
         internal Dictionary<string, byte[]> ImageReplies { get; } = [];
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
@@ -1201,6 +1202,8 @@ internal sealed partial class ShellNavigationProbe
                 new { name = "second-user", avatar = "" }
             });
             if (path.EndsWith("dashboard/system", StringComparison.Ordinal)) return Json(new { version = "fixture" });
+            if (path == "/api/v1/subscribe/popular" && PopularPosterUrl is { } posterUrl)
+                return Json(new[] { new { title = "热门电影夹具", type = "电影", media_source = "themoviedb", media_id = "42", poster_path = posterUrl } });
             // 资源搜索先问进度流：探针不支持 SSE，回 404 让客户端退回普通 GET（与其它资源探针一致）。
             if (path.EndsWith("/stream", StringComparison.Ordinal))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
