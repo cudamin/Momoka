@@ -38,7 +38,7 @@ internal static class ToolbarIconTests
             // Alt+→ 与鼠标侧键仍在（GoForward）。
             Assert.True(order.SequenceEqual(new[]
             {
-                "BackButton", "ForwardButton", "NavToggleButton", "HomeButton", "FavoritesButton", "TitleUtilities"
+                "SignInReturnButton", "BackButton", "ForwardButton", "NavToggleButton", "HomeButton", "FavoritesButton", "TitleUtilities"
             }), "标题栏这一排的顺序不对：" + string.Join('、', order));
 
             var utilities = Named(Shell(), "TitleUtilities");
@@ -194,6 +194,50 @@ internal static class ToolbarIconTests
             var tip = ShellResources().Descendants("data").Single(element =>
                 element.Attribute("name")?.Value == "ShellPage_BackButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip");
             Assert.True(tip.Element("value")?.Value.Contains("返回", StringComparison.Ordinal) == true);
+        });
+        TestHarness.Test("登录卡左上角：浏览入口收起，已登录添加账号只留大号返回", () =>
+        {
+            var button = Named(Shell(), "SignInReturnButton");
+            Assert.Equal("Button", button.Name.LocalName);
+            Assert.Equal("ShellPage_SignInReturnButton", button.Attribute(Xaml + "Uid")?.Value);
+            Assert.Equal("OnSignInReturnClicked", button.Attribute("Click")?.Value);
+            Assert.Equal("Collapsed", button.Attribute("Visibility")?.Value);
+            Assert.Equal("56", button.Attribute("Width")?.Value);
+            Assert.Equal("40", button.Attribute("Height")?.Value);
+            Assert.Equal("ShellSignInReturnButton", button.Attribute("AutomationProperties.AutomationId")?.Value);
+            var box = button.Descendants().Single(element => element.Name.LocalName == "Viewbox");
+            Assert.Equal("32", box.Attribute("Width")?.Value);
+            Assert.Equal("32", box.Attribute("Height")?.Value);
+
+            var titleActions = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.TitleActions.cs"));
+            Assert.Contains("var signIn = SignInVisible;", titleActions);
+            Assert.Contains("var signedIn = _session?.IsSignedIn == true;", titleActions);
+            Assert.Contains("var returnVisibility = signIn && signedIn ? Visibility.Visible : Visibility.Collapsed;", titleActions);
+            Assert.Contains("var favorites = !signIn && signedIn && Favorites.HasItems && !SidebarShown;", titleActions);
+            Assert.Contains("SignInReturnButton.Width = 56;", titleActions);
+            Assert.Contains("signInGlyph.Width = 32;", titleActions);
+
+            var sidebar = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.Sidebar.cs"));
+            Assert.Contains("HomeButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
+            Assert.Contains("SettingsButton.Visibility = shown || signIn ? Visibility.Collapsed : Visibility.Visible;", sidebar);
+
+            var chrome = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "ShellPage.xaml.cs"));
+            Assert.Contains("var buttonShown = !signIn && (!SidebarShown || (searchBoxArea && ActualWidth < 700));", chrome);
+            Assert.Contains("private void OnSignInReturnClicked", chrome);
+            Assert.Contains("if (!SignInVisible || _session?.IsSignedIn != true) return;", chrome);
+
+            foreach (var locale in new[] { "zh-Hans", "en-US" })
+            {
+                var resources = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Strings", locale, "Resources.resw"));
+                foreach (var property in new[]
+                {
+                    "[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
+                    "[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip"
+                })
+                    Assert.True(!string.IsNullOrWhiteSpace(resources.Descendants("data").Single(element =>
+                        element.Attribute("name")?.Value == "ShellPage_SignInReturnButton." + property).Element("value")?.Value),
+                        $"{locale} 缺登录卡返回按钮的本地化资源");
+            }
         });
     }
 
