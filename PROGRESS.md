@@ -1,3 +1,14 @@
+## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
+
+- **用户令**：「长按快退用不了，应该是倍速倒放才对」。核对旧实现：长按 ← 只是每 200ms 发一次 `seek relative+exact`，真实片源上每次精确跳转都要重解码，下一次跳转又取消上一次，画面看起来不动；行为也不是倒放。
+- **改动**：长按 ← 改用 mpv 原生倒放——`play-direction=backward` 加 `speed=快退跨度`，松手回 `play-direction=forward` 并恢复按下前倍速；→ 仍是倍速正放，单击两键仍只跳秒数。倒放前先把 `hwdec` 让成 `no`、松手恢复（mpv 手册已知问题：倒放与硬解同用可能耗尽显存并崩溃）。方向选项按 `play-direction`、`play-dir` 顺序试，认下哪个就缓存哪个；内核不认倒放时退回原来的连续快退，并在本场播放记住不再重试，避免每次长按都让硬解白切两回；暂停时同样退回连续快退。所有写入带起按时的文件代次，`StartPlaybackAsync` 在换片前等方向与硬解收尾落地，避免同窗换片带着 backward 起播。设置页说明、英文翻译、`docs/弹幕与快捷键.md` 与 `AppSettings` 注释同步。
+- **验证**：
+  - `tools/quality.ps1`（闸门 1）**9/9 通过**：Release 编译 0 警告 0 错误、空白、PowerShell 68 个脚本、191 个文档、报告凭据、7 项架构、重复代码 0.36%（预算 1.00%）、14 个变更文件的行尾/BOM/空白。证据 `artifacts/quality/20261211-150147`。首次运行因 MSBuild 子节点退出（MSB4166，非代码错误），关闭 build server 后重跑通过。
+  - Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` 的 `native-menu-fixture`（含 ShortcutTests）**511/511**；`settings-search-fixture` **23/23**；`Momoka.NaturalContinuationCallerTests`（实际 `PlayerViewModel.Transport` 提取链）**89/89**。
+  - `--probe-shell --probe-section shortcuts` 在 Release 构建上直跑 **3/3** 通过（主屏第 1 块，日志 `--screen=1`），含新增断言：长按 ← 发 `set play-direction backward`、`set hwdec no`、速度＝快退跨度；松手发 `forward`、恢复 `hwdec` 与原速度；拒绝方向选项时退回连续快退并还原硬解；硬解让不出来时不进入倒放、速度不变；本场第二次长按不再反复切硬解。报告归档 `artifacts/probes/20261211-070100-shortcuts`（`shell-probe.json` 3/3）。
+  - 与发行内核同一文件的隔离探针（批准 `libmpv-2.dll`，`mpv v0.42.0-269-gafd386480`，180 秒本地片段，`vo=null`）：`set play-direction backward` 与 `set speed 2` 均返回 0，2 秒内 `time-pos` 90.000→87.600（-2.400，恰为 2× 倒放）；恢复 `forward` 与 1× 后 1 秒为 +0.967，确认倍速倒放与还原都生效。
+- **未验**：真实服务器媒体（Emby／Jellyfin／飞牛／Plex）上的长按倒放、真实硬解画面与声音切换、实窗物理键长按；需要当次播放授权或实窗，未执行。闸门 2 全量专项、发布与自检未在本分支跑。分支 `fix-long-press-rewind-j6hWrJ` 未合入 master，未推送；条目见[待交付批次 247](docs/待交付批次.md)。
+
 ## 2026-12-11 0.4.3 正式版发布（内核换 zhongfly LGPL 构建，撤销 0.4.2）
 
 - **用户令**：先问 shinchiro/mpv-winbuild-cmake 能否使用；核对后该仓库的 release 只有 GPL 构建、没有 lgpl 资产，采用会把内核许可从 LGPL 变成 GPL，故改用 zhongfly/mpv-winbuild 的 x64 LGPL 资产（与 0.4.1 同源）。用户同时令删除 GitHub `v0.4.2` Release 与标签、版本改 0.4.3 重新发正式版 `Latest`，不再附 1.19 GB 源码包。

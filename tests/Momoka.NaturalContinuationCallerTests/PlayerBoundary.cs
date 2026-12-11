@@ -13,9 +13,12 @@ public sealed partial class PlayerViewModel
     private readonly MemorySettings _settings;
     private readonly Tape _tape;
 
-    // 2026-11-24 长按快进状态机在页面退出/新起播时收尾。本 caller fixture 只跑自然接续控制流，
-    // 不复制 SeekHold 的计时轮询，保留一个空收尾以维持真实 Transport 的调用点。
+    // 2026-11-24 长按快进状态机在页面退出/停止播放时收尾；2026-12-11 长按快退的倒放也要在同窗换片前
+    // 还原方向与硬解。本 caller fixture 只跑自然接续控制流，不复制 SeekHold 的计时轮询，保留空收尾
+    // 以维持真实 Transport 的调用点。
     internal void CancelSeekHold() { }
+
+    internal Task ResetSeekHoldForPlaybackAsync() => Task.CompletedTask;
 
     // 自然接续夹具只跑服务器路径，误入本机起播须失败。
     private Task StartLocalPlaybackAsync(EmbyItem item, bool replaceExisting, CancellationToken continuationCancellation) =>

@@ -178,7 +178,8 @@ public sealed partial class PlayerViewModel
         CancellationToken continuationCancellation = default, PlaybackContinuation? expectedContinuation = null)
     {
         // 长按 → 的临时倍速不跨片：换集/换片一开始就还原，免得下一集带着 2× 起步（2026-11-24）。
-        CancelSeekHold();
+        // 长按 ← 的倒放也要在同窗换片前把方向与硬解还原落地，否则下一集会带着 backward 起播（2026-12-11）。
+        await ResetSeekHoldForPlaybackAsync().ConfigureAwait(true);
         _lifetime.Token.ThrowIfCancellationRequested();
         continuationCancellation.ThrowIfCancellationRequested();
         if (continuingIntent is { } inherited && !_startIntent.IsCurrent(inherited)) return;

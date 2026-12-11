@@ -547,9 +547,10 @@ internal static partial class ShortcutTests
             Assert.Equal("没这个", ShortcutCatalog.Label("没这个"));
         });
 
-        Test("长按判据：半秒才转倍速，← 每步按倍率往回走，只认两颗短跳箭头", () =>
+        Test("长按判据：半秒才转倍速，← 倒放优先、连续快退兜底，只认两颗短跳箭头", () =>
         {
-            // 用户令 2026-11-24「长按箭头以这个倍速播放」，问答里选的是「单击跳秒、按住约半秒转倍速」。
+            // 用户令 2026-11-24「长按箭头以这个倍速播放」，问答里选的是「单击跳秒、按住约半秒转倍速」；
+            // 2026-12-11 用户令「长按快退用不了，应该是倍速倒放才对」，← 改走内核倒放。
             Assert.False(SeekHold.IsSeek("seek-forward-long"), "大步不该吃长按");
             Assert.False(SeekHold.IsSeek("seek-forward-fine"), "精细不该吃长按");
             Assert.True(SeekHold.IsSeek("seek-forward") && SeekHold.IsSeek("seek-backward"));
@@ -558,7 +559,12 @@ internal static partial class ShortcutTests
             Assert.False(SeekHold.IsHeld(pressed, pressed + 499));
             Assert.True(SeekHold.IsHeld(pressed, pressed + 500));
 
-            // 2 倍 → 0.4 秒／步（200ms 一步），10 倍 → 2 秒／步：进度往回走的速率就是倍率本身。
+            // 2026-12-11 的内核把 play-dir 改名为 play-direction；两条都要试，新名在前。
+            Assert.Equal("play-direction,play-dir", string.Join(",", SeekHold.PlayDirectionOptions));
+            Assert.Equal("forward", SeekHold.PlayDirectionForward);
+            Assert.Equal("backward", SeekHold.PlayDirectionBackward);
+
+            // 倒放不可用时：2 倍 → 0.4 秒／步（200ms 一步），10 倍 → 2 秒／步。
             Assert.Equal(0.4, SeekHold.RewindStepSeconds(2));
             Assert.Equal(2.0, SeekHold.RewindStepSeconds(10));
             Assert.Equal(1.0, SeekHold.RewindStepSeconds(10, 100));

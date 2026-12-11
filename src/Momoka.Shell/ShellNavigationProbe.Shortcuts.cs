@@ -128,7 +128,7 @@ internal sealed partial class ShellNavigationProbe
             // 快退与快进各挂一行倍率，紧跟各自的「跨度（秒）」，仍是从属行，范围 2～10，值来自 PlaybackSettings。
             foreach (var (actionId, label, note, value) in new[]
             {
-                ("seek-backward", "长按快退倍率", "按住「快退」快捷键时，每 200ms 连续回退「倍率 × 200ms」进度，不改变播放倍速", fixture.Settings.Playback.SeekBackwardHoldMultiplier),
+                ("seek-backward", "长按快退倍率", "按住「快退」快捷键时，以该倍速倒放；内核不支持倒放时改为连续快退", fixture.Settings.Playback.SeekBackwardHoldMultiplier),
                 ("seek-forward", "长按快进倍速", "按住「快进」快捷键时，以该倍速连续快进", fixture.Settings.Playback.SeekForwardHoldMultiplier)
             })
             {
@@ -457,7 +457,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => handle.Commands.Contains("set|audio-delay|0"));
 
             await CheckDynamicMenusAsync();
-            CheckNativeSeekInput();
+            await CheckNativeSeekInputAsync();
             await CheckNativeShortcutQueueAsync();
 
             // 拒绝第一轴后继续复位第二轴，最后不能显示成功通知。
@@ -498,10 +498,12 @@ internal sealed partial class ShellNavigationProbe
             handle.Tracks = value;
         }
 
-        void CheckNativeSeekInput()
+        async Task CheckNativeSeekInputAsync()
         {
             var previousPictureInHostWindow = handle.PictureInHostWindow;
             var previousSpeed = vm.SpeedValue;
+            var previousHardware = handle.Text.GetValueOrDefault("hwdec");
+            var previousAccept = handle.Accept;
             try
             {
                 handle.PictureInHostWindow = false;
@@ -525,13 +527,74 @@ internal sealed partial class ShellNavigationProbe
                 Require(vm.SpeedValue == 1.5 && Get<string?>(vm, "_seekHoldActive") is null,
                     "松开快进键覆盖了新选中的倍速");
 
+                // 2026-12-11 用户令「长按快退用不了，应该是倍速倒放才对」：方向切 backward，倒放前让出硬解，
+                // 松手回到正放与原速度。这里用假后端核对实际发出的 set 命令，不加载真实媒体。
+                vm.SetSpeed(1, notice: false);
+                handle.Text["hwdec"] = "auto-copy-safe";
+                handle.Commands.Clear();
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Backward);
+                _ = Call(vm, "BeginSeekHold", SeekHold.Backward);
+                await UntilAsync(() => handle.Commands.Contains("set|play-direction|backward"));
+                Require(handle.Commands.Contains("set|hwdec|no"), "倒放前没有让出硬解");
+                Require(Get<bool>(vm, "_seekHoldReversing"), "长按快退没有进入倒放");
+                Require(vm.SpeedValue == fixture.Settings.Playback.SeekBackwardHoldMultiplier,
+                    "倒放没有按快退倍率设置播放速度");
+                Require(Get<long>(vm, "_seekHoldNextRewind") == long.MaxValue, "倒放期间仍在按连续快退往回跳");
+                Notify(VideoWindowContract.SeekKeyUp, SeekHold.Backward);
+                await UntilAsync(() => handle.Commands.Contains("set|play-direction|forward")
+                    && handle.Commands.Contains("set|hwdec|auto-copy-safe"));
+                Require(vm.SpeedValue == 1 && !Get<bool>(vm, "_seekHoldReversing"),
+                    "松开快退键没有回到正放和原速度");
+
+                // 内核不认方向选项（旧外部 mpv 或精简构建）时退回连续快退，且不能把硬解留在 no。
+                handle.Accept = arguments => !(arguments.Count > 1 && arguments[0] == "set"
+                    && (arguments[1] == "play-direction" || arguments[1] == "play-dir"));
+                handle.Commands.Clear();
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Backward);
+                _ = Call(vm, "BeginSeekHold", SeekHold.Backward);
+                await UntilAsync(() => handle.Commands.Contains("set|play-dir|backward")
+                    && handle.Commands.Contains("set|hwdec|auto-copy-safe"));
+                Require(!Get<bool>(vm, "_seekHoldReversing"), "不支持的倒放仍然停在倒放状态");
+                var nextRewind = Get<long>(vm, "_seekHoldNextRewind");
+                Require(nextRewind > 0 && nextRewind != long.MaxValue, "倒放失败后没有退回连续快退");
+                Require(vm.SpeedValue == 1, "倒放失败后仍改了播放速度");
+                vm.CancelSeekHold();
+
+                // 同一场播放里再按一次：已经确认不支持，就不再让硬解白切一回。
+                handle.Commands.Clear();
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Backward);
+                _ = Call(vm, "BeginSeekHold", SeekHold.Backward);
+                Require(!handle.Commands.Contains("set|hwdec|no"), "已确认不支持倒放后仍在反复切换硬解");
+                Require(!Get<bool>(vm, "_seekHoldReversing") && Get<long>(vm, "_seekHoldNextRewind") > 0,
+                    "已确认不支持倒放后没有直接退回连续快退");
+                vm.CancelSeekHold();
+
+                // 硬解让不出来时也不进入倒放：mpv 手册说硬解和倒放同用可能耗尽显存。
+                handle.Accept = arguments => !(arguments.Count > 2 && arguments[0] == "set"
+                    && arguments[1] == "hwdec" && arguments[2] == "no");
+                handle.Commands.Clear();
+                Field(vm, "_seekHoldReverseUnsupported", false);
+                Notify(VideoWindowContract.SeekKeyDown, SeekHold.Backward);
+                _ = Call(vm, "BeginSeekHold", SeekHold.Backward);
+                await UntilAsync(() => handle.Commands.Contains("set|hwdec|no"));
+                Require(!Get<bool>(vm, "_seekHoldReversing"), "硬解让不出来时仍进入了倒放");
+                Require(!handle.Commands.Contains("set|play-direction|backward")
+                    && !handle.Commands.Contains("set|play-dir|backward"), "硬解让不出来时仍切了播放方向");
+                Require(vm.SpeedValue == 1, "硬解让不出来时仍改了播放速度");
+                Require(Get<long>(vm, "_seekHoldNextRewind") > 0, "硬解让不出来后没有退回连续快退");
+                vm.CancelSeekHold();
+
                 void Notify(string key, string action) =>
                     _ = Call(vm, "OnVideoWindowMessage", new PlaybackUpdate<(string, string)>(playback.Generation, (key, action)));
             }
             finally
             {
+                handle.Accept = previousAccept;
+                if (previousHardware is null) handle.Text.Remove("hwdec");
+                else handle.Text["hwdec"] = previousHardware;
                 vm.CancelSeekHold();
                 vm.SetSpeed(previousSpeed, notice: false);
+                Field(vm, "_seekHoldReverseUnsupported", false);
                 handle.PictureInHostWindow = previousPictureInHostWindow;
             }
         }
