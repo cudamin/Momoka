@@ -214,8 +214,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
             var connected = detailConnected || personConnected;
             if (!detailConnected) CardDetailTransition.Cancel(ContentFrame);
             if (!personConnected) PersonTransition.Cancel(ContentFrame);
+            var sidebarLibrary = args.NavigationMode == Microsoft.UI.Xaml.Navigation.NavigationMode.New
+                && _sidebarLibraryNavigation is not null && ReferenceEquals(args.Parameter, _sidebarLibraryNavigation);
             _browsePresentation.Begin(connected ? BrowseMotion.ConnectedPending
-                : HomeMotion.AnimationsEnabled ? BrowseMotion.Fade : BrowseMotion.None);
+                : HomeMotion.AnimationsEnabled ? BrowseMotion.Fade : BrowseMotion.None, prioritizeFirstFrame: sidebarLibrary);
             BeginNavigation(args.SourcePageType);
         };
         ContentFrame.Navigated += (_, _) =>

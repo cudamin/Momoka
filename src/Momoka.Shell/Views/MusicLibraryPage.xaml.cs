@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Navigation;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.ViewModels;
@@ -51,7 +52,20 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         }
 
         PlaceSearchBox();
-        await ViewModel.ReloadAsync();
+        try
+        {
+            var firstFrame = BrowsePresentation.WaitToLoadLibraryAsync(this);
+            if (!firstFrame.IsCompleted)
+            {
+                await firstFrame.ConfigureAwait(true);
+                if (_released || !ReferenceEquals(_request, request) || ViewModel.Busy || ViewModel.IsReady) return;
+            }
+            await ViewModel.ReloadAsync().ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            Log.Warn("音乐库", "音乐库导航加载失败", error);
+        }
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs args) { Release(); base.OnNavigatedFrom(args); }

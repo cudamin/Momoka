@@ -101,6 +101,81 @@ internal static class Program
             Assert.True(fade.BeginTime is null || fade.BeginTime == TimeSpan.Zero);
             Assert.True(fade.Duration.TimeSpan.TotalMilliseconds <= 200);
         });
+        Test("侧栏库淡入早于Loaded，列表等到目标页首帧后", () =>
+        {
+            using var fixture = new Fixture();
+            var count = Storyboard.Created.Count;
+            fixture.Begin(prioritizeFirstFrame: true);
+            var page = fixture.OpenPage();
+            fixture.Attach();
+            Assert.False(page.IsLoaded);
+            Assert.Equal(count + 1, Storyboard.Created.Count);
+            var fade = Storyboard.Created.Last();
+            Assert.True(fade.IsRunning);
+            Assert.True(fixture.Frame.Opacity is > 0 and < 1);
+            var load = BrowsePresentation.WaitToLoadLibraryAsync(page);
+            fade.Complete();
+            CompositionTarget.Render();
+            fixture.Frame.DispatcherQueue.Drain();
+            Assert.False(load.IsCompleted);
+
+            page.Load();
+            Assert.Equal(count + 1, Storyboard.Created.Count);
+            Assert.False(load.IsCompleted);
+            CompositionTarget.Render();
+            Assert.False(load.IsCompleted);
+            Assert.Equal(DispatcherQueuePriority.Low, fixture.Frame.DispatcherQueue.LastPriority!.Value);
+            fixture.Frame.DispatcherQueue.Drain();
+            Assert.True(load.IsCompletedSuccessfully);
+        });
+        Test("关闭动效时侧栏库仍先显示首帧，普通导航直接加载列表", () =>
+        {
+            using var fixture = new Fixture();
+            HomeMotion.ApplyPreference(false);
+            var count = Storyboard.Created.Count;
+            fixture.Begin(BrowseMotion.None, prioritizeFirstFrame: true);
+            var page = fixture.OpenPage();
+            fixture.Attach();
+            var load = BrowsePresentation.WaitToLoadLibraryAsync(page);
+            page.Load();
+            Assert.Equal(count, Storyboard.Created.Count);
+            Assert.Equal(1d, fixture.Frame.Opacity);
+            Assert.False(load.IsCompleted);
+            CompositionTarget.Render();
+            fixture.Frame.DispatcherQueue.Drain();
+            Assert.True(load.IsCompletedSuccessfully);
+
+            fixture.Begin();
+            var ordinary = fixture.OpenPage();
+            fixture.Attach();
+            Assert.False(OwnerGate(ordinary).IsCompleted);
+            Assert.True(BrowsePresentation.WaitToLoadLibraryAsync(ordinary).IsCompletedSuccessfully);
+        });
+        Test("快速切库使旧列表等待退出，迟到的首帧回调不放行新库", () =>
+        {
+            using var fixture = new Fixture();
+            fixture.Begin(prioritizeFirstFrame: true);
+            var first = fixture.OpenPage();
+            fixture.Attach();
+            var firstLoad = BrowsePresentation.WaitToLoadLibraryAsync(first);
+            first.Load();
+            var lateRender = CompositionTarget.LateRender();
+            CompositionTarget.Render();
+            Assert.False(firstLoad.IsCompleted);
+
+            fixture.Begin(prioritizeFirstFrame: true);
+            var second = fixture.OpenPage();
+            fixture.Attach();
+            var secondLoad = BrowsePresentation.WaitToLoadLibraryAsync(second);
+            lateRender();
+            fixture.Frame.DispatcherQueue.Drain();
+            Assert.True(firstLoad.IsCompletedSuccessfully);
+            Assert.False(secondLoad.IsCompleted);
+            second.Load();
+            CompositionTarget.Render();
+            fixture.Frame.DispatcherQueue.Drain();
+            Assert.True(secondLoad.IsCompletedSuccessfully);
+        });
         Test("快速换页释放旧图片等待且迟到Loaded不能启动旧页", () =>
         {
             using var fixture = new Fixture();
@@ -442,8 +517,16 @@ internal static class Program
             _presentation = Activator.CreateInstance(Production, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
                 null, [Frame], null)!;
         }
-        public void Begin(bool deferMotion = false) => Begin(deferMotion ? BrowseMotion.ConnectedPending : BrowseMotion.Fade);
-        public void Begin(BrowseMotion motion) => Production.GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_presentation, [motion]);
+        public void Begin(bool deferMotion = false, bool prioritizeFirstFrame = false) =>
+            Begin(deferMotion ? BrowseMotion.ConnectedPending : BrowseMotion.Fade, prioritizeFirstFrame);
+        public void Begin(BrowseMotion motion, bool prioritizeFirstFrame = false) =>
+            Production.GetMethod("Begin", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_presentation, [motion, prioritizeFirstFrame]);
+        public Page OpenPage()
+        {
+            var page = new Page { Frame = Frame, VisualParent = Frame };
+            Frame.Content = page;
+            return page;
+        }
         public void Attach() => Invoke("Attach");
         public void Stop() => Invoke("Stop");
         private void Invoke(string name) => Production.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(_presentation, null);

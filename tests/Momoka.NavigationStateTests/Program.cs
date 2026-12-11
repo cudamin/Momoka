@@ -28,6 +28,31 @@ internal static class Program
                 Assert.Equal(1, page.ViewModel.Attaches); Assert.Equal(1, page.ViewModel.Reloads); Assert.False(page.ReleasedForTest);
             });
         }
+        Test("音乐根页先等首帧，离页时仍在等待的加载不会触发", () =>
+        {
+            using var queue = new UiQueue();
+            queue.Run(async () =>
+            {
+                using var fixture = new Fixture();
+                var oldFrame = new TaskCompletionSource();
+                var currentFrame = new TaskCompletionSource();
+                var page = new MusicLibraryPage { FirstFrameForTest = oldFrame.Task };
+                page.VisitForTest(fixture.MusicRequest("library:music-a"));
+                Assert.Equal(0, page.ViewModel.Reloads);
+                page.LeaveForTest();
+
+                page.FirstFrameForTest = currentFrame.Task;
+                page.VisitForTest(fixture.MusicRequest("library:music-b"));
+                oldFrame.SetResult();
+                await Task.Yield();
+                Assert.Equal("library:music-b", page.Tag as string);
+                Assert.Equal(0, page.ViewModel.Reloads);
+
+                currentFrame.SetResult();
+                await queue.IdleAsync();
+                Assert.Equal(1, page.ViewModel.Reloads);
+            });
+        });
         Test("音乐Release保留历史Tag，重入容器清掉旧根页Tag", () =>
         {
             using var fixture = new Fixture(); var page = new MusicLibraryPage();

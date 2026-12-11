@@ -58,6 +58,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private ScrollView? _scroll;
     private bool _released = true;
     private int _navigation;
+    private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
 
     /// <summary>暖缓存恢复后要落回的滚动位置；滚动器或布局还没就绪时先存着，由首次 Loaded 消费。</summary>
@@ -715,15 +716,36 @@ public sealed partial class LibraryPage : Page, IShellContent
         NavigationTiming.Mark("attach-end");
 
         if (request.IsSearch && SearchSource != 0) ViewModel.Cancel();
-        else
+        else _ = StartNavigationLoadAsync(request, _navigation, resumed);
+    }
+
+    private async Task StartNavigationLoadAsync(LibraryRequest request, int navigation, bool resumed)
+    {
+        var firstFrame = BrowsePresentation.WaitToLoadLibraryAsync(this);
+        try
         {
-            // 同一身份与查询下有快照就先摆出来；没有才走首次读取。两条都由 LoadNavigationAsync 收尾，
-            // 区别只在它是否等待网络、是否串行补读之前的页。
+            if (!firstFrame.IsCompleted)
+            {
+                var query = ViewModel.QueryToken;
+                _waitingForNavigationFrame = true;
+                if (!resumed) ViewModel.Busy = true;
+                await firstFrame.ConfigureAwait(true);
+                if (_released || navigation != _navigation) return;
+                _waitingForNavigationFrame = false;
+                if (query != ViewModel.QueryToken) return;
+                if (!resumed) ViewModel.Busy = false;
+            }
+
+            // 暖缓存回填也会触发布局，侧栏切库先让新库页显示，再恢复原来的列表和位置。
             var restored = resumed || ViewModel.RestoreSnapshot();
-            NavigationTiming.Mark(resumed ? "page-reuse-hit" : "page-reuse-miss");
-            NavigationTiming.Mark(restored ? "snapshot-hit" : "snapshot-miss");
-            NavigationTiming.Mark("reload-start");
-            _ = LoadNavigationAsync(request, _navigation);
+            _timing?.Mark(resumed ? "page-reuse-hit" : "page-reuse-miss");
+            _timing?.Mark(restored ? "snapshot-hit" : "snapshot-miss");
+            _timing?.Mark("reload-start");
+            await LoadNavigationAsync(request, navigation).ConfigureAwait(true);
+        }
+        catch (Exception error)
+        {
+            Log.Warn(Category, "媒体库导航加载失败", error);
         }
     }
 
@@ -810,9 +832,12 @@ public sealed partial class LibraryPage : Page, IShellContent
         SearchSitePicker.ClosePopup();
         if (_request is { } request)
         {
-            RememberScrollAnchor(allowReleased: true);
-            request.ScrollOffset = ContentScrollOffset;
-            request.LoadedCount = ViewModel.LoadedCount;
+            if (!_waitingForNavigationFrame)
+            {
+                RememberScrollAnchor(allowReleased: true);
+                request.ScrollOffset = ContentScrollOffset;
+                request.LoadedCount = ViewModel.LoadedCount;
+            }
             if (request.IsSearch)
             {
                 request.SearchTerm = ViewModel.SearchText;
@@ -826,6 +851,7 @@ public sealed partial class LibraryPage : Page, IShellContent
                 }
             }
         }
+        _waitingForNavigationFrame = false;
         ViewModel.Cancel();
         _pendingAnchor = null;
         _pendingScroll = null;

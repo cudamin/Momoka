@@ -20,7 +20,7 @@ internal enum BrowseMotion
 }
 
 /// <summary>
-/// 新页当拍淡入，首帧之后才放行图片处理。Frame 仍使用 Suppress，不等待旧页退出。
+/// 新页当拍淡入，首帧之后才放行图片处理。侧栏切库也在首帧之后填充列表。
 /// 只动透明度，背景上沿、主页翻档和滚动锚点读取的布局坐标不随动画改变。
 /// </summary>
 internal sealed class BrowsePresentation(Frame frame)
@@ -39,6 +39,7 @@ internal sealed class BrowsePresentation(Frame frame)
     private bool _watchingPreference;
     private SettingsPreferenceWatch? _preferenceWatch;
     private BrowseMotion _presentation;
+    private bool _prioritizeFirstFrame;
     private int _generation;
 
     /// <summary>
@@ -70,13 +71,21 @@ internal sealed class BrowsePresentation(Frame frame)
         return Task.CompletedTask;
     }
 
-    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade)
+    /// <summary>只等待本次侧栏导航所属页面的首帧，其他入口继续当拍加载列表。</summary>
+    internal static Task WaitToLoadLibraryAsync(Page page) =>
+        page.Frame is { } frame && ReferenceEquals(frame.Content, page)
+        && Owners.TryGetValue(frame, out var owner) && owner._prioritizeFirstFrame && owner._images is { } gate
+            ? gate.Task
+            : Task.CompletedTask;
+
+    internal void Begin(BrowseMotion presentation = BrowseMotion.Fade, bool prioritizeFirstFrame = false)
     {
         Stop();
         // 离线视图模型夹具和未上树的启动路径没有可提交的帧，不给它们制造永远等不到的门。
         if (frame.XamlRoot is null) return;
         _images = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _presentation = presentation;
+        _prioritizeFirstFrame = prioritizeFirstFrame;
         _timing = NavigationTiming.Capture();
         ImageGate.Value = _images.Task;
         Owners.Remove(frame);
@@ -100,6 +109,8 @@ internal sealed class BrowsePresentation(Frame frame)
         };
         page.Unloaded += _unloaded;
 
+        // Frame 已经接到新页，先淡入，再等目标页完成初次布局。
+        if (_prioritizeFirstFrame && _presentation == BrowseMotion.Fade) StartMotion(generation);
         if (page.IsLoaded) Start(page, generation);
         else
         {
@@ -123,7 +134,7 @@ internal sealed class BrowsePresentation(Frame frame)
             if (generation != _generation || !ReferenceEquals(_page, page)) return;
             DetachRendering();
             _timing?.Mark("browse-first-frame");
-            // Rendering 是提交当前帧之前的事件。低优先级回调与异步续接保证图片不会在这个栈里抢首帧。
+            // Rendering 是提交当前帧之前的事件。低优先级回调与异步续接把内容加载留到首帧之后。
             if (!frame.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
                 if (generation != _generation || !ReferenceEquals(_page, page)) return;
@@ -132,7 +143,7 @@ internal sealed class BrowsePresentation(Frame frame)
         };
         CompositionTarget.Rendering += _rendering;
 
-        if (_presentation == BrowseMotion.Fade) StartMotion(generation);
+        if (!_prioritizeFirstFrame && _presentation == BrowseMotion.Fade) StartMotion(generation);
     }
 
     /// <summary>关联动画只接管呈现；首帧图片门控始终继续，失败恢复原页面淡入。</summary>
@@ -168,8 +179,8 @@ internal sealed class BrowsePresentation(Frame frame)
         try
         {
             WatchPreference();
-            _timing?.Mark("browse-motion-start");
             motion.Begin();
+            _timing?.Mark("browse-motion-start");
         }
         catch (Exception error)
         {
@@ -258,6 +269,7 @@ internal sealed class BrowsePresentation(Frame frame)
         }
         _page = null;
         _presentation = BrowseMotion.None;
+        _prioritizeFirstFrame = false;
         _loaded = null;
         _unloaded = null;
         var images = _images;

@@ -32,6 +32,7 @@ namespace Microsoft.UI.Xaml.Controls
 {
     public class Page : FrameworkElement
     {
+        internal Task FirstFrameForTest { get; set; } = Task.CompletedTask;
         protected virtual void OnNavigatedTo(NavigationEventArgs args) { }
         protected virtual void OnNavigatedFrom(NavigationEventArgs args) { }
         internal void VisitForTest(object? request, NavigationMode mode = NavigationMode.New) => OnNavigatedTo(new(request, mode));
@@ -102,6 +103,8 @@ namespace Momoka.Shell.ViewModels
         public int Attaches { get; private set; }
         public int Reloads { get; private set; }
         public int Releases { get; private set; }
+        public bool Busy { get; set; }
+        public bool IsReady { get; set; }
         internal void Attach(Views.LibraryRequest request, EmbySession session, EmbyImageStore images) => Attaches++;
         internal void MarkPlaying(string key) { }
         internal Task ReloadAsync() { Reloads++; return Task.CompletedTask; }
@@ -118,6 +121,11 @@ namespace Momoka.Shell.Windowing
 }
 namespace Momoka.Shell.Views
 {
+    internal static class BrowsePresentation
+    {
+        internal static Task WaitToLoadLibraryAsync(Page page) => page.FirstFrameForTest;
+    }
+
     internal interface IShellActions { void SetTitleStrip(TitleStrip strip); }
     internal readonly record struct TitleStrip { internal static TitleStrip Plain => new(); }
     public sealed partial class MusicLibraryPage
