@@ -167,6 +167,27 @@ internal sealed partial class ShellNavigationProbe
                     "calendar-expansion-observations.txt"), expansionReads);
             }
             await ScrollProbeAsync(scroll, 0);
+            // 2026-12-11 用户令：去掉日期上的圆形背景，改为对应日期背景变色。
+            var markedDay = CalendarDay(grid, today);
+            var markedText = Descendants(markedDay).OfType<TextBlock>()
+                .Single(text => AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level2);
+            var highContrast = new AccessibilitySettings().HighContrast;
+            Require(markedText.Parent is Border badge && badge.Background is null && badge.CornerRadius == new CornerRadius(0),
+                "今天日期仍套着圆形徽标");
+            Require(grid.Children.OfType<Border>().Count(day => day.Background is not null) == 1
+                && markedDay.Background is SolidColorBrush mark
+                && (highContrast || mark.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentSoft)),
+                "今天没有改用整格淡强调底色标记");
+            Require(markedText.Foreground is SolidColorBrush ink
+                && (highContrast || ink.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)),
+                "今天日期文字没有换成强调色");
+            var markerFrame = markedText.Parent as Border;
+            await File.WriteAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "calendar-today-marker.txt"),
+                $"主题={ThemeHost.Current.Id}；今天格底色={(markedDay.Background as SolidColorBrush)?.Color.ToString() ?? "无"}；"
+                + $"角色淡底={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentSoft)}；"
+                + $"日期文字={(markedText.Foreground as SolidColorBrush)?.Color.ToString() ?? "无"}；"
+                + $"角色强调字={ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)}；"
+                + $"日期底框={((markerFrame?.Background is null) ? "无" : "有")}；圆角={markerFrame?.CornerRadius}\n");
 
             // 同一页面从宽到最小客户区再恢复，侧栏保持打开，观察真实控件的布局而不是窗口宽度常量。
             var next = Get<Button>(page, "NextMonth");
@@ -205,20 +226,6 @@ internal sealed partial class ShellNavigationProbe
                         $"日历月份的文字未跟随 {actualTheme.Id} 主题");
                 await SaveProbeScreenAsync($"calendar-theme-{actualTheme.Id}-screen.png");
             }
-            // 2026-12-11 用户令：去掉日期上的圆形背景，改为对应日期背景变色。
-            var markedDay = CalendarDay(grid, today);
-            var markedText = Descendants(markedDay).OfType<TextBlock>()
-                .Single(text => AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level2);
-            var highContrast = new AccessibilitySettings().HighContrast;
-            Require(markedText.Parent is Border badge && badge.Background is null && badge.CornerRadius == new CornerRadius(0),
-                "今天日期仍套着圆形徽标");
-            Require(grid.Children.OfType<Border>().Count(day => day.Background is not null) == 1
-                && markedDay.Background is SolidColorBrush mark
-                && (highContrast || mark.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentSoft)),
-                "今天没有改用整格淡强调底色标记");
-            Require(markedText.Foreground is SolidColorBrush ink
-                && (highContrast || ink.Color == ThemeHost.ToColor(ThemeHost.Current.Colors.AccentHover)),
-                "今天日期文字没有换成强调色");
             InvokeCalendarButton(Get<Button>(page, "CurrentMonth"));
             var todayCell = CalendarDay(grid, today);
             await UntilAsync(() =>
