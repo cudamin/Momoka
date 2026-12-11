@@ -27,7 +27,7 @@ Paths below are relative to that pinned Gallery checkout. Build permalinks by ap
 | Theme changes | `WinUIGallery/Helpers/ThemeHelper.cs` | RootTheme updates active window roots and persists the preference. Momoka's role palette and manual island host need their own source-aware adaptation. |
 | Deployment | `WinUIGallery/WinUIGallery.csproj`, `standalone.props` | Both packaged and unpackaged configurations exist. Neither the sample's experimental dependencies nor self-contained choices are a reason to change Momoka's deployment scope. |
 
-Typography, resource dictionaries, ListView, InfoBar, ContentDialog, accessibility announcements, lifecycle and notification implementations must be read in their own sample routes before actual changes. A route listed here is not a claim that every referenced helper was audited.
+Optional Gallery examples cover typography, resource dictionaries, ListView, InfoBar, ContentDialog, accessibility announcements, lifecycle and notifications. If you choose an example, read its relevant source and helpers. For the required guidance on new controls and interaction patterns, follow the architecture rules. [UI material and platform guidance](../../../../docs/rules/架构与代码规范.md#界面材质与平台冲突确认)
 
 ## How to decide from evidence
 

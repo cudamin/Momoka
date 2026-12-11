@@ -129,6 +129,11 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.MOVIEPILOT_SERVICE, "由客户端根据 HTTP 状态或业务拒绝回执生成",
                     "由客户端优先带上服务器自己的话", "MoviePilot subscription rejection")
 
+    def test_winui_gallery_is_optional(self):
+        self.mutate(docs.GALLERY_ROUTES, "Optional Gallery examples", "Required Gallery examples",
+                    "WinUI Gallery remains optional")
+        self.mutate(docs.WINUI_SKILL, "as needed for examples", "before any change", "WinUI Gallery remains optional")
+
     def test_whole_series_playback(self):
         self.mutate(docs.PLAYBACK, "whole-series", "one-season", "R18-008")
 

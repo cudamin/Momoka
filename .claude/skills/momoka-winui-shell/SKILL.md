@@ -30,7 +30,7 @@ For a new control base style, a key resolved across resource dictionaries, or a 
 | DI, view models, bindings, source-linked contracts or moving business rules | [Architecture and binding ownership](references/architecture.md) |
 | Async paging, session changes, settings reentry, startup or report completion | [Page lifetimes and regression contracts](references/page-lifetimes.md) |
 | Capability visibility, dialog dismissal, images, namescopes, recycling or popup geometry | [Measured XAML pitfalls](references/xaml-pitfalls.md) |
-| Plan further UI work | Start from the current request and source, then use the [Gallery source map](references/gallery-source-map.md) and [validation matrix](../momoka-verification/references/winui-validation.md). Historical phase reports are evidence, not an active task list. |
+| Plan further UI work | Start from the current request and source. Use the validation matrix for the affected surface and the Gallery source map as needed for examples. [Validation matrix](../momoka-verification/references/winui-validation.md) · [Gallery source map](references/gallery-source-map.md) |
 
 ## Current source owners
 

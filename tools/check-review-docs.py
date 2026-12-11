@@ -32,6 +32,8 @@ FNNAS_SUPPORT = "docs/飞牛影视.md"
 VIDEO_SOURCES = ".claude/skills/momoka-video-output/references/sources.md"
 MPV_PAYLOAD = "assets/mpv-runtime/approved-payload.json"
 MPV_NOTICE = "assets/mpv-runtime/NOTICE.txt"
+GALLERY_ROUTES = ".claude/skills/momoka-winui-shell/references/gallery-source-map.md"
+WINUI_SKILL = ".claude/skills/momoka-winui-shell/SKILL.md"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -41,7 +43,7 @@ FILES = (
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
     FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
-    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE,
+    VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, GALLERY_ROUTES, WINUI_SKILL,
 )
 
 
@@ -101,6 +103,10 @@ def check(root: Path) -> dict[str, bool]:
         and "两组一起收起" not in texts[FNNAS_SKILL],
         "mpv video manuals match approved payload": video_sources_match_payload(
             texts[VIDEO_SOURCES], texts[MPV_PAYLOAD], texts[MPV_NOTICE]),
+        "WinUI Gallery remains optional": "Optional Gallery examples" in texts[GALLERY_ROUTES]
+        and "must be read in their own sample routes" not in texts[GALLERY_ROUTES]
+        and "as needed" in next((line for line in texts[WINUI_SKILL].splitlines()
+                                 if line.startswith("| Plan further UI work |")), ""),
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
         and not re.search(r"\blocal (?:libraries|files can also be identified)\b", readme_en_features, re.I)
