@@ -166,8 +166,8 @@ public sealed partial class MoviePilotService : IDisposable
     }
 
     /// <summary>
-    /// 在 MoviePilot 上给这条结果建订阅。对外副作用（可能触发下载），调用方须先向用户二次确认。失败时抛出的异常
-    /// 里那句话已经是给人看的（客户端会优先带上服务器自己的话）。
+    /// 在 MoviePilot 上给这条结果建订阅。对外副作用（可能触发下载），调用方须先向用户二次确认。
+    /// 订阅请求的失败提示由客户端根据 HTTP 状态或业务拒绝回执生成。
     /// </summary>
     public async Task SubscribeAsync(MoviePilotMedia media, CancellationToken cancellationToken)
     {

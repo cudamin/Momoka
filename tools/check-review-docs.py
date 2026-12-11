@@ -22,6 +22,8 @@ PLAYBACK_PLANNER = "src/Momoka.Core/Playback/PlaybackPlanner.cs"
 MPV_OPTIONS = "src/Momoka.Core/Mpv/MpvOutputOptions.cs"
 PLEX_TRANSPORT = ".claude/skills/momoka-plex-api/references/http-and-auth.md"
 PLEX_REALTIME = "src/Momoka.Core/Emby/EmbyRealtimeConnection.cs"
+MOVIEPILOT_SEARCH = ".claude/skills/momoka-moviepilot/references/search-identity.md"
+MOVIEPILOT_SERVICE = "src/Momoka.Core/MoviePilot/MoviePilotService.cs"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -29,7 +31,7 @@ FILES = (
     DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, REFERENCE,
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
-    PLEX_TRANSPORT, PLEX_REALTIME,
+    PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
 )
 
 
@@ -64,6 +66,9 @@ def check(root: Path) -> dict[str, bool]:
         "Plex WebSocket ownership": f"](../../../../{PLEX_REALTIME})" in texts[PLEX_TRANSPORT]
         and "WebSocket" in texts[PLEX_TRANSPORT]
         and "new ClientWebSocket()" in texts[PLEX_REALTIME],
+        "MoviePilot subscription rejection": "../../../../docs/rules/安全与凭据.md#凭据" in texts[MOVIEPILOT_SEARCH]
+        and "服务器自己的拒绝话术" not in texts[MOVIEPILOT_SEARCH]
+        and "服务器自己的话" not in texts[MOVIEPILOT_SERVICE],
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
         and not re.search(r"\blocal (?:libraries|files can also be identified)\b", readme_en_features, re.I)

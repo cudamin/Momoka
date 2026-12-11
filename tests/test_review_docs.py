@@ -100,6 +100,12 @@ class ReviewDocsTests(unittest.TestCase):
     def test_plex_fnnas_scope(self):
         self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
 
+    def test_moviepilot_subscription_rejection(self):
+        self.mutate(docs.MOVIEPILOT_SEARCH, "显示客户端生成的提示", "让服务器自己的拒绝话术上屏",
+                    "MoviePilot subscription rejection")
+        self.mutate(docs.MOVIEPILOT_SERVICE, "由客户端根据 HTTP 状态或业务拒绝回执生成",
+                    "由客户端优先带上服务器自己的话", "MoviePilot subscription rejection")
+
     def test_whole_series_playback(self):
         self.mutate(docs.PLAYBACK, "whole-series", "one-season", "R18-008")
 
