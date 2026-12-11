@@ -1,3 +1,13 @@
+## 2026-12-11 侧边栏混合内容库换图标（批次 249）
+
+- **用户令**（附侧边栏截图，选中第二项「混合内容」）：给侧边栏的混合内容库换一个图标。
+- **改动**：`ShellPage.RegisterSidebarLibraryIcon` 新增混合内容分支——`CollectionType` 为 `mixed`（Emby 由 `SourceLibraries.MarkMixedLibrariesAsync` 按库根 Subviews 标记）或 `null`（Jellyfin 混合库在 `/Views` 里为 null，10.10.7 实服；也覆盖 Emby 标记失败）时不再回退电影胶片，改用 Segoe Fluent Icons 的 ViewAll（`\uE8A9`）四宫格表示「电影、剧集等多种内容」；选中态按 `SegoeIcons.ttf` 1.56 的四宫格外轮廓手写四块实心圆角方（`F0 …`，16×16，去掉内孔，与音符／胶片同法）。电影、电视剧、音乐与 MoviePilot 两条订阅的图标未动；`null` 的兜底也从胶片改为四宫格。
+- **测试**：`Momoka.PageContractTests` 新增「侧栏混合内容库使用四宫格且选中态填实四块」（`mixed` 与 `null` 两路：线框 E8A9、实心 PathIcon 四条子路径、16×16、选中／还原换图），原有胶片用例的 `null` 期望移出（`movies`／`unknown` 仍回退胶片）；`ShellNavigationProbe.SidebarAsync` 夹具新增一座 `mixed` 库（两源共 4／8 处媒体库数量断言同步），并在真实 `NavigationViewItem` 上断言混合库那一行拿到 E8A9。
+- **验证**：Shell x64 Release **0 警告 0 错误**；`Momoka.Tests` Release 0 警告 0 错误，主测试 **5838/5838**、0 失败 0 跳过（首跑 5837/5838，唯一失败 `MP Cookie：带路径 API 基址的直接令牌仍续种所属 Cookie` 为测试收尾 socket 竞态，同夹具单独重跑 18/18 通过，与本改动无关；重跑整套全绿）；`Momoka.PageContractTests` **494/494**、0 失败 0 跳过（新增用例实际执行）。`tools/publish.ps1 -DesktopPreview` 通过（551 文件、197.4 MB，`libmpv` 省略=True），`tools/probe-gate.ps1 -Section shell -Exe …` **18 例、通过 17、红 1**：唯一红「侧边栏模式、导航与宽窄布局」是 2026-11-28 在 master 基点 `ee37e4c` 上记录过的既有滚动恢复红（同样 `offset=120/434 extent=1860 viewport=424`），本次新增的混合库图标断言在该红之前执行并通过；实屏截图 `sidebar-on-1240-screen.png` 看到「A 的混合内容」为四宫格，电影／电视剧／音乐不变。
+- **顺带修正**：248 改了 `assets/mpv-ui/scripts/uosc/elements/Menu.lua` 的一行注释却未同步批准载荷清单，发布验证按批准字节拒绝；已按审阅后的实际文件更新 `assets/mpv-runtime/approved-payload.json`（独立提交），本次桌面预览发布通过。
+- **未验／受阻**：本树没有 `libmpv-2.dll`，闸门 3 完整发布与快捷方式未运行（`-DesktopPreview` 仅本地体验，不计闸门 3）；真实 Emby／Jellyfin 服务器侧边栏的实服对照未做；`shell` 分区沿用既有红且无基线，不能报全绿。以上记入[待交付批次 249](docs/待交付批次.md)。
+- 未合并 master、未推送。
+
 ## 2026-12-11 播放页右键菜单去掉「版本…」入口（批次 248）
 
 - **用户令**（附播放页右键画面菜单截图，截到「片段循环」「版本…」「着色器：未启用」三行）：去掉播放页面右键菜单中的「版本」按钮。
