@@ -14,15 +14,17 @@ from posixpath import dirname, relpath
 import re
 
 POLICY = "CLAUDE.md"
+AGENTS = "AGENTS.md"
 RULE_ARCH = "docs/rules/架构与代码规范.md"
 RULE_SECURITY = "docs/rules/安全与凭据.md"
 RULE_VERIFY = "docs/rules/验证与交付.md"
 RULE_RELEASE = "docs/rules/发布与依赖.md"
 RULE_COLLAB = "docs/rules/协作与文档.md"
-POLICY_FILES = (POLICY, RULE_ARCH, RULE_SECURITY, RULE_VERIFY, RULE_RELEASE, RULE_COLLAB)
+POLICY_FILES = (POLICY, AGENTS, RULE_ARCH, RULE_SECURITY, RULE_VERIFY, RULE_RELEASE, RULE_COLLAB)
 
 DOC = "docs/开发与验证.md"
 SKILL = ".claude/skills/momoka-verification/SKILL.md"
+WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
 RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
 FRONTEND = "docs/前端一致性.md"
@@ -60,6 +62,17 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("发布与依赖", "docs/rules/发布与依赖.md"),
             ("协作与文档", "docs/rules/协作与文档.md"),
         ),
+        "按任务选用技能": (
+            ("通用技能", "winui-app", "用户级技能目录", "不绑定特定切换器路径"),
+            ("交付回复用简体中文", "实际通过、失败或待验", "不贴代码"),
+        ),
+    },
+    AGENTS: {
+        "Momoka 跨工具规则路由指引": (
+            ("极简薄路由入口", "不复述、不另立任何项目规则"),
+            ("上下文压缩后", "必须先读当前工作树的", "[CLAUDE.md](CLAUDE.md)"),
+            (".claude/skills/*/SKILL.md", "禁止在工具私有目录镜像规则或技能"),
+        ),
     },
     RULE_ARCH: {
         "动手前核对项目配置": (
@@ -80,6 +93,12 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "参考与复刻先读源码": (
             ("版本源码", "固定提交或版本", "未引用外部实现", "直接查本仓"),
         ),
+        "界面材质与平台冲突确认": (
+            ("微软官方指南", "WinUI Gallery 源码只作参考", "不作标准", "前端一致性"),
+            ("平台硬限制", "先只读核对版本与依据", "硬限制不能靠确认解除"),
+            ("五套固定深色配色", "系统浅色配色", "EgDialogSurfaceStyle", "EgDetailMenuPresenterStyle",
+             "半透明叠层", "亚克力档位同时退役", "WinUI 验证矩阵"),
+        ),
         "功能可用性与显隐": (
             ("MoviePilot 字幕", "始终显示", "保留选中项", "阻止请求"),
         ),
@@ -93,6 +112,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("客户端持久化须走", "ISecretProtector", "DPAPI", "wrangler secret", "wrangler.jsonc", "DandanPlayBuiltIn"),
             ("凭据禁止进入 URL", "子进程参数", "禁止鉴权跨源", "按未支持处理"),
             ("占位令牌", "禁止出口", "check-report-credentials.py", "--file", "疑似值必须为零"),
+            ("隐私", "最小必需字段", "保存位置与撤销方式", "PRIVACY.md", "无遥测、广告和使用统计"),
         ),
     },
     RULE_VERIFY: {
@@ -131,6 +151,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "工程韧性与并发冲突防御": (
             ("并行开发冲突", "bin/", "obj/", "artifacts/"),
             ("配置注入隔离", "tests/"),
+            ("文档维护时效", "7 天", "stale", "显式提示", "禁止无限制积压"),
+            ("既定例外登记", "待交付批次台账", "selfcheck-baseline.txt", "Agreements.txt", "禁止为规避告警"),
         ),
     },
     RULE_RELEASE: {
@@ -153,7 +175,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         ),
         "依赖与分析器升级": (
             ("稳定发行版", "传递依赖", "未核", "NuGetAudit=false", "不替代依赖维护的漏洞审计", "先还原", "四道闸门"),
-            ("独立可信来源", "禁止从待验发布目录反向生成白名单"),
+            ("独立可信来源", "tools/refresh-analyzers.ps1 -Check", "禁止从待验发布目录反向生成白名单"),
             ("分发权未核实", "适用的对应源码义务", "禁止装入发行包"),
         ),
     },
@@ -168,6 +190,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "文档查阅与维护": (
             ("对外支持文档", "已实测服务端版本", "未验证范围", "严禁写入私网 IP"),
             ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
+            ("只在", "CLAUDE.md", "AGENTS.md", "跨工具薄路由指引", "禁止复述或另立规则"),
             ("可复用的结论放回维护入口", "禁止在", ".opencode/", "镜像政策或技能"),
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
         ),
@@ -181,6 +204,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_ARCH, "分层与代码风格"),
         (RULE_ARCH, "异常并发与数据兼容"),
         (RULE_ARCH, "参考与复刻先读源码"),
+        (RULE_ARCH, "界面材质与平台冲突确认"),
         (RULE_ARCH, "功能可用性与显隐"),
         (RULE_ARCH, "弹窗"),
         (RULE_SECURITY, "凭据"),
@@ -192,6 +216,10 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_RELEASE, "依赖与分析器升级"),
         (RULE_COLLAB, "git-与协作"),
         (RULE_COLLAB, "文档查阅与维护"),
+    ),
+    AGENTS: (
+        (POLICY, "按改动内容查阅规则"),
+        (POLICY, "按任务选用技能"),
     ),
     DOC: (
         (RULE_COLLAB, "git-与协作"),
@@ -221,6 +249,7 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_RELEASE, "发布状态与销账"),
     ),
     FRONTEND: (
+        (RULE_ARCH, "界面材质与平台冲突确认"),
         (RULE_VERIFY, "四道闸门与日常交付"),
         (POLICY, "每次修改的测试与交付"),
     ),
@@ -235,14 +264,23 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
     ),
     WINUI_SHELL: (
         (RULE_ARCH, "动手前核对项目配置"),
+        (RULE_ARCH, "界面材质与平台冲突确认"),
+        (RULE_ARCH, "参考与复刻先读源码"),
+        (RULE_VERIFY, "四道闸门与日常交付"),
+    ),
+    WINUI_VALIDATION: (
+        (RULE_ARCH, "界面材质与平台冲突确认"),
     ),
     GALLERY_MAP: (
         (RULE_ARCH, "参考与复刻先读源码"),
     ),
 }
 REQUIRED = {
+    AGENTS: ("(CLAUDE.md)", "(docs/rules/架构与代码规范.md)", "(docs/rules/安全与凭据.md)",
+             "(docs/rules/验证与交付.md)", "(docs/rules/发布与依赖.md)", "(docs/rules/协作与文档.md)"),
     WINUI_SHELL: ("**requires** the applicable Learn guidance",
-                  "WinUI Gallery source is a reference only, not the standard", "code is actually copied"),
+                  "WinUI Gallery source is a reference only, not the standard", "code is actually copied",
+                  "../../../docs/前端一致性.md"),
     GALLERY_MAP: ("Gallery source is a reference, not the standard",
                   "When consulting a Gallery sample", "when copying code"),
     DOC: ("tools/check-doc-commands.ps1", "py tools/check-main-tree-policy.py --self-test",
@@ -275,6 +313,7 @@ FORBIDDEN = {
     WINUI_SHELL: ("a matching Gallery comparison", "copy that implementation rather than rewriting it") + RETIRED_UI_RULES,
     GALLERY_MAP: ("copying it is the default", "copy-first rule") + RETIRED_UI_RULES,
     POLICY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        ".cc-switch",
         "文件锁须请用户关闭",
         "分支做完只合并",
         "临时分支完成后主动合入主树",
@@ -284,6 +323,9 @@ FORBIDDEN = {
         "「更多」菜单中既定的实心弹窗背景",
         "官方指南与 Gallery 源码",
         "复用匹配实现",
+    ),
+    AGENTS: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        ".cc-switch",
     ),
     RULE_ARCH: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "五套固定深色主题及跟随系统",
@@ -294,6 +336,7 @@ FORBIDDEN = {
     RULE_SECURITY: RETIRED_TEST_RULES + RETIRED_UI_RULES,
     RULE_VERIFY: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "文件锁须请用户关闭",
+        "既定例外清单",
     ),
     RULE_RELEASE: RETIRED_TEST_RULES + RETIRED_UI_RULES,
     RULE_COLLAB: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
@@ -301,6 +344,8 @@ FORBIDDEN = {
         "临时分支完成后主动合入主树",
         "分支做完自动合并",
         "合进 master 才算这一轮做完",
+        "codex/local-media-development",
+        ".codex/worktrees/eeef",
     ),
     DOC: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         "合并与日常收尾不跑这一闸",
@@ -361,6 +406,28 @@ def sections(lines: list[str]) -> dict[str, list[str]]:
     return result
 
 
+def decision_blocks(lines: list[str]) -> list[str]:
+    """Group soft-wrapped lines into one logical paragraph/item while keeping list items and table rows separate."""
+    blocks: list[str] = []
+    current: list[str] = []
+    for raw in lines:
+        stripped = raw.strip()
+        if not stripped or re.fullmatch(r"\|[\s:-]+(?:\|[\s:-]+)+\|?", stripped):
+            if current:
+                blocks.append(" ".join(current))
+                current = []
+            continue
+        if stripped.startswith(("- ", "* ", "| ", "> ")) or re.match(r"^\d+\. ", stripped):
+            if current:
+                blocks.append(" ".join(current))
+            current = [stripped]
+        else:
+            current.append(stripped)
+    if current:
+        blocks.append(" ".join(current))
+    return blocks
+
+
 def slug(heading: str) -> str:
     return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
 
@@ -380,13 +447,25 @@ def validate(texts: dict[str, str]) -> None:
             if phrase in prose[name]:
                 raise ValueError(f"superseded or conflicting rule: {name}: {phrase}")
 
+    agents_non_empty = [line for line in prose[AGENTS].splitlines() if line.strip()]
+    if len(agents_non_empty) > 15:
+        raise ValueError(f"AGENTS.md must remain a thin router (<= 15 non-empty lines, got {len(agents_non_empty)})")
+
+    ledger_lines = [line for line in prose[LEDGER].splitlines() if line.strip()]
+    if not ledger_lines or ledger_lines[0] != "# 待交付批次台账":
+        raise ValueError("pending-delivery ledger must start with '# 待交付批次台账'")
+    ledger_h2 = [line for line in ledger_lines if line.startswith("## ")]
+    if not ledger_h2 or ledger_h2[-1] != "## 文档维护记录":
+        raise ValueError("pending-delivery ledger must keep '## 文档维护记录' as its final H2 section")
+
     anchors_by_owner: dict[str, set[str]] = {}
     for owner, owner_decisions in DECISIONS.items():
         owner_sections = sections(prose[owner].splitlines())
         anchors_by_owner[owner] = {slug(heading) for heading in owner_sections}
         for title, rules in owner_decisions.items():
+            logical_blocks = decision_blocks(owner_sections.get(title, []))
             for fragments in rules:
-                if not any(all(part in line for part in fragments) for line in owner_sections.get(title, ())):
+                if not any(all(part in block for part in fragments) for block in logical_blocks):
                     raise ValueError(f"missing decision: {owner} / {title}: {', '.join(fragments)}")
 
     for name, required_routes in ROUTES.items():
@@ -499,11 +578,21 @@ def self_test(texts: dict[str, str]) -> int:
         must_reject(owner, old, wrong)
 
     must_reject(RULE_ARCH, "\n### 弹窗\n", "")
+    must_reject(RULE_ARCH, "\n### 界面材质与平台冲突确认\n", "")
+    must_reject(RULE_ARCH, "亚克力档位同时退役", "亚克力档位默认开启")
+    must_reject(RULE_ARCH, "硬限制不能靠确认解除", "硬限制可经用户确认解除")
+    must_reject(RULE_SECURITY, "无遥测、广告和使用统计", "默认开启匿名遥测和使用统计")
+    must_reject(RULE_VERIFY, "禁止无限制积压", "允许长期保留过期条目")
     must_reject(POLICY, "", "### WinUI 官方优先与偏离确认\n", append=True)
     must_reject(POLICY, "", "### Fluent 界面验收\n", append=True)
     must_reject(POLICY, "", "- [Fluent 2](.claude/skills/fluent2-design/SKILL.md)\n", append=True)
+    must_reject(AGENTS, "", "\n".join(f"- 冗余规则行 {index}" for index in range(16)), append=True)
+    must_reject(LEDGER, "# 待交付批次台账", "### 999. 越过一级标题前置的条目\n\n# 待交付批次台账")
+    must_reject(LEDGER, "", "\n## 2026-12-99 尾随待统一验证条目\n\n待统一验证。\n", append=True)
     release = next(line for line in sections(prose_lines(texts[RULE_RELEASE]))["发布状态与销账"]
                    if "预发布与正式发布均须明确上传授权" in line)
+    wrapped_release = release.replace("，", "，\n  ", 2)
+    validate({**texts, RULE_RELEASE: texts[RULE_RELEASE].replace(release, wrapped_release)})
     must_reject(LEDGER, "写清树与合并状态", "<!--写清树与合并状态-->")
     must_reject(RULE_RELEASE, release, f"<!-- {release} -->")
     must_reject(RULE_RELEASE, release, f"```text\n{release}\n```")

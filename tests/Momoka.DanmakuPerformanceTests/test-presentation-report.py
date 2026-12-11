@@ -134,15 +134,15 @@ class ReportTests(unittest.TestCase):
         for required in ('--self-test', '未附着', '媒体慢放或快放仍为失败', '不能用 Lua 回调频率替代',
                          'vo-passes/count', '不是累计合成帧数', 'screen-capture.py'):
             self.assertIn(required, paragraph)
-        for folder in ('.agents', '.claude'):
-            skill = (root / folder / 'skills/momoka-danmaku/SKILL.md').read_text(encoding='utf-8')
-            paragraph = next(line for line in skill.splitlines() if line.startswith('- 实际平滑度必须覆盖 OSD 合成：'))
-            for required in ('cadence-pending', 'yes/no', '清除失败仅重试一次', '不能替代实屏观感',
-                             'vo-passes/count', '不是累计合成帧数', 'screen-capture.py'):
-                self.assertIn(required, paragraph)
-            clock = next(line for line in skill.splitlines() if line.startswith('- `Speed` 默认 1'))
-            for required in ('微小回退', '绝对截止', '480 Hz', '60 Hz', '跳过'):
-                self.assertIn(required, clock)
+        self.assertFalse((root / '.agents/skills').exists())
+        skill = (root / '.claude/skills/momoka-danmaku/SKILL.md').read_text(encoding='utf-8')
+        paragraph = next(line for line in skill.splitlines() if line.startswith('- 实际平滑度必须覆盖 OSD 合成：'))
+        for required in ('cadence-pending', 'yes/no', '清除失败仅重试一次', '不能替代实屏观感',
+                         'vo-passes/count', '不是累计合成帧数', 'screen-capture.py'):
+            self.assertIn(required, paragraph)
+        clock = next(line for line in skill.splitlines() if line.startswith('- `Speed` 默认 1'))
+        for required in ('微小回退', '绝对截止', '480 Hz', '60 Hz', '跳过'):
+            self.assertIn(required, clock)
         guide = (root / 'docs/弹幕与快捷键.md').read_text(encoding='utf-8')
         for required in ('微小回退', '绝对截止', '480 Hz', 'vo-passes/count', '不是累计合成帧数',
                          'screen-capture.py', '哔哩哔哩', '同一显示器'):

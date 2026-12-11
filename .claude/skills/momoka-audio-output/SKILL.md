@@ -9,7 +9,7 @@ description: "Momoka 的音频输出设置（设置→音频输出）与 mpv 音
 
 ## 地形
 
-- **设置模型** `Core/Configuration/AppSettings.cs` 的 `AudioSettings`：Channels、PassthroughCodecs、DynamicRange、ExclusiveMode、Device、DelayMilliseconds、Volume、VolumeNormalize、NormalizeDownmix。影视共享音量上限 `MaxVolume = 130` 与随包 mpv 默认一致；纯音乐播放单独通过 `MusicVolumeMaximum = 100` 下发 `volume-max`，不得将其收窄到视频路径。
+- **设置模型** `Core/Configuration/AppSettings.cs` 的 `AudioSettings`：Channels、PassthroughCodecs、DynamicRange、ExclusiveMode、Device、DelayMilliseconds、Volume、VolumeNormalize、NormalizeDownmix。影视共享音量上限 `MaxVolume = 130` 与随包 mpv 默认一致；纯音乐播放单独通过 `MusicVolumeMaximum = 100` 显式下发 `volume-max`，不得将其收窄到视频路径。
 - **启动选项** `Core/Mpv/MpvOutputOptions.cs` 的 `Build` 音频段统一下发声道、直通、DRC、设备、独占、滤镜、下混归一化、音量和延迟。`audioDevice` 覆盖位：null＝未核对，照设置原样；空串＝本次名单未找到，省略 `audio-device`，尝试系统默认。名单可能为空或枚举失败，不能把空串解释成确证设备离线。
 - **设备目录** `Core/Playback/AudioDeviceCatalogue.cs`：每次 `LoadAsync` 重新枚举，只共享尚在执行的读取；`Known` 是最近完成的一份展示快照（包括空名单），不能用于起播在线判定。一次性原生句柄禁配置/自动脚本/视频，安全选项失败中止；`Selectable` 去掉 mpv 自己的 `auto`。设置下拉空串就是「跟随系统默认设备」。
 - **核对接线** `PlaybackService.ResolveAudioDeviceAsync` → `PlaybackPlanner.Plan` → `Build`。只核对内置后端；外部 mpv 有自己的设备表，不能拿随包枚举替它做主。设置行明确这一限制，也不保证播放中拔插或端点被占用时一定有声。

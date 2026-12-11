@@ -59,6 +59,10 @@ jobs:
         run: |
           python .\tools\check-docs.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python .\tools\check-server-support-docs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python .\tools\check-review-docs.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tools\check-scripts.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\tools\check-doc-commands.ps1

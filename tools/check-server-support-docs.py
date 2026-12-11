@@ -11,9 +11,10 @@ from pathlib import Path
 import re
 
 FILES = (
-    "README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md", "docs/开发与验证.md",
+    "README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md", "docs/Plex支持.md", "docs/开发与验证.md",
     ".claude/skills/momoka-jellyfin-api/SKILL.md",
     ".claude/skills/momoka-fnnas-media-api/SKILL.md",
+    ".claude/skills/momoka-plex-api/SKILL.md",
 )
 # 对外承诺实测范围的三份文档：私网地址与凭据字段只在这三份里守。
 SUPPORT = ("README.md", "docs/Jellyfin支持.md", "docs/飞牛影视.md")
@@ -52,8 +53,13 @@ def check(root: Path) -> None:
     for stale in ("Jellyfin（实服播放与写入未验证）", "飞牛影视（实播未验证）", "当前原画适配的实播未验证"):
         if stale in readme:
             raise ValueError("stale public playback verification claim")
-    if not re.search(r"Plex[^\n]*未(?:对|实服|连接|核对)", readme):
+    if not re.search(r"Plex[^\n]*(?:尚未用真实服务器验证|仍待(?:实服)?验证|未(?:对|实服|连接|核对))", readme):
         raise ValueError("Plex must remain unverified")
+    plex = texts["docs/Plex支持.md"]
+    if "没有对任何真实 Plex 服务器做过核对" not in plex:
+        raise ValueError("Plex support doc must state no real server has been verified")
+    if any(name in plex for name in (*CREDENTIALS, "X-Plex-Token=")):
+        raise ValueError("credential field or URL token in Plex support copy")
     if "/socket?api_key=" in jellyfin:
         raise ValueError("Jellyfin websocket documentation puts credentials in URL")
     for relative in SUPPORT:

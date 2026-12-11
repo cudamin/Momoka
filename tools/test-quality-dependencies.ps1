@@ -19,7 +19,15 @@ foreach ($name in @('check-scripts.ps1', 'check-diff.ps1', 'check-duplication.ps
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'check-doc-commands.ps1') -Destination (Join-Path $fixture 'tools/check-doc-commands.ps1')
 & git -C $fixture init --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize anonymous command-check fixture.' }
-foreach ($name in @('check-docs.py', 'check-report-credentials.py')) { Save ("tools/$name") '' }
+foreach ($name in @('check-docs.py', 'check-report-credentials.py', 'check-server-support-docs.py', 'check-review-docs.py')) { Save ("tools/$name") '' }
+Save 'tools/check-main-tree-policy.py' @'
+from pathlib import Path
+import sys
+root = Path(__file__).resolve().parents[1]
+if (root / "mode.txt").read_text(encoding="utf-8-sig").strip() == "policy-failure":
+    print("Policy check failed: fixture policy violation")
+    sys.exit(1)
+'@
 Save 'fake-dotnet.ps1' @'
 [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'calls.log'), (($args | ConvertTo-Json -Compress) + "`n"))
 $mode = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'mode.txt'))
@@ -36,7 +44,7 @@ if ($Suite.Count -ne 1 -or $Suite[0] -ne 'Momoka.ArchitectureTests') { throw 'un
 exit 0
 '@
 $results = @()
-foreach ($mode in @('failure', 'warning', 'success', 'architecture-failure', 'skip-build', 'command-syntax')) {
+foreach ($mode in @('failure', 'warning', 'success', 'architecture-failure', 'skip-build', 'command-syntax', 'policy-failure')) {
     Save 'mode.txt' $mode
     Save 'calls.log' ''
     $example = if ($mode -eq 'command-syntax') { '"$HOME/.dotnet/dotnet.exe" build ./fixture.csproj' }
@@ -58,9 +66,11 @@ foreach ($mode in @('failure', 'warning', 'success', 'architecture-failure', 'sk
     $passed = if ($mode -in @('failure', 'warning')) { $code -ne 0 -and -not $calls.Contains('"run"') -and [IO.File]::ReadAllText($log).Contains('未执行') }
         elseif ($mode -eq 'architecture-failure') {
             $output = [IO.File]::ReadAllText($log)
-            $code -ne 0 -and $output.Contains('找不到 Shell 同目录的 Core DLL。') -and $output.Contains('退出码 2')
+            $unwrapped = $output -replace '\r?\n', ''
+            $code -ne 0 -and $unwrapped.Contains('找不到 Shell 同目录的 Core DLL。') -and $output.Contains('退出码 2')
         }
         elseif ($mode -eq 'command-syntax') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('UnexpectedToken') }
+        elseif ($mode -eq 'policy-failure') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('Policy check failed: fixture policy violation') }
         elseif ($mode -eq 'skip-build') { $code -eq 0 -and $calls.Contains('fresh-architecture-runner') }
         else {
             $runLine = $calls -split "`n" | Where-Object { $_ -like '*"run"*' } | Select-Object -Last 1

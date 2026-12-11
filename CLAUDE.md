@@ -29,7 +29,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 
 | 改动内容 / 任务场景 | 必读专题规则 |
 | --- | --- |
-| 改 C#、XAML、构建配置、并发/异步、设置迁移、参考外部源码、界面显隐或弹窗 | [架构与代码规范](docs/rules/架构与代码规范.md)（含[项目配置](docs/rules/架构与代码规范.md#动手前核对项目配置)、[分层与代码风格](docs/rules/架构与代码规范.md#分层与代码风格)、[异常与并发](docs/rules/架构与代码规范.md#异常并发与数据兼容)、[参考先读源码](docs/rules/架构与代码规范.md#参考与复刻先读源码)、[功能显隐](docs/rules/架构与代码规范.md#功能可用性与显隐)、[弹窗](docs/rules/架构与代码规范.md#弹窗)） |
+| 改 C#、XAML、构建配置、并发/异步、设置迁移、参考外部源码、界面材质/主题、功能显隐或弹窗 | [架构与代码规范](docs/rules/架构与代码规范.md)（含[项目配置](docs/rules/架构与代码规范.md#动手前核对项目配置)、[分层与代码风格](docs/rules/架构与代码规范.md#分层与代码风格)、[异常与并发](docs/rules/架构与代码规范.md#异常并发与数据兼容)、[参考先读源码](docs/rules/架构与代码规范.md#参考与复刻先读源码)、[界面材质与冲突确认](docs/rules/架构与代码规范.md#界面材质与平台冲突确认)、[功能显隐](docs/rules/架构与代码规范.md#功能可用性与显隐)、[弹窗](docs/rules/架构与代码规范.md#弹窗)） |
 | 改登录、账号、令牌、代理、导入导出、隐私说明、弹幕/WebView2 会话或诊断日志 | [安全与凭据](docs/rules/安全与凭据.md#凭据) |
 | 做播放验证、提交/批次/统一交付/四闸全验、本地体验、处理进程/锁占用或并行冲突 | [验证与交付](docs/rules/验证与交付.md)（含[播放验证三档](docs/rules/验证与交付.md#播放相关改动的验证三档)、[四道闸门与日常交付](docs/rules/验证与交付.md#四道闸门与日常交付)、[资源占用与等待](docs/rules/验证与交付.md#资源占用与等待)、[工程韧性](docs/rules/验证与交付.md#工程韧性与并发冲突防御)） |
 | 升版、打包、GitHub/微软商店发布、日志复查、台账销账、升级依赖/分析器/原生库或第三方许可 | [发布与依赖](docs/rules/发布与依赖.md)（含[发布状态与销账](docs/rules/发布与依赖.md#发布状态与销账)、[依赖与分析器升级](docs/rules/发布与依赖.md#依赖与分析器升级)） |
@@ -42,7 +42,7 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 - 待交付批次销账、版本打包和 GitHub／微软商店交付读 [Momoka 打包与发布](.claude/skills/momoka-release/SKILL.md)。
 - 全项目代码审查、分区续审与集中修复读 [全项目代码审查](.claude/skills/momoka-project-code-review/SKILL.md)。
 - C# / XAML 修改、审查或规划先读 [WinUI Shell](.claude/skills/momoka-winui-shell/SKILL.md)。
-- WinUI 3 / Windows App SDK 的开发环境、应用结构、界面实现与审查、窗口、无障碍、性能和部署问题，查阅通用技能 `winui-app`（`%USERPROFILE%\.cc-switch\skills\winui-app\SKILL.md`），按其参考索引选读。Momoka 的构建、运行验收和发布按本项目规则执行。
+- WinUI 3 / Windows App SDK 的开发环境、应用结构、界面实现与审查、窗口、无障碍、性能和部署问题，查阅当前工具已安装的通用技能 `winui-app`（在各客户端的用户级技能目录定位其 `SKILL.md` 并按参考索引选读，不绑定特定切换器路径）。Momoka 的构建、运行验收和发布按本项目规则执行。
 - 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
 - 播放按路径读[播放](.claude/skills/momoka-playback/SKILL.md)、[字幕](.claude/skills/momoka-subtitles/SKILL.md)、[弹幕](.claude/skills/momoka-danmaku/SKILL.md)、[视频输出](.claude/skills/momoka-video-output/SKILL.md)、[音频输出](.claude/skills/momoka-audio-output/SKILL.md)、[着色器](.claude/skills/mpv-shader-quality/SKILL.md)。
 - 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。

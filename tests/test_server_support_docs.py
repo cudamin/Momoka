@@ -82,8 +82,24 @@ class SupportDocsTests(unittest.TestCase):
             support.check(root)
 
     def test_dangling_local_link_rejected(self):
-        self.mutation("README.md", "边界见 [Jellyfin 支持](docs/Jellyfin支持.md)",
-                      "边界见 [Jellyfin 支持](docs/不存在的记录.md)", "missing local documentation link")
+        self.mutation("README.md", "边界见 [Jellyfin 支持说明](docs/Jellyfin支持.md)",
+                      "边界见 [Jellyfin 支持说明](docs/不存在的记录.md)", "missing local documentation link")
+
+    def test_plex_readme_cannot_claim_real_server_verified(self):
+        root = self.fixture()
+        readme = root / "README.md"
+        text = readme.read_text(encoding="utf-8")
+        for phrase in ("尚未用真实服务器验证", "仍待实服验证", "仍待验证"):
+            text = text.replace(phrase, "已完成实服验证")
+        readme.write_text(text, encoding="utf-8", newline="\n")
+        with self.assertRaisesRegex(ValueError, "Plex must remain unverified"):
+            support.check(root)
+
+    def test_plex_support_doc_unverified_and_token_boundary(self):
+        self.mutation("docs/Plex支持.md", "没有对任何真实 Plex 服务器做过核对",
+                      "已在真实 Plex 服务器完成全部验证", "Plex support doc must state no real server")
+        self.mutation("docs/Plex支持.md", "请求头 `X-Plex-Token`",
+                      "查询串 `?X-Plex-Token=secret`", "credential field or URL token in Plex")
 
 
 if __name__ == "__main__":

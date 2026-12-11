@@ -6,7 +6,7 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 绊线：CLAUDE.md「本项目自立规则之处」那三条（WUI2010 压制、<c>x:Name</c> 当句柄、字号刻度）本来全靠「记得去读」，
+/// 绊线：docs/rules/架构与代码规范.md「分层与代码风格」那三条（WUI2010 压制、<c>x:Name</c> 当句柄、字号刻度）本来全靠「记得去读」，
 /// 唯一会盯它们的分析器规则（WUI2020）在这棵树上又不响（原因没人查明）。这里把它们变成一比就红的东西。
 ///
 /// 它盯的不是代码质量，是**那几处约定今天各有多少处** —— 基线文件 <c>tests/Momoka.Tests/Agreements.txt</c>
@@ -53,7 +53,7 @@ internal static class AgreementsTests
 
     public static void Register()
     {
-        Test("约定：内联字号只减不增（字号刻度那条，见 CLAUDE.md「本项目自立规则之处」）", () =>
+        Test("约定：内联字号只减不增（字号刻度那条，见 docs/rules/架构与代码规范.md「分层与代码风格」）", () =>
         {
             var grown = Growth("font-size");
             Assert.True(grown.Count == 0,
@@ -179,7 +179,7 @@ internal static class AgreementsTests
     }
 
     private static string Candidate(IEnumerable<string> lines) =>
-        "# Momoka 约定基线 —— 见 CLAUDE.md「本项目自立规则之处」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。\n" +
+        "# Momoka 约定基线 —— 见 docs/rules/架构与代码规范.md「分层与代码风格」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。\n" +
         "# 这是「今天有几处」的快照，不是目标值。方向各不一样：font-size/color 只减不增、bind 只许减、\n" +
         "# handle 只许增、switch/analyzer 一字不差。要改它，先读那条规则，再逐行确认。\n" +
         string.Join('\n', lines) + "\n";

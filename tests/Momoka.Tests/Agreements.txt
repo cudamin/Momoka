@@ -1,4 +1,4 @@
-# Momoka 约定基线 —— 见 CLAUDE.md「本项目自立规则之处」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。
+# Momoka 约定基线 —— 见 docs/rules/架构与代码规范.md「分层与代码风格」，比对逻辑在 tests/Momoka.Tests/AgreementsTests.cs。
 # 这是「今天有几处」的快照，不是目标值。方向各不一样：font-size/color 只减不增、bind 只许减、
 # handle 只许增、switch/analyzer 一字不差。要改它，先读那条规则，再逐行确认。
 # 2026-11-03：LibraryPage 的 MoviePilotPanel / MoviePilotResources / AniBtPanel / FilterPane / SettingsPane 改为首次
