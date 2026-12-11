@@ -210,6 +210,8 @@ public sealed partial class HomePage : Page, IShellContent
         Loaded += (_, _) =>
         {
             if (_released) return;
+            _carouselLayoutRoot = XamlRoot;
+            if (_carouselLayoutRoot is { } root) root.Changed += OnCarouselWindowLayoutChanged;
             if (!_entranceSuppressed && !_shelfEntranceSuppressed) HomeMotion.Enter(this, ShelfRepeater, HomeRows.Count);
             UpdateLibraryOverlay();
             ResumeLibraryPosters();
@@ -224,6 +226,11 @@ public sealed partial class HomePage : Page, IShellContent
                 BeginHeaderScrollRestore(offset);
             }
             ResetHeaderScroll();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (_carouselLayoutRoot is { } root) root.Changed -= OnCarouselWindowLayoutChanged;
+            _carouselLayoutRoot = null;
         };
     }
 
@@ -363,7 +370,7 @@ public sealed partial class HomePage : Page, IShellContent
     /// 沉浸模式按商店改造前171a1e6的通栏判据：左、上、右三条都贴到0，没有外围圆角。
     /// 商店模式继续按上面的留白判据；模式互相串用时检查失败。
     /// 2026-11-18 起商店宽窗轮播与下方货架一起锁在 <see cref="StoreContentMaxWidth"/>(1860)，
-    /// 左右留白由 <see cref="StoreContentInsets"/> 平分多出来的宽度，所以这里按那一份期望值核对。
+    /// 左右留白由 <see cref="StoreContentInset"/> 计算，所以这里按那一份期望值核对。
     /// </para>
     /// </summary>
     internal (bool Ok, string Detail) BannerCardRead()
@@ -385,12 +392,12 @@ public sealed partial class HomePage : Page, IShellContent
         var radius = store ? Banner.CardCornerRadius.TopLeft : BannerCard.CornerRadius.TopLeft;
 
         var immersive = BannerImmersive;
-        var (storeLeft, storeRight) = StoreContentInsets(ActualWidth);
+        var storeInset = StoreContentInset();
         var ok = Banner.ActualWidth > 0 && window > 0
             && (immersive
                 ? Math.Abs(left) <= 0.5 && Math.Abs(right) <= 0.5 && Math.Abs(at.Y) <= 0.5
                     && Math.Abs(viewportTop) <= 0.5 && BannerCard.CornerRadius == new CornerRadius(0)
-                : Math.Abs(left - storeLeft) <= 0.5 && Math.Abs(right - storeRight) <= 0.5
+                : Math.Abs(left - storeInset) <= 0.5 && Math.Abs(right - storeInset) <= 0.5
                     && at.Y >= ChromeHeight + 12 && Math.Abs(viewportTop - ChromeHeight) <= 0.5 && rounded);
 
         return (ok,

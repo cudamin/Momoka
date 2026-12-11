@@ -678,6 +678,26 @@ internal sealed partial class ShellNavigationProbe
                 Require(page.TableScroll.HorizontalOffset > 1,
                     $"表格没有真的横向滚起来（偏移 {page.TableScroll.HorizontalOffset:0}）");
 
+                var ui = fixture.Settings.Ui;
+                var immersive = ui.EnableImmersive;
+                ui.EnableImmersive = false;
+                try
+                {
+                    ShellPrefs.ApplyAppearance(ui);
+                    await LayoutAsync(page);
+                    var tableOrigin = page.TableScroll.TransformToVisual(page).TransformPoint(new(0, 0)).X;
+                    var tableRight = page.ActualWidth - tableOrigin - page.TableScroll.ActualWidth;
+                    Require(Math.Abs(tableOrigin - 35) <= 1 && Math.Abs(tableRight - 35) <= 1,
+                        $"横向滚动的表格视口应该保持左右 35 DIP（实测 {tableOrigin:0.#}/{tableRight:0.#}）");
+                    page.TableScroll.ChangeView(page.TableScroll.ScrollableWidth, null, null, disableAnimation: true);
+                    await UntilAsync(() => page.TableScroll.HorizontalOffset >= page.TableScroll.ScrollableWidth - 1);
+                }
+                finally
+                {
+                    ui.EnableImmersive = immersive;
+                    ShellPrefs.ApplyAppearance(ui);
+                }
+
                 // 换成海报（回到打开面板之前那一套），画布要交回页面宽度、横向滚动关掉 —— 卡片墙的格子
                 // 按页面宽算，画布留着表格那一轮的宽度，格子就会按那个宽度铺。
                 page.ViewModel.ApplyDisplay(before, remember: true);
@@ -685,6 +705,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 Require(page.TableScroll.HorizontalScrollMode == ScrollMode.Disabled
                     && double.IsNaN(page.TableCanvas.Width), "离开表格视图后画布还留着横向滚动那一套");
+                Require(page.TableScroll.Margin.Right == 0, "离开表格视图后滚动视口还留着表格的右边距");
 
                 // 文件夹页勾了「文件名」与「媒体容器」：前者从 Path 取、后者要 MediaSources，请求里就得真的
                 // 带上它；别的页不该跟着多出这两段（那些页没有这两个开关，漏过去就是关不掉的字）。

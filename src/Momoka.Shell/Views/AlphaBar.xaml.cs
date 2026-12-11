@@ -231,6 +231,8 @@ public sealed partial class AlphaBar : UserControl
     /// </summary>
     internal bool Drawn => Root.Visibility == Visibility.Visible && Rail.Visibility == Visibility.Visible;
 
+    internal double RailRightInset => Rail.Margin.Right;
+
     /// <summary>
     /// 栏杆在给定祖先坐标系里的左右沿。**不能拿这个控件的原点顶替**：它自己撑满整条行，原点在结果区
     /// 左端，真正画出来的那条栏杆右对齐在里面（库页比的是封面与栏杆，不是这个透明外壳）。

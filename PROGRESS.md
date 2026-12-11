@@ -1,3 +1,10 @@
+## 2026-12-11 商店模式主页与媒体库边距（批次 254）
+
+- 工作树 `e906/Momoka`，分支 `codex/store-page-margins`，本批提交待合并。窗口客户区宽度达到 720 DIP 时，主页与影视库页左右各留 35，低于 720 时各留 25。超宽时主页内容以 1860 DIP 为上限居中。
+- Release x64 编译 0 警告、0 错误。`Momoka.LibraryHeaderTests` 23/23，`Momoka.PageContractTests` 495/495，`home-chrome-fixture` 4/4，`page-scroll-chrome-fixture` 63/63，架构检查 7/7。媒体库测试覆盖断点两侧、缩小正文区的侧栏场景、表格切换、字母栏避让和搜索边距。
+- 本地体验件的主屏匿名探针 `--probe-shell inspect --screen=-2` 通过主页轮播和媒体库页头两项。实量 719 → 720 → 721 → 719 DIP，对应左右 25 → 35 → 35 → 25，媒体库同宽切沉浸与切回商店通过。证据 `artifacts/probes/store-page-margins`。首次 `library` 分区 41/50，表格断言误用了沉浸夹具。修正后单项复测，电影、混合与剧集库均执行了商店表格边距及滚至末列检查，后续分类流程仍有等待超时。全分区在最终版本上待补跑。
+- `tools/publish.ps1 -DesktopPreview` 校验通过。桌面「商店页面边距」快捷方式回读指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe`，工作目录同层。
+
 ## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
 
 - **用户令**：「长按快退用不了，应该是倍速倒放才对」。核对旧实现：长按 ← 只是每 200ms 发一次 `seek relative+exact`，真实片源上每次精确跳转都要重解码，下一次跳转又取消上一次，画面看起来不动；行为也不是倒放。

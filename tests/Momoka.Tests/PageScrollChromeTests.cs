@@ -60,9 +60,10 @@ internal static class PageScrollChromeTests
             Assert.Equal("10,0,10,0", Named(detail, "BodySheet").Attribute("Margin")?.Value);
             Assert.True(Named(detail, "BodyPaper").Attribute("Margin") is null);
             Assert.Equal("0", Named(Page("SettingsPage.xaml"), "HostedFrame").Attribute("Margin")?.Value);
+            Assert.Equal("35,16,35,28", Named(Page("HomePage.xaml"), "Overlay").Attribute("Padding")?.Value);
             foreach (var (file, name) in new[]
             {
-                ("HomePage.xaml", "Overlay"), ("LibraryPage.xaml", "CardWall"),
+                ("LibraryPage.xaml", "CardWall"),
                 ("LibraryPage.xaml", "RecommendedRows"), ("LibraryPage.xaml", "FavoritesGroups"),
                 ("LibraryPage.xaml", "UpcomingGroups"),
                 ("MusicLibraryPage.xaml", "MusicRows"), ("MusicLibraryPage.xaml", "MusicWall"),

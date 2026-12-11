@@ -23,7 +23,8 @@ internal sealed partial class ShellNavigationProbe
     /// 主卡：两颗圆键圆心落在主卡左右沿的中线上、悬停量程盖住伸出卡外的半颗、字块离左沿 36、片名 26、播放键
     /// 36 高、大推荐卡多一行读数、推荐卡与右缘渐变的淡端是同色全透明。宽档另跑一遍自检读数的拒绝路径
     /// （<see cref="HomeBanner.StoreRead"/>、<see cref="HomeBanner.TypeRead"/>、<see cref="HomePage.StoreCornersHold"/>）
-    /// 和沉浸通栏那一档（圆键站回卡内）。离线假传输，不登录真实服务器、不播放、不改真实设置。
+    /// 和沉浸通栏那一档（圆键站回卡内）。在 720 DIP 两侧缩放并回缩，量主轮播和货架区实际左右留白。
+    /// 离线假传输，不登录真实服务器、不播放、不改真实设置。
     /// </para>
     /// <para>
     /// <paramref name="misplaceArrows"/> 是失败反例：宽档悬停帧前把圆键换回卡内那一支样式（重做前的摆法），
@@ -99,13 +100,10 @@ internal sealed partial class ShellNavigationProbe
             Require(banner.Layout == CarouselLayout.Store, "夹具没有启用商店版式轮播");
             banner.ApplyDwell(HomeCarousel.MaxDwellSeconds);
 
-            // 客户区宽 = 轮播内容宽 + 左脊线 36 + 右滚动条车道 20（HomePage.StoreContentInsets）。
             // 前三档取自参考截图的内容宽（约 1504 / 860 / 560 DIP），第四档是窗口允许的最小宽。
-            foreach (var (label, client) in new[] { ("wide", 1560), ("medium", 916), ("compact", 616), ("minimum", 600) })
+            foreach (var (label, client) in new[] { ("wide", 1574), ("medium", 930), ("compact", 610), ("minimum", 600) })
             {
-                ResizeProbeClient(client, 1000);
-                await LayoutAsync(home);
-                await UntilAsync(() => Math.Abs(banner.ActualWidth - (client - 56)) < 1.5, 200);
+                await ResizeAndVerifyInsetsAsync(label, client);
                 await UntilAsync(() => StoreCarouselPainted(banner), 400);
                 // 常态帧不带箭头：焦点落在带上或指针停过都会把它们浮出来，这一帧要的是没人碰时的样子。
                 Field(banner, "_hover", false);
@@ -132,6 +130,35 @@ internal sealed partial class ShellNavigationProbe
                 if (label == "wide") readings.AppendLine(await StoreCarouselRejectsAsync(home, banner));
                 Field(banner, "_hover", false);
                 Call(banner, "SyncArrows");
+            }
+
+            await ResizeAndVerifyInsetsAsync("below-breakpoint", 719);
+            await ResizeAndVerifyInsetsAsync("at-breakpoint", 720);
+            await ResizeAndVerifyInsetsAsync("above-breakpoint", 721);
+            await ResizeAndVerifyInsetsAsync("back-below-breakpoint", 719);
+
+            async Task ResizeAndVerifyInsetsAsync(string label, int width)
+            {
+                var root = home.XamlRoot!;
+                var scale = root.RasterizationScale;
+                var roundedWidth = Math.Round(width * scale) / scale;
+                ResizeProbeClient(width, 1000);
+                await UntilAsync(() => Math.Abs(root.Size.Width - roundedWidth) < 0.5 / scale, 200);
+                await LayoutAsync(home);
+
+                // 客户区按物理像素取整，断点用 XAML 实际量到的 DIP。
+                var windowWidth = root.Size.Width;
+                var expected = windowWidth < 720 ? 25d : 35d;
+                var carousel = StoreCarouselBounds(home, banner);
+                var shelves = StoreCarouselBounds(home, Get<ItemsRepeater>(home, "ShelfRepeater"));
+                var carouselRight = home.ActualWidth - carousel.Right;
+                var shelvesRight = home.ActualWidth - shelves.Right;
+                var detail = $"[{label}] 窗口 {windowWidth:0.######} DIP，轮播左/右 {carousel.Left:0.##}/{carouselRight:0.##}，"
+                    + $"货架左/右 {shelves.Left:0.##}/{shelvesRight:0.##}，应为 {expected:0}";
+                readings.AppendLine(detail);
+                Require(carousel.Width > 0 && shelves.Width > 0
+                    && Math.Abs(carousel.Left - expected) < 1 && Math.Abs(carouselRight - expected) < 1
+                    && Math.Abs(shelves.Left - expected) < 1 && Math.Abs(shelvesRight - expected) < 1, detail);
             }
         }
         finally
@@ -184,8 +211,8 @@ internal sealed partial class ShellNavigationProbe
         return $"{rect.X:0},{rect.Y:0} {rect.Width:0}×{rect.Height:0}";
     }
 
-    private static Rect StoreCarouselBounds(HomeBanner banner, FrameworkElement element) =>
-        element.TransformToVisual(banner).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    private static Rect StoreCarouselBounds(FrameworkElement container, FrameworkElement element) =>
+        element.TransformToVisual(container).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
 
     /// <summary>常态帧：字块、片名、播放键、大推荐读数、渐变淡端、圆角落在哪层，以及两条自检读数本身。</summary>
     private static void RequireStoreCarousel(string label, HomePage home, HomeBanner banner)
