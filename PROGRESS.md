@@ -1,8 +1,9 @@
 ## 2026-12-11 热门订阅封面常态显示
 
-- 本树 `C:/Users/89400/.codex/worktrees/1c32/Momoka`，分支 `codex/fix-popular-subscription-covers`，产品提交 `3f602c8`，待合并。调整「热门订阅」卡片的绘制顺序，让封面和缺图图标显示在按钮底色上方。
-- 匿名实窗回归从「订阅·电影」切到「热门订阅」，等待回环服务提供的 PNG 解码，在按钮常态采样封面中心，随后通过原生按钮自动化确认打开同一作品。主屏命令 `tools/probe-gate.ps1 -Section moviepilot -Exe <本树程序>`。未修复构建中封面采到背景色（36/39，证据 `artifacts/probes/popular-poster-before`）。体验件上封面及打开详情连续两次通过。首跑 36/39，剧资源预览与订阅详情用例超时（`artifacts/probes/popular-poster-after`）；复测 38/39，相对修前无新增失败，保留已有主页轮播折叠失败。复测报告和实屏在 `artifacts/probes/popular-poster-after-repeat`。
-- Shell x64 Release 构建 0 警告、0 错误。订阅离线专项 `moviepilot-subscription-fixture` 161/161，`Momoka.PageContractTests` 495/495，`Momoka.ArchitectureTests` 7/7。用 `tools/publish.ps1 -DesktopPreview` 生成体验件，核对报告的程序与程序集哈希后，用 `tools/shortcut.ps1 -Name 热门订阅封面 -Exe <体验件>` 写入独立快捷方式并回读目标及工作目录。未连接实服。统一验收入口见[批次 254](docs/待交付批次.md#254-热门订阅封面常态显示2026-12-11待合并)。
+- 产品提交 `3f602c8` 和验收记录 `ab7dc85` 已快进合入本地 `master`。调整「热门订阅」卡片的绘制顺序，让封面和缺图图标显示在按钮底色上方。
+- 匿名实窗回归从「订阅·电影」切到「热门订阅」，等待回环服务提供的 PNG 解码，在按钮常态采样封面中心，随后通过原生按钮自动化确认打开同一作品。主屏命令 `tools/probe-gate.ps1 -Section moviepilot -Exe <本树程序>`。未修复构建中封面采到背景色（36/39，`probes/popular-poster-before`）。体验件上封面及打开详情连续两次通过。首跑 36/39，剧资源预览与订阅详情用例超时（`probes/popular-poster-after`）；复测 38/39，相对修前无新增失败，保留已有主页轮播折叠失败。复测报告和实屏在 `probes/popular-poster-after-repeat`。上述分支证据连同基线、体验件元数据和 SHA-256 清单归档至主树 `artifacts/probes/batch-254-popular-subscription-covers/`。
+- Shell x64 Release 构建 0 警告、0 错误。订阅离线专项 `moviepilot-subscription-fixture` 161/161，`Momoka.PageContractTests` 495/495，`Momoka.ArchitectureTests` 7/7。用 `tools/publish.ps1 -DesktopPreview` 生成体验件，核对报告的程序与程序集哈希后，用 `tools/shortcut.ps1 -Name 热门订阅封面 -Exe <体验件>` 写入独立快捷方式并回读目标及工作目录。未连接实服。统一验收入口见[批次 254](docs/待交付批次.md#254-热门订阅封面常态显示2026-12-11已合入本地-master待统一验收)。
+- 分支 `codex/fix-popular-subscription-covers`、临时工作树 `C:/Users/89400/.codex/worktrees/1c32/Momoka` 和桌面快捷方式「热门订阅封面」已清理。
 
 ## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
 
