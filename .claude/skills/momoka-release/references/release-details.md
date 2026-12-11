@@ -12,7 +12,7 @@ Inspect available gate, probe, and isolated runtime logs from the candidate. Bef
 
 Apply the log review rule in [发布状态与销账](../../../../docs/rules/发布与依赖.md#发布状态与销账). Search [PROGRESS.md](../../../../PROGRESS.md) and the [pending-delivery ledger](../../../../docs/待交付批次.md) by operation, failing stage, and cause. Group repeated entries when the evidence points to the same cause.
 
-Use the original fix record for old-build occurrences after confirming the candidate includes the fix. Reopen a fixed issue when it reproduces on the candidate. Confirm that previously recorded no-match, ambiguity, environment, or upstream explanations still fit this run. Investigate new causes, changed triggers, and changed impact. Fix reproducible in-scope regressions and rerun the affected checks.
+Use the original fix record for old-build occurrences after confirming the candidate includes the fix. Reopen a fixed issue when it reproduces on the candidate. Confirm that previously recorded no-match, ambiguity, environment, or upstream explanations still fit this run. Investigate new causes, changed triggers, and changed impact. Decide independently which findings warrant a fix based on the current build, reproduction evidence, and user impact. Make those fixes directly within the authorized scope and rerun the affected checks.
 
 Record the reviewed build, evidence, impact, and any new diagnosis or rerun result. Link the earlier entry for confirmed repeats. Apply the required gate and probe criteria to this run. Run [the report credential checker](../../../../tools/check-report-credentials.py) on generated evidence before sharing it publicly.
 
