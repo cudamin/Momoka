@@ -100,6 +100,13 @@ class ReviewDocsTests(unittest.TestCase):
     def test_plex_fnnas_scope(self):
         self.mutate("docs/Plex支持.md", "Plex 没有", "与飞牛影视同样待遇；Plex 没有", "R18-007")
 
+    def test_fnnas_management_is_current(self):
+        self.mutate(docs.FNNAS_ENDPOINTS, "对应服务端路由见", "随原生管理页退役，原路由见",
+                    "fnOS management endpoints")
+
+    def test_fnnas_multi_server_entries(self):
+        self.mutate(docs.FNNAS_SKILL, "服务器组默认收起", "两组一起收起", "fnOS multi-server settings")
+
     def test_moviepilot_subscription_rejection(self):
         self.mutate(docs.MOVIEPILOT_SEARCH, "显示客户端生成的提示", "让服务器自己的拒绝话术上屏",
                     "MoviePilot subscription rejection")

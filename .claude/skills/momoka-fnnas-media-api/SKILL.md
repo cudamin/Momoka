@@ -1,6 +1,6 @@
 ---
 name: "momoka-fnnas-media-api"
-description: "Develop or review Momoka's 飞牛影视 / fnOS media backend: Core/FnNas transport, authx, login, media mapping and playback, plus the native account and server-settings pages shown in exclusive mode. Use when changing FnNasClient, FnNasMediaAdapter, FnNasTaskWatch, HomeViewModel.FnNasTasks, FnNasPasswordViewModel / FnNasPreferencesViewModel, FnNasLibrariesPage / FnNasUsersPage / FnNasSettingsPage / FnNasTasksPage, or investigating library arrival notifications, task polling, trimemedia login and signatures. Excludes the fnOS system WebSocket API; shared playback and shell lifetimes belong to their domain skills."
+description: "Develop or review Momoka's 飞牛影视 / fnOS media backend: Core/FnNas transport, authx, login, media mapping and playback, plus the native account and server-settings pages in single- and multi-server layouts. Use when changing FnNasClient, FnNasMediaAdapter, FnNasTaskWatch, HomeViewModel.FnNasTasks, FnNasPasswordViewModel / FnNasPreferencesViewModel, FnNasLibrariesPage / FnNasUsersPage / FnNasSettingsPage / FnNasTasksPage, or investigating library arrival notifications, task polling, trimemedia login and signatures. Excludes the fnOS system WebSocket API; shared playback and shell lifetimes belong to their domain skills."
 ---
 
 # Momoka — 飞牛影视媒体协议
@@ -117,7 +117,9 @@ Card commands first apply the acknowledged target field and callbacks, then inde
   - 设置：服务器名称、语言、元数据/缓存存储空间、文件监控、搜索索引重建；保存时保留未知字段。**不要**恢复网盘直链开关、GPU 转码或流解析。
   - 任务计划：`task/schedule/*` 与每日开关。
 
-同时连接多台服务器、或界面风味是通用时，两组一起收起。`--show-settings` 在飞牛独占时接受这七个页名；服务器四项仍要求管理员。左栏选择、身份刷新和页面缓存归 [momoka-winui-shell](../momoka-winui-shell/SKILL.md)。
+多服务器在线时，设置左栏为每台飞牛建立可折叠组。服务器组默认收起，展开后可见「帐号」三项。绑定的当前服务器账号是管理员时，还会显示「影视服务器」四项。入口绑定对应服务器的会话与权限。[飞牛影视支持](../../../docs/飞牛影视.md)
+
+飞牛独占时可用 `--show-settings` 指定当前账号有权访问的页名。左栏选择、身份刷新和页面缓存见 [momoka-winui-shell](../momoka-winui-shell/SKILL.md)。
 
 浏览与播放仍按 [momoka-verification](../momoka-verification/SKILL.md) 验证协议、错误、重定向、身份/取消、分页和播放进度。区分只读服务器证据、离线测试和真实播放/写入覆盖。
 

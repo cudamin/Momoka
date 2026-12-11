@@ -24,6 +24,10 @@ PLEX_TRANSPORT = ".claude/skills/momoka-plex-api/references/http-and-auth.md"
 PLEX_REALTIME = "src/Momoka.Core/Emby/EmbyRealtimeConnection.cs"
 MOVIEPILOT_SEARCH = ".claude/skills/momoka-moviepilot/references/search-identity.md"
 MOVIEPILOT_SERVICE = "src/Momoka.Core/MoviePilot/MoviePilotService.cs"
+FNNAS_SKILL = ".claude/skills/momoka-fnnas-media-api/SKILL.md"
+FNNAS_ENDPOINTS = ".claude/skills/momoka-fnnas-media-api/references/endpoints.md"
+FNNAS_MANAGEMENT = "src/Momoka.Core/FnNas/FnNasClient.Management.cs"
+FNNAS_SUPPORT = "docs/飞牛影视.md"
 
 FILES = (
     "PRIVACY.md", "README.md",
@@ -32,6 +36,7 @@ FILES = (
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
+    FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
 )
 
 
@@ -69,6 +74,13 @@ def check(root: Path) -> dict[str, bool]:
         "MoviePilot subscription rejection": "../../../../docs/rules/安全与凭据.md#凭据" in texts[MOVIEPILOT_SEARCH]
         and "服务器自己的拒绝话术" not in texts[MOVIEPILOT_SEARCH]
         and "服务器自己的话" not in texts[MOVIEPILOT_SERVICE],
+        "fnOS management endpoints": f"](../../../../{FNNAS_MANAGEMENT})" in texts[FNNAS_ENDPOINTS]
+        and "api/v1/mdb/create" in texts[FNNAS_MANAGEMENT]
+        and "随原生管理页退役" not in texts[FNNAS_ENDPOINTS],
+        "fnOS multi-server settings": f"](../../../{FNNAS_SUPPORT})" in texts[FNNAS_SKILL]
+        and any(all(word in paragraph for word in ("多服务器", "默认收起", "帐号", "管理员", "影视服务器"))
+                for paragraph in texts[FNNAS_SKILL].split("\n\n"))
+        and "两组一起收起" not in texts[FNNAS_SKILL],
         "R13-001": "[English](README_EN.md)" in texts["README.md"]
         and "[简体中文](README.md)" in texts[README_EN]
         and not re.search(r"\blocal (?:libraries|files can also be identified)\b", readme_en_features, re.I)
