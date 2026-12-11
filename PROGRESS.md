@@ -7,6 +7,13 @@
 - 追加 `309cffd` 移除影视库和音乐库的顶部加载条。影视库卡片视图等首批列表时先显示一排占位，列表回来后换成真实卡片，图片未到的卡片继续扫光。关闭动画时占位保持静态。
 - 本次 Release x64 编译 0 警告、0 错误。用 `tools/run-regressions.ps1 -Suite` 运行 PageContract 496/496、LibraryHeader 21/21、BrowsePresentation 35/35、UiMotion 153/153。顶部条用例在改动前识别出失败。主屏 `tools/probe-gate.ps1 -Section performance` 的侧栏用例通过，挂起列表时读到 6 张占位，独立挂起图片时真实封面流光已启用，图片到达后停止。分区 11/13，两项既有返回问题继续开放，新增失败 0。报告在 `artifacts/probes/sidebar-library-cover-shimmer`。同名桌面体验快捷方式已刷新。真实服务器的图片请求耗时待测。
 
+**封面占位随首屏和条目数（`c516146`）。** 侧栏影视库等待首批列表时，占位随现有网格的列宽、行高及窗口尺寸重排。同账号同查询有快照时，沿用上次总数作为上限，空库为 0。首次还没有总数时先显示可见行。列表返回后显示实际条目，每张封面独立停光。Jellyfin 首字随当前库请求保存，返回同一请求可恢复筛选及滚动位置，筛过的总数和整库总数各自缓存。
+
+- 主屏以实际侧栏依次切换两个匿名影视库。用同一断言对照 1004×794 DIP 结果区，旧版 5 张／1 行，改后 15 张／3 行。最终 Release 实窗分别读到宽高 18 张／3 行、宽矮 6 张／1 行、窄高 12 张／3 行。暖库首帧仅显示 2 张，单独放行第一张封面只停止该张流光，第二张继续等图。关闭动画、换库取消和迟到旧结果保护通过。证据位于 `artifacts/probes/sidebar-library-rows-before`、`artifacts/probes/sidebar-library-rows-after` 和 `artifacts/probes/sidebar-library-poster-grid`。
+- Release x64 编译和主测试宿主编译均 0 警告、0 错误。PageContract 497/497、LibraryHeader 21/21、BrowsePresentation 35/35、UiMotion 153/153、NavigationState 11/11、Architecture 7/7。`library-deep-return-fixture` 26/26，含空库、两条媒体、换查询／账号及 Jellyfin 首字和锚点。`library-resume-paging-fixture` 改前、最终均为相同的 27/53，既有失败 26 项，两个暖库相关用例均通过。
+- 最终 `tools/probe-gate.ps1 -Section performance` 为 10/13。两项既有返回超时继续开放，另一次失败出现在暖主页货架入场状态断言，前两份报告该项通过，原因待复核。侧栏用例在最终构建通过并留主屏截图。真实服务器耗时待测。
+- 以 `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName '侧栏切库'` 刷新本地体验。发布校验通过，回读快捷方式的目标及工作目录均指向本树体验目录。发布件和探针用的 Release 构建分别生成，实窗取证使用 Release 构建。
+
 ## 2026-12-11 长按快退改为倍速倒放（分支 fix-long-press-rewind-j6hWrJ）
 
 - **用户令**：「长按快退用不了，应该是倍速倒放才对」。核对旧实现：长按 ← 只是每 200ms 发一次 `seek relative+exact`，真实片源上每次精确跳转都要重解码，下一次跳转又取消上一次，画面看起来不动；行为也不是倒放。
