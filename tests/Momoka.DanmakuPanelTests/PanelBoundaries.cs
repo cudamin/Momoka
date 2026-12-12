@@ -24,8 +24,8 @@ public sealed partial class PlayerViewModel : IDisposable
     internal string DanmakuSearchTitle { get; set; } = "匿名作品";
     internal string DanmakuSearchEpisode { get; set; } = "2";
     internal string DanmakuSearchSeason { get; set; } = "1";
-    internal string DanmakuSearchAirDate { get; set; } = "2020-01-02";
     internal DandanPlayTmdbId? DanmakuSearchTmdb { get; set; } = new(765, false);
+    internal Task<string> DanmakuEntryAirDateAsync() => Task.FromResult("2020-01-02");
     internal bool DanmakuSearchIsMovie { get; set; }
     internal IReadOnlyList<DandanPlayEpisode> DanmakuCandidates { get; set; } = [];
     internal int DanmakuCandidatesVersion { get; set; }

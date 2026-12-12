@@ -554,7 +554,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(1, transport.Calls.Count(r => r.Path.EndsWith("/Items", StringComparison.Ordinal)
                 && r.Query.Contains("ParentId=current-series", StringComparison.Ordinal)));
         }));
-        Test("续季首播日期：取季条目自己的首播，季条目没有日期就留空", () => Run(async (vm, transport) =>
+        Test("首播日期：面板默认留空，只有点自动填充才取条目首播（续季取季条目）", () => Run(async (vm, transport) =>
         {
             var parent = new EmbyItem
             {
@@ -579,13 +579,11 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             transport.SeasonsResponse =
                 """{"Items":[{"Id":"season-2","Type":"Season","IndexNumber":2,"Name":"Sequel title","PremiereDate":"2025-07-05T00:00:00.0000000Z"}],"TotalRecordCount":1}""";
             vm.SwitchForFixture(item, parent);
-            await vm.MatchForFixture(item).WaitAsync(Deadline);
-            Assert.Equal("2025-07-05", vm.DanmakuSearchAirDate);
+            Assert.Equal("2025-07-05", await vm.DanmakuEntryAirDateAsync());
 
             // 季条目没有首播日期时不拿上一季的日期去筛这一季（青之箱第 2 季就是这样）。
             transport.SeasonsResponse =
                 """{"Items":[{"Id":"season-2","Type":"Season","IndexNumber":2,"Name":"第 2 季"}],"TotalRecordCount":1}""";
-            var other = source;
             var another = new EmbyItem
             {
                 Id = "episode-2",
@@ -596,7 +594,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 ParentIndexNumber = 2,
                 IndexNumber = 2
             };
-            other.Bind(another);
+            source.Bind(another);
             var otherParent = new EmbyItem
             {
                 Id = "other-series",
@@ -605,10 +603,11 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 PremiereDate = new DateTimeOffset(2018, 10, 4, 0, 0, 0, TimeSpan.Zero),
                 ProviderIds = { ["Imdb"] = "tt2" }
             };
-            other.Bind(otherParent);
+            source.Bind(otherParent);
             vm.SwitchForFixture(another, otherParent);
-            await vm.MatchForFixture(another).WaitAsync(Deadline);
-            Assert.Equal("", vm.DanmakuSearchAirDate);
+            Assert.Equal("", await vm.DanmakuEntryAirDateAsync());
+            Assert.Null(typeof(PlayerViewModel).GetProperty("DanmakuSearchAirDate",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic));
         }));
         Test("TMDB 优先：编号候选季标记对不上时回退标题搜索", () => Run(async (vm, transport) =>
         {

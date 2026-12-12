@@ -168,7 +168,8 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                 Assert.Contains(hasTmdb ? "tmdbId=123456" : "anime=" + Uri.EscapeDataString(work), catalogs[0].Query);
                 Assert.Equal(matched ? 40L : (long?)null, vm.DandanEpisode?.EpisodeId);
                 Assert.Equal(matched ? 3 : 0, vm.Applied.Count);
-                Assert.Equal(matched ? 0 : 1, vm.MatchNotices.Count);
+                // 弹弹play 单源检索成功但没有匹配是常态，只记日志不弹提示；只有接口出错才提示。
+                Assert.Equal(catalogStatus is null ? 0 : 1, vm.MatchNotices.Count);
                 Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/30"));
                 if (catalogStatus is not null)
                 {
@@ -705,6 +706,83 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Contains("HTTP 502", entry.Message);
             Assert.Equal(1, vm.MatchNotices.Count);
             Assert.Contains("HTTP 502", vm.MatchNotices[0]);
+        }));
+
+        Test("DM-018 自动匹配失败：弹弹play 单源没有匹配只记日志，不弹提示", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Show = true;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            using var log = new CapturedLog();
+            var item = MissingSeriesTitle();
+            var scope = transport.Scope("fixture-media");
+            scope.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Name = "Series title",
+                Type = EmbyItemType.Series
+            };
+            scope.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(0, vm.MatchNotices.Count);
+            Assert.DoesNotContain("没有找到", vm.DanmakuStatus);
+            Assert.Contains("搜索作品后选择对应剧集", vm.DanmakuStatus);
+            var entry = log.Single("danmaku", "自动匹配失败");
+            Assert.Contains("弹弹play：没有匹配", entry.Message);
+        }));
+
+        Test("DM-020 官方篇章行：唯一明确集号的候选自动匹配并写入采用日志", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.DandanTitleMatch = ("Series title", "Series title 慕兰之战", 20);
+            using var log = new CapturedLog();
+            var item = MissingSeriesTitle();
+            item.SeriesName = "Series title";
+            var scope = transport.Scope("fixture-media");
+            scope.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Name = "Series title",
+                Type = EmbyItemType.Series
+            };
+            scope.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.True(vm.Fetched);
+            Assert.Equal(20L, vm.DandanEpisode?.EpisodeId);
+            Assert.Equal(2, vm.Applied.Count);
+            var entry = log.Single("danmaku", "自动匹配成功");
+            Assert.Contains("20「Series title 慕兰之战」/「第2话」", entry.Message);
+            Assert.Contains("片名通道 1 个", entry.Message);
+        }));
+
+        Test("DM-018 自动匹配失败：日志给出被拒候选的编号、作品名与集名", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Show = false;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.DandanTitleMatch = ("Series title", "Series title 第二季", 10);
+            using var log = new CapturedLog();
+            var item = MissingSeriesTitle();
+            item.SeriesName = "Series title";
+            var scope = transport.Scope("fixture-media");
+            scope.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Name = "Series title",
+                Type = EmbyItemType.Series
+            };
+            scope.Bind(parent);
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            var entry = log.Single("danmaku", "自动匹配失败");
+            Assert.Contains("片名通道 1 个：10「Series title 第二季」/「第2话」", entry.Message);
+            Assert.Contains("目录通道 1 个", entry.Message);
         }));
     }
 

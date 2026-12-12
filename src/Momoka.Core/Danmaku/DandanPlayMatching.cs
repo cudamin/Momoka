@@ -166,7 +166,26 @@ public static class DandanPlayMatching
         var matches = episodes
             .Where(candidate => SameSeason(candidate, normalizedSeriesTitle, season, seasonOfSeries))
             .ToArray();
+        // 长篇连载常按篇章拆成独立作品行（「凡人修仙传 慕兰之战」），行名是系列名加篇章名、没有季标记，
+        // 集号却是全剧连续编号。只有第一季、候选写出当前集号且这一行唯一时才认，避免挂到别的篇章。
+        if (matches.Length == 0 && seasonOfSeries is null && season == 1 && item.IndexNumber is { } number)
+            matches = [.. episodes.Where(candidate => SameWorkArc(candidate, normalizedSeriesTitle, number))
+                .DistinctBy(candidate => candidate.EpisodeId)];
         return matches.Length == 1 ? matches[0] : null;
+    }
+
+    /// <summary>
+    /// 系列名 + 篇章名的作品行是否就是当前集：篇章名本身不能带季／特别篇等另起编号的标记，
+    /// 剧集标题必须明确写出与当前集相同的集号。两个篇章同集号时调用方会因不唯一而放弃。
+    /// </summary>
+    private static bool SameWorkArc(DandanPlayEpisode candidate, string normalizedSeriesTitle, int episode)
+    {
+        if (DanmakuMatchRules.ExplicitEpisodeNumber(candidate.EpisodeTitle) != episode) return false;
+        if (candidate.AnimeTitle.Contains('季')
+            || candidate.AnimeTitle.Contains("Season", StringComparison.OrdinalIgnoreCase)) return false;
+        var work = Normalize(DanmakuMatchRules.WorkTitle(candidate.AnimeTitle));
+        return work.Length > normalizedSeriesTitle.Length
+            && work.StartsWith(normalizedSeriesTitle, StringComparison.Ordinal);
     }
 
     /// <summary>标题里明确写出的季号；没有季标记时返回 null，不把「没有」当成第一季。</summary>

@@ -41,7 +41,7 @@ public sealed partial class DanmakuPanel : UserControl
         _dandanPane = new(DanmakuSource.DandanPlay, _dandanResults, Results, SearchButton, TitleBox, EpisodeBox,
             MatchModeBox, TmdbIdBox, TmdbRow, null, null);
         _customPane = new(DanmakuSource.DanmuApi, _customResults, CustomResults, CustomSearchButton,
-            CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox, DateBox);
+            CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox, new(DateYearBox, DateMonthBox, DateDayBox));
         Loaded += (_, _) =>
         {
             _closed = false;
@@ -73,7 +73,11 @@ public sealed partial class DanmakuPanel : UserControl
         TmdbIdBox.Text = viewModel.DanmakuSearchTmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "";
         MatchModeBox.SelectedIndex = viewModel.DanmakuSearchTmdb is null ? 0 : 1;
         SeasonBox.Text = viewModel.DanmakuSearchSeason;
-        DateBox.Text = viewModel.DanmakuSearchAirDate;
+        // 首播日期默认留空，只有用户手输或点「自动填充」才参与 danmu_api 筛选。
+        DateYearBox.Text = "";
+        DateMonthBox.Text = "";
+        DateDayBox.Text = "";
+        DateHint.Visibility = Visibility.Collapsed;
         SeedSources(viewModel);
         Seed();
     }
@@ -201,14 +205,23 @@ public sealed partial class DanmakuPanel : UserControl
                 SearchMessage("季数请输入 0～99 的整数，留空表示不限。");
                 return;
             }
-            if (!string.IsNullOrWhiteSpace(pane.Date?.Text))
+            if (pane.Date is { } fields)
             {
-                if (!DanmakuAirDate.TryParse(pane.Date.Text, out var parsedDate))
+                var text = AirDateText(fields);
+                if (text is null)
                 {
-                    SearchMessage("首播日期请输入 YYYY-MM-DD 或年份，留空表示不限。");
+                    SearchMessage("首播日期请填写四位年份；月、日可留空或成对填写。");
                     return;
                 }
-                airDate = parsedDate;
+                if (text.Length > 0)
+                {
+                    if (!DanmakuAirDate.TryParse(text, out var parsedDate))
+                    {
+                        SearchMessage("首播日期请填写有效的年月日，例如 2024-04-07。");
+                        return;
+                    }
+                    airDate = parsedDate;
+                }
             }
         }
         CancelPaneSearch(pane);
@@ -255,6 +268,43 @@ public sealed partial class DanmakuPanel : UserControl
     {
         SessionMessage.Text = message;
         SessionMessage.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>年／月／日三格拼成 danmu_api 的筛选值：都空返回空串，只有年返回年份，月日必须成对。</summary>
+    private static string? AirDateText(DateFields fields)
+    {
+        var year = fields.Year.Text.Trim();
+        var month = fields.Month.Text.Trim();
+        var day = fields.Day.Text.Trim();
+        if (year.Length == 0 && month.Length == 0 && day.Length == 0) return "";
+        if (year.Length != 4 || !int.TryParse(year, NumberStyles.None, CultureInfo.InvariantCulture, out _)) return null;
+        if (month.Length == 0 && day.Length == 0) return year;
+        if (month.Length == 0 || day.Length == 0) return null;
+        return $"{year}-{month.PadLeft(2, '0')}-{day.PadLeft(2, '0')}";
+    }
+
+    private async void OnAutoFillDate(object sender, RoutedEventArgs e)
+    {
+        if (!Current() || _viewModel is null) return;
+        AutoFillDateButton.IsEnabled = false;
+        DateHint.Visibility = Visibility.Collapsed;
+        try
+        {
+            var text = await _viewModel.DanmakuEntryAirDateAsync().ConfigureAwait(true);
+            if (!Current()) return;
+            if (text.Length == 0)
+            {
+                DateHint.Text = "当前条目没有可用的首播日期，请手动填写。";
+                DateHint.Visibility = Visibility.Visible;
+                return;
+            }
+            var parts = text.Split('-', StringSplitOptions.TrimEntries);
+            DateYearBox.Text = parts[0];
+            DateMonthBox.Text = parts.Length == 3 ? parts[1] : "";
+            DateDayBox.Text = parts.Length == 3 ? parts[2] : "";
+        }
+        catch (OperationCanceledException) { }
+        finally { if (!_closed) AutoFillDateButton.IsEnabled = true; }
     }
 
     private static bool TryOptionalNumber(string? text, int minimum, int maximum, out int? value)
@@ -363,6 +413,9 @@ public sealed partial class DanmakuPanel : UserControl
         pane.List.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
+    /// <summary>首播日期的三个输入格：年必填，月、日可留空或成对填写。</summary>
+    private sealed record DateFields(TextBox Year, TextBox Month, TextBox Day);
+
     /// <summary>一个来源的输入、搜索按钮与结果栏；两份互不共享草稿、请求代次或取消。</summary>
     private sealed class SearchPane(
         DanmakuSource source,
@@ -375,7 +428,7 @@ public sealed partial class DanmakuPanel : UserControl
         TextBox? tmdb,
         Grid? tmdbRow,
         TextBox? season,
-        TextBox? date)
+        DateFields? date)
     {
         internal DanmakuSource Source { get; } = source;
         internal ObservableCollection<DanmakuSearchHit> Results { get; } = results;
@@ -387,7 +440,7 @@ public sealed partial class DanmakuPanel : UserControl
         internal TextBox? Tmdb { get; } = tmdb;
         internal Grid? TmdbRow { get; } = tmdbRow;
         internal TextBox? Season { get; } = season;
-        internal TextBox? Date { get; } = date;
+        internal DateFields? Date { get; } = date;
         internal bool Official { get; } = source == DanmakuSource.DandanPlay;
         internal int Request { get; set; }
         internal int ConnectionVersion { get; set; }

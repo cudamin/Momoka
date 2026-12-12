@@ -21,6 +21,8 @@ public sealed partial class PlayerViewModel
     private bool _nativeDanmakuPanelBusy;
     private bool _nativeDanmakuPanelOpenPending;
     private string _nativeDanmakuPanelMessage = "";
+    /// <summary>面板「自动填充」按钮可用的首播日期；打开面板时算一次，不参与默认值或自动匹配。</summary>
+    private string _nativeDanmakuPanelAutoDate = "";
     private CancellationTokenSource? _nativeDanmakuPanelSearch;
     private int _nativeDanmakuPanelRequest;
     private int _nativeDanmakuPanelCandidatesVersion;
@@ -55,6 +57,8 @@ public sealed partial class PlayerViewModel
         _nativeDanmakuPanelOpenPending = _danmakuSerial <= 0;
         try
         {
+            try { _nativeDanmakuPanelAutoDate = await DanmakuEntryAirDateAsync().ConfigureAwait(true); }
+            catch (OperationCanceledException) { _nativeDanmakuPanelAutoDate = ""; }
             if (_nativeDanmakuPanelOpenPending) await PingDanmakuAsync().ConfigureAwait(true);
             else await PushNativeDanmakuPanelAsync(open: true).ConfigureAwait(true);
             if (NativeDanmakuPanelCurrent(context)) _ = LoadNativeDanmakuPanelFontsAsync(context);
@@ -179,7 +183,8 @@ public sealed partial class PlayerViewModel
                         title = DanmakuSearchTitle,
                         episode = DanmakuSearchEpisode,
                         season = DanmakuSearchSeason,
-                        airDate = DanmakuSearchAirDate,
+                        // 首播日期不预填；这里只给「自动填充」按钮取值，手输与自动填充后的值才随搜索下发。
+                        airDate = _nativeDanmakuPanelAutoDate,
                         tmdb = DanmakuSearchTmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "",
                         isMovie = DanmakuSearchIsMovie
                     },

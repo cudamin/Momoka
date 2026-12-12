@@ -333,11 +333,21 @@ internal sealed partial class ShellNavigationProbe
         });
         var panel = new DanmakuPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(24), Width = width < 500 ? 300 : 440 };
         panel.Attach(vm);
-        var dateBox = Get<TextBox>(panel, "DateBox");
+        var yearBox = Get<TextBox>(panel, "DateYearBox");
+        var monthBox = Get<TextBox>(panel, "DateMonthBox");
+        var dayBox = Get<TextBox>(panel, "DateDayBox");
+        var autoFill = Get<Button>(panel, "AutoFillDateButton");
+        void InvokeAutoFill() =>
+            ((IInvokeProvider)new ButtonAutomationPeer(autoFill).GetPattern(PatternInterface.Invoke)).Invoke();
         var seasonBox = Get<TextBox>(panel, "SeasonBox");
-        Require(dateBox.Text == "2024-04-07", $"电影没有把首播日期自动填进 danmu_api 输入框：{dateBox.Text}");
+        Require(yearBox.Text == "" && monthBox.Text == "" && dayBox.Text == "",
+            $"danmu_api 首播日期默认被预填：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         Require(seasonBox.Visibility == Visibility.Collapsed && seasonBox.Text == "",
             "电影仍显示或预填了季输入框");
+        InvokeAutoFill();
+        await UntilAsync(() => yearBox.Text.Length > 0);
+        Require(yearBox.Text == "2024" && monthBox.Text == "04" && dayBox.Text == "07",
+            $"自动填充没有取电影首播日期：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         var results = Get<ObservableCollection<DanmakuSearchHit>>(panel, "_dandanResults");
         results.Add(new(new(230001, "测试作品：用于核对长标题与自动换行", "第 1 话 · 这只是离线夹具，不访问任何服务器"),
             DanmakuSource.DandanPlay, ""));
@@ -445,7 +455,6 @@ internal sealed partial class ShellNavigationProbe
         var customSearch = Get<Button>(panel, "CustomSearchButton");
         var customResults = Get<ListView>(panel, "CustomResults");
         var message = Get<TextBlock>(panel, "SessionMessage");
-        var dateBox = Get<TextBox>(panel, "DateBox");
         var seasonBox = Get<TextBox>(panel, "SeasonBox");
         Require(mode.Visibility == Visibility.Visible && mode.Items.Count == 2 && tmdb.Text == "209867",
             "官方搜索没有匹配方式选择或没有预填当前电影的 TMDB ID");
@@ -538,7 +547,16 @@ internal sealed partial class ShellNavigationProbe
         });
         panel.Attach(vm);
         await LayoutAsync(panel);
-        Require(dateBox.Text == "2024-04-07", $"单集没有从所属剧自动填首播日期：{dateBox.Text}");
+        var yearBox = Get<TextBox>(panel, "DateYearBox");
+        var monthBox = Get<TextBox>(panel, "DateMonthBox");
+        var dayBox = Get<TextBox>(panel, "DateDayBox");
+        var autoFill = Get<Button>(panel, "AutoFillDateButton");
+        Require(yearBox.Text == "" && monthBox.Text == "" && dayBox.Text == "",
+            $"单集把所属剧的首播日期预填进了 danmu_api 输入框：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
+        Invoke(autoFill);
+        await UntilAsync(() => yearBox.Text.Length > 0);
+        Require(yearBox.Text == "2024" && monthBox.Text == "04" && dayBox.Text == "07",
+            $"单集自动填充没有取所属剧首播日期：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         Require(seasonBox.Visibility == Visibility.Visible, "播放电视剧时季输入框仍被电影规则收起");
         Require(mode.SelectedIndex == 0 && tmdbRow.Visibility == Visibility.Collapsed,
             "没有编号的条目没有回到片名匹配");

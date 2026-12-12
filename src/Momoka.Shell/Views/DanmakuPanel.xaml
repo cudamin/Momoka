@@ -72,21 +72,27 @@
                     <TextBlock x:Uid="DanmakuPanel_CustomSection" x:Name="CustomSectionLabel" Text="danmu_api"
                                Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                     <TextBox x:Uid="DanmakuPanel_CustomTitleBox" x:Name="CustomTitleBox" Header="作品名称" CornerRadius="{StaticResource EgSearchCornerRadius}" PlaceholderText="输入作品名称" MaxLength="120" AutomationProperties.Name="danmu_api 作品名称" />
-                    <!-- 季与集同行（季在前、集在后），首播日期独占下一行 —— 2026-12-08 用户令「季数放第一个，
-                         集数放第二个，季集放一行，下面播出日期单独一行」。两列等分、两个框都拉伸填满，
-                         季集大小一致也没有居中留下的空档；电影时季、集两格一起收起，日期跨两列占满。 -->
+                    <!-- 季与集同行（季在前、集在后），首播日期单独下一行，年／月／日各一格，
+                         旁边是自动填充按钮 —— 2026-12-12 用户令。日期默认留空，只有手输或点自动填充才参与搜索。 -->
                     <Grid x:Name="SeasonDateRow" ColumnSpacing="8" RowSpacing="4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <TextBox x:Uid="DanmakuPanel_SeasonBox" x:Name="SeasonBox" Header="季数" MaxLength="2" PlaceholderText="留空不限" AutomationProperties.Name="danmu_api 季数，留空不限" />
                         <TextBox x:Uid="DanmakuPanel_CustomEpisodeBox" x:Name="CustomEpisodeBox" Grid.Column="1" Header="集数" MaxLength="6" PlaceholderText="留空搜索全部" AutomationProperties.Name="danmu_api 集数，留空搜索全部" />
-                        <TextBox x:Uid="DanmakuPanel_DateBox" x:Name="DateBox" Grid.Row="1" Grid.ColumnSpan="2" Header="首播日期" PlaceholderText="YYYY-MM-DD 或年份" MaxLength="10" AutomationProperties.Name="danmu_api 首播日期，YYYY-MM-DD 或年份，留空不限" />
+                        <TextBox x:Uid="DanmakuPanel_DateYearBox" x:Name="DateYearBox" Grid.Row="1" Header="首播年" PlaceholderText="YYYY" MaxLength="4" AutomationProperties.Name="danmu_api 首播日期 年，四位年份" />
+                        <TextBox x:Uid="DanmakuPanel_DateMonthBox" x:Name="DateMonthBox" Grid.Row="1" Grid.Column="1" Header="月" PlaceholderText="MM" MaxLength="2" AutomationProperties.Name="danmu_api 首播日期 月，可留空" />
+                        <TextBox x:Uid="DanmakuPanel_DateDayBox" x:Name="DateDayBox" Grid.Row="1" Grid.Column="2" Header="日" PlaceholderText="DD" MaxLength="2" AutomationProperties.Name="danmu_api 首播日期 日，可留空" />
+                        <Button x:Uid="DanmakuPanel_AutoFillDateButton" x:Name="AutoFillDateButton" Grid.Row="1" Grid.Column="3" Content="自动填充" VerticalAlignment="Bottom" Click="OnAutoFillDate" AutomationProperties.Name="自动填充当前条目的首播日期" />
+                        <TextBlock x:Uid="DanmakuPanel_DateHint" x:Name="DateHint" Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </Grid>
                     <Button x:Uid="DanmakuPanel_CustomSearchButton" x:Name="CustomSearchButton" Content="搜索danmu_api" Click="OnSearch" HorizontalAlignment="Stretch" />
                     <ListView x:Uid="DanmakuPanel_CustomResults" x:Name="CustomResults" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected" Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="danmu_api 弹幕剧集搜索结果" />

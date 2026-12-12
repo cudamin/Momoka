@@ -22,6 +22,15 @@ local function limited_text(value, maximum)
 	end
 	return table.concat(output)
 end
+-- 首播日期三格：年必填，月、日可留空或成对填写；都空返回空串，格式不对返回 nil。
+local function air_date(draft)
+	local year, month, day = text(draft.year), text(draft.month), text(draft.day)
+	if year == '' then return month == '' and day == '' and '' or nil end
+	if not year:match('^%d%d%d%d$') then return nil end
+	if month == '' and day == '' then return year end
+	if month == '' or day == '' or not month:match('^%d%d?$') or not day:match('^%d%d?$') then return nil end
+	return year .. '-' .. (#month == 1 and '0' or '') .. month .. '-' .. (#day == 1 and '0' or '') .. day
+end
 local function status_lines(value)
 	local items, line, count = {}, {}, 0
 	local columns = math.max(8, math.min(24, math.floor((display.width - 90) / (17 * math.max(1, state.scale)))))
@@ -103,7 +112,7 @@ function DanmakuPanel:set_state(json)
 			self.context = value.context
 			for source = 0, 1 do
 				self.drafts[source] = {title = text(value.defaults.title), episode = text(value.defaults.episode),
-					season = text(value.defaults.season), airDate = text(value.defaults.airDate),
+					season = text(value.defaults.season), year = '', month = '', day = '',
 					tmdb = text(value.defaults.tmdb), mode = text(value.defaults.tmdb) ~= '' and 'tmdb' or 'title'}
 			end
 		end
@@ -191,7 +200,15 @@ function DanmakuPanel:source_menu(source)
 		items[#items + 1] = self:editor(prefix .. '-episode', '集数', draft.episode, 6, id, 'episode')
 		if id == 1 then items[#items + 1] = self:editor(prefix .. '-season', '季数', draft.season, 2, id, 'season') end
 	end
-	if id == 1 then items[#items + 1] = self:editor(prefix .. '-airDate', '首播日期／年份', draft.airDate, 10, id, 'airDate') end
+	if id == 1 then
+		items[#items + 1] = self:editor(prefix .. '-year', '首播年', draft.year, 4, id, 'year')
+		items[#items + 1] = self:editor(prefix .. '-month', '首播月', draft.month, 2, id, 'month')
+		items[#items + 1] = self:editor(prefix .. '-day', '首播日', draft.day, 2, id, 'day')
+		local auto_date = text(settings.defaults.airDate)
+		local auto = row('自动填充首播日期', {action = 'autofill', source = id}, auto_date ~= '' and auto_date or '无可用日期')
+		auto.selectable = auto_date ~= ''
+		items[#items + 1] = auto
+	end
 	local search = row(settings.busy and '正在处理…' or '搜索' .. text(source.title), {action = 'search', source = id})
 	search.selectable, search.separator = settings.busy ~= true, true
 	items[#items + 1] = search
@@ -293,6 +310,18 @@ function DanmakuPanel:handle(event)
 		elseif action.action == 'edit' then
 			local menu = self.menu:get_menu(event.menu_id)
 			self:apply_editor(event.menu_id, menu and menu.search and menu.search.query or '')
+		elseif action.action == 'autofill' and self.drafts[action.source] then
+			local draft = self.drafts[action.source]
+			local value = text(self.state.defaults and self.state.defaults.airDate)
+			local year, month, day = value:match('^(%d%d%d%d)%-(%d%d)%-(%d%d)$')
+			if not year then year, month, day = value:match('^(%d%d%d%d)$'), '', '' end
+			if not year then
+				mp.commandv('show-text', '当前条目没有可用的首播日期，请手动填写。', 3000)
+				return
+			end
+			draft.year, draft.month, draft.day = year, month or '', day or ''
+			self:cancel_search(action.source)
+			self:update()
 		elseif action.action == 'search' and not self.state.busy then
 			local draft = self.drafts[action.source]
 			if draft then
@@ -300,9 +329,14 @@ function DanmakuPanel:handle(event)
 					mp.commandv('show-text', '请输入有效的 TMDB 正整数编号。', 3000)
 					return
 				end
+				local date = air_date(draft)
+				if date == nil then
+					mp.commandv('show-text', '首播日期请填写四位年份；月、日可留空或成对填写。', 3000)
+					return
+				end
 				local movie = self.state.defaults.isMovie == true
 				self:send('search', {source = action.source, title = draft.title, episode = not movie and draft.episode or '',
-					season = not movie and draft.season or '', airDate = draft.airDate,
+					season = not movie and draft.season or '', airDate = date,
 					matchMode = action.source == 0 and draft.mode or 'title',
 					tmdb = action.source == 0 and draft.mode == 'tmdb' and draft.tmdb or ''})
 			end

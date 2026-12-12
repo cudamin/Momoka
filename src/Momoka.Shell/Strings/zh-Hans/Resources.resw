@@ -1072,14 +1072,41 @@
   <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>danmu_api 季数，留空不限</value>
   </data>
-  <data name="DanmakuPanel_DateBox.Header" xml:space="preserve">
-    <value>首播日期</value>
+  <data name="DanmakuPanel_DateYearBox.Header" xml:space="preserve">
+    <value>首播年</value>
   </data>
-  <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
-    <value>YYYY-MM-DD 或年份</value>
+  <data name="DanmakuPanel_DateYearBox.PlaceholderText" xml:space="preserve">
+    <value>YYYY</value>
   </data>
-  <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>danmu_api 首播日期，YYYY-MM-DD 或年份，留空不限</value>
+  <data name="DanmakuPanel_DateYearBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 首播日期年，四位年份</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.Header" xml:space="preserve">
+    <value>月</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.PlaceholderText" xml:space="preserve">
+    <value>MM</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 首播日期月，可留空</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.Header" xml:space="preserve">
+    <value>日</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.PlaceholderText" xml:space="preserve">
+    <value>DD</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api 首播日期日，可留空</value>
+  </data>
+  <data name="DanmakuPanel_AutoFillDateButton.Content" xml:space="preserve">
+    <value>自动填充</value>
+  </data>
+  <data name="DanmakuPanel_AutoFillDateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>自动填充当前条目的首播日期</value>
+  </data>
+  <data name="DanmakuPanel_DateHint.Text" xml:space="preserve">
+    <value>当前条目没有可用的首播日期，请手动填写。</value>
   </data>
   <data name="DanmakuPanel_TmdbIdBox.Header" xml:space="preserve">
     <value>TMDB ID</value>
