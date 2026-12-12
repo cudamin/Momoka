@@ -26,6 +26,13 @@ public static class DanmakuMatchRules
     private static readonly Regex YearTag = new(@"[\(（\[【]\s*((?:19|20)\d{2})\s*[\)）\]】]",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex ExtraOrPreview = new(
+        @"预告(?:片|版|篇|PV|\d|$|[\s\]】)）.,，。:：\-_/])"
+        + @"|抢先看|先导片|宣传片|幕后花絮|精彩花絮|精彩看点|片花"
+        + @"|(?:^|[\s\[【(（集话話期\d\-_/])(?:先导|花絮|彩蛋|幕后|特辑|番外|特别篇|总集篇)(?=$|[\s\]】)）.,，。:：\-_/\d篇片版])"
+        + @"|(?:^|[\s\[【(（集话話期\-_/])(?:PV|CM|SP|OVA|OAD|Preview|Trailer|Teaser)(?=$|[\s\]】)）.,，。:：\-_/\d])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public static bool CanAutoMatch(EmbyItem item) => item.Type switch
     {
         EmbyItemType.Movie => true,
@@ -65,11 +72,16 @@ public static class DanmakuMatchRules
         if (match is null) return false;
         if (item.Type != EmbyItemType.Episode) return item.Type == EmbyItemType.Movie && !requireExplicitNumber;
         if (item.IndexNumber is not > 0) return false;
+        if (IsExtraOrPreview(match.EpisodeTitle)) return false;
         var marker = EpisodeMarker(match.EpisodeTitle);
         if (!marker.Success) return !requireExplicitNumber;
         return Number(marker.Groups["episode"]) == item.IndexNumber
             && (!marker.Groups["season"].Success || Number(marker.Groups["season"]) == item.ParentIndexNumber);
     }
+
+    /// <summary>识别预告、花絮、PV、番外等非正片条目，避免与同集号的正片混淆。</summary>
+    public static bool IsExtraOrPreview(string? title) =>
+        !string.IsNullOrWhiteSpace(title) && ExtraOrPreview.IsMatch(title);
 
     /// <summary>只认标题里明确写出的集号；没有写就不拿它当反证。</summary>
     public static int? ExplicitEpisodeNumber(string? title) => Number(EpisodeMarker(title).Groups["episode"]);
@@ -181,6 +193,16 @@ public static class DanmakuMatchRules
                     : Accepts(item, candidate, requireExplicitNumber: requireEpisodeNumber))
                 && SameWork(item, candidate, seriesYear, seriesTitle, seasonTitle))
             .DistinctBy(candidate => candidate.EpisodeId).ToArray();
+        // 长篇连载在平台常带篇章或年番副标题（「凡人修仙传：风起天南」「牧神记 年番1」），精确同名未命中时
+        // 仅对第一季、候选明确写出当前集号且年份与季标记均不冲突的篇章行放行，仍走下方的唯一性核对。
+        if (rows.Length == 0 && item.Type == EmbyItemType.Episode && item.ParentIndexNumber == 1
+            && item.IndexNumber is > 0)
+        {
+            rows = candidates.Where(candidate =>
+                    Accepts(item, candidate, requireExplicitNumber: true)
+                    && SameWorkArc(item, candidate, seriesYear, seriesTitle))
+                .DistinctBy(candidate => candidate.EpisodeId).ToArray();
+        }
         if (rows.Length > 1)
         {
             // 两个不同库只有在同作品同年份且确属不同平台时才能互换。同平台重号留给手动选择。
@@ -190,6 +212,36 @@ public static class DanmakuMatchRules
                 || platforms.Distinct(StringComparer.OrdinalIgnoreCase).Count() != rows.Length) return ([], true);
         }
         return (rows, false);
+    }
+
+    private static bool SameWorkArc(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle)
+    {
+        var airingYear = item.ProductionYear is > 0 ? item.ProductionYear : item.PremiereDate?.Year;
+        if (CandidateYear(candidate) is { } year)
+        {
+            if (seriesYear is > 0 && year < seriesYear) return false;
+            if (airingYear is > 0 && airingYear >= seriesYear.GetValueOrDefault() && year > airingYear) return false;
+            if (airingYear is null && seriesYear is > 0 && year != seriesYear) return false;
+        }
+        var series = MatchTitle(item, seriesTitle);
+        if (DandanPlayMatching.SeasonNumber(series) is not null) return false;
+        if (ExplicitEpisodeSeason(candidate.EpisodeTitle) is { } episodeSeason && episodeSeason != 1) return false;
+        if (DandanPlayMatching.TrySplitSeason(candidate.AnimeTitle, out _, out _)
+            || candidate.AnimeTitle.Contains('季')
+            || candidate.AnimeTitle.Contains("Season", StringComparison.OrdinalIgnoreCase)) return false;
+        var work = WorkTitle(candidate.AnimeTitle);
+        if (work.Length == 0) return false;
+        var normalizedWork = Normalize(work);
+        var normalizedSeries = Normalize(series);
+        if (normalizedSeries.Length >= 2 && normalizedWork.Length > normalizedSeries.Length
+            && normalizedWork.StartsWith(normalizedSeries, StringComparison.Ordinal)) return true;
+        if (!string.IsNullOrWhiteSpace(seriesTitle))
+        {
+            var normalizedParent = Normalize(seriesTitle);
+            if (normalizedParent.Length >= 2 && normalizedWork.Length > normalizedParent.Length
+                && normalizedWork.StartsWith(normalizedParent, StringComparison.Ordinal)) return true;
+        }
+        return false;
     }
 
     private static string Normalize(string value) => new(value.Normalize(NormalizationForm.FormKC)

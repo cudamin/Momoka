@@ -491,6 +491,45 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Contains("手动搜索", vm.MatchNotices.Single());
         }));
 
+        Test("danmu_api 文件名命中错集预告后回退目录，长篇年番跳过同集预告选中唯一正片", () => Run(async (vm, transport) =>
+        {
+            var item = new EmbyItem
+            {
+                Id = "episode-110",
+                Name = "第 110 集",
+                Type = EmbyItemType.Episode,
+                SeriesId = "current-series",
+                SeriesName = "牧野长篇",
+                ParentIndexNumber = 1,
+                IndexNumber = 110,
+                ProductionYear = 2026
+            };
+            transport.Scope("fixture-media").Bind(item);
+            transport.SeriesResponse = """
+                {"Id":"current-series","Type":"Series","Name":"牧野长篇","ProductionYear":2024}
+                """;
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            transport.DanmuApiMatchRows =
+            [
+                new(10, "牧野长篇 年番1(2024)【国漫】from bilibili", "【bilibili1】第58集预告")
+            ];
+            transport.AnimeStartDate = "2024-01-01";
+            transport.DanmuApiSearchRows =
+            [
+                new(10, "牧野长篇 年番1(2024)【国漫】from bilibili", "【bilibili1】第58集预告", 1),
+                new(20, "牧野长篇 年番1(2024)【国漫】from bilibili", "【bilibili1】第110集", 1),
+                new(30, "牧野长篇 年番1(2024)【国漫】from bilibili", "【bilibili1】第110集预告", 1)
+            ];
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(20L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(2, vm.Applied.Count);
+            Assert.Equal(0, vm.MatchNotices.Count);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/10"));
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/30"));
+        }));
+
         static EmbyItem CurrentSeriesEpisode() => new()
         {
             Id = "episode-5",
