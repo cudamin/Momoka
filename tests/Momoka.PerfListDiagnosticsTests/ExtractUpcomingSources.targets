@@ -10,24 +10,34 @@
       <OutputSource ParameterType="System.String" Required="true" />
     </ParameterGroup>
     <Task>
-      <Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Text" />
+      <Using Namespace="System" /><Using Namespace="System.IO" /><Using Namespace="System.Linq" /><Using Namespace="System.Text" />
       <Using Namespace="System.Security.Cryptography" />
       <Code Type="Fragment" Language="cs"><![CDATA[
         // The project owns the input root; bin layout and caller-supplied source paths do not.
         var root = Path.GetFullPath(Path.Combine(ProjectDirectory, "..", ".."));
         var input = Path.GetFullPath(SourcePath);
         var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        if (!input.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
-            throw new InvalidOperationException("PERF_SOURCE_OUTSIDE_WORKTREE: " + input);
-        // A local-looking junction or symlink must not read another tree's source.
-        for (var entry = input; entry != null; entry = Path.GetDirectoryName(entry))
+        var directory = Path.GetDirectoryName(input);
+        // The page ViewModel is split into responsibility partials; the fixture reads all of them.
+        var inputs = new[] { input }
+            .Concat(Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(input) + ".*.cs")
+                .OrderBy(path => path, StringComparer.Ordinal))
+            .ToArray();
+        foreach (var file in inputs)
         {
-            if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidOperationException("PERF_SOURCE_REPARSE_POINT: " + entry);
-            if (string.Equals(entry, root, comparison)) break;
+            if (!file.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
+                throw new InvalidOperationException("PERF_SOURCE_OUTSIDE_WORKTREE: " + file);
+            // A local-looking junction or symlink must not read another tree's source.
+            for (var entry = file; entry != null; entry = Path.GetDirectoryName(entry))
+            {
+                if ((File.GetAttributes(entry) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidOperationException("PERF_SOURCE_REPARSE_POINT: " + entry);
+                if (string.Equals(entry, root, comparison)) break;
+            }
         }
-        var bytes = File.ReadAllBytes(input);
-        var source = Encoding.UTF8.GetString(bytes).Replace("\r\n", "\n");
+        var source = string.Join("\n", inputs.Select(file =>
+            Encoding.UTF8.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n")));
+        var bytes = Encoding.UTF8.GetBytes(source);
         Func<string, string> method = signature =>
         {
             var start = source.IndexOf(signature, StringComparison.Ordinal);

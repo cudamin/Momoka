@@ -1,0 +1,107 @@
+using static Momoka.Tests.TestHarness;
+
+namespace Momoka.Tests;
+
+// 结构守卫：大文件拆分后的行数预算，以及源码地图里的路径必须真实存在。
+internal static class DevelopmentStructureTests
+{
+    private const int MaxViewModelLines = 2000;
+    private const int MaxMainViewModelLines = 1200;
+
+    internal static void Register()
+    {
+        Test("开发结构：ViewModel 单文件不超过行数预算", () =>
+        {
+            var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");
+            Assert.True(files.Length > 0, "ViewModels 目录为空");
+            foreach (var file in files)
+            {
+                var lines = File.ReadAllLines(file).Length;
+                Assert.True(lines <= MaxViewModelLines,
+                    $"{Path.GetFileName(file)} 有 {lines} 行，超过 ViewModel 预算 {MaxViewModelLines}；请按责任拆 partial");
+            }
+        });
+        Test("开发结构：三个大页面主文件保持在 1200 行以内", () =>
+        {
+            foreach (var name in new[]
+            {
+                "DetailViewModel.cs", "LibraryViewModel.cs", "SettingsViewModel.cs"
+            })
+            {
+                var lines = File.ReadAllLines(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", name)).Length;
+                Assert.True(lines <= MaxMainViewModelLines,
+                    $"{name} 有 {lines} 行，超过主文件预算 {MaxMainViewModelLines}；新逻辑放对应 partial");
+            }
+        });
+        Test("开发结构：源码地图列出的路径都存在且覆盖三个大页面的 partial", () =>
+        {
+            var map = Path.Combine(Root(), "docs", "源码结构.md");
+            Assert.True(File.Exists(map), "缺少 docs/源码结构.md");
+            var text = File.ReadAllText(map);
+            foreach (var path in BacktickedPaths(text))
+            {
+                var full = Path.Combine(Root(), path.Replace('/', Path.DirectorySeparatorChar));
+                Assert.True(File.Exists(full) || Directory.Exists(full), $"源码地图列出的路径不存在：{path}");
+            }
+            foreach (var name in new[]
+            {
+                "DetailViewModel.Layout.cs", "DetailViewModel.Presentation.cs", "DetailViewModel.Loading.cs",
+                "DetailViewModel.Artwork.cs", "DetailViewModel.Commands.cs",
+                "LibraryViewModel.Grid.cs", "LibraryViewModel.Loading.cs", "LibraryViewModel.Paging.cs",
+                "LibraryViewModel.Sort.cs", "LibraryViewModel.Commands.cs",
+                "SettingsViewModel.Categories.cs", "SettingsViewModel.Cards.cs", "SettingsViewModel.Cards.About.cs",
+                "SettingsViewModel.Tools.cs", "SettingsViewModel.Rows.cs"
+            })
+            {
+                Assert.True(text.Contains(name, StringComparison.Ordinal), $"源码地图未登记 {name}");
+                Assert.True(File.Exists(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", name)), $"缺少 {name}");
+            }
+        });
+        Test("开发结构：文档总入口为架构总览，常驻入口都指向它", () =>
+        {
+            var overview = Path.Combine(Root(), "docs", "架构总览.md");
+            Assert.True(File.Exists(overview), "缺少 docs/架构总览.md");
+            Assert.Equal("# Momoka 架构总览", File.ReadLines(overview).FirstOrDefault() ?? "");
+            Assert.False(File.Exists(Path.Combine(Root(), "docs", "技术文档.md")), "旧入口 docs/技术文档.md 仍存在");
+            foreach (var entry in new[]
+            {
+                "README.md", "README_EN.md", "CONTRIBUTING.md",
+                Path.Combine("docs", "开发与验证.md"), Path.Combine("docs", "前端一致性.md"),
+                Path.Combine("docs", "rules", "协作与文档.md")
+            })
+            {
+                var text = File.ReadAllText(Path.Combine(Root(), entry));
+                Assert.True(text.Contains("架构总览.md", StringComparison.Ordinal), $"{entry} 未链接架构总览");
+                Assert.False(text.Contains("技术文档.md", StringComparison.Ordinal), $"{entry} 仍在引用旧路径 技术文档.md");
+            }
+        });
+    }
+
+    private static IEnumerable<string> BacktickedPaths(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            var index = 0;
+            while ((index = line.IndexOf('`', index)) >= 0)
+            {
+                var end = line.IndexOf('`', index + 1);
+                if (end < 0) break;
+                var value = line[(index + 1)..end];
+                index = end + 1;
+                if (value.StartsWith("src/", StringComparison.Ordinal)
+                    || value.StartsWith("tests/", StringComparison.Ordinal)
+                    || value.StartsWith("tools/", StringComparison.Ordinal)
+                    || value.StartsWith("assets/", StringComparison.Ordinal)
+                    || value.StartsWith("docs/", StringComparison.Ordinal))
+                    yield return value;
+            }
+        }
+    }
+
+    private static string Root()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+            if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln"))) return directory.FullName;
+        throw new DirectoryNotFoundException("未找到当前 Momoka 工作树");
+    }
+}

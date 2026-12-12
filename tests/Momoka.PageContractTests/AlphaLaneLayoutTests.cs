@@ -213,8 +213,13 @@ internal static class AlphaLaneLayoutTests
         return double.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static string Read(string relativePath) =>
-        File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath));
+    private static string Read(string relativePath)
+    {
+        if (relativePath.StartsWith("src/Momoka.Shell/ViewModels/", StringComparison.Ordinal)
+            && relativePath.EndsWith("ViewModel.cs", StringComparison.Ordinal))
+            return TestHarness.ViewModelSource(RepositoryRoot(), Path.GetFileName(relativePath));
+        return File.ReadAllText(Path.Combine(RepositoryRoot(), relativePath));
+    }
 
     private static string RepositoryRoot()
     {

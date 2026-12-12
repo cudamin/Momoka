@@ -642,6 +642,10 @@ internal static class StoreDetailLayoutTests
         throw new AssertionException("找不到本次编译所属的工作树");
     }
 
-    private static string Source(string path) =>
-        File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", path.Replace('/', Path.DirectorySeparatorChar)));
+    private static string Source(string path)
+    {
+        if (path.StartsWith("ViewModels/", StringComparison.Ordinal))
+            return TestHarness.ViewModelSource(FindRoot(), Path.GetFileName(path));
+        return File.ReadAllText(Path.Combine(FindRoot(), "src", "Momoka.Shell", path.Replace('/', Path.DirectorySeparatorChar)));
+    }
 }

@@ -378,6 +378,9 @@ internal static class HoverMotionTests
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
             directory = directory.Parent;
         Assert.NotNull(directory, "找不到方案根目录");
+        if (relativePath.StartsWith("src/Momoka.Shell/ViewModels/", StringComparison.Ordinal)
+            && relativePath.EndsWith("ViewModel.cs", StringComparison.Ordinal))
+            return TestHarness.ViewModelSource(directory!.FullName, Path.GetFileName(relativePath));
         return File.ReadAllText(Path.Combine(directory!.FullName, relativePath));
     }
 }

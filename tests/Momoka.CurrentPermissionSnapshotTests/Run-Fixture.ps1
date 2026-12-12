@@ -103,6 +103,7 @@ try {
                 'src/Momoka.Core/Services/ServerCapabilities.cs', 'src/Momoka.Shell/ViewModels/FnNasSessionViewModel.cs',
                 'src/Momoka.Shell/ViewModels/FnNasAdminViewModel.cs', 'src/Momoka.Shell/ViewModels/FnNasPasswordViewModel.cs',
                 'src/Momoka.Shell/ViewModels/SettingsViewModel.cs',
+                'src/Momoka.Shell/ViewModels/SettingsViewModel.Categories.cs',
                 'src/Momoka.Shell/Views/SettingsPage.xaml.cs') | ForEach-Object { Join-Path $root $_ }
             Invoke-LoggedDotnet 'format-shell' (@('format', 'whitespace', $shell, '--verify-no-changes', '--no-restore', '--verbosity', 'diagnostic', '--include') + $changed)
         }
@@ -134,11 +135,11 @@ try {
     foreach ($relative in @('src\Momoka.Core\Emby\EmbySession.cs', 'src\Momoka.Core\Emby\EmbySessionScope.cs',
         'src\Momoka.Core\Services\ServerCapabilities.cs', 'src\Momoka.Shell\ViewModels\FnNasSessionViewModel.cs',
         'src\Momoka.Shell\ViewModels\FnNasAdminViewModel.cs', 'src\Momoka.Shell\ViewModels\SettingsViewModel.cs',
-        'src\Momoka.Shell\Views\SettingsPage.xaml.cs')) {
+        'src\Momoka.Shell\ViewModels\SettingsViewModel.Categories.cs', 'src\Momoka.Shell\Views\SettingsPage.xaml.cs')) {
         $hashes += @{ path = $relative; sha256 = (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash }
     }
     [IO.File]::WriteAllText((Join-Path $run 'production-source-hashes.json'), ($hashes | ConvertTo-Json -Depth 3) + "`n", $encoding)
-    & git -C $root diff -- src/Momoka.Core/Emby/EmbySession.cs src/Momoka.Core/Emby/EmbySessionScope.cs src/Momoka.Core/Services/ServerCapabilities.cs src/Momoka.Shell/ViewModels/FnNasSessionViewModel.cs src/Momoka.Shell/ViewModels/FnNasAdminViewModel.cs src/Momoka.Shell/ViewModels/SettingsViewModel.cs src/Momoka.Shell/Views/SettingsPage.xaml.cs > (Join-Path $run 'production.diff')
+    & git -C $root diff -- src/Momoka.Core/Emby/EmbySession.cs src/Momoka.Core/Emby/EmbySessionScope.cs src/Momoka.Core/Services/ServerCapabilities.cs src/Momoka.Shell/ViewModels/FnNasSessionViewModel.cs src/Momoka.Shell/ViewModels/FnNasAdminViewModel.cs src/Momoka.Shell/ViewModels/SettingsViewModel.cs src/Momoka.Shell/ViewModels/SettingsViewModel.Categories.cs src/Momoka.Shell/Views/SettingsPage.xaml.cs > (Join-Path $run 'production.diff')
     Write-Output "R011完成本次专项：$run"
 }
 finally { Pop-Location }

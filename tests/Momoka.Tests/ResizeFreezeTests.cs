@@ -45,9 +45,9 @@ internal static class ResizeFreezeTests
             Assert.Contains("var resume = _freezePauseAccepted;", page);
             Assert.DoesNotContain("ResizeFreeze.Resumes", page);
 
-            foreach (var file in new[] { "SettingsViewModel.cs", "PlayerViewModel.cs" })
-                Assert.DoesNotContain("ResumeAfterWindowResize",
-                    shell[Path.Combine("ViewModels", file)], "设置行已删，Shell 里不该再有这一档的读法");
+            foreach (var (path, text) in shell.Where(pair =>
+                         pair.Key.StartsWith("ViewModels" + Path.DirectorySeparatorChar, StringComparison.Ordinal)))
+                Assert.DoesNotContain("ResumeAfterWindowResize", text, $"设置行已删，{path} 里不该再有这一档的读法");
         });
 
         // 源码守卫：四条接线少任何一条，屏上的症状分别是「拖完再也不动」「拖动时不停」「挪窗把暂停解开」

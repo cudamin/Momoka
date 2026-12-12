@@ -27,10 +27,14 @@
     <Task>
       <Using Namespace="System" />
       <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
       <Using Namespace="System.Text" />
       <Code Type="Fragment" Language="cs"><![CDATA[
         var row = File.ReadAllText(Path.Combine(Root, "src/Momoka.Shell/ViewModels/SettingRow.cs")).Replace("\r\n", "\n");
-        var vm = File.ReadAllText(Path.Combine(Root, "src/Momoka.Shell/ViewModels/SettingsViewModel.cs")).Replace("\r\n", "\n");
+        var vmDirectory = Path.Combine(Root, "src/Momoka.Shell/ViewModels");
+        var vm = string.Join("\n", new[] { Path.Combine(vmDirectory, "SettingsViewModel.cs") }
+            .Concat(Directory.GetFiles(vmDirectory, "SettingsViewModel.*.cs").OrderBy(path => path, StringComparer.Ordinal))
+            .Select(path => File.ReadAllText(path).Replace("\r\n", "\n")));
         var backend = File.ReadAllText(Path.Combine(Root, "src/Momoka.Core/Playback/LibMpvBackend.cs")).Replace("\r\n", "\n");
         Func<string, string, string, string> between = (source, begin, finish) =>
         {

@@ -42,7 +42,7 @@ $restore = @('--packages', [IO.Path]::GetFullPath($Packages), '--disable-paralle
     '-p:BuildInParallel=false', '-p:MSBuildNodeReuse=false')
 $build = @('-c', 'Release', '--no-restore', '-m:1', '-p:BuildInParallel=false',
     '-p:UseSharedCompilation=false', '-p:MSBuildNodeReuse=false')
-$sourcePaths = @('src/Momoka.Shell/ViewModels/DetailViewModel.cs', 'src/Momoka.Shell/Views/DetailPage.xaml.cs',
+$sourcePaths = @('src/Momoka.Shell/ViewModels/DetailViewModel.Commands.cs', 'src/Momoka.Shell/Views/DetailPage.xaml.cs',
     'src/Momoka.Shell/Views/ItemCommands.cs', 'src/Momoka.Shell/Views/ItemCommands.FnNas.cs',
     'src/Momoka.Shell/Views/ItemCommands.Server.cs', 'src/Momoka.Shell/Views/ItemCommands.FnNasRemoval.cs',
     'src/Momoka.Shell/Services/FnNasLibraryRemovalService.cs')

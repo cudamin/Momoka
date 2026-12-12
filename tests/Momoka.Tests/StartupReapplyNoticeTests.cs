@@ -37,7 +37,7 @@ internal static class StartupReapplyNoticeTests
 
         TestHarness.Test("R-065 默认恢复／导入两 caller 只 await 同一生产共享尾部（源码契约）", () =>
         {
-            var source = File.ReadAllText(Path.Combine(shell.SourceRoot, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            var source = TestHarness.ViewModelSource(shell.SourceRoot, "SettingsViewModel.cs");
             foreach (var (begin, end) in new[]
             {
                 ("    private async Task RestoreDefaultsAsync()", "    private async Task BackupAsync()"),

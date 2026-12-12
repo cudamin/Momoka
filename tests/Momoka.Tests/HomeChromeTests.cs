@@ -114,8 +114,7 @@ internal static class HomeChromeTests
             Assert.Contains("ViewModel.ApplyDragPaging(ui);", pageSource);
             Assert.Contains("Subscriptions.ApplyDragPaging(ui.HomeDragPaging);", pageSource);
 
-            var settings = File.ReadAllText(Path.Combine(Root(),
-                "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            var settings = TestHarness.ViewModelSource(Root(), "SettingsViewModel.cs");
             Assert.Contains("Toggle(\"拖动封面翻页\"", settings, "设置里没有这一项开关");
             Assert.Contains("ui.HomeDragPaging = value;", settings);
             Assert.Contains("ShellPrefs.ApplyHomeDragPaging(ui);", settings,

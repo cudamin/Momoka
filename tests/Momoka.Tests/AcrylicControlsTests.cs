@@ -1009,7 +1009,11 @@ internal static class AcrylicControlsTests
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
             if (File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
+            {
+                if (path.StartsWith("ViewModels/", StringComparison.Ordinal))
+                    return TestHarness.ViewModelSource(directory.FullName, Path.GetFileName(path));
                 return File.ReadAllText(Path.Combine(directory.FullName, "src", "Momoka.Shell", path));
+            }
         throw new DirectoryNotFoundException("未找到当前 Momoka 工作树");
     }
 }

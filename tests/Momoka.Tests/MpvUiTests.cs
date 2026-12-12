@@ -825,8 +825,7 @@ internal static class MpvUiTests
                 directory = directory.Parent;
             Assert.NotNull(directory);
 
-            var settings = File.ReadAllText(Path.Combine(
-                directory!.FullName, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            var settings = TestHarness.ViewModelSource(directory!.FullName, "SettingsViewModel.cs");
             Assert.DoesNotContain("「画面」菜单", settings, "右键菜单里没有叫「画面」的那一组了");
 
             // 三处：截图保存目录那一行、截图那张卡、关于卡上印着落点的那一行。

@@ -70,14 +70,14 @@ internal static class SettingsControlNameTests
                 .All(element => element.Attribute("Visibility") is null));
             var row = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingMoviePilotRow.cs"));
             Assert.Contains("_writeAniBt(value);", row);
-            var viewModel = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            var viewModel = TestHarness.ViewModelSource(root, "SettingsViewModel.cs");
             Assert.Contains("value => moviePilot.AniBtEnabled = value", viewModel);
         });
 
         Test("设置 AniBT 下载：独立卡片使用标准下载器与目录行，只对 AniBT 资源预选", () =>
         {
             var root = FindRoot();
-            var viewModel = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            var viewModel = TestHarness.ViewModelSource(root, "SettingsViewModel.cs");
             var registration = viewModel.IndexOf("(MoviePilotCategory, static vm =>", StringComparison.Ordinal);
             Assert.True(registration >= 0, "找不到 MoviePilot 分类建卡入口");
             var registrationEnd = viewModel.IndexOf("}),", registration, StringComparison.Ordinal);

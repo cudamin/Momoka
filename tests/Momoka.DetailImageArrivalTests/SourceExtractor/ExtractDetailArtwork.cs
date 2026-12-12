@@ -22,12 +22,15 @@ public sealed class ExtractDetailArtwork : BuildTask
             var workspace = Path.GetFullPath(WorkspaceRoot).TrimEnd(Path.DirectorySeparatorChar)
                 + Path.DirectorySeparatorChar;
             var sourceRoot = Inside(workspace, SourceRoot);
-            var detailPath = Inside(workspace, Path.Combine(sourceRoot, "DetailViewModel.cs"));
             var posterPath = Inside(workspace, PosterSource);
             var outputPath = Inside(workspace, OutputSource);
-            var detail = Parse(detailPath);
+            // The page ViewModel is split into responsibility partials; read the whole family.
+            var detailTypes = Owners(
+                Directory.GetFiles(sourceRoot, "DetailViewModel*.cs")
+                    .OrderBy(path => path, StringComparer.Ordinal)
+                    .Select(path => Parse(Inside(workspace, path))),
+                "Momoka.Shell.ViewModels", "DetailViewModel");
             var poster = Parse(posterPath);
-            var detailType = Owner(detail, "Momoka.Shell.ViewModels", "DetailViewModel");
             var posterType = Owner(poster, "Momoka.Shell.Views", "PosterCard");
 
             var generated = new StringBuilder(
@@ -41,22 +44,22 @@ public sealed class ExtractDetailArtwork : BuildTask
                 "using Momoka.Emby;\n" +
                 "using Momoka.Shell.Views;\n" +
                 "namespace Momoka.Shell.ViewModels\n{\ninternal sealed partial class DetailArtworkFixture\n{\n");
-            AppendField(generated, detailType, "_imagePresentation", "Task");
-            AppendMethod(generated, detailType, "UseImagePresentation", "void", "Task", "ready");
-            AppendMethod(generated, detailType, "LoadArtworkAsync", "Task", "EmbyItem", "item",
+            AppendField(generated, detailTypes, "_imagePresentation", "Task");
+            AppendMethod(generated, detailTypes, "UseImagePresentation", "void", "Task", "ready");
+            AppendMethod(generated, detailTypes, "LoadArtworkAsync", "Task", "EmbyItem", "item",
                 "CancellationTokenSource", "art");
-            AppendMethod(generated, detailType, "LoadArtworkCoreAsync", "Task", "EmbyItem", "item",
+            AppendMethod(generated, detailTypes, "LoadArtworkCoreAsync", "Task", "EmbyItem", "item",
                 "CancellationTokenSource", "art");
-            AppendMethod(generated, detailType, "ShowStill", "void", "BitmapSource", "picture");
-            AppendMethod(generated, detailType, "UseConnectedPoster", "bool", "EmbyItem", "item",
+            AppendMethod(generated, detailTypes, "ShowStill", "void", "BitmapSource", "picture");
+            AppendMethod(generated, detailTypes, "UseConnectedPoster", "bool", "EmbyItem", "item",
                 "BitmapSource", "picture");
-            AppendMethod(generated, detailType, "UseConnectedPlate", "bool", "EmbyItem", "item",
+            AppendMethod(generated, detailTypes, "UseConnectedPlate", "bool", "EmbyItem", "item",
                 "BitmapImage", "picture");
-            AppendMethod(generated, detailType, "Cancel", "void");
-            AppendMethod(generated, detailType, "Fresh", "bool", "CancellationTokenSource", "art",
+            AppendMethod(generated, detailTypes, "Cancel", "void");
+            AppendMethod(generated, detailTypes, "Fresh", "bool", "CancellationTokenSource", "art",
                 "EmbyItem", "item");
             generated.Append("}\n}\nnamespace Momoka.Shell.Views\n{\ninternal sealed partial class PosterCard\n{\n");
-            AppendMethod(generated, posterType, "RetainConnectedPoster", "Action");
+            AppendMethod(generated, new[] { posterType }, "RetainConnectedPoster", "Action");
             generated.Append("}\n}\n");
 
             Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
@@ -92,7 +95,7 @@ public sealed class ExtractDetailArtwork : BuildTask
     {
         const string fixture = "namespace Fixture; internal sealed class Owner { private Task _imagePresentation = Task.CompletedTask; "
             + "private void UseImagePresentation(Task ready) { } private void Cancel() { } }";
-        var owner = Owner(ParseText(fixture), "Fixture", "Owner");
+        var owner = new[] { Owner(ParseText(fixture), "Fixture", "Owner") };
         AppendField(new StringBuilder(), owner, "_imagePresentation", "Task");
         AppendMethod(new StringBuilder(), owner, "UseImagePresentation", "void", "Task", "ready");
         AppendMethod(new StringBuilder(), owner, "Cancel", "void");
@@ -101,9 +104,9 @@ public sealed class ExtractDetailArtwork : BuildTask
             "namespace Fixture; internal sealed class Owner { } internal sealed class Owner { }"), "Fixture", "Owner"),
             "ambiguous type");
         ExpectRejected(() => AppendField(new StringBuilder(), owner, "Missing", "Task"), "missing field");
-        var ambiguousFieldOwner = Owner(ParseText(
+        var ambiguousFieldOwner = new[] { Owner(ParseText(
             "namespace Fixture; internal sealed class Owner { private Task _imagePresentation = Task.CompletedTask; private Task _imagePresentation = Task.CompletedTask; }"),
-            "Fixture", "Owner");
+            "Fixture", "Owner") };
         ExpectRejected(() => AppendField(new StringBuilder(), ambiguousFieldOwner, "_imagePresentation", "Task"),
             "ambiguous field");
         ExpectRejected(() => AppendMethod(new StringBuilder(), owner, "Missing", "void"), "missing method");
@@ -111,8 +114,8 @@ public sealed class ExtractDetailArtwork : BuildTask
             "changed return type");
         ExpectRejected(() => AppendMethod(new StringBuilder(), owner, "UseImagePresentation", "void", "Task", "other"),
             "changed parameter");
-        var ambiguous = Owner(ParseText("namespace Fixture; internal sealed class Owner { private void Cancel() { } private void Cancel() { } }"),
-            "Fixture", "Owner");
+        var ambiguous = new[] { Owner(ParseText("namespace Fixture; internal sealed class Owner { private void Cancel() { } private void Cancel() { } }"),
+            "Fixture", "Owner") };
         ExpectRejected(() => AppendMethod(new StringBuilder(), ambiguous, "Cancel", "void"), "ambiguous method");
     }
 
@@ -131,20 +134,28 @@ public sealed class ExtractDetailArtwork : BuildTask
 
     private static ClassDeclarationSyntax Owner(CompilationUnitSyntax root, string expectedNamespace, string name)
     {
-        var namespaces = root.Members.OfType<FileScopedNamespaceDeclarationSyntax>()
-            .Where(declaration => declaration.Name.ToString() == expectedNamespace).ToArray();
-        if (namespaces.Length != 1)
-            throw new InvalidOperationException("Missing or ambiguous production namespace: " + expectedNamespace);
-        var candidates = namespaces[0].Members.OfType<ClassDeclarationSyntax>()
-            .Where(declaration => declaration.Identifier.ValueText == name).ToArray();
-        return candidates.Length == 1
-            ? candidates[0]
+        var owners = Owners(new[] { root }, expectedNamespace, name);
+        return owners.Length == 1
+            ? owners[0]
             : throw new InvalidOperationException("Missing or ambiguous production type: " + expectedNamespace + "." + name);
     }
 
-    private static void AppendField(StringBuilder output, ClassDeclarationSyntax owner, string name, string fieldType)
+    private static ClassDeclarationSyntax[] Owners(IEnumerable<CompilationUnitSyntax> roots, string expectedNamespace, string name)
     {
-        var candidates = owner.Members.OfType<FieldDeclarationSyntax>()
+        var namespaces = roots.SelectMany(root => root.Members.OfType<FileScopedNamespaceDeclarationSyntax>())
+            .Where(declaration => declaration.Name.ToString() == expectedNamespace).ToArray();
+        if (namespaces.Length == 0)
+            throw new InvalidOperationException("Missing or ambiguous production namespace: " + expectedNamespace);
+        var candidates = namespaces.SelectMany(declaration => declaration.Members.OfType<ClassDeclarationSyntax>())
+            .Where(declaration => declaration.Identifier.ValueText == name).ToArray();
+        return candidates.Length > 0
+            ? candidates
+            : throw new InvalidOperationException("Missing or ambiguous production type: " + expectedNamespace + "." + name);
+    }
+
+    private static void AppendField(StringBuilder output, IEnumerable<ClassDeclarationSyntax> owners, string name, string fieldType)
+    {
+        var candidates = owners.SelectMany(owner => owner.Members.OfType<FieldDeclarationSyntax>())
             .Where(field => field.Declaration.Variables.Any(variable => variable.Identifier.ValueText == name)).ToArray();
         if (candidates.Length != 1 || candidates[0].Declaration.Variables.Count != 1
             || candidates[0].Declaration.Type.ToString() != fieldType)
@@ -152,10 +163,10 @@ public sealed class ExtractDetailArtwork : BuildTask
         AppendNode(output, candidates[0]);
     }
 
-    private static void AppendMethod(StringBuilder output, ClassDeclarationSyntax owner, string name, string returnType,
+    private static void AppendMethod(StringBuilder output, IEnumerable<ClassDeclarationSyntax> owners, string name, string returnType,
         params string[] signature)
     {
-        var candidates = owner.Members.OfType<MethodDeclarationSyntax>()
+        var candidates = owners.SelectMany(owner => owner.Members.OfType<MethodDeclarationSyntax>())
             .Where(method => method.Identifier.ValueText == name && method.ReturnType.ToString() == returnType
                 && method.ParameterList.Parameters.SelectMany(parameter =>
                     new[] { parameter.Type?.ToString() ?? "", parameter.Identifier.ValueText })

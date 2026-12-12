@@ -64,8 +64,8 @@ internal static class SearchCompactMergeTests
             Assert.Contains("query.MinWidth = 64", slot);
             Assert.Contains("query.IsTabStop = true", slot);
             Assert.Contains("AutomationProperties.SetAccessibilityView(query, AccessibilityView.Content)", slot);
-            var vm = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/ViewModels/LibraryViewModel.cs"));
-            Assert.Contains("public Visibility MoviePilotTabsVisibility =>\n        Show(_request?.IsSearch == true)", vm.Replace("\r\n", "\n"));
+            var vm = TestHarness.ViewModelSource(sourceRoot, "LibraryViewModel.cs");
+            Assert.Contains("public Visibility MoviePilotTabsVisibility =>\n        Show(_request?.IsSearch == true)", vm);
         });
 
         Test("搜索来源：进入 MP 资源时自动铺 MoviePilot 网页端上次搜索缓存", () =>
