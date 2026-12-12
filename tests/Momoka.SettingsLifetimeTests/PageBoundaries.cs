@@ -336,6 +336,9 @@ namespace Momoka.Shell.Views
         // 底材挂起只改窗口的 SystemBackdrop 与画布颜色，这里没有窗口可量；Show 的接线由源码契约与
         // 实屏自检覆盖，边界只负责让抽出来的那段编得过。
         private void SetMicaSuspended(bool suspended) { }
+        // 置顶带属于真实 HWND（SetWindowPos）；这里没有可拨的窗口，Show/Hide 的接线由设置分区探针覆盖，
+        // 边界只让抽出来的那段编得过。真实状态字段 _abovePlayer 随生产源码一起抽取。
+        private void ApplyBand() { }
         internal SettingsWindow(SettingsPage page)
         {
             _frame = new() { Content = page };

@@ -83,7 +83,11 @@ namespace Momoka.Shell.Views
     internal sealed partial class FlushWindowFixture
     {
         private bool _open = true;
+        // 置顶带只在真实 HWND 上有意义，夹具没有窗口；字段与方法随 Show/Hide 的抽取段一起编过即可，
+        // 真实置顶由设置分区探针覆盖。
+        private bool _abovePlayer;
         private readonly InertSettingsWindow _window = new();
+        private void ApplyBand() { }
         private InertSettingsPage? Page { get; }
         internal event Action? Hidden;
         internal bool IsHidden => _window.AppWindow.Hidden;
