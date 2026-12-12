@@ -1,3 +1,14 @@
+## 2026-12-12 代码架构整理后续收紧：文档检查、源码拼接与抽取夹具
+
+- **用户令。** 审查 `bc97cd5..81b6477` 的 4 项低风险收紧建议并自行决定是否修；第 5 项（避免物理位置切片、控制 partial 膨胀）只作后续约束，本次不改规则。
+- **分支。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/refine-agent-docs-check-UgYYzJ`，分支 `refine-agent-docs-check-UgYYzJ`，基线 `ee60b0a`；未合并、未推送。
+- **文档检查。** `tools/check-agent-docs.py` 的内联路径过滤接受 Unicode 字母，`docs/源码结构.md` 等中文路径不再静默跳过；`--group` 只取紧随其后的合法组名，行内说明不再误判。自测补中文断路径与说明文字反例，旧逻辑下自测退出 1。
+- **源码拼接。** `TestHarness.ViewModelSource` 改为先主文件、再按序号排序 partial；`DevelopmentStructureTests` 新增顺序断言。
+- **PERF 夹具。** 抽取任务先校验输入再枚举目录，读取改 `File.ReadAllText` 与运行期哈希一致；`Test-SourceInputs.ps1` 的副本改为整族复制，方法缺失与守卫负例改到对应 partial，并补 BOM 输入正例。顺带修复拆分后 `build-local-copy` 必红的既有问题。
+- **详情夹具。** `ExtractDetailArtwork` 只读 `DetailViewModel.cs` 与 `DetailViewModel.*.cs`；自测补跨 partial 重复字段/方法拒绝。
+- **验证。** 主测试 5,815/5,815；`Momoka.DetailImageArrivalTests` 46/46；`Test-SourceInputs.ps1` 16 个场景全部符合预期（含 BOM 输入运行 80/80）；`check-agent-docs --self-test` 与真实树 0 问题；`check-docs`、`check-doc-commands`、`check-scripts`、`check-main-tree-policy --self-test`、`check-report-credentials`、重复代码与 `dotnet format whitespace` 通过。`tools/quality.ps1` 12 项中 10 项通过，编译卡在既有 `Momoka.SettingsLifetimeTests`／`Momoka.SettingsDeferredSaveTests` 生成源缺 `ApplyBand`／`_abovePlayer`（`dd971c2` 引入，本分支未改相关文件），架构闸门随之未执行。
+- **提交。** `e5eb629`、`c2b9d6d`、`e490eef`、`84b68ae`；本记录另一提交。
+
 ## 2026-12-12 实跑取证：跑真程序、截真屏、量启动与占用
 
 - **用户令。** 按 `create-verification-skill` 补一条硬口径：「修 bug 和交付销账完成后必须讲实证，用实际运行的证据证明，把程序真正运行起来，交出录屏或截图或者性能对比数据」；随后追加「算了不用录屏」，录屏分支不做。

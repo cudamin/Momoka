@@ -33,6 +33,22 @@ internal static class DevelopmentStructureTests
                     $"{name} 有 {lines} 行，超过主文件预算 {MaxMainViewModelLines}；新逻辑放对应 partial");
             }
         });
+        Test("开发结构：源码拼接先主文件后 partial", () =>
+        {
+            var directory = Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels");
+            var main = File.ReadAllText(Path.Combine(directory, "DetailViewModel.cs")).Replace("\r\n", "\n");
+            var source = ViewModelSource(Root(), "DetailViewModel.cs");
+            Assert.True(source.StartsWith(main + "\n", StringComparison.Ordinal), "主文件内容必须位于拼接结果最前");
+            var position = main.Length;
+            foreach (var partial in Directory.GetFiles(directory, "DetailViewModel.*.cs")
+                         .OrderBy(path => path, StringComparer.Ordinal))
+            {
+                var text = File.ReadAllText(partial).Replace("\r\n", "\n");
+                var index = source.IndexOf(text, position, StringComparison.Ordinal);
+                Assert.True(index >= 0, $"{Path.GetFileName(partial)} 未按序出现在拼接结果中");
+                position = index + text.Length;
+            }
+        });
         Test("开发结构：源码地图列出的路径都存在且覆盖三个大页面的 partial", () =>
         {
             var map = Path.Combine(Root(), "docs", "源码结构.md");

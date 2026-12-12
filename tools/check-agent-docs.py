@@ -46,7 +46,10 @@ INLINE = re.compile(r"`([^`\n]+)`")
 LINK = re.compile(r"!?\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)")
 HEADING = re.compile(r"^#{1,6}\s")
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-CLEAN = re.compile(r"^[A-Za-z0-9_.\-/]+$")
+# \w 覆盖中文等 Unicode 字母，让 docs/源码结构.md 这类内联路径也参与存在性校验；
+# 仍排除空白、通配符、锚点和命令参数，避免把命令示例当成单一路径。
+CLEAN = re.compile(r"^[\w./\-]+$")
+GROUP = re.compile(r"--group\s+((?:[A-Za-z_][A-Za-z0-9_.]*\s*)+)")
 
 
 def agent_docs(root: Path) -> list[Path]:
@@ -167,18 +170,13 @@ def check_groups(root: Path) -> tuple[list[str], int]:
     count = 0
     for doc in agent_docs(root):
         for number, line in enumerate(doc.read_text(encoding="utf-8-sig").splitlines(), 1):
-            marker = line.find("--group ")
-            if marker < 0:
-                continue
-            rest = line[marker + len("--group "):].split("#", 1)[0]
-            for name in rest.replace("\\", " ").split():
-                name = name.strip("`\"'")
-                if not name or name.startswith("-") or "<" in name:
-                    continue
-                count += 1
-                if name not in registered:
-                    relative = doc.relative_to(root).as_posix()
-                    failures.append(f"{relative}:{number}: 未登记的测试组：{name}")
+            # 只取 --group 后连续的组名，行内其余说明文字不当作组名。
+            for match in GROUP.finditer(line):
+                for name in match.group(1).split():
+                    count += 1
+                    if name not in registered:
+                        relative = doc.relative_to(root).as_posix()
+                        failures.append(f"{relative}:{number}: 未登记的测试组：{name}")
     return failures, count
 
 
@@ -251,7 +249,7 @@ def self_test() -> int:
             "# 总览\n\n## 14. 文档地图\n\n"
             "[a](a.md)\n[b](b.md)\n[r](rules/rule.md)\n"
             "[结构](源码结构.md)\n[开发](开发与验证.md)\n[前端](前端一致性.md)\n"
-            "`--group One`\n",
+            "`docs/架构总览.md`\n`--group One`\n",
             encoding="utf-8",
         )
         clean = run(root)
@@ -263,15 +261,16 @@ def self_test() -> int:
             "# 总览\n\n`src/Momoka.Core/Real.cs`\n`src/Momoka.Core/Missing.cs`\n"
             "`tools/real.ps1`\n`tools/missing.ps1`\n"
             "`src/components/external.js`\n`docs/shots/`\n"
-            "`tests/danmaku-credential.test.mjs`\n`--group Missing`\n\n"
+            "`tests/danmaku-credential.test.mjs`\n`docs/不存在的文档.md`\n"
+            "`--group Missing`\n`--group One 覆盖结构检查`\n\n"
             "```powershell\npowershell -File tools/real.ps1\npowershell -File tools/missing.ps1\n```\n\n"
             "## 14. 文档地图\n\n[a](a.md)\n",
             encoding="utf-8",
         )
         failures, _ = check_paths(root, [overview])
-        expected = ("Missing.cs", "tools/missing.ps1")
+        expected = ("Missing.cs", "tools/missing.ps1", "docs/不存在的文档.md")
         if not all(any(fragment in failure for failure in failures) for fragment in expected):
-            print("自测失败：断路径未被发现")
+            print("自测失败：断路径（含中文路径）未被发现")
             return 1
         if any("external.js" in failure or "shots" in failure or "danmaku" in failure for failure in failures):
             print("自测失败：外部或运行时路径被误报")
@@ -291,6 +290,9 @@ def self_test() -> int:
         group_failures, _ = check_groups(root)
         if not any("Missing" in failure for failure in group_failures):
             print("自测失败：未登记的测试组未被发现")
+            return 1
+        if any("覆盖结构检查" in failure for failure in group_failures):
+            print("自测失败：--group 后面的说明文字被误判为组名")
             return 1
 
         (skill / "SKILL.md").write_text("# no frontmatter\n", encoding="utf-8")

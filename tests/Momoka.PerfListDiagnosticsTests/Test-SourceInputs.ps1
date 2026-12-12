@@ -60,19 +60,41 @@ Build-Case 'build-x64' 'x64'
 $x64 = Join-Path $PSScriptRoot 'bin\x64\Release\net10.0\Momoka.PageContractTests.dll'
 Invoke-Case 'run-x64' @($x64) 0 '失败 0，跳过 0'
 
-# Use explicit copies only: the working tree's production source is never edited.
-$input = Join-Path $evidence 'LibraryViewModel-copy.cs'
-[IO.File]::WriteAllBytes($input, $bytes)
+# Use explicit family copies only: the working tree's production source is never edited.
+# The page ViewModel is split into partials, so a copy must carry the whole family.
+function Copy-Family([string]$Destination) {
+    [IO.Directory]::CreateDirectory($Destination) | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $Destination 'LibraryViewModel.cs'), $bytes)
+    Get-ChildItem -LiteralPath (Split-Path -Parent $source) -Filter 'LibraryViewModel.*.cs' | ForEach-Object {
+        [IO.File]::Copy($_.FullName, (Join-Path $Destination $_.Name))
+    }
+    return (Join-Path $Destination 'LibraryViewModel.cs')
+}
+$copyDirectory = Join-Path $evidence 'local-copy'
+$input = Copy-Family $copyDirectory
 Build-Case 'build-local-copy' 'x64' @("-p:PerfUpcomingSourcePath=$input")
 Invoke-Case 'run-local-copy' @($x64) 0 '失败 0，跳过 0'
 [IO.File]::WriteAllText($input, $text + "`n// isolated stale-input counterexample`n", [Text.UTF8Encoding]::new($false))
 Invoke-Case 'run-stale-input' @($x64) 1 '构建后源码变化必须重编译'
 
-$missing = Join-Path $evidence 'LibraryViewModel-missing.cs'
-[IO.File]::WriteAllText($missing, $text.Replace('    private void UpdateUpcomingDays()', '    private void RemovedUpcomingDays()'), [Text.UTF8Encoding]::new($false))
+# 带 UTF-8 BOM 的输入：抽取任务与运行期校验都必须剥掉 BOM，不能假报哈希不一致。
+$bomDirectory = Join-Path $evidence 'bom-copy'
+$bomInput = Copy-Family $bomDirectory
+[IO.File]::WriteAllText($bomInput, ([string][char]0xFEFF) + $text, [Text.UTF8Encoding]::new($false))
+Build-Case 'build-bom-copy' 'x64' @("-p:PerfUpcomingSourcePath=$bomInput")
+Invoke-Case 'run-bom-copy' @($x64) 0 '失败 0，跳过 0'
+
+$missingDirectory = Join-Path $evidence 'missing-copy'
+$missing = Copy-Family $missingDirectory
+$loading = Join-Path $missingDirectory 'LibraryViewModel.Loading.cs'
+[IO.File]::WriteAllText($loading, ([IO.File]::ReadAllText($loading)).Replace(
+    '    private void UpdateUpcomingDays()', '    private void RemovedUpcomingDays()'), [Text.UTF8Encoding]::new($false))
 Generate-Rejection 'reject-missing-method' $missing 'Missing/ambiguous production method'
-$guard = Join-Path $evidence 'LibraryViewModel-guard.cs'
-[IO.File]::WriteAllText($guard, $text.Replace('_active && SourcesAvailable && _queries.IsCurrent(token);', '_active && _queries.IsCurrent(token);'), [Text.UTF8Encoding]::new($false))
+$guardDirectory = Join-Path $evidence 'guard-copy'
+$guard = Copy-Family $guardDirectory
+$paging = Join-Path $guardDirectory 'LibraryViewModel.Paging.cs'
+[IO.File]::WriteAllText($paging, ([IO.File]::ReadAllText($paging)).Replace(
+    '_active && SourcesAvailable && _queries.IsCurrent(token);', '_active && _queries.IsCurrent(token);'), [Text.UTF8Encoding]::new($false))
 Generate-Rejection 'reject-changed-guard' $guard 'Production query/source lifetime guard changed'
 $outsideDirectory = Join-Path ([IO.Path]::GetTempPath()) ('Momoka-perf-source-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($outsideDirectory) | Out-Null
