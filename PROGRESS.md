@@ -9,6 +9,7 @@
 - **自抓两个缺陷。** ① 首轮 `library` 红在「运行期写了本轮日志」：`Get-ChildItem` 返回的 `FileInfo` 缓存了枚举时的长度（0 字节），改为读前 `Refresh()` 并用新 `Get-Item` 取字节，红的那份清单留在 `artifacts/proofs/20261212-213905-library/`。② 首轮 `settings` 拍到的图被主窗压住左半边（当时没有最前核对），那张作废；加「三个取样点必须落回证据窗」并把抬窗重试放到截图前，重拍后整窗干净。
 - **与另一会话共用桌面。** 期间另一个工作树的 `settings` 探针两次占着单实例与桌面锁（PID 17124、23456），`prove.ps1` 两次按预期拒绝并点名 PID，没有去结束别人的进程；等它退出后才跑。
 - **检查。** `test-proof-common` 11/11；`check-scripts` 三个脚本 UTF-8 BOM／LF／语法通过；`check-docs` 204 文件 0 断链；`check-agent-docs` 63 文件 0 问题；`check-doc-commands` 195 个代码块 0 问题；`check-main-tree-policy` 0 拒绝；`check-diff` 12 个变更文件通过。纯工具、技能与文档改动，未动产品代码，未发布、未跑探针。
+- **提交。** `a0f4bc0`（实跑取证工具、技能、功能地图与两处文档入口）；未推送。
 
 ## 2026-12-12 弹幕技能补踩坑清单与验证配方
 
