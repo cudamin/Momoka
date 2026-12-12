@@ -18736,3 +18736,11 @@ Q-017 仍待匿名窗口与视觉验收，并与其余未完成候选一并纳�
 - **快捷方式。** `shortcut.ps1 -Name Momoka` 重写 `Momoka.lnk` 被沙箱拒写（`UnauthorizedAccessException`，桌面既有文件不许覆盖；新建「控制台卡片范围.lnk」时是允许的）。回读现有 `Momoka.lnk` 里嵌的 UTF-16 路径：TargetPath `C://Users//89400//Momoka//artifacts//publish//win-x64//Momoka.exe`、WorkingDirectory 同目录 —— 主树快捷方式本就指向这个路径，exe 已于 21:44 换成新构建，功能上等价。
 - **教训。** `verify-publish.ps1` 的 `-PublishRoot` 是必填参数，漏传时脚本会在交互提示上挂住（本次白等约 40 分钟才终止重跑）；后续调用一律带 `-NonInteractive` 与完整参数。
 - **未做。** 探针、实机控制台截图、闸门 1 既有红（`tests/Momoka.DashboardNavigation.Tests` 缺 WebView2 引用）都不在本轮范围；统一验收仍留待。
+
+## 2026-12-12 弹幕光标、设置窗前置与集成字幕栏偶发缺行（已合入本地 master）
+
+- **用户令与范围。** 弹幕日期/数字编辑框的光标停在右沿，令其空框贴左、有内容随文字；右键播放设置唤出的窗口要在独占画面最前方；随后把「删除字幕栏」改口为「搜索与下载字幕不删除，集成模式参考独占模式补全功能」，最终定点修复「字幕栏偶发功能显示不全」。
+- **三笔产品提交。** 工作树 `C:/Users/89400/WorkBuddy/Worktrees/Momoka/master-b88b8ac0`，分支 `workbuddy/master-b88b8ac0`，从 `614573d` 起；变基到 master `5c5f658` 后为 `01537cd`（左对齐光标与 R12 回归）、`dd971c2`（设置窗 topmost 租约与置顶替身探针）、`1eb4398`（`PlayerMenuRefresh` 冷建重建与读数预热）。主树原工作区干净，已 `--ff-only` 快进合入 `1eb4398`，无冲突、无覆盖。
+- **合并前验证。** Shell x64 Release 0 警告 0 错误；主测试 5814/5814、PlaybackTests 380/380、Lua 11/11。反向验证：撤掉光标修复时 R12 报 `caret.x=257 / 占位符.x=12`；回摆旧菜单判据时 PlaybackTests 379/380，唯一失败即冷建重建用例。设置分区探针最终 28 项 25 过，3 红为既有项；`settings-above-player-readings.txt` 的中心点命中依次为替身、设置窗、设置窗、替身，`settingsTopMost` 撤销后回到 False。探针自身的置顶替身检查曾污染后续拍照，A/B 确认后移到所有拍照之后并还原现场。
+- **合并后复验与用户令。** 主树 Shell x64 Release 再次 0 警告 0 错误，Lua 再次 11/11。用户随后令「记到交付里统一跑」，因此未继续补跑主测试、受影响分组与探针；已登记[待交付批次 262](docs/待交付批次.md#262-弹幕编辑光标设置窗前置与集成字幕栏偶发缺行2026-12-12已合入本地-master待统一验收)，最终候选件的闸门 1／2、R12、PlaybackTests、设置分区与三项实窗行为统一执行。
+- **未验与发布状态。** 本树无 `libmpv-2.dll`，独占模式真实 mpv 画面下的设置窗置顶、弹幕面板真机光标与集成模式真实播放中的字幕栏复现留到统一交付。未推送、未发布、未刷新桌面快捷方式；源工作树是当前聊天检出目录，保留并登记待清理，未删除临时分支。
