@@ -223,6 +223,7 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
             ("只在", "CLAUDE.md", "薄路由约束", "同步链接它的手册、技能与受影响检查", "退役旧指令"),
             ("可复用的结论放回维护入口", "删除重复文档前核对链接", "保留独有的许可、证据及未决事项"),
+            ("交接文档", "handoff", "系统临时目录", "脱敏且不重复已有产物"),
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
         ),
     },
@@ -262,6 +263,9 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
             ("log-review.json", "source and part name", "byte offset", "SHA-256 of the reviewed prefix",
              "partial", "after recording the findings"),
             ("new part", "shorter", "prefix has changed", "read failure", "run ID"),
+        ),
+        "Write GitHub release notes": (
+            ("bro", ".cc-switch", "SKILL.md", "plain human language"),
         ),
         "Store package only": (
             ("docs/开发与验证.md#单独生成商店包", "verified", "MSIX path and SHA-256"),
@@ -813,6 +817,8 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
         (RULE_COLLAB, "薄路由约束", "可为跨工具复制规则正文"),
+        (RULE_COLLAB, "写到系统临时目录而非工作区", "直接写到当前工作区"),
+        (RELEASE_DETAILS, "plain human language", "technical jargon"),
         (RULE_COLLAB, "禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
         (RULE_COLLAB, "严禁写入私网 IP", "可保留内网测试地址"),
         (RULE_COLLAB, "本仓库不保留", "本仓库保留"),

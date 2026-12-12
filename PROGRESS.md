@@ -1,3 +1,10 @@
+## 2026-12-12 发布说明与交接文档改为先读用户级技能
+
+- **用户令。** 打包发布写 Releases 说明时自动读取 `C:\Users\89400\.cc-switch\skills\bro\SKILL.md`；要求写交接文档时自动读取 `C:\Users\89400\.cc-switch\skills\handoff\SKILL.md`；两处都要写进项目规则或技能，而不是只记在会话里。
+- **落点。** [release-details](.claude/skills/momoka-release/references/release-details.md#write-github-release-notes) 的 Write GitHub release notes 节要求先读本机 `bro` 技能，按「去掉术语、像普通人说话」成文，其他机器按各自用户级技能目录定位；[协作与文档](docs/rules/协作与文档.md)新增「交接文档」段，要求先读 `handoff` 技能，并按其写入系统临时目录、注明写作时间、列建议技能、脱敏且不重复已有产物。
+- **检查。** `tools/check-main-tree-policy.py` 为两处新规则登记决策片段与两条意义反转反例，删除或改写即自测失败；自测反例 914 → 924 条。
+- **验证。** 政策检查 18 篇文档 0 问题；`--self-test` 924 条反例通过；`check-docs` 195 文件 0 断链；`check-agent-docs` 54 文件 0 问题；`check-doc-commands` 195 文档 177 个代码块 0 问题；`check-diff` 3 个变更文件通过。纯文档与检查器改动，未重跑完整质量闸门、构建与探针。
+
 ## 2026-12-12 no-prose 审计：依赖与镜像禁令落成检查，删除已由检查接管的规则复述
 
 - **用户令。** 按 `no-prose` 技能审计 Agent 面向文档：能机械执行的规则落成检查或测试，删掉已由检查接管的复述，只保留无法编码的操作判断。

@@ -56,6 +56,8 @@ Use the requested version and [the applicable verification level](../../../../do
 
 ## Write GitHub release notes
 
+Before drafting, read the user-level `bro` skill at `C:\Users\89400\.cc-switch\skills\bro\SKILL.md` (on another machine, locate `bro/SKILL.md` in that client's user-level skills directory) and apply its rule: restate in plain human language without jargon.
+
 Write concise Simplified Chinese for Momoka users. Use one short sentence per change in the tagged range. Structure the release notes in this order.
 
 1. **新增功能**. Say what users can now do.
