@@ -15,6 +15,14 @@ namespace Microsoft.UI.Xaml.Controls
         protected virtual void OnNavigatedFrom(Microsoft.UI.Xaml.Navigation.NavigationEventArgs args) { Departures++; }
     }
 }
+namespace Momoka.Shell
+{
+    internal static class ShellPrefs
+    {
+        internal static event Action<Momoka.Configuration.UiSettings>? AppearanceChanged;
+        internal static void RaiseAppearanceChanged() => AppearanceChanged?.Invoke(new());
+    }
+}
 namespace Momoka.Shell.Views
 {
     public sealed partial class LibraryPage
@@ -24,6 +32,14 @@ namespace Momoka.Shell.Views
         private Momoka.MoviePilot.MoviePilotService? _moviePilot;
         private Momoka.Services.ISettingsService? _settings = null; // Unused owner boundary; no saved settings in this fixture.
         private int _navigation;
+        private bool _waitingForNavigationFrame;
+        internal int AppearanceChanges { get; private set; }
+        internal List<(bool Released, bool WaitingForNavigation)> LoadingPosterUpdates { get; } = [];
+        private void OnAppearanceChanged(Momoka.Configuration.UiSettings _) => AppearanceChanges++;
+        private void UpdateLoadingPosters() => LoadingPosterUpdates.Add((_released, _waitingForNavigationFrame));
+        internal void ObserveAppearanceFixture() => ShellPrefs.AppearanceChanged += OnAppearanceChanged;
+        internal void StopObservingAppearanceFixture() => ShellPrefs.AppearanceChanged -= OnAppearanceChanged;
+        internal void AwaitNavigationFrameFixture() => _waitingForNavigationFrame = true;
         // 批选择（第三批多选）是另一份夹具的面，这里没有它的控件、命令与权限通道；Release 里那几句
         // 退订与收尾因此落在替身上：_session 永远为空，块体不执行，EndSelection 什么都不做。
         // 写成属性而不是字段：这份夹具从不为它赋值，字段会招来 CS0649，而「这里没有会话」正是要说的意思。

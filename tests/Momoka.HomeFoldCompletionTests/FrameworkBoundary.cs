@@ -21,6 +21,7 @@ namespace Microsoft.UI
 namespace Windows.Foundation
 {
     public readonly record struct Point(double X, double Y);
+    public readonly record struct Size(double Width, double Height);
 }
 
 namespace Windows.System
@@ -85,6 +86,19 @@ namespace Microsoft.UI.Xaml
     public enum Visibility { Visible, Collapsed }
     public sealed class RoutedEventArgs : EventArgs;
     public sealed class SizeChangedEventArgs : EventArgs;
+    public sealed class XamlRootChangedEventArgs : EventArgs;
+    public sealed class XamlRoot
+    {
+        public Size Size { get; private set; } = new(1280, 900);
+        public event Action<XamlRoot, XamlRootChangedEventArgs>? Changed;
+        internal int ChangeSubscribers => Changed?.GetInvocationList().Length ?? 0;
+
+        internal void Resize(double width, double height)
+        {
+            Size = new(width, height);
+            Changed?.Invoke(this, new());
+        }
+    }
     public sealed class DependencyPropertyChangedEventArgs : EventArgs
     {
         public object? NewValue { get; set; }
@@ -152,6 +166,8 @@ namespace Microsoft.UI.Xaml
         public double TestTop { get; set; }
         public bool TestUseLocalCoordinates { get; set; }
         public GeneralTransform TransformToVisual(UIElement? space) => new(TestTop, this, space);
+        public Action? TestLayout { get; set; }
+        public void UpdateLayout() => TestLayout?.Invoke();
     }
     public sealed class Border : FrameworkElement
     {
@@ -205,10 +221,10 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public class Page : FrameworkElement
     {
-        public object? XamlRoot { get; set; } = new();
+        public XamlRoot? XamlRoot { get; set; } = new();
+        public event EventHandler<RoutedEventArgs>? Unloaded;
+        public void RaiseUnloaded() => Unloaded?.Invoke(this, new RoutedEventArgs());
         public Microsoft.UI.Dispatching.DispatcherQueue? DispatcherQueue { get; set; } = new();
-        public Action? TestLayout { get; set; }
-        public void UpdateLayout() => TestLayout?.Invoke();
     }
     public sealed class ContentControl : FrameworkElement
     {

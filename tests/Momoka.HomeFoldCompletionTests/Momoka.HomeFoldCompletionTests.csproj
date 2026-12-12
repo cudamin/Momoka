@@ -14,6 +14,7 @@
         <None Include="..\..\src\Momoka.Shell\Views\PosterCard.xaml.cs" Link="ProductionSources\PosterCard.xaml.cs" CopyToOutputDirectory="PreserveNewest" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomeFoldMotion.cs" Link="Production\HomeFoldMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Carousel.cs" Link="Production\HomePage.Carousel.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\StorePageLayout.cs" Link="Production\StorePageLayout.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomePage.Header.cs" Link="Production\HomePage.Header.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\HomeHeaderScrollState.cs" Link="Production\HomeHeaderScrollState.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\BannerCycleClock.cs" Link="Production\BannerCycleClock.cs" />
@@ -52,8 +53,11 @@
                     "using Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Microsoft.UI.Dispatching;\nusing Microsoft.UI.Xaml;\n" +
                     "using Microsoft.UI.Xaml.Controls;\nusing Microsoft.UI.Xaml.Media;\nusing Windows.Foundation;\nnamespace Momoka.Shell.Views;\n" +
                     "public sealed partial class HomePage : Page\n{\n" +
+                    between(page, "    private double? _restoredScroll;", "    private IServiceProvider? _attachedServices;") +
                     between(page, "    private bool _entranceSuppressed;", "\n    /// <summary>\n    /// Resolved on navigation") +
                     between(page, "    private bool _foldScheduled;", "\n    public HomePage()") +
+                    "    private void WireLoaded()\n    {\n" +
+                    between(page, "        Loaded += (_, _) =>", "\n    }\n\n    /// <summary>\n    /// Created with the page rather") + "\n    }\n" +
                     between(page, "    internal void PreparePlaybackReturn()", "\n    /// <summary>\n    /// The rows the page actually drew") +
                     between(page, "    private static long Now =>", "\n    /// <summary>\n    /// 元素顶边在「滚回顶上」") +
                     between(page, "    private double ViewportTopAtScrollZero", "\n    /// <summary>\n    /// 自检：轮播这条带的高度") +

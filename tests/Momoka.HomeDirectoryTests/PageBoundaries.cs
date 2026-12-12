@@ -8,6 +8,13 @@ namespace Microsoft.UI.Xaml
 {
     public enum Visibility { Visible, Collapsed }
     public class FrameworkElement { public Visibility Visibility { get; set; } = Visibility.Visible; }
+    public sealed class XamlRootChangedEventArgs : EventArgs;
+    public sealed class XamlRoot
+    {
+        public event Action<XamlRoot, XamlRootChangedEventArgs>? Changed;
+        internal int ChangeSubscribers => Changed?.GetInvocationList().Length ?? 0;
+        internal void RaiseChanged() => Changed?.Invoke(this, new());
+    }
 }
 namespace Microsoft.UI.Xaml.Navigation
 {

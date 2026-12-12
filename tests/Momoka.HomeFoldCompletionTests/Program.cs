@@ -720,16 +720,16 @@ internal static class Program
             var slides = page.ViewModel.Slides;
             page.Ui.EnableImmersive = false;
             page.ApplyCarousel();
-            Equal(new Thickness(36, 20, 20, 0), page.BannerZone.Margin, "store insets");
-            Equal(36d, page.Overlay.Padding.Left, "store shelf left inset");
-            Equal(20d, page.Overlay.Padding.Right, "store shelf right inset");
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "store insets");
+            Equal(35d, page.Overlay.Padding.Left, "store shelf left inset");
+            Equal(35d, page.Overlay.Padding.Right, "store shelf right inset");
             page.ActualWidth = 2560;
             page.ApplyCarousel();
             Equal(new Thickness(350, 20, 350, 0), page.BannerZone.Margin, "store caps the carousel at 1860");
             Equal(new Thickness(350, 0, 350, 0), page.Overlay.Padding, "store caps the shelves at 1860");
             page.ActualWidth = 1422;
             page.ApplyCarousel();
-            Equal(new Thickness(36, 20, 20, 0), page.BannerZone.Margin, "narrow store keeps the spine");
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "store returns to ordinary window insets below the cap");
             Equal(new CornerRadius(16), page.BannerCard.CornerRadius, "store corners");
             Equal(0d, page.Scroller.Margin.Top, "store leaves caption room");
             Equal(24d, page.LibraryOverlay.Margin.Left, "store overlay inset");
@@ -762,6 +762,31 @@ internal static class Program
             page.BannerZone.Margin = new Thickness(9);
             page.ApplyCarousel();
             Equal(new Thickness(9), page.BannerZone.Margin, "released page ignores late banner layout callbacks");
+        });
+        Case("page/window-root-change-resizes-store-carousel-until-unloaded", () =>
+        {
+            var page = new HomePage { ActualWidth = 850 };
+            var root = page.XamlRoot!;
+            page.Ui.EnableImmersive = false;
+            page.ApplyCarousel();
+            page.SuppressShelfEntrance();
+            page.RaiseLoaded();
+            Equal(1, root.ChangeSubscribers, "loaded page listens to its window");
+            Equal(0, page.EntranceCalls, "restored shelves stay in place while the page subscribes");
+
+            root.Resize(719, 900);
+            Equal(new Thickness(25, 20, 25, 0), page.BannerZone.Margin, "compact window updates the carousel before page width changes");
+            Equal(25d, page.Overlay.Padding.Left, "shelves follow the carousel inset");
+            Equal(25d, page.Overlay.Padding.Right, "shelves keep symmetric window insets");
+            root.Resize(720, 900);
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "ordinary window restores the wider inset");
+
+            page.Release();
+            root.Resize(719, 900);
+            Equal(new Thickness(35, 20, 35, 0), page.BannerZone.Margin, "released page rejects a resize before unload");
+            page.XamlRoot = null;
+            page.RaiseUnloaded();
+            Equal(0, root.ChangeSubscribers, "unload detaches the captured window after the current root is cleared");
         });
         Case("page/store-carousel-leaves-corners-to-its-own-cards", () =>
         {

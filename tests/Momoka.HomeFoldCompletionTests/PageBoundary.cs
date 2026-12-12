@@ -186,6 +186,7 @@ namespace Momoka.Shell.Views
     {
         internal static bool AnimationsEnabled { get; set; } = true;
         internal static int EnterStops { get; private set; }
+        internal static void Enter(HomePage page, ItemsRepeater rows, int count) => page.EntranceCalls++;
         internal static FrameworkElement? TargetOf(FrameworkElement row) => row;
         internal static void Stop(FrameworkElement row)
         {
@@ -214,6 +215,7 @@ namespace Momoka.Shell.Views
                     ?? throw new InvalidOperationException("Missing production size handler " + handler);
                 element.SizeChanged += method.CreateDelegate<EventHandler<SizeChangedEventArgs>>(this);
             }
+            WireLoaded();
         }
 
         private const string Category = "主页";
@@ -225,7 +227,6 @@ namespace Momoka.Shell.Views
         private TestHomeSettings? _homeSettings = new();
         private const double ChromeHeight = 48;
         private int _homeLibraryFlowIndex;
-        private double? _restoredScroll;
         internal TestHomeState ViewModel { get; } = new();
         internal ObservableCollection<object> HomeRows { get; } = [];
         internal TestSubscriptions Subscriptions { get; } = new();
@@ -247,6 +248,8 @@ namespace Momoka.Shell.Views
         internal ItemsRepeater ShelfRepeater { get; } = new() { Layout = new HomeRowsLayout { Spacing = 4 } };
         internal ScrollView Scroller { get; } = new() { ActualHeight = 900 };
         internal int HeaderRefreshes => _actions!.HeaderRefreshes;
+        internal int EntranceCalls { get; set; }
+        internal void SuppressShelfEntrance() => _shelfEntranceSuppressed = true;
         internal bool RestoringHeader => _restoringHeaderScroll;
         internal void ScrollHeader(double offset)
         {

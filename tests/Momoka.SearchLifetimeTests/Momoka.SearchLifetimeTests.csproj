@@ -46,6 +46,21 @@
                 throw new InvalidOperationException("Missing/ambiguous production end: " + end);
             return source.Substring(begin, finish - begin);
         };
+        // These two lifecycle members end at their own class-level closing brace. Adjacent
+        // rendering helpers use UI types this offline fixture does not host.
+        Func<string, string, string> member = (source, declaration) =>
+        {
+            var header = "\n" + declaration + "\n    {\n";
+            var begin = source.IndexOf(header, StringComparison.Ordinal);
+            if (begin < 0 || source.IndexOf(header, begin + header.Length, StringComparison.Ordinal) >= 0)
+                throw new InvalidOperationException("Missing/ambiguous production member: " + declaration);
+            const string closingLine = "\n    }\n";
+            var end = source.IndexOf(closingLine, begin + header.Length - 1, StringComparison.Ordinal);
+            if (end < 0)
+                throw new InvalidOperationException("Missing production member end: " + declaration);
+            begin++;
+            return source.Substring(begin, end + closingLine.Length - begin);
+        };
         var server = File.ReadAllText(Path.Combine(SourceRoot, "ItemCommands.Server.cs")).Replace("\r\n", "\n");
         var fnnas = File.ReadAllText(Path.Combine(SourceRoot, "ItemCommands.FnNas.cs")).Replace("\r\n", "\n");
         var library = File.ReadAllText(Path.Combine(SourceRoot, "LibraryPage.xaml.cs")).Replace("\r\n", "\n");
@@ -67,7 +82,8 @@
             between(fnnas, "    private static Task FnNasMatchAsync(", "\n    private static Task FnNasUnmatchAsync(") + "\n}\n" +
             "public sealed partial class LibraryPage : Page\n{\n" +
             between(library, "    internal void CloseSettings()", "\n    /// <summary>点面板外面。") +
-            between(library, "    public void Release()", "\n    private void OnLoaded(") +
+            member(library, "    public void Release()") +
+            member(library, "    protected override void OnNavigatedFrom(NavigationEventArgs e)") +
             between(library, "    private int SearchSource\n", "\n    private void CancelTyping()") +
             between(library, "    private void OnSourceChanged(", "\n    /// <summary>来源标签第一次真正落定") +
             between(library, "    private void ApplySource()", "\n    private void OnSearchCategoryChanged(") + "\n}\n" +

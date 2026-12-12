@@ -359,6 +359,31 @@ internal static class MoviePilotLifetimeTests
             await page.MoviePilotPanel.SearchAsync("返回后显式提交"); Check.Equal(before + 1, f.Http.Searches);
             page.NavigateFromFixture(); Check.Equal(0, f.Subscribers);
         });
+        Test("实际 LibraryPage 离页：等导航首帧时保留已保存滚动，清等待后刷新占位并退订外观", () =>
+        {
+            var page = new LibraryPage();
+            page.SavedSearch.ScrollOffset = 31;
+            page.SavedSearch.LoadedCount = 17;
+            page.AwaitNavigationFrameFixture();
+            page.ObserveAppearanceFixture();
+            try
+            {
+                Momoka.Shell.ShellPrefs.RaiseAppearanceChanged();
+                Check.Equal(1, page.AppearanceChanges);
+                page.NavigateFromFixture();
+                Check.Equal(31d, page.SavedOffset);
+                Check.Equal(17, page.SavedCount);
+                Check.Equal(1, page.LoadingPosterUpdates.Count);
+                Check.Equal((true, false), page.LoadingPosterUpdates[0]);
+                Check.Equal(1, page.ViewModel.Cancels);
+                Momoka.Shell.ShellPrefs.RaiseAppearanceChanged();
+                Check.Equal(1, page.AppearanceChanges);
+                page.Release();
+                Check.Equal(1, page.LoadingPosterUpdates.Count);
+            }
+            finally { page.StopObservingAppearanceFixture(); }
+            return Task.CompletedTask;
+        });
         Test("Release 的 Busy 同步通知重接新访问，旧尾部不清新结果/请求", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();

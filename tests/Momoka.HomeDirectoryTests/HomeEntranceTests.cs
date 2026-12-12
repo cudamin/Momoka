@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Shell.Views;
 
@@ -64,12 +65,44 @@ namespace Momoka.Tests
             test("主页货架入场：已释放页面的迟到 Loaded 不恢复封面", () =>
             {
                 var page = new HomePage(new HomeRequest(null!, [], null));
+                var root = new XamlRoot();
+                page.XamlRoot = root;
                 page.WireLoaded();
                 page.Visit(NavigationMode.New, restored: false);
                 page.Release();
                 page.RaiseLoaded();
                 Assert.Equal(0, page.EnterCalls);
                 Assert.Equal(0, page.LoadedArtworkCalls.Count, "已释放页面不再更新叠层或请求封面");
+                Assert.Equal(0, root.ChangeSubscribers, "迟到的 Loaded 不重新接管窗口布局");
+                return Task.CompletedTask;
+            });
+            test("主页轮播：离页解除原窗口布局订阅，回页接上新窗口", () =>
+            {
+                var page = new HomePage(new HomeRequest(null!, [], null));
+                var original = new XamlRoot();
+                var replacement = new XamlRoot();
+                page.XamlRoot = original;
+                page.WireLoaded();
+                page.Visit(NavigationMode.New, restored: false);
+                page.RaiseLoaded();
+                original.RaiseChanged();
+                Assert.Equal(1, original.ChangeSubscribers);
+                Assert.Equal(1, page.WindowLayoutCalls);
+
+                page.Release();
+                page.XamlRoot = null;
+                page.RaiseUnloaded();
+                Assert.Equal(0, original.ChangeSubscribers, "当前窗口根清空后仍须解除原窗口的订阅");
+                original.RaiseChanged();
+
+                page.XamlRoot = replacement;
+                page.Visit(NavigationMode.Back, restored: true);
+                page.RaiseLoaded();
+                Assert.Equal(1, replacement.ChangeSubscribers);
+                replacement.RaiseChanged();
+                Assert.Equal(2, page.WindowLayoutCalls, "离页后的旧窗口不能再触发布局");
+                page.RaiseUnloaded();
+                Assert.Equal(0, replacement.ChangeSubscribers);
                 return Task.CompletedTask;
             });
         }
@@ -94,12 +127,16 @@ namespace Momoka.Shell.Views
         private Windowing.HostWindow? _window;
         private double? _restoredScroll;
         private event Action<object?, object?>? Loaded;
+        private event Action<object?, object?>? Unloaded;
+        private XamlRoot? _carouselLayoutRoot;
         private string Tag { get; set; } = "";
         private object ShelfRepeater { get; } = new();
         private List<object> HomeRows { get; } = [];
         internal EntranceState ViewModel { get; } = new();
         internal ScrollBoundary Scroller { get; } = new();
+        internal XamlRoot? XamlRoot { get; set; }
         internal int EnterCalls { get; set; }
+        internal int WindowLayoutCalls { get; private set; }
         internal int TitlePaintCalls { get; private set; }
         internal int HeaderRestoreCalls { get; private set; }
         internal double HeaderRestoreTarget { get; private set; }
@@ -125,6 +162,8 @@ namespace Momoka.Shell.Views
         }
         internal void SuppressPlaybackEntrance() => _entranceSuppressed = true;
         internal void RaiseLoaded() => Loaded?.Invoke(this, null);
+        internal void RaiseUnloaded() => Unloaded?.Invoke(this, null);
+        private void OnCarouselWindowLayoutChanged(XamlRoot sender, XamlRootChangedEventArgs args) => WindowLayoutCalls++;
         // 图片实现由 HomeFoldCompletionTests 原样提取验证；这里记录 Loaded 对界面端点的调用。
         private void UpdateLibraryOverlay() => LoadedArtworkCalls.Add("overlay");
         private void ResumeLibraryPosters() => LoadedArtworkCalls.Add("posters");

@@ -30,7 +30,7 @@ internal sealed partial class ShellNavigationProbe
             var tab = Get<ToggleButton>(page, "PopularTabButton");
             Call(page, "OnTabClicked", tab, new RoutedEventArgs());
             var popular = Get<MoviePilotSubscriptionPopularView>(page, "Popular");
-            await UntilAsync(() => popular.ViewModel.Items is [ { Poster.PixelWidth: > 0 } ]);
+            await UntilAsync(() => popular.ViewModel.Items is [{ Poster.PixelWidth: > 0 }]);
             await LayoutAsync(popular);
 
             var card = popular.ViewModel.Items.Single();
