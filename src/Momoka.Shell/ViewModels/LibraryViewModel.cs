@@ -300,10 +300,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     public string SortTooltip => SortDescending ? UiText.Translate("降序，点击改为升序") : UiText.Translate("升序，点击改为降序");
 
     /// <summary>
-    /// 这一面墙上一次量到的可用宽度（<c>CardWall.ActualWidth</c>），0 是还没量过 —— 见
-    /// <see cref="CardBuildWidth"/> 与 <see cref="ResizeGrid"/>。页面在尺寸变化时推过来，窗口被拖动时跟着变。
+    /// 最近一次扣除滚动条和字母条后的墙宽，0 表示尚未测量。
     /// </summary>
     private double _gridWidth;
+    private int _gridTarget = Momoka.Infrastructure.CardSize.PosterWidth;
+    private (int Columns, int Cell) _gridFit = (1, Momoka.Infrastructure.CardSize.PosterWidth);
 
     /// <summary>
     /// 这一面墙现在的整套显示设置：视图、图像大小、分组、显示字段。网页端那颗齿轮里的四组东西，
@@ -363,15 +364,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// 当前窗口给卡片的实际宽度。图像大小只作目标，列数、格宽和行高使用同一份计算；
     /// 量到窗口宽度后原地更新卡片几何，图片刷新单独防抖。
     /// </summary>
-    internal int CardBuildWidth => GridFit.Cell;
+    internal int CardBuildWidth => _gridFit.Cell;
 
     /// <summary>原生布局与现有诊断共用的格宽，不再把图像大小档位当作布局最小宽。</summary>
     internal int CardMinWidth => CardBuildWidth;
-
-    /// <summary>这一行排几列、每列多宽；还没量到宽度时就是档位宽一列。</summary>
-    private (int Columns, int Cell) GridFit => _gridWidth > 0
-        ? LibraryCardMetrics.FitWall(_gridWidth, MinimumCardWidth)
-        : (1, MinimumCardWidth);
 
     /// <summary>图像大小那一档给的目标宽度；窄窗可以略小，避免少排一列后封面骤大。</summary>
     private int MinimumCardWidth => LibraryCardMetrics.Width(View, CardSize, Section, IndexKind);
@@ -1216,7 +1212,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     private void RefreshBrowseChrome()
     {
-        if (IsFnNas) RaiseDisplay();
+        if (IsFnNas || _gridTarget != MinimumCardWidth) RaiseDisplay();
         // 换页会换字段表（文件夹 / 集 / 索引页 / 其余），生效的字段跟着这一页重算。
         _fields = LibraryDisplayCatalog.Applied(_display.Fields, Section, View, IndexKind, CollectionType);
         RefreshEmptyNotice();
@@ -1343,25 +1339,30 @@ public sealed partial class LibraryViewModel : PageViewModel
         OnPropertyChanged(nameof(UpcomingErrorVisibility));
     }
 
-    /// <summary>
-    /// 同一轮更新卡片几何与网格尺寸，保留集合、卡片及旧图。只把新尺寸图片的读取交给停拖防抖。
-    /// </summary>
-    /// <returns>列数或格宽是否变化。</returns>
+    private (int Columns, int Cell) FitGrid(double width) =>
+        LibraryCardMetrics.FitWall(width, _gridTarget, LibraryCardMetrics.ColumnSpacing,
+            previousColumns: _gridWidth > 0 ? _gridFit.Columns : 0);
+
+    internal bool GridColumnsWillChange(double width) =>
+        View is not (LibraryView.List or LibraryView.Table) && FitGrid(width).Columns != _gridFit.Columns;
+
+    /// <summary>原地更新卡片与网格尺寸；只有几何变化时才安排停拖后的图片刷新。</summary>
     internal bool ResizeGrid(double width)
     {
         if (!(width > 0) || !double.IsFinite(width)) return false;
-        if (Math.Abs(width - _gridWidth) < 0.5) return false;
+        if (width == _gridWidth) return false;
 
-        var before = GridFit;
+        var before = _gridFit;
+        var next = FitGrid(width);
         _gridWidth = width;
-        var next = GridFit;
         if (next == before) return false;
 
+        _gridFit = next;
         if (IsCardWall)
             foreach (var card in Cards) card.Resize(next.Cell, refreshImage: false);
         CardWidth = next.Cell;
         OnPropertyChanged(nameof(CardMinWidth));
-        OnPropertyChanged(nameof(GridColumns));
+        if (before.Columns != next.Columns) OnPropertyChanged(nameof(GridColumns));
         UpdateSearchGroupMetrics();
         return true;
     }
@@ -3563,6 +3564,12 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// <summary>把依赖这套设置的读数一起喊一遍（行高、格宽、视图名、取图顺序）。</summary>
     private void RaiseDisplay()
     {
+        var target = MinimumCardWidth;
+        if (target != _gridTarget)
+        {
+            _gridTarget = target;
+            _gridFit = LibraryCardMetrics.FitWall(_gridWidth, target);
+        }
         if (IsFnNas)
         {
             var changedView = _fnNasCardView is { } previous && previous != View;

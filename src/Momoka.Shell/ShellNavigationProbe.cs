@@ -94,6 +94,7 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            await CaseAsync("媒体库封面拖窗：断点往返与连续收窄", LibraryWallResizeAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("MoviePilot 二步验证正常控件与会话复用", MoviePilotTwoFactorAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 整理选择同路径的不同存储实例", MoviePilotStorageInstancesAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多菜单字幕搜索与断线保护", MoviePilotSubtitleMenuAsync, 45, ShellProbeSections.MoviePilotClientFeatures);

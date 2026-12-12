@@ -36,6 +36,7 @@ internal static class LibraryDeepReturnTests
                     foreach (var width in new[] { 734d, 730d, 633d, 635d, 1198d, 734d })
                     {
                         changes.Clear();
+                        var previousColumns = shell.Get<int>(vm, "GridColumns");
                         shell.Invoke(vm, "ResizeGrid", width);
                         var cardWidth = shell.Get<int>(vm, "CardWidth");
                         Assert.Equal((double)cardWidth, shell.Get<double>(vm, "CellWidth"), kind + " 卡片和网格宽度必须同源");
@@ -43,7 +44,8 @@ internal static class LibraryDeepReturnTests
                             kind + " 拖动期间卡片不能等防抖才变宽");
                         Assert.Equal(LibraryCardMetrics.Height(LibraryView.Poster, cardWidth)
                             + Momoka.Infrastructure.CardSize.Chrome, shell.Get<double>(vm, "RowHeight"), kind + " 行高必须跟随卡片宽度");
-                        Assert.True(changes.Contains("GridColumns"), kind + " 原生布局必须收到列数通知");
+                        if (previousColumns != shell.Get<int>(vm, "GridColumns"))
+                            Assert.True(changes.Contains("GridColumns"), kind + " 原生布局必须收到列数变化通知");
                         shell.Invoke(vm, "RebuildGrid");
                         Assert.True(ReferenceEquals(collection, shell.Get<object>(vm, "Cards")), kind + " 绑定集合必须保留实例");
                         Assert.True(Cards(vm).SequenceEqual(cards), kind + " 缩放不能重建卡片");
@@ -52,6 +54,48 @@ internal static class LibraryDeepReturnTests
                 }
                 finally { ((IDisposable)vm).Dispose(); }
             }
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：从两侧经过换行边界时保持列数，拖远后正常换列", () =>
+        {
+            using var fixture = new Fixture(shell, 40);
+            var vm = fixture.CreateLibraryView();
+            try
+            {
+                foreach (var (width, columns) in new (double Width, int Columns)[]
+                {
+                    (600, 3), (633, 3), (635, 3), (633, 3), (635, 3),
+                    (650.75, 3), (651, 4), (680, 4), (635, 4), (633, 4), (635, 4), (633, 4),
+                    (619.25, 4), (619, 3), (600, 3), (1700, 9), (120, 1)
+                })
+                {
+                    shell.Invoke(vm, "ResizeGrid", width);
+                    AssertWallFit(vm, width, columns);
+                }
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+            return Task.CompletedTask;
+        });
+        Case("媒体库缩放：同一宽度下切换封面档位会重新选列", () =>
+        {
+            using var fixture = new Fixture(shell, 40);
+            var vm = fixture.CreateLibraryView();
+            try
+            {
+                shell.Invoke(vm, "ResizeGrid", 600d);
+                shell.Invoke(vm, "ResizeGrid", 635d);
+                AssertWallFit(vm, 635, 3);
+
+                var display = shell.Get<LibraryDisplay>(vm, "Display");
+                display.CardSize = LibraryCardSize.ExtraLarge;
+                shell.Invoke(vm, "ApplyDisplay", display, false, false);
+                AssertWallFit(vm, 635, 2);
+
+                display.CardSize = LibraryCardSize.Default;
+                shell.Invoke(vm, "ApplyDisplay", display, false, false);
+                AssertWallFit(vm, 635, 4);
+            }
+            finally { ((IDisposable)vm).Dispose(); }
             return Task.CompletedTask;
         });
         TestHarness.Test("媒体库缩放：原生布局不再二次Fill扩宽，列数与尺寸共用VM", () =>
@@ -690,6 +734,16 @@ internal static class LibraryDeepReturnTests
             var fixture = new Fixture(owner, 2000);
             fixture.Transport.Rows["a"] = Enumerable.Range(0, 2000).Select(Movie).ToList();
             return fixture;
+        }
+
+        void AssertWallFit(object vm, double width, int expectedColumns)
+        {
+            var columns = shell.Get<int>(vm, "GridColumns");
+            var cell = shell.Get<double>(vm, "CellWidth");
+            var usedWidth = columns * cell + (columns - 1) * LibraryCardMetrics.ColumnSpacing;
+            Assert.Equal(expectedColumns, columns, $"可用宽度 {width} DIP 时的列数");
+            Assert.True(cell > 0 && usedWidth <= width && width - usedWidth < columns,
+                $"可用宽度 {width} DIP，{columns} 列各 {cell} DIP 应填满整行");
         }
 
         async Task<(object Vm, BrowseSnapshotStore Store)> Window(Fixture fixture, int absoluteIndex)

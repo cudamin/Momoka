@@ -230,11 +230,15 @@ public sealed partial class LibraryPage : Page, IShellContent
         PageRoot.SizeChanged += (_, _) => ApplyPanelSize();
         FilterOverlay.SizeChanged += (_, _) => ApplyPanelSize();
         SettingsOverlay.SizeChanged += (_, _) => ApplyPanelSize();
-        // 窗口宽窄变了，表格画布要多宽就跟着变（见 ApplyTableWidth）。
-        TableScroll.SizeChanged += (_, _) => ApplyTableWidth();
-        // 量的是外面这层滚动器而不是卡片墙自己：墙的宽度是算出来钉上去的（见 ApplyWallMetrics），
-        // 量它自己等于拿上一帧的答案算这一帧。
-        TableScroll.SizeChanged += (_, _) => OnWallWidthChanged();
+        TableScroll.SizeChanged += (_, e) =>
+        {
+            if (e.NewSize.Width != e.PreviousSize.Width)
+            {
+                ApplyTableWidth();
+                RefreshWallMetrics();
+            }
+            else UpdateLoadingPosters();
+        };
         // 栏自己太矮收起来／恢复时，网格右缘的让位跟着变（它不改滚动器的宽度，所以得单独听）。
         Alpha.SizeChanged += (_, _) => ApplyAlphaResize();
         UpcomingScroll.SizeChanged += (_, _) => ResizeUpcomingGroups();
@@ -1006,25 +1010,26 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>
     /// 卡片与网格当场同步尺寸，图片刷新单独防抖。跨列数时继续保留原有滚动锚点。
     /// </summary>
-    private void OnWallWidthChanged()
-    {
-        RefreshWallMetrics();
-        UpdateLoadingPosters();
-    }
-
     private void RefreshWallMetrics()
     {
-        var anchor = ViewModel.WindowStart > 0 && !_restoringAnchor ? ReadScrollAnchor() : null;
-        var columns = ViewModel.GridColumns;
-        ApplyWallMetrics();
-        if (anchor is not null && columns != ViewModel.GridColumns)
+        var width = TableScroll.ActualWidth - CardWall.Padding.Right;
+        if (width > 0 && double.IsFinite(width))
         {
-            _pendingAnchor = anchor;
-            ApplyPendingScroll();
-        }
+            var anchor = ViewModel.WindowStart > 0 && !_restoringAnchor && ViewModel.GridColumnsWillChange(width)
+                ? ReadScrollAnchor() : null;
+            if (ViewModel.ResizeGrid(width))
+            {
+                if (anchor is not null)
+                {
+                    _pendingAnchor = anchor;
+                    ApplyPendingScroll();
+                }
 
-        _gridResize.Stop();
-        _gridResize.Start();
+                _gridResize.Stop();
+                _gridResize.Start();
+            }
+        }
+        UpdateLoadingPosters();
     }
 
     /// <summary>
@@ -1034,19 +1039,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         _gridResize.Stop();
         ViewModel.RebuildGrid();
-    }
-
-    /// <summary>
-    /// 按滚动条车道之外的可用宽度统一计算列数、卡片宽度和行高。
-    /// </summary>
-    private void ApplyWallMetrics()
-    {
-        // 卡片墙在右边让出一条滚动条车道（见 CardWall 的 Padding）；版面按让完以后的宽度铺格子，
-        // 量外面那层滚动器之后要减掉这条带子，否则卡片对不上格子。
-        // 字母条在的时候这条带子还多让出它那一段（见 ApplyAlphaResize），同一个减法一并算进去。
-        var width = TableScroll.ActualWidth - CardWall.Padding.Right;
-        if (width <= 0 || !double.IsFinite(width)) return;
-        ViewModel.ResizeGrid(width);
     }
 
     /// <summary>

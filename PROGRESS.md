@@ -1,3 +1,12 @@
+## 2026-12-11 媒体库封面拖窗换行
+
+- 产品提交 `6ecca12`、分支记录 `80616f6` 已纳入 12 月 12 日本地 master 合并。增、减列门槛各离原断点 16 DIP，同列时实时分摊可用宽度。大库深处仅在将要换列时读取滚动锚点，停拖后刷新图片。合并时保留商店边距和加载占位随视口、字母条变化更新。
+- 分支在主屏以匿名 Emby 夹具显示 12 张海报，用 `tools/probe-gate.ps1 -Section library -Exe <分支程序>` 改变实际客户区宽度并采样 23 次。旧版从 633 到 635 DIP 时从 3 列变 4 列，单卡从 200 缩至 146 DIP。体验版从窄侧来保持 3 列，单卡由 200 变 201 DIP，从宽侧来保持 4 列。连续收窄 760 至 711 DIP 时，四列封面从 178 逐步缩至 165 DIP。
+- 同一探针在旧产品上 40/51 通过，在体验版上 44/51 通过。修前已见的 7 项失败涉及 Plex 字母跳转、详情页对齐、商店预告、Emby 与 Jellyfin 浏览、电视节目收藏卡与预告卡。分支 x64 Release 构建 0 警告、0 错误。媒体库深返回专项修前两个新增用例失败，修后 25/25 通过，覆盖 619、651 DIP 附近的小数宽度和大小档位切换。分支主测试 5849/5849、页面契约 495/495、架构检查 7/7。
+- 后续实窗诊断在撤回宿主实验后的产品代码上，模拟左右窗边变宽和变窄。17 次采样的布局坐标均正确，3 次实屏仍看到末列裁切。提前排版实验另拍到变宽时露出宿主底色。两种现象均待修复。待补真实鼠标持续拖动、跨 DPI、不同侧栏和外观模式下的实屏边缘对照，以及真实大库深处的滚动锚点检查。
+- 分支报告、实屏图、诊断补丁、运行脚本及体验件校验信息归档到主树 `artifacts/probes/batch-257-library-cover-resize`，100 份文件逐一核对 SHA-256。该目录下的 `artifacts/probes/library-cover-resize-baseline` 和 `library-cover-resize-after` 对应换列测试，`library-edges-check` 含后续边缘诊断。统一验收见[批次 257](docs/待交付批次.md#257-媒体库封面拖窗换行2026-12-11已合入本地-master待统一验收)。
+- 主树合并内容按 Release 构建 Shell（x64）和主测试工程，均为 0 警告、0 错误。使用主树当轮程序集跑 `library-deep-return-fixture` 通过 28/28，`tools/run-regressions.ps1 -Suite Momoka.LibraryHeaderTests,Momoka.PageContractTests` 分别通过 23/23、497/497。日志在归档目录的 `master-shell-release.log`、`master-tests-release.log`、`master-library-deep-return.log` 和 `master-page-checks/`。合并后实窗探针留待统一验收。
+
 ## 2026-12-11 侧栏媒体库先淡入再加载（批次 256）
 
 - 工作树 `293a/Momoka`，分支 `codex/sidebar-library-motion`。侧栏动效提交 `245adb4` 已合入本地 `master`。侧栏选择影视库或音乐库时，目标页交给 Frame 即启动淡入。首帧之后才补列表，快速换库会取消旧页读取。
