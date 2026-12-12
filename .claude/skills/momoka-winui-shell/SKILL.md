@@ -15,10 +15,10 @@ For module or cross-layer reviews, start with the relevant sections of [架构�
 2. Classify the change before opening external sources. A new control type, a new gesture/drag/popup/navigation pattern, or replication of third-party UI **requires** the applicable Learn guidance. WinUI Gallery source is a reference only, not the standard (user decision 2026-12-01): consult it when it helps, and keep no Gallery route record. Text, spacing, color values, reuse of existing project controls/styles/wrappers, and bug fixes that do not change the interaction model follow current project patterns and the references below. Platform-conflict confirmation is never exempt.
 3. When a Gallery sample helps, read its XAML, code-behind and called resources/helpers as one working route, not a template to copy. Take what fits Momoka's resources, text styles, bindings, focus, automation and lifetime/cancellation ownership, and check the sample's SDK version against Momoka before relying on an API it uses. Comments need no Gallery commit or path unless code is actually copied; then record the source and license under [参考与复刻先读源码](../../../docs/rules/架构与代码规范.md#参考与复刻先读源码). Use [source evidence](references/gallery-source-map.md) to distinguish design recommendations, supported options and technical limits.
 4. When a conflict triggers [界面材质与平台冲突确认](../../../docs/rules/架构与代码规范.md#界面材质与平台冲突确认), finish the read-only comparison and present the actual tradeoff before implementation. A general request to modernize does not approve a new deviation or the reversal of an existing product choice.
-5. Make the smallest coherent change with its behavioral tests. Preserve Attach/identity/cancellation ownership, stable collections, input semantics and settings migrations. Avoid mechanical replacement just to increase the count of native APIs.
-6. Select verification from CLAUDE and [momoka-verification](../momoka-verification/SKILL.md). Source presence and unit tests do not establish material pixels, focus, native windowing or rendered virtualization.
+5. Preserve Attach/identity/cancellation ownership, stable collections, input semantics and settings migrations. Avoid mechanical replacement just to increase the count of native APIs.
+6. Use [momoka-verification](../momoka-verification/SKILL.md) to choose evidence; source presence and unit tests do not establish material pixels, focus, native windowing or rendered virtualization.
 
-For a new control base style, a key resolved across resource dictionaries, or a dictionary load-order change, trace the actual application/page/theme resource scope rather than assuming a key in SDK generic.xaml is public. Follow [the high-risk XAML minimum-load rule](../../../docs/rules/验证与交付.md#四道闸门与日常交付) before the experience publish: instantiate the affected page/dialog and apply its template in anonymous isolation through an existing targeted entry. Compilation or text contracts do not establish resource lookup. Full theme, visual and input acceptance remains governed by unified delivery.
+For a new control style, resource key or dictionary load-order change, verify lookup in the affected application/page/theme scope. The [high-risk XAML check](../../../docs/rules/验证与交付.md#四道闸门与日常交付) uses an anonymous load of the affected production page/dialog and applies its template; compilation alone does not establish resource lookup.
 
 ## Read by task
 
@@ -44,11 +44,11 @@ For a new control base style, a key resolved across resource dictionaries, or a 
 
 ## Capability-dependent visibility
 
-Read the [implementation and failure cases](references/xaml-pitfalls.md#capability-dependent-visibility), then the [runtime validation](../momoka-verification/SKILL.md#capability-dependent-visibility). Product policy and exceptions are in CLAUDE; preserve command-side guards as well as UI hiding.
+Read the [implementation and failure cases](references/xaml-pitfalls.md#capability-dependent-visibility) and [runtime validation](../momoka-verification/SKILL.md#capability-dependent-visibility).
 
 ## Dialogs close on outside click
 
-This is an existing Momoka requirement, not a claim about default ContentDialog behavior. Read [overlay ownership, cancellation and lifecycle details](references/xaml-pitfalls.md#dialogs-close-on-outside-click). Changing this behavior requires the policy decision first; retaining it does not authorize additional custom modal behavior.
+Outside-click dismissal is an existing product behavior. Read [overlay ownership and lifecycle details](references/xaml-pitfalls.md#dialogs-close-on-outside-click) before changing it; preserving it does not authorize additional custom modal behavior.
 
 ## Themes and material ownership
 

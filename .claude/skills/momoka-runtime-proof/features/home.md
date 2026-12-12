@@ -10,15 +10,7 @@
 
 ## Driving it with prove.ps1
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario home
-```
-
-不带展示开关，就是一次普通启动：只读、不写服务器。要拍浮层排版：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario menu
-```
+使用 `home` 场景；普通启动只读且不写服务器。需展示菜单浮层时改用 `menu` 场景。
 
 ## Gotchas
 

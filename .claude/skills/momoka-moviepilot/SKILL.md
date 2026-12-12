@@ -119,4 +119,4 @@ description: "Develop, review and verify Momoka's MoviePilot integration: availa
 
 ## 交付
 
-按 [验证与交付的改动分级表](../../../docs/rules/验证与交付.md#四道闸门与日常交付) 选择本轮验证与交付要求，具体命令见 [开发与验证](../../../docs/开发与验证.md)；订阅与入库功能的对外说明在 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)。报告实测、未覆盖与失败项；不把历史失败当成通过，不用改基线消除未经解决的红项。项目规则和入口从源码获取，避免在技能里固化当前版本号、测试数、真实账号或某次媒体路径。
+订阅与入库功能的对外说明见 [MoviePilot订阅](../../../docs/MoviePilot订阅.md)。

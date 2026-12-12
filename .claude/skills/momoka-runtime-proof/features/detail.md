@@ -10,16 +10,11 @@
 
 ## Driving it with prove.ps1
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario detail
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario episode
-```
-
-`--show-detail` 点的是**第一张海报**，`--show-episode` 再往里点一张卡。这两个开关只导航、不起播。
+使用 `detail` 或 `episode` 场景。`--show-detail` 打开第一张海报，`--show-episode` 再进入其中一集；两者只导航、不起播。
 
 ## Gotchas
 
 - **拍到的片不是你要验的那部**。第一张海报取决于库的排序，「详情页排版对了」不等于「这部片的元数据对了」。验具体片子要另找入口（探针用匿名假片）。
 - `episode` 场景依赖第一张海报是剧；第一张是电影时会停在电影页，看 `manifest.json` 的 `windowTitle` 与截图自己判断。
 - 这一页最容易报「闪一下」「错位」：那类问题靠动画探针与元素树渲染帧，实屏单帧看不出来。
-- 起播、跳过按钮、字幕渲染不在本场景；见 [播放](playback.md) 与 [momoka-verification](../../momoka-verification/SKILL.md)。
+- 起播、跳过按钮和字幕渲染见[播放](playback.md)及 [momoka-verification](../../momoka-verification/SKILL.md)。

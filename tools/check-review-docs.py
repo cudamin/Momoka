@@ -81,7 +81,6 @@ def check(root: Path) -> dict[str, bool]:
     reference_text = texts[REFERENCE]
     reference_links = re.findall(r"\]\(([^)]+)\)", reference_text)
     readme_en_features, _, readme_en_history = texts[README_EN].partition("## Development and verification")
-    audio_skill = texts[AUDIO_SKILL]
     plex_cn = next((line for line in cn.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     plex_en = next((line for line in en.splitlines() if "https://plex.tv/api/v2/users/signin" in line), "")
     return {
@@ -113,9 +112,9 @@ def check(root: Path) -> dict[str, bool]:
         and "local file organization and its associated media libraries" in readme_en_history
         and f"]({LOCAL_MEDIA_NOTES})" in readme_en_history
         and "主树移除本机整理及关联本地媒体库" in texts[LOCAL_MEDIA_NOTES],
-        "R13-004": all(f"{name} = {value}" in audio_skill and f"const int {name} = {value};" in texts[AUDIO_SETTINGS]
-                        for name, value in (("MaxVolume", 130), ("MusicVolumeMaximum", 100)))
-        and "显式下发" in audio_skill and "`volume-max`" in audio_skill
+        "R13-004": all(
+            re.search(rf"public const int {name}\s*=\s*{value};", texts[AUDIO_SETTINGS])
+            for name, value in (("MaxVolume", 130), ("MusicVolumeMaximum", 100)))
         and re.search(r"\bMpvOutputOptions\.BuildAudio\(\s*settings\.Audio, audioDevice, AudioSettings\.MusicVolumeMaximum\)",
                       texts[PLAYBACK_PLANNER]) is not None
         and 'Add(options, "volume-max", ceiling.' in texts[MPV_OPTIONS],

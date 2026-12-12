@@ -66,7 +66,9 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.README_EN, f"]({docs.LOCAL_MEDIA_NOTES})", "](docs/missing.md)", "R13-001")
 
     def test_music_limit_matches_playback_chain(self):
-        self.mutate(docs.AUDIO_SKILL, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
+        self.mutate(docs.AUDIO_SETTINGS, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
+        self.mutate(docs.PLAYBACK_PLANNER, "AudioSettings.MusicVolumeMaximum", "AudioSettings.MaxVolume", "R13-004")
+        self.mutate(docs.MPV_OPTIONS, '"volume-max"', '"volume-ceiling"', "R13-004")
 
     def test_external_data_disclosure(self):
         self.mutate("PRIVACY.md", "Translation", "REDACTED", "R18-001")
