@@ -5855,6 +5855,22 @@ internal static class PlaybackTests
             Assert.Equal(0, PlayerMenuFit.MaxHeight(4, 720));
             Assert.True(double.IsPositiveInfinity(PlayerMenuFit.MaxHeight(double.NaN, double.NaN)));
         });
+
+        // 2026-12-12 用户报「字幕栏偶发功能显示不全」「刚才还没有这些选项的，现有了」：第一次右键那一版是
+        // 在没有读数的情况下建的（每个带 ${property} 的行都被筛掉），而原判据「子菜单展开就不重建」把它钉
+        // 在屏上直到菜单关掉。判据本身在 Core，摆矩阵。
+        Test("右键菜单重建：冷建的那一版即使子菜单已展开也要重建", () =>
+        {
+            // 行集变了：读数回来后该重建。
+            Assert.True(PlayerMenuRefresh.ShouldRebuild(sameRows: false, submenuExpanded: false, builtWithoutReadings: false));
+            // 行集没变：不必重建，哪怕它当初是冷建的 —— 没有行要补。
+            Assert.False(PlayerMenuRefresh.ShouldRebuild(sameRows: true, submenuExpanded: false, builtWithoutReadings: true));
+            Assert.False(PlayerMenuRefresh.ShouldRebuild(sameRows: true, submenuExpanded: true, builtWithoutReadings: true));
+            // 子菜单展开着，但那一版是热建（读数在）：照旧不拆，那是这条守卫的本意。
+            Assert.False(PlayerMenuRefresh.ShouldRebuild(sameRows: false, submenuExpanded: true, builtWithoutReadings: false));
+            // 同一条件下冷建的必须重建：不重建就一直是那版少行的字幕栏。
+            Assert.True(PlayerMenuRefresh.ShouldRebuild(sameRows: false, submenuExpanded: true, builtWithoutReadings: true));
+        });
     }
 
     // ---- 国漫标记已看 --------------------------------------------------------------

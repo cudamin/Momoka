@@ -9,6 +9,13 @@ public sealed partial class PlayerViewModel
 {
     private IReadOnlyDictionary<string, string?> _menuReadings = new Dictionary<string, string?>();
 
+    /// <summary>
+    /// 菜单读数缓存里一条都没有。按这个状态建出来的那一版菜单是残的：带 <c>${property}</c> 的行全被
+    /// <c>FilterMenu</c> 筛掉（读不到值），字幕栏就只剩两行宿主入口 —— 见
+    /// <see cref="Momoka.Playback.PlayerMenuRefresh"/>。
+    /// </summary>
+    internal bool MenuReadingsEmpty => _menuReadings.Count == 0;
+
     internal IReadOnlyList<PlayerMenuNode> BuildCurrentMenu(IReadOnlyDictionary<string, string?>? readings = null)
     {
         if (readings is not null) _menuReadings = readings;
@@ -39,6 +46,10 @@ public sealed partial class PlayerViewModel
             };
         if (navigation >= 0 && CanArrangeQueue)
             nodes[navigation] = nodes[navigation] with { Children = [.. nodes[navigation].Children, BuildQueueMenu()] };
+        // 字幕那两行宿主入口（查看当前字幕内容、搜索与下载字幕）挂在「字幕」组尾部。
+        // 2026-12-12 用户令改过一次口：先「删除右键菜单中的字幕栏」，看过独占模式那份完整字幕菜单之后改为
+        // 「搜索与下载字幕不删除，集成模式参考独占模式补全功能」。两行都留着，独占侧读的是同一棵树
+        // （PlayerViewModel.PushPictureMenuAsync），两条管线一改全改。
         var subtitleIndex = nodes.FindIndex(node => node.Label == "字幕");
         if (subtitleIndex >= 0 && (available & PlayerMenuRequirement.TextSubtitle) != 0)
             nodes[subtitleIndex] = nodes[subtitleIndex] with { Children = [.. nodes[subtitleIndex].Children, HostRow("查看当前字幕内容", "subtitle-content")] };

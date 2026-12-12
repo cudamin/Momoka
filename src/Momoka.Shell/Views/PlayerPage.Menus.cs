@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Mpv;
 using Momoka.Playback;
@@ -264,6 +265,15 @@ public sealed partial class PlayerPage
     // 钮、P/N），摘掉不等于删功能。当时版本… 不在截图里，照旧留下；2026-12-11 用户令「去掉播放页面右键
     // 菜单中的 版本 按钮」后它也摘掉了 —— 控制条上那颗版本按钮仍是入口，摘掉不等于删功能。画面目录里的
     // 片段循环是它在集成模式里唯一的入口，也不动。
+    //
+    // 2026-12-12 用户令「删除右键菜单中的字幕栏」，当天看过独占模式那份完整字幕菜单之后改口：「搜索与下载
+    // 字幕不删除，技能模式（集成模式）参考独占模式补全功能」，随后点名要把「偶发功能显示不全」修掉。
+    // 于是整组「字幕」留在目录里，两行宿主动作（查看当前字幕内容、搜索与下载字幕）也照旧挂在它尾部
+    // （见 PlayerViewModel.BuildCurrentMenu）；两条管线读同一棵树，独占侧不需要另改。
+    // 真正要修的是**偶发缺行**：菜单 Opening 里等不了读数，第一次右键建出来的是「一条读数都没有」的那一版
+    // —— 每个带 ${property} 的行都被筛掉，字幕栏只剩两行宿主入口；而原判据「子菜单展开就不重建」会让这一版
+    // 一直挂到菜单关掉。判据搬到 Core 的 PlayerMenuRefresh（冷建的那一版即使子菜单展开也重建），开播/换片
+    // 时还会先预热一次读数（见 WarmPictureReadingsAsync）。
 
     /// <summary>
     /// 更多: the rows that have no other entrance. Built on every open rather than kept in XAML, because
@@ -434,10 +444,33 @@ public sealed partial class PlayerPage
     private int _pictureOpenRequest;
     private IReadOnlyList<PlayerMenuNode> _pictureNodes = [];
 
+    /// <summary>
+    /// 屏上这一版菜单是不是在「一条读数都没有」的状态下建的。冷建的那一版里，每个带 <c>${property}</c>
+    /// 的行都被筛掉了（字幕栏只剩两行宿主入口），读数回来时必须给它一次重建的机会 —— 哪怕用户已经钻进
+    /// 子菜单（<see cref="PlayerMenuRefresh.ShouldRebuild"/>）。每次 <see cref="RebuildPictureMenu"/> 现算。
+    /// </summary>
+    private bool _pictureBuiltCold;
+
     private void OnPictureMenuOpening(object sender, object e)
     {
         RebuildPictureMenu();
         _ = RefreshPictureChecksAsync();
+    }
+
+    /// <summary>
+    /// 开播、换片之后先把菜单读数读一遍存进缓存。
+    /// <para>
+    /// <see cref="PlayerViewModel"/> 每换一场演出都会把读数清空，而菜单 <c>Opening</c> 里等不了 IPC 那一趟
+    /// 往返 —— 不预热的话，这一场第一次右键建出来的就是「一条读数都没有」的那一版（每个带
+    /// <c>${property}</c> 的行都被筛掉），也就是 2026-12-12 用户报的「字幕栏偶发功能显示不全」
+    /// （见 <see cref="PlayerMenuRefresh"/>）。读不到就算了：菜单退化成「能建多少建多少」，下一次打开再读。
+    /// </para>
+    /// </summary>
+    private async Task WarmPictureReadingsAsync()
+    {
+        if (!Attached) return;
+        try { await ViewModel.ReadMenuChecksAsync().ConfigureAwait(true); }
+        catch (Exception error) { Log.Warn(Category, "菜单读数预热失败，这一场第一次右键可能缺行：" + error.Message); }
     }
 
     private void RebuildPictureMenu()
@@ -446,6 +479,7 @@ public sealed partial class PlayerPage
         _pictureChecks.Clear();
         _pictureShortcuts.Clear();
         _pictureNodes = ViewModel.BuildCurrentMenu();
+        _pictureBuiltCold = ViewModel.MenuReadingsEmpty;
         foreach (var item in BuildMenuItems(_pictureNodes)) PictureMenu.Items.Add(item);
         if (PictureMenu.Items.Count > 0) PictureMenu.Items.Add(new MenuFlyoutSeparator());
         var more = new MenuFlyout { Placement = FlyoutPlacementMode.Top };
@@ -498,7 +532,16 @@ public sealed partial class PlayerPage
         // A slow IPC read must not tear down the submenu a person has already opened.
         var expanded = XamlRoot is not null && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(XamlRoot)
             .Count(popup => popup.Child is MenuFlyoutPresenter) > 1;
-        if (!same && !expanded) RebuildPictureMenu();
+        // 冷建的那一版必须重建：一条读数都没有时，每个带 ${property} 的行都被筛掉了，字幕栏只剩两行宿主
+        // 入口 —— 2026-12-12 用户报「字幕栏偶发功能显示不全」「刚才还没有这些选项的，现有了」。判据在
+        // Core（PlayerMenuRefresh），这里只交事实：行集变了没有、子菜单开着没有、这一版是不是冷建的。
+        if (PlayerMenuRefresh.ShouldRebuild(same, expanded, _pictureBuiltCold))
+        {
+            // 冷建那一版重建时留一行日志：用户复现「偶发缺行」时，这一行能证明补丁真的接上了（行数从少变多）。
+            if (_pictureBuiltCold)
+                Log.Info(Category, $"右键菜单按读数重建（冷建 {_pictureNodes.Count} 行 → {desired.Count} 行）");
+            RebuildPictureMenu();
+        }
 
         foreach (var (item, node) in _pictureChecks)
             SetChecked(item, node.IsCheckedBy(values));

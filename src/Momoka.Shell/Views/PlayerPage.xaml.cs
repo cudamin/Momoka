@@ -906,6 +906,10 @@ public sealed partial class PlayerPage : UserControl
         // Whatever the last file's pause state was, this one has not been paused by anybody yet.
         _paused = null;
 
+        // 读数缓存刚被换片清空：先把右键菜单要的那几条读回来，这一场第一次右键才不是少行的那一版
+        // （2026-12-12「字幕栏偶发功能显示不全」，见 PlayerMenuRefresh）。
+        _ = WarmPictureReadingsAsync();
+
         // 初次进场已处理自动全屏；这里仍覆盖换集与后端改变画面归属的情况。
         if (!ViewModel.PictureInHostWindow)
         {
