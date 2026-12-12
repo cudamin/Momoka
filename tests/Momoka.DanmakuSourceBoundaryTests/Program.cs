@@ -583,7 +583,8 @@ internal sealed class PanelEndpoint
     internal bool DanmakuShown => true;
     internal bool DanmakuAvailable => true;
     internal bool DanmakuSearchIsMovie { get; set; }
-    internal string DanmakuSearchAirDate { get; set; } = "";
+    internal string EntryAirDate { get; set; } = "";
+    internal Task<string> DanmakuEntryAirDateAsync() => Task.FromResult(EntryAirDate);
     internal IReadOnlyList<DanmakuSourceOption> Sources { get; set; } = [new("弹弹play", DanmakuSource.DandanPlay)];
     internal IReadOnlyList<DanmakuSourceOption> DanmakuSearchSources() => Sources;
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
@@ -632,7 +633,8 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     private SearchPane _dandanPane => _dandanPaneInstance ??= new(DanmakuSource.DandanPlay, _dandanResults,
         Results, SearchButton, TitleBox, EpisodeBox, MatchModeBox, TmdbIdBox, TmdbRow, null, null);
     private SearchPane _customPane => _customPaneInstance ??= new(DanmakuSource.DanmuApi, _customResults,
-        CustomResults, CustomSearchButton, CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox, DateBox);
+        CustomResults, CustomSearchButton, CustomTitleBox, CustomEpisodeBox, null, null, null, SeasonBox,
+        new DateFields(DateYearBox, DateMonthBox, DateDayBox));
     private bool _closed = false;
     private bool _selectionSync = false;
     private IReadOnlyList<DanmakuSource> _searchSources = [];
@@ -648,9 +650,12 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
         CustomResults = new() { Visibility = Visibility.Collapsed };
     private readonly TextBox TitleBox = new(), EpisodeBox = new() { Text = "" },
         CustomTitleBox = new(), CustomEpisodeBox = new() { Text = "" },
-        SeasonBox = new() { Text = "" }, DateBox = new() { Text = "" },
+        SeasonBox = new() { Text = "" }, DateYearBox = new() { Text = "" },
+        DateMonthBox = new() { Text = "" }, DateDayBox = new() { Text = "" },
         TmdbIdBox = new() { Text = "" };
     private readonly ComboBox MatchModeBox = new();
+    private readonly Button AutoFillDateButton = new() { Content = "自动填充" };
+    private readonly TextBlock DateHint = new() { Visibility = Visibility.Collapsed };
     private readonly Grid SeasonDateRow = new(), TmdbRow = new();
     private readonly Control SessionMessage = new(), SearchHeadingRow = new(),
         DandanSearchSection = new(), CustomSearchSection = new();
@@ -679,7 +684,7 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
         ? SeasonDateRow.Visibility
         : Visibility.Collapsed;
     internal Visibility SeasonVisibility => SeasonBox.Visibility;
-    internal Visibility DateVisibility => DateBox.Visibility;
+    internal Visibility DateVisibility => DateYearBox.Visibility;
     internal Visibility TmdbVisibility => TmdbRow.Visibility;
     internal Visibility TitleVisibility => TitleBox.Visibility;
     internal Visibility CustomTitleVisibility => CustomTitleBox.Visibility;
@@ -692,7 +697,14 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     internal void SetTmdbFields(string text) => TmdbIdBox.Text = text;
     internal void SetEpisode(string text) => EpisodeBox.Text = text;
     internal void SetCustomFields(string title, string episode) { CustomTitleBox.Text = title; CustomEpisodeBox.Text = episode; }
-    internal void SetSearchFields(string season, string airDate) { SeasonBox.Text = season; DateBox.Text = airDate; }
+    internal void SetSearchFields(string season, string airDate)
+    {
+        SeasonBox.Text = season;
+        var parts = airDate.Split('-');
+        DateYearBox.Text = parts[0];
+        DateMonthBox.Text = parts.Length > 1 ? parts[1] : "";
+        DateDayBox.Text = parts.Length > 2 ? parts[2] : "";
+    }
     internal void SelectMatchMode(bool byTmdb) { MatchModeBox.SelectedIndex = byTmdb ? 1 : 0; OnMatchModeChanged(this, new()); }
     internal void StartSearch() => OnSearch(SearchButton, new());
     internal void StartCustomSearch() => OnSearch(CustomSearchButton, new());

@@ -341,6 +341,22 @@ internal static class DanmakuTests
             Assert.Null(DandanPlayMatching.EpisodeNumber(item));
         });
 
+        Test("弹幕：官方连载按篇章拆行时，唯一写出当前集号的篇章可自动选中", () =>
+        {
+            var item = new EmbyItem { Type = EmbyItemType.Episode, SeriesName = "凡人修仙传", Name = "第204集", IndexNumber = 204, ParentIndexNumber = 1 };
+            var arc = new DandanPlayEpisode(200980028, "凡人修仙传 慕兰之战", "第204话");
+            Assert.Equal(arc, DandanPlayMatching.UniqueMatch(item, [arc]));
+            // 两个篇章同集号、集号写错、没写集号或另起季号的候选都不接受。
+            Assert.Null(DandanPlayMatching.UniqueMatch(item,
+                [arc, arc with { EpisodeId = 200980029, AnimeTitle = "凡人修仙传 星海飞驰篇" }]));
+            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { EpisodeTitle = "第203话" }]));
+            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { EpisodeTitle = "慕兰之战28" }]));
+            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { AnimeTitle = "凡人修仙传 第三季" }]));
+            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc with { AnimeTitle = "另一个作品 慕兰之战" }]));
+            item.ParentIndexNumber = 2;
+            Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc]));
+        });
+
         Test("弹幕：续季标记识别中文、英文与序数写法", () =>
         {
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 第二季"));
@@ -706,9 +722,15 @@ internal static class DanmakuTests
             Assert.Contains("候选年份优先取作品标题括号内的年份", skill);
             Assert.Contains("季条目正式标题可确认未写季号的续季候选", skill);
             Assert.Contains("候选显式写出错误季号时必须拒绝", skill);
+            Assert.Contains("年、月、日三格", skill);
+            Assert.Contains("自动填充", skill);
+            Assert.Contains("`autofill` 只写入三格草稿", skill);
+            Assert.Contains("只写日志，不弹通知", skill);
 
             var featureDocs = File.ReadAllText(Path.Combine(root, "docs", "弹幕与快捷键.md"));
             Assert.True(featureDocs.Contains("候选明确写了错误季号时仍会拒绝", StringComparison.Ordinal));
+            Assert.Contains("年、月、日三格", featureDocs);
+            Assert.Contains("自动填充", featureDocs);
             Assert.Contains("全剧目录", featureDocs);
             Assert.Contains("连续编号第 55 集", featureDocs);
             Assert.Contains("普通视频、音乐视频、预告片与音频", featureDocs);

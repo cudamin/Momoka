@@ -52,7 +52,7 @@ public sealed partial class PlayerViewModel
     private int _danmakuCandidatesVersion;
     private DanmakuSourceMode _danmakuSourceMode;
     private bool _danmakuAutoMatch;
-    /// <summary>剧 + 季 → 季条目自己的片名与首播日期；续作换名、续季首播都靠它。</summary>
+    /// <summary>剧 + 季 → 季条目自己的片名与首播日期；续作换名、续季首播和自动填充都靠它。</summary>
     private readonly Dictionary<string, (string? Title, string? Premiere)> _danmakuSeasons = [];
 
     [ObservableProperty]
@@ -83,17 +83,19 @@ public sealed partial class PlayerViewModel
         : null;
 
     /// <summary>
-    /// danmu_api 的首播日期初值：电影取自身，单集取所属剧。续季的首播不是剧的首播 —— 季条目有日期就用它，
-    /// 季条目没有日期就留空（青之箱第 2 季），别拿上一季的日期去筛这一季；没有季条目信息才退回剧的日期。
+    /// 「自动填充」按钮的取值：电影取自身首播，单集取所属季（续季）或所属剧的首播；
+    /// 续季没有季首播时留空，不拿上一季的日期去筛这一季。只在用户点按钮时调用，不参与自动匹配。
     /// </summary>
-    internal string DanmakuSearchAirDate => DanmakuSearchAirDateText(_nowPlaying);
-
-    private string DanmakuSearchAirDateText(EmbyItem? item)
+    internal async Task<string> DanmakuEntryAirDateAsync()
     {
-        if (item is null) return "";
+        if (!DanmakuAvailable || _nowPlaying is not { } item) return "";
         if (item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1
-            && DanmakuSeasonKey(item) is { } key && _danmakuSeasons.TryGetValue(key, out var season))
+            && !string.IsNullOrWhiteSpace(item.SeriesId))
+        {
+            var season = await DanmakuSeasonAsync(_session.Capture(item), item.SeriesId,
+                item.ParentIndexNumber.Value, _lifetime.Token).ConfigureAwait(true);
             return season.Premiere ?? "";
+        }
         var work = item.Type == EmbyItemType.Episode && _parent is { Type: EmbyItemType.Series } parent
             && string.Equals(item.SeriesId, parent.Id, StringComparison.Ordinal)
                 ? parent : item;
@@ -110,6 +112,7 @@ public sealed partial class PlayerViewModel
         }
         return "";
     }
+
     internal DanmakuSettings DanmakuPreferences => Settings.Danmaku;
     internal IReadOnlyList<DandanPlayEpisode> DanmakuCandidates => _danmakuCandidates;
     internal DanmakuSource DanmakuCandidatesSource => _danmakuCandidatesSource;
@@ -463,6 +466,9 @@ public sealed partial class PlayerViewModel
             var dandanHasMore = false;
             var dandanCandidates = 0;
             var retryByTitle = true;
+            // 诊断日志逐通道留下候选明细；面板提示仍只说最主要的失败原因。
+            var dandanTrace = new List<string>(3);
+            var customTrace = new List<string>(3);
             DandanPlayEpisode? dandanMatch = null;
             if (dandanReady)
             {
@@ -476,6 +482,7 @@ public sealed partial class PlayerViewModel
                     {
                         dandanHasMore = byTmdb.HasMore;
                         dandanCandidates = byTmdb.Episodes.Count;
+                        dandanTrace.Add(CandidateDigest("TMDB 通道", byTmdb.Episodes, byTmdb.HasMore));
                         dandanMatch = DandanPlayMatching.UniqueTmdbMatch(item, byTmdb.Episodes, byTmdb.HasMore,
                             facts.SeasonTitle, seriesTitle: facts.SeriesTitle);
                     }
@@ -483,6 +490,7 @@ public sealed partial class PlayerViewModel
                     {
                         // 编号通道的失败保留下来给日志；片名通道成功时状态不引用它，免得把已回退的通道说成失败。
                         dandanTmdbError = tmdbError;
+                        dandanTrace.Add("TMDB 通道出错：" + tmdbError);
                         // 限流、鉴权、超时和网络失败换标题再搜只会再耗一次配额或等待，只有其它错误才值得换通道。
                         retryByTitle = tmdbKind == DandanPlayErrorKind.Other;
                     }
@@ -498,11 +506,16 @@ public sealed partial class PlayerViewModel
                     {
                         dandanHasMore |= byTitle.HasMore;
                         dandanCandidates += byTitle.Episodes.Count;
+                        dandanTrace.Add(CandidateDigest("片名通道", byTitle.Episodes, byTitle.HasMore));
                         dandanMatch = DandanPlayMatching.UniqueMatch(item, byTitle.Episodes, byTitle.HasMore,
                             facts.SeriesTitle, facts.SeasonTitle);
                         dandanError = "";
                     }
-                    else dandanError = titleError;
+                    else
+                    {
+                        dandanError = titleError;
+                        dandanTrace.Add("片名通道出错：" + titleError);
+                    }
                 }
 
                 // 弹弹play 的集数筛选按自己的分季编号搜索。全剧连续编号可能只写在剧集标题里。
@@ -515,15 +528,18 @@ public sealed partial class PlayerViewModel
                         DanmakuSource.DandanPlay, token, facts.Tmdb).ConfigureAwait(true);
                     if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
                     dandanHasMore = catalog.HasMore;
+                    if (catalogError.Length == 0) dandanTrace.Add(CandidateDigest("目录通道", catalog.Episodes, catalog.HasMore));
                     if (facts.Tmdb is not null)
                     {
                         dandanTmdbError = catalogError;
+                        if (catalogError.Length > 0) dandanTrace.Add("目录通道出错：" + catalogError);
                         dandanMatch = DandanPlayMatching.UniqueTmdbMatch(item, catalog.Episodes, catalog.HasMore,
                             facts.SeasonTitle, requireExplicitNumber: true, seriesTitle: facts.SeriesTitle);
                     }
                     else
                     {
                         dandanError = catalogError;
+                        if (catalogError.Length > 0) dandanTrace.Add("目录通道出错：" + catalogError);
                         dandanMatch = DandanPlayMatching.UniqueMatch(item, catalog.Episodes, catalog.HasMore,
                             facts.SeriesTitle, facts.SeasonTitle, requireExplicitNumber: true);
                     }
@@ -544,14 +560,16 @@ public sealed partial class PlayerViewModel
                     if (!IsCurrentPlayback(context) || request != _danmakuSearchRequest || !DanmakuAvailable) return;
                     var (confirmed, _) = DanmakuMatchRules.ConfirmCandidates(item, matched.Episodes, facts.Year,
                         facts.SeriesTitle, facts.SeasonTitle, filenameMatch: true);
+                    customTrace.Add(CandidateDigest("文件名通道", matched.Episodes, matched.HasMore));
                     if (!matched.HasMore) customMatch = confirmed.FirstOrDefault();
 
                     // 按作品复核没有确认的文件名结果以及续季。搜索发现歧义时不再借用文件名结果。
                     if (title.Trim().Length is >= 2 and <= 120 && (customMatch is null
                         || item.Type == EmbyItemType.Episode && item.ParentIndexNumber is > 1))
                     {
-                        var (alternative, error, unconfirmedCandidates) = await SearchDanmuApiCandidateAsync(item, title, episode, facts,
+                        var (alternative, error, unconfirmedCandidates, trace) = await SearchDanmuApiCandidateAsync(item, title, episode, facts,
                             searchCatalog: customMatch is null, token).ConfigureAwait(true);
+                        customTrace.Add(trace);
                         if (alternative is not null || unconfirmedCandidates) customMatch = alternative;
                         if (customMatch is null) customError = error;
                     }
@@ -570,8 +588,16 @@ public sealed partial class PlayerViewModel
             selections.AddRange(kept);
             if (dandanMatch is not null) selections.Add((DanmakuSource.DandanPlay, dandanMatch));
             if (customMatch is not null) selections.Add((DanmakuSource.DanmuApi, customMatch));
+            var subject = $"模式 {DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source)}，条目「{item.Name}」"
+                + $"搜索「{title}」季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"} "
+                + $"集 {episode ?? "无"} TMDB {facts.Tmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "无"}";
+            // 匹配成功也留日志：自动选错集时，日志里的作品名、剧集标题与编号是唯一可核对的依据。
             if (selections.Count > 0)
             {
+                Log.Info("danmaku", $"弹幕自动匹配成功：{subject}；采用 "
+                    + string.Join("；", selections.Select(selection =>
+                        $"{DanmakuSourceRules.SourceName(selection.Source)} {EpisodeDigest(selection.Episode)}"))
+                    + ChannelTrace(dandanTrace, customTrace));
                 var owner = BeginDanmakuLoad();
                 var load = await LoadSourcesAsync(selections, owner).ConfigureAwait(true);
                 if (!IsCurrentDanmakuFallback(owner)) return;
@@ -603,8 +629,6 @@ public sealed partial class PlayerViewModel
             else if (dandanHasMore) notes.Add("搜索结果过多，请输入更完整的片名或指定集数后重试。");
             else if (dandanCandidates > 0) notes.Add("弹弹play 有多个可能的结果，请手动搜索并选择对应剧集。");
             if (customError.Length > 0) notes.Add(customError);
-            DanmakuStatus = notes.Count > 0 ? string.Join("；", notes) : "没有找到对应剧集，请尝试其他片名或留空集数。";
-
             // 日志逐通道留下实际环节（编号通道、片名通道、自部署匹配与保留选择），提示只说最主要的失败原因。
             var dandanReasons = new List<string>(4);
             if (!dandanReady) dandanReasons.Add("未包含或未就绪");
@@ -623,11 +647,18 @@ public sealed partial class PlayerViewModel
             var customReasons = new List<string>(2);
             if (!customReady) customReasons.Add("未包含或未就绪");
             else customReasons.Add(customError.Length > 0 ? customError : "没有匹配");
-            Log.Warn("danmaku", $"弹幕自动匹配失败：模式 {DanmakuSourceRules.ModeLabel(Settings.Danmaku.Source)}，"
-                + $"条目「{item.Name}」搜索「{title}」季 {item.ParentIndexNumber?.ToString(CultureInfo.InvariantCulture) ?? "无"} "
-                + $"集 {episode ?? "无"} TMDB {facts.Tmdb?.Id.ToString(CultureInfo.InvariantCulture) ?? "无"}；"
+            Log.Warn("danmaku", $"弹幕自动匹配失败：{subject}；"
                 + $"弹弹play：{string.Join("，", dandanReasons)}；danmu_api：{string.Join("，", customReasons)}；"
-                + $"已保留 {kept.Count} 项");
+                + $"已保留 {kept.Count} 项" + ChannelTrace(dandanTrace, customTrace));
+            // 弹弹play 单源检索成功但没有匹配（含候选不唯一）是常态：日志留一笔即可，
+            // 不弹通知、也不留失败提示；接口出错或结果过多仍按失败提示。
+            if (!customReady && dandanReady && officialError.Length == 0
+                && dandanTmdbError.Length == 0 && dandanError.Length == 0 && !dandanHasMore)
+            {
+                DanmakuStatus = DefaultDanmakuStatus;
+                return;
+            }
+            DanmakuStatus = notes.Count > 0 ? string.Join("；", notes) : "没有找到对应剧集，请尝试其他片名或留空集数。";
             // 提示里只点名实际参与的来源；合并模式下 danmu_api 未配置时不要把没发过请求的它写成失败。
             var tried = new List<string>(2);
             if (dandanReady) tried.Add("弹弹play");
@@ -649,28 +680,51 @@ public sealed partial class PlayerViewModel
         catch (OperationCanceledException) { }
     }
 
+    /// <summary>日志里的通道与候选摘要：成功时说明采用了哪一行，失败时给出被拒候选的编号和标题。</summary>
+    private static string ChannelTrace(List<string> dandan, List<string> custom)
+    {
+        var parts = new List<string>(2);
+        if (dandan.Count > 0) parts.Add("弹弹play：" + string.Join("；", dandan));
+        if (custom.Count > 0) parts.Add("danmu_api：" + string.Join("；", custom));
+        return parts.Count > 0 ? "；候选：" + string.Join("｜", parts) : "";
+    }
+
+    /// <summary>候选摘要最多列前 5 行，避免把整页目录写进日志。</summary>
+    private static string CandidateDigest(string channel, IReadOnlyList<DandanPlayEpisode> rows, bool hasMore)
+    {
+        if (rows.Count == 0) return channel + (hasMore ? " 0 个（结果不完整）" : " 0 个");
+        return $"{channel} {rows.Count} 个" + (hasMore ? "（结果不完整）" : "") + "："
+            + string.Join("，", rows.Take(5).Select(EpisodeDigest)) + (rows.Count > 5 ? "…" : "");
+    }
+
+    private static string EpisodeDigest(DandanPlayEpisode episode) =>
+        $"{episode.EpisodeId}「{episode.AnimeTitle}」/「{episode.EpisodeTitle}」";
+
     /// <summary>
     /// 按作品与集号确认候选。服务按季内序号筛空时，从该作品的完整目录核对行内的明确集号。
     /// </summary>
-    private async Task<(DandanPlayEpisode? Match, string Error, bool UnconfirmedCandidates)> SearchDanmuApiCandidateAsync(EmbyItem item,
-        string title, string? episode, (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle, string? SeasonTitle) facts,
+    private async Task<(DandanPlayEpisode? Match, string Error, bool UnconfirmedCandidates, string Trace)> SearchDanmuApiCandidateAsync(
+        EmbyItem item, string title, string? episode,
+        (int? Year, DandanPlayTmdbId? Tmdb, string? SeriesTitle, string? SeasonTitle) facts,
         bool searchCatalog, CancellationToken token)
     {
         var season = item.ParentIndexNumber is > 1 ? item.ParentIndexNumber : null;
         var (matches, error, _) = await SearchSourceAsync(title, episode, season, null, DanmakuSource.DanmuApi, token)
             .ConfigureAwait(true);
+        var trace = CandidateDigest("作品搜索", matches.Episodes, matches.HasMore);
         var confirmation = Confirm(matches);
         if (error.Length == 0 && searchCatalog && episode is not null && !matches.HasMore
             && confirmation.Rows.Count == 0 && !confirmation.Ambiguous)
         {
             (matches, error, _) = await SearchSourceAsync(title, null, season, null, DanmakuSource.DanmuApi, token)
                 .ConfigureAwait(true);
+            trace += "；" + CandidateDigest("目录搜索", matches.Episodes, matches.HasMore);
             confirmation = Confirm(matches);
         }
-        if (error.Length > 0) return (null, error, false);
-        if (matches.HasMore) return (null, "danmu_api 搜索结果不完整，请手动搜索。", true);
-        if (confirmation.Ambiguous) return (null, "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。", true);
-        return (confirmation.Rows.FirstOrDefault(), "", false);
+        if (error.Length > 0) return (null, error, false, trace + "；出错：" + error);
+        if (matches.HasMore) return (null, "danmu_api 搜索结果不完整，请手动搜索。", true, trace);
+        if (confirmation.Ambiguous) return (null, "danmu_api 匹配到的作品或季集无法唯一确认，请手动搜索。", true, trace);
+        return (confirmation.Rows.FirstOrDefault(), "", false, trace);
 
         (IReadOnlyList<DandanPlayEpisode> Rows, bool Ambiguous) Confirm(DandanPlaySearchResult result) =>
             DanmakuMatchRules.ConfirmCandidates(item, result.Episodes, facts.Year, facts.SeriesTitle, facts.SeasonTitle);
@@ -759,7 +813,7 @@ public sealed partial class PlayerViewModel
 
     /// <summary>
     /// 续作经常换一个正式片名：第 2 季叫「青春猪头少年不会梦到圣诞服女郎」，弹幕站的条目用这个名字，
-    /// 季号标记根本不存在。季条目的名字是唯一能对上它的线索，季条目的首播日期则是这一季首播日期的来源；
+    /// 季号标记根本不存在。季条目的名字是唯一能对上它的线索，季条目的首播日期则供「自动填充」使用；
     /// 一次请求就够，读不到只影响这两条通道。
     /// </summary>
     private async Task<(string? Title, string? Premiere)> DanmakuSeasonAsync(EmbySessionScope scope, string seriesId,
@@ -786,16 +840,12 @@ public sealed partial class PlayerViewModel
             }
         }
         catch (OperationCanceledException) { throw; }
-        catch { /* 季条目读不到只影响「续作换名」与续季首播这两条通道，按剧本身的老规则继续。 */ }
+        catch { /* 季条目读不到只影响「续作换名」与自动填充，按剧本身的老规则继续。 */ }
         // 播放器一次会话里换不了几部剧；上限只是防止长期驻留的列表把字典撑大。
         if (_danmakuSeasons.Count >= 64) _danmakuSeasons.Clear();
         _danmakuSeasons[key] = facts;
         return facts;
     }
-
-    private static string? DanmakuSeasonKey(EmbyItem item) => item.Source is { } source
-        && !string.IsNullOrWhiteSpace(item.SeriesId) && item.ParentIndexNumber is { } season
-            ? DanmakuSeasonKey(source.Key, item.SeriesId, season) : null;
 
     private static string DanmakuSeasonKey(string scopeKey, string seriesId, int season) =>
         $"{scopeKey}|{seriesId}|{season}";

@@ -1051,14 +1051,41 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_SeasonBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>danmu_api season; leave blank for all</value>
   </data>
-  <data name="DanmakuPanel_DateBox.Header" xml:space="preserve">
-    <value>First air date</value>
+  <data name="DanmakuPanel_DateYearBox.Header" xml:space="preserve">
+    <value>Air year</value>
   </data>
-  <data name="DanmakuPanel_DateBox.PlaceholderText" xml:space="preserve">
-    <value>YYYY-MM-DD or year</value>
+  <data name="DanmakuPanel_DateYearBox.PlaceholderText" xml:space="preserve">
+    <value>YYYY</value>
   </data>
-  <data name="DanmakuPanel_DateBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>danmu_api first air date, YYYY-MM-DD or year; leave blank for all</value>
+  <data name="DanmakuPanel_DateYearBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api first air year, four digits</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.Header" xml:space="preserve">
+    <value>Month</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.PlaceholderText" xml:space="preserve">
+    <value>MM</value>
+  </data>
+  <data name="DanmakuPanel_DateMonthBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api first air month; may be blank</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.Header" xml:space="preserve">
+    <value>Day</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.PlaceholderText" xml:space="preserve">
+    <value>DD</value>
+  </data>
+  <data name="DanmakuPanel_DateDayBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>danmu_api first air day; may be blank</value>
+  </data>
+  <data name="DanmakuPanel_AutoFillDateButton.Content" xml:space="preserve">
+    <value>Autofill</value>
+  </data>
+  <data name="DanmakuPanel_AutoFillDateButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Autofill the current item's first air date</value>
+  </data>
+  <data name="DanmakuPanel_DateHint.Text" xml:space="preserve">
+    <value>No first air date is available for this item; fill it in manually.</value>
   </data>
   <data name="DanmakuPanel_TmdbIdBox.Header" xml:space="preserve">
     <value>TMDB ID</value>

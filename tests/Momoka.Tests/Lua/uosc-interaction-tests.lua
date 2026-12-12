@@ -1235,6 +1235,9 @@ do
 				local value = panel_state()
 				local panel, item = open_panel(value)
 				activate_panel_row(item, 'danmu_api')
+				assert(item:get_menu('momoka-danmaku-source-1-year'), 'danmu_api missing year cell')
+				assert(item:get_menu('momoka-danmaku-source-1-month'), 'danmu_api missing month cell')
+				assert(item:get_menu('momoka-danmaku-source-1-day'), 'danmu_api missing day cell')
 				activate_panel_row(item, '作品名称')
 				item:search_query_replace('新片名🙂')
 				item:search_submit()
@@ -1242,7 +1245,12 @@ do
 				activate_panel_row(item, '搜索danmu_api')
 				local action = last_panel_action()
 				require_equal(action.action, 'search'); require_equal(action.title, '新片名🙂'); require_equal(action.source, 1)
-				require_equal(action.episode, '1'); require_equal(action.airDate, '2020'); require_equal(action.tmdb, '')
+				require_equal(action.episode, '1'); require_equal(action.airDate, ''); require_equal(action.tmdb, '')
+				-- 首播日期默认留空，点「自动填充」后三格才填入条目日期。
+				activate_panel_row(item, '自动填充首播日期')
+				activate_panel_row(item, '搜索danmu_api')
+				action = last_panel_action()
+				require_equal(action.airDate, '2020')
 				value.open, value.resultId = false, string.rep('b', 32)
 				value.results = {{title = '匿名作品 第 1 集', hint = '第 1 季'}}
 				panel:set_state(utils.format_json(value))
