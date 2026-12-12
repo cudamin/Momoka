@@ -4,11 +4,15 @@ Run: py tools/check-main-tree-policy.py --self-test
 Reads selected repository documents and runs in-memory counterexamples. The checks
 pin decisions and links to their owners and catch specific retired or conflicting
 phrases. They cannot validate arbitrary wording or product behavior.
+It also enforces the structural rules that prose alone used to carry: forbidden
+package kinds and policy or skill mirrors in tool-private directories.
 No application or Git mutations.
 """
 from __future__ import annotations
 
 import argparse
+import os
+import tempfile
 from pathlib import Path
 from posixpath import dirname, relpath
 import re
@@ -21,6 +25,13 @@ RULE_VERIFY = "docs/rules/验证与交付.md"
 RULE_RELEASE = "docs/rules/发布与依赖.md"
 RULE_COLLAB = "docs/rules/协作与文档.md"
 POLICY_FILES = (POLICY, AGENTS, RULE_ARCH, RULE_SECURITY, RULE_VERIFY, RULE_RELEASE, RULE_COLLAB)
+
+PACKAGE_REF = re.compile(r"<PackageReference\b[^>]*>")
+ATTRIBUTE = re.compile(r'(\w+)="([^"]*)"')
+# 工具私有目录不得镜像政策或技能；.claude 是唯一允许放技能的位置。
+MIRRORED_NAMES = ("SKILL.md", "CLAUDE.md", "AGENTS.md")
+ALLOWED_HIDDEN_DIRS = {".claude", ".github", ".git"}
+SKIP_DIRS = {"bin", "obj", "work", "artifacts", "node_modules", ".git", "outputs", "shots"}
 
 DOC = "docs/开发与验证.md"
 SKILL = ".claude/skills/momoka-verification/SKILL.md"
@@ -90,7 +101,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "分层与代码风格": (
             ("禁止 Core 引用 Shell", "框架外运行时", "Windowing 禁止回依赖 Views", "架构专项"),
             ("后端能力矩阵", "显隐、契约测试", "分管线检查", "仅内置独占管线可用", "MpvCustomConfig"),
-            ("文本用 LF 与末尾换行", "PowerShell 脚本带 UTF-8 BOM", "其余文本文件禁带 BOM"),
+            ("ViewModel 行数预算由", "DevelopmentStructureTests", "登记[源码结构]"),
+            ("文本编码与行尾由", "tools/check-diff.ps1", "tools/check-scripts.ps1"),
             ("AgreementsTests", "逐项更新并运行", "BannedSymbols.txt", "NoWarn", "实测现场与失效条件", "async void", "兜底异常"),
         ),
         "异常、并发与数据兼容": (
@@ -209,8 +221,8 @@ DECISIONS: dict[str, dict[str, tuple[tuple[str, ...], ...]]] = {
         "文档查阅与维护": (
             ("对外支持文档", "已实测服务端版本", "未验证范围", "严禁写入私网 IP"),
             ("官网仓库与 Worker", "cudamin/Mmoka-web-cloudflare-", "本仓库不保留", "tests/danmaku-credential.test.mjs"),
-            ("只在", "CLAUDE.md", "AGENTS.md", "跨工具薄路由指引", "禁止复述或另立规则"),
-            ("可复用的结论放回维护入口", "禁止在", ".opencode/", "镜像政策或技能"),
+            ("只在", "CLAUDE.md", "薄路由约束", "同步链接它的手册、技能与受影响检查", "退役旧指令"),
+            ("可复用的结论放回维护入口", "删除重复文档前核对链接", "保留独有的许可、证据及未决事项"),
             ("文档验收", "check-docs.py", "check-main-tree-policy.py --self-test", "check-report-credentials.py", "纯文档不构建应用"),
         ),
     },
@@ -385,6 +397,18 @@ RETIRED_TEST_RULES = (
     "只运行既有测试即可交付",
     "测试失败仍可完成交付",
 )
+# 这些规则已由检查工具或模板接管，正文不再复述。
+RETIRED_ENCODED_RULES = (
+    "文本用 LF 与末尾换行",
+    "PowerShell 脚本带 UTF-8 BOM",
+    "其余文本文件禁带 BOM",
+    "ViewModel 单文件不超过 2000 行",
+)
+RETIRED_MIRROR_RULES = (
+    "跨工具薄路由指引",
+    "禁止复述或另立规则",
+    "禁止在 `.workbuddy/`、`.zcode/`、`.opencode/`",
+)
 RETIRED_UI_RULES = (
     "WinUI 官方优先与偏离确认",
     "Fluent 界面验收",
@@ -408,7 +432,7 @@ FORBIDDEN = {
     AGENTS: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
         ".cc-switch",
     ),
-    RULE_ARCH: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+    RULE_ARCH: RETIRED_TEST_RULES + RETIRED_UI_RULES + RETIRED_ENCODED_RULES + (
         "五套固定深色主题及跟随系统",
         "「更多」菜单中既定的实心弹窗背景",
         "官方指南与 Gallery 源码",
@@ -419,8 +443,10 @@ FORBIDDEN = {
         "文件锁须请用户关闭",
         "既定例外清单",
     ),
-    RULE_RELEASE: RETIRED_TEST_RULES + RETIRED_UI_RULES,
-    RULE_COLLAB: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+    RULE_RELEASE: RETIRED_TEST_RULES + RETIRED_UI_RULES + (
+        "禁止引入预览包或 SonarAnalyzer/SonarQube",
+    ),
+    RULE_COLLAB: RETIRED_TEST_RULES + RETIRED_UI_RULES + RETIRED_MIRROR_RULES + (
         "分支做完只合并",
         "临时分支完成后主动合入主树",
         "分支做完自动合并",
@@ -512,6 +538,41 @@ def decision_blocks(lines: list[str]) -> list[str]:
 
 def slug(heading: str) -> str:
     return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+
+
+def package_references(root: Path) -> list[tuple[Path, str, str]]:
+    """Collect PackageReference Include/Version pairs from this tree's project files."""
+    values: list[tuple[Path, str, str]] = []
+    for current, directories, files in os.walk(root):
+        directories[:] = [name for name in directories
+                          if name not in SKIP_DIRS and not name.startswith("work-")]
+        for name in sorted(files):
+            if not name.endswith((".csproj", ".props")):
+                continue
+            path = Path(current) / name
+            for tag in PACKAGE_REF.findall(path.read_text(encoding="utf-8-sig")):
+                attributes = dict(ATTRIBUTE.findall(tag))
+                values.append((path, attributes.get("Include", ""), attributes.get("Version", "")))
+    return values
+
+
+def validate_sources(root: Path) -> None:
+    """Enforce the structural rules that used to live only in prose."""
+    for path, include, version in package_references(root):
+        relative = path.relative_to(root).as_posix()
+        if "sonar" in include.lower():
+            raise ValueError(f"Sonar analyzer or server is not allowed: {relative}: {include}")
+        if version.startswith("$") or not version:
+            continue
+        if "-" in version:
+            raise ValueError(f"prerelease package is not allowed: {relative}: {include} {version}")
+    for path in sorted(root.iterdir()):
+        if not path.is_dir() or not path.name.startswith(".") or path.name in ALLOWED_HIDDEN_DIRS:
+            continue
+        for mirrored in sorted(path.rglob("*")):
+            if mirrored.is_file() and (mirrored.name in MIRRORED_NAMES or mirrored.suffix == ".mdc"):
+                raise ValueError(f"policy or skill mirrored in a tool-private directory: "
+                                 f"{mirrored.relative_to(root).as_posix()}")
 
 
 def validate(texts: dict[str, str]) -> None:
@@ -610,6 +671,43 @@ def self_test(texts: dict[str, str]) -> int:
         else:
             raise AssertionError(f"invalid policy passed: {name}: {old or new}")
 
+    def source_fixture(build) -> None:
+        nonlocal rejected
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory)
+            (fixture / "src" / "Momoka.Shell").mkdir(parents=True)
+            build(fixture)
+            try:
+                validate_sources(fixture)
+            except ValueError:
+                rejected += 1
+            else:
+                raise AssertionError("structural violation passed the source policy")
+
+    def project(fixture: Path, reference: str) -> None:
+        (fixture / "src" / "Momoka.Shell" / "Momoka.Shell.csproj").write_text(
+            f"<Project>\n  <ItemGroup>\n    {reference}\n  </ItemGroup>\n</Project>\n", encoding="utf-8")
+
+    with tempfile.TemporaryDirectory() as directory:
+        clean = Path(directory)
+        (clean / "src" / "Momoka.Shell").mkdir(parents=True)
+        project(clean, '<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />')
+        (clean / ".workbuddy" / "memory").mkdir(parents=True)
+        (clean / ".workbuddy" / "memory" / "MEMORY.md").write_text("# 记录\n", encoding="utf-8")
+        validate_sources(clean)
+
+    source_fixture(lambda fixture: project(
+        fixture, '<PackageReference Include="CommunityToolkit.Mvvm" Version="8.5.0-preview.1" />'))
+    source_fixture(lambda fixture: project(
+        fixture, '<PackageReference Include="SonarAnalyzer.CSharp" Version="10.0.0" />'))
+
+    def mirrored_skill(fixture: Path) -> None:
+        (fixture / ".opencode" / "skills" / "mirror").mkdir(parents=True)
+        (fixture / ".opencode" / "skills" / "mirror" / "SKILL.md").write_text("---\nname: mirror\n---\n",
+                                                                              encoding="utf-8")
+
+    source_fixture(mirrored_skill)
+
     for policy_file in POLICY_FILES:
         for control in ("\x08", "\x07", "\x09"):
             must_reject(policy_file, "", control, append=True)
@@ -674,7 +772,7 @@ def self_test(texts: dict[str, str]) -> int:
         (POLICY, "未编写、未执行、跳过或失败都阻断交付", "记录失败即可完成交付"),
         (POLICY, "不突破硬性依赖边界", "可突破硬性依赖边界"),
         (RULE_ARCH, "仅内置独占管线可用", "对内置集成与外部后端均可用"),
-        (RULE_ARCH, "其余文本文件禁带 BOM", "其余文本文件需带 BOM"),
+        (RULE_ARCH, "登记[源码结构]", "无需登记源码结构"),
         (RULE_ARCH, "禁止触发保存或确认", "可以触发保存或确认"),
         (RULE_ARCH, "禁止符号链接、联接点等 `ReparsePoint`", "允许符号链接和联接点"),
         (RULE_ARCH, "降级分析器规则、修改 [BannedSymbols.txt](../../tools/BannedSymbols.txt) 或新增 `NoWarn` 须写出实测现场与失效条件，WinUI 事件处理器留用 `async void` 须在处理器内兜底异常",
@@ -714,8 +812,7 @@ def self_test(texts: dict[str, str]) -> int:
         (RULE_RELEASE, "自包含与框架依赖", "只验自包含而跳过框架依赖"),
         (RULE_COLLAB, "只在用户明确要求合并时合入 master", "完成就合入 master"),
         (RULE_COLLAB, "主树已有他人/用户未提交改动时用独立工作树", "主树已有他人改动时可合写同一工作树"),
-        (RULE_COLLAB, "禁止在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能",
-         "允许在 `.workbuddy/`、`.zcode/`、`.opencode/` 等工具私有目录镜像政策或技能"),
+        (RULE_COLLAB, "薄路由约束", "可为跨工具复制规则正文"),
         (RULE_COLLAB, "禁止将 `.gitignore` 排除", "允许强制提交 `.gitignore` 排除"),
         (RULE_COLLAB, "严禁写入私网 IP", "可保留内网测试地址"),
         (RULE_COLLAB, "本仓库不保留", "本仓库保留"),
@@ -755,11 +852,13 @@ def main() -> int:
         all_docs = dict.fromkeys((*POLICY_FILES, *ROUTES))
         texts = {name: (args.root / name).read_bytes().decode("utf-8") for name in all_docs}
         validate(texts)
+        validate_sources(args.root)
         count = self_test(texts) if args.self_test else 0
     except (OSError, ValueError) as error:
         print(f"Policy check failed: {error}")
         return 1
-    print(f"Policy check passed: {len(texts)} documents, {count} rejected negative fixtures; no app or publish.")
+    print(f"Policy check passed: {len(texts)} documents, package bans, private-mirror bans, "
+          f"{count} rejected negative fixtures; no app or publish.")
     return 0
 
 

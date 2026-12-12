@@ -21,7 +21,7 @@ if (-not $Repo) { $Repo = Join-Path $PSScriptRoot '..' }
 #   文档链接           —— tools/check-docs.py（相对路径、锚点与技能索引）
 #   文档命令           —— tools/check-doc-commands.ps1（PowerShell 代码块，只解析）
 #   Agent 文档声明      —— tools/check-agent-docs.py（路径、文档地图、规则路由与技能元数据）
-#   规则与路由自测     —— tools/check-main-tree-policy.py --self-test（分层规则、路由与反例）
+#   规则与路由自测     —— tools/check-main-tree-policy.py --self-test（分层规则、路由、反例与包／镜像禁令）
 #   支持与审查文档守卫 —— tools/check-server-support-docs.py 与 tools/check-review-docs.py
 #   证据凭据           —— tools/check-report-credentials.py（只报位置与类别）
 #   架构依赖           —— tests/Momoka.ArchitectureTests（NetArchTest）

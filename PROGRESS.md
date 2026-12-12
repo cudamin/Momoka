@@ -1,3 +1,13 @@
+## 2026-12-12 no-prose 审计：依赖与镜像禁令落成检查，删除已由检查接管的规则复述
+
+- **用户令。** 按 `no-prose` 技能审计 Agent 面向文档：能机械执行的规则落成检查或测试，删掉已由检查接管的复述，只保留无法编码的操作判断。
+- **盘点。** 现有关卡已覆盖文档相对路径与锚点、技能索引完整性（`tools/check-docs.py`，195 个文件 0 断链）、规则路由与文档地图、测试组名、技能元数据（`tools/check-agent-docs.py`，54 个文件 0 问题）、分层政策与反例、行尾／BOM／空白（`check-diff`、`check-scripts`）、台账结构、AGENTS 薄路由行数；ViewModel 行数预算由 `DevelopmentStructureTests` 守护。仍只靠文字的缺口是依赖包类型与工具私有目录镜像。
+- **新增检查。** `tools/check-main-tree-policy.py` 增加两项结构检查：所有 `.csproj`／`.props` 的 `PackageReference` 不得指向 Sonar 分析器或服务器、不得带预览后缀；`.claude`、`.github`、`.git` 之外的隐藏目录不得出现 `SKILL.md`、`CLAUDE.md`、`AGENTS.md` 或 `.mdc`。自测新增预览包、Sonar、镜像技能三类反例与一份干净正例。
+- **规则文字。** [架构与代码规范](docs/rules/架构与代码规范.md)删掉 LF／BOM 三句，改为指向 `check-diff`／`check-scripts`；ViewModel 行数数字改为指向 `DevelopmentStructureTests`。[协作与文档](docs/rules/协作与文档.md)删掉与 [AGENTS.md](AGENTS.md) 重复的镜像禁令和「禁止复述或另立规则」复述，保留薄路由引用。[发布与依赖](docs/rules/发布与依赖.md)删掉「禁止引入预览包或 SonarAnalyzer/SonarQube」。被删表述登记为 `RETIRED_ENCODED_RULES`／`RETIRED_MIRROR_RULES` 的禁用短语，回填即自测失败。
+- **修复。** `tools/test-quality-dependencies.ps1` 没有桩掉 `check-agent-docs.py`，`success`／`skip-build` 两个模式自批次 259 接入该步骤后就会失败；现补桩并断言该步骤确实被 `quality.ps1` 调用。
+- **验证。** `py tools/check-main-tree-policy.py --self-test` 通过，914 条反例；真实树临时注入预览包、Sonar、`.opencode` 镜像技能时分别报 `prerelease package is not allowed`、`Sonar analyzer or server is not allowed`、`policy or skill mirrored in a tool-private directory` 并退出 1，删除后 0 问题。`check-docs` 195 文件 0 断链；`check-agent-docs` 292 处路径 0 问题；`check-diff` 7 个变更文件通过；`tools/test-quality-dependencies.ps1` 7/7；`tools/quality.ps1` 12/12（`artifacts/quality/20261212-150737`，全方案 Release 0 警告 0 错误、架构 7/7、重复 61 段 0.37%）。字节变化：架构规则 −23、协作规则 −132、发布规则 −51、开发与验证 +93、政策检查 +4,803、`test-quality-dependencies` +237。
+- **未验／不适用。** 纯文档与检查工具改动，不涉及产品行为、界面、播放、探针与发布；未新增待交付条目。
+
 ## 2026-12-12 弹幕首播日期三格、弹弹play 篇章行匹配与自动匹配诊断日志（批次 260）
 
 - **用户令。** danmu_api 首播日期默认不启用，除非手输；修复弹弹play 匹配不到弹幕；没有自动匹配或匹配错误时诊断日志要有记录。随后追加：首播日期年月日各一格，并加一个自动填充功能。再追加：弹弹play 匹配不到是正常情况，不提示但日志要记一笔。
