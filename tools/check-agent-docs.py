@@ -1,0 +1,316 @@
+"""Check the executable claims in agent-facing documentation.
+
+Run: py tools/check-agent-docs.py --root .
+Test: py tools/check-agent-docs.py --self-test
+This only reads files. It never builds, launches the application, publishes, or changes a branch.
+
+Agent-facing text earns its place when a wrong edit breaks a check. This tool covers the
+claims that can be decided from the working tree: repository paths mentioned in inline code
+or used as the command in a PowerShell block, every docs/*.md being reachable from the
+document map, every rule file being routed from CLAUDE.md, and every skill declaring its
+name and description. Product decisions, visual judgements and "why" explanations cannot be
+checked here and stay as text.
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import tempfile
+from pathlib import Path
+
+POLICY = "CLAUDE.md"
+AGENTS = "AGENTS.md"
+OVERVIEW = "docs/架构总览.md"
+RULE_DIR = "docs/rules"
+SKILL_DIR = ".claude/skills"
+SCOPE = (
+    AGENTS,
+    POLICY,
+    OVERVIEW,
+    "docs/源码结构.md",
+    "docs/开发与验证.md",
+    "docs/前端一致性.md",
+)
+REPO_PREFIXES = ("src/", "tests/", "tools/", "assets/", "docs/", ".claude/")
+COMMAND_SUFFIXES = (".ps1", ".cmd", ".py", ".dll", ".json", ".sln", ".csproj")
+BUILD_OUTPUT = ("/bin/", "/obj/")
+# 本仓库只有 src/Momoka.* 两个工程；其他 src/ 开头的代码是外部项目源码引用。
+EXTERNAL_SRC_PREFIX = "src/Momoka."
+# 这些路径按设计可以不存在：运行时目录、其他仓库的测试文件。
+ALLOWED_MISSING = {
+    "docs/archive": "自检归档目录，运行后才生成",
+    "docs/shots": "截图输出目录，被 Git 忽略，按需生成",
+    "tests/danmaku-credential.test.mjs": "弹幕 Worker 仓库的测试文件，本仓库不保存",
+}
+INLINE = re.compile(r"`([^`\n]+)`")
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)#]+\.md)(?:#[^)]*)?\)")
+HEADING = re.compile(r"^#{1,6}\s")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+CLEAN = re.compile(r"^[A-Za-z0-9_.\-/]+$")
+
+
+def agent_docs(root: Path) -> list[Path]:
+    files = [root / name for name in SCOPE]
+    files += sorted((root / RULE_DIR).glob("*.md"))
+    files += sorted((root / SKILL_DIR).rglob("*.md"))
+    return [path for path in files if path.is_file()]
+
+
+def resolve(root: Path, doc: Path, value: str) -> bool:
+    value = value.rstrip("/")
+    candidates = (root / value, doc.parent / value)
+    return any(candidate.exists() for candidate in candidates)
+
+
+def repo_paths(doc: Path, text: str) -> list[tuple[int, str]]:
+    values: list[tuple[int, str]] = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for raw in INLINE.findall(line):
+            value = raw.strip().strip('"').rstrip("。，；：、")
+            if not value.startswith(REPO_PREFIXES):
+                continue
+            if not CLEAN.match(value) or value.endswith("-"):
+                continue
+            if "/bin/" in value or "/obj/" in value:
+                continue
+            if value.startswith("src/") and not value.startswith(EXTERNAL_SRC_PREFIX):
+                continue
+            values.append((number, value))
+    return values
+
+
+def command_paths(text: str) -> list[tuple[int, str]]:
+    values: list[tuple[int, str]] = []
+    fence = ""
+    powershell = False
+    for number, line in enumerate(text.splitlines(), 1):
+        match = FENCE.match(line)
+        if match:
+            if fence:
+                fence = ""
+            else:
+                fence = match.group(1)
+                powershell = match.group(2).strip().split(maxsplit=1)[0].lower() in ("powershell", "pwsh") if match.group(2).strip() else False
+            continue
+        if not fence or not powershell:
+            continue
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        for raw in stripped.split():
+            token = raw.strip("&\"'|;()").rstrip(",，。")
+            if token.startswith("./"):
+                token = token[2:]
+            if not token.startswith(REPO_PREFIXES):
+                continue
+            if not token.endswith(COMMAND_SUFFIXES) or "/bin/" in token or "/obj/" in token:
+                continue
+            values.append((number, token))
+    return values
+
+
+def check_paths(root: Path, docs: list[Path]) -> tuple[list[str], int]:
+    failures: list[str] = []
+    count = 0
+    for doc in docs:
+        text = doc.read_text(encoding="utf-8-sig")
+        for number, value in repo_paths(doc, text) + command_paths(text):
+            count += 1
+            if resolve(root, doc, value) or value.rstrip("/") in ALLOWED_MISSING:
+                continue
+            relative = doc.relative_to(root).as_posix()
+            failures.append(f"{relative}:{number}: 路径不存在：{value}")
+    return failures, count
+
+
+def check_document_map(root: Path) -> tuple[list[str], int]:
+    overview = root / OVERVIEW
+    if not overview.is_file():
+        return [f"{OVERVIEW}: 缺少文档总入口"], 0
+    in_map = False
+    linked: set[str] = set()
+    for line in overview.read_text(encoding="utf-8-sig").splitlines():
+        if line.startswith("## "):
+            in_map = line.startswith("## 14.")
+        if in_map:
+            for target in LINK.findall(line):
+                linked.add((root / "docs" / target).resolve().as_posix())
+    docs = sorted((root / "docs").glob("*.md"))
+    failures = [
+        f"{OVERVIEW}: 文档地图未登记 docs/{doc.name}"
+        for doc in docs
+        if doc.name != Path(OVERVIEW).name and doc.resolve().as_posix() not in linked
+    ]
+    return failures, len(docs)
+
+
+def check_rule_index(root: Path) -> tuple[list[str], int]:
+    policy = root / POLICY
+    if not policy.is_file():
+        return [f"{POLICY}: 缺少项目规则指引"], 0
+    text = policy.read_text(encoding="utf-8-sig")
+    rules = sorted((root / RULE_DIR).glob("*.md"))
+    failures = [
+        f"{POLICY}: 未路由 {RULE_DIR}/{rule.name}"
+        for rule in rules
+        if f"{RULE_DIR}/{rule.name}" not in text
+    ]
+    return failures, len(rules)
+
+
+def check_groups(root: Path) -> tuple[list[str], int]:
+    program = root / "tests" / "Momoka.Tests" / "Program.cs"
+    if not program.is_file():
+        return [], 0
+    registered = set(re.findall(r"nameof\((\w+)\)", program.read_text(encoding="utf-8-sig")))
+    failures: list[str] = []
+    count = 0
+    for doc in agent_docs(root):
+        for number, line in enumerate(doc.read_text(encoding="utf-8-sig").splitlines(), 1):
+            marker = line.find("--group ")
+            if marker < 0:
+                continue
+            rest = line[marker + len("--group "):].split("#", 1)[0]
+            for name in rest.replace("\\", " ").split():
+                name = name.strip("`\"'")
+                if not name or name.startswith("-") or "<" in name:
+                    continue
+                count += 1
+                if name not in registered:
+                    relative = doc.relative_to(root).as_posix()
+                    failures.append(f"{relative}:{number}: 未登记的测试组：{name}")
+    return failures, count
+
+
+def check_skills(root: Path) -> tuple[list[str], int]:
+    failures: list[str] = []
+    skills = sorted((root / SKILL_DIR).glob("*/SKILL.md"))
+    for skill in skills:
+        lines = skill.read_text(encoding="utf-8-sig").splitlines()
+        relative = skill.relative_to(root).as_posix()
+        if not lines or lines[0].strip() != "---":
+            failures.append(f"{relative}: 缺少 YAML frontmatter")
+            continue
+        header = "\n".join(lines[1:]).split("\n---", 1)[0]
+        name = re.search(r"^name:\s*[\"']?([^\"'\n]+)", header, re.MULTILINE)
+        description = re.search(r"^description:\s*\S", header, re.MULTILINE)
+        if not name:
+            failures.append(f"{relative}: frontmatter 缺少 name")
+        elif name.group(1).strip() != skill.parent.name:
+            failures.append(f"{relative}: name={name.group(1).strip()} 与目录名不一致")
+        if not description:
+            failures.append(f"{relative}: frontmatter 缺少 description")
+    return failures, len(skills)
+
+
+def run(root: Path) -> int:
+    docs = agent_docs(root)
+    failures: list[str] = []
+    messages: list[str] = []
+    for name, check in (
+        ("路径", lambda: check_paths(root, docs)),
+        ("文档地图", lambda: check_document_map(root)),
+        ("规则索引", lambda: check_rule_index(root)),
+        ("测试组名", lambda: check_groups(root)),
+        ("技能元数据", lambda: check_skills(root)),
+    ):
+        problems, total = check()
+        failures += problems
+        messages.append(f"{name} {total}")
+    for failure in failures:
+        print(failure)
+    print(f"Agent 文档可执行声明：{len(docs)} 个文件；{'；'.join(messages)}；{len(failures)} 个问题。")
+    return 1 if failures else 0
+
+
+def self_test() -> int:
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        (root / "docs" / "rules").mkdir(parents=True)
+        (root / "src" / "Momoka.Core").mkdir(parents=True)
+        (root / "src" / "Momoka.Core" / "Real.cs").write_text("", encoding="utf-8")
+        (root / "tools").mkdir()
+        (root / "tools" / "real.ps1").write_text("", encoding="utf-8")
+        (root / "tests" / "Momoka.Tests").mkdir(parents=True)
+        (root / "tests" / "Momoka.Tests" / "Program.cs").write_text(
+            "(nameof(One), One.Register),\n", encoding="utf-8"
+        )
+        (root / "docs" / "a.md").write_text("# A\n", encoding="utf-8")
+        (root / "docs" / "b.md").write_text("# B\n", encoding="utf-8")
+        (root / "docs" / "rules" / "rule.md").write_text("# Rule\n", encoding="utf-8")
+        (root / "CLAUDE.md").write_text("[rule](docs/rules/rule.md)\n", encoding="utf-8")
+        (root / "AGENTS.md").write_text("[policy](CLAUDE.md)\n", encoding="utf-8")
+        (root / "docs" / "源码结构.md").write_text("# 结构\n", encoding="utf-8")
+        (root / "docs" / "开发与验证.md").write_text("# 开发\n", encoding="utf-8")
+        (root / "docs" / "前端一致性.md").write_text("# 前端\n", encoding="utf-8")
+        skill = root / ".claude" / "skills" / "one"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text('---\nname: "one"\ndescription: "d"\n---\n', encoding="utf-8")
+        overview = root / "docs" / "架构总览.md"
+        overview.write_text(
+            "# 总览\n\n## 14. 文档地图\n\n"
+            "[a](a.md)\n[b](b.md)\n[r](rules/rule.md)\n"
+            "[结构](源码结构.md)\n[开发](开发与验证.md)\n[前端](前端一致性.md)\n"
+            "`--group One`\n",
+            encoding="utf-8",
+        )
+        clean = run(root)
+        if clean != 0:
+            print("自测失败：干净夹具应通过")
+            return 1
+
+        overview.write_text(
+            "# 总览\n\n`src/Momoka.Core/Real.cs`\n`src/Momoka.Core/Missing.cs`\n"
+            "`tools/real.ps1`\n`tools/missing.ps1`\n"
+            "`src/components/external.js`\n`docs/shots/`\n"
+            "`tests/danmaku-credential.test.mjs`\n`--group Missing`\n\n"
+            "```powershell\npowershell -File tools/real.ps1\npowershell -File tools/missing.ps1\n```\n\n"
+            "## 14. 文档地图\n\n[a](a.md)\n",
+            encoding="utf-8",
+        )
+        failures, _ = check_paths(root, [overview])
+        expected = ("Missing.cs", "tools/missing.ps1")
+        if not all(any(fragment in failure for failure in failures) for fragment in expected):
+            print("自测失败：断路径未被发现")
+            return 1
+        if any("external.js" in failure or "shots" in failure or "danmaku" in failure for failure in failures):
+            print("自测失败：外部或运行时路径被误报")
+            return 1
+
+        map_failures, _ = check_document_map(root)
+        if not any("docs/b.md" in failure for failure in map_failures):
+            print("自测失败：文档地图漏登记未被发现")
+            return 1
+
+        (root / "docs" / "rules" / "hidden.md").write_text("# Hidden\n", encoding="utf-8")
+        rule_failures, _ = check_rule_index(root)
+        if not any("hidden.md" in failure for failure in rule_failures):
+            print("自测失败：规则未路由未被发现")
+            return 1
+
+        group_failures, _ = check_groups(root)
+        if not any("Missing" in failure for failure in group_failures):
+            print("自测失败：未登记的测试组未被发现")
+            return 1
+
+        (skill / "SKILL.md").write_text("# no frontmatter\n", encoding="utf-8")
+        skill_failures, _ = check_skills(root)
+        if not any("frontmatter" in failure for failure in skill_failures):
+            print("自测失败：技能缺少元数据未被发现")
+            return 1
+    print("Agent 文档检查自测通过：断路径、地图漏项、规则漏路由、测试组名和技能元数据缺失都会失败。")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
+    parser.add_argument("--self-test", action="store_true")
+    arguments = parser.parse_args()
+    if arguments.self_test:
+        return self_test()
+    return run(Path(arguments.root).resolve())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
