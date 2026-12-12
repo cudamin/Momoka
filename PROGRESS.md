@@ -1,3 +1,13 @@
+## 2026-12-12 删除豆瓣打格子，只留 Bangumi 单集同步
+
+- **用户令。** 「删除豆瓣标记已看功能」，范围确认选「豆瓣整个功能都删」；追加「打包发布技能里的残留也要记得删」。
+- **产品面。** Core 删除 `DoubanProtocol`、`IDoubanScrobblingClient` 与 `ScrobblingService` 的豆瓣起播/末集分支；`MoviePilotService.Scrobbling` 只保留 Bangumi 单集识别，去掉豆瓣原生编号、整剧关系与末集核对，诊断消息改单站点；记录、连接状态与失败通知回调改单站。配置删除 `ScrobblingSettings.Douban`，旧 settings.json 的豆瓣段读入忽略、保存不写出。记录文件旧豆瓣条目读入时丢弃并重写；结果枚举保留原数值，Bangumi 旧记录不串位。外壳删除豆瓣卡、登录/退出、DoubanSession 与「在看」筛选；记录弹窗只列 Bangumi 结果。
+- **文档与技能。** 打格子、隐私说明、架构总览、后端能力矩阵、第三方归属与许可、发布/ MoviePilot /播放技能均改为单站点；删除 `tools/test-scrobbling-dom.ps1`、`tools/scrobbling-dom/douban-dom-tests.mjs` 与对应夹具入口；`assets/mpv-runtime/approved-payload.json` 的 `THIRD-PARTY-NOTICES.md` 字节与摘要按实际内容更新。
+- **兼容。** 旧 `scrobbling-records.json` 里的豆瓣记录丢弃、Bangumi 保留并改写；旧 `settings.json` 的 `Douban` 段忽略；`webview2\douban` 本机会话目录不再使用，未删除用户数据。
+- **验证。** `tools/quality.ps1` 12/12（全方案 Release 0 警告 0 错误；`artifacts/quality/20261212-191624`）。主测试 5,813/5,813。回归 79 套件中 77 通过、1 延期（`ServerSettingsTabs` 外部 DOM）、1 失败（`PageContractTests` 495/497：两条弹幕面板列名红由同日 `f5f1232` 引入，与本批无关）。受影响专项：打格子 5 组 121/121、`SettingsLifetimeTests` 66/66、`SettingsProbeContractTests` 46/46、`HomeOrderProbeTests` 30/30。发布件 551 文件 / 295.4 MB，批准 mpv 清单 62 文件，`verify-publish -SelfContained` 通过。`probe-gate` settings 分区 28 项 25 通过、已知红 3、新增红 0（「打格子记录筛选与空态」通过）；按用户令跑在副屏，闸门以「非主屏」阻断。
+- **未完成 / 代价。** 快捷方式刷新被本会话 COM 权限拒绝（`UnauthorizedAccessException`），但目标路径未变，现有 `Momoka.lnk` 直接指向本次发布件。未打标签、未推送、未写发行说明。真实 Bangumi 写后读回与真实 MoviePilot 识别未验，按打格子既有待验项保留。
+- **提交。** `d9cb4ae`（删除豆瓣打格子：只留 Bangumi 单集同步）；随本批更新的批准载荷与台账另记下一提交。
+
 ## 2026-12-12 发布说明与交接文档改为先读用户级技能
 
 - **用户令。** 打包发布写 Releases 说明时自动读取 `C:\Users\89400\.cc-switch\skills\bro\SKILL.md`；要求写交接文档时自动读取 `C:\Users\89400\.cc-switch\skills\handoff\SKILL.md`；两处都要写进项目规则或技能，而不是只记在会话里。
