@@ -115,3 +115,4 @@ py tools/test-uosc.py --output work/uosc-new
 - 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；仓库文件与生产部署分别核对。
 - 更新功能文档、PROGRESS、本技能和受影响参考，按 CLAUDE.md 提交。技能改名同步规则索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留，用户级技能安装另行处理。
 - 使用 [技能复核场景](references/validation.md) 检查两源边界和触发范围；人工走读不等于测得自动触发率。
+- 遇到「明明有这一集却没弹幕」「续季匹配到上一季」这类复发问题时，先读 [踩坑记录](references/pitfalls.md)：它按症状给出判据、日志字段和对应回归用例，并写明客户端匹配错、服务端源缺数据、读取失败三档的分界。修完把新坑追加进去，不重写旧条目。
