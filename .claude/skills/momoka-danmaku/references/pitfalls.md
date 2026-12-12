@@ -35,8 +35,8 @@
 
 - **`POST /api/v2/match`（文件名通道）对中文番名经常直接空手。** 实测「药屋少女的呢喃 (2023) S03E11」和「…(2026) S03E11」都返回 `isMatched:false`。日志里的「文件名通道 0 个」不一定是年份拼错，别急着改 `MatchFileName`；作品名搜索回退才是主路径。
 - **有几种来源行，取决于部署启用了哪些源。** 同一个服务搜「凡人修仙传」能返回 youku、bilibili、360 多行，「药屋少女的呢喃」只有 renren 三行。默认 `SOURCE_ORDER` 是 `douban,360,renren,hanjutv`；要弹弹play 的行得在 `SOURCE_ORDER` 加 `dandan` 并配 `DANDANPLAY_ACCOUNT`/`DANDANPLAY_PASSWORD`（走 NipaPlay 中转），要 B 站得加 `bilibili` 与 `BILIBILI_COOKIE`。服务在线不等于有弹幕，也不等于有多个来源行可换。
-- **renren 对「没人发过弹幕的视频」返回 404 `{"error":"Document not found"}`，不是抓取失败。** danmu_api 把它当正常空列表转发，所以客户端看到的是 `count:0`。实测第 10、11 集在 `static-dm.rrmj.plus`、`static-dm.lequkeji.com`、`static-dm.qwdjapp.com` 三个端点全是这个 404，同季第 1 集 200 且 27 KB。判断「源里到底有没有」要直连上游端点，别只看 danmu_api 的 0。
-- **同一部番的弹幕量可能按集断崖式衰减。** 实测第三季：第 1 集 170 条、第 9 集 5 条、第 10 和第 11 集 0 条。冷门番的最新集没有弹幕是常态，不要当成回归。
+- **renren 对「没人发过弹幕的视频」返回 404 `{"error":"Document not found"}`，不是抓取失败。** danmu_api 把它当正常空列表转发，所以客户端看到的是 `count:0`。实测（2026-12-12）《药屋少女的呢喃》第三季第 10、11 集在 `static-dm.rrmj.plus`、`static-dm.lequkeji.com`、`static-dm.qwdjapp.com` 三个端点全是这个 404，同季第 1 集 200 且 27 KB。判断「源里到底有没有」要直连上游端点，别只看 danmu_api 的 0。
+- **同一部番的弹幕量可能按集断崖式衰减。** 实测该番第三季：第 1 集 170 条、第 9 集 5 条、第 10 和第 11 集 0 条。冷门番的最新集没有弹幕是常态，不要当成回归。
 - **限流会伪装成「没弹幕」。** 默认 `RATE_LIMIT_MAX_REQUESTS=3`，comment 路由按 IP 一分钟窗口计数。连续探测多集时第 4 个请求起就是 429：`{"errorCode":429,"success":false}`。诊断脚本每请求之间要留一个窗口，否则会把 429 读成空结果。
 - **`count:0` 会被服务端缓存。** 新集刚上线时的空结果可能被缓存住，重试前先确认是不是新鲜数据，别用一次 0 条就下结论。
 
