@@ -47,5 +47,6 @@ Momoka 是面向 Emby、Jellyfin、飞牛影视和 Plex 的 Windows 媒体客户
 - 服务协议按来源读 [Emby](.claude/skills/momoka-emby-api/SKILL.md)、[Jellyfin](.claude/skills/momoka-jellyfin-api/SKILL.md)、[飞牛影视](.claude/skills/momoka-fnnas-media-api/SKILL.md)、[Plex](.claude/skills/momoka-plex-api/SKILL.md)。
 - 播放按路径读[播放](.claude/skills/momoka-playback/SKILL.md)、[字幕](.claude/skills/momoka-subtitles/SKILL.md)、[弹幕](.claude/skills/momoka-danmaku/SKILL.md)、[视频输出](.claude/skills/momoka-video-output/SKILL.md)、[音频输出](.claude/skills/momoka-audio-output/SKILL.md)、[着色器](.claude/skills/mpv-shader-quality/SKILL.md)。
 - 集成及取证读 [MoviePilot](.claude/skills/momoka-moviepilot/SKILL.md) 和[验证技能](.claude/skills/momoka-verification/SKILL.md)。
+- 改完 bug、销账或统一交付要交本轮实证时，用 [实跑取证](.claude/skills/momoka-runtime-proof/SKILL.md) 把本树程序跑起来取截图与启动数字；量什么、算什么通过仍读[验证技能](.claude/skills/momoka-verification/SKILL.md)。
 
 **交付回复用简体中文。** 写清改了什么、哪项检查实际通过、失败或待验，必要时附提交、报告、产物位置及代价。用普通用户能理解的说法，不贴代码。

@@ -1,3 +1,15 @@
+## 2026-12-12 实跑取证：跑真程序、截真屏、量启动与占用
+
+- **用户令。** 按 `create-verification-skill` 补一条硬口径：「修 bug 和交付销账完成后必须讲实证，用实际运行的证据证明，把程序真正运行起来，交出录屏或截图或者性能对比数据」；随后追加「算了不用录屏」，录屏分支不做。
+- **新增入口。** `tools/prove.ps1`：按场景启动本树发布件（默认 `artifacts/publish/win-x64/Momoka.exe`，`-Exe` 换候选件），带 `--screen=-2` 与场景的 `--show-*`，等窗口与数据站住后实屏截取证据窗（DWM 可见框 + `CopyFromScreen`，不是 PrintWindow、不是元素树渲染帧），量窗口出现耗时、工作集/私有/CPU/线程/句柄，取本轮 `app-*.log` 尾部，关掉自己启动的进程，把 `manifest.json`、`proof.md`、`screen.png`、`window-*.png`、`app-log-tail.txt` 写进 `artifacts/proofs/<时间>-<场景>/`。判定函数在 `tools/proof-common.ps1`，测试 `tools/test-proof-common.ps1` **11/11**。
+- **五种拒绝。** 程序比最新源码旧（`-AllowStale` 才放行）、有别的 `Momoka` 占着单实例（单实例会让本次启动去激活别人那扇窗）、桌面锁 `Local\Momoka.SelfCheck.v1.*` 被占、主屏工作区放不下整窗、`-Compare` 指到不存在的基准；全部在启动前判完并逐条打印。`-Doctor` 只看不跑，`-Plan` 只写 `plan.json`。
+- **反空图。** 截图必须 ≥8 KB、≥16 种颜色、≥320×240；证据窗三个取样点（12%/88%）用 `WindowFromPoint` 回查，必须落回它自己，被主窗压住时截图不算证据；关窗之后再数一遍证据文件，少一个算失败；清单记提交、未提交改动、exe 版本与 SHA-256。
+- **技能与文档。** 新增 `.claude/skills/momoka-runtime-proof/`（口径、先核对、驱动边界、收尾、常见失败）与 `features/` 五条功能地图（主页、媒体库、详情与集页、设置、播放）；`CLAUDE.md` 技能索引加一行；[开发与验证](docs/开发与验证.md#实跑取证截图与启动数字) 现行规范加「实跑取证」。
+- **实测（本树发布件 0.4.3.0，主屏 2560x1440，`--screen=-2`）。** `library`：窗口 1957 毫秒出现、10.4 秒时截下，工作集 252.9 MB、私有 133.5 MB、CPU 4719 毫秒，截图 1408×793、379 种颜色；`settings`：第二个窗口 1898 毫秒，工作集 387.1 MB，截图 1086×753。同场景连跑两次的离散度（窗口出现 +161 毫秒、工作集 −6.4 MB、CPU +156 毫秒）写进 `compare.md`，作为「差值没超过这个就别喊优化」的噪声下限。两张图人工复核：媒体库那张是「电视节目／共 29 项／排序菜单弹开／标题打勾」，设置那张是「界面分类／主题六色卡」。
+- **自抓两个缺陷。** ① 首轮 `library` 红在「运行期写了本轮日志」：`Get-ChildItem` 返回的 `FileInfo` 缓存了枚举时的长度（0 字节），改为读前 `Refresh()` 并用新 `Get-Item` 取字节，红的那份清单留在 `artifacts/proofs/20261212-213905-library/`。② 首轮 `settings` 拍到的图被主窗压住左半边（当时没有最前核对），那张作废；加「三个取样点必须落回证据窗」并把抬窗重试放到截图前，重拍后整窗干净。
+- **与另一会话共用桌面。** 期间另一个工作树的 `settings` 探针两次占着单实例与桌面锁（PID 17124、23456），`prove.ps1` 两次按预期拒绝并点名 PID，没有去结束别人的进程；等它退出后才跑。
+- **检查。** `test-proof-common` 11/11；`check-scripts` 三个脚本 UTF-8 BOM／LF／语法通过；`check-docs` 204 文件 0 断链；`check-agent-docs` 63 文件 0 问题；`check-doc-commands` 195 个代码块 0 问题；`check-main-tree-policy` 0 拒绝；`check-diff` 12 个变更文件通过。纯工具、技能与文档改动，未动产品代码，未发布、未跑探针。
+
 ## 2026-12-12 弹幕技能补踩坑清单与验证配方
 
 - **用户令。** 「新建 `.claude/skills/momoka-danmaku/references/pitfalls.md`，把每次修复弹幕踩的坑记在里面」；随后按 `create-verification-skill` 要求「优化下弹幕技能」。屏幕口径当场确认：探针与自检一律主屏（`--screen=-2`），旧「跑副屏」的偏好作废。
