@@ -31,10 +31,11 @@
 
 ## Doctor
 
-每次觉得不对，先跑这三条只读检查，再决定要不要重跑：
+每次觉得不对，先做这几项只读核对，再决定要不要重跑：
 
 ```powershell
 & ./tools/probe-gate.ps1 -Mode selftest
+# 路径换成手上真有的归档；还没有归档就先跑一次 -Section playback，再拿它来判
 & ./tools/probe-gate.ps1 -Mode analyze -ReportDirectory artifacts/probes/probe-playback -Section playback
 ```
 
@@ -76,11 +77,13 @@
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.DanmakuPanelTests/Momoka.DanmakuPanelTests.csproj -c Release --no-build --no-restore
 ```
 
+`Momoka.DanmakuPerformanceTests` 的 restore 必须用它自己的 `NuGet.Config` 与本地包源、按它的 README 先 restore 再 build，不要套用主测试的命令；`--output` 每次都要全新目录：
+
 ```powershell
 & "$HOME/.dotnet/dotnet.exe" run --project ./tests/Momoka.DanmakuPerformanceTests/Momoka.DanmakuPerformanceTests.csproj -c Release --no-build --no-restore -- --output ./work/perf-danmaku/cache-final-new
 ```
 
-`Momoka.DanmakuPerformanceTests` 的 restore 必须用它自己的 `NuGet.Config` 与本地包源，按它的 README 走，不要套用主测试的命令；`--output` 每次都要全新目录。`Momoka.DanmakuSourceBoundaryTests` 覆盖来源边界与发送授权，同样按 README。
+`Momoka.DanmakuSourceBoundaryTests` 覆盖来源边界与发送授权，同样按 README。
 
 Lua 渲染与独占面板控件用两个脚本，输出目录必须尚不存在：
 
