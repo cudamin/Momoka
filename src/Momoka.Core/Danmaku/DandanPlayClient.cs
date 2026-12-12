@@ -137,6 +137,12 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
 
         var episodes = await SearchCoreAsync(title, episode, DanmakuSource.DanmuApi, tmdb: null, cancellationToken)
             .ConfigureAwait(false);
+        if (int.TryParse(episode, NumberStyles.None, CultureInfo.InvariantCulture, out var requestedEpisode)
+            && requestedEpisode > 0)
+        {
+            episodes = await ResolveDanmuApiEpisodeAsync(title, requestedEpisode, episodes, cancellationToken)
+                .ConfigureAwait(false);
+        }
         if (episodes.Episodes.Count == 0) return episodes;
 
         IReadOnlyList<DandanPlayAnimeMetadata> metadata;
@@ -183,6 +189,54 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         if (result.Count == 0 && airDate is not null && episodes.Episodes.Count > 0)
             return new(Filter(null), episodes.HasMore, AirDateIgnored: true);
         return new(result, episodes.HasMore);
+    }
+
+    /// <summary>
+    /// danmu_api 的 /search/episodes?episode=N 按平台原始列表序号截取，夹杂预告/花絮/PV 时会错位
+    /// （如第 110 集返回「第58集预告」），按篇章拆分时也会因越界返回空列表。检测到错集、非正片
+    /// 或空结果时回退读取完整目录，再按标题里明确写出的正片集号重新筛选。
+    /// </summary>
+    private async Task<DandanPlaySearchResult> ResolveDanmuApiEpisodeAsync(string title, int requestedEpisode,
+        DandanPlaySearchResult numbered, CancellationToken cancellationToken)
+    {
+        bool IsExplicitMatch(DandanPlayEpisode row) =>
+            !DanmakuMatchRules.IsExtraOrPreview(row.EpisodeTitle)
+            && DanmakuMatchRules.ExplicitEpisodeNumber(row.EpisodeTitle) == requestedEpisode;
+
+        bool IsExplicitMismatch(DandanPlayEpisode row) =>
+            DanmakuMatchRules.IsExtraOrPreview(row.EpisodeTitle)
+            || DanmakuMatchRules.ExplicitEpisodeNumber(row.EpisodeTitle) is { } number && number != requestedEpisode;
+
+        static string AnimeKey(DandanPlayEpisode row) => row.AnimeId > 0
+            ? "id:" + row.AnimeId.ToString(CultureInfo.InvariantCulture)
+            : "title:" + row.AnimeTitle;
+
+        var satisfiedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var mismatchedKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var group in numbered.Episodes.GroupBy(AnimeKey))
+        {
+            if (group.Any(IsExplicitMatch) || !group.Any(IsExplicitMismatch)) satisfiedKeys.Add(group.Key);
+            else mismatchedKeys.Add(group.Key);
+        }
+
+        var needCatalog = (numbered.Episodes.Count == 0 && !numbered.HasMore) || mismatchedKeys.Count > 0;
+        if (!needCatalog) return numbered;
+
+        var catalog = await SearchCoreAsync(title, null, DanmakuSource.DanmuApi, tmdb: null, cancellationToken)
+            .ConfigureAwait(false);
+        var rows = new List<DandanPlayEpisode>(numbered.Episodes.Count);
+        var seen = new HashSet<long>();
+        foreach (var row in numbered.Episodes)
+        {
+            if (!mismatchedKeys.Contains(AnimeKey(row)) && seen.Add(row.EpisodeId)) rows.Add(row);
+        }
+        foreach (var row in catalog.Episodes)
+        {
+            if (!IsExplicitMatch(row)) continue;
+            if (satisfiedKeys.Contains(AnimeKey(row))) continue;
+            if (seen.Add(row.EpisodeId)) rows.Add(row);
+        }
+        return new(rows, numbered.HasMore || catalog.HasMore);
     }
 
     private async Task<IReadOnlyList<DandanPlayAnimeMetadata>> SearchAnimeMetadataAsync(string title, int? season,

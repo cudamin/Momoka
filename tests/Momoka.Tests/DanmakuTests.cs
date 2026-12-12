@@ -1861,6 +1861,153 @@ internal static class DanmakuTests
             Assert.True(DanmakuMatchRules.Accepts(movie, new DandanPlayEpisode(1, "测试", "第22话")));
         });
 
+        Test("弹幕：预告、花絮和 PV 等非正片条目不能当成同集号正片", () =>
+        {
+            var episode = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "连载乙",
+                IndexNumber = 110,
+                ParentIndexNumber = 1
+            };
+            foreach (var extra in new[]
+            {
+                "【bilibili1】第110集预告",
+                "【bilibili1】第110集 预告片",
+                "【bilibili1】第110集 抢先看",
+                "【bilibili1】第110集 花絮",
+                "【bilibili1】第110集 彩蛋",
+                "【bilibili1】第110集 PV1",
+                "【预告】第110集",
+                "【bilibili1】第58集预告",
+            })
+            {
+                Assert.False(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "连载乙", extra)),
+                    $"非正片条目不应通过集号校验：{extra}");
+            }
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "连载乙", "【bilibili1】第110集")));
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "连载乙", "【bilibili1】第110话 决战28")));
+            episode.IndexNumber = 10;
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "怪盗作品", "【bilibili1】第10话 怪盗的预告信")));
+            Assert.True(DanmakuMatchRules.Accepts(episode, new DandanPlayEpisode(1, "悬疑作品", "【bilibili1】第10话 幕后黑手")));
+        });
+
+        Test("danmu_api：按集数搜索返回错集或预告时回退完整目录按实际集号筛选", () => InFixture(fixture =>
+        {
+            UseDanmuApi(fixture);
+            fixture.Transport.Response = request =>
+            {
+                if (request.Uri.AbsolutePath == "/api/v2/search/anime")
+                    return Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":101,"animeTitle":"连载甲：风起篇(2020)【国漫】from bilibili","startDate":"2020-01-01"},{"animeId":102,"animeTitle":"连载乙 年番1(2024)【国漫】from bilibili","startDate":"2024-01-01"},{"animeId":103,"animeTitle":"连载丙 篇章(2025)【国漫】from bilibili","startDate":"2025-01-01"}]}""");
+                var query = request.Uri.Query;
+                if (query.Contains(Uri.EscapeDataString("连载甲"), StringComparison.Ordinal))
+                {
+                    return query.Contains("episode=204", StringComparison.Ordinal)
+                        ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":101,"animeTitle":"连载甲：风起篇(2020)【国漫】from bilibili","episodes":[{"episodeId":101204,"episodeTitle":"【bilibili1】第156话 重返4"}]}]}""")
+                        : Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":101,"animeTitle":"连载甲：风起篇(2020)【国漫】from bilibili","episodes":[{"episodeId":101204,"episodeTitle":"【bilibili1】第156话 重返4"},{"episodeId":101301,"episodeTitle":"【bilibili1】第204话 决战28"},{"episodeId":101302,"episodeTitle":"【bilibili1】第204话预告"}]}]}""");
+                }
+                if (query.Contains(Uri.EscapeDataString("连载乙"), StringComparison.Ordinal))
+                {
+                    return query.Contains("episode=110", StringComparison.Ordinal)
+                        ? Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":102,"animeTitle":"连载乙 年番1(2024)【国漫】from bilibili","episodes":[{"episodeId":102110,"episodeTitle":"【bilibili1】第58集预告"}]}]}""")
+                        : Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":102,"animeTitle":"连载乙 年番1(2024)【国漫】from bilibili","episodes":[{"episodeId":102110,"episodeTitle":"【bilibili1】第58集预告"},{"episodeId":102219,"episodeTitle":"【bilibili1】第110集"},{"episodeId":102220,"episodeTitle":"【bilibili1】第110集预告"}]}]}""");
+                }
+                if (query.Contains(Uri.EscapeDataString("连载丙"), StringComparison.Ordinal))
+                {
+                    return query.Contains("episode=204", StringComparison.Ordinal)
+                        ? Reply("""{"success":true,"errorCode":0,"animes":[]}""")
+                        : Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":103,"animeTitle":"连载丙 篇章(2025)【国漫】from bilibili","episodes":[{"episodeId":103028,"episodeTitle":"【bilibili1】第204话 终战"}]}]}""");
+                }
+                return Reply("""{"success":true,"errorCode":0,"animes":[{"animeId":104,"animeTitle":"未更新作品(2024) from bilibili","episodes":[{"episodeId":104058,"episodeTitle":"【bilibili1】第58集预告"}]}]}""");
+            };
+
+            var first = fixture.Client.SearchAsync("连载甲", "204", 1, null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
+            Assert.Equal(1, first.Episodes.Count);
+            Assert.Equal(101301L, first.Episodes[0].EpisodeId);
+            Assert.Equal("【bilibili1】第204话 决战28", first.Episodes[0].EpisodeTitle);
+            Assert.Equal(1, first.Episodes[0].Season);
+            Assert.Equal("2020-01-01", first.Episodes[0].AirDate);
+
+            var second = fixture.Client.SearchAsync("连载乙", "110", 1, null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
+            Assert.Equal(1, second.Episodes.Count);
+            Assert.Equal(102219L, second.Episodes[0].EpisodeId);
+            Assert.Equal("【bilibili1】第110集", second.Episodes[0].EpisodeTitle);
+
+            var splitArc = fixture.Client.SearchAsync("连载丙", "204", 1, null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
+            Assert.Equal(1, splitArc.Episodes.Count);
+            Assert.Equal(103028L, splitArc.Episodes[0].EpisodeId);
+
+            var missing = fixture.Client.SearchAsync("未更新作品", "110", null, null, DanmakuSource.DanmuApi).GetAwaiter().GetResult();
+            Assert.Equal(0, missing.Episodes.Count);
+        }));
+
+        Test("danmu_api：长篇连载带篇章或年番副标题时自动确认唯一正片候选并过滤预告", () =>
+        {
+            var itemA = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "连载甲",
+                Name = "决战28",
+                IndexNumber = 204,
+                ParentIndexNumber = 1,
+                ProductionYear = 2026
+            };
+            var matchedA = DanmakuMatchRules.Alternatives(itemA,
+            [
+                new DandanPlayEpisode(101204, "连载甲：风起篇(2020)【国漫】from bilibili", "【bilibili1】第156话 重返4"),
+                new DandanPlayEpisode(101302, "连载甲：风起篇(2020)【国漫】from bilibili", "【bilibili1】第204话预告"),
+                new DandanPlayEpisode(101301, "连载甲：风起篇(2020)【国漫】from bilibili", "【bilibili1】第204话 决战28"),
+            ], 0, 2020);
+            Assert.Equal(1, matchedA.Count);
+            Assert.Equal(101301L, matchedA[0].EpisodeId);
+
+            var itemB = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "连载乙",
+                Name = "第110集",
+                IndexNumber = 110,
+                ParentIndexNumber = 1,
+                ProductionYear = 2026
+            };
+            var matchedB = DanmakuMatchRules.Alternatives(itemB,
+            [
+                new DandanPlayEpisode(102110, "连载乙 年番1(2024)【国漫】from bilibili", "【bilibili1】第58集预告"),
+                new DandanPlayEpisode(102219, "连载乙 年番1(2024)【国漫】from bilibili", "【bilibili1】第110集"),
+                new DandanPlayEpisode(102220, "连载乙 年番1(2024)【国漫】from bilibili", "【bilibili1】第110集预告"),
+            ], 0, 2024);
+            Assert.Equal(1, matchedB.Count);
+            Assert.Equal(102219L, matchedB[0].EpisodeId);
+
+            // 两个不同篇章同集号、续季缺少季号、带错季号、以及早于剧首播或晚于本集播出年的衍生作都必须拒绝。
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(itemA,
+            [
+                new DandanPlayEpisode(101301, "连载甲：风起篇(2020)【国漫】from bilibili", "【bilibili1】第204话 决战28"),
+                new DandanPlayEpisode(101399, "连载甲：星海篇(2020)【国漫】from youku", "【youku】第204话 决战28"),
+            ], 0, 2020).Count);
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(itemA,
+            [
+                new DandanPlayEpisode(101301, "连载甲 第二季(2020)【国漫】from bilibili", "【bilibili1】第204话 决战28"),
+            ], 0, 2020).Count);
+            itemA.ParentIndexNumber = 2;
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(itemA,
+            [
+                new DandanPlayEpisode(101301, "连载甲：风起篇(2020)【国漫】from bilibili", "【bilibili1】第204话 决战28"),
+            ], 0, 2020).Count);
+            var spinOffItem = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "工作细胞",
+                IndexNumber = 1,
+                ParentIndexNumber = 1,
+                ProductionYear = 2018
+            };
+            Assert.Equal(0, DanmakuMatchRules.Alternatives(spinOffItem,
+            [
+                new DandanPlayEpisode(10866, "工作细胞BLACK(2021)【日番】from bilibili", "【bilibili1】 第1话"),
+            ], 0, 2018).Count);
+        });
+
         Test("弹幕：合并两源按时间排序并保留四万条上限", () =>
         {
             var first = new[] { new DanmakuComment(10, 1, 0xFFFFFF, "A"), new DanmakuComment(30, 1, 0xFFFFFF, "C") };
