@@ -2097,7 +2097,10 @@ function Menu:draw_panel(ass, panel)
 
 				-- Query/Placeholder
 				local cursor_height_half, cursor_thickness = round(self.font_size * 0.6), round(self.font_size / 12)
-				local cursor_ax = rect.bx + 1
+				-- MOMOKA[danmaku-editor] 左对齐这一栏的光标也从头起步：空框时占位符贴左（见下），光标却还留在
+				-- rect.bx + 1，一左一右像两个输入框。2026-12-12 用户报「这个光标要显示在左侧」，截图为
+				-- 「首播年」空框 + 右沿那条白竖线。起点与占位符同一个 x，有内容时再按文字宽度往右推。
+				local cursor_ax = left_align and (icon_rect.bx + self.item_padding) or (rect.bx + 1)
 				if menu.search.query ~= '' then
 					local opts = {
 						size = self.font_size,
