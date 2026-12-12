@@ -18,7 +18,14 @@ internal static class TestEntryPointTests
             ["startup-state-contract-fixture", "missing.dll"],
             ["startup-state-contract-fixture", "missing.dll", "missing-root", "wrong-tail"],
             ["verification-harness-fixture", "desired-invariants"],
-            ["startup-state-contract-fixture", "missing.dll", "missing-root", "desired-invariants", "extra"]
+            ["startup-state-contract-fixture", "missing.dll", "missing-root", "desired-invariants", "extra"],
+            ["--list-groups", "extra"],
+            ["--group"],
+            ["--group", ""],
+            ["--group", "budgetcachetests"],
+            ["--group", "BudgetCacheTests", "MissingGroup"],
+            ["--group", "BudgetCacheTests", "BudgetCacheTests"],
+            ["--group", "budget-cache-fixture"]
         ];
         foreach (var arguments in invalid)
         {
@@ -45,6 +52,49 @@ internal static class TestEntryPointTests
                 Assert.True(result.Output.Length > 0);
             });
         }
+
+        Test("测试入口：只列普通组的名称，保留全量登记顺序", async () =>
+        {
+            var result = await RunChildAsync(["--list-groups"]);
+            Assert.Equal(0, result.ExitCode);
+            Assert.False(result.DefaultStarted);
+            var groups = result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            Assert.Equal(groups.Length, groups.Distinct(StringComparer.Ordinal).Count());
+            int budget = Array.IndexOf(groups, nameof(BudgetCacheTests));
+            int prefix = Array.IndexOf(groups, nameof(AlphaPrefixTests));
+            Assert.True(budget >= 0 && prefix > budget);
+            Assert.True(groups.Contains(nameof(ReviewFoundationTests), StringComparer.Ordinal));
+            Assert.False(groups.Contains(nameof(SignInServerBindingTests), StringComparer.Ordinal));
+            Assert.DoesNotContain("budget-cache-fixture", result.Output);
+            Assert.DoesNotContain("共 ", result.Output);
+        });
+
+        Test("测试入口：单组和旧专项执行同一批版本体积用例", async () =>
+        {
+            var selected = await RunChildAsync(["--group", nameof(MediaSourceSizeTests)]);
+            var legacy = await RunChildAsync(["media-source-size-fixture"]);
+            Assert.Equal(0, selected.ExitCode);
+            Assert.Equal(0, legacy.ExitCode);
+            Assert.False(selected.DefaultStarted);
+            Assert.False(legacy.DefaultStarted);
+            Assert.Contains("通过  版本体积：飞牛保留超过 double 精确范围的整数，不截断字节", selected.Output);
+            Assert.Equal(legacy.Output.Split("，用时 ", StringSplitOptions.None)[0],
+                selected.Output.Split("，用时 ", StringSplitOptions.None)[0]);
+        });
+
+        Test("测试入口：多组只执行选中的用例并遵照传入顺序", async () =>
+        {
+            var result = await RunChildAsync(["--group", nameof(AlphaPrefixTests), nameof(BudgetCacheTests)]);
+            Assert.Equal(0, result.ExitCode);
+            Assert.False(result.DefaultStarted);
+            var passed = result.Output.Split('\n').Where(line => line.StartsWith("  通过  ", StringComparison.Ordinal)).ToArray();
+            Assert.True(passed.Length > 0);
+            Assert.Contains("通过  字母条首字：", passed[0]);
+            Assert.Contains("通过  预算缓存：", passed[^1]);
+            Assert.True(passed.All(line => line.StartsWith("  通过  字母", StringComparison.Ordinal)
+                || line.StartsWith("  通过  预算缓存：", StringComparison.Ordinal)));
+            Assert.Contains($"共 {passed.Length} 项，通过 {passed.Length}，失败 0，跳过 0", result.Output);
+        });
     }
 
     private static async Task<(int ExitCode, string Output, bool DefaultStarted)> RunChildAsync(string[] arguments)

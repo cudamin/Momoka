@@ -1,894 +1,283 @@
+using System.Text;
+
 namespace Momoka.Tests;
 
 internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args is ["update-check-fixture"])
+        if (args.Length == 0)
         {
-            UpdateTests.Register();
+            Console.OutputEncoding = Encoding.UTF8;
+            Console.WriteLine("Momoka Core 测试");
+            Console.WriteLine();
+            foreach (var group in Groups) group.Register();
             return TestHarness.Run();
         }
-        if (args is ["timeline-fixture"])
+
+        if (args[0] == "--list-groups")
         {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            TimelineParityTests.Register();
-            AgreementsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["legacy-local-media-archive-fixture"])
-        {
-            LegacyLocalMediaArchiveTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["removed-local-media-fixture"])
-        {
-            RemovedLocalMediaTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["ui-language-fixture"])
-        {
-            UiLanguageTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["standalone-probe-contract-fixture"])
-        {
-            StartupArgsTests.Register();
-            LogProbeArtifactsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["motion-probe-fixture"])
-        {
-            StartupArgsTests.Register();
-            ScreenTests.Register();
-            MotionProbeEvidenceTests.Register();
-            CompositionProbePixelsTests.Register();
-            ProbeEvidenceTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["system-theme-fixture"])
-        {
-            ThemeTests.Register();
-            SystemThemeSettingsTests.Register();
-            InputControlThemeTests.Register();
-            InputFocusThemeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["remote-image-search-fixture"])
-        {
-            RemoteImageSearchTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["hover-preview-fixture"])
-        {
-            CardPreviewTextTests.Register();
-            CardPreviewPlacementTests.Register();
-            PreviewHeadingPlacementTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["plex-container-fixture"])
-        {
-            PlexContainerTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["music-fixture"])
-        {
-            MusicTests.Register();
-            MusicLyricsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["music-volume-fixture"])
-        {
-            MusicTests.Register();
-            MusicPlaybackTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["fnmusic-fixture"])
-        {
-            FnMusicTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["music-playback-fixture"])
-        {
-            MusicPlaybackTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["media-session-fixture"])
-        {
-            MediaSessionTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["browse-identity-fixture"])
-        {
-            AggregateQueryTests.Register();
-            HomeLayoutTests.Register();
-            RemovedMediaTests.Register();
-            HiddenWatchedMediaTests.Register();
-            EpisodeRemovalTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["fnnas-layout-vm-fixture", var layoutShell, var layoutRoot])
-            return FnNasLibraryDisplayViewTests.Run(layoutShell, layoutRoot);
-        if (args is ["fnnas-layout-fixture"])
-        {
-            FnNasLibraryDisplayTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["native-menu-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ShortcutTests.Register();
-            PlaybackTests.Register();
-            InlineSwitchTests.Register();
-            MpvUiTests.Register();
-            VideoOutputTests.Register();
-            SvpTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["trailer-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ItemTrailerTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["extras-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ItemExtraTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["playback-http-native-probe", var probeDll])
-            return PlaybackHttpNativeProbe.Run(probeDll);
-        if (args is ["playback-http-fixture"])
-        {
-            PlaybackHttpTransportTests.Register();
-            MpvProcessTests.Register();
-            MpvCustomConfigTests.Register();
-            InlineSwitchTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-subscription-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MoviePilotSubscriptionTests.Register();
-            MoviePilotLibraryArtworkTests.Register();
-            MoviePilotSubscriptionWallTests.Register();
-            MoviePilotPopularTests.Register();
-            MoviePilotSubscriptionExecutionTests.Register();
-            MoviePilotSubscriptionLogsTests.Register();
-            MoviePilotSubscriptionActivityTests.Register();
-            MoviePilotAiRecommendTests.Register();
-            NeutralFeedbackTests.Register();
-            AgreementsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-subscription-logs-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MoviePilotSubscriptionLogsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-subscription-history-fixture", var historyShell, var historyRoot])
-            return MoviePilotSubscriptionHistoryViewTests.Run(historyShell, historyRoot);
-        if (args is ["fnnas-detail-vm-fixture", var fnNasShell, var fnNasRoot])
-            return FnNasDetailViewTests.Run(fnNasShell, fnNasRoot);
-        if (args is ["fnnas-detail-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            FnNasMediaTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["episode-display-fixture"])
-        {
-            EpisodeDisplayTests.Register();
-            DetailLayoutTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["font-fill-recovery-fixture", var fontShell, var fontRoot])
-            return FontFillRecoveryTests.Run(fontShell, fontRoot);
-        if (args is ["external-subtitle-selection-fixture"])
-        {
-            ExternalSubtitleSelectionTests.Register();
-            PlaybackTrackStateTests.Register();
-            R10ReportingTests.Register();
-            PlaybackLifecycleTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["review-playback-reporting-fixture"])
-        {
-            R10ReportingTests.Register();
-            PlaybackLifecycleTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["review-foundation-core-fixture"])
-        {
-            ReviewFoundationTests.RegisterCore();
-            SessionTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["review-foundation-vm-fixture", var foundationShell, var foundationRoot])
-            return ReviewFoundationTests.RunViews(foundationShell, foundationRoot);
-        if (args is ["jellyfin-latest-shelf-fixture", var latestShell, var latestRoot])
-            return JellyfinLatestShelfTests.Run(latestShell, latestRoot);
-        if (args is ["home-carousel-fixture"])
-        {
-            HomeCarouselTests.Register();
-            CarouselAmbientTests.Register();
-            GaussianBackdropTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["page-scroll-chrome-fixture"])
-        {
-            PageScrollChromeTests.Register();
-            HomeChromeTests.Register();
-            SettingsLayoutTests.Register();
-            AcrylicControlsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["home-chrome-fixture"])
-        {
-            HomeChromeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["verification-harness-fixture"])
-        {
-            TestHarnessTests.Register();
-            TestEntryPointTests.Register();
-            StubTransportTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["signin-server-binding-fixture", var bindingShell, var bindingRoot])
-            return SignInServerBindingTests.Run(bindingShell, bindingRoot);
-        if (args is ["signin-server-binding-core-fixture"])
-        {
-            SignInServerBindingTests.RegisterCore();
-            return TestHarness.Run();
-        }
-        if (args is ["jellyfin-subtitle-upload-fixture"])
-        {
-            JellyfinSubtitleUploadTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["subtitle-target-fixture"])
-        {
-            SubtitleManagementTests.Register();
-            SubtitleTargetTests.Register();
-            JellyfinSubtitleUploadTests.Register();
-            ItemActionTests.Register();
-            JellyfinProtocolTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-cookie-ownership-fixture"])
-        {
-            MoviePilotCookieOwnershipTests.Register();
-            MoviePilotImageConcurrencyTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-boundary-fixture"])
-        {
-            MoviePilotSafetyTests.Register();
-            AniBtIntegrationTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["episode-removal-fixture"])
-        {
-            EpisodeRemovalTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["detail-customization-fixture"])
-        {
-            MicaMaterialTests.Register();
-            DetailLayoutTests.Register();
-            AppearanceColorSettingsTests.Register();
-            GaussianBackdropTests.Register();
-            SettingsLayoutTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["toolbar-icon-fixture"])
-        {
-            ToolbarIconTests.Register();
-            ShellChromeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["account-menu-fixture"])
-        {
-            AccountMenuTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["media-source-size-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MediaSourceSizeTests.Register();
-            return TestHarness.Run();
-        }
-        if (MpvProcessTests.IsChild(args)) return MpvProcessTests.RunChildAsync(args).GetAwaiter().GetResult();
-        if (args is ["selfcheck-mutex-fixture", var source, var target])
-            return SelfCheckTests.RunMutexChild(source, target);
-        if (args is ["test-harness-fixture", var scenario])
-            return TestHarnessTests.RunChild(scenario);
-        if (args is ["activation-listener-fixture", var activationScenario])
-            return ActivationListenerTests.RunChild(activationScenario);
-        if (args is ["artwork-preview-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ArtworkPreviewTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["navigation-timing-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            NavigationTimingTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["performance-probe-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            StartupArgsTests.Register();
-            PerformanceProbeRulesTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["input-focus-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            InputFocusThemeTests.Register();
-            NeutralFeedbackTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["acrylic-controls-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            AcrylicControlsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["input-theme-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            InputControlThemeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-media-management-fixture"])
-        {
-            MoviePilotMediaManagementTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["composition-readiness-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            CompositionPositionReadinessTests.Register();
-            CompositionProbePixelsTests.Register();
-            ProbeEvidenceTests.Register();
-            CompactImagesProbeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["settings-storage-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            SettingsTests.Register();
-            LegacyLocalMediaArchiveTests.Register();
-            RemovedLocalMediaTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["scrobbling-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ScrobblingSettingsTests.Register();
-            ScrobblingServiceTests.Register();
-            ScrobblingPlaybackTests.Register();
-            ScrobblingBangumiTests.Register();
-            MoviePilotScrobblingTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["scrobbling-dom-scripts", var output])
-        {
-            File.WriteAllText(output, System.Text.Json.JsonSerializer.Serialize(new
-            {
-                LoginState = Momoka.Scrobbling.DoubanProtocol.LoginStateScript,
-                Metadata = Momoka.Scrobbling.DoubanProtocol.PrepareScript(8, "fixture-nonce"),
-                Search = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce"),
-                CompleteSearch = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce", requireComplete: true),
-                PrepareDoing = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, false, "fixture-nonce"),
-                PrepareDone = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, true, "fixture-nonce"),
-                Commit = Momoka.Scrobbling.DoubanProtocol.CommitScript("fixture-nonce")
-            }));
+            if (args.Length != 1)
+                return RejectArguments("--list-groups 不接受其他参数。");
+            foreach (var group in Groups) Console.WriteLine(group.Name);
             return 0;
         }
-        if (args is ["proxy-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ProxySettingsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["device-header-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            DeviceHeaderTransmissionTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["danmaku-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            DanmakuTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["mpv-ui-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MpvUiTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["selfcheck-layout-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            SelfCheckLayoutRulesTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["startup-state-contract-fixture", var startupShell, var startupRoot])
-            return StartupStateContractTests.Run(startupShell, startupRoot);
-        if (args is ["startup-state-contract-fixture", var startupCompatShell, var startupCompatRoot, "desired-invariants"])
-            return StartupStateContractTests.Run(startupCompatShell, startupCompatRoot);
-        if (args is ["startup-reapply-notice-fixture", var reapplyShell, var reapplyRoot])
-            return StartupReapplyNoticeTests.Run(reapplyShell, reapplyRoot);
-        if (args is ["startup-reapply-notice-fixture", var reapplyCompatShell, var reapplyCompatRoot, "desired-invariants"])
-            return StartupReapplyNoticeTests.Run(reapplyCompatShell, reapplyCompatRoot);
-        if (args is ["settings-search-fixture", var searchShell, var searchRoot])
-            return SettingsSearchTests.Run(searchShell, searchRoot);
-        if (args is ["settings-page-state-fixture", var shellAssembly, var sourceRoot])
-            return SettingsPageStateTests.Run(shellAssembly, sourceRoot);
-        if (args is ["settings-applicability-fixture", var applicabilityShell, var applicabilityRoot])
-            return SettingsApplicabilityTests.Run(applicabilityShell, applicabilityRoot);
-        if (args is ["library-resume-paging-fixture", var resumeShell, var resumeRoot])
-            return LibraryResumePagingTests.Run(resumeShell, resumeRoot);
-        if (args is ["library-deep-return-fixture", var deepShell, var deepRoot])
-            return LibraryDeepReturnTests.Run(deepShell, deepRoot);
-        if (args is ["home-performance-fixture", var homeShell, var homeRoot])
-            return HomePerformanceTests.Run(homeShell, homeRoot);
-        if (args is ["home-library-cover-fixture", var coverShell, var coverRoot])
-            return HomeLibraryCoverTests.Run(coverShell, coverRoot);
-        if (args is ["home-library-cover-fixture"])
-        {
-            HomeLibraryCoverTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["detail-deferred-cards-fixture", var detailShell, var detailRoot])
-            return DetailDeferredCardsTests.Run(detailShell, detailRoot);
-        if (args is ["budget-cache-fixture"])
-        {
-            BudgetCacheTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["library-favorite-source-fixture", var favoriteShell, var favoriteRoot])
-            return LibraryFavoriteSourceTests.Run(favoriteShell, favoriteRoot);
-        if (args is ["settings-screenshot-restore-fixture", var screenshotShell, var screenshotRoot])
-            return SettingsScreenshotRestoreTests.Run(screenshotShell, screenshotRoot);
-        if (args is ["settings-screenshot-restore-fixture", var screenshotCompatShell, var screenshotCompatRoot, "desired-invariants"])
-            return SettingsScreenshotRestoreTests.Run(screenshotCompatShell, screenshotCompatRoot);
-        if (args is ["fnnas-library-editor-fixture", var editorShell, var editorRoot])
-            return FnNasLibraryEditorTests.Run(editorShell, editorRoot);
-        if (args is ["fnnas-user-state-fixture", var stateShell, var stateRoot])
-            return FnNasUserStateWriteTests.Run(stateShell, stateRoot);
-        if (args is ["subtitle-forced-only-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            SubtitleForcedOnlyTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["player-track-readback-fixture", var trackShell, var trackRoot])
-            return PlayerVolumeGestureTests.RunTracks(trackShell, trackRoot);
-        if (args is ["player-volume-gesture-fixture", var volumeShell, var volumeRoot])
-            return PlayerVolumeGestureTests.Run(volumeShell, volumeRoot);
-        if (args is ["svp-pipe-child", var svpPipe]) return SvpRuntimeTests.RunPipeChild(svpPipe);
-        if (args is ["svp-native-fixture", var svpNative]) return SvpRuntimeTests.RunNative(svpNative);
-        if (args is ["svp-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            SvpTests.Register();
-            SvpRuntimeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["video-sync-review-fixture", var videoShell, var videoRoot])
-            return SettingsApplicabilityTests.Run(videoShell, videoRoot, videoOnly: true);
-        if (args is ["playback-review-fixture"])
-        {
-            PlaybackTests.Register();
-            SubtitleBehaviorTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["playback-remainder-core-fixture"])
-        {
-            MpvCustomConfigTests.Register();
-            SubtitleBehaviorTests.Register();
-            FileOptionBatchTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["audio-output-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            AudioOutputTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["selfcheck-output-isolation-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            SelfCheckTests.Register();
-            SelfCheckOutputIsolationTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["http-download-error-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            HttpDownloadErrorTests.Register();
-            DownloadCollisionTests.Register();
-            HttpDeadlineTests.Register();
-            HttpDiagnosticsTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["restore-identity-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            RestoreIdentityR003Tests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-calendar-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MoviePilotCalendarTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["anibt-calendar-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            AniBtCalendarTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["bangumi-rating-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            BangumiRatingTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-client-features-fixture"])
-        {
-            MoviePilotTwoFactorTests.Register();
-            MoviePilotSubtitleQueryTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-login-redirect-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MoviePilotLoginRedirectTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["fnnas-removal-vm-fixture", var fnRemovalShell, var fnRemovalRoot])
-            return FnNasRemovedFilesViewTests.Run(fnRemovalShell, fnRemovalRoot);
-        if (args is ["fnnas-removal-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            FnNasProtocolTests.RegisterLibraryRemoval();
-            FnNasLibraryRemovalServiceTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["fnnas-protocol-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            FnNasProtocolTests.Register();
-            FnNasLibraryInputTests.Register();
-            FnNasUserStateWriteTests.Register();
-            FnNasMediaTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["server-playlist-fixture"])
-        {
-            ServerPlaylistTests.Register();
-            ItemMenuTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["item-batch-fixture"])
-        {
-            ItemBatchTests.Register();
-            ItemBatchPlaybackTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["plex-protocol-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            PlexProtocolTests.Register();
-            PlexMediaTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["plex-library-vm-fixture", var plexLibraryShell, var plexLibraryRoot])
-            return PlexLibraryViewTests.Run(plexLibraryShell, plexLibraryRoot);
-        if (args is ["plex-multipart-native-fixture", var plexNative])
-            return PlexMultipartNativeTests.Run(plexNative);
-        if (args is ["plex-multipart-http-native-fixture", var plexHttpNative])
-            return PlexMultipartHttpNativeTests.Run(plexHttpNative);
-        if (args is ["deep-browse-protocol-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            DeepBrowseProtocolTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["plex-login-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            PlexV2LoginTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["realtime-handshake-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            EmbyRealtimeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["emby-metadata-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            EmbyMetadataEditorTests.Register();
-            DialogChromeTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["metadata-date-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            ItemMetadataDateTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["anibt-receipt-state-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            AniBtReceiptStateTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["detail-subject-removal-fixture", var removalShell, var removalRoot])
-            return DetailSubjectRemovalTests.Run(removalShell, removalRoot);
-        if (args is ["detail-action-readiness-fixture", var readinessShell, var readinessRoot])
-            return DetailActionReadinessTests.Run(readinessShell, readinessRoot);
-        if (args is ["marked-watched-source-fixture"])
-            return MarkedWatchedSourceTests.Run();
-        if (args is ["moviepilot-episode-group-playback-fixture"])
-            return MoviePilotEpisodeGroupPlaybackTests.Run();
-        if (args is ["moviepilot-subscription-page-state-fixture", var subscriptionShell, var subscriptionRoot])
-            return MoviePilotSubscriptionPageStateTests.Run(subscriptionShell, subscriptionRoot);
-        if (args is ["moviepilot-series-transfer-fixture"])
-        {
-            MoviePilotSeriesTransferTests.Register();
-            MoviePilotTransferHistoryViewTests.Register();
-            MoviePilotTransferTests.Register();
-            MoviePilotAuditTests.Register();
-            MoviePilotTransferSubmissionTests.Register();
-            return TestHarness.Run();
-        }
-        if (args is ["moviepilot-transfer-submission-fixture"])
-        {
-            Console.OutputEncoding = System.Text.Encoding.UTF8;
-            MoviePilotTransferSubmissionTests.Register();
-            return TestHarness.Run();
-        }
-        if (args.Length != 0)
-        {
-            Console.Error.WriteLine("未知测试参数或参数数量错误；无参数运行完整套件，请按专项文档提供参数。");
-            return 2;
-        }
-        Console.OutputEncoding = System.Text.Encoding.UTF8;
-        Console.WriteLine("Momoka Core 测试");
-        Console.WriteLine();
 
-        TestHarnessTests.Register();
-        TestEntryPointTests.Register();
-        StubTransportTests.Register();
-        ActivationListenerTests.Register();
-        PlaybackHttpTransportTests.Register();
-        PlaybackTests.Register();
-        MediaSessionTests.Register();
-        MusicPlaybackTests.Register();
-        EpisodeRemovalTests.Register();
-        MarkedWatchedSourceTests.Register();
-        KeywordPriorityTests.Register();
-        PlaybackLifecycleTests.Register();
-        PlaybackSourceRevocation.PlaybackSourceRevocationTests.Register();
-        ScrobblingSettingsTests.Register();
-        ScrobblingServiceTests.Register();
-        ScrobblingPlaybackTests.Register();
-        ScrobblingBangumiTests.Register();
-        MoviePilotScrobblingTests.Register();
-        R10ReportingTests.Register();
-        MediaVersionDiscoveryTests.Register();
-        MediaSourceSizeTests.Register();
-        BackendLifecycleTests.Register();
-        MpvCustomConfigTests.Register();
-        FileOptionBatchTests.Register();
-        AudioOutputTests.Register();
-        VideoOutputTests.Register();
-        Anime4KTests.Register();
-        ShaderTransactionTests.Register();
-        PlaybackTrackStateTests.Register();
-        ExternalSubtitleSelectionTests.Register();
-        SubtitleFileTests.Register();
-        SubtitleBehaviorTests.Register();
-        SubtitleForcedOnlyTests.Register();
-        SubtitleManagementTests.Register();
-        SubtitleTargetTests.Register();
-        JellyfinSubtitleUploadTests.Register();
-        SubtitleTranslation.SubtitleTranslationTests.Register();
-        MpvProcessTests.Register();
-        SelfCheckTests.Register();
-        SelfCheckOutputIsolationTests.Register();
-        UiLanguageTests.Register();
-        SettingsTests.Register();
-        LegacyLocalMediaArchiveTests.Register();
-        RemovedLocalMediaTests.Register();
-        SettingsLayoutTests.Register();
-        ProxySettingsTests.Register();
-        ToolbarIconTests.Register();
-        StartupEntryTests.Register();
-        NotificationTests.Register();
-        ServerSettingsTests.Register();
-        ServerAccessTests.Register();
-        ServerOrderingTests.Register();
-        ShortcutTests.Register();
-        SeekKeyTests.Register();
-        ServiceTests.Register();
-        FontTests.Register();
-        HtmlColorTests.Register();
-        AppearanceColorSettingsTests.Register();
-        SubtitlePreviewTests.Register();
-        EmbyTests.Register();
-        ServerPlaylistTests.Register();
-        ItemMetadataDateTests.Register();
-        EmbyMetadataEditorTests.Register();
-        EmbyRealtimeTests.Register();
-        FnNasProtocolTests.Register();
-        FnNasErrorClassificationTests.Register();
-        FnNasLibraryRemovalServiceTests.Register();
-        FnNasLibraryInputTests.Register();
-        FnNasUserStateWriteTests.Register();
-        FnMusicTests.Register();
-        FnNasMediaTests.Register();
-        FnNasLibraryDisplayTests.Register();
-        PlexProtocolTests.Register();
-        PlexMediaTests.Register();
-        JellyfinWebConsoleTests.Register();
-        SessionTests.Register();
-        IdentityRegressionTests.Register();
-        HttpRedirectTests.Register();
-        HttpDiagnosticsTests.Register();
-        FailurePathTests.Register();
-        ImageCacheTests.Register();
-        BudgetCacheTests.Register();
-        BrowseSnapshotTests.Register();
-        DeepBrowseProtocolTests.Register();
-        ImageIdentityTests.Register();
-        BrowsingPreferencesTests.Register();
-        LibrarySearchTests.Register();
-        AlphaPrefixTests.Register();
-        AggregateQueryTests.Register();
-        LibraryBrowseTests.Register();
-        LibraryRecommendedTests.Register();
-        LibraryFavoritesTests.Register();
-        LibraryUpcomingTests.Register();
-        LibraryDisplayTests.Register();
-        ReviewFoundationTests.RegisterCore();
-        LibraryEpisodeFolderTests.Register();
-        LibraryIndexTests.Register();
-        MoviePilotSearchSitesTests.Register();
-        MoviePilotAniBtDownloadTests.Register();
-        MoviePilotResourceOptionsTests.Register();
-        MoviePilotAvailabilityTests.Register();
-        MoviePilotMediaDetailTests.Register();
-        ItemDetailTests.Register();
-        PersonDetailTests.Register();
-        ItemTrailerTests.Register();
-        ItemExtraTests.Register();
-        EpisodeDisplayTests.Register();
-        ItemArtworkTests.Register();
-        ArtworkPreviewTests.Register();
-        RemoteImageSearchTests.Register();
-        ItemMenuTests.Register();
-        ItemIdentifyTests.Register();
-        ItemActionTests.Register();
-        ItemBatchPlaybackTests.Register();
-        DownloadCollisionTests.Register();
-        HomeCarouselTests.Register();
-        CarouselAmbientTests.Register();
-        HomeChromeTests.Register();
-        PageScrollChromeTests.Register();
-        ShellChromeTests.Register();
-        HomeFoldTests.Register();
-        BackdropBlurTests.Register();
-        GaussianBackdropTests.Register();
-        HomeLayoutTests.Register();
-        DetailLayoutTests.Register();
-        RemovedMediaTests.Register();
-        HiddenWatchedMediaTests.Register();
-        HomeLatestTests.Register();
-        HomeLibraryCoverTests.Register();
-        LibraryTotalTests.Register();
-        HomeResumeTextTests.Register();
-        HomeNextUpTextTests.Register();
-        ResumeRowTests.Register();
-        UiLifecycleTests.Register();
-        StartIntentTests.Register();
-        DiagnosticsTests.Register();
-        LogProbeArtifactsTests.Register();
-        NavigationTimingTests.Register();
-        ScreenTests.Register();
-        CardStripTests.Register();
-        NeutralFeedbackTests.Register();
-        InputFocusThemeTests.Register();
-        CardSizeTests.Register();
-        WrapLayoutTests.Register();
-        StartupArgsTests.Register();
-        MotionProbeEvidenceTests.Register();
-        ThemeTests.Register();
-        SystemThemeSettingsTests.Register();
-        MicaMaterialTests.Register();
-        DashboardConsoleTests.Register();
-        InputControlThemeTests.Register();
-        AcrylicControlsTests.Register();
-        DialogChromeTests.Register();
-        AccountMenuTests.Register();
-        PlayerPaletteTests.Register();
-        PlayerMotionTests.Register();
-        PlayerInteractionTests.Register();
-        CoverArtworkTests.Register();
-        PictureRevealTests.Register();
-        StatusCoalescerTests.Register();
-        ResizeFreezeTests.Register();
-        VolumeScaleTests.Register();
-        TimelineScaleTests.Register();
-        TimelineParityTests.Register();
-        SpeedWheelTests.Register();
-        MpvUiTests.Register();
-        MediaVersionTests.Register();
-        ReleaseGroupTests.Register();
-        InlineSwitchTests.Register();
-        SvpTests.Register();
-        SvpRuntimeTests.Register();
-        WindowFormTests.Register();
-        PinIndicatorTests.Register();
-        AboutTests.Register();
-        DanmakuTests.Register();
-        UpdateTests.Register();
-        MoviePilotTests.Register();
-        AniBtTests.Register();
-        AniBtCalendarTests.Register();
-        BangumiRatingTests.Register();
-        AniBtSeriesIdentityTests.Register();
-        AniBtPrepareConcurrencyTests.Register();
-        AniBtIntegrationTests.Register();
-        AniBtReceiptStateTests.Register();
-        MoviePilotSubscriptionTests.Register();
-        MediaRecoveryTests.Register();
-        MoviePilotLibraryArtworkTests.Register();
-        MoviePilotSubscriptionWallTests.Register();
-        MoviePilotPopularTests.Register();
-        MoviePilotSubscriptionExecutionTests.Register();
-        MoviePilotSubscriptionLogsTests.Register();
-        MoviePilotSubscriptionActivityTests.Register();
-        MoviePilotAiRecommendTests.Register();
-        MoviePilotEpisodeGroupPlaybackTests.Register();
-        MoviePilotAuditTests.Register();
-        MoviePilotMediaManagementTests.Register();
-        MoviePilotTransferTests.Register();
-        MoviePilotSeriesTransferTests.Register();
-        MoviePilotTransferHistoryViewTests.Register();
-        MoviePilotTransferSubmissionTests.Register();
-        MoviePilotVersionQueryTests.Register();
-        MoviePilotEpisodePatternTests.Register();
-        SelfCheckLayoutRulesTests.Register();
-        CompositionPositionReadinessTests.Register();
-        CompositionProbePixelsTests.Register();
-        ProbeEvidenceTests.Register();
-        CompactImagesProbeTests.Register();
-        PerformanceProbeRulesTests.Register();
-        MusicTests.Register();
-        MusicLyricsTests.Register();
-        CardPreviewPlacementTests.Register();
-        CardPreviewTextTests.Register();
-        PreviewHeadingPlacementTests.Register();
-        KeyboardFocusNavigationTests.Register();
-        FluentStageFiveTests.Register();
-        AgreementsTests.Register();
+        if (args[0] == "--group")
+            return RunSelectedGroups(args.AsSpan(1));
 
+        return TestFixtureCommands.TryRun(args)
+            ?? RejectArguments("未知测试参数或参数数量错误；无参数运行完整套件，请按专项文档提供参数。");
+    }
+
+    private static int RunSelectedGroups(ReadOnlySpan<string> names)
+    {
+        Console.OutputEncoding = Encoding.UTF8;
+        if (names.IsEmpty)
+            return RejectArguments("--group 至少需要一个测试组名称。使用 --list-groups 查看可选组。");
+
+        var selected = new List<Action>(names.Length);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            if (!GroupsByName.TryGetValue(name, out var register))
+                return RejectArguments("测试组名称不在清单中。使用 --list-groups 查看可选组。");
+            if (!seen.Add(name))
+                return RejectArguments("同一测试组只能选择一次。");
+            selected.Add(register);
+        }
+
+        foreach (var register in selected) register();
         return TestHarness.Run();
     }
+
+    private static int RejectArguments(string message)
+    {
+        Console.Error.WriteLine(message);
+        return 2;
+    }
+
+    // 一行登记同时用于全量测试、列出组名和按组执行。全量按表中顺序登记。
+    private static readonly (string Name, Action Register)[] Groups =
+    [
+        (nameof(TestHarnessTests), TestHarnessTests.Register),
+        (nameof(TestEntryPointTests), TestEntryPointTests.Register),
+        (nameof(StubTransportTests), StubTransportTests.Register),
+        (nameof(ActivationListenerTests), ActivationListenerTests.Register),
+        (nameof(PlaybackHttpTransportTests), PlaybackHttpTransportTests.Register),
+        (nameof(PlaybackTests), PlaybackTests.Register),
+        (nameof(MediaSessionTests), MediaSessionTests.Register),
+        (nameof(MusicPlaybackTests), MusicPlaybackTests.Register),
+        (nameof(EpisodeRemovalTests), EpisodeRemovalTests.Register),
+        (nameof(MarkedWatchedSourceTests), MarkedWatchedSourceTests.Register),
+        (nameof(KeywordPriorityTests), KeywordPriorityTests.Register),
+        (nameof(PlaybackLifecycleTests), PlaybackLifecycleTests.Register),
+        (nameof(PlaybackSourceRevocation.PlaybackSourceRevocationTests), PlaybackSourceRevocation.PlaybackSourceRevocationTests.Register),
+        (nameof(ScrobblingSettingsTests), ScrobblingSettingsTests.Register),
+        (nameof(ScrobblingServiceTests), ScrobblingServiceTests.Register),
+        (nameof(ScrobblingPlaybackTests), ScrobblingPlaybackTests.Register),
+        (nameof(ScrobblingBangumiTests), ScrobblingBangumiTests.Register),
+        (nameof(MoviePilotScrobblingTests), MoviePilotScrobblingTests.Register),
+        (nameof(R10ReportingTests), R10ReportingTests.Register),
+        (nameof(MediaVersionDiscoveryTests), MediaVersionDiscoveryTests.Register),
+        (nameof(MediaSourceSizeTests), MediaSourceSizeTests.Register),
+        (nameof(BackendLifecycleTests), BackendLifecycleTests.Register),
+        (nameof(MpvCustomConfigTests), MpvCustomConfigTests.Register),
+        (nameof(FileOptionBatchTests), FileOptionBatchTests.Register),
+        (nameof(AudioOutputTests), AudioOutputTests.Register),
+        (nameof(VideoOutputTests), VideoOutputTests.Register),
+        (nameof(Anime4KTests), Anime4KTests.Register),
+        (nameof(ShaderTransactionTests), ShaderTransactionTests.Register),
+        (nameof(PlaybackTrackStateTests), PlaybackTrackStateTests.Register),
+        (nameof(ExternalSubtitleSelectionTests), ExternalSubtitleSelectionTests.Register),
+        (nameof(SubtitleFileTests), SubtitleFileTests.Register),
+        (nameof(SubtitleBehaviorTests), SubtitleBehaviorTests.Register),
+        (nameof(SubtitleForcedOnlyTests), SubtitleForcedOnlyTests.Register),
+        (nameof(SubtitleManagementTests), SubtitleManagementTests.Register),
+        (nameof(SubtitleTargetTests), SubtitleTargetTests.Register),
+        (nameof(JellyfinSubtitleUploadTests), JellyfinSubtitleUploadTests.Register),
+        (nameof(SubtitleTranslation.SubtitleTranslationTests), SubtitleTranslation.SubtitleTranslationTests.Register),
+        (nameof(MpvProcessTests), MpvProcessTests.Register),
+        (nameof(SelfCheckTests), SelfCheckTests.Register),
+        (nameof(SelfCheckOutputIsolationTests), SelfCheckOutputIsolationTests.Register),
+        (nameof(UiLanguageTests), UiLanguageTests.Register),
+        (nameof(SettingsTests), SettingsTests.Register),
+        (nameof(LegacyLocalMediaArchiveTests), LegacyLocalMediaArchiveTests.Register),
+        (nameof(RemovedLocalMediaTests), RemovedLocalMediaTests.Register),
+        (nameof(SettingsLayoutTests), SettingsLayoutTests.Register),
+        (nameof(ProxySettingsTests), ProxySettingsTests.Register),
+        (nameof(ToolbarIconTests), ToolbarIconTests.Register),
+        (nameof(StartupEntryTests), StartupEntryTests.Register),
+        (nameof(NotificationTests), NotificationTests.Register),
+        (nameof(ServerSettingsTests), ServerSettingsTests.Register),
+        (nameof(ServerAccessTests), ServerAccessTests.Register),
+        (nameof(ServerOrderingTests), ServerOrderingTests.Register),
+        (nameof(ShortcutTests), ShortcutTests.Register),
+        (nameof(SeekKeyTests), SeekKeyTests.Register),
+        (nameof(ServiceTests), ServiceTests.Register),
+        (nameof(FontTests), FontTests.Register),
+        (nameof(HtmlColorTests), HtmlColorTests.Register),
+        (nameof(AppearanceColorSettingsTests), AppearanceColorSettingsTests.Register),
+        (nameof(SubtitlePreviewTests), SubtitlePreviewTests.Register),
+        (nameof(EmbyTests), EmbyTests.Register),
+        (nameof(ServerPlaylistTests), ServerPlaylistTests.Register),
+        (nameof(ItemMetadataDateTests), ItemMetadataDateTests.Register),
+        (nameof(EmbyMetadataEditorTests), EmbyMetadataEditorTests.Register),
+        (nameof(EmbyRealtimeTests), EmbyRealtimeTests.Register),
+        (nameof(FnNasProtocolTests), FnNasProtocolTests.Register),
+        (nameof(FnNasErrorClassificationTests), FnNasErrorClassificationTests.Register),
+        (nameof(FnNasLibraryRemovalServiceTests), FnNasLibraryRemovalServiceTests.Register),
+        (nameof(FnNasLibraryInputTests), FnNasLibraryInputTests.Register),
+        (nameof(FnNasUserStateWriteTests), FnNasUserStateWriteTests.Register),
+        (nameof(FnMusicTests), FnMusicTests.Register),
+        (nameof(FnNasMediaTests), FnNasMediaTests.Register),
+        (nameof(FnNasLibraryDisplayTests), FnNasLibraryDisplayTests.Register),
+        (nameof(PlexProtocolTests), PlexProtocolTests.Register),
+        (nameof(PlexMediaTests), PlexMediaTests.Register),
+        (nameof(JellyfinWebConsoleTests), JellyfinWebConsoleTests.Register),
+        (nameof(SessionTests), SessionTests.Register),
+        (nameof(IdentityRegressionTests), IdentityRegressionTests.Register),
+        (nameof(HttpRedirectTests), HttpRedirectTests.Register),
+        (nameof(HttpDiagnosticsTests), HttpDiagnosticsTests.Register),
+        (nameof(FailurePathTests), FailurePathTests.Register),
+        (nameof(ImageCacheTests), ImageCacheTests.Register),
+        (nameof(BudgetCacheTests), BudgetCacheTests.Register),
+        (nameof(BrowseSnapshotTests), BrowseSnapshotTests.Register),
+        (nameof(DeepBrowseProtocolTests), DeepBrowseProtocolTests.Register),
+        (nameof(ImageIdentityTests), ImageIdentityTests.Register),
+        (nameof(BrowsingPreferencesTests), BrowsingPreferencesTests.Register),
+        (nameof(LibrarySearchTests), LibrarySearchTests.Register),
+        (nameof(AlphaPrefixTests), AlphaPrefixTests.Register),
+        (nameof(AggregateQueryTests), AggregateQueryTests.Register),
+        (nameof(LibraryBrowseTests), LibraryBrowseTests.Register),
+        (nameof(LibraryRecommendedTests), LibraryRecommendedTests.Register),
+        (nameof(LibraryFavoritesTests), LibraryFavoritesTests.Register),
+        (nameof(LibraryUpcomingTests), LibraryUpcomingTests.Register),
+        (nameof(LibraryDisplayTests), LibraryDisplayTests.Register),
+        (nameof(ReviewFoundationTests), ReviewFoundationTests.RegisterCore),
+        (nameof(LibraryEpisodeFolderTests), LibraryEpisodeFolderTests.Register),
+        (nameof(LibraryIndexTests), LibraryIndexTests.Register),
+        (nameof(MoviePilotSearchSitesTests), MoviePilotSearchSitesTests.Register),
+        (nameof(MoviePilotAniBtDownloadTests), MoviePilotAniBtDownloadTests.Register),
+        (nameof(MoviePilotResourceOptionsTests), MoviePilotResourceOptionsTests.Register),
+        (nameof(MoviePilotAvailabilityTests), MoviePilotAvailabilityTests.Register),
+        (nameof(MoviePilotMediaDetailTests), MoviePilotMediaDetailTests.Register),
+        (nameof(ItemDetailTests), ItemDetailTests.Register),
+        (nameof(PersonDetailTests), PersonDetailTests.Register),
+        (nameof(ItemTrailerTests), ItemTrailerTests.Register),
+        (nameof(ItemExtraTests), ItemExtraTests.Register),
+        (nameof(EpisodeDisplayTests), EpisodeDisplayTests.Register),
+        (nameof(ItemArtworkTests), ItemArtworkTests.Register),
+        (nameof(ArtworkPreviewTests), ArtworkPreviewTests.Register),
+        (nameof(RemoteImageSearchTests), RemoteImageSearchTests.Register),
+        (nameof(ItemMenuTests), ItemMenuTests.Register),
+        (nameof(ItemIdentifyTests), ItemIdentifyTests.Register),
+        (nameof(ItemActionTests), ItemActionTests.Register),
+        (nameof(ItemBatchPlaybackTests), ItemBatchPlaybackTests.Register),
+        (nameof(DownloadCollisionTests), DownloadCollisionTests.Register),
+        (nameof(HomeCarouselTests), HomeCarouselTests.Register),
+        (nameof(CarouselAmbientTests), CarouselAmbientTests.Register),
+        (nameof(HomeChromeTests), HomeChromeTests.Register),
+        (nameof(PageScrollChromeTests), PageScrollChromeTests.Register),
+        (nameof(ShellChromeTests), ShellChromeTests.Register),
+        (nameof(HomeFoldTests), HomeFoldTests.Register),
+        (nameof(BackdropBlurTests), BackdropBlurTests.Register),
+        (nameof(GaussianBackdropTests), GaussianBackdropTests.Register),
+        (nameof(HomeLayoutTests), HomeLayoutTests.Register),
+        (nameof(DetailLayoutTests), DetailLayoutTests.Register),
+        (nameof(RemovedMediaTests), RemovedMediaTests.Register),
+        (nameof(HiddenWatchedMediaTests), HiddenWatchedMediaTests.Register),
+        (nameof(HomeLatestTests), HomeLatestTests.Register),
+        (nameof(HomeLibraryCoverTests), HomeLibraryCoverTests.Register),
+        (nameof(LibraryTotalTests), LibraryTotalTests.Register),
+        (nameof(HomeResumeTextTests), HomeResumeTextTests.Register),
+        (nameof(HomeNextUpTextTests), HomeNextUpTextTests.Register),
+        (nameof(ResumeRowTests), ResumeRowTests.Register),
+        (nameof(UiLifecycleTests), UiLifecycleTests.Register),
+        (nameof(StartIntentTests), StartIntentTests.Register),
+        (nameof(DiagnosticsTests), DiagnosticsTests.Register),
+        (nameof(LogProbeArtifactsTests), LogProbeArtifactsTests.Register),
+        (nameof(NavigationTimingTests), NavigationTimingTests.Register),
+        (nameof(ScreenTests), ScreenTests.Register),
+        (nameof(CardStripTests), CardStripTests.Register),
+        (nameof(NeutralFeedbackTests), NeutralFeedbackTests.Register),
+        (nameof(InputFocusThemeTests), InputFocusThemeTests.Register),
+        (nameof(CardSizeTests), CardSizeTests.Register),
+        (nameof(WrapLayoutTests), WrapLayoutTests.Register),
+        (nameof(StartupArgsTests), StartupArgsTests.Register),
+        (nameof(MotionProbeEvidenceTests), MotionProbeEvidenceTests.Register),
+        (nameof(ThemeTests), ThemeTests.Register),
+        (nameof(SystemThemeSettingsTests), SystemThemeSettingsTests.Register),
+        (nameof(MicaMaterialTests), MicaMaterialTests.Register),
+        (nameof(DashboardConsoleTests), DashboardConsoleTests.Register),
+        (nameof(InputControlThemeTests), InputControlThemeTests.Register),
+        (nameof(AcrylicControlsTests), AcrylicControlsTests.Register),
+        (nameof(DialogChromeTests), DialogChromeTests.Register),
+        (nameof(AccountMenuTests), AccountMenuTests.Register),
+        (nameof(PlayerPaletteTests), PlayerPaletteTests.Register),
+        (nameof(PlayerMotionTests), PlayerMotionTests.Register),
+        (nameof(PlayerInteractionTests), PlayerInteractionTests.Register),
+        (nameof(CoverArtworkTests), CoverArtworkTests.Register),
+        (nameof(PictureRevealTests), PictureRevealTests.Register),
+        (nameof(StatusCoalescerTests), StatusCoalescerTests.Register),
+        (nameof(ResizeFreezeTests), ResizeFreezeTests.Register),
+        (nameof(VolumeScaleTests), VolumeScaleTests.Register),
+        (nameof(TimelineScaleTests), TimelineScaleTests.Register),
+        (nameof(TimelineParityTests), TimelineParityTests.Register),
+        (nameof(SpeedWheelTests), SpeedWheelTests.Register),
+        (nameof(MpvUiTests), MpvUiTests.Register),
+        (nameof(MediaVersionTests), MediaVersionTests.Register),
+        (nameof(ReleaseGroupTests), ReleaseGroupTests.Register),
+        (nameof(InlineSwitchTests), InlineSwitchTests.Register),
+        (nameof(SvpTests), SvpTests.Register),
+        (nameof(SvpRuntimeTests), SvpRuntimeTests.Register),
+        (nameof(WindowFormTests), WindowFormTests.Register),
+        (nameof(PinIndicatorTests), PinIndicatorTests.Register),
+        (nameof(AboutTests), AboutTests.Register),
+        (nameof(DanmakuTests), DanmakuTests.Register),
+        (nameof(UpdateTests), UpdateTests.Register),
+        (nameof(MoviePilotTests), MoviePilotTests.Register),
+        (nameof(AniBtTests), AniBtTests.Register),
+        (nameof(AniBtCalendarTests), AniBtCalendarTests.Register),
+        (nameof(BangumiRatingTests), BangumiRatingTests.Register),
+        (nameof(AniBtSeriesIdentityTests), AniBtSeriesIdentityTests.Register),
+        (nameof(AniBtPrepareConcurrencyTests), AniBtPrepareConcurrencyTests.Register),
+        (nameof(AniBtIntegrationTests), AniBtIntegrationTests.Register),
+        (nameof(AniBtReceiptStateTests), AniBtReceiptStateTests.Register),
+        (nameof(MoviePilotSubscriptionTests), MoviePilotSubscriptionTests.Register),
+        (nameof(MediaRecoveryTests), MediaRecoveryTests.Register),
+        (nameof(MoviePilotLibraryArtworkTests), MoviePilotLibraryArtworkTests.Register),
+        (nameof(MoviePilotSubscriptionWallTests), MoviePilotSubscriptionWallTests.Register),
+        (nameof(MoviePilotPopularTests), MoviePilotPopularTests.Register),
+        (nameof(MoviePilotSubscriptionExecutionTests), MoviePilotSubscriptionExecutionTests.Register),
+        (nameof(MoviePilotSubscriptionLogsTests), MoviePilotSubscriptionLogsTests.Register),
+        (nameof(MoviePilotSubscriptionActivityTests), MoviePilotSubscriptionActivityTests.Register),
+        (nameof(MoviePilotAiRecommendTests), MoviePilotAiRecommendTests.Register),
+        (nameof(MoviePilotEpisodeGroupPlaybackTests), MoviePilotEpisodeGroupPlaybackTests.Register),
+        (nameof(MoviePilotAuditTests), MoviePilotAuditTests.Register),
+        (nameof(MoviePilotMediaManagementTests), MoviePilotMediaManagementTests.Register),
+        (nameof(MoviePilotTransferTests), MoviePilotTransferTests.Register),
+        (nameof(MoviePilotSeriesTransferTests), MoviePilotSeriesTransferTests.Register),
+        (nameof(MoviePilotTransferHistoryViewTests), MoviePilotTransferHistoryViewTests.Register),
+        (nameof(MoviePilotTransferSubmissionTests), MoviePilotTransferSubmissionTests.Register),
+        (nameof(MoviePilotVersionQueryTests), MoviePilotVersionQueryTests.Register),
+        (nameof(MoviePilotEpisodePatternTests), MoviePilotEpisodePatternTests.Register),
+        (nameof(SelfCheckLayoutRulesTests), SelfCheckLayoutRulesTests.Register),
+        (nameof(CompositionPositionReadinessTests), CompositionPositionReadinessTests.Register),
+        (nameof(CompositionProbePixelsTests), CompositionProbePixelsTests.Register),
+        (nameof(ProbeEvidenceTests), ProbeEvidenceTests.Register),
+        (nameof(CompactImagesProbeTests), CompactImagesProbeTests.Register),
+        (nameof(PerformanceProbeRulesTests), PerformanceProbeRulesTests.Register),
+        (nameof(MusicTests), MusicTests.Register),
+        (nameof(MusicLyricsTests), MusicLyricsTests.Register),
+        (nameof(CardPreviewPlacementTests), CardPreviewPlacementTests.Register),
+        (nameof(CardPreviewTextTests), CardPreviewTextTests.Register),
+        (nameof(PreviewHeadingPlacementTests), PreviewHeadingPlacementTests.Register),
+        (nameof(KeyboardFocusNavigationTests), KeyboardFocusNavigationTests.Register),
+        (nameof(FluentStageFiveTests), FluentStageFiveTests.Register),
+        (nameof(AgreementsTests), AgreementsTests.Register),
+    ];
+
+    private static readonly Dictionary<string, Action> GroupsByName =
+        Groups.ToDictionary(group => group.Name, group => group.Register, StringComparer.Ordinal);
 }

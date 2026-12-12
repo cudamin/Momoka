@@ -1,6 +1,6 @@
 # Momoka.Tests 主套件
 
-本目录是 Momoka 的离线控制台测试宿主：项目引用仅有 Core，另选择性编译无 WinUI 依赖的 Shell 源文件；`dotnet run` 就是 runner。默认无参数运行全部已登记用例，定向入口用夹具名。平台探针、自检、真实服务器与播放验证不在这里，边界见 [开发与验证](../../docs/开发与验证.md) 与 [验证技能](../../.claude/skills/momoka-verification/SKILL.md)。
+本目录是 Momoka 的离线控制台测试宿主。项目仅引用 Core，另选择性编译无 WinUI 依赖的 Shell 源文件。`dotnet run` 无参数时运行全部已登记用例，普通组可用 `--list-groups` 查看、用 `--group` 定向执行，既有专项沿用夹具名。命令见[本地改动时按组跑主测试](../../docs/开发与验证.md#本地改动时按组跑主测试)，运行边界见[验证技能](../../.claude/skills/momoka-verification/SKILL.md)。
 
 本页其余部分保留 AniBT 整理回执专项的详细说明；其他专项各自有 README。
 
