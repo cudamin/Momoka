@@ -1,3 +1,14 @@
+## 2026-12-12 弹幕技能补踩坑清单与验证配方
+
+- **用户令。** 「新建 `.claude/skills/momoka-danmaku/references/pitfalls.md`，把每次修复弹幕踩的坑记在里面」；随后按 `create-verification-skill` 要求「优化下弹幕技能」。屏幕口径当场确认：探针与自检一律主屏（`--screen=-2`），旧「跑副屏」的偏好作废。
+- **踩坑清单。** 新增 `references/pitfalls.md`：先分「读取成功零条／读取失败／匹配没结论」三种假象，再按匹配选行（季号先核对后清标签、预告占集号、篇章行放行条件、不完整结果不算唯一）、danmu_api 服务端（`/match` 对中文番名常直接空手、来源行取决于部署启用的源、renren 空文档是 404 `Document not found`、限流 429 伪装成空结果、`startDate` 常是 1 月 1 日占位）、弹弹play（内置凭据端点是通道前置）、面板与缓存、可复制排查顺序组织；每条附判据与真实回归用例名。
+- **验证配方。** 新增 `references/verification.md`：Launch 分离线与实窗两条通道（`danmaku-fixture`、三个弹幕专项、Lua 脚本、`probe-gate` 的 `settings`／`playback` 分区），Doctor 给只读核对（`-Mode selftest`、独占前提、产物归属、来源可用性、桌面可用性），Drive 给分区与真实用例名，Evidence 给 `artifacts/probes/` 与日志字段，Cleanup 要求宿主完整退出且证据不进垃圾桶，末附功能到驱动与判据的索引。
+- **技能正文。** `SKILL.md` 的验证段收敛成指引并指向两份新参考，保留 `probe-gate` 自检断言的 `--probe-shell --probe-section settings,playback --screen=-2` 显式主屏写法（删掉即自检失败）。
+- **纠正。** 匹配工作流、零条兜底与加载归属的离线夹具在 `tests/Momoka.DanmakuPerformanceTests/`（`DanmakuMatchingWorkflowTests.cs`、`DanmakuAutoMatchOwnershipTests.cs`、`DanmakuLoadOwnershipTests.cs`），前一轮误记为已删除，清单已改。
+- **验证。** 分支上 Release 测试项目构建 0 警告 0 错误；`danmaku-fixture` **110/110**、0 失败 0 跳过（1360 ms）；`probe-gate -Mode selftest` 通过（39 个路径，退出 0；首轮因删掉主屏取证写法阻断，补回后复跑通过）；`check-docs` 197 文件 0 断链、`check-agent-docs` 0 问题、`check-review-docs` 19/19、`check-doc-commands` 0 问题、`check-diff` 与 `git diff --check` 通过。合并后主树复跑 `check-docs`／`check-agent-docs`／`check-review-docs` 均绿。
+- **未验。** 纯技能文档改动，未发布候选件、未跑实窗 `settings`／`playback` 分区；真实服务读取与发送未执行。
+- **提交。** `721b8bd`、`812e22a`（踩坑清单）、`8de5522`、`4cde09f`（验证配方）；以 `--no-ff` 合入本地 `master`，合并提交 `53ab1b4`。未推送。分支 `workbuddy/master-a9264127` 及其工作树登记待清理（当前会话占用中）。
+
 ## 2026-12-12 删除豆瓣打格子，只留 Bangumi 单集同步
 
 - **用户令。** 「删除豆瓣标记已看功能」，范围确认选「豆瓣整个功能都删」；追加「打包发布技能里的残留也要记得删」。
