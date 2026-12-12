@@ -2,7 +2,6 @@ using System.IO;
 using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
-using Momoka.Scrobbling;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -47,41 +46,27 @@ internal static class ScrobblingSettingsTests
             after.Cancel();
             Assert.Equal(1, closed);
         });
-        Test("豆瓣表单：只允许精确站点收藏提交路径", () =>
-        {
-            var script = DoubanProtocol.PrepareMarkScript(8, false, "fixture-nonce");
-            Assert.Contains("'/j/subject/'+id+'/interest'", script);
-            Assert.Contains("'/subject/'+id+'/interest'", script);
-            Assert.Contains("action.search || action.hash", script);
-        });
-        Test("豆瓣会话：准备收藏失败时，只传递经可信首页确认的未登录状态", () =>
-        {
-            var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Media", "DoubanSession.cs"));
-            var start = source.IndexOf("public Task<bool> MarkEpisodeAsync", StringComparison.Ordinal);
-            var end = source.IndexOf("private static async Task EnsurePreparedAsync", StringComparison.Ordinal);
-            Assert.True(start >= 0 && end > start);
-            var episodeWrite = source[start..end];
-            var prepare = episodeWrite.IndexOf("DoubanProtocol.PrepareMarkScript", StringComparison.Ordinal);
-            var confirm = episodeWrite.IndexOf("await EnsurePreparedAsync(core, prepared.State, token)", StringComparison.Ordinal);
-            var commit = episodeWrite.IndexOf("DoubanProtocol.CommitScript", StringComparison.Ordinal);
-            Assert.True(prepare >= 0 && confirm > prepare && commit > confirm);
-            Assert.Contains("if (state == \"login\" && !await ReadLoginStateAsync(core, token)) throw new SignedOutException();", source);
-            Assert.Contains("core.Navigate(\"https://movie.douban.com/\")", source);
-            Assert.Contains("core.ExecuteScriptAsync(DoubanProtocol.LoginStateScript)", source);
-            Assert.Contains("catch (SignedOutException error) { result.TrySetException(error); }", source);
-            Assert.Contains("HttpStatusCode.Unauthorized", source);
-        });
         Test("打格子配置：缺键和空分区均默认关闭", () =>
         {
             foreach (var json in new[] { "{\"SchemaVersion\":29}", "{\"SchemaVersion\":29,\"Scrobbling\":null}",
-                "{\"SchemaVersion\":29,\"Scrobbling\":{\"Bangumi\":null,\"Douban\":null,\"Mappings\":[{\"Provider\":0,\"SubjectId\":42}]}}" })
+                "{\"SchemaVersion\":29,\"Scrobbling\":{\"Bangumi\":null}}" })
             {
                 var settings = SettingsMigration.FromJson(json, PassthroughSecretProtector.Instance);
                 Assert.False(settings.Scrobbling.Bangumi.Enabled);
-                Assert.False(settings.Scrobbling.Douban.Enabled);
                 Assert.False(settings.Scrobbling.NotifyOnFailure);
                 Assert.DoesNotContain("Mappings", JsonSerializer.Serialize(settings.Scrobbling));
             }
+        });
+        Test("打格子配置：旧配置里的豆瓣分区读入后丢弃，保存不再写出", () =>
+        {
+            var settings = SettingsMigration.FromJson(
+                "{\"SchemaVersion\":29,\"Scrobbling\":{\"Bangumi\":{\"Enabled\":true,\"ProtectedAccessToken\":\"synthetic-placeholder\"},\"Douban\":{\"Enabled\":true}}}",
+                PassthroughSecretProtector.Instance);
+            Assert.True(settings.Scrobbling.Bangumi.Enabled);
+            Assert.Equal("synthetic-placeholder", settings.Scrobbling.Bangumi.ProtectedAccessToken);
+            var written = JsonSerializer.Serialize(settings.Scrobbling);
+            Assert.DoesNotContain("Douban", written);
+            Assert.DoesNotContain("豆瓣", written);
         });
         Test("打格子配置：显式空密文按损坏配置拒绝", () =>
             Assert.Throws<InvalidDataException>(() => SettingsMigration.FromJson(
@@ -89,10 +74,9 @@ internal static class ScrobblingSettingsTests
         Test("打格子配置：旧媒体用户名忽略且不回写，密钥保留", () =>
         {
             var settings = SettingsMigration.FromJson(
-                "{\"SchemaVersion\":29,\"Scrobbling\":{\"Bangumi\":{\"Enabled\":true,\"MediaServerUsername\":\"old-user\",\"ProtectedAccessToken\":\"synthetic-placeholder\"},\"Douban\":{\"Enabled\":true,\"MediaServerUsername\":\"old-user\"}}}",
+                "{\"SchemaVersion\":29,\"Scrobbling\":{\"Bangumi\":{\"Enabled\":true,\"MediaServerUsername\":\"old-user\",\"ProtectedAccessToken\":\"synthetic-placeholder\"}}}",
                 PassthroughSecretProtector.Instance);
             Assert.True(settings.Scrobbling.Bangumi.Enabled);
-            Assert.True(settings.Scrobbling.Douban.Enabled);
             Assert.Equal("synthetic-placeholder", settings.Scrobbling.Bangumi.ProtectedAccessToken);
             Assert.DoesNotContain("MediaServerUsername", JsonSerializer.Serialize(settings.Scrobbling));
         });
@@ -100,21 +84,18 @@ internal static class ScrobblingSettingsTests
         {
             var settings = new AppSettings();
             settings.Scrobbling.Bangumi.Enabled = true;
-            settings.Scrobbling.Douban.Enabled = true;
             settings.Scrobbling.Bangumi.ProtectedAccessToken = "synthetic-protected-token";
             settings.Scrobbling.NotifyOnFailure = true;
             var json = JsonSerializer.Serialize(SettingsPreferences.ToBackupDocument(settings));
             Assert.DoesNotContain("synthetic-protected-token", json);
             var backup = SettingsMigration.FromJson(json, PassthroughSecretProtector.Instance);
             Assert.False(backup.Scrobbling.Bangumi.Enabled);
-            Assert.False(backup.Scrobbling.Douban.Enabled);
             Assert.True(backup.Scrobbling.NotifyOnFailure);
             SettingsPreferences.Apply(settings, new AppSettings());
             Assert.False(settings.Scrobbling.NotifyOnFailure);
             SettingsPreferences.Apply(settings, backup);
             Assert.True(settings.Scrobbling.NotifyOnFailure);
             Assert.True(settings.Scrobbling.Bangumi.Enabled);
-            Assert.True(settings.Scrobbling.Douban.Enabled);
             Assert.Equal("synthetic-protected-token", settings.Scrobbling.Bangumi.ProtectedAccessToken);
         });
         Test("打格子设置：Windows 通知开关保存重读，拒绝无效值", () =>
@@ -133,17 +114,6 @@ internal static class ScrobblingSettingsTests
                     "{\"SchemaVersion\":29,\"Scrobbling\":{\"NotifyOnFailure\":\"invalid\"}}", PassthroughSecretProtector.Instance));
             }
             finally { directory.Delete(recursive: true); }
-        });
-        Test("豆瓣来源：只接受精确可信HTTPS主机", () =>
-        {
-            Assert.True(DoubanProtocol.IsTrustedNavigation("https://movie.douban.com/subject/1/"));
-            Assert.True(DoubanProtocol.IsTrustedNavigation("https://accounts.douban.com/passport/login", true));
-            Assert.True(DoubanProtocol.IsTrustedNavigation("https://search.douban.com/movie/subject_search?search_text=%E6%B5%8B%E8%AF%95&cat=1002"));
-            foreach (var address in new[] { "http://movie.douban.com/", "https://movie.douban.com.evil.invalid/", "https://evil.invalid/",
-                "https://movie.douban.com:8443/", "https://user@movie.douban.com/", "file:///x", "https://accounts.douban.com/",
-                "https://search.douban.com/movie/subject_search?search_text=x&cat=1001",
-                "https://search.douban.com/movie/other?search_text=x&cat=1002" })
-                Assert.False(DoubanProtocol.IsTrustedNavigation(address), address);
         });
     }
 

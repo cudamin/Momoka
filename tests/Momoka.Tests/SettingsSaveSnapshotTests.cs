@@ -209,7 +209,6 @@ internal static class SettingsSaveSnapshotTests
         fixture.Settings.DeviceId = "newer-backup-device";
         fixture.Settings.Scrobbling.Bangumi.Enabled = true;
         fixture.Settings.Scrobbling.Bangumi.ProtectedAccessToken = "protected-scrobbling-fixture";
-        fixture.Settings.Scrobbling.Douban.Enabled = true;
         fixture.Settings.Danmaku.DanmuApiBaseUrl = "https://danmu.invalid/api";
         fixture.Store.Save(fixture.Settings);
         var newer = File.ReadAllText(fixture.Store.Paths.SettingsFile);
@@ -223,7 +222,6 @@ internal static class SettingsSaveSnapshotTests
             "旧程序写回较低 Schema 的主文件时保留较新备份中的配置");
         Assert.True(recovered.Scrobbling.Bangumi.Enabled);
         Assert.Equal("protected-scrobbling-fixture", recovered.Scrobbling.Bangumi.ProtectedAccessToken);
-        Assert.True(recovered.Scrobbling.Douban.Enabled);
         Assert.Equal("https://danmu.invalid/api", recovered.Danmaku.DanmuApiBaseUrl);
         Assert.Equal(AppSettings.CurrentSchemaVersion - 1,
             JsonDocument.Parse(File.ReadAllText(fixture.Store.Paths.SettingsFile)).RootElement

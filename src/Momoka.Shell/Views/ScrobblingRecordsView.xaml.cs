@@ -29,7 +29,6 @@ public sealed partial class ScrobblingRecordsView : UserControl
     private static readonly (ScrobblingRecordOutcome? Outcome, string Label)[] Filters =
     [
         (null, "全部结果"),
-        (ScrobblingRecordOutcome.Watching, "在看"),
         (ScrobblingRecordOutcome.Watched, "已看"),
         (ScrobblingRecordOutcome.Skipped, "已跳过"),
         (ScrobblingRecordOutcome.Failed, "失败")
@@ -62,7 +61,7 @@ public sealed partial class ScrobblingRecordsView : UserControl
         _rows = records.Select(record => existing.TryGetValue(record, out var row) ? row : ToRow(record)).ToArray();
 
         RecordsSummary.Text = string.Format(UiText.Translate("已保留 {0} / {1} 条记录。"),
-            records.Count, ScrobblingService.RecordLimitPerProvider);
+            records.Count, ScrobblingService.RecordLimit);
         for (var index = 0; index < Filters.Length; index++)
         {
             var (outcome, label) = Filters[index];

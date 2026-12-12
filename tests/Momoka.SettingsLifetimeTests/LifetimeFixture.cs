@@ -21,6 +21,7 @@ internal sealed class LifetimeFixture : IDisposable
     private readonly MoviePilotService _moviePilot;
     private readonly BangumiClient _bangumi;
     private readonly HttpClient _scrobblingHttp;
+    public ScrobblingHttpHandler ScrobblingHttp { get; } = new();
     public MemorySettings Settings { get; } = new();
     public FakeReads Reads { get; } = new();
     public AppPaths Paths { get; }
@@ -28,8 +29,6 @@ internal sealed class LifetimeFixture : IDisposable
     public ServerCapabilities Capabilities { get; }
     public FixtureServices Services { get; } = new();
     public ScrobblingService Scrobbling { get; }
-    public RejectDoubanScrobblingClient Douban { get; } = new();
-    public Momoka.Shell.Media.DoubanSession DoubanSession { get; } = new();
     public object Vm { get; }
 
     public LifetimeFixture(MediaServerKind kind = MediaServerKind.Jellyfin, bool? administrator = true,
@@ -48,15 +47,15 @@ internal sealed class LifetimeFixture : IDisposable
         ShellRuntime.Current.Attach(Vm, Settings, Paths, capabilities ?? Capabilities);
         _moviePilotClient = new MoviePilotClient(new RejectHttp());
         _moviePilot = new MoviePilotService(_moviePilotClient, new MoviePilotCredentials(protector), Settings.Settings);
-        _scrobblingHttp = new HttpClient(new RejectScrobblingHttp());
+        _scrobblingHttp = new HttpClient(ScrobblingHttp);
         _bangumi = new BangumiClient(_scrobblingHttp);
-        Scrobbling = new ScrobblingService(Settings.Settings, protector, _bangumi, Douban);
+        // Bangumi 检查需要解本机密文；其余凭据读写仍由 DenySecrets 拒绝。
+        Scrobbling = new ScrobblingService(Settings.Settings, PassthroughSecretProtector.Instance, _bangumi);
         Services.Add(Session);
         Services.Add<ISettingsService>(Settings);
         Services.Add(_moviePilot);
         Services.Add<IServerCapabilities>(capabilities ?? Capabilities);
         Services.Add(Scrobbling);
-        Services.Add(DoubanSession);
     }
 
     public EmbySessionScope Add(string serverId, string accountId, MediaServerKind kind, bool? administrator = true)
@@ -138,23 +137,20 @@ internal sealed class LifetimeFixture : IDisposable
     }
 }
 
-internal sealed class RejectDoubanScrobblingClient : IDoubanScrobblingClient
+internal sealed class ScrobblingHttpHandler : HttpMessageHandler
 {
-    public Func<CancellationToken, Task<bool>>? LoginCheck { get; set; }
-    public Task<bool> CheckLoginAsync(CancellationToken cancellationToken) =>
-        LoginCheck?.Invoke(cancellationToken) ?? throw new InvalidOperationException("Unexpected Douban login check");
-    public Task<IReadOnlyList<ScrobblingCandidate>> SearchSubjectsAsync(string query, CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("设置生命周期夹具禁止豆瓣会话操作");
-    public Task<ScrobblingSubject> SubjectAsync(long id, CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("设置生命周期夹具禁止豆瓣会话操作");
-    public Task MarkAsync(long id, bool completed, Func<bool> stillAllowed, CancellationToken cancellationToken) =>
-        throw new InvalidOperationException("设置生命周期夹具禁止豆瓣写入");
-}
+    private int _calls;
+    public int Calls => Volatile.Read(ref _calls);
+    public Func<CancellationToken, Task<HttpResponseMessage>>? Reply { get; set; }
 
-internal sealed class RejectScrobblingHttp : HttpMessageHandler
-{
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
-        throw new InvalidOperationException("设置生命周期夹具禁止任何 Bangumi HTTP 请求");
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+    {
+        Interlocked.Increment(ref _calls);
+        return Reply?.Invoke(token) ?? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{\"username\":\"fixture\"}", Encoding.UTF8, "application/json")
+        });
+    }
 }
 
 internal sealed class FixtureServices : IServiceProvider

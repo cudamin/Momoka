@@ -57,25 +57,19 @@ internal static class ShellServices
             () => provider.GetRequiredService<AppSettings>().Network.ProxyServer));
         services.AddSingleton<ISecretProtector>(DpapiSecretProtector.Instance);
         services.AddSingleton<BangumiClient>();
-        services.AddSingleton(provider => new DoubanSession(Path.Combine(paths.WebViewDirectory, "douban"), provider.GetRequiredService<IUiDispatcher>()));
-        services.AddSingleton<IDoubanScrobblingClient>(provider => provider.GetRequiredService<DoubanSession>());
         services.AddSingleton(provider =>
         {
             var settings = provider.GetRequiredService<AppSettings>();
             var dispatcher = provider.GetRequiredService<IUiDispatcher>();
             return new ScrobblingService(settings, provider.GetRequiredService<ISecretProtector>(),
-                provider.GetRequiredService<BangumiClient>(), provider.GetRequiredService<IDoubanScrobblingClient>(),
-                (site, outcome, reason) => dispatcher.Post(() =>
+                provider.GetRequiredService<BangumiClient>(),
+                (outcome, reason) => dispatcher.Post(() =>
                 {
                     if (!settings.Scrobbling.NotifyOnFailure) return;
-                    var title = (site, outcome) switch
+                    var title = outcome switch
                     {
-                        (ScrobblingProvider.Bangumi, ScrobblingRecordOutcome.Skipped) => "Bangumi 打格子已跳过",
-                        (ScrobblingProvider.Douban, ScrobblingRecordOutcome.Skipped) => "豆瓣打格子已跳过",
-                        (null, ScrobblingRecordOutcome.Skipped) => "Bangumi 和豆瓣打格子已跳过",
-                        (ScrobblingProvider.Bangumi, ScrobblingRecordOutcome.Failed) => "Bangumi 打格子失败",
-                        (ScrobblingProvider.Douban, ScrobblingRecordOutcome.Failed) => "豆瓣打格子失败",
-                        (null, ScrobblingRecordOutcome.Failed) => "Bangumi 和豆瓣打格子失败",
+                        ScrobblingRecordOutcome.Skipped => "Bangumi 打格子已跳过",
+                        ScrobblingRecordOutcome.Failed => "Bangumi 打格子失败",
                         _ => null
                     };
                     if (title is not null) SystemNotification.Show(UiText.Translate(title), UiText.Translate(reason));

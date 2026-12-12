@@ -7,9 +7,9 @@ namespace Momoka.Scrobbling;
 
 public sealed partial class ScrobblingService
 {
-    public const int RecordLimitPerProvider = 100;
+    public const int RecordLimit = 100;
 
-    // Covers both sites at capacity even with escaped Unicode in every title and detail.
+    // Covers the site at capacity even with escaped Unicode in every title and detail.
     private const int MaxRecordFileBytes = 1024 * 1024;
     private static readonly UTF8Encoding RecordEncoding = new(encoderShouldEmitUTF8Identifier: false);
     private readonly object _recordsGate = new();
@@ -19,14 +19,14 @@ public sealed partial class ScrobblingService
     private bool _recordsLoaded;
     private bool _hasValidRecordFile;
 
-    public IReadOnlyList<ScrobblingRecord> GetRecords(ScrobblingProvider provider)
+    public IReadOnlyList<ScrobblingRecord> GetRecords()
     {
-        lock (_recordsGate) return _records.Where(record => record.Provider == provider).Reverse().ToArray();
+        lock (_recordsGate) return _records.AsEnumerable().Reverse().ToArray();
     }
 
-    public ScrobblingRecord? GetLatestRecord(ScrobblingProvider provider)
+    public ScrobblingRecord? GetLatestRecord()
     {
-        lock (_recordsGate) return _records.FindLast(record => record.Provider == provider);
+        lock (_recordsGate) return _records.Count == 0 ? null : _records[^1];
     }
 
     private bool TryLoadRecords()
@@ -34,9 +34,9 @@ public sealed partial class ScrobblingService
         if (_recordsLoaded || _recordsPath is null || _recordsBackupPath is null) return true;
         try
         {
-            var records = ReadRecords(_recordsPath);
+            var records = ReadRecords(_recordsPath, out var dropped);
             _hasValidRecordFile = records is not null;
-            records ??= ReadRecords(_recordsBackupPath);
+            if (records is null) records = ReadRecords(_recordsBackupPath, out dropped);
             if (records is not null)
             {
                 // Results produced while the file was locked come after the recovered history.
@@ -45,6 +45,8 @@ public sealed partial class ScrobblingService
                 foreach (var record in records)
                     AppendRecord(record with { Title = CleanRecordText(record.Title, 160), Detail = CleanRecordText(record.Detail, 240) });
                 foreach (var record in pending) AppendRecord(record);
+                _recordsLoaded = true;
+                if (dropped) SaveRecords(); // 旧版豆瓣记录已随功能删除，顺手把文件改写成只剩 Bangumi。
             }
             _recordsLoaded = true;
             return true;
@@ -56,20 +58,30 @@ public sealed partial class ScrobblingService
         }
     }
 
-    private static ScrobblingRecord[]? ReadRecords(string path)
+    private static ScrobblingRecord[]? ReadRecords(string path, out bool dropped)
     {
+        dropped = false;
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (stream.Length > MaxRecordFileBytes) throw new InvalidDataException();
             var bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
-            var records = JsonSerializer.Deserialize<ScrobblingRecord[]>(bytes);
-            if (records is null || records.Any(record => record is null || record.At == default
-                || !Enum.IsDefined(record.Provider) || !Enum.IsDefined(record.Outcome)
-                || string.IsNullOrWhiteSpace(record.Title) || string.IsNullOrWhiteSpace(record.Detail)))
-                throw new InvalidDataException();
-            return records;
+            var stored = JsonSerializer.Deserialize<StoredRecord[]>(bytes)
+                ?? throw new InvalidDataException();
+            var records = new List<ScrobblingRecord>(stored.Length);
+            foreach (var record in stored)
+            {
+                if (record is null) throw new InvalidDataException();
+                // 旧版两站共用这个文件：0 是 Bangumi，1 是豆瓣。豆瓣整站已删除，旧记录不再展示。
+                if (record.Provider is 1) { dropped = true; continue; }
+                if (record.Provider is not (null or 0)) throw new InvalidDataException();
+                if (record.At == default || !Enum.IsDefined(record.Outcome)
+                    || string.IsNullOrWhiteSpace(record.Title) || string.IsNullOrWhiteSpace(record.Detail))
+                    throw new InvalidDataException();
+                records.Add(new(record.At, record.Title, record.EpisodeNumber, record.Outcome, record.Detail));
+            }
+            return records.ToArray();
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
         {
@@ -82,29 +94,29 @@ public sealed partial class ScrobblingService
         }
     }
 
-    private void AddRecord(ScrobblingProvider provider, string? title, int? episodeNumber,
-        ScrobblingRecordOutcome outcome, string detail, int? seasonNumber = null)
+    /// <summary>旧文件的列。Provider 与 SeasonNumber 只为读旧记录和剔除豆瓣记录而留，不在新写入里出现。</summary>
+    private sealed record StoredRecord(DateTimeOffset At, string Title, int? EpisodeNumber,
+        ScrobblingRecordOutcome Outcome, string Detail, int? Provider = null, int? SeasonNumber = null);
+
+    private void AddRecord(string? title, int? episodeNumber,
+        ScrobblingRecordOutcome outcome, string detail)
     {
         var safeTitle = CleanRecordText(title, 160);
         var safeDetail = CleanRecordText(detail, 240);
         // Serialize the full snapshot under the same lock as the append, so concurrent results cannot overwrite one another.
         lock (_recordsGate)
         {
-            AppendRecord(new(DateTimeOffset.UtcNow, provider, safeTitle, episodeNumber, outcome, safeDetail)
-            {
-                SeasonNumber = seasonNumber
-            });
+            AppendRecord(new(DateTimeOffset.UtcNow, safeTitle, episodeNumber, outcome, safeDetail));
             SaveRecords();
         }
-        SetStatus(ProviderName(provider) + "：" + safeDetail);
+        SetStatus("Bangumi：" + safeDetail);
     }
 
     private void AppendRecord(ScrobblingRecord record)
     {
         _records.Add(record);
-        if (_records.Count(item => item.Provider == record.Provider) <= RecordLimitPerProvider) return;
-        var oldest = _records.FindIndex(item => item.Provider == record.Provider);
-        _records.RemoveAt(oldest);
+        if (_records.Count <= RecordLimit) return;
+        _records.RemoveAt(0);
     }
 
     private void SaveRecords()

@@ -405,7 +405,6 @@ public static class SettingsMigration
         if (settings.MoviePilot is null) settings.MoviePilot = new MoviePilotSettings();
         settings.Scrobbling ??= new();
         settings.Scrobbling.Bangumi ??= new();
-        settings.Scrobbling.Douban ??= new();
         if (settings.Scrobbling.Bangumi.ProtectedAccessToken is null)
             throw new InvalidDataException("Bangumi 凭据字段不能为 null");
         // 与账号密文一致：显式 null 是损坏文档，不能当作未保存密码继续读入。

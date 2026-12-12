@@ -459,8 +459,7 @@ public sealed partial class SettingsPage : Page, IShellContent
         _activityToken = _activity.Begin();
         ViewModel.Activate();
         _request = request;
-        AttachScrobblingForVisit(request.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>(),
-            LoginDoubanAsync, LogoutDoubanAsync);
+        AttachScrobblingForVisit(request.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>());
         ViewModel.UseHomeLibraryDirectory(request.ReadLibraryDirectory);
         // Hide 后 XAML 仍可保持 Loaded；重开不能只等另一次 Loaded 才恢复动效偏好通知。
         HomeMotion.PreferenceChanged -= ApplySettingsMotionPreference;

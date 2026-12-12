@@ -812,11 +812,9 @@ internal sealed partial class ShellNavigationProbe
                 .AddSingleton<Momoka.Shell.Services.FnNasLibraryRemovalService>()
                 .AddSingleton<ISecretProtector>(PassthroughSecretProtector.Instance)
                 .AddSingleton(_ => new Momoka.Scrobbling.BangumiClient(_scrobblingHttp))
-                .AddSingleton(_ => new Media.DoubanSession(Path.Combine(root, "webview2", "douban"), Dispatcher))
-                .AddSingleton<Momoka.Scrobbling.IDoubanScrobblingClient>(provider => provider.GetRequiredService<Media.DoubanSession>())
                 .AddSingleton(provider => new Momoka.Scrobbling.ScrobblingService(Settings,
                     PassthroughSecretProtector.Instance, provider.GetRequiredService<Momoka.Scrobbling.BangumiClient>(),
-                    provider.GetRequiredService<Momoka.Scrobbling.IDoubanScrobblingClient>(), null, identityLookup: moviePilot))
+                    null, identityLookup: moviePilot))
                 .AddSingleton<IShellActions>(Actions).AddSingleton(Launcher).AddSingleton<IStartupRegistration>(Startup)
                 .AddSingleton(Dispatcher)
                 .BuildServiceProvider();

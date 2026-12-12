@@ -12,7 +12,7 @@ public sealed partial class SettingsPage
 {
     private ContentDialog? _scrobblingRecordsDialog;
 
-    private async Task ShowScrobblingRecordsAsync(ScrobblingProvider provider)
+    private async Task ShowScrobblingRecordsAsync()
     {
         var activity = _activityToken;
         if (!_activity.IsCurrent(activity) || XamlRoot is not { } root
@@ -21,10 +21,10 @@ public sealed partial class SettingsPage
         ContentDialog? dialog = null;
         try
         {
-            dialog = CreateScrobblingRecordsDialog(root, provider, service.GetRecords(provider));
+            dialog = CreateScrobblingRecordsDialog(root, service.GetRecords());
             _scrobblingRecordsDialog = dialog;
             _dismissScrobblingRecords = dialog.Hide;
-            await ShowScrobblingRecordsDialogAsync(dialog, service, provider, () => _activity.IsCurrent(activity)
+            await ShowScrobblingRecordsDialogAsync(dialog, service, () => _activity.IsCurrent(activity)
                 && ReferenceEquals(_scrobblingService, service) && ReferenceEquals(_scrobblingRecordsDialog, dialog)
                 && _dismissScrobblingRecords is not null);
         }
@@ -44,7 +44,7 @@ public sealed partial class SettingsPage
     }
 
     internal static async Task ShowScrobblingRecordsDialogAsync(ContentDialog dialog, ScrobblingService service,
-        ScrobblingProvider provider, Func<bool> isCurrent)
+        Func<bool> isCurrent)
     {
         var content = (ScrobblingRecordsView)dialog.Content;
         var root = dialog.XamlRoot;
@@ -54,7 +54,7 @@ public sealed partial class SettingsPage
 
         void Refresh()
         {
-            if (!closed && isCurrent()) content.UpdateRecords(service.GetRecords(provider));
+            if (!closed && isCurrent()) content.UpdateRecords(service.GetRecords());
         }
 
         void OnChanged()
@@ -95,15 +95,14 @@ public sealed partial class SettingsPage
         }
     }
 
-    internal static ContentDialog CreateScrobblingRecordsDialog(XamlRoot root, ScrobblingProvider provider,
+    internal static ContentDialog CreateScrobblingRecordsDialog(XamlRoot root,
         IReadOnlyList<ScrobblingRecord> records, ScrobblingRecordOutcome? initialOutcome = null)
     {
-        var title = provider == ScrobblingProvider.Bangumi ? "Bangumi 同步记录" : "豆瓣同步记录";
         var content = new ScrobblingRecordsView(records, initialOutcome);
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = UiText.Translate(title),
+            Title = UiText.Translate("Bangumi 同步记录"),
             Content = content,
             CloseButtonText = UiText.Translate("关闭对话框"),
             DefaultButton = ContentDialogButton.Close,

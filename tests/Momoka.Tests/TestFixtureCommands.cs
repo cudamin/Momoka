@@ -35,20 +35,6 @@ internal static class TestFixtureCommands
             return TestHarnessTests.RunChild(scenario);
         if (args is ["activation-listener-fixture", var activationScenario])
             return ActivationListenerTests.RunChild(activationScenario);
-        if (args is ["scrobbling-dom-scripts", var output])
-        {
-            File.WriteAllText(output, System.Text.Json.JsonSerializer.Serialize(new
-            {
-                LoginState = Momoka.Scrobbling.DoubanProtocol.LoginStateScript,
-                Metadata = Momoka.Scrobbling.DoubanProtocol.PrepareScript(8, "fixture-nonce"),
-                Search = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce"),
-                CompleteSearch = Momoka.Scrobbling.DoubanProtocol.SearchScript("测试作品", "fixture-nonce", requireComplete: true),
-                PrepareDoing = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, false, "fixture-nonce"),
-                PrepareDone = Momoka.Scrobbling.DoubanProtocol.PrepareMarkScript(8, true, "fixture-nonce"),
-                Commit = Momoka.Scrobbling.DoubanProtocol.CommitScript("fixture-nonce")
-            }));
-            return 0;
-        }
         if (args is ["startup-state-contract-fixture", var startupShell, var startupRoot])
             return StartupStateContractTests.Run(startupShell, startupRoot);
         if (args is ["startup-state-contract-fixture", var startupCompatShell, var startupCompatRoot, "desired-invariants"])

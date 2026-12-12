@@ -14,7 +14,6 @@
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\ShellRuntime.cs" Link="Support\ShellRuntime.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\LifetimeFixture.cs" Link="Support\LifetimeFixture.cs" />
-    <Compile Include="..\Momoka.SettingsLifetimeTests\DoubanSessionBoundary.cs" Link="Support\DoubanSessionBoundary.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\AppearanceColorFixture.cs" Link="Support\AppearanceColorFixture.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\ShellNavigationProbe.InputThemeFixture.cs" Link="Production\InputThemeFixture.cs" />
     <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\IShellContent.cs" Link="Production\IShellContent.cs" />
@@ -77,8 +76,8 @@
             between(page, "    private void UpdateCategoryGroups()", "\n    /// <summary>\n    /// 分组表每次") +
             between(page, "    private bool Select(string category)", "\n    /// <summary>\n    /// Keeps <c>HostedFrame") +
             between(page, "    internal void ReleaseHosted()", "\n    /// <summary>\n    /// Ends this visit\u0027s reads") +
-            between(scrobbling, "    private ScrobblingService? _scrobblingService;", "    private async Task LoginDoubanAsync(") +
-            "    private Task ShowScrobblingRecordsAsync(ScrobblingProvider provider) => Task.CompletedTask;\n" +
+            between(scrobbling, "    private ScrobblingService? _scrobblingService;", "\n}") +
+            "    private Task ShowScrobblingRecordsAsync() => Task.CompletedTask;\n" +
             between(page, "    public void Release() => ReleaseHosted();", "\n") +
             between(colors, "    private void CancelAppearanceColors()", "\n}") +
             "\n}\n}\nnamespace Momoka.Shell\n{\ninternal sealed partial class ShellNavigationProbe\n{\n" +

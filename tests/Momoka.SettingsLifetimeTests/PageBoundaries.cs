@@ -197,13 +197,13 @@ namespace Momoka.Shell.ViewModels
         internal int ScrobblingUseCalls { get; private set; }
         internal int ScrobblingRefreshCalls { get; private set; }
         internal ScrobblingService? LastScrobblingService { get; private set; }
-        public void UseScrobbling(ScrobblingService service, Func<Task> loginDouban, Func<Task> logoutDouban, Func<Task>? verify = null)
+        public void UseScrobbling(ScrobblingService service, Func<Task>? verify = null)
         {
             ScrobblingUseCalls++;
             LastScrobblingService = service;
-            Runtime.Invoke(Inner, "UseScrobbling", service, loginDouban, logoutDouban, verify);
+            Runtime.Invoke(Inner, "UseScrobbling", service, verify);
         }
-        public void UseScrobblingRecords(Action<ScrobblingProvider> showRecords) =>
+        public void UseScrobblingRecords(Action showRecords) =>
             Runtime.Invoke(Inner, "UseScrobblingRecords", showRecords);
         public void RefreshScrobblingRows()
         {
@@ -323,9 +323,8 @@ namespace Momoka.Shell.Views
             ViewModel.Activate();
         }
         internal void AttachScrobblingForFixture(ScrobblingService service) =>
-            AttachScrobblingForVisit(service, () => Task.CompletedTask, () => Task.CompletedTask);
+            AttachScrobblingForVisit(service);
         internal Task VerifyScrobblingForFixture() => VerifyScrobblingAsync();
-        internal Task LoginDoubanForFixture() => LoginDoubanAsync();
     }
 
     internal sealed partial class SettingsWindow

@@ -18,10 +18,8 @@ internal static class ShellProbeServicesTests
             var service = fixture.Required<ScrobblingService>();
             Assert.True(ReferenceEquals(service, fixture.Required<ScrobblingService>()), "与设置页共用单例");
             Assert.False(fixture.Settings.Scrobbling.Bangumi.Enabled);
-            Assert.False(fixture.Settings.Scrobbling.Douban.Enabled);
             service.CheckConnectionsAsync(CancellationToken.None).GetAwaiter().GetResult();
             Assert.Equal(ScrobblingConnectionState.Unchecked, service.BangumiConnection);
-            Assert.Equal(ScrobblingConnectionState.Unchecked, service.DoubanConnection);
         });
         Test("外壳匿名夹具 Bangumi 校验必须走拒绝网络边界", () =>
         {
@@ -31,21 +29,10 @@ internal static class ShellProbeServicesTests
                 client.CheckAccessAsync("offline-probe-placeholder", CancellationToken.None).GetAwaiter().GetResult());
             Assert.Contains("离线探针禁止真实网络", error.Message);
         });
-        Test("外壳匿名夹具豆瓣会话隔离且解析服务不创建 WebView", () =>
-        {
-            using var fixture = new Fixture(fixtureType, root);
-            var sessionType = shell.GetType("Momoka.Shell.Media.DoubanSession", throwOnError: true)!;
-            var session = fixture.Services.GetService(sessionType);
-            Assert.NotNull(session);
-            Assert.True(ReferenceEquals(session, fixture.Services.GetService(typeof(IDoubanScrobblingClient))));
-            Assert.Null(sessionType.GetField("_environment", Members)!.GetValue(session));
-            Assert.Null(sessionType.GetField("_host", Members)!.GetValue(session));
-        });
-        Test("聚合设置开窗容器复用匿名夹具的打格子服务和会话", () =>
+        Test("聚合设置开窗容器复用匿名夹具的打格子服务", () =>
         {
             var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.SettingsOpening.cs"));
             Assert.Contains(".AddSingleton(fixture.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>())", source);
-            Assert.Contains(".AddSingleton(fixture.Services.GetRequiredService<Media.DoubanSession>())", source);
         });
     }
 

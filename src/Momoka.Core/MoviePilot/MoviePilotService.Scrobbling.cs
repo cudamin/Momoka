@@ -8,8 +8,6 @@ using Momoka.Scrobbling;
 
 namespace Momoka.MoviePilot;
 
-internal sealed record DoubanSubjectLookup(string Title, string? OriginalTitle, int Year);
-
 internal sealed class MoviePilotScrobblingReadException(string stage, string reason, HttpStatusCode? status = null,
     bool timedOut = false) : MoviePilotException(reason, status)
 {
@@ -20,14 +18,11 @@ internal sealed class MoviePilotScrobblingReadException(string stage, string rea
 }
 
 internal sealed record MoviePilotScrobblingMatch(string ConnectionStamp, string MediaSource, string MediaId,
-    int? TmdbId, int Season, int Episode, long? TmdbEpisodeId, long? BangumiId, long? DoubanId, int? DoubanEpisode = null,
-    int? TmdbSeasonLastEpisode = null, string? BangumiLookupDiagnostic = null, string? DoubanLookupDiagnostic = null,
-    string? TmdbSeasonLookupDiagnostic = null, BangumiEpisodeLookup? BangumiEpisodeLookup = null, DoubanSubjectLookup? DoubanSearch = null,
-    string? DoubanSearchDiagnostic = null)
+    int? TmdbId, int Season, int Episode, long? TmdbEpisodeId, long? BangumiId,
+    int? TmdbSeasonLastEpisode = null, string? BangumiLookupDiagnostic = null,
+    BangumiEpisodeLookup? BangumiEpisodeLookup = null)
 {
     internal bool BangumiLookupFailed => BangumiLookupDiagnostic is not null;
-    internal bool DoubanLookupFailed => DoubanLookupDiagnostic is not null;
-    internal bool TmdbSeasonLookupFailed => TmdbSeasonLookupDiagnostic is not null;
 }
 
 public sealed partial class MoviePilotService : IScrobblingIdentityLookup
@@ -52,18 +47,18 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 
     Task<MoviePilotScrobblingMatch?> IScrobblingIdentityLookup.ResolveScrobblingEpisodeAsync(string title,
         string? originalTitle, int? year, IReadOnlyDictionary<string, string>? providerIds, int season, int episode,
-        bool includeBangumi, bool includeDouban, CancellationToken ct, string expectedConnectionStamp) =>
-        ResolveScrobblingEpisodeAsync(title, originalTitle, year, providerIds, season, episode,
-            includeBangumi, includeDouban, ct, expectedConnectionStamp);
+        CancellationToken ct, string expectedConnectionStamp) =>
+        ResolveScrobblingEpisodeAsync(title, originalTitle, year, providerIds, season, episode, ct,
+            expectedConnectionStamp);
 
     /// <summary>仅用媒体库的父剧元数据及原始单集坐标，沿 MoviePilot v3 精确身份和已有关系核验。</summary>
     internal async Task<MoviePilotScrobblingMatch?> ResolveScrobblingEpisodeAsync(string title,
         string? originalTitle, int? year, IReadOnlyDictionary<string, string>? providerIds, int season, int episode,
-        bool includeBangumi, bool includeDouban, CancellationToken ct, string? expectedConnectionStamp = null)
+        CancellationToken ct, string? expectedConnectionStamp = null)
     {
         ct.ThrowIfCancellationRequested();
         var hasEpisode = season > 0 && episode > 0;
-        if ((!includeDouban && (!includeBangumi || !hasEpisode)) || season is not (>= 0 and <= 10000) || episode is not (>= 0 and <= 10000)
+        if (!hasEpisode || season is not (>= 0 and <= 10000) || episode is not (>= 0 and <= 10000)
             || ReadScrobblingAnchors(providerIds) is not { } anchors) return null;
 
         SessionIdentity? identity;
@@ -73,7 +68,6 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         if (expectedConnectionStamp is not null && stamp != expectedConnectionStamp) return null;
         string[] titles = [.. new[] { ScrobblingTitle(title), ScrobblingTitle(originalTitle) }
             .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase)];
-        DoubanSubjectLookup? doubanSearch = null;
         var excludedBangumiSubjects = new HashSet<long>();
         var bangumiCandidatesChecked = false;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -93,25 +87,12 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
         {
             // 只有分季站点编号的库，不能从同名 TMDB 父剧推断编号体系。首季仍可核验库内直给的站点条目。
             var hasSeriesAnchor = anchors.ContainsKey(ScrobblingTmdb) || anchors.ContainsKey("imdb") || anchors.ContainsKey("tvdb");
-            if (season == 0 || !hasSeriesAnchor && (anchors.ContainsKey("bangumi") || anchors.ContainsKey("douban")))
+            if (!hasSeriesAnchor && season == 1 && anchors.ContainsKey("bangumi"))
             {
-                var nativeBangumi = ReadTargetAsync(includeBangumi && hasEpisode && season == 1 && anchors.ContainsKey("bangumi"),
-                    () => VerifyNativeSiteAsync("bangumi"));
-                var nativeDouban = ReadTargetAsync(includeDouban && anchors.ContainsKey("douban"),
-                    () => VerifyNativeSiteAsync("douban"));
-                var native = await Task.WhenAll(nativeBangumi, nativeDouban).ConfigureAwait(false);
-                var (bangumi, douban) = (native[0], native[1]);
-                if (bangumi is (null, null) && douban is (null, null)) return null;
-                var source = (bangumi.Id, douban.Id, bangumi.Diagnostic) switch
-                {
-                    (not null, _, _) => "bangumi",
-                    (_, not null, _) => "douban",
-                    (_, _, not null) => "bangumi",
-                    _ => "douban"
-                };
-                return new(stamp, source, anchors[source], null, season, episode, null, bangumi.Id, douban.Id,
-                    DoubanEpisode: douban.Id is not null && season > 1 && hasEpisode ? episode : null,
-                    BangumiLookupDiagnostic: bangumi.Diagnostic, DoubanLookupDiagnostic: douban.Diagnostic);
+                var (bangumiId, diagnostic) = await ReadTargetAsync(() => VerifyNativeSiteAsync("bangumi")).ConfigureAwait(false);
+                if (bangumiId is null && diagnostic is null) return null;
+                return new(stamp, "bangumi", anchors["bangumi"], null, season, episode, null, bangumiId,
+                    BangumiLookupDiagnostic: diagnostic);
             }
 
             var tmdbId = ScrobblingNumber(anchors.GetValueOrDefault(ScrobblingTmdb));
@@ -144,46 +125,38 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 
             long? episodeId = null;
             int? seasonLastEpisode = null;
-            string? seasonLookupDiagnostic = null;
             BangumiEpisodeLookup? bangumiEpisodeLookup = null;
-            var findBangumiSubject = includeBangumi && BangumiTmdbMap.Find(tmdb, season, episode) is null;
+            var findBangumiSubject = BangumiTmdbMap.Find(tmdb, season, episode) is null;
             if (hasEpisode)
             {
-                try
+                var seasonEpisodes = await ReadAsync(FormattableString.Invariant($"tmdb/{tmdbId}/{season}"),
+                    "读取季集").ConfigureAwait(false);
+                if (seasonEpisodes.ValueKind == JsonValueKind.Array)
                 {
-                    var seasonEpisodes = await ReadAsync(FormattableString.Invariant($"tmdb/{tmdbId}/{season}"),
-                        "读取季集").ConfigureAwait(false);
-                    if (seasonEpisodes.ValueKind == JsonValueKind.Array)
+                    var episodes = seasonEpisodes.EnumerateArray()
+                        .Where(item => MoviePilotSubscription.Number(item, "episode_number") == episode).Take(2).ToArray();
+                    if (episodes.Length > 1) return null;
+                    if (episodes is [var single])
                     {
-                        var episodes = seasonEpisodes.EnumerateArray()
-                            .Where(item => MoviePilotSubscription.Number(item, "episode_number") == episode).Take(2).ToArray();
-                        if (episodes.Length > 1) return null;
-                        if (episodes is [var single])
-                        {
-                            if (MoviePilotSubscription.Number(single, "season_number") != season
-                                || !ScrobblingFieldAgrees(single, "show_id", ScrobblingTmdb, idText, allowSentinel: false)) return null;
-                            episodeId = ReadScrobblingNumber(single, "id");
-                            if (episodeId is null) return null;
-                            seasonLastEpisode = ReadScrobblingSeasonEnd(seasonEpisodes, detail, season, idText);
-                            if (findBangumiSubject)
-                                bangumiEpisodeLookup = ReadBangumiEpisodeLookup(detail, single, season);
-                        }
+                        if (MoviePilotSubscription.Number(single, "season_number") != season
+                            || !ScrobblingFieldAgrees(single, "show_id", ScrobblingTmdb, idText, allowSentinel: false)) return null;
+                        episodeId = ReadScrobblingNumber(single, "id");
+                        if (episodeId is null) return null;
+                        seasonLastEpisode = ReadScrobblingSeasonEnd(seasonEpisodes, detail, season, idText);
+                        if (findBangumiSubject)
+                            bangumiEpisodeLookup = ReadBangumiEpisodeLookup(detail, single, season);
                     }
-                }
-                catch (MoviePilotScrobblingReadException error) when (includeDouban && !error.TimedOut)
-                {
-                    CheckIdentity(identity, timeout.Token);
-                    seasonLookupDiagnostic = error.Diagnostic;
                 }
             }
 
-            var bangumiTask = ReadTargetAsync(findBangumiSubject && episodeId is not null,
-                () => FindSiteAsync("bangumi", detail, idText));
-            var doubanTask = ReadTargetAsync(includeDouban, () => FindSiteAsync("douban", detail, idText));
-            var targets = await Task.WhenAll(bangumiTask, doubanTask).ConfigureAwait(false);
-            if (episodeId is null && targets[1] is (null, null) && seasonLookupDiagnostic is null && doubanSearch is null) return null;
+            long? bangumiTarget = null;
+            string? bangumiDiagnostic = null;
+            if (findBangumiSubject && episodeId is not null)
+                (bangumiTarget, bangumiDiagnostic) = await ReadTargetAsync(
+                    () => FindBangumiAsync(detail, idText)).ConfigureAwait(false);
+            if (episodeId is null && bangumiTarget is null) return null;
             // A rejected explicit site ID must not open a new search for a different subject.
-            if (targets[0].Id is null)
+            if (bangumiTarget is null)
             {
                 if (!bangumiCandidatesChecked || anchors.ContainsKey("bangumi")
                     || ScrobblingId("bangumi", MoviePilotSubscription.Text(detail, "bangumi_id")) is not null)
@@ -191,16 +164,14 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 else if (bangumiEpisodeLookup is not null && excludedBangumiSubjects.Count != 0)
                     bangumiEpisodeLookup = bangumiEpisodeLookup with { ExcludedSubjects = excludedBangumiSubjects };
             }
-            return new(stamp, ScrobblingTmdb, idText, tmdb, season, episode, episodeId, targets[0].Id, targets[1].Id,
+            return new(stamp, ScrobblingTmdb, idText, tmdb, season, episode, episodeId, bangumiTarget,
                 TmdbSeasonLastEpisode: seasonLastEpisode,
-                BangumiLookupDiagnostic: targets[0].Diagnostic ?? (includeBangumi ? seasonLookupDiagnostic : null),
-                DoubanLookupDiagnostic: targets[1].Diagnostic, TmdbSeasonLookupDiagnostic: seasonLookupDiagnostic,
-                BangumiEpisodeLookup: bangumiEpisodeLookup, DoubanSearch: doubanSearch);
+                BangumiLookupDiagnostic: bangumiDiagnostic,
+                BangumiEpisodeLookup: bangumiEpisodeLookup);
         }
 
-        async Task<(long? Id, string? Diagnostic)> ReadTargetAsync(bool enabled, Func<Task<long?>> read)
+        async Task<(long? Id, string? Diagnostic)> ReadTargetAsync(Func<Task<long?>> read)
         {
-            if (!enabled) return (null, null);
             try { return (await read().ConfigureAwait(false), null); }
             catch (MoviePilotScrobblingReadException error) when (!error.TimedOut)
             {
@@ -227,14 +198,14 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
 
         bool TitleAgrees(JsonElement data) => ScrobblingTitleAgrees(data, titles);
 
-        async Task<long?> FindSiteAsync(string source, JsonElement tmdbDetail, string tmdbId)
+        async Task<long?> FindBangumiAsync(JsonElement tmdbDetail, string tmdbId)
         {
+            const string source = "bangumi";
             var hasNativeId = anchors.TryGetValue(source, out var nativeId);
             if (nativeId is not null)
             {
                 var direct = await VerifySiteAsync(source, nativeId, tmdbId, tmdbDetail, allowDirect: true).ConfigureAwait(false);
-                if (direct.Id is not null || !direct.MapsToOtherSeason || source != "douban" || season <= 1) return direct.Id;
-                // 共享关系已把库的豆瓣 ID 指向同一剧的另一季；候选仍须有当前季的共享关系。
+                if (direct.Id is not null) return direct.Id;
             }
             var known = ScrobblingId(source, MoviePilotSubscription.Text(tmdbDetail, ScrobblingIdField(source)));
             if (!hasNativeId && known is not null
@@ -250,103 +221,47 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 && baseTitle.Length == 0) seasonName = null;
             var term = seasonName;
             if (term is null && titles.FirstOrDefault() is { } name)
-            {
-                // 豆瓣季标题参考 honue/MoviePilot-Plugins cb277b273ebfea93ba37059a6f1ca5f22233fec1，
-                // plugins/doubanwatching/__init__.py: format_title。
-                term = season == 1 ? name : ScrobblingTitle(source == "douban"
-                    ? FormattableString.Invariant($"{name} 第{season}季")
-                    : FormattableString.Invariant($"{name} 第 {season} 季"));
-            }
+                term = season == 1 ? name : FormattableString.Invariant($"{name} 第 {season} 季");
             if (term is null) return null;
 
-            string[] exactTitles = [];
-            int? exactYear = null;
-            var matchNumberedSeason = false;
-            if (source == "douban")
-            {
-                var seasonDate = DateOnly.TryParseExact(seasonMetadata?.AirDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                    DateTimeStyles.None, out var airDate) ? airDate.Year : (int?)null;
-                if (season == 1)
-                {
-                    // 采用已回读的父剧资料。库和 MP 年份冲突时，只有已有关系可消歧。
-                    var tmdbYear = ScrobblingYear(tmdbDetail);
-                    if (year is null || tmdbYear is null || year == tmdbYear)
-                    {
-                        exactYear = tmdbYear ?? year;
-                        exactTitles = [.. titles.Concat(ScrobblingTitles(tmdbDetail)).Distinct(StringComparer.OrdinalIgnoreCase)];
-                    }
-                }
-                else if (seasonDate is not null && seasonInfo.ValueKind == JsonValueKind.Array
-                    && seasonInfo.EnumerateArray().Count(item => MoviePilotSubscription.Number(item, "season_number") == season) == 1)
-                {
-                    string[] seriesTitles = [.. titles.Concat(ScrobblingTitles(tmdbDetail)).Distinct(StringComparer.OrdinalIgnoreCase)];
-                    matchNumberedSeason = seasonName is null || seriesTitles.Contains(seasonName, StringComparer.OrdinalIgnoreCase);
-                    exactYear = seasonDate;
-                    exactTitles = matchNumberedSeason ? seriesTitles : [seasonName!];
-                }
-            }
-
-            var exact = new HashSet<string>(StringComparer.Ordinal);
             var discovered = new HashSet<string>(StringComparer.Ordinal);
-            string[] terms = season == 1 && source == "douban" && exactYear is not null
-                ? [.. exactTitles.Prepend(term).Distinct(StringComparer.OrdinalIgnoreCase).Take(2)] : [term];
-            var emptySearch = true;
-            foreach (var query in terms)
+            var candidates = await SearchAsync(source, term).ConfigureAwait(false);
+            if (candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() >= ScrobblingSearchLimit) return null;
+            foreach (var candidate in candidates.EnumerateArray())
             {
-                var candidates = await SearchAsync(source, query).ConfigureAwait(false);
-                if (candidates.ValueKind != JsonValueKind.Array || candidates.GetArrayLength() >= ScrobblingSearchLimit) return null;
-                if (candidates.GetArrayLength() > 0) emptySearch = false;
-                foreach (var candidate in candidates.EnumerateArray())
+                if (ScrobblingPrimaryId(candidate, source) is not { } id)
                 {
-                    if (ScrobblingPrimaryId(candidate, source) is not { } id)
-                    {
-                        if (source != "bangumi") continue;
-                        if (MoviePilotSubscription.Text(candidate, "media_source") != source
-                            || MoviePilotSubscription.Text(candidate, "type") != "电影"
-                            || ReadScrobblingNumber(candidate, "media_id") is not { } movieId) return null;
-                        excludedBangumiSubjects.Add(movieId);
-                        continue;
-                    }
-                    discovered.Add(id);
-                    if (!matchNumberedSeason && exactYear is not null && ScrobblingYear(candidate) == exactYear && ScrobblingTitleAgrees(candidate, exactTitles))
-                        exact.Add(id);
+                    if (MoviePilotSubscription.Text(candidate, "media_source") != source
+                        || MoviePilotSubscription.Text(candidate, "type") != "电影"
+                        || ReadScrobblingNumber(candidate, "media_id") is not { } movieId) return null;
+                    excludedBangumiSubjects.Add(movieId);
+                    continue;
                 }
+                discovered.Add(id);
             }
-
-            // Only an explicitly empty site index opens website search. Never replace a rejected identity.
-            if (source == "douban" && emptySearch && season == 1 && !hasNativeId
-                && ScrobblingFieldAgrees(tmdbDetail, "douban_id", source, "")
-                && HasSingleFirstSeason(tmdbDetail) && TitleAgrees(tmdbDetail)
-                && ScrobblingYear(tmdbDetail) is >= 1900 and <= 2200 and var subjectYear && (year is null || year == subjectYear)
-                && ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "title")) is { Length: <= 60 } verifiedTitle)
-                doubanSearch = new(verifiedTitle, ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "original_title"))
-                    ?? ScrobblingTitle(MoviePilotSubscription.Text(tmdbDetail, "original_name")), subjectYear);
 
             // 先核实精确候选，其余仅用于查已有的强关联，每个站点最多回读四个。
-            var ids = exact.Concat(discovered).Distinct(StringComparer.Ordinal)
-                .Where(id => hasNativeId ? id != nativeId : id != known || matchNumberedSeason || exact.Contains(id)).Take(5).ToArray();
-            if (ids.Length > 4 && (hasNativeId || exact.Count != 1)) return null;
+            var ids = discovered.Where(id => hasNativeId ? id != nativeId : id != known).Take(5).ToArray();
+            if (ids.Length > 4 && hasNativeId) return null;
             long? result = null;
             foreach (var id in ids.Take(4))
             {
                 // MoviePilot v3 的 _build_search_medias_result 会把查询中的季号附加到每个候选。
                 // 通用季名只用搜索找编号，季号、标题、年份和唯一性由各自详情确认。
-                var verifyByTitle = !hasNativeId && (matchNumberedSeason || exact.Count == 1 && exact.Contains(id));
-                var candidate = await VerifySiteAsync(source, id, tmdbId, tmdbDetail, exactTitles: verifyByTitle ? exactTitles : null,
-                    exactYear: verifyByTitle ? exactYear : null, independentSeason: hasNativeId, matchNumberedSeason: matchNumberedSeason)
+                var candidate = await VerifySiteAsync(source, id, tmdbId, tmdbDetail, independentSeason: hasNativeId)
                     .ConfigureAwait(false);
                 if (candidate.Id is not { } verified)
                 {
                     // A readable entry with no saved mapping can still be checked against its episode title and date.
                     // Keep entries with conflicting or unverifiable identity out of the subsequent site search.
-                    if (source == "bangumi" && !candidate.NoMapping && ScrobblingNumber(id) is { } rejectedId)
+                    if (!candidate.NoMapping && ScrobblingNumber(id) is { } rejectedId)
                         excludedBangumiSubjects.Add(rejectedId);
                     continue;
                 }
                 if (result is not null) return null;
                 result = verified;
             }
-            if (source == "bangumi") bangumiCandidatesChecked = true;
+            bangumiCandidatesChecked = true;
             return result;
         }
 
@@ -360,8 +275,8 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             return seasonAgrees ? ScrobblingNumber(id) : null;
         }
 
-        async Task<(long? Id, bool MapsToOtherSeason, bool NoMapping)> VerifySiteAsync(string source, string id, string tmdbId, JsonElement tmdbDetail, bool allowDirect = false,
-            string[]? exactTitles = null, int? exactYear = null, bool independentSeason = false, bool matchNumberedSeason = false)
+        async Task<(long? Id, bool MapsToOtherSeason, bool NoMapping)> VerifySiteAsync(string source, string id, string tmdbId, JsonElement tmdbDetail,
+            bool allowDirect = false, bool independentSeason = false)
         {
             var detail = await DetailAsync(source, id, independentSeason).ConfigureAwait(false);
             if (detail is not { } info || !ScrobblingFieldAgrees(info, "tmdb_id", ScrobblingTmdb, tmdbId)) return default;
@@ -376,15 +291,8 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             var mapping = await ReadAsync(path, "查询站点对应关系").ConfigureAwait(false);
             if (mapping.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
             {
-                var directSeasonAgrees = season == 1 ? NativeSeason(info) : source == "douban" && number == season;
-                var acceptsDirectEvidence = !independentSeason && (allowDirect && directSeasonAgrees
-                    || exactTitles is not null && exactYear is not null && number is not 0
-                        && (season > 1 || NativeSeason(info))
-                        && ScrobblingYear(info) == exactYear
-                        && (matchNumberedSeason ? number == season && ScrobblingTitles(info).Any(title =>
-                            DandanPlayMatching.TrySplitSeason(title, out var baseTitle, out var titleSeason)
-                            && titleSeason == season && exactTitles.Contains(baseTitle, StringComparer.OrdinalIgnoreCase))
-                            : ScrobblingTitleAgrees(info, exactTitles)));
+                var directSeasonAgrees = season == 1 && NativeSeason(info);
+                var acceptsDirectEvidence = !independentSeason && allowDirect && directSeasonAgrees;
                 return (acceptsDirectEvidence ? ScrobblingNumber(id) : null, false, mapping.ValueKind == JsonValueKind.Null);
             }
             if (MoviePilotSubscription.Text(mapping, "media_source") != source
@@ -393,15 +301,6 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
                 || ScrobblingId(ScrobblingTmdb, MoviePilotSubscription.Text(mapping, "tmdb_id")) != tmdbId)
                 return default;
             var mappedSource = MoviePilotSubscription.Member(mapping, "season").ValueKind;
-            if (source == "douban" && !independentSeason && season == 1 && NativeSeason(info)
-                && mappedSource == JsonValueKind.Null && MoviePilotSubscription.Member(mapping, "tmdb_season").ValueKind == JsonValueKind.Null)
-            {
-                // MoviePilot can return a series-to-series mapping. Establish the only regular season
-                // from the TMDB series, and independently confirm which Douban subject this is.
-                var confirmedSubject = allowDirect || ReadScrobblingNumber(tmdbDetail, "douban_id") == ScrobblingNumber(id)
-                    || exactYear.HasValue && ScrobblingYear(info) == exactYear && exactTitles is not null && ScrobblingTitleAgrees(info, exactTitles);
-                return (confirmedSubject && HasSingleFirstSeason(tmdbDetail) ? ScrobblingNumber(id) : null, false, false);
-            }
             var sameSourceSeason = number is null ? mappedSource is JsonValueKind.Null or JsonValueKind.Undefined
                 : MoviePilotSubscription.Number(mapping, "season") == number;
             if (!sameSourceSeason || MoviePilotSubscription.Number(mapping, "tmdb_season") is not int mappedSeason
@@ -481,7 +380,6 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             {
                 "tmdb" or "themoviedb" => ScrobblingTmdb,
                 "bangumi" or "bgm" => "bangumi",
-                "douban" => "douban",
                 "imdb" => "imdb",
                 "tvdb" or "thetvdb" => "tvdb",
                 _ => null
@@ -528,21 +426,6 @@ public sealed partial class MoviePilotService : IScrobblingIdentityLookup
             if (DateOnly.TryParseExact(MoviePilotSubscription.Text(data, field), "yyyy-MM-dd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var date)) return date.Year;
         return null;
-    }
-
-    private static bool HasSingleFirstSeason(JsonElement detail)
-    {
-        var seasons = MoviePilotSubscription.Member(detail, "season_info");
-        if (seasons.ValueKind != JsonValueKind.Array || MoviePilotSubscription.Number(detail, "number_of_seasons") != 1) return false;
-        var found = false;
-        foreach (var entry in seasons.EnumerateArray())
-        {
-            var number = MoviePilotSubscription.Number(entry, "season_number");
-            if (number == 0) continue;
-            if (number != 1 || found) return false;
-            found = true;
-        }
-        return found;
     }
 
     private static BangumiEpisodeLookup? ReadBangumiEpisodeLookup(JsonElement series, JsonElement episode, int season)

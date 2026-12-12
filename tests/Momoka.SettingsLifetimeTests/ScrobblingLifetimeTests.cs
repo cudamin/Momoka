@@ -12,42 +12,29 @@ internal static class ScrobblingLifetimeTests
         TestHarness.Test("打格子进入设置自动检查，离开取消且重入重新检查", () =>
         {
             using var fixture = new LifetimeFixture();
-            fixture.Settings.Settings.Scrobbling.Douban.Enabled = true;
+            fixture.Settings.Settings.Scrobbling.Bangumi.Enabled = true;
+            fixture.Settings.Settings.Scrobbling.Bangumi.ProtectedAccessToken = "synthetic-placeholder";
             fixture.Scrobbling.ConfigurationChanged();
-            var calls = 0;
-            fixture.Douban.LoginCheck = _ => { calls++; return Task.FromResult(true); };
             var page = fixture.NewCachedPage("主页");
             page.BeginScrobblingVisitForFixture();
             page.AttachScrobblingForFixture(fixture.Scrobbling);
-            Assert.Equal(1, calls);
-            Assert.Equal(ScrobblingConnectionState.Connected, fixture.Scrobbling.DoubanConnection);
-            fixture.Douban.LoginCheck = async token => { calls++; await Task.Delay(Timeout.Infinite, token); return true; };
+            Assert.Equal(1, fixture.ScrobblingHttp.Calls);
+            Assert.Equal(ScrobblingConnectionState.Connected, fixture.Scrobbling.BangumiConnection);
+            fixture.ScrobblingHttp.Reply = async token =>
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK);
+            };
             var check = page.VerifyScrobblingForFixture();
-            Assert.Equal(ScrobblingConnectionState.Checking, fixture.Scrobbling.DoubanConnection);
+            Assert.Equal(ScrobblingConnectionState.Checking, fixture.Scrobbling.BangumiConnection);
             page.ReleaseHosted();
             check.GetAwaiter().GetResult();
-            Assert.Equal(ScrobblingConnectionState.Unchecked, fixture.Scrobbling.DoubanConnection);
-            fixture.Douban.LoginCheck = _ => { calls++; return Task.FromResult(false); };
+            Assert.Equal(ScrobblingConnectionState.Unchecked, fixture.Scrobbling.BangumiConnection);
+            fixture.ScrobblingHttp.Reply = _ => Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Unauthorized));
             page.BeginScrobblingVisitForFixture();
             page.AttachScrobblingForFixture(fixture.Scrobbling);
-            Assert.Equal(3, calls);
-            Assert.Equal(ScrobblingConnectionState.SignedOut, fixture.Scrobbling.DoubanConnection);
-            page.ReleaseHosted();
-        });
-        TestHarness.Test("豆瓣登录窗口关闭后真实页面立即检查，关闭窗口不冒充登录成功", () =>
-        {
-            using var fixture = new LifetimeFixture();
-            fixture.Settings.Settings.Scrobbling.Douban.Enabled = true;
-            fixture.Scrobbling.ConfigurationChanged();
-            fixture.Douban.LoginCheck = _ => Task.FromResult(false);
-            var page = fixture.NewCachedPage("主页");
-            page.BeginScrobblingVisitForFixture();
-            page.AttachScrobblingForFixture(fixture.Scrobbling);
-            page.LoginDoubanForFixture().GetAwaiter().GetResult();
-            Assert.Equal(ScrobblingConnectionState.SignedOut, fixture.Scrobbling.DoubanConnection);
-            fixture.Douban.LoginCheck = _ => Task.FromResult(true);
-            page.LoginDoubanForFixture().GetAwaiter().GetResult();
-            Assert.Equal(ScrobblingConnectionState.Connected, fixture.Scrobbling.DoubanConnection);
+            Assert.Equal(3, fixture.ScrobblingHttp.Calls);
+            Assert.Equal(ScrobblingConnectionState.SignedOut, fixture.Scrobbling.BangumiConnection);
             page.ReleaseHosted();
         });
         TestHarness.Test("打格子页面活动期只订阅一次，ReleaseHosted撤销监听并拒绝迟到回调，重入恢复", () =>

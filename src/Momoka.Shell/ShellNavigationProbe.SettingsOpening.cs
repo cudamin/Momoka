@@ -45,7 +45,6 @@ internal sealed partial class ShellNavigationProbe
             .AddSingleton(fixture.Session).AddSingleton(fixture.Images)
             .AddSingleton(fixture.Services.GetRequiredService<Media.DetailHeroCache>())
             .AddSingleton(fixture.Services.GetRequiredService<Momoka.Scrobbling.ScrobblingService>())
-            .AddSingleton(fixture.Services.GetRequiredService<Media.DoubanSession>())
             .AddSingleton<IServerCapabilities>(fixture.Capabilities)
             .AddSingleton<ISecretProtector>(PassthroughSecretProtector.Instance)
             .AddSingleton<ISystemLauncher>(fixture.Launcher).AddSingleton<IStartupRegistration>(fixture.Startup)

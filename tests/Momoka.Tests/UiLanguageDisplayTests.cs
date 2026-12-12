@@ -424,7 +424,6 @@ internal static class UiLanguageDisplayTests
                     s.Danmaku.Show = true;
                     s.MoviePilot.Enabled = true;
                     s.Scrobbling.Bangumi.Enabled = true;
-                    s.Scrobbling.Douban.Enabled = true;
                     s.Ui.EnableImmersive = true;
                     s.Ui.UseAcrylicControls = true;
                 },
