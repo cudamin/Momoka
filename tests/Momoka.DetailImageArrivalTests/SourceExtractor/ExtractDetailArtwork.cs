@@ -24,11 +24,13 @@ public sealed class ExtractDetailArtwork : BuildTask
             var sourceRoot = Inside(workspace, SourceRoot);
             var posterPath = Inside(workspace, PosterSource);
             var outputPath = Inside(workspace, OutputSource);
-            // The page ViewModel is split into responsibility partials; read the whole family.
+            // The page ViewModel is split into responsibility partials; read the main file and
+            // only its own partials, not a future DetailViewModelHelper.cs or similar sibling.
+            var detailFiles = new[] { Path.Combine(sourceRoot, "DetailViewModel.cs") }
+                .Concat(Directory.GetFiles(sourceRoot, "DetailViewModel.*.cs")
+                    .OrderBy(path => path, StringComparer.Ordinal));
             var detailTypes = Owners(
-                Directory.GetFiles(sourceRoot, "DetailViewModel*.cs")
-                    .OrderBy(path => path, StringComparer.Ordinal)
-                    .Select(path => Parse(Inside(workspace, path))),
+                detailFiles.Select(path => Parse(Inside(workspace, path))),
                 "Momoka.Shell.ViewModels", "DetailViewModel");
             var poster = Parse(posterPath);
             var posterType = Owner(poster, "Momoka.Shell.Views", "PosterCard");
@@ -117,6 +119,22 @@ public sealed class ExtractDetailArtwork : BuildTask
         var ambiguous = new[] { Owner(ParseText("namespace Fixture; internal sealed class Owner { private void Cancel() { } private void Cancel() { } }"),
             "Fixture", "Owner") };
         ExpectRejected(() => AppendMethod(new StringBuilder(), ambiguous, "Cancel", "void"), "ambiguous method");
+        var duplicateFieldPartials = new[]
+        {
+            Owner(ParseText("namespace Fixture; internal sealed class Owner { private Task _imagePresentation = Task.CompletedTask; }"),
+                "Fixture", "Owner"),
+            Owner(ParseText("namespace Fixture; internal sealed class Owner { private Task _imagePresentation = Task.CompletedTask; }"),
+                "Fixture", "Owner")
+        };
+        ExpectRejected(() => AppendField(new StringBuilder(), duplicateFieldPartials, "_imagePresentation", "Task"),
+            "duplicate field across partials");
+        var duplicateMethodPartials = new[]
+        {
+            Owner(ParseText("namespace Fixture; internal sealed class Owner { private void Cancel() { } }"), "Fixture", "Owner"),
+            Owner(ParseText("namespace Fixture; internal sealed class Owner { private void Cancel() { } }"), "Fixture", "Owner")
+        };
+        ExpectRejected(() => AppendMethod(new StringBuilder(), duplicateMethodPartials, "Cancel", "void"),
+            "duplicate method across partials");
     }
 
     private static void ExpectRejected(Action action, string scenario)
