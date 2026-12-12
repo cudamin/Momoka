@@ -196,12 +196,16 @@ internal sealed partial class ShellNavigationProbe
             Call(shell, "GoForward");
             await UntilAsync(() => shell.CurrentTag == LibraryRequest.FavoritesTag);
 
-            // 登录卡：收藏清空、爱心收起，外壳那一排照旧留着；返回在登录卡上收起（没有可退的地方）。
+            // 登录卡：收藏清空、爱心收起；登录卡在屏上时左上角整排浏览入口收起（2026-12-11 用户令），
+            // 已登录的这张卡只留一颗大号返回；返回键在登录卡上收起（没有可退的地方）。
             Call(shell, "ShowSignIn", new object?[] { null, false, null });
             Require(favoritesButton.Visibility == Visibility.Collapsed, "退出登录没有收起爱心");
-            Require(homeButton.Visibility == Visibility.Visible
-                && settingsButton.Visibility == Visibility.Visible
-                && backButton.Visibility == Visibility.Collapsed, "登录卡上标题栏那一排不对");
+            Require(homeButton.Visibility == Visibility.Collapsed
+                && settingsButton.Visibility == Visibility.Collapsed
+                && searchButton.Visibility == Visibility.Collapsed
+                && backButton.Visibility == Visibility.Collapsed, "登录卡上仍露出浏览入口");
+            Require(Get<Button>(shell, "SignInReturnButton").Visibility == Visibility.Visible,
+                "已登录的登录卡没有大号返回");
             fixture.Session.SignOut();
             fixture.Transport.Reply = new PlexStateProbeServer(false).ReplyAsync;
             await fixture.SelectAsync("home-navigation-plex.invalid", kind: MediaServerKind.Plex);
