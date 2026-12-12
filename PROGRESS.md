@@ -1,7 +1,7 @@
 ## 2026-12-12 代码架构整理后续收紧：文档检查、源码拼接与抽取夹具
 
 - **用户令。** 审查 `bc97cd5..81b6477` 的 4 项低风险收紧建议并自行决定是否修；第 5 项（避免物理位置切片、控制 partial 膨胀）只作后续约束，本次不改规则。
-- **分支。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/refine-agent-docs-check-UgYYzJ`，分支 `refine-agent-docs-check-UgYYzJ`，基线 `ee60b0a`；已以 `--no-ff` 合入本地 `master`，合并提交 `dc4bdb3`；未推送。
+- **分支。** 工作树 `C:/Users/89400/.trae-cn/worktrees/Momoka/refine-agent-docs-check-UgYYzJ`，分支 `refine-agent-docs-check-UgYYzJ`，基线 `ee60b0a`；已以 `--no-ff` 合入本地 `master`，合并提交 `dc4bdb3`；未推送。分支已删除，工作树已从 Git 注销；物理空目录仍被当前宿主进程占用，待本会话结束后删除。
 - **文档检查。** `tools/check-agent-docs.py` 的内联路径过滤接受 Unicode 字母，`docs/源码结构.md` 等中文路径不再静默跳过；`--group` 只取紧随其后的合法组名，行内说明不再误判。自测补中文断路径与说明文字反例，旧逻辑下自测退出 1。
 - **源码拼接。** `TestHarness.ViewModelSource` 改为先主文件、再按序号排序 partial；`DevelopmentStructureTests` 新增顺序断言。
 - **PERF 夹具。** 抽取任务先校验输入再枚举目录，读取改 `File.ReadAllText` 与运行期哈希一致；`Test-SourceInputs.ps1` 的副本改为整族复制，方法缺失与守卫负例改到对应 partial，并补 BOM 输入正例。顺带修复拆分后 `build-local-copy` 必红的既有问题。
