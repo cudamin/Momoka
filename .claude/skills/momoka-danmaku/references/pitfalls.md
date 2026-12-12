@@ -61,4 +61,4 @@
 
 ## 七、维护
 
-改匹配或兜底逻辑时，先补能识别旧错误的匿名回归用例（当前都在 `tests/Momoka.Tests/DanmakuTests.cs`，与结算、设置、Lua 契约同一测试程序），再把新踩到的坑写进本页。文档改动按 CLAUDE.md 跑 `py tools/check-docs.py`、`py tools/check-agent-docs.py` 与 `tools/check-diff.ps1`。
+改匹配或兜底逻辑时，先补能识别旧错误的匿名回归用例：功能与规则用例在 `tests/Momoka.Tests/DanmakuTests.cs`；自动匹配工作流、零条兜底与加载归属的离线夹具在 `tests/Momoka.DanmakuPerformanceTests/`（`DanmakuMatchingWorkflowTests.cs`、`DanmakuAutoMatchOwnershipTests.cs`、`DanmakuLoadOwnershipTests.cs`）；面板宿主契约在 `tests/Momoka.DanmakuPanelTests/`。改完把新踩到的坑写进本页。文档改动按 CLAUDE.md 跑 `py tools/check-docs.py`、`py tools/check-agent-docs.py` 与 `tools/check-diff.ps1`。
