@@ -158,8 +158,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/DanmakuPanel.lua",
-      "size": 15277,
-      "sha256": "f2728f6131f18893835de3f8f266905eeefdabf8f3846fb7205e28e4ba6ed189"
+      "size": 17088,
+      "sha256": "f77be5e52ced6aa76f80fbed301f52ca44634b55c235ac10fa0aa02e4232bad1"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/Element.lua",
