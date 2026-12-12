@@ -73,5 +73,5 @@ License text sources
   license-list-data on 2026-10-14. The LGPL/GPL texts arrived with assets/shaders on
   2026-10-04.
 
-The corresponding Momoka source and build scripts are fixed by tag v0.4.3
-  https://github.com/cudamin/Momoka/tree/v0.4.3
+The corresponding Momoka source and build scripts are fixed by tag v0.4.4
+  https://github.com/cudamin/Momoka/tree/v0.4.4

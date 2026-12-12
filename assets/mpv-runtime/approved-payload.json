@@ -69,7 +69,7 @@
       "path": "NOTICE.txt",
       "source": "assets/mpv-runtime/NOTICE.txt",
       "size": 4502,
-      "sha256": "84fd251a0a92f08aa346ab63dc7f08abf2a3602c193df06ea0832e9dbe4b0d70"
+      "sha256": "b286e9612ff6e00237341f7d32a531365af94de500ba661c16e832cf02353437"
     },
     {
       "path": "mpv-ui/fonts/MaterialIconsRound-Regular.otf",
@@ -182,8 +182,8 @@
     {
       "path": "mpv-ui/scripts/uosc/elements/Menu.lua",
       "source": "assets/mpv-ui/scripts/uosc/elements/Menu.lua",
-      "size": 87173,
-      "sha256": "ebd0c1e5f74ffb45e8b81f1ba43fff0a4240a280edd15984a4ec09d6989fdfbb"
+      "size": 87614,
+      "sha256": "b57e24d7d1ab244b6c8abfd2df833abeb1dca6bcc52ba2d8fd485cefdd09c39a"
     },
     {
       "path": "mpv-ui/scripts/uosc/elements/PauseIndicator.lua",
