@@ -7,7 +7,7 @@ description: "Plan, implement or review Momoka C# and WinUI XAML: native control
 
 Read [CLAUDE.md](../../../CLAUDE.md), [架构与代码规范](../../../docs/rules/架构与代码规范.md) (especially [the required project configuration checks](../../../docs/rules/架构与代码规范.md#动手前核对项目配置) and [UI material & platform-conflict confirmation](../../../docs/rules/架构与代码规范.md#界面材质与平台冲突确认)), and [前端一致性](../../../docs/前端一致性.md) before proposing or editing a UI change. Versions and runtime behavior come from current source, not old comments or this skill. Use the current worktree; enumerate affected views instead of assuming an old inventory is complete.
 
-For module or cross-layer reviews, start with the relevant sections of [技术文档](../../../docs/技术文档.md). Use its [document map](../../../docs/技术文档.md#14-文档地图) for existing feature, animation, sticky-header and image-search notes before creating another explanation; maintain or retire them under [the documentation policy](../../../docs/rules/协作与文档.md#文档查阅与维护).
+For module or cross-layer reviews, start with the relevant sections of [架构总览](../../../docs/架构总览.md). Use its [document map](../../../docs/架构总览.md#14-文档地图) for existing feature, animation, sticky-header and image-search notes before creating another explanation; maintain or retire them under [the documentation policy](../../../docs/rules/协作与文档.md#文档查阅与维护).
 
 ## Start with the affected experience
 

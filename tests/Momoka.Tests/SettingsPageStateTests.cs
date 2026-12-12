@@ -1033,12 +1033,15 @@ internal static class SettingsPageStateTests
             };
             _shell = AssemblyLoadContext.Default.LoadFromAssemblyPath(shellPath);
             _viewModel = _shell.GetType("Momoka.Shell.ViewModels.SettingsViewModel", throwOnError: true)!;
-            ViewModelSource = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
+            ViewModelSource = TestHarness.ViewModelSource(root, "SettingsViewModel.cs");
             // 2026-10-27 起关于卡拆成四张，2026-11-16 又新增「启动」卡（开机自启从界面卡搬来），
             // 2026-11-18 新增「网络」卡（代理服务器）；建卡入口叫 AboutSections()；取的是这一整段。
             var aboutStart = ViewModelSource.IndexOf("private IReadOnlyList<SettingSection> AboutSections()", StringComparison.Ordinal);
             var aboutEnd = ViewModelSource.IndexOf("private async Task MeasureImageCacheAsync()", aboutStart, StringComparison.Ordinal);
-            AboutSource = ViewModelSource[aboutStart..aboutEnd];
+            // 拆分后「启动」卡留在主文件，关于卡在 Cards.About partial：两段拼起来仍是原「关于」整段。
+            var startupStart = ViewModelSource.IndexOf("private IReadOnlyList<SettingSection> StartupSections()", StringComparison.Ordinal);
+            var startupEnd = ViewModelSource.IndexOf("private async Task ReapplyAndReloadAsync(string notice)", startupStart, StringComparison.Ordinal);
+            AboutSource = ViewModelSource[aboutStart..aboutEnd] + "\n" + ViewModelSource[startupStart..startupEnd];
             var page = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "SettingsPage.xaml.cs"));
             var cached = Regex.Match(page, @"if\s*\(built\)\s*(?:\{(?<body>[\s\S]*?)^\s*\}|(?<body>[^\r\n]+))", RegexOptions.Multiline);
             Assert.True(cached.Success, "必须找到真实页面的 cached built 分支");

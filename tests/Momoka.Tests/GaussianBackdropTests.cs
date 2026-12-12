@@ -18,7 +18,7 @@ internal static class GaussianBackdropTests
             var page = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/Views/DetailPage.Backdrop.cs"));
             Assert.Contains("AcrylicBrush", page);
             Assert.False(page.Contains("SolidColorBrush(ReadingShadeColor)", StringComparison.Ordinal));
-            var model = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell/ViewModels/DetailViewModel.cs"));
+            var model = TestHarness.ViewModelSource(root, "DetailViewModel.cs");
             Assert.False(model.Contains("UseGaussianBackdrop", StringComparison.Ordinal));
             Assert.False(model.Contains("GaussianBackdrop.SigmaFor", StringComparison.Ordinal));
             // 首页轮播那套高斯扩边仍在，删的只是详情页那一支。

@@ -66,8 +66,12 @@
       <Using Namespace="System.IO" />
       <Using Namespace="System.Text" />
       <Using Namespace="System.Text.RegularExpressions" />
+      <Using Namespace="System.Linq" />
       <Code Type="Fragment" Language="cs"><![CDATA[
-        var source = File.ReadAllText(Source).Replace("\r\n", "\n");
+        var sourceDirectory = Path.GetDirectoryName(Source);
+        var source = string.Join("\n", new[] { Source }
+            .Concat(Directory.GetFiles(sourceDirectory, "SettingsViewModel.*.cs").OrderBy(path => path, StringComparer.Ordinal))
+            .Select(path => File.ReadAllText(path).Replace("\r\n", "\n")));
         // 2026-11-16 起这一行住在关于分类的「启动」卡（StartupSections）里，不再是界面卡的一个可选项。
         // 门控只有一处，按全文找；缺失或出现第二次都拒绝构建。
         var gates = Regex.Matches(source,

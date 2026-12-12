@@ -20,6 +20,7 @@ if (-not $Repo) { $Repo = Join-Path $PSScriptRoot '..' }
 #   脚本检查           —— tools/check-scripts.ps1（BOM、LF、语法）
 #   文档链接           —— tools/check-docs.py（相对路径、锚点与技能索引）
 #   文档命令           —— tools/check-doc-commands.ps1（PowerShell 代码块，只解析）
+#   Agent 文档声明      —— tools/check-agent-docs.py（路径、文档地图、规则路由与技能元数据）
 #   规则与路由自测     —— tools/check-main-tree-policy.py --self-test（分层规则、路由与反例）
 #   支持与审查文档守卫 —— tools/check-server-support-docs.py 与 tools/check-review-docs.py
 #   证据凭据           —— tools/check-report-credentials.py（只报位置与类别）
@@ -115,6 +116,17 @@ try {
     }
 
     Invoke-ChildScript '文档命令语法（仅解析）' 'tools/check-doc-commands.ps1' @()
+
+    Invoke-Step 'Agent 文档可执行声明（路径、地图、规则与技能元数据）' {
+        $log = Join-Path $evidence 'agent-docs.log'
+        $savedEa = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        try { & py (Join-Path $root 'tools/check-agent-docs.py') --root $root *> $log } finally { $ErrorActionPreference = $savedEa }
+        if ($LASTEXITCODE -ne 0) {
+            Get-Content -LiteralPath $log -Tail 20 | ForEach-Object { Write-Output $_ }
+            throw "Agent 文档可执行声明检查失败，日志 $log"
+        }
+    }
 
     Invoke-Step '项目规则与路由自测（分层政策及反例）' {
         $log = Join-Path $evidence 'main-tree-policy.log'

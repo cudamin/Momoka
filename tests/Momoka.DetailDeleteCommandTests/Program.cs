@@ -60,7 +60,7 @@ internal sealed class ShellRuntime
         foreach (var source in evidence.GetProperty("Sources").EnumerateArray())
         {
             var relative = source.GetProperty("Path").GetString()!;
-            Assert.True(relative is "src/Momoka.Shell/ViewModels/DetailViewModel.cs"
+            Assert.True(relative is "src/Momoka.Shell/ViewModels/DetailViewModel.Commands.cs"
                 or "src/Momoka.Shell/Views/DetailPage.xaml.cs" or "src/Momoka.Shell/Views/ItemCommands.cs"
                 or "src/Momoka.Shell/Views/ItemCommands.FnNas.cs" or "src/Momoka.Shell/Views/ItemCommands.Server.cs"
                 or "src/Momoka.Shell/Views/ItemCommands.FnNasRemoval.cs" or "src/Momoka.Shell/Services/FnNasLibraryRemovalService.cs", "构建证明仅题内命令与详情源");

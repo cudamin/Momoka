@@ -84,6 +84,16 @@ internal static partial class TestHarness
         // 保留可选夹具缺失时退出 0 的既有契约；跳过仍必须单列，不能称为必需检查通过。
         return failures.Count == 0 ? 0 : 1;
     }
+
+    /// <summary>读取 ViewModel 主文件与同族 partial，按文件名排序拼接；源码文本检查用。</summary>
+    public static string ViewModelSource(string root, string fileName)
+    {
+        var directory = Path.Combine(root, "src", "Momoka.Shell", "ViewModels");
+        var files = new[] { Path.Combine(directory, fileName) }
+            .Concat(Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(fileName) + ".*.cs"))
+            .OrderBy(path => path, StringComparer.Ordinal);
+        return string.Join("\n", files.Select(path => File.ReadAllText(path).Replace("\r\n", "\n")));
+    }
 }
 
 internal sealed class AssertionException(string message) : Exception(message);
