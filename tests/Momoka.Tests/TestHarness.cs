@@ -85,13 +85,13 @@ internal static partial class TestHarness
         return failures.Count == 0 ? 0 : 1;
     }
 
-    /// <summary>读取 ViewModel 主文件与同族 partial，按文件名排序拼接；源码文本检查用。</summary>
+    /// <summary>读取 ViewModel 主文件与同族 partial：主文件在前、partial 按文件名排序；源码文本检查用。</summary>
     public static string ViewModelSource(string root, string fileName)
     {
         var directory = Path.Combine(root, "src", "Momoka.Shell", "ViewModels");
-        var files = new[] { Path.Combine(directory, fileName) }
-            .Concat(Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(fileName) + ".*.cs"))
+        var partials = Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(fileName) + ".*.cs")
             .OrderBy(path => path, StringComparer.Ordinal);
+        var files = new[] { Path.Combine(directory, fileName) }.Concat(partials);
         return string.Join("\n", files.Select(path => File.ReadAllText(path).Replace("\r\n", "\n")));
     }
 }
