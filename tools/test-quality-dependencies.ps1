@@ -20,6 +20,10 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'check-doc-commands.ps1') -Desti
 & git -C $fixture init --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize anonymous command-check fixture.' }
 foreach ($name in @('check-docs.py', 'check-report-credentials.py', 'check-server-support-docs.py', 'check-review-docs.py')) { Save ("tools/$name") '' }
+Save 'tools/check-agent-docs.py' @'
+from pathlib import Path
+Path(__file__).resolve().parents[1].joinpath("calls.log").write_text("agent-docs\n", encoding="utf-8")
+'@
 Save 'tools/check-main-tree-policy.py' @'
 from pathlib import Path
 import sys
@@ -71,10 +75,10 @@ foreach ($mode in @('failure', 'warning', 'success', 'architecture-failure', 'sk
         }
         elseif ($mode -eq 'command-syntax') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('UnexpectedToken') }
         elseif ($mode -eq 'policy-failure') { $code -ne 0 -and [IO.File]::ReadAllText($log).Contains('Policy check failed: fixture policy violation') }
-        elseif ($mode -eq 'skip-build') { $code -eq 0 -and $calls.Contains('fresh-architecture-runner') }
+        elseif ($mode -eq 'skip-build') { $code -eq 0 -and $calls.Contains('fresh-architecture-runner') -and $calls.Contains('agent-docs') }
         else {
             $runLine = $calls -split "`n" | Where-Object { $_ -like '*"run"*' } | Select-Object -Last 1
-            $code -eq 0 -and $runLine -and (ConvertFrom-Json -InputObject $runLine)[-1] -eq $expectedShell
+            $code -eq 0 -and $runLine -and (ConvertFrom-Json -InputObject $runLine)[-1] -eq $expectedShell -and $calls.Contains('agent-docs')
         }
     $results += [pscustomobject]@{ name=$mode; passed=$passed; exitCode=$code }
     Write-Output "$mode : $passed"
