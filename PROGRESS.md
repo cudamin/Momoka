@@ -1,12 +1,13 @@
 ## 2026-12-12 三个大页面 ViewModel 拆分与源码结构地图
 
-- 工作树 `feat-refactor-code-architecture-ogURo3`，分支同名，基于本地 `master`；尚未提交。三个最大页面 ViewModel 按责任拆为 15 个 partial，只做整块成员搬移：`DetailViewModel` 4,842 → 1,055 行（布局/呈现/载入/图像/命令），`LibraryViewModel` 3,906 → 255 行（网格/载入/分页/排序/命令），`SettingsViewModel` 3,787 → 728 行（分类/卡片/关于/工具/行工厂）。搬移脚本按非空行守恒校验，成员内容未改；三个主文件均低于 1,200 行，ViewModels 目录没有超过 2,000 行的文件。
+- 工作树 `feat-refactor-code-architecture-ogURo3`，分支同名，基于本地 `master`；已提交并合入。三个最大页面 ViewModel 按责任拆为 15 个 partial，只做整块成员搬移：`DetailViewModel` 4,842 → 1,055 行（布局/呈现/载入/图像/命令），`LibraryViewModel` 3,906 → 255 行（网格/载入/分页/排序/命令），`SettingsViewModel` 3,787 → 728 行（分类/卡片/关于/工具/行工厂）。搬移脚本按非空行守恒校验，成员内容未改；三个主文件均低于 1,200 行，ViewModels 目录没有超过 2,000 行的文件。
 - 新增 [docs/源码结构.md](docs/源码结构.md)：一页图、核心入口、三个大页面的 partial 地图、常见改动落点与验证入口；[架构总览](docs/架构总览.md)文档地图增加一行，[架构与代码规范](docs/rules/架构与代码规范.md)登记 ViewModel 单文件 ≤2,000 行、三个主文件 ≤1,200 行的约定。主测试新增 `DevelopmentStructureTests` 4 项，检查行数预算、partial 文件存在、源码地图路径存在和文档总入口改名守卫。
 - 文档总入口更名：`docs/技术文档.md` → `docs/架构总览.md`，标题改为「Momoka 架构总览」，与 `docs/源码结构.md` 分工为「讲整体怎么搭」与「讲改哪里」。同步 README、README_EN、CONTRIBUTING、开发与验证、前端一致性、协作与文档规则与三个项目技能中的路径；`DevelopmentStructureTests` 新增改名守卫（新文件存在、标题一致、旧路径不再被引用）。
 - Agent 面向文档审计：把本批文档里能由工作树判定的陈述转成检查。新增 `tools/check-agent-docs.py` 与自测，覆盖 54 个文件中的 290 处仓库路径、25 篇 `docs/*.md` 的地图覆盖、5 篇规则路由、4 个 `--group` 名称和 15 个技能 frontmatter；接入 `tools/quality.ps1`。修正 `docs/架构总览.md` 4 个只写到目录名的视图引用（改为 `.xaml` 精确路径），删掉与 `docs/源码结构.md` 重复的仓库树（−8 行）。实证：自测反例全部失败；真实文档注入断路径后检查退出 1 并点名文件行号，还原后 0 问题；报告 `artifacts/agent-docs-audit/20261212-130646/report.md`。
 - 读取源码文本的测试与夹具同步改为「主文件 + 同族 partial」：主测试统一走 `TestHarness.ViewModelSource`；`Momoka.Tests`、`Momoka.SubtitleDialogTests`、`Momoka.FrameInterpolationTests` 的 MSBuild 抽取改为拼接同族文件；删除命令夹具允许源改为 `DetailViewModel.Commands.cs`；权限快照补入 `SettingsViewModel.Categories.cs`；性能分页夹具按同族文件抽取并哈希；详情图片到达夹具跨 partial 合并 Roslyn 语法节点。
 - 最终代码实测：`tools/quality.ps1` 12/12（全方案 Release 0 警告 0 错误、架构 7/7、重复 61 段 / 0.37%、空白/文档/脚本/变更检查通过），证据 `artifacts/quality/20261212-125946`。无参主测试 5,865/5,865，用时 164.201 秒；质量闸门与主测试均在文档入口更名和 Agent 文档审计后重跑。页面契约 497/497、资源浏览 311/311、字幕对话框 89/89、插帧 45/45、详情图片到达 46/46、性能分页 80/80、权限快照 46/46、删除命令夹具 50/50、设置页状态/适用性/搜索 96/96、38/38、23/23，均为本批最终代码上的重跑结果。
-- 纯结构整理，无界面、服务端或播放行为变化；真实服务器、实窗截图与播放验证不适用本批。批次状态与统一验收入口见[批次 259](docs/待交付批次.md#259-三个大页面-viewmodel-拆分与源码结构地图2026-12-12工作树未提交待用户确认合并)。
+- 纯结构整理，无界面、服务端或播放行为变化；真实服务器、实窗截图与播放验证不适用本批。批次状态与统一验收入口见[批次 259](docs/待交付批次.md#259-三个大页面-viewmodel-拆分与源码结构地图2026-12-12已合入本地-master未推送)。
+- 合并（用户令「合并」）：`4f648db`（ViewModel 拆分）、`7cd8b2f`（测试与结构守卫）、`c19c76a`（源码结构地图、架构总览更名与文档检查）以 `--no-ff` 合入本地 `master`，合并提交 `81b6477`；主树 Shell x64 Release **0 警告 0 错误**，主测试 **5,865/5,865**（`artifacts/main-test-merge-81b6477.log`）。未推送。
 
 ## 2026-12-12 主测试定向运行与设置、媒体库结构整理
 
