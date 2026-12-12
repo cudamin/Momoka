@@ -30,17 +30,17 @@ internal static class DanmakuPanelLayoutTests
                 "弹幕库标题和单一来源标识应随可用宽度换行");
         });
 
-        Test("R：集成弹幕面板季、集同行且首播日期单独一行", () =>
+        Test("R：集成弹幕面板季、集同行且首播日期按年月日分格", () =>
         {
             var grid = SeasonDateRow();
-            Assert.True(LayoutIsCorrect(grid), "季、集应在同一行（季前集后），首播日期独占下一行并跨两列");
+            Assert.True(LayoutIsCorrect(grid), "季、集应在同一行（季前集后），首播日期在下一行按年、月、日分三格，自动填充跟在日后面");
 
-            // 负向：旧布局（集数在 Grid 外，日期与季同行）必须被同一断言识别。
+            // 负向：旧布局（日期合成一格、与季同行）必须被同一断言识别。
             var old = new XElement(grid);
-            var episode = old.Elements().Single(element => Name(element) == "CustomEpisodeBox");
-            episode.Remove();
-            old.Add(episode);
-            old.Elements().Single(element => Name(element) == "DateBox").SetAttributeValue("Grid.Row", null);
+            foreach (var name in new[] { "DateMonthBox", "DateDayBox", "AutoFillDateButton" })
+                old.Elements().Single(element => Name(element) == name).Remove();
+            old.Elements().Single(element => Name(element) == "DateYearBox")
+                .SetAttributeValue(XName.Get("Name", "http://schemas.microsoft.com/winfx/2006/xaml"), "DateBox");
             Assert.False(LayoutIsCorrect(old), "旧布局没有被识别，用例形同虚设");
 
             // 负向：给季框加回固定宽度，季集大小与间距又会对不上。
@@ -49,15 +49,19 @@ internal static class DanmakuPanelLayoutTests
             Assert.False(LayoutIsCorrect(fixedWidth), "固定宽度没有被识别");
         });
 
-        Test("R：集成弹幕面板季、集、首播日期都有中英文列名", () =>
+        Test("R：集成弹幕面板季、集、首播年月日都有中英文列名", () =>
         {
             var root = FindRoot();
             AssertHeader(root, "zh-Hans", "DanmakuPanel_SeasonBox.Header", "季数");
             AssertHeader(root, "en-US", "DanmakuPanel_SeasonBox.Header", "Season");
             AssertHeader(root, "zh-Hans", "DanmakuPanel_CustomEpisodeBox.Header", "集数");
             AssertHeader(root, "en-US", "DanmakuPanel_CustomEpisodeBox.Header", "Episode");
-            AssertHeader(root, "zh-Hans", "DanmakuPanel_DateBox.Header", "首播日期");
-            AssertHeader(root, "en-US", "DanmakuPanel_DateBox.Header", "First air date");
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_DateYearBox.Header", "首播年");
+            AssertHeader(root, "en-US", "DanmakuPanel_DateYearBox.Header", "Air year");
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_DateMonthBox.Header", "月");
+            AssertHeader(root, "en-US", "DanmakuPanel_DateMonthBox.Header", "Month");
+            AssertHeader(root, "zh-Hans", "DanmakuPanel_DateDayBox.Header", "日");
+            AssertHeader(root, "en-US", "DanmakuPanel_DateDayBox.Header", "Day");
         });
     }
 
@@ -65,24 +69,35 @@ internal static class DanmakuPanelLayoutTests
     {
         var columns = grid.Elements().Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
             .Elements().Select(element => (string?)element.Attribute("Width")).ToList();
-        if (columns.Count != 2 || columns.Any(width => width != "*")) return false;
+        // 三个日期格等分剩余宽度，自动填充按钮按内容宽。
+        if (columns.Count != 4 || columns[0] != "*" || columns[1] != "*" || columns[2] != "*"
+            || columns[3] != "Auto") return false;
         var boxes = grid.Elements().Where(element => element.Name.LocalName == "TextBox").ToList();
-        if (boxes.Count != 3) return false;
+        if (boxes.Count != 5) return false;
         var season = boxes[0];
         var episode = boxes[1];
-        var date = boxes[2];
-        if (Name(season) != "SeasonBox" || Name(episode) != "CustomEpisodeBox" || Name(date) != "DateBox") return false;
-        if (string.IsNullOrWhiteSpace((string?)season.Attribute("Header"))
-            || string.IsNullOrWhiteSpace((string?)episode.Attribute("Header"))
-            || string.IsNullOrWhiteSpace((string?)date.Attribute("Header"))) return false;
-        // 两列等分、两个框都拉伸：固定宽度在拉伸格里会居中，季集之间留一大段空档，大小也不一致。
-        return (string?)season.Attribute("Grid.Row") is null
-            && (string?)episode.Attribute("Grid.Row") is null
-            && (string?)episode.Attribute("Grid.Column") == "1"
-            && season.Attribute("Width") is null && season.Attribute("HorizontalAlignment") is null
-            && episode.Attribute("Width") is null && episode.Attribute("HorizontalAlignment") is null
-            && (string?)date.Attribute("Grid.Row") == "1"
-            && (string?)date.Attribute("Grid.ColumnSpan") == "2";
+        var year = boxes[2];
+        var month = boxes[3];
+        var day = boxes[4];
+        if (Name(season) != "SeasonBox" || Name(episode) != "CustomEpisodeBox"
+            || Name(year) != "DateYearBox" || Name(month) != "DateMonthBox" || Name(day) != "DateDayBox") return false;
+        if (boxes.Any(box => string.IsNullOrWhiteSpace((string?)box.Attribute("Header")))) return false;
+        // 两列等分、季集框都拉伸：固定宽度在拉伸格里会居中，季集之间留一大段空档，大小也不一致。
+        if ((string?)season.Attribute("Grid.Row") is not null
+            || (string?)episode.Attribute("Grid.Row") is not null
+            || (string?)episode.Attribute("Grid.Column") != "1"
+            || season.Attribute("Width") is not null || season.Attribute("HorizontalAlignment") is not null
+            || episode.Attribute("Width") is not null || episode.Attribute("HorizontalAlignment") is not null) return false;
+        // 日期三格在下一行，年、月、日依次排开。
+        if ((string?)year.Attribute("Grid.Row") != "1" || (string?)year.Attribute("Grid.Column") is not null) return false;
+        if ((string?)month.Attribute("Grid.Row") != "1" || (string?)month.Attribute("Grid.Column") != "1") return false;
+        if ((string?)day.Attribute("Grid.Row") != "1" || (string?)day.Attribute("Grid.Column") != "2") return false;
+        var autoFill = grid.Elements().SingleOrDefault(element => Name(element) == "AutoFillDateButton");
+        if (autoFill is null || (string?)autoFill.Attribute("Grid.Row") != "1"
+            || (string?)autoFill.Attribute("Grid.Column") != "3") return false;
+        var hint = grid.Elements().SingleOrDefault(element => Name(element) == "DateHint");
+        return hint is not null && (string?)hint.Attribute("Grid.Row") == "2"
+            && (string?)hint.Attribute("Grid.ColumnSpan") == "4";
     }
 
     private static XElement SeasonDateRow()
