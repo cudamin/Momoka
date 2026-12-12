@@ -18,12 +18,7 @@
         var input = Path.GetFullPath(SourcePath);
         var comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var directory = Path.GetDirectoryName(input);
-        // The page ViewModel is split into responsibility partials; the fixture reads all of them.
-        var inputs = new[] { input }
-            .Concat(Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(input) + ".*.cs")
-                .OrderBy(path => path, StringComparer.Ordinal))
-            .ToArray();
-        foreach (var file in inputs)
+        Action<string> validate = file =>
         {
             if (!file.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
                 throw new InvalidOperationException("PERF_SOURCE_OUTSIDE_WORKTREE: " + file);
@@ -34,9 +29,19 @@
                     throw new InvalidOperationException("PERF_SOURCE_REPARSE_POINT: " + entry);
                 if (string.Equals(entry, root, comparison)) break;
             }
-        }
+        };
+        // Check the explicit input before probing its directory: a caller-supplied path must not
+        // let this task enumerate another tree, even though the eventual error would be the same.
+        validate(input);
+        // The page ViewModel is split into responsibility partials; the fixture reads all of them.
+        var partials = Directory.GetFiles(directory, Path.GetFileNameWithoutExtension(input) + ".*.cs")
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        foreach (var file in partials) validate(file);
+        var inputs = new[] { input }.Concat(partials).ToArray();
         var source = string.Join("\n", inputs.Select(file =>
-            Encoding.UTF8.GetString(File.ReadAllBytes(file)).Replace("\r\n", "\n")));
+            // File.ReadAllText strips a UTF-8 BOM like SourceLinkTests does; the two hashes must match.
+            File.ReadAllText(file).Replace("\r\n", "\n")));
         var bytes = Encoding.UTF8.GetBytes(source);
         Func<string, string> method = signature =>
         {
