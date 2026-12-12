@@ -13,15 +13,17 @@ For material, layout/DPI, input/accessibility, binding, collection, animation, w
 
 Keep unavailable system/monitor/assistive-technology coverage explicit; a simulated configuration is only evidence for the simulated boundary.
 
-For documentation-only skill changes, verify links and routing and check factual claims against current source. These checks do not prove automatic skill discovery or product runtime behavior.
+For documentation-only skill changes, check routing, links, source assertions and realistic read-only decision scenarios. Use the [document map](../../../docs/架构总览.md#14-文档地图) and [documentation policy](../../../docs/rules/协作与文档.md#文档查阅与维护) to maintain useful notes and remove superseded ones with their active references. Structure validation does not measure actual automatic skill discovery or prove product runtime behavior.
 
 ## Change batches and delivery
 
-Select required checks from the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). For high-risk XAML, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation; use the [pending ledger](../../../docs/待交付批次.md) for remaining visual and input work.
+Use [tests and delivery for every change](../../../CLAUDE.md#每次修改的测试与交付) to choose the cases to add or extend and the evidence to collect, then select the applicable commands and runtime scenarios below.
+
+Select the required checks in the [delivery table](../../../docs/rules/验证与交付.md#四道闸门与日常交付). When the change triggers the high-risk XAML check, the anonymous minimal load must instantiate the affected production view and apply its template. Record the view, theme, result and isolation. Use the [pending ledger](../../../docs/待交付批次.md) for the remaining visual and input checks.
 
 For each changed behavior in the target tree, report the observed result and link to the evidence from this run. Use the runtime screenshot for a visual claim, measurements under matching conditions for a performance claim, and the executed case and its result for a workflow claim. Compare each run’s scope with the expected cases, including deferred external suites and probe sections skipped by default. Keep the first failure and identify the code or environment change before a rerun. When the checking tool changes, exercise its success and failure paths.
 
-Match evidence to this worktree's executable, commit and local diff.
+Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../docs/rules/协作与文档.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../docs/rules/发布与依赖.md#发布状态与销账) for upload and closure decisions.
 
 For a local desktop preview without playback-related changes, use the `-DesktopPreview` entry in
 [the current commands](../../../docs/开发与验证.md#现行规范先读这里), for example
@@ -69,7 +71,7 @@ Changing an approved package or binary is a separate reviewed change, not automa
 - Report observed counts, failures and skips separately. Missing fixtures, unavailable input and known old failures are not passes.
 - The Core test runner assigns each executed case exactly one outcome: passed, failed, or skipped. A runtime `Skip` suppresses its pass; an exception after `Skip` still fails. Repeated skip reasons within a case count once. Pre-registration skips also appear in the total. Optional skips preserve exit code 0 but never satisfy a required check. `TestHarnessTests` exercises the real runner in isolated test child processes.
 - A `--probe-shell --probe-section` run covers the selected areas. Report the executed and skipped areas from `shell-probe-scope.txt`. When comparing an archive, use `summary.json` to verify the first run’s executable, host exit code and screen. An archive without the original run receipt supports diagnosis only. The comparison and baseline commands are in [the development guide](../../../docs/开发与验证.md#现行规范先读这里).
-- For desktop delivery, verify the shortcut points to this worktree's tested output.
+- An isolated worktree's publish is not delivery to the desktop shortcut. Check the actual target as required by CLAUDE.md.
 - The local cursor, motion and composition probes select the integrated pipeline. They do not validate the standalone window, uosc, standalone switching or the external mpv backend.
 - Self-check uses copied settings and an isolated run directory, but can still sign in and read the real server. It is not an offline probe. Never inspect or print real tokens to validate redaction; use placeholders. `tools/check-report-credentials.py` must report zero findings for the generated report and for `PROGRESS.md` / `docs/archive/` evidence. A zero count proves only the scanner's patterns, not that an unknown credential shape is absent. `SelfCheckRun.Create` saves the isolated screenshot directory and non-maximized preference into the run copy; `ShellServices` reapplies the same policy on a strict reload. The production settings and backup stay untouched. A stalled/failing copy is not a fresh account. `selfcheck-output-isolation-fixture` uses fake configuration and the real copy/read/output code without launching the app; its user-level mutex must not overlap another self-check or full Core run.
 - Upstream and library behavior is judged from source: the file, condition and branch actually read, not documentation, issues, screenshots or memory. A replica passes when the same input yields the same behavior; differences are recorded as intentional or as defects. When source cannot be obtained, mark the conclusion unverified instead of presenting a guess as fact.

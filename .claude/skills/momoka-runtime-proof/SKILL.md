@@ -5,11 +5,11 @@ description: "Prove a Momoka change by running the real published program and ca
 
 # Momoka — 实跑取证
 
-项目门槛见 [CLAUDE.md](../../../CLAUDE.md)，证据判读见 [momoka-verification](../momoka-verification/SKILL.md)，命令索引见 [开发与验证](../../../docs/开发与验证.md#现行规范先读这里)。本技能说明如何运行本树程序并取得本轮截图与数字。
+**规则在 [CLAUDE.md](../../../CLAUDE.md)（[每次修改的测试与交付](../../../CLAUDE.md#每次修改的测试与交付)）；量什么、算什么通过看 [momoka-verification](../momoka-verification/SKILL.md)；命令索引在 [开发与验证](../../../docs/开发与验证.md#现行规范先读这里)。** 本技能只讲一件事：怎么用 `tools/prove.ps1` 把本树的程序真跑起来，拿到这一轮自己的截图与数字。
 
 ## 口径
 
-这次实跑只由本轮可查阅的产物支持；测试通过、源码阅读或旧截图都不能代替它。缺证据时标「未验证」并说明阻碍。
+改完 bug、批次销账、统一交付，**只有本轮产生、能在磁盘上查到的证据算数**。测试通过、代码看过、上一轮截图，三条都不算。缺证据就写「未验证」并说明阻碍，不写「应该没问题」。
 
 一次取证证明的是：**这份 exe（按 SHA-256）在这台机器上启动成功，在它自己那扇窗里，把某个页面的真实数据画了出来，并且留下了启动耗时与占用数字**。它不证明：某个控件按下去的后果、真实服务器写入、独占播放、跨 DPI 与读屏。
 
@@ -31,7 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario li
 | `proof.md` | 同一份内容的可读版，截图内嵌 |
 | `app-log-tail.txt` | 本轮运行写到 `%LOCALAPPDATA%\Momoka\logs\app-*.log` 的最后 120 行 |
 
-报告场景、截图路径、本轮窗口出现的毫秒数和工作集 MB，并展示截图。不要从旧报告抄数字。
+交付回复里写：**场景、截图路径、窗口出现多少毫秒、工作集多少 MB**，并把截图给用户看。数字是这一轮的，不要从旧报告里抄。
 
 ## 二、先核对，不核对不跑
 

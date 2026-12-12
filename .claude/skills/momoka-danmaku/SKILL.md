@@ -99,13 +99,13 @@ metadata: {agent_created: true}
 
 ## 验证与维护
 
-**验证命令、场景和证据入口见[验证配方](references/verification.md)**。产品逻辑改动先编译当前 Release 测试项目再运行；`danmaku-fixture` 是测试程序，不是 Shell 开关。
+按 CLAUDE.md 选择改动对应检查；技能文字维护只检查内容、链接、命令和差异。**要跑什么、怎么起、证据落哪，读[验证配方](references/verification.md)**：它按离线与实窗两条通道给出构建、`danmaku-fixture`、三个弹幕专项、Lua 脚本和 `probe-gate` 分区的真实入口与就绪判据。产品逻辑改动先编译当前 Release 测试项目再运行，`danmaku-fixture` 属于测试程序，不是 Shell 开关。
 
 - 只认本轮的构建与本轮的报告：`--no-build` 只对同一次构建有效，上一轮的通过不能顶替这一轮。
 - 实窗取证在 Windows 主屏跑：本次候选件的 `--probe-shell --probe-section settings,playback --screen=-2`，或交 `probe-gate`（它的 `-Screen` 默认 0 就是同一件事）。核对本轮日志、报告、`screen.txt` 和截图；缺主屏记录、实际落在非主屏或宿主没完整退出，都算这一轮失败。副屏放不下 1240 DIP 宽窗，裁掉的截图不算证据。
 - 内置凭据端点的 Worker 测试在官网仓库 `cudamin/Mmoka-web-cloudflare-` 的检出目录运行 `node --test tests/danmaku-credential.test.mjs`；本仓库不保留 `website/`，不在这里跑该测试。
 - Lua 检查使用尚不存在的输出目录。协议测试用假 HTTP、固定凭据和临时缓存；真实发送会写入真实弹幕并消耗共享额度，真实播放按 [播放验证三档](../../../docs/rules/验证与交付.md#播放相关改动的验证三档)的授权执行，覆盖范围另外列。
 - 改凭据信封时同步官网仓库的 `worker/credential.js`、客户端解析、该仓库 `tests/danmaku-credential.test.mjs` 和 `DanmakuTests` 跨语言向量；仓库文件与生产部署分别核对。
-- 技能改名同步 CLAUDE.md 索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留。
+- 更新功能文档、PROGRESS、本技能和受影响参考，按 CLAUDE.md 提交。技能改名同步规则索引与 `tools/check-review-docs.py`；历史报告中的旧路径作为当时证据保留，用户级技能安装另行处理。
 - 使用 [技能复核场景](references/validation.md) 检查两源边界和触发范围；人工走读不等于测得自动触发率。
 - 遇到「明明有这一集却没弹幕」「续季匹配到上一季」这类复发问题时，先读 [踩坑记录](references/pitfalls.md)：它按症状给出判据、日志字段和对应回归用例，并写明客户端匹配错、服务端源缺数据、读取失败三档的分界。修完把新坑追加进去，不重写旧条目。

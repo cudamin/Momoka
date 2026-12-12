@@ -107,7 +107,7 @@ Subtitle management binds file-source `Id` to the version item's GUID for all th
 - Route claims here are static: they come from an OpenAPI document and from Jellyfin's own source. They are not evidence that a request succeeds against a running server. Say which of the two you have.
 - When adding or changing a path, fetch the target server's `/openapi.json` and compare by **structure**, not by literal grep — parameter names differ between products and between Jellyfin versions (`{itemId}` vs `{Id}`, `{routeItemId}`).
 - Anything touching `EmbyHttp` headers, redirect handling, error classification or `EmbyUrl` has unit coverage; run the test project rather than only UI checks. Jellyfin transport, versioned routes and administration guards have offline tests; report real-server coverage separately.
-- A live Jellyfin check needs its own current authorization under [CLAUDE.md](../../../CLAUDE.md); Emby authorization does not carry over.
+- A live check against a Jellyfin server is a new authorization question, not a continuation of the Emby one. CLAUDE.md's three playback tiers and credential rules apply as written: a Jellyfin server is not the user's Emby library, and read-only is still the default.
 
 ## Restoring a legacy product label
 
@@ -132,6 +132,8 @@ A saved profile's legacy Emby label may be corrected only by the existing anonym
 ## Measured live playback
 
 On 2026-10-26 Jellyfin 10.10.7 passed saved-token restore, library/detail reads, original Range access, built-in libmpv standalone playback and persisted resume. The server reported `DirectStream` without transcoding; start/progress/stop reporting had no failures. This does not validate Jellyfin 12, management writes, embedded Web login, all files or integrated/external playback. UIA reads are not visual evidence when the captured screen is blank. See the dated boundary in [Jellyfin support](../../../docs/Jellyfin支持.md).
+
+## Delivery
 
 ## Single-account video playlists
 

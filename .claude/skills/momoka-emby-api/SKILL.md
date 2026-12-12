@@ -106,6 +106,8 @@ Version size comes from `MediaSource.Size`. For an omitted source size, `GetItem
 
 - 新增或修改请求路径时，先 `GET {ApiBase}openapi` 校对；规格里没有的，确认是缺口并登记进本技能。规格取不到时改查[官方 SDK 字典](references/official-sdk.md)，并写明依据的是哪一版 SDK。
 - 传输层行为（重定向、401 分类、`.part` 清理、日志脱敏）有单测覆盖，改 `EmbyHttp` / `EmbyHttpRedirect` / `EmbyUrl` 后跑测试项目，而不是只跑界面检查。 `HttpDownloadErrorTests` 直接执行真实长下载入口，假传输覆盖 401／403／503 的空／部分错误正文、流取得等待、短截止后的状态保留、取消、释放／后项前进，以及成功下载超出该截止；不运行真实下载或 UI 队列。定向命令见开发文档。
+- 活服务器核对走只读；写操作按 CLAUDE.md 的授权档位来。
+- 报告实测、未覆盖与失败项；不把历史失败当成通过，不用改基线消除未经解决的红项。
 
 ## Legacy product correction
 
@@ -122,6 +124,8 @@ Only `MessageType=LibraryChanged` wakes the Home media check. `Sessions`, `Refre
 **The generic 30-second Home polling fallback was removed on 2026-11-10.** The measured Emby 4.10.1.0 HomeSections response gave no `RefreshInterval` for its four `latestmedia` sections; only live TV `onnow` supplied 300000 ms. Do not generalize that live-TV interval to latest media. The official Home chain also does not requery merely because the socket reconnects. Entry/manual reads remain; events missed while disconnected have no replay guarantee. Official Emby merges remote changes for 3 seconds; Momoka retains its existing queue and fingerprint check rather than claiming identical DOM behavior.
 
 Evidence and fixed upstream source hashes are in [媒体库实时更新](../../../docs/媒体库实时更新.md). On 2026-11-10, Emby 4.10.1.0 accepted the current header-only handshake with HTTP 101 and stayed connected for 150 seconds. No real import was arranged and no LibraryChanged was observed, so this is connection evidence, not end-to-end delivery. `realtime-handshake-fixture` and `HomePushRefreshTests` separately cover anonymous socket/redirect/reconnect and Home busy-state behavior; TLS/proxy scenarios and real import delivery remain unverified.
+
+## 交付
 
 ## Server video playlists
 
