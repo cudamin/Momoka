@@ -419,20 +419,71 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// 见 <see cref="BuildCategoryGroups"/>。
     /// </summary>
     private static IReadOnlyList<string> SidebarCategories(bool serverAdministration, MediaServerKind kind) =>
-        [.. CardCategories[..^1], "服务器",
+        [.. CardCategories.SkipLast(1).Select(category => category.Label), "服务器",
             .. (serverAdministration ? MomokaAdministrationCategories(kind) : []),
             "诊断", LastCardCategory];
 
     internal const string MoviePilotCategory = "MoviePilot";
 
-    /// <summary>The cards, in the order they appear in the left-hand list.</summary>
-    /// <remarks>
-    /// 用户令 2026-10-11「调整左侧选项排序」：主页与界面领队（进设置先收拾界面本身），播放器、播放行为、
-    /// 视频输出、音频输出、字幕这五张播放相关的卡跟着，然后是快捷键；MoviePilot 在快捷键之后、
-    /// 「服务器／诊断」两张内嵌页之前 —— 它仍是可选的第二服务，不是本程序自己的行为。
-    /// </remarks>
-    private static readonly string[] CardCategories =
-        ["主页", "界面", "播放器", "播放行为", "视频输出", "音频输出", "字幕", "弹幕", "快捷键", MoviePilotCategory, "关于"];
+    /// <summary>本机设置的分类与建卡入口，左栏和初次建卡共用这个顺序。</summary>
+    /// <remarks>2026-10-11 调整分类顺序后，默认先显示主页，其次是界面。服务器和诊断放在关于前面。</remarks>
+    private static readonly (string Label, Action<SettingsViewModel> AddSections)[] CardCategories =
+    [
+        ("主页", static vm => vm.AddCards(vm.HomeSections())),
+        ("界面", static vm =>
+        {
+            vm.Sections.Add(vm.InterfaceCard());
+            vm.Sections.Add(vm.DetailAppearanceCard());
+            // 2026-11-17 用户令：预告片紧跟详情页外观，说明详情页与封面悬停的播放方式。
+            vm.Sections.Add(vm.TrailerCard());
+            vm.Sections.Add(vm.DetailContentCard());
+            vm.AddCards(vm.DetailLayoutCards());
+        }),
+        ("播放器", static vm =>
+        {
+            vm.Sections.Add(vm.PlayerCard());
+            if (MpvCustomConfig.IsBuiltInBackend(vm.Settings.Mpv))
+                vm.Sections.Add(vm.CustomMpvConfigCard());
+        }),
+        ("播放行为", static vm =>
+        {
+            vm.AddCards(vm.PlaybackSections());
+            vm.Sections.Add(vm.ResourceFilterCard());
+            vm.Sections.Add(vm.ScreenshotCard());
+        }),
+        (VideoCategory, static vm =>
+        {
+            vm.Sections.Add(vm.VideoCard());
+            vm.Sections.Add(vm.ApplicableShaderCard());
+            vm.Sections.Add(vm.ApplicableHdrCard());
+            // 2026-11-17 用户令：缓冲单独成卡，排在补帧前面。
+            vm.Sections.Add(vm.BufferCard());
+            vm.Sections.Add(vm.FrameInterpolationCard());
+        }),
+        ("音频输出", static vm => vm.AddCards(vm.AudioSections())),
+        ("字幕", static vm =>
+        {
+            vm.AddCards(vm.SubtitleSections());
+            if (vm.Settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || vm.Settings.Mpv.EnableIpc)
+                vm.AddCards(vm.SubtitleTranslationSections());
+        }),
+        (DanmakuCategory, static vm =>
+        {
+            if (Momoka.Danmaku.DandanPlayMatching.CanRender(vm.Settings.Mpv))
+                vm.AddCards(vm.DanmakuSections());
+        }),
+        ("快捷键", static vm => vm.AddCards(vm.ShortcutSections())),
+        (MoviePilotCategory, static vm =>
+        {
+            vm.Sections.Add(vm.MoviePilotCard());
+            vm.Sections.Add(vm.AniBtDownloadCard());
+            vm.AddCards(vm.ScrobblingSections());
+        }),
+        ("关于", static vm => vm.AddCards(vm.AboutSections()))
+    ];
+
+    private static bool IsLaterCardCategory(string category, int index) =>
+        Array.FindIndex(CardCategories, card => card.Label == category) > index;
 
     /// <summary>
     /// 需求 2 的后半句：「诊断和服务器移动到设置里」，加上需求 8 的网页控制台。Entries in the same list
@@ -507,7 +558,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(CardsVisibility))]
     [NotifyPropertyChangedFor(nameof(HostedVisibility))]
     [NotifyPropertyChangedFor(nameof(ShortcutSearchVisibility))]
-    public partial string SelectedCategory { get; set; } = CardCategories[0];
+    public partial string SelectedCategory { get; set; } = FirstCardCategory;
 
     /// <summary>左栏与紧凑下拉共用的那一项；<see cref="SelectedCategory"/> 是它的键。</summary>
     [ObservableProperty]
@@ -601,12 +652,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         get
         {
             var entry = SelectedEntry;
-            var label = entry?.Label ?? SelectedCategory;
-            if (entry?.SourceKey is not null)
-                return !string.Equals(label, FnNasAppearanceCategory, StringComparison.Ordinal);
-            return FixedHostedCategories.Contains(label, StringComparer.Ordinal)
-                || _fnNasAccountHosted.Contains(label, StringComparer.Ordinal)
-                || _serverAdministrationCategories.Contains(label, StringComparer.Ordinal);
+            return IsHostedCategory(entry?.Label ?? SelectedCategory, entry?.SourceKey);
         }
     }
 
@@ -625,13 +671,13 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// day its order changes that should follow.（2026-10-11 用户令「调整左侧选项排序」后，第一张卡从
     /// 播放器换成了主页 —— 没有指名分类的打开就落在主页上。）
     /// </summary>
-    internal static string FirstCardCategory => CardCategories[0];
+    internal static string FirstCardCategory => CardCategories[0].Label;
 
     /// <summary>
     /// 最后一张卡（关于）。管理员才看得见的「通知」「网页控制台」就插在它前面 —— 探针拿它认那两个入口的落点，
     /// 所以不写成字面量。
     /// </summary>
-    internal static string LastCardCategory => CardCategories[^1];
+    internal static string LastCardCategory => CardCategories[^1].Label;
 
     /// <summary>
     /// 这个名字是不是一张设置卡（不是 服务器／诊断／通知／网页控制台 那几页）。给「点进去落在哪张卡」这类
@@ -640,7 +686,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     /// 「播放器」，用户点「字幕」却开在别的卡上，那种错靠看是看不出来的。
     /// </summary>
     internal static bool IsCardCategory(string category) =>
-        CardCategories.Contains(category, StringComparer.Ordinal)
+        CardCategories.Any(card => string.Equals(card.Label, category, StringComparison.Ordinal))
         || string.Equals(category, FnNasAppearanceCategory, StringComparison.Ordinal);
 
     /// <summary>主题那一行的色板，同样是为了让自检不必去树上找它。</summary>
@@ -1060,11 +1106,13 @@ public sealed partial class SettingsViewModel : PageViewModel
                     && AdministrationCategories(_capabilities!.ServerKind).Contains(value, StringComparer.Ordinal)));
     }
 
-    private bool IsHostedEntry(SettingsCategoryEntry entry) => entry.SourceKey is not null
-        ? !string.Equals(entry.Label, FnNasAppearanceCategory, StringComparison.Ordinal)
-        : FixedHostedCategories.Contains(entry.Label, StringComparer.Ordinal)
-            || _fnNasAccountHosted.Contains(entry.Label, StringComparer.Ordinal)
-            || _serverAdministrationCategories.Contains(entry.Label, StringComparer.Ordinal);
+    private bool IsHostedEntry(SettingsCategoryEntry entry) => IsHostedCategory(entry.Label, entry.SourceKey);
+
+    private bool IsHostedCategory(string label, string? sourceKey) => sourceKey is not null
+        ? !string.Equals(label, FnNasAppearanceCategory, StringComparison.Ordinal)
+        : FixedHostedCategories.Contains(label, StringComparer.Ordinal)
+            || _fnNasAccountHosted.Contains(label, StringComparer.Ordinal)
+            || _serverAdministrationCategories.Contains(label, StringComparer.Ordinal);
 
     internal IReadOnlyList<string> AvailableHostedCategories =>
         [.. Categories.Where(IsHostedEntry).Select(entry => entry.Key)];
@@ -1203,45 +1251,13 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 才求值，这里晚了才是错的。恢复默认那趟重走这里，同一句话把它拨回新文档的样子。
         SettingRow.NotesHidden = Settings.Ui.CompactMode;
 
-        // 建卡次序照左栏那份（CardCategories，用户令 2026-10-11 排的序），好让分类走查、Cards 分组这些
-        // 按 Sections 次序读数的地方与屏上的次序是同一份。同一分类的多张分区卡连着排：主页两张（轮播图 /
-        // 主页版面）、播放行为四张（播放行为 / 音轨 / 资源筛选 / 截图）、快捷键十三张（见 SettingsViewModel.Shortcuts）、
-        // 视频输出五张（基础输出 / 画质与着色器 / HDR / 缓冲 / 补帧）、音频输出三张（输出设备 / 响度 / 直通）、
-        // 字幕四张（字幕 / 字幕外观 / 编码与画面 / 实时字幕翻译）、弹幕三张、关于五张。视频输出按用户指定次序：
-        // 着色器在 HDR 上方，缓冲在补帧上方（2026-11-17 用户令「缓冲设置单独一个卡片，放补帧上面」），补帧在最后。
         DetailCards.Clear();
         Sections.Clear();
         CancelAniBtDownloadLoad();
         _aniBtDownloadCard = null;
-        AddCards(HomeSections());
-        Sections.Add(InterfaceCard());
-        Sections.Add(DetailAppearanceCard());
-        // 2026-11-17 用户令「预告片卡片放详情页外观下面」：它讲的是详情页右上角与封面悬停的播放方式，
-        // 排在决定详情页长相的那张卡后面。
-        Sections.Add(TrailerCard());
-        Sections.Add(DetailContentCard());
-        AddCards(DetailLayoutCards());
-        Sections.Add(PlayerCard());
-        if (MpvCustomConfig.IsBuiltInBackend(Settings.Mpv)) Sections.Add(CustomMpvConfigCard());
-        AddCards(PlaybackSections());
-        Sections.Add(ResourceFilterCard());
-        Sections.Add(ScreenshotCard());
-        Sections.Add(VideoCard());
-        Sections.Add(ApplicableShaderCard());
-        Sections.Add(ApplicableHdrCard());
-        Sections.Add(BufferCard());
-        Sections.Add(FrameInterpolationCard());
-        AddCards(AudioSections());
-        AddCards(SubtitleSections());
-        if (Settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || Settings.Mpv.EnableIpc) AddCards(SubtitleTranslationSections());
-        // 弹幕分类三张卡（2026-10-27 拆卡，同日删掉「应用凭据」那张）：开关与匹配、显示与外观、类型与屏蔽，
-        // 见 DanmakuSections。
-        if (Momoka.Danmaku.DandanPlayMatching.CanRender(Settings.Mpv)) AddCards(DanmakuSections());
-        AddCards(ShortcutSections());
-        Sections.Add(MoviePilotCard());
-        Sections.Add(AniBtDownloadCard());
-        AddCards(ScrobblingSections());
-        AddCards(AboutSections());
+        foreach (var category in CardCategories)
+            category.AddSections(this);
+
         RefreshDanmakuAvailability();
         _ = MeasureImageCacheAsync();
 

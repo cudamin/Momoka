@@ -78,8 +78,12 @@ internal static class SettingsControlNameTests
         {
             var root = FindRoot();
             var viewModel = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
-            Assert.Contains("Sections.Add(AniBtDownloadCard());", viewModel);
-            Assert.Contains("AniBtDownloadCard()", viewModel);
+            var registration = viewModel.IndexOf("(MoviePilotCategory, static vm =>", StringComparison.Ordinal);
+            Assert.True(registration >= 0, "找不到 MoviePilot 分类建卡入口");
+            var registrationEnd = viewModel.IndexOf("}),", registration, StringComparison.Ordinal);
+            Assert.True(registrationEnd > registration, "找不到 MoviePilot 分类建卡入口的结尾");
+            Assert.Contains("Sections.Add(vm.AniBtDownloadCard());", viewModel[registration..registrationEnd]);
+            Assert.Contains("private SettingSection AniBtDownloadCard()", viewModel);
             Assert.Contains("\"AniBT 下载\"", viewModel);
             Assert.Contains("\"默认下载器\"", viewModel);
             Assert.Contains("\"下载目录\"", viewModel);

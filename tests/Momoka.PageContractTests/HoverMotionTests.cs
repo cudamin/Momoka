@@ -271,7 +271,11 @@ internal static class HoverMotionTests
         Test("悬停预告：设置页「界面 → 预告片」四项与当场生效的接线", () =>
         {
             var settings = Read("src/Momoka.Shell/ViewModels/SettingsViewModel.cs");
-            Assert.Contains("Sections.Add(TrailerCard());", settings);
+            var interfaceEntry = settings.IndexOf("(\"界面\", static vm =>", StringComparison.Ordinal);
+            Assert.True(interfaceEntry >= 0, "找不到界面分类建卡入口");
+            var interfaceEnd = settings.IndexOf("}),", interfaceEntry, StringComparison.Ordinal);
+            Assert.True(interfaceEnd > interfaceEntry, "找不到界面分类建卡入口的结尾");
+            Assert.Contains("Sections.Add(vm.TrailerCard());", settings[interfaceEntry..interfaceEnd]);
             Assert.Contains("private SettingSection TrailerCard()", settings);
             Assert.Contains("new SettingSection(\"界面\", \"预告片\"", settings);
             foreach (var label in new[] { "封面悬停自动播放", "悬停预告片静音", "悬停预告片循环", "详情页自动播放" })

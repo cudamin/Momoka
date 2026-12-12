@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using System.Windows.Input;
@@ -10,6 +11,7 @@ using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Mpv;
 using Momoka.Services;
 
 namespace Momoka.Tests;
@@ -312,10 +314,14 @@ internal static class SettingsPageStateTests
             Assert.Equal(2, appearances);
             Assert.Contains("详情页自动播放", TrailerLabels());
 
-            // 2026-11-17 用户令「预告片卡片放详情页外观下面」：ReloadAsync 的加卡次序钉在这里。
-            Assert.True(fixture.ViewModelSource.IndexOf("Sections.Add(DetailAppearanceCard());", StringComparison.Ordinal)
-                < fixture.ViewModelSource.IndexOf("Sections.Add(TrailerCard());", StringComparison.Ordinal),
-                "预告片卡片没有排在详情页外观下面");
+            // 界面组同时构造原生色板。控制台验证两张真实卡的行，并核对正式界面组的挂载次序。
+            var registration = Regex.Match(fixture.ViewModelSource,
+                @"\(""界面"", static vm =>\s*\{(?<body>[^}]+)\}\)");
+            Assert.True(registration.Success, "未找到界面分类的建卡登记");
+            var body = registration.Groups["body"].Value;
+            var detailIndex = body.IndexOf("Sections.Add(vm.DetailAppearanceCard());", StringComparison.Ordinal);
+            var trailerIndex = body.IndexOf("Sections.Add(vm.TrailerCard());", StringComparison.Ordinal);
+            Assert.True(detailIndex >= 0 && trailerIndex > detailIndex, "预告片卡片没有排在详情页外观下面");
 
             // 沉浸模式没有右上角这一档，整行随商店模式一起收起。
             settings.Settings.Ui.EnableImmersive = true;
@@ -632,63 +638,127 @@ internal static class SettingsPageStateTests
             finally { ((IDisposable)vm).Dispose(); }
         });
 
-        // 2026-10-27 用户令：弹幕一页先拆成四张卡，同日又令「删除这个」，最下面那张「应用凭据」整张退役。
-        // 2026-11-02 接 danmu_api 后新增「来源与聚合」卡；整页 Reload 要碰字体、音频设备与预览（native），
-        // 所以这里只量源码里的建卡接线：四张卡的次序与标题、凭据行是否彻底离开这份行表、
-        // 建卡入口是否把四张都加进 Sections。屏上的行由 settings 探针量。
-        TestHarness.Test("弹幕设置：四张卡分区，凭据行已退役（源码接线）", () =>
+        TestHarness.Test("设置分类：左栏保持既定次序，建卡按同一目录分组", () =>
         {
-            var source = File.ReadAllText(Path.Combine(fixture.Root, "src", "Momoka.Shell", "ViewModels",
-                "SettingsViewModel.Danmaku.cs"));
-            var titles = Regex.Matches(source, @"new SettingSection\(DanmakuCategory, ""(?<title>[^""]+)""")
-                .Select(match => match.Groups["title"].Value).ToArray();
-            Assert.True(titles.SequenceEqual(new[] { "弹幕", "来源与聚合", "显示与外观", "类型与屏蔽" }),
-                "弹幕分类的四张卡次序或标题变了：" + string.Join('、', titles));
-            // 退役判据看的是「还有没有建出这张卡和这几行」，不是注释里提没提这件事：源码注释会一直解释
-            // 这张卡为什么被删。行的标题在源码里是带引号的字面量，注释里没有引号。
-            foreach (var gone in new[] { "应用凭据", "使用自己的应用凭据", "AppId", "AppSecret", "弹弹play 开发者中心" })
-                Assert.False(Regex.IsMatch(source, "\"" + Regex.Escape(gone) + "\""),
-                    $"{gone} 已经退役，不该再出现在弹幕设置的行表里");
-            Assert.True(fixture.ViewModelSource.Contains("AddCards(DanmakuSections());", StringComparison.Ordinal),
-                "ReloadAsync 没有把四张弹幕卡都加进 Sections");
+            var vm = fixture.NewViewModel();
+            using var lifetime = (IDisposable)vm;
+            var settings = new FakeSettings();
+            settings.Settings.Danmaku.Enabled = true;
+            fixture.Attach(vm, settings, fixture.NewLauncher(), new ShaderStaging(settings.Settings));
+            var sidebar = fixture.List(vm, "Categories").Cast<object>().Select(entry => fixture.Get<string>(entry, "Label"));
+            string[] expectedSidebar =
+                ["主页", "界面", "播放器", "播放行为", "视频输出", "音频输出", "字幕", "弹幕", "快捷键", "MoviePilot", "服务器", "诊断", "关于"];
+            Assert.Equal(string.Join('、', expectedSidebar), string.Join('、', sidebar));
+            Assert.Equal("主页", fixture.Get<string>(vm, "SelectedCategory"));
+
+            // 界面色板构造 WinUI 画刷，由真实设置探针加载。其余卡走首次加载使用的实际构建器。
+            ShellFixture.AddRegisteredSections(vm, label => label != "界面");
+            Assert.Contains("category.AddSections(this);", fixture.ViewModelSource, "正式 Reload 使用注册表");
+            var sections = fixture.List(vm, "Sections").Cast<object>().ToArray();
+            var groups = sections.Select(section => fixture.Get<string>(section, "Category")).Distinct();
+            Assert.Equal(string.Join('、', expectedSidebar.Where(label => label is not ("界面" or "服务器" or "诊断"))),
+                string.Join('、', groups));
+
+            CheckCardOrder("主页", "轮播图", "主页版面", "媒体库封面");
+            CheckCardOrder("播放器", "播放器", "自定义 mpv.conf");
+            CheckCardOrder("播放行为", "播放行为", "音轨", "资源筛选", "截图");
+            CheckCardOrder("视频输出", "基础输出", "画质与着色器", "HDR 与杜比视界", "缓冲", "补帧");
+            CheckCardOrder("音频输出", "输出设备", "响度", "直通");
+            CheckCardOrder("字幕", "字幕", "字幕外观", "编码与画面", "实时字幕翻译", "服务与密钥", "译文外观");
+            CheckCardOrder("弹幕", "弹幕", "来源与聚合", "显示与外观", "类型与屏蔽");
+            CheckCardOrder("MoviePilot", "MoviePilot", "AniBT 下载", "Bangumi 打格子", "豆瓣自动标记在看 / 已看", "同步通知");
+            CheckCardOrder("关于", "关于", "启动", "更新", "网络", "文件与缓存", "备份与恢复");
+            var retired = new[] { "应用凭据", "使用自己的应用凭据", "AppId", "AppSecret", "弹弹play 开发者中心" };
+            var danmakuLabels = sections.Where(section => fixture.Get<string>(section, "Category") == "弹幕")
+                .SelectMany(section => fixture.List(section, "Rows").Cast<object>())
+                .Select(row => fixture.Get<string>(row, "Label"));
+            Assert.False(danmakuLabels.Intersect(retired, StringComparer.Ordinal).Any());
+            Assert.Equal(0, settings.TrySaveCalls);
+
+            void CheckCardOrder(string category, params string[] expected)
+            {
+                var titles = sections.Where(section => fixture.Get<string>(section, "Category") == category)
+                    .Select(section => fixture.Get<string>(section, "Title"));
+                Assert.Equal(string.Join('、', expected), string.Join('、', titles), category);
+            }
         });
 
-        // 2026-10-27 用户令「其他页也拆一下」：主页、播放行为、音频输出、字幕、实时字幕翻译、关于各自拆成多张卡。
-        // 和上面那条同一个理由 —— 整页 Reload 要碰字体、音频设备与预览（native），这里只钉住建卡入口里的卡名；
-        // 屏上的行由 settings 探针按分类逐个打开量。
-        TestHarness.Test("设置分区：六个分类各自拆成多张卡（源码接线）", () =>
+        TestHarness.Test("设置分类：播放后端与 IPC 切换保留各卡位置和已保存偏好", () =>
         {
-            var translation = File.ReadAllText(Path.Combine(fixture.Root, "src", "Momoka.Shell", "ViewModels",
-                "SettingsViewModel.Translation.cs"));
-            foreach (var (category, title) in new[]
+            var vm = fixture.NewViewModel();
+            using var lifetime = (IDisposable)vm;
+            var settings = new FakeSettings();
+            settings.Settings.Mpv.Backend = MpvBackendKind.ExternalMpv;
+            settings.Settings.Mpv.EnableIpc = false;
+            settings.Settings.Danmaku.Enabled = true;
+            fixture.Attach(vm, settings, fixture.NewLauncher());
+            fixture.Set(vm, "SelectedCategory", "播放器");
+            ShellFixture.AddRegisteredSections(vm, label => label is "播放器" or "字幕" or "弹幕" or "快捷键");
+            fixture.Invoke(vm, "RefreshDanmakuAvailability");
+            var sections = fixture.List(vm, "Sections");
+            var stableSubtitle = sections.Cast<object>().Single(section => fixture.Get<string>(section, "Title") == "字幕外观");
+            AssertSections(builtIn: false, translation: false);
+
+            SelectBackend("内置播放器（libmpv）");
+            AssertSections(builtIn: true, translation: true);
+            SelectBackend("外部 mpv.exe（独立窗口）");
+            AssertSections(builtIn: false, translation: false);
+            fixture.Set(PlayerRow("启用 IPC 进度通道"), "IsOn", true);
+            AssertSections(builtIn: false, translation: true);
+            fixture.Set(PlayerRow("启用 IPC 进度通道"), "IsOn", false);
+            AssertSections(builtIn: false, translation: false);
+            SelectBackend("内置播放器（libmpv）");
+            AssertSections(builtIn: true, translation: true);
+            Assert.Equal(5, settings.TrySaveCalls);
+
+            object PlayerRow(string label)
             {
-                ("主页", "轮播图"), ("主页", "主页版面"),
-                // 2026-11-24 四颗方向键的步长从「跳转与步长」搬到快捷键页（SettingsSearchTests 另有分区与步长位置的断言），
-                // 播放行为只剩三张自家卡。
-                ("播放行为", "播放行为"), ("播放行为", "音轨"), ("播放行为", "资源筛选"), ("播放行为", "截图"),
-                ("音频输出", "输出设备"), ("音频输出", "响度"), ("音频输出", "直通"),
-                ("字幕", "字幕"), ("字幕", "字幕外观"), ("字幕", "编码与画面"),
-                ("关于", "关于"), ("关于", "启动"), ("关于", "更新"), ("关于", "网络"), ("关于", "文件与缓存"), ("关于", "备份与恢复")
-            })
-            {
-                Assert.True(fixture.ViewModelSource.Contains($"new SettingSection(\"{category}\", \"{title}\"", StringComparison.Ordinal),
-                    $"{category} 分类少了「{title}」那张卡");
+                var player = sections.Cast<object>().Single(section => fixture.Get<string>(section, "Title") == "播放器");
+                return fixture.List(player, "Rows").Cast<object>().Single(row => fixture.Get<string>(row, "Label") == label);
             }
-            Assert.False(fixture.ViewModelSource.Contains("new SettingSection(\"播放行为\", \"跳转与步长\"", StringComparison.Ordinal),
-                "步长卡已经搬去快捷键页，播放行为不该再留一张");
-            // 主卡用的是 TranslationCardTitle 常量（探针与刷新都按它找），另外两张写的是字面量。
-            Assert.True(translation.Contains("new SettingSection(\"字幕\", TranslationCardTitle", StringComparison.Ordinal),
-                "实时字幕翻译少了主开关那张卡");
-            foreach (var title in new[] { "服务与密钥", "译文外观" })
-                Assert.True(translation.Contains($"new SettingSection(\"字幕\", \"{title}\"", StringComparison.Ordinal),
-                    $"实时字幕翻译少了「{title}」那张卡");
-            Assert.True(fixture.ViewModelSource.Contains("AddCards(HomeSections());", StringComparison.Ordinal)
-                && fixture.ViewModelSource.Contains("AddCards(PlaybackSections());", StringComparison.Ordinal)
-                && fixture.ViewModelSource.Contains("AddCards(ShortcutSections());", StringComparison.Ordinal)
-                && fixture.ViewModelSource.Contains("AddCards(AudioSections());", StringComparison.Ordinal)
-                && fixture.ViewModelSource.Contains("AddCards(SubtitleSections());", StringComparison.Ordinal)
-                && fixture.ViewModelSource.Contains("AddCards(AboutSections());", StringComparison.Ordinal),
-                "ReloadAsync 没有把拆开的分区卡都加进 Sections");
+
+            void SelectBackend(string label)
+            {
+                var row = PlayerRow("播放后端");
+                var choice = fixture.Get<IEnumerable>(row, "Choices").Cast<object>().Single(item => fixture.Get<string>(item, "Label") == label);
+                fixture.Set(row, "Selected", choice);
+            }
+
+            void AssertSections(bool builtIn, bool translation)
+            {
+                var entries = fixture.List(vm, "Categories").Cast<object>().Select(entry => fixture.Get<string>(entry, "Label"))
+                    .Where(label => label is "字幕" or "弹幕" or "快捷键");
+                Assert.Equal(builtIn ? "字幕、弹幕、快捷键" : "字幕、快捷键", string.Join('、', entries));
+                var categories = sections.Cast<object>().Select(section => fixture.Get<string>(section, "Category")).Distinct();
+                Assert.Equal(builtIn ? "播放器、字幕、弹幕、快捷键" : "播放器、字幕、快捷键", string.Join('、', categories));
+                var order = sections.Cast<object>().Where(section => fixture.Get<string>(section, "Category") != "快捷键")
+                    .Select(section => fixture.Get<string>(section, "Title"));
+                var expected = new List<string> { "播放器" };
+                if (builtIn) expected.Add("自定义 mpv.conf");
+                expected.AddRange(["字幕", "字幕外观", "编码与画面"]);
+                if (translation) expected.AddRange(["实时字幕翻译", "服务与密钥", "译文外观"]);
+                if (builtIn) expected.AddRange(["弹幕", "来源与聚合", "显示与外观", "类型与屏蔽"]);
+                Assert.Equal(string.Join('、', expected), string.Join('、', order));
+                Assert.True(ReferenceEquals(stableSubtitle,
+                    sections.Cast<object>().Single(section => fixture.Get<string>(section, "Title") == "字幕外观")));
+                Assert.True(settings.Settings.Danmaku.Enabled);
+            }
+        });
+
+        TestHarness.Test("画面菜单的每个设置落点都能选中本机卡片", () =>
+        {
+            var vm = fixture.NewViewModel();
+            using var lifetime = (IDisposable)vm;
+            foreach (var link in PlayerSettingsLinks.All)
+            {
+                var entry = fixture.Invoke(vm, "EntryFor", link.Category);
+                Assert.NotNull(entry, link.Category);
+                Assert.Equal(link.Category, fixture.Get<string>(entry!, "CardCategory"));
+                Assert.Equal(link.Category, fixture.Get<string>(entry!, "Key"));
+                fixture.Set(vm, "SelectedCategory", link.Category);
+                Assert.True(ReferenceEquals(entry, fixture.Get<object>(vm, "SelectedEntry")), link.Category);
+                Assert.False(fixture.Get<bool>(vm, "ShowsHosted"), link.Category);
+            }
         });
 
         // 用户令 2026-11-28「在设置关于中新增一个问题反馈栏」：这一行只把默认浏览器叫到本项目的 Issues 页。
@@ -1019,17 +1089,27 @@ internal static class SettingsPageStateTests
             return launcher;
         }
 
-        public void Attach(object vm, ISettingsService settings, object launcher)
+        public void Attach(object vm, ISettingsService settings, object launcher, ShaderStaging? shaders = null)
         {
             var args = Method("Attach").GetParameters().Select(parameter => parameter.Name switch
             {
                 "settings" => (object)settings,
                 "paths" => Paths,
                 "launcher" => launcher,
+                "shaders" => shaders,
                 _ => null
             }).ToArray();
             // 调用真实 Attach；其余依赖留空，测试不调用字体/native/网络/播放或整页 Reload。
             Invoke(vm, "Attach", args);
+        }
+
+        internal static void AddRegisteredSections(object vm, Predicate<string> include)
+        {
+            var field = vm.GetType().GetField("CardCategories", BindingFlags.Static | BindingFlags.NonPublic);
+            if (field?.GetValue(null) is not IEnumerable categories)
+                throw new AssertionException("真实 SettingsViewModel 缺少分类表");
+            foreach (ITuple category in categories)
+                if (include((string)category[0]!)) ((Delegate)category[1]!).DynamicInvoke(vm);
         }
 
         public object NewRow(string type, params object?[] args) =>

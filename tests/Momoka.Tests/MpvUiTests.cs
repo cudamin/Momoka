@@ -752,11 +752,9 @@ internal static class MpvUiTests
         // 画面菜单末尾的设置入口（2026-10-01 用户令「在右键菜单中添加字幕、视频输出、音频输出按钮，
         // 点击后打开设置页面」）。表在 Core、两条管线都读它，所以这里钉三件事：
         //   · 表本身立得住：入口令牌唯一、文案不空、落点互不相同；
-        //   · 令牌与设置卡对得上 —— 设置页那张卡片名单就在 SettingsViewModel 的 CardCategories 里，改卡片名
-        //     而这张表没跟上，SettingsPage.Select 会安静地退回「播放器」：点「弹幕」开在别的卡上，靠看是看不
-        //     出来的（这条在闸门 2 就拦住，不用等自检）；
+        //   · 落点是约定的设置分类；SettingsPageStateTests 在真实 Shell 上核对这些分类仍可选。
         //   · 契约：每个令牌都能进 Parse，杂词与空串一律不收 —— 菜单行的 value 是从视频窗那棵 Lua 树回来的。
-        TestHarness.Test("画面菜单末尾设置入口：表的令牌与设置卡名单对得上", () =>
+        TestHarness.Test("画面菜单末尾设置入口：令牌、文案及约定落点", () =>
         {
             var links = PlayerSettingsLinks.All;
 
@@ -789,26 +787,6 @@ internal static class MpvUiTests
             Assert.Null(PlayerSettingsLinks.For(""));
             Assert.Null(VideoWindowContract.Parse([VideoWindowContract.OpenSettings, "subtitles"]));
             Assert.Null(VideoWindowContract.Parse([VideoWindowContract.OpenSettings, ""]));
-
-            // 设置页那张卡片名单：从源码里读出来，不引用 Shell（测试项目只引用 Core）。
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
-            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Momoka.sln")))
-                directory = directory.Parent;
-            Assert.NotNull(directory);
-
-            var settings = File.ReadAllText(Path.Combine(
-                directory!.FullName, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
-            var declaration = settings.IndexOf("private static readonly string[] CardCategories =", StringComparison.Ordinal);
-            Assert.True(declaration >= 0, "SettingsViewModel 里找不到 CardCategories —— 卡片名单换写法了，这条读数要跟上");
-
-            var line = settings[declaration..settings.IndexOf(';', declaration)];
-            var cards = System.Text.RegularExpressions.Regex.Matches(line, "\"([^\"]+)\"")
-                .Select(match => match.Groups[1].Value).ToList();
-
-            Assert.True(cards.Count > 0, "CardCategories 一行都没解析出来");
-            foreach (var link in links)
-                Assert.True(cards.Contains(link.Category, StringComparer.Ordinal),
-                    $"「{link.Label}」指向的设置卡「{link.Category}」不在卡片名单里（{string.Join('、', cards)}）");
         });
 
         TestHarness.Test("播放设置弹幕入口随设置卡可用性显隐，服务关闭仍保留入口与行身份", () =>

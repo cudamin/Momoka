@@ -191,32 +191,36 @@ public sealed partial class SettingsViewModel
 
     private void RefreshDanmakuAvailability()
     {
+        var available = DandanPlayMatching.CanRender(Settings.Mpv);
+        var categoryIndex = Array.FindIndex(CardCategories, category => category.Label == DanmakuCategory);
         var existing = Sections.Where(section => section.Category == DanmakuCategory).ToList();
-        if (!DandanPlayMatching.CanRender(Settings.Mpv))
+        if (!available)
         {
             foreach (var section in existing) Sections.Remove(section);
         }
         else if (existing.Count == 0)
         {
-            // 四张卡一起插在「快捷键」之前：字幕之后、快捷键之前，与 ReloadAsync 的建卡次序同一处。
-            var index = Sections.ToList().FindIndex(section => section.Category == "快捷键");
+            var index = Sections.ToList().FindIndex(section => IsLaterCardCategory(section.Category, categoryIndex));
             var insert = index < 0 ? Sections.Count : index;
             foreach (var section in DanmakuSections()) Sections.Insert(insert++, section);
         }
         var groups = CategoryGroups.ToArray();
         var momoka = groups.FirstOrDefault(group => group.Name == "Momoka");
-        if (momoka is not null)
+        if (momoka is null || momoka.Entries.Any(entry => entry.Label == DanmakuCategory) == available) return;
+
+        var rebuilt = new SettingsCategoryGroup("Momoka");
+        var insertCategory = available;
+        foreach (var entry in momoka.Entries.Where(entry => entry.Label != DanmakuCategory))
         {
-            var available = DandanPlayMatching.CanRender(Settings.Mpv);
-            if (momoka.Entries.Any(entry => entry.Label == DanmakuCategory) == available) return;
-            var rebuilt = new SettingsCategoryGroup("Momoka");
-            foreach (var entry in momoka.Entries.Where(entry => entry.Label != DanmakuCategory))
+            if (insertCategory && IsLaterCardCategory(entry.Label, categoryIndex))
             {
-                rebuilt.Add(entry.Label, entry.SourceKey, entry.Route, entry.CardCategory, entry.SourceDisplayName);
-                if (entry.Label == "字幕" && available) rebuilt.Add(DanmakuCategory);
+                rebuilt.Add(DanmakuCategory);
+                insertCategory = false;
             }
-            ReplaceCategories(groups.Select(group => ReferenceEquals(group, momoka) ? rebuilt : group).ToArray());
+            rebuilt.Add(entry.Label, entry.SourceKey, entry.Route, entry.CardCategory, entry.SourceDisplayName);
         }
+        if (insertCategory) rebuilt.Add(DanmakuCategory);
+        ReplaceCategories(groups.Select(group => ReferenceEquals(group, momoka) ? rebuilt : group).ToArray());
     }
 
     internal void OnDanmakuPreferencesChanged()

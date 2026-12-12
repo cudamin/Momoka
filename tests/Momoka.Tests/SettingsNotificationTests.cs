@@ -15,6 +15,53 @@ internal static class SettingsNotificationTests
 
     internal static void Register(SettingsPageStateTests.ShellFixture fixture)
     {
+        Test("设置目录：原生卡和各来源托管页的右栏、搜索与托管列表一致", async () =>
+        {
+            var settings = new SettingsPageStateTests.FakeSettings();
+            using var handler = new RejectNetwork();
+            var protector = PassthroughSecretProtector.Instance;
+            using var session = new EmbySession(settings.Settings, new SettingsStore(fixture.Paths, protector),
+                new CredentialVault(protector), new("fixture", "fixture", "fixture", "1"), handler);
+            using var http = new EmbyHttp(handler);
+            var emby = Source(session, http, MediaServerKind.Emby, "hosted-emby", "account");
+            var fnNas = Source(session, http, MediaServerKind.FnNas, "hosted-fnnas", "account");
+            typeof(EmbySession).GetField("_current", Members)!.SetValue(session, emby.Scope);
+            var capabilities = new Capabilities { ServerKind = MediaServerKind.Emby, Sources = [emby, fnNas] };
+            var vm = Create(fixture, settings, capabilities);
+            using var lifetime = (IDisposable)vm;
+            await Refresh(fixture, vm);
+
+            var fnNasAppearance = fnNas.Key + "\u001f外观";
+            var fnNasLibraries = fnNas.Key + "\u001f媒体库";
+            var embyLibraries = emby.Key + "\u001f媒体库";
+            var hosted = fixture.Get<IReadOnlyList<string>>(vm, "AvailableHostedCategories");
+            foreach (var key in new[] { "服务器", "诊断", fnNasLibraries, embyLibraries })
+            {
+                Assert.True(hosted.Contains(key), key);
+                fixture.Set(vm, "SelectedCategory", key);
+                Assert.True(fixture.Get<bool>(vm, "ShowsHosted"), key);
+                Assert.Equal("Visible", fixture.Get<object>(vm, "HostedVisibility").ToString());
+                Assert.Equal("Collapsed", fixture.Get<object>(vm, "CardsVisibility").ToString());
+            }
+            Assert.False(hosted.Contains(fnNasAppearance));
+            fixture.List(vm, "Sections").Add(fixture.NewSection("界面", "界面", "夹具专用",
+                fixture.NewRow("SettingFactRow", "外观索引行", "", "", null, null)));
+            fixture.List(vm, "Sections").Add(fixture.NewSection("媒体库", "媒体库", "夹具专用",
+                fixture.NewRow("SettingFactRow", "托管禁用索引行", "", "", null, null)));
+            fixture.Set(vm, "SettingsSearchQuery", "托管禁用索引行");
+            Assert.Equal(0, fixture.List(vm, "SettingsSearchResults").Count);
+
+            fixture.Set(vm, "SettingsSearchQuery", "外观索引行");
+            var result = fixture.List(vm, "SettingsSearchResults").Cast<object>()
+                .Single(item => fixture.Get<string>(item, "CategoryKey") == fnNasAppearance);
+            Assert.True((bool)fixture.Invoke(vm, "SelectSettingsSearchResult", result)!);
+            Assert.Equal(fnNasAppearance, fixture.Get<string>(vm, "SelectedCategory"));
+            Assert.False(fixture.Get<bool>(vm, "ShowsHosted"));
+            Assert.Equal("Collapsed", fixture.Get<object>(vm, "HostedVisibility").ToString());
+            Assert.Equal("Visible", fixture.Get<object>(vm, "CardsVisibility").ToString());
+            Assert.Equal(0, handler.Requests);
+        });
+
         Test("通知排序探针：真实检查规则接受诊断前，拒绝错位与缺失", async () =>
         {
             var capabilities = new Capabilities { ServerKind = MediaServerKind.Emby };

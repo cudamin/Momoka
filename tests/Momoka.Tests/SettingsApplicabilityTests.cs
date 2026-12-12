@@ -65,11 +65,27 @@ internal static class SettingsApplicabilityTests
             Assert.Equal("spline", state.Settings.Settings.Video.ToneMapping);
             Assert.Equal<double?>(0.7, state.Settings.Settings.Video.HdrContrastRecovery);
         });
-        TestHarness.Test("适用性：初建与 cached 重入接线使用相同规则（源码检查，非 UI）", () =>
+        TestHarness.Test("适用性：视频输出初建与缓存重入保留相同的卡和显隐规则", () =>
         {
-            Assert.Contains("Sections.Add(ApplicableShaderCard());", shell.Source);
-            Assert.Contains("Sections.Add(ApplicableHdrCard());", shell.Source);
-            Assert.Contains("RefreshSettingsApplicability();", shell.Source);
+            var state = shell.Create(settings =>
+            {
+                settings.Video.Renderer = "gpu";
+                settings.Shaders.Enabled = false;
+            });
+            state.List(state.Vm, "Sections").Clear();
+            SettingsPageStateTests.ShellFixture.AddRegisteredSections(state.Vm, label => label == "视频输出");
+            var shader = state.Card(ShaderTitle);
+            var hdr = state.Card(HdrTitle);
+            Assert.False(state.Labels(ShaderTitle).Contains("显卡档位"));
+            Assert.False(state.Labels(HdrTitle).Contains("HDR 对比度恢复"));
+
+            state.Toggle(ShaderTitle, "启用着色器", true);
+            Assert.True(state.Labels(ShaderTitle).Contains("显卡档位"));
+            state.Settings.Settings.Video.Renderer = "gpu-next";
+            state.Reenter();
+            Assert.True(state.Labels(HdrTitle).Contains("HDR 对比度恢复"));
+            Assert.True(ReferenceEquals(shader, state.Card(ShaderTitle)));
+            Assert.True(ReferenceEquals(hdr, state.Card(HdrTitle)));
         });
         TestHarness.Test("预告片设置：四项与悬停总开关收起从属行，恢复后保留原值", () =>
         {
@@ -624,7 +640,6 @@ internal static class SettingsApplicabilityTests
     {
         private const BindingFlags Members = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         private readonly Type _vm;
-        public string Source { get; }
         public ShellFixture(string shellAssemblyPath, string sourceRoot)
         {
             var root = Path.GetFullPath(sourceRoot);
@@ -641,7 +656,6 @@ internal static class SettingsApplicabilityTests
             };
             var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
             _vm = assembly.GetType("Momoka.Shell.ViewModels.SettingsViewModel", throwOnError: true)!;
-            Source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ViewModels", "SettingsViewModel.cs"));
         }
         public object NewViewModel() => Activator.CreateInstance(_vm)!;
         public object? Invoke(object target, string name, params object?[] args) =>
