@@ -69,6 +69,12 @@ internal sealed partial class SettingsWindow
 
     private bool _open;
 
+    /// <summary>
+    /// 独占模式播放期间这扇窗要不要进 topmost band。由 <see cref="HoldAbovePlayer"/> 设定，<see cref="Hide"/>
+    /// 收窗时清掉 —— 设置窗没有理由在收起来之后还挂在别的应用上面。
+    /// </summary>
+    private bool _abovePlayer;
+
     private SettingsWindow(Window window, Frame frame, SolidColorBrush canvas, bool mica)
     {
         _window = window;
@@ -244,6 +250,39 @@ internal sealed partial class SettingsWindow
     }
 
     /// <summary>
+    /// 独占模式播放时把这扇窗放进 topmost band，别让画面把它盖住。
+    /// <para>
+    /// <b>为什么这条与 <c>HostWindow.StandAsideForOwnWindow</c> 是两回事。</b>那一条管的是集成模式：画面在
+    /// 主窗口的 Composition 树里，主窗口全屏／置顶时压着这扇窗，所以先让主窗口退出 topmost band。独占模式的
+    /// 画面在 <b>mpv 自己的顶层窗</b>里（见类头），带不带 ontop 由用户那颗图钉决定，主窗口让不让位都挨不着
+    /// 它 —— 图钉立着的时候，设置窗怎么 Activate、怎么 <c>MoveInZOrderAtTop</c> 都进不了 topmost band 之上。
+    /// 2026-12-12 用户报「右键菜单里点播放设置中的选项唤出设置页面时，设置页面要显示在画面最前方」。
+    /// </para>
+    /// <para>
+    /// 不动 mpv 那一侧的 ontop：改它会被 <c>IPlayerWindowPin.TopMostChanged</c> 当成用户拨了图钉写回设置，
+    /// 播放器自己的图钉就不该由一扇设置窗去拨。这里只动我们自己的句柄，收起时原样退出。
+    /// </para>
+    /// </summary>
+    internal void HoldAbovePlayer(bool hold)
+    {
+        if (_abovePlayer == hold) return;
+        _abovePlayer = hold;
+        ApplyBand();
+    }
+
+    /// <summary>
+    /// 按 <see cref="_abovePlayer"/> 把窗口拨进或拨出 topmost band。幂等；句柄还没建出来就什么都不做。
+    /// </summary>
+    private void ApplyBand()
+    {
+        var handle = Handle;
+        if (handle == IntPtr.Zero) return;
+        if (!Native.SetWindowPos(handle, _abovePlayer ? Native.HwndTopMost : Native.HwndNoTopMost,
+            0, 0, 0, 0, Native.SwpNoMove | Native.SwpNoSize | Native.SwpNoActivate))
+            Log.Warn(Category, _abovePlayer ? "设置窗口没能提到画面之上" : "设置窗口没能退出置顶带");
+    }
+
+    /// <summary>
     /// Shows the window on a category, building or re-pointing the page inside it.
     /// <para>
     /// Navigated before it is shown, and every time: the page is cached in this frame, so the usual visit
@@ -254,6 +293,10 @@ internal sealed partial class SettingsWindow
     /// 提到最前要做两次。第一次在这一拍里：窗口立刻可见、可点。第二次排到输入处理之后（<see cref="_open"/>
     /// 闸门），因为这次 Show 多半是从主窗口按钮的 Click 里进来的，事件返回后主窗口会把前台收回去，把第一次
     /// 提上来的窗口重新压到后面。两下都幂等，从别处（菜单、启动参数）开窗时第二次只是重复一次无害的激活。
+    /// </para>
+    /// <para>
+    /// 独占模式（<see cref="HoldAbovePlayer"/>）多一层：z 序最前不等于 topmost band 里最前，所以每一拍
+    /// 提完还要按那一档再拨一次 band —— 播放器那颗图钉立着时，这才是真正压住画面的那一下。
     /// </para>
     /// </summary>
     internal void Show(SettingsRequest request)
@@ -291,6 +334,7 @@ internal sealed partial class SettingsWindow
         // 已经看得见的窗口，Activate 只 SetActiveWindow、不动 z 序 —— 被主窗口盖住之后，再点设置
         // 仍然是盖住。每趟显现都把窗口提到 z 序最前，才与「按设置键就能拿回来」这句话对得上。
         _window.AppWindow.MoveInZOrderAtTop();
+        if (_abovePlayer) ApplyBand();
 
         // 这一拍还在主窗口按钮的输入处理里：Click 返回后主窗口的岛把前台与键盘焦点收回去，刚提上来的
         // 窗口会被重新压到后面。排到这一拍之后再提一次 —— 那时它才是真的在最前面。
@@ -299,6 +343,7 @@ internal sealed partial class SettingsWindow
             if (!_open) return;
             _window.Activate();
             _window.AppWindow.MoveInZOrderAtTop();
+            if (_abovePlayer) ApplyBand();
         });
 
         ResumeSystemAppearance();
@@ -318,6 +363,13 @@ internal sealed partial class SettingsWindow
         if (!_open) return;
 
         _open = false;
+        // 退出置顶带排在隐藏之前：先隐藏再退出，最后一帧还会压在画面上一会儿；而留着不退出，这扇窗收起来
+        // 之后会一直挂在下一次切过去的应用上面 —— 那不是用户要的「显示在画面最前方」。
+        if (_abovePlayer)
+        {
+            _abovePlayer = false;
+            ApplyBand();
+        }
         PauseSystemAppearance();
         Page?.ReleaseHosted();
         _window.AppWindow.Hide();

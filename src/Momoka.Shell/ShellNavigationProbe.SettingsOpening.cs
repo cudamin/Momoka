@@ -139,6 +139,13 @@ internal sealed partial class ShellNavigationProbe
                     Path.Combine(_options.Paths.LogDirectory, $"settings-opening-{current.Id}-screen.png"));
             }
 
+            // 2026-12-12 用户令「右键菜单里点播放设置中的选项唤出设置页面时，设置页面要显示在画面最前方」。
+            // 放在所有拍照之后：这一段要在设置窗正中盖一扇置顶替身窗，会把焦前台与 z 序搅一遍 ——
+            // 早先把它排在拍照循环前面时，后面那几张「客户区边缘」的像素取样就红在这上面（同一条 case
+            // 去掉这段即绿，2026-12-12 实测）。拍照都拍完了再来搅，照片与其它读数就还干净。
+            await VerifySettingsAbovePinnedPlayerAsync(window);
+            timing.Add($"置顶画面替身之上 {watch.ElapsedMilliseconds} ms");
+
             if (inspect)
             {
                 var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -164,6 +171,110 @@ internal sealed partial class ShellNavigationProbe
             Get<Window>(window, "_window").Content = null;
             await playback.ShutdownAsync();
             ThemeHost.Apply(theme);
+        }
+    }
+
+    /// <summary>
+    /// 设置窗口压得住「独占画面那扇置顶窗」。
+    /// <para>
+    /// 独占模式的画面在 mpv 自己的顶层窗里（见 <see cref="SettingsWindow"/> 类头），uosc 顶栏那颗图钉立的
+    /// 是 mpv 的 <c>ontop</c>：那扇窗一置顶，主窗口让位（<c>HostWindow.StandAsideForOwnWindow</c>）管不着它，
+    /// 设置窗口只 <c>MoveInZOrderAtTop</c> 也压不过同带里的另一扇窗 —— 2026-12-12 用户报「设置页面要显示在
+    /// 画面最前方」就是这一档。
+    /// </para>
+    /// <para>
+    /// 这里不播任何片子、不碰 mpv：拿一扇自己的置顶框架窗当那扇画面的替身，盖在设置窗正中，然后量三件 ——
+    /// ①替身不借置顶时确实盖住设置窗（不然这条回归没有可量的前提）；②<see cref="SettingsWindow.HoldAbovePlayer"/>
+    /// 之后设置窗翻到它上面；③撤销之后层级还回去（借出去的要还，否则设置窗收起来会一直飘在别的应用上）。
+    /// 量的是屏幕上那一点归谁（<see cref="SettingsWindowIsInFront"/>），不是「有没有调过某个 API」。
+    /// </para>
+    /// </summary>
+    private async Task VerifySettingsAbovePinnedPlayerAsync(SettingsWindow window)
+    {
+        var stand = new Window
+        {
+            Content = new Microsoft.UI.Xaml.Controls.Grid
+            {
+                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Black)
+            },
+            Title = "Momoka 独占画面替身（置顶）"
+        };
+        _shortcutProbeWindows.Add(stand);
+        var presenter = (OverlappedPresenter)stand.AppWindow.Presenter;
+        var handle = Microsoft.UI.Win32Interop.GetWindowFromWindowId(stand.AppWindow.Id);
+        var evidence = Path.Combine(_options.Paths.LogDirectory, "settings-above-player-readings.txt");
+
+        void Read(string stage)
+        {
+            var above = Get<bool>(window, "_abovePlayer");
+            var settingsTopMost = ((long)Native.GetWindowLongPtr(window.Handle, Native.GwlExStyle) & Native.WsExTopMost) != 0;
+            var standTopMost = ((long)Native.GetWindowLongPtr(handle, Native.GwlExStyle) & Native.WsExTopMost) != 0;
+            Native.GetWindowRect(window.Handle, out var rect);
+            var hit = Native.WindowFromPoint(new NativePoint
+            {
+                X = (rect.Left + rect.Right) / 2,
+                Y = (rect.Top + rect.Bottom) / 2
+            });
+            var root = Native.GetAncestor(hit, Native.GaRoot);
+            File.AppendAllText(evidence,
+                $"{stage}: abovePlayer={above}; settings=0x{window.Handle:X}; stand=0x{handle:X}; " +
+                $"hit=0x{hit:X}; hitRoot=0x{root:X}; hitIsSettings={root == window.Handle}; hitIsStand={root == handle}; " +
+                $"settingsTopMost={settingsTopMost}; standTopMost={standTopMost}; " +
+                $"settingsRect={rect.Width}x{rect.Height}\n");
+        }
+
+        async Task WaitUntilAsync(Func<bool> ready, string message)
+        {
+            try { await UntilAsync(ready); }
+            catch (TimeoutException) { Require(false, message); }
+        }
+
+        try
+        {
+            presenter.IsAlwaysOnTop = true;
+            Require(Native.GetWindowRect(window.Handle, out var frame), "量不到设置窗口的位置");
+
+            // 替身盖在设置窗正中那一块：WindowFromPoint 问的就是那一点归谁。
+            var width = Math.Min(320, Math.Max(80, frame.Right - frame.Left));
+            var height = Math.Min(240, Math.Max(80, frame.Bottom - frame.Top));
+            stand.AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(
+                (frame.Left + frame.Right - width) / 2, (frame.Top + frame.Bottom - height) / 2, width, height));
+            stand.Activate();
+            await UntilAsync(() => Native.IsWindowVisible(handle));
+            await SettleAsync();
+            Require(!SettingsWindowIsInFront(window), "置顶替身没盖住设置窗口，这条回归没有可量的前提");
+            Read("covered");
+
+            window.HoldAbovePlayer(true);
+            await WaitUntilAsync(() => SettingsWindowIsInFront(window), "画面窗口置顶时，设置窗口没有翻到它上面");
+            Read("above");
+
+            // 现场留档：这一刻设置窗应压在置顶替身（＝独占画面那扇窗）之上。Mica 是半透明材质，
+            // 截图里仍可能透出下层的黑色替身，所以层级不靠肉眼判断 —— 以 Read("above") 的中心点命中
+            // 与 topmost 样式读数为准，这张图只留当时的设置页与替身位置。
+            await SettleAsync();
+            Require(SettingsWindowIsInFront(window), "设置窗口翻到画面之上后又被压了回去");
+            await CompositionPlaybackProbe.SaveScreenAsync(window.Handle,
+                Path.Combine(_options.Paths.LogDirectory, "settings-above-pinned-player-screen.png"));
+            Read("above-after-capture");
+
+            window.HoldAbovePlayer(false);
+            await WaitUntilAsync(() => !SettingsWindowIsInFront(window), "撤销之后设置窗口仍压在置顶窗上面");
+            Read("released");
+        }
+        finally
+        {
+            presenter.IsAlwaysOnTop = false;
+            _shortcutProbeWindows.Remove(stand);
+            stand.Close();
+
+            // 兜底与还原。这一段自己抢过前台、把设置窗塞到过替身底下、还拨过它的 topmost 标志；
+            // 断言中途失败时那一档可能还挂着，所以退出 band 放在这里无条件再走一遍（幂等）。
+            window.HoldAbovePlayer(false);
+            var host = Get<Window>(window, "_window");
+            host.Activate();
+            host.AppWindow.MoveInZOrderAtTop();
+            await SettleAsync();
         }
     }
 

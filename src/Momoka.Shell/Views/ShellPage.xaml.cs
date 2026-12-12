@@ -964,6 +964,10 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         if (Player.Attached) return;
 
+        // 播放先收场、设置窗还开着的这一支：画面都没了，那扇窗没有再挂在 topmost band 里的理由（独占一个
+        // 应用的置顶权限很显眼：切到别的应用还压在它上面）。设置窗收起时 SettingsWindow.Hide 另管一遍。
+        _settingsWindow?.HoldAbovePlayer(false);
+
         RestorePlayerToShellWindow();
         Log.Info(Category, "独占播放收场，播放页已回挂主窗口");
     }
@@ -1486,6 +1490,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // 设置窗口。先让开，那扇窗才真的看得见；它收摊时由 OnSettingsWindowHidden 拿回来。让位只在真占着台上
         // 时发生，浏览状态下这两句都是空操作。
         _window?.StandAsideForOwnWindow();
+
+        // 独占模式还有一层：画面在 mpv 自己的顶层窗里，主窗让位管不着它，图钉立着时那扇窗就在 topmost band
+        // 里面 —— 只有设置窗自己也进 band 才压得住（2026-12-12 用户令「设置页面要显示在画面最前方」）。
+        // 判据用「播放生命周期在途 + 画面不在本窗口」而不是后端档位：后者是设置里的常数，浏览时也成立，
+        // 那样从主页开设置会一直压在别的应用上面。收窗时 SettingsWindow.Hide 自己退出 band；播放先收场
+        // 这一支见 OnHeadlessPlaybackHidden。
+        _settingsWindow.HoldAbovePlayer(
+            Player.ViewModel.PlaybackLifecycleActive && Player.ViewModel.NativeWindowPlayback);
 
         // 先撤后挂：窗口是复用的（TryCreate 只成功一次），而每次 Show 都走这里 —— 直接 += 会一次开窗多一个
         // 订阅者，收摊时那句「拿回来」也就跑几遍。
