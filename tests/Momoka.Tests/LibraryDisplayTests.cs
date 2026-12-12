@@ -281,6 +281,76 @@ internal static class LibraryDisplayTests
             Assert.Equal("SeriesName", LibraryDisplayCatalog.Info(LibraryField.SeriesName).RequestField);
             Assert.Equal<string?>(null, LibraryDisplayCatalog.Info(LibraryField.EpisodeNumber).RequestField);
         });
+        Test("媒体库设置：文件字段、评分名称和单集列保留各页的完整顺序", () =>
+        {
+            const string fileOrder = "Title,Filename,CommunityRating,CriticRating,OfficialRating,ProductionYear,"
+                + "Runtime,Genres,Director,Tags,Studios,Tagline,Overview,Container,Resolution,Bitrate,FileSize,"
+                + "PremiereDate,DateCreated,VideoCodec,Framerate,AudioCodec";
+            const string movieLabels = "标题,文件名,IMDb 评分,影评人评分,家长评分,年份,播放时长,类型,导演,标签,工作室,"
+                + "宣传语,概要,媒体容器,分辨率,比特率,文件尺寸,播放日期,创建日期,视频编解码器,帧率,音频编解码器";
+            var movies = LibraryDisplayCatalog.FieldsFor(LibrarySection.Items, collectionType: "movies");
+            var folders = LibraryDisplayCatalog.FieldsFor(LibrarySection.Folders, collectionType: "movies");
+            var mixed = LibraryDisplayCatalog.FieldsFor(LibrarySection.Items, collectionType: "mixed");
+            Assert.Equal(fileOrder, FieldOrder(movies));
+            Assert.Equal(fileOrder, FieldOrder(folders));
+            Assert.Equal(movieLabels, string.Join(',', movies.Select(info => info.Label)));
+            Assert.Equal(movieLabels.Replace("IMDb 评分", "社区评分", StringComparison.Ordinal),
+                string.Join(',', folders.Select(info => info.Label)));
+            Assert.True(folders.SequenceEqual(mixed), "混合内容页应保留文件夹的字段和名称");
+
+            var episodeOrder = fileOrder.Replace(",Tagline", "", StringComparison.Ordinal);
+            Assert.Equal(episodeOrder, FieldOrder(LibraryDisplayCatalog.FieldsFor(LibrarySection.Episodes)));
+            Assert.Equal("SeriesName,EpisodeNumber," + episodeOrder,
+                FieldOrder(LibraryDisplayCatalog.FieldsFor(LibrarySection.Episodes, LibraryView.Table)));
+            var index = LibraryDisplayCatalog.FieldsFor(LibrarySection.Genres, index: LibraryIndexKind.Genre,
+                collectionType: "movies");
+            Assert.Equal(new LibraryFieldInfo(LibraryField.Title, "标题", null), index.Single());
+
+            static string FieldOrder(IEnumerable<LibraryFieldInfo> fields) =>
+                string.Join(',', fields.Select(info => info.Field));
+        });
+        Test("媒体库设置：同一份旧偏好在各页只请求可用字段，切回后偏好仍在", async () =>
+        {
+            var display = System.Text.Json.JsonSerializer.Deserialize<LibraryDisplay>(
+                """{"Fields":[23,22,16,15,14,12,10,1,0]}""")!.Normalized();
+            const string saved = "Title,CommunityRating,Tagline,PremiereDate,Filename,Container,Resolution,SeriesName,EpisodeNumber";
+            Assert.Equal(saved, string.Join(',', display.Fields));
+
+            const string itemsPath = "/emby/Users/user/Items";
+            const string genresPath = "/emby/Genres";
+            const string emptyItems = """{"Items":[],"TotalRecordCount":0}""";
+            using var transport = new StubTransport().Answer(itemsPath, emptyItems).Answer(genresPath, emptyItems);
+            using var http = new EmbyHttp(transport);
+            var client = new EmbyClient(http, new EmbyConnection(new Uri("https://fixture.invalid/emby/"),
+                "fixture-token", "user", "User", "Fixture", DeviceIdentity.Create("display-fixture", "1")));
+
+            const string movieFields = "Path,CommunityRating,Taglines,MediaSources,PremiereDate,PrimaryImageAspectRatio";
+            const string episodeFields = "Path,CommunityRating,MediaSources,PremiereDate,PrimaryImageAspectRatio";
+            var cases = new[]
+            {
+                ("movies", LibrarySection.Items, LibraryView.Poster, itemsPath, movieFields),
+                ("movies", LibrarySection.Folders, LibraryView.Poster, itemsPath, movieFields + ",Status,EndDate"),
+                ("tvshows", LibrarySection.Items, LibraryView.Poster, itemsPath,
+                    "CommunityRating,Taglines,PremiereDate,PrimaryImageAspectRatio"),
+                ("tvshows", LibrarySection.Episodes, LibraryView.Poster, itemsPath, episodeFields),
+                ("tvshows", LibrarySection.Episodes, LibraryView.Table, itemsPath, "SeriesName," + episodeFields),
+                ("movies", LibrarySection.Genres, LibraryView.Poster, genresPath, "PrimaryImageAspectRatio"),
+                ("movies", LibrarySection.Items, LibraryView.Poster, itemsPath, movieFields)
+            };
+            foreach (var (collection, section, view, path, expectedFields) in cases)
+            {
+                display.View = view;
+                var query = LibraryBrowse.Query(collection, "library-a", section, 0, 20, EmbySortBy.Name,
+                    false, new(), display: display);
+                await client.GetLibraryItemsAsync(collection, section, null, query, default);
+                var request = new Uri(transport.SentTo(path).Last().Url);
+                var fields = request.Query.TrimStart('?').Split('&')
+                    .Single(pair => pair.StartsWith("Fields=", StringComparison.Ordinal));
+                Assert.Equal("Fields=" + Uri.EscapeDataString(expectedFields), fields, $"{collection}/{section}/{view}");
+                Assert.Equal(saved, string.Join(',', display.Fields));
+            }
+            Assert.Equal(cases.Length, transport.Total);
+        });
         Test("媒体库设置：别的页独有的字段不在这一页生效，但换回去还在", () =>
         {
             // 文件夹页勾了「文件名」「媒体容器」、集页勾了「集号」：电视剧的「节目」页没有这几项，

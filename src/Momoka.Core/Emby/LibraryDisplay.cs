@@ -161,46 +161,6 @@ public static class LibraryDisplayCatalog
     ];
 
     /// <summary>
-    /// 「文件夹」那一页的字段表：顺序照网页端，文件名紧跟标题，评分那一项在那里的名字是「社区评分」
-    /// （同一份 <see cref="LibraryField.CommunityRating"/>，只是这一页叫法不同），文件那几项排在后面。
-    /// </summary>
-    private static readonly IReadOnlyList<LibraryFieldInfo> FolderFields =
-    [
-        new(LibraryField.Title, "标题", null),
-        new(LibraryField.Filename, "文件名", "Path"),
-        new(LibraryField.CommunityRating, "社区评分", "CommunityRating"),
-        new(LibraryField.CriticRating, "影评人评分", "CriticRating"),
-        new(LibraryField.OfficialRating, "家长评分", "OfficialRating"),
-        new(LibraryField.ProductionYear, "年份", "ProductionYear"),
-        new(LibraryField.Runtime, "播放时长", null),
-        new(LibraryField.Genres, "类型", "Genres"),
-        new(LibraryField.Director, "导演", "People"),
-        new(LibraryField.Tags, "标签", "Tags"),
-        new(LibraryField.Studios, "工作室", "Studios"),
-        new(LibraryField.Tagline, "宣传语", "Taglines"),
-        new(LibraryField.Overview, "概要", "Overview"),
-        new(LibraryField.Container, "媒体容器", "MediaSources"),
-        new(LibraryField.Resolution, "分辨率", "MediaSources"),
-        new(LibraryField.Bitrate, "比特率", "MediaSources"),
-        new(LibraryField.FileSize, "文件尺寸", "MediaSources"),
-        new(LibraryField.PremiereDate, "播放日期", "PremiereDate"),
-        new(LibraryField.DateCreated, "创建日期", "DateCreated"),
-        new(LibraryField.VideoCodec, "视频编解码器", "MediaSources"),
-        new(LibraryField.Framerate, "帧率", "MediaSources"),
-        new(LibraryField.AudioCodec, "音频编解码器", "MediaSources")
-    ];
-
-    /// <summary>
-    /// 电影内容页的字段表：与文件夹那套同样二十二项，评分那一行叫「IMDb 评分」而不是「社区评分」。
-    /// 用户 2026-10-19 的网页截图里，电影库的「影片」「预告片」「收藏」设置都是这一份，只有「文件夹」
-    /// 那份写的是「社区评分」；两者存的是同一个 <see cref="LibraryField.CommunityRating"/>，只是叫法不同。
-    /// </summary>
-    private static readonly IReadOnlyList<LibraryFieldInfo> MovieFields =
-        [.. FolderFields.Select(info => info.Field == LibraryField.CommunityRating
-            ? info with { Label = "IMDb 评分" }
-            : info)];
-
-    /// <summary>
     /// 「集」那一页多出的两项。网页端 <c>getAvailableFields</c> 的 Episode 那一支先 push 剧名再 push 集号，
     /// 位置在标题前面，这里照那个顺序；中文名取网页端那两列的译名（Series／Number）。
     /// </summary>
@@ -210,6 +170,42 @@ public static class LibraryDisplayCatalog
         // 集号不用单独要：IndexNumber 与 ParentIndexNumber 是每条都给的。
         new(LibraryField.EpisodeNumber, "集号", null)
     ];
+
+    /// <summary>所有字段的定义按设置文件的规范顺序排列，页面从这里读取名称和请求字段。</summary>
+    private static IReadOnlyList<LibraryFieldInfo> All { get; } = [.. Fields, .. FileFields, .. EpisodeOnly];
+
+    /// <summary>电影和文件夹的显示顺序。文件名紧随标题，播放日期与创建日期位于文件尺寸之后。</summary>
+    private static readonly IReadOnlyList<LibraryFieldInfo> MovieFields =
+    [
+        Info(LibraryField.Title),
+        Info(LibraryField.Filename),
+        Info(LibraryField.CommunityRating),
+        Info(LibraryField.CriticRating),
+        Info(LibraryField.OfficialRating),
+        Info(LibraryField.ProductionYear),
+        Info(LibraryField.Runtime),
+        Info(LibraryField.Genres),
+        Info(LibraryField.Director),
+        Info(LibraryField.Tags),
+        Info(LibraryField.Studios),
+        Info(LibraryField.Tagline),
+        Info(LibraryField.Overview),
+        Info(LibraryField.Container),
+        Info(LibraryField.Resolution),
+        Info(LibraryField.Bitrate),
+        Info(LibraryField.FileSize),
+        Info(LibraryField.PremiereDate),
+        Info(LibraryField.DateCreated),
+        Info(LibraryField.VideoCodec),
+        Info(LibraryField.Framerate),
+        Info(LibraryField.AudioCodec)
+    ];
+
+    /// <summary>文件夹和混合内容页沿用电影字段的顺序，评分名称显示为「社区评分」。</summary>
+    private static readonly IReadOnlyList<LibraryFieldInfo> FolderFields =
+        [.. MovieFields.Select(info => info.Field == LibraryField.CommunityRating
+            ? info with { Label = "社区评分" }
+            : info)];
 
     /// <summary>「集」的卡片字段与文件夹相同，但不包含宣传语；剧名和集号只在表格中单列。</summary>
     public static IReadOnlyList<LibraryFieldInfo> EpisodeFields { get; } =
@@ -229,7 +225,7 @@ public static class LibraryDisplayCatalog
     /// </summary>
     private static readonly IReadOnlyList<LibraryFieldInfo> IndexFields =
     [
-        new(LibraryField.Title, "标题", null)
+        Info(LibraryField.Title)
     ];
 
     public static LibraryDisplay DefaultFor(LibrarySection section, LibraryIndexKind index = LibraryIndexKind.None) => new()
@@ -241,9 +237,6 @@ public static class LibraryDisplayCatalog
             : section == LibrarySection.Episodes ? [LibraryField.Title]
             : [.. DefaultFields]
     };
-
-    /// <summary>三张表合起来的全部字段；认名字、排规范顺序都走这一份。</summary>
-    private static IReadOnlyList<LibraryFieldInfo> All { get; } = [.. Fields, .. FileFields, .. EpisodeOnly];
 
     /// <summary>
     /// 这一页的字段表。文件夹页多出文件本身那几项，集页多出剧名与集号，两张索引页只有标题；
