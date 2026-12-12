@@ -1,12 +1,13 @@
 ## 2026-12-12 主测试定向运行与设置、媒体库结构整理
 
-- 工作树 `320d/Momoka`，分支 `codex/development-structure`，待合并。`bef91ce` 将主测试的 216 个普通组归到一份登记，保留无参全量顺序、旧专项参数和输出。`6c4f4ab` 修复会阻塞全方案构建的首页目录、首页折叠、媒体库搜索生命周期夹具，并修正订阅探针的一处空白格式。`9ab76da` 将媒体库显示字段定义从 47 条减至 24 条，各页沿用同一套字段 ID 并保留现行顺序与请求。`c598825` 让 11 个设置分类的左栏、首次建卡和弹幕恢复使用同一份顺序，设置搜索和右栏共用页面分流规则。
+- 来源工作树 `320d/Momoka`，分支 `codex/development-structure`。本地 `master` 已从 `4c2c3dd` 快进到 `b9bfdfc`，待统一验收。`bef91ce` 将主测试的 216 个普通组归到一份登记，保留无参全量顺序、旧专项参数和输出。`6c4f4ab` 修复会阻塞全方案构建的首页目录、首页折叠、媒体库搜索生命周期夹具，并修正订阅探针的一处空白格式。`9ab76da` 将媒体库显示字段定义从 47 条减至 24 条，各页沿用同一套字段 ID 并保留现行顺序与请求。`c598825` 让 11 个设置分类的左栏、首次建卡和弹幕恢复使用同一份顺序，设置搜索和右栏共用页面分流规则。
 - Windows 11 26300、.NET SDK 10.0.400、同树已有 Release 构建。改前执行无参主测试，要等 161.389 秒才能得到含原有 15 项卡片翻页用例的完整结果。改后用 `dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group CardStripTests` 运行 5 次，中位数 1.008 秒，逐行比对这 15 项与旧报告完全一致。此处约 160 倍只计定向验证等待。改后无参主测试 162.060 秒，5,861/5,861，0 失败、0 跳过。计时证据为 `artifacts/development-structure/development-loop-timing.json` 和 `after-main-results.json`。
 - `tools/quality.ps1` 完整入口通过 11/11。全方案 Release 0 警告、0 错误，架构 7/7，重复率 0.36%，报告 `artifacts/quality/20261212-103900`。首次检查的 48 个夹具编译错误和空白诊断保留在 `artifacts/quality/20261212-102745`。修复后首页目录 85/85、首页折叠 138/138、搜索生命周期 59/59，验证窗口事件退出、719/720 DIP 布局切换和媒体库等待首帧时离页。
 - 执行 `verification-harness-fixture` 通过 33/33，覆盖单组与多组选取、错误参数、跟旧入口一致的用例和统计。`--group LibraryDisplayTests` 通过 26/26，覆盖电影、文件夹、混合、单集与索引视图的字段，以及七次匿名 HTTP 请求的 `Fields` 和旧偏好保留。对本树 x64 Release DLL 执行 `settings-page-state-fixture`、`settings-applicability-fixture`、`settings-search-fixture` 分别通过 96/96、38/38、23/23。页面契约 497/497、设置搜索导航 21/21、设置生命周期 67/67、媒体库深返回 28/28、媒体库页头 23/23、浏览呈现 35/35、`mpv-ui-fixture` 36/36。离线报告位于 `artifacts/development-structure`，重叠用例不相加。
 - 同一 Windows 主屏运行 `tools/probe-gate.ps1 -Section settings,library -Exe <本树程序> -CopyScreenshots`。改前使用框架依赖的 x64 Release 构建，改后使用自包含桌面体验件，各通过 68/79。体验版登记了 10 条同名既有失败，筛选多选下拉本次通过，详情滚动悬浮卡片新增一次渲染帧等待超时，分区门禁仍失败。改前、改后报告分别为 `artifacts/development-structure/baseline-probes/summary.json`、`current-probes/summary.json`。同一候选件在主屏用匿名检查台单跑 `InspectDetailStickyHeader` 通过并退出 0，保留首轮失败，单项证据在 `sticky-inspect/summary.json`。
 - 实窗通过设置首开、缓存重开、分类快切、字幕翻译显隐、弹幕和多服分组。匿名检查台在设置窗输入「播放后端」并提交，确认打开「播放器」分类且目标下拉框可见、可用，退出码 0，截图和 UIA 回执见 `settings-search-inspect`。媒体库字段面板实屏看到了电影「IMDb 评分」、文件夹「社区评分」以及单集字段。原有宽窄浏览综合用例在单集拖窗等封面放大时超时，字段面板已经截图，后续步骤未覆盖。实屏图片见 `current-probes/screens/logs`，实服和播放未验。
-- `tools/publish.ps1 -DesktopPreview` 生成本树 `artifacts/desktop-preview/publish/win-x64`，校验 551 个文件、197.5 MB，省略 libmpv。该目录用于匿名运行取证，分区门禁失败后暂缓桌面入口更新。批次状态见[台账](docs/待交付批次.md#258-主测试定向运行与设置媒体库结构整理2026-12-12待合并)。
+- `tools/publish.ps1 -DesktopPreview` 生成本树 `artifacts/desktop-preview/publish/win-x64`，校验 551 个文件、197.5 MB，省略 libmpv。该目录用于匿名运行取证，分区门禁失败后暂缓桌面入口更新。批次状态见[批次 258](docs/待交付批次.md#258-主测试定向运行与设置媒体库结构整理2026-12-12已合入本地-master待统一验收)。
+- 合并时把分支日志、探针报告和截图归档到主树 `artifacts/development-structure-merge-b9bfdfc/`，保留原相对目录结构，`archive-manifest.json` 记录逐文件 SHA-256。以上结果来自分支验证，合并后统一验收仍开放。
 
 ## 2026-12-11 媒体库封面拖窗换行
 
