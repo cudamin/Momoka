@@ -202,6 +202,24 @@ def check_skills(root: Path) -> tuple[list[str], int]:
     return failures, len(skills)
 
 
+def reference_links(text: str) -> set[str]:
+    targets = set()
+    fence = ""
+    for line in text.splitlines():
+        match = FENCE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+            continue
+        if match:
+            fence = match[1]
+            continue
+        for link in LINK.finditer(INLINE.sub("", line)):
+            if not link[0].startswith("!"):
+                targets.add(link[1].removeprefix("./"))
+    return targets
+
+
 def check_reference_indexes(root: Path) -> tuple[list[str], int]:
     """Every reference document must be linked from its skill's main file.
 
@@ -215,14 +233,14 @@ def check_reference_indexes(root: Path) -> tuple[list[str], int]:
         references = skill.parent / "references"
         if not references.is_dir():
             continue
-        text = skill.read_text(encoding="utf-8-sig")
+        targets = reference_links(skill.read_text(encoding="utf-8-sig"))
         relative_skill = skill.relative_to(root).as_posix()
         for reference in sorted(references.rglob("*.md")):
             if not reference.is_file():
                 continue
             count += 1
             relative = reference.relative_to(skill.parent).as_posix()
-            if f"]({relative}" not in text:
+            if relative not in targets:
                 failures.append(f"{relative_skill}: 主文件未索引 {relative}")
     return failures, count
 
@@ -340,8 +358,16 @@ def self_test() -> int:
         if indexed != 1 or not any("references/detail.md" in failure for failure in index_failures):
             print("自测失败：主文件漏索引参考文档未被发现")
             return 1
+        link = "[detail](references/detail.md)"
+        for example in (f"`{link}`", f"```md\n{link}\n```", f"~~~\n{link}\n~~~",
+                        f"````md\n```\n{link}\n````", f"~~~\n    ~~~\n{link}\n~~~",
+                        "[other](references/detail.md.bak)", f"!{link}"):
+            (skill / "SKILL.md").write_text(example, encoding="utf-8")
+            if not check_reference_indexes(root)[0]:
+                print(f"自测失败：示例被误认成索引 {example!r}")
+                return 1
         (skill / "SKILL.md").write_text(
-            '---\nname: "one"\ndescription: "d"\n---\n\n[detail](references/detail.md#detail)\n',
+            '---\nname: "one"\ndescription: "d"\n---\n\n```md\n~~~\n````\n[detail](./references/detail.md#detail)\n',
             encoding="utf-8",
         )
         index_failures, _ = check_reference_indexes(root)
