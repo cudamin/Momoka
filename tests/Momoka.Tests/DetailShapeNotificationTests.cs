@@ -10,6 +10,30 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情在首载与切换外观时保持封面、背景和卡片的通知顺序", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Movie);
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            Await(f.Load());
+            CheckGroups();
+            foreach (var immersive in new[] { false, true })
+            {
+                notices.Clear();
+                f.Ui.EnableImmersive = immersive;
+                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                CheckGroups();
+                Assert.Equal(!immersive, (bool)f.Get("StoreMode")!);
+            }
+
+            void CheckGroups()
+            {
+                var received = string.Join(",", notices);
+                Assert.Contains("IsCompact,StillVisibility,CoverPlayVisibility,CoverShadeVisibility,CompactVisibility", received);
+                Assert.Contains("StoreBackdropVisibility,StoreCornerArtVisibility,StoreArtHeight,StoreArtWidth,StoreArtMargin,StoreArtWashHeight", received);
+                Assert.Contains("HeroCardVisibility,HeroCardShown,HeroPlainVisibility,ScrimVisibility,HeroContentAlignment,CoverAlignment", received);
+            }
+        });
         Test("商店操作块：四类页面宽窄常驻，离开商店恢复已看文字且通知真实绑定", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })

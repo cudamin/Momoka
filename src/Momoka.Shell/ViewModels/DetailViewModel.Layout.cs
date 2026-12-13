@@ -51,87 +51,58 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     internal double BackdropCoverage => AppearanceOpacity.Coverage(BackdropTintOpacity, BackdropTintLuminosityOpacity);
 
+    // 逐项同步通知。部分监听器会立即重新计算布局，所以保留各入口的通知顺序及中间的重排时点。
+    private void AnnounceLayout(params ReadOnlySpan<string> properties)
+    {
+        foreach (var property in properties) OnPropertyChanged(property);
+    }
+
+    private void AnnounceCoverLayout() => AnnounceLayout(nameof(IsCompact), nameof(StillVisibility),
+        nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
+
+    private void AnnounceStoreArtwork() => AnnounceLayout(nameof(StoreBackdropVisibility), nameof(StoreCornerArtVisibility),
+        nameof(StoreArtHeight), nameof(StoreArtWidth), nameof(StoreArtMargin), nameof(StoreArtWashHeight));
+
+    private void AnnounceHeroSurfaces() => AnnounceLayout(nameof(HeroCardVisibility), nameof(HeroCardShown),
+        nameof(HeroPlainVisibility), nameof(ScrimVisibility), nameof(HeroContentAlignment), nameof(CoverAlignment));
+
+    private void AnnounceHeroHeights() => AnnounceLayout(nameof(HeroLayoutHeight), nameof(HeroHeight),
+        nameof(StoreAmbientHeight), nameof(ScrimHeight), nameof(BodyMinHeight));
+
+    private void AnnounceSheetLayout() => AnnounceLayout(nameof(SheetPadding), nameof(SheetSpacing),
+        nameof(BodyPanelPadding), nameof(ShowShelfLines));
+
     internal void RefreshAppearance()
     {
         OnPropertyChanged(nameof(StoreMode));
         // 商店档那颗连播开关与沉浸档的药丸轮流出现，跟着模式一起换。
-        OnPropertyChanged(nameof(StoreContinueVisibility));
-        OnPropertyChanged(nameof(ColumnContinueVisibility));
-        OnPropertyChanged(nameof(OverviewMaxLines));
-        OnPropertyChanged(nameof(OverviewTrimming));
-        OnPropertyChanged(nameof(OverviewVisibility));
-        OnPropertyChanged(nameof(ReadMoreText));
-        OnPropertyChanged(nameof(ReadMoreVisibility));
-        OnPropertyChanged(nameof(DirectorsVisibility));
-        OnPropertyChanged(nameof(RemainingTimeVisibility));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
-        OnPropertyChanged(nameof(StoreCoverActionsVisibility));
-        OnPropertyChanged(nameof(ColumnWatchedLabelsVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
-        OnPropertyChanged(nameof(ColumnActionsVisibility));
-        OnPropertyChanged(nameof(StoreBackdropVisibility));
-        OnPropertyChanged(nameof(StoreCornerArtVisibility));
-        OnPropertyChanged(nameof(StoreArtHeight));
-        OnPropertyChanged(nameof(StoreArtWidth));
-        OnPropertyChanged(nameof(StoreArtMargin));
-        OnPropertyChanged(nameof(StoreArtWashHeight));
-        OnPropertyChanged(nameof(StoreBackdropHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(StoreBackdropWidth));
-        OnPropertyChanged(nameof(StoreTextWidth));
-        OnPropertyChanged(nameof(StoreHeroWidth));
-        OnPropertyChanged(nameof(StoreContentWidth));
-        OnPropertyChanged(nameof(StorePreviewMargin));
-        OnPropertyChanged(nameof(TailMinHeight));
+        AnnounceLayout(nameof(StoreContinueVisibility), nameof(ColumnContinueVisibility),
+            nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(OverviewVisibility),
+            nameof(ReadMoreText), nameof(ReadMoreVisibility), nameof(DirectorsVisibility),
+            nameof(RemainingTimeVisibility), nameof(TrailerButtonVisibility),
+            nameof(StoreCoverActionsVisibility), nameof(ColumnWatchedLabelsVisibility),
+            nameof(CompactVisibility), nameof(ColumnActionsVisibility));
+        AnnounceStoreArtwork();
+        AnnounceLayout(nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreBackdropWidth),
+            nameof(StoreTextWidth), nameof(StoreHeroWidth), nameof(StoreContentWidth),
+            nameof(StorePreviewMargin), nameof(TailMinHeight));
         SyncBackdrop();
         RefitArtwork();
-        OnPropertyChanged(nameof(IsCompact));
-        OnPropertyChanged(nameof(StillVisibility));
-        OnPropertyChanged(nameof(CoverPlayVisibility));
-        OnPropertyChanged(nameof(CoverShadeVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
-        OnPropertyChanged(nameof(CornerVisibility));
-        OnPropertyChanged(nameof(ColumnActionsVisibility));
-        OnPropertyChanged(nameof(WideProgressVisibility));
-        OnPropertyChanged(nameof(PickersVisibility));
+        AnnounceCoverLayout();
+        AnnounceLayout(nameof(CornerVisibility), nameof(ColumnActionsVisibility),
+            nameof(WideProgressVisibility), nameof(PickersVisibility));
         // 设置切换不改变条目类型，不能走 AnnounceShape 的同类型早退。
-        OnPropertyChanged(nameof(HeroCardVisibility));
-        OnPropertyChanged(nameof(HeroCardShown));
-        OnPropertyChanged(nameof(HeroPlainVisibility));
-        OnPropertyChanged(nameof(ScrimVisibility));
-        OnPropertyChanged(nameof(HeroContentAlignment));
-        OnPropertyChanged(nameof(CoverAlignment));
-        OnPropertyChanged(nameof(CornerVisibility));
-        OnPropertyChanged(nameof(HeroContent));
-        OnPropertyChanged(nameof(HeroRoom));
-        OnPropertyChanged(nameof(HeroInset));
-        OnPropertyChanged(nameof(TailInset));
-        OnPropertyChanged(nameof(HeroCardTopMargin));
-        OnPropertyChanged(nameof(HeroCardBottomMargin));
-        OnPropertyChanged(nameof(TailMargin));
-        OnPropertyChanged(nameof(CardTailGapHeight));
-        OnPropertyChanged(nameof(HeroLayoutHeight));
-        OnPropertyChanged(nameof(HeroHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(ScrimHeight));
-        OnPropertyChanged(nameof(BodyMinHeight));
-        OnPropertyChanged(nameof(Narrow));
-        OnPropertyChanged(nameof(Squeeze));
-        OnPropertyChanged(nameof(ColumnVideoVisibility));
-        OnPropertyChanged(nameof(VideoLineVisibility));
-        OnPropertyChanged(nameof(ColumnPickersVisibility));
+        AnnounceHeroSurfaces();
+        AnnounceLayout(nameof(CornerVisibility), nameof(HeroContent), nameof(HeroRoom),
+            nameof(HeroInset), nameof(TailInset), nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin),
+            nameof(TailMargin), nameof(CardTailGapHeight));
+        AnnounceHeroHeights();
+        AnnounceLayout(nameof(Narrow), nameof(Squeeze), nameof(ColumnVideoVisibility),
+            nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
         UpdateHeroBlur();
-        OnPropertyChanged(nameof(Showcase));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(PaperMinHeight));
-        OnPropertyChanged(nameof(PictureHeight));
-        OnPropertyChanged(nameof(TailSpacing));
-        OnPropertyChanged(nameof(TailPanelPadding));
-        OnPropertyChanged(nameof(OverviewPanelPadding));
-        OnPropertyChanged(nameof(SheetPadding));
-        OnPropertyChanged(nameof(SheetSpacing));
-        OnPropertyChanged(nameof(BodyPanelPadding));
-        OnPropertyChanged(nameof(ShowShelfLines));
+        AnnounceLayout(nameof(Showcase), nameof(TailMinHeight), nameof(PaperMinHeight), nameof(PictureHeight),
+            nameof(TailSpacing), nameof(TailPanelPadding), nameof(OverviewPanelPadding));
+        AnnounceSheetLayout();
     }
 
     /// <summary>

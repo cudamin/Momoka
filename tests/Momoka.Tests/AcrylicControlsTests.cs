@@ -756,8 +756,10 @@ internal static class AcrylicControlsTests
             Assert.Contains("private bool CoverPlayShown => StillImage is not null && StillVisibility == Visibility.Visible", vm);
             Assert.Contains("&& ItemType is EmbyItemType.Movie or EmbyItemType.Series;", vm);
             Assert.Contains("[NotifyPropertyChangedFor(nameof(CoverPlayVisibility))]", vm);
-            Assert.Equal(3, vm.Split("OnPropertyChanged(nameof(CoverPlayVisibility));", StringSplitOptions.None).Length - 1,
-                "版面、重读与类型更正三处都要重喊这一格");
+            var coverLayout = vm.Split("private void AnnounceCoverLayout() => ", StringSplitOptions.None)[1].Split(';')[0];
+            Assert.Contains("nameof(CoverPlayVisibility)", coverLayout);
+            foreach (var entry in new[] { "internal void Attach(", "internal void RefreshAppearance()", "private void AnnounceShape()" })
+                Assert.Contains("AnnounceCoverLayout();", vm.Split(entry, StringSplitOptions.None)[1].Split("\n    }")[0], entry);
         });
 
         Test("翻页按钮亚克力：轮播箭头三态换玻璃，高对比度留系统实色", () =>

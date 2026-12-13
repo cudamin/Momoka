@@ -204,22 +204,12 @@ public sealed partial class DetailViewModel : PageViewModel
             if (args.PropertyName == nameof(Showcase))
             {
                 RefitArtwork();
-                OnPropertyChanged(nameof(HeroCardShown));
-                OnPropertyChanged(nameof(HeroCardVisibility));
-                OnPropertyChanged(nameof(HeroContentAlignment));
-                OnPropertyChanged(nameof(CoverAlignment));
-                OnPropertyChanged(nameof(CornerVisibility));
-                OnPropertyChanged(nameof(HeroContent));
-                OnPropertyChanged(nameof(HeroColumnHeight));
-                OnPropertyChanged(nameof(HeroRoom));
-                OnPropertyChanged(nameof(HeroInset));
-                OnPropertyChanged(nameof(TailInset));
-                OnPropertyChanged(nameof(OverviewPanelPadding));
-                OnPropertyChanged(nameof(TailMargin));
-                OnPropertyChanged(nameof(CardTailGapHeight));
-                OnPropertyChanged(nameof(ColumnVideoVisibility));
-                OnPropertyChanged(nameof(VideoLineVisibility));
-                OnPropertyChanged(nameof(ColumnPickersVisibility));
+                AnnounceLayout(nameof(HeroCardShown), nameof(HeroCardVisibility),
+                    nameof(HeroContentAlignment), nameof(CoverAlignment), nameof(CornerVisibility),
+                    nameof(HeroContent), nameof(HeroColumnHeight), nameof(HeroRoom),
+                    nameof(HeroInset), nameof(TailInset), nameof(OverviewPanelPadding),
+                    nameof(TailMargin), nameof(CardTailGapHeight),
+                    nameof(ColumnVideoVisibility), nameof(VideoLineVisibility), nameof(ColumnPickersVisibility));
                 UpdateHeroBlur();
             }
         };
@@ -657,11 +647,7 @@ public sealed partial class DetailViewModel : PageViewModel
         _settings = settings;
         RefreshCardLayout();
 
-        OnPropertyChanged(nameof(IsCompact));
-        OnPropertyChanged(nameof(StillVisibility));
-        OnPropertyChanged(nameof(CoverPlayVisibility));
-        OnPropertyChanged(nameof(CoverShadeVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
+        AnnounceCoverLayout();
         _session = session;
         _images = images;
         _removed = request.Services?.GetService(typeof(RemovedMedia)) as RemovedMedia;
@@ -897,16 +883,9 @@ public sealed partial class DetailViewModel : PageViewModel
     private void AnnounceShape()
     {
         OnPropertyChanged(nameof(StoreMode));
-        OnPropertyChanged(nameof(StoreBackdropVisibility));
-        OnPropertyChanged(nameof(StoreCornerArtVisibility));
-        OnPropertyChanged(nameof(StoreArtHeight));
-        OnPropertyChanged(nameof(StoreArtWidth));
-        OnPropertyChanged(nameof(StoreArtMargin));
-        OnPropertyChanged(nameof(StoreArtWashHeight));
-        OnPropertyChanged(nameof(StoreTextWidth));
-        OnPropertyChanged(nameof(StoreHeroWidth));
-        OnPropertyChanged(nameof(StoreCoverActionsVisibility));
-        OnPropertyChanged(nameof(ColumnWatchedLabelsVisibility));
+        AnnounceStoreArtwork();
+        AnnounceLayout(nameof(StoreTextWidth), nameof(StoreHeroWidth),
+            nameof(StoreCoverActionsVisibility), nameof(ColumnWatchedLabelsVisibility));
         AnnounceAffordances();
         // 能力跟来源和活动状态走，每次都重问；版式只在本访问首次确定或类型改变时整批通知。
         // 不能读 ItemType：它会回退到 seed，让存根首次 Apply 被误认为已经通知过。
@@ -917,11 +896,7 @@ public sealed partial class DetailViewModel : PageViewModel
         var lifetime = _lifetime;
         RefreshCardLayout();
         RefitArtwork();
-        OnPropertyChanged(nameof(IsCompact));
-        OnPropertyChanged(nameof(StillVisibility));
-        OnPropertyChanged(nameof(CoverPlayVisibility));
-        OnPropertyChanged(nameof(CoverShadeVisibility));
-        OnPropertyChanged(nameof(CompactVisibility));
+        AnnounceCoverLayout();
 
         // 单集 changes shape with the kind of page this is, and that is a fact about the item rather than
         // about the shelf — no collection has changed here, so nothing else would say it. Raised right after
@@ -933,45 +908,20 @@ public sealed partial class DetailViewModel : PageViewModel
         // 带子的高也跟着页面的种类走（集页按里面那一叠实测给，见 HeroHeight），那一带集摆在图上还是纸上同理。
         // 同样是「条目的事」而不是「谁的值变了」：从一部电影翻到一集时 HeroArt 和视口都可能一个字没改，
         // 那两处的通知一次都不会来。
-        OnPropertyChanged(nameof(HeroLayoutHeight));
-        OnPropertyChanged(nameof(HeroHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(ScrimHeight));
-        OnPropertyChanged(nameof(BodyMinHeight));
-        OnPropertyChanged(nameof(TailMinHeight));
-        OnPropertyChanged(nameof(PaperMinHeight));
+        AnnounceHeroHeights();
+        AnnounceLayout(nameof(TailMinHeight), nameof(PaperMinHeight));
         // 「这一页是不是电影/剧/季」也是沉浸版式（Showcase）和窄窗紧凑（Squeeze）的一句话；从一集翻到一部剧时
         // HeroArt 和视口可能一个字没改，那两处的通知一次都不会来。TailMinHeight / PaperMinHeight 读它，一并重喊。
-        OnPropertyChanged(nameof(Showcase));
-        OnPropertyChanged(nameof(Narrow));
-        OnPropertyChanged(nameof(Squeeze));
-        OnPropertyChanged(nameof(HeroContent));
-        OnPropertyChanged(nameof(TailSpacing));
-        OnPropertyChanged(nameof(TailPanelPadding));
-        OnPropertyChanged(nameof(SheetPadding));
-        OnPropertyChanged(nameof(SheetSpacing));
-        OnPropertyChanged(nameof(BodyPanelPadding));
-        OnPropertyChanged(nameof(ShowShelfLines));
-        OnPropertyChanged(nameof(PictureHeight));
-        OnPropertyChanged(nameof(HeroInset));
-        OnPropertyChanged(nameof(TailInset));
-        OnPropertyChanged(nameof(HeroCardTopMargin));
-        OnPropertyChanged(nameof(HeroCardBottomMargin));
-        OnPropertyChanged(nameof(TailMargin));
-        OnPropertyChanged(nameof(OverviewPanelPadding));
-        OnPropertyChanged(nameof(CardTailGapHeight));
-        OnPropertyChanged(nameof(HeroRoom));
+        AnnounceLayout(nameof(Showcase), nameof(Narrow), nameof(Squeeze), nameof(HeroContent),
+            nameof(TailSpacing), nameof(TailPanelPadding));
+        AnnounceSheetLayout();
+        AnnounceLayout(nameof(PictureHeight), nameof(HeroInset), nameof(TailInset),
+            nameof(HeroCardTopMargin), nameof(HeroCardBottomMargin), nameof(TailMargin),
+            nameof(OverviewPanelPadding), nameof(CardTailGapHeight), nameof(HeroRoom));
 
         // 集页那块面板、以及它替掉的两层（头图的底色和带子下沿的罩子），三句判据里都有一句是「这一页是不是
         // 集页」，所以和上面那五个同宗：从一集翻到一部电影时 HeroArt 和视口可能一个字没改。
-        OnPropertyChanged(nameof(HeroCardVisibility));
-        OnPropertyChanged(nameof(HeroCardShown));
-        OnPropertyChanged(nameof(HeroPlainVisibility));
-        OnPropertyChanged(nameof(ScrimVisibility));
-
-        // 片名那一叠靠上还是靠下（HeroContentAlignment）也是这句「是不是集页」的一句话，同一宗。
-        OnPropertyChanged(nameof(HeroContentAlignment));
-        OnPropertyChanged(nameof(CoverAlignment));
+        AnnounceHeroSurfaces();
 
         // 片名那一栏里的那排键和那一条断点进度（ColumnActions/WideProgress）如今只按宽窄收放
         // （PageWidth 那一头有通知），跟「是不是集页」不再相干；还相干的是「视频：…」那一行让不让位给
