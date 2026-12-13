@@ -1,4 +1,12 @@
-## 2026-12-13 主窗口双环启动画面与误触保护（批次 264，待合并）
+## 2026-12-14 主窗口静态图标与登录光幕（批次 264，待合并）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，产品提交 `b930aef`，未合并、未推送。按用户要求撤掉启动双环、字标和淡出。首帧与外壳接手后都使用同一图源和登录页的 `WelcomeBackdrop`。加载期间外壳继续布局，隐藏画面、拦截输入，首屏就绪后直接显示内容。`WelcomeArt` 保留原名，定位随光幕迁到共享控件，登录和启动探针都沿 `WelcomeBackground` 验证它。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore -p:Platform=x64` 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-restore --no-build` 跑 PageContractTests 499、SignInInputGenerationTests 130、UiMotionTests 153、HomeDirectoryTests 85、ArchitectureTests 10（传本树 x64 Release Shell DLL）。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests ShellChromeTests MicaMaterialTests FluentStageFiveTests InputControlThemeTests` 97 项。共 974 项全部通过，无跳过。旧版页面契约 497/499，见 `artifacts/static-startup-red.log`。修正测试局部变量重名及光幕定位后，最终结果见 `artifacts/static-startup-groups-final.log` 和 `artifacts/static-startup-*Tests.log`。改动文件格式验证退出 0，工作区加载有警告。
+- `tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 初跑 `artifacts/probes/static-startup` 有其他窗口遮挡取样，另有侧栏预览超时和未登录设置入口旧断言。同一程序复测 `artifacts/probes/static-recheck` 19/20，余未登录设置入口，无新增失败。登录宽窄、五套色板和系统深浅色、图标同源且居中、慢目录期间搜索命中被拦截、首次搜索、缺图时登录输入均通过。主屏实拍在 `screens/logs/startup-icon.png`、`startup-static.png` 和 `startup-signin.png`。未注入物理鼠标，未实测系统高对比和读屏。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动动画体验 -NoArchive` 通过，551 文件、197.4 MB。回读「启动动画体验」和「启动光环」目标、工作目录、图标及空参数，均指向本树 `b930aef`。`tools/prove.ps1 -Doctor -Scenario home -Exe <体验程序>` 检出另一工作树占用单实例，保留其进程，未做普通启动实拍或计时，见 `artifacts/proofs/20261214-005511-home/plan.json`。体验件无 libmpv，未验播放。
+
+## 2026-12-13 主窗口双环启动画面与误触保护（批次 264，历史方案）
 
 工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，基于 `611b814`，产品提交 `3ff9bb2`。主窗口新建时显示，目录返回后等首页首批条目或空态，最多再等 3 秒开始退场。登录页恢复表单焦点，减少动画时仍隔开输入。未合并、未推送。
 
