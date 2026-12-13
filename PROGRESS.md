@@ -1,3 +1,12 @@
+## 2026-12-13 主窗口双环启动画面与误触保护（批次 264，待合并）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，基于 `611b814`，产品提交 `3ff9bb2`。主窗口新建时显示，目录返回后等首页首批条目或空态，最多再等 3 秒开始退场。登录页恢复表单焦点，减少动画时仍隔开输入。未合并、未推送。
+
+- 匿名账号先消耗一次性目录快照，再挂起 `/Views`。修改前标题搜索可操作，UIA 调用后目录返回仍落在搜索页，见 `artifacts/probes/startup-red/shell-probe.json`。修复后搜索按钮中心命中启动层，搜索禁用，动画开关不影响保护。返回目录后主页无返回栈，首次调用搜索成功。另验 680 DIP 无账号关闭动画后地址框获得焦点并可输入。用 XAML 命中与控件 UIA 验证，未注入物理鼠标。
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 与相关测试项目编译均为 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore` 跑 PageContractTests 498/498、HomeDirectoryTests 85/85、UiMotionTests 153/153、ArchitectureTests 加本树 x64 Shell 程序集 10/10。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests` 39/39，均无跳过。见 `artifacts/Momoka.*-startup.log` 与 `artifacts/startup-groups-verified.log`。改动文件格式、脚本、文档、报告凭据及差异检查通过。
+- `tools/probe-gate.ps1 -Section shell` 用本树隔离构建的原版 `611b814` 生成 `artifacts/probes/original-611b814-baseline.json`，原版 15/18。新版本带该 `-Baseline` 与 `-CopyScreenshots` 跑 18/20，新增失败 0。两条启动用例通过，未登录设置入口旧断言与侧栏封面预览超时仍失败。详见 `artifacts/probes/startup-verified`，主屏实拍在 `screens/logs/startup-*.png`，五套配色及系统深浅两档均核对实际主题。只跑 shell 分区。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动光环` 校验通过，551 个文件，197.4 MB，省略 libmpv。回读同名快捷方式的目标及工作目录均指向本树 `artifacts/desktop-preview/publish/win-x64`。该程序经 `tools/prove.ps1 -Doctor` 和 `-Scenario home -Tag 启动光环 -Exe <体验程序>` 实测进入主页，窗口 2858 ms 出现，截图时工作集 488.5 MB。见 `artifacts/proofs/20261213-200940-home/proof.md`。未验播放、全量回归、系统高对比或读屏，未发布正式版。
+
 ## 2026-12-13 技能裁剪 07 汇总与复核（已合入本地 master）
 
 01–06 汇合于 `88b8859`。07 首轮修复截至 `f75bfcc`，按当时「修好先不合并」的要求在 `36850a0` 留待独立审查。用户随后确认两项修正并授权合并。`prune-momoka-skills-07` 已由 `c50a51f` 合入本地 `master`，保留主树 `870fa7c` 的全部改动。仅执行 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。
