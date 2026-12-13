@@ -615,7 +615,9 @@ internal static class LibraryDeepReturnTests
                 Assert.True(1500 - first >= 2 * columns, "目标行距离开头不足两行");
                 Assert.Equal("movie-1500", Id(Cards(vm)[1500 - first]));
                 Assert.Equal(1, fixture.Transport.LibraryReads.Count - before);
-                Assert.Equal(LibraryBrowse.ChunkSize, fixture.Transport.LibraryReads.Last().Limit);
+                var limit = fixture.Transport.LibraryReads.Last().Limit;
+                Assert.True(limit <= BrowseSnapshotStore.MaxItemsPerSnapshot);
+                Assert.True(first + limit - (1500 - 1500 % columns) >= 5 * columns, "宽窗定位时下方不足两屏，立即追加导致跳行");
             }
             finally { ((IDisposable)vm).Dispose(); }
         });
@@ -633,7 +635,7 @@ internal static class LibraryDeepReturnTests
                     (_, _) => peak = Math.Max(peak, Cards(vm).Count);
                 await (Task)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
                 Assert.True(ReferenceEquals(collection, shell.Get<object>(vm, "Cards")));
-                Assert.Equal(LibraryBrowse.ChunkSize, peak, "远跳曾把两批卡同时挂在滚动器上");
+                Assert.Equal(fixture.Transport.LibraryReads.Last().Limit, peak, "远跳曾把两批卡同时挂在滚动器上");
                 var last = Cards(vm)[^1];
                 var end = shell.Get<int>(vm, "WindowEnd");
                 await (Task)shell.Invoke(vm, "LoadUntilAsync", end)!;

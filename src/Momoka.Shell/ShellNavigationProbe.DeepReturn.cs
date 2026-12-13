@@ -139,6 +139,20 @@ internal sealed partial class ShellNavigationProbe
                 // Screen capture yields for 300 ms. Release must be compared with the position at
                 // that instant, while keeping any drift during capture visible in separate evidence.
                 var beforeY = AnchorY(page, anchorKey);
+                // 虚拟化和列数变化后，第 1500 项不一定在最左。独立按实际坐标核对生产路径捕获的行首。
+                var columns = page.ViewModel.GridColumns;
+                var positions = Descendants(wall).OfType<PosterCard>()
+                    .Where(card => card.ActualHeight > 0 && card.Card is not null)
+                    .Select(card =>
+                    {
+                        var point = card.TransformToVisual(wall.ScrollView).TransformPoint(default);
+                        return (page.ViewModel.Cards.IndexOf(card.Card!), point.X, point.Y);
+                    });
+                var localStart = PerformanceProbeRules.RowStart(positions, beforeY);
+                var rowStart = page.ViewModel.WindowStart + localStart;
+                var rowKey = page.ViewModel.Cards[localStart].Item.IdentityKey;
+                Require(IsRealized(page, rowKey, identity: true) && Math.Abs(beforeY + 17) < 3,
+                    $"第 1500 项或行首在截图期间移位 {kind}, y={beforeY}, row={rowStart}, columns={columns}");
                 var beforeOffset = wall.ScrollView.VerticalOffset;
                 var beforeState = wall.ScrollView.State.ToString();
                 var beforeFocus = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot)?.GetType().Name;
@@ -156,15 +170,17 @@ internal sealed partial class ShellNavigationProbe
                     beforeState,
                     screenshotBeforeFocus,
                     beforeFocus,
+                    columns,
+                    rowStart,
                     capturedIndex = request.AnchorIndex,
                     capturedY = request.AnchorY,
                     realNetwork = false,
                     playback = false,
                     serverWrites = false
                 });
-                Require(request.AnchorIdentityKey == anchorKey && request.AnchorIndex == 1500
+                Require(request.AnchorIdentityKey == rowKey && request.AnchorIndex == rowStart
                     && Math.Abs(request.AnchorY - beforeY) < 3,
-                    $"页面 Release 未捕获第1500项与局部偏移：backend={kind}, index={request.AnchorIndex}, y={request.AnchorY}, expectedY={beforeY}, screenshotBeforeY={screenshotBeforeY}");
+                    $"页面 Release 未捕获第1500项所在行的行首与局部偏移：backend={kind}, expected={rowStart}, index={request.AnchorIndex}, y={request.AnchorY}, expectedY={beforeY}, screenshotBeforeY={screenshotBeforeY}");
                 var savedKey = request.AnchorIdentityKey!;
                 var savedY = request.AnchorY;
                 Require(frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services), new SuppressNavigationTransitionInfo()), "深返回中间页面导航失败");
@@ -196,9 +212,24 @@ internal sealed partial class ShellNavigationProbe
                     && Math.Abs(AnchorY(returned, savedKey) - savedY) < 3);
                 Require(returned.ViewModel.WindowStart < previousStart && reads[beforeRead].Start < previousStart,
                     "真实上翻没有向前读取");
+                var narrowPosition = Position(returned, savedKey);
                 ResizeProbeClient(1280, 800);
                 await LayoutAsync(returned);
-                await UntilAsync(() => IsRealized(returned, savedKey, identity: true));
+                try
+                {
+                    await UntilAsync(() => !Get<bool>(returned, "_restoringAnchor")
+                        && IsRealized(returned, savedKey, identity: true));
+                }
+                finally
+                {
+                    await WritePerformanceEvidenceAsync($"performance-deep-resize-{kind}.json", new
+                    {
+                        savedIndex = request.AnchorIndex,
+                        savedY,
+                        narrowPosition,
+                        widePosition = Position(returned, savedKey)
+                    });
+                }
                 await SaveProbeScreenAsync($"performance-deep-return-{kind}-1280-screen.png");
                 var end = returned.ViewModel.WindowEnd;
                 beforeRead = reads.Count;
@@ -273,6 +304,24 @@ internal sealed partial class ShellNavigationProbe
         }
         await WritePerformanceEvidenceAsync("performance-deep-return.json", new
         { backends = evidence, realNetwork = false, playback = false, serverWrites = false });
+
+        static object Position(LibraryPage page, string key)
+        {
+            var wall = Get<ItemsView>(page, "CardWall");
+            var vm = page.ViewModel;
+            var first = wall.TryGetItemIndex(0, 0, out var index) && index >= 0 && index < vm.Cards.Count ? index : -1;
+            return new
+            {
+                vm.WindowStart,
+                vm.WindowEnd,
+                vm.GridColumns,
+                wall.ScrollView?.VerticalOffset,
+                pending = Get<object?>(page, "_pendingAnchor") is not null,
+                restoring = Get<bool>(page, "_restoringAnchor"),
+                firstIndex = first >= 0 ? vm.WindowStart + first : -1,
+                targetY = IsRealized(page, key, identity: true) ? AnchorY(page, key) : (double?)null
+            };
+        }
 
         static bool IsRealized(LibraryPage page, string key, bool identity = false)
         {

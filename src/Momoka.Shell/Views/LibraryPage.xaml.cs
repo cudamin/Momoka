@@ -1058,8 +1058,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         var width = TableScroll.ActualWidth - CardWall.Padding.Right;
         if (width > 0 && double.IsFinite(width))
         {
-            var anchor = ViewModel.WindowStart > 0 && !_restoringAnchor && ViewModel.GridColumnsWillChange(width)
-                ? ReadScrollAnchor() : null;
+            var anchor = ViewModel.WindowStart > 0 && ViewModel.GridColumnsWillChange(width)
+                ? AnchorForColumnChange() : null;
             if (ViewModel.ResizeGrid(width))
             {
                 if (anchor is not null)

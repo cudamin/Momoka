@@ -23,6 +23,7 @@ internal static class LibraryAnchorTests
             ("short-window-does-not-prepend-while-scrolling-down", ShortWindowDirection),
             ("stale-view-changes-cannot-page-after-replacement", StalePaging),
             ("new-query-scroll-survives-pending-old-callback", ReplacedPaging),
+            ("resize-during-prepend-restores-original-item-only-on-new-layout", ResizeDuringPrepend),
             ("layout-unload-invalidates-queued-scroll-correction", LayoutUnload),
             ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor)
         };
@@ -211,6 +212,23 @@ internal static class LibraryAnchorTests
         page.ScrollChanged();
         page.DispatcherQueue.Drain();
         Check(page.ViewModel.Previous == 1, "only the current query may load a page");
+    }
+
+    private static void ResizeDuringPrepend()
+    {
+        var page = Page("saved");
+        Call(page, "BeforeWindowChange");
+        Call(page, "AfterWindowChange");
+        var saved = Get<object>(page, "_pendingAnchor");
+        var scroll = Get<ScrollView>(page, "_scroll");
+        ((PosterCard)page.CardWall.Children[0]).Y = 40;
+        Check(ReferenceEquals(saved, Call(page, "AnchorForColumnChange")), "column change discarded the pending item or recaptured its temporary Y");
+        Call(page, "ApplyPendingScroll");
+        page.DispatcherQueue.Drain();
+        Check(scroll.ScrollCalls == 1 && scroll.VerticalOffset == 57 && page.CardWall.BringCalls == 2,
+            "only the latest layout may restore the original -17 DIP offset");
+        Check(!Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null, "resize left paging blocked");
+        Check(Call(page, "AnchorForColumnChange") is not null, "settled resize must read the current item");
     }
 
     private static void LayoutUnload()

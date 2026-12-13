@@ -3,6 +3,10 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    internal static int RowStart(IEnumerable<(int Index, double X, double Y)> visible, double targetY) =>
+        visible.Where(card => card.Index >= 0 && Math.Abs(card.Y - targetY) < 3)
+            .MinBy(card => card.X).Index;
+
     // Rendering 是 UI 线程准备提交的时间点。覆盖首帧起 180ms 内开始的间隔，跨过终点的长停顿也计入。
     internal static double SwitchFrameGap(IReadOnlyList<double> frames, double firstCardMs)
     {

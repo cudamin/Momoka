@@ -7,6 +7,12 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("深返回用窗口内的行首核对锚点，不把七列第三格当成第一格", () =>
+        {
+            Assert.Equal(1498, PerformanceProbeRules.RowStart([(1500, 358, -17), (1498, 0, -17), (1505, 0, 310)], -17));
+            Assert.Equal(1500, PerformanceProbeRules.RowStart([(1494, 0, -344), (1500, 0, -17), (1501, 179, -17)], -17));
+            Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.RowStart([(1500, 0, 310)], -17));
+        });
         Test("侧栏切库帧间隔保留跨过淡入末端的长停顿，不计入之后的空闲", () =>
         {
             Assert.Equal(95d, PerformanceProbeRules.SwitchFrameGap([50, 110, 180, 275, 500], 180));

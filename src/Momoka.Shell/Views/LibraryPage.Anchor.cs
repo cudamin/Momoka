@@ -94,6 +94,9 @@ public sealed partial class LibraryPage
         ViewModel.CaptureAnchor(anchor.AbsoluteIndex - ViewModel.WindowStart, anchor.Y, ViewModel.GridColumns);
     }
 
+    // 上翻插入后，旧列数下的滚动校正可能仍在排队。沿用原卡和偏移，由新布局的版本淘汰旧回调。
+    private ScrollAnchor? AnchorForColumnChange() => _pendingAnchor ?? ReadScrollAnchor();
+
     private void BeforeWindowChange()
     {
         if (_released) return;

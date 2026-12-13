@@ -270,9 +270,9 @@ public sealed partial class LibraryViewModel
         if (!_active || !WindowEligible || Busy) return;
         var query = _queryToken;
         var columns = GridColumns;
-        var size = Math.Min(BrowseSnapshotStore.MaxItemsPerSnapshot, Math.Max(columns, Math.Max(1, LibraryBrowse.ChunkSize)));
-        // 一页较短时，四分之一只有一行，定位后就会触发靠近顶部的反向翻页。
-        // 在同一次读取里给目标前方至少两行（最多半页），仍按整行起读。
+        // 远跳时给目标前留两行，从目标行起至少五行。宽窗只读 30 项会马上触发追加，
+        // 虚拟化在定位途中重新排布半行，导致目标跳出视口。仍只读一次，且不扩大普通首屏。
+        var size = Math.Min(BrowseSnapshotStore.MaxItemsPerSnapshot, Math.Max(7 * columns, LibraryBrowse.ChunkSize));
         var lead = Math.Max(size / 4, Math.Min(2 * columns, size / 2));
         var start = Math.Max(0, absoluteIndex - lead);
         start -= start % columns;
