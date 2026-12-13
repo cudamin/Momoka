@@ -13,6 +13,18 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("启动保护在显示窗口前接入，启动链和动效清单指向同一实现", () =>
+        {
+            var app = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "App.xaml.cs"));
+            var cover = app.IndexOf("shell.ShowStartup();", StringComparison.Ordinal);
+            Assert.True(cover >= 0 && cover < app.IndexOf("_window.Show(", StringComparison.Ordinal));
+            foreach (var document in new[] { "架构总览.md", "前端一致性.md" })
+            {
+                var text = File.ReadAllText(Path.Combine(Root(), "docs", document));
+                Assert.Contains("StartupCover", text);
+                Assert.Contains("../src/Momoka.Shell/Views/ShellPage.Startup.cs", text);
+            }
+        });
         Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
         {
             var violations = new List<string>();

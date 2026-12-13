@@ -200,6 +200,7 @@ public partial class App : Application
 
             var shell = services.GetRequiredService<ShellPage>();
             shell.Attach(services);
+            shell.ShowStartup();
             _shell = shell;
 
             _window = new HostWindow { Content = shell };

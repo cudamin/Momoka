@@ -161,6 +161,9 @@ namespace Momoka.Shell.Views
         internal void BeginSourceOperation() { _sourceOperations++; _pendingSourcesChange = true; }
         internal void FinishSourceOperation() => FinishChangingSources();
         internal void DisposeLogin() => SignIn.ViewModel.Dispose();
+        // 实际启动遮罩、首帧与输入交接在 ShellNavigationProbe.Startup 中驱动。
+        private void RevealStartupPage() { }
+        private void StopStartup() { }
         private void StopMoviePilotMonitoring() { }
         private void HideSettings() { }
         private void OnSubtitleTranslationNotice(string message) { }

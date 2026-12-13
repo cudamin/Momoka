@@ -80,7 +80,7 @@ public sealed partial class SignInPage : UserControl
             ThemeHost.Changed += OnThemeChanged;
             PaintGlow();
             HomeMotion.Reveal(SignInLayout);
-            FocusOn(ViewModel.NextFocus());
+            FocusNextInput();
         };
         Unloaded += (_, _) =>
         {
@@ -145,6 +145,8 @@ public sealed partial class SignInPage : UserControl
 
     /// <inheritdoc cref="SignInViewModel.ShowRestoring"/>
     internal void ShowRestoring(string serverName) => ViewModel.ShowRestoring(serverName);
+
+    internal void FocusNextInput() => FocusOn(ViewModel.NextFocus());
 
     // ScrollView does not forward Control.VerticalContentAlignment to its presenter. Give the form
     // at least one viewport of height: short forms centre, while long forms retain natural scrolling.
