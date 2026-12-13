@@ -1,3 +1,11 @@
+## 2026-12-13 Emby 媒体库字母跳转按当前列表计数（批次 263）
+
+- 工作树 `C:/Users/89400/.codex/worktrees/f438/Momoka`，分支 `codex/emby-alpha-count`，基线 `cd58f26`。`775dc5e` 校正 Plex 和 Jellyfin 的匿名探针，`7c2f0d5` 合并列表与计数的查询构造并补回归。未合入 master，未推送。
+- 匿名列表开启和关闭合集分组时，首个 M 分别在索引 12 和 23。改前点 M 得到 `mid-6` 和 `a-18`，两次计数漏回总数时还会误跳。改后两种分组都落到 `mid-0`。预告片、类型和播出平台按各自路径计数，明确零条、缺字段、HTTP 失败、迟到请求及重试分别验证。首轮回归 31/38，补测时重试残留提示与英文详情未翻译复现于 `red-retry.log`，均已修复。
+- 本树 `artifacts/emby-alpha-count/` 保存检查结果。Release x64 Shell 与测试编译均为 0 警告、0 错误。`library-deep-return-fixture` 41/41，含飞牛影视不显示字母栏且不发计数请求。`plex-library-vm-fixture` 12/12。`--group` 定向 17 组 720/720，含 `AlphaPrefixTests` 和 `DevelopmentStructureTests`。页面契约 497/497，架构 7/7。修改的 C# 文件通过 `dotnet format whitespace --verify-no-changes`。详见 `red.log`、`library-deep-return-fixture-final.log`、`plex-library-vm-fixture-final.log`、`groups-all.log`、`page-final.log`、`architecture-final.log`。
+- 本树 x64 Release 在主屏运行 `tools/probe-gate.ps1 -Section library -Exe <本树程序> -CopyScreenshots`。首轮 `artifacts/probes/20261213-171631-library` 40/52，未指定基线。复跑指定 0.4.4 的 `20261213-023340-all/shell-probe.json` 为 `-Baseline`，`artifacts/probes/20261213-174257-library` 为 46/52，分区未通过，其余 197 项未跑。实屏与报告已核对，见该目录 `screens/logs/`。点「八」后 40 项保留，点「红」缺总数时仍停在「八」并提示失败，重试成功后高亮「红」并收起提示。Jellyfin 点 B 留 10 项，再点恢复 40 项，井号留 2 项。Plex 带四项筛选滚到第一张 B。
+- 相对基线新增两项超时，分别为电影／剧／季详情页连续缩放、商店预告等待窗口成为前台。四项同名基线失败为详情封面与面包屑对齐、分类工具栏用例等待单集卡片变宽、电视节目收藏卡片文字居中、电视节目预告卡片文字居中。保留两轮失败回执，未调整基线。未连接真实服务器、未真实播放。本树缺 `libmpv-2.dll`，未发布或刷新快捷方式。复验范围见[待交付批次](docs/待交付批次.md)。
+
 ## 2026-12-13 发布台账逐条销账守卫（/correct）
 
 - **重复漏项。** 0.4.4 只写了交付记录，没有按 0.4.3 的做法给 247–262 逐条补「0.4.4 销账状态」，发布后才补；0.4.2 记录也只有汇总、没有逐条销账。两次同类漏项，根因是销账只写在技能文字里，打包入口不检查。
