@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
 using Momoka.AniBt;
 
 namespace Momoka.MoviePilot;

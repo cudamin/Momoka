@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text;
-
 namespace Momoka.Playback;
 
 /// <summary>与 chapter-make-read.lua 的 CHP/OGM 格式一致，不写媒体地址或服务器元数据。</summary>

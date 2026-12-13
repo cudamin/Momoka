@@ -10,6 +10,17 @@ internal static class DevelopmentStructureTests
 
     internal static void Register()
     {
+        Test("开发结构：核心库只集中区域、文本和 JSON 框架引用，独立编译源码保留自身导入", () =>
+        {
+            var core = Path.Combine(Root(), "src", "Momoka.Core");
+            var imports = File.ReadLines(Path.Combine(core, "GlobalUsings.cs"))
+                .Where(line => line.StartsWith("global using ", StringComparison.Ordinal));
+            Assert.True(imports.SequenceEqual(new[]
+            {
+                "global using System.Globalization;", "global using System.Text;", "global using System.Text.Json;"
+            }));
+            Assert.True(File.ReadLines(Path.Combine(core, "Emby", "EmbyResponses.cs")).Contains("using System.Text.Json;"));
+        });
         Test("开发结构：WinUI 公共导入只在桌面工程生效，独立测试宿主不依赖 WinUI", () =>
         {
             var imports = File.ReadAllLines(Path.Combine(Root(), "src", "Momoka.Shell", "GlobalUsings.cs"))

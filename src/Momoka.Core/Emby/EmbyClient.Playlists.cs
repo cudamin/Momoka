@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Emby;
 
 public sealed partial class EmbyClient

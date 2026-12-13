@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>订阅墙的状态分类（网页端 getSubscribeStatus）；电影是原子下载目标，恒为 All。</summary>

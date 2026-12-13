@@ -1,4 +1,3 @@
-using System.Globalization;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Playback;

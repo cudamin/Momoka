@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed record MoviePilotSubscriptionChoice(string Label, string Value)

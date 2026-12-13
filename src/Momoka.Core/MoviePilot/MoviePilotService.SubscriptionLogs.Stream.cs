@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.MoviePilot;
 
 public sealed partial class MoviePilotService

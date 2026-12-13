@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.Mpv;
 
 /// <summary>Expands the running player's profile-list without copying version-specific defaults.</summary>

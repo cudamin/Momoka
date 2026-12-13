@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed record MoviePilotDownloadOptions(string? Downloader = null, string? SavePath = null,

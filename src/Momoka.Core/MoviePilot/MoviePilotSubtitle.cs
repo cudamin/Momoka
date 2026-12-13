@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed record MoviePilotMediaSearchOptions(string Area = "title", int? Episode = null, bool Subtitles = false);

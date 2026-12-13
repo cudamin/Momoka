@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Mpv;
 
 /// <summary>How a checkable 画面菜单 row reads mpv's reported value to decide whether it is the current one.</summary>

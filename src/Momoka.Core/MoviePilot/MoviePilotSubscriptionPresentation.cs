@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.MoviePilot;
 
 /// <summary>封面上的更新时间和内嵌头像；空数据不伪造下载事实。</summary>
