@@ -1,5 +1,9 @@
 using System.Net;
+using Momoka.AniBt;
 using Momoka.Emby;
+using Momoka.FnMusic;
+using Momoka.FnNas;
+using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -16,6 +20,71 @@ internal static class HttpDownloadErrorTests
 
     public static void Register()
     {
+        Test("有界响应：各来源保留原有字节上限和错误，超限声明不读正文", () =>
+        {
+            var length = 0L;
+            var body = new CountingReadStream([7, 8]);
+            using var transport = new ReplyTransport(() =>
+            {
+                body = new CountingReadStream([7, 8]);
+                var content = new StreamContent(body);
+                content.Headers.ContentLength = length;
+                content.Headers.ContentType = new("image/png");
+                return Reply(HttpStatusCode.OK, content);
+            });
+            using var music = new FnMusicHttp(transport, false);
+            using var video = new FnNasHttp(transport, false);
+            using var plex = new PlexHttp(transport, false);
+            length = 32 * 1024 * 1024;
+            Assert.Equal("7,8", string.Join(',', music.GetImageAsync(Url, "fixture", default).GetAwaiter().GetResult()));
+            length++;
+            Assert.Equal("飞牛音乐响应超过大小限制", Assert.Catch<EmbyApiException>(() =>
+                music.GetImageAsync(Url, "fixture", default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            Assert.Equal("飞牛影视响应超过大小限制", Assert.Catch<FnNasApiException>(() =>
+                video.SendAsync(HttpMethod.Get, Url, null, null).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            length = 64 * 1024 * 1024;
+            Assert.Equal("7,8", string.Join(',', video.GetBytesAsync(Url, null).GetAwaiter().GetResult()));
+            Assert.Equal("7,8", string.Join(',', plex.GetBytesAsync(Url, default).GetAwaiter().GetResult()));
+            length++;
+            Assert.Equal("飞牛影视响应超过大小限制", Assert.Catch<FnNasApiException>(() =>
+                video.GetBytesAsync(Url, null).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            Assert.Equal("Plex 响应超过大小限制", Assert.Catch<PlexApiException>(() =>
+                plex.GetBytesAsync(Url, default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            var confirmed = 0;
+            Assert.Null(plex.WriteAsync(HttpMethod.Post, Url, default, confirmed: () => confirmed++).GetAwaiter().GetResult());
+            Assert.Equal(1, confirmed);
+            Assert.Equal(0, body.BytesRead);
+        });
+        Test("有界响应：AniBT 即使声明偏小也在超过八兆的那一块停止并释放流", () =>
+        {
+            const int limit = 8 * 1024 * 1024;
+            using var body = new CountingReadStream(new byte[limit + 32768]);
+            using var client = new AniBtClient(new ReplyTransport(() => Reply(HttpStatusCode.OK,
+                new StreamContent(body) { Headers = { ContentLength = 1 } })));
+            Assert.Equal("AniBT 返回的结果过大", Assert.Catch<AniBtException>(() =>
+                client.SearchAsync("fixture", 1, default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(limit + 16384, body.BytesRead);
+            Assert.False(body.CanRead);
+        });
+        Test("有界响应：Plex 读取分块正文时调用方取消会释放流并保留取消结果", () =>
+        {
+            using var body = new StalledReadStream([1]);
+            using var http = new PlexHttp(new ReplyTransport(() => Reply(HttpStatusCode.OK, new StreamContent(body))));
+            using var caller = new CancellationTokenSource();
+            var request = http.GetBytesAsync(Url, default, caller.Token);
+            try
+            {
+                body.Started.WaitAsync(TestTimeout).GetAwaiter().GetResult();
+                caller.Cancel();
+                Assert.Throws<OperationCanceledException>(() => request.WaitAsync(TestTimeout).GetAwaiter().GetResult());
+                Assert.True(body.Disposed);
+            }
+            finally { body.Resume(); ObserveCompletion(request); }
+        });
         foreach (var status in Statuses)
         {
             foreach (var prefix in new[] { false, true })

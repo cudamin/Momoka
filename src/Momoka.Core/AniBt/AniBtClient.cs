@@ -253,20 +253,9 @@ public sealed partial class AniBtClient : IDisposable
         }
     }
 
-    private static async Task<byte[]> ReadBoundedContentAsync(HttpContent content, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > MaximumResponseBytes) throw new AniBtException("AniBT 返回的结果过大");
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        var buffer = new byte[16384];
-        int count;
-        while ((count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            if (memory.Length + count > MaximumResponseBytes) throw new AniBtException("AniBT 返回的结果过大");
-            memory.Write(buffer, 0, count);
-        }
-        return memory.ToArray();
-    }
+    private static Task<byte[]> ReadBoundedContentAsync(HttpContent content, CancellationToken cancellationToken) =>
+        BoundedResponse.ReadAsync(content, MaximumResponseBytes, cancellationToken,
+            static () => new AniBtException("AniBT 返回的结果过大"), bufferSize: 16384);
 
     private static AniBtAnime? ParseCandidate(JsonElement candidate)
     {

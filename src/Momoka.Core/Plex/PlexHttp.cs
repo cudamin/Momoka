@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
+using Momoka.Infrastructure;
 
 namespace Momoka.Plex;
 
@@ -216,11 +217,11 @@ public sealed class PlexHttp : IDisposable
                 if (optionalWriteReceipt)
                 {
                     confirmed?.Invoke();
-                    try { return await ReadLimitedAsync(response.Content, 64 * 1024 * 1024, deadline.Token).ConfigureAwait(false); }
+                    try { return await ReadLimitedAsync(response.Content, deadline.Token).ConfigureAwait(false); }
                     catch (Exception error) when (error is OperationCanceledException or HttpRequestException or IOException or PlexApiException)
                     { return []; }
                 }
-                var bytes = await ReadLimitedAsync(response.Content, 64 * 1024 * 1024, deadline.Token).ConfigureAwait(false);
+                var bytes = await ReadLimitedAsync(response.Content, deadline.Token).ConfigureAwait(false);
                 deadline.Token.ThrowIfCancellationRequested();
                 return bytes;
             }
@@ -239,21 +240,8 @@ public sealed class PlexHttp : IDisposable
         { throw new PlexApiException("读取 Plex 响应失败"); }
     }
 
-    private static async Task<byte[]> ReadLimitedAsync(HttpContent content, int limit, CancellationToken cancellationToken)
-    {
-        if (content.Headers.ContentLength > limit) throw new PlexApiException("Plex 响应超过大小限制");
-        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        while (true)
-        {
-            var count = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            if (count == 0) break;
-            if (output.Length + count > limit) throw new PlexApiException("Plex 响应超过大小限制");
-            output.Write(buffer, 0, count);
-        }
-        return output.ToArray();
-    }
+    private static Task<byte[]> ReadLimitedAsync(HttpContent content, CancellationToken cancellationToken) =>
+        BoundedResponse.ReadAsync(content, 64 * 1024 * 1024, cancellationToken, static () => new PlexApiException("Plex 响应超过大小限制"));
 
     public void Dispose() => _http.Dispose();
 }
