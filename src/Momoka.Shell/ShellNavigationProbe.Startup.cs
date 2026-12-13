@@ -25,15 +25,18 @@ internal sealed partial class ShellNavigationProbe
             ? directory.Task.WaitAsync(token) : Task.FromResult(FakeTransport.Standard(request));
         ResizeProbeClient(1120, 760);
         var icon = new StartupIconView();
+        var markBefore = Get<Image>(icon, "Mark");
+        var opened = false;
+        markBefore.ImageOpened += (_, _) => opened = true;
         _root.Children.Add(icon);
         Windows.Foundation.Point firstCenter;
         try
         {
             Require(await icon.WaitForFrameAsync(), "仅图标阶段未提交解码后的首帧");
-            var mark = Get<Image>(icon, "Mark");
-            firstCenter = Center(mark);
+            Require(opened, "图标尚未打开就开始创建外壳，首帧会只剩底色");
+            firstCenter = Center(markBefore);
             Require(_root.Children.Count == 1 && icon.Content is Grid { Children.Count: 1 } backdrop
-                && ReferenceEquals(backdrop.Children[0], mark) && backdrop.Background is SolidColorBrush brush
+                && ReferenceEquals(backdrop.Children[0], markBefore) && backdrop.Background is SolidColorBrush brush
                 && brush.Color == ThemeHost.ToColor(savedTheme.Colors.Window)
                 && Math.Abs(firstCenter.X - _root.ActualWidth / 2) <= 1
                 && Math.Abs(firstCenter.Y - _root.ActualHeight / 2) <= 1,

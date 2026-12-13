@@ -7,27 +7,36 @@ namespace Momoka.Shell.Views;
 
 public sealed partial class StartupIconView : UserControl
 {
+    private bool _opened;
+
     public StartupIconView()
     {
         InitializeComponent();
+        Mark.ImageOpened += OnOpened;
         ThemeHost.Register(this);
     }
 
     internal BitmapImage Source => (BitmapImage)Mark.Source;
 
+    private void OnOpened(object sender, RoutedEventArgs args) => _opened = true;
+
     internal async Task<bool> WaitForFrameAsync()
     {
         var frame = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void OnRendered(object? sender, RenderedEventArgs args)
+        // 读出尺寸时仍可能只有底色。图标打开后跨过一次绘制，再把 UI 线程交给外壳。
+        // 静态画面不会持续触发 Rendered，Rendering 则在订阅期间每帧都会回调。
+        var drawing = false;
+        void OnRendering(object? sender, object args)
         {
-            if (Mark.IsLoaded && Mark.ActualWidth > 0 && Source.PixelWidth > 0)
-                frame.TrySetResult(true);
+            if (!_opened || !Mark.IsLoaded || Mark.ActualWidth <= 0) return;
+            if (drawing) frame.TrySetResult(true);
+            drawing = true;
         }
 
         void OnFailed(object sender, ExceptionRoutedEventArgs args) => frame.TrySetResult(false);
         void OnUnloaded(object sender, RoutedEventArgs args) => frame.TrySetResult(false);
 
-        CompositionTarget.Rendered += OnRendered;
+        CompositionTarget.Rendering += OnRendering;
         Mark.ImageFailed += OnFailed;
         Unloaded += OnUnloaded;
         try
@@ -38,7 +47,8 @@ public sealed partial class StartupIconView : UserControl
         catch (TimeoutException) { return false; }
         finally
         {
-            CompositionTarget.Rendered -= OnRendered;
+            CompositionTarget.Rendering -= OnRendering;
+            Mark.ImageOpened -= OnOpened;
             Mark.ImageFailed -= OnFailed;
             Unloaded -= OnUnloaded;
         }
