@@ -43,18 +43,42 @@ public static class DanmakuMatchRules
 
     public static string MatchFileName(EmbyItem item, int? seriesYear = null, string? seriesTitle = null)
     {
+        var taggedTitle = item.Type == EmbyItemType.Episode && !string.IsNullOrWhiteSpace(item.SeriesName)
+            ? item.SeriesName
+            : item.Type == EmbyItemType.Episode && !string.IsNullOrWhiteSpace(seriesTitle) ? seriesTitle : item.Name;
         var title = MatchTitle(item, seriesTitle).Trim();
         // 单集的 ProductionYear 是这一集的播出年；连载多年的动画要拿整部剧的首播年去匹配，否则续集匹配不到。
         var productionYear = item.Type == EmbyItemType.Episode && seriesYear is > 0
             ? seriesYear
             : item.ProductionYear;
-        var year = productionYear is > 0
-            ? $" ({productionYear.Value.ToString(CultureInfo.InvariantCulture)})"
+        var yearValue = item.Type == EmbyItemType.Episode
+            ? seriesYear is > 0 ? seriesYear : DandanPlayMatching.JellyfinTaggedTitleYear(item, taggedTitle) ?? productionYear
+            : productionYear is > 0 ? productionYear : item.PremiereDate?.Year
+                ?? DandanPlayMatching.JellyfinTaggedTitleYear(item, taggedTitle);
+        var year = yearValue is > 0
+            ? $" ({yearValue.Value.ToString(CultureInfo.InvariantCulture)})"
             : "";
         if (item.Type != EmbyItemType.Episode) return $"{title}{year}";
         var season = item.ParentIndexNumber ?? 0;
         var episode = item.IndexNumber ?? 0;
         return $"{title}{year} S{season:00}E{episode:00}";
+    }
+
+    /// <summary>候选年份核对使用同一来源：元数据年份优先，Jellyfin 编号标题的年份仅作缺值回退。</summary>
+    public static int? ReferenceYear(EmbyItem item, int? seriesYear = null, string? seriesTitle = null)
+    {
+        if (item.Type == EmbyItemType.Episode)
+        {
+            if (seriesYear is > 0) return seriesYear;
+            return TaggedYear(seriesTitle) ?? TaggedYear(item.SeriesName) ?? TaggedYear(item.Name);
+
+            int? TaggedYear(string? title) => string.IsNullOrWhiteSpace(title)
+                ? null : DandanPlayMatching.JellyfinTaggedTitleYear(item, title);
+        }
+
+        if (item.ProductionYear is > 0) return item.ProductionYear;
+        if (item.PremiereDate is { } premiere && premiere.Year > 0) return premiere.Year;
+        return seriesYear is > 0 ? seriesYear : DandanPlayMatching.JellyfinTaggedTitleYear(item, item.Name);
     }
 
     /// <summary>
@@ -64,7 +88,7 @@ public static class DanmakuMatchRules
     public static string MatchTitle(EmbyItem item, string? seriesTitle = null) =>
         item.Type == EmbyItemType.Episode && string.IsNullOrWhiteSpace(item.SeriesName)
             && !string.IsNullOrWhiteSpace(seriesTitle)
-                ? seriesTitle.Trim()
+                ? DandanPlayMatching.WithoutTitleTag(item, seriesTitle.Trim())
                 : DandanPlayMatching.Title(item);
 
     public static bool Accepts(EmbyItem item, DandanPlayEpisode? match, bool requireExplicitNumber = false)
@@ -123,11 +147,13 @@ public static class DanmakuMatchRules
     public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear,
         string? seriesTitle = null, string? seasonTitle = null)
     {
+        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.HasInvalidSeasonMarker(candidate.AnimeTitle))
+            return false;
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
         // 日期只作年份证据。剧集不能早于剧首播，也不可能在所播单集之后才首播。
         var airingYear = item.ProductionYear is > 0 ? item.ProductionYear : item.PremiereDate?.Year;
-        var referenceYear = item.Type == EmbyItemType.Movie ? airingYear : seriesYear;
+        var referenceYear = ReferenceYear(item, seriesYear, seriesTitle);
         if (CandidateYear(candidate) is { } year)
         {
             if (referenceYear is > 0 && (sequel ? year < referenceYear : year != referenceYear)) return false;
@@ -216,12 +242,14 @@ public static class DanmakuMatchRules
 
     private static bool SameWorkArc(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle)
     {
+        if (DandanPlayMatching.HasInvalidSeasonMarker(candidate.AnimeTitle)) return false;
         var airingYear = item.ProductionYear is > 0 ? item.ProductionYear : item.PremiereDate?.Year;
+        var referenceYear = ReferenceYear(item, seriesYear, seriesTitle);
         if (CandidateYear(candidate) is { } year)
         {
-            if (seriesYear is > 0 && year < seriesYear) return false;
-            if (airingYear is > 0 && airingYear >= seriesYear.GetValueOrDefault() && year > airingYear) return false;
-            if (airingYear is null && seriesYear is > 0 && year != seriesYear) return false;
+            if (referenceYear is > 0 && year < referenceYear) return false;
+            if (airingYear is > 0 && airingYear >= referenceYear.GetValueOrDefault() && year > airingYear) return false;
+            if (airingYear is null && referenceYear is > 0 && year != referenceYear) return false;
         }
         var series = MatchTitle(item, seriesTitle);
         if (DandanPlayMatching.SeasonNumber(series) is not null) return false;

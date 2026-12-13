@@ -445,11 +445,13 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         return response.StatusCode switch
         {
             HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => AuthenticationError(response),
-            HttpStatusCode.TooManyRequests =>
-                new("弹弹play 请求额度或频率受限，请稍后重试。", DandanPlayErrorKind.RateLimited),
+            HttpStatusCode.TooManyRequests => OfficialRateLimit(),
             _ => new($"弹弹play 请求失败（HTTP {(int)response.StatusCode}），请稍后重试。"),
         };
     }
+
+    private static DandanPlayException OfficialRateLimit() =>
+        new("弹弹play 请求额度或频率受限，请稍后重试。", DandanPlayErrorKind.RateLimited);
 
     private bool IsCurrent() => _settings.Danmaku.Enabled;
 
@@ -475,12 +477,17 @@ public sealed partial class DandanPlayClient : IDisposable, IAsyncDisposable
         try { document = JsonDocument.Parse(bytes); }
         catch (JsonException) { throw new DandanPlayException($"{name} 返回的数据不是有效的 JSON。"); }
         var root = document.RootElement;
+        var errorCode = 0;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("errorCode", out var code)
+            && (code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out errorCode))) errorCode = -1;
         if (root.ValueKind != JsonValueKind.Object
             || root.TryGetProperty("success", out var success) && success.ValueKind == JsonValueKind.False
-            || root.TryGetProperty("errorCode", out var code) && (code.ValueKind != JsonValueKind.Number || !code.TryGetInt32(out var number) || number != 0)
+            || errorCode != 0
             || !root.TryGetProperty(comments ? "comments" : "animes", out var entries) || entries.ValueKind != JsonValueKind.Array)
         {
             document.Dispose();
+            if (source == DanmakuSource.DandanPlay && errorCode == (int)HttpStatusCode.TooManyRequests)
+                throw OfficialRateLimit();
             // 不回显服务器错误正文，避免代理把请求头或密钥夹回异常信息。
             throw new DandanPlayException($"{name} 拒绝了请求或返回了无效数据。");
         }

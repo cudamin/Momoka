@@ -1,3 +1,11 @@
+## 2026-12-14 弹幕自动匹配标题、年份与季集边界修复（批次 267，已合入本地 master）
+
+- **来源与合并。** 工作树 `C:/Users/89400/.codex/worktrees/ad01/Momoka`，分支 `codex/danmaku-auto-match-fix`，基点 `0078712`。产品提交 `dc9a95e`（季集）、`8e92d49`（限流）、`703b477`（Jellyfin 编号与年份），记录至 `55e97ed`，已合入本地 `master`，合并前为 `c5f374e`。来源分支先后与音乐库 265、启动画面 266 重号，合并时顺延至 267。未推送、未发布、未刷新快捷方式。
+- **修复。** Jellyfin 结构化 TMDB 编号缺失或无效时，才采用标题中的单个有效 `{tmdbid=数字}`。片名查询去掉标记和附带年份，手动匹配缓存键保持不变。danmu_api 文件名、候选核对和零条替换优先使用电影年份或所属剧首播年。回读缺年份时保留已知同源父剧年份，再从带标记的标题取年份。两种弹幕来源都在核对续季正式名称前排除作品名中的 `SxxExx` 和「第00季」等零季标记。「山川纪行S02」能保留完整剧名并匹配第二季。弹弹play 返回 HTTP 200 且正文数字 `errorCode=429` 时提示限流，停止该来源的后续搜索，提示和日志均不回显响应正文。
+- **分支实证。** 匿名反例在旧逻辑复现，修复后弹幕专项 351/351、主测试 `danmaku-fixture` 113/113、来源边界 66/66。完整 `tools/quality.ps1` 12/12，Release 全方案 0 警告、0 错误，架构 7/7。分支日志在来源树 `artifacts/danmaku-match-fix-20261213-220404/` 和 `artifacts/quality/20261213-220926/`。DM-006 取消时序曾间歇失败，保留 `artifacts/danmaku-match-fix-20261213-181320/final-review-tests.log`，未放宽断言，复跑四种组合均通过。
+- **合并复验。** 在独立工作树离线还原并用 `dotnet build <项目> -c Release --no-restore` 编译三个测试项目，均为 0 警告、0 错误。运行 `dotnet run --project tests/<项目> -c Release --no-build --no-restore`，`Momoka.DanmakuPerformanceTests` 加 `-- --output ./work/perf-danmaku-lua/merge-55e97ed` 通过 352/352，`Momoka.Tests` 加 `-- danmaku-fixture` 通过 114/114，`Momoka.DanmakuSourceBoundaryTests` 通过 66/66，均无跳过。前两组都运行了主树新增的德语区域去重用例。重跑专项须换全新输出目录。命令与报告归档在主树 `artifacts/danmaku-merge-55e97ed/merged/`。
+- **保留事项。** 来源树缺 `libmpv-2.dll`，未验实窗、实播和真实服务。交接记录称先前测试更改的用户界面设置未成功恢复，本轮未读写这些设置。来源树保留本地证据，其他会话占用情况待确认，暂不清理。
+
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
 工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，产品提交 `b930aef`，分支至 `3198574` 合入本地 master，合并前为 `bfafb76`。原分支第 264 批与字母跳转重号，合并时顺延为 266。未推送、未重发主树桌面版。来源工作树仍由当前会话使用，保留体验入口和实证，待退出后清理。按用户要求撤掉启动双环、字标和淡出。首帧与外壳接手后都使用同一图源和登录页的 `WelcomeBackdrop`。加载期间外壳继续布局，隐藏画面、拦截输入，首屏就绪后直接显示内容。`WelcomeArt` 保留原名，定位随光幕迁到共享控件，登录和启动探针都沿 `WelcomeBackground` 验证它。

@@ -25,35 +25,71 @@ public static class DandanPlayMatching
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex EnglishSeason = new(
-        @"(?:^|[\s\-_:：·(（\[【])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[\s\-_:：·)）\]】])",
+        @"(?<![A-Za-z0-9])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[^A-Za-z0-9])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex TrailingYear = new(@"\s*[\(（\[【]\s*(?:19|20)\d{2}\s*[\)）\]】]\s*$",
+    private static readonly Regex TrailingYear = new(@"\s*[\(（\[【]\s*(?<year>(?:19|20)\d{2})\s*[\)）\]】]\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex JellyfinTmdbTag = new(@"\s*\{tmdbid=([0-9]+)\}\s*",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExplicitSeasonEpisode = new(
+        @"(?:^|[^A-Za-z0-9])S\s*\d{1,2}\s*E\s*\d{1,6}(?=$|[^A-Za-z0-9])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExplicitZeroSeason = new(
+        @"(?:^|[^A-Za-z0-9])(?:S|Season|Series)\s*0+(?=$|[^A-Za-z0-9])|第\s*(?:0+|零+)\s*[季期部]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex[] SeasonPatterns = [OrdinalSeason, ChineseSeason, EnglishSeason];
 
-    public static string Title(EmbyItem item) => item.Type == EmbyItemType.Episode && !string.IsNullOrWhiteSpace(item.SeriesName)
-        ? item.SeriesName : item.Name;
+    public static string Title(EmbyItem item) => WithoutTitleTag(item,
+        item.Type == EmbyItemType.Episode && !string.IsNullOrWhiteSpace(item.SeriesName) ? item.SeriesName : item.Name);
+
+    internal static string WithoutTitleTag(EmbyItem item, string title)
+    {
+        if (item.Source?.Connection.IsJellyfin != true || !JellyfinTmdbTag.IsMatch(title)) return title;
+        // Jellyfin 标题可把编号和年份一起保留；去除这类年份，避免标题搜索误把年份当片名。
+        return TrailingYear.Replace(WithoutJellyfinTmdbTags(title), "").Trim();
+    }
+
+    internal static int? JellyfinTaggedTitleYear(EmbyItem item, string title)
+    {
+        if (item.Source?.Connection.IsJellyfin != true || !JellyfinTmdbTag.IsMatch(title)) return null;
+        var year = TrailingYear.Match(WithoutJellyfinTmdbTags(title)).Groups["year"];
+        return year.Success && int.TryParse(year.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var value)
+            ? value : null;
+    }
+
+    private static string WithoutJellyfinTmdbTags(string title) => JellyfinTmdbTag.Replace(title, " ").Trim();
 
     public static string? EpisodeNumber(EmbyItem item) => item.Type == EmbyItemType.Episode
         && item.ParentIndexNumber is not 0 && item.IndexNumber is > 0
             ? item.IndexNumber.Value.ToString(CultureInfo.InvariantCulture) : null;
 
-    /// <summary>电影条目自己的 TMDB 编号；单集的 ProviderIds 只有这一集自己的编号，不能拿来搜剧。</summary>
-    public static DandanPlayTmdbId? MovieTmdb(EmbyItem item) =>
-        item.Type == EmbyItemType.Movie ? ReadTmdb(item, isMovie: true) : null;
+    /// <summary>电影自己的 TMDB 编号。手动匹配缓存键只认结构化编号，不跟着标题标记改变。</summary>
+    public static DandanPlayTmdbId? MovieTmdb(EmbyItem item, bool allowTitleTag = true) =>
+        item.Type == EmbyItemType.Movie ? ReadTmdb(item, isMovie: true, allowTitleTag) : null;
 
-    /// <summary>剧集条目的 TMDB 编号，给这部剧各季的单集共用。</summary>
+    /// <summary>父剧条目的 TMDB 编号；不能拿单集条目自己的编号搜剧。</summary>
     public static DandanPlayTmdbId? SeriesTmdb(EmbyItem item) =>
-        item.Type == EmbyItemType.Series ? ReadTmdb(item, isMovie: false) : null;
+        item.Type == EmbyItemType.Series ? ReadTmdb(item, isMovie: false, allowTitleTag: true) : null;
 
-    private static DandanPlayTmdbId? ReadTmdb(EmbyItem item, bool isMovie)
+    private static DandanPlayTmdbId? ReadTmdb(EmbyItem item, bool isMovie, bool allowTitleTag)
     {
         // 字典比较器不由这里决定（服务器大小写可能不同），逐项忽略大小写找。
         var value = item.ProviderIds
             .FirstOrDefault(pair => string.Equals(pair.Key, "Tmdb", StringComparison.OrdinalIgnoreCase)).Value;
-        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0)
+            return new(id, isMovie);
+        if (!allowTitleTag || item.Source?.Connection.IsJellyfin != true) return null;
+
+        // Jellyfin 可能把媒体命名里的编号留在标题中，而不填 ProviderIds。只认一个有效标记。
+        var tags = JellyfinTmdbTag.Matches(item.Name);
+        if (tags.Count != 1) return null;
+        value = tags[0].Groups[1].Value;
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out id) && id > 0
             ? new(id, isMovie) : null;
     }
 
@@ -71,7 +107,8 @@ public static class DandanPlayMatching
         var season = item.ParentIndexNumber!.Value;
         var title = DanmakuMatchRules.MatchTitle(item, seriesTitle);
         if (SeasonNumber(title) is { } titledSeason && titledSeason != season) return null;
-        var episodes = candidates.Where(candidate => DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
+        var episodes = candidates.Where(candidate => !HasInvalidSeasonMarker(candidate.AnimeTitle)
+            && DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
         // 续作换名：季条目的正式片名就是作品名（「圣诞服女郎」= 第 2 季），候选不必写「第 N 季」。
         return UniqueSeasonWork(episodes, season, seasonTitle, title)
             ?? Unique(episodes.Where(candidate => SeasonAgrees(candidate, season)));
@@ -158,7 +195,8 @@ public static class DandanPlayMatching
         var season = item.ParentIndexNumber ?? 0;
         if (season < 1 || item.IndexNumber is not > 0) return null;
         // 续作换名时片名搜索只搜得到上一季的作品名，季条目名才是这一季的作品名。
-        var episodes = candidates.Where(candidate => DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
+        var episodes = candidates.Where(candidate => !HasInvalidSeasonMarker(candidate.AnimeTitle)
+            && DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
         if (UniqueSeasonWork(episodes, season, seasonTitle, title) is { } bySeasonName) return bySeasonName;
         // 一套 SeriesName 经常覆盖多季；相同标题的 S02E06 不能悄悄挂到第一季第六集。
         var seasonOfSeries = SeasonNumber(title);
@@ -181,12 +219,17 @@ public static class DandanPlayMatching
     private static bool SameWorkArc(DandanPlayEpisode candidate, string normalizedSeriesTitle, int episode)
     {
         if (DanmakuMatchRules.ExplicitEpisodeNumber(candidate.EpisodeTitle) != episode) return false;
-        if (candidate.AnimeTitle.Contains('季')
+        if (HasInvalidSeasonMarker(candidate.AnimeTitle) || SeasonNumber(candidate.AnimeTitle) is not null
+            || candidate.AnimeTitle.Contains('季')
             || candidate.AnimeTitle.Contains("Season", StringComparison.OrdinalIgnoreCase)) return false;
         var work = Normalize(DanmakuMatchRules.WorkTitle(candidate.AnimeTitle));
         return work.Length > normalizedSeriesTitle.Length
             && work.StartsWith(normalizedSeriesTitle, StringComparison.Ordinal);
     }
+
+    internal static bool HasInvalidSeasonMarker(string? title) =>
+        !string.IsNullOrWhiteSpace(title)
+        && (ExplicitSeasonEpisode.IsMatch(title) || ExplicitZeroSeason.IsMatch(title));
 
     /// <summary>标题里明确写出的季号；没有季标记时返回 null，不把「没有」当成第一季。</summary>
     public static int? SeasonNumber(string? title) =>

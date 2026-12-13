@@ -15,6 +15,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         RegisterBracketedSeasons();
         RegisterMatchFailureReporting();
         RegisterNoMatchFallbacks();
+        RegisterOfficialTitleTagWorkflows();
         RegisterDanmuApiSearchFallbacks();
         RegisterDanmuApiCandidateConfirmation();
         foreach (var mode in new[] { DanmakuSourceMode.DandanPlay, DanmakuSourceMode.DanmuApi })
@@ -116,11 +117,122 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         }
     }
 
+    private static void RegisterOfficialTitleTagWorkflows()
+    {
+        foreach (var (kind, name, providerId, tmdbId) in new[]
+        {
+            (MediaServerKind.Jellyfin, "Series title {tmdbid=123456}", "", "123456"),
+            (MediaServerKind.Jellyfin, "Series title {TMDBID=123456}", "234567", "234567"),
+            (MediaServerKind.Jellyfin, "Series title {tmdbid=123456}", "not-a-number", "123456"),
+            (MediaServerKind.Jellyfin, "Series title {tmdbid=123456} {tmdbid=234567}", "", ""),
+            (MediaServerKind.Jellyfin, "Series title {tmdbid=0}", "", ""),
+            (MediaServerKind.Jellyfin, "Series title {tmdbid=2147483648}", "", ""),
+            (MediaServerKind.Emby, "Series title {tmdbid=123456}", "", "")
+        })
+        {
+            Test($"官方自动匹配从父剧确认编号：{kind}，{name}，字段={providerId}", () => Run(async (vm, transport) =>
+            {
+                vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+                var providers = new Dictionary<string, string> { ["Imdb"] = "tt1" };
+                if (providerId.Length > 0) providers["Tmdb"] = providerId;
+                transport.SeriesResponse = JsonSerializer.Serialize(new
+                {
+                    Id = "current-series",
+                    Type = "Series",
+                    Name = name,
+                    ProviderIds = providers
+                });
+                transport.TmdbAnimeTitle = "Localized series";
+                var queryTitle = kind == MediaServerKind.Jellyfin ? "Series title" : name;
+                transport.DandanTitleMatch = (queryTitle, queryTitle, 20);
+                var item = MissingSeriesTitle();
+                item.ProviderIds["Tmdb"] = "345678"; // 这是单集编号，不是父剧编号。
+                transport.Scope("fixture-media", kind).Bind(item);
+                vm.SwitchForFixture(item);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+                if (tmdbId.Length > 0)
+                {
+                    Assert.Equal((tmdbId, "0", "2"), transport.TmdbSearches.Single());
+                    Assert.Equal(40L, vm.DandanEpisode?.EpisodeId);
+                }
+                else
+                {
+                    Assert.Equal(0, transport.TmdbSearches.Count);
+                    var titleQuery = transport.Calls.Single(call => call.Path == "/api/v2/search/episodes").Query;
+                    Assert.Contains("anime=" + Uri.EscapeDataString(queryTitle), titleQuery);
+                    Assert.Equal(kind != MediaServerKind.Jellyfin,
+                        titleQuery.Contains("tmdbid", StringComparison.OrdinalIgnoreCase));
+                    Assert.Equal(20L, vm.DandanEpisode?.EpisodeId);
+                }
+                Assert.True(string.IsNullOrEmpty(item.SeriesName), "匹配不能改写共享媒体条目的剧名");
+            }));
+        }
+
+        foreach (var hasSeriesName in new[] { false, true })
+        {
+            Test($"Jellyfin 编号未命中时按净剧名搜索，单集自带剧名={hasSeriesName}", () => Run(async (vm, transport) =>
+            {
+                const string tagged = "Series title (2021) {tmdbid=123456}";
+                vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+                transport.SeriesResponse = """{"Id":"current-series","Type":"Series","Name":"Series title (2021) {tmdbid=123456}"}""";
+                transport.DandanTitleMatch = ("Series title", "Series title", 20);
+                var item = MissingSeriesTitle();
+                if (hasSeriesName) item.SeriesName = tagged;
+                var jellyfinScope = transport.Scope("fixture-media", MediaServerKind.Jellyfin);
+                jellyfinScope.Bind(item);
+                vm.SwitchForFixture(item);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+                var search = transport.Calls.Where(call => call.Path == "/api/v2/search/episodes").ToArray();
+                Assert.Contains("tmdbId=123456", search[0].Query);
+                Assert.Contains("anime=Series%20title&", search[1].Query);
+                Assert.Equal(2, search.Length, "片名已确认，不应再按编号读取目录");
+                Assert.Equal(("123456", "0", "2"), transport.TmdbSearches.Single());
+                Assert.Equal(20L, vm.DandanEpisode?.EpisodeId);
+                Assert.Equal("Series title (2021) S01E02", DanmakuMatchRules.MatchFileName(item, 2021, tagged));
+                Assert.Equal("Series title (2021) S01E02", DanmakuMatchRules.MatchFileName(item, seriesTitle: tagged));
+                Assert.Equal(hasSeriesName ? tagged : null, item.SeriesName);
+
+                var plain = MissingSeriesTitle();
+                jellyfinScope.Bind(plain);
+                plain.SeriesName = "Series title (2021)";
+                Assert.Equal("Series title (2021)", DandanPlayMatching.Title(plain));
+
+                var emby = MissingSeriesTitle();
+                transport.Scope("fixture-media-emby", MediaServerKind.Emby).Bind(emby);
+                emby.SeriesName = tagged;
+                Assert.Equal(tagged, DandanPlayMatching.Title(emby));
+            }));
+        }
+
+        Test("官方自动匹配识别 Jellyfin 电影标题编号，不改已有手动匹配键", () => Run(async (vm, transport) =>
+        {
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            transport.MovieResponse = """{"Id":"movie","Type":"Movie","Name":"Movie title"}""";
+            transport.TmdbAnimeTitle = "Localized movie";
+            var item = Movie("Movie title (2025) {tmdbid=123456}");
+            item.Id = "movie";
+            transport.Scope("fixture-media", MediaServerKind.Jellyfin).Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(("123456", "1", ""), transport.TmdbSearches.Single());
+            Assert.Equal(40L, vm.DandanEpisode?.EpisodeId);
+            var key = DanmakuMatchKey.For(item);
+            Assert.True(key.EndsWith("|movie|id:movie", StringComparison.Ordinal));
+            Assert.Equal("Movie title", vm.DanmakuSearchTitle);
+            item.Name = "Movie title (2025)";
+            Assert.Equal(item.Name, vm.DanmakuSearchTitle);
+            Assert.Equal(key, DanmakuMatchKey.For(item));
+        }));
+    }
+
     private static void RegisterNoMatchFallbacks()
     {
         void CheckCatalog(string work, int season, int index, string catalogTitle, string episodeTitle,
             bool emptyFilteredResult, bool matched, HttpStatusCode? catalogStatus = null, bool hasTmdb = true) =>
-            Test($"DM-019 弹弹play 全剧目录中的明确季集：{work} S{season}E{index}", () => Run(async (vm, transport) =>
+            Test($"DM-019 弹弹play 全剧目录中的明确季集：{work} S{season}E{index} / {catalogTitle}", () => Run(async (vm, transport) =>
             {
                 vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
                 transport.TmdbCatalogStatus = catalogStatus;
@@ -186,6 +298,26 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             catalogStatus: HttpStatusCode.TooManyRequests);
         CheckCatalog("山川漫游", 1, 15, "山川漫游", "EP15 远行", emptyFilteredResult: true, matched: true, hasTmdb: false);
         CheckCatalog("城市音乐会", 1, 15, "另一部音乐会", "EP15 夜场", emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("药屋少女的呢喃", 1, 55, "药屋少女的呢喃 续篇", "S7 Maomao Episode 55",
+            emptyFilteredResult: true, matched: true, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S02E15", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行 S02E15山间篇", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行（S02E15）", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S02山间篇", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S00", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行（S00）", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+
+        CheckCatalog("山川纪行", 2, 15, "山川纪行S02", "S02E15",
+            emptyFilteredResult: false, matched: true, hasTmdb: false);
+        foreach (var suffix in new[] { "S2", "Series 2", "第二部", "第 2 期", "山间篇", "S02E15", "S00", "Series 0" })
+            CheckCatalog("山川纪行", 1, 15, $"山川纪行 {suffix}", "第15集",
+                emptyFilteredResult: true, matched: suffix == "山间篇", hasTmdb: false);
 
         Test("DM-019 danmu_api 自动匹配失败时提示可手动搜索", () => Run(async (vm, transport) =>
         {
@@ -434,6 +566,103 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/30"));
         }));
 
+        Test("Jellyfin 电影标题年份贯穿自动匹配与作品搜索核对", () => Run(async (vm, transport) =>
+        {
+            var item = Movie("Same title (2025) {tmdbid=123456}");
+            item.ProductionYear = null;
+            item.PremiereDate = null;
+            item.Id = "movie";
+            transport.MovieResponse = """{"Id":"movie","Type":"Movie","Name":"Same title (2025) {tmdbid=123456}"}""";
+            transport.MatchAnimeTitle = "Same title (2012)【电影】from first";
+            transport.MatchEpisodeTitle = "正片";
+            transport.DanmuApiSearchRows = [new(20, "Same title (2012)【电影】from second", "正片", 2)];
+            var scope = transport.Scope("fixture-media", MediaServerKind.Jellyfin);
+            scope.Bind(item);
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal("Same title (2025)", transport.MatchFileName);
+            Assert.Null(vm.CustomEpisode);
+            Assert.Equal(0, vm.Applied.Count);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path.Contains("/comment/", StringComparison.Ordinal)));
+        }));
+
+        Test("Jellyfin 电影标题年份保护零条兜底不换到异年同名库", () => Run(async (vm, transport) =>
+        {
+            var item = Movie("Same title (2025) {tmdbid=123456}");
+            item.ProductionYear = null;
+            item.PremiereDate = null;
+            item.Id = "movie";
+            transport.MovieResponse = """{"Id":"movie","Type":"Movie","Name":"Same title (2025) {tmdbid=123456}"}""";
+            transport.MatchAnimeTitle = "Same title (2025)【电影】from first";
+            transport.MatchEpisodeTitle = "正片";
+            transport.InitialCount = 0;
+            transport.DanmuApiSearchRows = [new(20, "Same title (2012)【电影】from second", "正片", 2)];
+            transport.Scope("fixture-media", MediaServerKind.Jellyfin).Bind(item);
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/20"));
+            Assert.Equal(0, vm.Candidates.Count);
+        }));
+
+        Test("Jellyfin 剧名年份优先于单集播出年并拒绝异年匹配", () => Run(async (vm, transport) =>
+        {
+            const string taggedSeries = "Series title (2021) {tmdbid=123456}";
+            var item = MissingSeriesTitle();
+            item.Name = "Episode 2";
+            item.SeriesName = taggedSeries;
+            item.ProductionYear = 2024;
+            transport.SeriesResponse = JsonSerializer.Serialize(new { Id = "current-series", Type = "Series", Name = "Series title" });
+            transport.MatchAnimeTitle = "Series title (2012) from first";
+            transport.MatchEpisodeTitle = "S01E02";
+            transport.DanmuApiSearchRows = [new(20, "Series title (2012) from second", "S01E02", 2)];
+            transport.Scope("fixture-media", MediaServerKind.Jellyfin).Bind(item);
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal("Series title (2021) S01E02", transport.MatchFileName);
+            Assert.Null(vm.CustomEpisode);
+            Assert.Equal(0, vm.Applied.Count);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path.Contains("/comment/", StringComparison.Ordinal)));
+        }));
+
+        Test("Jellyfin 剧名年份保护零条兜底不替换异年同集库", () => Run(async (vm, transport) =>
+        {
+            const string taggedSeries = "Series title (2021) {tmdbid=123456}";
+            var item = MissingSeriesTitle();
+            item.Name = "Episode 2";
+            item.SeriesName = taggedSeries;
+            item.ProductionYear = 2024;
+            transport.SeriesResponse = JsonSerializer.Serialize(new { Id = "current-series", Type = "Series", Name = "Series title" });
+            transport.MatchAnimeTitle = "Series title (2021) from first";
+            transport.MatchEpisodeTitle = "S01E02";
+            transport.InitialCount = 0;
+            transport.DanmuApiSearchRows = [new(20, "Series title (2012) from second", "S01E02", 2)];
+            var scope = transport.Scope("fixture-media", MediaServerKind.Jellyfin);
+            scope.Bind(item);
+            var parent = new EmbyItem
+            {
+                Id = "current-series",
+                Name = "Series title",
+                Type = EmbyItemType.Series,
+                ProductionYear = 2021
+            };
+            scope.Bind(parent);
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DanmuApi;
+            vm.SwitchForFixture(item, parent);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            Assert.Equal("Series title (2021) S01E02", transport.MatchFileName);
+            Assert.Equal(10L, vm.CustomEpisode?.EpisodeId);
+            Assert.Equal(0, transport.Calls.Count(call => call.Path == "/api/v2/comment/20"));
+            Assert.Equal(0, vm.Candidates.Count);
+        }));
+
         Test("danmu_api 文件名返回多条时核对后面的同作品同季集候选", () => Run(async (vm, transport) =>
         {
             var item = CurrentSeriesEpisode();
@@ -665,6 +894,66 @@ internal static partial class DanmakuAutoMatchOwnershipTests
     /// <summary>自动匹配失败时提示手动搜索，并验证来源切换入口。</summary>
     private static void RegisterMatchFailureReporting()
     {
+        Test("官方片名搜索收到 HTTP 200 正文 429 时不改搜目录或读取", () => Run(async (vm, transport) =>
+        {
+            const string sentinel = "anonymous-title-error-marker";
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            vm.Settings.Danmaku.Show = true;
+            transport.OfficialTitleErrorCode = 429;
+            using var log = new CapturedLog();
+            var item = MissingSeriesTitle();
+            item.SeriesName = "Rate limited work";
+            transport.Scope("fixture-media").Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            var official = transport.Calls.Where(call => call.Host == "api.dandanplay.net").ToArray();
+            Assert.Equal(1, official.Length);
+            Assert.Contains("anime=Rate%20limited%20work", official[0].Query);
+            Assert.Contains("episode=2", official[0].Query);
+            Assert.Null(vm.DandanEpisode);
+            Assert.Equal(1, vm.MatchNotices.Count);
+            Assert.Contains("受限", vm.MatchNotices.Single());
+            Assert.DoesNotContain(sentinel, vm.DanmakuStatus);
+            Assert.DoesNotContain(sentinel, log.Single("danmaku", "自动匹配失败").Message);
+        }));
+
+        foreach (var (code, mode) in new[]
+        {
+            (429, DanmakuSourceMode.DandanPlay), (429, DanmakuSourceMode.Both), (500, DanmakuSourceMode.DandanPlay)
+        })
+        {
+            Test($"官方 HTTP 200 正文错误 {code}：{mode} 保留各来源匹配边界", () => Run(async (vm, transport) =>
+            {
+                const string sentinel = "anonymous-error-body-marker";
+                vm.Settings.Danmaku.Source = mode;
+                vm.Settings.Danmaku.Show = true;
+                transport.TmdbAnimeRows = JsonSerializer.Serialize(new { success = false, errorCode = code, errorMessage = sentinel });
+                transport.DandanTitleMatch = ("New work", "New work", 20);
+                transport.MatchAnimeTitle = "New work";
+                using var log = new CapturedLog();
+                var item = Movie();
+                item.ProviderIds["Tmdb"] = "209867";
+                vm.SwitchForFixture(item);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+                var official = transport.Calls.Where(call => call.Host == "api.dandanplay.net").ToArray();
+                Assert.Equal(code == 429 ? 1 : 3, official.Length);
+                Assert.Contains("tmdbId=209867", official[0].Query);
+                Assert.Equal(code == 429 ? (long?)null : 20L, vm.DandanEpisode?.EpisodeId);
+                if (code == 429 && mode == DanmakuSourceMode.DandanPlay)
+                {
+                    Assert.Contains("受限", vm.MatchNotices.Single());
+                    Assert.Contains("受限", vm.DanmakuStatus);
+                    var failure = log.Single("danmaku", "自动匹配失败");
+                    Assert.Contains("受限", failure.Message);
+                    Assert.DoesNotContain(sentinel, failure.Message);
+                }
+                if (mode == DanmakuSourceMode.Both) Assert.NotNull(vm.CustomEpisode);
+                Assert.DoesNotContain(sentinel, vm.DanmakuStatus);
+            }));
+        }
+
         Test("DM-018 自动匹配失败：开启弹幕时提示一次并记录日志", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Show = true;
