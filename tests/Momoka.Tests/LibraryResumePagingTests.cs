@@ -993,6 +993,9 @@ internal static class LibraryResumePagingTests
             return vm;
         }
 
+        public object GenreRequest(EmbySessionScope source) =>
+            _request.GetMethod("ForGenre")!.Invoke(null, [new NoServices(), "剧情", source])!;
+
         public object CreateLibrary(EmbySession session, EmbyImageStore images, ISettingsService settings,
             EmbySessionScope source, BrowseSnapshotStore? snapshots, object? savedRequest,
             string? collectionType, string? parentType, LibrarySection section)

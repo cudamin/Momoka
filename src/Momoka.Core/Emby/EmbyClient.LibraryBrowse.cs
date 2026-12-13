@@ -32,11 +32,13 @@ public sealed partial class EmbyClient
         var target = LibraryBrowse.IsIndex(section, group) ? section : LibrarySection.Items;
         var path = LibraryBrowse.Path(target, null, Connection.UserId);
         var url = LibraryUrl(path, query.AlphaCountParameters(from));
-        if (Connection.IsJellyfin)
-            return (await http.GetJsonAsync<ItemsResult>(url, Context, cancellationToken).ConfigureAwait(false)).TotalRecordCount;
-
         var result = await http.GetJsonAsync<AlphaCountResult>(url, Context, cancellationToken).ConfigureAwait(false);
-        return result.TotalRecordCount ?? throw new EmbyApiException("服务器未返回条目总数，请重试");
+        return result.TotalRecordCount switch
+        {
+            null => throw new EmbyApiException("服务器未返回条目总数，请重试"),
+            < 0 => throw new EmbyApiException("服务器返回的条目总数无效，请重试"),
+            int count => count
+        };
     }
 
     // 仅计数需要区分缺字段与明确的零条，普通分页仍使用 ItemsResult。

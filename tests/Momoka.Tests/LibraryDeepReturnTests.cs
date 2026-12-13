@@ -679,28 +679,39 @@ internal static class LibraryDeepReturnTests
             });
         }
 
-        foreach (var failure in new[] { "总数缺失", "范围计数缺失", "HTTP 502" })
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+        foreach (var (failure, attempt, body) in new[]
         {
-            Case($"Emby 字母跳转：{failure} 时保留卡片，提示失败并允许重试", async () =>
+            ("总数缺失", 1, "{}"), ("范围计数缺失", 2, "{}"),
+            ("总数为负", 1, """{"TotalRecordCount":-1}"""), ("范围计数为负", 2, """{"TotalRecordCount":-1}"""),
+            ("HTTP 502", 1, null)
+        })
+        {
+            Case($"{kind} 字母跳转：{failure} 时保留卡片，提示失败并允许重试", async () =>
             {
-                using var fixture = new Fixture(shell, 0);
-                fixture.Transport.Rows["a"] = AlphaRows(23);
-                var vm = fixture.CreateLibraryView();
+                using var fixture = new Fixture(shell, 0, firstKind: kind);
+                fixture.Transport.Rows["a"] = AlphaRows(60);
+                // Jellyfin 从详情页点类型进入跨库列表，普通库页的字母按钮走精准筛选。
+                var request = kind == MediaServerKind.Jellyfin ? shell.GenreRequest(fixture.Source("a")) : null;
+                var vm = fixture.CreateLibraryView(savedRequest: request);
                 using var view = (IDisposable)vm;
+                if (kind == MediaServerKind.Emby) ChooseName(vm);
                 await Load(vm, true);
+                Assert.Equal("Visible", shell.Get<object>(vm, "AlphaVisibility").ToString());
+                Assert.False((bool)shell.Invoke(vm, "ChooseAlphaPrefix", "M")!);
                 var retained = Cards(vm);
                 var counts = 0;
                 fixture.Transport.LibraryReply = (_, query) =>
                 {
-                    if (query["Limit"] != "0") return null;
-                    counts++;
-                    if (failure == "HTTP 502") return new HttpResponseMessage(HttpStatusCode.BadGateway);
-                    return failure == "总数缺失" || query.ContainsKey("NameStartsWithOrGreater") ? JsonReply("{\"Items\":[]}") : null;
+                    if (query["Limit"] != "0" || ++counts != attempt) return null;
+                    return body is null ? new HttpResponseMessage(HttpStatusCode.BadGateway) : JsonReply(body);
                 };
                 Assert.Null(await Jump(vm, "M"));
-                Assert.Equal(failure == "范围计数缺失" ? 2 : 1, counts);
+                Assert.Equal(attempt, counts);
                 Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
                 Assert.Equal("字母跳转失败", shell.Get<string>(vm, "NoticeTitle"));
+                if (body is not null) Assert.Contains("条目总数", shell.Get<string>(vm, "NoticeMessage"));
+                Assert.Equal(0, shell.Get<int>(vm, "WindowStart"));
                 Assert.True(Cards(vm).SequenceEqual(retained));
                 fixture.Transport.LibraryReply = null;
                 var retry = await Jump(vm, "M");
@@ -709,7 +720,7 @@ internal static class LibraryDeepReturnTests
             });
         }
 
-        Case("Emby 字母跳转：英文界面在缺少总数时同时翻译标题和详情", async () =>
+        Case("Emby 字母跳转：英文界面在总数缺失或为负时翻译标题和详情", async () =>
         {
             using var fixture = new Fixture(shell, 0);
             fixture.Transport.Rows["a"] = AlphaRows(23);
@@ -726,6 +737,9 @@ internal static class LibraryDeepReturnTests
                 Assert.Null(await Jump(vm, "M"));
                 Assert.Equal("Could not jump to this letter", shell.Get<string>(vm, "NoticeTitle"));
                 Assert.Equal("The server did not return the item count. Try again.", shell.Get<string>(vm, "NoticeMessage"));
+                fixture.Transport.LibraryReply = (_, _) => JsonReply("""{"TotalRecordCount":-1}""");
+                Assert.Null(await Jump(vm, "M"));
+                Assert.Equal("The server returned an invalid item count. Try again.", shell.Get<string>(vm, "NoticeMessage"));
             }
             finally { language.SetValue(null, original); }
         });
@@ -964,6 +978,9 @@ internal static class LibraryDeepReturnTests
         {
             Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
         };
+
+        void ChooseName(object vm) =>
+            shell.Invoke(vm, "ChooseSort", new EmbySortOption { Value = EmbySortBy.Name, Label = "名称" });
 
         Task<(int Index, string Letter)?> Jump(object vm, string letter) =>
             (Task<(int Index, string Letter)?>)shell.Invoke(vm, "JumpToAsync", letter)!;

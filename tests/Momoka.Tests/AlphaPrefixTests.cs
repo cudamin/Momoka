@@ -90,6 +90,25 @@ internal static class AlphaPrefixTests
             Assert.Equal("A", list["NameStartsWithOrGreater"]);
         });
 
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
+        {
+            Test($"{kind} 字母计数：拒绝缺字段、空值与负数，接受零条", () =>
+            {
+                using var fixture = new PrefixFixture(kind);
+                int Count(string body)
+                {
+                    fixture.Transport.Body = body;
+                    return fixture.Client.GetAlphaCountAsync(new ItemQuery(), LibrarySection.Items, null, "M", CancellationToken.None)
+                        .GetAwaiter().GetResult();
+                }
+
+                Assert.Equal(0, Count("""{"TotalRecordCount":0}"""));
+                Assert.Throws<EmbyApiException>(() => Count("{}"));
+                Assert.Throws<EmbyApiException>(() => Count("""{"TotalRecordCount":null}"""));
+                Assert.Throws<EmbyApiException>(() => Count("""{"TotalRecordCount":-1}"""));
+            });
+        }
+
         Test("字母条首字：空名与重名不进这一列", () =>
         {
             using var fixture = new PrefixFixture(MediaServerKind.Emby);
