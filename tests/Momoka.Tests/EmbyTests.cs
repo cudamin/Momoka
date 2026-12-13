@@ -722,6 +722,32 @@ internal static class EmbyTests
             Assert.Equal("", EmbySortBy.LabelOf(null));
         });
 
+        Test("排序：各类预设的可用键可以按原方向和标签读回", () =>
+        {
+            (string? Preset, int Count)[] cases =
+            [
+                (null, 18), ("未知", 18), ("series", 18), (EmbySortPreset.Movie, 17), (EmbySortPreset.Series, 13),
+                (EmbySortPreset.Season, 18), (EmbySortPreset.Episode, 19), (EmbySortPreset.Album, 10),
+                (EmbySortPreset.Song, 14), (EmbySortPreset.Photo, 11), (EmbySortPreset.Video, 17),
+                (EmbySortPreset.MusicVideo, 17), (EmbySortPreset.Trailer, 16), (EmbySortPreset.BoxSet, 5),
+                (EmbySortPreset.Mixed, 18)
+            ];
+            foreach (var (preset, count) in cases)
+            {
+                var menu = EmbySortBy.For(preset);
+                Assert.Equal(count, menu.Count, preset ?? "无预设");
+                foreach (var option in menu)
+                {
+                    var value = option.ValueOf(preset);
+                    Assert.True(ReferenceEquals(option, EmbySortBy.Find(value)), value);
+                    Assert.Equal(option.Label, EmbySortBy.LabelOf(value));
+                    Assert.Equal(option.Label is not ("标题" or "节目名称" or "顺序编号" or "文件名称" or "播放时长" or "随机"),
+                        option.DescendingByDefault, option.Label);
+                }
+            }
+            Assert.Equal("DatePlayed,SortName", Option("播放日期").ValueOf("series"));
+        });
+
         Test("排序：菜单按字段名的序数排，不是按这个文件的顺序", () =>
         {
             // Emby 的 compareByName 就是 a < b：中文按码位，于是「标题」落在「播放时长」和「随机」之间。
