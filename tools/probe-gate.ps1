@@ -715,9 +715,9 @@ if ($Mode -eq 'selftest') {
     Check ($examples.Count -eq 2 -and $examples[0].Groups[1].Value -ne $examples[1].Groups[1].Value -and
         $examples[0].Groups[2].Value -eq $examples[1].Groups[2].Value) '手册的两次运行须使用独立归档和同一基线文件。'
     $verificationSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-verification/SKILL.md'))
-    $danmakuSkill = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-danmaku/SKILL.md'))
+    $danmakuVerification = [IO.File]::ReadAllText((Join-Path $root '.claude/skills/momoka-danmaku/references/verification.md'))
     Check ($verificationSkill.Contains('--probe-shell inspect --screen=-2') -and
-        $danmakuSkill.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
+        $danmakuVerification.Contains('--probe-shell --probe-section settings,playback --screen=-2')) '技能实屏取证命令须显式按 Windows 主屏标记选屏。'
     $cases.Add([pscustomobject]@{ name = 'documented-probe-commands'; passed = $true })
     [IO.File]::WriteAllText((Join-Path $testRoot 'results.json'), ($cases.ToArray() | ConvertTo-Json) + "`n", $utf8)
     Write-Output "通过 probe-gate 自测（$($cases.Count) 个路径）。证据 $testRoot"

@@ -90,28 +90,25 @@ internal static class PrivacyTests
         });
         Test("弹幕维护说明保留匹配、关闭和共用行的修复契约", () =>
         {
-            var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
+            var root = Root();
+            var guide = File.ReadAllText(Path.Combine(root, "docs/弹幕与快捷键.md"));
             ContainsAll(guide, "父剧名同样用于官方标题候选", "按顺序读取，直到找到有弹幕的库",
                 "第一季拒绝明确标为其他季的候选", "候选不完整时不自动选取",
-                "普通视频、音乐视频、预告片与音频", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕");
-            // 2026-12-10：`.agents/skills` 的分叉副本已删除，技能文档只认 `.claude/skills` 这一份。
-            Assert.False(Directory.Exists(Path.Combine(Root(), ".agents", "skills")),
+                "电影和季号、集号有效的剧集单集参与自动匹配", "第 0 季特别篇",
+                "普通视频、音乐视频、预告片与音频", "放不下的评论直接丢弃", "同时间优先保留滚动弹幕",
+                "只有用户手输或点旁边的「自动填充」", "默认全部留空");
+            Assert.False(Directory.Exists(Path.Combine(root, ".agents", "skills")),
                 "技能文档出现第二份副本：`.claude/skills` 才是唯一来源");
-            var skill = File.ReadAllText(Path.Combine(Root(), ".claude", "skills/momoka-danmaku/SKILL.md"));
-            ContainsAll(skill, "电影，或第 1 季及以后且集号为正的剧集单集",
-                "普通视频、音乐视频、预告片、音频和其他类型不发自动请求",
-                "完整目录", "只用完整结果",
-                "MatchAsync` 的 POST 不走 GET 缓存", "最多 16 份 JSON",
-                "DanmakuComments.Combine");
-            Assert.Contains("续季候选须有明确集号", skill);
-            var danmuApi = File.ReadAllText(Path.Combine(Root(),
-                ".claude", "skills/momoka-danmaku/references/danmu-api.md"));
-            ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选");
-            var protocol = File.ReadAllText(Path.Combine(Root(),
-                ".claude", "skills/momoka-danmaku/references/protocol.md"));
+            var references = Path.Combine(root, ".claude", "skills/momoka-danmaku/references");
+            var danmuApi = File.ReadAllText(Path.Combine(references, "danmu-api.md"));
+            ContainsAll(danmuApi, "保留 `/match` 返回的有效候选", "不完整结果不会自动选择或读取候选",
+                "检查完整目录", "必须读到明确集号", "`MatchAsync` 不缓存", "最多 16 份 JSON", "默认留空");
+            Assert.DoesNotContain("面板打开时用", danmuApi);
+            var protocol = File.ReadAllText(Path.Combine(references, "protocol.md"));
             ContainsAll(protocol, "结果完整、查询无错", "全剧目录", "结果不完整时不自动选取");
-            var implementationSkill = File.ReadAllText(Path.Combine(Root(), ".claude/skills/momoka-danmaku/SKILL.md"));
-            ContainsAll(implementationSkill, "测试使用不同文本", "真实 libass 字形边界通过不等于实屏验收");
+            var pitfalls = File.ReadAllText(Path.Combine(references, "pitfalls.md"));
+            ContainsAll(pitfalls, "cadence-pending", "成功交给用户、失败归还 Lua", "yes/no", "测试使用不同文本",
+                "真实 libass 字形边界通过不等于实屏验收");
         });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {

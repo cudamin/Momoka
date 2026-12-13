@@ -52,9 +52,8 @@ metadata: {agent_created: true}
 ## 不可编码的渲染判断
 
 - 两条内置管线把 `momoka_danmaku.lua` 并入 `mpv_initialize` 之前的 `scripts` 启动项；运行期 `load-script` 异步，可能错过 `start-file`／`file-loaded`，不要再用。同窗换片保留上一文件序号，丢弃没有前进的旧握手。
-- 平滑度必须覆盖 OSD 合成：普通 audio 同步只在视频帧合成 OSD。滚动且非插值／SVP 会话临时申请 `display-vdrop`，异步绘制最多一笔在途并合并最新帧。隐藏／清空恢复原值，用户选择保留恢复权；清除失败只重试一次。名义与实测刷新率持续一秒偏离超过 25% 时恢复原模式、本片不再尝试。
-- 实际展示用 `tests/Momoka.DanmakuPerformanceTests/screen-capture.py`，按明确窗口的局部 ROI 与 `LastPresentTime`／`AccumulatedFrames` 检查；`vo-passes/count` 是着色器计时样本环长度，不是累计合成帧数，禁止按其总和或差值报合成 Hz。假时钟、真实 Lua timer 与未附着 GPU 的结果不能替代实屏观感。
-- 共用物理行时，防重叠按实际行等待其它类型评论离开，同类型仍用追尾／固定占用；空间不足丢弃冲突项。同时间先排滚动弹幕；测试用不同文本，避免默认去重提前删掉碰撞输入。`DanmakuInput` 只编辑草稿并把消息交回宿主，发送校验、HTTP 与回执都在宿主；升级 uosc 后核对 `main.lua` 仍实例化它。
+- 排查滚动节拍、画面冲突或清除后的恢复，先读[时钟与合成节拍](references/pitfalls.md#七滚动弹幕的时钟与合成节拍)。
+- `DanmakuInput` 只编辑草稿并把消息交回宿主，发送校验、HTTP 与回执都在宿主；升级 uosc 后核对 `main.lua` 仍实例化它。
 
 ## 验证与维护
 

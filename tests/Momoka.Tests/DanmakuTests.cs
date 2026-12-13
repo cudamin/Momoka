@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -289,7 +290,15 @@ internal static class DanmakuTests
             var merged = DanmakuComments.Combine(
                 [C(1, "Same"), C(1.5, "Same"), C(9.5, "same"), C(11, "Edge"), C(21, "Edge")],
                 [C(0.5, "later")]);
-            Assert.Equal("0.5,1,1.5,9.5,11,21", string.Join(',', merged.Select(comment => comment.Time)));
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                Assert.True(new[] { 0.5, 1d, 1.5, 9.5, 11d, 21d }
+                    .SequenceEqual(merged.Select(comment => comment.Time)),
+                    "合并后的时间顺序须比较数值，不能依赖区域格式");
+            }
+            finally { CultureInfo.CurrentCulture = originalCulture; }
             Assert.Equal("later,Same,Same,same,Edge,Edge",
                 string.Join(',', merged.Select(comment => comment.Text)));
 
