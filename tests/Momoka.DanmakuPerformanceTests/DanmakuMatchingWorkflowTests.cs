@@ -685,6 +685,65 @@ internal static partial class DanmakuAutoMatchOwnershipTests
     /// <summary>自动匹配失败时提示手动搜索，并验证来源切换入口。</summary>
     private static void RegisterMatchFailureReporting()
     {
+        Test("官方片名搜索收到 HTTP 200 正文 429 时不改搜目录或读取", () => Run(async (vm, transport) =>
+        {
+            const string sentinel = "anonymous-title-error-marker";
+            vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
+            vm.Settings.Danmaku.Show = true;
+            transport.OfficialTitleErrorCode = 429;
+            using var log = new CapturedLog();
+            var item = MissingSeriesTitle();
+            item.SeriesName = "Rate limited work";
+            transport.Scope("fixture-media").Bind(item);
+            vm.SwitchForFixture(item);
+            await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+            var official = transport.Calls.Where(call => call.Host == "api.dandanplay.net").ToArray();
+            Assert.Equal(1, official.Length);
+            Assert.Contains("anime=Rate%20limited%20work", official[0].Query);
+            Assert.Contains("episode=2", official[0].Query);
+            Assert.Null(vm.DandanEpisode);
+            Assert.Equal(1, vm.MatchNotices.Count);
+            Assert.Contains("受限", vm.MatchNotices.Single());
+            Assert.DoesNotContain(sentinel, vm.DanmakuStatus);
+            Assert.DoesNotContain(sentinel, log.Single("danmaku", "自动匹配失败").Message);
+        }));
+
+        foreach (var (code, mode) in new[]
+        {
+            (429, DanmakuSourceMode.DandanPlay), (429, DanmakuSourceMode.Both), (500, DanmakuSourceMode.DandanPlay)
+        })
+        {
+            Test($"官方 HTTP 200 正文错误 {code}：{mode} 保留各来源匹配边界", () => Run(async (vm, transport) =>
+            {
+                const string sentinel = "anonymous-error-body-marker";
+                vm.Settings.Danmaku.Source = mode;
+                vm.Settings.Danmaku.Show = true;
+                transport.TmdbAnimeRows = JsonSerializer.Serialize(new { success = false, errorCode = code, errorMessage = sentinel });
+                transport.DandanTitleMatch = ("New work", "New work", 20);
+                transport.MatchAnimeTitle = "New work";
+                using var log = new CapturedLog();
+                var item = Movie();
+                item.ProviderIds["Tmdb"] = "209867";
+                vm.SwitchForFixture(item);
+                await vm.MatchForFixture(item).WaitAsync(Deadline);
+
+                var official = transport.Calls.Where(call => call.Host == "api.dandanplay.net").ToArray();
+                Assert.Equal(code == 429 ? 1 : 3, official.Length);
+                Assert.Contains("tmdbId=209867", official[0].Query);
+                Assert.Equal(code == 429 ? (long?)null : 20L, vm.DandanEpisode?.EpisodeId);
+                if (code == 429 && mode == DanmakuSourceMode.DandanPlay)
+                {
+                    Assert.Contains("受限", vm.MatchNotices.Single());
+                    Assert.Contains("受限", vm.DanmakuStatus);
+                    var failure = log.Single("danmaku", "自动匹配失败");
+                    Assert.Contains("受限", failure.Message);
+                    Assert.DoesNotContain(sentinel, failure.Message);
+                }
+                if (mode == DanmakuSourceMode.Both) Assert.NotNull(vm.CustomEpisode);
+                Assert.DoesNotContain(sentinel, vm.DanmakuStatus);
+            }));
+        }
         Test("DM-018 自动匹配失败：开启弹幕时提示一次并记录日志", () => Run(async (vm, transport) =>
         {
             vm.Settings.Danmaku.Show = true;
