@@ -392,7 +392,8 @@ internal sealed partial class ShellNavigationProbe
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(bButton)
                 .GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => alphaView.AlphaPrefix is null && !alphaView.Busy
-                && alphaView.Cards.Count == alphaItems.Count
+                && alphaView.TotalCount == alphaItems.Count && alphaView.Cards.Count > 0
+                && alphaView.Cards[0].Item.Id == alphaItems[0].Id
                 && !LastAlphaQuery().Contains("NameStartsWith=", StringComparison.Ordinal)
                 && !LastAlphaQuery().Contains("NameLessThan=", StringComparison.Ordinal));
             Require(jfAlphaBar.CurrentLetter is null, "Jellyfin 取消筛选后字母条仍亮着");

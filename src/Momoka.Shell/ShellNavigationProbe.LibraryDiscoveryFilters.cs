@@ -94,7 +94,7 @@ internal sealed partial class ShellNavigationProbe
                 $"字母条压住了网格：{(lane.Applicable ? $"余量 {lane.Clearance:0.#}，{page.Landing}" : "栏没画出来，量不到")}");
             evidence.Add(new { AlphaClearance = lane.Clearance, lane.LeftGap, lane.RightGap });
             var jump = await view.JumpToAsync("B");
-            Require(jump is { Index: 3, Letter: "B" } && server.AlphabetReads == 1,
+            Require(jump is { Index: DiscoveryFiltersServer.FirstB, Letter: "B" } && server.AlphabetReads == 1,
                 "Plex字母跳转没有使用服务端桶计数");
             Require(view.Cards[jump!.Value.Index].Item.Name.StartsWith('B'), "Plex 字母位置没有落在 B 桶");
             var alphabet = Get<AlphaBar>(page, "Alpha");
@@ -147,6 +147,8 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class DiscoveryFiltersServer(byte[] poster)
     {
+        // 760 宽时第一行可放四张卡。把 B 放到后面的行，点击才实际需要滚动。
+        public const int FirstB = 8;
         public bool FailCatalog { get; set; }
         public bool EmptyCatalog { get; set; }
         public int AlphabetReads { get; private set; }
@@ -205,8 +207,11 @@ internal sealed partial class ShellNavigationProbe
                 {
                     MediaContainer = new
                     {
-                        Directory = new[] {
-                    new { key = "A", title = "A", size = 3 }, new { key = "B", title = "B", size = 37 } }
+                        Directory = new[]
+                        {
+                            new { key = "A", title = "A", size = FirstB },
+                            new { key = "B", title = "B", size = 40 - FirstB }
+                        }
                     }
                 }));
             }
@@ -218,7 +223,7 @@ internal sealed partial class ShellNavigationProbe
                 var movies = Enumerable.Range(start, Math.Max(0, Math.Min(size, 40 - start))).Select(index => new
                 {
                     ratingKey = (index + 500).ToString(),
-                    title = (index < 3 ? "A" : "B") + " 影片 " + index,
+                    title = (index < FirstB ? "A" : "B") + " 影片 " + index,
                     type = "movie",
                     librarySectionID = 1,
                     thumb = "/library/metadata/500/thumb/1"
