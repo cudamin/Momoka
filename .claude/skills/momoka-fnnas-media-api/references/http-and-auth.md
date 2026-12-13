@@ -51,15 +51,7 @@ GET {根}/c/{urlencode(访问码)}      # 根 = 入口去掉结尾的 /v（访�
 authx: nonce={6位随机数字}&timestamp={毫秒时间戳}&sign={小写十六进制 MD5}
 ```
 
-历史上两份二手资料冲突；当前官方 SDK 已确认下面的 **B**。A 不用于本版本：
-
-**A. 社区抓包文档【抓包·未实测】**
-
-```
-sign = MD5( nonce + timestamp + token )      # 直接拼接，无分隔符；token 为空串时也照样拼
-```
-
-**B. MoviePilot 生产实现【上游实现，带回归测试】**
+历史上社区抓包文档曾记 `MD5(nonce + timestamp + token)`（无分隔符、含 token）；该公式已被当前官方 SDK 的中间件推翻，不用于本版本。当前公式如下：
 
 ```
 data_hash = MD5( body )                       # POST：请求体 JSON 原文；GET：查询串；无则空串
@@ -67,10 +59,10 @@ sign      = MD5( APP_SECRET + "_" + api_path + "_" + nonce + "_" + timestamp + "
 ```
 
 - `api_path` 是**含 `/v` 前缀的完整路径**（如 `/v/api/v1/mediadb/list`）。
-- `APP_SECRET = "NDzZTVxnRKP8Z0jXg1VAMonaG8akvh"`、`APP_KEY = "16CCEB3D-AB42-077D-36A1-F355324E4237"`（上游硬编码的应用级常量，**不是用户凭据**）。
-- 这些常量属应用身份，不是账号密码；即便如此也按 CLAUDE.md 的凭据习惯处理，别写进日志正文。
+- `APP_SECRET = "NDzZTVxnRKP8Z0jXg1VAMonaG8akvh"`、`APP_KEY = "16CCEB3D-AB42-077D-36A1-F355324E4237"`（前端公开的应用级常量，**不是用户凭据**）。
+- 这些常量属应用身份；即便如此也按 CLAUDE.md 的凭据习惯处理，别写进日志正文。
 
-【官方前端】`14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的中间件确认 B；GET 摘要还需先遍历 URLSearchParams，跳过值为字面量 `undefined`/`null` 的项，再将其余项按 key 存储并排序、重建查询、解码。过滤在赋值前，因此 `?a=old&a=null` 保留 old。POST/PUT/DELETE 摘要使用实际发送的 JSON 原文。新版本重新从 HTML 依赖定位 SDK，不假定旧资源名仍可用。
+【官方前端】`14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的中间件确认上式；GET 摘要还需先遍历 URLSearchParams，跳过值为字面量 `undefined`/`null` 的项，再将其余项按 key 存储并排序、重建查询、解码。过滤在赋值前，因此 `?a=old&a=null` 保留 old。POST/PUT/DELETE 摘要使用实际发送的 JSON 原文。新版本重新从 HTML 依赖定位 SDK，不假定旧资源名仍可用。
 
 ## 请求头清单【上游实现】
 
