@@ -1,3 +1,23 @@
+## 2026-12-13 技能裁剪 02：WinUI Shell 技能与 XAML 动效目标守卫
+
+- **用户令与范围。** 「执行02」；按 `.scratch/prune-momoka-skills/issues/02-prune-winui-shell-skill.md` 只做 no-prose Step 1–2，覆盖 `momoka-winui-shell` 的主文件与 6 份参考。基线 `b65b4a5`；本树没有 01 的全库基线与豁免记录，本批自行记录 winui-shell 的前后字节；同一工作树另有并行批次，本批提交只含该技能 7 个文件、新增 `XamlMotionTargetTests.cs` 与 `Program.cs` 的一行登记。
+- **删字与保留。** 主文件收回触发、导航索引与不可编码裁决，删除 “Current source owners” 目录清单与重复根规则的流程复述；`architecture.md` 把目录地形、类清单和测试流水账收回边界与链接；`page-lifetimes.md` 改为「约束 + 证据边界」表；`winui-features.md` 把响应式、DPI、动效和可访问性交回 `前端一致性`；`materials.md` 的表面选择改指 `前端一致性 §3`，旧表把标准 Flyout 写成原生 Acrylic、与项目现状冲突，保留材质 API 版本区分、回退与未测边界；`xaml-pitfalls.md` 保留实测日期与用户裁决，删除已被 `DialogChromeTests`、`DialogDismissTests`、`MaterialLifecycleTests` 接管的接线复述。
+- **字节收益。** 合计 **115,896 → 92,562 字节（−23,334，−20.1%）**；主文件 **9,062 → 6,946（−23.4%）**：
+
+  | 文件 | 精简前 | 精简后 | 变化 |
+  | --- | ---: | ---: | ---: |
+  | `SKILL.md` | 9,062 | 6,946 | −23.4% |
+  | `references/architecture.md` | 13,022 | 7,223 | −44.5% |
+  | `references/gallery-source-map.md` | 8,426 | 7,935 | −5.8% |
+  | `references/materials.md` | 28,846 | 19,207 | −33.4% |
+  | `references/page-lifetimes.md` | 15,803 | 14,692 | −7.0% |
+  | `references/winui-features.md` | 14,491 | 9,167 | −36.7% |
+  | `references/xaml-pitfalls.md` | 26,246 | 25,314 | −3.6% |
+
+- **新增守卫。** `XamlMotionTargetTests`：所有 Shell XAML 的 `Storyboard.TargetName` 必须解析到同文件 `x:Name`，且目标不得带 `x:Load`；文件级检查，不建模嵌套 namescope；两条负例覆盖缺失名与延迟目标。真实 `PlayerPage.xaml` 的 `PulseBadge` 注入 `x:Load="False"` 后测试退出 1，还原后 2/2 通过。
+- **检查。** `Momoka.Tests` Release 构建 0 警告 0 错误；相关 5 组 **88/88**；`check-docs` 221 文件 0 断链；`check-agent-docs` 68 文件 0 问题；`check-doc-commands` 221 文档、194 代码块 0 问题；`check-diff` 29 文件通过；`check-main-tree-policy` 通过；本批 `git diff --check` 通过。`check-review-docs` 19/20，唯一失败 R18-009 是 HEAD 已有的 README「共 38 个可重绑动作」文案漂移，不在本批文件内。
+- **提交。** `ddf253b`（9 文件，+238/−348）；未推送。同树并行批次仍在改 `PROGRESS.md` 与播放技能，本段先落盘，后续收口提交带入。
+
 ## 2026-12-13 技能裁剪 05：Emby、Jellyfin、飞牛影视与 Plex 协议技能
 
 - **用户令与范围。** 「执行05」；按 `.scratch/prune-momoka-skills/issues/05-prune-server-protocol-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-emby-api`、`momoka-jellyfin-api`、`momoka-fnnas-media-api`、`momoka-plex-api`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批提交只含四个技能文件、一个新增参考文件与 `tools/check-agent-docs.py`，没有带入他人改动。
