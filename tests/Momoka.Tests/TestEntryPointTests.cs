@@ -87,12 +87,17 @@ internal static class TestEntryPointTests
             var result = await RunChildAsync(["--group", nameof(AlphaPrefixTests), nameof(BudgetCacheTests)]);
             Assert.Equal(0, result.ExitCode);
             Assert.False(result.DefaultStarted);
-            var passed = result.Output.Split('\n').Where(line => line.StartsWith("  通过  ", StringComparison.Ordinal)).ToArray();
+            static string[] Passed(string output) => output.Split('\n').Where(line => line.StartsWith("  通过  ", StringComparison.Ordinal)).ToArray();
+            var passed = Passed(result.Output);
             Assert.True(passed.Length > 0);
             Assert.Contains("通过  字母条首字：", passed[0]);
             Assert.Contains("通过  预算缓存：", passed[^1]);
-            Assert.True(passed.All(line => line.StartsWith("  通过  字母", StringComparison.Ordinal)
-                || line.StartsWith("  通过  预算缓存：", StringComparison.Ordinal)));
+            // 字母组也包含以服务名开头的计数用例，逐项核对两个单组的实际顺序和数量。
+            var prefix = await RunChildAsync(["--group", nameof(AlphaPrefixTests)]);
+            var budget = await RunChildAsync(["--group", nameof(BudgetCacheTests)]);
+            Assert.Equal(0, prefix.ExitCode);
+            Assert.Equal(0, budget.ExitCode);
+            Assert.True(passed.SequenceEqual(Passed(prefix.Output).Concat(Passed(budget.Output))), "多组执行不能漏项、插入或重排");
             Assert.Contains($"共 {passed.Length} 项，通过 {passed.Length}，失败 0，跳过 0", result.Output);
         });
     }
