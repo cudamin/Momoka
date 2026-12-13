@@ -608,5 +608,31 @@ internal static partial class ShortcutTests
             foreach (var key in new[] { "NumPad", "NumPad00", "NumPad１", "NumPadA", "numpad1", "Kana", "Oem8" })
                 Assert.Null(ShortcutKeyCatalog.StandaloneMpvKey(key));
         });
+
+        Test("快捷键：设置译名、搜索别名和独占键名彼此独立", () =>
+        {
+            static string Translate(string name) => $"<{name}>";
+            foreach (var (key, display, alias, mpv) in new[]
+            {
+                ("Tab", "<Tab>", "Tab", "TAB"), ("Left", "←", "左方向键", "LEFT"),
+                ("Enter", "<回车>", "回车", "ENTER"), ("NumPadEnter", "<小键盘回车>", "小键盘", "KP_ENTER"),
+                ("Back", "Backspace", "退格", "BS"), ("Delete", "Del", "删除", "DEL"),
+                ("BracketRight", "]", "右方括号", "]"), ("Oem102", "<\\\\>", "Oem102", "\\"),
+                ("Backslash", "<\\>", "Backslash", "\\"), ("NumPad0", "<小键盘 0>", "NumPad0", "KP0")
+            })
+            {
+                Assert.True(ShortcutCatalog.TryParse(key, out var stroke), key);
+                Assert.Equal(display, ShortcutCatalog.Format(stroke, Translate), key);
+                Assert.True(ShortcutCatalog.MatchesSearch(alias, "测试", stroke, Translate), key);
+                Assert.Equal(mpv, ShortcutKeyCatalog.StandaloneMpvKey(key), key);
+            }
+            Assert.True(ShortcutCatalog.MatchesSearch("未设置", "测试", default));
+            foreach (var key in new[] { "MediaPlay", "MediaPause", "MediaRecord", "MediaFastForward", "MediaRewind",
+                "MediaChannelUp", "MediaChannelDown" })
+            {
+                Assert.False(ShortcutCatalog.TryParse(key, out _), key);
+                Assert.NotNull(ShortcutKeyCatalog.StandaloneMpvKey(key));
+            }
+        });
     }
 }
