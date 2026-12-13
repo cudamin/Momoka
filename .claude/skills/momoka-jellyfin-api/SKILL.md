@@ -1,156 +1,77 @@
 ---
 name: "momoka-jellyfin-api"
-description: "Momoka's REST protocol layer for Jellyfin servers: base address without the /emby/ prefix, the Authorization: MediaBrowser header and which legacy auth forms Jellyfin 12 disables by default, product detection through GET /System/Info/Public, the route map from the current Emby calls to their Jellyfin 12 equivalents, and the version drift between Jellyfin 12 and the legacy routes older clients still use. Use when adding, reviewing or debugging Jellyfin server support in Core/Emby (EmbyServerAddress, DeviceIdentity, EmbyHttp, EmbyUrl, EmbyClient*), or investigating Jellyfin library notifications, ForceKeepAlive, Home refresh, or routes that work on Emby but fail on Jellyfin; Emby-only behavior belongs to momoka-emby-api, and feature semantics belong to the domain skills and docs/."
+description: "Momoka 的 Jellyfin REST 协议层：根基址与 Authorization: MediaBrowser 头、12.x 用户作用域路由映射、产品识别与版本漂移、实时通知与保留的旧版例外。Use when adding, reviewing or debugging Jellyfin server support in Core/Emby; Emby-only behavior belongs to momoka-emby-api, feature semantics to domain skills and docs/."
 ---
 
-# Momoka — Jellyfin Server REST protocol layer
+# Momoka — Jellyfin Server REST 协议层
 
-Rules live in [CLAUDE.md](../../../CLAUDE.md): authorization tiers, credentials, gates and delivery. This skill records only what is easy to get wrong about talking to a Jellyfin server; it does not define a second policy.
+规则归 [CLAUDE.md](../../../CLAUDE.md)：授权档位、凭据、闸门与交付以它为准。先读 [momoka-emby-api](../momoka-emby-api/SKILL.md)：传输、重定向、错误翻译、超时与下载是共用的，本技能只记 Jellyfin 不同之处。功能语义在领域技能与 `docs/`。
 
-[momoka-emby-api](../momoka-emby-api/SKILL.md) owns the Emby side of the same terrain and should be read first. The transport, redirect, error-translation and download decisions in `EmbyHttp` are shared and product-neutral; this skill records where Jellyfin differs. Feature semantics belong to the domain skills and the feature documents under `docs/`.
+## 四处一碰就错
 
-## Implemented boundary
+### 1. 基址不要追加 `/emby/`
 
-The native Jellyfin metadata form preserves unchanged list arrays, quotes entries containing list delimiters or quotes, and supports doubled quotes inside a quoted entry. The fixed v10.10.7 ItemUpdateController assigns Tags as an array and SqliteItemRepository stores them joined by `|`; commas are legitimate content. Metadata saves now use a button deferral: submit a cloned original document, close only on success, keep failed drafts and allow retries, and block closing while the request is pending. `Momoka.ServerSettingsReviewTests` links the actual dialog and extracts the current command/IO helpers with anonymous endpoints; this is not real WinUI or server-write evidence.
+Jellyfin 在服务器根提供 API，其 OpenAPI 声明 `servers: [{"url": "http://localhost"}]`。基址保留根或反向代理子路径，只补尾斜杠；相对解析依赖它。Jellyfin 12 移除了 `/emby/` 与 `/mediabrowser/` 旧别名：真实代理子路径若恰好叫 `/emby/`，它是用户输入，不能静默剥掉。`ToDisplayString` 也必须与归一化互逆，否则下一次启动会把显示串重新归一成别的地址。
 
-`src/Momoka.Core/Emby/` shares its transport and session code between Emby and Jellyfin. `MediaServerKind` and the server version live on `EmbyConnection` and the saved profile. `EmbyServerGateway.DetectAsync` identifies the product through anonymous public system information before authentication. Jellyfin refreshes the version before restoring saved browsing so an upgrade can select the correct route dialect.
+### 2. 鉴权收进一个 `Authorization` 头
 
-Jellyfin uses a plain service base and `Authorization: MediaBrowser`; REST and playback share the header rule. Settings gives a confirmed administrator (`Policy.IsAdministrator`, not access to `/System/Info`) the five dashboard groups from `JellyfinServerSettingsMenu` in Momoka's own rail; 通知 has no Jellyfin counterpart and is never listed, and 网页控制台 survives only as the `--show-settings` alias for 控制台. A saved Emby-kind profile pointing at Jellyfin is corrected from public system information during login/restore. See [Jellyfin support](../../../docs/Jellyfin支持.md) for the supported boundary.
+Jellyfin 规格只登记一个安全方案：`Authorization` 头，值为 `MediaBrowser Client="Momoka", Device="…", DeviceId="…", Version="…", Token="…"`。Token 是同一个头的属性，不是第二个头；属性名大小写敏感（`deviceid` 能解析但读不到）。Jellyfin 12 默认关闭旧式 `X-Emby-Authorization`、`X-Emby-Token`、`X-MediaBrowser-Token`、`?api_key=` 与 `Emby` scheme；`?ApiKey=` 在源码里仍不受门禁，但把令牌放进 URL 仍被项目凭据规则禁止。只发 Emby 那对头会被 default Jellyfin 12 当作匿名——公开信息探测成功不能证明后续认证请求可用。完整门禁表与解析规则见 [传输与鉴权](references/http-and-auth.md)。
 
-Jellyfin Web uses `web/index.html#/dashboard` and `jellyfin_credentials`. Server entries contain `Id`, `UserId`, `AccessToken` and lowercase `manualAddressOnly` directly, without Emby's per-server `Users` list. `EmbyWebConsole.Jellyfin.cs` isolates profiles by server and user and limits credential seeding to the trusted origin and Web path. Emby theme keys are not written to Jellyfin; `JellyfinNativeSkinScript` does the local WinUI-style theming in the WebView instead. The admin routes for 10.10.7 are `/dashboard`, `/dashboard/settings`, `/dashboard/users`, `/dashboard/libraries{,/display,/metadata,/nfo}`, `/dashboard/playback/{transcoding,resume,streaming,trickplay}`, `/dashboard/{devices,activity,livetv,recordings}`, `/dashboard/plugins{,/catalog}`, `/dashboard/{networking,keys,logs,tasks}`, and `/metadata` for the metadata manager. Plugin pages come from `web/ConfigurationPages?enableInMainMenu=true`, not Emby's three-parameter shape. Jellyfin Web's realtime socket is `/socket`, not `/embywebsocket`. In-document route switching uses the same `Emby.Page.show` shim.
+### 3. 用户作用域路由不再带 `userId` 路径段
 
-The reference tables below record protocol differences, not live-server results. User-prefixed routes remain documented for older Jellyfin versions; inspect the 10.x/12.x branch before changing a path. The scratch contract patch is historical and is not a prerequisite.
+12.2.0 没有 `/Users/{userId}/Items`、`/Users/{userId}/Views`、`/Users/{userId}/Items/Resume`、`/Users/{userId}/PlayedItems/{itemId}`、`/Users/{userId}/FavoriteItems/{itemId}`；用户来自 token，仍接收用户的路由改走查询参数。主映射：
 
-**片头片尾不在章节里。** Jellyfin 的 `ChapterInfo` 没有 Emby 的 `MarkerType`；`Fields=Chapters` 只回无类型的断点。10.10 起可跳过内容由媒体段发布：`GET /MediaSegments/{itemId}` → `{"Items":[{"Type":"Intro","StartTicks":…,"EndTicks":…}]}`，`Type ∈ Intro/Outro/Recap/Preview/Commercial/Unknown`。`EmbyClient.GetItemAsync` 只在详情请求（`Fields` 点名 `Chapters`）且 `EmbyConnection.SupportsMediaSegments`（10.10+）时读它，折成 `EmbyItem.SkipMarkers`；404 按「这台服务器没有」处理，播放器的章节规则继续兜底。只有 `Intro`/`Outro` 变成跳过按钮，商业、回顾与预告不产生按钮。来源：Jellyfin master 的 `MediaSegmentsController` / `MediaSegmentDto` 与官方 Media segments 文档（2026-11-03 核对）。
-
-## Four things that break on contact
-
-### 1. Do not append `/emby/` to a Jellyfin base
-
-The Emby branch of `EmbyServerAddress.TryNormalize` (`Core/Emby/EmbyServerAddress.cs`) strips a trailing `/emby` and appends `/emby/`. The Jellyfin branch preserves the supplied root or proxy subpath and appends only a slash. Jellyfin 12 removed the legacy product aliases; a proxy subpath literally named `/emby/` is still a user-supplied path and must not be silently removed.
-
-Jellyfin documents its API at the server root — its OpenAPI declares `servers: [{ "url": "http://localhost" }]`. Use the plain base: root, or the reverse-proxy subpath. Keep the trailing slash, because relative resolution in `EmbyUrl.Combine` depends on it.
-
-Do not "fix" this by special-casing `/emby/` at the request site and leaving the rest alone. The suffix is baked into `ToDisplayString` too, and the display string is what the user reads and what gets re-normalized on the next launch.
-
-### 2. Auth moves to one `Authorization` header, and the old forms are off
-
-Emby's spec registers `apikeyauth` (`?api_key=`, or `X-Emby-Token`) and `embyauth`; the Emby branch sends `X-Emby-Authorization` plus `X-Emby-Token`. Jellyfin's spec registers exactly one scheme — a header named `Authorization` — and Jellyfin 12 disables the legacy forms by default. `MediaServerHeaders` selects the shared REST/playback header representation.
-
-The good news: `DeviceIdentity.ToAuthorizationHeader` already emits the Jellyfin scheme name. It returns `MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"`. What changes is the header it goes under and where the token goes.
-
-Two of the details are worth knowing before opening the reference: the token is an **attribute of the same header** (`Token="…"`), not a second header; and the attribute names are matched case-sensitively, so `DeviceId` cannot be spelled `deviceid`. The full gate list and the parsing rules are in [Transport and authentication](references/http-and-auth.md).
-
-### 3. User-scoped routes lost their `userId` path segment
-
-This is the largest difference and the dangerous one, because it produces wrong data rather than an error. Jellyfin 12.2.0 has no `/Users/{userId}/Items`, `/Users/{userId}/Views`, `/Users/{userId}/Items/Resume`, `/Users/{userId}/PlayedItems/{itemId}` or `/Users/{userId}/FavoriteItems/{itemId}`. The user comes from the token, and where a route still takes a user it takes `userId` as a **query** parameter.
-
-| Momoka calls today | Jellyfin 12.2.0 |
+| Momoka 现在 | Jellyfin 12.2.0 |
 | --- | --- |
 | `GET /Users/{UserId}/Views` | `GET /UserViews?userId=` |
 | `GET /Users/{UserId}/Items` | `GET /Items?userId=` |
 | `GET /Users/{UserId}/Items/{Id}` | `GET /Items/{itemId}?userId=` |
 | `GET /Users/{UserId}/Items/Resume` | `GET /UserItems/Resume?userId=` |
 | `GET /Users/{UserId}/Items/Latest` | `GET /Items/Latest?userId=` |
-| `POST` / `DELETE` `/Users/{UserId}/PlayedItems/{Id}` | `POST` / `DELETE` `/UserPlayedItems/{itemId}` |
-| `POST` / `DELETE` `/Users/{UserId}/FavoriteItems/{Id}` | `POST` / `DELETE` `/UserFavoriteItems/{itemId}` |
-| `GET` / `POST` `/Users/{Id}/Images/Primary` | `GET` / `POST` `/UserImage?userId=` |
+| `POST/DELETE /Users/{UserId}/PlayedItems/{Id}` | `POST/DELETE /UserPlayedItems/{itemId}` |
+| `POST/DELETE /Users/{UserId}/FavoriteItems/{Id}` | `POST/DELETE /UserFavoriteItems/{itemId}` |
+| `GET/POST /Users/{Id}/Images/Primary` | `GET/POST /UserImage?userId=` |
 
-The per-call table, including the routes with no documented Jellyfin equivalent, is in [Endpoint map](references/endpoints.md). Read it before changing any path.
+完整逐条映射（包括没有 Jellyfin 等价的路由与已退役的管理页）见 [端点映射](references/endpoints.md)。改路径前先读。共享 `EmbyClient.PathSegment` 在版本路由映射前校验条目标识，非法段在发 HTTP 前失败。
 
-The shared `EmbyClient.PathSegment` checks item identifiers before the version-specific route mapping. Invalid segments fail before HTTP. `ItemActionTests` covers both products and the legacy and current Jellyfin user routes with an in-memory transport.
+### 4. “规格没有”两面都成立
 
-### 4. "Not in the spec" cuts both ways
+Emby 有客户端在用、规格未登记的缺口；Jellyfin 反过来：12.0 明确说未列在 OpenAPI 的端点不应使用。旧 `/Users/{userId}/…` 形状仍可能回答（有第三方客户端在用），但那是未记录别名，服务器升级可以不告而别。优先用文档化路由；没有文档化路由时，记下实测的服务器版本，别悄悄依赖别名。`/Library/SelectableMediaFolders` 就是“能回答但本仓未验证”的例子。
 
-`momoka-emby-api` records a case where this client uses routes the *Emby* spec omits. Jellyfin is the mirror image, and it adds a policy: its release notes say that "if an endpoint is not listed in the OpenAPI specification it should not be used".
+## 版本与证据
 
-Both halves matter:
+服务器根 `GET /openapi.json`；`GET /System/Info/Public` 匿名返回 `ProductName`、`Version`、`Id`，是“这是不是 Jellyfin、哪一版”的便宜入口（`ProductName` 与 `"Jellyfin"` 忽略大小写比较）。本技能依据的 12.2.0 快照 294 条路径，sha256 `bd31bb194443d1c57616fa0a8521e099b17d096b92794e471c0e0725c50949c8`，与官方 `jellyfin-openapi-stable.json` 逐字节相同；**这是观测不是常量**。12.0 用 Swashbuckle v10 重生成文档并移除路由；对 pre-12 服务器，§3 的表格会反过来。快照、官方发行说明原文与旧路由清单见 [端点映射](references/endpoints.md#version-drift-and-what-it-costs)。
 
-- **The legacy routes still answer.** A working third-party Jellyfin client in this repository's scratch tree (`work/moviepilot-protocol-20260924-M8nFhS/backend-v2/app/modules/jellyfin/jellyfin.py`) calls `/Users/{user}/Items`, `/Users/{user}/Items/Resume` and `/Users/{user}/Items/Latest` — the pre-12 shapes. A request built the Emby way can therefore return 200 and plausible data on some servers.
-- **That is not a contract.** The same release notes list routes removed precisely because they had been obsolete for a full release cycle. A client leaning on undocumented aliases breaks on a server upgrade with no deprecation it can act on.
+## 保留的旧版例外
 
-Prefer the documented route; when you cannot, record which server version you measured it against. `/Library/SelectableMediaFolders` is the live example: absent from the spec, used by that third-party client, so "answers, but unverified here".
+- **花絮**：10.10.7 控制器已暴露顶层 `Items/{itemId}/SpecialFeatures?UserId=`，Users 别名已废弃；用这条已核对的路由、裸 DTO 数组和 Web 的 `SpecialFeatureCount > 0` 前提。证据与覆盖边界见 [端点注记](references/endpoints.md#extras-route-exception-2026-11-11)。
+- **字幕版本目标**：文件源的 `Id` 就是该版本条目的 GUID；搜索/下载用 `Items/{versionItemId}/RemoteSearch/Subtitles/…`，删除用 `Videos/{versionItemId}/Subtitles/{index}`。这些控制器没有 `MediaSourceId` 查询参数，别用父条目路由加查询去代替。本地上传 `POST Videos/{versionItemId}/Subtitles` 需要明确的 `EnableSubtitleManagement` 授权；204 只表示收到，索引可能滞后，未知响应保持只读。详见 [字幕版本目标](references/endpoints.md#subtitle-version-targets-2026-11-07)。
+- **播放列表**：`CanEdit` 按每个列表的 `Playlists/{id}/Users/{currentUserId}` 单独读，管理员/合集/删除授权不能替代；空视频列表不要落成 Audio 或公开默认。10.10.7 的 Move 有首位索引缺陷，保留原生路由并独立回读实际顺序，2xx 不证明位置正确。路由与字段见 [端点映射](references/endpoints.md)。
+- **合集权限**：`IsAdministrator` 或 `EnableCollectionManagement` 映射为独立的 `CanManageCollections`，与媒体删除、服务器管理无关；未知保持未知，明确拒绝在写入前拒绝。成员移除用 `DELETE Collections/{collectionId}/Items?Ids=…`。
 
-## Terrain
+## 实时通知
 
-| File | Product-specific responsibility |
-| --- | --- |
-| `EmbyServerAddress.cs` | The `/emby/` suffix — §1 |
-| `DeviceIdentity.cs` | Header name and token placement — §2 |
-| `EmbyHttp.cs` | Which headers each request carries (`SendAsync`, the `X-Emby-Authorization` line) |
-| `EmbyResponses.cs` | `PublicSystemInfo.ProductName` distinguishes the products |
-| `EmbyConnection` | Product identity and version, so `IsSameIdentityAs` still means "same server, same person" |
-| `EmbyUrl.cs`, `EmbyClient*.cs` | Every path in §3 |
+WebSocket 挂在已确认基址的 `socket`，保留代理前缀；握手用 `Authorization: MediaBrowser`，令牌不进 URL，也不对关闭旧鉴权的 Jellyfin 12 退回 `api_key`。共享 `EmbyRealtimeConnection` 拒绝所有重定向，重连读原始来源当前连接，源或首页退出即取消。
 
-Error translation, redirect rules, timeouts, `.part` downloads and log redaction stay in `momoka-emby-api`; do not fork them.
+`ForceKeepAlive` 是应用消息：收到 `{"MessageType":"ForceKeepAlive","Data":60}` 立即回 `{"MessageType":"KeepAlive"}`，按给定周期的一半重复；frame Ping/Pong 不能替代。可接受整数范围 2..3600 秒是本地资源限制，不是服务器承诺。
 
-## Getting the specification, and knowing which one you got
+`LibraryChanged` 才触发首页前 24 个 ID/顺序比较；播放/会话/用户数据消息不触发全量刷新。首页没有周期轮询，也不因 socket 重连额外读取；官方远端变更合并 10 秒，Momoka 保留单队列和指纹检查，读取期间的变更排队，晚到基线不能吞掉未见变更。2026-11-10 的 10.10.7 实测接受头握手（101），150 秒内收到 1 次 ForceKeepAlive、发出 5 次 KeepAlive；没有真实入库或 `LibraryChanged`，这不证明 Jellyfin 12 兼容，详见 [媒体库实时更新](../../../docs/媒体库实时更新.md)。
 
-The server serves its own document, and the version is what matters:
+## 产品身份与已保存标签
 
-```bash
-curl --fail --show-error --silent "http://host:8096/openapi.json" -o work/jellyfin-openapi.json
-```
+Jellyfin 在恢复已保存浏览前刷新版本，升级后可以选中正确路由方言。已保存为 Emby 的配置可能实际是 Jellyfin：只允许通过既有匿名原始地址探测纠正产品标签，并校验保存的服务器 ID 与当前用户；真实代理以 `/emby/` 结尾时保留该后缀，`Rebase` 不推断哪部分后缀由客户端添加。密码回退只接受本次确认的同一连接（产品、API 基址、用户、本次确认的服务器 ID）。共享身份谓词允许旧配置缺 ID，但此恢复分支拒绝丢失本次确认的 ID。该规则与 [momoka-emby-api](../momoka-emby-api/SKILL.md) 一致；两边都是离线测试，不是真实登录或恢复运行。
 
-`GET /System/Info/Public` answers without credentials and carries `ProductName`, `Version` and `Id` — the cheap way to ask "is this Jellyfin, and which one". `ProductName` is the assembly product name; the draft contract compares it to `"Jellyfin"` case-insensitively.
+## 管理界面与 Web 控制台
 
-The snapshot behind this skill is `work/jellyfin/openapi.json`, byte-identical (sha256 `bd31bb194443d1c57616fa0a8521e099b17d096b92794e471c0e0725c50949c8`) to `https://api.jellyfin.org/openapi/jellyfin-openapi-stable.json`, `info.version` `12.2.0`, 294 paths. **That is an observation, not a constant.** Jellyfin 12.0 regenerated the document (Swashbuckle v10) and removed routes; re-fetch from the target server before trusting a route. Against a pre-12 server, expect the §3 table to be inverted: the `/Users/{userId}/…` shapes are the documented ones there.
+设置只对确认的管理员（`Policy.IsAdministrator`，不是能否访问 `/System/Info`）给出 `JellyfinServerSettingsMenu` 的五个控制台分组；通知没有 Jellyfin 对应项，网页控制台只作为 `--show-settings` 的别名保留。Jellyfin Web 用 `web/index.html#/dashboard` 和 `jellyfin_credentials`；每条服务器项含 `Id`、`UserId`、`AccessToken` 与小写 `manualAddressOnly`，没有 Emby 的 per-server `Users` 列表。凭据按服务器与用户隔离，只播种到受信任来源和 Web 路径；Emby 主题键不写入 Jellyfin，本地 WinUI 风格由 `JellyfinNativeSkinScript` 在 WebView 内完成。10.10.7 的管理路由、插件页与 `/socket` 清单见 [端点映射](references/endpoints.md)。
 
-## Verification
+## 验证与证据边界
 
-Extras are the documented old-version route exception: the fixed 10.10.7 controller already exposes top-level `Items/{itemId}/SpecialFeatures?UserId=`, while its Users alias is obsolete. Use that same inspected route, a bare DTO array and Web's `SpecialFeatureCount > 0` prerequisite. Keep this separate from AdditionalParts and generic browse route versioning. The [endpoint map](references/endpoints.md#extras-route-exception-2026-11-11) records fixed evidence and separate Core/actual-VM/native coverage.
+- 路由与快照是静态证据，不代表对运行中的服务器成功；说明你手里是哪一种。
+- 改路径先取目标服务器 `/openapi.json`，按结构比较（把每个 `{…}` 归一成占位），不按字面量 grep；参数名在产品之间与 Jellyfin 版本之间都不同。
+- 碰 `EmbyHttp` 头、重定向、错误分类或 `EmbyUrl` 跑测试项目，不只跑界面检查。Jellyfin 传输、版本路由与管理守卫有离线测试；真实服务器覆盖单独报告。
+- 活服务器核对是新的授权问题，不是 Emby 授权的延续；CLAUDE.md 的播放验证三档与凭据规则照写，只读仍是默认。
 
-Native local subtitle upload uses fixed 10.10.7/12.4 `POST Videos/{versionItemId}/Subtitles`, raw-byte Base64 and the five DTO fields. Require the current explicit `EnableSubtitleManagement` grant independently of downloading/admin; restore and source caches retain the grant. 204 confirms receipt, while readback/indexing can lag; unknown responses remain read-only. See `jellyfin-subtitle-upload-fixture`, `Momoka.SubtitleDialogTests` and anonymous native `jellyfin-upload`. No real upload coverage is implied.
+2026-10-26 的 10.10.7 实测通过保存令牌恢复、库/详情读取、原片 Range、内置 libmpv 独立播放与续播持久化，服务器报 `DirectStream` 未转码，开始/进度/停止上报无失败；这不验证 Jellyfin 12、管理写入、内嵌 Web 登录、全部文件或集成/外置播放。UIA 读屏在截屏空白时不算视觉证据。日期化边界见 [Jellyfin 支持](../../../docs/Jellyfin支持.md)。
 
-Subtitle management binds file-source `Id` to the version item's GUID for all three actions and readback. Do not use the parent item's route with a `MediaSourceId` query: the fixed 10.10.7/12.4 controllers ignore that unsupported query and select the route item. See [the endpoint notes](references/endpoints.md#subtitle-version-targets-2026-11-07). `subtitle-target-fixture` verifies both source orders, source/path/snapshot changes and the separate Emby source parameter through actual Core operations; no real subtitle write is covered.
-
-- Route claims here are static: they come from an OpenAPI document and from Jellyfin's own source. They are not evidence that a request succeeds against a running server. Say which of the two you have.
-- When adding or changing a path, fetch the target server's `/openapi.json` and compare by **structure**, not by literal grep — parameter names differ between products and between Jellyfin versions (`{itemId}` vs `{Id}`, `{routeItemId}`).
-- Anything touching `EmbyHttp` headers, redirect handling, error classification or `EmbyUrl` has unit coverage; run the test project rather than only UI checks. Jellyfin transport, versioned routes and administration guards have offline tests; report real-server coverage separately.
-- A live check against a Jellyfin server is a new authorization question, not a continuation of the Emby one. CLAUDE.md's three playback tiers and credential rules apply as written: a Jellyfin server is not the user's Emby library, and read-only is still the default.
-
-## Restoring a legacy product label
-
-A profile saved as Emby may really belong to Jellyfin. `EmbySession.ResolveRestoreConnectionAsync` probes the original profile address anonymously within the Emby/Jellyfin family, then validates the saved server ID and current user before adopting the corrected product, version, permissions and confirmed API base. Preserve real proxy paths ending in `/emby/`; `Rebase` must not infer which suffix was client-added. Without a confirmed alternative base, keep the address where authentication actually succeeded. Mismatched identity, 403 and 5xx do not clear credentials or trigger password fallback. Only 401 from the confirmed endpoint may use a saved password.
-
-## Realtime
-
-Append `socket` to the confirmed Jellyfin API base, preserving proxy prefixes. The handshake uses `Authorization: MediaBrowser` as REST does; never put the token in the URL or fall back to `api_key` for Jellyfin 12 with legacy authentication disabled. The shared `EmbyRealtimeConnection` rejects all redirects, reads the original source's latest connection at reconnect, and cancels when Home or that source exits.
-
-`LibraryChanged` wakes Home's first-24-ID/order comparison; playback/session/user-data messages do not trigger a full media refresh. **Home has no periodic media-list polling and no extra HTTP read triggered solely by socket reconnection.** The verified 10.10.7 `recentlyAdded.ts` / `emby-itemscontainer.js` chain uses library-change events without a refresh interval. Official remote changes merge for 10 seconds; Momoka retains its existing single queue and fingerprint check, including pending changes during an active read. Entering Home and manual refresh still read; missed events have no replay guarantee.
-
-`ForceKeepAlive` is an application message: on `{"MessageType":"ForceKeepAlive","Data":60}`, immediately send `{"MessageType":"KeepAlive"}` and repeat at half the supplied period. Frame Ping/Pong is not a substitute. `JellyfinRealtimeKeepAlive` maintains one send loop; a changed period wakes the wait without cancelling an in-flight write, and source/page/socket exit cancels it. Its accepted integer range 2..3600 seconds is a local resource limit, not the server's advertised compatibility range.
-
-On 2026-11-10 the configured Jellyfin **10.10.7** accepted the header handshake with 101; 150 seconds of observation received ForceKeepAlive once and KeepAlive five times without remote disconnect. No real import or LibraryChanged was observed; this does not establish real import delivery or Jellyfin 12 compatibility. `realtime-handshake-fixture`, `HomePushRefreshTests` and websocket resource tests supply separate offline coverage. See [媒体库实时更新](../../../docs/媒体库实时更新.md) for fixed server/client source revisions and evidence.
-
-## Automatic restore final identity
-
-A saved profile's legacy Emby label may be corrected only by the existing anonymous original-address probe. Password fallback retains that corrected connection as the expected identity; before saving or adopting the authentication result, it compares product, API base, user ID and the server ID confirmed in this attempt. It must not compare against the old mislabeled profile or accept loss of a just-confirmed ID merely because the shared identity predicate tolerates missing IDs for legacy callers. Explicit sign-in remains a separate path; no Gateway-wide restriction was added.
-
-`restore-identity-fixture` executes the actual Core session/gateway with anonymous HTTP scripts and isolated placeholder-only settings/protection IO. It covers valid Emby→Jellyfin correction, auth/public server mismatch, missing IDs and late cancellation/generation/address changes. API-base-only cases call the actual identity predicate. This is not a real Jellyfin/Emby login, DPAPI or WinUI restore run.
-
-## Measured live playback
-
-On 2026-10-26 Jellyfin 10.10.7 passed saved-token restore, library/detail reads, original Range access, built-in libmpv standalone playback and persisted resume. The server reported `DirectStream` without transcoding; start/progress/stop reporting had no failures. This does not validate Jellyfin 12, management writes, embedded Web login, all files or integrated/external playback. UIA reads are not visual evidence when the captured screen is blank. See the dated boundary in [Jellyfin support](../../../docs/Jellyfin支持.md).
-
-## Delivery
-
-## Single-account video playlists
-
-Before native CanEdit, read the current Playlist DTO and require MediaType=Video plus exact ID/type. DtoService line802 forwards item.MediaType, and Playlist overrides that with its saved PlaylistMediaType; unknown/Audio are member-readable but never editable by the video page. `GetEditableVideoPlaylistsAsync` supplies only explicit video targets.
-
-The native directory uses the existing versioned Items dialect. Each playlist independently reads `Playlists/{id}/Users/{currentUserId}` and requires matching UserId plus CanEdit=true; administrator/collection/deletion grants cannot substitute. New lists send the fixed DTO with MediaType=Video, Users=[] and IsPublic=false (the 10.10.7 DTO otherwise defaults public, and empty-kind playlists default Audio). Existing lists add by POST query Ids/UserId, remove by DELETE Items?EntryIds, and move an occurrence by PlaylistItemId/Move/newIndex; do not send Emby's SkipDuplicates JSON or Items/Delete route. Optional skip-duplicates is a complete member-read snapshot filter, not a concurrency guarantee.
-
-The server's 10.10.7 Move implementation has a demonstrated first-position indexing defect; 10.11.1's helper corrects that specific path. Preserve native routes and independent actual-order readback rather than rebuilding entries or claiming a 2xx proves the requested position. Sent writes without confirmation use `PlaylistWriteUncertainException`; 2xx receipt callbacks precede optional body IO, and caller `beforeWrite` rechecks the original owner/revision/page immediately before send. Details, hashes and intended differences are in this section; the 79 anonymous cases live in the fixture. This does not establish live Jellyfin management or WinUI behavior.
-
-When the supported boundary changes, update this skill, the "which product" boundary in `momoka-emby-api`, [docs/开发与验证.md](../../../docs/开发与验证.md), and the domain docs that declare which server they were written against. Keep this skill from drifting into a copy of the Jellyfin specification: link the version you measured and name the route you chose.
-
-## Collection management permission and membership
-
-Jellyfin collection operations allow `IsAdministrator` or `EnableCollectionManagement`; this maps to the dedicated `CanManageCollections`, independently of media deletion and server administration. The current source and capability snapshot own this grant; a late policy read must not overwrite a newer identity revision. Preserve unknown as unknown and reject a confirmed denial before writes. Emby instead follows its own item/admin predicate.
-
-Concurrent permission probes also check their probe generation before source confirmation and cache publication. A newer same-value denied result need not change `PermissionRevision`, so source revision alone cannot reject an older allowed response.
-
-`CollectionManagement` checks source ownership and current permission on every authenticated attempt. DELETE `Collections/{collectionId}/Items?Ids=...` only removes members. A `CollectionMembership` prepared for the current BoxSet page binds the collection, member and query lifetime; ordinary folders and actor/search pages cannot borrow it. Existing create/add remain POST. The `subtitle-target-fixture`, `library-resume-paging-fixture` and `Momoka.DetailDeleteCommandTests` cover anonymous protocol, actual VM context and actual command callbacks, not real Jellyfin changes or WinUI rendering.
-
-The library section's `LibraryCollectionsAsync` / inspect `InspectLibraryCollections` uses a nonadministrator anonymous Jellyfin policy with collection management granted and media deletion denied. It exercises the actual card menu and success refresh, then denial/restoration; do not claim rendered coverage until its current-tree run and screenshots pass.
+改受支持边界时同步本技能、[momoka-emby-api](../momoka-emby-api/SKILL.md) 的产品边界、[开发与验证](../../../docs/开发与验证.md) 与声明服务器版本的领域文档。别把本技能写成 Jellyfin 规格的副本。

@@ -35,7 +35,7 @@ On restart, read the receipt, confirm the intended revision and reports, reacqui
 
 ## Assemble and verify the distributables
 
-Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks. Check the prerequisites for the requested artifacts. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Use the directory and archives from gate 3. On master, `publish.ps1 -SkipPublish` generates the ZIP from the promoted directory for a Pre-release. For a stable release, `publish.ps1 -SkipPublish -Store` also generates the unsigned Store MSIX. Build the EXE with `installer.ps1 -SkipPublish` after confirming the directory's provenance and hashes. The installer's default publish uses `-NoArchive` and removes the same-version ZIP. Keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.
+Follow [the packaging commands](../../../../docs/开发与验证.md#发布与交付) on the same tree and source as the passed checks, with the gate 3 directory and archives. Supply the approved `libmpv-2.dll` for a complete x64 publish, `winapp` for the Store MSIX, and Inno Setup's `ISCC.exe` for the GitHub EXE. Sequence: `publish.ps1 -SkipPublish` for the ZIP, add `-Store` for the unsigned Store MSIX on a stable release, then `installer.ps1 -SkipPublish` after confirming provenance and hashes. The installer's default publish removes the same-version ZIP; keep the merged `Momoka.pri` through the packaging script's existing `--skip-pri` path.
 
 | Output | Expected default artifact and checks |
 | --- | --- |
@@ -48,7 +48,7 @@ Verify the local package contents and available corresponding source and build m
 
 ## GitHub channel and title
 
-Apply the selected channel through GitHub release metadata. When using GitHub CLI, pass `--prerelease --latest=false` for a Pre-release and `--prerelease=false --latest` for the requested stable release. In either channel, set the title to exactly `Momoka <version>` (for example `Momoka 0.4.1`), with the channel shown by GitHub's own status. Before publishing, note the existing Latest tag. After a Pre-release confirm the Latest pointer is unchanged. After a stable release confirm it resolves to the new tag.
+Apply the channel through GitHub metadata: `--prerelease --latest=false` for a Pre-release, `--prerelease=false --latest` for the requested stable release. In both channels the title is exactly `Momoka <version>` and the tag is `v<version>`. Note the existing Latest tag before publishing; after a Pre-release confirm it is unchanged, after a stable release confirm it resolves to the new tag. Channel policy and authorization are owned by [发布状态与销账](../../../../docs/rules/发布与依赖.md#发布状态与销账).
 
 ## Store package only
 

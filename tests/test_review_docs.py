@@ -143,6 +143,20 @@ class ReviewDocsTests(unittest.TestCase):
     def test_reference_link_target(self):
         self.mutate(docs.REFERENCE, "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
 
+    def test_playback_subdomain_reference_entries(self):
+        self.mutate(docs.AUDIO_SKILL, "](../../../docs/开发与验证.md#音频输出离线验证)",
+                    "](../../../docs/开发与验证.md#missing)", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.AUDIO_SKILL, "](scripts/probe-audio-native.py)",
+                    "](scripts/missing.py)", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.AUDIO_SKILL, "](scripts/test-probe-audio-native.py)",
+                    "](scripts/missing.py)", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.SUBTITLES_SKILL, "](references/test-matrix.md",
+                    "](references/missing.md", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.VIDEO_SKILL, "](references/sources.md)",
+                    "](references/missing.md)", "R18-011 playback subdomain reference entries")
+        self.mutate(docs.SHADER_SKILL, "](../../../assets/shaders/README.md)",
+                    "](../../../assets/shaders/missing.md)", "R18-011 playback subdomain reference entries")
+
 
 if __name__ == "__main__":
     unittest.main()

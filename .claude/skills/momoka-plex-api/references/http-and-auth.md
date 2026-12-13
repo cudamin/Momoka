@@ -2,6 +2,12 @@
 
 `PlexHttp` owns the HTTP API transport for Plex. Use `PlexEndpoint` for media-server API paths. The shared `EmbyRealtimeConnection` owns the Plex notification WebSocket, including connection, rejection of redirects and reconnection. `PlexRealtimeProtocol` interprets notification events. [Shared connection](../../../../src/Momoka.Core/Emby/EmbyRealtimeConnection.cs) · [Plex notification events](../../../../src/Momoka.Core/Plex/PlexRealtimeProtocol.cs)
 
+## 地址归一
+
+`PlexEndpoint.TryNormalize` 先从原始 authority 判断端口是否被显式写出（在 `/`、`\`、`?` 或 `#` 之前）。只有 IPv6 字面量闭合方括号后的冒号才算它的端口。`Uri.Authority` 会丢掉显式的 scheme 默认端口，所以不能回答这个问题；让 `Uri` 校验并提供数字端口。把 `Uri.Host` 原样交给 `UriBuilder`，不要给 IPv6 主机再套一对方括号。
+
+纯 HTTP 主机不带端口用 32400；显式 HTTP 端口（含 80）优先。HTTPS 不带端口保留 443。反向代理路径保留，浏览器专用的 `/web` 或 `/web/index.html` 后缀剥掉，userinfo 拒绝。`PlexEndpoint.ToDisplayString` 保留 HTTP `:80`，让 normalize → display → normalize 稳定往返；`EmbyServerAddress` 中共享的显示调用把 Plex 分支委托给这个函数，也同样保留 `:80`。离线用例用占位 DNS、IPv4 与 IPv6 地址覆盖纯函数与直接/共享显示往返，不经过传输或账号交换。
+
 ## Headers
 
 | Header | Sent when | Why |

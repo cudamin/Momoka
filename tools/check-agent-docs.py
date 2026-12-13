@@ -7,9 +7,10 @@ This only reads files. It never builds, launches the application, publishes, or 
 Agent-facing text earns its place when a wrong edit breaks a check. This tool covers the
 claims that can be decided from the working tree: repository paths mentioned in inline code
 or used as the command in a PowerShell block, every docs/*.md being reachable from the
-document map, every rule file being routed from CLAUDE.md, and every skill declaring its
-name and description. Product decisions, visual judgements and "why" explanations cannot be
-checked here and stay as text.
+document map, every rule file being routed from CLAUDE.md, every skill declaring its
+name and description, and every skill main file indexing each of its reference documents.
+Product decisions, visual judgements and "why" explanations cannot be checked here and stay
+as text.
 """
 from __future__ import annotations
 
@@ -201,6 +202,31 @@ def check_skills(root: Path) -> tuple[list[str], int]:
     return failures, len(skills)
 
 
+def check_reference_indexes(root: Path) -> tuple[list[str], int]:
+    """Every reference document must be linked from its skill's main file.
+
+    The main file is the on-demand index: a reference that nothing in it points to
+    costs a file without being discoverable, and a deleted index line silently
+    strands the reference.
+    """
+    failures: list[str] = []
+    count = 0
+    for skill in sorted((root / SKILL_DIR).glob("*/SKILL.md")):
+        references = skill.parent / "references"
+        if not references.is_dir():
+            continue
+        text = skill.read_text(encoding="utf-8-sig")
+        relative_skill = skill.relative_to(root).as_posix()
+        for reference in sorted(references.rglob("*.md")):
+            if not reference.is_file():
+                continue
+            count += 1
+            relative = reference.relative_to(skill.parent).as_posix()
+            if f"]({relative}" not in text:
+                failures.append(f"{relative_skill}: 主文件未索引 {relative}")
+    return failures, count
+
+
 def run(root: Path) -> int:
     docs = agent_docs(root)
     failures: list[str] = []
@@ -211,6 +237,7 @@ def run(root: Path) -> int:
         ("规则索引", lambda: check_rule_index(root)),
         ("测试组名", lambda: check_groups(root)),
         ("技能元数据", lambda: check_skills(root)),
+        ("技能参考索引", lambda: check_reference_indexes(root)),
     ):
         problems, total = check()
         failures += problems
@@ -243,7 +270,12 @@ def self_test() -> int:
         (root / "docs" / "前端一致性.md").write_text("# 前端\n", encoding="utf-8")
         skill = root / ".claude" / "skills" / "one"
         skill.mkdir(parents=True)
-        (skill / "SKILL.md").write_text('---\nname: "one"\ndescription: "d"\n---\n', encoding="utf-8")
+        (skill / "references").mkdir()
+        (skill / "references" / "detail.md").write_text("# Detail\n", encoding="utf-8")
+        (skill / "SKILL.md").write_text(
+            '---\nname: "one"\ndescription: "d"\n---\n\n[detail](references/detail.md#detail)\n',
+            encoding="utf-8",
+        )
         overview = root / "docs" / "架构总览.md"
         overview.write_text(
             "# 总览\n\n## 14. 文档地图\n\n"
@@ -300,7 +332,23 @@ def self_test() -> int:
         if not any("frontmatter" in failure for failure in skill_failures):
             print("自测失败：技能缺少元数据未被发现")
             return 1
-    print("Agent 文档检查自测通过：断路径、地图漏项、规则漏路由、测试组名和技能元数据缺失都会失败。")
+
+        (skill / "SKILL.md").write_text(
+            '---\nname: "one"\ndescription: "d"\n---\n', encoding="utf-8"
+        )
+        index_failures, indexed = check_reference_indexes(root)
+        if indexed != 1 or not any("references/detail.md" in failure for failure in index_failures):
+            print("自测失败：主文件漏索引参考文档未被发现")
+            return 1
+        (skill / "SKILL.md").write_text(
+            '---\nname: "one"\ndescription: "d"\n---\n\n[detail](references/detail.md#detail)\n',
+            encoding="utf-8",
+        )
+        index_failures, _ = check_reference_indexes(root)
+        if index_failures:
+            print("自测失败：主文件已索引参考文档仍被误报")
+            return 1
+    print("Agent 文档检查自测通过：断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失和参考文档漏索引都会失败。")
     return 0
 
 

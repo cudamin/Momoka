@@ -1,3 +1,83 @@
+## 2026-12-13 技能裁剪 01：momoka-playback 试点与全库基线
+
+- **用户令与范围。** 「执行01」；按 `.scratch/prune-momoka-skills/issues/01-baseline-and-playback-pilot.md` 只做 no-prose Step 1–2，覆盖 `momoka-playback`，并补记全库基线（项目起点 16 技能 / 57 文件 / 662,721 字节；01 开工时 58 文件 / 575,997 字节）。同一工作树另有 02–06 并行批次，本批提交只含 playback 技能、新增 4 份参考与 `PlaybackTests` 一条守卫，没有带入他人改动。
+- **删字与保留。** 主文件把后端接线、成员/常量清单、上报秒数、续播比例、截图枚举、测试夹具流水账收回为判断句与链接；新增 `references/lifecycle.md`、`references/reports-transport.md`、`references/skip-markers.md`、`references/mpv-pitfalls.md`，按主题保留 Emby/Jellyfin/Plex 跳过协议、libmpv/libass 实测默认值与九行字幕坑、`dwidth` 两次事故、凭据/回环/HLS 护栏、截图与 mpv.conf 拍板、自然 EOF 租约与退出排空、未决项。
+- **字节收益。** `momoka-playback` **41,724 → 32,498 字节（−9,226，−22.1%）**，文件数 1→5（四份 references）；主文件 **41,724 → 12,866（−28,858，−69.2%）**。
+- **新增守卫。** `PlaybackTests` 增「计划边界：Planner 不碰进程、套接字或后端」，禁止进程/套接字/HTTP/后端或服务构造进入 `PlaybackPlanner.cs`，并保留 `Plan` 入口；在真实注入 `using System.Net.Http;` 后失败（380/381，退出 1），还原后 381/381。
+- **检查。** `PlaybackTests` 381/381；`check-docs` 221 文件 0 断链；`check-agent-docs` 68 文件、技能参考索引 35、0 问题（`--self-test` 通过）；`check-doc-commands` 221 文档/194 代码块 0 问题；`check-diff -Paths` 本批 6 路径通过；`check-main-tree-policy` 0 拒绝；`git diff --check` 通过。纯技能与测试改动，未跑真实库播放、实窗探针与发布。
+- **提交。** `a26617c`（6 个文件，+275/−144）；未推送；本批分支不合并、不删。
+
+## 2026-12-13 技能裁剪 03：音频输出、字幕、视频输出与着色器
+
+- **用户令与范围。** 「执行03」；按 `.scratch/prune-momoka-skills/issues/03-prune-playback-subdomain-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-audio-output`、`momoka-subtitles`、`momoka-video-output`、`mpv-shader-quality`。基线提交 `b65b4a5`；同一工作树另有 01/02/05/06 并行批次，本批提交只含四个技能、音频测试、审查文档检查与其反例测试，没有带入他人改动。
+- **删字与保留。** 四个主文件把与 `momoka-playback`/根规则重复的边界说明、类名成员清单、测试夹具流水账与验证步骤复述收回为判断句和按需链接；音量记忆、直通目录、字幕删除与写回欠项、HDR 语义、切链失败与着色器门控/残值/CfL 次序保留。实测陷阱继续在位：强制设备无声、`auto`/`current-ao`、DRC 只对 AC-3/E-AC-3、`loudnorm` 192 kHz、`sub-ass-override=scale` 与 libass 盒样式（由播放技能的 mpv/libass 实测参考承载）、整数 nits/0–2 对比、`gpu-api` 分工、`NeutralOptions` 往返。
+- **字节收益。** 文件数 8→8，四技能合计 **88,052 → 75,045 字节（−13,007，−14.8%）**；四个主文件 **53,662 → 40,655 字节（−13,007，−24.3%）**：
+
+  | 技能 | 主文件前→后 | 总字节前→后 |
+  | --- | --- | --- |
+  | momoka-audio-output | 11,831 → 6,760（−42.9%） | 36,228 → 31,157 |
+  | momoka-subtitles | 16,234 → 12,198（−24.9%） | 21,731 → 17,695 |
+  | momoka-video-output | 12,274 → 8,740（−28.8%） | 16,770 → 13,236 |
+  | mpv-shader-quality | 13,323 → 12,957（−2.7%） | 13,323 → 12,957 |
+
+- **新增守卫。** `AudioOutputTests` 增「备份/恢复保留本机音量」与「直通只接受目录内编解码并保持目录顺序」：把 `CopyInto` 改成直接采用来源音量、把 `BuildAudio` 改成按存储顺序拼接，分别复现失败；还原后 25/25。`tools/check-review-docs.py` 新增 R18-011，要求四个技能保留按需参考入口（音频离线文档与两脚本、字幕矩阵、视频来源、着色器 README）；`tests/test_review_docs.py` 对每条链接做缺失反例。
+- **检查。** `AudioOutputTests` 25/25；`VideoOutputTests`、`ShaderTransactionTests`、`Anime4KTests`、`SubtitleBehaviorTests`、`SubtitleForcedOnlyTests`、`SubtitleManagementTests`、`HtmlColorTests`、`SettingsTests` 合计 364/364；`PlaybackTests`、`InlineSwitchTests`、`MpvUiTests` 425/425；`check-docs` 提交前 221 文件 0 断链（提交后并行批次改动 `momoka-moviepilot` 引入 2 条外部断链，不属本批）；`check-agent-docs` 68 文件 0 问题；`check-doc-commands` 221 文档/194 代码块 0 问题；`check-diff` 29 文件通过；`git diff --check` 通过；`check-review-docs` 19/20，未过的 R18-009 由并行批次 06 的 `4f873da` 删除 `momoka-verification` 的 `seven Emby` 引起，不属本批，未改其文件。独立 WinUI/原生专项与探针按纯文档批次未跑。
+- **提交。** `3bb6f4a`（7 个文件，+173/−159）；未推送；本批分支不合并、不删。
+
+## 2026-12-13 技能裁剪 02：WinUI Shell 技能与 XAML 动效目标守卫
+
+- **用户令与范围。** 「执行02」；按 `.scratch/prune-momoka-skills/issues/02-prune-winui-shell-skill.md` 只做 no-prose Step 1–2，覆盖 `momoka-winui-shell` 的主文件与 6 份参考。基线 `b65b4a5`；本树没有 01 的全库基线与豁免记录，本批自行记录 winui-shell 的前后字节；同一工作树另有并行批次，本批提交只含该技能 7 个文件、新增 `XamlMotionTargetTests.cs` 与 `Program.cs` 的一行登记。
+- **删字与保留。** 主文件收回触发、导航索引与不可编码裁决，删除 “Current source owners” 目录清单与重复根规则的流程复述；`architecture.md` 把目录地形、类清单和测试流水账收回边界与链接；`page-lifetimes.md` 改为「约束 + 证据边界」表；`winui-features.md` 把响应式、DPI、动效和可访问性交回 `前端一致性`；`materials.md` 的表面选择改指 `前端一致性 §3`，旧表把标准 Flyout 写成原生 Acrylic、与项目现状冲突，保留材质 API 版本区分、回退与未测边界；`xaml-pitfalls.md` 保留实测日期与用户裁决，删除已被 `DialogChromeTests`、`DialogDismissTests`、`MaterialLifecycleTests` 接管的接线复述。
+- **字节收益。** 合计 **115,896 → 92,562 字节（−23,334，−20.1%）**；主文件 **9,062 → 6,946（−23.4%）**：
+
+  | 文件 | 精简前 | 精简后 | 变化 |
+  | --- | ---: | ---: | ---: |
+  | `SKILL.md` | 9,062 | 6,946 | −23.4% |
+  | `references/architecture.md` | 13,022 | 7,223 | −44.5% |
+  | `references/gallery-source-map.md` | 8,426 | 7,935 | −5.8% |
+  | `references/materials.md` | 28,846 | 19,207 | −33.4% |
+  | `references/page-lifetimes.md` | 15,803 | 14,692 | −7.0% |
+  | `references/winui-features.md` | 14,491 | 9,167 | −36.7% |
+  | `references/xaml-pitfalls.md` | 26,246 | 25,314 | −3.6% |
+
+- **新增守卫。** `XamlMotionTargetTests`：所有 Shell XAML 的 `Storyboard.TargetName` 必须解析到同文件 `x:Name`，且目标不得带 `x:Load`；文件级检查，不建模嵌套 namescope；两条负例覆盖缺失名与延迟目标。真实 `PlayerPage.xaml` 的 `PulseBadge` 注入 `x:Load="False"` 后测试退出 1，还原后 2/2 通过。
+- **检查。** `Momoka.Tests` Release 构建 0 警告 0 错误；相关 5 组 **88/88**；`check-docs` 221 文件 0 断链；`check-agent-docs` 68 文件 0 问题；`check-doc-commands` 221 文档、194 代码块 0 问题；`check-diff` 29 文件通过；`check-main-tree-policy` 通过；本批 `git diff --check` 通过。`check-review-docs` 19/20，唯一失败 R18-009 是 HEAD 已有的 README「共 38 个可重绑动作」文案漂移，不在本批文件内。
+- **提交。** `ddf253b`（9 文件，+238/−348）；未推送。同树并行批次仍在改 `PROGRESS.md` 与播放技能，本段先落盘，后续收口提交带入。
+
+## 2026-12-13 技能裁剪 05：Emby、Jellyfin、飞牛影视与 Plex 协议技能
+
+- **用户令与范围。** 「执行05」；按 `.scratch/prune-momoka-skills/issues/05-prune-server-protocol-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-emby-api`、`momoka-jellyfin-api`、`momoka-fnnas-media-api`、`momoka-plex-api`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批提交只含四个技能文件、一个新增参考文件与 `tools/check-agent-docs.py`，没有带入他人改动。
+- **删字与保留。** 四个主文件把文件／类职责表、测试夹具覆盖流水账、历史批次编号和跨产品重复样板收回为边界结论与链接；端点表、鉴权头与重定向边界、错误翻译、版本快照与官方／实服证据、用户拍板（不在 URL 放令牌、不恢复网盘／GPU 转码、Plex 无真服证据）与未决项原样保留。Plex 的 multipart／EDL 实测证据移入新参考 `references/multipart.md`，主文件保留一句判断与链接；飞牛主文件补上此前缺失的 `references/endpoints.md` 索引。
+- **字节收益。** 文件数 14→15，四技能合计 **188,219 → 146,020 字节（−42,199，−22.4%）**；四个主文件 **91,871 → 47,741 字节（−44,130，−48.0%）**：
+
+  | 技能 | 精简前 | 精简后 | 差额 | 主文件前后 |
+  | --- | --- | --- | --- | --- |
+  | momoka-emby-api（4→4 文件） | 51,076 | 37,630 | −13,446（−26.3%） | 21,793 → 9,933 |
+  | momoka-jellyfin-api（3→3 文件） | 49,178 | 37,552 | −11,626（−23.6%） | 22,753 → 10,135 |
+  | momoka-fnnas-media-api（3→3 文件） | 45,093 | 34,803 | −10,290（−22.8%） | 23,710 → 13,494 |
+  | momoka-plex-api（4→5 文件） | 42,872 | 36,035 | −6,837（−15.9%） | 23,615 → 14,179 |
+
+- **新增守卫。** `tools/check-agent-docs.py` 新增 `check_reference_indexes`：每个技能的 `references/**/*.md` 必须从主文件链接，保证主文件是完整索引。先在真实缺链上失败——`momoka-fnnas-media-api/SKILL.md` 未索引 `references/endpoints.md`，检查退出 1；补链接后通过。`--self-test` 增加缺链反例与带锚点链接正例。
+- **检查。** 在临时干净工作树（`b04f6c4` + 本批补丁）跑：`py tools/check-docs.py` 205 文件、0 断链；`py tools/check-agent-docs.py --self-test` 通过；`py tools/check-agent-docs.py` 64 文件、0 问题（技能参考索引 31）；`tools/check-doc-commands.ps1` 205 文档、193 个代码块、0 问题；`tools/check-diff.ps1` 本批 13 文件通过；`git diff --check` 通过。当前共享树复跑：`check-docs` 220 文件、0 问题；`check-agent-docs` 68 文件、0 问题；`check-doc-commands` 220 文档、194 个代码块、0 问题；`check-diff` 36 个变更文件通过。
+- **提交。** `a4b89e7`（13 个文件，+300/−501）；未推送。
+
+## 2026-12-13 技能裁剪 06：验证、发布、实跑取证与代码审查
+
+- **用户令与范围。** 「执行06」；按 `.scratch/prune-momoka-skills/issues/06-prune-workflow-and-verification-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-verification`、`momoka-release`、`momoka-runtime-proof`、`momoka-project-code-review`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批代码提交只含下列 6 个文件，没有带入他人改动。
+- **删字与保留。** 验证技能把 `-DesktopPreview` 参数、批准载荷清单、截图／冒烟工具行为、探针夹具与视图清单收回为链接或边界结论，保留指针实测表、对话框外点、能力显隐、自检报告对比、凭据与来源判定；发布技能把渠道、版本、四闸复述收回[发布与依赖](docs/rules/发布与依赖.md)与[开发与验证](docs/开发与验证.md)，保留日常维护三步、候选选择、日志复查、目录切换与产物核对表、Release 说明模板；实跑取证技能把命令与产物字段收回开发手册，保留口径、Doctor 拒绝项、驱动边界、收尾与失败表、功能地图；审查技能只把 `CLAUDE.md` 重载、技能路由、凭据与文档检查改成链接，保留分区、暂停、汇总与记录模板。
+- **字节收益。** 文件数不变，四技能合计 **88,704 → 82,598 字节（−6,106，−6.9%）**：
+
+  | 技能 | 精简前 | 精简后 | 差额 |
+  | --- | --- | --- | --- |
+  | momoka-verification（2 文件） | 39,219 | 34,652 | −4,567 |
+  | momoka-release（3 文件） | 24,279 | 23,563 | −716 |
+  | momoka-runtime-proof（7 文件） | 14,785 | 14,126 | −659 |
+  | momoka-project-code-review（3 文件） | 10,421 | 10,257 | −164 |
+
+- **新增守卫。** `tools/check-main-tree-policy.py` 新增 `RUNTIME_PROOF`、`CODE_REVIEW` 两个路由与必需链接：实跑取证必须指回开发手册「实跑取证（截图与启动数字）」，代码审查必须指回「现行规范」与架构总览；`--self-test` **929** 条负例（原 924）。真实树临时删掉实跑取证的开发手册链接后，检查退出 1 并点名 `missing document contract`；还原后重新通过。
+- **检查。** `py tools/check-main-tree-policy.py --self-test` 通过（20 文档、929 条负例）；`py tools/check-docs.py --self-test` 通过；`py tools/check-agent-docs.py` 当前树 68 文件、0 问题；`tools/check-doc-commands.ps1` 220 文档、194 个代码块、0 问题；本批 5 个技能文件单独跑链接与锚点检查 0 问题、`check-diff -Paths` 通过、`git diff --check` 通过。全树检查仍被并行批次的未完成改动阻断：最近一次 `check-docs` 报 1 处断链（`docs/开发与验证.md` 指向 `momoka-audio-output` 的「五层验证」锚点），`check-diff` 报 3 处（`momoka-jellyfin-api/references/http-and-auth.md` 末尾缺换行、`momoka-winui-shell` 两份文件 CRLF），均不在本批 6 个文件内；待其完成后全树复跑。
+- **提交。** `4f873da`（5 个技能文件加政策检查，+51/−103）；未推送。
+
 ## 2026-12-13 发布台账逐条销账守卫（/correct）
 
 - **重复漏项。** 0.4.4 只写了交付记录，没有按 0.4.3 的做法给 247–262 逐条补「0.4.4 销账状态」，发布后才补；0.4.2 记录也只有汇总、没有逐条销账。两次同类漏项，根因是销账只写在技能文字里，打包入口不检查。
