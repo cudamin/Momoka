@@ -8,6 +8,18 @@ internal static partial class PlexProtocolTests
 {
     private static void RegisterEndpoints()
     {
+        Test("Plex 地址：拒绝提示和反代路径边界", () =>
+        {
+            Assert.False(PlexEndpoint.TryNormalize(" ", out var rejected, out var message));
+            Assert.Null(rejected);
+            Assert.Equal("请填写 Plex 服务器地址", message);
+            var proxy = PlexEndpoint.Normalize("https://plex-address.invalid/proxy");
+            var error = Assert.Catch<ArgumentException>(() => PlexEndpoint.Api(proxy, "%2e%2e/outside"));
+            Assert.Equal("relativePath", error.ParamName);
+            Assert.Contains("Plex 接口不能离开当前服务器", error.Message);
+            Assert.Equal("/proxy/list?name=../", PlexEndpoint.Api(proxy, "list?name=../").PathAndQuery);
+        });
+
         foreach (var example in EndpointCases())
             Test("Plex R-006 地址表：" + example.Input, () =>
             {

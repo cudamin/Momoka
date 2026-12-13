@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Momoka.FnMusic;
 using Momoka.FnNas;
 using static Momoka.Tests.TestHarness;
 
@@ -37,12 +38,29 @@ internal static partial class FnNasProtocolTests
             Assert.False(FnNasEndpoint.TryNormalize("https://user:password@nas.invalid/v/", out _, out _));
             Assert.False(FnNasEndpoint.TryNormalize("file:///private/v", out _, out _));
         });
+        Test("飞牛地址：两个应用分别保留最后一个同名挂载点，区分大小写", () =>
+        {
+            const string pasted = " nas.invalid//v/music/V/Music/v/music/login?view=home#page ";
+            Assert.Equal("http://nas.invalid/v/music/V/Music/v/", FnNasEndpoint.Normalize(pasted).AbsoluteUri);
+            Assert.Equal("http://nas.invalid/v/music/V/Music/v/music/", FnMusicEndpoint.Normalize(pasted).AbsoluteUri);
+            Assert.Equal("/V/v/", FnNasEndpoint.Normalize("nas.invalid/V").AbsolutePath);
+            Assert.Equal("/Music/music/", FnMusicEndpoint.Normalize("nas.invalid/Music").AbsolutePath);
+            Assert.False(FnNasEndpoint.TryNormalize(" ", out _, out var missing));
+            Assert.Equal("请填写飞牛影视服务器地址", missing);
+            Assert.False(FnMusicEndpoint.TryNormalize("https://", out var address, out var error));
+            Assert.Null(address);
+            Assert.Equal("飞牛音乐服务器地址格式不正确", error);
+        });
         Test("飞牛地址：条目标识和图片不能逃逸服务器", () =>
         {
             foreach (var id in new[] { "..", "a/b", "a\\b", "a?token", "a#b", "%2f", "\r\n" })
                 Assert.Throws<ArgumentException>(() => FnNasEndpoint.Segment(id));
             Assert.Throws<ArgumentException>(() => FnNasEndpoint.Api(Base, "../escape"));
             Assert.Throws<ArgumentException>(() => FnNasEndpoint.Api(Base, "https://other.invalid/"));
+            Assert.Equal("/v/list?name=../", FnNasEndpoint.Api(Base, "list?name=../").PathAndQuery);
+            var error = Assert.Catch<ArgumentException>(() => FnNasEndpoint.Api(Base, "%2e%2e/outside"));
+            Assert.Equal("relativePath", error.ParamName);
+            Assert.Contains("飞牛影视接口不能离开当前服务器", error.Message);
             Assert.DoesNotContain(Secret, Connection.ToString());
         });
         Test("飞牛签名：官方空正文和中文 POST 黄金向量", () =>

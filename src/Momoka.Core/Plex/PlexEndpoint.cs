@@ -1,3 +1,5 @@
+using Momoka.Infrastructure;
+
 namespace Momoka.Plex;
 
 /// <summary>
@@ -17,30 +19,18 @@ public static class PlexEndpoint
     /// <summary>The port the Plex Media Server binds by default.</summary>
     public const int DefaultPort = 32400;
 
-    public static Uri Normalize(string input)
-    {
-        if (!TryNormalize(input, out var address, out var error))
-            throw new ArgumentException(error, nameof(input));
-        return address;
-    }
+    private static readonly ServerEndpoint Endpoint = new("Plex ", "请填写 Plex 服务器地址", CreateAddress);
 
-    public static bool TryNormalize(string input, out Uri address, out string error)
-    {
-        address = null!;
-        error = "";
-        var text = (input ?? "").Trim();
-        if (text.Length == 0) { error = "请填写 Plex 服务器地址"; return false; }
-        if (!text.Contains("://", StringComparison.Ordinal)) text = "http://" + text;
-        if (!Uri.TryCreate(text, UriKind.Absolute, out var parsed) || string.IsNullOrEmpty(parsed.Host))
-        { error = "Plex 服务器地址格式不正确"; return false; }
-        if (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps)
-        { error = "服务器地址只支持 http 或 https"; return false; }
-        if (parsed.UserInfo.Length != 0)
-        { error = "请在账户输入框填写凭据，不要写在服务器地址中"; return false; }
+    public static Uri Normalize(string input) => Endpoint.Normalize(input);
 
+    public static bool TryNormalize(string input, out Uri address, out string error) =>
+        Endpoint.TryNormalize(input, out address, out error);
+
+    private static Uri CreateAddress(Uri parsed)
+    {
         // Read port presence from the original authority: Uri.Authority drops an explicit HTTP :80.
         // Uri still validates the syntax and supplies the numeric port; IPv6 Host already has brackets.
-        var port = HasExplicitPort(text) || parsed.Scheme == Uri.UriSchemeHttps ? parsed.Port : DefaultPort;
+        var port = HasExplicitPort(parsed.OriginalString) || parsed.Scheme == Uri.UriSchemeHttps ? parsed.Port : DefaultPort;
 
         // Pasting the address out of a browser usually brings the Web UI path with it: Plex Web lives
         // under /web, and a user who copies the address bar has /web/index.html on the end of it.
@@ -50,13 +40,7 @@ public static class PlexEndpoint
             parts = parts[..web];
         var path = string.Join('/', parts);
 
-        address = new UriBuilder(parsed.Scheme, parsed.Host, port)
-        {
-            Path = path + "/",
-            Query = "",
-            Fragment = ""
-        }.Uri;
-        return true;
+        return new UriBuilder(parsed.Scheme, parsed.Host, port, path + "/").Uri;
     }
 
     private static bool HasExplicitPort(string text)
@@ -79,18 +63,7 @@ public static class PlexEndpoint
         return (apiBase.Scheme + "://" + authority + apiBase.AbsolutePath).TrimEnd('/');
     }
 
-    public static Uri Api(Uri apiBase, string relativePath)
-    {
-        Validate(apiBase);
-        if (relativePath.StartsWith('/') || relativePath.Contains('\\') || relativePath.Contains('#') ||
-            Uri.TryCreate(relativePath, UriKind.Absolute, out _) ||
-            relativePath.Split('?', 2)[0].Split('/').Any(part => part is "." or ".."))
-            throw new ArgumentException("Plex 接口路径无效", nameof(relativePath));
-        var result = new Uri(apiBase, relativePath);
-        if (!SameOrigin(apiBase, result) || !result.AbsolutePath.StartsWith(apiBase.AbsolutePath, StringComparison.Ordinal))
-            throw new ArgumentException("Plex 接口不能离开当前服务器", nameof(relativePath));
-        return result;
-    }
+    public static Uri Api(Uri apiBase, string relativePath) => Endpoint.Api(apiBase, relativePath);
 
     /// <summary>
     /// Plex's 「special」 endpoints live under <c>/:/</c>, which a relative <see cref="Uri"/> cannot
@@ -123,22 +96,9 @@ public static class PlexEndpoint
         return "/" + path.Trim('/');
     }
 
-    public static string Segment(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value is "." or ".." ||
-            value.IndexOfAny(['/', '\\', '?', '#', '%']) >= 0 || value.Any(char.IsControl))
-            throw new ArgumentException("Plex 条目标识无效", nameof(value));
-        return Uri.EscapeDataString(value);
-    }
+    public static string Segment(string value) => Endpoint.Segment(value);
 
-    internal static void Validate(Uri uri)
-    {
-        if (!uri.IsAbsoluteUri || uri.Scheme is not ("http" or "https") ||
-            uri.UserInfo.Length != 0 || uri.Fragment.Length != 0)
-            throw new ArgumentException("Plex 请求地址无效", nameof(uri));
-    }
+    internal static void Validate(Uri uri) => Endpoint.Validate(uri);
 
-    internal static bool SameOrigin(Uri first, Uri second) =>
-        first.Scheme.Equals(second.Scheme, StringComparison.OrdinalIgnoreCase) &&
-        first.Host.Equals(second.Host, StringComparison.OrdinalIgnoreCase) && first.Port == second.Port;
+    internal static bool SameOrigin(Uri first, Uri second) => ServerEndpoint.SameOrigin(first, second);
 }

@@ -21,6 +21,7 @@
         <Compile Include="$(SignInPageSourcePath)" Link="Production\PageViewModel.cs" />
         <Compile Include="..\..\src\Momoka.Core\Infrastructure\LoadGeneration.cs" Link="Production\LoadGeneration.cs" />
         <!-- Pure input/address functions only. No login, headers, HTTP, vault or persistence source. -->
+        <Compile Include="..\..\src\Momoka.Core\Infrastructure\ServerEndpoint.cs" Link="Production\ServerEndpoint.cs" />
         <Compile Include="..\..\src\Momoka.Core\Emby\EmbySignInIdentity.cs" Link="Production\EmbySignInIdentity.cs" />
         <Compile Include="..\..\src\Momoka.Core\Emby\EmbyServerAddress.cs" Link="Production\EmbyServerAddress.cs" />
         <Compile Include="..\..\src\Momoka.Core\FnNas\FnNasEndpoint.cs" Link="Production\FnNasEndpoint.cs" />
