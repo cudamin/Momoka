@@ -80,7 +80,12 @@ namespace Microsoft.UI.Xaml.Media
 {
     public static class VisualTreeHelper
     {
-        public static Microsoft.UI.Xaml.DependencyObject? GetParent(Microsoft.UI.Xaml.DependencyObject element) => element.VisualParent;
+        public static int ParentReads { get; private set; }
+        public static Microsoft.UI.Xaml.DependencyObject? GetParent(Microsoft.UI.Xaml.DependencyObject element)
+        {
+            ParentReads++;
+            return element.VisualParent;
+        }
     }
     public static class CompositionTarget
     {

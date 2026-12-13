@@ -27,6 +27,8 @@ internal sealed class BrowsePresentation(Frame frame)
 {
     private static readonly AsyncLocal<Task?> ImageGate = new();
     private static readonly ConditionalWeakTable<Frame, BrowsePresentation> Owners = new();
+    // 只用于无等待者时的快路径。任一窗口仍在等首帧，就按原来的 Frame 归属查询。
+    private static int _pendingImageGates;
     private readonly UISettings _systemSettings = new();
     private TaskCompletionSource? _images;
     private NavigationTimingRun? _timing;
@@ -59,6 +61,7 @@ internal sealed class BrowsePresentation(Frame frame)
     /// </summary>
     internal static Task WaitForImagesAsync(DependencyObject owner)
     {
+        if (Volatile.Read(ref _pendingImageGates) == 0) return Task.CompletedTask;
         for (DependencyObject? current = owner; current is not null; current = VisualTreeHelper.GetParent(current))
         {
             var frame = current as Frame ?? (current as Page)?.Frame;
@@ -84,6 +87,7 @@ internal sealed class BrowsePresentation(Frame frame)
         // 离线视图模型夹具和未上树的启动路径没有可提交的帧，不给它们制造永远等不到的门。
         if (frame.XamlRoot is null) return;
         _images = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Interlocked.Increment(ref _pendingImageGates);
         _presentation = presentation;
         _prioritizeFirstFrame = prioritizeFirstFrame;
         _timing = NavigationTiming.Capture();
@@ -254,7 +258,13 @@ internal sealed class BrowsePresentation(Frame frame)
     private void ReleaseImages()
     {
         _timing?.Mark("browse-images-released");
-        _images?.TrySetResult();
+        CompleteImages(_images);
+    }
+
+    private static void CompleteImages(TaskCompletionSource? images)
+    {
+        // 首帧放行和稍后的 Stop 共享同一张门票，只在第一次兑现时扣减。
+        if (images?.TrySetResult() == true) Interlocked.Decrement(ref _pendingImageGates);
     }
 
     /// <summary>换页、导航取消和身份释放都放行旧请求，由调用方自己的取消与访问归属拒绝迟到结果。</summary>
@@ -282,7 +292,7 @@ internal sealed class BrowsePresentation(Frame frame)
         }
         finally
         {
-            images?.TrySetResult();
+            CompleteImages(images);
             if (images is not null && ReferenceEquals(ImageGate.Value, images.Task)) ImageGate.Value = null;
         }
     }

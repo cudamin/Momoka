@@ -15,6 +15,33 @@ internal static class Program
     private static int Main()
     {
         Test("未导航时图片立即放行", () => Assert.True(Gate().IsCompleted));
+        Test("最后一个窗口放行后整墙不逐张沿视觉树查找，旧帧与重复停止不提前放行", () =>
+        {
+            using var first = new Fixture(loaded: true);
+            using var second = new Fixture(loaded: true);
+            first.Begin();
+            first.Attach();
+            CompositionTarget.Render();
+            second.Begin();
+            second.Attach();
+            first.Frame.DispatcherQueue.Drain();
+            first.Stop();
+            first.Stop();
+            var image = new FrameworkElement { VisualParent = second.Page };
+            Assert.False(OwnerGate(image).IsCompleted);
+            CompositionTarget.Render();
+            Assert.False(OwnerGate(image).IsCompleted);
+            second.Frame.DispatcherQueue.Drain();
+            var before = VisualTreeHelper.ParentReads;
+            for (var i = 0; i < 30; i++) Assert.True(OwnerGate(image).IsCompletedSuccessfully);
+            Assert.Equal(before, VisualTreeHelper.ParentReads);
+            second.Begin();
+            Assert.False(OwnerGate(image).IsCompleted);
+            second.Stop();
+            before = VisualTreeHelper.ParentReads;
+            Assert.True(OwnerGate(image).IsCompletedSuccessfully);
+            Assert.Equal(before, VisualTreeHelper.ParentReads);
+        });
         Test("原生回调失去异步上下文时仍取得所属Frame门控", () =>
         {
             using var fixture = new Fixture();
