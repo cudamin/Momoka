@@ -38,6 +38,8 @@ SKILL = ".claude/skills/momoka-verification/SKILL.md"
 WINUI_VALIDATION = ".claude/skills/momoka-verification/references/winui-validation.md"
 RELEASE = ".claude/skills/momoka-release/SKILL.md"
 RELEASE_DETAILS = ".claude/skills/momoka-release/references/release-details.md"
+RUNTIME_PROOF = ".claude/skills/momoka-runtime-proof/SKILL.md"
+CODE_REVIEW = ".claude/skills/momoka-project-code-review/SKILL.md"
 FRONTEND = "docs/前端一致性.md"
 LEDGER = "docs/待交付批次.md"
 MATRIX = "docs/后端能力矩阵.md"
@@ -328,6 +330,12 @@ ROUTES: dict[str, tuple[tuple[str, str], ...]] = {
         (RULE_RELEASE, "发布状态与销账"),
         (POLICY, "每次修改的测试与交付"),
     ),
+    RUNTIME_PROOF: (
+        (RULE_VERIFY, "播放相关改动的验证三档"),
+    ),
+    CODE_REVIEW: (
+        (RULE_COLLAB, "git-与协作"),
+    ),
     RELEASE: (
         (RULE_COLLAB, "git-与协作"),
         (RULE_RELEASE, "无人值守执行"),
@@ -382,6 +390,8 @@ REQUIRED = {
           "`Directory.Build.props` 的发行号与已验版本一致"),
     SKILL: ("../../../docs/待交付批次.md", "instantiate the affected production view",
             "apply its template", "deferred external suites", "working directory"),
+    RUNTIME_PROOF: ("../../../docs/开发与验证.md#实跑取证截图与启动数字",),
+    CODE_REVIEW: ("../../../docs/开发与验证.md#现行规范先读这里", "../../../docs/架构总览.md"),
     RELEASE: ("when asked to run 日常维护", "references/release-details.md#triage-application-logs",
               "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=0", "GH_PROMPT_DISABLED=1"),
     RELEASE_DETAILS: ("../../../../PROGRESS.md", "../../../../docs/待交付批次.md",

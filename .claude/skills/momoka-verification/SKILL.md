@@ -25,57 +25,32 @@ For each changed behavior in the target tree, report the observed result and lin
 
 Check the actual shortcut target and working directory against this worktree’s published output. Match the target commit and working-tree differences to the artifacts. Follow [Git and worktrees](../../../docs/rules/协作与文档.md#git-与协作) for merge and cleanup, and [release and ledger closure](../../../docs/rules/发布与依赖.md#发布状态与销账) for upload and closure decisions.
 
-For a local desktop preview without playback-related changes, use the `-DesktopPreview` entry in
-[the current commands](../../../docs/开发与验证.md#现行规范先读这里), for example
-`tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 媒体库悬停`. Its default executable is
-`artifacts/desktop-preview/publish/win-x64/Momoka.exe`, separate from the complete publish directory.
-It permits missing `libmpv-2.dll`; any copy actually included still needs approved size/hash checks.
-It implies `-NoArchive`; `-Store`, `-Msix`, `-Sign`, `-CertPath`, `-CertPassword`, `-Timestamp` and
-`-SkipPublish` are forbidden in this mode. All other resources, licenses and dependencies still
-require verification. The output contains `desktop-preview.json`; default complete verification
-rejects that marker. Read the shortcut target and working directory against this preview directory. Record this as a
-local UI preview, not complete gate 3 or playback verification, and do not use it for installers or
-external distribution. The complete publish path still requires the original approved payload under
-[验证与交付](../../../docs/rules/验证与交付.md#四道闸门与日常交付). The same section defines what counts as playback-related
-and forbids pointing the main `Momoka.lnk` at a preview without `libmpv-2.dll`.
+The `-DesktopPreview` entry is a local UI preview only: it is not complete gate 3 or playback
+verification, cannot feed installers or external distribution, and any copy that actually includes
+`libmpv-2.dll` still needs approved size/hash checks. Its command, output directory, forbidden flag
+combinations, marker file and shortcut naming rules belong to
+[the current commands](../../../docs/开发与验证.md#现行规范先读这里) and
+[验证与交付](../../../docs/rules/验证与交付.md#四道闸门与日常交付); read them there instead of duplicating the argument list.
 
 ## Before accepting a result
 
 ### Waiting for an occupied resource
 
-Use a read-only probe to identify the owning process and executable path. Release the probe's handle before the real operation acquires its own lock. Follow the [waiting policy](../../../docs/rules/验证与交付.md#资源占用与等待) for time limits, retries and reporting.
+Use a read-only probe to identify the owning process and executable path, then release the probe's handle before the real operation acquires its own lock. Follow the [waiting policy](../../../docs/rules/验证与交付.md#资源占用与等待) for time limits, retries and reporting.
 
 ### Shipped runtime approval
 
-`tools/verify-publish.ps1` delegates complete mpv-ui/native/license approval to
-`verify-mpv-payload.ps1`; the repo-fixed approved-payload manifest is not rebuilt from the tested
-DLLs. Dependency approval is separate from publish deps: selected pinned restore/package content and
-current project outputs constrain DLL bytes and relative paths. SDK download/runtimepack records lack
-content digests, so the Windows SDK identity/hash/asset mapping is explicitly pinned in
-`assets/mpv-runtime/approved-runtimepack.json`; self-contained .NET uses its separate
-`assets/mpv-runtime/approved-dotnet-runtimepack.json`. Select the exact package, never a catch-all
-pin or mutable cache metadata. The .NET inventory was reviewed from the independently downloaded
-official package RuntimeList.xml, not generated from tested deps. DLLs and executables both require
-exact locations/bytes and every approved dependency must be present. Framework-dependent output
-must not silently admit the self-contained .NET runtimepack. Official
-SDK NuGet content hashing/local signed-archive integrity remains offline; no signer-chain network
-check is implied. A complete synthetic non-PE fixture tests this same verifier without proving that
-real libmpv was supplied or a complete publish/native run passed. A complete publish or native check
-missing required native stays red; the scoped desktop-preview mode above verifies only its declared
-UI payload and cannot satisfy those checks. When approved native is supplied, re-run its actual
-affected checks and record the changed environment.
-Changing an approved package or binary is a separate reviewed change, not automatic snapshot refresh.
+`tools/verify-publish.ps1` delegates complete mpv-ui/native/license approval to `verify-mpv-payload.ps1` against the repo-fixed approved-payload manifest, never a snapshot rebuilt from the tested DLLs. The exact manifest inputs, pinned dependency/runtimepack files and regression entries are enforced in [批准载荷核验（R-067）](../../../docs/开发与验证.md#批准载荷核验r-067); read that section instead of restating the file list here. Two evidence boundaries stay here: a complete synthetic non-PE fixture proves only the verifier path, not that real libmpv was supplied or a full publish/native run passed; and changing an approved package or binary is a separate reviewed change, not an automatic snapshot refresh.
 
 
 - Confirm tested files and output belong to the current working tree. `--no-build` needs a successful build of the current test code and Core; `-c Release` alone can select stale output. Publishing the Shell does not refresh the test assembly.
 - Report observed counts, failures and skips separately. Missing fixtures, unavailable input and known old failures are not passes.
-- The Core test runner assigns each executed case exactly one outcome: passed, failed, or skipped. A runtime `Skip` suppresses its pass; an exception after `Skip` still fails. Repeated skip reasons within a case count once. Pre-registration skips also appear in the total. Optional skips preserve exit code 0 but never satisfy a required check. `TestHarnessTests` exercises the real runner in isolated test child processes.
-- A `--probe-shell --probe-section` run covers the selected areas. Report the executed and skipped areas from `shell-probe-scope.txt`. When comparing an archive, use `summary.json` to verify the first run’s executable, host exit code and screen. An archive without the original run receipt supports diagnosis only. The comparison and baseline commands are in [the development guide](../../../docs/开发与验证.md#现行规范先读这里).
-- An isolated worktree's publish is not delivery to the desktop shortcut. Check the actual target as required by CLAUDE.md.
+- The Core runner gives each executed case one outcome: passed, failed, or skipped. A skip suppresses its pass, and an exception after `Skip` still fails; optional skips keep exit code 0 but never satisfy a required check. Report the actual total and per-case outcomes, not only the exit code.
+- A `--probe-shell --probe-section` run covers only the selected areas. Report the executed and skipped areas from `shell-probe-scope.txt`. An archive without the original run receipt supports diagnosis only. Commands and baseline syntax are in [the development guide](../../../docs/开发与验证.md#现行规范先读这里).
 - The local cursor, motion and composition probes select the integrated pipeline. They do not validate the standalone window, uosc, standalone switching or the external mpv backend.
-- Self-check uses copied settings and an isolated run directory, but can still sign in and read the real server. It is not an offline probe. Never inspect or print real tokens to validate redaction; use placeholders. `tools/check-report-credentials.py` must report zero findings for the generated report and for `PROGRESS.md` / `docs/archive/` evidence. A zero count proves only the scanner's patterns, not that an unknown credential shape is absent. `SelfCheckRun.Create` saves the isolated screenshot directory and non-maximized preference into the run copy; `ShellServices` reapplies the same policy on a strict reload. The production settings and backup stay untouched. A stalled/failing copy is not a fresh account. `selfcheck-output-isolation-fixture` uses fake configuration and the real copy/read/output code without launching the app; its user-level mutex must not overlap another self-check or full Core run.
+- Self-check uses copied settings and an isolated run directory, but can still sign in and read the real server. It is not an offline probe. Never inspect or print real tokens to validate redaction; use placeholders. `tools/check-report-credentials.py` must report zero findings for the generated report and for `PROGRESS.md` / `docs/archive/` evidence. A zero count proves only the scanner's patterns, not that an unknown credential shape is absent. The settings copy and output isolation are covered by their own fixture without launching the app; its user-level mutex must not overlap another self-check or full Core run. Never edit and restore the real settings file as a workaround.
 - Upstream and library behavior is judged from source: the file, condition and branch actually read, not documentation, issues, screenshots or memory. A replica passes when the same input yields the same behavior; differences are recorded as intentional or as defects. When source cannot be obtained, mark the conclusion unverified instead of presenting a guess as fact.
-- Before testing a rule, confirm the chosen probe executes it. In particular, `BeginMotionProbe` has stopped the player ticker; rules inside `OnTick` cannot be inferred from an unmodified motion run that does not tick. If temporary instrumentation is needed, separate its evidence from tests of the final uninstrumented build, and remove it before delivery.
+- Before testing a rule, confirm the chosen probe executes it. A motion probe that has stopped the player ticker cannot be used to infer rules inside `OnTick`. If temporary instrumentation is needed, separate its evidence from tests of the final uninstrumented build, and remove it before delivery.
 - Helpers under ignored `work/` are local experiments, not clean-checkout prerequisites. Verify their existence and read them before reuse. Mouse probes on the live desktop must verify that their target is this process's window (or the intended desktop) before injecting input; a window covering the target can otherwise receive the click.
 
 ## Comparing self-check reports
@@ -127,12 +102,12 @@ Keep one checked UI workflow per run and release it with `winapp ui yield`; do n
 
 ## Screenshots — what property checks cannot see
 
-Correct properties do not prove correct pixels. A clipped poster or blank background can pass geometry checks; pair relevant assertions with actual screen evidence.
+Correct properties do not prove correct pixels. A clipped poster or blank background can pass geometry checks; pair relevant assertions with actual screen evidence. Capture and launch commands, executable defaults, flag interactions and the settings-window title limitation belong to [本机工具与故障排查](../../../docs/开发与验证.md#本机工具与故障排查) and [命令行开关](../../../docs/开发与验证.md#命令行开关); read them there. Use the Windows primary display and confirm the actual screen in this run’s log.
 
-- `tools/shot.ps1` can launch, capture and close the main window; its default executable is this tree's `artifacts/publish/win-x64/Momoka.exe`, and `-Exe` selects an explicit executable. `-Attach` resolves no executable path. Its `-WindowTitle` selector requires an exact, nonempty native title. `SettingsWindow` currently sets `Title = string.Empty`, so `-WindowTitle 设置` cannot find it, and passing an empty title just selects the main-window path. For settings, use the available official Computer Use capability to identify the owning application and the settings window by its actual content before capturing it; do not substitute a guessed title or the main window. If no reliable window capture is available, report the screenshot gap. Use the Windows primary display for screen capture. Pass `--screen=-2` when launching the Shell and confirm the actual screen in this run’s log.
+- For settings, identify the owning application and the settings window by its actual content before capturing it; do not substitute a guessed title or the main window. If no reliable window capture is available, report the screenshot gap.
 - An ignored resize helper may support chosen window dimensions, but must be inspected before reuse; do not assume a previous session's scratch file exists.
 - `--dump-ui` writes the final page's PNG and visual tree in the isolated run's log directory. It does not composite Mica; use a real screen capture for colors and `shot.ps1` for per-page photography.
-- Color changes cover every live theme; spacing/type changes cover the affected page and relevant window sizes. Read the live list from `UiThemes.cs`, not an old screenshot list.
+- Color changes cover every live theme; spacing/type changes cover the affected page and relevant window sizes. Read the live list from the current theme source, not an old screenshot list.
 - “有没有箭头” needs cursor evidence: `tools/cursor-watch.ps1` records `GetCursorInfo` and draws the visible cursor into a capture. It does not change foreground, z-order or pointer position. `shot.ps1` raises a window, which can change which input queue owns the cursor, so the tools are not interchangeable.
 - Match the sampling time shown on each cursor capture to a successful `GetCursorInfo` sample in the console log; the filename uses the scheduled capture time, which can differ. The current [cursor-watch.ps1](../../../tools/cursor-watch.ps1) capture branch can label a failed sample “屏幕上没有光标” even though the log says “问不出 GetCursorInfo”; neither the image label nor exit code 0 proves a valid observation. If the matching sample is missing or failed, preserve the log and image and report missing coverage for that observation. To establish automatic hiding, require successful observations of the cursor first visible and then hidden; an already-hidden starting state does not prove that transition.
 - Read-only UI Automation can inspect without moving the pointer. In templates, locate the owning item then its local handle; the source scanner skips templates and cannot prove runtime addressability. Interacting verbs remain subject to playback authorization.
@@ -159,33 +134,14 @@ These are acceptance scenarios, not a claim that every transition already has an
 
 ## Current probe lifetimes and layout readings
 
-A directly mounted SettingsPage needs a fresh activity ticket, VM activation and the real motion
-preference subscription; Attach/Reload alone is not a page visit. HomeOrder uses the same visit entry.
-After ReleaseHosted, reenter with a new ticket rather than reviving an old observer. The FnNas library
-probe removes only its own Frame in finally so later root-child assertions retain their meaning.
-AniBT candidates are previewable, not immediately submit-ready; execute and cancel the actual read-only
-preview before testing the second-stage confirmation. Keep placeholder writes explicitly rejected.
+Probe fixture lifetimes, view lists, label counts and layout constants are current source facts. Read them from the probe implementations and this run’s report instead of copying a snapshot here; an old prose list is not coverage. A current self-check keeps the established check names and baseline, and its diagnostic repairs do not change product UX or grant a baseline exception. The source-linked and malformed-reading fixtures do not substitute for final executable runtime evidence.
 
-A current self-check still uses the established check names/baseline, but validates the seven Emby
-views in `LibraryDisplayCatalog.EmbyViews`; the two Jellyfin views belong to their dedicated library probe.
-It also validates actual live layout MinItemHeight and independently captured selected-field text
-height. HDR optional-number labels are exact four/five according to mode. The episode surface uses
-the current card-border resource, not a retired mandatory outline. These diagnostic repairs do not
-change product UX or grant a baseline exception. The source-linked/malformed-reading fixtures do not
-substitute for final executable runtime evidence.
-
-Visible UI probes are interactive tools, not hidden helpers. Verify an actual HWND and enough screen
-space before relying on pixels. The motion probe's direct-fullscreen stage waits for its existing
-window transaction, animation and composition handover; it retains identity and geometry assertions.
-A timeout, failure, missing screenshot or crashing final process remains a failed runtime result.
+Visible UI probes are interactive tools, not hidden helpers. Verify an actual HWND and enough screen space before relying on pixels. A timeout, failure, missing screenshot or crashing final process remains a failed runtime result.
 
 ## Tool changes
 
-`tools/check-doc-commands.ps1` parses complete fenced `powershell`/`pwsh` examples with the PowerShell parser, reporting file, line and error id without executing or echoing command text. It participates in gate 1. Syntax success cannot establish paths, prerequisite tools or runtime behavior; incomplete illustrative fragments must be labeled `powershell-example` and explained in prose.
+`tools/check-doc-commands.ps1` parses fenced command examples without executing or echoing them; syntax success cannot establish paths, prerequisites or runtime behavior. Incomplete illustrative fragments must be labeled `powershell-example` and explained in prose. Tool parameters, encoding rules and smoke/regression entry points belong to [开发与验证](../../../docs/开发与验证.md#现行规范先读这里) and [自检与冒烟](../../../docs/开发与验证.md#自检与冒烟); read them there instead of restating the scripts here.
 
-A verification-tool edit needs tests of its affected success and failure paths as well as the applicable gates. `tools/check-scripts.ps1` checks PowerShell encoding/line endings/syntax, not runtime correctness. `smoke.ps1` checks process survival, not pages, login or playback. It returns nonzero for early exit (including child code 0), launch failure or unreadable new logs, and preserves a nonzero child exit code. It does not stop the launched process by default; `-StopAfterCheck` is an explicit opt-in to clean up only that retained process handle, not permission to kill an existing user instance. `tools/test-smoke.ps1` compiles a disposable local .NET 10 console helper with fake `LOCALAPPDATA`, exercises those success/failure paths, and cleans up only its own helper receipts. It never launches Momoka or reads production logs. Keep command help and messages consistent with the current policy.
+A verification-tool edit needs tests of its affected success and failure paths as well as the applicable gates. Encoding/line-ending/syntax checks do not prove runtime correctness; a smoke run proves only process survival, not pages, login or playback; a disposable helper never launches the app or reads production logs. Keep help and messages consistent with current policy.
 
-
-Report completion is a distinct result boundary. `ShellSelfCheck.CompleteReport` publishes exit code 0 only after the final writer returns successfully and the check failure count is zero; the scheduled callback still closes through `FinishAsync`. `ProbeFinalization` executes report/scope attempts and disposal without allowing one IO exception to short-circuit the other report or application exit. The subtitle and Shell probes use `SubtitleProbeReport` / `ShellProbeReport` for their real Record/Case and final paths. A recovered final write must retain an earlier failure, not turn it green.
-
-`Momoka.ProbeFinalizationTests` compile-links those actual implementations and extracts the real self-check final callback and probe entry/Record/Case delegates at build time. It fails if source boundaries are missing/ambiguous; only UI readings/endpoints are substitutes. Its writer/real-lock success and failure results verify the production finalization code, not a real WinUI run or HWND destruction. The official comparator may be run separately with `-Log` and an isolated fixture baseline against this run's generated reports; do not run its default saved-account application path or modify the repository baseline. Commands and count/coverage boundaries are in `docs/开发与验证.md` and the project's README.
+Report completion is a distinct result boundary: exit code 0 is valid only after the final writer succeeds and the check failure count is zero, and a recovered final write must retain an earlier failure rather than turn it green. Source-boundary tests prove the production finalization path, not a real WinUI run or HWND destruction. The official comparator may be run separately with `-Log` and an isolated fixture baseline; do not run its default saved-account application path or modify the repository baseline. Commands and count/coverage boundaries are in [docs/开发与验证.md](../../../docs/开发与验证.md) and the project's README.
