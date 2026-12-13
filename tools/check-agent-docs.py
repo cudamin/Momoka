@@ -398,6 +398,16 @@ def self_test() -> int:
                 or not any("不存在" in failure for failure in inventory_failures):
             print("自测失败：XAML 清单重复和失效项未被发现")
             return 1
+        (views / "Extra.xaml").write_text("<Grid />\n", encoding="utf-8")
+        frontend.write_text(
+            "### 9.1 XAML 清单\n\n| 家族 | 全部 XAML 名称 |\n| --- | --- |\n"
+            "| 样例 | `AlphaBar` |\n\n### 9.2 没有独立 XAML 的可见表面\n",
+            encoding="utf-8",
+        )
+        inventory_failures, _ = check_frontend_xaml_inventory(root)
+        if not any("漏登记" in failure and "Extra.xaml" in failure for failure in inventory_failures):
+            print("自测失败：实际 XAML 漏登记未被发现")
+            return 1
 
         features = skill / "features"
         features.mkdir()
@@ -487,7 +497,7 @@ def self_test() -> int:
         if index_failures:
             print("自测失败：主文件已索引参考文档仍被误报")
             return 1
-    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/失效都会失败。")
+    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/漏项/失效都会失败。")
     return 0
 
 
