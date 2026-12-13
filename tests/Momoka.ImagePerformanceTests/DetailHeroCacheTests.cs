@@ -10,6 +10,37 @@ internal static class DetailHeroCacheTests
 {
     internal static void Register()
     {
+        Test("实际WinRT：轮播与详情缩放像素一致，仅整宽扩边，仅详情记录头图阶段", async () =>
+        {
+            using var timing = new BrowseTimingCapture();
+            var png = ImageData.Png(160, 80);
+            var hero = await HeroPictureLoader.DecodePixelsAsync(png, 80, default);
+            var store = await BannerPictureLoader.DecodePixelsAsync(png, 80, false, default);
+            var wide = await BannerPictureLoader.DecodePixelsAsync(png, 80, true, default);
+            Assert.Equal((80, 40), (hero!.Width, hero.Height));
+            Assert.Equal((80, 40), (store!.Width, store.Height));
+            Assert.True(store.Pixels.SequenceEqual(hero.Pixels));
+            var expected = CarouselBackdrop.ExtendLeft(hero.Pixels, 80, 40);
+            Assert.Equal((92, 40), (wide!.Width, wide.Height));
+            Assert.True(wide.Pixels.SequenceEqual(expected.Pixels));
+            timing.RequireSpan("hero-stream", png.Length);
+            timing.RequireSpan("hero-decode", 80 * 40);
+            timing.RequireSpan("hero-pixels", 80 * 40 * 4);
+        });
+        Test("实际WinRT：轮播不放大小图，空图退空，非空取消和坏图不吞错", async () =>
+        {
+            var png = ImageData.Png(32, 16);
+            var original = await BannerPictureLoader.DecodePixelsAsync(png, 80, false, default);
+            Assert.Equal((32, 16), (original!.Width, original.Height));
+            var cancelled = new CancellationToken(true);
+            foreach (var extend in new[] { false, true })
+            {
+                Assert.Null(await BannerPictureLoader.DecodePixelsAsync([], 80, extend, cancelled));
+                await Cancelled(BannerPictureLoader.DecodePixelsAsync(png, 80, extend, cancelled));
+                var error = await Failure(BannerPictureLoader.DecodePixelsAsync([1, 2], 80, extend, default));
+                Assert.True(error is not null and not OperationCanceledException);
+            }
+        });
         Test("详情背景缓存：相同半径的盒式与真高斯隔离且清除旧票双模式均拒绝", async () =>
         {
             await using var fixture = new StoreFixture();

@@ -235,7 +235,8 @@ internal static class HomeCarouselLayoutTests
             Assert.Contains("DecodePixelsAsync(bytes, PictureWidth, extendLeft, cts.Token)", slide);
 
             var loader = Source("Momoka.Shell/Media/BannerPictureLoader.cs");
-            Assert.Contains("if (!extendLeft) return new HeroPictureLoader.HeroPixels(pixels, width, height);", loader);
+            Assert.Contains("if (original is null || !extendLeft) return original;", loader);
+            Assert.Contains("CarouselBackdrop.ExtendLeft(", loader);
 
             var cache = Source("Momoka.Shell/Media/BannerBackdropCache.cs");
             Assert.Contains("int requestedWidth, bool extendLeft = true", cache);
