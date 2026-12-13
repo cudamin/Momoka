@@ -357,6 +357,81 @@ internal static class DanmakuTests
             Assert.Null(DandanPlayMatching.UniqueMatch(item, [arc]));
         });
 
+        Test("弹幕：作品标题的季集和零季标记不被篇章匹配剥掉", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "山川纪行",
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 1
+            };
+            foreach (var title in new[]
+            {
+                "山川纪行S02E15",
+                "山川纪行 S02E15山间篇",
+                "山川纪行S02",
+                "山川纪行 S02山间篇",
+                "山川纪行S00",
+                "山川纪行（S00）",
+                "山川纪行 (Series 0)",
+                "山川纪行 第0季",
+                "山川纪行（第00季）"
+            })
+            {
+                var candidate = new DandanPlayEpisode(15, title, "S01E15");
+                Assert.Null(DandanPlayMatching.UniqueMatch(item, [candidate], requireExplicitNumber: true));
+                Assert.Null(DandanPlayMatching.UniqueTmdbMatch(item, [candidate], requireExplicitNumber: true));
+                Assert.Equal(0, DanmakuMatchRules.ConfirmCandidates(item, [candidate], null, null, null).Rows.Count);
+            }
+
+            var continuousEpisode = new DandanPlayEpisode(55, "山川纪行 山间篇", "S7 山川纪行 Episode 15");
+            Assert.Equal(continuousEpisode,
+                DandanPlayMatching.UniqueMatch(item, [continuousEpisode], requireExplicitNumber: true));
+            Assert.Equal(continuousEpisode,
+                DanmakuMatchRules.ConfirmCandidates(item, [continuousEpisode], null, null, null).Rows.Single());
+        });
+
+        Test("弹幕：紧邻汉字的季号完整保留片名并支持同季匹配", () =>
+        {
+            Assert.True(DandanPlayMatching.TrySplitSeason("山川纪行S02", out var baseTitle, out var season));
+            Assert.Equal("山川纪行", baseTitle);
+            Assert.Equal(2, season);
+
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "山川纪行",
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 2
+            };
+            var candidate = new DandanPlayEpisode(22001, "山川纪行S02", "S02E15");
+            Assert.Equal(candidate, DandanPlayMatching.UniqueMatch(item, [candidate], requireExplicitNumber: true));
+            Assert.True(DanmakuMatchRules.SameWork(item, candidate, null));
+        });
+
+        Test("弹幕：官方标题匹配的续季正式名不能绕过季集候选守卫", () =>
+        {
+            var item = new EmbyItem
+            {
+                Type = EmbyItemType.Episode,
+                SeriesName = "原系列名",
+                Name = "第15集",
+                IndexNumber = 15,
+                ParentIndexNumber = 2
+            };
+            foreach (var title in new[] { "山间篇（S00）", "山间篇（S03E15）" })
+            {
+                var invalid = new DandanPlayEpisode(22002, title, "S02E15");
+                Assert.Null(DandanPlayMatching.UniqueMatch(item, [invalid], seasonTitle: "山间篇"), title);
+            }
+
+            var valid = new DandanPlayEpisode(22003, "山间篇", "S02E15");
+            Assert.Equal(valid, DandanPlayMatching.UniqueMatch(item, [valid], seasonTitle: "山间篇"));
+        });
+
         Test("弹幕：续季标记识别中文、英文与序数写法", () =>
         {
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 第二季"));
@@ -367,6 +442,8 @@ internal static class DanmakuTests
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 (Season 2)"));
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品 [S2]"));
             Assert.Equal(2, DandanPlayMatching.SeasonNumber("测试作品（S2）"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("山川纪行S02"));
+            Assert.Equal(2, DandanPlayMatching.SeasonNumber("山川纪行S02山间篇"));
             Assert.Equal(12, DandanPlayMatching.SeasonNumber("测试作品 第十二季"));
             Assert.Equal(20, DandanPlayMatching.SeasonNumber("测试作品 第二十季"));
             Assert.Null(DandanPlayMatching.SeasonNumber("测试作品"));

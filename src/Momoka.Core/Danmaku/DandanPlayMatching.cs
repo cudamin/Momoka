@@ -25,11 +25,19 @@ public static class DandanPlayMatching
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex EnglishSeason = new(
-        @"(?:^|[\s\-_:：·(（\[【])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[\s\-_:：·)）\]】])",
+        @"(?<![A-Za-z0-9])(?:Season|Series|S)\s*([0-9]{1,2})(?=$|[^A-Za-z0-9])",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex TrailingYear = new(@"\s*[\(（\[【]\s*(?:19|20)\d{2}\s*[\)）\]】]\s*$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExplicitSeasonEpisode = new(
+        @"(?:^|[^A-Za-z0-9])S\s*\d{1,2}\s*E\s*\d{1,6}(?=$|[^A-Za-z0-9])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ExplicitZeroSeason = new(
+        @"(?:^|[^A-Za-z0-9])(?:S|Season|Series)\s*0+(?=$|[^A-Za-z0-9])|第\s*(?:0+|零+)\s*[季期部]",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex[] SeasonPatterns = [OrdinalSeason, ChineseSeason, EnglishSeason];
 
@@ -71,7 +79,8 @@ public static class DandanPlayMatching
         var season = item.ParentIndexNumber!.Value;
         var title = DanmakuMatchRules.MatchTitle(item, seriesTitle);
         if (SeasonNumber(title) is { } titledSeason && titledSeason != season) return null;
-        var episodes = candidates.Where(candidate => DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
+        var episodes = candidates.Where(candidate => !HasInvalidSeasonMarker(candidate.AnimeTitle)
+            && DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
         // 续作换名：季条目的正式片名就是作品名（「圣诞服女郎」= 第 2 季），候选不必写「第 N 季」。
         return UniqueSeasonWork(episodes, season, seasonTitle, title)
             ?? Unique(episodes.Where(candidate => SeasonAgrees(candidate, season)));
@@ -158,7 +167,8 @@ public static class DandanPlayMatching
         var season = item.ParentIndexNumber ?? 0;
         if (season < 1 || item.IndexNumber is not > 0) return null;
         // 续作换名时片名搜索只搜得到上一季的作品名，季条目名才是这一季的作品名。
-        var episodes = candidates.Where(candidate => DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
+        var episodes = candidates.Where(candidate => !HasInvalidSeasonMarker(candidate.AnimeTitle)
+            && DanmakuMatchRules.Accepts(item, candidate, requireExplicitNumber));
         if (UniqueSeasonWork(episodes, season, seasonTitle, title) is { } bySeasonName) return bySeasonName;
         // 一套 SeriesName 经常覆盖多季；相同标题的 S02E06 不能悄悄挂到第一季第六集。
         var seasonOfSeries = SeasonNumber(title);
@@ -181,12 +191,17 @@ public static class DandanPlayMatching
     private static bool SameWorkArc(DandanPlayEpisode candidate, string normalizedSeriesTitle, int episode)
     {
         if (DanmakuMatchRules.ExplicitEpisodeNumber(candidate.EpisodeTitle) != episode) return false;
-        if (candidate.AnimeTitle.Contains('季')
+        if (HasInvalidSeasonMarker(candidate.AnimeTitle) || SeasonNumber(candidate.AnimeTitle) is not null
+            || candidate.AnimeTitle.Contains('季')
             || candidate.AnimeTitle.Contains("Season", StringComparison.OrdinalIgnoreCase)) return false;
         var work = Normalize(DanmakuMatchRules.WorkTitle(candidate.AnimeTitle));
         return work.Length > normalizedSeriesTitle.Length
             && work.StartsWith(normalizedSeriesTitle, StringComparison.Ordinal);
     }
+    internal static bool HasInvalidSeasonMarker(string? title) =>
+        !string.IsNullOrWhiteSpace(title)
+        && (ExplicitSeasonEpisode.IsMatch(title) || ExplicitZeroSeason.IsMatch(title));
+
 
     /// <summary>标题里明确写出的季号；没有季标记时返回 null，不把「没有」当成第一季。</summary>
     public static int? SeasonNumber(string? title) =>

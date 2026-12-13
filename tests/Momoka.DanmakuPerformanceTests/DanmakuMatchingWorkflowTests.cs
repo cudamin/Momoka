@@ -120,7 +120,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
     {
         void CheckCatalog(string work, int season, int index, string catalogTitle, string episodeTitle,
             bool emptyFilteredResult, bool matched, HttpStatusCode? catalogStatus = null, bool hasTmdb = true) =>
-            Test($"DM-019 弹弹play 全剧目录中的明确季集：{work} S{season}E{index}", () => Run(async (vm, transport) =>
+            Test($"DM-019 弹弹play 全剧目录中的明确季集：{work} S{season}E{index} / {catalogTitle}", () => Run(async (vm, transport) =>
             {
                 vm.Settings.Danmaku.Source = DanmakuSourceMode.DandanPlay;
                 transport.TmdbCatalogStatus = catalogStatus;
@@ -186,6 +186,26 @@ internal static partial class DanmakuAutoMatchOwnershipTests
             catalogStatus: HttpStatusCode.TooManyRequests);
         CheckCatalog("山川漫游", 1, 15, "山川漫游", "EP15 远行", emptyFilteredResult: true, matched: true, hasTmdb: false);
         CheckCatalog("城市音乐会", 1, 15, "另一部音乐会", "EP15 夜场", emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("药屋少女的呢喃", 1, 55, "药屋少女的呢喃 续篇", "S7 Maomao Episode 55",
+            emptyFilteredResult: true, matched: true, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S02E15", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行 S02E15山间篇", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行（S02E15）", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S02山间篇", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行S00", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+        CheckCatalog("山川纪行", 1, 15, "山川纪行（S00）", "S01E15",
+            emptyFilteredResult: true, matched: false, hasTmdb: false);
+
+        CheckCatalog("山川纪行", 2, 15, "山川纪行S02", "S02E15",
+            emptyFilteredResult: false, matched: true, hasTmdb: false);
+        foreach (var suffix in new[] { "S2", "Series 2", "第二部", "第 2 期", "山间篇", "S02E15", "S00", "Series 0" })
+            CheckCatalog("山川纪行", 1, 15, $"山川纪行 {suffix}", "第15集",
+                emptyFilteredResult: true, matched: suffix == "山间篇", hasTmdb: false);
 
         Test("DM-019 danmu_api 自动匹配失败时提示可手动搜索", () => Run(async (vm, transport) =>
         {

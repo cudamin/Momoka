@@ -123,6 +123,8 @@ public static class DanmakuMatchRules
     public static bool SameWork(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear,
         string? seriesTitle = null, string? seasonTitle = null)
     {
+        if (item.Type == EmbyItemType.Episode && DandanPlayMatching.HasInvalidSeasonMarker(candidate.AnimeTitle))
+            return false;
         var season = item.ParentIndexNumber ?? 0;
         var sequel = item.Type == EmbyItemType.Episode && season > 1;
         // 日期只作年份证据。剧集不能早于剧首播，也不可能在所播单集之后才首播。
@@ -216,6 +218,7 @@ public static class DanmakuMatchRules
 
     private static bool SameWorkArc(EmbyItem item, DandanPlayEpisode candidate, int? seriesYear, string? seriesTitle)
     {
+        if (DandanPlayMatching.HasInvalidSeasonMarker(candidate.AnimeTitle)) return false;
         var airingYear = item.ProductionYear is > 0 ? item.ProductionYear : item.PremiereDate?.Year;
         if (CandidateYear(candidate) is { } year)
         {
