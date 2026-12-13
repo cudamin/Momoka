@@ -12,6 +12,7 @@ public static class ShellProbeSections
     public const string Shaders = "shaders";
     public const string Svp = "svp";
     public const string Library = "library";
+    public const string LibraryControls = "library-controls";
     public const string LibraryPaging = "library-paging";
     public const string DetailCards = "detail-cards";
     public const string Person = "person";
@@ -32,6 +33,7 @@ public static class ShellProbeSections
     public const string JellyfinLatest = "jellyfin-latest";
     public const string JellyfinUpload = "jellyfin-upload";
     public const string Music = "music";
+    public const string MusicControls = "music-controls";
     public const string MusicLayout = "music-layout";
     public const string Motion = "motion";
     public const string FnNasSubtitles = "fnnas-subtitles";
@@ -40,8 +42,23 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, Shortcuts, Shaders, Svp, Library, LibraryPaging, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicLayout, Motion, FnNasSubtitles,
+        Shell, Settings, Shortcuts, Shaders, Svp, Library, LibraryControls, LibraryPaging, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicControls, MusicLayout, Motion, FnNasSubtitles,
     ];
+
+    /// <summary>复用原分区的控件用例。需要系统鼠标的用例保留原归属，未选时由报告列出。</summary>
+    public static string? CaseSection(IReadOnlySet<string>? selected, string? section, bool requiresPointer)
+    {
+        if (selected is null || section is null || requiresPointer || selected.Contains(section)) return section;
+        return section switch
+        {
+            Library when selected.Contains(LibraryControls) => LibraryControls,
+            Music when selected.Contains(MusicControls) => MusicControls,
+            _ => section
+        };
+    }
+
+    public static bool AllowsPointer(IReadOnlySet<string>? selected) => selected is null
+        || selected.Contains(Library) || selected.Contains(Music) || selected.Contains(DetailCards);
 
     public static bool IsKnown(string name) =>
         All.Contains(name, StringComparer.OrdinalIgnoreCase)

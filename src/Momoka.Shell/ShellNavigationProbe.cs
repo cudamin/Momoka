@@ -66,10 +66,11 @@ internal sealed partial class ShellNavigationProbe
             }
             // Music also exercises the real navigation shell; the music controls themselves cannot
             // establish directory dispatch or sidebar integration. Keep this under the same selected scope.
-            if (_options.ProbeSections is { Count: 1 } musicOnly && musicOnly.Contains(ShellProbeSections.Music))
+            if (_options.ProbeSections is { Count: 1 } musicOnly
+                && (musicOnly.Contains(ShellProbeSections.Music) || musicOnly.Contains(ShellProbeSections.MusicControls)))
             {
-                await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
-                await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music);
+                await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music, requiresPointer: true);
+                await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
                 await MusicLayoutChecksAsync();
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
@@ -121,8 +122,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: paging);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
-            await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
-            await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music);
+            await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music, requiresPointer: true);
+            await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music, requiresPointer: true);
             await MusicLayoutChecksAsync();
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
@@ -140,7 +141,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
             // 长期无信号：预告网页起播在匿名夹具里等不到（台账多轮记为既有超时）。保留分区单跑入口，
             // 默认全量不再用这一条红掩盖真回归。
-            await CaseAsync("商店预告实帧、轨道菜单与离页关闭", StoreTrailerAsync, 60, section: ShellProbeSections.Library, defaultOff: true);
+            await CaseAsync("商店预告实帧、轨道菜单与离页关闭", StoreTrailerAsync, 60, section: ShellProbeSections.Library, defaultOff: true, requiresPointer: true);
             await CaseAsync("详情预告片：宽窄菜单、错误与隐藏恢复", DetailTrailersAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("飞牛详情：父剧标识、演职人员和更多类似宽窄与空态恢复", FnNasDetailAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("剧页面无封面播放按钮", () => DetailArtworkActionsAsync(EmbyItemType.Series), 30, section: ShellProbeSections.Library);
@@ -394,10 +395,15 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    // 最后一个参数留给「默认全量不跑、按分区单跑才执行」的用例：长期必红或本机环境做不到的检查
+    // defaultOff 留给「默认全量不跑、按分区单跑才执行」的用例：长期必红或本机环境做不到的检查
     // 仍保留代码与分区归属，但不让它每一次全量都用同一条红掩盖真回归（见 ProbeReports.Deferred）。
-    private Task CaseAsync(string name, Func<Task> run, int timeoutSeconds = 12, string? section = null, bool defaultOff = false) =>
-        _report.CaseAsync(name, run, timeoutSeconds, section ?? CaseSections.GetValueOrDefault(run.Method.Name), defaultOff);
+    private Task CaseAsync(string name, Func<Task> run, int timeoutSeconds = 12, string? section = null,
+        bool defaultOff = false, bool requiresPointer = false)
+    {
+        section ??= CaseSections.GetValueOrDefault(run.Method.Name);
+        var selected = ShellProbeSections.CaseSection(_options.ProbeSections, section, requiresPointer);
+        return _report.CaseAsync(name, run, timeoutSeconds, selected, defaultOff);
+    }
 
     // 手动试用只接受显式独立分区：默认全量既不等待人手操作，也不把试用当成自动测试通过。
     private bool SearchPreviewRequested => _options.ProbeSections is { Count: 1 }
@@ -654,6 +660,9 @@ internal sealed partial class ShellNavigationProbe
                 tip.IsOpen = false;
                 popup.IsOpen = false;
             }
+
+        // 不需要系统输入的定向检查只关提示框，仍按相同的弹层遮挡规则验收截图。
+        if (!ShellProbeSections.AllowsPointer(_options.ProbeSections)) return;
 
         // 指针停在卡片上时 ToolTip 会重新弹出；先挪到标题栏空白处，让悬停态退出。
         // 原位置留到截图之后还原，否则这次拍屏会把后续悬停/滚动断言所在的指针状态改掉。
