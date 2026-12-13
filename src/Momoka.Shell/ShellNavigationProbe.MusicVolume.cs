@@ -354,6 +354,7 @@ internal sealed partial class ShellNavigationProbe
 
     private sealed class MusicVolumeBackend : IPlaybackBackend
     {
+        public string? Lyrics { get; init; }
         public MusicVolumeHandle? Handle { get; private set; }
         public string DisplayName => "匿名音乐音量后端";
         public string? Validate() => null;
@@ -363,7 +364,7 @@ internal sealed partial class ShellNavigationProbe
             Require(request.AudioOnly && request.MediaUrl.Host == "a.invalid", "音量探针拒绝真实媒体或视频请求");
             Require(request.PlayerOptions.SingleOrDefault(option => option.Key == "volume-max").Value == "100",
                 "音乐起播参数没有显式限定volume-max=100");
-            Handle = new MusicVolumeHandle(AudioSettings.MusicVolumeMaximum);
+            Handle = new MusicVolumeHandle(AudioSettings.MusicVolumeMaximum) { Lyrics = Lyrics };
             return Task.FromResult<IPlaybackHandle>(Handle);
         }
     }
@@ -385,6 +386,12 @@ internal sealed partial class ShellNavigationProbe
         public event Action<bool>? PauseChanged { add { } remove { } }
         public event Action<PlayerStatus>? StatusChanged;
         public event Action<IReadOnlyList<MpvTrack>>? TracksChanged { add { } remove { } }
+        public string? Lyrics { get; init; }
+        public void PublishPosition(double position)
+        {
+            Status = Status with { Position = position };
+            StatusChanged?.Invoke(Status);
+        }
         public void PublishVolume(double value)
         {
             Status = Status with { Volume = value, VolumeKnown = true };
@@ -423,7 +430,8 @@ internal sealed partial class ShellNavigationProbe
         public Task SetPropertyAsync(string name, object? value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<IReadOnlyList<MpvTrack>> GetTracksAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<MpvTrack>>([]);
         public Task<double?> GetNumberAsync(string name, CancellationToken cancellationToken) => Task.FromResult<double?>(name == "volume" ? Status.Volume : null);
-        public Task<string?> GetTextAsync(string name, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task<string?> GetTextAsync(string name, CancellationToken cancellationToken) =>
+            Task.FromResult(name == "metadata/by-key/Lyrics" ? Lyrics : null);
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

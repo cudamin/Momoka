@@ -59,14 +59,18 @@ internal sealed partial class ShellNavigationProbe
                 await CaseAsync("商店详情左右下渐隐、右沿空隙、首卡避让与首字实屏", StoreDetailBackdropAsync, 90, section: ShellProbeSections.DetailCards);
                 return;
             }
+            if (_options.ProbeSections is { Count: 1 } layoutOnly && layoutOnly.Contains(ShellProbeSections.MusicLayout))
+            {
+                await MusicLayoutChecksAsync();
+                return;
+            }
             // Music also exercises the real navigation shell; the music controls themselves cannot
             // establish directory dispatch or sidebar integration. Keep this under the same selected scope.
             if (_options.ProbeSections is { Count: 1 } musicOnly && musicOnly.Contains(ShellProbeSections.Music))
             {
                 await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
                 await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music);
-                await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section: ShellProbeSections.Music);
-                await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section: ShellProbeSections.Music);
+                await MusicLayoutChecksAsync();
                 await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
                 await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
                 await CaseAsync("侧边栏音乐目录与导航", SidebarAsync, 60, section: ShellProbeSections.Music);
@@ -114,8 +118,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
             await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
             await CaseAsync("音乐播放页百分比、滚轮与滑杆用户流程", MusicPageVolumeAsync, 60, section: ShellProbeSections.Music);
-            await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section: ShellProbeSections.Music);
-            await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section: ShellProbeSections.Music);
+            await MusicLayoutChecksAsync();
             await CaseAsync("音乐墙分页、原生入口与重试", () => MusicPagingAsync(), 120, section: ShellProbeSections.Music);
             await CaseAsync("音乐图片读取、回收与列表量测", MusicArtworkAsync, 120, section: ShellProbeSections.Music);
             await CaseAsync("筛选多选下拉等宽、滚动与单字段全选", FilterValuesAsync, 60, section: ShellProbeSections.Library);

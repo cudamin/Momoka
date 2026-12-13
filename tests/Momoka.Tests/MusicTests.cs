@@ -69,7 +69,7 @@ internal static class MusicTests
             Assert.Equal(-1, queue.Next(automatic: true));
             Assert.Equal(0, queue.Items.Count);
         });
-        Test("音乐播放栏：保留单行布局、轻薄亚克力与原生按钮状态", () =>
+        Test("音乐播放栏：曲目信息在左、切歌连续、停止独立，保留玻璃与原生按钮状态", () =>
         {
             var root = FindRoot();
             var path = Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicPlayerBar.xaml");
@@ -91,20 +91,20 @@ internal static class MusicTests
             Assert.True(surface.Attribute("BorderBrush") is null && surface.Attribute("BorderThickness") is null, "播放栏不应叠加卡片描边");
             Assert.Equal("{ThemeResource EgActionGlassBrush}", (string?)Named("SurfaceGlass").Attribute("Background"));
             var grid = Named("BarGrid");
-            Assert.True(new[] { "Auto", "Auto", "*", "Auto" }.SequenceEqual(grid.Elements()
+            Assert.True(new[] { "Auto", "*", "Auto", "Auto" }.SequenceEqual(grid.Elements()
                 .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions").Elements()
-                .Select(element => (string)element.Attribute("Width")!)), "原布局列宽被改变");
-            Assert.True(new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton" }.SequenceEqual(Named("Transport")
-                .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "主播放按钮顺序被改变");
-            Assert.True(new[] { "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" }.SequenceEqual(Named("Extras")
+                .Select(element => (string)element.Attribute("Width")!)), "曲目信息需要占用剩余宽度");
+            Assert.True(new[] { "PreviousButton", "PauseButton", "NextButton" }.SequenceEqual(Named("Transport")
+                .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "连续切歌区被其他操作打断");
+            Assert.True(new[] { "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton", "StopButton" }.SequenceEqual(Named("Extras")
                 .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "辅助按钮顺序被改变");
-            Assert.Equal("{StaticResource MusicButtonStyle}", (string?)Named("PauseButton").Attribute("Style"));
+            Assert.Equal("{StaticResource MusicPlayButtonStyle}", (string?)Named("PauseButton").Attribute("Style"));
             Assert.Equal("ToggleButton", Named("ShuffleButton").Name.LocalName);
             Assert.Equal("{x:Bind ViewModel.Shuffle, Mode=OneWay}", (string?)Named("ShuffleButton").Attribute("IsChecked"));
-            Assert.False(document.Descendants().Any(element => element.Name.LocalName == "CommandBar"), "本批不应重排命令位置");
-            Assert.Equal("42", (string?)Named("CoverFrame").Attribute("Width"));
-            Assert.Equal("{StaticResource EgSmallArtworkCornerRadius}", (string?)Named("CoverFrame").Attribute("CornerRadius"));
-            Assert.Equal("2", (string?)Named("TrackInfo").Attribute("Grid.Column"));
+            Assert.Equal("48", (string?)Named("CoverFrame").Attribute("Width"));
+            Assert.Equal("{StaticResource EgPickerCornerRadius}", (string?)Named("CoverFrame").Attribute("CornerRadius"));
+            Assert.Equal("1", (string?)Named("TrackInfo").Attribute("Grid.Column"));
+            Assert.Equal("2", (string?)Named("Transport").Attribute("Grid.Column"));
             Assert.Equal("360", (string?)Named("TrackInfo").Attribute("MaxWidth"));
             Assert.Equal("360", (string?)Named("SeekSlider").Attribute("MaxWidth"));
             Assert.Equal("Left", (string?)Named("SeekSlider").Attribute("HorizontalAlignment"));
@@ -117,6 +117,13 @@ internal static class MusicTests
             Assert.Equal("Grid", title.Parent!.Parent!.Name.LocalName);
             var code = File.ReadAllText(Path.ChangeExtension(path, ".xaml.cs"));
             Assert.False(code.Contains("ShuffleButton.Opacity", StringComparison.Ordinal), "随机应使用原生选中状态");
+        });
+        Test("音乐布局检查：单独选择且拒绝与真实起播混用", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "MUSIC-LAYOUT", "--screen=-2"];
+            Infrastructure.StartupArgs.ValidateShellProbe(args);
+            Assert.True(Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!.SetEquals(["music-layout"]));
+            Assert.Throws<ArgumentException>(() => Infrastructure.StartupArgs.ValidateShellProbe([.. args, "--play"]));
         });
         Test("音乐界面：分区决定曲目表与封面墙，读数与第二行各有说法", () =>
         {
@@ -158,6 +165,10 @@ internal static class MusicTests
                 .Where(key => key is not null).ToHashSet();
             Assert.True(keys.Contains("MusicTrackTemplate"), "缺少曲目表模板");
             Assert.True(keys.Contains("MusicTileTemplate"), "缺少封面墙模板");
+            Assert.Equal(2, document.Descendants().Count(element => (string?)element.Attribute("SizeChanged") == "OnTrackColumnsSizeChanged"));
+            var row = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "MusicTrackTemplate");
+            Assert.True(row.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "CompactCredits"));
+            Assert.True(row.Descendants().Any(element => (string?)element.Attribute("Text") == "{x:Bind Item.Album, Mode=OneWay}"));
             Assert.True(document.Descendants().Any(element => element.Name.LocalName == "UniformGridLayout"),
                 "封面墙没有换行网格");
             Assert.False(document.Descendants().Any(element => element.Name.LocalName == "RadioButton"),
@@ -192,6 +203,10 @@ internal static class MusicTests
             }
             var cover = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "CoverFrame");
             Assert.Equal("{StaticResource EgLargeArtworkCornerRadius}", (string?)cover.Attribute("CornerRadius"));
+            var deck = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "Deck");
+            foreach (var name in new[] { "SeekSlider", "TransportRow", "QueueButton" })
+                Assert.True(deck.Descendants().Any(element => (string?)element.Attribute(x + "Name") == name), name + " 应固定在封面下方操作区");
+            Assert.False(deck.Descendants().Contains(cover));
 
             var userControl = page.Root!;
             Assert.Equal("Dark", (string?)userControl.Attribute("RequestedTheme"));

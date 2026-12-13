@@ -9,7 +9,7 @@ using static Momoka.Tests.TestHarness;
 namespace Momoka.Tests;
 
 /// <summary>
-/// 歌词跟唱：换句时两行明暗交接、正在唱的那一句滑到行首。终值始终是绑定写的本地值，
+/// 歌词跟唱：换句时两行明暗交接、当前行居中。终值始终是绑定写的本地值，
 /// 关动画、离树、拿不到行与平台拒绝时各自退到静态那一档。
 /// </summary>
 internal static class LyricMotionTests
@@ -108,16 +108,29 @@ internal static class LyricMotionTests
             Assert.Equal(Dim, line.Opacity);
         });
 
-        Test("换句滑到行首：落点为当前位置加这一行到顶的距离，开着动画时平滑", () =>
+        Test("歌词换句按视口和实际行高居中，开着动画时平滑", () =>
         {
             Reset();
             var (viewer, row) = Rows(offset: 120, scrollable: 2000, top: 260);
+            viewer.Height = 460;
+            row.Height = 80;
             Assert.True(LyricMotion.Glide(viewer, row));
             var call = viewer.ChangeViewCalls.Single();
             Assert.Equal((double?)null, call.Horizontal);
-            Assert.Equal((double?)380, call.Vertical);
+            Assert.Equal((double?)190, call.Vertical);
             Assert.Equal((float?)null, call.Zoom);
             Assert.False(call.DisableAnimation, "开着动画应平滑滚动");
+        });
+
+        Test("歌词长于一屏时从头显示，首次定位忽略动画偏好", () =>
+        {
+            Reset();
+            var (viewer, row) = Rows(offset: 120, scrollable: 2000, top: 260);
+            viewer.Height = 200;
+            row.Height = 240;
+            Assert.True(LyricMotion.Glide(viewer, row, immediate: true));
+            Assert.Equal((double?)380, viewer.ChangeViewCalls.Single().Vertical);
+            Assert.True(viewer.ChangeViewCalls.Single().DisableAnimation);
         });
 
         Test("关掉应用或系统动画时一步跳到位", () =>

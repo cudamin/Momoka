@@ -1,12 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  音乐播放页（2026-11-17）。参考飞牛音乐网页版的全屏播放页，落在 WinUI 的原生控件与主题角色上：
-
-    · 左栏是这张唱片本身：大封面、曲名、艺术家/专辑、进度、上一首/播放/下一首与随机、循环、音量。
-    · 右栏是歌词。歌词来自音频文件自己的标签（mpv 的 metadata/by-key），带时间轴时随播放高亮；
-      纯文本按原文静态列出，没有歌词时停在一句空态。
-    · 背景是同一张封面的一张极小解码图，铺满整窗后压一层应用内亚克力与暗罩；换曲换图，
-      不靠取色算法另拼一套色板。
+  封面和歌词共享舞台，进度与播放控制独立停靠在下方。窄窗只收起歌词，短窗优先让出封面高度。
 
   固定 Dark 与播放器同一档：这是压在媒体上的沉浸表面，浅色主题下也让封面颜色自己说话。
   入口在底部播放栏的封面与歌名上；收起键与 Escape 回到播放栏，窗口本身的最小化/关闭仍归标题栏。
@@ -42,14 +36,9 @@
                                   TintColor="{ThemeResource EgWindowColor}"
                                   TintLuminosityOpacity="0.45"
                                   TintOpacity="0.55" />
-                    <LinearGradientBrush x:Key="MusicPageScrimBrush" StartPoint="0,0" EndPoint="0,1">
+                    <LinearGradientBrush x:Key="MusicPageScrimBrush" StartPoint="0,0" EndPoint="0.35,1">
                         <GradientStop Color="Transparent" Offset="0" />
-                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.55" />
-                        <GradientStop Color="{ThemeResource EgWindowColor}" Offset="1" />
-                    </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="MusicPageLyricsFadeBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="Transparent" Offset="0" />
-                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.55" />
+                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.45" />
                         <GradientStop Color="{ThemeResource EgWindowColor}" Offset="1" />
                     </LinearGradientBrush>
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="MusicPageTransparentBrush" />
@@ -62,14 +51,9 @@
                                   TintColor="{ThemeResource EgWindowColor}"
                                   TintLuminosityOpacity="0.45"
                                   TintOpacity="0.55" />
-                    <LinearGradientBrush x:Key="MusicPageScrimBrush" StartPoint="0,0" EndPoint="0,1">
+                    <LinearGradientBrush x:Key="MusicPageScrimBrush" StartPoint="0,0" EndPoint="0.35,1">
                         <GradientStop Color="Transparent" Offset="0" />
-                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.55" />
-                        <GradientStop Color="{ThemeResource EgWindowColor}" Offset="1" />
-                    </LinearGradientBrush>
-                    <LinearGradientBrush x:Key="MusicPageLyricsFadeBrush" StartPoint="0,0" EndPoint="0,1">
-                        <GradientStop Color="Transparent" Offset="0" />
-                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.55" />
+                        <GradientStop Color="{ThemeResource EgScrimColor}" Offset="0.45" />
                         <GradientStop Color="{ThemeResource EgWindowColor}" Offset="1" />
                     </LinearGradientBrush>
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="MusicPageTransparentBrush" />
@@ -80,7 +64,6 @@
                     <SolidColorBrush x:Key="MusicPageBaseBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MusicPageGlassBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="MusicPageScrimBrush" Color="{ThemeResource SystemColorWindowColor}" />
-                    <SolidColorBrush x:Key="MusicPageLyricsFadeBrush" Color="Transparent" />
                     <StaticResource x:Key="ListViewItemBackgroundPointerOver" ResourceKey="MusicPageTransparentBrush" />
                     <StaticResource x:Key="ListViewItemBackgroundPressed" ResourceKey="MusicPageTransparentBrush" />
                 </ResourceDictionary>
@@ -100,7 +83,7 @@
             <Setter Property="FontSize" Value="{StaticResource EgTitleFontSize}" />
         </Style>
         <Style x:Key="MusicPlayGlyphStyle" TargetType="FontIcon" BasedOn="{StaticResource MusicGlyphStyle}">
-            <Setter Property="FontSize" Value="{StaticResource EgHeaderFontSize}" />
+            <Setter Property="FontSize" Value="{StaticResource EgSubpageIconFontSize}" />
         </Style>
         <Style x:Key="MusicCoverGlyphStyle" TargetType="FontIcon" BasedOn="{StaticResource MusicGlyphStyle}">
             <Setter Property="FontSize" Value="{StaticResource EgDisplayFontSize}" />
@@ -123,8 +106,11 @@
             <Setter Property="CornerRadius" Value="{StaticResource EgMusicTransportCornerRadius}" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
-        <Style x:Key="MusicPlayButtonStyle" TargetType="Button" BasedOn="{StaticResource MusicTransportButtonStyle}">
-            <Setter Property="Background" Value="{ThemeResource EgActionGlassBrush}" />
+        <Style x:Key="MusicPlayButtonStyle" TargetType="Button" BasedOn="{StaticResource EgPrimaryButtonStyle}">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Height" Value="56" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="{StaticResource EgMusicTransportCornerRadius}" />
         </Style>
         <Style x:Key="MusicSmallButtonStyle" TargetType="Button" BasedOn="{StaticResource EgIconButtonStyle}">
             <Setter Property="Width" Value="40" />
@@ -132,11 +118,9 @@
             <Setter Property="CornerRadius" Value="{StaticResource EgIconButtonCornerRadius}" />
             <Setter Property="Background" Value="Transparent" />
         </Style>
-        <!-- 歌词：与播放页的标题簇同一支正文族，字号取项目 20 的刻度，不另造一档。 -->
-        <Style x:Key="MusicLyricStyle" TargetType="TextBlock" BasedOn="{StaticResource EgBodyStyle}">
-            <Setter Property="FontSize" Value="{StaticResource EgTitleFontSize}" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="LineHeight" Value="38" />
+        <Style x:Key="MusicLyricStyle" TargetType="TextBlock" BasedOn="{StaticResource EgSubpageTitleStyle}">
+            <Setter Property="FontFamily" Value="{StaticResource EgUiFontFamily}" />
+            <Setter Property="LineHeight" Value="40" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="TextLineBounds" Value="Tight" />
         </Style>
@@ -162,11 +146,11 @@
         <Border Background="{ThemeResource MusicPageGlassBrush}" />
         <Border Background="{ThemeResource MusicPageScrimBrush}" />
 
-        <Grid Padding="28,48,28,20">
+        <Grid Padding="24,48,24,24">
             <Grid.RowDefinitions>
-                <RowDefinition Height="64" />
-                <RowDefinition Height="*" />
                 <RowDefinition Height="56" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <Grid Grid.Row="0">
@@ -180,6 +164,11 @@
                     ToolTipService.ToolTip="收起播放页（Esc）">
                     <FontIcon Style="{StaticResource MusicGlyphStyle}" Glyph="&#xE70E;" />
                 </Button>
+                <Border Background="{ThemeResource EgSurfaceAltBrush}" CornerRadius="{StaticResource EgArtworkBadgeCornerRadius}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="8,4" MaxWidth="144"
+                    Visibility="{x:Bind ViewModel.FormatVisibility, Mode=OneWay}">
+                    <TextBlock Style="{StaticResource EgDataStrongStyle}" Text="{x:Bind ViewModel.FormatLabel, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                </Border>
                 <Button x:Uid="MusicPlayerPage_FullscreenButton"
                     x:Name="FullscreenButton"
                     HorizontalAlignment="Right"
@@ -192,16 +181,17 @@
                 </Button>
             </Grid>
 
-            <Grid x:Name="Stage" Grid.Row="1" MaxWidth="1120" HorizontalAlignment="Center">
+            <Grid x:Name="Stage" Grid.Row="1" MaxWidth="1120" HorizontalAlignment="Center" SizeChanged="OnStageSizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="0" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel x:Name="NowPlaying" Grid.Column="0" Spacing="22" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                <StackPanel x:Name="NowPlaying" Grid.Column="0" Spacing="16" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                     <Border
                         x:Name="CoverFrame"
+                        HorizontalAlignment="Center"
                         Background="{ThemeResource EgSurfaceAltBrush}"
                         CornerRadius="{StaticResource EgLargeArtworkCornerRadius}">
                         <Grid>
@@ -210,7 +200,7 @@
                         </Grid>
                     </Border>
 
-                    <StackPanel Spacing="4">
+                    <StackPanel x:Name="Credits" Spacing="4" SizeChanged="OnStageSizeChanged">
                         <Grid ColumnSpacing="4">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -219,7 +209,8 @@
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 x:Name="TrackTitle"
-                                Style="{StaticResource EgPageTitleStyle}"
+                                AutomationProperties.HeadingLevel="Level1"
+                                Style="{StaticResource EgSubpageTitleStyle}"
                                 MaxLines="1"
                                 Text="{x:Bind ViewModel.Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
@@ -254,136 +245,17 @@
                         </Grid>
                         <TextBlock
                             x:Name="TrackSubtitle"
-                            Style="{StaticResource EgCaptionStyle}"
+                            Style="{StaticResource EgBodyStyle}"
+                            Foreground="{ThemeResource EgTextDimBrush}"
                             MaxLines="1"
                             Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
                             ToolTipService.ToolTip="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
 
-                        <Grid RowSpacing="2" Margin="0,6,0,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <Slider x:Uid="MusicPlayerPage_SeekSlider"
-                                x:Name="SeekSlider"
-                                Minimum="0"
-                                Maximum="{x:Bind ViewModel.Duration, Mode=OneWay}"
-                                Value="{x:Bind ViewModel.Position, Mode=OneWay}"
-                                ValueChanged="OnSeek"
-                                AutomationProperties.Name="音乐进度"
-                                HorizontalAlignment="Stretch">
-                                <Slider.Resources>
-                                    <x:Double x:Key="SliderHorizontalHeight">32</x:Double>
-                                    <x:Double x:Key="SliderPreContentMargin">4</x:Double>
-                                    <x:Double x:Key="SliderPostContentMargin">4</x:Double>
-                                    <x:Double x:Key="SliderHorizontalThumbWidth">14</x:Double>
-                                    <x:Double x:Key="SliderHorizontalThumbHeight">14</x:Double>
-                                    <x:Double x:Key="SliderInnerThumbWidth">8</x:Double>
-                                    <x:Double x:Key="SliderInnerThumbHeight">8</x:Double>
-                                    <StaticResource x:Key="SliderThumbCornerRadius" ResourceKey="EgMusicSliderThumbCornerRadius" />
-                                </Slider.Resources>
-                            </Slider>
-                            <Grid Grid.Row="1">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" />
-                                <Border
-                                    Grid.Column="1"
-                                    Background="{ThemeResource EgSurfaceAltBrush}"
-                                    CornerRadius="{ThemeResource ControlCornerRadius}"
-                                    HorizontalAlignment="Center"
-                                    Padding="6,0"
-                                    Visibility="{x:Bind ViewModel.FormatVisibility, Mode=OneWay}">
-                                    <TextBlock Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.FormatLabel, Mode=OneWay}" />
-                                </Border>
-                                <TextBlock Grid.Column="2" Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.DurationClock, Mode=OneWay}" />
-                            </Grid>
-                        </Grid>
                     </StackPanel>
-
-                    <Grid x:Name="TransportRow">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Button x:Uid="MusicPlayerPage_ShuffleButton"
-                            x:Name="ShuffleButton"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="随机播放"
-                            Click="OnShuffle"
-                            Style="{StaticResource MusicSmallButtonStyle}"
-                            ToolTipService.ToolTip="随机播放">
-                            <PathIcon Data="{x:Bind ShuffleGeometry}" />
-                        </Button>
-                        <Button x:Uid="MusicPlayerPage_PreviousButton"
-                            x:Name="PreviousButton"
-                            Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="上一曲"
-                            Click="OnPrevious"
-                            Style="{StaticResource MusicTransportButtonStyle}"
-                            ToolTipService.ToolTip="上一曲">
-                            <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE892;" />
-                        </Button>
-                        <Button
-                            x:Name="PlayButton"
-                            Grid.Column="2"
-                            AutomationProperties.Name="{x:Bind ViewModel.PlayLabel, Mode=OneWay}"
-                            Click="OnPlay"
-                            Style="{StaticResource MusicPlayButtonStyle}"
-                            ToolTipService.ToolTip="{x:Bind ViewModel.PlayLabel, Mode=OneWay}">
-                            <FontIcon Style="{StaticResource MusicPlayGlyphStyle}" Glyph="{x:Bind ViewModel.PlayGlyph, Mode=OneWay}" />
-                        </Button>
-                        <Button x:Uid="MusicPlayerPage_NextButton"
-                            x:Name="NextButton"
-                            Grid.Column="3"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="下一曲"
-                            Click="OnNext"
-                            Style="{StaticResource MusicTransportButtonStyle}"
-                            ToolTipService.ToolTip="下一曲">
-                            <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE893;" />
-                        </Button>
-                        <Button x:Name="VolumeButton"
-                            Grid.Column="4"
-                            VerticalAlignment="Center"
-                            AutomationProperties.Name="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}"
-                            Style="{StaticResource MusicSmallButtonStyle}"
-                            PointerWheelChanged="OnVolumeWheel"
-                            PointerExited="OnVolumePointerExited">
-                            <ToolTipService.ToolTip>
-                                <ToolTip x:Name="VolumeToolTip" Placement="Top" Content="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
-                            </ToolTipService.ToolTip>
-                            <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="{x:Bind local:MusicPlayerPage.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
-                            <Button.Flyout>
-                                <Flyout Placement="Top">
-                                    <StackPanel Width="190" Spacing="8">
-                                        <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
-                                        <Slider x:Uid="MusicPlayerPage_VolumeSlider"
-                                            x:Name="VolumeSlider"
-                                            Minimum="0"
-                                            Maximum="{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}"
-                                            Value="{x:Bind ViewModel.Volume, Mode=OneWay}"
-                                            ValueChanged="OnVolume"
-                                            AutomationProperties.Name="音乐音量" />
-                                        <Button x:Uid="MusicPlayerPage_MuteButton" x:Name="MuteButton" Click="OnMute" Content="静音 / 取消静音" />
-                                    </StackPanel>
-                                </Flyout>
-                            </Button.Flyout>
-                        </Button>
-                    </Grid>
                 </StackPanel>
 
-                <Grid x:Name="LyricsHost" Grid.Column="2" VerticalAlignment="Stretch">
+                <Grid x:Name="LyricsHost" Grid.Column="2" VerticalAlignment="Stretch" Margin="0,24">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -401,85 +273,196 @@
                             IsItemClickEnabled="False"
                             IsTabStop="False"
                             ItemsSource="{x:Bind ViewModel.Lyrics, Mode=OneWay}"
-                            Padding="0,24,16,160"
+                            Padding="0,16,16,160" SizeChanged="OnLyricsSizeChanged"
                             SelectionMode="None"
                             ScrollViewer.VerticalScrollBarVisibility="Hidden"
                             Visibility="{x:Bind ViewModel.LyricsListVisibility, Mode=OneWay}">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="music:MusicLyricLine">
-                                    <!-- 亮暗由绑定写定；换句的明暗交接与平滑滚动在 LyricMotion。这里不挂 OpacityTransition：
-                                         隐式过渡在列表重填、容器回收复用时也会播。 -->
-                                    <TextBlock
-                                        Margin="0,6"
-                                        Opacity="{x:Bind ActiveOpacity, Mode=OneWay}"
-                                        Style="{StaticResource MusicLyricStyle}"
-                                        Text="{x:Bind Text}" />
+                                    <TextBlock Margin="0,12" Opacity="{x:Bind ActiveOpacity, Mode=OneWay}"
+                                        Style="{StaticResource MusicLyricStyle}" Text="{x:Bind Text}" />
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                        <!-- 底部渐隐：WinUI 3 没有 UIElement.OpacityMask，用一层不吃指针的渐变盖住末几行。 -->
-                        <Border
-                            Height="120"
-                            VerticalAlignment="Bottom"
-                            Background="{ThemeResource MusicPageLyricsFadeBrush}"
-                            IsHitTestVisible="False"
-                            Visibility="{x:Bind ViewModel.LyricsListVisibility, Mode=OneWay}" />
-                        <StackPanel
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Spacing="8"
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
                             Visibility="{x:Bind ViewModel.LyricsEmptyVisibility, Mode=OneWay}">
                             <FontIcon Style="{StaticResource MusicEmptyGlyphStyle}" Foreground="{ThemeResource EgTextFaintBrush}" Glyph="&#xE8D6;" HorizontalAlignment="Center" />
-                            <TextBlock Style="{StaticResource EgSubheadStyle}" Text="{x:Bind ViewModel.LyricsEmptyText, Mode=OneWay}" HorizontalAlignment="Center" />
-                            <TextBlock x:Uid="MusicPlayerPage_Localization2" Style="{StaticResource EgCaptionStyle}" Text="音频文件与服务端都没有找到歌词" HorizontalAlignment="Center" />
+                            <TextBlock Style="{StaticResource EgSectionTitleStyle}" Text="{x:Bind ViewModel.LyricsEmptyText, Mode=OneWay}" HorizontalAlignment="Center" />
+                            <TextBlock x:Uid="MusicPlayerPage_Localization2" Style="{StaticResource EgBodyStyle}" Foreground="{ThemeResource EgTextDimBrush}" Text="音频文件与服务端都没有找到歌词" HorizontalAlignment="Center" />
                         </StackPanel>
-                        <ProgressBar
-                            Height="2"
-                            IsIndeterminate="True"
-                            VerticalAlignment="Top"
+                        <ProgressBar Height="2" IsIndeterminate="True" VerticalAlignment="Top"
                             Visibility="{x:Bind ViewModel.LyricsLoadingVisibility, Mode=OneWay}" />
                     </Grid>
                 </Grid>
             </Grid>
 
-            <Grid Grid.Row="2">
-                <Button x:Uid="MusicPlayerPage_QueueButton"
-                    x:Name="QueueButton"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="播放队列"
-                    Style="{StaticResource MusicPageGlassButtonStyle}"
-                    ToolTipService.ToolTip="播放队列">
-                    <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE8FD;" />
-                    <Button.Flyout>
-                        <Flyout Placement="Top">
-                            <StackPanel Width="360" Spacing="12">
-                                <TextBlock x:Uid="MusicPlayerPage_Localization3" Style="{StaticResource EgBodyStyle}" Text="播放队列" />
-                                <ListView
-                                    x:Name="QueueList"
-                                    MaxHeight="420"
-                                    IsItemClickEnabled="True"
-                                    ItemClick="OnQueueItem"
-                                    ItemsSource="{x:Bind ViewModel.Queue, Mode=OneWay}"
-                                    SelectedIndex="{x:Bind ViewModel.QueueIndex, Mode=OneWay}"
-                                    SelectionMode="Single">
-                                    <ListView.ItemTemplate>
-                                        <DataTemplate x:DataType="emby:EmbyItem">
-                                            <Grid ColumnSpacing="12" Padding="0,4">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" Style="{StaticResource EgDataStyle}" Text="{x:Bind local:MusicPlayerPage.QueueDuration(RunTimeTicks), Mode=OneTime}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListView.ItemTemplate>
-                                </ListView>
-                            </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
+            <Grid x:Name="Deck" Grid.Row="2" MaxWidth="960" RowSpacing="8" Margin="0,12,0,0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid ColumnSpacing="16" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource EgDataStrongStyle}" Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,0,12" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.DurationClock, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,0,12" />
+                    <Slider x:Uid="MusicPlayerPage_SeekSlider"
+                        x:Name="SeekSlider"
+                        Grid.Column="1"
+                        Minimum="0"
+                        Maximum="{x:Bind ViewModel.Duration, Mode=OneWay}"
+                        Value="{x:Bind ViewModel.Position, Mode=OneWay}"
+                        ValueChanged="OnSeek"
+                        AutomationProperties.Name="音乐进度"
+                        HorizontalAlignment="Stretch">
+                        <Slider.Resources>
+                            <x:Double x:Key="SliderHorizontalHeight">32</x:Double>
+                            <x:Double x:Key="SliderPreContentMargin">4</x:Double>
+                            <x:Double x:Key="SliderPostContentMargin">4</x:Double>
+                            <x:Double x:Key="SliderHorizontalThumbWidth">14</x:Double>
+                            <x:Double x:Key="SliderHorizontalThumbHeight">14</x:Double>
+                            <x:Double x:Key="SliderInnerThumbWidth">8</x:Double>
+                            <x:Double x:Key="SliderInnerThumbHeight">8</x:Double>
+                            <StaticResource x:Key="SliderThumbCornerRadius" ResourceKey="EgMusicSliderThumbCornerRadius" />
+                        </Slider.Resources>
+                    </Slider>
+                </Grid>
+                <Grid x:Name="TransportRow" Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Uid="MusicPlayerPage_ShuffleButton"
+                        x:Name="ShuffleButton"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="随机播放"
+                        Click="OnShuffle"
+                        Style="{StaticResource MusicSmallButtonStyle}"
+                        ToolTipService.ToolTip="随机播放">
+                        <Grid>
+                            <PathIcon Data="{x:Bind ShuffleGeometry}" />
+                            <Border Width="12" Height="3" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                Margin="0,0,0,-6" CornerRadius="{StaticResource EgProgressCornerRadius}"
+                                    Background="{ThemeResource EgAccentBrush}" Visibility="{x:Bind local:MusicPlayerPage.ModeIndicator(ViewModel.Shuffle), Mode=OneWay}" />
+                        </Grid>
+                    </Button>
+                    <Button x:Name="RepeatButton" Click="OnRepeat" Style="{StaticResource MusicSmallButtonStyle}"
+                        HorizontalAlignment="Left" Margin="48,0,0,0" VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind ViewModel.DisplayRepeatLabel, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.DisplayRepeatLabel, Mode=OneWay}">
+                        <Grid>
+                            <PathIcon Data="{x:Bind RepeatGeometry(ViewModel.RepeatLabel), Mode=OneWay}" />
+                            <Border Width="12" Height="3" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                Margin="0,0,0,-6" CornerRadius="{StaticResource EgProgressCornerRadius}"
+                                    Background="{ThemeResource EgAccentBrush}" Visibility="{x:Bind local:MusicPlayerPage.RepeatIndicator(ViewModel.RepeatLabel), Mode=OneWay}" />
+                        </Grid>
+                    </Button>
+                    <Button x:Uid="MusicPlayerPage_PreviousButton"
+                        x:Name="PreviousButton"
+                        Grid.Column="1"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="上一曲"
+                        Click="OnPrevious"
+                        Style="{StaticResource MusicTransportButtonStyle}"
+                        ToolTipService.ToolTip="上一曲">
+                        <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE892;" />
+                    </Button>
+                    <Button
+                        x:Name="PlayButton"
+                        Grid.Column="2"
+                        AutomationProperties.Name="{x:Bind ViewModel.PlayLabel, Mode=OneWay}"
+                        Click="OnPlay"
+                        Style="{StaticResource MusicPlayButtonStyle}"
+                        ToolTipService.ToolTip="{x:Bind ViewModel.PlayLabel, Mode=OneWay}">
+                        <FontIcon Style="{StaticResource MusicPlayGlyphStyle}" Glyph="{x:Bind ViewModel.PlayGlyph, Mode=OneWay}" />
+                    </Button>
+                    <Button x:Uid="MusicPlayerPage_NextButton"
+                        x:Name="NextButton"
+                        Grid.Column="3"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="下一曲"
+                        Click="OnNext"
+                        Style="{StaticResource MusicTransportButtonStyle}"
+                        ToolTipService.ToolTip="下一曲">
+                        <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE893;" />
+                    </Button>
+                    <Button x:Name="VolumeButton"
+                        Grid.Column="4"
+                        Margin="0,0,48,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}"
+                        Style="{StaticResource MusicSmallButtonStyle}"
+                        PointerWheelChanged="OnVolumeWheel"
+                        PointerExited="OnVolumePointerExited">
+                        <ToolTipService.ToolTip>
+                            <ToolTip x:Name="VolumeToolTip" Placement="Top" Content="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
+                        </ToolTipService.ToolTip>
+                        <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="{x:Bind local:MusicPlayerPage.VolumeGlyph(ViewModel.Muted), Mode=OneWay}" />
+                        <Button.Flyout>
+                            <Flyout Placement="Top">
+                                <StackPanel Width="190" Spacing="8">
+                                    <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind ViewModel.VolumeLabel, Mode=OneWay}" />
+                                    <Slider x:Uid="MusicPlayerPage_VolumeSlider"
+                                        x:Name="VolumeSlider"
+                                        Minimum="0"
+                                        Maximum="{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}"
+                                        Value="{x:Bind ViewModel.Volume, Mode=OneWay}"
+                                        ValueChanged="OnVolume"
+                                        AutomationProperties.Name="音乐音量" />
+                                    <Button x:Uid="MusicPlayerPage_MuteButton" x:Name="MuteButton" Click="OnMute" Content="静音 / 取消静音" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button x:Uid="MusicPlayerPage_QueueButton"
+                        x:Name="QueueButton"
+                        Grid.Column="4"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="播放队列"
+                        Style="{StaticResource MusicSmallButtonStyle}"
+                        ToolTipService.ToolTip="播放队列">
+                        <FontIcon Style="{StaticResource MusicTransportGlyphStyle}" Glyph="&#xE8FD;" />
+                        <Button.Flyout>
+                            <Flyout Placement="Top">
+                                <StackPanel Width="360" Spacing="12">
+                                    <TextBlock x:Uid="MusicPlayerPage_Localization3" Style="{StaticResource EgBodyStyle}" Text="播放队列" />
+                                    <ListView
+                                        x:Name="QueueList"
+                                        MaxHeight="420"
+                                        IsItemClickEnabled="True"
+                                        ItemClick="OnQueueItem"
+                                        ItemsSource="{x:Bind ViewModel.Queue, Mode=OneWay}"
+                                        SelectedIndex="{x:Bind ViewModel.QueueIndex, Mode=OneWay}"
+                                        SelectionMode="Single">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="emby:EmbyItem">
+                                                <Grid ColumnSpacing="12" Padding="0,4">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Style="{StaticResource EgDataStyle}" Text="{x:Bind local:MusicPlayerPage.QueueDuration(RunTimeTicks), Mode=OneTime}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
             </Grid>
         </Grid>
     </Grid>

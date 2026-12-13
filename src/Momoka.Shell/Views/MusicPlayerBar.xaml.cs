@@ -121,16 +121,18 @@ public sealed partial class MusicPlayerBar : UserControl
         BarGrid.ColumnSpacing = narrow ? 4 : 12;
         // 第二行只在窄窗用。宽窗它空着，间距却照算，整排键因此被顶到胶囊中线之上 4 —— 空行不该留间距。
         BarGrid.RowSpacing = narrow ? 8 : 0;
-        BarGrid.Margin = new Thickness(narrow ? 6 : 12, 8, narrow ? 6 : 12, 8);
+        var inset = narrow ? 6 : compact ? 12 : 20;
+        BarGrid.Margin = new Thickness(inset, 8, inset, 8);
         // 正常窗宽两端保持半圆；两行窄窗用24圆角，避免切掉边缘按钮。
         Surface.CornerRadius = narrow
             ? (CornerRadius)Application.Current.Resources["EgMusicBarCompactCornerRadius"]
             : new CornerRadius(args.NewSize.Height / 2);
         SurfaceGlass.CornerRadius = Surface.CornerRadius;
-        Grid.SetColumn(TrackInfo, narrow ? 0 : 2);
+        Grid.SetColumn(TrackInfo, narrow ? 0 : 1);
         Grid.SetColumnSpan(TrackInfo, narrow ? 4 : 1);
         Grid.SetRow(TrackInfo, 0);
         Grid.SetRow(Transport, narrow ? 1 : 0);
+        Grid.SetColumn(Transport, narrow ? 0 : 2);
         Grid.SetColumnSpan(Transport, narrow ? 2 : 1);
         Grid.SetRow(Extras, narrow ? 1 : 0);
     }

@@ -3283,6 +3283,12 @@
   <data name="MusicLibraryPage_Localization1.Text" xml:space="preserve">
     <value>曲目</value>
   </data>
+  <data name="MusicLibraryPage_ArtistHeader.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="MusicLibraryPage_AlbumHeader.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
   <data name="MusicLibraryPage_Localization2.Text" xml:space="preserve">
     <value>时长</value>
   </data>

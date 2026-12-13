@@ -82,7 +82,7 @@ internal static class MusicLyricsTests
             var line = new MusicLyricLine(TimeSpan.Zero, "一句");
             var raised = 0;
             line.PropertyChanged += (_, _) => raised++;
-            Assert.Equal(0.38, line.ActiveOpacity);
+            Assert.Equal(0.56, line.ActiveOpacity);
             line.IsActive = true;
             Assert.Equal(1, line.ActiveOpacity);
             Assert.Equal(2, raised);
@@ -118,17 +118,35 @@ internal static class MusicLyricsTests
             Assert.True(MusicPlayerLayout.ShowsLyrics(1024, 552));
             Assert.False(MusicPlayerLayout.ShowsLyrics(760, 552));
             Assert.False(MusicPlayerLayout.ShowsLyrics(1024, 300));
-            // 1024×740 的窗口：封面取参考图那一档 320，控制排与歌词都在。
-            Assert.Equal(320, MusicPlayerLayout.CoverSize(1024, 552));
-            Assert.Equal(MusicPlayerLayout.MaxCover, MusicPlayerLayout.CoverSize(2560, 1812));
-            // 窄窗先让位：360 宽、400 高的内容区里封面缩到 190，整摞仍装得下。
-            Assert.Equal(190, MusicPlayerLayout.CoverSize(360, 400, lyrics: false));
+            Assert.True(MusicPlayerLayout.ShowsLyrics(860, 320));
+            Assert.False(MusicPlayerLayout.ShowsLyrics(859, 320));
+            Assert.False(MusicPlayerLayout.ShowsLyrics(860, 319));
+            Assert.Equal(448, MusicPlayerLayout.CoverSize(1024, 552, 64));
+            Assert.Equal(MusicPlayerLayout.MaxCover, MusicPlayerLayout.CoverSize(2560, 1812, 64));
+            Assert.Equal(296, MusicPlayerLayout.CoverSize(360, 400, 64));
+            Assert.Equal(312, MusicPlayerLayout.CoverSize(360, 720, 64));
+            Assert.Equal(0, MusicPlayerLayout.CoverSize(360, 100, 100));
             Assert.Equal(420, MusicPlayerLayout.LyricsWidth(1024));
             Assert.Equal(MusicPlayerLayout.LyricsMaxWidth, MusicPlayerLayout.LyricsWidth(1920));
             Assert.Equal(64, MusicPlayerLayout.Gap(1920));
             Assert.Equal(48, MusicPlayerLayout.Gap(860));
-            Assert.Equal(552, MusicPlayerLayout.StageHeight(740));
             Assert.Equal("1:02", TimeFormat.Clock(TimeSpan.FromSeconds(62)));
+        });
+        Test("播放页布局：文字变高时封面避让，歌词与封面始终在舞台内", () =>
+        {
+            foreach (var width in new[] { 320, 360, 760, 859, 860, 861, 1024, 1280, 2560 })
+            {
+                foreach (var height in new[] { 210, 319, 320, 321, 540, 900 })
+                {
+                    var cover = MusicPlayerLayout.CoverSize(width, height, 104);
+                    Assert.True(cover + 104 + 40 <= height);
+                    Assert.True(cover <= MusicPlayerLayout.CoverSize(width, height, 64));
+                    var lyrics = MusicPlayerLayout.ShowsLyrics(width, height)
+                        ? MusicPlayerLayout.LyricsWidth(width) + MusicPlayerLayout.Gap(width) : 0;
+                    Assert.True(Math.Max(Math.Min(width - 48, MusicPlayerLayout.MinCover), cover) + lyrics
+                        <= Math.Min(width - 48, MusicPlayerLayout.MaxStageWidth));
+                }
+            }
         });
     }
 }

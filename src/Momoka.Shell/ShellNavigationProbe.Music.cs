@@ -19,30 +19,52 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 独立布局检查不注入系统鼠标输入，仅导出 WinUI 渲染帧。完整音乐分区仍保留实屏与滚轮检查。
+    private bool RenderMusicLayout => _options.ProbeSections?.Contains(ShellProbeSections.MusicLayout) == true
+        && !_options.ProbeSections.Contains(ShellProbeSections.Music);
+
+    private async Task MusicLayoutChecksAsync()
+    {
+        var section = RenderMusicLayout ? ShellProbeSections.MusicLayout : ShellProbeSections.Music;
+        await CaseAsync("音乐播放页随机退出单曲循环与自然换曲", MusicModesAsync, 60, section);
+        await CaseAsync("音乐媒体库与底部亚克力播放栏", MusicAsync, 120, section);
+    }
+
+    private Task SaveMusicLayoutAsync(string name) => RenderMusicLayout
+        ? SaveSettledFrameAsync(_root, name + "-render.png")
+        : SaveProbeScreenAsync(name + "-screen.png");
+
     /// <summary>Real WinUI controls with anonymous data and a backend that cannot start media.</summary>
     private async Task MusicAsync()
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
         var scope = fixture.Session.Capture();
-        var picture = await FixtureImageAsync(160, 160);
+        string[] names = ["夜航", "林间有雾", "城市漫游", "日落之前", "纸飞机", "潮汐线", "晚风来信", "折射", "云端车站", "冬日晴空", "余温", "时间的河流"];
+        string[] artists = ["南屿", "雾岛乐团", "East River", "林间电台", "周知夏", "深蓝计划", "许澄", "木星来客", "白塔"];
+        string[] records = ["远处的灯塔", "四月的森林", "After Hours", "海岸公路", "小小的冒险", "蓝色回声", "夏日放映室", "光的另一面", "星际旅行"];
+        var pictures = new Dictionary<string, byte[]>();
+        for (var index = 0; index < records.Length; index++)
+            pictures["album-" + index] = await MusicCoverAsync(index);
         var tracks = Enumerable.Range(0, 12).Select(index => new EmbyItem
         {
             Id = "music-" + index,
-            Name = index == 0 ? "夜色中的旋律" : "音乐曲目 " + (index + 1),
+            Name = names[index],
             Type = EmbyItemType.Audio,
-            Artists = ["独立音乐人"],
-            Album = "城市漫游",
-            RunTimeTicks = TimeSpan.FromSeconds(215 + index).Ticks,
+            Artists = [artists[index % artists.Length]],
+            Album = records[index % records.Length],
+            RunTimeTicks = TimeSpan.FromSeconds(170 + (index * 47 % 96)).Ticks,
             ImageTags = new() { ["Primary"] = "music-art" }
         }).ToArray();
+        for (var index = 0; index < tracks.Length; index++)
+            pictures[tracks[index].Id] = pictures["album-" + index % records.Length];
         // 封面墙那一半要的是专辑：方形封面加艺术家，第二行不该把专辑名再写一遍。
-        var albums = Enumerable.Range(0, 9).Select(index => new EmbyItem
+        var albums = Enumerable.Range(0, records.Length).Select(index => new EmbyItem
         {
             Id = "album-" + index,
-            Name = "专辑 " + (index + 1),
+            Name = records[index],
             Type = EmbyItemType.MusicAlbum,
-            AlbumArtists = [new EmbyNamedId { Id = "artist-1", Name = "独立音乐人" }],
+            AlbumArtists = [new EmbyNamedId { Id = "artist-" + index, Name = artists[index] }],
             ChildCount = 10,
             ImageTags = new() { ["Primary"] = "album-art" }
         }).ToArray();
@@ -52,7 +74,10 @@ internal sealed partial class ShellNavigationProbe
         {
             Require(request.Method == HttpMethod.Get, "音乐 UI 探针拒绝写入");
             if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
+            {
+                var picture = pictures[request.RequestUri.Segments[^3].TrimEnd('/')];
                 return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
+            }
             var wall = request.RequestUri.Query.Contains("MusicAlbum", StringComparison.Ordinal);
             return Task.FromResult(Json(wall
                 ? new ItemsResult { Items = [.. albums], TotalRecordCount = albums.Length }
@@ -104,9 +129,9 @@ internal sealed partial class ShellNavigationProbe
             Require(frame.Navigate(typeof(MusicLibraryPage), request), "音乐页未导航");
             var page = (MusicLibraryPage)frame.Content;
             await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Rows.Count == tracks.Length);
-            vm.Title = tracks[0].Name;
-            vm.Subtitle = "独立音乐人 · 城市漫游";
-            vm.Artwork = new CardItem(tracks[0], fixture.Images, 48, aspect: 1);
+            vm.Title = tracks[3].Name;
+            vm.Subtitle = MusicCatalog.Subtitle(tracks[3]);
+            vm.Artwork = new CardItem(tracks[3], fixture.Images, 48, aspect: 1);
             vm.Artwork.ClaimCard(bar);
             await vm.Artwork.EnsurePosterAsync(Task.CompletedTask);
             vm.Duration = 215;
@@ -148,7 +173,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(surface.BorderThickness == new Thickness(0), "音乐栏恢复了厚重描边");
                     Require(bar.TransformToVisual(page).TransformPoint(new()).Y < page.ActualHeight - 8,
                         $"{width} 窗口下播放栏没有压在页面内容上");
-                    if (width >= 480)
+                    if (bar.ActualWidth >= 480)
                     {
                         // 单行看的是「第二行没有内容、三块都住在第 0 行」。2026-11-27 窗口进度条按触摸热区
                         // 改成 32 高（847042d），宽窗胶囊因此稳定在 84 左右；旧的 ≤80 读数从那以后一直误报，
@@ -167,7 +192,7 @@ internal sealed partial class ShellNavigationProbe
                     Require(seek.ActualWidth <= 360.5, "进度条仍过长");
                     Require(trackInfo.ActualWidth <= 360.5 && Math.Abs(trackInfo.ActualWidth - seek.ActualWidth) <= 0.5,
                         "进度条缩短后信息区仍留着大片空白");
-                    Require(surface.ActualWidth <= 836.5, "胶囊没有随短进度一起收紧");
+                    Require(surface.ActualWidth <= 865, "胶囊没有随短进度一起收紧");
                     if (width >= 760) Require(seek.ActualWidth >= 120, "进度条缩成了短点，无法正常拖动");
                     Require(Math.Abs(seek.TransformToVisual(trackInfo).TransformPoint(new()).X) <= 0.5,
                         "缩短进度条改变了原来的左边缘");
@@ -182,7 +207,18 @@ internal sealed partial class ShellNavigationProbe
                             $"{width} 窗口下 {name} 超出音乐栏");
                         Require(FrameworkElementAutomationPeer.CreatePeerForElement(button) is not null, name + " 缺少自动化节点");
                     }
-                    await SaveProbeScreenAsync($"music-{theme.Id}-{width}-screen.png");
+                    var row = (ListViewItem)Get<ListView>(page, "MusicRows").ContainerFromIndex(0);
+                    var credits = (Grid)((FrameworkElement)row.ContentTemplateRoot).FindName("CompactCredits");
+                    var wide = width >= 760;
+                    Require((Get<TextBlock>(page, "AlbumHeader").Visibility == Visibility.Visible) == wide
+                        && (credits.Visibility == Visibility.Collapsed) == wide,
+                        $"{width} 曲目列头与副标题没有随窗口同步切换");
+                    var transport = Get<StackPanel>(bar, "Transport");
+                    var stop = Get<Button>(bar, "StopButton");
+                    Require(transport.Children.Count == 3 && transport.Children[1] == Get<Button>(bar, "PauseButton")
+                        && stop.TransformToVisual(transport).TransformPoint(new()).X >= transport.ActualWidth,
+                        "停止键没有与连续切歌区分开");
+                    await SaveMusicLayoutAsync($"music-{theme.Id}-{width}");
                     if (theme == UiThemes.All[0] && width == 1280)
                     {
                         var shuffle = Get<ToggleButton>(bar, "ShuffleButton");
@@ -191,8 +227,8 @@ internal sealed partial class ShellNavigationProbe
                         Require(vm.Shuffle && shuffle.IsChecked == true, "随机输入没有同步真实状态");
                         toggle.Toggle();
                         Require(!vm.Shuffle && shuffle.IsChecked == false, "随机输入没有恢复或重复翻转");
-                        Require(Get<Button>(bar, "PauseButton").Style == (Style)bar.Resources["MusicButtonStyle"],
-                            "主播放按钮恢复了抢眼的实心底");
+                        Require(Get<Button>(bar, "PauseButton").ActualWidth > Get<Button>(bar, "NextButton").ActualWidth,
+                            "主播放键没有独立的命中尺寸");
                         foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" })
                         {
                             var button = Get<ContentControl>(bar, name);
@@ -207,7 +243,7 @@ internal sealed partial class ShellNavigationProbe
                         Require(Get<PathIcon>(bar, "RepeatIcon").Data == bar.RepeatGeometry("单曲循环"), "单曲循环图标没有更新");
                         toggle.Toggle();
                         await LayoutAsync(shell);
-                        await SaveProbeScreenAsync("music-icons-selected-1280-screen.png");
+                        await SaveMusicLayoutAsync("music-icons-selected-1280");
                         toggle.Toggle();
                         vm.Favorite = false;
                         vm.RepeatLabel = "顺序播放";
@@ -236,8 +272,8 @@ internal sealed partial class ShellNavigationProbe
                 }
 
                 // 专辑那一半：同一份数据换成方形封面墙。曲目表与墙互斥，列头跟着收起。
-                ResizeProbeClient(1280, 760);
-                await page.ViewModel.SelectAsync(MusicSection.Albums);
+                ResizeProbeClient(1280, 860);
+                SelectTab("AlbumsTab");
                 await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Rows.Count == albums.Length);
                 await LayoutAsync(shell);
                 Place();
@@ -249,9 +285,14 @@ internal sealed partial class ShellNavigationProbe
                 Require(page.ViewModel.Rows[0].CardWidth == MusicCatalog.WallTileWidth, "封面墙格子宽度不是 170");
                 Require(Get<ItemsView>(page, "MusicWall").Padding.Bottom >= bar.ActualHeight + 16,
                     "封面墙没有给悬浮播放栏留避让");
-                await SaveProbeScreenAsync($"music-wall-{theme.Id}-1280-screen.png");
+                var tiles = Descendants(Get<ItemsView>(page, "MusicWall")).OfType<ItemContainer>()
+                    .Where(tile => tile.ActualWidth > 0).Select(tile => tile.TransformToVisual(page).TransformPoint(new()))
+                    .OrderBy(point => point.Y).ThenBy(point => point.X).ToArray();
+                Require(tiles.Length == albums.Length && tiles[^1].Y > tiles[0].Y
+                    && Math.Abs(tiles[^1].X - tiles[2].X) < 1, "末行专辑没有对齐首行的列");
+                await SaveMusicLayoutAsync($"music-wall-{theme.Id}-1280");
 
-                await page.ViewModel.SelectAsync(MusicSection.Tracks);
+                SelectTab("TracksTab");
                 await UntilAsync(() => page.ViewModel.IsReady && page.ViewModel.Rows.Count == tracks.Length);
                 await LayoutAsync(shell);
             }
@@ -266,6 +307,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<ItemsView>(page, "MusicWall").Padding.Bottom == 32
                 && Get<ListView>(page, "MusicRows").Padding.Bottom == 0, "停止后没有归还滚动区避让");
             page.Release();
+
+            void SelectTab(string name)
+            {
+                var tab = Get<ToggleButton>(page, name);
+                ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(tab)!.GetPattern(PatternInterface.Toggle)).Toggle();
+            }
         }
         finally
         {
@@ -275,6 +322,47 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme.Id);
         }
     }
+    // 本地生成方形唱片封面，切换分区后可辨认串图、裁切和占位符未消失的问题。
+    private static Task<byte[]> MusicCoverAsync(int index)
+    {
+        int[] skies = [0x172445, 0x20443D, 0x292444, 0x345A85, 0xA95150, 0x1C3654, 0x593C62, 0x754332, 0x292A59];
+        int[] horizons = [0xF8B396, 0xCBDFB0, 0xDC7A91, 0xFFA176, 0xFFD793, 0x60C6DF, 0xFAA289, 0xF5C391, 0xADA0EF];
+        const int size = 480;
+        var pixels = new byte[size * size * 4];
+        var grain = new Random(index);
+        for (var y = 0; y < size; y++)
+        {
+            for (var x = 0; x < size; x++)
+            {
+                double u = (double)x / size, v = (double)y / size;
+                var glow = Math.Min(1, v * 1.55);
+                var distance = Math.Pow(u - (0.28 + index % 4 * 0.14), 2) + Math.Pow(v - 0.40, 2);
+                var sun = distance < 0.012 + index % 3 * 0.008;
+                var light = 1d;
+                for (var layer = 0; layer < 4; layer++)
+                {
+                    var ridge = 0.54 + layer * 0.092 + Math.Sin(u * (5 + index) + layer * 3 + index) * 0.073
+                        + Math.Sin(17 * u + layer + index) * 0.027;
+                    if (v < ridge) continue;
+                    sun = false;
+                    glow = 0.46 - layer * 0.14;
+                    light = 0.92 - layer * 0.17;
+                }
+                var noise = grain.Next(-6, 7);
+                var offset = (y * size + x) * 4;
+                for (var c = 0; c < 3; c++)
+                {
+                    var sky = (skies[index] >> (c * 8)) & 255;
+                    var horizon = (horizons[index] >> (c * 8)) & 255;
+                    var tone = sun ? 222 + c * 16 : (sky + (horizon - sky) * glow) * light;
+                    pixels[offset + c] = (byte)Math.Clamp(tone + noise, 0, 255);
+                }
+                pixels[offset + 3] = 255;
+            }
+        }
+        return EncodeStoreCarouselAsync(pixels, size, size);
+    }
+
     private sealed class MusicProbeBackend : IPlaybackBackend
     {
         public string DisplayName => "离线音乐探针";
