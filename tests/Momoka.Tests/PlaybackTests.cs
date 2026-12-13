@@ -5435,6 +5435,35 @@ internal static class PlaybackTests
             Assert.True(source.Contains("\"video-params/aspect\"", StringComparison.Ordinal), "改问码流自己的比例");
         });
 
+        Test("计划边界：Planner 不碰进程、套接字或后端", () =>
+        {
+            var root = RepositoryRoot();
+            Assert.NotNull(root);
+            var source = File.ReadAllText(
+                Path.Combine(root!, "src", "Momoka.Core", "Playback", "PlaybackPlanner.cs"));
+
+            foreach (var banned in new[]
+            {
+                "using System.Diagnostics;",
+                "using System.Net.Http;",
+                "using System.Net.Sockets;",
+                "new HttpClient",
+                "Process.Start",
+                "new Socket",
+                "TcpClient",
+                "new LibMpvBackend",
+                "new MpvProcessBackend",
+                "new PlaybackService",
+            })
+            {
+                Assert.False(source.Contains(banned, StringComparison.Ordinal),
+                    $"{banned} 会让计划层不再可单测");
+            }
+
+            Assert.True(source.Contains("public PlaybackRequest Plan(", StringComparison.Ordinal),
+                "计划层仍是纯决策入口");
+        });
+
         Test("比例联动：开播前先用服务器给的", () =>
         {
             Assert.Equal(1920d / 1080, AspectLock.Ratio(0, 0, 1920, 1080));
