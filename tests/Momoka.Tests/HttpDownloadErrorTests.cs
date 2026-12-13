@@ -20,6 +20,44 @@ internal static class HttpDownloadErrorTests
 
     public static void Register()
     {
+        Test("HTTP 响应：收到 204 时取消仍只确认一次，普通请求仍报告取消", () =>
+        {
+            foreach (var upload in new[] { false, true })
+            {
+                using var caller = new CancellationTokenSource();
+                using var body = new TrackedContent(Stream.Null);
+                using var http = new EmbyHttp(new ReplyTransport(() =>
+                {
+                    caller.Cancel();
+                    return Reply(HttpStatusCode.NoContent, body);
+                }), TestTimeout);
+                var confirmations = 0;
+                if (upload)
+                    http.PostNoContentAsync(Url, new { }, Context, caller.Token, () => confirmations++).GetAwaiter().GetResult();
+                else
+                    Assert.Throws<OperationCanceledException>(() => http.PostAsync(Url, new { }, Context, caller.Token).GetAwaiter().GetResult());
+                Assert.Equal(upload ? 1 : 0, confirmations);
+                Assert.True(body.Disposed);
+            }
+        });
+        Test("HTTP 字幕上传：接受请求仍需确切 204，响应在回调失败后释放", () =>
+        {
+            foreach (var status in new[] { HttpStatusCode.Accepted, HttpStatusCode.NoContent })
+            {
+                using var body = new TrackedContent(Stream.Null);
+                using var http = new EmbyHttp(new ReplyTransport(() => Reply(status, body)), TestTimeout);
+                var confirmations = 0;
+                void Send() => http.PostNoContentAsync(Url, new { }, Context, default, () =>
+                {
+                    confirmations++;
+                    throw new IOException("offline");
+                }).GetAwaiter().GetResult();
+                if (status == HttpStatusCode.Accepted) Assert.Throws<InvalidDataException>(Send);
+                else Assert.Equal($"读取 {Url.Host} 的响应失败", Assert.Catch<EmbyUnreachableException>(Send).Message);
+                Assert.Equal(status == HttpStatusCode.NoContent ? 1 : 0, confirmations);
+                Assert.True(body.Disposed);
+            }
+        });
         Test("有界响应：各来源保留原有字节上限和错误，超限声明不读正文", () =>
         {
             var length = 0L;
