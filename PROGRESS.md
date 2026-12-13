@@ -1,3 +1,29 @@
+## 2026-12-13 技能裁剪 01：momoka-playback 试点与全库基线
+
+- **用户令与范围。** 「执行01」；按 `.scratch/prune-momoka-skills/issues/01-baseline-and-playback-pilot.md` 只做 no-prose Step 1–2，覆盖 `momoka-playback`，并补记全库基线（项目起点 16 技能 / 57 文件 / 662,721 字节；01 开工时 58 文件 / 575,997 字节）。同一工作树另有 02–06 并行批次，本批提交只含 playback 技能、新增 4 份参考与 `PlaybackTests` 一条守卫，没有带入他人改动。
+- **删字与保留。** 主文件把后端接线、成员/常量清单、上报秒数、续播比例、截图枚举、测试夹具流水账收回为判断句与链接；新增 `references/lifecycle.md`、`references/reports-transport.md`、`references/skip-markers.md`、`references/mpv-pitfalls.md`，按主题保留 Emby/Jellyfin/Plex 跳过协议、libmpv/libass 实测默认值与九行字幕坑、`dwidth` 两次事故、凭据/回环/HLS 护栏、截图与 mpv.conf 拍板、自然 EOF 租约与退出排空、未决项。
+- **字节收益。** `momoka-playback` **41,724 → 32,498 字节（−9,226，−22.1%）**，文件数 1→5（四份 references）；主文件 **41,724 → 12,866（−28,858，−69.2%）**。
+- **新增守卫。** `PlaybackTests` 增「计划边界：Planner 不碰进程、套接字或后端」，禁止进程/套接字/HTTP/后端或服务构造进入 `PlaybackPlanner.cs`，并保留 `Plan` 入口；在真实注入 `using System.Net.Http;` 后失败（380/381，退出 1），还原后 381/381。
+- **检查。** `PlaybackTests` 381/381；`check-docs` 221 文件 0 断链；`check-agent-docs` 68 文件、技能参考索引 35、0 问题（`--self-test` 通过）；`check-doc-commands` 221 文档/194 代码块 0 问题；`check-diff -Paths` 本批 6 路径通过；`check-main-tree-policy` 0 拒绝；`git diff --check` 通过。纯技能与测试改动，未跑真实库播放、实窗探针与发布。
+- **提交。** 见下一行提交；未推送；本批分支不合并、不删。
+
+## 2026-12-13 技能裁剪 03：音频输出、字幕、视频输出与着色器
+
+- **用户令与范围。** 「执行03」；按 `.scratch/prune-momoka-skills/issues/03-prune-playback-subdomain-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-audio-output`、`momoka-subtitles`、`momoka-video-output`、`mpv-shader-quality`。基线提交 `b65b4a5`；同一工作树另有 01/02/05/06 并行批次，本批提交只含四个技能、音频测试、审查文档检查与其反例测试，没有带入他人改动。
+- **删字与保留。** 四个主文件把与 `momoka-playback`/根规则重复的边界说明、类名成员清单、测试夹具流水账与验证步骤复述收回为判断句和按需链接；音量记忆、直通目录、字幕删除与写回欠项、HDR 语义、切链失败与着色器门控/残值/CfL 次序保留。实测陷阱继续在位：强制设备无声、`auto`/`current-ao`、DRC 只对 AC-3/E-AC-3、`loudnorm` 192 kHz、`sub-ass-override=scale` 与 libass 盒样式（由播放技能的 mpv/libass 实测参考承载）、整数 nits/0–2 对比、`gpu-api` 分工、`NeutralOptions` 往返。
+- **字节收益。** 文件数 8→8，四技能合计 **88,052 → 75,045 字节（−13,007，−14.8%）**；四个主文件 **53,662 → 40,655 字节（−13,007，−24.3%）**：
+
+  | 技能 | 主文件前→后 | 总字节前→后 |
+  | --- | --- | --- |
+  | momoka-audio-output | 11,831 → 6,760（−42.9%） | 36,228 → 31,157 |
+  | momoka-subtitles | 16,234 → 12,198（−24.9%） | 21,731 → 17,695 |
+  | momoka-video-output | 12,274 → 8,740（−28.8%） | 16,770 → 13,236 |
+  | mpv-shader-quality | 13,323 → 12,957（−2.7%） | 13,323 → 12,957 |
+
+- **新增守卫。** `AudioOutputTests` 增「备份/恢复保留本机音量」与「直通只接受目录内编解码并保持目录顺序」：把 `CopyInto` 改成直接采用来源音量、把 `BuildAudio` 改成按存储顺序拼接，分别复现失败；还原后 25/25。`tools/check-review-docs.py` 新增 R18-011，要求四个技能保留按需参考入口（音频离线文档与两脚本、字幕矩阵、视频来源、着色器 README）；`tests/test_review_docs.py` 对每条链接做缺失反例。
+- **检查。** `AudioOutputTests` 25/25；`VideoOutputTests`、`ShaderTransactionTests`、`Anime4KTests`、`SubtitleBehaviorTests`、`SubtitleForcedOnlyTests`、`SubtitleManagementTests`、`HtmlColorTests`、`SettingsTests` 合计 364/364；`PlaybackTests`、`InlineSwitchTests`、`MpvUiTests` 425/425；`check-docs` 提交前 221 文件 0 断链（提交后并行批次改动 `momoka-moviepilot` 引入 2 条外部断链，不属本批）；`check-agent-docs` 68 文件 0 问题；`check-doc-commands` 221 文档/194 代码块 0 问题；`check-diff` 29 文件通过；`git diff --check` 通过；`check-review-docs` 19/20，未过的 R18-009 由并行批次 06 的 `4f873da` 删除 `momoka-verification` 的 `seven Emby` 引起，不属本批，未改其文件。独立 WinUI/原生专项与探针按纯文档批次未跑。
+- **提交。** `3bb6f4a`（7 个文件，+173/−159）；未推送；本批分支不合并、不删。
+
 ## 2026-12-13 技能裁剪 02：WinUI Shell 技能与 XAML 动效目标守卫
 
 - **用户令与范围。** 「执行02」；按 `.scratch/prune-momoka-skills/issues/02-prune-winui-shell-skill.md` 只做 no-prose Step 1–2，覆盖 `momoka-winui-shell` 的主文件与 6 份参考。基线 `b65b4a5`；本树没有 01 的全库基线与豁免记录，本批自行记录 winui-shell 的前后字节；同一工作树另有并行批次，本批提交只含该技能 7 个文件、新增 `XamlMotionTargetTests.cs` 与 `Program.cs` 的一行登记。
