@@ -368,6 +368,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("运行状态紧凑布局、筛选与详情", DiagnosticsLayoutAsync, 30);
             await CaseAsync("诊断首次进入显示当前标题并拒绝旧场次（匿名状态）", DiagnosticsInitialTitleAsync, 20, section: ShellProbeSections.Shell);
             await CaseAsync("对话框构造自检路径", DialogConstructionAsync);
+            await CaseAsync("启动空白期拦截搜索，首屏后首次搜索可用", StartupInputAsync, 30, section: ShellProbeSections.Shell);
+            await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通库深返回窗口、双向分页与宽窄锚点", PerformanceDeepLibraryReturnAsync, 90, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通根缓存返回、换库清空与搜索淘汰", PerformanceLibraryCacheAsync, 60, section: ShellProbeSections.Performance);
@@ -435,8 +437,8 @@ internal sealed partial class ShellNavigationProbe
         void OnProbeUnhandled(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e) =>
             Log.Error("probe", "探针界面线程未处理异常：" + e.Exception);
         if (Application.Current is { } application) application.UnhandledException += OnProbeUnhandled;
-        // 正式启动先有 ShellPage 再接入岛。空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容；
-        // 用未 Attach 的真实登录页复现启动前件，等待提交后移除，不靠动画或位图渲染催过断言。
+        // 空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容。用未 Attach 的登录页等到提交后移除，
+        // 不靠动画或位图渲染催过断言。正式启动的图标首帧另由 StartupInputAsync 验证。
         var motion = HomeMotion.PreferenceEnabled;
         var page = new SignInPage();
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

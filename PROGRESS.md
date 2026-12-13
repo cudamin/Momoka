@@ -1,3 +1,27 @@
+## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，产品提交 `b930aef`，分支至 `3198574` 合入本地 master，合并前为 `bfafb76`。原分支第 264 批与字母跳转重号，合并时顺延为 266。未推送、未重发主树桌面版。来源工作树仍由当前会话使用，保留体验入口和实证，待退出后清理。按用户要求撤掉启动双环、字标和淡出。首帧与外壳接手后都使用同一图源和登录页的 `WelcomeBackdrop`。加载期间外壳继续布局，隐藏画面、拦截输入，首屏就绪后直接显示内容。`WelcomeArt` 保留原名，定位随光幕迁到共享控件，登录和启动探针都沿 `WelcomeBackground` 验证它。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore -p:Platform=x64` 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-restore --no-build` 跑 PageContractTests 499、SignInInputGenerationTests 130、UiMotionTests 153、HomeDirectoryTests 85、ArchitectureTests 10（传本树 x64 Release Shell DLL）。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests ShellChromeTests MicaMaterialTests FluentStageFiveTests InputControlThemeTests` 97 项。共 974 项全部通过，无跳过。旧版页面契约 497/499，见 `artifacts/static-startup-red.log`。修正测试局部变量重名及光幕定位后，最终结果见 `artifacts/static-startup-groups-final.log` 和 `artifacts/static-startup-*Tests.log`。改动文件格式验证退出 0，工作区加载有警告。
+- `tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 初跑 `artifacts/probes/static-startup` 有其他窗口遮挡取样，另有侧栏预览超时和未登录设置入口旧断言。同一程序复测 `artifacts/probes/static-recheck` 19/20，余未登录设置入口，无新增失败。登录宽窄、五套色板和系统深浅色、图标同源且居中、慢目录期间搜索命中被拦截、首次搜索、缺图时登录输入均通过。主屏实拍在 `screens/logs/startup-icon.png`、`startup-static.png` 和 `startup-signin.png`。未注入物理鼠标，未实测系统高对比和读屏。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动动画体验 -NoArchive` 通过，551 文件、197.4 MB。回读「启动动画体验」和「启动光环」目标、工作目录、图标及空参数，均指向本树 `b930aef`。`tools/prove.ps1 -Doctor -Scenario home -Exe <体验程序>` 检出另一工作树占用单实例，保留其进程，未做普通启动实拍或计时，见 `artifacts/proofs/20261214-005511-home/plan.json`。体验件无 libmpv，未验播放。
+
+## 2026-12-13 主窗口双环启动画面与误触保护（批次 266，历史方案）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，基于 `611b814`，产品提交 `3ff9bb2`。主窗口新建时显示，目录返回后等首页首批条目或空态，最多再等 3 秒开始退场。登录页恢复表单焦点，减少动画时仍隔开输入。
+
+- 匿名账号先消耗一次性目录快照，再挂起 `/Views`。修改前标题搜索可操作，UIA 调用后目录返回仍落在搜索页，见 `artifacts/probes/startup-red/shell-probe.json`。修复后搜索按钮中心命中启动层，搜索禁用，动画开关不影响保护。返回目录后主页无返回栈，首次调用搜索成功。另验 680 DIP 无账号关闭动画后地址框获得焦点并可输入。用 XAML 命中与控件 UIA 验证，未注入物理鼠标。
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 与相关测试项目编译均为 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore` 跑 PageContractTests 498/498、HomeDirectoryTests 85/85、UiMotionTests 153/153、ArchitectureTests 加本树 x64 Shell 程序集 10/10。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests` 39/39，均无跳过。见 `artifacts/Momoka.*-startup.log` 与 `artifacts/startup-groups-verified.log`。改动文件格式、脚本、文档、报告凭据及差异检查通过。
+- `tools/probe-gate.ps1 -Section shell` 用本树隔离构建的原版 `611b814` 生成 `artifacts/probes/original-611b814-baseline.json`，原版 15/18。新版本带该 `-Baseline` 与 `-CopyScreenshots` 跑 18/20，新增失败 0。两条启动用例通过，未登录设置入口旧断言与侧栏封面预览超时仍失败。详见 `artifacts/probes/startup-verified`，主屏实拍在 `screens/logs/startup-*.png`，五套配色及系统深浅两档均核对实际主题。只跑 shell 分区。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动光环` 校验通过，551 个文件，197.4 MB，省略 libmpv。回读同名快捷方式的目标及工作目录均指向本树 `artifacts/desktop-preview/publish/win-x64`。该程序经 `tools/prove.ps1 -Doctor` 和 `-Scenario home -Tag 启动光环 -Exe <体验程序>` 实测进入主页，窗口 2858 ms 出现，截图时工作集 488.5 MB。见 `artifacts/proofs/20261213-200940-home/proof.md`。未验播放、全量回归、系统高对比或读屏，未发布正式版。
+
+### 追加验证　先显示图标再接双环
+
+- `d04906a` 先将图标置入主窗口，`99f19fa` 等图标打开且跨过一次绘制才创建外壳。恢复窗口位置和主题只做一次，等待期间关窗就停止。首帧异常最多等 500 ms，正常路径无固定停留。首窗契约在旧代码上失败（`artifacts/icon-first-red.log`）。中间版只检查位图宽度时，普通启动实拍仍有空白（`artifacts/proofs/20261213-211446-home`、`20261213-211604-home`）。
+- 重跑上列编译与专项。Shell Release 0 警告、0 错误。页面 498、动效 153、目录 85、架构 10、主测试 60（增加 ShellChromeTests、MicaMaterialTests）共 806 项均通过，见 `artifacts/icon-first-*.log`。`tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 最终 19/20，剩原有未登录设置入口断言。中间版 `icon-themed` 另有登录页光幕和侧栏宽度失败，同一程序复测 `icon-verified` 未再现，未改这两项断言。最终 `artifacts/probes/icon-drawn` 验证主题背景、单图标居中、双环复用同一图源且中心偏移不超过 1 DIP、慢目录输入保护、图标缺失且关动画时登录可输入。未单独实测首帧内关窗。
+- 按上列命令更新桌面「启动光环」至本树 `99f19fa`，快捷方式目标及工作目录回读一致。`tools/prove.ps1 -Scenario home -Exe <体验程序> -Compare artifacts/proofs/20261213-204930-home` 在同机同主屏 1408×793、等待 6000 ms 时，检测到窗口从 2421 ms 提前至 1763 ms，工作集从 368.5 MB 变为 522.6 MB。截图时已进入主页，见 `artifacts/proofs/20261213-213859-home/compare.md`。单次差值包含系统波动，不等同于点击到首帧或主页加载耗时。
+- 普通启动另加 `-SettleMs 350` 和 `2350`，`artifacts/proofs/20261213-213912-home`、`20261213-214146-home` 窗口分别在 1709、3216 ms 出现，两张实拍均为居中图标。三个最终桌面样本的创建窗口到图标提交日志间隔分别为 142、106、257 ms。350 ms 样本因整窗抽样仅 11 色未过通用截图检查，2350 ms 样本通过。直接核对实拍及中央 104×104 区域，两张各有 1408 个白色、3362 个绿色像素，中间版两张空白样本均为零，见 `artifacts/icon-first-pixels.log`。双环实拍见 `artifacts/probes/icon-drawn/screens/logs/startup-emby-dark-dark.png`。
+
 ## 2026-12-13 恢复音乐播放布局，重绘控件和音量条（批次 265）
 
 工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，提交 `fd97324`。按用户反馈恢复 `611b814` 的左侧四键、封面下控制和右下队列，保留新版音乐库。两个入口共用矢量图标和单行音量条。短窗允许封面单独缩小，保留操作宽度。分支至 `6fa94d2` 已合入本地 master，合并前为 `2bb427e`。未推送，未重发主树桌面版。

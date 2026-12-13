@@ -315,6 +315,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// </summary>
     private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (Starting) { e.Handled = true; return; }
         switch (e.GetCurrentPoint(this).Properties.PointerUpdateKind)
         {
             case PointerUpdateKind.XButton1Pressed:
@@ -853,6 +854,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
     {
         // 在首个关闭等待前撤销登录，并永久拒绝迟到通知或新账号操作重建外壳。
         _closing = true;
+        StopStartup();
         _services?.GetService<Momoka.Scrobbling.ScrobblingService>()?.Dispose();
         SignIn.SignedIn -= OnSignedIn;
         SignIn.ViewModel.Dispose();
@@ -1295,7 +1297,11 @@ public sealed partial class ShellPage : UserControl, IShellActions
             Log.Warn(Category, "恢复已登录账号失败", error);
             if (_identityLoads.IsCurrent(token)) ShowSignIn();
         }
-        finally { FinishChangingSources(); }
+        finally
+        {
+            FinishChangingSources();
+            RevealStartupPage();
+        }
     }
 
     /// <summary>
@@ -2498,7 +2504,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
         // already claimed the strip whole by then anyway, so the last real rectangle is the one to keep.
         if (_window is null) return;
 
-        if (_homeHeaderHidden)
+        if (_homeHeaderHidden || Starting)
         {
             if (_titleHoles.Length == 0) return;
             _titleHoles = [];
@@ -2684,7 +2690,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private void OnBackInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (MoviePilotSearch.IsOpen) { args.Handled = true; return; }
+        if (Starting || MoviePilotSearch.IsOpen) { args.Handled = true; return; }
         if (Chrome.Visibility != Visibility.Visible || !ContentFrame.CanGoBack) return;
         NavigationTiming.Click("back-keyboard");
         GoBack();
@@ -2693,7 +2699,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
     private void OnForwardInvoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
-        if (MoviePilotSearch.IsOpen) { args.Handled = true; return; }
+        if (Starting || MoviePilotSearch.IsOpen) { args.Handled = true; return; }
         if (Chrome.Visibility != Visibility.Visible || !ContentFrame.CanGoForward) return;
         NavigationTiming.Click("forward-keyboard");
         GoForward();
@@ -2901,7 +2907,7 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         await LoadLibrariesAsync(scope, token).ConfigureAwait(true);
         if (!_identityLoads.IsCurrent(token) || !scope.IsCurrent) return;
-        // The sidebar is already usable while the directory read is in flight. A home page opened
+        // Outside initial launch the sidebar is usable while the directory read is in flight. A home page opened
         // during that wait owns an empty snapshot, so refresh only that current home (or fill the
         // still-empty frame). Do not steal navigation after the user chose a different page.
         if (ContentFrame.Content is null) GoTo("home");

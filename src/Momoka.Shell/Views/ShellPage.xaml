@@ -17,7 +17,7 @@
   window, one theme root, one XamlRoot, and signing out shows a control that is already built
   instead of rebuilding the tree.
 
-  Deliberately no transitions anywhere (requirement 9: no fading, show on hover immediately).
+  Hover states and the handoff from the static startup cover are immediate.
 
   RequestedTheme 不写在这里：一套浅色主题要靠把这棵树翻成 ElementTheme.Light 才能让框架自己那几百个
   没被 Palette.xaml 覆盖的刷子跟着走，所以深浅由 ThemeHost.Register 在构造时按当前主题设，换主题时再
@@ -78,6 +78,7 @@
       之下，因为它两种模式都落在标题栏右上角那一格，而它自己不是外壳那一行的一部分。
     -->
     <Grid x:Name="Root" KeyboardAcceleratorPlacementMode="Auto">
+        <Grid x:Name="ShellContent">
         <UserControl x:Name="SearchBackground" IsTabStop="False">
         <Grid>
         <!-- 外壳那一行。整块一起收起（播放时），所以是一个 Grid：播放层要整个窗口，而「外壳收一半」是
@@ -846,5 +847,10 @@
             CornerRadius="{StaticResource EgCardCornerRadius}"
             IsClosable="True"
             IsOpen="False" />
+        </Grid>
+
+        <!-- 覆盖整个客户区，包括标题栏上的浏览入口。系统标题按钮仍由宿主窗口处理。 -->
+        <Grid x:Name="StartupCover" Canvas.ZIndex="40" Background="Transparent"
+            Visibility="Collapsed" Unloaded="OnStartupUnloaded" />
     </Grid>
 </UserControl>
