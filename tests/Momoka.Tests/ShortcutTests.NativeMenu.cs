@@ -56,6 +56,60 @@ internal static partial class ShortcutTests
                 Assert.Equal(node.Notice, plan.Notice, node.Shortcut!);
             }
         });
+        Test("单命令快捷键：逐项核对原参数，复合动作和菜单专有动作不拆成第一步", () =>
+        {
+            var expected = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["screenshot"] = "screenshot|scaled+subtitles",
+                ["screenshot-original"] = "screenshot|video",
+                ["toggle-subtitle"] = "cycle|sub-visibility",
+                ["subtitle-next"] = "cycle|sid",
+                ["subtitle-previous"] = "cycle|sid|down",
+                ["audio-next"] = "cycle|aid",
+                ["audio-previous"] = "cycle|aid|down",
+                ["frame-forward"] = "frame-step",
+                ["frame-backward"] = "frame-back-step",
+                ["seek-start"] = "seek|0|absolute+exact",
+                ["revert-seek"] = "revert-seek",
+                ["show-stats"] = "script-binding|stats/display-stats",
+                ["toggle-stats"] = "script-binding|stats/cycle-stats",
+                ["seek-backward-fine"] = "seek|-1|relative+exact",
+                ["seek-forward-fine"] = "seek|1|relative+exact",
+                ["subtitle-seek-previous"] = "sub-seek|-1",
+                ["subtitle-seek-next"] = "sub-seek|1",
+                ["video-zoom-out"] = "add|video-zoom|-0.1",
+                ["video-zoom-in"] = "add|video-zoom|0.1",
+                ["video-zoom-reset"] = "set|video-zoom|0",
+                ["video-pan-left"] = "add|video-pan-x|-0.1",
+                ["video-pan-right"] = "add|video-pan-x|0.1",
+                ["video-pan-up"] = "add|video-pan-y|-0.1",
+                ["video-pan-down"] = "add|video-pan-y|0.1",
+                ["subtitle-scale-down"] = "add|sub-scale|-0.1",
+                ["subtitle-scale-up"] = "add|sub-scale|0.1",
+                ["subtitle-position-up"] = "add|sub-pos|-1",
+                ["subtitle-position-down"] = "add|sub-pos|1",
+                ["subtitle-render-style"] = "cycle|sub-ass-override",
+                ["subtitle-timing-fix"] = "cycle|sub-fix-timing",
+                ["subtitle-ass-margins"] = "cycle|sub-ass-force-margins",
+                ["subtitle-srt-margins"] = "cycle|sub-use-margins",
+                ["subtitle-pgs-margins"] = "cycle|stretch-image-subs-to-screen",
+                ["subtitle-pgs-gray"] = "cycle|sub-gray",
+                ["subtitle-reload"] = "sub-reload",
+                ["toggle-ab-loop"] = "ab-loop",
+                ["toggle-loop"] = "cycle-values|loop-file|inf|no"
+            };
+            foreach (var action in ShortcutCatalog.Actions)
+            {
+                var command = AdditionalShortcuts.Command(action.Id);
+                if (!expected.Remove(action.Id, out var text)) Assert.Null(command, action.Id);
+                else Assert.Equal(text, string.Join('|', command!), action.Id);
+            }
+            Assert.Equal(0, expected.Count);
+            Assert.Null(AdditionalShortcuts.Command("Screenshot"));
+            Assert.Equal("画面缩放：${video-zoom}", AdditionalShortcuts.Plan("video-zoom-reset")!.Notice);
+            Assert.Equal("画面位置：${video-pan-x} / ${video-pan-y}", AdditionalShortcuts.Plan("video-pan-reset")!.Notice);
+            Assert.Equal("片段循环：${ab-loop-a} - ${ab-loop-b}", AdditionalShortcuts.Plan("clear-ab-loop")!.Notice);
+        });
         Test("扩展播放菜单：新增属性跟随换片复位而轨道选择不混入默认属性", () =>
         {
             foreach (var name in new[] { "sigmoid-upscaling", "d3d11-flip",
