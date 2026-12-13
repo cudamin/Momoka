@@ -255,9 +255,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             var remaining = letter == "#" ? total : await CountAsync(letter).ConfigureAwait(true);
             if (!QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
             var index = Math.Clamp(total - remaining, 0, total - 1);
-            await LoadUntilAsync(index).ConfigureAwait(true);
-            var local = LocalIndexOf(index);
-            if (!QueryCurrent(queryToken) || token.IsCancellationRequested || local < 0 || local >= Cards.Count) return null;
+            if (await LoadUntilAsync(index).ConfigureAwait(true) is not { } local
+                || !QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
             if (NoticeOpen && NoticeTitle == failureTitle) ClearNotice();
             return (local, CurrentLetterOf(local));
         }

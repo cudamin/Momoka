@@ -761,6 +761,78 @@ internal static class LibraryDeepReturnTests
             }
         });
 
+        foreach (var remaining in new[] { 99, 53, 0 })
+        {
+            Case($"Emby 字母跳转：计数后从 100 条缩短为 {remaining} 条，只落到实际末条", async () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                var rows = fixture.Transport.Rows["a"] = AlphaRows(80);
+                rows[^1].Name = "Y";
+                var vm = fixture.CreateLibraryView();
+                using var view = (IDisposable)vm;
+                shell.Invoke(vm, "ResizeGrid", 1000d);
+                ChooseName(vm);
+                await Load(vm, true);
+                var reads = 0;
+                fixture.Transport.LibraryReply = (_, query) =>
+                {
+                    if (query["Limit"] != "0" && ++reads == 1) rows.RemoveRange(remaining, rows.Count - remaining);
+                    return null;
+                };
+                var jump = await Jump(vm, "Y");
+                Assert.Equal(remaining, shell.Get<int>(vm, "TotalCount"));
+                Assert.Equal(remaining, shell.Get<int>(vm, "WindowEnd"));
+                Assert.True(reads is 1 or 2);
+                if (remaining == 0) Assert.Null(jump);
+                else
+                {
+                    Assert.NotNull(jump);
+                    Assert.Equal(rows[^1].Id, Id(Cards(vm)[jump!.Value.Index]));
+                    Assert.Equal(rows[^1].Name[..1], jump.Value.Letter);
+                }
+            });
+        }
+
+        foreach (var outcome in new[] { "读取失败", "窗口不全", "离页取消" })
+        {
+            Case($"Emby 字母跳转：{outcome} 不把可见末卡当成新末条", async () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                var rows = fixture.Transport.Rows["a"] = AlphaRows(80);
+                var vm = fixture.CreateLibraryView();
+                using var view = (IDisposable)vm;
+                ChooseName(vm);
+                await Load(vm, true);
+                var original = Cards(vm);
+                var gate = new Gate(captureBefore: true);
+                fixture.Transport.LibraryReply = (_, query) =>
+                {
+                    if (query["Limit"] == "0") return null;
+                    if (outcome == "读取失败") return new HttpResponseMessage(HttpStatusCode.BadGateway);
+                    if (outcome == "窗口不全")
+                    {
+                        var start = int.Parse(query["StartIndex"], System.Globalization.CultureInfo.InvariantCulture);
+                        return JsonReply(JsonSerializer.Serialize(new ItemsResult { Items = [rows[start]], TotalRecordCount = 99 }));
+                    }
+                    fixture.Transport.LibraryGate = gate;
+                    return null;
+                };
+                var pending = Jump(vm, "Z");
+                if (outcome == "离页取消")
+                {
+                    try
+                    {
+                        await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                        shell.Invoke(vm, "Cancel");
+                    }
+                    finally { gate.Release.TrySetResult(); }
+                }
+                Assert.Null(await pending);
+                if (outcome != "窗口不全") Assert.True(Cards(vm).SequenceEqual(original));
+                if (outcome == "读取失败") Assert.Contains("读取媒体库位置失败", shell.Get<string>(vm, "NoticeTitle"));
+            });
+        }
+
         Case("Emby 字母跳转：列表已空时明确零条，不报错也不再问范围", async () =>
         {
             using var fixture = new Fixture(shell, 0);

@@ -804,19 +804,27 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// target the grid may not have scrolled anywhere near yet. Stops at the end; a letter past the
     /// last row lands on the last row.
     /// </summary>
-    internal async Task LoadUntilAsync(int index)
+    /// <returns>窗口内的可用下标。未读到目标，也未确认新末条时返回 null。</returns>
+    internal async Task<int?> LoadUntilAsync(int index)
     {
         if (WindowEligible && (index < WindowStart || index >= WindowEnd))
         {
-            await LoadWindowAtAsync(index).ConfigureAwait(true);
-            return;
+            if (!await LoadWindowAtAsync(index).ConfigureAwait(true)) return null;
+            // 计数和取窗口之间可能删了片。只有新窗口确实读到了末尾，才能改落到末卡。
+            if (index >= _total && WindowEnd == _total && Cards.Count > 0) index = _total - 1;
         }
-        var queryToken = _queryToken;
-        while (QueryCurrent(queryToken) && !Busy && HasMore && _firstPage && !_pageFailed && WindowEnd <= index)
+        else
         {
-            var count = Cards.Count;
-            await LoadAsync(reset: false).ConfigureAwait(true);
-            if (Cards.Count <= count) break;
+            var queryToken = _queryToken;
+            while (QueryCurrent(queryToken) && !Busy && HasMore && _firstPage && !_pageFailed && WindowEnd <= index)
+            {
+                var count = Cards.Count;
+                await LoadAsync(reset: false).ConfigureAwait(true);
+                if (Cards.Count <= count) break;
+            }
+            if (!QueryCurrent(queryToken)) return null;
         }
+        var local = LocalIndexOf(index);
+        return local >= 0 && local < Cards.Count ? local : null;
     }
 }

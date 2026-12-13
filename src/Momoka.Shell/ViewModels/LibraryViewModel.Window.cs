@@ -117,8 +117,10 @@ public sealed partial class LibraryViewModel
         if (total == 0) return ([], 0, 0);
         if (start >= total)
         {
+            // 向后对齐到整行，向前取整会把真正的末条挤出这次请求。
             start = Math.Max(0, total - limit);
-            start -= start % GridColumns;
+            var columns = GridColumns;
+            if (columns <= limit && start % columns != 0) start += columns - start % columns;
             page = await ReadRangeAsync(start, limit, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
             total = Math.Max(0, page.TotalRecordCount);
@@ -265,9 +267,9 @@ public sealed partial class LibraryViewModel
     }
 
     /// <summary>Jump or a cold deep return reads only the target range, without replaying prior pages.</summary>
-    private async Task LoadWindowAtAsync(int absoluteIndex)
+    private async Task<bool> LoadWindowAtAsync(int absoluteIndex)
     {
-        if (!_active || !WindowEligible || Busy) return;
+        if (!_active || !WindowEligible || Busy) return false;
         var query = _queryToken;
         var columns = GridColumns;
         var size = Math.Min(BrowseSnapshotStore.MaxItemsPerSnapshot, Math.Max(columns, Math.Max(1, LibraryBrowse.ChunkSize)));
@@ -277,20 +279,22 @@ public sealed partial class LibraryViewModel
         try
         {
             var result = await ReadWindowAsync(start, size, token).ConfigureAwait(true);
-            if (!QueryCurrent(query) || !IsCurrent(token)) return;
+            if (!QueryCurrent(query) || !IsCurrent(token)) return false;
             _windowStart = result.Start;
             ApplyRefreshed(result.Items, result.Total, null);
             EndLoad(token);
             CaptureSnapshot();
             PageArrived?.Invoke();
+            return QueryCurrent(query) && IsCurrent(token);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { return false; }
         catch (Exception error)
         {
-            if (!QueryCurrent(query) || !IsCurrent(token)) return;
+            if (!QueryCurrent(query) || !IsCurrent(token)) return false;
             if (error is WindowEpisodesException) _windowNeedsPrefix = true;
             SetPageFailed(true);
             Report("读取媒体库位置失败，请刷新重试", error);
+            return false;
         }
         finally { EndLoad(token); }
     }
