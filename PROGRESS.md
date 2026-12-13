@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `ad0023d` 从 304470 降至 301501，净减 2969 行（0.98%），与减半目标 152235 行还差 149266 行。C# 从 281139 降至 278170，XAML 保持 23331。测试目录另增 883 行、删 22 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 30，重复行从 1025 降至 481。证据均在本树 `artifacts/trim/`，见 `before`、`mp-init-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `b3a9d0f` 从 304470 降至 301385，净减 3085 行（1.01%），与减半目标 152235 行还差 149150 行。C# 从 281139 降至 278054，XAML 保持 23331。测试目录另增 883 行、删 22 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 30，重复行从 1025 降至 480。证据均在本树 `artifacts/trim/`，见 `before`、`mount-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -34,6 +34,8 @@
 - `tools/probe-gate.ps1 -Section <分区> -Strict -CopyScreenshots` 指定该副本开发件，主屏 `covers` 12/12、`settings` 25/28。改前 `ca44659` 的 `png-build` 同参数 `settings` 也是 25/28，顺序、结果、异常首行及探针调用方法相同。`-Mode analyze` 对照改前报告，已知 3、新增 0。两次严格检查均失败，设置搜索仍按零厚度检查卡片边框，轮播关闭时找不到主页媒体库位置选项，Jellyfin 识别弹窗按字段取模板按钮报空引用。已看封面预览、缩略图搜索、设置重开、视频管线恢复及关闭轮播的主页截图。见 `attach-covers`、`attach-settings`、`attach-settings-before` 和 `attach-settings-comparison`。侧栏、SVP、着色器分区尚未复测。
 - `ad0023d` 共用 MoviePilot 离线连接和只配置入口，净减 42 行。18 处直接复用已验证实例，保留两处强制成功、一处允许返回失败、四处只配置。SettingsProbeContractTests 改前 47/48，缺共享入口，改后 48/48，验证仅配置时没有请求、断线报错及恢复后登录与检查各一次。加资源浏览 315、架构 10、首页排序 30、页面契约 499 和 AniBT 40 共 942/942。主测试五组 `moviepilot-*` 夹具分别为边界 92、媒体管理 86、剧集整理 181、提交 31、订阅历史 9，合计 399/399。`mp-init-build` 核对 2713 个跟踪文件，整套 Release 构建零警告、零错误，三份 Core 哈希相同。主测 5847/5847，见 `mp-init-main.txt` 和 `mp-init-*.txt`。变更文件格式检查退出 0，加载工作区有警告。
 - 追加 `settings-page-state-fixture` 传 Shell DLL 和根目录，起点、`9bc9953` 和 `ad0023d` 均 93/96。打格子最近结果、验证中拒绝复点和设置分类顺序三项失败。原版首次缺测试宿主，单编后 Core 哈希不匹配，改为按 Git 对象核验 2709 个文件后在 `mp-init-original` 同批编译程序和测试，零警告、零错误且三份 Core 哈希一致。见 `mp-init-original-settings.txt`、`mp-init-attach-build-settings.txt`、`mp-init-settings-page-state-fixture.txt`。两版主屏严格实窗 `search` 都是 12/13，选中来源底色检查失败。对照起点已知 1、新增 0。搜索分流通过，已核对订阅匹配与窄窗占位截图。见 `mp-init-search`、`mp-init-search-original` 与 `mp-init-search-comparison`。其他受影响分区未在此版逐项复测。
+- `b3a9d0f` 共用匿名探针框架和外壳的挂载与释放，净减 116 行。`mount-expansions.txt` 核对 57 个文件中 112 处调用，展开后语句和顺序一致，保留飞牛库的异常清理、收藏释放和监测停止顺序。在 `mount-build` 运行整套 Release 构建，零警告、零错误，三份 Core 哈希相同。主测试 5847/5847，架构、关联动画、页面契约、资源浏览、AniBT、设置依赖、首页排序、图片和探针收尾 1250/1250，均零跳过。见 `mount-main.txt`、`mount-solution.txt`、`mount-hashes.txt` 和 `mount-*Tests.txt`。58 个文件空白检查退出 0，工作区加载有警告。
+- `tools/probe-gate.ps1 -Section <分区> -Strict -Exe <开发件> -CopyScreenshots` 主屏实窗，给改前版和改后版同时增加搜索返回释放页面与框架、主页返回清空旧内容与前进后退记录的检查，两版均通过这两项。改前 `mount-before-motion` 和 `mount-repeat-motion` 均 4/5，音乐库未捕获原生过渡中间帧。改后 `mount-motion` 5/5，单次通过不能证明该问题解决。`mount-before-search` 与 `mount-search` 均 12/13，来源选中底色检查失败，`mount-search-comparison` 已知 1、新增 0。已看滚动恢复和搜索返回截图。其他分区未在本版逐一复跑。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
