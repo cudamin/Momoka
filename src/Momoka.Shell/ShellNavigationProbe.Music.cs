@@ -198,7 +198,7 @@ internal sealed partial class ShellNavigationProbe
                         "缩短进度条改变了原来的左边缘");
                     Require(Get<ListView>(page, "MusicRows").Padding.Bottom >= bar.ActualHeight,
                         $"{width} 窗口下曲目表没有给悬浮播放栏留避让");
-                    Require(Get<Slider>(bar, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐音量上限不一致");
+                    Require(MusicSlider(bar).Maximum == AudioSettings.MusicVolumeMaximum, "音乐音量上限不一致");
                     foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "QueueButton", "VolumeButton" })
                     {
                         var button = Get<Button>(bar, name);
@@ -214,10 +214,17 @@ internal sealed partial class ShellNavigationProbe
                         && (credits.Visibility == Visibility.Collapsed) == wide,
                         $"{width} 曲目列头与副标题没有随窗口同步切换");
                     var transport = Get<StackPanel>(bar, "Transport");
-                    var stop = Get<Button>(bar, "StopButton");
-                    Require(transport.Children.Count == 3 && transport.Children[1] == Get<Button>(bar, "PauseButton")
-                        && stop.TransformToVisual(transport).TransformPoint(new()).X >= transport.ActualWidth,
-                        "停止键没有与连续切歌区分开");
+                    Require(transport.Children.OfType<Button>().Select(button => button.Name)
+                        .SequenceEqual(["PreviousButton", "PauseButton", "StopButton", "NextButton"]), "底栏左侧四键顺序有变");
+                    if (bar.ActualWidth >= 480)
+                    {
+                        var cover = Get<Button>(bar, "CoverButton");
+                        Require(transport.TransformToVisual(cover).TransformPoint(new()).X + transport.ActualWidth <= 0
+                            && cover.TransformToVisual(trackInfo).TransformPoint(new()).X + cover.ActualWidth <= 0,
+                            "封面应位于播放控制和曲目信息之间");
+                    }
+                    if (theme == UiThemes.All[0] && width == 1280)
+                        await SaveSettledFrameAsync(surface, "music-transport-render.png");
                     await SaveMusicLayoutAsync($"music-{theme.Id}-{width}");
                     if (theme == UiThemes.All[0] && width == 1280)
                     {
@@ -227,28 +234,27 @@ internal sealed partial class ShellNavigationProbe
                         Require(vm.Shuffle && shuffle.IsChecked == true, "随机输入没有同步真实状态");
                         toggle.Toggle();
                         Require(!vm.Shuffle && shuffle.IsChecked == false, "随机输入没有恢复或重复翻转");
-                        Require(Get<Button>(bar, "PauseButton").ActualWidth > Get<Button>(bar, "NextButton").ActualWidth,
-                            "主播放键没有独立的命中尺寸");
                         foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" })
                         {
                             var button = Get<ContentControl>(bar, name);
-                            var icon = (FrameworkElement)button.Content;
+                            var icon = (PathIcon)button.Content;
+                            Require(icon.Data is not null && button.ActualWidth == 40, name + " 矢量图或原有热区丢失");
                             var point = icon.TransformToVisual(button).TransformPoint(new());
                             Require(Math.Abs(point.Y + icon.ActualHeight / 2 - button.ActualHeight / 2) <= 1,
                                 name + " 图标垂直偏离按钮中心");
                         }
                         vm.Favorite = true;
-                        Require(Get<PathIcon>(bar, "FavoriteIcon").Data == bar.FavoriteGeometry(true), "收藏后图标没有切换实心");
+                        Require(Get<PathIcon>(bar, "FavoriteIcon").Data == bar.Icons.Favorite(true), "收藏后图标没有切换实心");
                         vm.RepeatLabel = "单曲循环";
-                        Require(Get<PathIcon>(bar, "RepeatIcon").Data == bar.RepeatGeometry("单曲循环"), "单曲循环图标没有更新");
+                        Require(Get<PathIcon>(bar, "RepeatIcon").Data == bar.Icons.Repeat("单曲循环"), "单曲循环图标没有更新");
                         toggle.Toggle();
                         await LayoutAsync(shell);
                         await SaveMusicLayoutAsync("music-icons-selected-1280");
                         toggle.Toggle();
                         vm.Favorite = false;
                         vm.RepeatLabel = "顺序播放";
-                        Require(Get<PathIcon>(bar, "FavoriteIcon").Data == bar.FavoriteGeometry(false)
-                            && Get<PathIcon>(bar, "RepeatIcon").Data == bar.RepeatGeometry("顺序播放")
+                        Require(Get<PathIcon>(bar, "FavoriteIcon").Data == bar.Icons.Favorite(false)
+                            && Get<PathIcon>(bar, "RepeatIcon").Data == bar.Icons.Repeat("顺序播放")
                             && !vm.Shuffle && shuffle.IsChecked == false, "图标状态往返没有恢复");
                         var fullSurfaceWidth = surface.ActualWidth;
                         vm.FavoriteVisibility = Visibility.Collapsed;

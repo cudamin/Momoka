@@ -22,6 +22,9 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static Slider MusicSlider(FrameworkElement surface) =>
+        Get<Slider>(Get<MusicVolumePanel>(surface, "VolumePanel"), "VolumeSlider");
+
     /// <summary>真实音量按钮接收原生滚轮，播放及 HTTP 只到匿名受控系统边界。</summary>
     private Task MusicVolumeAsync() => MusicVolumeAsync(fullPage: false);
     private Task MusicPageVolumeAsync() => MusicVolumeAsync(fullPage: true);
@@ -65,7 +68,7 @@ internal sealed partial class ShellNavigationProbe
         page.CollapseRequested += () => page.Close();
         FrameworkElement surface = fullPage ? page : bar;
         var button = Get<Button>(surface, "VolumeButton");
-        var slider = Get<Slider>(surface, "VolumeSlider");
+        var slider = MusicSlider(surface);
         var tooltip = Get<ToolTip>(surface, "VolumeToolTip");
         var prefix = fullPage ? "music-page-volume" : "music-volume-wheel";
         var clicks = 0;
@@ -92,7 +95,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => !vm.Preparing && vm.Volume == 50);
             ResizeProbeClient(1000, 720);
             await LayoutAsync(bar);
-            Require(Get<Slider>(bar, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐底栏音量上限不是100");
+            Require(MusicSlider(bar).Maximum == AudioSettings.MusicVolumeMaximum, "音乐底栏音量上限不是100");
             _window.TopMost = true;
             _window!.Activate();
             var title = Get<Button>(bar, "TitleButton");
@@ -120,7 +123,7 @@ internal sealed partial class ShellNavigationProbe
                 ((IInvokeProvider)new ButtonAutomationPeer(title).GetPattern(PatternInterface.Invoke)).Invoke();
                 await UntilAsync(() => page.Visibility == Visibility.Visible);
                 await LayoutAsync(page);
-                Require(Get<Slider>(page, "VolumeSlider").Maximum == AudioSettings.MusicVolumeMaximum, "音乐播放页音量上限不是100");
+                Require(MusicSlider(page).Maximum == AudioSettings.MusicVolumeMaximum, "音乐播放页音量上限不是100");
             }
             RequireIslandMatchesClient();
             var point = button.TransformToVisual(_root).TransformPoint(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
@@ -222,9 +225,9 @@ internal sealed partial class ShellNavigationProbe
             Require(!tooltip.IsOpen, "点击音量按钮后百分比悬停提示未关闭");
             ((IRangeValueProvider)new SliderAutomationPeer(slider).GetPattern(PatternInterface.RangeValue)).SetValue(37);
             await UntilAsync(() => vm.Volume == 37 && handle.Status.Volume == 37 && fixture.Settings.Audio.Volume == 37);
-            Require(button.Flyout is Flyout { Content: StackPanel volumePanel }
-                && volumePanel.Children.OfType<TextBlock>().Single().Text == vm.VolumeLabel,
-                "调整滑杆后弹层标题未更新百分比");
+            Require(button.Flyout is Flyout { Content: MusicVolumePanel volumePanel }
+                && Get<TextBlock>(volumePanel, "VolumeReadout").Text == "37%",
+                "调整滑杆后弹层未更新百分比");
             Require(vm.VolumeLabel.Contains("37%", StringComparison.Ordinal)
                 && AutomationProperties.GetName(button) == vm.VolumeLabel, "调整滑杆后按钮名称缺少确认百分比");
             trace.Add(new { step = "实际滑杆控件调到37%", volume = vm.Volume, label = vm.VolumeLabel });
@@ -293,8 +296,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(tooltip.IsOpen && Equals(tooltip.Content, vm.VolumeLabel)
                     && vm.VolumeLabel.Contains(expected.ToString("0", CultureInfo.CurrentCulture) + "%", StringComparison.Ordinal)
                     && AutomationProperties.GetName(button) == vm.VolumeLabel, step + "未显示实时百分比");
-                Require(Get<Slider>(bar, "VolumeSlider").Value == expected
-                    && Get<Slider>(page, "VolumeSlider").Value == expected, step + "底栏与播放页读数不同步");
+                Require(MusicSlider(bar).Value == expected && MusicSlider(page).Value == expected, step + "底栏与播放页读数不同步");
                 trace.Add(new { step, volume = vm.Volume, slider = slider.Value, saved = fixture.Settings.Audio.Volume, label = tooltip.Content });
             }
             async Task SendWheelAsync(int delta, bool horizontal = false)
@@ -412,6 +414,12 @@ internal sealed partial class ShellNavigationProbe
         {
             cancellationToken.ThrowIfCancellationRequested();
             Commands.Enqueue(arguments.ToArray());
+            if (arguments is ["cycle", "mute" or "pause"])
+            {
+                Status = arguments[1] == "mute" ? Status with { Muted = !Status.Muted } : Status with { Paused = !Status.Paused };
+                StatusChanged?.Invoke(Status);
+                return true;
+            }
             if (arguments is not ["add" or "set", "volume", var text]) return false;
             Interlocked.Increment(ref _volumeCommandCount);
             var pending = Pending;

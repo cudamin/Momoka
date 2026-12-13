@@ -121,10 +121,12 @@ internal static class MusicLyricsTests
             Assert.True(MusicPlayerLayout.ShowsLyrics(860, 320));
             Assert.False(MusicPlayerLayout.ShowsLyrics(859, 320));
             Assert.False(MusicPlayerLayout.ShowsLyrics(860, 319));
-            Assert.Equal(448, MusicPlayerLayout.CoverSize(1024, 552, 64));
+            Assert.Equal(552, MusicPlayerLayout.StageHeight(740));
+            Assert.Equal(320, MusicPlayerLayout.CoverSize(1024, 552, 110));
             Assert.Equal(MusicPlayerLayout.MaxCover, MusicPlayerLayout.CoverSize(2560, 1812, 64));
-            Assert.Equal(296, MusicPlayerLayout.CoverSize(360, 400, 64));
-            Assert.Equal(312, MusicPlayerLayout.CoverSize(360, 720, 64));
+            Assert.Equal(190, MusicPlayerLayout.CoverSize(360, 400, 110));
+            Assert.Equal(304, MusicPlayerLayout.CoverSize(360, 720, 110));
+            Assert.Equal(150, MusicPlayerLayout.CoverSize(360, 400, 150));
             Assert.Equal(0, MusicPlayerLayout.CoverSize(360, 100, 100));
             Assert.Equal(420, MusicPlayerLayout.LyricsWidth(1024));
             Assert.Equal(MusicPlayerLayout.LyricsMaxWidth, MusicPlayerLayout.LyricsWidth(1920));
@@ -138,13 +140,13 @@ internal static class MusicLyricsTests
             {
                 foreach (var height in new[] { 210, 319, 320, 321, 540, 900 })
                 {
-                    var cover = MusicPlayerLayout.CoverSize(width, height, 104);
-                    Assert.True(cover + 104 + 40 <= height);
-                    Assert.True(cover <= MusicPlayerLayout.CoverSize(width, height, 64));
+                    var cover = MusicPlayerLayout.CoverSize(width, height, 140);
+                    Assert.True(cover >= 0 && (cover == 0 || cover + 140 + 100 <= height));
+                    Assert.True(cover <= MusicPlayerLayout.CoverSize(width, height, 110));
                     var lyrics = MusicPlayerLayout.ShowsLyrics(width, height)
                         ? MusicPlayerLayout.LyricsWidth(width) + MusicPlayerLayout.Gap(width) : 0;
-                    Assert.True(Math.Max(Math.Min(width - 48, MusicPlayerLayout.MinCover), cover) + lyrics
-                        <= Math.Min(width - 48, MusicPlayerLayout.MaxStageWidth));
+                    Assert.True(Math.Max(Math.Min(width - 56, MusicPlayerLayout.MinCover), cover) + lyrics
+                        <= Math.Min(width - 56, MusicPlayerLayout.MaxStageWidth));
                 }
             }
         });

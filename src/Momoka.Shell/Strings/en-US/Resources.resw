@@ -3331,11 +3331,8 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="MusicPlayerBar_QueueShuffleButton.Content" xml:space="preserve">
     <value>Shuffle</value>
   </data>
-  <data name="MusicPlayerBar_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="MusicVolumePanel_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Music volume</value>
-  </data>
-  <data name="MusicPlayerBar_MuteButton.Content" xml:space="preserve">
-    <value>Mute / unmute</value>
   </data>
   <data name="MusicPlayerPage_CollapseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Collapse player</value>
@@ -3384,12 +3381,6 @@ Closing the video window or leaving this page stops playback.</value>
   </data>
   <data name="MusicPlayerPage_NextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>Next track</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>Music volume</value>
-  </data>
-  <data name="MusicPlayerPage_MuteButton.Content" xml:space="preserve">
-    <value>Mute / unmute</value>
   </data>
   <data name="MusicPlayerPage_LyricsNote.Text" xml:space="preserve">
     <value>Plain text lyrics do not support automatic scrolling</value>
