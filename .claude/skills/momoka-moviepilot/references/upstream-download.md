@@ -1,6 +1,6 @@
 # Upstream source and download parity
 
-Use this reference to compare MoviePilot resources, download confirmation, download choices or media identity with upstream. Follow the [comparison procedure](../SKILL.md#upstream-source-comparison) and [project policy](../../../../CLAUDE.md).
+Use this reference to compare MoviePilot resources, download confirmation, download choices or media identity with upstream. Follow the [comparison procedure](../SKILL.md#版本与上游证据) and [project policy](../../../../CLAUDE.md).
 
 ## Official repositories and entry points
 

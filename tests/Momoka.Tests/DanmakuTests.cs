@@ -283,6 +283,23 @@ internal static class DanmakuTests
             Assert.Equal(0, DanmakuComments.Filter(comments, settings).Count);
         });
 
+        Test("弹幕：合并不去重，去重忽略大小写且只在10秒内丢弃", () =>
+        {
+            DanmakuComment C(double time, string text) => new(time, 1, 0xFFFFFF, text);
+            var merged = DanmakuComments.Combine(
+                [C(1, "Same"), C(1.5, "Same"), C(9.5, "same"), C(11, "Edge"), C(21, "Edge")],
+                [C(0.5, "later")]);
+            Assert.Equal("0.5,1,1.5,9.5,11,21", string.Join(',', merged.Select(comment => comment.Time)));
+            Assert.Equal("later,Same,Same,same,Edge,Edge",
+                string.Join(',', merged.Select(comment => comment.Text)));
+
+            var settings = new DanmakuSettings { Deduplicate = true };
+            Assert.Equal("later,Same,Edge,Edge",
+                string.Join(',', DanmakuComments.Filter(merged, settings).Select(comment => comment.Text)));
+            settings.Deduplicate = false;
+            Assert.Equal(6, DanmakuComments.Filter(merged, settings).Count);
+        });
+
         Test("弹幕：解析和筛选保留40,000条上限", () =>
         {
             var comments = Enumerable.Range(0, 41000).Select(index => new DanmakuComment(index, 1, 0xFFFFFF, $"评论{index}"));

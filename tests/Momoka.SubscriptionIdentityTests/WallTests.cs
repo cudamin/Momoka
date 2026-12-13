@@ -27,6 +27,7 @@ internal static class WallTests
             Maintenance,
             ExecutionBanner,
             Polling,
+            FullListRefreshGate,
             errors => RunSynchronously(CardExecution, errors),
             errors => RunSynchronously(CardYearAboveTitle, errors),
             ListFailure
@@ -353,6 +354,54 @@ internal static class WallTests
         if (failing.Vm.WallVisibleBatch?.BatchId != "b1") failures.Add("poll: failed batch read dropped the snapshot");
         if (failing.Vm.WallListFailed) failures.Add("poll: batch failure marked the list failed");
     }
+
+    /// <summary>
+    /// 完整列表补刷的两道闸：有活动卡，或上一次列表读取失败，都至少隔 15 秒；
+    /// 批次签名变化不受此闸限制（见 <see cref="Polling"/>）。
+    /// </summary>
+    private static async Task FullListRefreshGate(List<string> failures)
+    {
+        using var active = new WallHarness(HomeLayout.MoviePilotSeries);
+        active.Handler.Subscriptions =
+        [
+            Sub(1, "Alpha", "电视剧", "R",
+                execution: new { state = "searching", phase = "searching", source = "manual" })
+        ];
+        active.Handler.Batches = [Batch("b1", "manual", "running", total: 4, processed: 1)];
+        active.Vm.SetWallActive(true);
+        await active.Vm.ReloadAsync();
+        var reads = active.Handler.ListReads;
+
+        SetListRequestedAt(active.Vm, DateTimeOffset.Now.AddSeconds(-14));
+        await active.Vm.PollWallExecutionAsync();
+        if (active.Handler.ListReads != reads) failures.Add("gate: active card refreshed the full list before 15s");
+
+        SetListRequestedAt(active.Vm, DateTimeOffset.Now.AddSeconds(-16));
+        await active.Vm.PollWallExecutionAsync();
+        if (active.Handler.ListReads != reads + 1) failures.Add("gate: active card did not refresh the full list after 15s");
+
+        using var failed = new WallHarness(HomeLayout.MoviePilotSeries);
+        failed.Handler.Subscriptions = [Sub(1, "Alpha", "电视剧", "R")];
+        failed.Vm.SetWallActive(true);
+        await failed.Vm.ReloadAsync();
+        failed.Handler.FailList = true;
+        await failed.Vm.RefreshWallListAsync(false);
+        if (!failed.Vm.WallListFailed) failures.Add("gate: failed list did not latch the failure flag");
+        var failedReads = failed.Handler.ListReads;
+
+        SetListRequestedAt(failed.Vm, DateTimeOffset.Now.AddSeconds(-14));
+        await failed.Vm.PollWallExecutionAsync();
+        if (failed.Handler.ListReads != failedReads) failures.Add("gate: failed list retried before 15s");
+
+        SetListRequestedAt(failed.Vm, DateTimeOffset.Now.AddSeconds(-16));
+        await failed.Vm.PollWallExecutionAsync();
+        if (failed.Handler.ListReads != failedReads + 1) failures.Add("gate: failed list did not retry after 15s");
+    }
+
+    private static void SetListRequestedAt(MoviePilotSubscriptionsViewModel vm, DateTimeOffset value) =>
+        typeof(MoviePilotSubscriptionsViewModel)
+            .GetField("_wallListRequestedAt", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .SetValue(vm, value);
 
     private static void CardExecution(List<string> failures)
     {
