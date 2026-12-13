@@ -45,17 +45,18 @@ internal static class DanmakuClientLifetimeTests
             await transport.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             if (cancelFirst) cancellation.Cancel();
             var shutdown = client.ShutdownAsync();
-            var finishedWithoutDraining = shutdown.IsCompleted;
             var repeated = client.ShutdownAsync();
             await CancelledAsync(client.SearchAsync("Another show", null, DanmakuSource.DanmuApi));
             await CancelledAsync(client.SearchByTmdbAsync(new(1, false), null));
+            // ShutdownAsync 异步传播取消。让第二个请求先收到信号，再检查关闭仍在等待它退出。
+            await transport.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.False(shutdown.IsCompleted, "元数据响应未退出时关闭必须等待");
             var requestsBeforeRelease = transport.Requests;
             transport.Release.TrySetResult();
             Exception? outcome = null;
             try { await search.WaitAsync(TimeSpan.FromSeconds(3)); }
             catch (Exception error) { outcome = error; }
             await shutdown.WaitAsync(TimeSpan.FromSeconds(3));
-            Assert.False(finishedWithoutDraining, "元数据响应未退出时关闭必须等待");
             Assert.True(ReferenceEquals(shutdown, repeated), "重复关闭复用同一任务");
             Assert.True(outcome is OperationCanceledException, $"原搜索应以取消结束，实际 {outcome?.GetType().Name ?? "成功"}");
             Assert.Equal(2, requestsBeforeRelease, "关闭后拒绝新搜索，不发额外 HTTP");
@@ -74,6 +75,7 @@ internal static class DanmakuClientLifetimeTests
     private sealed class MetadataTransport : HttpMessageHandler
     {
         internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Requests { get; private set; }
 
@@ -82,8 +84,8 @@ internal static class DanmakuClientLifetimeTests
             Requests++;
             if (request.RequestUri!.AbsolutePath.EndsWith("/search/anime", StringComparison.Ordinal))
             {
+                using var registration = token.Register(() => CancellationObserved.TrySetResult());
                 Entered.TrySetResult();
-                // 请求收到取消后仍暂停退出，验证关闭等待实际完成而非只发取消信号。
                 await Release.Task.ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 return Json("""{"animes":[{"animeId":1,"startDate":"2024-01-01"}]}""");
