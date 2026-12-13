@@ -234,9 +234,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             HomeMotion.ApplyPreference(true);
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "播放行为";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "播放行为");
         });
         Add("InspectNotifications", "通知", () =>
         {

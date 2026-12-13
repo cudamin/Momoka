@@ -56,9 +56,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1100, 1440, 760 })
             {
                 await ResizeSettingsProbeWindowAsync(settingsWindow, width, 900);
-                page.SelectedCategory = "主页";
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page, "主页");
                 var navigation = Get<ListView>(page, "CategoryNavigation");
                 var caption = windowRoot.Children.OfType<Border>().Single(child => child.Name == "SettingsWindowTitleBar");
                 Require(caption.ActualHeight >= 32 && Box(windowRoot, search).Top >= Box(windowRoot, caption).Bottom,
@@ -106,8 +104,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(Box(search, submit).Left >= 0 && Box(search, submit).Right < search.ActualWidth / 2,
                     "搜索图标没有位于输入框左侧");
                 ((IInvokeProvider)new ButtonAutomationPeer(submit).GetPattern(PatternInterface.Invoke)).Invoke();
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page);
                 Require(page.SelectedCategory == "播放行为", "提交搜索没有导航到目标分类");
                 var result = page.ViewModel.SettingsSearchResults.First(result => result.Label == "WebP 质量");
                 var rows = Descendants(page).OfType<ItemsControl>().Single(list => ReferenceEquals(list.ItemsSource, result.Section!.Rows));

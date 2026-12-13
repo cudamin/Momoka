@@ -18,9 +18,7 @@ internal sealed partial class ShellNavigationProbe
         video.HdrImageSubtitleNits = 222;
         video.HdrContrastRecovery = 0.4;
         await page.ViewModel.ReloadAsync();
-        page.SelectedCategory = "视频输出";
-        await LayoutAsync(page);
-        await WaitForSettingsSettledAsync(page);
+        await LayoutSettingsAsync(page, "视频输出");
         var hdr = page.ViewModel.Sections.Single(section => section.Title == "HDR 与杜比视界");
         Require(hdr.Rows.OfType<SettingOptionalNumberRow>().Count() == 5, "HDR 自动输入夹具没有实现五个可选数值");
         foreach (var row in hdr.Rows.OfType<SettingOptionalNumberRow>())
@@ -48,13 +46,9 @@ internal sealed partial class ShellNavigationProbe
         await LayoutAsync(page);
         await CaptureSettingsRecoveryRowsAsync(page, hdr, hdr.Rows.OfType<SettingOptionalNumberRow>().Cast<SettingRow>().ToArray(),
             $"settings-hdr-manual-restored-{width}-screen.png");
-        page.SelectedCategory = "播放器";
-        await LayoutAsync(page);
-        await WaitForSettingsSettledAsync(page);
+        await LayoutSettingsAsync(page, "播放器");
         await Pick("播放后端", "外部 mpv.exe（独立窗口）");
-        page.SelectedCategory = "视频输出";
-        await LayoutAsync(page);
-        await WaitForSettingsSettledAsync(page);
+        await LayoutSettingsAsync(page, "视频输出");
         await Pick("视频渲染", "GPU（兼容回退）");
         AssertGpu(false);
         await CaptureSettingsRecoveryRowsAsync(page, hdr, [hdr.Rows.Single(row => row.Label == "HDR 映射算法")],
@@ -71,8 +65,7 @@ internal sealed partial class ShellNavigationProbe
             var choice = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingChoiceRow>().Single(row => row.Label == label);
             var combo = Descendants(page).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == label);
             combo.SelectedItem = choice.Choices.Single(item => item.Label == value);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
         }
 
         void AssertGpu(bool next)
@@ -102,25 +95,18 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.MoviePilot.AniBtEnabled = true;
         fixture.Settings.Ui.CompactMode = false;
         await page.ViewModel.ReloadAsync();
-        page.SelectedCategory = "界面";
-        await LayoutAsync(page);
-        await WaitForSettingsSettledAsync(page);
+        await LayoutSettingsAsync(page, "界面");
         var moviePilot = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingMoviePilotRow>().Single();
         // Anonymous available-state boundary: only exercise these two template notes, never query a site.
         moviePilot.SitesAvailable = true;
         const string aniBtNote = "控制 AniBT 番剧日历、识别、搜索和版本来源。番剧日历可独立使用。";
         foreach (var (hidden, state) in new[] { (false, "shown"), (true, "hidden"), (false, "restored") })
         {
-            page.SelectedCategory = "界面";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "界面");
             var compact = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "隐藏功能下方说明");
             compact.IsOn = hidden;
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
-            page.SelectedCategory = "MoviePilot";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
+            await LayoutSettingsAsync(page, "MoviePilot");
             AssertNote(aniBtNote, hidden);
             AssertNote("搜索时默认使用的站点。在搜索框里改选也会记住，这一行跟着变。", hidden);
             Require(Descendants(page).OfType<ToggleSwitch>().Any(control => AutomationProperties.GetName(control) == "显示 AniBT 入口"),
@@ -135,9 +121,7 @@ internal sealed partial class ShellNavigationProbe
                 await CaptureSettingsRecoveryTargetAsync(page, (FrameworkElement)Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(note),
                     $"settings-supporting-notes-{suffix}-{width}-{state}-screen.png");
             }
-            page.SelectedCategory = "字幕";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "字幕");
             var preview = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingSubtitlePreviewRow>().Single();
             var rules = page.ViewModel.Sections.Where(section => section.Category == "字幕").SelectMany(section => section.Rows)
                 .OfType<SettingTitleRulesRow>().First();

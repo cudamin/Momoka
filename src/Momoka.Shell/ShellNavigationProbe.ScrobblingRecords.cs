@@ -145,8 +145,7 @@ internal sealed partial class ShellNavigationProbe
             var result = page.ViewModel.SettingsSearchResults.Single(entry => entry.Label == Bangumi);
             Require(page.NavigateSettingsSearchResult(result) && page.SelectedCategory == SettingsViewModel.MoviePilotCategory,
                 "应通过设置搜索跳到 MoviePilot 下的 Bangumi 开关");
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await UntilAsync(() => page.SearchNavigationReading.Contains("完成=", StringComparison.Ordinal));
 
             const string Notification = "打格子失败或跳过时发送系统通知";

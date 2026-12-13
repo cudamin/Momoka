@@ -192,9 +192,7 @@ internal sealed partial class ShellNavigationProbe
                 await WaitForSettingsSettledAsync(page); // 分组入场动画先落定，别处同款等待。
                 AssertSettingsSettled(page);
                 await SaveReturnFrameAsync(page, $"settings-player-sections-{width}.png");
-                page.SelectedCategory = "播放行为";
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page, "播放行为");
                 AssertSettingsSettled(page);
                 await SaveReturnFrameAsync(page, $"settings-playback-sections-{width}.png");
                 foreach (var (title, file) in new[] { ("资源筛选", $"settings-playback-resource-{width}.png"), ("截图", $"settings-playback-screenshot-{width}.png") })
@@ -245,9 +243,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             BeginSettingsFixtureVisit(page);
-            page.SelectedCategory = "主页";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "主页");
             AssertSettingsSettled(page);
 
             var row = page.ViewModel.Sections.Where(section => section.Category == "主页")
@@ -403,8 +399,7 @@ internal sealed partial class ShellNavigationProbe
 
             async Task SettleAsync()
             {
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page);
+                await LayoutSettingsAsync(page);
                 AssertSettingsSettled(page);
             }
         }
@@ -1295,6 +1290,13 @@ internal sealed partial class ShellNavigationProbe
     private static Task WaitForSettingsRowsLoadedAsync(SettingsPage page, ItemsControl rows) => UntilAsync(() =>
         rows.IsLoaded && Get<Dictionary<ItemsControl, SettingsRowsMotion>>(page, "_rowMotions").ContainsKey(rows));
 
+    internal static async Task LayoutSettingsAsync(SettingsPage page, string? category = null)
+    {
+        if (category is not null) page.SelectedCategory = category;
+        await LayoutAsync(page);
+        await WaitForSettingsSettledAsync(page);
+    }
+
     private static Task WaitForSettingsSettledAsync(SettingsPage page) => UntilAsync(() =>
         page.IsLoaded
         && Get<Grid>(page, "SettingsContent").Opacity == 1
@@ -1350,8 +1352,7 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(restoredCombo, combo) && ReferenceEquals(restoredRow, row), "切管线替换了上级选择器");
             restoredCombo.SelectedItem = restoredRow.Choices[integrated ? 0 : 1];
             await UntilAsync(() => fixture.Settings.Mpv.Pipeline == original);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(fixture.Settings.Mpv.Pipeline == original, "切回原管线没有保存选择");
             AssertGraphicsApi(page, fixture);
             Require(fixture.Settings.Video.GpuApi == originalApi, "切回后丢失了原先的图形接口");
@@ -1408,8 +1409,7 @@ internal sealed partial class ShellNavigationProbe
             page.SelectedCategory = "视频输出";
             // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
             // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             var scroll = Descendants(page).OfType<ScrollViewer>().Single(view => view.Name == "SettingsScroll");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
@@ -1423,30 +1423,26 @@ internal sealed partial class ShellNavigationProbe
                 "手动目录应为自动入口、八个原有档位和 Anime4K");
             var anime = choice.Choices.Single(item => item.Label == "Anime4K · 柔化修复");
             combo.SelectedItem = anime;
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             Require(shaders.ManualGroup == "anime4k" && ReferenceEquals(combo.SelectedItem, choice.Selected),
                 "真实 ComboBox 选择 Anime4K 没有落到保存偏好");
             AssertAxes(false);
             Require(shaders.Gpu == GpuTier.Low && !shaders.AutoAnimeProfile && !shaders.RestoreVintageSources,
                 "隐藏无效设置时不许改写原偏好");
             combo.SelectedItem = choice.Choices[0];
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertAxes(true);
             Require(shaders.ManualGroup == "" && shaders.Gpu == GpuTier.Low
                 && !shaders.AutoAnimeProfile && !shaders.RestoreVintageSources, "恢复自动后原值丢失");
             combo.SelectedItem = anime;
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertAxes(false);
             shaders.Gpu = GpuTier.High;
             await page.ViewModel.ReloadAsync();
             page.SelectedCategory = "视频输出";
             // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
             // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
             choice = page.ViewModel.Sections.Single(section => section.Title == "画质与着色器")
@@ -1467,9 +1463,7 @@ internal sealed partial class ShellNavigationProbe
             shaders.AutoAnimeProfile = true;
             shaders.AutoAnime4K = true;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "视频输出");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
             var autoRow = page.ViewModel.Sections.Single(section => section.Title == "画质与着色器")
@@ -1731,8 +1725,7 @@ internal sealed partial class ShellNavigationProbe
         }
         async Task SettleAsync()
         {
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             AssertSettingsSettled(page);
         }
         async Task PickLabelAsync(string label, string choice)

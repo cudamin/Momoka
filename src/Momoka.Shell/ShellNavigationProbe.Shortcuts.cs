@@ -57,8 +57,7 @@ internal sealed partial class ShellNavigationProbe
             // 不能把仅有导航行的临时 154px 画面当作 900px 窄窗截图。
             await WaitForDiagnosticsFrameAsync();
             await ResizeSettingsProbeWindowAsync(settingsWindow, width, 900);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             var globalSearch = Get<AutoSuggestBox>(page, "SettingsSearchBox");
             var searchBounds = globalSearch.TransformToVisual(windowRoot).TransformBounds(
                 new Windows.Foundation.Rect(0, 0, globalSearch.ActualWidth, globalSearch.ActualHeight));
