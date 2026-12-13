@@ -1,3 +1,11 @@
+## 2026-12-14 重复实现精简（批次 267，待合并）
+
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，304470 → 304007，净减 463 行，未达减半目标。`tools/check-duplication.ps1` 的 C# 重复段从 61 降至 51，见 `artifacts/trim/before` 和 `artifacts/trim/after`。
+
+- 本树 `dotnet build Momoka.sln -c Release --no-restore` 及末次主测试重编译均 0 警告、0 错误。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore` 初跑 5828/5830，详情封面通知改查共享组与三处调用，原分组测试漏认以服务名开头的字母计数，改为核对两组完整序列。复跑 5830/5830，见 `artifacts/trim/main-final.txt`。配置用临时文件严格读写，覆盖版本分界和字体别名。
+- 同构建执行 `dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore`，ResourceBrowserTests（传本树根）315、ConnectedAnimationTests 91、PageContractTests 499、ArchitectureTests（传 Shell DLL）10。主测试 `detail-action-readiness-fixture` 传 Shell DLL 和树根，112 项。全部通过，零跳过。封面与人物同时计时、首载和模式切换通知顺序在精简前后均通过。改动文件空白格式检查退出 0，加载工作区有警告。脚本检查 72 项通过。
+- `tools/probe-gate.ps1 -Section motion -Strict` 首次 4/5，视频库候选缺提交帧标记，同一构建复跑 5/5。最终整合的本树 Release 开发件分别跑 `motion` 5/5 和 `moviepilot-resources` 1/1，主屏截图及报告见 `artifacts/trim/motion-final` 和 `artifacts/trim/moviepilot-resources-final`。匿名数据，未连接真实服务器、播放或发布。当前树缺少批准的 libmpv 载荷。
+
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
 工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，产品提交 `b930aef`，分支至 `3198574` 合入本地 master，合并前为 `bfafb76`。原分支第 264 批与字母跳转重号，合并时顺延为 266。未推送、未重发主树桌面版。来源工作树仍由当前会话使用，保留体验入口和实证，待退出后清理。按用户要求撤掉启动双环、字标和淡出。首帧与外壳接手后都使用同一图源和登录页的 `WelcomeBackdrop`。加载期间外壳继续布局，隐藏画面、拦截输入，首屏就绪后直接显示内容。`WelcomeArt` 保留原名，定位随光幕迁到共享控件，登录和启动探针都沿 `WelcomeBackground` 验证它。
