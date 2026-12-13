@@ -1,9 +1,11 @@
-## 2026-12-13 弹幕自动匹配标题、年份与季集边界修复（批次 265）
+## 2026-12-13 弹幕自动匹配标题、年份与季集边界修复（批次 266）
 
-- **分支与范围。** 工作树 `C:/Users/89400/.codex/worktrees/ad01/Momoka`，分支 `codex/danmaku-auto-match-fix`，基点 `0078712`；独立提交 `dc9a95e`（季集候选守卫及正反例）、`8e92d49`（弹弹play 正文 429 分类）、`703b477`（Jellyfin 标题编号和年份贯通）。相对本树本地 `master` ahead 3／behind 37，未合并、未推送、未发布。
-- **修复。** Jellyfin 标题里仅在结构化 TMDB 编号缺失或无效时采用单个有效 `{tmdbid=数字}`；标题查询剥除该标记与附带年份，手动缓存键保持不变。电影、单集父剧年份在文件名、作品搜索、候选和零条替换核对中一致，父剧首播年份优先；回读无年份时保留已知父剧事实并允许从同源标题回退。官方与 danmu_api 候选在季正式名匹配前拒绝季集冲突和零季标记；作品季号紧邻汉字时保留完整基名（含「第00季」）。弹弹play HTTP 200 错误正文 `errorCode=429` 分类为限流，不向用户或日志回显正文、不继续标题回退。
+- **分支与范围。** 工作树 `C:/Users/89400/.codex/worktrees/ad01/Momoka`，分支 `codex/danmaku-auto-match-fix`，基点 `0078712`；独立提交 `dc9a95e`（季集候选守卫及正反例）、`8e92d49`（弹弹play 正文 429 分类）、`703b477`（Jellyfin 标题编号和年份贯通）。与本树本地 `master` 分叉，未合并、未推送、未发布。
+- **修复。** Jellyfin 结构化 TMDB 编号缺失或无效时，才采用标题中的单个有效 `{tmdbid=数字}`。片名查询去掉标记和附带年份，手动匹配缓存键保持不变。danmu_api 文件名、候选核对和零条替换优先使用电影年份或所属剧首播年。回读缺年份时保留已知同源父剧年份，再从带标记的标题取年份。两种弹幕来源都在核对续季正式名称前排除作品名中的 `SxxExx` 和「第00季」等零季标记。「山川纪行S02」能保留完整剧名并匹配第二季。弹弹play 返回 HTTP 200 且正文数字 `errorCode=429` 时提示限流，停止该来源的后续搜索，提示和日志均不回显响应正文。
 - **实证。** 先在旧逻辑下运行匿名新回归，紧邻汉字季号、续季正式名误收错季以及重复零季标记分别失败；修复后 Release 构建 0 警告 0 错误，`Momoka.DanmakuPerformanceTests` **351/351**、主 `danmaku-fixture` **113/113**，0 失败、0 跳过。完整 `tools/quality.ps1` **12/12**，Release 全方案 0 警告 0 错误、架构 7/7（`artifacts/quality/20261213-220926`）。日志：`artifacts/danmaku-match-fix-20261213-220404/performance.log`、`artifacts/danmaku-match-fix-20261213-220404/main-danmaku-fixture.log`、`artifacts/danmaku-match-fix-20261213-220404/quality.log`。
-- **未验证。** 本树没有 `libmpv-2.dll`；没有做播放／实窗探针、真实媒体库与真实弹幕服务验证，也未触碰真实媒体数据。桌面设置是否已由此前会话恢复尚未解决；本轮没有读写或覆盖这些设置。
+- **复验说明。** 在本树用 `dotnet build <项目> -c Release --no-restore` 分别编译各测试项目后，用 `dotnet run --project tests/Momoka.DanmakuPerformanceTests -c Release --no-build --no-restore -- --output ./work/perf-danmaku-lua/final-evidence-20261213-220404` 和 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- danmaku-fixture` 执行匿名夹具。重跑须换全新输出目录。既有 DM-006 取消时序用例曾间歇失败，保留 `artifacts/danmaku-match-fix-20261213-181320/final-review-tests.log`。未修改该用例或放宽断言，最终四种取消组合均通过。
+- **12 月 14 日补验。** `dotnet run --project tests/Momoka.DanmakuSourceBoundaryTests -c Release --no-build --no-restore` 在本树 Release 重编后通过 66/66，0 失败、0 跳过，见 `artifacts/danmaku-match-fix-20261213-220404/source-boundary-final.log`。主树音乐库已使用第 265 批，弹幕修复顺延为第 266 批。
+- **未验证。** 本树没有 `libmpv-2.dll`，未做实窗探针、实播或真实弹幕服务验证。交接记录称上轮测试更改的用户界面设置未成功恢复。本轮未读写这些设置，恢复问题仍未解决。
 
 ## 2026-12-13 发布台账逐条销账守卫（/correct）
 
