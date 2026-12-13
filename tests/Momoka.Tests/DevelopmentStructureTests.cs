@@ -73,6 +73,22 @@ internal static class DevelopmentStructureTests
                 Assert.True(File.Exists(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels", name)), $"缺少 {name}");
             }
         });
+        Test("开发结构：媒体库字母栏标明四端分工、计数入口与可复跑的失败恢复检查", () =>
+        {
+            var docs = Path.Combine(Root(), "docs");
+            var matrix = File.ReadLines(Path.Combine(docs, "后端能力矩阵.md"))
+                .Single(line => line.StartsWith("| 媒体库字母栏 |", StringComparison.Ordinal)).Split('|');
+            Assert.Contains("跳转", matrix[2]);
+            Assert.Contains("精准筛选", matrix[3]);
+            Assert.Contains("隐藏", matrix[4]);
+            Assert.Contains("firstCharacter", matrix[5]);
+            var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
+            Assert.Contains("GetAlphaCountAsync", overview);
+            var guide = File.ReadAllText(Path.Combine(docs, "开发与验证.md"));
+            Assert.Contains("library-deep-return-fixture $shell $tree", guide);
+            Assert.Contains("library-alpha-failure-760-screen.png", guide);
+            Assert.Contains("library-alpha-retry-760-screen.png", guide);
+        });
         Test("开发结构：文档总入口为架构总览，常驻入口都指向它", () =>
         {
             var overview = Path.Combine(Root(), "docs", "架构总览.md");

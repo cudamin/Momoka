@@ -228,7 +228,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// **索引页也算在内**（2026-10-18 用户令）：类型与播出平台本来就是按名字排的清单，本机 133 个台正是
     /// 最该有字母条的那一页；从前 `!IsBrowseIndex` 把这两页一起挡掉了，理由是「索引页没有排序」，
     /// 而实际上 `LibraryBrowse.Query` 给它们的排序恒为名称升序，判据的第二半（名称序）自己就成立。
-    /// 跳转的计数走 `/Genres` 与 `/Studios`（见 <see cref="CountAsync"/>），与这一页翻页的是同一个端点。
+    /// 跳转的计数走 `/Genres` 与 `/Studios`（见 <see cref="EmbyClient.GetAlphaCountAsync"/>），与这一页翻页的是同一个端点。
     /// </para>
     /// </summary>
     public Visibility AlphaVisibility => Show(

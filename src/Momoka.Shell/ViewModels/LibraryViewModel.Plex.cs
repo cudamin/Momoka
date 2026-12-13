@@ -371,7 +371,7 @@ public sealed partial class LibraryViewModel
             if (!QueryCurrent(query) || stopping.IsCancellationRequested) return null;
             var target = alphabet.FirstOrDefault(bucket => bucket.Key.Equals(letter, StringComparison.OrdinalIgnoreCase));
             if (target is null) return null;
-            await LoadUntilAsync(target.Index).ConfigureAwait(true);
+            await LoadUntilAsync(target.Index, preserveNotice: true).ConfigureAwait(true);
             var local = LocalIndexOf(target.Index);
             return QueryCurrent(query) && !stopping.IsCancellationRequested && local >= 0 && local < Cards.Count ? (local, target.Title) : null;
         }

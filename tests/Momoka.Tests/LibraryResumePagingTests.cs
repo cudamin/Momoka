@@ -993,6 +993,9 @@ internal static class LibraryResumePagingTests
             return vm;
         }
 
+        public object GenreRequest(EmbySessionScope source) =>
+            _request.GetMethod("ForGenre")!.Invoke(null, [new NoServices(), "剧情", source])!;
+
         public object CreateLibrary(EmbySession session, EmbyImageStore images, ISettingsService settings,
             EmbySessionScope source, BrowseSnapshotStore? snapshots, object? savedRequest,
             string? collectionType, string? parentType, LibrarySection section)
@@ -1055,6 +1058,10 @@ internal static class LibraryResumePagingTests
         {
             var method = target.GetType().GetMethod(name, Members)
                 ?? throw new AssertionException($"真实 {target.GetType().Name} 缺少入口 {name}");
+            // 反射不会像 C# 调用点那样补上末尾的可选参数。沿用生产声明的默认值。
+            var parameters = method.GetParameters();
+            if (parameters.Length == arguments.Length + 1 && parameters[^1].IsOptional)
+                arguments = [.. arguments, Type.Missing];
             try { return method.Invoke(target, arguments); }
             catch (TargetInvocationException error) when (error.InnerException is not null)
             {
@@ -1353,6 +1360,7 @@ internal static class LibraryResumePagingTests
         public bool FailReleasedTag { get; set; }
         public ConcurrentQueue<(string Host, int Start, int Limit)> LibraryReads { get; } = new();
         public Gate? LibraryGate { get; set; }
+        public Func<string, IReadOnlyDictionary<string, string>, HttpResponseMessage?>? LibraryReply { get; set; }
         internal Func<Uri, Task<HttpResponseMessage>>? SearchReply { get; set; }
         public System.Net.HttpStatusCode? LibraryFailure { get; set; }
         public ConcurrentQueue<(string Host, string Body)> FavoriteBodies { get; } = new();
@@ -1388,6 +1396,8 @@ internal static class LibraryResumePagingTests
             var host = uri.Host.Split('.')[0];
             var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Select(value => value.Split('=', 2)).ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]), StringComparer.Ordinal);
+            if (LibraryReply is { } reply && uri.Segments[^1] is "Items" or "Trailers" or "Genres" or "Studios"
+                && reply(uri.AbsolutePath, query) is { } response) return response;
             if (HomeReads && uri.AbsolutePath.Contains("/library/", StringComparison.Ordinal))
             {
                 if (PlexHomeReply is { } plexHome) return await plexHome(request).ConfigureAwait(false);

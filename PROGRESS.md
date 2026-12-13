@@ -1,3 +1,20 @@
+## 2026-12-13 媒体库字母跳转与列表条件一致，修复计数、落点和通知（批次 264）
+
+- 已将 `codex/emby-alpha-count` 至 `b6791cd` 合入本地 master（合并前 `611b814`）。未推送、未发布、未刷新快捷方式。主树实证在 `artifacts/alpha-merge-20261213/`，分支三轮探针、截图与测试日志在其 `branch-evidence/` 下，2,109 个文件逐一核对 SHA-256，清单 `branch-evidence.sha256`。
+- `78589ad` 统一 Emby 和 Jellyfin 跨库类型页的总数与范围计数。缺字段、空值和负数会提示并保留原位，明确零条仍有效。Jellyfin 普通库按首字精准筛选。`956b86e` 修正计数后列表缩短时的多列尾页。100 条变为 99 或 53 条时定位新末卡，变成空库、读取失败、取消或数据不全时不猜落点。`c4d9489` 保留换窗和逐页追加前的其他通知及按钮动作，普通刷新照常清理。
+- 分支 `alpha-review/` 下 `red-protocol.log` 5/7、`red-count.log` 42/48、`red-window.log` 52/54、`red-notice.log` 54/57、`red-plex-notice.log` 12/13 复现错误。修后协议 7/7、页面契约 497/497、性能列表诊断 80/80、字幕弹窗 89/89。修改的 C# 文件通过 `dotnet format whitespace --verify-no-changes`。
+- 主树合并内容用本树 SDK 和产物重编 Release x64 Shell、主测试与架构专项，均 0 警告、0 错误。架构 10/10，`library-deep-return-fixture` 58/58，`plex-library-vm-fixture` 13/13，17 组相关回归 726/726。命令和输出见 `commands.txt` 及同名日志。
+- `b6791cd` 补查深窗口计数失败时卡片和起点不变，增强两处原生流程断言。主屏 `probes/20261213-192631-library/` 下 `shell-probe.json` 与 `screens/logs/` 显示，Emby 重试后首张「红作品0」完整可见，Jellyfin 取消 B 后恢复 40 项总数且首批 30 张卡片顺序正确，Plex 带四项筛选定位首个 B。仅运行 `library`，45/52，另 197 项未跑。相对 0.4.4 有两项新增失败（详情连续缩放超时、商店预告悬停指针未到位），另有详情对齐、分类工具栏、收藏和预告卡片文字居中、轮播读秒五项同名基线失败。分区未通过，未改基线，待复验。
+- 额外的 `library-resume-paging-fixture` 在合并前主树和分支均为 27/53，26 个失败用例名称逐项相同。参见 `resume-baseline.log`、分支 `alpha-review/final-resume.log` 和 `resume-final-compare.log`。未处理这些既有失败。统一验收范围见[待交付批次](docs/待交付批次.md)。
+
+### 初版改造与前两轮分支验证
+
+- 工作树 `C:/Users/89400/.codex/worktrees/f438/Momoka`，分支 `codex/emby-alpha-count`，基线 `cd58f26`。`775dc5e` 校正 Plex 和 Jellyfin 的匿名探针，`7c2f0d5` 合并列表与计数的查询构造并补回归。原登记 `23033f2` 的第 263 批与主树片头记录重号，合并时顺延为第 264 批。
+- 匿名列表开启和关闭合集分组时，首个 M 分别在索引 12 和 23。改前点 M 得到 `mid-6` 和 `a-18`，两次计数漏回总数时还会误跳。改后两种分组都落到 `mid-0`。预告片、类型和播出平台按各自路径计数，明确零条、缺字段、HTTP 失败、迟到请求及重试分别验证。首轮回归 31/38，补测时重试残留提示与英文详情未翻译复现于 `red-retry.log`，均已修复。
+- 初版结果见归档 `emby-alpha-count/`。Release x64 Shell 与测试编译均为 0 警告、0 错误。`library-deep-return-fixture` 41/41，含飞牛影视不显示字母栏且不发计数请求。`plex-library-vm-fixture` 12/12。`--group` 定向 17 组 720/720，含 `AlphaPrefixTests` 和 `DevelopmentStructureTests`。页面契约 497/497，架构 7/7。修改的 C# 文件通过 `dotnet format whitespace --verify-no-changes`。详见 `red.log`、`library-deep-return-fixture-final.log`、`plex-library-vm-fixture-final.log`、`groups-all.log`、`page-final.log`、`architecture-final.log`。
+- 分支 x64 Release 在主屏运行 `tools/probe-gate.ps1 -Section library -Exe <本树程序> -CopyScreenshots`。首轮 `probes/20261213-171631-library` 40/52，未指定基线。复跑指定 0.4.4 的 `20261213-023340-all/shell-probe.json` 为 `-Baseline`，`probes/20261213-174257-library` 为 46/52，分区未通过，其余 197 项未跑。实屏与报告已核对，见该目录 `screens/logs/`。点「八」后 40 项保留，点「红」缺总数时仍停在「八」并提示失败，重试成功后高亮「红」并收起提示。Jellyfin 点 B 留 10 项，再点恢复 40 项，井号留 2 项。Plex 带四项筛选滚到第一张 B。
+- 相对基线新增两项超时，分别为电影／剧／季详情页连续缩放、商店预告等待窗口成为前台。四项同名基线失败为详情封面与面包屑对齐、分类工具栏用例等待单集卡片变宽、电视节目收藏卡片文字居中、电视节目预告卡片文字居中。保留两轮失败回执，未调整基线。未连接真实服务器、未真实播放。分支缺 `libmpv-2.dll`，未发布或刷新快捷方式。复验范围见[待交付批次](docs/待交付批次.md)。
+
 ## 2026-12-13 技能裁剪 07 汇总与复核（已合入本地 master）
 
 01–06 汇合于 `88b8859`。07 首轮修复截至 `f75bfcc`，按当时「修好先不合并」的要求在 `36850a0` 留待独立审查。用户随后确认两项修正并授权合并。`prune-momoka-skills-07` 已由 `c50a51f` 合入本地 `master`，保留主树 `870fa7c` 的全部改动。仅执行 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。

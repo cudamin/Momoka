@@ -549,6 +549,8 @@
   "接下来看": "Up next",
   "更新删除后的列表失败，请刷新重试": "Could not update the list after deletion. Refresh to retry.",
   "字母跳转失败": "Could not jump to this letter",
+  "服务器未返回条目总数，请重试": "The server did not return the item count. Try again.",
+  "服务器返回的条目总数无效，请重试": "The server returned an invalid item count. Try again.",
   "读取媒体库筛选项失败，请稍后重试": "Could not load library filters. Try again later.",
   "读取下载选项失败，可刷新重试或使用默认设置": "Could not load download options. Refresh to retry or use the defaults.",
   "读取当前剧的整理资源失败，请关闭后重新打开": "Could not load this show's resources. Close and reopen this dialog to try again.",
