@@ -355,6 +355,78 @@ internal static class DetailSearchParityTests
             Assert.Equal(1, fixture.Saves);
         });
 
+        foreach (var exact in new[] { true, false })
+        {
+            Test("资源确认：换站点保留在途确认，离页丢弃迟到回执 " + (exact ? "精确搜索" : "版本搜索"), () =>
+            {
+                using var fixture = new ParityFixture();
+                using MoviePilotResourceListViewModel vm = exact ? new MoviePilotResourceViewModel() : fixture.Resources();
+                if (vm is MoviePilotResourceViewModel panel)
+                {
+                    panel.Attach(fixture.Service, fixture.Media, new FixtureLauncher());
+                    ResourceFixture.Complete(panel.SearchAsync());
+                }
+                else ResourceFixture.Complete(((MoviePilotVersionsViewModel)vm).SearchAsync(fixture.Media.Title));
+
+                var pending = new TaskCompletionSource<MoviePilotDownloadSubmission?>();
+                CancellationToken confirmation = default;
+                vm.UseDownloadPicker((_, token) =>
+                {
+                    confirmation = token;
+                    return pending.Task;
+                });
+                var first = vm.Browser.Rows[0];
+                var accepted = first.DownloadCommand.ExecuteAsync(null);
+                Assert.False(accepted.IsCompleted);
+                vm.SearchSites.UseDefault = true;
+                Assert.Equal("搜索站点已更改", vm.NoticeTitle);
+                Assert.False(confirmation.IsCancellationRequested);
+                pending.SetResult(new(new("fixture", "/fixture"), null));
+                CompletePending(accepted);
+                Assert.Equal(MoviePilotDownloadState.Done, first.State);
+                Assert.Equal("已加入下载：" + first.Title, vm.NoticeMessage);
+
+                vm.DismissNotice();
+                pending = new();
+                var second = vm.Browser.Rows[1];
+                var abandoned = second.DownloadCommand.ExecuteAsync(null);
+                Assert.False(abandoned.IsCompleted);
+                vm.Cancel();
+                Assert.True(confirmation.IsCancellationRequested);
+                pending.SetResult(new(new("fixture", "/fixture"), null));
+                CompletePending(abandoned);
+                Assert.Equal(MoviePilotDownloadState.Idle, second.State);
+                Assert.False(vm.NoticeOpen);
+                Assert.Equal(1, fixture.Transport.SearchRequests.Count);
+            });
+        }
+
+        Test("精确资源分页：部分失败仍追加其他来源并清除旧推荐，只重试失败页", () =>
+        {
+            using var fixture = new ParityFixture();
+            fixture.Transport.MultipleSources = true;
+            using var vm = new MoviePilotResourceViewModel();
+            vm.Attach(fixture.Service, fixture.Media, new FixtureLauncher());
+            ResourceFixture.Complete(vm.SearchAsync());
+            var first = vm.Resources[0];
+            vm.Browser.SetRecommendedResults([0]);
+            Assert.True(vm.Browser.RecommendedOnly);
+            fixture.Transport.FailPrimarySource = true;
+            ResourceFixture.Complete(vm.LoadMoreResourcesAsync());
+            Assert.True(vm.NoticeOpen && vm.CanLoadMoreResources);
+            Assert.False(vm.Browser.HasRecommendations);
+            Assert.True(vm.Resources.Contains(first));
+            Assert.True(vm.Resources.Any(row => row.Title == "第二来源 E04"));
+            fixture.Transport.FailPrimarySource = false;
+            ResourceFixture.Complete(vm.LoadMoreResourcesAsync());
+            Assert.Equal(4, vm.Resources.Count);
+            Assert.Equal(4, fixture.Transport.SearchRequests.Count);
+            CheckQuery(fixture.Transport.SearchRequests.Last(), "source", "primary-source");
+            CheckQuery(fixture.Transport.SearchRequests.Last(), "page", "1");
+            Assert.False(vm.NoticeOpen || vm.CanLoadMoreResources || vm.SearchProgress.IsActive);
+            Assert.Equal(Visibility.Collapsed, vm.MoreResourcesVisibility);
+        });
+
         Test("详情分页：失败后重试同一页，不重复已接收结果", () =>
         {
             using var fixture = new ParityFixture();
