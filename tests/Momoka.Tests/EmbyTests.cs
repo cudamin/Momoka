@@ -1425,6 +1425,11 @@ internal static class EmbyTests
                 MediaStreams = { new MediaStream { Type = "Video", Codec = "hevc" } }
             };
             Assert.Equal("HEVC", PlaybackTitles.Subline(glued));
+            glued.Name = "版x265";
+            Assert.Equal("HEVC", PlaybackTitles.Subline(glued));
+            glued.Name = "x2650 [X265]";
+            Assert.Equal("x265", PlaybackTitles.Subline(glued));
+            Assert.False(MediaCodec.Mentions(glued.Name, ""));
 
             // 别的编码不因为名字里有 x265 就被改写。
             var av1 = new MediaSource
@@ -1507,6 +1512,8 @@ internal static class EmbyTests
 
             // Plex 那套写法（videoRange=HDR 粗档位 + videoDynamicRangeType="DV HDR10"）同样读成 HDR/DV。
             Assert.Equal("4K  ·  HEVC  ·  HDR/DV", PlaybackTitles.Subline(Video("HDR", "DV HDR10")));
+            Assert.Equal("4K  ·  HEVC", PlaybackTitles.Subline(Video("DVDRip", "版DV")));
+            Assert.Equal("4K  ·  HEVC  ·  DV", PlaybackTitles.Subline(Video("DVDRip", "[dV]")));
 
             // 只有编码档位写着 dvhe.05.06 时也认得出 DV（老服务器不给档位字段）。
             Assert.Equal("4K  ·  HEVC  ·  DV", PlaybackTitles.Subline(Video(null, null, "dvhe.05.06")));
