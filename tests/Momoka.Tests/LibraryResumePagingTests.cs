@@ -17,6 +17,9 @@ namespace Momoka.Tests;
 /// </summary>
 internal static class LibraryResumePagingTests
 {
+    // Keep the requested full page and an unread tail even when the virtual chunk size changes.
+    private const int Page = LibraryBrowse.ChunkSize;
+
     internal static int Run(string shellAssemblyPath, string sourceRoot)
     {
         Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -27,7 +30,7 @@ internal static class LibraryResumePagingTests
             LibrarySearchViewTests.Register(shell);
             Case("R09-008 删除主体记忆过滤后续旧索引及跨来源同ID", async () =>
             {
-                using var f = new Fixture(shell, 25);
+                using var f = new Fixture(shell, Page + 5);
                 foreach (var row in f.Transport.Rows["a"]) row.Type = EmbyItemType.Movie;
                 var vm = f.CreateLibraryView();
                 try
@@ -40,11 +43,11 @@ internal static class LibraryResumePagingTests
                     await (Task)shell.Invoke(vm, "ReloadAsync")!;
                     var current = ((System.Collections.IEnumerable)shell.Get<object>(vm, "Cards")).Cast<object>().ToArray();
                     Assert.True(current.All(card => shell.Get<EmbyItem>(card, "Item").Id != removed.Id));
-                    Assert.Equal(19, current.Length);
+                    Assert.Equal(Page - 1, current.Length);
                     await (Task)shell.Invoke(vm, "LoadAsync", false)!;
                     current = ((System.Collections.IEnumerable)shell.Get<object>(vm, "Cards")).Cast<object>().ToArray();
-                    Assert.Equal(24, current.Length);
-                    Assert.Equal(24, current.Select(card => shell.Get<EmbyItem>(card, "Item").IdentityKey).Distinct().Count());
+                    Assert.Equal(Page + 4, current.Length);
+                    Assert.Equal(Page + 4, current.Select(card => shell.Get<EmbyItem>(card, "Item").IdentityKey).Distinct().Count());
                     Assert.False(shell.Get<bool>(vm, "HasMore"), "隐藏行仍计入服务器原始消费量");
                 }
                 finally { ((IDisposable)vm).Dispose(); }
@@ -136,7 +139,7 @@ internal static class LibraryResumePagingTests
         });
         Case("合集多选：确认移除只调整成员和分页，其他来源与离页拒绝", async () =>
         {
-            using var fixture = new Fixture(shell, 25, secondSource: true);
+            using var fixture = new Fixture(shell, Page + 5, secondSource: true);
             var vm = fixture.CreateLibraryView(collectionType: null, parentType: EmbyItemType.BoxSet);
             try
             {
@@ -426,36 +429,48 @@ internal static class LibraryResumePagingTests
                 Assert.Equal(playedAgain, fixture.Read<EmbyItem>(card, "Item").UserData!.Played);
             });
 
-        Case("R-013 首页仍使用 Resume 路由，20/21 条保留下一页", async () =>
+        Case("R-013 刚好两整页，按服务器原顺序读完且不再发空请求", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, 2 * Page);
             await fixture.Load();
-            Assert.Equal(20, fixture.Cards.Count);
             Assert.True(fixture.HasMore);
-            Assert.Equal("共 21 项", fixture.TotalLabel);
+            Assert.Equal(Page, fixture.CursorConsumed);
+            await fixture.Load(reset: false);
+            Assert.False(fixture.HasMore);
+            await fixture.Load(reset: false);
+            Assert.Equal($"a:0,a:{Page}", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().SequenceEqual(Enumerable.Range(0, 2 * Page).Select(index => $"a-{index}")));
+        });
+        Case("R-013 首页仍使用 Resume 路由，首块后仍有一项待加载", async () =>
+        {
+            using var fixture = new Fixture(shell, Page + 1);
+            await fixture.Load();
+            Assert.Equal(Page, fixture.Cards.Count);
+            Assert.True(fixture.HasMore);
+            Assert.Equal($"共 {Page + 1} 项", fixture.TotalLabel);
             Assert.Equal("a:0", fixture.Transport.Asked());
         });
-        Case("R-013 补入无续播下一集后，从19读取原未读尾项", async () =>
+        Case("R-013 补入无续播下一集后，按已消费量回退一项读取原未读尾项", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
-            Assert.Equal(20, fixture.Cards.Count);
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal(Page, fixture.Cards.Count);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             Assert.True(fixture.HasMore);
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
             Assert.True(fixture.Ids().Contains("synthetic-1"));
-            Assert.Equal("a:0,a:19", fixture.Transport.Asked());
+            Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
             Assert.False(fixture.HasMore);
         });
-        Case("R-013 已读完的20条补下一集，不伪造服务器总数或多读", async () =>
+        Case("R-013 已读完的整页补下一集，不伪造服务器总数或多读", async () =>
         {
-            using var fixture = new Fixture(shell, 20);
+            using var fixture = new Fixture(shell, Page);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
-            Assert.Equal(20, fixture.Cards.Count);
-            Assert.Equal("共 19 项", fixture.TotalLabel);
+            Assert.Equal(Page, fixture.Cards.Count);
+            Assert.Equal($"共 {Page - 1} 项", fixture.TotalLabel);
             Assert.False(fixture.HasMore);
             await fixture.Load(reset: false);
             Assert.Equal("a:0", fixture.Transport.Asked());
@@ -463,44 +478,44 @@ internal static class LibraryResumePagingTests
         foreach (var kind in new[] { "movie", "no-next", "existing-next" })
             Case($"R-013 {kind} 撤格后原未读尾项仍可读取", async () =>
             {
-                using var fixture = new Fixture(shell, 21);
+                using var fixture = new Fixture(shell, Page + 1);
                 if (kind == "movie") fixture.Transport.Rows["a"][0].Type = EmbyItemType.Movie;
                 await fixture.Load();
                 await fixture.Watch("a-0", kind == "existing-next" ? "a-1" : null);
-                Assert.Equal(19, fixture.Cards.Count);
-                Assert.Equal("共 20 项", fixture.TotalLabel);
+                Assert.Equal(Page - 1, fixture.Cards.Count);
+                Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
                 await fixture.Load(reset: false);
-                Assert.True(fixture.Ids().Contains("a-20"));
-                Assert.Equal("a:0,a:19", fixture.Transport.Asked());
-                Assert.Equal(20, fixture.Ids().Distinct(StringComparer.Ordinal).Count());
+                Assert.True(fixture.Ids().Contains($"a-{Page}"));
+                Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
+                Assert.Equal(Page, fixture.Ids().Distinct(StringComparer.Ordinal).Count());
             });
         Case("R-013 合成下一集再次已看，不再次回退服务器游标", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
             await fixture.Watch("synthetic-1", "synthetic-2");
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
             Assert.True(fixture.Ids().Contains("synthetic-2"));
-            Assert.Equal("a:0,a:19", fixture.Transport.Asked());
+            Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
         });
         Case("R-013 已存在的原始下一集再次已看，只回退各自原记录", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "a-1");
             await fixture.Watch("a-1", "synthetic-2");
-            Assert.Equal("共 19 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page - 1} 项", fixture.TotalLabel);
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("a:0,a:18", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"a:0,a:{Page - 2}", fixture.Transport.Asked());
         });
         foreach (var captureBefore in new[] { true, false })
-            Case($"R-013 追加在飞时已看，拒绝{(captureBefore ? "旧快照" : "移位空页")}并从19重读", async () =>
+            Case($"R-013 追加在飞时已看，拒绝{(captureBefore ? "旧快照" : "移位空页")}并按回退后的游标重读", async () =>
             {
-                using var fixture = new Fixture(shell, 21);
+                using var fixture = new Fixture(shell, Page + 1);
                 await fixture.Load();
                 var gate = fixture.Transport.HoldResume(captureBefore);
                 var append = fixture.Load(reset: false);
@@ -508,16 +523,16 @@ internal static class LibraryResumePagingTests
                 await fixture.Watch("a-0", "synthetic-1");
                 gate.Release.TrySetResult();
                 await append;
-                Assert.False(fixture.Ids().Contains("a-20"), "作废页不得发布任何条目");
+                Assert.False(fixture.Ids().Contains($"a-{Page}"), "作废页不得发布任何条目");
                 Assert.True(fixture.HasMore, "作废空页不能耗尽有效游标");
                 Assert.False(fixture.Get<bool>("Busy"));
                 await fixture.Load(reset: false);
-                Assert.True(fixture.Ids().Contains("a-20"));
-                Assert.Equal("a:0,a:20,a:19", fixture.Transport.Asked());
+                Assert.True(fixture.Ids().Contains($"a-{Page}"));
+                Assert.Equal($"a:0,a:{Page},a:{Page - 1}", fixture.Transport.Asked());
             });
         Case("R-013 HTTP已完成但UI尚未发布时已看，不消费排队的旧分页", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldResume(captureBefore: true);
             var append = fixture.Load(reset: false);
@@ -526,76 +541,76 @@ internal static class LibraryResumePagingTests
             // 暂留在同一调度回调内：网络线程可以完成，VM发布回调只能排队，不能先执行。
             SingleThread.RunOnePost();
             SingleThread.WaitForPosts(1);
-            Assert.Equal(20, fixture.CursorConsumed, "未发布旧页不能提前消费游标");
+            Assert.Equal(Page, fixture.CursorConsumed, "未发布旧页不能提前消费游标");
             await fixture.Watch("a-0", "synthetic-1");
             await append;
-            Assert.False(fixture.Ids().Contains("a-20"));
+            Assert.False(fixture.Ids().Contains($"a-{Page}"));
             Assert.True(fixture.HasMore, "未发布旧页不能提前消费游标");
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("a:0,a:20,a:19", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"a:0,a:{Page},a:{Page - 1}", fixture.Transport.Asked());
         });
-        Case("R-013 下一集补读挂起期间，续播分页已经回退到19", async () =>
+        Case("R-013 下一集补读挂起期间，续播分页已经回退一项", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldNext();
             var marked = fixture.Watch("a-0", "synthetic-1");
             await gate.Entered.Task;
             await fixture.Load(reset: false);
-            Assert.Equal("a:0,a:19", fixture.Transport.Asked());
-            Assert.True(fixture.Ids().Contains("a-20"));
+            Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
             gate.Release.TrySetResult();
             await marked;
             Assert.True(fixture.Ids().Contains("synthetic-1"));
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
         });
         Case("R-013 下一集与在飞分页尾项相同，不插重复卡也不重复扣总数", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldNext();
-            var marked = fixture.Watch("a-0", "a-20");
+            var marked = fixture.Watch("a-0", $"a-{Page}");
             await gate.Entered.Task;
             await fixture.Load(reset: false);
             gate.Release.TrySetResult();
             await marked;
-            Assert.Equal(1, fixture.Ids().Count(id => id == "a-20"));
-            Assert.Equal(20, fixture.Cards.Count);
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal(1, fixture.Ids().Count(id => id == $"a-{Page}"));
+            Assert.Equal(Page, fixture.Cards.Count);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             Assert.False(fixture.HasMore);
         });
         Case("R-013 合成下一集后来进入服务器续播页，消费记录但不重复显示", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
             fixture.Transport.Rows["a"].Add(Item("synthetic-1"));
             await fixture.Load(reset: false);
             Assert.Equal(1, fixture.Ids().Count(id => id == "synthetic-1"));
-            Assert.Equal("共 21 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page + 1} 项", fixture.TotalLabel);
             Assert.False(fixture.HasMore);
             await fixture.Watch("synthetic-1", "synthetic-2");
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             Assert.False(fixture.HasMore);
         });
         Case("R-013 删除原始续播卡回退游标，删除合成槽不回退", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
             await fixture.Remove("synthetic-1");
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             await fixture.Remove("a-1");
-            Assert.Equal("共 19 项", fixture.TotalLabel);
+            Assert.Equal($"共 {Page - 1} 项", fixture.TotalLabel);
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("a:0,a:18", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"a:0,a:{Page - 2}", fixture.Transport.Asked());
             Assert.False(fixture.HasMore);
         });
         Case("R-013 删除原始卡取消旧分页，迟到页不消费新偏移", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldResume(captureBefore: true);
             var append = fixture.Load(reset: false);
@@ -603,21 +618,21 @@ internal static class LibraryResumePagingTests
             await fixture.Remove("a-0");
             gate.Release.TrySetResult();
             await append;
-            Assert.False(fixture.Ids().Contains("a-20"));
+            Assert.False(fixture.Ids().Contains($"a-{Page}"));
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("a:0,a:20,a:19", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"a:0,a:{Page},a:{Page - 1}", fixture.Transport.Asked());
         });
         Case("R-013 单来源读取失败保留失败提示，刷新能重新读取", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             fixture.Transport.FailNextResume = true;
             await fixture.Load();
             Assert.True(fixture.Get<bool>("NoticeOpen"));
             Assert.False(fixture.Get<bool>("Busy"));
             Assert.True(fixture.HasMore, "读取失败不得当作已读空页");
             await fixture.Load();
-            Assert.Equal(20, fixture.Cards.Count);
+            Assert.Equal(Page, fixture.Cards.Count);
             Assert.True(fixture.HasMore);
             Assert.Equal("a:0,a:0", fixture.Transport.Asked());
         });
@@ -634,19 +649,19 @@ internal static class LibraryResumePagingTests
         });
         Case("R-013 刷新重建服务器消费账，不把旧合成槽当原始记录", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
             await fixture.Load();
             Assert.False(fixture.Ids().Contains("synthetic-1"));
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
             Assert.False(fixture.HasMore);
             Assert.Equal("a:0,a:0", fixture.Transport.Asked());
         });
         Case("R-013 刷新取代旧下一集补读，不把旧槽插入新查询", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldNext();
             var marked = fixture.Watch("a-0", "synthetic-1");
@@ -655,12 +670,12 @@ internal static class LibraryResumePagingTests
             gate.Release.TrySetResult();
             await marked;
             Assert.False(fixture.Ids().Contains("synthetic-1"));
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.Equal("共 20 项", fixture.TotalLabel);
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.Equal($"共 {Page} 项", fixture.TotalLabel);
         });
         Case("R-013 离页取消后，迟到下一集不改变卡片", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             var gate = fixture.Transport.HoldNext();
             var marked = fixture.Watch("a-0", "synthetic-1");
@@ -674,7 +689,7 @@ internal static class LibraryResumePagingTests
         });
         Case("R-013 来源撤销后不接受补读，不改用默认来源", async () =>
         {
-            using var fixture = new Fixture(shell, 21, secondSource: true, aggregate: false);
+            using var fixture = new Fixture(shell, Page + 1, secondSource: true, aggregate: false);
             await fixture.Load();
             var gate = fixture.Transport.HoldNext();
             var marked = fixture.Watch("a-0", "synthetic-1");
@@ -689,30 +704,30 @@ internal static class LibraryResumePagingTests
         });
         Case("R-013 只换默认账号不撤销原来源，仍分页原账号", async () =>
         {
-            using var fixture = new Fixture(shell, 21, secondSource: true, aggregate: false);
+            using var fixture = new Fixture(shell, Page + 1, secondSource: true, aggregate: false);
             await fixture.Load();
             fixture.SelectDefault("b");
             await fixture.Watch("a-0", "synthetic-1");
             await fixture.Load(reset: false);
-            Assert.Equal("a:0,a:19", fixture.Transport.Asked());
-            Assert.True(fixture.Ids().Contains("a-20"));
+            Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
             Assert.False(fixture.Ids().Any(id => id.StartsWith("b-", StringComparison.Ordinal)));
         });
         Case("R-013 多来源只回退原条目所属来源，合成槽不占任一游标", async () =>
         {
-            using var fixture = new Fixture(shell, 21, secondSource: true, aggregate: true);
+            using var fixture = new Fixture(shell, Page + 1, secondSource: true, aggregate: true);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
-            Assert.Equal("共 41 项", fixture.TotalLabel);
+            Assert.Equal($"共 {2 * Page + 1} 项", fixture.TotalLabel);
             await fixture.Load(reset: false);
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.True(fixture.Ids().Contains("b-20"));
-            Assert.Equal("a:0,b:0,a:19,b:20", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.True(fixture.Ids().Contains($"b-{Page}"));
+            Assert.Equal($"a:0,b:0,a:{Page - 1},b:{Page}", fixture.Transport.Asked());
             Assert.False(fixture.HasMore);
         });
         Case("R-013 多来源追加取消不消费另一个来源的未发布页", async () =>
         {
-            using var fixture = new Fixture(shell, 21, secondSource: true, aggregate: true);
+            using var fixture = new Fixture(shell, Page + 1, secondSource: true, aggregate: true);
             await fixture.Load();
             var gate = fixture.Transport.HoldResume(captureBefore: true);
             var append = fixture.Load(reset: false);
@@ -720,41 +735,42 @@ internal static class LibraryResumePagingTests
             await fixture.Watch("a-0", "synthetic-1");
             gate.Release.TrySetResult();
             await append;
-            Assert.False(fixture.Ids().Contains("a-20"));
-            Assert.False(fixture.Ids().Contains("b-20"));
+            Assert.False(fixture.Ids().Contains($"a-{Page}"));
+            Assert.False(fixture.Ids().Contains($"b-{Page}"));
             await fixture.Load(reset: false);
-            Assert.Equal("a:0,b:0,a:20,b:20,a:19,b:20", fixture.Transport.Asked());
-            Assert.True(fixture.Ids().Contains("a-20"));
-            Assert.True(fixture.Ids().Contains("b-20"));
+            Assert.Equal($"a:0,b:0,a:{Page},b:{Page},a:{Page - 1},b:{Page}", fixture.Transport.Asked());
+            Assert.True(fixture.Ids().Contains($"a-{Page}"));
+            Assert.True(fixture.Ids().Contains($"b-{Page}"));
         });
         Case("R-013 补齐播放清单也按原始消费量请求，不执行播放命令", async () =>
         {
-            using var fixture = new Fixture(shell, 21);
+            using var fixture = new Fixture(shell, Page + 1);
             await fixture.Load();
             await fixture.Watch("a-0", "synthetic-1");
             var task = (Task)fixture.Invoke("PlayableItemsAsync")!;
             await task;
             var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
             var items = (List<EmbyItem>)result.GetType().GetField("Item1")!.GetValue(result)!;
-            Assert.True(items.Any(item => item.Id == "a-20"));
+            Assert.True(items.Any(item => item.Id == $"a-{Page}"));
             Assert.True(items.Any(item => item.Id == "synthetic-1"));
-            Assert.Equal("a:0,a:19", fixture.Transport.Asked());
-            Assert.Equal(20, fixture.Cards.Count, "只收集清单，不改变已显示页或游标");
+            Assert.Equal($"a:0,a:{Page - 1}", fixture.Transport.Asked());
+            Assert.Equal(Page, fixture.Cards.Count, "只收集清单，不改变已显示页或游标");
             Assert.True(fixture.HasMore);
         });
 
         Case("Jellyfin 接下来看页：问 Shows/NextUp 分页列下一集，排序筛选随机与字母条收起", async () =>
         {
-            using var fixture = new Fixture(shell, 45, firstKind: MediaServerKind.Jellyfin,
+            const int total = 2 * Page + 5;
+            using var fixture = new Fixture(shell, total, firstKind: MediaServerKind.Jellyfin,
                 row: HomeLayout.HomeRowTarget.NextUp);
-            fixture.Transport.NextUpRows["a"] = Enumerable.Range(0, 45).Select(index => Item("next-" + index)).ToList();
+            fixture.Transport.NextUpRows["a"] = Enumerable.Range(0, total).Select(index => Item("next-" + index)).ToList();
 
             await fixture.Load();
 
             // 不再走通用查询「一集都没看过的剧集」：这一页与网页端 list.html?type=nextup 同源，逐集列下一集。
-            Assert.True(fixture.Ids().SequenceEqual(Enumerable.Range(0, 20).Select(index => "next-" + index)),
+            Assert.True(fixture.Ids().SequenceEqual(Enumerable.Range(0, Page).Select(index => "next-" + index)),
                 "第一页应为服务器给的下一集，而不是剧集清单");
-            Assert.Equal("共 45 项", fixture.TotalLabel);
+            Assert.Equal($"共 {total} 项", fixture.TotalLabel);
             Assert.True(fixture.HasMore);
             Assert.Equal("a:0", string.Join(',', fixture.Transport.NextUpReads));
 
@@ -767,15 +783,16 @@ internal static class LibraryResumePagingTests
 
             await fixture.Load(reset: false);
 
-            Assert.Equal(40, fixture.Cards.Count);
+            Assert.Equal(2 * Page, fixture.Cards.Count);
             Assert.True(fixture.HasMore);
-            Assert.Equal("a:0,a:20", string.Join(',', fixture.Transport.NextUpReads));
+            Assert.Equal($"a:0,a:{Page}", string.Join(',', fixture.Transport.NextUpReads));
 
             await fixture.Load(reset: false);
 
-            Assert.Equal(45, fixture.Cards.Count, "第三页补齐后应列出全部 45 项，而不是停在首页 12 项");
+            Assert.Equal(total, fixture.Cards.Count, "第三页应补齐所有尾项");
+            Assert.True(fixture.Ids().SequenceEqual(Enumerable.Range(0, total).Select(index => "next-" + index)));
             Assert.False(fixture.HasMore);
-            Assert.Equal("a:0,a:20,a:40", string.Join(',', fixture.Transport.NextUpReads));
+            Assert.Equal($"a:0,a:{Page},a:{2 * Page}", string.Join(',', fixture.Transport.NextUpReads));
         });
 
         Case("主页聚合模式：接下来看整排不排，也不向服务器请求", async () =>
@@ -1235,7 +1252,7 @@ internal static class LibraryResumePagingTests
             var home = Activator.CreateInstance(type)!;
             var shelfType = assembly.GetType("Momoka.Shell.ViewModels.CardShelf", true)!;
             var shelf = Activator.CreateInstance(shelfType, BindingFlags.Instance | BindingFlags.NonPublic,
-                null, ["继续观看", _images, 170, true, true, null, HomeLayout.HomeRowTarget.Resume, false, false, null], null)!;
+                null, ["继续观看", _images, 170, true, true, null, HomeLayout.HomeRowTarget.Resume, false, false, null, false], null)!;
             ((System.Collections.IList)_shell.Get<object>(shelf, "Cards")).Add(card);
             // Only inject the already-loaded presentation state. Calling Attach would start the
             // real-time channel; the actual AfterWatched/ResumeSlot/CardShelf methods remain intact.

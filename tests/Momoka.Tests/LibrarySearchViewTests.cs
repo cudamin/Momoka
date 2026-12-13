@@ -14,20 +14,22 @@ internal static class LibrarySearchViewTests
     {
         Case("搜索真实VM：Jellyfin热门两路独立分页，无重复漏项，分组与来源保持", async () =>
         {
+            const int movies = LibraryBrowse.ChunkSize + 3;
+            const int peopleCount = 3;
             using var fixture = new Fixture(shell, 0, firstKind: MediaServerKind.Jellyfin);
             var requests = new List<Uri>();
             fixture.Transport.SearchReply = uri =>
             {
                 requests.Add(uri);
                 var people = uri.AbsolutePath.EndsWith("/Persons", StringComparison.Ordinal);
-                return Task.FromResult(Reply(uri, people ? 3 : 23, people ? "Person" : "Movie"));
+                return Task.FromResult(Reply(uri, people ? peopleCount : movies, people ? "Person" : "Movie"));
             };
             var vm = fixture.CreateSearchView("词");
             try
             {
                 await (Task)shell.Invoke(vm, "LoadAsync", true)!;
-                Assert.Equal(23, Cards(vm).Count);
-                Assert.Equal("共 26 项", shell.Get<string>(vm, "TotalLabel"));
+                Assert.Equal(LibraryBrowse.ChunkSize + peopleCount, Cards(vm).Count);
+                Assert.Equal($"共 {movies + peopleCount} 项", shell.Get<string>(vm, "TotalLabel"));
                 Assert.Equal("Visible", shell.Get<object>(vm, "ExtendedSearchCategoriesVisibility").ToString());
                 Assert.True(shell.Get<bool>(vm, "HasMore"));
                 var groups = Sequence(shell.Get<object>(vm, "SearchGroups"));
@@ -35,10 +37,10 @@ internal static class LibrarySearchViewTests
                 var cards = shell.Get<object>(vm, "Cards");
                 await (Task)shell.Invoke(vm, "LoadAsync", false)!;
                 Assert.True(ReferenceEquals(cards, shell.Get<object>(vm, "Cards")));
-                Assert.Equal(26, Cards(vm).Count);
-                Assert.Equal(26, Cards(vm).Select(card => shell.Get<EmbyItem>(card, "Item").IdentityKey).Distinct().Count());
+                Assert.Equal(movies + peopleCount, Cards(vm).Count);
+                Assert.Equal(movies + peopleCount, Cards(vm).Select(card => shell.Get<EmbyItem>(card, "Item").IdentityKey).Distinct().Count());
                 Assert.False(shell.Get<bool>(vm, "HasMore"));
-                Assert.Equal("0,20", string.Join(',', requests.Where(uri => uri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
+                Assert.Equal($"0,{LibraryBrowse.ChunkSize}", string.Join(',', requests.Where(uri => uri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
                     .Select(uri => Query(uri)["StartIndex"])));
                 Assert.Equal(1, requests.Count(uri => uri.AbsolutePath.EndsWith("/Persons", StringComparison.Ordinal)));
                 Assert.True(Cards(vm).All(card => shell.Get<EmbyItem>(card, "Item").Source?.Key == fixture.Source("a").Key));
