@@ -1,14 +1,9 @@
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
-using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Momoka.Theming;
-using Windows.Foundation;
 
 namespace Momoka.Shell;
 

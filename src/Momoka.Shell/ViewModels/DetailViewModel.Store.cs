@@ -1,5 +1,3 @@
-using System;
-using Microsoft.UI.Xaml;
 using Momoka.Emby;
 
 namespace Momoka.Shell.ViewModels;

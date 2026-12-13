@@ -1,9 +1,4 @@
 using System.Globalization;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Danmaku;
@@ -13,7 +8,6 @@ using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Services;
 using Momoka.Translation;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;

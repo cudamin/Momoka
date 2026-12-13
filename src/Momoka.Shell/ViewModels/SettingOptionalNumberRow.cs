@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Momoka.Mpv;
-using Microsoft.UI.Xaml;
 
 namespace Momoka.Shell.ViewModels;
 

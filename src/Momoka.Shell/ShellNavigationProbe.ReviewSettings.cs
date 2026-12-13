@@ -1,12 +1,8 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Shell.ViewModels;
-using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
 

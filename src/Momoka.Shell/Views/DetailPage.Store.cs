@@ -1,9 +1,4 @@
-using System;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Theming;
 using Windows.Foundation;
 
 namespace Momoka.Shell.Views;

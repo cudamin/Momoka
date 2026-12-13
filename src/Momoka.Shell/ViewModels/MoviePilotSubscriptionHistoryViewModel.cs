@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 

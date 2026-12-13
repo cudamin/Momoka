@@ -1,12 +1,5 @@
 using Microsoft.UI.Composition.SystemBackdrops;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Windows.UI.ViewManagement;

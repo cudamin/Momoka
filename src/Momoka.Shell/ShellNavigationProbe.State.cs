@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Diagnostics;
 using Momoka.Shell.ViewModels;

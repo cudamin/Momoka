@@ -1,13 +1,6 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;

@@ -1,13 +1,8 @@
-using System.Globalization;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
-using Momoka.MoviePilot;
 using Momoka.Mpv;
 using Momoka.Playback;
-using Momoka.Services;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Media;
 using Momoka.Shell.Security;
 using Momoka.Theming;
 using Momoka.Updates;

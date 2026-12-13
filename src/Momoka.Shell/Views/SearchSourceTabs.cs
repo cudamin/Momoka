@@ -1,5 +1,4 @@
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml.Automation.Peers;
 
 namespace Momoka.Shell.Views;
 

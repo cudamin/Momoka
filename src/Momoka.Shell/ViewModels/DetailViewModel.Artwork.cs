@@ -2,11 +2,9 @@ using System.Collections.Specialized;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Media;
-using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;

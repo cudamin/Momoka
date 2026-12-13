@@ -1,10 +1,6 @@
-using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
-using Momoka.Infrastructure;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;

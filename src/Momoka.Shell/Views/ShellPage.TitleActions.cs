@@ -1,6 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-
 namespace Momoka.Shell.Views;
 
 public sealed partial class ShellPage

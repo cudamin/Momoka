@@ -1,11 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using Windows.Foundation;
 

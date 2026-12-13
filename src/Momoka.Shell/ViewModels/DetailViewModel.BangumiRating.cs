@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
 using Momoka.Bangumi;
 using Momoka.Emby;
 using Momoka.Infrastructure;

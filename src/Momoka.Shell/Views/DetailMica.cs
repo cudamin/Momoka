@@ -1,6 +1,4 @@
 using Microsoft.UI.Composition.SystemBackdrops;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace Momoka.Shell.Views;
 

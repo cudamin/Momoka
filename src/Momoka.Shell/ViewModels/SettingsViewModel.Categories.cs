@@ -1,16 +1,9 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
-using Momoka.Diagnostics;
 using Momoka.Emby;
-using Momoka.MoviePilot;
 using Momoka.Mpv;
-using Momoka.Playback;
 using Momoka.Services;
-using Momoka.Shell.Security;
 using Momoka.Theming;
 using Momoka.Updates;
 

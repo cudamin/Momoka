@@ -1,14 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Media;
 using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 

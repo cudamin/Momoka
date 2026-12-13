@@ -1,8 +1,6 @@
 using System.Diagnostics;
-using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Interop;

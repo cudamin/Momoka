@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.ViewModels;
 
 namespace Momoka.Shell.Views;

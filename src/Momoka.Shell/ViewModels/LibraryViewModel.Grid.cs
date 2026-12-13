@@ -1,14 +1,10 @@
 using System.Collections.ObjectModel;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;

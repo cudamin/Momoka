@@ -10,6 +10,17 @@ internal static class DevelopmentStructureTests
 
     internal static void Register()
     {
+        Test("开发结构：WinUI 公共导入只在桌面工程生效，独立测试宿主不依赖 WinUI", () =>
+        {
+            var imports = File.ReadAllLines(Path.Combine(Root(), "src", "Momoka.Shell", "GlobalUsings.cs"))
+                .Where(line => line.StartsWith("global using ", StringComparison.Ordinal)).ToArray();
+            Assert.True(imports.Contains("global using Microsoft.UI.Xaml;"));
+            Assert.True(imports.Contains("global using Microsoft.UI.Xaml.Controls;"));
+            Assert.True(imports.All(line => line.StartsWith("global using Microsoft.UI.Xaml.", StringComparison.Ordinal)
+                || line == "global using Microsoft.UI.Xaml;"), "业务依赖应在调用处显式导入");
+            Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()
+                .Any(reference => reference.Name is "Microsoft.WinUI" or "Microsoft.WindowsAppRuntime"));
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");

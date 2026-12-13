@@ -1,11 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;

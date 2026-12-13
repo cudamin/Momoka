@@ -1,5 +1,4 @@
 using Microsoft.UI.Xaml.Markup;
-using Microsoft.UI.Xaml.Media;
 
 namespace Momoka.Shell.Views;
 
