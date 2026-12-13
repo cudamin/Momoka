@@ -59,6 +59,12 @@
 4. 只有一行且 0 条时，去该源上游端点直接验（renren 看 404 `Document not found` 还是 200 有内容）。
 5. 结论分三档写：客户端匹配错、服务端源缺数据、读取/鉴权/限流失败。第一档才改代码，其余改部署或换源。
 
-## 七、维护
+## 七、滚动弹幕的时钟与合成节拍
+
+- **时钟不能用墙钟。** Lua 以 `mp.get_time()` 单调时钟在 `time-pos` 采样间插值；微小回退不硬重置，新采样逐步纠偏且不倒退，缺采样最多领先 250 ms。暂停、缓冲与 `core-idle` 冻结，seek／`playback-restart`／换片重锚。
+- **刷新率取显示栅格，不取猜测值。** 优先 `display-fps`，其次 `estimated-display-fps`，无有效值回退 60 Hz，上限 480 Hz；按绝对截止时间重排，回调迟到跳过错过的旧帧、只画当前帧，绘制耗时不累积进下一拍。
+- **平滑度必须在 OSD 合成层验证。** `vo-passes/count` 是着色器计时样本环长度，不是累计合成帧数；实际用 `tests/Momoka.DanmakuPerformanceTests/screen-capture.py` 的 `LastPresentTime`／`AccumulatedFrames`，假时钟、真实 Lua timer 与未附着 GPU 结果都不能替代实屏。集成、独占与当前网页在同屏、同刷新率、DPI、可视区和相近速度／密度下比较。
+
+## 八、维护
 
 改匹配或兜底逻辑时，先补能识别旧错误的匿名回归用例：功能与规则用例在 `tests/Momoka.Tests/DanmakuTests.cs`；自动匹配工作流、零条兜底与加载归属的离线夹具在 `tests/Momoka.DanmakuPerformanceTests/`（`DanmakuMatchingWorkflowTests.cs`、`DanmakuAutoMatchOwnershipTests.cs`、`DanmakuLoadOwnershipTests.cs`）；面板宿主契约在 `tests/Momoka.DanmakuPanelTests/`。改完把新踩到的坑写进本页。文档改动按 CLAUDE.md 跑 `py tools/check-docs.py`、`py tools/check-agent-docs.py` 与 `tools/check-diff.ps1`。

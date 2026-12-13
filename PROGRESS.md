@@ -8,16 +8,18 @@
   - 精确资源双否决与缺字段不否决仍由 `MoviePilotQuerySafetyTests` 钉住；登录跳转由 `MoviePilotLoginRedirectTests`；Cookie／图片隔离由 `moviepilot-cookie-ownership-fixture`；这些散文已删，协议细节移入 `references/search-identity.md` 的「精确资源与下载」。
 - **保留（C 类：协议、实测、安全护栏与判断）。** MoviePilot 保留三种身份、登录 300–399 全拒且不回显 `Location`／正文、Cookie 配置代次与逐条 `Set-Cookie`、图片 A→B→A 隔离、写操作结果不明锁定、种子页只认 http(s)、AniBT 两段确认与 TMDB 复用核验、AI 推荐索引竞态、缺集连接戳、搜索页来源栏例外、真实整理授权；danmaku 保留来源边界表、danmu_api 仅无令牌部署与旧令牌阻断、内置凭据信封、发送只写 `/app`、401 GET 换钥一次、Lua 不联网／不读凭据、`display-vdrop` 与绝对截止、480 Hz／250 ms、uosc 输入只编辑草稿、共用行防重叠、官网 Worker 仓库测试与凭据信封同步。
 - **豁免核对位置。** MoviePilot 的协议与上游证据在 [references/search-identity.md](.claude/skills/momoka-moviepilot/references/search-identity.md)、[upstream-download.md](.claude/skills/momoka-moviepilot/references/upstream-download.md)、[subscriptions.md](.claude/skills/momoka-moviepilot/references/subscriptions.md)（2.5 秒／15 秒上游链接）、[reorganization.md](.claude/skills/momoka-moviepilot/references/reorganization.md)；danmaku 在 [protocol.md](.claude/skills/momoka-danmaku/references/protocol.md)、[danmu-api.md](.claude/skills/momoka-danmaku/references/danmu-api.md)、[credential-endpoint.md](.claude/skills/momoka-danmaku/references/credential-endpoint.md)、[pitfalls.md](.claude/skills/momoka-danmaku/references/pitfalls.md)、[verification.md](.claude/skills/momoka-danmaku/references/verification.md)。凭据与传输总则仍在 [docs/rules/安全与凭据.md](docs/rules/安全与凭据.md)。
-- **字节收益。** 文件数 12→12，两技能合计 **140,126 → 105,166 字节（−34,960，−25.0%）**；两个主文件 **53,497 → 17,706（−35,791，−66.9%）**：
+- **字节收益。** 文件数 12→12，两技能合计 **140,126 → 106,191 字节（−33,935，−24.2%）**；两个主文件 **53,497 → 17,706（−35,791，−66.9%）**：
 
   | 技能 | 总字节前→后 | 主文件前→后 |
   | --- | --- | --- |
   | momoka-moviepilot（5→5 文件） | 72,888 → 55,038（−24.5%） | 28,274 → 9,593（−66.1%） |
-  | momoka-danmaku（7→7 文件） | 67,238 → 50,128（−25.4%） | 25,223 → 8,113（−67.8%） |
+  | momoka-danmaku（7→7 文件） | 67,238 → 51,153（−23.9%） | 25,223 → 8,113（−67.8%） |
+
+  `pitfalls.md` 由 9,177 增至 10,202 字节，补回滚动弹幕时钟的 250 ms／480 Hz、绝对截止与 OSD 采样判据；上表为补记后的净值。
 
 - **检查。** `check-docs` 222 文件 0 断链；`check-agent-docs` 68 文件、技能参考索引 35、0 问题；`check-doc-commands` 222 文档／194 代码块、0 问题；`check-diff` 22 个变更路径通过；`git diff --check` 通过；`danmaku-fixture` 111/111；`Momoka.SubscriptionIdentityTests` 17/17。
 - **未验证。** 真实 MoviePilot 服务、真实弹幕发送、真实播放与 WinUI 探针未跑；本批为技能与测试改动，未构建 Shell、未发布。
-- **提交。** `2b847e1`（7 个文件，+156/−186）；本记录单独提交；未推送；本批分支不合并、不删。
+- **提交。** `2b847e1`（7 个文件，+156/−186）；本补记提交补入 `pitfalls.md` 的时钟证据与本表净值；均未推送，分支不合并到 master、不删。
 
 
 ## 2026-12-13 技能裁剪 01：momoka-playback 试点与全库基线
