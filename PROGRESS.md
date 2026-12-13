@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `b7e320e` 从 304470 降至 300943，净减 3527 行（1.16%），与减半目标 152235 行还差 148708 行。C# 从 281139 降至 277612，XAML 保持 23331。测试目录另增 1043 行、删 25 行，源码与测试合计净减 2509 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`selected/final-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `1396360` 从 304470 降至 300716，净减 3754 行（1.23%），与减半目标 152235 行还差 148481 行。C# 从 281139 降至 277571，XAML 从 23331 降至 23145。测试目录另增 1103 行、删 31 行，源码与测试合计净减 2682 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`sidebar/after-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -50,6 +50,10 @@
 - `selected/final` 同命令整套编译零警告、零错误，三份 Core 哈希一致，主测 5852/5852。上轮 13 项加 PerfListDiagnosticsTests、`standalone-probe-contract-fixture`、`motion-probe-fixture` 和 `performance-probe-fixture` 共 1778/1778，均零跳过。另跑 `library-favorite-source-fixture` 13/13。见 `selected/final-main.txt` 和 `selected/final-*.txt`。各次空白检查退出 0，加载工作区有警告。
 - 主屏用 `tools/probe-gate.ps1 -Strict -CopyScreenshots` 分区对照 `combined/build` 与 `selected/final`，搜索均 12/13，来源选中底色失败。AniBT 均 3/3，收藏均 6/7，删除补页与查询交错失败。三组新增失败均为零，保留严格失败。已看搜索返回和 AniBT 窄窗截图，见 `selected/before-*`、`selected/after-*` 和 `selected/*-comparison`。其余分区未逐一复测。
 - 主测分别传夹具名、Shell DLL 和根目录。起点、`0f1b145` 与 `b7e320e` 的 `library-deep-return-fixture` 均 58/58，`library-resume-paging-fixture` 均 27/53。53 项顺序及 26 项失败名称和首条异常一致，含 3 项找不到 CardShelf 构造方法、6 项等待超时。部分分页断言仍按 20 条，`42d3063` 已将每页改为 30 条。保留原断言，其余失败原因待查。见 `selected/` 下 `*-library-*-fixture.txt`。
+- `80b5740` 的设置、服务器、运行状态、通知和仪表盘共 36 个网格改用 WinUI 原生集合声明。43 组行列的尺寸、顺序和控件树一致，保留具名列与限制条件。XAML 少 186 行，补实窗尺寸断言后源码净减 179 行，见 `grids/verified.txt`。`grids/before` 与 `grids/after` 各带同一组新增断言，整套 Release 编译零警告、零错误，各自三份 Core 哈希一致。
+- 两版 `page-scroll-chrome-fixture` 均 64/64，布局等八组 90 项加设置搜索、适用性、登录绑定共 256/256，顺序一致。改后九项专项 1253/1253。两版 `settings-page-state-fixture` 均 93/96，打格子最近结果、验证中拒绝复点和设置分类次序三处失败名称及首条异常一致。见 `grids/before-*.txt`、`grids/after-*.txt`。
+- 主屏严格实窗两版外壳均 19/20，未登录设置入口失败。设置均 25/28，分隔边框、关闭轮播后主页媒体库位置、Jellyfin 识别按钮仍失败，新增均为零。运行状态在 560、760、1100 宽度分别显示两、三、三列，筛选与详情通过。已看 `grids/after-shell/screens/logs/diagnostics-compact-*-screen.png` 与 `grids/after-settings/screens/logs/servers-summary-760-render.png`。通知页未单独实拍。
+- `1396360` 的侧栏设置齿轮复用应用与系统动画开关监听，源码净减 48 行。`sidebar/before` 与 `sidebar/after` 的 UiMotionTests 均 155/155，覆盖重复加载、双属主独立退订与过期回调。整套 Release 编译零警告、零错误，三份 Core 哈希一致。PageContractTests 500/500、ConnectedAnimationTests 91/91、主测 5853/5853，见 `sidebar/after-main.txt`。严格实窗动效 5/5，外壳 19/20，关动画切静态图标通过，随后未登录设置入口失败，后续断言未执行。见 `sidebar/after-motion` 和 `sidebar/shell-comparison`。两次空白检查退出 0，加载工作区有警告。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
