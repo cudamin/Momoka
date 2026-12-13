@@ -227,6 +227,9 @@ internal sealed partial class ShellNavigationProbe
                 var frames = new List<double>();
                 var ready = Pending<bool>();
                 var firstCardMs = 0d;
+                var pauseStart = GC.GetTotalPauseDuration();
+                var allocationStart = GC.GetAllocatedBytesForCurrentThread();
+                var fullCollections = GC.CollectionCount(2);
                 ItemsView? wall = null;
                 var start = Stopwatch.GetTimestamp();
                 void Rendering(object? sender, object args)
@@ -260,7 +263,16 @@ internal sealed partial class ShellNavigationProbe
                 Require(samples.Count(entry => entry.Stage == "library-frame") >= 2
                     && firstCard.ElapsedMs > samples.Single(entry => entry.Stage == "reload-start").ElapsedMs,
                     "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
-                switches.Add(new { visit, run, snapshot = sink.Has(run, "snapshot-hit"), firstFrameMs = frames[0], firstCardMs, maxGapMs, frames });
+                double Stage(string name) => samples.Single(entry => entry.Stage == name).ElapsedMs;
+                switches.Add(new
+                {
+                    visit, run, snapshot = sink.Has(run, "snapshot-hit"), firstFrameMs = frames[0], firstCardMs, maxGapMs, frames,
+                    initMs = Stage("init-end") - Stage("page-ctor-begin"),
+                    reloadToCardMs = firstCard.ElapsedMs - Stage("reload-start"),
+                    gcPauseMs = (GC.GetTotalPauseDuration() - pauseStart).TotalMilliseconds,
+                    gen2Collections = GC.CollectionCount(2) - fullCollections,
+                    uiAllocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocationStart
+                });
             }
             await SaveProbeScreenAsync("sidebar-grid-settled-screen.png");
             await CheckPosterLayersAsync(fixture, posterBytes);
