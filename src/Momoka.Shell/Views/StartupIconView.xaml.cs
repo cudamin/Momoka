@@ -9,11 +9,19 @@ public sealed partial class StartupIconView : UserControl
 {
     private bool _opened;
 
-    public StartupIconView()
+    public StartupIconView() : this(null) { }
+
+    internal StartupIconView(BitmapImage? icon)
     {
         InitializeComponent();
-        Mark.ImageOpened += OnOpened;
-        ThemeHost.Register(this);
+        // 独立首帧才需要登记主题根并等待解码。外壳里的同款视图继承主题，直接接手图源。
+        if (icon is null)
+        {
+            ThemeHost.Register(this);
+            Mark.ImageOpened += OnOpened;
+            icon = new BitmapImage(new Uri("ms-appx:///app-icon.png"));
+        }
+        Mark.Source = icon;
     }
 
     internal BitmapImage Source => (BitmapImage)Mark.Source;

@@ -2,13 +2,11 @@
 <UserControl
     x:Class="Momoka.Shell.Views.StartupIconView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Background="{ThemeResource EgWindowBrush}">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Momoka.Shell.Views">
+    <Grid Background="Transparent">
+        <local:WelcomeBackdrop x:Name="WelcomeBackground" />
         <Image x:Name="Mark" Width="104" Height="104" x:Uid="ShellPage_StartupBrand"
-            HorizontalAlignment="Center" VerticalAlignment="Center">
-            <Image.Source>
-                <BitmapImage UriSource="ms-appx:///app-icon.png" />
-            </Image.Source>
-        </Image>
+            HorizontalAlignment="Center" VerticalAlignment="Center" />
     </Grid>
 </UserControl>

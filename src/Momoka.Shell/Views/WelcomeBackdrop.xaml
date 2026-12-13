@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.WelcomeBackdrop"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <x:Double x:Key="SignInGlowOpacity">0</x:Double>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- 启动和登录各自只铺一次画布，既透出窗口底材，又保证浅色下表单说明的对比度。 -->
+        <Border x:Name="SignInCanvas" Background="{ThemeResource EgCanvasBrush}" IsHitTestVisible="False" />
+
+        <!-- 两层光从窗口顶边中点落下。停点由后台按主题上色，换深色色板时也要重画。
+             画刷写法同 Gallery Samples/RadialGradientBrush/RadialGradientBrushPage.xaml，v2.9.3 /
+             commit 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7。 -->
+        <Grid x:Name="WelcomeArt" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+            Opacity="{ThemeResource SignInGlowOpacity}">
+            <Rectangle>
+                <Rectangle.Fill>
+                    <RadialGradientBrush x:Name="WelcomeWashBrush" Center="0.5,0" GradientOrigin="0.5,0"
+                        RadiusX="0.8" RadiusY="0.7" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
+                        <GradientStop Offset="0" Color="Transparent" />
+                        <GradientStop Offset="0.35" Color="Transparent" />
+                        <GradientStop Offset="0.7" Color="Transparent" />
+                        <GradientStop Offset="1" Color="Transparent" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Rectangle>
+                <Rectangle.Fill>
+                    <RadialGradientBrush x:Name="WelcomeBeamBrush" Center="0.5,0" GradientOrigin="0.5,0"
+                        RadiusX="0.3" RadiusY="0.5" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
+                        <GradientStop Offset="0" Color="Transparent" />
+                        <GradientStop Offset="0.5" Color="Transparent" />
+                        <GradientStop Offset="1" Color="Transparent" />
+                    </RadialGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
+    </Grid>
+</UserControl>

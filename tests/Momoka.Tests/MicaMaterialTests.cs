@@ -119,11 +119,23 @@ internal static class MicaMaterialTests
             var signIn = XDocument.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SignInPage.xaml"));
             var signInRoot = Named(signIn, "SignInRoot");
             Assert.Equal("Transparent", signInRoot.Attribute("Background")?.Value, "登录页根上又铺了一层底");
-            var signInCanvas = Named(signIn, "SignInCanvas");
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            var startup = XDocument.Load(Path.Combine(views, "StartupIconView.xaml"));
+            foreach (var page in new[] { signIn, startup })
+            {
+                var backdrop = page.Descendants().Single(element => element.Name.LocalName == "WelcomeBackdrop");
+                Assert.True(backdrop.Parent!.Elements().First() == backdrop, "光幕应在表单或图标下面");
+                Assert.Equal("Transparent", backdrop.Parent.Attribute("Background")?.Value);
+                Assert.False(page.Descendants().Attributes().Any(a => a.Value.Contains("EgCanvasBrush", StringComparison.Ordinal)),
+                    "共享背景之外又铺了一层画布");
+            }
+            Assert.True(Named(signIn, "WelcomeBackground").ElementsAfterSelf().Contains(Named(signIn, "SignInLayout")));
+            var welcome = XDocument.Load(Path.Combine(views, "WelcomeBackdrop.xaml"));
+            var signInCanvas = Named(welcome, "SignInCanvas");
             Assert.Equal("{ThemeResource EgCanvasBrush}", signInCanvas.Attribute("Background")?.Value, "登录页的底不是窗口画布");
-            Assert.True(signInRoot.Elements().First() == signInCanvas, "登录页的画布必须画在光幕和表单下面");
+            Assert.True(signInCanvas.ElementsAfterSelf().Contains(Named(welcome, "WelcomeArt")), "画布必须画在光幕下面");
             Assert.Equal("False", signInCanvas.Attribute("IsHitTestVisible")?.Value, "登录页的画布会接走点击");
-            Assert.Equal(1, signIn.Descendants().Count(element => element.Attributes()
+            Assert.Equal(1, welcome.Descendants().Count(element => element.Attributes()
                     .Any(attribute => attribute.Value.Contains("EgCanvasBrush", StringComparison.Ordinal))),
                 "登录页里铺了不止一层画布");
         });
@@ -336,7 +348,7 @@ internal static class MicaMaterialTests
         // 这里钉住编译器看不见的几件事 —— 它不挡点击、不进读屏树、高对比度下让开、颜色只由代码按主题上墨。
         Test("登录页光幕：不挡输入不进读屏树，高对比度归零，颜色只由代码按主题上墨", () =>
         {
-            var path = Path.Combine(Root(), "src", "Momoka.Shell", "Views", "SignInPage.xaml");
+            var path = Path.Combine(Root(), "src", "Momoka.Shell", "Views", "WelcomeBackdrop.xaml");
             var code = File.ReadAllText(path + ".cs");
             AssertSignInGlow(XDocument.Load(path), code);
 
@@ -368,7 +380,8 @@ internal static class MicaMaterialTests
         Assert.Equal("False", art.Attribute("IsHitTestVisible")?.Value, "光幕会挡住表单的点击");
         Assert.Equal("Raw", art.Attribute("AutomationProperties.AccessibilityView")?.Value, "光幕进了读屏树");
         Assert.Equal("{ThemeResource SignInGlowOpacity}", art.Attribute("Opacity")?.Value, "光幕浓度没有接本页主题字典");
-        Assert.True(art.ElementsAfterSelf().Contains(Named(page, "SignInLayout")), "光幕必须画在表单下面");
+        Assert.Equal("False", page.Root!.Attribute("IsHitTestVisible")?.Value, "共享背景会接走点击");
+        Assert.Equal("Raw", page.Root.Attribute("AutomationProperties.AccessibilityView")?.Value, "共享背景进入读屏树");
 
         var opacity = page.Descendants()
             .Where(element => element.Name.LocalName == "Double" && element.Attribute(Xaml + "Key")?.Value == "SignInGlowOpacity")

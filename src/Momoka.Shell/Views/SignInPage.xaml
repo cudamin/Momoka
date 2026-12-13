@@ -12,12 +12,12 @@
     x:Class="Momoka.Shell.Views.SignInPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Momoka.Shell.Views"
     xmlns:emby="using:Momoka.Emby">
 
     <UserControl.Resources>
         <ResourceDictionary>
             <!-- Local aliases keep the native button states on the same palette as the screen.
-                 SignInGlowOpacity 是光幕整层的浓度：高对比度那本归零，系统配色下不叠装饰光。
                  SignInSubtleButtonBorderBrush 让两颗文字键在高对比度下仍有系统边框。 -->
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
@@ -27,7 +27,6 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
-                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
                     <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
@@ -37,7 +36,6 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
-                    <x:Double x:Key="SignInGlowOpacity">1</x:Double>
                     <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="Transparent" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
@@ -47,7 +45,6 @@
                     <StaticResource x:Key="AccentButtonForeground" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPointerOver" ResourceKey="EgTextOnAccentBrush" />
                     <StaticResource x:Key="AccentButtonForegroundPressed" ResourceKey="EgTextOnAccentBrush" />
-                    <x:Double x:Key="SignInGlowOpacity">0</x:Double>
                     <SolidColorBrush x:Key="SignInSubtleButtonBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
@@ -90,45 +87,7 @@
     </UserControl.Resources>
 
     <Grid x:Name="SignInRoot" Background="Transparent">
-        <!--
-          整页的底（SignInCanvas）：与浏览态 ShellPage.ContentHost 同一支 EgCanvasBrush（窗口色 60%，Mica 仍透上来
-          40%）。登录页露面时外壳把 ContentHost 整块收起，两层不会叠成 84%。不铺这一层，说明文字直接压在被壁纸
-          染过的 Mica 上：2026-12-01 实屏浅色加深色壁纸，次要字只有 4.05:1，叠上光幕最低 3.87:1。
-        -->
-        <Border x:Name="SignInCanvas" Background="{ThemeResource EgCanvasBrush}" IsHitTestVisible="False" />
-
-        <!--
-          光幕（WelcomeArt）：两层原生径向画刷，圆心都在页面顶边中点。宽的一层把上半窗染上主题色，窄的
-          一层是落在图标上的那束光。整层铺满整页（连同标题栏那一行，光从窗口顶边进来），不收命中、不进
-          读屏树。颜色由 PaintGlow 按当前主题上墨：五套深色色板共用一本 Dark 字典，换色板时 ThemeResource
-          不会重算，所以这里只写透明占位。画刷写法同 Gallery
-          Samples/RadialGradientBrush/RadialGradientBrushPage.xaml，v2.9.3 /
-          commit 14a4a1a2b8ddc527dc4a7d5f7e743d7c2bc97db7（与 HomeBanner 指针柔光同一份样例）。
-        -->
-        <Grid x:Name="WelcomeArt" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
-            Opacity="{ThemeResource SignInGlowOpacity}">
-            <Rectangle>
-                <Rectangle.Fill>
-                    <RadialGradientBrush x:Name="WelcomeWashBrush" Center="0.5,0" GradientOrigin="0.5,0"
-                        RadiusX="0.8" RadiusY="0.7" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
-                        <GradientStop Offset="0" Color="Transparent" />
-                        <GradientStop Offset="0.35" Color="Transparent" />
-                        <GradientStop Offset="0.7" Color="Transparent" />
-                        <GradientStop Offset="1" Color="Transparent" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-            <Rectangle>
-                <Rectangle.Fill>
-                    <RadialGradientBrush x:Name="WelcomeBeamBrush" Center="0.5,0" GradientOrigin="0.5,0"
-                        RadiusX="0.3" RadiusY="0.5" MappingMode="RelativeToBoundingBox" SpreadMethod="Pad">
-                        <GradientStop Offset="0" Color="Transparent" />
-                        <GradientStop Offset="0.5" Color="Transparent" />
-                        <GradientStop Offset="1" Color="Transparent" />
-                    </RadialGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
-        </Grid>
+        <local:WelcomeBackdrop x:Name="WelcomeBackground" />
 
         <Grid x:Name="SignInLayout" Margin="0,48,0,0">
             <!-- 上下内边距只在整列放不下、要滚动时才看得出来。留 8：最小窗口 600×560、带两条保存服务器时

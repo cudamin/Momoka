@@ -731,8 +731,10 @@ handle  Views/SignInPage.xaml  SignInSavedServersButton
 handle  Views/SignInPage.xaml  SignInSubmitButton
 handle  Views/SignInPage.xaml  SignInUserList
 handle  Views/SignInPage.xaml  UserBox
-handle  Views/SignInPage.xaml  WelcomeArt
+handle  Views/SignInPage.xaml  WelcomeBackground
 handle  Views/SignInPage.xaml  WelcomePanel
+handle  Views/StartupIconView.xaml  WelcomeBackground
+handle  Views/WelcomeBackdrop.xaml  WelcomeArt
 handle  Views/SubtitleDialog.xaml  Busy
 handle  Views/SubtitleDialog.xaml  CancelDeleteButton
 handle  Views/SubtitleDialog.xaml  ConfirmDeleteButton

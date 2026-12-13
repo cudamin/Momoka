@@ -32,9 +32,26 @@ internal static class MotionWiringTests
             {
                 var text = File.ReadAllText(Path.Combine(Root(), "docs", document));
                 Assert.Contains("../src/Momoka.Shell/Views/StartupIconView.xaml.cs", text);
+                Assert.Contains("../src/Momoka.Shell/Views/WelcomeBackdrop.xaml", text);
                 Assert.Contains("StartupCover", text);
                 Assert.Contains("../src/Momoka.Shell/Views/ShellPage.Startup.cs", text);
             }
+        });
+        Test("启动全程只显示登录光幕和静态图标，首屏提交后直接撤层", () =>
+        {
+            var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var shell = XDocument.Load(Path.Combine(views, "ShellPage.xaml"));
+            var cover = shell.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "StartupCover");
+            Assert.Equal("Transparent", (string?)cover.Attribute("Background"), "启动层必须让登录画布下的窗口材质透出");
+            Assert.False(cover.HasElements, "第二阶段只能挂同款图标视图，不能再叠加光环和字标");
+            var view = XDocument.Load(Path.Combine(views, "StartupIconView.xaml")).Root!.Elements().Single();
+            Assert.Equal("WelcomeBackdrop,Image", string.Join(",", view.Elements().Select(e => e.Name.LocalName)));
+            var code = File.ReadAllText(Path.Combine(views, "ShellPage.Startup.cs"));
+            Assert.Contains("StartupCover.Children.Add(new StartupIconView(icon)", code);
+            Assert.Contains("TryEnqueue(DispatcherQueuePriority.Low, StopStartup)", code);
+            foreach (var animation in new[] { "Storyboard", "SurfaceMotion", "MotionPreferenceWatch", "StartAnimation" })
+                Assert.DoesNotContain(animation, code, "启动层仍有动效");
         });
         Test("程序化滚动跟随动画开关：Views 里的 ChangeView／ScrollTo／BringIntoView 都显式关动画或读 HomeMotion", () =>
         {
