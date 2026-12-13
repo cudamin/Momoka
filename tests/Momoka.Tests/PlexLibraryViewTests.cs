@@ -131,6 +131,17 @@ internal static class PlexLibraryViewTests
             Assert.Equal(0, f.Settings.Settings.Ui.Filters.Count);
             Assert.Equal(0, f.Query().StartIndex);
         }));
+        Test("Plex 实际VM：跨窗口按服务端字母桶回到 B 时保留通知", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            await (Task)shell.Invoke(f.Vm, "LoadWindowAtAsync", 40)!;
+            Assert.True(f.Get<int>("WindowStart") > 3);
+            shell.Invoke(f.Vm, "NotifyTrailerSignInRequired", (Action)(() => { }));
+            var jump = await (Task<(int Index, string Letter)?>)shell.Invoke(f.Vm, "JumpToAsync", "B")!;
+            Assert.Equal((3, "B"), jump!.Value);
+            Assert.True(f.Get<bool>("NoticeOpen"));
+        }));
         Test("Plex 实际VM：字母计数落在正确卡片，筛选变化后缓存身份不同", () => SingleThread.Run(async () =>
         {
             using var f = new Fixture(shell);

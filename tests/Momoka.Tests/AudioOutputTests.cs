@@ -3,6 +3,7 @@ using System.Reflection;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
+using Momoka.Mpv;
 using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
 
@@ -280,6 +281,43 @@ internal static class AudioOutputTests
             using var paths = new TempPaths();
             var settings = SettingsMigration.FromJson("""{"SchemaVersion":23,"Audio":{"Device":null}}""", PassthroughSecretProtector.Instance);
             Assert.Equal("", settings.Audio.Device, "null 设备必须归一成「跟随系统默认」，不能带进播放规划");
+        });
+
+        Test("音频偏好：备份/恢复保留本机音量", () =>
+        {
+            var source = new AppSettings();
+            source.Audio.Volume = 37;
+            source.Audio.Channels = "stereo";
+            source.Audio.PassthroughCodecs = ["ac3"];
+            source.Audio.Device = "wasapi/source";
+
+            var destination = new AppSettings();
+            destination.Audio.Volume = 95;
+            destination.Audio.Device = "wasapi/destination";
+
+            SettingsPreferences.Apply(destination, SettingsPreferences.ToBackupDocument(source));
+
+            Assert.Equal(95, destination.Audio.Volume, "音量是这台机器上次被留在哪儿，不是可搬走的偏好");
+            Assert.Equal("stereo", destination.Audio.Channels, "其它音频偏好照常从备份恢复");
+            Assert.Equal("ac3", string.Join(",", destination.Audio.PassthroughCodecs));
+            Assert.Equal("wasapi/source", destination.Audio.Device, "设备选择属于偏好，跟随备份");
+        });
+
+        Test("输出：音频直通只接受目录内编解码并保持目录顺序", () =>
+        {
+            var options = MpvOutputOptions.BuildAudio(new AudioSettings
+            {
+                PassthroughCodecs = ["truehd", "not-a-codec", "DTS", "ac3"]
+            }).ToDictionary(pair => pair.Key, pair => pair.Value);
+
+            Assert.Equal("ac3,dts,truehd", options["audio-spdif"],
+                "按内核目录排序、大小写不敏感，手改文件写进去的陌生名字不能混进 mpv 选项");
+
+            var none = MpvOutputOptions.BuildAudio(new AudioSettings
+            {
+                PassthroughCodecs = ["not-a-codec"]
+            }).ToDictionary(pair => pair.Key, pair => pair.Value);
+            Assert.False(none.ContainsKey("audio-spdif"), "目录外的名字一个都不留，空列表就不发这一项");
         });
 
         Test("上报：通道已开但内核音量未知时宁缺毋假", () =>

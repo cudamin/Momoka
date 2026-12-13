@@ -14,6 +14,14 @@ namespace Momoka.Tests;
 /// </summary>
 internal static class ArchitectureCases
 {
+    private static readonly string[] PlannerRuntimeDependencies =
+    [
+        "System.Diagnostics.Process", "System.Net.Http", "System.Net.Sockets",
+        "Momoka.Playback.IPlaybackBackend", "Momoka.Playback.LibMpvBackend",
+        "Momoka.Playback.IPlaybackHandle", "Momoka.Playback.MpvProcessBackend",
+        "Momoka.Playback.PlaybackService", "Momoka.Services.PlaybackBackendFactory",
+    ];
+
     public static void Register(string corePath, string shellPath)
     {
         var searchDirectories = new[] { Path.GetDirectoryName(shellPath)! };
@@ -28,6 +36,31 @@ internal static class ArchitectureCases
         TestHarness.Test("架构：Core 不依赖 Shell", () =>
             Pass("Core 依赖了 Shell",
                 core.ShouldNot().HaveDependencyOnAny("Momoka.Shell")));
+
+        TestHarness.Test("架构：PlaybackPlanner 不依赖进程、网络或播放器后端", () =>
+            Pass("播放计划层依赖了进程、网络或播放器后端",
+                PlannerBoundary(core, "Momoka.Playback.PlaybackPlanner"),
+                requireSelection: true));
+
+        TestHarness.Test("架构：Planner 依赖守卫识别实际调用并忽略字符串", () =>
+        {
+            var fixtures = Types.FromFile(typeof(ArchitectureCases).Assembly.Location, searchDirectories);
+            foreach (var fixture in new[] { typeof(PlannerHttpFixture), typeof(PlannerProcessFixture), typeof(PlannerSocketFixture) })
+            {
+                var result = PlannerBoundary(fixtures, fixture.FullName!).GetResult();
+                Assert.False(result.IsSuccessful, $"编译后的违规调用未被识别：{fixture.Name}");
+            }
+            Pass("字符串或同名前缀的其它类型被误判", PlannerBoundary(fixtures, typeof(PlannerDecisionFixture).FullName!),
+                requireSelection: true);
+        });
+
+        TestHarness.Test("架构：Planner 的手写嵌套类型也不能依赖网络", () =>
+        {
+            var fixtures = Types.FromFile(typeof(ArchitectureCases).Assembly.Location, searchDirectories);
+            var result = PlannerBoundary(fixtures, typeof(PlannerDecisionFixtureWithNetwork).FullName!).GetResult();
+            Assert.False(result.IsSuccessful, "未识别嵌套类型中的 HTTP 依赖");
+            Assert.True(result.FailingTypes?.Any(type => type.Name == "Helper") == true, "应定位到实际使用 HTTP 的嵌套类型");
+        });
 
         TestHarness.Test("架构：Shell 不依赖任何测试程序集", () =>
             Pass("Shell 依赖了测试程序集",
@@ -67,6 +100,14 @@ internal static class ArchitectureCases
         });
     }
 
+    private static ConditionList PlannerBoundary(Types types, string rootTypeName) =>
+        types.That().MeetCustomRule(type =>
+        {
+            // NetArchTest 已检查编译器生成的闭包和状态机，手写嵌套类型需要显式选中。
+            while (type.DeclaringType is { } parent) type = parent;
+            return type.FullName == rootTypeName;
+        }).ShouldNot().HaveDependencyOnAny(PlannerRuntimeDependencies);
+
     private static void Pass(string what, ConditionList conditions, bool requireSelection = false)
     {
         var result = conditions.GetResult();
@@ -81,5 +122,52 @@ internal static class ArchitectureCases
         var detail = string.Join("\n", failing.Take(20));
         if (failing.Length > 20) detail += $"\n  ……另有 {failing.Length - 20} 个";
         throw new AssertionException($"{what}（共 {failing.Length} 个类型）：\n{detail}");
+    }
+}
+
+// These method bodies supply compiled references. No fixture method is invoked.
+internal static class PlannerHttpFixture
+{
+    public static string Create()
+    {
+        using var client = new System.Net.Http.HttpClient();
+        return client.DefaultRequestVersion.ToString();
+    }
+}
+
+internal static class PlannerProcessFixture
+{
+    public static int ReadId()
+    {
+        using var process = System.Diagnostics.Process.GetCurrentProcess();
+        return process.Id;
+    }
+}
+
+internal static class PlannerSocketFixture
+{
+    public static bool ReadConnected()
+    {
+        using var socket = new System.Net.Sockets.TcpClient();
+        return socket.Connected;
+    }
+}
+
+internal static class PlannerDecisionFixture
+{
+    public static string Label() => "System.Net.Http.HttpClient";
+}
+
+internal static class PlannerDecisionFixtureWithNetwork
+{
+    public static string Label() => Helper.Read();
+
+    private static class Helper
+    {
+        public static string Read()
+        {
+            using var client = new System.Net.Http.HttpClient();
+            return client.Timeout.ToString();
+        }
     }
 }

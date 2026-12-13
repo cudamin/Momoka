@@ -357,6 +357,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectHoverPreview", "悬停预览布局与关闭重开", HoverPreviewAsync);
         AddCheck("InspectHomeLibraryHover", "媒体库覆盖封面一致与订阅入口悬停展开", HomeLibraryHoverAsync);
         AddCheck("InspectBrowsePolish", "分类与工具栏验证", LibraryBrowseAsync);
+        AddCheck("InspectLibraryAlphaJump", "Emby 首字跳转验证", LibraryAlphaJumpAsync, ShellProbeSections.Library);
         AddCheck("InspectHomeCardPolish", "首页按钮与主题验证", HomeHeaderAsync);
         AddCheck("InspectHomeHeaderChrome", "沉浸主页顶部滚动与系统三键", HomeHeaderChromeAsync, ShellProbeSections.Shell);
         AddCheck("InspectJellyfinPolish", "Jellyfin列表验证", JellyfinLibraryAsync);

@@ -117,8 +117,10 @@ public sealed partial class LibraryViewModel
         if (total == 0) return ([], 0, 0);
         if (start >= total)
         {
+            // 向后对齐到整行，向前取整会把真正的末条挤出这次请求。
             start = Math.Max(0, total - limit);
-            start -= start % GridColumns;
+            var columns = GridColumns;
+            if (columns <= limit && start % columns != 0) start += columns - start % columns;
             page = await ReadRangeAsync(start, limit, token).ConfigureAwait(true);
             token.ThrowIfCancellationRequested();
             total = Math.Max(0, page.TotalRecordCount);
@@ -265,9 +267,9 @@ public sealed partial class LibraryViewModel
     }
 
     /// <summary>Jump or a cold deep return reads only the target range, without replaying prior pages.</summary>
-    private async Task LoadWindowAtAsync(int absoluteIndex)
+    private async Task<bool> LoadWindowAtAsync(int absoluteIndex, bool preserveNotice = false)
     {
-        if (!_active || !WindowEligible || Busy) return;
+        if (!_active || !WindowEligible || Busy) return false;
         var query = _queryToken;
         var columns = GridColumns;
         // 远跳时给目标前留两行，从目标行起至少五行。宽窗只读 30 项会马上触发追加，
@@ -276,11 +278,11 @@ public sealed partial class LibraryViewModel
         var lead = Math.Max(size / 4, Math.Min(2 * columns, size / 2));
         var start = Math.Max(0, absoluteIndex - lead);
         start -= start % columns;
-        var token = BeginLoad();
+        var token = BeginLoad(null, preserveNotice);
         try
         {
             var result = await ReadWindowAsync(start, size, token).ConfigureAwait(true);
-            if (!QueryCurrent(query) || !IsCurrent(token)) return;
+            if (!QueryCurrent(query) || !IsCurrent(token)) return false;
             // 远跳的两个范围没有交集时，先撤下旧卡。逐张前插会让 ItemsView 追踪已经离开的行，
             // 在目标行定位期间触发反向翻页。保留绑定集合，有重叠时仍按身份就地复用。
             if (Cards.Count > 0 && (result.Start >= WindowEnd || result.Start + result.Items.Count <= WindowStart))
@@ -293,14 +295,16 @@ public sealed partial class LibraryViewModel
             EndLoad(token);
             CaptureSnapshot();
             PageArrived?.Invoke();
+            return QueryCurrent(query) && IsCurrent(token);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { return false; }
         catch (Exception error)
         {
-            if (!QueryCurrent(query) || !IsCurrent(token)) return;
+            if (!QueryCurrent(query) || !IsCurrent(token)) return false;
             if (error is WindowEpisodesException) _windowNeedsPrefix = true;
             SetPageFailed(true);
             Report("读取媒体库位置失败，请刷新重试", error);
+            return false;
         }
         finally { EndLoad(token); }
     }

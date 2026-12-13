@@ -136,13 +136,15 @@ class ReportTests(unittest.TestCase):
             self.assertIn(required, paragraph)
         self.assertFalse((root / '.agents/skills').exists())
         skill = (root / '.claude/skills/momoka-danmaku/SKILL.md').read_text(encoding='utf-8')
-        paragraph = next(line for line in skill.splitlines() if line.startswith('- 实际平滑度必须覆盖 OSD 合成：'))
-        for required in ('cadence-pending', 'yes/no', '清除失败仅重试一次', '不能替代实屏观感',
-                         'vo-passes/count', '不是累计合成帧数', 'screen-capture.py'):
-            self.assertIn(required, paragraph)
-        clock = next(line for line in skill.splitlines() if line.startswith('- `Speed` 默认 1'))
-        for required in ('微小回退', '绝对截止', '480 Hz', '60 Hz', '跳过'):
-            self.assertIn(required, clock)
+        self.assertIn('](references/pitfalls.md#七滚动弹幕的时钟与合成节拍)', skill)
+        pitfalls = (root / '.claude/skills/momoka-danmaku/references/pitfalls.md').read_text(encoding='utf-8')
+        heading = '## 七、滚动弹幕的时钟与合成节拍\n'
+        self.assertIn(heading, pitfalls)
+        clock_and_cadence = pitfalls.split(heading, 1)[1].split('\n## ', 1)[0]
+        for required in ('微小回退', '绝对截止', '480 Hz', '60 Hz', '跳过', 'cadence-pending', 'yes/no',
+                         '清除失败只重试一次', '不能替代实屏', 'vo-passes/count', '不是累计合成帧数',
+                         'screen-capture.py', 'LastPresentTime', 'AccumulatedFrames'):
+            self.assertIn(required, clock_and_cadence)
         guide = (root / 'docs/弹幕与快捷键.md').read_text(encoding='utf-8')
         for required in ('微小回退', '绝对截止', '480 Hz', 'vo-passes/count', '不是累计合成帧数',
                          'screen-capture.py', '哔哩哔哩', '同一显示器'):

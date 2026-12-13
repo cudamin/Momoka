@@ -173,7 +173,7 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>先发布请求归属，再通知绑定；同步通知取消或开启新请求后，旧入口不再写状态。</summary>
-    protected CancellationToken BeginLoad(Action<CancellationToken>? beforeNotifications)
+    protected CancellationToken BeginLoad(Action<CancellationToken>? beforeNotifications, bool preserveNotice = false)
     {
         var token = _loads.Begin();
         beforeNotifications?.Invoke(token);
@@ -182,7 +182,7 @@ public abstract partial class PageViewModel : ObservableObject, IDisposable
         Busy = true;
         if (!IsCurrent(token)) return token;
         IsReady = false;
-        if (!IsCurrent(token)) return token;
+        if (!IsCurrent(token) || preserveNotice) return token;
         NoticeActionLabel = null;
         _noticeAction = null;
         NoticeOpen = false;

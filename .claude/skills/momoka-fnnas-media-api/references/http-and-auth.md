@@ -2,6 +2,8 @@
 
 本文件记**飞牛影视媒体服务**的传输层。2026-10-15 已读取官方网页 0.9.8 / 服务 0.8.43 的前端资源；下面标 `【官方前端】` 的是本次一手代码证据，未执行真实登录或播放。历史社区和 MoviePilot 资料仅保留用于解释协议差异。
 
+2026-10-15 官方网页 0.9.8 静态资源追溯标识：SDK／签名 `14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js`；库编辑／播放 `74c95604043427f0bee1d0e16bfa53af-DZn1lJtt.js`；用户 `7dfb4cf67742cb0660305e56ef816c53-BJTi2E5L.js`；服务器设置 `b3eacd33433b31b5252351032c9b3e7a-DRui1aGd.js`；任务计划 `0ebb429fa86d481c2630fac53db1c91c-Bc6lVx_J.js`。这是内容追溯凭据，不是稳定文件名或下载地址；每次都从 `/v/` 当前 HTML 重新发现资源。社区文档和 MoviePilot 只补充线索，不覆盖当前官方实现。
+
 ## 入口与基址归一
 
 - 业务接口形如 `{入口}/api/v1/...`，**入口自带 `/v`**。合成后：`http://host:5666/v/api/v1/mediadb/list`。
@@ -51,15 +53,7 @@ GET {根}/c/{urlencode(访问码)}      # 根 = 入口去掉结尾的 /v（访�
 authx: nonce={6位随机数字}&timestamp={毫秒时间戳}&sign={小写十六进制 MD5}
 ```
 
-历史上两份二手资料冲突；当前官方 SDK 已确认下面的 **B**。A 不用于本版本：
-
-**A. 社区抓包文档【抓包·未实测】**
-
-```
-sign = MD5( nonce + timestamp + token )      # 直接拼接，无分隔符；token 为空串时也照样拼
-```
-
-**B. MoviePilot 生产实现【上游实现，带回归测试】**
+历史上社区抓包文档曾记 `MD5(nonce + timestamp + token)`（无分隔符、含 token）；该公式已被当前官方 SDK 的中间件推翻，不用于本版本。当前公式如下：
 
 ```
 data_hash = MD5( body )                       # POST：请求体 JSON 原文；GET：查询串；无则空串
@@ -67,10 +61,10 @@ sign      = MD5( APP_SECRET + "_" + api_path + "_" + nonce + "_" + timestamp + "
 ```
 
 - `api_path` 是**含 `/v` 前缀的完整路径**（如 `/v/api/v1/mediadb/list`）。
-- `APP_SECRET = "NDzZTVxnRKP8Z0jXg1VAMonaG8akvh"`、`APP_KEY = "16CCEB3D-AB42-077D-36A1-F355324E4237"`（上游硬编码的应用级常量，**不是用户凭据**）。
-- 这些常量属应用身份，不是账号密码；即便如此也按 CLAUDE.md 的凭据习惯处理，别写进日志正文。
+- `APP_SECRET = "NDzZTVxnRKP8Z0jXg1VAMonaG8akvh"`、`APP_KEY = "16CCEB3D-AB42-077D-36A1-F355324E4237"`（前端公开的应用级常量，**不是用户凭据**）。
+- 这些常量属应用身份；即便如此也按 CLAUDE.md 的凭据习惯处理，别写进日志正文。
 
-【官方前端】`14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的中间件确认 B；GET 摘要还需先遍历 URLSearchParams，跳过值为字面量 `undefined`/`null` 的项，再将其余项按 key 存储并排序、重建查询、解码。过滤在赋值前，因此 `?a=old&a=null` 保留 old。POST/PUT/DELETE 摘要使用实际发送的 JSON 原文。新版本重新从 HTML 依赖定位 SDK，不假定旧资源名仍可用。
+【官方前端】`14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的中间件确认上式；GET 摘要还需先遍历 URLSearchParams，跳过值为字面量 `undefined`/`null` 的项，再将其余项按 key 存储并排序、重建查询、解码。过滤在赋值前，因此 `?a=old&a=null` 保留 old。POST/PUT/DELETE 摘要使用实际发送的 JSON 原文。新版本重新从 HTML 依赖定位 SDK，不假定旧资源名仍可用。
 
 ## 请求头清单【上游实现】
 

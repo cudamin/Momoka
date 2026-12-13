@@ -60,7 +60,7 @@
 
 `scrap/search` 的 `source` 取 `title` / `imdb_id` / `tmdb_id`。`scrap/rescrap` 的正文是 `{item_guid, source, source_id, type, media_guids}`；剧集另带 `season_number`、`episode_number`、`scrap_tv_type`（`SingleEpisode` / `MultiEpisode` / `MultiSeasonMultiEpisode`）。`media_guids` 来自 `media/itemfile` 的 `media_guid`；剧和季按官方前端发空数组。
 
-`item/list` 正文（上游形态）：`{tags:{type:[…]}, sort_type, sort_column, page, page_size, ancestor_guid? | parent_guid?, exclude_grouped_video?}`；响应 `data.{total, list[]}`。**库根发 `ancestor_guid`（整库子树），文件夹下钻发 `parent_guid`（直接子项），官方 0.9.8 不同时发两个**（2026-11-01 重读官方前端 `dba38…js` 的列表页 `Xe`/`W`）。
+`item/list` 正文（上游形态）：`{tags:{type:[…]}, sort_type, sort_column, page, page_size, ancestor_guid? | parent_guid?, exclude_grouped_video?}`；响应 `data.{total, list[]}`。**库根发 `ancestor_guid`（整库子树），文件夹下钻发 `parent_guid`（直接子项），官方 0.9.8 不同时发两个**（2026-11-01 重读官方前端 `dba38…js` 的列表页 `Xe`/`W`）。文件夹下钻必须省略 `exclude_grouped_video`；库根保留 `1`。
 
 **默认类型（同一份官方源码，2026-11-01）**：自定义库页 `/library/{guid}` 除分类 `Others` 外都按 `All` 处理，`tags.type` 为 `[Movie, TV, Directory, Video]`；`Others` 只发 `[Directory, Video]`。此前只发电影/剧集会让混合库少掉文件夹或整类条目；文件夹页没有默认类型，靠 `parent_guid` 取子项。
 
@@ -106,7 +106,7 @@
 | POST | `/api/v1/person/list/{item_guid}` | 演职人员，正文仅 `{page, page_size}`；响应 `{total,list}`，人员含 `person_guid/name/original_name/job/role/profile_path` | 0.9.8 官方前端 |
 | POST | `/api/v1/person/item/list` | 人物作品，正文 `{person_guid,job,page,page_size,sort_column:"update_time",sort_type:"desc"}`；官方分别请求 Actor/Director/Screenplay/Producer | 0.9.8 官方前端 |
 
-2026-11-08核对官方缓存SDK `14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的路径参数删除分支及详情包 `74c95604043427f0bee1d0e16bfa53af-DZn1lJtt.js` 的 JB/ZB hook：人员列表GUID只进路径；电影/季名单按各自ID读取。实服0.9.8/0.8.45第96集的父剧名单为空、季上11人，Momoka单集先借季，空退剧；剧空借最新季。“更多类似”用既有item/list同类型/题材筛选，不新增未核对路由。
+2026-11-08 核对官方缓存 SDK `14a77ac952fc83b785b65592c335e16d-BGXwY7Sz.js` 的路径参数删除分支及详情包 `74c95604043427f0bee1d0e16bfa53af-DZn1lJtt.js` 的 JB/ZB hook：人员列表 GUID 只进路径；电影/季名单按各自 ID 读取。实服 0.9.8/0.8.45 第 96 集的父剧名单为空、季上 11 人，Momoka 单集先借季、空退剧；剧空借最新季。“更多类似”用既有 `item/list` 同类型/题材筛选，不新增未核对路由。
 
 ## 图片
 

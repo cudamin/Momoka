@@ -974,11 +974,31 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(760, 900);
             await LayoutAsync(page);
             await SaveProbeScreenAsync("library-folder-drilldown-760-screen.png");
+        }
+        finally
+        {
+            page?.Release();
+            _root.Children.Remove(frame);
+            ThemeHost.Apply(oldTheme);
+            ResizeInspect(1420, 980);
+        }
+    }
 
+    private async Task LibraryAlphaJumpAsync()
+    {
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync();
+        var poster = await FixtureImageAsync();
+        var frame = new Frame();
+        _root.Children.Add(frame);
+        LibraryPage? page = null;
+        try
+        {
             // 字母条写什么（2026-12-10 用户令「emby库的侧边筛选栏要和网页端一致」）：网页端那一列不是
             // A–Z，是服务器答的首字。假服务器照 `/Items/Prefixes` 的答复形状回十个中文首字，四格一组，
             // 页面要照这十个字画，而不是二十六格字母。
             var alphaPrefixes = new[] { "阿", "奥", "八", "痴", "非", "好", "红", "极", "记", "精" };
+            var failNextRed = true;
             var alphaItems = alphaPrefixes
                 .SelectMany(prefix => Enumerable.Range(0, 4).Select(index => new EmbyItem
                 {
@@ -1002,6 +1022,12 @@ internal sealed partial class ShellNavigationProbe
                 // 必须照这个口径答，否则跳转永远落在 0。这里把 alphaPrefixes 的顺序当成服务器的排序口径
                 // （真实 Emby 的前缀列与条目列表就用同一套排序）。
                 var from = Query(request, "NameStartsWithOrGreater");
+                // 第二次点击只漏掉范围计数的总数，覆盖成功后再失败的页面状态。
+                if (from == "红" && failNextRed)
+                {
+                    failNextRed = false;
+                    return Task.FromResult(Json(new { Items = Array.Empty<EmbyItem>() }));
+                }
                 var fromIndex = from is null ? 0 : Array.IndexOf(alphaPrefixes, from);
                 var total = from is null ? alphaItems.Count : (alphaPrefixes.Length - fromIndex) * 4;
                 var start = int.Parse(Query(request, "StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
@@ -1012,7 +1038,6 @@ internal sealed partial class ShellNavigationProbe
                     TotalRecordCount = total
                 }));
             };
-            page?.Release();
             frame.Navigate(typeof(LibraryPage), new LibraryRequest
             {
                 Services = fixture.Services,
@@ -1046,16 +1071,22 @@ internal sealed partial class ShellNavigationProbe
             // 2026-12-11：Emby 网页端点一格是**跳转**，不是筛选（listcontroller.js 的 trySelectValue：
             // NameStartsWithOrGreater 数行后 scrollToIndex）。点「八」应只发 OrGreater 的计数、整库仍是
             // 四十项，并真的滚到「八」那一组；如果哪天又把它改成 NameStartsWith 筛选，这里会红。
+            void ClickLetter(string letter)
+            {
+                var button = Descendants(alphaBar).OfType<Button>().Single(button => Equals(button.Content, letter));
+                ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(button)
+                    .GetPattern(PatternInterface.Invoke)).Invoke();
+            }
+
             var beforeClick = fixture.Transport.Requests.Count;
-            var baButton = Descendants(alphaBar).OfType<Button>().Single(button => Equals(button.Content, "八"));
-            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(baButton)
-                .GetPattern(PatternInterface.Invoke)).Invoke();
+            ClickLetter("八");
             await UntilAsync(() => fixture.Transport.Requests.Skip(beforeClick).Any(value =>
                     Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=八", StringComparison.Ordinal))
                 && !alphaViewModel.Busy);
             await LayoutAsync(page);
-            Require(alphaViewModel.AlphaPrefix is null && alphaViewModel.Cards.Count == alphaItems.Count,
-                $"Emby 点一格筛掉了别的条目（{alphaViewModel.AlphaPrefix}／{alphaViewModel.Cards.Count}）");
+            // 虚拟分页只装入可见窗口，整库数量取本次列表的总数。
+            Require(alphaViewModel.AlphaPrefix is null && alphaViewModel.TotalCount == alphaItems.Count,
+                $"Emby 点一格筛掉了别的条目（{alphaViewModel.AlphaPrefix}／{alphaViewModel.TotalCount}）");
             Require(alphaViewModel.Cards.Count > 8 && alphaViewModel.Cards[8].Item.Name.StartsWith('八'),
                 "Emby 的跳转落点没有落在「八」那一组");
             Require(!fixture.Transport.Requests.Skip(beforeClick).Any(value =>
@@ -1065,15 +1096,47 @@ internal sealed partial class ShellNavigationProbe
                         || query.Contains("&NameStartsWith=", StringComparison.Ordinal);
                 }),
                 "Emby 字母条发了精准筛选的 NameStartsWith；网页端那一格只做 OrGreater 跳转");
-            Require(Get<ScrollView>(page, "_scroll").VerticalOffset > 0, "Emby 点一格后没有滚动到目标行");
+            var scroll = Get<ScrollView>(page, "_scroll");
+            Require(scroll.VerticalOffset > 0, "Emby 点一格后没有滚动到目标行");
             Require(alphaBar.CurrentLetter == "八", $"Emby 点过的字母没有亮（{alphaBar.CurrentLetter}）");
             await SaveProbeScreenAsync("library-alpha-jump-760-screen.png");
+
+            // 允许上一组的末行露在顶部，但目标卡片必须完整落进实际视口。
+            bool FirstRedVisible() => Descendants(Get<ItemsView>(page, "CardWall")).OfType<PosterCard>().Any(card =>
+            {
+                if (card.Card?.Item.Id != "alpha-红-0" || !card.IsLoaded || card.Visibility != Visibility.Visible
+                    || card.ActualHeight <= 0 || card.ActualWidth <= 0) return false;
+                var box = card.TransformToVisual(scroll).TransformBounds(new(0, 0, card.ActualWidth, card.ActualHeight));
+                return box.Top >= -1 && box.Bottom <= scroll.ViewportHeight + 1
+                    && box.Left >= -1 && box.Right <= scroll.ViewportWidth + 1;
+            });
+
+            Require(!FirstRedVisible(), "点「八」时目标「红作品0」已在视口，无法验证重试是否滚到目标");
+            var offset = scroll.VerticalOffset;
+            var cards = alphaViewModel.Cards.ToArray();
+            var notice = Get<InfoBar>(page, "LibraryNoticeBar");
+            Require(!notice.IsOpen, "首次跳转不应有错误提示");
+            ClickLetter("红");
+            await UntilAsync(() => notice.IsOpen);
+            await LayoutAsync(page);
+            Require(notice.Title == "字母跳转失败", $"计数缺字段时没有显示跳转失败（{notice.Title}）");
+            Require(alphaBar.CurrentLetter == "八" && Math.Abs(scroll.VerticalOffset - offset) < 1,
+                "计数缺字段时改变了字母高亮或滚动位置");
+            Require(alphaViewModel.Cards.SequenceEqual(cards), "计数缺字段时替换了卡片");
+            await SaveProbeScreenAsync("library-alpha-failure-760-screen.png");
+
+            ClickLetter("红");
+            await UntilAsync(() => !notice.IsOpen && alphaBar.CurrentLetter == "红" && scroll.VerticalOffset > offset);
+            await LayoutAsync(page);
+            Require(alphaViewModel.TotalCount == alphaItems.Count && alphaViewModel.AlphaPrefix is null,
+                "重试后没有保留整库");
+            Require(FirstRedVisible(), "重试后首张「红作品0」没有完整进入视口");
+            await SaveProbeScreenAsync("library-alpha-retry-760-screen.png");
         }
         finally
         {
             page?.Release();
             _root.Children.Remove(frame);
-            ThemeHost.Apply(oldTheme);
             ResizeInspect(1420, 980);
         }
     }

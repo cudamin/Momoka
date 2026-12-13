@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -281,6 +282,31 @@ internal static class DanmakuTests
             Assert.Equal(4, DanmakuComments.Filter(comments, settings).Count);
             settings.Scroll = false;
             Assert.Equal(0, DanmakuComments.Filter(comments, settings).Count);
+        });
+
+        Test("弹幕：德语区域下合并不去重，去重忽略大小写且只在10秒内丢弃", () =>
+        {
+            DanmakuComment C(double time, string text) => new(time, 1, 0xFFFFFF, text);
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                var merged = DanmakuComments.Combine(
+                    [C(1, "Same"), C(1.5, "Same"), C(9.5, "same"), C(11, "Edge"), C(21, "Edge")],
+                    [C(0.5, "later")]);
+                Assert.True(new[] { 0.5, 1d, 1.5, 9.5, 11d, 21d }
+                    .SequenceEqual(merged.Select(comment => comment.Time)),
+                    "合并后的时间顺序须比较数值，不能依赖区域格式");
+                Assert.Equal("later,Same,Same,same,Edge,Edge",
+                    string.Join(',', merged.Select(comment => comment.Text)));
+
+                var settings = new DanmakuSettings { Deduplicate = true };
+                Assert.Equal("later,Same,Edge,Edge",
+                    string.Join(',', DanmakuComments.Filter(merged, settings).Select(comment => comment.Text)));
+                settings.Deduplicate = false;
+                Assert.Equal(6, DanmakuComments.Filter(merged, settings).Count);
+            }
+            finally { CultureInfo.CurrentCulture = originalCulture; }
         });
 
         Test("弹幕：解析和筛选保留40,000条上限", () =>

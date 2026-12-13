@@ -8,13 +8,14 @@
 | --- | --- |
 | Core 不依赖 UI 技术栈 | `Microsoft.UI` / `Windows.UI` / `Microsoft.Windows` / `System.Windows` / `System.Drawing` 都不许进 Core（CLAUDE.md「分层与代码风格 · Core、Shell」） |
 | Core 不依赖 Shell | 依赖方向只能是 Shell → Core |
+| 播放计划不依赖进程、网络或播放器后端 | 检查 `PlaybackPlanner` 及各层嵌套类型的编译依赖，忽略 `using`、注释及空白。违规夹具只读元数据 |
 | Shell 不依赖任何测试程序集 | 测试类型不许漏进发布件 |
 | Shell.Services 不依赖 Views | 服务层不回头摸视图 |
 | Shell.Media 不依赖 Views | 同上，媒体层 |
 | Shell.Windowing 不依赖 Views | 同上，窗口层 |
 | Core 的程序集引用只有框架 | 直接读引用表：Core 只允许 `System.*`、`Microsoft.Win32.Primitives`、`netstandard`、`mscorlib`，防止悄悄拖进 NuGet 运行时包 |
 
-七条都先在当前树上跑过并通过，不是照搬架构模板。`ViewModels → Views` 这类真实存在十几处的方向没有写成规则：那是重构目标，不是今天守得住的线，写进来只会让整条检查长期变红。
+这里只登记当前代码能守住且有明确反例的约束。
 
 ## 运行
 

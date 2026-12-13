@@ -391,13 +391,18 @@ public sealed class ItemQuery
         EmbyItemType.Video
     ];
 
-    public (string Key, string? Value)[] ToParameters()
+    public (string Key, string? Value)[] ToParameters() => BuildParameters(Fields, StartIndex, Limit, NameStartsWith);
+
+    // 字母计数沿用列表的全部条件，只替换返回字段、分页和首字下界。
+    internal (string Key, string? Value)[] AlphaCountParameters(string? from) => BuildParameters("", 0, 0, from);
+
+    private (string Key, string? Value)[] BuildParameters(string fields, int start, int limit, string? from)
     {
         var parameters = new List<(string, string?)>(16)
         {
-            ("Fields", Fields),
-            ("StartIndex", StartIndex.ToString()),
-            ("Limit", Limit.ToString()),
+            ("Fields", fields),
+            ("StartIndex", start.ToString()),
+            ("Limit", limit.ToString()),
             ("Recursive", Recursive ? "true" : "false")
         };
 
@@ -418,7 +423,7 @@ public sealed class ItemQuery
         if (ArtistIds.Count > 0) parameters.Add(("ArtistIds", string.Join(',', ArtistIds)));
         if (IncludeItemTypes.Count > 0) parameters.Add(("IncludeItemTypes", string.Join(',', IncludeItemTypes)));
         if (!string.IsNullOrWhiteSpace(MediaTypes)) parameters.Add(("MediaTypes", MediaTypes));
-        if (!string.IsNullOrWhiteSpace(NameStartsWith)) parameters.Add(("NameStartsWithOrGreater", NameStartsWith!.Trim()));
+        if (!string.IsNullOrWhiteSpace(from)) parameters.Add(("NameStartsWithOrGreater", from.Trim()));
         if (!string.IsNullOrWhiteSpace(NamePrefix)) parameters.Add(("NameStartsWith", NamePrefix!.Trim()));
         if (!string.IsNullOrWhiteSpace(NameBefore)) parameters.Add(("NameLessThan", NameBefore!.Trim()));
 
