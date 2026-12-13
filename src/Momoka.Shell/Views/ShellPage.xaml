@@ -865,13 +865,14 @@
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </Grid.Resources>
-            <Grid x:Name="StartupBrand" HorizontalAlignment="Center" VerticalAlignment="Center"
-                IsHitTestVisible="False" RowSpacing="12">
+            <!-- 上下留白等分，字标放在下方留白中，保持图标与首帧同心。 -->
+            <Grid x:Name="StartupBrand" HorizontalAlignment="Center" IsHitTestVisible="False">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Grid Width="168" Height="168" AutomationProperties.AccessibilityView="Raw">
+                <Grid Grid.Row="1" Width="168" Height="168" AutomationProperties.AccessibilityView="Raw">
                     <Rectangle Margin="-176" Opacity="{ThemeResource StartupGlowOpacity}">
                         <Rectangle.Fill>
                             <RadialGradientBrush x:Name="StartupGlow" Center="0.5,0.5" GradientOrigin="0.5,0.5"
@@ -896,10 +897,10 @@
                         <Path Data="M 136,68 A 68,68 0 0 1 68,136" Stroke="{ThemeResource EgAccentHoverBrush}"
                             StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Grid>
-                    <Image Source="ms-appx:///app-icon.png" Width="104" Height="104"
+                    <Image x:Name="StartupMark" Width="104" Height="104"
                         AutomationProperties.AccessibilityView="Raw" />
                 </Grid>
-                <TextBlock Grid.Row="1" Text="Momoka" x:Uid="ShellPage_StartupBrand"
+                <TextBlock Grid.Row="2" VerticalAlignment="Top" Margin="0,12,0,0" Text="Momoka" x:Uid="ShellPage_StartupBrand"
                     Style="{StaticResource EgPageTitleStyle}" CharacterSpacing="80"
                     HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
             </Grid>

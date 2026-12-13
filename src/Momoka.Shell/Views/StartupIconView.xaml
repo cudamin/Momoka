@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="Momoka.Shell.Views.StartupIconView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Background="{ThemeResource EgWindowBrush}">
+        <Image x:Name="Mark" Width="104" Height="104" x:Uid="ShellPage_StartupBrand"
+            HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Image.Source>
+                <BitmapImage UriSource="ms-appx:///app-icon.png" />
+            </Image.Source>
+        </Image>
+    </Grid>
+</UserControl>

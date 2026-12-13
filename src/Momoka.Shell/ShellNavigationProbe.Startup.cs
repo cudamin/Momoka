@@ -23,19 +23,41 @@ internal sealed partial class ShellNavigationProbe
         var directory = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         fixture.Transport.Reply = (request, token) => request.RequestUri!.AbsolutePath.EndsWith("/Views", StringComparison.Ordinal)
             ? directory.Task.WaitAsync(token) : Task.FromResult(FakeTransport.Standard(request));
+        ResizeProbeClient(1120, 760);
+        var icon = new StartupIconView();
+        _root.Children.Add(icon);
+        Windows.Foundation.Point firstCenter;
+        try
+        {
+            Require(await icon.WaitForFrameAsync(), "仅图标阶段未提交解码后的首帧");
+            var mark = Get<Image>(icon, "Mark");
+            firstCenter = Center(mark);
+            Require(_root.Children.Count == 1 && icon.Content is Grid { Children.Count: 1 } backdrop
+                && ReferenceEquals(backdrop.Children[0], mark) && backdrop.Background is SolidColorBrush brush
+                && brush.Color == ThemeHost.ToColor(savedTheme.Colors.Window)
+                && Math.Abs(firstCenter.X - _root.ActualWidth / 2) <= 1
+                && Math.Abs(firstCenter.Y - _root.ActualHeight / 2) <= 1,
+                "首帧应只有主题底色和居中图标");
+            await SaveProbeScreenAsync("startup-icon.png");
+        }
+        finally { _root.Children.Remove(icon); }
+
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         HomeMotion.ApplyPreference(true);
-        shell.ShowStartup();
+        shell.ShowStartup(icon.Source);
         _root.Children.Add(shell);
         try
         {
-            ResizeProbeClient(1120, 760);
             var startup = shell.StartAsync();
             var search = Get<Button>(shell, "SearchButton");
             await UntilAsync(() => search.Visibility == Visibility.Visible && search.ActualWidth > 0);
             await LayoutAsync(shell);
             Require(!startup.IsCompleted && shell.Pages.Content is null, "未停在首屏目录读取期间");
+            var mark = Get<Image>(shell, "StartupMark");
+            var nextCenter = Center(mark);
+            Require(ReferenceEquals(mark.Source, icon.Source) && Math.Abs(firstCenter.X - nextCenter.X) <= 1
+                && Math.Abs(firstCenter.Y - nextCenter.Y) <= 1, $"双环未原位复用首帧图标 {firstCenter} → {nextCenter}");
 
             // 使用控件实际中心做 XAML 命中检查，只有可操作时才调用正式 UIA 入口。
             var exposed = CanSearch();
@@ -103,19 +125,31 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(savedTheme);
             ResizeInspect(1420, 980);
         }
+
+        Windows.Foundation.Point Center(Image image) => image.TransformToVisual(_root)
+            .TransformPoint(new(image.ActualWidth / 2, image.ActualHeight / 2));
     }
 
     private async Task StartupSignInAsync()
     {
         var motion = HomeMotion.PreferenceEnabled;
         using var fixture = CreateFixture();
+        var icon = new StartupIconView();
+        icon.Source.UriSource = new Uri("ms-appx:///missing-startup-icon.png");
+        _root.Children.Add(icon);
+        try
+        {
+            Require(!await icon.WaitForFrameAsync(), "缺失图标不应当作已提交的首帧");
+        }
+        finally { _root.Children.Remove(icon); }
+
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         try
         {
             HomeMotion.ApplyPreference(false);
             ResizeProbeClient(680, 580);
-            shell.ShowStartup();
+            shell.ShowStartup(icon.Source);
             _root.Children.Add(shell);
             await shell.StartAsync();
             var cover = Get<Grid>(shell, "StartupCover");

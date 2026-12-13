@@ -138,6 +138,11 @@ public partial class App : Application
             return;
         }
 
+        _ = LaunchWindowAsync();
+    }
+
+    private async Task LaunchWindowAsync()
+    {
         try
         {
             var services = _container ?? throw new InvalidOperationException("Application services were not initialized");
@@ -147,19 +152,6 @@ public partial class App : Application
             // 封面文字对齐在任何一个卡片出现之前先落地：设置里选了向左对齐，第一帧就不该先居中再跳。
             CardCaption.Apply(ui.CardCaptionAlignment);
             ShellPrefs.ApplyTrailers(settings.Settings.Trailer);
-
-            // 设置里配了的截图目录（设置 → 播放器）也要一开始就在。mpv 会在第一张截图时自己建它，可「关于」卡
-            // 的「打开」和自检的「截图有落点」都等不到那一张。建失败不挡启动：没有这块盘的机器照样能用，
-            // 真去截图那一下会当场面报，日志里留一行。
-            try
-            {
-                var configured = services.GetRequiredService<AppSettings>().Mpv.ScreenshotDirectory;
-                Directory.CreateDirectory(AppPaths.ResolveScreenshotDirectory(configured, _options.Paths.ScreenshotDirectory)!);
-            }
-            catch (Exception error)
-            {
-                Log.Warn(Category, "建配置的截图目录失败", error);
-            }
 
             // 主题在任何一个控件出现之前先落地。晚一步就会看见「先绿一下再变成紫」那种闪色，因为
             // Palette.xaml 里的字面值先画了第一帧。这里只改画刷的颜色，不动 Application.RequestedTheme
@@ -178,6 +170,50 @@ public partial class App : Application
             }
             else
                 ThemeHost.Apply(ui);
+
+            var icon = new StartupIconView();
+            _window = new HostWindow { Content = icon };
+            _window.Closed += OnWindowClosed;
+            _window.BeforeCloseAsync = PrepareWindowCloseAsync;
+
+            // 上次关掉时的尺寸、位置和最大化状态。`--maximized` 说了就最大化，没说就照上次那一档 —— 命令行是
+            // 「这一次这么开」，记下来的那一份是「平时就这么开」，两者不冲突。摆得下摆不下由 HostWindow 问屏幕。
+            _window.Show(
+                !_options.SelfCheck && (_options.StartMaximized || ui.WindowMaximized),
+                _options.Screen,
+                new WindowBounds(
+                    ui.WindowLeft,
+                    ui.WindowTop,
+                    ui.WindowLeft + ui.WindowWidth,
+                    ui.WindowTop + ui.WindowHeight));
+
+            // A self-check must never consume the production activation signal.
+            if (!_options.SelfCheck)
+            {
+                var dispatcher = DispatcherQueue.GetForCurrentThread();
+                _activation = ActivationListener.Start(
+                    _options.ActivationEventName,
+                    action => dispatcher.TryEnqueue(() => action()),
+                    () => _window?.Activate());
+            }
+
+            // 先让合成器拿到图标，再在 UI 线程创建整棵外壳。等待首帧期间用户可以直接关窗。
+            var rendered = await icon.WaitForFrameAsync().ConfigureAwait(true);
+            if (_window.IsClosing || _container is null) return;
+            if (rendered) Log.Info(Category, "启动图标首帧已提交");
+
+            // 设置里配了的截图目录（设置 → 播放器）也要一开始就在。mpv 会在第一张截图时自己建它，可「关于」卡
+            // 的「打开」和自检的「截图有落点」都等不到那一张。建失败不挡启动：没有这块盘的机器照样能用，
+            // 真去截图那一下会当场面报，日志里留一行。
+            try
+            {
+                var configured = services.GetRequiredService<AppSettings>().Mpv.ScreenshotDirectory;
+                Directory.CreateDirectory(AppPaths.ResolveScreenshotDirectory(configured, _options.Paths.ScreenshotDirectory)!);
+            }
+            catch (Exception error)
+            {
+                Log.Warn(Category, "建配置的截图目录失败", error);
+            }
 
             // The one piece of startup housekeeping, started and not awaited: pruning the image cache is a
             // walk of a directory tree, and nothing on screen is waiting for it.
@@ -200,24 +236,9 @@ public partial class App : Application
 
             var shell = services.GetRequiredService<ShellPage>();
             shell.Attach(services);
-            shell.ShowStartup();
+            shell.ShowStartup(icon.Source);
             _shell = shell;
-
-            _window = new HostWindow { Content = shell };
-            _window.Closed += OnWindowClosed;
-            _window.BeforeCloseAsync = PrepareWindowCloseAsync;
-
-            // 上次关掉时的尺寸、位置和最大化状态。`--maximized` 说了就最大化，没说就照上次那一档 —— 命令行是
-            // 「这一次这么开」，记下来的那一份是「平时就这么开」，两者不冲突。摆得下摆不下由 HostWindow 问屏幕。
-            _window.Show(
-                !_options.SelfCheck && (_options.StartMaximized || ui.WindowMaximized),
-                _options.Screen,
-                new WindowBounds(
-                    ui.WindowLeft,
-                    ui.WindowTop,
-                    ui.WindowLeft + ui.WindowWidth,
-                    ui.WindowTop + ui.WindowHeight));
-
+            _window.Content = shell;
 
             // The entire video contract, closed here: the integrated player answers with the
             // shell player page's panel. 独占模式 never asks it at all — the picture lives in
@@ -249,16 +270,6 @@ public partial class App : Application
             catch (Exception error)
             {
                 Log.Warn(Category, "系统媒体会话初始化失败；本次运行不显示系统媒体卡片", error);
-            }
-
-            // A self-check must never consume the production activation signal.
-            if (!_options.SelfCheck)
-            {
-                var dispatcher = DispatcherQueue.GetForCurrentThread();
-                _activation = ActivationListener.Start(
-                    _options.ActivationEventName,
-                    action => dispatcher.TryEnqueue(() => action()),
-                    () => _window?.Activate());
             }
 
             if (_options.SelfCheck) ShellSelfCheck.ScheduleFor(_window, shell, services, _options);

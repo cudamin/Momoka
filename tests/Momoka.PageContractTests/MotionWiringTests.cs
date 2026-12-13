@@ -13,14 +13,25 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
-        Test("启动保护在显示窗口前接入，启动链和动效清单指向同一实现", () =>
+        Test("首窗先提交图标帧，外壳带着启动保护接替图标，启动链和动效清单一致", () =>
         {
             var app = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "App.xaml.cs"));
-            var cover = app.IndexOf("shell.ShowStartup();", StringComparison.Ordinal);
-            Assert.True(cover >= 0 && cover < app.IndexOf("_window.Show(", StringComparison.Ordinal));
+            var previous = -1;
+            foreach (var step in new[]
+            {
+                "new HostWindow { Content = icon }", "_window.Show(", "await icon.WaitForFrameAsync()",
+                "_window.IsClosing", "services.GetRequiredService<ShellPage>()", "shell.ShowStartup(icon.Source)",
+                "_window.Content = shell;", "StartAsync(shell)"
+            })
+            {
+                var position = app.IndexOf(step, StringComparison.Ordinal);
+                Assert.True(position > previous, $"首窗步骤缺失或过早执行 {step}");
+                previous = position;
+            }
             foreach (var document in new[] { "架构总览.md", "前端一致性.md" })
             {
                 var text = File.ReadAllText(Path.Combine(Root(), "docs", document));
+                Assert.Contains("../src/Momoka.Shell/Views/StartupIconView.xaml.cs", text);
                 Assert.Contains("StartupCover", text);
                 Assert.Contains("../src/Momoka.Shell/Views/ShellPage.Startup.cs", text);
             }

@@ -16,8 +16,9 @@ public sealed partial class ShellPage
     private bool Starting => StartupCover.Visibility == Visibility.Visible;
 
     // 只在创建主窗口时调用。账号切换、返回主页和再次激活都不重播。
-    internal void ShowStartup()
+    internal void ShowStartup(ImageSource icon)
     {
+        StartupMark.Source = icon;
         StartupCover.Visibility = Visibility.Visible;
         SearchBackground.IsHitTestVisible = false;
         SyncMoviePilotSearchModal();

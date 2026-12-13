@@ -433,8 +433,8 @@ internal sealed partial class ShellNavigationProbe
         void OnProbeUnhandled(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e) =>
             Log.Error("probe", "探针界面线程未处理异常：" + e.Exception);
         if (Application.Current is { } application) application.UnhandledException += OnProbeUnhandled;
-        // 正式启动先有 ShellPage 再接入岛。空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容；
-        // 用未 Attach 的真实登录页复现启动前件，等待提交后移除，不靠动画或位图渲染催过断言。
+        // 空根岛仅有 Loaded/Rendering 时尚未建立可呈现的内容。用未 Attach 的登录页等到提交后移除，
+        // 不靠动画或位图渲染催过断言。正式启动的图标首帧另由 StartupInputAsync 验证。
         var motion = HomeMotion.PreferenceEnabled;
         var page = new SignInPage();
         var rendered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
