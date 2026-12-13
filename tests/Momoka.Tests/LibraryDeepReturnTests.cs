@@ -679,46 +679,69 @@ internal static class LibraryDeepReturnTests
             });
         }
 
-        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
-        foreach (var (failure, attempt, body) in new[]
+        var countFailures = new[]
         {
             ("总数缺失", 1, "{}"), ("范围计数缺失", 2, "{}"),
             ("总数为负", 1, """{"TotalRecordCount":-1}"""), ("范围计数为负", 2, """{"TotalRecordCount":-1}"""),
             ("HTTP 502", 1, null)
-        })
+        };
+        foreach (var kind in new[] { MediaServerKind.Emby, MediaServerKind.Jellyfin })
         {
-            Case($"{kind} 字母跳转：{failure} 时保留卡片，提示失败并允许重试", async () =>
+            foreach (var (failure, attempt, body) in countFailures)
             {
-                using var fixture = new Fixture(shell, 0, firstKind: kind);
-                fixture.Transport.Rows["a"] = AlphaRows(60);
-                // Jellyfin 从详情页点类型进入跨库列表，普通库页的字母按钮走精准筛选。
-                var request = kind == MediaServerKind.Jellyfin ? shell.GenreRequest(fixture.Source("a")) : null;
-                var vm = fixture.CreateLibraryView(savedRequest: request);
-                using var view = (IDisposable)vm;
-                if (kind == MediaServerKind.Emby) ChooseName(vm);
-                await Load(vm, true);
-                Assert.Equal("Visible", shell.Get<object>(vm, "AlphaVisibility").ToString());
-                Assert.False((bool)shell.Invoke(vm, "ChooseAlphaPrefix", "M")!);
-                var retained = Cards(vm);
-                var counts = 0;
-                fixture.Transport.LibraryReply = (_, query) =>
+                Case($"{kind} 字母跳转：{failure} 时保留卡片，提示失败并允许重试", async () =>
                 {
-                    if (query["Limit"] != "0" || ++counts != attempt) return null;
-                    return body is null ? new HttpResponseMessage(HttpStatusCode.BadGateway) : JsonReply(body);
-                };
-                Assert.Null(await Jump(vm, "M"));
-                Assert.Equal(attempt, counts);
-                Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
-                Assert.Equal("字母跳转失败", shell.Get<string>(vm, "NoticeTitle"));
-                if (body is not null) Assert.Contains("条目总数", shell.Get<string>(vm, "NoticeMessage"));
-                Assert.Equal(0, shell.Get<int>(vm, "WindowStart"));
-                Assert.True(Cards(vm).SequenceEqual(retained));
-                fixture.Transport.LibraryReply = null;
-                var retry = await Jump(vm, "M");
-                Assert.Equal("mid-0", Id(Cards(vm)[retry!.Value.Index]));
-                Assert.False(shell.Get<bool>(vm, "NoticeOpen"), "重试成功后仍显示跳转失败");
-            });
+                    using var fixture = new Fixture(shell, 0, firstKind: kind);
+                    fixture.Transport.Rows["a"] = AlphaRows(60);
+                    // Jellyfin 从详情页点类型进入跨库列表，普通库页的字母按钮走精准筛选。
+                    var request = kind == MediaServerKind.Jellyfin ? shell.GenreRequest(fixture.Source("a")) : null;
+                    var vm = fixture.CreateLibraryView(savedRequest: request);
+                    using var view = (IDisposable)vm;
+                    if (kind == MediaServerKind.Emby) ChooseName(vm);
+                    await Load(vm, true);
+                    Assert.Equal("Visible", shell.Get<object>(vm, "AlphaVisibility").ToString());
+                    Assert.False((bool)shell.Invoke(vm, "ChooseAlphaPrefix", "M")!);
+                    var retained = Cards(vm);
+                    var counts = 0;
+                    fixture.Transport.LibraryReply = (_, query) =>
+                    {
+                        if (query["Limit"] != "0" || ++counts != attempt) return null;
+                        return body is null ? new HttpResponseMessage(HttpStatusCode.BadGateway) : JsonReply(body);
+                    };
+                    Assert.Null(await Jump(vm, "M"));
+                    Assert.Equal(attempt, counts);
+                    Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
+                    Assert.Equal("字母跳转失败", shell.Get<string>(vm, "NoticeTitle"));
+                    if (body is not null) Assert.Contains("条目总数", shell.Get<string>(vm, "NoticeMessage"));
+                    Assert.Equal(0, shell.Get<int>(vm, "WindowStart"));
+                    Assert.True(Cards(vm).SequenceEqual(retained));
+                    fixture.Transport.LibraryReply = null;
+                    var retry = await Jump(vm, "M");
+                    Assert.Equal("mid-0", Id(Cards(vm)[retry!.Value.Index]));
+                    Assert.False(shell.Get<bool>(vm, "NoticeOpen"), "重试成功后仍显示跳转失败");
+                });
+            }
         }
+
+        Case("Emby 字母跳转：深窗口中返回无效范围时保留已定位的卡片和窗口", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(60);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            ChooseName(vm);
+            await Load(vm, true);
+            Assert.NotNull(await Jump(vm, "M"));
+            var start = shell.Get<int>(vm, "WindowStart");
+            Assert.True(start > 0);
+            var retained = Cards(vm);
+            fixture.Transport.LibraryReply = (_, query) => query.ContainsKey("NameStartsWithOrGreater")
+                ? JsonReply("""{"TotalRecordCount":-1}""") : null;
+            Assert.Null(await Jump(vm, "A"));
+            Assert.Equal(start, shell.Get<int>(vm, "WindowStart"));
+            Assert.True(Cards(vm).SequenceEqual(retained));
+            Assert.Equal("字母跳转失败", shell.Get<string>(vm, "NoticeTitle"));
+        });
 
         Case("Emby 字母跳转：英文界面在总数缺失或为负时翻译标题和详情", async () =>
         {

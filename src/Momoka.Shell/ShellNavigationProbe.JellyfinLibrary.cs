@@ -387,13 +387,15 @@ internal sealed partial class ShellNavigationProbe
                 "Jellyfin 字母条发了 Emby 的 OrGreater 跳转参数");
             await SaveProbeScreenAsync("jellyfin-alpha-filter-B-screen.png");
 
+            var firstPage = alphaItems.Take(LibraryBrowse.ChunkSize).Select(item => item.Id).ToArray();
+            bool FirstPageRestored() => alphaView.Cards.Take(firstPage.Length).Select(card => card.Item.Id).SequenceEqual(firstPage);
+            Require(!FirstPageRestored(), "Jellyfin 筛选期间仍显示完整首批卡片");
             // 点同一格＝取消（onAlphaPickerClick 的三元），整库回来。
             alphaReads = fixture.Transport.Requests.Count;
             ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(bButton)
                 .GetPattern(PatternInterface.Invoke)).Invoke();
             await UntilAsync(() => alphaView.AlphaPrefix is null && !alphaView.Busy
-                && alphaView.TotalCount == alphaItems.Count && alphaView.Cards.Count > 0
-                && alphaView.Cards[0].Item.Id == alphaItems[0].Id
+                && alphaView.TotalCount == alphaItems.Count && FirstPageRestored()
                 && !LastAlphaQuery().Contains("NameStartsWith=", StringComparison.Ordinal)
                 && !LastAlphaQuery().Contains("NameLessThan=", StringComparison.Ordinal));
             Require(jfAlphaBar.CurrentLetter is null, "Jellyfin 取消筛选后字母条仍亮着");

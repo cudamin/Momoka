@@ -1101,6 +1101,17 @@ internal sealed partial class ShellNavigationProbe
             Require(alphaBar.CurrentLetter == "八", $"Emby 点过的字母没有亮（{alphaBar.CurrentLetter}）");
             await SaveProbeScreenAsync("library-alpha-jump-760-screen.png");
 
+            // 允许上一组的末行露在顶部，但目标卡片必须完整落进实际视口。
+            bool FirstRedVisible() => Descendants(Get<ItemsView>(page, "CardWall")).OfType<PosterCard>().Any(card =>
+            {
+                if (card.Card?.Item.Id != "alpha-红-0" || !card.IsLoaded || card.Visibility != Visibility.Visible
+                    || card.ActualHeight <= 0 || card.ActualWidth <= 0) return false;
+                var box = card.TransformToVisual(scroll).TransformBounds(new(0, 0, card.ActualWidth, card.ActualHeight));
+                return box.Top >= -1 && box.Bottom <= scroll.ViewportHeight + 1
+                    && box.Left >= -1 && box.Right <= scroll.ViewportWidth + 1;
+            });
+
+            Require(!FirstRedVisible(), "点「八」时目标「红作品0」已在视口，无法验证重试是否滚到目标");
             var offset = scroll.VerticalOffset;
             var cards = alphaViewModel.Cards.ToArray();
             var notice = Get<InfoBar>(page, "LibraryNoticeBar");
@@ -1119,6 +1130,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(alphaViewModel.TotalCount == alphaItems.Count && alphaViewModel.AlphaPrefix is null,
                 "重试后没有保留整库");
+            Require(FirstRedVisible(), "重试后首张「红作品0」没有完整进入视口");
             await SaveProbeScreenAsync("library-alpha-retry-760-screen.png");
         }
         finally
