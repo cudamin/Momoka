@@ -117,9 +117,20 @@ internal sealed partial class ShellNavigationProbe
                     && Math.Abs(AnchorY(page, anchorKey)) < 3);
                 await ScrollProbeAsync(wall.ScrollView!, wall.ScrollView!.VerticalOffset + 17);
                 await LayoutAsync(page);
-                await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
-                    && Math.Abs(AnchorY(page, anchorKey) + 17) < 3
-                    && wall.ScrollView!.State == ScrollingInteractionState.Idle);
+                try
+                {
+                    await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
+                        && Math.Abs(AnchorY(page, anchorKey) + 17) < 3
+                        && wall.ScrollView!.State == ScrollingInteractionState.Idle);
+                }
+                catch (TimeoutException error)
+                {
+                    var y = IsRealized(page, anchorKey, identity: true) ? AnchorY(page, anchorKey) : double.NaN;
+                    throw new TimeoutException($"深返回局部滚动失败 {kind} Y={y}, offset={wall.ScrollView!.VerticalOffset}, "
+                        + $"height={wall.ScrollView.ViewportHeight}, state={wall.ScrollView.State}, columns={page.ViewModel.GridColumns}, "
+                        + $"start={page.ViewModel.WindowStart}, restoring={Get<bool>(page, "_restoringAnchor")}, "
+                        + $"reads={string.Join(',', reads)}", error);
+                }
                 var screenshotBeforeY = AnchorY(page, anchorKey);
                 var screenshotBeforeOffset = wall.ScrollView!.VerticalOffset;
                 var screenshotBeforeState = wall.ScrollView.State.ToString();

@@ -598,6 +598,50 @@ internal static class LibraryDeepReturnTests
             finally { ((IDisposable)vm).Dispose(); }
         });
 
+        Case("深返回：七列远跳在目标行前留出两整行，不在首次定位时立刻反向翻页", async () =>
+        {
+            using var fixture = Movies(shell);
+            var vm = fixture.CreateLibraryView(new BrowseSnapshotStore());
+            try
+            {
+                await Load(vm, true);
+                shell.Invoke(vm, "ResizeGrid", 1260d);
+                var columns = shell.Get<int>(vm, "GridColumns");
+                Assert.Equal(7, columns);
+                var before = fixture.Transport.LibraryReads.Count;
+                await (Task)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
+                var first = shell.Get<int>(vm, "WindowStart");
+                Assert.Equal(0, first % columns);
+                Assert.True(1500 - first >= 2 * columns, "目标行距离开头不足两行");
+                Assert.Equal("movie-1500", Id(Cards(vm)[1500 - first]));
+                Assert.Equal(1, fixture.Transport.LibraryReads.Count - before);
+                Assert.Equal(LibraryBrowse.ChunkSize, fixture.Transport.LibraryReads.Last().Limit);
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
+
+        Case("深返回：远跳不把新窗口插到旧卡前面，重叠区仍保留相同卡片", async () =>
+        {
+            using var fixture = Movies(shell);
+            var vm = fixture.CreateLibraryView(new BrowseSnapshotStore());
+            try
+            {
+                await Load(vm, true);
+                var collection = shell.Get<object>(vm, "Cards");
+                var peak = Cards(vm).Count;
+                ((System.Collections.Specialized.INotifyCollectionChanged)collection).CollectionChanged +=
+                    (_, _) => peak = Math.Max(peak, Cards(vm).Count);
+                await (Task)shell.Invoke(vm, "LoadUntilAsync", 1500)!;
+                Assert.True(ReferenceEquals(collection, shell.Get<object>(vm, "Cards")));
+                Assert.Equal(LibraryBrowse.ChunkSize, peak, "远跳曾把两批卡同时挂在滚动器上");
+                var last = Cards(vm)[^1];
+                var end = shell.Get<int>(vm, "WindowEnd");
+                await (Task)shell.Invoke(vm, "LoadUntilAsync", end)!;
+                Assert.True(Cards(vm).Contains(last), "相邻窗口丢失了重叠卡");
+            }
+            finally { ((IDisposable)vm).Dispose(); }
+        });
+
         Case("深返回：字母跳转按绝对索引读附近窗口，再返回局部滚动索引", async () =>
         {
             using var fixture = Movies(shell);

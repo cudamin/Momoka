@@ -810,8 +810,8 @@ public sealed partial class LibraryPage : Page, IShellContent
         }
         else
         {
-            CardWall.UpdateLayout();
-            CardWall.ScrollView?.ScrollTo(0, offset, new ScrollingScrollOptions(ScrollingAnimationMode.Disabled));
+            _pendingScroll = offset;
+            ApplyPendingScroll();
         }
     }
 
@@ -977,6 +977,7 @@ public sealed partial class LibraryPage : Page, IShellContent
             return;
         }
 
+        _lastPagingOffset = _scroll.VerticalOffset;
         _scroll.ViewChanged += OnViewChanged;
         ApplyPendingScroll();
     }
@@ -990,6 +991,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         _gridResize.Stop();
         if (_scroll is null) return;
 
+        _queuedPaging = null;
         _scroll.ViewChanged -= OnViewChanged;
         _scroll = null;
     }
@@ -1250,19 +1252,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// The paging trigger. One viewport of slack, which is what keeps a fast scroll from ever reaching
     /// the bottom of what has been loaded.
     /// </summary>
-    private void OnViewChanged(ScrollView sender, object args)
-    {
-        if (_removingCard || _restoringAnchor || _pendingAnchor is not null || _released) return;
-        if (ViewModel.HasPrevious && sender.VerticalOffset < sender.ViewportHeight)
-        {
-            _ = ViewModel.LoadPreviousAsync();
-            return;
-        }
-        var remaining = sender.ExtentHeight - (sender.VerticalOffset + sender.ViewportHeight);
-        if (remaining < sender.ViewportHeight) ViewModel.LoadMore();
-
-    }
-
     private void OnUpcomingViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
     {
         if (_released || _removingCard || !ViewModel.IsUpcomingPage) return;

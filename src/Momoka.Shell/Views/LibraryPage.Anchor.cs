@@ -13,6 +13,41 @@ public sealed partial class LibraryPage
     private int _anchorVersion;
     private int _anchorAttempts;
 
+    private double _lastPagingOffset;
+    private (ScrollView Scroll, int Navigation, CancellationToken Query, int Anchor)? _queuedPaging;
+
+    // ViewChanged 可能发生在排版内。同步返回的分页会立即改集合，先等这一轮滚动通知结束。
+    private void OnViewChanged(ScrollView sender, object args)
+    {
+        if (!CanPage(sender))
+        {
+            if (ReferenceEquals(sender, _scroll)) _lastPagingOffset = sender.VerticalOffset;
+            return;
+        }
+        var owner = (sender, Navigation: _navigation, Query: ViewModel.QueryToken, Anchor: _anchorVersion);
+        if (_queuedPaging == owner) return;
+        _queuedPaging = owner;
+        if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+        {
+            if (_queuedPaging != owner) return;
+            _queuedPaging = null;
+            if (!CanPage(sender) || owner.Navigation != _navigation || owner.Anchor != _anchorVersion
+                || !ViewModel.QueryCurrent(owner.Query)) return;
+            var height = sender.ViewportHeight;
+            var offset = sender.VerticalOffset;
+            var remaining = sender.ExtentHeight - (offset + height);
+            if (height <= 0 || offset < 0 || remaining < -1) return;
+            // 短窗口可能同时靠近两端。向下定位时不要前插一页、再把用户拉回旧位置。
+            var towardTop = offset == 0 || offset < _lastPagingOffset;
+            _lastPagingOffset = offset;
+            if (towardTop && ViewModel.HasPrevious && offset < height) _ = ViewModel.LoadPreviousAsync();
+            else if (remaining < height) ViewModel.LoadMore();
+        })) _queuedPaging = null;
+    }
+
+    private bool CanPage(ScrollView sender) => ReferenceEquals(_scroll, sender)
+        && !_removingCard && !_restoringAnchor && _pendingAnchor is null && !_released;
+
     private bool AnchorContinuationCurrent(int version, int navigation, CancellationToken query)
     {
         if (version != _anchorVersion) return false;
@@ -147,6 +182,14 @@ public sealed partial class LibraryPage
             return;
         }
         if (_pendingScroll is not { } offset) return;
+        // 原点已落稳时，让新卡片随下一帧统一排版。滚动中、旧偏移及深返回仍须测量后校正。
+        if (offset == 0 && _scroll is { HorizontalOffset: 0, VerticalOffset: 0, State: ScrollingInteractionState.Idle }
+            && ReferenceEquals(CardWall.ScrollView, _scroll))
+        {
+            _pendingScroll = null;
+            _timing?.Mark("library-scroll-layout-skip");
+            return;
+        }
         var timing = _timing;
         timing?.Mark("library-scroll-layout-begin");
         CardWall.UpdateLayout();

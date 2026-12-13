@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
@@ -15,6 +16,13 @@ internal static class LibraryAnchorTests
             ("empty-recovery-does-not-cancel-new-anchor-owner", EmptyThenNewOwner),
             ("query-replacement-clears-only-old-owner", QueryReplacement),
             ("new-request-zero-offset-does-not-reuse-old-scroll", ZeroOffset),
+            ("already-at-target-zero-offset-skips-forced-layout", AlreadyAtTargetSkipsLayout),
+            ("scroll-restoration-still-measures-unsettled-and-nonzero-positions", RestorePositions),
+            ("reused-detached-wall-still-measures-on-return", ReusedWall),
+            ("view-change-coalesces-before-paging-at-live-edge", PagingAtLiveEdge),
+            ("short-window-does-not-prepend-while-scrolling-down", ShortWindowDirection),
+            ("stale-view-changes-cannot-page-after-replacement", StalePaging),
+            ("new-query-scroll-survives-pending-old-callback", ReplacedPaging),
             ("layout-unload-invalidates-queued-scroll-correction", LayoutUnload),
             ("restore-keeps-requested-anchor-until-scrolling-settles", KeepRequestedAnchor)
         };
@@ -98,6 +106,111 @@ internal static class LibraryAnchorTests
         Call(page, "ApplyPendingScroll");
         Check(scroll.VerticalOffset == 0, "new zero-offset request must return an already-used scroller to its top");
         Check(Get<double?>(page, "_pendingScroll") is null, "the zero-offset request must be consumed");
+    }
+
+    private static void AlreadyAtTargetSkipsLayout()
+    {
+        var page = Page("already-at-top");
+        var scroll = Get<Microsoft.UI.Xaml.Controls.ScrollView>(page, "_scroll");
+        page.CardWall.ScrollView = scroll;
+        typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, 0d);
+        Call(page, "ApplyPendingScroll");
+        Check(page.CardWall.LayoutCalls == 0 && scroll.ScrollCalls == 0, "settled origin must skip synchronous layout and ScrollTo");
+        Check(Get<double?>(page, "_pendingScroll") is null, "the already-settled request must be consumed");
+    }
+
+    private static void RestorePositions()
+    {
+        foreach (var (x, y, target, moving) in new[] { (5d, 0d, 0d, false), (0d, 0.5d, 0d, false), (0d, 0d, 0d, true), (0d, 60d, 60d, false) })
+        {
+            var page = Page("restore");
+            var scroll = Get<ScrollView>(page, "_scroll");
+            page.CardWall.ScrollView = scroll;
+            scroll.HorizontalOffset = x;
+            scroll.VerticalOffset = y;
+            if (moving) scroll.State = ScrollingInteractionState.Inertia;
+            typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, target);
+            Call(page, "ApplyPendingScroll");
+            Check(page.CardWall.LayoutCalls == 1 && scroll.ScrollCalls == 1, "unsettled or nonzero restore lost its measured scroll");
+            Check(scroll.HorizontalOffset == 0 && scroll.VerticalOffset == target, "wrong restored position");
+        }
+    }
+
+    private static void ReusedWall()
+    {
+        var page = Page("reuse");
+        var scroll = Get<ScrollView>(page, "_scroll");
+        page.CardWall.ScrollView = scroll;
+        typeof(LibraryPage).GetField("_scroll", Members)!.SetValue(page, null);
+        typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, 0d);
+        Call(page, "ApplyPendingScroll");
+        Check(page.CardWall.LayoutCalls == 1 && scroll.ScrollCalls == 1, "detached cached scroller is not a settled live origin");
+    }
+
+    private static void PagingAtLiveEdge()
+    {
+        var page = Page("scroll");
+        var scroll = Get<ScrollView>(page, "_scroll");
+        page.ScrollChanged();
+        scroll.VerticalOffset = 950;
+        page.ScrollChanged();
+        page.ScrollChanged();
+        Check(page.DispatcherQueue.Pending.Count == 1 && page.ViewModel.Previous == 0 && page.ViewModel.Next == 0,
+            "layout notifications should not mutate the wall or duplicate callbacks");
+        page.DispatcherQueue.Drain();
+        Check(page.ViewModel.Previous == 0 && page.ViewModel.Next == 1, "must use final viewport direction once");
+        scroll.VerticalOffset = 0;
+        page.ScrollChanged();
+        page.DispatcherQueue.Drain();
+        Check(page.ViewModel.Previous == 1, "subsequent scrolling must still load the previous page");
+    }
+
+    private static void ShortWindowDirection()
+    {
+        var page = Page("short");
+        var scroll = Get<ScrollView>(page, "_scroll");
+        scroll.ViewportHeight = 668;
+        scroll.VerticalOffset = 654;
+        page.ScrollChanged();
+        page.DispatcherQueue.Drain();
+        Check(page.ViewModel.Previous == 0 && page.ViewModel.Next == 1,
+            "moving down near both edges must extend the bottom, not prepend above the target");
+        scroll.VerticalOffset = 630;
+        page.ScrollChanged();
+        page.DispatcherQueue.Drain();
+        Check(page.ViewModel.Previous == 1 && page.ViewModel.Next == 1, "reversing toward the top must prepend");
+    }
+
+    private static void StalePaging()
+    {
+        foreach (var change in new Action<LibraryPage>[]
+        {
+            page => page.ViewModel.ChangeQuery(),
+            page => typeof(LibraryPage).GetField("_navigation", Members)!.SetValue(page, 2),
+            page => typeof(LibraryPage).GetField("_scroll", Members)!.SetValue(page, new ScrollView()),
+            page => typeof(LibraryPage).GetField("_released", Members)!.SetValue(page, true),
+            page => typeof(LibraryPage).GetField("_removingCard", Members)!.SetValue(page, true),
+            page => Call(page, "BeforeWindowChange"),
+            page => Get<ScrollView>(page, "_scroll").ViewportHeight = 0,
+            page => Get<ScrollView>(page, "_scroll").VerticalOffset = 1700
+        })
+        {
+            var page = Page("cancel");
+            page.ScrollChanged();
+            change(page);
+            page.DispatcherQueue.Drain();
+            Check(page.ViewModel.Previous + page.ViewModel.Next == 0, "stale or unmeasured viewport requested a page");
+        }
+    }
+
+    private static void ReplacedPaging()
+    {
+        var page = Page("new");
+        page.ScrollChanged();
+        page.ViewModel.ChangeQuery();
+        page.ScrollChanged();
+        page.DispatcherQueue.Drain();
+        Check(page.ViewModel.Previous == 1, "only the current query may load a page");
     }
 
     private static void LayoutUnload()

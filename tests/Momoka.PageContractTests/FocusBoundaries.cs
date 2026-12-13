@@ -30,15 +30,31 @@ namespace Microsoft.UI.Xaml.Controls
     {
         public ScrollView? ScrollView { get; set; }
         public Action? LayoutAction { get; set; }
+        public int LayoutCalls { get; private set; }
         public int BringCalls { get; private set; }
         public bool TryGetItemIndex(double x, double y, out int index) { index = 0; return Children.Count > 0; }
-        public void UpdateLayout() => LayoutAction?.Invoke();
+        public void UpdateLayout()
+        {
+            LayoutCalls++;
+            LayoutAction?.Invoke();
+        }
         public void StartBringItemIntoView(int index, BringIntoViewOptions options) => BringCalls++;
     }
+    public enum ScrollingInteractionState { Idle, Inertia }
     public sealed class ScrollView : Control
     {
         public double VerticalOffset { get; set; }
-        public void ScrollTo(double _, double y, ScrollingScrollOptions options) => VerticalOffset = y;
+        public double HorizontalOffset { get; set; }
+        public double ExtentHeight { get; set; } = 1600;
+        public double ViewportHeight { get; set; } = 600;
+        public ScrollingInteractionState State { get; set; }
+        public int ScrollCalls { get; private set; }
+        public void ScrollTo(double x, double y, ScrollingScrollOptions options)
+        {
+            ScrollCalls++;
+            HorizontalOffset = x;
+            VerticalOffset = y;
+        }
     }
 }
 

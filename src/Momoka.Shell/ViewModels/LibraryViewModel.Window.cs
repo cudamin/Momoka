@@ -271,13 +271,23 @@ public sealed partial class LibraryViewModel
         var query = _queryToken;
         var columns = GridColumns;
         var size = Math.Min(BrowseSnapshotStore.MaxItemsPerSnapshot, Math.Max(columns, Math.Max(1, LibraryBrowse.ChunkSize)));
-        var start = Math.Max(0, absoluteIndex - size / 4);
+        // 一页较短时，四分之一只有一行，定位后就会触发靠近顶部的反向翻页。
+        // 在同一次读取里给目标前方至少两行（最多半页），仍按整行起读。
+        var lead = Math.Max(size / 4, Math.Min(2 * columns, size / 2));
+        var start = Math.Max(0, absoluteIndex - lead);
         start -= start % columns;
         var token = BeginLoad();
         try
         {
             var result = await ReadWindowAsync(start, size, token).ConfigureAwait(true);
             if (!QueryCurrent(query) || !IsCurrent(token)) return;
+            // 远跳的两个范围没有交集时，先撤下旧卡。逐张前插会让 ItemsView 追踪已经离开的行，
+            // 在目标行定位期间触发反向翻页。保留绑定集合，有重叠时仍按身份就地复用。
+            if (Cards.Count > 0 && (result.Start >= WindowEnd || result.Start + result.Items.Count <= WindowStart))
+            {
+                foreach (var card in Cards) card.AbandonPoster();
+                Cards.Clear();
+            }
             _windowStart = result.Start;
             ApplyRefreshed(result.Items, result.Total, null);
             EndLoad(token);

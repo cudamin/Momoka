@@ -53,6 +53,11 @@ namespace Momoka.Shell.Views
         private CancellationTokenSource _query = new();
         public List<CardItem> Cards { get; } = [];
         public bool WindowEligible => true;
+        public bool HasPrevious { get; set; } = true;
+        public int Previous { get; private set; }
+        public int Next { get; private set; }
+        public Task LoadPreviousAsync() { Previous++; return Task.CompletedTask; }
+        public void LoadMore() => Next++;
         public bool HasSavedAnchor => Request.AnchorIdentityKey is not null;
         public int WindowStart { get; set; } = 1500;
         public int GridColumns => 4;
@@ -70,6 +75,8 @@ namespace Momoka.Shell.Views
     public sealed partial class LibraryPage
     {
         private bool _released;
+        private bool _removingCard = false;
+        public void ScrollChanged() => OnViewChanged(_scroll!, new object());
         private int _navigation = 1;
         private Microsoft.UI.Xaml.Controls.ScrollView? _scroll = new();
         private readonly LibraryRequest? _request;
