@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -206,6 +207,8 @@ internal sealed partial class ShellNavigationProbe
             }
             finally { CompositionTarget.Rendering -= MeasureWarmFirstFrame; }
 
+            await CheckPosterLayersAsync(fixture, posterBytes);
+
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
                 "侧栏切库探针发生播放或服务写入");
             completed = true;
@@ -299,5 +302,76 @@ internal sealed partial class ShellNavigationProbe
             var visual = ElementCompositionPreview.GetElementChildVisual(shimmer);
             return animationsEnabled ? visual is SpriteVisual { Size.X: > 0, Size.Y: > 0 } : visual is null;
         }
+    }
+
+    private async Task CheckPosterLayersAsync(Fixture fixture, byte[] picture)
+    {
+        fixture.Transport.Reply = (request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) }
+            : FakeTransport.Standard(request));
+        CardItem Item(string id, string type, int tiles = 0, bool wide = false) => new(new EmbyItem
+        {
+            Id = id,
+            Name = id,
+            Type = type,
+            PosterPaths = [.. Enumerable.Range(0, tiles).Select(index => $"tile-{index}")],
+            ImageTags = new() { [EmbyImageStore.Primary] = "picture" }
+        }, fixture.Images, 170, fnNasWide: wide);
+        var poster = new PosterCard { Card = Item("ordinary", EmbyItemType.Movie), IsHitTestVisible = false };
+        var host = new Button { Content = poster, IsHitTestVisible = false };
+        var exit = new Button { Content = "移出焦点", IsHitTestVisible = false };
+        var surface = new StackPanel();
+        surface.Children.Add(exit);
+        surface.Children.Add(host);
+        _root.Children.Add(surface);
+        try
+        {
+            var main = poster.ConnectedPoster;
+            Image[] Extras() => Descendants(poster).OfType<Image>().Where(image => image.Name is "FnNasPosterBackground"
+                || image.Name.StartsWith("FolderPoster", StringComparison.Ordinal)
+                || image.Name.StartsWith("LibraryPoster", StringComparison.Ordinal)).ToArray();
+            await LayoutAsync(poster);
+            await UntilAsync(() => main.Source is not null);
+            Require(Extras().Length == 0, "普通卡创建了隐藏横幅或拼图");
+            var hover = Get<Grid>(poster, "Hover");
+            var watch = Get<HoverWatch>(poster, "_watch");
+            bool Moving() => Get<Storyboard?>(poster, "_motion") is not null;
+            Require(exit.Focus(FocusState.Keyboard), "无法移出卡片焦点");
+            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
+            watch.Leave();
+            Require(!Moving() && !hover.IsHitTestVisible, "静止卡片重复离开时仍创建动画");
+            watch.Enter();
+            Require(hover.IsHitTestVisible && hover.Visibility == Visibility.Visible && Moving() == HomeMotion.AnimationsEnabled,
+                "悬停进入未遵循动画设置或操作层不可用");
+            watch.Leave();
+            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed && !hover.IsHitTestVisible);
+            Require(host.Focus(FocusState.Keyboard), "无法聚焦海报宿主");
+            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Visible && hover.Opacity == 1);
+            Require(!hover.IsHitTestVisible && exit.Focus(FocusState.Keyboard), "键盘焦点改变了指针命中或无法移出");
+            await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
+
+            foreach (var card in new[] { Item("folder", EmbyItemType.Folder, 4), Item("library", EmbyItemType.CollectionFolder, 3),
+                Item("wide", EmbyItemType.Movie, wide: true), Item("folder-again", EmbyItemType.Folder, 4) })
+            {
+                poster.Card = card;
+                await LayoutAsync(poster);
+                var tiles = Extras();
+                Require(tiles.Length == (card.FolderCollage ? 4 : card.LibraryWall ? 3 : 1), "换卡后专用封面数量不符");
+                await UntilAsync(() => tiles.All(tile => tile.Source is not null && tile.ActualWidth > 0 && tile.ActualHeight > 0));
+                if (card.FnNasWide)
+                {
+                    await UntilAsync(() => Math.Abs(tiles.Single().Opacity - 0.55) < 0.001);
+                    Require(ReferenceEquals(tiles.Single().Source, main.Source), "横幅背景未跟随主图");
+                }
+                else Require(tiles.All(tile => tile.Name.StartsWith(card.LibraryWall ? "LibraryPoster" : "FolderPoster", StringComparison.Ordinal)),
+                    "文件夹和库卡混用了拼图层");
+            }
+            poster.Card = Item("ordinary-again", EmbyItemType.Movie);
+            await LayoutAsync(poster);
+            await UntilAsync(() => main.Source is not null);
+            Require(Extras().Length == 0 && ReferenceEquals(main, poster.ConnectedPoster) && ReferenceEquals(main.Source, poster.Card.Poster),
+                "回收为普通卡后仍保留专用图层或丢失主图");
+        }
+        finally { _root.Children.Remove(surface); }
     }
 }

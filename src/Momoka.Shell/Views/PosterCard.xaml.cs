@@ -162,7 +162,6 @@ public sealed partial class PosterCard : UserControl
     private bool _pressed;
     private Storyboard? _motion;
     private readonly ImageArrivalFade _posterArrival;
-    private readonly ImageArrivalFade[] _tileArrivals;
 
     /// <summary>
     /// 用户令（2026-11-14）：鼠标在封面上连续静止半秒才放大并展开预览；移动重计，离开或按下取消。
@@ -305,30 +304,19 @@ public sealed partial class PosterCard : UserControl
 
         // 绑定晚到就淡入，不依赖缓存 BitmapImage 不保证重发的 ImageOpened。
         _posterArrival = new ImageArrivalFade(Poster, () => Card);
-        _tileArrivals =
-        [
-            new(FnNasPosterBackground, () => Card),
-            new(FolderPoster0, () => Card), new(FolderPoster1, () => Card),
-            new(FolderPoster2, () => Card), new(FolderPoster3, () => Card),
-            new(LibraryPoster0, () => Card), new(LibraryPoster1, () => Card), new(LibraryPoster2, () => Card),
-        ];
         _ = new AnimatedPoster(Poster, _posterArrival);
-        AttachAnimatedTiles();
         ArtContent.SizeChanged += (_, _) => ClipArtToPosterCorners();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
 
-    private void AttachAnimatedTiles()
+    // x:Load 按当前卡片创建横幅底图或拼图。每个 Image 只接线一次，回收后新建的图独立接管淡入和动图。
+    private void OnTileLoading(FrameworkElement sender, object args)
     {
-        Image[] tiles =
-        [
-            FnNasPosterBackground,
-            FolderPoster0, FolderPoster1, FolderPoster2, FolderPoster3,
-            LibraryPoster0, LibraryPoster1, LibraryPoster2,
-        ];
-        for (int index = 0; index < tiles.Length; index++)
-            _ = new AnimatedPoster(tiles[index], _tileArrivals[index]);
+        var image = (Image)sender;
+        image.Loading -= OnTileLoading;
+        var arrival = new ImageArrivalFade(image, () => Card);
+        _ = new AnimatedPoster(image, arrival);
     }
 
     /// <summary>
@@ -586,7 +574,13 @@ public sealed partial class PosterCard : UserControl
             return false;
         }
 
-        if (!_live || XamlRoot is null || !enabled)
+        // 初次挂焦点监听、回收时重复 Leave 都会要求静止。保留命中与显隐收尾，跳过八条空动画。
+        // WinUI 部分变换属性按单精度存储，按实际绘制精度比较两个轴，正在变化的值仍从当前帧接续。
+        if (!_live || XamlRoot is null || !enabled
+            || from.Item1 == scale && CardMotion.ScaleY == scale
+            && from.Item2 == zoom && PosterMotion.ScaleY == zoom
+            && from.Item3 == opacity && (float)from.Item4 == (float)shade
+            && (float)from.Item5 == (float)play && (float)PlayMotion.ScaleY == (float)play)
         {
             Settle();
             return;

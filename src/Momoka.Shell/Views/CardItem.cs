@@ -579,6 +579,7 @@ public sealed partial class CardItem : INotifyPropertyChanged
         ? TimeFormat.Clock(_item.RunTimeTicks) : "";
     public Visibility DurationVisibility => Show(DurationText.Length > 0);
 
+    public bool FnNasWide => _fnNasWide;
     public Visibility FnNasWideVisibility => Show(_fnNasWide);
 
     /// <summary>官方横幅海报左上角那颗黄色评分；没有评分时整颗收起。</summary>

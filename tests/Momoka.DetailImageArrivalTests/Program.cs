@@ -279,9 +279,20 @@ internal static class Program
             Assert.NotNull(directory);
             var source = File.ReadAllText(Path.Combine(directory!.FullName, "src", "Momoka.Shell", "Views", "PosterCard.xaml.cs"));
             Assert.True(source.Contains("new ImageArrivalFade(Poster, () => Card)", StringComparison.Ordinal));
-            foreach (var name in new[] { "FnNasPosterBackground", "FolderPoster0", "FolderPoster1", "FolderPoster2", "FolderPoster3",
-                "LibraryPoster0", "LibraryPoster1", "LibraryPoster2" })
-                Assert.True(source.Contains($"new({name}, () => Card)", StringComparison.Ordinal), $"{name}缺少当前卡片身份");
+            Assert.True(source.Contains("new ImageArrivalFade(image, () => Card)", StringComparison.Ordinal));
+            Assert.True(source.Contains("new AnimatedPoster(image, arrival)", StringComparison.Ordinal));
+            Assert.True(source.Contains("image.Loading -= OnTileLoading;", StringComparison.Ordinal));
+            var markup = System.Xml.Linq.XDocument.Load(Path.Combine(directory.FullName, "src", "Momoka.Shell", "Views", "PosterCard.xaml"));
+            System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var (layer, condition, count) in new[] { ("WideBackground", "FnNasWide", 1),
+                ("FolderTiles", "FolderCollage", 4), ("LibraryTiles", "LibraryWall", 3) })
+            {
+                var host = markup.Descendants().Single(element => (string?)element.Attribute(x + "Name") == layer);
+                Assert.Equal($"{{x:Bind Card.{condition}, Mode=OneWay}}", (string?)host.Attribute(x + "Load"));
+                var images = host.Descendants().Where(element => element.Name.LocalName == "Image").ToList();
+                Assert.Equal(count, images.Count);
+                foreach (var image in images) Assert.Equal("OnTileLoading", (string?)image.Attribute("Loading"));
+            }
         });
         Test("离树迟到Source直接visible，Loaded不闪空", () =>
         {
