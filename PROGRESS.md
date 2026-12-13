@@ -1,3 +1,12 @@
+## 2026-12-13 侧栏切库与海报动画优化（批次 263，分支体验）
+
+- 工作树 `5626/Momoka`，分支 `codex/ui-motion-navigation`，基线 `cd58f26`。`208ab2f` 在全部首帧已放行时省去逐张封面的视觉树查找。`3f1355c` 让普通海报少建 8 个隐藏图像，静止时省去空动画，原缩放、时长和缓动保持不变。`eeca233` 跳过已停在原点的强制排版，滚动后按最新位置翻页，远跳保留同一集合并避免新旧两批卡同时占位。`9e93fb8` 增加首帧、首卡及淡入期间间隔的实窗采样。未合并、未推送。
+- 真实数据只读复测使用同机 x64 Release、1422×800 窗口、侧栏条目宽 248。基线只加入同口径采样。用 `--navigation-timing --screen=-2` 从侧栏交替选择电影库与电视剧库各 5 次。两版各 10 次中有 8 次命中快照。命中时的中位数分别为首帧 35.36 → 33.92 ms、首卡进入布局 132.34 → 115.35 ms、首帧后 180 ms 内开始的最长 UI 渲染间隔 83.96 → 58.18 ms。两库首次进入的首卡分别为 654.78 → 678.40 ms、221.09 → 244.31 ms，均未加快。所有 10 次合计的首卡中位数为 134.88 → 127.82 ms。测量不代表图片全部到达或显示器帧率，未达到 100 倍。没有起播或向服务器提交修改，已用侧栏按钮恢复折叠并核对保存值。
+- 本树 `artifacts/ui-perf/` 保存 `real-sampled-before-frames.json`、`real-final-frames.json` 和 `metrics.py`。另用固定 1280×800、30 张匿名无网络图片卡、禁用页面缓存的侧栏入口跑 7 次，后 6 次首卡中位数 704.61 → 555.55 ms，见 `fixed-before.json`、`fixed-final.json`。后者有一次首卡达 3429 ms，保留全部样本。
+- `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 0 警告 0 错误。`artifacts/ui-perf/regress.ps1 final` 与 `Momoka.Tests --group DevelopmentStructureTests` 实跑定位 13、页面 497、首帧 36、图片 46、动效 153、搜索 59、库页头 23、架构 7、深返回 30、主测试相关组 97、结构 5，逐组全过，见 `final-*.log`。格式检查退出 0（加载工作区时有提示），脚本 72 个通过。
+- `tools/probe-gate.ps1` 指向本树直接构建件，分别运行 `-Section performance` 和 `-Section motion`，主屏 13/13 和 5/5，见 `artifacts/probes/opt5-performance/` 与 `artifacts/probes/opt5-motion/`。前次深返回出现排版循环、反向翻页及侧栏等待超时，保留 `opt3-performance`、`opt4-performance`。修复后四种匿名后端在第 1500 项保留 −17 DIP，宽窄返回、上下翻页、空库再加载 30 → 60 均通过。已核对占位、海报墙、宽窄返回与关联动画截图，见 `artifacts/ui-perf/contact-opt5.png`。悬停中断、键盘焦点进出及普通卡换拼图和横幅均已实窗检查。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 263](docs/待交付批次.md#263-侧栏切库与海报动画优化2026-12-13分支未合并待统一验收)。
+
 ## 2026-12-13 发布台账逐条销账守卫（/correct）
 
 - **重复漏项。** 0.4.4 只写了交付记录，没有按 0.4.3 的做法给 247–262 逐条补「0.4.4 销账状态」，发布后才补；0.4.2 记录也只有汇总、没有逐条销账。两次同类漏项，根因是销账只写在技能文字里，打包入口不检查。
