@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import tempfile
 from pathlib import Path
 from posixpath import dirname, relpath
@@ -554,12 +555,31 @@ def slug(heading: str) -> str:
     return re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
 
 
-def package_references(root: Path) -> list[tuple[Path, str, str]]:
+def nested_worktrees(root: Path) -> set[Path]:
+    """Only skip live linked checkouts registered by this repository, never a directory by name."""
+    if not (root / '.git').exists():
+        return set()
+    result = subprocess.run(['git', '-C', str(root), 'worktree', 'list', '--porcelain', '-z'],
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if result.returncode:
+        raise ValueError('cannot verify Git worktree boundaries')
+    nested = set()
+    for record in result.stdout.split(b'\0\0'):
+        fields = record.split(b'\0')
+        if not fields[0].startswith(b'worktree ') or any(f.startswith(b'prunable') for f in fields[1:]):
+            continue
+        path = Path(os.fsdecode(fields[0][len(b'worktree '):]))
+        if root in path.parents and (path / '.git').is_file():
+            nested.add(path)
+    return nested
+
+
+def package_references(root: Path, nested: set[Path]) -> list[tuple[Path, str, str]]:
     """Collect PackageReference Include/Version pairs from this tree's project files."""
     values: list[tuple[Path, str, str]] = []
     for current, directories, files in os.walk(root):
         directories[:] = [name for name in directories
-                          if name not in SKIP_DIRS and not name.startswith("work-")]
+                          if name not in SKIP_DIRS and not name.startswith("work-") and Path(current) / name not in nested]
         for name in sorted(files):
             if not name.endswith((".csproj", ".props")):
                 continue
@@ -572,7 +592,9 @@ def package_references(root: Path) -> list[tuple[Path, str, str]]:
 
 def validate_sources(root: Path) -> None:
     """Enforce the structural rules that used to live only in prose."""
-    for path, include, version in package_references(root):
+    root = root.resolve()
+    nested = nested_worktrees(root)
+    for path, include, version in package_references(root, nested):
         relative = path.relative_to(root).as_posix()
         if "sonar" in include.lower():
             raise ValueError(f"Sonar analyzer or server is not allowed: {relative}: {include}")
@@ -581,12 +603,14 @@ def validate_sources(root: Path) -> None:
         if "-" in version:
             raise ValueError(f"prerelease package is not allowed: {relative}: {include} {version}")
     for path in sorted(root.iterdir()):
-        if not path.is_dir() or not path.name.startswith(".") or path.name in ALLOWED_HIDDEN_DIRS:
+        if not path.is_dir() or not path.name.startswith(".") or path.name in ALLOWED_HIDDEN_DIRS or path in nested:
             continue
-        for mirrored in sorted(path.rglob("*")):
-            if mirrored.is_file() and (mirrored.name in MIRRORED_NAMES or mirrored.suffix == ".mdc"):
-                raise ValueError(f"policy or skill mirrored in a tool-private directory: "
-                                 f"{mirrored.relative_to(root).as_posix()}")
+        for current, directories, files in os.walk(path):
+            directories[:] = sorted(name for name in directories if Path(current) / name not in nested)
+            for name in sorted(files):
+                if name in MIRRORED_NAMES or Path(name).suffix == ".mdc":
+                    mirrored = (Path(current) / name).relative_to(root)
+                    raise ValueError(f"policy or skill mirrored in a tool-private directory: {mirrored.as_posix()}")
 
 
 def validate(texts: dict[str, str]) -> None:
@@ -721,6 +745,43 @@ def self_test(texts: dict[str, str]) -> int:
                                                                               encoding="utf-8")
 
     source_fixture(mirrored_skill)
+
+    # Simulate Git's NUL-delimited output without changing any repository or creating a real branch.
+    from unittest.mock import patch
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory).resolve()
+        (root / '.git').mkdir()
+        linked = root / '.agents' / 'worktrees' / '分支 1'
+        (linked / 'src' / 'Momoka.Shell').mkdir(parents=True)
+        (linked / '.git').write_text('gitdir: fixture\n', encoding='utf-8')
+        (linked / 'CLAUDE.md').touch()
+        project(linked, '<PackageReference Include="Fixture" Version="1.0.0-preview" />')
+        listing = b'worktree ' + os.fsencode(root) + b'\0\0worktree ' + os.fsencode(linked) + b'\0HEAD abc\0\0'
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, listing)) as git:
+            validate_sources(root)
+            git.return_value = subprocess.CompletedProcess([], 0, listing[:-1] + b'prunable stale\0\0')
+            if nested_worktrees(root):
+                raise AssertionError('stale Git registration excluded a directory')
+            git.return_value = subprocess.CompletedProcess([], 1, b'')
+            try:
+                nested_worktrees(root)
+            except ValueError:
+                rejected += 1
+            else:
+                raise AssertionError('failed Git query silently passed')
+            git.return_value = subprocess.CompletedProcess([], 0, listing)
+            sibling = linked.with_name('分支 10')
+            sibling.mkdir()
+            (sibling / '.git').write_text('gitdir: fixture\n', encoding='utf-8')
+            (sibling / 'SKILL.md').touch()
+            try:
+                validate_sources(root)
+            except ValueError as error:
+                if '分支 10/SKILL.md' not in str(error):
+                    raise
+                rejected += 1
+            else:
+                raise AssertionError('unregistered sibling with a fake .git file escaped the mirror check')
 
     for policy_file in POLICY_FILES:
         for control in ("\x08", "\x07", "\x09"):
