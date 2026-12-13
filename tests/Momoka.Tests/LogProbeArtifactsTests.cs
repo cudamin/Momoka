@@ -119,6 +119,8 @@ internal static class LogProbeArtifactsTests
         {
             var missing = Path.Combine(Path.GetTempPath(), "Momoka-日志-不存在-" + Guid.NewGuid().ToString("N")[..8]);
             Assert.Equal(0, LogProbeArtifacts.Prune(missing, Now, TimeSpan.FromDays(3)));
+            Assert.Equal(0, LogProbeArtifacts.Prune(Path.Combine(missing, "logs"), Now, TimeSpan.FromDays(3)));
+            Assert.Throws<ArgumentException>(() => LogProbeArtifacts.Prune(missing + '\0', Now, TimeSpan.FromDays(3)));
         });
 
         foreach (var name in new[] { "trailer-preview", "trailer-web-fixture" })

@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
 using Momoka.Diagnostics;
+using Momoka.Infrastructure;
 
 namespace Momoka.Emby;
 
@@ -355,17 +356,7 @@ public sealed partial class EmbyHttp : IDisposable
         catch
         {
             // 下坏的那半个文件不留在磁盘上。删不掉就算了 —— 这一路已经在往上抛一个更值得说的错误。
-            try
-            {
-                if (ownsTemporary && File.Exists(temporary)) File.Delete(temporary);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-
+            if (ownsTemporary) AtomicFile.TryDelete(temporary);
             throw;
         }
     }

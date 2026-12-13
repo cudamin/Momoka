@@ -78,7 +78,11 @@ internal static partial class SettingsTests
                 var paths = new AppPaths(Path.Combine(root, "current"));
                 Directory.CreateDirectory(paths.Root);
                 File.WriteAllText(Path.Combine(paths.Root, "cache"), "existing-file");
-                Assert.Equal(prior, paths.MigrateFrom(prior));
+                File.WriteAllText(Path.Combine(prior, "other.txt"), "kept");
+                using (File.Create(Path.Combine(prior, "busy.txt")))
+                    Assert.Equal(prior, paths.MigrateFrom(prior));
+                Assert.False(File.Exists(Path.Combine(paths.Root, "busy.txt")));
+                Assert.Equal("kept", File.ReadAllText(Path.Combine(paths.Root, "other.txt")));
                 Assert.Equal(contents, File.ReadAllText(paths.SettingsFile));
                 Assert.Equal("existing-file", File.ReadAllText(Path.Combine(paths.Root, "cache")));
                 Assert.Equal(0, Directory.GetFiles(paths.Root, "*.tmp").Length);

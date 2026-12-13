@@ -2461,6 +2461,20 @@ internal static partial class SettingsTests
 
     private static void RegisterStore()
     {
+        Test("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", () =>
+        {
+            var (_, paths, _, store) = NewDirectoryRecovery();
+            var backup = RecoveryDocument("old", false);
+            File.WriteAllText(paths.SettingsBackupFile, backup);
+            using (File.Open(paths.SettingsBackupFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Throws<IOException>(() => store.Save(new AppSettings()));
+            Assert.False(File.Exists(paths.SettingsFile));
+            Assert.Equal(backup, File.ReadAllText(paths.SettingsBackupFile));
+            store.Save(new AppSettings());
+            Assert.True(File.Exists(paths.SettingsFile));
+            Assert.Equal(backup, File.ReadAllText(paths.SettingsBackupFile));
+        });
+
         Test("存储：保存后读回内容一致，并留下备份", () =>
         {
             var root = TempRoot();
@@ -2803,6 +2817,10 @@ internal static partial class SettingsTests
 
                 Assert.Equal("新内容", File.ReadAllText(target));
                 Assert.Equal(1, Directory.GetFiles(root).Length, "不该留下 .tmp 之类的残骸");
+                using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None)) AtomicFile.TryDelete(target);
+                Assert.Equal("新内容", File.ReadAllText(target));
+                AtomicFile.TryDelete(target);
+                Assert.False(File.Exists(target));
             }
             finally
             {

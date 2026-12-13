@@ -2003,7 +2003,10 @@ internal static class EmbyTests
                 File.WriteAllBytes(Path.Combine(root, "b-Backdrop-tag-640.img"), new byte[8]);
                 File.WriteAllText(Path.Combine(root, "settings.json"), "{}");
 
-                Assert.Equal(2, EmbyImageStore.Clear(root));
+                var busy = Path.Combine(root, "busy.img");
+                using (File.Create(busy)) Assert.Equal(2, EmbyImageStore.Clear(root));
+                Assert.True(File.Exists(busy), "正在使用的缓存不能计入已清除数量");
+                Assert.Equal(1, EmbyImageStore.Clear(root));
                 Assert.Equal(0, EmbyImageStore.Measure(root).Files);
                 Assert.True(File.Exists(Path.Combine(root, "settings.json")), "只应删除 .img");
                 Assert.True(Directory.Exists(root), "目录本身要留下");

@@ -161,8 +161,7 @@ public sealed class AppPaths
             finally
             {
                 try { File.Delete(temporary); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* 保留主文件迁移结果。 */ }
             }
 
             // Cache/backup failures cannot undo a successfully committed main profile.
@@ -348,8 +347,7 @@ public sealed class AppPaths
     private static FileAttributes? AttributesIfPresent(string path)
     {
         try { return File.GetAttributes(path); }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
     }
 
     private static void CopyTree(string from, string to)
@@ -372,8 +370,7 @@ public sealed class AppPaths
             }
             // Optional entries can disappear, be unreadable or conflict with data already present.
             // Keep copying the remaining ordinary entries after an individual failure.
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
 }
