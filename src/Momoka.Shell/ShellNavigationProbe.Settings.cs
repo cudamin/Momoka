@@ -17,7 +17,6 @@ using Momoka.Shell.Platform;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
-using Momoka.Updates;
 
 namespace Momoka.Shell;
 
@@ -47,15 +46,9 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-motion"));
         paths.EnsureCreated();
         // 本例测动效，不扫描机器上的数千字体；给现有缓存放入空目录，字体扫描另有专项探针。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var evidence = new List<string> { $"系统动画：{HomeMotion.AnimationsEnabled}" };
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings), new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         var sections = page.ViewModel.Sections.ToArray();
         _root.Children.Add(page);
@@ -246,15 +239,8 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-placement"));
         paths.EnsureCreated();
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -331,19 +317,13 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-startup"));
         paths.EnsureCreated();
-        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
 
         // 先把它摆成「机器上开着」：这一行的初值只能来自那台机器的事实，写死一个「关」在这一步就露馅。
         Require(fixture.Startup.Apply(true) && fixture.Startup.IsEnabled, "假启动项没有摆成开着");
 
+        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -458,15 +438,8 @@ internal sealed partial class ShellNavigationProbe
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-gate"));
         paths.EnsureCreated();
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -752,16 +725,8 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-multi"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
-            _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try
@@ -1416,14 +1381,8 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"video-settings-{width}"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         _root.Children.Add(page);
         try
         {
@@ -1830,16 +1789,10 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-mp-anibt"));
         paths.EnsureCreated();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.AniBtEnabled = true;
         var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask, _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings), new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()),
-            fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try

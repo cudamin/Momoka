@@ -324,17 +324,22 @@ internal sealed partial class ShellNavigationProbe
     }
     private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
     {
+        var page = new SettingsPage();
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
+        return page;
+    }
+
+    private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    {
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        var page = new SettingsPage();
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
+        viewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
             fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
             _ => Task.CompletedTask, () => Task.CompletedTask,
             new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
             new MoviePilotCredentials(PassthroughSecretProtector.Instance), new UpdateClient(new RejectNetwork()),
             fixture.Capabilities, fixture.Images);
-        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
-        return page;
     }
 
 }

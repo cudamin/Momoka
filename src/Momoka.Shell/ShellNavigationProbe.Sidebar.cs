@@ -18,7 +18,6 @@ using Momoka.Services;
 using Momoka.Shell.Interop;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
-using Momoka.Updates;
 using Windows.Storage.Streams;
 
 namespace Momoka.Shell;
@@ -78,17 +77,10 @@ internal sealed partial class ShellNavigationProbe
         Field(shell, "_window", _window);
         _root.Children.Add(shell);
         var page = new SettingsPage();
-        var fonts = new FontLibrary();
-        Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "sidebar-settings"));
         paths.EnsureCreated();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
-            fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,
-            _ => Task.CompletedTask, () => Task.CompletedTask,
-            new MoviePilotService(moviePilot, new MoviePilotCredentials(PassthroughSecretProtector.Instance), fixture.Settings),
-            new MoviePilotCredentials(PassthroughSecretProtector.Instance),
-            new UpdateClient(new RejectNetwork()), fixture.Capabilities, fixture.Images);
+        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         page.SelectedCategory = "界面";
         page.Visibility = Visibility.Collapsed;
