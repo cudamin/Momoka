@@ -39,7 +39,7 @@ internal static class CallerSourceContractTests
         Test("AniBT 多主题探针有完整预算，原生双级菜单重置宽窗而非放宽像素断言", () =>
         {
             var runner = ReadSource("ShellNavigationProbe.cs");
-            Assert.Contains("AniBtScrapeAsync, 45);", runner);
+            Assert.Contains("AniBtScrapeAsync, 45, section: ShellProbeSections.AniBt);", runner);
             var source = ReadSource("ShellNavigationProbe.EpisodeSearch.cs");
             Assert.Contains("ResizeProbeClient(1040, 800);", source);
             Assert.True(source.IndexOf("ResizeProbeClient(1040, 800);", StringComparison.Ordinal)

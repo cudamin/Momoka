@@ -189,9 +189,9 @@ internal sealed partial class ShellNavigationProbe
             layout.Visibility = Visibility.Collapsed;
             try
             {
-                await CaseAsync("订阅详情卡片材质", MoviePilotSubscriptionDetailAsync, 60);
-                await CaseAsync("订阅卡片沉浸切换", MoviePilotSubscriptionShowcaseAsync, 60);
-                await CaseAsync("订阅季区域材质与摘要", MoviePilotMediaBackgroundAsync, 60);
+                await CaseAsync("订阅详情卡片材质", MoviePilotSubscriptionDetailAsync, 60, section: ShellProbeSections.MoviePilot);
+                await CaseAsync("订阅卡片沉浸切换", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilot);
+                await CaseAsync("订阅季区域材质与摘要", MoviePilotMediaBackgroundAsync, 60, section: ShellProbeSections.MoviePilot);
             }
             finally { layout.Visibility = Visibility.Visible; }
         });

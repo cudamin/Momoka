@@ -111,9 +111,8 @@ internal static class MoviePilotMediaManagementTests
             while (root is not null && !File.Exists(Path.Combine(root.FullName, "Momoka.sln"))) root = root.Parent;
             Assert.True(root is not null);
             var cases = File.ReadAllText(Path.Combine(root!.FullName, "src/Momoka.Shell/ShellNavigationProbe.cs"));
-            Assert.Contains("MoviePilotMenuFillAsync", cases);
-            var sections = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/ShellNavigationProbe.Sections.cs"));
-            Assert.Contains("[nameof(MoviePilotMenuFillAsync)] = ShellProbeSections.MoviePilot", sections);
+            Assert.Contains("MoviePilotMenuFillAsync, section: ShellProbeSections.MoviePilot);", cases);
+            Assert.Contains("MoviePilotSeasonSelectionAsync, section: ShellProbeSections.MoviePilot, defaultOff: true);", cases);
             var probe = File.ReadAllText(Path.Combine(root.FullName, "src/Momoka.Shell/ShellNavigationProbe.MoviePilotAvailability.cs"));
             Assert.Contains("moviepilot-menu-filled.png", probe);
             Assert.Contains("把整张菜单收掉了", probe);
