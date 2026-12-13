@@ -3,10 +3,6 @@ namespace Momoka.Playback;
 /// <summary>Windows virtual-key value to persisted shortcut token, without a WinUI dependency.</summary>
 public static class ShortcutKeyCatalog
 {
-    private static readonly HashSet<string> KnownTokens = Enumerable.Range(1, 0xFF)
-        .SelectMany(key => new[] { Token(key), Token(key, extended: true) })
-        .Where(token => token is not null).Select(token => token!).ToHashSet(StringComparer.Ordinal);
-
     /// <summary>
     /// The reverse of <see cref="Token"/>: the Windows virtual-key code behind a persisted token.
     /// <para>
@@ -25,10 +21,8 @@ public static class ShortcutKeyCatalog
         var map = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var key = 1; key <= 0xFF; key++)
         {
-            foreach (var extended in new[] { false, true })
-            {
-                if (Token(key, extended) is { } token) map.TryAdd(token, key);
-            }
+            if (Token(key) is { } normal) map.TryAdd(normal, key);
+            if (Token(key, extended: true) is { } extended) map.TryAdd(extended, key);
         }
         return map;
     }
@@ -40,45 +34,12 @@ public static class ShortcutKeyCatalog
         if (key is >= 0x70 and <= 0x87) return $"F{key - 0x6F}";
         if (key is >= 0x60 and <= 0x69) return $"NumPad{key - 0x60}";
 
-        if (extended && key is >= 0x21 and <= 0x28 or 0x2D or 0x2E)
-            return key switch
-            {
-                0x21 => "PageUp",
-                0x22 => "PageDown",
-                0x23 => "End",
-                0x24 => "Home",
-                0x25 => "Left",
-                0x26 => "Up",
-                0x27 => "Right",
-                0x28 => "Down",
-                0x2D => "Insert",
-                0x2E => "Delete",
-                _ => null
-            };
-        if (extended && key == 0x0D) return "NumPadEnter";
-        if (!extended && key is >= 0x21 and <= 0x28 or 0x2D or 0x2E)
-            return key switch
-            {
-                0x21 => "NumPadPageUp",
-                0x22 => "NumPadPageDown",
-                0x23 => "NumPadEnd",
-                0x24 => "NumPadHome",
-                0x25 => "NumPadLeft",
-                0x26 => "NumPadUp",
-                0x27 => "NumPadRight",
-                0x28 => "NumPadDown",
-                0x2D => "NumPadInsert",
-                0x2E => "NumPadDelete",
-                _ => null
-            };
-        if (!extended && key == 0x0C) return "NumPadBegin";
-
         var token = key switch
         {
             0x08 => "Back",
             0x09 => "Tab",
-            0x0C => "Clear",
-            0x0D => "Enter",
+            0x0C => extended ? "Clear" : "NumPadBegin",
+            0x0D => extended ? "NumPadEnter" : "Enter",
             0x10 => "ShiftKey",
             0x11 => "Control",
             0x12 => "Menu",
@@ -95,10 +56,20 @@ public static class ShortcutKeyCatalog
             0x1E => "Accept",
             0x1F => "ModeChange",
             0x20 => "Space",
+            0x21 => extended ? "PageUp" : "NumPadPageUp",
+            0x22 => extended ? "PageDown" : "NumPadPageDown",
+            0x23 => extended ? "End" : "NumPadEnd",
+            0x24 => extended ? "Home" : "NumPadHome",
+            0x25 => extended ? "Left" : "NumPadLeft",
+            0x26 => extended ? "Up" : "NumPadUp",
+            0x27 => extended ? "Right" : "NumPadRight",
+            0x28 => extended ? "Down" : "NumPadDown",
             0x29 => "Select",
             0x2A => "Print",
             0x2B => "Execute",
             0x2C => "PrintScreen",
+            0x2D => extended ? "Insert" : "NumPadInsert",
+            0x2E => extended ? "Delete" : "NumPadDelete",
             0x2F => "Help",
             0x5B => "LeftWindows",
             0x5C => "RightWindows",
@@ -167,7 +138,7 @@ public static class ShortcutKeyCatalog
         return token ?? (key is > 0 and <= 0xFF ? $"Vk{key:X2}" : null);
     }
 
-    public static bool IsKnownToken(string token) => KnownTokens.Contains(token);
+    public static bool IsKnownToken(string token) => token is not null && KeyCodes.ContainsKey(token);
 
     /// <summary>Builds a key chord while treating the pressed modifier itself as the key, not as a chord flag.</summary>
     public static KeyStroke Stroke(string token, bool ctrl, bool alt, bool shift)
@@ -199,16 +170,7 @@ public static class ShortcutKeyCatalog
         "Pause" => "PAUSE",
         "Sleep" => "SLEEP",
         "Application" => "MENU",
-        "NumPad0" => "KP0",
-        "NumPad1" => "KP1",
-        "NumPad2" => "KP2",
-        "NumPad3" => "KP3",
-        "NumPad4" => "KP4",
-        "NumPad5" => "KP5",
-        "NumPad6" => "KP6",
-        "NumPad7" => "KP7",
-        "NumPad8" => "KP8",
-        "NumPad9" => "KP9",
+        { Length: 7 } key when key.StartsWith("NumPad", StringComparison.Ordinal) && char.IsAsciiDigit(key[6]) => $"KP{key[6]}",
         "NumPadDecimal" => "KP_DEC",
         "NumPadDivide" => "KP_DIVIDE",
         "NumPadMultiply" => "KP_MULTIPLY",
@@ -226,10 +188,6 @@ public static class ShortcutKeyCatalog
         "NumPadDown" => "KP_DOWN",
         "NumPadInsert" => "KP_INS",
         "NumPadDelete" => "KP_DEL",
-        "CapsLock" or "NumLock" or "ScrollLock" or "LeftWindows" or "RightWindows" or "Oem8" or "OemClear"
-            or "ImeOn" or "ImeProcess" or "LaunchApp1" or "LaunchApp2" or "LaunchMediaSelect" or "Kana" or "Hanja"
-            or "Junja" or "Final" or "Convert" or "NonConvert" or "Accept" or "ModeChange" or "Select" or "Execute"
-            or "Help" or "Attn" or "CrSel" or "ExSel" or "EraseEof" or "NoName" or "Pa1" => null,
         "VolumeMute" => "MUTE",
         "VolumeDown" => "VOLUME_DOWN",
         "VolumeUp" => "VOLUME_UP",
