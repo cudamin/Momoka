@@ -1,3 +1,10 @@
+## 2026-12-13 音乐库、悬浮播放栏与播放页改版（待合并）
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，基于 `611b814`，产品提交 `48c8adb`。曲目表宽窗分列、窄窗显示副标题，播放栏将停止移到右端。播放页把传输控制固定在底部，增加循环键，按歌词实际行高居中跟唱。未合入 master，未推送。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 0 警告、0 错误。主测试的 `music-fixture` 21/21、`music-playback-fixture` 21/21。音乐视图模型 60/60、封面 38/38、页面契约 497/497、动效 154/154、架构 10/10。构建和回归输出在 `artifacts/music/`。
+- `tools/probe-gate.ps1 -Section music-layout -CopyScreenshots -Strict` 指定本树 Release 程序，主屏匿名 WinUI 流程 2/2。窗口从 1280 缩到 360 时曾出现歌词栏状态不符，改读宿主宽度后复验通过。报告及渲染帧在 `artifacts/probes/20261213-200410-music-layout/`。未验证真实播放、系统鼠标输入及跨屏 DPI。缺少本树批准的 libmpv，未发布或修改快捷方式。
+
 ## 2026-12-13 技能裁剪 07 汇总与复核（已合入本地 master）
 
 01–06 汇合于 `88b8859`。07 首轮修复截至 `f75bfcc`，按当时「修好先不合并」的要求在 `36850a0` 留待独立审查。用户随后确认两项修正并授权合并。`prune-momoka-skills-07` 已由 `c50a51f` 合入本地 `master`，保留主树 `870fa7c` 的全部改动。仅执行 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。
