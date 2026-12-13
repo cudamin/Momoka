@@ -114,46 +114,44 @@ public static class PlayerMenuCatalog
                 Shortcut = BackgroundClickShortcut,
                 State = new PlayerMenuState(ActivationClickSettingProperty, PlayerMenuMatch.Bool)
             },
-            Item("跳到下一个静音位置", "", "script-message-to", MpvAnalysis.ScriptName, "silence")
-                with { Shortcut = "skip-to-silence", Requirement = PlayerMenuRequirement.SilenceDetection,
+            Item("skip-to-silence", "跳到下一个静音位置", "", "script-message-to", MpvAnalysis.ScriptName, "silence")
+                with { Requirement = PlayerMenuRequirement.SilenceDetection,
                     RequireProperties = [MpvAnalysis.ReadyProperty, MpvAnalysis.SilenceProperty] },
-            Item("开/关 显示 OSD 时间轴", "OSD 时间轴:${osd-level}", "cycle-values", "osd-level", "3", "1")
-                with { Shortcut = "osd-timeline" },
-            Item("显示当前播放位置", "播放位置:${time-pos} / ${duration}", "show-progress")
-                with { Shortcut = "osd-position" },
-            Item("跳到片头", "已跳到片头", "seek", "0", "absolute+exact") with { Shortcut = "seek-start" },
-            Item("回到上次跳转前的位置", "已返回跳转前的位置", "revert-seek") with { Shortcut = "revert-seek" },
+            Change("osd-timeline", "开/关 显示 OSD 时间轴", "OSD 时间轴", "cycle-values", "osd-level", "3", "1"),
+            Item("osd-position", "显示当前播放位置", "播放位置:${time-pos} / ${duration}", "show-progress"),
+            Item("seek-start", "跳到片头", "已跳到片头", "seek", "0", "absolute+exact"),
+            Item("revert-seek", "回到上次跳转前的位置", "已返回跳转前的位置", "revert-seek"),
             Rule,
-            Item("上一章节", "章节:${chapter}", "add", "chapter", "-1") with { Shortcut = "chapter-previous" },
-            Item("下一章节", "章节:${chapter}", "add", "chapter", "1") with { Shortcut = "chapter-next" },
+            Change("chapter-previous", "上一章节", "章节", "add", "chapter", "-1"),
+            Change("chapter-next", "下一章节", "章节", "add", "chapter", "1"),
             Rule,
-            Item("精准后退 1 秒", "后退 1 秒", "seek", "-1", "relative+exact") with { Shortcut = "seek-backward-fine" },
-            Item("精准前进 1 秒", "前进 1 秒", "seek", "1", "relative+exact") with { Shortcut = "seek-forward-fine" },
-            Item("上一帧", "当前帧:${estimated-frame-number}", "frame-back-step") with { Shortcut = "frame-backward" },
-            Item("下一帧", "当前帧:${estimated-frame-number}", "frame-step") with { Shortcut = "frame-forward" }),
+            Item("seek-backward-fine", "精准后退 1 秒", "后退 1 秒", "seek", "-1", "relative+exact"),
+            Item("seek-forward-fine", "精准前进 1 秒", "前进 1 秒", "seek", "1", "relative+exact"),
+            Item("frame-backward", "上一帧", "当前帧:${estimated-frame-number}", "frame-back-step"),
+            Item("frame-forward", "下一帧", "当前帧:${estimated-frame-number}", "frame-step")),
 
         Group("画面",
             Group("切换 宽高比",
-                Aspect("默认值", "宽高比:${video-aspect-override}", "no", "set", "video-aspect-override", "no"),
-                Aspect("16:9", "宽高比:${video-aspect-override}", "16:9", "set", "video-aspect-override", "16:9"),
-                Aspect("4:3", "宽高比:${video-aspect-override}", "4:3", "set", "video-aspect-override", "4:3"),
-                Aspect("2.35:1", "宽高比:${video-aspect-override}", "2.35:1", "set", "video-aspect-override", "2.35:1"),
-                Item("循环切换", "宽高比:${video-aspect-override}",
+                Aspect("默认值", "no"),
+                Aspect("16:9", "16:9"),
+                Aspect("4:3", "4:3"),
+                Aspect("2.35:1", "2.35:1"),
+                Change("video-aspect-cycle", "循环切换", "宽高比",
                     "cycle-values", "video-aspect-override", "16:9", "4:3", "2.35:1", "no")),
-            Item("左旋转", "视频旋转:${video-rotate}", "cycle-values", "video-rotate", "0", "270", "180", "90"),
-            Item("右旋转", "视频旋转:${video-rotate}", "cycle-values", "video-rotate", "0", "90", "180", "270"),
+            Change("video-rotate-left", "左旋转", "视频旋转", "cycle-values", "video-rotate", "0", "270", "180", "90"),
+            Change("video-rotate-right", "右旋转", "视频旋转", "cycle-values", "video-rotate", "0", "90", "180", "270"),
             Group("画面缩放",
-                Item("画面缩小", "画面缩小:${video-zoom}", "add", "video-zoom", "-0.1") with { Shortcut = "video-zoom-out" },
-                Item("画面放大", "画面放大:${video-zoom}", "add", "video-zoom", "0.1") with { Shortcut = "video-zoom-in" },
-                Item("画面左移动", "画面左移动:${video-pan-x}", "add", "video-pan-x", "-0.1") with { Shortcut = "video-pan-left" },
-                Item("画面右移动", "画面右移动:${video-pan-x}", "add", "video-pan-x", "0.1") with { Shortcut = "video-pan-right" },
-                Item("画面上移动", "画面上移动:${video-pan-y}", "add", "video-pan-y", "-0.1") with { Shortcut = "video-pan-up" },
-                Item("画面下移动", "画面下移动:${video-pan-y}", "add", "video-pan-y", "0.1") with { Shortcut = "video-pan-down" }),
+                Change("video-zoom-out", "画面缩小", "画面缩小", "add", "video-zoom", "-0.1"),
+                Change("video-zoom-in", "画面放大", "画面放大", "add", "video-zoom", "0.1"),
+                Change("video-pan-left", "画面左移动", "画面左移动", "add", "video-pan-x", "-0.1"),
+                Change("video-pan-right", "画面右移动", "画面右移动", "add", "video-pan-x", "0.1"),
+                Change("video-pan-up", "画面上移动", "画面上移动", "add", "video-pan-y", "-0.1"),
+                Change("video-pan-down", "画面下移动", "画面下移动", "add", "video-pan-y", "0.1")),
             // README's 缩放窗口时按画面比例联动 keeps the window the shape of the picture, so there is
             // normally nothing to crop. This row is for the times that is not what someone wants: a 2.35:1
             // film on a 16:9 screen, filled rather than letterboxed.
-            Filled("开/关 裁切填充", "裁切填充:${panscan}", "panscan", "cycle-values", "panscan", "0.0", "1.0"),
-            Steps("重置以上画面操作", "重置画面操作",
+            Filled("video-crop", "开/关 裁切填充", "裁切填充", "panscan"),
+            Steps("video-reset", "重置以上画面操作", "重置画面操作",
                 ["set", "video-zoom", "0"],
                 ["set", "panscan", "0"],
                 ["set", "video-rotate", "0"],
@@ -161,106 +159,84 @@ public static class PlayerMenuCatalog
                 ["set", "video-pan-y", "0"],
                 ["set", "video-aspect-override", "no"]),
             Rule,
-            Flag("开/关 自动 ICC 校色", "ICC 自动校色:${icc-profile-auto}", "icc-profile-auto", "cycle", "icc-profile-auto"),
-            Flag("开/关 非线性色彩转换", "非线性色彩转换:${sigmoid-upscaling}", "sigmoid-upscaling", "cycle", "sigmoid-upscaling")
-                with { Shortcut = "video-nonlinear" },
-            Group("调色",
-                Item("对比度 -1", "对比度:${contrast}", "add", "contrast", "-1"),
-                Item("对比度 +1", "对比度:${contrast}", "add", "contrast", "1"),
-                Item("明度 -1", "明度:${brightness}", "add", "brightness", "-1"),
-                Item("明度 +1", "明度:${brightness}", "add", "brightness", "1"),
-                Item("伽马 -1", "伽马:${gamma}", "add", "gamma", "-1"),
-                Item("伽马 +1", "伽马:${gamma}", "add", "gamma", "1"),
-                Item("饱和度 -1", "饱和度:${saturation}", "add", "saturation", "-1"),
-                Item("饱和度 +1", "饱和度:${saturation}", "add", "saturation", "1"),
-                Item("色相 -1", "色相:${hue}", "add", "hue", "-1"),
-                Item("色相 +1", "色相:${hue}", "add", "hue", "1"),
-                Rule,
-                Steps("重置", "重置调色",
-                    ["set", "contrast", "0"],
-                    ["set", "brightness", "0"],
-                    ["set", "gamma", "0"],
-                    ["set", "saturation", "0"],
-                    ["set", "hue", "0"])),
+            Flag("video-icc", "开/关 自动 ICC 校色", "ICC 自动校色", "icc-profile-auto"),
+            Flag("video-nonlinear", "开/关 非线性色彩转换", "非线性色彩转换", "sigmoid-upscaling"),
+            ColorControls(),
             Group("去色带",
-                Flag("deband 开关", "去色带:${deband}", "deband", "cycle", "deband"),
-                Item("deband 强度 +1", "去色带强度:${deband-iterations}", "add", "deband-iterations", "1"),
-                Item("deband 强度 -1", "去色带强度:${deband-iterations}", "add", "deband-iterations", "-1")),
+                Flag("deband-toggle", "deband 开关", "去色带", "deband"),
+                Change("deband-increase", "deband 强度 +1", "去色带强度", "add", "deband-iterations", "1"),
+                Change("deband-decrease", "deband 强度 -1", "去色带强度", "add", "deband-iterations", "-1")),
             Group("HDR 相关",
-                Item("切换 HDR 映射曲线", "HDR 映射曲线:${tone-mapping}",
+                Change("hdr-tone-map", "切换 HDR 映射曲线", "HDR 映射曲线",
                     "cycle-values", "tone-mapping",
                     "auto", "spline", "bt.2390", "hable", "bt.2446a", "st2094-40", "st2094-10"),
-                Flag("切换 HDR 动态映射", "HDR 动态映射:${hdr-compute-peak}", "hdr-compute-peak",
-                    "cycle-values", "hdr-compute-peak", "yes", "no"),
+                Change("hdr-peak", "切换 HDR 动态映射", "HDR 动态映射", "cycle-values", "hdr-compute-peak", "yes", "no")
+                    with { State = new("hdr-compute-peak", PlayerMenuMatch.Bool) },
                 Group("输出模式",
-                    Steps("HDR 输出（按显示器能力映射）", "HDR 输出按显示器能力映射；峰值恢复自动，ICC 已关闭",
+                    Steps("hdr-output", "HDR 输出（按显示器能力映射）", "HDR 输出按显示器能力映射；峰值恢复自动，ICC 已关闭",
                         ["set", "icc-profile-auto", "no"],
                         ["set", "target-peak", "auto"],
                         ["set", "target-trc", "auto"],
                         ["set", "target-prim", "auto"],
                         ["set", "target-colorspace-hint-mode", "target"],
                         ["set", "target-colorspace-hint", "auto"]),
-                    Steps("映射到 SDR", "已映射到 SDR；HDR 峰值限制与 ICC 已清除",
+                    Steps("hdr-sdr", "映射到 SDR", "已映射到 SDR；HDR 峰值限制与 ICC 已清除",
                         ["set", "icc-profile-auto", "no"],
                         ["set", "target-peak", "auto"],
                         ["set", "target-colorspace-hint", "no"],
                         ["set", "target-trc", "bt.1886"],
                         ["set", "target-prim", "bt.709"])),
-                Item("切换 显示器传输特性", "显示器传输特性:${target-trc}",
+                Change("hdr-trc", "切换 显示器传输特性", "显示器传输特性",
                     "cycle-values", "target-trc", "auto", "pq", "gamma2.2"),
-                Item("切换 HDR 参考白亮度", "HDR 参考白亮度:${hdr-reference-white}",
+                Change("hdr-white", "切换 HDR 参考白亮度", "HDR 参考白亮度",
                     "cycle-values", "hdr-reference-white", "100", "203"),
-                Item("切换 色域映射模式", "色域映射模式:${gamut-mapping-mode}", "cycle", "gamut-mapping-mode"),
-                Flag("切换 色调映射可视化", "色调映射可视化:${tone-mapping-visualize}", "tone-mapping-visualize",
-                    "cycle", "tone-mapping-visualize") with { Shortcut = "hdr-visualize" })),
+                Change("hdr-gamut", "切换 色域映射模式", "色域映射模式", "cycle", "gamut-mapping-mode"),
+                Flag("hdr-visualize", "切换 色调映射可视化", "色调映射可视化", "tone-mapping-visualize"))),
 
         Group("视频",
-            Item("开/关 去黑边", "", "script-message-to", MpvAnalysis.ScriptName, "crop")
-                with { Shortcut = "video-detect-crop", Requirement = PlayerMenuRequirement.CropDetection,
+            Item("video-detect-crop", "开/关 去黑边", "", "script-message-to", MpvAnalysis.ScriptName, "crop")
+                with { Requirement = PlayerMenuRequirement.CropDetection,
                     RequireProperties = [MpvAnalysis.ReadyProperty, MpvAnalysis.CropProperty] },
-            Item("切换 视频轨", "视频轨:${vid}", "cycle", "vid") with { Shortcut = "video-next" },
+            Change("video-next", "切换 视频轨", "视频轨", "cycle", "vid"),
             Group("切换 解码方式",
-                Pick("软解", "解码方式:${hwdec}", "hwdec", "no", "set", "hwdec", "no"),
-                Pick("自动选择硬解加速模式", "解码方式:${hwdec}", "hwdec", "auto-safe", "set", "hwdec", "auto-safe"),
-                Pick("自动选择 copy 硬解模式", "解码方式:${hwdec}", "hwdec", "auto-copy-safe", "set", "hwdec", "auto-copy-safe"),
+                Decoder("软解", "no"),
+                Decoder("自动选择硬解加速模式", "auto-safe"),
+                Decoder("自动选择 copy 硬解模式", "auto-copy-safe"),
                 Rule,
-                Pick("nvdec 硬解", "解码方式:${hwdec}", "hwdec", "nvdec", "set", "hwdec", "nvdec"),
-                Pick("d3d11va 硬解", "解码方式:${hwdec}", "hwdec", "d3d11va", "set", "hwdec", "d3d11va"),
-                Pick("nvdec-copy 硬解", "解码方式:${hwdec}", "hwdec", "nvdec-copy", "set", "hwdec", "nvdec-copy"),
-                Pick("d3d11va-copy 硬解", "解码方式:${hwdec}", "hwdec", "d3d11va-copy", "set", "hwdec", "d3d11va-copy"),
-                Pick("d3d12va-copy 硬解", "解码方式:${hwdec}", "hwdec", "d3d12va-copy", "set", "hwdec", "d3d12va-copy")),
+                Decoder("nvdec 硬解", "nvdec"),
+                Decoder("d3d11va 硬解", "d3d11va"),
+                Decoder("nvdec-copy 硬解", "nvdec-copy"),
+                Decoder("d3d11va-copy 硬解", "d3d11va-copy"),
+                Decoder("d3d12va-copy 硬解", "d3d12va-copy")),
             Group("插值 / 抖动补偿",
-                Steps("开启（同时使用显示同步）", "插值已开启，使用显示同步",
+                Steps("video-interpolation", "开启（同时使用显示同步）", "插值已开启，使用显示同步",
                     ["set", "video-sync", "display-resample"], ["set", "interpolation", "yes"])
                     with { State = new("interpolation", PlayerMenuMatch.Bool, Radio: true) },
-                Pick("关闭", "插值已关闭", "interpolation", "no", "set", "interpolation", "no")),
-            Flag("开/关 flip 模式", "D3D11 flip 模式:${d3d11-flip}", "d3d11-flip", "cycle", "d3d11-flip")
-                with { Shortcut = "video-flip", Requirement = PlayerMenuRequirement.D3D11 },
-            Flag("开/关 反交错", "去交错:${deinterlace}", "deinterlace", "cycle", "deinterlace"),
+                Pick("关闭", "插值已关闭", "interpolation", "no") with { Shortcut = "video-interpolation-off" }),
+            Flag("video-flip", "开/关 flip 模式", "D3D11 flip 模式", "d3d11-flip")
+                with { Requirement = PlayerMenuRequirement.D3D11 },
+            Flag("video-deinterlace", "开/关 反交错", "去交错", "deinterlace"),
             Group("切换 帧同步模式",
-                Pick("audio", "帧同步模式:${video-sync}", "video-sync", "audio", "set", "video-sync", "audio"),
-                Pick("display-resample", "帧同步模式:${video-sync}", "video-sync", "display-resample",
-                    "set", "video-sync", "display-resample"),
-                Pick("display-tempo", "帧同步模式:${video-sync}", "video-sync", "display-tempo", "set", "video-sync", "display-tempo"),
-                Pick("display-vdrop", "帧同步模式:${video-sync}", "video-sync", "display-vdrop", "set", "video-sync", "display-vdrop"),
-                Pick("display-resample-vdrop", "帧同步模式:${video-sync}", "video-sync", "display-resample-vdrop",
-                    "set", "video-sync", "display-resample-vdrop"),
-                Item("循环切换", "帧同步模式:${video-sync}", "cycle-values", "video-sync",
-                    "display-resample", "display-tempo", "audio", "display-vdrop", "display-resample-vdrop")
-                    with { Shortcut = "video-sync-cycle" })),
+                Sync("audio"),
+                Sync("display-resample"),
+                Sync("display-tempo"),
+                Sync("display-vdrop"),
+                Sync("display-resample-vdrop"),
+                Change("video-sync-cycle", "循环切换", "帧同步模式", "cycle-values", "video-sync",
+                    "display-resample", "display-tempo", "audio", "display-vdrop", "display-resample-vdrop"))),
 
         Group("视频滤镜",
-            Item("清空", "清空视频滤镜", "vf", "clr", ""),
+            Item("vf-clear", "清空", "清空视频滤镜", "vf", "clr", ""),
             Rule,
-            Item("开/关 去色块滤镜", "视频滤镜:${vf}", "vf", "toggle", "deblock=filter=weak:block=4"),
-            Item("开/关 动态范围限制", "视频滤镜:${vf}", "vf", "toggle", "format=colorlevels=limited"),
-            Item("开/关 垂直翻转", "视频滤镜:${vf}", "vf", "toggle", "vflip"),
-            Item("开/关 水平翻转", "视频滤镜:${vf}", "vf", "toggle", "hflip"),
-            Item("开/关 旋转 180", "视频滤镜:${vf}", "vf", "toggle", "rotate=angle=180*PI/180"),
-            Item("开/关 伽马修正 2.2", "视频滤镜:${vf}", "vf", "toggle", "format:gamma=gamma2.2"),
-            Item("开/关 强制帧数 59.94", "视频滤镜:${vf}", "vf", "toggle", "fps=fps=60/1.001"),
-            Item("开/关 填充 16:9 的黑边并居中", "视频滤镜:${vf}", "vf", "toggle", "pad=aspect=16/9:x=-1:y=-1"),
-            Item("开/关 色温修正 6500", "视频滤镜:${vf}", "vf", "toggle", "colortemperature=temperature=6500")),
+            Filter("vf-deblock", "去色块滤镜", "deblock=filter=weak:block=4"),
+            Filter("vf-range-limit", "动态范围限制", "format=colorlevels=limited"),
+            Filter("vf-flip-vertical", "垂直翻转", "vflip"),
+            Filter("vf-flip-horizontal", "水平翻转", "hflip"),
+            Filter("vf-rotate-180", "旋转 180", "rotate=angle=180*PI/180"),
+            Filter("vf-gamma", "伽马修正 2.2", "format:gamma=gamma2.2"),
+            Filter("vf-fps", "强制帧数 59.94", "fps=fps=60/1.001"),
+            Filter("vf-pad", "填充 16:9 的黑边并居中", "pad=aspect=16/9:x=-1:y=-1"),
+            Filter("vf-temperature", "色温修正 6500", "colortemperature=temperature=6500")),
 
         Group("截屏",
             // The three differ in what ends up in the file, and that is the only thing worth putting on the
@@ -268,131 +244,108 @@ public static class PlayerMenuCatalog
             // not read the manual. 「带着色器」 matters here more than in most players — this client's whole
             // 画质档位 scheme is shaders, so 「what the chain did to this frame」 is a real question, and only
             // the first row answers it.
-            Item("截图 — 当前尺寸（含字幕和着色器）", "截图已保存到 ${screenshot-directory}", "screenshot", "scaled+subtitles")
-                with { Shortcut = "screenshot" },
-            Item("截图 — 原始尺寸（不带字幕）", "截图已保存到 ${screenshot-directory}", "screenshot", "video")
-                with { Shortcut = "screenshot-original" },
-            Item("截图 — 整个播放窗口（含控件）", "截图已保存到 ${screenshot-directory}", "screenshot", "window")
-                with { Shortcut = "screenshot-window" },
-            Item("截图 — 原始尺寸（含字幕）", "截图已保存到 ${screenshot-directory}", "screenshot", "subtitles")
-                with { Shortcut = "screenshot-subtitles" },
+            Capture("screenshot", "截图 — 当前尺寸（含字幕和着色器）", "scaled+subtitles"),
+            Capture("screenshot-original", "截图 — 原始尺寸（不带字幕）", "video"),
+            Capture("screenshot-window", "截图 — 整个播放窗口（含控件）", "window"),
+            Capture("screenshot-subtitles", "截图 — 原始尺寸（含字幕）", "subtitles"),
             Rule,
-            Item("开/关 逐帧截图（原始尺寸，含字幕）", "已切换逐帧截图；再次执行停止，目录:${screenshot-directory}",
-                "screenshot", "subtitles+each-frame") with { Shortcut = "screenshot-each-frame-subtitles" },
-            Item("开/关 逐帧截图（原始尺寸，不含字幕）", "已切换逐帧截图；再次执行停止，目录:${screenshot-directory}",
-                "screenshot", "video+each-frame") with { Shortcut = "screenshot-each-frame-video" },
-            Item("开/关 逐帧截图（整个播放窗口）", "已切换逐帧截图；再次执行停止，目录:${screenshot-directory}",
-                "screenshot", "window+each-frame") with { Shortcut = "screenshot-each-frame-window" }),
+            EachFrame("开/关 逐帧截图（原始尺寸，含字幕）", "subtitles"),
+            EachFrame("开/关 逐帧截图（原始尺寸，不含字幕）", "video"),
+            EachFrame("开/关 逐帧截图（整个播放窗口）", "window")),
 
         Group("音频",
-            Item("切换 音频轨", "音频轨:${aid}", "cycle", "aid") with { Shortcut = "audio-next" },
-            Flag("切换 静音", "静音:${mute}", "mute", "cycle", "mute") with { Shortcut = "toggle-mute" },
-            Item("延迟 -0.1", "音频延迟:${audio-delay}", "add", "audio-delay", "-0.1") with { Shortcut = "audio-delay-decrease" },
-            Item("延迟 +0.1", "音频延迟:${audio-delay}", "add", "audio-delay", "0.1") with { Shortcut = "audio-delay-increase" },
-            Item("延迟 重置", "音频延迟:${audio-delay}", "set", "audio-delay", "0") with { Shortcut = "audio-delay-reset" },
+            Change("audio-next", "切换 音频轨", "音频轨", "cycle", "aid"),
+            Flag("toggle-mute", "切换 静音", "静音", "mute"),
+            Change("audio-delay-decrease", "延迟 -0.1", "音频延迟", "add", "audio-delay", "-0.1"),
+            Change("audio-delay-increase", "延迟 +0.1", "音频延迟", "add", "audio-delay", "0.1"),
+            Change("audio-delay-reset", "延迟 重置", "音频延迟", "set", "audio-delay", "0"),
             Rule,
             Group("音频通道输出方式",
-                Pick("7.1 声道输出", "音频通道输出方式:${audio-channels}", "audio-channels", "7.1",
-                    "set", "audio-channels", "7.1"),
-                Pick("5.1 声道输出", "音频通道输出方式:${audio-channels}", "audio-channels", "5.1",
-                    "set", "audio-channels", "5.1"),
-                Pick("双通道输出", "音频通道输出方式:${audio-channels}", "audio-channels", "stereo",
-                    "set", "audio-channels", "stereo"),
-                Pick("自动选择以上输出方式", "音频通道输出方式:${audio-channels}", "audio-channels", "7.1,5.1,stereo",
-                    "set", "audio-channels", "7.1,5.1,stereo"),
-                Item("循环切换", "音频通道输出方式:${audio-channels}",
+                Channels("7.1 声道输出", "7.1"),
+                Channels("5.1 声道输出", "5.1"),
+                Channels("双通道输出", "stereo"),
+                Channels("自动选择以上输出方式", "7.1,5.1,stereo"),
+                Change("audio-channels-cycle", "循环切换", "音频通道输出方式",
                     "cycle-values", "audio-channels", "7.1,5.1,stereo", "7.1", "5.1", "stereo", "auto-safe", "auto")),
             // 音量均衡. The two filter strings are MpvOutputOptions', not this file's: 设置 → 音频输出 →
             // 音量均衡 sends the same two at launch, and a menu row that meant something slightly different
             // from the settings row of the same name is the 「界面在骗人」 shape all over again. This row is
             // still worth having — it is the only way to hear the three side by side within one film — but it
             // does not persist, because every playback is a fresh mpv under --no-config.
-            Item("切换 音量均衡", "音量均衡:${af}",
+            Change("audio-normalization", "切换 音量均衡", "音量均衡",
                 "cycle-values", "af",
                 MpvOutputOptions.DynAudNorm,
                 MpvOutputOptions.LoudNorm,
                 ""),
-            Item("清空 af 滤镜", "清空音频滤镜", "af", "clr", ""),
-            Flag("开/关 下混归一化", "5.1 下混归一化:${audio-normalize-downmix}", "audio-normalize-downmix",
-                "cycle", "audio-normalize-downmix"),
+            Item("audio-clear-filters", "清空 af 滤镜", "清空音频滤镜", "af", "clr", ""),
+            Flag("audio-downmix", "开/关 下混归一化", "5.1 下混归一化", "audio-normalize-downmix"),
             Rule,
-            Flag("切换 音频独占模式", "音频独占模式:${audio-exclusive}", "audio-exclusive", "cycle", "audio-exclusive"),
-            Flag("开/关 精确跳转时丢帧", "精确跳转时丢帧:${hr-seek-framedrop}", "hr-seek-framedrop", "cycle", "hr-seek-framedrop")
-                with { Shortcut = "audio-hr-seek-drop", Requirement = PlayerMenuRequirement.Video }),
+            Flag("audio-exclusive", "切换 音频独占模式", "音频独占模式", "audio-exclusive"),
+            Flag("audio-hr-seek-drop", "开/关 精确跳转时丢帧", "精确跳转时丢帧", "hr-seek-framedrop")
+                with { Requirement = PlayerMenuRequirement.Video }),
 
         Group("字幕",
-            Item("切换 字幕轨", "字幕轨:${sid}", "cycle", "sid") with { Shortcut = "subtitle-next" },
-            Item("切换 次字幕", "次字幕轨:${secondary-sid}", "cycle", "secondary-sid") with { Shortcut = "secondary-subtitle-next" },
-            Flag("切换 字幕可见性", "字幕可见性:${sub-visibility}", "sub-visibility", "cycle", "sub-visibility")
-                with { Shortcut = "toggle-subtitle" },
-            Flag("切换 次字幕可见性", "次字幕可见性:${secondary-sub-visibility}", "secondary-sub-visibility", "cycle", "secondary-sub-visibility")
-                with { Shortcut = "secondary-subtitle-toggle", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("切换 默认字体", "字幕字体:${sub-font}", "cycle-values", "sub-font", "sans-serif", "Microsoft YaHei", "SimSun")
-                with { Shortcut = "subtitle-font", Requirement = PlayerMenuRequirement.TextSubtitle },
+            Change("subtitle-next", "切换 字幕轨", "字幕轨", "cycle", "sid"),
+            Change("secondary-subtitle-next", "切换 次字幕", "次字幕轨", "cycle", "secondary-sid"),
+            Flag("toggle-subtitle", "切换 字幕可见性", "字幕可见性", "sub-visibility"),
+            Flag("secondary-subtitle-toggle", "切换 次字幕可见性", "次字幕可见性", "secondary-sub-visibility")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("subtitle-font", "切换 默认字体", "字幕字体", "cycle-values", "sub-font", "sans-serif", "Microsoft YaHei", "SimSun")
+                with { Requirement = PlayerMenuRequirement.TextSubtitle },
             Rule,
-            Item("次字幕上移", "次字幕位置:${secondary-sub-pos}", "add", "secondary-sub-pos", "-1")
-                with { Shortcut = "secondary-subtitle-position-up", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("次字幕下移", "次字幕位置:${secondary-sub-pos}", "add", "secondary-sub-pos", "1")
-                with { Shortcut = "secondary-subtitle-position-down", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("字幕延迟 -0.1", "字幕延迟:${sub-delay}", "add", "sub-delay", "-0.1") with { Shortcut = "subtitle-delay-decrease" },
-            Item("字幕延迟 +0.1", "字幕延迟:${sub-delay}", "add", "sub-delay", "0.1") with { Shortcut = "subtitle-delay-increase" },
-            Item("次字幕延迟 -0.1", "次字幕延迟:${secondary-sub-delay}", "add", "secondary-sub-delay", "-0.1")
-                with { Shortcut = "secondary-subtitle-delay-decrease", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("次字幕延迟 +0.1", "次字幕延迟:${secondary-sub-delay}", "add", "secondary-sub-delay", "0.1")
-                with { Shortcut = "secondary-subtitle-delay-increase", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("次字幕延迟归零", "次字幕延迟:${secondary-sub-delay}", "set", "secondary-sub-delay", "0")
-                with { Shortcut = "secondary-subtitle-delay-reset", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-            Item("字幕上移", "字幕上移:${sub-pos}", "add", "sub-pos", "-1") with { Shortcut = "subtitle-position-up" },
-            Item("字幕下移", "字幕下移:${sub-pos}", "add", "sub-pos", "1") with { Shortcut = "subtitle-position-down" },
-            Item("字号 -0.1", "字幕缩小:${sub-scale}", "add", "sub-scale", "-0.1") with { Shortcut = "subtitle-scale-down" },
-            Item("字号 +0.1", "字幕放大:${sub-scale}", "add", "sub-scale", "0.1") with { Shortcut = "subtitle-scale-up" },
+            Change("secondary-subtitle-position-up", "次字幕上移", "次字幕位置", "add", "secondary-sub-pos", "-1")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("secondary-subtitle-position-down", "次字幕下移", "次字幕位置", "add", "secondary-sub-pos", "1")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("subtitle-delay-decrease", "字幕延迟 -0.1", "字幕延迟", "add", "sub-delay", "-0.1"),
+            Change("subtitle-delay-increase", "字幕延迟 +0.1", "字幕延迟", "add", "sub-delay", "0.1"),
+            Change("secondary-subtitle-delay-decrease", "次字幕延迟 -0.1", "次字幕延迟", "add", "secondary-sub-delay", "-0.1")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("secondary-subtitle-delay-increase", "次字幕延迟 +0.1", "次字幕延迟", "add", "secondary-sub-delay", "0.1")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("secondary-subtitle-delay-reset", "次字幕延迟归零", "次字幕延迟", "set", "secondary-sub-delay", "0")
+                with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+            Change("subtitle-position-up", "字幕上移", "字幕上移", "add", "sub-pos", "-1"),
+            Change("subtitle-position-down", "字幕下移", "字幕下移", "add", "sub-pos", "1"),
+            Change("subtitle-scale-down", "字号 -0.1", "字幕缩小", "add", "sub-scale", "-0.1"),
+            Change("subtitle-scale-up", "字号 +0.1", "字幕放大", "add", "sub-scale", "0.1"),
             Rule,
-            Item("跳转上一条字幕", "上一条字幕", "sub-seek", "-1") with { Shortcut = "subtitle-seek-previous" },
-            Item("跳转下一条字幕", "下一条字幕", "sub-seek", "1") with { Shortcut = "subtitle-seek-next" },
+            Item("subtitle-seek-previous", "跳转上一条字幕", "上一条字幕", "sub-seek", "-1"),
+            Item("subtitle-seek-next", "跳转下一条字幕", "下一条字幕", "sub-seek", "1"),
             Rule,
             Group("兼容性",
-                Item("切换 次字幕样式覆盖", "次字幕样式覆盖:${secondary-sub-ass-override}", "cycle", "secondary-sub-ass-override")
-                    with { Shortcut = "subtitle-secondary-style", Requirement = PlayerMenuRequirement.SecondarySubtitle },
-                Item("切换 字幕混合视频帧", "字幕混合视频帧:${blend-subtitles}", "cycle", "blend-subtitles")
-                    with { Shortcut = "subtitle-blend", Requirement = PlayerMenuRequirement.Video },
-                Item("切换 字幕颜色转换方式", "字幕颜色转换方式:${sub-ass-vsfilter-color-compat}", "cycle", "sub-ass-vsfilter-color-compat")
-                    with { Shortcut = "subtitle-color-compat", Requirement = PlayerMenuRequirement.AssSubtitle },
-                Item("切换 使用视频信息", "字幕使用视频信息:${sub-ass-use-video-data}", "cycle", "sub-ass-use-video-data")
-                    with { Shortcut = "subtitle-video-data", Requirement = PlayerMenuRequirement.AssSubtitle },
-                Flag("切换 bidi 双向检测兼容性", "bidi 双向检测兼容性:${sub-vsfilter-bidi-compat}", "sub-vsfilter-bidi-compat",
-                    "cycle", "sub-vsfilter-bidi-compat") with { Shortcut = "subtitle-bidi", Requirement = PlayerMenuRequirement.TextSubtitle },
-                Item("切换 ass 字幕阴影边框缩放", "ASS 阴影边框缩放:${sub-ass-style-overrides}", "cycle-values", "sub-ass-style-overrides",
+                Change("subtitle-secondary-style", "切换 次字幕样式覆盖", "次字幕样式覆盖", "cycle", "secondary-sub-ass-override")
+                    with { Requirement = PlayerMenuRequirement.SecondarySubtitle },
+                Change("subtitle-blend", "切换 字幕混合视频帧", "字幕混合视频帧", "cycle", "blend-subtitles")
+                    with { Requirement = PlayerMenuRequirement.Video },
+                Change("subtitle-color-compat", "切换 字幕颜色转换方式", "字幕颜色转换方式", "cycle", "sub-ass-vsfilter-color-compat")
+                    with { Requirement = PlayerMenuRequirement.AssSubtitle },
+                Change("subtitle-video-data", "切换 使用视频信息", "字幕使用视频信息", "cycle", "sub-ass-use-video-data")
+                    with { Requirement = PlayerMenuRequirement.AssSubtitle },
+                Flag("subtitle-bidi", "切换 bidi 双向检测兼容性", "bidi 双向检测兼容性", "sub-vsfilter-bidi-compat")
+                    with { Requirement = PlayerMenuRequirement.TextSubtitle },
+                Change("subtitle-border-scale", "切换 ass 字幕阴影边框缩放", "ASS 阴影边框缩放", "cycle-values", "sub-ass-style-overrides",
                     "ScaledBorderAndShadow=no", "ScaledBorderAndShadow=yes")
-                    with { Shortcut = "subtitle-border-scale", Requirement = PlayerMenuRequirement.AssSubtitle },
-                Item("切换 渲染样式", "字幕渲染样式:${sub-ass-override}", "cycle", "sub-ass-override")
-                    with { Shortcut = "subtitle-render-style" },
-                Flag("切换 字幕时序修复", "字幕时序修复:${sub-fix-timing}", "sub-fix-timing", "cycle", "sub-fix-timing")
-                    with { Shortcut = "subtitle-timing-fix" },
-                Flag("切换 ass 字幕输出到黑边", "ass 字幕输出黑边:${sub-ass-force-margins}", "sub-ass-force-margins",
-                    "cycle", "sub-ass-force-margins") with { Shortcut = "subtitle-ass-margins" },
-                Flag("切换 srt 字幕输出到黑边", "srt 字幕输出黑边:${sub-use-margins}", "sub-use-margins",
-                    "cycle", "sub-use-margins") with { Shortcut = "subtitle-srt-margins" },
+                    with { Requirement = PlayerMenuRequirement.AssSubtitle },
+                Change("subtitle-render-style", "切换 渲染样式", "字幕渲染样式", "cycle", "sub-ass-override"),
+                Flag("subtitle-timing-fix", "切换 字幕时序修复", "字幕时序修复", "sub-fix-timing"),
+                Flag("subtitle-ass-margins", "切换 ass 字幕输出到黑边", "ass 字幕输出黑边", "sub-ass-force-margins"),
+                Flag("subtitle-srt-margins", "切换 srt 字幕输出到黑边", "srt 字幕输出黑边", "sub-use-margins"),
                 // PGS/VobSub 是位图，mpv 没有 sub-ass-force-margins / sub-use-margins 那样的图形字幕黑边开关；
                 // 唯一的内置手段是 stretch-image-subs-to-screen（图形字幕画布铺到整屏、落进黑边，代价是被拉伸）。
-                Flag("切换 pgs 字幕输出到黑边", "pgs 字幕输出黑边:${stretch-image-subs-to-screen}",
-                    "stretch-image-subs-to-screen", "cycle", "stretch-image-subs-to-screen")
-                    with { Shortcut = "subtitle-pgs-margins" },
-                Flag("切换 pgs 字幕灰度转换", "pgs 字幕灰度:${sub-gray}", "sub-gray", "cycle", "sub-gray")
-                    with { Shortcut = "subtitle-pgs-gray" },
-                Item("重载当前字幕", "重载当前字幕", "sub-reload")
-                    with { Shortcut = "subtitle-reload" }),
-            Steps("恢复初始", "重置字幕状态",
+                Flag("subtitle-pgs-margins", "切换 pgs 字幕输出到黑边", "pgs 字幕输出黑边", "stretch-image-subs-to-screen"),
+                Flag("subtitle-pgs-gray", "切换 pgs 字幕灰度转换", "pgs 字幕灰度", "sub-gray"),
+                Item("subtitle-reload", "重载当前字幕", "重载当前字幕", "sub-reload")),
+            Steps("subtitle-reset", "恢复初始", "重置字幕状态",
                 ["set", "sub-pos", "100"],
                 ["set", "sub-scale", "1.0"],
                 ["set", "sub-delay", "0"],
                 ["set", "secondary-sub-pos", "0"],
-                ["set", "secondary-sub-delay", "0"]) with { Shortcut = "subtitle-reset" }),
+                ["set", "secondary-sub-delay", "0"])),
 
         Group("片段循环",
-            Item("设定/清除 片段循环", "片段循环:${ab-loop-a} - ${ab-loop-b}", "ab-loop")
-                with { Shortcut = "toggle-ab-loop" },
-            Toggle("开/关 循环播放", "循环播放:${loop-file}", "loop-file", "inf", "cycle-values", "loop-file", "inf", "no")
-                with { Shortcut = "toggle-loop" })
+            Item("toggle-ab-loop", "设定/清除 片段循环", "片段循环:${ab-loop-a} - ${ab-loop-b}", "ab-loop"),
+            Toggle("toggle-loop", "开/关 循环播放", "循环播放", "loop-file", "inf"))
     ]);
 
     private static IReadOnlyList<PlayerMenuNode> Describe(IReadOnlyList<PlayerMenuNode> nodes,
@@ -414,8 +367,7 @@ public static class PlayerMenuCatalog
                 return node with { Requirement = requirement, Children = Describe(node.Children, requirement) };
             }
             if (node.Kind != PlayerMenuKind.Command) return node;
-            var shortcut = node.Shortcut ?? NativeMenuShortcuts.ActionFor(node.Commands);
-            requirement |= shortcut switch
+            requirement |= node.Shortcut switch
             {
                 "chapter-previous" or "chapter-next" => PlayerMenuRequirement.Chapters,
                 "screenshot-each-frame-subtitles" or "screenshot-each-frame-video" or "screenshot-each-frame-window"
@@ -433,7 +385,7 @@ public static class PlayerMenuCatalog
                     ? new[] { command[1] }
                     : command.Count > 0 && command[0] is "vf" or "af" ? new[] { command[0] } : []))
                 .Where(property => property != "chapter").Distinct(StringComparer.Ordinal).ToArray();
-            return node with { Shortcut = shortcut, Requirement = requirement, RequireProperties = properties };
+            return node with { Requirement = requirement, RequireProperties = properties };
         }).ToArray();
     }
 
@@ -519,34 +471,79 @@ public static class PlayerMenuCatalog
     /// </summary>
     private static PlayerMenuNode Rule => new(PlayerMenuKind.Separator, string.Empty, [], string.Empty, []);
 
-    private static PlayerMenuNode Item(string label, string notice, params string[] command) =>
-        new(PlayerMenuKind.Command, label, [command], notice, []);
+    private static PlayerMenuNode Item(string shortcut, string label, string notice, params string[] command) =>
+        Steps(shortcut, label, notice, command);
+
+    private static PlayerMenuNode Change(string shortcut, string label, string caption, string verb, string property,
+        params string[] values) =>
+        Item(shortcut, label, caption + ":${" + property + "}", [verb, property, .. values]);
+
+    private static PlayerMenuNode Steps(string shortcut, string label, string notice, params string[][] commands) =>
+        new(PlayerMenuKind.Command, label, commands, notice, []) { Shortcut = shortcut };
 
     /// <summary>A radio choice: ticked when <paramref name="property"/> reads back exactly <paramref name="value"/>.</summary>
-    private static PlayerMenuNode Pick(string label, string notice, string property, string value, params string[] command) =>
-        Item(label, notice, command) with { State = new PlayerMenuState(property, PlayerMenuMatch.Equals, value, Radio: true) };
-
-    /// <summary>A 宽高比 radio choice: ticked when video-aspect-override matches the ratio（「no」＝关）.</summary>
-    private static PlayerMenuNode Aspect(string label, string notice, string value, params string[] command) =>
-        Item(label, notice, command) with
+    private static PlayerMenuNode Pick(string label, string notice, string property, string value,
+        PlayerMenuMatch match = PlayerMenuMatch.Equals) =>
+        new(PlayerMenuKind.Command, label, [["set", property, value]], notice, [])
         {
-            State = new PlayerMenuState("video-aspect-override", PlayerMenuMatch.Ratio, value, Radio: true)
+            State = new PlayerMenuState(property, match, value, Radio: true)
         };
 
+    /// <summary>A 宽高比 radio choice: ticked when video-aspect-override matches the ratio（「no」＝关）.</summary>
+    private static PlayerMenuNode Aspect(string label, string value) =>
+        Pick(label, "宽高比:${video-aspect-override}", "video-aspect-override", value, PlayerMenuMatch.Ratio);
+
+    private static PlayerMenuNode Decoder(string label, string value) => Pick(label, "解码方式:${hwdec}", "hwdec", value);
+
+    private static PlayerMenuNode Sync(string value) => Pick(value, "帧同步模式:${video-sync}", "video-sync", value);
+
+    private static PlayerMenuNode Channels(string label, string value) =>
+        Pick(label, "音频通道输出方式:${audio-channels}", "audio-channels", value);
+
     /// <summary>An on/off row: ticked when <paramref name="property"/> reads truthy（mpv 的 flag 回 「yes」）.</summary>
-    private static PlayerMenuNode Flag(string label, string notice, string property, params string[] command) =>
-        Item(label, notice, command) with { State = new PlayerMenuState(property, PlayerMenuMatch.Bool) };
+    private static PlayerMenuNode Flag(string shortcut, string label, string caption, string property) =>
+        Change(shortcut, label, caption, "cycle", property) with { State = new(property, PlayerMenuMatch.Bool) };
 
     /// <summary>An on/off row whose 「on」 is a positive number（裁切填充 panscan 0↔1）.</summary>
-    private static PlayerMenuNode Filled(string label, string notice, string property, params string[] command) =>
-        Item(label, notice, command) with { State = new PlayerMenuState(property, PlayerMenuMatch.Positive) };
+    private static PlayerMenuNode Filled(string shortcut, string label, string caption, string property) =>
+        Change(shortcut, label, caption, "cycle-values", property, "0.0", "1.0") with
+        {
+            State = new(property, PlayerMenuMatch.Positive)
+        };
 
     /// <summary>An on/off row whose 「on」 is one named value（loop-file 的 inf↔no）—— toggle, not radio.</summary>
-    private static PlayerMenuNode Toggle(string label, string notice, string property, string on, params string[] command) =>
-        Item(label, notice, command) with { State = new PlayerMenuState(property, PlayerMenuMatch.Equals, on) };
+    private static PlayerMenuNode Toggle(string shortcut, string label, string caption, string property, string on) =>
+        Change(shortcut, label, caption, "cycle-values", property, on, "no") with
+        {
+            State = new(property, PlayerMenuMatch.Equals, on)
+        };
 
-    private static PlayerMenuNode Steps(string label, string notice, params string[][] commands) =>
-        new(PlayerMenuKind.Command, label, commands, notice, []);
+    private static PlayerMenuNode Filter(string shortcut, string label, string filter) =>
+        Item(shortcut, "开/关 " + label, "视频滤镜:${vf}", "vf", "toggle", filter);
+
+    private static PlayerMenuNode Capture(string shortcut, string label, string mode) =>
+        Item(shortcut, label, "截图已保存到 ${screenshot-directory}", "screenshot", mode);
+
+    private static PlayerMenuNode EachFrame(string label, string mode) =>
+        Item("screenshot-each-frame-" + mode, label, "已切换逐帧截图；再次执行停止，目录:${screenshot-directory}",
+            "screenshot", mode + "+each-frame");
+
+    private static PlayerMenuNode ColorControls()
+    {
+        (string Property, string Label)[] colors =
+        [
+            ("contrast", "对比度"), ("brightness", "明度"), ("gamma", "伽马"), ("saturation", "饱和度"), ("hue", "色相")
+        ];
+        var rows = new List<PlayerMenuNode>();
+        foreach (var (property, label) in colors)
+        {
+            rows.Add(Change(property + "-decrease", label + " -1", label, "add", property, "-1"));
+            rows.Add(Change(property + "-increase", label + " +1", label, "add", property, "1"));
+        }
+        rows.Add(Rule);
+        rows.Add(Steps("color-reset", "重置", "重置调色", [.. colors.Select(color => new[] { "set", color.Property, "0" })]));
+        return Group("调色", [.. rows]);
+    }
 
     private static PlayerMenuNode Group(string label, params PlayerMenuNode[] children) =>
         new(PlayerMenuKind.Group, label, [], string.Empty, children);

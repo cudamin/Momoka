@@ -110,6 +110,31 @@ internal static partial class ShortcutTests
             Assert.Equal("画面位置：${video-pan-x} / ${video-pan-y}", AdditionalShortcuts.Plan("video-pan-reset")!.Notice);
             Assert.Equal("片段循环：${ab-loop-a} - ${ab-loop-b}", AdditionalShortcuts.Plan("clear-ab-loop")!.Notice);
         });
+        Test("播放菜单的快捷键区分方向、输出模式和滤镜，单选项只写自己的勾选值", () =>
+        {
+            var bound = PlayerMenuCatalog.Commands.Where(node => node.Shortcut != null)
+                .ToDictionary(node => node.Shortcut!, StringComparer.Ordinal);
+            Assert.Equal(116, bound.Count);
+            foreach (var row in PlayerMenuCatalog.Commands.Where(node => node.Shortcut == null))
+            {
+                Assert.True(row.State is { Radio: true }, row.Label);
+                Assert.Equal($"set|{row.State!.Property}|{row.State.Value}", string.Join('|', row.Commands.Single()), row.Label);
+            }
+            foreach (var property in new[] { "contrast", "brightness", "gamma", "saturation", "hue" })
+            {
+                Assert.Equal($"add|{property}|-1", Command(property + "-decrease"));
+                Assert.Equal($"add|{property}|1", Command(property + "-increase"));
+            }
+            Assert.Equal("cycle-values|video-rotate|0|270|180|90", Command("video-rotate-left"));
+            Assert.Equal("cycle-values|video-rotate|0|90|180|270", Command("video-rotate-right"));
+            Assert.Equal("vf|toggle|vflip", Command("vf-flip-vertical"));
+            Assert.Equal("vf|toggle|hflip", Command("vf-flip-horizontal"));
+            Assert.Equal("set|interpolation|no", Command("video-interpolation-off"));
+            Assert.Equal("auto", bound["hdr-output"].Commands.Single(command => command[1] == "target-trc")[2]);
+            Assert.Equal("bt.1886", bound["hdr-sdr"].Commands.Single(command => command[1] == "target-trc")[2]);
+
+            string Command(string id) => string.Join('|', bound[id].Commands.Single());
+        });
         Test("扩展播放菜单：新增属性跟随换片复位而轨道选择不混入默认属性", () =>
         {
             foreach (var name in new[] { "sigmoid-upscaling", "d3d11-flip",
