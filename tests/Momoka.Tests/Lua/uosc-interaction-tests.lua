@@ -394,6 +394,7 @@ do
 				-- （牧神记 S01E113：0 与 16:01 两章同名）会逐段套色，时间轴从头蓝到尾。
 				require_equal(#ranges({{time = 0, lowercase_title = '片头'}, {time = 961, lowercase_title = '片头'}}), 0)
 				require_equal(#ranges({{time = 0, lowercase_title = '片头'}, {time = 601, lowercase_title = '正片'}}), 0)
+				require_equal(#ranges({{time = 0, lowercase_title = '片头'}, {time = 600.5, lowercase_title = '正片'}}), 0)
 				-- 恰好十分钟仍算片头：门槛是「大于」。
 				local kept = ranges({{time = 0, lowercase_title = '片头'}, {time = 600, lowercase_title = '正片'}})
 				require_equal(#kept, 1)
