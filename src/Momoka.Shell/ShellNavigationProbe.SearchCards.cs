@@ -30,8 +30,7 @@ internal sealed partial class ShellNavigationProbe
         };
         using var fixture = CreateFixture(server);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var panel = new MoviePilotSearchPanel { Margin = new Thickness(24) };
         var resourceView = new MoviePilotResourceBrowser { Margin = new Thickness(24) };
         var browser = new MoviePilotResourceBrowserViewModel();

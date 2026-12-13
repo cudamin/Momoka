@@ -20,8 +20,7 @@ internal sealed partial class ShellNavigationProbe
                 var transport = new MediaCardsProbeServer { Fault = fault };
                 using var fixture = CreateFixture(transport);
                 await fixture.SelectAsync();
-                await ConnectMoviePilotAsync(fixture);
-                var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+                var service = await ConnectMoviePilotAsync(fixture);
                 var subject = new EmbyItem
                 {
                     Id = "cards-series",

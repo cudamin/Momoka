@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var transport = new MediaManagementProbeServer();
         using var fixture = CreateFixture(transport);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>
         {
@@ -192,8 +191,7 @@ internal sealed partial class ShellNavigationProbe
         var transport = new MediaManagementProbeServer();
         using var fixture = CreateFixture(transport);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>
         {

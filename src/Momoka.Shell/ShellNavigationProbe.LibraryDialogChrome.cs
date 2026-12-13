@@ -170,8 +170,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture(new MoviePilotStorageProbeServer());
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var metadata = MetadataDialog(MetadataSample());
         var transfer = new MoviePilotReorganizeDialog(service,
             new(item.Name, MoviePilotTransferRequest.TypeMovie, "123", null, "", []));

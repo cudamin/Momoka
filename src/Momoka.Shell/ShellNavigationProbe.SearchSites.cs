@@ -45,12 +45,7 @@ internal sealed partial class ShellNavigationProbe
         var server = new SearchProbeServer();
         using var fixture = CreateFixture(server);
         await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        var service = await ConnectMoviePilotAsync(fixture);
         var view = new MoviePilotVersionsView();
         var precise = new MoviePilotResourcePanel();
         _root.Children.Add(view);
@@ -149,12 +144,7 @@ internal sealed partial class ShellNavigationProbe
         server.Poster = await FixtureImageAsync();
         using var fixture = CreateFixture(server);
         await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         fixture.Transport.Reply = (request, _) => Task.FromResult(
             request.RequestUri!.AbsolutePath.Contains("/Episodes", StringComparison.Ordinal)

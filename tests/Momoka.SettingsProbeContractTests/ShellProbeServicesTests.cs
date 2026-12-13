@@ -15,6 +15,30 @@ internal static class ShellProbeServicesTests
     internal static void Register(Assembly shell, string root)
     {
         var fixtureType = shell.GetType("Momoka.Shell.ShellNavigationProbe+Fixture", throwOnError: true)!;
+        Test("离线 MoviePilot 只配置不发请求，连接失败后复用当前夹具的服务恢复", () =>
+        {
+            var probe = fixtureType.DeclaringType!;
+            var serverType = probe.GetNestedType("SearchProbeServer", BindingFlags.NonPublic)!;
+            using var server = (HttpMessageHandler)Activator.CreateInstance(serverType, nonPublic: true)!;
+            using var fixture = new Fixture(fixtureType, root, server);
+            var paths = (List<string>)serverType.GetProperty("Paths", Members)!.GetValue(server)!;
+            var offline = serverType.GetProperty("Offline", Members)!;
+            var service = fixture.Required<MoviePilotService>();
+            object Invoke(string name) => (probe.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)
+                ?? throw new AssertionException("缺少离线入口 " + name)).Invoke(null, [fixture.Instance])!;
+            MoviePilotService Connect() => ((Task<MoviePilotService>)Invoke("ConnectMoviePilotAsync")).GetAwaiter().GetResult();
+
+            Assert.True(ReferenceEquals(service, Invoke("ConfigureMoviePilot")));
+            Assert.True(service.Enabled && !service.Available && paths.Count == 0);
+            offline.SetValue(server, true);
+            Assert.Contains("假 MoviePilot 连接失败", Assert.Catch<InvalidOperationException>(() => Connect()).Message);
+            Assert.True(!service.Available && paths.Count > 0);
+            paths.Clear();
+            offline.SetValue(server, false);
+            Assert.True(ReferenceEquals(service, Connect()) && service.Available);
+            Assert.Equal(1, paths.Count(path => path.EndsWith("/login/access-token", StringComparison.Ordinal)));
+            Assert.Equal(1, paths.Count(path => path.EndsWith("/dashboard/system", StringComparison.Ordinal)));
+        });
         Test("设置探针共享初始化保留当前夹具的启动项、缓存与空字体目录，拒绝写入后可恢复", () =>
         {
             using var fixture = new Fixture(fixtureType, root);
@@ -74,11 +98,11 @@ internal static class ShellProbeServicesTests
         public IServiceProvider Services { get; }
         public AppSettings Settings { get; }
 
-        public Fixture(Type type, string root)
+        public Fixture(Type type, string root, HttpMessageHandler? moviePilot = null)
         {
             var path = Path.Combine(root, "artifacts", "release-0.4.2", "shell-probe-services-fixture", Guid.NewGuid().ToString("N"));
             _fixture = (IDisposable)Activator.CreateInstance(type, Members, null,
-                [path, null, null], null)!;
+                [path, moviePilot, null], null)!;
             Services = (IServiceProvider)type.GetProperty("Services")!.GetValue(_fixture)!;
             Settings = (AppSettings)type.GetProperty("Settings")!.GetValue(_fixture)!;
         }

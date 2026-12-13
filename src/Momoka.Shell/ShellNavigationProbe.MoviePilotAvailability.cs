@@ -9,14 +9,20 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
-    private static async Task ConnectMoviePilotAsync(Fixture fixture)
+    private static MoviePilotService ConfigureMoviePilot(Fixture fixture)
     {
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";
         new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        return (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+    }
+
+    private static async Task<MoviePilotService> ConnectMoviePilotAsync(Fixture fixture)
+    {
+        var service = ConfigureMoviePilot(fixture);
         Require(await service.RefreshAvailabilityAsync(), "假 MoviePilot 连接失败");
+        return service;
     }
 
     private async Task MoviePilotAvailabilityAsync()
@@ -90,8 +96,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture(new SubscriptionProbeServer());
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         var anchor = new Button { Content = "离线菜单验证", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -240,8 +245,7 @@ internal sealed partial class ShellNavigationProbe
         var mp = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
         using var fixture = CreateFixture(mp);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First();
         var shell = new ShellPage();
         shell.Attach(fixture.Services);

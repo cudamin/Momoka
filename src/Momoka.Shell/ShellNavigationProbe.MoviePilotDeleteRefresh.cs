@@ -25,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
             await fixture.SelectAsync();
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Transport.Reply = server.EmbyAsync;
-            await ConnectMoviePilotAsync(fixture);
-            var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             var shell = new ShellPage();
             shell.Attach(fixture.Services);

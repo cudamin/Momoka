@@ -384,11 +384,7 @@ internal sealed partial class ShellNavigationProbe
         var mp = new SearchProbeServer();
         using var fixture = CreateFixture(mp);
         await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        await ((MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!).RefreshAvailabilityAsync();
+        await ConfigureMoviePilot(fixture).RefreshAvailabilityAsync();
         // 媒体库搜索同时搜订阅（2026-11-13）：订阅清单里有一条作品名带「新词」的电影，身份与下面第一张
         // 搜索结果（Tmdb 777）对得上 —— 因此它既该出现在「订阅」那一组，也该把第一张卡标成已订阅。
         mp.Subscriptions =

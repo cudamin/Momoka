@@ -17,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
             var server = new EpisodeRemovalProbeServer(scenario);
             using var fixture = CreateFixture(server);
             await fixture.SelectAsync();
-            await ConnectMoviePilotAsync(fixture);
-            var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = server.MediaAsync;
             var shell = new ShellPage();

@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var server = new SeriesReorganizeServer(await FixtureImageAsync());
         using var fixture = CreateFixture(server);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var context = new MoviePilotTransferContext("学生会也有洞！", MoviePilotTransferRequest.TypeSeries, "283938", null, "", [])
         { BrowseSeriesHistory = true };
         var originalTheme = ThemeHost.Current.Id;

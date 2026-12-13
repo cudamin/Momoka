@@ -142,8 +142,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture(new PerformanceSearchTransport());
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var baseline = AvailabilitySubscriptions(service);
         var frame = new Frame();
         _root.Children.Add(frame);

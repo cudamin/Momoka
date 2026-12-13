@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
         var animeServer = new AniBtProbeServer();
         using var fixture = CreateFixture(mpServer, animeServer);
         await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         _root.Children.Add(shell);

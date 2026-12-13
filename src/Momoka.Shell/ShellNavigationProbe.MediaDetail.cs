@@ -853,11 +853,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var server = new ResourceOptionsServer();
         using var fixture = CreateFixture(server);
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new Momoka.Configuration.MoviePilotCredentials(Momoka.Configuration.PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        var service = ConfigureMoviePilot(fixture);
         var panel = new MoviePilotResourcePanel();
         _root.Children.Add(panel);
         try
