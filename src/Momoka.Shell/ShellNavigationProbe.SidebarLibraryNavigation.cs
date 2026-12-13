@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
@@ -32,7 +33,14 @@ internal sealed partial class ShellNavigationProbe
             Type = EmbyItemType.CollectionFolder,
             CollectionType = "movies"
         };
-        var libraries = new[] { firstLibrary, secondLibrary };
+        var gridLibrary = new EmbyItem
+        {
+            Id = "sidebar-grid",
+            Name = "匿名海报墙",
+            Type = EmbyItemType.CollectionFolder,
+            CollectionType = "movies"
+        };
+        var libraries = new[] { firstLibrary, secondLibrary, gridLibrary };
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.AnimationsEnabled = true;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
@@ -64,6 +72,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (!path.EndsWith("/Items", StringComparison.Ordinal)) return FakeTransport.Standard(request);
             var parentId = Query(request, "ParentId");
+            if (parentId == gridLibrary.Id) return Items(30, 30, "grid-");
             if (parentId == firstLibrary.Id)
             {
                 firstRead.TrySetResult(token);
@@ -93,6 +102,7 @@ internal sealed partial class ShellNavigationProbe
         var firstPosterSettledIndependently = false;
         var postersArrived = 0;
         var warmWaitingPosters = 0;
+        var switches = new List<object>();
         var completed = false;
         try
         {
@@ -207,6 +217,52 @@ internal sealed partial class ShellNavigationProbe
             }
             finally { CompositionTarget.Rendering -= MeasureWarmFirstFrame; }
 
+            // 固定 1280×800、30 张无网络图片的卡。沿用上面的零页面缓存，分开记录首次和快照回填。
+            for (var visit = 0; visit < 7; visit++)
+            {
+                SelectSidebarItem(Get<NavigationViewItem>(shell, "SidebarHome"));
+                await UntilAsync(() => shell.Pages.Content is HomePage { IsLoaded: true });
+                await Task.Delay(300);
+                var item = FindLibrary(gridLibrary);
+                var frames = new List<double>();
+                var ready = Pending<bool>();
+                var firstCardMs = 0d;
+                ItemsView? wall = null;
+                var start = Stopwatch.GetTimestamp();
+                void Rendering(object? sender, object args)
+                {
+                    if (shell.Pages.Content is not LibraryPage { IsLoaded: true } page) return;
+                    var ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                    frames.Add(ms);
+                    if (firstCardMs == 0 && page.ViewModel.Cards.Count == 30 && wall is not null
+                        && wall.TryGetItemIndex(0, 0, out var index) && index == 0) firstCardMs = ms;
+                    if (ms - frames[0] >= 230 && firstCardMs > 0) ready.TrySetResult(true);
+                }
+
+                CompositionTarget.Rendering += Rendering;
+                string run;
+                try
+                {
+                    start = Stopwatch.GetTimestamp();
+                    run = SelectLibrary(item);
+                    wall = Get<ItemsView>(shell.Pages.Content, "CardWall");
+                    await ready.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                }
+                finally { CompositionTarget.Rendering -= Rendering; }
+                AssertStages(run);
+                var page = (LibraryPage)shell.Pages.Content;
+                await UntilAsync(() => shell.Pages.Opacity == 1);
+                Require(page.HeadingText == gridLibrary.Name && page.FirstItem?.Id == "grid-0"
+                    && ReferenceEquals(sidebar.SelectedItem, item), "连续切库后标题、首卡或选中项不正确");
+                var maxGapMs = PerformanceProbeRules.SwitchFrameGap(frames, firstCardMs);
+                var samples = sink.Snapshot().Where(entry => entry.RunId == run).ToArray();
+                var firstCard = samples.Single(entry => entry.Stage == "library-first-card");
+                Require(samples.Count(entry => entry.Stage == "library-frame") >= 2
+                    && firstCard.ElapsedMs > samples.Single(entry => entry.Stage == "reload-start").ElapsedMs,
+                    "侧栏切库计时缺少渲染间隔或首卡进入布局早于加载");
+                switches.Add(new { visit, run, snapshot = sink.Has(run, "snapshot-hit"), firstFrameMs = frames[0], firstCardMs, maxGapMs, frames });
+            }
+            await SaveProbeScreenAsync("sidebar-grid-settled-screen.png");
             await CheckPosterLayersAsync(fixture, posterBytes);
 
             Require(fixture.Actions.Plays == 0 && fixture.Transport.Requests.All(value => value.StartsWith("GET ", StringComparison.Ordinal)),
@@ -274,6 +330,7 @@ internal sealed partial class ShellNavigationProbe
                     firstPosterSettledIndependently,
                     postersArrived,
                     warmWaitingPosters,
+                    switches,
                     events = sink.Snapshot()
                 });
             }

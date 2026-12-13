@@ -3,6 +3,22 @@ namespace Momoka.Shell;
 /// <summary>Pure failure predicates shared by the actual WinUI performance probe and offline controls.</summary>
 internal static class PerformanceProbeRules
 {
+    // Rendering 是 UI 线程准备提交的时间点。覆盖首帧起 180ms 内开始的间隔，跨过终点的长停顿也计入。
+    internal static double SwitchFrameGap(IReadOnlyList<double> frames, double firstCardMs)
+    {
+        if (frames.Count < 2 || frames[0] <= 0 || frames[^1] - frames[0] < 180
+            || firstCardMs <= 0 || !frames.Contains(firstCardMs))
+            throw new InvalidOperationException("页面切换没有覆盖首卡和完整淡入时段");
+        var longest = 0d;
+        for (var i = 1; i < frames.Count; i++)
+        {
+            var gap = frames[i] - frames[i - 1];
+            if (!double.IsFinite(gap) || gap <= 0) throw new InvalidOperationException("渲染时间无效或倒序");
+            if (frames[i - 1] - frames[0] < 180) longest = Math.Max(longest, gap);
+        }
+        return longest;
+    }
+
     internal static void TimingSpan(IReadOnlyList<Momoka.Diagnostics.NavigationTimingEvent> events,
         string runId, string name, int count)
     {

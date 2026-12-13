@@ -7,6 +7,16 @@ internal static class PerformanceProbeRulesTests
 {
     internal static void Register()
     {
+        Test("侧栏切库帧间隔保留跨过淡入末端的长停顿，不计入之后的空闲", () =>
+        {
+            Assert.Equal(95d, PerformanceProbeRules.SwitchFrameGap([50, 110, 180, 275, 500], 180));
+            Assert.Equal(200d, PerformanceProbeRules.SwitchFrameGap([10, 210], 210));
+        });
+        Test("侧栏切库缺少首卡、样本不满淡入时段或时钟无效时拒绝取证", () =>
+        {
+            foreach (double[] frames in new double[][] { [], [10], [10, 30], [10, 40, 240], [10, 30, 29, 210], [10, 30, double.NaN] })
+                Assert.Throws<InvalidOperationException>(() => PerformanceProbeRules.SwitchFrameGap(frames, 30));
+        });
         Test("性能计时守卫：缺少、重复、错归属和倒序阶段均拒绝", () =>
         {
             var begin = new Momoka.Diagnostics.NavigationTimingEvent("run", "probe", "work-begin", 2, 0, 1, default);

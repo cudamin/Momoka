@@ -722,6 +722,46 @@ public sealed partial class LibraryPage : Page, IShellContent
         else _ = StartNavigationLoadAsync(request, _navigation, resumed);
     }
 
+    // 只在侧栏切库计时期间采样。首帧有占位，另记首卡进入原生布局的时刻，避免把两者混作一次。
+    private void MeasureLibraryFrames(NavigationTimingRun run)
+    {
+        double? start = null;
+        var measuredFade = false;
+        var measuredCard = false;
+        CompositionTarget.Rendering += Rendering;
+        Unloaded += StopMeasuring;
+
+        void StopMeasuring(object sender, RoutedEventArgs args) => Detach();
+        void Detach()
+        {
+            CompositionTarget.Rendering -= Rendering;
+            Unloaded -= StopMeasuring;
+        }
+
+        void Rendering(object? sender, object args)
+        {
+            var now = run.ElapsedMs;
+            if (!ReferenceEquals(_timing, run) || now > 5000)
+            {
+                Detach();
+                return;
+            }
+            if (!IsLoaded) return;
+            start ??= now;
+            if (!measuredFade)
+            {
+                run.Mark("library-frame");
+                measuredFade = now - start.Value >= 180;
+            }
+            if (!measuredCard && ViewModel.Cards.Count > 0 && CardWall.TryGetItemIndex(0, 0, out var index) && index == 0)
+            {
+                measuredCard = true;
+                run.Mark("library-first-card");
+            }
+            if (measuredFade && measuredCard) Detach();
+        }
+    }
+
     private async Task StartNavigationLoadAsync(LibraryRequest request, int navigation, bool resumed)
     {
         var firstFrame = BrowsePresentation.WaitToLoadLibraryAsync(this);
@@ -729,6 +769,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         {
             if (!firstFrame.IsCompleted)
             {
+                if (_timing is { Scenario: "sidebar-library" } run) MeasureLibraryFrames(run);
                 var query = ViewModel.QueryToken;
                 _waitingForNavigationFrame = true;
                 UpdateLoadingPosters();
