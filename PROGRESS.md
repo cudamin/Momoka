@@ -1,3 +1,20 @@
+## 2026-12-13 技能裁剪 06：验证、发布、实跑取证与代码审查
+
+- **用户令与范围。** 「执行06」；按 `.scratch/prune-momoka-skills/issues/06-prune-workflow-and-verification-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-verification`、`momoka-release`、`momoka-runtime-proof`、`momoka-project-code-review`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批代码提交只含下列 6 个文件，没有带入他人改动。
+- **删字与保留。** 验证技能把 `-DesktopPreview` 参数、批准载荷清单、截图／冒烟工具行为、探针夹具与视图清单收回为链接或边界结论，保留指针实测表、对话框外点、能力显隐、自检报告对比、凭据与来源判定；发布技能把渠道、版本、四闸复述收回[发布与依赖](docs/rules/发布与依赖.md)与[开发与验证](docs/开发与验证.md)，保留日常维护三步、候选选择、日志复查、目录切换与产物核对表、Release 说明模板；实跑取证技能把命令与产物字段收回开发手册，保留口径、Doctor 拒绝项、驱动边界、收尾与失败表、功能地图；审查技能只把 `CLAUDE.md` 重载、技能路由、凭据与文档检查改成链接，保留分区、暂停、汇总与记录模板。
+- **字节收益。** 文件数不变，四技能合计 **88,704 → 82,598 字节（−6,106，−6.9%）**：
+
+  | 技能 | 精简前 | 精简后 | 差额 |
+  | --- | --- | --- | --- |
+  | momoka-verification（2 文件） | 39,219 | 34,652 | −4,567 |
+  | momoka-release（3 文件） | 24,279 | 23,563 | −716 |
+  | momoka-runtime-proof（7 文件） | 14,785 | 14,126 | −659 |
+  | momoka-project-code-review（3 文件） | 10,421 | 10,257 | −164 |
+
+- **新增守卫。** `tools/check-main-tree-policy.py` 新增 `RUNTIME_PROOF`、`CODE_REVIEW` 两个路由与必需链接：实跑取证必须指回开发手册「实跑取证（截图与启动数字）」，代码审查必须指回「现行规范」与架构总览；`--self-test` **929** 条负例（原 924）。真实树临时删掉实跑取证的开发手册链接后，检查退出 1 并点名 `missing document contract`；还原后重新通过。
+- **检查。** `py tools/check-main-tree-policy.py --self-test` 通过（20 文档、929 条负例）；`py tools/check-docs.py --self-test` 通过；`py tools/check-agent-docs.py` 当前树 68 文件、0 问题；`tools/check-doc-commands.ps1` 220 文档、194 个代码块、0 问题；本批 5 个技能文件单独跑链接与锚点检查 0 问题、`check-diff -Paths` 通过、`git diff --check` 通过。全树检查仍被并行批次的未完成改动阻断：最近一次 `check-docs` 报 1 处断链（`docs/开发与验证.md` 指向 `momoka-audio-output` 的「五层验证」锚点），`check-diff` 报 3 处（`momoka-jellyfin-api/references/http-and-auth.md` 末尾缺换行、`momoka-winui-shell` 两份文件 CRLF），均不在本批 6 个文件内；待其完成后全树复跑。
+- **提交。** `4f873da`（5 个技能文件加政策检查，+51/−103）；未推送。
+
 ## 2026-12-12 0.4.4 正式版发布（GitHub Latest，商店 MSIX 留本机）
 
 - **用户令与目标**：「打包发布正式版」。上一版 `v0.4.3`（`428cf93`）为 GitHub `Latest`；本轮目标为 master `6ab66e6378aa292438240b9f2935763bea0a7bc7`，发行号 `0.4.4`，程序集／文件版本 `0.4.4.0`。发布说明按普通用户口径写新增功能、问题修复、适配版本与未签名／商店提示。
