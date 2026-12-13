@@ -362,6 +362,7 @@ public sealed partial class LibraryViewModel
     private async Task<(int Index, string Letter)?> JumpPlexAsync(string letter)
     {
         if (!PlexHasAlphabet || SortDescending || _scope is not { IsAvailable: true } scope || _request?.ParentId is not { } section) return null;
+        const string failureTitle = "Plex 字母跳转失败";
         var query = _queryToken;
         var jump = _jumps.Begin();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(query, jump);
@@ -371,11 +372,17 @@ public sealed partial class LibraryViewModel
             if (!QueryCurrent(query) || stopping.IsCancellationRequested) return null;
             var target = alphabet.FirstOrDefault(bucket => bucket.Key.Equals(letter, StringComparison.OrdinalIgnoreCase));
             if (target is null) return null;
-            await LoadUntilAsync(target.Index, preserveNotice: true).ConfigureAwait(true);
-            var local = LocalIndexOf(target.Index);
-            return QueryCurrent(query) && !stopping.IsCancellationRequested && local >= 0 && local < Cards.Count ? (local, target.Title) : null;
+            if (await LoadUntilAsync(target.Index, preserveNotice: true).ConfigureAwait(true) is not { } local
+                || !QueryCurrent(query) || stopping.IsCancellationRequested) return null;
+            if (NoticeOpen && NoticeTitle == failureTitle) ClearNotice();
+            // 分桶后列表可能缩短。仅当已落到实际末卡时改用它的首字，正常跳转仍保留服务端的桶名。
+            return (local, LocalIndexOf(target.Index) == local ? target.Title : CurrentLetterOf(local));
         }
         catch (OperationCanceledException) { return null; }
-        catch (Exception error) { if (QueryCurrent(query)) Report("Plex 字母跳转失败", error); return null; }
+        catch (Exception error)
+        {
+            if (QueryCurrent(query) && !stopping.IsCancellationRequested) Report(failureTitle, error);
+            return null;
+        }
     }
 }
