@@ -180,157 +180,50 @@ public static class JellyfinLibrary
 
     // ---------------------------------------------------------------- 筛选
 
-    private static readonly EmbyFilterField StatusField = new()
+    private static EmbyFilterField Checks(string id, string label, params (string Id, string Label)[] options) => new()
     {
-        Id = "jellyfinStatus",
-        Label = "播放状态",
+        Id = id,
+        Label = label,
         Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "已播放", OptionId = "played", ChipLabel = "已播放" },
-            new() { Label = "未播放", OptionId = "unplayed", ChipLabel = "未播放" },
-            new() { Label = "可恢复播放", OptionId = "resumable", ChipLabel = "可恢复播放" },
-            new() { Label = "我的最爱", OptionId = "favorite", ChipLabel = "我的最爱" }
-        ]
+        Choices = [.. options.Select(option => new FilterChoice
+        {
+            OptionId = option.Id, Label = option.Label, ChipLabel = option.Label
+        })]
     };
 
-    private static readonly EmbyFilterField SeriesStatusField = new()
-    {
-        Id = "jellyfinSeriesStatus",
-        Label = "状态",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "连载中", OptionId = "continuing", ChipLabel = "连载中" },
-            new() { Label = "完结", OptionId = "ended", ChipLabel = "完结" },
-            new() { Label = "暂未发布", OptionId = "unreleased", ChipLabel = "暂未发布" }
-        ]
-    };
+    private static EmbyFilterField Features(string id, string extras) => Checks(id, "功能",
+        ("subtitles", "字幕"), ("trailer", "预告片"), ("special", extras), ("themeSong", "主题曲"), ("themeVideo", "主题视频"));
 
-    private static readonly EmbyFilterField EpisodeField = new()
-    {
-        Id = "jellyfinEpisodes",
-        Label = "剧集",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "特集", OptionId = "specialEpisode", ChipLabel = "特集" },
-            new() { Label = "缺少的剧集", OptionId = "missingEpisode", ChipLabel = "缺少的剧集" },
-            new() { Label = "未播出的剧集", OptionId = "futureEpisode", ChipLabel = "未播出的剧集" }
-        ]
-    };
+    private static readonly EmbyFilterField StatusField = Checks("jellyfinStatus", "播放状态",
+        ("played", "已播放"), ("unplayed", "未播放"), ("resumable", "可恢复播放"), ("favorite", "我的最爱"));
 
-    private static readonly EmbyFilterField FeaturesField = new()
-    {
-        Id = "jellyfinFeatures",
-        Label = "功能",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "字幕", OptionId = "subtitles", ChipLabel = "字幕" },
-            new() { Label = "预告片", OptionId = "trailer", ChipLabel = "预告片" },
-            new() { Label = "花絮", OptionId = "special", ChipLabel = "花絮" },
-            new() { Label = "主题曲", OptionId = "themeSong", ChipLabel = "主题曲" },
-            new() { Label = "主题视频", OptionId = "themeVideo", ChipLabel = "主题视频" }
-        ]
-    };
+    private static readonly EmbyFilterField SeriesStatusField = Checks("jellyfinSeriesStatus", "状态",
+        ("continuing", "连载中"), ("ended", "完结"), ("unreleased", "暂未发布"));
 
-    private static readonly EmbyFilterField VideoTypesField = new()
-    {
-        Id = "jellyfinVideoTypes",
-        Label = "视频类型",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "蓝光", OptionId = "bluray", ChipLabel = "蓝光" },
-            new() { Label = "DVD", OptionId = "dvd", ChipLabel = "DVD" },
-            new() { Label = "HD高清", OptionId = "hd", ChipLabel = "HD高清" },
-            new() { Label = "4K", OptionId = "is4k", ChipLabel = "4K" },
-            new() { Label = "SD标清", OptionId = "sd", ChipLabel = "SD标清" },
-            new() { Label = "三维", OptionId = "3d", ChipLabel = "三维" }
-        ]
-    };
+    private static readonly EmbyFilterField EpisodeField = Checks("jellyfinEpisodes", "剧集",
+        ("specialEpisode", "特集"), ("missingEpisode", "缺少的剧集"), ("futureEpisode", "未播出的剧集"));
+
+    private static readonly EmbyFilterField FeaturesField = Features("jellyfinFeatures", "花絮");
+
+    private static readonly EmbyFilterField VideoTypesField = Checks("jellyfinVideoTypes", "视频类型",
+        ("bluray", "蓝光"), ("dvd", "DVD"), ("hd", "HD高清"), ("is4k", "4K"), ("sd", "SD标清"), ("3d", "三维"));
 
     // The list page's filter dialog is filtermenu.js, not the movie page's filterdialog.js. Its basic
     // section has four independent checkboxes in this order; its video row shows HD/4K/SD/3D/Blu-ray/DVD
     // (the last two are the old VideoTypes list), and its feature row calls extras 额外 rather than 花絮.
 
-    private static readonly EmbyFilterField ListStatusField = new()
-    {
-        Id = "jellyfinListStatus",
-        Label = "播放状态",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "未播放", OptionId = "unplayed", ChipLabel = "未播放" },
-            new() { Label = "已播放", OptionId = "played", ChipLabel = "已播放" },
-            new() { Label = "我的最爱", OptionId = "favorite", ChipLabel = "我的最爱" },
-            new() { Label = "继续观看", OptionId = "resumable", ChipLabel = "继续观看" }
-        ]
-    };
+    private static readonly EmbyFilterField ListStatusField = Checks("jellyfinListStatus", "播放状态",
+        ("unplayed", "未播放"), ("played", "已播放"), ("favorite", "我的最爱"), ("resumable", "继续观看"));
 
-    private static readonly EmbyFilterField ListVideoTypesField = new()
-    {
-        Id = "jellyfinListVideoTypes",
-        Label = "视频类型",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "HD", OptionId = "hd", ChipLabel = "HD" },
-            new() { Label = "4K", OptionId = "is4k", ChipLabel = "4K" },
-            new() { Label = "SD", OptionId = "sd", ChipLabel = "SD" },
-            new() { Label = "3D", OptionId = "3d", ChipLabel = "3D" },
-            new() { Label = "Blu-ray", OptionId = "bluray", ChipLabel = "Blu-ray" },
-            new() { Label = "DVD", OptionId = "dvd", ChipLabel = "DVD" }
-        ]
-    };
+    private static readonly EmbyFilterField ListVideoTypesField = Checks("jellyfinListVideoTypes", "视频类型",
+        ("hd", "HD"), ("is4k", "4K"), ("sd", "SD"), ("3d", "3D"), ("bluray", "Blu-ray"), ("dvd", "DVD"));
 
-    private static readonly EmbyFilterField ListFeaturesField = new()
-    {
-        Id = "jellyfinListFeatures",
-        Label = "功能",
-        Kind = FilterKind.Checks,
-        Choices =
-        [
-            new() { Label = "字幕", OptionId = "subtitles", ChipLabel = "字幕" },
-            new() { Label = "预告片", OptionId = "trailer", ChipLabel = "预告片" },
-            new() { Label = "额外", OptionId = "special", ChipLabel = "额外" },
-            new() { Label = "主题曲", OptionId = "themeSong", ChipLabel = "主题曲" },
-            new() { Label = "主题视频", OptionId = "themeVideo", ChipLabel = "主题视频" }
-        ]
-    };
+    private static readonly EmbyFilterField ListFeaturesField = Features("jellyfinListFeatures", "额外");
 
-    private static readonly EmbyFilterField GenresField = new()
-    {
-        Id = "jellyfinGenres",
-        Label = "类型",
-        Kind = FilterKind.Values,
-        ListKey = EmbyFilterBy.Keys.Genres
-    };
-
-    private static readonly EmbyFilterField RatingsField = new()
-    {
-        Id = "jellyfinRatings",
-        Label = "家长分级",
-        Kind = FilterKind.Values,
-        ListKey = EmbyFilterBy.Keys.OfficialRatings
-    };
-
-    private static readonly EmbyFilterField TagsField = new()
-    {
-        Id = "jellyfinTags",
-        Label = "标签",
-        Kind = FilterKind.Values,
-        ListKey = EmbyFilterBy.Keys.Tags
-    };
-
-    private static readonly EmbyFilterField YearsField = new()
-    {
-        Id = "jellyfinYears",
-        Label = "年份",
-        Kind = FilterKind.Values,
-        ListKey = EmbyFilterBy.Keys.Years
-    };
+    private static readonly EmbyFilterField GenresField = EmbyFilterField.Values("jellyfinGenres", "类型", EmbyFilterBy.Keys.Genres);
+    private static readonly EmbyFilterField RatingsField = EmbyFilterField.Values("jellyfinRatings", "家长分级", EmbyFilterBy.Keys.OfficialRatings);
+    private static readonly EmbyFilterField TagsField = EmbyFilterField.Values("jellyfinTags", "标签", EmbyFilterBy.Keys.Tags);
+    private static readonly EmbyFilterField YearsField = EmbyFilterField.Values("jellyfinYears", "年份", EmbyFilterBy.Keys.Years);
 
     /// <summary>
     /// Every Jellyfin filter row, regardless of tab. Used by the catalogue self-check to prove each
@@ -374,8 +267,7 @@ public static class JellyfinLibrary
         fields.Add(GenresField);
         fields.Add(RatingsField);
         fields.Add(TagsField);
-        if (section == LibrarySection.Episodes) fields.Add(VideoTypesField);
-        else if (collectionType == "movies") fields.Add(VideoTypesField);
+        if (section == LibrarySection.Episodes || collectionType == "movies") fields.Add(VideoTypesField);
         fields.Add(YearsField);
         return fields;
     }
@@ -397,15 +289,8 @@ public static class JellyfinLibrary
     /// Every option id this panel can tick. A selection restored from settings is pruned to this set so an
     /// Emby-only id cannot sit invisibly in the badge on a Jellyfin library.
     /// </summary>
-    private static readonly HashSet<string> FilterIds =
-    [
-        .. new[] { StatusField, SeriesStatusField, EpisodeField, FeaturesField, VideoTypesField,
-                ListStatusField, ListVideoTypesField, ListFeaturesField }
-            .SelectMany(field => field.Choices)
-            .Select(choice => choice.OptionId)
-            .Where(id => id is not null)
-            .Select(id => id!)
-    ];
+    private static readonly HashSet<string> FilterIds = AllFields.SelectMany(field => field.Choices)
+        .Select(choice => choice.OptionId).OfType<string>().ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A copy of <paramref name="filters"/> with options and lists Jellyfin does not offer removed.</summary>
     public static ItemFilters Prune(ItemFilters filters) => new()

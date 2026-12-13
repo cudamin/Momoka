@@ -837,6 +837,32 @@ internal static class EmbyTests
             Assert.Equal("缺少 IMDb Id", EmbyFilterBy.LabelOf("missingImdbId"));
         });
 
+        Test("筛选：有无两侧的存储标识、查询值和清除动作一一对应", () =>
+        {
+            foreach (var (id, negative, key) in new[]
+            {
+                ("subtitles", "noSubtitles", "HasSubtitles"), ("trailer", "noTrailer", "HasTrailer"),
+                ("special", "noSpecial", "HasSpecialFeature"), ("themeSong", "noThemeSong", "HasThemeSong"),
+                ("themeVideo", "noThemeVideo", "HasThemeVideo"), ("overview", "noOverview", "HasOverview")
+            })
+            {
+                var field = EmbyFilterBy.Fields.Single(row => row.Id == id);
+                var filters = new ItemFilters();
+                foreach (var (index, token, label, value) in new[] { (1, id, "有", "true"), (2, negative, "无", "false") })
+                {
+                    Assert.True(filters.Select(field, field.Choices[index]));
+                    Assert.Contains($"{key}={value}", new ItemQuery { Filters = filters }.ToQueryString());
+                    var chip = EmbyFilterBy.Chips(filters).Single();
+                    Assert.Equal(token, chip.Value);
+                    Assert.Equal(label + field.Label, chip.Label);
+                    chip.Remove(filters);
+                    Assert.True(filters.IsBlank);
+                }
+            }
+            var box = EmbyFilterBy.For(EmbySortPreset.BoxSet);
+            Assert.Equal("missingImdb", box.Single(row => row.Group == EmbyFilterBy.Groups.Missing).Id);
+        });
+
         Test("筛选：功能那四条是「有／无」两个方向", () =>
         {
             var field = Field("预告片");
