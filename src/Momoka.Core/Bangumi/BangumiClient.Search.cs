@@ -23,7 +23,7 @@ public sealed partial class BangumiClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        var connection = AcquireConnection();
+        var connection = _connections.Acquire();
         try
         {
             foreach (var title in titles)
@@ -65,6 +65,6 @@ public sealed partial class BangumiClient
         catch (HttpRequestException) { return null; }
         catch (JsonException) { return null; }
         catch (IOException) { return null; }
-        finally { ReleaseConnection(connection); }
+        finally { _connections.Release(connection); }
     }
 }

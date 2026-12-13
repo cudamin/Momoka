@@ -7,15 +7,10 @@ namespace Momoka.Bangumi;
 public sealed partial class BangumiClient : IDisposable
 {
     private const int MaximumResponseBytes = 1024 * 1024;
-    private readonly Lock _connectionLock = new();
-    private readonly Func<string?>? _readProxyServer;
-    private Connection? _connection;
+    private readonly ProxiedHttpClient _connections;
 
-    public BangumiClient(HttpMessageHandler? handler = null, Func<string?>? readProxyServer = null)
-    {
-        _readProxyServer = handler is null ? readProxyServer : null;
-        _connection = new(CreateHttp(handler ?? CreateHandler(null)), null);
-    }
+    public BangumiClient(HttpMessageHandler? handler = null, Func<string?>? readProxyServer = null) =>
+        _connections = new(nameof(BangumiClient), handler, readProxyServer, CreateHttp);
 
     private static HttpClient CreateHttp(HttpMessageHandler handler)
     {
@@ -25,24 +20,13 @@ public sealed partial class BangumiClient : IDisposable
         return http;
     }
 
-    private static SocketsHttpHandler CreateHandler(IWebProxy? proxy) => new()
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        Credentials = null,
-        Proxy = proxy,
-        AutomaticDecompression = DecompressionMethods.All,
-        ConnectTimeout = TimeSpan.FromSeconds(8),
-        PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-    };
-
     public async Task<decimal?> RatingAsync(long subjectId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (subjectId is < 1 or > 10000000) throw new ArgumentOutOfRangeException(nameof(subjectId));
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        var connection = AcquireConnection();
+        var connection = _connections.Acquire();
         try
         {
             var uri = new Uri("https://api.bgm.tv/v0/subjects/" + subjectId.ToString(CultureInfo.InvariantCulture));
@@ -85,7 +69,7 @@ public sealed partial class BangumiClient : IDisposable
         catch (JsonException) { return null; }
         catch (IOException) { return null; }
         catch (UriFormatException) { return null; }
-        finally { ReleaseConnection(connection); }
+        finally { _connections.Release(connection); }
     }
 
     private static async Task<JsonDocument?> ReadDocumentAsync(HttpResponseMessage response, CancellationToken token)
@@ -114,43 +98,5 @@ public sealed partial class BangumiClient : IDisposable
             && subject is >= 1 and <= 10000000;
     }
 
-    private Connection AcquireConnection()
-    {
-        lock (_connectionLock)
-        {
-            var current = _connection ?? throw new ObjectDisposedException(nameof(BangumiClient));
-            var proxy = _readProxyServer?.Invoke();
-            if (current.Proxy != proxy)
-            {
-                _connection = new(CreateHttp(CreateHandler(ProxyEndpoint.CreateWebProxy(proxy))), proxy);
-                if (current.Active == 0) current.Http.Dispose();
-                current = _connection;
-            }
-            current.Active++;
-            return current;
-        }
-    }
-
-    private void ReleaseConnection(Connection connection)
-    {
-        lock (_connectionLock)
-            if (--connection.Active == 0 && connection != _connection) connection.Http.Dispose();
-    }
-
-    public void Dispose()
-    {
-        lock (_connectionLock)
-        {
-            var current = _connection;
-            _connection = null;
-            if (current?.Active == 0) current.Http.Dispose();
-        }
-    }
-
-    private sealed class Connection(HttpClient http, string? proxy)
-    {
-        internal HttpClient Http { get; } = http;
-        internal string? Proxy { get; } = proxy;
-        internal int Active { get; set; }
-    }
+    public void Dispose() => _connections.Close(cancelPending: false);
 }

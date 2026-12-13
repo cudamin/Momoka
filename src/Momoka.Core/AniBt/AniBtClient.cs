@@ -14,66 +14,11 @@ public sealed partial class AniBtClient : IDisposable
     private static readonly Uri Origin = new("https://anibt.net/");
     private static readonly XNamespace RssNamespace = "https://anibt.net/xmlns/rss/1.0/";
     private const int MaximumResponseBytes = 8 * 1024 * 1024;
-    private readonly Lock _connectionLock = new();
-    private readonly Func<string?>? _readProxyServer;
-    private Connection? _connection;
+    private readonly ProxiedHttpClient _connections;
 
-    public AniBtClient(HttpMessageHandler? handler = null, Func<string?>? readProxyServer = null)
-    {
-        _readProxyServer = handler is null ? readProxyServer : null;
-        _connection = new Connection(CreateHttpClient(handler ?? CreateHandler(null)), null);
-    }
-
-    private static HttpClient CreateHttpClient(HttpMessageHandler handler) =>
-        new(handler) { Timeout = Timeout.InfiniteTimeSpan };
-
-    private static SocketsHttpHandler CreateHandler(IWebProxy? proxy) =>
-        new()
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            Credentials = null,
-            Proxy = proxy,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = TimeSpan.FromSeconds(8),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(5)
-        };
-
-    private Connection AcquireConnection()
-    {
-        lock (_connectionLock)
-        {
-            var connection = _connection ?? throw new ObjectDisposedException(nameof(AniBtClient));
-            var proxyServer = _readProxyServer?.Invoke();
-            if (connection.ProxyServer != proxyServer)
-            {
-                // The handler keeps its proxy and pool for the life of the connection. Retire the
-                // old client after its last request has finished reading the response body.
-                var proxy = ProxyEndpoint.CreateWebProxy(proxyServer);
-                _connection = new Connection(CreateHttpClient(CreateHandler(proxy)), proxyServer);
-                if (connection.ActiveRequests == 0) connection.Http.Dispose();
-                connection = _connection;
-            }
-
-            connection.ActiveRequests++;
-            return connection;
-        }
-    }
-
-    private void ReleaseConnection(Connection connection)
-    {
-        lock (_connectionLock)
-        {
-            if (--connection.ActiveRequests == 0 && connection != _connection) connection.Http.Dispose();
-        }
-    }
-
-    private sealed class Connection(HttpClient http, string? proxyServer)
-    {
-        public HttpClient Http { get; } = http;
-        public string? ProxyServer { get; } = proxyServer;
-        public int ActiveRequests { get; set; }
-    }
+    public AniBtClient(HttpMessageHandler? handler = null, Func<string?>? readProxyServer = null) =>
+        _connections = new(nameof(AniBtClient), handler, readProxyServer, static transport =>
+            new HttpClient(transport) { Timeout = Timeout.InfiniteTimeSpan });
 
     public async Task<AniBtMatch> MatchAsync(string filename, CancellationToken cancellationToken)
     {
@@ -194,7 +139,7 @@ public sealed partial class AniBtClient : IDisposable
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
-        var connection = AcquireConnection();
+        var connection = _connections.Acquire();
         try
         {
             var uri = new Uri(Origin, path);
@@ -247,10 +192,7 @@ public sealed partial class AniBtClient : IDisposable
         {
             throw new AniBtException("无法连接 AniBT，请检查网络后重试", innerException: error);
         }
-        finally
-        {
-            ReleaseConnection(connection);
-        }
+        finally { _connections.Release(connection); }
     }
 
     private static Task<byte[]> ReadBoundedContentAsync(HttpContent content, CancellationToken cancellationToken) =>
@@ -316,12 +258,5 @@ public sealed partial class AniBtClient : IDisposable
     private static AniBtException InvalidResponse(Exception? inner = null) =>
         new("AniBT 返回的数据无法读取，请稍后重试", innerException: inner);
 
-    public void Dispose()
-    {
-        lock (_connectionLock)
-        {
-            _connection?.Http.Dispose();
-            _connection = null;
-        }
-    }
+    public void Dispose() => _connections.Close(cancelPending: true);
 }

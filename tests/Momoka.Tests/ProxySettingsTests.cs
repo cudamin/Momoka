@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Momoka.AniBt;
+using Momoka.Bangumi;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 
@@ -104,6 +105,36 @@ internal static class ProxySettingsTests
             Assert.Equal("", live.Network.ProxyServer);
         });
 
+        TestHarness.Test("代理：注入传输不读代理，关闭 AniBT 中止当前请求，Bangumi 等最后一项完成", async () =>
+        {
+            static string UnexpectedProxy() => throw new InvalidOperationException("不应读取系统设置");
+            const string cover = "https://r2.anibt.net/cover.png";
+            var images = new PendingHandler();
+            using var ani = new AniBtClient(images, UnexpectedProxy);
+            var image = ani.CalendarCoverAsync(cover, default);
+            Assert.False(image.IsCompleted);
+            ani.Dispose();
+            Assert.True(images.Disposed);
+            Assert.Equal(0, (await image.WaitAsync(TimeSpan.FromSeconds(2))).Length);
+            Assert.Equal(nameof(AniBtClient), Assert.Catch<ObjectDisposedException>(() =>
+                ani.CalendarCoverAsync(cover, default).GetAwaiter().GetResult()).ObjectName);
+
+            var scores = new PendingHandler();
+            using var bgm = new BangumiClient(scores, UnexpectedProxy);
+            using var cancellation = new CancellationTokenSource();
+            var first = bgm.RatingAsync(1, cancellation.Token);
+            var last = bgm.RatingAsync(2, default);
+            bgm.Dispose();
+            Assert.Equal(nameof(BangumiClient), Assert.Catch<ObjectDisposedException>(() =>
+                bgm.RatingAsync(3, default).GetAwaiter().GetResult()).ObjectName);
+            cancellation.Cancel();
+            Assert.Throws<OperationCanceledException>(() => first.GetAwaiter().GetResult());
+            Assert.False(scores.Disposed || last.IsCompleted);
+            scores.Response.SetResult(new(HttpStatusCode.NotFound));
+            Assert.Null(await last);
+            Assert.True(scores.Disposed);
+        });
+
         TestHarness.Test("代理：AniBT 目录搜索使用当前代理，切换地址保留正在进行的请求", async () =>
         {
             using var firstProxy = new TcpListener(IPAddress.Loopback, 0);
@@ -168,6 +199,14 @@ internal static class ProxySettingsTests
                 HttpClient.DefaultProxy = previousProxy;
             }
         });
+    }
+
+    private sealed class PendingHandler : HttpMessageHandler
+    {
+        internal TaskCompletionSource<HttpResponseMessage> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal bool Disposed { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) => Response.Task.WaitAsync(token);
+        protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
     }
 
     private static async Task ExpectProxyRejectionAsync(AniBtClient client, CancellationToken cancellationToken)
