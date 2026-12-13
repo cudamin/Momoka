@@ -1058,6 +1058,10 @@ internal static class LibraryResumePagingTests
         {
             var method = target.GetType().GetMethod(name, Members)
                 ?? throw new AssertionException($"真实 {target.GetType().Name} 缺少入口 {name}");
+            // 反射不会像 C# 调用点那样补上末尾的可选参数。沿用生产声明的默认值。
+            var parameters = method.GetParameters();
+            if (parameters.Length == arguments.Length + 1 && parameters[^1].IsOptional)
+                arguments = [.. arguments, Type.Missing];
             try { return method.Invoke(target, arguments); }
             catch (TargetInvocationException error) when (error.InnerException is not null)
             {

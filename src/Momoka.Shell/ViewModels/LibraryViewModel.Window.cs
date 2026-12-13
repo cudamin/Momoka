@@ -267,7 +267,7 @@ public sealed partial class LibraryViewModel
     }
 
     /// <summary>Jump or a cold deep return reads only the target range, without replaying prior pages.</summary>
-    private async Task<bool> LoadWindowAtAsync(int absoluteIndex)
+    private async Task<bool> LoadWindowAtAsync(int absoluteIndex, bool preserveNotice = false)
     {
         if (!_active || !WindowEligible || Busy) return false;
         var query = _queryToken;
@@ -275,7 +275,7 @@ public sealed partial class LibraryViewModel
         var size = Math.Min(BrowseSnapshotStore.MaxItemsPerSnapshot, Math.Max(columns, Math.Max(1, LibraryBrowse.ChunkSize)));
         var start = Math.Max(0, absoluteIndex - size / 4);
         start -= start % columns;
-        var token = BeginLoad();
+        var token = BeginLoad(null, preserveNotice);
         try
         {
             var result = await ReadWindowAsync(start, size, token).ConfigureAwait(true);

@@ -67,7 +67,7 @@
             "internal const string FixtureSourcePath = @\"" + input.Replace("\"", "\"\"") + "\";\n" +
             "internal const string FixtureSourceHash = \"" + sourceHash + "\";\n" +
             method("    private void UpdateUpcomingDays()\n") +
-            method("    private async Task LoadAsync(bool reset)\n") +
+            method("    private async Task LoadAsync(bool reset, bool preserveNotice = false)\n") +
             "    internal bool QueryCurrent(CancellationToken token) =>\n" +
             "        _active && SourcesAvailable && _queries.IsCurrent(token);\n" +
             "}\n";

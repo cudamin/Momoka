@@ -833,6 +833,65 @@ internal static class LibraryDeepReturnTests
             });
         }
 
+        foreach (var windowed in new[] { true, false })
+        {
+            Case($"字母跳转：{(windowed ? "换窗口" : "逐页追加")} 保留后台刷新警告，普通刷新仍能清除", async () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                fixture.Transport.Rows["a"] = AlphaRows(60);
+                var store = new BrowseSnapshotStore();
+                var request = windowed ? null : shell.GenreRequest(fixture.Source("a"));
+                var first = fixture.CreateLibraryView(store, request);
+                using ((IDisposable)first)
+                {
+                    ChooseName(first);
+                    await Load(first, true);
+                    request = Request(first);
+                }
+                var vm = fixture.CreateLibraryView(store, request);
+                using var view = (IDisposable)vm;
+                Assert.True((bool)shell.Invoke(vm, "RestoreSnapshot")!);
+                Assert.Equal(windowed, shell.Get<bool>(vm, "WindowEligible"));
+                Assert.Equal("Visible", shell.Get<object>(vm, "AlphaVisibility").ToString());
+                fixture.Transport.LibraryFailure = HttpStatusCode.BadGateway;
+                await (Task)shell.Invoke(vm, "RevalidateAsync")!;
+                fixture.Transport.LibraryFailure = null;
+                var warning = shell.Get<string>(vm, "NoticeMessage");
+                Assert.Contains("后台刷新失败", warning);
+                foreach (var (letter, id) in new[] { ("A", "a-0"), ("M", "mid-0") })
+                {
+                    var jump = await Jump(vm, letter);
+                    Assert.Equal(id, Id(Cards(vm)[jump!.Value.Index]));
+                    Assert.True(shell.Get<bool>(vm, "NoticeOpen"), letter + " 跳转清除了警告");
+                    Assert.Equal(warning, shell.Get<string>(vm, "NoticeMessage"));
+                }
+                await Load(vm, true);
+                Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+            });
+        }
+
+        Case("字母跳转：跨窗口后通知按钮仍能调用，用户关闭后不再恢复", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(60);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            ChooseName(vm);
+            await Load(vm, true);
+            var calls = 0;
+            shell.Invoke(vm, "NotifyTrailerSignInRequired", (Action)(() => calls++));
+            var label = shell.Get<string>(vm, "NoticeActionLabel");
+            Assert.NotNull(await Jump(vm, "M"));
+            Assert.Equal(label, shell.Get<string>(vm, "NoticeActionLabel"));
+            shell.Invoke(vm, "InvokeNoticeAction");
+            Assert.Equal(1, calls);
+            shell.Invoke(vm, "DismissNotice");
+            Assert.NotNull(await Jump(vm, "A"));
+            Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+            shell.Invoke(vm, "InvokeNoticeAction");
+            Assert.Equal(1, calls);
+        });
+
         Case("Emby 字母跳转：列表已空时明确零条，不报错也不再问范围", async () =>
         {
             using var fixture = new Fixture(shell, 0);

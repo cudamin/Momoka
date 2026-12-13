@@ -504,7 +504,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// the sort, and the rows now arriving belong to a query nobody is looking at. An append waits its
     /// turn instead, because two appends at once would both start from the same offset.
     /// </param>
-    private async Task LoadAsync(bool reset)
+    private async Task LoadAsync(bool reset, bool preserveNotice = false)
     {
         if (!_active || _request is null || _actions is null) return;
         if (!SourcesAvailable)
@@ -569,7 +569,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             }
         }
         var queryToken = _queryToken;
-        var token = BeginLoad();
+        var token = BeginLoad(null, preserveNotice);
         RefreshUpcomingState();
         try
         {
@@ -805,11 +805,11 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// last row lands on the last row.
     /// </summary>
     /// <returns>窗口内的可用下标。未读到目标，也未确认新末条时返回 null。</returns>
-    internal async Task<int?> LoadUntilAsync(int index)
+    internal async Task<int?> LoadUntilAsync(int index, bool preserveNotice = false)
     {
         if (WindowEligible && (index < WindowStart || index >= WindowEnd))
         {
-            if (!await LoadWindowAtAsync(index).ConfigureAwait(true)) return null;
+            if (!await LoadWindowAtAsync(index, preserveNotice).ConfigureAwait(true)) return null;
             // 计数和取窗口之间可能删了片。只有新窗口确实读到了末尾，才能改落到末卡。
             if (index >= _total && WindowEnd == _total && Cards.Count > 0) index = _total - 1;
         }
@@ -819,7 +819,7 @@ public sealed partial class LibraryViewModel : PageViewModel
             while (QueryCurrent(queryToken) && !Busy && HasMore && _firstPage && !_pageFailed && WindowEnd <= index)
             {
                 var count = Cards.Count;
-                await LoadAsync(reset: false).ConfigureAwait(true);
+                await LoadAsync(reset: false, preserveNotice).ConfigureAwait(true);
                 if (Cards.Count <= count) break;
             }
             if (!QueryCurrent(queryToken)) return null;
