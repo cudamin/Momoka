@@ -14,7 +14,7 @@ Policy lives in [CLAUDE.md](../../../CLAUDE.md): playback authorization and prob
 - The backend choice is per play. Everything above the `IPlaybackBackend` seam sees a request in and a handle out.
 - **Write cost-sensitive code for the IPC backend.** In-process reads are synchronous and nearly free; each piped `mpv.exe` read is a round trip and wants stacking. Batching belongs to the handle, not the caller.
 - `HasControlChannel` answers whether a channel opened; the external handle is always control-type. Confusing the two once reported a default snapshot (volume 100, unmuted) as a reading. No channel means position/pause unknown, not zero.
-- Keep `PlaybackPlanner.Plan` free of process and socket handling so the whole decision stays assertible in a unit test. New decisions go there or into a pure function; `PlaybackTests` guards this.
+- Put new playback decisions in pure planning code. [Architecture tests](../../../tests/Momoka.ArchitectureTests/README.md) guard the compiled Planner boundary.
 - Keep server-facing reporting, including the progress timer, in PlaybackService, not the UI window that started playback: the v1 timer stopped when that window closed and left the item marked playing.
 
 ## Lifecycle, generations and shutdown
