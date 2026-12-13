@@ -25,7 +25,7 @@ public static class DanmakuMatchKey
         var server = item.Source?.Key ?? "";
         if (item.Type == EmbyItemType.Movie)
         {
-            var tmdb = DandanPlayMatching.MovieTmdb(item);
+            var tmdb = DandanPlayMatching.MovieTmdb(item, allowTitleTag: false);
             return $"{server}|movie|{(tmdb is { } id ? "tmdb:" + id.Id : "id:" + item.Id)}";
         }
         if (item.Type == EmbyItemType.Episode)

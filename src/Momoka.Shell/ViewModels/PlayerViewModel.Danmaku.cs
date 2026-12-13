@@ -740,7 +740,7 @@ public sealed partial class PlayerViewModel
     {
         if (item.Type == EmbyItemType.Movie)
         {
-            var tmdb = DandanPlayMatching.MovieTmdb(item);
+            var tmdb = DandanPlayMatching.MovieTmdb(item, allowTitleTag: false);
             // 列表、队列和播放记录入口的电影可能只带 MediaSources 而没有 ProviderIds；
             // 回读补齐编号与年份，编号通道才能确认作品。没有所属来源的记录不借默认账号跨来源读。
             if (tmdb is null && item.ProviderIds.Count == 0 && item.Source is not null)
@@ -749,16 +749,17 @@ public sealed partial class PlayerViewModel
                 {
                     var full = await item.Source
                         .ExecuteAsync((client, token) => client.GetItemAsync(item.Id, token,
-                            "ProviderIds,ProductionYear"), cancellationToken)
+                            "ProviderIds,ProductionYear,PremiereDate"), cancellationToken)
                         .ConfigureAwait(true);
                     tmdb = DandanPlayMatching.MovieTmdb(full);
-                    if (item.ProductionYear is not > 0 && full.ProductionYear is > 0)
-                        item.ProductionYear = full.ProductionYear;
+                    if (item.ProductionYear is not > 0)
+                        item.ProductionYear = full.ProductionYear is > 0 ? full.ProductionYear : full.PremiereDate?.Year;
                 }
                 catch (OperationCanceledException) { throw; }
                 catch { }
             }
-            return (item.ProductionYear is > 0 ? item.ProductionYear : null, tmdb, null, null);
+            return (DanmakuMatchRules.ReferenceYear(item),
+                tmdb ?? DandanPlayMatching.MovieTmdb(item), null, null);
         }
         if (item.Type != EmbyItemType.Episode || string.IsNullOrWhiteSpace(item.SeriesId)) return default;
 
@@ -779,7 +780,7 @@ public sealed partial class PlayerViewModel
                         EmbyFields.Browse + ",ProviderIds"), cancellationToken)
                     .ConfigureAwait(true);
                 return await WithSeasonTitleAsync(scope, item,
-                    (SeriesYear(series), DandanPlayMatching.SeriesTmdb(series), SeriesTitle(series)), cancellationToken)
+                    (SeriesYear(series, item, parent), DandanPlayMatching.SeriesTmdb(series), SeriesTitle(series)), cancellationToken)
                     .ConfigureAwait(true);
             }
             catch (OperationCanceledException) { throw; }
@@ -787,17 +788,28 @@ public sealed partial class PlayerViewModel
             {
                 // 回读失败只影响编号通道；父条目已有的年份和剧名仍然可用，调用方按标题搜索。
                 return await WithSeasonTitleAsync(scope, item,
-                    (SeriesYear(parent), parent is null ? null : DandanPlayMatching.SeriesTmdb(parent),
+                    (SeriesYear(parent, item), parent is null ? null : DandanPlayMatching.SeriesTmdb(parent),
                         SeriesTitle(parent)), cancellationToken).ConfigureAwait(true);
             }
         }
         return await WithSeasonTitleAsync(scope, item,
-            (SeriesYear(parent), DandanPlayMatching.SeriesTmdb(parent!), SeriesTitle(parent)), cancellationToken)
+            (SeriesYear(parent, item), DandanPlayMatching.SeriesTmdb(parent!), SeriesTitle(parent)), cancellationToken)
             .ConfigureAwait(true);
 
-        static int? SeriesYear(EmbyItem? value) => value?.ProductionYear is > 0 ? value.ProductionYear : null;
         static string? SeriesTitle(EmbyItem? value) =>
             string.IsNullOrWhiteSpace(value?.Name) ? null : value.Name;
+        static int? SeriesYear(EmbyItem? value, EmbyItem episode, EmbyItem? knownParent = null)
+        {
+            if (value?.ProductionYear is > 0) return value.ProductionYear;
+            if (value?.PremiereDate is { } premiere) return premiere.Year;
+            if (knownParent?.ProductionYear is > 0) return knownParent.ProductionYear;
+            if (knownParent?.PremiereDate is { } knownPremiere) return knownPremiere.Year;
+            return TaggedYear(value?.Name) ?? TaggedYear(knownParent?.Name)
+                ?? TaggedYear(episode.SeriesName) ?? TaggedYear(episode.Name);
+
+            int? TaggedYear(string? title) => string.IsNullOrWhiteSpace(title)
+                ? null : DandanPlayMatching.JellyfinTaggedTitleYear(episode, title);
+        }
         static bool SupportsTmdb(EmbySessionScope scope) => scope.Connection.ServerKind
             is MediaServerKind.Emby or MediaServerKind.Jellyfin or MediaServerKind.Plex;
     }
