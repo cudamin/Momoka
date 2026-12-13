@@ -360,7 +360,7 @@ internal sealed partial class ShellNavigationProbe
                 pixels[offset + 3] = 255;
             }
         }
-        return EncodeStoreCarouselAsync(pixels, size, size);
+        return EncodeFixturePngAsync(pixels, size, size);
     }
 
     private sealed class MusicProbeBackend : IPlaybackBackend

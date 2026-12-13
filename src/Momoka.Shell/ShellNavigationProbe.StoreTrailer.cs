@@ -195,16 +195,6 @@ internal sealed partial class ShellNavigationProbe
                     pixels[offset + 2] = (byte)Math.Round(66 + 181 * glow);
                 }
             }
-        using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-        var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8, Windows.Graphics.Imaging.BitmapAlphaMode.Straight,
-            width, height, 96, 96, pixels);
-        await encoder.FlushAsync();
-        stream.Seek(0);
-        using var reader = new Windows.Storage.Streams.DataReader(stream);
-        await reader.LoadAsync((uint)stream.Size);
-        var bytes = new byte[stream.Size];
-        reader.ReadBytes(bytes);
-        return bytes;
+        return await EncodeFixturePngAsync(pixels, width, height);
     }
 }

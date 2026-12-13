@@ -4,8 +4,6 @@ using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Views;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace Momoka.Shell;
 
@@ -256,15 +254,6 @@ internal sealed partial class ShellNavigationProbe
                 pixels[at + 2] = (byte)(color.R * shade);
                 pixels[at + 3] = 255;
             }
-        using var stream = new InMemoryRandomAccessStream();
-        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, width, height, 96, 96, pixels);
-        await encoder.FlushAsync();
-        stream.Seek(0);
-        using var reader = new DataReader(stream);
-        await reader.LoadAsync((uint)stream.Size);
-        var bytes = new byte[stream.Size];
-        reader.ReadBytes(bytes);
-        return bytes;
+        return await EncodeFixturePngAsync(pixels, width, height);
     }
 }

@@ -4,8 +4,6 @@ using System.Text.RegularExpressions;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Foundation;
-using Windows.Graphics.Imaging;
-using Windows.Storage.Streams;
 
 namespace Momoka.Shell;
 
@@ -364,7 +362,7 @@ internal sealed partial class ShellNavigationProbe
                 pixels[at + 3] = 255;
             }
         }
-        return await EncodeStoreCarouselAsync(pixels, width, height);
+        return await EncodeFixturePngAsync(pixels, width, height);
     }
 
     /// <summary>一枚透明底的匿名徽标：三道白色横块，只用来看主卡上徽标那一行怎么摆。</summary>
@@ -383,20 +381,6 @@ internal sealed partial class ShellNavigationProbe
                 }
             }
         }
-        return await EncodeStoreCarouselAsync(pixels, width, height);
-    }
-
-    private static async Task<byte[]> EncodeStoreCarouselAsync(byte[] pixels, int width, int height)
-    {
-        using var stream = new InMemoryRandomAccessStream();
-        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, (uint)width, (uint)height, 96, 96, pixels);
-        await encoder.FlushAsync();
-        stream.Seek(0);
-        using var reader = new DataReader(stream);
-        await reader.LoadAsync((uint)stream.Size);
-        var bytes = new byte[stream.Size];
-        reader.ReadBytes(bytes);
-        return bytes;
+        return await EncodeFixturePngAsync(pixels, width, height);
     }
 }

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Collections;
 using System.Collections.Specialized;
 using System.Reflection;
@@ -141,6 +142,36 @@ internal static class HomeLibraryCoverTests
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Register();
         var shell = new ShellFixture(shellPath, root);
+        Case("实窗样图：横竖图保持各自尺寸，透明封面、徽标和不同配色可区分", async () =>
+        {
+            var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+            async Task<byte[]> Image(string method, int width, int height, params object[] args)
+            {
+                var factory = probe.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic)!;
+                var png = await (Task<byte[]>)factory.Invoke(null, args)!;
+                Assert.True(png.AsSpan().StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }), method);
+                Assert.Equal(width, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)));
+                Assert.Equal(height, BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+                Assert.True(png.AsSpan()[^8..^4].SequenceEqual("IEND"u8), method);
+                return png;
+            }
+
+            await Image("FixtureImageAsync", 97, 151, 97, 151);
+            await Image("BackdropEdgeImageAsync", 1200, 900);
+            await Image("MusicCoverAsync", 480, 480, 0);
+            await Image("StoreCarouselPictureAsync", 1280, 720, 1);
+            var logo = await Image("StoreCarouselLogoAsync", 480, 140);
+            var clear = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, true);
+            Assert.True(logo[25] == 6 && clear[25] == 6, "透明图须有 RGBA 四通道");
+            var opaque = await Image("CoverMarkedImageAsync", 61, 37, 61, 37, false);
+            Assert.False(clear.SequenceEqual(opaque));
+            var poster = await Image("LibraryCoverFixtureAsync", 200, 300, 1);
+            var next = await Image("LibraryCoverFixtureAsync", 200, 300, 2);
+            Assert.False(poster.SequenceEqual(next));
+            var background = await Image("StoreBackdropFixtureAsync", 1280, 720, true);
+            var stripes = await Image("StoreBackdropFixtureAsync", 1280, 720, false);
+            Assert.False(background.SequenceEqual(stripes));
+        });
         Case("主页媒体库封面VM：仅库入口原地切换，保留其它货架且不重读元数据", async () =>
         {
             using var fixture = CoverFixture(shell);

@@ -471,6 +471,11 @@ internal sealed partial class ShellNavigationProbe
                 pixels[offset + 3] = 255;
             }
         }
+        return await EncodeFixturePngAsync(pixels, width, height);
+    }
+
+    private static async Task<byte[]> EncodeFixturePngAsync(byte[] pixels, int width, int height)
+    {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, (uint)width, (uint)height, 96, 96, pixels);
