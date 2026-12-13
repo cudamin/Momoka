@@ -1,3 +1,8 @@
+## 2026-12-14 Momoka 匿名桌面操作验证技能（独立分支，待合并）
+
+- 工作树 `.agents/worktrees/verify-momoka`，分支 `verify-momoka`，基点 `39b643a`，技能及测试提交 `0242aaa`。按用户指定位置提供 `.claude/skills/verify-momoka/`，项目入口补同一索引。未合并分支、未推送或发布。
+- 在本树离线还原后构建 Release x64 Shell，0 警告、0 错误。`py -B -X utf8 .claude/skills/verify-momoka/scripts/test_verify.py -v` 通过 8/8。`py -X utf8 .claude/skills/verify-momoka/scripts/verify.py` 分别加 `doctor`、`collections`、`extras`、`music` 通过。三个匿名检查台均正常退出，清理后留存 8、16、3 张主屏图及回执。检查台预试中出现非预期合集菜单超时，首份失败留在 `artifacts/verify-momoka/boot/`。独立指定用例后两次合集通过。最终证据在同一根目录下的 `20261214-024715-collections-4f7a2111`、`20261214-024453-extras-d34be3f0`、`20261214-024636-music-8b5a7df8`。音乐分页预置分类，截图仍高亮歌曲，分类切换未验。未用真实账号或真实播放。
+
 ## 2026-12-14 弹幕自动匹配标题、年份与季集边界修复（批次 267，已合入本地 master）
 
 - **来源与合并。** 工作树 `C:/Users/89400/.codex/worktrees/ad01/Momoka`，分支 `codex/danmaku-auto-match-fix`，基点 `0078712`。产品提交 `dc9a95e`（季集）、`8e92d49`（限流）、`703b477`（Jellyfin 编号与年份），记录至 `55e97ed`，已合入本地 `master`，合并前为 `c5f374e`。来源分支先后与音乐库 265、启动画面 266 重号，合并时顺延至 267。未推送、未发布、未刷新快捷方式。
