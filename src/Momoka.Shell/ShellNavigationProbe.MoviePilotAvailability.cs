@@ -28,8 +28,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotAvailabilityAsync()
     {
         var mp = new SearchProbeServer();
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.LastConnected = DateTimeOffset.Now;
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
@@ -92,8 +91,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task MoviePilotMenusAsync()
     {
-        using var fixture = CreateFixture(new SubscriptionProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new SubscriptionProbeServer()).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
@@ -175,8 +173,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task MoviePilotMenuFillAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var shell = fixture.Actions;
         var anchor = new Button { Content = "更多菜单能力补齐", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _root.Children.Add(anchor);
@@ -241,8 +238,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotUnavailableNavigationAsync()
     {
         var mp = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First();
         var shell = AddProbeShell(fixture);

@@ -28,8 +28,7 @@ internal sealed partial class ShellNavigationProbe
         var originalTheme = ThemeHost.Current;
         var moviePilot = new AniBtMoviePilotProbeServer { EnableBangumi = true };
         var aniBt = new AniBtProbeServer();
-        using var fixture = CreateFixture(moviePilot, aniBt);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(moviePilot, aniBt).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var item = new EmbyItem
         {
@@ -330,8 +329,7 @@ internal sealed partial class ShellNavigationProbe
         var originalTheme = ThemeHost.Current;
         var moviePilot = new AniBtMoviePilotProbeServer();
         var aniBt = new AniBtProbeServer();
-        using var fixture = CreateFixture(moviePilot, aniBt);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(moviePilot, aniBt).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var frame = new Frame();
         var launcher = new AniBtRecordingLauncher();

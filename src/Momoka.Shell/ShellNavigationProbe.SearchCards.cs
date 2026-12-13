@@ -28,8 +28,7 @@ internal sealed partial class ShellNavigationProbe
                 poster_path = index == 2 ? null : posters.Url
             }).ToArray()
         };
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var panel = new MoviePilotSearchPanel { Margin = new Thickness(24) };
         var resourceView = new MoviePilotResourceBrowser { Margin = new Thickness(24) };

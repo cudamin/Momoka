@@ -30,8 +30,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceNavigationTimingAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var path = Path.Combine(_options.Paths.LogDirectory, "navigation-timing-probe.ndjson");
         var sink = new NavigationTimingFileSink(path);
         var frame = new Frame();
@@ -140,8 +139,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceSearchVisitsAsync()
     {
-        using var fixture = CreateFixture(new PerformanceSearchTransport());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new PerformanceSearchTransport()).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var baseline = AvailabilitySubscriptions(service);
         var frame = AddProbeFrame();
@@ -344,8 +342,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceDiagnosticsAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-performance"));
         paths.EnsureCreated();
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
@@ -415,8 +412,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceCoverAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "cover-performance"));
         paths.EnsureCreated();
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);

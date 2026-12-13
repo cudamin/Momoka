@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSearchDiagnosticsAsync()
     {
         var server = new SearchDiagnosticsServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var panel = new MoviePilotResourcePanel();
         var versions = new MoviePilotVersionsView();

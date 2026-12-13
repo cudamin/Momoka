@@ -14,8 +14,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实播放页、底栏及队列控件联动；自然结束只由匿名后端发出。</summary>
     private async Task MusicModesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Playback.ReportProgressToServer = false;
         var scope = fixture.Session.Capture();
         var cover = await MusicCoverAsync(3);

@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task MultiSourceSignInAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var server = fixture.Session.Server!;
         var original = fixture.Session.Capture();
         var offline = new AccountProfile { Username = "待登录的另一个账号", UserId = "offline-user" };
@@ -343,8 +342,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task MultiSourceDefaultExpiryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var originalServer = fixture.Session.Server!;
         var originalAccount = fixture.Session.Account!;
         var original = fixture.Session.Capture();

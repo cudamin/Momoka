@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task StoreTrailerAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.EnableImmersive = false;
         var poster = await FixtureImageAsync(260, 375);
         var backdrop = await StoreBackdropFixtureAsync();

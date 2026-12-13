@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task DetailMicaAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var savedAppearance = fixture.Settings.Ui.EnableImmersive;
         var picture = await FixtureImageAsync(400, 600);

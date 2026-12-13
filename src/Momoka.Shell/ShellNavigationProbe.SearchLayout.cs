@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task SearchHeaderLayoutAsync()
     {
-        using var fixture = CreateFixture(new SearchProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new SearchProbeServer()).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var poster = await FixtureImageAsync();
         var sample = Series();
@@ -381,8 +380,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task SearchInteractionAsync()
     {
         var mp = new SearchProbeServer();
-        using var fixture = CreateFixture(mp);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(mp).SelectDefaultAsync();
         await ConfigureMoviePilot(fixture).RefreshAvailabilityAsync();
         // 媒体库搜索同时搜订阅（2026-11-13）：订阅清单里有一条作品名带「新词」的电影，身份与下面第一张
         // 搜索结果（Tmdb 777）对得上 —— 因此它既该出现在「订阅」那一组，也该把第一张卡标成已订阅。

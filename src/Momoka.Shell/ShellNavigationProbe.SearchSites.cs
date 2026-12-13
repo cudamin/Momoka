@@ -43,8 +43,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSearchSitesAsync()
     {
         var server = new SearchProbeServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var view = new MoviePilotVersionsView();
         var precise = new MoviePilotResourcePanel();
@@ -142,8 +141,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var server = new SubscriptionProbeServer();
         server.Poster = await FixtureImageAsync();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
         fixture.Transport.Reply = (request, _) => Task.FromResult(

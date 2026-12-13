@@ -50,8 +50,7 @@ internal sealed partial class ShellNavigationProbe
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
         var (_, service) = SubscriptionService(server);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var pending = Pending<HttpResponseMessage>();
         fixture.Transport.Reply = (request, _) => request.RequestUri!.AbsolutePath.Contains("/Episodes", StringComparison.Ordinal)
             ? pending.Task : Task.FromResult(Json(new { Items = new[] { new EmbyItem { Id = "linked-show", Type = EmbyItemType.Series, ProviderIds = new() { ["Tmdb"] = "4" } } } }));

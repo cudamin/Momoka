@@ -1,5 +1,6 @@
 using System.Reflection;
 using Momoka.Configuration;
+using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Scrobbling;
@@ -15,6 +16,30 @@ internal static class ShellProbeServicesTests
     internal static void Register(Assembly shell, string root)
     {
         var fixtureType = shell.GetType("Momoka.Shell.ShellNavigationProbe+Fixture", throwOnError: true)!;
+        Test("默认匿名身份就绪后交给调用方，恢复失败时释放会话和服务并保留原错", () =>
+        {
+            var runtime = ShellRuntime.Current;
+            Task Select(Fixture fixture) => (Task)runtime.Invoke(fixture.Instance, "SelectDefaultAsync")!;
+            using var ready = new Fixture(fixtureType, root);
+            var task = Select(ready);
+            task.GetAwaiter().GetResult();
+            Assert.True(ReferenceEquals(ready.Instance, runtime.Get<object>(task, "Result")));
+            var session = ready.Required<EmbySession>();
+            Assert.Equal("a.invalid", session.Sources.Single().Connection.ApiBase.Host);
+            Assert.Equal("user", session.Account!.UserId);
+            Assert.True(ReferenceEquals(session.Server, ready.Settings.Servers.Single()));
+
+            using var failed = new Fixture(fixtureType, root);
+            var other = failed.Required<EmbySession>();
+            var failure = new InvalidOperationException("匿名传输中断");
+            runtime.Set(runtime.Get<object>(failed.Instance, "Transport"), "Reply",
+                (Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>)((_, _) => throw failure));
+            var error = Assert.Catch<InvalidOperationException>(() => Select(failed).GetAwaiter().GetResult());
+            Assert.True(ReferenceEquals(failure, error));
+            Assert.Throws<ObjectDisposedException>(() => other.Capture());
+            Assert.Throws<ObjectDisposedException>(() => failed.Required<EmbySession>());
+            Assert.True(session.IsSignedIn);
+        });
         Test("离线 MoviePilot 只配置不发请求，连接失败后复用当前夹具的服务恢复", () =>
         {
             var probe = fixtureType.DeclaringType!;

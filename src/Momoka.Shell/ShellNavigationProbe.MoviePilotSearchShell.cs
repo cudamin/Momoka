@@ -20,8 +20,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSearchShellAsync()
     {
         var server = new SearchProbeServer();
-        using var fixture = CreateFixture(server, new AniBtProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server, new AniBtProbeServer()).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var scale = _root.XamlRoot.RasterizationScale;
 

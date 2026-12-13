@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Real page, finite wall host and native invoke with anonymous 81/160-item pages.</summary>
     private async Task MusicPagingAsync(bool failEntryLocator = false)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var server = new MusicPagingProbeServer();
         fixture.Transport.Reply = server.ReplyAsync;
         var playback = new PlaybackService(fixture.Session, fixture.Settings, () => new MusicProbeBackend(),

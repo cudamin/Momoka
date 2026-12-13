@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Real Frame/ItemsRepeater access against 2000 anonymous episodes, without playback.</summary>
     private async Task PerformanceLongSeriesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var show = new EmbyItem { Id = "p3-series", Name = "2000 集匿名长剧", Type = EmbyItemType.Series };
         var seasons = Enumerable.Range(0, 20).Select(number => new EmbyItem
         {

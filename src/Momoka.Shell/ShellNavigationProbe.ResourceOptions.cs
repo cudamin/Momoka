@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotResourceOptionsAsync()
     {
         var server = new ResourceOptionsServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = ConfigureMoviePilot(fixture);
         var view = new MoviePilotVersionsView();
         var precise = new MoviePilotResourcePanel();

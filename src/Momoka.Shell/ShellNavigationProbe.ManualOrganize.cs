@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotManualOrganizeAsync()
     {
         var server = new ManualOrganizeServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = ConfigureMoviePilot(fixture);
         var originalTheme = ThemeHost.Current.Id;
         MoviePilotReorganizeDialog? dialog = null;

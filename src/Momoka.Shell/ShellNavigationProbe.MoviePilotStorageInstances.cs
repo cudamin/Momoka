@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotStorageInstancesAsync()
     {
         var transport = new MoviePilotStorageProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var movie = new EmbyItem
         {

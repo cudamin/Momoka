@@ -85,8 +85,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task ShellIdentityAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var shell = AddProbeShell(fixture);
         var reply = Pending<bool>();
         var entered = Pending<bool>();
@@ -131,8 +130,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task ShellSwitchRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var original = fixture.Session.Capture();
         var shell = AddProbeShell(fixture);
         var reply = Pending<HttpResponseMessage>();
@@ -183,8 +181,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task ShellDirectoryRetryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var requests = 0;
         fixture.Transport.Reply = (request, _) =>
@@ -214,8 +211,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DiagnosticsEmptyAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-empty"));
         paths.EnsureCreated();
         var playback = new PlaybackService(fixture.Session, fixture.Settings,

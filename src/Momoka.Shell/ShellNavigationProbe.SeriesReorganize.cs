@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSeriesReorganizeAsync()
     {
         var server = new SeriesReorganizeServer(await FixtureImageAsync());
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var context = new MoviePilotTransferContext("学生会也有洞！", MoviePilotTransferRequest.TypeSeries, "283938", null, "", [])
         { BrowseSeriesHistory = true };

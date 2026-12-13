@@ -47,8 +47,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task StoreDetailCardsAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var picture = await FixtureImageAsync(400, 600);
         var series = Series();

@@ -18,8 +18,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PersonPageAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
 
         var person = new EmbyItem
@@ -229,8 +228,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PersonTransitionAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
         var person = new EmbyItem
         {

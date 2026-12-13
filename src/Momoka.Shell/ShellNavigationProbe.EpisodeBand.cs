@@ -38,8 +38,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task EpisodeBandAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.EnableImmersive = false;
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
 

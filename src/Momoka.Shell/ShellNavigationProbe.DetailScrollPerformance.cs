@@ -16,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PerformanceDetailScrollAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(260, 375);
         var item = new EmbyItem
         {

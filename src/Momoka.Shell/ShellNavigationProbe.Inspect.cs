@@ -19,8 +19,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task InspectAsync()
     {
-        using var fixture = CreateFixture(new SearchProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new SearchProbeServer()).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";

@@ -31,8 +31,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Real WinUI controls with anonymous data and a backend that cannot start media.</summary>
     private async Task MusicAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var scope = fixture.Session.Capture();
         string[] names = ["夜航", "林间有雾", "城市漫游", "日落之前", "纸飞机", "潮汐线", "晚风来信", "折射", "云端车站", "冬日晴空", "余温", "时间的河流"];
         string[] artists = ["南屿", "雾岛乐团", "East River", "林间电台", "周知夏", "深蓝计划", "许澄", "木星来客", "白塔"];

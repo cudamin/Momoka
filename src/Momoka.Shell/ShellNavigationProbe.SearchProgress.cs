@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
         var app = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(Microsoft.UI.Win32Interop.GetWindowIdFromWindow(_window!.Handle));
         var originalBounds = new Windows.Graphics.RectInt32(app.Position.X, app.Position.Y, app.Size.Width, app.Size.Height);
         var server = new SearchProgressServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         var service = ConfigureMoviePilot(fixture);
         var view = new MoviePilotVersionsView();
         _root.Children.Add(view);

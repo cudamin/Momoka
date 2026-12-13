@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceSidebarLibraryNavigationAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var firstLibrary = new EmbyItem
         {

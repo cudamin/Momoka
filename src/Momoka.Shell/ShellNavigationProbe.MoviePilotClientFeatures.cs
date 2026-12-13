@@ -17,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotTwoFactorAsync()
     {
         var transport = new ClientFeaturesServer { NeedsCode = true };
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://mfa.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";
@@ -88,8 +87,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSubtitleMenuAsync()
     {
         var transport = new ClientFeaturesServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var shell = new ShellPage();
         var services = new MoviePilotSubtitleProbeServices(fixture.Services, shell);

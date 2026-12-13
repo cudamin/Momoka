@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var mpServer = new AniBtMoviePilotProbeServer();
         var animeServer = new AniBtProbeServer();
-        using var fixture = CreateFixture(mpServer, animeServer);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(mpServer, animeServer).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var shell = AddProbeShell(fixture);
         MoviePilotDownloadDialog? child = null;

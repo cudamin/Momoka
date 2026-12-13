@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
         async Task Check(string scenario)
         {
             var server = new EpisodeRemovalProbeServer(scenario);
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
             var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = server.MediaAsync;

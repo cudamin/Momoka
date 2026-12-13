@@ -9,8 +9,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实外壳的面包屑文字下沿与封面左、上间距；仅使用匿名夹具。</summary>
     private async Task DetailCoverGapAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         await SettleAsync();
         var poster = await FixtureImageAsync(400, 600);

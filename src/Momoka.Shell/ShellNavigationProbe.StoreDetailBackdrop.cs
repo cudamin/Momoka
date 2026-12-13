@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实详情页、匿名图片与首卡；仅布局预告控件占位，不创建任何播放或网页后端。</summary>
     private async Task StoreDetailBackdropAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var motion = HomeMotion.PreferenceEnabled;
         var frame = new Frame();
@@ -208,8 +207,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task StoreShadeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var motion = HomeMotion.PreferenceEnabled;
         var frame = new Frame();

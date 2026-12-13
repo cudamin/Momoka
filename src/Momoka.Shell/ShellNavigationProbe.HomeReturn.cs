@@ -8,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeNavigationReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var libraries = Enumerable.Range(0, 2).Select(index => new EmbyItem
         {
             Id = "fold-library-" + index,

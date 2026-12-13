@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实控件与假身份：布局、日志筛选、实时跟随及详情。禁止创建播放后端或访问真实账号。</summary>
     private async Task DiagnosticsLayoutAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-layout"));
         paths.EnsureCreated();
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);

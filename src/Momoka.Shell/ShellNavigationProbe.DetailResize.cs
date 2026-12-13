@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>连续改变真实窗口尺寸，跨过紧凑断点和背景裁切线；只使用匿名假传输。</summary>
     private async Task DetailResizeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         await SettleAsync();
         var series = Series();

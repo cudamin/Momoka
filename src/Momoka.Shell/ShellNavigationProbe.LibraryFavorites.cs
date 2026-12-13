@@ -8,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task LibraryFavoritesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
         var series = new EmbyItem
         {

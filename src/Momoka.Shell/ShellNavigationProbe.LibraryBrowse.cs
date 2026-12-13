@@ -20,8 +20,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task LibraryBrowseAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var oldTheme = ThemeHost.Current;
         var poster = await FixtureImageAsync();
         fixture.Transport.Reply = (request, _) =>
@@ -963,8 +962,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task LibraryAlphaJumpAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync();
         var frame = AddProbeFrame();
         LibraryPage? page = null;

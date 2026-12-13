@@ -8,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task DetailArtworkActionsAsync(string type)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var item = type switch
         {
             EmbyItemType.Series => Series(),

@@ -882,6 +882,22 @@ internal sealed partial class ShellNavigationProbe
             Settings.Servers.Add(server);
             Require(await Session.TryRestoreAsync(server, account, CancellationToken.None), "假身份恢复失败");
         }
+
+        // 只有成功返回后，调用方的 using 才接手释放夹具。
+        public async Task<Fixture> SelectDefaultAsync()
+        {
+            try
+            {
+                await SelectAsync();
+                return this;
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
         public LibraryViewModel Library(string term = "first")
         {
             var vm = new LibraryViewModel();

@@ -18,8 +18,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var fault in new[] { "", "partial", "unknown" })
             {
                 var transport = new MediaCardsProbeServer { Fault = fault };
-                using var fixture = CreateFixture(transport);
-                await fixture.SelectAsync();
+                using var fixture = await CreateFixture(transport).SelectDefaultAsync();
                 var service = await ConnectMoviePilotAsync(fixture);
                 var subject = new EmbyItem
                 {

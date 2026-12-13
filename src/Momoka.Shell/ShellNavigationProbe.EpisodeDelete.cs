@@ -18,8 +18,7 @@ internal sealed partial class ShellNavigationProbe
         async Task Check(MoviePilotHistoryAction action, string fault)
         {
             var server = new EpisodeDeleteProbeServer { Fault = fault };
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
             var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = (request, _) =>

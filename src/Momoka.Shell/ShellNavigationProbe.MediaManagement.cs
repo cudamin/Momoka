@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     {
         await MoviePilotEpisodeDeleteAsync();
         var transport = new MediaManagementProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>
@@ -188,8 +187,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task InspectMediaManagementAsync()
     {
         var transport = new MediaManagementProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>

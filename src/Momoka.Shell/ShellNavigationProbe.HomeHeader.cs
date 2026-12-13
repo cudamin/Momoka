@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeHeaderAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var library = new EmbyItem { Id = "header-library", Name = "电影", Type = EmbyItemType.CollectionFolder };
         fixture.Session.Capture().Bind(library);
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, [library]));

@@ -14,8 +14,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task CardDetailConnectedAnimationAsync()
     {
         Log.Info("关联动画探针", "阶段：创建匿名夹具");
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var item = new EmbyItem
         {
             Id = "connected-movie",
@@ -200,8 +199,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>同一项关联检查补主页真实 Click → Shell 导航，不能用直接 Prepare 代替入口接线。</summary>
     private async Task HomeCardDetailConnectedAnimationAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.Ui.AnimationsEnabled = true;
         var library = fixture.Session.Capture().Bind(new EmbyItem

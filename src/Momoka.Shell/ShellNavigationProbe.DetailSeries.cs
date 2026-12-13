@@ -55,8 +55,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task DetailSeriesInfoAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
 
         var single = SeriesWithInfo("show-one", "离线单季剧集", ["动画", "奇幻"], "Wit Studio", seasons: 1);
         var multi = SeriesWithInfo("show-two", "离线多季剧集", ["剧情"], "TBS", seasons: 2);

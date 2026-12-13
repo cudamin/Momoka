@@ -16,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task HomeHeaderChromeAsync()
     {
         var window = _window ?? throw new InvalidOperationException("顶部收放探针缺少已创建的窗口");
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;

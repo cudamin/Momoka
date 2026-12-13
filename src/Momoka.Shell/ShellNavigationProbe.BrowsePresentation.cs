@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var visit = Guid.NewGuid().ToString("N");
         foreach (var width in new[] { 1280, 760 })
         {
-            using var fixture = CreateFixture();
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture().SelectDefaultAsync();
             fixture.Session.TakeRestoredViews();
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Settings.Ui.CarouselCount = 1;

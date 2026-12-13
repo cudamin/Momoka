@@ -418,8 +418,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task SettingsAdministrationGateAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Capabilities.AdminPages =
         [
             new() { Name = "cinemaintros", DisplayName = "Cinema Intros", Href = "configurationpage?name=cinemamode", MenuSection = "server", MenuIcon = "movie", EnableInMainMenu = true },
@@ -896,8 +895,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task ServersPageSummaryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         await fixture.SelectAsync("b.invalid", "b");
 
         // 探针窗口里页面入场动画不跑完时，实屏截图会拍到上一页的残影；与服务器控制台那条一样关掉动画再等落定。

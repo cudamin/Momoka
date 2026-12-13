@@ -8,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceDetailShapeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var frame = AddProbeFrame();
         var readings = new List<object>();
         try

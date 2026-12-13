@@ -373,8 +373,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PlayerAdditionalShortcutsAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Integrated;
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "player-shortcuts"));
         paths.EnsureCreated();

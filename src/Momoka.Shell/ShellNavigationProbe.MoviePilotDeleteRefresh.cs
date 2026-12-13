@@ -21,8 +21,7 @@ internal sealed partial class ShellNavigationProbe
         foreach (var action in new[] { MoviePilotHistoryAction.DeleteDestination, MoviePilotHistoryAction.DeleteAll })
         {
             var server = new DeleteRefreshProbeServer { Poster = await FixtureImageAsync() };
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Transport.Reply = server.EmbyAsync;
             var service = await ConnectMoviePilotAsync(fixture);

@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     // Real SearchInput, source control and Frame lifecycle; all responses stay in FakeTransport.
     private async Task FoundationSearchReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var all = Enumerable.Range(0, 40).Select(index => new EmbyItem
         { Id = "foundation-new-" + index, Name = "当前搜索 " + index, Type = EmbyItemType.Movie }).ToArray();
         var stale = Pending<HttpResponseMessage>();
@@ -94,8 +93,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task FoundationFavoritesAfterEmptySearchAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var frame = AddProbeFrame();
         try
         {
@@ -127,8 +125,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task FoundationHomeDirectoryReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Session.TakeRestoredViews();
         var views = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();

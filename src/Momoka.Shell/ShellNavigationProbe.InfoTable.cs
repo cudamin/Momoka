@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>Diagnoses production ScrollToInfo with a fixed small table, without real media/configuration.</summary>
     private async Task InfoTableAsync(bool wrongOffset = false)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(400, 600);
         var item = InfoTableProbeFixture.Movie();
         fixture.Transport.Reply = (request, _) =>

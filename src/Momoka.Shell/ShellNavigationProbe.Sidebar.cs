@@ -972,8 +972,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var originalAnimations = HomeMotion.PreferenceEnabled;
         using var server = new SubscriptionProbeServer { Poster = await FixtureImageAsync() };
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         fixture.Settings.Ui.AnimationsEnabled = false;
         fixture.Settings.Ui.EnableImmersive = false;
         var shell = new ShellPage();

@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSubscriptionEditorAsync()
     {
         using var server = new MoviePilotJourneyServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
         await ConnectMoviePilotAsync(fixture);
         var service = fixture.Services.GetRequiredService<MoviePilotService>();
         var subscription = (await service.SubscriptionsAsync(default)).Single(item => item.Id == 4);

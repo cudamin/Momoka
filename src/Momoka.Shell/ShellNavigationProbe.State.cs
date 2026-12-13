@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task ResumeQueryAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Transport.Reply = (request, _) => Query(request, "StartIndex") is { } offset
             ? Task.FromResult(Items(20, 100, "page" + offset)) : Task.FromResult(FakeTransport.Standard(request));
         using var vm = fixture.Library();
@@ -35,8 +34,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task EpisodeSeasonAnchorAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
 
         var first = Episode("a");
         first.PremiereDate = new DateTimeOffset(2014, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -81,8 +79,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task NavigationRestoreRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var request = LibraryRequest.Search(fixture.Services, "old");
         request.LoadedCount = 60;
         request.ScrollOffset = 300;
@@ -123,8 +120,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PagingFailureAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var count = 0;
         fixture.Transport.Reply = (request, _) => Query(request, "StartIndex") is not { } offset ? Task.FromResult(FakeTransport.Standard(request))
             : Task.FromResult(offset == "0" ? Items(20, 200) : Fail());
@@ -137,8 +133,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PagingCancelAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var entered = Pending<bool>();
         var reply = Pending<HttpResponseMessage>();
         var count = 0;
@@ -163,8 +158,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task QueryFailureAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Transport.Reply = (request, _) => Query(request, "SearchTerm") is not { } term ? Task.FromResult(FakeTransport.Standard(request))
             : Task.FromResult(term == "first" ? Items(20, 200, "first") : new HttpResponseMessage(HttpStatusCode.InternalServerError));
         using var vm = fixture.Library();
@@ -179,8 +173,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task SearchStateAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var calls = 0;
         fixture.Transport.Reply = (request, _) => Query(request, "SearchTerm") is null ? Task.FromResult(FakeTransport.Standard(request))
             : Task.FromResult(++calls == 1 ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Items(1, 1));
@@ -207,8 +200,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PlaybackBusyAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Library();
         await vm.ReloadAsync();
         var reply = Pending<HttpResponseMessage>();
@@ -225,8 +217,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task JumpCancelAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Library();
         await vm.ReloadAsync();
         var reply = Pending<HttpResponseMessage>();
@@ -248,8 +239,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DetailWriteAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Detail();
         await vm.ReloadAsync();
         var reply = Pending<HttpResponseMessage>();
@@ -292,8 +282,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PickerDropDownAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync();
         var movie = Movie("movie-picker");
         movie.Name = "离线电影 · 文件选项下拉";
@@ -440,8 +429,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DetailPickerLayoutAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         // 前一条用例可能把窗口留在最大化上；先恢复普通窗口，再按真实客户区 DIP 缩放，
         // 避免要求 1280 却仍读到整块工作区。和 DetailResponsive 使用同一恢复流程。
         if (_window!.IsMaximized) _window.ToggleMaximize();
@@ -757,8 +745,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task HiddenHomeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.HomeRows = [new() { Key = HomeLayout.Resume, Visible = false }, new() { Key = HomeLayout.NextUp, Visible = false }];
         using var vm = new HomeViewModel();
         vm.Attach(fixture.Actions, [], fixture.SettingsService, fixture.Session, fixture.Images, fixture.Dispatcher);
@@ -786,8 +773,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task WatchedResumeSlotAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Transport.Reply = (request, _) =>
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -894,8 +880,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task NotificationCancelAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var reply = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();
         fixture.Transport.Reply = (_, _) => { entered.TrySetResult(true); return reply.Task; };
@@ -913,8 +898,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task StaleCardAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var server = fixture.Session.Server!;
         var account = fixture.Session.Account!;
         var card = new CardItem(new EmbyItem { Id = "same", Name = "旧身份", Type = EmbyItemType.Movie }, fixture.Images, 170);

@@ -23,8 +23,7 @@ internal sealed partial class ShellNavigationProbe
             provider.Invoke();
         }
 
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Ui.ShowHomeBanner = false;
         var bannerImage = await FixtureImageAsync(1280, 720);
         var bannerItem = new EmbyItem
@@ -233,8 +232,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task FavoritesRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = new FavoritesViewModel();
         vm.Attach(fixture.Session.Capture());
         var old = Pending<HttpResponseMessage>();
@@ -379,8 +377,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeletePreservesListAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var items = Enumerable.Range(0, 120).Select(index => new EmbyItem
         { Id = "delete-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
         var reads = 0;
@@ -489,8 +486,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeletePagingRaceAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Library();
         var items = Enumerable.Range(0, 60).Select(index => new EmbyItem
         { Id = "race-" + index, Name = $"影片 {index:000}", Type = EmbyItemType.Movie }).ToList();
@@ -537,8 +533,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeleteContainerAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = new LibraryViewModel();
         vm.Attach(LibraryRequest.Favorites(fixture.Services), fixture.Actions, fixture.SettingsService,
             fixture.Session, fixture.Images, fixture.Capabilities);
@@ -578,8 +573,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task DeleteDetailCardAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         using var vm = fixture.Detail();
         fixture.Transport.Reply = (request, _) => request.RequestUri!.AbsolutePath.EndsWith("/Similar", StringComparison.Ordinal)
             ? Task.FromResult(Items(20, 20, "similar")) : Task.FromResult(FakeTransport.Standard(request));

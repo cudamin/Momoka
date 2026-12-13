@@ -168,8 +168,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task RequireUnifiedMetadataAndTransferAsync(UiTheme theme, EmbyItem item)
     {
-        using var fixture = CreateFixture(new MoviePilotStorageProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new MoviePilotStorageProbeServer()).SelectDefaultAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var metadata = MetadataDialog(MetadataSample());
         var transfer = new MoviePilotReorganizeDialog(service,

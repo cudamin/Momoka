@@ -14,8 +14,7 @@ internal sealed partial class ShellNavigationProbe
         var savedBackdrop = _window!.UseBackdrop;
         var savedBackground = _root.Background;
         var savedTopMost = _window.TopMost;
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var frame = new Frame();
         var caption = new TextBlock { Text = "材质生命周期（匿名数据）", Margin = new Thickness(24) };
         var holder = (Grid)Microsoft.UI.Xaml.Markup.XamlReader.Load(

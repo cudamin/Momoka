@@ -68,8 +68,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task BackdropFadeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         // 非16:9图覆盖首次解码比例从兜底切到真实值的时序。
         var image = await BackdropEdgeImageAsync();

@@ -9,8 +9,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task HomeBannerGlowAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(1280, 720);
         var item = new EmbyItem { Id = "glow-movie", Name = "轮播柔光 · 匿名示例", Type = EmbyItemType.Movie, BackdropImageTags = ["backdrop"] };
         fixture.Session.Capture().Bind(item);

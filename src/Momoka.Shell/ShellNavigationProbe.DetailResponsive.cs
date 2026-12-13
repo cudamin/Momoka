@@ -15,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task DetailResponsiveAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
 
         // 前一条用例若把窗口留在最大化上，ResizeProbeClient 会被忽略 —— 先还原再量，
         // 否则下面每一档量的都是最大化那一扇窗口，版面根本没跟着宽度走。

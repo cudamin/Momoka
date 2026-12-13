@@ -11,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var motion = HomeMotion.PreferenceEnabled;
         var savedTheme = ThemeHost.Current;
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         // 先消费恢复账号时随附的一次性目录，让本次启动确实需要读取目录。
         await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         var directory = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
