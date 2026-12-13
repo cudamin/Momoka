@@ -7,6 +7,13 @@
 - `tools/probe-gate.ps1 -Section shell` 用本树隔离构建的原版 `611b814` 生成 `artifacts/probes/original-611b814-baseline.json`，原版 15/18。新版本带该 `-Baseline` 与 `-CopyScreenshots` 跑 18/20，新增失败 0。两条启动用例通过，未登录设置入口旧断言与侧栏封面预览超时仍失败。详见 `artifacts/probes/startup-verified`，主屏实拍在 `screens/logs/startup-*.png`，五套配色及系统深浅两档均核对实际主题。只跑 shell 分区。
 - `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动光环` 校验通过，551 个文件，197.4 MB，省略 libmpv。回读同名快捷方式的目标及工作目录均指向本树 `artifacts/desktop-preview/publish/win-x64`。该程序经 `tools/prove.ps1 -Doctor` 和 `-Scenario home -Tag 启动光环 -Exe <体验程序>` 实测进入主页，窗口 2858 ms 出现，截图时工作集 488.5 MB。见 `artifacts/proofs/20261213-200940-home/proof.md`。未验播放、全量回归、系统高对比或读屏，未发布正式版。
 
+### 追加验证　先显示图标再接双环
+
+- `d04906a` 先将图标置入主窗口，`99f19fa` 等图标打开且跨过一次绘制才创建外壳。恢复窗口位置和主题只做一次，等待期间关窗就停止。首帧异常最多等 500 ms，正常路径无固定停留。首窗契约在旧代码上失败（`artifacts/icon-first-red.log`）。中间版只检查位图宽度时，普通启动实拍仍有空白（`artifacts/proofs/20261213-211446-home`、`20261213-211604-home`）。
+- 重跑上列编译与专项。Shell Release 0 警告、0 错误。页面 498、动效 153、目录 85、架构 10、主测试 60（增加 ShellChromeTests、MicaMaterialTests）共 806 项均通过，见 `artifacts/icon-first-*.log`。`tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 最终 19/20，剩原有未登录设置入口断言。中间版 `icon-themed` 另有登录页光幕和侧栏宽度失败，同一程序复测 `icon-verified` 未再现，未改这两项断言。最终 `artifacts/probes/icon-drawn` 验证主题背景、单图标居中、双环复用同一图源且中心偏移不超过 1 DIP、慢目录输入保护、图标缺失且关动画时登录可输入。未单独实测首帧内关窗。
+- 按上列命令更新桌面「启动光环」至本树 `99f19fa`，快捷方式目标及工作目录回读一致。`tools/prove.ps1 -Scenario home -Exe <体验程序> -Compare artifacts/proofs/20261213-204930-home` 在同机同主屏 1408×793、等待 6000 ms 时，检测到窗口从 2421 ms 提前至 1763 ms，工作集从 368.5 MB 变为 522.6 MB。截图时已进入主页，见 `artifacts/proofs/20261213-213859-home/compare.md`。单次差值包含系统波动，不等同于点击到首帧或主页加载耗时。
+- 普通启动另加 `-SettleMs 350` 和 `2350`，`artifacts/proofs/20261213-213912-home`、`20261213-214146-home` 窗口分别在 1709、3216 ms 出现，两张实拍均为居中图标。三个最终桌面样本的创建窗口到图标提交日志间隔分别为 142、106、257 ms。350 ms 样本因整窗抽样仅 11 色未过通用截图检查，2350 ms 样本通过。直接核对实拍及中央 104×104 区域，两张各有 1408 个白色、3362 个绿色像素，中间版两张空白样本均为零，见 `artifacts/icon-first-pixels.log`。双环实拍见 `artifacts/probes/icon-drawn/screens/logs/startup-emby-dark-dark.png`。
+
 ## 2026-12-13 技能裁剪 07 汇总与复核（已合入本地 master）
 
 01–06 汇合于 `88b8859`。07 首轮修复截至 `f75bfcc`，按当时「修好先不合并」的要求在 `36850a0` 留待独立审查。用户随后确认两项修正并授权合并。`prune-momoka-skills-07` 已由 `c50a51f` 合入本地 `master`，保留主树 `870fa7c` 的全部改动。仅执行 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。
