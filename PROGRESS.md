@@ -1,6 +1,10 @@
-## 2026-12-13 技能裁剪 07 汇总与复核（待合并）
+## 2026-12-13 技能裁剪 07 汇总与复核（已合入本地 master）
 
-按用户要求「修好先不合并」，保留分支 `prune-momoka-skills-07` 和工作树 `C:\Users\89400\.gemini\antigravity\worktrees\Momoka\prune-momoka-skills-07`。01–06 汇合点为 `88b8859`，07 修复截至 `f75bfcc`。只做 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。
+01–06 汇合于 `88b8859`。07 首轮修复截至 `f75bfcc`，按当时「修好先不合并」的要求在 `36850a0` 留待独立审查。用户随后确认两项修正并授权合并。`prune-momoka-skills-07` 已由 `c50a51f` 合入本地 `master`，保留主树 `870fa7c` 的全部改动。仅执行 no-prose 第 1–2 步，未改产品代码和根规则，未推送或发布。
+
+- `90b0810` 按声明关系检查 `PlaybackPlanner` 及其手写嵌套类型。含 HTTP 调用的嵌套类让原架构专项降至 9/10，修复后 10/10，同名前缀的无关类型不受影响。`dbd45ec` 把弹幕合并、去重开关两条过滤路径和断言一起放进 `de-DE`。分别在内存中给合并和过滤加入小数格式转换错误，原用例均漏检，新用例均检出且恢复了区域设置。见 `artifacts/skills07/recheck/`。
+- 合并后主树 Shell、主测试及架构专项 Release 构建均为 0 警告、0 错误。架构 10/10、弹幕 111/111、XAML 动效目标与音频和时间轴回归合计 43/43，均无跳过。命令与输出见 `artifacts/skills07-master-c50a51f/`。未跑全量回归、实服或实窗探针。
+- 原工作树的 4,006 份任务资料与证据经 SHA-256 核对后归档，清单在 `artifacts/skills07/branch-evidence/archive-manifest.json`，原始工单在 `artifacts/skills07/original-task-files/prune-momoka-skills/`。临时分支和工作树已删除，主程序快捷方式未变。
 
 ### 16 个技能的实际变化
 
