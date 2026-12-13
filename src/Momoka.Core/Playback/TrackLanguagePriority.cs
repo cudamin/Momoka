@@ -147,126 +147,59 @@ public static class TrackLanguagePriority
     /// said twice, once in a language the reader may not know (2026-11-08).
     /// </para>
     /// </summary>
-    private static readonly Dictionary<string, string> ExtraNames = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly Dictionary<string, string> ExtraNames = BuildExtraNames();
+
+    private static Dictionary<string, string> BuildExtraNames()
     {
-        ["hu"] = "匈牙利语",
-        ["hun"] = "匈牙利语",
-        ["hungarian"] = "匈牙利语",
-        ["th"] = "泰语",
-        ["tha"] = "泰语",
-        ["thai"] = "泰语",
-        ["vi"] = "越南语",
-        ["vie"] = "越南语",
-        ["vietnamese"] = "越南语",
-        ["id"] = "印尼语",
-        ["ind"] = "印尼语",
-        ["indonesian"] = "印尼语",
-        ["ms"] = "马来语",
-        ["msa"] = "马来语",
-        ["may"] = "马来语",
-        ["malay"] = "马来语",
-        ["hi"] = "印地语",
-        ["hin"] = "印地语",
-        ["hindi"] = "印地语",
-        ["ar"] = "阿拉伯语",
-        ["ara"] = "阿拉伯语",
-        ["arabic"] = "阿拉伯语",
-        ["nl"] = "荷兰语",
-        ["nld"] = "荷兰语",
-        ["dut"] = "荷兰语",
-        ["dutch"] = "荷兰语",
-        ["pl"] = "波兰语",
-        ["pol"] = "波兰语",
-        ["polish"] = "波兰语",
-        ["tr"] = "土耳其语",
-        ["tur"] = "土耳其语",
-        ["turkish"] = "土耳其语",
-        ["sv"] = "瑞典语",
-        ["swe"] = "瑞典语",
-        ["swedish"] = "瑞典语",
-        ["da"] = "丹麦语",
-        ["dan"] = "丹麦语",
-        ["danish"] = "丹麦语",
-        ["no"] = "挪威语",
-        ["nor"] = "挪威语",
-        ["nb"] = "挪威语",
-        ["nob"] = "挪威语",
-        ["norwegian"] = "挪威语",
-        ["fi"] = "芬兰语",
-        ["fin"] = "芬兰语",
-        ["finnish"] = "芬兰语",
-        ["cs"] = "捷克语",
-        ["ces"] = "捷克语",
-        ["cze"] = "捷克语",
-        ["czech"] = "捷克语",
-        ["sk"] = "斯洛伐克语",
-        ["slk"] = "斯洛伐克语",
-        ["slo"] = "斯洛伐克语",
-        ["slovak"] = "斯洛伐克语",
-        ["el"] = "希腊语",
-        ["ell"] = "希腊语",
-        ["gre"] = "希腊语",
-        ["greek"] = "希腊语",
-        ["he"] = "希伯来语",
-        ["heb"] = "希伯来语",
-        ["iw"] = "希伯来语",
-        ["hebrew"] = "希伯来语",
-        ["uk"] = "乌克兰语",
-        ["ukr"] = "乌克兰语",
-        ["ukrainian"] = "乌克兰语",
-        ["ro"] = "罗马尼亚语",
-        ["ron"] = "罗马尼亚语",
-        ["rum"] = "罗马尼亚语",
-        ["romanian"] = "罗马尼亚语",
-        ["bg"] = "保加利亚语",
-        ["bul"] = "保加利亚语",
-        ["bulgarian"] = "保加利亚语",
-        ["hr"] = "克罗地亚语",
-        ["hrv"] = "克罗地亚语",
-        ["croatian"] = "克罗地亚语",
-        ["sr"] = "塞尔维亚语",
-        ["srp"] = "塞尔维亚语",
-        ["serbian"] = "塞尔维亚语",
-        ["sl"] = "斯洛文尼亚语",
-        ["slv"] = "斯洛文尼亚语",
-        ["slovenian"] = "斯洛文尼亚语",
-        ["et"] = "爱沙尼亚语",
-        ["est"] = "爱沙尼亚语",
-        ["estonian"] = "爱沙尼亚语",
-        ["lv"] = "拉脱维亚语",
-        ["lav"] = "拉脱维亚语",
-        ["latvian"] = "拉脱维亚语",
-        ["lt"] = "立陶宛语",
-        ["lit"] = "立陶宛语",
-        ["lithuanian"] = "立陶宛语",
-        ["fa"] = "波斯语",
-        ["fas"] = "波斯语",
-        ["per"] = "波斯语",
-        ["persian"] = "波斯语",
-        ["bn"] = "孟加拉语",
-        ["ben"] = "孟加拉语",
-        ["bengali"] = "孟加拉语",
-        ["ta"] = "泰米尔语",
-        ["tam"] = "泰米尔语",
-        ["tamil"] = "泰米尔语",
-        ["te"] = "泰卢固语",
-        ["tel"] = "泰卢固语",
-        ["telugu"] = "泰卢固语",
-        ["tl"] = "菲律宾语",
-        ["fil"] = "菲律宾语",
-        ["filipino"] = "菲律宾语",
-        ["mul"] = "多语言",
-        ["multiple"] = "多语言",
-        ["und"] = "未标注",
-        ["zxx"] = "无语言",
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string label, params ReadOnlySpan<string> aliases)
+        {
+            foreach (var alias in aliases) names.Add(alias, label);
+        }
+
+        Add("匈牙利语", "hu", "hun", "hungarian");
+        Add("泰语", "th", "tha", "thai");
+        Add("越南语", "vi", "vie", "vietnamese");
+        Add("印尼语", "id", "ind", "indonesian");
+        Add("马来语", "ms", "msa", "may", "malay");
+        Add("印地语", "hi", "hin", "hindi");
+        Add("阿拉伯语", "ar", "ara", "arabic");
+        Add("荷兰语", "nl", "nld", "dut", "dutch");
+        Add("波兰语", "pl", "pol", "polish");
+        Add("土耳其语", "tr", "tur", "turkish");
+        Add("瑞典语", "sv", "swe", "swedish");
+        Add("丹麦语", "da", "dan", "danish");
+        Add("挪威语", "no", "nor", "nb", "nob", "norwegian");
+        Add("芬兰语", "fi", "fin", "finnish");
+        Add("捷克语", "cs", "ces", "cze", "czech");
+        Add("斯洛伐克语", "sk", "slk", "slo", "slovak");
+        Add("希腊语", "el", "ell", "gre", "greek");
+        Add("希伯来语", "he", "heb", "iw", "hebrew");
+        Add("乌克兰语", "uk", "ukr", "ukrainian");
+        Add("罗马尼亚语", "ro", "ron", "rum", "romanian");
+        Add("保加利亚语", "bg", "bul", "bulgarian");
+        Add("克罗地亚语", "hr", "hrv", "croatian");
+        Add("塞尔维亚语", "sr", "srp", "serbian");
+        Add("斯洛文尼亚语", "sl", "slv", "slovenian");
+        Add("爱沙尼亚语", "et", "est", "estonian");
+        Add("拉脱维亚语", "lv", "lav", "latvian");
+        Add("立陶宛语", "lt", "lit", "lithuanian");
+        Add("波斯语", "fa", "fas", "per", "persian");
+        Add("孟加拉语", "bn", "ben", "bengali");
+        Add("泰米尔语", "ta", "tam", "tamil");
+        Add("泰卢固语", "te", "tel", "telugu");
+        Add("菲律宾语", "tl", "fil", "filipino");
+        Add("多语言", "mul", "multiple");
+        Add("未标注", "und");
+        Add("无语言", "zxx");
 
         // 简繁与方言：字幕标题里最常见的那几个词，本身就是一条轨的区分点（「中文 · 繁体」）。
-        ["simplified"] = "简体",
-        ["traditional"] = "繁体",
-        ["mandarin chinese"] = "普通话",
-        ["yue"] = "粤语",
-        ["yue chinese"] = "粤语"
-    };
+        Add("简体", "simplified");
+        Add("繁体", "traditional");
+        Add("普通话", "mandarin chinese");
+        Add("粤语", "yue", "yue chinese");
+        return names;
+    }
 
     /// <summary>The languages the settings page offers, in display order.</summary>
     public static IReadOnlyList<LanguageEntry> Catalogue => Table;
@@ -474,7 +407,7 @@ public static class TrackLanguagePriority
         {
             foreach (var code in Codes(token))
             {
-                if (!ContainsIgnoreCase(codes, code)) codes.Add(code);
+                if (!codes.Contains(code, StringComparer.OrdinalIgnoreCase)) codes.Add(code);
             }
         }
 
@@ -567,7 +500,7 @@ public static class TrackLanguagePriority
 
     private static Dictionary<string, LanguageEntry> BuildByToken()
     {
-        var map = BuildByName();
+        var map = new Dictionary<string, LanguageEntry>(ByName, StringComparer.OrdinalIgnoreCase);
 
         // First entry wins: zh-CN belongs to 简体中文 rather than 普通话, and a bare zh to 中文.
         foreach (var entry in Table)
@@ -577,7 +510,4 @@ public static class TrackLanguagePriority
 
         return map;
     }
-
-    private static bool ContainsIgnoreCase(List<string> codes, string value) =>
-        codes.Any(code => string.Equals(code, value, StringComparison.OrdinalIgnoreCase));
 }

@@ -280,6 +280,20 @@ internal static class PlaybackTests
             Assert.Equal("繁体", TrackLanguagePriority.Describe("Traditional"));
         });
 
+        Test("轨道显示：别名共用译名，地区回退与优先级输入保持独立", () =>
+        {
+            foreach (var alias in new[] { "NO", "nor", "nb_NO", "nob", " Norwegian " })
+                Assert.Equal("挪威语", TrackLanguagePriority.Describe(alias), alias);
+            Assert.Equal("希伯来语、希伯来语、荷兰语、波斯语 2",
+                TrackLanguagePriority.DescribeTitle("iw-IL, heb, DUT, Persian 2"));
+            Assert.Equal("多语言、未标注、无语言、Unknown title",
+                TrackLanguagePriority.DescribeTitle("multiple，UND, zxx, Unknown title"));
+            Assert.Equal("Norwegian", TrackLanguagePriority.Canonical("Norwegian"));
+            Assert.Equal("nob,Norwegian", TrackLanguagePriority.ToMpvValue("nob, Norwegian, NOB"));
+            Assert.Equal("简体中文", TrackLanguagePriority.Canonical("zh-CN"));
+            Assert.Equal("中文", TrackLanguagePriority.Canonical("zh"));
+        });
+
         Test("轨道显示：标题里认得的词换成名字，认不得的整段照抄", () =>
         {
             Assert.Equal("简体、普通话", TrackLanguagePriority.DescribeTitle("Simplified, Mandarin Chinese"));
