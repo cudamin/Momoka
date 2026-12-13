@@ -1,3 +1,41 @@
+## 2026-12-14 日常维护与候选验收（批次 263–268）
+
+主树 `master`，版本 0.4.4。交接后纳入已合并的 266、267 和本轮分页修复 268。代码提交到 `e127b08`，与 `bbc37bc` 加 `artifacts/maintenance/20261214-c/source.diff` 逐字节相符。下文维护目录均指 `artifacts/maintenance/20261214-c/`。质量检查期间从 `39b643a` 合入的 `bbc37bc` 只动匿名验证技能和文档，技能测试 8/8。候选运行验收未通过，保留原正式版与快捷方式，未升版、打包发行或修改基线。[台账](docs/待交付批次.md) 六项均保留。
+
+**修复与回归**
+
+- `6cefa42` 按两组各自的执行名单核对正反顺序，修复新增用例名称触发的误判。原入口 20/21，见 `artifacts/quality/entrypoint-repro.log`。`44a40c9` 只跳过 Git 登记且仍有效的嵌套工作树，避免误报技能镜像。`py tools/check-main-tree-policy.py --self-test` 通过，拒绝 931 个反例。`390c8c0` 补片头 600.5 秒边界，`py tools/test-uosc.py --output artifacts/maintenance/39b643a/uosc` 通过 87/87。
+- `4ec3d73` 修正 Plex 列表从 43 项缩到 3 项时跳转落点，按实际末卡显示 A，重试成功仅清掉自身错误。`artifacts/maintenance/39b643a/plex-red.log` 13/15，修后 15/15。`560e884` 让夹具跟随生产分块及货架构造参数，补两整页不再请求空页和 Jellyfin 三页顺序。`artifacts/maintenance/20261214-b/resume-red.log` 27/53，26 项与旧失败相符，修后 54/54。
+- `d03e68e` 解决卡片墙先收起再展开时滚动器迟到导致分页失效的问题。页面契约从 499/501 到 502/502，覆盖卸载、重挂与迟到恢复，另跑 `library-anchor-page-fixture` 6/6。实窗首试 3/4，夹具增加响应门闩后 4/4，见 `artifacts/probes/20261214-paging-preflight` 与 `20261214-paging-recheck`。`e127b08` 复用正式分区中的控件用例，保留真实输入用例归属。`tools/probe-gate.ps1 -Mode selftest` 校验成功及错误范围回执，见 `probe-selftest.log`。
+
+**最终整合验证**
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools/quality.ps1` 12/12，Release 0 警告 0 错误，架构 10/10，重复率 0.36%（61 段）。见 `artifacts/quality/20261214-024939` 和 `quality.log`。
+- `dotnet build tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` 后运行 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore`，5834/5834，零失败零跳过。追加 `-- --group TestEntryPointTests StartupArgsTests TimelineParityTests AlphaPrefixTests` 64/64。追加 `-- <名称>-fixture` 分别跑 `library-resume-paging` 54、`plex-library-vm` 15、`library-deep-return` 58（前三项再传本树 x64 Release Shell 程序集与仓库根路径），`timeline` 22、`music` 22、`music-playback` 21、`fnmusic` 23、`danmaku` 114、`scrobbling` 121，均通过。见 `main.log`、`groups.log` 和各同名夹具日志。
+- `tools/run-regressions.ps1 -All -IncludeExternal -ExternalNode 'C:\Program Files\nodejs\node.exe' -ExternalNodeModules 'C:\playwright\node_modules' -ExternalBrowser 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ExcludeSuite Momoka.Tests -OutputDirectory artifacts/regressions/20261214-maint-c` 首轮 77/78。共享桌面占用，通知程序退出 3。锁释放后 `tools/run-regressions.ps1 -Suite Momoka.SystemNotificationTests -OutputDirectory artifacts/regressions/20261214-maint-c-notifications` 1/1，两形态各投递一条并按 ID 清理，均剩 0 条。两份 `summary.json` 的提交、SDK、清单摘要一致，合看 78 套均有通过证据，主测同构建，无延期。Edge DOM 30/30，网络请求及页面错误均为 0。音乐 VM 60、登录输入 130、动效 154、首页目录 85、弹幕 352、来源边界 66、弹幕面板 30 均通过。
+- `tools/publish.ps1 -OutputRoot artifacts/candidates/maintenance-20261214-c -NoArchive` 和 `tools/verify-publish.ps1 -PublishRoot artifacts/candidates/maintenance-20261214-c/publish/win-x64 -SelfContained` 通过。551 个文件，含 62 个批准的 mpv 文件。`candidate.hashes.json` 记录候选 `artifacts/candidates/maintenance-20261214-c/publish/win-x64/Momoka.exe` 及程序集，以下检查均使用该程序。未执行正式目录切换与快捷方式刷新，闸门 3 未完成。
+
+**候选运行与失败归属**
+
+`tools/probe-gate.ps1 -Exe <候选程序> -Section <分区> -CopyScreenshots -Baseline artifacts/probes/20261213-023340-all/shell-probe.json -ArchiveDirectory artifacts/probes/20261214-c-<组名>` 串行执行。核对 PID、程序和程序集摘要、主屏、原始回执与未选项。下列各组覆盖重叠，不合计。系统禁用真实键鼠输入，未执行音乐两项滚轮和商店预告悬停。未跑全量探针。
+
+| 分区（归档组名） | 本轮通过 | 结果与剩余 |
+| --- | --- | --- |
+| `library-paging`（`paging`） | 4/4 | 延迟显示后分页，Emby「八」到「红」失败保留原位、重试命中首张，Plex 筛选定位首个 B，Jellyfin 筛选与取消均通过。见 `screens/logs/library-alpha-failure-760-screen.png`、`library-alpha-retry-760-screen.png`、`library-delayed-scroll-render.png`。 |
+| `library-controls` | 48/52 | 详情连续缩放通过。四个旧失败与基线首错一致，分别为详情封面与面包屑对齐、电影与电视剧网页分类超时、电视节目收藏和预告卡片文字不居中。另核对合集移除 2 条、详情花絮 6 条回执。 |
+| `music-layout` | 2/2 | 五套固定主题与跟随系统当前深色，播放页宽窄布局、歌词、换曲、停止和音量静音恢复。`music-player-1280x800-render.png` 与 `music-player-360x600-render.png` 为渲染帧。 |
+| `music-controls` | 5/6 | 三类音乐墙各 81/160 项、600/760/1280 宽，18 组尾项及请求正确，歌单 160 项、760 宽重试偏移 0、80、80。侧边栏音乐目录与导航按名称为新增失败。同一 `SidebarAsync` 在 0.4.4 的侧边栏模式检查也要求未登录显示设置，与 12 月 11 日隐藏入口的约定相冲突。保留首败，未跑到后续音乐导航。 |
+| `shell,playback`（`shell-playback`） | 28/31 | 未登录侧栏设置断言、播放返回主页超时、集成跳过按钮空引用均为基线旧失败。启动误触保护、首次搜索、关闭动画时登录输入和弹幕交互通过。见 `startup-static.png`、`startup-signin.png`。 |
+
+- `tools/prove.ps1 -Scenario home -Exe <候选程序>` 先加 `-Doctor` 预检，再实际启动。`-Out` 分别为 `artifacts/proofs/20261214-c-doctor` 和 `artifacts/proofs/20261214-c-home`。主屏普通启动窗口出现 1440 ms，截图时工作集 349.1 MB，正常退出。只测一次，真实首页图仅留本机。没有更改桌面配色或用户设置。
+- 仓库两段样片的 SHA-256 与探针常量相符。`--probe-composition <standalone-red.mp4 绝对路径> --screen=-2`（PID 10388）通过起播、三种弹幕像素与清除、运动片段、全屏往返及暂停恢复。缩放实验第 ② 步缩小缓冲后边缘检测读到窗口底色，退出 1。同机 12 月 12 日三份记录同错，保留检测和失败。`--probe-standalone-playback <红片绝对路径> --probe-standalone-playback-next <青片绝对路径>`（PID 19632、36528、30768）均在弹幕采样被其他窗口遮挡时退出 1。未证实同窗换片、重启、帧率或两管线指定章节涂色。报告按 PID 保留在维护目录。未做真实服务播放或写入、外部 mpv 测试。
+
+**日志复查**
+
+复查 12 月 13–14 日 0.4.4 及分支运行，截止 04:38（北京时间）。首轮核对 352 个旧摘要并复查近期 48 卷，19 条警告、0 条错误。实时通道断开后重连、关闭时检查更新对象已释放、上游超时、Emby 空回复与分支缺原生库按既有原因保留。一次交接等待超时后已有视频首帧。弹幕候选不唯一或上游拒绝，打格子未匹配，结合离线回归未见新增写入问题。历史 35 卷共 43 次滚动器告警，已按批次 268 修复。02:08 续查至 402 卷，末次 402 卷前缀一致、新增 5 卷，无新增错误、缺卷或待续尾部。交接前已轮转的 33 卷尾部无法补读。见 `artifacts/maintenance/c5f374e/` 各次审计及 `artifacts/maintenance/log-review.json`。
+
+另按本轮运行编号核查门禁和隔离日志。匿名媒体库的预告响应解析及 503、音乐分页 500、登录失败、弹幕无匹配和空音频设备目录均来自夹具。候选载荷已独立校验。实播错误单列在上方，未用普通日志无错误代替探针结果。
+
 ## 2026-12-14 Momoka 匿名桌面操作验证技能（已合入本地 master）
 
 - 来源工作树 `.agents/worktrees/verify-momoka`，分支 `verify-momoka`，基点 `39b643a`。技能及测试提交 `0242aaa`、记录 `f0e44e0` 已合入本地 `master`。技能位于 `.claude/skills/verify-momoka/`，项目入口已索引。分支实跑证据已复制至主树 `artifacts/verify-momoka/` 并逐文件核对哈希。未推送或发布。
