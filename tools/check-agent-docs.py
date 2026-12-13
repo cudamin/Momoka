@@ -8,7 +8,9 @@ Agent-facing text earns its place when a wrong edit breaks a check. This tool co
 claims that can be decided from the working tree: repository paths mentioned in inline code
 or used as the command in a PowerShell block, every docs/*.md being reachable from the
 document map, every rule file being routed from CLAUDE.md, every skill declaring its
-name and description, and every skill main file indexing each of its reference documents.
+name and description, every skill main file indexing each of its reference documents, every
+feature README indexing its feature pages, and the frontend XAML inventory matching the
+actual Views/*.xaml set.
 Product decisions, visual judgements and "why" explanations cannot be checked here and stay
 as text.
 """
@@ -22,6 +24,7 @@ from pathlib import Path
 POLICY = "CLAUDE.md"
 AGENTS = "AGENTS.md"
 OVERVIEW = "docs/架构总览.md"
+FRONTEND = "docs/前端一致性.md"
 RULE_DIR = "docs/rules"
 SKILL_DIR = ".claude/skills"
 SCOPE = (
@@ -247,6 +250,64 @@ def check_reference_indexes(root: Path) -> tuple[list[str], int]:
     return failures, count
 
 
+def check_frontend_xaml_inventory(root: Path) -> tuple[list[str], int]:
+    """Keep the visible XAML inventory equal to the current Views/*.xaml set.
+
+    The inventory is useful as a review map, but its old hand-written totals drifted as
+    views were retired or split. Compare names instead of repeating a count in prose.
+    """
+    document = root / FRONTEND
+    views = root / "src" / "Momoka.Shell" / "Views"
+    if not document.is_file() or not views.is_dir():
+        return [], 0
+
+    text = document.read_text(encoding="utf-8-sig")
+    heading = "### 9.1 XAML 清单"
+    start = text.find(heading)
+    if start < 0:
+        return [f"{FRONTEND}: 缺少 9.1 XAML 清单"], 0
+    end = text.find("### 9.2", start + len(heading))
+    if end < 0:
+        return [f"{FRONTEND}: 9.1 清单缺少 9.2 结束标记"], 0
+
+    table_lines = [
+        line for line in text[start:end].splitlines()
+        if line.startswith("|") and not line.startswith("| ---")
+    ]
+    documented = [value for line in table_lines for value in INLINE.findall(line)]
+    actual = sorted(path.stem for path in views.glob("*.xaml"))
+    failures: list[str] = []
+
+    duplicates = sorted({name for name in documented if documented.count(name) > 1})
+    for name in duplicates:
+        failures.append(f"{FRONTEND}: XAML 清单重复登记：{name}")
+
+    documented_set = set(documented)
+    actual_set = set(actual)
+    for name in sorted(actual_set - documented_set):
+        failures.append(f"{FRONTEND}: XAML 清单漏登记：{name}.xaml")
+    for name in sorted(documented_set - actual_set):
+        failures.append(f"{FRONTEND}: XAML 清单登记不存在：{name}.xaml")
+    return failures, len(actual)
+
+
+def check_feature_indexes(root: Path) -> tuple[list[str], int]:
+    """Require every skill feature page to be reachable from its feature README."""
+    failures: list[str] = []
+    count = 0
+    for readme in sorted((root / SKILL_DIR).glob("*/features/README.md")):
+        features = readme.parent
+        targets = reference_links(readme.read_text(encoding="utf-8-sig"))
+        relative_readme = readme.relative_to(root).as_posix()
+        for feature in sorted(features.glob("*.md")):
+            if feature.name == "README.md":
+                continue
+            count += 1
+            if feature.name not in targets:
+                failures.append(f"{relative_readme}: 功能地图未索引 {feature.name}")
+    return failures, count
+
+
 def run(root: Path) -> int:
     docs = agent_docs(root)
     failures: list[str] = []
@@ -258,6 +319,8 @@ def run(root: Path) -> int:
         ("测试组名", lambda: check_groups(root)),
         ("技能元数据", lambda: check_skills(root)),
         ("技能参考索引", lambda: check_reference_indexes(root)),
+        ("技能功能索引", lambda: check_feature_indexes(root)),
+        ("前端 XAML 清单", lambda: check_frontend_xaml_inventory(root)),
     ):
         problems, total = check()
         failures += problems
@@ -310,6 +373,44 @@ def self_test() -> int:
         clean = run(root)
         if clean != 0:
             print("自测失败：干净夹具应通过")
+            return 1
+
+        views = root / "src" / "Momoka.Shell" / "Views"
+        views.mkdir(parents=True)
+        (views / "AlphaBar.xaml").write_text("<Grid />\n", encoding="utf-8")
+        frontend = root / "docs" / "前端一致性.md"
+        frontend.write_text(
+            "### 9.1 XAML 清单\n\n| 家族 | 全部 XAML 名称 |\n| --- | --- |\n"
+            "| 样例 | `AlphaBar` |\n\n### 9.2 没有独立 XAML 的可见表面\n",
+            encoding="utf-8",
+        )
+        inventory_failures, inventory_total = check_frontend_xaml_inventory(root)
+        if inventory_failures or inventory_total != 1:
+            print("自测失败：实际 XAML 与清单相等时不应报错")
+            return 1
+        frontend.write_text(
+            "### 9.1 XAML 清单\n\n| 家族 | 全部 XAML 名称 |\n| --- | --- |\n"
+            "| 样例 | `AlphaBar`、`AlphaBar`、`MissingView` |\n\n### 9.2 没有独立 XAML 的可见表面\n",
+            encoding="utf-8",
+        )
+        inventory_failures, _ = check_frontend_xaml_inventory(root)
+        if not any("重复登记" in failure for failure in inventory_failures) \
+                or not any("不存在" in failure for failure in inventory_failures):
+            print("自测失败：XAML 清单重复和失效项未被发现")
+            return 1
+
+        features = skill / "features"
+        features.mkdir()
+        (features / "detail.md").write_text("# Detail\n", encoding="utf-8")
+        (features / "README.md").write_text("[详情](detail.md)\n", encoding="utf-8")
+        feature_failures, feature_total = check_feature_indexes(root)
+        if feature_failures or feature_total != 1:
+            print("自测失败：功能地图完整时不应报错")
+            return 1
+        (features / "README.md").write_text("# 功能地图\n", encoding="utf-8")
+        feature_failures, _ = check_feature_indexes(root)
+        if not any("detail.md" in failure for failure in feature_failures):
+            print("自测失败：功能地图漏索引未被发现")
             return 1
 
         overview.write_text(
@@ -386,7 +487,7 @@ def self_test() -> int:
         if index_failures:
             print("自测失败：主文件已索引参考文档仍被误报")
             return 1
-    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失和参考文档漏索引都会失败。")
+    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失、参考文档漏索引、功能地图漏索引和前端 XAML 清单重复/失效都会失败。")
     return 0
 
 
