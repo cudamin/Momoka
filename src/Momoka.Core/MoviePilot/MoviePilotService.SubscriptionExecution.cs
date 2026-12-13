@@ -28,8 +28,7 @@ public sealed partial class MoviePilotService
     public async Task<IReadOnlyList<MoviePilotSubscriptionBatch>> SubscriptionExecutionBatchesAsync(CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "subscribe/execution/batches?limit=10", cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "subscribe/execution/batches?limit=10", cancellationToken).ConfigureAwait(false);
         var stamp = TransferConnectionStamp(identity);
         return MoviePilotSubscriptionBatch.ParseList(data).Select(batch => batch with { ConnectionStamp = stamp }).ToArray();
     }
@@ -85,9 +84,8 @@ public sealed partial class MoviePilotService
     public async Task<IReadOnlyList<int>> SubscriptionOrderAsync(bool isSeries, CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "user/config/" + MoviePilotSubscriptionWall.OrderConfigKey(isSeries), cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "user/config/" + MoviePilotSubscriptionWall.OrderConfigKey(isSeries), cancellationToken)
+            .ConfigureAwait(false);
         var value = MoviePilotSubscription.Member(data, "value");
         if (value.ValueKind != JsonValueKind.Array) return [];
         return value.EnumerateArray().Select(item => MoviePilotSubscription.Number(item, "id") ?? 0)

@@ -116,8 +116,7 @@ public sealed partial class MoviePilotService
             _ => "site/"
         };
         var identity = CaptureIdentity();
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         return ParseSearchSites(data);
     }
 

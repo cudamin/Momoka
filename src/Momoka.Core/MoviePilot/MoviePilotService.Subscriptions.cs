@@ -9,8 +9,7 @@ public sealed partial class MoviePilotService
     {
         var identity = CaptureIdentity();
         // v3 的 page/count 均省略时返回全量，避免主页只显示默认分页的第一批。
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, "subscribe/", cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "subscribe/", cancellationToken).ConfigureAwait(false);
         var stamp = TransferConnectionStamp(identity);
         var items = MoviePilotSubscription.ParseList(data);
         var showSubscriber = items.Select(item => item.Username.Trim()).Where(name => name.Length > 0)
@@ -66,8 +65,8 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotSubscription> SubscriptionAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "subscribe/" + subscription.Id.ToString(CultureInfo.InvariantCulture), cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "subscribe/" + subscription.Id.ToString(CultureInfo.InvariantCulture), cancellationToken)
+            .ConfigureAwait(false);
         var current = MoviePilotSubscription.Parse(data);
         if (current is null || current.Id != subscription.Id) throw new MoviePilotException("订阅已不存在，请返回主页刷新");
         return current with
@@ -80,8 +79,8 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotSubscriptionFiles> SubscriptionFilesAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "subscribe/files/" + subscription.Id.ToString(CultureInfo.InvariantCulture), cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "subscribe/files/" + subscription.Id.ToString(CultureInfo.InvariantCulture), cancellationToken)
+            .ConfigureAwait(false);
         return MoviePilotSubscriptionFiles.Parse(data, subscription);
     }
 
@@ -106,8 +105,7 @@ public sealed partial class MoviePilotService
         var path = $"tmdb/{id}/{season.ToString(CultureInfo.InvariantCulture)}";
         // 订阅带剧集组时，服务器按剧集组算集号；查询不带它就取到另一套编号，对不上屏上那几集。
         if (subscription.EpisodeGroup.Length > 0) path += $"?episode_group={Uri.EscapeDataString(subscription.EpisodeGroup)}";
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         return MoviePilotEpisodeAirDates.Parse(data);
     }
 
@@ -130,14 +128,12 @@ public sealed partial class MoviePilotService
             return [];
 
         var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var groups = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            $"media/groups/{id}", cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var groups = await GetAsync(identity, $"media/groups/{id}", cancellationToken).ConfigureAwait(false);
 
         var seasons = default(JsonElement);
         try
         {
-            seasons = await CallAsync((address, token, client) => client.GetAsync(address, token,
-                $"media/seasons?media_source=themoviedb&media_id={id}", cancellationToken), cancellationToken, identity)
+            seasons = await GetAsync(identity, $"media/seasons?media_source=themoviedb&media_id={id}", cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) { throw; }

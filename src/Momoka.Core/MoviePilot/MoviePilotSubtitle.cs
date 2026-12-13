@@ -45,7 +45,7 @@ public sealed partial class MoviePilotService
     public async Task<IReadOnlyList<string>> SubtitlePathsAsync(MoviePilotSubtitle subtitle, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(subtitle.Media.ConnectionStamp);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, "download/paths", cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, "download/paths", cancellationToken).ConfigureAwait(false);
         return Values(data, "save_path");
     }
 

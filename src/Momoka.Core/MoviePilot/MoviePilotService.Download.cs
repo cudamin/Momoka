@@ -60,8 +60,7 @@ public sealed partial class MoviePilotService
             throw new MoviePilotException("媒体编号不能包含控制字符或路径分隔符");
 
         var path = $"media/{Uri.EscapeDataString(id)}?media_source={Uri.EscapeDataString(source)}&type_name={Uri.EscapeDataString(type)}";
-        var media = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false);
+        var media = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
         CheckAniBtResource(resource);
         var title = MoviePilotTransfer.Text(media, "title");
@@ -97,8 +96,8 @@ public sealed partial class MoviePilotService
 
     private async Task<MoviePilotDownloadChoices> ReadDownloadChoicesAsync(SessionIdentity identity, CancellationToken cancellationToken)
     {
-        var clients = CallAsync((address, token, client) => client.GetAsync(address, token, "download/clients", cancellationToken), cancellationToken, identity);
-        var paths = CallAsync((address, token, client) => client.GetAsync(address, token, "download/paths", cancellationToken), cancellationToken, identity);
+        var clients = GetAsync(identity, "download/clients", cancellationToken);
+        var paths = GetAsync(identity, "download/paths", cancellationToken);
         await Task.WhenAll(clients, paths).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
         return new(Values(await clients.ConfigureAwait(false), "name"), Values(await paths.ConfigureAwait(false), "save_path"));

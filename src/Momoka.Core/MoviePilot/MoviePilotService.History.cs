@@ -19,9 +19,8 @@ public sealed partial class MoviePilotService
     {
         if (string.IsNullOrWhiteSpace(title)) throw new MoviePilotException("请输入片名或文件名查找原整理记录");
         var identity = CaptureIdentity();
-        var data = await CallAsync((apiBase, token, client) => client.GetAsync(apiBase, token,
-            $"history/transfer?title={Uri.EscapeDataString(title.Trim())}&page={Math.Max(1, page)}&count=100",
-            cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var path = $"history/transfer?title={Uri.EscapeDataString(title.Trim())}&page={Math.Max(1, page)}&count=100";
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         var items = MoviePilotTransferHistory.Member(data, "list");
         if (items.ValueKind != JsonValueKind.Array ||
             !int.TryParse(MoviePilotTransferHistory.Scalar(data, "total"), NumberStyles.None,

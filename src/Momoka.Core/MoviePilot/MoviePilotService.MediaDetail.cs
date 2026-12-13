@@ -9,7 +9,7 @@ public sealed partial class MoviePilotService
     {
         var identity = RequireResultConnection(media.ConnectionStamp);
         var path = $"media/{Uri.EscapeDataString(media.MediaId ?? "")}?media_source={Uri.EscapeDataString(media.MediaSource ?? "")}&type_name={Uri.EscapeDataString(media.Type ?? "")}";
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         return MoviePilotMediaDetail.Parse(data, media);
     }
 
@@ -21,7 +21,7 @@ public sealed partial class MoviePilotService
         if (group.Length == 0 && detail.Seasons.Count > 0) return detail.Seasons;
         var path = group.Length > 0 ? "media/group/seasons/" + Uri.EscapeDataString(group)
             : "media/seasons?media_source=" + Uri.EscapeDataString(detail.Media.MediaSource!) + "&media_id=" + Uri.EscapeDataString(detail.Media.MediaId!);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         return MoviePilotMediaSeason.Parse(data);
     }
 
@@ -29,8 +29,7 @@ public sealed partial class MoviePilotService
     {
         var identity = RequireResultConnection(detail.Media.ConnectionStamp);
         if (!detail.SupportsEpisodeGroups) return [];
-        var groups = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "media/groups/" + Uri.EscapeDataString(detail.Media.MediaId!), cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var groups = await GetAsync(identity, "media/groups/" + Uri.EscapeDataString(detail.Media.MediaId!), cancellationToken).ConfigureAwait(false);
         return MoviePilotEpisodeGroups.Build(groups, MoviePilotSubscription.Member(detail.Data, "season_info"));
     }
 
@@ -40,7 +39,7 @@ public sealed partial class MoviePilotService
         if (!detail.SupportsEpisodeGroups || season < 0) return [];
         var path = $"tmdb/{Uri.EscapeDataString(detail.Media.MediaId!)}/{season.ToString(CultureInfo.InvariantCulture)}";
         if (group.Length > 0) path += "?episode_group=" + Uri.EscapeDataString(group);
-        var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
         return MoviePilotMediaEpisode.Parse(data);
     }
 

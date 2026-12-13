@@ -57,8 +57,7 @@ public sealed partial class MoviePilotService
                 if (page > 500) throw new MoviePilotException("MoviePilot 日历条目过多，请缩小日期范围后重试");
                 var path = string.Create(CultureInfo.InvariantCulture,
                     $"subscribe/calendar?start={start:yyyy-MM-dd}&end={endExclusive:yyyy-MM-dd}&page={page}&count={count}");
-                var data = await CallAsync((address, session, client) => client.GetAsync(address, session, path, token), token, identity)
-                    .ConfigureAwait(false);
+                var data = await GetAsync(identity, path, token).ConfigureAwait(false);
                 var batch = MoviePilotCalendar.ParsePage(data, start, endExclusive, stamp);
                 var previous = entries.Count;
                 foreach (var entry in batch.Entries) entries[(entry.Date, entry.SubscriptionId)] = entry;

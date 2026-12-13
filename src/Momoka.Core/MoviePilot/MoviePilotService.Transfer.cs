@@ -24,9 +24,7 @@ public sealed partial class MoviePilotService
     public async Task<MoviePilotTransferOptions> TransferOptionsAsync(CancellationToken cancellationToken)
     {
         var identity = CaptureIdentity();
-        var storages = MoviePilotTransfer.Array(await CallAsync((apiBase, token, client) =>
-            client.GetAsync(apiBase, token, "storage/options", cancellationToken), cancellationToken, identity)
-            .ConfigureAwait(false))
+        var storages = MoviePilotTransfer.Array(await GetAsync(identity, "storage/options", cancellationToken).ConfigureAwait(false))
             .Where(item => MoviePilotTransfer.Text(item, "type").Length > 0)
             .Select(item => new MoviePilotStorage(
                 MoviePilotDisplayText.Label(MoviePilotTransfer.Text(item, "name") is { Length: > 0 } name
@@ -35,9 +33,8 @@ public sealed partial class MoviePilotService
             .DistinctBy(item => item.Reference, StringComparer.Ordinal)
             .ToList();
 
-        var directories = MoviePilotTransfer.Array(await CallAsync((apiBase, token, client) =>
-            client.GetAsync(apiBase, token, "storage/directories?directory_type=library", cancellationToken),
-            cancellationToken, identity).ConfigureAwait(false))
+        var directories = MoviePilotTransfer.Array(await GetAsync(identity, "storage/directories?directory_type=library", cancellationToken)
+            .ConfigureAwait(false))
             .Where(item => MoviePilotTransfer.Text(item, "library_path") is { Length: > 0 } path && MoviePilotDisplayText.CanDisplay(path))
             .Select(item => new MoviePilotDirectory(
                 ResolveDirectoryStorage(MoviePilotTransfer.Text(item, "library_storage")),
@@ -49,16 +46,14 @@ public sealed partial class MoviePilotService
                 MoviePilotTransfer.Bool(item, "library_category_folder")))
             .ToList();
 
-        var sources = ParseMediaSources(await CallAsync((apiBase, token, client) =>
-            client.GetAsync(apiBase, token, "media/source", cancellationToken), cancellationToken, identity).ConfigureAwait(false))
+        var sources = ParseMediaSources(await GetAsync(identity, "media/source", cancellationToken).ConfigureAwait(false))
             .Where(source => source.IsVideo).ToList();
         CheckIdentity(identity, cancellationToken);
 
         var defaultSource = "themoviedb";
         try
         {
-            var global = await CallAsync((apiBase, token, client) => client.GetAsync(apiBase, token,
-                "system/global/user", cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+            var global = await GetAsync(identity, "system/global/user", cancellationToken).ConfigureAwait(false);
             var configured = MoviePilotTransfer.Text(global, "RECOGNIZE_SOURCE");
             if (sources.Any(source => source.Id == configured)) defaultSource = configured;
         }
@@ -88,8 +83,7 @@ public sealed partial class MoviePilotService
             System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0)
             return [];
         var identity = CaptureIdentity();
-        var groups = await CallAsync((address, token, client) => client.GetAsync(address, token,
-            "media/groups/" + Uri.EscapeDataString(mediaId), cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var groups = await GetAsync(identity, "media/groups/" + Uri.EscapeDataString(mediaId), cancellationToken).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
         return MoviePilotEpisodeGroups.Build(groups, default);
     }
