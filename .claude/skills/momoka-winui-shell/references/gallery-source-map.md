@@ -1,13 +1,12 @@
 # Official evidence and Gallery source map
 
-Policy: [架构与代码规范](../../../../docs/rules/架构与代码规范.md#参考与复刻先读源码). Read this when selecting a control or asserting an official recommendation. The source inventory below is evidence from 2026-11-12, not a dependency lock for the application.
+Policy: [架构与代码规范](../../../../docs/rules/架构与代码规范.md#参考与复刻先读源码). Read this when selecting a control or asserting an official recommendation. The route inventory below is evidence from 2026-11-12, not a dependency lock for the application.
 
-## Evidence recorded for this refactor
+## Evidence and license
 
-- Momoka planning base: `da64fe3a87c758c51c0654a3ba73c17101fe56dd`. Other sessions had uncommitted settings/Mica work; reacquire source state before implementation.
-- Gallery: [microsoft/WinUI-Gallery at 6de91feccadfbb0a796b71caedead5a2284f730e](https://github.com/microsoft/WinUI-Gallery/tree/6de91feccadfbb0a796b71caedead5a2284f730e), fetched 2026-11-12. Its `standalone.props` requests `2.6.6-experimental`. Do not copy that package selection into Momoka's stable-only dependency policy.
-- Momoka's Shell project uses the Windows App SDK split packages; since 2026-12-01 all six are at `2.7.0` (WinUI `2.7.0`, Runtime `[2.7.0]`). Read the csproj again at implementation. Since 2.6 every split package carries the release number; before that (WinUI `2.3.9` with Runtime `[2.5.1]`) subpackage versions were not the meta-package release numbers.
-- Gallery is MIT licensed. Retain appropriate attribution/license when copying code; reading a pattern does not require vendoring the whole repository or shipping its sample data. Since 2026-12-01 Gallery source is a reference, not the standard (CLAUDE): a matching sample does not have to be copied, and code that only follows its pattern needs no pinned path or commit. When code is actually copied, keep its path, commit and license attribution, and re-read the sample when Gallery or our SDK version changes.
+- Gallery: [microsoft/WinUI-Gallery at 6de91feccadfbb0a796b71caedead5a2284f730e](https://github.com/microsoft/WinUI-Gallery/tree/6de91feccadfbb0a796b71caedead5a2284f730e), fetched 2026-11-12. Its `standalone.props` requests `2.6.6-experimental`; do not copy that package selection into Momoka's stable-only policy.
+- Gallery source is a reference, not the standard. A matching sample does not have to be copied, and code that only follows its pattern needs no pinned path or commit. Gallery is MIT licensed: when copying code, keep its path, commit and license attribution, and re-read the sample when Gallery or our SDK version changes. Reading a pattern does not require vendoring the repository or shipping its sample data.
+- Momoka's Shell project uses Windows App SDK split packages; read the csproj for the current versions. Since 2.6 every split package carries the release number; before that (WinUI `2.3.9` with Runtime `[2.5.1]`) subpackage versions were not the meta-package release numbers.
 
 ## Concrete source routes
 
@@ -27,7 +26,7 @@ Paths below are relative to that pinned Gallery checkout. Build permalinks by ap
 | Theme changes | `WinUIGallery/Helpers/ThemeHelper.cs` | RootTheme updates active window roots and persists the preference. Momoka's role palette and manual island host need their own source-aware adaptation. |
 | Deployment | `WinUIGallery/WinUIGallery.csproj`, `standalone.props` | Both packaged and unpackaged configurations exist. Neither the sample's experimental dependencies nor self-contained choices are a reason to change Momoka's deployment scope. |
 
-Optional Gallery examples cover typography, resource dictionaries, ListView, InfoBar, ContentDialog, accessibility announcements, lifecycle and notifications. If you choose an example, read its relevant source and helpers. For the required guidance on new controls and interaction patterns, follow the architecture rules. [UI material and platform guidance](../../../../docs/rules/架构与代码规范.md#界面材质与平台冲突确认)
+Optional Gallery examples cover typography, resource dictionaries, ListView, InfoBar, ContentDialog, accessibility announcements, lifecycle and notifications. If you choose an example, read its relevant source and helpers. For the required guidance on new controls and interaction patterns, follow the architecture rules.
 
 ## How to decide from evidence
 
