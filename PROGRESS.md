@@ -1,3 +1,11 @@
+## 2026-12-13 恢复音乐播放布局，重绘控件和音量条（待合并）
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，提交 `fd97324`。按用户反馈恢复 `611b814` 的左侧四键、封面下控制和右下队列，保留新版音乐库。两个入口共用矢量图标和单行音量条。短窗允许封面单独缩小，保留操作宽度。未合并、未推送。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 和主测试编译均为 0 警告、0 错误。`music-fixture` 22/22、`music-playback-fixture` 21/21、`ui-language-fixture` 7/7、`timeline-fixture` 22/22。音乐视图模型 60/60、页面契约 497/497、动效 154/154。首次架构检查漏传程序集，指定本树 Shell DLL 后 10/10。见 `artifacts/music-controls/`。
+- 主屏匿名 `music-layout` 在两个音量入口分别调至 37% 和 90%，切换静音再恢复，检查数值、图形与朗读名称。首轮截图发现歌词底部遮罩露出矩形，已移除。`20261213-212521-music-layout` 捕获整个弹窗宿主时编码失败，保留宿主断言，改截内部控件。Release 复验 `20261213-213156-music-layout` 和发布件 `20261213-214139-music-layout` 都是 2/2，通过宽窄往返、暂停恢复及自然换曲。未验证真实起播、物理滚轮、跨屏 DPI 与高对比度。
+- 已补齐清单匹配的原始 libmpv 输入。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 音乐界面新版` 校验通过，551 文件、295.5 MB。`artifacts/music-controls/desktop.json` 回读版本和目标匹配发布件，主入口未动。
+
 ## 2026-12-13 音乐库、悬浮播放栏与播放页改版（待合并）
 
 工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，基于 `611b814`，产品提交 `48c8adb`。曲目表宽窗分列、窄窗显示副标题，播放栏将停止移到右端。播放页把传输控制固定在底部，增加循环键，按歌词实际行高居中跟唱。未合入 master，未推送。
