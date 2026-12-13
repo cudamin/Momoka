@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `aad7df7` 从 304470 降至 301828，净减 2642 行（0.87%），与减半目标 152235 行还差 149593 行。C# 从 281139 降至 278497，XAML 保持 23331。测试目录另增 639 行、删 9 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 34，重复行从 1025 降至 547。证据均在本树 `artifacts/trim/`，见 `before`、`history-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `32da25b` 从 304470 降至 301648，净减 2822 行（0.93%），与减半目标 152235 行还差 149413 行。C# 从 281139 降至 278317，XAML 保持 23331。测试目录另增 794 行、删 20 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 33，重复行从 1025 降至 529。证据均在本树 `artifacts/trim/`，见 `before`、`receipts-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -21,6 +21,13 @@
 - `aad7df7` 共用订阅历史的单页读取与删除后多页恢复，保留连接变化与离页取消。`moviepilot-subscription-history-fixture` 传 Shell DLL 和树根，首跑 8/9，匿名传输漏给必需的总数头。补齐后改前、改后均 9/9。两页共 32 条，确认删除一条后第二页故障，保留首 30 条，重试后去重得到 31 条，页码为 1、2、1、2、2，删除仅一次。订阅相关五组 118/118，见 `history-before.txt`、`history-before-corrected.txt`、`history-after.txt`、`history-groups.txt`。本树 `history` 副本核对 2422 个源码和测试文件，整套 Release 构建 0 警告、0 错误，三份 Core 哈希相同。上述七项及设置搜索导航共 1150/1150，见 `history-*.txt`。
 - 同一副本 `dotnet run --project artifacts/trim/history/tests/Momoka.Tests -c Release --no-build --no-restore` 5843/5843，零跳过，见 `history-main.txt`。`tools/probe-gate.ps1` 指定该副本的 x64 Release 开发件和 `-Strict -CopyScreenshots`，串行跑 `motion` 5/5、`moviepilot-resources` 1/1，已核对主屏人物、详情和其他来源截图。`shortcuts` 两次均 1/3，宽窗通过，窄窗截图被浏览器遮挡，菜单像素归属检查失败。起点开发件同样 1/3。`-Mode analyze` 对照原版，已知 2、新增 0。严格检查仍失败，须在无遮挡主屏补验。见 `history-motion`、`history-moviepilot-resources`、`history-shortcuts`、`history-shortcuts-repeat`、`shortcuts-base` 和 `history-shortcuts-comparison`。
 - 媒体库用 `tools/probe-gate.ps1 -Section library -Strict` 跑起点 `c5f374e` 的本地构建，原版 2709 个文件逐一核对 Git 对象。两次分别 46/52、47/52，见 `library-base`、`library-base-repeat`。共同失败为详情封面对齐、商店预告窗口、库页缩放、收藏与预告文字居中，首次另有连续缩放超时。筛选整合版 46/52，另有首页上移宿主可见状态不符，见 `integrated-library`、`library-comparison`。`937905a` 用 `-Baseline artifacts/trim/library-base/shell-probe.json` 对照原版，47/52，已知 5、新增 0。五项首条异常及调用方法与原版一致，首页上移异常本次未复现。主屏截图和回执见 `library-final`，已核对 Emby 和 Jellyfin 筛选面板。该次未包含后三个提交。匿名离线数据，预告仅本地夹具。未连真实服务器或做真实播放，缺批准的 libmpv 载荷，未发布或刷新快捷方式。本条仍开放。
+
+后续三项共精简 180 行，仍在本批内。上面的媒体库实窗最后一次运行于 `937905a`，以下变更也尚未跑该分区。
+
+- `3cf5a32` 共用轨道、章节、数值和标签读取的代次校验，覆盖同句柄换片后的迟到结果、空表、零值和读取异常。`review-playback-reporting-fixture` 前后均 27/27，PlaybackLifecycleTests、PlaybackTests、MusicPlaybackTests、AudioOutputTests、PlayerInteractionTests 五组合计 474/474，前后逐项同序。见 `reads-before.txt`、`reads-after.txt` 及同名前缀的 `-groups.txt`。
+- `77f8e45` 将分区登记放到检查调用处。`py artifacts/trim/verify-sections.py verify` 对照 268 处调用，名称、方法、顺序、超时和 4 处默认跳过均相同，见 `cases-compare.txt`。ProbeFinalizationTests 前后均 138/138，含两分区混跑及不应执行的失败项。AniBtSourceContractTests 40/40，主测试 MoviePilotMediaManagementTests、AcrylicControlsTests、StartupArgsTests 共 145/145。`sections` 副本整套 Release 构建 0 警告、0 错误，三份 Core 哈希相同，主测 5845/5845，前述八项专项 1150/1150，订阅历史 9/9。严格实窗 `moviepilot-resources` 1/1，未执行的 250 项清单与 `aad7df7` 逐字节相同，`covers` 12/12。已核对其他来源和封面加载失败恢复截图。见 `cases-*.txt`、`cases-moviepilot-resources` 和 `cases-covers`。
+- `32da25b` 共用 Jellyfin 字幕上传与普通请求的超时、异常分类和响应释放。模拟收到 204 时取消，仅上传保留确认，202 不确认，确认回调异常时释放响应。`http-download-error-fixture` 前后均 50/50，`jellyfin-subtitle-upload-fixture` 均 55/55，Emby、字幕、重定向、诊断与播放传输七组 388/388。见 `receipts-before*.txt`、`receipts-after*.txt` 和 `receipts-groups.txt`。三项改动的空白检查通过，格式工具有工作区加载警告。
+- `32da25b` 的 `receipt-build` 副本逐一核对 2713 个跟踪文件。`dotnet build Momoka.sln -c Release -nr:false -m:4` 零警告、零错误，三份 Core 哈希一致。主测试 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore` 5847/5847。架构、页面契约、资源浏览、关联动画、图片、详情动作、设置搜索和订阅历史八项合计 1138/1138，均零跳过。见 `receipts-solution.txt`、`receipts-hashes.txt`、`receipts-main.txt` 和 `receipts-*.txt`。本版尚未重跑实窗。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
