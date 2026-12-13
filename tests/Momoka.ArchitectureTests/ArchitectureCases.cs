@@ -39,19 +39,27 @@ internal static class ArchitectureCases
 
         TestHarness.Test("架构：PlaybackPlanner 不依赖进程、网络或播放器后端", () =>
             Pass("播放计划层依赖了进程、网络或播放器后端",
-                PlannerBoundary(core.That().ResideInNamespace("Momoka.Playback").And().HaveName("PlaybackPlanner")),
+                PlannerBoundary(core, "Momoka.Playback.PlaybackPlanner"),
                 requireSelection: true));
 
         TestHarness.Test("架构：Planner 依赖守卫识别实际调用并忽略字符串", () =>
         {
             var fixtures = Types.FromFile(typeof(ArchitectureCases).Assembly.Location, searchDirectories);
-            foreach (var name in new[] { nameof(PlannerHttpFixture), nameof(PlannerProcessFixture), nameof(PlannerSocketFixture) })
+            foreach (var fixture in new[] { typeof(PlannerHttpFixture), typeof(PlannerProcessFixture), typeof(PlannerSocketFixture) })
             {
-                var result = PlannerBoundary(fixtures.That().HaveName(name)).GetResult();
-                Assert.False(result.IsSuccessful, $"编译后的违规调用未被识别：{name}");
+                var result = PlannerBoundary(fixtures, fixture.FullName!).GetResult();
+                Assert.False(result.IsSuccessful, $"编译后的违规调用未被识别：{fixture.Name}");
             }
-            Pass("字符串常量被误认成类型依赖", PlannerBoundary(fixtures.That().HaveName(nameof(PlannerDecisionFixture))),
+            Pass("字符串或同名前缀的其它类型被误判", PlannerBoundary(fixtures, typeof(PlannerDecisionFixture).FullName!),
                 requireSelection: true);
+        });
+
+        TestHarness.Test("架构：Planner 的手写嵌套类型也不能依赖网络", () =>
+        {
+            var fixtures = Types.FromFile(typeof(ArchitectureCases).Assembly.Location, searchDirectories);
+            var result = PlannerBoundary(fixtures, typeof(PlannerDecisionFixtureWithNetwork).FullName!).GetResult();
+            Assert.False(result.IsSuccessful, "未识别嵌套类型中的 HTTP 依赖");
+            Assert.True(result.FailingTypes?.Any(type => type.Name == "Helper") == true, "应定位到实际使用 HTTP 的嵌套类型");
         });
 
         TestHarness.Test("架构：Shell 不依赖任何测试程序集", () =>
@@ -92,8 +100,13 @@ internal static class ArchitectureCases
         });
     }
 
-    private static ConditionList PlannerBoundary(PredicateList candidate) =>
-        candidate.ShouldNot().HaveDependencyOnAny(PlannerRuntimeDependencies);
+    private static ConditionList PlannerBoundary(Types types, string rootTypeName) =>
+        types.That().MeetCustomRule(type =>
+        {
+            // NetArchTest 已检查编译器生成的闭包和状态机，手写嵌套类型需要显式选中。
+            while (type.DeclaringType is { } parent) type = parent;
+            return type.FullName == rootTypeName;
+        }).ShouldNot().HaveDependencyOnAny(PlannerRuntimeDependencies);
 
     private static void Pass(string what, ConditionList conditions, bool requireSelection = false)
     {
@@ -143,4 +156,18 @@ internal static class PlannerSocketFixture
 internal static class PlannerDecisionFixture
 {
     public static string Label() => "System.Net.Http.HttpClient";
+}
+
+internal static class PlannerDecisionFixtureWithNetwork
+{
+    public static string Label() => Helper.Read();
+
+    private static class Helper
+    {
+        public static string Read()
+        {
+            using var client = new System.Net.Http.HttpClient();
+            return client.Timeout.ToString();
+        }
+    }
 }

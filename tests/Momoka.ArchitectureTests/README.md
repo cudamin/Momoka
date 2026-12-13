@@ -8,7 +8,7 @@
 | --- | --- |
 | Core 不依赖 UI 技术栈 | `Microsoft.UI` / `Windows.UI` / `Microsoft.Windows` / `System.Windows` / `System.Drawing` 都不许进 Core（CLAUDE.md「分层与代码风格 · Core、Shell」） |
 | Core 不依赖 Shell | 依赖方向只能是 Shell → Core |
-| 播放计划不依赖进程、网络或播放器后端 | 读取 Planner 的编译产物，忽略 `using`、注释及空白。违规夹具只读元数据 |
+| 播放计划不依赖进程、网络或播放器后端 | 检查 `PlaybackPlanner` 及各层嵌套类型的编译依赖，忽略 `using`、注释及空白。违规夹具只读元数据 |
 | Shell 不依赖任何测试程序集 | 测试类型不许漏进发布件 |
 | Shell.Services 不依赖 Views | 服务层不回头摸视图 |
 | Shell.Media 不依赖 Views | 同上，媒体层 |
