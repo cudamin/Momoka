@@ -1,3 +1,11 @@
+## 2026-12-13 发布台账逐条销账守卫（/correct）
+
+- **重复漏项。** 0.4.4 只写了交付记录，没有按 0.4.3 的做法给 247–262 逐条补「0.4.4 销账状态」，发布后才补；0.4.2 记录也只有汇总、没有逐条销账。两次同类漏项，根因是销账只写在技能文字里，打包入口不检查。
+- **级别。** 没有用架构或类型去改：台账是 Markdown，批次是否关闭是人工判断，类型系统表达不了；先用可执行检查挡住打包。新增 `tools/check-release-ledger.py`，要求本版交付记录含「本轮纳入批次」清单，清单内每个批次都有当前版本 `销账状态`，并明确写「本条关闭」或「本条仍开放」。
+- **入口。** `tools/release-ledger-common.ps1` 的 `Assert-ReleaseLedger` 由 `tools/promote-publish.ps1`、`tools/installer.ps1` 和 `tools/publish.ps1` 的 ZIP／商店包路径调用；检查失败时在切换候选件、压缩或编安装包之前退出 1。规则与执行入口同步到 `CLAUDE.md` 的「规则与执行」表。
+- **实证。** 检查器自测 3 个用例通过（完整记录、缺逐条状态、缺交付记录）；当前台账通过；`6ab66e6` 的旧台账被拒（缺 0.4.4 交付记录）；`b65b4a5` 的旧台账被拒（只有汇总、缺「本轮纳入批次」）；把旧台账放进临时 repo 调 `Assert-ReleaseLedger`，在打包前抛出阻断。`tools/check-scripts.ps1` 72 个脚本通过，`tools/test-quality-tools.ps1` 43 项全过，`tools/quality.ps1` 12/12（`artifacts/quality/20261213-111814`）。
+- **本轮关闭。** 250（豆瓣补查，功能被 261 删除）、253（启动更新渠道判断）、259（ViewModel 拆分与结构地图）已关闭；247、248、249、251、252、254、255、256、257、258、260、261、262 按发布级部分销账，实服／实窗／真实写入项保持开放。
+
 ## 2026-12-12 0.4.4 正式版发布（GitHub Latest，商店 MSIX 留本机）
 
 - **用户令与目标**：「打包发布正式版」。上一版 `v0.4.3`（`428cf93`）为 GitHub `Latest`；本轮目标为 master `6ab66e6378aa292438240b9f2935763bea0a7bc7`，发行号 `0.4.4`，程序集／文件版本 `0.4.4.0`。发布说明按普通用户口径写新增功能、问题修复、适配版本与未签名／商店提示。
@@ -10,7 +18,7 @@
 - **探针环境处理**：`SetThreadExecutionState` 不能唤醒已休眠屏幕；`powercfg /change monitor-timeout-ac 0` 成功后用真实 `mouse_event` 移动 3px 唤醒，WmiMonitorBasicDisplayParams 回读 Active=True；探针结束已恢复 `monitor-timeout-ac 600`。首轮 15 条休眠红不按产品红计。
 - **产物**：`artifacts/Momoka_windows-x64_0.4.4.exe` 87,035,694 字节，SHA-256 `312794f9034b94aac936cdeac318c842b1d3d3bf6e8c8aee5846951893cbc269`，NotSigned，FileVersion／ProductVersion 0.4.4；`artifacts/Momoka-0.4.4-win-x64.zip` 122,144,760 字节，`7bd5cb171ddaf736124212aa3860713d9238fef0649425b7da47d62809080475`；`artifacts/SHA256SUMS.txt` 已按两件覆盖。商店包 `artifacts/Momoka-0.4.4-win-x64-store.msix` 125,026,879 字节，`a1d929ab5140ab542cd5e3c3f4909c2cc013fc72296021e7fc9e71c65858233d`，清单 `MOMOKA.Momoka`、publisher `CN=1AA8C022-887D-4E5B-BB1D-970781A617A5`、`MOMOKA`、0.4.4.0、x64、Target `Windows.Desktop 10.0.17763.0`，无 `AppxSignature.p7x`，只留本机。ZIP 解包抽检 `Momoka.exe`／`libmpv-2.dll`／`Momoka.pri` 与发布目录逐字节一致。
 - **发布**：`git push origin master` 推送 `4814d83..6ab66e6`，`git ls-remote` 回读 master=`6ab66e6378aa292438240b9f2935763bea0a7bc7`；轻量标签 `v0.4.4`（与 `v0.4.3` 同型）已推送并回读同一提交。GitHub [Momoka 0.4.4](https://github.com/cudamin/Momoka/releases/tag/v0.4.4) 已创建为 `Latest`（`isDraft=False`、`isPrerelease=False`，`gh api repos/cudamin/Momoka/releases/latest` 回读 `v0.4.4 | Momoka 0.4.4 | prerelease=false`），附件 EXE／ZIP／`SHA256SUMS.txt` 回读 `uploaded`，大小与 `digest` 和本地一致（EXE `312794f9…`、ZIP `7bd5cb17…`、SHA256SUMS `77879401…`）。商店 MSIX 按渠道规则不上传 Release。
-- **逐条销账**：247、248、249、252、253、254、255、256、257、258、259、260、261、262 的发布级检查（Release 编译、主测试、页面契约／专项、发布与自检）已在本提交通过；各条正文的实服对照、跨 DPI／读屏、真实播放与真实服务写入仍开放。251 发布级检查通过，真实前台／非前台点击实窗仍开放；250 的豆瓣网站补查已被 261 整体删除，按被取代处理；260 的真实 Emby 弹弹play 篇章匹配已于 12-12 实测通过；262 的独占 mpv 设置窗置顶、集成模式首次／换片右键字幕栏与弹幕光标实窗仍开放。台账记录见 `docs/待交付批次.md` 的 0.4.4 交付记录。
+- **逐条销账**：250（豆瓣补查，功能被 261 删除）、253（启动更新渠道判断）、259（ViewModel 拆分与结构地图）已在本轮关闭；247、248、249、251、252、254、255、256、257、258、260、261、262 的发布级检查（Release 编译、主测试、页面契约／专项、发布与自检）已在本提交通过，按发布级部分销账；各条正文的实服对照、跨 DPI／读屏、真实播放与真实服务写入仍开放。260 的真实 Emby 弹弹play 篇章匹配已于 12-12 实测通过；262 的独占 mpv 设置窗置顶、集成模式首次／换片右键字幕栏与弹幕光标实窗仍开放。台账记录见 `docs/待交付批次.md` 的 0.4.4 交付记录。
 - **提交**：`583495e`（文档收紧，后由用户侧 `85a2ff2` 回滚，尊重回滚不再恢复）、`d8c37a4`（升版 0.4.4、NOTICE 与载荷）、`cd2bbb6`（设置窗口夹具边界）、`8e75a47`（弹幕面板排版契约）、`6ab66e6`（收藏探针登录卡判据）。发布说明草稿在会话工作区 `release-notes-0.4.4.md`。
 - **未验与排期**：真实 Emby／Jellyfin／飞牛／Plex 实服对照、跨 DPI／高对比实屏、真实播放与真实 Bangumi／MoviePilot 写入延续开放；全量探针余 3 条红见上；微软商店包尚未提交商店与认证。
 
@@ -95,7 +103,7 @@
 - Agent 面向文档审计：把本批文档里能由工作树判定的陈述转成检查。新增 `tools/check-agent-docs.py` 与自测，覆盖 54 个文件中的 290 处仓库路径、25 篇 `docs/*.md` 的地图覆盖、5 篇规则路由、4 个 `--group` 名称和 15 个技能 frontmatter；接入 `tools/quality.ps1`。修正 `docs/架构总览.md` 4 个只写到目录名的视图引用（改为 `.xaml` 精确路径），删掉与 `docs/源码结构.md` 重复的仓库树（−8 行）。实证：自测反例全部失败；真实文档注入断路径后检查退出 1 并点名文件行号，还原后 0 问题；报告 `artifacts/agent-docs-audit/20261212-130646/report.md`。
 - 读取源码文本的测试与夹具同步改为「主文件 + 同族 partial」：主测试统一走 `TestHarness.ViewModelSource`；`Momoka.Tests`、`Momoka.SubtitleDialogTests`、`Momoka.FrameInterpolationTests` 的 MSBuild 抽取改为拼接同族文件；删除命令夹具允许源改为 `DetailViewModel.Commands.cs`；权限快照补入 `SettingsViewModel.Categories.cs`；性能分页夹具按同族文件抽取并哈希；详情图片到达夹具跨 partial 合并 Roslyn 语法节点。
 - 最终代码实测：`tools/quality.ps1` 12/12（全方案 Release 0 警告 0 错误、架构 7/7、重复 61 段 / 0.37%、空白/文档/脚本/变更检查通过），证据 `artifacts/quality/20261212-125946`。无参主测试 5,865/5,865，用时 164.201 秒；质量闸门与主测试均在文档入口更名和 Agent 文档审计后重跑。页面契约 497/497、资源浏览 311/311、字幕对话框 89/89、插帧 45/45、详情图片到达 46/46、性能分页 80/80、权限快照 46/46、删除命令夹具 50/50、设置页状态/适用性/搜索 96/96、38/38、23/23，均为本批最终代码上的重跑结果。
-- 纯结构整理，无界面、服务端或播放行为变化；真实服务器、实窗截图与播放验证不适用本批。批次状态与统一验收入口见[批次 259](docs/待交付批次.md#259-三个大页面-viewmodel-拆分与源码结构地图2026-12-12已合入本地-master未推送)。
+- 纯结构整理，无界面、服务端或播放行为变化；真实服务器、实窗截图与播放验证不适用本批。批次状态与统一验收入口见[批次 259](docs/待交付批次.md#259-三个大页面-viewmodel-拆分与源码结构地图2026-12-12已随-044-关闭)。
 - 合并（用户令「合并」）：`4f648db`（ViewModel 拆分）、`7cd8b2f`（测试与结构守卫）、`c19c76a`（源码结构地图、架构总览更名与文档检查）以 `--no-ff` 合入本地 `master`，合并提交 `81b6477`；主树 Shell x64 Release **0 警告 0 错误**，主测试 **5,865/5,865**（`artifacts/main-test-merge-81b6477.log`）。未推送。
 
 ## 2026-12-12 主测试定向运行与设置、媒体库结构整理

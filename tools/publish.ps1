@@ -63,6 +63,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'release-ledger-common.ps1')
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $project = Join-Path $repo 'src\Momoka.Shell\Momoka.Shell.csproj'
 $verify = Join-Path $PSScriptRoot 'verify-publish.ps1'
@@ -77,6 +78,10 @@ if ($DesktopPreview) {
 }
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = if ($DesktopPreview) { Join-Path $repo 'artifacts\desktop-preview' } else { Join-Path $repo 'artifacts' }
+}
+# 从正式目录复用打包（-SkipPublish）或生成商店包就是对外打包；先要求本版交付记录逐条销账，别等压缩完才想起台账。
+if (-not $DesktopPreview -and ($Store -or $SkipPublish)) {
+    Assert-ReleaseLedger -Repo $repo
 }
 
 # -Store 是 -Msix 的一个变体，不是并列的另一件事：它只换身份、去签名，其余（暂存、图标、清单版本号）全同。

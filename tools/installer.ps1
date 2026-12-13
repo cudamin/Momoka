@@ -12,10 +12,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'release-ledger-common.ps1')
 $repo = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $iss = Join-Path $PSScriptRoot 'installer\Momoka.iss'
 $languages = Join-Path $PSScriptRoot 'installer\Languages\ChineseSimplified.isl'
 $publishRoot = Join-Path $repo 'artifacts\publish\win-x64'
+Assert-ReleaseLedger -Repo $repo
 
 # Inno Setup 6 的编译器：本机装在用户目录（winget 的 JRSoftware.InnoSetup），先给参数、
 # 再问 PATH，最后落到那个已知位置。

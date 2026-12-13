@@ -221,6 +221,8 @@ $ErrorActionPreference = 'Continue'
 try {
     $docOutput = @(& py (Join-Path $PSScriptRoot 'check-docs.py') --self-test 2>&1)
     $docExit = $LASTEXITCODE
+    $ledgerOutput = @(& py (Join-Path $PSScriptRoot 'check-release-ledger.py') --self-test 2>&1)
+    $ledgerExit = $LASTEXITCODE
     $policyOutput = @(& py (Join-Path $PSScriptRoot 'check-main-tree-policy.py') --self-test 2>&1)
     $policyExit = $LASTEXITCODE
     $pyGuardOutput = @(& py -m unittest `
@@ -234,6 +236,8 @@ try {
 }
 Check ($docExit -eq 0) 'check-docs 自测通过：有效链接、外部链接、代码块与坏链接'
 Write-Output ($docOutput | Out-String)
+Check ($ledgerExit -eq 0) 'check-release-ledger 自测通过：完整记录、缺逐条状态与缺交付记录'
+Write-Output ($ledgerOutput | Out-String)
 Check ($policyExit -eq 0 -and ($policyOutput | Out-String) -match 'rejected negative fixtures') 'check-main-tree-policy 自测通过：分层规则、薄路由与反例拒绝'
 Write-Output ($policyOutput | Out-String)
 Check ($pyGuardExit -eq 0) '支持说明、审查基线与凭据扫描的 Python 离线单测全部通过'

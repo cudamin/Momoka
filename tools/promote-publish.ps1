@@ -7,8 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'mpv-payload-common.ps1')
+. (Join-Path $PSScriptRoot 'release-ledger-common.ps1')
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+Assert-ReleaseLedger -Repo $repo
 $source = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CandidateRoot)
 $source = [IO.Path]::GetFullPath($source).TrimEnd('\', '/')
 $candidates = (Join-Path $repo 'artifacts\candidates') + '\'
