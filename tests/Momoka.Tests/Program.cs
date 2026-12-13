@@ -214,6 +214,7 @@ internal static class Program
         (nameof(InputControlThemeTests), InputControlThemeTests.Register),
         (nameof(AcrylicControlsTests), AcrylicControlsTests.Register),
         (nameof(DialogChromeTests), DialogChromeTests.Register),
+        (nameof(XamlMotionTargetTests), XamlMotionTargetTests.Register),
         (nameof(AccountMenuTests), AccountMenuTests.Register),
         (nameof(PlayerPaletteTests), PlayerPaletteTests.Register),
         (nameof(PlayerMotionTests), PlayerMotionTests.Register),

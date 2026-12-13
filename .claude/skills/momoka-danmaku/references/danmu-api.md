@@ -35,7 +35,7 @@
 | 取弹幕 | `GET api/v2/comment/{episodeId}?withRelated=false&chConvert=0` | JSON `comments[].p/m`；沿用共同解析上限 |
 
 - `MatchAsync` 接受去首尾空白后的 2–200 字符且无控制字符的名字；正文只有 `fileName`，没有 `fileHash`、`fileSize`、`videoDuration` 或伪造哈希。`DanmakuMatchRules.MatchFileName` 用媒体元数据构造名字；匹配前置规则和年份回退见主技能。
-- 手动搜索固定按作品名称与集数，不发送 TMDB 编号；上游此版本没有编号搜索参数。手动搜索还会额外请求 `/search/anime`（填了季时带 `season`），按 `animeId` 合并剧集行并读取 `startDate`；首播日期不传给上游，客户端按 `startDate` 本地过滤，面板打开时用当前电影或所属剧的首播日期作初值。弹弹play 官方来源的编号优先规则不适用于这里。
+- 手动搜索固定按作品名称与集数，不发送 TMDB 编号；上游此版本没有编号搜索参数。手动搜索还会额外请求 `/search/anime`（填了季时带 `season`），按 `animeId` 合并剧集行并读取 `startDate`；首播日期默认留空、不传给上游，客户端按 `startDate` 本地过滤。自动填充和续季取值见[用户手册](../../../../docs/弹幕与快捷键.md#弹弹play-接入)。弹弹play 官方来源的编号优先规则不适用于这里。
 - 上游 `matchAnime` 从 `fileName` 提取片名、年份与季集，并可能应用服务端标题映射。客户端保留 `/match` 返回的有效候选，在 1000 条上限内逐条核对作品、季集和年份；年份可来自作品标题或 `startDate`，只比较年份。同平台多个不同库、作品或年份仍有歧义时不自动读取。文件名匹配未确认时，客户端按片名搜索；带集号的查询没有可核对的行时，可省略 `episode` 检查完整目录。搜索结果中的单集必须读到明确集号；不完整结果不会自动选择或读取候选。电影核对片名和可用年份。
 - `success=false`、非零或非法 `errorCode`、非法 JSON 作为请求失败。`isMatched=false` 或无有效首行是正常未命中，可进入按片名搜索的回退。
 - 搜索响应的 `HasMore` 和截断必须保留；上游支持平台选择、收藏和远程映射，不代表 Momoka 提供这些界面或调用。

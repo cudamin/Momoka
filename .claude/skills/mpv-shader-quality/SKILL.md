@@ -5,24 +5,26 @@ description: "Momoka's mpv picture-quality side — the loop for adding, swappin
 
 # mpv Picture Quality in Momoka
 
-Techniques and traps for the shader / 画质档位 side of the player, and the loop for adding, swapping or iterating on a shader. Facts about *specific files* belong in `assets/shaders/README.md` in the repo — that is the single source for provenance, licences, local edits and per-file gates. Don't restate per-file data here; go read it there.
+Techniques and traps for the shader / 画质档位 side of the player, and the loop for adding, swapping or iterating on a shader. **Facts about specific files belong in [assets/shaders/README.md](../../../assets/shaders/README.md)** — that is the single source for provenance, licences, local edits and per-file gates. Don't restate per-file data here; go read it there.
 
 ## Read these first, in this order
 
-1. `assets/shaders/README.md` — what each shipped file is, where it came from, and **which files gate themselves**.
-2. `src/Momoka.Core/Mpv/` — `UpscaleTier.cs`, `ShaderGroup.cs`, `ShaderGroupCatalog.cs`, `ShaderChainRules.cs`, `ShaderLibrary.cs`, `ShaderSwitch.cs`. The live model, and where the decisions behind the current shape are recorded (the file-level comments). Type and member names in this skill may be stale; the code wins.
+1. `assets/shaders/README.md` — what each shipped file is, where it came from, and which files gate themselves.
+2. `src/Momoka.Core/Mpv/` — 档位表、目录、互斥规则与切链实现。类型和成员名可能过时；代码为准。
 
-**The current policy is in [CLAUDE.md](../../../CLAUDE.md)**: verification gates, playback authorization and probe coverage, credentials, and upgrades. This skill adds shader-specific measurements, not a second policy. `PROGRESS.md` records current work and earlier measurements; playback is `momoka-playback`, evidence is `momoka-verification`.
+**The current policy is in [CLAUDE.md](../../../CLAUDE.md)**: verification gates, playback authorization and probe coverage, credentials, and upgrades. This skill adds shader-specific measurements, not a second policy. `PROGRESS.md` records current work and earlier measurements; playback is [momoka-playback](../momoka-playback/SKILL.md), evidence is [momoka-verification](../momoka-verification/SKILL.md).
 
-**Automatic cells and explicitly selected fixed configurations are different choices.** The automatic table is `live|anime` × scale tier, with 显卡档 selecting a different chain behind the same id. `Vintage` and `FastMotion` change automatic chains without entering the id because they follow the source. The user-requested Anime4K fixed configuration is appended to the manual choices: `ShaderGroup.NamedId`/`NamedName` mark it, while `ShaderGroupCatalog.Resolve` reads automatic columns only. `Find`, `For`, `Ids`, `All` and the shipped-file list include fixed configurations. Never replace ArtCNN or apply automatic repair/frame-rate substitutions to a fixed chain just because a user asked for another configuration. The shader master switch and ultra-high-resolution guard still apply. 动画自动使用 Anime4K (`ShaderAutomationSettings.AutoAnime4K`, 2026-10-27) is the one path where a fixed configuration is chosen automatically: it sits below a hand-picked chain and above the table, only applies when 自动识别动画 left the item animated, and picks that same fixed group — no repair or frame-rate substitution, with the settings row hidden while 自动识别动画 is off. User-assembled saved chains remain a separate, unimplemented feature.
+**Automatic cells and explicitly selected fixed configurations are different choices.** The automatic table is `live|anime` × scale tier, with 显卡档 selecting a different chain behind the same id. `Vintage` and `FastMotion` change automatic chains without entering the id because they follow the source. The user-requested Anime4K fixed configuration is appended to the manual choices, not to the automatic columns; never replace ArtCNN or apply automatic repair/frame-rate substitutions to a fixed chain just because the user asked for another configuration. The shader master switch and ultra-high-resolution guard still apply.
+
+动画自动使用 Anime4K (`ShaderAutomationSettings.AutoAnime4K`, 2026-10-27) is the one path where a fixed configuration is chosen automatically: it sits below a hand-picked chain and above the table, only applies when 自动识别动画 left the item animated, and picks that same fixed group — no repair or frame-rate substitution, with the settings row hidden while 自动识别动画 is off. User-assembled saved chains remain a separate, unimplemented feature.
 
 ## Adding or swapping a shader — the loop
 
 1. **Get the file in.** `assets/shaders/<vendor>/`, upstream filename and extension unchanged (ravu ships `.hook`), and its row in that README — upstream URL, licence, date, and any local edit — in the same change. No licence statement upstream means don't ship it.
 2. **Read it before placing it** (next section). Does it scale, what is its gate, which hook point, which plane, is it multi-pass?
-3. **Place it, then check the gate against the tier.** A shader whose gate never opens for a cell's factor range is a no-op in that cell. Distinguish a gate that opens in only part of the range from a whole-cell no-op.
+3. **Place it, then check the gate against the tier.** A shader whose gate never opens for a cell's factor range is a no-op in that cell; distinguish a gate that opens in only part of the range from a whole-cell no-op.
 4. **Its prerequisites travel with it.** Chain options are derived from the chain in the catalog rather than written per cell, so teach the derivation once instead of copying options into every cell.
-5. **The C# 档位表 and the shipped files must not drift**: Core tests compare the catalogue against GLSL/HOOK sources; `verify-publish.ps1` separately hashes every shipped shader and licence/notice text against the repository. Exercise missing HOOK, corrupt and extra files with `test-shader-publish.ps1`. A complete source tree does not prove a complete release folder.
+5. **The C# 档位表 and the shipped files must not drift.** Core tests compare the catalogue against GLSL/HOOK sources; `verify-publish.ps1` separately hashes every shipped shader and licence/notice text; `test-shader-publish.ps1` exercises missing HOOK, corrupt and extra files. A complete source tree does not prove a complete release folder.
 6. **New mpv option → `NeutralOptions` entry + the both-directions round-trip test.** No exceptions; see the traps below.
 7. **Run the applicable gates from CLAUDE.md, then inspect the permitted local render.** An A/B needs a visible chain readout, so the user can judge the picture while the assistant verifies which processing actually ran.
 
@@ -43,7 +45,7 @@ Several shipped files gate themselves, so a chain that looks right on paper can 
 
 Within one hook point, the chain list controls execution order; the renderer fixes the order between stages. LUMA hooks run before CHROMA, both before POSTKERNEL, and POSTKERNEL before SCALED. Keep the list in pipeline order: hdeband must precede the luma upscaler because they share the LUMA hook.
 
-**Execution order and texture binding are separate.** The RAVU/CfL comparison in the [shader README](../../../assets/shaders/README.md) and `ShaderGroup.cs` records that the list still determines which LUMA texture CfL binds across hook stages. CfL listed after the upscaler reads enlarged luma; listed before it, CfL reads original luma and leaves `cscale` to finish the job. Keep CfL after the luma upscaler. When changing that order or the renderer, verify the bound and output sizes as well as pass order; CHROMA executing later does not by itself prove which luma it read.
+**Execution order and texture binding are separate.** The RAVU/CfL comparison in the [shader README](../../../assets/shaders/README.md) and `ShaderGroup.cs` records that the list still determines which LUMA texture CfL binds across hook stages. CfL listed after the upscaler reads enlarged luma; listed before it, CfL reads original luma and leaves `cscale` to finish the job. Keep CfL after the luma upscaler. When changing that order or the renderer, verify the bound and output sizes as well as pass order; CHROMA executing later does not by itself prove which luma it read. The loaded file list and its order are asserted by the renderer-contract test in `PlaybackTests`.
 
 ## Prerequisites are part of the shader, not decoration
 
@@ -51,15 +53,17 @@ Within one hook point, the chain list controls execution order; the renderer fix
 - `hdeband` requires mpv's built-in `deband` off; running both fights itself.
 - An upscaler does spatial reconstruction only. Never add a gamma↔linear conversion because of which upscaler got picked, and never infer colour behaviour from a shader's name.
 
+`ShaderChainRules.Problems` enforces these for every chain (with the one-of-each rules below); `ProblemsInTable` is green only when every shipped cell carries its prerequisites.
+
 ## One of each
 
 Per automatic chain: at most one top-level luma upscaler, at most one post-sharpener, at most one standalone denoiser. Multi-pass inside a single shader package counts as one — judge by logical role, not by counting pass files.
 
 ## Scale factor
 
-`ShaderTier.Measure` uses the smaller of output-width/source-width and output-height/source-height. Current Shell policy prepares a fixed **full-screen monitor target**, not the small window's current area, to avoid repeated cold compilation. Launch tickets and the UI must use the same target and the final successful media source. The Shell selects `OutputWatch`'s fixed-monitor policy explicitly: tier classification matches the resolver's fresh monitor measurement, while reported actual output remains `Active`. Default active-size watchers retain hysteresis. Same-tier geometry only records size; it must not duplicate an in-flight shader transaction. [Momoka.ShaderMonitorPolicyTests](../../../tests/Momoka.ShaderMonitorPolicyTests/README.md) executes the actual VM and Core transaction with no display or native renderer. A page detaching for standalone playback must not discard its window-owned display measurement. Preferences are snapshotted for the current playback; moving monitors does not adopt settings promised for the next film. The renderer's actual current size still controls per-shader gates, so the chosen tier alone cannot prove a pass ran. Source quality (Vintage) remains independent of scale factor.
+`ShaderTier.Measure` uses the smaller of output-width/source-width and output-height/source-height. The Shell prepares a fixed **full-screen monitor target**, not the small window's current area; launch tickets and the UI use the same target and final successful media source. Tier classification matches the resolver's fresh monitor measurement while reported actual output remains `Active`; same-tier geometry only records size and must not duplicate an in-flight shader transaction. The renderer's actual current size still controls per-shader gates, so the chosen tier alone cannot prove a pass ran. Source quality (Vintage) is independent of scale factor. [Momoka.ShaderMonitorPolicyTests](../../../tests/Momoka.ShaderMonitorPolicyTests/README.md) runs the actual VM and Core transaction with no display or native renderer.
 
-## Two traps that have already bitten
+## Traps that have already bitten
 
 - **Option residue.** Every mpv option any chain sets must appear in the `NeutralOptions` restore table, with the round-trip test in both directions. Miss one and switching away from that chain leaves the option — possibly a whole shader file — still in effect.
 - **The UI lying.** The old project-authored presets explicitly wrote `scale`/`cscale`/`dscale` and were then overwritten by the chain. Do not restore those hand-written preset scaler assignments. Built-in mpv profiles legitimately overlap with later options: the precedence is profile → user video options → chain prerequisites. Test the effective values and verify that removing the chain restores this playback's baseline, including expanded profile values. Use [momoka-video-output](../momoka-video-output/SKILL.md) for profile expansion, switch failures and restoration; overlapping option names alone are not a defect.

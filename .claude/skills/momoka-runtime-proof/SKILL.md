@@ -15,31 +15,13 @@ description: "Prove a Momoka change by running the real published program and ca
 
 ## 一、取证
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Scenario library -Tag "修完XXX"
-```
-
-场景：`home`、`library`、`detail`、`episode`、`settings`、`menu`，每个卷什么、走哪扇窗、等多久，都在 [功能地图](features/README.md) 与 `tools/proof-common.ps1` 的场景表里。默认程序是本树 `artifacts/publish/win-x64/Momoka.exe`，`-Exe` 换成候选件或体验件。
-
-产物在 `artifacts/proofs/<时间>-<场景>/`：
-
-| 文件 | 是什么 |
-| --- | --- |
-| `screen.png` | 证据窗的实屏截图（DWM 可见框，不是 PrintWindow，也不是元素树渲染帧） |
-| `window-*.png` | 同进程其余可见窗（设置窗口场景里另一扇就在这） |
-| `manifest.json` | 提交、未提交改动、exe 哈希与版本、启动参数、窗口与原屏、耗时、占用、逐条核对 |
-| `proof.md` | 同一份内容的可读版，截图内嵌 |
-| `app-log-tail.txt` | 本轮运行写到 `%LOCALAPPDATA%\Momoka\logs\app-*.log` 的最后 120 行 |
+命令、场景参数与产物字段由[开发与验证的实跑取证](../../../docs/开发与验证.md#实跑取证截图与启动数字)维护；本技能只讲口径与坑。场景怎么选看[功能地图](features/README.md)；默认程序是本树 `artifacts/publish/win-x64/Momoka.exe`，`-Exe` 换成候选件或体验件。
 
 交付回复里写：**场景、截图路径、窗口出现多少毫秒、工作集多少 MB**，并把截图给用户看。数字是这一轮的，不要从旧报告里抄。
 
 ## 二、先核对，不核对不跑
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/prove.ps1 -Doctor
-```
-
-只读四项：程序存在且叫 `Momoka.exe`、程序不比最新源码旧、没有别的 `Momoka` 占着单实例、桌面锁（`Local\Momoka.SelfCheck.v1.*`）空闲，外加主屏工作区放得下整窗。**任何一项红，就不启动**：
+启动前先跑 `-Doctor`，入口见[实跑取证](../../../docs/开发与验证.md#实跑取证截图与启动数字)。它只读四项：程序存在且叫 `Momoka.exe`、程序不比最新源码旧、没有别的 `Momoka` 占着单实例、桌面锁（`Local\Momoka.SelfCheck.v1.*`）空闲，外加主屏工作区放得下整窗。**任何一项红，就不启动**：
 
 - **有 Momoka 在跑**：单实例会让这次启动去激活别人那扇窗然后自己退出，拍到的会是另一份程序。请用户正常关闭，不要结束进程。
 - **程序比源码旧**：先发布本树。真要拿旧产物取证，加 `-AllowStale`，清单里会写明。
