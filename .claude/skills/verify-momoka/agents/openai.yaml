@@ -1,0 +1,4 @@
+interface:
+  display_name: "Momoka 离线操作验证"
+  short_description: "在匿名 WinUI 检查台验证合集、花絮和音乐分页的操作与结果"
+  default_prompt: "用 $verify-momoka 在当前工作树运行匿名合集移除流程，核对截图和回执并清理临时数据。"
