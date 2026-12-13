@@ -41,7 +41,7 @@ Plex 用 `X-Plex-Container-Start` / `X-Plex-Container-Size` **头**分页，不�
 
 ## 地址归一
 
-纯 HTTP 主机不带端口用 32400，显式 HTTP 端口（含 80）优先；HTTPS 不带端口保留 443。反向代理路径保留，浏览器专用的 `/web` 或 `/web/index.html` 后缀剥掉，userinfo 拒绝。`PlexEndpoint.ToDisplayString` 保留 HTTP `:80`，让 normalize → display → normalize 稳定往返；共享的 `EmbyServerAddress` 显示路径委托给这个函数。端口是否显式写出要从原始 authority 判断（IPv6 只有闭合方括号后的冒号算端口；`Uri.Authority` 会丢掉 scheme 默认端口，不能用它回答）；`Uri.Host` 原样交给 `UriBuilder`，不要给 IPv6 主机再套一对方括号。细节与占位夹具见 [传输与凭据](references/http-and-auth.md#地址归一)。
+显示地址必须能往返归一，不能把显式端口当成省略。反向代理、IPv6 与端口的具体边界见[传输与凭据](references/http-and-auth.md#地址归一)。
 
 ## 通知
 

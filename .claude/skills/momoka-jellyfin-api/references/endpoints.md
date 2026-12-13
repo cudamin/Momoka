@@ -42,6 +42,10 @@ Jellyfin also documents `GET /Items/Filters2` next to the legacy `GET /Items/Fil
 
 The fixed 10.10.7 Web `itemDetails.js` gates the section on `SpecialFeatureCount > 0`. Momoka preserves that prerequisite, hides an actually empty playable result, retries errors and restores an attempt after reloading the detail. The extra plays its own item/file from exact zero, without inheriting the feature's queue or resume point. Offline fixtures and the native probe boundary are separate from real-server results. AdditionalParts remains a separate assessment.
 
+## Skip markers: media segments (10.10+)
+
+Jellyfin `ChapterInfo` carries no marker type. Since 10.10, `GET /MediaSegments/{itemId}` returns `Items[]` with `Type`, `StartTicks` and `EndTicks`. Types include `Intro`, `Outro`, `Recap`, `Preview`, `Commercial` and `Unknown`; only `Intro` and `Outro` produce skip buttons. Momoka reads segments only for playable-item details requesting `Fields=Chapters` on a supported server and treats 404 as no server markers. The player can still recognize its own chapters. Sources checked on 2026-11-03: Jellyfin master `MediaSegmentsController`, `MediaSegmentDto` and the official media-segments documentation. This was source verification, not live coverage of every server version.
+
 ## Metadata edit (fixed 10.10.7)
 
 The native Jellyfin metadata form preserves unchanged list arrays, quotes entries containing list delimiters or quotes, and supports doubled quotes inside a quoted entry. The fixed 10.10.7 `ItemUpdateController` assigns `Tags` as an array and `SqliteItemRepository` stores them joined by `|`; commas are legitimate content. Metadata saves submit a cloned original document, close only on success, keep failed drafts and allow retries, and block closing while the request is pending.

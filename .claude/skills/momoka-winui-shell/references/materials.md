@@ -37,7 +37,7 @@ Use a bounded system backdrop only for an identified need after checking package
 
 Use [前端一致性 §3](../../../../docs/前端一致性.md#3-材质与表面分层) as the authority for project surfaces: it names the actual brushes/styles for the main window, page root/sidebar, settings window, cards, buttons/closed selectors, dialogs, standard flyouts/menus, the detail More menu exception, playback surfaces and high contrast. Do not infer a material from an old resource name or from Gallery; read the actual control Background -> style/template -> local resource -> theme resource -> runtime override -> system fallback.
 
-The material naming rules above and the system-state limits below still apply. In particular:
+On 2026-11-28 the user chose a semi-transparent overlay for detail action buttons and closed selectors and retired the button Acrylic option. See the [original decision](../../../../PROGRESS.md#2026-11-28-详情按钮改为半透明叠层按钮亚克力档退役主树-master已合并待统一验证).
 
 - An opaque child does not disable a window backdrop; it covers the result. Count visual layers before changing opacity.
 - Controller attachment, the system fallback and a presenter's XAML solid fallback are separate results; a log that says "solid fallback" is not proof a brush was painted.

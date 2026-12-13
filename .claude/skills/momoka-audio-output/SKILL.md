@@ -14,17 +14,17 @@ description: "Momoka 的音频输出设置（设置→音频输出）与 mpv 音
 - 接线：`PlaybackService.ResolveAudioDeviceAsync → PlaybackPlanner.Plan → BuildAudio`。只核对内置后端；外部 mpv 有自己的设备表，不套随包枚举。`null`＝未核对、照设置原样；空串＝本次名单没找到、省略 `audio-device`；名单为空或枚举失败不等于确证设备离线。
 - 菜单与设置共用 `MpvOutputOptions.DynAudNorm` / `LoudNorm`，不复制第二份滤镜串；运行期音量由 `VolumeMemory` 管状态、`PlayerViewModel` 管 UI 线程与持久化；延迟在 `PlaybackService.ChangeAudioDelayAsync`。
 
-**音量上限。** 影视共享 `MaxVolume = 130`，与随包 mpv 的 `volume-max` 默认一致；纯音乐显式下发 `volume-max = MusicVolumeMaximum = 100`，不得把这条上限收窄到视频路径。手改文件写出超上限的值时 mpv 会拒绝起播，存储端与下发端都要夹取。
+**音量上限。** 区分音乐和影视，先看[随包 mpv 的默认值与越界退出实测](../momoka-playback/references/mpv-pitfalls.md#volume-and-audio-devices)，再跑 `MusicPlaybackTests`。
 
 ## 判断准则
 
 - **请求值不是成功音量。** 用户要的值、默认 100、未装载、无控制通道、非有限值都不能持久化，也不能当成读数上报；首次真实 100 也要发状态通知。
 - **读不回就不确认、不保存。** 绝对音量靠命令返回确认；相对手势把 delta 串行交给内核，由内核读回。旧回声在保护窗内暂挡，确认后不得把旧值当新读数；换片/停止/取消不沿用旧批次；写盘失败保留同一待保存版本、限频重试。完整时序由 `AudioOutputTests`、`PlayerVolumeGestureTests` 和 `MusicPlaybackTests` 锁定，不在文档里重抄。
 - **延迟有双单位。** 全局设置毫秒，mpv 临时值秒；微调用相对 `add audio-delay`，清零才是绝对 `set 0`；拒绝或读不回不显示虚假成功值，新片不接旧片的读回与排队命令（`AudioOutputTests`）。
-- **直通绕过处理链。** 音量均衡、下混归一化和软件音量不作用于直通轨；DTS 与 DTS-HD 同开按 DTS-HD 处理，不是叠两层效果。手改设置里的陌生编解码名由目录过滤，顺序也按目录走，不按勾选顺序拼给 mpv（`AudioOutputTests`）。`ad-lavc-ac3drc` 只对带动态范围元数据的 AC-3/E-AC-3 解码生效，不是所有编码通用的对白增强。
+- **直通绕过处理链。** 音量均衡、下混归一化和软件音量不作用于直通轨；DTS 与 DTS-HD 同开不是叠两层效果。改编解码目录时运行 `AudioOutputTests`。`ad-lavc-ac3drc` 只对带动态范围元数据的 AC-3/E-AC-3 解码生效，不是所有编码通用的对白增强。
 - **下混归一化防削波，不是对白增强。** 它缩小混音矩阵，不单独抬高中置；`loudnorm` 动态模式会重采样到 192 kHz，`dynaudnorm` / `loudnorm` 都不保证每集绝对同响度。
 - **设置页不实时推送。** 改动从下次播放生效；临时滤镜、声道、延迟不保存，音量记忆是明确例外。同窗换片按 `InlineSwitch.FilmScoped` 恢复本场选项。
-- **备份/恢复保留本机音量。** 音频偏好整组搬，`Audio.Volume` 留目的地的值；新增字段先判断它是偏好还是本机运行记忆（`AudioOutputTests`）。
+- 新增音频字段先判断它是可迁移偏好还是本机运行记忆；备份边界由 `AudioOutputTests` 覆盖。
 - **NumberBox 清空不归零（WinUI 实测）。** NaN 提交忽略、灰字保留当前设置；真实失焦/回车后的配置文件才算保存证据，UIA `setValue` 成功不等于提交成功。
 
 ## 五层验证

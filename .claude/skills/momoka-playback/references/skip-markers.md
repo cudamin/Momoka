@@ -1,11 +1,11 @@
 # Skip markers: server shapes and player fallback
 
-The 跳过 offer (`SkipSectionPlanner` / `SkipCoordinator`) prefers server markers. Player chapters fill only the kinds the server did not provide.
+The skip offer prefers server markers when they overlap a player chapter of the same kind. Non-overlapping chapters still fill gaps.
 
 ## Server shapes
 
 - **Emby** writes `EmbyItem.Chapters` with `ChapterInfo.MarkerType`: an opening runs `IntroStart` → the next `IntroEnd`; the ending runs `CreditsStart` → run time. Chapter titles and lengths are not consulted.
-- **Jellyfin 10.10+** answers `GET /MediaSegments/{itemId}` with `Intro` / `Outro`, both ends known. Jellyfin chapters carry no marker type, so its server half exists only through media segments.
+- **Jellyfin** exposes markers via [media segments](../../momoka-jellyfin-api/references/endpoints.md#skip-markers-media-segments-1010), not its chapter list.
 - **Plex** answers `Marker` entries when the detail request carries `includeMarkers=1` (`intro` / `credits`). Plex chapters arrive with the same request and feed the seek bar and fallback.
 - Jellyfin/Plex markers arrive as `EmbyItem.SkipMarkers`. `SkipSectionPlanner.Resolve` prefers that list; otherwise it parses Emby's chapter markers. A server-provided kind is never replaced by the player's guess.
 

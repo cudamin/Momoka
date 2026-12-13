@@ -44,6 +44,7 @@ Emby 有客户端在用、规格未登记的缺口；Jellyfin 反过来：12.0 �
 
 ## 保留的旧版例外
 
+- **媒体段**：排查跳过按钮先读[媒体段协议与版本边界](references/endpoints.md#skip-markers-media-segments-1010)，不要按 Emby 的章节标记找。
 - **花絮**：10.10.7 控制器已暴露顶层 `Items/{itemId}/SpecialFeatures?UserId=`，Users 别名已废弃；用这条已核对的路由、裸 DTO 数组和 Web 的 `SpecialFeatureCount > 0` 前提。证据与覆盖边界见 [端点注记](references/endpoints.md#extras-route-exception-2026-11-11)。
 - **字幕版本目标**：文件源的 `Id` 就是该版本条目的 GUID；搜索/下载用 `Items/{versionItemId}/RemoteSearch/Subtitles/…`，删除用 `Videos/{versionItemId}/Subtitles/{index}`。这些控制器没有 `MediaSourceId` 查询参数，别用父条目路由加查询去代替。本地上传 `POST Videos/{versionItemId}/Subtitles` 需要明确的 `EnableSubtitleManagement` 授权；204 只表示收到，索引可能滞后，未知响应保持只读。详见 [字幕版本目标](references/endpoints.md#subtitle-version-targets-2026-11-07)。
 - **播放列表**：`CanEdit` 按每个列表的 `Playlists/{id}/Users/{currentUserId}` 单独读，管理员/合集/删除授权不能替代；空视频列表不要落成 Audio 或公开默认。10.10.7 的 Move 有首位索引缺陷，保留原生路由并独立回读实际顺序，2xx 不证明位置正确。路由与字段见 [端点映射](references/endpoints.md)。

@@ -66,7 +66,10 @@ class ReviewDocsTests(unittest.TestCase):
         self.mutate(docs.README_EN, f"]({docs.LOCAL_MEDIA_NOTES})", "](docs/missing.md)", "R13-001")
 
     def test_music_limit_matches_playback_chain(self):
-        self.mutate(docs.AUDIO_SKILL, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
+        self.mutate(docs.AUDIO_SKILL, "#volume-and-audio-devices", "#missing", "R13-004")
+        self.mutate(docs.MPV_PITFALLS, "`volume-max=100`", "`volume-max=130`", "R13-004")
+        self.mutate(docs.MPV_PITFALLS, "`AudioSettings.MaxVolume` = 130", "`AudioSettings.MaxVolume` = 100", "R13-004")
+        self.mutate(docs.AUDIO_SETTINGS, "MusicVolumeMaximum = 100", "MusicVolumeMaximum = 130", "R13-004")
 
     def test_external_data_disclosure(self):
         self.mutate("PRIVACY.md", "Translation", "REDACTED", "R18-001")
@@ -106,7 +109,7 @@ class ReviewDocsTests(unittest.TestCase):
                     "fnOS management endpoints")
 
     def test_fnnas_multi_server_entries(self):
-        self.mutate(docs.FNNAS_SKILL, "服务器组默认收起", "两组一起收起", "fnOS multi-server settings")
+        self.mutate(docs.FNNAS_SKILL, "每台飞牛一个可折叠组，默认收起", "两组一起收起", "fnOS multi-server settings")
 
     def test_mpv_manuals_match_the_approved_revision(self):
         version = "mpv v0.43.0-400-g1234abc"
@@ -132,16 +135,43 @@ class ReviewDocsTests(unittest.TestCase):
     def test_winui_gallery_is_optional(self):
         self.mutate(docs.GALLERY_ROUTES, "Optional Gallery examples", "Required Gallery examples",
                     "WinUI Gallery remains optional")
-        self.mutate(docs.WINUI_SKILL, "as needed for examples", "before any change", "WinUI Gallery remains optional")
+        self.mutate(docs.WINUI_SKILL, "Gallery source map as needed", "before any change", "WinUI Gallery remains optional")
 
     def test_whole_series_playback(self):
         self.mutate(docs.PLAYBACK, "whole-series", "one-season", "R18-008")
 
     def test_view_coverage(self):
-        self.mutate(docs.VERIFICATION, "seven Emby", "all nine library", "R18-009")
+        self.mutate("docs/开发与验证.md", "Emby 的七种视图", "所有九种视图", "R18-009")
+        self.mutate(docs.DANMAKU_GUIDE, "拆成四张卡", "拆成三张卡", "R18-009")
+        self.mutate(docs.VERIFICATION, "# Momoka", "all nine library views", "R18-009")
+        self.mutate(docs.DANDAN, "# Momoka", "**三张卡**", "R18-009")
+
+    def test_jellyfin_media_segment_evidence(self):
+        self.mutate(docs.JELLYFIN_ENDPOINTS, "MediaSegmentDto", "unrecorded DTO", "Jellyfin media-segment source evidence")
+        self.mutate(docs.JELLYFIN_ENDPOINTS, "`Commercial`", "", "Jellyfin media-segment source evidence")
+
+    def test_fnnas_management_bundle_evidence(self):
+        self.mutate(docs.FNNAS_TRANSPORT, "b3eacd33433b31b5252351032c9b3e7a-DRui1aGd.js",
+                    "unrecorded.js", "fnOS management bundle evidence")
+
+    def test_winui_detail_material_decision(self):
+        self.mutate(docs.WINUI_MATERIALS, "2026-11-28", "undated", "WinUI detail material decision")
+        self.mutate(docs.WINUI_MATERIALS, "semi-transparent overlay", "Acrylic", "WinUI detail material decision")
+
+    def test_emby_sdk_version_evidence(self):
+        self.mutate(docs.EMBY_SDK, "4.10.1.0 Release", "unrecorded", "Emby SDK version evidence")
+        self.mutate(docs.EMBY_SDK, "2026-11-02", "undated", "Emby SDK version evidence")
+
+    def test_emby_sdk_license_boundary(self):
+        self.mutate(docs.EMBY_SDK, "不要复制或引入 SDK 代码", "允许复制", "Emby SDK license boundary")
+        self.mutate(docs.EMBY_SDK, "Momoka 自身授权", "本项目按 MIT 分发；Momoka 自身授权", "Emby SDK license boundary")
+
+    def test_non_overlapping_player_chapters_remain_eligible(self):
+        self.mutate(docs.SKIP_MARKERS, "Non-overlapping chapters still fill gaps",
+                    "Player chapters fill only the kinds the server did not provide", "non-overlapping player chapters remain eligible")
 
     def test_reference_link_target(self):
-        self.mutate(docs.REFERENCE, "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
+        self.mutate(docs.FNNAS_TRANSPORT, "../../momoka-playback/SKILL.md", "../momoka-playback/SKILL.md", "R18-010")
 
     def test_playback_subdomain_reference_entries(self):
         self.mutate(docs.AUDIO_SKILL, "](../../../docs/开发与验证.md#音频输出离线验证)",
