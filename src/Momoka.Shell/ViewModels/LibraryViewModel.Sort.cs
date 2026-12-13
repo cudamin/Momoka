@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
@@ -239,73 +240,37 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (!_active || Aggregated || Busy || !_firstPage || _scope is not { IsAvailable: true } scope || BuildQuery(0) is not { } source)
             return null;
         if (IsPlex) return await JumpPlexAsync(letter).ConfigureAwait(true);
+        if (IsFnNas || scope.Connection.IsFnMusic) return null;
+        var failureTitle = UiText.Translate("字母跳转失败");
+        var section = Section;
+        var group = _request!.BrowseGroup;
         var queryToken = _queryToken;
         var jumpToken = _jumps.Begin();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(queryToken, jumpToken);
         var token = stopping.Token;
         try
         {
-            var total = await CountAsync(scope, source, null, token).ConfigureAwait(true);
+            var total = await CountAsync(null).ConfigureAwait(true);
+            if (!QueryCurrent(queryToken) || token.IsCancellationRequested || total == 0) return null;
+            var remaining = letter == "#" ? total : await CountAsync(letter).ConfigureAwait(true);
             if (!QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
-            var before = letter == "#" ? total : await CountAsync(scope, source, letter, token).ConfigureAwait(true);
-            if (!QueryCurrent(queryToken) || token.IsCancellationRequested) return null;
-            var index = Math.Clamp((int)(total - before), 0, Math.Max(0, (int)total - 1));
+            var index = Math.Clamp(total - remaining, 0, total - 1);
             await LoadUntilAsync(index).ConfigureAwait(true);
             var local = LocalIndexOf(index);
             if (!QueryCurrent(queryToken) || token.IsCancellationRequested || local < 0 || local >= Cards.Count) return null;
+            if (NoticeOpen && NoticeTitle == failureTitle) ClearNotice();
             return (local, CurrentLetterOf(local));
         }
         catch (OperationCanceledException) { return null; }
         catch (Exception error)
         {
-            if (QueryCurrent(queryToken)) Report(UiText.Translate("字母跳转失败"), error);
+            if (QueryCurrent(queryToken) && !token.IsCancellationRequested)
+                Notify(failureTitle, UiText.Translate(Failure.Describe(error)), InfoBarSeverity.Error);
             return null;
         }
-    }
 
-    /// <summary>One count query with <c>Limit 0</c>, or null when it cannot be answered. With a
-    /// letter, the count is of rows <b>at or after</b> that letter — <c>ItemQuery</c> sends it as
-    /// <c>NameStartsWithOrGreater</c>, not a plain prefix count.</summary>
-    /// <remarks>
-    /// 索引页（类型、播出平台）要问的是 `/Genres` 与 `/Studios`，不是 `Users/{id}/Items` —— 那一页列出来的
-    /// 是类型名与台名，拿剧集去数只会数出另一批东西，字母跳转会落在错的行上。请求仍借 <see cref="ItemQuery"/>
-    /// 拼：这两个端点接的是同一套查询参数（ParentId / IncludeItemTypes / Recursive / SortBy /
-    /// NameStartsWithOrGreater / StartIndex / Limit），差别只在端点和要不要 UserId，而那两件事
-    /// <see cref="EmbyClient.GetLibraryItemsAsync"/> 已经知道怎么分（2026-10-18 对着本机 4.10.1.0 实测：
-    /// 播出平台 133 项、`NameStartsWithOrGreater=B` 数回 124）。`Fields` 清空：这一趟只读总数。
-    /// </remarks>
-    private async Task<long> CountAsync(EmbySessionScope scope, ItemQuery source, string? letter, CancellationToken token)
-    {
-        var query = new ItemQuery
-        {
-            ParentId = source.ParentId,
-            SearchTerm = source.SearchTerm,
-            Recursive = source.Recursive,
-            IncludeItemTypes = source.IncludeItemTypes,
-            SortBy = source.SortBy,
-            Descending = source.Descending,
-            StartIndex = 0,
-            Limit = 0,
-            Fields = "",
-            IsPlayed = source.IsPlayed,
-            IsFavorite = source.IsFavorite,
-            Genre = source.Genre,
-            Studio = source.Studio,
-            PersonId = source.PersonId,
-            PersonTypes = source.PersonTypes,
-            Filters = source.Filters,
-            MediaTypes = source.MediaTypes,
-            NameStartsWith = letter
-        };
-
-        scope.ThrowIfUnavailable();
-        var result = IsBrowseIndex
-            ? await scope.ExecuteAsync((client, ct) => client.GetLibraryItemsAsync(
-                _request!.CollectionType!, Section, null, query, ct), token).ConfigureAwait(true)
-            : await scope.ExecuteAsync((client, ct) => client.GetItemsAsync(query, ct), token).ConfigureAwait(true);
-        scope.ThrowIfUnavailable();
-
-        return result.TotalRecordCount;
+        Task<int> CountAsync(string? from) => scope.ExecuteAsync(
+            (client, ct) => client.GetAlphaCountAsync(source, section, group, from, ct), token);
     }
 
     /// <summary>

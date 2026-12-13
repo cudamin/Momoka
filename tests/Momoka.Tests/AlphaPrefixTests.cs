@@ -49,6 +49,47 @@ internal static class AlphaPrefixTests
             Assert.Equal("false", sent.Query["EnableUserData"]);
         });
 
+        Test("Emby 字母计数：下钻按条目计数，明确零条有效，原分页条件保持可用", () =>
+        {
+            using var fixture = new PrefixFixture(MediaServerKind.Emby);
+            var query = new ItemQuery
+            {
+                ParentId = "6",
+                StartIndex = 200,
+                Limit = 60,
+                Fields = "SortName",
+                Genre = "剧情",
+                MediaTypes = "Video",
+                IsResumable = true,
+                NameStartsWith = "A",
+                GroupItemsIntoCollections = false
+            };
+            fixture.Transport.Body = """{"TotalRecordCount":0}""";
+            var count = fixture.Client.GetAlphaCountAsync(query, LibrarySection.Genres, "剧情", "Z", CancellationToken.None)
+                .GetAwaiter().GetResult();
+            Assert.Equal(0, count);
+            var sent = fixture.Transport.Sent.Single();
+            Assert.Equal("/emby/Users/user/Items", sent.Uri.AbsolutePath);
+            Assert.Equal("0", sent.Query["StartIndex"]);
+            Assert.Equal("0", sent.Query["Limit"]);
+            Assert.Equal("", sent.Query["Fields"]);
+            Assert.Equal("Z", sent.Query["NameStartsWithOrGreater"]);
+            Assert.Equal("剧情", sent.Query["Genres"]);
+            Assert.Equal("Video", sent.Query["MediaTypes"]);
+            Assert.Equal("IsResumable", sent.Query["Filters"]);
+            Assert.Equal("false", sent.Query["GroupItemsIntoCollections"]);
+
+            fixture.Transport.Body = """{"Items":[]}""";
+            var page = fixture.Client.GetLibraryItemsAsync("movies", LibrarySection.Genres, "剧情", query, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            Assert.Equal(0, page.TotalRecordCount);
+            var list = fixture.Transport.Sent.Last().Query;
+            Assert.Equal("200", list["StartIndex"]);
+            Assert.Equal("60", list["Limit"]);
+            Assert.Equal("SortName", list["Fields"]);
+            Assert.Equal("A", list["NameStartsWithOrGreater"]);
+        });
+
         Test("字母条首字：空名与重名不进这一列", () =>
         {
             using var fixture = new PrefixFixture(MediaServerKind.Emby);

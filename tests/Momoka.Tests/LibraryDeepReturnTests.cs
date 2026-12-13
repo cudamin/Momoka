@@ -616,6 +616,195 @@ internal static class LibraryDeepReturnTests
             finally { ((IDisposable)vm).Dispose(); }
         });
 
+        foreach (var (section, grouped) in new[]
+        {
+            (LibrarySection.Items, true), (LibrarySection.Items, false), (LibrarySection.Trailers, false),
+            (LibrarySection.Genres, false), (LibrarySection.Studios, false)
+        })
+        {
+            Case($"Emby 字母跳转：{section} 分组 {grouped} 时按列表条件落到第一条 M", async () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                var requests = new List<(string Path, IReadOnlyDictionary<string, string> Query)>();
+                fixture.Transport.LibraryReply = (path, query) =>
+                {
+                    requests.Add((path, query));
+                    // 同一批影片，合集折叠后 M 的起点提前。省略开关时服务器使用自己的默认值。
+                    var count = query.GetValueOrDefault("GroupItemsIntoCollections") switch
+                    {
+                        "true" => 12,
+                        "false" => 23,
+                        _ => 18
+                    };
+                    var rows = AlphaRows(count);
+                    if (query.TryGetValue("NameStartsWithOrGreater", out var from))
+                        rows.RemoveAll(item => string.CompareOrdinal(item.Name, from) < 0);
+                    var start = int.Parse(query["StartIndex"], System.Globalization.CultureInfo.InvariantCulture);
+                    var limit = int.Parse(query["Limit"], System.Globalization.CultureInfo.InvariantCulture);
+                    return JsonReply(JsonSerializer.Serialize(new ItemsResult
+                    {
+                        Items = rows.Skip(start).Take(limit).ToList(),
+                        TotalRecordCount = rows.Count
+                    }));
+                };
+                var vm = fixture.CreateLibraryView(collectionType: section == LibrarySection.Studios ? "tvshows" : "movies", section: section);
+                using var view = (IDisposable)vm;
+                shell.Invoke(vm, "ApplyDisplay", new LibraryDisplay { GroupIntoCollections = grouped }, false, false);
+                shell.Get<ItemFilters>(vm, "Filters").Toggles.Add("played");
+                await Load(vm, true);
+                var jump = await Jump(vm, "M");
+                Assert.NotNull(jump);
+                Assert.Equal("mid-0", Id(Cards(vm)[jump!.Value.Index]));
+                Assert.Equal("M", jump.Value.Letter);
+
+                const string Items = "/emby/Users/fixture-user/Items";
+                var index = section is LibrarySection.Genres or LibrarySection.Studios;
+                var (listPath, list) = requests[0];
+                Assert.Equal(section == LibrarySection.Items ? Items : "/emby/" + section, listPath);
+                Assert.Equal(grouped ? "true" : "false", list["GroupItemsIntoCollections"]);
+                if (!index) Assert.Equal("IsPlayed", list["Filters"]);
+                if (section == LibrarySection.Trailers) Assert.Equal("Trailer", list["IncludeItemTypes"]);
+                var counts = requests.Where(read => read.Query["Limit"] == "0").ToArray();
+                Assert.Equal(2, counts.Length);
+                for (var i = 0; i < counts.Length; i++)
+                {
+                    var (path, query) = counts[i];
+                    Assert.Equal(index ? listPath : Items, path);
+                    var expected = new Dictionary<string, string>(list) { ["Fields"] = "", ["StartIndex"] = "0", ["Limit"] = "0" };
+                    if (section == LibrarySection.Trailers) expected.Remove("UserId");
+                    if (i == 1) expected.Add("NameStartsWithOrGreater", "M");
+                    Assert.Equal(expected.Count, query.Count);
+                    foreach (var (key, value) in expected) Assert.Equal(value, query.GetValueOrDefault(key), key);
+                }
+            });
+        }
+
+        foreach (var failure in new[] { "总数缺失", "范围计数缺失", "HTTP 502" })
+        {
+            Case($"Emby 字母跳转：{failure} 时保留卡片，提示失败并允许重试", async () =>
+            {
+                using var fixture = new Fixture(shell, 0);
+                fixture.Transport.Rows["a"] = AlphaRows(23);
+                var vm = fixture.CreateLibraryView();
+                using var view = (IDisposable)vm;
+                await Load(vm, true);
+                var retained = Cards(vm);
+                var counts = 0;
+                fixture.Transport.LibraryReply = (_, query) =>
+                {
+                    if (query["Limit"] != "0") return null;
+                    counts++;
+                    if (failure == "HTTP 502") return new HttpResponseMessage(HttpStatusCode.BadGateway);
+                    return failure == "总数缺失" || query.ContainsKey("NameStartsWithOrGreater") ? JsonReply("{\"Items\":[]}") : null;
+                };
+                Assert.Null(await Jump(vm, "M"));
+                Assert.Equal(failure == "范围计数缺失" ? 2 : 1, counts);
+                Assert.True(shell.Get<bool>(vm, "NoticeOpen"));
+                Assert.Equal("字母跳转失败", shell.Get<string>(vm, "NoticeTitle"));
+                Assert.True(Cards(vm).SequenceEqual(retained));
+                fixture.Transport.LibraryReply = null;
+                var retry = await Jump(vm, "M");
+                Assert.Equal("mid-0", Id(Cards(vm)[retry!.Value.Index]));
+                Assert.False(shell.Get<bool>(vm, "NoticeOpen"), "重试成功后仍显示跳转失败");
+            });
+        }
+
+        Case("Emby 字母跳转：英文界面在缺少总数时同时翻译标题和详情", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(23);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            await Load(vm, true);
+            fixture.Transport.LibraryReply = (_, _) => JsonReply("{}");
+            var language = vm.GetType().Assembly.GetType("Momoka.Shell.Localization.UiText", throwOnError: true)!
+                .GetProperty("Language", BindingFlags.Static | BindingFlags.Public)!;
+            var original = language.GetValue(null);
+            try
+            {
+                language.SetValue(null, Momoka.Configuration.UiLanguages.English);
+                Assert.Null(await Jump(vm, "M"));
+                Assert.Equal("Could not jump to this letter", shell.Get<string>(vm, "NoticeTitle"));
+                Assert.Equal("The server did not return the item count. Try again.", shell.Get<string>(vm, "NoticeMessage"));
+            }
+            finally { language.SetValue(null, original); }
+        });
+
+        Case("Emby 字母跳转：跳过空组，范围为零落在末条，井号回到开头", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(23);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            await Load(vm, true);
+            foreach (var (letter, id, actual) in new[] { ("G", "mid-0", "M"), ("Z", "mid-19", "M"), ("#", "a-0", "A") })
+            {
+                var jump = await Jump(vm, letter);
+                Assert.NotNull(jump);
+                Assert.Equal(id, Id(Cards(vm)[jump!.Value.Index]));
+                Assert.Equal(actual, jump.Value.Letter);
+                Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+            }
+        });
+
+        Case("Emby 字母跳转：列表已空时明确零条，不报错也不再问范围", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(23);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            await Load(vm, true);
+            var counts = 0;
+            fixture.Transport.LibraryReply = (_, _) =>
+            {
+                counts++;
+                return JsonReply("""{"TotalRecordCount":0}""");
+            };
+            Assert.Null(await Jump(vm, "M"));
+            Assert.Equal(1, counts);
+            Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+        });
+
+        Case("飞牛影视：四十项的库不显示字母栏，也不发 Emby 计数请求", async () =>
+        {
+            using var fixture = new Fixture(shell, 0, firstKind: MediaServerKind.FnNas);
+            var videos = Enumerable.Range(0, 40).Select(i => new { guid = "video-" + i, title = "A" + i, type = "Video" });
+            fixture.Transport.FnNasHomeReply = uri => Task.FromResult(JsonReply(uri.AbsolutePath.EndsWith("/item/list", StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new { code = 0, data = new { total = 40, list = videos } })
+                : """{"code":0,"data":[]}"""));
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            await Load(vm, true);
+            Assert.Equal(40, shell.Get<int>(vm, "TotalCount"));
+            Assert.Equal("Collapsed", shell.Get<object>(vm, "AlphaVisibility").ToString());
+            var before = fixture.Transport.Requests.Count;
+            Assert.Null(await Jump(vm, "M"));
+            Assert.Equal(before, fixture.Transport.Requests.Count);
+            Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+        });
+
+        Case("Emby 字母跳转：新跳转完成后旧计数失败不会抢回落点或报错", async () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            fixture.Transport.Rows["a"] = AlphaRows(23);
+            var vm = fixture.CreateLibraryView();
+            using var view = (IDisposable)vm;
+            await Load(vm, true);
+            var gate = fixture.Transport.LibraryGate = new Gate(captureBefore: false);
+            var old = Jump(vm, "G");
+            try
+            {
+                await gate.Entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                fixture.Transport.LibraryGate = null;
+                var current = await Jump(vm, "M");
+                Assert.Equal("mid-0", Id(Cards(vm)[current!.Value.Index]));
+                fixture.Transport.LibraryFailure = HttpStatusCode.BadGateway;
+            }
+            finally { gate.Release.TrySetResult(); }
+            Assert.Null(await old);
+            Assert.False(shell.Get<bool>(vm, "NoticeOpen"));
+        });
+
         Case("深返回：窗口能力排除 Resume、NextUp、搜索、单集与 Random 查询", async () =>
         {
             using var fixture = Movies(shell);
@@ -764,6 +953,20 @@ internal static class LibraryDeepReturnTests
             Assert.True((bool)shell.Invoke(vm, "RestoreSnapshot")!, "前次离开应产生窗口快照");
             return (vm, store);
         }
+
+        static List<EmbyItem> AlphaRows(int first) =>
+        [
+            .. Enumerable.Range(0, first).Select(i => new EmbyItem { Id = "a-" + i, Name = "A" + i, Type = EmbyItemType.Movie }),
+            .. Enumerable.Range(0, 20).Select(i => new EmbyItem { Id = "mid-" + i, Name = "M" + i, Type = EmbyItemType.Movie })
+        ];
+
+        static HttpResponseMessage JsonReply(string json) => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
+        };
+
+        Task<(int Index, string Letter)?> Jump(object vm, string letter) =>
+            (Task<(int Index, string Letter)?>)shell.Invoke(vm, "JumpToAsync", letter)!;
 
         Task Load(object vm, bool reset) => (Task)shell.Invoke(vm, "LoadAsync", reset)!;
         List<object> Cards(object vm) => ((IEnumerable)shell.Get<object>(vm, "Cards")).Cast<object>().ToList();
