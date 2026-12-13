@@ -12,6 +12,7 @@ public static class ShellProbeSections
     public const string Shaders = "shaders";
     public const string Svp = "svp";
     public const string Library = "library";
+    public const string LibraryPaging = "library-paging";
     public const string DetailCards = "detail-cards";
     public const string Person = "person";
     public const string Search = "search";
@@ -39,7 +40,7 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, Shortcuts, Shaders, Svp, Library, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicLayout, Motion, FnNasSubtitles,
+        Shell, Settings, Shortcuts, Shaders, Svp, Library, LibraryPaging, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicLayout, Motion, FnNasSubtitles,
     ];
 
     public static bool IsKnown(string name) =>

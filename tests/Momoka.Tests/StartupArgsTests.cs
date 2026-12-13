@@ -14,6 +14,14 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("媒体库分页探针：定向运行与完整媒体库可区分，拒绝混入真实播放", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "LIBRARY-PAGING", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            Assert.True(StartupArgs.ShellProbeSectionFilter(args)!.SetEquals([ShellProbeSections.LibraryPaging]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--probe-section", "library"]));
+        });
         Test("MoviePilot 资源探针：独立分区保留匿名运行与播放互斥", () =>
         {
             Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.MoviePilotResources));

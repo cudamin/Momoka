@@ -56,6 +56,11 @@ namespace Momoka.Shell.Views
         public bool HasSavedAnchor => Request.AnchorIdentityKey is not null;
         public int WindowStart { get; set; } = 1500;
         public int GridColumns => 4;
+        public bool HasPrevious { get; set; }
+        public int NextLoads { get; private set; }
+        public int PreviousLoads { get; private set; }
+        public void LoadMore() => NextLoads++;
+        public Task LoadPreviousAsync() { PreviousLoads++; return Task.CompletedTask; }
         public LibraryRequest Request { get; } = new();
         public CancellationToken QueryToken => _query.Token;
         public bool QueryCurrent(CancellationToken token) => token == _query.Token && !token.IsCancellationRequested;
@@ -70,6 +75,7 @@ namespace Momoka.Shell.Views
     public sealed partial class LibraryPage
     {
         private bool _released;
+        private bool _removingCard = false;
         private int _navigation = 1;
         private Microsoft.UI.Xaml.Controls.ScrollView? _scroll = new();
         private readonly LibraryRequest? _request;
@@ -80,6 +86,8 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         public int AlphaSyncs { get; private set; }
         public LibraryPage() { _request = ViewModel.Request; _released = false; _pendingScroll = null; _timing = null; }
+        internal void LoadWall() => ConnectWallScroll();
+        internal void UnloadWall() => DisconnectWallScroll();
         private void SyncAlphaFromScroll() => AlphaSyncs++;
         private static IEnumerable<Microsoft.UI.Xaml.DependencyObject> DescendantsOf(Microsoft.UI.Xaml.DependencyObject node)
         {

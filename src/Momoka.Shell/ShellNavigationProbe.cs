@@ -98,8 +98,12 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
+            var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
+                ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;
+            await CaseAsync("媒体库收起的卡片墙展开后滚动翻页", LibraryDelayedScrollAsync, 30, section: paging);
             await CaseAsync("媒体库封面拖窗：断点往返与连续收窄", LibraryWallResizeAsync, 30, section: ShellProbeSections.Library);
-            await CaseAsync("Emby 中文首字跳转与计数失败保留原位", LibraryAlphaJumpAsync, 30, section: ShellProbeSections.Library);
+            await CaseAsync("Emby 中文首字跳转与计数失败保留原位", LibraryAlphaJumpAsync, 30, section: paging);
             await CaseAsync("MoviePilot 二步验证正常控件与会话复用", MoviePilotTwoFactorAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 整理选择同路径的不同存储实例", MoviePilotStorageInstancesAsync, 60, ShellProbeSections.MoviePilotClientFeatures);
             await CaseAsync("MoviePilot 更多菜单字幕搜索与断线保护", MoviePilotSubtitleMenuAsync, 45, ShellProbeSections.MoviePilotClientFeatures);
@@ -114,7 +118,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Plex 人物题材身份与同库作品导航", LibraryDiscoveryPeopleAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("人物页：资料、作品带、影视作品与人物菜单", PersonPageAsync, 90, section: ShellProbeSections.Person);
             await CaseAsync("人物页：演职人员卡到人物页关联动画", PersonTransitionAsync, 60, section: ShellProbeSections.Person);
-            await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: ShellProbeSections.Library);
+            await CaseAsync("Plex 服务端筛选排序、字母跳转与目录恢复", LibraryDiscoveryFiltersAsync, 90, section: paging);
             await CaseAsync("亚克力操作按钮、翻页圆钮与手写设置卡片", AcrylicControlsAsync, 180, section: ShellProbeSections.Materials);
             await CaseAsync("材质目标、浏览恢复与菜单打开期间切主题", MaterialLifecycleAsync, 90, section: ShellProbeSections.Materials);
             await CaseAsync("音乐播放栏悬停滚轮音量与失败恢复", MusicVolumeAsync, 45, section: ShellProbeSections.Music);
@@ -182,7 +186,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("Emby与Jellyfin花絮特典、空态恢复与零起点（匿名UIA）", DetailExtrasAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("Emby与Jellyfin合集菜单权限、移除和恢复（匿名UIA）", LibraryCollectionsAsync, 60, section: ShellProbeSections.Library);
             await CaseAsync("媒体库多选、权限恢复、取消剩余与逐项结果（匿名UIA）", LibraryBatchAsync, 90, section: ShellProbeSections.Library);
-            await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90);
+            await CaseAsync("Jellyfin 媒体库标签、排序、筛选、布局与建议", JellyfinLibraryAsync, 90, section: paging);
             await CaseAsync("Jellyfin 两版最新剧集逐集保留（匿名宽窄货架）", JellyfinLatestShelfAsync, 90, section: ShellProbeSections.JellyfinLatest);
             await CaseAsync("Emby与Jellyfin继续观看紧凑页头", LibraryHeaderPolishAsync, 90, section: ShellProbeSections.Library);
             await CaseAsync("飞牛媒体库工具栏到封面的间距与筛选面板", FnNasLibrarySpacingAsync, 45);

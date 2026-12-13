@@ -24,7 +24,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
-    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'detail-cards', 'person',
+    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-paging', 'detail-cards', 'person',
     'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-layout', 'motion', 'fnnas-subtitles'

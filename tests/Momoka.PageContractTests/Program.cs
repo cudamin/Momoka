@@ -103,6 +103,7 @@ internal static class Program
         CardArtworkIdentityTests.Register();
         ConnectedProbeSourceTests.Register();
         FocusWatchTests.Register();
+        LibraryAnchorTests.RegisterPaging();
         SidebarMotionContractTests.Register();
         SidebarResizeContractTests.Register();
         SidebarIconTests.Register();

@@ -63,7 +63,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     private bool _waitingForNavigationFrame;
     private CancellationTokenSource? _typing;
 
-    /// <summary>暖缓存恢复后要落回的滚动位置；滚动器或布局还没就绪时先存着，由首次 Loaded 消费。</summary>
+    /// <summary>暖缓存恢复后要落回的滚动位置，等滚动器和布局就绪时消费。</summary>
     private double? _pendingScroll;
 
     /// <summary>
@@ -961,24 +961,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         if (_request is { IsSearch: true, SearchSource: 1 } search && _moviePilotPanel is { } panel)
             panel.RestoreScroll(search.MoviePilotScrollOffset);
 
-        if (_scroll is not null)
-        {
-            ApplyPendingScroll();
-            return;
-        }
-
-        // ItemsView exposes the scroller it owns; there is no other way to know how far down the list
-        // the user is, and no other place to hang the paging trigger.
-        _scroll = CardWall.ScrollView;
-
-        if (_scroll is null)
-        {
-            Log.Warn(Category, "取不到 ItemsView.ScrollView，滚动分页将不可用");
-            return;
-        }
-
-        _scroll.ViewChanged += OnViewChanged;
-        ApplyPendingScroll();
+        ConnectWallScroll();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -988,10 +971,7 @@ public sealed partial class LibraryPage : Page, IShellContent
         ThemeHost.Changed -= UpdateTabColors;
         HomeMotion.Stop(SearchSurface);
         _gridResize.Stop();
-        if (_scroll is null) return;
-
-        _scroll.ViewChanged -= OnViewChanged;
-        _scroll = null;
+        DisconnectWallScroll();
     }
 
     private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) => ApplyHeaderLayout();
@@ -1250,19 +1230,6 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// The paging trigger. One viewport of slack, which is what keeps a fast scroll from ever reaching
     /// the bottom of what has been loaded.
     /// </summary>
-    private void OnViewChanged(ScrollView sender, object args)
-    {
-        if (_removingCard || _restoringAnchor || _pendingAnchor is not null || _released) return;
-        if (ViewModel.HasPrevious && sender.VerticalOffset < sender.ViewportHeight)
-        {
-            _ = ViewModel.LoadPreviousAsync();
-            return;
-        }
-        var remaining = sender.ExtentHeight - (sender.VerticalOffset + sender.ViewportHeight);
-        if (remaining < sender.ViewportHeight) ViewModel.LoadMore();
-
-    }
-
     private void OnUpcomingViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
     {
         if (_released || _removingCard || !ViewModel.IsUpcomingPage) return;

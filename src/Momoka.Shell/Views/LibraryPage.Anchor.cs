@@ -13,6 +13,57 @@ public sealed partial class LibraryPage
     private int _anchorVersion;
     private int _anchorAttempts;
 
+    private long? _wallScrollToken;
+
+    private void ConnectWallScroll()
+    {
+        // 收起的卡片墙可能在页面 Loaded 后才创建模板，切换模板也会换掉滚动器。
+        _wallScrollToken ??= CardWall.RegisterPropertyChangedCallback(ItemsView.ScrollViewProperty, (_, _) =>
+        {
+            if (_wallScrollToken is null) return;
+            SetWallScroll(CardWall.ScrollView);
+            // 避免在模板应用期间重入 UpdateLayout。仅恢复当前访问仍在等待的位置。
+            if (_scroll is not { } scroll || (_pendingScroll is null && _pendingAnchor is null)) return;
+            var navigation = _navigation;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_released && navigation == _navigation && ReferenceEquals(scroll, _scroll)) ApplyPendingScroll();
+            });
+        });
+        SetWallScroll(CardWall.ScrollView);
+        if (_scroll is not null) ApplyPendingScroll();
+    }
+
+    private void SetWallScroll(ScrollView? scroll)
+    {
+        if (ReferenceEquals(scroll, _scroll)) return;
+        if (_scroll is not null) _scroll.ViewChanged -= OnViewChanged;
+        _scroll = scroll;
+        if (_scroll is not null) _scroll.ViewChanged += OnViewChanged;
+    }
+
+    private void DisconnectWallScroll()
+    {
+        if (_wallScrollToken is { } token)
+        {
+            _wallScrollToken = null;
+            CardWall.UnregisterPropertyChangedCallback(ItemsView.ScrollViewProperty, token);
+        }
+        SetWallScroll(null);
+    }
+
+    private void OnViewChanged(ScrollView sender, object args)
+    {
+        if (!ReferenceEquals(sender, _scroll) || _removingCard || _restoringAnchor || _pendingAnchor is not null || _released) return;
+        if (ViewModel.HasPrevious && sender.VerticalOffset < sender.ViewportHeight)
+        {
+            _ = ViewModel.LoadPreviousAsync();
+            return;
+        }
+        var remaining = sender.ExtentHeight - (sender.VerticalOffset + sender.ViewportHeight);
+        if (remaining < sender.ViewportHeight) ViewModel.LoadMore();
+    }
+
     private bool AnchorContinuationCurrent(int version, int navigation, CancellationToken query)
     {
         if (version != _anchorVersion) return false;
@@ -138,7 +189,7 @@ public sealed partial class LibraryPage
         });
     }
 
-    /// <summary>把暖缓存恢复后的滚动位置落下去；布局尚未就绪就等下一次 Loaded。</summary>
+    /// <summary>把暖缓存恢复后的滚动位置落下去，布局尚未就绪就等滚动器挂接。</summary>
     private void ApplyPendingScroll()
     {
         if (_pendingAnchor is not null)

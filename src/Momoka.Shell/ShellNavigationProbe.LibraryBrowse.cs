@@ -984,6 +984,79 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private async Task LibraryDelayedScrollAsync()
+    {
+        using var fixture = CreateFixture();
+        await fixture.SelectAsync();
+        const int total = 180;
+        var starts = new List<int>();
+        var allowAppend = Pending<bool>();
+        fixture.Transport.Reply = async (request, token) =>
+        {
+            if (Query(request, "ParentId") != "delayed-page" || !request.RequestUri!.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
+                return FakeTransport.Standard(request);
+            var start = int.Parse(Query(request, "StartIndex") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            var limit = int.Parse(Query(request, "Limit") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
+            if (limit > 0) starts.Add(start);
+            if (start > 0) await allowAppend.Task.WaitAsync(token);
+            return Json(new ItemsResult
+            {
+                TotalRecordCount = total,
+                Items = Enumerable.Range(start, Math.Clamp(total - start, 0, limit)).Select(index => new EmbyItem
+                {
+                    Id = $"delayed-{index}",
+                    Name = $"匿名影片 {index + 1}",
+                    Type = EmbyItemType.Movie
+                }).ToList()
+            });
+        };
+        var frame = new Frame();
+        ResizeProbeClient(760, 740);
+        try
+        {
+            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
+            {
+                Services = fixture.Services,
+                Source = fixture.Session.Capture(),
+                Title = "延迟加载分页",
+                ParentId = "delayed-page",
+                CollectionType = "movies",
+                Section = LibrarySection.Items
+            }), "匿名分页库导航失败");
+            var page = (LibraryPage)frame.Content;
+            var wall = Get<ItemsView>(page, "CardWall");
+            // 模拟先看其它分区，随后才显示网格。只收起外层，避免改写卡片墙本身的绑定。
+            var canvas = page.TableCanvas;
+            canvas.Visibility = Visibility.Collapsed;
+            _root.Children.Add(frame);
+            await UntilAsync(() => page.IsLoaded && page.IsReady && !page.ViewModel.Busy);
+            Require(wall.ScrollView is null, "初始收起状态已创建滚动器，未覆盖迟到模板");
+            var first = page.ViewModel.Cards.Count;
+            Require(first is > 0 and < total && starts.SequenceEqual([0]), "应只读到首批卡片");
+            canvas.Visibility = Visibility.Visible;
+            await LayoutAsync(wall);
+            await UntilAsync(() => wall.ScrollView is { ScrollableHeight: > 0 });
+            var scroll = wall.ScrollView!;
+            Require(ReferenceEquals(scroll, Get<ScrollView?>(page, "_scroll")), "卡片墙显示后未接入分页滚动器");
+            await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
+            await UntilAsync(() => starts.Count > 1);
+            Require(starts.SequenceEqual([0, first]) && page.ViewModel.Busy, "同一批数据返回前重复请求或起点错误");
+            allowAppend.SetResult(true);
+            await UntilAsync(() => !page.ViewModel.Busy && page.ViewModel.Cards.Count > first);
+            await LayoutAsync(page);
+            Require(starts.Count(start => start == first) == 1 && page.ViewModel.Cards.Select((card, index) => card.Item.Id == $"delayed-{index}").All(match => match),
+                $"下一批未连续追加，实际起点 {string.Join(',', starts)}");
+            await SaveSettledFrameAsync(page, "library-delayed-scroll-render.png");
+        }
+        finally
+        {
+            allowAppend.TrySetCanceled();
+            if (frame.Content is LibraryPage page) page.Release();
+            _root.Children.Remove(frame);
+            ResizeInspect(1420, 980);
+        }
+    }
+
     private async Task LibraryAlphaJumpAsync()
     {
         using var fixture = CreateFixture();

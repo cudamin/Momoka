@@ -28,7 +28,29 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class ItemContainer : Control;
     public sealed class ItemsView : Control
     {
-        public ScrollView? ScrollView { get; set; }
+        public static object ScrollViewProperty { get; } = new();
+        private readonly Dictionary<long, Action<DependencyObject, object>> _callbacks = [];
+        private long _nextToken;
+        public long RegisterPropertyChangedCallback(object property, Action<DependencyObject, object> callback)
+        {
+            if (property != ScrollViewProperty) throw new ArgumentException(nameof(property));
+            _callbacks.Add(++_nextToken, callback);
+            return _nextToken;
+        }
+        public void UnregisterPropertyChangedCallback(object property, long token)
+        {
+            if (property != ScrollViewProperty || !_callbacks.Remove(token)) throw new ArgumentException(nameof(token));
+        }
+        public int Listeners => _callbacks.Count;
+        public ScrollView? ScrollView
+        {
+            get;
+            set
+            {
+                field = value;
+                foreach (var callback in _callbacks.Values.ToArray()) callback(this, ScrollViewProperty);
+            }
+        }
         public Action? LayoutAction { get; set; }
         public int BringCalls { get; private set; }
         public bool TryGetItemIndex(double x, double y, out int index) { index = 0; return Children.Count > 0; }
@@ -37,6 +59,10 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed class ScrollView : Control
     {
+        public event Action<ScrollView, object>? ViewChanged;
+        public void RaiseViewChanged() => ViewChanged?.Invoke(this, EventArgs.Empty);
+        public double ViewportHeight { get; set; } = 100;
+        public double ExtentHeight { get; set; } = 500;
         public double VerticalOffset { get; set; }
         public void ScrollTo(double _, double y, ScrollingScrollOptions options) => VerticalOffset = y;
     }
