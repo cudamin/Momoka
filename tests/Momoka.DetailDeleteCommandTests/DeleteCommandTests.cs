@@ -11,6 +11,44 @@ internal static class DeleteCommandTests
     private const string TwoFiles = """{"code":0,"msg":"","data":[{"media_guid":"version-1","file_path":"/anonymous/1.mkv","file_size":1048576,"height":1080},{"media_guid":"version-2","path":"/anonymous/2.mkv","size":2097152,"resolution":"4K"}]}""";
     public static void Register()
     {
+        Test("飞牛管理确认：等待挂载、恢复窗口互斥、关闭拒绝、异常后可以重试", () =>
+        {
+            using var f = new DeleteFixture();
+            f.Context.Await(CheckAsync());
+            async Task CheckAsync()
+            {
+                var owner = new Button { XamlRoot = null };
+                var translations = 0;
+                var dialogs = new FnNasAdminDialogs("FnNasLibrariesConfirmDialog", () => { translations++; return "取消"; });
+                var ask = dialogs.For(owner);
+                Assert.False(await ask("离线库", "仅测试", "移出"));
+                owner.XamlRoot = new();
+                dialogs.Current = new ContentDialog();
+                Assert.False(await ask("离线库", "仅测试", "移出"));
+                dialogs.Current = null;
+                f.Dialogs.PendingConfirm = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                var first = ask("离线库", "仅测试", "移出");
+                var dialog = f.Dialogs.Confirmations.Single();
+                Assert.True(ReferenceEquals(dialog, dialogs.Current) && ReferenceEquals(owner.XamlRoot, dialog.XamlRoot));
+                Assert.Equal("FnNasLibrariesConfirmDialog", dialog.AutomationId);
+                Assert.True(dialog.Content is TextBlock { Text: "仅测试", MaxWidth: 480, TextWrapping: Microsoft.UI.Xaml.TextWrapping.Wrap });
+                Assert.False(await ask("重入", "仅测试", "移出"));
+                Assert.Equal(1, translations);
+                f.Dialogs.PendingConfirm.SetResult(ContentDialogResult.None);
+                Assert.False(await first);
+                Assert.Null(dialogs.Current);
+                f.Dialogs.PendingConfirm = null;
+                f.Dialogs.FailConfirm = true;
+                try { await ask("故障", "仅测试", "移出"); throw new AssertionException("应传递弹窗失败"); }
+                catch (InvalidOperationException error) when (error.Message == "anonymous dialog busy") { }
+                Assert.Null(dialogs.Current);
+                f.Dialogs.FailConfirm = false;
+                Assert.True(await ask("重试", "仅测试", "移出"));
+                Assert.Equal(3, translations);
+                Assert.Null(dialogs.Current);
+                Assert.Equal(0, f.Transport.Deletes);
+            }
+        });
         Test("飞牛续播命令：真实等待确认期间来源退出，不写入也不回调", () =>
         {
             using var f = new DeleteFixture();
