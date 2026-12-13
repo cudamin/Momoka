@@ -71,7 +71,6 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public Visibility PreparingVisibility => Preparing ? Visibility.Visible : Visibility.Collapsed;
     partial void OnPreparingChanged(bool value) => OnPropertyChanged(nameof(PreparingVisibility));
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlayGlyph))]
     [NotifyPropertyChangedFor(nameof(PlayLabel))]
     public partial bool Paused { get; set; }
     [ObservableProperty] public partial string Title { get; set; } = "";
@@ -121,10 +120,15 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial string DurationClock { get; set; } = "0:00";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(VolumeLabel))]
+    [NotifyPropertyChangedFor(nameof(VolumePercent))]
     public partial double Volume { get; set; } = 100;
+    public string VolumePercent => Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture) + "%";
     public string VolumeLabel => UiText.Format("音量：{0}%", Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture));
     public double VolumeMaximum => AudioSettings.MusicVolumeMaximum;
-    [ObservableProperty] public partial bool Muted { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MuteLabel))]
+    public partial bool Muted { get; set; }
+    public string MuteLabel => Muted ? UiText.Translate("取消静音") : UiText.Translate("静音");
     [ObservableProperty] public partial bool Favorite { get; set; }
     [ObservableProperty] public partial Visibility FavoriteVisibility { get; set; }
     [ObservableProperty] public partial bool Shuffle { get; set; }
@@ -149,7 +153,6 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public Visibility LyricsEmptyVisibility => !HasLyrics && !LyricsLoading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LyricsLoadingVisibility => LyricsLoading ? Visibility.Visible : Visibility.Collapsed;
     public Visibility LyricsNoteVisibility => HasLyrics && !LyricsSynced ? Visibility.Visible : Visibility.Collapsed;
-    public string PlayGlyph => char.ConvertFromUtf32(Paused ? 0xE768 : 0xE769);
     public string PlayLabel => Paused ? UiText.Translate("播放") : UiText.Translate("暂停");
     public bool HasIntent => _intent is not null;
     internal (long Intent, long Track, long Generation) BeginScrub()

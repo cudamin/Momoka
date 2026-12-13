@@ -27,7 +27,7 @@ $allSections = @(
     'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'detail-cards', 'person',
     'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'motion', 'fnnas-subtitles'
+    'music', 'music-layout', 'motion', 'fnnas-subtitles'
 )
 
 $profiles = @{

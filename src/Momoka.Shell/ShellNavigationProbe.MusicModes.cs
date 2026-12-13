@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Playback;
@@ -23,10 +24,14 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync();
         fixture.Settings.Playback.ReportProgressToServer = false;
         var scope = fixture.Session.Capture();
+        var cover = await MusicCoverAsync(3);
         var tracks = Enumerable.Range(1, 2).Select(index => scope.Bind(new EmbyItem
         {
             Id = "mode-song-" + index,
-            Name = "匿名播放模式歌曲 " + index,
+            Name = index == 1 ? "日落之前" : "纸飞机",
+            Artists = ["林间电台"],
+            Album = "海岸公路",
+            ImageTags = new() { ["Primary"] = "mode-art" },
             Type = EmbyItemType.Audio,
             RunTimeTicks = TimeSpan.FromMinutes(2).Ticks,
             MediaSources = [new MediaSource
@@ -39,11 +44,16 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = (request, _) =>
         {
             Require(request.Method == HttpMethod.Get, "播放模式探针拒绝服务端写入");
+            if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(cover) });
             var track = tracks.FirstOrDefault(item => request.RequestUri!.AbsolutePath.EndsWith("/Items/" + item.Id, StringComparison.Ordinal));
             return Task.FromResult(track is null
                 ? new HttpResponseMessage(System.Net.HttpStatusCode.NotFound) : Json(track));
         };
-        var backend = new MusicVolumeBackend();
+        var backend = new MusicVolumeBackend
+        {
+            Lyrics = "[00:00]风从海岸的尽头吹来\n[00:10]把旧车站的时钟拨慢\n[00:20]等最后一班车经过\n[00:30]我们赶在日落之前\n[00:40]把远方折成一只纸船\n[00:50]沿着潮声漂向夏天\n[01:00]灯塔照亮了海平面\n[01:10]也照亮你微笑的侧脸\n[01:20]晚风吹过了站牌\n[01:30]车窗外是盛开的云\n[01:40]我们赶在日落之前\n[01:50]回到最初的海岸线"
+        };
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("播放模式探针禁止视频或原生播放"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders)),
@@ -76,8 +86,13 @@ internal sealed partial class ShellNavigationProbe
             await backend.Handle!.Listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
             backend.Handle.PublishVolume(50);
             await UntilAsync(() => !vm.Preparing);
-            ResizeProbeClient(1100, 800);
+            ResizeProbeClient(1280, 800);
             await LayoutAsync(bar);
+            await VerifyVolumeAsync(bar, 37, "bar");
+            var pause = Get<Button>(bar, "PauseButton");
+            Invoke(pause);
+            await UntilAsync(() => vm.Paused);
+            Require(((PathIcon)pause.Content).Data == bar.Icons.Play(true), "暂停后没有显示播放图标");
             // 先由底栏选列表循环，再用完整页的菜单选单曲循环。
             Invoke(barRepeat);
             await UntilAsync(() => vm.Repeat == MusicRepeat.All);
@@ -87,6 +102,64 @@ internal sealed partial class ShellNavigationProbe
             Require(pageShuffle.Visibility == Visibility.Visible && pageShuffle.ActualWidth > 0,
                 "播放页随机按钮未显示");
             Check(MusicRepeat.All, false, "从底栏标题打开播放页");
+            Invoke(Get<Button>(page, "PlayButton"));
+            await UntilAsync(() => !vm.Paused);
+            Require(((PathIcon)pause.Content).Data == bar.Icons.Play(false), "恢复播放后底栏没有同步暂停图标");
+            await VerifyVolumeAsync(page, 90, "page");
+            await UntilAsync(() => vm.HasLyrics && vm.CoverArtwork?.Poster is not null);
+            backend.Handle.PublishPosition(34);
+            await UntilAsync(() => vm.ActiveLyric?.Text == "我们赶在日落之前");
+            backend.Handle.PublishPosition(54);
+            await UntilAsync(() => vm.ActiveLyric?.Text == "沿着潮声漂向夏天");
+            foreach (var (width, height) in new[] { (1280, 800), (360, 600), (860, 480), (1100, 800) })
+            {
+                ResizeProbeClient(width, height);
+                await UntilAsync(() => Math.Abs(page.ActualWidth - width) < 1 && Math.Abs(page.ActualHeight - height) < 1);
+                await LayoutAsync(page);
+                await SaveMusicLayoutAsync($"music-player-{width}x{height}");
+                Require(Math.Abs(page.ActualWidth - width) < 1 && Math.Abs(page.ActualHeight - height) < 1,
+                    $"截图时窗口已变为 {page.ActualWidth}×{page.ActualHeight}");
+                var column = Get<StackPanel>(page, "NowPlaying");
+                var controls = Get<Grid>(page, "TransportRow");
+                var seek = Get<Slider>(page, "SeekSlider");
+                var art = Get<Border>(page, "CoverFrame");
+                var credits = Get<StackPanel>(page, "Credits");
+                var lyrics = Get<Grid>(page, "LyricsHost");
+                Require(art.ActualWidth > 0 && art.ActualWidth == art.ActualHeight
+                    && art.TransformToVisual(page).TransformPoint(new()).Y >= 112 - 1
+                    && art.TransformToVisual(credits).TransformPoint(new()).Y + art.ActualHeight <= 1
+                    && credits.TransformToVisual(controls).TransformPoint(new()).Y + credits.ActualHeight <= 1
+                    && Math.Abs(seek.ActualWidth - column.ActualWidth) <= 1,
+                    $"{width}×{height} 封面或歌名与上下操作区重叠");
+                Require((lyrics.Visibility == Visibility.Visible) == (width >= 860 && height >= 508),
+                    $"{width}×{height} 歌词栏断点不符：{lyrics.Visibility}，舞台高度 {Get<Grid>(page, "Stage").ActualHeight}");
+                var right = 0d;
+                foreach (var id in new[] { "ShuffleButton", "PreviousButton", "PlayButton", "NextButton", "VolumeButton" })
+                {
+                    var control = Get<Button>(page, id);
+                    var point = control.TransformToVisual(page).TransformPoint(new());
+                    Require(control.ActualWidth >= 40 && point.X >= right - 0.5 && point.X + control.ActualWidth <= page.ActualWidth
+                        && point.Y + control.ActualHeight <= page.ActualHeight, $"{width}×{height} 的 {id} 被挤压或越界");
+                    right = point.X + control.ActualWidth;
+                }
+                var play = Get<Button>(page, "PlayButton");
+                Require(Math.Abs(play.TransformToVisual(art).TransformPoint(new()).X + play.ActualWidth / 2 - art.ActualWidth / 2) <= 1,
+                    "播放键没有对齐封面中线");
+                var queue = Get<Button>(page, "QueueButton");
+                var corner = queue.TransformToVisual(page).TransformPoint(new());
+                Require(corner.X + queue.ActualWidth >= width - 29 && corner.Y + queue.ActualHeight >= height - 28
+                    && controls.TransformToVisual(queue).TransformPoint(new()).Y + controls.ActualHeight <= 1,
+                    "队列不在右下角，或左栏操作键溢出");
+                if (lyrics.Visibility == Visibility.Visible)
+                {
+                    var list = Get<ListView>(page, "LyricsList");
+                    var line = (ListViewItem)list.ContainerFromItem(vm.ActiveLyric);
+                    var center = line.TransformToVisual(list).TransformPoint(new()).Y + line.ActualHeight / 2;
+                    Require(Math.Abs(center - list.ActualHeight / 2) <= line.ActualHeight,
+                        $"当前歌词没有保留上下文，落点 {center}，歌词区高度 {list.ActualHeight}");
+                }
+                trace.Add(new { width = page.ActualWidth, height = page.ActualHeight, cover = art.ActualWidth, lyrics = lyrics.Visibility.ToString(), column = column.ActualWidth });
+            }
 
             Invoke(pageShuffle);
             await UntilAsync(() => vm.Shuffle);
@@ -113,7 +186,7 @@ internal sealed partial class ShellNavigationProbe
             Check(MusicRepeat.None, true, "播放页开启随机自动退出单曲循环");
             await FinishTrackAsync(tracks[1].Id, "开启随机后自然结束切换另一首");
             Require(Get<TextBlock>(page, "TrackTitle").Text == tracks[1].Name, "自动下一曲未更新播放页歌名");
-            await SaveProbeScreenAsync("music-random-next-screen.png");
+            await SaveMusicLayoutAsync("music-random-next");
 
             Invoke(pageShuffle);
             await UntilAsync(() => !vm.Shuffle);
@@ -123,6 +196,48 @@ internal sealed partial class ShellNavigationProbe
             Require(bar.IsLoaded && bar.Visibility == Visibility.Visible, "收起播放页后底栏不可见");
             Check(MusicRepeat.None, false, "收起播放页后底栏仍显示顺序播放");
             workflowCompleted = true;
+
+            async Task VerifyVolumeAsync(FrameworkElement surface, int level, string name)
+            {
+                var button = Get<Button>(surface, "VolumeButton");
+                var slider = MusicSlider(surface);
+                var panel = Get<MusicVolumePanel>(surface, "VolumePanel");
+                var mute = Get<Button>(panel, "MuteButton");
+                var readout = Get<TextBlock>(panel, "VolumeReadout");
+                Invoke(button);
+                try
+                {
+                    await UntilAsync(() => button.Flyout.IsOpen && slider.IsLoaded);
+                    await LayoutAsync(panel);
+                    var range = (IRangeValueProvider)FrameworkElementAutomationPeer.CreatePeerForElement(slider)!.GetPattern(PatternInterface.RangeValue);
+                    range.SetValue(level);
+                    await UntilAsync(() => readout.Text == $"{level}%" && backend.Handle!.Status.Volume == level
+                        && MusicSlider(bar).Value == level && MusicSlider(page).Value == level && fixture.Settings.Audio.Volume == level);
+                    Require(mute.TransformToVisual(slider).TransformPoint(new()).X + mute.ActualWidth <= 0
+                        && slider.TransformToVisual(readout).TransformPoint(new()).X + slider.ActualWidth <= 0
+                        && slider.ActualHeight >= 32 && panel.ActualHeight <= 48, "音量弹层没有保留单排和原生滑杆热区");
+                    FrameworkElement presenter = panel;
+                    while (presenter is not FlyoutPresenter && VisualTreeHelper.GetParent(presenter) is FrameworkElement parent)
+                        presenter = parent;
+                    Require(presenter is FlyoutPresenter, "音量条未挂在原生浮层中");
+                    // 弹窗宿主本身不一定能被 RenderTargetBitmap 捕获，记录其实际呈现的内容。
+                    var content = (FrameworkElement)VisualTreeHelper.GetParent(panel);
+                    await SaveSettledFrameAsync(content, $"music-volume-{name}-render.png");
+                    var normal = ((PathIcon)button.Content).Data;
+                    var label = AutomationProperties.GetName(mute);
+                    Invoke(mute);
+                    await UntilAsync(() => vm.Muted && ((PathIcon)button.Content).Data != normal);
+                    Require(AutomationProperties.GetName(mute) != label && ((PathIcon)mute.Content).Data == panel.Icons.Volume(true, level),
+                        "静音键未同步图形或朗读名称");
+                    await SaveSettledFrameAsync(content, $"music-volume-{name}-muted-render.png");
+                    Invoke(mute);
+                    await UntilAsync(() => !vm.Muted && ((PathIcon)button.Content).Data == normal);
+                    Require(AutomationProperties.GetName(mute) == label && vm.Volume == level, "取消静音后读数或按钮名称不符");
+                    trace.Add(new { volume = level, surface = name, muteRoundTrip = true });
+                }
+                finally { button.Flyout.Hide(); }
+                await UntilAsync(() => !button.Flyout.IsOpen);
+            }
 
             async Task FinishTrackAsync(string expectedId, string step)
             {

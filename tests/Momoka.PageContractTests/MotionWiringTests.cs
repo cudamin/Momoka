@@ -125,7 +125,7 @@ internal static class MotionWiringTests
                     Assert.False(code.Contains("GetElementVisual(" + name + ")", StringComparison.Ordinal), name + " 的合成视觉另有动画");
                 }
             });
-        Test("歌词跟唱：换句经 LyricMotion 明暗交接、平滑滚到行首，开页与换曲直接定位，模板不另挂隐式过渡", () =>
+        Test("歌词跟唱：换句经 LyricMotion 明暗交接、平滑居中，开页与换曲直接定位，模板不另挂隐式过渡", () =>
         {
             var views = Path.Combine(Root(), "src", "Momoka.Shell", "Views");
             var source = File.ReadAllText(Path.Combine(views, "MusicPlayerPage.xaml.cs")).Replace("\r\n", "\n");
@@ -138,7 +138,7 @@ internal static class MotionWiringTests
             Assert.Contains("LyricMotion.Fade(LyricText(_litLyric), MusicLyricLine.DimOpacity, _litLyric.ActiveOpacity);", lighting);
             Assert.Contains("LyricsList.ContainerFromItem(line) is ListViewItem { ContentTemplateRoot: UIElement text }", source);
             var scroll = Between(source, "    private void ScrollToActive(bool force = false)", "    private void UpdateFullscreenChrome()");
-            Assert.Contains("if (force || !LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement))", scroll);
+            Assert.Contains("if (!LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, force))", scroll);
             Assert.Contains("LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);", scroll);
 
             var xaml = XDocument.Load(Path.Combine(views, "MusicPlayerPage.xaml"));

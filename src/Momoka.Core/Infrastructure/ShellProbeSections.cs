@@ -31,6 +31,7 @@ public static class ShellProbeSections
     public const string JellyfinLatest = "jellyfin-latest";
     public const string JellyfinUpload = "jellyfin-upload";
     public const string Music = "music";
+    public const string MusicLayout = "music-layout";
     public const string Motion = "motion";
     public const string FnNasSubtitles = "fnnas-subtitles";
     /// <summary>手动离线试用，不属于自动全量探针，也不计自动检查通过数。</summary>
@@ -38,7 +39,7 @@ public static class ShellProbeSections
 
     public static readonly IReadOnlyList<string> All =
     [
-        Shell, Settings, Shortcuts, Shaders, Svp, Library, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, Motion, FnNasSubtitles,
+        Shell, Settings, Shortcuts, Shaders, Svp, Library, DetailCards, Person, Search, MoviePilot, MoviePilotResources, MoviePilotClientFeatures, Calendar, AniBt, Accounts, Covers, Favorites, Playback, Metadata, Performance, Materials, PlexState, JellyfinLatest, JellyfinUpload, Music, MusicLayout, Motion, FnNasSubtitles,
     ];
 
     public static bool IsKnown(string name) =>

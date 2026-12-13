@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
@@ -13,7 +12,7 @@ namespace Momoka.Shell.Views;
 public sealed partial class MusicPlayerBar : UserControl
 {
     public MusicPlaybackViewModel ViewModel { get; private set; } = null!;
-    private readonly Dictionary<string, Geometry> _iconGeometry = [];
+    public MusicControlIcons Icons { get; } = new();
     private bool _attached;
     private bool _seeking;
     private (long Intent, long Track, long Generation) _scrubOwner;
@@ -30,6 +29,7 @@ public sealed partial class MusicPlayerBar : UserControl
     internal void Attach(MusicPlaybackViewModel viewModel)
     {
         ViewModel = viewModel;
+        VolumePanel.Attach(viewModel);
         Bindings.Update();
         _attached = true;
         SeekSlider.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
@@ -50,25 +50,12 @@ public sealed partial class MusicPlayerBar : UserControl
         if (CoverButton.Visibility == Visibility.Visible) CoverButton.Focus(FocusState.Programmatic);
         else TitleButton.Focus(FocusState.Programmatic);
     }
-    public Geometry ShuffleGeometry => IconGeometry("ShuffleData");
-    public Geometry FavoriteGeometry(bool value) => IconGeometry(value ? "HeartFilledData" : "HeartData");
-    public Geometry RepeatGeometry(string label) => IconGeometry(label == "单曲循环" ? "RepeatOneData" : "RepeatData");
-    // Geometry不能跨控件关联；每个播放栏只为自己的PathIcon创建并复用状态路径。
-    private Geometry IconGeometry(string key)
-    {
-        if (_iconGeometry.TryGetValue(key, out var geometry)) return geometry;
-        geometry = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), Resources[key]);
-        _iconGeometry.Add(key, geometry);
-        return geometry;
-    }
-    public static string VolumeGlyph(bool value) => char.ConvertFromUtf32(value ? 0xE74F : 0xE767);
     private async void OnPrevious(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.PreviousAsync(); }
     private void OnExpand(object sender, RoutedEventArgs args) { if (_attached) ExpandRequested?.Invoke(); }
     private async void OnPause(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
     private async void OnStop(object sender, RoutedEventArgs args) { if (_attached) { QueueFlyout.Hide(); await ViewModel.StopAsync(); } }
     private async void OnNext(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.NextAsync(); }
     private async void OnFavorite(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleFavoriteAsync(); }
-    private async void OnMute(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleMuteAsync(); }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }
     private void OnSeek(object sender, RangeBaseValueChangedEventArgs args)
@@ -80,10 +67,6 @@ public sealed partial class MusicPlayerBar : UserControl
         if (!_attached || !_seeking) return;
         _seeking = false;
         await ViewModel.EndScrubAsync(_scrubOwner, SeekSlider.Value);
-    }
-    private async void OnVolume(object sender, RangeBaseValueChangedEventArgs args)
-    {
-        if (_attached && Math.Abs(args.NewValue - ViewModel.Volume) > 0.1) await ViewModel.SetVolumeAsync(args.NewValue);
     }
     private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
     {

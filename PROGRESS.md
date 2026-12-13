@@ -1,3 +1,19 @@
+## 2026-12-13 恢复音乐播放布局，重绘控件和音量条（批次 265）
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，提交 `fd97324`。按用户反馈恢复 `611b814` 的左侧四键、封面下控制和右下队列，保留新版音乐库。两个入口共用矢量图标和单行音量条。短窗允许封面单独缩小，保留操作宽度。分支至 `6fa94d2` 已合入本地 master，合并前为 `2bb427e`。未推送，未重发主树桌面版。
+
+- 主树重编 Release x64 Shell 和主测试均为 0 警告、0 错误。音乐 22/22、音乐播放 21/21、界面语言 7/7、时间轴 22/22、架构 10/10。记录在 `artifacts/music-merge-6fa94d2/`，下列分支实证已归档至其中的 `branch-evidence/`，292 个文件逐一核对 SHA-256。当前会话仍在来源工作树，退出后再清理分支、工作树与临时快捷方式。
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 和主测试编译均为 0 警告、0 错误。`music-fixture` 22/22、`music-playback-fixture` 21/21、`ui-language-fixture` 7/7、`timeline-fixture` 22/22。音乐视图模型 60/60、页面契约 497/497、动效 154/154。首次架构检查漏传程序集，指定本树 Shell DLL 后 10/10。见 `artifacts/music-controls/`。
+- 主屏匿名 `music-layout` 在两个音量入口分别调至 37% 和 90%，切换静音再恢复，检查数值、图形与朗读名称。首轮截图发现歌词底部遮罩露出矩形，已移除。`20261213-212521-music-layout` 捕获整个弹窗宿主时编码失败，保留宿主断言，改截内部控件。Release 复验 `20261213-213156-music-layout` 和发布件 `20261213-214139-music-layout` 都是 2/2，通过宽窄往返、暂停恢复及自然换曲。未验证真实起播、物理滚轮、跨屏 DPI 与高对比度。
+- 已补齐清单匹配的原始 libmpv 输入。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 音乐界面新版` 校验通过，551 文件、295.5 MB。`artifacts/music-controls/desktop.json` 回读版本和目标匹配发布件，主入口未动。
+
+### 音乐界面初版与分支验证
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，基于 `611b814`，产品提交 `48c8adb`。曲目表宽窗分列、窄窗显示副标题，播放栏将停止移到右端。播放页把传输控制固定在底部，增加循环键，按歌词实际行高居中跟唱。后续按用户反馈调整为上方布局。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 0 警告、0 错误。主测试的 `music-fixture` 21/21、`music-playback-fixture` 21/21。音乐视图模型 60/60、封面 38/38、页面契约 497/497、动效 154/154、架构 10/10。构建和回归输出在 `artifacts/music/`。
+- `tools/probe-gate.ps1 -Section music-layout -CopyScreenshots -Strict` 指定本树 Release 程序，主屏匿名 WinUI 流程 2/2。窗口从 1280 缩到 360 时曾出现歌词栏状态不符，改读宿主宽度后复验通过。报告及渲染帧在 `artifacts/probes/20261213-200410-music-layout/`。未验证真实播放、系统鼠标输入及跨屏 DPI。缺少本树批准的 libmpv，未发布或修改快捷方式。
+
 ## 2026-12-13 媒体库字母跳转与列表条件一致，修复计数、落点和通知（批次 264）
 
 - 已将 `codex/emby-alpha-count` 至 `b6791cd` 合入本地 master（合并前 `611b814`）。未推送、未发布、未刷新快捷方式。主树实证在 `artifacts/alpha-merge-20261213/`，分支三轮探针、截图与测试日志在其 `branch-evidence/` 下，2,109 个文件逐一核对 SHA-256，清单 `branch-evidence.sha256`。

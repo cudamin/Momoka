@@ -7,7 +7,7 @@ using Windows.Foundation;
 namespace Momoka.Shell.Views;
 
 /// <summary>
-/// 音乐页歌词栏的跟唱动效：换句时两行明暗交接，正在唱的那一句平滑滚到行首。
+/// 歌词换句时交接明暗，将当前行平滑移到歌词视口中间。
 /// <para>
 /// 明暗的终值归绑定（<c>MusicLyricLine.ActiveOpacity</c>）。这里只在真换句时补一段从另一档过来的过渡，
 /// 播完把动画撤掉，露出绑定写好的本地值；不写本地值，所以列表重填、容器回收复用都不会凭空播一段。
@@ -71,16 +71,15 @@ internal static class LyricMotion
     }
 
     /// <summary>
-    /// 把已经实现的 <paramref name="row"/> 送到 <paramref name="viewer"/> 的行首，落点与列表 ScrollIntoView 的
-    /// Leading 对齐相同；开着动画时滑过去，关了一步到位。拿不到滚动容器、这一行或平台不接时返回 false，
-    /// 由调用方交给 ScrollIntoView。
+    /// 根据实际行高居中，超高的行保留开头。首次定位与关动画时直接落定。
     /// </summary>
-    internal static bool Glide(ScrollViewer? viewer, FrameworkElement? row)
+    internal static bool Glide(ScrollViewer? viewer, FrameworkElement? row, bool immediate = false)
     {
         if (viewer is null || row is null) return false;
         var top = row.TransformToVisual(viewer).TransformPoint(new Point(0, 0)).Y;
-        var target = Math.Clamp(viewer.VerticalOffset + top, 0, viewer.ScrollableHeight);
+        var inset = Math.Max(0, (viewer.ActualHeight - row.ActualHeight) / 2);
+        var target = Math.Clamp(viewer.VerticalOffset + top - inset, 0, viewer.ScrollableHeight);
         if (Math.Abs(target - viewer.VerticalOffset) < 0.5) return true;
-        return viewer.ChangeView(null, target, null, disableAnimation: !HomeMotion.AnimationsEnabled);
+        return viewer.ChangeView(null, target, null, disableAnimation: immediate || !HomeMotion.AnimationsEnabled);
     }
 }

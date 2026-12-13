@@ -25,7 +25,7 @@ namespace Momoka.Shell.Views;
 public sealed partial class MusicPlayerPage : UserControl
 {
     private readonly AccessibilitySettings _accessibility = new();
-    private readonly Dictionary<string, Geometry> _iconGeometry = [];
+    public MusicControlIcons Icons { get; } = new();
     private HostWindow? _window;
     private SurfaceMotion? _motion;
     private bool _attached;
@@ -82,6 +82,7 @@ public sealed partial class MusicPlayerPage : UserControl
     {
         if (_attached) return;
         ViewModel = viewModel;
+        VolumePanel.Attach(viewModel);
         _window = window;
         Bindings.Update();
         _attached = true;
@@ -136,22 +137,11 @@ public sealed partial class MusicPlayerPage : UserControl
         _motion.Exit(landed: () => Visibility = Visibility.Collapsed);
     }
 
-    public Geometry ShuffleGeometry => IconGeometry("ShuffleData");
-    public Geometry FavoriteGeometry(bool value) => IconGeometry(value ? "HeartFilledData" : "HeartData");
+    public static Visibility ModeIndicator(bool enabled) => enabled ? Visibility.Visible : Visibility.Collapsed;
 
-    public static string FavoriteLabel(bool value) => value ? "取消收藏" : "收藏歌曲";
-    public static string VolumeGlyph(bool value) => char.ConvertFromUtf32(value ? 0xE74F : 0xE767);
+    public static string FavoriteLabel(bool value) => MusicPlayerBar.FavoriteLabel(value);
     public static string RepeatMenuLabel(string label) => UiText.Format("循环：{0}", UiText.Translate(label));
     public static string QueueDuration(long? ticks) => TimeFormat.Clock(ticks);
-
-    // Geometry不能跨控件关联；播放页只为自己的PathIcon创建并复用状态路径。
-    private Geometry IconGeometry(string key)
-    {
-        if (_iconGeometry.TryGetValue(key, out var geometry)) return geometry;
-        geometry = (Geometry)Microsoft.UI.Xaml.Markup.XamlBindingHelper.ConvertValue(typeof(Geometry), Resources[key]);
-        _iconGeometry.Add(key, geometry);
-        return geometry;
-    }
 
     private void OnPageSizeChanged(object sender, SizeChangedEventArgs args)
     {
@@ -159,19 +149,19 @@ public sealed partial class MusicPlayerPage : UserControl
         UpdateFullscreenChrome();
     }
 
-    /// <summary>
-    /// 两栏的宽度与封面尺寸都按当前窗口算，和 Core 的 <see cref="MusicPlayerLayout"/> 同一份判据。
-    /// 窄窗收起歌词，左栏居中；更窄时再收起随机与音量，控制排不被挤成两行。
-    /// </summary>
+    private void OnStageSizeChanged(object sender, SizeChangedEventArgs args) => ApplyLayout();
+
     private void ApplyLayout()
     {
-        if (!_attached || Root.ActualWidth <= 0) return;
-        var width = Root.ActualWidth;
-        var height = MusicPlayerLayout.StageHeight(Root.ActualHeight);
+        if (!_attached || ActualWidth <= 0) return;
+        // 大封面或歌词仍可能撑着内容网格，收窄判据只看宿主分配给播放页的宽度。
+        var width = ActualWidth;
+        var height = MusicPlayerLayout.StageHeight(ActualHeight);
         var lyrics = MusicPlayerLayout.ShowsLyrics(width, height);
-        var cover = MusicPlayerLayout.CoverSize(width, height, lyrics);
+        var cover = MusicPlayerLayout.CoverSize(width, height, Credits.ActualHeight);
         CoverFrame.Width = CoverFrame.Height = cover;
-        NowPlaying.Width = cover;
+        // 短窗只缩封面，保证同列的五颗键有足够宽度。
+        NowPlaying.Width = Math.Max(cover, Math.Clamp(width - 56, 0, MusicPlayerLayout.MinCover));
         if (lyrics)
         {
             LyricsHost.Width = MusicPlayerLayout.LyricsWidth(width);
@@ -184,9 +174,7 @@ public sealed partial class MusicPlayerPage : UserControl
             Stage.ColumnDefinitions[1].Width = new GridLength(0);
         }
 
-        var extras = cover >= 260;
-        ShuffleButton.Visibility = extras ? Visibility.Visible : Visibility.Collapsed;
-        VolumeButton.Visibility = extras ? Visibility.Visible : Visibility.Collapsed;
+        PreviousButton.Width = NextButton.Width = NowPlaying.Width < 248 ? 40 : 56;
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs args)
@@ -231,23 +219,40 @@ public sealed partial class MusicPlayerPage : UserControl
     /// </summary>
     private void ScrollToActive(bool force = false)
     {
-        if (Visibility != Visibility.Visible || !_attached) return;
+        if (Visibility != Visibility.Visible || LyricsHost.Visibility != Visibility.Visible || !_attached) return;
         var line = ViewModel.ActiveLyric ?? (ViewModel.Lyrics.Count > 0 ? ViewModel.Lyrics[0] : null);
         if (line is null) return;
         if (!force && Environment.TickCount64 < _lyricsPauseUntil) return;
         try
         {
-            if (force || !LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement))
+            if (!LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, force))
+            {
                 LyricsList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);
+                // 跳到未实现的行时，先让 ListView 创建容器，下一帧再根据真实行高居中。
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (IsLoaded && Visibility == Visibility.Visible && LyricsHost.Visibility == Visibility.Visible
+                        && ReferenceEquals(line, ViewModel.ActiveLyric)
+                        && Environment.TickCount64 >= _lyricsPauseUntil)
+                        LyricMotion.Glide(LyricsList.FindDescendant<ScrollViewer>(), LyricsList.ContainerFromItem(line) as FrameworkElement, true);
+                });
+            }
         }
         catch (Exception) { /* 列表还没量过时平台会拒绝，下一次换句再试。 */ }
+    }
+
+    private void OnLyricsSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (!_attached || args.NewSize.Height <= 0) return;
+        LyricsList.Padding = new Thickness(0, 24, 16, args.NewSize.Height / 2);
+        if (Environment.TickCount64 >= _lyricsPauseUntil) ScrollToActive(force: true);
     }
 
     private void UpdateFullscreenChrome()
     {
         var fullscreen = _window?.Fullscreen == true;
-        FullscreenIcon.Glyph = char.ConvertFromUtf32(fullscreen ? 0xE73F : 0xE740);
-        var label = fullscreen ? "退出全屏" : "全屏显示";
+        FullscreenIcon.Data = Icons.Fullscreen(fullscreen);
+        var label = UiText.Translate(fullscreen ? "退出全屏" : "全屏显示");
         AutomationProperties.SetName(FullscreenButton, label);
         ToolTipService.SetToolTip(FullscreenButton, label);
     }
@@ -274,7 +279,6 @@ public sealed partial class MusicPlayerPage : UserControl
     private async void OnTogglePause(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.TogglePauseAsync(); }
     private async void OnNext(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.NextAsync(); }
     private async void OnFavorite(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleFavoriteAsync(); }
-    private async void OnMute(object sender, RoutedEventArgs args) { if (_attached) await ViewModel.ToggleMuteAsync(); }
     private void OnShuffle(object sender, RoutedEventArgs args) { if (_attached) ViewModel.ToggleShuffle(); }
     private void OnRepeat(object sender, RoutedEventArgs args) { if (_attached) ViewModel.CycleRepeat(); }
 
@@ -300,11 +304,6 @@ public sealed partial class MusicPlayerPage : UserControl
         if (!_attached || !_seeking) return;
         _seeking = false;
         await ViewModel.EndScrubAsync(_scrubOwner, SeekSlider.Value);
-    }
-
-    private async void OnVolume(object sender, RangeBaseValueChangedEventArgs args)
-    {
-        if (_attached && Math.Abs(args.NewValue - ViewModel.Volume) > 0.1) await ViewModel.SetVolumeAsync(args.NewValue);
     }
 
     private async void OnVolumeWheel(object sender, PointerRoutedEventArgs args)
