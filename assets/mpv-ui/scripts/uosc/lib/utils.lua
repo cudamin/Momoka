@@ -559,10 +559,15 @@ function serialize_chapter_ranges(normalized_chapters)
 				if match then
 					local next_chapter = chapters[i + 1]
 					if next_chapter or not meta.requires_next_chapter then
-						ranges[#ranges + 1] = table_assign({
-							start = chapter.time,
-							['end'] = next_chapter and next_chapter.time or math.huge,
-						}, config.chapter_ranges[meta.name])
+						local range_end = next_chapter and next_chapter.time or math.huge
+						-- MOMOKA[opening-max] 片头超过十分钟不涂色，与集成 TimelineChapterMap.OpeningMaxSeconds
+						-- 同一个门槛（2026-12-13 用户令「片头时长大于10分钟时不标为蓝色」）。片尾与广告不受限。
+						if not (meta.name == 'openings' and range_end - chapter.time > 600) then
+							ranges[#ranges + 1] = table_assign({
+								start = chapter.time,
+								['end'] = range_end,
+							}, config.chapter_ranges[meta.name])
+						end
 					end
 				end
 			end

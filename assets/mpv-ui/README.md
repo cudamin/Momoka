@@ -234,7 +234,7 @@ grep -rn "MOMOKA\[" assets/mpv-ui/scripts/uosc
 
 ## 时间轴一致性
 
-集成模式的 `TimelineChapterMap` / `TimelineCache` 与这里的 `Timeline.lua` 对齐：已播放填充、章节菱形命中、片段颜色、未缓存区间纹理、缓存秒数、A/B 循环端点与倍速剩余时间。片段着色不依赖自动跳过设置；广告配对也保留。`MOMOKA[timeline-parity]` 将标题模式统一为小写，补齐 Intro、片尾与 credits 的别名，两种模式同步生效。
+集成模式的 `TimelineChapterMap` / `TimelineCache` 与这里的 `Timeline.lua` 对齐：已播放填充、章节菱形命中、片段颜色、未缓存区间纹理、缓存秒数、A/B 循环端点与倍速剩余时间。片段着色不依赖自动跳过设置；广告配对也保留。`MOMOKA[timeline-parity]` 将标题模式统一为小写，补齐 Intro、片尾与 credits 的别名，两种模式同步生效。`MOMOKA[opening-max]` 给片头区间加十分钟上限：整片章节都叫「片头」的文件（牧神记 S01E113 即如此）原本会逐段套色、把时间轴涂满，超过十分钟的片头区间两种模式都不再涂色；片尾与广告不受这条限制，门槛数值两处必须一致（`TimelineChapterMap.OpeningMaxSeconds`）。
 
 集成模式额外使用视频取样支撑的 WinUI 亚克力背景；独占模式仍使用 uosc 的半透明背景。未装箱的 thumbfast、YouTube 热图没有 Emby 数据源，不作为时间轴已有功能。
 

@@ -385,6 +385,25 @@ do
 				item.forced_visibility, item.proximity_raw = forced, proximity
 				assert(ok, err)
 			end)
+			test('chapter ranges skip an opening longer than ten minutes', function()
+				local function ranges(chapters)
+					local _, value = serialize_chapter_ranges(chapters)
+					return value
+				end
+				-- 2026-12-13 用户令「片头时长大于10分钟时不标为蓝色」：整片章节都叫「片头」的文件
+				-- （牧神记 S01E113：0 与 16:01 两章同名）会逐段套色，时间轴从头蓝到尾。
+				require_equal(#ranges({{time = 0, lowercase_title = '片头'}, {time = 961, lowercase_title = '片头'}}), 0)
+				require_equal(#ranges({{time = 0, lowercase_title = '片头'}, {time = 601, lowercase_title = '正片'}}), 0)
+				-- 恰好十分钟仍算片头：门槛是「大于」。
+				local kept = ranges({{time = 0, lowercase_title = '片头'}, {time = 600, lowercase_title = '正片'}})
+				require_equal(#kept, 1)
+				require_equal(kept[1].start, 0)
+				require_equal(kept[1]['end'], 600)
+				-- 片尾没有这条上限。
+				local ending = ranges({{time = 0, lowercase_title = '片尾'}})
+				require_equal(#ending, 1)
+				require_equal(ending[1]['end'], math.huge)
+			end)
 			test('uosc option reload cannot restore buffered seconds', function()
 				local saved = options.buffered_time_threshold
 				local ok, err = pcall(function()

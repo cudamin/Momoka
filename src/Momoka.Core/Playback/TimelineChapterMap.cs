@@ -30,6 +30,22 @@ public sealed partial class TimelineChapterMap
     public static ThemeColor EndingColor => OpeningColor;
     public static ThemeColor AdvertisementColor { get; } = ThemeColor.Parse("#80C54E4E");
 
+    /// <summary>
+    /// 片头区间的时长上限（秒）：超过就不涂色。片尾与广告不受这条约束。
+    /// <para>
+    /// 2026-12-13 用户令「片头时长大于10分钟时不标为蓝色」。起因是牧神记 S01E113：那个文件的章节名
+    /// 整片都叫「片头」（16:01 那一章也是），照 uosc 的规则「片头章 → 下一章」逐段套色，21 分 39 秒的
+    /// 时间轴从头蓝到尾，片头反而看不出在哪。这一条只挡「明显不是片头」的区间，不参与自动跳过——
+    /// 跳过计划仍按 <see cref="SkipSectionPlanner"/> 自己的判断走，那边有独立的时长门槛。
+    /// </para>
+    /// <para>
+    /// 与 <c>assets/mpv-ui/scripts/uosc/lib/utils.lua</c> 的 <c>MOMOKA[opening-max]</c> 是同一个数：
+    /// 两种模式各画各的，门槛必须一致，否则同一集在两个模式里颜色不同。改这个值两处一起改，
+    /// 测试 <c>TimelineParityTests</c> 盯着两边。
+    /// </para>
+    /// </summary>
+    public const double OpeningMaxSeconds = 600;
+
     public static ThemeColor Color(TimelineSectionKind kind) => kind switch
     {
         TimelineSectionKind.Advertisement => AdvertisementColor,
@@ -60,7 +76,8 @@ public sealed partial class TimelineChapterMap
             var chapter = chapters[i];
             var title = chapter.Title.ToLowerInvariant();
             var end = i + 1 < chapters.Length ? chapters[i + 1].Start : double.PositiveInfinity;
-            if (i + 1 < chapters.Length && Opening().IsMatch(title))
+            // 片头超过 OpeningMaxSeconds 不涂色：整片都叫「片头」的文件会把时间轴涂满（见该常量的注释）。
+            if (i + 1 < chapters.Length && Opening().IsMatch(title) && end - chapter.Start <= OpeningMaxSeconds)
                 sections.Add(new(chapter.Start, end, TimelineSectionKind.Opening));
             if (Ending().IsMatch(title)) sections.Add(new(chapter.Start, end, TimelineSectionKind.Ending));
 

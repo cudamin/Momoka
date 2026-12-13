@@ -21,6 +21,8 @@
 -- │     MOMOKA[topbar-pin]    右上角置顶按钮的状态来源：state.ontop 初值＋ontop 属性的观察器
 -- │                             （按钮本体与两档画法在 TopBar.lua，同一个槽名 —— 升级 uosc 时两处都要重打）
 -- │     MOMOKA[timeline-parity] 章节别名与集成 TimelineChapterMap 一致
+-- │     MOMOKA[opening-max]  片头区间超过十分钟不涂色（utils.lua serialize_chapter_ranges，
+-- │                             与集成 TimelineChapterMap.OpeningMaxSeconds 同一个门槛）
 -- │     MOMOKA[buffered-time] 缓冲秒数固定关闭，保留进度、时间与缓存纹理
 -- │     MOMOKA[drag-cancel]   cursor.lua 保留原生拖窗 canceled 松键，不把取消算成点击
 -- │     MOMOKA[autoload]      autoload 强制 false（defaults 与读配置后各一处）

@@ -53,6 +53,31 @@ internal static class TimelineParityTests
             Assert.Equal(0, TimelineChapterMap.Build([new(0, "opening theme"), new(10, "正文")]).Sections.Count);
             Assert.Equal(1, TimelineChapterMap.Build([new(0, "OP"), new(2, "正文")]).Sections.Count);
         });
+        TestHarness.Test("时间轴彩段：片头超过十分钟不涂色，片尾不受此限", () =>
+        {
+            // 2026-12-13 用户令「片头时长大于10分钟时不标为蓝色」。整片章节都叫「片头」的文件
+            // （牧神记 S01E113：0 与 16:01 两章同名）照「片头章 → 下一章」逐段套色，21 分钟全蓝。
+            Assert.Equal(0, TimelineChapterMap.Build([new(0, "片头"), new(961, "片头")]).Sections.Count);
+            Assert.Equal(0, TimelineChapterMap.Build([new(0, "片头"), new(601, "正片")]).Sections.Count);
+            Assert.Equal(0, TimelineChapterMap.Build([new(0, "片头"), new(600.5, "正片")]).Sections.Count);
+
+            // 恰好十分钟仍算片头：门槛是「大于」。
+            Assert.Equal(new TimelineSection(0, 600, TimelineSectionKind.Opening),
+                TimelineChapterMap.Build([new(0, "片头"), new(600, "正片")]).Sections.Single());
+            Assert.Equal(600d, TimelineChapterMap.OpeningMaxSeconds);
+
+            // 片尾没有这条上限，仍画到结尾。
+            Assert.Equal(new TimelineSection(0, double.PositiveInfinity, TimelineSectionKind.Ending),
+                TimelineChapterMap.Build([new(0, "片尾")]).Sections.Single());
+
+            // 独占模式同一门槛：Lua 侧另有 uosc-interaction-tests.lua 的行为用例，这里钉住接线与数值。
+            var root = Root();
+            var utils = File.ReadAllText(Path.Combine(root, "assets/mpv-ui/scripts/uosc/lib/utils.lua"));
+            Assert.Contains("MOMOKA[opening-max]", utils);
+            Assert.Contains("meta.name == 'openings' and range_end - chapter.time > 600", utils);
+            Assert.Contains("MOMOKA[opening-max]",
+                File.ReadAllText(Path.Combine(root, "assets/mpv-ui/scripts/uosc/main.lua")));
+        });
         TestHarness.Test("时间轴章节：排序、缺名、源索引与无效时间", () =>
         {
             var map = TimelineChapterMap.Build([new(40, "Chapter 4"), new(0, "(unnamed)"), new(double.NaN, "坏"), new(-1, "坏")]);
