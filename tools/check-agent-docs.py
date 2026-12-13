@@ -27,6 +27,8 @@ SKILL_DIR = ".claude/skills"
 SCOPE = (
     AGENTS,
     POLICY,
+    "CONTRIBUTING.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
     OVERVIEW,
     "docs/源码结构.md",
     "docs/开发与验证.md",
@@ -286,6 +288,9 @@ def self_test() -> int:
         (root / "docs" / "源码结构.md").write_text("# 结构\n", encoding="utf-8")
         (root / "docs" / "开发与验证.md").write_text("# 开发\n", encoding="utf-8")
         (root / "docs" / "前端一致性.md").write_text("# 前端\n", encoding="utf-8")
+        (root / "CONTRIBUTING.md").write_text("# 贡献\n", encoding="utf-8")
+        (root / ".github" / "PULL_REQUEST_TEMPLATE.md").parent.mkdir(parents=True)
+        (root / ".github" / "PULL_REQUEST_TEMPLATE.md").write_text("# PR\n", encoding="utf-8")
         skill = root / ".claude" / "skills" / "one"
         skill.mkdir(parents=True)
         (skill / "references").mkdir()
@@ -324,6 +329,13 @@ def self_test() -> int:
             return 1
         if any("external.js" in failure or "shots" in failure or "danmaku" in failure for failure in failures):
             print("自测失败：外部或运行时路径被误报")
+            return 1
+
+        pull_request = root / ".github" / "PULL_REQUEST_TEMPLATE.md"
+        pull_request.write_text("# PR\n`tools/missing-pr-check.ps1`\n", encoding="utf-8")
+        pr_failures, _ = check_paths(root, [pull_request])
+        if not any("tools/missing-pr-check.ps1" in failure for failure in pr_failures):
+            print("自测失败：PR 模板中的仓库路径未被检查")
             return 1
 
         map_failures, _ = check_document_map(root)
@@ -374,7 +386,7 @@ def self_test() -> int:
         if index_failures:
             print("自测失败：主文件已索引参考文档仍被误报")
             return 1
-    print("Agent 文档检查自测通过：断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失和参考文档漏索引都会失败。")
+    print("Agent 文档检查自测通过：PR 模板断路径、文档断路径、地图漏项、规则漏路由、测试组名、技能元数据缺失和参考文档漏索引都会失败。")
     return 0
 
 
