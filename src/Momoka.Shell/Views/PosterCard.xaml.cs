@@ -577,8 +577,8 @@ public sealed partial class PosterCard : UserControl
         // 初次挂焦点监听、回收时重复 Leave 都会要求静止。保留命中与显隐收尾，跳过八条空动画。
         // WinUI 部分变换属性按单精度存储，按实际绘制精度比较两个轴，正在变化的值仍从当前帧接续。
         if (!_live || XamlRoot is null || !enabled
-            || from.Item1 == scale && CardMotion.ScaleY == scale
-            && from.Item2 == zoom && PosterMotion.ScaleY == zoom
+            || (float)from.Item1 == (float)scale && (float)CardMotion.ScaleY == (float)scale
+            && (float)from.Item2 == (float)zoom && (float)PosterMotion.ScaleY == (float)zoom
             && from.Item3 == opacity && (float)from.Item4 == (float)shade
             && (float)from.Item5 == (float)play && (float)PlayMotion.ScaleY == (float)play)
         {
