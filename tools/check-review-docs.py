@@ -21,6 +21,9 @@ AUDIO_SKILL = ".claude/skills/momoka-audio-output/SKILL.md"
 AUDIO_SETTINGS = "src/Momoka.Core/Configuration/AppSettings.cs"
 PLAYBACK_PLANNER = "src/Momoka.Core/Playback/PlaybackPlanner.cs"
 MPV_OPTIONS = "src/Momoka.Core/Mpv/MpvOutputOptions.cs"
+SUBTITLES_SKILL = ".claude/skills/momoka-subtitles/SKILL.md"
+VIDEO_SKILL = ".claude/skills/momoka-video-output/SKILL.md"
+SHADER_SKILL = ".claude/skills/mpv-shader-quality/SKILL.md"
 PLEX_TRANSPORT = ".claude/skills/momoka-plex-api/references/http-and-auth.md"
 PLEX_REALTIME = "src/Momoka.Core/Emby/EmbyRealtimeConnection.cs"
 MOVIEPILOT_SEARCH = ".claude/skills/momoka-moviepilot/references/search-identity.md"
@@ -41,6 +44,7 @@ FILES = (
     DANDAN, ENDPOINT, PROTOCOL, PLAYBACK, VERIFICATION, REFERENCE,
     IMAGE_PERFORMANCE, PAGE_CONTRACT, "PROGRESS.md",
     README_EN, LOCAL_MEDIA_NOTES, AUDIO_SKILL, AUDIO_SETTINGS, PLAYBACK_PLANNER, MPV_OPTIONS,
+    SUBTITLES_SKILL, VIDEO_SKILL, SHADER_SKILL,
     PLEX_TRANSPORT, PLEX_REALTIME, MOVIEPILOT_SEARCH, MOVIEPILOT_SERVICE,
     FNNAS_SKILL, FNNAS_ENDPOINTS, FNNAS_MANAGEMENT, FNNAS_SUPPORT,
     VIDEO_SOURCES, MPV_PAYLOAD, MPV_NOTICE, GALLERY_ROUTES, WINUI_SKILL,
@@ -151,6 +155,12 @@ def check(root: Path) -> dict[str, bool]:
         and all((reference.parent / target.split("#", 1)[0]).is_file()
                 for target in reference_links if not re.match(r"[a-z][a-z0-9+.-]*:", target, re.I)
                 and not target.startswith("#")),
+        "R18-011 playback subdomain reference entries": "](../../../docs/开发与验证.md#音频输出离线验证)" in audio_skill
+        and "](scripts/probe-audio-native.py)" in audio_skill
+        and "](scripts/test-probe-audio-native.py)" in audio_skill
+        and "](references/test-matrix.md" in texts[SUBTITLES_SKILL]
+        and "](references/sources.md)" in texts[VIDEO_SKILL]
+        and "](../../../assets/shaders/README.md)" in texts[SHADER_SKILL],
     }
 
 
