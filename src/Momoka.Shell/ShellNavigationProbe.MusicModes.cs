@@ -80,8 +80,7 @@ internal sealed partial class ShellNavigationProbe
             await backend.Handle!.Listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
             backend.Handle.PublishVolume(50);
             await UntilAsync(() => !vm.Preparing);
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(bar);
+            await LayoutAtClientSizeAsync(bar, 1280, 800);
             await VerifyVolumeAsync(bar, 37, "bar");
             var pause = Get<Button>(bar, "PauseButton");
             Invoke(pause);

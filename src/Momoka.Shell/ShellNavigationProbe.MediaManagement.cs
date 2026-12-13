@@ -47,8 +47,7 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var width in new[] { 1280, 760 })
                 {
                     ThemeHost.Apply(theme);
-                    ResizeInspect(width, 900);
-                    await LayoutAsync(anchor);
+                    await LayoutAtWindowSizeAsync(anchor, width, 900);
                     var movie = new CardItem(fixture.Session.Capture().Bind(Subject(EmbyItemType.Movie)), fixture.Images, 170);
                     menu = ItemCommands.Build(fixture.Session, shell, anchor, movie);
                     var reorganize = menu.Items.OfType<MenuFlyoutSubItem>().Single(row => row.Tag is ItemCommand.MoviePilotReorganizeMenu);

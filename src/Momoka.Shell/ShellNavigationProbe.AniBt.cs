@@ -100,8 +100,7 @@ internal sealed partial class ShellNavigationProbe
             await VerifyUnexpectedPopupBlocksCaptureAsync();
             foreach (var width in new[] { 1040, 760 })
             {
-                ResizeProbeClient(width, 800);
-                await LayoutAsync(anchor);
+                await LayoutAtClientSizeAsync(anchor, width, 800);
                 foreach (var type in new[] { EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Episode })
                 {
                     var subject = scope.Bind(new EmbyItem { Id = "non-anime-menu", Type = type, Genres = ["剧情"] });
@@ -143,8 +142,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1040, 360 })
             {
                 var scale = _root.XamlRoot.RasterizationScale;
-                ResizeInspect((int)(width * scale), (int)(800 * scale));
-                await LayoutAsync(dialog);
+                await LayoutAtWindowSizeAsync(dialog, (int)(width * scale), (int)(800 * scale));
                 var choice = Descendants(dialog).OfType<ComboBox>().Single(box => box.Name == "AnimeChoice");
                 Require(choice.Items.Count == 2 && choice.SelectedItem is AniBtAnime { BgmId: 123 }
                     && choice.IsEnabled && dialog.IsPrimaryButtonEnabled && dialog.PrimaryButtonText == "重新整理",
@@ -187,8 +185,7 @@ internal sealed partial class ShellNavigationProbe
             shown = MoviePilotDialog.ShowAsync(dialog, mp);
             await UntilAsync(() => dialog.ViewModel.IsReady);
             var manualScale = _root.XamlRoot.RasterizationScale;
-            ResizeInspect((int)(1040 * manualScale), (int)(800 * manualScale));
-            await LayoutAsync(dialog);
+            await LayoutAtWindowSizeAsync(dialog, (int)(1040 * manualScale), (int)(800 * manualScale));
             Require(dialog.PrimaryButtonText == "重新整理" && dialog.IsPrimaryButtonEnabled
                 && dialog.ViewModel.CanSubmit && !dialog.ViewModel.Busy,
                 "AniBT 多候选没有自动显示实际目标与一键重新整理按钮");
@@ -281,8 +278,7 @@ internal sealed partial class ShellNavigationProbe
 
         async Task VerifyUnexpectedPopupBlocksCaptureAsync()
         {
-            ResizeProbeClient(1040, 800);
-            await LayoutAsync(anchor);
+            await LayoutAtClientSizeAsync(anchor, 1040, 800);
             var dialog = new ContentDialog
             {
                 XamlRoot = _root.XamlRoot,
@@ -817,8 +813,7 @@ internal sealed partial class ShellNavigationProbe
         async Task SizeAsync(LibraryPage page, int width)
         {
             var scale = _root.XamlRoot.RasterizationScale;
-            ResizeInspect((int)(width * scale), (int)(800 * scale));
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, (int)(width * scale), (int)(800 * scale));
         }
 
         IEnumerable<MoviePilotDownloadDialog> OpenDownloads() => VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)

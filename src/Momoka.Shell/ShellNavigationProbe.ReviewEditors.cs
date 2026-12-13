@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
     {
         foreach (var width in new[] { 1100, 760 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(_root);
+            await LayoutAtClientSizeAsync(_root, width, 900);
             var original = new JsonObject
             {
                 ["Id"] = "offline-review-metadata",
@@ -92,8 +91,7 @@ internal sealed partial class ShellNavigationProbe
         foreach (var width in new[] { 1100, 760 })
             foreach (var missing in new[] { false, true })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(_root);
+                await LayoutAtClientSizeAsync(_root, width, 900);
                 var entry = new UserNotificationInfo
                 {
                     Id = "offline-notification",

@@ -25,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
                 await RequireLibraryInsetsAsync(page, fixture);
                 foreach (var width in new[] { 1132, 760, 600 })
                 {
-                    ResizeProbeClient(width, 800);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 800);
                     var toolbar = Get<Grid>(page, "ToolbarSurface");
                     var controls = toolbar.TransformToVisual(page).TransformBounds(new(0, 0, toolbar.ActualWidth, toolbar.ActualHeight));
                     var title = Get<TextBlock>(page, "LibraryTitle");

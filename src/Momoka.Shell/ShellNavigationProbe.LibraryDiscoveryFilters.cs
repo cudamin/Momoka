@@ -39,8 +39,7 @@ internal sealed partial class ShellNavigationProbe
             await PlexActionAsync(view, "TogglePlexFilterAsync");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 1000);
                 var panel = Get<Border>(page, "PlexFilterPanel");
                 var pickers = Descendants(panel).OfType<ComboBox>().Where(picker => picker.Name == "PlexFilterPicker").ToArray();
                 Require(panel.Visibility == Visibility.Visible && pickers.Length == 4 && pickers.All(picker => picker.ActualHeight > 0),

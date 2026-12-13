@@ -55,8 +55,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var width in new[] { 1280, 760, 360 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(scroll);
+                await LayoutAtClientSizeAsync(scroll, width, 900);
                 Require(Math.Abs(_root.ActualWidth - width) < 2, "窗口实际宽度未到达请求值");
                 Require(shell.KeyboardAcceleratorPlacementMode == Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden
                     && shellRoot.KeyboardAcceleratorPlacementMode == Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Auto,

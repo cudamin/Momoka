@@ -228,8 +228,7 @@ internal sealed partial class ShellNavigationProbe
             Require(server.Writes.Count == 0, "浏览剧集组或展开季修改了订阅");
             foreach (var width in new[] { 1240, 760, 360 })
             {
-                ResizeInspect(width, 1000);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 1000);
                 Get<MoviePilotMediaSeasonsView>(page, "MediaSeasons").StartBringIntoView();
                 await LayoutAsync(page);
                 await SaveSettledFrameAsync(page, $"mp-media-seasons-{width}.png");

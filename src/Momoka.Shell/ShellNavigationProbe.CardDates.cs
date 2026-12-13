@@ -43,8 +43,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == rows.Length);
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 var cards = Descendants(page).OfType<PosterCard>().Where(card => card.Card is not null).ToArray();
                 Require(cards.Length == rows.Length, "电视媒体库未呈现全部日期夹具");
                 var expected = new Dictionary<string, string>

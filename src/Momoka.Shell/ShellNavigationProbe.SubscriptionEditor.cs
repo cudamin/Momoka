@@ -70,8 +70,7 @@ internal sealed partial class ShellNavigationProbe
             Get<TextBox>(editor, "IncludeInput").Text = "WEB-DL";
             await LayoutAsync(editor);
             await SaveProbeScreenAsync("mp-editor-advanced-1000.png", PopupContaining(dialog));
-            ResizeInspect(520, 900);
-            await LayoutAsync(editor);
+            await LayoutAtWindowSizeAsync(editor, 520, 900);
             Require(editor.ActualWidth <= _root.ActualWidth && Get<Grid>(editor, "MatchFields").ColumnDefinitions.Count == 1,
                 "窄窗编辑表没有重排为单列");
             await SaveProbeScreenAsync("mp-editor-advanced-520.png", PopupContaining(dialog));

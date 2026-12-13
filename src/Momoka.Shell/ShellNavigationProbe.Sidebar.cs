@@ -92,8 +92,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(false);
-            ResizeProbeClient(1240, 900);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 900);
             var settingsIcon = Get<AnimatedIcon>(shell, "SidebarSettingsIcon");
             Require(settingsIcon.Source is null, "关动画后侧栏设置图标仍挂着动态源");
             Require(fixture.Settings.Ui.EnableImmersive && host.Visibility == Visibility.Collapsed, "默认侧栏没有关闭");
@@ -214,8 +213,7 @@ internal sealed partial class ShellNavigationProbe
             Require(titleSearch.Visibility == Visibility.Visible, "宽窗侧边栏模式没有标题搜索框");
             foreach (var width in new[] { 600, 640, 641, 699, 700, 1240 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 900);
                 Require(titleSearch.Visibility == (width >= 700 ? Visibility.Visible : Visibility.Collapsed),
                     $"商店搜索框没有随尺寸切换（{width}）");
                 Require(titleSearchButton.Visibility == (width < 700 ? Visibility.Visible : Visibility.Collapsed),
@@ -274,8 +272,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var searchWidth in new[] { 620, 1240, 620, 1240 })
             {
                 Require(searchInput.Focus(FocusState.Programmatic), "缩放前输入无法聚焦");
-                ResizeProbeClient(searchWidth, 900);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, searchWidth, 900);
                 Require(Get<Grid>(titleSearchPage, "SearchEntry").Visibility == Visibility.Visible,
                     "宽窄切换收起了内容区的输入框");
                 Require(titleSearch.Visibility == Visibility.Collapsed, "宽窄切换把标题框放回了标题栏");
@@ -351,8 +348,7 @@ internal sealed partial class ShellNavigationProbe
             var libraryPage = (LibraryPage)frame.Content;
             var history = frame.BackStack.Count;
             var forward = frame.ForwardStack.Count;
-            ResizeProbeClient(760, 650);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 760, 650);
             await LayoutAsync(libraryPage);
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：从 1240 拉窄到 760，
             // 栏仍是用户选的那一档（展开），开合只归标题栏那颗折叠键。
@@ -382,11 +378,9 @@ internal sealed partial class ShellNavigationProbe
             Require(!nav.IsPaneOpen && Math.Abs(host.ActualWidth - 56) < 1, "窄窗进商店模式没有收成图标栏");
             // 2026-11-16 用户令「拉动窗口的时候侧边栏不要自动展开或者收起」：收着的时候把窗口拉宽
             // 也不许自己展开，拉回来也不许自己变档；开合只归标题栏那颗折叠键。
-            ResizeProbeClient(1240, 650);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 650);
             Require(!nav.IsPaneOpen && Math.Abs(host.ActualWidth - 56) < 1, "拉宽窗口把收起的侧栏自动展开了");
-            ResizeProbeClient(760, 650);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 760, 650);
             Require(!nav.IsPaneOpen && Math.Abs(host.ActualWidth - 56) < 1, "宽窄往返改写了侧栏开合");
             var paneToggle = Get<Button>(shell, "NavToggleButton");
             Require(paneToggle.Visibility == Visibility.Visible, "侧栏在屏上时导航开关没出现");
@@ -464,8 +458,7 @@ internal sealed partial class ShellNavigationProbe
             await ToggleAsync(false);
             foreach (var width in new[] { 1240, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 900);
                 Require(shell.ProbeTitleActions().Ok, "收藏页加入后标题栏布局不合法" + shell.ProbeTitleActions().Detail);
                 // 沉浸模式恢复旧标题栏：宽窄窗口都保留左上放大镜，居中搜索框与侧栏一起收起。
                 Require(Get<Button>(shell, "HomeButton").Visibility == Visibility.Visible
@@ -597,8 +590,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(false);
-            ResizeProbeClient(1240, 900);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 900);
             await fixture.SelectAsync();
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady);

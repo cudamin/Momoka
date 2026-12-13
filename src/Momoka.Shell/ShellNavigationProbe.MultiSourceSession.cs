@@ -132,8 +132,7 @@ internal sealed partial class ShellNavigationProbe
         var shell = AddProbeShell(fixture);
         try
         {
-            ResizeProbeClient(1280, 1000);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1280, 1000);
             await (Task)Call(shell, "EnterShellAsync")!;
             var single = await CurrentHomeAsync(1);
             await CheckHomeAsync(single, "single");
@@ -231,8 +230,7 @@ internal sealed partial class ShellNavigationProbe
                 "侧边栏库项没有按账号用户名标来源");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 1000);
                 await Task.WhenAll(home.ViewModel.LibraryShelf!.Cards.Select(card => card.EnsurePosterAsync()));
                 var banner = Get<HomeBanner>(home, "Banner");
                 await UntilAsync(() => banner.Current?.Picture is not null);

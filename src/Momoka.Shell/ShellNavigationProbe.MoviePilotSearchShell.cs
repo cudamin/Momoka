@@ -36,8 +36,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             // 与同窗搜索那条通过的用例同一姿势：先把窗口定到一档，再让外壳第一次排版。
-            ResizeInspect((int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, (int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
             await (Task)Call(shell, "EnterShellAsync")!;
             var bottomPage = shell.Pages.Content;
             var bottomTag = shell.CurrentTag;
@@ -170,14 +169,12 @@ internal sealed partial class ShellNavigationProbe
                 });
 
                 // 窄一档的设置窗口里这一条也不能顶出卡片：设置窗口最窄就是 760。
-                ResizeInspect((int)Math.Round(760 * scale), (int)Math.Round(900 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)Math.Round(760 * scale), (int)Math.Round(900 * scale));
                 var narrow = Box(page, sites);
                 Require(narrow.Width > 80 && narrow.Right <= page.ActualWidth - 20,
                     $"760 宽设置页里「默认搜索站点」被裁切或顶出卡片：{narrow}，页宽 {page.ActualWidth}");
                 await SaveProbeScreenAsync("settings-moviepilot-sites-760-screen.png");
-                ResizeInspect((int)Math.Round(1100 * scale), (int)Math.Round(900 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)Math.Round(1100 * scale), (int)Math.Round(900 * scale));
 
                 var (dialog, opening) = await OpenSiteDialogAsync(sites, "设置页");
                 var draft = dialog.ViewModel;

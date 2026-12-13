@@ -91,8 +91,7 @@ internal sealed partial class ShellNavigationProbe
                 && !value.Contains("GroupItemsIntoCollections", StringComparison.Ordinal)), "收藏没有两条独立的本库查询");
             foreach (var size in new[] { (Width: 1100, Height: 900), (Width: 760, Height: 800), (Width: 360, Height: 800) })
             {
-                ResizeProbeClient(size.Width, size.Height);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, size.Width, size.Height);
                 await UntilAsync(() => Descendants(page.FavoritesGroups).OfType<PosterCard>().Count() >= 2);
                 var header = Get<Border>(page, "LibrarySectionsSurface");
                 var box = header.TransformToVisual(page).TransformBounds(new(0, 0, header.ActualWidth, header.ActualHeight));
@@ -115,8 +114,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 await SaveProbeScreenAsync($"library-tvshows-favorites-{size.Width}-screen.png");
             }
-            ResizeProbeClient(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 900);
             var rootBefore = page.ViewModel.FavoriteRows.ToArray();
             shows.Clear();
             await page.ViewModel.ReloadAsync();

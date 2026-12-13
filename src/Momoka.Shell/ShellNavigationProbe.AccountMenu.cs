@@ -115,8 +115,7 @@ internal sealed partial class ShellNavigationProbe
             await HideMenuAsync();
             foreach (var width in new[] { 1100, 760, 1100, 760 })
             {
-                ResizeProbeClient(width, 850);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 850);
                 var normalWidth = await PhotographAsync("off");
                 await ToggleModeAsync();
                 await SourcesReadyAsync(2);

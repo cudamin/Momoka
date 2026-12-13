@@ -61,8 +61,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1100, 760 })
             {
                 BeginSettingsFixtureVisit(page);
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 var content = Get<Grid>(page, "SettingsContent");
                 var began = false;
                 var startReading = "未观察到动画开始";
@@ -283,8 +282,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 await WaitForSettingsSettledAsync(page);
                 AssertSettingsSettled(page);
                 combo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0 });
@@ -541,8 +539,7 @@ internal sealed partial class ShellNavigationProbe
             Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "Jellyfin 左栏分组与平铺名单对不上");
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories)
                     && picker.ItemsSource is IEnumerable<SettingsCategoryEntry> jellyfinEntries && jellyfinEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
                     "Jellyfin 宽窄导航分类不一致");
@@ -629,8 +626,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 900);
                 Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories)
                     && picker.ItemsSource is IEnumerable<SettingsCategoryEntry> fnNasEntries && fnNasEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
                     "飞牛影视宽窄导航分类不一致");
@@ -733,8 +729,7 @@ internal sealed partial class ShellNavigationProbe
         {
             BeginSettingsFixtureVisit(page);
             await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             var groups = page.ViewModel.CategoryGroups;
             Require(groups.Select(group => group.Name).SequenceEqual(new[] { "Momoka", sourceA.Label, sourceB.Label, sourceC.Label }),
@@ -959,12 +954,10 @@ internal sealed partial class ShellNavigationProbe
             // 服务器页的证据用页面渲染图；它是渲染结果，不冒充实屏。
             await SaveRenderAsync(page, "servers-summary-render.png");
 
-            ResizeInspect(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 760, 900);
             await LayoutAsync(page);
             await SaveRenderAsync(page, "servers-summary-760-render.png");
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             // 排序菜单与两层拖拽：这里不注入鼠标，直接走与拖拽事件相同的 VM 入口，验证顺序写回设置。
             Require(page.BuildServerSortMenu().SequenceEqual(["手动排序（拖拽调整）", "服务器与账号名称", "在线状态"]),
@@ -1035,11 +1028,9 @@ internal sealed partial class ShellNavigationProbe
 
             await LayoutAsync(page);
             await SaveRenderAsync(page, "servers-summary-multi-account-render.png");
-            ResizeInspect(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 760, 900);
             await SaveRenderAsync(page, "servers-summary-multi-account-760-render.png");
-            ResizeInspect(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1100, 900);
 
             var login = Descendants(onlineCard).OfType<Button>().Single(button =>
                 ReferenceEquals(button.Command, page.ViewModel.LoginAccountCommand) && ReferenceEquals(button.CommandParameter, onlineRow));

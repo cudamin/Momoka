@@ -13,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
         var vm = picker.ViewModel;
         var list = Get<ListView>(picker, "SeriesResources");
         var search = Get<AutoSuggestBox>(picker, "ResourceSearch");
-        ResizeInspect(1120, 960);
-        await LayoutAsync(picker);
+        await LayoutAtWindowSizeAsync(picker, 1120, 960);
         RequireSearchRadius(search);
         Require(!Descendants(picker).OfType<Button>().Any(button => button.Name == "ReloadResources"),
             "整理清单仍显示刷新按钮");
@@ -125,8 +124,7 @@ internal sealed partial class ShellNavigationProbe
                 "搜索、筛选、排序、分组或选择发起了额外历史读取或整理预览/写入");
             foreach (var (width, height) in new[] { (1120, 960), (760, 820), (420, 640) })
             {
-                ResizeInspect(width, height);
-                await LayoutAsync(picker);
+                await LayoutAtWindowSizeAsync(picker, width, height);
                 var panel = Get<Grid>(picker, "ResourcePanel");
                 Require(search.ActualWidth > 120 && list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗搜索或清单被工具栏挤没");
                 var bounds = search.TransformToVisual(panel).TransformBounds(new Windows.Foundation.Rect(0, 0, search.ActualWidth, search.ActualHeight));

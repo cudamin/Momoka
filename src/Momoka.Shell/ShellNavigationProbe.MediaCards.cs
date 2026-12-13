@@ -75,13 +75,11 @@ internal sealed partial class ShellNavigationProbe
                         ThemeHost.Apply(theme);
                         foreach (var width in new[] { 760, 420 })
                         {
-                            ResizeInspect(width, 900);
-                            await LayoutAsync(dialog);
+                            await LayoutAtWindowSizeAsync(dialog, width, 900);
                             AssertCards(dialog);
                             await SaveProbeScreenAsync($"mp-media-cards-{width}-screen.png", PopupContaining(dialog));
                         }
-                        ResizeInspect(1280, 900);
-                        await LayoutAsync(dialog);
+                        await LayoutAtWindowSizeAsync(dialog, 1280, 900);
                         var check = Descendants(dialog).OfType<CheckBox>().First(control => control.Name == "SelectRecord");
                         ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(check).GetPattern(PatternInterface.Toggle)).Toggle();
                         Require(dialog.Records.Count(row => row.Media.Selected) == 2 &&

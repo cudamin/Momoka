@@ -20,8 +20,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task DialogDismissAsync()
     {
-        ResizeProbeClient(1100, 900);
-        await LayoutAsync(_root);
+        await LayoutAtClientSizeAsync(_root, 1100, 900);
 
         // 一、代码里 new 出来的普通表 —— 隐式 TargetType="ContentDialog" 那条样式。
         var plain = new ContentDialog
@@ -130,8 +129,7 @@ internal sealed partial class ShellNavigationProbe
     {
         foreach (var width in new[] { 1100, 760 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(_root);
+            await LayoutAtClientSizeAsync(_root, width, 900);
             var writes = 0;
             var reads = 0;
             var source = new MediaSource

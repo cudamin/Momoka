@@ -156,8 +156,9 @@ internal sealed partial class ShellNavigationProbe
         var entering = Task.CompletedTask;
         try
         {
-            ResizeProbeClient(1100, 760);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1100, 760);
+            Require(shell.XamlRoot == _root.XamlRoot && Math.Abs(shell.ActualWidth - 1100) < 2
+                && Math.Abs(shell.ActualHeight - 760) < 2, "主页导航前外壳未按客户区尺寸完成布局");
             entering = (Task)Call(shell, "EnterShellAsync")!;
             await entered.Task;
             shell.GoTo("home");

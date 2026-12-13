@@ -65,8 +65,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 await Task.Delay(450);
                 await CheckCardAlignmentAsync(width);
                 Require(!initialRule && rule.Visibility == Visibility.Collapsed, "主页仍显示已退役的通栏线");

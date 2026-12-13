@@ -252,8 +252,7 @@ internal sealed partial class ShellNavigationProbe
                     await WritePerformanceEvidenceAsync($"performance-long-series-focus-{index}.json", trace);
                 }
             }
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(series);
+            await LayoutAtClientSizeAsync(series, 760, 900);
             strip.JumpTo(1500);
             await LayoutAsync(series);
             await SaveProbeScreenAsync("performance-long-series-deep-760-screen.png");

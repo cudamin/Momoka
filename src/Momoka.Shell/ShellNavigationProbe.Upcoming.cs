@@ -33,8 +33,7 @@ internal sealed partial class ShellNavigationProbe
             var upcomingTab = tabs.Children.OfType<ToggleButton>().Single(tab => (LibrarySection)tab.Tag == LibrarySection.Upcoming);
             ((IToggleProvider)new ToggleButtonAutomationPeer(upcomingTab).GetPattern(PatternInterface.Toggle)).Toggle();
             await UntilAsync(() => page.ViewModel.UpcomingLoading);
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             var ring = page.UpcomingLoadingRing;
             Require(ring.IsActive && ring.IsIndeterminate && ring.ActualWidth >= 40,
                 "预告未加载时没有运行中的加载动画");
@@ -65,8 +64,7 @@ internal sealed partial class ShellNavigationProbe
             Require(inherited.PlayVisibility == Visibility.Collapsed, "虚拟预告单集仍然显示播放按钮");
             foreach (var width in new[] { 1100, 760, 360 })
             {
-                ResizeProbeClient(width, 800);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 800);
                 await UntilAsync(() => Descendants(page.UpcomingGroups).OfType<PosterCard>().Any());
                 var title = Get<TextBlock>(page, "LibraryTitle");
                 Require(title.Text == "电视节目" && title.Visibility == Visibility.Visible, "预告页左上角没有库名");
@@ -98,8 +96,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 Require(visible > 0, "预告页没有真正可见的卡片");
             }
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             var visibleCard = Descendants(page.UpcomingGroups).OfType<PosterCard>()
                 .First(card => card.TransformToVisual(page).TransformBounds(new(0, 0, card.ActualWidth, card.ActualHeight)).Left >= 0);
             var cardWidth = visibleCard.CardWidth;

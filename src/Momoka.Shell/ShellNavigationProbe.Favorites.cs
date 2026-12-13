@@ -130,8 +130,7 @@ internal sealed partial class ShellNavigationProbe
             Require(shell.ProbeTitleActions().Ok, "收藏页标题栏布局不合法" + shell.ProbeTitleActions().Detail);
             foreach (var width in new[] { 1240, 760 })
             {
-                ResizeInspect(width, 800);
-                await LayoutAsync(shell);
+                await LayoutAtWindowSizeAsync(shell, width, 800);
                 var origin = favoritesButton.TransformToVisual(shell).TransformPoint(new(0, 0));
                 Require(origin.Y >= 0 && origin.Y + favoritesButton.ActualHeight <= HomePage.ChromeHeight,
                     "收藏页的收藏按钮没有落在标题栏");
@@ -165,8 +164,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => shell.Favorites.HasItems);
             foreach (var width in new[] { 1280, 760, 600 })
             {
-                ResizeProbeClient(width, 820);
-                await LayoutAsync(shell);
+                await LayoutAtClientSizeAsync(shell, width, 820);
                 var center = banner.TransformToVisual(shell).TransformPoint(new(0, 0));
                 var expectedTop = fixture.Settings.Ui.EnableImmersive ? 0 : HomePage.ChromeHeight + 20;
                 Require(shell.Pages.Margin.Top == 0 && Math.Abs(center.Y - expectedTop) < 1,

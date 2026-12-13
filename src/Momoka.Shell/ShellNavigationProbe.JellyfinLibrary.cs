@@ -231,11 +231,9 @@ internal sealed partial class ShellNavigationProbe
             page.ViewModel.SetJellyfinListShowTitles(true);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.JellyfinListShowsTitles, "显示标题没有恢复");
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             await SaveProbeScreenAsync("jellyfin-list-1100-screen.png");
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 760, 900);
             await SaveProbeScreenAsync("jellyfin-list-760-screen.png");
 
             // 文件夹下钻页与库根是同一个 list 组件；区别是 itemType 为 Folder 时 list.js 会露出播放/随机播放。
@@ -352,8 +350,7 @@ internal sealed partial class ShellNavigationProbe
             });
             page = (LibraryPage)frame.Content;
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
-            ResizeProbeClient(1100, 1000);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 1000);
             var alphaView = page.ViewModel;
             var jfAlphaBar = Get<AlphaBar>(page, "Alpha");
             await UntilAsync(() => jfAlphaBar.LettersHeld.Count == 27);

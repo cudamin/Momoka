@@ -181,8 +181,7 @@ internal sealed partial class ShellNavigationProbe
                     && Math.Abs(AnchorY(returned, savedKey) - savedY) < 3);
                 Require(returned.ViewModel.WindowStart < previousStart && reads[beforeRead].Start < previousStart,
                     "真实上翻没有向前读取");
-                ResizeProbeClient(1280, 800);
-                await LayoutAsync(returned);
+                await LayoutAtClientSizeAsync(returned, 1280, 800);
                 await UntilAsync(() => IsRealized(returned, savedKey, identity: true));
                 await SaveProbeScreenAsync($"performance-deep-return-{kind}-1280-screen.png");
                 var end = returned.ViewModel.WindowEnd;

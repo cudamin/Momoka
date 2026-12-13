@@ -110,8 +110,7 @@ internal sealed partial class ShellNavigationProbe
             recovery.ViewModel.Selected = recovery.ViewModel.Entries.Single();
             await LayoutAsync(recovery);
             await SaveProbeScreenAsync("fnnas-removal-recovery-1280-screen.png", PopupContaining(recovery!));
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(recovery);
+            await LayoutAtClientSizeAsync(recovery, 760, 900);
             await SaveProbeScreenAsync("fnnas-removal-recovery-760-screen.png", PopupContaining(recovery!));
             ClickDialogPrimary(recovery);
             await UntilAsync(() => !recovery.ViewModel.Busy && recovery.ViewModel.NoticeOpen);

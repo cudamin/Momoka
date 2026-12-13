@@ -56,8 +56,7 @@ internal sealed partial class ShellNavigationProbe
                 "全选未选齐当前剧资源或没有同步复选框");
             foreach (var width in new[] { 1120, 760, 420 })
             {
-                ResizeInspect(width, 960);
-                await LayoutAsync(picker);
+                await LayoutAtWindowSizeAsync(picker, width, 960);
                 await Task.Delay(200);
                 Require(list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗资源清单被压没");
                 Require(selectionAction.ActualWidth > 30 &&

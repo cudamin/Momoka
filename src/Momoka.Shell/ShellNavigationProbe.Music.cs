@@ -156,8 +156,7 @@ internal sealed partial class ShellNavigationProbe
                 ThemeHost.Apply(theme.Id);
                 foreach (var width in new[] { 1280, 760, 360 })
                 {
-                    ResizeProbeClient(width, 760);
-                    await LayoutAsync(shell);
+                    await LayoutAtClientSizeAsync(shell, width, 760);
                     Place();
                     await LayoutAsync(shell);
                     var surface = Get<Border>(bar, "Surface");

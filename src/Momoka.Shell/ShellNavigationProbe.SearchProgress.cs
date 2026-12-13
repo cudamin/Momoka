@@ -41,12 +41,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var theme in UiThemes.All)
             {
                 ThemeHost.Apply(theme.Id);
-                ResizeInspect((int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
-                await LayoutAsync(view);
+                await LayoutAtWindowSizeAsync(view, (int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
                 await SaveProbeScreenAsync($"mp-search-progress-{theme.Id}-1040-screen.png");
             }
-            ResizeInspect((int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
-            await LayoutAsync(view);
+            await LayoutAtWindowSizeAsync(view, (int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
             var width = view.ActualWidth;
             var percent = Get<TextBlock>(card, "ProgressPercent");
             var edge = percent.TransformToVisual(view).TransformPoint(default).X + percent.ActualWidth;

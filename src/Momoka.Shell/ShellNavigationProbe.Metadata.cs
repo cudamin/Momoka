@@ -12,8 +12,7 @@ internal sealed partial class ShellNavigationProbe
     {
         foreach (var (width, height) in new[] { (1100, 940), (760, 820), (540, 680) })
         {
-            ResizeProbeClient(width, height);
-            await LayoutAsync(_root);
+            await LayoutAtClientSizeAsync(_root, width, height);
             var json = MetadataSample();
             var dialog = MetadataDialog(json);
             // 这个用例的表单曾在打开后半秒内被意外关掉（2026-12-04 两次实跑：一次图标被裁成 0×0，一次弹层已不在

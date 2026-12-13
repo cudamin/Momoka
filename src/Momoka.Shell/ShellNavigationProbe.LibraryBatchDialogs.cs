@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
         var wall = Get<ItemsView>(page, "CardWall");
         foreach (var width in new[] { 1100, 760 })
         {
-            ResizeProbeClient(width, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, width, 900);
             Select();
             var commands = page.ProbeBatchCommands();
             foreach (var command in new[] { ItemCommand.Play, ItemCommand.PlayFromBeginning, ItemCommand.Shuffle,

@@ -92,8 +92,7 @@ internal sealed partial class ShellNavigationProbe
         {
             HomeMotion.ApplyPreference(true);
             animationsEnabled = HomeMotion.AnimationsEnabled;
-            ResizeProbeClient(1280, 1020);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1280, 1020);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady && shell.LibraryViews.Count == libraries.Length);
             await LayoutAsync(shell);
@@ -137,8 +136,7 @@ internal sealed partial class ShellNavigationProbe
                     .All(shimmer => shimmer.IsActive && ElementCompositionPreview.GetElementChildVisual(shimmer) is null),
                 "关闭动画后静态封面占位消失或流光仍在运行");
             HomeMotion.ApplyPreference(true);
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(firstPage);
+            await LayoutAtClientSizeAsync(firstPage, 1280, 800);
 
             secondRun = SelectLibrary(secondItem);
             firstCanceled = firstToken.IsCancellationRequested;

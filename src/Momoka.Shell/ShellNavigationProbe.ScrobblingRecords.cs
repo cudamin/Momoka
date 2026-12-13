@@ -86,8 +86,7 @@ internal sealed partial class ShellNavigationProbe
                 Record("当前活动期结果", ScrobblingRecordOutcome.Failed);
                 await UntilAsync(() => list.Items.Count == 28);
 
-                ResizeInspect(360, 520);
-                await LayoutAsync(_root);
+                await LayoutAtWindowSizeAsync(_root, 360, 520);
                 await LayoutAsync(content);
                 Require(_root.XamlRoot.Size.Width < 400 && content.ActualWidth is > 0 and < 300,
                     $"记录弹窗未随宿主缩窄：宿主 {_root.XamlRoot.Size.Width:0}，正文 {content.ActualWidth:0}（请求 {content.Width:0}）");

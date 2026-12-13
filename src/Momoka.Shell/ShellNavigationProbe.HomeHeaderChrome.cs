@@ -65,8 +65,7 @@ internal sealed partial class ShellNavigationProbe
         Exception? probeFailure = null;
         try
         {
-            ResizeProbeClient(1240, 760);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1240, 760);
             ReadLayout(1240, "initial-shell-layout", false);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady && shell.Pages.Content is HomePage home && !home.ViewModel.Busy);

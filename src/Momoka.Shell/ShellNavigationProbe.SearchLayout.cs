@@ -66,8 +66,9 @@ internal sealed partial class ShellNavigationProbe
             var page = (LibraryPage)frame.Content;
             foreach (var width in new[] { 1040, 360 })
             {
-                ResizeProbeClient(width, 800);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 800);
+                Require(Math.Abs(_root.ActualWidth - width) < 2 && Math.Abs(_root.ActualHeight - 800) < 2,
+                    $"搜索框布局未到达请求的客户区尺寸 {width}×800 DIP");
                 RequireSearchTextCentered(page);
                 await SaveProbeScreenAsync($"search-placeholder-centered-{width}-screen.png");
             }
@@ -80,8 +81,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1600, 1040, 760, 520, 360 })
             {
                 var scale = _root.XamlRoot.RasterizationScale;
-                ResizeInspect((int)(width * scale), (int)(800 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)(width * scale), (int)(800 * scale));
+                Require(Interop.Native.GetWindowRect(_window!.Handle, out var outer)
+                    && outer.Width == (int)(width * scale) && outer.Height == (int)(800 * scale),
+                    $"搜索结果布局未到达请求的窗口像素尺寸，逻辑宽度 {width}");
                 var header = Get<Grid>(page, "HeaderLayout");
                 var search = Get<Border>(page, "SearchSurface");
                 var box = Bounds(search, header);
@@ -222,8 +225,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<Grid>(page, "RecentSearchSection").Visibility == Visibility.Visible, "清空后未显示最近搜索");
             await SaveReturnFrameAsync(page, "search-recent.png");
             await SaveProbeScreenAsync("search-recent-screen-narrow.png");
-            ResizeInspect(1040, 880);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1040, 880);
             await SaveProbeScreenAsync("search-recent-screen-wide.png");
             await PersistentSearchHeaderAsync(page);
             Get<Segmented>(page, "SourceTabs").SelectedIndex = 1;
@@ -233,8 +235,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1040, 360 })
             {
                 var scale = _root.XamlRoot.RasterizationScale;
-                ResizeInspect((int)(width * scale), (int)(800 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)(width * scale), (int)(800 * scale));
                 Require(subscriptionPanel.Visibility == Visibility.Visible, "订阅搜索面板未显示");
                 Require(!Descendants(subscriptionPanel).OfType<ComboBox>().Any(picker => picker.Name == "SourceFilter"),
                     $"{width} 订阅搜索仍保留来源筛选");

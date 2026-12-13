@@ -59,14 +59,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<ItemsView>(list, "ResourceList").ItemsSource == browser.Rows, "资源列表没有使用卡片结果集合");
             foreach (var width in new[] { 1040, 720, 520 })
             {
-                ResizeInspect(width, 980);
-                await LayoutAsync(view);
+                await LayoutAtWindowSizeAsync(view, width, 980);
                 await Task.Delay(450);
                 await SaveReturnFrameAsync(view, $"mp-resources-{width}.png");
                 await SaveProbeScreenAsync($"mp-resources-screen-{width}.png");
             }
-            ResizeInspect(720, 980);
-            await LayoutAsync(view);
+            await LayoutAtWindowSizeAsync(view, 720, 980);
             await Task.Delay(450);
             var filters = list.OpenAdvancedFilters();
             await LayoutAsync(filters);
@@ -167,8 +165,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-download-options-screen.png", PopupContaining(dialog));
             foreach (var width in new[] { 720, 420 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(dialog);
+                await LayoutAtWindowSizeAsync(dialog, width, 900);
                 await Task.Delay(250);
                 Require(Get<ComboBox>(dialog, "DownloadClient").ActualWidth > 100 && Get<ComboBox>(dialog, "DownloadPath").ActualWidth > 100,
                     "窄窗压扁下载器或保存目录");

@@ -757,8 +757,7 @@ internal sealed partial class ShellNavigationProbe
             Rebuild();
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 820);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 820);
                 Native.ShowWindow(_window!.Handle, Native.SwShow);
                 Native.SetForegroundWindow(_window.Handle);
                 _window.TopMost = true;

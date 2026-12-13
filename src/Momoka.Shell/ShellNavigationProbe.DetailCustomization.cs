@@ -53,8 +53,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(true);
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 await WaitForSettingsSettledAsync(page);
                 foreach (var (title, type, count) in new[]
                 {

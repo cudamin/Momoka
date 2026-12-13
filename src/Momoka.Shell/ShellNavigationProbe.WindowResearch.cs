@@ -52,8 +52,7 @@ internal sealed partial class ShellNavigationProbe
             var scale = root.XamlRoot.RasterizationScale;
             foreach (var width in new[] { 600, 760, 1100 })
             {
-                ResizeProbeClient(width, 600);
-                await LayoutAsync(_root);
+                await LayoutAtClientSizeAsync(_root, width, 600);
                 Require(Math.Abs(_root.ActualWidth - width) < 2 && Math.Abs(_root.ActualHeight - 600) < 2,
                     "现有HostWindow客户区DIP未匹配实际client/nonclient尺寸请求");
                 var physicalHost = _window.ClientSize;

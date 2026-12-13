@@ -929,8 +929,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.MediaViewModel.AniBtVisibility == Visibility.Visible);
             foreach (var width in new[] { 1420, 760 })
             {
-                ResizeInspect(width, 1000);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 1000);
                 var button = Get<Button>(page, "SearchAniBt");
                 Require(button.Visibility == Visibility.Visible && button.IsEnabled && Equals(button.Content, "搜索AniBT"),
                     "日本动画订阅没有显示可用的「搜索AniBT」");

@@ -87,8 +87,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 var cards = Descendants(page).OfType<PosterCard>()
                     .Where(card => card.Card is not null)
                     .ToDictionary(card => card.Card!.Item.Id, card => card, StringComparer.Ordinal);

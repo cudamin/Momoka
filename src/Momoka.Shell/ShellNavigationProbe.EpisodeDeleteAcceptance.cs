@@ -60,8 +60,7 @@ internal sealed partial class ShellNavigationProbe
                     if (scenario is "versions-one" or "versions-sequential") dialog.Records.Single(row => row.Id == 12).Media.Selected = false;
                     if (scenario == "versions-all")
                     {
-                        ResizeInspect(760, 900);
-                        await LayoutAsync(dialog);
+                        await LayoutAtWindowSizeAsync(dialog, 760, 900);
                         await SaveProbeScreenAsync("mp-episode-delete-versions-selection-760.png", PopupContaining(dialog!));
                     }
                     await InvokeMediaCardDialogAsync(dialog, "PrimaryButton");

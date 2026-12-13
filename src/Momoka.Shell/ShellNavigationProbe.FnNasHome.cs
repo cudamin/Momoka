@@ -156,8 +156,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 1000);
                 await SaveProbeScreenAsync($"home-fnnas-{width}-screen.png");
             }
 

@@ -71,8 +71,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<Border>(page, "LibrarySectionsSurface").Visibility == Visibility.Collapsed,
                 "飞牛媒体库不该画分区签");
 
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1280, 800);
             var toolbar = Get<Grid>(page, "ToolbarSurface");
             // 2026-11-01 用户令：飞牛媒体库上方只留筛选、排序、布局，并摆到左上角。
             Require(toolbar.HorizontalAlignment == HorizontalAlignment.Left, "飞牛库工具条应靠左上对齐");

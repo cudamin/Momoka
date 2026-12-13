@@ -104,8 +104,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(nativePage);
+                await LayoutAtClientSizeAsync(nativePage, width, 900);
                 foreach (var name in names)
                 {
                     var control = Get<Control>(nativePage, name);

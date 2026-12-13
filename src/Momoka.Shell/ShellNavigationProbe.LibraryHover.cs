@@ -41,8 +41,7 @@ internal sealed partial class ShellNavigationProbe
         {
             HomeMotion.ApplyPreference(false);
             ShellPrefs.ApplyTrailers(new TrailerSettings { HoverAutoplay = false });
-            ResizeProbeClient(1280, 900);
-            await LayoutAsync(stage);
+            await LayoutAtClientSizeAsync(stage, 1280, 900);
             var card = CreateCard("library-hover", EmbyItemType.CollectionFolder);
             card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, pictures);
             poster.Card = card;

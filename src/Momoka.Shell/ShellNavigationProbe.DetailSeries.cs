@@ -443,8 +443,7 @@ internal sealed partial class ShellNavigationProbe
                 readings.Add($"集页特别篇：额外单集排与全部剧季卡片已移除、锚点「{view.SelectedSeason?.Name}」");
                 foreach (var width in new[] { 1280, 760 })
                 {
-                    ResizeProbeClient(width, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 900);
                     RequireBodyOrder(page);
                     ScrollToPanel(page, Get<StackPanel>(page, "InfoPanel"));
                     await LayoutAsync(page);

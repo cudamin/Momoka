@@ -51,8 +51,7 @@ internal sealed partial class ShellNavigationProbe
             ValidateGradient();
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(banner);
+                await LayoutAtClientSizeAsync(banner, width, 900);
                 glow.Leave(immediate: true);
                 Require(surface.Visibility == Visibility.Collapsed, "轮播柔光未按初始态收起");
                 var before = await ReadBannerRegionAsync(banner);

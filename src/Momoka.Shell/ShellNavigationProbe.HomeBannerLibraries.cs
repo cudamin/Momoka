@@ -67,8 +67,7 @@ internal sealed partial class ShellNavigationProbe
             // 连续跨越原有800 DIP显隐界线，不能只量启动时的宽度。
             foreach (var width in new[] { 1280, 800, 760, 848, 849, 850, 1100 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 await UntilAsync(() => overlay.Visibility == Visibility.Visible
                     && Math.Abs(overlay.Margin.Right - (banner.ActualWidth >= 800 ? 244 : 36)) < 1);
                 var strip = HomeFoldMotion.Find<ShelfStrip>(overlay)
@@ -144,8 +143,7 @@ internal sealed partial class ShellNavigationProbe
             banner.ApplyDwell(HomeCarousel.MaxDwellSeconds);
             foreach (var width in new[] { 1280, 1100, 760, 600, 1100 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 var info = Get<StackPanel>(banner, "Info");
                 var synopsis = Get<Grid>(banner, "SynopsisRow");
                 var fade = Get<Border>(banner, "Fade");
@@ -196,8 +194,7 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"home-banner-extension-{width}-screen.png");
             }
             await CheckBannerBlurScaleAsync(banner, home, readings);
-            ResizeProbeClient(1100, 760);
-            await LayoutAsync(home);
+            await LayoutAtClientSizeAsync(home, 1100, 760);
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
             Call(home, "UpdateLibraryOverlay");
             await UntilAsync(() => home.ViewModel.LibraryOnBanner && overlay.Visibility == Visibility.Visible);
@@ -297,8 +294,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 Require(Math.Abs(transform.ScaleX - 1) < 1e-6 && Math.Abs(transform.ScaleY - 1) < 1e-6,
                     "图片不得自动缩放");
                 Require(ReferenceEquals(banner.FrontPicture, picture), "窗口变宽时重新加载或拆开模糊图");

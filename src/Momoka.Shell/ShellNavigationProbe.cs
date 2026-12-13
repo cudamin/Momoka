@@ -597,6 +597,18 @@ internal sealed partial class ShellNavigationProbe
         finally { scroll.ViewChanged -= OnChanged; }
     }
 
+    private Task LayoutAtClientSizeAsync(FrameworkElement element, int widthDip, int heightDip)
+    {
+        ResizeProbeClient(widthDip, heightDip);
+        return LayoutAsync(element);
+    }
+
+    private Task LayoutAtWindowSizeAsync(FrameworkElement element, int widthPixels, int heightPixels)
+    {
+        ResizeInspect(widthPixels, heightPixels);
+        return LayoutAsync(element);
+    }
+
     private void ResizeProbeClient(int width, int height)
     {
         var scale = _root.XamlRoot.RasterizationScale;

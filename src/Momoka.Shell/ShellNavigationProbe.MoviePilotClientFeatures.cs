@@ -40,8 +40,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             page.WatchMoviePilot(service);
             page.SelectedCategory = "MoviePilot";
-            ResizeInspect(1050, 850);
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, 1050, 850);
             var row = Get<SettingMoviePilotRow>(page.ViewModel, "_moviePilotRow");
             void Submit()
             {
@@ -55,8 +54,7 @@ internal sealed partial class ShellNavigationProbe
             var code = Descendants(page).OfType<PasswordBox>().Single(item => item.Name == "MoviePilotOneTimeCode");
             foreach (var width in new[] { 1050, 760 })
             {
-                ResizeInspect(width, 850);
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 850);
                 await SaveProbeScreenAsync($"mp-two-factor-{width}.png");
             }
             code.Password = "012345";
@@ -147,8 +145,7 @@ internal sealed partial class ShellNavigationProbe
         MenuFlyout? menu = null;
         try
         {
-            ResizeInspect(1050, 850);
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, 1050, 850);
             await (Task)Call(shell, "EnterShellAsync")!;
             var card = new CardItem(movie, fixture.Images, 170);
             var page = await InvokeDetailSubtitleMenuAsync(movie);

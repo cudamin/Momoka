@@ -45,8 +45,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             HomeMotion.ApplyPreference(false);
-            ResizeProbeClient(1280, 900);
-            await LayoutAsync(shell);
+            await LayoutAtClientSizeAsync(shell, 1280, 900);
             await (Task)Call(shell, "EnterShellAsync")!;
             await UntilAsync(() => shell.ActiveContentReady);
             var home = (HomePage)shell.Pages.Content;

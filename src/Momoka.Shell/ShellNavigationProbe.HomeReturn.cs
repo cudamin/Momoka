@@ -58,8 +58,7 @@ internal sealed partial class ShellNavigationProbe
                 var scroller = Get<ScrollView>(home, "Scroller");
                 var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
                 var line = ((ValueTuple<double, bool>)Call(home, "MeasureCoversLine")!).Item1;
-                ResizeProbeClient(width, (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight));
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight));
                 fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.Auto;
                 Call(home, "UpdateLibraryOverlay");
                 Require(!home.ViewModel.LibraryOnBanner && scroller.ActualHeight > line,

@@ -91,8 +91,7 @@ internal sealed partial class ShellNavigationProbe
                 "主页继续观看没有保留两个账号的相同媒体 ID");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 1000);
                 await Task.WhenAll(home.ViewModel.LibraryShelf!.Cards.Select(card => card.EnsurePosterAsync()));
                 AssertAggregateLabels(home, first, second);
                 await SaveProbeScreenAsync($"aggregate-home-{width}-screen.png");
@@ -174,8 +173,7 @@ internal sealed partial class ShellNavigationProbe
                 "自动搜索没有保留两个来源相同 ID 的结果");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(search);
+                await LayoutAtClientSizeAsync(search, width, 900);
                 AssertAggregateLabels(search, first, second);
                 await SaveProbeScreenAsync($"aggregate-search-{width}-screen.png");
             }

@@ -25,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             page.Prepare();
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1280, 800);
             Require(vm.Address.Length == 0 && vm.SavedVisibility == Visibility.Collapsed,
                 "首次连接不应出现保存服务器入口");
 
@@ -206,8 +205,7 @@ internal sealed partial class ShellNavigationProbe
             // 999／1000 留着：旧版在这里切左右分栏，现在两边必须是同一套居中版式。
             foreach (var width in new[] { 1280, 1000, 999, 760, 600 })
             {
-                ResizeProbeClient(width, 720);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 720);
                 var middle = page.ActualWidth / 2;
                 var icon = mark.TransformToVisual(page).TransformPoint(new Point());
                 var text = wordmark.TransformToVisual(page).TransformPoint(new Point());
@@ -265,8 +263,7 @@ internal sealed partial class ShellNavigationProbe
             Require(ReferenceEquals(Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(page.XamlRoot), Get<PasswordBox>(page, "PasswordInput")),
                 "登录失败后焦点未回到密码框");
 
-            ResizeProbeClient(600, 560);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 600, 560);
             var scroll = Get<ScrollView>(page, "FormScroll");
             Require(scroll.ScrollableHeight > 0, "短窗口中的错误及账号表单没有滚动空间");
             await ScrollProbeAsync(scroll, 0);

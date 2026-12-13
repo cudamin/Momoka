@@ -69,8 +69,7 @@ internal sealed partial class ShellNavigationProbe
                     "最新货架没有使用当前版本路由");
                 foreach (var width in new[] { 1320, 760 })
                 {
-                    ResizeProbeClient(width, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 900);
                     var strip = Descendants(page).OfType<ShelfStrip>().Single(value => ReferenceEquals(value.ItemsSource, shelf.Cards));
                     await UntilAsync(() => Descendants(strip).OfType<PosterCard>().Count(card => card.Card is not null) == 2);
                     var cards = Descendants(strip).OfType<PosterCard>().Where(card => card.Card is not null).ToArray();

@@ -600,8 +600,7 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var theme in UiThemes.All)
                     {
                         ThemeHost.Apply(theme);
-                        ResizeProbeClient(1100, 900);
-                        await LayoutAsync(settingsPage);
+                        await LayoutAtClientSizeAsync(settingsPage, 1100, 900);
                         await WaitForSettingsSettledAsync(settingsPage);
                         var settingsCards = Descendants(settingsPage).OfType<ItemsControl>()
                             .Where(control => control.Name == "SettingsRowsList" && control.ActualWidth > 0)
