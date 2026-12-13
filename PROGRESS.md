@@ -1,3 +1,20 @@
+## 2026-12-13 技能裁剪 05：Emby、Jellyfin、飞牛影视与 Plex 协议技能
+
+- **用户令与范围。** 「执行05」；按 `.scratch/prune-momoka-skills/issues/05-prune-server-protocol-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-emby-api`、`momoka-jellyfin-api`、`momoka-fnnas-media-api`、`momoka-plex-api`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批提交只含四个技能文件、一个新增参考文件与 `tools/check-agent-docs.py`，没有带入他人改动。
+- **删字与保留。** 四个主文件把文件／类职责表、测试夹具覆盖流水账、历史批次编号和跨产品重复样板收回为边界结论与链接；端点表、鉴权头与重定向边界、错误翻译、版本快照与官方／实服证据、用户拍板（不在 URL 放令牌、不恢复网盘／GPU 转码、Plex 无真服证据）与未决项原样保留。Plex 的 multipart／EDL 实测证据移入新参考 `references/multipart.md`，主文件保留一句判断与链接；飞牛主文件补上此前缺失的 `references/endpoints.md` 索引。
+- **字节收益。** 文件数 14→15，四技能合计 **188,219 → 146,019 字节（−42,200，−22.4%）**；四个主文件 **91,871 → 47,741 字节（−44,130，−48.0%）**：
+
+  | 技能 | 精简前 | 精简后 | 差额 | 主文件前后 |
+  | --- | --- | --- | --- | --- |
+  | momoka-emby-api（4→4 文件） | 51,076 | 37,630 | −13,446（−26.3%） | 21,793 → 9,933 |
+  | momoka-jellyfin-api（3→3 文件） | 49,178 | 37,551 | −11,627（−23.6%） | 22,753 → 10,135 |
+  | momoka-fnnas-media-api（3→3 文件） | 45,093 | 34,803 | −10,290（−22.8%） | 23,710 → 13,494 |
+  | momoka-plex-api（4→5 文件） | 42,872 | 36,035 | −6,837（−15.9%） | 23,615 → 14,179 |
+
+- **新增守卫。** `tools/check-agent-docs.py` 新增 `check_reference_indexes`：每个技能的 `references/**/*.md` 必须从主文件链接，保证主文件是完整索引。先在真实缺链上失败——`momoka-fnnas-media-api/SKILL.md` 未索引 `references/endpoints.md`，检查退出 1；补链接后通过。`--self-test` 增加缺链反例与带锚点链接正例。
+- **检查。** 在临时干净工作树（`b04f6c4` + 本批补丁）跑：`py tools/check-docs.py` 205 文件、0 断链；`py tools/check-agent-docs.py --self-test` 通过；`py tools/check-agent-docs.py` 64 文件、0 问题（技能参考索引 31）；`tools/check-doc-commands.ps1` 205 文档、193 个代码块、0 问题；`tools/check-diff.ps1` 本批 13 文件通过；`git diff --check` 通过。当前共享树复跑：`check-docs` 220 文件、0 问题；`check-agent-docs` 68 文件、0 问题；`check-doc-commands` 220 文档、194 个代码块、0 问题；`check-diff` 36 个变更文件通过。
+- **提交。** `a4b89e7`（13 个文件，+300/−501）；未推送。
+
 ## 2026-12-13 技能裁剪 06：验证、发布、实跑取证与代码审查
 
 - **用户令与范围。** 「执行06」；按 `.scratch/prune-momoka-skills/issues/06-prune-workflow-and-verification-skills.md` 只做 no-prose Step 1–2，覆盖 `momoka-verification`、`momoka-release`、`momoka-runtime-proof`、`momoka-project-code-review`。基线 HEAD `b65b4a5`；同一工作树另有并行批次在改其他技能，本批代码提交只含下列 6 个文件，没有带入他人改动。
