@@ -73,8 +73,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(
             [new() { Key = HomeLayout.Libraries }, new() { Key = HomeLayout.Resume }], libraries.Items));
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 1000);
@@ -204,8 +203,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             foreach (var (host, reply) in late) reply.TrySetResult(AggregatePage(host, "迟到查询", 0));
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
     }

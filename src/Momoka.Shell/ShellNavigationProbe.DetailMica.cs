@@ -259,9 +259,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             fixture.Settings.Ui.EnableImmersive = savedAppearance;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             ThemeHost.Apply(savedTheme);

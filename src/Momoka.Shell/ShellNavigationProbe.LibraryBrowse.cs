@@ -98,8 +98,7 @@ internal sealed partial class ShellNavigationProbe
             movie.ImageTags["Primary"] = "fixture";
             return movie;
         }
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -983,8 +982,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
         var poster = await FixtureImageAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {

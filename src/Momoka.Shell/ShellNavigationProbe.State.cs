@@ -432,8 +432,7 @@ internal sealed partial class ShellNavigationProbe
             try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-open.txt"), readings); }
             finally
             {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
+                RemoveProbeFrame(frame);
                 ResizeInspect(1420, 980);
             }
         }
@@ -569,8 +568,7 @@ internal sealed partial class ShellNavigationProbe
             try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-layout.txt"), readings); }
             finally
             {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
+                RemoveProbeFrame(frame);
                 ResizeInspect(1420, 980);
             }
         }
@@ -751,8 +749,7 @@ internal sealed partial class ShellNavigationProbe
             try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-rhythm.txt"), readings); }
             finally
             {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
+                RemoveProbeFrame(frame);
                 ResizeInspect(1420, 980);
             }
         }

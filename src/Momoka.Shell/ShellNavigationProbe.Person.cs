@@ -146,8 +146,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(PersonPage), PersonRequest.For(fixture.Services, person));

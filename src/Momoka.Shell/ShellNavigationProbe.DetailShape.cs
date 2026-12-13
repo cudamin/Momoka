@@ -10,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var readings = new List<object>();
         try
         {

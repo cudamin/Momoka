@@ -27,9 +27,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = server.EmbyAsync;
             var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             MoviePilotMediaManagementDialog? dialog = null;
             try
             {
@@ -136,9 +134,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 dialog?.Hide();
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
 

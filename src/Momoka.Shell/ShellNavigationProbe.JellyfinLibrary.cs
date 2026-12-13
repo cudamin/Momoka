@@ -21,8 +21,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Transport.Reply = (request, _) => Task.FromResult(JellyfinResponse(request, poster));
         await fixture.SelectAsync(kind: MediaServerKind.Jellyfin);
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {

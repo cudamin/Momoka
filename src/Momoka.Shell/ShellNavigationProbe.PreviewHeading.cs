@@ -227,8 +227,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Actions.CaptureOpen = null;
             target?.StopPreviewHeadingMotion();
             if (source is not null) Call(source, "SuppressHoverDwell");
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             HomeMotion.ApplyPreference(savedMotion);
         }
 

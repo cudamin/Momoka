@@ -75,9 +75,7 @@ internal sealed partial class ShellNavigationProbe
         };
 
         var preference = HomeMotion.PreferenceEnabled;
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var sink = new BrowseTimingSink();
         string? firstRun = null;
         string? secondRun = null;
@@ -274,9 +272,7 @@ internal sealed partial class ShellNavigationProbe
             finally
             {
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
                 releaseFirst.TrySetResult(true);
                 foreach (var poster in posters) poster.Release.TrySetResult(true);
                 NavigationTiming.Stop();

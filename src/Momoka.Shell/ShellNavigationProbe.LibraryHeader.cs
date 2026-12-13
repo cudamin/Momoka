@@ -16,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Transport.Reply = (request, _) => Task.FromResult(kind == MediaServerKind.Jellyfin
                 ? JellyfinResponse(request, poster) : ResumeResponse(request));
             await fixture.SelectAsync(kind: kind);
-            var frame = new Frame();
-            _root.Children.Add(frame);
+            var frame = AddProbeFrame();
             try
             {
                 frame.Navigate(typeof(LibraryPage), LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.Resume));

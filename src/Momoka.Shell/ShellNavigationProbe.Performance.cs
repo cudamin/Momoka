@@ -144,8 +144,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var baseline = AvailabilitySubscriptions(service);
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var visits = new List<object>();
         try
         {

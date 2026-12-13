@@ -29,9 +29,7 @@ internal sealed partial class ShellNavigationProbe
                 if (path.EndsWith("/Items/mp-series", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Series)));
                 return Task.FromResult(FakeTransport.Standard(request));
             };
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             var frame = Get<Frame>(shell, "ContentFrame");
             frame.Content = new Page();
             var page = frame.Content;
@@ -79,9 +77,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 server.BeforeHistory = null;
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
     }

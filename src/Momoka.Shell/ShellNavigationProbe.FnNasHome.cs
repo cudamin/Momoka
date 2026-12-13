@@ -106,8 +106,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.CarouselSeconds = 60;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries.Items));
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 1000);

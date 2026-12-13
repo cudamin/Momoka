@@ -728,8 +728,7 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             aniBt.CancelDelays();
             foreach (var dialog in OpenDownloads()) dialog.Hide();
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
             _window?.Activate();
         }

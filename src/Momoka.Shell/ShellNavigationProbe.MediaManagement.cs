@@ -263,9 +263,7 @@ internal sealed partial class ShellNavigationProbe
             dialog?.Hide();
             menu?.Hide();
             Call(shell, "StopMoviePilotMonitoring");
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             _root.Children.Remove(layout);
         }
     }

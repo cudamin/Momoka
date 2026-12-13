@@ -431,8 +431,7 @@ internal sealed partial class ShellNavigationProbe
                                 }
                                 finally
                                 {
-                                    (episodeFrame.Content as IShellContent)?.Release();
-                                    _root.Children.Remove(episodeFrame);
+                                    RemoveProbeFrame(episodeFrame);
                                 }
                                 await LayoutAsync(detail);
                             }
@@ -633,8 +632,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             foreach (var item in fallback) item.Brush.AlwaysUseFallback = item.Previous;
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame); _root.Children.Remove(holder);
+            RemoveProbeFrame(frame); _root.Children.Remove(holder);
             HomeMotion.ApplyPreference(savedMotion); ThemeHost.Apply(savedTheme); _root.Background = savedBackground;
             _window.TopMost = windowTopMost;
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "acrylic-controls.txt"), reads);

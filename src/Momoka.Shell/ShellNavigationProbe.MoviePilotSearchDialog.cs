@@ -16,9 +16,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture(mpServer, animeServer);
         await fixture.SelectAsync();
         var service = await ConnectMoviePilotAsync(fixture);
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         MoviePilotDownloadDialog? child = null;
         var scale = _root.XamlRoot.RasterizationScale;
         try

@@ -37,8 +37,7 @@ internal sealed partial class ShellNavigationProbe
                 return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         HomePage? home = null;
         var originalTheme = ThemeHost.Current;
         var readings = new List<string>();

@@ -21,8 +21,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync("b.invalid", "b");
         Require(!source.IsCurrent && source.IsAvailable, "未建立非默认飞牛来源");
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(FnNasPreferencesPage), new FnNasPreferencesRequest(fixture.Services, source.Key));

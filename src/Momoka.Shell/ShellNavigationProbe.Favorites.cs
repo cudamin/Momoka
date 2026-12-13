@@ -228,9 +228,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
     }
@@ -308,8 +306,7 @@ internal sealed partial class ShellNavigationProbe
             }
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -407,8 +404,7 @@ internal sealed partial class ShellNavigationProbe
             }
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {

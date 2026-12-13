@@ -70,8 +70,7 @@ internal sealed partial class ShellNavigationProbe
         };
         await fixture.SelectAsync(host: "fn.invalid", kind: MediaServerKind.FnNas);
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             var request = new LibraryRequest
@@ -126,8 +125,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
     }

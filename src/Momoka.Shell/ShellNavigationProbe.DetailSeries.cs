@@ -127,8 +127,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             // ① 只有一季：季卡整块收起，其他信息卡接在集列表正下方。
-            var frame = new Frame();
-            _root.Children.Add(frame);
+            var frame = AddProbeFrame();
             try
             {
                 frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, single));
@@ -214,14 +213,12 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
+                RemoveProbeFrame(frame);
             }
 
             // ② 多季：季卡带照旧，顺序是 单集 → 其他信息 → 全部剧季；集列表牌子右端那颗季选择栏已经删了。
             ResizeProbeClient(1280, 900);
-            var second = new Frame();
-            _root.Children.Add(second);
+            var second = AddProbeFrame();
             try
             {
                 second.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, multi));
@@ -359,14 +356,12 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (second.Content as IShellContent)?.Release();
-                _root.Children.Remove(second);
+                RemoveProbeFrame(second);
             }
 
             // ③ 特别篇：重复的单集排已经移除，第 0 季封面、主集列表和导航仍保留。
             ResizeProbeClient(1280, 900);
-            var specialsFrame = new Frame();
-            _root.Children.Add(specialsFrame);
+            var specialsFrame = AddProbeFrame();
             try
             {
                 specialsFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, special));
@@ -421,14 +416,12 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (specialsFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialsFrame);
+                RemoveProbeFrame(specialsFrame);
             }
 
             // ③b 集页同样不再画额外特别篇排，保留 S00 季卡并检查宽窄顺序。
             ResizeProbeClient(1280, 900);
-            var specialEpisodeFrame = new Frame();
-            _root.Children.Add(specialEpisodeFrame);
+            var specialEpisodeFrame = AddProbeFrame();
             try
             {
                 var specialEpisode = specialEpisodes["sp-s1"][0];
@@ -471,13 +464,11 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (specialEpisodeFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialEpisodeFrame);
+                RemoveProbeFrame(specialEpisodeFrame);
             }
 
             // 移除重复区域以后，真正打开 S00 季页，确认特别篇内容仍可从季入口访问。
-            var specialSeasonFrame = new Frame();
-            _root.Children.Add(specialSeasonFrame);
+            var specialSeasonFrame = AddProbeFrame();
             try
             {
                 specialSeasonFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, specialSeasons[0]));
@@ -493,16 +484,14 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (specialSeasonFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialSeasonFrame);
+                RemoveProbeFrame(specialSeasonFrame);
             }
 
             // ④ 季页：2026-11-02 用户令「把季页面的剧名和季度的字体大小还有位置互换」「给季页面补上图三哪些」
             // 「季页面不要媒体信息」。头一行是剧名（点得回剧页面）、第二行是季名、第三行是这部剧的类型；评分和
             // 事实那一行也说这部剧；媒体信息表和整块「其他信息」卡都不出现。
             ResizeProbeClient(1280, 900);
-            var third = new Frame();
-            _root.Children.Add(third);
+            var third = AddProbeFrame();
             try
             {
                 // 季页的播放落点也要补取一趟；下面的计数只看这一页自己多出来的那一次。
@@ -576,16 +565,14 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (third.Content as IShellContent)?.Release();
-                _root.Children.Remove(third);
+                RemoveProbeFrame(third);
             }
 
             // ④ 集页：2026-11-02 用户令「集页面也加上全部剧季卡片」。两季那部剧的一集（第一季第一集，和运输层
             // 回包是同一份夹具）该有那张卡：两张季卡、看得见、在「其他信息」下面；同一天删掉的那格季选择栏在
             // 这一页上也不该找得到。
             ResizeProbeClient(1280, 900);
-            var fourth = new Frame();
-            _root.Children.Add(fourth);
+            var fourth = AddProbeFrame();
             try
             {
                 var episode = multiEpisodes[multiSeasons[0].Id][0];
@@ -658,8 +645,7 @@ internal sealed partial class ShellNavigationProbe
             }
             finally
             {
-                (fourth.Content as IShellContent)?.Release();
-                _root.Children.Remove(fourth);
+                RemoveProbeFrame(fourth);
             }
 
             Require(fixture.Actions.Plays == 0, "布局检查意外请求播放");

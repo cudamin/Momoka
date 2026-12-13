@@ -98,8 +98,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.SeriesCards = [.. DetailLayout.Plan(EmbyItemType.Series, null)];
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var reads = new List<string>();
         try
         {
@@ -246,8 +245,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ShellPrefs.ApplyAppearance(new());
             ShellPrefs.ApplyDetailLayout(new());
             ThemeHost.Apply(savedTheme);

@@ -24,9 +24,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.AggregateMode = false;
         fixture.Session.ApplyAggregateMode();
         await VerifyServersPageVisibilityAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var menu = Get<Flyout>(shell, "AccountMenu");
         var topMost = _window!.TopMost;
         _window.TopMost = true;
@@ -334,8 +332,7 @@ internal sealed partial class ShellNavigationProbe
 
         async Task VerifyServersPageVisibilityAsync()
         {
-            var host = new Frame();
-            _root.Children.Add(host);
+            var host = AddProbeFrame();
             var originalServers = fixture.Settings.Servers.ToArray();
             ServersPage? page = null;
             try

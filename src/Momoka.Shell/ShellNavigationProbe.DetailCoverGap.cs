@@ -201,9 +201,7 @@ internal sealed partial class ShellNavigationProbe
             try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-cover-gap.txt"), readings); }
             finally
             {
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
     }

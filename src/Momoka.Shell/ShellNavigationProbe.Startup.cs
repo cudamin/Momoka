@@ -119,9 +119,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(motion);
             Call(shell, "StopMoviePilotMonitoring");
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ThemeHost.Apply(savedTheme);
             ResizeInspect(1420, 980);
         }

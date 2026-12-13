@@ -1046,8 +1046,7 @@ internal sealed partial class ShellNavigationProbe
         var played = new List<EmbyItem>();
         IReadOnlyList<EmbyItem>? siblings = null;
         fixture.Actions.CapturePlay = (item, episodes) => { played.Add(item); siblings = episodes; };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, season));
         try
         {
@@ -1073,7 +1072,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(fixture.Actions.Opened == opened, "播放图标同时触发行打开");
             }
         }
-        finally { (frame.Content as IShellContent)?.Release(); _root.Children.Remove(frame); ResizeInspect(1420, 980); }
+        finally { RemoveProbeFrame(frame); ResizeInspect(1420, 980); }
     }
 
     private static (AppSettings Settings, MoviePilotService Service) SubscriptionService(SubscriptionProbeServer server)

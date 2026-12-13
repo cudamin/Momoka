@@ -403,6 +403,35 @@ internal sealed partial class ShellNavigationProbe
         && _options.ProbeSections.Contains(ShellProbeSections.SearchPreview);
 
     private Fixture CreateFixture(HttpMessageHandler? moviePilot = null, HttpMessageHandler? aniBt = null) => new(Path.Combine(_options.Paths.Root, "fixtures", Guid.NewGuid().ToString("N")), moviePilot, aniBt);
+
+    private Frame AddProbeFrame()
+    {
+        var frame = new Frame();
+        _root.Children.Add(frame);
+        return frame;
+    }
+
+    private void RemoveProbeFrame(Frame frame)
+    {
+        (frame.Content as IShellContent)?.Release();
+        _root.Children.Remove(frame);
+    }
+
+    private ShellPage AddProbeShell(Fixture fixture)
+    {
+        var shell = new ShellPage();
+        shell.Attach(fixture.Services);
+        _root.Children.Add(shell);
+        return shell;
+    }
+
+    private void RemoveProbeShell(ShellPage shell)
+    {
+        Call(shell, "ReleaseContent");
+        shell.SignInRoot.Detach();
+        _root.Children.Remove(shell);
+    }
+
     private static TaskCompletionSource<T> Pending<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 

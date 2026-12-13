@@ -265,9 +265,7 @@ internal sealed partial class ShellNavigationProbe
             Call(poster, "ClosePreview", true);
             poster.Card?.AbandonPoster();
             shellRoot.Children.Remove(scroll);
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ThemeHost.Apply(originalTheme);
             HomeMotion.ApplyPreference(originalMotion);
             ResizeInspect(1420, 980);

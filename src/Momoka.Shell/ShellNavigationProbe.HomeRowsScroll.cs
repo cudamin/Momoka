@@ -69,8 +69,7 @@ internal sealed partial class ShellNavigationProbe
         var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         Require(libraries.Items.Count == 15, "夹具没有交出三个账号各五个库");
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 800);
@@ -100,8 +99,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
     }

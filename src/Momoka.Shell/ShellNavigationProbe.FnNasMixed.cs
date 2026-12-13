@@ -84,8 +84,7 @@ internal sealed partial class ShellNavigationProbe
         Require(library.Name == "混合影片" && library.CollectionType == "movies",
             $"飞牛 Movie 分类没有按实服映射：{library.Name} / {library.CollectionType}");
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);

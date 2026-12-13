@@ -26,8 +26,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(Json(new ItemsResult { Items = [], TotalRecordCount = 0 }));
         };
         var scope = fixture.Session.Capture();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var samples = new List<object>();
         var recycling = new List<object>();
         ItemsRepeater? tracedRepeater = null;

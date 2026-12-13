@@ -18,9 +18,7 @@ internal sealed partial class ShellNavigationProbe
         var original = fixture.Session.Capture();
         var offline = new AccountProfile { Username = "待登录的另一个账号", UserId = "offline-user" };
         server.Accounts.Add(offline);
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -89,9 +87,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
@@ -133,9 +129,7 @@ internal sealed partial class ShellNavigationProbe
         var secondAccount = new AccountProfile { Username = "账号乙", UserId = "账号乙" };
         server.Accounts.Add(secondAccount);
         Require(fixture.Session.Sources.Count == 1, "未登录的保存账号被算成在线来源");
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             ResizeProbeClient(1280, 1000);
@@ -192,9 +186,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Session.Dispose();
             await SettleAsync();
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
 
@@ -374,9 +366,7 @@ internal sealed partial class ShellNavigationProbe
                     Type = EmbyItemType.CollectionFolder, CollectionType = "movies" } }
                 }));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -391,9 +381,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             shell.Favorites.Dispose();
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 }

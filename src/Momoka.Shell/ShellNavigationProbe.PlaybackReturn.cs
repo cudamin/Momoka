@@ -54,9 +54,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
         fixture.Session.TakeRestoredViews();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await (Task)Call(shell, "EnterShellAsync")!;
@@ -157,9 +155,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             pending?.TrySetResult(Json(new { Items = items }));
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
     }

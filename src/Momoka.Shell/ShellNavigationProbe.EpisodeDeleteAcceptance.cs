@@ -20,9 +20,7 @@ internal sealed partial class ShellNavigationProbe
             var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = server.MediaAsync;
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             var frame = Get<Frame>(shell, "ContentFrame");
             var scope = fixture.Session.Capture();
             var item = scope.Bind(server.Current());
@@ -117,9 +115,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 dialog?.Hide();
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
                 ResizeInspect(1420, 980);
             }
         }

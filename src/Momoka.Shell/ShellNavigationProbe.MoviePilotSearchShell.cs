@@ -25,9 +25,7 @@ internal sealed partial class ShellNavigationProbe
         var service = await ConnectMoviePilotAsync(fixture);
         var scale = _root.XamlRoot.RasterizationScale;
 
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         // 弹层已经搬进主窗（2026-12-04），所以这里不再另起一扇窗、也不再动主窗的置顶：
         // 拍屏那一趟 SaveProbeScreenAsync 自己会把窗口提到最前。
         var hostSize = new Windows.Graphics.SizeInt32(

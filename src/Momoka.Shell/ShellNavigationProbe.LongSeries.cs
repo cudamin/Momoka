@@ -73,8 +73,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var evidence = new List<object>();
         var timingPath = Path.Combine(_options.Paths.LogDirectory, "performance-long-series-timing.ndjson");
         using var sink = new NavigationTimingFileSink(timingPath);

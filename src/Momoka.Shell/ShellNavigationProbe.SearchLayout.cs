@@ -59,8 +59,7 @@ internal sealed partial class ShellNavigationProbe
             : Query(request, "SearchTerm") is not null
                 ? Json(new { Items = results, TotalRecordCount = results.Length })
                 : FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
@@ -264,8 +263,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
 
@@ -406,8 +404,7 @@ internal sealed partial class ShellNavigationProbe
                 TotalRecordCount = 2
             }))
             : Task.FromResult(FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
@@ -536,8 +533,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
         }
     }
 

@@ -70,8 +70,7 @@ internal sealed partial class ShellNavigationProbe
         var service = fixture.Services.GetRequiredService<FnNasLibraryRemovalService>();
         fixture.Actions.FnNasRemove = (scope, item, versions, mediaGuid, token) => service.RemoveAsync(scope, item, versions, mediaGuid, token);
         fixture.Actions.MenuPermissions = _ => new(IsAdministrator: true, CanDeleteContent: true);
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);

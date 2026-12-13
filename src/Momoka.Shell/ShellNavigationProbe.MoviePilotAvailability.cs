@@ -33,8 +33,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.LastConnected = DateTimeOffset.Now;
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
@@ -87,8 +86,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
         }
     }
 
@@ -247,9 +245,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync();
         var service = await ConnectMoviePilotAsync(fixture);
         var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await (Task)Call(shell, "EnterShellAsync")!;
@@ -305,9 +301,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var dialog in OpenDialogs()) dialog.Hide();
             fixture.Settings.MoviePilot.Enabled = false;
             Call(shell, "StopMoviePilotMonitoring");
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
 
         async Task WaitAsync(string stage, Func<bool> ready)

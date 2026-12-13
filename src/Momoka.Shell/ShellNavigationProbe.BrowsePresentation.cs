@@ -103,9 +103,7 @@ internal sealed partial class ShellNavigationProbe
                 if (path.EndsWith("/Items", StringComparison.Ordinal)) return Json(new ItemsResult { Items = [libraryFilm], TotalRecordCount = 1 });
                 return FakeTransport.Standard(request);
             };
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             var observations = new List<object>();
             var observedAtLoaded = "Home Loaded尚未发生";
             var completed = false;
@@ -319,9 +317,7 @@ internal sealed partial class ShellNavigationProbe
                 finally
                 {
                     foreach (var release in holds) release.TrySetResult(true);
-                    Call(shell, "ReleaseContent");
-                    shell.SignInRoot.Detach();
-                    _root.Children.Remove(shell);
+                    RemoveProbeShell(shell);
                     NavigationTiming.Stop();
                     HomeMotion.ApplyPreference(entrance);
                 }

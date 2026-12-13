@@ -18,9 +18,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Ui.EnableImmersive = true;
         await fixture.SelectAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -81,9 +79,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
@@ -91,9 +87,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var reply = Pending<bool>();
         var entered = Pending<bool>();
         async Task<HttpResponseMessage> LateLibraryAsync()
@@ -131,9 +125,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             reply.TrySetResult(true);
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
@@ -142,9 +134,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
         var original = fixture.Session.Capture();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var reply = Pending<HttpResponseMessage>();
         var entered = Pending<bool>();
         ServerProfile Server(string host)
@@ -187,9 +177,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             reply.TrySetResult(Items(0, 0));
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 
@@ -207,9 +195,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(requests == 1 ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
                 : Json(new { Items = new[] { new EmbyItem { Id = "retried", Name = "重试恢复的库", Type = EmbyItemType.CollectionFolder, CollectionType = "movies" } } }));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await LayoutAsync(shell);
@@ -222,9 +208,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
         }
     }
 

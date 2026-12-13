@@ -27,8 +27,7 @@ internal sealed partial class ShellNavigationProbe
             var offset = int.Parse(Query(message, "StartIndex") ?? "0");
             return Task.FromResult(Json(new { Items = all.Skip(offset).Take(20).ToArray(), TotalRecordCount = all.Length }));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         var old = Task.CompletedTask;
         try
@@ -81,10 +80,11 @@ internal sealed partial class ShellNavigationProbe
         {
             stale.TrySetResult(Items(0, 0));
             await old;
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
+        Require(page is not null && Get<bool>(page, "_released") && !_root.Children.Contains(frame),
+            "搜索返回后没有释放当前页或移除本次导航框架");
     }
 
     /// <summary>
@@ -96,8 +96,7 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         await fixture.SelectAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1100, 760);
@@ -121,8 +120,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
     }
@@ -154,9 +152,7 @@ internal sealed partial class ShellNavigationProbe
                 { Id = "foundation-latest-" + (Query(message, "ParentId") ?? "none") + "-" + index, Name = "最近添加 " + index, Type = EmbyItemType.Movie }).ToArray()));
             return Task.FromResult(FakeTransport.Standard(message));
         };
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         var entering = Task.CompletedTask;
         try
         {
@@ -238,10 +234,11 @@ internal sealed partial class ShellNavigationProbe
         {
             views.TrySetResult(Json(new { Items = Array.Empty<EmbyItem>() }));
             await entering;
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeProbeClient(1420, 980);
         }
+        Require(!_root.Children.Contains(shell) && shell.Pages.Content is null
+            && shell.Pages.BackStack.Count == 0 && shell.Pages.ForwardStack.Count == 0,
+            "主页返回后仍挂着旧外壳、内容或导航记录");
     }
 }

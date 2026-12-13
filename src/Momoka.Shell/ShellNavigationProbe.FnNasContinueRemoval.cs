@@ -47,8 +47,7 @@ internal sealed partial class ShellNavigationProbe
         var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         fixture.Settings.Ui.ShowHomeBanner = false;
         fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries.Items));
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);

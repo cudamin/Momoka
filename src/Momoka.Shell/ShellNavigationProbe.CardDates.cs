@@ -28,8 +28,7 @@ internal sealed partial class ShellNavigationProbe
                 : Query(request, "ParentId") == "series-library"
                     ? Json(new { Items = rows, TotalRecordCount = rows.Length })
                     : FakeTransport.Standard(request));
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             ResizeProbeClient(1280, 900);
@@ -67,8 +66,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeInspect(1420, 980);
         }
     }

@@ -17,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync("discovery-filters.invalid", kind: MediaServerKind.Plex);
         fixture.Settings.AggregateMode = false;
         var scope = fixture.Session.Capture();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         var evidence = new List<object>();
         try

@@ -21,8 +21,7 @@ internal sealed partial class ShellNavigationProbe
             if (request.RequestUri.AbsolutePath.EndsWith("/Shows/Upcoming", StringComparison.Ordinal)) return waiting.Task;
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
