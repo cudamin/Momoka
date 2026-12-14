@@ -70,12 +70,7 @@
 
         <!-- 封面、文字与时长的边线对应下方表头。收放列时不替换模板或封面。 -->
         <DataTemplate x:Key="MusicTrackTemplate" x:DataType="local:CardItem">
-            <Grid ColumnSpacing="16" Padding="12,0" MinHeight="64">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="44" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="64" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="16" Padding="12,0" MinHeight="64" ColumnDefinitions="44,*,64">
                 <Border Grid.ColumnSpan="3" Margin="-12,2" Background="{ThemeResource EgAccentSoftBrush}"
                     CornerRadius="{StaticResource EgListRowCornerRadius}"
                     Visibility="{x:Bind PlayingVisibility, Mode=OneWay}" />
@@ -94,12 +89,7 @@
                     </Grid>
                 </Border>
 
-                <Grid Grid.Column="1" SizeChanged="OnTrackColumnsSizeChanged">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="3*" />
-                        <ColumnDefinition Width="2*" />
-                        <ColumnDefinition Width="2*" />
-                    </Grid.ColumnDefinitions>
+                <Grid Grid.Column="1" SizeChanged="OnTrackColumnsSizeChanged" ColumnDefinitions="3*,2*,2*">
                     <StackPanel VerticalAlignment="Center" Spacing="2" Margin="0,0,8,0">
                         <TextBlock Style="{StaticResource EgSubheadStyle}" MaxLines="1"
                             Text="{x:Bind Title, Mode=OneWay}" TextTrimming="CharacterEllipsis"
@@ -128,11 +118,7 @@
         <!-- 封面墙的一格：方封面加两行字。专辑第二行是艺术家；艺术家与歌单没有稳定可说的话，那一行收起。 -->
         <DataTemplate x:Key="MusicTileTemplate" x:DataType="local:CardItem">
             <ItemContainer CornerRadius="{StaticResource EgPosterCornerRadius}" Width="{x:Bind CardWidth, Mode=OneWay}">
-                <Grid RowSpacing="10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <Grid RowSpacing="10" RowDefinitions="Auto,Auto">
                     <Border Height="{x:Bind CardWidth, Mode=OneWay}" Style="{StaticResource EgFrameStyle}">
                         <Grid>
                             <FontIcon
@@ -167,27 +153,11 @@
         </ResourceDictionary>
     </Page.Resources>
 
-    <Grid x:Name="Root" Padding="{StaticResource EgPageMargin}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="Root" Padding="{StaticResource EgPageMargin}" RowDefinitions="Auto,Auto,Auto,Auto,*">
 
         <!-- 标题与读数紧邻，保留星号列供长库名截断。 -->
-        <Grid ColumnSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid ColumnSpacing="12" HorizontalAlignment="Left">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="16" ColumnDefinitions="*,Auto">
+            <Grid ColumnSpacing="12" HorizontalAlignment="Left" ColumnDefinitions="Auto,*,Auto">
                 <Border Width="44" Height="44" Background="{ThemeResource EgAccentSoftBrush}" CornerRadius="{StaticResource EgPickerCornerRadius}">
                     <Path Data="M0,9h3v8H0z M6,4h3v18H6z M12,0h3v26h-3z M18,6h3v14h-3z M24,10h3v6h-3z"
                         Fill="{ThemeResource EgAccentBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" />
@@ -297,28 +267,15 @@
 
         <Grid Grid.Row="4" Margin="0,8,-32,0">
             <!-- 曲目表。列头固定在表头上方，不跟着列表滚：滚到第 300 首时仍然读得到「曲目／时长」。 -->
-            <Grid x:Name="TrackView" Visibility="{x:Bind ViewModel.TrackViewVisibility, Mode=OneWay}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
+            <Grid x:Name="TrackView" Visibility="{x:Bind ViewModel.TrackViewVisibility, Mode=OneWay}" RowDefinitions="Auto,*">
                 <Grid
                     x:Name="TrackHeader"
                     MinHeight="36"
                     Padding="12,0,32,0"
                     ColumnSpacing="16"
-                    Visibility="{x:Bind ViewModel.ColumnHeaderVisibility, Mode=OneWay}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="44" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="64" />
-                    </Grid.ColumnDefinitions>
-                    <Grid Grid.Column="1" SizeChanged="OnTrackColumnsSizeChanged">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="3*" />
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="2*" />
-                        </Grid.ColumnDefinitions>
+                    Visibility="{x:Bind ViewModel.ColumnHeaderVisibility, Mode=OneWay}"
+                    ColumnDefinitions="44,*,64">
+                    <Grid Grid.Column="1" SizeChanged="OnTrackColumnsSizeChanged" ColumnDefinitions="3*,2*,2*">
                         <TextBlock x:Uid="MusicLibraryPage_Localization1" Text="曲目" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
                         <TextBlock x:Uid="MusicLibraryPage_ArtistHeader" x:Name="ArtistHeader" Grid.Column="1" Text="艺术家" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
                         <TextBlock x:Uid="MusicLibraryPage_AlbumHeader" x:Name="AlbumHeader" Grid.Column="2" Text="专辑" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" />
@@ -358,11 +315,8 @@
 
             <!-- 封面墙的分页入口归墙区域所有，不能藏在曲目表的 Footer 中。
                  列表占剩余高度，分页单独占 Auto 行；键盘和短窗都不用先滚完 80 张才能请求下一页。 -->
-            <Grid x:Name="WallHost" Margin="0,12,0,0" Visibility="{x:Bind ViewModel.WallVisibility, Mode=OneWay}">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid x:Name="WallHost" Margin="0,12,0,0" Visibility="{x:Bind ViewModel.WallVisibility, Mode=OneWay}"
+                RowDefinitions="*,Auto">
                 <Grid x:Name="WallScroll">
                     <ItemsView
                         x:Name="MusicWall"

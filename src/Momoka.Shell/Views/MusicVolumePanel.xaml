@@ -2,12 +2,7 @@
 <UserControl x:Class="Momoka.Shell.Views.MusicVolumePanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <Grid Width="232" ColumnSpacing="8">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
+    <Grid Width="232" ColumnSpacing="8" ColumnDefinitions="Auto,*,Auto">
         <Button x:Name="MuteButton" Style="{StaticResource EgIconButtonStyle}" Click="OnMute"
             AutomationProperties.Name="{x:Bind ViewModel.MuteLabel, Mode=OneWay}"
             ToolTipService.ToolTip="{x:Bind ViewModel.MuteLabel, Mode=OneWay}">
