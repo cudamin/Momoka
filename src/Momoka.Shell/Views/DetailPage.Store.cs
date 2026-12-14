@@ -28,11 +28,11 @@ public sealed partial class DetailPage
     private void PaintStoreBackdrop()
     {
         PlaceStoreComponents();
-        Overview.MaxWidth = ViewModel.StoreMode ? Math.Min(520, ViewModel.StoreHeroWidth) : (double)Application.Current.Resources["EgProseWidth"];
         StoreBackdrop.Visibility = _actionAccessibility.HighContrast
             ? Visibility.Collapsed : ViewModel.StoreBackdropVisibility;
         // 环境底跟剧照背景同进同退：缺图、高对比度、退出商店模式都不单独留一块色。
         StoreAmbient.Visibility = StoreBackdrop.Visibility;
+        UpdateOverviewWidth();
         // 左上角那道淡墨也一样：压在装饰背景上，背景不在时它没有东西可压。
         StoreShade.Visibility = StoreBackdrop.Visibility;
         // 2026-11-27 用户令「把详情页背景图左侧改成深色的，浅色主题时候保持浅色」：横向那道按主题取 ——
@@ -69,6 +69,14 @@ public sealed partial class DetailPage
             _storeTint.Resolve(ViewModel.BackdropPixels, ViewModel.HeroImage is not null, ThemeHost.Current.Colors.Window, ThemeHost.Current.IsDark),
             ThemeHost.ToColor(ThemeHost.Current.Colors.Window));
         UpdateStoreTrailer();
+    }
+
+    private void UpdateOverviewWidth()
+    {
+        var width = ViewModel.StoreMode
+            ? Math.Min(ViewModel.StoreHeroWidth, StoreBackdropStyle.OverviewWidth(Overview, StoreAmbient))
+            : (double)Application.Current.Resources["EgProseWidth"];
+        if (Overview.MaxWidth != width) Overview.MaxWidth = width;
     }
 
     public static Visibility OverviewTipVisibility(bool store, bool trimmed) =>
@@ -443,6 +451,7 @@ public sealed partial class DetailPage
     {
         if (!ViewModel.StoreMode) return;
 
+        UpdateOverviewWidth();
         SyncStoreActionWidth();
         ViewModel.StoreDetailsRoom = StoreHeroDetails.ActualHeight + StoreHeroDetails.Margin.Top;
     }

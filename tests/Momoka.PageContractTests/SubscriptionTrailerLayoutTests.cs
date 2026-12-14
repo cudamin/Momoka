@@ -34,7 +34,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Contains("await SettleSubscriptionShelfAsync(\"窄窗目标\")", probe);
             Assert.Contains("finalPosition.X >= -1 && finalPosition.X + target.ActualWidth <= scroller.ViewportWidth + 1", probe);
         });
-        Test("MP 剧情说明布局：无卡片外框，在 520 宽内换行并按详情模式折叠", () =>
+        Test("MP 剧情说明布局：无卡片外框，初始限宽 520，随图底调整并按详情模式折叠", () =>
         {
             var page = XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MoviePilotSubscriptionPage.xaml"));
             var overview = page.Descendants().Single(element => (string?)element.Attribute(X + "Name") == "HeroOverview");
@@ -48,6 +48,7 @@ internal static class SubscriptionTrailerLayoutTests
             Assert.Equal("{x:Bind MediaViewModel.Overview, Mode=OneWay}", (string?)text.Attribute("Text"));
             Assert.Equal("Wrap", (string?)text.Attribute("TextWrapping"));
             Assert.Equal("520", (string?)text.Attribute("MaxWidth"));
+            Assert.Contains("StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient)", Source("Views/MoviePilotSubscriptionPage.Store.cs"));
             Assert.Equal("Left", (string?)text.Attribute("HorizontalAlignment"));
             Assert.Null(text.Attribute("Width"));
             Assert.Null(text.Attribute("Height"));

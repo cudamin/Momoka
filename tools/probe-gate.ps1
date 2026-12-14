@@ -24,7 +24,7 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
-    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'person',
+    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'detail-layout', 'person',
     'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
     'music', 'music-controls', 'music-layout', 'motion', 'micro-motion', 'fnnas-subtitles'
@@ -560,13 +560,17 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
 
-    foreach ($controls in @('library-controls','music-controls','micro-motion')) {
+    foreach ($controls in @('library-controls','music-controls','micro-motion','detail-layout')) {
         $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
         [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
             "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
         $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
         $null = Invoke-ProbeCase $controls @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$controls) 0
-        $otherScope = if ($controls -eq 'micro-motion') { 'motion' } else { $controls -replace '-controls$','' }
+        $otherScope = switch ($controls) {
+            'micro-motion' { 'motion' }
+            'detail-layout' { 'detail-cards' }
+            default { $controls -replace '-controls$','' }
+        }
         $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$otherScope) 2
     }
 

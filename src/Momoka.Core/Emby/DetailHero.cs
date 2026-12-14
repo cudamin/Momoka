@@ -304,6 +304,10 @@ public static class DetailHero
     public static double StoreBackdropHeight(double width, double heroHeight) => width is > 0 and < StoreWideFloor
         ? Math.Max(420, double.IsFinite(heroHeight) ? heroHeight : 0) : StorePictureHeight(width, 9d / 16);
 
+    /// <summary>剧照底部已渐隐，首行中线到达图底就可以利用右侧空间。尚未排版或无图时保留原宽。</summary>
+    internal static bool OverviewBelowBackdrop(double top, double lineHeight, double pictureBottom) =>
+        top > 0 && lineHeight > 0 && pictureBottom > 0 && top + lineHeight / 2 >= pictureBottom;
+
     /// <summary>
     /// 商店宽版式右上角这一次摆不摆剧照（2026-11-17 用户令「商店模式新增去掉背景图、渐变，右上角改为显示
     /// 艺术图的功能。做个选择框，选择背景图/预告 或者 艺术图」）。

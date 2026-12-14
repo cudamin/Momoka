@@ -30,6 +30,10 @@ internal sealed partial class ShellNavigationProbe
             var backdrop = await StoreBackdropFixtureAsync(ambient: true);
             var series = Series();
             series.Name = "商店详情";
+            series.ImageTags["Logo"] = "store-logo";
+            series.CommunityRating = 7.7f;
+            series.ProductionYear = 2024;
+            series.RunTimeTicks = TimeSpan.FromMinutes(23).Ticks;
             series.Overview = "首字完整。" + string.Concat(Enumerable.Repeat(ResponsiveOverview, 8));
             series.People = [new() { Id = "store-director", Name = "离线导演", Type = "Director" }];
             series.ImageTags["Primary"] = "store-poster";
@@ -66,7 +70,7 @@ internal sealed partial class ShellNavigationProbe
             var canvas = Get<Grid>(page, "StoreScrollContent");
             var scroll = Get<ScrollView>(page, "Body");
             var overview = Get<TextBlock>(page, "Overview");
-            foreach (var width in new[] { 1240, 760, 360, 1240 })
+            foreach (var width in new[] { 1240, 1088, 1024, 760, 360, 1240 })
             {
                 await ResizeResponsiveAsync(page, width, 900);
                 await ScrollProbeAsync(scroll, 0);
@@ -146,6 +150,7 @@ internal sealed partial class ShellNavigationProbe
                     firstCard = Bounds(firstCard, canvas),
                     cover = Bounds(cover, canvas),
                     details = Bounds(details, canvas),
+                    overview = Bounds(overview, canvas),
                     lines = overview.MaxLines,
                     overview.IsTextTrimmed,
                     pictureMask,
@@ -156,6 +161,7 @@ internal sealed partial class ShellNavigationProbe
                     localPlayback = false
                 });
                 StoreDetailProbeEvidence.RequireGlyph(glyph);
+                RequireOverviewWidth(overview, canvas, pictureBox, width == 1024);
                 if (width == 1240) await StoreTrailerClearanceAsync(page, canvas, firstCard, reads);
             }
             fixture.Settings.Ui.EnableImmersive = true;
@@ -203,6 +209,63 @@ internal sealed partial class ShellNavigationProbe
                     () => HomeMotion.ApplyPreference(motion),
                     () => ThemeHost.Apply(savedTheme));
             }
+        }
+    }
+
+    private static void RequireOverviewWidth(TextBlock text, Grid canvas, Rect picture, bool mustExpand)
+    {
+        var box = Bounds(text, canvas);
+        var below = box.Top + text.LineHeight / 2 >= picture.Bottom;
+        var message = $"{text.Name} 页宽 {canvas.ActualWidth}，图底 {picture.Bottom}，剧情顶 {box.Top}，实际宽 {box.Width}";
+        Require(picture.Height > 0 && box.Width > 0 && text.MaxLines == 2 && text.IsTextTrimmed, message);
+        Require(!mustExpand || below, "夹具没有覆盖图下布局：" + message);
+        Require(below ? box.Width > 520 && box.Width <= 760 : box.Width <= 520, message);
+        Require(box.Right <= canvas.ActualWidth - box.Left + 1, "剧情超出正文右沿：" + message);
+    }
+
+    private async Task SubscriptionOverviewWidthAsync()
+    {
+        using var server = new SubscriptionProbeServer { Poster = await StoreBackdropFixtureAsync(true), SeriesOverview = ResponsiveOverview };
+        var (settings, service) = SubscriptionService(server);
+        using var ownedService = service;
+        settings.Ui.EnableImmersive = false;
+        using var preferences = new Momoka.Services.SettingsService(null!, settings);
+        var subscription = (await service.SubscriptionsAsync(CancellationToken.None)).First(item => item.IsSeries);
+        var page = new MoviePilotSubscriptionPage();
+        _root.Children.Add(page);
+        try
+        {
+            page.Attach(new(service, subscription, Settings: preferences));
+            var media = page.MediaViewModel;
+            await UntilAsync(() => media.IsReady && page.ViewModel.IsReady && media.Backdrop is not null);
+            var canvas = Get<Grid>(page, "StoreScrollContent");
+            var text = Get<TextBlock>(page, "HeroOverviewText");
+            var image = Get<Grid>(page, "StoreBackdrop");
+            var tagline = media.Tagline;
+            foreach (var width in new[] { 1240, 1024, 760, 1024, 1240 })
+            {
+                ResizeProbeClient(width, 900);
+                await UntilAsync(() => Math.Abs(media.PageWidth - width) < 1);
+                await LayoutAsync(page);
+                if (width == 1024)
+                {
+                    // 同窗宽补到的多行标语会推低剧情，去掉后应恢复，不能只在拖窗时重算。
+                    media.Tagline = string.Join("\n", Enumerable.Repeat(tagline, 6));
+                    await LayoutAsync(page);
+                    await SaveProbeScreenAsync("subscription-overview-below.png");
+                    RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: true);
+                    media.Tagline = tagline;
+                    await LayoutAsync(page);
+                }
+                RequireOverviewWidth(text, canvas, Bounds(image, canvas), mustExpand: false);
+                if (width == 1240) await SaveProbeScreenAsync("subscription-overview-beside.png");
+            }
+            Require(server.Writes.Count == 0, "缩放订阅详情触发写入");
+        }
+        finally
+        {
+            page.Release();
+            _root.Children.Remove(page);
         }
     }
 

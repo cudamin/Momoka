@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.UI;
+using Momoka.Emby;
 using Momoka.Shell.Media;
 using Momoka.Theming;
 
@@ -10,6 +11,17 @@ namespace Momoka.Shell.Views;
 /// <summary>商店模式的阅读渐变；复用主题窗口色，不读取沉浸模式的亚克力参数。</summary>
 internal static class StoreBackdropStyle
 {
+    // 两页的环境底都和剧照同高，预告接替剧照时仍保留。以它为坐标原点，纵向滚动不影响判断。
+    internal static double OverviewWidth(TextBlock text, Grid ambient)
+    {
+        if (ambient.Visibility == Microsoft.UI.Xaml.Visibility.Visible && ambient.ActualHeight > 0
+            && text.IsLoaded && text.ActualHeight > 0
+            && DetailHero.OverviewBelowBackdrop(text.TransformToVisual(ambient).TransformPoint(default).Y,
+                text.LineHeight, ambient.ActualHeight))
+            return (double)Microsoft.UI.Xaml.Application.Current.Resources["EgProseWidth"];
+        return 520;
+    }
+
     internal sealed class Tint
     {
         private HeroPictureLoader.HeroPixels? _pixels;

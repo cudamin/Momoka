@@ -446,7 +446,7 @@ internal static class StoreDetailLayoutTests
                 "商店档仍把徽标单独压到 40");
             // 2026-11-16「位置不够时不要裁切，直接压在背景图上」：头图那一行按保底宽度的片名栏重算。
             Assert.Contains("HeroContent.Width = store ? ViewModel.StoreHeroWidth : double.NaN;", store);
-            Assert.Contains("Math.Min(520, ViewModel.StoreHeroWidth)", store);
+            Assert.Contains("Math.Min(ViewModel.StoreHeroWidth, StoreBackdropStyle.OverviewWidth(Overview, StoreAmbient))", store);
             Assert.Contains("{x:Bind ViewModel.StoreTextWidth, Mode=OneWay}", (string?)Named("HeroStack").Attribute("MaxWidth"));
             // 2026-12-07 用户令「鼠标移到媒体详情页片名上时要支持查看片名全文」：提示框读 TitleTip，
             // 非链接页由视图模型交片名本身（行为见 DetailActionReadinessTests 的片名提示用例）。

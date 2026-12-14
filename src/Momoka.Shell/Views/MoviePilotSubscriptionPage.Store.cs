@@ -12,6 +12,12 @@ public sealed partial class MoviePilotSubscriptionPage
     private readonly StoreAmbientBrush _storeAmbientBrush = new();
     private readonly StoreBackdropStyle.ShadeDark _storeShadeDark = new();
 
+    private void UpdateOverviewWidth()
+    {
+        var width = StoreBackdropStyle.OverviewWidth(HeroOverviewText, StoreAmbient);
+        if (HeroOverviewText.MaxWidth != width) HeroOverviewText.MaxWidth = width;
+    }
+
     private void PaintStoreBackdrop()
     {
         // 2026-11-17 卡片与窗口间距那条规则：内容列不再收进 1840 居中，改为铺满窗口，由视图模型的头部／
@@ -42,9 +48,10 @@ public sealed partial class MoviePilotSubscriptionPage
         StoreBackdrop.Height = MediaViewModel.StoreBackdropHeight;
         StoreBackdrop.Width = MediaViewModel.StoreBackdropWidth;
         StoreBackdrop.Margin = MediaViewModel.StorePreviewMargin;
-        // 环境底跟剧照背景同进同退；它还要垫住比剧照更高的头部内容。
+        // 环境底和剧照同高，剧情第一行越过图底后可向右延展。
         StoreAmbient.Height = MediaViewModel.StoreAmbientHeight;
         StoreAmbient.Visibility = storeShown ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOverviewWidth();
         // 2026-11-17 用户令「订阅详情页和媒体详情页一起改」：视口跟着窗口宽继续变宽、右沿收回窗口边；
         // 装饰带本来就铺满窗口，不再需要负边距越过 1840 内容列，bleed 因此是 0。
         var bleed = 0d;
