@@ -100,6 +100,7 @@ internal sealed partial class ShellNavigationProbe
                 await SearchPreviewAsync();
                 return;
             }
+            await CaseAsync("微动效：搜索结果、空态与重试", SearchMotionAsync, 60, ShellProbeSections.MicroMotion);
             // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;

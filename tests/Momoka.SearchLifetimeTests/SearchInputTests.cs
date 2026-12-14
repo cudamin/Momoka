@@ -9,6 +9,43 @@ internal static class SearchInputTests
 {
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
+        cases.Add(("搜索结果只在新查询首批进场，空结果、追加、取消和切来源不补播", () =>
+        {
+            var page = new LibraryPage();
+            page.ViewModel.SearchGroups.Add(new());
+            HomeMotion.Reveals.Clear();
+            page.ArriveResultFixture();
+            Check.Equal(0, HomeMotion.Reveals.Count);
+            page.ArmResultFixture("漫游");
+            page.ArriveResultFixture();
+            page.ArriveResultFixture();
+            var entered = HomeMotion.Reveals.Single();
+            Check.Same(page.SearchGroupsScroll, entered.Element);
+            Check.Equal((0, 150, 6d), (entered.Delay, entered.DurationMs, entered.Distance));
+            page.SavedSearch.SearchTerm = "漫游";
+            page.ArmResultFixture(" 漫游 ");
+            page.ArriveResultFixture();
+            Check.Equal(1, HomeMotion.Reveals.Count);
+            page.ArmResultFixture("旧词");
+            page.ArmResultFixture("   ");
+            page.ArriveResultFixture();
+            Check.Same(page.SearchGroupsScroll, HomeMotion.LastStopped);
+            page.ViewModel.SearchGroups.Clear();
+            page.ArmResultFixture("无结果");
+            page.ArriveResultFixture();
+            page.ViewModel.SearchGroups.Add(new());
+            page.ArriveResultFixture();
+            Check.Equal(1, HomeMotion.Reveals.Count);
+            page.ArmResultFixture("离开来源");
+            page.ChooseSourceFixture(1);
+            page.ChooseSourceFixture(0);
+            page.ArriveResultFixture();
+            Check.Equal(1, HomeMotion.Reveals.Count(entry => entry.Element == page.SearchGroupsScroll));
+            HomeMotion.Reveals.Clear();
+            return Task.CompletedTask;
+        }
+        ));
+
         cases.Add(("组字时不提交或防抖搜索，确认后按最终文字编辑，下一次回车提交一次", () =>
         {
             var (page, field) = Focused("旧词");

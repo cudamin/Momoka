@@ -32,6 +32,38 @@ internal static class MotionWiringTests
             Assert.Contains("library-motion.txt", File.ReadAllText(Path.Combine(Root(), "docs", "开发与验证.md")));
             Assert.Contains("媒体库局部动效", File.ReadAllText(Path.Combine(Root(), "docs", "后端能力矩阵.md")));
         });
+        Test("搜索首批结果只淡入一次，空态和错误沿可见性安全收敛", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var views = Path.Combine(shell, "Views");
+            var xaml = XDocument.Load(Path.Combine(views, "LibraryPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XNamespace local = "using:Momoka.Shell.Views";
+            var notice = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "LibraryNoticeBar");
+            var empty = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "LibraryEmptyPanel");
+            var results = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "SearchGroupsScroll");
+            Assert.Equal("True", (string?)notice.Attribute(local + "VisibilityReveal.IsEnabled"), "错误提示沿绑定可见性进场");
+            Assert.Equal("True", (string?)empty.Attribute(local + "VisibilityReveal.IsEnabled"), "搜索空态沿绑定可见性进场");
+            Assert.Null((string?)results.Attribute(local + "VisibilityReveal.IsEnabled"), "结果区不可与首批数据到达共用双重 Visibility 动画");
+
+            var input = File.ReadAllText(Path.Combine(views, "LibraryPage.SearchInput.cs"));
+            var page = File.ReadAllText(Path.Combine(views, "LibraryPage.xaml.cs"));
+            Assert.Contains("ArmSearchResultReveal(text);", page);
+            Assert.Contains("if (!_searchResultRevealPending) return;", input);
+            Assert.Contains("_searchResultRevealPending = false;", input);
+            Assert.Contains("ViewModel.SearchGroups.Count == 0 && ViewModel.MatchingSubscriptions.Count == 0", input);
+            Assert.Contains("HomeMotion.Reveal(SearchGroupsScroll, 0, 150, 6);", input);
+            Assert.Contains("ViewModel.PageArrived += PumpIfShort;", page);
+            Assert.Contains("RevealSearchResultsIfPending();", page);
+            Assert.Contains("ResetSearchResultReveal();", page);
+
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SearchMotion.cs"));
+            Assert.Contains("private async Task SearchMotionAsync()", probe);
+            Assert.Contains("SearchMotionServer", probe);
+            Assert.Contains("SaveRenderAsync", probe);
+            Assert.Contains("SampleLibraryMotionAsync(\"搜索空态\"", probe);
+            Assert.Contains("SampleLibraryMotionAsync(\"搜索错误\"", probe);
+        });
         Test("首窗先提交图标帧，外壳带着启动保护接替图标，启动链和动效清单一致", () =>
         {
             var app = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "App.xaml.cs"));
