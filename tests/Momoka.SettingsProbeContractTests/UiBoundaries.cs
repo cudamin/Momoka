@@ -246,7 +246,6 @@ namespace Microsoft.UI.Xaml
         }
     }
     public sealed class DataTemplate;
-    public readonly record struct Duration(TimeSpan TimeSpan);
 }
 
 namespace Microsoft.UI.Xaml.Navigation
@@ -442,34 +441,15 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase
-    {
-        public EasingMode EasingMode { get; set; }
-    }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public Microsoft.UI.Xaml.Duration Duration { get; set; }
-        public TimeSpan BeginTime { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public bool EnableDependentAnimation { get; set; }
-        internal Microsoft.UI.Xaml.DependencyObject? Target { get; set; }
-        internal string Property { get; set; } = "";
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         private static readonly List<Storyboard> Running = [];
         private static double _now;
         private double _started;
         private EventHandler<object>? _completed;
-        public List<DoubleAnimation> Children { get; } = [];
         internal static IReadOnlyList<Storyboard> Active => Running.ToArray();
         internal int CompletionSubscriptions => _completed?.GetInvocationList().Length ?? 0;
         public event EventHandler<object>? Completed { add => _completed += value; remove => _completed -= value; }
-        public static void SetTarget(DoubleAnimation animation, Microsoft.UI.Xaml.DependencyObject target) => animation.Target = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.Property = property;
         public void Begin() { _started = _now; Running.Add(this); Step(); }
         public void Stop()
         {
@@ -487,7 +467,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
             var finished = true;
             foreach (var animation in Children)
             {
-                var elapsed = _now - _started - animation.BeginTime.TotalMilliseconds;
+                var elapsed = _now - _started - animation.BeginTime!.Value.TotalMilliseconds;
                 var progress = Math.Clamp(elapsed / animation.Duration.TimeSpan.TotalMilliseconds, 0, 1);
                 if (progress < 1) finished = false;
                 var eased = animation.EasingFunction is null ? progress : 1 - Math.Pow(1 - progress, 3);
@@ -505,7 +485,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
         {
             foreach (var board in Running.ToArray())
             {
-                _now = Math.Max(_now, board._started + board.Children.Max(animation => animation.BeginTime.TotalMilliseconds + animation.Duration.TimeSpan.TotalMilliseconds));
+                _now = Math.Max(_now, board._started + board.Children.Max(animation => animation.BeginTime!.Value.TotalMilliseconds + animation.Duration.TimeSpan.TotalMilliseconds));
                 board.Step();
                 board.Stop();
             }

@@ -105,7 +105,6 @@ namespace Microsoft.UI.Xaml
         public object? OldValue { get; set; }
     }
     public enum FocusState { Programmatic }
-    public readonly record struct Duration(TimeSpan TimeSpan);
     public readonly record struct Thickness(double Left, double Top, double Right, double Bottom)
     {
         public Thickness(double uniform) : this(uniform, uniform, uniform, uniform) { }
@@ -284,29 +283,13 @@ namespace Microsoft.UI.Xaml.Controls
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase
-    {
-        public EasingMode EasingMode { get; set; }
-    }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public TimeSpan? BeginTime { get; set; }
-        public Duration Duration { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public DependencyObject? TestTarget { get; set; }
-        public string? TestProperty { get; set; }
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         private EventHandler<object>? _completed;
         private readonly List<(DependencyObject Target, string Property, double Value)> _baseValues = [];
         public static List<Storyboard> Created { get; } = [];
         public static bool FailNextBegin { get; set; }
         public Storyboard() => Created.Add(this);
-        public List<DoubleAnimation> Children { get; } = [];
         public bool IsRunning { get; private set; }
         public bool ThrowOnBegin { get; set; }
         public int BeginCount { get; private set; }
@@ -318,15 +301,14 @@ namespace Microsoft.UI.Xaml.Media.Animation
             add => _completed += value;
             remove => _completed -= value;
         }
-        public static void SetTarget(DoubleAnimation animation, DependencyObject target) => animation.TestTarget = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.TestProperty = property;
         public void Begin()
         {
             BeginCount++;
             foreach (var animation in Children)
             {
-                var target = animation.TestTarget ?? throw new InvalidOperationException("Missing target");
-                var property = animation.TestProperty ?? throw new InvalidOperationException("Missing property");
+                var target = animation.Target ?? throw new InvalidOperationException("Missing target");
+                if (string.IsNullOrEmpty(animation.Property)) throw new InvalidOperationException("Missing property");
+                var property = animation.Property;
                 _baseValues.Add((target, property, Read(target, property)));
             }
             if (ThrowOnBegin || FailNextBegin)
@@ -344,7 +326,7 @@ namespace Microsoft.UI.Xaml.Media.Animation
         public void Complete()
         {
             foreach (var animation in Children)
-                Write(animation.TestTarget!, animation.TestProperty!, animation.To!.Value);
+                Write(animation.Target!, animation.Property, animation.To!.Value);
             IsRunning = false;
             _completed?.Invoke(this, EventArgs.Empty);
         }

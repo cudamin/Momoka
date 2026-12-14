@@ -25,7 +25,6 @@ namespace Microsoft.UI.Xaml
     public class RoutedEventArgs : EventArgs;
     public sealed class ExceptionRoutedEventArgs : RoutedEventArgs;
     public sealed record DependencyProperty(string Name);
-    public readonly record struct Duration(TimeSpan TimeSpan);
     public sealed class XamlRoot
     {
         public double RasterizationScale { get; set; } = 1;
@@ -149,28 +148,14 @@ namespace Microsoft.UI.Xaml.Controls
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase { public EasingMode EasingMode { get; set; } }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public Microsoft.UI.Xaml.Duration Duration { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public object? Target { get; set; }
-        public string? Property { get; set; }
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         public static List<Storyboard> Created { get; } = [];
         public static bool ThrowOnBegin { get; set; }
-        public List<DoubleAnimation> Children { get; } = [];
         public event EventHandler<object>? Completed;
         public bool Running { get; private set; }
         public int CompletionSubscriptions => Completed?.GetInvocationList().Length ?? 0;
         public Storyboard() => Created.Add(this);
-        public static void SetTarget(DoubleAnimation animation, Microsoft.UI.Xaml.DependencyObject target) => animation.Target = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.Property = property;
         public void Begin() { if (ThrowOnBegin) throw new InvalidOperationException("inert start failure"); Running = true; }
         public void Stop() => Running = false;
         public void Finish() => Completed?.Invoke(this, EventArgs.Empty);

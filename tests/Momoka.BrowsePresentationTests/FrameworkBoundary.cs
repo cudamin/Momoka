@@ -31,7 +31,6 @@ namespace Microsoft.UI.Xaml
     {
         public DependencyObject? VisualParent { get; set; }
     }
-    public readonly record struct Duration(TimeSpan TimeSpan);
     public class FrameworkElement : DependencyObject
     {
         private RoutedEventHandler? _loaded;
@@ -98,31 +97,16 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase { public EasingMode EasingMode { get; set; } }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public Microsoft.UI.Xaml.Duration Duration { get; set; }
-        public TimeSpan? BeginTime { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public Microsoft.UI.Xaml.DependencyObject? Target { get; set; }
-        public string? Property { get; set; }
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         private EventHandler<object>? _completed;
         public static List<Storyboard> Created { get; } = [];
         public static bool FailNextBegin { get; set; }
         public bool ThrowOnStop { get; set; }
         public Storyboard() => Created.Add(this);
-        public List<DoubleAnimation> Children { get; } = [];
         public bool IsRunning { get; private set; }
         public int Handlers => _completed?.GetInvocationList().Length ?? 0;
         public event EventHandler<object> Completed { add => _completed += value; remove => _completed -= value; }
-        public static void SetTarget(DoubleAnimation animation, Microsoft.UI.Xaml.DependencyObject target) => animation.Target = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.Property = property;
         public void Begin()
         {
             if (FailNextBegin)

@@ -55,7 +55,6 @@ namespace Microsoft.UI.Xaml
 {
     public delegate void RoutedEventHandler(object sender, RoutedEventArgs args);
     public sealed class RoutedEventArgs : EventArgs;
-    public readonly record struct Duration(TimeSpan TimeSpan);
     public enum Visibility { Visible, Collapsed }
     public sealed class XamlRoot
     {
@@ -192,31 +191,14 @@ namespace Microsoft.UI.Xaml.Media.Imaging
 
 namespace Microsoft.UI.Xaml.Media.Animation
 {
-    public enum EasingMode { EaseOut }
-    public sealed class CubicEase
-    {
-        public EasingMode EasingMode { get; set; }
-    }
-    public sealed class DoubleAnimation
-    {
-        public double? From { get; set; }
-        public double? To { get; set; }
-        public Microsoft.UI.Xaml.Duration Duration { get; set; }
-        public CubicEase? EasingFunction { get; set; }
-        public Microsoft.UI.Xaml.DependencyObject? Target { get; set; }
-        public string? Property { get; set; }
-    }
-    public sealed class Storyboard
+    public sealed partial class Storyboard
     {
         public static List<Storyboard> Created { get; } = [];
         public Storyboard() => Created.Add(this);
-        public List<DoubleAnimation> Children { get; } = [];
         public event EventHandler<object>? Completed;
         public bool HasHandlers => Completed is not null;
         public int BeginCalls { get; private set; }
         public int StopCalls { get; private set; }
-        public static void SetTarget(DoubleAnimation animation, Microsoft.UI.Xaml.DependencyObject target) => animation.Target = target;
-        public static void SetTargetProperty(DoubleAnimation animation, string property) => animation.Property = property;
         public void Begin() => BeginCalls++;
         public void Stop() => StopCalls++;
         public void Complete() => Completed?.Invoke(this, new());

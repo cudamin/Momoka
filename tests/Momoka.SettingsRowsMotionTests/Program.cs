@@ -81,6 +81,7 @@ internal static class Program
             Assert.True(board.Children.All(animation => animation.Duration.TimeSpan.TotalMilliseconds == 160 && animation.BeginTime == TimeSpan.Zero));
             Assert.True(board.Children.All(animation => animation.EasingFunction?.EasingMode == EasingMode.EaseOut));
             Assert.True(board.Children.Single(animation => animation.Property == "Height").EnableDependentAnimation);
+            Assert.True(board.Children.Where(animation => animation.Property != "Height").All(animation => !animation.EnableDependentAnimation));
             Assert.Equal(1, Storyboard.Count);
         }));
         Test("删除动画159ms仍在走，160ms由Completed真实落定而非timer", () => With(fixture =>
