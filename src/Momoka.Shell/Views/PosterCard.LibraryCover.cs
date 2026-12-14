@@ -180,19 +180,35 @@ public sealed partial class PosterCard
                 Background = new SolidColorBrush(Color(start)),
                 RenderTransform = transform
             };
+            // 覆盖整格，在海报左右各 2 DIP 内过渡。渐变的外沿落在缝里，避免与海报边界重复抗锯齿而漏出亮点。
+            const int inset = 1;
+            const int right = inset + HomeLibraryCoverPresets.FilmFrameWidth;
+            var edges = new LinearGradientBrush
+            {
+                StartPoint = new(0, 0),
+                EndPoint = new(1, 0),
+                GradientStops = [new GradientStop { Offset = (double)inset / pitch, Color = Color(start) },
+                    new GradientStop { Offset = (inset + 2d) / pitch, Color = Color(start.WithAlpha(0)) },
+                    new GradientStop { Offset = (right - 2d) / pitch, Color = Color(start.WithAlpha(0)) },
+                    new GradientStop { Offset = (double)right / pitch, Color = Color(start) }]
+            };
             for (var index = 0; index < count + 4; index++)
             {
                 var pictureIndex = (2 * (index % count) + row) % images.Count;
                 var frame = new Border
                 {
-                    Width = 41,
+                    Width = HomeLibraryCoverPresets.FilmFrameWidth,
                     Height = 58,
                     CornerRadius = (CornerRadius)Application.Current.Resources["EgLibraryCoverTileCornerRadius"],
                     Child = new Image { Source = images[pictureIndex], Stretch = Stretch.UniformToFill }
                 };
-                Canvas.SetLeft(frame, index * pitch + 1);
+                Canvas.SetLeft(frame, index * pitch + inset);
                 Canvas.SetTop(frame, 6);
                 strip.Children.Add(frame);
+                var shade = new Rectangle { Width = pitch, Height = frame.Height, Fill = edges };
+                Canvas.SetLeft(shade, index * pitch);
+                Canvas.SetTop(shade, 6);
+                strip.Children.Add(shade);
             }
             foreach (var y in new[] { 3, 67 })
                 strip.Children.Add(new Line
@@ -201,9 +217,9 @@ public sealed partial class PosterCard
                     X2 = strip.Width,
                     Y1 = y,
                     Y2 = y,
-                    Stroke = new SolidColorBrush(Color(ink.WithAlpha(110))),
+                    Stroke = new SolidColorBrush(Color(ink.WithAlpha(72))),
                     StrokeThickness = 2,
-                    StrokeDashArray = [2, 3.5]
+                    StrokeDashArray = [2.5, 3]
                 });
             Canvas.SetLeft(strip, row == 0 ? 0 : -12);
             Canvas.SetTop(strip, 72 * row);

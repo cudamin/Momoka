@@ -57,6 +57,15 @@ internal static class HomeLibraryCoverTests
             Assert.True(pictures.Select(picture => picture.ItemId)
                 .SequenceEqual(Enumerable.Range(0, 9).Select(index => "sample-" + index)));
         });
+        Test("主页媒体库胶片流影：预缩小至胶片格，切回静态预设恢复原图档位", () =>
+        {
+            var film = HomeLibraryCoverPresets.TileWidth(HomeLibraryCoverPresets.FilmDrift, 208);
+            Assert.Equal(41, film);
+            Assert.Equal(160, EmbyImageStore.RequestWidth(film));
+            Assert.Equal(32, HomeLibraryCoverPresets.TileWidth(HomeLibraryCoverPresets.FilmDrift, 32));
+            foreach (var preset in new[] { HomeLibraryCoverPresets.Stack, HomeLibraryCoverPresets.Wall })
+                Assert.Equal(130, HomeLibraryCoverPresets.TileWidth(preset, 208));
+        });
         Test("主页媒体库封面：胶片流影最多取九张，极光山海不发图片请求", () =>
         {
             var samples = Enumerable.Range(0, 12).Select(index => Sample("dynamic-" + index)).ToArray();
@@ -409,6 +418,17 @@ internal static class HomeLibraryCoverTests
                 for (var attempt = 0; attempt < 100 && (DateTime)failedAt.GetValue(entry)! == default; attempt++)
                     await Task.Delay(10);
                 Assert.True((DateTime)failedAt.GetValue(entry)! != default, "坏图应走失败冷却，不能逐次刷新反复请求");
+                var width = entryType.GetProperty("TileWidth", BindingFlags.Instance | BindingFlags.NonPublic)!;
+                Assert.Equal(130, (int)width.GetValue(entry)!);
+                using var pending = new CancellationTokenSource();
+                entryType.GetProperty("TileLifetime", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(entry, pending);
+                ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.FilmDrift;
+                shell.Invoke(home, "ApplyLibraryCovers", ui);
+                Assert.True(pending.IsCancellationRequested, "旧尺寸的订阅图请求需要取消");
+                Assert.Equal(41, (int)width.GetValue(entry)!);
+                ui.HomeLibraryCoverPreset = HomeLibraryCoverPresets.Stack;
+                shell.Invoke(home, "ApplyLibraryCovers", ui);
+                Assert.Equal(130, (int)width.GetValue(entry)!);
             }
             finally { ((IDisposable)home).Dispose(); }
         });

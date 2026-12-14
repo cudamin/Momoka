@@ -14,9 +14,6 @@ public sealed partial class HomeViewModel
     /// </summary>
     private readonly HashSet<string> _settledLibraryRows = new(StringComparer.Ordinal);
 
-    /// <summary>九宫格里的单张海报最多解到这么宽，与 Emby 那边的小图共用同一档。</summary>
-    private const int LibraryCoverTileWidth = 130;
-
     internal void ApplyLibraryCovers(UiSettings ui)
     {
         if (!Live || !ReferenceEquals(_settings?.Settings.Ui, ui)) return;
@@ -74,6 +71,14 @@ public sealed partial class HomeViewModel
             entry.Card.ApplyHomeLibraryCoverImages(preset, []);
             return;
         }
+        var width = HomeLibraryCoverPresets.TileWidth(preset, CardSize.LibraryWidth);
+        if (entry.TileWidth != width)
+        {
+            // 预设切换时旧尺寸的在途结果不能覆盖新的胶片格，也不能把小图复用到叠卡。
+            entry.CancelTiles();
+            entry.Tiles = null;
+            entry.TileWidth = width;
+        }
         if (entry.Tiles is { Count: > 0 } tiles)
         {
             entry.Card.ApplyHomeLibraryCoverImages(preset, tiles);
@@ -90,8 +95,7 @@ public sealed partial class HomeViewModel
         if (entry.TileFailedAt != default && !ImageCachePolicy.WorthRetrying(entry.TileFailedAt, DateTime.UtcNow)) return;
         var lifetime = new CancellationTokenSource();
         entry.TileLifetime = lifetime;
-        var load = MoviePilotLibraryCoverLoader.LoadTilesAsync(entry.Urls, entry.Fetch,
-            Math.Min(CardSize.LibraryWidth, LibraryCoverTileWidth), lifetime.Token);
+        var load = MoviePilotLibraryCoverLoader.LoadTilesAsync(entry.Urls, entry.Fetch, entry.TileWidth, lifetime.Token);
         entry.TileLoad = load;
         try
         {

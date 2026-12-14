@@ -424,6 +424,11 @@ internal sealed partial class ShellNavigationProbe
                     .OfType<TranslateTransform>().ToArray();
                 var images = Descendants(cover).OfType<Image>().Select(image => image.Source).Distinct().Count();
                 Require(images == (!highContrast && preset == HomeLibraryCoverPresets.FilmDrift ? 9 : 0), label + " 的海报来源数量异常");
+                if (!highContrast && preset == HomeLibraryCoverPresets.FilmDrift)
+                    Require(Descendants(cover).OfType<Image>().All(image =>
+                        image.Source is Microsoft.UI.Xaml.Media.Imaging.BitmapImage bitmap
+                        && bitmap.DecodePixelType == Microsoft.UI.Xaml.Media.Imaging.DecodePixelType.Logical
+                        && Math.Abs(bitmap.DecodePixelWidth - image.ActualWidth) < 1), "胶片没有按海报显示宽度预缩小");
                 Require(shifts.Length == (highContrast ? 0 : 2), label + " 的图层数量异常");
                 var initial = shifts.Select(shift => shift.X).ToArray();
                 await SaveReturnFrameAsync(home, "home-" + preset + "-start.png");

@@ -9,6 +9,12 @@ public static class HomeLibraryCoverPresets
     public const string FilmDrift = "film-drift";
     public const string Aurora = "aurora";
 
+    // 胶片按格子的逻辑宽度预缩小，避免倾斜移动时每帧直接从大图跳采细节。
+    public const int FilmFrameWidth = 41;
+
+    public static int TileWidth(string? preset, int cardWidth) =>
+        Math.Min(cardWidth, preset == FilmDrift ? FilmFrameWidth : 130);
+
     // 已退役的 diagonal 与空值、未知值一并回到叠卡，旧配置不阻塞启动。
     public static string Normalize(string? value) => value switch
     {

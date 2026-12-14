@@ -27,6 +27,7 @@ public sealed partial class HomeViewModel
 
         /// <summary>预设用的一组小海报；null 表示还没取到。</summary>
         internal IReadOnlyList<BitmapImage>? Tiles { get; set; }
+        internal int TileWidth { get; set; }
 
         /// <summary>在途的那一趟，同一张卡不重复下载。</summary>
         internal Task<IReadOnlyList<BitmapImage>>? TileLoad { get; set; }

@@ -69,6 +69,17 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("_preferences.Stop();", motion);
             Assert.Contains("_storyboard.Stop()", motion);
         });
+        Test("主页媒体库胶片流影：两侧窄边过渡到胶片底色，海报中央保持透明", () =>
+        {
+            var strip = Block(Source("PosterCard.LibraryCover.cs"), "void FilmStrip(");
+            Assert.Contains("Offset = (inset + 2d) / pitch, Color = Color(start.WithAlpha(0))", strip);
+            Assert.Contains("Offset = (right - 2d) / pitch, Color = Color(start.WithAlpha(0))", strip);
+            Assert.Contains("new Rectangle { Width = pitch, Height = frame.Height, Fill = edges }", strip);
+            Assert.Contains("Canvas.SetLeft(shade, index * pitch)", strip);
+            var picture = strip.IndexOf("strip.Children.Add(frame)", StringComparison.Ordinal);
+            var overlay = strip.IndexOf("strip.Children.Add(shade)", StringComparison.Ordinal);
+            Assert.True(picture >= 0 && overlay > picture, "边缘渐变应叠在海报上方");
+        });
         Test("主页媒体库动态封面：前端、后端能力与实窗验证说明覆盖两款预设", () =>
         {
             foreach (var file in new[] { "前端一致性.md", "后端能力矩阵.md", "开发与验证.md" })
@@ -76,8 +87,11 @@ internal static class HomeLibraryCoverStaticTests
                 var text = Read("docs", file);
                 Assert.Contains("胶片流影", text);
                 Assert.Contains("极光山海", text);
+                Assert.True(text.Split('\n').Any(line => line.Contains("胶片流影") && line.Contains("41 DIP")),
+                    file + " 应说明胶片海报的逻辑宽度");
             }
             var instructions = Read("docs", "开发与验证.md");
+            Assert.Contains("按显示宽度预缩小", instructions);
             Assert.Contains("-Section covers", instructions);
             Assert.Contains("MOMOKA_PROBE_COVER_FRAMES=1", instructions);
         });
