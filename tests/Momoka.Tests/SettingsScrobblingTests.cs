@@ -236,7 +236,9 @@ internal static class SettingsScrobblingTests
             fixture.Set(state.Vm, "SelectedCategory", "MoviePilot");
             using var playback = new PlaybackLifecycleTests.Fixture();
             playback.Transport.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-            using var bangumi = new BangumiClient();
+            var transport = new StubTransport();
+            using var http = new HttpClient(transport);
+            using var bangumi = new BangumiClient(http);
             using var service = new ScrobblingService(state.Settings.Settings, PassthroughSecretProtector.Instance, bangumi);
             var viewed = 0;
             fixture.Invoke(state.Vm, "UseScrobbling", service, (Func<Task>)(() => Task.CompletedTask));
@@ -249,15 +251,21 @@ internal static class SettingsScrobblingTests
             episode.Item.ParentIndexNumber = 1;
             episode.Item.SeriesId = "series";
             scope.Bind(episode.Item);
-            var attempt = service.CreateAttempt(episode, scope, new PlaybackRequest
+            var request = new PlaybackRequest
             {
                 Title = "匿名剧集",
                 MediaUrl = new Uri("https://media.invalid/episode"),
                 ItemId = episode.Item.Id,
                 RunTimeTicks = TimeSpan.TicksPerSecond * 100
-            });
+            };
+            Assert.Null(service.CreateAttempt(episode, scope, request));
+            state.Settings.Settings.Scrobbling.Bangumi.ProtectedAccessToken = "synthetic-bangumi-placeholder";
+            service.ConfigurationChanged();
+            var attempt = service.CreateAttempt(episode, scope, request);
             Assert.NotNull(attempt);
             attempt!.FinishAsync(90, true).GetAwaiter().GetResult();
+            Assert.Equal(0, transport.Total);
+            Assert.Equal(ScrobblingRecordOutcome.Failed, service.GetRecords().Single().Outcome);
             fixture.Invoke(state.Vm, "RefreshScrobblingRows");
 
             var record = state.Row("Bangumi 同步记录");
@@ -275,18 +283,26 @@ internal static class SettingsScrobblingTests
             fixture.Command(record, "RunCommand").Execute(null);
             Assert.Equal(1, viewed);
         });
-        TestHarness.Test("打格子设置：验证中拒绝复点", () =>
+        TestHarness.Test("打格子设置：验证中拒绝复点，完成后恢复手动验证", () =>
         {
             using var state = new State(fixture, bangumi: true);
             using var bangumi = new BangumiClient();
             using var service = new ScrobblingService(state.Settings.Settings, PassthroughSecretProtector.Instance, bangumi);
             var checks = 0;
-            fixture.Invoke(state.Vm, "UseScrobbling", service, (Func<Task>)(() => { checks++; return Task.CompletedTask; }));
-            fixture.Set(state.Vm, "_manualScrobblingCheck", true);
-            fixture.Invoke(state.Vm, "RefreshScrobblingRows");
-            Assert.Contains("当前操作完成后可重新验证。", fixture.Get<string>(state.Row("Bangumi 连接状态"), "Note"));
-            fixture.Command(state.Row("Bangumi 连接状态"), "RunCommand").Execute(null);
-            Assert.Equal(0, checks);
+            var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            fixture.Invoke(state.Vm, "UseScrobbling", service, (Func<Task>)(() => { checks++; return pending.Task; }));
+            var status = state.Row("Bangumi 连接状态");
+            var command = fixture.Command(status, "RunCommand");
+            var first = (Task)fixture.Invoke(state.Vm, "CheckScrobblingConnectionsAsync", true)!;
+            Assert.False(first.IsCompleted);
+            Assert.Contains("当前操作完成后可重新验证。", fixture.Get<string>(status, "Note"));
+            command.Execute(null);
+            Assert.Equal(1, checks);
+            pending.SetResult();
+            first.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            Assert.DoesNotContain("当前操作完成后可重新验证。", fixture.Get<string>(status, "Note"));
+            command.Execute(null);
+            Assert.Equal(2, checks);
         });
     }
 
