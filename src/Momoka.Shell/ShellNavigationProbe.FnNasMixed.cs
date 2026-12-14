@@ -174,9 +174,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
         }
     }
 

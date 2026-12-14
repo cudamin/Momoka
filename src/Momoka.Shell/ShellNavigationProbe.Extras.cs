@@ -319,9 +319,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            page?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, page);
         }
     }
 }

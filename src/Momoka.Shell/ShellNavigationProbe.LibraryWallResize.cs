@@ -33,15 +33,9 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(760, 850);
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名媒体库缩放",
-                ParentId = libraryId,
-                CollectionType = "movies",
-                Section = LibrarySection.Items,
-                Source = fixture.Session.Capture()
-            }), "匿名媒体库导航失败");
+            var request = fixture.LibraryRoot("匿名媒体库缩放", libraryId, "movies", fixture.Session.Capture())
+                with { Section = LibrarySection.Items };
+            Require(frame.Navigate(typeof(LibraryPage), request), "匿名媒体库导航失败");
             var page = (LibraryPage)frame.Content;
             await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && page.ViewModel.Cards.Count == movies.Length);
             await LayoutAsync(page);
@@ -166,9 +160,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             ResizeInspect(original.Width, original.Height);
             if (restoreMaximized) window.ToggleMaximize();
             await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "library-wall-resize-frames.txt"), readings);

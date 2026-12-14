@@ -188,14 +188,7 @@ internal sealed partial class ShellNavigationProbe
                 holds.Add(imageGate);
                 var libraryRun = NavigationTiming.Click("probe-browse-library")!;
                 activeImageRun = libraryRun.RunId;
-                shell.OpenChild(new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Source = fixture.Session.Capture(),
-                    ParentId = library.Id,
-                    CollectionType = "movies",
-                    Title = library.Name
-                });
+                shell.OpenChild(fixture.LibraryRoot(library.Name, library.Id, "movies", fixture.Session.Capture()));
                 await UntilAsync(() => frame.Content is LibraryPage page && page.IsReady
                     && sink.Has(libraryRun.RunId, "browse-images-released"));
                 AssertPresentationStages(libraryRun.RunId, enabled: true);
@@ -252,14 +245,7 @@ internal sealed partial class ShellNavigationProbe
                 HomeMotion.ApplyPreference(false);
                 var offRun = NavigationTiming.Click("probe-browse-off")!;
                 activeImageRun = offRun.RunId;
-                shell.OpenChild(new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Source = fixture.Session.Capture(),
-                    ParentId = library.Id,
-                    CollectionType = "movies",
-                    Title = "关闭动画仍呈现内容"
-                });
+                shell.OpenChild(fixture.LibraryRoot("关闭动画仍呈现内容", library.Id, "movies", fixture.Session.Capture()));
                 await UntilAsync(() => sink.Has(offRun.RunId, "browse-images-released"));
                 AssertPresentationStages(offRun.RunId, enabled: false);
                 Require(frame.Opacity == 1, "关闭动画后页面仍透明");

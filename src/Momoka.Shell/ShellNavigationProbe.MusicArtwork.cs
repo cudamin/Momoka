@@ -53,14 +53,8 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1100, 760);
-            Require(frame.Navigate(typeof(MusicLibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                ParentId = "music-artwork",
-                Title = "匿名音乐图片",
-                CollectionType = "music",
-                Source = scope
-            }), "音乐图片页未导航");
+            var request = fixture.LibraryRoot("匿名音乐图片", "music-artwork", "music", scope);
+            Require(frame.Navigate(typeof(MusicLibraryPage), request), "音乐图片页未导航");
             var page = (MusicLibraryPage)frame.Content;
             artworkPage = page;
             await UntilAsync(() => page.ViewModel.IsReady);
@@ -346,10 +340,7 @@ internal sealed partial class ShellNavigationProbe
                 tracedRepeater.ElementPrepared -= OnPrepared;
                 tracedRepeater.ElementClearing -= OnClearing;
             }
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            frame.BackStack.Clear();
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
             ResizeProbeClient(1420, 980);
         }
     }

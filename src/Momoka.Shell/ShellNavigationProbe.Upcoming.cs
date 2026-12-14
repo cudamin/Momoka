@@ -23,9 +23,8 @@ internal sealed partial class ShellNavigationProbe
         LibraryPage? page = null;
         try
         {
-            var request = new LibraryRequest { Services = fixture.Services, Title = "电视节目", ParentId = "library-a", CollectionType = "tvshows" };
-            frame.Navigate(typeof(LibraryPage), request);
-            page = (LibraryPage)frame.Content;
+            var request = fixture.LibraryRoot("电视节目", "library-a", "tvshows");
+            page = NavigateLibrary(frame, request);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             var tabs = Get<WrapRow>(page, "LibrarySections");
             var upcomingTab = tabs.Children.OfType<ToggleButton>().Single(tab => (LibrarySection)tab.Tag == LibrarySection.Upcoming);
@@ -122,8 +121,7 @@ internal sealed partial class ShellNavigationProbe
                 "预告离页没有保存滚动位置和已加载数量");
             fixture.Transport.Reply = (httpRequest, _) => httpRequest.RequestUri!.AbsolutePath.EndsWith("/Shows/Upcoming", StringComparison.Ordinal)
                 ? Task.FromResult(Json(new { Items = first, TotalRecordCount = first.Length })) : Task.FromResult(FakeTransport.Standard(httpRequest));
-            frame.Navigate(typeof(LibraryPage), request);
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, request);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAsync(page);
             Require(Math.Abs(page.UpcomingScroll.VerticalOffset - offset) <= 2, "返回预告页没有恢复滚动位置");

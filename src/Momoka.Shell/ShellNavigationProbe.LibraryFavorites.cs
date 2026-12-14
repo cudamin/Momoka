@@ -60,16 +60,8 @@ internal sealed partial class ShellNavigationProbe
         LibraryPage? page = null;
         try
         {
-            var request = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "电视节目",
-                CollectionType = "tvshows",
-                ParentId = "library-a",
-                Section = LibrarySection.Favorites
-            };
-            frame.Navigate(typeof(LibraryPage), request);
-            page = (LibraryPage)frame.Content;
+            var request = fixture.LibraryRoot("电视节目", "library-a", "tvshows") with { Section = LibrarySection.Favorites };
+            page = NavigateLibrary(frame, request);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.FavoriteRows.Count == 2 && page.ViewModel.Cards.Count == 2
                 && page.ViewModel.VisibleFavoriteRows.Count == 2, "收藏节目与集没有各自载入");
@@ -200,8 +192,7 @@ internal sealed partial class ShellNavigationProbe
             page.Release();
             Require(Math.Abs(request.ScrollOffset - offset) <= 1, "收藏页离开没有保存滚动位置");
             duplicatePage = false;
-            frame.Navigate(typeof(LibraryPage), request);
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, request);
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             // 就绪只说明第一页到了；恢复滚动是它之后那一段续读的收尾。等位置真的落回去再判，
             // 否则读的是「还没开始恢复」的零偏移。

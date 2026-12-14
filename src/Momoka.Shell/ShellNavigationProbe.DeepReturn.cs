@@ -87,14 +87,7 @@ internal sealed partial class ShellNavigationProbe
             var frame = AddProbeFrame();
             try
             {
-                var request = new LibraryRequest
-                {
-                    Services = fixture.Services,
-                    Title = "匿名深返回库",
-                    Source = fixture.Session.Capture(),
-                    ParentId = "library",
-                    CollectionType = "movies"
-                };
+                var request = fixture.LibraryRoot("匿名深返回库", "library", "movies", fixture.Session.Capture());
                 ResizeProbeClient(1280, 800);
                 Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "深返回首个 Frame 导航失败");
                 var page = (LibraryPage)frame.Content;

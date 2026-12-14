@@ -214,9 +214,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
         }
     }
 
@@ -298,9 +296,7 @@ internal sealed partial class ShellNavigationProbe
         {
             disconnect?.Invoke();
             PersonTransition.Cancel(frame);
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent);
             _root.Children.Remove(sourceHost);
             HomeMotion.ApplyPreference(motion);
         }

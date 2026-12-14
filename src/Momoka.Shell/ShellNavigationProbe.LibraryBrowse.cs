@@ -980,15 +980,9 @@ internal sealed partial class ShellNavigationProbe
         ResizeProbeClient(760, 740);
         try
         {
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Source = fixture.Session.Capture(),
-                Title = "延迟加载分页",
-                ParentId = "delayed-page",
-                CollectionType = "movies",
-                Section = LibrarySection.Items
-            }), "匿名分页库导航失败");
+            var request = fixture.LibraryRoot("延迟加载分页", "delayed-page", "movies", fixture.Session.Capture())
+                with { Section = LibrarySection.Items };
+            Require(frame.Navigate(typeof(LibraryPage), request), "匿名分页库导航失败");
             var page = (LibraryPage)frame.Content;
             var wall = Get<ItemsView>(page, "CardWall");
             // 模拟先看其它分区，随后才显示网格。只收起外层，避免改写卡片墙本身的绑定。

@@ -436,6 +436,15 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Remove(frame);
     }
 
+    // 导航或类型转换失败时，已接手的页和 Frame 当前内容可能不同，由调用者明确指定。
+    private void ClearAndRemoveProbeFrame(Frame frame, IShellContent? page, bool clearBackStack = false)
+    {
+        page?.Release();
+        frame.Content = null;
+        if (clearBackStack) frame.BackStack.Clear();
+        _root.Children.Remove(frame);
+    }
+
     private async Task WithProbeFrameAsync(Func<Frame, Task> check, bool restoreWindow = false)
     {
         var frame = AddProbeFrame();
@@ -979,12 +988,13 @@ internal sealed partial class ShellNavigationProbe
             }
         }
 
-        public LibraryRequest LibraryRoot(string title, string id, string? collectionType = null) => new()
+        public LibraryRequest LibraryRoot(string title, string id, string? collectionType = null, EmbySessionScope? source = null) => new()
         {
             Services = Services,
             Title = title,
             ParentId = id,
-            CollectionType = collectionType
+            CollectionType = collectionType,
+            Source = source
         };
 
         public LibraryRequest LibraryFolder(string title, string id) =>

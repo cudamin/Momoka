@@ -45,14 +45,7 @@ internal sealed partial class ShellNavigationProbe
         {
             ResizeProbeClient(1280, 850);
             HomeMotion.ApplyPreference(true);
-            var request = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名关联动画库",
-                ParentId = "connected-library",
-                CollectionType = "movies",
-                Source = fixture.Session.Capture()
-            };
+            var request = fixture.LibraryRoot("匿名关联动画库", "connected-library", "movies", fixture.Session.Capture());
             Log.Info("关联动画探针", "阶段：正式导航现有LibraryPage源");
             Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "现有媒体库源Page正式导航失败");
             sourcePage = (LibraryPage)frame.Content;

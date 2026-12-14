@@ -61,6 +61,10 @@
             between(detail, "    internal bool OpenCoverPanel(", "\n    /// <summary>\n    /// Scrolls the page to the end,") +
             "\n}\ninternal sealed partial class ShellNavigationProbe\n{\n" +
             between(probe, "    private Frame AddProbeFrame()", "\n    private ShellPage AddProbeShell(") +
+            between(read("../ShellNavigationProbe.LibraryBrowse.cs"), "    private static LibraryPage NavigateLibrary(", "\n    private async Task LibraryBrowseAsync()") +
+            "\n    internal sealed class LibraryFixture(IServiceProvider Services)\n    {\n" +
+            between(probe, "        public LibraryRequest LibraryRoot(", "\n        public LibraryRequest LibraryFolder(") +
+            "\n    }\n" +
             between(probe, "    private static async Task UntilAsync(", "\n    private static async Task LayoutAsync(") +
             "\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));

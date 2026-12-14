@@ -329,10 +329,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             NavigationTiming.Stop();
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            frame.BackStack.Clear();
-            _root.Children.Remove(frame);
+            ClearAndRemoveProbeFrame(frame, frame.Content as IShellContent, clearBackStack: true);
             ResizeInspect(1420, 980);
         }
 

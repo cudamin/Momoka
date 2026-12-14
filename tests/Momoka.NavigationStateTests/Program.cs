@@ -141,6 +141,58 @@ internal static class Program
 
     private static void RegisterProbeFrames()
     {
+        Test("匿名库页导航保留请求对象、服务、分类和返回位置", () =>
+        {
+            using var fixture = new Fixture();
+            var library = new ShellNavigationProbe.LibraryFixture(fixture);
+            var request = library.LibraryRoot("电视节目", "library-a", "tvshows") with { Section = LibrarySection.Favorites };
+            Assert.Equal(new LibraryRequest { Services = fixture, Title = "电视节目", ParentId = "library-a",
+                CollectionType = "tvshows", Section = LibrarySection.Favorites }, request);
+            var frame = new Frame();
+            Assert.True(ReferenceEquals(ShellNavigationProbe.Open(frame, request), frame.Content));
+            request.ScrollOffset = 230;
+            ShellNavigationProbe.Open(frame, request);
+            Assert.True(ReferenceEquals(request, frame.Request) && ReferenceEquals(request, frame.BackStack.Single().Request));
+            Assert.Equal(230d, ((LibraryRequest)frame.Request!).ScrollOffset);
+        });
+        foreach (var mode in new[] { "未接手", "旧页", "当前页", "释放失败", "清空失败" })
+            Test("探针卸载只释放指定页，按需清历史，保留故障/" + mode, () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var frame = probe.Start();
+                frame.Navigate(typeof(DetailPage), new object());
+                var old = (DetailPage)frame.Content!;
+                frame.Navigate(typeof(DetailPage), new object());
+                var current = (DetailPage)frame.Content!;
+                var owner = mode switch { "未接手" => null, "旧页" => old, _ => current };
+                var failure = new InvalidOperationException(mode);
+                var clearHistory = mode != "旧页";
+                current.Releasing = old.Releasing = () =>
+                {
+                    Assert.True(probe.Children.Single() == frame && frame.Content == current);
+                    if (mode == "释放失败") throw failure;
+                };
+                frame.Clearing = () =>
+                {
+                    Assert.True(probe.Children.Single() == frame && frame.BackStack.Count == 1);
+                    Assert.True(owner is null || owner.Releases == 1);
+                    if (mode == "清空失败") throw failure;
+                };
+                if (mode is "释放失败" or "清空失败")
+                {
+                    Assert.Equal(failure, Assert.Catch<InvalidOperationException>(() => probe.Clear(frame, owner, clearHistory)));
+                    Assert.True(probe.Children.Single() == frame && frame.Content == current && frame.BackStack.Count == 1);
+                }
+                else
+                {
+                    probe.Clear(frame, owner, clearHistory);
+                    Assert.True(frame.Content is null && probe.Children.Count == 0);
+                    Assert.Equal(clearHistory ? 0 : 1, frame.BackStack.Count);
+                }
+                Assert.Equal(mode == "旧页" ? 1 : 0, old.Releases);
+                Assert.Equal(mode is "当前页" or "清空失败" ? 1 : 0, current.Releases);
+                Assert.Equal(0, probe.Sizes.Count);
+            });
         Test("探针按夹具建立独立目录，重复进入保留读数并上报路径冲突", () =>
         {
             var probe = new ShellNavigationProbe();

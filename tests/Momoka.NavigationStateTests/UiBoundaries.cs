@@ -43,7 +43,18 @@ namespace Microsoft.UI.Xaml.Controls
     public sealed class Frame : FrameworkElement
     {
         private EntryBoundary? _current;
-        public Page? Content => _current?.Page;
+        public Page? Content
+        {
+            get => _current?.Page;
+            set
+            {
+                if (value is not null) throw new InvalidOperationException("只允许导航或清空内容");
+                Clearing?.Invoke();
+                _current = null;
+            }
+        }
+        internal Action? Clearing { get; set; }
+        internal object? Request => _current?.Request;
         public List<EntryBoundary> BackStack { get; } = [];
         public List<EntryBoundary> ForwardStack { get; } = [];
         public bool CanGoBack => BackStack.Count > 0;
@@ -51,6 +62,7 @@ namespace Microsoft.UI.Xaml.Controls
         public int Navigations { get; private set; }
         public int BackNavigations { get; private set; }
         public int ForwardNavigations { get; private set; }
+        [System.Diagnostics.CodeAnalysis.MemberNotNull(nameof(Content))]
         public bool Navigate(Type pageType, object request, object? transition = null)
         {
             if (_current is not null) { _current.Page.LeaveForTest(); BackStack.Add(_current); }
@@ -58,6 +70,7 @@ namespace Microsoft.UI.Xaml.Controls
             var page = (Page)Activator.CreateInstance(pageType)!;
             _current = new(page, request);
             page.VisitForTest(request);
+            if (Content is null) throw new InvalidOperationException("测试导航未交接页面");
             Navigations++;
             return true;
         }
@@ -140,6 +153,8 @@ namespace Momoka.Shell.Views
         internal IDisposable Mount(DetailPage page, bool restore, Action? afterRemove = null) => MountProbePage(page, restore, afterRemove);
         internal Momoka.Infrastructure.AppPaths Paths(string folder) => CreateProbePaths(folder);
         internal Frame Start() => AddProbeFrame();
+        internal static LibraryPage Open(Frame frame, LibraryRequest request) => NavigateLibrary(frame, request);
+        internal void Clear(Frame frame, IShellContent? page, bool history) => ClearAndRemoveProbeFrame(frame, page, history);
         internal void Finish(Frame frame, string name, List<string> readings) => FinishDetailProbe(frame, name, readings);
         internal Task CheckAsync(Func<Frame, Task> check, bool restore = false) => WithProbeFrameAsync(check, restore);
         internal Task<DetailPage> DetailAsync(Frame frame, IServiceProvider services, EmbyItem item) =>

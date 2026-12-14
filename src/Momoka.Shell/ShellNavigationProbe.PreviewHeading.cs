@@ -41,14 +41,8 @@ internal sealed partial class ShellNavigationProbe
             ResizeProbeClient(1280, 850);
             HomeMotion.ApplyPreference(true);
             Require(HomeMotion.AnimationsEnabled, "系统关闭动画，标题飞行原生覆盖不可执行");
-            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "匿名标题交接库",
-                ParentId = "heading-library",
-                CollectionType = "movies",
-                Source = fixture.Session.Capture()
-            }, new SuppressNavigationTransitionInfo()), "标题交接源库导航失败");
+            var request = fixture.LibraryRoot("匿名标题交接库", "heading-library", "movies", fixture.Session.Capture());
+            Require(frame.Navigate(typeof(LibraryPage), request, new SuppressNavigationTransitionInfo()), "标题交接源库导航失败");
             var library = (LibraryPage)frame.Content;
             await UntilAsync(() => library.IsReady && !library.ViewModel.Busy && library.ViewModel.Cards.Count == 1);
             await LayoutAsync(library);
