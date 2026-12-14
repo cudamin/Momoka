@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;
@@ -8,6 +7,16 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> CardDetailReplies(
+        Func<EmbyItem> current, Func<string, byte[]> image, string getOnlyMessage) => WithImages(image, (_, path) =>
+    {
+        // 导航后条目会替换为页面实际绑定的卡片，详情读取不能继续用原始样本。
+        var item = current();
+        return path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal) ? Json(item)
+            : path.EndsWith("/Items", StringComparison.Ordinal) ? Json(new ItemsResult { Items = [item], TotalRecordCount = 1 })
+            : null;
+    }, getOnlyMessage);
+
     /// <summary>真实XAML岛、原生ConnectedAnimation、当前详情页面；仅匿名读请求，无播放。</summary>
     private async Task CardDetailConnectedAnimationAsync()
     {
@@ -22,17 +31,7 @@ internal sealed partial class ShellNavigationProbe
             BackdropImageTags = ["backdrop"]
         };
         var bytes = await FixtureImageAsync(260, 375);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            Require(request.Method == HttpMethod.Get, "关联动画探针只允许匿名读取");
-            if (request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            if (request.RequestUri.AbsolutePath.EndsWith("/Items/" + item.Id, StringComparison.Ordinal))
-                return Task.FromResult(Json(item));
-            if (request.RequestUri.AbsolutePath.EndsWith("/Items", StringComparison.Ordinal))
-                return Task.FromResult(Json(new ItemsResult { Items = [item], TotalRecordCount = 1 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = CardDetailReplies(() => item, _ => bytes, "关联动画探针只允许匿名读取");
         var frame = new Frame { CacheSize = 2 };
         LibraryPage? sourcePage = null;
         PosterCard? source = null;
@@ -218,18 +217,13 @@ internal sealed partial class ShellNavigationProbe
             ImageTags = new() { ["Primary"] = "poster" }
         };
         var bytes = await CoverMarkedImageAsync(260, 375);
-        fixture.Transport.Reply = (request, _) =>
+        fixture.Transport.Reply = WithImages(_ => bytes, (_, path) =>
         {
-            Require(request.Method == HttpMethod.Get, "主页关联检查拒绝服务器写入");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { item }));
+            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Json(new[] { item });
             if (path.EndsWith("/Items/Resume", StringComparison.Ordinal) || path.EndsWith("/Shows/NextUp", StringComparison.Ordinal))
-                return Task.FromResult(Json(new ItemsResult { Items = [], TotalRecordCount = 0 }));
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+                return Json(new ItemsResult { Items = [], TotalRecordCount = 0 });
+            return path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal) ? Json(item) : null;
+        }, "主页关联检查拒绝服务器写入");
         var shell = DiscoveryShell(fixture);
         fixture.Actions.CaptureOpen = shell.OpenItem;
         var frame = shell.Pages;

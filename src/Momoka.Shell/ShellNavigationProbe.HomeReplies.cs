@@ -52,7 +52,7 @@ internal sealed partial class ShellNavigationProbe
         if (libraries is not null && path.EndsWith("/Views", StringComparison.Ordinal))
             return Task.FromResult(Json(new { Items = libraries, TotalRecordCount = libraries.Length }));
         if (path.Contains("/Images/", StringComparison.Ordinal))
-            return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(poster()) });
+            return Task.FromResult(Picture(poster()));
         if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(new[] { content }));
         if (libraries is not null && path.EndsWith("/Items", StringComparison.Ordinal))
         {
@@ -70,17 +70,14 @@ internal sealed partial class ShellNavigationProbe
     // 未指定的端点走标准应答。空的继续观看仍是带总数的分页，区别于未指定时的裸数组。
     private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> HomeReplies(
         Func<string, byte[]> image, EmbyItem[]? latest = null, EmbyItem[]? resume = null, EmbyItem[]? views = null) =>
-        (request, _) =>
+        WithImages(image, (_, path) =>
         {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(image(path)) });
             if (views is not null && path.EndsWith("/Views", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = views }));
+                return Json(new { Items = views });
             if (latest is not null && path.EndsWith("/Items/Latest", StringComparison.Ordinal))
-                return Task.FromResult(Json(latest));
+                return Json(latest);
             if (resume is not null && path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = resume, TotalRecordCount = resume.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+                return Json(new { Items = resume, TotalRecordCount = resume.Length });
+            return null;
+        });
 }

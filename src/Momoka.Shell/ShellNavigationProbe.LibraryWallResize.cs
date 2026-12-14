@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.UI.Dispatching;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -19,12 +18,8 @@ internal sealed partial class ShellNavigationProbe
             return movie;
         }).ToArray();
         var poster = await FixtureImageAsync(160, 240);
-        fixture.Transport.Reply = (request, _) => Task.FromResult(
-            request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) }
-                : Query(request, "ParentId") == libraryId
-                    ? Json(new { Items = Query(request, "Limit") == "0" ? [] : movies, TotalRecordCount = movies.Length })
-                    : FakeTransport.Standard(request));
+        fixture.Transport.Reply = WithImages(_ => poster, (request, _) => Query(request, "ParentId") == libraryId
+            ? Json(new { Items = Query(request, "Limit") == "0" ? [] : movies, TotalRecordCount = movies.Length }) : null);
         await fixture.SelectAsync("library-resize.invalid");
 
         var window = _window ?? throw new InvalidOperationException("探针窗口尚未创建");

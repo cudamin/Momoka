@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -21,12 +20,8 @@ internal sealed partial class ShellNavigationProbe
             new EmbyItem { Id = "unknown", Name = "年份未知", Type = EmbyItemType.Series, ChildCount = 2 }
         };
         foreach (var row in rows) row.ImageTags["Primary"] = "fixture";
-        fixture.Transport.Reply = (request, _) => Task.FromResult(
-            request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) }
-                : Query(request, "ParentId") == "series-library"
-                    ? Json(new { Items = rows, TotalRecordCount = rows.Length })
-                    : FakeTransport.Standard(request));
+        fixture.Transport.Reply = WithImages(_ => poster, (request, _) => Query(request, "ParentId") == "series-library"
+            ? Json(new { Items = rows, TotalRecordCount = rows.Length }) : null);
         await WithProbeFrameAsync(async frame =>
         {
             ResizeProbeClient(1280, 900);

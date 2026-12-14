@@ -1,6 +1,5 @@
 using System.Collections;
 using System.Diagnostics;
-using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using CommunityToolkit.WinUI.Controls;
@@ -428,8 +427,7 @@ internal sealed partial class ShellNavigationProbe
                 entered.TrySetResult(true);
                 return oldRead.Task.WaitAsync(token);
             }
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            { Content = new ByteArrayContent(path.Contains("/cover-next/", StringComparison.Ordinal) ? smaller : original) });
+            return Task.FromResult(Picture(path.Contains("/cover-next/", StringComparison.Ordinal) ? smaller : original));
         };
         var scope = fixture.Session.Capture();
         EmbyItem Item(string id) => scope.Bind(new EmbyItem
@@ -465,7 +463,7 @@ internal sealed partial class ShellNavigationProbe
             var stale = Load(Item("cover-old"));
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
             await Load(Item("cover-next")).WaitAsync(TimeSpan.FromSeconds(8));
-            oldRead.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(original) });
+            oldRead.TrySetResult(Picture(original));
             await stale.WaitAsync(TimeSpan.FromSeconds(3));
             Require(Get<string>(vm, "_coverBackdropItemId") == Item("cover-next").IdentityKey
                 && vm.CoverBackdropFrame?.Width == 640, "旧封面请求晚到覆盖新条目图");
@@ -493,7 +491,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            oldRead.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(original) });
+            oldRead.TrySetResult(Picture(original));
             await Load(null);
             await vm.ShutdownAsync();
             image.Source = null;

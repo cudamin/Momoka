@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -24,18 +23,8 @@ internal sealed partial class ShellNavigationProbe
         };
         var posterBytes = await FixtureImageAsync(260, 375);
         var logoBytes = await FixtureImageAsync(420, 88);
-        fixture.Transport.Reply = (request, _) =>
-        {
-            Require(request.Method == HttpMethod.Get, "标题交接探针拒绝写入");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new ByteArrayContent(path.EndsWith("/Images/Logo", StringComparison.Ordinal) ? logoBytes : posterBytes) });
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
-            if (path.EndsWith("/Items", StringComparison.Ordinal))
-                return Task.FromResult(Json(new ItemsResult { Items = [item], TotalRecordCount = 1 }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = CardDetailReplies(() => item,
+            path => path.EndsWith("/Images/Logo", StringComparison.Ordinal) ? logoBytes : posterBytes, "标题交接探针拒绝写入");
         var frame = new Frame { CacheSize = 2 };
         _root.Children.Add(frame);
         var savedMotion = HomeMotion.PreferenceEnabled;

@@ -1,4 +1,3 @@
-using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Momoka.Diagnostics;
 using Momoka.Emby;
@@ -24,11 +23,7 @@ internal sealed partial class ShellNavigationProbe
             BackdropImageTags = ["first"]
         };
         fixture.Session.Capture().Bind(seed);
-        fixture.Transport.Reply = (request, _) => Task.FromResult(
-            request.RequestUri!.AbsolutePath.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
-                : request.RequestUri.AbsolutePath.EndsWith("/Items/" + seed.Id, StringComparison.Ordinal)
-                    ? Json(seed) : FakeTransport.Standard(request));
+        fixture.Transport.Reply = DetailReplies([seed], _ => bytes);
         var cache = fixture.Services.GetRequiredService<DetailHeroCache>();
         cache.Clear();
         using var sink = new NavigationTimingFileSink(Path.Combine(_options.Paths.LogDirectory, "hero-cache-timing.ndjson"));

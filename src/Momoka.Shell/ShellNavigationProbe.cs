@@ -1031,6 +1031,19 @@ internal sealed partial class ShellNavigationProbe
         public void Run(Action work) => work();
     }
 
+    private static HttpResponseMessage Picture(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
+
+    // 图片按请求取值且优先于条目和查询参数。其他路径返回 null 时沿用标准应答。
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> WithImages(
+        Func<string, byte[]> image, Func<HttpRequestMessage, string, HttpResponseMessage?> other, string? getOnlyMessage = null) =>
+        (request, _) =>
+        {
+            if (getOnlyMessage is not null) Require(request.Method == HttpMethod.Get, getOnlyMessage);
+            var path = request.RequestUri!.AbsolutePath;
+            return Task.FromResult(path.Contains("/Images/", StringComparison.Ordinal)
+                ? Picture(image(path)) : other(request, path) ?? FakeTransport.Standard(request));
+        };
+
     private sealed class FakeTransport : HttpMessageHandler
     {
         internal bool AllowPlexProfile { get; set; }

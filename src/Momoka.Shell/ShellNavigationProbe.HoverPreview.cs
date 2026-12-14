@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
 using Momoka.Emby;
@@ -368,7 +367,6 @@ internal sealed partial class ShellNavigationProbe
             Require(pixels.Bytes[pixel] > 55 || pixels.Bytes[pixel + 1] > 55 || pixels.Bytes[pixel + 2] > 55,
                 "图片Source已赋值但实际屏幕仍是深色空图");
         }
-        static HttpResponseMessage Picture(byte[] bytes) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) };
     }
 
     private async Task HoverMorphFramesAsync(CardPreview preview, List<string> readings)

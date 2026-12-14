@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Net;
 using Momoka.Configuration;
 using Momoka.AniBt;
 using Momoka.Emby;
@@ -58,11 +57,7 @@ internal sealed partial class ShellNavigationProbe
                 "材质检查拒绝服务器写入：" + request.Method);
             var path = request.RequestUri!.AbsolutePath;
             var result = path.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new ByteArrayContent(
-                        path.Contains("/Images/Backdrop", StringComparison.Ordinal) ? backdrop : picture)
-                }
+                ? Picture(path.Contains("/Images/Backdrop", StringComparison.Ordinal) ? backdrop : picture)
                 : path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
                 : path.EndsWith("/Items/ep-a", StringComparison.Ordinal) ? Json(episode)
                 : path.EndsWith("/SpecialFeatures", StringComparison.Ordinal) ? Json(new[] { new EmbyItem

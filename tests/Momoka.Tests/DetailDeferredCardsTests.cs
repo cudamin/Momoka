@@ -41,6 +41,14 @@ internal static class DetailDeferredCardsTests
                 }
                 Assert.Equal("poster", await Get("Images/Primary/Items/show"));
                 Assert.Equal("back", await Get("Images/Logo?name=/Images/Primary"));
+                using var image = new HttpRequestMessage(HttpMethod.Get, "https://detail.invalid/Images/Primary");
+                using var first = await reply(image, default);
+                using var next = await reply(image, default);
+                Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+                Assert.Null(next.Content.Headers.ContentType);
+                Assert.True(next.Content is ByteArrayContent && !ReferenceEquals(first.Content, next.Content));
+                first.Dispose();
+                Assert.Equal("poster", await next.Content.ReadAsStringAsync());
                 Assert.Equal("[]", await Get("items/show?name=/Items/show"));
                 Assert.Equal(JsonSerializer.Serialize(show), await Get("Users/user/Items/show"));
                 show.Name = "新名称";
@@ -51,6 +59,15 @@ internal static class DetailDeferredCardsTests
                 Assert.Equal(2, row.RootElement.GetProperty("TotalRecordCount").GetInt32());
                 Assert.Equal("row-1", row.RootElement.GetProperty("Items")[1].GetProperty("Id").GetString());
                 using var write = new HttpRequestMessage(HttpMethod.Post, "https://detail.invalid/Images/Primary");
+                Assert.Equal("只读", Assert.Catch<InvalidOperationException>(() => reply(write, default)).Message);
+
+                Func<EmbyItem> current = () => show;
+                reply = (Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>)
+                    probe.GetMethod("CardDetailReplies", flags)!.Invoke(null, [current, images, "只读"])!;
+                Assert.Equal(JsonSerializer.Serialize(show), await Get("Items/show"));
+                show = new EmbyItem { Id = "bound", Name = "页面替换的卡片" };
+                Assert.Equal(JsonSerializer.Serialize(show), await Get("Items/bound"));
+                Assert.Equal("bound", JsonSerializer.Deserialize<ItemsResult>(await Get("Items"))!.Items.Single().Id);
                 Assert.Equal("只读", Assert.Catch<InvalidOperationException>(() => reply(write, default)).Message);
             });
             Test("P3 入口契约：更多菜单先保留当前集，封面入口不物化集卡", () =>
