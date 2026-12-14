@@ -242,6 +242,9 @@ internal sealed partial class ShellNavigationProbe
     {
         const string label = "主页媒体库位置";
         using var fixture = CreateFixture();
+        // The placement selector only applies when the banner is visible in a non-Store layout.
+        fixture.Settings.Ui.ShowHomeBanner = true;
+        fixture.Settings.Ui.CarouselLayout = Momoka.Emby.CarouselLayout.Full;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-placement"));
         paths.EnsureCreated();

@@ -254,7 +254,8 @@ internal sealed partial class ShellNavigationProbe
             {
                 await SaveReturnFrameAsync(element, $"{name}-render.png");
                 await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveScreenAsync(handle, Path.Combine(_options.Paths.LogDirectory, $"{name}-screen.png"));
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, (FrameworkElement)window.Content,
+                    Path.Combine(_options.Paths.LogDirectory, $"{name}-screen.png"));
             }
         }
         catch (Exception error)

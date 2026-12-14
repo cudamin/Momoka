@@ -94,8 +94,10 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var list in Descendants(page).OfType<ItemsControl>().Where(list => list.Name == "SettingsRowsList"
                     && list.Tag is SettingSection { IsVisible: true }))
                 {
-                    Require(VisualTreeHelper.GetParent(list) is Border { BorderThickness: var border } && border == new Thickness(0),
-                        "设置卡片仍有分隔边框");
+                    // 卡片外沿由主题决定，内部设置行仍不能用间隙画分隔线。
+                    Require(VisualTreeHelper.GetParent(list) is Border { BorderThickness: var border, BorderBrush: not null }
+                        && border == (Thickness)Application.Current.Resources["EgCardBorderThickness"],
+                        "设置卡片外沿与主题的卡片边线不一致");
                     var panel = list.ItemsPanelRoot as StackPanel;
                     Require(panel is not null && panel.Spacing == 0,
                         $"可见设置行仍用间隙画分隔线：{(list.Tag as SettingSection)?.Title}，面板={list.ItemsPanelRoot?.GetType().Name ?? "未实现"}");
@@ -126,7 +128,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Visible, "无结果提示未显示");
                 await SaveReturnFrameAsync(page, $"settings-search-empty-{width}-render.png");
                 await WaitForDiagnosticsFrameAsync();
-                await CompositionPlaybackProbe.SaveScreenAsync(handle, Path.Combine(_options.Paths.LogDirectory, $"settings-search-empty-{width}-screen.png"));
+                await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, $"settings-search-empty-{width}-screen.png"));
                 await QueryAsync("");
                 Require(Get<TextBlock>(page, "SettingsSearchEmpty").Visibility == Visibility.Collapsed, "清空后仍残留搜索空态");
                 page.SelectedCategory = "字幕";
@@ -134,10 +136,16 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 try { await UntilAsync(() => scroll.VerticalOffset < 1); }
                 catch (TimeoutException) { throw new InvalidOperationException($"分类复位未完成：宽{width}，offset{scroll.VerticalOffset:0.0}，extent{scroll.ExtentHeight:0.0}"); }
+                await WaitForSettingsSettledAsync(page);
+                await WaitForDiagnosticsFrameAsync();
                 var bar = Descendants(scroll).OfType<ScrollBar>().Single(bar => bar.Name == "VerticalScrollBar" && IsOwnScrollBar(scroll, bar));
                 var barBox = Box(scroll, bar);
-                Require(Math.Abs(Box(windowRoot, bar).Right - windowRoot.ActualWidth) < 1,
-                    "设置滚动条未贴窗口右侧");
+                // 视口贴窗，WinUI 原生滚动条的宿主 Grid 自带 1 DIP 内边距。
+                var viewportRight = Box(windowRoot, scroll).Right;
+                var barRight = Box(windowRoot, bar).Right;
+                Require(VisualTreeHelper.GetParent(bar) is Grid { Padding.Right: 1 }
+                    && SettingsScrollEdgesMatch(windowRoot.ActualWidth, viewportRight, barRight),
+                    $"设置滚动条未贴窗口右侧，窗宽 {windowRoot.ActualWidth:0.0}，视口右沿 {viewportRight:0.0}，指示器右沿 {barRight:0.0}");
                 var cards = Descendants(page).OfType<FrameworkElement>().Where(element => element.Name == "SettingsSection" && element.Visibility == Visibility.Visible);
                 Require(Descendants(page).OfType<TextBlock>().Any(title => title.Name == "SettingsSectionTitle"
                     && title.Visibility == Visibility.Visible && title.Text == "实时字幕翻译"), "字幕翻译分组标题被错误删除");
@@ -154,7 +162,7 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(page);
                     await SaveReturnFrameAsync(page, $"settings-clean-{current.Id}-{width}-render.png");
                     await WaitForDiagnosticsFrameAsync();
-                    await CompositionPlaybackProbe.SaveScreenAsync(handle, Path.Combine(_options.Paths.LogDirectory, $"settings-clean-{current.Id}-{width}-screen.png"));
+                    await CompositionPlaybackProbe.SaveSettingsScreenAsync(handle, windowRoot, Path.Combine(_options.Paths.LogDirectory, $"settings-clean-{current.Id}-{width}-screen.png"));
                     await InputThemeControlsAsync(settingsWindow, page, handle, current, width);
                 }
                 scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -194,4 +202,7 @@ internal sealed partial class ShellNavigationProbe
 
     internal static bool SettingsHomeCardsMatch(IEnumerable<string> titles) =>
         titles.SequenceEqual(["轮播图", "主页版面", "媒体库封面"]);
+
+    internal static bool SettingsScrollEdgesMatch(double windowWidth, double viewportRight, double barRight) =>
+        Math.Abs(viewportRight - windowWidth) < 1 && Math.Abs(viewportRight - barRight - 1) < 1;
 }

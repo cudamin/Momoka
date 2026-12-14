@@ -71,6 +71,17 @@ internal static class CompositionProbePixelsTests
             Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(1100, 900, 1084, 900));
             Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(1100, 900, 1100, 892));
         });
+        Test("设置实窗：标题栏可占一行，不能接受错宽、错高、空白或截断的画面", () =>
+        {
+            var bytes = Bars();
+            ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 80);
+            ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 79);
+            foreach (var (width, height) in new[] { (119, 80), (120, 78), (120, 81) })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, width, height));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(new byte[bytes.Length], 120, 80, 120, 79));
+            Assert.Throws<ArgumentException>(() => ProbeCaptureGuard.RequireSettingsFrame([], 120, 80, 120, 80));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(120, 80, 120, 79));
+        });
         Test("缩放连续帧：整页纯色时边缘同色不算露底", () =>
         {
             // 详情页背景就是窗口色：边缘和内侧都是同一种深色时，分不出「露底」和「页面纯色」，
