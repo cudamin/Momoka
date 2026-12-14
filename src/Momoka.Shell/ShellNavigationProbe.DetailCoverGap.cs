@@ -93,21 +93,28 @@ internal sealed partial class ShellNavigationProbe
                     $"{width} 封面左右/上方留白不等：左{box.Left:0.##}，上{box.Top - crumb.Bottom:0.##}");
                 Require(Math.Abs(prose.Left - box.Left) < 1, $"{width} 剧情未与封面左沿对齐");
                 var sheet = Get<StackPanel>(page, "BodySheet");
+                var sheetRight = Bounds(sheet, shell).Right;
+                // 沉浸面板也保留主题描边。封面和剧情量外沿，标题、货架和表格在描边里面。
+                bool Aligned(StackPanel panel, FrameworkElement child)
+                {
+                    var border = panel.BorderThickness;
+                    var content = Bounds(child, shell);
+                    return Math.Abs(content.Left - border.Left - box.Left) < 1
+                        && Math.Abs(sheetRight - content.Right - border.Right - 32) < 1;
+                }
+                var episodePanel = Get<StackPanel>(page, "EpisodePanel");
                 var head = Get<ShelfHead>(page, "EpisodeHead");
                 var strip = Get<ShelfStrip>(page, "EpisodeStrip");
-                Require(Math.Abs(Bounds(head, shell).Left - box.Left) < 1
-                    && Math.Abs(Bounds(strip, shell).Left - box.Left) < 1,
-                    $"{width} 下方集列表标题与卡片未和封面对齐");
+                Require(Aligned(episodePanel, head) && Aligned(episodePanel, strip),
+                    $"{width} 集列表未和封面对齐：封面 {box.Left}，标题 {Bounds(head, shell)}，货架 {Bounds(strip, shell)}，描边 {episodePanel.BorderThickness}");
                 var panels = sheet.Children.OfType<StackPanel>().Where(panel => panel.Visibility == Visibility.Visible).ToArray();
                 Require(panels.Length == 5, $"下方五个组件未全部装载：{panels.Length}");
-                var sheetRight = Bounds(sheet, shell).Right;
                 foreach (var bodyPanel in panels)
                 {
                     var bodyHead = Descendants(bodyPanel).OfType<ShelfHead>().First();
-                    Require(Math.Abs(Bounds(bodyHead, shell).Left - box.Left) < 1,
-                        $"{width} {bodyPanel.Name} 标题起点未对齐封面");
+                    Require(Aligned(bodyPanel, bodyHead), $"{width} {bodyPanel.Name} 标题未对齐封面");
                     Require(Math.Abs(sheetRight - Bounds(bodyPanel, shell).Right - 8) < 1
-                        && Math.Abs(sheetRight - Bounds(bodyHead, shell).Right - 32) < 1,
+                        && Math.Abs(Bounds(bodyPanel, shell).Left - Bounds(sheet, shell).Left - 8) < 1,
                         $"{width} {bodyPanel.Name} 右侧留白未与左侧一致");
                     // 2026-11-08 用户令「右边空位的太多了，左边加宽一点点，然后两边对齐」：量的不是纸面内那一层
                     // （上面两句只说明板自己的内边距没歪），而是这一块在**窗口**里左右两侧的空位 —— 纸面那一层
@@ -118,17 +125,15 @@ internal sealed partial class ShellNavigationProbe
                             + $"右 {shellWidth - Bounds(bodyHead, shell).Right:0.##}");
                     foreach (var row in Descendants(bodyPanel).OfType<ShelfStrip>())
                     {
-                        Require(Math.Abs(Bounds(row, shell).Left - box.Left) < 1,
-                            $"{width} {bodyPanel.Name} 卡片起点未对齐封面");
-                        Require(Math.Abs(sheetRight - Bounds(row, shell).Right - 32) < 1
+                        Require(Aligned(bodyPanel, row)
                             && Math.Abs(Get<ScrollView>(row, "Scroller").ViewportWidth - row.ActualWidth) < 1,
-                            $"{width} {bodyPanel.Name} 卡片右沿或滚动视口未展开");
+                            $"{width} {bodyPanel.Name} 卡片左右沿或滚动视口未展开");
                     }
-                    readings.Add($"{width} {bodyPanel.Name}: 左距={Bounds(bodyHead, shell).Left:0.##}，右距={sheetRight - Bounds(bodyHead, shell).Right:0.##}");
+                    readings.Add($"{width} {bodyPanel.Name}: 窗口左距={Bounds(bodyHead, shell).Left:0.##}，右距={shellWidth - Bounds(bodyHead, shell).Right:0.##}，描边={bodyPanel.BorderThickness.Left}/{bodyPanel.BorderThickness.Right}");
                 }
-                var infoBox = Bounds(Get<ItemsRepeater>(page, "InfoTable"), shell);
-                Require(Math.Abs(infoBox.Left - box.Left) < 1 && Math.Abs(sheetRight - infoBox.Right - 32) < 1,
-                    $"{width} 信息表左右留白未对齐");
+                var infoPanel = Get<StackPanel>(page, "InfoPanel");
+                var infoTable = Get<ItemsRepeater>(page, "InfoTable");
+                Require(Aligned(infoPanel, infoTable), $"{width} 信息表左右留白未对齐");
                 readings.Add($"{width}: 左距={box.Left:0.##}，上距={box.Top - crumb.Bottom:0.##}，封面顶={box.Top:0.##}，字底={crumb.Bottom:0.##}，头部顶={hero.Top:0.##}，剧情左={prose.Left:0.##}");
                 if (visit++ == 0)
                 {
@@ -139,7 +144,7 @@ internal sealed partial class ShellNavigationProbe
                         sheet.Padding = new Thickness(8, finalPadding.Top, 48, finalPadding.Bottom);
                         await LayoutAsync(shell);
                         var oldHead = Bounds(head, shell);
-                        Require(Math.Abs(oldHead.Left - finalHead.Left) < 1
+                        Require(!Aligned(episodePanel, head) && Math.Abs(oldHead.Left - finalHead.Left) < 1
                             && Math.Abs(finalHead.Right - oldHead.Right - 40) < 1,
                             "旧正文右侧空位没有被对称留白检查拒绝");
                         readings.Add($"旧正文: 左距={oldHead.Left:0.##}，右距={sheetRight - oldHead.Right:0.##}；右侧扩展={finalHead.Right - oldHead.Right:0.##}");
@@ -147,7 +152,7 @@ internal sealed partial class ShellNavigationProbe
                     }
                     finally { sheet.Padding = finalPadding; }
                     await LayoutAsync(shell);
-                    Require(Math.Abs(Bounds(head, shell).Left - box.Left) < 1
+                    Require(Aligned(episodePanel, head) && Math.Abs(Bounds(head, shell).Left - finalHead.Left) < 1
                         && Math.Abs(Bounds(head, shell).Right - finalHead.Right) < 1,
                         "正文反例后左右沿没有恢复");
                     await SaveProbeScreenAsync("detail-body-alignment-after.png");

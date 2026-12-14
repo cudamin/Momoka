@@ -10,6 +10,19 @@ internal static class DetailSectionCardTests
 {
     internal static void Register()
     {
+        Test("详情等距探针按各分区实际描边量标题、货架和信息表，拒绝单侧错位", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src/Momoka.Shell");
+            var source = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.DetailCoverGap.cs"));
+            var styles = XDocument.Load(Path.Combine(shell, "Theme/Styles.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            Assert.Equal("1", styles.Descendants().Single(e => (string?)e.Attribute(x + "Key") == "EgCardBorderThickness").Value);
+            Assert.Contains("content.Left - border.Left - box.Left) < 1", source);
+            Assert.Contains("sheetRight - content.Right - border.Right - 32) < 1", source);
+            foreach (var pair in new[] { "bodyPanel, bodyHead", "bodyPanel, row", "infoPanel, infoTable", "episodePanel, head", "episodePanel, strip" })
+                Assert.Contains($"Aligned({pair})", source);
+            Assert.Contains("!Aligned(episodePanel, head)", source);
+        });
         Test("商店详情卡：生产切换保留分区和内容身份、显隐及原模式留白", () =>
         {
             foreach (var key in new[] { "EgStoreDetailCardStyle", "EgBodyPanelStyle", "EgStoreDetailCardHeaderStyle", "EgStoreDetailCardContentStyle" })
