@@ -12,8 +12,7 @@ public sealed partial class DetailViewModel
     private BangumiClient? _bangumiRatingClient;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BangumiRatingVisibility))]
-    [NotifyPropertyChangedFor(nameof(ScoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(BangumiRatingVisibility), nameof(ScoreVisibility))]
     public partial string? BangumiRatingText { get; set; }
 
     public Visibility BangumiRatingVisibility => Show(BangumiRatingText is not null);

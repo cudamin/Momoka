@@ -189,8 +189,7 @@ public sealed partial class TitleRuleChoice : ObservableObject
     public partial bool CanDown { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SelectedState))]
-    [NotifyPropertyChangedFor(nameof(DisplaySelectedState))]
+    [NotifyPropertyChangedFor(nameof(SelectedState), nameof(DisplaySelectedState))]
     public partial int StateIndex { get; set; }
 
     public string? DisplaySelectedState

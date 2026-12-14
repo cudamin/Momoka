@@ -145,9 +145,7 @@ public sealed partial class MoviePilotPopularViewModel : ObservableObject
     public partial bool Loaded { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ErrorVisibility))]
-    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
-    [NotifyPropertyChangedFor(nameof(LoadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(ErrorVisibility), nameof(EmptyVisibility), nameof(LoadMoreVisibility))]
     public partial string Error { get; set; } = "";
 
     public Visibility ErrorVisibility => Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

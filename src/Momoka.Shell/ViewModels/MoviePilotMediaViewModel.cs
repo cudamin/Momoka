@@ -59,8 +59,7 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public ObservableCollection<MoviePilotMediaEpisodeRow> Episodes { get; } = [];
     [ObservableProperty] public partial BitmapImage? Poster { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HeaderStatus))]
-    [NotifyPropertyChangedFor(nameof(StatusBrush))]
+    [NotifyPropertyChangedFor(nameof(HeaderStatus), nameof(StatusBrush))]
     public partial string Status { get; set; } = "入库状态未知";
 
     /// <summary>缺失／部分入库／已入库分别用错误、警告和强调色；状态未知用暗字。</summary>
@@ -80,10 +79,8 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     /// 数值由视图推进来，<see cref="FilesEpisodes"/> 与订阅视图模型共享同一个集合实例，筛选原地生效。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilesHostVisibility))]
-    [NotifyPropertyChangedFor(nameof(MediaEpisodesVisibility))]
-    [NotifyPropertyChangedFor(nameof(MediaEpisodeNoticeVisibility))]
-    [NotifyPropertyChangedFor(nameof(HeaderStatus))]
+    [NotifyPropertyChangedFor(nameof(FilesHostVisibility), nameof(MediaEpisodesVisibility),
+        nameof(MediaEpisodeNoticeVisibility), nameof(HeaderStatus))]
     public partial MoviePilotSubscriptionsViewModel? Files { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HeaderStatus))]
@@ -105,8 +102,7 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     public string HeaderStatus => Files is null ? Status : FilesSummary;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EpisodeNoticeVisibility))]
-    [NotifyPropertyChangedFor(nameof(MediaEpisodeNoticeVisibility))]
+    [NotifyPropertyChangedFor(nameof(EpisodeNoticeVisibility), nameof(MediaEpisodeNoticeVisibility))]
     public partial string EpisodeNotice { get; set; } = "展开后加载剧集";
     public Visibility EpisodeNoticeVisibility => EpisodeNotice.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty] public partial bool Expanded { get; set; }
@@ -128,9 +124,7 @@ public sealed partial class MoviePilotMediaSeasonRow(MoviePilotMediaSeason seaso
     [ObservableProperty] public partial bool Editable { get; set; } = true;
     public Visibility SelectedVisibility => Selected ? Visibility.Visible : Visibility.Collapsed;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SubscribeLabel))]
-    [NotifyPropertyChangedFor(nameof(SubscriptionVisibility))]
-    [NotifyPropertyChangedFor(nameof(HeartGlyph))]
+    [NotifyPropertyChangedFor(nameof(SubscribeLabel), nameof(SubscriptionVisibility), nameof(HeartGlyph))]
     public partial MoviePilotSubscription? CurrentSubscription { get; set; } = subscription;
     partial void OnSelectedChanged(bool value)
     {
@@ -184,8 +178,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public MoviePilotMediaDetail? Detail { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailErrorVisibility))]
-    [NotifyPropertyChangedFor(nameof(DetailContentVisibility))]
+    [NotifyPropertyChangedFor(nameof(DetailErrorVisibility), nameof(DetailContentVisibility))]
     public partial string DetailError { get; set; } = "";
     public Visibility DetailErrorVisibility => Show(!Busy && Detail is null && DetailError.Length > 0);
     public Visibility DetailContentVisibility => Show(DetailErrorVisibility != Visibility.Visible);
@@ -213,20 +206,16 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
 
     [ObservableProperty] public partial string Title { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
-    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility), nameof(OverviewTipVisibility))]
     public partial string Overview { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewMaxLines))]
-    [NotifyPropertyChangedFor(nameof(OverviewTrimming))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreText))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(ReadMoreText),
+        nameof(ReadMoreVisibility))]
     public partial bool OverviewExpanded { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
-    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
+    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility), nameof(OverviewTipVisibility))]
     public partial bool OverviewTrimmed { get; set; }
 
     public int OverviewMaxLines => Plain ? 2 : OverviewExpanded ? 0 : 4;
@@ -242,16 +231,11 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     [ObservableProperty] public partial string Meta { get; set; } = "";
     [ObservableProperty] public partial string Rating { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PosterEmptyVisibility))]
-    [NotifyPropertyChangedFor(nameof(PosterPending))]
+    [NotifyPropertyChangedFor(nameof(PosterEmptyVisibility), nameof(PosterPending))]
     public partial BitmapImage? Poster { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropVisibility))]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropVisibility), nameof(BackdropHeight), nameof(HeroMinHeight),
+        nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
     public partial BitmapImage? Backdrop { get; set; }
     internal HeroPictureLoader.HeroPixels? BackdropPixels { get; private set; }
     private bool _posterLoading;
@@ -286,8 +270,7 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 第一帧按它布、真图到了再修正。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight))]
     public partial double BackdropRatio { get; set; } = 9d / 16;
 
     /// <summary>
@@ -296,18 +279,10 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 0 是「还没量」（第一次布局之前），<see cref="DetailHero.PictureHeight"/> 按那个档给。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
-    [NotifyPropertyChangedFor(nameof(BodySheetPadding))]
-    [NotifyPropertyChangedFor(nameof(HeaderPadding))]
-    [NotifyPropertyChangedFor(nameof(ContentGutterWidth))]
-    [NotifyPropertyChangedFor(nameof(StorePageWidth))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropWidth))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(StorePreviewMargin))]
-    [NotifyPropertyChangedFor(nameof(StoreWide))]
-    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight), nameof(BodySheetPadding),
+        nameof(HeaderPadding), nameof(ContentGutterWidth), nameof(StorePageWidth), nameof(StoreBackdropWidth),
+        nameof(StoreBackdropHeight), nameof(StoreAmbientHeight), nameof(StorePreviewMargin), nameof(StoreWide),
+        nameof(StoreTailHeight))]
     public partial double PageWidth { get; set; }
 
     /// <summary>
@@ -315,15 +290,12 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// 2K 屏最大化 2560 时左右各 300；侧栏拖宽只收窄内容列，不改变这个判定。0 表示还没量，退回内容区宽。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BodySheetPadding))]
-    [NotifyPropertyChangedFor(nameof(HeaderPadding))]
-    [NotifyPropertyChangedFor(nameof(ContentGutterWidth))]
+    [NotifyPropertyChangedFor(nameof(BodySheetPadding), nameof(HeaderPadding), nameof(ContentGutterWidth))]
     public partial double FullWindowWidth { get; set; }
 
     /// <inheritdoc cref="PageWidth"/>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight))]
     public partial double Viewport { get; set; }
 
     /// <summary>
@@ -337,11 +309,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(HeroMinHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreBackdropHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreAmbientHeight))]
-    [NotifyPropertyChangedFor(nameof(StoreTailHeight))]
+    [NotifyPropertyChangedFor(nameof(BackdropHeight), nameof(HeroMinHeight), nameof(StoreBackdropHeight),
+        nameof(StoreAmbientHeight), nameof(StoreTailHeight))]
     public partial double HeroBandHeight { get; set; }
 
     /// <summary>
@@ -446,10 +415,8 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     /// </para>
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewMaxLines))]
-    [NotifyPropertyChangedFor(nameof(OverviewTrimming))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
-    [NotifyPropertyChangedFor(nameof(OverviewTipVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(ReadMoreVisibility),
+        nameof(OverviewTipVisibility))]
     public partial bool Immersive { get; set; } = true;
 
     /// <summary>商店模式 —— 显示模式关掉沉浸之后这一页的样子：顶部渐隐背景与内容卡面。</summary>

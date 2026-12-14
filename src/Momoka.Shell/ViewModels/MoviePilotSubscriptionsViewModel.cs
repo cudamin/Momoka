@@ -286,8 +286,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
 
     /// <summary>这部作品在服务器上已订阅的季数（由页面从媒体视图模型同步过来），只用来写「订阅季数」一行。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts))]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility))]
     public partial int SubscribedSeasons { get; set; }
 
     public string DetailRatingText => Selected?.RatingText ?? "";
@@ -300,9 +299,8 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 拿不到统计不等于库里没有。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LibraryBadgeVisibility))]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts))]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(LibraryBadgeVisibility), nameof(DetailSummaryFacts),
+        nameof(DetailSummaryVisibility))]
     public partial string LibraryBadge { get; set; } = "";
     public Visibility LibraryBadgeVisibility => Show(LibraryBadge.Length > 0);
 
@@ -324,15 +322,11 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         OnPropertyChanged(nameof(DetailPaused)); OnPropertyChanged(nameof(DetailPauseLabel));
     }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanManage))]
-    [NotifyPropertyChangedFor(nameof(CanWriteSelected))]
+    [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected))]
     public partial bool Working { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanManage))]
-    [NotifyPropertyChangedFor(nameof(CanWriteSelected))]
-    [NotifyPropertyChangedFor(nameof(DetailStatus))]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryFacts))]
-    [NotifyPropertyChangedFor(nameof(DetailSummaryVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected), nameof(DetailStatus),
+        nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility))]
     public partial bool Deleted { get; set; }
     [ObservableProperty]
     public partial string FileSummary { get; set; } = UiText.Translate("正在读取文件统计…");

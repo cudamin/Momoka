@@ -23,8 +23,7 @@ public sealed partial class PlayerViewModel
     public partial string DanmakuSendStatus { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DanmakuSendButtonText))]
-    [NotifyPropertyChangedFor(nameof(DanmakuSendEnabled))]
+    [NotifyPropertyChangedFor(nameof(DanmakuSendButtonText), nameof(DanmakuSendEnabled))]
     public partial bool DanmakuSending { get; set; }
 
     public bool DanmakuInputVisible =>

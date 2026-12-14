@@ -55,8 +55,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// trusted to call it.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SortGlyph))]
-    [NotifyPropertyChangedFor(nameof(SortTooltip))]
+    [NotifyPropertyChangedFor(nameof(SortGlyph), nameof(SortTooltip))]
     public partial bool SortDescending { get; set; }
 
     public string SortGlyph => Glyph(SortDescending ? DescendingIcon : AscendingIcon);
@@ -176,8 +175,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>How many filters are on, for the badge on the filter button.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility))]
-    [NotifyPropertyChangedFor(nameof(FilterButtonWidth))]
+    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth))]
     public partial int FilterCount { get; set; }
 
     public Visibility FilterBadgeVisibility => Show(FilterCount > 0);

@@ -75,8 +75,7 @@ public sealed partial class SettingMoviePilotRow : SettingRow
 
     /// <summary>True while a test is in flight, so the button disables itself instead of queueing calls.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TestLabel))]
-    [NotifyPropertyChangedFor(nameof(CanTest))]
+    [NotifyPropertyChangedFor(nameof(TestLabel), nameof(CanTest))]
     public partial bool Testing { get; set; }
 
     [ObservableProperty]

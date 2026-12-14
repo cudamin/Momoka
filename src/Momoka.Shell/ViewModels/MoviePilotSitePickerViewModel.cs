@@ -45,8 +45,7 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     internal event Action? SelectionChanged;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(Summary))]
-    [NotifyPropertyChangedFor(nameof(CanPick))]
+    [NotifyPropertyChangedFor(nameof(Summary), nameof(CanPick))]
     public partial bool UseDefault { get; set; } = true;
 
     public string Summary => UseDefault ? "默认站点" : Sites.Count(site => site.Selected) switch

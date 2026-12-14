@@ -127,14 +127,9 @@ public sealed partial class MoviePilotResult : ObservableObject
 
     /// <summary>订阅到哪一步。改了之后那颗键的字、能不能按都跟着变。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SubscribeLabel))]
-    [NotifyPropertyChangedFor(nameof(CanSubscribe))]
-    [NotifyPropertyChangedFor(nameof(SubscribeActionVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubscribeStatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubscribeGlyph))]
-    [NotifyPropertyChangedFor(nameof(SubscribeAutomationName))]
-    [NotifyPropertyChangedFor(nameof(ReviewVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanReview))]
+    [NotifyPropertyChangedFor(nameof(SubscribeLabel), nameof(CanSubscribe), nameof(SubscribeActionVisibility),
+        nameof(SubscribeStatusVisibility), nameof(SubscribeGlyph), nameof(SubscribeAutomationName),
+        nameof(ReviewVisibility), nameof(CanReview))]
     [NotifyCanExecuteChangedFor(nameof(ReviewCommand))]
     [NotifyCanExecuteChangedFor(nameof(SubscribeCommand))]
     public partial MoviePilotSubscribeState State { get; set; }

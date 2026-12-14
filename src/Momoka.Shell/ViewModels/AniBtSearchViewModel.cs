@@ -115,8 +115,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(MoreVisibility))]
     public partial bool HasMore { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SummaryLines))]
-    [NotifyPropertyChangedFor(nameof(SummaryToggleText))]
+    [NotifyPropertyChangedFor(nameof(SummaryLines), nameof(SummaryToggleText))]
     public partial bool SummaryExpanded { get; set; }
 
     public int SummaryLines => SummaryExpanded ? 0 : 3;
@@ -137,9 +136,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
     public Visibility NoFilteredResultsVisibility => Show(Results.Count > 0 && VisibleResults.Count == 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ListVisibility))]
-    [NotifyPropertyChangedFor(nameof(ResourcesVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanChooseAnime))]
+    [NotifyPropertyChangedFor(nameof(ListVisibility), nameof(ResourcesVisibility), nameof(CanChooseAnime))]
     [NotifyCanExecuteChangedFor(nameof(ReturnToResultsCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReloadResourcesCommand))]
     public partial AniBtAnime? SelectedAnime { get; set; }

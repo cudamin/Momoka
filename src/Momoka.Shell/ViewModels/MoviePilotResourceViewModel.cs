@@ -17,8 +17,7 @@ public sealed partial class MoviePilotSubtitleRow(Momoka.MoviePilot.MoviePilotSu
     public string Meta => Subtitle.Meta;
     public string Description => Subtitle.Description;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanDownload))]
-    [NotifyPropertyChangedFor(nameof(DownloadLabel))]
+    [NotifyPropertyChangedFor(nameof(CanDownload), nameof(DownloadLabel))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial MoviePilotOperationState State { get; set; } = state;
     public bool CanDownload => State == MoviePilotOperationState.Idle;
@@ -144,14 +143,9 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public Visibility MetaVisibility => Resource.MetaLine.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(StatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SourceStatusText))]
-    [NotifyPropertyChangedFor(nameof(SourceStatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubmittedVisibility))]
-    [NotifyPropertyChangedFor(nameof(CardAutomationName))]
-    [NotifyPropertyChangedFor(nameof(CardHint))]
-    [NotifyPropertyChangedFor(nameof(CanDownload))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusVisibility), nameof(SourceStatusText),
+        nameof(SourceStatusVisibility), nameof(SubmittedVisibility), nameof(CardAutomationName), nameof(CardHint),
+        nameof(CanDownload))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial MoviePilotDownloadState State { get; set; }
 
