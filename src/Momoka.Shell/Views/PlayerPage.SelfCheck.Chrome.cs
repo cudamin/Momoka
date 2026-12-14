@@ -1,6 +1,7 @@
 using Momoka.Configuration;
 using Momoka.Playback;
 using Windows.Foundation;
+using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -509,13 +510,6 @@ public sealed partial class PlayerPage
             if (!ok) wrong.Add(what);
         }
 
-        // 模板里那层底与那支前景：框架的 Button 模板进 PointerOver/Pressed 两态写的就是这两个部件属性。
-        Brush? Bed(Button button) =>
-            PartNamed(button, "ContentPresenter") is ContentPresenter presenter ? presenter.Background : null;
-
-        Brush? Ink(Button button) =>
-            PartNamed(button, "ContentPresenter") is ContentPresenter presenter ? presenter.Foreground : null;
-
         // 量的锚点与 PlaceOverlays 摆的是同一个：**控制行上沿**（不是控制条顶 —— 行顶上还压着这一行自己的
         // 内缩）。按钮底边离它正好一个 SkipInset，与独占 SkipButton.lua 的落点同一个数。
         var rowTop = BoundsOf(TransportRow).Top;
@@ -943,42 +937,73 @@ public sealed partial class PlayerPage
         // PointerOver/Pressed 两态会把 `ContentPresenter` 的底**与前景**换成那几个 ThemeResource，而那几颗
         // 各自在自己的资源字典里把它们按到了调色板上（与「跳过」那颗、滑杆白条同一手法）。键按回来了、
         // 模板却没取用，或者这一栏里漏了一颗（漏的那颗仍是框架那层白一成，压在画面上几乎看不见），都在这里红。
-        // 关闭那颗最后一格是空的：**红底上的白叉本来就是对的**，它不该被顺手一起换成深色。
-        // 2026-09-27 晚「统计」摘掉后，白底那几颗只剩置顶、最小化、最大化三颗。
-        var hovers = new (string Name, Button Button, string Hover, string Pressed, string Ink)[]
-        {
-            ("置顶", PinButton, "PlayerStripHoverBrush", "PlayerStripPressedBrush", "PlayerStripHoverInkBrush"),
-            ("最小化", MinimizeButton, "PlayerStripHoverBrush", "PlayerStripPressedBrush", "PlayerStripHoverInkBrush"),
-            ("最大化", MaximizeButton, "PlayerStripHoverBrush", "PlayerStripPressedBrush", "PlayerStripHoverInkBrush"),
-            ("关闭", CloseButton, "PlayerCloseHoverBrush", "PlayerClosePressedBrush", "")
-        };
+        var raster = XamlRoot?.RasterizationScale ?? double.NaN;
+        var contrast = _timelineAccessibility.HighContrast;
+        var colors = PlayerPalette.Brushes.ToDictionary(entry => entry.Key, entry => ThemeHost.ToColor(entry.Color));
+        report.Add($"按钮模板缩放 {raster:0.###}，高对比度 {contrast}");
+        Want("按钮模板有有效的 XAML 缩放", double.IsFinite(raster) && raster > 0);
 
-        var dull = new List<string>();
-
-        foreach (var (name, button, hover, pressed, ink) in hovers)
+        void CheckButton(Button button, List<string> errors)
         {
-            foreach (var (state, key) in new[] { ("PointerOver", hover), ("Pressed", pressed) })
+            button.ApplyTemplate();
+            if (PartNamed(button, "ContentPresenter") is not ContentPresenter presenter
+                || VisualStateManager.GetVisualStateGroups(presenter).FirstOrDefault(g => g.Name == "CommonStates") is not { } states)
             {
-                VisualStateManager.GoToState(button, state, false);
-
-                if (!ReferenceEquals(Bed(button), Resources[key]))
-                    dull.Add($"{name}的{state}不是{key}");
-
-                if (ink.Length > 0)
+                errors.Add($"{button.Name} 未物化按钮模板或缺少 CommonStates");
+                return;
+            }
+            var close = ReferenceEquals(button, CloseButton);
+            var skipping = ReferenceEquals(button, SkipButton);
+            var prefix = close ? "PlayerClose" : skipping ? "PlayerSkip" : "PlayerStrip";
+            var previous = states.CurrentState?.Name ?? (button.IsEnabled ? "Normal" : "Disabled");
+            try
+            {
+                foreach (var (state, suffix) in new[] { ("PointerOver", "HoverBrush"), ("Pressed", "PressedBrush") })
                 {
-                    if (!ReferenceEquals(Ink(button), Resources[ink])) dull.Add($"{name}的{state}图标没有转深色");
-                }
-                else if (ReferenceEquals(Ink(button), Resources["PlayerStripHoverInkBrush"]))
-                {
-                    dull.Add($"{name}不该转深色（红底上的白叉本来就是对的）");
+                    var label = $"{button.Name} {state}";
+                    if (!VisualStateManager.GoToState(button, state, false) || states.CurrentState?.Name != state)
+                        errors.Add($"{label} 切换失败");
+                    if (button.Visibility != Visibility.Visible || !(presenter.ActualWidth > 0 && presenter.ActualHeight > 0
+                        && Math.Abs(presenter.ActualWidth - button.ActualWidth) * raster <= 1
+                        && Math.Abs(presenter.ActualHeight - button.ActualHeight) * raster <= 1))
+                        errors.Add($"{label} 模板未铺满按钮（{presenter.ActualWidth}×{presenter.ActualHeight} DIP）");
+
+                    void CheckBrush(string role, Brush? actual, string key, UIElementType system)
+                    {
+                        var expected = contrast ? _timelineUiSettings.UIElementColor(system) : colors[key];
+                        if (actual is not SolidColorBrush brush || !ReferenceEquals(brush, Resources[key]) || brush.Color != expected)
+                            errors.Add($"{label} {role} 应为 {key}，实测 {Tone(actual)}");
+                        if (!close && !skipping && (!button.Resources.TryGetValue($"Button{role}{state}", out var local)
+                            || !ReferenceEquals(local, actual)))
+                            errors.Add($"{label} 缺少局部 {role} 画刷");
+                    }
+
+                    CheckBrush("Background", presenter.Background, prefix + suffix, UIElementType.Highlight);
+                    if (close)
+                    {
+                        if (ReferenceEquals(presenter.Foreground, Resources["PlayerStripHoverInkBrush"])
+                            || !ReferenceEquals(CloseGlyph.Foreground, Resources["PlayerInkBrush"]))
+                            errors.Add($"{label} 关闭键误用深墨");
+                    }
+                    else if (!skipping || contrast)
+                        CheckBrush("Foreground", presenter.Foreground, "PlayerStripHoverInkBrush", UIElementType.HighlightText);
+                    if (skipping && !ReferenceEquals(presenter.BorderBrush, Resources["PlayerEdgeStrongBrush"]))
+                        errors.Add($"{label} 跳过按钮描边丢失");
                 }
             }
-
-            VisualStateManager.GoToState(button, "Normal", false);
+            finally
+            {
+                if (!VisualStateManager.GoToState(button, previous, false) || states.CurrentState?.Name != previous)
+                    errors.Add($"{button.Name} 未恢复 {previous}");
+            }
         }
 
+        var dull = new List<string>();
+        foreach (var button in new[] { PinButton, MinimizeButton, MaximizeButton, CloseButton })
+            CheckButton(button, dull);
+
         report.Add(dull.Count == 0
-            ? "右上几颗的悬停/按下都按回了调色板（白底那几颗、关闭那颗是红的）"
+            ? $"右上四颗悬停/按下均匹配，普通键与关闭键悬停色 {Tone(Resources["PlayerStripHoverBrush"] as Brush)} / {Tone(Resources["PlayerCloseHoverBrush"] as Brush)}"
             : $"悬停不对：{string.Join('、', dull)}");
         Want("右上几颗的悬停/按下都按回了调色板", dull.Count == 0);
 
@@ -1036,51 +1061,28 @@ public sealed partial class PlayerPage
 
         Want("压着的那一颗图标转深色、其余几颗回白", mixed.Count == 0 && leftDark == 0);
 
-        // 底部那一排按钮的悬停/按下两档（用户令 2026-09-29「集成模式进度条上方的按钮，鼠标移动到按钮上时
-        // 背景过于透明，请参考右上角的按钮进行修改」）：与右上那批同一问 —— 底与前景那半是**每颗自己的
-        // Button.Resources**（与右上、与跳过那颗同一手法；第一版的行字典当轮红过，见 PlayerPage.xaml
-        // 那段标记里的账），漏了键的那颗仍是框架那层白一成，在这里红。
-        // 图标墨色那半同右上：模板换不到 FontIcon，由 SetTransportGlyphInk 一笔笔写，这里一格一格问
-        // （压着的那颗深、其余白、指针离开全白）—— 这一排没有右上「关闭」那样的例外，全是白底深墨。
-        // **量之前先把整排摆出来**（与跳过按钮那一关同一做法：摆起来、量完、收场还回去）：自检的视窗里
-        // 没有集、没有章节，ArrangeTransport 会把上一集/下一集/播放/章节/选集那些颗收掉 —— 收掉的按钮
-        // 模板不物化，GoToState 推不进去，读回来的底永远是空，红的是「按钮不在屏上」不是悬停。
+        // 自检时没有集和章节。暂显全部按钮，含只有文字的倍速键。图标墨色仍单独逐颗读回。
         var transportDull = new List<string>();
         var transport = TransportGlyphs().ToList();
-        var transportWas = transport.Select(pair => (pair.Button, pair.Button.Visibility)).ToList();
-
-        foreach (var (button, _) in transport)
-            button.Visibility = Visibility.Visible;
-
-        UpdateLayout();
-
-        foreach (var (button, _) in transport)
+        var transportWas = transport.Select(pair => pair.Button).Append(SpeedButton)
+            .Select(button => (Button: button, button.Visibility)).ToArray();
+        Want("底部有十四颗图标键和一颗文字倍速键",
+            transport.Count == 14 && transportWas.Select(p => p.Button).Distinct().Count() == 15);
+        try
         {
-            foreach (var (state, bedKey) in new[]
-                     {
-                         ("PointerOver", "PlayerStripHoverBrush"),
-                         ("Pressed", "PlayerStripPressedBrush")
-                     })
-            {
-                VisualStateManager.GoToState(button, state, false);
-
-                if (!ReferenceEquals(Bed(button), Resources[bedKey]))
-                    transportDull.Add($"{button.Name}（{button.Visibility}）的{state}底不是{bedKey}");
-
-                if (!ReferenceEquals(Ink(button), Resources["PlayerStripHoverInkBrush"]))
-                    transportDull.Add($"{button.Name}（{button.Visibility}）的{state}前景没有转深色");
-            }
-
-            VisualStateManager.GoToState(button, "Normal", false);
+            foreach (var (button, _) in transportWas) button.Visibility = Visibility.Visible;
+            UpdateLayout();
+            foreach (var (button, _) in transportWas) CheckButton(button, transportDull);
         }
-
-        foreach (var (button, restore) in transportWas)
-            button.Visibility = restore;
-
-        UpdateLayout();
+        finally
+        {
+            foreach (var (button, restore) in transportWas) button.Visibility = restore;
+            UpdateLayout();
+        }
+        Want("底部按钮显隐已恢复", transportWas.All(p => p.Button.Visibility == p.Visibility));
 
         report.Add(transportDull.Count == 0
-            ? $"底部一排 {transport.Count} 颗的悬停/按下都按回了调色板（白底两档、前景深墨）"
+            ? $"底部一排 {transportWas.Length} 颗的悬停/按下都按回了调色板（含文字倍速键）"
             : $"底部悬停不对：{string.Join('、', transportDull)}");
         Want("底部一排的悬停/按下都按回了调色板", transportDull.Count == 0);
 
@@ -1089,6 +1091,8 @@ public sealed partial class PlayerPage
         foreach (var (button, _) in transport)
         {
             SetTransportGlyphInk(button);
+            if (!ReferenceEquals(ResumeGlyph.Foreground, PlayGlyph.Foreground))
+                transportMixed.Add($"{button.Name} 压着时播放与暂停图标不同色");
 
             foreach (var (other, otherGlyph) in transport)
             {
@@ -1119,6 +1123,7 @@ public sealed partial class PlayerPage
 
         Want("跳过按钮不压进度条", !Overlaps(skip, bar));
         Want("跳过按钮在画面里", Encloses(picture, skip));
+        CheckButton(SkipButton, wrong);
 
         // The distances themselves, which is what says they were derived rather than typed: each overlay
         // sits exactly one gap off the edge of what it clears. A margin re-hardcoded to some number that

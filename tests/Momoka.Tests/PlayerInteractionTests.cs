@@ -52,12 +52,50 @@ internal static class PlayerInteractionTests
             Assert.Equal("{x:Bind ViewModel.SkipCaption, Mode=OneWay}", caption.Attribute("Text")?.Value);
             XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
             var presentation = button.Name.Namespace;
-            var dark = button.Descendants(presentation + "ResourceDictionary")
-                .Single(element => (string?)element.Attribute(xaml + "Key") == "Dark");
-            var resources = dark.Elements(presentation + "StaticResource")
-                .ToDictionary(element => element.Attribute(xaml + "Key")!.Value, element => element.Attribute("ResourceKey")!.Value);
-            Assert.Equal("PlayerSkipHoverBrush", resources["ButtonBackgroundPointerOver"]);
-            Assert.Equal("PlayerSkipPressedBrush", resources["ButtonBackgroundPressed"]);
+            foreach (var theme in new[] { "Dark", "Light", "HighContrast" })
+            {
+                var dictionary = button.Descendants(presentation + "ResourceDictionary")
+                    .Single(element => (string?)element.Attribute(xaml + "Key") == theme);
+                var resources = dictionary.Elements(presentation + "StaticResource")
+                    .ToDictionary(element => element.Attribute(xaml + "Key")!.Value, element => element.Attribute("ResourceKey")!.Value);
+                Assert.Equal("PlayerSkipHoverBrush", resources["ButtonBackgroundPointerOver"], theme);
+                Assert.Equal("PlayerSkipPressedBrush", resources["ButtonBackgroundPressed"], theme);
+                foreach (var state in new[] { "PointerOver", "Pressed" })
+                {
+                    Assert.Equal("PlayerEdgeStrongBrush", resources["ButtonBorderBrush" + state], theme);
+                    Assert.Equal(theme == "HighContrast" ? "PlayerStripHoverInkBrush" : null,
+                        resources.GetValueOrDefault("ButtonForeground" + state), theme);
+                }
+            }
+        });
+
+        TestHarness.Test("集成按钮：模板挂接前的三组直属按钮包含文字倍速，关闭键保留专属底色", () =>
+        {
+            var views = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "Views");
+            var page = XDocument.Load(Path.Combine(views, "PlayerPage.xaml"));
+            var constructor = File.ReadAllText(Path.Combine(views, "PlayerPage.xaml.cs"));
+            var load = constructor.IndexOf("InitializeComponent();", StringComparison.Ordinal);
+            var wire = constructor.IndexOf("WireButtonBrushes();", StringComparison.Ordinal);
+            Assert.True(load >= 0 && load < wire && wire < constructor.IndexOf("PaintPalette();", StringComparison.Ordinal));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var ui = page.Root!.Name.Namespace;
+            XElement Named(string name) => page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            foreach (var name in new[] { "TitleStrip", "Bar" })
+                Assert.Equal("Collapsed", (string?)Named(name).Attribute("Visibility"), name);
+            var buttons = new[] { "TransportLeft", "TransportMiddle", "TransportRight" }
+                .SelectMany(name => Named(name).Elements(ui + "Button")).ToArray();
+            Assert.Equal("PreviousButton,PlayButton,NextButton,TransportStatsButton,DanmakuButton,DanmakuToggleButton,"
+                + "ChapterButton,EpisodeButton,VersionButton,PreviousChapterButton,SpeedButton,NextChapterButton,"
+                + "SubtitleButton,AudioButton,FullscreenButton", string.Join(',', buttons.Select(b => b.Attribute(x + "Name")!.Value)));
+            Assert.Equal("{x:Bind ViewModel.SpeedLabel, Mode=OneWay}", (string?)Named("SpeedButton").Attribute("Content"));
+            foreach (var button in buttons.Concat([Named("PinButton"), Named("MinimizeButton"), Named("MaximizeButton")]))
+                Assert.Null(button.Element(ui + "Button.Resources"), button.Attribute(x + "Name")!.Value);
+            var close = Named("CloseButton").Element(ui + "Button.Resources")!.Elements(ui + "StaticResource")
+                .ToDictionary(b => b.Attribute(x + "Key")!.Value, b => b.Attribute("ResourceKey")!.Value);
+            Assert.Equal(2, close.Count);
+            Assert.Equal("PlayerCloseHoverBrush", close["ButtonBackgroundPointerOver"]);
+            Assert.Equal("PlayerClosePressedBrush", close["ButtonBackgroundPressed"]);
+            Assert.Equal("{StaticResource PlayerInkBrush}", (string?)Named("CloseGlyph").Attribute("Foreground"));
         });
 
         TestHarness.Test("自检媒体库视图：只轮巡 Emby 的七种，不掺入 Jellyfin 专属布局", () =>
