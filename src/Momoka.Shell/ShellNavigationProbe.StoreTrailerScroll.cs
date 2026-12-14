@@ -127,7 +127,7 @@ internal sealed partial class ShellNavigationProbe
             var offset = scroll.VerticalOffset;
             var observed = offsets.Append(offset).ToArray();
             var row = new StoreTrailerScrollRead(stage, offset, observed.Min(), observed.Max(), viewChanges - stageStart,
-                Get<bool>(page, "_storeTrailerScrollPaused"), Get<bool>(page, "_storeTrailerUserPaused"), web);
+                Get<bool>(page.StoreTrailer, "_storeTrailerScrollPaused"), Get<bool>(page.StoreTrailer, "_storeTrailerUserPaused"), web);
             rows.Add(row);
             await WriteAsync();
             return row;

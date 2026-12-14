@@ -170,8 +170,8 @@ internal sealed partial class ShellNavigationProbe
             }
             Require(fixture.Actions.Plays == 0 && !fixture.Transport.Requests.Any(request => request.Contains("/Playing", StringComparison.Ordinal)),
                 "商店顶部布局检查意外播放或上报");
-            Require(Get<Windows.Media.Playback.MediaPlayer?>(page, "_storeTrailerPlayer") is null
-                && Get<StoreYouTubePreview?>(page, "_storeYouTube") is null, "布局占位意外创建预告后端");
+            Require(Get<Windows.Media.Playback.MediaPlayer?>(page.StoreTrailer, "_storeTrailerPlayer") is null
+                && Get<StoreYouTubePreview?>(page.StoreTrailer, "_storeYouTube") is null, "布局占位意外创建预告后端");
         }
         finally
         {

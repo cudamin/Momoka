@@ -105,6 +105,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.CompletedTask;
         });
         Add("InspectSettingsOpening", "聚合设置开窗", () => SettingsOpeningAsync(inspect: true));
+        AddCheck("InspectSettingsSearchLayout", "设置搜索、无标题分隔线与滚动条避让", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60);
         AddCheck("InspectScrobblingRecords", "打格子记录筛选与空态", ScrobblingRecordsAsync, ShellProbeSections.Settings, timeoutSeconds: 20);
         AddCheck("InspectLibraryCache", "媒体库缓存往返", PerformanceLibraryCacheAsync);
         AddCheck("InspectLibraryCollections", "合集移除与权限", LibraryCollectionsAsync);
@@ -372,6 +373,7 @@ internal sealed partial class ShellNavigationProbe
         AddCheck("InspectDetailResize", "详情连续缩放回归", DetailResizeAsync);
         AddCheck("InspectDetailCoverGap", "详情封面等距", DetailCoverGapAsync);
         AddCheck("InspectStoreTrailer", "商店预告实帧与独立控制", StoreTrailerAsync);
+        AddCheck("InspectLocalStoreTrailer", "商店本地预告实帧与独立控制", () => CheckStoreTrailerAsync(includeWeb: false), timeoutSeconds: 60);
         AddCheck("InspectDetailTrailers", "详情预告片验证", DetailTrailersAsync);
         AddCheck("InspectDetailExtras", "详情花絮特典验证", DetailExtrasAsync);
         AddCheck("InspectDetailStickyHeader", "详情滚动悬浮卡片", DetailStickyHeaderAsync);
