@@ -71,6 +71,19 @@ class WindowsHdrSpecTests(unittest.TestCase):
         structure = (DOCS / "源码结构.md").read_text(encoding="utf-8")
         self.assertIn("SettingsViewModel.Hdr.cs", structure)
 
+    def test_window_recheck_separates_real_playback_from_unverified_hdr_signal(self):
+        progress = (DOCS.parent / "PROGRESS.md").read_text(encoding="utf-8")
+        batch = progress.split("Windows HDR 适配（批次 ", 1)[1].split("\n## ", 1)[0]
+        recheck = batch.split("日实窗复测。", 1)[1]
+        self.assertRegex(recheck, r"artifacts/hdr/supplement/pq-\d+\.txt")
+        for phrase in ("两轮自动断言", "系统写入 0 次", "未测逐帧流畅度", "从主屏移至副屏再返回",
+                       "独占自定义配置实播", "外部 mpv 仅验证规划", "未验证已生效的 HDR 信号"):
+            self.assertIn(phrase, recheck)
+        ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
+        entry = ledger.split(". Windows HDR 适配（", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("独占跨屏往返和自定义配置实播", entry)
+        self.assertIn("两屏实际均为 SDR", entry)
+
     def test_system_switch_has_no_write_and_restoration_cases(self):
         matrix = self.text.split("### 验收矩阵\n")[1].split("\n### ")[0]
         self.assertRegex(matrix, r"未授权写入 [|].*系统写入 0 次")

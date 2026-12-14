@@ -9,6 +9,8 @@
 
 **12 月 15 日补验。** `97cd0a2` 后修复实机发现的屏幕信息丢失。主屏 1 支持 HDR，Windows 已保存开启偏好，但活动模式和 DXGI 均为 SDR。设置与播放信息现在显示「已选择开启，当前未生效」，保留 10 位读数，不接管系统开关。新版 Release 23 组 978/978，详见 `artifacts/hdr/supplement/related-final.log`。主屏设置与播放控件单次联合 42/42，见 `artifacts/probes/20261215-004011-settings-playback/summary.json`，使用模拟屏幕和内存后端。真实主屏集成 PQ、HLG 和独占 D3D11、Vulkan 均回读 SDR，系统写入 0 次。HLG 全流程通过，PQ 前两次在三档回读后因窗口位移中止弹幕运动采样。详见本树 `artifacts/hdr/验收记录.md` 的 12 月 15 日补验。未验证实际 HDR 信号和切换恢复，批次仍开放。
 
+**12 月 15 日实窗复测。** `61c11e8` 在主屏完成集成 PQ 两轮自动断言，三档均为 SDR，系统写入 0 次。此前中止的弹幕运动片段完整推进 2 秒并清理，未测逐帧流畅度。见 `artifacts/hdr/supplement/pq-10888.txt`。真实独占窗口在 D3D11、Vulkan 下分别从主屏移至副屏再返回，回退原因随屏切换，10/10，见 `artifacts/hdr/traverse/move1.log`。独占自定义配置实播保留 Gamma 2.2 / BT.709，未接管系统，见 `artifacts/hdr/traverse/custom1.log`。外部 mpv 仅验证规划。两屏实际均为 SDR，未验证已生效的 HDR 信号、热拔插及真实系统切换恢复。
+
 ## 2026-12-14 弹幕面板分页与独占菜单（批次 271）
 
 工作树 `C:/Users/89400/Momoka/.agents/worktrees/dsh-71f69a31-2206`，分支 `dsh-71f69a31-2206`，基点 `da4b5e3`，至 `d575f3b` 的七个提交已合入本地 master，合并前主树为 `d09fd93`。未推送或重新发布。来源工作树仍由当前会话使用，分支、工作树和体验快捷方式待清理。[批次台账](docs/待交付批次.md) 保留整合验收项。以下分支日志默认位于来源树 `artifacts/danmaku-ui/final-run/`。
