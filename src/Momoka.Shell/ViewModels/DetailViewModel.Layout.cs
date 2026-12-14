@@ -46,12 +46,6 @@ public sealed partial class DetailViewModel : PageViewModel
     /// </summary>
     internal double BackdropCoverage => AppearanceOpacity.Coverage(BackdropTintOpacity, BackdropTintLuminosityOpacity);
 
-    // 逐项同步通知。部分监听器会立即重新计算布局，所以保留各入口的通知顺序及中间的重排时点。
-    private void AnnounceLayout(params ReadOnlySpan<string> properties)
-    {
-        foreach (var property in properties) OnPropertyChanged(property);
-    }
-
     private void AnnounceCoverLayout() => AnnounceLayout(nameof(IsCompact), nameof(StillVisibility),
         nameof(CoverPlayVisibility), nameof(CoverShadeVisibility), nameof(CompactVisibility));
 

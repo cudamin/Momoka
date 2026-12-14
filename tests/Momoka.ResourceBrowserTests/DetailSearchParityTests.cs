@@ -20,6 +20,41 @@ internal static class DetailSearchParityTests
     internal static void Register()
     {
         RegisterSubtitleLocalization();
+        Test("选站通知：先刷新选择与命令，再告知宿主，保留默认站点派生通知", () =>
+        {
+            using var picker = new MoviePilotSitePickerViewModel();
+            var events = new List<string>();
+            picker.PropertyChanged += (_, args) => events.Add(args.PropertyName ?? "");
+            picker.SelectAllCommand.CanExecuteChanged += (_, _) => events.Add("select all");
+            picker.ClearSelectionCommand.CanExecuteChanged += (_, _) => events.Add("clear");
+            picker.SelectionChanged += () => events.Add(picker.Summary);
+            picker.UseDefault = false;
+            picker.UseDefault = false;
+            Assert.True(events.SequenceEqual(new[]
+            {
+                "Summary", "CatalogueText", "CanPick", "CanComplete", "CanSearch", "SelectedCount", "SelectionText",
+                "EmptyVisibility", "select all", "clear", "未选择站点", "UseDefault", "Summary", "CanPick"
+            }), string.Join(", ", events));
+        });
+        Test("资源忙碌切换：分页与推荐各通知一次加载能力，顺序和重复项保持一致", () =>
+        {
+            using var vm = new MoviePilotResourceViewModel();
+            var events = new List<string>();
+            vm.PropertyChanged += (_, args) => events.Add(args.PropertyName ?? "");
+            foreach (var busy in new[] { true, false })
+            {
+                events.Clear();
+                vm.Busy = busy;
+                Assert.True(events.SequenceEqual(new[]
+                {
+                    "MoreResourcesVisibility", "CanLoadMoreResources", "CanLoadMoreResources", "RecommendationVisibility",
+                    "RecommendationBusyVisibility", "RecommendationIsBusy", "RecommendationMessageVisibility",
+                    "RecommendationScopeWarningVisibility", "RecommendationToggleVisibility", "CanRequestRecommendation",
+                    "CanToggleRecommendation", "RecommendationActionText", "RecommendationToggleText", "RecommendationMessage",
+                    "Busy", "BusyVisibility"
+                }), string.Join(", ", events));
+            }
+        });
         foreach (var search in new[] { true, false })
             Test("字幕下载：取消、离页迟到、重入和重复提交，来自" + (search ? "字幕搜索" : "资源面板"), () =>
             {

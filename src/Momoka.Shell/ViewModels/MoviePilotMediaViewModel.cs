@@ -504,30 +504,14 @@ public sealed partial class MoviePilotMediaViewModel : PageViewModel
     public bool ShowShelfLines => !Showcase;
 
     /// <summary>版面上这几样都从 <see cref="Showcase"/> 派生，翻面时由这一处一起喊一声。</summary>
-    private void AnnounceShowcase()
-    {
-        OnPropertyChanged(nameof(Showcase));
-        OnPropertyChanged(nameof(Plain));
-        OnPropertyChanged(nameof(BackdropVisibility));
-        OnPropertyChanged(nameof(BackdropHeight));
-        OnPropertyChanged(nameof(HeroMinHeight));
-        OnPropertyChanged(nameof(BackdropOpacity));
-        OnPropertyChanged(nameof(BackdropFadeVisibility));
-        OnPropertyChanged(nameof(BodySheetPadding));
-        OnPropertyChanged(nameof(HeaderPadding));
-        OnPropertyChanged(nameof(ContentGutterWidth));
-        OnPropertyChanged(nameof(BodySheetSpacing));
-        OnPropertyChanged(nameof(BodyPanelPadding));
-        OnPropertyChanged(nameof(ShowShelfLines));
-        OnPropertyChanged(nameof(StorePageWidth));
-        OnPropertyChanged(nameof(StoreBackdropWidth));
-        OnPropertyChanged(nameof(StoreBackdropHeight));
-        OnPropertyChanged(nameof(StoreAmbientHeight));
-        OnPropertyChanged(nameof(StorePreviewMargin));
-        OnPropertyChanged(nameof(StoreWide));
-        OnPropertyChanged(nameof(StoreTailHeight));
-        OnPropertyChanged(nameof(TrailerButtonVisibility));
-    }
+    private void AnnounceShowcase() => AnnounceLayout(nameof(Showcase), nameof(Plain),
+        nameof(BackdropVisibility), nameof(BackdropHeight), nameof(HeroMinHeight),
+        nameof(BackdropOpacity), nameof(BackdropFadeVisibility),
+        nameof(BodySheetPadding), nameof(HeaderPadding), nameof(ContentGutterWidth),
+        nameof(BodySheetSpacing), nameof(BodyPanelPadding), nameof(ShowShelfLines),
+        nameof(StorePageWidth), nameof(StoreBackdropWidth), nameof(StoreBackdropHeight),
+        nameof(StoreAmbientHeight), nameof(StorePreviewMargin), nameof(StoreWide),
+        nameof(StoreTailHeight), nameof(TrailerButtonVisibility));
 
     /// <summary>页面内边距（<c>EgPageMargin</c>）—— 页面标记与这里读同一个资源，不在两处各写一套数。</summary>
     private static Thickness PageMargin => Application.Current is { } app

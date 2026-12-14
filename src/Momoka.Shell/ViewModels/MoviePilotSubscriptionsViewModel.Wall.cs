@@ -649,43 +649,22 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     private void RefreshWallBatch(DateTimeOffset now)
     {
         _wallVisibleBatch = MoviePilotExecutionText.SelectVisibleBatch(_wallBatches, _wallDismissedBatches, now);
-        OnPropertyChanged(nameof(WallVisibleBatch));
-        OnPropertyChanged(nameof(WallBatchVisibility));
-        OnPropertyChanged(nameof(WallBatchLabel));
-        OnPropertyChanged(nameof(WallBatchTone));
-        OnPropertyChanged(nameof(WallBatchProgressText));
-        OnPropertyChanged(nameof(WallBatchProgress));
-        OnPropertyChanged(nameof(WallBatchIndeterminate));
-        OnPropertyChanged(nameof(WallBatchCanCancel));
-        OnPropertyChanged(nameof(WallBatchCanDismiss));
+        AnnounceLayout(nameof(WallVisibleBatch), nameof(WallBatchVisibility), nameof(WallBatchLabel), nameof(WallBatchTone),
+            nameof(WallBatchProgressText), nameof(WallBatchProgress), nameof(WallBatchIndeterminate),
+            nameof(WallBatchCanCancel), nameof(WallBatchCanDismiss));
     }
 
     private void RaiseWallState()
     {
-        OnPropertyChanged(nameof(WallCount));
-        OnPropertyChanged(nameof(WallVisibility));
-        OnPropertyChanged(nameof(WallEmptyVisibility));
-        OnPropertyChanged(nameof(WallEmptyTitle));
-        OnPropertyChanged(nameof(WallEmptyDescription));
-        OnPropertyChanged(nameof(EffectiveWallSort));
-        OnPropertyChanged(nameof(CanWallSort));
-        OnPropertyChanged(nameof(CanWallDrag));
-        OnPropertyChanged(nameof(WallSortLabel));
-        OnPropertyChanged(nameof(WallFilterLabel));
-        OnPropertyChanged(nameof(WallMixed));
-        OnPropertyChanged(nameof(WallMaintainVisibility));
-        OnPropertyChanged(nameof(WallSortModeVisibility));
+        AnnounceLayout(nameof(WallCount), nameof(WallVisibility), nameof(WallEmptyVisibility),
+            nameof(WallEmptyTitle), nameof(WallEmptyDescription), nameof(EffectiveWallSort),
+            nameof(CanWallSort), nameof(CanWallDrag), nameof(WallSortLabel), nameof(WallFilterLabel),
+            nameof(WallMixed), nameof(WallMaintainVisibility), nameof(WallSortModeVisibility));
         RaiseWallBatchState();
     }
 
-    private void RaiseWallBatchState()
-    {
-        OnPropertyChanged(nameof(WallSelectedCount));
-        OnPropertyChanged(nameof(IsWallAllSelected));
-        OnPropertyChanged(nameof(WallBatchSummary));
-        OnPropertyChanged(nameof(WallBatchBannerVisibility));
-        OnPropertyChanged(nameof(CanWallBatchOperate));
-    }
+    private void RaiseWallBatchState() => AnnounceLayout(nameof(WallSelectedCount), nameof(IsWallAllSelected),
+        nameof(WallBatchSummary), nameof(WallBatchBannerVisibility), nameof(CanWallBatchOperate));
 
     /// <summary>离页／换连接时收掉墙的全部状态；在途 worker 由寿命取消收口，这里只清数据与标记。</summary>
     private void ResetWall()

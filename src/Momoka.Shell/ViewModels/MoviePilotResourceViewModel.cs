@@ -519,11 +519,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         UpdateResourcePages();
     }
 
-    private void UpdateResourcePages()
-    {
-        OnPropertyChanged(nameof(MoreResourcesVisibility));
-        OnPropertyChanged(nameof(CanLoadMoreResources));
-    }
+    private void UpdateResourcePages() => AnnounceLayout(nameof(MoreResourcesVisibility), nameof(CanLoadMoreResources));
 
     internal Task LoadMoreResourcesAsync()
     {
@@ -727,21 +723,11 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         RaiseRecommendationProperties();
     }
 
-    private void RaiseRecommendationProperties()
-    {
-        OnPropertyChanged(nameof(CanLoadMoreResources));
-        OnPropertyChanged(nameof(RecommendationVisibility));
-        OnPropertyChanged(nameof(RecommendationBusyVisibility));
-        OnPropertyChanged(nameof(RecommendationIsBusy));
-        OnPropertyChanged(nameof(RecommendationMessageVisibility));
-        OnPropertyChanged(nameof(RecommendationScopeWarningVisibility));
-        OnPropertyChanged(nameof(RecommendationToggleVisibility));
-        OnPropertyChanged(nameof(CanRequestRecommendation));
-        OnPropertyChanged(nameof(CanToggleRecommendation));
-        OnPropertyChanged(nameof(RecommendationActionText));
-        OnPropertyChanged(nameof(RecommendationToggleText));
-        OnPropertyChanged(nameof(RecommendationMessage));
-    }
+    private void RaiseRecommendationProperties() => AnnounceLayout(nameof(CanLoadMoreResources), nameof(RecommendationVisibility),
+        nameof(RecommendationBusyVisibility), nameof(RecommendationIsBusy),
+        nameof(RecommendationMessageVisibility), nameof(RecommendationScopeWarningVisibility),
+        nameof(RecommendationToggleVisibility), nameof(CanRequestRecommendation), nameof(CanToggleRecommendation),
+        nameof(RecommendationActionText), nameof(RecommendationToggleText), nameof(RecommendationMessage));
 
     private Task DownloadSubtitleAsync(MoviePilotSubtitleRow row) => SubmitSubtitleAsync(row, Subtitles, localize: false);
 

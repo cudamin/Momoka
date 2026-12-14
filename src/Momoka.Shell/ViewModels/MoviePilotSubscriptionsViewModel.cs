@@ -254,12 +254,8 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     /// 上面那三样的通知名单。它们同时挂在 <see cref="Busy"/>（读取开始与结束）和 <see cref="Visible"/>
     /// （卡片增减、提示条开关）两条路上，两处各喊一次，漏一处就是「状态变了、屏上还是老样子」。
     /// </summary>
-    private void RaisePageState()
-    {
-        OnPropertyChanged(nameof(Loading));
-        OnPropertyChanged(nameof(LoadingVisibility));
-        OnPropertyChanged(nameof(EmptyStateVisibility));
-    }
+    private void RaisePageState() => AnnounceLayout(nameof(Loading), nameof(LoadingVisibility), nameof(EmptyStateVisibility));
+
     public double RowHeight => CardSize.HeightFor(CardSize.PosterWidth, false) + CardSize.Chrome;
 
     [ObservableProperty]
@@ -310,17 +306,12 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         if (newValue is not null) newValue.PropertyChanged += SelectedChanged;
         SelectedChanged(null, null);
     }
-    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? args)
-    {
-        OnPropertyChanged(nameof(DetailTitle)); OnPropertyChanged(nameof(DetailStatus));
-        OnPropertyChanged(nameof(DetailMeta));
-        OnPropertyChanged(nameof(DetailOverview)); OnPropertyChanged(nameof(DetailPoster)); OnPropertyChanged(nameof(DetailBackdrop));
-        OnPropertyChanged(nameof(DetailPosterEmptyVisibility)); OnPropertyChanged(nameof(DetailBackdropVisibility));
-        OnPropertyChanged(nameof(DetailInfoFacts));
-        OnPropertyChanged(nameof(DetailSummaryFacts)); OnPropertyChanged(nameof(DetailSummaryVisibility));
-        OnPropertyChanged(nameof(DetailRatingText)); OnPropertyChanged(nameof(DetailStars));
-        OnPropertyChanged(nameof(DetailPaused)); OnPropertyChanged(nameof(DetailPauseLabel));
-    }
+    private void SelectedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs? args) =>
+        AnnounceLayout(nameof(DetailTitle), nameof(DetailStatus), nameof(DetailMeta), nameof(DetailOverview),
+            nameof(DetailPoster), nameof(DetailBackdrop), nameof(DetailPosterEmptyVisibility), nameof(DetailBackdropVisibility),
+            nameof(DetailInfoFacts), nameof(DetailSummaryFacts), nameof(DetailSummaryVisibility),
+            nameof(DetailRatingText), nameof(DetailStars), nameof(DetailPaused), nameof(DetailPauseLabel));
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManage), nameof(CanWriteSelected))]
     public partial bool Working { get; set; }
@@ -342,10 +333,11 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
     public bool CanManage => Live && _service?.Available == true && !Working && !Busy && !Deleted;
     public bool CanWriteSelected => CanManage && Selected is { } selected && !NeedsReview(selected);
     partial void OnFilterIndexChanged(int value) => ApplyFilter();
+    private void RaisePermissions() => AnnounceLayout(nameof(CanManage), nameof(CanWriteSelected));
+
     protected override void BusyChanged()
     {
-        OnPropertyChanged(nameof(CanManage));
-        OnPropertyChanged(nameof(CanWriteSelected));
+        RaisePermissions();
         RaisePageState();
         RefreshCommands();
     }
@@ -517,8 +509,7 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
             ClearCards();
         }
         OnPropertyChanged(nameof(Visible));
-        OnPropertyChanged(nameof(CanManage));
-        OnPropertyChanged(nameof(CanWriteSelected));
+        RaisePermissions();
         RefreshCommands();
     }
 
@@ -840,7 +831,6 @@ public sealed partial class MoviePilotSubscriptionsViewModel : PageViewModel
         ClearNotice();
         ClearCards();
         base.Cancel();
-        OnPropertyChanged(nameof(CanManage));
-        OnPropertyChanged(nameof(CanWriteSelected));
+        RaisePermissions();
     }
 }

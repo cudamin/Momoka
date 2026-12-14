@@ -68,7 +68,20 @@ internal static class WallTests
             failures.Add("filter: pending filter did not isolate Gamma");
         wall.Vm.SelectWallFilter(MoviePilotSubscriptionWallFilter.All);
 
+        var changes = new List<string>();
+        wall.Vm.PropertyChanged += Record;
         wall.Vm.WallKeyword = "alp";
+        wall.Vm.PropertyChanged -= Record;
+        if (!changes.SequenceEqual(new[]
+        {
+            "WallVisibleBatch", "WallBatchVisibility", "WallBatchLabel", "WallBatchTone", "WallBatchProgressText",
+            "WallBatchProgress", "WallBatchIndeterminate", "WallBatchCanCancel", "WallBatchCanDismiss",
+            "WallCount", "WallVisibility", "WallEmptyVisibility", "WallEmptyTitle", "WallEmptyDescription",
+            "EffectiveWallSort", "CanWallSort", "CanWallDrag", "WallSortLabel", "WallFilterLabel", "WallMixed",
+            "WallMaintainVisibility", "WallSortModeVisibility", "WallSelectedCount", "IsWallAllSelected",
+            "WallBatchSummary", "WallBatchBannerVisibility", "CanWallBatchOperate", "WallKeyword"
+        })) failures.Add("filter: notification order changed: " + string.Join(", ", changes));
+        void Record(object? sender, System.ComponentModel.PropertyChangedEventArgs args) => changes.Add(args.PropertyName ?? "");
         if (!wall.Vm.Wall.Select(card => card.Subscription.Id).SequenceEqual(new[] { 1 }))
             failures.Add("filter: keyword did not match case-insensitively");
         wall.Vm.WallKeyword = "";

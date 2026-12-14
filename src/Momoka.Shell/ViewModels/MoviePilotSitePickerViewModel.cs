@@ -353,14 +353,8 @@ public sealed partial class MoviePilotSitePickerViewModel : PageViewModel
     }
     private void AnnounceSelection()
     {
-        OnPropertyChanged(nameof(Summary));
-        OnPropertyChanged(nameof(CatalogueText));
-        OnPropertyChanged(nameof(CanPick));
-        OnPropertyChanged(nameof(CanComplete));
-        OnPropertyChanged(nameof(CanSearch));
-        OnPropertyChanged(nameof(SelectedCount));
-        OnPropertyChanged(nameof(SelectionText));
-        OnPropertyChanged(nameof(EmptyVisibility));
+        AnnounceLayout(nameof(Summary), nameof(CatalogueText), nameof(CanPick), nameof(CanComplete),
+            nameof(CanSearch), nameof(SelectedCount), nameof(SelectionText), nameof(EmptyVisibility));
         SelectAllCommand.NotifyCanExecuteChanged();
         ClearSelectionCommand.NotifyCanExecuteChanged();
     }

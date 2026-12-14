@@ -484,6 +484,29 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterOverviewState(Assembly shell)
     {
+        Test("MP 订阅详情宽版和沉浸切换按原序通知背景、留白、预告与剧情", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: false);
+            var changes = new List<string>();
+            ((System.ComponentModel.INotifyPropertyChanged)fixture.Vm).PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? "");
+            string[] layout =
+            [
+                "Showcase", "Plain", "BackdropVisibility", "BackdropHeight", "HeroMinHeight", "BackdropOpacity",
+                "BackdropFadeVisibility", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth", "BodySheetSpacing",
+                "BodyPanelPadding", "ShowShelfLines", "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight",
+                "StoreAmbientHeight", "StorePreviewMargin", "StoreWide", "StoreTailHeight", "TrailerButtonVisibility"
+            ];
+            foreach (var property in new[] { "WideLayout", "Immersive" })
+            {
+                changes.Clear();
+                var next = !(bool)fixture.Get(property);
+                fixture.Set(property, next);
+                fixture.Set(property, next);
+                string[] tail = property == "WideLayout" ? [property]
+                    : [property, "OverviewMaxLines", "OverviewTrimming", "ReadMoreVisibility", "OverviewTipVisibility"];
+                Assert.True(changes.SequenceEqual(layout.Concat(tail)), string.Join(", ", changes));
+            }
+        });
         Test("MP 订阅详情页宽跨过断点时按序刷新剧照与预告，整窗宽度只更新留白", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);
