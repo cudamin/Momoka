@@ -28,18 +28,25 @@ namespace Momoka.Shell.ViewModels;
 /// setting is a build error instead of a row that silently stops working.
 /// </para>
 /// </summary>
-public abstract class SettingRow : ObservableObject
+public abstract partial class SettingRow(string label, string? note) : ObservableObject
 {
-    private string _note;
+    // 初值装好才接保存回调。连续执行的保存和联动直接用多播委托，数字行要在两者之间读回，单独处理。
+    // 重填时仍发属性通知，但不回写，也不影响其他行的编辑。
+    private protected bool Updating { get; private set; }
 
-    protected SettingRow(string label, string? note)
+    private protected UpdateScope BeginUpdate()
     {
-        Label = label;
-        _note = note ?? "";
+        Updating = true;
+        return new(this);
+    }
+
+    private protected readonly ref struct UpdateScope(SettingRow row)
+    {
+        public void Dispose() => row.Updating = false;
     }
 
     /// <summary>The text in the left-hand column.</summary>
-    public string Label { get; }
+    public string Label { get; } = label;
 
     /// <summary>
     /// 这一行是不是上一行的从属项（快捷键页里四颗方向键的步长挂在各自的快捷键行下面，2026-11-24）。只影响缩进：
@@ -64,16 +71,9 @@ public abstract class SettingRow : ObservableObject
     /// mechanism.
     /// </para>
     /// </summary>
-    public string Note
-    {
-        get => _note;
-        private set
-        {
-            if (!SetProperty(ref _note, value)) return;
-            OnPropertyChanged(nameof(NoteVisibility));
-            OnPropertyChanged(nameof(DisplayNote));
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoteVisibility), nameof(DisplayNote))]
+    public partial string Note { get; private set; } = note ?? "";
 
     /// <summary>
     /// Replace the note. <b>Only for a row whose note states another row's consequence</b>, and only from the
@@ -266,14 +266,7 @@ public sealed class SettingChoice
 /// <summary>A drop-down bound to one setting.</summary>
 public sealed partial class SettingChoiceRow : SettingRow
 {
-    private readonly Action _save;
-    private readonly Action? _after;
-    private readonly bool _seeded;
-
-    private IReadOnlyList<SettingChoice> _choices;
-
-    /// <summary>True while <see cref="Fill"/> is swapping the list, so the reseed does not write to disk.</summary>
-    private bool _refilling;
+    private readonly Action _saveAndNotify;
 
     internal SettingChoiceRow(
         string label,
@@ -284,15 +277,13 @@ public sealed partial class SettingChoiceRow : SettingRow
         Action? after = null)
         : base(label, note)
     {
-        _choices = choices;
+        Choices = choices;
         Selected = selected;
-        _save = save;
-        _after = after;
 
-        // Set last, so seeding the value above did not write it straight back to the settings file. A flag
+        // Set last, so seeding the value above did not write it straight back to the settings file. A guard
         // per row rather than one 「loading」 flag over the whole page: the page-wide version also
         // suppressed genuine edits for as long as it was up, and had to be reasoned about globally.
-        _seeded = true;
+        _saveAndNotify = save + after;
     }
 
     /// <summary>
@@ -304,11 +295,8 @@ public sealed partial class SettingChoiceRow : SettingRow
     /// Every other row's list is fixed at construction.
     /// </para>
     /// </summary>
-    public IReadOnlyList<SettingChoice> Choices
-    {
-        get => _choices;
-        private set => SetProperty(ref _choices, value);
-    }
+    [ObservableProperty]
+    public partial IReadOnlyList<SettingChoice> Choices { get; private set; }
 
     [ObservableProperty]
     public partial SettingChoice? Selected { get; set; }
@@ -316,23 +304,16 @@ public sealed partial class SettingChoiceRow : SettingRow
     /// <summary>
     /// Swap in a list that had to be fetched, and re-point the selection at the equivalent entry.
     /// <para>
-    /// The reseed must not look like an edit — by now <c>_seeded</c> is true, so a plain assignment would
+    /// The reseed must not look like an edit — by now the save callback is wired, so a plain assignment would
     /// write the value back to disk and fire <c>after</c>. That is not academic: the entry handed in here is a
     /// different object from the one the page was built with, so <c>Selected</c> genuinely changes every time.
     /// </para>
     /// </summary>
     internal void Fill(IReadOnlyList<SettingChoice> choices, SettingChoice? selected)
     {
-        _refilling = true;
-        try
-        {
-            Choices = choices;
-            Selected = selected;
-        }
-        finally
-        {
-            _refilling = false;
-        }
+        using var update = BeginUpdate();
+        Choices = choices;
+        Selected = selected;
     }
 
     /// <summary>
@@ -343,21 +324,18 @@ public sealed partial class SettingChoiceRow : SettingRow
     {
         var selected = Choices.FirstOrDefault(choice => choice.Label == label);
         if (selected is null || ReferenceEquals(Selected, selected)) return;
-        _refilling = true;
-        try { Selected = selected; }
-        finally { _refilling = false; }
+        Fill(Choices, selected);
     }
 
     partial void OnSelectedChanged(SettingChoice? value)
     {
-        if (!_seeded || _refilling || value is null) return;
+        if (_saveAndNotify is null || Updating || value is null) return;
         value.Apply();
-        _save();
 
         // Same shape as SettingNumberRow's: after the save, for the one row whose own note states what is
         // actually in force. 视频同步 used to restate itself only when 启用插值 moved, so picking a value in
         // its own drop-down left the line underneath contradicting the selection above it.
-        _after?.Invoke();
+        _saveAndNotify();
     }
 
     /// <summary>
@@ -413,11 +391,8 @@ public sealed partial class SettingChoiceRow : SettingRow
 public sealed partial class SettingToggleRow : SettingRow
 {
     private readonly Action<bool> _write;
-    private readonly Action _save;
-    private readonly Action? _after;
     private readonly Func<bool>? _canWrite;
-    private readonly bool _seeded;
-    private bool _resetting;
+    private readonly Action _saveAndNotify;
 
     internal SettingToggleRow(string label, string note, bool value, Action<bool> write, Action save, Action? after = null)
         : this(label, note, value, write, save, after, null)
@@ -429,10 +404,8 @@ public sealed partial class SettingToggleRow : SettingRow
     {
         IsOn = value;
         _write = write;
-        _save = save;
-        _after = after;
         _canWrite = canWrite;
-        _seeded = true;
+        _saveAndNotify = save + after;
     }
 
     [ObservableProperty]
@@ -449,22 +422,20 @@ public sealed partial class SettingToggleRow : SettingRow
     /// </summary>
     internal void Reseed(bool value)
     {
-        _resetting = true;
-        try { IsOn = value; }
-        finally { _resetting = false; }
+        using var update = BeginUpdate();
+        IsOn = value;
     }
 
     partial void OnIsOnChanged(bool oldValue, bool newValue)
     {
-        if (!_seeded || _resetting) return;
+        if (_saveAndNotify is null || Updating) return;
         if (_canWrite?.Invoke() == false)
         {
             Reseed(oldValue);
             return;
         }
         _write(newValue);
-        _save();
-        _after?.Invoke();
+        _saveAndNotify();
     }
 }
 
@@ -496,8 +467,6 @@ public sealed partial class SettingNumberRow : SettingRow
     private readonly Func<double> _reread;
     private readonly Action _save;
     private readonly Action? _after;
-    private readonly bool _seeded;
-    private bool _committing;
 
     internal SettingNumberRow(string label, string? note, double minimum, double maximum, double value, Action<double> write, Func<double> reread, Action save, Action? after = null)
         : base(label, note)
@@ -510,7 +479,6 @@ public sealed partial class SettingNumberRow : SettingRow
         _reread = reread;
         _save = save;
         _after = after;
-        _seeded = true;
     }
 
     public double Minimum { get; }
@@ -526,24 +494,15 @@ public sealed partial class SettingNumberRow : SettingRow
     /// 还照旧带着（2026-09-30 实测：清空后 UIA 读到空框、配置里仍是 -5000）。跟读回的存储值走，
     /// 提交和 <see cref="Reseed"/> 后都刷新；不清空时它藏在底下不占地方。
     /// </summary>
-    public string Placeholder
-    {
-        get => _placeholder;
-        private set => SetProperty(ref _placeholder, value);
-    }
-
-    private string _placeholder = "";
+    [ObservableProperty]
+    public partial string Placeholder { get; private set; }
 
     /// <summary>Re-reads the setting into the box without writing it back — for a value another row moved.</summary>
     internal void Reseed(double value)
     {
-        _committing = true;
-        try
-        {
-            Value = value;
-            Placeholder = Format(value);
-        }
-        finally { _committing = false; }
+        using var update = BeginUpdate();
+        Value = value;
+        Placeholder = Format(value);
     }
 
     partial void OnValueChanged(double value)
@@ -551,10 +510,9 @@ public sealed partial class SettingNumberRow : SettingRow
         // An emptied NumberBox reports NaN. Writing that through would replace a real setting with
         // nothing, so a cleared box leaves the setting where it was until a number is typed — and the
         // placeholder keeps saying what that retained value is, so an empty box cannot read as 「已经归零」.
-        if (!_seeded || _committing || double.IsNaN(value)) return;
+        if (_save is null || Updating || double.IsNaN(value)) return;
 
-        _committing = true;
-        try
+        using (BeginUpdate())
         {
             _write(value);
             _save();
@@ -563,7 +521,6 @@ public sealed partial class SettingNumberRow : SettingRow
             if (stored != value) Value = stored;
             Placeholder = Format(stored);
         }
-        finally { _committing = false; }
 
         _after?.Invoke();
     }
@@ -580,10 +537,7 @@ public sealed partial class SettingNumberRow : SettingRow
 public sealed partial class SettingSliderRow : SettingRow
 {
     private readonly Action<double> _write;
-    private readonly Action _save;
-    private readonly Action? _after;
-    private readonly bool _seeded;
-    private bool _reseeding;
+    private readonly Action _saveAndNotify;
 
     internal SettingSliderRow(string label, string? note, double minimum, double maximum, double step, double value,
         Action<double> write, Action save, Action? after = null)
@@ -594,9 +548,7 @@ public sealed partial class SettingSliderRow : SettingRow
         Step = step;
         Value = Math.Clamp(value, minimum, maximum);
         _write = write;
-        _save = save;
-        _after = after;
-        _seeded = true;
+        _saveAndNotify = save + after;
     }
 
     public double Minimum { get; }
@@ -616,19 +568,18 @@ public sealed partial class SettingSliderRow : SettingRow
 
     internal void Reseed(double value)
     {
-        _reseeding = true;
-        try { Value = Math.Clamp(value, Minimum, Maximum); OnPropertyChanged(nameof(ValueLabel)); }
-        finally { _reseeding = false; }
+        using var update = BeginUpdate();
+        Value = Math.Clamp(value, Minimum, Maximum);
+        OnPropertyChanged(nameof(ValueLabel));
     }
 
     partial void OnValueChanged(double value)
     {
-        if (!_seeded || _reseeding) return;
+        if (_saveAndNotify is null || Updating) return;
         OnPropertyChanged(nameof(ValueLabel));
         _write(value);
         // 保存请求只登记/合并；预览和播放器选项仍在本次 UI 修改中实时反馈。
-        _save();
-        _after?.Invoke();
+        _saveAndNotify();
     }
 }
 
@@ -650,10 +601,7 @@ public sealed partial class SettingTextRow : SettingRow
 {
     internal bool IsEditing { get; set; }
     private readonly Func<string, string> _commit;
-    private readonly Action _save;
-    private readonly Action? _after;
-    private readonly bool _seeded;
-    private bool _committing;
+    private readonly Action _saveAndNotify;
 
     internal SettingTextRow(string label, string? note, string placeholder, string value, Func<string, string> commit,
         Action save, Action? after = null)
@@ -662,9 +610,7 @@ public sealed partial class SettingTextRow : SettingRow
         Placeholder = placeholder;
         Text = value;
         _commit = commit;
-        _save = save;
-        _after = after;
-        _seeded = true;
+        _saveAndNotify = save + after;
     }
 
     public string Placeholder { get; }
@@ -677,25 +623,19 @@ public sealed partial class SettingTextRow : SettingRow
     internal void Reseed(string value)
     {
         if (IsEditing) return;
-        _committing = true;
-        try { Text = value; }
-        finally { _committing = false; }
+        using var update = BeginUpdate();
+        Text = value;
     }
 
     partial void OnTextChanged(string value)
     {
-        if (!_seeded || _committing) return;
-
-        _committing = true;
-        try
+        if (_saveAndNotify is null || Updating) return;
+        using (BeginUpdate())
         {
             var display = _commit(value);
             if (!string.Equals(display, value, StringComparison.Ordinal)) Text = display;
         }
-        finally { _committing = false; }
-
-        _save();
-        _after?.Invoke();
+        _saveAndNotify();
     }
 }
 
@@ -850,7 +790,7 @@ public sealed partial class SettingColorRow : SettingRow
 /// 这一行是个过路的：真正的判断（这个键归谁、冲不冲突、存文件长什么样）在 Core 的 <c>ShortcutCatalog</c>，
 /// 落盘和冲突提示在 <c>SettingsViewModel</c>。行只做两件事 —— 显示 VM 算好的 <see cref="ComboText"/>，把方框
 /// 抛来的「敲定了一个键」经 <see cref="OnCommitted"/> 转交回 VM（token 串，空串=按了 ×）。所以它不写盘、也没有
-/// 别的行那套 <c>_seeded</c> 护栏：<see cref="ComboText"/> 只是拿来显示的，改它不触发任何写入。
+/// 别的行那套装值护栏：<see cref="ComboText"/> 只是拿来显示的，改它不触发任何写入。
 /// </para>
 /// </summary>
 public sealed partial class SettingShortcutRow : SettingRow
@@ -911,12 +851,11 @@ public sealed partial class SettingShortcutRow : SettingRow
 public sealed partial class SettingFactRow : SettingRow
 {
     private readonly Action? _act;
-    private string _value;
 
     internal SettingFactRow(string label, string? note, string value, string? actionLabel = null, Action? act = null)
         : base(label, note)
     {
-        _value = value;
+        Value = value;
         ActionLabel = actionLabel ?? "";
         _act = act;
     }
@@ -929,15 +868,9 @@ public sealed partial class SettingFactRow : SettingRow
     /// <c>SettingsViewModel.AnnounceScreenshotDirectory</c>；赋同样的值不喊通知，绑定那边不会白动一趟。
     /// </para>
     /// </summary>
-    public string Value
-    {
-        get => _value;
-        internal set
-        {
-            if (SetProperty(ref _value, value))
-                OnPropertyChanged(nameof(ValueVisibility));
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ValueVisibility))]
+    public partial string Value { get; internal set; }
 
     /// <summary>
     /// 值那一行空着就不占地方 —— 「关于」卡底下那三颗动作按钮（备份、恢复配置、恢复默认）只有标签、说明和按钮，
