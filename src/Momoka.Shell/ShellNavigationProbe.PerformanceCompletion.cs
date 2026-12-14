@@ -8,6 +8,11 @@ internal sealed partial class ShellNavigationProbe
     private async Task TriggerPerformancePageAsync(ScrollView scroll, Func<bool> pageArrived)
     {
         await WaitForDiagnosticsFrameAsync();
+        await ScrollToNextPageAsync(scroll, pageArrived);
+    }
+
+    private async Task ScrollToNextPageAsync(ScrollView scroll, Func<bool> pageArrived)
+    {
         var target = scroll.ScrollableHeight;
         var correlation = -1;
         var seen = new HashSet<int>();

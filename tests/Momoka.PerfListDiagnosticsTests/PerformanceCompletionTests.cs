@@ -14,6 +14,7 @@ internal static class PerformanceCompletionTests
             var scroll = new ScrollView();
             var probe = new ShellNavigationProbe();
             await probe.PageCompletionForFixture(scroll, () => scroll.PageArrived);
+            Assert.Equal(1, probe.DiagnosticWaits);
             Assert.True(scroll.PageArrived);
             Assert.True(scroll.HorizontalOffset > 0, "the completed request may be followed by append anchoring");
         }));
@@ -21,6 +22,15 @@ internal static class PerformanceCompletionTests
         {
             var probe = new ShellNavigationProbe();
             await AssertFailure(() => probe.PageCompletionForFixture(new ScrollView(), () => false));
+        }));
+        Test("视图切换在静止窗口中按分页回执推进，仍拒绝未到达的新页", () => SingleThreadPump.Run(async () =>
+        {
+            var probe = new ShellNavigationProbe();
+            var scroll = new ScrollView();
+            await probe.ViewSwitchPageForFixture(scroll, () => scroll.PageArrived);
+            Assert.True(scroll.PageArrived);
+            await AssertFailure(() => probe.ViewSwitchPageForFixture(new ScrollView(), () => false));
+            Assert.Equal(0, probe.DiagnosticWaits);
         }));
         Test("性能季跳等待实际落点后才判选中季", () => SingleThreadPump.Run(async () =>
         {
