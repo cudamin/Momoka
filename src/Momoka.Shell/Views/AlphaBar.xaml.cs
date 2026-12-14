@@ -1,6 +1,8 @@
+using CommunityToolkit.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Windows.System;
 
 namespace Momoka.Shell.Views;
@@ -143,10 +145,18 @@ public sealed partial class AlphaBar : UserControl
     /// </summary>
     public void SetCurrent(string? letter)
     {
+        var changed = _currentLetter != letter;
         _currentLetter = letter;
         ApplyButtonStyles();
-        if (!HasFocusedButton() && letter is not null && _buttons.TryGetValue(letter, out var current))
-            ActivateTabStop(current);
+        if (letter is null || !_buttons.TryGetValue(letter, out var current)) return;
+        if (!HasFocusedButton()) ActivateTabStop(current);
+        if (changed && Drawn && Visibility == Visibility.Visible && HomeMotion.AnimationsEnabled
+            && current.FindDescendant<ContentPresenter>() is { } label)
+        {
+            if (label.RenderTransform is MatrixTransform { Matrix.IsIdentity: true })
+                label.RenderTransform = new ScaleTransform();
+            GlyphPulse.Play(label);
+        }
     }
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => UpdateState();

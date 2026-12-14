@@ -13,6 +13,25 @@ internal static class MotionWiringTests
 {
     internal static void Register()
     {
+        Test("媒体库十处动效有控件回执和文档，浮动高亮不接管命中", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var page = XDocument.Load(Path.Combine(shell, "Views", "LibraryPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            var pill = page.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "SectionPill");
+            Assert.Equal("Collapsed", (string?)pill.Attribute("Visibility"));
+            Assert.Equal("False", (string?)pill.Parent!.Attribute("IsHitTestVisible"));
+            var guide = File.ReadAllText(Path.Combine(Root(), "docs", "前端一致性.md"));
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryMotion.cs"))
+                + File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.LibraryBrowse.cs"));
+            foreach (var name in new[] { "分类滑动", "升降序翻转", "首字定位", "面板展开", "筛选徽章", "条件标签", "图像大小", "显示字段", "设置重排", "多选计数" })
+            {
+                Assert.Contains(name, guide);
+                Assert.Contains($"SampleLibraryMotionAsync(\"{name}\"", probe);
+            }
+            Assert.Contains("library-motion.txt", File.ReadAllText(Path.Combine(Root(), "docs", "开发与验证.md")));
+            Assert.Contains("媒体库局部动效", File.ReadAllText(Path.Combine(Root(), "docs", "后端能力矩阵.md")));
+        });
         Test("首窗先提交图标帧，外壳带着启动保护接替图标，启动链和动效清单一致", () =>
         {
             var app = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "App.xaml.cs"));

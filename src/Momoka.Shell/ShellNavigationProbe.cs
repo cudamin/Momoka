@@ -80,6 +80,7 @@ internal sealed partial class ShellNavigationProbe
             }
             if (_options.ProbeSections is { Count: 1 } motionOnly && motionOnly.Contains(ShellProbeSections.Motion))
             {
+                await CaseAsync("动效：媒体库分类、排序、筛选、显示与多选", LibraryMotionAsync, 45, ShellProbeSections.Motion);
                 await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：人物前进与完成回执", PersonTransitionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
@@ -102,6 +103,8 @@ internal sealed partial class ShellNavigationProbe
             // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;
+            await CaseAsync("动效：媒体库分类、排序、筛选、显示与多选", LibraryMotionAsync, 45,
+                _options.ProbeSections?.Contains(ShellProbeSections.Motion) == true ? ShellProbeSections.Motion : paging);
             await CaseAsync("媒体库收起的卡片墙展开后滚动翻页", LibraryDelayedScrollAsync, 30, section: paging);
             await CaseAsync("媒体库封面拖窗：断点往返与连续收窄", LibraryWallResizeAsync, 30, section: ShellProbeSections.Library);
             await CaseAsync("Emby 中文首字跳转与计数失败保留原位", LibraryAlphaJumpAsync, 30, section: paging);

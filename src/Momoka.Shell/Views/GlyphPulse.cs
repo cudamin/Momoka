@@ -22,6 +22,9 @@ internal static class GlyphPulse
     private static readonly UISettings SystemSettings = new();
     private static readonly ConditionalWeakTable<FrameworkElement, PulseMotion> Active = new();
 
+    internal static Storyboard? CurrentBoard(FrameworkElement target) =>
+        Active.TryGetValue(target, out var motion) ? motion.Board : null;
+
     internal static bool Play(FrameworkElement? target)
     {
         if (target is null) return false;
@@ -86,6 +89,7 @@ internal static class GlyphPulse
         private readonly FrameworkElement _target;
         private readonly ScaleTransform _scale;
         private readonly Storyboard _board;
+        internal Storyboard Board => _board;
         private readonly EventHandler<object> _completed;
         private bool _stopped;
 
