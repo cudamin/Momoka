@@ -290,8 +290,9 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
                 phase = $"enter-long-season-{width}";
+                ResizeProbeClient(width, 900);
+                await UntilAsync(() => Math.Abs(frame.ActualWidth - width) < 1 && Math.Abs(frame.ActualHeight - 900) < 1);
                 var seasonPage = await Enter(longSeason);
                 var seasonCards = seasonPage.ViewModel.EpisodeShelf!.Cards;
                 var rows = Get<ItemsRepeater>(seasonPage, "EpisodeList");

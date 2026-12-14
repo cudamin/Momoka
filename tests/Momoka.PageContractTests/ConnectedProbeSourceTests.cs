@@ -16,6 +16,15 @@ internal static class ConnectedProbeSourceTests
             var click = probe.IndexOf("Call(poster, \"OnWatchedClicked\"", StringComparison.Ordinal);
             Assert.True(loaded >= 0 && state > loaded && layer > state && click > layer);
         });
+        Test("详情类型更正后先等目标宽度再核对真实面板与断点", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
+            var widths = probe.IndexOf("foreach (var width in new[] { 1280, 760 })", StringComparison.Ordinal);
+            var resize = probe.IndexOf("await ResizeResponsiveAsync(page, width, 900);", StringComparison.Ordinal);
+            var binding = probe.IndexOf("hero.Visibility == page.ViewModel.HeroCardVisibility", StringComparison.Ordinal);
+            var breakpoint = probe.IndexOf("width >= DetailHero.CompactFloor", StringComparison.Ordinal);
+            Assert.True(widths >= 0 && resize > widths && binding > resize && breakpoint > binding);
+        });
         Test("导航性能场景离树前释放缓存与双向历史，连续七次零缓存切库独立计时", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
@@ -140,6 +149,10 @@ internal static class ConnectedProbeSourceTests
             var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.LongSeries.cs"));
             var enter = source.IndexOf("async Task<DetailPage> Enter(EmbyItem item)", StringComparison.Ordinal);
             Assert.True(enter >= 0, "缺少长季导航入口");
+            var resize = source.IndexOf("phase = $\"enter-long-season-{width}\";", StringComparison.Ordinal);
+            var host = source.IndexOf("await UntilAsync(() => Math.Abs(frame.ActualWidth - width) < 1", StringComparison.Ordinal);
+            var season = source.IndexOf("var seasonPage = await Enter(longSeason);", StringComparison.Ordinal);
+            Assert.True(resize >= 0 && host > resize && season > host, "长季导航前先等真实宿主宽高就绪");
             var ready = source.IndexOf("await UntilAsync(() => page.IsReady);", enter, StringComparison.Ordinal);
             Assert.True(ready > enter, "导航必须先等真实页面就绪");
             var subscribe = source.IndexOf("var frameWait = WaitForDiagnosticsFrameAsync();", ready, StringComparison.Ordinal);

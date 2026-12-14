@@ -68,13 +68,13 @@ internal sealed partial class ShellNavigationProbe
 
                     foreach (var width in new[] { 1280, 760 })
                     {
-                        ResizeProbeClient(width, 900);
+                        await ResizeResponsiveAsync(page, width, 900);
                         await LayoutAsync(page);
                         var hero = Get<Border>(page, "HeroCardTop");
                         Require(hero.Visibility == page.ViewModel.HeroCardVisibility, "宽窄切换后集页面板绑定失效");
                         Require((hero.Visibility == Visibility.Visible)
                                 == (scenario == "corrected" && width >= DetailHero.CompactFloor),
-                            "存根、类型更正或窗口断点后的面板形态错误");
+                            $"{scenario} 目标宽 {width}，实际 {page.ViewModel.PageWidth}，面板形态错误：{hero.Visibility}");
                         await SaveProbeScreenAsync($"performance-detail-shape-{scenario}-{width}-screen.png");
                     }
                     readings.Add(new { scenario, completeShapeNotices = expected, refreshShapeNotices = shapeNotices - beforeRefresh, titleUpdated = true });
