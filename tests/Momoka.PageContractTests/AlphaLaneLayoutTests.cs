@@ -1,4 +1,5 @@
 using System.Xml.Linq;
+using Momoka.Emby;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -21,6 +22,37 @@ internal static class AlphaLaneLayoutTests
 
     internal static void Register()
     {
+        Test("集页同列扩窗时封面变宽，三列换四列后重新填满格子", () =>
+        {
+            var target = LibraryCardMetrics.Width(LibraryView.Poster, LibraryCardSize.Default, LibrarySection.Episodes);
+            Assert.Equal(300, target);
+            // 沉浸夹具仅一集，没有字母栏。左边距 20，右侧滚动条车道 20。
+            (int Columns, int Cell) Fit(int window, int previous) => LibraryCardMetrics.FitWall(
+                window - 20 - 20, target, LibraryCardMetrics.ColumnSpacing, previous);
+            var at920 = Fit(920, 1);
+            var at1100 = Fit(1100, at920.Columns);
+            var at1280 = Fit(1280, at1100.Columns);
+            Assert.Equal((3, 282), at920);
+            Assert.Equal((3, 342), at1100);
+            Assert.Equal((4, 298), at1280);
+            Assert.True(at1100.Cell > at920.Cell + 20);
+            Assert.False(at1280.Cell > at1100.Cell + 20, "旧探针在正确加列后也会等到超时");
+            Assert.Equal(3, Fit(1145, 3).Columns);
+            Assert.Equal(4, Fit(1146, 3).Columns);
+            Assert.Equal(4, Fit(1115, 4).Columns);
+            Assert.Equal(3, Fit(1114, 4).Columns);
+
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryBrowse.cs");
+            Assert.Contains("MeasureEpisodeGridAsync(page, 920, 3)", probe);
+            Assert.Contains("MeasureEpisodeGridAsync(page, 1100, 3)", probe);
+            Assert.Contains("MeasureEpisodeGridAsync(page, 1280, 4)", probe);
+            Assert.Contains("at1100.Model > at920.Model + 20 && at1100.Card > at920.Card + 20", probe);
+            Assert.Contains("at1280.Model < at1100.Model - 20 && at1280.Card < at1100.Card - 20", probe);
+            Assert.DoesNotContain("> at1100.Card + 20", probe);
+            Assert.Contains("model.GridColumns == columns && layout.MaximumRowsOrColumns == columns", probe);
+            Assert.Contains("Math.Abs(live.Cell - fit.Cell) <= 1 && Math.Abs(live.Card - live.Cell) <= 1", probe);
+        });
+
         Test("字母条浮在右缘不占列：网格与滚动器仍铺满结果区，滚动条留在最右边", () =>
         {
             var layout = ResultLayout();

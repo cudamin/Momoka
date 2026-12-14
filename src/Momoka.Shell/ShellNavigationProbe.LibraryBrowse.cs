@@ -777,52 +777,15 @@ internal sealed partial class ShellNavigationProbe
                         await SaveProbeScreenAsync($"library-tvshows-episodes-{width}-screen.png");
                     }
 
-                    // 用户令 2026-10-18「封面随窗口大小变化，互相之间不要留太大的空隙」。量的是活的格子与活的
-                    // 卡片：卡片比格子窄出来的那一截，就是两张封面之间多出来的那条缝。窗口宽了 180 像素，封面
-                    // 要跟着变大 —— 从前它钉死在 300，多出来的宽度全摊成了缝（1280 的窗口上两张封面之间空
-                    // 114 像素，比封面自己还显眼）。
-                    //
-                    // 假库里这一类只有一张（下面几条都按「第一张」断言），所以这里问不出「一行排满」——
-                    // 「格子是几列、铺没铺满」问的是版面自己的数，不是这一行里有几张卡。
-                    ResizeProbeClient(1100, 800);
-                    await LayoutAsync(page);
-                    // 窗口这次是被三档索引页那一段放小又放回来的：滚动器的尺寸变化、视图模型重算格宽、版面重排
-                    // 三件事不在同一拍上，直接量会量到「视图模型已经算出 342、版面还按上一轮的 422 排」那一帧。
-                    // 等活的版面把格宽摊成视图模型算出来的那个数再量 —— 这一条问的是最终版面，不是中间那一帧。
-                    // 等不到就是真没重排：下面那两条断言会把两个数一起报出来。
-                    try
-                    {
-                        await UntilAsync(() =>
-                        {
-                            page.UpdateLayout();
-                            var live = page.GridPaint();
-                            return live.Cell > 0 && Math.Abs(live.Cell - page.ViewModel.CellWidth) <= 1;
-                        });
-                    }
-                    catch (TimeoutException)
-                    {
-                    }
-                    var at1100 = page.GridPaint();
-                    var sizing = page.Sizing;
-                    var liveLayout = (UniformGridLayout)Get<ItemsView>(page, "CardWall").Layout;
-                    var detail = $"卡片 {at1100.Card:0}、格子 {at1100.Cell:0}、墙 {at1100.Wall:0}、视口 {at1100.Viewport:0}"
-                        + $"、版面上的格宽 {sizing.CellWidth:0}、视图模型的格宽 {page.ViewModel.CellWidth:0}"
-                        + $"、卡片自己的宽度 {page.ViewModel.Cards[0].CardWidth:0}"
-                        + $"、分区 {page.ViewModel.Section}、索引 {page.ViewModel.IndexKind}、视图 {page.ViewModel.View}"
-                        + $"、最小宽 {page.ViewModel.CardMinWidth}、行高 {page.ViewModel.RowHeight:0}"
-                        + $"、活版面的最小宽 {liveLayout.MinItemWidth:0}、活版面的最小高 {liveLayout.MinItemHeight:0}"
-                        + $"、卡片类型 {page.ViewModel.Cards[0].Item.Type}";
-                    Require(at1100.Cell > 0 && Math.Abs(at1100.Card - at1100.Cell) <= 1,
-                        $"卡片没填满格子，两张封面之间多出一条缝（{detail}）");
-                    Require(Math.Abs(at1100.Cell - sizing.CellWidth) <= 1,
-                        $"格宽换了，版面还按 {sizing.CellWidth:0} 排 —— 列数没跟着重算（{detail}）");
-
-                    ResizeProbeClient(1280, 800);
-                    await LayoutAsync(page);
-                    await UntilAsync(() => page.ViewModel.CardWidth > at1100.Card + 20);
-                    var at1280 = page.GridPaint();
-                    Require(at1280.Card > at1100.Card + 20 && Math.Abs(at1280.Card - at1280.Cell) <= 1,
-                        $"窗口从 1100 宽到 1280 宽，封面只从 {at1100.Card:0} 变成 {at1280.Card:0}（格子 {at1280.Cell:0}）");
+                    // 2026-10-18「封面随窗口大小变化，互相之间不要留太大的空隙」。同为三列时，扩窗
+                    // 180 DIP 要让封面变大；到 1280 时 FitWall 增到四列，每张封面会重新缩窄并填满格子。
+                    var at920 = await MeasureEpisodeGridAsync(page, 920, 3);
+                    var at1100 = await MeasureEpisodeGridAsync(page, 1100, 3);
+                    Require(at1100.Model > at920.Model + 20 && at1100.Card > at920.Card + 20,
+                        $"三列时窗口从 920 宽到 1100 宽，封面只从 {at920.Card:0} 变成 {at1100.Card:0}（模型 {at1100.Model}）");
+                    var at1280 = await MeasureEpisodeGridAsync(page, 1280, 4);
+                    Require(at1280.Model < at1100.Model - 20 && at1280.Card < at1100.Card - 20,
+                        $"三列换到四列后封面没有缩窄（{at1100.Card:0} → {at1280.Card:0}）");
                     ResizeProbeClient(1100, 800);
                     await LayoutAsync(page);
 
@@ -982,6 +945,45 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(oldTheme);
             ResizeInspect(1420, 980);
         }
+    }
+
+    private async Task<(double Card, int Model)> MeasureEpisodeGridAsync(LibraryPage page, int width, int columns)
+    {
+        var root = Get<Grid>(page, "PageRoot");
+        var wall = Get<ItemsView>(page, "CardWall");
+        var layout = (UniformGridLayout)wall.Layout;
+        var model = page.ViewModel;
+        var target = LibraryCardMetrics.Width(LibraryView.Poster, LibraryCardSize.Default, LibrarySection.Episodes);
+        var previousColumns = model.GridColumns;
+        (double Card, int Model) sample = default;
+        ResizeProbeClient(width, 800);
+        // 夹具只有一张卡，列数读实际布局的绑定值。等窗口、模型与已实现的容器都到达这档尺寸再取样。
+        try
+        {
+            await UntilAsync(() =>
+            {
+                page.UpdateLayout();
+                var live = page.GridPaint();
+                var fit = LibraryCardMetrics.FitWall(live.Viewport - wall.Padding.Right, target,
+                    LibraryCardMetrics.ColumnSpacing, previousColumns);
+                sample = (live.Card, model.CardWidth);
+                return Math.Abs(page.ActualWidth - width) <= 1 && Math.Abs(live.Viewport + root.Margin.Left - width) <= 1
+                    && fit.Columns == columns
+                    && model.GridColumns == columns && layout.MaximumRowsOrColumns == columns
+                    && model.CardWidth == fit.Cell && model.CellWidth == fit.Cell && layout.MinItemWidth == fit.Cell
+                    && live.Cell > 0 && Math.Abs(live.Cell - fit.Cell) <= 1 && Math.Abs(live.Card - live.Cell) <= 1;
+            });
+        }
+        catch (TimeoutException error)
+        {
+            var live = page.GridPaint();
+            throw new InvalidOperationException($"集页 {width} 宽时未排成 {columns} 列并填满格子（页 {page.ActualWidth:0}、"
+                + $"视口 {live.Viewport:0}、墙 {live.Wall:0}、右留白 {wall.Padding.Right:0}、卡片 {live.Card:0}、格子 {live.Cell:0}、"
+                + $"模型 {model.GridColumns} 列 × {model.CellWidth:0}、版面 {layout.MaximumRowsOrColumns} 列 × {layout.MinItemWidth:0}）", error);
+        }
+        File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "episode-grid.txt"),
+            $"{width} DIP: {columns} 列，模型 {sample.Model}，实卡 {sample.Card:0.##}，格宽 {page.GridPaint().Cell:0.##}\n");
+        return sample;
     }
 
     private async Task LibraryDelayedScrollAsync()
