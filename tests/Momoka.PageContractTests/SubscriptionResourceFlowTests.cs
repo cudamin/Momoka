@@ -175,10 +175,12 @@ internal static class SubscriptionResourceFlowTests
             var loadedStart = page.IndexOf("private void OnLoaded(object sender, RoutedEventArgs e)", StringComparison.Ordinal);
             var loadedEnd = page.IndexOf("private void OnUnloaded", StringComparison.Ordinal);
             Assert.True(loadedStart >= 0 && loadedEnd > loadedStart, "OnLoaded 应仍在页面上");
-            Assert.Contains("if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)",
+            Assert.Contains("if (_pinningSource && !_sourceChosen && SourceTabs is { } sourceTabs",
                 page[loadedStart..loadedEnd]);
+            Assert.Contains("sourceTabs.SelectedIndex = _requestedSource;", page[loadedStart..loadedEnd]);
             // 钉定只在来源标签刚落下这一段窗口里生效：第一次排版对上就收手，别挡住之后的程序化切换。
-            Assert.Contains("SourceTabs.LayoutUpdated += TrackSourcePin;", page);
+            Assert.Contains("private void WatchSourcePin(SearchSourceTabs tabs)", page);
+            Assert.Contains("tabs.LayoutUpdated += TrackSourcePin;", page);
             Assert.Contains("private void TrackSourcePin(object? sender, object e)", page);
             Assert.Contains("_pinningSource = false;", page);
         });

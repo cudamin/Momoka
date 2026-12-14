@@ -196,20 +196,6 @@ public sealed partial class LibraryPage : Page, IShellContent
         // must not reach for.
         ViewModel.PropertyChanged += OnViewModelChanged;
 
-        // Wired here rather than in the markup on purpose: the Segmented raises SelectionChanged while its
-        // items are being built inside InitializeComponent — before EmbyContent / MoviePilotPanel (further
-        // down the tree) have been assigned — so a markup handler runs ApplySource against null fields and
-        // crashes the page. Subscribing after InitializeComponent skips that init-time firing; every later
-        // change lands with the whole tree in place.
-        SourceTabs.SelectionChanged += OnSourceChanged;
-
-        // 换来源之后光标要能落在搜索框里：这一页唯一的输入口是那个框，而点标签会把焦点留在标签上，
-        // 用户换完来源就打不了字、也按不出回车（2026-10-15 用户报的正是「按回车不触发搜索」）。只认
-        // 指针点的那一下，键盘方向键在标签之间移动时不抢焦点，见 OnSourceTabsKeyDown。
-        SourceTabs.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSourceTabsPointerPressed), handledEventsToo: true);
-        SourceTabs.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnSourceTabsPointerReleased), handledEventsToo: true);
-        SourceTabs.PreviewKeyDown += OnSourceTabsKeyDown;
-
         SearchInput.GotFocus += OnSearchInputGotFocus;
         SearchInput.Loaded += (_, _) => PlaceSearchSites();
         // 搜索页的站点表（用户令 2026-11-22）：「完成」左边多一颗「立即搜索」，按它保存这次的选择并当场重搜。
@@ -688,19 +674,18 @@ public sealed partial class LibraryPage : Page, IShellContent
             item.Tag is string value && value == request.SearchCategory.ToString()) ?? TopResultsCategory;
 
         // 返回搜索页时恢复来源；新请求默认仍从媒体库开始。
-        ApplyAniBtTab();
+        // 搜索页复用为普通库时，已有的来源栏也要复位，否则上一次的面板会遮住库内容。
+        var sourceTabs = request.IsSearch ? EnsureSourceTabs() : SourceTabs;
         _requestedSource = request.IsSearch ? request.SearchSource : 0;
         _sourceChosen = false;
-        _pinningSource = true;
-        WatchSourcePin();
-        _suppressSourceApply = true;
-        try
+        _pinningSource = request.IsSearch;
+        if (sourceTabs is not null)
         {
-            SourceTabs.SelectedIndex = _requestedSource;
-        }
-        finally
-        {
-            _suppressSourceApply = false;
+            ApplyAniBtTab();
+            if (_pinningSource) WatchSourcePin(sourceTabs);
+            _suppressSourceApply = true;
+            try { sourceTabs.SelectedIndex = _requestedSource; }
+            finally { _suppressSourceApply = false; }
         }
         if (!resumed) ApplySource();
 
@@ -981,10 +966,11 @@ public sealed partial class LibraryPage : Page, IShellContent
         ApplyHeaderLayout();
         // 来源标签加载完才建出选中项：导航时写进去的选择可能已被控件改回第一项。用户还没自己选过，
         // 就按这次请求再钉一次（静默改回不会发 SelectionChanged，所以这里也得补一手）。
-        if (_pinningSource && !_sourceChosen && SourceTabs.SelectedIndex != _requestedSource)
+        if (_pinningSource && !_sourceChosen && SourceTabs is { } sourceTabs
+            && sourceTabs.SelectedIndex != _requestedSource)
         {
             _suppressSourceApply = true;
-            try { SourceTabs.SelectedIndex = _requestedSource; }
+            try { sourceTabs.SelectedIndex = _requestedSource; }
             finally { _suppressSourceApply = false; }
             ApplySource();
         }
@@ -1906,10 +1892,28 @@ public sealed partial class LibraryPage : Page, IShellContent
         }).ConfigureAwait(true);
     }
 
+    // 普通库不创建搜索专用的分段控件和模板。等五项构造完再接线，跳过初始 SelectionChanged。
+    private SearchSourceTabs EnsureSourceTabs()
+    {
+        var tabs = SourceTabs;
+        if (tabs is not null) return tabs;
+        tabs = FindName(nameof(SourceTabs)) as SearchSourceTabs;
+        if (tabs is null) throw new InvalidOperationException("搜索来源栏未能按需创建");
+        tabs.SelectionChanged += OnSourceChanged;
+
+        // 换来源之后光标要能落在搜索框里：这一页唯一的输入口是那个框，而点标签会把焦点留在标签上，
+        // 用户换完来源就打不了字、也按不出回车（2026-10-15 用户报的正是「按回车不触发搜索」）。只认
+        // 指针点的那一下，键盘方向键在标签之间移动时不抢焦点，见 OnSourceTabsKeyDown。
+        tabs.AddHandler(PointerPressedEvent, new PointerEventHandler(OnSourceTabsPointerPressed), handledEventsToo: true);
+        tabs.AddHandler(PointerReleasedEvent, new PointerEventHandler(OnSourceTabsPointerReleased), handledEventsToo: true);
+        tabs.PreviewKeyDown += OnSourceTabsKeyDown;
+        return tabs;
+    }
+
     // 来源是用户明确选的分段，连接变化不能偷偷把 MP / AniBT 查询改成媒体库查询。
     private int SearchSource
     {
-        get => Math.Clamp(SourceTabs.SelectedIndex, 0, 4);
+        get => SourceTabs is null ? 0 : Math.Clamp(SourceTabs.SelectedIndex, 0, 4);
     }
 
     private bool SearchSourceAvailable => SearchSource == 0 || (_moviePilot?.Available == true
@@ -1956,22 +1960,22 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>来源标签第一次真正落定（已加载且选中项就是这次请求的来源）就结束钉定窗口。</summary>
     private void TrackSourcePin(object? sender, object e)
     {
-        if (!_pinningSource || !SourceTabs.IsLoaded || SourceTabs.SelectedIndex != _requestedSource) return;
-        SourceTabs.LayoutUpdated -= TrackSourcePin;
+        if (!_pinningSource || SourceTabs is not { } tabs || !tabs.IsLoaded || tabs.SelectedIndex != _requestedSource) return;
+        tabs.LayoutUpdated -= TrackSourcePin;
         _pinningSource = false;
     }
 
     /// <summary>接上「来源标签落定」这一耳朵；每次导航重接一次，不叠监听。</summary>
-    private void WatchSourcePin()
+    private void WatchSourcePin(SearchSourceTabs tabs)
     {
-        SourceTabs.LayoutUpdated -= TrackSourcePin;
-        SourceTabs.LayoutUpdated += TrackSourcePin;
+        tabs.LayoutUpdated -= TrackSourcePin;
+        tabs.LayoutUpdated += TrackSourcePin;
     }
 
     /// <summary>离页／换请求时收手：钉定窗口就此结束。</summary>
     private void StopSourcePin()
     {
-        SourceTabs.LayoutUpdated -= TrackSourcePin;
+        if (SourceTabs is not null) SourceTabs.LayoutUpdated -= TrackSourcePin;
         _pinningSource = false;
     }
 
@@ -2087,7 +2091,7 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// <summary>用户指定搜索页固定五个来源；AniBT 开关只决定该页能否搜索，不移走标签。</summary>
     private void ApplyAniBtTab()
     {
-        AniBtSourceTab.Visibility = Visibility.Visible;
+        if (AniBtSourceTab is not null) AniBtSourceTab.Visibility = Visibility.Visible;
     }
 
     /// <summary>MoviePilot 订阅面板：首次切到这个来源时创建并接线。</summary>

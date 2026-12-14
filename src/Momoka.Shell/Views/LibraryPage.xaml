@@ -404,7 +404,7 @@
 
                         <!-- 结果来源：库里的 Emby，还是去 MoviePilot 找新片。见 LibraryPage.OnSourceChanged。 -->
                         <local:SearchSourceTabs
-                            x:Name="SourceTabs"
+                            x:Name="SourceTabs" x:Load="False"
                             Grid.Row="1"
                             SelectedIndex="0"
                             HorizontalAlignment="Center"

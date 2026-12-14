@@ -157,6 +157,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(normal);
             Require(normal.ViewApplies == 1 && normal.SectionBuilds == 1,
                 $"一次 Attach 应只执行一次视图和分区更新：视图 {normal.ViewApplies}、分区 {normal.SectionBuilds}");
+            Require(Get<object?>(normal, "SourceTabs") is null, "普通媒体库创建了搜索来源栏");
             Require(!normal.MoviePilotPanelCreated && !normal.MoviePilotResourcesCreated && !normal.AniBtPanelCreated,
                 "普通媒体库创建了未使用的搜索面板");
             Require(!normal.FilterPanelCreated && !normal.SettingsPanelCreated,
@@ -172,6 +173,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(page);
                 Require(page.MoviePilotPanel is null, "媒体库来源尚未使用时不应创建 MoviePilot 面板");
                 var tabs = Get<Segmented>(page, "SourceTabs");
+                Require(tabs.Items.Count == 5 && tabs.SelectedIndex == 0 && tabs.IsLoaded, "搜索页没有载入五个来源或默认选项错误");
                 tabs.SelectedIndex = 1;
                 await LayoutAsync(page);
                 Require(page.MoviePilotPanelCreated && !page.MoviePilotResourcesCreated && !page.AniBtPanelCreated,
@@ -236,6 +238,24 @@ internal sealed partial class ShellNavigationProbe
                     returnedFrame = true
                 });
             }
+            frame.CacheSize = 2;
+            Require(frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services)), "缓存搜索导航失败");
+            var cachedSearch = (LibraryPage)frame.Content!;
+            await LayoutAsync(cachedSearch);
+            var cachedTabs = Get<Segmented>(cachedSearch, "SourceTabs");
+            cachedTabs.SelectedIndex = 1;
+            await LayoutAsync(cachedSearch);
+            Require(cachedSearch.MoviePilotPanel is { Visibility: Visibility.Visible }, "缓存页没有进入订阅来源");
+            cachedSearch.Release();
+            frame.Content = null;
+            frame.BackStack.Clear();
+            Require(frame.Navigate(typeof(LibraryPage), LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.Resume)),
+                "从搜索返回普通库失败");
+            var cachedLibrary = (LibraryPage)frame.Content!;
+            await LayoutAsync(cachedLibrary);
+            Require(!ReferenceEquals(cachedSearch, cachedLibrary) && Get<object?>(cachedLibrary, "SourceTabs") is null
+                && Get<FrameworkElement>(cachedLibrary, "EmbyContent").Visibility == Visibility.Visible
+                && !cachedLibrary.MoviePilotPanelCreated, "搜索离页后未淘汰旧面板，或普通库未恢复显示");
             Require(fixture.Actions.Plays == 0, "页面检查误触发播放");
             await WritePerformanceEvidenceAsync("performance-search-visits.json", visits);
         }

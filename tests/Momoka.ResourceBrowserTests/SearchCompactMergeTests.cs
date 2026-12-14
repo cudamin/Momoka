@@ -48,11 +48,18 @@ internal static class SearchCompactMergeTests
             Assert.DoesNotContain("_searchPresentationVersion", source);
             Assert.Contains("SearchForm.RowSpacing = 0", source);
             Assert.Contains("SourceTabs.Margin = SourceTabs.Visibility == Visibility.Visible", source);
-            Assert.Contains("get => Math.Clamp(SourceTabs.SelectedIndex, 0, 4)", source);
+            Assert.Equal("False", (string?)Named(Load(sourceRoot, "LibraryPage.xaml"), "SourceTabs").Attribute(Xaml + "Load"));
+            Assert.Contains("var sourceTabs = request.IsSearch ? EnsureSourceTabs() : SourceTabs;", source);
+            Assert.Contains("get => SourceTabs is null ? 0 : Math.Clamp(SourceTabs.SelectedIndex, 0, 4)", source);
             Assert.Contains("AniBtSourceTab.Visibility = Visibility.Visible", source);
             Assert.Contains("if (!SearchSourceAvailable)", source);
             Assert.Contains("SearchUnavailableSurface.Visibility = available ? Visibility.Collapsed : Visibility.Visible", source);
             Assert.DoesNotContain("SearchSource => SourceTabs.Visibility", source);
+            var performanceProbe = File.ReadAllText(Path.Combine(sourceRoot,
+                "src/Momoka.Shell/ShellNavigationProbe.Performance.cs"));
+            Assert.Contains("Get<object?>(normal, \"SourceTabs\") is null", performanceProbe);
+            Assert.Contains("!ReferenceEquals(cachedSearch, cachedLibrary)", performanceProbe);
+            Assert.Contains("!cachedLibrary.MoviePilotPanelCreated", performanceProbe);
             // 模板里插那一列的做法只有一份（SearchSiteSlot），搜索页与应用内搜索弹窗都用它。
             Assert.Contains("SearchSiteSlot.Place(SearchInput, SearchSitePicker)", source);
             var slot = File.ReadAllText(Path.Combine(sourceRoot, "src/Momoka.Shell/Views/SearchSiteSlot.cs"));
