@@ -121,7 +121,11 @@ internal static class PrivacyTests
                 ContainsAll(section, "f270766", "45397f9", "3d8b303", "606721c", "显示、匹配、屏蔽", "分库",
                     "实窗", "20261214-133149-playback", "11/11", "窗口位置变化", "published-standalone-24164.txt",
                     "同窗换片", "软件渲染", "真实鼠标");
+                ContainsAll(section, "7675286", "浅色格纹标题", "1×", "1.25×", "92/92", "artifacts/uosc-menu/style-published/");
             }
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "assets/mpv-ui/README.md")), "字幕、音频、章节", "浅色格纹标题");
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md")), "独占弹幕设置", "章节菜单的尺寸、输入及根标题样式");
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "THIRD-PARTY-NOTICES.md")), "章节菜单共用格纹标题风格");
         });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {
