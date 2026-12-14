@@ -20,6 +20,19 @@ internal static class ProbeCaptureGuard
             throw new InvalidOperationException($"拍屏前 XAML 岛尺寸没有跟上客户区：客户区={clientWidth}x{clientHeight}，岛={islandWidth}x{islandHeight}");
     }
 
+    // The scaling experiment deliberately exposes the base outside a reduced or offset visual.
+    // Still require a visible picture inside it, and full coverage for the initial and restored frames.
+    internal static void RequireScalingSample(byte[] bytes, int width, int height, uint baseColor, bool fullFrame)
+    {
+        if (fullFrame) RequireFreshEdges(bytes, width, height, baseColor);
+        var painted = 0;
+        for (var y = 1; y < 8; y++)
+            for (var x = 1; x < 8; x++)
+                if (CompositionProbePixels.ColorRef(bytes, width, height, width * x / 8, height * y / 8) != baseColor) painted++;
+        if (painted == 0 || fullFrame && painted < 40)
+            throw new InvalidOperationException($"缩放实验视频覆盖范围不符，非底色采样点 {painted}/49");
+    }
+
     internal static void RequireFreshEdges(byte[] bytes, int width, int height, uint baseColor)
     {
         if (CompositionProbePixels.ExposedBaseEdgeErrors(bytes, width, height, baseColor) > 0)

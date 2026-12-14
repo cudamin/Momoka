@@ -98,6 +98,7 @@ internal static class StandalonePlaybackProbe
             ownedWindows.Add(window);
             Write($"原生窗口识别：{DescribeWindow(window)}");
             await RequirePlaybackAdvanceAsync(handle, token);
+            await HdrPlaybackProbe.CheckAsync(handle, window, integrated: false, token, Write);
             RequireSampleWindow(window);
             await RequireRenderedColorAsync(window, "首次起播", red: true, token);
             if (!Native.GetClientRect(window, out var motionClient))
@@ -133,7 +134,8 @@ internal static class StandalonePlaybackProbe
             existing = VisibleOwnedWindows();
             var restartTag = tag + "-restart";
             var restartOptions = playerOptions.Select(option => option.Key == "title"
-                ? new KeyValuePair<string, string>(option.Key, restartTag) : option).ToArray();
+                ? new KeyValuePair<string, string>(option.Key, restartTag) : option)
+                .Append(new KeyValuePair<string, string>("gpu-api", "vulkan")).ToArray();
             handle = await backend.StartAsync(Request(first, restartTag, restartOptions), token) as LibMpvHandle
                 ?? throw new InvalidOperationException("原生实例销毁后未能重新创建播放器");
             Require(handle.PictureInHostWindow == false, "重启后仍使用独占管线");
@@ -143,6 +145,7 @@ internal static class StandalonePlaybackProbe
             ownedWindows.Add(restartedWindow);
             Write($"重启原生窗口识别：{DescribeWindow(restartedWindow)}");
             await RequirePlaybackAdvanceAsync(handle, token);
+            await HdrPlaybackProbe.CheckAsync(handle, restartedWindow, integrated: false, token, Write, "winvk");
             RequireSampleWindow(restartedWindow);
             await RequireRenderedColorAsync(restartedWindow, "销毁后再次起播", red: true, token);
             await CloseWindowAsync(handle, restartedWindow, token);
