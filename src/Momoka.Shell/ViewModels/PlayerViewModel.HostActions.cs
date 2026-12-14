@@ -34,6 +34,20 @@ public sealed partial class PlayerViewModel
         }
         switch (action)
         {
+            case "hdr-auto" or "hdr-tonemap" or "hdr-passthrough" or "hdr-retry":
+                var file = _playback.ActiveFileGeneration;
+                await QueuePictureCommand(() =>
+                {
+                    if (IsCurrentInteraction(context))
+                        _playback.SetHdrMode(context.PlaybackGeneration, file, action switch
+                        {
+                            "hdr-auto" => "",
+                            "hdr-retry" => null,
+                            _ => action[4..]
+                        });
+                    return Task.CompletedTask;
+                }).ConfigureAwait(true);
+                return;
             case "previous-episode": PreviousEpisode(); return;
             case "next-episode": NextEpisode(); return;
             // 「导航」里的后台单击开关：与快捷键 B、uosc 菜单点中走同一句，写完即推给独占窗口。

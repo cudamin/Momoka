@@ -11,6 +11,7 @@ using Momoka.Infrastructure;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Momoka.Shell.Platform;
 
@@ -248,6 +249,22 @@ public sealed partial class PlayerViewModel
 
     // ---- 播放信息 ----------------------------------------------------------------
 
+    private (long Generation, HdrReason Reason)? _hdrNotice;
+
+    private void OnHdrChanged(long generation, HdrPlaybackInfo info) => OnUi(() =>
+    {
+        if (generation != _playback.Generation || _playback.HdrInfo != info) return;
+        if (_hdrNotice == (generation, info.Reason)) return;
+        _hdrNotice = (generation, info.Reason);
+        if (info.Reason is HdrReason.OutputFailed or HdrReason.SwitchFailed or HdrReason.CheckWindows
+            || info.Preferences.Mode == "passthrough" && info.Reason is HdrReason.UnknownDisplay or HdrReason.Unsupported
+                or HdrReason.WideColor or HdrReason.WindowsOff or HdrReason.PathUnavailable or HdrReason.SwitchUnavailable)
+            Noticed?.Invoke(HdrText.Reason(info.Reason), InfoBarSeverity.Warning);
+    });
+
+    private void OnHdrRestoreUnconfirmed() => OnUi(() =>
+        Noticed?.Invoke(HdrText.Reason(HdrReason.CheckWindows), InfoBarSeverity.Warning));
+
     /// <summary>
     /// The 播放信息 body: what is playing, then what was decided about how to play it — the quality preset,
     /// the shader group and why it was chosen, the backend, and every mpv option the launch actually set,
@@ -275,6 +292,7 @@ public sealed partial class PlayerViewModel
         }
 
         if (Status.HasDuration) lines.Add($"时长：{Status.DurationClock}");
+        if (_playback.HdrInfo is { Source: not VideoRange.NoVideo } info) lines.Add(HdrText.Describe(info));
         if (_playback.LaunchQualityPreset is { Length: > 0 } preset) lines.Add($"画质预设：{preset}");
         lines.Add($"着色器档位：{(ShaderStateKnown ? ActiveShader?.DisplayName ?? "未启用" : "状态未知")}");
         if (ShaderStateKnown && ActiveShader is { } chain) lines.Add($"着色器链：{chain.Description}");
