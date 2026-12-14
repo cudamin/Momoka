@@ -386,6 +386,29 @@ internal static class Program
             });
         }
 
+        Case("帐号未连接共用提示，重连偏好按顺序保留未知语言与集合身份", async () =>
+        {
+            var session = new EmbySession { DefaultSource = null };
+            using var password = new FnNasPasswordViewModel();
+            using var vm = new FnNasPreferencesViewModel();
+            foreach (var form in new FnNasSessionViewModel[] { password, vm })
+            {
+                AttachPage(form, session);
+                Assert.True(form.IsReady && form.NoticeOpen && !form.CanUse);
+                Assert.Equal("需要连接飞牛影视", form.NoticeTitle);
+                Assert.Equal("请在服务器中连接飞牛影视后打开帐号设置。", form.NoticeMessage);
+            }
+            var choices = vm.Languages;
+            var source = session.DefaultSource = session.Sources[0];
+            source.Endpoint.Subtitle = "ANY";
+            source.Endpoint.Audio = "custom";
+            vm.Attach(session);
+            await vm.RefreshCommand.ExecuteAsync(null);
+            Assert.True(ReferenceEquals(choices, vm.Languages) && vm.CanSave && !vm.NoticeOpen);
+            Assert.Equal("any,zh-CN,en-US,ja-JP,ko-KR,de-DE,fr-FR,custom", string.Join(',', choices.Select(row => row.Id)));
+            Assert.Equal("any", vm.SubtitleLanguage);
+            Assert.Equal("custom", vm.AudioLanguage);
+        });
         Case("语言：正常保存保留选择并给出原完整成功", async () =>
         {
             var session = new EmbySession();

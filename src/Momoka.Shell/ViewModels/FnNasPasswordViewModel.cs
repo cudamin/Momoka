@@ -30,8 +30,6 @@ public sealed partial class FnNasPasswordViewModel : FnNasSessionViewModel
     public bool CanRetrySaveLocal => CanUse && HasUnsavedChanges && _persistence is not null;
     public bool CanSave => CanUse && _persistence is not null
         && !string.IsNullOrEmpty(NewPassword) && !string.IsNullOrEmpty(ConfirmPassword);
-    protected override string DeniedTitle => "需要连接飞牛影视";
-    protected override string DeniedMessage => "请在服务器中连接飞牛影视后打开帐号设置。";
 
     internal void Attach(EmbySession session, ISettingsPersistence persistence, Action<Action> dispatch, string? sourceKey = null)
     {
@@ -148,8 +146,7 @@ public sealed partial class FnNasPasswordViewModel : FnNasSessionViewModel
         base.BusyChanged();
         OnPropertyChanged(nameof(CanSave));
         SaveCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(CanRetrySaveLocal));
-        OnPropertyChanged(nameof(UnsavedVisibility));
+        AnnounceLayout(nameof(CanRetrySaveLocal), nameof(UnsavedVisibility));
         RetrySaveLocalCommand.NotifyCanExecuteChanged();
     }
 

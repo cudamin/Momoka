@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -42,9 +41,8 @@ public abstract partial class FnNasSessionViewModel : PageViewModel
 
     // 帐号确认/保存不受管理员权限控制，保持原提交语义；只有管理页跟随权限快照作废在途工作。
     protected virtual bool TracksPermissions => false;
-    protected virtual string DeniedTitle => "";
-    protected virtual string DeniedMessage => "";
-    protected virtual InfoBarSeverity DeniedSeverity => InfoBarSeverity.Informational;
+    protected virtual string DeniedTitle => "需要连接飞牛影视";
+    protected virtual string DeniedMessage => "请在服务器中连接飞牛影视后打开帐号设置。";
 
     internal void Attach(EmbySession session, string? sourceKey = null)
     {
@@ -64,16 +62,25 @@ public abstract partial class FnNasSessionViewModel : PageViewModel
             session.SourcesChanged += OnSourcesChanged;
         }
         ResetEditor();
+        RefreshAccess(attaching: true);
+    }
+
+    private void RefreshAccess(bool attaching)
+    {
         OnPropertyChanged(nameof(ContentVisibility));
         BusyChanged();
+        // 首次挂接要等页面读取；权限通知只能收尾未在忙的旧请求。
+        if (!attaching && !Busy) IsReady = true;
         if (!Live)
         {
-            IsReady = true;
-            if (DeniedTitle.Length > 0)
-            {
-                Notify(DeniedTitle, DeniedMessage, DeniedSeverity);
-                _permissionNotice = TracksPermissions;
-            }
+            if (attaching) IsReady = true;
+            Notify(DeniedTitle, DeniedMessage, InfoBarSeverity.Informational);
+            _permissionNotice = TracksPermissions;
+        }
+        else if (!attaching && _permissionNotice)
+        {
+            ClearNotice();
+            _permissionNotice = false;
         }
     }
 
@@ -110,19 +117,7 @@ public abstract partial class FnNasSessionViewModel : PageViewModel
             if (!_active || visit != _permissionVisit || !ReferenceEquals(sender, Session) || !ReferenceEquals(scope, Scope)) return;
             // 排队期间可以开始一趟新权限下的读取；旧通知不能取消或标完那趟新工作。
             if (_permissionOperation is { } current && current.Revision != scope.PermissionRevision) base.Cancel();
-            OnPropertyChanged(nameof(ContentVisibility));
-            BusyChanged();
-            if (!Busy) IsReady = true;
-            if (!Live && DeniedTitle.Length > 0)
-            {
-                Notify(DeniedTitle, DeniedMessage, DeniedSeverity);
-                _permissionNotice = true;
-            }
-            else if (_permissionNotice)
-            {
-                ClearNotice();
-                _permissionNotice = false;
-            }
+            RefreshAccess(attaching: false);
         }
 
         if (_context is { } context && !ReferenceEquals(SynchronizationContext.Current, context))
@@ -176,6 +171,11 @@ public abstract partial class FnNasSessionViewModel : PageViewModel
     {
         OnPropertyChanged(nameof(CanUse));
         RefreshCommand.NotifyCanExecuteChanged();
+    }
+
+    protected static void AnnounceCommands(params ReadOnlySpan<IRelayCommand> commands)
+    {
+        foreach (var command in commands) command.NotifyCanExecuteChanged();
     }
 
     public override void Cancel()

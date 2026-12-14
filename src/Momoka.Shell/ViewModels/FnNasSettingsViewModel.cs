@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Momoka.Shell.ViewModels;
@@ -58,9 +57,7 @@ public sealed partial class FnNasSettingsViewModel : FnNasAdminViewModel
         MetadataVolume = metadata;
         PlaybackCacheVolume = cache;
 
-        Languages.Clear();
-        foreach (var supported in FnNasJson.Strings(settings["supported_languages"]).Append(language).Distinct())
-            if (supported.Length > 0) Languages.Add(new FnNasChoice(supported, FnNasJson.LanguageName(supported)));
+        FnNasJson.FillLanguages(Languages, FnNasJson.Strings(settings["supported_languages"]).Append(language).Where(code => code.Length > 0));
         Language = language;
     });
 
@@ -107,9 +104,7 @@ public sealed partial class FnNasSettingsViewModel : FnNasAdminViewModel
     protected override void BusyChanged()
     {
         base.BusyChanged();
-        OnPropertyChanged(nameof(CanSave));
-        OnPropertyChanged(nameof(CanRebuild));
-        SaveCommand.NotifyCanExecuteChanged();
-        RebuildCommand.NotifyCanExecuteChanged();
+        AnnounceLayout(nameof(CanSave), nameof(CanRebuild));
+        AnnounceCommands(SaveCommand, RebuildCommand);
     }
 }

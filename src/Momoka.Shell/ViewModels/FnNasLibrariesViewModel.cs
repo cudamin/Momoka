@@ -126,10 +126,7 @@ public sealed partial class FnNasLibrariesViewModel : FnNasAdminViewModel
         _uploadTempId = null;
         Folders.Clear();
         foreach (var path in FnNasJson.Strings(original?["dir_list"])) Folders.Add(new FnNasChoice(path, path));
-        Languages.Clear();
-        Languages.Add(new FnNasChoice("any", "任意语言"));
-        foreach (var code in FnNasJson.Strings(settings["supported_languages"]).Append(language).Append(subtitleLanguage).Distinct())
-            if (!Languages.Any(choice => choice.Id == code)) Languages.Add(new FnNasChoice(code, FnNasJson.LanguageName(code)));
+        FnNasJson.FillLanguages(Languages, ["any", .. FnNasJson.Strings(settings["supported_languages"]), language, subtitleLanguage]);
         // 清空重填下拉会把 TwoWay 的选中值写回 null，填完再把原值装回去。
         Language = language;
         SubtitleLanguage = subtitleLanguage;
@@ -366,24 +363,18 @@ public sealed partial class FnNasLibrariesViewModel : FnNasAdminViewModel
     partial void OnReplacePlaylistChanged(bool value) => AnnounceEditor();
     private void AnnounceEditor()
     {
-        foreach (var name in new[] { nameof(EditorTitle), nameof(ListVisibility), nameof(EditorVisibility), nameof(DeleteVisibility), nameof(FilesVisibility), nameof(IptvVisibility), nameof(SubtitleVisibility), nameof(ViewTypeVisibility), nameof(KeepPlaylistVisibility), nameof(PlaylistEditorVisibility), nameof(PlaylistUrlVisibility), nameof(PlaylistTextVisibility), nameof(PlaylistNasVisibility), nameof(PlaylistUploadVisibility) }) OnPropertyChanged(name);
+        AnnounceLayout(nameof(EditorTitle), nameof(ListVisibility), nameof(EditorVisibility), nameof(DeleteVisibility),
+            nameof(FilesVisibility), nameof(IptvVisibility), nameof(SubtitleVisibility), nameof(ViewTypeVisibility),
+            nameof(KeepPlaylistVisibility), nameof(PlaylistEditorVisibility), nameof(PlaylistUrlVisibility),
+            nameof(PlaylistTextVisibility), nameof(PlaylistNasVisibility), nameof(PlaylistUploadVisibility));
         BusyChanged();
     }
     protected override void BusyChanged()
     {
         base.BusyChanged();
-        foreach (var name in new[] { nameof(CanSave), nameof(CanDelete), nameof(CanSort), nameof(CanChooseDirectory) }) OnPropertyChanged(name);
-        NewLibraryCommand.NotifyCanExecuteChanged();
-        BackCommand.NotifyCanExecuteChanged();
-        SaveCommand.NotifyCanExecuteChanged();
-        DeleteCommand.NotifyCanExecuteChanged();
-        ScanAllCommand.NotifyCanExecuteChanged();
-        BrowseCommand.NotifyCanExecuteChanged();
-        RootsCommand.NotifyCanExecuteChanged();
-        ChooseDirectoryCommand.NotifyCanExecuteChanged();
-        CloseDirectoriesCommand.NotifyCanExecuteChanged();
-        SortCommand.NotifyCanExecuteChanged();
-        PickPlaylistCommand.NotifyCanExecuteChanged();
+        AnnounceLayout(nameof(CanSave), nameof(CanDelete), nameof(CanSort), nameof(CanChooseDirectory));
+        AnnounceCommands(NewLibraryCommand, BackCommand, SaveCommand, DeleteCommand, ScanAllCommand,
+            BrowseCommand, RootsCommand, ChooseDirectoryCommand, CloseDirectoriesCommand, SortCommand, PickPlaylistCommand);
     }
 
     public override void Cancel()

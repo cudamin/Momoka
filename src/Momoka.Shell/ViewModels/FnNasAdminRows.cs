@@ -15,7 +15,15 @@ public sealed partial class FnNasChoice(string id, string name, bool isDirectory
 
 internal static class FnNasJson
 {
-    internal static string LanguageName(string code) => code switch
+    // 原集合绑定到 TwoWay 下拉框。按首见顺序补回服务端未列出的当前选择。
+    internal static void FillLanguages(ICollection<FnNasChoice> choices, IEnumerable<string> codes)
+    {
+        choices.Clear();
+        foreach (var code in codes.Distinct(StringComparer.Ordinal))
+            choices.Add(new FnNasChoice(code, LanguageName(code)));
+    }
+
+    private static string LanguageName(string code) => code switch
     {
         "any" => "任意语言",
         "zh-CN" or "zh" => "简体中文",

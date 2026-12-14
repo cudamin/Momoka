@@ -418,6 +418,25 @@ internal static class Program
             Assert.False(state.Vm.Editing);
             Assert.Equal(0, state.Http.Writes.Count);
         });
+        Case("新增已确认先收草稿再刷新，刷新失败保留错误且不重复创建", async () =>
+        {
+            using var state = new State();
+            await state.Vm.ReloadAsync();
+            state.NewUser();
+            state.SetNewIdentity();
+            state.A.UsersFailure = ReadFailure.Server;
+            var notices = new List<string>();
+            state.Vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(state.Vm.NoticeTitle))
+                    notices.Add($"{state.Vm.NoticeTitle}/{state.Vm.Editing}/{state.Vm.Password.Length}/{state.Vm.ConfirmPassword.Length}");
+            };
+            await state.Vm.SaveCommand.ExecuteAsync(null);
+            await state.Save();
+            Assert.Equal("已保存/False/0/0,操作或刷新失败，请刷新列表核对后重试/False/0/0", string.Join(',', notices));
+            Assert.True(state.Vm.IsReady && !state.Vm.Busy && !state.Vm.CanSave);
+            Assert.Equal("v2/manager/user/create", state.Http.Writes.Single().Path);
+        });
         Case("换来源失败后刷新恢复只显示新来源库与模板", async () =>
         {
             using var state = new State();
@@ -451,6 +470,29 @@ internal static class Program
             state.Defaults();
             Assert.True(ReferenceEquals(users, state.Vm.Users));
             Assert.True(ReferenceEquals(libraries, state.Vm.Libraries));
+        });
+        Case("四个管理页的条目模板均能在页内找到，库权限仍双向选择", () =>
+        {
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var (name, count) in new[] { ("Libraries", 4), ("Settings", 3), ("Tasks", 0), ("Users", 1) })
+            {
+                var page = XDocument.Load(Path.Combine(_root, "src", "Momoka.Shell", "Views", $"FnNas{name}Page.xaml"));
+                var templates = page.Descendants().Where(node => node.Name.LocalName == "DataTemplate");
+                var references = page.Descendants().Attributes("ItemTemplate").ToArray();
+                Assert.Equal(count, references.Length, name);
+                foreach (var reference in references)
+                {
+                    var template = templates.Single(node => reference.Value == "{StaticResource " + node.Attribute(x + "Key")?.Value + "}");
+                    var child = template.Elements().Single();
+                    if (name == "Users")
+                    {
+                        Assert.Equal("FnNasUserLibraries", reference.Parent?.Attribute(x + "Name")?.Value);
+                        Assert.Equal("{x:Bind Selected, Mode=TwoWay}", child.Attribute("IsChecked")?.Value);
+                    }
+                    else Assert.Equal("{x:Bind Name}", child.Attribute("Text")?.Value);
+                }
+            }
+            return Task.CompletedTask;
         });
         Case("真实页面仅隐藏未就绪的两入口，进度／错误／刷新接线保留", () =>
         {
