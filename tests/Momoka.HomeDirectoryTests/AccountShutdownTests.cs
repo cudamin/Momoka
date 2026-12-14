@@ -40,6 +40,8 @@ internal static class AccountShutdownTests
             Assert.True(ReferenceEquals(stopping, repeated));
             Assert.Null(music.BeforeStart, "停止前必须摘掉旧起播委托");
             Assert.Equal(0, music.Disposals, "Stop尚未完成时不能Dispose音乐VM");
+            Assert.Equal(1, f.Shell.MusicPlayer.Releases, "停止等待前释放音乐页");
+            Assert.Equal(1, f.Shell.MusicBar.Releases, "停止等待前释放音乐栏");
             Assert.Equal(0, f.Shell.PlayerStop.Stops, "音乐停止完成前不应跳到视频退出");
             music.RaiseNotice("late");
             music.RaiseVisibility();

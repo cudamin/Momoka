@@ -129,9 +129,16 @@ namespace Momoka.Shell.Views
         }
         internal void Drain() { while (_held.TryDequeue(out var action)) action(); }
     }
+    internal sealed class MusicViewBoundary
+    {
+        internal int Releases { get; private set; }
+        internal void Release() => Releases++;
+    }
     internal sealed partial class ShellPage
     {
         private long _shellPlayIntent;
+        internal MusicViewBoundary MusicPlayer { get; } = new();
+        internal MusicViewBoundary MusicBar { get; } = new();
         private MusicVmBoundary? _music;
         private MusicVmBoundary Music => _music ?? throw new Momoka.Tests.AssertionException("关闭不能解析尚未附加的音乐服务");
         internal int MusicVisibilityUpdates { get; private set; }
