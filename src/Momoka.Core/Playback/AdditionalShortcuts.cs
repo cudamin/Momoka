@@ -50,8 +50,19 @@ public static class AdditionalShortcuts
     /// <summary>
     /// 复用画面菜单的顺序执行、失败回执与播放身份检查。复位是多条独立命令，不能把 input.conf 的分号串传给 libmpv。
     /// </summary>
-    public static PlayerMenuNode? Plan(string action)
+    public static PlayerMenuNode? Plan(string action, bool managesHdr = false, bool sdrTrack = false)
     {
+        if (managesHdr && (action == "hdr-trc" || action == "video-icc" && !sdrTrack)) return null;
+        if (managesHdr && action is "hdr-output" or "hdr-sdr")
+        {
+            var original = PlayerMenuCatalog.Commands.Single(node => node.Shortcut == action);
+            return original with
+            {
+                HostAction = action == "hdr-output" ? "hdr-passthrough" : "hdr-tonemap",
+                Commands = [],
+                Notice = ""
+            };
+        }
         // Menu and keyboard share the exact same command, capability and feedback plan.
         if (PlayerMenuCatalog.Commands.FirstOrDefault(node => node.Shortcut == action) is { } menu) return menu;
         IReadOnlyList<IReadOnlyList<string>>? commands = action switch

@@ -1,6 +1,7 @@
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.Mpv;
+using Momoka.Playback;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -9,6 +10,8 @@ internal static class VideoOutputTests
 {
     public static void Register()
     {
+        HdrSourceTests.Register();
+
         Test("硬件解码：合并软件解码选项后旧空值与未知值仍关闭硬解", () =>
         {
             foreach (var stored in new[] { "", " ", "no", " NO ", "unknown-decoder" })
@@ -217,6 +220,46 @@ internal static class VideoOutputTests
             Assert.Equal("180", output["hdr-reference-white"]);
             Assert.Equal("150", output["sub-hdr-peak"]);
             Assert.Equal("220", output["image-subs-hdr-peak"]);
+        });
+
+        Test("HDR 受管起播：峰值、参考白和两类字幕逐项独立，映射到 SDR 时清除 HDR 峰值并关闭 ICC", () =>
+        {
+            var (item, connection) = HdrSourceTests.Movie();
+            var ticket = new PlaybackTicket { Item = item, Source = item.MediaSources.Single(source => source.Id == "2") };
+            var settings = new AppSettings();
+            var video = settings.Video;
+            video.HdrMode = "passthrough";
+            video.IccProfileAuto = true;
+            var planner = new PlaybackPlanner(settings, new ShaderGroupResolver(settings.Shaders));
+            var screen = new HdrDisplay("A", 1, true, true, PeakNits: 812.5, WhiteNits: 171.4);
+
+            void Check(HdrDisplay display, string peak, string white, string? text, string? image)
+            {
+                var output = Last(planner.Plan(ticket, connection, display: display).PlayerOptions);
+                Assert.Equal(peak, output["target-peak"]);
+                Assert.Equal(white, output["hdr-reference-white"]);
+                Assert.Equal(text, output.GetValueOrDefault("sub-hdr-peak"));
+                Assert.Equal(image, output.GetValueOrDefault("image-subs-hdr-peak"));
+                Assert.Equal("no", output["icc-profile-auto"]);
+            }
+
+            Check(screen, "813", "171", null, null);
+            Check(screen with { PeakNits = 0, WhiteNits = double.NaN }, "auto", "auto", null, null);
+            video.HdrSubtitleNits = 145.5;
+            Check(screen, "813", "171", "146", null);
+            video.HdrImageSubtitleNits = 237.4;
+            Check(screen, "813", "171", "146", "237");
+            video.HdrPeakNits = 650.5;
+            Check(screen, "651", "171", "146", "237");
+            video.HdrReferenceWhiteNits = 203.4;
+            Check(screen, "651", "203", "146", "237");
+            Check(screen with { Enabled = false }, "auto", "203", "146", "237");
+            video.HdrMode = "tonemap";
+            Check(screen, "auto", "203", "146", "237");
+            video.HdrMode = "";
+            video.HdrPeakNits = null;
+            Check(screen, "813", "203", "146", "237");
+            Assert.True(video.IccProfileAuto, "临时接管目标色彩空间不能覆盖 ICC 偏好");
         });
 
         Test("HDR：元数据八种组合只移除明确关闭的层", () =>

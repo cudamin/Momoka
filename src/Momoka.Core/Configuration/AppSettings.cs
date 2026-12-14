@@ -926,6 +926,9 @@ public sealed class VideoSettings
     /// <summary>What to do with an HDR source; see <see cref="Mpv.MpvOutputOptions.HdrModes"/>.</summary>
     public string HdrMode { get; set; } = "tonemap";
 
+    /// <summary>仅在用户明确允许后，内置播放器才可为 HDR 输出临时开启 Windows HDR。旧设置默认不授权。</summary>
+    public bool TemporaryWindowsHdr { get; set; }
+
     /// <summary>空值继承画质预设；其余是 mpv 的色调映射算法。</summary>
     public string ToneMapping { get; set; } = "";
 

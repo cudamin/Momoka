@@ -465,7 +465,8 @@ public static class MpvOutputOptions
         string? audioDevice = null,
         bool svp = false,
         bool? gpuNext = null,
-        NetworkBuffer? buffer = null)
+        NetworkBuffer? buffer = null,
+        HdrOutput? hdrOutput = null)
     {
         var options = new List<KeyValuePair<string, string>>(32);
 
@@ -510,7 +511,7 @@ public static class MpvOutputOptions
 
         AddDither(options, video.Dither, video.DitherDepth);
         AddDeband(options, video.Deband, source, animated, video.DebandStrength);
-        options.AddRange(HdrOptions.Build(video, source, gpuNext));
+        options.AddRange(HdrOptions.Build(video, source, gpuNext, hdrOutput));
         if (frames.Filter is { } filter) FrameInterpolationOptions.AppendVideoFilter(options, filter);
 
         // 宽于 16:9 的片源默认裁切填充. Only for a source that is actually letterboxed here — sent for a 16:9 file
@@ -522,7 +523,7 @@ public static class MpvOutputOptions
         // into that profile's space, so HDR 直通 stops being 直通. Only ever sent as 「on」 — MpvBaseline
         // states icc-profile-auto=no on every launch, so 「off」 is already the floor and sending it again
         // here would be two layers writing one option for no gain. Same shape as every other bool here.
-        if (video.IccProfileAuto && !HdrOptions.OwnsColorSpace(video, source))
+        if (hdrOutput is null && video.IccProfileAuto && !HdrOptions.OwnsColorSpace(video, source))
             Add(options, "icc-profile-auto", "yes");
 
         // 网络缓冲：一组四条，由起播那一刻按服务器地址从内网／外网两组里选好（见 NetworkBuffer）。null 是

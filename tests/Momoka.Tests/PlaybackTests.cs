@@ -3291,6 +3291,25 @@ internal static class PlaybackTests
                 "选「不设置」就是一条都不传");
         });
 
+        Test("集成 HDR10：系统 HDR 已开时自动和优先 HDR 均显式选择 PQ 与 BT.2020", () =>
+        {
+            var (planner, settings) = Planner();
+            var ticket = Ticket();
+            ticket.Source.PrimaryVideoStream!.VideoRange = "HDR10";
+            settings.Video.IccProfileAuto = true;
+            foreach (var mode in new[] { "", "passthrough", "tonemap" })
+            {
+                settings.Video.HdrMode = mode;
+                var plan = planner.Plan(ticket, Connection(), display: new("A", 1, true, true));
+                var output = Options(plan.PlayerOptions);
+                var sdr = mode == "tonemap";
+                Assert.Equal(sdr ? "bt.1886" : "pq", output.GetValueOrDefault("target-trc", "auto"));
+                Assert.Equal(sdr ? "bt.709" : "bt.2020", output.GetValueOrDefault("target-prim", "auto"));
+                Assert.Equal(sdr ? "no" : "yes", output["target-colorspace-hint"]);
+                Assert.Equal("no", output["icc-profile-auto"]);
+            }
+        });
+
         Test("输出：HDR 只对 HDR 片源发选项，两种模式各自成套", () =>
         {
             var sdr = Options(MpvOutputOptions.Build(
