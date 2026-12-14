@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `272bf8f` 从 304470 降至 300270，净减 4200 行（1.38%），与减半目标 152235 行还差 148035 行。C# 从 281139 降至 277162，XAML 从 23331 降至 23108。测试目录另增 1398 行、删 176 行，源码与测试合计净减 2978 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`shellrefs/after-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `801c93e` 从 304470 降至 299741，净减 4729 行（1.55%），与减半目标 152235 行还差 147506 行。C# 从 281139 降至 276725，XAML 从 23331 降至 23016。测试目录另增 1557 行、删 187 行，源码与测试合计净减 3359 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 26，重复行从 1025 降至 418。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication` 和 `committed-duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -64,6 +64,15 @@
 - `5937317` 首页、收藏和 AniBT 筛选共用按对象身份重排的实现，净减 29 行。两版运行 `rows/verify.ps1 -Name before -Cases` 和 `-Name after -Build -Cases`，10 组专项各 854/854，逐项同序。核对移除、移动、插入索引，关轮播后恢复原行，电视库收藏空行隐藏、错误恢复及无重复通知。重试状态由视图模型设置，未发真实重试请求。见 `rows/before-*.txt`、`rows/after-*.txt`、`rows/after-duplication`。
 - 两版主屏严格实窗各为 AniBT 3/3、账号 6/6，见 `rows/anibt-comparison`、`rows/accounts-comparison`。清除组合筛选后原对象按原顺序恢复，360 和 1040 宽搜索渲染图逐字节一致。已看慢总数刷新和 1280 宽聚合首页实屏图。宽屏轮播图亮度有差异，初次前后相差 760221 像素，改前两次也相差 824559 像素。两版复拍账号各 6/6，见 `rows/*-repeat-accounts`。本步未单跑媒体库实窗，收藏文字居中旧失败仍需复核。
 - `272bf8f` 集中六类 WinUI 导入，120 个文件去掉 149 条重复引用，净减 148 行。独立编译宿主保留自身所需引用。`shellrefs/verify.ps1 -Name after -Cases -Full` 的 16 组专项 1409/1409，整合主测 5857/5857，见 `shellrefs/after-main.txt`。`CompareMethods.cs` 核对前后桌面程序集的 44979 个方法定义，44050 个方法体连同头、局部变量和异常处理均逐字节一致。比较器因二进制元数据不同退出 1，`shellrefs/BlobDiff.cs` 复核 34735 项，唯一差异是版本中的构建时提交号 `4d0e64c` 和 `5937317`，见 `shellrefs/compare.txt`、`shellrefs/blob.txt`。这两次改动的整套 Release 编译均零警告、零错误，各版三份 Core 哈希一致，定向空白检查退出 0，加载工作区有警告。
+
+### 飞牛、媒体库、音乐布局与通知
+
+- `a28f0f0` 合并飞牛库的匿名应答，净减 59 行，补测产品探测与请求分流，专项 1307/1307。`6a14d0c` 共用库根和文件夹导航构造，净减 84 行，6 个调用者的 15 组请求和导航逐项展开核对，含服务身份和滚动位置隔离，专项 1502/1502。见 `fnprobe/verified-*`、`nav/expanded.txt`、`nav/verified-*`。
+- `tools/probe-gate.ps1 -Section library -Strict -CopyScreenshots` 指定各版开发件，改前与改后首轮均 46/52。对照改前，首轮新增轮播读秒失败，连续缩放通过。复测 45/52，改前六项仍失败，另有集页封面、窄窗背景图和尾部间距失败。四张飞牛截图逐字节相同。见 `fnprobe/before-library`、`nav/verified-library`、`nav/library-comparison`、`nav/repeat-library`、`nav/repeat-comparison`。两轮严格检查均失败。
+- `81397a5` 将四个音乐视图的 23 组行列改用原生集合声明，净减 92 行。展开后布局、控件和绑定保持一致，前后各 1000/1000，主屏 `music-layout` 各 2/2。见 `musicgrids/verified.txt`、`musicgrids/before-music-layout`、`musicgrids/after-music-layout`。
+- `4403547` 合并 24 个视图模型的依赖通知，净减 98 行。`a86c63a` 合并详情布局与主体通知，净减 196 行。先单独对照详情，专项各 1178/1178。再叠加其他视图模型，两版 27 组专项均 2195/2202。直接比较发现元数据和方法体差异，按成员身份还原 30 处引用编号后，44056 个方法体一致，展开后 60899 条属性记录一致。见 `notices/equivalent.txt`、`notices/metadata.txt`、`dependencies/compare.txt`、`dependencies/resolved.txt`。两个详情夹具初跑漏传参数，传 Shell DLL 和树根后，普通详情 113/113、订阅详情 48/48，覆盖宽度断点、同值不重发和通知顺序。
+- 七处失败都在 `fnnas-user-state-fixture`，原版和四份中间构建均 25/32。假 HTTP 漏答详情刷新前读取的题材表。`801c93e` 仅为这次请求返回空表，并分别计数写入、题材与详情读取。原版产品与整合版各 32/32，保留补读故障和写入不重试断言。`genreread/after` 的 2425 个源码及测试文件与该提交逐字节相同，整套 Release 编译零警告、零错误，无参主测 5857/5857，零跳过。见 `dependencies/*-fnnas-user-state-fixture.txt`、`genreread/*-fnnas-user-state-fixture.txt`、`genreread/after-main.txt`。45 个文件的空白检查通过，加载工作区有警告。
+- `artifacts/verify-momoka/` 下 `confirm.py` 在重编译前核过整合版源码清单、三份程序哈希和主屏操作回执。音乐初次分页按钮越界或被播放栏覆盖，见 `20261214-100202-music-cbd9e949`。合集移除与权限、详情花絮和音乐分页重试分别通过，已核对 27 张实屏图，见 `20261214-100219-collections-8535b965`、`20261214-100238-extras-84d1e2bf`、`20261214-100334-music-ba391cba`。均使用匿名数据，未做实服、真实播放或发行验证。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
