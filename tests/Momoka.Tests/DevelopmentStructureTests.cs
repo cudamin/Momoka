@@ -89,6 +89,27 @@ internal static class DevelopmentStructureTests
             Assert.Contains("library-alpha-failure-760-screen.png", guide);
             Assert.Contains("library-alpha-retry-760-screen.png", guide);
         });
+        Test("开发结构：架构、前端和动效文档入口与当前实现一致", () =>
+        {
+            var docs = Path.Combine(Root(), "docs");
+            var overview = File.ReadAllText(Path.Combine(docs, "架构总览.md"));
+            Assert.Contains("SettingsViewModel.Categories.cs", overview);
+            Assert.Contains("IsCurrentSession", overview);
+            Assert.Contains("EgStoreControlBrush", overview);
+            Assert.False(overview.Contains("SettingsViewModel.CardCategories](../src/Momoka.Shell/ViewModels/SettingsViewModel.cs",
+                StringComparison.Ordinal), "设置分类不能继续链接拆分前的主文件");
+            Assert.False(overview.Contains("固定薄白面", StringComparison.Ordinal), "商店模式不能写成固定白面");
+
+            var frontend = File.ReadAllText(Path.Combine(docs, "前端一致性.md"));
+            Assert.Contains("飞牛隐藏", frontend);
+            Assert.Contains("本机整理.md", frontend);
+            Assert.False(frontend.Contains("| 本地媒体与本地库 |", StringComparison.Ordinal),
+                "已退役的本机整理不能继续作为现行页面家族");
+
+            var motion = File.ReadAllText(Path.Combine(docs, "WinUI动效施工文档.md"));
+            Assert.Contains("ShellPage.SidebarMotion.cs", motion);
+            Assert.False(motion.Contains("约 1541", StringComparison.Ordinal), "动效入口不能依赖漂移的行号");
+        });
         Test("开发结构：文档总入口为架构总览，常驻入口都指向它", () =>
         {
             var overview = Path.Combine(Root(), "docs", "架构总览.md");
@@ -106,6 +127,30 @@ internal static class DevelopmentStructureTests
                 Assert.True(text.Contains("架构总览.md", StringComparison.Ordinal), $"{entry} 未链接架构总览");
                 Assert.False(text.Contains("技术文档.md", StringComparison.Ordinal), $"{entry} 仍在引用旧路径 技术文档.md");
             }
+        });
+        static string ProofSkill() => File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md"));
+        Test("开发结构：实跑取证区分测试、展示、输入和性能对照", () =>
+        {
+            var skill = ProofSkill();
+            Assert.Contains("测试报告只证明", skill);
+            Assert.Contains("只证明所见内容", skill);
+            Assert.Contains("独立预期", skill);
+            Assert.Contains("目标窗口收到输入", skill);
+            Assert.Contains("重复测量", skill);
+            Assert.Contains("单次差值", skill);
+            Assert.DoesNotContain("这台机器注不进鼠标事件", skill);
+            Assert.DoesNotContain("数据对、排版对", skill);
+            Assert.DoesNotContain("同一场景连跑两次的差值就是噪声下限", skill);
+        });
+        Test("开发结构：实跑取证保留预检和功能地图入口，提醒核对证据文件", () =>
+        {
+            var skill = ProofSkill();
+            Assert.DoesNotContain("少一个就算这条取证失败", skill);
+            Assert.Contains("逐项核对", skill);
+            foreach (var entry in new[] { "-Doctor", "-Plan", "-Compare", "-KeepOpen", "screen.png", "manifest.json" })
+                Assert.Contains(entry, skill);
+            foreach (var link in new[] { "](features/README.md)", "](../../../docs/开发与验证.md#实跑取证截图与启动数字)" })
+                Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
         });
     }
 

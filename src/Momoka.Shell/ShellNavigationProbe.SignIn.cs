@@ -43,11 +43,11 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("signin-restoring.png");
             page.Prepare();
 
-            // 光幕跟着每一套主题的强调色走：五套深色色板共用一本 Dark 字典，只有 PaintGlow 的重画能让它换色。
-            // 高对比度由本页字典把整层浓度归零，那时只核浓度、不核颜色。
-            var art = Get<Grid>(page, "WelcomeArt");
-            var wash = Get<RadialGradientBrush>(page, "WelcomeWashBrush");
-            var beam = Get<RadialGradientBrush>(page, "WelcomeBeamBrush");
+            // 五套深色色板共用一本 Dark 字典，光幕需要跟着强调色重画。高对比度只核浓度。
+            var backdrop = Get<WelcomeBackdrop>(page, "WelcomeBackground");
+            var art = Get<Grid>(backdrop, "WelcomeArt");
+            var wash = Get<RadialGradientBrush>(backdrop, "WelcomeWashBrush");
+            var beam = Get<RadialGradientBrush>(backdrop, "WelcomeBeamBrush");
             var contrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
             static bool Fades(RadialGradientBrush brush, Windows.UI.Color accent) =>
                 brush.GradientStops.All(stop => stop.Color.R == accent.R && stop.Color.G == accent.G && stop.Color.B == accent.B)

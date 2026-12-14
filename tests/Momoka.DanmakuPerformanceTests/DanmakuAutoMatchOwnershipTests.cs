@@ -1374,6 +1374,7 @@ internal static partial class DanmakuAutoMatchOwnershipTests
         internal string? MatchFileName { get; private set; }
         internal string? TmdbAnimeTitle { get; set; }
         internal HttpStatusCode? TmdbStatus { get; set; }
+        internal int? OfficialTitleErrorCode { get; set; }
         internal string AnimeStartDate { get; set; } = "";
         internal long TmdbEpisodeId { get; set; } = 40;
         internal int TmdbCommentCount { get; set; } = 3;
@@ -1472,6 +1473,13 @@ internal static partial class DanmakuAutoMatchOwnershipTests
                                 : """{"animes":[]}"""));
                     }
                     var title = query.GetValueOrDefault("anime", "");
+                    if (uri.Host == "api.dandanplay.net" && OfficialTitleErrorCode is { } errorCode)
+                        return Reply(JsonSerializer.Serialize(new
+                        {
+                            success = false,
+                            errorCode,
+                            errorMessage = "anonymous-title-error-marker"
+                        }));
                     if (uri.Host == "api.dandanplay.net" && !query.ContainsKey("episode") && DandanTitleCatalog is { } catalog)
                         return Reply(catalog);
                     if (title == "Original work" && HoldSearch is { } hold) await hold();

@@ -1,4 +1,4 @@
-## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 265，分支未合并）
+## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 269，分支未合并）
 
 - 当前工作树 `C:/Users/89400/.codex/worktrees/5626/Momoka`，分支 `codex/ui-motion-navigation`，本轮产品／测试改动基线 `82688ae`，17 个产品／测试文件仍未提交。本段是复验状态记录；未推送、未发布。
 - Shell x64 Release 重编 0 警告、0 错误；页面契约 501/501、主测试键盘焦点组 5/5；`dotnet format whitespace --verify-no-changes` 退出 0（工作区加载有警告），此前 `check-diff.ps1` 与 `check-scripts.ps1 -Path tools/probe-gate.ps1` 通过，最新补丁 `git diff --check` 通过。
@@ -8,14 +8,114 @@
 - 真实库切换只读测量：同机 1422×800、侧栏宽 248，每份 6 轮／12 次交替选择；改前后各 24 样本、20 次快照命中。命中样本首帧中位数 46.29→28.21ms（−39.1%）、首卡 173.01→98.19ms（−43.2%）、首帧后前 180ms 区间最大帧间隔的中位数 96.00→54.60ms（−43.1%）。但命中样本的最慢帧间隔从 127.29ms 变为 187.50ms；该慢样本和其余样本均保留，不能据中位数称长尾全改善。冷启动未命中样本首帧／首卡中位数 236.98/733.88→132.54/335.79ms。原始数据与口径见 `artifacts/ui-perf/round2/{beforeC,beforeD,afterC,afterD,after-summary}.json`。未播放、未向真实服务器写入。
 - 27 份新增文本报告／截图清单通过 `check-report-credentials.py --file`，0 可疑值。后续桌面复跑两次均在启动前遇到活动 Momoka 进程，未结束他人进程。主树当前存在未提交更改，且 `LibraryPage.xaml.cs` 与本批路径重叠；未改动主树内容，合并与最终整合复验待安全窗口。本批保持开放。
 
-## 2026-12-13 侧栏切库与海报动画优化（批次 265，分支体验）
+## 2026-12-13 侧栏切库与海报动画优化（批次 269，分支体验）
 
 - 工作树 `5626/Momoka`，分支 `codex/ui-motion-navigation`，基线 `cd58f26`。`208ab2f` 在全部首帧已放行时省去逐张封面的视觉树查找。`3f1355c` 让普通海报少建 8 个隐藏图像，静止时省去空动画，原缩放、时长和缓动保持不变。`eeca233` 跳过已停在原点的强制排版，滚动后按最新位置翻页，远跳保留同一集合并避免新旧两批卡同时占位。`9e93fb8` 增加首帧、首卡及淡入期间间隔的实窗采样。未合并、未推送。
 - 真实数据只读复测使用同机 x64 Release、1422×800 窗口、侧栏条目宽 248。基线只加入同口径采样。用 `--navigation-timing --screen=-2` 从侧栏交替选择电影库与电视剧库各 5 次。两版各 10 次中有 8 次命中快照。命中时的中位数分别为首帧 35.36 → 33.92 ms、首卡进入布局 132.34 → 115.35 ms、首帧后 180 ms 内开始的最长 UI 渲染间隔 83.96 → 58.18 ms。两库首次进入的首卡分别为 654.78 → 678.40 ms、221.09 → 244.31 ms，均未加快。所有 10 次合计的首卡中位数为 134.88 → 127.82 ms。测量不代表图片全部到达或显示器帧率，未达到 100 倍。没有起播或向服务器提交修改，已用侧栏按钮恢复折叠并核对保存值。
 - 本树 `artifacts/ui-perf/` 保存 `real-sampled-before-frames.json`、`real-final-frames.json` 和 `metrics.py`。另用固定 1280×800、30 张匿名无网络图片卡、禁用页面缓存的侧栏入口跑 7 次，后 6 次首卡中位数 704.61 → 555.55 ms，见 `fixed-before.json`、`fixed-final.json`。后者有一次首卡达 3429 ms，保留全部样本。
 - `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 0 警告 0 错误。`artifacts/ui-perf/regress.ps1 final` 与 `Momoka.Tests --group DevelopmentStructureTests` 实跑定位 13、页面 497、首帧 36、图片 46、动效 153、搜索 59、库页头 23、架构 7、深返回 30、主测试相关组 97、结构 5，逐组全过，见 `final-*.log`。格式检查退出 0（加载工作区时有提示），脚本 72 个通过。
 - `tools/probe-gate.ps1` 指向本树直接构建件，分别运行 `-Section performance` 和 `-Section motion`，主屏 13/13 和 5/5，见 `artifacts/probes/opt5-performance/` 与 `artifacts/probes/opt5-motion/`。前次深返回出现排版循环、反向翻页及侧栏等待超时，保留 `opt3-performance`、`opt4-performance`。修复后四种匿名后端在第 1500 项保留 −17 DIP，宽窄返回、上下翻页、空库再加载 30 → 60 均通过。已核对占位、海报墙、宽窄返回与关联动画截图，见 `artifacts/ui-perf/contact-opt5.png`。悬停中断、键盘焦点进出及普通卡换拼图和横幅均已实窗检查。
-- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 265](docs/待交付批次.md#265-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 269](docs/待交付批次.md#269-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+
+## 2026-12-14 日常维护与候选验收（批次 263–268）
+
+主树 `master`，版本 0.4.4。交接后纳入已合并的 266、267 和本轮分页修复 268。代码提交到 `e127b08`，与 `bbc37bc` 加 `artifacts/maintenance/20261214-c/source.diff` 逐字节相符。下文维护目录均指 `artifacts/maintenance/20261214-c/`。质量检查期间从 `39b643a` 合入的 `bbc37bc` 只动匿名验证技能和文档，技能测试 8/8。候选运行验收未通过，保留原正式版与快捷方式，未升版、打包发行或修改基线。[台账](docs/待交付批次.md) 六项均保留。
+
+**修复与回归**
+
+- `6cefa42` 按两组各自的执行名单核对正反顺序，修复新增用例名称触发的误判。原入口 20/21，见 `artifacts/quality/entrypoint-repro.log`。`44a40c9` 只跳过 Git 登记且仍有效的嵌套工作树，避免误报技能镜像。`py tools/check-main-tree-policy.py --self-test` 通过，拒绝 931 个反例。`390c8c0` 补片头 600.5 秒边界，`py tools/test-uosc.py --output artifacts/maintenance/39b643a/uosc` 通过 87/87。
+- `4ec3d73` 修正 Plex 列表从 43 项缩到 3 项时跳转落点，按实际末卡显示 A，重试成功仅清掉自身错误。`artifacts/maintenance/39b643a/plex-red.log` 13/15，修后 15/15。`560e884` 让夹具跟随生产分块及货架构造参数，补两整页不再请求空页和 Jellyfin 三页顺序。`artifacts/maintenance/20261214-b/resume-red.log` 27/53，26 项与旧失败相符，修后 54/54。
+- `d03e68e` 解决卡片墙先收起再展开时滚动器迟到导致分页失效的问题。页面契约从 499/501 到 502/502，覆盖卸载、重挂与迟到恢复，另跑 `library-anchor-page-fixture` 6/6。实窗首试 3/4，夹具增加响应门闩后 4/4，见 `artifacts/probes/20261214-paging-preflight` 与 `20261214-paging-recheck`。`e127b08` 复用正式分区中的控件用例，保留真实输入用例归属。`tools/probe-gate.ps1 -Mode selftest` 校验成功及错误范围回执，见 `probe-selftest.log`。
+
+**最终整合验证**
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tools/quality.ps1` 12/12，Release 0 警告 0 错误，架构 10/10，重复率 0.36%（61 段）。见 `artifacts/quality/20261214-024939` 和 `quality.log`。
+- `dotnet build tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` 后运行 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore`，5834/5834，零失败零跳过。追加 `-- --group TestEntryPointTests StartupArgsTests TimelineParityTests AlphaPrefixTests` 64/64。追加 `-- <名称>-fixture` 分别跑 `library-resume-paging` 54、`plex-library-vm` 15、`library-deep-return` 58（前三项再传本树 x64 Release Shell 程序集与仓库根路径），`timeline` 22、`music` 22、`music-playback` 21、`fnmusic` 23、`danmaku` 114、`scrobbling` 121，均通过。见 `main.log`、`groups.log` 和各同名夹具日志。
+- `tools/run-regressions.ps1 -All -IncludeExternal -ExternalNode 'C:\Program Files\nodejs\node.exe' -ExternalNodeModules 'C:\playwright\node_modules' -ExternalBrowser 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' -ExcludeSuite Momoka.Tests -OutputDirectory artifacts/regressions/20261214-maint-c` 首轮 77/78。共享桌面占用，通知程序退出 3。锁释放后 `tools/run-regressions.ps1 -Suite Momoka.SystemNotificationTests -OutputDirectory artifacts/regressions/20261214-maint-c-notifications` 1/1，两形态各投递一条并按 ID 清理，均剩 0 条。两份 `summary.json` 的提交、SDK、清单摘要一致，合看 78 套均有通过证据，主测同构建，无延期。Edge DOM 30/30，网络请求及页面错误均为 0。音乐 VM 60、登录输入 130、动效 154、首页目录 85、弹幕 352、来源边界 66、弹幕面板 30 均通过。
+- `tools/publish.ps1 -OutputRoot artifacts/candidates/maintenance-20261214-c -NoArchive` 和 `tools/verify-publish.ps1 -PublishRoot artifacts/candidates/maintenance-20261214-c/publish/win-x64 -SelfContained` 通过。551 个文件，含 62 个批准的 mpv 文件。`candidate.hashes.json` 记录候选 `artifacts/candidates/maintenance-20261214-c/publish/win-x64/Momoka.exe` 及程序集，以下检查均使用该程序。未执行正式目录切换与快捷方式刷新，闸门 3 未完成。
+
+**候选运行与失败归属**
+
+`tools/probe-gate.ps1 -Exe <候选程序> -Section <分区> -CopyScreenshots -Baseline artifacts/probes/20261213-023340-all/shell-probe.json -ArchiveDirectory artifacts/probes/20261214-c-<组名>` 串行执行。核对 PID、程序和程序集摘要、主屏、原始回执与未选项。下列各组覆盖重叠，不合计。系统禁用真实键鼠输入，未执行音乐两项滚轮和商店预告悬停。未跑全量探针。
+
+| 分区（归档组名） | 本轮通过 | 结果与剩余 |
+| --- | --- | --- |
+| `library-paging`（`paging`） | 4/4 | 延迟显示后分页，Emby「八」到「红」失败保留原位、重试命中首张，Plex 筛选定位首个 B，Jellyfin 筛选与取消均通过。见 `screens/logs/library-alpha-failure-760-screen.png`、`library-alpha-retry-760-screen.png`、`library-delayed-scroll-render.png`。 |
+| `library-controls` | 48/52 | 详情连续缩放通过。四个旧失败与基线首错一致，分别为详情封面与面包屑对齐、电影与电视剧网页分类超时、电视节目收藏和预告卡片文字不居中。另核对合集移除 2 条、详情花絮 6 条回执。 |
+| `music-layout` | 2/2 | 五套固定主题与跟随系统当前深色，播放页宽窄布局、歌词、换曲、停止和音量静音恢复。`music-player-1280x800-render.png` 与 `music-player-360x600-render.png` 为渲染帧。 |
+| `music-controls` | 5/6 | 三类音乐墙各 81/160 项、600/760/1280 宽，18 组尾项及请求正确，歌单 160 项、760 宽重试偏移 0、80、80。侧边栏音乐目录与导航按名称为新增失败。同一 `SidebarAsync` 在 0.4.4 的侧边栏模式检查也要求未登录显示设置，与 12 月 11 日隐藏入口的约定相冲突。保留首败，未跑到后续音乐导航。 |
+| `shell,playback`（`shell-playback`） | 28/31 | 未登录侧栏设置断言、播放返回主页超时、集成跳过按钮空引用均为基线旧失败。启动误触保护、首次搜索、关闭动画时登录输入和弹幕交互通过。见 `startup-static.png`、`startup-signin.png`。 |
+
+- `tools/prove.ps1 -Scenario home -Exe <候选程序>` 先加 `-Doctor` 预检，再实际启动。`-Out` 分别为 `artifacts/proofs/20261214-c-doctor` 和 `artifacts/proofs/20261214-c-home`。主屏普通启动窗口出现 1440 ms，截图时工作集 349.1 MB，正常退出。只测一次，真实首页图仅留本机。没有更改桌面配色或用户设置。
+- 仓库两段样片的 SHA-256 与探针常量相符。`--probe-composition <standalone-red.mp4 绝对路径> --screen=-2`（PID 10388）通过起播、三种弹幕像素与清除、运动片段、全屏往返及暂停恢复。缩放实验第 ② 步缩小缓冲后边缘检测读到窗口底色，退出 1。同机 12 月 12 日三份记录同错，保留检测和失败。`--probe-standalone-playback <红片绝对路径> --probe-standalone-playback-next <青片绝对路径>`（PID 19632、36528、30768）均在弹幕采样被其他窗口遮挡时退出 1。未证实同窗换片、重启、帧率或两管线指定章节涂色。报告按 PID 保留在维护目录。未做真实服务播放或写入、外部 mpv 测试。
+
+**日志复查**
+
+复查 12 月 13–14 日 0.4.4 及分支运行，截止 04:38（北京时间）。首轮核对 352 个旧摘要并复查近期 48 卷，19 条警告、0 条错误。实时通道断开后重连、关闭时检查更新对象已释放、上游超时、Emby 空回复与分支缺原生库按既有原因保留。一次交接等待超时后已有视频首帧。弹幕候选不唯一或上游拒绝，打格子未匹配，结合离线回归未见新增写入问题。历史 35 卷共 43 次滚动器告警，已按批次 268 修复。02:08 续查至 402 卷，末次 402 卷前缀一致、新增 5 卷，无新增错误、缺卷或待续尾部。交接前已轮转的 33 卷尾部无法补读。见 `artifacts/maintenance/c5f374e/` 各次审计及 `artifacts/maintenance/log-review.json`。
+
+另按本轮运行编号核查门禁和隔离日志。匿名媒体库的预告响应解析及 503、音乐分页 500、登录失败、弹幕无匹配和空音频设备目录均来自夹具。候选载荷已独立校验。实播错误单列在上方，未用普通日志无错误代替探针结果。
+
+## 2026-12-14 Momoka 匿名桌面操作验证技能（已合入本地 master）
+
+- 来源工作树 `.agents/worktrees/verify-momoka`，分支 `verify-momoka`，基点 `39b643a`。技能及测试提交 `0242aaa`、记录 `f0e44e0` 已合入本地 `master`。技能位于 `.claude/skills/verify-momoka/`，项目入口已索引。分支实跑证据已复制至主树 `artifacts/verify-momoka/` 并逐文件核对哈希。未推送或发布。
+- 在来源树离线还原后构建 Release x64 Shell，0 警告、0 错误。主树合并时复跑技能测试 8/8 通过，文档、命令和项目规则检查通过。`py -B -X utf8 .claude/skills/verify-momoka/scripts/test_verify.py -v` 通过 8/8。`py -X utf8 .claude/skills/verify-momoka/scripts/verify.py` 分别加 `doctor`、`collections`、`extras`、`music` 通过。三个匿名检查台均正常退出，清理后留存 8、16、3 张主屏图及回执。检查台预试中出现非预期合集菜单超时，首份失败留在 `artifacts/verify-momoka/boot/`。独立指定用例后两次合集通过。最终证据在同一根目录下的 `20261214-024715-collections-4f7a2111`、`20261214-024453-extras-d34be3f0`、`20261214-024636-music-8b5a7df8`。音乐分页预置分类，截图仍高亮歌曲，分类切换未验。未用真实账号或真实播放。
+
+## 2026-12-14 弹幕自动匹配标题、年份与季集边界修复（批次 267，已合入本地 master）
+
+- **来源与合并。** 工作树 `C:/Users/89400/.codex/worktrees/ad01/Momoka`，分支 `codex/danmaku-auto-match-fix`，基点 `0078712`。产品提交 `dc9a95e`（季集）、`8e92d49`（限流）、`703b477`（Jellyfin 编号与年份），记录至 `55e97ed`，已合入本地 `master`，合并前为 `c5f374e`。来源分支先后与音乐库 265、启动画面 266 重号，合并时顺延至 267。未推送、未发布、未刷新快捷方式。
+- **修复。** Jellyfin 结构化 TMDB 编号缺失或无效时，才采用标题中的单个有效 `{tmdbid=数字}`。片名查询去掉标记和附带年份，手动匹配缓存键保持不变。danmu_api 文件名、候选核对和零条替换优先使用电影年份或所属剧首播年。回读缺年份时保留已知同源父剧年份，再从带标记的标题取年份。两种弹幕来源都在核对续季正式名称前排除作品名中的 `SxxExx` 和「第00季」等零季标记。「山川纪行S02」能保留完整剧名并匹配第二季。弹弹play 返回 HTTP 200 且正文数字 `errorCode=429` 时提示限流，停止该来源的后续搜索，提示和日志均不回显响应正文。
+- **分支实证。** 匿名反例在旧逻辑复现，修复后弹幕专项 351/351、主测试 `danmaku-fixture` 113/113、来源边界 66/66。完整 `tools/quality.ps1` 12/12，Release 全方案 0 警告、0 错误，架构 7/7。分支日志在来源树 `artifacts/danmaku-match-fix-20261213-220404/` 和 `artifacts/quality/20261213-220926/`。DM-006 取消时序曾间歇失败，保留 `artifacts/danmaku-match-fix-20261213-181320/final-review-tests.log`，未放宽断言，复跑四种组合均通过。
+- **合并复验。** 在独立工作树离线还原并用 `dotnet build <项目> -c Release --no-restore` 编译三个测试项目，均为 0 警告、0 错误。运行 `dotnet run --project tests/<项目> -c Release --no-build --no-restore`，`Momoka.DanmakuPerformanceTests` 加 `-- --output ./work/perf-danmaku-lua/merge-55e97ed` 通过 352/352，`Momoka.Tests` 加 `-- danmaku-fixture` 通过 114/114，`Momoka.DanmakuSourceBoundaryTests` 通过 66/66，均无跳过。前两组都运行了主树新增的德语区域去重用例。重跑专项须换全新输出目录。命令与报告归档在主树 `artifacts/danmaku-merge-55e97ed/merged/`。
+- **保留事项。** 来源树缺 `libmpv-2.dll`，未验实窗、实播和真实服务。交接记录称先前测试更改的用户界面设置未成功恢复，本轮未读写这些设置。来源树保留本地证据，其他会话占用情况待确认，暂不清理。
+
+## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，产品提交 `b930aef`，分支至 `3198574` 合入本地 master，合并前为 `bfafb76`。原分支第 264 批与字母跳转重号，合并时顺延为 266。未推送、未重发主树桌面版。来源工作树仍由当前会话使用，保留体验入口和实证，待退出后清理。按用户要求撤掉启动双环、字标和淡出。首帧与外壳接手后都使用同一图源和登录页的 `WelcomeBackdrop`。加载期间外壳继续布局，隐藏画面、拦截输入，首屏就绪后直接显示内容。`WelcomeArt` 保留原名，定位随光幕迁到共享控件，登录和启动探针都沿 `WelcomeBackground` 验证它。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore -p:Platform=x64` 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-restore --no-build` 跑 PageContractTests 499、SignInInputGenerationTests 130、UiMotionTests 153、HomeDirectoryTests 85、ArchitectureTests 10（传本树 x64 Release Shell DLL）。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests ShellChromeTests MicaMaterialTests FluentStageFiveTests InputControlThemeTests` 97 项。共 974 项全部通过，无跳过。旧版页面契约 497/499，见 `artifacts/static-startup-red.log`。修正测试局部变量重名及光幕定位后，最终结果见 `artifacts/static-startup-groups-final.log` 和 `artifacts/static-startup-*Tests.log`。改动文件格式验证退出 0，工作区加载有警告。
+- `tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 初跑 `artifacts/probes/static-startup` 有其他窗口遮挡取样，另有侧栏预览超时和未登录设置入口旧断言。同一程序复测 `artifacts/probes/static-recheck` 19/20，余未登录设置入口，无新增失败。登录宽窄、五套色板和系统深浅色、图标同源且居中、慢目录期间搜索命中被拦截、首次搜索、缺图时登录输入均通过。主屏实拍在 `screens/logs/startup-icon.png`、`startup-static.png` 和 `startup-signin.png`。未注入物理鼠标，未实测系统高对比和读屏。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动动画体验 -NoArchive` 通过，551 文件、197.4 MB。回读「启动动画体验」和「启动光环」目标、工作目录、图标及空参数，均指向本树 `b930aef`。`tools/prove.ps1 -Doctor -Scenario home -Exe <体验程序>` 检出另一工作树占用单实例，保留其进程，未做普通启动实拍或计时，见 `artifacts/proofs/20261214-005511-home/plan.json`。体验件无 libmpv，未验播放。
+
+## 2026-12-13 主窗口双环启动画面与误触保护（批次 266，历史方案）
+
+工作树 `.agents/worktrees/dsh-71e46022-144e`，分支 `dsh-71e46022-144e`，基于 `611b814`，产品提交 `3ff9bb2`。主窗口新建时显示，目录返回后等首页首批条目或空态，最多再等 3 秒开始退场。登录页恢复表单焦点，减少动画时仍隔开输入。
+
+- 匿名账号先消耗一次性目录快照，再挂起 `/Views`。修改前标题搜索可操作，UIA 调用后目录返回仍落在搜索页，见 `artifacts/probes/startup-red/shell-probe.json`。修复后搜索按钮中心命中启动层，搜索禁用，动画开关不影响保护。返回目录后主页无返回栈，首次调用搜索成功。另验 680 DIP 无账号关闭动画后地址框获得焦点并可输入。用 XAML 命中与控件 UIA 验证，未注入物理鼠标。
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 与相关测试项目编译均为 0 警告、0 错误。`dotnet run --project tests/Momoka.<专项> -c Release --no-build --no-restore` 跑 PageContractTests 498/498、HomeDirectoryTests 85/85、UiMotionTests 153/153、ArchitectureTests 加本树 x64 Shell 程序集 10/10。主测试 `--group UiLanguageTests XamlMotionTargetTests AgreementsTests StartupEntryTests ThemeTests` 39/39，均无跳过。见 `artifacts/Momoka.*-startup.log` 与 `artifacts/startup-groups-verified.log`。改动文件格式、脚本、文档、报告凭据及差异检查通过。
+- `tools/probe-gate.ps1 -Section shell` 用本树隔离构建的原版 `611b814` 生成 `artifacts/probes/original-611b814-baseline.json`，原版 15/18。新版本带该 `-Baseline` 与 `-CopyScreenshots` 跑 18/20，新增失败 0。两条启动用例通过，未登录设置入口旧断言与侧栏封面预览超时仍失败。详见 `artifacts/probes/startup-verified`，主屏实拍在 `screens/logs/startup-*.png`，五套配色及系统深浅两档均核对实际主题。只跑 shell 分区。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 启动光环` 校验通过，551 个文件，197.4 MB，省略 libmpv。回读同名快捷方式的目标及工作目录均指向本树 `artifacts/desktop-preview/publish/win-x64`。该程序经 `tools/prove.ps1 -Doctor` 和 `-Scenario home -Tag 启动光环 -Exe <体验程序>` 实测进入主页，窗口 2858 ms 出现，截图时工作集 488.5 MB。见 `artifacts/proofs/20261213-200940-home/proof.md`。未验播放、全量回归、系统高对比或读屏，未发布正式版。
+
+### 追加验证　先显示图标再接双环
+
+- `d04906a` 先将图标置入主窗口，`99f19fa` 等图标打开且跨过一次绘制才创建外壳。恢复窗口位置和主题只做一次，等待期间关窗就停止。首帧异常最多等 500 ms，正常路径无固定停留。首窗契约在旧代码上失败（`artifacts/icon-first-red.log`）。中间版只检查位图宽度时，普通启动实拍仍有空白（`artifacts/proofs/20261213-211446-home`、`20261213-211604-home`）。
+- 重跑上列编译与专项。Shell Release 0 警告、0 错误。页面 498、动效 153、目录 85、架构 10、主测试 60（增加 ShellChromeTests、MicaMaterialTests）共 806 项均通过，见 `artifacts/icon-first-*.log`。`tools/probe-gate.ps1 -Section shell -CopyScreenshots -Baseline artifacts/probes/original-611b814-baseline.json` 最终 19/20，剩原有未登录设置入口断言。中间版 `icon-themed` 另有登录页光幕和侧栏宽度失败，同一程序复测 `icon-verified` 未再现，未改这两项断言。最终 `artifacts/probes/icon-drawn` 验证主题背景、单图标居中、双环复用同一图源且中心偏移不超过 1 DIP、慢目录输入保护、图标缺失且关动画时登录可输入。未单独实测首帧内关窗。
+- 按上列命令更新桌面「启动光环」至本树 `99f19fa`，快捷方式目标及工作目录回读一致。`tools/prove.ps1 -Scenario home -Exe <体验程序> -Compare artifacts/proofs/20261213-204930-home` 在同机同主屏 1408×793、等待 6000 ms 时，检测到窗口从 2421 ms 提前至 1763 ms，工作集从 368.5 MB 变为 522.6 MB。截图时已进入主页，见 `artifacts/proofs/20261213-213859-home/compare.md`。单次差值包含系统波动，不等同于点击到首帧或主页加载耗时。
+- 普通启动另加 `-SettleMs 350` 和 `2350`，`artifacts/proofs/20261213-213912-home`、`20261213-214146-home` 窗口分别在 1709、3216 ms 出现，两张实拍均为居中图标。三个最终桌面样本的创建窗口到图标提交日志间隔分别为 142、106、257 ms。350 ms 样本因整窗抽样仅 11 色未过通用截图检查，2350 ms 样本通过。直接核对实拍及中央 104×104 区域，两张各有 1408 个白色、3362 个绿色像素，中间版两张空白样本均为零，见 `artifacts/icon-first-pixels.log`。双环实拍见 `artifacts/probes/icon-drawn/screens/logs/startup-emby-dark-dark.png`。
+
+## 2026-12-13 恢复音乐播放布局，重绘控件和音量条（批次 265）
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，提交 `fd97324`。按用户反馈恢复 `611b814` 的左侧四键、封面下控制和右下队列，保留新版音乐库。两个入口共用矢量图标和单行音量条。短窗允许封面单独缩小，保留操作宽度。分支至 `6fa94d2` 已合入本地 master，合并前为 `2bb427e`。未推送，未重发主树桌面版。
+
+- 主树重编 Release x64 Shell 和主测试均为 0 警告、0 错误。音乐 22/22、音乐播放 21/21、界面语言 7/7、时间轴 22/22、架构 10/10。记录在 `artifacts/music-merge-6fa94d2/`，下列分支实证已归档至其中的 `branch-evidence/`，292 个文件逐一核对 SHA-256。当前会话仍在来源工作树，退出后再清理分支、工作树与临时快捷方式。
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 和主测试编译均为 0 警告、0 错误。`music-fixture` 22/22、`music-playback-fixture` 21/21、`ui-language-fixture` 7/7、`timeline-fixture` 22/22。音乐视图模型 60/60、页面契约 497/497、动效 154/154。首次架构检查漏传程序集，指定本树 Shell DLL 后 10/10。见 `artifacts/music-controls/`。
+- 主屏匿名 `music-layout` 在两个音量入口分别调至 37% 和 90%，切换静音再恢复，检查数值、图形与朗读名称。首轮截图发现歌词底部遮罩露出矩形，已移除。`20261213-212521-music-layout` 捕获整个弹窗宿主时编码失败，保留宿主断言，改截内部控件。Release 复验 `20261213-213156-music-layout` 和发布件 `20261213-214139-music-layout` 都是 2/2，通过宽窄往返、暂停恢复及自然换曲。未验证真实起播、物理滚轮、跨屏 DPI 与高对比度。
+- 已补齐清单匹配的原始 libmpv 输入。`tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 音乐界面新版` 校验通过，551 文件、295.5 MB。`artifacts/music-controls/desktop.json` 回读版本和目标匹配发布件，主入口未动。
+
+### 音乐界面初版与分支验证
+
+工作树 `.agents/worktrees/dsh-21ffca16-c2d5`，分支 `dsh-21ffca16-c2d5`，基于 `611b814`，产品提交 `48c8adb`。曲目表宽窗分列、窄窗显示副标题，播放栏将停止移到右端。播放页把传输控制固定在底部，增加循环键，按歌词实际行高居中跟唱。后续按用户反馈调整为上方布局。
+
+- `dotnet build src/Momoka.Shell -c Release --no-restore` 0 警告、0 错误。主测试的 `music-fixture` 21/21、`music-playback-fixture` 21/21。音乐视图模型 60/60、封面 38/38、页面契约 497/497、动效 154/154、架构 10/10。构建和回归输出在 `artifacts/music/`。
+- `tools/probe-gate.ps1 -Section music-layout -CopyScreenshots -Strict` 指定本树 Release 程序，主屏匿名 WinUI 流程 2/2。窗口从 1280 缩到 360 时曾出现歌词栏状态不符，改读宿主宽度后复验通过。报告及渲染帧在 `artifacts/probes/20261213-200410-music-layout/`。未验证真实播放、系统鼠标输入及跨屏 DPI。缺少本树批准的 libmpv，未发布或修改快捷方式。
+
+## 2026-12-14 Agent-facing 文档审计与结构化守卫
+
+- 复核分支当时的 91 份 Markdown，保留授权、安全、凭据、许可、协议来源、用户决定和实测边界。`cd2bd90` 去除开发验证手册的重复段落。`0612818` 修正页面与视图模型、设置分类与会话、商店材质、四端字母栏和退役页面说明。用符号替代漂移的行号，自动核对 XAML 清单及技能功能地图。
+- 分支审计覆盖当时 16 项技能。`6009bf6` 收窄测试、页面展示和输入能力的证明范围，`DevelopmentStructureTests` 从 7/8 到 8/8。分支文档链接 209 份、命令 192 块、Agent 文档 70 份、XAML 88 个、政策反例 931 个均通过。
+- `2a8cfa6` 将 `dsh-e7dd6285-7bf6` 至 `6009bf6` 合入本地 `master`（原 `da4b5e3`）。保留双方进度，前端清单补入音乐音量面板、启动图标和登录背景。核对无独有提交或改动后已清理临时分支和工作树，未推送。
+- `56c4b48` 修正单次性能差值的解释。后续合并重复说明，按 `tools/prove.ps1` 的文件计数逻辑补充逐项核对要求。[实跑取证](.claude/skills/momoka-runtime-proof/SKILL.md) 从 `da4b5e3` 的 5,643 字节减至 3,344 字节（−40.7%）。用入口和证据检查替代临时字节上限。`dotnet build tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-restore` 0 警告、0 错误，`dotnet run --project tests/Momoka.Tests/Momoka.Tests.csproj -c Release --no-build --no-restore -- --group DevelopmentStructureTests` 在旧文案下 7/9、改后 9/9，技能元数据验证通过。
+- 整合树文档链接 214 份、命令 195 块、Agent 文档 75 份（17 项技能、91 个 XAML）均无问题。Agent 自测、主树政策 933 个反例、审查文档 26/26、审查回归 31/31、凭据回归 8/8 通过，报告凭据扫描 0 命中。未构建或运行 Shell，未做探针、实服、实屏或输入验证。
+- LLM 盲测未执行：当前模型目录没有独立跨供应商评审方，也没有本轮可审计的独立隔离复现会话与原始 transcript 组。静态审查、文档守卫与单测不替代盲测；待提供跨供应商评审与隔离 transcript 条件后再补。
 
 ## 2026-12-13 媒体库字母跳转与列表条件一致，修复计数、落点和通知（批次 264）
 

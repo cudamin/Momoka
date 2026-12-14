@@ -25,6 +25,7 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
     {
         InitializeComponent();
         Root.SizeChanged += (_, _) => PlaceSearchBox();
+        SectionSurface.SizeChanged += (_, _) => PlaceSearchBox();
     }
 
     public static Visibility Show(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -99,6 +100,19 @@ public sealed partial class MusicLibraryPage : Page, IShellContent
         if (!double.IsFinite(MusicSearch.Width) || Math.Abs(MusicSearch.Width - width) > 0.5) MusicSearch.Width = width;
         var spacer = MusicSearch.Visibility == Visibility.Visible ? Math.Max(0, room - width) : 0;
         if (Math.Abs(ToolbarSpacer.Width - spacer) > 0.5) ToolbarSpacer.Width = spacer;
+    }
+
+    // 表头与已实现的行共用文字区断点。窄窗的副标题已经按容器去掉了重复的专辑名。
+    private void OnTrackColumnsSizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var columns = (Grid)sender;
+        var wide = args.NewSize.Width >= 480;
+        var album = wide && _request?.MusicContainerType != EmbyItemType.MusicAlbum;
+        columns.ColumnDefinitions[1].Width = wide ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        columns.ColumnDefinitions[2].Width = album ? new GridLength(2, GridUnitType.Star) : new GridLength(0);
+        columns.Children[1].Visibility = Show(wide);
+        columns.Children[2].Visibility = Show(album);
+        if (columns.FindName("CompactCredits") is Grid credits) credits.Visibility = Show(!wide);
     }
 
     private async void OnRefresh(object sender, RoutedEventArgs args) => await ViewModel.ReloadAsync();

@@ -24,10 +24,10 @@ $utf8 = [Text.UTF8Encoding]::new($false)
 # 这些值与 src/Momoka.Core/Infrastructure/ShellProbeSections.cs 的 CLI 契约一一对应。
 # -Selftest 会解析那份源码，任何一边新增或改名都会在这里报红，避免探针门禁悄悄漏分区。
 $allSections = @(
-    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'detail-cards', 'person',
+    'shell', 'settings', 'shortcuts', 'shaders', 'svp', 'library', 'library-controls', 'library-paging', 'detail-cards', 'person',
     'search', 'moviepilot', 'moviepilot-resources', 'moviepilot-client-features', 'calendar', 'anibt', 'accounts', 'covers', 'favorites', 'playback',
     'metadata', 'performance', 'materials', 'plex-state', 'jellyfin-latest', 'jellyfin-upload',
-    'music', 'motion', 'fnnas-subtitles'
+    'music', 'music-controls', 'music-layout', 'motion', 'fnnas-subtitles'
 )
 
 $profiles = @{
@@ -444,7 +444,7 @@ function Invoke-Run([string[]]$Selected) {
     $before = @(Get-ChildItem -LiteralPath $logRoot -Directory -Filter 'shell-probe-*' -ErrorAction SilentlyContinue |
         ForEach-Object { $_.FullName })
     # 全量走无 --probe-section 的默认入口：应用只在没选分区时把 defaultOff 用例记为
-    # 「默认不跑」。显式把 26 个分区全列上会绕过这条判定，把商店预告等长期既有红拖进全量。
+    # 「默认不跑」。显式列出所有分区会绕过这条判定，把商店预告等长期既有红拖进全量。
     $arguments = if ($Selected.Count -eq $allSections.Count) {
         @('--probe-shell', $screenArgument)
     } else {
@@ -521,7 +521,7 @@ if ($Mode -eq 'selftest') {
         return $archive
     }
     function Invoke-RunCase([string]$Name, [string]$Directory, [int]$HostExitCode, [int]$ExpectedExit,
-        [string]$FixtureBaseline = '') {
+        [string]$FixtureBaseline = '', [string]$FixtureSection = 'shell') {
         $savedArchive = $script:ArchiveDirectory
         $savedBaseline = $script:Baseline
         try {
@@ -535,7 +535,7 @@ if ($Mode -eq 'selftest') {
                 Executable = (Join-Path $testRoot 'fixture.exe')
                 ExecutableSha256 = ('A' * 64)
                 AssemblySha256 = ('B' * 64)
-            } $Name @('shell')
+            } $Name @($FixtureSection)
             Check ($code -eq $ExpectedExit) "$Name 退出码 $code，期望 $ExpectedExit；$script:ArchiveDirectory"
             $summary = Read-Summary $script:ArchiveDirectory
             Check ($summary.hostExitCode -eq $HostExitCode -and
@@ -559,6 +559,15 @@ if ($Mode -eq 'selftest') {
         $summary.originalRun.assemblySha256 -ceq ('B' * 64) -and $summary.originalRun.directory -eq $green -and
         $summary.originalRun.verdict -eq 'pass' -and $summary.hostExitCode -eq 0 -and
         $summary.screenActual -eq $primaryScreen -and $summary.verdict -eq 'pass') '归档重判未保留原运行身份、退出码、主屏及结论。'
+
+    foreach ($controls in @('library-controls','music-controls')) {
+        $fixture = Write-Report $controls @('甲', '乙') @($true, $true)
+        [IO.File]::WriteAllText((Join-Path $fixture 'logs/shell-probe-scope.txt'),
+            "执行区域：$controls`n未执行检查：1`n默认不跑：0`n", $utf8)
+        $receipt = Invoke-RunCase "run-$controls" $fixture 0 0 -FixtureSection $controls
+        $null = Invoke-ProbeCase $controls @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',$controls) 0
+        $null = Invoke-ProbeCase "$controls-wrong-scope" @('-Mode','analyze','-ReportDirectory',$receipt,'-Section',($controls -replace '-controls$','')) 2
+    }
 
     $red = Write-Report 'red' @('甲', '乙') @($false, $true)
     $redRun = Invoke-RunCase 'run-red-host-nonzero' $red 1 1

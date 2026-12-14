@@ -52,10 +52,10 @@
 
 | 入口/职责 | 当前行为 | 文件与符号 |
 | --- | --- | --- |
-| 首页封面、预览“详情” | 先准备实际封面，再导航 | [HomePage.xaml.cs](../src/Momoka.Shell/Views/HomePage.xaml.cs)，约 1541、1600 行 |
-| 媒体库封面、详情入口 | 从实际容器找 PosterCard，尝试准备 | [LibraryPage.xaml.cs](../src/Momoka.Shell/Views/LibraryPage.xaml.cs)，约 1053、1100、1134 行 |
-| 人物页作品封面 | 复用同一封面到详情实现 | [PersonPage.xaml.cs](../src/Momoka.Shell/Views/PersonPage.xaml.cs)，约 168 行 |
-| 详情的剧季、类似作品 | 为新卡片准备，旧页退出不能撤销新票据 | [DetailPage.xaml.cs](../src/Momoka.Shell/Views/DetailPage.xaml.cs)，约 2547、2571 行 |
+| 首页封面、预览“详情” | 先准备实际封面，再导航 | [HomePage.xaml.cs](../src/Momoka.Shell/Views/HomePage.xaml.cs)，`OnCardClicked`、`OnCardActionRequested` |
+| 媒体库封面、详情入口 | 从实际容器找 PosterCard，尝试准备 | [LibraryPage.xaml.cs](../src/Momoka.Shell/Views/LibraryPage.xaml.cs)，`OnItemInvoked`、`OnShelfCardClicked`、`OnCardActionRequested` |
+| 人物页作品封面 | 复用同一封面到详情实现 | [PersonPage.xaml.cs](../src/Momoka.Shell/Views/PersonPage.xaml.cs)，`OnCardClicked` |
+| 详情的剧季、类似作品 | 为新卡片准备，旧页退出不能撤销新票据 | [DetailPage.xaml.cs](../src/Momoka.Shell/Views/DetailPage.xaml.cs)，`OnCardClicked`、`OnCardActionRequested` |
 | 演职人员到人物页 | PersonTransition 只做前进；目标先接来源照片 | [PersonTransition.cs](../src/Momoka.Shell/Views/PersonTransition.cs)，Prepare、Attach、TryStart |
 | 详情返回 | 源页和源卡仍有效、同项同图时尝试 Direct 返回 | [CardDetailTransition.cs](../src/Momoka.Shell/Views/CardDetailTransition.cs)，BeginReturn、CompleteReturn |
 | 导航协调 | 关联成功不叠普通页面淡入，失败恢复普通呈现 | [BrowsePresentation.cs](../src/Momoka.Shell/Views/BrowsePresentation.cs)，ResolveConnectedMotion；[ShellPage.xaml.cs](../src/Momoka.Shell/Views/ShellPage.xaml.cs)，构造函数的 Frame 事件 |
@@ -70,7 +70,7 @@
 
 | 表面 | 当前实现与参数 | 源码 |
 | --- | --- | --- |
-| 集成播放器标题条、操作行、音量条 | 原生 OpacityTransition / ScalarTransition，220ms；应用或系统关闭动画时设为 0 | [PlayerPage.xaml](../src/Momoka.Shell/Views/PlayerPage.xaml)，约 563、969、1048 行；[PlayerPage.Chrome.cs](../src/Momoka.Shell/Views/PlayerPage.Chrome.cs)，Render、FadeRail、FadeStrip |
+| 集成播放器标题条、操作行、音量条 | 原生 OpacityTransition / ScalarTransition，220ms；应用或系统关闭动画时设为 0 | [PlayerPage.xaml](../src/Momoka.Shell/Views/PlayerPage.xaml)；[PlayerPage.Chrome.cs](../src/Momoka.Shell/Views/PlayerPage.Chrome.cs)，`Render`、`FadeRail`、`FadeStrip` |
 | 详情顶部悬浮播放卡 | Toolkit 隐式显隐；当前时序、位移和中断处理见[详情悬浮卡片](详情悬浮卡片.md)，原调查的 400/200ms 参数已被后续实现替代 | [DetailPage.StickyHeader.cs](../src/Momoka.Shell/Views/DetailPage.StickyHeader.cs)，SyncHeaderMotion、ClearHeaderMotion |
 | 普通浮层与音乐播放栏 | SurfaceMotion：默认显示 180ms / 12 DIP，退出 140ms / 8 DIP；反向从当前值接续。显示可带落定回调：整片显示后才调，关动画、不在树上或启动被拒时当场调，途中被收起或复位则作废；另有只动 X 的横向构造 | [SurfaceMotion.cs](../src/Momoka.Shell/Views/SurfaceMotion.cs)；[ShellPage.Music.cs](../src/Momoka.Shell/Views/ShellPage.Music.cs)，PlaceMusicBar |
 | 媒体库筛选与视图设置 | 遮罩显示/退出 150/120ms；面板显示/退出 200/140ms，位移 12/8 DIP | LibraryPage.xaml.cs，相关 SurfaceMotion 调用 |
@@ -84,7 +84,7 @@
 | 加载流光 | Shimmer 的 Composition 循环扫光；MotionPreferenceWatch 同时听应用「界面动画」与 Windows「动画效果」，只在上树且 IsActive 时观察，按代次丢弃 Stop 之后的旧通知 | [Shimmer.xaml.cs](../src/Momoka.Shell/Views/Shimmer.xaml.cs)；[MotionPreferenceWatch.cs](../src/Momoka.Shell/Views/MotionPreferenceWatch.cs) |
 | 详情与订阅详情分区 | VisibilityReveal 附加属性：收起变回显示时 160ms / 8 DIP 淡入；同一调度轮里收起又显示不补入场，复位排到下一轮，排不进时立即复位 | [VisibilityReveal.cs](../src/Momoka.Shell/Views/VisibilityReveal.cs)；DetailPage.xaml、MoviePilotSubscriptionPage.xaml 的分区根 |
 | 换来源、换标签、换页签、日历翻月 | HomeMotion.Reveal 150ms / 6 DIP 上升，只在用户操作换出新内容时播，进页、返回、刷新和屏上没有变化时不播；日历换月走 RevealHorizontally ±8 DIP（往后翻从右侧），同月只换来源或类型时 6 DIP 上升，由 MoviePilotCalendarLayout.RevealOffset 决定 | [LibraryPage.xaml.cs](../src/Momoka.Shell/Views/LibraryPage.xaml.cs)，RevealSource；[MoviePilotSubscriptionsPage.xaml.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionsPage.xaml.cs)；[MoviePilotSubscriptionEditor.xaml.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionEditor.xaml.cs)；[MoviePilotCalendarPage.xaml.cs](../src/Momoka.Shell/Views/MoviePilotCalendarPage.xaml.cs)，RevealAfter |
-| 音乐页歌词 | LyricMotion：换句时新句由暗转亮、旧句由亮转暗，220ms 缓出，播完露出绑定值；当前句平滑滚到行首，开页、换曲和刚装好歌词直接定位，拿不到容器时退回 ScrollIntoView | [LyricMotion.cs](../src/Momoka.Shell/Views/LyricMotion.cs)；[MusicPlayerPage.xaml.cs](../src/Momoka.Shell/Views/MusicPlayerPage.xaml.cs) |
+| 音乐页歌词 | LyricMotion 在换句时交接明暗，220ms 缓出，播完露出绑定值。当前句按实际行高居中，超高行保留开头。开页、换曲和初次加载直接定位，尚未生成容器时先用 ScrollIntoView | [LyricMotion.cs](../src/Momoka.Shell/Views/LyricMotion.cs)、[MusicPlayerPage.xaml.cs](../src/Momoka.Shell/Views/MusicPlayerPage.xaml.cs) |
 | 商店预告片 | StoreTrailerPresence：起播在剧照上淡入 200ms，盖满后才收剧照；用户关闭时先摆回剧照，淡出 150ms 后才停播；其余停播路径当场停；只动不透明度 | [StoreTrailerPresence.cs](../src/Momoka.Shell/Views/StoreTrailerPresence.cs)；[DetailPage.StoreTrailer.cs](../src/Momoka.Shell/Views/DetailPage.StoreTrailer.cs)；[MoviePilotSubscriptionPage.Trailer.cs](../src/Momoka.Shell/Views/MoviePilotSubscriptionPage.Trailer.cs) |
 | 诊断页实时日志 | 显式空 TransitionCollection，去掉 ListView 默认样式的 AddDelete、Content、Reorder、Entrance 系统过渡（它们只听 Windows 的动画开关） | [DiagnosticsPage.xaml](../src/Momoka.Shell/Views/DiagnosticsPage.xaml)，DiagnosticsLogList |
 
@@ -98,7 +98,7 @@ StickyHeader 注释中的原始参考来源是 Gallery 2.10.0 / `7b4314a`；本�
 
 浏览 Frame 当前显式 Suppress，随后由 BrowsePresentation 播放 180ms、透明度 0.8→1 的轻淡入。该类同时负责首帧后放行图片，动效只是其中一项职责。首页自己还有货架入场，媒体库 SearchSurface 自带 220ms / 8 DIP 局部入场；新增整页位移必须逐路排除叠加。
 
-文档编写基线的侧栏设置齿轮使用 [ShellPage.xaml](../src/Momoka.Shell/Views/ShellPage.xaml) 中的 AnimatedIcon 和内置 AnimatedSettingsVisualSource，静态回退为 FontIconSource。[ShellPage.Sidebar.cs](../src/Momoka.Shell/Views/ShellPage.Sidebar.cs) 的 SyncSidebarSettingsIcon 在不允许动画时清空 Source。
+文档编写基线的侧栏设置齿轮使用 [ShellPage.xaml](../src/Momoka.Shell/Views/ShellPage.xaml) 中的 AnimatedIcon 和内置 AnimatedSettingsVisualSource，静态回退为 FontIconSource。[ShellPage.SidebarMotion.cs](../src/Momoka.Shell/Views/ShellPage.SidebarMotion.cs) 的 `SyncSidebarSettingsIcon` 在不允许动画时清空 Source；[ShellPage.Sidebar.cs](../src/Momoka.Shell/Views/ShellPage.Sidebar.cs) 只负责在页面生命周期节点调用它。
 
 本次对应用源码的检索没有发现业务使用 AnimatedVisualPlayer、Lottie 动画文件或自写 CreateEffectFactory。这里指应用显式使用，不推断框架或系统材质内部没有合成效果。
 
@@ -188,7 +188,7 @@ S1、S2 共用 Frame、BrowsePresentation 和关联票据，顺序实施。S3 �
 7. 当前 GoForward 依赖历史条目，不迁移为新 Navigate。若普通前进写入了原生过渡条目，在运行中关闭动画后“返回→历史前进”必须测试。若无法通过公开支持路径避免重放旧 Entrance，受影响候选继续保留当前方案，不用清历史栈、重建页面、伪造 setter 或私有 API 绕过。
 8. 保留滚动位置、焦点、面包屑、选择项和账号归属。动效选择不能改变导航缓存/数据刷新语义，也不能通过多发 HTTP 或强制实现屏外元素准备动画。
 9. 当前 ContentFrame 没有显式 NavigationThemeTransition。结合 Gallery 的 Frame XAML 和当前框架模板/默认行为核对公开的 ContentTransitions 配置，按需增加 NavigationThemeTransition 并验证原生效果。传入 Entrance 对象本身不能证明动画已生效。
-10. [ShellNavigationProbe.Foundation.cs](../src/Momoka.Shell/ShellNavigationProbe.Foundation.cs) 约 178、215 行目前要求导航历史内为 Suppress。采用候选时把断言收紧为“该路由应有的具体过渡”，保留历史栈和页面参数检查；不删除断言或把任意过渡都算通过。[ShellNavigationProbe.HomeReturn.cs](../src/Momoka.Shell/ShellNavigationProbe.HomeReturn.cs) 中普通返回、播放返回的入场抑制断言继续保留。
+10. [ShellNavigationProbe.Foundation.cs](../src/Momoka.Shell/ShellNavigationProbe.Foundation.cs) 当前要求导航历史内为 Suppress。采用候选时把断言收紧为“该路由应有的具体过渡”，保留历史栈和页面参数检查；不删除断言或把任意过渡都算通过。[ShellNavigationProbe.HomeReturn.cs](../src/Momoka.Shell/ShellNavigationProbe.HomeReturn.cs) 中普通返回、播放返回的入场抑制断言继续保留。
 
 **采用原生候选的门槛**：
 

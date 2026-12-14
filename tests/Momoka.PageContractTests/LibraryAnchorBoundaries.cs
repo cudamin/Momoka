@@ -87,6 +87,8 @@ namespace Momoka.Shell.Views
         public Microsoft.UI.Dispatching.DispatcherQueue DispatcherQueue { get; } = new();
         public int AlphaSyncs { get; private set; }
         public LibraryPage() { _request = ViewModel.Request; _released = false; _pendingScroll = null; _timing = null; }
+        internal void LoadWall() => ConnectWallScroll();
+        internal void UnloadWall() => DisconnectWallScroll();
         private void SyncAlphaFromScroll() => AlphaSyncs++;
         private static IEnumerable<Microsoft.UI.Xaml.DependencyObject> DescendantsOf(Microsoft.UI.Xaml.DependencyObject node)
         {

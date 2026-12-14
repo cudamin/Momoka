@@ -11,7 +11,7 @@ public sealed partial class ShellPage
     private void SyncMoviePilotSearchModal()
     {
         // Disable one parent without replacing any child control's local state or binding.
-        SearchBackground.IsEnabled = !MoviePilotSearch.IsOpen;
+        SearchBackground.IsEnabled = !Starting && !MoviePilotSearch.IsOpen;
         ReportTitleBarHoles();
     }
 }

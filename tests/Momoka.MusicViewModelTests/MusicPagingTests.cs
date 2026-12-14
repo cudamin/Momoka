@@ -40,13 +40,14 @@ internal static class MusicPagingTests
         var title = Named(ReadPage(), "MusicTitle");
         var grid = title.Parent!;
         var columns = grid.Element(Presentation + "Grid.ColumnDefinitions")!.Elements().ToArray();
-        Require(grid.Name.LocalName == "Grid" && columns.Length == 2
-            && (string?)columns[0].Attribute("Width") == "*" && (string?)columns[1].Attribute("Width") == "Auto",
+        Require(grid.Name.LocalName == "Grid" && columns.Length == 3
+            && (string?)columns[0].Attribute("Width") == "Auto" && (string?)title.Attribute("Grid.Column") == "1"
+            && (string?)columns[1].Attribute("Width") == "*" && (string?)columns[2].Attribute("Width") == "Auto",
             "长标题必须按剩余列宽测量，计数按内容宽度保留");
         Require((string?)title.Attribute("TextTrimming") == "CharacterEllipsis"
             && (string?)title.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.Title, Mode=OneWay}"
             && (string?)title.Attribute("AutomationProperties.HeadingLevel") == "Level1", "标题丢失裁切、全文或一级标题语义");
-        Require((string?)Named(new XDocument(new XElement(grid)), "MusicCount").Attribute("Grid.Column") == "1", "计数没有自己的列");
+        Require((string?)Named(new XDocument(new XElement(grid)), "MusicCount").Attribute("Grid.Column") == "2", "计数没有自己的列");
         Require(grid.Parent!.Name.LocalName == "Grid" && (string?)title.Attribute("Style") == "{StaticResource EgPageTitleStyle}"
             && !ReadPage().Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐标题没有统一为其他媒体库的单行库名");
         var search = Named(ReadPage(), "MusicSearch");

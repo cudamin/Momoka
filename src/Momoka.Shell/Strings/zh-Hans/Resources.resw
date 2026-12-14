@@ -542,6 +542,9 @@
   <data name="ShellPage_AccountButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>账号与服务器</value>
   </data>
+  <data name="ShellPage_StartupBrand.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>正在启动 Momoka</value>
+  </data>
   <data name="ShellPage_AccountServer.Text" xml:space="preserve">
     <value>未连接服务器</value>
   </data>
@@ -3283,6 +3286,12 @@
   <data name="MusicLibraryPage_Localization1.Text" xml:space="preserve">
     <value>曲目</value>
   </data>
+  <data name="MusicLibraryPage_ArtistHeader.Text" xml:space="preserve">
+    <value>艺术家</value>
+  </data>
+  <data name="MusicLibraryPage_AlbumHeader.Text" xml:space="preserve">
+    <value>专辑</value>
+  </data>
   <data name="MusicLibraryPage_Localization2.Text" xml:space="preserve">
     <value>时长</value>
   </data>
@@ -3346,11 +3355,8 @@
   <data name="MusicPlayerBar_QueueShuffleButton.Content" xml:space="preserve">
     <value>随机</value>
   </data>
-  <data name="MusicPlayerBar_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+  <data name="MusicVolumePanel_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>音乐音量</value>
-  </data>
-  <data name="MusicPlayerBar_MuteButton.Content" xml:space="preserve">
-    <value>静音 / 取消静音</value>
   </data>
   <data name="MusicPlayerPage_CollapseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>收起播放页</value>
@@ -3399,12 +3405,6 @@
   </data>
   <data name="MusicPlayerPage_NextButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>下一曲</value>
-  </data>
-  <data name="MusicPlayerPage_VolumeSlider.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
-    <value>音乐音量</value>
-  </data>
-  <data name="MusicPlayerPage_MuteButton.Content" xml:space="preserve">
-    <value>静音 / 取消静音</value>
   </data>
   <data name="MusicPlayerPage_LyricsNote.Text" xml:space="preserve">
     <value>纯文本歌词不支持自动滚动</value>

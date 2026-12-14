@@ -84,16 +84,27 @@ internal static class TestEntryPointTests
 
         Test("测试入口：多组只执行选中的用例并遵照传入顺序", async () =>
         {
-            var result = await RunChildAsync(["--group", nameof(AlphaPrefixTests), nameof(BudgetCacheTests)]);
-            Assert.Equal(0, result.ExitCode);
-            Assert.False(result.DefaultStarted);
-            var passed = result.Output.Split('\n').Where(line => line.StartsWith("  通过  ", StringComparison.Ordinal)).ToArray();
-            Assert.True(passed.Length > 0);
-            Assert.Contains("通过  字母条首字：", passed[0]);
-            Assert.Contains("通过  预算缓存：", passed[^1]);
-            Assert.True(passed.All(line => line.StartsWith("  通过  字母", StringComparison.Ordinal)
-                || line.StartsWith("  通过  预算缓存：", StringComparison.Ordinal)));
-            Assert.Contains($"共 {passed.Length} 项，通过 {passed.Length}，失败 0，跳过 0", result.Output);
+            static async Task<string[]> RunGroupsAsync(params string[] groups)
+            {
+                var result = await RunChildAsync(["--group", .. groups]);
+                Assert.False(result.DefaultStarted);
+                Assert.Equal(0, result.ExitCode);
+                var passed = result.Output.Split('\n').Where(line => line.StartsWith("  通过  ", StringComparison.Ordinal)).ToArray();
+                Assert.True(passed.Length > 0);
+                Assert.Contains($"共 {passed.Length} 项，通过 {passed.Length}，失败 0，跳过 0", result.Output);
+                return passed;
+            }
+
+            // 按单组实际执行的用例和顺序比对，不依赖用例名称的前缀。
+            const string alpha = nameof(AlphaPrefixTests);
+            const string budget = nameof(BudgetCacheTests);
+            var alphaOnly = await RunGroupsAsync(alpha);
+            var budgetOnly = await RunGroupsAsync(budget);
+            Assert.False(alphaOnly.Intersect(budgetOnly, StringComparer.Ordinal).Any(), "两个测试组应有独立的用例名单");
+            var forward = await RunGroupsAsync(alpha, budget);
+            var reverse = await RunGroupsAsync(budget, alpha);
+            Assert.True(forward.SequenceEqual(alphaOnly.Concat(budgetOnly), StringComparer.Ordinal), "先执行字母组，再执行预算缓存组");
+            Assert.True(reverse.SequenceEqual(budgetOnly.Concat(alphaOnly), StringComparer.Ordinal), "反向传入两组时必须反过来执行");
         });
     }
 

@@ -756,6 +756,7 @@ internal sealed partial class HostWindow : IDisposable
     public event Action? Closed;
     internal Func<Task>? BeforeCloseAsync { get; set; }
     private Task? _closeTask;
+    internal bool IsClosing => _closeTask is not null || Handle == IntPtr.Zero;
 
     /// <summary>
     /// Raised whenever this window's size — or the monitor it is mostly on — may have moved: a resize in

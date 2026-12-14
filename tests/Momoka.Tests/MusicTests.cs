@@ -69,7 +69,7 @@ internal static class MusicTests
             Assert.Equal(-1, queue.Next(automatic: true));
             Assert.Equal(0, queue.Items.Count);
         });
-        Test("音乐播放栏：保留单行布局、轻薄亚克力与原生按钮状态", () =>
+        Test("音乐播放栏：左侧四键、中间封面与曲目信息、右侧辅助键，保留原生按钮状态", () =>
         {
             var root = FindRoot();
             var path = Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicPlayerBar.xaml");
@@ -77,7 +77,7 @@ internal static class MusicTests
             var document = XDocument.Load(path);
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
             var names = document.Descendants().Select(element => (string?)element.Attribute(x + "Name")).ToHashSet();
-            foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "QueueButton", "VolumeSlider", "SeekSlider", "CoverButton", "TitleButton" })
+            foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "QueueButton", "VolumePanel", "SeekSlider", "CoverButton", "TitleButton" })
                 Assert.True(names.Contains(name), name);
             XElement Named(string name) => document.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
             foreach (var name in new[] { "CoverButton", "TitleButton" })
@@ -93,22 +93,23 @@ internal static class MusicTests
             var grid = Named("BarGrid");
             Assert.True(new[] { "Auto", "Auto", "*", "Auto" }.SequenceEqual(grid.Elements()
                 .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions").Elements()
-                .Select(element => (string)element.Attribute("Width")!)), "原布局列宽被改变");
+                .Select(element => (string)element.Attribute("Width")!)), "曲目信息需要占用剩余宽度");
             Assert.True(new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton" }.SequenceEqual(Named("Transport")
-                .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "主播放按钮顺序被改变");
+                .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "四键顺序改变");
             Assert.True(new[] { "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" }.SequenceEqual(Named("Extras")
                 .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "辅助按钮顺序被改变");
             Assert.Equal("{StaticResource MusicButtonStyle}", (string?)Named("PauseButton").Attribute("Style"));
             Assert.Equal("ToggleButton", Named("ShuffleButton").Name.LocalName);
             Assert.Equal("{x:Bind ViewModel.Shuffle, Mode=OneWay}", (string?)Named("ShuffleButton").Attribute("IsChecked"));
-            Assert.False(document.Descendants().Any(element => element.Name.LocalName == "CommandBar"), "本批不应重排命令位置");
             Assert.Equal("42", (string?)Named("CoverFrame").Attribute("Width"));
             Assert.Equal("{StaticResource EgSmallArtworkCornerRadius}", (string?)Named("CoverFrame").Attribute("CornerRadius"));
+            Assert.Equal("1", (string?)Named("CoverButton").Attribute("Grid.Column"));
             Assert.Equal("2", (string?)Named("TrackInfo").Attribute("Grid.Column"));
+            Assert.True(Named("Transport").Attribute("Grid.Column") is null);
             Assert.Equal("360", (string?)Named("TrackInfo").Attribute("MaxWidth"));
             Assert.Equal("360", (string?)Named("SeekSlider").Attribute("MaxWidth"));
             Assert.Equal("Left", (string?)Named("SeekSlider").Attribute("HorizontalAlignment"));
-            foreach (var name in new[] { "ShuffleButton", "RepeatButton", "FavoriteButton" })
+            foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton" })
                 Assert.Equal("PathIcon", Named(name).Elements().Single().Name.LocalName);
             var musicPage = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml"));
             Assert.False(musicPage.Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐页不再重复一行眉标");
@@ -117,6 +118,34 @@ internal static class MusicTests
             Assert.Equal("Grid", title.Parent!.Parent!.Name.LocalName);
             var code = File.ReadAllText(Path.ChangeExtension(path, ".xaml.cs"));
             Assert.False(code.Contains("ShuffleButton.Opacity", StringComparison.Ordinal), "随机应使用原生选中状态");
+        });
+        Test("音乐音量：播放栏与整页共用一行静音、原生音量条和百分比", () =>
+        {
+            var views = Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views");
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            foreach (var file in new[] { "MusicPlayerBar.xaml", "MusicPlayerPage.xaml" })
+            {
+                var view = XDocument.Load(Path.Combine(views, file));
+                var button = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeButton");
+                Assert.True(button.Descendants().Any(element => element.Name.LocalName == "MusicVolumePanel"));
+                Assert.Equal("OnVolumeWheel", (string?)button.Attribute("PointerWheelChanged"));
+                Assert.True(button.Elements().Any(element => element.Name.LocalName == "PathIcon"));
+            }
+            var volume = XDocument.Load(Path.Combine(views, "MusicVolumePanel.xaml"));
+            XElement Named(string name) => volume.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            Assert.Equal("OnMute", (string?)Named("MuteButton").Attribute("Click"));
+            Assert.Equal("Slider", Named("VolumeSlider").Name.LocalName);
+            Assert.Equal("1", (string?)Named("VolumeSlider").Attribute("Grid.Column"));
+            Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}", (string?)Named("VolumeSlider").Attribute("Maximum"));
+            Assert.Equal("2", (string?)Named("VolumeReadout").Attribute("Grid.Column"));
+            Assert.Equal("{x:Bind ViewModel.VolumePercent, Mode=OneWay}", (string?)Named("VolumeReadout").Attribute("Text"));
+        });
+        Test("音乐布局检查：单独选择且拒绝与真实起播混用", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "MUSIC-LAYOUT", "--screen=-2"];
+            Infrastructure.StartupArgs.ValidateShellProbe(args);
+            Assert.True(Infrastructure.StartupArgs.ShellProbeSectionFilter(args)!.SetEquals(["music-layout"]));
+            Assert.Throws<ArgumentException>(() => Infrastructure.StartupArgs.ValidateShellProbe([.. args, "--play"]));
         });
         Test("音乐界面：分区决定曲目表与封面墙，读数与第二行各有说法", () =>
         {
@@ -158,6 +187,10 @@ internal static class MusicTests
                 .Where(key => key is not null).ToHashSet();
             Assert.True(keys.Contains("MusicTrackTemplate"), "缺少曲目表模板");
             Assert.True(keys.Contains("MusicTileTemplate"), "缺少封面墙模板");
+            Assert.Equal(2, document.Descendants().Count(element => (string?)element.Attribute("SizeChanged") == "OnTrackColumnsSizeChanged"));
+            var row = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "MusicTrackTemplate");
+            Assert.True(row.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "CompactCredits"));
+            Assert.True(row.Descendants().Any(element => (string?)element.Attribute("Text") == "{x:Bind Item.Album, Mode=OneWay}"));
             Assert.True(document.Descendants().Any(element => element.Name.LocalName == "UniformGridLayout"),
                 "封面墙没有换行网格");
             Assert.False(document.Descendants().Any(element => element.Name.LocalName == "RadioButton"),
@@ -179,10 +212,6 @@ internal static class MusicTests
                 Assert.True(names.Contains(name), name);
 
             var bar = XDocument.Load(Path.Combine(Path.GetDirectoryName(pagePath)!, "MusicPlayerBar.xaml"));
-            Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}",
-                (string?)page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeSlider").Attribute("Maximum"));
-            Assert.Equal("{x:Bind ViewModel.VolumeMaximum, Mode=OneWay}",
-                (string?)bar.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeSlider").Attribute("Maximum"));
             foreach (var view in new[] { page, bar })
             {
                 var seek = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "SeekSlider");
@@ -192,6 +221,13 @@ internal static class MusicTests
             }
             var cover = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "CoverFrame");
             Assert.Equal("{StaticResource EgLargeArtworkCornerRadius}", (string?)cover.Attribute("CornerRadius"));
+            var column = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "NowPlaying");
+            foreach (var name in new[] { "CoverFrame", "SeekSlider", "TransportRow", "VolumeButton", "RepeatMenuItem" })
+                Assert.True(column.Descendants().Any(element => (string?)element.Attribute(x + "Name") == name), name + " 应在左栏");
+            Assert.False(column.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "QueueButton"));
+            Assert.True(column.Descendants().Any(element => (string?)element.Attribute("Text") == "{x:Bind ViewModel.FormatLabel, Mode=OneWay}"));
+            Assert.False(page.Descendants().Any(element => (string?)element.Attribute(x + "Key") == "MusicPageLyricsFadeBrush"),
+                "歌词区不应单独叠加会露出矩形边缘的渐隐层");
 
             var userControl = page.Root!;
             Assert.Equal("Dark", (string?)userControl.Attribute("RequestedTheme"));

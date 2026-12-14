@@ -142,6 +142,30 @@ internal static class PlexLibraryViewTests
             Assert.Equal((3, "B"), jump!.Value);
             Assert.True(f.Get<bool>("NoticeOpen"));
         }));
+        Test("Plex 实际VM：分桶失败保留位置，跨窗重试成功清除本次跳转错误", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            await (Task)shell.Invoke(f.Vm, "LoadWindowAtAsync", 40)!;
+            var start = f.Get<int>("WindowStart");
+            Assert.True(start > 3);
+            f.Transport.Fail = true;
+            Assert.Null(await f.Jump());
+            Assert.Equal(start, f.Get<int>("WindowStart"));
+            Assert.True(f.Get<bool>("NoticeOpen"));
+            f.Transport.Fail = false;
+            Assert.Equal((3, "B"), (await f.Jump())!.Value);
+            Assert.False(f.Get<bool>("NoticeOpen"));
+        }));
+        Test("Plex 实际VM：分桶后列表缩短，跳到已确认的末卡并使用实际首字", () => SingleThread.Run(async () =>
+        {
+            using var f = new Fixture(shell);
+            await f.Load();
+            await (Task)shell.Invoke(f.Vm, "LoadWindowAtAsync", 40)!;
+            f.Transport.Total = 3;
+            Assert.Equal((2, "A"), (await f.Jump())!.Value);
+            Assert.Equal(3, f.Many("Cards").Count);
+        }));
         Test("Plex 实际VM：字母计数落在正确卡片，筛选变化后缓存身份不同", () => SingleThread.Run(async () =>
         {
             using var f = new Fixture(shell);
@@ -240,6 +264,7 @@ internal static class PlexLibraryViewTests
         private object Create() => _shell.CreateLibrary(_session, _images, Settings, Scope, new BrowseSnapshotStore(), _request, "movies", null, LibrarySection.Items);
         public void Reattach() { ((IDisposable)Vm).Dispose(); Vm = Create(); }
         public Task Load() => (Task)_shell.Invoke(Vm, "LoadAsync", true)!;
+        public Task<(int Index, string Letter)?> Jump() => (Task<(int Index, string Letter)?>)_shell.Invoke(Vm, "JumpToAsync", "B")!;
         public Task Select(string field, string value) => (Task)_shell.Invoke(Vm, "SelectPlexFilterAsync", field, value)!;
         public T Get<T>(string name) => _shell.Get<T>(Vm, name);
         public List<object> Many(string name) => ((System.Collections.IEnumerable)Get<object>(name)).Cast<object>().ToList();
@@ -250,6 +275,7 @@ internal static class PlexLibraryViewTests
 
     private sealed class ViewTransport : HttpMessageHandler
     {
+        public int Total { get; set; } = 43;
         public bool Fail { get; set; }
         public bool Empty { get; set; }
         public TaskCompletionSource? Gate { get; set; }
@@ -286,7 +312,7 @@ internal static class PlexLibraryViewTests
                 "/library/sections/1/year" => """{"Directory":[{"key":"2025","title":"2025"}]}""",
                 "/library/sections/1/resolution" => """{"Directory":[{"key":"4k","title":"4K"}]}""",
                 "/library/sections/1/firstCharacter" => """{"Directory":[{"key":"A","title":"A","size":3},{"key":"B","title":"B","size":40}]}""",
-                "/library/sections/1/all" => JsonSerializer.Serialize(new { Metadata = Enumerable.Range(0, 43).Skip(Header("X-Plex-Container-Start")).Take(Header("X-Plex-Container-Size")).Select(index => new { ratingKey = index.ToString(), type = "movie", title = (index < 3 ? "A" : "B") + index, titleSort = (index < 3 ? "A" : "B") + index }), totalSize = 43 }),
+                "/library/sections/1/all" => JsonSerializer.Serialize(new { Metadata = Enumerable.Range(0, Total).Skip(Header("X-Plex-Container-Start")).Take(Header("X-Plex-Container-Size")).Select(index => new { ratingKey = index.ToString(), type = "movie", title = (index < 3 ? "A" : "B") + index, titleSort = (index < 3 ? "A" : "B") + index }), totalSize = Total }),
                 _ => throw new AssertionException("未授权的夹具请求 " + uri.AbsolutePath)
             };
             if (uri.AbsolutePath == "/library/sections/1" && !Empty)

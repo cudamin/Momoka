@@ -14,6 +14,37 @@ internal static class StartupArgsTests
 {
     public static void Register()
     {
+        Test("定向控件探针：复用原分区，保留系统输入用例归属与完整分区行为", () =>
+        {
+            foreach (var parent in new[] { ShellProbeSections.Library, ShellProbeSections.Music })
+            {
+                var controls = parent + "-controls";
+                string[] args = ["--probe-shell", "--probe-section", controls, "--screen=-2"];
+                StartupArgs.ValidateShellProbe(args);
+                var selected = StartupArgs.ShellProbeSectionFilter(args)!;
+                Assert.True(selected.SetEquals([controls]));
+                Assert.False(ShellProbeSections.AllowsPointer(selected));
+                Assert.Equal(controls, ShellProbeSections.CaseSection(selected, parent, requiresPointer: false));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(selected, parent, requiresPointer: true));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(null, parent, requiresPointer: false));
+                Assert.Equal(null, ShellProbeSections.CaseSection(selected, null, requiresPointer: false));
+                var both = new HashSet<string> { parent, controls };
+                Assert.True(ShellProbeSections.AllowsPointer(both));
+                Assert.Equal(parent, ShellProbeSections.CaseSection(both, parent, requiresPointer: false));
+                Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            }
+            Assert.False(ShellProbeSections.AllowsPointer(new HashSet<string> { "library-paging", "music-layout", "shell", "playback" }));
+            Assert.True(ShellProbeSections.AllowsPointer(null));
+            Assert.True(ShellProbeSections.AllowsPointer(new HashSet<string> { "detail-cards" }));
+        });
+        Test("媒体库分页探针：定向运行与完整媒体库可区分，拒绝混入真实播放", () =>
+        {
+            string[] args = ["--probe-shell", "--probe-section", "LIBRARY-PAGING", "--screen=-2"];
+            StartupArgs.ValidateShellProbe(args);
+            Assert.True(StartupArgs.ShellProbeSectionFilter(args)!.SetEquals([ShellProbeSections.LibraryPaging]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--play"]));
+            Assert.Throws<ArgumentException>(() => StartupArgs.ValidateShellProbe([.. args, "--probe-section", "library"]));
+        });
         Test("MoviePilot 资源探针：独立分区保留匿名运行与播放互斥", () =>
         {
             Assert.True(ShellProbeSections.All.Contains(ShellProbeSections.MoviePilotResources));

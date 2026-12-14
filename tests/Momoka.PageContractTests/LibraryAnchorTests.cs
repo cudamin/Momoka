@@ -42,6 +42,82 @@ internal static class LibraryAnchorTests
     private static Momoka.Emby.EmbyImageStore? _images;
     private static Momoka.Emby.EmbySessionScope? _scope;
 
+    internal static void RegisterPaging()
+    {
+        TestHarness.Test("媒体库：卡片墙延迟创建滚动器后恢复位置并可继续翻页", () =>
+        {
+            var page = new LibraryPage();
+            page.UnloadWall();
+            typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, 360d);
+            page.LoadWall();
+            var scroll = new ScrollView { ViewportHeight = 100, ExtentHeight = 500 };
+            page.CardWall.ScrollView = scroll;
+            page.DispatcherQueue.Drain();
+            scroll.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1, page.ViewModel.Next);
+            Assert.Equal(360d, scroll.VerticalOffset);
+            page.UnloadWall();
+            Assert.Equal(0, page.CardWall.Listeners);
+        });
+        TestHarness.Test("媒体库：滚动器出现后立即离页，排队的恢复不得写回旧控件", () =>
+        {
+            var page = new LibraryPage();
+            page.UnloadWall();
+            page.LoadWall();
+            typeof(LibraryPage).GetField("_pendingScroll", Members)!.SetValue(page, 360d);
+            var old = new Microsoft.UI.Xaml.Controls.ScrollView();
+            page.CardWall.ScrollView = old;
+            page.UnloadWall();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(0d, old.VerticalOffset);
+            Assert.Equal(0, page.CardWall.Listeners);
+            var current = new Microsoft.UI.Xaml.Controls.ScrollView();
+            page.CardWall.ScrollView = current;
+            page.LoadWall();
+            Assert.Equal(360d, current.VerticalOffset);
+            page.UnloadWall();
+        });
+        TestHarness.Test("媒体库：换模板解除旧分页订阅，卸载与重入不会丢失或重复翻页", () =>
+        {
+            var page = new LibraryPage();
+            page.UnloadWall();
+            var first = new ScrollView { VerticalOffset = 390, ViewportHeight = 100, ExtentHeight = 500 };
+            page.CardWall.ScrollView = first;
+            page.LoadWall();
+            page.LoadWall();
+            first.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1, page.ViewModel.Next);
+            first.RaiseViewChanged();
+            Assert.Equal(1, page.DispatcherQueue.Pending.Count);
+            page.CardWall.ScrollView = null;
+            first.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1, page.ViewModel.Next);
+            var next = new Microsoft.UI.Xaml.Controls.ScrollView();
+            page.ViewModel.HasPrevious = true;
+            page.CardWall.ScrollView = next;
+            next.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1, page.ViewModel.Previous);
+            page.UnloadWall();
+            page.UnloadWall();
+            next.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            page.CardWall.ScrollView = first;
+            first.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(1, page.ViewModel.Previous);
+            Assert.Equal(1, page.ViewModel.Next);
+            page.LoadWall();
+            first.RaiseViewChanged();
+            page.DispatcherQueue.Drain();
+            Assert.Equal(2, page.ViewModel.Next);
+            page.UnloadWall();
+        });
+    }
+
     private static void EmptyWindow()
     {
         var page = Page("old");

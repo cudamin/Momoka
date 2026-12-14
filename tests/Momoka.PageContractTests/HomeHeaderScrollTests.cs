@@ -144,7 +144,7 @@ internal static class HomeHeaderScrollTests
             Assert.Contains("var (minimise, maximise, close) = _playbackTitleBar || _browseTitleBarHidden", window);
             Assert.Contains("_playbackTitleBar ? [Empty] : CaptionAround(holes, dragRight, height)", window);
             var shell = Source("Views/ShellPage.xaml.cs");
-            Assert.Contains("if (_homeHeaderHidden)", shell);
+            Assert.Contains("if (_homeHeaderHidden || Starting)", shell);
             Assert.Contains("_window.SetTitleBarHoles()", shell);
         });
     }
