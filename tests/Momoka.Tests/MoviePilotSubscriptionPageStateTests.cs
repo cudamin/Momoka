@@ -484,6 +484,30 @@ internal static class MoviePilotSubscriptionPageStateTests
 
     private static void RegisterOverviewState(Assembly shell)
     {
+        Test("MP 订阅详情页宽跨过断点时按序刷新剧照与预告，整窗宽度只更新留白", () =>
+        {
+            using var fixture = new MediaFixture(shell, series: false);
+            fixture.Set("Immersive", false);
+            var changes = new List<string>();
+            ((System.ComponentModel.INotifyPropertyChanged)fixture.Vm).PropertyChanged += (_, e) => changes.Add(e.PropertyName ?? "");
+            foreach (var width in new[] { 1023d, 1024d, 1920d, 709d })
+            {
+                changes.Clear();
+                fixture.Set("PageWidth", width);
+                fixture.Set("PageWidth", width);
+                Assert.True(changes.SequenceEqual(new[]
+                {
+                    "PageWidth", "BackdropHeight", "HeroMinHeight", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth",
+                    "StorePageWidth", "StoreBackdropWidth", "StoreBackdropHeight", "StoreAmbientHeight", "StorePreviewMargin",
+                    "StoreWide", "StoreTailHeight"
+                }), string.Join(", ", changes));
+                Assert.Equal(width >= 1024, (bool)fixture.Get("StoreWide"));
+                Assert.Equal(Math.Min(width, 1860), (double)fixture.Get("StorePageWidth"));
+                changes.Clear();
+                fixture.Set("FullWindowWidth", width + 240);
+                Assert.True(changes.SequenceEqual(new[] { "FullWindowWidth", "BodySheetPadding", "HeaderPadding", "ContentGutterWidth" }));
+            }
+        });
         Test("MP 订阅详情剧情：根据实际截断选择全文提示或展开，切换模式保留展开状态", () =>
         {
             using var fixture = new MediaFixture(shell, series: false);

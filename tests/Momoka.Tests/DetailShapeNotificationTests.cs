@@ -10,6 +10,28 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情页宽与窗口宽分别通知预告边距，整窗宽只通知内容布局，同值不重发", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Movie);
+            Await(f.Load());
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            foreach (var name in new[] { "PageWidth", "WindowWidth", "FullWindowWidth" })
+            {
+                var property = f.Vm.GetType().GetProperty(name)!;
+                foreach (var width in new[] { 1217d, 709d })
+                {
+                    notices.Clear();
+                    property.SetValue(f.Vm, width);
+                    var direct = notices.SkipWhile(value => value != name).ToList();
+                    Assert.Equal(name == "FullWindowWidth" ? 0 : 1, direct.Count(value => value == "StorePreviewMargin"), name);
+                    Assert.True(direct.TakeLast(2).SequenceEqual(new[] { "CornerMaxWidth", "CornerMaxHeight" }), name);
+                    notices.Clear();
+                    property.SetValue(f.Vm, width);
+                    Assert.Equal(0, notices.Count, name);
+                }
+            }
+        });
         Test("详情在首载与切换外观时保持封面、背景和卡片的通知顺序", () =>
         {
             using var f = new Fixture(assembly, root, Shape.Movie);
