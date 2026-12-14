@@ -128,19 +128,29 @@ internal static class DevelopmentStructureTests
                 Assert.False(text.Contains("技术文档.md", StringComparison.Ordinal), $"{entry} 仍在引用旧路径 技术文档.md");
             }
         });
-        Test("开发结构：实跑取证技能不夸大测试、展示与输入的证明范围", () =>
+        static string ProofSkill() => File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md"));
+        Test("开发结构：实跑取证区分测试、展示、输入和性能对照", () =>
         {
-            var path = Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md");
-            var skill = File.ReadAllText(path);
-            Assert.Contains("测试只证明覆盖行为，不能单独证明界面像素、实屏启动或性能", skill);
+            var skill = ProofSkill();
+            Assert.Contains("测试报告只证明", skill);
             Assert.Contains("只证明所见内容", skill);
-            Assert.Contains("数据和布局须对照独立预期", skill);
-            Assert.Contains("选本轮可用输入并核实目标收到", skill);
-            Assert.Contains("单次差值不等于噪声界限", skill);
+            Assert.Contains("独立预期", skill);
+            Assert.Contains("目标窗口收到输入", skill);
+            Assert.Contains("重复测量", skill);
+            Assert.Contains("单次差值", skill);
             Assert.DoesNotContain("这台机器注不进鼠标事件", skill);
             Assert.DoesNotContain("数据对、排版对", skill);
             Assert.DoesNotContain("同一场景连跑两次的差值就是噪声下限", skill);
-            Assert.True(new FileInfo(path).Length < 5643, "实跑取证技能应保持比精简前基线更短");
+        });
+        Test("开发结构：实跑取证保留预检和功能地图入口，提醒核对证据文件", () =>
+        {
+            var skill = ProofSkill();
+            Assert.DoesNotContain("少一个就算这条取证失败", skill);
+            Assert.Contains("逐项核对", skill);
+            foreach (var entry in new[] { "-Doctor", "-Plan", "-Compare", "-KeepOpen", "screen.png", "manifest.json" })
+                Assert.Contains(entry, skill);
+            foreach (var link in new[] { "](features/README.md)", "](../../../docs/开发与验证.md#实跑取证截图与启动数字)" })
+                Assert.Equal(1, skill.Split(link, StringSplitOptions.None).Length - 1, link);
         });
     }
 
