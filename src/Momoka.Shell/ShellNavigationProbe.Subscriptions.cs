@@ -825,7 +825,7 @@ internal sealed partial class ShellNavigationProbe
             Require(movieLabels.SequenceEqual(new[] { "暂停订阅", "重置订阅", "编辑", "搜索", "刷新", "（分隔线）", "取消订阅" }),
                 "电影页「更多」菜单里的项不对：" + string.Join("、", movieLabels));
         }
-        finally { page.Release(); _root.Children.Remove(page); ResizeInspect(1420, 980); }
+        finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
     private async Task MoviePilotSubscriptionIdentityAsync()
@@ -937,12 +937,7 @@ internal sealed partial class ShellNavigationProbe
             Require(query == new AniBtSearchQuery("漫长的旅途", null),
                 "AniBT 按钮没有把订阅标题交给搜索：" + query);
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
+        finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
     private async Task CheckSubscriptionOverviewAsync(MoviePilotSubscriptionPage page, UiSettings ui,

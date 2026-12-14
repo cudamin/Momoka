@@ -43,12 +43,10 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-motion"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-motion");
         // 本例测动效，不扫描机器上的数千字体；给现有缓存放入空目录，字体扫描另有专项探针。
         var evidence = new List<string> { $"系统动画：{HomeMotion.AnimationsEnabled}" };
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         var sections = page.ViewModel.Sections.ToArray();
         _root.Children.Add(page);
@@ -233,14 +231,11 @@ internal sealed partial class ShellNavigationProbe
         const string label = "主页媒体库位置";
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-placement"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-library-placement");
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             await LayoutSettingsAsync(page, "主页");
@@ -286,12 +281,6 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"settings-home-placement-{width}-screen.png");
             }
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
     }
 
     /// <summary>
@@ -309,18 +298,15 @@ internal sealed partial class ShellNavigationProbe
         const string label = "开机自启";
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-startup"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-startup");
 
         // 先把它摆成「机器上开着」：这一行的初值只能来自那台机器的事实，写死一个「关」在这一步就露馅。
         Require(fixture.Startup.Apply(true) && fixture.Startup.IsEnabled, "假启动项没有摆成开着");
 
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             page.SelectedCategory = "关于";
@@ -403,12 +389,6 @@ internal sealed partial class ShellNavigationProbe
                 AssertSettingsSettled(page);
             }
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
     }
 
     /// <summary>
@@ -427,14 +407,11 @@ internal sealed partial class ShellNavigationProbe
             new() { Name = "backup", DisplayName = "Backup & Restore", Href = "configurationpage?name=backup", MenuSection = null, EnableInMainMenu = true }
         ];
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-gate"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-gate");
         // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page))
         {
             BeginSettingsFixtureVisit(page);
             // 直接挂页面也必须开启页面活动期；页面刷新还会重指 CollectionViewSource 的分组源。
@@ -681,11 +658,6 @@ internal sealed partial class ShellNavigationProbe
             await (Task)Call(page, "RefreshServerAdministrationAsync")!;
             Require(page.ViewModel.ServerAdministrationHidden, "退出连接后仍暴露管理入口");
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-        }
     }
 
     /// <summary>
@@ -713,13 +685,10 @@ internal sealed partial class ShellNavigationProbe
         fixture.Capabilities.Sources = [sourceA, sourceB, sourceC];
 
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-multi"));
-        paths.EnsureCreated();
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var paths = CreateProbePaths("settings-multi");
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             await (Task)Call(page, "RefreshServerAdministrationAsync")!;
@@ -881,12 +850,6 @@ internal sealed partial class ShellNavigationProbe
             Require(fnNasUser.Entries.All(entry => entry.Label != "媒体库"),
                 "飞牛非管理员仍列出媒体库管理入口");
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
     }
 
     /// <summary>
@@ -902,8 +865,7 @@ internal sealed partial class ShellNavigationProbe
         var originalAnimations = HomeMotion.PreferenceEnabled;
         HomeMotion.ApplyPreference(false);
         var page = new ServersPage();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(originalAnimations)))
         {
             ResizeInspect(1100, 900);
             page.ViewModel.Attach(fixture.Actions, fixture.SettingsService, fixture.Session);
@@ -1099,13 +1061,6 @@ internal sealed partial class ShellNavigationProbe
                 "空服务器登录入口没有打开该服务器的新账号登录页");
             await SaveRenderAsync(page, "servers-summary-empty-server-render.png");
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(originalAnimations);
-            ResizeInspect(1420, 980);
-        }
     }
 
     /// <summary>
@@ -1142,8 +1097,7 @@ internal sealed partial class ShellNavigationProbe
         };
         await fixture.SelectAsync("jellyfin.invalid", "jf", MediaServerKind.Jellyfin);
 
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "jf-console-nav-" + Guid.NewGuid().ToString("N")));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("jf-console-nav-" + Guid.NewGuid().ToString("N"));
         var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
             .AddSingleton(fixture.Session)
             .AddSingleton(fixture.Launcher)
@@ -1151,8 +1105,7 @@ internal sealed partial class ShellNavigationProbe
             .BuildServiceProvider();
 
         var page = new DashboardPage();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             page.Attach(new DashboardRequest(services, "dashboard/libraries", LoadContent: false));
             await UntilAsync(() => page.IsReady);
@@ -1164,12 +1117,6 @@ internal sealed partial class ShellNavigationProbe
                 && page.FindName("CompactNavPicker") is null,
                 "Jellyfin 控制台仍画着自己那条内层左栏");
             await SaveRenderAsync(page, "settings-console-jellyfin-route-render.png");
-        }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
         }
     }
 
@@ -1369,12 +1316,9 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"video-settings-{width}"));
-        paths.EnsureCreated();
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
-        _root.Children.Add(page);
-        try
+        var paths = CreateProbePaths($"video-settings-{width}");
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             ResizeInspect(width, 900);
@@ -1382,12 +1326,6 @@ internal sealed partial class ShellNavigationProbe
             else if (anime4KOnly) await SettingsAnime4KAsync(page, fixture, width);
             else if (customConfigOnly) await SettingsCustomConfigAsync(page, fixture, width);
             else await SettingsVideoDependenciesAsync(page, fixture, width);
-        }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
         }
     }
 
@@ -1769,12 +1707,10 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-mp-anibt"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-mp-anibt");
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.AniBtEnabled = true;
-        var page = new SettingsPage();
-        AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();
         _root.Children.Add(page);
         try

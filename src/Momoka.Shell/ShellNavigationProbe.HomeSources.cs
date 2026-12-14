@@ -69,8 +69,7 @@ internal sealed partial class ShellNavigationProbe
         Require(!other.IsAvailable && current.IsAvailable, "单来源模式没有撤销其它在线账号");
         fixture.Capabilities.Sources = [new(current, MediaServerKind.Emby, true)];
 
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "home-sources"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("home-sources");
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var settings = new SettingsPage();

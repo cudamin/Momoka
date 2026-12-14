@@ -67,8 +67,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => changed.ViewModel.HeroImage is not null && changed.IsReady);
             await LayoutAsync(changed);
             Require(!ReferenceEquals(first, changed.ViewModel.HeroImage), "图片标签变更仍沿用旧背景");
-            var settingsPaths = new AppPaths(Path.Combine(_options.Paths.Root, "hero-cache-settings"));
-            settingsPaths.EnsureCreated();
+            var settingsPaths = CreateProbePaths("hero-cache-settings");
             using var moviePilot = new MoviePilotClient(new RejectNetwork());
             var settingsPage = CreateMotionSettingsPage(fixture, moviePilot, settingsPaths);
             try

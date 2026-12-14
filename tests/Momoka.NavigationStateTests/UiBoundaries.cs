@@ -40,7 +40,7 @@ namespace Microsoft.UI.Xaml.Controls
     }
     public sealed record EntryBoundary(Page Page, object Request);    // This models only the Frame's synchronous page hand-off and two history stacks.
     // It does not assert native Frame caching, rendering, input or event ordering.
-    public sealed class Frame
+    public sealed class Frame : FrameworkElement
     {
         private EntryBoundary? _current;
         public Page? Content => _current?.Page;
@@ -128,15 +128,17 @@ namespace Momoka.Shell.Views
 
     internal sealed partial class ShellNavigationProbe
     {
-        private sealed class Root { internal List<Frame> Children { get; } = []; }
+        private sealed class Root { internal List<FrameworkElement> Children { get; } = []; }
         private readonly Root _root = new();
-        internal IReadOnlyList<Frame> Frames => _root.Children;
+        internal IReadOnlyList<FrameworkElement> Children => _root.Children;
         private sealed record Options(Momoka.Infrastructure.AppPaths Paths);
         private readonly Options _options = new(new(Path.Combine(AppContext.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N"))));
         internal string Reports => _options.Paths.LogDirectory;
         internal List<(int Width, int Height, int Frames)> Sizes { get; } = [];
-        private void ResizeInspect(int width, int height) => Sizes.Add((width, height, Frames.Count));
+        private void ResizeInspect(int width, int height) => Sizes.Add((width, height, Children.Count));
 
+        internal IDisposable Mount(DetailPage page, bool restore, Action? afterRemove = null) => MountProbePage(page, restore, afterRemove);
+        internal Momoka.Infrastructure.AppPaths Paths(string folder) => CreateProbePaths(folder);
         internal Frame Start() => AddProbeFrame();
         internal void Finish(Frame frame, string name, List<string> readings) => FinishDetailProbe(frame, name, readings);
         internal Task CheckAsync(Func<Frame, Task> check, bool restore = false) => WithProbeFrameAsync(check, restore);

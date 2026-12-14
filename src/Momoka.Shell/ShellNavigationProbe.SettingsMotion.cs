@@ -27,13 +27,11 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Playback.AudioFormatRules = [new("Atmos", TitlePreference.Prefer), new("FLAC", TitlePreference.Prefer)];
         fixture.Settings.Playback.VideoFileRules = [new("REMUX", TitlePreference.Prefer), new("HDR", TitlePreference.Prefer)];
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"priority-settings-{width}"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths($"priority-settings-{width}");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var preference = HomeMotion.PreferenceEnabled;
         HomeMotion.ApplyPreference(true);
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference)))
         {
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
@@ -127,13 +125,6 @@ internal sealed partial class ShellNavigationProbe
                 };
             }
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(preference);
-            ResizeInspect(1420, 980);
-        }
     }
 
     /// <summary>真实开关、关联行与卡片补位，覆盖无损／格式／自定义配置、快速切换与偏好保留。</summary>
@@ -156,13 +147,11 @@ internal sealed partial class ShellNavigationProbe
         ui.CarouselCount = 9;
         ui.CarouselSeconds = 11;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"conditional-settings-{width}"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths($"conditional-settings-{width}");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var preference = HomeMotion.PreferenceEnabled;
         HomeMotion.ApplyPreference(true);
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference)))
         {
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
@@ -298,13 +287,6 @@ internal sealed partial class ShellNavigationProbe
                         "恢复的轮播数字框未显示保存值：" + number.Label);
             }
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            HomeMotion.ApplyPreference(preference);
-            ResizeInspect(1420, 980);
-        }
 
         bool HasRow(string label) => Descendants(page).OfType<TextBlock>().Any(text => text.Text == label);
         static void Toggle(ToggleSwitch control) =>
@@ -312,9 +294,15 @@ internal sealed partial class ShellNavigationProbe
     }
     private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
     {
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
+        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
+        return page;
+    }
+
+    private static SettingsPage CreateProbeSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    {
         var page = new SettingsPage();
         AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
-        page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
         return page;
     }
 

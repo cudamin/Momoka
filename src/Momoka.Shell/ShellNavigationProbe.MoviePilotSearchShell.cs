@@ -273,8 +273,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-moviepilot-sites"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-moviepilot-sites");
         var page = new SettingsPage();
         page.ViewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,
             fixture.Launcher, fixture.Startup, new AudioDeviceCatalogue(() => null), () => Task.CompletedTask,

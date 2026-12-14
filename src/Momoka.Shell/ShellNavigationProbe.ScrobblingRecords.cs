@@ -130,8 +130,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         fixture.Settings.MoviePilot.Enabled = false;
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-scrobbling"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-scrobbling");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         _root.Children.Add(page);
         try

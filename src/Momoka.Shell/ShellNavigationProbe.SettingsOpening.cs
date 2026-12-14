@@ -29,8 +29,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Capabilities.InterfaceFlavor = ServerInterfaceFlavor.Generic;
         fixture.Capabilities.Sources = fixture.Session.Sources.Select(scope =>
             new ServerSettingsSource(scope, MediaServerKind.Emby, true)).ToArray();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-opening"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-opening");
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         using var moviePilot = new MoviePilotClient(new RejectNetwork());

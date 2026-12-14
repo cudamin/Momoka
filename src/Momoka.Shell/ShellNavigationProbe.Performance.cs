@@ -343,8 +343,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceDiagnosticsAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("diagnostics-performance");
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("性能探针禁止播放后端"),
             new PlaybackPlanner(fixture.Settings, new ShaderGroupResolver(fixture.Settings.Shaders),
@@ -352,8 +351,7 @@ internal sealed partial class ShellNavigationProbe
         var queue = new PerformanceDispatcher(_root.DispatcherQueue);
         var sink = new RingBufferLogSink(80);
         var page = new DiagnosticsPage();
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             AttachDiagnostics(page.ViewModel);
             await page.ViewModel.ReloadAsync();
@@ -400,12 +398,6 @@ internal sealed partial class ShellNavigationProbe
                 realPlayback = false
             });
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
         void AttachDiagnostics(DiagnosticsViewModel vm) => vm.Attach(fixture.Actions, fixture.SettingsService,
             fixture.Session, fixture.Capabilities, playback, paths, queue, new DiagnosticsProbeClipboard(), fixture.Launcher, sink);
     }
@@ -413,8 +405,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceCoverAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "cover-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("cover-performance");
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
             () => throw new InvalidOperationException("封面性能探针禁止播放后端"),
@@ -514,8 +505,7 @@ internal sealed partial class ShellNavigationProbe
     private async Task PerformanceSettingsAsync()
     {
         using var fixture = CreateFixture();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-save-performance"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-save-performance");
         var settings = new AppSettings();
         var store = new SettingsStore(paths, PassthroughSecretProtector.Instance);
         using var service = new SettingsService(store, settings);

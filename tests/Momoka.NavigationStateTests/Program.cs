@@ -141,8 +141,40 @@ internal static class Program
 
     private static void RegisterProbeFrames()
     {
+        Test("探针按夹具建立独立目录，重复进入保留读数并上报路径冲突", () =>
+        {
+            var probe = new ShellNavigationProbe();
+            var paths = probe.Paths("settings");
+            Assert.Equal(Path.Combine(Path.GetDirectoryName(probe.Reports)!, "settings"), paths.Root);
+            Assert.True(new[] { paths.ImageCacheDirectory, paths.ShaderCacheDirectory, paths.LogDirectory, paths.ScreenshotDirectory }.All(Directory.Exists));
+            File.WriteAllText(Path.Combine(paths.Root, "used"), "匿名读数");
+            Assert.Equal("匿名读数", File.ReadAllText(Path.Combine(probe.Paths("settings").Root, "used")));
+            Assert.Throws<IOException>(() => probe.Paths(Path.Combine("settings", "used")));
+        });
         foreach (var fail in new[] { false, true })
         {
+            Test("独立探针释放后卸载，恢复偏好后才复位窗口/" + (fail ? "异常" : "正常"), () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var error = new InvalidOperationException("匿名页面检查失败");
+                var page = new DetailPage();
+                page.Releasing = () => Assert.True(probe.Children.Single() == page && probe.Sizes.Count == 0);
+                using (probe.Mount(page, false)) Assert.Equal(0, page.Releases);
+                Assert.True(page.Releases == 1 && probe.Children.Count == 0 && probe.Sizes.Count == 0);
+                var restored = 0;
+                try
+                {
+                    using var visit = probe.Mount(page, true, () =>
+                    {
+                        Assert.True(page.Releases == 2 && probe.Children.Count == 0 && probe.Sizes.Count == 0);
+                        restored++;
+                    });
+                    Assert.True(probe.Children.Single() == page && page.Releases == 1);
+                    if (fail) throw error;
+                }
+                catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
+                Assert.True(restored == 1 && probe.Sizes.Single() == (1420, 980, 0));
+            });
             Test("详情探针在原框换到特别篇后先释放当前页再卸载/" + (fail ? "异常" : "正常"), () =>
             {
                 using var fixture = new Fixture();
@@ -158,7 +190,7 @@ internal static class Program
                         var pending = probe.DetailAsync(frame, fixture, item);
                         var page = (DetailPage)frame.Content!;
                         pages.Add(page);
-                        page.Releasing = () => Assert.True(probe.Frames.Single() == frame);
+                        page.Releasing = () => Assert.True(probe.Children.Single() == frame);
                         Assert.Equal(new DetailRequest { Services = fixture, Item = item }, page.NavigationRequest);
                         Assert.False(pending.IsCompleted);
                         page.IsReady = true;
@@ -171,7 +203,7 @@ internal static class Program
                 catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
                 Assert.Equal(2, pages.Count);
                 Assert.True(pages.All(p => p.Releases == 1));
-                Assert.Equal(0, probe.Frames.Count);
+                Assert.Equal(0, probe.Children.Count);
                 Assert.True(fail ? probe.Sizes.Single() == (1420, 980, 0) : probe.Sizes.Count == 0);
             });
             Test("详情探针写读数后释放当前页面并恢复外框/" + (fail ? "目录缺失" : "正常"), () =>
@@ -186,7 +218,7 @@ internal static class Program
                 if (!fail) Directory.CreateDirectory(probe.Reports);
                 page.Releasing = () =>
                 {
-                    Assert.True(probe.Frames.Single() == frame && probe.Sizes.Count == 0);
+                    Assert.True(probe.Children.Single() == frame && probe.Sizes.Count == 0);
                     if (!fail) Assert.True(File.ReadAllLines(path).SequenceEqual(rows));
                 };
                 if (fail) Assert.Throws<DirectoryNotFoundException>(() => probe.Finish(frame, name, rows));

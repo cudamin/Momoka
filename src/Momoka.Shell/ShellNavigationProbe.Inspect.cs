@@ -226,8 +226,7 @@ internal sealed partial class ShellNavigationProbe
             fixture.Settings.Mpv.ScreenshotFormat = "webp";
             fixture.Settings.Mpv.ScreenshotWebpLossless = false;
             fixture.Settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
-            var paths = new AppPaths(Path.Combine(_options.Paths.Root, "inspect-settings-motion"));
-            paths.EnsureCreated();
+            var paths = CreateProbePaths("inspect-settings-motion");
             var page = CreateMotionSettingsPage(fixture, settingsMoviePilot, paths);
             frame.Content = page;
             BeginSettingsFixtureVisit(page);

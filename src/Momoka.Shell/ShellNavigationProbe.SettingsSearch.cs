@@ -26,8 +26,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Mpv.ScreenshotFormat = "webp";
         fixture.Settings.Mpv.ScreenshotWebpLossless = false;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-search-layout"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("settings-search-layout");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
         var theme = ThemeHost.Current.Id;
         var preference = HomeMotion.PreferenceEnabled;

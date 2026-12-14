@@ -77,8 +77,7 @@ internal sealed partial class ShellNavigationProbe
         Field(shell, "_window", _window);
         _root.Children.Add(shell);
         var page = new SettingsPage();
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "sidebar-settings"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("sidebar-settings");
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         AttachProbeSettings(page.ViewModel, fixture, moviePilot, paths);
         await page.ViewModel.ReloadAsync();

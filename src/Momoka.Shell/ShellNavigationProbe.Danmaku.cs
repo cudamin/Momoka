@@ -16,11 +16,9 @@ internal sealed partial class ShellNavigationProbe
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"danmaku-settings-{width}"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths($"danmaku-settings-{width}");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        _root.Children.Add(page);
-        try
+        using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             await page.ViewModel.ReloadAsync();
@@ -280,12 +278,6 @@ internal sealed partial class ShellNavigationProbe
                     bounds.Width * scale, bounds.Height * scale));
             }
         }
-        finally
-        {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
-        }
 
         async Task WaitForClientWidthAsync()
         {
@@ -303,8 +295,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.Danmaku.Source = DanmakuSourceMode.Both;
         fixture.Settings.Danmaku.DanmuApiBaseUrl = "http://127.0.0.1:9321";
         fixture.Settings.Danmaku.AutoMatch = false;
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, $"danmaku-panel-{width}"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths($"danmaku-panel-{width}");
         using var transport = new DanmakuPanelSearchTransport();
         using var client = new DandanPlayClient(fixture.Settings, Path.Combine(paths.Root, "cache"), transport,
             credentials: new DanmakuProbeCredentials("offline-panel-app", "offline-panel-secret"));

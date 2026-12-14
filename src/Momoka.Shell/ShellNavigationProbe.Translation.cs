@@ -17,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         using var mpClient = new MoviePilotClient(new RejectNetwork());
         using var updates = new UpdateClient(new RejectNetwork());
-        var paths = new AppPaths(Path.Combine(_options.Paths.Root, "translation-settings"));
-        paths.EnsureCreated();
+        var paths = CreateProbePaths("translation-settings");
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         var protector = new TranslationProbeProtector();

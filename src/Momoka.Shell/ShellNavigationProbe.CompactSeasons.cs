@@ -144,7 +144,7 @@ internal sealed partial class ShellNavigationProbe
             Require(vm.Episodes[0].ArtworkVisibility == Visibility.Visible, "刷新成功后图片没有恢复");
             Require(server.Writes.Count == 0, "查看或筛选季列表触发了写入");
         }
-        finally { page.Release(); _root.Children.Remove(page); ResizeInspect(1420, 980); }
+        finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
     private static void ValidateCompactEpisode(FrameworkElement element)

@@ -447,6 +447,35 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
+    private AppPaths CreateProbePaths(string folder)
+    {
+        var paths = new AppPaths(Path.Combine(_options.Paths.Root, folder));
+        paths.EnsureCreated();
+        return paths;
+    }
+
+    private sealed class ProbePageScope(Action release) : IDisposable
+    {
+        public void Dispose() => release();
+    }
+
+    private IDisposable MountProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
+        where T : Page, IShellContent
+    {
+        _root.Children.Add(page);
+        return new ProbePageScope(() => RemoveProbePage(page, restoreWindow, afterRemove));
+    }
+
+    // 部分订阅页在挂载后、try 之前 Attach，只共用原 finally 中的清理。
+    private void RemoveProbePage<T>(T page, bool restoreWindow = false, Action? afterRemove = null)
+        where T : Page, IShellContent
+    {
+        page.Release();
+        _root.Children.Remove(page);
+        afterRemove?.Invoke();
+        if (restoreWindow) ResizeInspect(1420, 980);
+    }
+
     private void FinishDetailProbe(Frame frame, string report, List<string> readings)
     {
         try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, report), readings); }

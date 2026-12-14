@@ -264,7 +264,7 @@ internal sealed partial class ShellNavigationProbe
                 "默认站点确认后应省略具体站点编号并保留本机默认模式");
             Require(server.Writes.Count == 0, "集搜索触发订阅或下载");
         }
-        finally { page.Release(); _root.Children.Remove(page); ResizeInspect(1420, 980); }
+        finally { RemoveProbePage(page, restoreWindow: true); }
     }
 
     private async Task MoviePilotSeasonSelectionAsync()
