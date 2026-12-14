@@ -239,6 +239,9 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("MoviePilot 关闭后收起菜单且保留普通菜单", MoviePilotMenusAsync);
             await CaseAsync("MoviePilot 能力到达时更多菜单原地补齐", MoviePilotMenuFillAsync);
             await CaseAsync("MoviePilot 媒体管理四档、智能整理确认与条目菜单无品牌图标", MoviePilotMediaManagementAsync, 90, section: ShellProbeSections.MoviePilot);
+            await CaseAsync("MoviePilot 媒体管理逐条回执与待核对提示", MoviePilotReceiptsAsync, 90,
+                _options.ProbeSections?.Contains(ShellProbeSections.MicroMotion) == true
+                    ? ShellProbeSections.MicroMotion : ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 剧卡片默认全选、缩小范围与逐项结果", MoviePilotMediaCardsAsync, 120, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 删库文件后主页原地摘卡、保持滚动且重读不回来", MoviePilotDeleteRefreshAsync, 60, section: ShellProbeSections.MoviePilot);
             await CaseAsync("MoviePilot 第五集删除切到第四集、唯一集回主页与多版本选择", MoviePilotEpisodeDeleteAcceptanceAsync, 90, section: ShellProbeSections.MoviePilot);
