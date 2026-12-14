@@ -24,15 +24,7 @@ internal sealed partial class ShellNavigationProbe
         LibraryPage? page = null;
         try
         {
-            var movies = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线 Jellyfin 电影",
-                ParentId = "jf-movies",
-                CollectionType = "movies"
-            };
-            frame.Navigate(typeof(LibraryPage), movies);
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("离线 Jellyfin 电影", "jf-movies", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsJellyfin, "探针没有落在 Jellyfin 库上");
 
@@ -102,15 +94,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveReturnFrameAsync(page, "jellyfin-library-suggestions.png");
 
             page.Release();
-            var shows = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线 Jellyfin 剧集",
-                ParentId = "jf-shows",
-                CollectionType = "tvshows"
-            };
-            frame.Navigate(typeof(LibraryPage), shows);
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("离线 Jellyfin 剧集", "jf-shows", "tvshows"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(TabLabels(page) == "节目,建议,即将播出,类型,制片发行商,剧集",
                 $"Jellyfin 剧集库标签与网页端不同：{TabLabels(page)}");
@@ -156,13 +140,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 return Task.FromResult(JellyfinResponse(request, poster));
             };
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "混合内容",
-                ParentId = "jf-mixed"
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("混合内容", "jf-mixed"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsJellyfinListPage && !page.ViewModel.IsSectionLibrary
                 && !page.ViewModel.IsFolderDrillDown, "Jellyfin 混合内容根没有按 list 页处理");
@@ -240,8 +218,7 @@ internal sealed partial class ShellNavigationProbe
 
             // 主页「接下来看」那一排点进去的页：网页端 list.html?type=nextup。Jellyfin 上直接问
             // Shows/NextUp（分页并要总数），逐集列下一集；排序、筛选、随机播放与字母条照 list.js 收起。
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.NextUp));
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, LibraryRequest.ForRow(fixture.Services, HomeLayout.HomeRowTarget.NextUp));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.Cards.Count == 1 && page.ViewModel.Cards[0].Item.Type == EmbyItemType.Episode
                 && page.ViewModel.Cards[0].Item.Id == "next",
@@ -275,14 +252,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 return Task.FromResult(JellyfinResponse(request, poster));
             };
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "文件夹",
-                ParentId = "jf-folder",
-                ParentType = EmbyItemType.Folder
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryFolder("文件夹", "jf-folder"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsJellyfinListPage && page.ViewModel.IsFolderDrillDown,
                 "Jellyfin 文件夹页没有走 list 组件");
@@ -340,14 +310,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 return Task.FromResult(JellyfinResponse(request, poster));
             };
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线 Jellyfin 筛选",
-                ParentId = "jf-alpha",
-                CollectionType = "movies"
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("离线 Jellyfin 筛选", "jf-alpha", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             await LayoutAtClientSizeAsync(page, 1100, 1000);
             var alphaView = page.ViewModel;

@@ -29,15 +29,7 @@ internal sealed partial class ShellNavigationProbe
         var frame = AddProbeFrame();
         try
         {
-            var request = new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "飞牛电影",
-                ParentId = "fn-library",
-                CollectionType = "movies"
-            };
-            frame.Navigate(typeof(LibraryPage), request);
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, fixture.LibraryRoot("飞牛电影", "fn-library", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsFnNas, "探针没有落进飞牛媒体库页");
             Require(page.ViewModel.Cards.Count == 1, "飞牛媒体库首屏未载入");

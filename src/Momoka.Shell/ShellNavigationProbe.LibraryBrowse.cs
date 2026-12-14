@@ -17,6 +17,13 @@ internal sealed partial class ShellNavigationProbe
     private const string FolderSortLabels =
         "上次添加内容日期,专辑,专辑艺人,作曲家,分辨率,加入日期,发行日期,媒体容器,家长评分,导演,帧率,年份,影评人评分,播放日期,播放时长,播放次数,文件名,文件尺寸,标题,比特率,社区评分,编号,艺人,视频编解码器,随机";
 
+    // 先把新页交回调用方，再等待加载。等待超时时 finally 也要释放刚导航到的页面。
+    private static LibraryPage NavigateLibrary(Frame frame, LibraryRequest request)
+    {
+        frame.Navigate(typeof(LibraryPage), request);
+        return (LibraryPage)frame.Content;
+    }
+
     private async Task LibraryBrowseAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
@@ -105,10 +112,9 @@ internal sealed partial class ShellNavigationProbe
             foreach (var collection in new[] { "movies", "mixed", "tvshows" })
             {
                 var libraryId = "library-" + collection;
-                var request = new LibraryRequest { Services = fixture.Services, Title = "离线媒体库", ParentId = libraryId, CollectionType = collection };
+                var request = fixture.LibraryRoot("离线媒体库", libraryId, collection);
                 page?.Release();
-                frame.Navigate(typeof(LibraryPage), request);
-                page = (LibraryPage)frame.Content;
+                page = NavigateLibrary(frame, request);
                 await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
                 Require(page.ViewModel.Cards.Count == 1, "媒体库首屏未载入");
                 Require(page.ProbeActionInvokeGuard(), "动作按钮后的同卡调用没有被吞掉，点更多会顺带打开条目");
@@ -894,14 +900,7 @@ internal sealed partial class ShellNavigationProbe
                 return Task.FromResult(FakeTransport.Standard(request));
             };
             page?.Release();
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线文件夹",
-                ParentId = "folder-drill",
-                ParentType = EmbyItemType.Folder
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryFolder("离线文件夹", "folder-drill"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             Require(page.ViewModel.IsFolderDrillDown, "父类型 Folder 的页面没有按文件夹下钻页处理");
             Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Collapsed,
@@ -1011,14 +1010,7 @@ internal sealed partial class ShellNavigationProbe
                     TotalRecordCount = total
                 }));
             };
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "离线中文库",
-                ParentId = "library-alpha",
-                CollectionType = "movies"
-            });
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, fixture.LibraryRoot("离线中文库", "library-alpha", "movies"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
             var alphaViewModel = page.ViewModel;
             var nameEntry = alphaViewModel.SortEntries().Single(entry => entry.Option.Value == EmbySortBy.Name);

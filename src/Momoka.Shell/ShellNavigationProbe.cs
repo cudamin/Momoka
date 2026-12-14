@@ -898,6 +898,17 @@ internal sealed partial class ShellNavigationProbe
             }
         }
 
+        public LibraryRequest LibraryRoot(string title, string id, string? collectionType = null) => new()
+        {
+            Services = Services,
+            Title = title,
+            ParentId = id,
+            CollectionType = collectionType
+        };
+
+        public LibraryRequest LibraryFolder(string title, string id) =>
+            LibraryRoot(title, id) with { ParentType = EmbyItemType.Folder };
+
         public LibraryViewModel Library(string term = "first")
         {
             var vm = new LibraryViewModel();

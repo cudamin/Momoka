@@ -16,6 +16,30 @@ internal static class ShellProbeServicesTests
     internal static void Register(Assembly shell, string root)
     {
         var fixtureType = shell.GetType("Momoka.Shell.ShellNavigationProbe+Fixture", throwOnError: true)!;
+        Test("库根和文件夹只使用本夹具的服务，重入不继承上次滚动位置或来源", () =>
+        {
+            var runtime = ShellRuntime.Current;
+            using var fixture = new Fixture(fixtureType, root);
+            var movies = runtime.Invoke(fixture.Instance, "LibraryRoot", "电影", "movies-id", "movies")!;
+            var mixed = runtime.Invoke(fixture.Instance, "LibraryRoot", "混合库", "mixed-id")!;
+            var folder = runtime.Invoke(fixture.Instance, "LibraryFolder", "目录", "folder-id")!;
+            foreach (var request in new[] { movies, mixed, folder })
+            {
+                Assert.True(ReferenceEquals(fixture.Services, runtime.Get<IServiceProvider>(request, "Services")));
+                Assert.Null(runtime.Get<object?>(request, "Source"));
+            }
+            Assert.Equal("电影", runtime.Get<string>(movies, "Title"));
+            Assert.Equal("movies", runtime.Get<string>(movies, "CollectionType"));
+            Assert.Null(runtime.Get<string?>(movies, "ParentType"));
+            Assert.Null(runtime.Get<string?>(mixed, "CollectionType"));
+            Assert.Null(runtime.Get<string?>(mixed, "ParentType"));
+            Assert.Null(runtime.Get<string?>(folder, "CollectionType"));
+            Assert.Equal(EmbyItemType.Folder, runtime.Get<string>(folder, "ParentType"));
+            Assert.Equal("folder-id", runtime.Get<string>(folder, "ParentId"));
+            runtime.Set(folder, "ScrollOffset", 125d);
+            var again = runtime.Invoke(fixture.Instance, "LibraryFolder", "目录", "folder-id")!;
+            Assert.Equal(0d, runtime.Get<double>(again, "ScrollOffset"));
+        });
         Test("默认匿名身份就绪后交给调用方，恢复失败时释放会话和服务并保留原错", () =>
         {
             var runtime = ShellRuntime.Current;

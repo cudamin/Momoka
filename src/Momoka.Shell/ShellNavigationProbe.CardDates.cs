@@ -31,14 +31,7 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             ResizeProbeClient(1280, 900);
-            frame.Navigate(typeof(LibraryPage), new LibraryRequest
-            {
-                Services = fixture.Services,
-                Title = "电视剧",
-                ParentId = "series-library",
-                CollectionType = "tvshows"
-            });
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, fixture.LibraryRoot("电视剧", "series-library", "tvshows"));
             await UntilAsync(() => page.IsReady && page.ViewModel.Cards.Count == rows.Length);
             foreach (var width in new[] { 1280, 760 })
             {
