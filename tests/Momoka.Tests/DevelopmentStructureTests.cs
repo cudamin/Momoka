@@ -130,14 +130,17 @@ internal static class DevelopmentStructureTests
         });
         Test("开发结构：实跑取证技能不夸大测试、展示与输入的证明范围", () =>
         {
-            var skill = File.ReadAllText(Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md"));
-            Assert.Contains("测试只能证明其覆盖的行为", skill);
-            Assert.Contains("测试或代码审查不能单独证明实际界面像素", skill);
-            Assert.Contains("只证明所见页面和内容", skill);
-            Assert.Contains("业务数据和布局正确性须对照独立预期核验", skill);
-            Assert.Contains("按本轮环境和规则确认可用的输入方式", skill);
+            var path = Path.Combine(Root(), ".claude", "skills", "momoka-runtime-proof", "SKILL.md");
+            var skill = File.ReadAllText(path);
+            Assert.Contains("测试只证明覆盖行为，不能单独证明界面像素、实屏启动或性能", skill);
+            Assert.Contains("只证明所见内容", skill);
+            Assert.Contains("数据和布局须对照独立预期", skill);
+            Assert.Contains("选本轮可用输入并核实目标收到", skill);
+            Assert.Contains("单次差值不等于噪声界限", skill);
             Assert.DoesNotContain("这台机器注不进鼠标事件", skill);
             Assert.DoesNotContain("数据对、排版对", skill);
+            Assert.DoesNotContain("同一场景连跑两次的差值就是噪声下限", skill);
+            Assert.True(new FileInfo(path).Length < 5643, "实跑取证技能应保持比精简前基线更短");
         });
     }
 
