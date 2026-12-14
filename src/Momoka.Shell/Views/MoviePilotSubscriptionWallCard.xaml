@@ -83,11 +83,18 @@
                             Style="{StaticResource EgCaptionStyle}" Foreground="{ThemeResource EgOnScrimBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                     <!-- 右：执行态优先，其次暂停／待定；都没有时退到更新时间（网页端 rightBottomStateDisplay）。 -->
-                    <TextBlock x:Name="CardState" Grid.Column="2" Text="{x:Bind Card.WallStateText, Mode=OneWay}"
-                        Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
-                        Foreground="{x:Bind ToneBrush(Card.WallStateTone), Mode=OneWay}"
-                        Visibility="{x:Bind Card.WallStateVisibility, Mode=OneWay}"
-                        ToolTipService.ToolTip="{x:Bind Card.WallStateText, Mode=OneWay}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}"
+                        VerticalAlignment="Center" Visibility="{x:Bind Card.WallStateVisibility, Mode=OneWay}">
+                        <FontIcon x:Name="SubmittedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                            IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                            Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind SubmittedVisible(Card.ExecutionTone), Mode=OneWay}">
+                            <FontIcon.RenderTransform><TranslateTransform /></FontIcon.RenderTransform>
+                        </FontIcon>
+                        <TextBlock x:Name="CardState" Text="{x:Bind Card.WallStateText, Mode=OneWay}"
+                            Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
+                            Foreground="{x:Bind ToneBrush(Card.WallStateTone), Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind Card.WallStateText, Mode=OneWay}" />
+                    </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}" VerticalAlignment="Center"
                         Visibility="{x:Bind UpdatedVisible(Card.WallStateVisibility, Card.UpdatedVisibility), Mode=OneWay}">
                         <FontIcon Glyph="&#xE896;" FontSize="{StaticResource EgCaptionFontSize}" Foreground="{ThemeResource EgOnScrimDimBrush}" />

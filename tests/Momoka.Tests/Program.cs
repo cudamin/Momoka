@@ -161,6 +161,7 @@ internal static class Program
         (nameof(MoviePilotSearchSitesTests), MoviePilotSearchSitesTests.Register),
         (nameof(MoviePilotAniBtDownloadTests), MoviePilotAniBtDownloadTests.Register),
         (nameof(MoviePilotResourceOptionsTests), MoviePilotResourceOptionsTests.Register),
+        (nameof(MoviePilotResourceMotionTests), MoviePilotResourceMotionTests.Register),
         (nameof(MoviePilotAvailabilityTests), MoviePilotAvailabilityTests.Register),
         (nameof(MoviePilotMediaDetailTests), MoviePilotMediaDetailTests.Register),
         (nameof(ItemDetailTests), ItemDetailTests.Register),

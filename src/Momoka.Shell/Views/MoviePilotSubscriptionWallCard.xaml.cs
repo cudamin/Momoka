@@ -16,7 +16,15 @@ public sealed partial class MoviePilotSubscriptionWallCard : UserControl
     public static readonly DependencyProperty CardProperty = DependencyProperty.Register(nameof(Card),
         typeof(MoviePilotSubscriptionCard), typeof(MoviePilotSubscriptionWallCard), new PropertyMetadata(null, OnCardChanged));
 
-    public MoviePilotSubscriptionWallCard() => InitializeComponent();
+    private MoviePilotSubscriptionCard? _observed;
+    private bool _pending;
+
+    public MoviePilotSubscriptionWallCard()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => Observe(Card);
+        Unloaded += (_, _) => Observe(null);
+    }
 
     public MoviePilotSubscriptionCard? Card
     {
@@ -35,9 +43,33 @@ public sealed partial class MoviePilotSubscriptionWallCard : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var card = (MoviePilotSubscriptionWallCard)sender;
+        if (card.IsLoaded) card.Observe(card.Card);
         // 换卡只有一个含义：这个容器要显示这条订阅了。无条件发起，不依赖 Loaded（回收容器不会再补 Loaded）。
         if (card.Card is not null) card.ImageRequested?.Invoke(card, EventArgs.Empty);
     }
+
+    // 只给同一张可见卡从排队或搜索转到已提交的那一刻加动效，回收、重挂和轮询回填均静态显示。
+    private void Observe(MoviePilotSubscriptionCard? card)
+    {
+        if (ReferenceEquals(_observed, card)) return;
+        HomeMotion.Stop(SubmittedMark);
+        if (_observed is not null) _observed.PropertyChanged -= OnExecutionChanged;
+        _observed = card;
+        _pending = card?.ExecutionTone is MoviePilotExecutionTone.Primary or MoviePilotExecutionTone.Info;
+        if (card is not null) card.PropertyChanged += OnExecutionChanged;
+    }
+
+    private void OnExecutionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(MoviePilotSubscriptionCard.ExecutionTone) || _observed is not { } card
+            || !ReferenceEquals(sender, card)) return;
+        if (_pending && card.ExecutionTone == MoviePilotExecutionTone.Success)
+            HomeMotion.Reveal(SubmittedMark, 0, 180, 3);
+        else HomeMotion.Stop(SubmittedMark);
+        _pending = card.ExecutionTone is MoviePilotExecutionTone.Primary or MoviePilotExecutionTone.Info;
+    }
+
+    private Visibility SubmittedVisible(MoviePilotExecutionTone tone) => MoviePilotWallUi.Show(tone == MoviePilotExecutionTone.Success);
 
     private void OnMore(object sender, RoutedEventArgs e) => MenuRequested?.Invoke(this, EventArgs.Empty);
 
