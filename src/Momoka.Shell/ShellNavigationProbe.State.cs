@@ -310,14 +310,7 @@ internal sealed partial class ShellNavigationProbe
                 ]
             }
         ];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/movie-picker", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([movie], _ => image);
         var readings = new List<string>();
         var frame = AddProbeFrame();
         try
@@ -451,16 +444,7 @@ internal sealed partial class ShellNavigationProbe
         episode.SeriesName = series.Name;
         episode.ParentIndexNumber = 1;
         episode.MediaSources = [source, new() { Id = "source-b", Name = "离线版本 · 1080p", Size = 512L * 1024 * 1024, Container = "mkv", MediaStreams = source.MediaStreams }];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/show", StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Items/ep-a", StringComparison.Ordinal)) return Task.FromResult(Json(episode));
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal)) return Task.FromResult(Json(new { Items = new[] { episode } }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([series, episode], _ => image, episode);
         var readings = new List<string>();
         var frame = AddProbeFrame();
         try
@@ -600,14 +584,7 @@ internal sealed partial class ShellNavigationProbe
             ]
         };
         movie.MediaSources = [source];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/movie-rhythm", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([movie], _ => image);
         var readings = new List<string>();
         var frame = AddProbeFrame();
         try

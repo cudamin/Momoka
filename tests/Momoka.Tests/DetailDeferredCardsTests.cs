@@ -24,6 +24,35 @@ internal static class DetailDeferredCardsTests
         try
         {
             var shell = new ShellFixture(shellPath, root);
+            Case("离线详情应答保留图片优先级、独立单集列表、相似条目与只读约束", async () =>
+            {
+                var probe = Assembly.LoadFrom(shellPath).GetType("Momoka.Shell.ShellNavigationProbe", true)!;
+                const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Static;
+                var images = probe.GetMethod("DetailImages", flags)!.Invoke(null, ["poster"u8.ToArray(), "back"u8.ToArray()]);
+                var show = new EmbyItem { Id = "show", Name = "剧集" };
+                var episode = new EmbyItem { Id = "ep-a", Name = "只覆盖列表" };
+                var reply = (Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>)
+                    probe.GetMethod("DetailReplies", flags)!.Invoke(null, [new[] { show }, images, episode, (2, "row-"), "只读"])!;
+                async Task<string> Get(string path)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Get, "https://detail.invalid/emby/" + path);
+                    using var response = await reply(request, default);
+                    return await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+                }
+                Assert.Equal("poster", await Get("Images/Primary/Items/show"));
+                Assert.Equal("back", await Get("Images/Logo?name=/Images/Primary"));
+                Assert.Equal("[]", await Get("items/show?name=/Items/show"));
+                Assert.Equal(JsonSerializer.Serialize(show), await Get("Users/user/Items/show"));
+                show.Name = "新名称";
+                Assert.Equal(JsonSerializer.Serialize(show), await Get("Users/user/Items/show"));
+                Assert.Equal(JsonSerializer.Serialize(new { Items = new[] { episode } }), await Get("Shows/show/Episodes?SeasonId=b"));
+                Assert.Equal("离线单集 a", JsonSerializer.Deserialize<EmbyItem>(await Get("Items/ep-a"))!.Name);
+                using var row = JsonDocument.Parse(await Get("Items/show/Similar"));
+                Assert.Equal(2, row.RootElement.GetProperty("TotalRecordCount").GetInt32());
+                Assert.Equal("row-1", row.RootElement.GetProperty("Items")[1].GetProperty("Id").GetString());
+                using var write = new HttpRequestMessage(HttpMethod.Post, "https://detail.invalid/Images/Primary");
+                Assert.Equal("只读", Assert.Catch<InvalidOperationException>(() => reply(write, default)).Message);
+            });
             Test("P3 入口契约：更多菜单先保留当前集，封面入口不物化集卡", () =>
             {
                 var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "Views", "DetailPage.xaml.cs"));

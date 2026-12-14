@@ -9,6 +9,40 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    // 单集列表与单集详情各自按需覆盖，未指定的路径继续走标准匿名应答。
+    private static Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> DetailReplies(
+        EmbyItem[] items, Func<string, byte[]> image, EmbyItem? listedEpisode = null,
+        (int Count, string Prefix)? similar = null, string? getOnlyMessage = null) => (request, _) =>
+    {
+        if (getOnlyMessage is not null) Require(request.Method == HttpMethod.Get, getOnlyMessage);
+        var path = request.RequestUri!.AbsolutePath;
+        if (path.Contains("/Images/", StringComparison.Ordinal))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image(path)) });
+        foreach (var item in items)
+            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
+        if (listedEpisode is not null && path.EndsWith("/Episodes", StringComparison.Ordinal))
+            return Task.FromResult(Json(new { Items = new[] { listedEpisode } }));
+        if (similar is { } row && path.EndsWith("/Similar", StringComparison.Ordinal))
+            return Task.FromResult(Items(row.Count, row.Count, row.Prefix));
+        return Task.FromResult(FakeTransport.Standard(request));
+    };
+
+    private static Func<string, byte[]> DetailImages(byte[] poster, byte[] backdrop) =>
+        path => path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop;
+
+    private static MediaSource ResponsiveSource(string? name = null) => new()
+    {
+        Id = "offline",
+        Name = name,
+        Container = "mkv",
+        MediaStreams =
+        [
+            new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
+            new() { Index = 1, Type = "Audio", DisplayTitle = "国语 · AAC 2.0", IsDefault = true },
+            new() { Index = 2, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true }
+        ]
+    };
+
     /// <summary>
     /// 四页宽窗沉浸与窄窗紧凑布局、播放前文件选项、单音轨选择栏和开关恢复。
     /// 缩放、最大化与还原只改变排版，不在宽窗中切换背景模式；只使用匿名假传输。
@@ -24,46 +58,25 @@ internal sealed partial class ShellNavigationProbe
 
         var poster = await FixtureImageAsync(400, 600);
         var backdrop = await FixtureImageAsync(1600, 900);
-        var source = new MediaSource
-        {
-            Id = "offline",
-            Name = "离线版本 · 1080p",
-            Container = "mkv",
-            MediaStreams =
-            [
-                new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
-                new() { Index = 1, Type = "Audio", DisplayTitle = "国语 · AAC 2.0", IsDefault = true },
-                new() { Index = 2, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true }
-            ]
-        };
-
+        var source = ResponsiveSource("离线版本 · 1080p");
         var series = Series();
-        series.Overview = ResponsiveOverview;
-        series.People = [new() { Id = "person", Name = "离线导演", Type = "Director" }];
-        series.BackdropImageTags.Add("fixture");
-        series.ImageTags["Primary"] = "fixture";
-        series.ImageTags["Art"] = "fixture";
-
         var season = Season("a");
-        season.Overview = ResponsiveOverview;
-        season.People = [new() { Id = "person", Name = "离线导演", Type = "Director" }];
-        season.BackdropImageTags.Add("fixture");
-        season.ImageTags["Primary"] = "fixture";
-        season.ImageTags["Art"] = "fixture";
-
         var movie = new EmbyItem
         {
             Id = "movie",
             Name = "离线测试电影 · 窄窗响应",
             Type = EmbyItemType.Movie,
-            Overview = ResponsiveOverview,
-            People = [new() { Id = "person", Name = "离线导演", Type = "Director" }],
-            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks
+            RunTimeTicks = TimeSpan.FromMinutes(45).Ticks,
+            MediaSources = [source]
         };
-        movie.BackdropImageTags.Add("fixture");
-        movie.ImageTags["Primary"] = "fixture";
-        movie.ImageTags["Art"] = "fixture";
-        movie.MediaSources = [source];
+        foreach (var item in new[] { series, season, movie })
+        {
+            item.Overview = ResponsiveOverview;
+            item.People = [new() { Id = "person", Name = "离线导演", Type = "Director" }];
+            item.BackdropImageTags.Add("fixture");
+            item.ImageTags["Primary"] = "fixture";
+            item.ImageTags["Art"] = "fixture";
+        }
 
         var episode = Episode("a");
         episode.Name = "离线单集 · 窄窗响应";
@@ -75,23 +88,8 @@ internal sealed partial class ShellNavigationProbe
         episode.ParentBackdropItemId = series.Id;
         episode.ParentBackdropImageTags.Add("fixture");
 
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-            {
-                var bytes = path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            }
-            if (path.EndsWith("/Items/movie", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
-            if (path.EndsWith("/Items/a", StringComparison.Ordinal)) return Task.FromResult(Json(season));
-            if (path.EndsWith("/Items/show", StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal)) return Task.FromResult(Json(episode));
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { episode } }));
-            if (path.EndsWith("/Similar", StringComparison.Ordinal)) return Task.FromResult(Items(2, 2, "similar"));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([movie, season, series, episode], DetailImages(poster, backdrop),
+            episode, (2, "similar"));
 
         var readings = new List<string>();
         fixture.Settings.Ui.EnableImmersive = true;

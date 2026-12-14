@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -42,21 +41,9 @@ internal sealed partial class ShellNavigationProbe
                 ]
             }
         ];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new ByteArrayContent(path.Contains("/Primary", StringComparison.Ordinal) ? poster
-                        : path.Contains("/Logo", StringComparison.Ordinal) ? logo : backdrop)
-                });
-            if (path.EndsWith("/Items/show", StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Episodes", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = new[] { episode } }));
-            if (path.EndsWith("/Similar", StringComparison.Ordinal)) return Task.FromResult(Items(2, 2, "similar"));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([series], path =>
+            path.Contains("/Primary", StringComparison.Ordinal) ? poster
+            : path.Contains("/Logo", StringComparison.Ordinal) ? logo : backdrop, episode, (2, "similar"));
         var shell = new ShellPage();
         shell.Attach(fixture.Services);
         Field(shell, "_window", _window);

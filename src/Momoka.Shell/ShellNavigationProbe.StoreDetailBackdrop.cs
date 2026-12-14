@@ -1,4 +1,3 @@
-using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -36,17 +35,7 @@ internal sealed partial class ShellNavigationProbe
                     [new() { Index = 0, Type = "Video", Codec = "h264", Width = 1280, Height = 720 }] }
             ];
             series.MediaSources = episode.MediaSources;
-            fixture.Transport.Reply = (request, _) =>
-            {
-                var path = request.RequestUri!.AbsolutePath;
-                if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop) });
-                return Task.FromResult(path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
-                    : path.EndsWith("/Episodes", StringComparison.Ordinal) ? Json(new { Items = new[] { episode } })
-                    : path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal) ? Json(episode)
-                    : FakeTransport.Standard(request));
-            };
+            fixture.Transport.Reply = DetailReplies([series, episode], DetailImages(poster, backdrop), episode);
             fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);
@@ -220,15 +209,7 @@ internal sealed partial class ShellNavigationProbe
             series.Overview = "首字完整。" + ResponsiveOverview;
             series.ImageTags["Primary"] = "store-poster";
             series.BackdropImageTags = ["store-backdrop"];
-            fixture.Transport.Reply = (request, _) =>
-            {
-                var path = request.RequestUri!.AbsolutePath;
-                if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop) });
-                return Task.FromResult(path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
-                    : FakeTransport.Standard(request));
-            };
+            fixture.Transport.Reply = DetailReplies([series], DetailImages(poster, backdrop));
             fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);

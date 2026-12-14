@@ -1,4 +1,3 @@
-using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Momoka.Emby;
 using Momoka.Shell.Interop;
@@ -63,36 +62,8 @@ internal sealed partial class ShellNavigationProbe
         series.ImageTags["Primary"] = "fixture";
         series.BackdropImageTags.Add("fixture");
         var episode = Episode("a");
-        episode.MediaSources =
-        [
-            new()
-            {
-                Id = "source-a", Name = "离线版本 · 1080p", Container = "mkv",
-                MediaStreams =
-                [
-                    new() { Index = 0, Type = "Video", Codec = "h264", Width = 1920, Height = 1080 },
-                    new() { Index = 1, Type = "Audio", DisplayTitle = "国语", IsDefault = true },
-                    new() { Index = 2, Type = "Audio", DisplayTitle = "日语" },
-                    new() { Index = 3, Type = "Subtitle", DisplayTitle = "简体中文", IsDefault = true },
-                    new() { Index = 4, Type = "Subtitle", DisplayTitle = "English" }
-                ]
-            },
-            new()
-            {
-                Id = "source-b", Name = "离线版本 · 720p", Container = "mkv",
-                MediaStreams = [new() { Index = 0, Type = "Video", Codec = "h264", Width = 1280, Height = 720 }]
-            }
-        ];
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            return Task.FromResult(path.Contains("/Images/", StringComparison.Ordinal)
-                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) }
-                : path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
-                : path.EndsWith("/Episodes", StringComparison.Ordinal) ? Json(new { Items = new[] { episode } })
-                : path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal) ? Json(episode)
-                : path.EndsWith("/Similar", StringComparison.Ordinal) ? Items(2, 2, "similar") : FakeTransport.Standard(request));
-        };
+        episode.MediaSources = StoreDetailSources(StoreDetailStreams("国语", "日语"));
+        fixture.Transport.Reply = DetailReplies([series, episode], _ => picture, episode, (2, "similar"));
         fixture.Settings.Ui.EnableImmersive = false;
         fixture.Settings.Ui.SeriesCards = [.. DetailLayout.Plan(EmbyItemType.Series, null)];
         ShellPrefs.ApplyAppearance(fixture.Settings.Ui);

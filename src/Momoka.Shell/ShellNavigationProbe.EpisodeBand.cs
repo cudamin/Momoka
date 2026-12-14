@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -94,23 +93,15 @@ internal sealed partial class ShellNavigationProbe
         var still = await FixtureImageAsync(640, 360);
         var backdrop = await FixtureImageAsync();
         var artwork = await FixtureImageAsync(1600, 900);
-        fixture.Transport.Reply = (request, _) =>
+        fixture.Transport.Reply = DetailReplies([series, episode], path =>
         {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-            {
-                // 封面那一格取的是**剧集那一层**的海报（2026-11-09 用户令「集页左上角统一使用剧封面，不要用集封面」）。
-                // 两张图因此长得不一样：本集自己那张是 16:9 的剧照（640×360），剧那张是 2:3 的海报（400×600）——
-                // 取错了源，下面按 400×600 算出来的 250×375 就量不上，屏上也不会是一张竖的。
-                var bytes = path.Contains("/Images/Primary", StringComparison.Ordinal)
-                    ? path.Contains("/" + episode.Id + "/Images/", StringComparison.Ordinal) ? still : poster
-                    : path.Contains("/Images/Art", StringComparison.Ordinal) ? artwork : backdrop;
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-            }
-            if (path.EndsWith("/Items/" + series.Id, StringComparison.Ordinal)) return Task.FromResult(Json(series));
-            if (path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal)) return Task.FromResult(Json(episode));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+            // 封面那一格取的是**剧集那一层**的海报（2026-11-09 用户令「集页左上角统一使用剧封面，不要用集封面」）。
+            // 两张图因此长得不一样：本集自己那张是 16:9 的剧照（640×360），剧那张是 2:3 的海报（400×600）——
+            // 取错了源，下面按 400×600 算出来的 250×375 就量不上，屏上也不会是一张竖的。
+            return path.Contains("/Images/Primary", StringComparison.Ordinal)
+                ? path.Contains("/" + episode.Id + "/Images/", StringComparison.Ordinal) ? still : poster
+                : path.Contains("/Images/Art", StringComparison.Ordinal) ? artwork : backdrop;
+        });
 
         // 这一条钉的是沉浸档的集页布局（260×375 封面、剧情说明提拉）；商店档的集页由详情卡片与
         // 响应式检查覆盖，这里显式切回沉浸档，避免用旧布局的期望去量商店版式。
