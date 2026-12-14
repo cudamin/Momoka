@@ -158,6 +158,13 @@ internal static class ConnectedProbeSourceTests
             var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Performance.cs"));
             var opened = source.IndexOf("await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));", StringComparison.Ordinal);
             Assert.True(opened >= 0, "关闭探针必须先确认对话框已打开");
+            var prepare = source.IndexOf("private async Task PerformanceMatchCloseAsync()", StringComparison.Ordinal);
+            var host = source.IndexOf("await WaitForDiagnosticsFrameAsync();", prepare, StringComparison.Ordinal);
+            var show = source.IndexOf("shown = ShowPerformanceDialogAsync(dialog);", prepare, StringComparison.Ordinal);
+            Assert.True(prepare >= 0 && host > prepare && host < show && show < opened, "等待上一页离树和宿主尺寸提交后再开窗");
+            Assert.Contains("await reopened.Task.WaitAsync(TimeSpan.FromSeconds(3));", source);
+            Assert.Contains("activeAtFailure = Get<bool>(dialog, \"_active\")", source);
+            Assert.Contains("openedAtFailure = openTimes.Count", source);
             var layout = source.IndexOf("await LayoutAsync(dialog);", opened, StringComparison.Ordinal);
             var search = source.IndexOf("readA = (Task)Call(dialog, \"SearchAsync\")!", layout, StringComparison.Ordinal);
             var frame = source.IndexOf("await WaitForDiagnosticsFrameAsync();", search, StringComparison.Ordinal);

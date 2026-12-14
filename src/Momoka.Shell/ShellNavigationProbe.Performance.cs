@@ -279,6 +279,10 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceMatchCloseAsync()
     {
+        // 上一项刚卸下搜索页并还原窗口尺寸。先让宿主提交布局，避免弹窗开场与缩放重叠。
+        await WaitForDiagnosticsFrameAsync();
+        RequireIslandMatchesClient();
+        await SettleUnexpectedPopupsAsync([]);
         var searches = new List<(CancellationToken Token, TaskCompletionSource<IReadOnlyList<FnNasScrapResult>> Reply)>();
         var dialog = new FnNasMatchDialog("匿名匹配候选", (_, _, token) =>
         {
@@ -292,6 +296,9 @@ internal sealed partial class ShellNavigationProbe
         Task? shown = null;
         var phase = "prepare";
         var phases = new List<string>();
+        var openTimes = new List<double>();
+        var clock = new Stopwatch();
+        dialog.Opened += (_, _) => openTimes.Add(clock.Elapsed.TotalMilliseconds);
         void Stage(string value)
         {
             phase = value;
@@ -302,9 +309,11 @@ internal sealed partial class ShellNavigationProbe
         {
             var opened = Pending<bool>();
             dialog.Opened += (_, _) => opened.TrySetResult(true);
-            shown = ShowPerformanceDialogAsync(dialog);
             Stage("first-open");
+            clock.Restart();
+            shown = ShowPerformanceDialogAsync(dialog);
             await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Require(openTimes.Count == 1 && Get<bool>(dialog, "_active") && searches.Count == 0, "匹配框首开未就绪或自行发起了搜索");
             await LayoutAsync(dialog);
             await WaitForDiagnosticsFrameAsync();
             readA = (Task)Call(dialog, "SearchAsync")!;
@@ -319,9 +328,11 @@ internal sealed partial class ShellNavigationProbe
 
             var reopened = Pending<bool>();
             dialog.Opened += (_, _) => reopened.TrySetResult(true);
-            shown = ShowPerformanceDialogAsync(dialog);
             Stage("second-open");
+            clock.Restart();
+            shown = ShowPerformanceDialogAsync(dialog);
             await reopened.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Require(openTimes.Count == 2 && Get<bool>(dialog, "_active") && searches.Count == 1, "匹配框重开未就绪或重复搜索");
             Get<TextBox>(dialog, "KeywordBox").Text = "新访问候选";
             readB = (Task)Call(dialog, "SearchAsync")!;
             Require(searches.Count == 2, "重开没有允许用户明确提交新搜索");
@@ -350,6 +361,7 @@ internal sealed partial class ShellNavigationProbe
                 secondCanceled = searches[1].Token.IsCancellationRequested,
                 lateResponseRejected = true,
                 reopenedResult = row.Title,
+                openTimesMs = openTimes,
                 writes = 0,
                 realNetwork = false,
                 phases
@@ -357,6 +369,9 @@ internal sealed partial class ShellNavigationProbe
         }
         catch (Exception error)
         {
+            var activeAtFailure = Get<bool>(dialog, "_active");
+            var openedAtFailure = openTimes.Count;
+            var elapsedAtFailureMs = clock.Elapsed.TotalMilliseconds;
             string? screenshotFailure = null;
             var dialogOpen = false;
             try
@@ -375,6 +390,10 @@ internal sealed partial class ShellNavigationProbe
                 {
                     phase,
                     phases,
+                    activeAtFailure,
+                    openedAtFailure,
+                    elapsedAtFailureMs,
+                    openTimesMs = openTimes,
                     requests = searches.Count,
                     firstCanceled = searches.Count > 0 && searches[0].Token.IsCancellationRequested,
                     dialogOpen,
