@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
@@ -114,8 +115,10 @@ internal sealed partial class ShellNavigationProbe
                     var art = Get<Border>(card, "Art");
                     var artBox = art.TransformToVisual(page).TransformBounds(new(0, 0, art.ActualWidth, art.ActualHeight));
                     Require(artBox.Left >= -1 && artBox.Right <= page.ActualWidth + 1, "收藏卡片在窄窗口被裁切");
-                    Require(Get<TextBlock>(card, "TitleLine").TextAlignment == TextAlignment.Center
-                        && Get<TextBlock>(card, "SubLine").TextAlignment == TextAlignment.Center, "收藏卡片文字不居中");
+                    var expectedAlignment = CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
+                    Require(Get<TextBlock>(card, "TitleLine").TextAlignment == expectedAlignment
+                        && Get<TextBlock>(card, "SubLine").TextAlignment == expectedAlignment,
+                        "收藏卡片文字没有遵循封面文字对齐设置");
                     Require(Math.Abs(art.ActualHeight - Math.Round(art.ActualWidth * (index == 0 ? 1.5 : 9d / 16))) <= 1,
                         "收藏卡片比例不对");
                     Require(Get<Image>(card, "Poster").Stretch == (index == 0 ? Stretch.UniformToFill : Stretch.Uniform),

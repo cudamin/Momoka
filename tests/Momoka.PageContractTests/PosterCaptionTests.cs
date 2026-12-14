@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using Microsoft.UI.Xaml;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using static Momoka.Tests.TestHarness;
 
@@ -96,6 +97,54 @@ internal static class PosterCaptionTests
             end = source.IndexOf("private void OnLoaded", start, StringComparison.Ordinal);
             Assert.Contains("card.ApplyCaptionStyles();", source[start..end]);
         });
+        Test("收藏与预告探针遵循封面文字设置并识别错行反例", () =>
+        {
+            var root = FindRoot();
+            foreach (var (file, method) in new[]
+            {
+                ("ShellNavigationProbe.LibraryFavorites.cs", "private async Task LibraryFavoritesAsync()"),
+                ("ShellNavigationProbe.Upcoming.cs", "private async Task LibraryUpcomingAsync()")
+            })
+            {
+                var source = File.ReadAllText(Path.Combine(root, "src/Momoka.Shell", file));
+                var start = source.IndexOf(method, StringComparison.Ordinal);
+                Assert.True(start >= 0);
+                var body = source[start..source.IndexOf("\n    }", start, StringComparison.Ordinal)];
+                Assert.True(ChecksBothLines(body), file);
+                Assert.False(ChecksBothLines(body.Replace("== expectedAlignment", "== TextAlignment.Center")));
+                Assert.False(ChecksBothLines(body.Replace("TitleLine", "SubLine")));
+                Assert.False(ChecksBothLines(body.Replace("SubLine", "TitleLine")));
+            }
+
+            static bool ChecksBothLines(string body) => string.Concat(body.Where(c => !char.IsWhiteSpace(c))).Contains(
+                "varexpectedAlignment=CardCaption.LeftAligned?TextAlignment.Left:TextAlignment.Center;"
+                + "Require(Get<TextBlock>(card,\"TitleLine\").TextAlignment==expectedAlignment"
+                + "&&Get<TextBlock>(card,\"SubLine\").TextAlignment==expectedAlignment,", StringComparison.Ordinal);
+        });
+        Test("收藏与预告卡片的标题和副行随全局封面文字偏好往返", () => CardImageContext.Run(async () =>
+        {
+            await using var fixture = new CardImageFixture(false, MediaServerKind.Emby);
+            var template = XDocument.Load(Path.Combine(FindRoot(), "src/Momoka.Shell/Views/PosterCard.xaml"));
+            foreach (var line in new[] { "TitleLine", "SubLine" })
+                Assert.Equal("{x:Bind Card.TitleAlignment, Mode=OneWay}", (string?)Named(template, line).Attribute("TextAlignment"));
+            var saved = CardCaption.LeftAligned ? CardCaption.Left : CardCaption.Center;
+            try
+            {
+                var cards = new[] { false, true }.Select(upcoming => new CardItem(fixture.Scope.Bind(new EmbyItem
+                {
+                    Id = upcoming ? "preview" : "favorite",
+                    Type = EmbyItemType.Episode,
+                    UserData = new() { IsFavorite = !upcoming }
+                }), fixture.Images, 216, wide: true, upcoming: upcoming)).ToArray();
+                foreach (var value in new[] { CardCaption.Default, CardCaption.Center, CardCaption.Left })
+                {
+                    CardCaption.Apply(value);
+                    foreach (var item in cards)
+                        Assert.Equal(value == CardCaption.Center ? TextAlignment.Center : TextAlignment.Left, item.TitleAlignment);
+                }
+            }
+            finally { CardCaption.Apply(saved); }
+        }));
     }
 
     private static bool MediaRoleUsed(XElement state) => state.Descendants().Single(element => (string?)element.Attribute("Target") == "SubLine.Foreground")

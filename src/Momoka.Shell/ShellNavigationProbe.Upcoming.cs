@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
@@ -99,8 +100,10 @@ internal sealed partial class ShellNavigationProbe
                         visible++;
                         RequireUpcomingCardFits(page, card, width);
                         Require(Math.Abs(card.PosterHeight - Math.Round(card.CardWidth * 9 / 16)) <= 1, "预告卡片不是横向 16:9");
-                        Require(Get<TextBlock>(card, "TitleLine").TextAlignment == TextAlignment.Center
-                            && Get<TextBlock>(card, "SubLine").TextAlignment == TextAlignment.Center, "预告卡片文字不居中");
+                        var expectedAlignment = CardCaption.LeftAligned ? TextAlignment.Left : TextAlignment.Center;
+                        Require(Get<TextBlock>(card, "TitleLine").TextAlignment == expectedAlignment
+                            && Get<TextBlock>(card, "SubLine").TextAlignment == expectedAlignment,
+                            "预告卡片文字没有遵循封面文字对齐设置");
                     }
                 }
                 Require(visible > 0, "预告页没有真正可见的卡片");
