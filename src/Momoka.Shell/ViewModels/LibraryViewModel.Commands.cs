@@ -341,19 +341,11 @@ public sealed partial class LibraryViewModel : PageViewModel
         _fields = LibraryDisplayCatalog.Applied(_display.Fields, Section, View, IndexKind, CollectionType);
         // 卡片宽度就是这一面墙此刻按哪一档画的 —— 自检与探针读的是它，它得跟着图像大小走。
         CardWidth = CardBuildWidth;
-        OnPropertyChanged(nameof(View));
-        OnPropertyChanged(nameof(CardSize));
-        OnPropertyChanged(nameof(GroupIntoCollections));
-        OnPropertyChanged(nameof(Fields));
-        OnPropertyChanged(nameof(ViewGlyph));
-        OnPropertyChanged(nameof(ViewLabel));
-        OnPropertyChanged(nameof(FnNasLayoutWide));
-        OnPropertyChanged(nameof(RowHeight));
-        OnPropertyChanged(nameof(CellWidth));
-        OnPropertyChanged(nameof(CardMinWidth));
-        OnPropertyChanged(nameof(GridColumns));
-        OnPropertyChanged(nameof(CardBuildWidth));
-        OnPropertyChanged(nameof(CardImageTypes));
+        AnnounceLayout(
+            nameof(View), nameof(CardSize), nameof(GroupIntoCollections), nameof(Fields),
+            nameof(ViewGlyph), nameof(ViewLabel), nameof(FnNasLayoutWide),
+            nameof(RowHeight), nameof(CellWidth), nameof(CardMinWidth),
+            nameof(GridColumns), nameof(CardBuildWidth), nameof(CardImageTypes));
         UpdateSearchGroupMetrics();
     }
 
@@ -427,8 +419,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         // 不再往工具栏下面铺一行可点的标签 —— 用户 2026-10-19 令「点击选项后不要在界面添加标签」。
         // 标签条本身留给 Emby，那里筛选面板整块盖住页面，收起后确实只剩那一条能说明筛了什么。
         FilterChips.Clear();
-        OnPropertyChanged(nameof(FilterChipsVisibility));
-        OnPropertyChanged(nameof(FilterButtonWidth));
+        AnnounceLayout(nameof(FilterChipsVisibility), nameof(FilterButtonWidth));
     }
 
     /// <summary>

@@ -353,8 +353,8 @@ public sealed partial class LibraryViewModel
     }
     private void RaisePlexChrome()
     {
-        foreach (var name in new[] { nameof(FilterVisibility), nameof(SortFilterVisibility), nameof(AlphaVisibility), nameof(PlexFilterVisibility),
-            nameof(PlexTypeVisibility), nameof(FilterChipsVisibility) }) OnPropertyChanged(name);
+        AnnounceLayout(nameof(FilterVisibility), nameof(SortFilterVisibility), nameof(AlphaVisibility),
+            nameof(PlexFilterVisibility), nameof(PlexTypeVisibility), nameof(FilterChipsVisibility));
         RefreshSnapshotKey();
     }
 

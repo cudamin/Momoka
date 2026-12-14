@@ -237,32 +237,21 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
         return SelectedAnime is { } anime ? LoadResourcesAsync(anime) : Task.CompletedTask;
     }
 
-    private void AnnounceScope()
-    {
-        OnPropertyChanged(nameof(ResourceScope));
-        OnPropertyChanged(nameof(EpisodeScopeVisibility));
-    }
+    private void AnnounceScope() =>
+        AnnounceLayout(nameof(ResourceScope), nameof(EpisodeScopeVisibility));
 
     partial void OnSelectedAnimeChanged(AniBtAnime? value)
     {
         SelectedArtwork = AniBtArtwork.Create(value?.ImageUrl, 240);
         SummaryExpanded = false;
-        OnPropertyChanged(nameof(SelectedTitle));
-        OnPropertyChanged(nameof(SelectedOriginalTitle));
-        OnPropertyChanged(nameof(SelectedOriginalVisibility));
-        OnPropertyChanged(nameof(SelectedMeta));
-        OnPropertyChanged(nameof(SelectedMetaVisibility));
-        OnPropertyChanged(nameof(SelectedBgm));
-        OnPropertyChanged(nameof(SelectedBgmVisibility));
-        OnPropertyChanged(nameof(SelectedInitial));
-        OnPropertyChanged(nameof(SelectedSummary));
-        OnPropertyChanged(nameof(SummaryVisibility));
-        OnPropertyChanged(nameof(SelectedTags));
-        OnPropertyChanged(nameof(TagsVisibility));
-        OnPropertyChanged(nameof(OfficialSiteVisibility));
-        OnPropertyChanged(nameof(AniDbVisibility));
-        OnPropertyChanged(nameof(AniListVisibility));
-        OnPropertyChanged(nameof(MyAnimeListVisibility));
+        AnnounceLayout(
+            nameof(SelectedTitle), nameof(SelectedOriginalTitle), nameof(SelectedOriginalVisibility),
+            nameof(SelectedMeta), nameof(SelectedMetaVisibility),
+            nameof(SelectedBgm), nameof(SelectedBgmVisibility), nameof(SelectedInitial),
+            nameof(SelectedSummary), nameof(SummaryVisibility),
+            nameof(SelectedTags), nameof(TagsVisibility),
+            nameof(OfficialSiteVisibility), nameof(AniDbVisibility),
+            nameof(AniListVisibility), nameof(MyAnimeListVisibility));
     }
 
     [RelayCommand] private void ToggleSummary() => SummaryExpanded = !SummaryExpanded;
@@ -410,16 +399,10 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
 
     private bool Current(CancellationToken token) => _active && IsCurrent(token) && ConnectionMatches;
 
-    private void AnnounceResults()
-    {
-        OnPropertyChanged(nameof(ResultCountText));
-        OnPropertyChanged(nameof(ResultCountVisibility));
-        OnPropertyChanged(nameof(SearchFiltersVisibility));
-        OnPropertyChanged(nameof(FormatFilterVisibility));
-        OnPropertyChanged(nameof(StatusFilterVisibility));
-        OnPropertyChanged(nameof(YearFilterVisibility));
-        OnPropertyChanged(nameof(NoFilteredResultsVisibility));
-    }
+    private void AnnounceResults() => AnnounceLayout(
+        nameof(ResultCountText), nameof(ResultCountVisibility), nameof(SearchFiltersVisibility),
+        nameof(FormatFilterVisibility), nameof(StatusFilterVisibility), nameof(YearFilterVisibility),
+        nameof(NoFilteredResultsVisibility));
 
     private void OpenDetails(AniBtResourceRow row)
     {

@@ -287,8 +287,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (string.Equals(next, AlphaPrefix, StringComparison.Ordinal)) return true;
 
         request.AlphaPrefix = next;
-        OnPropertyChanged(nameof(AlphaPrefix));
-        OnPropertyChanged(nameof(AlphaVisibility));
+        AnnounceLayout(nameof(AlphaPrefix), nameof(AlphaVisibility));
         ResultsReset?.Invoke();
         Requery();
 
@@ -306,8 +305,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         if (_request is not { AlphaPrefix: not null } request) return;
 
         request.AlphaPrefix = null;
-        OnPropertyChanged(nameof(AlphaPrefix));
-        OnPropertyChanged(nameof(AlphaVisibility));
+        AnnounceLayout(nameof(AlphaPrefix), nameof(AlphaVisibility));
     }
 
     /// <summary>
@@ -377,17 +375,10 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// event for this exact moment.</summary>
     internal void RowsArrived()
     {
-        OnPropertyChanged(nameof(WindowStart));
-        OnPropertyChanged(nameof(WindowEnd));
-        OnPropertyChanged(nameof(HasPrevious));
-        OnPropertyChanged(nameof(TotalLabel));
+        AnnounceLayout(nameof(WindowStart), nameof(WindowEnd), nameof(HasPrevious), nameof(TotalLabel));
         // 两颗播放键在不在，看的是这一页有没有可播的行（见 DirectPlayVisibility）。
-        OnPropertyChanged(nameof(DirectPlayVisibility));
-        OnPropertyChanged(nameof(PlayRandomVisibility));
-        PlayAllCommand.NotifyCanExecuteChanged();
-        PlayRandomCommand.NotifyCanExecuteChanged();
-        OnPropertyChanged(nameof(AlphaVisibility));
-        OnPropertyChanged(nameof(ExtendedSearchCategoriesVisibility));
+        AnnouncePlayActions();
+        AnnounceLayout(nameof(AlphaVisibility), nameof(ExtendedSearchCategoriesVisibility));
         RefreshAlphaLetters();
     }
 
@@ -670,12 +661,8 @@ public sealed partial class LibraryViewModel : PageViewModel
         RaiseMoviePilotSubscriptionState();
     }
 
-    private void RaiseMoviePilotSubscriptionState()
-    {
-        OnPropertyChanged(nameof(SubscriptionMatchesVisibility));
-        OnPropertyChanged(nameof(SubscriptionMatchesNote));
-        OnPropertyChanged(nameof(EmptyVisibility));
-    }
+    private void RaiseMoviePilotSubscriptionState() =>
+        AnnounceLayout(nameof(SubscriptionMatchesVisibility), nameof(SubscriptionMatchesNote), nameof(EmptyVisibility));
 
     private bool OwnsMatchingSubscription(MoviePilotSubscriptionCard card) =>
         _active && _embySourceActive && _moviePilot is { Available: true } service
@@ -875,6 +862,13 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// </summary>
     public Visibility DirectPlayVisibility => Show(!SelectingItems && CanDirectPlay);
 
+    private void AnnouncePlayActions()
+    {
+        AnnounceLayout(nameof(DirectPlayVisibility), nameof(PlayRandomVisibility));
+        PlayAllCommand.NotifyCanExecuteChanged();
+        PlayRandomCommand.NotifyCanExecuteChanged();
+    }
+
     private bool _selectingItems;
     internal bool SelectingItems
     {
@@ -883,10 +877,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         {
             if (_selectingItems == value) return;
             _selectingItems = value;
-            OnPropertyChanged(nameof(DirectPlayVisibility));
-            OnPropertyChanged(nameof(PlayRandomVisibility));
-            PlayAllCommand.NotifyCanExecuteChanged();
-            PlayRandomCommand.NotifyCanExecuteChanged();
+            AnnouncePlayActions();
         }
     }
 

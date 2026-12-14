@@ -105,19 +105,14 @@ public sealed partial class LibraryViewModel
     /// <see cref="SearchText"/> 前后都是空串，setter 不会触发 <see cref="OnSearchTextChanged"/>，
     /// 最近搜索就会留在收藏页上（2026-11-13 用户截图）。换请求时按新的 <c>_request</c> 重算一次。
     /// </summary>
-    private void RaiseSearchVisibility()
-    {
-        OnPropertyChanged(nameof(RecentSearchVisibility));
-        OnPropertyChanged(nameof(SearchResultsVisibility));
-        OnPropertyChanged(nameof(SearchCategoriesVisibility));
-        OnPropertyChanged(nameof(EmptyVisibility));
-    }
+    private void RaiseSearchVisibility() => AnnounceLayout(
+        nameof(RecentSearchVisibility), nameof(SearchResultsVisibility),
+        nameof(SearchCategoriesVisibility), nameof(EmptyVisibility));
 
     partial void OnSearchTextChanged(string value)
     {
         RaiseSearchVisibility();
-        OnPropertyChanged(nameof(SearchGroupsVisibility));
-        OnPropertyChanged(nameof(GridVisibility));
+        AnnounceLayout(nameof(SearchGroupsVisibility), nameof(GridVisibility));
         if (_request?.IsSearch == true)
         {
             EnsureMoviePilotSubscriptions();
@@ -280,8 +275,7 @@ public sealed partial class LibraryViewModel
                     RecentSearches.Add(new RecentSearchRow(entry, this, card));
                     _ = card.EnsurePosterAsync();
                 }
-        OnPropertyChanged(nameof(ClearRecentVisibility));
-        OnPropertyChanged(nameof(NoRecentVisibility));
+        AnnounceLayout(nameof(ClearRecentVisibility), nameof(NoRecentVisibility));
         OnSearchTextChanged(SearchText);
     }
 
@@ -318,8 +312,7 @@ public sealed partial class LibraryViewModel
         RecentSearch.Remove(_settings.Settings.Ui, scope.Connection, row.Entry);
         row.Card.AbandonPoster();
         RecentSearches.Remove(row);
-        OnPropertyChanged(nameof(ClearRecentVisibility));
-        OnPropertyChanged(nameof(NoRecentVisibility));
+        AnnounceLayout(nameof(ClearRecentVisibility), nameof(NoRecentVisibility));
         SaveSearchHistory();
     }
 
