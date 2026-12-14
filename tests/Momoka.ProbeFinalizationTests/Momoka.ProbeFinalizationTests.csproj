@@ -77,7 +77,7 @@
                 var subtitleRecord = between(subtitle, "        void Record(string name, bool ok, string detail)", "\n    private static async Task LayoutAsync(");
                 var navigationEntry = between(navigation, "internal sealed partial class ShellNavigationProbe", "    private async Task RunAsync()");
                 var navigationRun = between(navigation, "    private async Task RunAsync()", "        async Task RunChecksAsync()");
-                var navigationCase = between(navigation, "    private Task CaseAsync(", "\n    private Fixture CreateFixture(");
+                var navigationCase = between(navigation, "    private Task CaseAsync(string name, Func<Task> run, int timeoutSeconds,", "\n    private Fixture CreateFixture(");
                 var probeCallers = "\ninternal static class SubtitleSettingsProbe\n{\n" + subtitleProperty + "\n" + subtitleEntry +
                     "        async Task RunChecksAsync()\n        {\n            window = options.Window;\n" +
                     "            await options.SubtitleBody((name, ok, detail) => RecordResult(name, (ok, detail)));\n        }\n\n" +
@@ -92,8 +92,8 @@
                     navigationRun +
                     "        async Task RunChecksAsync()\n        {\n            _window = _options.Window;\n" +
                     "            await _options.ShellBody((name, ok, section) => CaseAsync(name, () => ok ? Task.CompletedTask :\n" +
-                    "                Task.FromException(new InvalidOperationException(\"ordinary assertion\")), 1, section));\n        }\n    }\n" +
-                    navigationCase + "\n    private static readonly Dictionary<string, string> CaseSections = [];\n}\n";
+                    "                Task.FromException(new InvalidOperationException(\"ordinary assertion\")), 1, section!));\n        }\n    }\n" +
+                    navigationCase + "\n}\n";
                 generated = generated.Replace("using System.Text;\n",
                     "using System.Text;\nusing Momoka.Infrastructure;\nusing HostWindow = Momoka.Shell.ProbeHostWindow;\n" +
                     "using Application = Momoka.Shell.ProbeApplication;\nusing Grid = Momoka.Shell.ProbeGrid;\n" +

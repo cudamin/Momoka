@@ -91,9 +91,7 @@ internal static class MusicTests
             Assert.True(surface.Attribute("BorderBrush") is null && surface.Attribute("BorderThickness") is null, "播放栏不应叠加卡片描边");
             Assert.Equal("{ThemeResource EgActionGlassBrush}", (string?)Named("SurfaceGlass").Attribute("Background"));
             var grid = Named("BarGrid");
-            Assert.True(new[] { "Auto", "Auto", "*", "Auto" }.SequenceEqual(grid.Elements()
-                .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions").Elements()
-                .Select(element => (string)element.Attribute("Width")!)), "曲目信息需要占用剩余宽度");
+            Assert.Equal("Auto,Auto,*,Auto", Columns(grid), "曲目信息需要占用剩余宽度");
             Assert.True(new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton" }.SequenceEqual(Named("Transport")
                 .Elements().Select(element => (string)element.Attribute(x + "Name")!)), "四键顺序改变");
             Assert.True(new[] { "ShuffleButton", "RepeatButton", "FavoriteButton", "QueueButton", "VolumeButton" }.SequenceEqual(Named("Extras")
@@ -143,6 +141,7 @@ internal static class MusicTests
             }
             var volume = XDocument.Load(Path.Combine(views, "MusicVolumePanel.xaml"));
             XElement Named(string name) => volume.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);
+            Assert.Equal("Auto,*,Auto", Columns(Named("VolumeSlider").Parent!));
             Assert.Equal("OnMute", (string?)Named("MuteButton").Attribute("Click"));
             Assert.Equal("Slider", Named("VolumeSlider").Name.LocalName);
             Assert.Equal("1", (string?)Named("VolumeSlider").Attribute("Grid.Column"));
@@ -197,7 +196,13 @@ internal static class MusicTests
                 .Where(key => key is not null).ToHashSet();
             Assert.True(keys.Contains("MusicTrackTemplate"), "缺少曲目表模板");
             Assert.True(keys.Contains("MusicTileTemplate"), "缺少封面墙模板");
-            Assert.Equal(2, document.Descendants().Count(element => (string?)element.Attribute("SizeChanged") == "OnTrackColumnsSizeChanged"));
+            var tracks = document.Descendants().Where(element => (string?)element.Attribute("SizeChanged") == "OnTrackColumnsSizeChanged").ToArray();
+            Assert.Equal(2, tracks.Length);
+            foreach (var track in tracks)
+            {
+                Assert.Equal("44,*,64", Columns(track.Parent!), "封面与时长列的宽度要和表头一致");
+                Assert.Equal("3*,2*,2*", Columns(track), "曲目、艺术家和专辑的初始宽度比例");
+            }
             var row = document.Descendants().Single(element => (string?)element.Attribute(x + "Key") == "MusicTrackTemplate");
             Assert.True(row.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "CompactCredits"));
             Assert.True(row.Descendants().Any(element => (string?)element.Attribute("Text") == "{x:Bind Item.Album, Mode=OneWay}"));
@@ -232,6 +237,8 @@ internal static class MusicTests
             var cover = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "CoverFrame");
             Assert.Equal("{StaticResource EgLargeArtworkCornerRadius}", (string?)cover.Attribute("CornerRadius"));
             var column = page.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "NowPlaying");
+            Assert.Equal("Auto,0,Auto", Columns(column.Parent!), "两栏之间留出可调的间隔列");
+            Assert.Equal("Auto,*,Auto,*,Auto", Columns(column.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "TransportRow")));
             foreach (var name in new[] { "CoverFrame", "SeekSlider", "TransportRow", "VolumeButton", "RepeatMenuItem" })
                 Assert.True(column.Descendants().Any(element => (string?)element.Attribute(x + "Name") == name), name + " 应在左栏");
             Assert.False(column.Descendants().Any(element => (string?)element.Attribute(x + "Name") == "QueueButton"));
@@ -270,6 +277,10 @@ internal static class MusicTests
                 "收起播放页时没有给视频播放让位（内容区会在 mpv 子窗口上重画）");
         });
     }
+
+    private static string Columns(XElement grid) => grid.Attribute("ColumnDefinitions")?.Value
+        ?? string.Join(",", grid.Element(grid.Name.Namespace + "Grid.ColumnDefinitions")!.Elements()
+            .Select(element => element.Attribute("Width")!.Value));
 
     private static EmbyItem Track(string id) => new() { Id = id, Name = id, Type = EmbyItemType.Audio };
 

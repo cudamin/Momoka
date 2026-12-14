@@ -1,8 +1,6 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
+using Momoka.Infrastructure;
 
 namespace Momoka.Scrobbling;
 
@@ -255,18 +253,9 @@ public sealed class BangumiClient : IDisposable
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Bangumi 请求失败（HTTP {(int)response.StatusCode}）", null, response.StatusCode);
         if (method != HttpMethod.Get && !expectJson) return null;
-        if (response.Content.Headers.ContentLength > MaxResponseBytes) throw InvalidResponse();
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[8192];
-        while (true)
-        {
-            var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
-            if (read == 0) break;
-            if (buffer.Length + read > MaxResponseBytes) throw InvalidResponse();
-            buffer.Write(chunk, 0, read);
-        }
-        try { return JsonDocument.Parse(buffer.ToArray()); }
+        var bytes = await BoundedResponse.ReadAsync(response.Content, MaxResponseBytes, cancellationToken,
+            InvalidResponse, bufferSize: 8192).ConfigureAwait(false);
+        try { return JsonDocument.Parse(bytes); }
         catch (JsonException) { throw InvalidResponse(); }
     }
 

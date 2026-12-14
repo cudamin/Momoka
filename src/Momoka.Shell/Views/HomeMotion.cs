@@ -155,35 +155,11 @@ internal static class HomeMotion
 
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
         var begin = TimeSpan.FromMilliseconds(delay);
-        var duration = new Duration(TimeSpan.FromMilliseconds(durationMs));
+        var duration = TimeSpan.FromMilliseconds(durationMs);
         var board = new Storyboard();
-
-        var fade = new DoubleAnimation
-        {
-            From = 0,
-            To = 1,
-            Duration = duration,
-            BeginTime = begin,
-            EasingFunction = ease,
-        };
-        Storyboard.SetTarget(fade, element);
-        Storyboard.SetTargetProperty(fade, "Opacity");
-        board.Children.Add(fade);
-
+        board.AddDouble(element, "Opacity", 0, 1, duration, ease, begin);
         if (drift is not null)
-        {
-            var shift = new DoubleAnimation
-            {
-                From = distance,
-                To = 0,
-                Duration = duration,
-                BeginTime = begin,
-                EasingFunction = ease,
-            };
-            Storyboard.SetTarget(shift, drift);
-            Storyboard.SetTargetProperty(shift, horizontal ? "X" : "Y");
-            board.Children.Add(shift);
-        }
+            board.AddDouble(drift, horizontal ? "X" : "Y", distance, 0, duration, ease, begin);
 
         var motion = new Motion(element, board, horizontal);
         Active.Add(element, motion);
@@ -202,7 +178,7 @@ internal static class HomeMotion
     /// 进场用的位移 Transform：没有 RenderTransform 就装一支 TranslateTransform，已有 TranslateTransform
     /// 就接着用，别的 Transform（页面自己摆的缩放之类）不抢 —— 那一档只淡入、不上浮。
     /// </summary>
-    private static TranslateTransform? DriftFor(FrameworkElement element)
+    internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
         if (element.RenderTransform is not null) return null;

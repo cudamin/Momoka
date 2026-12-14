@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Mpv;
 
 /// <summary>A menu response is meaningful only to the exact menu snapshot that created it.</summary>

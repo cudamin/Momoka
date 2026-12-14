@@ -10,6 +10,8 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\BrowsePresentation.cs" Link="Production\BrowsePresentation.cs"
                  Condition="Exists('..\..\src\Momoka.Shell\Views\BrowsePresentation.cs')" />
         <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+        <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
         <Compile Include="..\Momoka.SubtitleDialogTests\UiQueue.cs" Link="UiQueue.cs" />
     </ItemGroup>
 </Project>

@@ -1,10 +1,6 @@
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -21,8 +17,7 @@ internal sealed partial class ShellNavigationProbe
         await fixture.SelectAsync("discovery-filters.invalid", kind: MediaServerKind.Plex);
         fixture.Settings.AggregateMode = false;
         var scope = fixture.Session.Capture();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         var evidence = new List<object>();
         try
@@ -44,8 +39,7 @@ internal sealed partial class ShellNavigationProbe
             await PlexActionAsync(view, "TogglePlexFilterAsync");
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 1000);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 1000);
                 var panel = Get<Border>(page, "PlexFilterPanel");
                 var pickers = Descendants(panel).OfType<ComboBox>().Where(picker => picker.Name == "PlexFilterPicker").ToArray();
                 Require(panel.Visibility == Visibility.Visible && pickers.Length == 4 && pickers.All(picker => picker.ActualHeight > 0),

@@ -10,6 +10,42 @@ internal static class DevelopmentStructureTests
 
     internal static void Register()
     {
+        Test("开发结构：核心库只集中区域、文本和 JSON 框架引用，独立编译源码保留自身导入", () =>
+        {
+            var core = Path.Combine(Root(), "src", "Momoka.Core");
+            var imports = File.ReadLines(Path.Combine(core, "GlobalUsings.cs"))
+                .Where(line => line.StartsWith("global using ", StringComparison.Ordinal));
+            Assert.True(imports.SequenceEqual(new[]
+            {
+                "global using System.Globalization;", "global using System.Text;", "global using System.Text.Json;"
+            }));
+            Assert.True(File.ReadLines(Path.Combine(core, "Emby", "EmbyResponses.cs")).Contains("using System.Text.Json;"));
+        });
+        Test("开发结构：WinUI 公共导入只在桌面工程生效，独立测试宿主不依赖 WinUI", () =>
+        {
+            var imports = File.ReadAllLines(Path.Combine(Root(), "src", "Momoka.Shell", "GlobalUsings.cs"))
+                .Where(line => line.StartsWith("global using ", StringComparison.Ordinal)).ToArray();
+            Assert.True(imports.Contains("global using Microsoft.UI.Xaml;"));
+            Assert.True(imports.Contains("global using Microsoft.UI.Xaml.Controls;"));
+            foreach (var (area, linkedFile) in new[]
+            {
+                ("Controls.Primitives", "ShellNavigationProbe.DanmakuSend.cs"),
+                ("Hosting", "Views/DetailPage.StickyHeader.cs"),
+                ("Input", "ShellNavigationProbe.AniBt.cs"),
+                ("Media.Animation", "Views/BrowsePresentation.cs"),
+                ("Media.Imaging", "Media/BannerBackdropCache.cs"),
+                ("Navigation", "Views/DashboardPage.xaml.cs")
+            })
+            {
+                var directive = $"using Microsoft.UI.Xaml.{area};";
+                Assert.True(imports.Contains("global " + directive));
+                Assert.True(File.ReadLines(Path.Combine(Root(), "src", "Momoka.Shell", linkedFile)).Contains(directive), linkedFile);
+            }
+            Assert.True(imports.All(line => line.StartsWith("global using Microsoft.UI.Xaml.", StringComparison.Ordinal)
+                || line == "global using Microsoft.UI.Xaml;"), "业务依赖应在调用处显式导入");
+            Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()
+                .Any(reference => reference.Name is "Microsoft.WinUI" or "Microsoft.WindowsAppRuntime"));
+        });
         Test("开发结构：ViewModel 单文件不超过行数预算", () =>
         {
             var files = Directory.GetFiles(Path.Combine(Root(), "src", "Momoka.Shell", "ViewModels"), "*.cs");

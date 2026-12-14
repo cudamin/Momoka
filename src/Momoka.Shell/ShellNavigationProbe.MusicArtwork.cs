@@ -1,9 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Shell.Views;
@@ -15,8 +11,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>匿名元数据直接追加到实际页面集合，单独测容器/图片；网络分页由音乐分页探针核验。</summary>
     private async Task MusicArtworkAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var picture = await FixtureImageAsync(400, 400);
         var requests = 0;
         fixture.Transport.Reply = (message, _) =>
@@ -30,8 +25,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(Json(new ItemsResult { Items = [], TotalRecordCount = 0 }));
         };
         var scope = fixture.Session.Capture();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var samples = new List<object>();
         var recycling = new List<object>();
         ItemsRepeater? tracedRepeater = null;

@@ -95,8 +95,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public ObservableCollection<MusicLyricLine> Lyrics { get; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LyricsListVisibility))]
-    [NotifyPropertyChangedFor(nameof(LyricsEmptyVisibility))]
+    [NotifyPropertyChangedFor(nameof(LyricsListVisibility), nameof(LyricsEmptyVisibility))]
     public partial bool HasLyrics { get; set; }
 
     [ObservableProperty]
@@ -104,9 +103,8 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     public partial bool LyricsSynced { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(LyricsLoadingVisibility))]
-    [NotifyPropertyChangedFor(nameof(LyricsListVisibility))]
-    [NotifyPropertyChangedFor(nameof(LyricsEmptyVisibility))]
+    [NotifyPropertyChangedFor(nameof(LyricsLoadingVisibility), nameof(LyricsListVisibility),
+        nameof(LyricsEmptyVisibility))]
     public partial bool LyricsLoading { get; set; }
 
     [ObservableProperty] public partial string LyricsEmptyText { get; set; } = UiText.Translate("暂无歌词");
@@ -119,8 +117,7 @@ public sealed partial class MusicPlaybackViewModel : ObservableObject, IDisposab
     [ObservableProperty] public partial string PositionClock { get; set; } = "0:00";
     [ObservableProperty] public partial string DurationClock { get; set; } = "0:00";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VolumeLabel))]
-    [NotifyPropertyChangedFor(nameof(VolumePercent))]
+    [NotifyPropertyChangedFor(nameof(VolumeLabel), nameof(VolumePercent))]
     public partial double Volume { get; set; } = 100;
     public string VolumePercent => Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture) + "%";
     public string VolumeLabel => UiText.Format("音量：{0}%", Math.Round(Volume).ToString("0", CultureInfo.InvariantCulture));

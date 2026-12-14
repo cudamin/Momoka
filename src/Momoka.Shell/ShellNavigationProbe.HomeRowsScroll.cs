@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -71,9 +69,7 @@ internal sealed partial class ShellNavigationProbe
         var libraries = await SourceLibraries.LoadAsync(fixture.Session, CancellationToken.None);
         Require(libraries.Items.Count == 15, "夹具没有交出三个账号各五个库");
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
-        try
+        await WithProbeFrameAsync(async frame =>
         {
             ResizeProbeClient(1280, 800);
             frame.Navigate(typeof(HomePage), new HomeRequest(fixture.Services, libraries.Items, null));
@@ -99,12 +95,6 @@ internal sealed partial class ShellNavigationProbe
             Require(VisibleArea(element!, home) > 0, "最后一排货架滚到底后仍不在屏上");
             await SaveProbeScreenAsync("aggregate-home-rows-bottom-screen.png");
             Require(fixture.Actions.Plays == 0, "货架滚动探针意外请求播放");
-        }
-        finally
-        {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
     }
 }

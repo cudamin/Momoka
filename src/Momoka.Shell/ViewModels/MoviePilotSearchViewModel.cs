@@ -22,6 +22,60 @@ public enum MoviePilotSubscribeState
     Uncertain
 }
 
+/// <summary>搜索结果和热门订阅共用的标题、评分及海报。每张卡独立持有图片和失败状态。</summary>
+public abstract class MoviePilotPosterCard : ObservableObject
+{
+    private bool _posterFailed;
+
+    private protected MoviePilotPosterCard(MoviePilotMedia media, int decodeWidth)
+    {
+        Media = media;
+        // 外站图片不经过 Emby 会话。相对路径、空值或非 HTTP 地址显示占位字形。
+        if (Uri.TryCreate(media.PosterUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+        {
+            Poster = new BitmapImage(uri) { DecodePixelWidth = decodeWidth };
+            Poster.ImageFailed += OnPosterFailed;
+        }
+    }
+
+    public MoviePilotMedia Media { get; }
+    public string Title => Media.Display;
+    public string PosterTitle => Media.Title;
+    public string RatingText => Media.Rating is > 0 and <= 10 and var rating
+        ? rating.ToString("0.#", CultureInfo.InvariantCulture) : "";
+    public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public BitmapImage? Poster { get; private set; }
+    public Visibility PosterVisibility => Poster is null || _posterFailed ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility GlyphVisibility => Poster is null || _posterFailed ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnPosterFailed(object sender, ExceptionRoutedEventArgs args)
+    {
+        if (!ReferenceEquals(sender, Poster)) return;
+        _posterFailed = true;
+        AnnouncePosterVisibility();
+    }
+
+    private void AnnouncePosterVisibility()
+    {
+        OnPropertyChanged(nameof(PosterVisibility));
+        OnPropertyChanged(nameof(GlyphVisibility));
+    }
+
+    // 搜索卡在清空图片后、通知海报绑定前刷新操作按钮。
+    private protected void DetachPoster()
+    {
+        if (Poster is { } poster) poster.ImageFailed -= OnPosterFailed;
+        Poster = null;
+    }
+
+    private protected void AnnouncePosterReleased()
+    {
+        OnPropertyChanged(nameof(Poster));
+        AnnouncePosterVisibility();
+    }
+}
+
 /// <summary>
 /// 搜索页 MoviePilot 那一片里的一张卡：包一条 <see cref="MoviePilotMedia"/>，加上海报和那颗订阅键要的东西。
 /// <para>
@@ -30,12 +84,8 @@ public enum MoviePilotSubscribeState
 /// 视图模型 —— 同 <see cref="FilterChipRow"/> 收一个 <c>drop</c> 委托的做法。
 /// </para>
 /// </summary>
-public sealed partial class MoviePilotResult : ObservableObject
+public sealed partial class MoviePilotResult : MoviePilotPosterCard
 {
-    /// <summary>海报解码宽度：卡片画得比这个小，解到这个宽够清楚又不费内存。</summary>
-    private const int PosterDecodeWidth = 240;
-
-    private bool _posterFailed;
     private Func<MoviePilotResult, Task>? _subscribe;
     private Func<MoviePilotResult, Task>? _searchResources;
     private Func<MoviePilotResult, Task>? _review;
@@ -44,29 +94,13 @@ public sealed partial class MoviePilotResult : ObservableObject
         MoviePilotMedia media,
         Func<MoviePilotResult, Task> subscribe,
         Func<MoviePilotResult, Task> searchResources,
-        Func<MoviePilotResult, Task>? review = null)
+        Func<MoviePilotResult, Task>? review = null) : base(media, decodeWidth: 240)
     {
-        Media = media;
         _subscribe = subscribe;
         _searchResources = searchResources;
         _review = review;
-
-        // 海报是外站 URL（TMDB/豆瓣的图，或 MoviePilot 代理的），直接交给 BitmapImage 下载 —— 这一处不走
-        // EmbyImageStore，那是 Emby 会话域的。只认绝对 http(s)：相对路径或空的就留空，卡片显示占位字形而不是抛。
-        if (Uri.TryCreate(media.PosterUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-        {
-            Poster = new BitmapImage(uri) { DecodePixelWidth = PosterDecodeWidth };
-            Poster.ImageFailed += OnPosterFailed;
-        }
     }
 
-    public MoviePilotMedia Media { get; }
-
-    public string Title => Media.Display;
-    public string PosterTitle => Media.Title;
-    public string RatingText => Media.Rating is > 0 and <= 10 and var rating
-        ? rating.ToString("0.#", CultureInfo.InvariantCulture) : "";
-    public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ActionsVisibility => Media.CanSubscribe ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SubscribeActionVisibility => CanSubscribe ? Visibility.Visible : Visibility.Collapsed;
     public Visibility SubscribeStatusVisibility => Media.CanSubscribe && !CanSubscribe ? Visibility.Visible : Visibility.Collapsed;
@@ -96,45 +130,22 @@ public sealed partial class MoviePilotResult : ObservableObject
     public Visibility OverviewVisibility =>
         string.IsNullOrWhiteSpace(Media.Overview) ? Visibility.Collapsed : Visibility.Visible;
 
-    /// <summary>海报，取不到或所属结果已释放时为 null；结果离开集合时解除图片事件与动作回调。</summary>
-    public BitmapImage? Poster { get; private set; }
-
-    private void OnPosterFailed(object sender, ExceptionRoutedEventArgs args)
-    {
-        if (!ReferenceEquals(sender, Poster)) return;
-        _posterFailed = true;
-        OnPropertyChanged(nameof(PosterVisibility));
-        OnPropertyChanged(nameof(GlyphVisibility));
-    }
-
     internal void Release()
     {
         _subscribe = null;
         _searchResources = null;
         _review = null;
         Subscription = null;
-        if (Poster is { } poster) poster.ImageFailed -= OnPosterFailed;
-        Poster = null;
+        DetachPoster();
         RefreshAvailability(false);
-        OnPropertyChanged(nameof(Poster));
-        OnPropertyChanged(nameof(PosterVisibility));
-        OnPropertyChanged(nameof(GlyphVisibility));
+        AnnouncePosterReleased();
     }
-
-    public Visibility PosterVisibility => Poster is null || _posterFailed ? Visibility.Collapsed : Visibility.Visible;
-
-    public Visibility GlyphVisibility => Poster is null || _posterFailed ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>订阅到哪一步。改了之后那颗键的字、能不能按都跟着变。</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SubscribeLabel))]
-    [NotifyPropertyChangedFor(nameof(CanSubscribe))]
-    [NotifyPropertyChangedFor(nameof(SubscribeActionVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubscribeStatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubscribeGlyph))]
-    [NotifyPropertyChangedFor(nameof(SubscribeAutomationName))]
-    [NotifyPropertyChangedFor(nameof(ReviewVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanReview))]
+    [NotifyPropertyChangedFor(nameof(SubscribeLabel), nameof(CanSubscribe), nameof(SubscribeActionVisibility),
+        nameof(SubscribeStatusVisibility), nameof(SubscribeGlyph), nameof(SubscribeAutomationName),
+        nameof(ReviewVisibility), nameof(CanReview))]
     [NotifyCanExecuteChangedFor(nameof(ReviewCommand))]
     [NotifyCanExecuteChangedFor(nameof(SubscribeCommand))]
     public partial MoviePilotSubscribeState State { get; set; }

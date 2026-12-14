@@ -1,7 +1,9 @@
 using System.Collections;
+using System.ComponentModel;
 using System.Text;
 using System.Windows.Input;
 using Momoka.Emby;
+using Momoka.Playback;
 using Momoka.Shell;
 
 namespace Momoka.Tests;
@@ -206,6 +208,82 @@ internal static class Program
             var probe = ((bool Ok, string Detail))method.Invoke(null, null)!;
             Assert.True(probe.Ok, probe.Detail);
             Assert.Contains("写盘 2 次", probe.Detail);
+        });
+        foreach (var (table, saves, expected) in new[]
+        {
+            ("SettingLanguagesRow", 3, "末了存 英语"),
+            ("SettingTitleRulesRow", 5, "拖拽中不写盘=True、最终排序=True、取消=True")
+        })
+        {
+            Test($"排序行 {table} 箭头换位及编辑只保存完整结果", () =>
+            {
+                var method = HomeOrderFixture.Runtime.Type(table).GetMethod("Probe",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+                var probe = ((bool Ok, string Detail))method.Invoke(null, null)!;
+                Assert.True(probe.Ok, probe.Detail);
+                Assert.Contains(expected, probe.Detail);
+                Assert.Contains($"写盘 {saves} 次", probe.Detail);
+            });
+        }
+        Test("语言优先级拆插时更新端点，脱离列表的命令不写盘", () =>
+        {
+            var runtime = HomeOrderFixture.Runtime;
+            var writes = new List<string>();
+            var saves = 0;
+            var table = runtime.New("SettingLanguagesRow", "语言", null, "无",
+                (Func<List<string>>)(() => ["英语", "简体中文"]),
+                (Action<List<string>>)(list => writes.Add(string.Join(",", list))), (Action)(() => saves++), null);
+            var items = runtime.List(table, "Choices");
+            var english = items[0]!;
+            var down = runtime.Get<ICommand>(english, "DownCommand");
+            runtime.Get<ICommand>(english, "UpCommand").Execute(null);
+            runtime.Get<ICommand>(items[^1]!, "DownCommand").Execute(null);
+            items.RemoveAt(0);
+            down.Execute(null);
+            Assert.False(runtime.Get<bool>(items[0]!, "CanUp"));
+            Assert.Equal(0, saves);
+            Assert.Equal(0, writes.Count);
+            items.Insert(1, english);
+            Assert.True(runtime.Get<bool>(english, "CanUp"));
+            Assert.Equal("简体中文、英语", runtime.Get<string>(table, "Summary"));
+            runtime.Get<ICommand>(english, "UpCommand").Execute(null);
+            Assert.True(ReferenceEquals(down, runtime.Get<ICommand>(english, "DownCommand")));
+            Assert.True(writes.SequenceEqual(["简体中文,英语", "英语,简体中文"]));
+            Assert.Equal(2, saves);
+        });
+        Test("标题规则先更新序号再通知箭头，拖动时拒绝换位，清选择不改状态", () =>
+        {
+            var runtime = HomeOrderFixture.Runtime;
+            var saves = 0;
+            var writes = new List<string>();
+            var table = runtime.New("SettingTitleRulesRow", "标题", null,
+                (Func<List<KeywordRule>>)(() => [new("A", TitlePreference.Neutral), new("B", TitlePreference.Prefer)]),
+                (Action<List<KeywordRule>>)(list => writes.Add(string.Join(",", list.Select(rule => rule.Term + rule.State)))),
+                (Action)(() => saves++));
+            var items = runtime.List(table, "Rules");
+            var first = items[0]!;
+            var changes = new List<string?>();
+            ((INotifyPropertyChanged)first).PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+            var down = runtime.Get<ICommand>(first, "DownCommand");
+            runtime.Invoke(table, "BeginReorder");
+            down.Execute(null);
+            runtime.Invoke(table, "EndReorder");
+            Assert.True(ReferenceEquals(first, items[0]));
+            Assert.Equal(0, changes.Count);
+            down.Execute(null);
+            Assert.True(changes.SequenceEqual(["Position", "CanUp", "CanDown"]));
+            Assert.Equal(2, runtime.Get<int>(first, "Position"));
+            var labels = runtime.Get<IReadOnlyList<string>>(first, "DisplayStateLabels");
+            runtime.Set(first, "DisplaySelectedState", null);
+            runtime.Set(first, "DisplaySelectedState", "invalid");
+            Assert.Equal(labels[1], runtime.Get<string>(first, "DisplaySelectedState"));
+            Assert.Equal(1, saves);
+            runtime.Invoke(table, "BeginReorder");
+            runtime.Set(first, "DisplaySelectedState", labels[2]);
+            runtime.Get<ICommand>(first, "UpCommand").Execute(null);
+            runtime.Invoke(table, "EndReorder");
+            Assert.True(writes.SequenceEqual(["BPrefer,ANeutral", "BPrefer,AExclude", "AExclude,BPrefer"]));
+            Assert.Equal(3, saves);
         });
         Test("HomeOrder 未导航直接Watch不能借VM Attach打开页面活动期", async () =>
         {

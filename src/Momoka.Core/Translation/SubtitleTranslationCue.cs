@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.Translation;
 
 /// <summary>从同一播放文件读取的字幕句；时间用于区分前后相同台词。</summary>

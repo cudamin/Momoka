@@ -1,11 +1,4 @@
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Views;
@@ -69,8 +62,7 @@ internal sealed partial class ShellNavigationProbe
             }), handledEventsToo: true);
             foreach (var width in new[] { 1100, 760, 600 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 760);
                 await UntilAsync(() => Math.Abs(page.ActualWidth - width) < 1);
                 Read("layout-" + width);
                 Require(bar.ActualWidth > 0 && bar.ActualWidth <= page.ActualWidth + 1, "CommandBar没有约束在页面宽度内");

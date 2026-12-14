@@ -2,9 +2,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.AniBt;
 using Momoka.MoviePilot;
 using Momoka.Shell.Platform;
@@ -118,8 +115,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
     [NotifyPropertyChangedFor(nameof(MoreVisibility))]
     public partial bool HasMore { get; set; }
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SummaryLines))]
-    [NotifyPropertyChangedFor(nameof(SummaryToggleText))]
+    [NotifyPropertyChangedFor(nameof(SummaryLines), nameof(SummaryToggleText))]
     public partial bool SummaryExpanded { get; set; }
 
     public int SummaryLines => SummaryExpanded ? 0 : 3;
@@ -140,9 +136,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
     public Visibility NoFilteredResultsVisibility => Show(Results.Count > 0 && VisibleResults.Count == 0);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ListVisibility))]
-    [NotifyPropertyChangedFor(nameof(ResourcesVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanChooseAnime))]
+    [NotifyPropertyChangedFor(nameof(ListVisibility), nameof(ResourcesVisibility), nameof(CanChooseAnime))]
     [NotifyCanExecuteChangedFor(nameof(ReturnToResultsCommand))]
     [NotifyCanExecuteChangedFor(nameof(ReloadResourcesCommand))]
     public partial AniBtAnime? SelectedAnime { get; set; }
@@ -353,16 +347,7 @@ public sealed partial class AniBtSearchViewModel : PageViewModel
             (string.IsNullOrEmpty(SelectedFormat) || SelectedFormat == "全部格式" || AniBtAnimeRow.FormatLabel(row.Anime.Format) == SelectedFormat)
             && (string.IsNullOrEmpty(SelectedStatus) || SelectedStatus == "全部状态" || AniBtAnimeRow.StatusLabel(row.Anime.Status) == SelectedStatus)
             && (string.IsNullOrEmpty(SelectedYear) || SelectedYear == "全部年份" || row.Anime.Year?.ToString(CultureInfo.InvariantCulture) == SelectedYear)).ToArray();
-        var keep = desired.ToHashSet();
-        for (var index = VisibleResults.Count - 1; index >= 0; index--)
-            if (!keep.Contains(VisibleResults[index])) VisibleResults.RemoveAt(index);
-        for (var index = 0; index < desired.Length; index++)
-        {
-            if (index < VisibleResults.Count && ReferenceEquals(VisibleResults[index], desired[index])) continue;
-            var existing = VisibleResults.IndexOf(desired[index]);
-            if (existing >= 0) VisibleResults.Move(existing, index);
-            else VisibleResults.Insert(index, desired[index]);
-        }
+        UpcomingListDiff.Apply(VisibleResults, desired);
         AnnounceResults();
     }
 

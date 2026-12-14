@@ -1,14 +1,9 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
-using Momoka.Theming;
 using Windows.Media.Playback;
 using MediaSource = Windows.Media.Core.MediaSource;
 

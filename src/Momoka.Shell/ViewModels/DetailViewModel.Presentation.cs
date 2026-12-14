@@ -1,14 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Text;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Media;
 using Momoka.Shell.Services;
 using Momoka.Shell.Views;
 
@@ -43,13 +38,11 @@ public sealed partial class DetailViewModel : PageViewModel
     private bool WideProgressShown => !StoreMode && !IsCompact && PlayTarget?.HasResumePosition == true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WatchedVisibility))]
-    [NotifyPropertyChangedFor(nameof(NotWatchedVisibility))]
+    [NotifyPropertyChangedFor(nameof(WatchedVisibility), nameof(NotWatchedVisibility))]
     public partial bool Watched { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FavoriteVisibility))]
-    [NotifyPropertyChangedFor(nameof(NotFavoriteVisibility))]
+    [NotifyPropertyChangedFor(nameof(FavoriteVisibility), nameof(NotFavoriteVisibility))]
     public partial bool Favorite { get; set; }
 
     /// <summary>
@@ -110,8 +103,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// <see cref="ItemDetail.SublineGenres"/>，这里只是把它端上屏。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SublineVisibility))]
-    [NotifyPropertyChangedFor(nameof(GenreVisibility))]
+    [NotifyPropertyChangedFor(nameof(SublineVisibility), nameof(GenreVisibility))]
     public partial IReadOnlyList<string> SublineGenres { get; set; } = [];
 
     /// <summary>
@@ -552,9 +544,7 @@ public sealed partial class DetailViewModel : PageViewModel
     // ---------------------------------------------------------------- 正文
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewVisibility))]
-    [NotifyPropertyChangedFor(nameof(TailMargin))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewVisibility), nameof(TailMargin), nameof(ReadMoreVisibility))]
     public partial string? Overview { get; set; }
 
     /// <summary>
@@ -562,10 +552,8 @@ public sealed partial class DetailViewModel : PageViewModel
     /// <c>LayoutPage()</c> made, which is the same arithmetic with the ordering problem removed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OverviewMaxLines))]
-    [NotifyPropertyChangedFor(nameof(OverviewTrimming))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreText))]
-    [NotifyPropertyChangedFor(nameof(ReadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(OverviewMaxLines), nameof(OverviewTrimming), nameof(ReadMoreText),
+        nameof(ReadMoreVisibility))]
     public partial bool Expanded { get; set; }
 
     /// <summary>
@@ -611,9 +599,8 @@ public sealed partial class DetailViewModel : PageViewModel
     /// width from 设置 — and the page binds to it from the moment it is constructed.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EpisodeVisibility))]
-    [NotifyPropertyChangedFor(nameof(EpisodeListVisibility))]
-    [NotifyPropertyChangedFor(nameof(EpisodeStripVisibility))]
+    [NotifyPropertyChangedFor(nameof(EpisodeVisibility), nameof(EpisodeListVisibility),
+        nameof(EpisodeStripVisibility))]
     public partial CardShelf? EpisodeShelf { get; set; }
 
     /// <summary>
@@ -634,8 +621,7 @@ public sealed partial class DetailViewModel : PageViewModel
     /// where a series is browsed season by season and each card opens that season's page.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SeasonShelfVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanPickEpisodeSeason))]
+    [NotifyPropertyChangedFor(nameof(SeasonShelfVisibility), nameof(CanPickEpisodeSeason))]
     public partial CardShelf? SeasonShelf { get; set; }
 
     /// <summary>更多类似, the recommendations row Emby's own detail page carries under the cast.</summary>
@@ -657,9 +643,8 @@ public sealed partial class DetailViewModel : PageViewModel
     /// 它不是集合而是整份换掉：这一行要么重排，要么空着，没有「逐项增删」这回事。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OtherInfoVisibility))]
-    [NotifyPropertyChangedFor(nameof(OtherInfoRuleVisibility))]
-    [NotifyPropertyChangedFor(nameof(InfoVisibility))]
+    [NotifyPropertyChangedFor(nameof(OtherInfoVisibility), nameof(OtherInfoRuleVisibility),
+        nameof(InfoVisibility))]
     public partial IReadOnlyList<OtherFact> OtherFacts { get; set; } = [];
 
     public Visibility OtherInfoVisibility => Show(OtherFacts.Count > 0);

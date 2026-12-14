@@ -126,15 +126,7 @@
                         </MenuFlyoutItem>
                     </MenuFlyout>
                 </Border.ContextFlyout>
-                <Grid ColumnSpacing="12" RowSpacing="4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <Grid ColumnSpacing="12" RowSpacing="4" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                     <local:WrapRow Spacing="8" RowSpacing="4" VerticalAlignment="Center">
                         <FontIcon x:Uid="ServersPage_Localization5"
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -287,15 +279,7 @@
                     Unloaded="OnAccountListUnloaded" />
                 <!-- 空服务器仍有登录、删除入口；没有账号时不伪造一张账号卡。 -->
                 <Border Grid.Column="1" Style="{StaticResource EgSettingsSubpageCardStyle}" Margin="0,0,0,10" Visibility="{x:Bind EmptyVisibility}">
-                    <Grid ColumnSpacing="12" RowSpacing="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <Grid ColumnSpacing="12" RowSpacing="4" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                         <local:WrapRow Spacing="8" RowSpacing="4" VerticalAlignment="Center">
                             <TextBlock Style="{StaticResource EgSectionTitleStyle}" Text="{x:Bind Name}"
                                 MaxWidth="260" TextTrimming="CharacterEllipsis" />
@@ -327,20 +311,10 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="PageLayout" Margin="{StaticResource EgSettingsSubpageMargin}" RowSpacing="16"
+        RowDefinitions="Auto,Auto,Auto,Auto,*">
 
-        <Grid ColumnSpacing="16" RowSpacing="14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <Grid ColumnSpacing="16" RowSpacing="14" ColumnDefinitions="Auto,*">
             <Border Style="{StaticResource EgSubpageBadgeBorderStyle}">
                 <FontIcon Style="{StaticResource EgSubpageBadgeIconStyle}" Glyph="&#xE968;" />
             </Border>
@@ -358,16 +332,8 @@
             AutomationProperties.AutomationId="ServersAggregateCard"
             Grid.Row="1"
             Style="{StaticResource EgSettingsSubpageCardStyle}">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            <Grid RowDefinitions="Auto,Auto">
+                <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
                     <local:WrapRow Spacing="2" RowSpacing="2" VerticalAlignment="Center">
                         <Button
                             AutomationProperties.AutomationId="ServersAddButton"
@@ -435,12 +401,7 @@
                                         </ListView.ItemContainerStyle>
                                         <ListView.ItemTemplate>
                                             <DataTemplate x:DataType="vm:ServerSortEntry">
-                                                <Grid ColumnSpacing="8" MinWidth="210">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="18" />
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
+                                                <Grid ColumnSpacing="8" MinWidth="210" ColumnDefinitions="18,*,Auto">
                                                     <FontIcon FontSize="{StaticResource EgCaptionFontSize}"
                                                         Glyph="&#xE73E;" VerticalAlignment="Center"
                                                         Visibility="{x:Bind CheckVisibility}" />
@@ -518,11 +479,7 @@
             Visibility="{x:Bind ViewModel.DiscoveredVisibility, Mode=OneWay}">
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="emby:EmbyDiscoveredServer">
-                    <Grid ColumnSpacing="12" Padding="0,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="Auto,*">
                         <FontIcon
                             FontSize="18"
                             Foreground="{ThemeResource EgAccentBrush}"

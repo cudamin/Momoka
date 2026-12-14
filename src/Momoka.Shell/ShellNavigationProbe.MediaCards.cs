@@ -1,9 +1,4 @@
-using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;
@@ -23,10 +18,8 @@ internal sealed partial class ShellNavigationProbe
             foreach (var fault in new[] { "", "partial", "unknown" })
             {
                 var transport = new MediaCardsProbeServer { Fault = fault };
-                using var fixture = CreateFixture(transport);
-                await fixture.SelectAsync();
-                await ConnectMoviePilotAsync(fixture);
-                var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+                using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+                var service = await ConnectMoviePilotAsync(fixture);
                 var subject = new EmbyItem
                 {
                     Id = "cards-series",
@@ -81,13 +74,11 @@ internal sealed partial class ShellNavigationProbe
                         ThemeHost.Apply(theme);
                         foreach (var width in new[] { 760, 420 })
                         {
-                            ResizeInspect(width, 900);
-                            await LayoutAsync(dialog);
+                            await LayoutAtWindowSizeAsync(dialog, width, 900);
                             AssertCards(dialog);
                             await SaveProbeScreenAsync($"mp-media-cards-{width}-screen.png", PopupContaining(dialog));
                         }
-                        ResizeInspect(1280, 900);
-                        await LayoutAsync(dialog);
+                        await LayoutAtWindowSizeAsync(dialog, 1280, 900);
                         var check = Descendants(dialog).OfType<CheckBox>().First(control => control.Name == "SelectRecord");
                         ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(check).GetPattern(PatternInterface.Toggle)).Toggle();
                         Require(dialog.Records.Count(row => row.Media.Selected) == 2 &&

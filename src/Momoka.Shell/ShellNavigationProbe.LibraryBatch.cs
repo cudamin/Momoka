@@ -2,11 +2,6 @@ using System.Collections;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Services;
 using Momoka.Shell.Views;
@@ -52,8 +47,7 @@ internal sealed partial class ShellNavigationProbe
 
                 foreach (var width in new[] { 1100, 760 })
                 {
-                    ResizeProbeClient(width, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 900);
                     var firstCard = Descendants(page).OfType<PosterCard>().First(card => card.Card?.Item.Id == "101");
                     Call(page, "OnCardActionRequested", firstCard, new CardActionEventArgs(CardAction.More, Get<Button>(firstCard, "MoreButton")));
                     await UntilAsync(() => BatchMenuItems().Any(item => Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId(item) == "LibrarySelectItem"));

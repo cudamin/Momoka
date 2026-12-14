@@ -30,8 +30,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceNavigationTimingAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var path = Path.Combine(_options.Paths.LogDirectory, "navigation-timing-probe.ndjson");
         var sink = new NavigationTimingFileSink(path);
         var frame = new Frame();
@@ -140,13 +139,10 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceSearchVisitsAsync()
     {
-        using var fixture = CreateFixture(new PerformanceSearchTransport());
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(new PerformanceSearchTransport()).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var baseline = AvailabilitySubscriptions(service);
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         var visits = new List<object>();
         try
         {
@@ -208,11 +204,9 @@ internal sealed partial class ShellNavigationProbe
                 Require(panel.ViewModel.Results.Count == 0, "已释放搜索面板被迟到通知重新填入");
                 if (index == 0)
                 {
-                    ResizeProbeClient(1040, 800);
-                    await LayoutAsync(next);
+                    await LayoutAtClientSizeAsync(next, 1040, 800);
                     await SaveProbeScreenAsync("performance-search-reentered-1040-screen.png");
-                    ResizeProbeClient(520, 800);
-                    await LayoutAsync(next);
+                    await LayoutAtClientSizeAsync(next, 520, 800);
                     await SaveProbeScreenAsync("performance-search-reentered-520-screen.png");
                     ResizeProbeClient(1040, 800);
                 }
@@ -348,8 +342,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceDiagnosticsAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "diagnostics-performance"));
         paths.EnsureCreated();
         var playback = new PlaybackService(fixture.Session, fixture.Settings,
@@ -373,11 +366,9 @@ internal sealed partial class ShellNavigationProbe
             await queue.IdleAsync();
             PerformanceProbeRules.OneLogWake(queue.Posted - posts, queue.Executed - callbacks,
                 page.ViewModel.Rows.Count, 80, page.ViewModel.Rows.Any(row => row.Message == "burst-9999"));
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             await SaveProbeScreenAsync("performance-diagnostics-burst-1100-screen.png");
-            ResizeProbeClient(560, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 560, 800);
             await SaveProbeScreenAsync("performance-diagnostics-burst-560-screen.png");
 
             queue.Reject = true;
@@ -421,8 +412,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task PerformanceCoverAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "cover-performance"));
         paths.EnsureCreated();
         var shaders = new ShaderGroupResolver(fixture.Settings.Shaders);
@@ -475,12 +465,10 @@ internal sealed partial class ShellNavigationProbe
             // DecodePixelWidth/Height are a separate physical-size request. Do not call metadata a peak.
             Require(bitmap.PixelWidth == 3840 && bitmap.PixelHeight == 2160,
                 "XAML图片原图元数据与匿名夹具不一致");
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(image);
+            await LayoutAtClientSizeAsync(image, 1100, 800);
             await WaitForDiagnosticsFrameAsync();
             await SaveProbeScreenAsync("performance-cover-bounded-1100-screen.png");
-            ResizeProbeClient(560, 800);
-            await LayoutAsync(image);
+            await LayoutAtClientSizeAsync(image, 560, 800);
             await SaveProbeScreenAsync("performance-cover-bounded-560-screen.png");
 
             var stale = Load(Item("cover-old"));
@@ -555,8 +543,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             await page.ViewModel.ReloadAsync();
             page.SelectedCategory = "字幕";
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             await WaitForSettingsSettledAsync(page);
             var row = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingSliderRow>()
                 .Single(item => item.Label == "字幕字号");

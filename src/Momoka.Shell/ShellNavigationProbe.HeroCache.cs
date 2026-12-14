@@ -1,7 +1,5 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -91,8 +89,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<int>(changed.ViewModel, "_heroBlurGeneration") > generation, "检查没有实际请求新模糊半径");
             await UntilAsync(() => !ReferenceEquals(beforeBlur, changed.ViewModel.HeroImage));
             Require(cache.Bytes == 0, "清理前取得的像素在重糊后重新填回缓存");
-            ResizeProbeClient(760, 900);
-            await LayoutAsync(changed);
+            await LayoutAtClientSizeAsync(changed, 760, 900);
             await SaveProbeScreenAsync("performance-hero-cache-760-screen.png");
             changed.Release();
             frame.Content = null;

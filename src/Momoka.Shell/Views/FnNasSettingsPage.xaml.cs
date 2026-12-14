@@ -1,8 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 
@@ -16,14 +12,14 @@ public sealed partial class FnNasSettingsPage : Page, IShellContent, ISessionSco
 
     public bool IsCurrentSession => ViewModel.IsCurrentSession;
     public string? SourceKey => ViewModel.SourceKey;
-    private ContentDialog? _dialog;
+    private readonly FnNasAdminDialogs _dialogs = new("FnNasSettingsConfirmDialog");
     internal FnNasSettingsViewModel ViewModel { get; } = new();
     public object? NavigationRequest => _request;
 
     public FnNasSettingsPage()
     {
         InitializeComponent();
-        ViewModel.UseConfirm(ConfirmAsync);
+        ViewModel.UseConfirm(_dialogs.For(this));
         Loaded += (_, _) => HomeMotion.Reveal(PageLayout);
         Unloaded += (_, _) => Release();
     }
@@ -38,30 +34,10 @@ public sealed partial class FnNasSettingsPage : Page, IShellContent, ISessionSco
         _ = ViewModel.ReloadAsync();
     }
 
-
-    private async Task<bool> ConfirmAsync(string title, string message, string primary)
-    {
-        if (_dialog is not null || XamlRoot is null) return false;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
-            PrimaryButtonText = primary,
-            CloseButtonText = "取消",
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light
-        };
-        AutomationProperties.SetAutomationId(dialog, "FnNasSettingsConfirmDialog");
-        _dialog = dialog;
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
-        finally { _dialog = null; }
-    }
-
     public void Release()
     {
         ViewModel.Cancel();
-        _dialog?.Hide();
+        _dialogs.Current?.Hide();
         HomeMotion.Stop(PageLayout);
     }
 

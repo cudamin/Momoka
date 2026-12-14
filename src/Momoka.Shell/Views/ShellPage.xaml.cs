@@ -2023,54 +2023,28 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 主题下读不读得出来，都得看照片。
     /// </para>
     /// </summary>
-    internal async Task ShowCardMenuAsync()
-    {
-        // 等主页把该有的几排读回来、卡片真的画出来。它自己报一次 IsReady，而卡片是那之后一个布局回合的事。
-        for (var attempt = 0; attempt < 40 && ContentFrame.Content is not HomePage { IsReady: true }; attempt++)
-            await Task.Delay(250).ConfigureAwait(true);
-
-        await Task.Delay(400).ConfigureAwait(true);
-
-        if (ContentFrame.Content is not HomePage home)
-        {
-            Log.Warn(Category, "--show-menu：这一刻框里不是主页");
-            return;
-        }
-
-        if (home.ShowFirstCardMenu() is not { } title)
-        {
-            Log.Warn(Category, "--show-menu：主页上还没有渲染出卡片");
-            return;
-        }
-
-        Log.Info(Category, $"--show-menu：已弹开「{title}」的更多菜单");
-    }
+    internal Task ShowCardMenuAsync() => ShowHomeCardAsync("--show-menu", static home => home.ShowFirstCardMenu(),
+        "主页上还没有渲染出卡片", static title => $"已弹开「{title}」的更多菜单");
 
     /// <summary>
     /// 工具用：把主页一张看得见的卡的封面预览摆出来留着（<c>--show-preview</c>）。等卡片画出来的那几步
     /// 与 <see cref="ShowCardMenuAsync"/> 同一套；挑有概要、靠窗口中间的那一张，因为空的面板拍下来什么都
     /// 证明不了，贴着边的那张又看不出「从中心向两边扩散」。
     /// </summary>
-    internal async Task ShowCardPreviewAsync()
+    internal Task ShowCardPreviewAsync() => ShowHomeCardAsync("--show-preview", static home => home.ShowCardPreviewForShot(),
+        "主页上还没有可预览的卡片", static title => $"已摆出「{title}」的封面预览");
+
+    private async Task ShowHomeCardAsync(string flag, Func<HomePage, string?> show, string unavailable, Func<string, string> shown)
     {
+        // 主页报 IsReady 后还要等卡片真正画出来，再核对页面和选卡结果。
         for (var attempt = 0; attempt < 40 && ContentFrame.Content is not HomePage { IsReady: true }; attempt++)
             await Task.Delay(250).ConfigureAwait(true);
 
         await Task.Delay(400).ConfigureAwait(true);
 
-        if (ContentFrame.Content is not HomePage home)
-        {
-            Log.Warn(Category, "--show-preview：这一刻框里不是主页");
-            return;
-        }
-
-        if (home.ShowCardPreviewForShot() is not { } title)
-        {
-            Log.Warn(Category, "--show-preview：主页上还没有可预览的卡片");
-            return;
-        }
-
-        Log.Info(Category, $"--show-preview：已摆出「{title}」的封面预览");
+        if (ContentFrame.Content is not HomePage home) Log.Warn(Category, $"{flag}：这一刻框里不是主页");
+        else if (show(home) is not { } title) Log.Warn(Category, $"{flag}：{unavailable}");
+        else Log.Info(Category, $"{flag}：{shown(title)}");
     }
 
     /// <summary>
@@ -2180,18 +2154,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 屏上会看到的那一张面板，而不是一个长得像它的东西。
     /// </para>
     /// </summary>
-    internal async Task ShowCoverAsync()
-    {
-        await ShowDetailAsync(episode: false).ConfigureAwait(true);
-
-        if (ContentFrame.Content is not DetailPage page)
-        {
-            Log.Warn(Category, "--show-cover：这一刻框里不是详情页");
-            return;
-        }
-
-        if (!page.OpenCoverPanel()) Log.Warn(Category, "--show-cover：详情页上的面板弹不出来");
-    }
+    internal Task ShowCoverAsync() =>
+        ShowDetailPanelAsync("--show-cover", static page => page.OpenCoverPanel(), "详情页上的面板弹不出来");
 
     /// <summary>
     /// 工具用：走到详情页，然后把「查看遗漏集」那一张表弹开留在屏上（<c>--show-missing</c>）。
@@ -2204,18 +2168,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 这一条就弹不出来（菜单上本来也没有它），日志里会写一句。
     /// </para>
     /// </summary>
-    internal async Task ShowMissingAsync()
-    {
-        await ShowDetailAsync(episode: false).ConfigureAwait(true);
-
-        if (ContentFrame.Content is not DetailPage page)
-        {
-            Log.Warn(Category, "--show-missing：这一刻框里不是详情页");
-            return;
-        }
-
-        if (!page.OpenMissingPanel()) Log.Warn(Category, "--show-missing：这一页上没有「查看遗漏集」");
-    }
+    internal Task ShowMissingAsync() =>
+        ShowDetailPanelAsync("--show-missing", static page => page.OpenMissingPanel(), "这一页上没有「查看遗漏集」");
 
     /// <summary>
     /// 工具用：走到详情页，然后把「识别」那张表弹开留在屏上（<c>--show-identify</c>）。
@@ -2229,18 +2183,8 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 那一张要是个别的类型，这一条就弹不出来，日志里会写一句。
     /// </para>
     /// </summary>
-    internal async Task ShowIdentifyAsync()
-    {
-        await ShowDetailAsync(episode: false).ConfigureAwait(true);
-
-        if (ContentFrame.Content is not DetailPage page)
-        {
-            Log.Warn(Category, "--show-identify：这一刻框里不是详情页");
-            return;
-        }
-
-        if (!page.OpenIdentifyPanel()) Log.Warn(Category, "--show-identify：这一页上没有「识别」");
-    }
+    internal Task ShowIdentifyAsync() =>
+        ShowDetailPanelAsync("--show-identify", static page => page.OpenIdentifyPanel(), "这一页上没有「识别」");
 
     /// <summary>
     /// 工具用：走到详情页，然后把「刷新元数据」那张表弹开留在屏上（<c>--show-refresh</c>）。
@@ -2255,17 +2199,14 @@ public sealed partial class ShellPage : UserControl, IShellActions
     /// 不挑类型。
     /// </para>
     /// </summary>
-    internal async Task ShowRefreshAsync()
+    internal Task ShowRefreshAsync() =>
+        ShowDetailPanelAsync("--show-refresh", static page => page.OpenRefreshPanel(), "这一页上的刷新表弹不出来");
+
+    private async Task ShowDetailPanelAsync(string flag, Func<DetailPage, bool> open, string unavailable)
     {
         await ShowDetailAsync(episode: false).ConfigureAwait(true);
-
-        if (ContentFrame.Content is not DetailPage page)
-        {
-            Log.Warn(Category, "--show-refresh：这一刻框里不是详情页");
-            return;
-        }
-
-        if (!page.OpenRefreshPanel()) Log.Warn(Category, "--show-refresh：这一页上的刷新表弹不出来");
+        if (ContentFrame.Content is not DetailPage page) Log.Warn(Category, $"{flag}：这一刻框里不是详情页");
+        else if (!open(page)) Log.Warn(Category, $"{flag}：{unavailable}");
     }
 
     /// <summary>

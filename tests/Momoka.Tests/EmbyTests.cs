@@ -722,6 +722,32 @@ internal static class EmbyTests
             Assert.Equal("", EmbySortBy.LabelOf(null));
         });
 
+        Test("排序：各类预设的可用键可以按原方向和标签读回", () =>
+        {
+            (string? Preset, int Count)[] cases =
+            [
+                (null, 18), ("未知", 18), ("series", 18), (EmbySortPreset.Movie, 17), (EmbySortPreset.Series, 13),
+                (EmbySortPreset.Season, 18), (EmbySortPreset.Episode, 19), (EmbySortPreset.Album, 10),
+                (EmbySortPreset.Song, 14), (EmbySortPreset.Photo, 11), (EmbySortPreset.Video, 17),
+                (EmbySortPreset.MusicVideo, 17), (EmbySortPreset.Trailer, 16), (EmbySortPreset.BoxSet, 5),
+                (EmbySortPreset.Mixed, 18)
+            ];
+            foreach (var (preset, count) in cases)
+            {
+                var menu = EmbySortBy.For(preset);
+                Assert.Equal(count, menu.Count, preset ?? "无预设");
+                foreach (var option in menu)
+                {
+                    var value = option.ValueOf(preset);
+                    Assert.True(ReferenceEquals(option, EmbySortBy.Find(value)), value);
+                    Assert.Equal(option.Label, EmbySortBy.LabelOf(value));
+                    Assert.Equal(option.Label is not ("标题" or "节目名称" or "顺序编号" or "文件名称" or "播放时长" or "随机"),
+                        option.DescendingByDefault, option.Label);
+                }
+            }
+            Assert.Equal("DatePlayed,SortName", Option("播放日期").ValueOf("series"));
+        });
+
         Test("排序：菜单按字段名的序数排，不是按这个文件的顺序", () =>
         {
             // Emby 的 compareByName 就是 a < b：中文按码位，于是「标题」落在「播放时长」和「随机」之间。
@@ -835,6 +861,32 @@ internal static class EmbyTests
             filters.Set(option, true);
             Assert.Contains("HasImdbId=false", new ItemQuery { Filters = filters }.ToQueryString());
             Assert.Equal("缺少 IMDb Id", EmbyFilterBy.LabelOf("missingImdbId"));
+        });
+
+        Test("筛选：有无两侧的存储标识、查询值和清除动作一一对应", () =>
+        {
+            foreach (var (id, negative, key) in new[]
+            {
+                ("subtitles", "noSubtitles", "HasSubtitles"), ("trailer", "noTrailer", "HasTrailer"),
+                ("special", "noSpecial", "HasSpecialFeature"), ("themeSong", "noThemeSong", "HasThemeSong"),
+                ("themeVideo", "noThemeVideo", "HasThemeVideo"), ("overview", "noOverview", "HasOverview")
+            })
+            {
+                var field = EmbyFilterBy.Fields.Single(row => row.Id == id);
+                var filters = new ItemFilters();
+                foreach (var (index, token, label, value) in new[] { (1, id, "有", "true"), (2, negative, "无", "false") })
+                {
+                    Assert.True(filters.Select(field, field.Choices[index]));
+                    Assert.Contains($"{key}={value}", new ItemQuery { Filters = filters }.ToQueryString());
+                    var chip = EmbyFilterBy.Chips(filters).Single();
+                    Assert.Equal(token, chip.Value);
+                    Assert.Equal(label + field.Label, chip.Label);
+                    chip.Remove(filters);
+                    Assert.True(filters.IsBlank);
+                }
+            }
+            var box = EmbyFilterBy.For(EmbySortPreset.BoxSet);
+            Assert.Equal("missingImdb", box.Single(row => row.Group == EmbyFilterBy.Groups.Missing).Id);
         });
 
         Test("筛选：功能那四条是「有／无」两个方向", () =>
@@ -1399,6 +1451,11 @@ internal static class EmbyTests
                 MediaStreams = { new MediaStream { Type = "Video", Codec = "hevc" } }
             };
             Assert.Equal("HEVC", PlaybackTitles.Subline(glued));
+            glued.Name = "版x265";
+            Assert.Equal("HEVC", PlaybackTitles.Subline(glued));
+            glued.Name = "x2650 [X265]";
+            Assert.Equal("x265", PlaybackTitles.Subline(glued));
+            Assert.False(MediaCodec.Mentions(glued.Name, ""));
 
             // 别的编码不因为名字里有 x265 就被改写。
             var av1 = new MediaSource
@@ -1481,6 +1538,8 @@ internal static class EmbyTests
 
             // Plex 那套写法（videoRange=HDR 粗档位 + videoDynamicRangeType="DV HDR10"）同样读成 HDR/DV。
             Assert.Equal("4K  ·  HEVC  ·  HDR/DV", PlaybackTitles.Subline(Video("HDR", "DV HDR10")));
+            Assert.Equal("4K  ·  HEVC", PlaybackTitles.Subline(Video("DVDRip", "版DV")));
+            Assert.Equal("4K  ·  HEVC  ·  DV", PlaybackTitles.Subline(Video("DVDRip", "[dV]")));
 
             // 只有编码档位写着 dvhe.05.06 时也认得出 DV（老服务器不给档位字段）。
             Assert.Equal("4K  ·  HEVC  ·  DV", PlaybackTitles.Subline(Video(null, null, "dvhe.05.06")));
@@ -1944,7 +2003,10 @@ internal static class EmbyTests
                 File.WriteAllBytes(Path.Combine(root, "b-Backdrop-tag-640.img"), new byte[8]);
                 File.WriteAllText(Path.Combine(root, "settings.json"), "{}");
 
-                Assert.Equal(2, EmbyImageStore.Clear(root));
+                var busy = Path.Combine(root, "busy.img");
+                using (File.Create(busy)) Assert.Equal(2, EmbyImageStore.Clear(root));
+                Assert.True(File.Exists(busy), "正在使用的缓存不能计入已清除数量");
+                Assert.Equal(1, EmbyImageStore.Clear(root));
                 Assert.Equal(0, EmbyImageStore.Measure(root).Files);
                 Assert.True(File.Exists(Path.Combine(root, "settings.json")), "只应删除 .img");
                 Assert.True(Directory.Exists(root), "目录本身要留下");

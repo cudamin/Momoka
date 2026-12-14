@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Xaml;
@@ -18,8 +17,7 @@ public sealed partial class MoviePilotSubtitleRow(Momoka.MoviePilot.MoviePilotSu
     public string Meta => Subtitle.Meta;
     public string Description => Subtitle.Description;
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanDownload))]
-    [NotifyPropertyChangedFor(nameof(DownloadLabel))]
+    [NotifyPropertyChangedFor(nameof(CanDownload), nameof(DownloadLabel))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial MoviePilotOperationState State { get; set; } = state;
     public bool CanDownload => State == MoviePilotOperationState.Idle;
@@ -145,14 +143,9 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     public Visibility MetaVisibility => Resource.MetaLine.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(StatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SourceStatusText))]
-    [NotifyPropertyChangedFor(nameof(SourceStatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(SubmittedVisibility))]
-    [NotifyPropertyChangedFor(nameof(CardAutomationName))]
-    [NotifyPropertyChangedFor(nameof(CardHint))]
-    [NotifyPropertyChangedFor(nameof(CanDownload))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusVisibility), nameof(SourceStatusText),
+        nameof(SourceStatusVisibility), nameof(SubmittedVisibility), nameof(CardAutomationName), nameof(CardHint),
+        nameof(CanDownload))]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand))]
     public partial MoviePilotDownloadState State { get; set; }
 
@@ -217,17 +210,128 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     private Task Download() => _download(this);
 }
 
-/// <summary>
-/// 资源列表（一部片的可下载种子）的视图模型：进来就搜、铺成一行行，每行的「下载」接到二次确认加下单上。
-/// 复用 <see cref="PageViewModel"/> 的忙/通知条/载入代次。
-/// </summary>
-public sealed partial class MoviePilotResourceViewModel : PageViewModel
+/// <summary>精确搜索和版本搜索共用的资源卡与按来源续页。</summary>
+public abstract partial class MoviePilotResourceListViewModel : MoviePilotSearchResultsViewModel
 {
-    private const string Category = "moviepilot";
-
-    private MoviePilotService? _service;
     private Func<int, CancellationToken, Task<byte[]>>? _fetchSiteIcon;
     private ISystemLauncher? _launcher;
+    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
+
+    public MoviePilotResourceBrowserViewModel Browser { get; } = new();
+    public MoviePilotSearchDiagnosticsViewModel SearchDiagnostics { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
+    public partial bool ShowEmptyNotice { get; set; }
+    public Visibility EmptyVisibility => Show(ShowEmptyNotice);
+
+    [ObservableProperty]
+    public partial string EmptyNotice { get; set; } = "";
+
+    private protected void AttachResources(MoviePilotService service, ISystemLauncher launcher)
+    {
+        _ = BeginAction();
+        SearchDiagnostics.Clear();
+        Service = service;
+        _launcher = launcher;
+    }
+
+    public override void Dispose()
+    {
+        SearchProgress.Stop();
+        SearchDiagnostics.Clear();
+        base.Dispose();
+    }
+
+    protected void SetResources(MoviePilotService service, IReadOnlyList<MoviePilotResource> resources, int? autoEpisode)
+    {
+        // 续页沿用首批结果所属连接的图标读取器。
+        _fetchSiteIcon = service.CaptureSiteIconFetcher();
+        Browser.SetResults(CreateRows(service, resources), autoEpisode);
+    }
+
+    protected void AppendResources(MoviePilotService service, IReadOnlyList<MoviePilotResource> resources)
+    {
+        Browser.AppendResults(CreateRows(service, resources));
+        ShowEmptyNotice = false;
+    }
+
+    private IEnumerable<MoviePilotResourceRow> CreateRows(MoviePilotService service, IReadOnlyList<MoviePilotResource> resources) =>
+        resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
+        {
+            State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
+        });
+
+    protected async Task LoadResourcePagesAsync(MoviePilotService service, string stamp, MoviePilotSearchPage[] pages,
+        MoviePilotDetailSearch? detail, string keyword = "", MoviePilotSiteSelection? sites = null)
+    {
+        var token = BeginLoad();
+        if (!IsCurrent(token)) return;
+        var progress = SearchProgress.Start(detail?.Media.Title ?? keyword, detail?.Media.Year, () => IsCurrent(token));
+        try
+        {
+            // 只处理点击时的页号快照。成功后由各入口推进该来源，失败保留原页号并继续其余来源。
+            foreach (var page in pages)
+            {
+                if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                try
+                {
+                    var result = detail is null
+                        ? await service.SearchKeywordPageAsync(keyword, token, sites, progress, page).ConfigureAwait(true)
+                        : await service.SearchDetailResourcesAsync(detail, token, progress, page).ConfigureAwait(true);
+                    if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
+                    SearchDiagnostics.Set(result.Diagnostics, service, stamp);
+                    ApplyResourcePage(service, page, result);
+                }
+                catch (Exception error) when (error is not OperationCanceledException)
+                {
+                    if (!IsCurrent(token)) return;
+                    Report("加载更多资源失败，可重试未完成的来源", error);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) { if (IsCurrent(token)) Report("加载更多资源失败", error); }
+        finally { EndLoad(token); }
+    }
+
+    protected abstract void ApplyResourcePage(MoviePilotService service, MoviePilotSearchPage page, MoviePilotResourcePage result);
+
+    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>> choose) => _chooseDownload = choose;
+
+    private void OpenDetails(MoviePilotResourceRow row)
+    {
+        if (row.Resource.DetailsUri is not { } uri || _launcher is null) return;
+        try { _launcher.OpenUrl(uri.AbsoluteUri); }
+        catch (Exception error) { Report("打开种子页面失败", error); }
+    }
+
+    // 确认和提交都在弹窗里完成，卡片只接收结果，不能在这里再次提交。
+    private async Task DownloadAsync(MoviePilotResourceRow row)
+    {
+        if (Service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
+        var token = BeginAction();
+        if (_chooseDownload is null) return;
+        var submission = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
+        if (submission?.Options is null || token.IsCancellationRequested) return;
+
+        if (submission.Error is not { } error)
+        {
+            row.State = MoviePilotDownloadState.Done;
+            Notify(null, $"已加入下载：{row.Title}", InfoBarSeverity.Success);
+            return;
+        }
+        row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
+            ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
+        ReportDownloadFailure(row.Title, error);
+    }
+
+    protected virtual void ReportDownloadFailure(string title, Exception error) => Report($"加入下载未完成：{title}", error);
+}
+
+/// <summary>订阅结果卡上的精确搜索，支持字幕和按当前筛选请求 AI 推荐。</summary>
+public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceListViewModel
+{
     private MoviePilotMedia? _media;
     private MoviePilotMediaSearchOptions? _options;
     private readonly List<MoviePilotSearchPage> _nextPages = [];
@@ -245,36 +349,15 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     internal Func<TimeSpan, CancellationToken, Task> RecommendationDelayAsync { get; set; } =
         static (delay, cancellationToken) => Task.Delay(delay, cancellationToken);
 
-    /// <summary>
-    /// 这一层面板的这次“活跃期”，不是某一次搜索的生命周期。下载确认可以横跨一次站点改动（改站点不收起结果），
-    /// 所以它不能跟着搜索代次作废；页面收起时取消，让对话框和请求一起停，下一次操作再开一段新的。
-    /// </summary>
-    private CancellationTokenSource _life = new();
-
-    private CancellationToken BeginAction()
-    {
-        if (_life.IsCancellationRequested) { _life.Dispose(); _life = new(); }
-        return _life.Token;
-    }
-
-    private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
-
-    internal void UseDownloadPicker(Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>> choose) => _chooseDownload = choose;
-
     public MoviePilotResourceViewModel()
     {
-        EmptyNotice = "";
         SearchSites.SelectionChanged += OnSearchSitesChanged;
+        // 组内来源变化时代表卡片可能不变，但提交给 AI 的索引范围也要重新核对。
         Browser.Rows.CollectionChanged += OnRecommendationRowsChanged;
-        Browser.VisibleResourcesChanged += OnVisibleResourcesChanged;
+        Browser.VisibleResourcesChanged += OnRecommendationRowsChanged;
         Browser.PropertyChanged += OnRecommendationBrowserChanged;
     }
 
-    public MoviePilotSitePickerViewModel SearchSites { get; } = new();
-
-    public MoviePilotResourceBrowserViewModel Browser { get; } = new();
-    public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
-    public MoviePilotSearchDiagnosticsViewModel SearchDiagnostics { get; } = new();
     public ObservableCollection<MoviePilotResourceRow> Resources => Browser.Rows;
     public Visibility MoreResourcesVisibility => Show(_nextPages.Count > 0);
     public bool CanLoadMoreResources => !Busy && !_recommendationBusy && _nextPages.Count > 0;
@@ -288,7 +371,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         ? Visibility.Visible : Visibility.Collapsed;
     public Visibility RecommendationScopeWarningVisibility => RecommendationVisibility;
     public Visibility RecommendationToggleVisibility => Browser.HasRecommendations ? Visibility.Visible : Visibility.Collapsed;
-    public bool CanRequestRecommendation => !_recommendationBusy && !Busy && _service is { Available: true } service
+    public bool CanRequestRecommendation => !_recommendationBusy && !Busy && Service is { Available: true } service
         && TryGetVisibleRecommendationIndices(out var indices, out var stamp)
         && indices.Length > 0 && service.IsCurrentConnection(stamp);
     public bool CanToggleRecommendation => !_recommendationBusy && Browser.HasRecommendations;
@@ -303,9 +386,9 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         get
         {
             if (_options?.Subtitles == true || !Browser.HasResults || Busy) return "";
-            if (_service is not { Available: true }) return "MoviePilot 连接不可用，请重新连接后刷新。";
+            if (Service is not { Available: true }) return "MoviePilot 连接不可用，请重新连接后刷新。";
             if (!TryGetVisibleRecommendationIndices(out _, out var stamp)) return _recommendationEligibilityFailure;
-            return _service.IsCurrentConnection(stamp) ? "" : "MoviePilot 连接已改变，请重新搜索后再试。";
+            return Service.IsCurrentConnection(stamp) ? "" : "MoviePilot 连接已改变，请重新搜索后再试。";
         }
     }
     private string _recommendationEligibilityFailure = "";
@@ -315,28 +398,15 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     public ObservableCollection<MoviePilotSubtitleRow> Subtitles { get; } = [];
     public Visibility SubtitlesVisibility => Show(_options?.Subtitles == true);
     public Visibility TorrentsVisibility => Show(_options?.Subtitles != true);
-    internal Func<MoviePilotSubtitle, IReadOnlyList<string>, CancellationToken, Task<string?>>? ChooseSubtitlePath { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
-    public partial bool ShowEmptyNotice { get; set; }
-
-    public Visibility EmptyVisibility => Show(ShowEmptyNotice);
-
-    [ObservableProperty]
-    public partial string EmptyNotice { get; set; }
 
     internal void Attach(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
         CancelRecommendation();
         _searchGeneration++;
         _resultsGeneration++;
-        _ = BeginAction();
-        if (_service is { } previous) previous.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
-        SearchDiagnostics.Clear();
-        _service = service;
+        if (Service is { } previous) previous.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
+        AttachResources(service, launcher);
         service.AvailabilityChanged += OnRecommendationAvailabilityChanged;
-        _launcher = launcher;
         _media = media;
         _options = options;
         Subtitles.Clear();
@@ -366,7 +436,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     /// <summary>去搜这部片的资源。各站点现捞，可能要等几十秒——忙态那根线会一直转着。</summary>
     internal async Task SearchAsync()
     {
-        if (_service is not { } service || _media is not { } media) return;
+        if (Service is not { } service || _media is not { } media) return;
 
         CancelRecommendation();
         _resultsGeneration++;
@@ -395,9 +465,9 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
             if (_options?.Subtitles == true)
             {
                 Subtitles.Clear();
-                var subtitles = await _service.SearchSubtitlesAsync(_media, SearchSites.Selection, _options.Episode, token, progress);
+                var subtitles = await Service.SearchSubtitlesAsync(_media, SearchSites.Selection, _options.Episode, token, progress);
                 if (!IsCurrent(token)) return;
-                foreach (var subtitle in subtitles) Subtitles.Add(new(subtitle, DownloadSubtitleAsync, _service.SubtitleState(subtitle)));
+                foreach (var subtitle in subtitles) Subtitles.Add(new(subtitle, DownloadSubtitleAsync, Service.SubtitleState(subtitle)));
                 EmptyNotice = "没有找到字幕"; ShowEmptyNotice = subtitles.Count == 0; EndLoad(token); return;
             }
             var search = new MoviePilotDetailSearch(media, _options ?? new(), SearchSites.Selection);
@@ -410,11 +480,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
             _nextPages.AddRange(page.NextPages);
             UpdateResourcePages();
 
-            _fetchSiteIcon = _service.CaptureSiteIconFetcher();
-            Browser.SetResults(found.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
-            {
-                State = MoviePilotResourceRow.StateOf(_service.DownloadState(resource))
-            }), _options?.Episode is > 0 and var episode ? episode : null);
+            SetResources(Service, found, _options?.Episode is > 0 and var episode ? episode : null);
             _resultsGeneration++;
             RaiseRecommendationProperties();
 
@@ -453,58 +519,30 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         UpdateResourcePages();
     }
 
-    private void UpdateResourcePages()
+    private void UpdateResourcePages() => AnnounceLayout(nameof(MoreResourcesVisibility), nameof(CanLoadMoreResources));
+
+    internal Task LoadMoreResourcesAsync()
     {
-        OnPropertyChanged(nameof(MoreResourcesVisibility));
-        OnPropertyChanged(nameof(CanLoadMoreResources));
+        if (!CanLoadMoreResources || Service is not { } service || _resourceSearch is not { } search) return Task.CompletedTask;
+        return LoadResourcePagesAsync(service, _resourceConnection, _nextPages.ToArray(), search);
     }
 
-    internal async Task LoadMoreResourcesAsync()
+    protected override void ApplyResourcePage(MoviePilotService service, MoviePilotSearchPage page, MoviePilotResourcePage result)
     {
-        if (!CanLoadMoreResources || _service is not { } service || _resourceSearch is not { } search) return;
-        var stamp = _resourceConnection;
-        var pages = _nextPages.ToArray();
-        var token = BeginLoad();
-        if (!IsCurrent(token)) return;
-        var progress = SearchProgress.Start(search.Media.Title, search.Media.Year, () => IsCurrent(token));
-        try
+        if (result.Resources.Count > 0)
         {
-            foreach (var page in pages)
-            {
-                if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
-                try
-                {
-                    var result = await service.SearchDetailResourcesAsync(search, token, progress, page).ConfigureAwait(true);
-                    if (!IsCurrent(token) || !service.IsCurrentConnection(stamp)) return;
-                    SearchDiagnostics.Set(result.Diagnostics, service, stamp);
-                    if (result.Resources.Count > 0)
-                    {
-                        Browser.ClearRecommendations();
-                        Browser.AppendResults(result.Resources.Select(resource => new MoviePilotResourceRow(resource, DownloadAsync, OpenDetails, _fetchSiteIcon)
-                        {
-                            State = MoviePilotResourceRow.StateOf(service.DownloadState(resource))
-                        }));
-                        ShowEmptyNotice = false;
-                        _resultsGeneration++;
-                    }
-                    _nextPages.Remove(page);
-                    _nextPages.AddRange(result.NextPages);
-                    UpdateResourcePages();
-                }
-                catch (Exception error) when (error is not OperationCanceledException)
-                {
-                    if (!IsCurrent(token)) return;
-                    Report("加载更多资源失败，可重试未完成的来源", error);
-                }
-            }
+            Browser.ClearRecommendations();
+            AppendResources(service, result.Resources);
+            _resultsGeneration++;
         }
-        catch (OperationCanceledException) { }
-        finally { EndLoad(token); }
+        _nextPages.Remove(page);
+        _nextPages.AddRange(result.NextPages);
+        UpdateResourcePages();
     }
 
     internal async Task RecommendAsync()
     {
-        if (_service is not { Available: true } service || _media is null || Browser.Rows.Count == 0 || Busy || _recommendationBusy) return;
+        if (Service is not { Available: true } service || _media is null || Browser.Rows.Count == 0 || Busy || _recommendationBusy) return;
         // 重新推荐沿用当前筛选，但先从仅推荐视图恢复完整筛选结果，避免把上一轮推荐集合当作新输入范围。
         if (Browser.RecommendedOnly) Browser.ToggleRecommendedOnly();
         if (!TryGetVisibleRecommendationIndices(out var indices, out var connectionStamp))
@@ -520,23 +558,31 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         var generation = ++_recommendationGeneration;
         var resultsGeneration = _resultsGeneration;
         var searchGeneration = _searchGeneration;
-        var requestedIndices = indices.ToArray();
-        var life = _life;
+        var life = Lifetime;
         var linked = CancellationTokenSource.CreateLinkedTokenSource(life.Token);
         _recommendation = linked;
-        _recommendationIndices = requestedIndices;
+        _recommendationIndices = indices;
         _recommendationBusy = true;
         _recommendationMayBeRunning = true;
         _recommendationMessage = "";
         RaiseRecommendationProperties();
 
+        bool CurrentRecommendation() => generation == _recommendationGeneration && !linked.IsCancellationRequested
+            && ReferenceEquals(_recommendation, linked) && ReferenceEquals(Service, service) && ReferenceEquals(Lifetime, life)
+            && _searchGeneration == searchGeneration && _resultsGeneration == resultsGeneration
+            && service.Available && service.IsCurrentConnection(connectionStamp)
+            && TryGetVisibleRecommendationIndices(out var currentIndices, out var currentStamp)
+            && currentStamp == connectionStamp && indices.SequenceEqual(currentIndices);
+
+        Task<MoviePilotAiRecommendStatus> CheckStatusAsync() => service.RecommendSearchResultsAsync(connectionStamp,
+            null, checkOnly: true, force: false, cancellationToken: linked.Token);
+
         try
         {
             // 推荐端点的 check_only 是 MoviePilot 实例级状态，没有搜索上下文 ID。先拒绝已运行的
             // 全局任务，避免普通启动或 force 把另一客户端正在跑的推荐替换掉。
-            var currentTask = await service.RecommendSearchResultsAsync(connectionStamp, null, checkOnly: true,
-                force: false, cancellationToken: linked.Token).ConfigureAwait(true);
-            if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+            var currentTask = await CheckStatusAsync().ConfigureAwait(true);
+            if (!CurrentRecommendation()) return;
             if (currentTask.State == "running")
             {
                 _recommendationMessage = "MoviePilot 正在处理另一项 AI 推荐，请稍后重试。";
@@ -548,14 +594,13 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
                 force: force || currentTask.State is "completed" or "error", cancellationToken: linked.Token).ConfigureAwait(true);
             while (status.State == "running")
             {
-                if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+                if (!CurrentRecommendation()) return;
                 await RecommendationDelayAsync(TimeSpan.FromSeconds(5), linked.Token).ConfigureAwait(true);
-                if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
-                status = await service.RecommendSearchResultsAsync(connectionStamp, null, checkOnly: true,
-                    force: false, cancellationToken: linked.Token).ConfigureAwait(true);
+                if (!CurrentRecommendation()) return;
+                status = await CheckStatusAsync().ConfigureAwait(true);
             }
 
-            if (!CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation)) return;
+            if (!CurrentRecommendation()) return;
             _applyingRecommendationResults = true;
             switch (status.State)
             {
@@ -583,7 +628,7 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            if (CurrentRecommendation(service, connectionStamp, requestedIndices, searchGeneration, resultsGeneration, life, linked, linked.Token, generation))
+            if (CurrentRecommendation())
             {
                 Log.Warn(Category, "读取 MoviePilot AI 推荐失败", error);
                 _recommendationMessage = Failure.Describe(error);
@@ -609,9 +654,6 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         _recommendationMessage = "";
         RaiseRecommendationProperties();
     }
-
-    private bool TryGetVisibleRecommendationIndices(out int[] indices)
-        => TryGetVisibleRecommendationIndices(out indices, out _);
 
     private bool TryGetVisibleRecommendationIndices(out int[] indices, out string connectionStamp)
     {
@@ -649,19 +691,6 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         return true;
     }
 
-    private bool CurrentRecommendation(MoviePilotService service, string connectionStamp,
-        IReadOnlyList<int> requestedIndices, int searchGeneration, int resultsGeneration, CancellationTokenSource life,
-        CancellationTokenSource recommendation, CancellationToken token, int generation)
-    {
-        if (generation != _recommendationGeneration || token.IsCancellationRequested || !ReferenceEquals(_recommendation, recommendation)
-            || !ReferenceEquals(_service, service) || !ReferenceEquals(_life, life) || _searchGeneration != searchGeneration
-            || _resultsGeneration != resultsGeneration
-            || !service.Available || !service.IsCurrentConnection(connectionStamp)
-            || !TryGetVisibleRecommendationIndices(out var currentIndices, out var currentStamp)
-            || currentStamp != connectionStamp || !requestedIndices.SequenceEqual(currentIndices)) return false;
-        return true;
-    }
-
     private void CancelRecommendation()
     {
         _recommendationGeneration++;
@@ -674,19 +703,12 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
         RaiseRecommendationProperties();
     }
 
-    private void OnRecommendationRowsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    private void OnRecommendationRowsChanged(object? sender, EventArgs e)
     {
         if (_recommendationBusy && !_applyingRecommendationResults && (!TryGetVisibleRecommendationIndices(out var current, out _)
             || !_recommendationIndices.SequenceEqual(current))) CancelRecommendation();
         RaiseRecommendationProperties();
     }
-
-    /// <summary>
-    /// 组内来源增删时卡片集合可能一点不变（代表没换），但提交给 AI 推荐的索引范围已经变了；
-    /// 和卡片集合变化走同一套撤销判断。
-    /// </summary>
-    private void OnVisibleResourcesChanged(object? sender, EventArgs e) =>
-        OnRecommendationRowsChanged(sender, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
 
     private void OnRecommendationBrowserChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -696,49 +718,18 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
 
     private void OnRecommendationAvailabilityChanged(object? sender, EventArgs e)
     {
-        if (_service is not { Available: true } service || !TryGetVisibleRecommendationIndices(out _, out var stamp)
+        if (Service is not { Available: true } service || !TryGetVisibleRecommendationIndices(out _, out var stamp)
             || !service.IsCurrentConnection(stamp)) CancelRecommendation();
         RaiseRecommendationProperties();
     }
 
-    private void RaiseRecommendationProperties()
-    {
-        OnPropertyChanged(nameof(CanLoadMoreResources));
-        OnPropertyChanged(nameof(RecommendationVisibility));
-        OnPropertyChanged(nameof(RecommendationBusyVisibility));
-        OnPropertyChanged(nameof(RecommendationIsBusy));
-        OnPropertyChanged(nameof(RecommendationMessageVisibility));
-        OnPropertyChanged(nameof(RecommendationScopeWarningVisibility));
-        OnPropertyChanged(nameof(RecommendationToggleVisibility));
-        OnPropertyChanged(nameof(CanRequestRecommendation));
-        OnPropertyChanged(nameof(CanToggleRecommendation));
-        OnPropertyChanged(nameof(RecommendationActionText));
-        OnPropertyChanged(nameof(RecommendationToggleText));
-        OnPropertyChanged(nameof(RecommendationMessage));
-    }
+    private void RaiseRecommendationProperties() => AnnounceLayout(nameof(CanLoadMoreResources), nameof(RecommendationVisibility),
+        nameof(RecommendationBusyVisibility), nameof(RecommendationIsBusy),
+        nameof(RecommendationMessageVisibility), nameof(RecommendationScopeWarningVisibility),
+        nameof(RecommendationToggleVisibility), nameof(CanRequestRecommendation), nameof(CanToggleRecommendation),
+        nameof(RecommendationActionText), nameof(RecommendationToggleText), nameof(RecommendationMessage));
 
-    private async Task DownloadSubtitleAsync(MoviePilotSubtitleRow row)
-    {
-        if (_service is null || !Subtitles.Contains(row) || ChooseSubtitlePath is null || !row.CanDownload) return;
-        var query = BeginAction();
-        row.State = MoviePilotOperationState.Working;
-        try
-        {
-            var paths = await _service.SubtitlePathsAsync(row.Subtitle, query);
-            if (query.IsCancellationRequested) return;
-            var path = await ChooseSubtitlePath(row.Subtitle, paths, query);
-            if (path is null || query.IsCancellationRequested) { row.State = MoviePilotOperationState.Idle; return; }
-            var count = await _service.DownloadSubtitleAsync(row.Subtitle, path, query);
-            if (query.IsCancellationRequested) return;
-            row.State = MoviePilotOperationState.Submitted;
-            Notify("字幕下载", count > 0 ? $"MoviePilot 已保存 {count} 个字幕文件。" : "请求已提交，请在 MoviePilot 核对保存结果。", InfoBarSeverity.Success);
-        }
-        catch (Exception error)
-        {
-            row.State = _service.SubtitleState(row.Subtitle);
-            if (!query.IsCancellationRequested) Report("字幕下载失败", error);
-        }
-    }
+    private Task DownloadSubtitleAsync(MoviePilotSubtitleRow row) => SubmitSubtitleAsync(row, Subtitles, localize: false);
 
     /// <summary>
     /// 站点范围只影响下一次搜索（2026-10-29 用户令：取消勾选默认站点时不许把眼前的结果清空）。
@@ -766,9 +757,8 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     public override void Cancel()
     {
         CancelRecommendation();
-        if (_service is { } service) service.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
-        if (!_life.IsCancellationRequested) _life.Cancel();
-        SearchSites.Cancel();
+        if (Service is { } service) service.AvailabilityChanged -= OnRecommendationAvailabilityChanged;
+        CancelActions();
         Subtitles.Clear();
         SearchDiagnostics.Clear();
         ClearResourcePages();
@@ -778,45 +768,12 @@ public sealed partial class MoviePilotResourceViewModel : PageViewModel
     public override void Dispose()
     {
         CancelRecommendation();
-        SearchProgress.Stop();
-        SearchDiagnostics.Clear();
-        _life.Dispose();
         base.Dispose();
     }
 
-    private void OpenDetails(MoviePilotResourceRow row)
+    protected override void ReportDownloadFailure(string title, Exception error)
     {
-        if (row.Resource.DetailsUri is not { } uri || _launcher is null) return;
-        try { _launcher.OpenUrl(uri.AbsoluteUri); }
-        catch (Exception error) { Report("打开种子页面失败", error); }
-    }
-
-    /// <summary>
-    /// 点一张资源卡：先二次确认（对外副作用 —— 真的把种子加进 MoviePilot 的下载器、开始下载），确认了
-    /// 才下单。确认与提交都在弹窗里完成，那里会转「正在添加下载」；回来时只剩结果要记 —— 成功置
-    /// 「已加入下载」，失败置「重试下载」或「请先核对」，那句话已是给人看的。
-    /// <para>
-    /// 这里认的是「这张卡还在当前结果里、面板还开着」，不是某一次搜索的代次：改站点会作废在飞的搜索，
-    /// 但留下的卡仍然是用户眼前这一批，点开下载确认不该因此失效。
-    /// </para>
-    /// </summary>
-    private async Task DownloadAsync(MoviePilotResourceRow row)
-    {
-        if (_service is null || !row.CanDownload || !Browser.ContainsVisibleRow(row)) return;
-        var token = BeginAction();
-        if (_chooseDownload is null) return;
-        var submission = await _chooseDownload(row.Resource, token).ConfigureAwait(true);
-        if (submission?.Options is null || token.IsCancellationRequested) return;
-
-        if (submission.Error is not { } error)
-        {
-            row.State = MoviePilotDownloadState.Done;
-            Notify(null, $"已加入下载：{row.Title}", InfoBarSeverity.Success);
-            return;
-        }
-        row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException
-            ? MoviePilotDownloadState.Uncertain : MoviePilotDownloadState.Failed;
-        Log.Warn(Category, $"下载「{row.Title}」未完成", error);
-        Report($"加入下载未完成：{row.Title}", error);
+        Log.Warn(Category, $"下载「{title}」未完成", error);
+        base.ReportDownloadFailure(title, error);
     }
 }

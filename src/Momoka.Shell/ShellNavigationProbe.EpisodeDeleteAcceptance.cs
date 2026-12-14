@@ -1,5 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -17,15 +15,11 @@ internal sealed partial class ShellNavigationProbe
         async Task Check(string scenario)
         {
             var server = new EpisodeRemovalProbeServer(scenario);
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
-            await ConnectMoviePilotAsync(fixture);
-            var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
+            var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = server.MediaAsync;
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             var frame = Get<Frame>(shell, "ContentFrame");
             var scope = fixture.Session.Capture();
             var item = scope.Bind(server.Current());
@@ -65,8 +59,7 @@ internal sealed partial class ShellNavigationProbe
                     if (scenario is "versions-one" or "versions-sequential") dialog.Records.Single(row => row.Id == 12).Media.Selected = false;
                     if (scenario == "versions-all")
                     {
-                        ResizeInspect(760, 900);
-                        await LayoutAsync(dialog);
+                        await LayoutAtWindowSizeAsync(dialog, 760, 900);
                         await SaveProbeScreenAsync("mp-episode-delete-versions-selection-760.png", PopupContaining(dialog!));
                     }
                     await InvokeMediaCardDialogAsync(dialog, "PrimaryButton");
@@ -120,9 +113,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 dialog?.Hide();
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
                 ResizeInspect(1420, 980);
             }
         }

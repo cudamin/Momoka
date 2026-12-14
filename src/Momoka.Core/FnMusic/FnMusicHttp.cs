@@ -1,10 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Encodings.Web;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
+using Momoka.Infrastructure;
 
 namespace Momoka.FnMusic;
 
@@ -34,7 +33,7 @@ public sealed class FnMusicHttp : IDisposable
     public Task<JsonNode?> SendAsync(HttpMethod method, Uri uri, JsonNode? body, string? token, CancellationToken ct) =>
         SendAndReadAsync(method, uri, body, token, false, ct, async (response, cancellation) =>
         {
-            var bytes = await ReadLimitedAsync(response.Content, 32 * 1024 * 1024, cancellation).ConfigureAwait(false);
+            var bytes = await ReadLimitedAsync(response.Content, cancellation).ConfigureAwait(false);
             JsonObject envelope;
             try { envelope = JsonNode.Parse(bytes) as JsonObject ?? throw new JsonException(); }
             catch (JsonException) { throw new EmbyApiException("飞牛音乐返回了无法解析的响应", response.StatusCode); }
@@ -49,7 +48,7 @@ public sealed class FnMusicHttp : IDisposable
         {
             if (response.Content.Headers.ContentType?.MediaType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) != true)
                 throw new EmbyApiException("飞牛音乐未返回有效封面", response.StatusCode);
-            return await ReadLimitedAsync(response.Content, 32 * 1024 * 1024, cancellation).ConfigureAwait(false);
+            return await ReadLimitedAsync(response.Content, cancellation).ConfigureAwait(false);
         });
 
     private async Task<T> SendAndReadAsync<T>(HttpMethod method, Uri uri, JsonNode? body, string? token, bool image,
@@ -110,21 +109,8 @@ public sealed class FnMusicHttp : IDisposable
         _ => $"飞牛音乐操作失败（错误码 {code}）"
     });
 
-    private static async Task<byte[]> ReadLimitedAsync(HttpContent content, int limit, CancellationToken ct)
-    {
-        if (content.Headers.ContentLength > limit) throw new EmbyApiException("飞牛音乐响应超过大小限制");
-        await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        while (true)
-        {
-            var count = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
-            if (count == 0) break;
-            if (output.Length + count > limit) throw new EmbyApiException("飞牛音乐响应超过大小限制");
-            output.Write(buffer, 0, count);
-        }
-        return output.ToArray();
-    }
+    private static Task<byte[]> ReadLimitedAsync(HttpContent content, CancellationToken ct) =>
+        BoundedResponse.ReadAsync(content, 32 * 1024 * 1024, ct, static () => new EmbyApiException("飞牛音乐响应超过大小限制"));
 
     public void Dispose() => _http.Dispose();
 }

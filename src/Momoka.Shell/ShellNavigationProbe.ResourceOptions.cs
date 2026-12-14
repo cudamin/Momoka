@@ -1,10 +1,4 @@
 using System.Text.Json;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
@@ -17,13 +11,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotResourceOptionsAsync()
     {
         var server = new ResourceOptionsServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = ConfigureMoviePilot(fixture);
         var view = new MoviePilotVersionsView();
         var precise = new MoviePilotResourcePanel();
         _root.Children.Add(view);
@@ -68,14 +57,12 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<ItemsView>(list, "ResourceList").ItemsSource == browser.Rows, "资源列表没有使用卡片结果集合");
             foreach (var width in new[] { 1040, 720, 520 })
             {
-                ResizeInspect(width, 980);
-                await LayoutAsync(view);
+                await LayoutAtWindowSizeAsync(view, width, 980);
                 await Task.Delay(450);
                 await SaveReturnFrameAsync(view, $"mp-resources-{width}.png");
                 await SaveProbeScreenAsync($"mp-resources-screen-{width}.png");
             }
-            ResizeInspect(720, 980);
-            await LayoutAsync(view);
+            await LayoutAtWindowSizeAsync(view, 720, 980);
             await Task.Delay(450);
             var filters = list.OpenAdvancedFilters();
             await LayoutAsync(filters);
@@ -176,8 +163,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync("mp-download-options-screen.png", PopupContaining(dialog));
             foreach (var width in new[] { 720, 420 })
             {
-                ResizeInspect(width, 900);
-                await LayoutAsync(dialog);
+                await LayoutAtWindowSizeAsync(dialog, width, 900);
                 await Task.Delay(250);
                 Require(Get<ComboBox>(dialog, "DownloadClient").ActualWidth > 100 && Get<ComboBox>(dialog, "DownloadPath").ActualWidth > 100,
                     "窄窗压扁下载器或保存目录");

@@ -149,6 +149,11 @@ internal static class FontTests
 
             Assert.Equal(1, catalogue.Families.Count);
             Assert.Equal(1, catalogue.FileCount, "读不出名字的文件不算读到了");
+
+            var valid = Path.Combine(folder.Path, "real.otf");
+            var mixed = FontCatalogue.FromFiles([Path.Combine(folder.Path, "missing.ttf"), folder.Path, valid]);
+            Assert.Equal("Cascadia Code", mixed.Families.Single().Name, "文件缺失或误传目录都不影响下一份字体");
+            Assert.Throws<ArgumentException>(() => FontCatalogue.FromFiles([valid + '\0']));
         });
 
         Test("字体表：设置文件里的字体没装也要在列表里", () =>

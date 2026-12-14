@@ -15,6 +15,26 @@ namespace Momoka.Emby;
 /// </summary>
 public static class MediaCodec
 {
+    /// <summary>
+    /// 记号要独立成词：Plex 写的 <c>DV HDR10</c> 里那个 DV 是，<c>DVDRip</c> 里那个不是。
+    /// 同理，<c>x2650</c> 不是 <c>x265</c>，而 <c>.x265-</c>、<c>[x265]</c> 是。
+    /// </summary>
+    internal static bool Mentions(string? text, string token)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(token)) return false;
+
+        for (var at = text.IndexOf(token, StringComparison.OrdinalIgnoreCase);
+             at >= 0;
+             at = text.IndexOf(token, at + token.Length, StringComparison.OrdinalIgnoreCase))
+        {
+            var before = at == 0 ? '\0' : text[at - 1];
+            var after = at + token.Length == text.Length ? '\0' : text[at + token.Length];
+            if (!char.IsLetterOrDigit(before) && !char.IsLetterOrDigit(after)) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>「SRT」for <c>subrip</c>, 「E-AC3」for <c>eac3</c>, the upper-cased name for anything unknown, and "" for nothing.</summary>
     public static string Describe(string? codec)
     {

@@ -126,6 +126,27 @@ namespace Momoka.Shell.Views
         internal static Task WaitToLoadLibraryAsync(Page page) => page.FirstFrameForTest;
     }
 
+    internal sealed partial class ShellNavigationProbe
+    {
+        private sealed class Root { internal List<Frame> Children { get; } = []; }
+        private readonly Root _root = new();
+        internal IReadOnlyList<Frame> Frames => _root.Children;
+        private sealed record Options(Momoka.Infrastructure.AppPaths Paths);
+        private readonly Options _options = new(new(Path.Combine(AppContext.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N"))));
+        internal string Reports => _options.Paths.LogDirectory;
+        internal List<(int Width, int Height, int Frames)> Sizes { get; } = [];
+        private void ResizeInspect(int width, int height) => Sizes.Add((width, height, Frames.Count));
+
+        internal Frame Start() => AddProbeFrame();
+        internal void Finish(Frame frame, string name, List<string> readings) => FinishDetailProbe(frame, name, readings);
+        internal Task CheckAsync(Func<Frame, Task> check, bool restore = false) => WithProbeFrameAsync(check, restore);
+        internal Task<DetailPage> DetailAsync(Frame frame, IServiceProvider services, EmbyItem item) =>
+            NavigateDetailAsync(frame, services, item);
+
+        private static Task LayoutAsync(DetailPage page) => page.IsReady
+            ? Task.CompletedTask : throw new InvalidOperationException("详情页就绪前开始布局");
+    }
+
     internal interface IShellActions { void SetTitleStrip(TitleStrip strip); }
     internal readonly record struct TitleStrip { internal static TitleStrip Plain => new(); }
     public sealed partial class MusicLibraryPage
@@ -161,6 +182,51 @@ namespace Momoka.Shell.Views
     public sealed class HomePage : Page
     {
         protected override void OnNavigatedTo(NavigationEventArgs args) => Tag = "home";
+        internal bool IsReady { get; set; } = true;
+        internal string? Title { get; set; }
+        internal List<string> Shots { get; } = [];
+        internal string? ShowFirstCardMenu() { Shots.Add("menu"); return Title; }
+        internal string? ShowCardPreviewForShot() { Shots.Add("preview"); return Title; }
+    }
+
+    // 只替代页面加载、卡片和命令出口。条目资格、参数选择、失败提示都由提取的原方法决定。
+    internal sealed partial class DetailPage : Page, IShellContent
+    {
+        public object? NavigationRequest { get; private set; }
+        protected override void OnNavigatedTo(NavigationEventArgs args) => NavigationRequest = args.Parameter;
+        internal bool IsReady { get; set; }
+        internal int Releases { get; private set; }
+        internal Action? Releasing { get; set; }
+        public void Release()
+        {
+            Releasing?.Invoke();
+            Releases++;
+        }
+
+        internal EmbySession? _session;
+        internal IShellActions? _actions;
+        internal EmbyImageStore? _images;
+        internal DetailPage ViewModel => this;
+        internal EmbyItem? CurrentItem { get; set; }
+        internal IReadOnlyList<EmbyItem> Episodes { get; } = [new() { Id = "episode" }];
+        internal List<(ItemCommand Command, CardItem Card)> Panels { get; } = [];
+        internal int Reloads { get; private set; }
+        internal void Reload() => Reloads++;
+    }
+    internal sealed record CardItem(EmbyItem Item, EmbyImageStore Images, int Width)
+    {
+        internal bool AllowResumeRemoval { get; init; } = true;
+    }
+    internal static class ItemCommands
+    {
+        internal static void Run(ItemCommand command, EmbySession session, IShellActions actions, DetailPage owner,
+            CardItem card, IReadOnlyList<EmbyItem> siblings, Action changed)
+        {
+            if (session != owner._session || actions != owner._actions || card.Images != owner._images
+                || !ReferenceEquals(siblings, owner.Episodes) || changed != owner.Reload)
+                throw new InvalidOperationException("面板未沿用详情页的会话、命令、图片、选集或刷新回调");
+            owner.Panels.Add((command, card));
+        }
     }
     public sealed class LibraryPage : Page
     {
@@ -198,6 +264,13 @@ namespace Momoka.Shell.Views
         private string? _current;
         private readonly MenuBoundary AccountMenu = new();
         internal Frame ContentFrame { get; } = new();
+        internal Task DetailReady { get; set; } = Task.CompletedTask;
+        internal List<bool> DetailVisits { get; } = [];
+        private Task ShowDetailAsync(bool episode)
+        {
+            DetailVisits.Add(episode);
+            return DetailReady;
+        }
         internal string? CurrentForTest => _current;
         internal ShellPage(IServiceProvider services, EmbySession session) { _services = services; _session = session; }
         internal void AddLibraryForTest(LibraryRequest request) => _libraries.Add(request.Tag, request);

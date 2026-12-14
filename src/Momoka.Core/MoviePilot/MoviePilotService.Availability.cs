@@ -110,8 +110,7 @@ public sealed partial class MoviePilotService
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
             try
             {
-                await CallAsync((address, token, client) => client.GetAsync(address, token, "dashboard/system", timeout.Token),
-                    timeout.Token, identity).ConfigureAwait(false);
+                await GetAsync(identity, "dashboard/system", timeout.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception error) when (error is MoviePilotException or OperationCanceledException)

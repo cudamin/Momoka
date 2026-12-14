@@ -1,12 +1,5 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -15,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task LibraryFavoritesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
         var series = new EmbyItem
         {
@@ -64,8 +56,7 @@ internal sealed partial class ShellNavigationProbe
             }
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -99,8 +90,7 @@ internal sealed partial class ShellNavigationProbe
                 && !value.Contains("GroupItemsIntoCollections", StringComparison.Ordinal)), "收藏没有两条独立的本库查询");
             foreach (var size in new[] { (Width: 1100, Height: 900), (Width: 760, Height: 800), (Width: 360, Height: 800) })
             {
-                ResizeProbeClient(size.Width, size.Height);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, size.Width, size.Height);
                 await UntilAsync(() => Descendants(page.FavoritesGroups).OfType<PosterCard>().Count() >= 2);
                 var header = Get<Border>(page, "LibrarySectionsSurface");
                 var box = header.TransformToVisual(page).TransformBounds(new(0, 0, header.ActualWidth, header.ActualHeight));
@@ -123,8 +113,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 await SaveProbeScreenAsync($"library-tvshows-favorites-{size.Width}-screen.png");
             }
-            ResizeProbeClient(1100, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 900);
             var rootBefore = page.ViewModel.FavoriteRows.ToArray();
             shows.Clear();
             await page.ViewModel.ReloadAsync();

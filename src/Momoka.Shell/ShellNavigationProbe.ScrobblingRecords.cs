@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
@@ -91,8 +86,7 @@ internal sealed partial class ShellNavigationProbe
                 Record("当前活动期结果", ScrobblingRecordOutcome.Failed);
                 await UntilAsync(() => list.Items.Count == 28);
 
-                ResizeInspect(360, 520);
-                await LayoutAsync(_root);
+                await LayoutAtWindowSizeAsync(_root, 360, 520);
                 await LayoutAsync(content);
                 Require(_root.XamlRoot.Size.Width < 400 && content.ActualWidth is > 0 and < 300,
                     $"记录弹窗未随宿主缩窄：宿主 {_root.XamlRoot.Size.Width:0}，正文 {content.ActualWidth:0}（请求 {content.Width:0}）");
@@ -151,8 +145,7 @@ internal sealed partial class ShellNavigationProbe
             var result = page.ViewModel.SettingsSearchResults.Single(entry => entry.Label == Bangumi);
             Require(page.NavigateSettingsSearchResult(result) && page.SelectedCategory == SettingsViewModel.MoviePilotCategory,
                 "应通过设置搜索跳到 MoviePilot 下的 Bangumi 开关");
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page);
             await UntilAsync(() => page.SearchNavigationReading.Contains("完成=", StringComparison.Ordinal));
 
             const string Notification = "打格子失败或跳过时发送系统通知";

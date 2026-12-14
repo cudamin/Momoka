@@ -1,11 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -17,13 +12,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotManualOrganizeAsync()
     {
         var server = new ManualOrganizeServer();
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        fixture.Settings.MoviePilot.Enabled = true;
-        fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
-        fixture.Settings.MoviePilot.Username = "fixture";
-        new MoviePilotCredentials(PassthroughSecretProtector.Instance).SetPassword(fixture.Settings.MoviePilot, "fixture");
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = ConfigureMoviePilot(fixture);
         var originalTheme = ThemeHost.Current.Id;
         MoviePilotReorganizeDialog? dialog = null;
         Task<ContentDialogResult>? showing = null;

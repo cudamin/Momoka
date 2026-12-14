@@ -55,44 +55,6 @@ public static class ShortcutCatalog
     /// </summary>
     public static readonly IReadOnlyList<string> ReservedKeys = [];
 
-    private static readonly IReadOnlyDictionary<string, string> DisplayNames = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["Tab"] = "Tab",
-        ["CapsLock"] = "Caps Lock",
-        ["NumLock"] = "Num Lock",
-        ["ScrollLock"] = "Scroll Lock",
-        ["PrintScreen"] = "Print Screen",
-        ["Pause"] = "Pause",
-        ["LeftWindows"] = "左 Win",
-        ["RightWindows"] = "右 Win",
-        ["Application"] = "菜单键",
-        ["Semicolon"] = ";",
-        ["Slash"] = "/",
-        ["Backslash"] = "\\",
-        ["Quote"] = "'",
-        ["Oem102"] = "\\\\",
-        ["NumPadDecimal"] = "小键盘 .",
-        ["NumPadDivide"] = "小键盘 /",
-        ["NumPadMultiply"] = "小键盘 *",
-        ["NumPadSubtract"] = "小键盘 -",
-        ["NumPadAdd"] = "小键盘 +",
-        ["NumPadEnter"] = "小键盘回车",
-        ["VolumeMute"] = "静音键",
-        ["VolumeDown"] = "音量减小键",
-        ["VolumeUp"] = "音量增大键",
-        ["MediaNextTrack"] = "下一曲键",
-        ["MediaPreviousTrack"] = "上一曲键",
-        ["MediaStop"] = "媒体停止键",
-        ["MediaPlayPause"] = "播放/暂停媒体键",
-        ["BrowserBack"] = "浏览器后退键",
-        ["BrowserForward"] = "浏览器前进键",
-        ["BrowserRefresh"] = "浏览器刷新键",
-        ["BrowserStop"] = "浏览器停止键",
-        ["BrowserSearch"] = "浏览器搜索键",
-        ["BrowserFavorites"] = "浏览器收藏键",
-        ["BrowserHome"] = "浏览器主页键"
-    };
-
     /// <summary>
     /// 可重绑动作，次序就是设置页上从上到下的次序。原有动作的默认键不变；新增键冲突时优先保留用户的绑定。
     /// <para>
@@ -404,38 +366,8 @@ public static class ShortcutCatalog
         if (stroke.Ctrl) text.Append("Ctrl + ");
         if (stroke.Alt) text.Append("Alt + ");
         if (stroke.Shift) text.Append("Shift + ");
-        text.Append(Display(stroke.Key, translate));
+        text.Append(ShortcutKeyCatalog.Display(stroke.Key, translate));
         return text.ToString();
-    }
-
-    private static string Display(string key, Func<string, string>? translate)
-    {
-        string Label(string source) => translate?.Invoke(source) ?? source;
-
-        return key switch
-        {
-            _ when DisplayNames.TryGetValue(key, out var label) => Label(label),
-            _ when key.StartsWith("NumPad", StringComparison.Ordinal) && key.Length == 7 => Label("小键盘 {0}").Replace("{0}", key[^1..], StringComparison.Ordinal),
-            "ShiftKey" => "Shift",
-            "Space" => Label("空格"),
-            "Enter" => Label("回车"),
-            "Delete" => "Del",
-            "Left" => "←",
-            "Right" => "→",
-            "Up" => "↑",
-            "Down" => "↓",
-            "Back" => "Backspace",
-            "BracketLeft" => "[",
-            "BracketRight" => "]",
-            "Minus" => "-",
-            "Equal" => "=",
-            "Comma" => ",",
-            "Period" => ".",
-            "Backquote" => "`",
-            "Escape" => "Esc",
-            _ when key.Length == 4 && key.StartsWith("Vk", StringComparison.Ordinal) => Label("按键 {0}").Replace("{0}", key[2..], StringComparison.Ordinal),
-            _ => key
-        };
     }
 
     /// <summary>
@@ -445,21 +377,7 @@ public static class ShortcutCatalog
     public static bool MatchesSearch(string? query, string label, KeyStroke stroke, Func<string, string>? translate = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
-        var aliases = stroke.Key switch
-        {
-            "Space" => "Spacebar 空格",
-            "Enter" => "Enter 回车",
-            "Delete" => "Delete Del 删除",
-            "Escape" => "Escape Esc",
-            "Back" => "Backspace 退格",
-            "Left" => "Left 左方向键",
-            "Right" => "Right 右方向键",
-            "Up" => "Up 上方向键",
-            "Down" => "Down 下方向键",
-            "BracketLeft" => "[ 左方括号",
-            "BracketRight" => "] 右方括号",
-            _ => ""
-        };
+        var aliases = ShortcutKeyCatalog.SearchAliases(stroke.Key);
         var text = $"{label} {translate?.Invoke(label)} {Format(stroke)} {Format(stroke, translate)} {Serialize(stroke)} {aliases}";
         return MatchesText(query, text);
     }

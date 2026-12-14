@@ -95,13 +95,15 @@ internal static class TestEntryPointTests
                 return passed;
             }
 
-            // 按单组实际执行的用例和顺序比对，不依赖用例名称的前缀。
+            // 单组结果决定完整顺序，另核对两端的预期用例。
             const string alpha = nameof(AlphaPrefixTests);
             const string budget = nameof(BudgetCacheTests);
             var alphaOnly = await RunGroupsAsync(alpha);
             var budgetOnly = await RunGroupsAsync(budget);
             Assert.False(alphaOnly.Intersect(budgetOnly, StringComparer.Ordinal).Any(), "两个测试组应有独立的用例名单");
             var forward = await RunGroupsAsync(alpha, budget);
+            Assert.Contains("通过  字母条首字：", forward[0]);
+            Assert.Contains("通过  预算缓存：", forward[^1]);
             var reverse = await RunGroupsAsync(budget, alpha);
             Assert.True(forward.SequenceEqual(alphaOnly.Concat(budgetOnly), StringComparer.Ordinal), "先执行字母组，再执行预算缓存组");
             Assert.True(reverse.SequenceEqual(budgetOnly.Concat(alphaOnly), StringComparer.Ordinal), "反向传入两组时必须反过来执行");

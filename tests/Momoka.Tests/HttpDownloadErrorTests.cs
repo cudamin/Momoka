@@ -1,5 +1,9 @@
 using System.Net;
+using Momoka.AniBt;
 using Momoka.Emby;
+using Momoka.FnMusic;
+using Momoka.FnNas;
+using Momoka.Plex;
 using static Momoka.Tests.TestHarness;
 
 namespace Momoka.Tests;
@@ -16,6 +20,121 @@ internal static class HttpDownloadErrorTests
 
     public static void Register()
     {
+        Test("HTTP 响应：收到 204 时取消仍只确认一次，普通请求仍报告取消", () =>
+        {
+            foreach (var upload in new[] { false, true })
+            {
+                using var caller = new CancellationTokenSource();
+                using var body = new TrackedContent(Stream.Null);
+                using var http = new EmbyHttp(new ReplyTransport(() =>
+                {
+                    caller.Cancel();
+                    return Reply(HttpStatusCode.NoContent, body);
+                }), TestTimeout);
+                var confirmations = 0;
+                if (upload)
+                    http.PostNoContentAsync(Url, new { }, Context, caller.Token, () => confirmations++).GetAwaiter().GetResult();
+                else
+                    Assert.Throws<OperationCanceledException>(() => http.PostAsync(Url, new { }, Context, caller.Token).GetAwaiter().GetResult());
+                Assert.Equal(upload ? 1 : 0, confirmations);
+                Assert.True(body.Disposed);
+            }
+        });
+        Test("HTTP 字幕上传：接受请求仍需确切 204，响应在回调失败后释放", () =>
+        {
+            foreach (var status in new[] { HttpStatusCode.Accepted, HttpStatusCode.NoContent })
+            {
+                using var body = new TrackedContent(Stream.Null);
+                using var http = new EmbyHttp(new ReplyTransport(() => Reply(status, body)), TestTimeout);
+                var confirmations = 0;
+                void Send() => http.PostNoContentAsync(Url, new { }, Context, default, () =>
+                {
+                    confirmations++;
+                    throw new IOException("offline");
+                }).GetAwaiter().GetResult();
+                if (status == HttpStatusCode.Accepted) Assert.Throws<InvalidDataException>(Send);
+                else Assert.Equal($"读取 {Url.Host} 的响应失败", Assert.Catch<EmbyUnreachableException>(Send).Message);
+                Assert.Equal(status == HttpStatusCode.NoContent ? 1 : 0, confirmations);
+                Assert.True(body.Disposed);
+            }
+        });
+        Test("有界响应：各来源保留原有字节上限和错误，超限声明不读正文", () =>
+        {
+            var length = 0L;
+            var body = new CountingReadStream([7, 8]);
+            using var transport = new ReplyTransport(() =>
+            {
+                body = new CountingReadStream([7, 8]);
+                var content = new StreamContent(body);
+                content.Headers.ContentLength = length;
+                content.Headers.ContentType = new("image/png");
+                return Reply(HttpStatusCode.OK, content);
+            });
+            using var music = new FnMusicHttp(transport, false);
+            using var video = new FnNasHttp(transport, false);
+            using var plex = new PlexHttp(transport, false);
+            length = 32 * 1024 * 1024;
+            Assert.Equal("7,8", string.Join(',', music.GetImageAsync(Url, "fixture", default).GetAwaiter().GetResult()));
+            length++;
+            Assert.Equal("飞牛音乐响应超过大小限制", Assert.Catch<EmbyApiException>(() =>
+                music.GetImageAsync(Url, "fixture", default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            Assert.Equal("飞牛影视响应超过大小限制", Assert.Catch<FnNasApiException>(() =>
+                video.SendAsync(HttpMethod.Get, Url, null, null).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            length = 64 * 1024 * 1024;
+            Assert.Equal("7,8", string.Join(',', video.GetBytesAsync(Url, null).GetAwaiter().GetResult()));
+            Assert.Equal("7,8", string.Join(',', plex.GetBytesAsync(Url, default).GetAwaiter().GetResult()));
+            length++;
+            Assert.Equal("飞牛影视响应超过大小限制", Assert.Catch<FnNasApiException>(() =>
+                video.GetBytesAsync(Url, null).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            Assert.Equal("Plex 响应超过大小限制", Assert.Catch<PlexApiException>(() =>
+                plex.GetBytesAsync(Url, default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(0, body.BytesRead);
+            var confirmed = 0;
+            Assert.Null(plex.WriteAsync(HttpMethod.Post, Url, default, confirmed: () => confirmed++).GetAwaiter().GetResult());
+            Assert.Equal(1, confirmed);
+            Assert.Equal(0, body.BytesRead);
+        });
+        Test("有界响应：AniBT 即使声明偏小也在超过八兆的那一块停止并释放流", () =>
+        {
+            const int limit = 8 * 1024 * 1024;
+            using var body = new CountingReadStream(new byte[limit + 32768]);
+            using var client = new AniBtClient(new ReplyTransport(() => Reply(HttpStatusCode.OK,
+                new StreamContent(body) { Headers = { ContentLength = 1 } })));
+            Assert.Equal("AniBT 返回的结果过大", Assert.Catch<AniBtException>(() =>
+                client.SearchAsync("fixture", 1, default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(limit + 16384, body.BytesRead);
+            Assert.False(body.CanRead);
+        });
+        Test("有界响应：Plex 读取分块正文时调用方取消会释放流并保留取消结果", () =>
+        {
+            using var body = new StalledReadStream([1]);
+            using var http = new PlexHttp(new ReplyTransport(() => Reply(HttpStatusCode.OK, new StreamContent(body))));
+            using var caller = new CancellationTokenSource();
+            var request = http.GetBytesAsync(Url, default, caller.Token);
+            try
+            {
+                body.Started.WaitAsync(TestTimeout).GetAwaiter().GetResult();
+                caller.Cancel();
+                Assert.Throws<OperationCanceledException>(() => request.WaitAsync(TestTimeout).GetAwaiter().GetResult());
+                Assert.True(body.Disposed);
+            }
+            finally { body.Resume(); ObserveCompletion(request); }
+        });
+        Test("有界响应：Bangumi 同步在超出两兆的首块停止，保留错误并释放流", () =>
+        {
+            const int limit = 2 * 1024 * 1024;
+            using var body = new CountingReadStream(new byte[limit + 16384]);
+            using var http = new HttpClient(new ReplyTransport(() => Reply(HttpStatusCode.OK,
+                new StreamContent(body) { Headers = { ContentLength = 1 } })));
+            using var client = new Scrobbling.BangumiClient(http);
+            Assert.Equal("Bangumi 条目或章节信息无法识别", Assert.Catch<InvalidOperationException>(() =>
+                client.SubjectAsync(8, "fixture", default).GetAwaiter().GetResult()).Message);
+            Assert.Equal(limit + 8192, body.BytesRead);
+            Assert.False(body.CanRead);
+        });
         foreach (var status in Statuses)
         {
             foreach (var prefix in new[] { false, true })

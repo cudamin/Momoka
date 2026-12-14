@@ -1,14 +1,7 @@
-using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
-using Momoka.Shell.Media;
 using Momoka.Shell.Views;
 using Momoka.Theming;
-using Windows.Foundation;
 
 namespace Momoka.Shell;
 
@@ -17,8 +10,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实详情页、匿名图片与首卡；仅布局预告控件占位，不创建任何播放或网页后端。</summary>
     private async Task StoreDetailBackdropAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var motion = HomeMotion.PreferenceEnabled;
         var frame = new Frame();
@@ -43,17 +35,7 @@ internal sealed partial class ShellNavigationProbe
                     [new() { Index = 0, Type = "Video", Codec = "h264", Width = 1280, Height = 720 }] }
             ];
             series.MediaSources = episode.MediaSources;
-            fixture.Transport.Reply = (request, _) =>
-            {
-                var path = request.RequestUri!.AbsolutePath;
-                if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop) });
-                return Task.FromResult(path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
-                    : path.EndsWith("/Episodes", StringComparison.Ordinal) ? Json(new { Items = new[] { episode } })
-                    : path.EndsWith("/Items/" + episode.Id, StringComparison.Ordinal) ? Json(episode)
-                    : FakeTransport.Standard(request));
-            };
+            fixture.Transport.Reply = DetailReplies([series, episode], DetailImages(poster, backdrop), episode);
             fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);
@@ -213,8 +195,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task StoreShadeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var savedTheme = ThemeHost.Current.Id;
         var motion = HomeMotion.PreferenceEnabled;
         var frame = new Frame();
@@ -228,15 +209,7 @@ internal sealed partial class ShellNavigationProbe
             series.Overview = "首字完整。" + ResponsiveOverview;
             series.ImageTags["Primary"] = "store-poster";
             series.BackdropImageTags = ["store-backdrop"];
-            fixture.Transport.Reply = (request, _) =>
-            {
-                var path = request.RequestUri!.AbsolutePath;
-                if (path.Contains("/Images/", StringComparison.Ordinal))
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    { Content = new ByteArrayContent(path.Contains("/Images/Primary", StringComparison.Ordinal) ? poster : backdrop) });
-                return Task.FromResult(path.EndsWith("/Items/show", StringComparison.Ordinal) ? Json(series)
-                    : FakeTransport.Standard(request));
-            };
+            fixture.Transport.Reply = DetailReplies([series], DetailImages(poster, backdrop));
             fixture.Settings.Ui.EnableImmersive = false;
             ShellPrefs.ApplyAppearance(fixture.Settings.Ui);
             _root.Children.Add(frame);

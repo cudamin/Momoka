@@ -1,7 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -22,10 +18,8 @@ internal sealed partial class ShellNavigationProbe
         async Task Check(MoviePilotHistoryAction action, string fault)
         {
             var server = new EpisodeDeleteProbeServer { Fault = fault };
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
-            await ConnectMoviePilotAsync(fixture);
-            var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
+            var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
             fixture.Transport.Reply = (request, _) =>
             {
@@ -34,9 +28,7 @@ internal sealed partial class ShellNavigationProbe
                 if (path.EndsWith("/Items/mp-series", StringComparison.Ordinal)) return Task.FromResult(Json(Subject(EmbyItemType.Series)));
                 return Task.FromResult(FakeTransport.Standard(request));
             };
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             var frame = Get<Frame>(shell, "ContentFrame");
             frame.Content = new Page();
             var page = frame.Content;
@@ -84,9 +76,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 server.BeforeHistory = null;
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
     }

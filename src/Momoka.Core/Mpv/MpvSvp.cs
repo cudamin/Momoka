@@ -1,4 +1,3 @@
-using System.Text;
 using Momoka.Configuration;
 
 namespace Momoka.Mpv;

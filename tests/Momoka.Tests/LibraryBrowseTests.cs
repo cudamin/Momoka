@@ -366,6 +366,28 @@ internal static class LibraryBrowseTests
             foreach (var kind in new[] { MediaServerKind.Jellyfin, MediaServerKind.Plex, MediaServerKind.FnNas })
                 Assert.False(LibraryBrowse.SupportsCollectionGrouping(kind), kind + " 没有「分组到合集」");
         });
+        Test("Jellyfin 筛选：恢复勾选后保留本页标签，清除只移除对应项目", () =>
+        {
+            foreach (var (type, labels) in new[] { ("movies", "可恢复播放,我的最爱,花絮"), ("mixed", "我的最爱,继续观看,额外") })
+            {
+                var rows = JellyfinLibrary.FilterFields(type, LibrarySection.Items);
+                var saved = new ItemFilters { Toggles = ["special", "favorite", "resumable", "noTrailer"] };
+                var restored = JellyfinLibrary.Prune(saved);
+                var chips = EmbyFilterBy.Chips(restored, rows);
+                Assert.Equal(labels, string.Join(',', chips.Select(chip => chip.Label)));
+                foreach (var chip in chips) chip.Remove(restored);
+                Assert.True(restored.IsBlank);
+                Assert.Equal(4, saved.Toggles.Count);
+            }
+            foreach (var row in JellyfinLibrary.AllFields.Where(field => field.Kind == FilterKind.Checks))
+                foreach (var choice in row.Choices)
+                {
+                    var saved = new ItemFilters { Toggles = [choice.OptionId!] };
+                    var chip = EmbyFilterBy.Chips(JellyfinLibrary.Prune(saved), [row]).Single();
+                    Assert.Equal(choice.Label, chip.Label);
+                    Assert.Equal(choice.OptionId, chip.Value);
+                }
+        });
         Test("电影推荐：Emby 与 Jellyfin 都问 Movies/Recommendations，且带本库作用域与网页端上限", async () =>
         {
             // 上游 moviesuggestions.js 的 fetchSections 发的是 CategoryLimit=6、竖向 ItemLimit=12、ParentId 本库；

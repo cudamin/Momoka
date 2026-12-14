@@ -1,11 +1,4 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Windows.Foundation;
 
@@ -18,14 +11,7 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         fixture.Settings.Ui.EnableImmersive = false;
         await fixture.SelectAsync();
-        var libraries = Enumerable.Range(0, 10).Select(index => new EmbyItem
-        {
-            Id = "banner-library-" + index,
-            Name = "离线媒体库 " + (index + 1),
-            Type = EmbyItemType.CollectionFolder,
-            ImageTags = new() { ["Primary"] = "poster" }
-        }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        var libraries = HomePosterLibraries(fixture, "banner-library-", 10);
         fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.CarouselCount = 10;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
@@ -33,26 +19,10 @@ internal sealed partial class ShellNavigationProbe
         foreach (var row in fixture.Settings.Ui.HomeRows)
             row.Visible = row.Key is HomeLayout.Libraries or HomeLayout.Resume;
         var image = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 10).Select(index => new EmbyItem
-        {
-            Id = "banner-movie-" + index,
-            Name = "离线影片 " + (index + 1),
-            Overview = "剧情说明用于验证轮播图的文字宽度：沿用左侧起点，右边收窄，为封面图留出更多空间。亮色和暗色的画面都应保持平滑过渡。",
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(image) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal))
-                return Task.FromResult(Json(items));
-            if (path.EndsWith("/Items/Resume", StringComparison.Ordinal))
-                return Task.FromResult(Json(new { Items = items, TotalRecordCount = items.Length }));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        var items = HomeMovies("banner-movie-", 10, "离线影片");
+        foreach (var item in items)
+            item.Overview = "剧情说明用于验证轮播图的文字宽度：沿用左侧起点，右边收窄，为封面图留出更多空间。亮色和暗色的画面都应保持平滑过渡。";
+        fixture.Transport.Reply = HomeReplies(_ => image, latest: items, resume: items);
         var frame = new Frame();
         var readings = new List<string>();
         _root.Children.Add(frame);
@@ -73,8 +43,7 @@ internal sealed partial class ShellNavigationProbe
             // 连续跨越原有800 DIP显隐界线，不能只量启动时的宽度。
             foreach (var width in new[] { 1280, 800, 760, 848, 849, 850, 1100 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 await UntilAsync(() => overlay.Visibility == Visibility.Visible
                     && Math.Abs(overlay.Margin.Right - (banner.ActualWidth >= 800 ? 244 : 36)) < 1);
                 var strip = HomeFoldMotion.Find<ShelfStrip>(overlay)
@@ -150,8 +119,7 @@ internal sealed partial class ShellNavigationProbe
             banner.ApplyDwell(HomeCarousel.MaxDwellSeconds);
             foreach (var width in new[] { 1280, 1100, 760, 600, 1100 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 var info = Get<StackPanel>(banner, "Info");
                 var synopsis = Get<Grid>(banner, "SynopsisRow");
                 var fade = Get<Border>(banner, "Fade");
@@ -202,8 +170,7 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"home-banner-extension-{width}-screen.png");
             }
             await CheckBannerBlurScaleAsync(banner, home, readings);
-            ResizeProbeClient(1100, 760);
-            await LayoutAsync(home);
+            await LayoutAtClientSizeAsync(home, 1100, 760);
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.OnCarousel;
             Call(home, "UpdateLibraryOverlay");
             await UntilAsync(() => home.ViewModel.LibraryOnBanner && overlay.Visibility == Visibility.Visible);
@@ -303,8 +270,7 @@ internal sealed partial class ShellNavigationProbe
         {
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 760);
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, 760);
                 Require(Math.Abs(transform.ScaleX - 1) < 1e-6 && Math.Abs(transform.ScaleY - 1) < 1e-6,
                     "图片不得自动缩放");
                 Require(ReferenceEquals(banner.FrontPicture, picture), "窗口变宽时重新加载或拆开模糊图");

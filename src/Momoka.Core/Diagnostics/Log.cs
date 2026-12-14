@@ -232,12 +232,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
                 _writer!.WriteLine(line);
                 _failedAt = null;
             }
-            catch (IOException)
-            {
-                Close();
-                _failedAt = _clock.GetUtcNow();
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 Close();
                 _failedAt = _clock.GetUtcNow();
@@ -339,12 +334,9 @@ public sealed class FileLogSink : ILogSink, IDisposable
         {
             _writer?.Dispose();
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // A failed tail flush must not break shutdown or keep the handle reachable.
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
         finally
         {
@@ -399,11 +391,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
             if (--parts.Count == 0) _days.Remove(file.Day);
             return true;
         }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return false;
         }
@@ -421,11 +409,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
             {
                 attributes = File.GetAttributes(path);
             }
-            catch (FileNotFoundException) when (allowMissing)
-            {
-                continue;
-            }
-            catch (DirectoryNotFoundException) when (allowMissing)
+            catch (IOException error) when (allowMissing && error is (FileNotFoundException or DirectoryNotFoundException))
             {
                 continue;
             }
@@ -445,11 +429,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
             foreach (var path in Directory.EnumerateFiles(_directory, "app-*.log"))
                 if (ReadFile(path) is { } file) files.Add(file);
         }
-        catch (IOException)
-        {
-            _budgetKnown = false;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _budgetKnown = false;
         }
@@ -466,12 +446,7 @@ public sealed class FileLogSink : ILogSink, IDisposable
             if ((info.Attributes & FileAttributes.ReparsePoint) != 0) return null;
             return new LogFile(path, day, part, info.Length, info.LastWriteTimeUtc);
         }
-        catch (IOException)
-        {
-            _budgetKnown = false;
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _budgetKnown = false;
             return null;

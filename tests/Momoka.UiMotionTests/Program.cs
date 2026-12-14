@@ -143,12 +143,19 @@ internal static class Program
             Storyboard.Advance(SurfaceMotion.EnterMilliseconds);
 
             motion.Exit();
+            var exit = Storyboard.Active.Single().Children;
+            Assert.True(exit.All(track => track.EasingFunction is CubicEase { EasingMode: EasingMode.EaseIn }
+                && track.Duration.TimeSpan == TimeSpan.FromMilliseconds(SurfaceMotion.ExitMilliseconds)));
             Storyboard.Advance(SurfaceMotion.ExitMilliseconds / 2);
             var interrupted = element.Opacity;
             var interruptedY = Drift(element).Y;
             Assert.True(interrupted < 1);
 
             motion.Enter();
+            var enter = Storyboard.Active.Single().Children;
+            Assert.True(enter.All(track => track.EasingFunction is CubicEase { EasingMode: EasingMode.EaseOut }));
+            Assert.Equal(interrupted, enter.Single(track => track.Property == "Opacity").From!.Value);
+            Assert.Equal(interruptedY, enter.Single(track => track.Property == "Y").From!.Value);
             Assert.True(element.Opacity >= interrupted - 0.001, "重新显示不能跳回全透明");
             Assert.True(Drift(element).Y <= interruptedY + 0.001, "重新显示不能跳回起点位移");
 

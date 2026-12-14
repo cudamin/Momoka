@@ -1,11 +1,6 @@
 using System.Collections.Specialized;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;

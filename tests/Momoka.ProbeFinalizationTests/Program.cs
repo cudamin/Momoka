@@ -407,7 +407,7 @@ internal static partial class Program
         {
             var root = Path.GetFullPath(Environment.CurrentDirectory);
             var caller = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.cs"));
-            Ensure(caller.Contains("\"文件选项长名称、断点与隐藏行\", DetailPickerLayoutAsync, 45)", StringComparison.Ordinal),
+            Ensure(caller.Contains("\"文件选项长名称、断点与隐藏行\", DetailPickerLayoutAsync, 45, section: ShellProbeSections.Library)", StringComparison.Ordinal),
                 "multi-size rendered check must retain its explicit finite budget");
             var layout = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.State.cs"));
             Ensure(layout.Contains("Require(fit.Ok, fit.Detail)", StringComparison.Ordinal)
@@ -477,7 +477,9 @@ internal static partial class Program
             var run = new ProbeRun(ProbeKind.Shell, Path.Combine(_output, "shell-unregistered-section"));
             await run.ExecuteAsync(() => run.RecordSectionAsync(null));
             run.Verify(1);
-            Ensure(run.ShellChecks.Any(check => check.Name == "探针分区" && !check.Passed), "existing registration guard retained");
+            Ensure(run.ShellChecks.Any(check => check.Name == "探针分区" && !check.Passed
+                && check.Detail.Contains("用例「section case」没有分区，请在调用处显式传入 section", StringComparison.Ordinal)),
+                "the failure should identify the missing section at the registration site");
         });
         Test("shell-selected-section", async () =>
         {
@@ -545,6 +547,30 @@ internal static partial class Program
 
     private static void RegisterActualProbeCallers()
     {
+        Test("actual-shell-caller-selects-by-registration-even-for-same-delegate", async () =>
+        {
+            var paths = Paths("actual-shell-caller-sections");
+            paths.EnsureCreated();
+            ProbeApplication.Current.Reset();
+            await ShellNavigationProbe.RunAsync(new(paths)
+            {
+                ProbeSections = new HashSet<string> { ShellProbeSections.Library, ShellProbeSections.MoviePilot },
+                ShellBody = async record =>
+                {
+                    await record("library first", true, ShellProbeSections.Library);
+                    await record("other area", false, ShellProbeSections.Settings);
+                    await record("subscription second", true, ShellProbeSections.MoviePilot);
+                }
+            });
+            Equal(0, ShellNavigationProbe.ExitCode, "an unselected failing check must not run");
+            var json = File.ReadAllText(Path.Combine(paths.LogDirectory, "shell-probe.json"));
+            var checks = JsonSerializer.Deserialize<ShellProbeReport.Check[]>(json)!;
+            Ensure(checks.Select(check => check.Name).SequenceEqual(["library first", "subscription second"]),
+                "keep selected checks in registration order");
+            var scope = File.ReadAllText(Path.Combine(paths.LogDirectory, "shell-probe-scope.txt"));
+            Ensure(scope.Contains("未执行检查：1", StringComparison.Ordinal) && scope.Contains("other area", StringComparison.Ordinal),
+                "the skipped check must be reported");
+        });
         foreach (var kind in Enum.GetValues<ProbeKind>())
         {
             foreach (var scenario in new[] { "success", "assertion", "first-persistent", "final-persistent" })

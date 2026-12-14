@@ -1,9 +1,4 @@
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.ViewModels;
@@ -18,19 +13,14 @@ internal sealed partial class ShellNavigationProbe
     {
         var mpServer = new AniBtMoviePilotProbeServer();
         var animeServer = new AniBtProbeServer();
-        using var fixture = CreateFixture(mpServer, animeServer);
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        using var fixture = await CreateFixture(mpServer, animeServer).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
+        var shell = AddProbeShell(fixture);
         MoviePilotDownloadDialog? child = null;
         var scale = _root.XamlRoot.RasterizationScale;
         try
         {
-            ResizeInspect((int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, (int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
             await (Task)Call(shell, "EnterShellAsync")!;
             var bottom = shell.Pages.Content;
             var back = shell.Pages.BackStack.ToArray();
@@ -47,13 +37,11 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(panel);
             foreach (var width in new[] { 1050, 480 })
             {
-                ResizeInspect((int)Math.Round(width * scale), (int)Math.Round(850 * scale));
-                await LayoutAsync(dialog);
+                await LayoutAtWindowSizeAsync(dialog, (int)Math.Round(width * scale), (int)Math.Round(850 * scale));
                 RequireGeometry();
                 await SaveProbeScreenAsync($"mp-search-anibt-dialog-{width}.png");
             }
-            ResizeInspect((int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
-            await LayoutAsync(panel);
+            await LayoutAtWindowSizeAsync(panel, (int)Math.Round(1050 * scale), (int)Math.Round(850 * scale));
             var list = Get<ItemsView>(panel, "AnimeResults");
             await UntilAsync(() => Descendants(list).OfType<ItemContainer>().Any(container => container.Name == "OpenAnimeResources"));
             var animeCard = Descendants(list).OfType<ItemContainer>().First(container => container.Name == "OpenAnimeResources");

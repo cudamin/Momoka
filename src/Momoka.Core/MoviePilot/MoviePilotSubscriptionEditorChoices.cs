@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed record MoviePilotSubscriptionChoice(string Label, string Value)
@@ -66,7 +64,7 @@ public sealed partial class MoviePilotService
         {
             try
             {
-                var data = await CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+                var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
                 return (parse(data), "");
             }
             catch (OperationCanceledException) { throw; }

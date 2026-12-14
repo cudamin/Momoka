@@ -323,8 +323,7 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
             var protectedSettings = SettingsMigration.FromJson(json, protector);
             return JsonSerializer.Serialize(protectedSettings, SettingsSerializer.WriteOptions);
         }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
+        catch (IOException error) when (error is FileNotFoundException or DirectoryNotFoundException) { return null; }
         catch (JsonException) { return null; }
     }
 
@@ -353,12 +352,9 @@ public sealed class SettingsStore(AppPaths paths, ISecretProtector protector)
         {
             // A malformed backup must not stop a valid main file from loading or being repaired.
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // Let the normal read/atomic-write path report a transient sharing violation.
-        }
-        catch (UnauthorizedAccessException)
-        {
             // The ordinary loader owns permission-failure recovery and logging.
         }
 

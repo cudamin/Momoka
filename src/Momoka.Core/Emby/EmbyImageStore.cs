@@ -222,8 +222,10 @@ public sealed class EmbyImageStore
                 else if (replacement is not null) AtomicFile.WriteAllBytes(path, replacement);
                 if (replacement is not null) CountCachedDownload();
             }
-            catch (IOException) { Log.Debug(Category, "图片缓存恢复无法更新文件，将保留原件"); }
-            catch (UnauthorizedAccessException) { Log.Debug(Category, "图片缓存恢复无法更新文件，将保留原件"); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Log.Debug(Category, "图片缓存恢复无法更新文件，将保留原件");
+            }
         }
     }, cancellationToken);
 
@@ -373,11 +375,7 @@ public sealed class EmbyImageStore
             var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             return bytes.Length > 0 ? bytes : null;
         }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -404,12 +402,9 @@ public sealed class EmbyImageStore
 
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow);
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // 推不动就算了：淘汰次序差一点点，而这条路上没有任何东西值得为它失败。
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
     }
 
@@ -524,11 +519,9 @@ public sealed class EmbyImageStore
                     file.Delete();
                     removed++;
                 }
-                catch (IOException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                }
-                catch (UnauthorizedAccessException)
-                {
+                    // 只计成功删除的文件。
                 }
             }
 
@@ -570,11 +563,9 @@ public sealed class EmbyImageStore
                     removed++;
                     freed += length;
                 }
-                catch (IOException)
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                 {
-                }
-                catch (UnauthorizedAccessException)
-                {
+                    // 留待下次清理。
                 }
             }
 

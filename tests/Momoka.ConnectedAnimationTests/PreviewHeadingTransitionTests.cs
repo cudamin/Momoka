@@ -268,6 +268,15 @@ internal static class PreviewHeadingTransitionTests
             var board = fixture.Board;
             Assert.Equal(10, board.Children.Count);
             Assert.True(board.Children.All(animation => animation.Duration.TimeSpan == TimeSpan.FromMilliseconds(320)));
+            Assert.True(board.Children.All(animation => animation.EasingFunction is CubicEase { EasingMode: EasingMode.EaseOut }));
+            foreach (var (element, start) in new (FrameworkElement, int)[] { (fixture.Target.TitleText, 0), (fixture.Target.TitlePlate, 5) })
+            {
+                var tracks = board.Children.GetRange(start, 5);
+                Assert.True(tracks.Select(track => track.Property).SequenceEqual(["ScaleX", "ScaleY", "TranslateX", "TranslateY", "Opacity"]));
+                Assert.True(tracks.Take(4).All(track => ReferenceEquals(track.Target, element.RenderTransform)));
+                Assert.True(ReferenceEquals(tracks[4].Target, element));
+                Assert.True(tracks.Select(track => track.To!.Value).SequenceEqual([1d, 1d, 0d, 0d, 1d]));
+            }
             Assert.Equal(0d, fixture.Target.TitleText.Opacity);
             Assert.Equal(0d, fixture.Target.TitlePlate.Opacity);
             Assert.True(fixture.Target.TitleText.RenderTransform is CompositeTransform);

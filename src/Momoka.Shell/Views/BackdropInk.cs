@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml;
 using Momoka.Shell.Media;
 using Momoka.Theming;
 using Windows.Foundation;

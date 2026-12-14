@@ -10,6 +10,81 @@ internal static partial class DetailActionReadinessTests
     private static void RegisterShapeTests(Assembly assembly, string root)
     {
         RegisterCornerLimitTests(assembly, root);
+        Test("详情首载、读预告和商店重排保留剧集、卡片与嵌套高度通知的先后次序", () =>
+        {
+            using var f = TrailersFixture(assembly, root);
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            Await(f.Load());
+            const string trailer = "TrailerVisibility,TailMinHeight,TrailerButtonVisibility";
+            var initial = string.Join(",", notices);
+            Assert.Contains(trailer + ",ExtraVisibility,FavoriteActionVisibility,CanOpenGenre", initial);
+            Assert.Contains("CardLayout,EpisodeVisibility,InfoVisibility,SeasonShelfVisibility,CastVisibility,SimilarVisibility", initial);
+            Assert.Contains("EpisodeListVisibility,EpisodeStripVisibility,CanPickEpisodeSeason", initial);
+            Assert.Contains("ColumnActionsVisibility,WideProgressVisibility,ColumnPickersVisibility,VideoLineVisibility,ColumnVideoVisibility,PickersVisibility", initial);
+
+            notices.Clear();
+            Assert.Equal(1, TrailerOptions(TrailerMenu(f)).Count);
+            Assert.Equal(trailer, string.Join(",", notices));
+
+            f.Ui.EnableImmersive = false;
+            Invoke(f.Vm, "RefreshAppearance");
+            notices.Clear();
+            var room = f.Vm.GetType().GetProperty("StoreDetailsRoom", Members)!;
+            room.SetValue(f.Vm, 350d);
+            Assert.Equal("StoreDetailsRoom,HeroContent,HeroRoom,HeroLayoutHeight,StoreBackdropHeight,StoreAmbientHeight,"
+                + "HeroHeight,StoreAmbientHeight,StoreArtWashHeight,BodyMinHeight,ScrimHeight,PictureHeight,TailMinHeight",
+                string.Join(",", notices));
+            notices.Clear();
+            room.SetValue(f.Vm, 350d);
+            Assert.Equal(0, notices.Count);
+        });
+        Test("详情页宽与窗口宽分别通知预告边距，整窗宽只通知内容布局，同值不重发", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Movie);
+            Await(f.Load());
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            foreach (var name in new[] { "PageWidth", "WindowWidth", "FullWindowWidth" })
+            {
+                var property = f.Vm.GetType().GetProperty(name)!;
+                foreach (var width in new[] { 1217d, 709d })
+                {
+                    notices.Clear();
+                    property.SetValue(f.Vm, width);
+                    var direct = notices.SkipWhile(value => value != name).ToList();
+                    Assert.Equal(name == "FullWindowWidth" ? 0 : 1, direct.Count(value => value == "StorePreviewMargin"), name);
+                    Assert.True(direct.TakeLast(2).SequenceEqual(new[] { "CornerMaxWidth", "CornerMaxHeight" }), name);
+                    notices.Clear();
+                    property.SetValue(f.Vm, width);
+                    Assert.Equal(0, notices.Count, name);
+                }
+            }
+        });
+        Test("详情在首载与切换外观时保持封面、背景和卡片的通知顺序", () =>
+        {
+            using var f = new Fixture(assembly, root, Shape.Movie);
+            var notices = new List<string>();
+            ((INotifyPropertyChanged)f.Vm).PropertyChanged += (_, args) => notices.Add(args.PropertyName ?? "");
+            Await(f.Load());
+            CheckGroups();
+            foreach (var immersive in new[] { false, true })
+            {
+                notices.Clear();
+                f.Ui.EnableImmersive = immersive;
+                f.Vm.GetType().GetMethod("RefreshAppearance", Members)!.Invoke(f.Vm, null);
+                CheckGroups();
+                Assert.Equal(!immersive, (bool)f.Get("StoreMode")!);
+            }
+
+            void CheckGroups()
+            {
+                var received = string.Join(",", notices);
+                Assert.Contains("IsCompact,StillVisibility,CoverPlayVisibility,CoverShadeVisibility,CompactVisibility", received);
+                Assert.Contains("StoreBackdropVisibility,StoreCornerArtVisibility,StoreArtHeight,StoreArtWidth,StoreArtMargin,StoreArtWashHeight", received);
+                Assert.Contains("HeroCardVisibility,HeroCardShown,HeroPlainVisibility,ScrimVisibility,HeroContentAlignment,CoverAlignment", received);
+            }
+        });
         Test("商店操作块：四类页面宽窄常驻，离开商店恢复已看文字且通知真实绑定", () =>
         {
             foreach (var shape in new[] { Shape.Movie, Shape.Series, Shape.Season, Shape.Episode })

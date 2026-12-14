@@ -1,11 +1,8 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.ViewModels;
@@ -206,8 +203,7 @@ internal sealed partial class ShellNavigationProbe
                 "库排读数没有用服务器回的总数：" + string.Join('、', notes.Select(pair => $"{pair.Key}={pair.Value}")));
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeInspect(width, 980);
-                await LayoutAsync(home);
+                await LayoutAtWindowSizeAsync(home, width, 980);
                 await Task.Delay(700); // 首次进场淡入结束，不能拿半透明货架冒充最终界面。
                 await SaveProbeScreenAsync($"home-sources-current-{width}-screen.png");
             }

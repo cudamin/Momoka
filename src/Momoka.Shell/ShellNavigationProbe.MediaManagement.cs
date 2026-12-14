@@ -1,11 +1,4 @@
-using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -18,10 +11,8 @@ internal sealed partial class ShellNavigationProbe
     {
         await MoviePilotEpisodeDeleteAsync();
         var transport = new MediaManagementProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>
         {
@@ -55,8 +46,7 @@ internal sealed partial class ShellNavigationProbe
                 foreach (var width in new[] { 1280, 760 })
                 {
                     ThemeHost.Apply(theme);
-                    ResizeInspect(width, 900);
-                    await LayoutAsync(anchor);
+                    await LayoutAtWindowSizeAsync(anchor, width, 900);
                     var movie = new CardItem(fixture.Session.Capture().Bind(Subject(EmbyItemType.Movie)), fixture.Images, 170);
                     menu = ItemCommands.Build(fixture.Session, shell, anchor, movie);
                     var reorganize = menu.Items.OfType<MenuFlyoutSubItem>().Single(row => row.Tag is ItemCommand.MoviePilotReorganizeMenu);
@@ -197,10 +187,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task InspectMediaManagementAsync()
     {
         var transport = new MediaManagementProbeServer();
-        using var fixture = CreateFixture(transport);
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(transport).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         await service.HistoryCapabilitiesAsync(CancellationToken.None);
         fixture.Transport.Reply = (request, _) =>
         {
@@ -272,9 +260,7 @@ internal sealed partial class ShellNavigationProbe
             dialog?.Hide();
             menu?.Hide();
             Call(shell, "StopMoviePilotMonitoring");
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             _root.Children.Remove(layout);
         }
     }

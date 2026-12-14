@@ -1,14 +1,10 @@
 using System.Collections.ObjectModel;
-using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.FnNas;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Playback;
 using Momoka.Services;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
@@ -59,8 +55,7 @@ public sealed partial class LibraryViewModel : PageViewModel
     /// trusted to call it.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SortGlyph))]
-    [NotifyPropertyChangedFor(nameof(SortTooltip))]
+    [NotifyPropertyChangedFor(nameof(SortGlyph), nameof(SortTooltip))]
     public partial bool SortDescending { get; set; }
 
     public string SortGlyph => Glyph(SortDescending ? DescendingIcon : AscendingIcon);
@@ -180,8 +175,7 @@ public sealed partial class LibraryViewModel : PageViewModel
 
     /// <summary>How many filters are on, for the badge on the filter button.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility))]
-    [NotifyPropertyChangedFor(nameof(FilterButtonWidth))]
+    [NotifyPropertyChangedFor(nameof(FilterBadgeVisibility), nameof(FilterButtonWidth))]
     public partial int FilterCount { get; set; }
 
     public Visibility FilterBadgeVisibility => Show(FilterCount > 0);

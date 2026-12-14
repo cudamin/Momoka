@@ -370,6 +370,19 @@ internal static class Program
             page.RaiseLoaded();
             context.Await(ShellNavigationProbe.WaitForSettingsSettledForContract(page));
         }));
+        Test("设置分类先选中再布局，等待未加载超时后可以原页重试", () => WithPage((context, _, page) =>
+        {
+            var categories = new List<string>();
+            page.OnUpdateLayout = () => categories.Add(page.SelectedCategory);
+            Assert.Throws<TimeoutException>(() => context.Await(ShellNavigationProbe.LayoutSettingsAsync(page, "界面")));
+            Assert.Equal("界面", categories.Single());
+            page.RaiseLoaded();
+            categories.Clear();
+            context.Await(ShellNavigationProbe.LayoutSettingsAsync(page));
+            context.Await(ShellNavigationProbe.LayoutSettingsAsync(page, "字幕"));
+            Assert.True(categories.SequenceEqual(["界面", "字幕"]));
+            Assert.True(page.IsContentMotionSettled);
+        }));
         Test("行的IsLoaded先到而真实Loaded handler未接线时必须继续等待", () => WithPage((context, fixture, page) =>
         {
             fixture.Settings.Settings.Mpv.ScreenshotFormat = "webp";

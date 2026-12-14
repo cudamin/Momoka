@@ -1,11 +1,4 @@
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Music;
 using Momoka.Playback;
@@ -20,8 +13,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>真实播放页、底栏及队列控件联动；自然结束只由匿名后端发出。</summary>
     private async Task MusicModesAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Playback.ReportProgressToServer = false;
         var scope = fixture.Session.Capture();
         var cover = await MusicCoverAsync(3);
@@ -86,8 +78,7 @@ internal sealed partial class ShellNavigationProbe
             await backend.Handle!.Listening.Task.WaitAsync(TimeSpan.FromSeconds(5));
             backend.Handle.PublishVolume(50);
             await UntilAsync(() => !vm.Preparing);
-            ResizeProbeClient(1280, 800);
-            await LayoutAsync(bar);
+            await LayoutAtClientSizeAsync(bar, 1280, 800);
             await VerifyVolumeAsync(bar, 37, "bar");
             var pause = Get<Button>(bar, "PauseButton");
             var pauseGlyph = Get<MorphingStateGlyph>(bar, "PauseGlyph");

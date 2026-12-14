@@ -20,6 +20,115 @@ internal static class DetailSearchParityTests
     internal static void Register()
     {
         RegisterSubtitleLocalization();
+        Test("选站通知：先刷新选择与命令，再告知宿主，保留默认站点派生通知", () =>
+        {
+            using var picker = new MoviePilotSitePickerViewModel();
+            var events = new List<string>();
+            picker.PropertyChanged += (_, args) => events.Add(args.PropertyName ?? "");
+            picker.SelectAllCommand.CanExecuteChanged += (_, _) => events.Add("select all");
+            picker.ClearSelectionCommand.CanExecuteChanged += (_, _) => events.Add("clear");
+            picker.SelectionChanged += () => events.Add(picker.Summary);
+            picker.UseDefault = false;
+            picker.UseDefault = false;
+            Assert.True(events.SequenceEqual(new[]
+            {
+                "Summary", "CatalogueText", "CanPick", "CanComplete", "CanSearch", "SelectedCount", "SelectionText",
+                "EmptyVisibility", "select all", "clear", "未选择站点", "UseDefault", "Summary", "CanPick"
+            }), string.Join(", ", events));
+        });
+        Test("资源忙碌切换：分页与推荐各通知一次加载能力，顺序和重复项保持一致", () =>
+        {
+            using var vm = new MoviePilotResourceViewModel();
+            var events = new List<string>();
+            vm.PropertyChanged += (_, args) => events.Add(args.PropertyName ?? "");
+            foreach (var busy in new[] { true, false })
+            {
+                events.Clear();
+                vm.Busy = busy;
+                Assert.True(events.SequenceEqual(new[]
+                {
+                    "MoreResourcesVisibility", "CanLoadMoreResources", "CanLoadMoreResources", "RecommendationVisibility",
+                    "RecommendationBusyVisibility", "RecommendationIsBusy", "RecommendationMessageVisibility",
+                    "RecommendationScopeWarningVisibility", "RecommendationToggleVisibility", "CanRequestRecommendation",
+                    "CanToggleRecommendation", "RecommendationActionText", "RecommendationToggleText", "RecommendationMessage",
+                    "Busy", "BusyVisibility"
+                }), string.Join(", ", events));
+            }
+        });
+        foreach (var search in new[] { true, false })
+            Test("字幕下载：取消、离页迟到、重入和重复提交，来自" + (search ? "字幕搜索" : "资源面板"), () =>
+            {
+                using var fixture = new ParityFixture(useDefault: true);
+                fixture.Transport.SubtitleDownloadFiles = 2;
+                using var subtitles = new MoviePilotSubtitleSearchViewModel();
+                using var resources = new MoviePilotResourceViewModel();
+                PageViewModel page = search ? subtitles : resources;
+                var choices = 0;
+                var choice = new TaskCompletionSource<string?>();
+                CancellationToken picking = default;
+                subtitles.ChooseSubtitlePath = resources.ChooseSubtitlePath = (_, paths, token) =>
+                {
+                    Assert.Equal("/anonymous/subtitles", paths.Single());
+                    choices++;
+                    picking = token;
+                    return choice.Task;
+                };
+
+                var first = Load();
+                var pending = first.DownloadCommand.ExecuteAsync(null);
+                Assert.Equal(MoviePilotOperationState.Working, first.State);
+                Assert.False(first.DownloadCommand.CanExecute(null));
+                ResourceFixture.Complete(first.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(1, choices);
+                choice.SetResult(null);
+                CompletePending(pending);
+                Assert.True(first.CanDownload);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+
+                choice = new();
+                pending = first.DownloadCommand.ExecuteAsync(null);
+                if (search) subtitles.Release();
+                else resources.Cancel();
+                Assert.True(picking.IsCancellationRequested);
+                var current = Load();
+                choice.SetResult("/anonymous/subtitles");
+                CompletePending(pending);
+                ResourceFixture.Complete(first.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(2, choices);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+                Assert.False(page.NoticeOpen);
+
+                choice = new();
+                choice.SetException(new InvalidOperationException("anonymous picker failure"));
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal("字幕下载失败", page.NoticeTitle);
+                Assert.True(current.CanDownload);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+
+                choice = new();
+                choice.SetResult("/anonymous/subtitles");
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(4, choices);
+                Assert.False(picking.IsCancellationRequested);
+                Assert.Equal(MoviePilotOperationState.Submitted, current.State);
+                Assert.Equal(1, fixture.Transport.SubtitleWrites);
+                Assert.Equal("字幕下载", page.NoticeTitle);
+                Assert.Equal("MoviePilot 已保存 2 个字幕文件。", page.NoticeMessage);
+
+                MoviePilotSubtitleRow Load()
+                {
+                    if (search)
+                    {
+                        subtitles.Attach(fixture.Service);
+                        ResourceFixture.Complete(subtitles.LoadSubtitlesAsync(fixture.Media, null));
+                        return subtitles.Subtitles[0];
+                    }
+                    resources.Attach(fixture.Service, fixture.Media, new FixtureLauncher(), new(Subtitles: true));
+                    ResourceFixture.Complete(resources.SearchAsync());
+                    return resources.Subtitles[0];
+                }
+            });
         foreach (var area in new[] { "title", "imdbid" })
         {
             Test("详情搜索：原生身份、类型、季和站点送进精确分页入口 " + area, () =>
@@ -353,6 +462,78 @@ internal static class DetailSearchParityTests
             CheckQuery(fixture.Transport.SearchRequests.Last(), "sites", "1");
             CheckQuery(fixture.Transport.SearchRequests.Last(), "page", "0");
             Assert.Equal(1, fixture.Saves);
+        });
+
+        foreach (var exact in new[] { true, false })
+        {
+            Test("资源确认：换站点保留在途确认，离页丢弃迟到回执 " + (exact ? "精确搜索" : "版本搜索"), () =>
+            {
+                using var fixture = new ParityFixture();
+                using MoviePilotResourceListViewModel vm = exact ? new MoviePilotResourceViewModel() : fixture.Resources();
+                if (vm is MoviePilotResourceViewModel panel)
+                {
+                    panel.Attach(fixture.Service, fixture.Media, new FixtureLauncher());
+                    ResourceFixture.Complete(panel.SearchAsync());
+                }
+                else ResourceFixture.Complete(((MoviePilotVersionsViewModel)vm).SearchAsync(fixture.Media.Title));
+
+                var pending = new TaskCompletionSource<MoviePilotDownloadSubmission?>();
+                CancellationToken confirmation = default;
+                vm.UseDownloadPicker((_, token) =>
+                {
+                    confirmation = token;
+                    return pending.Task;
+                });
+                var first = vm.Browser.Rows[0];
+                var accepted = first.DownloadCommand.ExecuteAsync(null);
+                Assert.False(accepted.IsCompleted);
+                vm.SearchSites.UseDefault = true;
+                Assert.Equal("搜索站点已更改", vm.NoticeTitle);
+                Assert.False(confirmation.IsCancellationRequested);
+                pending.SetResult(new(new("fixture", "/fixture"), null));
+                CompletePending(accepted);
+                Assert.Equal(MoviePilotDownloadState.Done, first.State);
+                Assert.Equal("已加入下载：" + first.Title, vm.NoticeMessage);
+
+                vm.DismissNotice();
+                pending = new();
+                var second = vm.Browser.Rows[1];
+                var abandoned = second.DownloadCommand.ExecuteAsync(null);
+                Assert.False(abandoned.IsCompleted);
+                vm.Cancel();
+                Assert.True(confirmation.IsCancellationRequested);
+                pending.SetResult(new(new("fixture", "/fixture"), null));
+                CompletePending(abandoned);
+                Assert.Equal(MoviePilotDownloadState.Idle, second.State);
+                Assert.False(vm.NoticeOpen);
+                Assert.Equal(1, fixture.Transport.SearchRequests.Count);
+            });
+        }
+
+        Test("精确资源分页：部分失败仍追加其他来源并清除旧推荐，只重试失败页", () =>
+        {
+            using var fixture = new ParityFixture();
+            fixture.Transport.MultipleSources = true;
+            using var vm = new MoviePilotResourceViewModel();
+            vm.Attach(fixture.Service, fixture.Media, new FixtureLauncher());
+            ResourceFixture.Complete(vm.SearchAsync());
+            var first = vm.Resources[0];
+            vm.Browser.SetRecommendedResults([0]);
+            Assert.True(vm.Browser.RecommendedOnly);
+            fixture.Transport.FailPrimarySource = true;
+            ResourceFixture.Complete(vm.LoadMoreResourcesAsync());
+            Assert.True(vm.NoticeOpen && vm.CanLoadMoreResources);
+            Assert.False(vm.Browser.HasRecommendations);
+            Assert.True(vm.Resources.Contains(first));
+            Assert.True(vm.Resources.Any(row => row.Title == "第二来源 E04"));
+            fixture.Transport.FailPrimarySource = false;
+            ResourceFixture.Complete(vm.LoadMoreResourcesAsync());
+            Assert.Equal(4, vm.Resources.Count);
+            Assert.Equal(4, fixture.Transport.SearchRequests.Count);
+            CheckQuery(fixture.Transport.SearchRequests.Last(), "source", "primary-source");
+            CheckQuery(fixture.Transport.SearchRequests.Last(), "page", "1");
+            Assert.False(vm.NoticeOpen || vm.CanLoadMoreResources || vm.SearchProgress.IsActive);
+            Assert.Equal(Visibility.Collapsed, vm.MoreResourcesVisibility);
         });
 
         Test("详情分页：失败后重试同一页，不重复已接收结果", () =>
@@ -723,6 +904,20 @@ internal static class DetailSearchParityTests
                 Assert.Equal("Submitted", vm.Subtitles[0].DownloadLabel);
                 Assert.Equal(1, fixture.Transport.SubtitleWrites);
             }));
+        Test("英文界面资源面板沿用原有字幕提交提示，按钮随语言切换", () => English(() =>
+        {
+            using var fixture = new ParityFixture(useDefault: true);
+            fixture.Transport.SubtitleDownloadFiles = 0;
+            using var vm = new MoviePilotResourceViewModel();
+            vm.Attach(fixture.Service, fixture.Media, new FixtureLauncher(), new(Subtitles: true));
+            vm.ChooseSubtitlePath = (_, _, _) => Task.FromResult<string?>("");
+            ResourceFixture.Complete(vm.SearchAsync());
+            ResourceFixture.Complete(vm.Subtitles[0].DownloadCommand.ExecuteAsync(null));
+            Assert.Equal("字幕下载", vm.NoticeTitle);
+            Assert.Equal("请求已提交，请在 MoviePilot 核对保存结果。", vm.NoticeMessage);
+            Assert.Equal("Submitted", vm.Subtitles[0].DownloadLabel);
+            Assert.Equal(1, fixture.Transport.SubtitleWrites);
+        }));
         Test("Q009 中文默认和外部字幕内容保持原样", () =>
         {
             var previous = UiText.Language;

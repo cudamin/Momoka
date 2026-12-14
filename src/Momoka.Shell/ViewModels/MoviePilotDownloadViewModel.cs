@@ -35,10 +35,8 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     [ObservableProperty] public partial string MediaId { get; set; } = "";
     [ObservableProperty] public partial string SearchText { get; set; } = "";
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AdvancedVisibility))]
-    [NotifyPropertyChangedFor(nameof(AdvancedLabel))]
-    [NotifyPropertyChangedFor(nameof(AdvancedGlyph))]
-    [NotifyPropertyChangedFor(nameof(SearchVisibility))]
+    [NotifyPropertyChangedFor(nameof(AdvancedVisibility), nameof(AdvancedLabel), nameof(AdvancedGlyph),
+        nameof(SearchVisibility))]
     public partial bool Advanced { get; set; }
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SearchVisibility))]
@@ -49,9 +47,7 @@ public sealed partial class MoviePilotDownloadViewModel : PageViewModel
     /// 这一档只是过程状态，不参与 <see cref="PageViewModel.Busy"/> 的载入态。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SubmittingVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanEdit))]
-    [NotifyPropertyChangedFor(nameof(CanSubmit))]
+    [NotifyPropertyChangedFor(nameof(SubmittingVisibility), nameof(CanEdit), nameof(CanSubmit))]
     [NotifyCanExecuteChangedFor(nameof(ResolveCommand))]
     [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
     public partial bool Submitting { get; set; }

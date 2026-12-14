@@ -1,8 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
@@ -20,8 +16,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PersonPageAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
 
         var person = new EmbyItem
@@ -148,8 +143,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
 
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(PersonPage), PersonRequest.For(fixture.Services, person));
@@ -197,8 +191,7 @@ internal sealed partial class ShellNavigationProbe
 
             foreach (var width in new[] { 1280, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 // 三条作品带的牌子底线和板同宽（2026-12-01 审查：从前只画到最后一张卡为止 —— ContentControl
                 // 默认把模板靠左摆成内容宽；详情页的牌子不经它，所以只有人物页这三条短一截）。
                 var shelves = Descendants(page).OfType<ContentControl>().Where(host => host.Content is CardShelf).ToList();
@@ -213,8 +206,7 @@ internal sealed partial class ShellNavigationProbe
             }
 
             // 影视作品和「其他信息」在首屏之外：滚到底再拍一张，行、分组标题和数据库链接才是真的上过屏。
-            ResizeProbeClient(1280, 900);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1280, 900);
             var body = Get<ScrollView>(page, "Body");
             await ScrollProbeAsync(body, body.ScrollableHeight);
             await LayoutAsync(page);
@@ -234,8 +226,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PersonTransitionAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var image = await FixtureImageAsync(400, 600);
         var person = new EmbyItem
         {

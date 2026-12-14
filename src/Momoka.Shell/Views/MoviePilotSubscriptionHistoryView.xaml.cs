@@ -1,6 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;

@@ -1,12 +1,5 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -15,8 +8,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task LibraryUpcomingAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync();
         var waiting = Pending<HttpResponseMessage>();
         var first = UpcomingFixtureItems();
@@ -27,8 +19,7 @@ internal sealed partial class ShellNavigationProbe
             if (request.RequestUri.AbsolutePath.EndsWith("/Shows/Upcoming", StringComparison.Ordinal)) return waiting.Task;
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         LibraryPage? page = null;
         try
         {
@@ -40,8 +31,7 @@ internal sealed partial class ShellNavigationProbe
             var upcomingTab = tabs.Children.OfType<ToggleButton>().Single(tab => (LibrarySection)tab.Tag == LibrarySection.Upcoming);
             ((IToggleProvider)new ToggleButtonAutomationPeer(upcomingTab).GetPattern(PatternInterface.Toggle)).Toggle();
             await UntilAsync(() => page.ViewModel.UpcomingLoading);
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             var ring = page.UpcomingLoadingRing;
             Require(ring.IsActive && ring.IsIndeterminate && ring.ActualWidth >= 40,
                 "预告未加载时没有运行中的加载动画");
@@ -72,8 +62,7 @@ internal sealed partial class ShellNavigationProbe
             Require(inherited.PlayVisibility == Visibility.Collapsed, "虚拟预告单集仍然显示播放按钮");
             foreach (var width in new[] { 1100, 760, 360 })
             {
-                ResizeProbeClient(width, 800);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 800);
                 await UntilAsync(() => Descendants(page.UpcomingGroups).OfType<PosterCard>().Any());
                 var title = Get<TextBlock>(page, "LibraryTitle");
                 Require(title.Text == "电视节目" && title.Visibility == Visibility.Visible, "预告页左上角没有库名");
@@ -105,8 +94,7 @@ internal sealed partial class ShellNavigationProbe
                 }
                 Require(visible > 0, "预告页没有真正可见的卡片");
             }
-            ResizeProbeClient(1100, 800);
-            await LayoutAsync(page);
+            await LayoutAtClientSizeAsync(page, 1100, 800);
             var visibleCard = Descendants(page.UpcomingGroups).OfType<PosterCard>()
                 .First(card => card.TransformToVisual(page).TransformBounds(new(0, 0, card.ActualWidth, card.ActualHeight)).Left >= 0);
             var cardWidth = visibleCard.CardWidth;

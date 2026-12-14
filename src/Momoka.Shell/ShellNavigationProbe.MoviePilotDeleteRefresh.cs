@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;
@@ -23,16 +21,12 @@ internal sealed partial class ShellNavigationProbe
         foreach (var action in new[] { MoviePilotHistoryAction.DeleteDestination, MoviePilotHistoryAction.DeleteAll })
         {
             var server = new DeleteRefreshProbeServer { Poster = await FixtureImageAsync() };
-            using var fixture = CreateFixture(server);
-            await fixture.SelectAsync();
+            using var fixture = await CreateFixture(server).SelectDefaultAsync();
             fixture.Settings.Ui.ShowHomeBanner = true;
             fixture.Transport.Reply = server.EmbyAsync;
-            await ConnectMoviePilotAsync(fixture);
-            var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+            var service = await ConnectMoviePilotAsync(fixture);
             await service.HistoryCapabilitiesAsync(CancellationToken.None);
-            var shell = new ShellPage();
-            shell.Attach(fixture.Services);
-            _root.Children.Add(shell);
+            var shell = AddProbeShell(fixture);
             MoviePilotMediaManagementDialog? dialog = null;
             try
             {
@@ -139,9 +133,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 dialog?.Hide();
                 Call(shell, "StopMoviePilotMonitoring");
-                Call(shell, "ReleaseContent");
-                shell.SignInRoot.Detach();
-                _root.Children.Remove(shell);
+                RemoveProbeShell(shell);
             }
         }
 

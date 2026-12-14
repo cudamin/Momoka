@@ -1,12 +1,9 @@
 using System.Globalization;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Mpv;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
-using Momoka.Shell.Security;
 using Momoka.Theming;
-using Momoka.Updates;
 
 namespace Momoka.Shell.ViewModels;
 

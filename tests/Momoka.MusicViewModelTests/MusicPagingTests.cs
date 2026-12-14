@@ -39,10 +39,8 @@ internal static class MusicPagingTests
     {
         var title = Named(ReadPage(), "MusicTitle");
         var grid = title.Parent!;
-        var columns = grid.Element(Presentation + "Grid.ColumnDefinitions")!.Elements().ToArray();
-        Require(grid.Name.LocalName == "Grid" && columns.Length == 3
-            && (string?)columns[0].Attribute("Width") == "Auto" && (string?)title.Attribute("Grid.Column") == "1"
-            && (string?)columns[1].Attribute("Width") == "*" && (string?)columns[2].Attribute("Width") == "Auto",
+        Require(grid.Name.LocalName == "Grid" && Definitions(grid, "Column") == "Auto,*,Auto"
+            && (string?)title.Attribute("Grid.Column") == "1",
             "长标题必须按剩余列宽测量，计数按内容宽度保留");
         Require((string?)title.Attribute("TextTrimming") == "CharacterEllipsis"
             && (string?)title.Attribute("ToolTipService.ToolTip") == "{x:Bind ViewModel.Title, Mode=OneWay}"
@@ -143,9 +141,8 @@ internal static class MusicPagingTests
         var host = Named(page, "WallHost");
         Require(ReferenceEquals(wall.Parent, host) && (string?)wall.Attribute("Grid.Row") == "1", "墙分页入口没有自己的独立行");
         Require((string?)host.Attribute("Visibility") == "{x:Bind ViewModel.WallVisibility, Mode=OneWay}", "曲目模式可能残留墙分页按钮");
-        var rows = host.Element(Presentation + "Grid.RowDefinitions")?.Elements().ToArray();
-        Require(rows is { Length: 2 } && (string?)rows[0].Attribute("Height") == "*"
-            && (string?)rows[1].Attribute("Height") == "Auto", "墙与分页入口未分别分配剩余高度和自身高度");
+        Require(Definitions(host, "Row") == "*,Auto", "墙与分页入口未分别分配剩余高度和自身高度");
+        Require(Definitions(Named(page, "TrackView"), "Row") == "Auto,*", "曲目表头应固定在可滚动的曲目列表上方");
         Require(ReferenceEquals(Named(page, "WallScroll").Parent, host), "墙滚动区没有被有限高度行承载");
         Require(Named(page, "WallScroll").Name.LocalName == "Grid"
             && Named(page, "MusicWall").Name.LocalName == "ItemsView"
@@ -375,6 +372,10 @@ internal static class MusicPagingTests
         var value = query.TrimStart('?').Split('&').FirstOrDefault(part => part.StartsWith("StartIndex=", StringComparison.Ordinal));
         return value is null ? 0 : int.Parse(value["StartIndex=".Length..], CultureInfo.InvariantCulture);
     }
+
+    private static string Definitions(XElement grid, string axis) => grid.Attribute(axis + "Definitions")?.Value
+        ?? string.Join(",", grid.Element(Presentation + $"Grid.{axis}Definitions")!.Elements()
+            .Select(element => element.Attribute(axis == "Row" ? "Height" : "Width")!.Value));
 
     private static XDocument ReadPage() => XDocument.Load(Path.Combine(FindRoot(), "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml"));
     private static XElement Named(XDocument page, string name) => page.Descendants().Single(element => (string?)element.Attribute(Xaml + "Name") == name);

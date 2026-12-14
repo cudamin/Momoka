@@ -1,16 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Momoka.Configuration;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;
-using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell;
@@ -20,10 +11,8 @@ internal sealed partial class ShellNavigationProbe
     private async Task MoviePilotSeriesReorganizeAsync()
     {
         var server = new SeriesReorganizeServer(await FixtureImageAsync());
-        using var fixture = CreateFixture(server);
-        await fixture.SelectAsync();
-        await ConnectMoviePilotAsync(fixture);
-        var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
+        using var fixture = await CreateFixture(server).SelectDefaultAsync();
+        var service = await ConnectMoviePilotAsync(fixture);
         var context = new MoviePilotTransferContext("学生会也有洞！", MoviePilotTransferRequest.TypeSeries, "283938", null, "", [])
         { BrowseSeriesHistory = true };
         var originalTheme = ThemeHost.Current.Id;
@@ -66,8 +55,7 @@ internal sealed partial class ShellNavigationProbe
                 "全选未选齐当前剧资源或没有同步复选框");
             foreach (var width in new[] { 1120, 760, 420 })
             {
-                ResizeInspect(width, 960);
-                await LayoutAsync(picker);
+                await LayoutAtWindowSizeAsync(picker, width, 960);
                 await Task.Delay(200);
                 Require(list.ActualWidth > 180 && list.ActualHeight > 100, "窄窗资源清单被压没");
                 Require(selectionAction.ActualWidth > 30 &&

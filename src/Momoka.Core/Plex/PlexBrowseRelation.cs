@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Plex;
 
 /// <summary>A local PMS tag identity, scoped to the library and media type that supplied it.</summary>

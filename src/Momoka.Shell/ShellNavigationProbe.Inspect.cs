@@ -19,8 +19,7 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task InspectAsync()
     {
-        using var fixture = CreateFixture(new SearchProbeServer());
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture(new SearchProbeServer()).SelectDefaultAsync();
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.Url = "https://moviepilot.invalid:3001";
         fixture.Settings.MoviePilot.Username = "fixture";
@@ -189,9 +188,9 @@ internal sealed partial class ShellNavigationProbe
             layout.Visibility = Visibility.Collapsed;
             try
             {
-                await CaseAsync("订阅详情卡片材质", MoviePilotSubscriptionDetailAsync, 60);
-                await CaseAsync("订阅卡片沉浸切换", MoviePilotSubscriptionShowcaseAsync, 60);
-                await CaseAsync("订阅季区域材质与摘要", MoviePilotMediaBackgroundAsync, 60);
+                await CaseAsync("订阅详情卡片材质", MoviePilotSubscriptionDetailAsync, 60, section: ShellProbeSections.MoviePilot);
+                await CaseAsync("订阅卡片沉浸切换", MoviePilotSubscriptionShowcaseAsync, 60, section: ShellProbeSections.MoviePilot);
+                await CaseAsync("订阅季区域材质与摘要", MoviePilotMediaBackgroundAsync, 60, section: ShellProbeSections.MoviePilot);
             }
             finally { layout.Visibility = Visibility.Visible; }
         });
@@ -234,9 +233,7 @@ internal sealed partial class ShellNavigationProbe
             BeginSettingsFixtureVisit(page);
             HomeMotion.ApplyPreference(true);
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "播放行为";
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page);
+            await LayoutSettingsAsync(page, "播放行为");
         });
         Add("InspectNotifications", "通知", () =>
         {
@@ -471,6 +468,11 @@ internal sealed partial class ShellNavigationProbe
                 pixels[offset + 3] = 255;
             }
         }
+        return await EncodeFixturePngAsync(pixels, width, height);
+    }
+
+    private static async Task<byte[]> EncodeFixturePngAsync(byte[] pixels, int width, int height)
+    {
         using var stream = new InMemoryRandomAccessStream();
         var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, (uint)width, (uint)height, 96, 96, pixels);

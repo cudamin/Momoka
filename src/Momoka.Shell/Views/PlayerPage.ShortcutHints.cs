@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
 

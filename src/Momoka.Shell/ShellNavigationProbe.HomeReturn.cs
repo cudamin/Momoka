@@ -1,7 +1,3 @@
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -9,10 +5,22 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static async Task PrepareHomeReturnAsync(Fixture fixture, EmbyItem[] libraries, string filmPrefix)
+    {
+        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        fixture.Settings.Ui.ShowHomeBanner = true;
+        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
+        foreach (var row in fixture.Settings.Ui.HomeRows)
+            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
+        SetHomeReturnReply(fixture.Transport, filmPrefix, await FixtureImageAsync(1280, 720));
+    }
+
+    private static void SetHomeReturnReply(FakeTransport transport, string filmPrefix, byte[] picture) =>
+        transport.Reply = HomeReplies(_ => picture, latest: HomeMovies(filmPrefix, 6));
+
     private async Task HomeNavigationReturnAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var libraries = Enumerable.Range(0, 2).Select(index => new EmbyItem
         {
             Id = "fold-library-" + index,
@@ -21,29 +29,8 @@ internal sealed partial class ShellNavigationProbe
             CollectionType = "movies",
             ImageTags = new() { ["Primary"] = "poster" }
         }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
-        fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
-        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
-        foreach (var row in fixture.Settings.Ui.HomeRows)
-            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
-        var picture = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
-        {
-            Id = "fold-film-" + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        await PrepareHomeReturnAsync(fixture, libraries, "fold-film-");
         var frame = new Frame { CacheSize = 2 };
         _root.Children.Add(frame);
         var samples = new List<object>();
@@ -61,8 +48,7 @@ internal sealed partial class ShellNavigationProbe
                 var scroller = Get<ScrollView>(home, "Scroller");
                 var repeater = Get<ItemsRepeater>(home, "ShelfRepeater");
                 var line = ((ValueTuple<double, bool>)Call(home, "MeasureCoversLine")!).Item1;
-                ResizeProbeClient(width, (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight));
-                await LayoutAsync(home);
+                await LayoutAtClientSizeAsync(home, width, (int)Math.Ceiling(_root.ActualHeight + line + 10 - scroller.ActualHeight));
                 fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.Auto;
                 Call(home, "UpdateLibraryOverlay");
                 Require(!home.ViewModel.LibraryOnBanner && scroller.ActualHeight > line,
@@ -135,8 +121,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ResizeProbeClient(1420, 980);
         }
     }

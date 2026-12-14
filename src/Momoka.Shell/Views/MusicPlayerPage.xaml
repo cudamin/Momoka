@@ -133,12 +133,7 @@
         <Border Background="{ThemeResource MusicPageGlassBrush}" />
         <Border Background="{ThemeResource MusicPageScrimBrush}" />
 
-        <Grid Padding="28,48,28,20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="64" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="56" />
-            </Grid.RowDefinitions>
+        <Grid Padding="28,48,28,20" RowDefinitions="64,*,56">
 
             <Grid Grid.Row="0">
                 <Button x:Uid="MusicPlayerPage_CollapseButton"
@@ -163,12 +158,7 @@
                 </Button>
             </Grid>
 
-            <Grid x:Name="Stage" Grid.Row="1" MaxWidth="1120" HorizontalAlignment="Center">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="0" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <Grid x:Name="Stage" Grid.Row="1" MaxWidth="1120" HorizontalAlignment="Center" ColumnDefinitions="Auto,0,Auto">
 
                 <StackPanel x:Name="NowPlaying" Grid.Column="0" Spacing="22" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                     <Border
@@ -184,12 +174,7 @@
                     </Border>
 
                     <StackPanel x:Name="Credits" Spacing="4" SizeChanged="OnStageSizeChanged">
-                        <Grid ColumnSpacing="4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid ColumnSpacing="4" ColumnDefinitions="*,Auto,Auto">
                             <TextBlock
                                 x:Name="TrackTitle"
                                 AutomationProperties.HeadingLevel="Level1"
@@ -238,11 +223,7 @@
                             TextTrimming="CharacterEllipsis"
                             ToolTipService.ToolTip="{x:Bind ViewModel.Subtitle, Mode=OneWay}" />
 
-                        <Grid RowSpacing="2" Margin="0,6,0,0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
+                        <Grid RowSpacing="2" Margin="0,6,0,0" RowDefinitions="Auto,Auto">
                             <Slider x:Uid="MusicPlayerPage_SeekSlider"
                                 x:Name="SeekSlider"
                                 Minimum="0"
@@ -262,12 +243,7 @@
                                     <StaticResource x:Key="SliderThumbCornerRadius" ResourceKey="EgMusicSliderThumbCornerRadius" />
                                 </Slider.Resources>
                             </Slider>
-                            <Grid Grid.Row="1">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
                                 <TextBlock Style="{StaticResource EgDataStyle}" Text="{x:Bind ViewModel.PositionClock, Mode=OneWay}" />
                                 <Border
                                     Grid.Column="1"
@@ -283,14 +259,7 @@
                         </Grid>
                     </StackPanel>
 
-                    <Grid x:Name="TransportRow">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="TransportRow" ColumnDefinitions="Auto,*,Auto,*,Auto">
                         <Button x:Uid="MusicPlayerPage_ShuffleButton"
                             x:Name="ShuffleButton"
                             VerticalAlignment="Center"
@@ -362,11 +331,7 @@
                     </Grid>
                 </StackPanel>
 
-                <Grid x:Name="LyricsHost" Grid.Column="2" VerticalAlignment="Stretch">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+                <Grid x:Name="LyricsHost" Grid.Column="2" VerticalAlignment="Stretch" RowDefinitions="Auto,*">
                     <TextBlock x:Uid="MusicPlayerPage_LyricsNote"
                         x:Name="LyricsNote"
                         Margin="0,0,0,10"
@@ -437,11 +402,7 @@
                                     SelectionMode="Single">
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="emby:EmbyItem">
-                                            <Grid ColumnSpacing="12" Padding="0,4">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
+                                            <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="*,Auto">
                                                 <TextBlock Style="{StaticResource EgBodyStyle}" Text="{x:Bind Name, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="1" Style="{StaticResource EgDataStyle}" Text="{x:Bind local:MusicPlayerPage.QueueDuration(RunTimeTicks), Mode=OneTime}" />
                                             </Grid>

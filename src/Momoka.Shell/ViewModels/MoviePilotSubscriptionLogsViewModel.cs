@@ -1,8 +1,5 @@
-using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Diagnostics;
-using Momoka.Infrastructure;
 using Momoka.MoviePilot;
 
 namespace Momoka.Shell.ViewModels;

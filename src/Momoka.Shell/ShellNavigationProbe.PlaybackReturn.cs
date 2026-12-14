@@ -1,9 +1,5 @@
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Graphics.Imaging;
@@ -57,9 +53,7 @@ internal sealed partial class ShellNavigationProbe
             return Task.FromResult(FakeTransport.Standard(request));
         };
         fixture.Session.TakeRestoredViews();
-        var shell = new ShellPage();
-        shell.Attach(fixture.Services);
-        _root.Children.Add(shell);
+        var shell = AddProbeShell(fixture);
         try
         {
             await (Task)Call(shell, "EnterShellAsync")!;
@@ -71,8 +65,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 // 1000 那一宽要的是默认档「压上轮播」的现场：媒体库整排的判定线（2026-11-13 起量整排下沿）
                 // 在 560 高的窗口上确实被第一屏裁掉；980 高的窗口媒体库整排放得下，按新规则留在轮播下方。
-                ResizeInspect(width, width == 1000 ? 560 : 980);
-                await LayoutAsync(shell);
+                await LayoutAtWindowSizeAsync(shell, width, width == 1000 ? 560 : 980);
                 await Task.Delay(800);
                 Require(home.ViewModel.Shelves.Count >= 3, "主页夹具未实现足够货架");
 
@@ -128,8 +121,7 @@ internal sealed partial class ShellNavigationProbe
             // 高矮。上面那一轮已经在
             // 1000 宽上量出默认档的两个答案（560 高压上、300 高回默认），这里就在同一套几何上把设置拨过去 ——
             // 该压的松了手、该落的不落，都当场看得出来。拨完放回装机那一档，别把状态留给下一次运行。
-            ResizeInspect(1000, 560);
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, 1000, 560);
             await UntilAsync(() => home.ViewModel.LibraryOnBanner);
 
             fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
@@ -145,8 +137,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveReturnFrameAsync(shell, "home-library-placement-on-banner.png");
 
             // 轮播被一屏压矮那一档：默认档在这一档回默认，钉在轮播里的那一档照旧压着。
-            ResizeInspect(1000, 300);
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, 1000, 300);
             await Task.Delay(400);
             Require(home.ViewModel.LibraryOnBanner, "「固定在轮播图中」在轮播被压矮时松了手");
 
@@ -154,16 +145,13 @@ internal sealed partial class ShellNavigationProbe
             ShellPrefs.Apply(fixture.Settings.Ui);
             await UntilAsync(() => !home.ViewModel.LibraryOnBanner);
 
-            ResizeInspect(1000, 560);
-            await LayoutAsync(shell);
+            await LayoutAtWindowSizeAsync(shell, 1000, 560);
             await UntilAsync(() => home.ViewModel.LibraryOnBanner);
         }
         finally
         {
             pending?.TrySetResult(Json(new { Items = items }));
-            Call(shell, "ReleaseContent");
-            shell.SignInRoot.Detach();
-            _root.Children.Remove(shell);
+            RemoveProbeShell(shell);
             ResizeInspect(1420, 980);
         }
     }

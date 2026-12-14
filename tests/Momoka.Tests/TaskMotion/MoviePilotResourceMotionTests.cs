@@ -30,19 +30,22 @@ internal static class MoviePilotResourceMotionTests
             Assert.Contains("else HomeMotion.Stop(mark)", codeBehind);
             Assert.Contains("panel.DataContextChanged -= OnContextChanged", codeBehind);
             Assert.Contains("panel.Unloaded -= OnUnloaded", codeBehind);
-            VerifyDownloadResultMapping("MoviePilotVersionsViewModel.cs");
-            VerifyDownloadResultMapping("MoviePilotResourceViewModel.cs");
-
-            void VerifyDownloadResultMapping(string file)
+            var viewModels = Path.Combine(repositoryRoot.FullName, "src/Momoka.Shell/ViewModels");
+            foreach (var type in new[] { "MoviePilotVersionsViewModel", "MoviePilotResourceViewModel" })
             {
-                var download = File.ReadAllText(Path.Combine(repositoryRoot.FullName, "src/Momoka.Shell/ViewModels", file));
-                var accepted = download.IndexOf("if (submission.Error is not { } error)", StringComparison.Ordinal);
-                var searchFrom = Math.Max(accepted, 0);
-                var done = download.IndexOf("row.State = MoviePilotDownloadState.Done", searchFrom, StringComparison.Ordinal);
-                var uncertain = download.IndexOf("row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException", searchFrom, StringComparison.Ordinal);
-                Assert.True(accepted >= 0 && done > accepted && uncertain > done,
-                    $"{file} 成功勾号不能早于无错误回执，也不能覆盖失败/结果不明分支");
+                var source = File.ReadAllText(Path.Combine(viewModels, type + ".cs"));
+                Assert.Contains($"class {type} : MoviePilotResourceListViewModel", source);
             }
+            var shared = File.ReadAllText(Path.Combine(viewModels, "MoviePilotResourceViewModel.cs"));
+            var start = shared.IndexOf("class MoviePilotResourceListViewModel :", StringComparison.Ordinal);
+            var end = shared.IndexOf("class MoviePilotResourceViewModel :", StringComparison.Ordinal);
+            Assert.True(start >= 0 && end > start);
+            var download = shared[start..end];
+            var accepted = download.IndexOf("if (submission.Error is not { } error)", StringComparison.Ordinal);
+            var done = download.IndexOf("row.State = MoviePilotDownloadState.Done", StringComparison.Ordinal);
+            var uncertain = download.IndexOf("row.State = error is MoviePilotOperationUncertainException or MoviePilotOperationBlockedException", StringComparison.Ordinal);
+            Assert.True(accepted >= 0 && done > accepted && uncertain > done,
+                "资源和版本两入口的成功勾号不能早于无错误回执，也不能覆盖失败或结果不明分支");
         });
 
         foreach (var (response, expected) in new[]

@@ -580,11 +580,21 @@ internal static class MoviePilotTests
                     (HttpStatusCode.Unauthorized, ""),
                     (HttpStatusCode.OK, """[{"title":"三体","media_source":"themoviedb","media_id":"1"}]"""));
 
-            var list = ServiceOn(transport).SearchAsync("三体", CancellationToken.None).GetAwaiter().GetResult();
+            using var service = ServiceOn(transport);
+            var list = service.SearchAsync("三体", CancellationToken.None).GetAwaiter().GetResult();
 
             Assert.Equal(1, list.Count);
             Assert.Equal(2, transport.Count("media/search"), "过期一次、重放一次");
+            var searches = transport.SentTo("media/search");
+            Assert.True(searches.All(request => request.Method == "GET" && request.Url == searches[0].Url), "重放时保留搜索参数");
             Assert.Equal(2, transport.Count("login/access-token"), "过期后重登了一次");
+            Assert.True(service.Available);
+
+            transport.Fail("media/source", HttpStatusCode.Unauthorized);
+            Assert.Catch<MoviePilotTokenExpiredException>(() => service.MediaSourcesAsync(CancellationToken.None).GetAwaiter().GetResult());
+            Assert.Equal(2, transport.Count("media/source"), "第二次 401 后停止重放");
+            Assert.Equal(3, transport.Count("login/access-token"), "复用搜索会话，只再重登一次");
+            Assert.False(service.Available, "重登后仍未获授权，连接不再可用");
         });
 
         Test("MoviePilot 连接：订阅 POST 到 subscribe/ 带身份对", () =>

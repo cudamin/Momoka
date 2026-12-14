@@ -1,8 +1,4 @@
 using System.Diagnostics;
-using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -19,8 +15,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task PerformanceDetailScrollAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         var poster = await FixtureImageAsync(260, 375);
         var item = new EmbyItem
         {
@@ -40,16 +35,8 @@ internal sealed partial class ShellNavigationProbe
                 PrimaryImageTag = "face-" + index
             }).ToList()
         };
-        fixture.Transport.Reply = (request, _) =>
-        {
-            Require(request.Method == HttpMethod.Get, "详情滚动探针不得写入服务器");
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) });
-            if (path.EndsWith("/Items/" + item.Id, StringComparison.Ordinal)) return Task.FromResult(Json(item));
-            if (path.EndsWith("/Similar", StringComparison.Ordinal)) return Task.FromResult(Items(14, 14, "similar-"));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        fixture.Transport.Reply = DetailReplies([item], _ => poster, similar: (14, "similar-"),
+            getOnlyMessage: "详情滚动探针不得写入服务器");
         var host = new Grid { Margin = new Thickness(0, 68, 0, 0) };
         var frame = new Frame();
         host.Children.Add(frame);

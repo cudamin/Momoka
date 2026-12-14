@@ -51,8 +51,7 @@ public sealed partial class ServersViewModel : PageViewModel
     /// 不要求重启。
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AggregateNote))]
-    [NotifyPropertyChangedFor(nameof(NoteVisibility))]
+    [NotifyPropertyChangedFor(nameof(AggregateNote), nameof(NoteVisibility))]
     public partial bool AggregateMode { get; set; }
 
     /// <summary>当前这一档对用户意味着什么；开关旁边那一行小字。</summary>

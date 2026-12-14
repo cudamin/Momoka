@@ -1,8 +1,5 @@
 using System.Collections.Concurrent;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -58,8 +55,7 @@ internal sealed partial class ShellNavigationProbe
     /// </summary>
     private async Task DetailSeriesInfoAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
 
         var single = SeriesWithInfo("show-one", "离线单季剧集", ["动画", "奇幻"], "Wit Studio", seasons: 1);
         var multi = SeriesWithInfo("show-two", "离线多季剧集", ["剧情"], "TBS", seasons: 2);
@@ -130,14 +126,9 @@ internal sealed partial class ShellNavigationProbe
         try
         {
             // ① 只有一季：季卡整块收起，其他信息卡接在集列表正下方。
-            var frame = new Frame();
-            _root.Children.Add(frame);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
-                frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, single));
-                var page = (DetailPage)frame.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, single);
 
                 Require(page.ViewModel.SeasonShelf is { Cards.Count: 1 },
                     $"单季夹具的季卡带不是一张：{page.ViewModel.SeasonShelf?.Cards.Count ?? -1}");
@@ -214,23 +205,13 @@ internal sealed partial class ShellNavigationProbe
                     readings.Add($"单季 {width}：季卡 {seasonPanel.Visibility}（高 {seasonPanel.ActualHeight:0.#}）、"
                         + $"信息卡 {infoPanel.Visibility}（高 {infoPanel.ActualHeight:0.#}）");
                 }
-            }
-            finally
-            {
-                (frame.Content as IShellContent)?.Release();
-                _root.Children.Remove(frame);
-            }
+            });
 
             // ② 多季：季卡带照旧，顺序是 单集 → 其他信息 → 全部剧季；集列表牌子右端那颗季选择栏已经删了。
             ResizeProbeClient(1280, 900);
-            var second = new Frame();
-            _root.Children.Add(second);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
-                second.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, multi));
-                var page = (DetailPage)second.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, multi);
 
                 var seasonPanel = Get<StackPanel>(page, "SeasonPanel");
                 var infoPanel = Get<StackPanel>(page, "InfoPanel");
@@ -359,23 +340,13 @@ internal sealed partial class ShellNavigationProbe
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync($"detail-series-two-seasons-{width}.png");
                 }
-            }
-            finally
-            {
-                (second.Content as IShellContent)?.Release();
-                _root.Children.Remove(second);
-            }
+            });
 
             // ③ 特别篇：重复的单集排已经移除，第 0 季封面、主集列表和导航仍保留。
             ResizeProbeClient(1280, 900);
-            var specialsFrame = new Frame();
-            _root.Children.Add(specialsFrame);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
-                specialsFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, special));
-                var page = (DetailPage)specialsFrame.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, special);
 
                 var view = page.ViewModel;
                 var episodePanel = Get<StackPanel>(page, "EpisodePanel");
@@ -421,24 +392,14 @@ internal sealed partial class ShellNavigationProbe
                     + $"集列表 {string.Join("→", view.EpisodeShelf?.Cards.Select(card => card.Item.Id) ?? [])}、"
                     + $"季卡 {string.Join("→", view.SeasonShelf?.Cards.Select(card => $"{card.Item.Name}({card.CardWidth:0})") ?? [])}、"
                     + $"锚点「{view.SelectedSeason?.Name ?? "无"}」");
-            }
-            finally
-            {
-                (specialsFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialsFrame);
-            }
+            });
 
             // ③b 集页同样不再画额外特别篇排，保留 S00 季卡并检查宽窄顺序。
             ResizeProbeClient(1280, 900);
-            var specialEpisodeFrame = new Frame();
-            _root.Children.Add(specialEpisodeFrame);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
                 var specialEpisode = specialEpisodes["sp-s1"][0];
-                specialEpisodeFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, specialEpisode));
-                var page = (DetailPage)specialEpisodeFrame.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, specialEpisode);
 
                 var view = page.ViewModel;
                 RequireNoSpecialRow(page);
@@ -453,67 +414,43 @@ internal sealed partial class ShellNavigationProbe
                 readings.Add($"集页特别篇：额外单集排与全部剧季卡片已移除、锚点「{view.SelectedSeason?.Name}」");
                 foreach (var width in new[] { 1280, 760 })
                 {
-                    ResizeProbeClient(width, 900);
-                    await LayoutAsync(page);
+                    await LayoutAtClientSizeAsync(page, width, 900);
                     RequireBodyOrder(page);
                     ScrollToPanel(page, Get<StackPanel>(page, "InfoPanel"));
                     await LayoutAsync(page);
                     await SaveProbeScreenAsync($"detail-episode-info-before-season-{width}.png");
                 }
                 page.Release();
-                specialEpisodeFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, details["sp-s0-e1"]));
-                var oadPage = (DetailPage)specialEpisodeFrame.Content;
-                await UntilAsync(() => oadPage.IsReady);
-                await LayoutAsync(oadPage);
+                var oadPage = await NavigateDetailAsync(frame, fixture.Services, details["sp-s0-e1"]);
                 Require(oadPage.ViewModel.SelectedSeason?.Id == "sp-s1"
                         && oadPage.ViewModel.EpisodeFocus == 1
                         && oadPage.ViewModel.ShownEpisodes.Select(item => item.Id)
                             .SequenceEqual(["sp-s1-e1", "sp-s0-e1", "sp-s1-e2"]),
                     "特别篇页没有归入第一季并定位在其播出日期位置");
                 await SaveProbeScreenAsync("detail-episode-special-assigned-season-760.png");
-            }
-            finally
-            {
-                (specialEpisodeFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialEpisodeFrame);
-            }
+            });
 
             // 移除重复区域以后，真正打开 S00 季页，确认特别篇内容仍可从季入口访问。
-            var specialSeasonFrame = new Frame();
-            _root.Children.Add(specialSeasonFrame);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
-                specialSeasonFrame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, specialSeasons[0]));
-                var page = (DetailPage)specialSeasonFrame.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, specialSeasons[0]);
                 RequireNoSpecialRow(page);
                 Require(page.ViewModel.EpisodeShelf is { Cards.Count: 1 }
                         && page.ViewModel.EpisodeShelf.Cards[0].Item.Id == "sp-s0-e1"
                         && Get<ItemsRepeater>(page, "EpisodeList").Visibility == Visibility.Visible,
                     "S00 季页面不再显示特别篇单集");
                 readings.Add("S00 季页：特别篇单集 sp-s0-e1 可达");
-            }
-            finally
-            {
-                (specialSeasonFrame.Content as IShellContent)?.Release();
-                _root.Children.Remove(specialSeasonFrame);
-            }
+            });
 
             // ④ 季页：2026-11-02 用户令「把季页面的剧名和季度的字体大小还有位置互换」「给季页面补上图三哪些」
             // 「季页面不要媒体信息」。头一行是剧名（点得回剧页面）、第二行是季名、第三行是这部剧的类型；评分和
             // 事实那一行也说这部剧；媒体信息表和整块「其他信息」卡都不出现。
             ResizeProbeClient(1280, 900);
-            var third = new Frame();
-            _root.Children.Add(third);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
                 // 季页的播放落点也要补取一趟；下面的计数只看这一页自己多出来的那一次。
                 var playReadsBefore = Reads("one-s1-e1");
-                third.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, singleSeasons[0]));
-                var page = (DetailPage)third.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, singleSeasons[0]);
 
                 var view = page.ViewModel;
 
@@ -576,28 +513,18 @@ internal sealed partial class ShellNavigationProbe
                     + $"op={body.Opacity:0.##} offset={body.VerticalOffset:0.##} "
                     + $"content={(body.Content as UIElement)?.Visibility.ToString() ?? "null"}");
                 await SaveProbeScreenAsync("detail-season-header-1280.png");
-            }
-            finally
-            {
-                (third.Content as IShellContent)?.Release();
-                _root.Children.Remove(third);
-            }
+            });
 
             // ④ 集页：2026-11-02 用户令「集页面也加上全部剧季卡片」。两季那部剧的一集（第一季第一集，和运输层
             // 回包是同一份夹具）该有那张卡：两张季卡、看得见、在「其他信息」下面；同一天删掉的那格季选择栏在
             // 这一页上也不该找得到。
             ResizeProbeClient(1280, 900);
-            var fourth = new Frame();
-            _root.Children.Add(fourth);
-            try
+            await WithProbeFrameAsync(async frame =>
             {
                 var episode = multiEpisodes[multiSeasons[0].Id][0];
                 // 集页自己那一集只读一趟（页面本来就要按 id 取详情）；下面的计数只看这一页自己那一次。
                 var playReadsBefore = Reads(episode.Id);
-                fourth.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode));
-                var page = (DetailPage)fourth.Content;
-                await UntilAsync(() => page.IsReady);
-                await LayoutAsync(page);
+                var page = await NavigateDetailAsync(frame, fixture.Services, episode);
 
                 var seasonPanel = Get<StackPanel>(page, "SeasonPanel");
                 var infoPanel = Get<StackPanel>(page, "InfoPanel");
@@ -658,12 +585,7 @@ internal sealed partial class ShellNavigationProbe
                 ScrollToPanel(page, infoPanel);
                 await LayoutAsync(page);
                 await SaveProbeScreenAsync("detail-episode-seasons-1280.png");
-            }
-            finally
-            {
-                (fourth.Content as IShellContent)?.Release();
-                _root.Children.Remove(fourth);
-            }
+            });
 
             Require(fixture.Actions.Plays == 0, "布局检查意外请求播放");
         }

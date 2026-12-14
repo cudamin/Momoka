@@ -16,7 +16,8 @@ namespace Momoka.Infrastructure;
 public sealed class BudgetCache<TKey, TValue>
     where TKey : notnull
 {
-    private readonly LeastRecentlyUsedEntries<TKey, CostedValue> _entries = new();
+    private readonly Dictionary<TKey, LinkedListNode<Entry>> _entries;
+    private readonly LinkedList<Entry> _order = new();
     private readonly object _gate = new();
     private readonly Func<TValue, long> _cost;
     private long _bytes;
@@ -27,12 +28,16 @@ public sealed class BudgetCache<TKey, TValue>
     /// </param>
     /// <param name="cost">What one value occupies. Negative answers are treated as zero.</param>
     public BudgetCache(long capacityBytes, Func<TValue, long> cost)
+        : this(capacityBytes, cost, 0) { }
+
+    internal BudgetCache(long capacityBytes, Func<TValue, long> cost, int initialCapacity)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(capacityBytes);
         ArgumentNullException.ThrowIfNull(cost);
 
         CapacityBytes = capacityBytes;
         _cost = cost;
+        _entries = new(initialCapacity);
     }
 
     public long CapacityBytes { get; }
@@ -59,7 +64,7 @@ public sealed class BudgetCache<TKey, TValue>
     {
         get
         {
-            lock (_gate) return _entries.Keys;
+            lock (_gate) return _order.Select(entry => entry.Key).ToList();
         }
     }
 
@@ -67,13 +72,15 @@ public sealed class BudgetCache<TKey, TValue>
     {
         lock (_gate)
         {
-            if (!_entries.TryGet(key, out var entry))
+            if (!_entries.TryGetValue(key, out var node))
             {
-                value = default!;
+                value = default;
                 return false;
             }
 
-            value = entry.Value;
+            _order.Remove(node);
+            _order.AddFirst(node);
+            value = node.Value.Value;
             return true;
         }
     }
@@ -89,17 +96,20 @@ public sealed class BudgetCache<TKey, TValue>
 
         lock (_gate)
         {
-            RemoveEntry(key);
-
+            var previous = RemoveEntry(key);
             if (CapacityBytes <= 0 || cost > CapacityBytes) return false;
 
             // Compare the remaining space before adding so two valid costs cannot overflow a long.
-            while (cost > CapacityBytes - _bytes && _entries.TryRemoveOldest(out var oldest))
+            while (cost > CapacityBytes - _bytes && _order.Last is { } oldest)
             {
-                _bytes -= oldest.Cost;
+                if (RemoveEntry(oldest.Value.Key) is null) break;
             }
 
-            _entries.Add(key, new CostedValue(value, cost));
+            var entry = new Entry(key, value, cost);
+            if (previous is null) previous = new LinkedListNode<Entry>(entry);
+            else previous.Value = entry;
+            _entries.Add(key, previous);
+            _order.AddFirst(previous);
             _bytes += cost;
 
             return true;
@@ -109,7 +119,7 @@ public sealed class BudgetCache<TKey, TValue>
     /// <summary>Drops one entry without touching the rest.</summary>
     public bool Remove(TKey key)
     {
-        lock (_gate) return RemoveEntry(key);
+        lock (_gate) return RemoveEntry(key) is not null;
     }
 
     public void Clear()
@@ -117,16 +127,18 @@ public sealed class BudgetCache<TKey, TValue>
         lock (_gate)
         {
             _entries.Clear();
+            _order.Clear();
             _bytes = 0;
         }
     }
 
-    private bool RemoveEntry(TKey key)
+    private LinkedListNode<Entry>? RemoveEntry(TKey key)
     {
-        if (!_entries.Remove(key, out var entry)) return false;
-        _bytes -= entry.Cost;
-        return true;
+        if (!_entries.Remove(key, out var node)) return null;
+        _order.Remove(node);
+        _bytes -= node.Value.Cost;
+        return node;
     }
 
-    private readonly record struct CostedValue(TValue Value, long Cost);
+    private readonly record struct Entry(TKey Key, TValue Value, long Cost);
 }

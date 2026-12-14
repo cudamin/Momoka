@@ -1,6 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Momoka.MoviePilot;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 
@@ -34,12 +31,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var theme in UiThemes.All)
             {
                 ThemeHost.Apply(theme.Id);
-                ResizeInspect((int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
-                await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, (int)Math.Round(1040 * scale), (int)Math.Round(760 * scale));
                 await SaveProbeScreenAsync($"mp-media-unrecognized-{theme.Id}-1040-screen.png");
             }
-            ResizeInspect((int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
-            await LayoutAsync(page);
+            await LayoutAtWindowSizeAsync(page, (int)Math.Round(520 * scale), (int)Math.Round(760 * scale));
             await SaveProbeScreenAsync("mp-media-unrecognized-520-screen.png");
             server.DetailFailure = "";
             InvokeSubscriptionButton(Get<Button>(page, "RetryMediaDetail"));

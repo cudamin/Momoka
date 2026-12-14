@@ -63,9 +63,8 @@
         <Grid>
             <!-- 胶囊的那层亚克力单独一块，主题变了由 ThemeResource 自己换；主页上把它收起来，只留控件。 -->
             <Border x:Name="SurfaceGlass" Background="{ThemeResource EgActionGlassBrush}" CornerRadius="{StaticResource EgMusicBarCornerRadius}" />
-            <Grid x:Name="BarGrid" ColumnSpacing="12" RowSpacing="8" Margin="12,6">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+            <Grid x:Name="BarGrid" ColumnSpacing="12" RowSpacing="8" Margin="12,6" ColumnDefinitions="Auto,Auto,*,Auto"
+                RowDefinitions="Auto,Auto">
                 <StackPanel x:Name="Transport" Orientation="Horizontal" VerticalAlignment="Center" Spacing="2">
                     <Button x:Uid="MusicPlayerBar_PreviousButton" x:Name="PreviousButton" Click="OnPrevious" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="上一曲" ToolTipService.ToolTip="上一曲"><PathIcon Data="{x:Bind Icons.Previous, Mode=OneTime}" /></Button>
                     <Button x:Name="PauseButton" Click="OnPause" Style="{StaticResource MusicButtonStyle}" AutomationProperties.Name="{x:Bind ViewModel.PlayLabel, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind ViewModel.PlayLabel, Mode=OneWay}">
@@ -89,16 +88,15 @@
                         </Grid>
                     </Border>
                 </Button>
-                <Grid x:Name="TrackInfo" Grid.Column="2" MaxWidth="360" RowSpacing="0" VerticalAlignment="Center" SizeChanged="OnTrackInfoSizeChanged">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <Grid x:Name="TrackInfo" Grid.Column="2" MaxWidth="360" RowSpacing="0" VerticalAlignment="Center" SizeChanged="OnTrackInfoSizeChanged"
+                    RowDefinitions="Auto,Auto,Auto">
                     <Button x:Uid="MusicPlayerBar_TitleButton" x:Name="TitleButton" Click="OnExpand" Style="{StaticResource MusicTitleButtonStyle}"
                         AutomationProperties.Name="展开音乐播放页" ToolTipService.ToolTip="打开播放页">
                         <TextBlock x:Name="TrackTitle" Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource EgBodyStyle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis">
                             <TextBlock.RenderTransform><TranslateTransform /></TextBlock.RenderTransform>
                         </TextBlock>
                     </Button>
-                    <Grid Grid.Row="1" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid Grid.Row="1" ColumnSpacing="8" ColumnDefinitions="*,Auto">
                         <Grid>
                             <TextBlock x:Name="ArtistText" Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" TextTrimming="CharacterEllipsis" />
                             <Border Background="{ThemeResource EgSurfaceBrush}" Visibility="{x:Bind ViewModel.PreparingVisibility, Mode=OneWay}">

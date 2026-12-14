@@ -1,12 +1,5 @@
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -58,8 +51,7 @@ internal sealed partial class ShellNavigationProbe
             HomeMotion.ApplyPreference(true);
             foreach (var width in new[] { 1100, 760 })
             {
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 await WaitForSettingsSettledAsync(page);
                 foreach (var (title, type, count) in new[]
                 {
@@ -257,8 +249,7 @@ internal sealed partial class ShellNavigationProbe
     /// <summary>三种详情页的实际卡片顺序、隐藏恢复、即时外观及大屏模式；媒体与图片全部是假传输。</summary>
     private async Task DetailCustomizationPagesAsync(string itemType)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         if (_window!.IsMaximized) _window.ToggleMaximize();
         var image = await FixtureImageAsync(1600, 900);
         var series = SeriesWithInfo("custom-show", "卡片自定义剧集", ["剧情"], "离线工作室", 2);
@@ -566,8 +557,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame);
+            RemoveProbeFrame(frame);
             ThemeHost.Apply(savedTheme);
             HomeMotion.ApplyPreference(motionPreference);
             ResizeInspect(1420, 980);

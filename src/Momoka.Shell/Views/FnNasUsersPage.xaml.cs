@@ -1,8 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.Shell.Localization;
 using Momoka.Shell.ViewModels;
@@ -17,7 +13,7 @@ public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScoped
 
     public bool IsCurrentSession => ViewModel.IsCurrentSession;
     public string? SourceKey => ViewModel.SourceKey;
-    private ContentDialog? _dialog;
+    private readonly FnNasAdminDialogs _dialogs = new("FnNasUsersConfirmDialog", () => UiText.Translate("取消"));
     internal FnNasUsersViewModel ViewModel { get; } = new();
     public object? NavigationRequest => _request;
 
@@ -28,7 +24,7 @@ public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScoped
         // Only fixed, index-based choices are localized; selected values keep their original indices.
         for (var index = 0; index < FnNasUserPermission.Items.Count; index++)
             if (FnNasUserPermission.Items[index] is string label) FnNasUserPermission.Items[index] = UiText.Translate(label);
-        ViewModel.UseConfirm(ConfirmAsync);
+        ViewModel.UseConfirm(_dialogs.For(this));
         Loaded += (_, _) => HomeMotion.Reveal(PageLayout);
         Unloaded += (_, _) => Release();
     }
@@ -48,29 +44,10 @@ public sealed partial class FnNasUsersPage : Page, IShellContent, ISessionScoped
         if (e.ClickedItem is FnNasUserRow row) ViewModel.Open(row);
     }
 
-    private async Task<bool> ConfirmAsync(string title, string message, string primary)
-    {
-        if (_dialog is not null || XamlRoot is null) return false;
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot,
-            Title = title,
-            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 480 },
-            PrimaryButtonText = primary,
-            CloseButtonText = UiText.Translate("取消"),
-            DefaultButton = ContentDialogButton.Close,
-            RequestedTheme = ThemeHost.Current.IsDark ? ElementTheme.Dark : ElementTheme.Light
-        };
-        AutomationProperties.SetAutomationId(dialog, "FnNasUsersConfirmDialog");
-        _dialog = dialog;
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary; }
-        finally { _dialog = null; }
-    }
-
     public void Release()
     {
         ViewModel.Cancel();
-        _dialog?.Hide();
+        _dialogs.Current?.Hide();
         HomeMotion.Stop(PageLayout);
     }
 

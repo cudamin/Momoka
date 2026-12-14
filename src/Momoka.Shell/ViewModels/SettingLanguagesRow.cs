@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using Momoka.Playback;
 using Momoka.Shell.Localization;
 
@@ -29,9 +28,6 @@ public sealed partial class SettingLanguagesRow : SettingRow
     private readonly Action _save;
     private readonly string _placeholder;
 
-    /// <summary>装表的那一下别当成用户改的 —— 既不写盘，也不重算下拉上那句话。</summary>
-    private bool _quiet;
-
     internal SettingLanguagesRow(
         string label,
         string? note,
@@ -46,15 +42,12 @@ public sealed partial class SettingLanguagesRow : SettingRow
         _save = save;
         _placeholder = placeholder;
 
-        _quiet = true;
-        try
+        // 构造时先填勾选值再接回调，整张表装完才监听集合变化，初始化不写盘。
+        foreach (var (name, chosen) in TrackLanguagePriority.OrderedChoices(read(), exclude))
         {
-            // exclude：这张表压根不列的语言（字幕表传 普通话/粤语），offered 和 stored 都不出现。
-            foreach (var (name, chosen) in TrackLanguagePriority.OrderedChoices(read(), exclude)) Adopt(name, chosen);
-        }
-        finally
-        {
-            _quiet = false;
+            var choice = new LanguageChoice(name, chosen) { Changed = OnToggled };
+            choice.Shift = delta => OrderedChoice.Move(Choices, choice, delta);
+            Choices.Add(choice);
         }
 
         Choices.CollectionChanged += (_, args) =>
@@ -92,17 +85,6 @@ public sealed partial class SettingLanguagesRow : SettingRow
         ? string.Join(UiText.Translate("、"), Choices.Where(choice => choice.Checked).Select(choice => choice.DisplayName))
         : UiText.Translate(_placeholder);
 
-    /// <summary>把一项收进表里，接上它那两根线：勾变了要归位＋写盘，箭头按了要换位。</summary>
-    private void Adopt(string name, bool chosen)
-    {
-        var choice = new LanguageChoice(name, chosen)
-        {
-            Changed = OnToggled,
-            Shift = Shift
-        };
-        Choices.Add(choice);
-    }
-
     /// <summary>
     /// 勾了或取消了一项：先把它归位 —— 勾了的聚到顶上那一批的末尾，取消的落到没勾那一批的开头 —— 再写一次盘。
     /// <para>
@@ -113,8 +95,6 @@ public sealed partial class SettingLanguagesRow : SettingRow
     /// </summary>
     private void OnToggled(LanguageChoice choice)
     {
-        if (_quiet) return;
-
         Regroup(choice);
         Commit();
     }
@@ -142,8 +122,6 @@ public sealed partial class SettingLanguagesRow : SettingRow
     /// <summary>勾选、次序有任何变动都从这儿过：把勾了的名字照屏上次序滤出来存盘，再重算下拉上那句话。</summary>
     private void Commit()
     {
-        if (_quiet) return;
-
         _write([.. Chosen()]);
         _save();
         UpdateSummary();
@@ -157,28 +135,11 @@ public sealed partial class SettingLanguagesRow : SettingRow
         Summary = chosen.Count > 0 ? string.Join("、", chosen) : _placeholder;
     }
 
-    /// <summary>
-    /// 把一项往上或往下挪一格 —— 那两颗箭头按的就是这个。走 <c>Move</c> 而不是自己摘了再插：一次集合变动、一次
-    /// 写盘。到顶或到底时什么都不做（那时按钮本来就是灰的，这一句防的是键盘和读屏那条路）。同
-    /// <see cref="SettingHomeLayoutRow.Shift"/>。
-    /// </summary>
-    private void Shift(LanguageChoice choice, int delta)
-    {
-        var from = Choices.IndexOf(choice);
-        var to = from + delta;
-        if (from < 0 || to < 0 || to >= Choices.Count) return;
-
-        Choices.Move(from, to);
-    }
-
     /// <summary>头一项的「上移」和末一项的「下移」置灰 —— 按下去也不动的按钮不该是亮的。</summary>
     private void MarkEnds()
     {
         for (var index = 0; index < Choices.Count; index++)
-        {
-            Choices[index].CanUp = index > 0;
-            Choices[index].CanDown = index < Choices.Count - 1;
-        }
+            Choices[index].MarkArrows(index, Choices.Count);
     }
 
     /// <summary>
@@ -240,7 +201,7 @@ public sealed partial class SettingLanguagesRow : SettingRow
 /// <c>CheckBox</c> 改的是这一项而不是那张表，集合自己的 <c>CollectionChanged</c> 听不见；箭头反过来要动整张表
 /// 的次序，那一下交回给表去做（<see cref="Shift"/>）。
 /// </summary>
-public sealed partial class LanguageChoice : ObservableObject
+public sealed partial class LanguageChoice : OrderedChoice
 {
     internal LanguageChoice(string name, bool chosen)
     {
@@ -261,27 +222,10 @@ public sealed partial class LanguageChoice : ObservableObject
     /// <summary>勾变了的时候喊一声，把自己交回去；由 <see cref="SettingLanguagesRow"/> 挂上（它要知道是哪一项好归位）。</summary>
     internal Action<LanguageChoice>? Changed { get; set; }
 
-    /// <summary>按了箭头往哪边挪一格；同上，由那张表挂上。</summary>
-    internal Action<LanguageChoice, int>? Shift { get; set; }
-
     [ObservableProperty]
     public partial bool Checked { get; set; }
 
-    /// <summary>那两颗箭头亮不亮：头一项不能再往上，末一项不能再往下。由那张表在次序变动后重算。</summary>
-    [ObservableProperty]
-    public partial bool CanUp { get; set; }
-
-    /// <inheritdoc cref="CanUp"/>
-    [ObservableProperty]
-    public partial bool CanDown { get; set; }
-
     partial void OnCheckedChanged(bool value) => Changed?.Invoke(this);
-
-    [RelayCommand]
-    private void Up() => Shift?.Invoke(this, -1);
-
-    [RelayCommand]
-    private void Down() => Shift?.Invoke(this, 1);
 
     /// <summary>读屏的人听到的那一句，也是拖动时那块浮起来的东西的名字。</summary>
     public override string ToString() => DisplayName;

@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Configuration;
 using Momoka.Scrobbling;
 using Momoka.Shell.Localization;

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 
@@ -135,8 +134,7 @@ public sealed partial class MoviePilotService : IDisposable
                 revision = ++_subscriptionMediaSearchRevision;
             }
         }
-        var data = await CallAsync((apiBase, token, client) =>
-            client.GetAsync(apiBase, token, path, cancellationToken), cancellationToken, identity).ConfigureAwait(false);
+        var data = await GetAsync(identity, path, cancellationToken).ConfigureAwait(false);
 
         var stamp = TransferConnectionStamp(identity);
         var results = MoviePilotMediaParser.Parse(data).Select(media => media with { ConnectionStamp = stamp }).ToArray();
@@ -160,8 +158,7 @@ public sealed partial class MoviePilotService : IDisposable
     /// </summary>
     public async Task<IReadOnlyList<MoviePilotMediaSource>> MediaSourcesAsync(CancellationToken cancellationToken)
     {
-        var data = await CallAsync((apiBase, token, client) =>
-            client.GetAsync(apiBase, token, "media/source", cancellationToken), cancellationToken).ConfigureAwait(false);
+        var data = await GetAsync(CaptureIdentity(), "media/source", cancellationToken).ConfigureAwait(false);
         return ParseMediaSources(data);
     }
 
@@ -296,9 +293,7 @@ public sealed partial class MoviePilotService : IDisposable
         JsonElement data;
         try
         {
-            data = await CallAsync((apiBase, token, client) =>
-                client.GetAsync(apiBase, token, "search/last/context", cancellationToken),
-                cancellationToken, identity).ConfigureAwait(false);
+            data = await GetAsync(identity, "search/last/context", cancellationToken).ConfigureAwait(false);
             if (data.ValueKind == JsonValueKind.Object
                 && data.TryGetProperty("params", out var parameters)
                 && MoviePilotTransfer.Text(parameters, "result_type") == "subtitle")
@@ -307,9 +302,7 @@ public sealed partial class MoviePilotService : IDisposable
         catch (MoviePilotException error) when (error.Status is HttpStatusCode.NotFound
             or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
         {
-            data = await CallAsync((apiBase, token, client) =>
-                client.GetAsync(apiBase, token, "search/last", cancellationToken),
-                cancellationToken, identity).ConfigureAwait(false);
+            data = await GetAsync(identity, "search/last", cancellationToken).ConfigureAwait(false);
         }
 
         var stamp = TransferConnectionStamp(identity);
@@ -440,6 +433,9 @@ public sealed partial class MoviePilotService : IDisposable
         }
         finally { _imageReads.Release(); }
     }
+
+    private Task<JsonElement> GetAsync(SessionIdentity identity, string path, CancellationToken cancellationToken) =>
+        CallAsync((address, token, client) => client.GetAsync(address, token, path, cancellationToken), cancellationToken, identity);
 
     /// <summary>
     /// 一趟需要登录态的调用：先拿到（必要时现登录）会话，遇到令牌过期就作废、重登一次再重放。只重放一次 —— 重登

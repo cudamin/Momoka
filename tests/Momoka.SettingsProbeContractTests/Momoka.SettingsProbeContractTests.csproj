@@ -12,6 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
     <Compile Include="..\Momoka.Tests\TestHarness.cs" Link="TestHarness.cs" />
+    <Compile Include="..\Momoka.UiMotionTests\DoubleAnimationBoundary.cs" Link="DoubleAnimationBoundary.cs" />
+    <Compile Include="$(SettingsProbeSourceRoot)\src\Momoka.Shell\Views\StoryboardTracks.cs" Link="Production\StoryboardTracks.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\ShellRuntime.cs" Link="Support\ShellRuntime.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\LifetimeFixture.cs" Link="Support\LifetimeFixture.cs" />
     <Compile Include="..\Momoka.SettingsLifetimeTests\AppearanceColorFixture.cs" Link="Support\AppearanceColorFixture.cs" />
@@ -95,7 +97,7 @@
             between(conditional, "            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);\n            Toggle(lossless);", "            HomeMotion.ApplyPreference(true);") +
             "\n    }\n}\n}\nnamespace Momoka.Tests\n{\n" +
             between(support, "internal sealed class FixtureContext", "\n}") + "\n}\n}\n";
-        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs" })
+        foreach (var file in new[] { "IShellContent.cs", "ISessionScopedPage.cs", "SettingsPage.Motion.cs", "SettingsRowsMotion.cs", "HomeMotion.cs", "StoryboardTracks.cs" })
             read("src/Momoka.Shell/Views/" + file);
         generated += "\nnamespace Momoka.Tests\n{\ninternal static class SettingsProbeInputs\n{\n" +
             "    internal const string SourceRoot = @\"" + Path.GetFullPath(Root).Replace("\"", "\"\"") + "\";\n" +

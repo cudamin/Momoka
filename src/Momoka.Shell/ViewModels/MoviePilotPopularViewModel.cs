@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
 
@@ -15,25 +13,8 @@ namespace Momoka.Shell.ViewModels;
 /// （<c>SubscribePopularView.vue</c> 的 <c>goMediaDetail</c>），订阅在详情页里做。
 /// </para>
 /// </summary>
-public sealed class MoviePilotPopularCard : ObservableObject
+public sealed class MoviePilotPopularCard(MoviePilotMedia media) : MoviePilotPosterCard(media, decodeWidth: 200)
 {
-    private const int PosterDecodeWidth = 200;
-
-    private bool _posterFailed;
-
-    public MoviePilotPopularCard(MoviePilotMedia media)
-    {
-        Media = media;
-        // 与搜索卡同一条边界：只认绝对 http(s)，相对路径或空值留空，卡片显示占位字形。
-        if (Uri.TryCreate(media.PosterUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
-        {
-            Poster = new BitmapImage(uri) { DecodePixelWidth = PosterDecodeWidth };
-            Poster.ImageFailed += OnPosterFailed;
-        }
-    }
-
-    public MoviePilotMedia Media { get; }
-
     /// <summary>
     /// 这张卡画多宽。网页端热门卡最小 152；墙按页面可用宽度摊格子后会把这里改成格宽，
     /// 高度按 2:3 跟着长（模板绑 <see cref="CardHeight"/>）。封面解码始终 200 宽，宽出来的那点不会糊。
@@ -53,42 +34,16 @@ public sealed class MoviePilotPopularCard : ObservableObject
 
     public double CardHeight => Math.Round(CardWidth * 1.5);
 
-    public string Title => Media.Display;
-
-    public string PosterTitle => Media.Title;
-
-    public string RatingText => Media.Rating is > 0 and <= 10 and var rating
-        ? rating.ToString("0.#", CultureInfo.InvariantCulture) : "";
-
-    public Visibility RatingVisibility => RatingText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
     /// <summary>网页端 <c>NumberFormatter(popularity)</c>；未知或 0 就不留一行空的。</summary>
     public string PopularityText => Media.Popularity is > 0 and var popularity
         ? popularity.ToString("N0", CultureInfo.CurrentCulture) : "";
 
     public Visibility PopularityVisibility => PopularityText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    public BitmapImage? Poster { get; private set; }
-
-    public Visibility PosterVisibility => Poster is null || _posterFailed ? Visibility.Collapsed : Visibility.Visible;
-
-    public Visibility GlyphVisibility => Poster is null || _posterFailed ? Visibility.Visible : Visibility.Collapsed;
-
-    private void OnPosterFailed(object sender, ExceptionRoutedEventArgs args)
-    {
-        if (!ReferenceEquals(sender, Poster)) return;
-        _posterFailed = true;
-        OnPropertyChanged(nameof(PosterVisibility));
-        OnPropertyChanged(nameof(GlyphVisibility));
-    }
-
     internal void Release()
     {
-        if (Poster is { } poster) poster.ImageFailed -= OnPosterFailed;
-        Poster = null;
-        OnPropertyChanged(nameof(Poster));
-        OnPropertyChanged(nameof(PosterVisibility));
-        OnPropertyChanged(nameof(GlyphVisibility));
+        DetachPoster();
+        AnnouncePosterReleased();
     }
 }
 
@@ -147,9 +102,7 @@ public sealed partial class MoviePilotPopularViewModel : ObservableObject
     public partial bool Loaded { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ErrorVisibility))]
-    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
-    [NotifyPropertyChangedFor(nameof(LoadMoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(ErrorVisibility), nameof(EmptyVisibility), nameof(LoadMoreVisibility))]
     public partial string Error { get; set; } = "";
 
     public Visibility ErrorVisibility => Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

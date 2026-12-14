@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.Plex;
 
 /// <summary>Plex Web's notifications envelope. Source versions and local filtering are recorded in docs/媒体库实时更新.md.</summary>

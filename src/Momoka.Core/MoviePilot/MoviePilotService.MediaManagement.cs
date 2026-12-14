@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Text.Json;
-
 namespace Momoka.MoviePilot;
 
 public sealed partial class MoviePilotService
@@ -39,16 +36,14 @@ public sealed partial class MoviePilotService
         var stamp = TransferConnectionStamp(identity);
         try
         {
-            var user = await CallAsync((address, token, client) => client.GetAsync(address, token, "user/current", cancellationToken),
-                cancellationToken, identity).ConfigureAwait(false);
+            var user = await GetAsync(identity, "user/current", cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
             var manage = MoviePilotTransfer.Bool(user, "is_active") && (MoviePilotTransfer.Bool(user, "is_superuser") ||
                 MoviePilotTransfer.Bool(MoviePilotTransferHistory.Member(user, "permissions"), "manage"));
             var smart = false;
             if (manage)
             {
-                var settings = await CallAsync((address, token, client) => client.GetAsync(address, token, "system/global/user", cancellationToken),
-                    cancellationToken, identity).ConfigureAwait(false);
+                var settings = await GetAsync(identity, "system/global/user", cancellationToken).ConfigureAwait(false);
                 smart = MoviePilotTransfer.Bool(settings, "AI_AGENT_ENABLE");
             }
             CheckIdentity(identity, cancellationToken);

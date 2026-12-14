@@ -1,10 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -37,8 +32,7 @@ internal sealed partial class ShellNavigationProbe
                 var anonymousReadsVerified = false;
                 try
                 {
-                    using var fixture = CreateFixture();
-                    await fixture.SelectAsync();
+                    using var fixture = await CreateFixture().SelectDefaultAsync();
                     var music = route == "music-library";
                     var picture = await FixtureImageAsync(160, 160);
                     var item = fixture.Session.Capture().Bind(new EmbyItem

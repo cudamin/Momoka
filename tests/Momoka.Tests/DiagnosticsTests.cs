@@ -746,6 +746,21 @@ internal static class DiagnosticsTests
 
     private static void RegisterFileSink()
     {
+        Test("磁盘日志：启动可补建多级目录，运行中目录消失或被文件替换时跳过写入", () => InTempDirectory(directory =>
+        {
+            foreach (var replace in new[] { false, true })
+            {
+                var logs = Path.Combine(directory, replace ? "replaced" : "missing", "logs");
+                using var sink = new FileLogSink(logs);
+                Assert.True(Directory.Exists(logs));
+                Directory.Delete(logs);
+                if (replace) File.WriteAllText(logs, "原文件");
+                sink.Write(Entry("不能写入"));
+                Assert.False(Directory.Exists(logs));
+                if (replace) Assert.Equal("原文件", File.ReadAllText(logs));
+            }
+        }));
+
         Test("磁盘日志：写进当天那个文件，一行一条", () => InTempDirectory(directory =>
         {
             var now = DateTimeOffset.Now;

@@ -1,11 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 using Windows.Foundation;
 
@@ -88,8 +84,7 @@ internal sealed partial class ShellNavigationProbe
                 return kind == MediaServerKind.Jellyfin ? JellyfinResponse(message, poster) : FakeTransport.Standard(message);
             };
             await fixture.SelectAsync(host: "deep.invalid", kind: kind);
-            var frame = new Frame();
-            _root.Children.Add(frame);
+            var frame = AddProbeFrame();
             try
             {
                 var request = new LibraryRequest
@@ -185,8 +180,7 @@ internal sealed partial class ShellNavigationProbe
                     && Math.Abs(AnchorY(returned, savedKey) - savedY) < 3);
                 Require(returned.ViewModel.WindowStart < previousStart && reads[beforeRead].Start < previousStart,
                     "真实上翻没有向前读取");
-                ResizeProbeClient(1280, 800);
-                await LayoutAsync(returned);
+                await LayoutAtClientSizeAsync(returned, 1280, 800);
                 await UntilAsync(() => IsRealized(returned, savedKey, identity: true));
                 await SaveProbeScreenAsync($"performance-deep-return-{kind}-1280-screen.png");
                 var end = returned.ViewModel.WindowEnd;

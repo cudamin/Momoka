@@ -1325,15 +1325,13 @@ public sealed partial class DetailPage : Page, IShellContent
     /// </summary>
     internal EmbyItem? CurrentItem => ViewModel.CurrentItem;
 
-    /// <summary>
-    /// 把「修改媒体封面图」那一张面板弹开（<c>--show-cover</c>），弹得出来就说 true。
-    /// <para>
-    /// 走的和 <see cref="OnMoreClicked"/> 是同一条路 —— 同一个 <see cref="CardItem"/>、同一条
-    /// <see cref="ItemCommands.Show"/>，所以拍到的就是用户在屏上会看到的那一张面板。假的只是那个锚点
-    /// （这一条路根本不弹浮层）。
-    /// </para>
-    /// </summary>
-    internal bool OpenCoverPanel()
+    /// <summary>展示开关沿用「更多」菜单的卡片与命令，只弹出对应面板。刷新仍要在表内确认才发请求。</summary>
+    internal bool OpenCoverPanel() => OpenPanelForShot(ItemCommand.ChangeCover);
+    internal bool OpenMissingPanel() => OpenPanelForShot(ItemCommand.ViewMissingEpisodes);
+    internal bool OpenIdentifyPanel() => OpenPanelForShot(ItemCommand.Identify);
+    internal bool OpenRefreshPanel() => OpenPanelForShot(ItemCommand.RefreshMetadata);
+
+    private bool OpenPanelForShot(ItemCommand command)
     {
         if (_session is not { } session
             || _actions is not { } actions
@@ -1341,98 +1339,16 @@ public sealed partial class DetailPage : Page, IShellContent
             || ViewModel.CurrentItem is not { } item)
             return false;
 
-        var card = new CardItem(item, images, CardSize.PosterWidth) { AllowResumeRemoval = false };
+        // 展示入口跳过菜单本身，仍要在发请求前挡住不适用的条目。
+        if (command == ItemCommand.ViewMissingEpisodes && item.Type is not (EmbyItemType.Series or EmbyItemType.Season)) return false;
+        if (command == ItemCommand.Identify && !ItemIdentify.Supports(item)) return false;
 
-        ItemCommands.Run(ItemCommand.ChangeCover, session, actions, this, card,
+        var card = new CardItem(item, images, CardSize.PosterWidth)
+        {
+            AllowResumeRemoval = command != ItemCommand.ChangeCover
+        };
+        ItemCommands.Run(command, session, actions, this, card,
             siblings: ViewModel.Episodes, changed: ViewModel.Reload);
-
-        return true;
-    }
-
-    /// <summary>
-    /// 把「查看遗漏集」那一张表弹开（<c>--show-missing</c>），弹得出来就说 true。
-    /// <para>
-    /// 走的是和 <see cref="OnMoreClicked"/> 同一条路 —— 同一个 <see cref="CardItem"/>、同一条
-    /// <see cref="ItemCommands.Run"/>，所以拍到的就是用户按菜单上那一条时会看到的表。
-    /// </para>
-    /// <para>
-    /// 只有剧和季弹得出来：查看遗漏集是菜单上剧／季才有的那一条（见 <c>ItemMenu</c>），电影和单集上按不到它，
-    /// 这里也照菜单的判据先挡一道，而不是发一趟注定没有意义的请求。
-    /// </para>
-    /// </summary>
-    internal bool OpenMissingPanel()
-    {
-        if (_session is not { } session
-            || _actions is not { } actions
-            || _images is not { } images
-            || ViewModel.CurrentItem is not { } item)
-            return false;
-
-        if (item.Type is not (EmbyItemType.Series or EmbyItemType.Season)) return false;
-
-        var card = new CardItem(item, images, CardSize.PosterWidth);
-
-        ItemCommands.Run(ItemCommand.ViewMissingEpisodes, session, actions, this, card,
-            siblings: ViewModel.Episodes, changed: ViewModel.Reload);
-
-        return true;
-    }
-
-    /// <summary>
-    /// 把「识别」那张表弹开（<c>--show-identify</c>），弹得出来就说 true。
-    /// <para>
-    /// 走的是和 <see cref="OnMoreClicked"/> 同一条路 —— 同一个 <see cref="CardItem"/>、同一条
-    /// <see cref="ItemCommands.Run"/>，所以拍到的就是用户按菜单上那一条时会看到的表。
-    /// </para>
-    /// <para>
-    /// 只有服务器查得动的那几种弹得出来：识别是菜单上那几种才有的那一条（见
-    /// <see cref="ItemIdentify.Supports"/>），季、单集、文件夹上按不到它，这里也照菜单的判据先挡一道，
-    /// 而不是发一趟注定 404 的请求。
-    /// </para>
-    /// </summary>
-    internal bool OpenIdentifyPanel()
-    {
-        if (_session is not { } session
-            || _actions is not { } actions
-            || _images is not { } images
-            || ViewModel.CurrentItem is not { } item)
-            return false;
-
-        if (!ItemIdentify.Supports(item)) return false;
-
-        var card = new CardItem(item, images, CardSize.PosterWidth);
-
-        ItemCommands.Run(ItemCommand.Identify, session, actions, this, card,
-            siblings: ViewModel.Episodes, changed: ViewModel.Reload);
-
-        return true;
-    }
-
-    /// <summary>
-    /// 把「刷新元数据」那张表弹开（<c>--show-refresh</c>），弹得出来就说 true。
-    /// <para>
-    /// 走的是和 <see cref="OnMoreClicked"/> 同一条路 —— 同一个 <see cref="CardItem"/>、同一条
-    /// <see cref="ItemCommands.Run"/>，所以拍到的就是用户按菜单上那一条时会看到的表。**只弹表不发请求**：
-    /// 没人按那颗「刷新」，所以这一关对服务器是只读的。
-    /// </para>
-    /// <para>
-    /// 不挑条目类型：刷新元数据是目录里的条目都有的一条（见 <c>ItemMenu.Metadata</c>），所以这里不像
-    /// <see cref="OpenIdentifyPanel"/> 那样先按菜单的判据挡一道。
-    /// </para>
-    /// </summary>
-    internal bool OpenRefreshPanel()
-    {
-        if (_session is not { } session
-            || _actions is not { } actions
-            || _images is not { } images
-            || ViewModel.CurrentItem is not { } item)
-            return false;
-
-        var card = new CardItem(item, images, CardSize.PosterWidth);
-
-        ItemCommands.Run(ItemCommand.RefreshMetadata, session, actions, this, card,
-            siblings: ViewModel.Episodes, changed: ViewModel.Reload);
-
         return true;
     }
 

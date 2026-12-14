@@ -1,6 +1,4 @@
 using System.ComponentModel;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -10,10 +8,8 @@ internal sealed partial class ShellNavigationProbe
 {
     private async Task PerformanceDetailShapeAsync()
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
-        var frame = new Frame();
-        _root.Children.Add(frame);
+        using var fixture = await CreateFixture().SelectDefaultAsync();
+        var frame = AddProbeFrame();
         var readings = new List<object>();
         try
         {
@@ -68,8 +64,7 @@ internal sealed partial class ShellNavigationProbe
 
                     foreach (var width in new[] { 1280, 760 })
                     {
-                        ResizeProbeClient(width, 900);
-                        await LayoutAsync(page);
+                        await LayoutAtClientSizeAsync(page, width, 900);
                         var hero = Get<Border>(page, "HeroCardTop");
                         Require(hero.Visibility == page.ViewModel.HeroCardVisibility, "宽窄切换后集页面板绑定失效");
                         Require((hero.Visibility == Visibility.Visible)

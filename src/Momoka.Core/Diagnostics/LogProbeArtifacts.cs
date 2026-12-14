@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Momoka.Diagnostics;
 
 /// <summary>
@@ -105,8 +103,7 @@ public static class LogProbeArtifacts
             if (!IsOrdinaryDirectoryPath(path)) return [];
             return Directory.GetDirectories(path).Where(IsOrdinaryDirectoryPath).ToArray();
         }
-        catch (IOException) { return []; }
-        catch (UnauthorizedAccessException) { return []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
     }
 
     private static bool IsOrdinaryDirectoryPath(string path)
@@ -118,15 +115,13 @@ public static class LogProbeArtifacts
                     != FileAttributes.Directory) return false;
             return true;
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static DateTime LastWriteUtc(string path)
     {
         try { return Directory.GetLastWriteTimeUtc(path); }
-        catch (IOException) { return DateTime.MinValue; }
-        catch (UnauthorizedAccessException) { return DateTime.MinValue; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return DateTime.MinValue; }
     }
 
     /// <summary>
@@ -170,8 +165,7 @@ public static class LogProbeArtifacts
             Directory.Delete(path, recursive: true);
             return true;
         }
-        catch (IOException) { return false; }
-        catch (UnauthorizedAccessException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private readonly record struct Candidate(string Path, DateTime SortKey);

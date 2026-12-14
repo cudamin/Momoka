@@ -16,12 +16,42 @@ internal static class SidebarMotionTests
             var source = shell.IconSource;
             Assert.NotNull(source);
             var subscriptions = UISettings.Created.Sum(settings => settings.SubscriptionCount);
+            Assert.Equal(1, subscriptions);
+            var writes = shell.IconSourceWrites;
             shell.AttachMotion();
             Assert.True(ReferenceEquals(source, shell.IconSource));
+            Assert.Equal(writes, shell.IconSourceWrites);
             Assert.Equal(subscriptions, UISettings.Created.Sum(settings => settings.SubscriptionCount));
             shell.DetachMotion();
             Assert.Null(shell.IconSource);
             Assert.Equal(0, UISettings.Created.Sum(settings => settings.SubscriptionCount));
+        }));
+        Test("齿轮和加载流光独立响应偏好，单独离树不打断另一个属主", () => With(shell =>
+        {
+            var changes = 0;
+            var shimmer = new MotionPreferenceWatch(new Microsoft.UI.Xaml.FrameworkElement(), () => changes++);
+            shimmer.Start();
+            try
+            {
+                shell.AttachMotion();
+                var source = shell.IconSource;
+                Assert.NotNull(source);
+                UISettings.SetAnimationsEnabled(false);
+                Assert.False(shimmer.AnimationsEnabled);
+                Assert.Null(shell.IconSource);
+                shell.DetachMotion();
+                UISettings.SetAnimationsEnabled(true);
+                Assert.True(shimmer.AnimationsEnabled);
+                Assert.Equal(2, changes);
+                Assert.Null(shell.IconSource);
+                shell.AttachMotion();
+                Assert.True(ReferenceEquals(source, shell.IconSource));
+                shimmer.Stop();
+                HomeMotion.ApplyPreference(false);
+                Assert.Null(shell.IconSource);
+                Assert.Equal(2, changes);
+            }
+            finally { shimmer.Stop(); }
         }));
         foreach (var system in new[] { false, true })
             Test($"关闭{(system ? "系统" : "应用")}动画立即切静态齿轮，恢复读当前偏好", () => With(shell =>
@@ -48,7 +78,7 @@ internal static class SidebarMotionTests
         Test("齿轮离页后旧系统事件和排队通知不能重绑动画", () => With(shell =>
         {
             shell.AttachMotion();
-            var posted = UISettings.Created.Last().CapturePostedEvent();
+            var posted = CaptureSidebarEvent();
             shell.DispatcherQueue.HasThreadAccess = false;
             UISettings.SetAnimationsEnabled(false);
             Assert.Equal(1, shell.DispatcherQueue.PendingCount);
@@ -63,7 +93,7 @@ internal static class SidebarMotionTests
         Test("齿轮重入后旧生命周期通知不改新Source或追加工作", () => With(shell =>
         {
             shell.AttachMotion();
-            var posted = UISettings.Created.Last().CapturePostedEvent();
+            var posted = CaptureSidebarEvent();
             shell.DispatcherQueue.HasThreadAccess = false;
             UISettings.SetAnimationsEnabled(false);
             shell.DetachMotion();
@@ -95,7 +125,7 @@ internal static class SidebarMotionTests
             Reset();
             using var shell = new ShellPage();
             shell.AttachMotion();
-            var posted = UISettings.Created.Last().CapturePostedEvent();
+            var posted = CaptureSidebarEvent();
             UISettings.ThrowOnRemove = true;
             shell.DetachMotion();
             Assert.Null(shell.IconSource);
@@ -106,6 +136,9 @@ internal static class SidebarMotionTests
             UISettings.EndFaultFixture();
         });
     }
+
+    private static Action CaptureSidebarEvent() =>
+        UISettings.Created.Single(settings => settings.SubscriptionCount == 1).CapturePostedEvent();
 
     private static void With(Action<ShellPage> run)
     {

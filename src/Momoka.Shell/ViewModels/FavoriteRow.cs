@@ -1,8 +1,6 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml;
 using Momoka.Emby;
-using Momoka.Infrastructure;
 using Momoka.Shell.Views;
 
 namespace Momoka.Shell.ViewModels;
@@ -32,24 +30,17 @@ public sealed partial class FavoriteRow : ObservableObject
     public double RowHeight => LibraryFavorites.RowHeight(CardWidth, Wide);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(StatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(GroupVisibility))]
-    [NotifyPropertyChangedFor(nameof(RetryVisibility))]
-    [NotifyPropertyChangedFor(nameof(MoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusVisibility), nameof(GroupVisibility),
+        nameof(RetryVisibility), nameof(MoreVisibility))]
     public partial bool Loading { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(StatusVisibility))]
-    [NotifyPropertyChangedFor(nameof(GroupVisibility))]
-    [NotifyPropertyChangedFor(nameof(RetryVisibility))]
-    [NotifyPropertyChangedFor(nameof(MoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(StatusText), nameof(StatusVisibility), nameof(GroupVisibility),
+        nameof(RetryVisibility), nameof(MoreVisibility))]
     public partial string Error { get; set; } = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(GroupVisibility))]
-    [NotifyPropertyChangedFor(nameof(MoreVisibility))]
+    [NotifyPropertyChangedFor(nameof(GroupVisibility), nameof(MoreVisibility))]
     public partial bool Loaded { get; set; }
 
     public string StatusText => Loading ? "正在加载…" : Error;

@@ -14,6 +14,79 @@ internal static class MoviePilotLifetimeTests
     internal static void Register(List<(string Name, Func<Task> Run)> cases)
     {
         void Test(string name, Func<Task> run) => cases.Add(("PERF-01 " + name, run));
+        Test("热门和搜索海报保留各自的解码尺寸、失败占位和离页通知顺序", () =>
+        {
+            var media = new MoviePilotMedia
+            {
+                Title = "匿名",
+                Year = 2026,
+                Rating = 8.4,
+                PosterUrl = "https://poster.invalid/card.jpg",
+                MediaSource = "themoviedb",
+                MediaId = "42"
+            };
+            var popular = new MoviePilotPopularCard(media);
+            var result = new MoviePilotResult(media, _ => Task.CompletedTask, _ => Task.CompletedTask);
+            Check.Equal("匿名 (2026)", popular.Title);
+            Check.Equal(popular.Title, result.Title);
+            Check.Equal("匿名", result.PosterTitle);
+            Check.Equal(result.PosterTitle, popular.PosterTitle);
+            Check.Equal("8.4", result.RatingText);
+            Check.Equal(result.RatingText, popular.RatingText);
+            var first = popular.Poster!;
+            var second = result.Poster!;
+            Check.Equal(200, first.DecodePixelWidth);
+            Check.Equal(240, second.DecodePixelWidth);
+            Check.Equal(1, first.Subscribers);
+            Check.Equal(1, second.Subscribers);
+            var wall = new List<string?>();
+            var search = new List<string?>();
+            popular.PropertyChanged += (_, e) => wall.Add(e.PropertyName);
+            result.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(result.CanSubscribe)) Check.Null(result.Poster);
+                search.Add(e.PropertyName);
+            };
+            first.Fail();
+            Check.Equal(Visibility.Visible, popular.GlyphVisibility);
+            Check.Equal(Visibility.Visible, result.PosterVisibility);
+            Check.Equal(0, search.Count);
+            second.Fail();
+            Check.Equal(Visibility.Collapsed, result.PosterVisibility);
+            Check.Equal(Visibility.Visible, result.GlyphVisibility);
+            Check.Equal("PosterVisibility,GlyphVisibility", string.Join(',', wall));
+            Check.True(search.SequenceEqual(wall));
+            wall.Clear();
+            search.Clear();
+            popular.Release();
+            result.Release();
+            Check.Null(popular.Poster);
+            Check.Null(result.Poster);
+            Check.Equal(0, first.Subscribers);
+            Check.Equal(0, second.Subscribers);
+            Check.False(result.SubscribeCommand.CanExecute(null));
+            first.Fail();
+            second.Fail();
+            Check.Equal("Poster,PosterVisibility,GlyphVisibility", string.Join(',', wall));
+            Check.Equal("CanSubscribe,CanSearchResources,CanReview,Poster,PosterVisibility,GlyphVisibility", string.Join(',', search));
+            return Task.CompletedTask;
+        });
+        Test("热门和搜索卡拒绝相对路径和非网络地址，评分只在有效范围显示", () =>
+        {
+            foreach (var url in new[] { null, "poster.jpg", "file:///poster.jpg" })
+            {
+                var media = new MoviePilotMedia { Title = "匿名", PosterUrl = url, Rating = 11 };
+                var popular = new MoviePilotPopularCard(media);
+                var result = new MoviePilotResult(media, _ => Task.CompletedTask, _ => Task.CompletedTask);
+                Check.Null(popular.Poster);
+                Check.Null(result.Poster);
+                Check.Equal(Visibility.Visible, popular.GlyphVisibility);
+                Check.Equal(Visibility.Visible, result.GlyphVisibility);
+                Check.Equal(Visibility.Collapsed, popular.RatingVisibility);
+                Check.Equal(Visibility.Collapsed, result.RatingVisibility);
+            }
+            return Task.CompletedTask;
+        });
         Test("重新建立订阅搜索面板，恢复上次关键词和媒体，仍核对订阅状态", async () =>
         {
             using var f = new MoviePilotFixture(); await f.ConnectAsync();

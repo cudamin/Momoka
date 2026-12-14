@@ -1,8 +1,3 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Danmaku;
 using Momoka.Emby;
 using Momoka.Infrastructure;
@@ -57,8 +52,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1280, 760, 360 })
             {
                 if (checkMotion) HomeMotion.ApplyPreference(width != 760);
-                ResizeProbeClient(width, 900);
-                await LayoutAsync(page);
+                await LayoutAtClientSizeAsync(page, width, 900);
                 Require(vm.CanArrangeQueue, "正在播放的离线句柄没有排队入口");
                 Call(page, "RebuildPictureMenu");
                 var menu = Get<MenuFlyout>(page, "PictureMenu");

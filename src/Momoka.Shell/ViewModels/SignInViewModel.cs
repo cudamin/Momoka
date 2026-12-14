@@ -106,9 +106,7 @@ public sealed partial class SignInViewModel : PageViewModel
 
     /// <summary>Which of the three faces is showing.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AddressVisibility))]
-    [NotifyPropertyChangedFor(nameof(CredentialVisibility))]
-    [NotifyPropertyChangedFor(nameof(FormTitle))]
+    [NotifyPropertyChangedFor(nameof(AddressVisibility), nameof(CredentialVisibility), nameof(FormTitle))]
     public partial SignInStep Step { get; set; }
 
     /// <summary>The line under the app's name. Says what is happening whenever something is.</summary>

@@ -648,8 +648,8 @@ public sealed partial class ShelfStrip : UserControl
 
         button.Visibility = Visibility.Visible;
         var board = new Storyboard();
-        Add(button, "Opacity", wasHidden ? 0 : fromOpacity, show ? 1 : 0);
-        Add(shift, "X", wasHidden ? hiddenX : fromX, show ? 0 : hiddenX);
+        board.AddDouble(button, "Opacity", wasHidden ? 0 : fromOpacity, show ? 1 : 0, 180);
+        board.AddDouble(shift, "X", wasHidden ? hiddenX : fromX, show ? 0 : hiddenX, 180);
         SetArrowAnimation(button, board);
         board.Completed += (_, _) =>
         {
@@ -658,20 +658,6 @@ public sealed partial class ShelfStrip : UserControl
             SetArrowAnimation(button, null);
         };
         board.Begin();
-
-        void Add(DependencyObject target, string path, double from, double to)
-        {
-            var animation = new DoubleAnimation
-            {
-                From = from,
-                To = to,
-                Duration = new Duration(TimeSpan.FromMilliseconds(180)),
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            Storyboard.SetTarget(animation, target);
-            Storyboard.SetTargetProperty(animation, path);
-            board.Children.Add(animation);
-        }
     }
 
     private Storyboard? ArrowAnimation(Button button) => ReferenceEquals(button, Prev) ? _prevAnimation : _nextAnimation;

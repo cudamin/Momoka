@@ -31,8 +31,7 @@ internal sealed partial class ShellNavigationProbe
 
     private async Task MusicVolumeAsync(bool fullPage)
     {
-        using var fixture = CreateFixture();
-        await fixture.SelectAsync();
+        using var fixture = await CreateFixture().SelectDefaultAsync();
         fixture.Settings.Playback.ReportProgressToServer = false;
         fixture.Settings.Audio.Volume = 50;
         var track = fixture.Session.Capture().Bind(new EmbyItem

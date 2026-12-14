@@ -1,12 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Net;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation;
-using Microsoft.UI.Xaml.Automation.Peers;
-using Microsoft.UI.Xaml.Automation.Provider;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using Momoka.Configuration;
 using Momoka.AniBt;
 using Momoka.Emby;
@@ -437,8 +430,7 @@ internal sealed partial class ShellNavigationProbe
                                 }
                                 finally
                                 {
-                                    (episodeFrame.Content as IShellContent)?.Release();
-                                    _root.Children.Remove(episodeFrame);
+                                    RemoveProbeFrame(episodeFrame);
                                 }
                                 await LayoutAsync(detail);
                             }
@@ -607,8 +599,7 @@ internal sealed partial class ShellNavigationProbe
                     foreach (var theme in UiThemes.All)
                     {
                         ThemeHost.Apply(theme);
-                        ResizeProbeClient(1100, 900);
-                        await LayoutAsync(settingsPage);
+                        await LayoutAtClientSizeAsync(settingsPage, 1100, 900);
                         await WaitForSettingsSettledAsync(settingsPage);
                         var settingsCards = Descendants(settingsPage).OfType<ItemsControl>()
                             .Where(control => control.Name == "SettingsRowsList" && control.ActualWidth > 0)
@@ -639,8 +630,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             foreach (var item in fallback) item.Brush.AlwaysUseFallback = item.Previous;
-            (frame.Content as IShellContent)?.Release();
-            _root.Children.Remove(frame); _root.Children.Remove(holder);
+            RemoveProbeFrame(frame); _root.Children.Remove(holder);
             HomeMotion.ApplyPreference(savedMotion); ThemeHost.Apply(savedTheme); _root.Background = savedBackground;
             _window.TopMost = windowTopMost;
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "acrylic-controls.txt"), reads);

@@ -1549,6 +1549,40 @@ internal static partial class SettingsTests
             Assert.Equal("Microsoft YaHei UI Semibold", empty.Playback.SubtitleFontFamily, "空值走兜底族名，兜底族名就是新默认");
         });
 
+        Test("迁移：字幕字体保留 v12 与 v19 起的同名选择，旧字体路径按原顺序解析", () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-subtitle-font").FullName;
+            try
+            {
+                var paths = new AppPaths(directory);
+                foreach (var (version, family, expected) in new[]
+                {
+                    (11, " .HEITI J ", FontFamilies.Default),
+                    (12, " .HEITI J ", ".HEITI J"),
+                    (18, " fzzhongdengxian-z07s ", FontFamilies.Default),
+                    (19, " fzzhongdengxian-z07s ", "fzzhongdengxian-z07s"),
+                    (18, "Noto Sans CJK SC", FontFamilies.Default),
+                    (19, "Noto Sans CJK SC", "Noto Sans CJK SC"),
+                    (18, "msyh.ttc", "Microsoft YaHei")
+                })
+                {
+                    File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
+                    {
+                        SchemaVersion = version,
+                        Playback = new { SubtitleFontFamily = family }
+                    }));
+                    var store = new SettingsStore(paths, Protector);
+                    // 严格读取主文件，避免前一组留下的新版备份或默认字体掩盖迁移失败。
+                    var settings = store.LoadStrict();
+                    Assert.Equal(expected, settings.Playback.SubtitleFontFamily, $"v{version} {family}");
+                    store.Save(settings);
+                    var restored = new SettingsStore(paths, Protector).LoadStrict();
+                    Assert.Equal(expected, restored.Playback.SubtitleFontFamily, $"保存重读 v{version} {family}");
+                }
+            }
+            finally { Directory.Delete(directory, recursive: true); }
+        });
+
         Test("迁移：v19 默认改微软雅黑 UI 半粗、方正带走；v20 字重退回加粗开关", () =>
         {
             // v18「不要放字体进去，默认就用雅黑」；v19「默认设雅黑UI半粗 + 删掉方正 ttf」（2026-09-22）。
@@ -2427,6 +2461,20 @@ internal static partial class SettingsTests
 
     private static void RegisterStore()
     {
+        Test("存储：首次保存不能把独占中的旧备份当作缺失，解锁后可重试", () =>
+        {
+            var (_, paths, _, store) = NewDirectoryRecovery();
+            var backup = RecoveryDocument("old", false);
+            File.WriteAllText(paths.SettingsBackupFile, backup);
+            using (File.Open(paths.SettingsBackupFile, FileMode.Open, FileAccess.Read, FileShare.None))
+                Assert.Throws<IOException>(() => store.Save(new AppSettings()));
+            Assert.False(File.Exists(paths.SettingsFile));
+            Assert.Equal(backup, File.ReadAllText(paths.SettingsBackupFile));
+            store.Save(new AppSettings());
+            Assert.True(File.Exists(paths.SettingsFile));
+            Assert.Equal(backup, File.ReadAllText(paths.SettingsBackupFile));
+        });
+
         Test("存储：保存后读回内容一致，并留下备份", () =>
         {
             var root = TempRoot();
@@ -2769,6 +2817,10 @@ internal static partial class SettingsTests
 
                 Assert.Equal("新内容", File.ReadAllText(target));
                 Assert.Equal(1, Directory.GetFiles(root).Length, "不该留下 .tmp 之类的残骸");
+                using (File.Open(target, FileMode.Open, FileAccess.Read, FileShare.None)) AtomicFile.TryDelete(target);
+                Assert.Equal("新内容", File.ReadAllText(target));
+                AtomicFile.TryDelete(target);
+                Assert.False(File.Exists(target));
             }
             finally
             {

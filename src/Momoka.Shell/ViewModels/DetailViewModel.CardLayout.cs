@@ -12,11 +12,7 @@ public sealed partial class DetailViewModel
     internal void RefreshCardLayout()
     {
         CardLayout = _settings is null ? DetailLayout.Plan(ItemType, null) : DetailLayout.For(Settings.Ui, ItemType);
-        OnPropertyChanged(nameof(CardLayout));
-        OnPropertyChanged(nameof(EpisodeVisibility));
-        OnPropertyChanged(nameof(InfoVisibility));
-        OnPropertyChanged(nameof(SeasonShelfVisibility));
-        OnPropertyChanged(nameof(CastVisibility));
-        OnPropertyChanged(nameof(SimilarVisibility));
+        AnnounceLayout(nameof(CardLayout), nameof(EpisodeVisibility), nameof(InfoVisibility),
+            nameof(SeasonShelfVisibility), nameof(CastVisibility), nameof(SimilarVisibility));
     }
 }
