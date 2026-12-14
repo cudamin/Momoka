@@ -21,6 +21,36 @@ internal static partial class SettingsTests
 
     public static void Register()
     {
+        Test("Windows HDR：旧版三种偏好原样载入，本机授权仅随本机设置保存、重启和撤销", () =>
+        {
+            var directory = Directory.CreateTempSubdirectory("momoka-hdr-settings").FullName;
+            try
+            {
+                var paths = new AppPaths(directory);
+                var store = new SettingsStore(paths, Protector);
+                Assert.Equal("tonemap", store.Load().Video.HdrMode);
+                foreach (var mode in new[] { "", "tonemap", "passthrough" })
+                {
+                    File.WriteAllText(paths.SettingsFile, JsonSerializer.Serialize(new
+                    {
+                        SchemaVersion = AppSettings.CurrentSchemaVersion - 1,
+                        Video = new { HdrMode = mode }
+                    }));
+                    var previous = new SettingsStore(paths, Protector).LoadStrict();
+                    Assert.Equal(mode, previous.Video.HdrMode);
+                    Assert.False(previous.Video.TemporaryWindowsHdr);
+                    previous.Video.TemporaryWindowsHdr = true;
+                    store.Save(previous);
+                    var restarted = new SettingsStore(paths, Protector).LoadStrict();
+                    Assert.True(restarted.Video.TemporaryWindowsHdr);
+                    Assert.Equal(mode, restarted.Video.HdrMode);
+                    restarted.Video.TemporaryWindowsHdr = false;
+                    store.Save(restarted);
+                    Assert.False(new SettingsStore(paths, Protector).LoadStrict().Video.TemporaryWindowsHdr);
+                }
+            }
+            finally { Directory.Delete(directory, recursive: true); }
+        });
         Test("AniBT 开关：旧配置默认显示、关闭持久化且不触发 MoviePilot 重连", () =>
         {
             var directory = Directory.CreateTempSubdirectory("momoka-anibt-settings").FullName;

@@ -232,6 +232,9 @@ internal sealed partial class ShellNavigationProbe
     {
         const string label = "主页媒体库位置";
         using var fixture = CreateFixture();
+        // The placement selector only applies when the banner is visible in a non-Store layout.
+        fixture.Settings.Ui.ShowHomeBanner = true;
+        fixture.Settings.Ui.CarouselLayout = Momoka.Emby.CarouselLayout.Full;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = new AppPaths(Path.Combine(_options.Paths.Root, "settings-library-placement"));
         paths.EnsureCreated();
@@ -1365,7 +1368,8 @@ internal sealed partial class ShellNavigationProbe
         }
     }
 
-    private async Task SettingsVideoAvailabilityAsync(int width, bool customConfigOnly = false, bool anime4KOnly = false, bool svpOnly = false)
+    private async Task SettingsVideoAvailabilityAsync(int width, bool customConfigOnly = false, bool anime4KOnly = false,
+        bool svpOnly = false, bool hdrOnly = false)
     {
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
@@ -1378,7 +1382,8 @@ internal sealed partial class ShellNavigationProbe
         {
             BeginSettingsFixtureVisit(page);
             ResizeInspect(width, 900);
-            if (svpOnly) await SettingsSvpAsync(page, fixture, width);
+            if (hdrOnly) await SettingsWindowsHdrAsync(page, fixture, width);
+            else if (svpOnly) await SettingsSvpAsync(page, fixture, width);
             else if (anime4KOnly) await SettingsAnime4KAsync(page, fixture, width);
             else if (customConfigOnly) await SettingsCustomConfigAsync(page, fixture, width);
             else await SettingsVideoDependenciesAsync(page, fixture, width);

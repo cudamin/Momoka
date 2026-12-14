@@ -194,7 +194,7 @@ public sealed partial class PlaybackService
         return StopAndWaitAsync(operations, active, handle, continuation);
     }
 
-    private static async Task StopAndWaitAsync(PlayOperation[] operations, PlayingAttempt? active, IPlaybackHandle? handle,
+    private async Task StopAndWaitAsync(PlayOperation[] operations, PlayingAttempt? active, IPlaybackHandle? handle,
         PlaybackContinuation? continuation)
     {
         // A parked handle can be reused before a delayed stop runs. Only its lease may release it,
@@ -206,6 +206,7 @@ public sealed partial class PlaybackService
         }
         await Task.WhenAll(operations.Select(operation => operation.Completed.Task)).ConfigureAwait(false);
         if (continuation is not null) await continuation.DisposeAsync().ConfigureAwait(false);
+        if (_hdrLease?.OwnerGeneration is not null && _active is null) await ReleaseIdleHdrAsync().ConfigureAwait(false);
     }
 
     private async Task<bool?> ReplacementFullscreenAsync(PlayOperation operation)
@@ -273,6 +274,7 @@ public sealed partial class PlaybackService
             {
                 if (handle is not null) ConsumeContinuation(handle, predecessorGeneration);
                 ThrowIfSuperseded(operation);
+                await AcceptHdrHandoffAsync(request).ConfigureAwait(false);
                 if (handle is not null)
                 {
                     await StopHandleAsync(handle).ConfigureAwait(false);
@@ -306,6 +308,7 @@ public sealed partial class PlaybackService
                 AudioDeviceInUse = null;
                 LastLaunch = new LaunchRecord(DateTimeOffset.Now, request.Title, null, null, null, request.PlayerOptions);
                 Subscribe(attempt);
+                StartHdr(attempt, operation.Lifetime.Token);
                 RaiseNowPlaying(ticket.Item, attempt.Generation);
                 var exit = await MonitorAsync(null, attempt, operation.Lifetime.Token).ConfigureAwait(false);
                 attempt.Ending = true;
@@ -316,6 +319,7 @@ public sealed partial class PlaybackService
                 if (attempt is not null)
                 {
                     attempt.Ending = true;
+                    await EndHdrAsync().ConfigureAwait(false);
                     try { attempt.Unsubscribe?.Invoke(); }
                     catch (Exception error) { Log.Warn(Category, "退订播放事件失败", error); }
                     if (ReferenceEquals(_active, attempt)) _active = null;
@@ -323,6 +327,7 @@ public sealed partial class PlaybackService
                 lock (_requestGate) operation.Established = false;
                 try
                 {
+                    if (attempt is null) await ReleaseHdrAsync().ConfigureAwait(false);
                     if (handle is not null && attempt is null) await StopHandleAsync(handle).ConfigureAwait(false);
                     if (handle is not null) await ReleaseAsync(handle).ConfigureAwait(false);
                     if (attempt is not null)
@@ -367,7 +372,9 @@ public sealed partial class PlaybackService
             .ConfigureAwait(false);
         var audioDevice = await ResolveAudioDeviceAsync(ticket.AudioOnly).WaitAsync(operation.Startup.Token).ConfigureAwait(false);
         ThrowIfSuperseded(operation);
-        var request = planner.Plan(ticket, connection, audioDevice) with { Fullscreen = fullscreen };
+        var display = await InitialHdrDisplayAsync(ticket, operation.Startup.Token).ConfigureAwait(false);
+        ThrowIfSuperseded(operation);
+        var request = planner.Plan(ticket, connection, audioDevice, display) with { Fullscreen = fullscreen };
         var backendKind = ticket.AudioOnly ? MpvBackendKind.BuiltInLibMpv : settings.Mpv.Backend;
         PlayingAttempt? old;
         IPlaybackHandle? live;
@@ -403,10 +410,12 @@ public sealed partial class PlaybackService
         var ownsPredecessor = ReferenceEquals(_current, live) && Generation == predecessorGeneration;
         IPlaybackHandle? handle = ownsPredecessor ? _current : null;
         PlayingAttempt? attempt = null;
+        var autoNext = false;
         try
         {
             if (ownsPredecessor) ConsumeContinuation(handle, predecessorGeneration);
             ThrowIfSuperseded(operation);
+            await AcceptHdrHandoffAsync(request).ConfigureAwait(false);
             // A parked incompatible predecessor is stopped only while owning the player gate,
             // so a delayed bare Stop cannot land in the next file on this same native handle.
             if (handle is not null && (!ReferenceEquals(handle, takeover)
@@ -466,6 +475,7 @@ public sealed partial class PlaybackService
                     catch (Exception) { Log.Warn(Category, "观看记录同步初始化失败，继续播放"); }
                 }
                 Subscribe(attempt);
+                StartHdr(attempt, operation.Lifetime.Token);
                 if (attempt.Handle is IPlayerControl trackControl && attempt.Handle.HasControlChannel)
                 {
                     var status = trackControl.Status;
@@ -499,6 +509,9 @@ public sealed partial class PlaybackService
                 ended = true;
                 attempt.Ending = true;
                 var result = await FinishAsync(scope, attempt, exit, ticket).ConfigureAwait(false);
+                autoNext = exit.Reason == PlaybackEndReason.EndOfFile && !operation.Lifetime.IsCancellationRequested
+                    && (ticket.PendingQueue?.ShouldContinue(settings.Playback.AutoPlayNextEpisode) == true
+                        || ticket.RetainForAutomaticContinuation && settings.Playback.AutoPlayNextEpisode);
                 return result with { Continuation = RetainAfterEndOfFile(scope, ticket, operation, attempt, result, backendKind) };
             }
             catch (Exception error)
@@ -523,6 +536,7 @@ public sealed partial class PlaybackService
             if (attempt is not null)
             {
                 attempt.Ending = true;
+                await EndHdrAsync(autoNext || handle?.WasHandedOver == true).ConfigureAwait(false);
                 try { attempt.Unsubscribe?.Invoke(); }
                 catch (Exception error) { Log.Warn(Category, "退订播放事件失败", error); }
                 if (attempt.Scrobbling is { } scrobbling)
@@ -539,6 +553,7 @@ public sealed partial class PlaybackService
             }
             try
             {
+                if (attempt is null && ownsPredecessor) await ReleaseHdrAsync().ConfigureAwait(false);
                 if (handle is not null && !retain)
                 {
                     if (attempt is null) await StopHandleAsync(handle).ConfigureAwait(false);

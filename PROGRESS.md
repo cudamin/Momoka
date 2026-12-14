@@ -1,4 +1,4 @@
-## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 274）
+## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 275）
 
 - 在 `5626/Momoka` 的 `codex/ui-motion-navigation` 分支续做，第二轮基线 `82688ae`。`d8cae09` 整合主树 `2a4a176`，保留滚动器延迟挂接、换模板退订与同帧分页合并，旧滚动器的排队事件不再触发新页面翻页。下文早期阶段的数据按原轮次保留。
 - Shell x64 Release 重编 0 警告、0 错误；页面契约 501/501、主测试键盘焦点组 5/5；`dotnet format whitespace --verify-no-changes` 退出 0（工作区加载有警告），此前 `check-diff.ps1` 与 `check-scripts.ps1 -Path tools/probe-gate.ps1` 通过，最新补丁 `git diff --check` 通过。
@@ -42,14 +42,32 @@
 - **Y3 同程序复跑。** `-Tag Y3` 只重跑 `micro-motion`、`motion`、`performance`。`verifyY3` 分别为 6/6、6/6、13/13，未改基线或限时。补位 43 个样本有 5 个中间位置，首末相差 40 像素。已核对补位中帧、搜索恢复和 Y2 季页截图。视频和音乐均采到原生中间帧，关闭请求已执行，关闭后与历史前进的前三次取图均未全部稳定，保留原方案。回执和失败原件见 `artifacts/probes/ui2-verifyY{2,3}-<分区>/`。六个分区的 84 项按分区首测或复跑分别通过，未在一次运行中全部通过。
 - **Y3 性能。** 七次切库最慢首卡 1400.41 ms，最大间隔 1260.18 ms，同次 GC 暂停 947.80 ms。详情滚动 300 帧 p50、p95、最大分别为 14.48、30.56、225.69 ms，超过 100 ms 的有 1 次。2000 集长季在 1280、760 DIP 首次物化 13、12 张。飞牛匹配框两次打开 82.11、46.05 ms，关闭分别取消，拒绝迟到结果，重开显示新候选，模拟写入 0，无真实网络或播放。
 
-## 2026-12-13 侧栏切库与海报动画优化（批次 274，分支体验）
+- **衔接主树。** `720250e` 完成精简批次整合和 Y 轮复验。主树 `15fbcb9` 已用第 274 批记录 Windows HDR，侧栏切库顺延至第 275 批。两份记录保留主树原文。匿名探针注册只新增设置与播放三项，未启用真实播放或系统 HDR 切换。
+- **Z1 整合复验。** 相对各自的主树基点逐行对比，本轮源代码、测试和开发说明共 55 个文件的增删内容一致。`dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore -t:Rebuild` 0 警告、0 错误，程序集 SHA-256 为 `604B276972DA7EB0D222D8D358E6059E9B7646D2FCB095B72D19C93137A5394F`。`run-local.ps1 verifyZ1` 13 组 1670 次通过，0 失败、0 跳过，逐组与 Y1 比较只有计时不同。51 个 C# 文件按 Y1 命令检查格式，退出 0，有工作区加载警告。
+- **Z1 主屏。** 播放器视图模型新增事件订阅，待播队列和封面性能用例均会创建它。用 `quiet-desktop.ps1 -Tag Z1 -ExpectedHash <Z1 摘要> -Sections micro-motion,performance` 在本树重建件上按前述严格方式补跑，分别 6/6、13/13。其余四区沿用 Y 轮记录，未在 Z1 重跑。已看待播补位中帧、海报墙和 Plex 窄窗截图。四家匿名后端在第 1500 项附近均保留 −17 DIP，截图期间漂移为 0，空库回填滚动后均从 30 条增加到 60 条。Plex 深返回夹具提供空目录，截图显示筛选目录错误，不能用于证明筛选加载成功。
+- **Z1 慢帧。** 七次选择首卡最慢 1041.04 ms，最大帧间隔 944.78 ms，同次 GC 暂停 739.55 ms。详情 300 帧的 p50、p95、最大为 11.78、19.48、2089.37 ms，两次超过 100 ms，长暂停仍在。2000 集长季宽窄首批物化 15 和 14 张，飞牛匹配两次打开 81.12 和 35.24 ms，取消与迟到结果检查通过。见主树 `artifacts/ui-motion-round2/probes/ui2-verifyZ1-performance/runtime-evidence/`，原始对照、构建与测试日志在同一归档的 `ui-perf/round2/`。本轮仅本地合并，不发布、不推送。
+
+## 2026-12-13 侧栏切库与海报动画优化（批次 275，分支体验）
 
 - 工作树 `5626/Momoka`，分支 `codex/ui-motion-navigation`，基线 `cd58f26`。`208ab2f` 在全部首帧已放行时省去逐张封面的视觉树查找。`3f1355c` 让普通海报少建 8 个隐藏图像，静止时省去空动画，原缩放、时长和缓动保持不变。`eeca233` 跳过已停在原点的强制排版，滚动后按最新位置翻页，远跳保留同一集合并避免新旧两批卡同时占位。`9e93fb8` 增加首帧、首卡及淡入期间间隔的实窗采样。未合并、未推送。
 - 真实数据只读复测使用同机 x64 Release、1422×800 窗口、侧栏条目宽 248。基线只加入同口径采样。用 `--navigation-timing --screen=-2` 从侧栏交替选择电影库与电视剧库各 5 次。两版各 10 次中有 8 次命中快照。命中时的中位数分别为首帧 35.36 → 33.92 ms、首卡进入布局 132.34 → 115.35 ms、首帧后 180 ms 内开始的最长 UI 渲染间隔 83.96 → 58.18 ms。两库首次进入的首卡分别为 654.78 → 678.40 ms、221.09 → 244.31 ms，均未加快。所有 10 次合计的首卡中位数为 134.88 → 127.82 ms。测量不代表图片全部到达或显示器帧率，未达到 100 倍。没有起播或向服务器提交修改，已用侧栏按钮恢复折叠并核对保存值。
 - 本树 `artifacts/ui-perf/` 保存 `real-sampled-before-frames.json`、`real-final-frames.json` 和 `metrics.py`。另用固定 1280×800、30 张匿名无网络图片卡、禁用页面缓存的侧栏入口跑 7 次，后 6 次首卡中位数 704.61 → 555.55 ms，见 `fixed-before.json`、`fixed-final.json`。后者有一次首卡达 3429 ms，保留全部样本。
 - `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 0 警告 0 错误。`artifacts/ui-perf/regress.ps1 final` 与 `Momoka.Tests --group DevelopmentStructureTests` 实跑定位 13、页面 497、首帧 36、图片 46、动效 153、搜索 59、库页头 23、架构 7、深返回 30、主测试相关组 97、结构 5，逐组全过，见 `final-*.log`。格式检查退出 0（加载工作区时有提示），脚本 72 个通过。
 - `tools/probe-gate.ps1` 指向本树直接构建件，分别运行 `-Section performance` 和 `-Section motion`，主屏 13/13 和 5/5，见 `artifacts/probes/opt5-performance/` 与 `artifacts/probes/opt5-motion/`。前次深返回出现排版循环、反向翻页及侧栏等待超时，保留 `opt3-performance`、`opt4-performance`。修复后四种匿名后端在第 1500 项保留 −17 DIP，宽窄返回、上下翻页、空库再加载 30 → 60 均通过。已核对占位、海报墙、宽窄返回与关联动画截图，见 `artifacts/ui-perf/contact-opt5.png`。悬停中断、键盘焦点进出及普通卡换拼图和横幅均已实窗检查。
-- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 274](docs/待交付批次.md#274-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 275](docs/待交付批次.md#275-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+
+## 2026-12-15 Windows HDR 适配（批次 274）
+
+工作树 `.agents/worktrees/dsh-d8ac86ef-8d49`，分支 `dsh-d8ac86ef-8d49`，基点 `868674b`。`ec793ac` 补齐主页测试的音乐控件释放边界，`e2ee0a1` 增加固定素材和内核对照，`f928382` 实现按轨道与屏幕选择输出、回读和恢复，`fd9d172` 接入设置与授权，`c87cd4c` 增加集成和独占实窗只读检查，`333a51a` 接入播放菜单、提示和控件流程。来源分支至 `1cb5f99` 的 10 个提交已合入本地 master，未推送、未发布。原批次 272 与高刷弹幕重号，合并时改为 274。来源工作树仍由当前会话使用，保留分支与本地验收证据，待清理。完整范围见[任务书](docs/Windows-HDR适配任务书.md)和[批次台账](docs/待交付批次.md)。以下路径均相对来源工作树。`artifacts/hdr/验收记录.md` 逐项列出 A01–A12 的输入、结果、命令、证据与缺项。
+
+- **复现和回归。** `artifacts/hdr/red.log` 中，集成模式模拟系统已开时，旧规划实际返回 `auto`，用例期望 `pq`。`dotnet build Momoka.sln -c Release --no-restore -m:3 -nr:false` 0 警告、0 错误。以 `--group` 运行 HDR、播放、视频、换片、设置、快捷键、音乐、音频和取样等 23 组，975/975，见 `artifacts/hdr/related13.log`。四家匿名应答各选四个版本，结合开关两态核对 32 份起播计划，另经播放服务模拟 PQ、HLG 和两种误标共 16 次。临时授权、撤销、手动覆盖、迟到回执、解码失败、恢复和跨屏均使用模拟系统写入。没有连接真实服务器。
+- **随包内核。** `py -B tools/test-hdr-output.py --with-baseline` 对比旧 Core 与本树版本，固定 10 位 PQ 素材的自动和优先 HDR 从 Gamma 2.2 / BT.709 变为 PQ / BT.2020。HLG 转 PQ、关闭时回退和强制提示对照也通过，详见 `artifacts/hdr-kernel/comparison.json`。无窗口 D3D11 合成使用模拟显示信息，交换链记录只证明内核配置。`py -B -m unittest discover -s tests -p test_hdr_output.py -v` 通过 8 项。
+- **真实窗口。** Windows 10.0.26300，AMD Radeon(TM) Graphics 31.0.21923.11000。实屏 1 支持 HDR，Windows HDR 关闭，10 位。集成 `--probe-composition` 使用暗场 PQ 通过两轮起停、缩放、全屏和暂停恢复，首轮三档均回读 SDR，写入 0 次，见 `artifacts/hdr/composition-30524.txt`。亮场取样干扰、窗口位移与局部缩放误判的失败记录保留在验收记录中。`--probe-standalone-playback` 配合 `--probe-standalone-playback-next` 播放仓库红、青 SDR 片段，D3D11 和 Vulkan 分别核对 `d3d11` 和 `winvk`，均为 SDR，零写入，同窗换片与重启通过，见 `artifacts/hdr/standalone-34648.txt`。未验证实机开启 HDR、真实临时切换、显示器信号及外部 mpv。
+- **设置与播放操作。** `settings-applicability-fixture` 42/42，`video-sync-review-fixture` 10/10，设置生命周期 66/66、设置探针契约 47/47、主页探针 30/30、架构 10/10，见 `artifacts/hdr/check13-*.log`。共用确认弹窗的匿名删除专项 50/50，补帧专项 45/45。`9ec9325` 修正设置窗口取样和旧模板断言。`tools/probe-gate.ps1 -Section settings,playback -Exe <本树程序> -CopyScreenshots` 在主屏得到 41/42，播放 12 项全过，设置搜索截图被浏览器遮挡。用 `-Section settings` 单独复验 30/30，见 `artifacts/probes/20261214-212010-settings-playback/`、`artifacts/probes/20261214-212908-settings/`。已按程序集、回执哈希与检查名称核对。再次单跑播放时桌面占用，未启动。宽窄窗、中英文授权、取消、撤销、工具重试和播放菜单回退与恢复均有实窗记录，系统与内核故障使用模拟值。未更新基线。
+
+**12 月 15 日补验。** `97cd0a2` 后修复实机发现的屏幕信息丢失。主屏 1 支持 HDR，Windows 已保存开启偏好，但活动模式和 DXGI 均为 SDR。设置与播放信息现在显示「已选择开启，当前未生效」，保留 10 位读数，不接管系统开关。新版 Release 23 组 978/978，详见 `artifacts/hdr/supplement/related-final.log`。主屏设置与播放控件单次联合 42/42，见 `artifacts/probes/20261215-004011-settings-playback/summary.json`，使用模拟屏幕和内存后端。真实主屏集成 PQ、HLG 和独占 D3D11、Vulkan 均回读 SDR，系统写入 0 次。HLG 全流程通过，PQ 前两次在三档回读后因窗口位移中止弹幕运动采样。详见来源树 `artifacts/hdr/验收记录.md` 的 12 月 15 日补验。未验证实际 HDR 信号和切换恢复，批次仍开放。
+
+**12 月 15 日实窗复测。** `61c11e8` 在主屏完成集成 PQ 两轮自动断言，三档均为 SDR，系统写入 0 次。此前中止的弹幕运动片段完整推进 2 秒并清理，未测逐帧流畅度。见 `artifacts/hdr/supplement/pq-10888.txt`。真实独占窗口在 D3D11、Vulkan 下分别从主屏移至副屏再返回，回退原因随屏切换，10/10，见 `artifacts/hdr/traverse/move1.log`。独占自定义配置实播保留 Gamma 2.2 / BT.709，未接管系统，见 `artifacts/hdr/traverse/custom1.log`。外部 mpv 仅验证规划。两屏实际均为 SDR，未验证已生效的 HDR 信号、热拔插及真实系统切换恢复。
 
 ## 2026-12-15 重复实现精简（批次 273，原 267 与弹幕匹配重号）
 

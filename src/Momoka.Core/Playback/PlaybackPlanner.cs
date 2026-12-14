@@ -58,7 +58,8 @@ public sealed class PlaybackPlanner(
     /// 原样发（外部 mpv 后端与旧调用）；非 null —— 含空串 —— 覆盖设置里的值。设备已不在线时传空串，
     /// 即跟随系统默认：设置页承诺的回退（2026-09-30），内核自己不做。
     /// </param>
-    public PlaybackRequest Plan(PlaybackTicket ticket, EmbyConnection connection, string? audioDevice = null)
+    public PlaybackRequest Plan(PlaybackTicket ticket, EmbyConnection connection, string? audioDevice = null,
+        HdrDisplay? display = null)
     {
         if (ticket.AudioOnly) return PlanAudio(ticket, connection, audioDevice);
         var item = ticket.Item;
@@ -99,6 +100,9 @@ public sealed class PlaybackPlanner(
         var title = item.ToPlaybackHeadline();
         // 飞牛适配器已将服务端条目时长补进源；剩余的 item 时长可能只是另一默认版本的展示值。
         var runTimeTicks = source.RunTimeTicks ?? (connection.IsFnNas ? 0 : item.RunTimeTicks ?? 0);
+        var profile = DescribeSource(source);
+        var hdr = CaptureHdr();
+        var range = profile is null ? VideoRange.Pending : profile.Value.IsHdr ? VideoRange.Hdr : VideoRange.Sdr;
 
         var request = new PlaybackRequest
         {
@@ -128,8 +132,10 @@ public sealed class PlaybackPlanner(
             ShaderDecision = decision,
             ShaderReason = decision.Reason,
             ShaderOptionCount = chainOptions.Count,
-            PlayerOptions = BuildPlayerOptions(DescribeSource(source), decision, chainOptions, ticket.DisplayRefreshHz,
-                NetworkBuffer.For(settings.Buffer, connection.ApiBase), audioDevice),
+            Hdr = hdr,
+            PlayerOptions = BuildPlayerOptions(profile, decision, chainOptions, ticket.DisplayRefreshHz,
+                NetworkBuffer.For(settings.Buffer, connection.ApiBase), audioDevice,
+                hdr is null ? null : HdrOutput.Decide(hdr, range, display ?? new())),
             RunTimeTicks = runTimeTicks,
             ItemId = item.Id,
             IsDonghua = donghua,
@@ -149,15 +155,18 @@ public sealed class PlaybackPlanner(
     public PlaybackRequest PlanLocal(LocalPlaybackTicket ticket, string? audioDevice = null)
     {
         ArgumentNullException.ThrowIfNull(ticket);
+        var hdr = CaptureHdr();
         var options = new List<KeyValuePair<string, string>>(48);
         options.AddRange(MpvBaseline.Build(
             MpvBaseline.ScreenshotOptions.From(settings.Mpv),
             shaderCacheDirectory, ScreenshotDirectory, fontsDirectory));
         options.AddRange(MpvOutputOptions.Build(
             settings.Video, settings.Audio, settings.Playback, null, false, ticket.DisplayRefreshHz, audioDevice,
-            MpvSvp.IsEnabled(settings.Mpv), settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || settings.Video.Renderer != "gpu"));
+            MpvSvp.IsEnabled(settings.Mpv), settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || settings.Video.Renderer != "gpu",
+            hdrOutput: hdr is null ? null : HdrOutput.Decide(hdr, VideoRange.Pending, new())));
         return new PlaybackRequest
         {
+            Hdr = hdr,
             MediaUrl = new Uri(ticket.Path, UriKind.Absolute),
             Title = ticket.Title,
             PlayerOptions = options,
@@ -166,6 +175,10 @@ public sealed class PlaybackPlanner(
             MediaSourceId = "local"
         };
     }
+
+    private HdrPreferences? CaptureHdr() => settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv
+        && !(MpvCustomConfig.IsAvailable(settings.Mpv) && settings.Mpv.CustomConfigEnabled)
+        ? HdrPreferences.Capture(settings.Video) : null;
 
     private PlaybackRequest PlanAudio(PlaybackTicket ticket, EmbyConnection connection, string? audioDevice)
     {
@@ -231,7 +244,8 @@ public sealed class PlaybackPlanner(
         IReadOnlyList<KeyValuePair<string, string>> chainOptions,
         double displayRefreshHz,
         NetworkBuffer buffer,
-        string? audioDevice = null)
+        string? audioDevice,
+        HdrOutput? hdrOutput)
     {
         var options = new List<KeyValuePair<string, string>>(48);
         // 截图画质那组从设置解析（夹取与格式归一在 MpvBaseline.ScreenshotOptions.From）：起播这一路与
@@ -242,7 +256,7 @@ public sealed class PlaybackPlanner(
         options.AddRange(MpvOutputOptions.Build(
             settings.Video, settings.Audio, settings.Playback, source, decision.Animated, displayRefreshHz, audioDevice,
             MpvSvp.IsEnabled(settings.Mpv), settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || settings.Video.Renderer != "gpu",
-            buffer));
+            buffer, hdrOutput));
         options.AddRange(chainOptions);
 
         // 「设置里开着的东西这次没生效」 has to be visible somewhere other than the settings page, which is not open

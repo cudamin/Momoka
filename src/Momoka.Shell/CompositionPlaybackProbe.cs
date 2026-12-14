@@ -101,6 +101,7 @@ internal static partial class CompositionPlaybackProbe
                     handle.GetPositionAsync, () => playbackExit.IsCompleted, token);
                 Write($"通过：首个有效播放位置已就绪 {initialPosition:F3}");
                 await AdvanceAsync("起播", 2);
+                if (round == 1) await HdrPlaybackProbe.CheckAsync(handle, window.Handle, integrated: true, token, Write);
                 if (round == 1) await CheckDanmakuAsync(handle, window, options.Paths.LogDirectory, token, Write);
 
                 foreach (var size in new[] { (Width: 800, Height: 500), (Width: 1120, Height: 700) })
@@ -391,7 +392,7 @@ internal static partial class CompositionPlaybackProbe
         //    六条彩条必须铺满整条横线 —— 这一拍同时充当读法与窗位的合法性检查。
         target.PinProbePlacement(0, 0, fullWidth, fullHeight, 1);
         await Task.Delay(150, token);
-        Law("① 基准（缓冲＝客户区，视觉＝客户区，Scale=1）");
+        Law("① 基准（缓冲＝客户区，视觉＝客户区，Scale=1）", fullFrame: true);
 
         // ② 关键一拍：把缓冲缩到一半、**摆放一点都不改**。若彩条仍旧铺满整条横线，说明合成器把
         //    半尺寸的交换链拉伸进了视觉矩形（那生产代码在拖动期就是对的，问题在别处）；若彩条只占
@@ -446,16 +447,19 @@ internal static partial class CompositionPlaybackProbe
         target.ReleaseProbePlacement();
         await playback.SetPropertyAsync("d3d11-composition-size", $"{client.Width}x{client.Height}", token);
         await Task.Delay(900, token);
-        Law("⑥ 还原（放掉钉子，缓冲换回客户区）");
+        Law("⑥ 还原（放掉钉子，缓冲换回客户区）", fullFrame: true);
 
-        void Law(string stage)
+        void Law(string stage, bool fullFrame = false)
         {
             target.RefreshPresentation();
             var placed = target.PlacedRect;
+            var frame = CapturePixels(window, validateEdges: false);
+            ProbeCaptureGuard.RequireIslandSize(client.Width, client.Height, frame.Width, frame.Height);
+            ProbeCaptureGuard.RequireScalingSample(frame.Bytes, frame.Width, frame.Height, window.EraseColorRef, fullFrame);
             write($"  {stage}：摆放 {placed.Left:0},{placed.Top:0} {placed.Width:0}×{placed.Height:0}"
                 + $"，钉住={target.IsProbePinned}，缓冲={target.AttachedContentSize}"
-                + $"｜横(x=8,25,42,50,58,75,92%) {Line(window, [0.08, 0.25, 0.42, 0.50, 0.58, 0.75, 0.92], 0.4, true)}"
-                + $"｜竖(y=10,25,40,55,70,85%) {Line(window, [0.10, 0.25, 0.40, 0.55, 0.70, 0.85], 0.25, false)}");
+                + $"｜横(x=8,25,42,50,58,75,92%) {Line(frame, [0.08, 0.25, 0.42, 0.50, 0.58, 0.75, 0.92], 0.4, true)}"
+                + $"｜竖(y=10,25,40,55,70,85%) {Line(frame, [0.10, 0.25, 0.40, 0.55, 0.70, 0.85], 0.25, false)}");
         }
     }
 
@@ -469,9 +473,11 @@ internal static partial class CompositionPlaybackProbe
     /// </para>
     /// <para><paramref name="horizontal"/> 为真时 <paramref name="at"/> 是 y，否则是 x。</para>
     /// </summary>
-    internal static string Line(HostWindow window, double[] positions, double at, bool horizontal)
+    internal static string Line(HostWindow window, double[] positions, double at, bool horizontal) =>
+        Line(CapturePixels(window), positions, at, horizontal);
+
+    private static string Line(ScreenPixels frame, double[] positions, double at, bool horizontal)
     {
-        var frame = CapturePixels(window);
         return new string(positions.Select(position =>
             horizontal ? frame.At(position, at) : frame.At(at, position)).ToArray());
     }

@@ -14,6 +14,8 @@
     <Compile Include="..\..\src\Momoka.Core\Mpv\MpvListValue.cs" Link="Production\MpvListValue.cs" />
     <Compile Include="..\Momoka.Tests\VideoOutputTests.cs" Link="Regression\VideoOutputTests.cs" />
     <Compile Include="..\Momoka.Tests\InlineSwitchTests.cs" Link="Regression\InlineSwitchTests.cs" />
+    <Compile Include="..\Momoka.Tests\HdrSourceTests.cs" Link="Regression\HdrSourceTests.cs" />
+    <Compile Include="..\Momoka.Tests\StubTransport.cs" Link="Regression\StubTransport.cs" />
     <Compile Include="..\..\src\Momoka.Shell\ViewModels\SettingsViewModel.FrameInterpolation.cs" Link="Production\SettingsViewModel.FrameInterpolation.cs" />
   </ItemGroup>
   <!-- Use exact current section/choice/number/factory sources with an inert UI/persistence boundary.

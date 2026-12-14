@@ -250,6 +250,18 @@ public partial class App : Application
                 () => _shell.PlayerRoot.VideoSurface;
             shell.AttachWindow(_window);
 
+            // The integrated SpriteVisual fills the host client area. Standalone owns a different HWND.
+            var hdr = new WindowsHdrDisplay();
+            var host = _window.Handle;
+            services.GetRequiredService<PlaybackService>().AttachHdr((native, previous) =>
+            {
+                var window = native ?? host;
+                if (window == IntPtr.Zero || native == host || Interop.Native.GetAncestor(window, Interop.Native.GaRoot) != window
+                    || Interop.Native.GetWindowThreadProcessId(window, out var pid) == 0 || pid != Environment.ProcessId)
+                    return new();
+                return hdr.FromWindow(window, previous);
+            }, hdr);
+
             // The system media card is real-window state: anonymous probes returned above, and the
             // trailer/preview MediaPlayers keep CommandManager disabled so they cannot publish one.
             try

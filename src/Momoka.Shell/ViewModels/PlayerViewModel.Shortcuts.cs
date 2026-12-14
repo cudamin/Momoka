@@ -196,7 +196,8 @@ public sealed partial class PlayerViewModel
             run();
             return true;
         }
-        if (AdditionalShortcuts.Plan(action) is not { } plan) return false;
+        if (AdditionalShortcuts.Plan(action, _playback.ManagesHdr, _playback.HdrInfo?.Source == VideoRange.Sdr) is not { } plan)
+            return false;
         // 在按键这一刻捕获身份；RunMenuNodeAsync 的队列会在每一条命令前复核，防止复位落到下一集。
         _ = RunMenuNodeAsync(plan);
         return true;
