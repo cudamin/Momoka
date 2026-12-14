@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `642f56a` 从 304470 降至 299682，净减 4788 行（1.57%），与减半目标 152235 行还差 147447 行。C# 从 281139 降至 276711，XAML 从 23331 降至 22971。测试目录另增 1663 行、删 216 行，源码与测试合计净减 3341 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 25，重复行从 1025 降至 404。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication` 和 `return-data/verified-duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `7af53b4` 从 304470 降至 299646，净减 4824 行（1.58%），与减半目标 152235 行还差 147411 行。C# 从 281139 降至 276675，XAML 从 23331 降至 22971。测试目录另增 1755 行、删 216 行，源码与测试合计净减 3285 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 25，重复行从 1025 降至 404。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication`、`return-data/verified-duplication` 和 `layout-notices/duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -82,6 +82,9 @@
 
 - `642f56a` 共用两条首页返回检查的媒体库绑定、货架配置与六部影片和图片的匿名应答，保留各自登录、封面和返回断言。源码净减 14 行，测试增加 46 行。首次测试构建报 CS4007，调整为读完字节后比较。首次整合报 VSTHRD114，改为显式返回标准应答。`dotnet build Momoka.sln -c Release -nr:false -m:4` 零警告、零错误，实际使用的三份 Core 哈希一致。空白格式检查退出 0，有工作区加载警告。`home-library-cover-fixture` 原版 26/26，新增用实际假传输验证编号和图片隔离、图片优先、重复释放后读取、标准回退与非匿名目标拒绝，改后 27/27。`home-performance-fixture` 两版各 66/66。改后加架构 10 和 ProbeFinalizationTests 138，共 241/241，无参主测 5858/5858。见 `artifacts/trim/return-data/` 下的 `checks.ps1`、`verified-solution.txt`、`after-main.txt` 和各专项报告。
 - 两次启动前因他树占用超时。用 `git archive 88afbbb` 建立独立副本，核对 2429 个输入文件与 Git 对象一致。首次改前检查台在调用目标之前出现「打格子记录筛选与空态」失败，原因未明，保留 `before-return-e9b02ca2`，不计入首页检查。`py -3 -B artifacts/trim/return-data/inspect_home.py before return`、`after` 和 `before cover` 三次命令通过主屏检查台各启动独立进程，四份有效报告各只有目标一项，退出码均为 0。分别见 `before-return-0667b1f9`、`after-return-cece3383`、`after-cover-adf88f51`、`before-cover-3a1464be`。两版普通返回在 1100、760 宽各 55 帧货架稳定，叠轮播默认和九宫格各返回三轮，三张封面和原卡保留，第三轮重入和迟到释放通过。每轮返回前后图片请求数不增。两组行为回执改前改后逐字节一致。已看 16 张图，轮播背景、箭头和部分底色有差异。未加载媒体、未连真实网络，未验高对比度或整套 `playback`、`shell` 分区。
+
+- `211422a` 共用 MoviePilot 字幕搜索七处状态通知及两处结果重置，生产代码净减 14 行。新增测试初跑 315/316，模拟 HTTP 500 后服务离线，补上匿名连通性检查。离线重试不发请求，恢复后重查原词，选片、返回、清空和离页按序更新标题、列表和计数，整个流程四次读取。ResourceBrowserTests 改前改后均 316/316，改后追加选片标题断言。`py -3 -B artifacts/trim/subtitle-search/jump.py before` 和 `after` 各在主屏独立调用 `InspectMoviePilotSearchJump`，确认选站跳页沿用站点 2 并显示资源和字幕结果。各一项，均正常退出，未截图。见 `artifacts/trim/subtitle-search/` 下的 `before.log`、`before-reconnect.txt`、`after-ResourceBrowserTests.txt`、`before-jump-3d687efe`、`after-jump-e91f1fd6`。
+- `7af53b4` 共用详情预告和剧集的通知清单，卡片和商店高度沿用同步通知。生产代码净减 22 行。六个文件展开后逐字一致。`detail-action-readiness-fixture` 传本树 Shell DLL 和树根，改前改后均 114/114，覆盖首载、读预告、商店嵌套高度通知和同值不重发。`dotnet build Momoka.sln -c Release --no-restore -nr:false -m:4` 零警告、零错误，五份 Core 哈希相同。最终详情 114、架构 10、页面契约 500、资源浏览 316，共 940/940，无参主测 5858/5858。两次提交合计新增 92 行测试。两轮空白格式检查退出 0，均有工作区加载警告。见 `artifacts/trim/layout-notices/` 下的 `equivalence.json`、`before.txt`、`after.txt`、`after-main.txt` 及各专项报告。未验证详情实窗、整套 MoviePilot 分区、真实服务器或播放。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
