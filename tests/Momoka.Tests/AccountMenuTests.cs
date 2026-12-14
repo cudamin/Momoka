@@ -8,6 +8,36 @@ internal static class AccountMenuTests
 
     public static void Register()
     {
+        TestHarness.Test("账号与侧栏：服务器名占剩余宽度，聚合开关与三张预览各有独立列", () =>
+        {
+            var shell = Shell();
+            var text = Named(shell, "AccountText");
+            Assert.Equal("Auto,*", Columns(text.Parent!));
+            Assert.Equal("Auto,Auto,*,Auto", Columns(text));
+            var server = Named(shell, "AccountServer");
+            Assert.True(server.Parent == text);
+            Assert.Equal("2", server.Attribute("Grid.Column")?.Value);
+            Assert.Equal("CharacterEllipsis", server.Attribute("TextTrimming")?.Value);
+            Assert.Equal("*,Auto", Columns(Named(shell, "AggregateModeRow")));
+            Assert.Equal("1", Named(shell, "AggregateModeItem").Attribute("Grid.Column")?.Value);
+            Assert.Equal("*,Auto", Columns(Named(shell, "LibraryPreviewMore").Parent!));
+            Assert.Equal("Auto,Auto,Auto", Columns(Named(shell, "LibraryPreviewCovers")));
+        });
+
+        TestHarness.Test("登录：用户和发现的服务器模板保留图标宽度及长名称截断", () =>
+        {
+            var signIn = XDocument.Parse(Source("Views/SignInPage.xaml"));
+            foreach (var (type, labels) in new[] { ("emby:EmbyUser", 1), ("emby:EmbyDiscoveredServer", 2) })
+            {
+                var grid = signIn.Descendants().Single(template => template.Attribute(Xaml + "DataType")?.Value == type).Elements().Single();
+                Assert.Equal("Auto,*", Columns(grid));
+                var content = grid.Elements().Single(child => child.Attribute("Grid.Column")?.Value == "1");
+                var names = content.DescendantsAndSelf().Where(child => child.Name.LocalName == "TextBlock").ToList();
+                Assert.Equal(labels, names.Count);
+                Assert.True(names.All(label => label.Attribute("TextTrimming")?.Value == "CharacterEllipsis"));
+            }
+        });
+
         TestHarness.Test("账号菜单：聚合开关与下线入口可稳定定位", () =>
         {
             var menu = Shell().Descendants().Single(element => element.Attribute(Xaml + "Name")?.Value == "AccountMenu");
@@ -81,6 +111,10 @@ internal static class AccountMenuTests
             Assert.Contains("CaptionRoom() + 16", Source("Views/ShellPage.Sidebar.cs"));
         });
     }
+
+    private static string Columns(XElement grid) => grid.Attribute("ColumnDefinitions")?.Value
+        ?? string.Join(",", grid.Element(grid.Name.Namespace + "Grid.ColumnDefinitions")!.Elements()
+            .Select(column => column.Attribute("Width")!.Value));
 
     private static XElement Named(XDocument document, string name) => document.Descendants().Single(element =>
         element.Attribute(Xaml + "Name")?.Value == name);

@@ -333,11 +333,7 @@
                      里面那几格 `*` 因此退化成 `Auto`，服务器名长了只能被按钮裁掉、截不出省略号。
                      这里第二列是 `*`，文字那一格拿到的是按钮真正的宽度，超了会截字。列间距写 0 ——
                      字形在侧边栏那一档才露面，格与格之间那道 8 会白占一段，把它挤得偏左。 -->
-                <Grid ColumnSpacing="0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="0" ColumnDefinitions="Auto,*">
 
                     <!-- 侧边栏模式那一档只留这一颗人像：栏里放不下名字和服务器名，而标题栏右上角那一格
                          只有 40 见方。字号取 EgTitleFontSize（20）—— 这一排的图标是 28 的放大框（实测墨高
@@ -355,13 +351,7 @@
                          都放不下），两行那一档随之退役 —— 现在唯一露字的地方是标题栏右上角，那里只有 48 像素高，
                          13 号那行自己就 17，两行本来就装不进。名字、中间那颗「·」、服务器名从左排到右，
                          服务器名占 `*`、长了截省略号。 -->
-                    <Grid x:Name="AccountText" Grid.Column="1" ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="AccountText" Grid.Column="1" ColumnSpacing="8" ColumnDefinitions="Auto,Auto,*,Auto">
 
                         <TextBlock
                             x:Name="AccountUser"
@@ -426,11 +416,8 @@
                         <TextBlock x:Name="AccountIdentityItem" AutomationProperties.AutomationId="AccountIdentityStatus"
                             Margin="6,3" Style="{StaticResource EgCaptionStyle}" FontSize="{StaticResource EgEyebrowFontSize}" TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="AccountOnlineItem" Margin="6,0" Style="{StaticResource EgCaptionStyle}" FontSize="{StaticResource EgEyebrowFontSize}" Visibility="Collapsed" />
-                        <Grid x:Name="AggregateModeRow" Margin="6,3" ColumnSpacing="8" Visibility="Collapsed">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid x:Name="AggregateModeRow" Margin="6,3" ColumnSpacing="8" Visibility="Collapsed"
+                            ColumnDefinitions="*,Auto">
                             <TextBlock x:Uid="ShellPage_Localization1" Text="聚合模式" Style="{StaticResource EgBodyStyle}" FontSize="{StaticResource EgCaptionFontSize}" VerticalAlignment="Center" />
                             <ToggleSwitch x:Uid="ShellPage_AggregateModeItem" x:Name="AggregateModeItem" Grid.Column="1" OnContent="开" OffContent="关"
                                 MinWidth="0" FontSize="{StaticResource EgCaptionFontSize}" AutomationProperties.Name="聚合模式" Toggled="OnAggregateModeToggled">
@@ -502,11 +489,8 @@
             x:Name="ContentHost"
             Background="{ThemeResource EgCanvasBrush}"
             Margin="0,48,0,0"
-            Visibility="Collapsed">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+            Visibility="Collapsed"
+            RowDefinitions="Auto,*">
 
             <!-- 左右 24，和 EgPageMargin 的左右 24 一样：面包屑和它底下那块场记板因此左对齐在同一
                  条竖线上。原来是 18，于是「媒体库 › 剧名」比页面标题往左出去 10 像素 —— 一整条别的
@@ -588,19 +572,11 @@
             Visibility="Collapsed"
             PointerEntered="OnLibraryPreviewPointerEntered"
             PointerExited="OnLibraryPreviewPointerExited">
-            <Grid RowSpacing="12">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid RowSpacing="12" RowDefinitions="Auto,Auto">
 
                 <!-- 库名与「查看更多」同一行：库名在左、按钮钉在右上角，库名按按钮实际占的宽度让位。
                      行高由按钮的 40 撑起来，库名因此在行内竖直居中；没有按钮时这一行就是原来那条标题。 -->
-                <Grid ColumnSpacing="12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
 
                     <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock
@@ -628,13 +604,8 @@
                 </Grid>
 
                 <Grid Grid.Row="1" MinHeight="120">
-                    <Grid x:Name="LibraryPreviewCovers" ColumnSpacing="10" HorizontalAlignment="Left">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                    </Grid>
+                    <Grid x:Name="LibraryPreviewCovers" ColumnSpacing="10" HorizontalAlignment="Left"
+                        ColumnDefinitions="Auto,Auto,Auto" />
                     <ProgressRing
                         x:Name="LibraryPreviewLoading"
                         Width="28"

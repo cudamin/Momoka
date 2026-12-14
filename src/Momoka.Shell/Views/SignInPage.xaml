@@ -63,11 +63,7 @@
                 <Setter Property="BorderBrush" Value="{ThemeResource SignInSubtleButtonBorderBrush}" />
             </Style>
             <DataTemplate x:Key="UserTemplate" x:DataType="emby:EmbyUser">
-                <Grid ColumnSpacing="12" Padding="0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="Auto,*">
 
                     <!-- DisplayName rather than an image: the avatar lives behind the very token this page
                          exists to obtain, so before signing in there are only initials to draw. -->
@@ -182,11 +178,7 @@
                                 Visibility="{x:Bind ViewModel.DiscoveredVisibility, Mode=OneWay}">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="emby:EmbyDiscoveredServer">
-                                        <Grid ColumnSpacing="12" Padding="0,4">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
+                                        <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="Auto,*">
                                             <FontIcon
                                                 FontSize="18"
                                                 Foreground="{ThemeResource EgAccentBrush}"
