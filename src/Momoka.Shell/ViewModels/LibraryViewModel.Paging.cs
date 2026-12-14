@@ -496,6 +496,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden
         };
 
+    private (string? Term, LibrarySearchCategory Category) _emptySearch;
+
     /// <summary>
     /// Reads one page of rows: the first, or the next.
     /// </summary>
@@ -560,7 +562,9 @@ public sealed partial class LibraryViewModel : PageViewModel
             _total = NotLoaded;
             _upcomingReadCount = 0;
             ResetCursor();
-            ShowEmptyNotice = false;
+            // 同词、同分类刷新时继续显示已确认的空态。即使请求跨帧，也不先隐藏再重播进场。
+            if (!_request.IsSearch || _emptySearch != (_request.SearchTerm, _request.SearchCategory))
+                ShowEmptyNotice = false;
             UpcomingDays.Clear();
             if (_request.IsSearch || IsSectionLibrary)
             {
@@ -621,6 +625,8 @@ public sealed partial class LibraryViewModel : PageViewModel
             EmptyNotice = result is null ? UiText.Translate("输入关键字开始搜索")
                 : _request.IsSearch ? UiText.Format("没有找到“{0}”的匹配结果", SearchText)
                 : IsUpcomingPage ? UiText.Translate("暂无即将播出的剧集，可稍后刷新查看") : UiText.Translate("这里没有内容");
+            _emptySearch = _request.SearchTerm is { Length: > 0 } && Cards.Count == 0
+                ? (_request.SearchTerm, _request.SearchCategory) : default;
             ShowEmptyNotice = Cards.Count == 0;
             EndLoad(token);
             PageArrived?.Invoke();
@@ -629,6 +635,7 @@ public sealed partial class LibraryViewModel : PageViewModel
         catch (Exception error)
         {
             if (!QueryCurrent(queryToken) || !IsCurrent(token)) return;
+            if (_request.IsSearch) ShowEmptyNotice = false;
             SetPageFailed(true);
             Log.Warn(Category, $"读取「{Heading}」失败", error);
             Report($"读取「{Heading}」失败，请刷新重试", error);

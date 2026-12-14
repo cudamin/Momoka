@@ -59,6 +59,8 @@ public sealed partial class LibraryViewModel : PageViewModel
     private int WindowEnd => _windowStart + Cards.Count;
     private List<FavoriteBoundary> FavoriteRows { get; } = [];
     private string? EmptyNotice { get; set; }
+    private (string? Term, LibrarySearchCategory Category) _emptySearch;
+    internal bool EmptyVisible => ShowEmptyNotice;
     private bool ShowEmptyNotice { get; set; }
     private string Heading => _request?.Title ?? "测试";
     private string SearchText => "";

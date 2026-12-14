@@ -148,6 +148,24 @@ internal static class UpcomingPaginationTests
             Assert.Equal(0, resets);
         });
 
+        Test("预告页刷新不沿用搜索的同词空态保留逻辑", () =>
+            SingleThreadPump.Run(async () =>
+            {
+                using var env = new MemoryEnvironment();
+                using var vm = new LibraryViewModel(env.Images);
+                vm.SwitchSource(env.Source("server-a", "account"));
+                vm.Read = (_, _) => Task.FromResult<ItemsResult?>(new() { Items = [], TotalRecordCount = 0 });
+                await vm.Load(true);
+                Assert.True(vm.EmptyVisible);
+                var gate = new TaskCompletionSource<ItemsResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                vm.Read = (_, _) => gate.Task;
+                var refresh = vm.Load(true);
+                Assert.False(vm.EmptyVisible);
+                gate.SetResult(new() { Items = [], TotalRecordCount = 0 });
+                await refresh;
+                Assert.True(vm.EmptyVisible);
+            }));
+
         Test("PERF-06 真LoadAsync：重复页项仍消耗原始offset，旧卡保留，source-qualified ID不混", () =>
             SingleThreadPump.Run(async () =>
             {
