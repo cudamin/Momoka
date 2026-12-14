@@ -1,3 +1,12 @@
+## 2026-12-14 弹幕面板分页与独占菜单（批次 269）
+
+工作树 `C:/Users/89400/Momoka/.agents/worktrees/dsh-71f69a31-2206`，分支 `dsh-71f69a31-2206`，基点 `da4b5e3`，未合入 master，未推送。[批次台账](docs/待交付批次.md) 保留整合验收项。以下日志位于 `artifacts/danmaku-ui/final-run/`。
+
+- `606721c` 将集成面板分为显示、匹配、屏蔽三页。五个常用滑块放在首屏，矮窗避开标题栏和底栏。合并来源可分库搜索，切换时保留各自的草稿和结果，清空选择。首播日期默认留空，只在本地筛选。`3d8b303` 把独占菜单常用设置提到首层，长状态可展开。`45397f9` 防止旧恢复请求在重选失败后删除有效匹配，见 `ownership.log`。`f270766` 校正返回、全屏和热力尺寸检查，要求独占采样窗在主屏置顶。
+- `dotnet build Momoka.sln -c Release --no-restore` 0 警告、0 错误。主测试相关组 594/594，弹幕夹具 114/114、加载与归属 353/353、面板 30/30、来源边界 66/66、发送探针 8/8、页面契约 503/503、架构 10/10。补充本批记录检查后，`dotnet run --project tests/Momoka.DanmakuSourceBoundaryTests -c Release --no-restore` 在缺记录时 66/67，补齐后 67/67，见 `source-doc-before.log` 和 `source-doc-final.log`。`py tools/test-uosc.py --output artifacts/uosc-menu/final2` 91/91，`py tools/test-danmaku.py --output artifacts/uosc-menu/danmaku-final2` 106/106。独占菜单图 `artifacts/uosc-menu/headless-1797219146305520800/danmaku-menu.png` 来自 libmpv 软件渲染，未测真实鼠标操作。
+- `tools/publish.ps1 -NoArchive -Shortcut -ShortcutName 弹幕面板` 校验 551 个文件，含 62 个批准载荷。回读桌面 `弹幕面板.lnk`，目标为本树 `artifacts/publish/win-x64/Momoka.exe`，工作目录为其所在目录。`tools/probe-gate.ps1 -Section playback -Exe <体验版> -CopyScreenshots` 主屏实窗 11/11，见 `artifacts/probes/20261214-133149-playback/`。在 `screens/logs/` 核对宽窗、360×500 矮窗、分库选集和屏蔽词。仅跑播放分区，另 241 项未执行。
+- 同一体验版用 `--probe-standalone-playback` 和 `--probe-standalone-playback-next` 播放仓库红、青两段固定哈希视频。前两次窗口位置变化使采样失效，原因未明，见 `published-standalone.txt` 和 `published-standalone-35572.txt`。核实主屏和桌面锁空闲后原样串行复测，四个阶段窗口和采样区一致，两秒弹幕显示与清除、同窗换片、关闭回收及重启均通过。见 `published-standalone-24164.txt`、同名 JSON 与 `published-standalone-24164-complete.json`。开发构建另见 `artifacts/probes/20261214-131139-playback/` 与 `standalone.txt`。未测呈现帧率、跨 DPI、读屏、外置 mpv、真实服务或真实发送。
+
 ## 2026-12-14 日常维护与候选验收（批次 263–268）
 
 主树 `master`，版本 0.4.4。交接后纳入已合并的 266、267 和本轮分页修复 268。代码提交到 `e127b08`，与 `bbc37bc` 加 `artifacts/maintenance/20261214-c/source.diff` 逐字节相符。下文维护目录均指 `artifacts/maintenance/20261214-c/`。质量检查期间从 `39b643a` 合入的 `bbc37bc` 只动匿名验证技能和文档，技能测试 8/8。候选运行验收未通过，保留原正式版与快捷方式，未升版、打包发行或修改基线。[台账](docs/待交付批次.md) 六项均保留。

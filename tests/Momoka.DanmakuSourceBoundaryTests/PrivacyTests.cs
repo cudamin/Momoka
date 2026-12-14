@@ -113,6 +113,16 @@ internal static class PrivacyTests
             ContainsAll(pitfalls, "cadence-pending", "成功交给用户、失败归还 Lua", "yes/no", "测试使用不同文本",
                 "真实 libass 字形边界通过不等于实屏验收");
         });
+        Test("弹幕面板记录区分集成实窗、独占换片复测和菜单软件渲染", () =>
+        {
+            foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
+            {
+                var section = RecordSection(File.ReadAllText(Path.Combine(Root(), path)), "弹幕面板分页与独占菜单");
+                ContainsAll(section, "f270766", "45397f9", "3d8b303", "606721c", "显示、匹配、屏蔽", "分库",
+                    "实窗", "20261214-133149-playback", "11/11", "窗口位置变化", "published-standalone-24164.txt",
+                    "同窗换片", "软件渲染", "真实鼠标");
+            }
+        });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {
             foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
@@ -142,12 +152,14 @@ internal static class PrivacyTests
         });
     }
 
-    private static string RepairSection(string text)
+    private static string RepairSection(string text) => RecordSection(text, "弹幕审查八项修复");
+
+    private static string RecordSection(string text, string title)
     {
         var lines = text.Split('\n');
         var start = Array.FindIndex(lines, line => line.StartsWith('#')
-            && line.Contains("弹幕审查八项修复", StringComparison.Ordinal));
-        Assert.True(start >= 0, "缺少弹幕修复记录");
+            && line.Contains(title, StringComparison.Ordinal));
+        Assert.True(start >= 0, "缺少记录：" + title);
         var end = Array.FindIndex(lines, start + 1, line => line.StartsWith('#'));
         return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
     }
