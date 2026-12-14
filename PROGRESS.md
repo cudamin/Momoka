@@ -1,3 +1,11 @@
+## 2026-12-14 高刷屏弹幕回退到片源帧率（批次 270，分支待合并）
+
+- **范围。** 工作树 `.agents/worktrees/dsh-168dead2-5935`，分支 `dsh-168dead2-5935`，基点 `4480574`，修复 `0970385`。未合并、未发布，原快捷方式不变。回执均在本树 `artifacts/danmaku-fps/`。按随包 mpv [D3D11 源码](https://github.com/mpv-player/mpv/blob/afd386480c27e8556e9fdef503a9ca82ab754d4f/video/out/d3d11/context.c) 的 `d3d11_swap_buffers` 核对 Present 间隔。调整仅在本次播放期间生效。
+- **先失败再修复。** `py -B tools/test-danmaku.py --output <新目录>` 依次复现 170 Hz 屏幕估算 110 Hz 时错误退回 25 fps、满速合成过载和分频后旧估算触发二次回退。`red`、`red-divisor` 和 `red-lag` 下的 `results.json` 分别有 1、3、1 项失败。最终 `lua-release` 113/113，加 `--startup-late` 后 `late-release` 1/1。`py -B tests/Momoka.DanmakuPerformanceTests/run-lua.py --root . --output <新目录>` 在 `perf-release` 通过，加 `--real-timers` 后 `timer-release` 弹幕 6/6、翻译 3/3。采集和呈现报告工具 `--self-test` 分别 21/21、30/30。
+- **实播。** 经授权在 170 Hz 主屏集成窗口从 1000 秒起播同一段 3840×2160、25 fps 视频，软件解码、1406×792 画面、1 倍速、未开 SVP。临时入口每约半秒读取 `GetLastPresentCount` 和 mpv 播放属性，24 秒后停止。`py -B artifacts/danmaku-fps/compare.py` 后接 `live-b.jsonl`、`live-auto-b.jsonl`、`live-auto-c.jsonl` 的完整路径，统计起播计时 3 秒后的连续样本。旧版 20.681 秒每秒提交 25.00 次，稳定段未新增丢帧。修复后两次 20.988 和 20.475 秒每秒提交 56.51 和 57.05 次，实速 1.0006 和 1.0022，视频新增丢帧 1 和 2，解码丢帧 0，采到的最大音画偏差分别 14.11 和 13.71 毫秒。两次全段维持显示同步。提交频率仅量交换链。基线有额外 Lua 命令计数，最终两次使用原样正式 Lua，弹幕来自实时服务，未固定数量。中间试验 `live-fixed-a`、`live-cap85`、`live-half`、`live-third`、`live-auto-a` 留作对照。临时 C# 入口和计数已清理。
+- **构建。** `dotnet build <项目> -c Release --no-restore` 编译本树 x64 Shell、Momoka.Tests，均 0 警告、0 错误。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- danmaku-fixture` 114/114。`tools/verify-mpv-payload.ps1 -PublishRoot <本树编译输出目录> -RepositoryRoot .` 核对 62 项通过。日志见 `build-final.log`、`build-tests-final.log`、`danmaku-final.log` 和 `payload.log`。
+- **未通过的实屏检查。** `measure.ps1` 用两段固定摘要匿名素材串行执行集成与独占探针，按运动回执运行 `screen-capture.py --receipt`。首次结果见 `integrated-release`、`standalone-release`。单独复测见 `integrated-solo`、`standalone-solo`，均可见白字滚动，未测到反向跳动。集成采集漏 6 帧，后续缩放仍报客户区露底。独占换片、关闭和重启通过，采集漏 29 帧，速度相对偏差 P95 为 89.2%，超过 35% 门槛。没有网页对照和真实片段的逐像素帧率结论。详见[待交付批次](docs/待交付批次.md)。
+
 ## 2026-12-14 媒体库十处原生轻动效（批次 269，已合入本地 master）
 
 - **来源与合并。** 来源树 `.agents/worktrees/dsh-75d61d42-995e`，分支 `dsh-75d61d42-995e` 基于 `da4b5e3`，产品提交 `78781bf`。分支至 `4e2e38d` 已合入本地 `master`，合并前主树为 `2a4a176`，合并提交 `8610f18`。未推送或重新发布。切回主树后核对提交、工作区和归档，已删除来源工作树、临时分支和「媒体库动效体验」快捷方式。原版 Momoka 快捷方式保持不变。
