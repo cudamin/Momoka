@@ -122,6 +122,7 @@ internal sealed partial class ShellNavigationProbe
                     bool Idle() => poster is not null ? PendingPlexState(poster.Card!) == 0
                         : !detail!.ViewModel.ToggleWatchedCommand.IsRunning && !detail.ViewModel.ToggleFavoriteCommand.IsRunning;
                     Require(!Value() && GlyphPulse.CurrentBoard(glyphs) is null, stem + " 初次绑定错误");
+                    Require(poster is null || glyphs.RenderTransform is not ScaleTransform, stem + " 未操作就创建了回弹缩放");
                     foreach (var outcome in new[] { "on", "off", "denied", "unchanged", "timeout", "no-motion", "interrupt" })
                     {
                         HomeMotion.ApplyPreference(outcome != "no-motion");
@@ -145,17 +146,17 @@ internal sealed partial class ShellNavigationProbe
                         if (outcome == "on") await SaveReturnFrameAsync(frame, $"confirmed-{surface}-{field}-pending.png");
                         var changed = outcome is "on" or "off" or "no-motion" or "interrupt";
                         var target = changed ? !before : before;
+                        var animated = changed && HomeMotion.AnimationsEnabled;
+                        pulses.HoldFirst = animated;
                         if (field == "Favorite") state.IsFavorite = target;
                         else state.Played = target;
                         if (outcome == "timeout") gate.SetCanceled(); // 原账号仍在线，HTTP 截止时间与身份撤销不同。
                         else gate.SetResult(outcome == "denied" ? new(HttpStatusCode.Forbidden) : Json(state));
-                        var animated = changed && HomeMotion.AnimationsEnabled;
                         if (animated)
                         {
-                            await UntilAsync(() => GlyphPulse.CurrentBoard(glyphs) is not null);
-                            pulses.Observe();
+                            await UntilAsync(() => pulses.Count > 0);
+                            pulses.HoldFirst = false;
                             var board = GlyphPulse.CurrentBoard(glyphs)!;
-                            board.Pause();
                             try
                             {
                                 board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(GlyphPulse.HalfMilliseconds));
@@ -314,10 +315,12 @@ internal sealed partial class ShellNavigationProbe
         }
 
         internal int Count { get { Observe(); return _boards.Count; } }
+        internal bool HoldFirst { get; set; }
         internal bool OtherPulsed { get; private set; }
         internal void Observe()
         {
-            if (GlyphPulse.CurrentBoard(_target) is { } board) _boards.Add(board);
+            if (GlyphPulse.CurrentBoard(_target) is { } board && _boards.Add(board) && HoldFirst && _boards.Count == 1)
+                board.Pause();
             if (_other is not null && GlyphPulse.CurrentBoard(_other) is not null) OtherPulsed = true;
         }
 

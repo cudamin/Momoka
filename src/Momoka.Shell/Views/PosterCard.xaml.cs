@@ -1449,7 +1449,12 @@ public sealed partial class PosterCard : UserControl
             if (visit != _cardVisit || !ReferenceEquals(Card, card) || !card.IsCurrent || card.IsSelecting
                 || Hover.Visibility != Visibility.Visible || XamlRoot is null) return;
             if (frame is not null && !ReferenceEquals(frame.Content, page)) return;
-            GlyphPulse.Play(action == CardAction.Watched ? WatchedGlyphs : FavoriteGlyphs);
+            // 大库滚动时不为每张海报预建两个缩放。只在确有回执时替换 WinUI 默认的单位矩阵。
+            if (!HomeMotion.AnimationsEnabled) return;
+            var glyphs = action == CardAction.Watched ? WatchedGlyphs : FavoriteGlyphs;
+            if (glyphs.RenderTransform is MatrixTransform { Matrix.IsIdentity: true })
+                glyphs.RenderTransform = new ScaleTransform();
+            GlyphPulse.Play(glyphs);
         };
     }
 

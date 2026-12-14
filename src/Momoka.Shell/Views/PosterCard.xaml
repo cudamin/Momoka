@@ -385,7 +385,6 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.WatchedLabel(Card.Watched), Mode=OneWay}"
                             Visibility="{x:Bind Card.UserStateVisibility, Mode=OneWay}">
                             <Grid x:Name="WatchedGlyphs">
-                                <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                 <FontIcon FontSize="20" Glyph="&#xE73E;" Visibility="{x:Bind Card.NotWatchedVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgAccentBrush}" Glyph="&#xEC61;" Visibility="{x:Bind Card.WatchedVisibility, Mode=OneWay}" />
                             </Grid>
@@ -398,7 +397,6 @@
                             ToolTipService.ToolTip="{x:Bind views:PosterCard.FavoriteLabel(Card.IsFavorite), Mode=OneWay}"
                             Visibility="{x:Bind Card.FavoriteActionVisibility, Mode=OneWay}">
                             <Grid x:Name="FavoriteGlyphs">
-                                <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                 <FontIcon FontSize="20" Glyph="&#xEB51;" Visibility="{x:Bind Card.NotFavoriteVisibility, Mode=OneWay}" />
                                 <FontIcon FontSize="20" Foreground="{ThemeResource EgDangerBrush}" Glyph="&#xEB52;" Visibility="{x:Bind Card.FavoriteVisibility, Mode=OneWay}" />
                             </Grid>
