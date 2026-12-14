@@ -76,7 +76,7 @@
             <Using Namespace="System.Text" />
             <Code Type="Fragment" Language="cs"><![CDATA[
                 var source = File.ReadAllText(Source).Replace("\r\n", "\n");
-                var start = "    private void PlaceMusicBar()";
+                var start = "    private void PlaceMusicBar(";
                 var end = "    internal void OpenMusicContainer(";
                 var first = source.IndexOf(start, StringComparison.Ordinal);
                 if (first < 0 || source.IndexOf(start, first + start.Length, StringComparison.Ordinal) >= 0)

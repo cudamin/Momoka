@@ -53,10 +53,12 @@ public sealed partial class ShellPage
         // 收起时恢复跟随主题（ElementTheme.Default）。播放栏同时收起，它的控制已在页面里。
         Chrome.RequestedTheme = ElementTheme.Dark;
         AccountCluster.RequestedTheme = ElementTheme.Dark;
+        var artworkPrepared = MusicPlayer.PrepareArtworkTransition(MusicBar, returning: false);
         // 页面是盖在内容上的整层，等它淡入盖满再收起下面（HideCoveredContent）：淡入途中先收，
         // 这一段透出来的是空窗，像闪了一下。
         MusicPlayer.Open(covered: HideCoveredContent);
         PlaceMusicBar();
+        if (artworkPrepared) MusicPlayer.StartArtworkTransition();
     }
 
     private void CloseMusicPage() => CloseMusicPageCore(focusBar: true);
@@ -64,6 +66,7 @@ public sealed partial class ShellPage
     private void CloseMusicPageCore(bool focusBar)
     {
         if (!_musicPageOpen) return;
+        var artworkPrepared = MusicPlayer.PrepareArtworkTransition(MusicBar, returning: true);
         _musicPageOpen = false;
         MusicPlayer.Close();
         Chrome.RequestedTheme = ElementTheme.Default;
@@ -77,7 +80,8 @@ public sealed partial class ShellPage
             else SignIn.Visibility = Visibility.Visible;
             SyncSidebar();
         }
-        PlaceMusicBar();
+        PlaceMusicBarCore(skipEntranceMotion: artworkPrepared);
+        if (artworkPrepared) MusicPlayer.StartArtworkTransition();
         if (focusBar && Music.Visible) MusicBar.FocusCover();
     }
 
@@ -94,7 +98,9 @@ public sealed partial class ShellPage
         SignIn.Visibility = Visibility.Collapsed;
     }
 
-    private void PlaceMusicBar()
+    private void PlaceMusicBar() => PlaceMusicBarCore(skipEntranceMotion: false);
+
+    private void PlaceMusicBarCore(bool skipEntranceMotion)
     {
         if (_music is null) return;
         // 整页播放时播放栏没有位置：页里的控制是同一份，栏再浮在下面就成了重复的一排。
@@ -117,7 +123,11 @@ public sealed partial class ShellPage
             MusicBar.Visibility = Visibility.Visible;
             MusicBar.IsHitTestVisible = true;
             PlaceMusicBarMargins(true);
-            if (changed) motion.Enter();
+            if (changed)
+            {
+                if (skipEntranceMotion) motion.Settle();
+                else motion.Enter();
+            }
             return;
         }
 

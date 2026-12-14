@@ -109,7 +109,7 @@ internal static class MusicTests
             Assert.Equal("360", (string?)Named("TrackInfo").Attribute("MaxWidth"));
             Assert.Equal("360", (string?)Named("SeekSlider").Attribute("MaxWidth"));
             Assert.Equal("Left", (string?)Named("SeekSlider").Attribute("HorizontalAlignment"));
-            foreach (var name in new[] { "PreviousButton", "PauseButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton" })
+            foreach (var name in new[] { "PreviousButton", "StopButton", "NextButton", "ShuffleButton", "RepeatButton", "FavoriteButton" })
                 Assert.Equal("PathIcon", Named(name).Elements().Single().Name.LocalName);
             var musicPage = XDocument.Load(Path.Combine(root, "src", "Momoka.Shell", "Views", "MusicLibraryPage.xaml"));
             Assert.False(musicPage.Descendants().Any(element => (string?)element.Attribute("Text") == "音乐库"), "音乐页不再重复一行眉标");
@@ -129,7 +129,17 @@ internal static class MusicTests
                 var button = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") == "VolumeButton");
                 Assert.True(button.Descendants().Any(element => element.Name.LocalName == "MusicVolumePanel"));
                 Assert.Equal("OnVolumeWheel", (string?)button.Attribute("PointerWheelChanged"));
-                Assert.True(button.Elements().Any(element => element.Name.LocalName == "PathIcon"));
+                var volumeGlyph = button.Elements().Single(element => element.Name.LocalName == "MorphingStateGlyph");
+                Assert.Equal("{x:Bind ViewModel.Muted, Mode=OneWay}", (string?)volumeGlyph.Attribute("IsAlternate"));
+                Assert.Equal(2, volumeGlyph.Elements().Count(element => element.Name.LocalName == "PathIcon"));
+                var play = view.Descendants().Single(element => (string?)element.Attribute(x + "Name") ==
+                    (file == "MusicPlayerBar.xaml" ? "PauseButton" : "PlayButton"));
+                var glyph = play.Descendants().Single(element => element.Name.LocalName == "MorphingStateGlyph");
+                Assert.Equal("True", (string?)glyph.Attribute("IsTransport"));
+                Assert.Equal("{x:Bind ViewModel.Paused, Mode=OneWay}", (string?)glyph.Attribute("IsAlternate"));
+                Assert.True(glyph.Elements().Where(element => element.Name.LocalName == "PathIcon")
+                    .Select(element => (string?)element.Attribute("Data"))
+                    .SequenceEqual(["{x:Bind Icons.PauseSymbol, Mode=OneTime}", "{x:Bind Icons.PlaySymbol, Mode=OneTime}"]));
             }
             var volume = XDocument.Load(Path.Combine(views, "MusicVolumePanel.xaml"));
             XElement Named(string name) => volume.Descendants().Single(element => (string?)element.Attribute(x + "Name") == name);

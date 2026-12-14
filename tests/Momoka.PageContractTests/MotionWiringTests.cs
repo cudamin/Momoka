@@ -250,7 +250,7 @@ internal static class MotionWiringTests
             foreach (var host in covered)
                 Assert.False(open.Contains(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
                     host + " 在播放页盖满之前就收起，淡入途中透出空窗");
-            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar()");
+            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar(");
             var guard = hide.IndexOf("if (!_musicPageOpen) return;", StringComparison.Ordinal);
             Assert.True(guard >= 0, "盖满时没有复查播放页是否还开着");
             foreach (var host in covered)
@@ -260,6 +260,34 @@ internal static class MotionWiringTests
             var enter = Between(page, "    internal void Open(Action? covered = null)", "    internal void Close()");
             Assert.Equal(2, Occurrences(enter, "_motion.Enter(landed: covered);"), "两条打开路径都要把盖住的时刻交给淡入落定");
             Assert.Contains("if (_motion is null) covered?.Invoke();", enter);
+        });
+        Test("音乐微动效：封面双向关联、切歌和收藏共用动画偏好，并提供匿名控件检查入口", () =>
+        {
+            var root = Root();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.Music.cs"));
+            Assert.Contains("PrepareArtworkTransition(MusicBar, returning: false)", shell);
+            Assert.Contains("PrepareArtworkTransition(MusicBar, returning: true)", shell);
+            Assert.Equal(2, Occurrences(shell, "MusicPlayer.StartArtworkTransition()"));
+            foreach (var name in new[] { "MusicPlayerBar", "MusicPlayerPage" })
+            {
+                var code = File.ReadAllText(Path.Combine(views, name + ".xaml.cs"));
+                Assert.Contains("GlyphPulse.Play(FavoriteIcon)", code);
+                Assert.Contains("HomeMotion.Reveal(TrackTitle", code);
+                Assert.Contains("_artworkCrossfade?.Dispose();", code);
+                Assert.Contains("ViewModel.PropertyChanged -= OnViewModelChanged;", code);
+                var xaml = XDocument.Load(Path.Combine(views, name + ".xaml"));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XElement Named(string id) => xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == id);
+                Assert.True(Named("FavoriteIcon").Descendants().Any(node => node.Name.LocalName == "ScaleTransform"));
+                Assert.True(Named("TrackTitle").Descendants().Any(node => node.Name.LocalName == "TranslateTransform"));
+            }
+            var music = File.ReadAllText(Path.Combine(root, "docs", "音乐媒体库.md"));
+            Assert.Contains("封面双向关联", music);
+            Assert.Contains("--probe-section micro-motion", music);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            foreach (var topic in new[] { "音乐切歌", "待播队列移除", "资源加入下载", "订阅墙搜索提交", "TransportGlyphShape" })
+                Assert.Contains(topic, guide);
         });
         Test("编辑订阅换页签：新露面的那一组字段淡入，初始化那一次与选回当前页签不播", () =>
         {
