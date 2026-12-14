@@ -52,6 +52,40 @@ internal static class Program
             Assert.False(ShellNavigationProbe.SettingsHomeCardsMatch(["轮播图", "主页版面", "主页版面"]));
             Assert.False(ShellNavigationProbe.SettingsHomeCardsMatch(["轮播图", "媒体库封面", "主页版面"]));
         });
+        Test("卡片外框保留一格，普通主题透明，高对比度实色，拒绝单边错位和半透明分隔线", () =>
+        {
+            foreach (var contrast in new[] { false, true })
+            {
+                var alpha = contrast ? byte.MaxValue : byte.MinValue;
+                Assert.True(ShellNavigationProbe.SettingsCardStrokeMatches(new Thickness(1), alpha, contrast));
+                Assert.False(ShellNavigationProbe.SettingsCardStrokeMatches(new Thickness(1), alpha, !contrast));
+                Assert.False(ShellNavigationProbe.SettingsCardStrokeMatches(new Thickness(1), 127, contrast));
+                Assert.False(ShellNavigationProbe.SettingsCardStrokeMatches(new Thickness(1, 1, 1, 0), alpha, contrast));
+                Assert.False(ShellNavigationProbe.SettingsCardStrokeMatches(new Thickness(0), alpha, contrast));
+            }
+        });
+        Test("设置视口贴右，滚动条仅留原生模板内边距，拒绝额外缩进、出界和零边距覆盖", () =>
+        {
+            Assert.True(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 1, 1));
+            Assert.True(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 0.8, 1));
+            Assert.True(ShellNavigationProbe.SettingsScrollEdgeMatches(0.4, 0.8, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(1, 1, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(-1, 1, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0.8, 1.6, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0.8, 0.8, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 2, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 0, 1));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 0, 0));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgeMatches(0, 2, 2));
+        });
+        Test("设置独立窗口允许单像素 DPI 舍入，拒绝空岛和更大错位", () =>
+        {
+            Assert.True(ShellNavigationProbe.SettingsWindowIslandMatches(1100, 900, 1100, 899));
+            Assert.True(ShellNavigationProbe.SettingsWindowIslandMatches(1100, 900, 1099, 900));
+            Assert.False(ShellNavigationProbe.SettingsWindowIslandMatches(1100, 900, 1098, 900));
+            Assert.False(ShellNavigationProbe.SettingsWindowIslandMatches(1100, 900, 1100, 898));
+            Assert.False(ShellNavigationProbe.SettingsWindowIslandMatches(0, 900, 0, 899));
+        });
         Test("主页真实媒体库封面卡常驻，总开关原地显隐预设并保留选值", () => WithPage((_, fixture, _) =>
         {
             var runtime = ShellRuntime.Current;
@@ -84,6 +118,8 @@ internal static class Program
         {
             var source = File.ReadAllText(Path.Combine(SettingsProbeInputs.SourceRoot, "src/Momoka.Shell/ShellNavigationProbe.SettingsSearch.cs"));
             Assert.Contains("Require(SettingsHomeCardsMatch(cardTitles)", source);
+            var inspect = File.ReadAllText(Path.Combine(SettingsProbeInputs.SourceRoot, "src/Momoka.Shell/ShellNavigationProbe.Inspect.cs"));
+            Assert.Contains("\"InspectSettingsSearchLayout\", \"设置搜索、无标题分隔线与滚动条避让\", SettingsSearchLayoutAsync, ShellProbeSections.Settings, 60", inspect);
             Assert.Contains("Title: \"媒体库封面\"", source);
             Assert.Contains("AutomationProperties.GetName(control) == \"覆盖媒体库封面\"", source);
             Assert.Contains("control.IsOn == fixture.Settings.Ui.HomeLibraryCoverOverride", source);
@@ -93,12 +129,15 @@ internal static class Program
         Test("输入主题夹具先启用实际轮播从属行，关闭后旧定位拒绝，恢复保留值", () => WithPage((_, fixture, _) =>
         {
             fixture.Settings.Settings.Ui.ShowHomeBanner = false;
+            fixture.Settings.Settings.Ui.CarouselLayout = CarouselLayout.Full;
+            const string position = "主页媒体库位置";
             var runtime = ShellRuntime.Current;
             var sections = runtime.List(fixture.Vm, "Sections");
             sections.Clear();
             foreach (var section in (IEnumerable)runtime.Invoke(fixture.Vm, "HomeSections")!) sections.Add(section);
             Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, "轮播图用什么媒体"));
             Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, "轮播图张数"));
+            Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, position));
 
             ShellNavigationProbe.PrepareSettingsInputFixture(fixture.Settings.Settings.Ui);
             sections.Clear();
@@ -107,10 +146,15 @@ internal static class Program
             Assert.Equal("只看剧集", runtime.Get<string>(choice, "Label"));
             Assert.Equal(7d, runtime.Get<double>(Row(fixture.Vm, "轮播图张数"), "Value"));
             var enabling = Row(fixture.Vm, "显示主页轮播大图");
+            var oldPosition = Row(fixture.Vm, position);
             runtime.Set(enabling, "IsOn", false);
+            Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, position));
             Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, "轮播图用什么媒体"));
             Assert.Throws<InvalidOperationException>(() => Row(fixture.Vm, "轮播图张数"));
             runtime.Set(Row(fixture.Vm, "显示主页轮播大图"), "IsOn", true);
+            var currentPosition = Row(fixture.Vm, position);
+            Assert.False(ReferenceEquals(oldPosition, currentPosition));
+            Assert.Equal(3, runtime.List(currentPosition, "Choices").Count);
             Assert.Equal(7d, runtime.Get<double>(Row(fixture.Vm, "轮播图张数"), "Value"));
             Assert.Equal(CarouselMediaType.Series, fixture.Settings.Settings.Ui.CarouselMedia);
             Assert.True(ReferenceEquals(sections, runtime.List(fixture.Vm, "Sections")));
@@ -126,6 +170,16 @@ internal static class Program
                 Assert.Contains("AutomationProperties.GetName(control) == \"" + label + "\"", inputs);
             Assert.Contains("await FocusAsync(numberInput, \"数字框\");", inputs);
             Assert.Contains("await AssertTextBorderAsync(numberInput, \"数字框\");", inputs);
+            Assert.Contains("page.OnSettingsPointerPressed(scroll)", inputs);
+            Assert.Contains("ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), scroll)", inputs);
+            Assert.Contains("var applied = ThemeHost.Current;", source);
+            Assert.Contains("windowRoot.Background = new SolidColorBrush(ThemeHost.ToColor(applied.Colors.Window));", source);
+            Assert.Contains("InputThemeControlsAsync(page, applied, width, CaptureSettingsAsync)", source);
+            var capture = source.IndexOf("async Task CaptureSettingsAsync(", StringComparison.Ordinal);
+            var owner = source.IndexOf("pid == Environment.ProcessId", capture, StringComparison.Ordinal);
+            var size = source.IndexOf("SettingsWindowIslandMatches(", capture, StringComparison.Ordinal);
+            var screen = source.IndexOf("SaveWindowScreenAsync(handle,", capture, StringComparison.Ordinal);
+            Assert.True(owner > capture && size > owner && screen > size);
         });
         Test("设置截图目标必须真正进入视口，顶端代图和隐藏目标均拒绝", () =>
         {

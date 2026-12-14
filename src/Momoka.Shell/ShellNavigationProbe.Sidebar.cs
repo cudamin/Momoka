@@ -121,8 +121,8 @@ internal sealed partial class ShellNavigationProbe
             Require(!page.ViewModel.Sections.SelectMany(section => section.Rows).Any(row => row.Label == "侧边栏模式"),
                 "界面设置仍保留独立侧栏开关");
             await ToggleAsync(true);
-            Require(host.Visibility == Visibility.Collapsed && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Visible,
-                "未登录时侧栏出现或设置入口丢失");
+            CheckSignInActions(signedIn: false);
+            await SaveProbeScreenAsync("sidebar-signin-empty-screen.png");
             await ToggleAsync(false);
             await fixture.SelectAsync();
             await EnterSidebarAsync(shell);
@@ -387,9 +387,31 @@ internal sealed partial class ShellNavigationProbe
             await ScrollProbeAsync(scroll, Math.Min(120, scroll.ScrollableHeight));
             Require(scroll.VerticalOffset > 0, $"侧栏没有滚动：offset={scroll.VerticalOffset:0.0}/{scroll.ScrollableHeight:0.0}");
             var offset = scroll.VerticalOffset;
-            await ToggleAsync(false);
-            await ToggleAsync(true);
-            await LayoutAsync(shell);
+            var steps = new List<string>();
+            void Step(string why)
+            {
+                var focus = FocusManager.GetFocusedElement(shell.XamlRoot) as FrameworkElement;
+                steps.Add($"{why}: off={scroll.VerticalOffset:0.#}, width={wall.ActualWidth:0.#}, cols={libraryPage.ViewModel.GridColumns}, height={scroll.ExtentHeight:0.#}, focus={focus?.GetType().Name}/{focus?.Name}");
+            }
+            void ViewChanged(ScrollView sender, object args) => Step("change");
+            void Bringing(ScrollView sender, ScrollingBringingIntoViewEventArgs e) => Step($"bring {e.TargetVerticalOffset}");
+            scroll.ViewChanged += ViewChanged;
+            scroll.BringingIntoView += Bringing;
+            try
+            {
+                Step("start");
+                await ToggleAsync(false);
+                Step("immersive");
+                await ToggleAsync(true);
+                await LayoutAsync(shell);
+                Step("store");
+            }
+            finally
+            {
+                scroll.ViewChanged -= ViewChanged;
+                scroll.BringingIntoView -= Bringing;
+                File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "sidebar-scroll.txt"), steps);
+            }
             Require(ReferenceEquals(libraryPage, frame.Content) && history == frame.BackStack.Count
                 && forward == frame.ForwardStack.Count && Math.Abs(offset - scroll.VerticalOffset) < 1,
                 $"开关侧栏丢失页面、返回记录或滚动位置：page={ReferenceEquals(libraryPage, frame.Content)} "
@@ -549,8 +571,24 @@ internal sealed partial class ShellNavigationProbe
                 && switched.Select(item => (string)item.Tag).ToHashSet(StringComparer.Ordinal)
                     .SetEquals(shell.LibraryViews.Select(HomeLayout.LibraryKey)), "第二个账号上线后没有保留所有来源的独立媒体库");
             Call(shell, "ShowSignIn", null, false, null);
-            Require(host.Visibility == Visibility.Collapsed && Get<Button>(shell, "SettingsButton").Visibility == Visibility.Visible,
-                "注销后侧栏或设置恢复入口错误");
+            await LayoutAsync(shell);
+            CheckSignInActions(signedIn: true);
+            await SaveProbeScreenAsync("sidebar-signin-return-screen.png");
+            var returnButton = Get<Button>(shell, "SignInReturnButton");
+            new ButtonAutomationPeer(returnButton).Invoke();
+            await UntilAsync(() => !shell.SignInVisible && shell.CurrentTag == "home" && shell.ActiveContentReady);
+            Require(returnButton.Visibility == Visibility.Collapsed && host.Visibility == Visibility.Visible
+                && shell.LibraryViews.Count == 8, "从登录卡返回没有恢复两个来源的侧栏");
+
+            void CheckSignInActions(bool signedIn)
+            {
+                Require(shell.SignInVisible && fixture.Session.IsSignedIn == signedIn && host.Visibility == Visibility.Collapsed,
+                    "登录卡没有显示、账号状态不符或侧栏没有收起");
+                foreach (var name in new[] { "HomeButton", "FavoritesButton", "SettingsButton", "SearchButton", "BackButton", "ForwardButton" })
+                    Require(Get<Button>(shell, name).Visibility == Visibility.Collapsed, "登录卡仍露出浏览入口：" + name);
+                Require(Get<Button>(shell, "SignInReturnButton").Visibility == (signedIn ? Visibility.Visible : Visibility.Collapsed),
+                    "只有已登录时才应显示专用返回键");
+            }
 
             async Task ToggleAsync(bool enabled)
             {

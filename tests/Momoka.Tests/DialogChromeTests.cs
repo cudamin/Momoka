@@ -372,6 +372,12 @@ internal static class DialogChromeTests
             Assert.Contains("ItemIdentify.Fields(", source);
             Assert.Contains("ProviderFields", source);
 
+            var probe = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "ShellNavigationProbe.JellyfinDialogs.cs"));
+            Assert.Contains("await RequireIdentifyFooterAsync(identify)", probe);
+            Assert.DoesNotContain("Get<Button>(identify, \"SecondaryButton\")", probe);
+            Assert.Contains("new ButtonAutomationPeer(supported ? poster : textChoice).Invoke()", probe);
+            Assert.Contains("await UntilAsync(() => applied == 1)", probe);
+
             // 底栏的字按段换（见 IdentifyDialog.ShowStage），所以它们在代码里翻译，英语界面靠这份字典；
             // 关闭键那一句走 resw。少一条，英文界面那一段就会冒出中文。
             var english = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "Localization", "ShellEnglish.json"));

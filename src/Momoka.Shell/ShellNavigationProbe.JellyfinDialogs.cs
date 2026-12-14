@@ -45,21 +45,20 @@ internal sealed partial class ShellNavigationProbe
                     try
                     {
                         await LayoutAsync(identify);
-                        // 2026-12-05 用户令：这张表里不再有「移除识别」（Jellyfin 本来也不支持重置），底栏只有搜索和关闭。
-                        Require(Get<Button>(identify, "SecondaryButton").Visibility != Visibility.Visible,
-                            "识别表底栏又出现了第二颗行动键");
+                        await RequireIdentifyFooterAsync(identify);
                         Get<TextBox>(identify, "NameBox").Text = item.Name;
                         await (Task)Call(identify, "SearchAsync")!;
                         await UntilAsync(() => identify.Candidates.Count == 1);
                         await LayoutAsync(identify);
                         var choices = Descendants(identify).OfType<Button>().ToArray();
-                        Require(choices.Single(button => AutomationProperties.GetAutomationId(button) == "IdentifyResult").Visibility == expected,
-                            "识别的无效海报区域未收起");
+                        var poster = choices.Single(button => AutomationProperties.GetAutomationId(button) == "IdentifyResult");
+                        Require(poster.Visibility == expected, "识别的无效海报区域未收起");
                         var textChoice = choices.Single(button => AutomationProperties.GetAutomationId(button) == "IdentifyTextResult");
                         Require(textChoice.Visibility == (supported ? Visibility.Collapsed : Visibility.Visible),
                             "无预览时没有保留可用的文字选择");
                         if (!supported) await SaveProbeScreenAsync($"jellyfin-identify-{width}.png", PopupContaining(identify));
-                        Call(identify, "OnPick", new Button { Tag = identify.Candidates[0] }, new RoutedEventArgs());
+                        new ButtonAutomationPeer(supported ? poster : textChoice).Invoke();
+                        await UntilAsync(() => Get<StackPanel>(identify, "ApplyArea").Visibility == Visibility.Visible);
                         await (Task)Call(identify, "ApplyAsync")!;
                         await UntilAsync(() => applied == 1);
                     }

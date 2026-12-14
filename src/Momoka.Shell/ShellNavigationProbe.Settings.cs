@@ -222,12 +222,19 @@ internal sealed partial class ShellNavigationProbe
     {
         const string label = "主页媒体库位置";
         using var fixture = CreateFixture();
+        // 通用夹具关闭了轮播。全宽轮播才有位置选择，商店版式固定在下方。
+        fixture.Settings.Ui.CarouselLayout = CarouselLayout.Full;
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var page = await LoadProbeSettingsAsync(fixture, moviePilot, CreateProbePaths("settings-library-placement"));
         using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
             await CheckSettingsLayoutAsync(page, "主页");
+            var banner = SettingsControl<ToggleSwitch>(page, "显示主页轮播大图");
+            Require(!banner.IsOn && !Descendants(page).OfType<ComboBox>().Any(control => AutomationProperties.GetName(control) == label),
+                "轮播关闭时仍显示位置选择");
+            banner.IsOn = true;
+            await CheckSettingsLayoutAsync(page);
 
             var row = page.ViewModel.Sections.Where(section => section.Category == "主页")
                 .SelectMany(section => section.Rows)
