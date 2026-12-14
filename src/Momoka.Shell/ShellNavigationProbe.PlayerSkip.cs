@@ -182,10 +182,17 @@ internal sealed partial class ShellNavigationProbe
             Require(!vm.SkipOffered, "取消后仍在同一区间又冒出提示");
 
             Arm(opening);
-            ((IWin32KeySink)page).Handle((int)VirtualKey.Escape, extended: false);
-            // 探针页面不在舞台上，窗口状态切换不会落地；这里验的是 Dispatch 发出的「退全屏」请求。
-            Require(vm.SkipOffered && Get<bool?>(page, "_fullscreenWanted") == false && handle.Commands.Count == 0,
-                "Esc 没有发出退全屏请求，或把跳过提示一起收掉了");
+            // 与窗口命令自检相同，匿名页面只在此次窗口切换期间上台，检查真实退全屏结果。
+            var wasOnStage = Get<bool>(page, "_onStage");
+            Field(page, "_onStage", true);
+            try
+            {
+                ((IWin32KeySink)page).Handle((int)VirtualKey.Escape, extended: false);
+                await UntilAsync(() => !_window.Fullscreen && !Get<bool>(page, "_changingWindow"));
+                Require(vm.SkipOffered && !handle.Commands.Any(command => command.StartsWith("seek|", StringComparison.Ordinal)),
+                    "Esc 退全屏时误执行跳过或收起提示");
+            }
+            finally { Field(page, "_onStage", wasOnStage); }
             ((IWin32KeySink)page).Handle((int)VirtualKey.Delete, extended: true);
             Require(!vm.SkipOffered, "Esc 退出全屏之后 Delete 关不掉提示");
             vm.ApplySkipOffer();

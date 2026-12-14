@@ -176,14 +176,15 @@ internal static class Program
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchHeadingVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SingleSourceVisibility);
             Momoka.Tests.Assert.Equal("", panel.SingleSourceText);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DandanHeadingVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomHeadingVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchTabsVisibility);
             Momoka.Tests.Assert.Equal("搜索弹弹play", panel.SearchLabel);
             Momoka.Tests.Assert.Equal("搜索danmu_api", panel.CustomSearchLabel);
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchButtonVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomSearchButtonVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomSearchButtonVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DandanSectionVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomSectionVisibility);
+            panel.StartCustomSearch();
+            Momoka.Tests.Assert.Equal(0, endpoint.Searches);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanResultsVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomResultsVisibility);
             panel.SelectMatchMode(byTmdb: true);
@@ -192,7 +193,7 @@ internal static class Program
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.TmdbVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.EpisodeVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomEpisodeVisibility);
-            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonDateVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SeasonVisibility);
             Momoka.Tests.Assert.Equal(Visibility.Visible, panel.DateVisibility);
             panel.SetTmdbFields("123456");
@@ -213,6 +214,12 @@ internal static class Program
             Momoka.Tests.Assert.Equal(DanmakuSource.DandanPlay, endpoint.LoadSource!.Value);
             Momoka.Tests.Assert.Equal(11L, endpoint.LoadedId!.Value);
 
+            panel.SwitchLibrary(custom: true);
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.CustomSectionVisibility);
+            Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SeasonDateVisibility);
+            panel.LoadFirst();
+            Momoka.Tests.Assert.Equal(1, endpoint.Loads);
             panel.StartCustomSearch();
             var custom = endpoint.Requests.Single();
             Momoka.Tests.Assert.Equal(DanmakuSource.DanmuApi, custom.Source);
@@ -240,8 +247,7 @@ internal static class Program
                 Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SearchHeadingVisibility);
                 Momoka.Tests.Assert.Equal(Visibility.Visible, panel.SingleSourceVisibility);
                 Momoka.Tests.Assert.Equal(label, panel.SingleSourceText);
-                Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.DandanHeadingVisibility);
-                Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.CustomHeadingVisibility);
+                Momoka.Tests.Assert.Equal(Visibility.Collapsed, panel.SearchTabsVisibility);
                 var official = source == DanmakuSource.DandanPlay;
                 Momoka.Tests.Assert.Equal(official ? "搜索弹弹play" : "搜索danmu_api", official ? panel.SearchLabel : panel.CustomSearchLabel);
                 Momoka.Tests.Assert.Equal(official ? Visibility.Visible : Visibility.Collapsed, panel.SearchButtonVisibility);
@@ -312,6 +318,8 @@ internal static class Program
                 Sources = [new("弹弹play", DanmakuSource.DandanPlay), new("danmu_api", DanmakuSource.DanmuApi)]
             });
             both.SeedForTest();
+            Momoka.Tests.Assert.Equal(Visibility.Collapsed, both.SeasonDateVisibility);
+            both.SwitchLibrary(custom: true);
             Momoka.Tests.Assert.Equal(Visibility.Visible, both.SeasonDateVisibility);
         });
         foreach (var valid in new[] { false, true })
@@ -544,6 +552,8 @@ internal sealed class QueueContext : SynchronizationContext, IDisposable
 internal enum Visibility { Visible, Collapsed }
 internal sealed class RoutedEventArgs : EventArgs;
 internal sealed class SelectionChangedEventArgs : EventArgs;
+internal sealed class SelectorBarSelectionChangedEventArgs : EventArgs;
+internal sealed class SelectorBar : Control;
 internal static class UiText
 {
     internal static string Translate(string text) => text;
@@ -593,6 +603,7 @@ internal sealed class PanelEndpoint
     internal int Cancellations { get; private set; }
     internal CancellationToken SearchToken { get; private set; }
     internal int Searches { get; private set; }
+    internal int Loads { get; private set; }
     internal List<(DanmakuSource Source, string? Title, string? Episode, int? Season, DanmakuAirDate? AirDate, DandanPlayTmdbId? Tmdb)> Requests { get; } = [];
     internal int? LastSeason => Requests.Count > 0 ? Requests[^1].Season : null;
     internal DanmakuAirDate? LastAirDate => Requests.Count > 0 ? Requests[^1].AirDate : null;
@@ -619,7 +630,7 @@ internal sealed class PanelEndpoint
     internal void CompleteBatch(params (DanmakuSource Source, DandanPlayEpisode Episode)[] rows) =>
         _pending.SetResult([.. rows.Select(row => new DanmakuSourceSearch(row.Source, new([row.Episode], false)))]);
     internal Task LoadDanmakuAsync(DandanPlayEpisode episode, DanmakuSource source)
-    { LoadSource = source; LoadedId = episode.EpisodeId; return Task.CompletedTask; }
+    { Loads++; LoadSource = source; LoadedId = episode.EpisodeId; return Task.CompletedTask; }
     internal void FailSearch(Exception error) => _pending.SetException(error);
     internal void CancelDanmakuSearch() => Cancellations++;
 }
@@ -657,7 +668,8 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     private readonly Button AutoFillDateButton = new() { Content = "自动填充" };
     private readonly TextBlock DateHint = new() { Visibility = Visibility.Collapsed };
     private readonly Grid SeasonDateRow = new(), TmdbRow = new();
-    private readonly Control SessionMessage = new(), SearchHeadingRow = new(),
+    private readonly SelectorBar SearchTabs = new();
+    private readonly Control SessionMessage = new(), SearchHeadingRow = new(), SingleLibrary = new(), Matching = new(),
         DandanSearchSection = new(), CustomSearchSection = new();
     private readonly TextBlock SingleSourceLabel = new() { Text = "", Visibility = Visibility.Collapsed },
         DandanSectionLabel = new() { Text = "弹弹play" }, CustomSectionLabel = new() { Text = "danmu_api" };
@@ -669,8 +681,12 @@ internal sealed partial class Panel(PanelEndpoint endpoint)
     internal Visibility SearchHeadingVisibility => SearchHeadingRow.Visibility;
     internal Visibility SingleSourceVisibility => SingleSourceLabel.Visibility;
     internal string SingleSourceText => SingleSourceLabel.Text;
-    internal Visibility DandanHeadingVisibility => DandanSectionLabel.Visibility;
-    internal Visibility CustomHeadingVisibility => CustomSectionLabel.Visibility;
+    internal Visibility SearchTabsVisibility => SearchTabs.Visibility;
+    internal void SwitchLibrary(bool custom)
+    {
+        SearchTabs.SelectedItem = custom ? CustomSectionLabel : DandanSectionLabel;
+        OnSearchTabChanged(SearchTabs, new());
+    }
     internal Visibility DandanSectionVisibility => DandanSearchSection.Visibility;
     internal Visibility CustomSectionVisibility => CustomSearchSection.Visibility;
     internal Visibility DandanResultsVisibility => Results.Visibility;

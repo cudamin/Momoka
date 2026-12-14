@@ -16,6 +16,7 @@ internal static class DanmakuHeatRenderingTests
             DanmakuHeatProbeEvidence.RequireWidth(760, 761.5, 1137.75, 1.5);
             foreach (var bad in new[]
             {
+                (760d, 1200d, 1200d, 1d), // 主屏 100% 缩放，缩窄后仍读到上一个窗口尺寸。
                 (760d, 1200d, 1800d, 1.5), // 页与客户区互相一致，但仍是旧宽窗。
                 (760d, 760d, 1800d, 1.5),
                 (760d, 762d, 1140d, 1.5),

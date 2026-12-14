@@ -74,6 +74,28 @@ internal static class DanmakuPersistenceTests
             Assert.Null(new DanmakuMatchStore(storePath).Find(DanmakuMatchKey.For(item)));
         }));
 
+        Test("手动重选失败后，迟到的旧匹配恢复不能删除上一次成功记录", () => Run(async (fixture, storePath) =>
+        {
+            var item = Movie();
+            using var model = NewModel(fixture, storePath);
+            var store = new DanmakuMatchStore(storePath);
+            store.Save(new(DanmakuMatchKey.For(item), DanmakuSource.DandanPlay, "dandanplay",
+                new(77, "旧匹配", "正片"), DateTimeOffset.UtcNow));
+            var release = new TaskCompletionSource();
+            model.ClearHook = () => release.Task;
+            model.SwitchForFixture(item);
+            Assert.Contains("旧匹配", model.DanmakuStatus);
+            model.ClearHook = null;
+            fixture.Transport.FailPathContains = "/comment/999";
+            await model.LoadDanmakuAsync(new(999, "重选", "失效")).WaitAsync(Deadline);
+            Assert.False(model.Fetched);
+            var message = model.DanmakuStatus;
+            release.SetResult();
+            await Task.Yield();
+            Assert.Equal(77, store.Find(DanmakuMatchKey.For(item))?.Episode.EpisodeId);
+            Assert.Equal(message, model.DanmakuStatus);
+        }));
+
         Test("Q-017 手动重选失败不覆盖上一次可用匹配", () => Run(async (fixture, storePath) =>
         {
             var item = Movie();

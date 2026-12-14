@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
@@ -69,7 +70,8 @@ internal static class StandalonePlaybackProbe
             settings.Video.GpuApi = "d3d11";
             settings.Playback.ReportProgressToServer = false;
             settings.Playback.ResumeFromSavedPosition = false;
-            settings.Playback.PinWindowTopmost = false;
+            // 独占实屏采样持续数秒。只置顶本轮匿名视频窗，仍逐点检查遮挡，不改用户设置。
+            settings.Playback.PinWindowTopmost = true;
             var playerOptions = MpvBaseline.Build(
                     MpvBaseline.ScreenshotOptions.From(settings.Mpv),
                     screenshotDirectory: options.Paths.ScreenshotDirectory)
@@ -96,6 +98,7 @@ internal static class StandalonePlaybackProbe
             ownedWindows.Add(window);
             Write($"原生窗口识别：{DescribeWindow(window)}");
             await RequirePlaybackAdvanceAsync(handle, token);
+            RequireSampleWindow(window);
             await RequireRenderedColorAsync(window, "首次起播", red: true, token);
             if (!Native.GetClientRect(window, out var motionClient))
                 throw new InvalidOperationException("独占弹幕运动探针无法读取视频客户区");
@@ -116,6 +119,7 @@ internal static class StandalonePlaybackProbe
             Require(handle.VideoWindowUiReady, "同窗换片后 uosc 仍就绪");
             Require(IsVisibleOwnedWindow(window), "同窗换片保留原播放器窗口");
             await RequirePlaybackAdvanceAsync(handle, token);
+            RequireSampleWindow(window);
             await RequireRenderedColorAsync(window, "同窗换片", red: false, token);
             await CloseWindowAsync(handle, window, token);
             await handle.DisposeAsync();
@@ -139,6 +143,7 @@ internal static class StandalonePlaybackProbe
             ownedWindows.Add(restartedWindow);
             Write($"重启原生窗口识别：{DescribeWindow(restartedWindow)}");
             await RequirePlaybackAdvanceAsync(handle, token);
+            RequireSampleWindow(restartedWindow);
             await RequireRenderedColorAsync(restartedWindow, "销毁后再次起播", red: true, token);
             await CloseWindowAsync(handle, restartedWindow, token);
             await handle.DisposeAsync();
@@ -227,6 +232,17 @@ internal static class StandalonePlaybackProbe
             }
             Log.Info("独占播放本地探针", message);
         }
+        void RequireSampleWindow(IntPtr window)
+        {
+            const uint monitorInfoPrimary = 1;
+            var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+            var monitor = Native.MonitorFromWindow(window, Native.MonitorDefaultToNearest);
+            Require(Native.GetMonitorInfo(monitor, ref info) && (info.Flags & monitorInfoPrimary) != 0,
+                "独占采样窗口位于主屏（IsPrimary）");
+            Require((Native.GetWindowLongPtr(window, Native.GwlExStyle).ToInt64() & Native.WsExTopMost) != 0,
+                "独占采样窗口已置顶");
+        }
+
         void Require(bool value, string description)
         {
             Write($"{(value ? "通过" : "失败")}：{description}");

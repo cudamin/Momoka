@@ -213,8 +213,9 @@ public sealed partial class PlayerViewModel
     {
         var context = CaptureInteraction();
         DanmakuStatus = $"正在恢复已保存的弹幕匹配：{saved.Episode.Label}…";
-        await LoadSourcesAsync([(saved.Source, saved.Episode)]).ConfigureAwait(true);
-        if (!IsCurrentPlayback(context) || _danmakuFetched) return;
+        var result = await LoadSourcesAsync([(saved.Source, saved.Episode)]).ConfigureAwait(true);
+        // 同一视频也可能已经手动重选。失去加载归属时不能借新请求的失败状态删除旧记录。
+        if (result is null || !IsCurrentPlayback(context) || _danmakuFetched) return;
 
         // 库已失效或服务返回错误：清掉这条记录，不能每集都拿同一个坏 ID 重试。
         DanmakuMatches?.Remove(saved.MediaKey);
@@ -1112,9 +1113,9 @@ public sealed partial class PlayerViewModel
         }
         var selections = new List<(DanmakuSource Source, DandanPlayEpisode Episode)> { (source, episode) };
         var context = CaptureInteraction();
-        await LoadSourcesAsync(selections).ConfigureAwait(true);
+        var result = await LoadSourcesAsync(selections).ConfigureAwait(true);
         // 只有手动选择并成功读取才记住；失败不覆盖上一次可用记录。
-        if (_danmakuFetched && IsCurrentPlayback(context)) RememberDanmaku(episode, source);
+        if (result is not null && _danmakuFetched && IsCurrentPlayback(context)) RememberDanmaku(episode, source);
     }
 
     private readonly record struct DanmakuLoadOwner(InteractionContext Playback, int ConnectionVersion,
@@ -1311,7 +1312,7 @@ public sealed partial class PlayerViewModel
             || serial != _danmakuSerial || transfer != _danmakuTransfer || !DanmakuAvailable) return;
         var label = _danmakuLabel.Length > 0 ? _danmakuLabel : "当前视频";
         if (_danmakuMatchFailure?.Request == _danmakuSearchRequest) return;
-        DanmakuStatus = $"来源：{_danmakuSourceSummary} · {label} · 已加载 {parts[2]} 条弹幕"
+        DanmakuStatus = $"{_danmakuSourceSummary} · 已加载 {parts[2]} 条弹幕 · {label}"
             + (_danmakuWarning.Length > 0 ? $"；{_danmakuWarning}" : "");
     }
 

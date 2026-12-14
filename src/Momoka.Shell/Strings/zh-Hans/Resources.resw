@@ -1003,6 +1003,39 @@
   <data name="DanmakuPanel_Localization1.Text" xml:space="preserve">
     <value>弹幕</value>
   </data>
+  <data name="DanmakuPanel_PanelTabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>弹幕选项</value>
+  </data>
+  <data name="DanmakuPanel_DisplayTab.Text" xml:space="preserve">
+    <value>显示</value>
+  </data>
+  <data name="DanmakuPanel_MoreAppearance.Header" xml:space="preserve">
+    <value>字体、描边与密度</value>
+  </data>
+  <data name="DanmakuPanel_MatchTab.Text" xml:space="preserve">
+    <value>匹配</value>
+  </data>
+  <data name="DanmakuPanel_FilterTab.Text" xml:space="preserve">
+    <value>屏蔽</value>
+  </data>
+  <data name="DanmakuPanel_SearchTabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>本次搜索的弹幕库</value>
+  </data>
+  <data name="DanmakuPanel_Opacity.Text" xml:space="preserve">
+    <value>不透明度</value>
+  </data>
+  <data name="DanmakuPanel_Font.Text" xml:space="preserve">
+    <value>字号</value>
+  </data>
+  <data name="DanmakuPanel_Speed.Text" xml:space="preserve">
+    <value>速度</value>
+  </data>
+  <data name="DanmakuPanel_Area.Text" xml:space="preserve">
+    <value>显示区域</value>
+  </data>
+  <data name="DanmakuPanel_Density.Text" xml:space="preserve">
+    <value>同屏上限</value>
+  </data>
   <data name="DanmakuPanel_ShowToggle.OffContent" xml:space="preserve">
     <value>关闭</value>
   </data>
@@ -1012,14 +1045,14 @@
   <data name="DanmakuPanel_ShowToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>显示弹幕</value>
   </data>
-  <data name="DanmakuPanel_SourceModeBox.Header" xml:space="preserve">
+  <data name="DanmakuPanel_SourceModeLabel.Text" xml:space="preserve">
     <value>弹幕来源</value>
   </data>
   <data name="DanmakuPanel_SourceModeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>弹幕来源</value>
   </data>
   <data name="DanmakuPanel_Localization2.Text" xml:space="preserve">
-    <value>两者合并会请求当前可用的来源，并消耗弹弹play 的共享额度。</value>
+    <value>合并时会使用弹弹play 共享额度。手动搜索一次只查一个库。</value>
   </data>
   <data name="DanmakuPanel_DandanSection.Text" xml:space="preserve">
     <value>弹弹play</value>
@@ -1046,7 +1079,7 @@
     <value>danmu_api 集数，留空搜索全部</value>
   </data>
   <data name="DanmakuPanel_Localization3.Text" xml:space="preserve">
-    <value>选择弹幕库</value>
+    <value>手动匹配</value>
   </data>
   <data name="DanmakuPanel_TitleBox.Header" xml:space="preserve">
     <value>作品名称</value>
@@ -1148,10 +1181,10 @@
     <value>弹弹play 弹幕剧集搜索结果</value>
   </data>
   <data name="DanmakuPanel_LoadButton.Content" xml:space="preserve">
-    <value>加载所选剧集的弹幕</value>
+    <value>加载所选弹幕</value>
   </data>
   <data name="DanmakuPanel_Localization4.Text" xml:space="preserve">
-    <value>显示设置</value>
+    <value>允许显示的弹幕</value>
   </data>
   <data name="DanmakuPanel_ScaleCheck.Content" xml:space="preserve">
     <value>弹幕随窗口缩放</value>
@@ -1222,7 +1255,10 @@
   <data name="DanmakuPanel_RestoreAppearanceButton.Content" xml:space="preserve">
     <value>恢复弹幕外观默认</value>
   </data>
-  <data name="DanmakuPanel_SettingsButton.Content" xml:space="preserve">
+  <data name="DanmakuPanel_SettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>更多弹幕设置与连接配置</value>
+  </data>
+  <data name="DanmakuPanel_SettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>更多弹幕设置与连接配置</value>
   </data>
   <data name="DetailPage_StoreTrailerPause.Label" xml:space="preserve">

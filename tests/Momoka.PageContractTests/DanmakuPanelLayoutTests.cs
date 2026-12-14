@@ -8,6 +8,21 @@ internal static class DanmakuPanelLayoutTests
 {
     internal static void Register()
     {
+        Test("弹幕浮层：开关、分页和加载操作不随表单滚走，显示、匹配和屏蔽互相独立", () =>
+        {
+            var panel = PanelDocument();
+            XElement Find(string name) => panel.Descendants().SingleOrDefault(element => Name(element) == name)
+                ?? throw new AssertionException("弹幕面板缺少 " + name);
+            foreach (var name in new[] { "ShowToggle", "PanelTabs", "SettingsButton", "LoadButton" })
+                Assert.False(Find(name).Ancestors().Any(element => Name(element) == "PanelScroll"), name + " 不能随表单滚动");
+            Assert.Equal("DisplayTab,MatchTab,FilterTab", string.Join(',', Find("PanelTabs").Elements().Select(Name)));
+            foreach (var (section, control) in new[] { ("Appearance", "OpacitySlider"), ("Filters", "BlockBox"),
+                ("Matching", "SourceModeBox"), ("Matching", "SearchButton"), ("Matching", "CustomSearchButton") })
+                Assert.True(Find(control).Ancestors().Contains(Find(section)), control + " 分区不正确");
+            Assert.Equal("Collapsed", (string?)Find("Matching").Attribute("Visibility"));
+            Assert.Equal("Collapsed", (string?)Find("Filters").Attribute("Visibility"));
+        });
+
         Test("R：集成弹幕面板按视口宽度换行并保留纵向滚动", () =>
         {
             var panel = PanelDocument();

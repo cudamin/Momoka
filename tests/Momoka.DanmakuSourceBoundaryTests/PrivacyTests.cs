@@ -26,8 +26,9 @@ internal static class PrivacyTests
             ContainsAll(Paragraph("An additional optional destination"), "manually enter or change the TMDB ID", "media type", "follows the playing item", "title matching", "TMDB ID matching", "entered title");
             var guide = File.ReadAllText(Path.Combine(Root(), "docs/弹幕与快捷键.md"));
             ContainsAll(guide, "片名匹配", "TMDB ID 匹配", "跟随正在播放的条目", "电影没有季和集数", "空编号不会回退标题", "danmu_api 隐藏匹配方式与 TMDB 输入");
-            ContainsAll(guide, "分成两栏", "各有自己的片名", "结果栏");
-            ContainsAll(Paragraph("8. **你自己部署的 danmu_api"), "分成两栏", "各自查询、各自列出候选");
+            ContainsAll(guide, "切换搜索库", "各自的输入和结果", "一次显示一个库", "加载所选弹幕", "切换搜索库不改变合并偏好");
+            ContainsAll(guide, "字体、描边与密度", "允许显示的类型", "独占菜单首层可调字号");
+            ContainsAll(Paragraph("8. **你自己部署的 danmu_api"), "一次只搜索所选库", "自动匹配会查询可用的来源");
         });
         Test("TMDB 输入控件与校验提示同步中文英文资源", () =>
         {
@@ -41,6 +42,8 @@ internal static class PrivacyTests
                     "DanmakuPanel_TmdbHint.Text",
                     "DanmakuPanel_MatchModeBox.Header", "DanmakuPanel_MatchByTitle.Content", "DanmakuPanel_MatchByTmdb.Content",
                     "DanmakuPanel_DandanSection.Text", "DanmakuPanel_CustomSection.Text",
+                    "DanmakuPanel_DisplayTab.Text", "DanmakuPanel_MatchTab.Text", "DanmakuPanel_FilterTab.Text",
+                    "DanmakuPanel_SettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
                     "DanmakuPanel_CustomTitleBox.Header", "DanmakuPanel_CustomTitleBox.PlaceholderText",
                     "DanmakuPanel_CustomTitleBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name",
                     "DanmakuPanel_CustomEpisodeBox.Header", "DanmakuPanel_CustomEpisodeBox.PlaceholderText",
@@ -65,14 +68,14 @@ internal static class PrivacyTests
                     ContainsAll(text, "automatic", "year", "season", "locally", "Disable",
                         "If automatic matching loads zero comments, the app also searches for alternative candidates by title and episode number.",
                         "without sending that date as a search field", "No TMDB ID is sent to danmu_api.",
-                        "prefilled", "manual-matches.json", "next playback");
+                        "only the selected library", "starts blank", "Auto-fill", "manual-matches.json", "next playback");
                 }
                 else
                 {
                     ContainsAll(text, "自动", "年份", "季集号", "本机", "关闭",
                         "自动匹配结果为零条弹幕时，还会按作品名和集数搜索其它同作品候选。",
                         "不作为搜索字段发送", "不发送 TMDB 编号。",
-                        "首播日期", "manual-matches.json", "下次播放");
+                        "一次只搜索所选库", "首播日期默认留空", "自动填充", "manual-matches.json", "下次播放");
                 }
             });
         Test("DM-008 设置启用提示实际包含两来源发送字段与回退条件", () =>
@@ -110,6 +113,20 @@ internal static class PrivacyTests
             ContainsAll(pitfalls, "cadence-pending", "成功交给用户、失败归还 Lua", "yes/no", "测试使用不同文本",
                 "真实 libass 字形边界通过不等于实屏验收");
         });
+        Test("弹幕面板记录区分集成实窗、独占换片复测和菜单软件渲染", () =>
+        {
+            foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
+            {
+                var section = RecordSection(File.ReadAllText(Path.Combine(Root(), path)), "弹幕面板分页与独占菜单");
+                ContainsAll(section, "f270766", "45397f9", "3d8b303", "606721c", "显示、匹配、屏蔽", "分库",
+                    "实窗", "20261214-133149-playback", "11/11", "窗口位置变化", "published-standalone-24164.txt",
+                    "同窗换片", "软件渲染", "真实鼠标");
+                ContainsAll(section, "7675286", "浅色格纹标题", "1×", "1.25×", "92/92", "artifacts/uosc-menu/style-published/");
+            }
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "assets/mpv-ui/README.md")), "字幕、音频、章节", "浅色格纹标题");
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "docs/前端一致性.md")), "独占弹幕设置", "章节菜单的尺寸、输入及根标题样式");
+            ContainsAll(File.ReadAllText(Path.Combine(Root(), "THIRD-PARTY-NOTICES.md")), "章节菜单共用格纹标题风格");
+        });
         Test("弹幕修复记录区分离线通过、分区红项与合并状态", () =>
         {
             foreach (var path in new[] { "PROGRESS.md", "docs/待交付批次.md" })
@@ -139,12 +156,14 @@ internal static class PrivacyTests
         });
     }
 
-    private static string RepairSection(string text)
+    private static string RepairSection(string text) => RecordSection(text, "弹幕审查八项修复");
+
+    private static string RecordSection(string text, string title)
     {
         var lines = text.Split('\n');
         var start = Array.FindIndex(lines, line => line.StartsWith('#')
-            && line.Contains("弹幕审查八项修复", StringComparison.Ordinal));
-        Assert.True(start >= 0, "缺少弹幕修复记录");
+            && line.Contains(title, StringComparison.Ordinal));
+        Assert.True(start >= 0, "缺少记录：" + title);
         var end = Array.FindIndex(lines, start + 1, line => line.StartsWith('#'));
         return string.Join('\n', lines[start..(end < 0 ? lines.Length : end)]);
     }

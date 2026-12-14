@@ -93,6 +93,25 @@ internal static class UiLanguageTests
             }
             finally { UiText.Language = original; }
         });
+        Test("界面语言：弹幕来源和外观选项在英语下有明确译文", () =>
+        {
+            var original = UiText.Language;
+            try
+            {
+                UiText.Language = UiLanguages.English;
+                Assert.Equal("DandanPlay", UiText.Translate("弹弹play"));
+                Assert.Equal("Merge both", UiText.Translate("两者合并"));
+                Assert.Equal("Normal", UiText.Translate("正常"));
+                Assert.Equal("More", UiText.Translate("较多"));
+                Assert.Equal("Allow overlap", UiText.Translate("重叠"));
+                Assert.Equal("Outline", UiText.Translate("描边"));
+                Assert.Equal("Heavy outline", UiText.Translate("重墨"));
+                Assert.Equal("45° shadow", UiText.Translate("45° 投影"));
+                Assert.Equal("Could not load danmaku. Try again.", UiText.Translate("加载弹幕失败，请重试。"));
+                Assert.Equal("No air date is available. Enter it manually.", UiText.Translate("当前条目没有可用的首播日期，请手动填写。"));
+            }
+            finally { UiText.Language = original; }
+        });
         Test("界面语言：播放器导航、队列选片与待播管理有英文文案", () =>
         {
             var original = UiText.Language;
