@@ -19,38 +19,65 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <ScrollViewer x:Name="PanelScroll" MaxHeight="600" Padding="{StaticResource EgScrollBarLane}"
-                  HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                  VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="16">
-            <Grid ColumnSpacing="12">
+    <Grid MaxHeight="540">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="{StaticResource EgScrollBarLane}" Spacing="4">
+            <Grid ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Uid="DanmakuPanel_Localization1" Text="弹幕" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
-                <ToggleSwitch x:Uid="DanmakuPanel_ShowToggle" x:Name="ShowToggle" Grid.Column="1" OffContent="关闭" OnContent="开启" Toggled="OnShowToggled" AutomationProperties.Name="显示弹幕" />
+                <ToggleSwitch x:Uid="DanmakuPanel_ShowToggle" x:Name="ShowToggle" Grid.Column="1" MinWidth="0" OffContent="关闭" OnContent="开启" Toggled="OnShowToggled" AutomationProperties.Name="显示弹幕" />
+                <Button x:Uid="DanmakuPanel_SettingsButton" x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}"
+                        AutomationProperties.Name="更多弹幕设置与连接配置" ToolTipService.ToolTip="更多弹幕设置与连接配置" Click="OnSettings">
+                    <SymbolIcon Symbol="Setting" />
+                </Button>
             </Grid>
-            <TextBlock Style="{StaticResource EgCaptionStyle}" Text="{Binding DanmakuStatus}" TextWrapping="Wrap" />
-            <TextBlock x:Name="SessionMessage" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
-
-            <StackPanel x:Name="SourceModeSection" Spacing="4" Visibility="Collapsed">
-                <ComboBox x:Uid="DanmakuPanel_SourceModeBox" x:Name="SourceModeBox" Header="弹幕来源" HorizontalAlignment="Stretch"
-                          SelectionChanged="OnSourceModeChanged" AutomationProperties.Name="弹幕来源" />
-                <TextBlock x:Uid="DanmakuPanel_Localization2" Text="两者合并会请求当前可用的来源，并消耗弹弹play 的共享额度。"
-                           Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-            </StackPanel>
-
-            <StackPanel Spacing="8">
-                <views:WrapRow x:Name="SearchHeadingRow" Spacing="8" RowSpacing="8">
-                    <TextBlock x:Uid="DanmakuPanel_Localization3" x:Name="SearchHeading" Text="选择弹幕库"
-                               Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
-                    <TextBlock x:Name="SingleSourceLabel" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap"
-                               VerticalAlignment="Center" Visibility="Collapsed" />
-                </views:WrapRow>
+            <SelectorBar x:Name="PanelTabs" x:Uid="DanmakuPanel_PanelTabs" AutomationProperties.Name="弹幕选项" SelectionChanged="OnTabChanged">
+                <SelectorBarItem x:Name="DisplayTab" x:Uid="DanmakuPanel_DisplayTab" Text="显示" IsSelected="True" />
+                <SelectorBarItem x:Name="MatchTab" x:Uid="DanmakuPanel_MatchTab" Text="匹配" />
+                <SelectorBarItem x:Name="FilterTab" x:Uid="DanmakuPanel_FilterTab" Text="屏蔽" />
+            </SelectorBar>
+        </StackPanel>
+        <ScrollViewer x:Name="PanelScroll" Grid.Row="1" Padding="{StaticResource EgScrollBarLane}"
+                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollMode="Auto" VerticalScrollBarVisibility="Auto">
+          <StackPanel Spacing="12" Padding="0,8,0,0">
+            <Border x:Name="StatusStrip" Background="{ThemeResource EgControlFillSecondaryBrush}" Padding="12,8" CornerRadius="{StaticResource EgSmallSurfaceCornerRadius}">
+                <TextBlock Style="{StaticResource EgCaptionStyle}" Text="{Binding DanmakuStatus}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+            <TextBlock x:Name="SessionMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
+            <StackPanel x:Name="Matching" Spacing="12" Visibility="Collapsed">
+                <StackPanel x:Name="SourceModeSection" Spacing="4" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Uid="DanmakuPanel_SourceModeLabel" Style="{StaticResource EgBodyStyle}" Text="弹幕来源" VerticalAlignment="Center" />
+                        <ComboBox x:Uid="DanmakuPanel_SourceModeBox" x:Name="SourceModeBox" Grid.Column="1" HorizontalAlignment="Stretch"
+                                  SelectionChanged="OnSourceModeChanged" AutomationProperties.Name="弹幕来源" />
+                    </Grid>
+                    <TextBlock x:Uid="DanmakuPanel_Localization2" x:Name="MergeHint" Text="合并时会使用弹弹play 共享额度。手动搜索一次只查一个库。"
+                               Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel x:Name="SearchHeadingRow" Spacing="4">
+                    <views:WrapRow x:Name="SingleLibrary" Spacing="8" RowSpacing="4">
+                        <TextBlock x:Uid="DanmakuPanel_Localization3" x:Name="SearchHeading" Text="手动匹配" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="SingleSourceLabel" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" VerticalAlignment="Center" Visibility="Collapsed" />
+                    </views:WrapRow>
+                    <SelectorBar x:Name="SearchTabs" x:Uid="DanmakuPanel_SearchTabs" AutomationProperties.Name="本次搜索的弹幕库" SelectionChanged="OnSearchTabChanged">
+                        <SelectorBarItem x:Uid="DanmakuPanel_DandanSection" x:Name="DandanSectionLabel" Text="弹弹play" IsSelected="True" />
+                        <SelectorBarItem x:Uid="DanmakuPanel_CustomSection" x:Name="CustomSectionLabel" Text="danmu_api" />
+                    </SelectorBar>
+                </StackPanel>
                 <StackPanel x:Name="DandanSearchSection" Spacing="8">
-                    <TextBlock x:Uid="DanmakuPanel_DandanSection" x:Name="DandanSectionLabel" Text="弹弹play"
-                               Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                     <ComboBox x:Uid="DanmakuPanel_MatchModeBox" x:Name="MatchModeBox" Header="匹配方式" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnMatchModeChanged" AutomationProperties.Name="弹弹play 匹配方式">
                         <ComboBoxItem x:Uid="DanmakuPanel_MatchByTitle" Content="片名匹配" />
                         <ComboBoxItem x:Uid="DanmakuPanel_MatchByTmdb" Content="TMDB ID 匹配" />
@@ -65,12 +92,10 @@
                         <TextBlock x:Uid="DanmakuPanel_TmdbHint" Grid.Row="1" Text="按当前条目的作品类型查询；电影不带集数。" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                     </Grid>
                     <TextBox x:Uid="DanmakuPanel_EpisodeBox" x:Name="EpisodeBox" Header="集数" PlaceholderText="留空搜索全部" MaxLength="6" Width="120" HorizontalAlignment="Left" AutomationProperties.Name="弹弹play 集数，留空搜索全部" />
-                    <Button x:Uid="DanmakuPanel_SearchButton" x:Name="SearchButton" Content="搜索弹弹play" Click="OnSearch" HorizontalAlignment="Stretch" />
+                    <Button x:Uid="DanmakuPanel_SearchButton" x:Name="SearchButton" Content="搜索弹弹play" Click="OnSearch" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" />
                     <ListView x:Uid="DanmakuPanel_Results" x:Name="Results" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected" Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="弹弹play 弹幕剧集搜索结果" />
                 </StackPanel>
                 <StackPanel x:Name="CustomSearchSection" Spacing="8" Visibility="Collapsed">
-                    <TextBlock x:Uid="DanmakuPanel_CustomSection" x:Name="CustomSectionLabel" Text="danmu_api"
-                               Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                     <TextBox x:Uid="DanmakuPanel_CustomTitleBox" x:Name="CustomTitleBox" Header="作品名称" CornerRadius="{StaticResource EgSearchCornerRadius}" PlaceholderText="输入作品名称" MaxLength="120" AutomationProperties.Name="danmu_api 作品名称" />
                     <!-- 季与集同行（季在前、集在后），首播日期单独下一行，年／月／日各一格，
                          旁边是自动填充按钮 —— 2026-12-12 用户令。日期默认留空，只有手输或点自动填充才参与搜索。 -->
@@ -94,46 +119,62 @@
                         <Button x:Uid="DanmakuPanel_AutoFillDateButton" x:Name="AutoFillDateButton" Grid.Row="1" Grid.Column="3" Content="自动填充" VerticalAlignment="Bottom" Click="OnAutoFillDate" AutomationProperties.Name="自动填充当前条目的首播日期" />
                         <TextBlock x:Uid="DanmakuPanel_DateHint" x:Name="DateHint" Grid.Row="2" Grid.ColumnSpan="4" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
                     </Grid>
-                    <Button x:Uid="DanmakuPanel_CustomSearchButton" x:Name="CustomSearchButton" Content="搜索danmu_api" Click="OnSearch" HorizontalAlignment="Stretch" />
+                    <Button x:Uid="DanmakuPanel_CustomSearchButton" x:Name="CustomSearchButton" Content="搜索danmu_api" Click="OnSearch" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" />
                     <ListView x:Uid="DanmakuPanel_CustomResults" x:Name="CustomResults" MaxHeight="200" Padding="{StaticResource EgScrollBarLane}" SelectionMode="Single" SelectionChanged="OnResultSelected" Visibility="Collapsed" ItemTemplate="{StaticResource DanmakuResultTemplate}" AutomationProperties.Name="danmu_api 弹幕剧集搜索结果" />
                 </StackPanel>
-                <Button x:Uid="DanmakuPanel_LoadButton" x:Name="LoadButton" Content="加载所选剧集的弹幕" Click="OnLoad" Visibility="Collapsed" HorizontalAlignment="Stretch" />
             </StackPanel>
 
-            <StackPanel x:Name="Appearance" Spacing="12">
-                <TextBlock x:Uid="DanmakuPanel_Localization4" Text="显示设置" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
-                <views:WrapRow x:Name="DisplayOptionsRow" Spacing="12" RowSpacing="12">
+            <StackPanel x:Name="Appearance" Spacing="8">
+                <Grid ColumnSpacing="12" RowSpacing="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Uid="DanmakuPanel_Opacity" Text="不透明度" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    <Slider x:Uid="DanmakuPanel_OpacitySlider" x:Name="OpacitySlider" Grid.Column="1" Minimum="10" Maximum="100" StepFrequency="5" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕不透明度" />
+                    <TextBlock x:Name="OpacityLabel" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock x:Uid="DanmakuPanel_Font" Grid.Row="1" Text="字号" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    <Slider x:Uid="DanmakuPanel_FontSlider" x:Name="FontSlider" Grid.Row="1" Grid.Column="1" Minimum="20" Maximum="64" StepFrequency="2" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕字号" />
+                    <TextBlock x:Name="FontLabel" Grid.Row="1" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock x:Uid="DanmakuPanel_Speed" Grid.Row="2" Text="速度" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    <Slider x:Uid="DanmakuPanel_SpeedSlider" x:Name="SpeedSlider" Grid.Row="2" Grid.Column="1" Minimum="0.5" Maximum="2" StepFrequency="0.1" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕速度" />
+                    <TextBlock x:Name="SpeedLabel" Grid.Row="2" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock x:Uid="DanmakuPanel_Area" Grid.Row="3" Text="显示区域" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    <Slider x:Uid="DanmakuPanel_AreaSlider" x:Name="AreaSlider" Grid.Row="3" Grid.Column="1" Minimum="25" Maximum="100" StepFrequency="25" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕显示区域" />
+                    <TextBlock x:Name="AreaLabel" Grid.Row="3" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    <TextBlock x:Uid="DanmakuPanel_Density" Grid.Row="4" Text="同屏上限" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
+                    <Slider x:Uid="DanmakuPanel_DensitySlider" x:Name="DensitySlider" Grid.Row="4" Grid.Column="1" Minimum="10" Maximum="100" StepFrequency="10" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="同屏弹幕上限" />
+                    <TextBlock x:Name="DensityLabel" Grid.Row="4" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+                <views:WrapRow x:Name="DisplayOptionsRow" Spacing="12" RowSpacing="4">
                     <CheckBox x:Uid="DanmakuPanel_ScaleCheck" x:Name="ScaleCheck" Content="弹幕随窗口缩放"
                               MinWidth="0" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
                     <CheckBox x:Uid="DanmakuPanel_SubtitleCheck" x:Name="SubtitleCheck" Content="防挡字幕"
                               MinWidth="0" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
                 </views:WrapRow>
-                <ComboBox x:Uid="DanmakuPanel_DensityModeBox" x:Name="DensityModeBox" Header="弹幕密度" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
-                <CheckBox x:Uid="DanmakuPanel_OverlapCheck" x:Name="OverlapCheck" Content="智能防挡弹幕（避免重叠）" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="OpacityLabel" Style="{StaticResource EgCaptionStyle}" />
-                    <Slider x:Uid="DanmakuPanel_OpacitySlider" x:Name="OpacitySlider" Minimum="10" Maximum="100" StepFrequency="5" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕不透明度" />
-                </StackPanel>
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="FontLabel" Style="{StaticResource EgCaptionStyle}" />
-                    <Slider x:Uid="DanmakuPanel_FontSlider" x:Name="FontSlider" Minimum="20" Maximum="64" StepFrequency="2" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕字号" />
-                </StackPanel>
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="SpeedLabel" Style="{StaticResource EgCaptionStyle}" />
-                    <Slider x:Uid="DanmakuPanel_SpeedSlider" x:Name="SpeedSlider" Minimum="0.5" Maximum="2" StepFrequency="0.1" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕速度" />
-                </StackPanel>
                 <CheckBox x:Uid="DanmakuPanel_SpeedSyncCheck" x:Name="SpeedSyncCheck" Content="弹幕速度同步播放倍数" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
-                <ComboBox x:Uid="DanmakuPanel_FontFamilyBox" x:Name="FontFamilyBox" Header="弹幕字体" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
-                <CheckBox x:Uid="DanmakuPanel_BoldCheck" x:Name="BoldCheck" Content="粗体" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
-                <ComboBox x:Uid="DanmakuPanel_BorderStyleBox" x:Name="BorderStyleBox" Header="描边类型" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="AreaLabel" Style="{StaticResource EgCaptionStyle}" />
-                    <Slider x:Uid="DanmakuPanel_AreaSlider" x:Name="AreaSlider" Minimum="25" Maximum="100" StepFrequency="25" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕显示区域" />
-                </StackPanel>
-                <StackPanel Spacing="2">
-                    <TextBlock x:Name="DensityLabel" Style="{StaticResource EgCaptionStyle}" />
-                    <Slider x:Uid="DanmakuPanel_DensitySlider" x:Name="DensitySlider" Minimum="10" Maximum="100" StepFrequency="10" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="同屏弹幕上限" />
-                </StackPanel>
+                <Expander x:Name="MoreAppearance" x:Uid="DanmakuPanel_MoreAppearance" Header="字体、描边与密度"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="8">
+                        <ComboBox x:Uid="DanmakuPanel_FontFamilyBox" x:Name="FontFamilyBox" Header="弹幕字体" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
+                        <CheckBox x:Uid="DanmakuPanel_BoldCheck" x:Name="BoldCheck" Content="粗体" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
+                        <ComboBox x:Uid="DanmakuPanel_BorderStyleBox" x:Name="BorderStyleBox" Header="描边类型" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
+                        <ComboBox x:Uid="DanmakuPanel_DensityModeBox" x:Name="DensityModeBox" Header="弹幕密度" SelectionChanged="OnAppearanceChoiceChanged" HorizontalAlignment="Stretch" />
+                        <CheckBox x:Uid="DanmakuPanel_OverlapCheck" x:Name="OverlapCheck" Content="智能防挡弹幕（避免重叠）" Checked="OnAppearanceChanged" Unchecked="OnAppearanceChanged" />
+                        <Button x:Uid="DanmakuPanel_RestoreAppearanceButton" x:Name="RestoreAppearanceButton" Content="恢复弹幕外观默认" Click="OnRestoreAppearance" HorizontalAlignment="Stretch" />
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+            <StackPanel x:Name="Filters" Spacing="12" Visibility="Collapsed">
+                <TextBlock x:Uid="DanmakuPanel_Localization4" Text="允许显示的弹幕" Style="{StaticResource EgSubheadStyle}" TextWrapping="Wrap" />
                 <StackPanel Spacing="4">
                     <views:WrapRow Spacing="12" RowSpacing="4">
                         <CheckBox x:Uid="DanmakuPanel_ScrollCheck" x:Name="ScrollCheck" Content="滚动弹幕" MinWidth="0" Click="OnFiltersChanged" />
@@ -145,9 +186,12 @@
                 </StackPanel>
                 <TextBox x:Uid="DanmakuPanel_BlockBox" x:Name="BlockBox" Header="屏蔽词" PlaceholderText="多个词用逗号分隔" MaxLength="4000" LostFocus="OnBlockLostFocus" AutomationProperties.Name="弹幕屏蔽词" />
                 <TextBlock x:Uid="DanmakuPanel_Localization5" Text="屏蔽词与设置页共用并同步保存本机列表。" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
-                <Button x:Uid="DanmakuPanel_RestoreAppearanceButton" x:Name="RestoreAppearanceButton" Content="恢复弹幕外观默认" Click="OnRestoreAppearance" HorizontalAlignment="Stretch" />
             </StackPanel>
-            <Button x:Uid="DanmakuPanel_SettingsButton" x:Name="SettingsButton" Content="更多弹幕设置与连接配置" Click="OnSettings" HorizontalAlignment="Stretch" />
-        </StackPanel>
-    </ScrollViewer>
+          </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="2" Margin="{StaticResource EgScrollBarLane}">
+            <Button x:Uid="DanmakuPanel_LoadButton" x:Name="LoadButton" Margin="0,12,0,0" Content="加载所选弹幕" Click="OnLoad"
+                    Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" HorizontalAlignment="Stretch" />
+        </Grid>
+    </Grid>
 </UserControl>

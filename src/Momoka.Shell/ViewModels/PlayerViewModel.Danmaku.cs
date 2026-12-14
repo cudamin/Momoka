@@ -1312,7 +1312,7 @@ public sealed partial class PlayerViewModel
             || serial != _danmakuSerial || transfer != _danmakuTransfer || !DanmakuAvailable) return;
         var label = _danmakuLabel.Length > 0 ? _danmakuLabel : "当前视频";
         if (_danmakuMatchFailure?.Request == _danmakuSearchRequest) return;
-        DanmakuStatus = $"来源：{_danmakuSourceSummary} · {label} · 已加载 {parts[2]} 条弹幕"
+        DanmakuStatus = $"{_danmakuSourceSummary} · 已加载 {parts[2]} 条弹幕 · {label}"
             + (_danmakuWarning.Length > 0 ? $"；{_danmakuWarning}" : "");
     }
 

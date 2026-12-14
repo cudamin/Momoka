@@ -33,8 +33,8 @@ public sealed partial class DanmakuPanel : UserControl
     public DanmakuPanel()
     {
         InitializeComponent();
-        DensityModeBox.ItemsSource = new[] { "正常", "较多", "重叠" };
-        BorderStyleBox.ItemsSource = new[] { "描边", "重墨", "45° 投影" };
+        DensityModeBox.ItemsSource = new[] { "正常", "较多", "重叠" }.Select(UiText.Translate).ToArray();
+        BorderStyleBox.ItemsSource = new[] { "描边", "重墨", "45° 投影" }.Select(UiText.Translate).ToArray();
         FontFamilyBox.ItemsSource = _fontFamilies;
         Results.ItemsSource = _dandanResults;
         CustomResults.ItemsSource = _customResults;
@@ -61,6 +61,9 @@ public sealed partial class DanmakuPanel : UserControl
 
     internal void Attach(PlayerViewModel viewModel)
     {
+        ResetPane(_dandanPane);
+        ResetPane(_customPane);
+        _candidatesVersion = -1;
         _viewModel = viewModel;
         _context = viewModel.CaptureInteraction();
         DataContext = viewModel;
@@ -78,6 +81,8 @@ public sealed partial class DanmakuPanel : UserControl
         DateMonthBox.Text = "";
         DateDayBox.Text = "";
         DateHint.Visibility = Visibility.Collapsed;
+        SessionMessage.Visibility = Visibility.Collapsed;
+        PanelTabs.SelectedItem = DisplayTab;
         SeedSources(viewModel);
         Seed();
     }
@@ -97,17 +102,39 @@ public sealed partial class DanmakuPanel : UserControl
     private bool Current()
     {
         if (!_closed && _viewModel is { DanmakuAvailable: true } vm && vm.IsCurrentPlayback(_context)) return true;
-        SessionMessage.Text = "播放或弹幕连接已切换，请重新打开面板。";
+        SessionMessage.Text = UiText.Translate("播放或弹幕连接已切换，请重新打开面板。");
         SessionMessage.Visibility = Visibility.Visible;
         ShowToggle.Visibility = Visibility.Collapsed;
-        SearchHeadingRow.Visibility = Visibility.Collapsed;
-        DandanSearchSection.Visibility = Visibility.Collapsed;
-        CustomSearchSection.Visibility = Visibility.Collapsed;
+        PanelTabs.Visibility = Visibility.Collapsed;
+        StatusStrip.Visibility = Visibility.Collapsed;
+        Matching.Visibility = Visibility.Collapsed;
+        Filters.Visibility = Visibility.Collapsed;
         SettingsButton.Visibility = Visibility.Collapsed;
         Appearance.Visibility = Visibility.Collapsed;
-        SourceModeSection.Visibility = Visibility.Collapsed;
         LoadButton.Visibility = Visibility.Collapsed;
+        PanelScroll.ChangeView(null, 0, null, true);
         return false;
+    }
+
+    private void OnTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_viewModel is null || !Current()) return;
+        SessionMessage.Visibility = Visibility.Collapsed;
+        ShowSection();
+        PanelScroll.ChangeView(null, 0, null, true);
+    }
+
+    private void ShowSection()
+    {
+        // 关掉显示仍可预先匹配。重新开启后保留原来的选页和输入。
+        var show = ShowToggle.IsOn;
+        var matching = !show || PanelTabs.SelectedItem == MatchTab;
+        PanelTabs.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        Matching.Visibility = matching ? Visibility.Visible : Visibility.Collapsed;
+        Appearance.Visibility = show && PanelTabs.SelectedItem == DisplayTab ? Visibility.Visible : Visibility.Collapsed;
+        Filters.Visibility = show && PanelTabs.SelectedItem == FilterTab ? Visibility.Visible : Visibility.Collapsed;
+        StatusStrip.Visibility = Filters.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        LoadButton.Visibility = matching && SelectedHit is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
@@ -133,7 +160,7 @@ public sealed partial class DanmakuPanel : UserControl
         {
             var settings = _viewModel.DanmakuPreferences;
             ShowToggle.IsOn = settings.Show;
-            Appearance.Visibility = settings.Show ? Visibility.Visible : Visibility.Collapsed;
+            ShowSection();
             OpacitySlider.Value = settings.Opacity;
             FontSlider.Value = settings.FontSize;
             SpeedSlider.Value = settings.Speed;
@@ -181,6 +208,8 @@ public sealed partial class DanmakuPanel : UserControl
     {
         if (!Current() || _viewModel is null) return;
         var pane = ReferenceEquals(sender, CustomSearchButton) ? _customPane : _dandanPane;
+        if (!IsActivePane(pane)) return;
+        ClearSelection();
         SessionMessage.Visibility = Visibility.Collapsed;
         int? season = null;
         DanmakuAirDate? airDate = null;
@@ -202,7 +231,7 @@ public sealed partial class DanmakuPanel : UserControl
             if (pane.Season is { Visibility: Visibility.Visible }
                 && !TryOptionalNumber(pane.Season.Text, 0, 99, out season))
             {
-                SearchMessage("季数请输入 0～99 的整数，留空表示不限。");
+                SearchMessage(UiText.Translate("季数请输入 0～99 的整数，留空表示不限。"));
                 return;
             }
             if (pane.Date is { } fields)
@@ -210,14 +239,14 @@ public sealed partial class DanmakuPanel : UserControl
                 var text = AirDateText(fields);
                 if (text is null)
                 {
-                    SearchMessage("首播日期请填写四位年份；月、日可留空或成对填写。");
+                    SearchMessage(UiText.Translate("首播日期请填写四位年份；月、日可留空或成对填写。"));
                     return;
                 }
                 if (text.Length > 0)
                 {
                     if (!DanmakuAirDate.TryParse(text, out var parsedDate))
                     {
-                        SearchMessage("首播日期请填写有效的年月日，例如 2024-04-07。");
+                        SearchMessage(UiText.Translate("首播日期请填写有效的年月日，例如 2024-04-07。"));
                         return;
                     }
                     airDate = parsedDate;
@@ -237,7 +266,6 @@ public sealed partial class DanmakuPanel : UserControl
                 only: [pane.Source], cancellationToken: cancellation.Token).ConfigureAwait(true);
             if (request != pane.Request || !Current() || connectionVersion != _viewModel.DanmakuConnectionVersion) return;
             pane.Results.Clear();
-            ClearSelection();
             pane.ConnectionVersion = connectionVersion;
             foreach (var batch in batches)
             {
@@ -252,7 +280,7 @@ public sealed partial class DanmakuPanel : UserControl
         }
         catch (Exception)
         {
-            if (!_closed && request == pane.Request && Current()
+            if (!_closed && request == pane.Request && IsActivePane(pane) && Current()
                 && connectionVersion == _viewModel.DanmakuConnectionVersion)
                 SearchMessage(UiText.Translate("搜索弹幕失败，请稍后重试。"));
         }
@@ -268,6 +296,7 @@ public sealed partial class DanmakuPanel : UserControl
     {
         SessionMessage.Text = message;
         SessionMessage.Visibility = Visibility.Visible;
+        SessionMessage.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
 
     /// <summary>年／月／日三格拼成 danmu_api 的筛选值：都空返回空串，只有年返回年份，月日必须成对。</summary>
@@ -285,16 +314,17 @@ public sealed partial class DanmakuPanel : UserControl
 
     private async void OnAutoFillDate(object sender, RoutedEventArgs e)
     {
-        if (!Current() || _viewModel is null) return;
+        if (!Current() || _viewModel is null || !IsActivePane(_customPane)) return;
+        var connection = _viewModel.DanmakuConnectionVersion;
         AutoFillDateButton.IsEnabled = false;
         DateHint.Visibility = Visibility.Collapsed;
         try
         {
             var text = await _viewModel.DanmakuEntryAirDateAsync().ConfigureAwait(true);
-            if (!Current()) return;
+            if (!Current() || connection != _viewModel.DanmakuConnectionVersion) return;
             if (text.Length == 0)
             {
-                DateHint.Text = "当前条目没有可用的首播日期，请手动填写。";
+                DateHint.Text = UiText.Translate("当前条目没有可用的首播日期，请手动填写。");
                 DateHint.Visibility = Visibility.Visible;
                 return;
             }
@@ -304,6 +334,14 @@ public sealed partial class DanmakuPanel : UserControl
             DateDayBox.Text = parts.Length == 3 ? parts[2] : "";
         }
         catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            if (!_closed && Current() && connection == _viewModel.DanmakuConnectionVersion)
+            {
+                DateHint.Text = UiText.Translate("无法获取首播日期，请手动填写。");
+                DateHint.Visibility = Visibility.Visible;
+            }
+        }
         finally { if (!_closed) AutoFillDateButton.IsEnabled = true; }
     }
 
@@ -316,8 +354,11 @@ public sealed partial class DanmakuPanel : UserControl
         return true;
     }
 
-    private DanmakuSearchHit? SelectedHit =>
-        Results.SelectedItem as DanmakuSearchHit ?? CustomResults.SelectedItem as DanmakuSearchHit;
+    private bool IsActivePane(SearchPane pane) => Matching.Visibility == Visibility.Visible
+        && (pane.Official ? DandanSearchSection : CustomSearchSection).Visibility == Visibility.Visible;
+
+    private DanmakuSearchHit? SelectedHit => IsActivePane(_customPane) ? CustomResults.SelectedItem as DanmakuSearchHit
+        : IsActivePane(_dandanPane) ? Results.SelectedItem as DanmakuSearchHit : null;
 
     private void OnResultSelected(object sender, SelectionChangedEventArgs e)
     {
@@ -339,6 +380,7 @@ public sealed partial class DanmakuPanel : UserControl
         {
             Results.SelectedItem = null;
             CustomResults.SelectedItem = null;
+            LoadButton.Visibility = Visibility.Collapsed;
         }
         finally { _selectionSync = false; }
     }
@@ -350,6 +392,12 @@ public sealed partial class DanmakuPanel : UserControl
         if (!pane.Results.Contains(hit) || pane.ConnectionVersion != _viewModel.DanmakuConnectionVersion) return;
         LoadButton.IsEnabled = false;
         try { await _viewModel.LoadDanmakuAsync(hit.Episode, hit.Source).ConfigureAwait(true); }
+        catch (OperationCanceledException) { }
+        catch (Exception)
+        {
+            if (!_closed && Current() && IsActivePane(pane) && pane.ConnectionVersion == _viewModel.DanmakuConnectionVersion)
+                SearchMessage(UiText.Translate("加载弹幕失败，请重试。"));
+        }
         finally { if (!_closed) LoadButton.IsEnabled = true; }
     }
 
@@ -359,11 +407,19 @@ public sealed partial class DanmakuPanel : UserControl
         _searchSources = [.. options.Select(option => option.Source)];
         var singleSource = options.Count == 1;
         SearchHeadingRow.Visibility = options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SingleLibrary.Visibility = singleSource ? Visibility.Visible : Visibility.Collapsed;
         SingleSourceLabel.Visibility = singleSource ? Visibility.Visible : Visibility.Collapsed;
-        SingleSourceLabel.Text = singleSource ? options[0].Label : "";
-        DandanSectionLabel.Visibility = CustomSectionLabel.Visibility = singleSource ? Visibility.Collapsed : Visibility.Visible;
-        SearchButton.Content = "搜索弹弹play";
-        CustomSearchButton.Content = "搜索danmu_api";
+        SingleSourceLabel.Text = singleSource ? UiText.Translate(options[0].Label) : "";
+        SearchTabs.Visibility = options.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (singleSource) SearchTabs.SelectedItem = options[0].Source == DanmakuSource.DanmuApi ? CustomSectionLabel : DandanSectionLabel;
+        UpdateSections();
+    }
+
+    private void OnSearchTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (_viewModel is null || !Current()) return;
+        ClearSelection();
+        SessionMessage.Visibility = Visibility.Collapsed;
         UpdateSections();
     }
 
@@ -371,8 +427,9 @@ public sealed partial class DanmakuPanel : UserControl
     {
         var official = _searchSources.Contains(DanmakuSource.DandanPlay);
         var custom = _searchSources.Contains(DanmakuSource.DanmuApi);
-        DandanSearchSection.Visibility = official ? Visibility.Visible : Visibility.Collapsed;
-        CustomSearchSection.Visibility = custom ? Visibility.Visible : Visibility.Collapsed;
+        var useCustom = custom && (!official || SearchTabs.SelectedItem == CustomSectionLabel);
+        DandanSearchSection.Visibility = official && !useCustom ? Visibility.Visible : Visibility.Collapsed;
+        CustomSearchSection.Visibility = useCustom ? Visibility.Visible : Visibility.Collapsed;
         var movie = _viewModel?.DanmakuSearchIsMovie == true;
         _dandanPane.UpdateVisibility(movie);
         _customPane.UpdateVisibility(movie);
@@ -407,7 +464,7 @@ public sealed partial class DanmakuPanel : UserControl
     private void UpdatePaneResults(SearchPane pane)
     {
         pane.List.Visibility = pane.Results.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (pane.Results.Count == 0) return;
+        if (pane.Results.Count == 0 || !IsActivePane(pane)) return;
         // 列表刚拿到项时还没有高度，立刻 StartBringIntoView 会空转；先让它自己排一次版再滚。
         pane.List.UpdateLayout();
         pane.List.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
@@ -461,8 +518,10 @@ public sealed partial class DanmakuPanel : UserControl
     private void OnShowToggled(object sender, RoutedEventArgs e)
     {
         if (_seeding || _viewModel is null || !Current()) return;
+        SessionMessage.Visibility = Visibility.Collapsed;
         _viewModel.ChangeDanmakuPreferences(settings => settings.Show = ShowToggle.IsOn);
         Seed();
+        PanelScroll.ChangeView(null, 0, null, true);
     }
 
     private void SeedSourceModes()
@@ -472,9 +531,9 @@ public sealed partial class DanmakuPanel : UserControl
         var dandan = _viewModel.DanmakuSourceReady(DanmakuSource.DandanPlay);
         var custom = _viewModel.DanmakuSourceReady(DanmakuSource.DanmuApi);
         List<SourceModeChoice> choices = [];
-        if (dandan || current == DanmakuSourceMode.DandanPlay) choices.Add(new("弹弹play", DanmakuSourceMode.DandanPlay));
+        if (dandan || current == DanmakuSourceMode.DandanPlay) choices.Add(new(UiText.Translate("弹弹play"), DanmakuSourceMode.DandanPlay));
         if (custom || current == DanmakuSourceMode.DanmuApi) choices.Add(new("danmu_api", DanmakuSourceMode.DanmuApi));
-        if (dandan && custom || current == DanmakuSourceMode.Both) choices.Add(new("两者合并", DanmakuSourceMode.Both));
+        if (dandan && custom || current == DanmakuSourceMode.Both) choices.Add(new(UiText.Translate("两者合并"), DanmakuSourceMode.Both));
         _sourceModeSeeding = true;
         try
         {
@@ -482,6 +541,7 @@ public sealed partial class DanmakuPanel : UserControl
             SourceModeBox.DisplayMemberPath = nameof(SourceModeChoice.Label);
             SourceModeBox.SelectedItem = choices.FirstOrDefault(choice => choice.Mode == current);
             SourceModeSection.Visibility = choices.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            MergeHint.Visibility = current == DanmakuSourceMode.Both ? Visibility.Visible : Visibility.Collapsed;
         }
         finally { _sourceModeSeeding = false; }
     }
@@ -508,18 +568,21 @@ public sealed partial class DanmakuPanel : UserControl
         var candidates = _viewModel.DanmakuCandidates;
         if (candidates.Count == 0) return;
         var pane = _viewModel.DanmakuCandidatesSource == DanmakuSource.DanmuApi ? _customPane : _dandanPane;
-        if (!_searchSources.Contains(pane.Source)) return;
+        if (!_searchSources.Contains(pane.Source) || pane.Touched) return;
+        if (!IsLoaded)
+        {
+            PanelTabs.SelectedItem = MatchTab;
+            SearchTabs.SelectedItem = pane.Official ? DandanSectionLabel : CustomSectionLabel;
+        }
         pane.Request++;
         CancelPaneSearch(pane);
         pane.Results.Clear();
-        ClearSelection();
         pane.Touched = true;
         pane.ConnectionVersion = _viewModel.DanmakuConnectionVersion;
         foreach (var candidate in candidates)
             pane.Results.Add(new DanmakuSearchHit(candidate, pane.Source, ""));
         UpdateSections();
         UpdatePaneResults(pane);
-        LoadButton.Visibility = Visibility.Collapsed;
     }
 
     private void OnStyleChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -538,11 +601,11 @@ public sealed partial class DanmakuPanel : UserControl
 
     private void Labels()
     {
-        OpacityLabel.Text = $"不透明度：{OpacitySlider.Value:0}%";
-        FontLabel.Text = $"字号：{FontSlider.Value:0}";
-        SpeedLabel.Text = $"速度：{SpeedSlider.Value:0.0} 倍";
-        AreaLabel.Text = $"显示区域：{AreaSlider.Value:0}%";
-        DensityLabel.Text = $"同屏上限：{DensitySlider.Value:0} 条";
+        OpacityLabel.Text = $"{OpacitySlider.Value:0}%";
+        FontLabel.Text = $"{FontSlider.Value:0}";
+        SpeedLabel.Text = $"{SpeedSlider.Value:0.0}×";
+        AreaLabel.Text = $"{AreaSlider.Value:0}%";
+        DensityLabel.Text = $"{DensitySlider.Value:0}";
     }
 
     private void OnFiltersChanged(object sender, RoutedEventArgs e)

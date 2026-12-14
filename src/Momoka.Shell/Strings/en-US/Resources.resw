@@ -982,6 +982,39 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_Localization1.Text" xml:space="preserve">
     <value>Danmaku</value>
   </data>
+  <data name="DanmakuPanel_PanelTabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Danmaku options</value>
+  </data>
+  <data name="DanmakuPanel_DisplayTab.Text" xml:space="preserve">
+    <value>Display</value>
+  </data>
+  <data name="DanmakuPanel_MoreAppearance.Header" xml:space="preserve">
+    <value>Font, outline and density</value>
+  </data>
+  <data name="DanmakuPanel_MatchTab.Text" xml:space="preserve">
+    <value>Match</value>
+  </data>
+  <data name="DanmakuPanel_FilterTab.Text" xml:space="preserve">
+    <value>Filters</value>
+  </data>
+  <data name="DanmakuPanel_SearchTabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Library to search</value>
+  </data>
+  <data name="DanmakuPanel_Opacity.Text" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="DanmakuPanel_Font.Text" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="DanmakuPanel_Speed.Text" xml:space="preserve">
+    <value>Speed</value>
+  </data>
+  <data name="DanmakuPanel_Area.Text" xml:space="preserve">
+    <value>Area</value>
+  </data>
+  <data name="DanmakuPanel_Density.Text" xml:space="preserve">
+    <value>Limit</value>
+  </data>
   <data name="DanmakuPanel_ShowToggle.OffContent" xml:space="preserve">
     <value>Off</value>
   </data>
@@ -991,14 +1024,14 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_ShowToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Show danmaku</value>
   </data>
-  <data name="DanmakuPanel_SourceModeBox.Header" xml:space="preserve">
+  <data name="DanmakuPanel_SourceModeLabel.Text" xml:space="preserve">
     <value>Danmaku source</value>
   </data>
   <data name="DanmakuPanel_SourceModeBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Danmaku source</value>
   </data>
   <data name="DanmakuPanel_Localization2.Text" xml:space="preserve">
-    <value>Combined mode queries available sources and uses the shared DandanPlay quota.</value>
+    <value>Merging uses the shared DandanPlay quota. Search one library at a time.</value>
   </data>
   <data name="DanmakuPanel_DandanSection.Text" xml:space="preserve">
     <value>DandanPlay</value>
@@ -1025,7 +1058,7 @@ Closing the video window or leaving this page stops playback.</value>
     <value>danmu_api episode; leave blank for all</value>
   </data>
   <data name="DanmakuPanel_Localization3.Text" xml:space="preserve">
-    <value>Choose a danmaku library</value>
+    <value>Manual match</value>
   </data>
   <data name="DanmakuPanel_TitleBox.Header" xml:space="preserve">
     <value>Title</value>
@@ -1127,10 +1160,10 @@ Closing the video window or leaving this page stops playback.</value>
     <value>DandanPlay episode search results</value>
   </data>
   <data name="DanmakuPanel_LoadButton.Content" xml:space="preserve">
-    <value>Load danmaku for the selected episode</value>
+    <value>Load selected danmaku</value>
   </data>
   <data name="DanmakuPanel_Localization4.Text" xml:space="preserve">
-    <value>Display settings</value>
+    <value>Show these types</value>
   </data>
   <data name="DanmakuPanel_ScaleCheck.Content" xml:space="preserve">
     <value>Scale danmaku with the window</value>
@@ -1201,7 +1234,10 @@ Closing the video window or leaving this page stops playback.</value>
   <data name="DanmakuPanel_RestoreAppearanceButton.Content" xml:space="preserve">
     <value>Reset danmaku appearance</value>
   </data>
-  <data name="DanmakuPanel_SettingsButton.Content" xml:space="preserve">
+  <data name="DanmakuPanel_SettingsButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>More danmaku and connection settings</value>
+  </data>
+  <data name="DanmakuPanel_SettingsButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
     <value>More danmaku and connection settings</value>
   </data>
   <data name="DetailPage_StoreTrailerPause.Label" xml:space="preserve">
