@@ -688,6 +688,10 @@ public sealed partial class MoviePilotSubscriptionsViewModel
         WallSortChoice = null;
         WallSortMode = false;
         WallBatchMode = false;
+        // 已取消的任务不能在 finally 清掉下一次挂载的忙碌状态，在这里收回旧状态。
+        WallSearchBusy = false;
+        WallRefreshBusy = false;
+        WallMetadataBusy = false;
         _wallResetting = false;
         Wall.Clear();
         RaiseWallState();
