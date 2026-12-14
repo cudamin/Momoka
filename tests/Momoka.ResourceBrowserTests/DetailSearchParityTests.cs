@@ -20,6 +20,80 @@ internal static class DetailSearchParityTests
     internal static void Register()
     {
         RegisterSubtitleLocalization();
+        foreach (var search in new[] { true, false })
+            Test("字幕下载：取消、离页迟到、重入和重复提交，来自" + (search ? "字幕搜索" : "资源面板"), () =>
+            {
+                using var fixture = new ParityFixture(useDefault: true);
+                fixture.Transport.SubtitleDownloadFiles = 2;
+                using var subtitles = new MoviePilotSubtitleSearchViewModel();
+                using var resources = new MoviePilotResourceViewModel();
+                PageViewModel page = search ? subtitles : resources;
+                var choices = 0;
+                var choice = new TaskCompletionSource<string?>();
+                CancellationToken picking = default;
+                subtitles.ChooseSubtitlePath = resources.ChooseSubtitlePath = (_, paths, token) =>
+                {
+                    Assert.Equal("/anonymous/subtitles", paths.Single());
+                    choices++;
+                    picking = token;
+                    return choice.Task;
+                };
+
+                var first = Load();
+                var pending = first.DownloadCommand.ExecuteAsync(null);
+                Assert.Equal(MoviePilotOperationState.Working, first.State);
+                Assert.False(first.DownloadCommand.CanExecute(null));
+                ResourceFixture.Complete(first.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(1, choices);
+                choice.SetResult(null);
+                CompletePending(pending);
+                Assert.True(first.CanDownload);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+
+                choice = new();
+                pending = first.DownloadCommand.ExecuteAsync(null);
+                if (search) subtitles.Release();
+                else resources.Cancel();
+                Assert.True(picking.IsCancellationRequested);
+                var current = Load();
+                choice.SetResult("/anonymous/subtitles");
+                CompletePending(pending);
+                ResourceFixture.Complete(first.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(2, choices);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+                Assert.False(page.NoticeOpen);
+
+                choice = new();
+                choice.SetException(new InvalidOperationException("anonymous picker failure"));
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal("字幕下载失败", page.NoticeTitle);
+                Assert.True(current.CanDownload);
+                Assert.Equal(0, fixture.Transport.SubtitleWrites);
+
+                choice = new();
+                choice.SetResult("/anonymous/subtitles");
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                ResourceFixture.Complete(current.DownloadCommand.ExecuteAsync(null));
+                Assert.Equal(4, choices);
+                Assert.False(picking.IsCancellationRequested);
+                Assert.Equal(MoviePilotOperationState.Submitted, current.State);
+                Assert.Equal(1, fixture.Transport.SubtitleWrites);
+                Assert.Equal("字幕下载", page.NoticeTitle);
+                Assert.Equal("MoviePilot 已保存 2 个字幕文件。", page.NoticeMessage);
+
+                MoviePilotSubtitleRow Load()
+                {
+                    if (search)
+                    {
+                        subtitles.Attach(fixture.Service);
+                        ResourceFixture.Complete(subtitles.LoadSubtitlesAsync(fixture.Media, null));
+                        return subtitles.Subtitles[0];
+                    }
+                    resources.Attach(fixture.Service, fixture.Media, new FixtureLauncher(), new(Subtitles: true));
+                    ResourceFixture.Complete(resources.SearchAsync());
+                    return resources.Subtitles[0];
+                }
+            });
         foreach (var area in new[] { "title", "imdbid" })
         {
             Test("详情搜索：原生身份、类型、季和站点送进精确分页入口 " + area, () =>
@@ -795,6 +869,20 @@ internal static class DetailSearchParityTests
                 Assert.Equal("Submitted", vm.Subtitles[0].DownloadLabel);
                 Assert.Equal(1, fixture.Transport.SubtitleWrites);
             }));
+        Test("英文界面资源面板沿用原有字幕提交提示，按钮随语言切换", () => English(() =>
+        {
+            using var fixture = new ParityFixture(useDefault: true);
+            fixture.Transport.SubtitleDownloadFiles = 0;
+            using var vm = new MoviePilotResourceViewModel();
+            vm.Attach(fixture.Service, fixture.Media, new FixtureLauncher(), new(Subtitles: true));
+            vm.ChooseSubtitlePath = (_, _, _) => Task.FromResult<string?>("");
+            ResourceFixture.Complete(vm.SearchAsync());
+            ResourceFixture.Complete(vm.Subtitles[0].DownloadCommand.ExecuteAsync(null));
+            Assert.Equal("字幕下载", vm.NoticeTitle);
+            Assert.Equal("请求已提交，请在 MoviePilot 核对保存结果。", vm.NoticeMessage);
+            Assert.Equal("Submitted", vm.Subtitles[0].DownloadLabel);
+            Assert.Equal(1, fixture.Transport.SubtitleWrites);
+        }));
         Test("Q009 中文默认和外部字幕内容保持原样", () =>
         {
             var previous = UiText.Language;

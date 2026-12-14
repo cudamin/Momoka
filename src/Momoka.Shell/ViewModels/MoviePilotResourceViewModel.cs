@@ -210,18 +210,14 @@ public sealed partial class MoviePilotResourceRow : ObservableObject
     private Task Download() => _download(this);
 }
 
-/// <summary>精确搜索和版本搜索共用的资源卡、面板活跃期与按来源续页。</summary>
-public abstract partial class MoviePilotResourceListViewModel : PageViewModel
+/// <summary>精确搜索和版本搜索共用的资源卡与按来源续页。</summary>
+public abstract partial class MoviePilotResourceListViewModel : MoviePilotSearchResultsViewModel
 {
-    protected const string Category = "moviepilot";
-    protected MoviePilotService? Service { get; private set; }
     private Func<int, CancellationToken, Task<byte[]>>? _fetchSiteIcon;
     private ISystemLauncher? _launcher;
     private Func<MoviePilotResource, CancellationToken, Task<MoviePilotDownloadSubmission?>>? _chooseDownload;
 
-    public MoviePilotSitePickerViewModel SearchSites { get; } = new();
     public MoviePilotResourceBrowserViewModel Browser { get; } = new();
-    public MoviePilotSearchProgressViewModel SearchProgress { get; } = new();
     public MoviePilotSearchDiagnosticsViewModel SearchDiagnostics { get; } = new();
 
     [ObservableProperty]
@@ -232,19 +228,6 @@ public abstract partial class MoviePilotResourceListViewModel : PageViewModel
     [ObservableProperty]
     public partial string EmptyNotice { get; set; } = "";
 
-    // 改站点只作废搜索。已显示卡片的下载确认随面板收起才取消，下次打开另起一段活跃期。
-    private protected CancellationTokenSource Lifetime { get; private set; } = new();
-
-    protected CancellationToken BeginAction()
-    {
-        if (Lifetime.IsCancellationRequested)
-        {
-            Lifetime.Dispose();
-            Lifetime = new();
-        }
-        return Lifetime.Token;
-    }
-
     private protected void AttachResources(MoviePilotService service, ISystemLauncher launcher)
     {
         _ = BeginAction();
@@ -253,17 +236,10 @@ public abstract partial class MoviePilotResourceListViewModel : PageViewModel
         _launcher = launcher;
     }
 
-    protected void CancelActions()
-    {
-        if (!Lifetime.IsCancellationRequested) Lifetime.Cancel();
-        SearchSites.Cancel();
-    }
-
     public override void Dispose()
     {
         SearchProgress.Stop();
         SearchDiagnostics.Clear();
-        Lifetime.Dispose();
         base.Dispose();
     }
 
@@ -422,7 +398,6 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
     public ObservableCollection<MoviePilotSubtitleRow> Subtitles { get; } = [];
     public Visibility SubtitlesVisibility => Show(_options?.Subtitles == true);
     public Visibility TorrentsVisibility => Show(_options?.Subtitles != true);
-    internal Func<MoviePilotSubtitle, IReadOnlyList<string>, CancellationToken, Task<string?>>? ChooseSubtitlePath { get; set; }
 
     internal void Attach(MoviePilotService service, MoviePilotMedia media, ISystemLauncher launcher, MoviePilotMediaSearchOptions? options = null)
     {
@@ -768,28 +743,7 @@ public sealed partial class MoviePilotResourceViewModel : MoviePilotResourceList
         OnPropertyChanged(nameof(RecommendationMessage));
     }
 
-    private async Task DownloadSubtitleAsync(MoviePilotSubtitleRow row)
-    {
-        if (Service is null || !Subtitles.Contains(row) || ChooseSubtitlePath is null || !row.CanDownload) return;
-        var query = BeginAction();
-        row.State = MoviePilotOperationState.Working;
-        try
-        {
-            var paths = await Service.SubtitlePathsAsync(row.Subtitle, query);
-            if (query.IsCancellationRequested) return;
-            var path = await ChooseSubtitlePath(row.Subtitle, paths, query);
-            if (path is null || query.IsCancellationRequested) { row.State = MoviePilotOperationState.Idle; return; }
-            var count = await Service.DownloadSubtitleAsync(row.Subtitle, path, query);
-            if (query.IsCancellationRequested) return;
-            row.State = MoviePilotOperationState.Submitted;
-            Notify("字幕下载", count > 0 ? $"MoviePilot 已保存 {count} 个字幕文件。" : "请求已提交，请在 MoviePilot 核对保存结果。", InfoBarSeverity.Success);
-        }
-        catch (Exception error)
-        {
-            row.State = Service.SubtitleState(row.Subtitle);
-            if (!query.IsCancellationRequested) Report("字幕下载失败", error);
-        }
-    }
+    private Task DownloadSubtitleAsync(MoviePilotSubtitleRow row) => SubmitSubtitleAsync(row, Subtitles, localize: false);
 
     /// <summary>
     /// 站点范围只影响下一次搜索（2026-10-29 用户令：取消勾选默认站点时不许把眼前的结果清空）。
