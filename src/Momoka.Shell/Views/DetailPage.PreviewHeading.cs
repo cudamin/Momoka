@@ -1,11 +1,9 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Windows.Foundation;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -131,48 +129,27 @@ public sealed partial class DetailPage
     /// 一段在飞的标题/徽标。落定、离页、应用或系统关动画、超时都走 <see cref="Stop"/>；
     /// 停的时候把元素恢复成静止样子，免得半透明或停在半路。
     /// </summary>
-    private sealed class PreviewHeadingFlight
+    private sealed class PreviewHeadingFlight(DetailPage page, Storyboard board, PreviewHeadingElement[] elements)
     {
-        private readonly DetailPage _page;
-        private readonly Storyboard _board;
-        private readonly PreviewHeadingElement[] _elements;
-        private readonly UISettings _settings = new();
-        private readonly DispatcherQueueTimer _timeout;
-        private EventHandler<object>? _completed;
+        private readonly Storyboard _board = board; // InspectPreviewHeadingMotion 按字段名读取并冻结当前时钟。
+        private readonly PreviewHeadingWatch _watch = new(page, PreviewHeadingFlightMs + 800);
         private bool _done;
-
-        internal PreviewHeadingFlight(DetailPage page, Storyboard board, PreviewHeadingElement[] elements)
-        {
-            _page = page;
-            _board = board;
-            _elements = elements;
-            _timeout = page.DispatcherQueue.CreateTimer();
-            _timeout.Interval = TimeSpan.FromMilliseconds(PreviewHeadingFlightMs + 800);
-            _timeout.IsRepeating = false;
-        }
 
         internal bool Start()
         {
-            _completed = (_, _) => Stop();
-            _board.Completed += _completed;
-            _timeout.Tick += OnTimeout;
-            HomeMotion.PreferenceChanged += OnPreferenceChanged;
-            try { _settings.AnimationsEnabledChanged += OnSystemPreferenceChanged; }
-            catch (Exception)
-            {
-                // 系统订阅失败仍按应用偏好播放；停的时候这类旧委托已经不可能挂上，不用假装退订成功。
-            }
-            _page.Unloaded += OnPageUnloaded;
-            _timeout.Start();
+            _board.Completed += OnCompleted;
+            _watch.Start(Stop);
             // 导航事务里页面可能还没 Loaded；先把起跑姿态摆着，等它真的上屏再让时钟走。
-            if (_page.IsLoaded) return BeginBoard();
-            _page.Loaded += OnPageLoaded;
+            if (page.IsLoaded) return BeginBoard();
+            page.Loaded += OnPageLoaded;
             return true;
         }
 
+        private void OnCompleted(object? sender, object args) => Stop();
+
         private void OnPageLoaded(object sender, RoutedEventArgs args)
         {
-            _page.Loaded -= OnPageLoaded;
+            page.Loaded -= OnPageLoaded;
             if (!_done) BeginBoard();
         }
 
@@ -192,47 +169,17 @@ public sealed partial class DetailPage
         {
             if (_done) return;
             _done = true;
-            _timeout.Stop();
-            _timeout.Tick -= OnTimeout;
-            if (_completed is not null) _board.Completed -= _completed;
-            _completed = null;
-            HomeMotion.PreferenceChanged -= OnPreferenceChanged;
-            try { _settings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-            catch (Exception) { /* 本地资格已撤；平台退订失败不挡住终值恢复。 */ }
-            _page.Loaded -= OnPageLoaded;
-            _page.Unloaded -= OnPageUnloaded;
+            _watch.Stop();
+            _board.Completed -= OnCompleted;
+            page.Loaded -= OnPageLoaded;
             try { _board.Stop(); }
             catch (Exception) { /* 停不下来也照常写回终值，不能让标题停在半透明。 */ }
-            foreach (var element in _elements)
+            foreach (var element in elements)
             {
                 element.Element.RenderTransform = null;
                 element.Element.Opacity = element.Opacity;
             }
-            if (ReferenceEquals(_page._previewHeadingFlight, this)) _page._previewHeadingFlight = null;
-        }
-
-        private void OnTimeout(object? sender, object args) => Stop();
-
-        private void OnPreferenceChanged()
-        {
-            if (!HomeMotion.AnimationsEnabled) Stop();
-        }
-
-        private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-        {
-            void ApplyCurrentPreference()
-            {
-                if (!HomeMotion.AnimationsEnabled) Stop();
-            }
-            if (_page.DispatcherQueue.HasThreadAccess) ApplyCurrentPreference();
-            else _page.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyCurrentPreference);
-        }
-
-        private void OnPageUnloaded(object sender, RoutedEventArgs args)
-        {
-            // 回收/重开的幻影 Unloaded 不能把仍在树上的页面停在半路。
-            if (_page.XamlRoot is not null) return;
-            Stop();
+            if (ReferenceEquals(page._previewHeadingFlight, this)) page._previewHeadingFlight = null;
         }
     }
 }
