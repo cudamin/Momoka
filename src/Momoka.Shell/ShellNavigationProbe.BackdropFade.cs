@@ -124,7 +124,15 @@ internal sealed partial class ShellNavigationProbe
                         ResizeProbeClient(width, 1120);
                         ThemeHost.Apply(theme);
                         await LayoutAsync(page);
-                        await UntilAsync(() => Math.Abs(page.ViewModel.PageWidth - width) < 1);
+                        // 切换主题时窗口可能仍停在前一个宽度。保持原等待次数，用实际客户区和页宽一起确认。
+                        bool AtWidth() => Math.Abs(_window.ClientSize.Width / _root.XamlRoot.RasterizationScale - width) < 1
+                            && Math.Abs(page.ViewModel.PageWidth - width) < 1;
+                        if (!AtWidth())
+                        {
+                            ResizeProbeClient(width, 1120);
+                            _window.SynchronizeContentLayout();
+                        }
+                        await UntilAsync(AtWidth);
                         Require(page.ViewModel.Showcase == (width >= DetailHero.CompactFloor)
                             && page.ViewModel.BackdropShown, "开启时宽窄背景布局不符合当前尺寸");
                         RequireDetailBackdropFade(page);
