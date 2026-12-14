@@ -78,7 +78,7 @@ public sealed partial class PlayerPage
     /// </summary>
     private void InkContent(Button button)
     {
-        if (button.Content is not FrameworkElement glyph || glyph is Grid) return;
+        if (button.Content is not FrameworkElement glyph || glyph is Grid and not MorphingStateGlyph) return;
 
         var host = new Border { IsHitTestVisible = false };
         var cell = new Grid();
@@ -193,7 +193,8 @@ public sealed partial class PlayerPage
     private static FontIcon? GlyphOf(Button button) => button.Content switch
     {
         FontIcon direct => direct,
-        Grid cell => cell.Children.OfType<FontIcon>().FirstOrDefault(),
+        Grid cell => cell.Children.OfType<FontIcon>().FirstOrDefault()
+            ?? cell.Children.OfType<MorphingStateGlyph>().FirstOrDefault()?.Children.OfType<FontIcon>().FirstOrDefault(),
         _ => null
     };
 }

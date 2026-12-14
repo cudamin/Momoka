@@ -63,10 +63,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// </summary>
     private const double SeekLandedSeconds = 0.75;
 
-    private const int PlayGlyphCode = 0xE768;
-    private const int PauseGlyphCode = 0xE769;
     private const int VolumeGlyphCode = 0xE767;
-    private const int MutedGlyphCode = 0xE74F;
 
     /// <summary>
     /// How many times, and how far apart, the three things that can only be learned by asking again keep
@@ -485,9 +482,8 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     public partial string? RemainingClock { get; set; }
 
-    /// <summary>播放/暂停's own glyph, so the button never has to be told which state it is in.</summary>
-    [ObservableProperty]
-    public partial string? PlayPauseGlyph { get; set; }
+    /// <summary>随内核状态更新，暂停时按钮提供播放操作。</summary>
+    public bool Paused => Status.Paused;
 
     [ObservableProperty]
     public partial string? SpeedLabel { get; set; }
@@ -533,9 +529,11 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     public double VolumeMaximum => AudioSettings.MaxVolume;
 
-    /// <summary>The rail's speaker glyph, or the crossed-out one while muted.</summary>
+    public bool Muted => Status.Muted;
+
+    /// <summary>有声端的音量档位。静音时也保留，供两端交接。</summary>
     [ObservableProperty]
-    public partial string? SoundGlyph { get; set; }
+    public partial string? AudibleGlyph { get; private set; }
 
     /// <summary>Whether this playback has siblings, which is what 上一集/下一集/选集 need to exist for.</summary>
     [ObservableProperty]
@@ -1021,8 +1019,6 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     /// <summary>Whether the user has touched the seek bar recently enough for it to own its value.</summary>
     internal bool Scrubbing => TimelineBusy || Now - _seekTouched < ScrubGraceMilliseconds;
-
-    internal bool Paused => Status.Paused;
 
     /// <summary>Whether a hover over the seek track has anything to preview.</summary>
     internal bool CanPeek => Status.HasDuration;
