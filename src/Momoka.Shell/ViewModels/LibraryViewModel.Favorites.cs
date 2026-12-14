@@ -84,14 +84,7 @@ public sealed partial class LibraryViewModel
     private void RefreshVisibleFavoriteRows()
     {
         var desired = FavoriteRows.Where(row => row.GroupVisibility == Visibility.Visible).ToArray();
-        for (var index = VisibleFavoriteRows.Count - 1; index >= 0; index--)
-            if (!desired.Contains(VisibleFavoriteRows[index])) VisibleFavoriteRows.RemoveAt(index);
-        for (var index = 0; index < desired.Length; index++)
-        {
-            var current = VisibleFavoriteRows.IndexOf(desired[index]);
-            if (current < 0) VisibleFavoriteRows.Insert(index, desired[index]);
-            else if (current != index) VisibleFavoriteRows.Move(current, index);
-        }
+        UpcomingListDiff.Apply(VisibleFavoriteRows, desired);
     }
 
     internal void ResizeFavorites(double width)

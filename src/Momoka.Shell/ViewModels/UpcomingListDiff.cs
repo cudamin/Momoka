@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace Momoka.Shell.ViewModels;
 
-/// <summary>Update unique card/day references without replacing their bound collection or clearing it.</summary>
+/// <summary>按引用更新卡片、分组或行，保留已绑定集合。新旧列表各自不能有空项或重复引用。</summary>
 internal static class UpcomingListDiff
 {
     // The optional comparer lets the real algorithm's reference comparisons be counted in regressions.

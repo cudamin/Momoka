@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Text.Json.Nodes;
 using Momoka.Configuration;
 using Momoka.Emby;
@@ -31,6 +32,25 @@ internal static class LibraryFavoriteSourceTests
 
     private static void Register(ShellFixture shell)
     {
+        Case("电视库收藏空行隐藏，出错和重试恢复原行且不重复通知", () =>
+        {
+            using var fixture = new Fixture(shell, 0);
+            using var vm = (IDisposable)fixture.CreateLibraryView(collectionType: "tvshows", section: LibrarySection.Favorites);
+            shell.Invoke(vm, "EnsureFavoriteRows");
+            var visible = shell.Get<INotifyCollectionChanged>(vm, "VisibleFavoriteRows");
+            var rows = Sequence(visible);
+            Assert.Equal(2, rows.Count);
+            var changes = new List<NotifyCollectionChangedAction>();
+            visible.CollectionChanged += (_, e) => changes.Add(e.Action);
+            shell.Set(rows[0], "Loaded", true);
+            Assert.True(ReferenceEquals(rows[1], Sequence(visible).Single()));
+            shell.Set(rows[0], "Error", "离线");
+            shell.Set(rows[0], "Loading", true);
+            shell.Set(rows[0], "Error", "");
+            Assert.True(rows.SequenceEqual(Sequence(visible), ReferenceEqualityComparer.Instance));
+            Assert.True(changes.SequenceEqual([NotifyCollectionChangedAction.Remove, NotifyCollectionChangedAction.Add]));
+            return Task.CompletedTask;
+        });
         Case("R-023 Emby播放时长加题材切飞牛，查询合法且实际读取收藏", async () =>
         {
             using var fixture = New(shell);

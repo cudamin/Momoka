@@ -408,7 +408,8 @@ internal sealed partial class ShellNavigationProbe
                 "组合筛选的无结果提示没有显示");
             panel.ViewModel.SelectedFormat = "全部格式";
             panel.ViewModel.SelectedYear = "全部年份";
-            Require(panel.ViewModel.VisibleResults.Count == 2 && firstAnime.Description.Contains("7.5", StringComparison.Ordinal),
+            Require(panel.ViewModel.VisibleResults.Count == 2 && panel.ViewModel.VisibleResults.SequenceEqual(results)
+                && firstAnime.Description.Contains("7.5", StringComparison.Ordinal),
                 "清除筛选没有恢复海报或评分没有转为十分制");
             foreach (var width in new[] { 1040, 360 })
             {

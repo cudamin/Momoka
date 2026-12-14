@@ -28,14 +28,7 @@ public sealed partial class HomePage
         _homeLibraryFlowIndex = ViewModel.LibraryShelf is { } shelf ? ordered.IndexOf(shelf) : -1;
         if (ViewModel.LibraryOnBanner && ViewModel.LibraryShelf is { } overlay) ordered.Remove(overlay);
 
-        for (var index = HomeRows.Count - 1; index >= 0; index--)
-            if (!ordered.Contains(HomeRows[index])) HomeRows.RemoveAt(index);
-        for (var index = 0; index < ordered.Count; index++)
-        {
-            var current = HomeRows.IndexOf(ordered[index]);
-            if (current < 0) HomeRows.Insert(index, ordered[index]);
-            else if (current != index) HomeRows.Move(current, index);
-        }
+        UpcomingListDiff.Apply(HomeRows, ordered);
         timing?.Mark("home-rows-end", HomeRows.Count);
     }
 

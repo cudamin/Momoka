@@ -774,14 +774,7 @@ public sealed partial class HomeViewModel : PageViewModel
         else if (_libraryOnBanner) visibleShelves.Remove(LibraryShelf);
 
         // 保留原有行容器与位置：Clear/Add 会让页面每一声集合通知都重新计算混排并拆装所有货架。
-        for (var index = Shelves.Count - 1; index >= 0; index--)
-            if (!visibleShelves.Contains(Shelves[index])) Shelves.RemoveAt(index);
-        for (var index = 0; index < visibleShelves.Count; index++)
-        {
-            var current = Shelves.IndexOf(visibleShelves[index]);
-            if (current < 0) Shelves.Insert(index, visibleShelves[index]);
-            else if (current != index) Shelves.Move(current, index);
-        }
+        UpcomingListDiff.Apply(Shelves, visibleShelves);
         timing?.Mark("home-shelves-end", Shelves.Count);
     }
 
