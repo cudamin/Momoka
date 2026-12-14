@@ -29,6 +29,28 @@ internal static class MoviePilotSubscriptionTests
 
     internal static void Register()
     {
+        Test("MoviePilot 订阅历史记录：切换账号拦截旧请求，未确认删除不能重发", () =>
+        {
+            var settings = Settings();
+            var path = "subscribe/history/" + Uri.EscapeDataString("电视剧");
+            using var transport = Transport().Answer(path, "[" + Series + "]").Header(path, "X-Total-Count", "2")
+                .Answer("subscribe/history/12", """{"success":true,"data":{"status":true}}""");
+            using var service = Service(transport, settings);
+            var ct = CancellationToken.None;
+            var page = service.SubscriptionHistoryAsync("电视剧", 1, 1, ct).GetAwaiter().GetResult();
+            var item = page.Items.Single();
+            Assert.True(page.HasMore && service.IsCurrentSubscription(item));
+            Assert.Equal(service.ConnectionStamp, item.Media.ConnectionStamp);
+            void Delete() => service.DeleteSubscriptionHistoryAsync(item, ct).GetAwaiter().GetResult();
+            settings.MoviePilot.Username = "another";
+            Assert.Throws<MoviePilotOperationBlockedException>(Delete);
+            Assert.Equal(0, transport.SentTo("subscribe/history/12").Count);
+            settings.MoviePilot.Username = "fixture";
+            Assert.Throws<MoviePilotOperationUncertainException>(Delete);
+            Assert.Throws<MoviePilotOperationBlockedException>(Delete);
+            Assert.Equal("DELETE", transport.Only("subscribe/history/12").Method);
+        });
+
         Test("MoviePilot 订阅封面：更新相对时间与缺失值", () =>
         {
             var now = DateTimeOffset.Parse("2026-11-09T12:00:00+08:00");

@@ -26,7 +26,7 @@ public sealed partial class MoviePilotClient
             if (!response.IsSuccessStatusCode)
             {
                 await response.Content.LoadIntoBufferAsync(1024 * 1024, timeout.Token).ConfigureAwait(false);
-                _ = await ReadDataAsync(response, timeout.Token).ConfigureAwait(false);
+                _ = await ReadReplyAsync(response, timeout.Token).ConfigureAwait(false);
             }
             if (!string.Equals(response.Content.Headers.ContentType?.MediaType, "text/event-stream", StringComparison.OrdinalIgnoreCase))
                 throw new MoviePilotException("MoviePilot 未返回搜索进度流，请稍后重试");
@@ -105,8 +105,9 @@ public sealed partial class MoviePilotClient
             var hasItems = message.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array;
             if (message.TryGetProperty("replace_batch", out var batch) && batch.ValueKind == JsonValueKind.True)
             {
-                if (!hasItems || !ReadInt(message, "batch_index", out var index) || !ReadInt(message, "batch_count", out var count)
-                    || !ReadInt(message, "total_items", out var total) || count <= 0 || index >= count || total > 100_000)
+                if (!hasItems || !MoviePilotJson.Count(message, "batch_index", out var index)
+                    || !MoviePilotJson.Count(message, "batch_count", out var count)
+                    || !MoviePilotJson.Count(message, "total_items", out var total) || count <= 0 || index >= count || total > 100_000)
                     throw Invalid();
                 if (index == 0)
                 {
@@ -136,7 +137,7 @@ public sealed partial class MoviePilotClient
             {
                 if (_batch is not null || _final is null) throw Invalid();
                 if (message.TryGetProperty("total_items", out _) &&
-                    (!ReadInt(message, "total_items", out var total) || total != _final.Count)) throw Invalid();
+                    (!MoviePilotJson.Count(message, "total_items", out var total) || total != _final.Count)) throw Invalid();
                 ReadPages(message);
                 if (message.TryGetProperty("diagnostics", out var diagnostics))
                     _diagnostics = MoviePilotSearchDiagnostics.Parse(diagnostics, _final.Count);
@@ -157,19 +158,12 @@ public sealed partial class MoviePilotClient
             var pages = new List<MoviePilotSearchPage>();
             foreach (var source in sources.EnumerateArray())
             {
-                if (source.ValueKind != JsonValueKind.Object || !ReadInt(source, "page", out var page) || page >= int.MaxValue
+                if (!MoviePilotJson.Count(source, "page", out var page) || page >= int.MaxValue
                     || !source.TryGetProperty("can_continue", out var more) || more.ValueKind != JsonValueKind.True
                     || MoviePilotTransfer.Text(source, "source") is not { Length: > 0 and <= 8192 } key) continue;
                 pages.Add(new(key, MoviePilotTransfer.Text(source, "error").Length > 0 ? page : page + 1));
             }
             _pages = pages;
-        }
-
-        private static bool ReadInt(JsonElement data, string name, out int value)
-        {
-            value = 0;
-            return data.TryGetProperty(name, out var property) && property.ValueKind == JsonValueKind.Number
-                && property.TryGetInt32(out value) && value >= 0;
         }
 
         private static MoviePilotException Invalid() => new("搜索结果未完整返回，请稍后重试");

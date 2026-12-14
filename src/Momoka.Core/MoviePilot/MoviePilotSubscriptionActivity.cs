@@ -183,8 +183,8 @@ public sealed partial record MoviePilotSubscriptionActivity(string EventId, stri
     }
 
     private static string String(JsonElement data, string key) => Safe(MoviePilotSubscription.Member(data, key));
-    private static string Count(JsonElement data, string key) => MoviePilotSubscription.Member(data, key) is { ValueKind: JsonValueKind.Number } number
-        && number.TryGetInt32(out var count) && count >= 0 ? count.ToString(CultureInfo.InvariantCulture) : "未知";
+    private static string Count(JsonElement data, string key) =>
+        MoviePilotJson.Count(data, key, out var count) ? count.ToString(CultureInfo.InvariantCulture) : "未知";
     private static string Value(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.Null or JsonValueKind.Undefined => "未设置",

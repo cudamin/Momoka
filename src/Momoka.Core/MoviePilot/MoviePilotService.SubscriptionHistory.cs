@@ -26,11 +26,7 @@ public sealed partial class MoviePilotService
             throw new MoviePilotException("MoviePilot 订阅历史格式不正确，请刷新重试");
 
         var stamp = TransferConnectionStamp(identity);
-        var items = MoviePilotSubscription.ParseList(result.Data).Select(item => item with
-        {
-            ConnectionStamp = stamp,
-            Media = item.Media with { ConnectionStamp = stamp }
-        }).ToArray();
+        var items = MoviePilotSubscription.ParseList(result.Data).Select(item => item.WithConnection(stamp)).ToArray();
         return new MoviePilotSubscriptionHistoryPage(items, page, count, result.Total);
     }
 
@@ -46,8 +42,7 @@ public sealed partial class MoviePilotService
             {
                 var receipt = await client.MutateAsync(address, token, HttpMethod.Delete,
                     "subscribe/history/" + history.Id.ToString(CultureInfo.InvariantCulture), null, cancellationToken).ConfigureAwait(false);
-                if (receipt.ValueKind != JsonValueKind.Object || !receipt.TryGetProperty("status", out var status)
-                    || status.ValueKind != JsonValueKind.String || status.GetString() != "deleted")
+                if (MoviePilotJson.String(receipt, "status") != "deleted")
                     throw new MoviePilotException("MoviePilot 没有确认删除订阅历史，请先核对服务端");
                 return receipt;
             }, cancellationToken).ConfigureAwait(false);

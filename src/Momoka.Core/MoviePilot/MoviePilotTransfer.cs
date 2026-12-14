@@ -464,13 +464,8 @@ public static class MoviePilotTransfer
     public static IEnumerable<JsonElement> Array(JsonElement data) =>
         data.ValueKind == JsonValueKind.Array ? data.EnumerateArray() : [];
 
-    public static string Text(JsonElement item, string key) =>
-        item.ValueKind == JsonValueKind.Object &&
-        item.TryGetProperty(key, out var value) &&
-        value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? ""
-            : "";
+    public static string Text(JsonElement item, string key) => MoviePilotJson.String(item, key) ?? "";
 
     public static bool Bool(JsonElement item, string key) =>
-        item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
+        MoviePilotJson.Member(item, key).ValueKind == JsonValueKind.True;
 }

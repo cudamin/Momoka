@@ -8,35 +8,35 @@ public sealed partial class MoviePilotService
     private const int SubscriptionLogArchiveLimit = 16 * 1024 * 1024;
     private const int SubscriptionLogArchiveExpandedLimit = 64 * 1024 * 1024;
 
-    public async Task<string> SubscriptionLogAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
+    private async Task<T> ReadSubscriptionLogAsync<T>(MoviePilotSubscription subscription, string suffix,
+        Func<MoviePilotClient, Uri, string, Task<T>> read, CancellationToken cancellationToken)
     {
         var identity = RequireResultConnection(subscription.ConnectionStamp);
         var url = MoviePilotAddress.Combine(identity.ApiBase, "api/v1/subscribe/" +
-            subscription.Id.ToString(CultureInfo.InvariantCulture) + "/logs?length=-1");
-        var bytes = await CallAsync(async (address, token, client) =>
+            subscription.Id.ToString(CultureInfo.InvariantCulture) + "/logs" + suffix);
+        var result = await CallAsync(async (address, token, client) =>
         {
-            // MoviePilot authenticates log routes with its resource cookie. A normal Bearer API
-            // read refreshes that cookie when a long-lived session has outlived it.
+            // 日志依赖资源 Cookie，须用同一会话的 Bearer 请求先刷新它。
             await client.GetAsync(address, token, "dashboard/system", cancellationToken).ConfigureAwait(false);
-            return await client.GetResourceBytesAsync(url, SubscriptionLogTextLimit,
-                "读取订阅日志", cancellationToken).ConfigureAwait(false);
+            return await read(client, url, token).ConfigureAwait(false);
         }, cancellationToken, identity).ConfigureAwait(false);
         CheckIdentity(identity, cancellationToken);
+        return result;
+    }
+
+    public async Task<string> SubscriptionLogAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
+    {
+        var bytes = await ReadSubscriptionLogAsync(subscription, "?length=-1", (client, url, _) =>
+            client.GetResourceBytesAsync(url, SubscriptionLogTextLimit, "读取订阅日志", cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
         return Encoding.UTF8.GetString(bytes);
     }
 
     public async Task<byte[]> SubscriptionLogArchiveAsync(MoviePilotSubscription subscription, CancellationToken cancellationToken)
     {
-        var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var url = MoviePilotAddress.Combine(identity.ApiBase, "api/v1/subscribe/" +
-            subscription.Id.ToString(CultureInfo.InvariantCulture) + "/logs/download");
-        var bytes = await CallAsync(async (address, token, client) =>
-        {
-            await client.GetAsync(address, token, "dashboard/system", cancellationToken).ConfigureAwait(false);
-            return await client.GetResourceBytesAsync(url, SubscriptionLogArchiveLimit,
-                "下载订阅日志", cancellationToken).ConfigureAwait(false);
-        }, cancellationToken, identity).ConfigureAwait(false);
-        CheckIdentity(identity, cancellationToken);
+        var bytes = await ReadSubscriptionLogAsync(subscription, "/download", (client, url, _) =>
+            client.GetResourceBytesAsync(url, SubscriptionLogArchiveLimit, "下载订阅日志", cancellationToken), cancellationToken)
+            .ConfigureAwait(false);
         ValidateSubscriptionLogArchive(bytes);
         return bytes;
     }

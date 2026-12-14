@@ -68,16 +68,7 @@ public sealed record MoviePilotTransferHistory
     private static long? ScalarSize(JsonElement item, string name) =>
         long.TryParse(Scalar(item, name), NumberStyles.None, CultureInfo.InvariantCulture, out var size) && size >= 0 ? size : null;
 
-    internal static string Scalar(JsonElement item, string name)
-    {
-        var value = Member(item, name);
-        return value.ValueKind switch
-        {
-            JsonValueKind.String => value.GetString() ?? "",
-            JsonValueKind.Number => value.GetRawText(),
-            _ => ""
-        };
-    }
+    internal static string Scalar(JsonElement item, string name) => MoviePilotJson.Scalar(MoviePilotJson.Member(item, name));
 
     internal static JsonElement Member(JsonElement item, string name) =>
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var member) ? member.Clone() : default;

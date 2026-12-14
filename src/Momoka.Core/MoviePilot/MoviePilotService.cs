@@ -464,29 +464,26 @@ public sealed partial class MoviePilotService : IDisposable
     private async Task<T> CallWithSessionAsync<T>(
         Func<Uri, string, MoviePilotClient, Task<T>> call,
         CancellationToken cancellationToken,
-        SessionIdentity? expectedIdentity = null)
+        SessionIdentity identity)
     {
-        var identity = expectedIdentity ?? CaptureIdentity();
-        var session = await EnsureSessionAsync(identity, cancellationToken).ConfigureAwait(false);
-        CheckIdentity(identity, cancellationToken);
-        try
+        for (var attempt = 0; ; attempt++)
         {
-            var result = await call(identity.ApiBase, session.Session.AccessToken, session.Client).ConfigureAwait(false);
+            var session = await EnsureSessionAsync(identity, cancellationToken).ConfigureAwait(false);
             CheckIdentity(identity, cancellationToken);
-            return result;
-        }
-        catch (MoviePilotTokenExpiredException)
-        {
-            lock (_sessionGate)
+            try
             {
+                var result = await call(identity.ApiBase, session.Session.AccessToken, session.Client).ConfigureAwait(false);
                 CheckIdentity(identity, cancellationToken);
-                if (ReferenceEquals(_session, session)) _session = null;
+                return result;
             }
-            var fresh = await EnsureSessionAsync(identity, cancellationToken).ConfigureAwait(false);
-            CheckIdentity(identity, cancellationToken);
-            var result = await call(identity.ApiBase, fresh.Session.AccessToken, fresh.Client).ConfigureAwait(false);
-            CheckIdentity(identity, cancellationToken);
-            return result;
+            catch (MoviePilotTokenExpiredException) when (attempt == 0)
+            {
+                lock (_sessionGate)
+                {
+                    CheckIdentity(identity, cancellationToken);
+                    if (ReferenceEquals(_session, session)) _session = null;
+                }
+            }
         }
     }
 

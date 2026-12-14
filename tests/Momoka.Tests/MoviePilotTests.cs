@@ -320,6 +320,8 @@ internal static class MoviePilotTests
             Assert.Equal("emby", MoviePilotProbe.Names(Json("""[{"type":"emby"}]"""))[0]);
             Assert.Equal(0, MoviePilotProbe.Names(Json("""[{"id":3}]""")).Count);
             Assert.Equal(0, MoviePilotProbe.Names(Json("""null""")).Count);
+            var mixed = MoviePilotProbe.Names(Json("""[null,{"name":42,"type":"mp"},{"name":" ","type":42}]"""));
+            Assert.Equal("mp", mixed.Single());
         });
 
         Test("MoviePilot 凭据：存下来的是密文，读回来的是明文", () =>
@@ -504,6 +506,27 @@ internal static class MoviePilotTests
     /// </summary>
     private static void ClientPostTests()
     {
+        Test("MoviePilot 同一裸响应只允许读取，显式空 data 不回退到信封", () =>
+        {
+            using var transport = new StubTransport().Answer("fixture/read", "[7]")
+                .Answer("fixture/null", """{"success":true,"data":null}""");
+            using var client = new MoviePilotClient(transport);
+            const string route = "/fixture/read";
+            var token = Guid.NewGuid().ToString("N");
+            var ct = CancellationToken.None;
+            Assert.Equal(7, client.GetAsync(Base, token, route, ct).GetAwaiter().GetResult()[0].GetInt32());
+            Assert.Equal(7, client.ReadPostAsync(Base, token, route, new { id = 7 }, ct).GetAwaiter().GetResult()[0].GetInt32());
+            Assert.Throws<MoviePilotException>(() => client.PostAsync(Base, token, route, new { id = 7 }, ct).GetAwaiter().GetResult());
+            Assert.Equal(JsonValueKind.Null, client.PostAsync(Base, token, "fixture/null", new { }, ct).GetAwaiter().GetResult().ValueKind);
+            var sent = transport.SentTo("fixture/read");
+            Assert.Equal("GET,POST,POST", string.Join(',', sent.Select(item => item.Method)));
+            Assert.True(sent.All(item => item.Url.EndsWith("/api/v1/fixture/read", StringComparison.Ordinal)
+                && item.Authorization == "Bearer " + token && !item.Url.Contains(token, StringComparison.Ordinal)));
+            Assert.Equal("", sent[0].Body);
+            Assert.Equal("{\"id\":7}", sent[1].Body);
+            Assert.Equal(sent[1].Body, sent[2].Body);
+        });
+
         Test("MoviePilot 写接口：POST 发的是 JSON 正文，拿回信封里的 data", () =>
         {
             var transport = new StubTransport().Answer("subscribe/",
@@ -698,6 +721,23 @@ internal static class MoviePilotTests
             var sent = transport.Only("search/last/context");
             Assert.Equal("GET", sent.Method);
             Assert.Contains("api/v1/search/last/context", sent.Url);
+        });
+
+        Test("MoviePilot 搜索缓存：媒体编号保留数字原文，诊断计数仅认非负整数", () =>
+        {
+            const string response = """
+                {"results":[{"title":"sample","media_source":"douban","media_id":42}],
+                 "diagnostics":{"search_id":"sample","version":1,"scope":"search","stage_counts":{"candidates":2,"retained":1}}}
+                """;
+            using var transport = new StubTransport().Answer("login/access-token", """{"access_token":"fixture"}""");
+            using var service = ServiceOn(transport);
+            foreach (var count in new[] { "2", "-1", "\"2\"", "2.5", "null" })
+            {
+                transport.Answer("search/last/context", response.Replace("\"candidates\":2", "\"candidates\":" + count));
+                var page = service.LastSearchPageAsync(CancellationToken.None).GetAwaiter().GetResult();
+                Assert.Equal("42", page.Resources.Single().MediaId);
+                Assert.Equal<int?>(count == "2" ? 2 : null, page.Diagnostics?.Candidates);
+            }
         });
 
         Test("MoviePilot 连接：旧服务端没有上次搜索上下文时退回 search/last", () =>

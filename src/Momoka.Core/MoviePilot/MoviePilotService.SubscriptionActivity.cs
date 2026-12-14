@@ -10,14 +10,10 @@ public sealed partial class MoviePilotService
         if (!subscription.IsSeries) throw new MoviePilotException("只有电视剧订阅可以分享");
         if (string.IsNullOrWhiteSpace(comment) || string.IsNullOrWhiteSpace(user))
             throw new MoviePilotException("请填写分享说明和分享人");
-        var identity = RequireResultConnection(subscription.ConnectionStamp);
-        var key = SubscriptionOperationKey(subscription);
         var title = subscription.Media.Title + (subscription.Media.Season is { } season ? $" S{season:D2}" : "");
         var body = new { subscribe_id = subscription.Id, share_title = title, share_comment = comment, share_user = user };
         // 分享只有 POST；405 也不能借用搜索/重置的旧 GET 兼容分支。结果不明与其他订阅写操作共享核对限制。
-        await WriteAsync(identity, [key], (address, token, client) =>
-            client.MutateAsync(address, token, HttpMethod.Post, "subscribe/share", body, cancellationToken), cancellationToken).ConfigureAwait(false);
-        lock (_operationGate) _operations.Remove(key);
+        await MutateSubscriptionAsync(subscription, HttpMethod.Post, "subscribe/share", body, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<MoviePilotSubscriptionActivityPage> SubscriptionActivityAsync(MoviePilotSubscription subscription,

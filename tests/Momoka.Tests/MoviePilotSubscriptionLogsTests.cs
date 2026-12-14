@@ -34,6 +34,20 @@ internal static class MoviePilotSubscriptionLogsTests
 
     internal static void Register()
     {
+        Test("MoviePilot 订阅日志：刷新资源凭据被拒，文本、压缩包和实时流均不发资源请求", () =>
+        {
+            using var transport = Transport().Fail("dashboard/system", HttpStatusCode.Forbidden);
+            using var service = Service(transport);
+            var item = Read(service);
+            var ct = CancellationToken.None;
+            Task[] requests = [service.SubscriptionLogAsync(item, ct), service.SubscriptionLogArchiveAsync(item, ct),
+                service.StreamSubscriptionLogAsync(item, () => Assert.True(false), _ => Assert.True(false), ct)];
+            foreach (var request in requests)
+                Assert.Equal(HttpStatusCode.Forbidden, Assert.Catch<MoviePilotException>(() => request.GetAwaiter().GetResult()).Status);
+            Assert.Equal(3, transport.Count("dashboard/system"));
+            Assert.Equal(0, transport.SentTo("subscribe/12/logs").Count);
+        });
+
         Test("MoviePilot 订阅日志：文本请求完整日志并绑定订阅路由", () =>
         {
             using var transport = Transport().Answer("subscribe/12/logs?length=-1", "第一行\n第二行");

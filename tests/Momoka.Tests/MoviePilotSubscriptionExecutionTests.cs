@@ -10,7 +10,7 @@ namespace Momoka.Tests;
 /// <summary>
 /// 订阅墙的服务层：执行批次轮询/停止、自定义顺序读写、批量暂停/启用/删除、三个维护入口。
 /// 判据全部来自网页端源码（SubscribeListView.vue 与后端 subscribe.py / user-v3.py）：
-/// 明确拒绝（success:false）按服务器原话抛、不锁核对；传输超时才锁；删除只认 status=="deleted"。
+/// 维护命令明确拒绝时给出受控提示、不锁核对；传输超时要锁；批量删除只认 status=="deleted"。
 /// </summary>
 internal static class MoviePilotSubscriptionExecutionTests
 {
@@ -33,6 +33,41 @@ internal static class MoviePilotSubscriptionExecutionTests
 
     internal static void Register()
     {
+        Test("MoviePilot 订阅维护与单条搜索：405 改发一次，拒绝回执按各自规则处理", () =>
+        {
+            const string rejected = """{"success":false,"message":"not-for-display"}""";
+            const string wall = "subscribe/search?type=";
+            const string single = "subscribe/search/12";
+            using var transport = Transport()
+                .Sequence(wall, (HttpStatusCode.MethodNotAllowed, ""), (HttpStatusCode.OK, rejected), (HttpStatusCode.OK, """{"success":true}"""))
+                .Sequence(single, (HttpStatusCode.MethodNotAllowed, ""), (HttpStatusCode.OK, rejected));
+            using var service = Service(transport);
+            var ct = CancellationToken.None;
+            var item = service.SubscriptionsAsync(ct).GetAwaiter().GetResult().Single();
+            var error = Assert.Catch<MoviePilotException>(() => service.SearchAllSubscriptionsAsync(true, ct).GetAwaiter().GetResult());
+            Assert.Equal(MoviePilotReply.Rejected, error.Message);
+            service.SearchAllSubscriptionsAsync(true, ct).GetAwaiter().GetResult();
+            void Search() => service.ManageSubscriptionAsync(item, MoviePilotSubscriptionAction.Search, ct).GetAwaiter().GetResult();
+            Assert.Throws<MoviePilotOperationUncertainException>(Search);
+            Assert.True(service.SubscriptionNeedsReview(item));
+            Assert.Throws<MoviePilotOperationBlockedException>(Search);
+            Assert.Equal("POST,GET,POST", string.Join(',', transport.SentTo(wall).Select(request => request.Method)));
+            Assert.Equal("POST,GET", string.Join(',', transport.SentTo(single).Select(request => request.Method)));
+        });
+        Test("MoviePilot 订阅顺序：405 不准改发，已取消的其他类型零请求", () =>
+        {
+            const string path = "user/config/SubscribeTvOrder";
+            using var transport = Transport().Fail(path, HttpStatusCode.MethodNotAllowed);
+            using var service = Service(transport);
+            Assert.Throws<OperationCanceledException>(() => service.SaveSubscriptionOrderAsync(false, [12], new CancellationToken(true))
+                .GetAwaiter().GetResult());
+            Assert.Equal(0, transport.Total);
+            void Save() => service.SaveSubscriptionOrderAsync(true, [12], CancellationToken.None).GetAwaiter().GetResult();
+            Assert.Throws<MoviePilotOperationUncertainException>(Save);
+            Assert.Throws<MoviePilotOperationBlockedException>(Save);
+            Assert.Equal("POST", transport.Only(path).Method);
+        });
+
         Test("MoviePilot 订阅执行批次：limit=10 只读、盖连接戳、去重并跳过无编号", () =>
         {
             using var transport = new StubTransport().Answer("login/access-token", Session)
