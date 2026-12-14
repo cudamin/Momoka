@@ -382,6 +382,9 @@ internal static class Program
             context.Await(ShellNavigationProbe.LayoutSettingsAsync(page, "字幕"));
             Assert.True(categories.SequenceEqual(["界面", "字幕"]));
             Assert.True(page.IsContentMotionSettled);
+            page.OnUpdateLayout = () => page.SelectedCategory = "播放行为";
+            context.Await(ShellNavigationProbe.LayoutSettingsAsync(page, "关于"));
+            Assert.Equal("播放行为", page.SelectedCategory, "布局中的同步重入不能被外层分类覆盖");
         }));
         Test("行的IsLoaded先到而真实Loaded handler未接线时必须继续等待", () => WithPage((context, fixture, page) =>
         {

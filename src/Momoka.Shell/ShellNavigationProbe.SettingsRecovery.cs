@@ -23,8 +23,8 @@ internal sealed partial class ShellNavigationProbe
         Require(hdr.Rows.OfType<SettingOptionalNumberRow>().Count() == 5, "HDR 自动输入夹具没有实现五个可选数值");
         foreach (var row in hdr.Rows.OfType<SettingOptionalNumberRow>())
         {
-            var number = Descendants(page).OfType<NumberBox>().Single(control => AutomationProperties.GetName(control) == row.Label);
-            var automatic = Descendants(page).OfType<CheckBox>().Single(control => AutomationProperties.GetName(control) == row.Label);
+            var number = SettingsControl<NumberBox>(page, row.Label);
+            var automatic = SettingsControl<CheckBox>(page, row.Label);
             var original = number.Value;
             Require(!row.Automatic && number.Visibility == Visibility.Visible && original == row.Value, "HDR 手动初值没有显示：" + row.Label);
             Toggle(automatic);
@@ -37,42 +37,34 @@ internal sealed partial class ShellNavigationProbe
                 "HDR 手动恢复丢失原数值：" + row.Label);
         }
         foreach (var row in hdr.Rows.OfType<SettingOptionalNumberRow>())
-            Toggle(Descendants(page).OfType<CheckBox>().Single(control => AutomationProperties.GetName(control) == row.Label));
+            Toggle(SettingsControl<CheckBox>(page, row.Label));
         await LayoutAsync(page);
         await CaptureSettingsRecoveryRowsAsync(page, hdr, hdr.Rows.OfType<SettingOptionalNumberRow>().Cast<SettingRow>().ToArray(),
             $"settings-hdr-automatic-hidden-{width}-screen.png");
         foreach (var row in hdr.Rows.OfType<SettingOptionalNumberRow>())
-            Toggle(Descendants(page).OfType<CheckBox>().Single(control => AutomationProperties.GetName(control) == row.Label));
+            Toggle(SettingsControl<CheckBox>(page, row.Label));
         await LayoutAsync(page);
         await CaptureSettingsRecoveryRowsAsync(page, hdr, hdr.Rows.OfType<SettingOptionalNumberRow>().Cast<SettingRow>().ToArray(),
             $"settings-hdr-manual-restored-{width}-screen.png");
         await LayoutSettingsAsync(page, "播放器");
-        await Pick("播放后端", "外部 mpv.exe（独立窗口）");
+        await PickSettingAsync(page, "播放后端", "外部 mpv.exe（独立窗口）");
         await LayoutSettingsAsync(page, "视频输出");
-        await Pick("视频渲染", "GPU（兼容回退）");
+        await PickSettingAsync(page, "视频渲染", "GPU（兼容回退）");
         AssertGpu(false);
         await CaptureSettingsRecoveryRowsAsync(page, hdr, [hdr.Rows.Single(row => row.Label == "HDR 映射算法")],
             $"settings-hdr-external-gpu-{width}-screen.png");
-        await Pick("视频渲染", "GPU-Next");
+        await PickSettingAsync(page, "视频渲染", "GPU-Next");
         AssertGpu(true);
         await CaptureSettingsRecoveryRowsAsync(page, hdr,
             hdr.Rows.Where(row => row.Label is "HDR 参考白亮度" or "HDR 对比度恢复" or "HDR 映射算法").ToArray(),
             $"settings-hdr-gpu-next-restored-{width}-screen.png");
         await SettingsSupportingNotesAsync(page, fixture, width);
 
-        async Task Pick(string label, string value)
-        {
-            var choice = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingChoiceRow>().Single(row => row.Label == label);
-            var combo = Descendants(page).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == label);
-            combo.SelectedItem = choice.Choices.Single(item => item.Label == value);
-            await LayoutSettingsAsync(page);
-        }
-
         void AssertGpu(bool next)
         {
             hdr = page.ViewModel.Sections.Single(section => section.Title == "HDR 与杜比视界");
             var choice = hdr.Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "HDR 映射算法");
-            var combo = Descendants(page).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == choice.Label);
+            var combo = SettingsControl<ComboBox>(page, choice.Label);
             foreach (var label in new[] { "Spline", "BT.2446A", "ST 2094-40", "ST 2094-10" })
                 Require(choice.Choices.Any(item => item.Label == label) == next && combo.Items.OfType<SettingChoice>().Any(item => item.Label == label) == next,
                     "HDR 曲线的真实下拉目录与渲染后端不符：" + label);
@@ -89,6 +81,15 @@ internal sealed partial class ShellNavigationProbe
         static void Toggle(CheckBox control) => ((IToggleProvider)new CheckBoxAutomationPeer(control).GetPattern(PatternInterface.Toggle)).Toggle();
     }
 
+    private static async Task PickSettingAsync(SettingsPage page, string label, string value)
+    {
+        var choice = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingChoiceRow>()
+            .Single(row => row.Label == label);
+        var combo = SettingsControl<ComboBox>(page, label);
+        combo.SelectedItem = choice.Choices.Single(item => item.Label == value);
+        await LayoutSettingsAsync(page);
+    }
+
     private async Task SettingsSupportingNotesAsync(SettingsPage page, Fixture fixture, int width)
     {
         fixture.Settings.MoviePilot.Enabled = true;
@@ -103,7 +104,7 @@ internal sealed partial class ShellNavigationProbe
         foreach (var (hidden, state) in new[] { (false, "shown"), (true, "hidden"), (false, "restored") })
         {
             await LayoutSettingsAsync(page, "界面");
-            var compact = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "隐藏功能下方说明");
+            var compact = SettingsControl<ToggleSwitch>(page, "隐藏功能下方说明");
             compact.IsOn = hidden;
             await LayoutSettingsAsync(page);
             await LayoutSettingsAsync(page, "MoviePilot");

@@ -88,6 +88,33 @@ internal static class ShellProbeServicesTests
             Assert.Equal(1, paths.Count(path => path.EndsWith("/login/access-token", StringComparison.Ordinal)));
             Assert.Equal(1, paths.Count(path => path.EndsWith("/dashboard/system", StringComparison.Ordinal)));
         });
+        Test("侧栏订阅读失败不会放行等待中的列表，恢复后使用当前快照", () =>
+        {
+            var runtime = ShellRuntime.Current;
+            var serverType = fixtureType.DeclaringType!.GetNestedType("SubscriptionProbeServer", BindingFlags.NonPublic)!;
+            using var server = (HttpMessageHandler)Activator.CreateInstance(serverType, nonPublic: true)!;
+            using var fixture = new Fixture(fixtureType, root, server);
+            var configure = fixtureType.DeclaringType.GetMethod("ConfigureMoviePilot", BindingFlags.NonPublic | BindingFlags.Static)!;
+            var service = (MoviePilotService)configure.Invoke(null, [fixture.Instance])!;
+            Task<IReadOnlyList<MoviePilotSubscription>> Read() => service.SubscriptionsAsync(CancellationToken.None);
+            var gate = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+            runtime.Set(server, "PendingList", gate);
+            var first = Read();
+            Assert.False(first.IsCompleted);
+            Assert.Equal(1, runtime.Get<int>(server, "SubscriptionReads"));
+            runtime.Set(server, "FailSubscriptionRead", true);
+            var error = Assert.Catch<MoviePilotException>(() => Read().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult());
+            Assert.Equal(System.Net.HttpStatusCode.ServiceUnavailable, error.Status);
+            Assert.False(first.IsCompleted);
+            runtime.Set(server, "PendingList", null);
+            runtime.Set(server, "FailSubscriptionRead", false);
+            var recovered = Read().GetAwaiter().GetResult();
+            Assert.Equal(3, recovered.Count(item => !item.IsSeries));
+            Assert.Equal(2, recovered.Count(item => item.IsSeries));
+            gate.SetResult(new HttpResponseMessage { Content = new StringContent("[]") });
+            Assert.Equal(0, first.GetAwaiter().GetResult().Count);
+            Assert.Equal(3, runtime.Get<int>(server, "SubscriptionReads"));
+        });
         Test("设置探针共享初始化保留当前夹具的启动项、缓存与空字体目录，拒绝写入后可恢复", () =>
         {
             using var fixture = new Fixture(fixtureType, root);

@@ -725,10 +725,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             try { await File.WriteAllLinesAsync(Path.Combine(_options.Paths.LogDirectory, "mp-subscription-related-layout.txt"), relatedReadings); }
-            finally
-            {
-                page.Release(); _root.Children.Remove(page); ResizeInspect(1420, 980);
-            }
+            finally { RemoveProbePage(page, restoreWindow: true); }
         }
     }
 
@@ -845,11 +842,10 @@ internal sealed partial class ShellNavigationProbe
         Require(server.Writes.Count == 0, "切账号后旧确认仍发送写请求");
         await vm.ReloadAsync();
         Require(!vm.Owns(card), "切账号重载后沿用旧卡片");
-        var late = Pending<HttpResponseMessage>();
-        server.PendingList = late;
+        var late = server.HoldList();
         var loading = vm.ReloadAsync();
         vm.Cancel();
-        late.SetResult(Json(new { success = true, data = server.Items.Values.ToArray() }));
+        late.SetResult(server.ListReply());
         await loading;
         Require(vm.Movies.Count == 0 && !vm.CanManage, "离页后迟到请求复活列表");
     }
@@ -877,23 +873,21 @@ internal sealed partial class ShellNavigationProbe
             "还没开始读的时候屏上不是空态（转圈／空态两档对不上）");
 
         // 2. **列表还扣在手里**（真实的开应用那一拍）：整块仍须收着，等数据真回来才和内容一起出现。
-        var gate = Pending<HttpResponseMessage>();
-        server.PendingList = gate;
+        var gate = server.HoldList();
         var loading = vm.ReloadAsync();
         Require(vm.Visible == Visibility.Collapsed, "列表还扣在手里，板块就已经立起来了");
         // 读取途中是转圈那一档：从前这一拍屏上写的是「暂无电影订阅。」，几秒后卡片冒出来把它顶掉。
         Require(vm.Loading && vm.LoadingVisibility == Visibility.Visible,
             "列表还扣在手里，屏上没有转圈");
         Require(vm.EmptyStateVisibility == Visibility.Collapsed, "列表还扣在手里，空态就先把话说死了");
-        gate.SetResult(Json(new { success = true, data = server.Items.Values.ToArray() }));
+        gate.SetResult(server.ListReply());
         await loading;
         Require(vm.Movies.Count == 3 && vm.Visible == Visibility.Visible, "订阅读回来了，板块却没有立起来");
         Require(!vm.Loading && vm.LoadingVisibility == Visibility.Collapsed && vm.EmptyStateVisibility == Visibility.Collapsed,
             "内容回来了，转圈或空态还留在屏上");
 
         // 3. 一条订阅都没有的账号：读完了也不该出现这块（从前只看「开着 MoviePilot」就会摆出来）。
-        var empty = Pending<HttpResponseMessage>();
-        server.PendingList = empty;
+        var empty = server.HoldList();
         var reloading = vm.ReloadAsync();
         empty.SetResult(Json(new { success = true, data = Array.Empty<object>() }));
         await reloading;
@@ -1045,7 +1039,7 @@ internal sealed partial class ShellNavigationProbe
             await UntilAsync(() => page.IsReady);
             foreach (var width in new[] { 1240, 760 })
             {
-                ResizeInspect(width, 1000); await LayoutAsync(page);
+                await LayoutAtWindowSizeAsync(page, width, 1000);
                 var list = Get<ItemsRepeater>(page, "EpisodeList");
                 var container = (FrameworkElement)list.GetOrCreateElement(0);
                 container.StartBringIntoView();
@@ -1141,6 +1135,8 @@ internal sealed partial class ShellNavigationProbe
         internal Dictionary<string, byte[]> ImageReplies { get; } = [];
         internal bool SubscriberAvatars { get; set; }
         internal TaskCompletionSource<HttpResponseMessage>? PendingList { get; set; }
+        internal TaskCompletionSource<HttpResponseMessage> HoldList() => PendingList = Pending<HttpResponseMessage>();
+        internal HttpResponseMessage ListReply() => Json(new { success = true, data = Items.Values.ToArray() });
         internal int SubscriptionReads { get; private set; }
         internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? ActivityReply { get; set; }
 
@@ -1369,7 +1365,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 SubscriptionReads++;
                 return FailSubscriptionRead ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
-                    : PendingList is { } pending ? await pending.Task : Json(new { success = true, data = Items.Values.ToArray() });
+                    : PendingList is { } pending ? await pending.Task : ListReply();
             }
             // 剧集组那一节的两趟：组列表（media/groups）与默认排序的季列表（media/seasons，只用来算「默认」那一项
             // 的季数/集数）。两条都得排在下面那个 int.Parse 兜底之前 —— 它们的末段不是订阅编号。

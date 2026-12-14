@@ -29,9 +29,7 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = CreateProbePaths($"priority-settings-{width}");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        var preference = HomeMotion.PreferenceEnabled;
-        HomeMotion.ApplyPreference(true);
-        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference)))
+        using (MountMotionSettingsPage(page))
         {
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
@@ -39,8 +37,7 @@ internal sealed partial class ShellNavigationProbe
             Require(SettingTitleRulesRow.Probe().Ok, "关键词表增删／排序／两阶段提交的离线探针失败");
             foreach (var (category, label) in new[] { ("字幕", "标题筛选"), ("播放行为", "音轨格式筛选"), ("播放行为", "视频文件名筛选") })
             {
-                page.SelectedCategory = category;
-                await LayoutSettingsAsync(page);
+                await LayoutSettingsAsync(page, category);
                 var row = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingTitleRulesRow>()
                     .Single(item => item.Label == label);
                 var list = Descendants(page).OfType<ListView>()
@@ -51,7 +48,7 @@ internal sealed partial class ShellNavigationProbe
                 await LayoutAsync(list);
                 var first = row.Rules[0].Term;
                 var second = row.Rules[1].Term;
-                var down = Descendants(list).OfType<Button>().Single(button => AutomationProperties.GetName(button) == $"下移 {first}");
+                var down = SettingsControl<Button>(list, $"下移 {first}");
                 ((IInvokeProvider)new ButtonAutomationPeer(down).GetPattern(PatternInterface.Invoke)).Invoke();
                 if (HomeMotion.AnimationsEnabled)
                 {
@@ -79,10 +76,10 @@ internal sealed partial class ShellNavigationProbe
                     $"{label} 拖拽完成后存档与屏上次序不一致");
                 Require(KeywordFilter.Rank(new[] { second, first }, Stored(), text => text).Single() == first,
                     $"{label} 排到上方的规则没有实际优先");
-                var input = Descendants(page).OfType<TextBox>().Single(control => AutomationProperties.GetName(control) == row.NewTermName);
+                var input = SettingsControl<TextBox>(page, row.NewTermName);
                 input.Text = "自定义优先词";
                 await UntilAsync(() => row.NewTerm == "自定义优先词");
-                var add = Descendants(page).OfType<Button>().Single(control => AutomationProperties.GetName(control) == row.AddName);
+                var add = SettingsControl<Button>(page, row.AddName);
                 ((IInvokeProvider)new ButtonAutomationPeer(add).GetPattern(PatternInterface.Invoke)).Invoke();
                 await LayoutAsync(list);
                 Require(Stored().Count == 3 && row.NewTerm.Length == 0 && row.Rules[^1].State == TitlePreference.Neutral,
@@ -149,9 +146,7 @@ internal sealed partial class ShellNavigationProbe
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = CreateProbePaths($"conditional-settings-{width}");
         var page = CreateMotionSettingsPage(fixture, moviePilot, paths);
-        var preference = HomeMotion.PreferenceEnabled;
-        HomeMotion.ApplyPreference(true);
-        using (MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference)))
+        using (MountMotionSettingsPage(page))
         {
             BeginSettingsFixtureVisit(page);
             ResizeProbeClient(width, 900);
@@ -162,8 +157,8 @@ internal sealed partial class ShellNavigationProbe
             var section = page.ViewModel.Sections.Single(item => item.Category == "播放行为" && item.Title == "截图");
             var rows = Descendants(page).OfType<ItemsControl>().Single(control => ReferenceEquals(control.ItemsSource, section.Rows));
             await WaitForSettingsRowsLoadedAsync(page, rows); // 有尺寸/IsLoaded 不证明 Loaded 中的真实行接线已完成。
-            var lossless = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "WebP 无损");
-            var format = Descendants(page).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == "截图格式");
+            var lossless = SettingsControl<ToggleSwitch>(page, "WebP 无损");
+            var format = SettingsControl<ComboBox>(page, "截图格式");
             lossless.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.35 });
             await LayoutAsync(lossless);
             Require(page.HasConditionalTransitions(rows) == HomeMotion.AnimationsEnabled, "从属行没有遵循 UI 动画设置");
@@ -200,7 +195,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             await UntilAsync(() => page.IsContentMotionSettled);
             Require(HasRow("WebP 无损") && HasRow("WebP 质量"), "恢复 WebP 未恢复原偏好对应的行");
-            lossless = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "WebP 无损");
+            lossless = SettingsControl<ToggleSwitch>(page, "WebP 无损");
             Toggle(lossless);
             Toggle(lossless);
             Toggle(lossless);
@@ -212,7 +207,7 @@ internal sealed partial class ShellNavigationProbe
             Require(HasRow("WebP 质量") && mpv.ScreenshotWebpQuality == 73, "快速切换落在错误状态或丢失原值");
             HomeMotion.ApplyPreference(true);
             await LayoutSettingsAsync(page, "播放器");
-            var custom = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == "启用自定义 mpv.conf");
+            var custom = SettingsControl<ToggleSwitch>(page, "启用自定义 mpv.conf");
             Require(!HasRow("mpv.conf 路径"), "自定义配置关闭时仍有路径行");
             Toggle(custom);
             Require(!HomeMotion.AnimationsEnabled || !page.IsContentMotionSettled, "启用配置排队时过早报告动画落定");
@@ -227,8 +222,7 @@ internal sealed partial class ShellNavigationProbe
             await SaveProbeScreenAsync($"settings-conditional-config-{width}-hidden-screen.png");
             Toggle(custom);
             page.SelectedCategory = "字幕";
-            page.SelectedCategory = "播放器";
-            await LayoutSettingsAsync(page);
+            await LayoutSettingsAsync(page, "播放器");
             Require(HasRow("mpv.conf 路径") && page.IsContentMotionSettled, "分类快速切换导致恢复行不见或高度残留");
             await SaveProbeScreenAsync($"settings-conditional-config-{width}-restored-screen.png");
             await page.ViewModel.ReloadAsync();
@@ -238,8 +232,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutSettingsAsync(page, "主页");
             var carousel = page.ViewModel.Sections.Single(item => item.Title == "轮播图");
             var owner = page.ViewModel.HomeRows;
-            var banner = Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == "显示主页轮播大图");
+            var banner = SettingsControl<ToggleSwitch>(page, "显示主页轮播大图");
             AssertCarousel(true);
             await SaveProbeScreenAsync($"settings-conditional-carousel-{width}-visible-screen.png");
             Toggle(banner);
@@ -247,8 +240,7 @@ internal sealed partial class ShellNavigationProbe
             AssertCarousel(false);
             Require(ReferenceEquals(owner, page.ViewModel.HomeRows), "隐藏轮播从属行替换了主页排序所有者");
             await SaveProbeScreenAsync($"settings-conditional-carousel-{width}-hidden-screen.png");
-            banner = Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == "显示主页轮播大图");
+            banner = SettingsControl<ToggleSwitch>(page, "显示主页轮播大图");
             Toggle(banner);
             await LayoutSettingsAsync(page);
             AssertCarousel(true);
@@ -271,8 +263,7 @@ internal sealed partial class ShellNavigationProbe
                 Require(ui.ShowHomeBanner == enabled && ui.CarouselMedia == CarouselMediaType.Series
                     && ui.CarouselSource == CarouselSource.Random && ui.CarouselCount == 9 && ui.CarouselSeconds == 11,
                     "轮播显隐丢失非默认偏好");
-                var actualSwitch = Descendants(rowsHost).OfType<ToggleSwitch>()
-                    .Single(control => AutomationProperties.GetName(control) == "显示主页轮播大图");
+                var actualSwitch = SettingsControl<ToggleSwitch>(rowsHost, "显示主页轮播大图");
                 Require(actualSwitch.Visibility == Visibility.Visible && actualSwitch.ActualHeight > 0 && actualSwitch.IsOn == enabled,
                     "轮播恢复开关不可达");
                 foreach (var label in FoundationProbeReadings.CarouselLabels)
@@ -280,10 +271,10 @@ internal sealed partial class ShellNavigationProbe
                         "轮播从属控件残留或恢复缺失：" + label);
                 if (!enabled) return;
                 foreach (var choice in carousel.Rows.OfType<SettingChoiceRow>())
-                    Require(ReferenceEquals(Descendants(rowsHost).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == choice.Label).SelectedItem, choice.Selected),
+                    Require(ReferenceEquals(SettingsControl<ComboBox>(rowsHost, choice.Label).SelectedItem, choice.Selected),
                         "恢复的轮播下拉未显示保存值：" + choice.Label);
                 foreach (var number in carousel.Rows.OfType<SettingNumberRow>())
-                    Require(Descendants(rowsHost).OfType<NumberBox>().Single(control => AutomationProperties.GetName(control) == number.Label).Value == number.Value,
+                    Require(SettingsControl<NumberBox>(rowsHost, number.Label).Value == number.Value,
                         "恢复的轮播数字框未显示保存值：" + number.Label);
             }
         }
@@ -292,10 +283,26 @@ internal sealed partial class ShellNavigationProbe
         static void Toggle(ToggleSwitch control) =>
             ((IToggleProvider)new ToggleSwitchAutomationPeer(control).GetPattern(PatternInterface.Toggle)).Toggle();
     }
+
+    private IDisposable MountMotionSettingsPage(SettingsPage page)
+    {
+        var preference = HomeMotion.PreferenceEnabled;
+        HomeMotion.ApplyPreference(true);
+        return MountProbePage(page, restoreWindow: true, afterRemove: () => HomeMotion.ApplyPreference(preference));
+    }
+
     private static SettingsPage CreateMotionSettingsPage(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
     {
         var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
         page.ViewModel.UseHeroCacheClear(((Media.DetailHeroCache)fixture.Services.GetService(typeof(Media.DetailHeroCache))!).Clear);
+        return page;
+    }
+
+    // 仅用于挂载前就需要行数据的探针。动效页留到挂载并调整窗口之后再加载。
+    private static async Task<SettingsPage> LoadProbeSettingsAsync(Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
+    {
+        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
+        await page.ViewModel.ReloadAsync();
         return page;
     }
 
@@ -308,6 +315,7 @@ internal sealed partial class ShellNavigationProbe
 
     private static void AttachProbeSettings(SettingsViewModel viewModel, Fixture fixture, MoviePilotClient moviePilot, AppPaths paths)
     {
+        // 设置探针只读空的字体缓存，不扫描本机字体；字体扫描另有专项。
         var fonts = new FontLibrary();
         Field(fonts, "_scan", Task.FromResult(FontCatalogue.Empty));
         viewModel.Attach(fixture.SettingsService, new ShaderStaging(fixture.Settings), fonts, paths,

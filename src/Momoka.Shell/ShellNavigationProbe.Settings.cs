@@ -44,10 +44,8 @@ internal sealed partial class ShellNavigationProbe
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
         var paths = CreateProbePaths("settings-motion");
-        // 本例测动效，不扫描机器上的数千字体；给现有缓存放入空目录，字体扫描另有专项探针。
         var evidence = new List<string> { $"系统动画：{HomeMotion.AnimationsEnabled}" };
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, paths);
         var sections = page.ViewModel.Sections.ToArray();
         _root.Children.Add(page);
         try
@@ -185,13 +183,9 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1100, 760 })
             {
                 ResizeInspect(width, 900);
-                page.SelectedCategory = "播放器";
-                await LayoutAsync(page);
-                await WaitForSettingsSettledAsync(page); // 分组入场动画先落定，别处同款等待。
-                AssertSettingsSettled(page);
+                await CheckSettingsLayoutAsync(page, "播放器");
                 await SaveReturnFrameAsync(page, $"settings-player-sections-{width}.png");
-                await LayoutSettingsAsync(page, "播放行为");
-                AssertSettingsSettled(page);
+                await CheckSettingsLayoutAsync(page, "播放行为");
                 await SaveReturnFrameAsync(page, $"settings-playback-sections-{width}.png");
                 foreach (var (title, file) in new[] { ("资源筛选", $"settings-playback-resource-{width}.png"), ("截图", $"settings-playback-screenshot-{width}.png") })
                 {
@@ -209,9 +203,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            page.Release();
-            _root.Children.Remove(page);
-            ResizeInspect(1420, 980);
+            RemoveProbePage(page, restoreWindow: true);
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "settings-motion.txt"), evidence);
         }
     }
@@ -231,21 +223,16 @@ internal sealed partial class ShellNavigationProbe
         const string label = "主页媒体库位置";
         using var fixture = CreateFixture();
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = CreateProbePaths("settings-library-placement");
-        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, CreateProbePaths("settings-library-placement"));
         using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
-            await LayoutSettingsAsync(page, "主页");
-            AssertSettingsSettled(page);
+            await CheckSettingsLayoutAsync(page, "主页");
 
             var row = page.ViewModel.Sections.Where(section => section.Category == "主页")
                 .SelectMany(section => section.Rows)
                 .OfType<SettingChoiceRow>().Single(candidate => candidate.Label == label);
-            var combo = Descendants(page).OfType<ComboBox>()
-                .Single(control => AutomationProperties.GetName(control) == label);
+            var combo = SettingsControl<ComboBox>(page, label);
 
             Require(row.Choices.Count == 3 && combo.Items.Count == 3,
                 $"「{label}」不是三档：数据行 {row.Choices.Count} 项、控件 {combo.Items.Count} 项");
@@ -303,23 +290,17 @@ internal sealed partial class ShellNavigationProbe
         // 先把它摆成「机器上开着」：这一行的初值只能来自那台机器的事实，写死一个「关」在这一步就露馅。
         Require(fixture.Startup.Apply(true) && fixture.Startup.IsEnabled, "假启动项没有摆成开着");
 
-        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, paths);
         using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
-            page.SelectedCategory = "关于";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "关于");
 
-            ToggleSwitch Control() => Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == label);
+            ToggleSwitch Control() => SettingsControl<ToggleSwitch>(page, label);
 
-            SettingToggleRow Row() => page.ViewModel.Sections
-                .Where(section => section.Category == "关于")
-                .SelectMany(section => section.Rows)
-                .OfType<SettingToggleRow>()
-                .Single(candidate => candidate.Label == label);
+            IEnumerable<SettingRow> Rows() => page.ViewModel.Sections.Where(section => section.Category == "关于")
+                .SelectMany(section => section.Rows);
+            SettingToggleRow Row() => Rows().OfType<SettingToggleRow>().Single(candidate => candidate.Label == label);
 
             Require(Row().IsOn && Control().IsOn, "机器上开着，这一行却没有读成开");
             Require(Row().Note.Contains("启动项", StringComparison.Ordinal)
@@ -329,7 +310,7 @@ internal sealed partial class ShellNavigationProbe
             // 关掉：机器上那一条要真被撤掉，屏上两处跟着走。
             fixture.Startup.Requests.Clear();
             Control().IsOn = false;
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
             Require(fixture.Startup.Requests.SequenceEqual([false]) && !fixture.Startup.IsEnabled,
                 $"拨到关没有写下去（收到 {string.Join('、', fixture.Startup.Requests)}）");
             Require(!Row().IsOn && !Control().IsOn, "拨到关之后屏上没有跟着走");
@@ -337,7 +318,7 @@ internal sealed partial class ShellNavigationProbe
             // 再打开。
             fixture.Startup.Requests.Clear();
             Control().IsOn = true;
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
             Require(fixture.Startup.Requests.SequenceEqual([true]) && fixture.Startup.IsEnabled, "拨到开没有写下去");
             Require(Row().IsOn && Control().IsOn, "拨到开之后屏上没有跟着走");
 
@@ -345,7 +326,7 @@ internal sealed partial class ShellNavigationProbe
             // 而不是停在用户拨的那一档 —— 那正是这一页最怕的「界面在骗人」。
             fixture.Startup.Refuse = true;
             Control().IsOn = false;
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
             Require(fixture.Startup.IsEnabled, "假启动项在被拒绝时仍改了状态（这一条用例本身就假了）");
             Require(Row().IsOn && Control().IsOn, "写不下去时开关没有拨回真正生效的那一档");
             Require(page.ViewModel.NoticeOpen && page.ViewModel.NoticeSeverity == InfoBarSeverity.Error
@@ -356,8 +337,7 @@ internal sealed partial class ShellNavigationProbe
             // 打包安装那一档：这一条办不到，整行不显示（按项目规则整个收起，不是置灰）。
             fixture.Startup.Available = false;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "关于";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "关于");
             Require(!Rows().Any(row => row.Label == label), "打包安装那一档下这一行的数据行还在");
             Require(!Descendants(page).OfType<Control>().Any(control => AutomationProperties.GetName(control) == label)
                 && !Descendants(page).OfType<TextBlock>().Any(text => text.Text == label),
@@ -366,29 +346,24 @@ internal sealed partial class ShellNavigationProbe
             // 装回来，并留一张宽窄两档的实屏。
             fixture.Startup.Available = true;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "关于";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "关于");
             Require(Rows().Any(row => row.Label == label), "办得到的时候这一行没有装回来");
 
             foreach (var width in new[] { 1100, 760 })
             {
                 ResizeInspect(width, 900);
-                await SettleAsync();
+                await CheckSettingsLayoutAsync(page);
                 Control().StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
                 await LayoutAsync(page);
                 await SaveProbeScreenAsync($"settings-about-startup-{width}-screen.png");
             }
-
-            IReadOnlyList<SettingRow> Rows() => [.. page.ViewModel.Sections
-                .Where(section => section.Category == "关于")
-                .SelectMany(section => section.Rows)];
-
-            async Task SettleAsync()
-            {
-                await LayoutSettingsAsync(page);
-                AssertSettingsSettled(page);
-            }
         }
+    }
+
+    private static async Task RefreshSettingsDirectoryAsync(SettingsPage page)
+    {
+        await (Task)Call(page, "RefreshServerAdministrationAsync")!;
+        await LayoutAsync(page);
     }
 
     /// <summary>
@@ -407,19 +382,18 @@ internal sealed partial class ShellNavigationProbe
             new() { Name = "backup", DisplayName = "Backup & Restore", Href = "configurationpage?name=backup", MenuSection = null, EnableInMainMenu = true }
         ];
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = CreateProbePaths("settings-gate");
-        // 同 SettingsEntranceAsync：本例不扫机器上的数千字体，给现有缓存放入空目录。
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, CreateProbePaths("settings-gate"));
         using (MountProbePage(page))
         {
             BeginSettingsFixtureVisit(page);
             // 直接挂页面也必须开启页面活动期；页面刷新还会重指 CollectionViewSource 的分组源。
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             var rail = Get<ListView>(page, "CategoryNavigation");
             var picker = Get<ComboBox>(page, "CompactCategoryNavigation");
             var embyGroups = new[] { "Momoka", "Emby Server", "设备", "高级" };
+            bool RailMatchesCategories() => rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories);
+            bool PickerMatchesCategories() => picker.ItemsSource is IEnumerable<SettingsCategoryEntry> entries
+                && entries.Select(entry => entry.Key).SequenceEqual(page.Categories);
 
             // Emby 管理员：Momoka 自己的设置在最上面，服务器三段目录接在下面，「网页控制台」不再单列。
             Require(page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(embyGroups),
@@ -436,7 +410,7 @@ internal sealed partial class ShellNavigationProbe
                     page.ViewModel.CategoryGroups.Single(group => group.Name == "Momoka"),
                     new[] { SettingsViewModel.NotificationsCategory }),
                 "「通知」没有排在诊断正上方");
-            Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "左栏分组与平铺名单对不上");
+            Require(RailMatchesCategories(), "左栏分组与平铺名单对不上");
             Require(page.ViewModel.ConsoleCategory == "控制台"
                 && page.ViewModel.ServerRoute("控制台") == "dashboard"
                 && page.ViewModel.ServerRoute("通用") == "dashboard/settings",
@@ -447,29 +421,26 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
 
             fixture.Capabilities.IsAdministrator = false;
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             Require(page.ViewModel.ServerAdministrationHidden
                 && page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(new[] { "Momoka" }),
                 "普通账号下左栏仍留着服务器目录");
             Require(!page.Categories.Any(category => category == SettingsViewModel.NotificationsCategory
                     || category == "控制台" || category == "Cinema Intros" || category == SettingsViewModel.DashboardCategory),
                 "普通账号下平铺名单仍列着管理页");
-            Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "左栏分组与平铺名单对不上");
-            Require(picker.ItemsSource is IEnumerable<SettingsCategoryEntry> hiddenEntries && hiddenEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
-                "紧凑窗口的下拉没有跟着同一份名单走");
+            Require(RailMatchesCategories(), "左栏分组与平铺名单对不上");
+            Require(PickerMatchesCategories(), "紧凑窗口的下拉没有跟着同一份名单走");
             Require(page.SelectedCategory == SettingsViewModel.FirstCardCategory,
                 "收走管理页之后右半边还停在被收走的页上");
             await SaveReturnFrameAsync(page, "settings-server-admin-hidden.png");
 
             fixture.Capabilities.IsAdministrator = true;
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             Require(!page.ViewModel.ServerAdministrationHidden
                 && page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(embyGroups)
                 && page.Categories.Contains("控制台"),
                 "管理员身份回来之后三段目录没有按原次序装回去");
-            Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "左栏分组与平铺名单对不上");
+            Require(RailMatchesCategories(), "左栏分组与平铺名单对不上");
             await SaveReturnFrameAsync(page, "settings-server-admin-shown.png");
 
             // Jellyfin：换成它自己的五段目录，服务器页与 Emby 的分区、标签、插件页不混用。
@@ -481,8 +452,7 @@ internal sealed partial class ShellNavigationProbe
                 new() { Name = "customcssjs", DisplayName = "CustomCssJS Provider", Href = "configurationpage?name=customcssjs", EnableInMainMenu = true },
                 new() { Name = "jellyfinplugin", DisplayName = "Jellyfin 插件页", Href = "configurationpage?name=jellyfinplugin", EnableInMainMenu = true }
             ];
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             var jellyfinGroups = new[] { "Momoka", "Jellyfin", "设备", "电视直播", "插件", "高级" };
             Require(page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(jellyfinGroups),
                 "连接 Jellyfin 后左栏不是五段 Jellyfin 目录");
@@ -507,21 +477,18 @@ internal sealed partial class ShellNavigationProbe
             Require(page.SelectedCategory == "控制台"
                 && page.ViewModel.ServerRoute("控制台") == "dashboard",
                 "换成 Jellyfin 后「控制台」没有留在原位并指向 Jellyfin 路由");
-            Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories), "Jellyfin 左栏分组与平铺名单对不上");
+            Require(RailMatchesCategories(), "Jellyfin 左栏分组与平铺名单对不上");
             foreach (var width in new[] { 1100, 760 })
             {
                 await LayoutAtWindowSizeAsync(page, width, 900);
-                Require(rail.Items.OfType<SettingsCategoryEntry>().Select(entry => entry.Key).SequenceEqual(page.Categories)
-                    && picker.ItemsSource is IEnumerable<SettingsCategoryEntry> jellyfinEntries && jellyfinEntries.Select(entry => entry.Key).SequenceEqual(page.Categories),
-                    "Jellyfin 宽窄导航分类不一致");
+                Require(RailMatchesCategories() && PickerMatchesCategories(), "Jellyfin 宽窄导航分类不一致");
                 await SaveProbeScreenAsync($"settings-jellyfin-admin-{width}-screen.png");
             }
 
             foreach (bool? administrator in new bool?[] { false, null })
             {
                 fixture.Capabilities.IsAdministrator = administrator;
-                await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-                await LayoutAsync(page);
+                await RefreshSettingsDirectoryAsync(page);
                 Require(page.ViewModel.ServerAdministrationHidden
                     && !page.Categories.Any(category => category == SettingsViewModel.DashboardCategory
                         || category == SettingsViewModel.NotificationsCategory
@@ -629,8 +596,7 @@ internal sealed partial class ShellNavigationProbe
             // 聚合界面：帐号组也收起，左栏只剩 Momoka。
             fixture.Capabilities.InterfaceFlavor = ServerInterfaceFlavor.Generic;
             fixture.Capabilities.IsAdministrator = true;
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             Require(!page.ViewModel.FnNasAccountShown
                 && page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(new[] { "Momoka" })
                 && !page.Categories.Contains(SettingsViewModel.FnNasPasswordCategory)
@@ -645,8 +611,7 @@ internal sealed partial class ShellNavigationProbe
                 new() { Name = "cinemaintros", DisplayName = "Cinema Intros", Href = "configurationpage?name=cinemamode", MenuSection = "server", MenuIcon = "movie", EnableInMainMenu = true }
             ];
             fixture.Capabilities.IsAdministrator = true;
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             Require(page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(embyGroups)
                 && page.Categories.Contains("控制台")
                 && SitsBeforeDiagnostics(
@@ -685,9 +650,7 @@ internal sealed partial class ShellNavigationProbe
         fixture.Capabilities.Sources = [sourceA, sourceB, sourceC];
 
         using var moviePilot = new MoviePilotClient(new RejectNetwork());
-        var paths = CreateProbePaths("settings-multi");
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, CreateProbePaths("settings-multi"));
         using (MountProbePage(page, restoreWindow: true))
         {
             BeginSettingsFixtureVisit(page);
@@ -829,8 +792,7 @@ internal sealed partial class ShellNavigationProbe
                 new ServerSettingsSource(scopeB, MediaServerKind.Jellyfin, false),
                 new ServerSettingsSource(scopeC, MediaServerKind.FnNas, true)
             ];
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             Require(page.ViewModel.CategoryGroups.Select(group => group.Name).SequenceEqual(new[] { "Momoka", sourceA.Label, sourceC.Label }),
                 "无管理员权限的 Jellyfin 仍占着一组");
             Require(page.ViewModel.SelectedCategory == SettingsViewModel.FirstCardCategory,
@@ -842,8 +804,7 @@ internal sealed partial class ShellNavigationProbe
                 new ServerSettingsSource(scopeB, MediaServerKind.Jellyfin, false),
                 new ServerSettingsSource(scopeC, MediaServerKind.FnNas, false)
             ];
-            await (Task)Call(page, "RefreshServerAdministrationAsync")!;
-            await LayoutAsync(page);
+            await RefreshSettingsDirectoryAsync(page);
             var fnNasUser = page.ViewModel.CategoryGroups.Single(group => group.SourceKey == sourceC.Key);
             Require(fnNasUser.Entries.Select(entry => entry.Label).SequenceEqual(new[] { "修改密码", "播放偏好", "外观" }),
                 "飞牛非管理员组没有只保留帐号设置");
@@ -1167,8 +1128,7 @@ internal sealed partial class ShellNavigationProbe
         {
             page.SelectedCategory = "界面";
             await LayoutAsync(page);
-            var toggle = Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == "UI 动画");
+            var toggle = SettingsControl<ToggleSwitch>(page, "UI 动画");
             var peer = new ToggleSwitchAutomationPeer(toggle);
             Require(peer.GetName() == "UI 动画" && peer.GetPattern(PatternInterface.Toggle) is IToggleProvider,
                 "UI 动画开关没有可访问名称或切换模式");
@@ -1209,8 +1169,7 @@ internal sealed partial class ShellNavigationProbe
                 "关闭动画后播放器仍有隐式淡入");
 
             // 分类切换会重建模板；原来的 provider 已属于卸载的开关，必须重新找到在场控件。
-            toggle = Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == "UI 动画");
+            toggle = SettingsControl<ToggleSwitch>(page, "UI 动画");
             Require(!toggle.IsOn && toggle.XamlRoot == page.XamlRoot, "恢复动画时没有定位到在场的开关");
             provider = (IToggleProvider)new ToggleSwitchAutomationPeer(toggle).GetPattern(PatternInterface.Toggle);
             provider.Toggle();
@@ -1230,6 +1189,16 @@ internal sealed partial class ShellNavigationProbe
             player.ReleaseVideoSurface();
             HomeMotion.ApplyPreference(original);
         }
+    }
+
+    // 分类切换会重建模板，每次从当前控件树查找，缺失或重复都应失败。
+    private static T SettingsControl<T>(DependencyObject root, string label) where T : Control =>
+        Descendants(root).OfType<T>().Single(control => AutomationProperties.GetName(control) == label);
+
+    private static async Task CheckSettingsLayoutAsync(SettingsPage page, string? category = null)
+    {
+        await LayoutSettingsAsync(page, category);
+        AssertSettingsSettled(page);
     }
 
     private static Task WaitForSettingsRowsLoadedAsync(SettingsPage page, ItemsControl rows) => UntilAsync(() =>
@@ -1282,8 +1251,7 @@ internal sealed partial class ShellNavigationProbe
             combo.SelectedItem = row.Choices[integrated ? 1 : 0];
             // 上级选择器保持原对象；只替换从属图形接口行，避免选择时焦点丢失和整卡闪动。
             await UntilAsync(() => fixture.Settings.Mpv.Pipeline != original);
-            await LayoutAsync(page);
-            await WaitForSettingsSettledAsync(page); // 重建可能带分组入场动画，与别处一样等它落定再读。
+            await LayoutSettingsAsync(page); // 重建可能带分组入场动画，与别处一样等它落定再读。
             Require(fixture.Settings.Mpv.Pipeline == (integrated ? VideoPipelineKind.Standalone : VideoPipelineKind.Integrated),
                 "切管线没有保存新选择");
             AssertGraphicsApi(page, fixture);
@@ -1342,10 +1310,9 @@ internal sealed partial class ShellNavigationProbe
             shaders.AutoAnimeProfile = false;
             shaders.RestoreVintageSources = false;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
             // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
             // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutSettingsAsync(page);
+            await LayoutSettingsAsync(page, "视频输出");
             var scroll = Descendants(page).OfType<ScrollViewer>().Single(view => view.Name == "SettingsScroll");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
@@ -1353,8 +1320,7 @@ internal sealed partial class ShellNavigationProbe
                 .Rows.OfType<SettingChoiceRow>().Single(row => row.Label == "手动指定档位");
             await UntilAsync(() => Descendants(page).OfType<ComboBox>()
                 .Any(control => AutomationProperties.GetName(control) == choice.Label));
-            var combo = Descendants(page).OfType<ComboBox>()
-                .Single(control => AutomationProperties.GetName(control) == choice.Label);
+            var combo = SettingsControl<ComboBox>(page, choice.Label);
             Require(choice.Choices.Count == 10 && combo.Items.Count == 10,
                 "手动目录应为自动入口、八个原有档位和 Anime4K");
             var anime = choice.Choices.Single(item => item.Label == "Anime4K · 柔化修复");
@@ -1375,10 +1341,7 @@ internal sealed partial class ShellNavigationProbe
             AssertAxes(false);
             shaders.Gpu = GpuTier.High;
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
-            // Reload replaces the row models; the matching DataTemplate is materialized on the next layout.
-            // A settled transition alone does not mean that the new ComboBox exists yet.
-            await LayoutSettingsAsync(page);
+            await LayoutSettingsAsync(page, "视频输出");
             await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await LayoutAsync(page);
             choice = page.ViewModel.Sections.Single(section => section.Title == "画质与着色器")
@@ -1456,8 +1419,7 @@ internal sealed partial class ShellNavigationProbe
             video.QualityPreset = "default";
             video.GpuApi = "opengl";
             await page.ViewModel.ReloadAsync();
-            page.SelectedCategory = "视频输出";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "视频输出");
             AssertGraphicsApi(page, fixture);
             AssertInterpolation("bicubic");
             AssertRow(threshold, true);
@@ -1471,17 +1433,16 @@ internal sealed partial class ShellNavigationProbe
                 Require(video.Interpolation && video.Tscale == kernel, "插值算法选择没有保存");
             }
             // 选择后重建基础卡，截图和断言必须重新取得当前控件。
-            var interpolationCombo = Descendants(page).OfType<ComboBox>()
-                .Single(control => AutomationProperties.GetName(control) == "插值");
+            var interpolationCombo = SettingsControl<ComboBox>(page, "插值");
             var topMost = _window!.TopMost;
             try
             {
                 // Raise the host before opening the popup; raising it afterwards can cover the dropdown.
                 _window.TopMost = true;
                 interpolationCombo.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
-                await SettleAsync();
+                await CheckSettingsLayoutAsync(page);
                 interpolationCombo.IsDropDownOpen = true;
-                await SettleAsync();
+                await CheckSettingsLayoutAsync(page);
                 Require(interpolationCombo.IsDropDownOpen, "插值下拉没有展开");
                 await CompositionPlaybackProbe.SaveScreenAsync(_window,
                     Path.Combine(_options.Paths.LogDirectory, $"settings-video-interpolation-{width}-screen.png"));
@@ -1527,8 +1488,7 @@ internal sealed partial class ShellNavigationProbe
             AssertRow(threshold, true);
             Require(video.Tscale == "bicubic" && video.HighRefreshRateLimitHz == 144, "恢复后插值参数丢失");
 
-            var number = Descendants(page).OfType<NumberBox>()
-                .Single(control => AutomationProperties.GetName(control) == threshold);
+            var number = SettingsControl<NumberBox>(page, threshold);
             number.Value = 165;
             Require(video.HighRefreshRateLimitHz == 165 && Rows().Single(row => row.Label == "视频同步").Note.Contains("165 Hz"),
                 "回退阈值没有保存或同步说明没有更新");
@@ -1553,14 +1513,12 @@ internal sealed partial class ShellNavigationProbe
             await PickAsync("画质预设", MpvOutputOptions.QualityPresets, "default");
             AssertRow("抖动目标位深", true);
 
-            page.SelectedCategory = "播放器";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "播放器");
             await PickLabelAsync("播放后端", "外部 mpv.exe（独立窗口）");
             // 外置两行并回播放器卡后随值进出：外部后端当场在场，路径与 IPC 偏好不因重建而动。
             AssertExternalRows(true);
             await SaveReturnFrameAsync(page, $"settings-player-external-{width}.png");
-            page.SelectedCategory = "视频输出";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "视频输出");
             AssertRow("渲染管线", false);
             AssertRow("视频渲染", true);
             AssertGraphicsApi(page, fixture);
@@ -1568,12 +1526,10 @@ internal sealed partial class ShellNavigationProbe
             foreach (var label in new[] { "视频同步", "硬件解码", "反交错", "色彩范围", "插值", "抖动", "去色带" })
                 AssertRow(label, true);
             await CaptureAsync("external");
-            page.SelectedCategory = "播放器";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "播放器");
             await PickLabelAsync("播放后端", "内置播放器（libmpv）");
             AssertExternalRows(false);
-            page.SelectedCategory = "视频输出";
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page, "视频输出");
             AssertRow("渲染管线", true);
             AssertRow("视频渲染", false);
             Require(video.GpuApi == "opengl" && mpv.Pipeline == original.Pipeline, "切后端丢失了接口或管线偏好");
@@ -1582,7 +1538,7 @@ internal sealed partial class ShellNavigationProbe
             // 导入/恢复默认共用 ReloadAsync；重新装载后仍按保存的条件构造行。
             await PickAsync("视频同步", MpvOutputOptions.VideoSync, "audio");
             await page.ViewModel.ReloadAsync();
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
             AssertInterpolation("no", readOnly: true);
             AssertRow(fallback, false);
             await PickAsync("视频同步", MpvOutputOptions.VideoSync, "display-vdrop");
@@ -1596,7 +1552,7 @@ internal sealed partial class ShellNavigationProbe
                 video.QualityPreset, video.GpuApi, video.Renderer, mpv.Backend, mpv.Pipeline,
                 mpv.ExecutablePath, mpv.EnableIpc) = original;
             await page.ViewModel.ReloadAsync();
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
         }
 
         IEnumerable<SettingRow> Rows() => page.ViewModel.Sections.Where(section => section.Category == "视频输出")
@@ -1659,27 +1615,19 @@ internal sealed partial class ShellNavigationProbe
                 Require(!Descendants(page).OfType<Control>().Any(control => AutomationProperties.GetName(control) == label),
                     $"{label} 隐藏后仍留有可聚焦控件");
         }
-        async Task SettleAsync()
-        {
-            await LayoutSettingsAsync(page);
-            AssertSettingsSettled(page);
-        }
         async Task PickLabelAsync(string label, string choice)
         {
-            var row = page.ViewModel.Sections.SelectMany(section => section.Rows).OfType<SettingChoiceRow>()
-                .Single(candidate => candidate.Label == label);
-            var combo = Descendants(page).OfType<ComboBox>().Single(control => AutomationProperties.GetName(control) == label);
-            combo.SelectedItem = row.Choices.Single(item => item.Label == choice);
-            await SettleAsync();
+            await PickSettingAsync(page, label, choice);
+            AssertSettingsSettled(page);
         }
         Task PickAsync(string label, IReadOnlyList<MpvChoice> choices, string value) =>
             PickLabelAsync(label, MpvOutputOptions.Describe(choices, value));
         async Task ToggleAsync(string label)
         {
-            var toggle = Descendants(page).OfType<ToggleSwitch>().Single(control => AutomationProperties.GetName(control) == label);
+            var toggle = SettingsControl<ToggleSwitch>(page, label);
             var peer = new ToggleSwitchAutomationPeer(toggle);
             ((IToggleProvider)peer.GetPattern(PatternInterface.Toggle)).Toggle();
-            await SettleAsync();
+            await CheckSettingsLayoutAsync(page);
         }
         async Task CaptureAsync(string state)
         {
@@ -1698,8 +1646,7 @@ internal sealed partial class ShellNavigationProbe
     {
         var row = page.ViewModel.Sections.First(section => section.Title == "基础输出").Rows
             .OfType<SettingChoiceRow>().Single(candidate => candidate.Label == "渲染管线");
-        var combo = Descendants(page).OfType<ComboBox>()
-            .Single(control => AutomationProperties.GetName(control) == "渲染管线");
+        var combo = SettingsControl<ComboBox>(page, "渲染管线");
         return (row, combo);
     }
 
@@ -1710,8 +1657,7 @@ internal sealed partial class ShellNavigationProbe
         var paths = CreateProbePaths("settings-mp-anibt");
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.AniBtEnabled = true;
-        var page = CreateProbeSettingsPage(fixture, moviePilot, paths);
-        await page.ViewModel.ReloadAsync();
+        var page = await LoadProbeSettingsAsync(fixture, moviePilot, paths);
         _root.Children.Add(page);
         try
         {
@@ -1719,10 +1665,8 @@ internal sealed partial class ShellNavigationProbe
             page.SelectedCategory = "MoviePilot";
             await LayoutAsync(page);
             await UntilAsync(() => page.IsLoaded);
-            ToggleSwitch Find(string name) => Descendants(page).OfType<ToggleSwitch>()
-                .Single(control => AutomationProperties.GetName(control) == name);
-            var enabled = Find("MoviePilot 连接");
-            var aniBt = Find("显示 AniBT 入口");
+            var enabled = SettingsControl<ToggleSwitch>(page, "MoviePilot 连接");
+            var aniBt = SettingsControl<ToggleSwitch>(page, "显示 AniBT 入口");
             Require(AutomationProperties.GetAutomationId(aniBt) == "MoviePilotAniBtToggle",
                 "AniBT 设置开关没有稳定的自动化定位句柄");
             var aniBtSection = (StackPanel)VisualTreeHelper.GetParent(aniBt);
