@@ -34,20 +34,21 @@ public sealed partial class MoviePilotClient
             using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
             var state = new SearchStreamState(progress);
-            var line = new StringBuilder();
-            var data = new StringBuilder();
+            var parser = new EventStreamParser(32 * 1024 * 1024, "搜索进度消息过大，请缩小站点范围后重试", json =>
+            {
+                var wasDone = state.Done;
+                state.Accept(json);
+                // Allow a short window after done for server cache cleanup.
+                if (!wasDone && state.Done) timeout.CancelAfter(TimeSpan.FromMilliseconds(1500));
+            }, includeDataInLineLimit: true);
             var buffer = new char[4096];
             var received = 0L;
             while (true)
             {
                 int count;
                 try { count = await reader.ReadAsync(buffer.AsMemory(), timeout.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (state.Done && !cancellationToken.IsCancellationRequested)
-                {
-                    // The web client keeps the stream open briefly after done for server cache cleanup.
-                    return state.Result();
-                }
-                catch (IOException) when (state.Done && !cancellationToken.IsCancellationRequested)
+                catch (Exception error) when (error is OperationCanceledException or IOException
+                    && state.Done && !cancellationToken.IsCancellationRequested)
                 {
                     return state.Result();
                 }
@@ -55,30 +56,7 @@ public sealed partial class MoviePilotClient
                 received += count;
                 if (received > 128 * 1024 * 1024)
                     throw new MoviePilotException("搜索结果过大，请缩小站点范围后重试");
-                for (var index = 0; index < count; index++)
-                {
-                    if (buffer[index] != '\n')
-                    {
-                        line.Append(buffer[index]);
-                        if (line.Length + data.Length > 32 * 1024 * 1024)
-                            throw new MoviePilotException("搜索进度消息过大，请缩小站点范围后重试");
-                        continue;
-                    }
-                    var value = line.ToString().TrimEnd('\r');
-                    line.Clear();
-                    if (value.Length == 0 && data.Length > 0)
-                    {
-                        var wasDone = state.Done;
-                        state.Accept(data.ToString());
-                        data.Clear();
-                        if (!wasDone && state.Done) timeout.CancelAfter(TimeSpan.FromMilliseconds(1500));
-                    }
-                    else if (value.StartsWith("data:", StringComparison.Ordinal))
-                    {
-                        if (data.Length > 0) data.Append('\n');
-                        data.Append(value.AsSpan(value.Length > 5 && value[5] == ' ' ? 6 : 5));
-                    }
-                }
+                parser.Append(buffer.AsSpan(0, count));
             }
             cancellationToken.ThrowIfCancellationRequested();
             return state.Result();
