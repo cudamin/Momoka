@@ -472,13 +472,23 @@ internal sealed partial class ShellNavigationProbe
             Require(!hover.IsHitTestVisible && exit.Focus(FocusState.Keyboard), "键盘焦点改变了指针命中或无法移出");
             await UntilAsync(() => !Moving() && hover.Visibility == Visibility.Collapsed);
 
+            Grid? firstFolder = null;
             foreach (var card in new[] { Item("folder", EmbyItemType.Folder, 4), Item("library", EmbyItemType.CollectionFolder, 3),
                 Item("wide", EmbyItemType.Movie, wide: true), Item("folder-again", EmbyItemType.Folder, 4) })
             {
                 poster.Card = card;
                 await LayoutAsync(poster);
-                var tiles = Extras();
+                var layerName = card.FolderCollage ? "FolderTiles" : card.LibraryWall ? "LibraryTiles" : "WideBackground";
+                var active = Get<Grid>(poster, layerName);
+                Require(active.Visibility == Visibility.Visible, "换卡后专用图层未显示");
+                if (card.FolderCollage)
+                {
+                    firstFolder ??= active;
+                    Require(ReferenceEquals(firstFolder, active), "回收时重复创建文件夹拼图");
+                }
+                var tiles = Descendants(active).OfType<Image>().ToArray();
                 Require(tiles.Length == (card.FolderCollage ? 4 : card.LibraryWall ? 3 : 1), "换卡后专用封面数量不符");
+                Require(Extras().Except(tiles).All(tile => tile.Source is null), "不可见图层仍持有封面");
                 await UntilAsync(() => tiles.All(tile => tile.Source is not null && tile.ActualWidth > 0 && tile.ActualHeight > 0));
                 if (card.FnNasWide)
                 {
@@ -491,8 +501,9 @@ internal sealed partial class ShellNavigationProbe
             poster.Card = Item("ordinary-again", EmbyItemType.Movie);
             await LayoutAsync(poster);
             await UntilAsync(() => main.Source is not null);
-            Require(Extras().Length == 0 && ReferenceEquals(main, poster.ConnectedPoster) && ReferenceEquals(main.Source, poster.Card.Poster),
-                "回收为普通卡后仍保留专用图层或丢失主图");
+            Require(new[] { "FolderTiles", "LibraryTiles", "WideBackground" }.All(name => Get<Grid>(poster, name).Visibility == Visibility.Collapsed)
+                && Extras().All(tile => tile.Source is null) && ReferenceEquals(main, poster.ConnectedPoster)
+                && ReferenceEquals(main.Source, poster.Card.Poster), "回收为普通卡后专用封面未清空或丢失主图");
             Require(ReferenceEquals(hover, Get<Grid>(poster, "Hover")) && hover.Visibility == Visibility.Collapsed
                 && !hover.IsHitTestVisible, "换卡后重复创建操作层或残留命中");
             var keyboardCard = new PosterCard { Card = Item("keyboard", EmbyItemType.Movie) };

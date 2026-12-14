@@ -310,7 +310,23 @@ public sealed partial class PosterCard : UserControl
         Unloaded += OnUnloaded;
     }
 
-    // x:Load 按当前卡片创建横幅底图或拼图。每个 Image 只接线一次，回收后新建的图独立接管淡入和动图。
+    // ItemsView 在 Measure 中换卡时，WinUI 可能拒绝 UnloadObject。每层按需创建一次，
+    // 换卡后收起不用的层并让绑定清空图源，避免隐藏的动图继续占用解码资源。
+    private void UpdateArtworkLayers(CardItem? item)
+    {
+        ShowLayer(WideBackground, nameof(WideBackground), item?.FnNasWide == true);
+        ShowLayer(FolderTiles, nameof(FolderTiles), item?.FolderCollage == true);
+        ShowLayer(LibraryTiles, nameof(LibraryTiles), item?.LibraryWall == true);
+
+        void ShowLayer(Grid? layer, string name, bool show)
+        {
+            if (show) layer ??= (Grid)FindName(name);
+            if (layer is not null) layer.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    private static BitmapImage? TileSource(bool active, BitmapImage? image) => active ? image : null;
+
     private void OnTileLoading(FrameworkElement sender, object args)
     {
         var image = (Image)sender;
@@ -445,6 +461,7 @@ public sealed partial class PosterCard : UserControl
         // 2026-09-13 实测：容器 A 拿到「超常技能」的同一毫秒里，容器 B 正把它换成别的卡，B 那一放手就把 A 屏上
         // 那张卡的图清空了，成了三张「标题正常、封面永远灰着」的卡）。所以交给 ReleasePoster 判断，它只认持有者。
         (args.OldValue as CardItem)?.ReleasePoster(card, keepWaiting: false);
+        card.UpdateArtworkLayers(args.NewValue as CardItem);
         card.ApplyCaptionStyles();
 
         // ItemsRepeater 也会在仍然加载着的容器里换内容；新条目不能继承上一张的悬停、按压或淡入。

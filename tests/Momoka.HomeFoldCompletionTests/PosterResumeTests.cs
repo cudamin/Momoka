@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Shell.Views;
 
 namespace Momoka.Tests;
@@ -6,6 +8,27 @@ internal static class PosterResumeTests
 {
     internal static void Register(Action<string, Action> test)
     {
+        test("poster/reuse-loads-only-required-layers-and-clears-inactive-images", () =>
+        {
+            var poster = new PosterCard();
+            poster.ChangeCard(new CardItem());
+            Require(poster.LayerLoads == 0, "普通卡片不应创建专用图层");
+            poster.ChangeCard(new CardItem { FolderCollage = true });
+            var folder = poster.FolderTiles;
+            Require(poster.LayerLoads == 1 && folder?.Visibility == Visibility.Visible, "首次换卡只需文件夹层");
+            poster.ChangeCard(new CardItem { LibraryWall = true });
+            Require(folder?.Visibility == Visibility.Collapsed && poster.LibraryTiles?.Visibility == Visibility.Visible, "换媒体库后仍显示旧拼图");
+            poster.ChangeCard(new CardItem { FnNasWide = true });
+            Require(poster.LibraryTiles?.Visibility == Visibility.Collapsed && poster.WideBackground?.Visibility == Visibility.Visible, "横卡底图未接手");
+            poster.ChangeCard(new CardItem { FolderCollage = true });
+            Require(poster.LayerLoads == 3 && ReferenceEquals(folder, poster.FolderTiles) && folder?.Visibility == Visibility.Visible
+                && poster.WideBackground?.Visibility == Visibility.Collapsed, "回收后应复用原文件夹层");
+            poster.ChangeCard();
+            Require(folder?.Visibility == Visibility.Collapsed, "空绑定不能显示旧拼图");
+            var image = new BitmapImage();
+            Require(ReferenceEquals(image, PosterCard.ReadSource(true, image)) && PosterCard.ReadSource(false, image) is null
+                && PosterCard.ReadSource(true, null) is null, "隐藏图层不能持有图源");
+        });
         test("poster/return-reclaims-current-container-before-old-release", () =>
         {
             var oldContainer = new object();

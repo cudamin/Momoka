@@ -215,6 +215,7 @@ namespace Microsoft.UI.Xaml.Media
 
 namespace Microsoft.UI.Xaml.Controls
 {
+    public sealed class Grid : FrameworkElement;
     public sealed class TextBlock : FrameworkElement
     {
         public string Text { get; set; } = "";

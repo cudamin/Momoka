@@ -284,15 +284,22 @@ internal static class Program
             Assert.True(source.Contains("image.Loading -= OnTileLoading;", StringComparison.Ordinal));
             var markup = System.Xml.Linq.XDocument.Load(Path.Combine(directory.FullName, "src", "Momoka.Shell", "Views", "PosterCard.xaml"));
             System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-            foreach (var (layer, condition, count) in new[] { ("WideBackground", "FnNasWide", 1),
-                ("FolderTiles", "FolderCollage", 4), ("LibraryTiles", "LibraryWall", 3) })
+            foreach (var (layer, count) in new[] { ("WideBackground", 1),
+                ("FolderTiles", 4), ("LibraryTiles", 3) })
             {
                 var host = markup.Descendants().Single(element => (string?)element.Attribute(x + "Name") == layer);
-                Assert.Equal($"{{x:Bind Card.{condition}, Mode=OneWay}}", (string?)host.Attribute(x + "Load"));
+                Assert.Equal("False", (string?)host.Attribute(x + "Load"));
                 var images = host.Descendants().Where(element => element.Name.LocalName == "Image").ToList();
                 Assert.Equal(count, images.Count);
-                foreach (var image in images) Assert.Equal("OnTileLoading", (string?)image.Attribute("Loading"));
+                foreach (var image in images)
+                {
+                    Assert.Equal("OnTileLoading", (string?)image.Attribute("Loading"));
+                    Assert.Contains("views:PosterCard.TileSource(", (string?)image.Attribute("Source"));
+                }
             }
+            Assert.Contains("layer ??= (Grid)FindName(name)", source);
+            Assert.Contains("layer.Visibility = show ? Visibility.Visible : Visibility.Collapsed", source);
+            Assert.Contains("active ? image : null", source);
         });
         Test("离树迟到Source直接visible，Loaded不闪空", () =>
         {

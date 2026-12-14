@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 
 namespace Momoka.Shell.Views
@@ -31,7 +32,23 @@ namespace Momoka.Shell.Views
     internal sealed partial class PosterCard : FrameworkElement
     {
         private readonly CaptionWatchBoundary _watch = new();
-        internal void ChangeCard() => OnCardChanged(this, new DependencyPropertyChangedEventArgs());
+        internal void ChangeCard(CardItem? item = null) => OnCardChanged(this, new DependencyPropertyChangedEventArgs { NewValue = item });
+        internal Grid? WideBackground { get; private set; }
+        internal Grid? FolderTiles { get; private set; }
+        internal Grid? LibraryTiles { get; private set; }
+        internal int LayerLoads { get; private set; }
+        private object FindName(string name)
+        {
+            LayerLoads++;
+            return name switch
+            {
+                nameof(WideBackground) => WideBackground = new Grid(),
+                nameof(FolderTiles) => FolderTiles = new Grid(),
+                nameof(LibraryTiles) => LibraryTiles = new Grid(),
+                _ => throw new ArgumentException(name)
+            };
+        }
+        internal static BitmapImage? ReadSource(bool active, BitmapImage? image) => TileSource(active, image);
         private void ApplyCaptionStyles() { }
         private void ClosePreview(bool immediately) { }
         private void CancelHoverDwell() { }
@@ -96,6 +113,9 @@ namespace Momoka.Shell.Views
     }
     internal sealed class CardItem
     {
+        internal bool FnNasWide { get; init; }
+        internal bool FolderCollage { get; init; }
+        internal bool LibraryWall { get; init; }
         internal void ClaimCard(PosterCard card) { }
         internal void ReleasePoster(PosterCard card, bool keepWaiting) { }
     }
