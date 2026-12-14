@@ -130,6 +130,39 @@ internal static class HdrPlaybackTests
             await run.Stop(playing);
             Assert.Equal(0, run.Writes.Count);
         });
+        Case("HDR 播放：系统已选择 HDR 但未生效时只读回退，恢复或手动关闭均不抢回", async () =>
+        {
+            foreach (var active in new[] { true, false })
+            {
+                using var run = new Flow(true);
+                run.Screen = Enabled with { Enabled = false, CanSwitch = false, UserEnabledButInactive = true };
+                var playing = run.Play("HDR10");
+                var info = await run.Until(i => i.Reason == HdrReason.WindowsInactive);
+                Assert.Equal(HdrTarget.Sdr, info.Actual);
+                Assert.Equal("no", run.Props["target-colorspace-hint"]);
+                Assert.Null(info.Requested.PeakNits);
+                var text = HdrText.Describe(info);
+                Assert.Contains("显示器 1 · Windows HDR 已选择开启，当前未生效 · 显示输出位深 10 bit", text);
+                Assert.Contains("实际渲染目标 SDR (BT.709)", text);
+                Assert.DoesNotContain(Enabled.Id, text);
+                var language = UiText.Language;
+                try
+                {
+                    UiText.Language = UiLanguages.English;
+                    var english = HdrText.Describe(info);
+                    Assert.Contains("Windows HDR On, but not active", english);
+                    Assert.Contains("Check this display in Windows Settings", english);
+                    Assert.False(english.Any(c => c is >= '\u4e00' and <= '\u9fff'));
+                }
+                finally { UiText.Language = language; }
+                run.Screen = Enabled with { Enabled = active };
+                Assert.True(run.Mode(null));
+                await run.Until(i => active ? i.Actual == HdrTarget.Pq && i.Reason == HdrReason.WindowsOn
+                    : i.Actual == HdrTarget.Sdr && i.Reason == HdrReason.UserChanged);
+                await run.Stop(playing);
+                Assert.Equal(0, run.Writes.Count);
+            }
+        });
         Case("HDR 播放：匿名本地 HLG、跨屏与换轨按当前文件重新核实", async () =>
         {
             using var run = new Flow();

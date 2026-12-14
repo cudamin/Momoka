@@ -74,6 +74,13 @@ internal sealed partial class ShellNavigationProbe
         await InvokeAsync(ScreenLabel);
         AssertFact(SupportLabel, "仅支持广色域");
         Require(Switch() is null, "只有广色域的屏幕暴露了授权入口");
+        current = screen with { UserEnabledButInactive = true, CanSwitch = false, PeakNits = null, WhiteNits = null };
+        await InvokeAsync(ScreenLabel);
+        AssertFact(ScreenLabel, "屏幕 2");
+        AssertFact(SupportLabel, "支持 HDR");
+        AssertFact(WindowsLabel, "已选择开启，当前未生效");
+        Require(Switch() is null, "已选择但未生效的 HDR 不允许自动接管");
+        await CaptureAsync("inactive", ScreenLabel, SupportLabel, WindowsLabel, CalibrationLabel);
         current = screen with { Enabled = true };
         await InvokeAsync(ScreenLabel);
         AssertFact(WindowsLabel, "开启");

@@ -114,12 +114,35 @@ internal static class WindowsHdrDisplayTests
             Assert.Equal(0, api.Writes.Count);
         });
 
-        Test("Windows HDR：查询失败、色彩状态冲突或系统偏好与生效模式不一致时禁止写入", () =>
+        Test("Windows HDR：已选择 HDR 但仍输出 SDR 时保留屏幕能力和位深，禁止接管", () =>
+        {
+            foreach (var color in new Color[] { new(0x71, 10, 0), new(0x79, 10, 0), new(0x73, 10, 1) })
+            {
+                var api = new Displays { State = color, Wire = Sdr };
+                var service = new WindowsHdrDisplay(api);
+                var screen = service.Read(Left.Id);
+                Assert.Equal(Left.Id, screen.Id);
+                Assert.Equal(1, screen.Number);
+                Assert.Equal(true, screen.Supported);
+                Assert.Equal(false, screen.Enabled);
+                Assert.True(screen.UserEnabledButInactive);
+                Assert.Equal(10, screen.Bits);
+                Assert.False(screen.CanSwitch);
+                Assert.Null(screen.PeakNits);
+                Assert.Null(screen.WhiteNits);
+                Assert.False(service.SetEnabled(Left.Id, true));
+                Assert.False(service.SetEnabled(Left.Id, false));
+                Assert.Equal(0, api.Writes.Count);
+            }
+        });
+
+        Test("Windows HDR：查询失败、色彩状态冲突或未获偏好确认的活动 HDR 禁止写入", () =>
         {
             (Color? State, Output? Wire)[] invalid =
             [
                 (null, Sdr), (HdrOff, null), (HdrOn, Sdr), (HdrOff, Pq), (HdrOff, new(1, 10, 0)),
-                (HdrOff, new(0, 8, 270)), (new(0x71, 10, 0), Sdr), (new(0x53, 10, 2), Pq),
+                (HdrOff, new(0, 8, 270)), (new(0x71, 10, 0), Pq), (new(0x53, 10, 2), Pq),
+                (new(0x61, 10, 0), Sdr), (new(0x73, 10, 0), Sdr),
                 (new(0x03, 10, 1), Sdr), (new(0x10, 10, 0), Sdr), (new(0x51, 10, 3), Sdr)
             ];
             foreach (var (state, wire) in invalid)

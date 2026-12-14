@@ -9,6 +9,8 @@
   "当前屏幕仅支持广色域": "This display supports wide color only",
   "当前渲染管线无法确认 HDR 支持": "HDR support is unconfirmed for this renderer",
   "Windows HDR 已关闭，播放器跟随系统": "Windows HDR is off. Following system settings.",
+  "已选择开启，当前未生效": "On, but not active",
+  "Windows 当前未启用 HDR 输出，请检查此屏幕的显示设置": "Windows HDR output is inactive. Check this display in Windows Settings.",
   "Windows HDR 已关闭，当前屏幕无法自动切换": "Windows HDR is off. Automatic switching is unavailable for this display.",
   "Windows HDR 已开启": "Windows HDR is on",
   "HDR 目标未生效，已请求 SDR。可在输出模式中重新检测": "HDR could not be verified. SDR requested. Retry in Output mode.",

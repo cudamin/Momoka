@@ -42,6 +42,12 @@ internal sealed class HdrDisplayLease(IHdrDisplayControl control, TimeSpan? time
         }
         if (!requested || !authorized()) return new(display, HdrLeaseStatus.None);
         if (!isCurrent()) return new(display, HdrLeaseStatus.Stale);
+        if (display.UserEnabledButInactive && _owner is null)
+        {
+            // If the user clears the saved preference next, do not turn it back on during this file.
+            _observedOn.Add(display.Id);
+            return new(display, HdrLeaseStatus.None);
+        }
         if (!Usable(display)) return _owner is null ? new(display, HdrLeaseStatus.Denied)
             : Block(display, HdrLeaseStatus.Unconfirmed);
         if (_blocked.TryGetValue(display.Id, out var status)) return new(display, status);
@@ -124,7 +130,7 @@ internal sealed class HdrDisplayLease(IHdrDisplayControl control, TimeSpan? time
     }
 
     private static bool Usable(HdrDisplay display) => !string.IsNullOrWhiteSpace(display.Id)
-        && display is { Supported: true, Enabled: not null, WideColorOnly: false, Suspended: false };
+        && display is { Supported: true, Enabled: not null, WideColorOnly: false, Suspended: false, UserEnabledButInactive: false };
 
     private void Forget(string id)
     {

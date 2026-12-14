@@ -258,7 +258,8 @@ public sealed partial class PlayerViewModel
         _hdrNotice = (generation, info.Reason);
         if (info.Reason is HdrReason.OutputFailed or HdrReason.SwitchFailed or HdrReason.CheckWindows
             || info.Preferences.Mode == "passthrough" && info.Reason is HdrReason.UnknownDisplay or HdrReason.Unsupported
-                or HdrReason.WideColor or HdrReason.WindowsOff or HdrReason.PathUnavailable or HdrReason.SwitchUnavailable)
+                or HdrReason.WideColor or HdrReason.WindowsOff or HdrReason.WindowsInactive
+                or HdrReason.PathUnavailable or HdrReason.SwitchUnavailable)
             Noticed?.Invoke(HdrText.Reason(info.Reason), InfoBarSeverity.Warning);
     });
 

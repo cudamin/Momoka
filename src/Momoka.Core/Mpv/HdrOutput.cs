@@ -8,7 +8,7 @@ public enum HdrReason
 {
     Pending, UnknownSource, NoVideo, SdrSource, ToneMap, UnknownDisplay, Unsupported, WideColor,
     PathUnavailable, WindowsOff, SwitchUnavailable, SwitchPending, WindowsOn, OutputFailed,
-    UserChanged, SwitchFailed, CheckWindows
+    UserChanged, SwitchFailed, CheckWindows, WindowsInactive
 }
 
 /// <summary>Frozen per file. Only revocation can withdraw previously granted control mid-play.</summary>
@@ -55,6 +55,7 @@ public sealed record HdrOutput(HdrTarget Target, HdrReason Reason, double? PeakN
         if (screen.WideColorOnly) return Sdr(HdrReason.WideColor);
         if (screen.Supported == false) return Sdr(HdrReason.Unsupported);
         if (screen.Enabled is null) return Sdr(HdrReason.UnknownDisplay);
+        if (screen.UserEnabledButInactive) return Sdr(HdrReason.WindowsInactive);
         if (!supportedPath) return Sdr(HdrReason.PathUnavailable);
         if (screen.Enabled == true)
             return new(HdrTarget.Pq, HdrReason.WindowsOn, preferences.PeakNits ?? ValidNits(screen.PeakNits),

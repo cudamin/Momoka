@@ -5,6 +5,10 @@ namespace Momoka.Shell.Localization;
 
 internal static class HdrText
 {
+    internal static string WindowsState(HdrDisplay screen, string unknown) => screen.UserEnabledButInactive
+        ? UiText.Translate("已选择开启，当前未生效")
+        : screen.Enabled is bool on ? UiText.Translate(on ? "开启" : "关闭") : unknown;
+
     internal static string Reason(HdrReason reason) => UiText.Translate(reason switch
     {
         HdrReason.Pending => "正在识别视频轨道",
@@ -16,6 +20,7 @@ internal static class HdrText
         HdrReason.WideColor => "当前屏幕仅支持广色域",
         HdrReason.PathUnavailable => "当前渲染管线无法确认 HDR 支持",
         HdrReason.WindowsOff => "Windows HDR 已关闭，播放器跟随系统",
+        HdrReason.WindowsInactive => "Windows 当前未启用 HDR 输出，请检查此屏幕的显示设置",
         HdrReason.SwitchUnavailable => "Windows HDR 已关闭，当前屏幕无法自动切换",
         HdrReason.WindowsOn => "Windows HDR 已开启",
         HdrReason.OutputFailed => "HDR 目标未生效，已请求 SDR。可在输出模式中重新检测",
@@ -45,7 +50,7 @@ internal static class HdrText
         };
         var selected = UiText.Translate(MpvOutputOptions.Describe(MpvOutputOptions.HdrModes, info.Preferences.Mode));
         var bits = screen.Bits is > 0 ? $"{screen.Bits} bit" : unknown;
-        var state = screen.Enabled is { } enabled ? UiText.Translate(enabled ? "开启" : "关闭") : unknown;
+        var state = WindowsState(screen, unknown);
         var label = screen.Number > 0 ? UiText.Format("显示器 {0}", screen.Number) : unknown;
         var lines = new List<string>
         {

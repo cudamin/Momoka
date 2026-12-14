@@ -170,9 +170,10 @@ internal sealed class HdrPlayback(IPlaybackHandle handle, IFileScopedPlayerContr
         var key = (screen.Id, source, mode, path);
         if (_failed != key) _failed = null;
         var output = HdrOutput.Decide(mode, source, screen, path);
-        var wantsControl = _failed is null && mode.Temporary && mode.Mode == "passthrough"
-            && source is VideoRange.Pq or VideoRange.Hlg && output.Reason is HdrReason.WindowsOn or HdrReason.SwitchPending;
-        if (wantsControl || lease.OwnerGeneration.HasValue && (source != VideoRange.Pending || !Permission()))
+        var trackSwitch = _failed is null && mode.Temporary && mode.Mode == "passthrough"
+            && source is VideoRange.Pq or VideoRange.Hlg
+            && output.Reason is HdrReason.WindowsOn or HdrReason.WindowsInactive or HdrReason.SwitchPending;
+        if (trackSwitch || lease.OwnerGeneration.HasValue && (source != VideoRange.Pending || !Permission()))
         {
             var expected = screen;
             var track = _track;
@@ -180,7 +181,7 @@ internal sealed class HdrPlayback(IPlaybackHandle handle, IFileScopedPlayerContr
             async Task<bool> ConfirmSourceAsync() => await SourceAsync(token).ConfigureAwait(false) == source
                 && _track == track && await SupportedPathAsync(token).ConfigureAwait(false) && Live();
             bool SameScreen() => display(window, expected.Id).Id == expected.Id;
-            var result = await lease.UpdateAsync(playbackGeneration, screen, wantsControl, Live, Permission,
+            var result = await lease.UpdateAsync(playbackGeneration, screen, trackSwitch, Live, Permission,
                 ConfirmSourceAsync, SameScreen).ConfigureAwait(false);
             if (!Live() || result.Status == HdrLeaseStatus.Stale) return;
             _needsCheck |= result.Status is HdrLeaseStatus.Unconfirmed or HdrLeaseStatus.RestoreFailed;

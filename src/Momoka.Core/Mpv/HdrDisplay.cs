@@ -5,6 +5,9 @@ public sealed record HdrDisplay(string Id = "", int Number = 0, bool? Supported 
     bool CanSwitch = false, double? PeakNits = null, double? WhiteNits = null, int? Bits = null,
     bool WideColorOnly = false, bool Suspended = false)
 {
+    // Enabled describes the active output. A saved Windows preference can outlive it.
+    public bool UserEnabledButInactive { get; init; }
+
     public override string ToString() => $"Display {Number} (supported={Supported}, enabled={Enabled})";
 }
 

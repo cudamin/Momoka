@@ -43,6 +43,7 @@ class WindowsHdrSpecTests(unittest.TestCase):
         self.assertIn("播放菜单与工具.md#内置视频的-hdr-输出", matrix)
         section = guide.split("## 内置视频的 HDR 输出\n")[1].split("\n## ")[0]
         for phrase in ("默认关闭", "手动切换优先", "导入偏好不授予", "重新检测 HDR 输出",
+                       "已选择开启，当前未生效", "映射到 SDR，不会改动系统开关",
                        "只调整当前影片", "无法核实时显示未知", "不接管系统 HDR"):
             self.assertIn(phrase, section)
 
@@ -59,8 +60,14 @@ class WindowsHdrSpecTests(unittest.TestCase):
             self.assertIn(evidence, record)
         self.assertRegex(record, r"artifacts/hdr/standalone-\d+\.txt")
         self.assertRegex(record, r"artifacts/hdr/composition-\d+\.txt")
+        self.assertIn("已选择开启，当前未生效", record)
+        self.assertIn("模拟屏幕", record)
+        self.assertRegex(record, r"artifacts/probes/\d{8}-\d{6}-settings-playback/summary\.json")
         ledger = (DOCS / "待交付批次.md").read_text(encoding="utf-8")
-        self.assertIn("Windows-HDR适配任务书.md#验收矩阵", ledger)
+        batch = ledger.split(". Windows HDR 适配（", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("Windows-HDR适配任务书.md#验收矩阵", batch)
+        self.assertIn("已选择开启，当前未生效", batch)
+        self.assertIn("已开启 HDR 的实屏信号", batch)
         structure = (DOCS / "源码结构.md").read_text(encoding="utf-8")
         self.assertIn("SettingsViewModel.Hdr.cs", structure)
 

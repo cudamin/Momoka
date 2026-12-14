@@ -93,7 +93,7 @@ public sealed partial class SettingsViewModel
 
     private bool CanAuthorizeHdr => CurrentHdrRead(_hdrToken) && !_readingHdr && _revokeHdr is not null
         && _hdrRoute is { Backend: MpvBackendKind.BuiltInLibMpv, Custom: false } && Settings.Video.HdrMode == "passthrough"
-        && _display is { Supported: true, Enabled: not null, CanSwitch: true, WideColorOnly: false };
+        && _display is { Supported: true, Enabled: not null, CanSwitch: true, WideColorOnly: false, UserEnabledButInactive: false };
 
     private IEnumerable<SettingRow> WindowsHdrRows()
     {
@@ -105,7 +105,7 @@ public sealed partial class SettingsViewModel
             var display = screen.Number > 0 ? UiText.Format("屏幕 {0}", screen.Number) : unknown;
             var support = screen.WideColorOnly ? UiText.Translate("仅支持广色域")
                 : screen.Supported is bool capable ? UiText.Translate(capable ? "支持 HDR" : "不支持 HDR") : unknown;
-            var enabled = screen.Enabled is bool on ? UiText.Translate(on ? "开启" : "关闭") : unknown;
+            var enabled = HdrText.WindowsState(screen, unknown);
             yield return Fact(DisplayLabel, "移动播放窗口或更改显示设置后，请刷新。独占模式需要先打开视频窗口。",
                 display, "刷新", () => _ = RefreshWindowsHdrAsync());
             yield return Fact("屏幕 HDR 支持情况", null, support);

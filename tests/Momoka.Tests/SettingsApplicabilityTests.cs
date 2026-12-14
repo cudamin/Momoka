@@ -702,6 +702,12 @@ internal static class SettingsApplicabilityTests
                 Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
                 if (invalid.WideColorOnly) Assert.Equal("仅支持广色域", Value(state, "屏幕 HDR 支持情况"));
             }
+            response = Task.FromResult(screen with { UserEnabledButInactive = true, CanSwitch = false });
+            await Refresh();
+            Assert.Equal("屏幕 7", Value(state, "当前播放屏幕"));
+            Assert.Equal("支持 HDR", Value(state, "屏幕 HDR 支持情况"));
+            Assert.Equal("已选择开启，当前未生效", Value(state, "Windows HDR 开关"));
+            Assert.False(state.Labels(HdrTitle).Contains(HdrToggle));
             response = Task.FromException<HdrDisplay>(new IOException(screen.Id));
             await Refresh();
             Assert.Equal("未知", Value(state, "当前播放屏幕"));

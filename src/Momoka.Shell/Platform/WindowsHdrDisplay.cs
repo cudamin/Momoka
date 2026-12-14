@@ -144,8 +144,8 @@ internal sealed partial class WindowsHdrDisplay : IHdrDisplayControl
 
     private static HdrDisplay ModernState(Color color)
     {
-        // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2. User preference can remain on even when the
-        // system has stopped HDR on battery. Do not treat that as permission to turn it back on.
+        // DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 distinguishes a saved preference from active HDR.
+        // Keep the verified screen when Windows suspends HDR, but never take over its preference.
         var advanced = (color.Flags & 1) != 0;
         var active = (color.Flags & 2) != 0;
         var limited = (color.Flags & 8) != 0;
@@ -155,9 +155,11 @@ internal sealed partial class WindowsHdrDisplay : IHdrDisplayControl
         var userWide = (color.Flags & 128) != 0;
         var enabled = color.ActiveMode == 2;
         if (color.ActiveMode is not (0 or 1 or 2) || advanced != (hdr || wide) || active != (color.ActiveMode != 0)
-            || enabled != userHdr || enabled && !hdr || color.ActiveMode == 1 && !wide || userWide && !wide)
+            || enabled && !userHdr || userHdr && !hdr || color.ActiveMode == 1 && !wide || userWide && !wide)
             return new();
-        return new(Supported: hdr, Enabled: enabled, CanSwitch: hdr && !limited, WideColorOnly: wide && !hdr);
+        var inactive = userHdr && !enabled;
+        return new(Supported: hdr, Enabled: enabled, CanSwitch: hdr && !limited && !inactive, WideColorOnly: wide && !hdr)
+        { UserEnabledButInactive = inactive };
     }
 
     private static HdrDisplay LegacyState(Color color, bool pq)

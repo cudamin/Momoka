@@ -68,6 +68,13 @@ internal sealed partial class ShellNavigationProbe
             { Preferences.Mode: "passthrough", Actual: HdrTarget.Pq, Reason: HdrReason.WindowsOn }, 200);
             await CheckDialogAsync("recovered", "HDR (PQ / BT.2020)", HdrReason.WindowsOn);
 
+            var active = backend.Screen;
+            backend.Screen = active with { Enabled = false, UserEnabledButInactive = true, CanSwitch = false, PeakNits = null, WhiteNits = null };
+            await UntilAsync(() => playback.HdrInfo is { Actual: HdrTarget.Sdr, Reason: HdrReason.WindowsInactive }, 200);
+            await CheckDialogAsync("inactive", "SDR (BT.709)", HdrReason.WindowsInactive);
+            backend.Screen = active;
+            await UntilAsync(() => playback.HdrInfo is { Actual: HdrTarget.Pq, Reason: HdrReason.WindowsOn }, 200);
+
             await SelectOutputAsync("hdr-tonemap");
             await UntilAsync(() => playback.HdrInfo is
             { Preferences.Mode: "tonemap", Actual: HdrTarget.Sdr, Reason: HdrReason.ToneMap }, 200);
@@ -177,7 +184,8 @@ internal sealed partial class ShellNavigationProbe
                 Require(body.IsLoaded && body.ActualHeight > 0 && text.Contains("HDR (PQ)", StringComparison.Ordinal)
                     && text.Contains(UiText.Translate("HDR 输出（按显示器能力映射）"), StringComparison.Ordinal)
                     && text.Contains(UiText.Format("{0} · Windows HDR {1} · 显示输出位深 {2}",
-                        UiText.Format("显示器 {0}", 2), UiText.Translate("开启"), "10 bit"), StringComparison.Ordinal)
+                        UiText.Format("显示器 {0}", 2), UiText.Translate(reason == HdrReason.WindowsInactive
+                            ? "已选择开启，当前未生效" : "开启"), "10 bit"), StringComparison.Ordinal)
                     && text.Contains(UiText.Format("实际渲染目标 {0} · {1}", target, HdrText.Reason(reason)), StringComparison.Ordinal)
                     && !text.Contains(backend.Screen.Id, StringComparison.Ordinal), "播放信息缺失或与当前目标不符：" + stage);
                 Require(text.Contains("850 nits", StringComparison.Ordinal) == (reason == HdrReason.WindowsOn)
@@ -196,7 +204,7 @@ internal sealed partial class ShellNavigationProbe
         IFileScopedPlayerControl, IHdrDisplayControl
     {
         private readonly TaskCompletionSource<PlaybackExit> _exit = Pending<PlaybackExit>();
-        public HdrDisplay Screen { get; } = new("private-screen-marker", 2, true, true, true, 850, 180, 10);
+        public volatile HdrDisplay Screen = new("private-screen-marker", 2, true, true, true, 850, 180, 10);
         public ConcurrentDictionary<string, string> Properties { get; } = new(StringComparer.Ordinal);
         public volatile bool RejectPq = true;
         public int DisplayWrites;

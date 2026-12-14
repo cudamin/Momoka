@@ -51,6 +51,24 @@ internal static class HdrDisplayLeaseTests
             }
         });
 
+        Test("HDR 接管：系统保留开启偏好但输出暂停时，不能当作已恢复或反向改写", () =>
+        {
+            var system = new Displays();
+            Assert.Equal(HdrLeaseStatus.Active, system.Play());
+            system.A = system.A with { Enabled = false, CanSwitch = false, UserEnabledButInactive = true };
+            Assert.Equal(HdrLeaseStatus.Unconfirmed, system.Stop());
+            Assert.Null(system.Lease.OwnerGeneration);
+            system.Stop();
+            Assert.Equal("A+", system.Actions);
+
+            var duringRestore = new Displays();
+            duringRestore.Play();
+            duringRestore.OnSet = () => duringRestore.A = duringRestore.A with { CanSwitch = false, UserEnabledButInactive = true };
+            Assert.Equal(HdrLeaseStatus.RestoreFailed, duringRestore.Stop());
+            duringRestore.Stop();
+            Assert.Equal("A+ A-", duringRestore.Actions);
+        });
+
         Test("HDR 接管：授权与当前文件在执行时复核，撤销只允许清理原屏", () =>
         {
             foreach (var cancel in new[] { true, false })
