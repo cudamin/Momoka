@@ -3,7 +3,9 @@ using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Composition;
 using Momoka.Emby;
+using Momoka.MoviePilot;
 using Momoka.Shell.Media;
+using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;
 using Momoka.Theming;
 using Windows.Foundation;
@@ -48,8 +50,11 @@ internal sealed partial class ShellNavigationProbe
             Require(args.Action == CardAction.Play, "预览按钮产生了非播放动作");
             actions++;
         };
+        var originalTopMost = _window!.TopMost;
         try
         {
+            // 弹窗打开后再切换宿主的置顶状态，可能使截图只拍到下面的原卡。
+            _window.TopMost = true;
             foreach (var width in new[] { 1280, 760, 360 })
             {
                 await LayoutAtClientSizeAsync(scroll, width, 900);
@@ -102,6 +107,7 @@ internal sealed partial class ShellNavigationProbe
                         upcoming: scenario == "virtual", fetchPoster: _ => Task.FromResult(portrait));
                     poster.Card = card;
                     await card.EnsurePosterAsync();
+                    await UntilAsync(() => card.Poster is not null);
                     await LayoutAsync(poster);
                     Require(ShowPreview() == card.Title, "正式卡片未打开悬停预览");
                     var popup = Get<Popup>(poster, "_previewHost");
@@ -139,7 +145,8 @@ internal sealed partial class ShellNavigationProbe
                     Require(Math.Abs(preview.ActualHeight - before.Height) < 1
                         && Math.Abs(media.ActualHeight - mediaBefore.Height) < 1, "宽图到达后浮层跳高");
                     Require(Math.Abs(image.Width - media.ActualWidth) < 1
-                        && Math.Abs(image.Height - media.ActualHeight) < 1, "图片未匹配媒体视口");
+                        && Math.Abs(image.Height - media.ActualHeight) < 1,
+                        $"图片未匹配媒体视口，图={image.Width}×{image.Height}，视口={media.ActualWidth}×{media.ActualHeight}，打开={popup.IsOpen}");
                     var play = Get<Button>(preview, "PlayButton");
                     Require(play.Visibility == card.PlayVisibility, "播放入口未沿用卡片能力");
                     var bounds = Bounds(preview, _root);
@@ -189,7 +196,10 @@ internal sealed partial class ShellNavigationProbe
                             {
                                 ThemeHost.Apply(theme);
                                 await LayoutAsync(preview);
+                                RequireCurrentPreview(poster, card, preview, theme.Id + " 截图前");
                                 await SaveProbeScreenAsync($"hover-preview-{theme.Id}-screen.png", PopupContaining(preview));
+                                RequireCurrentPreview(poster, card, preview, theme.Id + " 截图后");
+                                CheckPicture(preview, popup, width, theme.Id);
                             }
                             ThemeHost.Apply(originalTheme);
                             HomeMotion.ApplyPreference(true);
@@ -253,10 +263,14 @@ internal sealed partial class ShellNavigationProbe
                     card.AbandonPoster();
                 }
             }
+            // 沿用最后一组已稳定的窄窗，独立订阅卡不受影视货架的滚动影响。
+            scroll.Visibility = Visibility.Collapsed;
+            await CheckSubscriptionAsync();
             Require(actions == 3 && fixture.Actions.Opened == 3 && fixture.Actions.Plays == 0, "匿名动作次数错误或进入播放服务");
         }
         finally
         {
+            _window.TopMost = originalTopMost;
             File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "hover-preview.txt"), readings);
             Call(poster, "ClosePreview", true);
             poster.Card?.AbandonPoster();
@@ -265,6 +279,63 @@ internal sealed partial class ShellNavigationProbe
             ThemeHost.Apply(originalTheme);
             HomeMotion.ApplyPreference(originalMotion);
             ResizeInspect(1420, 980);
+        }
+
+        async Task CheckSubscriptionAsync()
+        {
+            var card = new MoviePilotSubscriptionCard(new MoviePilotSubscription
+            {
+                Id = 7,
+                Media = new MoviePilotMedia { Title = "冬日赛场", Type = "电视剧", Season = 2 },
+                Data = System.Text.Json.JsonSerializer.SerializeToElement(new { total_episode = 12, lack_episode = 5 })
+            });
+            var subscription = new MoviePilotSubscriptionPoster { Card = card, Width = 170, Height = 255, IsHitTestVisible = false };
+            var backdrop = await PosterLoader.DecodeAsync(landscape, 400) ?? throw new InvalidOperationException("未能解码匿名订阅背景图");
+            var requests = 0;
+            var clicks = new List<string>();
+            subscription.PreviewRequested += (_, _) => requests++;
+            subscription.DetailsRequested += (_, _) => Record("DetailsButton");
+            subscription.EditRequested += (_, _) => Record("EditSubscriptionButton");
+            shellRoot.Children.Add(subscription);
+            try
+            {
+                await LayoutAsync(subscription);
+                foreach (var name in new[] { "DetailsButton", "EditSubscriptionButton" })
+                {
+                    Call(subscription, "OpenPreview");
+                    var popup = Get<Popup>(subscription, "_previewHost");
+                    var preview = Get<CardPreview>(subscription, "_preview");
+                    Require(popup.IsOpen && popup.IsLightDismissEnabled && preview.IsHitTestVisible,
+                        "订阅预览未打开或按钮不可交互");
+                    preview.IsHitTestVisible = false;
+                    await LayoutAsync(preview);
+                    Require(requests == 1 && Get<Button>(preview, "PlayButton").Visibility == Visibility.Collapsed
+                        && Get<FrameworkElement>(preview, "EditSubscriptionSlot").Visibility == Visibility.Visible
+                        && Get<TextBlock>(preview, "SubscriptionProgressText").Text == "7 / 12 集", "订阅预览的按钮、进度或背景图请求错误");
+                    card.Backdrop ??= backdrop;
+                    var picture = Get<Image>(preview, "PreviewImage");
+                    await UntilAsync(() => !popup.IsOpen || ReferenceEquals(picture.Source, backdrop));
+                    Require(popup.IsOpen && ReferenceEquals(picture.Source, backdrop), $"{name} 操作前弹窗已关闭或背景图未显示");
+                    if (clicks.Count == 0)
+                    {
+                        await SaveProbeScreenAsync("hover-preview-subscription-screen.png", popup);
+                        CheckPicture(preview, popup, 360, "subscription");
+                    }
+                    Require(popup.IsOpen, $"{name} 点击前订阅预览已关闭");
+                    InvokeSubscriptionButton(Get<Button>(preview, name));
+                    await UntilAsync(() => !popup.IsOpen && clicks.LastOrDefault() == name);
+                }
+                Require(clicks.Count == 2, "订阅预览重复触发操作");
+                readings.Add("订阅预览：背景请求一次，详情和编辑各一次，均先关闭再通知");
+            }
+            finally
+            {
+                Call(subscription, "ClosePreview", true);
+                shellRoot.Children.Remove(subscription);
+                card.Release();
+            }
+
+            void Record(string name) => clicks.Add(Get<Popup>(subscription, "_previewHost").IsOpen ? "仍打开" : name);
         }
 
         string? ShowPreview()

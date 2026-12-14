@@ -85,14 +85,60 @@ internal static class HoverMotionTests
 
         Test("悬停预览：Popup独立于缩放卡片且屏幕像素加回弹窗偏移", () =>
         {
-            var source = Read("src/Momoka.Shell/Views/PosterCard.xaml.cs");
-            Assert.DoesNotContain("Root.Children.Add(_previewHost);", source);
-            Assert.Contains("width, rootWidth, PreviewMargin) + art.Left", source);
-            Assert.Contains("height, rootHeight, PreviewMargin) + art.Top", source);
+            var source = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
+            Assert.DoesNotContain("Children.Add(popup)", source);
+            Assert.Contains("cover.TransformToVisual(content).TransformBounds", source);
+            Assert.Contains("CardPreviewPlacement.Horizontal(art.Left, art.Width, width, rootWidth, margin) + art.Left", source);
+            Assert.Contains("CardPreviewPlacement.Vertical(art.Top, art.Height, height, rootHeight, margin) + art.Top", source);
             var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
             Assert.Contains("var localBounds = Bounds(cover, preview);", probe);
             Assert.Contains("popup.HorizontalOffset + localBounds.Left", probe);
             Assert.Contains("popup.VerticalOffset + localBounds.Top", probe);
+            var capture = probe.IndexOf("SaveProbeScreenAsync(\"hover-preview-subscription-screen.png\", popup)", StringComparison.Ordinal);
+            var sample = probe.IndexOf("CheckPicture(preview, popup, 360, \"subscription\")", StringComparison.Ordinal);
+            var invoke = probe.IndexOf("InvokeSubscriptionButton(Get<Button>(preview, name))", StringComparison.Ordinal);
+            Assert.True(capture >= 0 && capture < sample && sample < invoke, "订阅面板在点击前须验证截图与图片实际可见");
+        });
+
+        Test("悬停预览：两种卡片都先填内容再测量，重开后忽略迟到关闭", () =>
+        {
+            var shared = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
+            RequireOrder(shared, "preview.SetSize(width)", "show(preview, card)", "preview.Measure(",
+                "preview.IsHitTestVisible = true", "popup.HorizontalOffset =", "popup.VerticalOffset =",
+                "popup.IsOpen = true", "preview.Prepare(new Rect(art.Left - popup.HorizontalOffset, art.Top - popup.VerticalOffset");
+            RequireOrder(shared, "popup.Closed +=", "if (!popup.IsOpen) dismissed();");
+            RequireOrder(shared, "preview.IsHitTestVisible = false", "immediately || !HomeMotion.AnimationsEnabled",
+                "preview.PlayExit(", "if (!reopened()) Reset();", "popup.IsOpen = false", "preview.Reset();");
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.HoverPreview.cs");
+            RequireOrder(probe, "var originalTopMost = _window!.TopMost;", "try", "_window.TopMost = true;",
+                "Require(ShowPreview() == card.Title", "foreach (var theme in UiThemes.All)", "ThemeHost.Apply(theme)",
+                "RequireCurrentPreview(poster, card, preview, theme.Id", "SaveProbeScreenAsync($\"hover-preview-{theme.Id}-screen.png\", PopupContaining(preview))",
+                "RequireCurrentPreview(poster, card, preview, theme.Id", "CheckPicture(preview, popup, width, theme.Id)", "await CheckSubscriptionAsync();",
+                "finally", "_window.TopMost = originalTopMost;");
+            RequireOrder(Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs"),
+                "void RequireCurrentPreview(", "popup.IsOpen", "Get<bool>(poster, \"_previewOpen\")",
+                "ReferenceEquals(popup.Child, preview)", "ReferenceEquals(Get<CardItem?>(preview, \"_card\"), card)");
+            foreach (var name in new[] { "PosterCard", "MoviePilotSubscriptionPoster" })
+            {
+                var source = Read($"src/Momoka.Shell/Views/{name}.xaml.cs");
+                Assert.DoesNotContain("Root.Children.Add(_previewHost);", source);
+                RequireOrder(source, "private void OpenPreview()", "PreviewPopup.Watch(_preview,", "PreviewPopup.Create(XamlRoot",
+                    "PreviewPopup.Open(_previewHost, _preview!", "Root, Art,", name == "PosterCard" ? "preview.Show(card)" : "preview.ShowSubscription(subscription)",
+                    "_previewOpen = true", "_preview!.PlayEnter();", "WatchPreviewScroll();");
+                RequireOrder(source, "private void ClosePreview(", "_previewOpen = false", "_previewWatch?.Leave();",
+                    "UnwatchPreviewScroll();", "PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen)");
+            }
+
+            static void RequireOrder(string source, params string[] parts)
+            {
+                var start = 0;
+                foreach (var part in parts)
+                {
+                    var index = source.IndexOf(part, start, StringComparison.Ordinal);
+                    Assert.True(index >= start, part);
+                    start = index + part.Length;
+                }
+            }
         });
 
         Test("悬停预览：演职人员的人物卡不弹预览面板", () =>
@@ -207,9 +253,7 @@ internal static class HoverMotionTests
             var poster = Read("src/Momoka.Shell/Views/MoviePilotSubscriptionPoster.xaml.cs");
             Assert.Contains("private readonly PosterHoverDwell _previewDwell = new();", poster);
             Assert.Contains("AnotherPopupOpen()", poster);
-            Assert.Contains("CardPreviewPlacement.Horizontal(", poster);
-            Assert.Contains("new Popup", poster);
-            Assert.Contains("IsLightDismissEnabled = true,", poster);
+            Assert.Contains("_previewHost = PreviewPopup.Create(XamlRoot, _preview, () => ClosePreview(immediately: true))", poster);
             Assert.Contains("PreviewRequested?.Invoke", poster);
             Assert.Contains("DetailsRequested?.Invoke", poster);
             Assert.Contains("_preview.EditRequested += (_, _) =>", poster);
@@ -217,6 +261,11 @@ internal static class HoverMotionTests
             Assert.Contains("PreviewScrollWatch", poster);
             Assert.Contains("new PreviewCloseDelay(() => ClosePreview(), () => _hovered || _previewHovered)", poster);
             var shared = Read("src/Momoka.Shell/Views/PreviewPopupSupport.cs");
+            Assert.Contains("new Popup", shared);
+            Assert.Contains("IsLightDismissEnabled = true,", shared);
+            Assert.Contains("ShouldConstrainToRootBounds = true,", shared);
+            Assert.Contains("Child = preview,", shared);
+            Assert.Contains("XamlRoot = root,", shared);
             Assert.Contains("viewer.ViewChanged += OnScrolled;", shared);
             Assert.Contains("if (keep()) return;", shared);
             Assert.Contains("GraceMilliseconds = 180", shared);

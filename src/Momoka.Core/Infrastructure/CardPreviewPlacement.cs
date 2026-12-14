@@ -29,6 +29,12 @@ public static class CardPreviewPlacement
     /// <summary>音乐专辑的悬停面板宽。比影视的 400 窄，配正方形封面才不至于高过一屏。</summary>
     public const double AlbumPreviewWidth = 360;
 
+    public const double PreviewMargin = 12;
+
+    /// <summary>一般面板宽 400，专辑收窄以容纳方图。窄窗先让出两侧边距，至少保留 300。</summary>
+    public static double PanelWidth(double windowWidth, bool album) =>
+        Math.Min(album ? AlbumPreviewWidth : 400, Math.Max(300, windowWidth - (PreviewMargin * 2)));
+
     /// <summary>面板宽 <paramref name="width"/> 时那块影视缩略图该多高。</summary>
     public static double MediaHeight(double width) => width <= 0 ? 0 : Math.Round(width * WideRatio);
 
@@ -45,17 +51,7 @@ public static class CardPreviewPlacement
     /// <param name="windowWidth">窗口内容的宽。</param>
     /// <param name="margin">面板与窗口边缘至少留出的距离。</param>
     public static double Horizontal(double cardLeft, double cardWidth, double panelWidth, double windowWidth,
-        double margin)
-    {
-        if (panelWidth <= 0 || windowWidth <= 0) return 0;
-
-        var wanted = cardLeft + ((cardWidth - panelWidth) / 2);
-        var lowest = margin;
-
-        // 面板比窗口还宽时两头都夹不住，贴左边走：至少左沿那一条是看得见的。
-        var highest = Math.Max(lowest, windowWidth - margin - panelWidth);
-        return Math.Clamp(wanted, lowest, highest) - cardLeft;
-    }
+        double margin) => Offset(cardLeft, cardWidth, panelWidth, windowWidth, margin);
 
     /// <summary>
     /// 面板上沿相对封面上沿的偏移：上下以封面中心对齐，空间不足时夹回窗口边界。
@@ -66,11 +62,15 @@ public static class CardPreviewPlacement
     /// <param name="windowHeight">窗口内容的高。</param>
     /// <param name="margin">面板与窗口边缘至少留出的距离。</param>
     public static double Vertical(double cardTop, double cardHeight, double panelHeight, double windowHeight, double margin)
-    {
-        if (panelHeight <= 0 || windowHeight <= 0) return 0;
+        => Offset(cardTop, cardHeight, panelHeight, windowHeight, margin);
 
-        var wanted = cardTop + ((cardHeight - panelHeight) / 2);
-        var highest = Math.Max(margin, windowHeight - margin - panelHeight);
-        return Math.Clamp(wanted, margin, highest) - cardTop;
+    private static double Offset(double start, double card, double panel, double window, double margin)
+    {
+        if (panel <= 0 || window <= 0) return 0;
+
+        var wanted = start + ((card - panel) / 2);
+        // 两边都夹不住时让左沿或上沿可见。
+        var highest = Math.Max(margin, window - margin - panel);
+        return Math.Clamp(wanted, margin, highest) - start;
     }
 }

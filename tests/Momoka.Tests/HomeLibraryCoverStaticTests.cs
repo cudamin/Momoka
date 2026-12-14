@@ -16,6 +16,30 @@ internal static class HomeLibraryCoverStaticTests
             Assert.Contains("PreviewLibraryCoverHost.Content = null;", preview);
             Assert.Contains("ActualThemeChanged=\"OnPreviewLibraryCoverThemeChanged\"", Source("CardPreview.xaml"));
         });
+        Test("主页媒体库悬停：先确认原弹窗和原卡仍在，再核对封面", () =>
+        {
+            var probe = Read("src/Momoka.Shell/ShellNavigationProbe.LibraryHover.cs");
+            var guard = Block(probe, "void RequireCurrentPreview(");
+            Assert.Contains("popup.IsOpen && Get<bool>(poster, \"_previewOpen\")", guard);
+            Assert.Contains("ReferenceEquals(popup.Child, preview)", guard);
+            Assert.Contains("ReferenceEquals(Get<CardItem?>(preview, \"_card\"), card)", guard);
+            var same = Block(probe, "Task SameCoverAsync(");
+            CheckOrder(same, "await LayoutAsync(preview)", "RequireCurrentPreview(poster, card, preview, scenario)", "var target = PreviewCover(preview)");
+            CheckOrder(probe, "card.ApplyHomeLibraryCoverImages(null, [])", "RequireCurrentPreview(poster, card, preview, \"关闭覆盖后\")",
+                "Require(PreviewCover(preview).Content is null", "SetValue(card, pictures[1])", "RequireCurrentPreview(poster, card, preview, \"普通封面到达后\")",
+                "ReferenceEquals(Get<Image>(preview, \"PreviewImage\").Source, pictures[1])");
+
+            static void CheckOrder(string source, params string[] steps)
+            {
+                var start = 0;
+                foreach (var step in steps)
+                {
+                    var index = source.IndexOf(step, start, StringComparison.Ordinal);
+                    Assert.True(index >= 0, "缺少或过早执行：" + step);
+                    start = index + step.Length;
+                }
+            }
+        });
         Test("主页媒体库悬停：订阅入口允许预览，详情动作交回主页导航", () =>
         {
             var source = Source("PosterCard.xaml.cs");

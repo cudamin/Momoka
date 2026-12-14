@@ -181,16 +181,6 @@ public sealed partial class PosterCard : UserControl
     /// </summary>
     private const double HoverScale = 1.03;
 
-    /// <summary>
-    /// 撑开之后那块预览的宽，以及窗口太窄时允许缩到的下限。400 是照商店那块与卡片的比例定的：
-    /// 预览比一张竖版海报宽两倍出头，压住左右各一张卡，不至于横跨整条货架。
-    /// </summary>
-    private const double PreviewWidth = 400;
-    private const double PreviewMinWidth = 300;
-
-    /// <summary>面板离窗口左右两边至少留这么多，别贴着边。</summary>
-    private const double PreviewMargin = 12;
-
     /// <summary>静止计时。只在鼠标停在封面上时跑；半秒到了才去建面板。</summary>
     private DispatcherQueueTimer? _hoverDwellTimer;
 
@@ -920,75 +910,25 @@ public sealed partial class PosterCard : UserControl
         if (_previewHost is null)
         {
             _preview = new CardPreview();
-            _previewWatch = new HoverWatch(_preview, hovered =>
+            _previewWatch = PreviewPopup.Watch(_preview, hovered =>
             {
                 _previewHovered = hovered;
                 if (hovered) CancelPreviewClose();
                 else SchedulePreviewClose();
             });
-            _preview.PointerEntered += OnPreviewPointerEntered;
-            _preview.PointerExited += OnPreviewPointerExited;
             _preview.PlayRequested += (_, _) => Raise(_preview.PlayAnchor, CardAction.Play);
             _preview.DetailsRequested += (_, _) => Raise(_preview.DetailsAnchor, CardAction.Details);
-
-            _previewHost = new Popup
-            {
-                // 面板里有播放键，按项目约定（CLAUDE.md「弹窗」）点外面就该收起；点到的若是另一张卡，
-                // 那一下本来也是导航，两件事不冲突。
-                IsLightDismissEnabled = true,
-                ShouldConstrainToRootBounds = true,
-                Child = _preview,
-
-                // 代码里新建的 Popup 不在任何页面自己的 XAML 树里，XamlRoot 得点名给 —— 不给的话 IsOpen
-                // 只是把它记成「想开」，屏上什么都不出来。要在挂进树之前给：挂进去之后再设会抛。
-                XamlRoot = XamlRoot,
-            };
-            _previewHost.Closed += (_, _) =>
-            {
-                // Closed 可以晚于同一 Popup 的重开投递，不让旧事件收掉新面板。
-                if (_previewHost.IsOpen) return;
-                ClosePreview(immediately: true);
-            };
-            // Popup不放进正在缩放的Root：693f472 Popup.cpp会把祖先变换乘进偏移。
-            // 独立popup仍以同一XamlRoot定位，宽高和焦点/点外关闭保持原生语义。
+            _previewHost = PreviewPopup.Create(XamlRoot!, _preview, () => ClosePreview(immediately: true));
         }
 
         var content = (UIElement)XamlRoot!.Content;
-        var rootWidth = content is FrameworkElement page ? page.ActualWidth : 0;
-        var rootHeight = content is FrameworkElement frame ? frame.ActualHeight : 0;
-        // 音乐专辑的封面是正方形，面板比影视窄一档；宽窗口不给它继续长高。
-        var preferredWidth = Card?.Item.Type == EmbyItemType.MusicAlbum
-            ? CardPreviewPlacement.AlbumPreviewWidth : PreviewWidth;
-        var width = Math.Min(preferredWidth, Math.Max(PreviewMinWidth, rootWidth - (PreviewMargin * 2)));
-
-        // Popup 偏移使用窗口坐标，居中与动画起点都使用不含标题的真实封面矩形。
         var origin = Root.TransformToVisual(content).TransformPoint(new Windows.Foundation.Point(0, 0));
-        var art = Art.TransformToVisual(content).TransformBounds(new Windows.Foundation.Rect(0, 0, Art.ActualWidth, Art.ActualHeight));
-
-        _preview!.SetSize(width);
-        // 短内容仍保留足够的预览高度。
-        _preview.MinHeight = Math.Max(Root.ActualHeight, 0);
-        _preview.Show(Card!);
-
-        // 量一遍才知道面板多高：影视图是固定的 2:1，专辑是 1:1 正方形；字有几行却不一定
-        // （简介两行封顶，续播那块时有时无）。
-        _preview.Measure(new Windows.Foundation.Size(width, double.PositiveInfinity));
-        var height = _preview.DesiredSize.Height;
-
-        _preview.IsHitTestVisible = true;
-        _previewHost!.HorizontalOffset = CardPreviewPlacement.Horizontal(
-            art.Left, art.Width, width, rootWidth, PreviewMargin) + art.Left;
-        _previewHost.VerticalOffset = CardPreviewPlacement.Vertical(
-            art.Top, art.Height, height, rootHeight, PreviewMargin) + art.Top;
-        // Popup 接入活动视觉树后才可测量图片 Canvas；关闭时它的布局处于暂停状态。
-        _previewHost.IsOpen = true;
-        _preview.Prepare(new Windows.Foundation.Rect(
-            art.Left - _previewHost.HorizontalOffset,
-            art.Top - _previewHost.VerticalOffset, art.Width, art.Height), height);
+        var (width, height) = PreviewPopup.Open(_previewHost, _preview!, content, Root, Art, Card!,
+            static (preview, card) => preview.Show(card), Card?.Item.Type == EmbyItemType.MusicAlbum);
         _previewOpen = true;
 
         // 原封面边框与图片撑开，内容只通过裁剪显露，文字不拉伸。
-        _preview.PlayEnter();
+        _preview!.PlayEnter();
         WatchPreviewScroll();
         AnimateCard();
         LoadPreviewArtwork(width);
@@ -1143,21 +1083,6 @@ public sealed partial class PosterCard : UserControl
 
     private void CancelPreviewClose() => _previewClose?.Cancel();
 
-    private void OnPreviewPointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        _previewWatch?.Enter();
-    }
-
-    private void OnPreviewPointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        if (_preview is { } preview)
-        {
-            var point = e.GetCurrentPoint(preview).Position;
-            if (point.X >= 0 && point.Y >= 0 && point.X < preview.ActualWidth && point.Y < preview.ActualHeight) return;
-        }
-        _previewWatch?.Leave();
-    }
-
     /// <summary>
     /// 收起面板。面板是回收着用的：先停计时与滚动监听，再让动画把它带走；卡片自己按原来的节奏退回静止。
     /// </summary>
@@ -1176,25 +1101,7 @@ public sealed partial class PosterCard : UserControl
         AnimateCard();
 
         if (_preview is null || _previewHost is null) return;
-
-        // 收回的那一百多毫秒里别再挡住底下的卡片：指针可能已经落到邻居上了。
-        _preview.IsHitTestVisible = false;
-
-        if (immediately || !HomeMotion.AnimationsEnabled)
-        {
-            _previewHost.IsOpen = false;
-            _preview.Reset();
-            return;
-        }
-
-        _preview.PlayExit(() =>
-        {
-            // 收起途中又被打开：这一次的落点作废，别把新打开的面板关掉。
-            if (_previewOpen) return;
-
-            _previewHost!.IsOpen = false;
-            _preview!.Reset();
-        });
+        PreviewPopup.Close(_previewHost, _preview, immediately, () => _previewOpen);
     }
 
     /// <summary>

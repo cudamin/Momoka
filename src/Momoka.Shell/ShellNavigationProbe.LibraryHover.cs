@@ -70,9 +70,11 @@ internal sealed partial class ShellNavigationProbe
                 "迟到宽图、淡入队列或徽标替换了覆盖封面");
             card.ApplyHomeLibraryCoverImages(null, []);
             await LayoutAsync(preview);
+            RequireCurrentPreview(poster, card, preview, "关闭覆盖后");
             Require(PreviewCover(preview).Content is null, "关闭覆盖后预览仍保留预设封面");
             typeof(CardItem).GetProperty(nameof(CardItem.Poster))!.SetValue(card, pictures[1]);
             await LayoutAsync(preview);
+            RequireCurrentPreview(poster, card, preview, "普通封面到达后");
             Require(ReferenceEquals(Get<Image>(preview, "PreviewImage").Source, pictures[1]),
                 "关闭覆盖后晚到的普通封面没有补回已展开面板");
             card.ApplyHomeLibraryCoverImages(HomeLibraryCoverPresets.Wall, []);
@@ -179,6 +181,7 @@ internal sealed partial class ShellNavigationProbe
         {
             await LayoutAsync(poster);
             await LayoutAsync(preview);
+            RequireCurrentPreview(poster, card, preview, scenario);
             var source = Get<ContentPresenter>(poster, "LibraryCoverHost");
             var target = PreviewCover(preview);
             Require(source.Content is not null && target.Content is not null, scenario + "：原卡或预览没有预设封面");
@@ -206,6 +209,13 @@ internal sealed partial class ShellNavigationProbe
                 "覆盖媒体库封面后，悬停预览缺少相同封面构图宿主");
             return (ContentPresenter)preview.FindName("PreviewLibraryCoverHost");
         }
+    }
+
+    private static void RequireCurrentPreview(PosterCard poster, CardItem card, CardPreview preview, string scenario)
+    {
+        var popup = Get<Popup>(poster, "_previewHost");
+        Require(popup.IsOpen && Get<bool>(poster, "_previewOpen") && ReferenceEquals(popup.Child, preview)
+            && ReferenceEquals(Get<CardItem?>(preview, "_card"), card), scenario + "：预览已关闭或换卡");
     }
 
     private async Task HomeLibraryHoverNavigationAsync(IReadOnlyList<BitmapImage> pictures, List<string> readings)

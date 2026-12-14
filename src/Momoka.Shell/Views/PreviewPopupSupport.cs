@@ -1,6 +1,83 @@
 using Microsoft.UI.Dispatching;
+using Momoka.Infrastructure;
+using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
+
+/// <summary>独立于缩放卡片的弹层。挂在卡片下会把祖先变换再次乘进窗口偏移。</summary>
+internal static class PreviewPopup
+{
+    internal static Popup Create(XamlRoot root, CardPreview preview, Action dismissed)
+    {
+        var popup = new Popup
+        {
+            IsLightDismissEnabled = true,
+            ShouldConstrainToRootBounds = true,
+            Child = preview,
+            XamlRoot = root,
+        };
+        popup.Closed += (_, _) =>
+        {
+            // 同一弹层已经重开时，忽略上次收起迟到的 Closed。
+            if (!popup.IsOpen) dismissed();
+        };
+        return popup;
+    }
+
+    internal static HoverWatch Watch(CardPreview preview, Action<bool> changed)
+    {
+        var watch = new HoverWatch(preview, changed);
+        preview.PointerEntered += (_, _) => watch.Enter();
+        preview.PointerExited += (_, args) =>
+        {
+            var point = args.GetCurrentPoint(preview).Position;
+            if (point.X >= 0 && point.Y >= 0 && point.X < preview.ActualWidth && point.Y < preview.ActualHeight) return;
+            watch.Leave();
+        };
+        return watch;
+    }
+
+    internal static (double Width, double Height) Open<T>(Popup popup, CardPreview preview, UIElement content,
+        FrameworkElement root, FrameworkElement cover, T card, Action<CardPreview, T> show, bool album = false)
+    {
+        const double margin = CardPreviewPlacement.PreviewMargin;
+        var rootWidth = content is FrameworkElement page ? page.ActualWidth : 0;
+        var rootHeight = content is FrameworkElement frame ? frame.ActualHeight : 0;
+        var width = CardPreviewPlacement.PanelWidth(rootWidth, album);
+        var art = cover.TransformToVisual(content).TransformBounds(new Rect(0, 0, cover.ActualWidth, cover.ActualHeight));
+
+        // 先填入各自的文字、按钮和图片比例，再量最终高度。
+        preview.SetSize(width);
+        preview.MinHeight = Math.Max(root.ActualHeight, 0);
+        show(preview, card);
+        preview.Measure(new Size(width, double.PositiveInfinity));
+        var height = preview.DesiredSize.Height;
+        preview.IsHitTestVisible = true;
+        popup.HorizontalOffset = CardPreviewPlacement.Horizontal(art.Left, art.Width, width, rootWidth, margin) + art.Left;
+        popup.VerticalOffset = CardPreviewPlacement.Vertical(art.Top, art.Height, height, rootHeight, margin) + art.Top;
+
+        // Popup 接入活动视觉树之后才能量图片 Canvas。动画源矩形用面板内坐标。
+        popup.IsOpen = true;
+        preview.Prepare(new Rect(art.Left - popup.HorizontalOffset, art.Top - popup.VerticalOffset, art.Width, art.Height), height);
+        return (width, height);
+    }
+
+    internal static void Close(Popup popup, CardPreview preview, bool immediately, Func<bool> reopened)
+    {
+        preview.IsHitTestVisible = false;
+        if (immediately || !HomeMotion.AnimationsEnabled) Reset();
+        else preview.PlayExit(() =>
+        {
+            if (!reopened()) Reset();
+        });
+
+        void Reset()
+        {
+            popup.IsOpen = false;
+            preview.Reset();
+        }
+    }
+}
 
 /// <summary>
 /// 悬停预览收起前那点宽限：指针离开封面后先等一小会儿，好让它跨到面板上；期间回到任一处就不收。
