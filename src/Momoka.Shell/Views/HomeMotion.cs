@@ -24,6 +24,9 @@ internal static class HomeMotion
     internal static bool PreferenceEnabled { get; private set; } = true;
     internal static bool AnimationsEnabled => PreferenceEnabled && Settings.AnimationsEnabled;
 
+    internal static Storyboard? CurrentBoard(FrameworkElement target) =>
+        Active.TryGetValue(target, out var motion) ? motion.Board : null;
+
     internal static event Action? PreferenceChanged;
 
     /// <summary>启动、设置开关及恢复配置共用；关闭时将尚未完成的入场直接落定。</summary>
@@ -285,6 +288,7 @@ internal static class HomeMotion
     {
         private readonly FrameworkElement _element;
         private readonly Storyboard _board;
+        internal Storyboard Board => _board;
         private readonly EventHandler<object> _completed;
 
         internal Motion(FrameworkElement element, Storyboard board, bool horizontal)

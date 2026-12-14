@@ -245,7 +245,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Border x:Name="LibraryDialogSurface" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
+    <Border x:Name="LibraryDialogSurface" RenderTransformOrigin="0.5,0.5" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource EgBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource EgCardCornerRadius}">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />

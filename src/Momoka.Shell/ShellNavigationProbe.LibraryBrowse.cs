@@ -1153,6 +1153,13 @@ internal sealed partial class ShellNavigationProbe
 
             var beforeClick = fixture.Transport.Requests.Count;
             ClickLetter("八");
+            if (HomeMotion.AnimationsEnabled)
+            {
+                var button = Descendants(alphaBar).OfType<Button>().Single(value => Equals(value.Content, "八"));
+                var label = Descendants(button).OfType<ContentPresenter>().First();
+                await SampleLibraryMotionAsync("首字定位", label, () => label.RenderTransform
+                    is Microsoft.UI.Xaml.Media.ScaleTransform scale ? scale.ScaleX - 1 : 0);
+            }
             await UntilAsync(() => fixture.Transport.Requests.Skip(beforeClick).Any(value =>
                     Uri.UnescapeDataString(value).Contains("NameStartsWithOrGreater=八", StringComparison.Ordinal))
                 && !alphaViewModel.Busy);

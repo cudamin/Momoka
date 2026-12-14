@@ -1,0 +1,216 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Momoka.Emby;
+using Momoka.Services;
+using Momoka.Shell.Views;
+
+namespace Momoka.Shell;
+
+internal sealed partial class ShellNavigationProbe
+{
+    // 独立动画由合成器推进，UI 线程轮询可能只读到基值。冻结生产时钟取样后恢复正常收尾。
+    private async Task SampleLibraryMotionAsync(string name, FrameworkElement target, Func<double> read)
+    {
+        Microsoft.UI.Xaml.Media.Animation.Storyboard? board = null;
+        try
+        {
+            await UntilAsync(() => (board = LibraryMotion.CurrentBoard(target) ?? HomeMotion.CurrentBoard(target)
+                ?? GlyphPulse.CurrentBoard(target)) is not null);
+        }
+        catch (TimeoutException)
+        {
+            throw new InvalidOperationException($"{name} 未启动，{target.Name} {target.GetType().Name}，尺寸 {target.ActualWidth}×{target.ActualHeight}，变换 {target.RenderTransform?.GetType().Name}");
+        }
+        board!.Pause();
+        try
+        {
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(15));
+            await Task.Delay(45);
+            var first = read();
+            board.SeekAlignedToLastTick(TimeSpan.FromMilliseconds(70));
+            await Task.Delay(45);
+            var second = read();
+            File.AppendAllText(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                $"{name}  15ms={first:0.####}  70ms={second:0.####}\n");
+            Require(Math.Abs(first - second) > .0001, $"{name} 两帧没有变化 {first} → {second}");
+        }
+        finally
+        {
+            board.Resume();
+        }
+    }
+
+    private async Task LibraryMotionAsync()
+    {
+        using var fixture = CreateFixture();
+        var server = new LibraryBatchServer(MediaServerKind.Emby, await FixtureImageAsync());
+        fixture.Transport.Reply = server.ReplyAsync;
+        await fixture.SelectAsync("library-motion.invalid");
+        var capabilities = new ServerCapabilities(fixture.Session);
+        await capabilities.ProbeAsync();
+        fixture.Actions.MenuPermissions = scope => capabilities.PermissionsFor(scope.Key);
+        var frame = new Frame();
+        var preference = HomeMotion.PreferenceEnabled;
+        _root.Children.Add(frame);
+        try
+        {
+            ResizeProbeClient(1060, 820);
+            HomeMotion.ApplyPreference(true);
+            Require(frame.Navigate(typeof(LibraryPage), new LibraryRequest
+            {
+                Services = fixture.Services,
+                Source = fixture.Session.Capture(),
+                Title = "电影",
+                ParentId = "1",
+                CollectionType = "movies"
+            }), "匿名电影库导航失败");
+            var page = (LibraryPage)frame.Content;
+            var view = page.ViewModel;
+            await UntilAsync(() => page.IsReady && !view.Busy && view.Cards.Count == 3);
+            await LayoutAsync(page);
+            var animated = HomeMotion.AnimationsEnabled;
+            var tabs = Get<WrapRow>(page, "LibrarySections").Children.OfType<ToggleButton>().ToArray();
+            var pill = Get<Border>(page, "SectionPill");
+            var items = tabs.Single(tab => Equals(tab.Tag, LibrarySection.Items));
+            var favorites = tabs.Single(tab => Equals(tab.Tag, LibrarySection.Favorites));
+            Require(favorites.Focus(FocusState.Keyboard), "分类签没有键盘焦点");
+            Toggle(favorites);
+            if (animated && !new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast)
+                await SampleLibraryMotionAsync("分类滑动", pill, () => Transform(pill)?.TranslateX ?? 0);
+            await UntilAsync(() => view.Section == LibrarySection.Favorites && !view.Busy);
+            Require(favorites.FocusState != FocusState.Unfocused && favorites.IsChecked == true, "换分类丢失焦点或选择");
+            Toggle(items);
+            await UntilAsync(() => view.Section == LibrarySection.Items && !view.Busy && pill.Visibility == Visibility.Collapsed);
+            Require(tabs.Single(tab => tab.IsChecked == true) == items && Settled(pill) && !pill.IsHitTestVisible,
+                "反向切换没有回到影片或滑块拦截输入");
+
+            Invoke(Get<Button>(page, "SortButton"));
+            await UntilAsync(() => page.SortList.IsLoaded && page.SortList.Items.Count > 0);
+            var active = page.SortList.Items.OfType<ViewModels.SortEntry>().Single(entry => entry.IsChecked);
+            page.SortList.ScrollIntoView(active);
+            Button? arrow = null;
+            await UntilAsync(() => (arrow = Descendants(page.SortList).OfType<Button>()
+                .FirstOrDefault(button => button.Tag is EmbySortOption && button.Visibility == Visibility.Visible)) is not null);
+            var indicator = Get<FontIcon>(page, "SortArrow");
+            var glyph = indicator.Glyph;
+            Invoke(arrow!);
+            if (animated) await SampleLibraryMotionAsync("升降序翻转", indicator, () => Transform(indicator)?.Rotation ?? 0);
+            await UntilAsync(() => !view.Busy && Settled(indicator) && indicator.Glyph != glyph);
+            Require(view.SortDescending != active.Descending && view.SortGlyph == indicator.Glyph, "排序方向与箭头不同步");
+            Get<Flyout>(page, "SortMenu").Hide();
+            await UntilAsync(() => !page.SortList.IsLoaded);
+
+            Invoke(Get<Button>(page, "FilterButton"));
+            await UntilAsync(() => page.FilterOverlay.Visibility == Visibility.Visible);
+            var surface = (FrameworkElement)page.FilterPane.Content;
+            if (animated) await SampleLibraryMotionAsync("面板展开", surface, () => Scale(surface));
+            await UntilAsync(() => page.OverlayMotionSettled);
+            var favorite = Descendants(page.FilterPane).OfType<ToggleSwitch>().Single(toggle => AutomationProperties.GetName(toggle) == "收藏");
+            Toggle(favorite);
+            await UntilAsync(() => !view.Busy && view.FilterCount == 1);
+            await SaveSettledFrameAsync(page, "library-motion-filter.png");
+            var chips = Get<WrapRow>(page, "LibraryFilterChips");
+            var badge = Get<InfoBadge>(page, "FilterBadge");
+            Invoke(page.FilterScrim);
+            if (animated)
+                await Task.WhenAll(SampleLibraryMotionAsync("筛选徽章", badge, () => Scale(badge)),
+                    SampleLibraryMotionAsync("条件标签", chips, () => (chips.RenderTransform as TranslateTransform)?.X ?? 0));
+            await UntilAsync(() => page.FilterOverlay.Visibility == Visibility.Collapsed && Settled(badge) && chips.Opacity == 1);
+            Require(badge.Value == 1 && badge.ActualWidth > 0 && chips.ActualWidth > 0 && chips.Visibility == Visibility.Visible,
+                "筛选徽章与条件行未同时出现");
+            await SaveSettledFrameAsync(page, "library-motion-results.png");
+            Invoke(Descendants(chips).OfType<Button>().Single(button => button.Command is not null));
+            await UntilAsync(() => !view.Busy && view.FilterCount == 0 && chips.Visibility == Visibility.Collapsed);
+
+            var settings = Get<Button>(page, "LibrarySettingsButton");
+            Invoke(settings);
+            await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Visible && page.OverlayMotionSettled);
+            var panel = page.SettingsPane;
+            await LayoutAsync(panel);
+            panel.SetCardSize(LibraryCardSize.Large);
+            if (animated) await SampleLibraryMotionAsync("图像大小", panel.SizeCombo, () => Scale(panel.SizeCombo));
+            await UntilAsync(() => !view.Busy && Settled(panel.SizeCombo) && view.CardSize == LibraryCardSize.Large);
+            var row = panel.FieldRows.Children.OfType<Grid>().First();
+            var toggle = row.Children.OfType<ToggleSwitch>().Single();
+            var label = row.Children.OfType<TextBlock>().Single();
+            var wasOn = toggle.IsOn;
+            Toggle(toggle);
+            if (animated) await SampleLibraryMotionAsync("显示字段", label, () => Transform(label)?.TranslateX ?? 0);
+            await UntilAsync(() => !view.Busy && toggle.IsOn != wasOn && Settled(label));
+            Require(view.Display.Fields.SequenceEqual(panel.Current.Fields), "字段开关没有同步到媒体库");
+            panel.SetView(LibraryView.List);
+            if (animated) await SampleLibraryMotionAsync("设置重排", panel.GroupSection, () => Transform(panel.GroupSection)?.TranslateY ?? 0);
+            await UntilAsync(() => !view.Busy && panel.SizeSection.Visibility == Visibility.Collapsed && view.View == LibraryView.List);
+            panel.SetView(LibraryView.Poster);
+            await UntilAsync(() => !view.Busy && Settled(panel.GroupSection) && panel.SizeSection.ActualHeight > 0);
+            await SaveSettledFrameAsync(page, "library-motion-settings.png");
+            Invoke(page.SettingsScrim);
+            await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
+
+            var wall = Get<ItemsView>(page, "CardWall");
+            var container = Descendants(wall).OfType<ItemContainer>().First(value => value.Child is PosterCard { Card: not null });
+            var card = (PosterCard)container.Child;
+            Require(container.Focus(FocusState.Keyboard), "多选入口的海报没有获得键盘焦点");
+            Button? more = null;
+            await UntilAsync(() => (more = Get<Button?>(card, "MoreButton")) is { IsLoaded: true, ActualWidth: > 0 }
+                && Get<Grid>(card, "Hover").Visibility == Visibility.Visible);
+            new ButtonAutomationPeer(more!).Invoke();
+            MenuFlyoutItem? select = null;
+            await UntilAsync(() => (select = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                .SelectMany(popup => Descendants(popup.Child)).OfType<MenuFlyoutItem>()
+                .FirstOrDefault(item => AutomationProperties.GetAutomationId(item) == "LibrarySelectItem")) is not null);
+            new MenuFlyoutItemAutomationPeer(select!).Invoke();
+            var count = Get<TextBlock>(page, "LibrarySelectionCount");
+            await UntilAsync(() => wall.SelectedItems.Count == 1 && count.ActualHeight > 0);
+            await LayoutAsync(count);
+            new AppBarButtonAutomationPeer(Get<AppBarButton>(page, "LibrarySelectLoaded")).Invoke();
+            if (animated) await SampleLibraryMotionAsync("多选计数", count, () => Transform(count)?.TranslateY ?? 0);
+            await UntilAsync(() => wall.SelectedItems.Count == 3 && Settled(count) && count.Text.Contains('3'));
+            await SaveSettledFrameAsync(page, "library-motion-selection.png");
+            new AppBarButtonAutomationPeer(Get<AppBarButton>(page, "LibraryEndSelection")).Invoke();
+            await UntilAsync(() => wall.SelectionMode == ItemsViewSelectionMode.None && wall.SelectedItems.Count == 0);
+
+            ResizeProbeClient(760, 740);
+            await LayoutAsync(page);
+            Invoke(settings);
+            await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Visible);
+            HomeMotion.ApplyPreference(false);
+            Require(Settled((FrameworkElement)panel.Content) && page.OverlayMotionSettled,
+                "中途关动画没有立即复位");
+            panel.SetView(LibraryView.List);
+            Require(panel.SizeSection.Visibility == Visibility.Collapsed && Settled(panel.GroupSection),
+                "禁动画仍等待设置重排");
+            Invoke(page.SettingsScrim);
+            await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
+            Toggle(favorites);
+            await UntilAsync(() => view.Section == LibrarySection.Favorites && !view.Busy);
+            Require(pill.Visibility == Visibility.Collapsed && Settled(pill) && favorites.IsChecked == true,
+                "禁动画仍留下分类滑块");
+            Require(server.Writes.Count == 0 && server.ExtendedWrites.Count == 0 && fixture.Actions.Plays == 0,
+                "动效流程产生了媒体写入或播放");
+            await File.AppendAllTextAsync(Path.Combine(_options.Paths.LogDirectory, "library-motion.txt"),
+                $"动画开关 {animated}，缩放 {page.XamlRoot.RasterizationScale}，反向、焦点、禁动画和零媒体写入通过\n");
+        }
+        finally
+        {
+            if (frame.Content is LibraryPage page) page.Release();
+            _root.Children.Remove(frame);
+            HomeMotion.ApplyPreference(preference);
+            ResizeInspect(1420, 980);
+        }
+
+        static CompositeTransform? Transform(FrameworkElement target) => target.RenderTransform as CompositeTransform;
+        static bool Settled(FrameworkElement target) => LibraryMotion.CurrentBoard(target) is null
+            && target.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true };
+        static double Scale(FrameworkElement target) => (Transform(target)?.ScaleX ?? 1) - 1;
+        static void Invoke(FrameworkElement target) =>
+            ((IInvokeProvider)FrameworkElementAutomationPeer.CreatePeerForElement(target).GetPattern(PatternInterface.Invoke)).Invoke();
+        static void Toggle(FrameworkElement target) =>
+            ((IToggleProvider)FrameworkElementAutomationPeer.CreatePeerForElement(target).GetPattern(PatternInterface.Toggle)).Toggle();
+    }
+}

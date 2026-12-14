@@ -146,6 +146,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     private bool _wallResetPending;
     private readonly SolidColorBrush _tabSelected = new();
     private readonly SolidColorBrush _tabForeground = new();
+    private readonly SolidColorBrush _pillFill = new();
+    private bool _syncingTabs;
+    private bool _filtersEdited;
 
     /// <summary>
     /// 卡片墙右缘那条滚动条车道（XAML 里的 <c>EgScrollBarLane</c>）。栏出现时在这条车道之外再加
@@ -168,6 +171,8 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         NavigationTiming.Mark("page-ctor-begin");
         InitializeComponent();
+        SectionPill.Background = _pillFill;
+        LibrarySections.SizeChanged += (_, _) => LibraryMotion.Stop(SectionPill);
         // 车道宽度照 XAML 里那份资源记下来，代码里不另写一个 20：主题改了这里跟着走。
         _lanePadding = CardWall.Padding;
         _alphaMargin = Alpha.Margin;
@@ -241,8 +246,19 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         SectionBuilds++;
         UpdateTabColors(ThemeHost.Current);
+        var entries = ViewModel.BrowseSections;
+        // 同一套分区只同步选中态。保住键盘焦点、已有几何和快速反向时正在滑动的高亮。
+        var tabs = LibrarySections.Children.OfType<ToggleButton>().ToArray();
+        if (tabs.Length == entries.Count && tabs.Zip(entries).All(pair =>
+            Equals(pair.First.Tag, pair.Second.Section) && Equals(pair.First.Content, pair.Second.Label)))
+        {
+            SyncSectionChecks();
+            ApplyHeaderLayout();
+            return;
+        }
+        LibraryMotion.Stop(SectionPill);
         LibrarySections.Children.Clear();
-        foreach (var entry in ViewModel.BrowseSections)
+        foreach (var entry in entries)
         {
             var tab = new ToggleButton
             {
@@ -269,17 +285,71 @@ public sealed partial class LibraryPage : Page, IShellContent
     private void UpdateTabColors(UiTheme theme)
     {
         _tabSelected.Color = ThemeHost.ToColor(theme.Colors.Text.Mix(theme.Colors.Window, 0.6));
+        _pillFill.Color = _tabSelected.Color;
         _tabForeground.Color = ThemeHost.ToColor(theme.Colors.Text);
+    }
+
+    private void SyncSectionChecks()
+    {
+        _syncingTabs = true;
+        try
+        {
+            foreach (var tab in LibrarySections.Children.OfType<ToggleButton>())
+                tab.IsChecked = tab.Tag is LibrarySection value && value == ViewModel.Section;
+        }
+        finally { _syncingTabs = false; }
+    }
+
+    private void SlideSection(ToggleButton next)
+    {
+        if (!HomeMotion.AnimationsEnabled || !next.IsLoaded || next.ActualWidth <= 0
+            || new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast) return;
+        FrameworkElement? previous = SectionPill.Visibility == Visibility.Visible ? SectionPill
+            : LibrarySections.Children.OfType<ToggleButton>().FirstOrDefault(tab => Equals(tab.Tag, ViewModel.Section));
+        if (previous is not { IsLoaded: true, ActualWidth: > 0 }) return;
+        var from = previous.TransformToVisual(LibrarySections).TransformBounds(new(0, 0, previous.ActualWidth, previous.ActualHeight));
+        var to = next.TransformToVisual(LibrarySections).TransformPoint(new());
+        LibraryMotion.Stop(SectionPill);
+        // 换行后不斜穿其它标签。原生 ToggleButton 仍负责点击、焦点和读屏选中态。
+        if (Math.Abs(from.Y - to.Y) > 1) return;
+        Canvas.SetLeft(SectionPill, to.X);
+        Canvas.SetTop(SectionPill, to.Y);
+        SectionPill.Width = next.ActualWidth;
+        SectionPill.Height = next.ActualHeight;
+        SectionPill.Visibility = Visibility.Visible;
+        _tabSelected.Opacity = 0;
+        LibraryMotion.SlidePill(SectionPill, from.X - to.X + (from.Width - next.ActualWidth) / 2,
+            from.Width / next.ActualWidth, () =>
+            {
+                _tabSelected.Opacity = 1;
+                SectionPill.Visibility = Visibility.Collapsed;
+            });
     }
 
     private async void OnBrowseSectionClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton { Tag: LibrarySection section }) return;
-        await ViewModel.ChooseSectionAsync(section);
+        if (_syncingTabs || _released || sender is not ToggleButton { Tag: LibrarySection section } next) return;
+        if (section != ViewModel.Section)
+        {
+            try { SlideSection(next); }
+            catch (Exception error)
+            {
+                LibraryMotion.Stop(SectionPill);
+                Log.Warn(Category, "分类高亮无法滑动，直接切换", error);
+            }
+        }
+        try
+        {
+            await ViewModel.ChooseSectionAsync(section);
+        }
+        catch (Exception error)
+        {
+            LibraryMotion.Stop(SectionPill);
+            Log.Warn(Category, "媒体库分类切换未完成", error);
+        }
         if (_released || ViewModel.Section != section) return;
         // Clicking the already-selected ToggleButton would otherwise uncheck the only selection.
-        foreach (var tab in LibrarySections.Children.OfType<ToggleButton>())
-            tab.IsChecked = tab.Tag is LibrarySection value && value == ViewModel.Section;
+        SyncSectionChecks();
         if (ViewModel.IsUpcomingPage)
             UpcomingScroll.ChangeView(null, 0, null, disableAnimation: true);
         else if (ViewModel.IsFavoritesPage)
@@ -1339,6 +1409,11 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         _wallResetPending = false;
         HomeMotion.Stop(CardWall);
+        LibraryMotion.Stop(SectionPill);
+        LibraryMotion.Stop(SortArrow);
+        LibraryMotion.Stop(FilterBadge);
+        HomeMotion.Stop(LibraryFilterChips);
+        _filtersEdited = false;
     }
 
     private void OnItemInvoked(ItemsView sender, ItemsViewItemInvokedEventArgs args)
@@ -1541,7 +1616,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     {
         if (sender is not FrameworkElement { Tag: EmbySortOption option }) return;
 
+        var before = ViewModel.SortDescending;
         ViewModel.FlipSort(option);
+        if (before != ViewModel.SortDescending) LibraryMotion.TurnArrow(SortArrow, ViewModel.SortDescending);
         BuildSortMenu();
     }
 
@@ -1701,8 +1778,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         PrepareFilterPanel();
         if (_capabilities is null) return;
 
+        var opening = FilterOverlay.Visibility == Visibility.Collapsed;
         FilterOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
+        if (opening) LibraryMotion.OpenPanel((FrameworkElement)FilterPane.Content);
         (_filterScrimMotion ??= new SurfaceMotion(FilterScrim)).Enter(150, 0);
         if (_filterPane is { } filter) (_filterMotion ??= new SurfaceMotion(filter)).Enter(200, 12);
     }
@@ -1726,7 +1805,9 @@ public sealed partial class LibraryPage : Page, IShellContent
     /// </summary>
     internal bool OverlayMotionSettled =>
         _filterScrimMotion?.IsAnimating != true && _filterMotion?.IsAnimating != true
-        && _settingsScrimMotion?.IsAnimating != true && _settingsMotion?.IsAnimating != true;
+        && _settingsScrimMotion?.IsAnimating != true && _settingsMotion?.IsAnimating != true
+        && (_filterPane?.Content is not FrameworkElement filter || LibraryMotion.CurrentBoard(filter) is null)
+        && (_settingsPane?.Content is not FrameworkElement settings || LibraryMotion.CurrentBoard(settings) is null);
 
     /// <summary>收起筛选层，回到原来的网格。用户点外面或按 ✕ 时先播完淡出再收。</summary>
     internal void CloseFilter() => CloseFilter(animated: true);
@@ -1744,6 +1825,7 @@ public sealed partial class LibraryPage : Page, IShellContent
 
         if (!animated)
         {
+            _filtersEdited = false;
             _filterScrimMotion?.Collapse();
             _filterMotion?.Collapse();
             FilterOverlay.Visibility = Visibility.Collapsed;
@@ -1753,8 +1835,19 @@ public sealed partial class LibraryPage : Page, IShellContent
         // 遮罩比面板先落定；只由面板的落定收起整层，中途重新打开会打断这两段、不会误收。
         (_filterScrimMotion ??= new SurfaceMotion(FilterScrim)).Exit(120, 0);
         if (_filterPane is { } filter)
-            (_filterMotion ??= new SurfaceMotion(filter)).Exit(140, 8, () => FilterOverlay.Visibility = Visibility.Collapsed);
+            (_filterMotion ??= new SurfaceMotion(filter)).Exit(140, 8, FinishFilterClose);
         else FilterOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void FinishFilterClose()
+    {
+        FilterOverlay.Visibility = Visibility.Collapsed;
+        if (!_filtersEdited) return;
+        _filtersEdited = false;
+        if (_released || ViewModel.FilterCount == 0) return;
+        LibraryMotion.Badge(FilterBadge);
+        if (LibraryFilterChips.Visibility == Visibility.Visible)
+            HomeMotion.RevealHorizontally(LibraryFilterChips, 0, 200, -10);
     }
 
     private void OnFilterScrimClicked(object sender, RoutedEventArgs e) => CloseFilter();
@@ -1781,7 +1874,11 @@ public sealed partial class LibraryPage : Page, IShellContent
 
     internal bool AlphaShown => Alpha.Visibility == Visibility.Visible;
 
-    private void OnFilterChanged(object? sender, EventArgs e) => ViewModel.ApplyFilters();
+    private void OnFilterChanged(object? sender, EventArgs e)
+    {
+        _filtersEdited = true;
+        ViewModel.ApplyFilters();
+    }
 
     /// <summary>
     /// 在系统 AutoSuggestBox 的清除键与查询键之间加一格，保留原生输入、清除和回车语义。
@@ -2318,8 +2415,10 @@ public sealed partial class LibraryPage : Page, IShellContent
         var settings = EnsureSettingsPanel();
         settings.Show(ViewModel.Display, ViewModel.Section, ViewModel.SourceServerKind,
             ViewModel.IndexKind, ViewModel.CollectionType);
+        var opening = SettingsOverlay.Visibility == Visibility.Collapsed;
         SettingsOverlay.Visibility = Visibility.Visible;
         ApplyPanelSize();
+        if (opening) LibraryMotion.OpenPanel((FrameworkElement)settings.Content);
         (_settingsScrimMotion ??= new SurfaceMotion(SettingsScrim)).Enter(150, 0);
         (_settingsMotion ??= new SurfaceMotion(settings)).Enter(200, 12);
     }

@@ -338,7 +338,13 @@
                 <Border x:Name="LibrarySectionsSurface" Grid.Row="1" Grid.ColumnSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" CornerRadius="{StaticResource EgPill36CornerRadius}" Padding="3"
                     Visibility="{x:Bind ViewModel.SectionVisibility, Mode=OneWay}">
-                    <local:WrapRow x:Name="LibrarySections" Spacing="0" RowSpacing="4" CenterRows="True" />
+                    <Grid>
+                        <Canvas IsHitTestVisible="False">
+                            <Border x:Name="SectionPill" IsHitTestVisible="False" Visibility="Collapsed" RenderTransformOrigin="0.5,0.5"
+                                CornerRadius="{StaticResource EgPill28CornerRadius}" />
+                        </Canvas>
+                        <local:WrapRow x:Name="LibrarySections" Spacing="0" RowSpacing="4" CenterRows="True" />
+                    </Grid>
                 </Border>
                 <HyperlinkButton x:Uid="LibraryPage_LibraryBrowseGroup" x:Name="LibraryBrowseGroup" Grid.Row="3" Grid.ColumnSpan="2"
                     HorizontalAlignment="Center" Content="{x:Bind ViewModel.BrowseGroupLabel, Mode=OneWay}"
@@ -563,7 +569,7 @@
                                 <FontIcon FontSize="12" Glyph="&#xE8CB;"
                                     Visibility="{x:Bind ViewModel.SortIconVisibility, Mode=OneWay}" />
                                 <TextBlock x:Name="SortText" Text="{x:Bind ViewModel.ToolbarSortLabel, Mode=OneWay}" />
-                                <FontIcon FontSize="14" Glyph="{x:Bind ViewModel.SortGlyph, Mode=OneWay}" />
+                                <FontIcon x:Name="SortArrow" RenderTransformOrigin="0.5,0.5" FontSize="14" Glyph="{x:Bind ViewModel.SortGlyph, Mode=OneWay}" />
                             </StackPanel>
                             <Button.Flyout>
                                 <!-- 网页端那一列：按字段名排序、选中的那条带勾、右边一个方向箭头。
@@ -654,7 +660,7 @@
                                 <TextBlock x:Uid="LibraryPage_Localization9" Text="筛选" VerticalAlignment="Center"
                                     Visibility="{x:Bind ViewModel.FilterTextVisibility, Mode=OneWay}" />
                                 <!-- How many filters are on, without spending a row of the page saying so. -->
-                                <InfoBadge
+                                <InfoBadge x:Name="FilterBadge" RenderTransformOrigin="0.5,0.5"
                                     Value="{x:Bind ViewModel.FilterCount, Mode=OneWay}"
                                     Visibility="{x:Bind ViewModel.FilterBadgeVisibility, Mode=OneWay}" />
                                 <!-- 官网页端的筛选也是一颗带向下箭头的文字键。 -->
@@ -779,6 +785,7 @@
                 RowSpacing="8"
                 Spacing="8"
                 Visibility="{x:Bind ViewModel.FilterChipsVisibility, Mode=OneWay}">
+                <local:WrapRow.RenderTransform><TranslateTransform /></local:WrapRow.RenderTransform>
                 <ItemsControl ItemsSource="{x:Bind ViewModel.FilterChips, Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

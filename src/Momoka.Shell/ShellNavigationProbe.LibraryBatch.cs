@@ -78,6 +78,7 @@ internal sealed partial class ShellNavigationProbe
                         "三张所选海报没有全部进入实际视觉树");
                     foreach (var card in realized)
                     {
+                        card.EnsureActionLayer();
                         foreach (var name in new[] { "PlayButton", "MoreButton", "WatchedButton", "FavoriteButton" })
                             Require(Get<Button>(card, name).Visibility == Visibility.Collapsed,
                                 "选择期间仍显示单项动作：" + name);

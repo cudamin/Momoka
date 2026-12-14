@@ -1,4 +1,4 @@
-## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 269）
+## 2026-12-14 侧栏切库与海报动画第二轮复验（批次 270）
 
 - 在 `5626/Momoka` 的 `codex/ui-motion-navigation` 分支续做，第二轮基线 `82688ae`。`d8cae09` 整合主树 `2a4a176`，保留滚动器延迟挂接、换模板退订与同帧分页合并，旧滚动器的排队事件不再触发新页面翻页。下文早期阶段的数据按原轮次保留。
 - Shell x64 Release 重编 0 警告、0 错误；页面契约 501/501、主测试键盘焦点组 5/5；`dotnet format whitespace --verify-no-changes` 退出 0（工作区加载有警告），此前 `check-diff.ps1` 与 `check-scripts.ps1 -Path tools/probe-gate.ps1` 通过，最新补丁 `git diff --check` 通过。
@@ -8,14 +8,23 @@
 - 真实库切换只读测量：同机 1422×800、侧栏宽 248，每份 6 轮／12 次交替选择；改前后各 24 样本、20 次快照命中。命中样本首帧中位数 46.29→28.21ms（−39.1%）、首卡 173.01→98.19ms（−43.2%）、首帧后前 180ms 区间最大帧间隔的中位数 96.00→54.60ms（−43.1%）。但命中样本的最慢帧间隔从 127.29ms 变为 187.50ms；该慢样本和其余样本均保留，不能据中位数称长尾全改善。冷启动未命中样本首帧／首卡中位数 236.98/733.88→132.54/335.79ms。原始数据与口径见 `artifacts/ui-perf/round2/{beforeC,beforeD,afterC,afterD,after-summary}.json`。未播放、未向真实服务器写入。
 - **整合过程。** L 轮性能 12/13、动效 5/5、分页 4/4。M 轮性能 11/13，第七次首卡 4040.06ms，期间 GC 暂停 3292.08ms，且离树检查早于 `Unloaded`。标题主题订阅改随外壳加载和卸载，在 1280 与 760 DIP 各检查 1 → 0。N 轮性能 13/13，仍出现首卡 2553.72ms、GC 暂停 2091.33ms。O 轮动效 4/5，视频库采样时窗口移动，音乐库有 456ms 采样空白，无法证明原生候选中断。各轮数据单独保留在 `artifacts/probes/ui2-verify<轮次>-<分区>/`，未过滤慢帧或修改基线。测试退出时清空缓存和双向历史、停止轮询，新增清理断言在修复前复现两处遗漏，见 `artifacts/ui-perf/round2/verifyP-cleanup-red.log`。
 
-## 2026-12-13 侧栏切库与海报动画优化（批次 269，分支体验）
+## 2026-12-13 侧栏切库与海报动画优化（批次 270，分支体验）
 
 - 工作树 `5626/Momoka`，分支 `codex/ui-motion-navigation`，基线 `cd58f26`。`208ab2f` 在全部首帧已放行时省去逐张封面的视觉树查找。`3f1355c` 让普通海报少建 8 个隐藏图像，静止时省去空动画，原缩放、时长和缓动保持不变。`eeca233` 跳过已停在原点的强制排版，滚动后按最新位置翻页，远跳保留同一集合并避免新旧两批卡同时占位。`9e93fb8` 增加首帧、首卡及淡入期间间隔的实窗采样。未合并、未推送。
 - 真实数据只读复测使用同机 x64 Release、1422×800 窗口、侧栏条目宽 248。基线只加入同口径采样。用 `--navigation-timing --screen=-2` 从侧栏交替选择电影库与电视剧库各 5 次。两版各 10 次中有 8 次命中快照。命中时的中位数分别为首帧 35.36 → 33.92 ms、首卡进入布局 132.34 → 115.35 ms、首帧后 180 ms 内开始的最长 UI 渲染间隔 83.96 → 58.18 ms。两库首次进入的首卡分别为 654.78 → 678.40 ms、221.09 → 244.31 ms，均未加快。所有 10 次合计的首卡中位数为 134.88 → 127.82 ms。测量不代表图片全部到达或显示器帧率，未达到 100 倍。没有起播或向服务器提交修改，已用侧栏按钮恢复折叠并核对保存值。
 - 本树 `artifacts/ui-perf/` 保存 `real-sampled-before-frames.json`、`real-final-frames.json` 和 `metrics.py`。另用固定 1280×800、30 张匿名无网络图片卡、禁用页面缓存的侧栏入口跑 7 次，后 6 次首卡中位数 704.61 → 555.55 ms，见 `fixed-before.json`、`fixed-final.json`。后者有一次首卡达 3429 ms，保留全部样本。
 - `dotnet build src/Momoka.Shell/Momoka.Shell.csproj -c Release -p:Platform=x64 --no-restore` 0 警告 0 错误。`artifacts/ui-perf/regress.ps1 final` 与 `Momoka.Tests --group DevelopmentStructureTests` 实跑定位 13、页面 497、首帧 36、图片 46、动效 153、搜索 59、库页头 23、架构 7、深返回 30、主测试相关组 97、结构 5，逐组全过，见 `final-*.log`。格式检查退出 0（加载工作区时有提示），脚本 72 个通过。
 - `tools/probe-gate.ps1` 指向本树直接构建件，分别运行 `-Section performance` 和 `-Section motion`，主屏 13/13 和 5/5，见 `artifacts/probes/opt5-performance/` 与 `artifacts/probes/opt5-motion/`。前次深返回出现排版循环、反向翻页及侧栏等待超时，保留 `opt3-performance`、`opt4-performance`。修复后四种匿名后端在第 1500 项保留 −17 DIP，宽窄返回、上下翻页、空库再加载 30 → 60 均通过。已核对占位、海报墙、宽窄返回与关联动画截图，见 `artifacts/ui-perf/contact-opt5.png`。悬停中断、键盘焦点进出及普通卡换拼图和横幅均已实窗检查。
-- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 269](docs/待交付批次.md#269-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 界面流畅优化` 校验 551 个文件。桌面 `界面流畅优化.lnk` 的程序和工作目录已回读，主快捷方式哈希不变。`tools/prove.ps1 -Scenario library -Exe artifacts/desktop-preview/publish/win-x64/Momoka.exe -Tag 界面流畅优化` 在主屏显示真实媒体库、封面与排序菜单，窗口 3091 ms 出现，工作集 400.8 MB。见 `artifacts/proofs/20261213-183314-library/` 与 `artifacts/ui-perf/shortcut-readback.json`。仅供本地界面体验，不含 libmpv，未验播放。待统一验收内容见[批次 270](docs/待交付批次.md#270-侧栏切库与海报动画优化2026-12-13原-263-重号待统一验收)。
+
+## 2026-12-14 媒体库十处原生轻动效（批次 269，已合入本地 master）
+
+- **来源与合并。** 来源树 `.agents/worktrees/dsh-75d61d42-995e`，分支 `dsh-75d61d42-995e` 基于 `da4b5e3`，产品提交 `78781bf`。分支至 `4e2e38d` 已合入本地 `master`，合并前主树为 `2a4a176`，合并提交 `8610f18`。未推送或重新发布。切回主树后核对提交、工作区和归档，已删除来源工作树、临时分支和「媒体库动效体验」快捷方式。原版 Momoka 快捷方式保持不变。
+- **主树复验。** 在合并工作区用 `dotnet build <项目> -c Release` 编译 x64 Shell 和六个测试项目，均为 0 警告、0 错误。用 `dotnet run --project <测试项目> -c Release --no-build --no-restore` 复跑页面契约 503/503、动效 154/154、媒体库头部 23/23、搜索生命周期 59/59。主测试追加下列相同的 13 组，210/210。架构专项传入主树 x64 Release Shell 程序集，10/10。均无失败与跳过。日志在主树 `artifacts/library-motion-merge-4e2e38d/`。本次仅合并，未重跑实窗探针或全量回归。
+- **实证归档。** 下列分支验证路径相对来源树。主树 `artifacts/library-motion-merge-4e2e38d/branch-evidence/` 按原目录结构保存来源树 `artifacts/` 下的 129 份记录与截图，逐一核对 SHA-256，清单见同级 `branch-evidence.sha256`。
+- **构建与回归。** `dotnet build src/Momoka.Shell -c Release --no-restore` 生成 x64 Shell，0 警告、0 错误。各测试项目用 `dotnet build tests/Momoka.<项目> -c Release --no-restore` 编译，再用 `dotnet run --project tests/Momoka.<项目> -c Release --no-build --no-restore` 运行。PageContractTests 503/503、UiMotionTests 154/154、LibraryHeaderTests 23/23、SearchLifetimeTests 59/59。Momoka.Tests 加 `-- --group DevelopmentStructureTests AlphaPrefixTests LibraryBrowseTests LibraryDisplayTests LibraryFavoritesTests FnNasLibraryDisplayTests ToolbarIconTests KeyboardFocusNavigationTests AgreementsTests AcrylicControlsTests DialogChromeTests InputControlThemeTests NeutralFeedbackTests` 通过 207/207。`tools/run-regressions.ps1 -Suite Momoka.ArchitectureTests` 通过 10/10。日志在本树 `artifacts/library-motion/`。
+- **匿名实窗。** `tools/probe-gate.ps1 -Exe src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Section library-paging -Strict -CopyScreenshots -ArchiveDirectory artifacts/probes/library-motion-3` 通过 5/5。前两轮分类高亮未读到变化、未启动的失败记录保留在 `artifacts/probes/library-motion-1/` 与 `artifacts/probes/library-motion-2/`。兼容 WinUI 默认单位矩阵后，暂停实际动画并定位到 15、70 ms，十处读数均有变化。快速反向、焦点、应用内关闭动画、退出多选与零媒体写入、零播放断言通过。其他范围见[批次 269](docs/待交付批次.md)。
+- **截图复核。** 筛选关闭后的透明渲染帧直接预览时标签呈白块。原图标签背景与文字的 Alpha 采样分别为 15/255 和 255/255。用 Pillow `Image.alpha_composite` 将原帧叠到[午夜主题](src/Momoka.Core/Theming/UiThemes.cs)窗口底色 `#0F1420`，在 `artifacts/library-motion/library-motion-results-midnight.png` 中可辨认「收藏」及移除图标。保留原图，合成图仅用于解释透明度，未独立核对该状态的实屏像素。
 
 ## 2026-12-14 日常维护与候选验收（批次 263–268）
 

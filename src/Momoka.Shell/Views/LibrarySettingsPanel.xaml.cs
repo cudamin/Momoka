@@ -190,7 +190,7 @@ public sealed partial class LibrarySettingsPanel : UserControl
             AutomationProperties.SetName(toggle, info.Label);
             AutomationProperties.SetAutomationId(toggle, "SettingsField" + info.Field);
             Grid.SetColumn(toggle, 1);
-            toggle.Toggled += OnFieldToggled;
+            toggle.Toggled += (_, _) => OnFieldToggled(label, toggle.IsOn);
 
             row.Children.Add(label);
             row.Children.Add(toggle);
@@ -243,6 +243,7 @@ public sealed partial class LibrarySettingsPanel : UserControl
         if (_syncing) return;
 
         var next = Current;
+        var hadSize = SizeSection.Visibility == Visibility.Visible;
         if (_section is { } section)
         {
             _syncing = true;
@@ -256,12 +257,25 @@ public sealed partial class LibrarySettingsPanel : UserControl
         }
         ApplyViewDependentRows(next.View);
         ApplySectionRows();
+        if (hadSize != (SizeSection.Visibility == Visibility.Visible))
+        {
+            // 下方分组跟随尺寸行一起让位，先完成布局，短行程只提示重排方向。
+            var offset = hadSize ? 18 : -18;
+            if (GroupSection.Visibility == Visibility.Visible) LibraryMotion.Reflow(GroupSection, offset);
+            LibraryMotion.Reflow(FieldsSection, offset);
+        }
         Changed?.Invoke(Current);
     }
 
     private void OnSizeChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncing) return;
+        if (e.RemovedItems.FirstOrDefault() is ComboBoxItem { Tag: LibraryCardSize old }
+            && SizeCombo.SelectedItem is ComboBoxItem { Tag: LibraryCardSize size })
+        {
+            var delta = LibraryDisplayCatalog.Scale(size) - LibraryDisplayCatalog.Scale(old);
+            if (delta != 0) LibraryMotion.Resize(SizeCombo, delta > 0);
+        }
         Changed?.Invoke(Current);
     }
 
@@ -271,9 +285,10 @@ public sealed partial class LibrarySettingsPanel : UserControl
         Changed?.Invoke(Current);
     }
 
-    private void OnFieldToggled(object sender, RoutedEventArgs e)
+    private void OnFieldToggled(TextBlock label, bool enabled)
     {
         if (_syncing) return;
+        LibraryMotion.Field(label, enabled);
         Changed?.Invoke(Current);
     }
 
