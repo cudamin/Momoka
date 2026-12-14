@@ -106,6 +106,8 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("微动效：播放与静音切换", TransportMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：音乐封面往返、切歌与收藏", MusicMotionAsync, 90, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：资源加入下载反馈", TaskMotionAsync, 60, ShellProbeSections.MicroMotion);
+            // 连续改变窗口 1170 次，先测稳定性再创建其他页面，避免前序窗口状态干扰逐步量宽。
+            await CaseAsync("电影/剧/季页连续缩放跨断点后布局稳定", DetailResizeAsync, 120, section: ShellProbeSections.Library);
             // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;
@@ -148,7 +150,6 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("侧栏 MoviePilot 订阅入口、可用性显隐与订阅列表页", MoviePilotSidebarAsync, 45);
             await CaseAsync("日历：匿名双来源、首屏、真实宽窄布局和恢复操作", MoviePilotCalendarAsync, 90, ShellProbeSections.Calendar);
             await CaseAsync("首页 MP 订阅库入口、汇总与连接恢复", HomeMoviePilotLibraryAsync, 60, section: ShellProbeSections.MoviePilot);
-            await CaseAsync("电影/剧/季页连续缩放跨断点后布局稳定", DetailResizeAsync, 120, section: ShellProbeSections.Library);
             await CaseAsync("详情封面与面包屑等距", DetailCoverGapAsync, 60, section: ShellProbeSections.Library);
             // 长期无信号：预告网页起播在匿名夹具里等不到（台账多轮记为既有超时）。保留分区单跑入口，
             // 默认全量不再用这一条红掩盖真回归。
@@ -587,19 +588,19 @@ internal sealed partial class ShellNavigationProbe
         finally { scroll.ViewChanged -= OnChanged; }
     }
 
-    private void ResizeProbeClient(int width, int height)
+    private void ResizeProbeClient(int width, int height, bool discardOldPixels = false)
     {
         var scale = _root.XamlRoot.RasterizationScale;
         var handle = _window!.Handle;
-        Require(Interop.Native.GetClientRect(handle, out var client)
-            && Interop.Native.GetWindowRect(handle, out _), "探针无法读取窗口尺寸");
-        Interop.Native.GetWindowRect(handle, out var outer);
+        Require(Interop.Native.GetClientRect(handle, out var client), "探针无法读取客户区尺寸");
+        Require(Interop.Native.GetWindowRect(handle, out var outer), "探针无法读取窗口尺寸");
         // HostWindow 自绘标题栏，AppWindow.ResizeClient 按系统标题栏重复增加了31px。
         // 只按当前真实非客户区差值换算，避免高矮断点和屏外守卫验证了错误尺寸。
         Require(Interop.Native.SetWindowPos(handle, IntPtr.Zero, 0, 0,
             (int)Math.Round(width * scale) + outer.Width - client.Width,
             (int)Math.Round(height * scale) + outer.Height - client.Height,
-            Interop.Native.SwpNoMove | Interop.Native.SwpNoZOrder | Interop.Native.SwpNoActivate),
+            Interop.Native.SwpNoMove | Interop.Native.SwpNoZOrder | Interop.Native.SwpNoActivate
+                | (discardOldPixels ? Interop.Native.SwpNoCopyBits : 0)),
             "探针窗口缩放失败");
     }
 

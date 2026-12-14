@@ -23,6 +23,41 @@ internal static class DetailSectionCardTests
                 Assert.Contains($"Aligned({pair})", source);
             Assert.Contains("!Aligned(episodePanel, head)", source);
         });
+        Test("详情连续缩放逐步等目标宽高、两端等提交帧，保留双向全程和停止后稳定检查", () =>
+        {
+            var shell = Path.Combine(FindRoot(), "src/Momoka.Shell");
+            var source = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.DetailResize.cs"));
+            var suite = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.cs"));
+            var stress = suite.IndexOf("DetailResizeAsync, 120,", StringComparison.Ordinal);
+            Assert.True(stress >= 0 && stress < suite.IndexOf("LibraryWallResizeAsync, 30,", StringComparison.Ordinal));
+            Assert.Contains("round < 2", source);
+            Assert.Contains("step <= 64", source);
+            Assert.Contains("settle < 12", source);
+            Assert.Contains("changes == settledChanges", source);
+            var resize = source.IndexOf("ResizeProbeClient(width, height, discardOldPixels: true);", StringComparison.Ordinal);
+            var sync = source.IndexOf("_window.SynchronizeContentLayout();", StringComparison.Ordinal);
+            var yield = source.IndexOf("if (step % 4 == 0", StringComparison.Ordinal);
+            var check = source.IndexOf("Require(AtTarget()", StringComparison.Ordinal);
+            var count = source.IndexOf("measured++;", StringComparison.Ordinal);
+            Assert.True(resize >= 0 && sync > resize && yield > sync && check > yield && count > check);
+            Assert.Contains("discardOldPixels ? Interop.Native.SwpNoCopyBits : 0", suite);
+            Assert.Contains("attempt < 3 && Environment.TickCount64 - started < 3000", source);
+            Assert.Contains("Math.Abs(client.Width / scale - width) < 1 && Math.Abs(client.Height / scale - height) < 1", source);
+            Assert.Contains("_window.ClientSize", source);
+            Assert.Contains("await Task.Yield();", source);
+            var pending = source.IndexOf("page.LayoutUpdated += OnLayout;", StringComparison.Ordinal);
+            Assert.True(pending > sync && pending < check);
+            Assert.Contains("if (AtTarget()) ready.TrySetResult();", source[resize..check]);
+            Assert.Contains("await ready.Task.WaitAsync(", source[pending..check]);
+            Assert.Contains("finally { page.LayoutUpdated -= OnLayout; }", source[pending..check]);
+            Assert.False(source[resize..check].Contains("Task.Delay(16)", StringComparison.Ordinal));
+            Assert.Contains("AtTarget() && Environment.TickCount64 - started < 3000", source);
+            Assert.Contains("if (step is 0 or 64) await WaitForDiagnosticsFrameAsync();", source);
+            Assert.Contains("page.Release();", source);
+            Assert.Contains("measured == 130 && compactSeen && wideSeen", source);
+            Assert.Contains("Math.Abs(page.ViewModel.PageWidth - width) < 1", source);
+            Assert.Contains("Math.Abs(_root.ActualHeight - height) < 1", source);
+        });
         Test("详情背景切换主题后确认真实窗口和页面宽度再验渐变", () =>
         {
             var source = File.ReadAllText(Path.Combine(FindRoot(), "src/Momoka.Shell/ShellNavigationProbe.BackdropFade.cs"));
