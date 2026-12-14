@@ -32,6 +32,21 @@ internal static class PerformanceCompletionTests
             await AssertFailure(() => probe.ViewSwitchPageForFixture(new ScrollView(), () => false));
             Assert.Equal(0, probe.DiagnosticWaits);
         }));
+        Test("深返回准备定位期间连续前插两页，按新下标找回同一影片", () => SingleThreadPump.Run(async () =>
+        {
+            var indexes = new Queue<int>([37, -1, 65, 65, -1, 93, 93]);
+            var requests = new List<int>();
+            await ShellNavigationProbe.DeepRowForFixture(indexes.Dequeue, requests.Add, () => requests[^1] == 93);
+            Assert.True(requests.SequenceEqual([37, 65, 93]));
+        }));
+        Test("深返回准备定位拒绝错片和未到顶的行，不反复请求固定下标", () => SingleThreadPump.Run(async () =>
+        {
+            var requests = new List<int>();
+            await AssertFailure(() => ShellNavigationProbe.DeepRowForFixture(() => -1, requests.Add, () => true));
+            Assert.Equal(0, requests.Count);
+            await AssertFailure(() => ShellNavigationProbe.DeepRowForFixture(() => 37, requests.Add, () => false));
+            Assert.True(requests.SequenceEqual([37]));
+        }));
         Test("性能季跳等待实际落点后才判选中季", () => SingleThreadPump.Run(async () =>
         {
             var page = new DetailPage();

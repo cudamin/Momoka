@@ -115,12 +115,20 @@ internal sealed partial class ShellNavigationProbe
                     && !Get<bool>(page, "_restoringAnchor") && Get<object?>(page, "_pendingAnchor") is null);
                 var wall = Get<ItemsView>(page, "CardWall");
                 var anchorKey = page.ViewModel.Cards[page.ViewModel.LocalIndexOf(1500)].Item.IdentityKey;
-                wall.StartBringItemIntoView(page.ViewModel.LocalIndexOf(1500), new BringIntoViewOptions
-                { AnimationDesired = false, VerticalAlignmentRatio = 0 });
-                // A recycled element may still have a nonzero size far outside the viewport. Wait for
-                // the requested row to actually reach the top before making the partial-row offset.
-                await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
-                    && Math.Abs(AnchorY(page, anchorKey)) < 3 && wall.ScrollView!.State == ScrollingInteractionState.Idle);
+                var localTargets = new List<int>();
+                await PositionDeepRowAsync(() =>
+                {
+                    if (page.ViewModel.Busy || Get<bool>(page, "_restoringAnchor") || Get<object?>(page, "_pendingAnchor") is not null)
+                        return -1;
+                    var index = page.ViewModel.LocalIndexOf(1500);
+                    return index >= 0 && index < page.ViewModel.Cards.Count && page.ViewModel.Cards[index].Item.IdentityKey == anchorKey
+                        ? index : -1;
+                }, index =>
+                {
+                    localTargets.Add(index);
+                    wall.StartBringItemIntoView(index, new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0 });
+                }, () => IsRealized(page, anchorKey, identity: true) && Math.Abs(AnchorY(page, anchorKey)) < 3
+                    && wall.ScrollView!.State == ScrollingInteractionState.Idle);
                 await ScrollProbeAsync(wall.ScrollView!, wall.ScrollView!.VerticalOffset + 17);
                 await LayoutAsync(page);
                 await UntilAsync(() => IsRealized(page, anchorKey, identity: true)
@@ -207,6 +215,7 @@ internal sealed partial class ShellNavigationProbe
                 evidence.Add(new
                 {
                     backend = kind.ToString(),
+                    localTargets,
                     savedIndex = request.AnchorIndex,
                     savedY,
                     beforeY,

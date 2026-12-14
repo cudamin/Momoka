@@ -65,6 +65,8 @@ namespace Momoka.Shell
         private static TaskCompletionSource<T> Pending<T>() => new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal Task PageCompletionForFixture(ScrollView scroll, Func<bool> arrived) => TriggerPerformancePageAsync(scroll, arrived);
         internal Task ViewSwitchPageForFixture(ScrollView scroll, Func<bool> arrived) => ScrollToNextPageAsync(scroll, arrived);
+        internal static Task DeepRowForFixture(Func<int> index, Action<int> bring, Func<bool> atTop) =>
+            PositionDeepRowAsync(index, bring, atTop);
         internal Task SeasonCompletionForFixture(Views.DetailPage page, Momoka.Emby.EmbyItem season) => SelectPerformanceSeasonAsync(page, season, page.Strip);
         internal int DiagnosticWaits { get; private set; }
         private Task WaitForDiagnosticsFrameAsync()
@@ -72,11 +74,12 @@ namespace Momoka.Shell
             DiagnosticWaits++;
             return Task.CompletedTask;
         }
-        // attempts 与生产探针同签名；测试边界里状态是同步可读的，只有在当场不满足时才失败。
+        // 夹具按观察次数推进预置的补页状态，不依赖真实时钟。
         private static Task UntilAsync(Func<bool> condition, int attempts = 80)
         {
-            if (!condition()) throw new InvalidOperationException("fixture condition was not fulfilled");
-            return Task.CompletedTask;
+            for (var i = 0; i < attempts; i++)
+                if (condition()) return Task.CompletedTask;
+            throw new InvalidOperationException("fixture condition was not fulfilled");
         }
         private Task LayoutAsync(Views.DetailPage page)
         {
