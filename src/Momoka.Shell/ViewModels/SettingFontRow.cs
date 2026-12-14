@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Infrastructure;
 using Momoka.Shell.Localization;
 

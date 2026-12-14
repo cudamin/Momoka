@@ -1,6 +1,5 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Configuration;
 using Momoka.Diagnostics;
 using Momoka.Emby;

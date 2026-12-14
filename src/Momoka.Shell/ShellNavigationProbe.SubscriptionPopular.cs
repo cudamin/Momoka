@@ -1,6 +1,4 @@
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Views;

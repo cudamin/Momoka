@@ -1,6 +1,5 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Momoka.Shell.Views;
 

@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Net;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Configuration;
 using Momoka.AniBt;
 using Momoka.Emby;

@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Shell.Views;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Windowing;

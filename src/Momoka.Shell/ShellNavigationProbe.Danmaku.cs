@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Emby;

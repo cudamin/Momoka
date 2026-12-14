@@ -1,5 +1,4 @@
 using CommunityToolkit.WinUI;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Momoka.Shell.Views;
 

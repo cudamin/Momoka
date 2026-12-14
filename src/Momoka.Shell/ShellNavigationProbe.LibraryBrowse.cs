@@ -1,6 +1,5 @@
 using System.Net;
 using System.Reflection;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 using Momoka.Shell.Views;

@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Danmaku;
 using Momoka.Infrastructure;

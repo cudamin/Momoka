@@ -2,7 +2,6 @@ using System.Net;
 using System.Numerics;
 using System.Text.Json;
 using CommunityToolkit.WinUI.Animations;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 using Windows.Foundation;

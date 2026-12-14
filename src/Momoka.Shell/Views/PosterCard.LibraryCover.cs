@@ -1,6 +1,4 @@
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml.Hosting;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Momoka.Configuration;
 using Momoka.Emby;

@@ -1,5 +1,4 @@
 using System.Collections.Specialized;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Playback;

@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;
 

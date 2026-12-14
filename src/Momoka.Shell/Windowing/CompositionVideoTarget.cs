@@ -3,7 +3,6 @@ using System.Numerics;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Diagnostics;
 using Momoka.Playback;
 using Momoka.Shell.Interop;

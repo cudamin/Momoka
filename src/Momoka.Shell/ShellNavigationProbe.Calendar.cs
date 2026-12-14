@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Momoka.Theming;

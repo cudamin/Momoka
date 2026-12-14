@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Input;
 using Momoka.Diagnostics;
 
 namespace Momoka.Shell.Views;

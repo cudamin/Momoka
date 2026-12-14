@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.MoviePilot;

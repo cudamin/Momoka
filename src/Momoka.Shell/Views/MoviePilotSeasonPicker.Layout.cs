@@ -1,5 +1,4 @@
 using CommunityToolkit.WinUI.Controls;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Shell.ViewModels;
 using Windows.System;
 

@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml.Navigation;
 using Momoka.Emby;
 using Momoka.Shell.ViewModels;
 

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;

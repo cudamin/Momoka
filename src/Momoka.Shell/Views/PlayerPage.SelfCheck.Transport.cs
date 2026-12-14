@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Playback;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;

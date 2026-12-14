@@ -1,6 +1,5 @@
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Momoka.Emby;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Views;

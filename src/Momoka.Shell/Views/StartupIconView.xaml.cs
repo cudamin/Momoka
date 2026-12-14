@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
-
 namespace Momoka.Shell.Views;
 
 public sealed partial class StartupIconView : UserControl

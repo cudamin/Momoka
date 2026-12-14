@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Input;
 using Momoka.MoviePilot;
 using Momoka.Shell.Interop;
 using Momoka.Shell.Views;

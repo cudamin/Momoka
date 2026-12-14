@@ -1,7 +1,5 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Emby;
 using Momoka.MoviePilot;
 using Momoka.Shell.Media;

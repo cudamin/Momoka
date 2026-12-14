@@ -1,6 +1,3 @@
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media.Animation;
-
 namespace Momoka.Shell.Views;
 
 /// <summary>

@@ -27,6 +27,20 @@ internal static class DevelopmentStructureTests
                 .Where(line => line.StartsWith("global using ", StringComparison.Ordinal)).ToArray();
             Assert.True(imports.Contains("global using Microsoft.UI.Xaml;"));
             Assert.True(imports.Contains("global using Microsoft.UI.Xaml.Controls;"));
+            foreach (var (area, linkedFile) in new[]
+            {
+                ("Controls.Primitives", "ShellNavigationProbe.DanmakuSend.cs"),
+                ("Hosting", "Views/DetailPage.StickyHeader.cs"),
+                ("Input", "ShellNavigationProbe.AniBt.cs"),
+                ("Media.Animation", "Views/BrowsePresentation.cs"),
+                ("Media.Imaging", "Media/BannerBackdropCache.cs"),
+                ("Navigation", "Views/DashboardPage.xaml.cs")
+            })
+            {
+                var directive = $"using Microsoft.UI.Xaml.{area};";
+                Assert.True(imports.Contains("global " + directive));
+                Assert.True(File.ReadLines(Path.Combine(Root(), "src", "Momoka.Shell", linkedFile)).Contains(directive), linkedFile);
+            }
             Assert.True(imports.All(line => line.StartsWith("global using Microsoft.UI.Xaml.", StringComparison.Ordinal)
                 || line == "global using Microsoft.UI.Xaml;"), "业务依赖应在调用处显式导入");
             Assert.False(typeof(DevelopmentStructureTests).Assembly.GetReferencedAssemblies()

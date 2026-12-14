@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.AniBt;
 using Momoka.Configuration;
 using Momoka.Emby;

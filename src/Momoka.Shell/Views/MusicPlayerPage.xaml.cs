@@ -1,7 +1,5 @@
 using System.ComponentModel;
 using CommunityToolkit.WinUI;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;

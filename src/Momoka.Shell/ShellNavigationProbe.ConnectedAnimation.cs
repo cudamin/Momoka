@@ -1,6 +1,4 @@
 using System.Net;
-using Microsoft.UI.Xaml.Media.Animation;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Emby;
 using Momoka.Diagnostics;
 using Momoka.Shell.Views;

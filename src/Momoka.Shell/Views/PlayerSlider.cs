@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Input;
-
 namespace Momoka.Shell.Views;
 
 public sealed class PlayerSlider : Slider

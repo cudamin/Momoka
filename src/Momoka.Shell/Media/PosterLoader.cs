@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.Infrastructure;
 using Windows.Storage.Streams;
 

@@ -1,6 +1,5 @@
 using System.Net;
 using Microsoft.UI.Composition;
-using Microsoft.UI.Xaml.Hosting;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Shell.Views;

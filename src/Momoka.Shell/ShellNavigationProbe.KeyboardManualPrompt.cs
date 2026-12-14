@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Input;
 using Windows.System;
 
 namespace Momoka.Shell;

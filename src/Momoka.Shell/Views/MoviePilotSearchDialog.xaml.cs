@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Input;
 using Momoka.AniBt;
 using Momoka.Diagnostics;
 using Momoka.MoviePilot;

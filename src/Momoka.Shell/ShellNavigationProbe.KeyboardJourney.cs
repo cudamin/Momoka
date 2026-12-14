@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.UI.Xaml.Input;
 using Momoka.Configuration;
 using Momoka.Emby;
 using Momoka.Infrastructure;

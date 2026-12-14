@@ -1,5 +1,3 @@
-using Microsoft.UI.Xaml.Media.Animation;
-
 namespace Momoka.Shell.Views;
 
 public sealed partial class ShellPage

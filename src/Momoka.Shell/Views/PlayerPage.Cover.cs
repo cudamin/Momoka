@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml.Media.Animation;
 using Momoka.Diagnostics;
 using Momoka.Playback;
 using Momoka.Shell.ViewModels;

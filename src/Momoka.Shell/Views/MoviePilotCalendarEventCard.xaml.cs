@@ -1,4 +1,3 @@
-using Microsoft.UI.Xaml.Media.Imaging;
 using Momoka.AniBt;
 using Momoka.MoviePilot;
 using Momoka.Shell.Localization;
