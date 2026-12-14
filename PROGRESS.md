@@ -1,3 +1,11 @@
+## 2026-12-15 订阅与媒体详情剧情宽度（批次 273）
+
+工作树 `.agents/worktrees/dsh-c7afdd5d-5ae2`，分支 `dsh-c7afdd5d-5ae2`，基点 `f94b78b`，产品与测试提交 `8ceb68b`，未合并、未推送。实测记录在本树 `artifacts/overview/`。对应[待交付批次](docs/待交付批次.md)。
+
+- 用 `dotnet restore Momoka.sln --configfile nuget.config` 还原，`dotnet build <项目> -c Release --no-restore` 构建 Shell、主测试、页面契约及架构专项，0 警告、0 错误。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- --group DetailLayoutTests StartupArgsTests MoviePilotMediaDetailTests ItemDetailTests DevelopmentStructureTests` 205/205。相同入口传 `detail-action-readiness-fixture`、`moviepilot-subscription-page-state-fixture` 和本树 Shell DLL、树根，分别 111/111、47/47。页面契约 507/507，架构专项 10/10。`tools/probe-gate.ps1 -Mode selftest` 通过 51 个路径。改动文件空白、脚本编码语法检查通过。
+- `tools/probe-gate.ps1 -Section detail-layout -Exe <本树程序> -CopyScreenshots -Strict` 使用匿名背景与长剧情，改变标语行数，在 360、760、1024、1088、1240 DIP 间缩放。旧版两项失败，见 `before/`。其他树占用桌面时按原锁等待，释放后新版 `after/` 和桌面体验 `preview/` 均为主屏 2/2。1024 宽时两行剧情从 x=96 起排，订阅页文字跨度从 518 增至 756 像素，媒体页从 504 增至 616 像素。按两行文字区内 RGB 三通道均大于 160 的最左右像素计，背景仍重叠的两个对照画面宽度不变。见 `widths.csv`、`comparison.png` 和各次 `screens/logs/` 原图。未移动指针，未跑片名悬停、真实服务器或播放。
+- `tools/publish.ps1 -DesktopPreview -Shortcut -ShortcutName 剧情自适应` 校验 551 个文件，省略 libmpv。桌面 `剧情自适应.lnk` 的目标和工作目录已回读，指向本树 `artifacts/desktop-preview/publish/win-x64/Momoka.exe` 和所在目录。四幅剧情区与 Release 运行图逐像素一致。
+
 ## 2026-12-14 高刷屏弹幕回退到片源帧率（批次 272，已合入本地 master）
 
 - **来源与合并。** 来源树 `.agents/worktrees/dsh-168dead2-5935`，分支 `dsh-168dead2-5935`，基点 `4480574`，产品提交 `0970385` 和验证记录 `63bea61` 合入本地 `master`，合并前主树为 `868674b`。原编号 270 与九项微动效重号，合并时改为 272。未推送、未发布，原快捷方式不变。来源树仍由当前会话使用，分支与工作树待清理。以下分支证据在来源树 `artifacts/danmaku-fps/`。按随包 mpv [D3D11 源码](https://github.com/mpv-player/mpv/blob/afd386480c27e8556e9fdef503a9ca82ab754d4f/video/out/d3d11/context.c) 的 `d3d11_swap_buffers` 核对 Present 间隔。调整仅在本次播放期间生效。
