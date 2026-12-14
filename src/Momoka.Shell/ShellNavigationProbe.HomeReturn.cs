@@ -1,4 +1,3 @@
-using System.Net;
 using Momoka.Emby;
 using Momoka.Shell.Views;
 
@@ -6,6 +5,36 @@ namespace Momoka.Shell;
 
 internal sealed partial class ShellNavigationProbe
 {
+    private static async Task PrepareHomeReturnAsync(Fixture fixture, EmbyItem[] libraries, string filmPrefix)
+    {
+        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
+        fixture.Settings.Ui.ShowHomeBanner = true;
+        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
+        foreach (var row in fixture.Settings.Ui.HomeRows)
+            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
+        SetHomeReturnReply(fixture.Transport, filmPrefix, await FixtureImageAsync(1280, 720));
+    }
+
+    private static void SetHomeReturnReply(FakeTransport transport, string filmPrefix, byte[] picture)
+    {
+        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
+        {
+            Id = filmPrefix + index,
+            Name = "匿名影片 " + (index + 1),
+            Type = EmbyItemType.Movie,
+            ImageTags = new() { ["Primary"] = "poster" },
+            BackdropImageTags = ["backdrop"]
+        }).ToArray();
+        transport.Reply = (request, _) =>
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.Contains("/Images/", StringComparison.Ordinal))
+                return Task.FromResult(new HttpResponseMessage { Content = new ByteArrayContent(picture) });
+            return Task.FromResult(path.EndsWith("/Items/Latest", StringComparison.Ordinal)
+                ? Json(items) : FakeTransport.Standard(request));
+        };
+    }
+
     private async Task HomeNavigationReturnAsync()
     {
         using var fixture = await CreateFixture().SelectDefaultAsync();
@@ -17,29 +46,8 @@ internal sealed partial class ShellNavigationProbe
             CollectionType = "movies",
             ImageTags = new() { ["Primary"] = "poster" }
         }).ToArray();
-        foreach (var library in libraries) fixture.Session.Capture().Bind(library);
-        fixture.Settings.Ui.ShowHomeBanner = true;
         fixture.Settings.Ui.HomeLibraryPlacement = HomeLibraryPlacement.BelowCarousel;
-        fixture.Settings.Ui.HomeRows = HomeLayout.Save(HomeLayout.Plan(null, libraries));
-        foreach (var row in fixture.Settings.Ui.HomeRows)
-            row.Visible = row.Key == HomeLayout.Libraries || libraries.Any(library => row.Key == HomeLayout.LibraryKey(library));
-        var picture = await FixtureImageAsync(1280, 720);
-        var items = Enumerable.Range(0, 6).Select(index => new EmbyItem
-        {
-            Id = "fold-film-" + index,
-            Name = "匿名影片 " + (index + 1),
-            Type = EmbyItemType.Movie,
-            ImageTags = new() { ["Primary"] = "poster" },
-            BackdropImageTags = ["backdrop"]
-        }).ToArray();
-        fixture.Transport.Reply = (request, _) =>
-        {
-            var path = request.RequestUri!.AbsolutePath;
-            if (path.Contains("/Images/", StringComparison.Ordinal))
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(picture) });
-            if (path.EndsWith("/Items/Latest", StringComparison.Ordinal)) return Task.FromResult(Json(items));
-            return Task.FromResult(FakeTransport.Standard(request));
-        };
+        await PrepareHomeReturnAsync(fixture, libraries, "fold-film-");
         var frame = new Frame { CacheSize = 2 };
         _root.Children.Add(frame);
         var samples = new List<object>();
