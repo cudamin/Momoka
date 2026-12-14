@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `6db9825` 从 304470 降至 299288，净减 5182 行（1.70%），与减半目标 152235 行还差 147053 行。C# 从 281139 降至 276317，XAML 从 23331 降至 22971。测试目录另增 2193 行、删 218 行，源码与测试合计净减 3207 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元。至 `b86b5b2` 重复段从 61 降至 25，重复行从 1025 降至 404。缓存与待验预览同树扫描降至 24 段、382 行。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication`、`return-data/verified-duplication`、`layout-notices/duplication`、`subtitle-download/duplication` 和 `cache-count/duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `55c0705` 从 304470 降至 299204，净减 5266 行（1.73%），与减半目标 152235 行还差 146969 行。C# 从 281139 降至 276233，XAML 从 23331 降至 22971。测试目录另增 2271 行、删 218 行，源码与测试合计净减 3213 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元。至 `b86b5b2` 重复段从 61 降至 25，重复行从 1025 降至 404。缓存与待验预览同树扫描降至 24 段、382 行。见本树 `artifacts/trim/` 下的 `before`、`shellrefs/after-duplication`、`committed-duplication`、`return-data/verified-duplication`、`layout-notices/duplication`、`subtitle-download/duplication` 和 `cache-count/duplication`。`py artifacts/trim/check-ledger.py --evidence` 直接读取起点和当前提交的 Git 对象复算行数，历史证据按各自的验证输入核对。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -103,6 +103,12 @@
 
 - `6db9825` 让按数量缓存按每项成本 1 复用预算缓存，合并节点管理、替换和淘汰。源码净减 100 行，测试新增 61 行。`dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore -- --group ImageCacheTests BudgetCacheTests BrowseSnapshotTests SubtitleTranslationTests` 改前改后均 152/152，同名同序。核对访问排序、键快照、计费失败保留原值、超额替换和多项淘汰。含架构 10 和页面契约 501，共 663/663。Release 解决方案构建零警告、零错误，四份 Core 哈希相同，空白检查退出 0，存在工作区加载警告。见 `artifacts/trim/cache-count/` 的 `before*`、`after*`、`solution.txt`、`architecture.txt`、`page.txt`、`core.txt`、`format*` 和 `ledger-evidence.txt`。
 - 页面通知、展示入口和缓存改动随预览诊断版运行 `dotnet run --project tests/Momoka.Tests -c Release --no-build --no-restore`，5862/5862，跳过 0，耗时 202578 毫秒。见 `artifacts/trim/cache-count/main.txt`。同一套程序在主屏运行 `--probe-shell inspect --screen=-2`，`artifacts/trim/preview-popup/after-hover-37c35764/` 的三档宽度、关闭重开和订阅操作通过，留有 18 张截图。`after-library-10da0f7d/` 撤掉覆盖后晚到的普通封面检查失败，日志显示面板提前收起。两次实窗各有 `run.json`。移除诊断追踪和补充面板归属检查后需重验。
+
+### 设置表排序命令
+
+- `55c0705` 共用主页、语言与标题规则的上下移命令、端点检查和单次换位。源码净减 84 行，测试增加 78 行。`dotnet run --project tests/Momoka.HomeOrderProbeTests -c Release --no-build --no-restore -- <本树 Shell DLL> <本树根>` 改前两次、改后一次均 34/34，同名同序。四项新增回归核对语言重排和勾选的保存次数、临时拆下的旧命令、标题序号通知先后、拖拽中拒绝换位以及清空选择不改状态。主页固定项和拖拽取消仍按原规则处理。
+- 和待验预览同树执行 `dotnet build Momoka.sln -c Release --no-restore -nr:false -m:4`，零警告、零错误。独立的 `Momoka.SettingsPriorityMotionTests` 初次缺可执行文件，离线还原并构建后 35/35。主测试 `--group PlaybackTests KeywordPriorityTests UiLanguageTests SettingsLayoutTests HomeLayoutTests` 439、设置生命周期 66、插帧规则 45、页面契约 501、架构 10、媒体库封面 28、悬停 22、订阅状态 49，连同排序和动效共 1229/1229，跳过 0。六份 Core 哈希相同，空白格式检查退出 0，有工作区加载警告。见 `artifacts/trim/ordered-settings/` 下 `utf8-extended-before*`、`stable-before.txt`、`after*`、`motion-built.txt`、`core.txt`、`duplication/` 和 `ledger-evidence.txt`。仍待最终主测及设置界面复验。
+- 主屏 `--probe-shell inspect --screen=-2` 复测媒体库。`artifacts/trim/preview-popup/after-library-d0f66075/` 通过三种预设、撤覆盖后晚到普通海报、旧卡解绑与两个订阅入口。同版 `after-hover-347e99e0/` 操作报告通过，截图漏拍订阅面板。新契约在原探针上只失败这一项，补入截图后取样再点击的检查后 501/501。`after-hover-646001b8/` 和 `after-hover-a8e43ac4/` 在首组切换主题时弹层已关闭，未走到订阅截图，保留失败回执。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
