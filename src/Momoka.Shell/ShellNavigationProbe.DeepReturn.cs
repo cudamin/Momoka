@@ -298,7 +298,9 @@ internal sealed partial class ShellNavigationProbe
             {
                 if (frame.Content is IShellContent content) content.Release();
                 frame.Content = null;
+                frame.CacheSize = 0;
                 frame.BackStack.Clear();
+                frame.ForwardStack.Clear();
                 _root.Children.Remove(frame);
             }
         }

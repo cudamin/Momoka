@@ -7,6 +7,46 @@ internal static class ConnectedProbeSourceTests
 {
     internal static void Register()
     {
+        Test("导航性能场景离树前释放缓存与双向历史，连续七次零缓存切库独立计时", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            foreach (var (scene, method) in new[]
+            {
+                ("Performance", "NavigationTiming"), ("Performance", "SearchVisits"),
+                ("DeepReturn", "DeepLibraryReturn"), ("LibraryCache", "LibraryCache")
+            })
+            {
+                var probe = File.ReadAllText(Path.Combine(shell, $"ShellNavigationProbe.{scene}.cs"));
+                var start = probe.IndexOf($"Task Performance{method}Async()", StringComparison.Ordinal);
+                Assert.True(start >= 0, $"找不到性能场景 {method}");
+                var removal = probe.IndexOf("_root.Children.Remove(frame);", start, StringComparison.Ordinal);
+                Assert.True(removal >= 0, $"{method} 缺少 Frame 离树清理");
+                var cleanup = probe.LastIndexOf("finally", removal, StringComparison.Ordinal);
+                Assert.True(cleanup >= start, $"{method} 缺少 finally 清理");
+                var teardown = probe[cleanup..removal];
+                Assert.Contains("frame.CacheSize = 0;", teardown);
+                Assert.Contains("frame.BackStack.Clear();", teardown);
+                Assert.Contains("frame.ForwardStack.Clear();", teardown);
+            }
+            var sidebar = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SidebarLibraryNavigation.cs"));
+            Assert.Contains("shell.Pages.CacheSize = 0;", sidebar);
+            Assert.Contains("visit < 7", sidebar);
+            Assert.Contains("deadline.CancelAfter(TimeSpan.FromSeconds(3));", sidebar);
+            Assert.DoesNotContain("GC.Collect(", sidebar);
+        });
+        Test("外壳离树释放标题主题订阅，首帧探针核对实际订阅数量", () =>
+        {
+            var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
+            var page = File.ReadAllText(Path.Combine(shell, "Views", "ShellPage.xaml.cs"));
+            Assert.Contains("Unloaded += (_, _) => ThemeHost.Changed -= OnTitleThemeChanged;", page);
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.BrowsePresentation.cs"));
+            Assert.Contains("ShellThemeSubscriptions() == 1", probe);
+            Assert.Contains("Call(shell, \"StopMoviePilotMonitoring\");", probe);
+            Assert.Contains("shell.Unloaded += OnShellUnloaded;", probe);
+            Assert.Contains("if (completed) await unloaded.Task.WaitAsync(TimeSpan.FromSeconds(3));", probe);
+            Assert.Contains("finally { shell.Unloaded -= OnShellUnloaded; }", probe);
+            Assert.Contains("!shell.IsLoaded && ShellThemeSubscriptions() == 0", probe);
+        });
         Test("海报关联动画：转场两端都移动带同一圆角的封面层", () =>
         {
             XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

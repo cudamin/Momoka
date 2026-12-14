@@ -267,7 +267,15 @@ public sealed partial class ShellPage : UserControl, IShellActions
 
         // 换主题时那几支墨要跟着改。这里跟 PaintTitleActions 不一样，没法靠共用对象自动跟着走 —— 那几支
         // 是这一页自己的画刷，压在剧照上时故意不跟主题走，所以只能收到通知后再算一遍。
-        ThemeHost.Changed += _ => PaintTitleInk();
+        // 全局主题事件不能一直持有离树的外壳。重新加载时也补上离树期间的主题变化。
+        void OnTitleThemeChanged(Momoka.Theming.UiTheme _) => PaintTitleInk();
+        Loaded += (_, _) =>
+        {
+            ThemeHost.Changed -= OnTitleThemeChanged;
+            ThemeHost.Changed += OnTitleThemeChanged;
+            PaintTitleInk();
+        };
+        Unloaded += (_, _) => ThemeHost.Changed -= OnTitleThemeChanged;
         ActualThemeChanged += (_, _) => PaintTitleInk();
 
         Trail.ItemsSource = _trail;

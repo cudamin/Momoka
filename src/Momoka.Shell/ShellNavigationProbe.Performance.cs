@@ -132,7 +132,9 @@ internal sealed partial class ShellNavigationProbe
             NavigationTiming.Stop();
             if (frame.Content is IShellContent content) content.Release();
             frame.Content = null;
+            frame.CacheSize = 0;
             frame.BackStack.Clear();
+            frame.ForwardStack.Clear();
             _root.Children.Remove(frame);
             sink.Dispose();
         }
@@ -263,7 +265,9 @@ internal sealed partial class ShellNavigationProbe
         {
             (frame.Content as IShellContent)?.Release();
             frame.Content = null;
+            frame.CacheSize = 0;
             frame.BackStack.Clear();
+            frame.ForwardStack.Clear();
             _root.Children.Remove(frame);
             ResizeInspect(1420, 980);
         }

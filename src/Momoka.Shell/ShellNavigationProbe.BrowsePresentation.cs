@@ -107,6 +107,11 @@ internal sealed partial class ShellNavigationProbe
                 return FakeTransport.Standard(request);
             };
             var shell = new ShellPage();
+            int ShellThemeSubscriptions() => (typeof(ThemeHost).GetField(nameof(ThemeHost.Changed),
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!.GetValue(null) as Delegate)
+                ?.GetInvocationList().Count(handler => ReferenceEquals(handler.Target, shell)) ?? 0;
+            var unloaded = Pending<bool>();
+            void OnShellUnloaded(object sender, RoutedEventArgs args) => unloaded.TrySetResult(true);
             shell.Attach(fixture.Services);
             _root.Children.Add(shell);
             var observations = new List<object>();
@@ -119,6 +124,7 @@ internal sealed partial class ShellNavigationProbe
                 ResizeProbeClient(width, 900);
                 HomeMotion.ApplyPreference(true);
                 await LayoutAsync(shell);
+                Require(ShellThemeSubscriptions() == 1, "已加载外壳的标题主题订阅没有保持一份");
                 var frame = shell.Pages;
                 var pendingCheck = Pending<bool>();
                 var observed = false;
@@ -322,13 +328,22 @@ internal sealed partial class ShellNavigationProbe
                 finally
                 {
                     foreach (var release in holds) release.TrySetResult(true);
+                    Call(shell, "StopMoviePilotMonitoring");
                     Call(shell, "ReleaseContent");
                     shell.SignInRoot.Detach();
-                    _root.Children.Remove(shell);
                     NavigationTiming.Stop();
                     HomeMotion.ApplyPreference(entrance);
+                    // 从集合移除时 IsLoaded 可先变为 false，退订要等 Unloaded 真正送达。
+                    shell.Unloaded += OnShellUnloaded;
+                    try
+                    {
+                        _root.Children.Remove(shell);
+                        if (completed) await unloaded.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                    }
+                    finally { shell.Unloaded -= OnShellUnloaded; }
                 }
             }
+            Require(!shell.IsLoaded && ShellThemeSubscriptions() == 0, "离树的外壳仍被全局主题订阅持有");
             object[] RequestsSnapshot() { lock (requestObservations) return requestObservations.ToArray(); }
         }
         await WritePerformanceEvidenceAsync("browse-presentation-runtime.json", samples);
