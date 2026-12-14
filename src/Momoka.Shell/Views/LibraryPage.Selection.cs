@@ -12,6 +12,7 @@ public sealed partial class LibraryPage
     private bool _selecting;
     private bool _batchBusy;
     private bool _syncingSelection;
+    private int _lastSelectionCount;
     private int _selectionGeneration;
     private int _confirmationGeneration;
     private CancellationToken _selectionQuery;
@@ -71,6 +72,7 @@ public sealed partial class LibraryPage
     {
         if (_selecting || !CanSelectItems) return;
         _selecting = true;
+        _lastSelectionCount = 0;
         _selectionGeneration++;
         _selectionQuery = ViewModel.QueryToken;
         ViewModel.SelectingItems = true;
@@ -121,6 +123,7 @@ public sealed partial class LibraryPage
         _batchCancellation = null;
         _batchBusy = false;
         _selecting = false;
+        LibraryMotion.Stop(LibrarySelectionCount);
         _selectionGeneration++;
         _confirmationGeneration++;
         ViewModel.SelectingItems = false;
@@ -192,6 +195,9 @@ public sealed partial class LibraryPage
     {
         var count = SelectedBatchCards().Length;
         LibrarySelectionCount.Text = $"已选 {count} 项";
+        if (count != _lastSelectionCount && LibrarySelectionCount.ActualHeight > 0)
+            LibraryMotion.Count(LibrarySelectionCount, count > _lastSelectionCount);
+        _lastSelectionCount = count;
         LibrarySelectLoaded.IsEnabled = !_batchBusy;
         LibraryClearSelection.IsEnabled = !_batchBusy && count > 0;
         LibraryBatchActions.IsEnabled = !_batchBusy && count > 0;
