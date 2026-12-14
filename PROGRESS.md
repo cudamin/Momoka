@@ -1,6 +1,6 @@
 ## 2026-12-14 重复实现精简（批次 267，待合并）
 
-工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `1396360` 从 304470 降至 300716，净减 3754 行（1.23%），与减半目标 152235 行还差 148481 行。C# 从 281139 降至 277571，XAML 从 23331 降至 23145。测试目录另增 1103 行、删 31 行，源码与测试合计净减 2682 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`sidebar/after-duplication`。
+工作树 `.agents/worktrees/dsh-9330184a-fe43`，分支 `dsh-9330184a-fe43`，起点 `c5f374e`，未合并、未推送。按 Git 跟踪的 `src` 下 C# 与 XAML 物理行统计，至 `ec71401` 从 304470 降至 300530，净减 3940 行（1.29%），与减半目标 152235 行还差 148295 行。C# 从 281139 降至 277422，XAML 从 23331 降至 23108。测试目录另增 1244 行、删 175 行，源码与测试合计净减 2871 行。`tools/check-duplication.ps1` 用 jscpd 5.4.2 扫描 C#，门槛 12 行、80 个词法单元，重复段从 61 降至 29，重复行从 1025 降至 466。证据均在本树 `artifacts/trim/`，见 `before`、`account/after-duplication`。
 
 首组净减 463 行。`32af44d` 共用关联动画生命周期，`023a322` 合并旧字幕字体迁移，`8a8e519` 统一 MoviePilot 普通读取，`c9250de` 共用资源与版本列表的续页和确认，`c145127` 共用详情通知，`6526dde` 按单组实际结果校验多组顺序。
 
@@ -54,6 +54,11 @@
 - 两版 `page-scroll-chrome-fixture` 均 64/64，布局等八组 90 项加设置搜索、适用性、登录绑定共 256/256，顺序一致。改后九项专项 1253/1253。两版 `settings-page-state-fixture` 均 93/96，打格子最近结果、验证中拒绝复点和设置分类次序三处失败名称及首条异常一致。见 `grids/before-*.txt`、`grids/after-*.txt`。
 - 主屏严格实窗两版外壳均 19/20，未登录设置入口失败。设置均 25/28，分隔边框、关闭轮播后主页媒体库位置、Jellyfin 识别按钮仍失败，新增均为零。运行状态在 560、760、1100 宽度分别显示两、三、三列，筛选与详情通过。已看 `grids/after-shell/screens/logs/diagnostics-compact-*-screen.png` 与 `grids/after-settings/screens/logs/servers-summary-760-render.png`。通知页未单独实拍。
 - `1396360` 的侧栏设置齿轮复用应用与系统动画开关监听，源码净减 48 行。`sidebar/before` 与 `sidebar/after` 的 UiMotionTests 均 155/155，覆盖重复加载、双属主独立退订与过期回调。整套 Release 编译零警告、零错误，三份 Core 哈希一致。PageContractTests 500/500、ConnectedAnimationTests 91/91、主测 5853/5853，见 `sidebar/after-main.txt`。严格实窗动效 5/5，外壳 19/20，关动画切静态图标通过，随后未登录设置入口失败，后续断言未执行。见 `sidebar/after-motion` 和 `sidebar/shell-comparison`。两次空白检查退出 0，加载工作区有警告。
+
+- `1f66646` 让七个测试项目共用数值动画替身，补测延迟、半程位置、中断恢复与高度动画。`f356568` 让页面、卡片和浮层共用数值动画构造，保留各自的缓动、时长和结束处理，源码净减 149 行。`tracks/before`、`tracks/boundary`、`tracks/after` 的 Release 构建均零警告、零错误，各版三份 Core 哈希一致。前两版首次直接运行 SettingsRowsMotionTests 找不到程序，该项目未列入解决方案，三版均另行编译后用 `tracks/check.ps1` 验证。11 组专项各 1181/1181，逐项同序。标题与徽标轨道另用原实现复核 91/91，后两版动效、预览、音乐和浏览等五组各 277/277。见 `tracks/original-*.txt`、`tracks/shared-*.txt`、`tracks/after-*.txt`、`tracks/title-test.txt`。
+- 主屏严格实窗前后均为动效 4/5、详情卡片 1/2，音乐库原生过渡缺有效中间帧，商店分区卡片悬停未弹出完整片名。两组各已知 1、新增 0，见 `tracks/motion-comparison`、`tracks/detail-cards-comparison`。已看 `tracks/after-motion/screens/logs/` 下的 `home-card-flight-06-screen.png` 和 `detail-sticky-360-screen.png`，其他控件未逐个实拍。
+- `ec71401` 把账号菜单、侧栏预览和登录页九个网格的纯尺寸行列改为原生集合，净减 37 行。控件、尺寸、文字及注释顺序一致，见 `account/verified.txt`。改前首次传参被拆成字符，改用 `account-menu-fixture` 后两版菜单各 7/7、独立编译的 SidebarPreviewTests 各 59/59。新版整套 Release 编译零警告、零错误，三份 Core 哈希一致，11 组专项 1212/1212，主测 5855/5855，见 `account/after-*.txt`。定向空白检查退出 0，加载工作区有警告。
+- `tracks/after` 和 `account/after` 主屏严格实窗均为账号 6/6、外壳 19/20，未登录时的侧栏与设置入口检查仍失败，新增 0。`account/after-accounts/screens/logs/` 下 760、1100 宽的聚合账号菜单和返回登录页共三张截图与改前逐字节一致。已看 760 宽的双账号、长服务器名截断与开关，以及返回登录页的连接和发现入口。见 `account/accounts-comparison`、`account/shell-comparison`。
 
 ## 2026-12-14 主窗口静态图标与登录光幕（批次 266，已合入本地 master）
 
