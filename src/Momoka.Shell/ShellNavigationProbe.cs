@@ -80,12 +80,13 @@ internal sealed partial class ShellNavigationProbe
             }
             if (_options.ProbeSections is { Count: 1 } motionOnly && motionOnly.Contains(ShellProbeSections.Motion))
             {
+                // 独立分区先取连续实帧，避免此前多轮整窗截图的回收暂停跨过整个过渡。
+                await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
                 await CaseAsync("动效：媒体库分类、排序、筛选、显示与多选", LibraryMotionAsync, 45, ShellProbeSections.Motion);
                 await CaseAsync("动效：海报前进、正式返回与失败回退", CardDetailConnectedAnimationAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：人物前进与完成回执", PersonTransitionAsync, 60, ShellProbeSections.Motion);
                 await CaseAsync("动效：详情悬浮卡片与关闭动画", DetailStickyHeaderAsync, 120, ShellProbeSections.Motion);
                 await CaseAsync("动效：主页真实历史、滚动与入场抑制", FoundationHomeDirectoryReturnAsync, 45, ShellProbeSections.Motion);
-                await CaseAsync("动效：原生页面过渡候选实帧与中断评估", MotionPageTransitionsAsync, 90, ShellProbeSections.Motion);
                 return;
             }
             // inspect 是留给人手点的那一版检查台：它自己建假身份和假数据，前面的整套用例既拖时间又
@@ -386,10 +387,11 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("启动空白期拦截搜索，首屏后首次搜索可用", StartupInputAsync, 30, section: ShellProbeSections.Shell);
             await CaseAsync("无账号关动画启动后登录表单可输入", StartupSignInAsync, 15, section: ShellProbeSections.Shell);
             await CaseAsync("性能：匿名导航阶段计时、顺序与隐私边界", PerformanceNavigationTimingAsync, 60, section: ShellProbeSections.Performance);
+            // 先量七次禁用页面缓存的切库，再构造四种后端的长列表和大量实屏截图。
+            await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通库深返回窗口、双向分页与宽窄锚点", PerformanceDeepLibraryReturnAsync, 90, section: ShellProbeSections.Performance);
             await CaseAsync("性能：普通根缓存返回、换库清空与搜索淘汰", PerformanceLibraryCacheAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：真实首帧先呈现、晚图淡入与导航取消", PerformanceBrowsePresentationAsync, 90, section: ShellProbeSections.Performance);
-            await CaseAsync("性能：侧栏切库即时淡入、先首帧及拒绝迟到列表", PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("性能：详情同类型通知去重与真实绑定更新", PerformanceDetailShapeAsync, 30, section: ShellProbeSections.Performance);
             await CaseAsync("性能：详情竖滚帧节奏、悬浮卡片当帧同步与分段耗时", PerformanceDetailScrollAsync, 60, section: ShellProbeSections.Performance);
             await CaseAsync("性能：2000集长剧按需卡、全局季跳与长季首屏", PerformanceLongSeriesAsync, 90, section: ShellProbeSections.Performance);

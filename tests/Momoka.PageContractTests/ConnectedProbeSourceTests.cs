@@ -16,6 +16,18 @@ internal static class ConnectedProbeSourceTests
             var click = probe.IndexOf("Call(poster, \"OnWatchedClicked\"", StringComparison.Ordinal);
             Assert.True(loaded >= 0 && state > loaded && layer > state && click > layer);
         });
+        Test("分区先量连续切库和原生过渡，避免先前大量实窗和截图干扰采样", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.cs"));
+            var motion = probe.IndexOf("motionOnly.Contains(ShellProbeSections.Motion)", StringComparison.Ordinal);
+            var performance = probe.IndexOf("PerformanceSidebarLibraryNavigationAsync, 30, section: ShellProbeSections.Performance", StringComparison.Ordinal);
+            Assert.True(motion >= 0 && performance > motion);
+            var group = probe[motion..probe.IndexOf("return;", motion, StringComparison.Ordinal)];
+            Assert.Equal(6, group.Split("await CaseAsync(").Length - 1);
+            Assert.Contains("MotionPageTransitionsAsync, 90, ShellProbeSections.Motion", group.Split("await CaseAsync(")[1]);
+            Assert.True(performance < probe.IndexOf("PerformanceDeepLibraryReturnAsync, 90,", StringComparison.Ordinal));
+            Assert.Equal(13, probe.Split("section: ShellProbeSections.Performance").Length - 1);
+        });
         Test("详情类型更正后先等目标宽度再核对真实面板与断点", () =>
         {
             var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailShape.cs"));
