@@ -1231,6 +1231,120 @@ check('same-window file handoff keeps the successor timing and discards delayed 
         require_true(fixture_properties['video-sync']=='display-vdrop', 'delayed old notification blocked the new file')
     end
 end)
+local function start_loaded_display()
+    restart()
+    fixture_properties['video-sync'] = 'audio'
+    fixture_properties['display-fps'], fixture_properties['container-fps'] = 170, 25
+    fixture_properties['display-sync-active'] = true
+    load({comment(0, '高刷屏滚动弹幕')})
+    change_property('estimated-display-fps', 110)
+end
+local function loaded_composition()
+    start_loaded_display()
+    fixture_properties['d3d11-output-mode'] = 'composition'
+    fixture_properties['d3d11-sync-interval'] = 1
+    fixture_properties['display-fps-override'] = 170
+    fixture_clock, fixture_properties['time-pos'] = 1.1, 1.04
+end
+check('overloaded composition divides the present rate and restores both settings on clear', function()
+    loaded_composition()
+    render()
+    local rate = fixture_properties['display-fps-override']
+    require_true(rate >= 50 and rate <= 60 and math.abs(rate * fixture_properties['d3d11-sync-interval'] - 170) < 0.001,
+        'repeating at 170 Hz still overloads the presentation queue')
+    change_property('display-fps', rate)
+    change_property('estimated-display-fps', rate)
+    fixture_clock, fixture_properties['time-pos'] = 3, 3
+    render()
+    require_true(fixture_properties['video-sync'] == 'display-vdrop' and math.abs(frame_interval - 1 / rate) < 0.000001)
+    call('momoka-danmaku-clear', tostring(serial), '2')
+    require_true(fixture_properties['video-sync'] == 'audio' and fixture_properties['d3d11-sync-interval'] == 1
+        and fixture_properties['display-fps-override'] == 170, 'temporary rate leaked past clear')
+end)
+check('rejected composition changes roll back and later timing choices stay in force', function()
+    for _, name in ipairs({'display-fps-override', 'd3d11-sync-interval'}) do
+        loaded_composition()
+        fixture_properties['fixture-reject-' .. name] = true
+        render()
+        require_true(fixture_properties['display-fps-override'] == 170 and fixture_properties['d3d11-sync-interval'] == 1
+            and fixture_properties['video-sync'] == 'audio', 'partial rate change leaked on rejection')
+    end
+    loaded_composition(); render()
+    fixture_properties['display-fps-override'] = 144
+    change_property('video-sync', 'display-resample')
+    require_true(fixture_properties['display-fps-override'] == 144 and fixture_properties['d3d11-sync-interval'] == 1
+        and fixture_properties['video-sync'] == 'display-resample', 'new timing choice overwritten')
+end)
+check('the old refresh estimate can outlive a rate change but stalled playback still releases it', function()
+    loaded_composition(); render()
+    change_property('display-fps', fixture_properties['display-fps-override'])
+    change_property('estimated-display-fps', 90)
+    fixture_clock, fixture_properties['time-pos'] = 2.2, 2.2
+    render()
+    require_true(fixture_properties['video-sync'] == 'display-vdrop', 'pre-change estimate rejected a working rate')
+    fixture_clock = 3.4
+    render()
+    require_true(fixture_properties['video-sync'] == 'audio' and fixture_properties['display-fps-override'] == 170
+        and fixture_properties['d3d11-sync-interval'] == 1, 'stall failed to restore original output')
+end)
+check('a file handoff releases the reduced present rate even when the next sync mode is already set', function()
+    loaded_composition(); render()
+    require_true(fixture_properties['d3d11-sync-interval'] > 1)
+    fixture_properties['user-data/momoka-danmaku-cadence-blocked'] = true
+    fixture_properties['video-sync'] = 'display-resample'
+    fire('end-file'); fire('start-file')
+    require_true(fixture_properties['video-sync'] == 'display-resample' and fixture_properties['d3d11-sync-interval'] == 1
+        and fixture_properties['display-fps-override'] == 170, 'old rate carried into successor')
+end)
+check('scrolling keeps display repeats below nominal refresh while 25 fps playback advances normally', function()
+    start_loaded_display()
+    for frame = 1, 60 do
+        fixture_clock = frame / 25
+        fixture_properties['time-pos'] = fixture_clock
+        render()
+    end
+    require_true(fixture_properties['video-sync'] == 'display-vdrop', 'healthy 110 Hz output fell back to 25 fps video')
+    require_true(fixture_properties['user-data/momoka-danmaku-cadence-active'] == true)
+    call('momoka-danmaku-clear', tostring(serial), '2')
+    require_true(fixture_properties['video-sync'] == 'audio', 'clear did not restore the original clock')
+end)
+check('a high display estimate cannot mask slow media or an inactive display clock', function()
+    for _, active in ipairs({true, false}) do
+        start_loaded_display()
+        fixture_properties['display-sync-active'] = active
+        fixture_clock = 1.2
+        fixture_properties['time-pos'] = active and 0.6 or 1.2
+        render()
+        require_true(fixture_properties['video-sync'] == 'audio', 'unusable display clock kept ownership')
+    end
+end)
+check('cadence samples restart on speed changes, seek, pause and buffering', function()
+    start_loaded_display()
+    fixture_clock = 0.8
+    fixture_properties['time-pos'] = 0.8
+    change_property('speed', 2)
+    fixture_clock = 1.2
+    fixture_properties['time-pos'] = 1.6
+    render()
+    fixture_clock = 2.4
+    fixture_properties['time-pos'] = 4
+    render()
+    fixture_properties['time-pos'] = 40
+    fire('seek')
+    for _, property in ipairs({'pause', 'paused-for-cache'}) do
+        fixture_clock = fixture_clock + 0.6
+        fixture_properties['time-pos'] = fixture_properties['time-pos'] + 1.2
+        render()
+        change_property(property, true)
+        fixture_clock = fixture_clock + 3
+        change_property(property, false)
+    end
+    require_true(fixture_properties['video-sync'] == 'display-vdrop', 'clock change counted as slow playback')
+    fixture_clock = fixture_clock + 1.2
+    fixture_properties['time-pos'] = fixture_properties['time-pos'] + 1.2
+    render()
+    require_true(fixture_properties['video-sync'] == 'audio', '1x progress mistaken for healthy 2x playback')
+end)
 check('a sustained mismatch between requested and measured display cadence releases temporary synchronization', function()
     restart(); fixture_properties['video-sync']='audio'
     fixture_properties['display-fps']=60
