@@ -25,6 +25,12 @@ public sealed partial class LibraryPage
         var query = ViewModel.QueryToken;
         var anchor = _pendingAnchor ?? ReadScrollAnchor(forViewSwitch: true);
         StopViewSwitch();
+        // 更换模板会同步回收旧行。键盘仍在墙内时，先移到不参与回收的按钮，
+        // 避免 ItemsView 在每一行回收时把焦点传给下一行。
+        if (_settingsFocus is not null && SettingsOverlay.Visibility == Visibility.Visible
+            && XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject current
+            && Within(current, CardWall))
+            LibrarySettingsButton.Focus(FocusState.Keyboard);
         _revealViewSwitch = true;
         try { apply(); }
         finally { _revealViewSwitch = false; }
@@ -40,11 +46,15 @@ public sealed partial class LibraryPage
         var navigation = _navigation;
         var frame = 0;
         var requested = -1;
+        var settled = 0;
+        double lastOffset = double.NaN;
+        ItemContainer? restored = null;
         _switchRendering = (_, _) =>
         {
             if (_switchRendering is null || _switchVersion != version) return;
             if (!AnchorContinuationCurrent(version, navigation, query) || _scroll is not { } scroll
-                || scroll.State == ScrollingInteractionState.Interaction || ++frame > 16)
+                || scroll.State == ScrollingInteractionState.Interaction || ++frame > 24
+                || restored is not null && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), restored))
             {
                 StopViewSwitch();
                 return;
@@ -55,19 +65,44 @@ public sealed partial class LibraryPage
                 StopViewSwitch();
                 return;
             }
-            if (index != requested || frame == 8)
+            if (index != requested || settled == 0 && frame is 8 or 16)
             {
                 requested = index;
+                settled = 0;
                 BringItemIntoView(index);
                 return;
             }
             if (scroll.State != ScrollingInteractionState.Idle || Find<ItemsRepeater>(CardWall) is not { } repeater
-                || repeater.TryGetElement(index) is not ItemContainer { IsLoaded: true, ActualHeight: > 0 } item) return;
+                || repeater.TryGetElement(index) is not ItemContainer { IsLoaded: true, ActualHeight: > 0 } item
+                || repeater.GetElementIndex(item) != index)
+            {
+                settled = 0;
+                return;
+            }
             var y = item.TransformToVisual(scroll).TransformPoint(new()).Y;
-            if (y < -1 || y >= scroll.ViewportHeight || y > 1 && scroll.VerticalOffset < scroll.ScrollableHeight - 1) return;
+            // 键盘焦点框可能在首行上方留出空隙。按实际首项核对，末屏和网格同一行允许就近落定。
+            if (y < -1 || y >= scroll.ViewportHeight || !CardWall.TryGetItemIndex(0, 0, out var first)
+                || first != index && y > 1 && scroll.VerticalOffset < scroll.ScrollableHeight - 1)
+            {
+                settled = 0;
+                return;
+            }
+            // 模板刚换完的第一个空闲帧仍可能使用旧的虚拟化范围。交焦也会自动请求滚动，
+            // 面板同步收起时尤其容易在下一轮布局把首行带走。
+            settled = Math.Abs(lastOffset - scroll.VerticalOffset) < 1 ? settled + 1 : 1;
+            lastOffset = scroll.VerticalOffset;
+            if (settled < 2) return;
+            if (SettingsOverlay.Visibility == Visibility.Collapsed && _settingsFocus is not null
+                && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), LibrarySettingsButton))
+            {
+                restored = RestoreSettingsFocus();
+                if (restored is not null)
+                {
+                    settled = 0;
+                    return;
+                }
+            }
             StopViewSwitch();
-            if (SettingsOverlay.Visibility == Visibility.Collapsed && ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), LibrarySettingsButton))
-                RestoreSettingsFocus();
         };
         CompositionTarget.Rendering += _switchRendering;
     }
@@ -94,23 +129,38 @@ public sealed partial class LibraryPage
 
     private void FinishSettingsClose()
     {
-        SettingsOverlay.Visibility = Visibility.Collapsed;
-        // 关闭动画时，面板收起可能早于新行创建。暂回打开面板的按钮，用户已移焦则不再打断。
-        if (!_released && SwitchingView && _restoreSettingsFocus && _settingsFocus is not null)
+        // 先从即将收起的面板移走焦点，避免 WinUI 自动选择换模板时临时实现的行并请求滚动。
+        // 用户已移焦到其他控件时不再打断。
+        if (!_released && _restoreSettingsFocus && _settingsFocus is not null && XamlRoot is { } root)
         {
-            LibrarySettingsButton.Focus(FocusState.Keyboard);
-            return;
+            var current = FocusManager.GetFocusedElement(root) as DependencyObject;
+            // 模板切换时框架也可能把焦点暂时还给已回收的旧容器，此时它已不在视觉树中。
+            if (current is FrameworkElement { IsLoaded: true } element && !ReferenceEquals(element, LibrarySettingsButton)
+                && !Within(element, SettingsOverlay) && !(element is ItemContainer row
+                    && Find<ItemsRepeater>(CardWall)?.GetElementIndex(row) == -1))
+                _settingsFocus = null;
+            else
+                LibrarySettingsButton.Focus(FocusState.Keyboard);
         }
-        RestoreSettingsFocus();
+        SettingsOverlay.Visibility = Visibility.Collapsed;
+        if (!SwitchingView) RestoreSettingsFocus();
     }
 
-    private void RestoreSettingsFocus()
+    private static bool Within(DependencyObject node, DependencyObject ancestor)
+    {
+        for (DependencyObject? current = node; current is not null; current = VisualTreeHelper.GetParent(current))
+            if (ReferenceEquals(current, ancestor)) return true;
+        return false;
+    }
+
+    private ItemContainer? RestoreSettingsFocus()
     {
         var focus = _settingsFocus;
         _settingsFocus = null;
-        if (!_restoreSettingsFocus || focus is not { } target || _released || !ViewModel.QueryCurrent(target.Query)) return;
+        if (!_restoreSettingsFocus || focus is not { } target || _released || !ViewModel.QueryCurrent(target.Query)) return null;
         var index = ViewModel.Cards.IndexOf(target.Card);
-        if (index >= 0 && Find<ItemsRepeater>(CardWall)?.TryGetElement(index) is ItemContainer { IsLoaded: true } container)
-            container.Focus(FocusState.Keyboard);
+        return index >= 0 && Find<ItemsRepeater>(CardWall) is { } repeater
+            && repeater.TryGetElement(index) is ItemContainer { IsLoaded: true } container && repeater.GetElementIndex(container) == index
+            && container.Focus(FocusState.Keyboard) ? container : null;
     }
 }

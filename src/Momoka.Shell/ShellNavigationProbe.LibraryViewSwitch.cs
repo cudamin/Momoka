@@ -48,6 +48,7 @@ internal sealed partial class ShellNavigationProbe
         var readings = new List<object>();
         var scrollTrace = new List<object>();
         ScrollView? tracedScroll = null;
+        ItemsView? tracedWall = null;
         var phase = "首次进入";
         var extraReveals = new HashSet<string>();
         ItemsView? observed = null;
@@ -66,8 +67,11 @@ internal sealed partial class ShellNavigationProbe
             var scroll = wall.ScrollView!;
             while (view.WindowEnd < 500)
             {
+                scroll.UpdateLayout();
+                var height = scroll.ScrollableHeight;
                 var end = view.WindowEnd;
-                await TriggerPerformancePageAsync(scroll, () => view.WindowEnd > end && !view.Busy);
+                await ScrollToNextPageAsync(scroll, () => view.WindowEnd > end && !view.Busy
+                    && scroll.ScrollableHeight > height && scroll.State == ScrollingInteractionState.Idle);
             }
             Require(reads.Any(start => start > 0), "没有通过滚动请求下一页");
             var repeater = Descendants(wall).OfType<ItemsRepeater>().First();
@@ -87,7 +91,8 @@ internal sealed partial class ShellNavigationProbe
             new MenuFlyoutItemAutomationPeer(select!).Invoke();
             await UntilAsync(() => wall.SelectedItems.Count == 1 && !select!.IsLoaded && Visible(target));
             Require(repeater.TryGetElement(target) is ItemContainer first && first.Focus(FocusState.Keyboard), "首行无法接收键盘焦点");
-            await WaitForDiagnosticsFrameAsync();
+            await UntilAsync(() => Visible(target) && scroll.State == ScrollingInteractionState.Idle
+                && ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), repeater.TryGetElement(target)));
             Require(wall.TryGetItemIndex(0, 0, out var anchor) && anchor > 0 && Visible(anchor), "未取得库中段的首个可见条目");
             var identity = view.Cards[anchor].Item.IdentityKey;
             var focused = view.Cards[target].Item.IdentityKey;
@@ -98,6 +103,8 @@ internal sealed partial class ShellNavigationProbe
             tracedScroll = scroll;
             scroll.BringingIntoView += OnBringing;
             scroll.ScrollCompleted += OnCompleted;
+            tracedWall = wall;
+            wall.GotFocus += OnWallFocus;
 
             phase = "海报转列表";
             await OpenSettingsAsync();
@@ -120,7 +127,7 @@ internal sealed partial class ShellNavigationProbe
 
             phase = "禁动画往返";
             HomeMotion.ApplyPreference(false);
-            foreach (var next in new[] { LibraryView.List, LibraryView.Poster })
+            foreach (var next in new[] { LibraryView.List, LibraryView.Poster, LibraryView.List, LibraryView.Poster })
             {
                 await OpenSettingsAsync();
                 panel.SetView(next);
@@ -128,10 +135,26 @@ internal sealed partial class ShellNavigationProbe
                     "关闭动画后仍启动整墙入场或遮挡输入");
                 await CloseSettingsAsync();
                 CheckReading(phase, next);
+                await SaveProbeScreenAsync($"library-switch-disabled-{next}-{readings.Count}-screen.png");
+                CheckReading(phase + "拍屏后", next);
             }
-            HomeMotion.ApplyPreference(true);
             if (reads.Skip(readCount).Contains(0) || !view.Cards.Contains(loadedAnchor))
                 failures.Add("仅切换海报和列表却重读首页或替换原卡");
+
+            phase = "主动移焦";
+            await OpenSettingsAsync();
+            panel.SetView(LibraryView.List);
+            Invoke(page.SettingsScrim);
+            await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Collapsed);
+            var other = Get<Button>(page, "SortButton");
+            Require(other.Focus(FocusState.Keyboard), "无法主动移到排序按钮");
+            await ReadyAsync(page, wall);
+            Require(ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), other), "换视图结束后抢走用户已转移的焦点");
+            readings.Add(new { phase, focus = other.Name });
+            await OpenSettingsAsync();
+            panel.SetView(LibraryView.Poster);
+            await CloseSettingsAsync();
+            HomeMotion.ApplyPreference(true);
 
             phase = "显示字段";
             await OpenSettingsAsync();
@@ -143,8 +166,8 @@ internal sealed partial class ShellNavigationProbe
             await CloseSettingsAsync();
             phase = "调整窗口";
             ResizeProbeClient(760, 740);
-            await UntilAsync(() => Math.Abs(page.ActualWidth - 760) < 1);
-            await WaitForDiagnosticsFrameAsync();
+            await UntilAsync(() => Math.Abs(page.ActualWidth - 760) < 1 && scroll.ViewportWidth is > 0 and <= 760);
+            await ReadyAsync(page, wall);
 
             phase = "准备表格列";
             await OpenSettingsAsync();
@@ -194,6 +217,7 @@ internal sealed partial class ShellNavigationProbe
                 Invoke(Get<Button>(page, "LibrarySettingsButton"));
                 await UntilAsync(() => page.SettingsOverlay.Visibility == Visibility.Visible && page.OverlayMotionSettled);
                 Require(page.SettingsPane.ViewCombo.Focus(FocusState.Keyboard), "视图选择框不能接收键盘焦点");
+                await UntilAsync(() => ReferenceEquals(FocusManager.GetFocusedElement(page.XamlRoot), page.SettingsPane.ViewCombo));
             }
 
             async Task CloseSettingsAsync()
@@ -222,6 +246,8 @@ internal sealed partial class ShellNavigationProbe
                     loaded = view.Cards.Count,
                     identity,
                     anchorIndex,
+                    actualIndex = wall.TryGetItemIndex(0, 0, out var first) ? first : -1,
+                    focusIndex = focus is ItemContainer focusedRow ? repeater.GetElementIndex(focusedRow) : -1,
                     visible,
                     anchorY = visible ? Y(anchorIndex) : (double?)null,
                     scroll.VerticalOffset,
@@ -247,6 +273,7 @@ internal sealed partial class ShellNavigationProbe
                 tracedScroll.BringingIntoView -= OnBringing;
                 tracedScroll.ScrollCompleted -= OnCompleted;
             }
+            if (tracedWall is not null) tracedWall.GotFocus -= OnWallFocus;
             observed?.UnregisterPropertyChangedCallback(UIElement.OpacityProperty, observer);
             if (frame.Content is LibraryPage page) page.Release();
             _root.Children.Remove(frame);
@@ -255,8 +282,15 @@ internal sealed partial class ShellNavigationProbe
             await WritePerformanceEvidenceAsync("library-view-switch.json", new { phase, total, readings, reads, scrollTrace, extraReveals, failures });
         }
 
+        void OnWallFocus(object sender, RoutedEventArgs args)
+        {
+            if (sender is ItemsView { XamlRoot: { } root } wall && FocusManager.GetFocusedElement(root) is ItemContainer row
+                && Descendants(wall).OfType<ItemsRepeater>().FirstOrDefault() is { } repeater)
+                scrollTrace.Add(new { phase, gotFocus = repeater.GetElementIndex(row), wall.CurrentItemIndex });
+        }
+
         void OnBringing(ScrollView sender, ScrollingBringingIntoViewEventArgs args) =>
-            scrollTrace.Add(new { phase, args.CorrelationId, args.TargetVerticalOffset, sender.VerticalOffset });
+            scrollTrace.Add(new { phase, args.CorrelationId, args.TargetVerticalOffset, sender.VerticalOffset, target = args.RequestEventArgs.TargetElement?.GetType().Name });
 
         void OnCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args) =>
             scrollTrace.Add(new { phase, args.CorrelationId, sender.VerticalOffset });
@@ -285,14 +319,18 @@ internal sealed partial class ShellNavigationProbe
 
         static async Task ReadyAsync(LibraryPage page, ItemsView wall)
         {
-            // 匿名请求可能先于 XAML 岛完成。先等滚动器和真实容器就绪，再核对连续渲染帧与落点。
-            await UntilAsync(() => page.IsLoaded && page.IsReady && !page.ViewModel.Busy
-                && wall.IsLoaded && wall.XamlRoot is { IsHostVisible: true }
-                && wall.ScrollView is { IsLoaded: true, ViewportHeight: > 0, ScrollableHeight: > 0 }
-                && wall.TryGetItemIndex(0, 0, out var index) && index >= 0, attempts: 240);
-            await WaitForDiagnosticsFrameAsync();
-            await UntilAsync(() => page.IsReady && !page.ViewModel.Busy && !page.SwitchingView && wall.Opacity == 1 && HomeMotion.CurrentBoard(wall) is null
-                && wall.ScrollView is { ScrollableHeight: > 0, State: ScrollingInteractionState.Idle });
+            // 匿名请求可能先于 XAML 岛完成。静止窗口不保证再绘制两帧，直接核对首行的实际容器。
+            await UntilAsync(() =>
+            {
+                if (!page.IsLoaded || !page.IsReady || page.ViewModel.Busy || page.SwitchingView
+                    || !wall.IsLoaded || wall.XamlRoot is not { IsHostVisible: true }
+                    || wall.Opacity != 1 || HomeMotion.CurrentBoard(wall) is not null) return false;
+                wall.UpdateLayout();
+                return wall.ScrollView is { IsLoaded: true, ViewportHeight: > 0, ScrollableHeight: > 0, State: ScrollingInteractionState.Idle }
+                    && wall.TryGetItemIndex(0, 0, out var index) && index >= 0
+                    && Descendants(wall).OfType<ItemsRepeater>().FirstOrDefault()?.TryGetElement(index)
+                        is ItemContainer { IsLoaded: true, ActualHeight: > 0 };
+            }, attempts: 240);
         }
     }
 }
