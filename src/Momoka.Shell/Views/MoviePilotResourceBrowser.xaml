@@ -204,8 +204,16 @@
                                              底栏留给体积和「更多来源」，这两句放进发布时间这一行，窄卡上先裁发布时间。 -->
                                         <TextBlock x:Uid="MoviePilotResourceBrowser_Localization10" Grid.Column="1" Text="身份待核对" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center" Foreground="{ThemeResource EgWarningBrush}"
                                             Visibility="{x:Bind DownloadProblemVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind DownloadProblem}" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
-                                            Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusText, Mode=OneWay}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="{StaticResource EgSpaceXS}"
+                                            VerticalAlignment="Center" DataContext="{x:Bind}" Loaded="OnDownloadStatusLoaded">
+                                            <FontIcon x:Name="DownloadSubmittedMark" Glyph="&#xE73E;" FontSize="{StaticResource EgCaptionFontSize}"
+                                                IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                                                Foreground="{ThemeResource EgAccentBrush}" Visibility="{x:Bind SubmittedVisibility, Mode=OneWay}">
+                                                <FontIcon.RenderTransform><TranslateTransform /></FontIcon.RenderTransform>
+                                            </FontIcon>
+                                            <TextBlock x:Name="DownloadStatus" Text="{x:Bind StatusText, Mode=OneWay}" Style="{StaticResource EgCaptionStyle}" VerticalAlignment="Center"
+                                                Foreground="{ThemeResource EgTextDimBrush}" Visibility="{x:Bind StatusVisibility, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind StatusText, Mode=OneWay}" />
+                                        </StackPanel>
                                     </Grid>
                                     <local:WrapRow Grid.Row="6" Spacing="4" RowSpacing="4">
                                         <Border Style="{StaticResource ResourceTag}" Visibility="{x:Bind WebSourceVisibility}"><TextBlock Text="{x:Bind WebSource}" Style="{StaticResource ResourceTagText}" /></Border>

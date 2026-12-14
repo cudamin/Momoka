@@ -29,6 +29,18 @@ internal static class MusicBarMotionTests
                 Assert.Equal(musicPage ? 0d : 98d, fixture.PageMargin.Bottom);
                 if (musicPage) Assert.Equal(102d, fixture.Page!.PlayerClearance);
             }));
+        Test("收起播放页时若封面已准备关联，底栏直接就位并立即恢复焦点命中", () => With(fixture =>
+        {
+            fixture.Show(true);
+            fixture.ShowPage(true);
+            var boards = Storyboard.Begun.Count;
+            fixture.ShowPage(false, connected: true);
+            Assert.Equal(boards, Storyboard.Begun.Count);
+            Assert.Equal(Visibility.Visible, fixture.Bar.Visibility);
+            Assert.Equal(1d, fixture.Bar.Opacity);
+            Assert.True(fixture.Bar.IsHitTestVisible);
+            Assert.Equal(98d, fixture.PageMargin.Bottom);
+        }));
         Test("音乐栏退出期间尺寸变化保留占位，落定才归还", () => With(fixture =>
         {
             fixture.Show(true);

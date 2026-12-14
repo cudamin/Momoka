@@ -669,5 +669,12 @@
   "缺少作品名称，暂时无法搜索字幕": "The media title is missing. Subtitle search is unavailable.",
   "搜索 MP 字幕失败：{0}": "MP subtitle search failed: {0}",
   "TMDB ID 请输入正整数，或切换到片名匹配。": "Enter a positive integer TMDB ID, or switch to title matching.",
-  "搜索弹幕失败，请稍后重试。": "Danmaku search failed. Please try again later."
+  "搜索弹幕失败，请稍后重试。": "Danmaku search failed. Please try again later.",
+  "播放或弹幕连接已切换，请重新打开面板。": "Playback or the danmaku connection changed. Reopen the panel.",
+  "季数请输入 0～99 的整数，留空表示不限。": "Enter a season from 0 to 99, or leave it blank for any season.",
+  "首播日期请填写四位年份；月、日可留空或成对填写。": "Enter a four-digit year and either both month and day or neither.",
+  "首播日期请填写有效的年月日，例如 2024-04-07。": "Enter a valid air date, such as 2024-04-07.",
+  "当前条目没有可用的首播日期，请手动填写。": "No air date is available. Enter it manually.",
+  "无法获取首播日期，请手动填写。": "Could not get the air date. Enter it manually.",
+  "加载弹幕失败，请重试。": "Could not load danmaku. Try again."
 }

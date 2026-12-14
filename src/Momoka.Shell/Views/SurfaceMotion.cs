@@ -49,6 +49,7 @@ internal sealed class SurfaceMotion
     }
 
     internal bool IsAnimating => _board is not null;
+    internal Storyboard? CurrentBoard => _board;
 
     /// <summary>元素此刻是不是停在「显示着」那一档；重复显示不必重播。</summary>
     internal bool IsShown => _shown;

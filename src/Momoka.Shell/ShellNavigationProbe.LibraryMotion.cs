@@ -14,13 +14,13 @@ namespace Momoka.Shell;
 internal sealed partial class ShellNavigationProbe
 {
     // 独立动画由合成器推进，UI 线程轮询可能只读到基值。冻结生产时钟取样后恢复正常收尾。
-    private async Task SampleLibraryMotionAsync(string name, FrameworkElement target, Func<double> read)
+    private async Task SampleLibraryMotionAsync(string name, FrameworkElement target, Func<double> read,
+        Microsoft.UI.Xaml.Media.Animation.Storyboard? board = null)
     {
-        Microsoft.UI.Xaml.Media.Animation.Storyboard? board = null;
         try
         {
-            await UntilAsync(() => (board = LibraryMotion.CurrentBoard(target) ?? HomeMotion.CurrentBoard(target)
-                ?? GlyphPulse.CurrentBoard(target)) is not null);
+            await UntilAsync(() => (board ??= LibraryMotion.CurrentBoard(target) ?? HomeMotion.CurrentBoard(target)
+                ?? GlyphPulse.CurrentBoard(target) ?? VisibilityReveal.CurrentBoard(target)) is not null);
         }
         catch (TimeoutException)
         {

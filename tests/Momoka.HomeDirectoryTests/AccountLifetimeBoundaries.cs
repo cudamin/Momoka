@@ -59,6 +59,11 @@ namespace Momoka.Shell.Views
         internal int Closed { get; private set; }
         internal void Shutdown() => Closed++;
     }
+    internal sealed class MusicSurfaceBoundary
+    {
+        internal int Releases { get; private set; }
+        internal void Release() => Releases++;
+    }
     /// <summary>A controlled shutdown endpoint, never a replacement music implementation.</summary>
     internal sealed class MusicVmBoundary : IDisposable
     {
@@ -133,6 +138,8 @@ namespace Momoka.Shell.Views
     {
         private long _shellPlayIntent;
         private MusicVmBoundary? _music;
+        internal MusicSurfaceBoundary MusicPlayer { get; } = new();
+        internal MusicSurfaceBoundary MusicBar { get; } = new();
         private MusicVmBoundary Music => _music ?? throw new Momoka.Tests.AssertionException("关闭不能解析尚未附加的音乐服务");
         internal int MusicVisibilityUpdates { get; private set; }
         internal long PlayIntent => _shellPlayIntent;

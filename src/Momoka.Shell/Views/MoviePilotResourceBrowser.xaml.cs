@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -22,6 +23,42 @@ public sealed partial class MoviePilotResourceBrowser : UserControl
 
     private static Visibility AscendingIconVisibility(bool descending) => descending ? Visibility.Collapsed : Visibility.Visible;
     private static Visibility DescendingIconVisibility(bool descending) => descending ? Visibility.Visible : Visibility.Collapsed;
+
+    // 只在同一张卡收到「已加入下载」回执时强调一次。首屏回填、换卡、回收均直接呈现绑定的状态。
+    private void OnDownloadStatusLoaded(object sender, RoutedEventArgs args)
+    {
+        var panel = (StackPanel)sender;
+        var mark = (FontIcon)panel.Children[0];
+        MoviePilotResourceRow? row = null;
+        Bind(panel.DataContext as MoviePilotResourceRow);
+        panel.DataContextChanged += OnContextChanged;
+        panel.Unloaded += OnUnloaded;
+
+        void Bind(MoviePilotResourceRow? next)
+        {
+            if (ReferenceEquals(next, row)) return;
+            if (row is not null) row.PropertyChanged -= OnStateChanged;
+            HomeMotion.Stop(mark);
+            row = next;
+            if (row is not null) row.PropertyChanged += OnStateChanged;
+        }
+
+        void OnContextChanged(FrameworkElement element, DataContextChangedEventArgs change) => Bind(change.NewValue as MoviePilotResourceRow);
+
+        void OnStateChanged(object? source, PropertyChangedEventArgs change)
+        {
+            if (change.PropertyName != nameof(MoviePilotResourceRow.State) || !ReferenceEquals(source, row)) return;
+            if (row?.State == MoviePilotDownloadState.Done) HomeMotion.Reveal(mark, 0, 180, 3);
+            else HomeMotion.Stop(mark);
+        }
+
+        void OnUnloaded(object element, RoutedEventArgs e)
+        {
+            panel.Unloaded -= OnUnloaded;
+            panel.DataContextChanged -= OnContextChanged;
+            Bind(null);
+        }
+    }
 
     /// <summary>
     /// 点卡片（指针单击或键盘回车）：打开下载选择栏。卡片底栏的站点详情与「更多来源」按下去之后，

@@ -31,10 +31,10 @@ internal sealed partial class MusicBarMotionFixture
         _music.Visible = visible;
         PlaceMusicBar();
     }
-    internal void ShowPage(bool open)
+    internal void ShowPage(bool open, bool connected = false)
     {
         _musicPageOpen = open;
-        PlaceMusicBar();
+        PlaceMusicBarCore(skipEntranceMotion: connected);
     }
     internal void SizeChanged(double height)
     {

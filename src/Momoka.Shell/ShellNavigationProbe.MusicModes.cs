@@ -90,9 +90,11 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(bar);
             await VerifyVolumeAsync(bar, 37, "bar");
             var pause = Get<Button>(bar, "PauseButton");
+            var pauseGlyph = Get<MorphingStateGlyph>(bar, "PauseGlyph");
             Invoke(pause);
             await UntilAsync(() => vm.Paused);
-            Require(((PathIcon)pause.Content).Data == bar.Icons.Play(true), "暂停后没有显示播放图标");
+            await UntilAsync(() => !pauseGlyph.IsAnimating && pauseGlyph.IsAlternate && Math.Abs(pauseGlyph.Progress - 1) < 0.001);
+            RequireSettledGlyph(pauseGlyph, true, "MusicModes 暂停端点");
             // 先由底栏选列表循环，再用完整页的菜单选单曲循环。
             Invoke(barRepeat);
             await UntilAsync(() => vm.Repeat == MusicRepeat.All);
@@ -102,9 +104,14 @@ internal sealed partial class ShellNavigationProbe
             Require(pageShuffle.Visibility == Visibility.Visible && pageShuffle.ActualWidth > 0,
                 "播放页随机按钮未显示");
             Check(MusicRepeat.All, false, "从底栏标题打开播放页");
-            Invoke(Get<Button>(page, "PlayButton"));
+            var pagePlay = Get<Button>(page, "PlayButton");
+            var pagePauseGlyph = Get<MorphingStateGlyph>(page, "PauseGlyph");
+            Invoke(pagePlay);
             await UntilAsync(() => !vm.Paused);
-            Require(((PathIcon)pause.Content).Data == bar.Icons.Play(false), "恢复播放后底栏没有同步暂停图标");
+            await UntilAsync(() => !pauseGlyph.IsAnimating && !pauseGlyph.IsAlternate && Math.Abs(pauseGlyph.Progress) < 0.001);
+            RequireSettledGlyph(pauseGlyph, false, "MusicModes 恢复播放端点");
+            await UntilAsync(() => !pagePauseGlyph.IsAnimating && !pagePauseGlyph.IsAlternate && Math.Abs(pagePauseGlyph.Progress) < 0.001);
+            RequireSettledGlyph(pagePauseGlyph, false, "MusicModes 播放页播放键端点");
             await VerifyVolumeAsync(page, 90, "page");
             await UntilAsync(() => vm.HasLyrics && vm.CoverArtwork?.Poster is not null);
             backend.Handle.PublishPosition(34);
@@ -203,6 +210,8 @@ internal sealed partial class ShellNavigationProbe
                 var slider = MusicSlider(surface);
                 var panel = Get<MusicVolumePanel>(surface, "VolumePanel");
                 var mute = Get<Button>(panel, "MuteButton");
+                var volumeGlyph = Get<MorphingStateGlyph>(surface, "VolumeGlyph");
+                var muteGlyph = Get<MorphingStateGlyph>(panel, "MuteGlyph");
                 var readout = Get<TextBlock>(panel, "VolumeReadout");
                 Invoke(button);
                 try
@@ -223,16 +232,25 @@ internal sealed partial class ShellNavigationProbe
                     // 弹窗宿主本身不一定能被 RenderTargetBitmap 捕获，记录其实际呈现的内容。
                     var content = (FrameworkElement)VisualTreeHelper.GetParent(panel);
                     await SaveSettledFrameAsync(content, $"music-volume-{name}-render.png");
-                    var normal = ((PathIcon)button.Content).Data;
+                    RequireSettledGlyph(volumeGlyph, false, name + " 音量端点静音前");
+                    RequireSettledGlyph(muteGlyph, false, name + " 面板静音端点前");
                     var label = AutomationProperties.GetName(mute);
                     Invoke(mute);
-                    await UntilAsync(() => vm.Muted && ((PathIcon)button.Content).Data != normal);
-                    Require(AutomationProperties.GetName(mute) != label && ((PathIcon)mute.Content).Data == panel.Icons.Volume(true, level),
+                    await UntilAsync(() => vm.Muted && volumeGlyph.IsAlternate && muteGlyph.IsAlternate);
+                    await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
+                    Require(AutomationProperties.GetName(mute) != label
+                        && volumeGlyph.CurrentGlyph is PathIcon volumeIcon && volumeIcon.Data == (surface == page ? page.Icons : bar.Icons).Silent
+                        && muteGlyph.CurrentGlyph is PathIcon muteIcon && muteIcon.Data == panel.Icons.Silent,
                         "静音键未同步图形或朗读名称");
+                    RequireSettledGlyph(volumeGlyph, true, name + " 音量端点静音后");
+                    RequireSettledGlyph(muteGlyph, true, name + " 面板静音端点后");
                     await SaveSettledFrameAsync(content, $"music-volume-{name}-muted-render.png");
                     Invoke(mute);
-                    await UntilAsync(() => !vm.Muted && ((PathIcon)button.Content).Data == normal);
+                    await UntilAsync(() => !vm.Muted && !volumeGlyph.IsAlternate && !muteGlyph.IsAlternate);
+                    await UntilAsync(() => !volumeGlyph.IsAnimating && !muteGlyph.IsAnimating);
                     Require(AutomationProperties.GetName(mute) == label && vm.Volume == level, "取消静音后读数或按钮名称不符");
+                    RequireSettledGlyph(volumeGlyph, false, name + " 音量端点取消静音后");
+                    RequireSettledGlyph(muteGlyph, false, name + " 面板静音端点取消静音后");
                     trace.Add(new { volume = level, surface = name, muteRoundTrip = true });
                 }
                 finally { button.Flyout.Hide(); }

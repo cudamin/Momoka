@@ -1211,6 +1211,7 @@ public sealed partial class PlayerPage : IWin32KeySink
         foreach (var (button, glyph) in TransportGlyphs())
             glyph.Foreground = ReferenceEquals(hot, button)
                 || ReferenceEquals(button, DanmakuToggleButton) && Attached && ViewModel.DanmakuShown ? ink : rest;
+        ResumeGlyph.Foreground = PlayGlyph.Foreground;
     }
 
     private void OnMinimizeWindow(object sender, RoutedEventArgs e) => _window?.Minimize();

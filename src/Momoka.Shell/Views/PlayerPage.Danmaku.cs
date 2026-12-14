@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Momoka.Playback;
 using Windows.System;
 
 namespace Momoka.Shell.Views;
@@ -99,12 +100,22 @@ public sealed partial class PlayerPage
         CloseDanmakuPanel();
         var panel = new DanmakuPanel();
         panel.Attach(ViewModel);
+        // 矮窗中系统标题按钮仍在弹层上方接收输入。把整张浮层限制在这排按钮和底栏之间。
+        var presenter = (Style)Resources["PlayerDanmakuPresenterStyle"];
+        var anchor = DanmakuButton.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point());
+        var caption = WindowButtons.Margin.Top + Math.Max(PinButton.Height, WindowButtons.ActualHeight);
+        var room = PlayerMenuFit.MaxHeight(anchor.Y, Root.ActualHeight) - caption;
+        if (double.IsFinite(room) && room > 0)
+        {
+            presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = presenter };
+            presenter.Setters.Add(new Setter(FrameworkElement.MaxHeightProperty, room));
+        }
         var flyout = new Flyout
         {
             Content = panel,
             Placement = FlyoutPlacementMode.Top,
             ShouldConstrainToRootBounds = true,
-            FlyoutPresenterStyle = (Style)Resources["PlayerDanmakuPresenterStyle"],
+            FlyoutPresenterStyle = presenter,
         };
         _danmakuPanel = panel;
         _danmakuFlyout = flyout;

@@ -23,6 +23,8 @@ public sealed class MusicControlIcons
         ? "M6.5 2.5Q4 1.1 4 4V16Q4 18.9 6.5 17.5L17 11.5Q19.5 10 17 8.5Z"
         : "M5 2H7Q8.5 2 8.5 3.5V16.5Q8.5 18 7 18H5Q3.5 18 3.5 16.5V3.5Q3.5 2 5 2Z " +
           "M13 2H15Q16.5 2 16.5 3.5V16.5Q16.5 18 15 18H13Q11.5 18 11.5 16.5V3.5Q11.5 2 13 2Z");
+    public Geometry PauseSymbol => Play(false);
+    public Geometry PlaySymbol => Play(true);
     public Geometry Stop => Draw("M6 3.5H14Q16.5 3.5 16.5 6V14Q16.5 16.5 14 16.5H6Q3.5 16.5 3.5 14V6Q3.5 3.5 6 3.5Z");
     public Geometry Queue => Draw("M2 3H18V5H2Z M2 9H12V11H2Z M2 15H10V17H2Z M14 10.2Q14 9.4 14.8 9.9L19 13Q19.6 13.5 19 14L14.8 17.1Q14 17.6 14 16.8Z");
     public Geometry Shuffle => Draw("M1 4H4C6.8 4 8.1 5.9 9.2 7.7L8 9.3C6.7 7.1 5.7 5.8 4 5.8H1Z " +
@@ -44,14 +46,18 @@ public sealed class MusicControlIcons
 
     private const string Speaker = "M1 8Q1 7 2 7H5L9.1 3.3Q10.5 2.2 10.5 4V16Q10.5 17.8 9.1 16.7L5 13H2Q1 13 1 12Z";
     private const string NearWave = " M12.2 7.6L13.4 6.4Q16.6 10 13.4 13.6L12.2 12.4Q14.4 10 12.2 7.6Z";
-    public Geometry Volume(bool muted, double level) => Draw(muted
-        ? Speaker + " M12.5 7.8L13.7 6.6L16 8.9L18.3 6.6L19.5 7.8L17.2 10L19.5 12.2L18.3 13.4L16 11.1L13.7 13.4L12.5 12.2L14.8 10Z"
-        : level switch
-        {
-            <= 0 => Speaker + " M13 9.2H18V10.8H13Z",
-            < 50 => Speaker + NearWave,
-            _ => Speaker + NearWave + " M15 4.8L16.2 3.6Q22 10 16.2 16.4L15 15.2Q19.8 10 15 4.8Z"
-        });
+    private const string SilentPath = Speaker + " M12.5 7.8L13.7 6.6L16 8.9L18.3 6.6L19.5 7.8L17.2 10L19.5 12.2L18.3 13.4L16 11.1L13.7 13.4L12.5 12.2L14.8 10Z";
+
+    public Geometry Silent => Draw(SilentPath);
+
+    public Geometry Audible(double level) => Draw(level switch
+    {
+        <= 0 => Speaker + " M13 9.2H18V10.8H13Z",
+        < 50 => Speaker + NearWave,
+        _ => Speaker + NearWave + " M15 4.8L16.2 3.6Q22 10 16.2 16.4L15 15.2Q19.8 10 15 4.8Z"
+    });
+
+    public Geometry Volume(bool muted, double level) => muted ? Silent : Audible(level);
 
     public Geometry More => Draw("M4.5 10A1.5 1.5 0 1 1 1.5 10A1.5 1.5 0 1 1 4.5 10Z " +
         "M11.5 10A1.5 1.5 0 1 1 8.5 10A1.5 1.5 0 1 1 11.5 10Z M18.5 10A1.5 1.5 0 1 1 15.5 10A1.5 1.5 0 1 1 18.5 10Z");

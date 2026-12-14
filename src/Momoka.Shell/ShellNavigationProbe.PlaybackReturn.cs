@@ -96,11 +96,12 @@ internal sealed partial class ShellNavigationProbe
                 {
                     // 请求仍在途中时跨过真实布局边界，证明补位检查并非一直读取一个没有翻档的页面。
                     Require(home.ViewModel.LibraryOnBanner, "补位夹具未进入媒体库上移档");
-                    ResizeInspect(width, 300);
+                    // 当前自动档按继续观看文字下沿裁切决定。拉高到足够容纳整排才会回到横排。
+                    ResizeProbeClient(width, 980);
                     await UntilAsync(() => !home.ViewModel.LibraryOnBanner);
                     Require(Get<HomeFoldMotion?>(home, "_fold") is null && Get<HomeFoldMotion?>(home, "_foldLate") is null,
                         "返回后切换布局仍播放媒体库位移动画");
-                    ResizeInspect(width, 560);
+                    ResizeProbeClient(width, 560);
                     await UntilAsync(() => home.ViewModel.LibraryOnBanner);
                 }
                 items[0].Name = "刷新已完成 · " + width;

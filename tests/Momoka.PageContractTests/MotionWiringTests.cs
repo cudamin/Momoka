@@ -51,6 +51,38 @@ internal static class MotionWiringTests
             Assert.Contains("library-motion.txt", File.ReadAllText(Path.Combine(Root(), "docs", "开发与验证.md")));
             Assert.Contains("媒体库局部动效", File.ReadAllText(Path.Combine(Root(), "docs", "后端能力矩阵.md")));
         });
+        Test("搜索首批结果只淡入一次，空态和错误沿可见性安全收敛", () =>
+        {
+            var shell = Path.Combine(Root(), "src", "Momoka.Shell");
+            var views = Path.Combine(shell, "Views");
+            var xaml = XDocument.Load(Path.Combine(views, "LibraryPage.xaml"));
+            XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+            XNamespace local = "using:Momoka.Shell.Views";
+            var notice = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "LibraryNoticeBar");
+            var empty = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "LibraryEmptyPanel");
+            var results = xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == "SearchGroupsScroll");
+            Assert.Equal("True", (string?)notice.Attribute(local + "VisibilityReveal.IsEnabled"), "错误提示沿绑定可见性进场");
+            Assert.Equal("True", (string?)empty.Attribute(local + "VisibilityReveal.IsEnabled"), "搜索空态沿绑定可见性进场");
+            Assert.Null((string?)results.Attribute(local + "VisibilityReveal.IsEnabled"), "结果区不可与首批数据到达共用双重 Visibility 动画");
+
+            var input = File.ReadAllText(Path.Combine(views, "LibraryPage.SearchInput.cs"));
+            var page = File.ReadAllText(Path.Combine(views, "LibraryPage.xaml.cs"));
+            Assert.Contains("ArmSearchResultReveal(text);", page);
+            Assert.Contains("if (!_searchResultRevealPending) return;", input);
+            Assert.Contains("_searchResultRevealPending = false;", input);
+            Assert.Contains("ViewModel.SearchGroups.Count == 0 && ViewModel.MatchingSubscriptions.Count == 0", input);
+            Assert.Contains("HomeMotion.Reveal(SearchGroupsScroll, 0, 150, 6);", input);
+            Assert.Contains("ViewModel.PageArrived += PumpIfShort;", page);
+            Assert.Contains("RevealSearchResultsIfPending();", page);
+            Assert.Contains("ResetSearchResultReveal();", page);
+
+            var probe = File.ReadAllText(Path.Combine(shell, "ShellNavigationProbe.SearchMotion.cs"));
+            Assert.Contains("private async Task SearchMotionAsync()", probe);
+            Assert.Contains("SearchMotionServer", probe);
+            Assert.Contains("SaveRenderAsync", probe);
+            Assert.Contains("SampleLibraryMotionAsync(\"搜索空态\"", probe);
+            Assert.Contains("SampleLibraryMotionAsync(\"搜索错误\"", probe);
+        });
         Test("首窗先提交图标帧，外壳带着启动保护接替图标，启动链和动效清单一致", () =>
         {
             var app = File.ReadAllText(Path.Combine(Root(), "src", "Momoka.Shell", "App.xaml.cs"));
@@ -237,7 +269,7 @@ internal static class MotionWiringTests
             foreach (var host in covered)
                 Assert.False(open.Contains(host + ".Visibility = Visibility.Collapsed;", StringComparison.Ordinal),
                     host + " 在播放页盖满之前就收起，淡入途中透出空窗");
-            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar()");
+            var hide = Between(shell, "    private void HideCoveredContent()", "    private void PlaceMusicBar(");
             var guard = hide.IndexOf("if (!_musicPageOpen) return;", StringComparison.Ordinal);
             Assert.True(guard >= 0, "盖满时没有复查播放页是否还开着");
             foreach (var host in covered)
@@ -247,6 +279,34 @@ internal static class MotionWiringTests
             var enter = Between(page, "    internal void Open(Action? covered = null)", "    internal void Close()");
             Assert.Equal(2, Occurrences(enter, "_motion.Enter(landed: covered);"), "两条打开路径都要把盖住的时刻交给淡入落定");
             Assert.Contains("if (_motion is null) covered?.Invoke();", enter);
+        });
+        Test("音乐微动效：封面双向关联、切歌和收藏共用动画偏好，并提供匿名控件检查入口", () =>
+        {
+            var root = Root();
+            var views = Path.Combine(root, "src", "Momoka.Shell", "Views");
+            var shell = File.ReadAllText(Path.Combine(views, "ShellPage.Music.cs"));
+            Assert.Contains("PrepareArtworkTransition(MusicBar, returning: false)", shell);
+            Assert.Contains("PrepareArtworkTransition(MusicBar, returning: true)", shell);
+            Assert.Equal(2, Occurrences(shell, "MusicPlayer.StartArtworkTransition()"));
+            foreach (var name in new[] { "MusicPlayerBar", "MusicPlayerPage" })
+            {
+                var code = File.ReadAllText(Path.Combine(views, name + ".xaml.cs"));
+                Assert.Contains("GlyphPulse.Play(FavoriteIcon)", code);
+                Assert.Contains("HomeMotion.Reveal(TrackTitle", code);
+                Assert.Contains("_artworkCrossfade?.Dispose();", code);
+                Assert.Contains("ViewModel.PropertyChanged -= OnViewModelChanged;", code);
+                var xaml = XDocument.Load(Path.Combine(views, name + ".xaml"));
+                XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+                XElement Named(string id) => xaml.Descendants().Single(node => (string?)node.Attribute(x + "Name") == id);
+                Assert.True(Named("FavoriteIcon").Descendants().Any(node => node.Name.LocalName == "ScaleTransform"));
+                Assert.True(Named("TrackTitle").Descendants().Any(node => node.Name.LocalName == "TranslateTransform"));
+            }
+            var music = File.ReadAllText(Path.Combine(root, "docs", "音乐媒体库.md"));
+            Assert.Contains("封面双向关联", music);
+            Assert.Contains("--probe-section micro-motion", music);
+            var guide = File.ReadAllText(Path.Combine(root, "docs", "前端一致性.md"));
+            foreach (var topic in new[] { "音乐切歌", "待播队列移除", "资源加入下载", "订阅墙搜索提交", "TransportGlyphShape" })
+                Assert.Contains(topic, guide);
         });
         Test("编辑订阅换页签：新露面的那一组字段淡入，初始化那一次与选回当前页签不播", () =>
         {

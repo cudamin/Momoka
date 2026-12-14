@@ -172,6 +172,7 @@ internal sealed partial class ShellNavigationProbe
         foreach (var width in new[] { 1100, 760, 420, 360 })
         {
             ResizeProbeClient(width, 720);
+            _window!.SynchronizeContentLayout();
             await LayoutAsync(page);
             page.ShowChromeForShot("playing");
             Call(page, "ArrangeTransport");
@@ -188,7 +189,7 @@ internal sealed partial class ShellNavigationProbe
             {
                 var bounds = Bounds(control);
                 Require(bounds.Left >= -1 && bounds.Right <= width + 1 && bounds.Width > 0,
-                    $"{width}: {control.Name}越界或无尺寸");
+                    $"{width}: {control.Name}越界或无尺寸 {bounds}，页面={page.ActualWidth}，根={Get<FrameworkElement>(page, "Root").ActualWidth}，倍速={Get<Grid>(page, "SpeedStrip").Visibility}");
                 Require(previous is not { } before || before.Right <= bounds.Left + 1,
                     $"{width}: {control.Name}与前一按钮重叠");
                 previous = bounds;
@@ -316,8 +317,17 @@ internal sealed partial class ShellNavigationProbe
             Require(surface.Left >= -1 && surface.Right <= _root.ActualWidth + 1
                 && surface.Top >= -1 && surface.Bottom <= _root.ActualHeight + 1,
                 $"{width}：弹幕浮层越出播放窗口 {surface}");
+            var caption = Bounds(Get<StackPanel>(page, "WindowButtons"), _root);
+            Require(surface.Top >= caption.Bottom - 1 && surface.Bottom <= Bounds(panelButton, _root).Top + 1,
+                $"{width}：弹幕浮层 {surface} 侵入标题按钮 {caption} 或底部控制条");
 
             var scroll = Get<ScrollViewer>(panel, "PanelScroll");
+            var more = Get<Expander>(panel, "MoreAppearance");
+            Require(!more.IsExpanded && Get<Slider>(panel, "OpacitySlider").ActualWidth > 0, "常用滑块不可见或字体选项抢占首屏");
+            await SaveProbeScreenAsync($"player-danmaku-flyout-{width}-screen.png", PopupContaining(presenter));
+            more.IsExpanded = true;
+            await UntilAsync(() => scroll.ScrollableHeight > 1 && Get<Button>(panel, "RestoreAppearanceButton").ActualHeight > 0);
+            await LayoutAsync(panel);
             Require(scroll.HorizontalScrollMode == ScrollMode.Disabled
                 && scroll.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled
                 && scroll.ViewportWidth > 0 && scroll.ViewportHeight > 0 && scroll.ScrollableHeight > 1,
@@ -345,10 +355,8 @@ internal sealed partial class ShellNavigationProbe
             var subtitle = Get<CheckBox>(panel, "SubtitleCheck");
             var source = Get<TextBlock>(panel, "SingleSourceLabel");
             Require(source.Visibility == Visibility.Visible && source.Text == "弹弹play"
-                && Get<TextBlock>(panel, "DandanSectionLabel").Visibility == Visibility.Collapsed,
+                && Get<SelectorBar>(panel, "SearchTabs").Visibility == Visibility.Collapsed,
                 "单一来源没有和弹幕库标题合为一组");
-            await SaveProbeScreenAsync($"player-danmaku-flyout-{width}-screen.png", PopupContaining(presenter));
-
             var originalHeight = scale.ActualHeight;
             if (width == 360)
                 scale.Content = "弹幕随窗口缩放，" + new string('幕', 70);
@@ -368,14 +376,24 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync("player-danmaku-flyout-display-screen.png", PopupContaining(presenter));
             }
 
-            var footer = Get<Button>(panel, "SettingsButton");
-            footer.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 1 });
+            var footer = Get<Button>(panel, "RestoreAppearanceButton");
+            // 按钮现在位于 Expander 内，按钮下方另有模板内边距。滚到正文末端再量完整按钮。
+            await ScrollProbeAsync(scroll, scroll.ScrollableHeight);
             await UntilAsync(() => scroll.VerticalOffset > 0 && scroll.VerticalOffset >= scroll.ScrollableHeight - 1);
             var footerBounds = Bounds(footer, scroll);
             Require(footerBounds.Top >= -1 && footerBounds.Bottom <= scroll.ViewportHeight + 1,
-                $"{width}：滚到底后设置按钮仍未完整进入视口 {footerBounds}");
+                $"{width}：滚到底后恢复默认按钮仍未完整进入视口 {footerBounds}");
             Require(scroll.ScrollableWidth < 1 && Math.Abs(scroll.HorizontalOffset) < 1,
                 $"{width}：定位底部按钮后出现横向滚动或位移");
+            var tabs = Get<SelectorBar>(panel, "PanelTabs");
+            Require(Bounds(tabs, panel).Bottom <= Bounds(scroll, panel).Top + 1
+                && Bounds(Get<Button>(panel, "SettingsButton"), panel).Top >= -1, "滚动后分页或设置被卷走");
+            tabs.SelectedItem = Get<SelectorBarItem>(panel, "MatchTab");
+            await LayoutAsync(panel);
+            Require(Get<StackPanel>(panel, "Matching").Visibility == Visibility.Visible && scroll.VerticalOffset < 1,
+                "切页没有回到表单顶部");
+            Require(Bounds(presenter, _root).Top >= caption.Bottom - 1, "切换到匹配页后浮层遮挡标题按钮");
+            await SaveProbeScreenAsync($"player-danmaku-match-{width}-screen.png", PopupContaining(presenter));
         }
         finally
         {

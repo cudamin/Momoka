@@ -218,6 +218,9 @@ internal static class DanmakuLoadOwnershipTests
             Assert.True(model.InputResetPreferences.SequenceEqual(new[] { true }));
             Assert.Equal(40, model.Applied.Count);
             Assert.Equal(1, model.Pushes);
+            model.ConfirmLastCommitForFixture(40);
+            Assert.True(model.DanmakuStatus.StartsWith("弹弹play · 已加载 40 条弹幕 · fixture", StringComparison.Ordinal),
+                "长片名之前应先看到实际来源和已加载条数：" + model.DanmakuStatus);
         });
         Test("PERF-05 宿主真实加载方法：缓存迟到结果不应用到换片后的 UI", () =>
         {

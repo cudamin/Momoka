@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
@@ -344,21 +343,30 @@ internal sealed partial class ShellNavigationProbe
             $"danmu_api 首播日期默认被预填：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         Require(seasonBox.Visibility == Visibility.Collapsed && seasonBox.Text == "",
             "电影仍显示或预填了季输入框");
-        InvokeAutoFill();
-        await UntilAsync(() => yearBox.Text.Length > 0);
-        Require(yearBox.Text == "2024" && monthBox.Text == "04" && dayBox.Text == "07",
-            $"自动填充没有取电影首播日期：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
-        var results = Get<ObservableCollection<DanmakuSearchHit>>(panel, "_dandanResults");
-        results.Add(new(new(230001, "测试作品：用于核对长标题与自动换行", "第 1 话 · 这只是离线夹具，不访问任何服务器"),
-            DanmakuSource.DandanPlay, ""));
-        Get<StackPanel>(panel, "DandanSearchSection").Visibility = Visibility.Visible;
-        Get<ListView>(panel, "Results").Visibility = Visibility.Visible;
-        vm.DanmakuStatus = "来源：弹弹play · 离线界面夹具；未开始播放、未发送网络请求。";
+        vm.DanmakuStatus = "弹弹play · 已加载 2488 条弹幕 · 测试作品：用于核对长标题与自动换行";
         _root.Children.Add(panel);
         try
         {
             ResizeProbeClient(width, 900);
             await LayoutAsync(panel);
+            var tabs = Get<SelectorBar>(panel, "PanelTabs");
+            var libraries = Get<SelectorBar>(panel, "SearchTabs");
+            Require(tabs.SelectedItem == Get<SelectorBarItem>(panel, "DisplayTab")
+                && Get<StackPanel>(panel, "Matching").Visibility == Visibility.Collapsed
+                && Get<StackPanel>(panel, "Filters").Visibility == Visibility.Collapsed,
+                "首次打开没有直接显示外观，或其它表单占据首屏");
+            await SaveProbeScreenAsync($"player-danmaku-display-{width}-screen.png");
+            tabs.SelectedItem = Get<SelectorBarItem>(panel, "MatchTab");
+            await LayoutAsync(libraries);
+            libraries.SelectedItem = Get<SelectorBarItem>(panel, "CustomSectionLabel");
+            await LayoutAsync(panel);
+            Require(Get<StackPanel>(panel, "Appearance").Visibility == Visibility.Collapsed && autoFill.ActualHeight > 0,
+                $"匹配页没有切到自部署搜索：{tabs.SelectedItem?.Text}/{libraries.SelectedItem?.Text}，自部署区={Get<StackPanel>(panel, "CustomSearchSection").Visibility}，日期按钮高={autoFill.ActualHeight}");
+            InvokeAutoFill();
+            await UntilAsync(() => yearBox.Text.Length > 0);
+            Require(yearBox.Text == "2024" && monthBox.Text == "04" && dayBox.Text == "07" && transport.Requests.IsEmpty,
+                $"自动填充没有取电影首播日期或擅自搜索：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
+            libraries.SelectedItem = Get<SelectorBarItem>(panel, "DandanSectionLabel");
             Get<ComboBox>(panel, "MatchModeBox").SelectedIndex = 0;
             await LayoutAsync(panel);
             RequireSearchRadius(Get<TextBox>(panel, "TitleBox"));
@@ -370,12 +378,17 @@ internal sealed partial class ShellNavigationProbe
             Require(!vm.DanmakuInputVisible, "danmu_api 来源仍显示发送栏");
             vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.Both);
             Require(vm.DanmakuInputVisible, "回到合并模式没有恢复发送栏");
+            tabs.SelectedItem = Get<SelectorBarItem>(panel, "DisplayTab");
+            await LayoutAsync(panel);
             var opacity = Get<Slider>(panel, "OpacitySlider");
             opacity.Value = 45;
-            Require(fixture.Settings.Danmaku.Opacity == 45, "面板滑块未写回与设置页同一偏好");
+            Require(fixture.Settings.Danmaku.Opacity == 45 && Get<TextBlock>(panel, "OpacityLabel").Text == "45%",
+                "面板滑块未写回与设置页同一偏好或读数未同步");
             var scaleCheck = Get<CheckBox>(panel, "ScaleCheck");
             ((IToggleProvider)new CheckBoxAutomationPeer(scaleCheck).GetPattern(PatternInterface.Toggle)).Toggle();
             Require(!fixture.Settings.Danmaku.ScaleWithWindow, "缩放开关没有独立保存");
+            Get<Expander>(panel, "MoreAppearance").IsExpanded = true;
+            await LayoutAsync(panel);
             var boldCheck = Get<CheckBox>(panel, "BoldCheck");
             ((IToggleProvider)new CheckBoxAutomationPeer(boldCheck).GetPattern(PatternInterface.Toggle)).Toggle();
             Require(fixture.Settings.Danmaku.Bold, "粗体开关没有独立保存");
@@ -389,16 +402,25 @@ internal sealed partial class ShellNavigationProbe
             var show = Get<ToggleSwitch>(panel, "ShowToggle");
             show.IsOn = false;
             await LayoutAsync(panel);
-            Require(Get<StackPanel>(panel, "Appearance").Visibility == Visibility.Collapsed && fixture.Settings.Danmaku.Opacity == 45, "面板关闭显示未隐藏外观或丢失偏好");
+            Require(Get<StackPanel>(panel, "Appearance").Visibility == Visibility.Collapsed && fixture.Settings.Danmaku.Opacity == 45
+                && tabs.Visibility == Visibility.Collapsed && Get<StackPanel>(panel, "Matching").Visibility == Visibility.Visible,
+                "面板关闭显示未隐藏外观、匹配不可用或丢失偏好");
             show.IsOn = true;
             await LayoutAsync(panel);
             Require(Get<StackPanel>(panel, "Appearance").Visibility == Visibility.Visible && opacity.Value == 45, "面板恢复显示未恢复偏好");
             await SaveProbeScreenAsync($"player-danmaku-panel-{width}-screen.png");
+            tabs.SelectedItem = Get<SelectorBarItem>(panel, "FilterTab");
+            await LayoutAsync(panel);
+            Require(Get<StackPanel>(panel, "Filters").Visibility == Visibility.Visible
+                && Get<StackPanel>(panel, "Matching").Visibility == Visibility.Collapsed, "屏蔽分区没有独立显示");
             var block = Get<TextBox>(panel, "BlockBox");
             block.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 1 });
             await LayoutAsync(block);
             await SaveProbeScreenAsync($"player-danmaku-panel-bottom-{width}-screen.png");
-            Call(panel, "OnRestoreAppearance", Get<Button>(panel, "RestoreAppearanceButton"), new RoutedEventArgs());
+            tabs.SelectedItem = Get<SelectorBarItem>(panel, "DisplayTab");
+            var restore = Get<Button>(panel, "RestoreAppearanceButton");
+            ((IInvokeProvider)new ButtonAutomationPeer(restore).GetPattern(PatternInterface.Invoke)).Invoke();
+            await UntilAsync(() => opacity.Value == 80);
             Require(fixture.Settings.Danmaku.Enabled && fixture.Settings.Danmaku.BlockedWords == "测试屏蔽词"
                 && opacity.Value == 80 && fixture.Settings.Danmaku.Opacity == 80
                 && (string?)Get<ComboBox>(panel, "FontFamilyBox").SelectedItem == "Microsoft YaHei Semibold"
@@ -454,13 +476,17 @@ internal sealed partial class ShellNavigationProbe
         var customEpisode = Get<TextBox>(panel, "CustomEpisodeBox");
         var customSearch = Get<Button>(panel, "CustomSearchButton");
         var customResults = Get<ListView>(panel, "CustomResults");
+        var libraries = Get<SelectorBar>(panel, "SearchTabs");
+        var officialTab = Get<SelectorBarItem>(panel, "DandanSectionLabel");
+        var customTab = Get<SelectorBarItem>(panel, "CustomSectionLabel");
+        var load = Get<Button>(panel, "LoadButton");
         var message = Get<TextBlock>(panel, "SessionMessage");
         var seasonBox = Get<TextBox>(panel, "SeasonBox");
         Require(mode.Visibility == Visibility.Visible && mode.Items.Count == 2 && tmdb.Text == "209867",
             "官方搜索没有匹配方式选择或没有预填当前电影的 TMDB ID");
-        Require(search.Content as string == "搜索弹弹play" && customSearch.Content as string == "搜索danmu_api"
-            && search.Visibility == Visibility.Visible && customSearch.Visibility == Visibility.Visible,
-            "合并模式没有给两个来源各一颗搜索按钮");
+        Require(libraries.SelectedItem == officialTab && Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Visible
+            && Get<StackPanel>(panel, "CustomSearchSection").Visibility == Visibility.Collapsed,
+            "合并模式在搜索弹弹play 时没有收起自部署表单");
         Require(customTitle.Visibility == Visibility.Visible && customTitle.Text == "测试作品",
             "合并模式没有给 danmu_api 自己一栏可改的片名");
         Require(results.Visibility == Visibility.Collapsed && customResults.Visibility == Visibility.Collapsed,
@@ -488,6 +514,13 @@ internal sealed partial class ShellNavigationProbe
         await LayoutAsync(panel);
         await SaveProbeScreenAsync($"player-danmaku-tmdb-{width}-screen.png");
 
+        results.SelectedIndex = 0;
+        await LayoutAsync(panel);
+        Require(load.Visibility == Visibility.Visible && load.ActualHeight > 0, "选中结果后没有加载入口");
+        libraries.SelectedItem = customTab;
+        await LayoutAsync(panel);
+        Require(load.Visibility == Visibility.Collapsed && results.SelectedItem is null && customTitle.ActualHeight > 0
+            && Get<TextBox>(panel, "DateYearBox").Text == "2024", "切库仍允许加载隐藏选中项或丢失自部署草稿");
         customTitle.Text = "自部署测试作品";
         await SearchAsync(customSearch, customResults, 1);
         var custom = transport.Requests.Last(request => request.Host == "127.0.0.1"
@@ -497,13 +530,21 @@ internal sealed partial class ShellNavigationProbe
         Require(results.Visibility == Visibility.Visible && results.Items.Count == 1
             && customResults.Visibility == Visibility.Visible && customResults.Items.Count == 1,
             "两个来源的结果没有各占一栏，或后搜的一栏把前一栏清掉了");
-        // 面板自身在滚动区里；等 danmu_api 那一栏真的排出行高，再滚过去拍第二张，两张合起来才是两栏都可见。
+        customResults.SelectedIndex = 0;
         await UntilAsync(() => customResults.ActualHeight > 0);
         customResults.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
         await LayoutAsync(panel);
         await LayoutAsync(panel);
         await SaveProbeScreenAsync($"player-danmaku-both-{width}-screen.png");
 
+        libraries.SelectedItem = officialTab;
+        await LayoutAsync(panel);
+        Require(results.Items.Count == 1 && tmdb.Text == "209868" && load.Visibility == Visibility.Collapsed,
+            "切回弹弹play 丢失结果或编号，或仍能加载自部署选择");
+        results.SelectedIndex = 0;
+        Invoke(load);
+        await UntilAsync(() => load.IsEnabled && transport.CommentReads == 1 && vm.DanmakuStatus.Contains("已下载", StringComparison.Ordinal));
+        Require(transport.CommentHost == "api.dandanplay.net", "同号结果加载到了错误的弹幕库");
         foreach (var invalid in new[] { "", "abc", "0", "-1", "2147483648" })
         {
             var before = transport.Requests.Count;
@@ -546,6 +587,9 @@ internal sealed partial class ShellNavigationProbe
             PremiereDate = new DateTimeOffset(2024, 4, 7, 0, 0, 0, TimeSpan.Zero)
         });
         panel.Attach(vm);
+        Get<SelectorBar>(panel, "PanelTabs").SelectedItem = Get<SelectorBarItem>(panel, "MatchTab");
+        await LayoutAsync(libraries);
+        libraries.SelectedItem = customTab;
         await LayoutAsync(panel);
         var yearBox = Get<TextBox>(panel, "DateYearBox");
         var monthBox = Get<TextBox>(panel, "DateMonthBox");
@@ -558,6 +602,9 @@ internal sealed partial class ShellNavigationProbe
         Require(yearBox.Text == "2024" && monthBox.Text == "04" && dayBox.Text == "07",
             $"单集自动填充没有取所属剧首播日期：{yearBox.Text}-{monthBox.Text}-{dayBox.Text}");
         Require(seasonBox.Visibility == Visibility.Visible, "播放电视剧时季输入框仍被电影规则收起");
+        await LayoutAsync(panel);
+        await SaveProbeScreenAsync($"player-danmaku-episode-{width}-screen.png");
+        libraries.SelectedItem = officialTab;
         Require(mode.SelectedIndex == 0 && tmdbRow.Visibility == Visibility.Collapsed,
             "没有编号的条目没有回到片名匹配");
         Require(episode.Visibility == Visibility.Visible && customEpisode.Visibility == Visibility.Visible,
@@ -590,10 +637,11 @@ internal sealed partial class ShellNavigationProbe
             && customOnly.Any(request => request.Path.EndsWith("/search/episodes", StringComparison.Ordinal)),
             "自部署搜索没有使用标题或泄漏了隐藏的 TMDB 编号");
         vm.ChangeDanmakuPreferences(settings => settings.Source = DanmakuSourceMode.Both);
-        await UntilAsync(() => mode.Visibility == Visibility.Visible);
-        Require(Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Visible
+        await UntilAsync(() => libraries.Visibility == Visibility.Visible);
+        Require(libraries.SelectedItem == customTab && Get<StackPanel>(panel, "DandanSearchSection").Visibility == Visibility.Collapsed
             && Get<StackPanel>(panel, "CustomSearchSection").Visibility == Visibility.Visible,
-            "切回合并模式没有恢复两个搜索分区");
+            "切回合并模式没有保留当前搜索库");
+        libraries.SelectedItem = officialTab;
         Require(tmdbRow.Visibility == Visibility.Visible && tmdb.Text == "209870" && title.Text == "测试剧集"
             && customTitle.Text == "测试剧集自部署",
             "切回合并模式丢失了任一栏的片名或 TMDB 草稿");
@@ -619,6 +667,8 @@ internal sealed partial class ShellNavigationProbe
     {
         internal ConcurrentQueue<DanmakuPanelSearchRequest> Requests { get; } = new();
         internal int Writes { get; private set; }
+        internal int CommentReads { get; private set; }
+        internal string? CommentHost { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.Method != HttpMethod.Get)
@@ -627,6 +677,12 @@ internal sealed partial class ShellNavigationProbe
                 throw new InvalidOperationException("弹幕搜索探针禁止非 GET 请求");
             }
             var uri = request.RequestUri!;
+            if (uri.Host == "api.dandanplay.net" && uri.AbsolutePath == "/api/v2/comment/230001")
+            {
+                CommentReads++;
+                CommentHost = uri.Host;
+                return Task.FromResult(Json(new { comments = new[] { new { p = "12,1,16777215,1", m = "离线匹配" } } }));
+            }
             if (uri.Host is not ("api.dandanplay.net" or "127.0.0.1")
                 || !uri.AbsolutePath.StartsWith("/api/v2/search/", StringComparison.Ordinal))
                 throw new InvalidOperationException("弹幕搜索探针拒绝未知请求");

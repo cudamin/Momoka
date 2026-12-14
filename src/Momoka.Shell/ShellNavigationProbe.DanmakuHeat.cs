@@ -86,6 +86,10 @@ internal sealed partial class ShellNavigationProbe
             {
                 ResizeProbeClient(width, 720);
                 await LayoutAsync(page);
+                // 先前的窗口布局通知可能使客户区回到上一档，再请求一次并核对真实客户区及页面。
+                if (Math.Abs(_window.ClientSize.Width / _root.XamlRoot.RasterizationScale - width) > 1.5)
+                    ResizeProbeClient(width, 720);
+                _window.SynchronizeContentLayout();
                 page.ShowChromeForShot(null);
                 await LayoutAsync(page);
                 // PlayerPage直接挂在_root，没有外壳侧栏占宽；控件彼此同宽不能证明窗口真的到了请求档位。

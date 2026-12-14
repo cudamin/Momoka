@@ -20,6 +20,7 @@
         <Compile Include="..\..\src\Momoka.Shell\Views\ToastPresence.cs" Link="Production\ToastPresence.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\LyricMotion.cs" Link="Production\LyricMotion.cs" />
         <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerPresence.cs" Link="Production\StoreTrailerPresence.cs" />
+        <Compile Include="..\..\src\Momoka.Shell\Views\TransportGlyphShape.cs" Link="Production\TransportGlyphShape.cs" />
     </ItemGroup>
     <UsingTask TaskName="ExtractShelfFocus" TaskFactory="RoslynCodeTaskFactory"
                AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
@@ -75,7 +76,7 @@
             <Using Namespace="System.Text" />
             <Code Type="Fragment" Language="cs"><![CDATA[
                 var source = File.ReadAllText(Source).Replace("\r\n", "\n");
-                var start = "    private void PlaceMusicBar()";
+                var start = "    private void PlaceMusicBar(";
                 var end = "    internal void OpenMusicContainer(";
                 var first = source.IndexOf(start, StringComparison.Ordinal);
                 if (first < 0 || source.IndexOf(start, first + start.Length, StringComparison.Ordinal) >= 0)
