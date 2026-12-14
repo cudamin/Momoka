@@ -19,6 +19,7 @@ public sealed partial class SettingsViewModel
         // RefreshFrameInterpolationRows 改，两边不互相回调用。
         RefreshFrameInterpolationRows();
         RefreshHdrApplicability();
+        if (SelectedCategory == VideoCategory && _hdrRoute != HdrRoute) _ = RefreshWindowsHdrAsync();
     }
 
     private SettingSection VideoCard()
@@ -166,7 +167,8 @@ public sealed partial class SettingsViewModel
         return new SettingSection(VideoCategory, "HDR 与杜比视界", NextPlayback + " 亮度单位为 nits，不会直接调整显示器背光。",
         [
             Mpv("HDR 处理", MpvOutputOptions.HdrModes, () => video.HdrMode, value => video.HdrMode = value,
-                "target-colorspace-hint", "HDR 输出要求系统和显示器支持 HDR；不支持时由内核映射。不是电视原生杜比视界直通。"),
+                "target-colorspace-hint", "内置播放器自动适配时跟随 Windows HDR。选择 HDR 输出后，可另行授权临时开启。无法输出 HDR 时映射到 SDR。此选项不提供电视原生杜比视界直通。"),
+            .. WindowsHdrRows(),
             Optional("HDR 输出峰值亮度", () => video.HdrPeakNits, value => video.HdrPeakNits = value, 1000,
                 "自动使用显示器上报或内核推定值。手动按屏幕实际峰值填写，例如 600 或 1000；映射到 SDR 时不套用此上限。", "target-peak"),
             Mpv("HDR 映射算法", HdrOptions.AvailableToneMappings(Settings.Mpv.Backend == MpvBackendKind.BuiltInLibMpv || video.Renderer != "gpu"), () => video.ToneMapping, value => video.ToneMapping = value,

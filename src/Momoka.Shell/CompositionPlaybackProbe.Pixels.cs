@@ -153,6 +153,16 @@ internal static partial class CompositionPlaybackProbe
         await stream.AsStreamForRead().CopyToAsync(output);
     }
 
+    // The settings page intentionally paints the theme's window color in its bottom and right gutters.
+    internal static async Task SaveSettingsScreenAsync(IntPtr handle, Microsoft.UI.Xaml.FrameworkElement root, string file)
+    {
+        var scale = root.XamlRoot.RasterizationScale;
+        var frame = CapturePixels(handle, validateEdges: false);
+        ProbeCaptureGuard.RequireSettingsFrame(frame.Bytes, frame.Width, frame.Height,
+            (int)Math.Round(root.ActualWidth * scale), (int)Math.Round(root.ActualHeight * scale));
+        await EncodeAsync(frame, file);
+    }
+
     /// <summary>深色界面中指定文字矩形的亮像素数；只检查实际呈现，不用控件尺寸冒充已画出文字。</summary>
     internal static int BrightPixels(HostWindow window, Windows.Foundation.Rect bounds) => BrightPixels(window.Handle, bounds);
 

@@ -52,6 +52,13 @@ internal static class Program
             Assert.False(ShellNavigationProbe.SettingsHomeCardsMatch(["轮播图", "主页版面", "主页版面"]));
             Assert.False(ShellNavigationProbe.SettingsHomeCardsMatch(["轮播图", "媒体库封面", "主页版面"]));
         });
+        Test("设置滚动视口贴窗，原生指示器保留模板边距，拒绝外侧空白和额外缩进", () =>
+        {
+            Assert.True(ShellNavigationProbe.SettingsScrollEdgesMatch(1084, 1084, 1083));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgesMatch(1084, 1064, 1063));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgesMatch(1084, 1084, 1082));
+            Assert.False(ShellNavigationProbe.SettingsScrollEdgesMatch(1084, 1084, 1084));
+        });
         Test("主页真实媒体库封面卡常驻，总开关原地显隐预设并保留选值", () => WithPage((_, fixture, _) =>
         {
             var runtime = ShellRuntime.Current;

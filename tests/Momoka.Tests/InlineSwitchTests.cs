@@ -237,6 +237,76 @@ internal static class InlineSwitchTests
             Assert.Equal("auto", tonemapped["target-peak"]);      // 这一版没指定峰值 → 出厂值，不是上一版的
         });
 
+        TestHarness.Test("同窗换片：HDR 转 SDR 清掉目标和亮度残留，再换 HDR 重读全局偏好", () =>
+        {
+            var (item, connection) = HdrSourceTests.Movie();
+            var settings = new AppSettings();
+            settings.Mpv.Pipeline = VideoPipelineKind.Standalone;
+            var video = settings.Video;
+            video.HdrMode = "passthrough";
+            video.IccProfileAuto = true;
+            video.HdrPeakNits = 780;
+            video.HdrReferenceWhiteNits = 185;
+            video.HdrSubtitleNits = 150;
+            video.HdrImageSubtitleNits = 225;
+            var planner = new PlaybackPlanner(settings, new ShaderGroupResolver(settings.Shaders));
+            var screen = new HdrDisplay("A", 1, true, true);
+            PlaybackRequest Plan(string id) => planner.Plan(new PlaybackTicket
+            {
+                Item = item,
+                Source = item.MediaSources.Single(source => source.Id == id)
+            }, connection);
+            PlaybackLaunchSignature Launch(PlaybackRequest request) =>
+                Signature(settings.Mpv.Pipeline, [], [], LibMpvBackend.Baseline(request.PlayerOptions, request.ShaderOptionCount));
+            var defaults = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["sub-hdr-peak"] = "auto",
+                ["image-subs-hdr-peak"] = "1000"
+            };
+            var first = Plan("2");
+            var live = InlineSwitch.FilmScoped(defaults, first).ToDictionary(pair => pair.Key, pair => pair.Value);
+            // 独占窗口在起播时还没有屏幕读数。轨道解码后才有足够信息申请 PQ 目标。
+            void Decoded(VideoRange range)
+            {
+                var output = HdrOutput.Decide(HdrPreferences.Capture(video), range, screen);
+                foreach (var (key, value) in HdrOptions.TargetOptions(output)) live[key] = value;
+            }
+
+            Decoded(VideoRange.Pq);
+            Assert.Equal("pq", live["target-trc"]);
+            Assert.Equal("780", live["target-peak"]);
+            Assert.Equal("185", live["hdr-reference-white"]);
+            Assert.Equal("150", live["sub-hdr-peak"]);
+            Assert.Equal("225", live["image-subs-hdr-peak"]);
+
+            video.HdrReferenceWhiteNits = video.HdrSubtitleNits = video.HdrImageSubtitleNits = null;
+            var next = Plan("1");
+            Assert.True(InlineSwitch.SameSignature(Launch(first), Launch(next)));
+            foreach (var (key, value) in InlineSwitch.FilmScoped(defaults, next)) live[key] = value;
+            Assert.Equal("bt.1886", live["target-trc"]);
+            Assert.Equal("bt.709", live["target-prim"]);
+            Assert.Equal("no", live["target-colorspace-hint"]);
+            Assert.Equal("auto", live["target-peak"]);
+            Assert.Equal("auto", live["hdr-reference-white"]);
+            Assert.Equal("auto", live["sub-hdr-peak"]);
+            Assert.Equal("1000", live["image-subs-hdr-peak"]);
+            Assert.Equal("yes", live["icc-profile-auto"]);
+
+            var last = Plan("3");
+            Assert.True(InlineSwitch.SameSignature(Launch(next), Launch(last)));
+            foreach (var (key, value) in InlineSwitch.FilmScoped(defaults, last)) live[key] = value;
+            Assert.Equal("bt.1886", live["target-trc"]);
+            Assert.Equal("auto", live["target-peak"]);
+            Assert.Equal("no", live["icc-profile-auto"]);
+            Decoded(VideoRange.Hlg);
+            Assert.Equal("pq", live["target-trc"]);
+            Assert.Equal("bt.2020", live["target-prim"]);
+            Assert.Equal("yes", live["target-colorspace-hint"]);
+            Assert.Equal("target", live["target-colorspace-hint-mode"]);
+            Assert.Equal("780", live["target-peak"]);
+            Assert.Equal("no", live["icc-profile-auto"]);
+        });
+
         // 这一票自己那几条：轨道是「显式写了就照写，没写就 auto」，外挂字幕是替换语义（上一集的
         // 外挂字幕不能跟过来），最后一定把 pause 放回 no（上一集是暂停着被换掉的）。
         TestHarness.Test("这一票自己的属性：轨道 auto/显式、字幕替换、pause 归位", () =>

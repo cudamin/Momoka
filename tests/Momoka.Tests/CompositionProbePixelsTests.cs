@@ -53,6 +53,35 @@ internal static class CompositionProbePixelsTests
                 ProbeCaptureGuard.RequireFreshEdges(current, 120, 80, background);
             }
         });
+        Test("缩放实验：仅局部摆放允许露底，整帧、全空和尺寸错误拒绝", () =>
+        {
+            const uint background = 0x0016110Cu;
+            var bytes = Bars();
+            ProbeCaptureGuard.RequireScalingSample(bytes, 120, 80, background, true);
+            for (var y = 0; y < 80; y++)
+                for (var x = 0; x < 120; x++)
+                    if (x >= 60 || y >= 40) SetColor(bytes, 120, x, y, background);
+            ProbeCaptureGuard.RequireScalingSample(bytes, 120, 80, background, false);
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireScalingSample(bytes, 120, 80, background, true));
+            for (var y = 0; y < 40; y++)
+                for (var x = 0; x < 60; x++) SetColor(bytes, 120, x, y, background);
+            foreach (var full in new[] { false, true })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireScalingSample(bytes, 120, 80, background, full));
+            ProbeCaptureGuard.RequireIslandSize(1100, 900, 1100, 900);
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(1100, 900, 1084, 900));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(1100, 900, 1100, 892));
+        });
+        Test("设置实窗：标题栏可占一行，不能接受错宽、错高、空白或截断的画面", () =>
+        {
+            var bytes = Bars();
+            ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 80);
+            ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, 120, 79);
+            foreach (var (width, height) in new[] { (119, 80), (120, 78), (120, 81) })
+                Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(bytes, 120, 80, width, height));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireSettingsFrame(new byte[bytes.Length], 120, 80, 120, 79));
+            Assert.Throws<ArgumentException>(() => ProbeCaptureGuard.RequireSettingsFrame([], 120, 80, 120, 80));
+            Assert.Throws<InvalidOperationException>(() => ProbeCaptureGuard.RequireIslandSize(120, 80, 120, 79));
+        });
         Test("缩放连续帧：整页纯色时边缘同色不算露底", () =>
         {
             // 详情页背景就是窗口色：边缘和内侧都是同一种深色时，分不出「露底」和「页面纯色」，

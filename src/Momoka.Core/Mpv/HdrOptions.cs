@@ -33,13 +33,31 @@ public static class HdrOptions
     public static bool OwnsColorSpace(VideoSettings video, SourceProfile? source) =>
         source is { IsHdr: true } && video.HdrMode is "tonemap" or "passthrough";
 
-    public static IReadOnlyList<KeyValuePair<string, string>> Build(VideoSettings video, SourceProfile? source, bool? gpuNext = null)
+    // Both the first frame and runtime changes need the complete set, including resets on HDR → SDR.
+    public static IReadOnlyList<KeyValuePair<string, string>> TargetOptions(HdrOutput output)
+    {
+        var pq = output.Target == HdrTarget.Pq;
+        return
+        [
+            new("icc-profile-auto", output.UseIcc ? "yes" : "no"),
+            new("target-colorspace-hint-mode", "target"),
+            new("target-peak", output.PeakNits?.ToString("0", CultureInfo.InvariantCulture) ?? "auto"),
+            new("hdr-reference-white", output.WhiteNits?.ToString("0", CultureInfo.InvariantCulture) ?? "auto"),
+            new("target-trc", pq ? "pq" : "bt.1886"),
+            new("target-prim", pq ? "bt.2020" : "bt.709"),
+            new("target-colorspace-hint", pq ? "yes" : "no")
+        ];
+    }
+
+    public static IReadOnlyList<KeyValuePair<string, string>> Build(VideoSettings video, SourceProfile? source,
+        bool? gpuNext = null, HdrOutput? output = null)
     {
         var options = new List<KeyValuePair<string, string>>();
         var hdr = source is { IsHdr: true };
         var sdr = hdr && video.HdrMode == "tonemap";
 
-        if (OwnsColorSpace(video, source))
+        if (output is not null) options.AddRange(TargetOptions(output));
+        else if (OwnsColorSpace(video, source))
         {
             options.Add(new("target-colorspace-hint", sdr ? "no" : "auto"));
             if (sdr)
@@ -57,8 +75,8 @@ public static class HdrOptions
         var next = gpuNext ?? video.Renderer != "gpu";
         if (video.ToneMapping.Length > 0 && (next || !GpuNextOnlyCurve(video.ToneMapping))) options.Add(new("tone-mapping", video.ToneMapping));
         if (video.HdrComputePeak.Length > 0) options.Add(new("hdr-compute-peak", video.HdrComputePeak));
-        if (hdr && !sdr) AddNits("target-peak", video.HdrPeakNits);
-        if (next) AddNits("hdr-reference-white", video.HdrReferenceWhiteNits);
+        if (output is null && hdr && !sdr) AddNits("target-peak", video.HdrPeakNits);
+        if (output is null && next) AddNits("hdr-reference-white", video.HdrReferenceWhiteNits);
         AddNits("sub-hdr-peak", video.HdrSubtitleNits);
         AddNits("image-subs-hdr-peak", video.HdrImageSubtitleNits);
         if (next && Clamp(video.HdrContrastRecovery, 0, 2) is { } contrast)

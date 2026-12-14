@@ -137,6 +137,8 @@ public sealed record PlaybackRequest
 {
     public bool AudioOnly { get; init; }
 
+    internal Mpv.HdrPreferences? Hdr { get; init; }
+
     public Momoka.FnNas.FnNasPlaybackSelection? FnNasSelection { get; init; }
     /// <summary>Managed-only, route-scoped live signatures; never forwarded to native options.</summary>
     public Momoka.FnNas.FnNasSubtitleAuthorization? FnNasSubtitleAuthorization { get; init; }

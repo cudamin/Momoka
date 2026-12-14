@@ -46,7 +46,9 @@ internal sealed partial class ShellNavigationProbe
                     {
                         await LayoutAsync(identify);
                         // 2026-12-05 用户令：这张表里不再有「移除识别」（Jellyfin 本来也不支持重置），底栏只有搜索和关闭。
-                        Require(Get<Button>(identify, "SecondaryButton").Visibility != Visibility.Visible,
+                        Require(string.IsNullOrEmpty(identify.SecondaryButtonText)
+                            && !Descendants(identify).OfType<Button>().Any(button => button.Name == "SecondaryButton"
+                                && button.Visibility == Visibility.Visible && button.ActualWidth > 0),
                             "识别表底栏又出现了第二颗行动键");
                         Get<TextBox>(identify, "NameBox").Text = item.Name;
                         await (Task)Call(identify, "SearchAsync")!;

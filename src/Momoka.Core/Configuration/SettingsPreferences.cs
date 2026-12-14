@@ -79,6 +79,8 @@ public static class SettingsPreferences
         Overwrite(destination.Mpv, source.Mpv);
         Overwrite(destination.Playback, source.Playback);
         Overwrite(destination.Video, source.Video);
+        // Only a local switch gesture grants permission to change a Windows display.
+        destination.Video.TemporaryWindowsHdr = false;
         Overwrite(destination.Buffer, source.Buffer);
         Overwrite(destination.Shaders, source.Shaders);
         Overwrite(destination.Trailer, source.Trailer);

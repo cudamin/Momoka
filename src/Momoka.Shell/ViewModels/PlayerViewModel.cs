@@ -331,6 +331,8 @@ public sealed partial class PlayerViewModel : ObservableObject
 
         // Every one of these arrives on whichever thread mpv's event loop happens to be on.
         _playback.ProgressChanged += OnProgressChanged;
+        _playback.HdrChanged += OnHdrChanged;
+        _playback.HdrRestoreUnconfirmed += OnHdrRestoreUnconfirmed;
         _playback.StatusUpdated += OnStatusChanged;
         _playback.TracksUpdated += OnTracksChanged;
         _playback.NowPlayingUpdated += OnNowPlayingChanged;
@@ -367,6 +369,8 @@ public sealed partial class PlayerViewModel : ObservableObject
         _preparing?.Cancel();
         FlushVolume(settled: false);
         _playback.ProgressChanged -= OnProgressChanged;
+        _playback.HdrChanged -= OnHdrChanged;
+        _playback.HdrRestoreUnconfirmed -= OnHdrRestoreUnconfirmed;
         _playback.StatusUpdated -= OnStatusChanged;
         _playback.TracksUpdated -= OnTracksChanged;
         _playback.NowPlayingUpdated -= OnNowPlayingChanged;

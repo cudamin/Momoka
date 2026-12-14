@@ -124,6 +124,7 @@ public sealed partial class PlaybackService
             retained.Revocation.Unregister();
             _ = ObserveCancellationAsync(retained.Lease.CancelAsync());
             if (!ReferenceEquals(_current, retained.Handle) || _active is not null || Generation != retained.Generation) return;
+            await ReleaseHdrAsync().ConfigureAwait(false);
             await StopHandleAsync(retained.Handle).ConfigureAwait(false);
             await ReleaseAsync(retained.Handle).ConfigureAwait(false);
         }

@@ -130,6 +130,24 @@ public sealed partial class PlayerViewModel
                 continue;
             }
             if ((node.Requirement & available) != node.Requirement) continue;
+            if (_playback.ManagesHdr && _playback.HdrInfo?.Source is not VideoRange.Sdr
+                && node.State?.Property == "icc-profile-auto") continue;
+            if (_playback.ManagesHdr && node.Requirement.HasFlag(PlayerMenuRequirement.Hdr))
+            {
+                if (node.Label == "输出模式")
+                {
+                    result.Add(DynamicGroup(node.Label,
+                    [
+                        HostRow("自动适配显示器", "hdr-auto"),
+                        HostRow("映射到 SDR", "hdr-tonemap", "hdr-sdr"),
+                        HostRow("HDR 输出（按显示器能力映射）", "hdr-passthrough", "hdr-output"),
+                        HostRow("重新检测 HDR 输出", "hdr-retry")
+                    ]));
+                    continue;
+                }
+                // Changing the transfer alone would bypass display and source checks.
+                if (node.Commands.Any(command => command.Count > 1 && command[1] == "target-trc")) continue;
+            }
             if (node.Kind == PlayerMenuKind.Group)
             {
                 var children = FilterMenu(node.Children, available, values);

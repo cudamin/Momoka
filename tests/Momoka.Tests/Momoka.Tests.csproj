@@ -9,6 +9,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Momoka.Tests</AssemblyName>
     <RootNamespace>Momoka.Tests</RootNamespace>
     <IsPackable>false</IsPackable>
@@ -18,6 +19,8 @@
   <ItemGroup>
     <Compile Include="..\..\src\Momoka.Shell\Platform\CancelableDialog.cs" Link="Shell\CancelableDialog.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Localization\UiText.cs" Link="Shell\UiText.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Localization\HdrText.cs" Link="Shell\HdrText.cs" />
+    <Compile Include="..\..\src\Momoka.Shell\Platform\WindowsHdrDisplay*.cs" Link="Shell\%(Filename).cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ScrobblingRecordTitle.cs" Link="Shell\ScrobblingRecordTitle.cs" />
     <EmbeddedResource Include="..\..\src\Momoka.Shell\Localization\*English.json" />
     <Compile Include="..\..\src\Momoka.Shell\Views\StoreTrailerDocument.cs" Link="Shell\StoreTrailerDocument.cs" />

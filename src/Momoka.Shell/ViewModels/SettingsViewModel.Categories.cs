@@ -251,6 +251,8 @@ public sealed partial class SettingsViewModel : PageViewModel
             finally { _syncingSelection = false; }
         }
         ShowCategory(SelectedEntry?.Label ?? value);
+        if (value == VideoCategory) _ = RefreshWindowsHdrAsync();
+        else _hdrReads.Cancel();
     }
 
     partial void OnSelectedEntryChanged(SettingsCategoryEntry? value)
@@ -501,6 +503,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Cancel()
     {
         _active = false;
+        _hdrReads.Cancel();
         _moviePilotRow?.CancelTest();
         _administrationLoads.Cancel();
         CancelAniBtDownloadLoad();
@@ -511,6 +514,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     public override void Dispose()
     {
         _disposed = true;
+        _hdrReads.Dispose();
         _moviePilotRow?.CancelTest();
         _active = false;
         _administrationPages.Clear();
@@ -834,6 +838,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         // 才求值，这里晚了才是错的。恢复默认那趟重走这里，同一句话把它拨回新文档的样子。
         SettingRow.NotesHidden = Settings.Ui.CompactMode;
 
+        ResetWindowsHdrReading();
         DetailCards.Clear();
         Sections.Clear();
         CancelAniBtDownloadLoad();
@@ -847,6 +852,6 @@ public sealed partial class SettingsViewModel : PageViewModel
         ShowCategory(SelectedCategory);
         IsReady = true;
 
-        return Task.WhenAll(FillFontsAsync(), FillAudioDevicesAsync());
+        return Task.WhenAll(FillFontsAsync(), FillAudioDevicesAsync(), RefreshWindowsHdrAsync());
     }
 }

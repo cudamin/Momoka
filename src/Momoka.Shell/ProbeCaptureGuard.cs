@@ -20,6 +20,32 @@ internal static class ProbeCaptureGuard
             throw new InvalidOperationException($"拍屏前 XAML 岛尺寸没有跟上客户区：客户区={clientWidth}x{clientHeight}，岛={islandWidth}x{islandHeight}");
     }
 
+    // A captioned WinUI settings window can reserve one physical row above its XAML content.
+    // Check both layout and real pixels. A plain page with no visible controls is invalid here.
+    internal static void RequireSettingsFrame(byte[] bytes, int width, int height, int rootWidth, int rootHeight)
+    {
+        if (width != rootWidth || height - rootHeight is < 0 or > 1 || rootHeight <= 0)
+            throw new InvalidOperationException($"设置窗口与内容尺寸不符：客户区={width}x{height}，内容={rootWidth}x{rootHeight}");
+        var first = CompositionProbePixels.ColorRef(bytes, width, height, width / 4, height / 4);
+        for (var y = height / 4; y < height * 3 / 4; y += 4)
+            for (var x = width / 4; x < width * 3 / 4; x += 4)
+                if (CompositionProbePixels.ColorRef(bytes, width, height, x, y) != first) return;
+        throw new InvalidOperationException("设置窗口中央区域没有可见内容");
+    }
+
+    // The scaling experiment deliberately exposes the base outside a reduced or offset visual.
+    // Still require a visible picture inside it, and full coverage for the initial and restored frames.
+    internal static void RequireScalingSample(byte[] bytes, int width, int height, uint baseColor, bool fullFrame)
+    {
+        if (fullFrame) RequireFreshEdges(bytes, width, height, baseColor);
+        var painted = 0;
+        for (var y = 1; y < 8; y++)
+            for (var x = 1; x < 8; x++)
+                if (CompositionProbePixels.ColorRef(bytes, width, height, width * x / 8, height * y / 8) != baseColor) painted++;
+        if (painted == 0 || fullFrame && painted < 40)
+            throw new InvalidOperationException($"缩放实验视频覆盖范围不符，非底色采样点 {painted}/49");
+    }
+
     internal static void RequireFreshEdges(byte[] bytes, int width, int height, uint baseColor)
     {
         if (CompositionProbePixels.ExposedBaseEdgeErrors(bytes, width, height, baseColor) > 0)

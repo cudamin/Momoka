@@ -323,6 +323,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("播放弹幕面板与过期交互（宽窗）", () => DanmakuPanelAsync(1100), 30, section: ShellProbeSections.Playback);
             await CaseAsync("播放弹幕面板与过期交互（窄窗）", () => DanmakuPanelAsync(360), 30, section: ShellProbeSections.Playback);
             await CaseAsync("播放控制条宽窄布局与负向溢出", PlayerTransportAsync, 30, section: ShellProbeSections.Playback);
+            await CaseAsync("播放画面 HDR 输出模式、失败回退、重新检测与播放信息", PlayerHdrPlaybackAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("集成跳过按钮单行、缩放、点击与键盘", PlayerSkipAsync, 45, section: ShellProbeSections.Playback);
             await CaseAsync("三处关键词拖拽优先级与弹簧（宽窗）", () => SettingsPriorityFiltersAsync(1100), 45, section: ShellProbeSections.Settings);
             await CaseAsync("三处关键词拖拽优先级与弹簧（窄窗）", () => SettingsPriorityFiltersAsync(760), 45, section: ShellProbeSections.Settings);
@@ -337,6 +338,8 @@ internal sealed partial class ShellNavigationProbe
             // 每档包含多轮真实控件切换与截图，单独计时，原有用例仍保持 12 秒超时。
             await CaseAsync("视频基础输出显隐与偏好恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100), 45, section: ShellProbeSections.Settings);
             await CaseAsync("视频基础输出显隐与偏好恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760), 45, section: ShellProbeSections.Settings);
+            await CaseAsync("Windows HDR 屏幕读数、授权与撤销（宽窗）", () => SettingsVideoAvailabilityAsync(1100, hdrOnly: true), 45, section: ShellProbeSections.Settings);
+            await CaseAsync("Windows HDR 屏幕读数、授权与撤销（窄窗）", () => SettingsVideoAvailabilityAsync(760, hdrOnly: true), 45, section: ShellProbeSections.Settings);
             await CaseAsync("自定义 mpv.conf 显隐与恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100, true), 30, section: ShellProbeSections.Settings);
             await CaseAsync("自定义 mpv.conf 显隐与恢复（窄窗）", () => SettingsVideoAvailabilityAsync(760, true), 30, section: ShellProbeSections.Settings);
             await CaseAsync("SVP 补帧显隐与偏好恢复（宽窗）", () => SettingsVideoAvailabilityAsync(1100, svpOnly: true), 45, section: ShellProbeSections.Svp);

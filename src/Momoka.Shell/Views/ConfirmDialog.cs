@@ -60,7 +60,7 @@ internal static class ConfirmDialog
             Title = title,
             Content = message,
             PrimaryButtonText = primary,
-            CloseButtonText = "取消",
+            CloseButtonText = Localization.UiText.Translate("取消"),
             Style = (Style)Application.Current.Resources["EgDialogSurfaceStyle"],
 
             // Close, so a stray Enter or Escape on a 「删除这台服务器」 dialog cancels rather than deletes.
