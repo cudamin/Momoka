@@ -51,7 +51,13 @@ internal static class ConnectedProbeSourceTests
             Assert.DoesNotContain("BeginPreviewHeadingMotion(", source);
             Assert.Contains("board.SeekAlignedToLastTick(TimeSpan.Zero)", source);
             Assert.Contains("TimeSpan.FromMilliseconds(160)", source);
-            Assert.Contains("RequireHeadingSettled(title, plate)", source);
+            Assert.Equal(3, source.Split("RequireHeadingSettled(title, plate)").Length - 1);
+            Assert.Contains("CheckHeadingRestState();", source);
+            Assert.Contains("Require(HeadingAtRest(title)", source);
+            Assert.Contains("Require(HeadingAtRest(plate)", source);
+            Assert.Contains("element.Opacity == 1", source);
+            Assert.Contains("element.ReadLocalValue(UIElement.RenderTransformProperty) is null", source);
+            Assert.Contains("element.RenderTransform is null or MatrixTransform { Matrix.IsIdentity: true }", source);
             Assert.Contains("HomeMotion.ApplyPreference(false)", source);
             Assert.Contains("fixture.Actions.Plays == 0", source);
             Assert.Contains("preview-heading-navigation-failed.json", source);
