@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -23,14 +22,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var path = request.RequestUri!.AbsolutePath;
             uris.Add(request.RequestUri.PathAndQuery);
-            if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            if (path.EndsWith("/api/v1/sys/version", StringComparison.Ordinal))
-                return FnNasEnvelope(new { version = "0.9.8", mediasrvVersion = "0.9.8" });
-            if (path.EndsWith("/api/v1/sys/config", StringComparison.Ordinal))
-                return FnNasEnvelope(new { server_guid = "fn-guid", server_name = "飞牛影视" });
-            if (path.EndsWith("/api/v1/user/info", StringComparison.Ordinal))
-                return FnNasEnvelope(new { guid = "user", username = "user", is_admin = "1" });
+            if (FnNasIdentityReply(path, "飞牛影视") is { } identity) return identity;
             if (path.EndsWith("/api/v1/mediadb/list", StringComparison.Ordinal))
                 return FnNasEnvelope(new[] { new { guid = "fn-mix", name = "混合影片", category = "Movie" } });
             if (path.EndsWith("/api/v1/mediadb/sum", StringComparison.Ordinal))
@@ -44,9 +36,6 @@ internal sealed partial class ShellNavigationProbe
                 // 真实服务器：文件夹下钻带上 exclude_grouped_video=1 会回 total=0（2026-11-01 实测）。
                 if (body["parent_guid"] is not null && body["exclude_grouped_video"] is not null)
                     return FnNasEnvelope(new { list = Array.Empty<object>(), total = 0 });
-                // 和真实服务器一样按 tags.type 过滤：库根问 All 时四种都回来，文件夹页不带类型。
-                var types = body["tags"]?["type"]?.AsArray()
-                    .Select(node => node!.GetValue<string>()).ToArray() ?? [];
                 // 文件夹只有 poster_list（实服 BT 的四张子项海报），普通条目才是单张 poster。
                 var folder = MixedItem("fn-folder", "文件夹", "Directory");
                 folder.Remove("poster");
@@ -58,24 +47,14 @@ internal sealed partial class ShellNavigationProbe
                 video["poster_width"] = 1920;
                 video["poster_height"] = 1080;
                 video["media_stream"] = new JsonObject { ["resolutions"] = new JsonArray("1080p") };
-                var all = new[]
-                {
+                // 和真实服务器一样按 tags.type 过滤：库根问 All 时四种都回来，文件夹页不带类型。
+                return FnNasFilteredItems(body,
                     MixedItem("fn-movie", "电影", "Movie"),
                     MixedItem("fn-tv", "节目", "TV"),
                     folder,
-                    video
-                };
-                var list = types.Length == 0 ? all : all.Where(item => types.Contains(item["type"]!.GetValue<string>())).ToArray();
-                return FnNasEnvelope(new { list, total = list.Length });
+                    video);
             }
-            if (path.EndsWith("/api/v1/tag/list", StringComparison.Ordinal))
-                return FnNasEnvelope(new JsonObject());
-            if (path.EndsWith("/api/v1/tag/genres", StringComparison.Ordinal)
-                || path.EndsWith("/api/v1/tag/iso3166", StringComparison.Ordinal))
-                return FnNasEnvelope(Array.Empty<object>());
-            if (path.Contains("/api/v1/sys/img/", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(poster) };
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return FnNasLibraryAssetReply(path, poster);
         };
         await fixture.SelectAsync(host: "fn.invalid", kind: MediaServerKind.FnNas);
 

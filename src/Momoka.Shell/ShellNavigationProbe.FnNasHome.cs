@@ -1,4 +1,3 @@
-using System.Net;
 using System.Text.Json.Nodes;
 using Momoka.Emby;
 using Momoka.Shell.Views;
@@ -24,15 +23,7 @@ internal sealed partial class ShellNavigationProbe
         {
             var path = request.RequestUri!.AbsolutePath;
             uris.Add(request.RequestUri.PathAndQuery);
-            // 产品探测先试 Emby 的公开信息；飞牛地址必须让这条落空，否则会被认成 Emby。
-            if (path.EndsWith("/System/Info/Public", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.NotFound);
-            if (path.EndsWith("/api/v1/sys/version", StringComparison.Ordinal))
-                return FnNasEnvelope(new { version = "0.9.8", mediasrvVersion = "0.9.8" });
-            if (path.EndsWith("/api/v1/sys/config", StringComparison.Ordinal))
-                return FnNasEnvelope(new { server_guid = "fn-guid", server_name = "飞牛影视库" });
-            if (path.EndsWith("/api/v1/user/info", StringComparison.Ordinal))
-                return FnNasEnvelope(new { guid = "user", username = "user", is_admin = "1" });
+            if (FnNasIdentityReply(path, "飞牛影视库") is { } identity) return identity;
             if (path.EndsWith("/api/v1/mediadb/list", StringComparison.Ordinal))
                 // 和真实服务器一样：库没有单张 poster，poster_type=0（Multiple），posters 四张。
                 return FnNasEnvelope(new[]
@@ -57,18 +48,10 @@ internal sealed partial class ShellNavigationProbe
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
                 lists.Add(body);
                 // 和真实服务器一样按 tags.type 过滤：货架问 TV 时单集不该出现在回包里。
-                var types = body["tags"]?["type"]?.AsArray()
-                    .Select(node => node!.GetValue<string>()).ToArray() ?? [];
-                var all = new[]
-                {
+                return FnNasFilteredItems(body,
                     FnNasSeriesItem("fn-jojo", "JOJO的奇妙冒险"),
                     FnNasEpisodeItem("fn-ep", "暗蓝之月"),
-                    FnNasSeriesItem("fn-basara", "战国BASARA")
-                };
-                var list = types.Length == 0
-                    ? all
-                    : all.Where(item => types.Contains(item["type"]!.GetValue<string>())).ToArray();
-                return FnNasEnvelope(new { list, total = list.Length });
+                    FnNasSeriesItem("fn-basara", "战国BASARA"));
             }
             if (path.Contains("/api/v1/item/", StringComparison.Ordinal))
             {
@@ -84,17 +67,7 @@ internal sealed partial class ShellNavigationProbe
                     backdrops = "/wide/" + id + ".webp"
                 });
             }
-            if (path.EndsWith("/api/v1/tag/list", StringComparison.Ordinal))
-                return FnNasEnvelope(new { });
-            if (path.EndsWith("/api/v1/tag/genres", StringComparison.Ordinal)
-                || path.EndsWith("/api/v1/tag/iso3166", StringComparison.Ordinal))
-                return FnNasEnvelope(Array.Empty<object>());
-            if (path.Contains("/api/v1/sys/img/", StringComparison.Ordinal))
-                return new HttpResponseMessage(HttpStatusCode.OK)
-                {
-                    Content = new ByteArrayContent(path.Contains("/wide/", StringComparison.Ordinal) ? wide : poster)
-                };
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
+            return FnNasLibraryAssetReply(path, path.Contains("/wide/", StringComparison.Ordinal) ? wide : poster);
         };
         await fixture.SelectAsync(host: "fn.invalid", kind: MediaServerKind.FnNas);
 
