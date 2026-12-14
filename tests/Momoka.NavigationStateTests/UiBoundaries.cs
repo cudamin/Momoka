@@ -131,8 +131,15 @@ namespace Momoka.Shell.Views
         private sealed class Root { internal List<Frame> Children { get; } = []; }
         private readonly Root _root = new();
         internal IReadOnlyList<Frame> Frames => _root.Children;
+        private sealed record Options(Momoka.Infrastructure.AppPaths Paths);
+        private readonly Options _options = new(new(Path.Combine(AppContext.BaseDirectory, "fixtures", Guid.NewGuid().ToString("N"))));
+        internal string Reports => _options.Paths.LogDirectory;
+        internal List<(int Width, int Height, int Frames)> Sizes { get; } = [];
+        private void ResizeInspect(int width, int height) => Sizes.Add((width, height, Frames.Count));
 
-        internal Task CheckAsync(Func<Frame, Task> check) => WithProbeFrameAsync(check);
+        internal Frame Start() => AddProbeFrame();
+        internal void Finish(Frame frame, string name, List<string> readings) => FinishDetailProbe(frame, name, readings);
+        internal Task CheckAsync(Func<Frame, Task> check, bool restore = false) => WithProbeFrameAsync(check, restore);
         internal Task<DetailPage> DetailAsync(Frame frame, IServiceProvider services, EmbyItem item) =>
             NavigateDetailAsync(frame, services, item);
 

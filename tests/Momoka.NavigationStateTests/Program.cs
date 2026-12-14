@@ -166,12 +166,33 @@ internal static class Program
                         Assert.Equal(0, page.Releases);
                     }
                     if (fail) throw error;
-                });
+                }, restore: fail);
                 try { check.GetAwaiter().GetResult(); Assert.False(fail); }
                 catch (InvalidOperationException ex) when (ReferenceEquals(ex, error)) { Assert.True(fail); }
                 Assert.Equal(2, pages.Count);
                 Assert.True(pages.All(p => p.Releases == 1));
                 Assert.Equal(0, probe.Frames.Count);
+                Assert.True(fail ? probe.Sizes.Single() == (1420, 980, 0) : probe.Sizes.Count == 0);
+            });
+            Test("详情探针写读数后释放当前页面并恢复外框/" + (fail ? "目录缺失" : "正常"), () =>
+            {
+                var probe = new ShellNavigationProbe();
+                var frame = probe.Start();
+                frame.Navigate(typeof(DetailPage), new object());
+                var page = (DetailPage)frame.Content!;
+                const string name = "detail.txt";
+                var path = Path.Combine(probe.Reports, name);
+                List<string> rows = ["宽窗", "窄窗"];
+                if (!fail) Directory.CreateDirectory(probe.Reports);
+                page.Releasing = () =>
+                {
+                    Assert.True(probe.Frames.Single() == frame && probe.Sizes.Count == 0);
+                    if (!fail) Assert.True(File.ReadAllLines(path).SequenceEqual(rows));
+                };
+                if (fail) Assert.Throws<DirectoryNotFoundException>(() => probe.Finish(frame, name, rows));
+                else probe.Finish(frame, name, rows);
+                Assert.Equal(1, page.Releases);
+                Assert.True(probe.Sizes.Single() == (1420, 980, 0));
             });
         }
     }

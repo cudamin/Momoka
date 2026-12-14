@@ -35,8 +35,7 @@ internal sealed partial class ShellNavigationProbe
             Show("fn-jojo", "JOJO的奇妙冒险", "2012-10-05", metadata: (6, 202), local: (2, 3)),
             Show("fn-watched", "已看完的剧", "2019-04-01", metadata: (1, 8), local: (1, 8), watched: true));
 
-        var frame = AddProbeFrame();
-        try
+        await WithProbeFrameAsync(async frame =>
         {
             var page = NavigateLibrary(frame, fixture.LibraryRoot("电视节目", "fn-tv", "tvshows"));
             await UntilAsync(() => page.ViewModel.IsReady && !page.ViewModel.Busy);
@@ -78,11 +77,6 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"library-fnnas-episode-count-{width}.png");
             }
             Require(fixture.Actions.Plays == 0, "集数角标检查意外请求播放");
-        }
-        finally
-        {
-            RemoveProbeFrame(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
     }
 }

@@ -417,11 +417,25 @@ internal sealed partial class ShellNavigationProbe
         _root.Children.Remove(frame);
     }
 
-    private async Task WithProbeFrameAsync(Func<Frame, Task> check)
+    private async Task WithProbeFrameAsync(Func<Frame, Task> check, bool restoreWindow = false)
     {
         var frame = AddProbeFrame();
         try { await check(frame); }
-        finally { RemoveProbeFrame(frame); }
+        finally
+        {
+            RemoveProbeFrame(frame);
+            if (restoreWindow) ResizeInspect(1420, 980);
+        }
+    }
+
+    private void FinishDetailProbe(Frame frame, string report, List<string> readings)
+    {
+        try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, report), readings); }
+        finally
+        {
+            RemoveProbeFrame(frame);
+            ResizeInspect(1420, 980);
+        }
     }
 
     private static async Task<DetailPage> NavigateDetailAsync(Frame frame, IServiceProvider services, EmbyItem item)

@@ -318,9 +318,8 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/Items/movie-picker", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
@@ -418,12 +417,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-open.txt"), readings); }
-            finally
-            {
-                RemoveProbeFrame(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, "detail-picker-open.txt", readings);
         }
     }
 
@@ -467,9 +461,8 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/Episodes", StringComparison.Ordinal)) return Task.FromResult(Json(new { Items = new[] { episode } }));
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode));
@@ -553,12 +546,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-layout.txt"), readings); }
-            finally
-            {
-                RemoveProbeFrame(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, "detail-picker-layout.txt", readings);
         }
     }
 
@@ -620,9 +608,8 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/Items/movie-rhythm", StringComparison.Ordinal)) return Task.FromResult(Json(movie));
             return Task.FromResult(FakeTransport.Standard(request));
         };
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, movie));
@@ -734,12 +721,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-picker-rhythm.txt"), readings); }
-            finally
-            {
-                RemoveProbeFrame(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, "detail-picker-rhythm.txt", readings);
         }
     }
 

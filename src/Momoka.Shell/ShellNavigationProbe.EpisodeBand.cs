@@ -115,9 +115,8 @@ internal sealed partial class ShellNavigationProbe
         // 这一条钉的是沉浸档的集页布局（260×375 封面、剧情说明提拉）；商店档的集页由详情卡片与
         // 响应式检查覆盖，这里显式切回沉浸档，避免用旧布局的期望去量商店版式。
         fixture.Settings.Ui.EnableImmersive = true;
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, episode));
@@ -454,12 +453,7 @@ internal sealed partial class ShellNavigationProbe
         finally
         {
             if (_window?.IsMaximized == true) _window.ToggleMaximize();
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, "detail-episode-band.txt"), readings); }
-            finally
-            {
-                RemoveProbeFrame(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, "detail-episode-band.txt", readings);
         }
     }
 }

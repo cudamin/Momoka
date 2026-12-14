@@ -37,9 +37,8 @@ internal sealed partial class ShellNavigationProbe
             if (path.EndsWith("/Episodes", StringComparison.Ordinal)) return Json(new { Items = new[] { episode } });
             return FakeTransport.Standard(request);
         };
-        var frame = new Frame();
         var readings = new List<string>();
-        _root.Children.Add(frame);
+        var frame = AddProbeFrame();
         try
         {
             frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item));
@@ -154,12 +153,7 @@ internal sealed partial class ShellNavigationProbe
         }
         finally
         {
-            try { File.WriteAllLines(Path.Combine(_options.Paths.LogDirectory, $"detail-no-art-{type}.txt"), readings); }
-            finally
-            {
-                RemoveProbeFrame(frame);
-                ResizeInspect(1420, 980);
-            }
+            FinishDetailProbe(frame, $"detail-no-art-{type}.txt", readings);
         }
     }
 }

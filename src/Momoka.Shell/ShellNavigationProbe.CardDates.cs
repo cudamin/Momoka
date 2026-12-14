@@ -27,8 +27,7 @@ internal sealed partial class ShellNavigationProbe
                 : Query(request, "ParentId") == "series-library"
                     ? Json(new { Items = rows, TotalRecordCount = rows.Length })
                     : FakeTransport.Standard(request));
-        var frame = AddProbeFrame();
-        try
+        await WithProbeFrameAsync(async frame =>
         {
             ResizeProbeClient(1280, 900);
             var page = NavigateLibrary(frame, fixture.LibraryRoot("电视剧", "series-library", "tvshows"));
@@ -54,11 +53,6 @@ internal sealed partial class ShellNavigationProbe
                 await SaveProbeScreenAsync($"series-card-dates-{width}.png");
             }
             Require(fixture.Actions.Plays == 0, "日期检查意外请求播放");
-        }
-        finally
-        {
-            RemoveProbeFrame(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
     }
 }

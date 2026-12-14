@@ -58,11 +58,9 @@ internal sealed partial class ShellNavigationProbe
             : Query(request, "SearchTerm") is not null
                 ? Json(new { Items = results, TotalRecordCount = results.Length })
                 : FakeTransport.Standard(request));
-        var frame = AddProbeFrame();
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             foreach (var width in new[] { 1040, 360 })
             {
                 await LayoutAtClientSizeAsync(page, width, 800);
@@ -247,8 +245,7 @@ internal sealed partial class ShellNavigationProbe
             }
             page.Release();
             fixture.Settings.MoviePilot.Enabled = false;
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            page = (LibraryPage)frame.Content;
+            page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             Require(Get<Segmented>(page, "SourceTabs").Visibility == Visibility.Visible, "未启用 MoviePilot 时固定来源栏消失");
             page.Release();
@@ -260,12 +257,7 @@ internal sealed partial class ShellNavigationProbe
             Require(Get<TextBlock>(page, "LibraryTitle").Visibility == Visibility.Visible
                 && Get<TextBlock>(page, "LibraryTitle").Text == page.ViewModel.Heading,
                 "普通媒体库标题没有恢复");
-        }
-        finally
-        {
-            RemoveProbeFrame(frame);
-            ResizeInspect(1420, 980);
-        }
+        }, restoreWindow: true);
 
         async Task RequireSearchGroupsAsync(LibraryPage page)
         {
@@ -403,11 +395,9 @@ internal sealed partial class ShellNavigationProbe
                 TotalRecordCount = 2
             }))
             : Task.FromResult(FakeTransport.Standard(request));
-        var frame = AddProbeFrame();
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             var old = page.SearchTypingAsync("旧词");
             var newest = page.SearchTypingAsync("新词");
@@ -529,11 +519,7 @@ internal sealed partial class ShellNavigationProbe
             page.Release();
             await pending;
             Require(!fixture.Transport.Requests.Any(path => path.Contains(Uri.EscapeDataString("离页词"), StringComparison.Ordinal)), "离页后仍发出防抖搜索");
-        }
-        finally
-        {
-            RemoveProbeFrame(frame);
-        }
+        });
     }
 
     private async Task PersistentSearchHeaderAsync(LibraryPage page)

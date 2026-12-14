@@ -32,11 +32,9 @@ internal sealed partial class ShellNavigationProbe
         fixture.Settings.MoviePilot.Enabled = true;
         fixture.Settings.MoviePilot.LastConnected = DateTimeOffset.Now;
         var service = (MoviePilotService)fixture.Services.GetService(typeof(MoviePilotService))!;
-        var frame = AddProbeFrame();
-        try
+        await WithProbeFrameAsync(async frame =>
         {
-            frame.Navigate(typeof(LibraryPage), LibraryRequest.Search(fixture.Services));
-            var page = (LibraryPage)frame.Content;
+            var page = NavigateLibrary(frame, LibraryRequest.Search(fixture.Services));
             await LayoutAsync(page);
             var tabs = Get<Segmented>(page, "SourceTabs");
             Require(tabs.Visibility == Visibility.Visible && tabs.Items.Count == 5,
@@ -82,11 +80,7 @@ internal sealed partial class ShellNavigationProbe
             await LayoutAsync(page);
             Require(tabs.Visibility == Visibility.Visible && unavailable.Visibility == Visibility.Visible,
                 "重新开启但未验证时丢失固定入口或复用了旧连接");
-        }
-        finally
-        {
-            RemoveProbeFrame(frame);
-        }
+        });
     }
 
     private async Task MoviePilotMenusAsync()
