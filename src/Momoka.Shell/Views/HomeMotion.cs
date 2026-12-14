@@ -175,7 +175,7 @@ internal static class HomeMotion
     /// 进场用的位移 Transform：没有 RenderTransform 就装一支 TranslateTransform，已有 TranslateTransform
     /// 就接着用，别的 Transform（页面自己摆的缩放之类）不抢 —— 那一档只淡入、不上浮。
     /// </summary>
-    private static TranslateTransform? DriftFor(FrameworkElement element)
+    internal static TranslateTransform? DriftFor(FrameworkElement element)
     {
         if (element.RenderTransform is TranslateTransform existing) return existing;
         if (element.RenderTransform is not null) return null;

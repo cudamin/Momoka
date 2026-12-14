@@ -1,9 +1,7 @@
 using System.Runtime.CompilerServices;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -19,7 +17,6 @@ internal static class GlyphPulse
     /// <summary>单程时长；往返共 180ms，短到不挡下一次点击。</summary>
     internal const int HalfMilliseconds = 90;
     internal const double Peak = 1.14;
-    private static readonly UISettings SystemSettings = new();
     private static readonly ConditionalWeakTable<FrameworkElement, PulseMotion> Active = new();
 
     internal static bool Play(FrameworkElement? target)
@@ -86,6 +83,7 @@ internal static class GlyphPulse
         private readonly FrameworkElement _target;
         private readonly ScaleTransform _scale;
         private readonly Storyboard _board;
+        private readonly MotionPreferenceWatch _preferences;
         private readonly EventHandler<object> _completed;
         private bool _stopped;
 
@@ -94,6 +92,7 @@ internal static class GlyphPulse
             _target = target;
             _scale = scale;
             _board = board;
+            _preferences = new MotionPreferenceWatch(target, ApplyPreference);
             _completed = (_, _) => Finish();
         }
 
@@ -101,10 +100,14 @@ internal static class GlyphPulse
         {
             _board.Completed += _completed;
             _target.Unloaded += OnUnloaded;
-            HomeMotion.PreferenceChanged += ApplyPreference;
+            _preferences.Start();
+            if (!_preferences.AnimationsEnabled)
+            {
+                Finish();
+                return false;
+            }
             try
             {
-                SystemSettings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
                 _board.Begin();
                 return true;
             }
@@ -128,12 +131,7 @@ internal static class GlyphPulse
             _stopped = true;
             _board.Completed -= _completed;
             _target.Unloaded -= OnUnloaded;
-            HomeMotion.PreferenceChanged -= ApplyPreference;
-            try { SystemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-            catch (Exception)
-            {
-                // 原生退订失败不保证目标已释放；_stopped 仍让遗留回调无权操作下一次脉冲。
-            }
+            _preferences.Stop();
             _board.Stop();
             _scale.ScaleX = 1;
             _scale.ScaleY = 1;
@@ -144,12 +142,6 @@ internal static class GlyphPulse
         private void ApplyPreference()
         {
             if (!HomeMotion.AnimationsEnabled) Finish();
-        }
-
-        private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-        {
-            if (_target.DispatcherQueue.HasThreadAccess) ApplyPreference();
-            else _target.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyPreference);
         }
     }
 }

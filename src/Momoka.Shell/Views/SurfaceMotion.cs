@@ -1,8 +1,6 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
-using Windows.UI.ViewManagement;
 
 namespace Momoka.Shell.Views;
 
@@ -29,7 +27,7 @@ internal sealed class SurfaceMotion
     internal const double EnterOffset = 12;
     internal const double ExitOffset = 8;
 
-    private static readonly UISettings SystemSettings = new();
+    private readonly MotionPreferenceWatch _preferences;
     private readonly FrameworkElement _element;
     private readonly bool _horizontal;
     private Storyboard? _board;
@@ -39,12 +37,12 @@ internal sealed class SurfaceMotion
     private double _finalOffset;
     private int _generation;
     private bool _shown;
-    private bool _watchingPreferences;
 
     internal SurfaceMotion(FrameworkElement element, bool horizontal = false)
     {
         _element = element;
         _horizontal = horizontal;
+        _preferences = new MotionPreferenceWatch(element, ApplyPreference);
         element.Unloaded += OnUnloaded;
     }
 
@@ -71,7 +69,7 @@ internal sealed class SurfaceMotion
             return;
         }
 
-        var drift = DriftFor(_element);
+        var drift = HomeMotion.DriftFor(_element);
         var opacity = _element.Opacity;
         if (opacity >= 1 && OffsetOf(drift) == 0)
         {
@@ -102,7 +100,7 @@ internal sealed class SurfaceMotion
         }
 
         _shown = false;
-        var drift = DriftFor(_element);
+        var drift = HomeMotion.DriftFor(_element);
         Play(_element.Opacity, 0, drift, OffsetOf(drift), offset, milliseconds, EasingMode.EaseIn, landed);
     }
 
@@ -141,9 +139,14 @@ internal sealed class SurfaceMotion
             if (generation == _generation && ReferenceEquals(_board, board)) Finish();
         };
         board.Completed += _completed;
+        _preferences.Start();
+        if (!_preferences.AnimationsEnabled)
+        {
+            Finish();
+            return;
+        }
         try
         {
-            WatchPreferences();
             board.Begin();
         }
         catch (Exception)
@@ -172,7 +175,7 @@ internal sealed class SurfaceMotion
         _completed = null;
         _landed = null;
         _generation++;
-        StopWatchingPreferences();
+        _preferences.Stop();
         if (board is null) return;
 
         // 先把动画值抄回本地值，Stop 之后不跳回起点（打断时新动画从这里接上）。
@@ -194,54 +197,9 @@ internal sealed class SurfaceMotion
         else drift.Y = offset;
     }
 
-    private void WatchPreferences()
-    {
-        if (_watchingPreferences) return;
-        _watchingPreferences = true;
-        HomeMotion.PreferenceChanged += ApplyPreference;
-        SystemSettings.AnimationsEnabledChanged += OnSystemPreferenceChanged;
-    }
-
-    private void StopWatchingPreferences()
-    {
-        if (!_watchingPreferences) return;
-        _watchingPreferences = false;
-        HomeMotion.PreferenceChanged -= ApplyPreference;
-        try { SystemSettings.AnimationsEnabledChanged -= OnSystemPreferenceChanged; }
-        catch (Exception)
-        {
-            // 平台拒绝退订不应中断本地时钟和终值清理；已排队回调由代次与空 _board 拒绝。
-        }
-    }
-
     private void ApplyPreference()
     {
         if (_board is not null && !HomeMotion.AnimationsEnabled) Finish();
-    }
-
-    private void OnSystemPreferenceChanged(UISettings sender, UISettingsAnimationsEnabledChangedEventArgs args)
-    {
-        var generation = _generation;
-        void ApplyCurrentPreference()
-        {
-            if (generation == _generation) ApplyPreference();
-        }
-        if (_element.DispatcherQueue.HasThreadAccess) ApplyCurrentPreference();
-        else _element.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, ApplyCurrentPreference);
-    }
-
-    /// <summary>
-    /// 位移用的 Transform：没有 RenderTransform 就装一支 TranslateTransform，已有 TranslateTransform
-    /// 就接着用，别的 Transform（卡片自己摆的缩放之类）不抢 —— 那一档只淡入、不上浮。
-    /// </summary>
-    private static TranslateTransform? DriftFor(FrameworkElement element)
-    {
-        if (element.RenderTransform is TranslateTransform existing) return existing;
-        if (element.RenderTransform is not null) return null;
-
-        var drift = new TranslateTransform();
-        element.RenderTransform = drift;
-        return drift;
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
