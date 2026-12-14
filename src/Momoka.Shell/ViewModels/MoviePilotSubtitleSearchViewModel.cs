@@ -105,6 +105,15 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
     public override Task ReloadAsync() => _media is { } media
         ? LoadSubtitlesCoreAsync(media, _episode) : SearchAsync(_lastKeyword);
 
+    private void AnnounceMediaList(bool selectionChanged)
+    {
+        if (selectionChanged) OnPropertyChanged(nameof(Heading));
+        OnPropertyChanged(nameof(MediaListVisibility));
+        if (selectionChanged) OnPropertyChanged(nameof(SubtitlesVisibility));
+        OnPropertyChanged(nameof(BackVisibility));
+        OnPropertyChanged(nameof(CountText));
+    }
+
     /// <summary>按片名找片：只铺影片卡，不发字幕请求；点一张卡才读那部片的字幕。</summary>
     internal async Task SearchAsync(string keyword, (string Type, int? Season, int? Episode)? match = null)
     {
@@ -125,11 +134,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         if (!IsCurrent(token)) return;
         MediaResults.Clear();
         ShowEmptyNotice = false;
-        OnPropertyChanged(nameof(Heading));
-        OnPropertyChanged(nameof(MediaListVisibility));
-        OnPropertyChanged(nameof(SubtitlesVisibility));
-        OnPropertyChanged(nameof(BackVisibility));
-        OnPropertyChanged(nameof(CountText));
+        AnnounceMediaList(selectionChanged: true);
         if (text.Length == 0)
         {
             EmptyNotice = IdlePrompt;
@@ -150,9 +155,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
             }
             EmptyNotice = UiText.Format("MoviePilot 上没搜到「{0}」的可搜字幕影片，换个片名或稍后再试", text);
             ShowEmptyNotice = MediaResults.Count == 0;
-            OnPropertyChanged(nameof(MediaListVisibility));
-            OnPropertyChanged(nameof(BackVisibility));
-            OnPropertyChanged(nameof(CountText));
+            AnnounceMediaList(selectionChanged: false);
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -162,9 +165,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
             Report(UiText.Translate("查找影片失败"), error);
             MediaResults.Clear();
             ShowEmptyNotice = false;
-            OnPropertyChanged(nameof(MediaListVisibility));
-            OnPropertyChanged(nameof(BackVisibility));
-            OnPropertyChanged(nameof(CountText));
+            AnnounceMediaList(selectionChanged: false);
         }
         finally { EndLoad(token); }
     }
@@ -178,11 +179,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         _media = media;
         _episode = episode;
         // 片单留着：「重新选择影片」要能回到刚才那一批，不在这一步清掉。
-        OnPropertyChanged(nameof(Heading));
-        OnPropertyChanged(nameof(MediaListVisibility));
-        OnPropertyChanged(nameof(SubtitlesVisibility));
-        OnPropertyChanged(nameof(BackVisibility));
-        OnPropertyChanged(nameof(CountText));
+        AnnounceMediaList(selectionChanged: true);
         return LoadSubtitlesCoreAsync(media, episode);
     }
 
@@ -259,11 +256,7 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         base.Cancel();
         EmptyNotice = IdlePrompt;
         ShowEmptyNotice = MediaResults.Count == 0;
-        OnPropertyChanged(nameof(Heading));
-        OnPropertyChanged(nameof(MediaListVisibility));
-        OnPropertyChanged(nameof(SubtitlesVisibility));
-        OnPropertyChanged(nameof(BackVisibility));
-        OnPropertyChanged(nameof(CountText));
+        AnnounceMediaList(selectionChanged: true);
     }
 
     /// <summary>键入新词：收起上一批，不发请求（同搜索页其它非媒体库来源的规矩）。</summary>
@@ -272,18 +265,19 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         base.Cancel();
         _detailSearch = null;
         _libraryMatch = null;
+        ResetResults();
+        EmptyNotice = IdlePrompt;
+        ShowEmptyNotice = true;
+        AnnounceMediaList(selectionChanged: true);
+    }
+
+    private void ResetResults()
+    {
         _lastKeyword = "";
         _media = null;
         _episode = null;
         MediaResults.Clear();
         Subtitles.Clear();
-        EmptyNotice = IdlePrompt;
-        ShowEmptyNotice = true;
-        OnPropertyChanged(nameof(Heading));
-        OnPropertyChanged(nameof(MediaListVisibility));
-        OnPropertyChanged(nameof(SubtitlesVisibility));
-        OnPropertyChanged(nameof(BackVisibility));
-        OnPropertyChanged(nameof(CountText));
     }
 
     private async Task DownloadSubtitleAsync(MoviePilotSubtitleRow row)
@@ -324,20 +318,12 @@ public sealed partial class MoviePilotSubtitleSearchViewModel : PageViewModel
         _detailSearch = null;
         _libraryMatch = null;
         Cancel();
-        _lastKeyword = "";
-        _media = null;
-        _episode = null;
-        MediaResults.Clear();
-        Subtitles.Clear();
+        ResetResults();
         ClearNotice();
         EmptyNotice = IdlePrompt;
         ShowEmptyNotice = true;
         IsReady = true;
-        OnPropertyChanged(nameof(Heading));
-        OnPropertyChanged(nameof(MediaListVisibility));
-        OnPropertyChanged(nameof(SubtitlesVisibility));
-        OnPropertyChanged(nameof(BackVisibility));
-        OnPropertyChanged(nameof(CountText));
+        AnnounceMediaList(selectionChanged: true);
     }
 
     public override void Dispose()
