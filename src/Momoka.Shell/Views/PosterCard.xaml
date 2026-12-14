@@ -244,6 +244,15 @@
                     Orientation="Horizontal"
                     Spacing="4"
                     IsHitTestVisible="False">
+                    <!-- 单集导航已有整页淡入或封面关联。标记随目标卡一起呈现，不在翻动、回收时另起动画。 -->
+                    <Border x:Name="CurrentEpisodeBadge" x:Load="{x:Bind Card.IsCurrentEpisode, Mode=OneWay}"
+                        IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw"
+                        Background="{ThemeResource EgAccentBrush}" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}"
+                        Padding="7,1" VerticalAlignment="Top" MinHeight="{StaticResource EgCornerBadgeSize}">
+                        <TextBlock Text="{x:Bind views:PosterCard.EpisodeStatus(Card.IsCurrentEpisode), Mode=OneWay}"
+                            Style="{StaticResource EgDataStrongStyle}" Foreground="{ThemeResource EgTextOnAccentBrush}"
+                            VerticalAlignment="Center" />
+                    </Border>
                     <Border
                         Width="{StaticResource EgCornerBadgeSize}"
                         Height="{StaticResource EgCornerBadgeSize}"

@@ -105,6 +105,7 @@ internal sealed partial class ShellNavigationProbe
             await CaseAsync("微动效：播放与静音切换", TransportMotionAsync, 45, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：音乐封面往返、切歌与收藏", MusicMotionAsync, 90, ShellProbeSections.MicroMotion);
             await CaseAsync("微动效：资源加入下载反馈", TaskMotionAsync, 60, ShellProbeSections.MicroMotion);
+            await CaseAsync("微动效：单集详情标记、快速返回与跨季横滚", EpisodeHandoffAsync, 60, ShellProbeSections.MicroMotion);
             // 定向分页检查复用正式用例，不进入商店预告等需要移动系统指针的流程。
             var paging = _options.ProbeSections?.Contains(ShellProbeSections.LibraryPaging) == true
                 ? ShellProbeSections.LibraryPaging : ShellProbeSections.Library;

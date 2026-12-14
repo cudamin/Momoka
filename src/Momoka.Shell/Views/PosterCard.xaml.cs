@@ -13,6 +13,7 @@ using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Interop;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Media;
 using Windows.Foundation;
 
@@ -1408,6 +1409,8 @@ public sealed partial class PosterCard : UserControl
     }
 
     private void OnPlayClicked(object sender, RoutedEventArgs e) => Raise(sender, CardAction.Play);
+
+    public static string EpisodeStatus(bool current) => current ? UiText.Translate("正在查看") : string.Empty;
 
     private void OnWatchedClicked(object sender, RoutedEventArgs e)
     {
