@@ -49,13 +49,8 @@
             </ListView.ItemContainerStyle>
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="vm:MoviePilotResourceRow">
-                    <Grid ColumnSpacing="10" Padding="6,9"
+                    <Grid ColumnSpacing="10" Padding="6,9" ColumnDefinitions="Auto,*,Auto"
                         AutomationProperties.Name="{x:Bind CardAutomationName}" AutomationProperties.HelpText="{x:Bind SourceHint, Mode=OneWay}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
                         <local:MoviePilotSiteIcon Row="{x:Bind}" Width="26" Height="26" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                             <!-- 站名吃掉剩余宽度，季集与优惠按内容收边；窄窗先裁站名，不把右侧体积挤出去。 -->

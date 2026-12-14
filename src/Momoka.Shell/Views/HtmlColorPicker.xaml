@@ -45,12 +45,7 @@
 
     <StackPanel Spacing="12">
         <Grid x:Name="AppearancePresets" Visibility="Collapsed" ColumnSpacing="8" RowSpacing="8" />
-    <Grid RowSpacing="12" ColumnSpacing="12">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
+    <Grid RowSpacing="12" ColumnSpacing="12" ColumnDefinitions="Auto,Auto,Auto">
 
         <StackPanel Spacing="8">
             <!-- 饱和度 × 明度 的那块方。PointerCapture 在代码后置里接，Canvas 只是为了圆圈好摆。 -->
@@ -121,18 +116,8 @@
         </Canvas>
 
         <StackPanel Grid.Column="2" Spacing="8">
-            <Grid ColumnSpacing="8" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="72" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+            <Grid ColumnSpacing="8" RowSpacing="8"
+                ColumnDefinitions="Auto,72,Auto,72" RowDefinitions="Auto,Auto,Auto">
 
                 <TextBlock x:Uid="HtmlColorPicker_RLabel" VerticalAlignment="Center" />
                 <NumberBox

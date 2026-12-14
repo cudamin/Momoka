@@ -70,22 +70,9 @@
             </Style>
         </ResourceDictionary>
     </Page.Resources>
-    <Grid x:Name="CalendarLayout" Padding="24,16,24,12" RowSpacing="8">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <Grid x:Name="CalendarToolbar" ColumnSpacing="8" RowSpacing="4" SizeChanged="OnToolbarSizeChanged">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+    <Grid x:Name="CalendarLayout" Padding="24,16,24,12" RowSpacing="8" RowDefinitions="Auto,Auto,Auto,*">
+        <Grid x:Name="CalendarToolbar" ColumnSpacing="8" RowSpacing="4" SizeChanged="OnToolbarSizeChanged"
+            RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
             <TextBlock x:Name="MonthTitle" Style="{StaticResource EgSubpageTitleStyle}" VerticalAlignment="Center"
                 TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
             <StackPanel x:Name="MonthActions" Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">

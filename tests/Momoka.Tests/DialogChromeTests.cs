@@ -35,6 +35,66 @@ internal static class DialogChromeTests
 
     public static void Register()
     {
+        Test("媒体资料窗保留等分输入框、操作列和列表的伸缩空间", () =>
+        {
+            Row(Control("CoverDialog", "ArtworkScroll"), 2, "Auto,Auto,*");
+            Row(Control("EmbyMetadataDialog", "EditorScroll"), 1, "Auto,*");
+            foreach (var field in new[] { "SortNameBox", "PremiereDateBox", "IndexBox" })
+                Column(Control("MetadataDialog", field), 1, "*,*");
+            Column(Control("MetadataDialog", "CriticRatingBox"), 2, "*,*,*");
+            Column(Control("MetadataListEditor", "LockToggle"), 2, "*,Auto,Auto");
+            Column(Control("MetadataListEditor", "RemoveEntry"), 2, "*,Auto,Auto,Auto");
+            Column(Control("RefreshMetadataDialog", "ImagesSwitch"), 1, "*,Auto");
+            Column(Control("RefreshMetadataDialog", "ThumbnailsSwitch"), 1, "*,Auto");
+            Row(Control("MissingEpisodesDialog", "List"), 1, "Auto,*");
+            Column(Control("MissingEpisodesDialog", "Summary"), 0, "*,Auto");
+            Column(Control("MissingEpisodesDialog", "SearchMissingSources").Parent!, 1, "Auto,*");
+            Row(Control("ScrobblingRecordsView", "ScrobblingRecordsList"), 1, "Auto,*");
+        });
+
+        Test("字幕、弹幕和输入面板保留按钮、滑杆和颜色数值格", () =>
+        {
+            foreach (var button in new[] { "HeaderCloseButton", "RefreshTracksButton", "DeleteSubtitleButton",
+                "ForcedOnly", "DownloadSubtitleButton" })
+                Column(Control("SubtitleDialog", button), 1, "*,Auto");
+            Column(Control("SubtitleDialog", "Status"), 1, "Auto,*");
+            Row(Control("DanmakuPanel", "PanelScroll"), 1, "Auto,*,Auto");
+            Column(Control("DanmakuPanel", "SettingsButton"), 2, "*,Auto,Auto");
+            Column(Control("DanmakuPanel", "SourceModeBox"), 1, "Auto,*");
+            Row(Control("DanmakuPanel", "TmdbIdBox"), 0, "Auto,Auto");
+            var density = Control("DanmakuPanel", "DensitySlider");
+            Column(density, 1, "Auto,*,Auto");
+            Row(density, 4, "Auto,Auto,Auto,Auto,Auto");
+            Column(Control("ShortcutCaptureBox", "ClearButton"), 1, "*,Auto");
+            Column(Control("HtmlColorPicker", "HueBar"), 1, "Auto,Auto,Auto");
+            var value = Control("HtmlColorPicker", "ValueBox");
+            Column(value, 3, "Auto,72,Auto,72");
+            Row(value, 2, "Auto,Auto,Auto");
+        });
+
+        Test("MoviePilot 日历与搜索面板保留工具栏、海报角标和结果区位置", () =>
+        {
+            Row(Control("MoviePilotCalendarEventCard", "PosterFrame"), 0, "Auto,Auto");
+            Row(Control("MoviePilotCalendarPage", "CalendarScroll"), 3, "Auto,Auto,Auto,*");
+            var actions = Control("MoviePilotCalendarPage", "MonthActions");
+            Row(actions, 0, "Auto,Auto");
+            Column(actions, 1, "*,Auto");
+            Row(Control("MoviePilotMediaManagementDialog", "RecordList"), 2, "Auto,Auto,*");
+            Row(Control("MoviePilotSeriesReorganizeDialog", "SeriesResources").Parent!, 2, "Auto,Auto,*,Auto");
+            Row(Control("MoviePilotResourceBrowser", "ResourceList").Parent!, 2, "Auto,Auto,*");
+            Row(Control("MoviePilotVersionsView", "Browser").Parent!, 2, "Auto,Auto,*");
+            Row(Control("MoviePilotResourcePanel", "ResourceList").Parent!, 3, "Auto,Auto,Auto,*");
+            Row(Control("MoviePilotSubtitlePanel", "SubtitleMediaResults").Parent!, 3, "Auto,Auto,Auto,*");
+            Column(Control("MoviePilotMoreSourcesDialog", "OpenSourcePage").Parent!, 2, "Auto,*,Auto");
+            Column(Control("MoviePilotResourceFilterDialog", "ClearGroup"), 3, "Auto,*,Auto,Auto");
+            Row(Control("MoviePilotSearchDialog", "SearchDialogContent"), 1, "Auto,*,Auto");
+            Row(Control("MoviePilotSearchPanel", "Results"), 3, "Auto,Auto,Auto,*");
+            Column(Control("MoviePilotSearchPanel", "ReviewMovieSubscription"), 2, "Auto,Auto,Auto,*");
+            var rating = Control("MoviePilotSearchPanel", "MediaPoster").Descendants()
+                .Single(e => e.Attribute("Text")?.Value == "{x:Bind RatingText}");
+            Column(rating.Parent!, 1, "*,Auto");
+        });
+
         Test("弹窗表面：共享原生模板、底栏面色、EgCard 圆角与紧凑行动键", () =>
         {
             var style = Styles().Single(element => element.Attribute(Xaml + "Key")?.Value == SurfaceStyle);
@@ -502,6 +562,26 @@ internal static class DialogChromeTests
             bases["B"] = ["A"];
             Assert.False(InheritsDialog("A", bases));
         });
+    }
+
+    private static XElement Control(string view, string name) =>
+        XElement.Load(Path.Combine(Root(), "src", "Momoka.Shell", "Views", view + ".xaml"))
+            .Descendants().Single(e => e.Attribute(Xaml + "Name")?.Value == name);
+
+    private static void Row(XElement child, int index, string heights) => Cell(child, "Row", "Height", index, heights);
+
+    private static void Column(XElement child, int index, string widths) => Cell(child, "Column", "Width", index, widths);
+
+    private static void Cell(XElement child, string axis, string size, int index, string expected)
+    {
+        var grid = child.Parent!;
+        var property = axis + "Definitions";
+        Assert.Equal("Grid", grid.Name.LocalName);
+        Assert.Equal(index, (int?)child.Attribute("Grid." + axis) ?? 0);
+        var actual = grid.Attribute(property)?.Value
+            ?? string.Join(",", grid.Element(grid.Name.Namespace + ("Grid." + property))!.Elements()
+                .Select(item => item.Attribute(size)!.Value));
+        Assert.Equal(expected, actual, child.Attribute(Xaml + "Name")?.Value ?? child.Name.LocalName);
     }
 
     private static bool CarriesSurface(XElement style, Dictionary<string, XElement> byKey)

@@ -12,11 +12,7 @@
             <x:Double x:Key="ContentDialogMinWidth">320</x:Double>
         </ResourceDictionary>
     </ContentDialog.Resources>
-    <Grid x:Name="DialogBody" MinWidth="280" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <Grid x:Name="DialogBody" MinWidth="280" RowSpacing="12" RowDefinitions="Auto,*">
         <StackPanel Spacing="8">
             <InfoBar x:Name="Problem" IsClosable="False" IsOpen="False" Severity="Error" />
             <ProgressBar x:Name="SavingProgress" IsIndeterminate="True" Visibility="Collapsed" />

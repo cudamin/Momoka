@@ -19,19 +19,9 @@
             </StackPanel>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid MaxHeight="540">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <Grid MaxHeight="540" RowDefinitions="Auto,*,Auto">
         <StackPanel Margin="{StaticResource EgScrollBarLane}" Spacing="4">
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="8" ColumnDefinitions="*,Auto,Auto">
                 <TextBlock x:Uid="DanmakuPanel_Localization1" Text="弹幕" Style="{StaticResource EgSectionTitleStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <ToggleSwitch x:Uid="DanmakuPanel_ShowToggle" x:Name="ShowToggle" Grid.Column="1" MinWidth="0" OffContent="关闭" OnContent="开启" Toggled="OnShowToggled" AutomationProperties.Name="显示弹幕" />
                 <Button x:Uid="DanmakuPanel_SettingsButton" x:Name="SettingsButton" Grid.Column="2" Style="{StaticResource EgIconButtonStyle}"
@@ -55,11 +45,7 @@
             <TextBlock x:Name="SessionMessage" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" Visibility="Collapsed" />
             <StackPanel x:Name="Matching" Spacing="12" Visibility="Collapsed">
                 <StackPanel x:Name="SourceModeSection" Spacing="4" Visibility="Collapsed">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <Grid ColumnSpacing="12" ColumnDefinitions="Auto,*">
                         <TextBlock x:Uid="DanmakuPanel_SourceModeLabel" Style="{StaticResource EgBodyStyle}" Text="弹幕来源" VerticalAlignment="Center" />
                         <ComboBox x:Uid="DanmakuPanel_SourceModeBox" x:Name="SourceModeBox" Grid.Column="1" HorizontalAlignment="Stretch"
                                   SelectionChanged="OnSourceModeChanged" AutomationProperties.Name="弹幕来源" />
@@ -83,11 +69,7 @@
                         <ComboBoxItem x:Uid="DanmakuPanel_MatchByTmdb" Content="TMDB ID 匹配" />
                     </ComboBox>
                     <TextBox x:Uid="DanmakuPanel_TitleBox" x:Name="TitleBox" Header="作品名称" CornerRadius="{StaticResource EgSearchCornerRadius}" PlaceholderText="输入作品名称" MaxLength="120" AutomationProperties.Name="弹弹play 作品名称" />
-                    <Grid x:Name="TmdbRow" RowSpacing="4" Visibility="Collapsed">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <Grid x:Name="TmdbRow" RowSpacing="4" Visibility="Collapsed" RowDefinitions="Auto,Auto">
                         <TextBox x:Uid="DanmakuPanel_TmdbIdBox" x:Name="TmdbIdBox" Header="TMDB ID" PlaceholderText="正整数编号" MaxLength="10" AutomationProperties.Name="弹弹play 搜索 TMDB ID" />
                         <TextBlock x:Uid="DanmakuPanel_TmdbHint" Grid.Row="1" Text="按当前条目的作品类型查询；电影不带集数。" Style="{StaticResource EgCaptionStyle}" TextWrapping="Wrap" />
                     </Grid>
@@ -125,19 +107,8 @@
             </StackPanel>
 
             <StackPanel x:Name="Appearance" Spacing="8">
-                <Grid ColumnSpacing="12" RowSpacing="4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <Grid ColumnSpacing="12" RowSpacing="4"
+                    ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                     <TextBlock x:Uid="DanmakuPanel_Opacity" Text="不透明度" Style="{StaticResource EgBodyStyle}" VerticalAlignment="Center" />
                     <Slider x:Uid="DanmakuPanel_OpacitySlider" x:Name="OpacitySlider" Grid.Column="1" Minimum="10" Maximum="100" StepFrequency="5" SnapsTo="StepValues" ValueChanged="OnStyleChanged" AutomationProperties.Name="弹幕不透明度" />
                     <TextBlock x:Name="OpacityLabel" Grid.Column="2" Style="{StaticResource EgDataStrongStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />

@@ -9,13 +9,7 @@
     xmlns:vm="using:Momoka.Shell.ViewModels">
     <Grid>
         <!-- 资源层打开时整块收起，包括搜索结果和空态，避免键盘落进被遮住的内容。 -->
-        <Grid x:Name="SearchContent">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+        <Grid x:Name="SearchContent" RowDefinitions="Auto,Auto,Auto,*">
             <ProgressBar Height="2" Margin="0,0,0,8" IsIndeterminate="True"
                 Visibility="{x:Bind ViewModel.BusyVisibility, Mode=OneWay}" />
             <InfoBar Grid.Row="1" Margin="0,0,0,8" IsClosable="True" IsOpen="{x:Bind ViewModel.NoticeOpen, Mode=TwoWay}"
@@ -64,11 +58,8 @@
                                         </LinearGradientBrush>
                                     </Grid.Background>
                                 </Grid>
-                                <Grid IsHitTestVisible="False" Margin="8" VerticalAlignment="Top">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                <Grid IsHitTestVisible="False" Margin="8" VerticalAlignment="Top"
+                                    ColumnDefinitions="*,Auto">
                                     <Border HorizontalAlignment="Left" Padding="7,3" CornerRadius="{StaticResource EgMediaOverlayBadgeCornerRadius}"
                                         Background="{ThemeResource EgAccentBrush}" Visibility="{x:Bind TypeVisibility}">
                                         <TextBlock Text="{x:Bind TypeLabel}" Style="{StaticResource EgCaptionStyle}"
@@ -93,13 +84,7 @@
                                                 Foreground="{ThemeResource EgOnScrimBrush}" />
                                         </StackPanel>
                                     </Border>
-                                    <Grid ColumnSpacing="4">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
+                                    <Grid ColumnSpacing="4" ColumnDefinitions="Auto,Auto,Auto,*">
                                         <Button x:Name="SearchResources" Width="30" Height="30" MinWidth="0" MinHeight="0"
                                             Command="{x:Bind SearchResourcesCommand}" Style="{StaticResource EgIconButtonStyle}"
                                             Foreground="{ThemeResource EgOnScrimBrush}" Visibility="{x:Bind ActionsVisibility}"

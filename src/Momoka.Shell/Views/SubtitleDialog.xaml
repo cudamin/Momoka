@@ -19,11 +19,7 @@
     </ContentDialog.Resources>
 
     <ContentDialog.Title>
-        <Grid x:Name="DialogTitleRow" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <Grid x:Name="DialogTitleRow" ColumnSpacing="12" ColumnDefinitions="*,Auto">
             <TextBlock x:Name="DialogTitleText" Style="{StaticResource EgDialogTitleStyle}"
                 TextWrapping="Wrap" VerticalAlignment="Center" />
             <!-- 尺寸统一至少 32x32 并复用圆角图标键形；字号取次标题档压在 20 号标题右边。 -->
@@ -72,11 +68,7 @@
                 <Border Style="{StaticResource EgRuleStyle}" />
             </StackPanel>
 
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="12" ColumnDefinitions="*,Auto">
                 <TextBlock x:Uid="SubtitleDialog_TextBlock2" Style="{StaticResource EgSubheadStyle}"
                     TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button x:Uid="SubtitleDialog_RefreshTracksButton" x:Name="RefreshTracksButton" Grid.Column="1" Content="刷新字幕列表" Click="OnRefreshTracks" />
@@ -88,11 +80,7 @@
             <ItemsControl x:Name="Tracks">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="views:SubtitleTrack">
-                        <Grid ColumnSpacing="12" Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid ColumnSpacing="12" Margin="0,0,0,4" ColumnDefinitions="*,Auto">
                             <TextBlock MaxLines="2" Style="{StaticResource EgBodyStyle}"
                                 Text="{x:Bind Label}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                                 VerticalAlignment="Center" />
@@ -127,11 +115,7 @@
                     HorizontalAlignment="Stretch" SelectionChanged="OnSearchConditionsChanged"
                     AutomationProperties.Name="字幕语言" />
 
-                <Grid x:Name="ForcedOnlyRow" ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <Grid x:Name="ForcedOnlyRow" ColumnSpacing="16" ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="4">
                         <TextBlock x:Uid="SubtitleDialog_ForcedOnlyLabel" Style="{StaticResource EgBodyStyle}" TextWrapping="Wrap" />
                         <TextBlock x:Uid="SubtitleDialog_ForcedOnlyHelp" Style="{StaticResource EgDataStyle}" TextWrapping="Wrap" />
@@ -145,11 +129,7 @@
                     HorizontalAlignment="Stretch" Margin="0,8,0,0" AutomationProperties.Name="搜索字幕" />
             </StackPanel>
 
-            <Grid ColumnSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <Grid ColumnSpacing="8" ColumnDefinitions="Auto,*">
                 <ProgressRing x:Name="Busy" Width="20" Height="20" IsActive="False" Visibility="Collapsed" />
                 <TextBlock x:Name="Status" Grid.Column="1" Style="{StaticResource EgDataStyle}"
                     TextWrapping="Wrap" Visibility="Collapsed" VerticalAlignment="Center" />
@@ -168,11 +148,7 @@
                 AutomationProperties.Name="字幕搜索结果">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="views:SubtitleCandidate">
-                        <Grid ColumnSpacing="12" Padding="0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <Grid ColumnSpacing="12" Padding="0,4" ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="4">
                                 <TextBlock MaxLines="2" Style="{StaticResource EgBodyStyle}" Text="{x:Bind Name}"
                                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />

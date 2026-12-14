@@ -15,11 +15,7 @@
     <!-- Adapted from MoviePilot-Frontend e6a30ad4, FullCalendarView.vue (MIT, jxxghp). -->
     <Border x:Name="CardSurface" Background="{ThemeResource EgSurfaceBrush}" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
         BorderThickness="1" CornerRadius="{StaticResource EgCornerBadgeCornerRadius}" Padding="6" MinWidth="0">
-        <Grid x:Name="CardLayout" ColumnSpacing="6" RowSpacing="4" MinWidth="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+        <Grid x:Name="CardLayout" ColumnSpacing="6" RowSpacing="4" MinWidth="0" RowDefinitions="Auto,Auto">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="PosterColumn" Width="56" />
                 <ColumnDefinition Width="*" />
