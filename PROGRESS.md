@@ -1,7 +1,9 @@
 ## 2026-12-14 媒体库十处原生轻动效（批次 269，临时树）
 
-- **提交与状态。** 工作树 `C:/Users/89400/Momoka/.agents/worktrees/dsh-75d61d42-995e`，分支 `dsh-75d61d42-995e`，基于 `da4b5e3f7014e39509dfee404b330dbde33603f8`；产品提交待回填。本地提交后保留临时分支，未合入 master、未推送、未发布。
-- **实证。** Shell Release/x64 构建 0 警告、0 错误；页面契约 503/503、动效 154/154、媒体库头部 23/23、搜索生命周期 59/59、定向主测试 207/207、架构 10/10；严格匿名主屏 `library-paging` 5/5。帧读数、逐项探针回执及截图见[批次 269](docs/待交付批次.md)。真实服务器／真实媒体数据、Windows 系统动画效果关闭、实际高对比度、其他 DPI 和播放器管线未验；筛选关闭后的条件标签截图异常，不作为视觉通过证据。
+- **提交与状态。** 工作树 `C:/Users/89400/Momoka/.agents/worktrees/dsh-75d61d42-995e`，分支 `dsh-75d61d42-995e`，基于 `da4b5e3f7014e39509dfee404b330dbde33603f8`；产品提交 `78781bf22cc84d13e918666d0061c76633dc53a8`。保留临时分支，未合入 master、未推送、未发布。
+- **构建与回归。** `dotnet build src/Momoka.Shell -c Release --no-restore` 生成 x64 Shell，0 警告、0 错误。各测试项目用 `dotnet build tests/Momoka.<项目> -c Release --no-restore` 编译，再用 `dotnet run --project tests/Momoka.<项目> -c Release --no-build --no-restore` 运行。PageContractTests 503/503、UiMotionTests 154/154、LibraryHeaderTests 23/23、SearchLifetimeTests 59/59。Momoka.Tests 加 `-- --group DevelopmentStructureTests AlphaPrefixTests LibraryBrowseTests LibraryDisplayTests LibraryFavoritesTests FnNasLibraryDisplayTests ToolbarIconTests KeyboardFocusNavigationTests AgreementsTests AcrylicControlsTests DialogChromeTests InputControlThemeTests NeutralFeedbackTests` 通过 207/207。`tools/run-regressions.ps1 -Suite Momoka.ArchitectureTests` 通过 10/10。日志在本树 `artifacts/library-motion/`。
+- **匿名实窗。** `tools/probe-gate.ps1 -Exe src/Momoka.Shell/bin/x64/Release/net10.0-windows10.0.19041.0/win-x64/Momoka.exe -Section library-paging -Strict -CopyScreenshots -ArchiveDirectory artifacts/probes/library-motion-3` 通过 5/5。前两轮分类高亮未读到变化、未启动的失败记录保留在 `artifacts/probes/library-motion-1/` 与 `artifacts/probes/library-motion-2/`。兼容 WinUI 默认单位矩阵后，暂停实际动画并定位到 15、70 ms，十处读数均有变化。快速反向、焦点、应用内关闭动画、退出多选与零媒体写入、零播放断言通过。其他范围见[批次 269](docs/待交付批次.md)。
+- **截图复核。** 筛选关闭后的透明渲染帧直接预览时标签呈白块。原图标签背景与文字的 Alpha 采样分别为 15/255 和 255/255。用 Pillow `Image.alpha_composite` 将原帧叠到[午夜主题](src/Momoka.Core/Theming/UiThemes.cs)窗口底色 `#0F1420`，在 `artifacts/library-motion/library-motion-results-midnight.png` 中可辨认「收藏」及移除图标。保留原图，合成图仅用于解释透明度，未独立核对该状态的实屏像素。
 
 ## 2026-12-14 日常维护与候选验收（批次 263–268）
 
