@@ -28,9 +28,17 @@ namespace Momoka.Shell.Views
             foreach (var card in RealizedCards) apply(card);
         }
     }
+    internal static class GlyphPulse
+    {
+        internal static void Stop(FrameworkElement target) => target.Opacity = 1;
+    }
     internal sealed partial class PosterCard : FrameworkElement
     {
         private readonly CaptionWatchBoundary _watch = new();
+        private int _cardVisit;
+        internal int CardVisit => _cardVisit;
+        internal FrameworkElement WatchedGlyphs { get; } = new();
+        internal FrameworkElement FavoriteGlyphs { get; } = new();
         internal void ChangeCard() => OnCardChanged(this, new DependencyPropertyChangedEventArgs());
         private void ApplyCaptionStyles() { }
         private void ClosePreview(bool immediately) { }

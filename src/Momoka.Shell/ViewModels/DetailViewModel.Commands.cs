@@ -70,11 +70,37 @@ public sealed partial class DetailViewModel : PageViewModel
         await _actions.PlayAsync(target, parent, choice, episodes).ConfigureAwait(true);
     }
 
+    // 只有本页按钮命令发出确认。菜单、初次加载和同条目副本都只会更新属性。
+    internal event Action<CardAction, bool>? StateConfirmed;
+
+    private Action CaptureStateFeedback(CardAction action, EmbyItem item)
+    {
+        var lifetime = _lifetime;
+        var identity = item.IdentityKey;
+        var account = _session?.Account;
+        var compact = IsCompact;
+        return () =>
+        {
+            if (Attached && lifetime == _lifetime && ReferenceEquals(item, _detail) && identity == item.IdentityKey
+                && ReferenceEquals(account, _session?.Account) && compact == IsCompact)
+                StateConfirmed?.Invoke(action, compact);
+        };
+    }
+
+    private void StateWriteFailed(Exception error, string failure)
+    {
+        if (error is EmbyUnreachableException)
+            _actions?.Notify(UiText.Translate("未能确认保存结果，请刷新后核对"), InfoBarSeverity.Warning);
+        else
+            _actions?.Notify($"{failure}：{Failure.Describe(error)}", InfoBarSeverity.Error);
+    }
+
     [RelayCommand(CanExecute = nameof(CanToggleWatched))]
     private async Task ToggleWatchedAsync()
     {
         if (!CanAct || _detail is not { } item) return;
         var played = item.IsWatched;
+        var feedback = CaptureStateFeedback(CardAction.Watched, item);
         var lifetime = _lifetime;
         var scope = _scope!;
         var card = _subjectStateCard!;
@@ -90,12 +116,14 @@ public sealed partial class DetailViewModel : PageViewModel
 
             if (!scope.IsAvailable) return;
             if (order.Apply(change, card.Item.UserData, response) is not { } confirmed) return;
+            var before = card.Watched;
             card.ApplyUserState(confirmed, watched: true);
+            if (before != card.Watched && card.Watched != played) feedback();
 
             // 标记为已看（played 为 false 的那一次）还要替服务器补报一趟播放停止，位置按用户令报 100%，好让
             // 服务器上那条通知立刻把 playback.stop 转发出去（用户令 2026-10-09，见 IShellActions.ReportMarkedWatched）。
             // 反过来「标记未观看」不是「看完了」，不报。
-            if (!played) _actions?.ReportMarkedWatched(item);
+            if (!played && card.Watched) _actions?.ReportMarkedWatched(item);
 
             // Re-read rather than flipped locally: marking a season watched moves every episode's tick
             // and the show's unplayed count with it, and only the server knows what it did.
@@ -106,8 +134,7 @@ public sealed partial class DetailViewModel : PageViewModel
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            if (Attached && lifetime == _lifetime)
-                _actions?.Notify($"更新观看状态失败：{Failure.Describe(error)}", InfoBarSeverity.Error);
+            if (Attached && lifetime == _lifetime) StateWriteFailed(error, "更新观看状态失败");
         }
         finally { order.Complete(change); }
     }
@@ -118,6 +145,7 @@ public sealed partial class DetailViewModel : PageViewModel
         // 旧命令可绕过 CanExecute；详情尚未换完时，也不能拿旧条目 ID 借新来源写入。
         if (!CanFavorite || _detail is not { } item) return;
         var favorite = item.UserData?.IsFavorite == true;
+        var feedback = CaptureStateFeedback(CardAction.Favorite, item);
         var lifetime = _lifetime;
         var scope = _scope!;
         var card = _subjectStateCard!;
@@ -136,16 +164,17 @@ public sealed partial class DetailViewModel : PageViewModel
             // answered. The item's own copy is updated too, so the next click reads the current value.
             if (!scope.IsAvailable) return;
             if (order.Apply(change, card.Item.UserData, response) is not { } confirmed) return;
+            var before = card.IsFavorite;
             card.ApplyUserState(confirmed, watched: false);
             _actions?.RefreshFavorites(item);
             if (!Attached || lifetime != _lifetime || !ReferenceEquals(item, _detail)) return;
             Favorite = confirmed.IsFavorite;
+            if (before != Favorite && Favorite != favorite) feedback();
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
         {
-            if (Attached && lifetime == _lifetime)
-                _actions?.Notify($"更新收藏失败：{Failure.Describe(error)}", InfoBarSeverity.Error);
+            if (Attached && lifetime == _lifetime) StateWriteFailed(error, "更新收藏失败");
         }
         finally { order.Complete(change); }
     }

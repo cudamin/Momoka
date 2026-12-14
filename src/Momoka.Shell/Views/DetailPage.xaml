@@ -1358,16 +1358,16 @@
                                         </Viewbox>
                                     </StackPanel>
 
-                                    <Button x:Uid="DetailPage_ButtonA1"
+                                    <Button
                                         x:Name="ColumnWatchedButton"
                                         AutomationProperties.AutomationId="ColumnWatchedButton"
-                                        AutomationProperties.Name="标记已看 / 未看"
-                                        ToolTipService.ToolTip="标记已看 / 未看"
-                                        Click="OnColumnWatchedPulse"
+                                        AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
+                                        ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleWatchedCommand}"
                                         Style="{StaticResource EgPillButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <Grid x:Name="ColumnWatchedGlyphs" Width="18" Height="18">
+                                                <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                                 <FontIcon
                                                     FontSize="15"
                                                     Glyph="&#xE73E;"
@@ -1399,15 +1399,16 @@
                                         </StackPanel>
                                     </Button>
 
-                                    <Button x:Uid="DetailPage_ButtonA2"
+                                    <Button
                                         x:Name="ColumnFavoriteButton"
-                                        AutomationProperties.Name="收藏"
+                                        AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                         AutomationProperties.AutomationId="ColumnFavoriteButton"
-                                        Click="OnColumnFavoritePulse"
+                                        ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                         Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
                                         Style="{StaticResource EgRoundButtonStyle}">
                                         <Grid x:Name="ColumnFavoriteGlyphs">
+                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                             <FontIcon
                                                 FontSize="15"
                                                 Glyph="&#xEB51;"
@@ -1793,13 +1794,15 @@
                                     </StackPanel>
                                 </ToggleButton>
 
-                                <Button x:Uid="DetailPage_ButtonA1"
+                                <Button
                                     AutomationProperties.AutomationId="CompactWatchedButton"
-                                    Click="OnCompactWatchedPulse"
+                                    AutomationProperties.Name="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.WatchedLabel(ViewModel.Watched), Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ToggleWatchedCommand}"
                                     Style="{StaticResource EgPillButtonStyle}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <Grid x:Name="CompactWatchedGlyphs" Width="18" Height="18">
+                                            <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                             <FontIcon
                                                 FontSize="15"
                                                 Glyph="&#xE73E;"
@@ -1822,13 +1825,15 @@
                                     </StackPanel>
                                 </Button>
 
-                                <Button x:Uid="DetailPage_ButtonA2"
+                                <Button
                                     AutomationProperties.AutomationId="CompactFavoriteButton"
-                                    Click="OnCompactFavoritePulse"
+                                    AutomationProperties.Name="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind local:PosterCard.FavoriteLabel(ViewModel.Favorite), Mode=OneWay}"
                                     Command="{x:Bind ViewModel.ToggleFavoriteCommand}"
                                     Visibility="{x:Bind ViewModel.FavoriteActionVisibility, Mode=OneWay}"
                                     Style="{StaticResource EgRoundButtonStyle}">
                                     <Grid x:Name="CompactFavoriteGlyphs">
+                                        <Grid.RenderTransform><ScaleTransform /></Grid.RenderTransform>
                                         <FontIcon
                                             FontSize="15"
                                             Glyph="&#xEB51;"

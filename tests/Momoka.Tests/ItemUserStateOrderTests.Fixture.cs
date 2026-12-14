@@ -30,6 +30,7 @@ internal sealed class ItemUserStateFixture : IAsyncDisposable
     public PosterCard Poster { get; }
     public EpisodeRow Episode { get; }
     public List<string> Changes { get; } = [];
+    public List<CardAction> Confirmations { get; } = [];
     public int WatchedCallbacks { get; private set; }
     private ItemUserStateContext Context => (ItemUserStateContext)SynchronizationContext.Current!;
 
@@ -108,7 +109,8 @@ internal sealed class ItemUserStateFixture : IAsyncDisposable
     }
 
     public void Hover(CardAction action, bool episode = false) =>
-        ItemCommands.Handle(Session, Shell, episode ? Episode : Poster, new CardActionEventArgs(action, Owner),
+        ItemCommands.Handle(Session, Shell, episode ? Episode : Poster, new CardActionEventArgs(action, Owner)
+            { Confirmed = () => Confirmations.Add(action) },
             watched: _ => WatchedCallbacks++);
 
     public void Menu(ItemCommand command)
@@ -220,6 +222,7 @@ internal sealed class ItemUserStateRequest(HttpMethod method, string field, stri
     public string ItemId { get; } = itemId;
     public CancellationToken Token { get; } = token;
     public Task<HttpResponseMessage> Response => _response.Task;
+    public void Timeout() => _response.SetCanceled();
 
     public void Complete(EmbyUserData? data, bool noContent)
     {

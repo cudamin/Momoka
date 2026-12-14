@@ -79,6 +79,7 @@
                     between(banner, "    private void Prefetch()", "\n    /// <summary>\n    /// 箭头在不在屏上。") + "\n}\n";
                 var poster = File.ReadAllText(PosterSource).Replace("\r\n", "\n");
                 generated += "\ninternal sealed partial class PosterCard\n{\n" +
+                    between(poster, "    private void EndStateFeedback()", "\n    private Action? StateFeedback(") +
                     between(poster, "    public event EventHandler? CaptionGeometryChanged;", "\n    private void OnLoaded") +
                     between(poster, "    internal void ResumePoster()", "\n    private void OnPointerEntered") + "\n}\n";
                 generated += "\ninternal sealed partial class PosterDemandFixture\n{\n" +

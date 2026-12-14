@@ -52,7 +52,7 @@ internal static class GlyphPulse
     }
 
     /// <summary>离树、再次点击与动画偏好改变共用；仅清理本次脉冲拥有的缩放。</summary>
-    private static void Stop(FrameworkElement target)
+    internal static void Stop(FrameworkElement target)
     {
         if (!Active.TryGetValue(target, out var motion)) return;
         Active.Remove(target);

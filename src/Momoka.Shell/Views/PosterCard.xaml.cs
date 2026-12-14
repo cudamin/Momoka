@@ -86,6 +86,9 @@ public sealed class CardActionEventArgs(CardAction action, FrameworkElement anch
 
     /// <summary>The button that was pressed, so 更多 opens its menu at the button and not at the card.</summary>
     public FrameworkElement Anchor { get; } = anchor;
+
+    /// <summary>只随本次按钮写入传递。菜单与共享状态的其他副本没有这份回执。</summary>
+    internal Action? Confirmed { get; init; }
 }
 
 /// <summary>
@@ -141,6 +144,7 @@ public sealed partial class PosterCard : UserControl
     /// recycled container is in the tree, and a field cannot disagree with them.
     /// </summary>
     private bool _live;
+    private int _cardVisit;
 
     /// <summary>
     /// 「鼠标移出窗口后不会自动恢复」：the pointer's departure, checked against the OS rather than taken from
@@ -446,6 +450,7 @@ public sealed partial class PosterCard : UserControl
     private static void OnCardChanged(DependencyObject sender, DependencyPropertyChangedEventArgs args)
     {
         var card = (PosterCard)sender;
+        card.EndStateFeedback();
 
         // 接手新卡：从这一刻起，这张卡的图归这个容器管（见 CardItem.ClaimCard）。
         (args.NewValue as CardItem)?.ClaimCard(card);
@@ -518,6 +523,7 @@ public sealed partial class PosterCard : UserControl
         _live = XamlRoot is not null;
         if (_live) return;
 
+        EndStateFeedback();
         Card?.ReleasePoster(this);
 
         // A recycled container must not come back with the buttons already up: the pointer that revealed
@@ -1412,17 +1418,39 @@ public sealed partial class PosterCard : UserControl
 
     public static string EpisodeStatus(bool current) => current ? UiText.Translate("正在查看") : string.Empty;
 
-    private void OnWatchedClicked(object sender, RoutedEventArgs e)
+    public static string WatchedLabel(bool watched) => UiText.Translate(watched ? "标记为未观看" : "标记为已观看");
+
+    public static string FavoriteLabel(bool favorite) => UiText.Translate(favorite ? "取消收藏" : "添加到收藏");
+
+    private void OnWatchedClicked(object sender, RoutedEventArgs e) => Raise(sender, CardAction.Watched);
+
+    private void OnFavoriteClicked(object sender, RoutedEventArgs e) => Raise(sender, CardAction.Favorite);
+
+    private void EndStateFeedback()
     {
-        // 先给一下回音：服务器那一趟无论成败，按下去这一拍总得响。
-        GlyphPulse.Play(WatchedGlyphs);
-        Raise(sender, CardAction.Watched);
+        _cardVisit++;
+        GlyphPulse.Stop(WatchedGlyphs);
+        GlyphPulse.Stop(FavoriteGlyphs);
     }
 
-    private void OnFavoriteClicked(object sender, RoutedEventArgs e)
+    private Action? StateFeedback(CardAction action, CardItem card)
     {
-        GlyphPulse.Play(FavoriteGlyphs);
-        Raise(sender, CardAction.Favorite);
+        if (action is not (CardAction.Watched or CardAction.Favorite)) return null;
+        var page = Up<Page>(this);
+        // 续播项确认已看后将被移除或由下一集接手；不在等待 NextUp 的旧图标上再起一层动画。
+        if (action == CardAction.Watched && !card.Watched
+            && (page is LibraryPage { NavigationRequest: LibraryRequest { Row: HomeLayout.HomeRowTarget.Resume } }
+                || page is HomePage home && home.ViewModel.Shelves.Any(shelf => shelf.HomeKey == HomeLayout.Resume && shelf.Cards.Contains(card))))
+            return null;
+        var visit = _cardVisit;
+        var frame = page?.Frame;
+        return () =>
+        {
+            if (visit != _cardVisit || !ReferenceEquals(Card, card) || !card.IsCurrent || card.IsSelecting
+                || Hover.Visibility != Visibility.Visible || XamlRoot is null) return;
+            if (frame is not null && !ReferenceEquals(frame.Content, page)) return;
+            GlyphPulse.Play(action == CardAction.Watched ? WatchedGlyphs : FavoriteGlyphs);
+        };
     }
 
     private void OnMoreClicked(object sender, RoutedEventArgs e) => Raise(sender, CardAction.More);
@@ -1452,6 +1480,6 @@ public sealed partial class PosterCard : UserControl
         // 面板上的播放键按下去之后，这块预览就该退场：接下来起播、换页，它没有留下来的理由。
         SuppressHoverDwell();
         AnimateCard();
-        ActionRequested?.Invoke(this, new CardActionEventArgs(action, anchor));
+        ActionRequested?.Invoke(this, new CardActionEventArgs(action, anchor) { Confirmed = StateFeedback(action, card) });
     }
 }

@@ -10,6 +10,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Momoka.Core\Momoka.Core.csproj" />
+    <Compile Include="..\..\src\Momoka.Shell\Localization\UiText.cs" Link="Production\UiText.cs" />
+    <EmbeddedResource Include="..\..\src\Momoka.Shell\Localization\ShellEnglish.json" Link="ShellEnglish.json" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.cs" Link="Production\ItemCommands.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\ItemCommands.Queue.cs" Link="Production\ItemCommands.Queue.cs" />
     <Compile Include="..\..\src\Momoka.Shell\Views\CardItem.cs" Link="Production\CardItem.cs" />
@@ -46,7 +48,7 @@
         var guard = between(server, "    private static async Task GuardAsync(", "\n    /// <summary>\n    /// 一次请求。");
         var ask = between(server, "    private static async Task<T> AskAsync<T>(", "\n    /// <inheritdoc cref=\"AskAsync{T}\"/>");
         var action = between(poster, "public enum CardAction\n", "\n/// <summary>\n/// The control every card");
-        var generated = "// Extracted verbatim from production at build time; do not edit.\n" +
+        var generated = "#nullable enable\n// Extracted verbatim from production at build time; do not edit.\n" +
             "using Momoka.Diagnostics;\nusing Momoka.Emby;\nusing Microsoft.UI.Xaml;\nusing Microsoft.UI.Xaml.Controls;\n" +
             "namespace Momoka.Shell.Views;\ninternal static partial class ItemCommands\n{\n" +
             guard + "\n" + ask + "\n}\n" + action + "\n";

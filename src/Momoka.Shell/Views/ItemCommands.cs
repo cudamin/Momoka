@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Input;
 using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.MoviePilot;
+using Momoka.Shell.Localization;
 using Windows.Foundation;
 
 namespace Momoka.Shell.Views;
@@ -96,10 +97,10 @@ internal static partial class ItemCommands
                 _ = shell.PlayAsync(card.Item, episodes: siblings);
                 break;
             case CardAction.Watched:
-                ToggleWatched(session, shell, card, watched);
+                ToggleWatched(session, shell, card, watched, args.Confirmed);
                 break;
             case CardAction.Favorite:
-                ToggleFavorite(session, shell, card);
+                ToggleFavorite(session, shell, card, args.Confirmed);
                 break;
             default:
                 Show(session, shell, args.Anchor, card, position: null, siblings, changed, removed, watched, presenterStyle, select);
@@ -699,17 +700,26 @@ internal static partial class ItemCommands
         EmbySession session,
         IShellActions shell,
         CardItem card,
-        Action<CardItem>? watched = null)
+        Action<CardItem>? watched = null,
+        Action? confirmed = null)
     {
         if (card.Scope is { IsAvailable: true } scope)
-            SetWatched(scope, shell, card, played: card.Item.UserData?.Played != true, watched);
+            SetWatched(scope, shell, card, played: card.Item.UserData?.Played != true, watched, Feedback(session, confirmed));
     }
 
     /// <summary>收藏。同上。</summary>
-    public static void ToggleFavorite(EmbySession session, IShellActions shell, CardItem card)
+    public static void ToggleFavorite(EmbySession session, IShellActions shell, CardItem card, Action? confirmed = null)
     {
         if (card.CanFavorite && card.Scope is { } scope)
-            SetFavorite(scope, shell, card, favourite: card.Item.UserData?.IsFavorite != true);
+            SetFavorite(scope, shell, card, favourite: card.Item.UserData?.IsFavorite != true, Feedback(session, confirmed));
+    }
+
+    // 聚合页的条目可以来自非默认账号。切换默认账号不撤销原写入，但不沿用上一次选择时的反馈。
+    private static Action? Feedback(EmbySession session, Action? confirmed)
+    {
+        if (confirmed is null) return null;
+        var account = session.Account;
+        return () => { if (ReferenceEquals(account, session.Account)) confirmed(); };
     }
 
     /// <summary>
@@ -728,7 +738,8 @@ internal static partial class ItemCommands
         IShellActions shell,
         CardItem card,
         bool played,
-        Action<CardItem>? watched = null)
+        Action<CardItem>? watched = null,
+        Action? confirmed = null)
     {
         var item = card.Item;
         var identity = item.IdentityKey;
@@ -743,8 +754,9 @@ internal static partial class ItemCommands
                 : client.MarkUnplayedAsync(item.Id, token),
             async data =>
             {
+                var before = card.Watched;
                 if (!Patch(card, identity, order, change, data)) return;
-                if (played)
+                if (played && card.Watched)
                 {
                     // 标记为已看还要替服务器补报一趟播放停止（位置按用户令报 100%），好让服务器上那条通知立刻把
                     // playback.stop 转发出去（用户令 2026-10-09）。只在这一位：反过来「标记未观看」不是「看完了」。
@@ -754,13 +766,14 @@ internal static partial class ItemCommands
                     // 那一格该换成下一集还是撤掉，页面比这一头清楚（见 Show 的 watched）。
                     watched?.Invoke(card);
                 }
+                if (before != card.Watched && card.Watched == played) confirmed?.Invoke();
                 await RefreshConfirmedUserStateAsync(session, shell, card, identity, order, change).ConfigureAwait(true);
             },
             finished: () => order.Complete(change));
     }
 
     /// <summary>收藏。同上。</summary>
-    private static void SetFavorite(EmbySessionScope session, IShellActions shell, CardItem card, bool favourite)
+    private static void SetFavorite(EmbySessionScope session, IShellActions shell, CardItem card, bool favourite, Action? confirmed = null)
     {
         // 旧快捷/菜单入口也须在创建状态操作账之前拒绝；隐藏按钮不能代替执行守卫。
         // 人物是唯一的例外：它的悬浮层不长收藏键（CanFavorite 仍按 TracksUserState 收着），
@@ -780,8 +793,10 @@ internal static partial class ItemCommands
             (client, token) => client.SetFavoriteAsync(item.Id, favourite, token),
             async data =>
             {
+                var before = card.IsFavorite;
                 if (!Patch(card, identity, order, change, data)) return;
                 shell.RefreshFavorites(item);
+                if (before != card.IsFavorite && card.IsFavorite == favourite) confirmed?.Invoke();
                 await RefreshConfirmedUserStateAsync(session, shell, card, identity, order, change).ConfigureAwait(true);
             },
             finished: () => order.Complete(change));
@@ -898,6 +913,11 @@ internal static partial class ItemCommands
         }
         catch (ObjectDisposedException)
         {
+        }
+        catch (EmbyUnreachableException error) when (finished is not null)
+        {
+            Log.Warn(Category, failure, error);
+            if (session.IsAvailable) shell.Notify(UiText.Translate("未能确认保存结果，请刷新后核对"), InfoBarSeverity.Warning);
         }
         catch (Exception error)
         {

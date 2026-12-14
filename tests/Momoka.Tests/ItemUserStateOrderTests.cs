@@ -1,6 +1,8 @@
 #if ITEM_USER_STATE_ORDER_FIXTURE
 using System.Net;
+using Momoka.Configuration;
 using Momoka.Emby;
+using Momoka.Shell.Localization;
 using Momoka.Shell.Views;
 using Microsoft.UI.Xaml.Controls;
 using static Momoka.Tests.ItemUserStateFixture;
@@ -24,6 +26,66 @@ internal static partial class ItemUserStateOrderTests
         FnNasUserStateCardTests.Register();
         RegisterCardCopies();
         RegisterQueueMenu();
+        foreach (var action in new[] { CardAction.Watched, CardAction.Favorite })
+        {
+            foreach (var reverse in new[] { true, false })
+                Case($"M01：{action} 两次同向写入{(reverse ? "逆序" : "顺序")}确认，只有实际变化触发一次反馈", async () =>
+                {
+                    await using var f = new ItemUserStateFixture();
+                    var duplicate = f.NewCard(f.Card.Item);
+                    f.Hover(action);
+                    f.Hover(action);
+                    Assert.Equal(0, f.Confirmations.Count);
+                    var confirmed = State(played: action == CardAction.Watched, favorite: action == CardAction.Favorite);
+                    await f.ReplyAsync(f.Handler.At(reverse ? 1 : 0), confirmed);
+                    Assert.Equal(action, f.Confirmations.Single());
+                    Assert.True(action == CardAction.Watched ? duplicate.Watched : duplicate.IsFavorite);
+                    await f.ReplyAsync(f.Handler.At(reverse ? 0 : 1), confirmed);
+                    Assert.Equal(action, f.Confirmations.Single());
+                    f.Menu(action == CardAction.Watched ? ItemCommand.MarkUnplayed : ItemCommand.Unfavorite);
+                    await f.ReplyAsync(f.Handler.At(2), State());
+                    Assert.False(action == CardAction.Watched ? duplicate.Watched : duplicate.IsFavorite);
+                    Assert.Equal(action, f.Confirmations.Single(), "菜单只同步状态");
+                });
+
+            Case($"M01：{action} 拒绝、未改变、原账号退出均不确认", async () =>
+            {
+                await using var f = new ItemUserStateFixture();
+                f.Hover(action);
+                await f.FailAsync(f.Handler.At(0));
+                f.Hover(action);
+                await f.ReplyAsync(f.Handler.At(1), State());
+                f.Hover(action);
+                f.RevokeSource();
+                await f.ReplyAsync(f.Handler.At(2), State(played: true, favorite: true));
+                Assert.Equal(0, f.Confirmations.Count);
+                Assert.Equal(1, f.Shell.Notices.Count);
+                Assert.Equal(3, f.Handler.Count);
+            });
+
+            Case($"M01：{action} 同账号仍在线时超时只提醒核对，手动重试成功才确认", async () =>
+            {
+                await using var f = new ItemUserStateFixture();
+                var language = UiText.Language;
+                try
+                {
+                    UiText.Language = UiLanguages.English;
+                    f.Hover(action);
+                    f.Handler.At(0).Timeout();
+                    await ItemUserStateContext.UntilAsync(() => f.PendingChanges == 0, "超时未结束");
+                    Assert.Equal(1, f.Handler.Count);
+                    Assert.Equal(0, f.Confirmations.Count);
+                    Assert.False(f.Card.IsFavorite || f.Card.Watched);
+                    var notice = f.Shell.Notices.Single();
+                    Assert.Equal(InfoBarSeverity.Warning, notice.Severity);
+                    Assert.Contains("Refresh to check", notice.Message);
+                    f.Hover(action);
+                    await f.ReplyAsync(f.Handler.At(1), null, noContent: true);
+                    Assert.Equal(action, f.Confirmations.Single());
+                }
+                finally { UiText.Language = language; }
+            });
+        }
         Test("R-016夹具：完成的异常不能被泵洗成成功", () =>
             Assert.Throws<InvalidOperationException>(() => ItemUserStateContext.Run(() => Task.FromException(new InvalidOperationException("synthetic pump failure")))));
         Test("R-016夹具：完成的取消不能被泵洗成成功", () =>
@@ -547,6 +609,7 @@ internal static partial class ItemUserStateOrderTests
             Assert.Equal(0, f.Shell.WatchedReports.Count);
             Assert.Equal(0, f.WatchedCallbacks);
             Assert.Equal(0, f.Shell.Notices.Count);
+            Assert.Equal(0, f.Confirmations.Count);
         });
 
         Case("R-016：正常换默认不撤销原卡来源，逆序响应与后续动作仍在原账号", async () =>
@@ -557,6 +620,7 @@ internal static partial class ItemUserStateOrderTests
             f.SwitchDefault();
             await f.ReplyAsync(f.Handler.At(1), State(played: true, favorite: true, position: 0));
             await f.ReplyAsync(f.Handler.At(0), State(played: true, favorite: false, position: 0));
+            Assert.Equal(0, f.Confirmations.Count, "上次默认账号的回执不能触发本次反馈");
             Assert.True(f.Card.Watched);
             Assert.True(f.Card.IsFavorite);
             f.Hover(CardAction.Favorite);
@@ -564,6 +628,7 @@ internal static partial class ItemUserStateOrderTests
             await f.ReplyAsync(f.Handler.At(2), null, noContent: true);
             Assert.False(f.Card.IsFavorite);
             Assert.True(f.Card.Watched);
+            Assert.Equal(CardAction.Favorite, f.Confirmations.Single(), "聚合页的非默认来源仍可独立确认");
         });
     }
 
