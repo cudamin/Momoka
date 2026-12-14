@@ -223,6 +223,12 @@ internal static class WallTests
         if (wall.Handler.Requests.Any(request => request.Contains("subscribe/status/"))) failures.Add("batch: empty selection sent requests");
 
         // 暂停全部成功 → 成功提示并退出批量。
+        var prompts = new List<(string Title, string Message, string Button)>();
+        wall.Vm.UseConfirm((title, message, button) =>
+        {
+            prompts.Add((title, message, button));
+            return Task.FromResult(true);
+        });
         wall.Vm.ToggleWallSelectAll();
         await wall.Vm.WallBatchPauseAsync();
         if (wall.Handler.Requests.Count(request => request.Contains("subscribe/status/") && request.Contains("state=S")) != 2)
@@ -230,11 +236,26 @@ internal static class WallTests
         if (wall.Vm.NoticeMessage != "成功暂停 2 个订阅") failures.Add("batch: pause notice wrong: " + wall.Vm.NoticeMessage);
         if (wall.Vm.WallBatchMode) failures.Add("batch: pause did not exit batch mode");
 
+        wall.Vm.ToggleWallBatchMode();
+        wall.Vm.ToggleWallSelectAll();
+        await wall.Vm.WallBatchResumeAsync();
+        if (wall.Vm.NoticeTitle != "批量启用" || wall.Vm.NoticeMessage != "成功启用 2 个订阅" || wall.Vm.WallBatchMode
+            || wall.Handler.Requests.Count(request => request.Contains("subscribe/status/") && request.Contains("state=R")) != 2)
+            failures.Add("batch: resume did not restore both subscriptions");
+
         // 删除部分失败：失败项保留选中、留在批量模式。
         wall.Handler.DeleteFailIds.Add(2);
         wall.Vm.ToggleWallBatchMode();
         wall.Vm.ToggleWallSelectAll();
         await wall.Vm.WallBatchDeleteAsync();
+        if (!prompts.SequenceEqual(new[]
+        {
+            ("批量暂停", "确定要暂停选中的 2 个订阅吗？", "批量暂停"),
+            ("批量启用", "确定要启用选中的 2 个订阅吗？", "批量启用"),
+            ("批量删除", "确定要删除选中的 2 个订阅吗？此操作不可恢复！", "批量删除")
+        })) failures.Add("batch: confirmation did not identify action, count and irreversible deletion");
+        if (!wall.Vm.NoticeMessage!.StartsWith("成功删除 1 个订阅；删除失败 1 个订阅", StringComparison.Ordinal))
+            failures.Add("batch: mixed delete counts wrong: " + wall.Vm.NoticeMessage);
         if (wall.Vm.NoticeSeverity != Microsoft.UI.Xaml.Controls.InfoBarSeverity.Warning)
             failures.Add("batch: mixed delete did not warn");
         if (wall.Vm.WallSelectedCount != 1 || !wall.Vm.Wall.First(card => card.Subscription.Id == 2).IsSelected)
@@ -258,6 +279,12 @@ internal static class WallTests
         await wall.Vm.ReloadAsync();
         if (!wall.Vm.CanWallAdmin) failures.Add("maintenance: superuser not surfaced");
 
+        var confirmations = 0;
+        wall.Vm.UseConfirm((_, _, _) =>
+        {
+            confirmations++;
+            return Task.FromResult(true);
+        });
         wall.Handler.SearchData = new { target_count = 3, queued_count = 2, ongoing_count = 1 };
         await wall.Vm.WallSearchAllAsync();
         if (!wall.Handler.Requests.Any(request => request.StartsWith("POST subscribe/search?") && request.Contains("%E7%94%B5%E8%A7%86%E5%89%A7")))
@@ -265,6 +292,12 @@ internal static class WallTests
         if (wall.Vm.NoticeMessage != "已安排 2 个当前媒体类型订阅搜索，另有 1 个正在处理中")
             failures.Add("maintenance: search notice ladder wrong: " + wall.Vm.NoticeMessage);
         if (wall.Vm.WallSearchBusy) failures.Add("maintenance: search busy flag stuck");
+
+        wall.Handler.SearchData = new { target_count = 2, queued_count = 0, ongoing_count = 2 };
+        await wall.Vm.WallSearchAllAsync();
+        if (wall.Vm.NoticeMessage != "2 个当前媒体类型订阅已经在搜索中，请稍候"
+            || wall.Vm.NoticeSeverity != Microsoft.UI.Xaml.Controls.InfoBarSeverity.Informational)
+            failures.Add("maintenance: ongoing search did not report an informational notice");
 
         wall.Handler.SearchSuccess = false;
         await wall.Vm.WallSearchAllAsync();
@@ -278,6 +311,14 @@ internal static class WallTests
         await wall.Vm.WallRefreshMetadataAsync();
         if (wall.Vm.NoticeMessage != "订阅元数据更新任务已启动！") failures.Add("maintenance: metadata notice wrong");
         if (!wall.Handler.Requests.Any(request => request.StartsWith("POST subscribe/check?"))) failures.Add("maintenance: metadata not sent");
+        if (confirmations != 3 || wall.Vm.WallMetadataBusy || wall.Vm.WallRefreshBusy || wall.Vm.WallSearchBusy)
+            failures.Add("maintenance: only search should confirm and all commands should return to idle");
+        wall.Vm.UsePageCategory("mp-subscriptions");
+        var prior = wall.Handler.Requests.Count;
+        await wall.Vm.WallSearchAllAsync();
+        await wall.Vm.WallRefreshResourcesAsync();
+        await wall.Vm.WallRefreshMetadataAsync();
+        if (confirmations != 3 || wall.Handler.Requests.Count != prior) failures.Add("maintenance: aggregate view ran a typed operation");
 
         using var user = new WallHarness(HomeLayout.MoviePilotSeries, superUser: false);
         user.Handler.Subscriptions = [Sub(1, "Alpha", "电视剧", "R")];
@@ -332,6 +373,18 @@ internal static class WallTests
             await Task.WhenAll(resources, metadata);
         }
         if (vm.NoticeOpen) failures.Add("maintenance: stale refresh published a notice after cancel");
+
+        // Busy 的同步监听器可以直接离页。状态通知返回前不能借用新页面的连接发送旧请求。
+        vm.Attach(wall.Service);
+        await vm.ReloadAsync();
+        wall.Handler.Requests.Clear();
+        vm.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(vm.WallRefreshBusy) && vm.WallRefreshBusy) vm.Attach(wall.Service);
+        };
+        await vm.WallRefreshResourcesAsync();
+        if (wall.Handler.Requests.Count != 0 || vm.WallRefreshBusy || vm.NoticeOpen)
+            failures.Add("maintenance: synchronous page replacement dispatched the old refresh");
     }
 
     private static async Task ExecutionBanner(List<string> failures)

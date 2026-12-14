@@ -277,19 +277,15 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     {
         if (!CanManage || _service is null || _lifetime is null || _pageCategory is null) return;
         if (_wallSelected.Count == 0) { Notify("批量操作", "请先选择要操作的订阅", InfoBarSeverity.Warning); return; }
-        var verb = action switch
+        var operation = action switch
         {
-            MoviePilotSubscriptionAction.Pause => "批量暂停",
-            MoviePilotSubscriptionAction.Resume => "批量启用",
-            _ => "批量删除"
+            MoviePilotSubscriptionAction.Pause => "暂停",
+            MoviePilotSubscriptionAction.Resume => "启用",
+            _ => "删除"
         };
-        var count = _wallSelected.Count;
-        var confirm = action switch
-        {
-            MoviePilotSubscriptionAction.Pause => $"确定要暂停选中的 {count} 个订阅吗？",
-            MoviePilotSubscriptionAction.Resume => $"确定要启用选中的 {count} 个订阅吗？",
-            _ => $"确定要删除选中的 {count} 个订阅吗？此操作不可恢复！"
-        };
+        var verb = "批量" + operation;
+        var confirm = $"确定要{operation}选中的 {_wallSelected.Count} 个订阅吗？";
+        if (action == MoviePilotSubscriptionAction.Delete) confirm += "此操作不可恢复！";
         var token = _lifetime.Token;
         Working = true;
         try
@@ -300,40 +296,25 @@ public sealed partial class MoviePilotSubscriptionsViewModel
                 .Select(card => card.Subscription).ToArray();
             var result = await _service.ManageSubscriptionBatchAsync(selected, action, token);
             if (token.IsCancellationRequested || !Live) return;
-            NotifyWallBatchResult(verb, action, result);
+            NotifyWallBatchResult(verb, operation, result);
             if (action == MoviePilotSubscriptionAction.Delete)
             {
                 _wallSelected.Clear();
                 foreach (var id in result.FailedIds) _wallSelected.Add(id);
-                await RefreshWallListAsync(false);
-                if (result.FailedIds.Count == 0) ExitWallBatchMode();
-                else { SyncWallCardFlags(); RaiseWallBatchState(); }
             }
-            else
-            {
-                await RefreshWallListAsync(false);
-                ExitWallBatchMode();
-            }
+            await RefreshWallListAsync(false);
+            if (action != MoviePilotSubscriptionAction.Delete || result.FailedIds.Count == 0) ExitWallBatchMode();
+            else { SyncWallCardFlags(); RaiseWallBatchState(); }
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { if (!token.IsCancellationRequested && Live) Report(verb, error); }
         finally { if (!token.IsCancellationRequested) Working = false; }
     }
 
-    private void NotifyWallBatchResult(string verb, MoviePilotSubscriptionAction action, MoviePilotSubscriptionBatchResult result)
+    private void NotifyWallBatchResult(string verb, string operation, MoviePilotSubscriptionBatchResult result)
     {
-        var success = action switch
-        {
-            MoviePilotSubscriptionAction.Pause => $"成功暂停 {result.SuccessCount} 个订阅",
-            MoviePilotSubscriptionAction.Resume => $"成功启用 {result.SuccessCount} 个订阅",
-            _ => $"成功删除 {result.SuccessCount} 个订阅"
-        };
-        var failed = action switch
-        {
-            MoviePilotSubscriptionAction.Pause => $"暂停失败 {result.FailedCount} 个订阅",
-            MoviePilotSubscriptionAction.Resume => $"启用失败 {result.FailedCount} 个订阅",
-            _ => $"删除失败 {result.FailedCount} 个订阅"
-        };
+        var success = $"成功{operation} {result.SuccessCount} 个订阅";
+        var failed = $"{operation}失败 {result.FailedCount} 个订阅";
         if (result.FailedCount == 0) { Notify(verb, success, InfoBarSeverity.Success); return; }
         var message = result.SuccessCount > 0 ? $"{success}；{failed}" : failed;
         if (result.UncertainCount > 0) message += $"（其中 {result.UncertainCount} 个结果不明，请在卡片上核对后重试）";
@@ -341,58 +322,44 @@ public sealed partial class MoviePilotSubscriptionsViewModel
     }
 
     /// <summary>搜索当前媒体类型全部订阅：可能成批触发下载，先二次确认；回执按网页端的提示梯展示。</summary>
-    internal async Task WallSearchAllAsync()
-    {
-        if (WallSearchBusy || !CanManage || _service is null || _lifetime is null || _pageCategory is null) return;
-        WallSearchBusy = true;
-        var token = _lifetime.Token;
-        try
+    internal Task WallSearchAllAsync() =>
+        RunWallMaintenanceAsync(WallSearchBusy, busy => WallSearchBusy = busy, async (service, token) =>
         {
             if (!await ConfirmAsync("确认搜索当前媒体类型订阅",
                 "系统会依次搜索当前账号可访问的当前媒体类型订阅，并访问相应站点。订阅较多时需要一些时间，是否继续？", "搜索")) return;
             if (token.IsCancellationRequested || !Live) return;
-            var submission = await _service.SearchAllSubscriptionsAsync(IsWallSeries, token);
+            var submission = await service.SearchAllSubscriptionsAsync(IsWallSeries, token);
             if (token.IsCancellationRequested || !Live) return;
             var notice = MoviePilotSubscriptionSearchText.SearchAllNotice(submission);
             Notify("订阅维护", notice.Message, notice.IsSuccess ? InfoBarSeverity.Success : InfoBarSeverity.Informational);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (!token.IsCancellationRequested && Live) Report("订阅维护", error); }
-        finally { if (!token.IsCancellationRequested) WallSearchBusy = false; }
-    }
+        });
 
     /// <summary>刷新当前媒体类型订阅资源（管理员入口，无需二次确认）。</summary>
-    internal async Task WallRefreshResourcesAsync()
-    {
-        if (WallRefreshBusy || !CanManage || _service is null || _lifetime is null || _pageCategory is null) return;
-        WallRefreshBusy = true;
-        var token = _lifetime.Token;
-        try
-        {
-            await _service.RefreshSubscriptionsAsync(IsWallSeries, token);
-            if (token.IsCancellationRequested || !Live) return;
-            Notify("订阅维护", "订阅刷新任务已启动！", InfoBarSeverity.Success);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception error) { if (!token.IsCancellationRequested && Live) Report("订阅维护", error); }
-        finally { if (!token.IsCancellationRequested) WallRefreshBusy = false; }
-    }
+    internal Task WallRefreshResourcesAsync() =>
+        RunWallMaintenanceAsync(WallRefreshBusy, busy => WallRefreshBusy = busy,
+            (service, token) => service.RefreshSubscriptionsAsync(IsWallSeries, token), "订阅刷新任务已启动！");
 
     /// <summary>更新当前媒体类型订阅元数据（管理员入口，无需二次确认）。</summary>
-    internal async Task WallRefreshMetadataAsync()
+    internal Task WallRefreshMetadataAsync() =>
+        RunWallMaintenanceAsync(WallMetadataBusy, busy => WallMetadataBusy = busy,
+            (service, token) => service.RefreshSubscriptionMetadataAsync(IsWallSeries, token), "订阅元数据更新任务已启动！");
+
+    private async Task RunWallMaintenanceAsync(bool busy, Action<bool> setBusy,
+        Func<MoviePilotService, CancellationToken, Task> run, string? success = null)
     {
-        if (WallMetadataBusy || !CanManage || _service is null || _lifetime is null || _pageCategory is null) return;
-        WallMetadataBusy = true;
+        if (busy || !CanManage || _service is null || _lifetime is null || _pageCategory is null) return;
         var token = _lifetime.Token;
+        setBusy(true);
         try
         {
-            await _service.RefreshSubscriptionMetadataAsync(IsWallSeries, token);
-            if (token.IsCancellationRequested || !Live) return;
-            Notify("订阅维护", "订阅元数据更新任务已启动！", InfoBarSeverity.Success);
+            if (token.IsCancellationRequested) return;
+            await run(_service, token);
+            if (success is not null && !token.IsCancellationRequested && Live)
+                Notify("订阅维护", success, InfoBarSeverity.Success);
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { /* 离页后不显示旧操作的结果。 */ }
         catch (Exception error) { if (!token.IsCancellationRequested && Live) Report("订阅维护", error); }
-        finally { if (!token.IsCancellationRequested) WallMetadataBusy = false; }
+        finally { if (!token.IsCancellationRequested) setBusy(false); }
     }
 
     /// <summary>只停止横幅所代表的那次完整搜索；成功后静默补刷列表与批次（网页端 cancelExecutionBatch）。</summary>
