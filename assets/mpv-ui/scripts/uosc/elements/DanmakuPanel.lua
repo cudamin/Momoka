@@ -1,4 +1,4 @@
--- Momoka 新增（2026-12-08）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 新增（2026-12-08），修改（2026-12-14）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 -- MOMOKA[danmaku-panel] 视频内弹幕设置；菜单、输入、焦点与关闭行为共用章节菜单。
 local Menu = require('elements/Menu')
 local DanmakuPanel = {}
@@ -31,18 +31,24 @@ local function air_date(draft)
 	if month == '' or day == '' or not month:match('^%d%d?$') or not day:match('^%d%d?$') then return nil end
 	return year .. '-' .. (#month == 1 and '0' or '') .. month .. '-' .. (#day == 1 and '0' or '') .. day
 end
-local function status_lines(value)
-	local items, line, count = {}, {}, 0
-	local columns = math.max(8, math.min(24, math.floor((display.width - 90) / (17 * math.max(1, state.scale)))))
-	for _, char in utf8_iter(value) do
-		line[#line + 1], count = char, count + 1
-		if count >= columns then
-			items[#items + 1] = {title = table.concat(line), selectable = false, muted = true}
-			line, count = {}, 0
+-- MOMOKA[danmaku-status] 状态占整行。按章节菜单实际留白量宽，窗口缩放时重排；
+-- 详情行可用方向键逐行阅读，回车返回。不要猜宿主状态格式或在 UTF-8 字符中间截断。
+local function layout_status(item, menu, width)
+	local font = {size = menu.font_size}
+	local available = width - menu.item_indent - menu.item_pad_right - menu.item_padding - menu.item_icon_width
+	local limit = math.max(menu.font_size, math.min(20 * menu.font_size, available) - text_width('…', font))
+	local lines, start, size = {}, 1, 0
+	for index, char in utf8_iter(item.status) do
+		local advance = text_width(char, font)
+		if size + advance > limit and index > start then
+			lines[#lines + 1] = row(item.status:sub(start, index - 1), {action = 'back'})
+			start, size = index, 0
 		end
+		size = size + advance
 	end
-	if #line > 0 then items[#items + 1] = {title = table.concat(line), selectable = false, muted = true} end
-	return items
+	lines[#lines + 1] = row(item.status:sub(start), {action = 'back'})
+	item.items, item.ass_safe_title = lines, nil
+	item.title = lines[1].title .. (#lines > 1 and '…' or '')
 end
 
 function DanmakuPanel:new()
@@ -79,7 +85,7 @@ function DanmakuPanel:reset(notify)
 	if notify then self:send('close') end
 	self:retire(self.context)
 	local menu = self.menu
-	self.context, self.state, self.menu, self.drafts, self.invalid_results = '', nil, nil, {}, {}
+	self.context, self.state, self.menu, self.drafts, self.invalid_results, self.pending_search = '', nil, nil, {}, {}, nil
 	if menu and Menu:is_open('danmaku') == menu then menu:close(true) end
 	self:restore_ime()
 end
@@ -105,7 +111,7 @@ function DanmakuPanel:set_state(json)
 	if not self.file_active or type(value.serial) ~= 'number' or value.serial < 1 or value.serial ~= self.serial then return end
 	if value.context == '' or self.retired[value.context] then return end
 	if type(value.preferences) ~= 'table' or type(value.defaults) ~= 'table' or type(value.sources) ~= 'table' then return end
-	if self.invalid_results[value.resultId] then value.resultId, value.results = '', {} end
+	if self.invalid_results[value.resultId] then value.resultId, value.results, value.busy = '', {}, false end
 	if value.open == true then
 		if value.context ~= self.context then
 			self:reset(false)
@@ -126,16 +132,50 @@ function DanmakuPanel:set_state(json)
 		-- Palette submenus are initialized before they receive focus. Keep the IME scoped
 		-- to the active editor and restore the value observed when this panel opened.
 		local activate = self.menu.activate_menu
-		self.menu.activate_menu = function(menu, id) activate(menu, id); self:sync_ime() end
+		self.menu.activate_menu = function(menu, id)
+			activate(menu, id)
+			self:sync_ime()
+			-- 鼠标按下时预览面板已在光标下，滚动会改变这次点击的目标。
+			if menu.current.choices and not menu.mouse_nav then self:focus_choice() end
+		end
 		self:sync_ime()
 	elseif value.context == self.context and self.menu and Menu:is_open('danmaku') == self.menu then
 		self.state = value
 		self:update()
+		-- 同一来源的新搜索有独立的结果编号。旧结果的字体或状态推送不能抢走焦点。
+		local pending = self.pending_search
+		if pending and value.resultSource == pending.source and text(value.resultId) ~= ''
+			and value.resultId ~= pending.previous and (not pending.id or pending.id == value.resultId) then
+			if value.busy then pending.id = value.resultId; return end
+			local source = ROOT .. '-source-' .. pending.source
+			self.pending_search = nil
+			local results = self.menu:get_menu(source .. '-results')
+			if results and self.menu.current.id == source then
+				self.menu:activate_menu(results.id)
+				self.menu:select_index(1)
+				results.fling = nil
+				self.menu:set_scroll_to(0)
+			end
+		end
 	end
 end
 
 function DanmakuPanel:update()
-	if self.menu and Menu:is_open('danmaku') == self.menu then self.menu:update(self:build()); self:sync_ime() end
+	local menu = self.menu
+	if not menu or Menu:is_open('danmaku') ~= menu then return end
+	menu:update(self:build())
+	self:sync_ime()
+end
+
+function DanmakuPanel:focus_choice()
+	local index = self.menu:get_first_active_index()
+	if index then
+		self.menu:select_index(index)
+		if not self.menu.mouse_nav then
+			self.menu.current.fling = nil
+			self.menu:scroll_to_index(index, nil, true)
+		end
+	end
 end
 
 function DanmakuPanel:toggle(key, title)
@@ -154,14 +194,20 @@ function DanmakuPanel:choices(key, title, choices)
 		if item.active then hint = choice[2] end
 		items[#items + 1] = item
 	end
-	return submenu(key, title, items, hint)
+	local item = submenu(key, title, items, hint)
+	item.choices = true
+	return item
 end
 
 function DanmakuPanel:numbers(key, title, minimum, maximum, step, suffix, decimals)
 	local choices = {}
+	-- 保留从集成模式或偏好导入的非整档数值，选新档位前就能看到准确的当前值。
+	local current = self.state.preferences[key]
+	local function add(number) choices[#choices + 1] = {number, tostring(number) .. (suffix or '')} end
 	for index = 0, math.floor((maximum - minimum) / step + 0.5) do
 		local number = tonumber(string.format('%.' .. (decimals or 0) .. 'f', minimum + step * index))
-		choices[#choices + 1] = {number, tostring(number) .. (suffix or '')}
+		if index > 0 and type(current) == 'number' and current > choices[#choices][1] and current < number then add(current) end
+		add(number)
 	end
 	return self:choices(key, title, choices)
 end
@@ -181,7 +227,22 @@ function DanmakuPanel:source_menu(source)
 	local id, draft, settings = source.id, self.drafts[source.id], self.state
 	if not draft then return nil end
 	local prefix = 'source-' .. tostring(id)
-	local items = {}
+	local search = row(settings.busy and '正在处理…' or '搜索弹幕', {action = 'search', source = id}, text(source.title))
+	search.selectable, search.bold = settings.busy ~= true, true
+	local items = {search}
+	local results = {}
+	if settings.resultSource == id and text(settings.resultId) ~= '' then
+		for index, result in ipairs(type(settings.results) == 'table' and settings.results or {}) do
+			local item = row(text(result.title), {action = 'load', resultId = settings.resultId, index = index}, text(result.hint))
+			item.selectable = settings.busy ~= true
+			results[#results + 1] = item
+		end
+	end
+	if #results > 0 then
+		items[#items + 1] = submenu(prefix .. '-results', '搜索结果', results, #results .. ' 项 · 选择加载')
+	end
+	-- 不可选的 separator 行只有分隔线，不能让进行中的搜索提示随之消失。
+	items[#items + 1] = {separator = true, selectable = false}
 	if id == 0 then
 		local modes = {}
 		for _, mode in ipairs({{'title', '片名匹配'}, {'tmdb', 'TMDB ID 匹配'}}) do
@@ -205,44 +266,29 @@ function DanmakuPanel:source_menu(source)
 		items[#items + 1] = self:editor(prefix .. '-month', '首播月', draft.month, 2, id, 'month')
 		items[#items + 1] = self:editor(prefix .. '-day', '首播日', draft.day, 2, id, 'day')
 		local auto_date = text(settings.defaults.airDate)
-		local auto = row('自动填充首播日期', {action = 'autofill', source = id}, auto_date ~= '' and auto_date or '无可用日期')
-		auto.selectable = auto_date ~= ''
-		items[#items + 1] = auto
+		if auto_date ~= '' then items[#items + 1] = row('自动填充首播日期', {action = 'autofill', source = id}, auto_date) end
 	end
-	local search = row(settings.busy and '正在处理…' or '搜索' .. text(source.title), {action = 'search', source = id})
-	search.selectable, search.separator = settings.busy ~= true, true
-	items[#items + 1] = search
-	if settings.resultSource == id and text(settings.resultId) ~= '' then
-		for index, result in ipairs(type(settings.results) == 'table' and settings.results or {}) do
-			local item = row(text(result.title), {action = 'load', resultId = settings.resultId, index = index}, text(result.hint))
-			item.selectable = settings.busy ~= true
-			items[#items + 1] = item
-		end
-	end
-	return submenu(prefix, text(source.title), items)
+	return submenu(prefix, '手动匹配 · ' .. text(source.title), items, #results > 0 and #results .. ' 项' or nil)
 end
 
 function DanmakuPanel:build()
 	local settings, preferences = self.state, self.state.preferences
 	local items = {self:toggle('show', '显示弹幕')}
 	if text(settings.status) ~= '' then
-		items[#items + 1] = submenu('status', '当前状态', status_lines(settings.status), limited_text(settings.status, 18))
+		local status = submenu('status', '', {})
+		status.status, status.layout_status = settings.status, layout_status
+		items[#items + 1] = status
 	end
-	local modes = {}
-	for _, mode in ipairs(type(settings.sourceModes) == 'table' and settings.sourceModes or {}) do modes[#modes + 1] = {mode.id, text(mode.title)} end
-	items[#items + 1] = self:choices('sourceMode', '弹幕来源', modes)
-	for _, source in ipairs(settings.sources) do
-		local item = self:source_menu(source)
-		if item then items[#items + 1] = item end
-	end
+	items[#items].separator = true
 	if preferences.show == true then
+		items[#items + 1] = self:numbers('fontSize', '字号', 20, 64, 2)
+		items[#items + 1] = self:numbers('opacity', '不透明度', 10, 100, 5, '%')
+		items[#items + 1] = self:numbers('speed', '滚动速度', 0.5, 2, 0.1, '×', 1)
+		items[#items + 1] = self:numbers('area', '显示区域', 25, 100, 25, '%')
 		local appearance = {self:toggle('scaleWithWindow', '弹幕随窗口缩放'), self:toggle('avoidSubtitles', '防挡字幕'),
 			self:choices('densityMode', '弹幕密度', {{0, '正常'}, {1, '较多'}, {2, '重叠'}})}
 		if preferences.densityMode ~= 2 then appearance[#appearance + 1] = self:toggle('preventOverlap', '智能防挡弹幕') end
-		appearance[#appearance + 1] = self:numbers('opacity', '不透明度', 10, 100, 5, '%')
-		appearance[#appearance + 1] = self:numbers('fontSize', '字号', 20, 64, 2)
-		appearance[#appearance + 1] = self:numbers('speed', '弹幕速度', 0.5, 2, 0.1, '×', 1)
-		appearance[#appearance + 1] = self:toggle('speedSyncPlayback', '速度同步播放倍数')
+		appearance[#appearance + 1] = self:toggle('speedSyncPlayback', '跟随播放倍速')
 		local fonts, seen = {}, {}
 		for _, name in ipairs(itable_join({text(preferences.fontFamily)}, type(settings.fonts) == 'table' and settings.fonts or {})) do
 			if type(name) == 'string' and name ~= '' and not seen[name] then fonts[#fonts + 1], seen[name] = {name, name}, true end
@@ -250,16 +296,24 @@ function DanmakuPanel:build()
 		appearance[#appearance + 1] = self:choices('fontFamily', '弹幕字体', fonts)
 		appearance[#appearance + 1] = self:toggle('bold', '粗体')
 		appearance[#appearance + 1] = self:choices('borderStyle', '描边类型', {{0, '描边'}, {1, '重墨'}, {2, '45° 投影'}})
-		appearance[#appearance + 1] = self:numbers('area', '显示区域', 25, 100, 25, '%')
 		appearance[#appearance + 1] = self:numbers('density', '同屏弹幕上限', 10, 100, 10)
-		appearance[#appearance + 1] = row('恢复弹幕外观默认', {action = 'restore'})
-		items[#items + 1] = submenu('appearance', '显示与外观', appearance)
+		appearance[#appearance + 1] = row('恢复默认外观', {action = 'restore'})
+		items[#items + 1] = submenu('appearance', '更多外观设置', appearance)
 		items[#items + 1] = submenu('filters', '类型与屏蔽', {self:toggle('scroll', '滚动弹幕'), self:toggle('top', '顶部弹幕'),
 			self:toggle('bottom', '底部弹幕'), self:toggle('color', '彩色弹幕'), self:toggle('deduplicate', '合并 10 秒内重复弹幕'),
 			self:editor('blockedWords', '屏蔽词（逗号分隔）', text(preferences.blockedWords), 4000, nil, 'blockedWords')})
+		items[#items].separator = true
 	end
+	local modes = {}
+	for _, mode in ipairs(type(settings.sourceModes) == 'table' and settings.sourceModes or {}) do modes[#modes + 1] = {mode.id, text(mode.title)} end
+	if #modes > 0 then items[#items + 1] = self:choices('sourceMode', '自动匹配来源', modes) end
+	for _, source in ipairs(settings.sources) do
+		local item = self:source_menu(source)
+		if item then items[#items + 1] = item end
+	end
+	items[#items].separator = true
 	items[#items + 1] = row('关闭', {action = 'close'})
-	return {id = ROOT, type = 'danmaku', title = '弹幕设置与匹配', items = items, search_style = 'disabled', keep_open = true}
+	return {id = ROOT, type = 'danmaku', title = '弹幕设置', items = items, search_style = 'disabled', keep_open = true}
 end
 
 function DanmakuPanel:apply_editor(menu_id, query)
@@ -282,6 +336,7 @@ function DanmakuPanel:apply_editor(menu_id, query)
 end
 
 function DanmakuPanel:cancel_search(source)
+	self.pending_search = nil
 	if text(self.state.resultId) ~= '' then self.invalid_results[self.state.resultId] = true end
 	self.state.busy, self.state.results, self.state.resultId = false, {}, ''
 	self:send('cancelSearch', {source = source})
@@ -291,7 +346,7 @@ function DanmakuPanel:handle(event)
 	if event.type == 'close' then
 		self:send('close')
 		self:retire(self.context)
-		self.context, self.state, self.menu, self.drafts, self.invalid_results = '', nil, nil, {}, {}
+		self.context, self.state, self.menu, self.drafts, self.invalid_results, self.pending_search = '', nil, nil, {}, {}, nil
 		self:restore_ime()
 	elseif event.type == 'back' then
 		self:reset(true)
@@ -303,6 +358,7 @@ function DanmakuPanel:handle(event)
 			if action.key == 'sourceMode' then self.state.sourceMode = action.value else self.state.preferences[action.key] = action.value end
 			self:send('set', {key = action.key, value = action.value})
 			self:update()
+			if self.menu.current.choices then self:focus_choice() end
 		elseif action.action == 'mode' and self.drafts[action.source] then
 			self.drafts[action.source].mode = action.value
 			self:cancel_search(action.source)
@@ -320,6 +376,9 @@ function DanmakuPanel:handle(event)
 				return
 			end
 			draft.year, draft.month, draft.day = year, month or '', day or ''
+			for _, key in ipairs({'year', 'month', 'day'}) do
+				self.menu:search_query_replace(draft[key], ROOT .. '-source-' .. action.source .. '-' .. key)
+			end
 			self:cancel_search(action.source)
 			self:update()
 		elseif action.action == 'search' and not self.state.busy then
@@ -335,13 +394,15 @@ function DanmakuPanel:handle(event)
 					return
 				end
 				local movie = self.state.defaults.isMovie == true
+				self.pending_search = {source = action.source, previous = self.state.resultId}
 				self:send('search', {source = action.source, title = draft.title, episode = not movie and draft.episode or '',
 					season = not movie and draft.season or '', airDate = date,
 					matchMode = action.source == 0 and draft.mode or 'title',
 					tmdb = action.source == 0 and draft.mode == 'tmdb' and draft.tmdb or ''})
 			end
-		elseif action.action == 'load' and not self.state.busy then
+		elseif action.action == 'load' and not self.state.busy and action.resultId == self.state.resultId then
 			self:send('load', {resultId = action.resultId, index = action.index})
+		elseif action.action == 'back' then self.menu:back()
 		elseif action.action == 'restore' then self:send('restore')
 		elseif action.action == 'close' then self:reset(true) end
 	end

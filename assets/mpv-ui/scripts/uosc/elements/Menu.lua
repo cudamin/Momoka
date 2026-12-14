@@ -1,4 +1,4 @@
--- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
+-- Momoka 修改（2026-09-19、2026-09-26、2026-09-29、2026-10-07、2026-10-08、2026-10-16、2026-10-18、2026-10-25、2026-11-05、2026-11-10、2026-11-29、2026-12-14）。本文件属于修改后的 uosc，按 LGPL-2.1 提供。
 local Element = require('elements/Element')
 
 -- MOMOKA[menu-icon] — 画面菜单的勾与 ▸ 改用集成 MenuFlyout 同一套字形（Segoe Fluent Icons 的
@@ -274,6 +274,8 @@ function Menu:update(data)
 		if old_menu then
 			table_assign_props(menu, old_menu, menu_state_props)
 		else
+			-- MOMOKA[danmaku-panel] 首次预览就定位在当前档位，鼠标滚动后保持所见位置。
+			if self.type == 'danmaku' and menu.choices then menu.selected_index = first_active_index end
 			new_menus[#new_menus + 1] = menu
 		end
 
@@ -307,6 +309,7 @@ function Menu:update(data)
 	end
 	-- Apply search suggestions
 	for _, menu in ipairs(new_menus) do
+		if self.type == 'danmaku' and menu.choices then self:scroll_to_index(menu.selected_index, menu.id, true) end
 		if menu.search_suggestion then
 			menu.search.query = menu.search_suggestion
 			menu.search.cursor = #menu.search_suggestion
@@ -336,6 +339,12 @@ end
 -- MOMOKA[menu-title] — 根菜单的标题行（有 title 时）或 '/' 唤出的搜索框占一行；子菜单不画标题。
 function Menu:title_row_height(menu)
 	return (menu.is_root and menu.title or menu.search) and self.scroll_step + self.separator_size + 1 or 0
+end
+
+function Menu:available_width()
+	local margin = round(self.item_height / 2)
+	local external_buttons_reserve = display.width / self.item_height > 14 and self.scroll_step * 6 - margin * 2 or 0
+	return display.width - margin * 2 - self.padding_x * 2 - external_buttons_reserve
 end
 
 function Menu:update_content_dimensions()
@@ -406,6 +415,8 @@ function Menu:update_content_dimensions()
 		local max_width = (menu.is_root and menu.title)
 			and (text_width(menu.title, {size = self.font_size, bold = true}) + 2 * self.item_padding) or 0
 		for _, item in ipairs(menu.items) do
+			-- MOMOKA[danmaku-status] 仅弹幕状态按实际显示尺寸重排。父级先量宽，随后才量详情各行。
+			if self.type == 'danmaku' and item.layout_status then item.layout_status(item, self, self:available_width()) end
 			local icon_width = item.icon and self.item_icon_width or 0
 			item.title_width = text_width(item.title, {
 				size = self.font_size, bold = item.bold or options.font_bold, italic = item.italic,
@@ -474,8 +485,7 @@ function Menu:update_dimensions()
 	-- This is a debt from an era where we had different cursor event handling,
 	-- and dumb titles with no search inputs. It could use a refactor.
 	local margin = round(self.item_height / 2)
-	local external_buttons_reserve = display.width / self.item_height > 14 and self.scroll_step * 6 - margin * 2 or 0
-	local width_available = display.width - margin * 2 - self.padding_x * 2 - external_buttons_reserve
+	local width_available = self:available_width()
 	local height_available = display.height - margin * 2 - self.padding_y * 2
 	local min_width = math.min(self.min_width, width_available)
 
@@ -2039,7 +2049,8 @@ function Menu:draw_panel(ass, panel)
 			ass:texture(content_rect.ax + 3, rect.ay + 3, content_rect.bx - 3, rect.ay + title_height - 1, 'n', {
 				size = 80, color = bg, opacity = menu_opacity * 0.1, anchor_x = content_rect.ax + 2, anchor_y = rect.ay + 2,
 			})
-		else
+		elseif self.type ~= 'danmaku' then
+			-- MOMOKA[danmaku-title] 弹幕设置沿用菜单底板与分隔线，保留其他菜单原有亮色标题。
 			-- 标题条：白 80% 底 + 黑色格纹（uosc_textures 'n'）、黑体标题居中 —— 与用户给的参考截图一致。
 			ass:rect(content_rect.ax + 2, rect.ay + 2, content_rect.bx - 2, rect.ay + title_height, {
 				color = options.menu_text_color, opacity = menu_opacity * 0.8,
@@ -2164,7 +2175,7 @@ function Menu:draw_panel(ass, panel)
 			ass:txt(rect.cx, rect.cy, 5, menu.ass_safe_title, {
 				size = self.font_size,
 				bold = true,
-				color = options.menu_background_color,
+				color = self.type == 'danmaku' and options.menu_text_color or options.menu_background_color,
 				wrap = 2,
 				opacity = menu_opacity,
 				clip = '\\clip(' .. rect.ax .. ',' .. rect.ay .. ',' .. rect.bx .. ',' .. rect.by .. ')',

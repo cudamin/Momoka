@@ -1237,9 +1237,14 @@ do
 				local panel, item = open_panel()
 				require_equal(item.item_height, 36)
 				require_equal(item.font_size, 17)
-				assert(item:render().text:find('弹幕设置与匹配', 1, true))
-				activate_panel_row(item, '显示与外观')
+				local drawn = item:render().text
+				assert(drawn:find('弹幕设置', 1, true) and not drawn:find('uosc_textures', 1, true), 'bright patterned title remained')
+				assert(drawn:find('已加载 12 条弹幕', 1, true), 'status missing on first view')
+				for _, id in ipairs({'fontSize', 'opacity', 'speed', 'area'}) do
+					require_equal(item:get_menu('momoka-danmaku-' .. id).parent_menu, item.root)
+				end
 				activate_panel_row(item, '不透明度')
+				require_equal(item.current.items[item.current.selected_index].title, '70%')
 				activate_panel_row(item, '85%')
 				local action = last_panel_action()
 				require_equal(action.action, 'set'); require_equal(action.key, 'opacity'); require_equal(action.value, 85)
@@ -1247,14 +1252,53 @@ do
 				item:activate_menu('momoka-danmaku')
 				activate_panel_row(item, '显示弹幕')
 				assert(not item:get_menu('momoka-danmaku-appearance'), 'disabled display kept dependent appearance controls')
+				assert(not item:get_menu('momoka-danmaku-opacity') and not item:get_menu('momoka-danmaku-filters'))
+				assert(item:get_menu('momoka-danmaku-source-1'), 'manual search disappeared with display')
 				activate_panel_row(item, '显示弹幕')
 				assert(item:get_menu('momoka-danmaku-appearance'), 'display recovery did not restore appearance')
+				require_equal(item:get_menu('momoka-danmaku-opacity').hint, '85%')
+				panel:reset(false)
+				local chapters = menu({type = 'chapters', title = '章节', items = {{title = '第一章', value = 1}}})
+				assert(chapters:render().text:find('uosc_textures', 1, true), 'unrelated chapter title changed')
+			end)
+			test('danmaku quick controls start at the exact current value and step with keys', function()
+				local value = panel_state()
+				value.preferences.fontSize, value.preferences.opacity = 53, 73
+				display.height, display.by = 360, 360
+				local panel, item = open_panel(value)
+				require_equal(item:get_menu('momoka-danmaku-opacity').hint, '73%')
+				activate_panel_row(item, '字号')
+				require_equal(item.current.items[item.current.selected_index].title, '53')
+				assert(item.current.scroll_y > 0 and item:render().text:find('53', 1, true), 'selected size was not scrolled into view')
+				for _, key in ipairs({'down', 'enter'}) do
+					item:handle_shortcut(create_shortcut(key), {event = 'press', is_mouse = false})
+				end
+				require_equal(last_panel_action().value, 54)
+				require_equal(item.current.items[item.current.selected_index].title, '54')
+				item:handle_shortcut(create_shortcut('left'), {event = 'press', is_mouse = false})
+				require_equal(item.current, item.root)
+				require_equal(item:get_menu('momoka-danmaku-fontSize').hint, '54')
+				panel:reset(false)
+			end)
+			test('danmaku pointer activates the visible size in a scrolled preview', function()
+				local value = panel_state()
+				value.preferences.fontSize = 60
+				display.height, display.by = 360, 360
+				local panel, item = open_panel(value)
+				item:select_index(3); item:render()
+				local preview = item.layout[2]
+				require_equal(preview.menu.id, 'momoka-danmaku-fontSize')
+				item:set_scroll_to(2 * item.scroll_step, preview.menu.id)
+				cursor.x, cursor.y = preview.x + 40, preview.y + item.padding_y + item.item_height / 2
+				item:on_global_mouse_move(); item:update_proximity()
+				item:handle_cursor_down(); item:handle_cursor_up()
+				require_equal(last_panel_action().value, 24)
 				panel:reset(false)
 			end)
 			test('danmaku panel edits Chinese drafts searches and loads only the host result snapshot', function()
 				local value = panel_state()
 				local panel, item = open_panel(value)
-				activate_panel_row(item, 'danmu_api')
+				activate_panel_row(item, '手动匹配 · danmu_api')
 				assert(item:get_menu('momoka-danmaku-source-1-year'), 'danmu_api missing year cell')
 				assert(item:get_menu('momoka-danmaku-source-1-month'), 'danmu_api missing month cell')
 				assert(item:get_menu('momoka-danmaku-source-1-day'), 'danmu_api missing day cell')
@@ -1262,22 +1306,73 @@ do
 				item:search_query_replace('新片名🙂')
 				item:search_submit()
 				require_equal(item.current.id, 'momoka-danmaku-source-1')
-				activate_panel_row(item, '搜索danmu_api')
+				activate_panel_row(item, '搜索弹幕')
 				local action = last_panel_action()
 				require_equal(action.action, 'search'); require_equal(action.title, '新片名🙂'); require_equal(action.source, 1)
 				require_equal(action.episode, '1'); require_equal(action.airDate, ''); require_equal(action.tmdb, '')
 				-- 首播日期默认留空，点「自动填充」后三格才填入条目日期。
 				activate_panel_row(item, '自动填充首播日期')
-				activate_panel_row(item, '搜索danmu_api')
+				activate_panel_row(item, '首播年')
+				require_equal(item.current.search.query, '2020')
+				item:back()
+				activate_panel_row(item, '搜索弹幕')
 				action = last_panel_action()
 				require_equal(action.airDate, '2020')
 				value.open, value.resultId = false, string.rep('b', 32)
-				value.results = {{title = '匿名作品 第 1 集', hint = '第 1 季'}}
+				value.results = {{title = '匿名作品 第 1 集', hint = '第 1 季'}, {title = '匿名作品 第 2 集'}}
 				panel:set_state(utils.format_json(value))
-				activate_panel_row(item, '匿名作品 第 1 集')
+				require_equal(item.current.id, 'momoka-danmaku-source-1-results')
+				require_equal(item.current.items[item.current.selected_index].title, '匿名作品 第 1 集')
+				item:handle_shortcut(create_shortcut('enter'), {event = 'press', is_mouse = false})
 				action = last_panel_action()
 				require_equal(action.action, 'load'); require_equal(action.resultId, value.resultId); require_equal(action.index, 1)
 				require_equal(action.episodeId, nil); require_equal(action.source, nil)
+				panel:reset(false)
+			end)
+			test('danmaku search ignores old snapshots, supports retry and leaves other menus alone', function()
+				local value = panel_state({resultId = string.rep('a', 32), results = {{title = '上次结果'}}})
+				local panel, item = open_panel(value)
+				activate_panel_row(item, '手动匹配 · danmu_api')
+				activate_panel_row(item, '搜索弹幕')
+				value.open = false
+				panel:set_state(utils.format_json(value))
+				require_equal(item.current.id, 'momoka-danmaku-source-1')
+				value.busy, value.resultId, value.results = true, string.rep('b', 32), {}
+				panel:set_state(utils.format_json(value))
+				local before = count_command('script-message', 'momoka-danmaku-panel')
+				activate_panel_row(item, '正在处理…')
+				require_equal(count_command('script-message', 'momoka-danmaku-panel'), before)
+				value.busy, value.status = false, '搜索弹幕失败，请稍后重试。'
+				panel:set_state(utils.format_json(value))
+				assert(not item:get_menu('momoka-danmaku-source-1-results'))
+				assert(item:render().text:find('搜索弹幕失败', 1, true))
+				activate_panel_row(item, '搜索弹幕')
+				value.busy, value.resultId = true, string.rep('c', 32)
+				panel:set_state(utils.format_json(value))
+				value.busy, value.results = false, {{title = '重试成功'}}
+				panel:set_state(utils.format_json(value))
+				require_equal(item.current.id, 'momoka-danmaku-source-1-results')
+				item:back(); activate_panel_row(item, '搜索弹幕'); item:back()
+				activate_panel_row(item, '不透明度')
+				value.resultId = string.rep('d', 32)
+				panel:set_state(utils.format_json(value))
+				require_equal(item.current.id, 'momoka-danmaku-opacity')
+				panel:reset(false)
+			end)
+			test('danmaku unavailable sources and date autofill disappear and recover', function()
+				local value = panel_state({sources = {}, sourceModes = {}})
+				local panel, item = open_panel(value)
+				assert(not item:get_menu('momoka-danmaku-source-1') and not item:get_menu('momoka-danmaku-sourceMode'))
+				value = panel_state({open = false})
+				value.defaults.airDate = ''
+				panel:set_state(utils.format_json(value))
+				activate_panel_row(item, '手动匹配 · danmu_api')
+				for _, row in ipairs(item.current.items) do assert(row.title ~= '自动填充首播日期') end
+				value.defaults.airDate = '2021-11-08'
+				panel:set_state(utils.format_json(value))
+				activate_panel_row(item, '自动填充首播日期')
+				activate_panel_row(item, '搜索弹幕')
+				require_equal(last_panel_action().airDate, '2021-11-08')
 				panel:reset(false)
 			end)
 			test('danmaku panel movie controls and conditional overlap stay consistent', function()
@@ -1322,7 +1417,7 @@ do
 					properties['input-ime'] = original
 					local panel, item = open_panel()
 					require_equal(properties['input-ime'], original)
-					activate_panel_row(item, '弹弹play')
+					activate_panel_row(item, '手动匹配 · 弹弹play')
 					activate_panel_row(item, '作品名称')
 					require_equal(properties['input-ime'], true)
 					item:search_query_replace('匿名中文草稿')
@@ -1332,11 +1427,11 @@ do
 					activate_panel_row(item, 'TMDB ID 匹配')
 					item:activate_menu('momoka-danmaku-source-0')
 					local before = count_command('script-message', 'momoka-danmaku-panel')
-					activate_panel_row(item, '搜索弹弹play')
+					activate_panel_row(item, '搜索弹幕')
 					require_equal(count_command('script-message', 'momoka-danmaku-panel'), before)
 					activate_panel_row(item, 'TMDB ID')
 					item:search_query_replace('209867'); item:search_submit()
-					activate_panel_row(item, '搜索弹弹play')
+					activate_panel_row(item, '搜索弹幕')
 					local action = last_panel_action()
 					require_equal(action.matchMode, 'tmdb'); require_equal(action.tmdb, '209867')
 					panel:reset(true)
@@ -1347,14 +1442,14 @@ do
 				-- 2026-12-08 用户报「搜索和数字的位置反了」：编辑集数/季数/日期时不该出现放大镜，
 				-- 值也不能贴到框右沿。改动在 Menu.lua 的 MOMOKA[danmaku-editor] 与 editor 的两个字段。
 				local panel, item = open_panel()
-				activate_panel_row(item, 'danmu_api')
+				activate_panel_row(item, '手动匹配 · danmu_api')
 				activate_panel_row(item, '集数')
 				local editor = item.current
 				require_equal(editor.search_icon, false, 'editor kept the search icon')
 				require_equal(editor.search_align, 'left', 'editor value is not left aligned')
-				item:search_query_replace('7')
+				item:search_query_replace('731')
 				local function value_x(ass_text)
-					for tags in ass_text:gmatch('({[^}]*})7') do
+					for tags in ass_text:gmatch('({[^}]*})731') do
 						local x = tags:match('\\pos%((%d+)')
 						if x then return tonumber(x) end
 					end
@@ -1372,27 +1467,35 @@ do
 				local value = panel_state({busy = true, resultId = string.rep('b', 32),
 					results = {{title = '旧作品', hint = '旧结果'}}})
 				local panel, item = open_panel(value)
-				activate_panel_row(item, 'danmu_api'); activate_panel_row(item, '作品名称')
+				activate_panel_row(item, '手动匹配 · danmu_api'); activate_panel_row(item, '作品名称')
 				item:search_query_replace('新作品'); item:search_submit()
 				require_equal(last_panel_action().action, 'cancelSearch')
 				require_equal(last_panel_action().source, 1)
 				value.open, value.busy = false, false
 				panel:set_state(utils.format_json(value))
-				for _, row in ipairs(item:get_menu('momoka-danmaku-source-1').items) do
-					assert(row.title ~= '旧作品', 'late result revived after changing the search draft')
-				end
-				activate_panel_row(item, '搜索danmu_api')
+				assert(not item:get_menu('momoka-danmaku-source-1-results'), 'late result revived after changing the search draft')
+				activate_panel_row(item, '搜索弹幕')
 				require_equal(last_panel_action().title, '新作品')
 				panel:reset(false)
 			end)
 			test('danmaku panel hides unavailable source modes and keeps long status readable', function()
 				local value = panel_state({sourceModes = {{id = 0, title = '弹弹play'}, {id = 2, title = '两者合并'}},
-					status = string.rep('匿名作品与弹幕状态', 35)})
+					status = 'danmu_api · 已加载 2488 条弹幕 · ' .. string.rep('匿名作品与弹幕状态', 35) .. '末尾'})
 				display.width, display.bx = 360, 360
 				local panel, item = open_panel(value)
 				require_equal(#item:get_menu('momoka-danmaku-sourceMode').items, 2)
-				activate_panel_row(item, '当前状态')
-				assert(item:render().text:find('匿名作品', 1, true))
+				local status = item:get_menu('momoka-danmaku-status')
+				assert(status.title:find('2488', 1, true) and status.title:find('…', 1, true), 'missing count or truncation indicator')
+				activate_panel_row(item, status.title)
+				local lines = {}
+				for _, line in ipairs(item.current.items) do
+					assert(line.title_width <= item.current.width - item.item_indent - item.item_pad_right, 'clipped status line')
+					lines[#lines + 1] = line.title
+				end
+				require_equal(table.concat(lines), value.status)
+				item:handle_shortcut(create_shortcut('end'), {event = 'press', is_mouse = false})
+				state.render_last_time = mp.get_time() + 0.2
+				assert(item.current.selected_index == #item.current.items and item:render().text:find('尾', 1, true), 'status tail not reachable by keyboard')
 				panel:reset(false)
 			end)
 			test('subline draws in a real italic family, with a synthetic-italic prefix', function()
