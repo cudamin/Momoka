@@ -46,8 +46,8 @@ internal sealed partial class ShellNavigationProbe
             try
             {
                 await LayoutAsync(shell);
-                Require(poster.IsLoaded && poster.ActualWidth > 0 && card.Watched == !played,
-                    "Plex 卡片未实际加载或初始状态错误");
+                await UntilAsync(() => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0);
+                Require(card.Watched == !played, $"Plex 卡片初始状态错误，预期 {!played}，实际 {card.Watched}");
                 server.ReadFailure = status;
                 // Execute the real card click handler and event wiring without moving the user's pointer.
                 poster.EnsureActionLayer();

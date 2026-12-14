@@ -7,6 +7,15 @@ internal static class ConnectedProbeSourceTests
 {
     internal static void Register()
     {
+        Test("Plex 先等实际卡片加载，再独立断言初始状态并点击已看", () =>
+        {
+            var probe = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.PlexState.cs"));
+            var loaded = probe.IndexOf("await UntilAsync(() => poster.IsLoaded && poster.ActualWidth > 0 && poster.ActualHeight > 0);", StringComparison.Ordinal);
+            var state = probe.IndexOf("Require(card.Watched == !played,", StringComparison.Ordinal);
+            var layer = probe.IndexOf("poster.EnsureActionLayer();", StringComparison.Ordinal);
+            var click = probe.IndexOf("Call(poster, \"OnWatchedClicked\"", StringComparison.Ordinal);
+            Assert.True(loaded >= 0 && state > loaded && layer > state && click > layer);
+        });
         Test("导航性能场景离树前释放缓存与双向历史，连续七次零缓存切库独立计时", () =>
         {
             var shell = Path.Combine(RepositoryRoot(), "src", "Momoka.Shell");
