@@ -161,6 +161,40 @@ namespace Momoka.Shell.Views
     public sealed class HomePage : Page
     {
         protected override void OnNavigatedTo(NavigationEventArgs args) => Tag = "home";
+        internal bool IsReady { get; set; } = true;
+        internal string? Title { get; set; }
+        internal List<string> Shots { get; } = [];
+        internal string? ShowFirstCardMenu() { Shots.Add("menu"); return Title; }
+        internal string? ShowCardPreviewForShot() { Shots.Add("preview"); return Title; }
+    }
+
+    // 只替代页面加载、卡片和命令出口。条目资格、参数选择、失败提示都由提取的原方法决定。
+    internal sealed partial class DetailPage : Page
+    {
+        internal EmbySession? _session;
+        internal IShellActions? _actions;
+        internal EmbyImageStore? _images;
+        internal DetailPage ViewModel => this;
+        internal EmbyItem? CurrentItem { get; set; }
+        internal IReadOnlyList<EmbyItem> Episodes { get; } = [new() { Id = "episode" }];
+        internal List<(ItemCommand Command, CardItem Card)> Panels { get; } = [];
+        internal int Reloads { get; private set; }
+        internal void Reload() => Reloads++;
+    }
+    internal sealed record CardItem(EmbyItem Item, EmbyImageStore Images, int Width)
+    {
+        internal bool AllowResumeRemoval { get; init; } = true;
+    }
+    internal static class ItemCommands
+    {
+        internal static void Run(ItemCommand command, EmbySession session, IShellActions actions, DetailPage owner,
+            CardItem card, IReadOnlyList<EmbyItem> siblings, Action changed)
+        {
+            if (session != owner._session || actions != owner._actions || card.Images != owner._images
+                || !ReferenceEquals(siblings, owner.Episodes) || changed != owner.Reload)
+                throw new InvalidOperationException("面板未沿用详情页的会话、命令、图片、选集或刷新回调");
+            owner.Panels.Add((command, card));
+        }
     }
     public sealed class LibraryPage : Page
     {
@@ -198,6 +232,13 @@ namespace Momoka.Shell.Views
         private string? _current;
         private readonly MenuBoundary AccountMenu = new();
         internal Frame ContentFrame { get; } = new();
+        internal Task DetailReady { get; set; } = Task.CompletedTask;
+        internal List<bool> DetailVisits { get; } = [];
+        private Task ShowDetailAsync(bool episode)
+        {
+            DetailVisits.Add(episode);
+            return DetailReady;
+        }
         internal string? CurrentForTest => _current;
         internal ShellPage(IServiceProvider services, EmbySession session) { _services = services; _session = session; }
         internal void AddLibraryForTest(LibraryRequest request) => _libraries.Add(request.Tag, request);

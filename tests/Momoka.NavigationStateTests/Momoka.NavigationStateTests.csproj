@@ -35,6 +35,7 @@
             return source.Substring(first, last - first);
         };
         var shell = read("ShellPage.xaml.cs");
+        var detail = read("DetailPage.xaml.cs");
         var music = read("MusicLibraryPage.xaml.cs");
         var musicNavigation = read("ShellPage.Music.cs");
         var generated = "// Extracted verbatim from this tree; HWND/Frame/ViewModel boundaries are substitutes.\n#nullable enable\n" +
@@ -51,7 +52,11 @@
             between(shell, "    private void GoBack()\n", "\n    /// <summary>\n    /// One step forward:") +
             between(shell, "    private void GoForward()\n", "\n    private void OnBreadcrumbClicked(") +
             between(shell, "    private void AdoptContentTag()\n", "\n    /// <summary>\n    /// The search page:") +
+            between(shell, "    /// <summary>\n    /// Tooling: 把主页第一张卡的「更多」菜单弹开", "\n    /// <summary>\n    /// 工具用：把播放器的浮层摆到屏上留着") +
+            between(shell, "    /// <summary>\n    /// 工具用：走到详情页，然后把「修改媒体封面图」", "\n    /// <summary>\n    /// Tooling: 把详情页的一颗下拉") +
             between(musicNavigation, "    internal void OpenMusicContainer(", "\n}\n") +
+            "\n}\ninternal sealed partial class DetailPage\n{\n" +
+            between(detail, "    internal bool OpenCoverPanel(", "\n    /// <summary>\n    /// Scrolls the page to the end,") +
             "\n}\n";
         Directory.CreateDirectory(Path.GetDirectoryName(OutputSource));
         if (!File.Exists(OutputSource) || File.ReadAllText(OutputSource) != generated)

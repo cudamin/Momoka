@@ -32,7 +32,8 @@ internal static class DetailDeferredCardsTests
                 var construct = more.IndexOf("new CardItem(", StringComparison.Ordinal);
                 Assert.True(ensure >= 0 && construct > ensure,
                     "实际OnMoreClicked必须在构造临时菜单CardItem前保留当前集状态卡");
-                Assert.False(MethodSource(source, "internal bool OpenCoverPanel(")
+                Assert.Contains("internal bool OpenCoverPanel() => OpenPanelForShot(ItemCommand.ChangeCover);", source);
+                Assert.False(MethodSource(source, "private bool OpenPanelForShot(")
                     .Contains("EnsureCurrentEpisodeCard", StringComparison.Ordinal), "封面入口不负责更多菜单状态保留");
             });
             Case("P3 真详情：2000集保留播放全量索引，深处只按需造卡", async () =>

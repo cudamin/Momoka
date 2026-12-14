@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using Momoka.Configuration;
+using Momoka.Diagnostics;
 using Momoka.Emby;
 using Momoka.Infrastructure;
 using Momoka.Shell.Views;
@@ -17,6 +18,7 @@ internal static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine("源链接音乐页面与Shell导航；Frame/ViewModel是边界，无窗口、登录或媒体请求");
+        RegisterPanelShots();
         foreach (var mode in new[] { NavigationMode.New, NavigationMode.Back, NavigationMode.Forward })
         {
             Test("音乐根页实际导航恢复目的地/" + mode, () =>
@@ -134,6 +136,93 @@ internal static class Program
             { shell.ContentFrame.Content!.Tag = tag; shell.AdoptForTest(); Assert.Null(shell.CurrentForTest); }
         });
         return TestHarness.Run();
+    }
+
+    private static void RegisterPanelShots()
+    {
+        Test("主页展示：菜单和预览各自选卡，保留无卡提示和成功日志", () =>
+        {
+            using var fixture = new Fixture();
+            var shell = fixture.Shell;
+            shell.GoTo("home");
+            var home = (HomePage)shell.ContentFrame.Content!;
+            var logs = new RingBufferLogSink();
+            Log.UseSink(logs);
+            try
+            {
+                foreach (var title in new[] { null, "匿名卡" })
+                {
+                    home.Title = title;
+                    shell.ShowCardMenuAsync().GetAwaiter().GetResult();
+                    shell.ShowCardPreviewAsync().GetAwaiter().GetResult();
+                }
+                Assert.True(home.Shots.SequenceEqual(["menu", "preview", "menu", "preview"]));
+                Assert.True(logs.Snapshot().Select(e => e.Message).SequenceEqual([
+                    "--show-menu：主页上还没有渲染出卡片", "--show-preview：主页上还没有可预览的卡片",
+                    "--show-menu：已弹开「匿名卡」的更多菜单", "--show-preview：已摆出「匿名卡」的封面预览"]));
+            }
+            finally { Log.UseSink(NullLogSink.Instance); }
+        });
+
+        foreach (var (flag, show, command, failure) in new (string, Func<ShellPage, Task>, ItemCommand, string)[]
+        {
+            ("cover", s => s.ShowCoverAsync(), ItemCommand.ChangeCover, "详情页上的面板弹不出来"),
+            ("missing", s => s.ShowMissingAsync(), ItemCommand.ViewMissingEpisodes, "这一页上没有「查看遗漏集」"),
+            ("identify", s => s.ShowIdentifyAsync(), ItemCommand.Identify, "这一页上没有「识别」"),
+            ("refresh", s => s.ShowRefreshAsync(), ItemCommand.RefreshMetadata, "这一页上的刷新表弹不出来")
+        })
+        {
+            Test("详情面板展示：等待导航、失败提示和条目资格/" + flag, () =>
+            {
+                using var fixture = new Fixture();
+                var shell = fixture.Shell;
+                var logs = new RingBufferLogSink();
+                Log.UseSink(logs);
+                try
+                {
+                    show(shell).GetAwaiter().GetResult();
+                    var ready = new TaskCompletionSource();
+                    shell.DetailReady = ready.Task;
+                    var pending = show(shell);
+                    Assert.False(pending.IsCompleted);
+                    shell.ContentFrame.Navigate(typeof(DetailPage), new object());
+                    var page = (DetailPage)shell.ContentFrame.Content!;
+                    ready.SetResult();
+                    pending.GetAwaiter().GetResult();
+                    Assert.True(logs.Snapshot().Select(e => e.Message).SequenceEqual([
+                        $"--show-{flag}：这一刻框里不是详情页", $"--show-{flag}：{failure}"]));
+                    page._session = (EmbySession)fixture.GetService(typeof(EmbySession))!;
+                    page._images = (EmbyImageStore)fixture.GetService(typeof(EmbyImageStore))!;
+                    page._actions = (IShellActions)fixture.GetService(typeof(IShellActions))!;
+                    show(shell).GetAwaiter().GetResult();
+                    Assert.Equal(0, page.Panels.Count);
+                    foreach (var type in new[] { EmbyItemType.Series, EmbyItemType.Season, EmbyItemType.Movie, EmbyItemType.Episode })
+                    {
+                        page.CurrentItem = new EmbyItem { Id = "anonymous", Type = type };
+                        var allowed = command switch
+                        {
+                            ItemCommand.ViewMissingEpisodes => type is EmbyItemType.Series or EmbyItemType.Season,
+                            ItemCommand.Identify => type is EmbyItemType.Movie or EmbyItemType.Series,
+                            _ => true
+                        };
+                        var before = logs.Snapshot().Count;
+                        show(shell).GetAwaiter().GetResult();
+                        Assert.Equal(before + (allowed ? 0 : 1), logs.Snapshot().Count);
+                        Assert.Equal(allowed ? 1 : 0, page.Panels.Count);
+                        if (!allowed) continue;
+                        var panel = page.Panels.Single();
+                        Assert.Equal(command, panel.Command);
+                        Assert.True(ReferenceEquals(page.CurrentItem, panel.Card.Item));
+                        Assert.Equal(CardSize.PosterWidth, panel.Card.Width);
+                        Assert.Equal(command != ItemCommand.ChangeCover, panel.Card.AllowResumeRemoval);
+                        page.Panels.Clear();
+                    }
+                    Assert.True(shell.DetailVisits.SequenceEqual(Enumerable.Repeat(false, 7)));
+                    Assert.Equal(0, page.Reloads);
+                }
+                finally { Log.UseSink(NullLogSink.Instance); }
+            });
+        }
     }
 
     private sealed class Fixture : IServiceProvider, IDisposable
