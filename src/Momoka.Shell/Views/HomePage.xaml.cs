@@ -1495,7 +1495,8 @@ public sealed partial class HomePage : Page, IShellContent
         // 这一页走了，把标题栏还回它自己的规矩（别的页都按主题那支墨）。不还的话下一次它就一直浅着。
         _actions?.SetTitleStrip(TitleStrip.Plain);
 
-        // 走到一半的那一趟也收掉：Storyboard 还握着这一页的元素，留着就是一间关了灯还在跑的屋子。
+        // 缓存页可能在 Unloaded 之前就被复用。离页时结束旧入场和待加载监听，暖返回直接显示终态。
+        HomeMotion.StopEnter(ShelfRepeater);
         CancelFold();
 
         ViewModel.Cancel();

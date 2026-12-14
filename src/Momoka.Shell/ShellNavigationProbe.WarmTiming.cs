@@ -82,6 +82,8 @@ internal sealed partial class ShellNavigationProbe
                         }
                     }
                     ((IShellContent)frame.Content!).Release();
+                    if (home && visit == 0)
+                        AssertShelvesSettled(Get<ItemsRepeater>(retainedHome!, "ShelfRepeater"));
                     frame.Content = null;
                     frame.BackStack.Clear();
                 }

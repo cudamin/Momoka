@@ -597,6 +597,20 @@ internal static class Program
             page.ScrollHeader(300);
             Equal(refreshes, page.HeaderRefreshes, "released layout callback cannot publish header");
         });
+        Case("page/release-settles-entrance-before-cached-return-without-unloaded", () =>
+        {
+            var page = new HomePage();
+            var drift = new TranslateTransform();
+            var row = new FrameworkElement { RenderTransform = drift };
+            page.ShelfRepeater.Elements[0] = row;
+            page.RaiseLoaded();
+            Equal(1, page.EntranceCalls, "cold visit enters");
+            row.Opacity = 0.4;
+            drift.Y = 12;
+            page.Release();
+            Equal(1d, row.Opacity, "cached row must be opaque before Unloaded");
+            Equal(0d, drift.Y, "cached row cannot retain entrance offset");
+        });
         Case("page/header-real-events-preserve-direction-through-appearance-and-release", () =>
         {
             var page = new HomePage();
