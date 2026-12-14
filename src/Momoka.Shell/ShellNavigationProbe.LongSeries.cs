@@ -83,9 +83,13 @@ internal sealed partial class ShellNavigationProbe
         using var sink = new NavigationTimingFileSink(timingPath);
         NavigationTiming.Start(new NavigationTimingRecorder(sink));
         var runs = new List<string>();
+        var completed = false;
+        string? failure = null;
+        var phase = "start";
         try
         {
             ResizeProbeClient(1280, 900);
+            phase = "enter-series";
             var series = await Enter(show);
             var view = series.ViewModel;
             Require(view.Episodes.Count == 2000 && view.EpisodeShelf is { Cards.Count: 2000 }, "长剧全量业务索引或卡片数量缺失");
@@ -267,6 +271,7 @@ internal sealed partial class ShellNavigationProbe
             frame.Content = null;
 
             ResizeProbeClient(1280, 900);
+            phase = "enter-deep-episode";
             var episodePage = await Enter(episodes[1500]);
             Require(episodePage.ViewModel.EpisodeFocus == 0 && episodePage.ViewModel.Episodes.Count == 2000
                     && episodePage.ViewModel.ShownEpisodes.Count == 100,
@@ -286,6 +291,7 @@ internal sealed partial class ShellNavigationProbe
             foreach (var width in new[] { 1280, 760 })
             {
                 ResizeProbeClient(width, 900);
+                phase = $"enter-long-season-{width}";
                 var seasonPage = await Enter(longSeason);
                 var seasonCards = seasonPage.ViewModel.EpisodeShelf!.Cards;
                 var rows = Get<ItemsRepeater>(seasonPage, "EpisodeList");
@@ -312,6 +318,10 @@ internal sealed partial class ShellNavigationProbe
                 frame.Content = null;
             }
             Require(fixture.Actions.Plays == 0, "长剧探针触发了播放");
+            // FileShare.Read on the live sink does not permit a second read-only handle whose
+            // share mode excludes the existing writer. Stop and close the completed evidence stream
+            // before reopening it for the post-run assertions.
+            NavigationTiming.Stop();
             sink.Flush();
             sink.Dispose();
             var jsonOptions = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
@@ -322,25 +332,37 @@ internal sealed partial class ShellNavigationProbe
                 PerformanceProbeRules.TimingSpan(timing, run, "episodes-sort", 2000);
                 PerformanceProbeRules.TimingSpan(timing, run, "episodes-publish", 2000);
             }
+            completed = true;
+        }
+        catch (Exception error)
+        {
+            failure = error.GetType().Name + ": " + error.Message;
+            throw;
+        }
+        finally
+        {
+            NavigationTiming.Stop();
+            sink.Flush();
+            (frame.Content as IShellContent)?.Release();
+            frame.Content = null;
+            frame.BackStack.Clear();
+            _root.Children.Remove(frame);
+            ResizeInspect(1420, 980);
             await WritePerformanceEvidenceAsync("performance-long-series-runtime.json", new
             {
+                completed,
+                phase,
+                failure,
                 phases = evidence,
                 episodeReads = reads,
+                runIds = runs,
+                timingPath,
                 fullNetworkReadsRetained = true,
                 realNetwork = false,
                 realPlayback = false,
                 fullDtoCount = 2000,
                 uiSelectionSortStillPresent = true
             });
-        }
-        finally
-        {
-            NavigationTiming.Stop();
-            (frame.Content as IShellContent)?.Release();
-            frame.Content = null;
-            frame.BackStack.Clear();
-            _root.Children.Remove(frame);
-            ResizeInspect(1420, 980);
         }
 
         async Task<DetailPage> Enter(EmbyItem item)
@@ -350,8 +372,38 @@ internal sealed partial class ShellNavigationProbe
             Require(frame.Navigate(typeof(DetailPage), DetailRequest.For(fixture.Services, item)), "长剧真实Frame导航失败");
             var page = (DetailPage)frame.Content!;
             await UntilAsync(() => page.IsReady);
-            await LayoutAsync(page);
-            await WaitForDiagnosticsFrameAsync();
+            var layoutFrameStarted = Stopwatch.GetTimestamp();
+            var frameWait = WaitForDiagnosticsFrameAsync();
+            try
+            {
+                // Observe rendering while layout is being committed. Subscribing after LayoutAsync's
+                // settle delay can miss the page's last frame when the surface is static.
+                await Task.WhenAll(frameWait, LayoutAsync(page));
+            }
+            catch (Exception error)
+            {
+                var layoutAndFrameWaitMs = Stopwatch.GetElapsedTime(layoutFrameStarted).TotalMilliseconds;
+                string? screenshotFailure = null;
+                try { await SaveProbeScreenAsync("performance-long-series-entry-timeout-screen.png"); }
+                catch (Exception captureError) { screenshotFailure = captureError.GetType().Name + ": " + captureError.Message; }
+                await WritePerformanceEvidenceAsync("performance-long-series-entry-timeout.json", new
+                {
+                    phase,
+                    itemKind = item.Type.ToString(),
+                    pageLoaded = page.IsLoaded,
+                    pageReady = page.IsReady,
+                    pageWidth = page.ActualWidth,
+                    pageHeight = page.ActualHeight,
+                    hasXamlRoot = page.XamlRoot is not null,
+                    episodeCount = page.ViewModel.Episodes.Count,
+                    shelfCount = page.ViewModel.EpisodeShelf?.Cards.Count,
+                    materialized = page.ViewModel.EpisodeShelf?.Cards.MaterializedCount,
+                    layoutAndFrameWaitMs,
+                    error = error.GetType().Name + ": " + error.Message,
+                    screenshotFailure
+                });
+                throw;
+            }
             return page;
         }
     }

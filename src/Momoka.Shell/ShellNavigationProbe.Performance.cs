@@ -301,8 +301,12 @@ internal sealed partial class ShellNavigationProbe
             shown = ShowPerformanceDialogAsync(dialog);
             Stage("first-open");
             await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            await LayoutAsync(dialog);
+            await WaitForDiagnosticsFrameAsync();
             readA = (Task)Call(dialog, "SearchAsync")!;
             Require(searches.Count == 1 && !searches[0].Token.IsCancellationRequested, "第一次搜索没有当前只读令牌");
+            // Let the visible busy state commit before closing the actual modal surface.
+            await WaitForDiagnosticsFrameAsync();
             dialog.Hide();
             Stage("first-close");
             await shown.WaitAsync(TimeSpan.FromSeconds(3));
@@ -349,6 +353,40 @@ internal sealed partial class ShellNavigationProbe
         }
         catch (Exception error)
         {
+            string? screenshotFailure = null;
+            var dialogOpen = false;
+            try
+            {
+                dialogOpen = VisualTreeHelper.GetOpenPopupsForXamlRoot(_root.XamlRoot)
+                    .Any(popup => popup.Child is DependencyObject child && Descendants(child).Contains(dialog));
+                await SaveProbeScreenAsync("performance-match-close-failure-screen.png", PopupContaining(dialog));
+            }
+            catch (Exception captureError)
+            {
+                screenshotFailure = captureError.GetType().Name + ": " + captureError.Message;
+            }
+            try
+            {
+                await WritePerformanceEvidenceAsync("performance-match-close-failure.json", new
+                {
+                    phase,
+                    phases,
+                    requests = searches.Count,
+                    firstCanceled = searches.Count > 0 && searches[0].Token.IsCancellationRequested,
+                    dialogOpen,
+                    busy = Get<bool>(dialog, "_busy"),
+                    busyVisible = Get<ProgressBar>(dialog, "Busy").Visibility == Visibility.Visible,
+                    showCompleted = shown?.IsCompleted ?? false,
+                    screenshotFailure,
+                    failure = error.GetType().Name + ": " + error.Message
+                });
+            }
+            catch (Exception evidenceError)
+            {
+                throw new InvalidOperationException(
+                    "飞牛匹配探针阶段失败：" + phase + "；失败回执未保存：" + evidenceError.GetType().Name,
+                    error);
+            }
             throw new InvalidOperationException("飞牛匹配探针阶段失败：" + phase, error);
         }
         finally

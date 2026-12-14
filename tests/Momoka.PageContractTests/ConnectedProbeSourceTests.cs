@@ -71,6 +71,52 @@ internal static class ConnectedProbeSourceTests
             var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Inspect.cs"));
             Assert.Contains("AddCheck(\"InspectDetailScrollPerformance\", \"详情竖滚帧节奏\", PerformanceDetailScrollAsync, ShellProbeSections.Performance, timeoutSeconds: 60);", source);
             Assert.Contains("AddCheck(\"InspectLongSeries\", \"长剧季跳与首尾焦点\", PerformanceLongSeriesAsync, ShellProbeSections.Performance, timeoutSeconds: 90);", source);
+            var metrics = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.DetailScrollPerformance.cs"));
+            Assert.Contains("slowFrameIntervalsMs = measured.Where(value => value > 33.4).ToArray()", metrics);
+            Assert.Contains("sampledDurationMs = clock.Elapsed.TotalMilliseconds", metrics);
+        });
+        Test("长剧计时探针在重新读取前停止并关闭文件写入", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.LongSeries.cs"));
+            var stop = source.IndexOf("NavigationTiming.Stop();", StringComparison.Ordinal);
+            var flush = source.IndexOf("sink.Flush();", stop, StringComparison.Ordinal);
+            var dispose = source.IndexOf("sink.Dispose();", flush, StringComparison.Ordinal);
+            var read = source.IndexOf("File.ReadAllLines(timingPath)", dispose, StringComparison.Ordinal);
+            Assert.True(stop >= 0 && flush > stop && dispose > flush && read > dispose,
+                "必须先停止计时、刷新并关闭写入句柄，再打开文件检查运行回执");
+        });
+        Test("长季导航在布局提交期间观察两帧且保留原截止", () =>
+        {
+            var root = RepositoryRoot();
+            var source = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.LongSeries.cs"));
+            var enter = source.IndexOf("async Task<DetailPage> Enter(EmbyItem item)", StringComparison.Ordinal);
+            Assert.True(enter >= 0, "缺少长季导航入口");
+            var ready = source.IndexOf("await UntilAsync(() => page.IsReady);", enter, StringComparison.Ordinal);
+            Assert.True(ready > enter, "导航必须先等真实页面就绪");
+            var subscribe = source.IndexOf("var frameWait = WaitForDiagnosticsFrameAsync();", ready, StringComparison.Ordinal);
+            Assert.True(subscribe > ready, "页面就绪后必须开始观察实际渲染帧");
+            var layout = source.IndexOf("await Task.WhenAll(frameWait, LayoutAsync(page));", subscribe, StringComparison.Ordinal);
+            Assert.True(layout > subscribe, "先订阅渲染，布局和两帧观察都须完成");
+            var elapsed = source.IndexOf("layoutAndFrameWaitMs = Stopwatch.GetElapsedTime(layoutFrameStarted).TotalMilliseconds", layout, StringComparison.Ordinal);
+            var capture = source.IndexOf("await SaveProbeScreenAsync(", layout, StringComparison.Ordinal);
+            Assert.True(elapsed > layout && capture > elapsed, "等待时长不能包含失败截图耗时");
+            var diagnostics = File.ReadAllText(Path.Combine(root, "src", "Momoka.Shell", "ShellNavigationProbe.Diagnostics.cs"));
+            Assert.Contains("frames >= 2", diagnostics);
+            Assert.Contains("ready.Task.WaitAsync(TimeSpan.FromSeconds(2))", diagnostics);
+        });
+        Test("飞牛匹配关闭探针等待可见状态并保存失败画面", () =>
+        {
+            var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "Momoka.Shell", "ShellNavigationProbe.Performance.cs"));
+            var opened = source.IndexOf("await opened.Task.WaitAsync(TimeSpan.FromSeconds(3));", StringComparison.Ordinal);
+            Assert.True(opened >= 0, "关闭探针必须先确认对话框已打开");
+            var layout = source.IndexOf("await LayoutAsync(dialog);", opened, StringComparison.Ordinal);
+            var search = source.IndexOf("readA = (Task)Call(dialog, \"SearchAsync\")!", layout, StringComparison.Ordinal);
+            var frame = source.IndexOf("await WaitForDiagnosticsFrameAsync();", search, StringComparison.Ordinal);
+            var hide = source.IndexOf("dialog.Hide();", frame, StringComparison.Ordinal);
+            Assert.True(layout > opened && search > layout && frame > search && hide > frame,
+                "先呈现实际搜索忙碌状态，再验证关闭取消路径");
+            Assert.Contains("performance-match-close-failure-screen.png", source);
+            Assert.Contains("performance-match-close-failure.json", source);
         });
         Test("长剧焦点探针：先等同一货架真实Loaded，失败保留活动与来源读数", () =>
         {

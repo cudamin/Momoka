@@ -91,6 +91,7 @@ internal sealed partial class ShellNavigationProbe
             var topHoldSince = 0L;
             var topHoldMaxMs = 0d;
             var offsetAtStart = scroll.VerticalOffset;
+            var sampledDurationMs = 0d;
 
             void OnRendering(object? sender, object args)
             {
@@ -117,7 +118,11 @@ internal sealed partial class ShellNavigationProbe
                 else topHoldSince = 0;
 
                 if (scroll.VerticalOffset <= 0.5 && direction == 1) cycles++;
-                if (intervals.Count >= 300 || clock.Elapsed > TimeSpan.FromSeconds(8)) frames.TrySetResult();
+                if (intervals.Count >= 300 || clock.Elapsed > TimeSpan.FromSeconds(8))
+                {
+                    sampledDurationMs = clock.Elapsed.TotalMilliseconds;
+                    frames.TrySetResult();
+                }
             }
 
             CompositionTarget.Rendering += OnRendering;
@@ -141,6 +146,8 @@ internal sealed partial class ShellNavigationProbe
                 frameP50Ms = Percentile(0.5),
                 frameP95Ms = Percentile(0.95),
                 frameMaxMs = measured.Length == 0 ? 0 : measured[^1],
+                sampledDurationMs,
+                slowFrameIntervalsMs = measured.Where(value => value > 33.4).ToArray(),
                 framesOver16Ms = measured.Count(value => value > 16.7),
                 framesOver33Ms = measured.Count(value => value > 33.4),
                 framesOver100Ms = measured.Count(value => value > 100),
